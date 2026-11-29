@@ -396,6 +396,37 @@ void UnduParamInit(UnduQuery *query)
     query->includedAttributes = 1;
 }
 
+#ifdef PORT_HOST
+/* EE FPU arithmetic (no Inf/NaN: exponent 255 reads as +-FLT_MAX, results saturate). */
+#define EE_FMAX 3.40282347e38f
+static float ee_f(float x)
+{
+    unsigned u;
+    __builtin_memcpy(&u, &x, 4);
+    if ((u & 0x7f800000u) == 0x7f800000u)
+        return (u & 0x80000000u) ? -EE_FMAX : EE_FMAX;
+    if ((u & 0x7f800000u) == 0)
+        return (u & 0x80000000u) ? -0.0f : 0.0f;
+    return x;
+}
+static float ee_sat(double v)
+{
+    if (v > EE_FMAX) return EE_FMAX;
+    if (v < -EE_FMAX) return -EE_FMAX;
+    return ee_f((float)v);
+}
+static float ee_mul(float a, float b) { return ee_sat((double)ee_f(a) * (double)ee_f(b)); }
+static float ee_sub(float a, float b) { return ee_sat((double)ee_f(a) - (double)ee_f(b)); }
+static float ee_div(float a, float b)
+{
+    a = ee_f(a);
+    b = ee_f(b);
+    if (b == 0.0f)
+        return (__builtin_signbit(a) != 0) != (__builtin_signbit(b) != 0) ? -EE_FMAX : EE_FMAX;
+    return ee_sat((double)a / (double)b);
+}
+#endif
+
 static float UnduCheckSub(UnduWork *work, int subOffset)
 {
     UnduTriangle *triangle = (UnduTriangle *)subOffset;
@@ -424,7 +455,22 @@ static float UnduCheckSub(UnduWork *work, int subOffset)
            - point[0] * vertexA->z - vertexC->x * point[2] - vertexA->x * vertexC->z;
     if (edgeAB <= 0.0f && edgeBC <= 0.0f && edgeCA <= 0.0f) {
         normal = (UnduVertex *)(work->normalData + triangle->normalOffset);
+#ifdef PORT_HOST
+        /* The EE FPU has no infinities or NaNs: an operand with exponent 255 is +-FLT_MAX, and
+           every result saturates to +-FLT_MAX (x / 0 too, sign = sign(x) ^ sign(0)).  The
+           camera-area mesh of MC_UTK05 stores a single normal of all-ones words (NaN on the host):
+           on a PS2 the plane solve gives a finite height and the triangle is found, so the camera
+           knows which area the player is in; here every height was NaN, no area was found, the
+           camera stayed at its default spot looking at the floor, and the room showed as a flat
+           grey screen with only the radar (#3). */
+        {
+            float nx = ee_f(normal->x), ny = ee_f(normal->y), nz = ee_f(normal->z), pl = ee_f(triangle->planeOffset);
+            float num = ee_sub(ee_sub(pl, ee_mul(nx, point[0])), ee_mul(nz, point[2]));
+            height = ee_div(num, ny);
+        }
+#else
         height = (triangle->planeOffset - normal->x * point[0] - normal->z * point[2]) / normal->y;
+#endif
         flags = work->wallAttrHeader->flags;
         if (flags & 0x400) {
             inside = 0;
