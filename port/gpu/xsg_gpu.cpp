@@ -337,6 +337,7 @@ struct Renderer {
     GSInterface gs;
     bool windowed = false;
     uint64_t vsyncs = 0, gif_bytes = 0, presents = 0, native_presents = 0;
+    uint64_t gs_changes = 0;   // messages other than the vsync tick ever (a new image is possible)
     uint32_t native_msgs = 0, native_last = 0;   // GPU_MSG_NATIVE this / last vsync (menu overlay)
     std::string shot_path;                        // the menu's screenshot request
     int window_scale = 2;
@@ -1005,6 +1006,16 @@ struct Renderer {
         } else {
             last_live = nullptr;
         }
+        // The same for a frame the GS alone draws (no native composite): no message but the vsync
+        // tick since the last present (no GIF data, no display registers, no UI) is the same image.  Presenting it again
+        // can cost a whole refresh (a throttled mailbox on Windows): with the GS work that ran
+        // past 16.7 ms a vsync, the game fell to 45 vblanks/s in GS-only cutscene shots and the
+        // voices, which keep real time, drifted 1-2 s ahead (#3, ev2130).
+        static uint64_t last_gs_changes = ~0ull;
+        uint32_t lw_, lh_;
+        if (!repeat && !xsgmenu::IsOpen() && !test && !(xsgnative::On() && xsgnative::LiveImage(&lw_, &lh_)))
+            repeat = gs_changes == last_gs_changes;
+        last_gs_changes = gs_changes;
         // Behind the game by more than a vblank: process the ring instead of presenting.  A
         // present can cost a whole display refresh (FIFO, or a compositor that throttles
         // mailbox, as on Windows), and when that is slower than the game's 60 Hz the ring
@@ -1301,6 +1312,7 @@ int main(int argc, char** argv) {
         const uint8_t* payload = ring + ((rpos + 16) & mask);
         uint32_t adv = 16 + h.len;
         const uint64_t prof_t0 = xsgprof::g_on ? xsgprof::Now() : 0;
+        if (h.type != GPU_MSG_VSYNC && h.type != GPU_MSG_PAD) r.gs_changes++;   // anything else may change the image
         switch (h.type) {
         case GPU_MSG_PAD: adv = XSG_GPU_RING - (rpos & mask); break;
         case GPU_MSG_GIF: {
