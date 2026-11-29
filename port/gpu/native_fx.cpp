@@ -1266,7 +1266,10 @@ bool OwnerPlane(const Surface& sf, std::vector<uint32_t>& out) {
             }
         }
     });
-    if (auto fr = g_fr_tris.find(sf.fbp); fr != g_fr_tris.end())
+    // only recent ones (the composite runs 3 frames behind the draws, a 30 fps frame one more): when the game stops drawing
+    // the effect (the pause screen) the list is not cleared, and the last frame's triangles
+    // handed their pixels to the GS for good -- a dark 1x silhouette of the cloaked character (#3)
+    if (auto fr = g_fr_tris.find(sf.fbp); fr != g_fr_tris.end() && g_frame - fr->second.frame <= 4)
         for (const auto& tr : fr->second.tris) {   // pixel centres inside the triangle (either winding)
             const float x0 = tr[0], y0 = tr[1], x1 = tr[2], y1 = tr[3], x2 = tr[4], y2 = tr[5];
             const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
