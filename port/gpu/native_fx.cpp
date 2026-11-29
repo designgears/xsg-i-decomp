@@ -1407,12 +1407,37 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     auto draw_binned = [&](size_t b, size_t e) {
         constexpr int T = 64;
         const int ntx = (W + T - 1) / T;
+        // A triangle is listed only in the bins its shape meets, not every bin its box touches: a
+        // long thin triangle's box spans many bins it never covers, and every 8x8 tile there ran its
+        // setup for nothing (#3: a cutscene's 2700 translucent triangles, post 13 ms on an RTX 5060).
+        auto meets = [&](const SegE& q, int tx, int ty) {
+            const GpuPrim& pr = prims[q.prim];
+            if (pr.kind[0] != 3) return true;
+            // the bin in 1x pixels (the sample space of xy), a pixel's margin either side
+            const float rx0 = float(tx * T) / float(s) - float(mx) - 1.0f, ry0 = float(ty * T) / float(s) - 1.0f;
+            const float rx1 = float((tx + 1) * T) / float(s) - float(mx) + 1.0f, ry1 = float((ty + 1) * T) / float(s) + 1.0f;
+            for (int ei = 0; ei < 3; ++ei) {
+                const float* v0 = pr.xy[ei];
+                const float* v1 = pr.xy[(ei + 1) % 3];
+                const float* v2 = pr.xy[(ei + 2) % 3];
+                const float ax = -(v1[1] - v0[1]), ay = v1[0] - v0[0];
+                if (ax == 0 && ay == 0) continue;
+                const float side = (v2[0] - v0[0]) * ax + (v2[1] - v0[1]) * ay;
+                // the rectangle's corner farthest towards the triangle's side of this edge
+                const float cx = (side >= 0 ? ax >= 0 : ax < 0) ? rx1 : rx0;
+                const float cy = (side >= 0 ? ay >= 0 : ay < 0) ? ry1 : ry0;
+                const float d = (cx - v0[0]) * ax + (cy - v0[1]) * ay;
+                if (side >= 0 ? d < 0 : d > 0) return false;   // the whole bin lies outside this edge
+            }
+            return true;
+        };
         touched.clear();
         size_t n = 0;
         for (size_t k = b; k < e; ++k) {
             const SegE& q = seg[k];
             for (int ty = q.y0 / T; ty <= (q.y1 - 1) / T; ++ty)
                 for (int tx = q.x0 / T; tx <= (q.x1 - 1) / T; ++tx) {
+                    if (!meets(q, tx, ty)) continue;
                     uint32_t& c = tcount[size_t(ty) * ntx + tx];
                     if (!c++) touched.push_back(uint32_t(ty * ntx + tx));
                     n++;
@@ -1433,6 +1458,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             const uint32_t b0 = uint32_t(q.x0) | uint32_t(q.y0) << 16, b1 = uint32_t(q.x1) | uint32_t(q.y1) << 16;
             for (int ty = q.y0 / T; ty <= (q.y1 - 1) / T; ++ty)
                 for (int tx = q.x0 / T; tx <= (q.x1 - 1) / T; ++tx) {
+                    if (!meets(q, tx, ty)) continue;
                     uint32_t* r = &rows[size_t(tfirst[size_t(ty) * ntx + tx]++) * 4];
                     r[0] = q.prim; r[1] = b0; r[2] = b1; r[3] = q.zmax;
                 }
