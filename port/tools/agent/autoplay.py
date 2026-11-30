@@ -92,9 +92,12 @@ def _loop(ctl, a, quiet):
             idle = 0
         elif mode == 5:
             battle_tick += 1
-            # TRIANGLE: the far attack (the only one that reaches flying enemies), SQUARE the
-            # near one, CIRCLE confirms messages
-            st = ctl(op="press", buttons=("TRIANGLE", "SQUARE", "TRIANGLE", "CIRCLE")[battle_tick % 4], hold=2, gap=8)
+            import battle
+            try:
+                battle.turn(ctl, battle_tick)
+            except Exception:   # playerData not set up yet (battle intro)
+                ctl(op="press", buttons="CIRCLE", hold=2, gap=8)
+            st = ctl(op="state")
             idle = 0
         elif mode == 2 and not w:
             idle += 1
