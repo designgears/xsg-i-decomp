@@ -124,6 +124,18 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None):
         new_d = math.hypot(x - p2[0], z - p2[1])
         if moved < 1e-3 or new_d > d + 1e-3:
             stall += 1
+            if stall == 2 and moved < 1e-3:
+                # blocked: facing the way it wants to go, shoot what is in front (SQUARE: the
+                # Vaporizer destroys boxes, cans and doors that block paths)
+                ctl(op="step", lx=max(0, min(255, lx)), ly=max(0, min(255, ly)), n=2)
+                ctl(op="press", buttons="SQUARE", hold=2, gap=40)
+                if ctl(op="state").get("mode") != 2:
+                    return ctl(op="state")
+                # a type-4 (Mj) door opens only with CIRCLE while near and facing it (CheckDoorSwitch)
+                ctl(op="step", lx=max(0, min(255, lx)), ly=max(0, min(255, ly)), n=2)
+                ctl(op="press", buttons="CIRCLE", hold=2, gap=30)
+                if ctl(op="state").get("mode") != 2 or _windows_open(ctl):
+                    return ctl(op="state")
             if stall % 3 == 0:
                 m = None
         else:
@@ -132,6 +144,88 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None):
             return st2
         st = st2
     return st
+
+
+def _windows_open(ctl):
+    import autoplay
+    return bool(autoplay.windows(ctl))
+
+
+def unit_flags(ctl, i):
+    base = ctl(op="sym", name="MapUnit")["addr"]
+    return struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=base + i * MAPUNIT_SIZE, n=4)["hex"]))[0]
+
+
+def breakables(ctl):
+    """Map units the Vaporizer can destroy (CheckBrokenMapUnit: 0x10000 set, 4 clear, id != -1)."""
+    base = ctl(op="sym", name="MapUnit")["addr"]
+    out = []
+    for i in range(64):
+        u = bytes.fromhex(ctl(op="peek", addr=base + i * MAPUNIT_SIZE, n=0xC0)["hex"])
+        f = struct.unpack_from("<I", u, 0)[0]
+        ident = struct.unpack_from("<h", u, 0xA4)[0]
+        if ident == -1 or not f & 0x10000 or f & 4 or f & 0x80000000:   # 0x80000000: doors
+            continue
+        x, y, z = struct.unpack_from("<3f", u, 0x10)
+        out.append({"i": i, "id": ident, "x": x, "y": y, "z": z})
+    return out
+
+
+def shoot(ctl, i, stop=None):
+    """Walk within range of map unit i, turn until AimMapUnit marks it (0x40000), fire.
+    Returns the state after the shot (a battle may start: containers can hide enemies)."""
+    u = [b for b in breakables(ctl) if b["i"] == i]
+    if not u:
+        return ctl(op="state")
+    u = u[0]
+    for r in (2.2, 1.6, 1.1):
+        st, _ = go_to(ctl, u["x"], u["z"], y=u["y"], tol=r, stop=stop)
+        if st.get("mode") != 2:
+            return st
+        p = st["player"]
+        walk_to(ctl, u["x"], u["z"], tol=r - 0.3, max_steps=6)   # the last steps face it
+        ctl(op="idle", n=4)
+        if unit_flags(ctl, i) & 0x40000:
+            return ctl(op="press", buttons="SQUARE", hold=2, gap=60)
+    return ctl(op="state")
+
+
+def climb(ctl, top, bottom, down=True):
+    """Use a ladder whose top end is top=(x, y, z) and bottom end bottom=(x, y, z): walk to
+    the start end, CIRCLE facing the ladder, hold the stick until the height reaches the other
+    end, then push away from the ladder to step off."""
+    a, b = (top, bottom) if down else (bottom, top)
+    st, _ = go_to(ctl, a[0], a[2], y=a[1], tol=0.4)
+    walk_to(ctl, b[0], b[2], tol=0.2, max_steps=8)   # face the ladder
+    ctl(op="press", buttons="CIRCLE", hold=2, gap=40)
+    ly = 255 if down else 0
+    for _ in range(80):
+        st = ctl(op="step", ly=ly, n=10)
+        if abs(st["player"][1] - b[1]) < 0.35:
+            break
+    # step off: keep pushing, then try the four directions until the position changes
+    p0 = st["player"]
+    for lx, ly2 in ((128, ly), (255, 128), (0, 128), (128, 255 - ly)):
+        for _ in range(6):
+            st = ctl(op="step", lx=lx, ly=ly2, n=10)
+        p = st["player"]
+        if abs(p[1] - b[1]) < 0.2 and math.hypot(p[0] - p0[0], p[2] - p0[2]) > 0.5:
+            return st
+    return st
+
+
+def use_at(ctl, x, z, y=None, dirs=((0, -1), (1, 0), (0, 1), (-1, 0))):
+    """Stand on (x, z), face each world direction in turn (a step towards it: the stick's
+    world direction depends on the camera) and press CIRCLE until a text window opens.
+    Returns the direction that worked, or None."""
+    go_to(ctl, x, z, y=y, tol=0.3)
+    for dx, dz in dirs:
+        walk_to(ctl, x, z, tol=0.08, max_steps=40)
+        walk_to(ctl, x + dx, z + dz, tol=0.1, max_steps=2)
+        st = ctl(op="press", buttons="CIRCLE", hold=2, gap=30)
+        if _windows_open(ctl) or st.get("mode") != 2:
+            return dx, dz
+    return None
 
 
 def fight_nearest(ctl):
@@ -255,10 +349,18 @@ def _inside(p, t):
     return not (neg and pos)
 
 
+BLOCKED = []   # (x, z, y): places the player could not pass (locked doors...); triangles near them are skipped
+
+
 def find_path(mesh, start, goal, y_hint=None):
     """A* over the floor triangles (neighbours share an edge); waypoints (x, z), shared-edge midpoints."""
     import heapq
-    walk = [t for t in mesh if not (t[3] & 7)]   # attribute bits 0..2: wall modes (CheckWallAttr)
+    def near_block(t):
+        cx = (t[0][0] + t[1][0] + t[2][0]) / 3
+        cy = (t[0][1] + t[1][1] + t[2][1]) / 3
+        cz = (t[0][2] + t[1][2] + t[2][2]) / 3
+        return any(math.hypot(cx - bx, cz - bz) < 1.0 and abs(cy - by) < 1.5 for bx, bz, by in BLOCKED)
+    walk = [t for t in mesh if not (t[3] & 7) and not near_block(t)]   # bits 0..2: wall modes (CheckWallAttr)
     key = lambda v: (round(v[0], 3), round(v[1], 3), round(v[2], 3))
     edges = {}
     for i, t in enumerate(walk):
@@ -312,7 +414,7 @@ def find_path(mesh, start, goal, y_hint=None):
     return pts
 
 
-def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=4):
+def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8):
     """Path-find over the floor and walk the waypoints; when a waypoint is not reached, plan
     again from where the player is.  Returns (state, reached)."""
     mesh = mesh or floor_mesh(ctl)
@@ -330,11 +432,15 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=4):
         for k, (wx, wz) in enumerate(path):
             last = k == len(path) - 1
             wt = tol if last else 0.8
-            st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=150)
+            st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=60)
             if (stop and stop(st)) or st.get("mode") != 2:
                 return st, False
             p = st["player"]
             if math.hypot(p[0] - wx, p[2] - wz) > wt + 0.4:
+                # could not get there: block the spot between here and the waypoint, then re-plan
+                bx, bz = p[0] + (wx - p[0]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2]))), \
+                         p[2] + (wz - p[2]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2])))
+                BLOCKED.append((bx, bz, p[1]))
                 ok = False
                 break
         if ok:
@@ -374,8 +480,8 @@ def interact(ctl, x, z, y=None, reach=1.0, stop=None):
     st, ok = go_to(ctl, x, z, y=y, tol=max(0.6, reach), stop=stop)
     if st.get("mode") != 2:
         return st
-    p = st["player"]
-    st = walk_to(ctl, x, z, tol=0.15, max_steps=8, stop=stop)
+    st = walk_to(ctl, x, z, tol=0.9, max_steps=40, stop=stop)   # facing it: the last steps went towards it
+    ctl(op="step", n=2)
     return ctl(op="press", buttons="CIRCLE", hold=2, gap=20)
 
 

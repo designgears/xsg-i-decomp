@@ -92,7 +92,9 @@ def _loop(ctl, a, quiet):
             idle = 0
         elif mode == 5:
             battle_tick += 1
-            st = ctl(op="press", buttons="SQUARE" if battle_tick % 3 else "CIRCLE", hold=2, gap=8)
+            # TRIANGLE: the far attack (the only one that reaches flying enemies), SQUARE the
+            # near one, CIRCLE confirms messages
+            st = ctl(op="press", buttons=("TRIANGLE", "SQUARE", "TRIANGLE", "CIRCLE")[battle_tick % 4], hold=2, gap=8)
             idle = 0
         elif mode == 2 and not w:
             idle += 1
