@@ -86,7 +86,7 @@ def learn_map(ctl):
     return up, right
 
 
-def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None):
+def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0):
     """Steer the player to (x, z).  Returns the last state; stop(state) ends early."""
     m = learn_map(ctl)
     st = ctl(op="state")
@@ -115,8 +115,8 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None):
         b = (ux * dz - uz * dx) / det
         k = max(abs(a), abs(b))
         a, b = a / k, b / k
-        lx = int(128 + 127 * b)
-        ly = int(128 - 128 * a)
+        lx = int(128 + 127 * b * speed)   # speed < 1: a walk (quiet: enemies hear a run)
+        ly = int(128 - 128 * a * speed)
         st2 = ctl(op="step", lx=max(0, min(255, lx)), ly=max(0, min(255, ly)), n=4)
         p2 = _pos(st2)
         moved = math.hypot(p2[0] - p[0], p2[1] - p[1])
@@ -458,7 +458,7 @@ def find_path(mesh, start, goal, y_hint=None):
     return pts
 
 
-def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8):
+def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0):
     """Path-find over the floor and walk the waypoints; when a waypoint is not reached, plan
     again from where the player is.  Returns (state, reached)."""
     global BLOCKED
@@ -482,10 +482,12 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8):
         for k, (wx, wz) in enumerate(path):
             last = k == len(path) - 1
             wt = tol if last else 0.8
-            st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=60)
+            st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=60 if speed >= 1 else int(60 / speed), speed=speed)
             if (stop and stop(st)) or st.get("mode") != 2:
                 return st, False
             p = st["player"]
+            if math.hypot(p[0] - wx, p[2] - wz) > wt + 0.4 and _windows_open(ctl):
+                return st, False   # an event talks: not a wall
             if math.hypot(p[0] - wx, p[2] - wz) > wt + 0.4:
                 # could not get there: block the spot between here and the waypoint, then re-plan
                 bx, bz = p[0] + (wx - p[0]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2]))), \
