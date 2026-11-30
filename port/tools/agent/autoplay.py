@@ -42,6 +42,30 @@ def windows(ctl):
     return out
 
 
+def can_move(ctl):
+    a = ctl(op="state")["player"]
+    b = None
+    for lx, ly in ((128, 0), (128, 255), (0, 128), (255, 128)):
+        b = ctl(op="step", lx=lx, ly=ly, n=8)["player"]
+        if a and b and abs(a[0] - b[0]) + abs(a[2] - b[2]) > 0.01:
+            return True
+    return False
+
+
+def unstick(ctl, tries=6):
+    """The field does not move and no text window is open: a UMN screen (mail that arrived
+    on the way, its dialogue) holds the controls.  Back out (CROSS), go through any dialogue
+    (CIRCLE), back out again, until the player moves."""
+    for _ in range(tries):
+        if can_move(ctl):
+            return True
+        ctl(op="press", buttons="CROSS", hold=2, gap=40)
+        for _ in range(12):
+            ctl(op="press", buttons="CIRCLE", hold=2, gap=15)
+        ctl(op="press", buttons="CROSS", hold=2, gap=40)
+    return can_move(ctl)
+
+
 def run(ctl, max_frames=20000, shots="/srv/projects/xsg-i-decomp/.work/agent/shots", idle_stop=90, quiet=False):
     """Autoplay until the field needs moving; returns the last state."""
     os.makedirs(shots, exist_ok=True)
