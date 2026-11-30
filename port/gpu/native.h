@@ -31,6 +31,8 @@ bool On();
 void Apply(ParallelGS::GSInterface& gs);
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs);
+/* native off: feed only the upload mirror and GS register state (the rebuilt UI's art). */
+void Track(uint32_t path, const uint8_t* data, uint32_t len);
 void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len);
 /* show = false: the renderer is behind and this vsync is not presented; the live
    composite (the expensive part) is skipped, the bookkeeping is not. */

@@ -1033,9 +1033,16 @@ extern "C" int xsg_ui_menu_text(int x, int y, int param, const unsigned char* te
     return 1;
 }
 
-/* The native renderer keeps the GS-memory mirror the menu art is snapshotted from. */
+/* xsg-gpu keeps the GS-memory mirror the menu art is snapshotted from: with the native
+   renderer on, and for the rebuilt UI with it off (xsg_gpu.cpp xsgnative::Track).  The
+   fallback (texture-set uploads) was wrong for battle art: portraits and the turn panel showed
+   noise with native = 0 (#4). */
 extern "C" int xsg_native_on(void);
-extern "C" int xsg_ui_mirror_on(void) { return xsg_native_on(); }
+extern "C" int xsg_ui_mirror_on(void) {
+    if (xsg_native_on()) return 1;
+    const char* ui = xsg_cfg("display.ui");
+    return ui && !std::strcmp(ui, "rebuilt") && xsggpu::shm != nullptr;
+}
 
 /* A texture directory (xtx: +8 count, +0xC first entry; entries {DBW << 16 | RRW, RRH,
    VRAM word offset from 0xF0000, qwords, data offset}, uploaded as PSMCT32): its key, sent

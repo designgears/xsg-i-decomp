@@ -339,7 +339,8 @@ ImTextureID ArtTexture(uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h, u
         if (h) *h = t.h;
         return ImTextureID(t.id);
     }
-    const bool mirror = xsgnative::On();
+    // the upload mirror is fed with the native renderer on, and for the rebuilt UI with it off (xsg_gpu.cpp Track)
+    const bool mirror = xsgnative::On() || xsgcfg::Get("display.ui") == "rebuilt";
     bool decode = t.id == 0;
     if (!decode && g_frame - t.checked >= (mirror ? 2u : 30u)) {
         t.checked = g_frame;
