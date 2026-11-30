@@ -635,7 +635,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     const VkDeviceSize ualign = std::max<VkDeviceSize>(16, dev.get_gpu_properties().limits.minUniformBufferOffsetAlignment);
     const VkDeviceSize ustride = (sizeof(Ubo) + ualign - 1) & ~(ualign - 1);
     Vulkan::BufferCreateInfo ubi = {};
-    ubi.domain = Vulkan::BufferDomain::LinkedDeviceHostPreferDevice;
+    ubi.domain = StreamDomain(dev, true);
     ubi.size = std::max<size_t>(1, list.size()) * ustride;
     ubi.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     const Vulkan::BufferHandle ubuf = dev.create_buffer(ubi);
@@ -650,7 +650,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     uint8_t* vmap = nullptr;
     if (vbytes) {
         Vulkan::BufferCreateInfo vbi = {};
-        vbi.domain = Vulkan::BufferDomain::LinkedDeviceHostPreferDevice;
+        vbi.domain = StreamDomain(dev, true);
         vbi.size = vbytes;
         vbi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
         vbuf = dev.create_buffer(vbi);
@@ -684,7 +684,12 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     const bool shadow = g_shadow_mode.on;
     const float sh_scale[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZs, 0.0f};
     const float sh_offset[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZo, 0.0f};
+    // a buffer Granite could only place in unmappable memory: draw nothing rather than write
+    // through null (#4)
+    const bool mapped = umap && (!vbytes || vmap);
+    if (!mapped) Log("vsync %u: a per-pass buffer could not be mapped; native draws skipped", g_last_vsync);
     for (const Stored* s : list) {
+        if (!mapped) break;
         uint32_t n = uint32_t(s->v.size());
         float sh_m[4][4];
         if (shadow) {
@@ -812,8 +817,8 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
         if (s->skin) cmd->draw_indexed(n);
         else cmd->draw(n);
     }
-    dev.unmap_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
-    if (vbuf) dev.unmap_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    if (umap) dev.unmap_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    if (vbuf && vmap) dev.unmap_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
     cmd->end_render_pass();
     cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
@@ -1236,7 +1241,7 @@ void Live(ParallelGS::GSInterface& gs) {
     auto& dev = *g_dev;
     Vulkan::BufferCreateInfo bi = {};
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    bi.domain = Vulkan::BufferDomain::LinkedDeviceHost;
+    bi.domain = StreamDomain(dev);
     bi.size = gsbuf.size() * 4;
     auto gsb = dev.create_buffer(bi, gsbuf.data());
 
@@ -2014,6 +2019,25 @@ struct RowPool {
     }
 };
 }  // namespace
+
+Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device) {
+    static int bar = -1;   // 1: a large host-visible VRAM heap
+    if (bar < 0) {
+        const VkPhysicalDeviceMemoryProperties& mp = dev.get_memory_properties();
+        VkDeviceSize best = 0;
+        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
+            const VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
+            if ((f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+                best = std::max(best, mp.memoryHeaps[mp.memoryTypes[i].heapIndex].size);
+        }
+        bar = best > (1ull << 30) ? 1 : 0;
+        if (const char* s = xsgcfg::CStr("debug.rebar"); s && *s) bar = std::atoi(s) != 0;
+        Log("host-visible VRAM heap %llu MiB: streamed buffers in %s", (unsigned long long)(best >> 20),
+            bar ? "VRAM (Resizable BAR)" : "host memory (no Resizable BAR)");
+    }
+    if (!bar) return Vulkan::BufferDomain::Host;
+    return prefer_device ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::LinkedDeviceHost;
+}
 
 void ParallelRows(uint32_t h, const std::function<void(uint32_t, uint32_t)>& fn) {
     if (h < 64) { fn(0, h); return; }

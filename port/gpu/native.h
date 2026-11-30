@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "image.hpp"
+#include "buffer.hpp"
 
 namespace Vulkan { class Device; }
 namespace ParallelGS { class GSInterface; }
@@ -59,6 +60,11 @@ uint64_t TextureHash(uint64_t tex0);
 std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h);
 /* fn(y0, y1) over [0, h) split across a few threads (frame decodes). */
 void ParallelRows(uint32_t h, const std::function<void(uint32_t, uint32_t)>& fn);
+/* The domain for buffers the CPU fills each frame and the GPU reads (uniforms, vertices, the
+   skin arena, the composite's GS planes): VRAM mapped over PCIe where the BAR window is large
+   (Resizable BAR), plain host memory where it is the 256 MiB window -- those buffers alone
+   filled it, Granite fell back to unmappable VRAM, and the first write crashed (#4). */
+Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device = false);
 
 }  // namespace xsgnative
 

@@ -3,6 +3,7 @@
  * See native_skin.h and port/docs/NATIVE_RENDERER.md §7-8.
  */
 #include "native_skin.h"
+#include "native.h"
 #include "menu/cfg.h"
 
 #include "device.hpp"
@@ -219,7 +220,7 @@ bool Init(Vulkan::Device* dev) {
     cl.push_constant_size = 36;
     g_mvprog = dev->request_program(dev->request_shader(kMv, sizeof kMv, &cl));
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = Vulkan::BufferDomain::LinkedDeviceHost;
+    bi.domain = xsgnative::StreamDomain(*dev);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bi.size = VkDeviceSize(kPalSlots) * GPU_SKIN_PAL_NQW * 16;
     g_palbuf = dev->create_buffer(bi);

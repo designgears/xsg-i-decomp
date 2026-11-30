@@ -1322,7 +1322,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     }
     Vulkan::BufferCreateInfo bi = {};
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    bi.domain = Vulkan::BufferDomain::LinkedDeviceHost;
+    bi.domain = xsgnative::StreamDomain(*g_dev);
     bi.size = pf.prims.size() * sizeof(GpuPrim);
     auto buf = dev.create_buffer(bi, prims);
     // The frame-read source: a copy of the surface, refreshed before each frame-reading primitive.
@@ -1829,7 +1829,7 @@ bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s,
     static GpuPrim dummy;
     Vulkan::BufferCreateInfo bi = {};
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    bi.domain = Vulkan::BufferDomain::LinkedDeviceHost;
+    bi.domain = xsgnative::StreamDomain(*g_dev);
     bi.size = sizeof dummy;
     auto buf = g_dev->create_buffer(bi, &dummy);
     cmd.set_program(g_prog);
