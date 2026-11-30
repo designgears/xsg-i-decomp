@@ -150,7 +150,60 @@ def mission_key():
     expect(flags.get(c, 1003), "the door switch (flag 1003)")
 
 
-STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key]
+SAVE_POINT = {"cf0251": (2.14, 6.0, -7.21)}   # the yellow floating block (map unit 4)
+
+
+def save_game():
+    """Save at the room's save point: memory card slot 1, the first file (overwritten)."""
+    x, y, z = SAVE_POINT[state()["scene"]]
+    nav.interact(c, x, z, y=y, reach=0.8)
+    c(op="idle", n=40)
+    c(op="press", buttons="CIRCLE", hold=2, gap=90)    # MEMORY CARD slot 1
+    c(op="press", buttons="CIRCLE", hold=2, gap=90)    # file No. 01
+    c(op="press", buttons="UP", hold=2, gap=20)        # "Is this okay?" defaults to No
+    c(op="press", buttons="CIRCLE", hold=2, gap=400)
+    p = os.path.join(SHOTS, f"save_{int(time.time())}.png")
+    c(op="shot", path=p)
+    for _ in range(6):
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+    for _ in range(4):
+        c(op="press", buttons="CROSS", hold=2, gap=40)
+    say("  saved", p)
+
+
+def save_before_boss():
+    # back through the E door (cf0241 trigger 2 -> cf0251), save, and return
+    goto_trigger(2, "cf0251")
+    save_game()
+    goto_trigger(1, "cf0241")
+
+
+def boss_door():
+    # "head for the door you couldn't unlock before ... examine the red button to the right of
+    # the door" (KickEvent 0: the Mission Key opens it, flag 1002) -> ev1031 -> Drone GX (cf9003)
+    for _ in range(6):   # the drones on the way: fight, then walk on
+        st, ok = nav.go_to(c, 10.4, -5.2, y=0.0, tol=0.3, stop=lambda s: s.get("mode") != 2)
+        if ok:
+            break
+        auto(20000)
+    for x, z in ((10.6, -5.4), (10.4, -5.2), (10.2, -5.0)):
+        if nav.use_at(c, x, z, y=0.0, dirs=((0, -1), (1, 0))):
+            break
+    auto(6000)
+    expect(flags.get(c, 1002), "the boss door open (flag 1002)")
+    for _ in range(4):   # into the arena (cf0260); the fight starts halfway in (ev1031)
+        if state()["scene"] != "cf0260":
+            goto_trigger(1)
+            continue
+        st, _ = nav.go_to(c, 0.0, -1.0, y=0.0, tol=0.5, stop=lambda s: s.get("mode") != 2)
+        if st["mode"] != 2:
+            break
+    st = auto(120000)
+    expect(st["mode"] == 2, "Drone GX beaten (mode 0: game over)")
+
+
+STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
+         save_before_boss, boss_door]
 
 
 def main():
