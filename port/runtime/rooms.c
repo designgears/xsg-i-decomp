@@ -170,6 +170,10 @@ static long parse_scene(const char *v)
     return strtol(v, 0, 0);
 }
 
+/* The scene and map the game is in now (the agent reports them, agent.c). */
+char xsg_room_scene[16] = "-";
+const char *xsg_room_map;
+
 void xsg_room_tick(int kind, unsigned event_id)
 {
     static int started;
@@ -183,6 +187,8 @@ void xsg_room_tick(int kind, unsigned event_id)
         char nm[16];
         scene_name(nm, sizeof nm, event_id);
         xsg_logf("[room] vblank %u scene %s map %s\n", xsg_frame, nm, map ? map : "-");
+        snprintf(xsg_room_scene, sizeof xsg_room_scene, "%s", nm);
+        xsg_room_map = map;
         if (target >= 0 && event_id == (unsigned)target && !xsg_room_frame)
             xsg_room_frame = xsg_frame ? xsg_frame : 1;
         last_event = event_id;

@@ -528,6 +528,17 @@ int scePadRead(int port, int slot, unsigned char *data)
             live |= mb;
         }
         pad_script_sticks(data + 4); /* XSG_PAD_STICK overrides the sticks */
+        {   /* [debug] agent: a connected controller replaces the pad (agent.c) */
+            extern int xsg_agent_pad(unsigned *mask, unsigned char st[4]);
+            unsigned am;
+            unsigned char ast[4];
+            if (xsg_agent_pad(&am, ast)) {
+                m = am;
+                live = 0;
+                data[6] = ast[0], data[7] = ast[1], data[4] = ast[2], data[5] = ast[3];   /* RX RY LX LY */
+                memset(data + 8, 0, 12);
+            }
+        }
         data[2] &= ~((m | live) >> 8);  /* buttons are active low; SCE_PAD masks are */
         data[3] &= ~((m | live) & 0xff); /* 0xffff ^ (data[2] << 8 | data[3]) */
         for (int i = 0; i < 12; i++)
