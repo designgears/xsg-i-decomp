@@ -374,6 +374,26 @@ def _inside(p, t):
 
 
 BLOCKED = []   # (x, z, y): places the player could not pass (locked doors...); triangles near them are skipped
+BLOCKED_FILE = "/srv/projects/xsg-i-decomp/.work/agent/blocked.json"   # per map, kept across runs
+_blocked_map = None
+
+
+def _blocked_load(map_name):
+    import json
+    try:
+        return [tuple(b) for b in json.load(open(BLOCKED_FILE)).get(map_name, [])]
+    except (OSError, ValueError):
+        return []
+
+
+def _blocked_save(map_name, blocked):
+    import json
+    try:
+        d = json.load(open(BLOCKED_FILE))
+    except (OSError, ValueError):
+        d = {}
+    d[map_name] = [list(b) for b in blocked]
+    json.dump(d, open(BLOCKED_FILE, "w"))
 
 
 def find_path(mesh, start, goal, y_hint=None):
@@ -441,8 +461,14 @@ def find_path(mesh, start, goal, y_hint=None):
 def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8):
     """Path-find over the floor and walk the waypoints; when a waypoint is not reached, plan
     again from where the player is.  Returns (state, reached)."""
+    global BLOCKED
     mesh = mesh or floor_mesh(ctl)
     st = ctl(op="state")
+    map_name = st.get("map")
+    global _blocked_map
+    if map_name != _blocked_map:   # another room: its own list (the old one was saved as it grew)
+        _blocked_map = map_name
+        BLOCKED[:] = _blocked_load(map_name)
     for _ in range(replans + 1):
         p = st["player"]
         if math.hypot(p[0] - x, p[2] - z) < tol:
@@ -465,6 +491,7 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8):
                 bx, bz = p[0] + (wx - p[0]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2]))), \
                          p[2] + (wz - p[2]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2])))
                 BLOCKED.append((bx, bz, p[1]))
+                _blocked_save(map_name, BLOCKED)
                 ok = False
                 break
         if ok:
