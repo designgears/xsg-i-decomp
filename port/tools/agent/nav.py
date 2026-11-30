@@ -1,0 +1,409 @@
+"""Field navigation for the agent (talks to agentd.py through autoplay.Ctl).
+
+    actors(ctl)                -> live actors: index, number, x, y, z, enemy, type
+    walk_to(ctl, x, z)         -> steer the player there (closed loop on the position)
+    fight_nearest(ctl)         -> walk into the nearest enemy (a battle starts on contact)
+
+The stick-to-world mapping depends on the camera, so walk_to learns it: two short probes
+(stick up, stick right) give the world motion of each axis, and the inverse of that 2x2 map
+turns the wanted world direction into a stick.  It re-probes when the motion stops matching
+(the camera turned, or the player is stuck).
+"""
+import math
+import struct
+
+ACTOR_SIZE = 0xA70     # game_radar.c RadarActor
+ENEPC_SIZE = 0x38B0    # game_radar.c EnemyWork
+ENEPC_FLAGS = 0x37E0
+
+
+def _peek(ctl, addr, off, n):
+    return bytes.fromhex(ctl(op="peek", addr=addr, off=off, n=n)["hex"])
+
+
+def actors(ctl):
+    """Actors the radar would draw (CheckActorExist): in use, not flagged 8, no parent."""
+    raw = b""
+    total = 64 * ACTOR_SIZE
+    off = 0
+    while off < total:
+        n = min(65536, total - off)
+        raw += _peek(ctl, "actor", off, n)
+        off += n
+    player = ctl(op="peek", addr="GameLoopState", off=4, n=4)["hex"]
+    player_ptr = struct.unpack("<I", bytes.fromhex(player))[0]
+    base = ctl(op="sym", name="actor")["addr"]
+    enepc = _peek(ctl, "enepc", 0, 16 * ENEPC_SIZE) if 16 * ENEPC_SIZE <= 65536 else None
+    out = []
+    for i in range(64):
+        a = raw[i * ACTOR_SIZE:(i + 1) * ACTOR_SIZE]
+        flags = struct.unpack_from("<I", a, 0)[0]
+        in_use = struct.unpack_from("<h", a, 0x86)[0]
+        parent = struct.unpack_from("<I", a, 0x8FC)[0]
+        if in_use <= 0 or flags & 8 or parent:
+            continue
+        x, y, z = struct.unpack_from("<3f", a, 0x10)
+        num = a[0x80]
+        enemy = False
+        etype = None
+        if num < 16:
+            e = enepc[num * ENEPC_SIZE:(num + 1) * ENEPC_SIZE] if enepc else _peek(ctl, "enepc", num * ENEPC_SIZE, ENEPC_SIZE)
+            enemy = bool(struct.unpack_from("<I", e, ENEPC_FLAGS)[0] & 1)
+            etype = struct.unpack_from("<b", e, 0x48)[0]
+        out.append({"i": i, "number": num, "x": x, "y": y, "z": z, "enemy": enemy, "type": etype,
+                    "player": base + i * ACTOR_SIZE == player_ptr, "hidden": bool(flags & 0x80)})
+    return out
+
+
+def _pos(st):
+    p = st.get("player")
+    return (p[0], p[2]) if p else None
+
+
+def _probe(ctl, lx, ly, n=6):
+    a = _pos(ctl(op="state"))
+    st = ctl(op="step", lx=lx, ly=ly, n=n)
+    b = _pos(st)
+    return (b[0] - a[0], b[1] - a[1]), st
+
+
+def learn_map(ctl):
+    """World motion per unit of stick for (up, right); None if the player cannot move.
+    Each axis is probed both ways: against a wall one side does not move, the other gives
+    the same axis negated."""
+    def axis(pos_stick, neg_stick):
+        v, _ = _probe(ctl, *pos_stick)
+        if math.hypot(*v) >= 1e-3:
+            return v
+        w, _ = _probe(ctl, *neg_stick)
+        if math.hypot(*w) >= 1e-3:
+            return (-w[0], -w[1])
+        return None
+    up = axis((128, 0), (128, 255))
+    right = axis((255, 128), (0, 128))
+    if up is None or right is None:
+        return None
+    return up, right
+
+
+def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None):
+    """Steer the player to (x, z).  Returns the last state; stop(state) ends early."""
+    m = learn_map(ctl)
+    st = ctl(op="state")
+    stall = 0
+    for _ in range(max_steps):
+        if stop and stop(st):
+            return st
+        if st.get("mode") != 2:
+            return st   # a battle or event took over
+        p = _pos(st)
+        dx, dz = x - p[0], z - p[1]
+        d = math.hypot(dx, dz)
+        if d < tol:
+            return st
+        if m is None:
+            m = learn_map(ctl)
+            if m is None:
+                return st
+        (ux, uz), (rx, rz) = m
+        # solve a*up + b*right = (dx, dz)
+        det = ux * rz - uz * rx
+        if abs(det) < 1e-9:
+            m = None
+            continue
+        a = (dx * rz - dz * rx) / det
+        b = (ux * dz - uz * dx) / det
+        k = max(abs(a), abs(b))
+        a, b = a / k, b / k
+        lx = int(128 + 127 * b)
+        ly = int(128 - 128 * a)
+        st2 = ctl(op="step", lx=max(0, min(255, lx)), ly=max(0, min(255, ly)), n=4)
+        p2 = _pos(st2)
+        moved = math.hypot(p2[0] - p[0], p2[1] - p[1])
+        # moving away or not at all: the camera turned or something blocks: learn again
+        new_d = math.hypot(x - p2[0], z - p2[1])
+        if moved < 1e-3 or new_d > d + 1e-3:
+            stall += 1
+            if stall % 3 == 0:
+                m = None
+        else:
+            stall = 0
+        if stall > 12:
+            return st2
+        st = st2
+    return st
+
+
+def fight_nearest(ctl):
+    st = ctl(op="state")
+    p = _pos(st)
+    es = [a for a in actors(ctl) if a["enemy"] and not a["player"]]
+    if not es:
+        return None
+    e = min(es, key=lambda a: math.hypot(a["x"] - p[0], a["z"] - p[1]))
+    return walk_to(ctl, e["x"], e["z"], tol=0.3, stop=lambda s: s.get("mode") == 5)
+
+
+def _u32(ctl, addr):
+    return struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=addr, n=4)["hex"]))[0]
+
+
+def triggers(ctl):
+    """Walk-in triggers of the current map: {trigger: {"x", "z", "y", "tris"}}.
+
+    The player's floor is CurrentColiHead's direct headers (Undulate.c UnduCheck with no
+    header); a triangle's attribute (its wall-attribute table entry) carries a script trigger in
+    bits 0x1f00 unless bits 0xe000 are set (game.c checkAttr -> SCRIPT_execEntered(n - 1))."""
+    head = _u32(ctl, ctl(op="sym", name="CurrentColiHead")["addr"])
+    if not head:
+        return {}
+    h = bytes.fromhex(ctl(op="peek", addr=head, n=24)["hex"])
+    if h[0] & 0x7F != 2:
+        return {}
+    count = h[1]
+    direct = struct.unpack_from("<I", h, 4)[0]
+    found = {}
+    for k in range(count):
+        dh = bytes.fromhex(ctl(op="peek", addr=direct + 20 * k, n=20)["hex"])
+        n, _ident, vd, nd, sl, table = struct.unpack("<HHIIII", dh)
+        if not n:
+            continue
+        tris = b""
+        off = 0
+        while off < n * 0x18:
+            m = min(65536, n * 0x18 - off)
+            tris += bytes.fromhex(ctl(op="peek", addr=sl + off, n=m)["hex"])
+            off += m
+        idx = [struct.unpack_from("<H", tris, i * 0x18)[0] for i in range(n)]
+        attrs = {}
+        if table:
+            top = max(idx) + 1
+            raw = bytes.fromhex(ctl(op="peek", addr=table, n=8 * top)["hex"])
+            attrs = {i: struct.unpack_from("<Q", raw, 8 * i)[0] for i in range(top)}
+        need = []
+        for i in range(n):
+            a = attrs.get(idx[i], idx[i]) if table else idx[i]
+            if a & 0xE000 or not (a & 0x1F00):
+                continue
+            need.append((i, (a & 0x1F00) >> 8))
+        for i, trig in need:
+            vo = struct.unpack_from("<3H", tris, i * 0x18 + 8)
+            pts = [struct.unpack("<3f", bytes.fromhex(ctl(op="peek", addr=vd + o, n=12)["hex"])) for o in vo]
+            cx = sum(p[0] for p in pts) / 3
+            cy = sum(p[1] for p in pts) / 3
+            cz = sum(p[2] for p in pts) / 3
+            f = found.setdefault(trig, {"x": 0.0, "y": 0.0, "z": 0.0, "tris": 0})
+            f["x"] += cx
+            f["y"] += cy
+            f["z"] += cz
+            f["tris"] += 1
+    for f in found.values():
+        f["x"] /= f["tris"]
+        f["y"] /= f["tris"]
+        f["z"] /= f["tris"]
+    return found
+
+
+def floor_mesh(ctl):
+    """The player's floor (CurrentColiHead direct headers): [(a, b, c, attr)] with a/b/c = (x, y, z)."""
+    head = _u32(ctl, ctl(op="sym", name="CurrentColiHead")["addr"])
+    if not head:
+        return []
+    h = bytes.fromhex(ctl(op="peek", addr=head, n=24)["hex"])
+    if h[0] & 0x7F != 2:
+        return []
+    out = []
+    direct = struct.unpack_from("<I", h, 4)[0]
+    for k in range(h[1]):
+        n, _ident, vd, nd, sl, table = struct.unpack("<HHIIII", bytes.fromhex(ctl(op="peek", addr=direct + 20 * k, n=20)["hex"]))
+        if not n:
+            continue
+        tris = b""
+        off = 0
+        while off < n * 0x18:
+            m = min(65536, n * 0x18 - off)
+            tris += bytes.fromhex(ctl(op="peek", addr=sl + off, n=m)["hex"])
+            off += m
+        vo = [struct.unpack_from("<3H", tris, i * 0x18 + 8) for i in range(n)]
+        top = max(max(v) for v in vo) + 12
+        verts = b""
+        off = 0
+        while off < top:
+            m = min(65536, top - off)
+            verts += bytes.fromhex(ctl(op="peek", addr=vd + off, n=m)["hex"])
+            off += m
+        idx = [struct.unpack_from("<H", tris, i * 0x18)[0] for i in range(n)]
+        attrs = {}
+        if table:
+            t2 = max(idx) + 1
+            raw = bytes.fromhex(ctl(op="peek", addr=table, n=8 * t2)["hex"])
+            attrs = {i: struct.unpack_from("<Q", raw, 8 * i)[0] for i in range(t2)}
+        for i in range(n):
+            pts = tuple(struct.unpack_from("<3f", verts, o) for o in vo[i])
+            out.append((pts[0], pts[1], pts[2], attrs.get(idx[i], idx[i]) if table else idx[i]))
+    return out
+
+
+def _inside(p, t):
+    (ax, _, az), (bx, _, bz), (cx, _, cz) = t[0], t[1], t[2]
+    px, pz = p
+    d1 = (px - bx) * (az - bz) - (ax - bx) * (pz - bz)
+    d2 = (px - cx) * (bz - cz) - (bx - cx) * (pz - cz)
+    d3 = (px - ax) * (cz - az) - (cx - ax) * (pz - az)
+    neg = d1 < 0 or d2 < 0 or d3 < 0
+    pos = d1 > 0 or d2 > 0 or d3 > 0
+    return not (neg and pos)
+
+
+def find_path(mesh, start, goal, y_hint=None):
+    """A* over the floor triangles (neighbours share an edge); waypoints (x, z), shared-edge midpoints."""
+    import heapq
+    walk = [t for t in mesh if not (t[3] & 7)]   # attribute bits 0..2: wall modes (CheckWallAttr)
+    key = lambda v: (round(v[0], 3), round(v[1], 3), round(v[2], 3))
+    edges = {}
+    for i, t in enumerate(walk):
+        ks = [key(v) for v in t[:3]]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edges.setdefault(frozenset((ks[a], ks[b])), []).append(i)
+    nb = [[] for _ in walk]
+    for e, ts in edges.items():
+        if len(ts) > 1:
+            pts = list(e)
+            mid = ((pts[0][0] + pts[-1][0]) / 2, (pts[0][2] + pts[-1][2]) / 2)
+            for i in ts:
+                for j in ts:
+                    if i != j:
+                        nb[i].append((j, mid))
+    cen = [((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3) for t in walk]
+
+    def locate(p, y=None):
+        c = [i for i, t in enumerate(walk) if _inside(p, t)]
+        if not c:
+            return min(range(len(walk)), key=lambda i: math.hypot(cen[i][0] - p[0], cen[i][1] - p[1])) if walk else None
+        if y is not None:
+            return min(c, key=lambda i: abs(cen[i][2] - y))
+        return c[0]
+    s = locate(start[:2], start[2] if len(start) > 2 else None)
+    g = locate(goal[:2], y_hint)
+    if s is None or g is None:
+        return None
+    dist = {s: 0.0}
+    prev = {}
+    pq = [(0.0, s)]
+    while pq:
+        _, i = heapq.heappop(pq)
+        if i == g:
+            break
+        for j, mid in nb[i]:
+            nd = dist[i] + math.hypot(cen[j][0] - cen[i][0], cen[j][1] - cen[i][1])
+            if nd < dist.get(j, 1e18):
+                dist[j] = nd
+                prev[j] = (i, mid)
+                heapq.heappush(pq, (nd + math.hypot(cen[j][0] - cen[g][0], cen[j][1] - cen[g][1]), j))
+    if g not in dist:
+        return None
+    pts = []
+    i = g
+    while i != s:
+        i, mid = prev[i]
+        pts.append(mid)
+    pts.reverse()
+    pts.append(goal[:2])
+    return pts
+
+
+def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=4):
+    """Path-find over the floor and walk the waypoints; when a waypoint is not reached, plan
+    again from where the player is.  Returns (state, reached)."""
+    mesh = mesh or floor_mesh(ctl)
+    st = ctl(op="state")
+    for _ in range(replans + 1):
+        p = st["player"]
+        if math.hypot(p[0] - x, p[2] - z) < tol:
+            return st, True
+        path = find_path(mesh, (p[0], p[2], p[1]), (x, z), y)
+        if not path:
+            st = walk_to(ctl, x, z, tol=tol, stop=stop)
+            p = st["player"]
+            return st, math.hypot(p[0] - x, p[2] - z) < tol
+        ok = True
+        for k, (wx, wz) in enumerate(path):
+            last = k == len(path) - 1
+            wt = tol if last else 0.8
+            st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=150)
+            if (stop and stop(st)) or st.get("mode") != 2:
+                return st, False
+            p = st["player"]
+            if math.hypot(p[0] - wx, p[2] - wz) > wt + 0.4:
+                ok = False
+                break
+        if ok:
+            p = st["player"]
+            return st, math.hypot(p[0] - x, p[2] - z) < tol + 0.4
+    return st, False
+
+
+MAPUNIT_SIZE = 0x300
+
+
+def units(ctl):
+    """Usable map units (switches, item boxes, save points...): game.c checkItemBox's filter."""
+    base = ctl(op="sym", name="MapUnit")["addr"]
+    raw = b""
+    total = 64 * MAPUNIT_SIZE
+    off = 0
+    while off < total:
+        m = min(65536, total - off)
+        raw += bytes.fromhex(ctl(op="peek", addr=base + off, n=m)["hex"])
+        off += m
+    out = []
+    for i in range(64):
+        u = raw[i * MAPUNIT_SIZE:(i + 1) * MAPUNIT_SIZE]
+        flags = struct.unpack_from("<I", u, 0)[0]
+        ident = struct.unpack_from("<h", u, 0xA4)[0]
+        if ident == -1 or not (flags & 0x08000000) or u[0xA2] != 0:
+            continue
+        x, y, z = struct.unpack_from("<3f", u, 0x10)
+        ex, _, ez = struct.unpack_from("<3f", u, 0xB0)
+        out.append({"i": i, "id": ident, "x": x, "y": y, "z": z, "reach": max(ex, ez)})
+    return out
+
+
+def interact(ctl, x, z, y=None, reach=1.0, stop=None):
+    """Walk next to (x, z), face it by pushing towards it, press CIRCLE."""
+    st, ok = go_to(ctl, x, z, y=y, tol=max(0.6, reach), stop=stop)
+    if st.get("mode") != 2:
+        return st
+    p = st["player"]
+    st = walk_to(ctl, x, z, tol=0.15, max_steps=8, stop=stop)
+    return ctl(op="press", buttons="CIRCLE", hold=2, gap=20)
+
+
+def script_actors(ctl):
+    """Actors the field's CIRCLE (checkTalk) or contact (checkTouch) would trigger (game.c):
+    talk: a talk handler (+0x9f4) and script flag 0x10000 (+0x124); touch: active (+0x9f8)
+    and script flag 0x20000.  Within ~1.1 of the player, facing it (talk), |dy| <= 2."""
+    raw = b""
+    total = 64 * ACTOR_SIZE
+    off = 0
+    while off < total:
+        n = min(65536, total - off)
+        raw += _peek(ctl, "actor", off, n)
+        off += n
+    pptr = struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr="GameLoopState", off=4, n=4)["hex"]))[0]
+    base = ctl(op="sym", name="actor")["addr"]
+    me = raw[(pptr - base):(pptr - base) + ACTOR_SIZE] if base <= pptr < base + total else None
+    my_group = me[0x80] if me else None
+    out = []
+    for i in range(64):
+        a = raw[i * ACTOR_SIZE:(i + 1) * ACTOR_SIZE]
+        if struct.unpack_from("<h", a, 0x86)[0] == 0 or a[0x80] == my_group:
+            continue
+        sf = struct.unpack_from("<I", a, 0x124)[0]
+        talk = bool(sf & 0x10000) and struct.unpack_from("<I", a, 0x9F4)[0] != 0
+        touch = bool(sf & 0x20000) and struct.unpack_from("<i", a, 0x9F8)[0] != 0
+        if not (talk or touch):
+            continue
+        x, y, z = struct.unpack_from("<3f", a, 0x10)
+        out.append({"i": i, "group": a[0x80], "x": x, "y": y, "z": z, "talk": talk, "touch": touch})
+    return out
