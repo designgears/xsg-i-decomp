@@ -86,7 +86,8 @@ class Game:
             os.unlink(sock_path)
         log = cfg + ".log"
         open(log, "w").close()
-        cmd = f"[workspace {workspace} silent] env XSG_CONFIG={cfg} {BIN} > {log} 2>&1"
+        cmd = (f"[workspace {workspace} silent] systemd-run --user --scope --quiet -p MemoryMax=5G -p MemorySwapMax=0 "
+               f"env XSG_CONFIG={cfg} {BIN} > {log} 2>&1")   # capped: never push the desktop into OOM
         subprocess.run(["hyprctl", "dispatch", f'hl.dsp.exec_cmd("{cmd}")'], capture_output=True)
         return cls(sock_path, log=log)
 

@@ -746,8 +746,10 @@ struct OwnWorker {
     std::mutex m;
     std::condition_variable cv, idle_cv;
     std::deque<OwnItem> q;
-    std::vector<Bytes> pool;   // recycled buffers
+    std::vector<Bytes> pool;   // recycled buffers (a few: a drained backlog must not stay allocated)
+    size_t queued = 0;         // bytes in q: the producer waits above kMaxQueued
     bool busy = false;
+    static constexpr size_t kMaxQueued = size_t(32) << 20, kMaxPool = 8;
     void Run() {
         Util::register_thread_index(0);
         std::unique_lock<std::mutex> l(m);
@@ -755,6 +757,7 @@ struct OwnWorker {
             cv.wait(l, [&] { return !q.empty(); });
             auto item = std::move(q.front());
             q.pop_front();
+            queued -= item.second.size();
             busy = true;
             l.unlock();
             if (item.first == kOwnFlush) g_own->flush();
@@ -762,15 +765,21 @@ struct OwnWorker {
             else g_own->gif_transfer(item.first, item.second.data(), item.second.size());
             item.second.clear();
             l.lock();
-            pool.push_back(std::move(item.second));
+            if (pool.size() < kMaxPool) pool.push_back(std::move(item.second));
+            else Bytes().swap(item.second);
             busy = false;
-            if (q.empty()) idle_cv.notify_all();
+            idle_cv.notify_all();   // Sync, and a producer held back by kMaxQueued
         }
     }
     void Push(uint32_t path, Bytes& data) {
         Bytes next;
         {
-            std::lock_guard<std::mutex> l(m);
+            // Backpressure: when the ownership GS falls behind (fast-forward, a lockstep
+            // controller, a slow GPU), the queue grew without bound -- 30 MB/s of heap until
+            // the OOM killer stepped in.
+            std::unique_lock<std::mutex> l(m);
+            idle_cv.wait(l, [&] { return queued < kMaxQueued; });
+            queued += data.size();
             q.emplace_back(path, std::move(data));
             if (!pool.empty()) { next = std::move(pool.back()); pool.pop_back(); }
         }

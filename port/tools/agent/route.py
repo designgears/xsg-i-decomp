@@ -1,0 +1,168 @@
+"""The walkthrough as a script: each step is a small function, run in order.
+
+    python3 route.py [FIRST_STEP]
+
+Steps use the agent tools (autoplay, nav) and check what they expect (scene, map, flags);
+a step that fails stops the run with a screenshot, so a failure is a place to look for a bug
+in the port (or in the route).  Follows the GameFAQs walkthrough (Split_Infinity, #M001...).
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(__file__))
+import autoplay  # noqa: E402
+import flags  # noqa: E402
+import nav  # noqa: E402
+
+SHOTS = "/srv/projects/xsg-i-decomp/.work/agent/shots"
+c = None
+
+
+def say(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def state():
+    return c(op="state")
+
+
+def auto(frames=20000):
+    return autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)
+
+
+def expect(cond, what):
+    if not cond:
+        p = os.path.join(SHOTS, f"fail_{int(time.time())}.png")
+        c(op="shot", path=p)
+        raise SystemExit(f"FAILED: {what}; state {state()}; {p}")
+
+
+def goto_trigger(k, scene_after=None, tries=6):
+    st = state()
+    here = (st["scene"], st["map"])
+    for _ in range(tries):   # battles on the way: fight, then walk on
+        t = nav.triggers(c)[k]
+        nav.go_to(c, t["x"], t["z"], y=t["y"], tol=0.4,
+                  stop=lambda s: s.get("mode") != 2 or (s["scene"], s["map"]) != here)
+        s2 = auto(4000)
+        if (s2["scene"], s2["map"]) != here:
+            break
+    if scene_after:
+        expect(s2["scene"] == scene_after, f"trigger {k} should lead to {scene_after}")
+    return s2
+
+
+# ---- Mission 1: KOS-MOS simulator ----------------------------------------------------
+
+def title():
+    for _ in range(60):
+        st = c(op="idle", n=30)
+        if st["frame"] > 600:
+            break
+    c(op="press", buttons="START", hold=2, gap=120)
+    c(op="press", buttons="CIRCLE", hold=2, gap=60)   # New Game
+    st = auto(8000)
+    expect(st["scene"] == "cf0210", "the tutorial room after the opening")
+
+
+def tutorial():
+    # talk to KOS-MOS: Switch to Real Combat (the 4th entry), fight, scene, briefing
+    if not autoplay.windows(c):
+        k = [a for a in nav.script_actors(c) if a["talk"]][0]   # KOS-MOS: the one actor with a talk handler
+        nav.interact(c, k["x"], k["z"], y=k["y"])
+    for _ in range(60):
+        c(op="idle", n=8)
+        w = autoplay.windows(c)
+        if [x for x in w if x[3] == 1]:
+            break
+        if [x for x in w if x[3] in (0, 3, 4) and x[2] in (8, 0x11)]:
+            c(op="press", buttons="CIRCLE", hold=2, gap=4)
+    expect([x for x in autoplay.windows(c) if x[3] == 1], "KOS-MOS's menu")
+    c(op="idle", n=10)
+    c(op="press", buttons="DOWN", hold=2, gap=6)
+    c(op="press", buttons="DOWN", hold=2, gap=6)
+    c(op="press", buttons="DOWN", hold=2, gap=6)
+    c(op="press", buttons="CIRCLE", hold=2, gap=20)
+    st = auto(30000)
+    expect(st["scene"] == "cf0230", "outside the ruins after the first battle")
+
+
+def ruins():
+    # "go N and thru the open garage door to enter the big building": trigger 1 (ST0230 entered 0)
+    goto_trigger(1, "cf0240")
+
+
+def building():
+    # catwalk west, through the door (blown open if needed) to the outside path: trigger 3
+    # (ST0240 entered 2 -> cf0250); the glass room (E door) is for later
+    nav.BLOCKED.append((2.64, -9.12, 4.0))
+    goto_trigger(3, "cf0250")
+
+
+def outside():
+    # cf0250: the path to the drone hangar; event 1901 at unit 4 -> Drone SPX (cf9002) -> cf0251
+    # (played by hand so far; the save at cf0251's save point starts the next step)
+    pass
+
+
+LADDER_TOP = (4.25, 4.0, 0.85)    # cf0251: the ladder by the E stairs (y 4 <-> y 0)
+LADDER_BOTTOM = (3.25, 0.0, 0.8)
+
+
+def down_the_ladder():
+    # "before going thru the door make use of the ladder nearby - climb down and exit thru S door"
+    expect(state()["scene"] == "cf0251", "the hangar after Drone SPX")
+    st = nav.climb(c, LADDER_TOP, LADDER_BOTTOM, down=True)
+    expect(st["player"][1] < 0.3, "at the foot of the ladder")
+    goto_trigger(3, "cf0241")
+
+
+def vehicle():
+    # "blow up the container nearby. Surprise!": map unit 11, hides drones (ST0241 broken(1))
+    expect(state()["scene"] == "cf0241", "by the vehicle")
+    st = nav.shoot(c, 11)
+    st = auto(20000)
+    expect(not [b for b in nav.breakables(c) if b["i"] == 11], "the container destroyed")
+    goto_trigger(4, "cf0251")
+
+
+def up_the_ladder():
+    # "Return to the ladder, climb it and now take E door" (a Mj door: CIRCLE facing it)
+    st = nav.climb(c, LADDER_TOP, LADDER_BOTTOM, down=False)
+    expect(st["player"][1] > 3.7, "at the top of the ladder")
+    goto_trigger(1, "cf0241")
+
+
+def mission_key():
+    # cf0241 upper floor, the glass room: blow up the closet (unit 12: broken(3), flag 1004),
+    # take the MISSION KEY SI from the desk (KickEvent 3 -> KeyGet, flag 1001), then the
+    # switch by the E door (KickEvent 2, flag 1003)
+    nav.shoot(c, 12)
+    auto(3000)
+    expect(flags.get(c, 1004), "the closet blown up (flag 1004)")
+    if not flags.get(c, 1001):
+        nav.use_at(c, 0.25, -7.15, y=4.0)   # the desk is to the -z side
+        auto(3000)
+    expect(flags.get(c, 1001), "the Mission Key (flag 1001)")
+    nav.use_at(c, 2.08, -9.15, y=4.0, dirs=((1, 0), (0, -1), (0, 1), (-1, 0)))
+    auto(3000)
+    expect(flags.get(c, 1003), "the door switch (flag 1003)")
+
+
+STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key]
+
+
+def main():
+    global c
+    c = autoplay.Ctl()
+    first = sys.argv[1] if len(sys.argv) > 1 else STEPS[0].__name__
+    names = [f.__name__ for f in STEPS]
+    for f in STEPS[names.index(first):]:
+        say("step", f.__name__)
+        f()
+        say("  ok", state())
+
+
+if __name__ == "__main__":
+    main()
