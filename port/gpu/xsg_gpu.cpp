@@ -1317,14 +1317,20 @@ int main(int argc, char** argv) {
         case GPU_MSG_PAD: adv = XSG_GPU_RING - (rpos & mask); break;
         case GPU_MSG_GIF: {
             if (xsgnative::On()) xsgnative::Gif(h.a, payload, h.len, r.gs);   // transfers too (native_fx.cpp)
-            else r.gs.gif_transfer(h.a, payload, h.len);
+            else {
+                if (xsgcfg::Get("display.ui") == "rebuilt") xsgnative::Track(h.a, payload, h.len);
+                r.gs.gif_transfer(h.a, payload, h.len);
+            }
             // button glyphs: replacement uploads right after the icon they replace (glyphs.cpp)
             static std::vector<uint8_t> inj;
             inj.clear();
             xsgglyph::Feed(h.a, payload, h.len, inj);
             if (!inj.empty()) {
                 if (xsgnative::On()) xsgnative::Gif(2, inj.data(), uint32_t(inj.size()), r.gs);
-                else r.gs.gif_transfer(2, inj.data(), inj.size());
+                else {
+                    if (xsgcfg::Get("display.ui") == "rebuilt") xsgnative::Track(2, inj.data(), uint32_t(inj.size()));
+                    r.gs.gif_transfer(2, inj.data(), inj.size());
+                }
             }
             r.gif_bytes += h.len;
             {   // Submit the 1x GS work every ~N KB of GIF data ([debug] gs_flush_kb, 0 = off), so the

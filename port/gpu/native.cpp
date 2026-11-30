@@ -1682,6 +1682,15 @@ bool InitResources() {
 
 bool On() { return g_on; }
 
+/* native off: only the upload mirror and register state (GifQword), for the rebuilt UI, whose
+   portraits and panels are snapshots of the mirror (ui/art.cpp); with nothing feeding it they
+   showed uninitialised memory (#4). */
+void Track(uint32_t path, const uint8_t* data, uint32_t len) {
+    PathParse& p = g_path[path & 3];
+    for (uint32_t i = 0; i + 16 <= len; i += 16) GifQword(p, data + i);
+    XferFlush();
+}
+
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs) {
     PathParse& p = g_path[path & 3];
     // qword by qword together with the effect parser, so its draws see the uploads before them
