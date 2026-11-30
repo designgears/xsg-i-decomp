@@ -1443,6 +1443,9 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
                     n++;
                 }
         }
+        // none of the segment's triangles meets a bin (all outside the surface): nothing to draw,
+        // and a zero-sized buffer crashed Granite's allocator (#3, v0.1.32-33: xsg-gpu.exe+0x1e4b85)
+        if (touched.empty()) return;
         rows.resize((touched.size() + n) * 4);
         uint32_t at = uint32_t(touched.size());
         for (size_t i = 0; i < touched.size(); ++i) {
