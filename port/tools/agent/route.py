@@ -48,6 +48,8 @@ def goto_trigger(k, scene_after=None, tries=6):
         s2 = auto(4000)
         if (s2["scene"], s2["map"]) != here:
             break
+        if s2.get("mode") == 2 and not autoplay.windows(c):
+            autoplay.unstick(c)
     if scene_after:
         expect(s2["scene"] == scene_after, f"trigger {k} should lead to {scene_after}")
     return s2
@@ -150,25 +152,76 @@ def mission_key():
     expect(flags.get(c, 1003), "the door switch (flag 1003)")
 
 
-SAVE_POINT = {"cf0251": (2.14, 6.0, -7.21)}   # the yellow floating block (map unit 4)
+SAVE_POINT_ID = 28678   # the yellow floating block: a map unit with this id (cf0251, cf0050...)
+
+
+def save_point():
+    import struct
+    base = c(op="sym", name="MapUnit")["addr"]
+    for i in range(64):
+        u = bytes.fromhex(c(op="peek", addr=base + i * nav.MAPUNIT_SIZE, n=0x20)["hex"])
+        if struct.unpack_from("<h", bytes.fromhex(c(op="peek", addr=base + i * nav.MAPUNIT_SIZE + 0xA4, n=2)["hex"]), 0)[0] == SAVE_POINT_ID:
+            x, y, z = struct.unpack_from("<3f", u, 0x10)
+            return x, y, z
+    raise SystemExit("no save point in this room")
+
+
+MEMCARD = "/srv/projects/xsg-i-decomp/.work/agent/mc"
+
+
+def _card_mtime():
+    m = 0
+    for root, _, files in os.walk(MEMCARD):
+        for f in files:
+            m = max(m, os.path.getmtime(os.path.join(root, f)))
+    return m
 
 
 def save_game():
-    """Save at the room's save point: memory card slot 1, the first file (overwritten)."""
-    x, y, z = SAVE_POINT[state()["scene"]]
-    nav.interact(c, x, z, y=y, reach=0.8)
-    c(op="idle", n=40)
-    c(op="press", buttons="CIRCLE", hold=2, gap=90)    # MEMORY CARD slot 1
-    c(op="press", buttons="CIRCLE", hold=2, gap=90)    # file No. 01
-    c(op="press", buttons="UP", hold=2, gap=20)        # "Is this okay?" defaults to No
-    c(op="press", buttons="CIRCLE", hold=2, gap=400)
-    p = os.path.join(SHOTS, f"save_{int(time.time())}.png")
-    c(op="shot", path=p)
-    for _ in range(6):
+    """Save at the room's save point: memory card slot 1, the first file (overwritten).
+    Done when the card's files change on disk (the save menu is no text window)."""
+    import math
+    x, y, z = save_point()
+    before = _card_mtime()
+    mesh = nav.floor_mesh(c)
+    spots = []
+    for r in (0.9, 1.3, 1.8):
+        for k in range(12):
+            a = k * math.pi / 6
+            px, pz = x + r * math.cos(a), z + r * math.sin(a)
+            if any(nav._inside((px, pz), t) and not (t[3] & 7) and abs(t[0][1] - y) < 1.0 for t in mesh):
+                spots.append((px, pz))
+    for px, pz in spots:
+        st, ok = nav.go_to(c, px, pz, y=y, tol=0.25)
+        if not ok:
+            continue
+        nav.walk_to(c, x, z, tol=0.1, max_steps=2)   # face it
         c(op="press", buttons="CIRCLE", hold=2, gap=40)
-    for _ in range(4):
-        c(op="press", buttons="CROSS", hold=2, gap=40)
-    say("  saved", p)
+        if autoplay.windows(c):   # "Would you like to rest?": rest (Yes), then try again here
+            for _ in range(6):
+                c(op="press", buttons="CIRCLE", hold=2, gap=40)
+            c(op="idle", n=60)
+            nav.walk_to(c, x, z, tol=0.1, max_steps=2)
+            c(op="press", buttons="CIRCLE", hold=2, gap=40)
+            if autoplay.windows(c):
+                continue
+        c(op="idle", n=40)
+        c(op="press", buttons="CIRCLE", hold=2, gap=90)    # MEMORY CARD slot 1
+        c(op="press", buttons="CIRCLE", hold=2, gap=90)    # file No. 01
+        c(op="press", buttons="UP", hold=2, gap=20)        # "Is this okay?" defaults to No
+        c(op="press", buttons="CIRCLE", hold=2, gap=400)
+        saved = _card_mtime() > before
+        p = os.path.join(SHOTS, f"save_{int(time.time())}.png")
+        c(op="shot", path=p)
+        for _ in range(6):
+            c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        for _ in range(4):
+            c(op="press", buttons="CROSS", hold=2, gap=40)
+        autoplay.unstick(c)
+        if saved:
+            say("  saved", p)
+            return
+    raise SystemExit("could not save")
 
 
 def save_before_boss():

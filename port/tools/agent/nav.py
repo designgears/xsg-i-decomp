@@ -228,6 +228,30 @@ def use_at(ctl, x, z, y=None, dirs=((0, -1), (1, 0), (0, 1), (-1, 0))):
     return None
 
 
+def scan_use(ctl, x, z, radius=3.0, step=0.8, y=None, avoid=()):
+    """Try use_at on the floor points within radius of (x, z) (nearest first) until a text
+    window opens; returns (point, direction) or None.  For things to examine whose position
+    the map units do not give (a desk, a terminal)."""
+    mesh = floor_mesh(ctl)
+    pts = []
+    n = int(radius / step)
+    for i in range(-n, n + 1):
+        for j in range(-n, n + 1):
+            px, pz = x + i * step, z + j * step
+            if math.hypot(px - x, pz - z) > radius:
+                continue
+            if any(math.hypot(px - ax, pz - az) < 1.6 for ax, az in avoid):
+                continue
+            if any(_inside((px, pz), t) and not (t[3] & 7) and (y is None or abs(t[0][1] - y) < 1.0) for t in mesh):
+                pts.append((px, pz))
+    pts.sort(key=lambda p: math.hypot(p[0] - x, p[1] - z))
+    for px, pz in pts:
+        d = use_at(ctl, px, pz, y=y)
+        if d:
+            return (px, pz), d
+    return None
+
+
 def fight_nearest(ctl):
     st = ctl(op="state")
     p = _pos(st)
