@@ -13,7 +13,8 @@ import struct
 
 UP_SIZE = 0x180
 SHION = 3
-HEAL_AT = 0.55
+HEAL_AT = 0.4
+_healed = set()   # members who healed since the enemy last hit (one healer at a time)
 LOG = "/srv/projects/xsg-i-decomp/.work/agent/battle.log"
 _last = None
 
@@ -106,7 +107,13 @@ def turn(ctl, tick):
             f.write(f"turn {me['chara']}: " + " ".join(f"{m['chara']}:{m['hp']}/{m['max_hp']} ep{m['ep']}" for m in ms) + "\n")
         live = [m for m in ms if m["hp"] > 0]
         low = min(live, key=lambda m: m["hp"] / max(1, m["max_hp"]))
-        if low["hp"] < HEAL_AT * low["max_hp"]:
+        global _hp_seen
+        hp_now = tuple(m["hp"] for m in ms)
+        if "_hp_seen" in globals() and any(a < b for a, b in zip(hp_now, _hp_seen)):
+            _healed.clear()   # someone took damage: a new round of healing may start
+        _hp_seen = hp_now
+        if low["hp"] < HEAL_AT * low["max_hp"] and not _healed:
+            _healed.add(me["chara"])
             if heal(ctl, me, low, ms):
                 ctl(op="idle", n=90)
                 return f"heal {low['chara']}"
