@@ -48,8 +48,9 @@ def goto_trigger(k, scene_after=None, tries=6):
         s2 = auto(4000)
         if (s2["scene"], s2["map"]) != here:
             break
-        if s2.get("mode") == 2 and not autoplay.windows(c):
-            autoplay.unstick(c)
+        if s2.get("mode") == 2:
+            if not autoplay.unstick(c):   # a mail screen (its text counts as a window) holds the controls
+                nav.unwedge(c)            # or she is wedged in the collision (logged)
     if scene_after:
         expect(s2["scene"] == scene_after, f"trigger {k} should lead to {scene_after}")
     return s2
@@ -192,14 +193,27 @@ def save_game():
             if any(nav._inside((px, pz), t) and not (t[3] & 7) and abs(t[0][1] - y) < 1.0 for t in mesh):
                 spots.append((px, pz))
     for px, pz in spots:
+        npcs = [(a["x"], a["z"]) for a in nav.script_actors(c) if abs(a["x"]) < 90]
+        if any(math.hypot(px - ax, pz - az) < 1.2 or
+               math.hypot((px + x) / 2 - ax, (pz + z) / 2 - az) < 0.8 for ax, az in npcs):
+            continue   # someone stands there (or between): CIRCLE would talk to them
         st, ok = nav.go_to(c, px, pz, y=y, tol=0.25)
         if not ok:
             continue
         nav.walk_to(c, x, z, tol=0.1, max_steps=2)   # face it
         c(op="press", buttons="CIRCLE", hold=2, gap=40)
-        if autoplay.windows(c):   # "Would you like to rest?": rest (Yes), then try again here
-            for _ in range(6):
-                c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        if autoplay.windows(c):
+            # "Would you like to rest?" has a Yes/No menu; anything else is someone talking
+            rest = False
+            for _ in range(30):
+                w = autoplay.windows(c)
+                if not w:
+                    break
+                if any(q[3] == 1 for q in w):
+                    rest = True
+                c(op="press", buttons="CIRCLE", hold=2, gap=30)
+            if not rest:
+                continue
             c(op="idle", n=60)
             nav.walk_to(c, x, z, tol=0.1, max_steps=2)
             c(op="press", buttons="CIRCLE", hold=2, gap=40)
@@ -255,8 +269,265 @@ def boss_door():
     expect(st["mode"] == 2, "Drone GX beaten (mode 0: game over)")
 
 
+# ---- Mission 2: explore Woglinde (from Shion's room with the Maintenance Data) -----------
+
+def scene_is(sc):
+    return state()["scene"] == sc
+
+
+def talk_until(cond, actors, why):
+    for a in actors:
+        if cond():
+            return
+        nav.interact(c, a["x"], a["z"], y=a["y"])
+        auto(8000)
+    expect(cond(), why)
+
+
+def infirmary():
+    # cf0050 -> cf0040 -> W door (trigger 3): ev1130, the Realian infirmary (flag 20)
+    if scene_is("cf0050"):
+        goto_trigger(1, "cf0040")
+    goto_trigger(3, "cf0060")
+    # "speak to all six Realians": the scene (ev1140) comes after the last one
+    acts = [a for a in nav.script_actors(c) if a["talk"] and abs(a["x"]) < 90]
+    seen = []
+    for a in acts:
+        nav.interact(c, a["x"], a["z"], y=a["y"])
+        seen.append(bool(autoplay.windows(c)))
+        auto(8000)
+    say("  talked", sum(seen), "of", len(acts))
+
+
+def drill():
+    import drill as dr
+    if not scene_is("cf0140"):
+        goto_trigger(1, "cf0140")   # N: D2
+    nav.interact(c, -4.8, -9.7, y=0.0)   # Holgar: [Maybe I should give it a try], [I got it already] (defaults)
+    for _ in range(80):
+        if not autoplay.windows(c):
+            break
+        c(op="press", buttons="CIRCLE", hold=2, gap=20)
+    c(op="idle", n=90)
+    dr.run(c)
+    auto(4000)
+    expect(not dr.debris(c) or all(f & 4 for _, f, _ in dr.debris(c)), "the debris drilled away")
+
+
+def to_d5():
+    goto_trigger(1, "cf0070")   # D3
+    # save_d3(): an NPC wanders over D3's save point; the Command Center (Mission 3) instead
+    goto_trigger(1, "cf0100")   # D4
+    goto_trigger(3, "cf0120")   # D5
+
+
+def bridge():
+    # the lift behind the orange doors (a Mj pair at (-14, 16)): CIRCLE facing it, step in, Yes
+    nav.go_to(c, -14.0, 17.2, y=0.0, tol=0.3)
+    nav.walk_to(c, -14.0, 16.0, tol=0.1, max_steps=2)
+    c(op="press", buttons="CIRCLE", hold=2, gap=60)
+    nav.go_to(c, -14.0, 14.6, y=0.0, tol=0.3, stop=lambda s: s.get("mode") != 2)
+    auto(4000)
+    for _ in range(10):
+        if scene_is("cf0110"):
+            break
+        c(op="idle", n=120)
+    expect(scene_is("cf0110"), "on the bridge")
+    nav.interact(c, -0.5, 7.9, y=0.0)   # the captain
+    auto(8000)
+    expect(flags.get(c, 23), "the captain's talk (flag 23)")
+    # down again: onto the lift platform, CIRCLE at its prompt, Yes
+    nav.go_to(c, 0.0, 15.2, y=0.0, tol=0.3)
+    for _ in range(30):
+        c(op="step", ly=255, n=6)
+        if autoplay.windows(c):
+            break
+    c(op="press", buttons="CIRCLE", hold=2, gap=30)
+    auto(3000)
+    for _ in range(10):
+        if scene_is("cf0120"):
+            break
+        c(op="idle", n=120)
+    expect(scene_is("cf0120"), "back in D5")
+    for _ in range(4):   # out of the lift cab: its doors (z 16) open with CIRCLE facing them
+        nav.walk_to(c, -14.0, 15.2, tol=0.2, max_steps=20)
+        nav.walk_to(c, -14.0, 17.0, tol=0.1, max_steps=2)
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        nav.walk_to(c, -14.0, 18.5, tol=0.3, max_steps=40)
+        if state()["player"][2] > 17.0:
+            break
+    expect(state()["player"][2] > 17.0, "out of the lift")
+
+
+def package():
+    goto_trigger(1, "cf0100")
+    goto_trigger(1, "cf0130")   # the AGWS hangar
+    # npc6 (-6.59, 15.34): the MWS package once flag 23 is set (Talk_npc6_2, flags 7009/7012)
+    for _ in range(3):
+        nav.BLOCKED[:] = [(-6.29, 12.07, 0.0)]   # a worker who stands in the way
+        nav.go_to(c, -6.58, 14.6, y=0.0, tol=0.15)   # in front of npc6 (to its -z)
+        nav.face(c, -6.59, 15.34)
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+        auto(4000)
+        if flags.get(c, 7009):
+            break
+    expect(flags.get(c, 7009), "the MWS package (flag 7009)")
+
+
+def back_out():
+    """Leave a side room through the trigger nearest to where it was entered (the only one)."""
+    tr = nav.triggers(c)
+    p = state()["player"]
+    k = min(tr, key=lambda k: (tr[k]["x"] - p[0]) ** 2 + (tr[k]["z"] - p[2]) ** 2)
+    goto_trigger(k)
+
+
+def save_d3():
+    # D3's west doors: one is the save room ("Enter the first door to find a save point")
+    for k in (3, 2):
+        goto_trigger(k)
+        try:
+            save_point()
+        except SystemExit:
+            back_out()
+            continue
+        save_game()
+        back_out()
+        return
+    raise SystemExit("no save room in D3")
+
+
+def catnap():
+    if scene_is("cf0130"):
+        goto_trigger(1, "cf0100")
+    if scene_is("cf0100"):
+        goto_trigger(3, "cf0120")
+    if scene_is("cf0120"):
+        goto_trigger(4, "cf0040")    # the D5-D1 door, now open
+    # D1 from its N door to Shion's: past the lounge's pillar and sofas by hand (the planner's
+    # line clips the sofa's collision box)
+    p = state()["player"]
+    if p[2] < -36:
+        for wx, wz in ((5.0, -43.0), (5.0, -37.0), (8.5, -35.0), (11.6, -33.0)):
+            nav.walk_to(c, wx, wz, tol=0.5, max_steps=80)
+    for wx, wz in ((10.6, -28.0), (12.2, -20.0)):
+        nav.walk_to(c, wx, wz, tol=0.5, max_steps=80)
+        nav.unwedge(c)
+    nav.go_to(c, 13.2, -15.0, y=0.0, tol=0.3)   # Shion's door (Mj: CIRCLE facing it)
+    nav.walk_to(c, 15.0, -15.0, tol=0.1, max_steps=2)
+    c(op="press", buttons="CIRCLE", hold=2, gap=40)
+    if scene_is("cf0040"):
+        goto_trigger(2)          # Shion's room: ev1180 ... the Gnosis attack (Mission 3)
+    auto(60000)
+    expect(state()["scene"].startswith("cf03") or state()["scene"].startswith("cf04"), "Mission 3")
+
+
+def load_game():
+    """Title -> Continue -> slot 1, file 01 (route.save_game's file)."""
+    fresh = state()["scene"] == "-"
+    if fresh:   # a new process: the title after the logos
+        for _ in range(60):
+            if c(op="idle", n=30)["frame"] > 700:
+                break
+        c(op="press", buttons="START", hold=2, gap=120)
+        c(op="press", buttons="DOWN", hold=2, gap=20)        # Continue
+    else:       # after a game over (mode 0; the scene name stays): its screens lead to the
+        for _ in range(40):   # title with Continue already chosen
+            if state()["mode"] == 0:
+                break
+            c(op="press", buttons="CIRCLE", hold=2, gap=20)
+        c(op="idle", n=300)
+    for _ in range(5):
+        c(op="press", buttons="CIRCLE", hold=2, gap=120)
+    st = auto(3000)
+    expect(st["mode"] == 2, "the saved game loaded")
+
+
+def mission3_start():
+    # "engage the battle with first enemy you see. Do whatever and Shion auto-moves to D5"
+    nav.fight_nearest(c)
+    autoplay.run(c, max_frames=30000, idle_stop=200, quiet=True)
+    for _ in range(6):
+        st = autoplay.run(c, max_frames=3000, idle_stop=200, quiet=True)
+        if st["player"][0] != 100.0:
+            break
+    expect(state()["scene"] == "cf0411", "D5 under attack")
+
+
+def hide_from_gnosis():
+    # "walk E toward two partition switches - the right one of two Gnosis will spot Shion and
+    # chase after her ... hide in this room": crossing x -8 (KickEvent 10) sets the chaser
+    # (enemy2) on her; the alcove N of the corridor at x 14 (KickEvent 17, z 17.75 between
+    # x 13.25 and 14.75) closes the partition behind her (escape)
+    import sneak
+    nav.walk_to(c, -12.0, 24.5, tol=0.4, max_steps=80, speed=0.6)
+    auto(2000)
+    for wx, wz in ((-6.0, 21.0), (8.0, 21.0), (14.0, 20.8), (14.0, 17.0), (14.0, 14.5)):
+        st = nav.walk_to(c, wx, wz, tol=0.4, max_steps=150, stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "not caught on the way to the alcove")
+        if autoplay.windows(c):
+            auto(2000)
+    for _ in range(30):   # the chaser goes back to its post
+        c(op="idle", n=60)
+        e = [e for e in sneak.senses(c) if e["i"] == 9]
+        if e and e[0]["state"] == 1 and e[0]["x"] < -8:
+            break
+    sneak.sneak_to(c, 14.0, 20.8, y=0.0)
+    sneak.sneak_to(c, 21.5, 19.0, y=0.0)
+    nav.walk_to(c, 21.8, 22.8, tol=0.9, max_steps=40, speed=0.6)   # the survivor
+    nav.walk_to(c, 21.8, 22.8, tol=0.1, max_steps=2, speed=0.6)
+    c(op="press", buttons="CIRCLE", hold=2, gap=30)
+    auto(6000)
+
+
+def past_the_bozo():
+    # "Now go N until Shion comments on surviving. How to get past that bozo in the way? ...
+    # operate the switch": crossing z 14 is the comment (KickEvent 11); crossing z 6 (12) sends
+    # the bozo (Gnosis at (21, -2)) walking N.  The switch is a button (KickEvent 6, the line
+    # x 25.2, z 0.6..1.4) pressed from inside the side room facing W (the script then puts
+    # Shion at (26.0, 0.9), turned 270): box 21 at (24, 1) blocks it from the corridor.
+    # Run into the room past the bozo's E side before it comes up, press, it goes away.
+    import sneak
+    nav.walk_to(c, 22.9, 13.6, tol=0.3, max_steps=80, speed=0.6)
+    auto(3000)
+    nav.walk_to(c, 23.0, 8.5, tol=0.4, max_steps=80, speed=0.6)
+    for wx, wz in ((23.6, 5.5), (26.5, 3.2), (26.2, 1.2)):
+        st = nav.walk_to(c, wx, wz, tol=0.3, max_steps=60, stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "not caught by the bozo")
+    for _ in range(3):
+        nav.walk_to(c, 25.9, 1.0, tol=0.15, max_steps=10, speed=0.5)
+        nav.face(c, 25.0, 1.0)
+        c(op="press", buttons="CIRCLE", hold=2, gap=20)
+        p = state()["player"]
+        if abs(p[0] - 26.018) < 0.05 and abs(p[2] - 0.907) < 0.05:   # the script took her
+            break
+    expect(abs(state()["player"][0] - 26.018) < 0.05, "the whistle switch")
+    auto(6000)
+    c(op="idle", n=200)   # the bozo leaves
+    e = [e for e in sneak.senses(c) if e["i"] == 10]
+    say("  bozo", e and (round(e[0]["x"], 1), round(e[0]["z"], 1), e[0]["state"]))
+
+
+def command_center():
+    # "Path further N is free. You'll come to the door leading to Command Center. Use the save
+    # point": out of the side room the way she came (its threshold corner traps the planner)
+    for wx, wz in ((26.3, 3.4), (23.6, 5.5), (21.5, 4.0), (21.0, -5.0), (21.0, -16.5), (15.0, -17.5)):
+        st = nav.walk_to(c, wx, wz, tol=0.4, max_steps=120, speed=0.65, stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "no battle on the way N")
+        if autoplay.windows(c):
+            auto(3000)
+    nav.walk_to(c, 14.0, -18.8, tol=0.25, max_steps=40, speed=0.65)
+    nav.face(c, 14.0, -20.12)   # the Command Center door (Mj)
+    c(op="press", buttons="CIRCLE", hold=2, gap=40)
+    nav.walk_to(c, 14.0, -22.0, tol=0.4, max_steps=60, speed=0.65)
+    auto(3000)
+    save_game()
+
+
+SLOW = {hide_from_gnosis, past_the_bozo, command_center}   # steps where script timing matters (no skip_events)
+
 STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
-         save_before_boss, boss_door]
+         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center]
 
 
 def main():
@@ -264,7 +535,13 @@ def main():
     c = autoplay.Ctl()
     first = sys.argv[1] if len(sys.argv) > 1 else STEPS[0].__name__
     names = [f.__name__ for f in STEPS]
-    for f in STEPS[names.index(first):]:
+    if "--load" in sys.argv:   # a fresh game process (the title after a game over is unreliable)
+        import subprocess
+        subprocess.run(["/srv/projects/xsg-i-decomp/.work/tools/restart_game.sh"])
+        c = autoplay.Ctl()
+    pre = [load_game] if "--load" in sys.argv else []
+    for f in pre + STEPS[names.index(first):]:
+        autoplay.skip_events(c, f not in SLOW)
         say("step", f.__name__)
         f()
         say("  ok", state())

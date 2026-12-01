@@ -34,12 +34,18 @@ class Ctl:
 def windows(ctl):
     """[(slot, flags, state, kind)] of the open text components (twsys_init.c tcomponent)."""
     out = []
+    raw = bytes.fromhex(ctl(op="peek", addr="tcomponent", off=0, n=3 * TC_SIZE + 0x18)["hex"])   # one round trip
     for i in range(4):
-        b = bytes.fromhex(ctl(op="peek", addr="tcomponent", off=i * TC_SIZE + 0x10, n=8)["hex"])
-        flags, state, kg = struct.unpack("<IHH", b)
+        flags, state, kg = struct.unpack_from("<IHH", raw, i * TC_SIZE + 0x10)
         if flags & 0x10:
             out.append((i, flags, state, kg & 0xF))
     return out
+
+
+def skip_events(ctl, on=True):
+    """Story scripts' sleeps collapse to one tick ([debug] skip_events, kernel.c): events and
+    dialogue run through without their pauses (flags are still set).  Off where timing matters."""
+    ctl(op="poke", addr="xsg_skip_events", hex=("01000000" if on else "00000000"))
 
 
 def can_move(ctl):
@@ -56,6 +62,10 @@ def unstick(ctl, tries=6):
     """The field does not move and no text window is open: a UMN screen (mail that arrived
     on the way, its dialogue) holds the controls.  Back out (CROSS), go through any dialogue
     (CIRCLE), back out again, until the player moves."""
+    for _ in range(4):   # the mail reader: CIRCLE replies there, CROSS backs out
+        if can_move(ctl):
+            return True
+        ctl(op="press", buttons="CROSS", hold=2, gap=40)
     for _ in range(tries):
         if can_move(ctl):
             return True
@@ -102,7 +112,7 @@ def _loop(ctl, a, quiet):
         menu = [x for x in w if x[3] == 1]
         mode = st.get("mode")
         if waiting:
-            st = ctl(op="press", buttons="CIRCLE", hold=2, gap=4)
+            st = ctl(op="press", buttons="CIRCLE", hold=1, gap=2)
             idle = 0
         elif menu:
             print("menu at", st["frame"], st["scene"], "- default choice", flush=True)

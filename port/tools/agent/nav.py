@@ -214,6 +214,56 @@ def climb(ctl, top, bottom, down=True):
     return st
 
 
+WEDGE_LOG = "/srv/projects/xsg-i-decomp/.work/agent/wedges.log"
+
+
+def unwedge(ctl):
+    """The player runs in place, no direction moves her (seen by Shion's door in cf0040 and
+    on a sofa corner there; suspected collision precision): log it, move her 0.3 towards the
+    centre of the largest floor triangle near her, and return True if she can walk again."""
+    import autoplay
+    import time
+    if autoplay.can_move(ctl):
+        return True
+    st = ctl(op="state")
+    p = st["player"]
+    mesh = floor_mesh(ctl)
+    near = [t for t in mesh if not t[3] & 7 and min(math.hypot(v[0] - p[0], v[2] - p[2]) for v in t[:3]) < 1.5]
+    area = lambda t: abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[2][0] - t[0][0]) * (t[1][2] - t[0][2]))
+    t = max(near, key=area)
+    cx = sum(v[0] for v in t[:3]) / 3
+    cz = sum(v[2] for v in t[:3]) / 3
+    pp = _u32(ctl, ctl(op="sym", name="GameLoopState")["addr"] + 4)
+    # inside an object's collision box (a sofa, a door) every move is refused: step out of it,
+    # further each time, towards the middles of the big floor triangles around
+    cands = sorted([t for t in mesh if not t[3] & 7], key=lambda t: -area(t))[:12]
+    for r in (0.3, 0.8, 1.5, 2.5, 4.0):
+        for t in cands:
+            cx = sum(v[0] for v in t[:3]) / 3
+            cz = sum(v[2] for v in t[:3]) / 3
+            d = math.hypot(cx - p[0], cz - p[2])
+            if d < 1e-3 or d > 12:
+                continue
+            nx, nz = p[0] + (cx - p[0]) * min(1, r / d), p[2] + (cz - p[2]) * min(1, r / d)
+            ctl(op="poke", addr=pp + 0x10, hex=struct.pack("<3f", nx, p[1], nz).hex())
+            ctl(op="step", n=2)
+            if autoplay.can_move(ctl):
+                with open(WEDGE_LOG, "a") as f:
+                    f.write(f"{time.strftime('%F %T')} {st['scene']} {st['map']} frame {st['frame']} at {p!r} -> {nx:.3f},{nz:.3f} (r {r})\n")
+                return True
+    return False
+
+
+def face(ctl, x, z):
+    """Turn the player towards (x, z) without moving: the facing angle (actor +0x54, the one
+    CheckDoorSwitch compares with atan2(dx, dz))."""
+    pp = _u32(ctl, ctl(op="sym", name="GameLoopState")["addr"] + 4)
+    p = ctl(op="state")["player"]
+    a = math.atan2(x - p[0], z - p[2])
+    ctl(op="poke", addr=pp + 0x54, hex=struct.pack("<f", a).hex())
+    ctl(op="step", n=2)
+
+
 def use_at(ctl, x, z, y=None, dirs=((0, -1), (1, 0), (0, 1), (-1, 0))):
     """Stand on (x, z), face each world direction in turn (a step towards it: the stick's
     world direction depends on the camera) and press CIRCLE until a text window opens.
@@ -468,7 +518,7 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0
     global _blocked_map
     if map_name != _blocked_map:   # another room: its own list (the old one was saved as it grew)
         _blocked_map = map_name
-        BLOCKED[:] = _blocked_load(map_name)
+        BLOCKED[:] = []   # not kept across runs: what blocked (NPCs, debris, a closed door) moves
     for _ in range(replans + 1):
         p = st["player"]
         if math.hypot(p[0] - x, p[2] - z) < tol:
@@ -493,7 +543,6 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0
                 bx, bz = p[0] + (wx - p[0]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2]))), \
                          p[2] + (wz - p[2]) * min(1.0, 0.8 / max(1e-6, math.hypot(wx - p[0], wz - p[2])))
                 BLOCKED.append((bx, bz, p[1]))
-                _blocked_save(map_name, BLOCKED)
                 ok = False
                 break
         if ok:
