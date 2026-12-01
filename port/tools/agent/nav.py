@@ -86,9 +86,11 @@ def learn_map(ctl):
     return up, right
 
 
-def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0):
-    """Steer the player to (x, z).  Returns the last state; stop(state) ends early."""
-    m = learn_map(ctl)
+def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0, m=None, sprint=False):
+    """Steer the player to (x, z).  Returns the last state; stop(state) ends early.
+    m: a stick-to-world mapping learned before (learn_map; the probe costs frames); sprint:
+    no shooting/door pressing when blocked (a chase)."""
+    m = m or learn_map(ctl)
     st = ctl(op="state")
     stall = 0
     for _ in range(max_steps):
@@ -124,7 +126,7 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0):
         new_d = math.hypot(x - p2[0], z - p2[1])
         if moved < 1e-3 or new_d > d + 1e-3:
             stall += 1
-            if stall == 2 and moved < 1e-3:
+            if stall == 2 and moved < 1e-3 and not sprint:
                 # blocked: facing the way it wants to go, shoot what is in front (SQUARE: the
                 # Vaporizer destroys boxes, cans and doors that block paths)
                 ctl(op="step", lx=max(0, min(255, lx)), ly=max(0, min(255, ly)), n=2)
@@ -260,7 +262,9 @@ def face(ctl, x, z):
     pp = _u32(ctl, ctl(op="sym", name="GameLoopState")["addr"] + 4)
     p = ctl(op="state")["player"]
     a = math.atan2(x - p[0], z - p[2])
+    # rotation_y (+0x54) eases towards aim_angle (+0x9E4) every frame (look_at_player.c): both
     ctl(op="poke", addr=pp + 0x54, hex=struct.pack("<f", a).hex())
+    ctl(op="poke", addr=pp + 0x9E4, hex=struct.pack("<f", a).hex())
     ctl(op="step", n=2)
 
 
