@@ -593,7 +593,9 @@ def vaporizer():
     # (-34.3, -31.5)): CIRCLE facing its unit point.
     import struct
     m = nav.learn_map(c)
-    for wx, wz in ((-12.0, -28.0), (-27.0, -28.5), (-31.0, -29.5), (-34.4, -30.4)):
+    # N of the green crate at (-29.9, -22.8): its S side traps the player at (-26.4, -28)
+    for wx, wz in ((-14.0, -24.0), (-23.0, -24.5), (-24.0, -23.9), (-27.4, -23.9), (-29.7, -24.4),
+                   (-30.5, -25.4), (-32.0, -28.0), (-34.4, -30.4)):
         st = nav.walk_to(c, wx, wz, tol=0.3, max_steps=200, speed=0.6, m=m, stop=lambda s: s.get("mode") != 2)
         expect(st["mode"] == 2, "past the hangar-door Gnosis")
     nav.face(c, -34.3, -31.5)
@@ -633,6 +635,12 @@ def fences():
     # KickEvent 9 (x -36, z -26.6) and 10 (x -32, z -23.4) sends each into its fence
     import sneak
     m = nav.learn_map(c)
+    if state()["player"][0] > -30:   # from the E: N of the green crate (see vaporizer)
+        for wx, wz in ((-23.0, -24.5), (-24.0, -23.9), (-27.4, -23.9), (-29.7, -24.4), (-30.5, -25.4),
+                       (-32.0, -28.0), (-34.4, -30.4)):
+            nav.walk_to(c, wx, wz, tol=0.35, max_steps=100, speed=0.6, m=m, sprint=True)
+            nav.unwedge(c)   # the corner at (-33.6, -27.7) holds the player (wedges.log)
+        m = nav.learn_map(c)
     for wx, wz in ((-35.0, -28.0), (-36.6, -26.6), (-35.4, -26.6), (-34.0, -26.0), (-31.4, -24.4), (-32.4, -23.0)):
         st = nav.walk_to(c, wx, wz, tol=0.25, max_steps=60, speed=0.6, m=m, sprint=True,
                          stop=lambda s: s.get("mode") != 2)
@@ -642,10 +650,64 @@ def fences():
     expect(not left, "both fence Gnosis gone")
 
 
-SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences}   # steps where script timing matters (no skip_events)
+def cc_to_d4():
+    # from the Command Center save: W along the corridor (W of the S nook's Gnosis at
+    # (12.4, -29.2), sight 4) into D4
+    if state()["player"][2] < -20.2:
+        nav.walk_to(c, 14.0, -21.3, tol=0.25, max_steps=40)
+        nav.face(c, 14.0, -19.0)
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+        nav.walk_to(c, 14.0, -17.8, tol=0.3, max_steps=40)
+    m = nav.learn_map(c)
+    for wx, wz in ((8.0, -17.6), (4.0, -20.0), (4.0, -24.0), (2.0, -26.5), (0.0, -27.5), (-6.0, -27.5)):
+        st = nav.walk_to(c, wx, wz, tol=0.4, max_steps=200, speed=0.55, m=m, stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "past the S nook's Gnosis")
+    goto_trigger(1, "cf0381")
+
+
+def to_the_soldier():
+    # "Back to the soldier we go... Darn!": he is dead (the scene where the chasers come out
+    # is on the upper level, KickEvent 1: the line x -17..-11 at z 1, y 2)
+    nav.BLOCKED[:] = []
+    st, ok = nav.go_to(c, -14.0, -3.0, y=0.0, tol=0.5, speed=0.6)
+    expect(ok, "at the foot of the ramp N of the pillar")
+
+
+def tag():
+    # "As you go S, two Gnosis will emerge from the side walls and give chase ... they will
+    # soon give up": crossing the line at z 1 on the ramp (KickEvent 1, flag 3061) lets them
+    # out above.  Verified: the half lap down the block's W side keeps ahead of them (chase
+    # speed 0.117 a frame, Shion ~0.15); out of their sight they stop; setES_mGiveUp(20) is
+    # the chase distance (Chr.setArgs 4 = params +0x04): more than 20 away they give up and
+    # go back to patrol, one in the ground corridor N of the block, one up by the ramp.
+    # Open: the decoder scene (KickEvent 13, the line at (-3, 2, 19), flag 3014) is up the
+    # ramp, past both patrols (sight 20, 360 degrees); KickEvent 11/12 (z 13 / 15 up there)
+    # toggle their search off/on (flags 3065/3066).
+    import math
+    import sneak
+    m = nav.learn_map(c)
+    for _ in range(200):
+        st = nav.walk_to(c, -14.0, 3.0, tol=0.4, max_steps=1, speed=0.6, m=m)
+        if autoplay.windows(c) or st["mode"] != 2 or st["player"][2] > 1.2:
+            break
+    auto(6000)
+    for wx, wz in ((-14.0, -12.0), (-19.2, -14.6), (-19.2, -26.2), (-14.0, -26.2),
+                   (-8.8, -26.2), (-3.5, -26.5), (4.0, -26.5), (10.0, -25.5)):
+        st = nav.walk_to(c, wx, wz, tol=0.8, max_steps=120, m=m, sprint=True,
+                         stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "not caught in the game of tag")
+    for _ in range(20):
+        es = [e for e in sneak.senses(c) if e["i"] in (3, 4)]
+        if all(e["state"] not in (5, 6) for e in es):
+            break
+        c(op="idle", n=30)
+    say("  the chasers gave up", [(e["i"], e["state"]) for e in sneak.senses(c) if e["i"] in (3, 4)])
+
+
+SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences, cc_to_d4, to_the_soldier, tag}   # steps where script timing matters (no skip_events)
 
 STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
-         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences]
+         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, cc_to_d4, fences, to_the_soldier, tag]
 
 
 def main():
