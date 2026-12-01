@@ -13,7 +13,7 @@ import struct
 
 UP_SIZE = 0x180
 SHION = 3
-HEAL_AT = 0.5
+HEAL_AT = 0.55
 LOG = "/srv/projects/xsg-i-decomp/.work/agent/battle.log"
 _last = None
 
@@ -52,42 +52,66 @@ def menu_open(ctl):
     return struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=a, n=4)["hex"]))[0] != 0
 
 
-def heal(ctl, caster, target, ms):
-    """Medica from the caster on target (slots: the targeting cursor starts on the caster)."""
-    ctl(op="press", buttons="CROSS", hold=2, gap=20)    # menu (Ether is the first entry)
-    ctl(op="press", buttons="CIRCLE", hold=2, gap=20)   # Ether list (Medica first)
-    ctl(op="press", buttons="CIRCLE", hold=2, gap=20)   # Medica -> targets
+def _u32(ctl, name):
+    return struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=name, n=4)["hex"]))[0]
+
+
+def _open_menu(ctl):
+    """CROSS at the start of a turn opens the battle menu (later in a turn it is "End")."""
+    ctl(op="press", buttons="CROSS", hold=2, gap=20)
+    return menu_open(ctl)
+
+
+def _target(ctl, caster, target, ms):
     alive = [m for m in ms if m["hp"] > 0]
     steps = (alive.index(target) - alive.index(caster)) % len(alive)
-    for _ in range(steps):
+    for _ in range(steps):   # the cursor starts on the caster; RIGHT: the next member
         ctl(op="press", buttons="RIGHT", hold=2, gap=10)
     ctl(op="press", buttons="CIRCLE", hold=2, gap=30)
 
 
+def heal(ctl, caster, target, ms):
+    """Medica (Shion, 2 EP) or a Med Kit (the first item) on target.  Menu: ETHER, ITEM."""
+    if not _open_menu(ctl):
+        return False
+    if caster["chara"] == SHION and caster["ep"] >= 2:
+        ctl(op="press", buttons="CIRCLE", hold=2, gap=20)   # Ether -> Medica (first)
+    else:
+        ctl(op="press", buttons="DOWN", hold=2, gap=15)     # Item
+        ctl(op="press", buttons="CIRCLE", hold=2, gap=20)   # -> Med Kit (first)
+    ctl(op="press", buttons="CIRCLE", hold=2, gap=20)
+    _target(ctl, caster, target, ms)
+    return True
+
+
+_turn_unit = None
+
+
 def turn(ctl, tick):
-    """One input for the battle; returns a short description of what was done."""
-    global _last
+    """One input for the battle.  A turn starts when pManUnit names a new party member: then
+    heal (anyone below HEAL_AT) or attack; inside a turn: the attack combo."""
+    global _last, _turn_unit
     ms = members(ctl)
-    if menu_open(ctl):   # the battle menu (Ether/Item...) left open: back out of it
-        ctl(op="press", buttons="CROSS", hold=2, gap=12)
-        return "close menu"
     me = acting(ctl, ms)
     if me is None:
         _last = None
+        _turn_unit = None
         ctl(op="press", buttons="CIRCLE", hold=2, gap=8)   # messages; nobody of ours to command
         return "wait"
-    if me["slot"] != _last:
-        _last = me["slot"]
+    unit = _u32(ctl, "pManUnit")
+    if unit != _turn_unit:
+        _turn_unit = unit
+        ctl(op="idle", n=20)   # the command panel comes up
         with open(LOG, "a") as f:
             f.write(f"turn {me['chara']}: " + " ".join(f"{m['chara']}:{m['hp']}/{m['max_hp']} ep{m['ep']}" for m in ms) + "\n")
-    low = min(ms, key=lambda m: m["hp"] / max(1, m["max_hp"]))
-    if (me["chara"] == SHION and me["ep"] >= 2 and low["hp"] > 0
-            and low["hp"] < HEAL_AT * low["max_hp"]):
-        heal(ctl, me, low, ms)
-        ctl(op="idle", n=90)   # the cast: pManUnit still names the caster meanwhile
-        return f"heal {low['chara']}"
-    # a combo: far, near, then the finisher (CIRCLE, offered once the AP allow it); the game
-    # ignores a button its menu does not offer.  (CROSS would open the battle menu at the
-    # start of a turn, and "End" the turn mid-combo: not needed, the AP run out.)
+        live = [m for m in ms if m["hp"] > 0]
+        low = min(live, key=lambda m: m["hp"] / max(1, m["max_hp"]))
+        if low["hp"] < HEAL_AT * low["max_hp"]:
+            if heal(ctl, me, low, ms):
+                ctl(op="idle", n=90)
+                return f"heal {low['chara']}"
+    if menu_open(ctl):
+        ctl(op="press", buttons="CROSS", hold=2, gap=12)
+        return "close menu"
     ctl(op="press", buttons=("TRIANGLE", "SQUARE", "CIRCLE")[tick % 3], hold=2, gap=12)
     return "attack"

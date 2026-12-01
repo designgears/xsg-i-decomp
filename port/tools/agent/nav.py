@@ -619,3 +619,18 @@ def script_actors(ctl):
         x, y, z = struct.unpack_from("<3f", a, 0x10)
         out.append({"i": i, "group": a[0x80], "x": x, "y": y, "z": z, "talk": talk, "touch": touch})
     return out
+
+
+def follow(ctl, x, z, y=None, tol=0.2):
+    """Walk the planner's waypoints one by one at a tight tolerance (rooms where go_to's
+    corner cutting snags on furniture: the D3 side rooms)."""
+    mesh = floor_mesh(ctl)
+    p = ctl(op="state")["player"]
+    path = find_path(mesh, (p[0], p[2], p[1]), (x, z), y) or [(x, z)]
+    m = learn_map(ctl)
+    st = None
+    for wx, wz in path:
+        st = walk_to(ctl, wx, wz, tol=tol, max_steps=40, m=m)
+        if st.get("mode") != 2:
+            break
+    return st
