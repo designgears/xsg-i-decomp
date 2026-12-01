@@ -675,14 +675,16 @@ def to_the_soldier():
 
 def tag():
     # "As you go S, two Gnosis will emerge from the side walls and give chase ... they will
-    # soon give up": crossing the line at z 1 on the ramp (KickEvent 1, flag 3061) lets them
-    # out above.  Verified: the half lap down the block's W side keeps ahead of them (chase
-    # speed 0.117 a frame, Shion ~0.15); out of their sight they stop; setES_mGiveUp(20) is
-    # the chase distance (Chr.setArgs 4 = params +0x04): more than 20 away they give up and
-    # go back to patrol, one in the ground corridor N of the block, one up by the ramp.
-    # Open: the decoder scene (KickEvent 13, the line at (-3, 2, 19), flag 3014) is up the
-    # ramp, past both patrols (sight 20, 360 degrees); KickEvent 11/12 (z 13 / 15 up there)
-    # toggle their search off/on (flags 3065/3066).
+    # soon give up.  Shion now receives DECODER 7".  From ST0381's script:
+    #  - KickEvent 1 (the line at z 1 on the ramp, flag 3061) lets the two out above;
+    #  - KickEvent 11/12 are kicked by the chasers themselves (event type 4/5), crossing the
+    #    lines x -21 / x -6 at the S row: each switches its own search off (flags 3065/3066);
+    #  - KickEvent 7 (Shion crossing z 13 up the ramp, flag 3064) switches both off;
+    #  - KickEvent 13 (z 15 up there): the crewman with the decoder.
+    # Chase speed 0.117 a frame (Shion ~0.15); out of sight they stand still; more than 20 away
+    # (setES_mGiveUp = chase distance) they give up.  Verified: the half lap down the block's
+    # W side, then E along the S row, shown on the E side so they follow E across x -6; then
+    # up the E corridor and the ramp (they stall at the S row).
     import math
     import sneak
     m = nav.learn_map(c)
@@ -691,17 +693,44 @@ def tag():
         if autoplay.windows(c) or st["mode"] != 2 or st["player"][2] > 1.2:
             break
     auto(6000)
-    for wx, wz in ((-14.0, -12.0), (-19.2, -14.6), (-19.2, -26.2), (-14.0, -26.2),
-                   (-8.8, -26.2), (-3.5, -26.5), (4.0, -26.5), (10.0, -25.5)):
-        st = nav.walk_to(c, wx, wz, tol=0.8, max_steps=120, m=m, sprint=True,
-                         stop=lambda s: s.get("mode") != 2)
-        expect(st["mode"] == 2, "not caught in the game of tag")
+
+    def leg(pts, stopf=None):
+        for wx, wz in pts:
+            st = nav.walk_to(c, wx, wz, tol=0.8, max_steps=120, m=m, sprint=True,
+                             stop=lambda s: s.get("mode") != 2 or bool(stopf and stopf()))
+            expect(st["mode"] == 2, "not caught in the game of tag")
+            if stopf and stopf():
+                return
+
+    chasers = lambda: [e for e in sneak.senses(c) if e["i"] in (3, 4)]
+    leg([(-14.0, -12.0), (-19.2, -14.6), (-19.2, -26.2), (-14.0, -26.2), (-8.8, -26.2)])
+    moving = lambda: any(e["x"] > -17.8 or e["z"] < -23.5 for e in chasers())
+    leg([(-8.8, -21.5)], stopf=moving)
+    for _ in range(30):
+        if moving():
+            break
+        c(op="idle", n=2)
+    leg([(-4.0, -26.3), (2.0, -26.4), (8.0, -26.0), (12.0, -24.5)])
     for _ in range(20):
-        es = [e for e in sneak.senses(c) if e["i"] in (3, 4)]
-        if all(e["state"] not in (5, 6) for e in es):
+        if all(e["state"] not in (5, 6) for e in chasers()):
             break
         c(op="idle", n=30)
-    say("  the chasers gave up", [(e["i"], e["state"]) for e in sneak.senses(c) if e["i"] in (3, 4)])
+    say("  chasers", [(e["i"], round(e["x"], 1), e["state"]) for e in chasers()], "search off",
+        flags.get(c, 3065), flags.get(c, 3066))
+    alert = lambda: any(e["state"] in (5, 6) for e in chasers())
+    for wx, wz in ((0.0, -26.3), (-3.5, -24.5), (-7.0, -21.0), (-8.8, -17.5), (-12.0, -15.5),
+                   (-14.0, -12.0), (-14.0, -3.0), (-14.0, 8.0), (-14.0, 13.5), (-14.0, 15.5)):
+        st = nav.walk_to(c, wx, wz, tol=0.5, max_steps=200, m=m, speed=0.6,
+                         stop=lambda s: s.get("mode") != 2 or alert() or bool(autoplay.windows(c)))
+        expect(st["mode"] == 2 and not alert(), "past the stalled chasers")
+        if autoplay.windows(c):
+            break
+    auto(20000)
+    p = state()["player"]
+    a = min((a for a in nav.script_actors(c) if abs(a["x"]) < 90),
+            key=lambda a: math.hypot(a["x"] - p[0], a["z"] - p[2]))   # the crewman
+    nav.interact(c, a["x"], a["z"], y=a["y"])
+    auto(20000)
 
 
 SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences, cc_to_d4, to_the_soldier, tag}   # steps where script timing matters (no skip_events)
