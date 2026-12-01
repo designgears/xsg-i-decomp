@@ -742,6 +742,44 @@ def tag():
     auto(20000)
 
 
+def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
+    """Fight the field enemies next door, then rest and save at home's save point; until every
+    party member has the level.  Mission 3: Shion's room <-> D1."""
+    import math
+    import party
+    import sneak
+    for r in range(rounds):
+        lv = {n: v["lv"] for n, v in party.stats(c).items()}
+        say("  round", r, lv)
+        if all(v >= level for v in lv.values()):
+            return
+        goto_trigger(room_trigger)
+        fights = 0
+        while fights < 4:
+            p = state()["player"]
+            es = [e for e in sneak.senses(c) if e["active"] and e["state"] != 0]
+            es = [e for e in es if abs(e["y"] - p[1]) < 1.0]
+            if not es:
+                break
+            e = min(es, key=lambda e: math.hypot(e["x"] - p[0], e["z"] - p[2]))
+            st = nav.walk_to(c, e["x"], e["z"], tol=0.3, max_steps=200, stop=lambda s: s.get("mode") != 2)
+            if st.get("mode") != 5:
+                break
+            st = auto(40000)
+            while st.get("mode") == 5:
+                st = auto(40000)
+            expect(st.get("mode") != 0, "the grind battle won")
+            fights += 1
+        # home: the door back is the trigger nearest the entry
+        tr = nav.triggers(c)
+        k = min(tr, key=lambda k: math.hypot(tr[k]["x"] - 13.2, tr[k]["z"] + 15.0))
+        nav.go_to(c, 13.2, -15.0, y=0.0, tol=0.3)
+        nav.face(c, 15.0, -15.0)
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        goto_trigger(k, home)
+        save_game()
+
+
 SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences, cc_to_d4, to_the_soldier, tag}   # steps where script timing matters (no skip_events)
 
 STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
