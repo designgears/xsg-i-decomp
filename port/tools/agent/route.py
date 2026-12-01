@@ -524,10 +524,45 @@ def command_center():
     save_game()
 
 
-SLOW = {hide_from_gnosis, past_the_bozo, command_center}   # steps where script timing matters (no skip_events)
+def lure_the_gnosis():
+    # "go back outside past dying civilian. Uh oh, another Gnosis - *quickly* backtrack to
+    # previous room! Gnosis will give up and free the path": crossing z -19.85 in the corridor N
+    # (KickEvent 3) turns the junction Gnosis's search on; entering the Command Center while it
+    # is on (KickEvent 2, z -20.73 inside) plays it walking off E for good.  Not through the
+    # corridor E of the door (KickEvent 1 turns the search off again).
+    import sneak
+    if state()["player"][2] < -20.2:   # inside: out through the door
+        nav.walk_to(c, 14.0, -21.3, tol=0.25, max_steps=40)
+        nav.face(c, 14.0, -19.0)
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+        nav.walk_to(c, 14.0, -17.8, tol=0.3, max_steps=40)
+    for wx, wz in ((8.0, -17.6), (3.5, -19.0)):
+        st, ok, hit = sneak.sneak_to(c, wx, wz, y=0.0, tol=0.4)
+        expect(st["mode"] == 2 and not hit, "quietly to the corridor N")
+    m = nav.learn_map(c)   # the corridor's camera: learned now, no probing in the sprint
+    nav.walk_to(c, 4.3, -20.6, tol=0.3, max_steps=30, m=m)     # search on
+    for wx, wz in ((8.0, -17.9), (13.2, -18.4), (14.0, -19.0)):
+        st = nav.walk_to(c, wx, wz, tol=0.35 if wz != -19.0 else 0.25, max_steps=80, m=m, sprint=True,
+                         stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "not caught on the way back")
+    nav.face(c, 14.0, -20.12)
+    c(op="press", buttons="CIRCLE", hold=2, gap=4)              # the door
+    c(op="idle", n=10)
+    st = nav.walk_to(c, 14.0, -22.3, tol=0.35, max_steps=60, m=m, sprint=True,
+                     stop=lambda s: s.get("mode") != 2 or bool(autoplay.windows(c)))
+    expect(st["mode"] == 2, "into the Command Center ahead of it")
+    auto(8000)
+    c(op="idle", n=120)
+    auto(6000)   # the walk-off cutscene ends with a line of Shion's
+    save_game()
+    near = [e for e in sneak.senses(c) if abs(e["z"] + 27) < 2 and abs(e["x"]) < 2]
+    expect(not near, "the junction Gnosis gone")
+
+
+SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis}   # steps where script timing matters (no skip_events)
 
 STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
-         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center]
+         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis]
 
 
 def main():

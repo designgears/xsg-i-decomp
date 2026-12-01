@@ -19,18 +19,22 @@ def alerted(ctl, home, moved=0.6):
     return [i for i, p in now.items() if i in home and math.hypot(p[0] - home[i][0], p[1] - home[i][1]) > moved]
 
 
-def sneak_to(ctl, x, z, y=None, tol=0.5, home=None):
-    """Returns (state, reached, alerted enemy indices)."""
-    home = home or posts(ctl)
+def sneak_to(ctl, x, z, y=None, tol=0.5, home=None, speed=None):
+    """Walk quietly; stop at the first sign of trouble: an enemy that appears, moves or changes
+    state, a text window (an event), a battle.  Returns (state, reached, [enemy indices])."""
+    import autoplay
+    base = {e["i"]: e for e in senses(ctl)}
     hit = []
 
     def stop(s):
         if s.get("mode") != 2:
             return True
-        a = alerted(ctl, home)
+        now = {e["i"]: e for e in senses(ctl)}
+        a = [i for i, e in now.items() if i not in base or e["state"] != base[i]["state"]
+             or math.hypot(e["x"] - base[i]["x"], e["z"] - base[i]["z"]) > 0.3]
         hit[:] = a
-        return bool(a)
-    st, ok = nav.go_to(ctl, x, z, y=y, tol=tol, stop=stop, speed=SPEED)
+        return bool(a) or bool(autoplay.windows(ctl))
+    st, ok = nav.go_to(ctl, x, z, y=y, tol=tol, stop=stop, speed=speed or SPEED)
     return st, ok, hit
 
 
