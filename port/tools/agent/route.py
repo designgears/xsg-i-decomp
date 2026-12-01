@@ -559,10 +559,93 @@ def lure_the_gnosis():
     expect(not near, "the junction Gnosis gone")
 
 
-SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis}   # steps where script timing matters (no skip_events)
+def d4_crane():
+    # "Shion now has access to D4. Darn - debris and Gnosis. Climb the ladder and push the
+    # button": D5 W (trigger 1) into D4 (cf0381); the E ladder up to the catwalk (x 4.3,
+    # z -30.6), the console at (-5, -32) (KickEvent 0: Yes; a long script sleep, then the crane
+    # takes the Gnosis, flag 3004)
+    import sneak
+    if state()["scene"].startswith("cf041"):
+        for wx, wz in ((8.0, -17.6), (4.0, -20.0), (4.0, -26.5), (0.0, -27.5), (-10.0, -27.5)):
+            sneak.sneak_to(c, wx, wz, y=0.0, tol=0.5)
+            if autoplay.windows(c):
+                auto(3000)
+        goto_trigger(1, "cf0381")
+    nav.go_to(c, 6.0, -29.5, y=0.0, tol=0.3)
+    nav.climb(c, (3.99, 2.0, -30.6), (4.64, 0.0, -30.6), down=False)
+    nav.walk_to(c, -5.0, -31.4, tol=0.2, max_steps=80, speed=0.6)
+    nav.face(c, -5.0, -32.6)
+    c(op="press", buttons="CIRCLE", hold=2, gap=30)
+    for _ in range(10):
+        auto(3000)
+        if flags.get(c, 3004):
+            break
+        c(op="idle", n=300)
+    expect(flags.get(c, 3004), "the crane (flag 3004)")
+    auto(3000)
+
+
+def vaporizer():
+    # "make haste to AGWS hangar! Talk to the person on the right to receive VAPORIZER PLUG-IN
+    # SI, as well as being offered a chance to shop. Shell out all cash for Med Kits!"
+    # The hangar door (cf0381 trigger 1, the S wall at x -35) past two Gnosis circling at
+    # (-35, -22) (sight 1.5, hearing 3): along the S wall.  doorA is a Mj door (unit 9 at
+    # (-34.3, -31.5)): CIRCLE facing its unit point.
+    import struct
+    m = nav.learn_map(c)
+    for wx, wz in ((-12.0, -28.0), (-27.0, -28.5), (-31.0, -29.5), (-34.4, -30.4)):
+        st = nav.walk_to(c, wx, wz, tol=0.3, max_steps=200, speed=0.6, m=m, stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "past the hangar-door Gnosis")
+    nav.face(c, -34.3, -31.5)
+    c(op="press", buttons="CIRCLE", hold=3, gap=20)
+    nav.walk_to(c, -35.0, -34.5, tol=0.3, max_steps=60, speed=0.6, m=m, sprint=True,
+                stop=lambda s: s["scene"] != "cf0381")
+    auto(4000)
+    expect(scene_is("cf0390"), "in the AGWS hangar")
+    # the man by the desk (npc1, the E one): the plug-in, then his shop
+    nav.interact(c, 7.5, 12.3, y=0.0)
+    for _ in range(80):
+        if not autoplay.windows(c):
+            break
+        c(op="press", buttons="CIRCLE", hold=2, gap=12)
+    expect(flags.get(c, 3001, 2) == 2, "the Vaporizer Plug-in")
+    if not autoplay.can_move(c):   # the shop: Buy, Med Kit x30
+        for _ in range(3):
+            c(op="press", buttons="UP", hold=2, gap=10)
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+        for _ in range(29):
+            c(op="press", buttons="UP", hold=1, gap=4)
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        for i in range(12):
+            if autoplay.can_move(c):
+                break
+            c(op="press", buttons="CIRCLE" if i == 0 else "CROSS", hold=2, gap=30)
+    for b in nav.breakables(c):   # "go to N part of hangar and destroy stuff"
+        nav.shoot(c, b["i"])
+        auto(6000)
+    goto_trigger(1, "cf0381")
+
+
+def fences():
+    # "stand behind the electrified fences to lure both Gnosis in touching them": walking over
+    # KickEvent 9 (x -36, z -26.6) and 10 (x -32, z -23.4) sends each into its fence
+    import sneak
+    m = nav.learn_map(c)
+    for wx, wz in ((-35.0, -28.0), (-36.6, -26.6), (-35.4, -26.6), (-34.0, -26.0), (-31.4, -24.4), (-32.4, -23.0)):
+        st = nav.walk_to(c, wx, wz, tol=0.25, max_steps=60, speed=0.6, m=m, sprint=True,
+                         stop=lambda s: s.get("mode") != 2)
+        expect(st["mode"] == 2, "not caught by the fence Gnosis")
+    c(op="idle", n=200)
+    left = [e for e in sneak.senses(c) if e["x"] < -30 and -30 < e["z"] < -18]
+    expect(not left, "both fence Gnosis gone")
+
+
+SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences}   # steps where script timing matters (no skip_events)
 
 STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
-         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis]
+         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences]
 
 
 def main():

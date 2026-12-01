@@ -30,8 +30,12 @@ def sneak_to(ctl, x, z, y=None, tol=0.5, home=None, speed=None):
         if s.get("mode") != 2:
             return True
         now = {e["i"]: e for e in senses(ctl)}
-        a = [i for i, e in now.items() if i not in base or e["state"] != base[i]["state"]
-             or math.hypot(e["x"] - base[i]["x"], e["z"] - base[i]["z"]) > 0.3]
+        p = s.get("player") or (0, 0, 0)
+        # only enemies that could matter: within their sight (or hearing) range, plus a margin
+        # (patrols across the room change state all the time)
+        near = lambda e: math.hypot(e["x"] - p[0], e["z"] - p[2]) < max(e["sight"], e["hear"], 3.0) + 4.0
+        a = [i for i, e in now.items() if near(e) and (i not in base or e["state"] != base[i]["state"]
+             or math.hypot(e["x"] - base[i]["x"], e["z"] - base[i]["z"]) > 0.3)]
         hit[:] = a
         return bool(a) or bool(autoplay.windows(ctl))
     st, ok = nav.go_to(ctl, x, z, y=y, tol=tol, stop=stop, speed=speed or SPEED)
@@ -41,35 +45,38 @@ def sneak_to(ctl, x, z, y=None, tol=0.5, home=None, speed=None):
 def senses(ctl):
     """Every enemy actor, hidden ones too: position, facing, vision cone and hearing
     (enemy_1.c EnemyActorEI: angle +0x54, params +0xC0: sight_angle +0x10, sight_distance
-    +0x14, hearing_distance +0x68; flags & 8: not active)."""
+    +0x14, hearing_distance +0x68; flags & 8: not active).  Reads only the needed fields."""
     import struct
-    raw = b""
-    for off in range(0, 64 * nav.ACTOR_SIZE, 65536):
-        raw += bytes.fromhex(ctl(op="peek", addr="actor", off=off, n=min(65536, 64 * nav.ACTOR_SIZE - off))["hex"])
-    enepc = b""
-    for off in range(0, 16 * nav.ENEPC_SIZE, 65536):
-        enepc += bytes.fromhex(ctl(op="peek", addr="enepc", off=off, n=min(65536, 16 * nav.ENEPC_SIZE - off))["hex"])
+    global _enemy_slots
+    if _enemy_slots is None or ctl(op="state")["frame"] - _enemy_slots[0] > 600:
+        # which actors are enemies: the full scan, now and then (rooms change, enemies appear)
+        found = []
+        for i in range(64):
+            a = bytes.fromhex(ctl(op="peek", addr="actor", off=i * nav.ACTOR_SIZE + 0x80, n=8)["hex"])
+            if struct.unpack_from("<h", a, 6)[0] <= 0 or a[0] >= 16:
+                continue
+            f = bytes.fromhex(ctl(op="peek", addr="enepc", off=a[0] * nav.ENEPC_SIZE + nav.ENEPC_FLAGS, n=4)["hex"])
+            if struct.unpack("<I", f)[0] & 1:
+                found.append((i, a[0]))
+        _enemy_slots = (ctl(op="state")["frame"], found)
     out = []
-    for i in range(64):
-        a = raw[i * nav.ACTOR_SIZE:(i + 1) * nav.ACTOR_SIZE]
+    for i, num in _enemy_slots[1]:
+        a = bytes.fromhex(ctl(op="peek", addr="actor", off=i * nav.ACTOR_SIZE, n=0x130)["hex"])
         if struct.unpack_from("<h", a, 0x86)[0] <= 0:
-            continue
-        num = a[0x80]
-        if num >= 16:
-            continue
-        e = enepc[num * nav.ENEPC_SIZE:(num + 1) * nav.ENEPC_SIZE]
-        if not struct.unpack_from("<I", e, nav.ENEPC_FLAGS)[0] & 1:
             continue
         flags = struct.unpack_from("<I", a, 0)[0]
         x, y, z = struct.unpack_from("<3f", a, 0x10)
+        st = bytes.fromhex(ctl(op="peek", addr="enepc", off=num * nav.ENEPC_SIZE + 0x48, n=1)["hex"])
         out.append({"i": i, "x": x, "y": y, "z": z, "active": not flags & 8,
                     "angle": struct.unpack_from("<f", a, 0x54)[0],
                     "fov": struct.unpack_from("<f", a, 0xD0)[0],
                     "sight": struct.unpack_from("<f", a, 0xD4)[0],
                     "hear": struct.unpack_from("<f", a, 0x128)[0],
-                    "state": struct.unpack_from("<b", e, 0x48)[0]})
+                    "state": struct.unpack("<b", st)[0]})
     return out
 
+
+_enemy_slots = None
 
 def locators(ctl):
     """Event locators of the room (Undulate.c UnduDataGetHeader(519 = group 7)): KickEvent n
