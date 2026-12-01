@@ -186,7 +186,7 @@ def save_game():
     before = _card_mtime()
     mesh = nav.floor_mesh(c)
     spots = []
-    for r in (0.9, 1.3, 1.8):
+    for r in (0.6, 0.9, 1.3, 1.8):
         for k in range(12):
             a = k * math.pi / 6
             px, pz = x + r * math.cos(a), z + r * math.sin(a)
