@@ -46,6 +46,9 @@ def goto_trigger(k, scene_after=None, tries=6):
         nav.go_to(c, t["x"], t["z"], y=t["y"], tol=0.4,
                   stop=lambda s: s.get("mode") != 2 or (s["scene"], s["map"]) != here)
         s2 = auto(4000)
+        while s2.get("mode") == 5:   # a battle on the way: to its end
+            s2 = auto(40000)
+        expect(s2.get("mode") != 0, "the battle on the way won (mode 0: game over)")
         if (s2["scene"], s2["map"]) != here:
             break
         if s2.get("mode") == 2:
@@ -168,6 +171,9 @@ def save_point():
 
 
 MEMCARD = "/srv/projects/xsg-i-decomp/.work/agent/mc"
+# where pressing CIRCLE at the save point worked (furniture blocks the usual ring of spots)
+SAVE_SPOTS = {"MC_VOK05": [(0.0, 1.0)], "MC_VOK05B": [(0.0, 1.0)], "MC_VOK09B": [(-1.86, 0.58)],
+              "MC_VOK09": [(-1.86, 0.58)]}
 
 
 def _card_mtime():
@@ -192,13 +198,16 @@ def save_game():
             px, pz = x + r * math.cos(a), z + r * math.sin(a)
             if any(nav._inside((px, pz), t) and not (t[3] & 7) and abs(t[0][1] - y) < 1.0 for t in mesh):
                 spots.append((px, pz))
+    known = SAVE_SPOTS.get(state()["map"], [])
+    spots = known + spots
     for px, pz in spots:
         npcs = [(a["x"], a["z"]) for a in nav.script_actors(c) if abs(a["x"]) < 90]
         if any(math.hypot(px - ax, pz - az) < 1.2 or
                math.hypot((px + x) / 2 - ax, (pz + z) / 2 - az) < 0.8 for ax, az in npcs):
             continue   # someone stands there (or between): CIRCLE would talk to them
-        st, ok = nav.go_to(c, px, pz, y=y, tol=0.25)
-        if not ok:
+        st = nav.follow(c, px, pz, y=y, tol=0.2)   # furniture: tight waypoints
+        p = st["player"] if st else state()["player"]
+        if math.hypot(p[0] - px, p[2] - pz) > 0.4:
             continue
         nav.walk_to(c, x, z, tol=0.1, max_steps=2)   # face it
         c(op="press", buttons="CIRCLE", hold=2, gap=40)
