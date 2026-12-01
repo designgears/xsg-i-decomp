@@ -56,7 +56,22 @@ def drill(ctl, x, z):
     ctl(op="idle", n=150)
 
 
+def ready(ctl, tries=60):
+    """The minigame takes the pad only after its intro: wait until a SQUARE moves the head."""
+    for _ in range(tries):
+        h0 = head(ctl)
+        ctl(op="step", buttons="SQUARE", n=1)
+        ctl(op="step", n=1)
+        if any(abs(a - b) > 1e-3 for a, b in zip(head(ctl), h0)):
+            return True
+        ctl(op="press", buttons="CIRCLE", hold=2, gap=20)   # intro text
+    return False
+
+
 def run(ctl):
+    if not ready(ctl):
+        raise SystemExit("the drill minigame did not start")
+    ctl(op="idle", n=150)   # that nudge dropped the drill: let it come back
     for i, flags, (x, y, z) in debris(ctl):
         print("piece", i, hex(flags), round(x, 2), round(z, 2), flush=True)
         drill(ctl, x, z)

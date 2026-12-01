@@ -88,6 +88,8 @@ class Game:
         open(log, "w").close()
         cmd = (f"[workspace {workspace} silent] systemd-run --user --scope --quiet -p MemoryMax=5G -p MemorySwapMax=0 "
                f"env XSG_CONFIG={cfg} {BIN} > {log} 2>&1")   # capped: never push the desktop into OOM
+        # a lockstep game stops answering the compositor between commands: no "not responding" dialog
+        subprocess.run(["hyprctl", "eval", "hl.config({ misc = { enable_anr_dialog = false } })"], capture_output=True)
         subprocess.run(["hyprctl", "dispatch", f'hl.dsp.exec_cmd("{cmd}")'], capture_output=True)
         return cls(sock_path, log=log)
 
@@ -104,6 +106,12 @@ class Game:
         import json
         cl = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout)
         w = [c for c in cl if c["class"] == "xsg-gpu"]
+        # the agent's own game window (another game may be open): the xsg-gpu whose parent xsg
+        # runs with the agent's config
+        ours = subprocess.run(["/srv/projects/xsg-i-decomp/.work/tools/agent_pids.sh"],
+                              capture_output=True, text=True).stdout.split()
+        mine = [c for c in w if str(c["pid"]) in ours]
+        w = mine or w
         if not w:
             raise RuntimeError("no game window")
         subprocess.run(["grim", "-T", w[0]["stableId"], path], check=True)
