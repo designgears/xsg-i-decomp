@@ -738,7 +738,15 @@ struct Renderer {
     double worst_ms = 0;
     float game_rect[4] = {0, 0, 0, 0};
     const Vulkan::Image* last_live = nullptr;
-    uint64_t repeats = 0, behind_skips = 0, acquire_skips = 0;
+    uint64_t repeats = 0, behind_skips = 0, acquire_skips = 0, slow_present_skips = 0;
+    /* What a present costs (begin_frame to end_frame), averaged.  Where it is most of a display
+       refresh (a Windows compositor that throttles a windowed mailbox swapchain to the refresh
+       rate: 13-17 ms every vsync in a reporter's GS-only cutscene shots), presenting every vsync
+       leaves no time for the frame's own work and the renderer, which also drains the game's
+       ring, falls behind: 45 vblanks/s and voices 1-2 s ahead (#3, ev2110-ev2130).  Then present
+       at most every other vsync for a while (slow_present_until), and measure again after. */
+    double present_avg_ms = 0;
+    uint64_t slow_present_until = 0;
     uint64_t last_present_vsync = 0;   // vsyncs at the last Present (the behind-skip limit)
     /* The last Present's parts (gpu_prof): begin_frame (the wait for an older frame's fence and
        the swapchain acquire), recording the blit, end_frame (submit and queue present).  The
@@ -756,6 +764,7 @@ struct Renderer {
         // Minimized: no present.  Granite's WSI blocks inside begin_frame until the window
         // comes back, and with it the ring stopped draining and the game froze (#3).
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return;
+        const auto c0 = std::chrono::steady_clock::now();
         const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
         if (!wsi->begin_frame()) { acquire_skips++; return; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
@@ -793,6 +802,15 @@ struct Renderer {
         const uint64_t t2 = xsgprof::g_on ? xsgprof::Now() : 0;
         dev->submit(cmd);
         wsi->end_frame();
+        {
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
+            present_avg_ms = present_avg_ms * 0.875 + ms * 0.125;
+            if (present_avg_ms > 9.0 && vsyncs >= slow_present_until) {
+                if (!slow_present_until) Log("presents cost %.1f ms (most of a refresh): presenting at most every other vsync", present_avg_ms);
+                slow_present_until = vsyncs + 600;   // ten seconds, then every vsync again (and measured)
+                present_avg_ms = 0;
+            }
+        }
         if (xsgprof::g_on) {
             const uint64_t t3 = xsgprof::Now();
             present_ms[0] = double(t1 - t0) * 1e-6;
@@ -1058,9 +1076,12 @@ struct Renderer {
                             int32_t(__atomic_load_n(&shm->game_vblank, __ATOMIC_ACQUIRE) - frame) >= 2 &&
                             vsyncs - last_present_vsync < 4;
         present_ms[0] = present_ms[1] = present_ms[2] = 0;
+        const bool slow_present = !test && !xsgmenu::IsOpen() && vsyncs < slow_present_until &&
+                                  vsyncs - last_present_vsync < 2;
         if (behind) behind_skips++;
-        else if (!repeat) { Present(so, !test); last_present_vsync = vsyncs; }
-        else repeats++;
+        else if (repeat) repeats++;
+        else if (slow_present) slow_present_skips++;
+        else { Present(so, !test); last_present_vsync = vsyncs; }
         mark(5);
         if (xsgprof::g_on) {
             const double tot = double(pt[5] - pt[0]) * 1e-6;
@@ -1108,10 +1129,10 @@ struct Renderer {
         }
         if (vsyncs % 600 == 0) {
             double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            Log("vsync %u: %.1f vsyncs/s, %.1f MB/s GIF, %llu presents (%llu native); worst %.1f ms at vsync %u, %u over 20 ms, %llu repeats not presented, %llu skipped behind the game, %llu skipped with no swapchain image, %u audio underruns", frame,
+            Log("vsync %u: %.1f vsyncs/s, %.1f MB/s GIF, %llu presents (%llu native); worst %.1f ms at vsync %u, %u over 20 ms, %llu repeats not presented, %llu skipped behind the game, %llu skipped with no swapchain image, %llu skipped for slow presents, %u audio underruns", frame,
                 600.0 / s, gif_bytes / s / 1e6, (unsigned long long)presents, (unsigned long long)native_presents, worst_ms,
                 worst_at, slow_frames, (unsigned long long)repeats, (unsigned long long)behind_skips,
-                (unsigned long long)acquire_skips, xsgaudio::Underruns());
+                (unsigned long long)acquire_skips, (unsigned long long)slow_present_skips, xsgaudio::Underruns());
             worst_ms = 0;
             slow_frames = 0;
             t0 = std::chrono::steady_clock::now();
