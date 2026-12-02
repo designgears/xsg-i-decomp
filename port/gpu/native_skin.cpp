@@ -104,7 +104,63 @@ struct KeyHash {
         return size_t(k);
     }
 };
-std::unordered_map<uint64_t, Hist, KeyHash> g_hist2, g_hist0;
+/* Open addressing (power-of-two table, linear probing) over a dense array of entries: the
+   std::unordered_map this replaces spent ~1 us a lookup (a 64-bit modulo by a prime bucket count
+   and a pointer chase per node) on xsg-gpu's main thread, ~1-2 ms a vsync in busy scenes (#4). */
+struct HistMap {
+    static constexpr uint32_t kEmpty = ~0u;
+    std::vector<uint64_t> keys;
+    std::vector<uint32_t> slot;   // index into vals, or kEmpty
+    std::vector<Hist> vals;
+    std::vector<uint64_t> vkey;   // each entry's key (for rebuilding)
+    size_t mask = 0;
+    void reserve(size_t n) {
+        size_t cap = 16;
+        while (cap < n * 2) cap <<= 1;
+        Rehash(cap);
+        vals.reserve(n);
+        vkey.reserve(n);
+    }
+    void Rehash(size_t cap) {
+        keys.assign(cap, 0);
+        slot.assign(cap, kEmpty);
+        mask = cap - 1;
+        for (uint32_t i = 0; i < vals.size(); ++i) Place(vkey[i], i);
+    }
+    void Place(uint64_t k, uint32_t i) {
+        size_t h = KeyHash()(k) & mask;
+        while (slot[h] != kEmpty) h = (h + 1) & mask;
+        keys[h] = k;
+        slot[h] = i;
+    }
+    Hist& operator[](uint64_t k) {
+        if (slot.empty()) Rehash(16);
+        for (size_t h = KeyHash()(k) & mask;; h = (h + 1) & mask) {
+            if (slot[h] == kEmpty) break;
+            if (keys[h] == k) return vals[slot[h]];
+        }
+        if ((vals.size() + 1) * 2 > slot.size()) Rehash(slot.size() * 2);
+        vals.emplace_back();
+        vkey.push_back(k);
+        Place(k, uint32_t(vals.size() - 1));
+        return vals.back();
+    }
+    /* drop entries not used for more than `age` vblanks */
+    void Prune(uint32_t frame, uint32_t age) {
+        size_t j = 0;
+        for (size_t i = 0; i < vals.size(); ++i) {
+            if (frame - vals[i].frame > age) continue;
+            if (i != j) { vals[j] = std::move(vals[i]); vkey[j] = vkey[i]; }
+            ++j;
+        }
+        vals.resize(j);
+        vkey.resize(j);
+        Rehash(slot.size());
+    }
+    size_t size() const { return vals.size(); }
+    size_t bucket_count() const { return slot.size(); }
+};
+HistMap g_hist2, g_hist0;
 constexpr uint32_t kMaxAge = 6;   // vblanks: older history is a "new" draw (zero motion)
 
 inline uint64_t Key(uint32_t key, uint32_t occ) { return uint64_t(key) << 32 | occ; }
@@ -519,15 +575,15 @@ void Vsync(uint32_t frame) {
     if (frame % 600 == 0)
         std::fprintf(stderr,
                      "[native] vsync %u: set 2: %llu batches, %llu vertices, %llu triangles (%llu ADC/facing-culled), "
-                     "%llu with history, %llu off-palette bones, %llu set-0 lit batches; set 0: %llu/%llu with history\n",
+                     "%llu with history, %llu off-palette bones, %llu set-0 lit batches; set 0: %llu/%llu with history; "
+                     "history %zu+%zu entries in %zu+%zu buckets\n",
                      frame, (unsigned long long)g_nbatch, (unsigned long long)g_nvert, (unsigned long long)g_ntri,
                      (unsigned long long)g_nculled, (unsigned long long)g_nprev, (unsigned long long)g_nbadbone,
                      (unsigned long long)g_nset0lit,
-                     (unsigned long long)g_nset0prev, (unsigned long long)g_nset0);
+                     (unsigned long long)g_nset0prev, (unsigned long long)g_nset0, g_hist0.size(), g_hist2.size(),
+                     g_hist0.bucket_count(), g_hist2.bucket_count());
     if (frame % 60 == 0) {
-        for (auto* m : {&g_hist0, &g_hist2})
-            for (auto it = m->begin(); it != m->end();)
-                it = frame - it->second.frame > 120 ? m->erase(it) : std::next(it);
+        for (auto* m : {&g_hist0, &g_hist2}) m->Prune(frame, 120);
     }
 }
 

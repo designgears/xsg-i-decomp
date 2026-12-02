@@ -86,8 +86,10 @@ class Game:
             os.unlink(sock_path)
         log = cfg + ".log"
         open(log, "w").close()
-        cmd = (f"[workspace {workspace} silent] systemd-run --user --scope --quiet -p MemoryMax=5G -p MemorySwapMax=0 "
+        cmd = (f"[workspace {workspace} silent] systemd-run --user --scope --quiet -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=400% "
                f"env XSG_CONFIG={cfg} {BIN} > {log} 2>&1")   # capped: never push the desktop into OOM
+        # one game at a time: an earlier agent game (any config under .work/agent) goes first
+        subprocess.run(["sh", "-c", "for p in $(/srv/projects/xsg-i-decomp/.work/tools/agent_pids.sh); do kill $p; done; sleep 1"])
         # a lockstep game stops answering the compositor between commands: no "not responding" dialog
         subprocess.run(["hyprctl", "eval", "hl.config({ misc = { enable_anr_dialog = false } })"], capture_output=True)
         subprocess.run(["hyprctl", "dispatch", f'hl.dsp.exec_cmd("{cmd}")'], capture_output=True)
