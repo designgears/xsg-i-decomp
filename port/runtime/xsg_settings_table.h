@@ -162,6 +162,7 @@ XSG_SETTING("debug.sound_clock", "XSG_SOUND_CLOCK", "auto", "auto|game|real", 0,
 XSG_SETTING("debug.wav", "XSG_WAV", "", 0, 0, "Record the mix to this WAV file.")
 /* ---- debug: native renderer (xsg-gpu) */
 XSG_SETTING("debug.native_vu1", "XSG_GPU_NATIVE_VU1", "0", "0|1", 0, "Native renderer: interpret VU1 programs.")
+XSG_SETTING("debug.native_miss", "XSG_NATIVE_MISS", "", 0, 0, "1: log the VU1 programs (pc, loop) the native renderer leaves to the interpreter, every 600 frames.")
 XSG_SETTING("debug.native_skin", "XSG_GPU_NATIVE_SKIN", "1", "0|1", 0, "Native renderer: GPU skinning.")
 XSG_SETTING("debug.native_adc", 0, "1", "0|1", 0, "Native renderer: drop set-0 strip triangles the VU marks ADC (0 draws them all, for A/B tests).")
 XSG_SETTING("debug.native_set0_lit", "XSG_GPU_NATIVE_SET0_LIT", "1", "0|1", 0, "Native renderer: set-0 lit loops (0x1458, 0x1fa0).")

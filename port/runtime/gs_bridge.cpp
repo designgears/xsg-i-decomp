@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <map>
 #include <mutex>
 #include <unordered_map>
 #include <set>
@@ -734,6 +735,31 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     return true;
 }
 
+/* [debug] native_miss: the VU1 programs left to the interpreter while the native renderer is
+   on (what it draws then reaches only the GS), counted by (pc, loop), logged every 600 frames. */
+void NativeMiss(u32 pc) {
+    static const bool on = xsg_cfg("debug.native_miss") && std::atoi(xsg_cfg("debug.native_miss"));
+    if (!on) return;
+    static std::map<std::pair<u32, u64>, u64> runs;   // (microcode CRC, pc << 32 | loop)
+    static u32 last = 0, gen = ~0u, crc = 0;
+    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
+    if (gen != g_micro_gen) { gen = g_micro_gen; crc = Crc(Vu1Micro(), 0x4000, 0xffffffffu) ^ 0xffffffffu; }
+    xsgvu::SaveRegs(R->regs);
+    runs[{crc, u64(pc) << 32 | ((R->regs.vi[15] & 0xffff) * 8)}]++;
+    if (xsg_frame / 600 != last / 600 && !runs.empty()) {
+        std::vector<std::pair<std::pair<u32, u64>, u64>> v(runs.begin(), runs.end());
+        std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
+        char b[1024];
+        int n = std::snprintf(b, sizeof b, "[native] frame %u: VU1 runs left to the interpreter:", xsg_frame);
+        for (size_t i = 0; i < v.size() && i < 8 && n < int(sizeof b) - 40; ++i)
+            n += std::snprintf(b + n, sizeof b - n, " micro %08x pc %#x loop %#x x%llu;", v[i].first.first, u32(v[i].first.second >> 32),
+                               u32(v[i].first.second), (unsigned long long)v[i].second);
+        xsg_logf("%s\n", b);
+        runs.clear();
+    }
+    last = xsg_frame;
+}
+
 void RunVu1(u32 pc) {
     // TOP/ITOP as VIF1 hands them over; then the double buffer flips.
     const u32 top = vif.tops, itop = vif.itops;
@@ -746,6 +772,7 @@ void RunVu1(u32 pc) {
     if (!off && ref_check && RefCheck(pc, top, itop)) return;
     g_native_msgs = g_mode == Mode::Gpu && NativeOn();
     if (!off && (NativeStrip(pc, top, itop) || NativeSkin(pc, top, itop) || NativeSet0Lit(pc, top, itop))) return;
+    if (g_native_msgs) NativeMiss(pc);
     if (!off) xsgvu::Run(pc, top, itop);
 }
 
