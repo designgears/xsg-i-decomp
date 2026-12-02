@@ -743,7 +743,17 @@ void NativeMiss(u32 pc) {
     static std::map<std::pair<u32, u64>, u64> runs;   // (microcode CRC, pc << 32 | loop)
     static u32 last = 0, gen = ~0u, crc = 0;
     static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
-    if (gen != g_micro_gen) { gen = g_micro_gen; crc = Crc(Vu1Micro(), 0x4000, 0xffffffffu) ^ 0xffffffffu; }
+    if (gen != g_micro_gen) {
+        gen = g_micro_gen;
+        crc = Crc(Vu1Micro(), 0x4000, 0xffffffffu) ^ 0xffffffffu;
+        static std::set<u32> dumped;   // [debug] native_miss_dir: each microcode image once, to tell the sets apart
+        const char* dir = xsg_cfg("debug.native_miss_dir");
+        if (dir && *dir && dumped.insert(crc).second) {
+            char path[512];
+            std::snprintf(path, sizeof path, "%s/micro_%08x.bin", dir, crc);
+            if (FILE* f = std::fopen(path, "wb")) { std::fwrite(Vu1Micro(), 1, 0x4000, f); std::fclose(f); }
+        }
+    }
     xsgvu::SaveRegs(R->regs);
     runs[{crc, u64(pc) << 32 | ((R->regs.vi[15] & 0xffff) * 8)}]++;
     if (xsg_frame / 600 != last / 600 && !runs.empty()) {
@@ -773,7 +783,13 @@ void RunVu1(u32 pc) {
     g_native_msgs = g_mode == Mode::Gpu && NativeOn();
     if (!off && (NativeStrip(pc, top, itop) || NativeSkin(pc, top, itop) || NativeSet0Lit(pc, top, itop))) return;
     if (g_native_msgs) NativeMiss(pc);
+    /* [debug] native_screen = 0: no screen-space native batches.  The state programs (0x00-0x40:
+       nop and the A+D flush kicks) draw nothing; everything else gets the window markers. */
+    static const bool screen = !(xsg_cfg("debug.native_screen") && !std::atoi(xsg_cfg("debug.native_screen")));
+    const bool win = g_native_msgs && screen && pc > 0x40;
+    if (win) xsggpu::Native(GPU_NATIVE_SCREEN_BEGIN, 0, nullptr, 0);
     if (!off) xsgvu::Run(pc, top, itop);
+    if (win) xsggpu::Native(GPU_NATIVE_SCREEN_END, 0, nullptr, 0);
 }
 
 void VifData(u32 w) {

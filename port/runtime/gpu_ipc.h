@@ -97,6 +97,9 @@ enum {
     GPU_NATIVE_SET2_ENV = 4,       /* the env pass of the last set-2 batch starts (its A+D state is now set) */
     GPU_NATIVE_CAMERA = 5,         /* GpuNativeCamera: the world -> clip camera the following batches were built with */
     GPU_NATIVE_OBJECT = 7,         /* b = object id (actor + 1, 0 none) of the batches that follow (MARK 0xCB00 + id) */
+    GPU_NATIVE_SCREEN_BEGIN = 8,   /* a VU1 program without a native form runs on the interpreter: its PATH1 output that
+                                      follows (until GPU_NATIVE_SCREEN_END) may be drawn natively from its own GS vertices */
+    GPU_NATIVE_SCREEN_END = 9,
     GPU_NATIVE_SET0_LIT = 6,       /* set 0 lit loops 0x1458 / 0x1fa0 (object-space P/N, no bones): as GPU_NATIVE_SET2,
                                       no palette; per-vertex fog from GpuNativeSkin.fog */
 };
