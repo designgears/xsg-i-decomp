@@ -770,6 +770,39 @@ void NativeMiss(u32 pc) {
     last = xsg_frame;
 }
 
+/* A run no native path took, on its C reference (render/vu1_ref, bit-exact with the interpreter)
+   where one exists: set 0's strip_face loop 0x0fd0, its lit loops' Face/Back entries, the
+   set-2 programs without a native form...  The interpreter was ~80 % of the game thread in
+   the Elsa cutscenes (#3); the references cost a fraction of it.  [debug] vu1_ref_run = 0: the
+   interpreter for everything (A/B). */
+bool RefRun(u32 pc, u32 top, u32 itop) {
+    static const bool on = !(xsg_cfg("debug.vu1_ref_run") && !std::atoi(xsg_cfg("debug.vu1_ref_run")));
+    if (!on) return false;
+    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
+    static u32 gen = 0;
+    static int set = -1;
+    if (gen != g_micro_gen) {   /* re-identify the microcode after every MPG */
+        gen = g_micro_gen;
+        set = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u ? 0
+            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2 : -1;
+    }
+    if (set < 0) return false;
+    xsgvu::SaveRegs(R->regs);
+    R->memp = Vu1Data();
+    R->set = set;
+    R->pc = pc;
+    R->top = top;
+    R->itop = itop;
+    const unsigned csr = vu_ref_fpu_enter();
+    const int rc = vu1_ref_run(R, nullptr);
+    vu_ref_fpu_leave(csr);
+    if (rc != VU1REF_OK) return false;   // refused before touching memory: the interpreter runs it
+    xsgvu::LoadRegs(R->regs);
+    xsgvu::GetStats().runs++;
+    for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+    return true;
+}
+
 void RunVu1(u32 pc) {
     // TOP/ITOP as VIF1 hands them over; then the double buffer flips.
     const u32 top = vif.tops, itop = vif.itops;
@@ -788,7 +821,9 @@ void RunVu1(u32 pc) {
     static const bool screen = !(xsg_cfg("debug.native_screen") && !std::atoi(xsg_cfg("debug.native_screen")));
     const bool win = g_native_msgs && screen && pc > 0x40;
     if (win) xsggpu::Native(GPU_NATIVE_SCREEN_BEGIN, 0, nullptr, 0);
-    if (!off) xsgvu::Run(pc, top, itop);
+    /* only MSCNT runs (pc = the resume point): their loops end in the stop pair they resumed after, so
+       the resume point stays; an MSCAL entry stops where its program does (the interpreter sets it) */
+    if (!off && !(pc == xsgvu::Resume() && pc > 0x40 && RefRun(pc, top, itop))) xsgvu::Run(pc, top, itop);
     if (win) xsggpu::Native(GPU_NATIVE_SCREEN_END, 0, nullptr, 0);
 }
 
