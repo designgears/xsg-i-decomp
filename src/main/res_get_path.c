@@ -377,6 +377,27 @@ extern u8 arcno;
 extern int xglArxExtract(void *destination, void *source);
 extern void *memcpy(void *destination, const void *source, unsigned int count);
 
+#ifdef PORT_HOST
+/*
+ * The archive header (one word of header size, then an offset per entry) is
+ * copied whole into archeader, a 0x100-byte (64-word) object. A scene
+ * archive with more entries overruns it: CF1800.A (Kukai Dock, the train's
+ * Dock stop) has 102, a 0x19c-byte header. On the PS2 the overrun lands in
+ * GameResourceWorkReloadTable (0x80 bytes, next in .bss) and then the first
+ * bytes of mi (game_movie.c), and the entries past 63 are read back from
+ * there. On the host this TU's .sbss (arcfileaddr, arcno, arcfilepreload)
+ * follows GameResourceWorkReloadTable, so the copy overwrote the archive
+ * cursor: the next entry came from a wild offset, the map's collision data
+ * was something else, and the game crashed loading the Dock (#3). The host
+ * copies into a header big enough for any archive (arcno is a u8: at most
+ * 256 entries) and repeats the PS2's spill into the two objects after it.
+ */
+static u32 archeader_host[0x101];
+extern u8 GameResourceWorkReloadTable[];
+extern u8 mi[];
+#define archeader archeader_host
+#endif
+
 static int next_arc_size(void *address)
 {
     u32 *src;
@@ -390,6 +411,19 @@ static int next_arc_size(void *address)
         for (i = *arcfileaddr >> 2; i >= 0; i--) {
             *d++ = *s++;
         }
+#ifdef PORT_HOST
+        {
+            const unsigned int spill = (d - archeader) * 4;   /* bytes copied */
+
+            if (spill > 0x100) {
+                const unsigned int t = spill - 0x100 < 0x80 ? spill - 0x100 : 0x80;
+
+                memcpy(GameResourceWorkReloadTable, (u8 *)archeader + 0x100, t);
+                if (spill > 0x180)   /* mi is 0xd0 bytes (0x4dd540..0x4dd610) */
+                    memcpy(mi, (u8 *)archeader + 0x180, spill - 0x180 < 0xd0 ? spill - 0x180 : 0xd0);
+            }
+        }
+#endif
         src = (u32 *)((char *)arcfileaddr + ((archeader[0] + 0x40) & ~0x3F));
         size = archeader[1];
     } else {
