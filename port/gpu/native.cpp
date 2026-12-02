@@ -121,6 +121,30 @@ void XferFlush() {
     t.rown = 0;
 }
 
+/* A run of IMAGE qwords: the format's unpacking chosen once, the pixels appended straight to
+   the row while they stay inside it (XferQword per qword was ~10 % of the main thread, #3/#4). */
+void XferQword(const uint8_t* q);
+void XferRun(const uint8_t* q, uint32_t nq) {
+    Xfer& t = g_xfer;
+    using namespace ps2host::gs;
+    const int n = t.psm == PSMCT32 || t.psm == PSMZ32 ? 4 : (t.psm == PSMT8 || t.psm == PSMT8H) ? 16
+                : (t.psm == PSMT4 || t.psm == PSMT4HL || t.psm == PSMT4HH) ? 32
+                : (t.psm == PSMCT24 || t.psm == PSMZ24) ? 0 : 8;
+    for (uint32_t k = 0; k < nq; ++k, q += 16) {
+        if (!t.on) return;
+        if (!n || t.pend_bits || t.w - t.x < uint32_t(n) || t.rown + n > 2048) { XferQword(q); continue; }
+        if (!t.rown) { t.rx = t.x; t.ry = t.y; }
+        uint32_t* o = t.row + t.rown;
+        if (n == 4) std::memcpy(o, q, 16);
+        else if (n == 8) for (int i = 0; i < 8; ++i) o[i] = uint32_t(q[2 * i]) | uint32_t(q[2 * i + 1]) << 8;
+        else if (n == 16) for (int i = 0; i < 16; ++i) o[i] = q[i];
+        else for (int i = 0; i < 16; ++i) { o[2 * i] = q[i] & 15; o[2 * i + 1] = q[i] >> 4; }
+        t.rown += uint32_t(n);
+        t.x += uint32_t(n);
+        if (t.x >= t.w) { XferFlush(); t.x = 0; if (++t.y >= t.h) t.on = false; }
+    }
+}
+
 void XferQword(const uint8_t* q) {
     Xfer& t = g_xfer;
     if (!t.on) return;
@@ -1747,7 +1771,7 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
                [](void* c, const uint8_t* q, uint32_t nq) -> uint32_t {
                    PathParse& pp = *static_cast<PathParse*>(c);
                    if (!pp.left || pp.flg < 2 || pp.left < nq) return 0;
-                   for (uint32_t k = 0; k < nq; ++k) XferQword(q + 16 * size_t(k));
+                   XferRun(q, nq);
                    pp.left -= nq;
                    return nq;
                });
@@ -1862,10 +1886,27 @@ uint64_t PageHash(uint32_t page) {
     return h;
 }
 
+/* Vertex arrays of the frames dropped, for the next batches: freeing and allocating thousands of
+   them a frame was ~5 % of xsg-gpu's main thread in busy rooms (#3, #4). */
+std::vector<std::vector<GpuNativeVertex>> g_vpool;
+std::vector<GpuNativeVertex> PooledVerts(size_t n) {
+    std::vector<GpuNativeVertex> v;
+    if (!g_vpool.empty()) {
+        v = std::move(g_vpool.back());
+        g_vpool.pop_back();
+    }
+    v.resize(n);
+    return v;
+}
 void Push(Stored&& s) {
     s.cam = g_cam;
     FbFrame& f = g_fb[Bits(s.frame, 0, 9)];
     if (f.vsync != g_vsyncs) {
+        for (Stored& x : f.b)
+            if (x.v.capacity() && g_vpool.size() < 16384) {
+                x.v.clear();
+                g_vpool.push_back(std::move(x.v));
+            }
         f.b.clear();
         f.vsync = g_vsyncs;
     }
@@ -1951,7 +1992,7 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
     if (!Near()) { xsgskin::Set0Prev(*pb, pv, nvert, nullptr, nullptr); return; }
     Stored s;
     std::memcpy(&s.b, payload, sizeof s.b);
-    s.v.resize(nvert);
+    s.v = PooledVerts(nvert);
     std::memcpy(s.v.data(), pv, nvert * sizeof(GpuNativeVertex));
     s.hasprev = xsgskin::Set0Prev(s.b, pv, nvert, s.v.data(), s.mprev);
     // The GS draws no strip triangle whose last vertex has ADC set: the program sets it for
@@ -1965,6 +2006,7 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
         for (uint32_t i = 2; i < nvert && !any; ++i) any = adc[i >> 5] >> (i & 31) & 1;
         if (any) {
             std::vector<GpuNativeVertex> t;
+            t = PooledVerts(0);
             t.reserve(nvert * 3);
             for (uint32_t i = 2; i < nvert; ++i)
                 if (!(adc[i >> 5] >> (i & 31) & 1)) {
