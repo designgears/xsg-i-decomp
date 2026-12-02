@@ -75,6 +75,15 @@ enum : uint32_t {
 };
 
 uint64_t g_reg[256];
+uint32_t g_last_vsync, g_vsyncs;
+
+/* Whole frames copied inside GS memory (TRXDIR 2), by destination frame buffer: the source
+   buffer and the vsync interval of the copy.  Some scenes draw into the usual double buffer and
+   show a copy (ev2450's MC_EVE22 copies fbp 112 to 336 every frame, after an afterimage blend):
+   the buffer on display then has no native batches of its own, and every frame was the 1x GS
+   image (#3).  DisplayList follows the copy to the batches of its source. */
+struct FbCopy { uint32_t src, vsync; };
+std::map<uint32_t, FbCopy> g_fb_copy;
 
 /* Our own copy of GS local memory, fed by the host->local IMAGE transfers in
    the GIF stream (BITBLTBUF/TRXPOS/TRXREG/TRXDIR), with the software GS's
@@ -297,6 +306,15 @@ void SetReg(uint32_t a, uint64_t v) {
         return;
     }
     g_reg[a] = v;
+    if (a == 0x53 && (v & 3) == 2) {   // TRXDIR 2: local->local; a whole frame (512 x >= 448 from 0,0) is followed
+        const uint64_t bb = g_reg[0x50], pos = g_reg[0x51], reg = g_reg[0x52];
+        const uint32_t sbp = Bits(bb, 0, 14), sbw = Bits(bb, 16, 6), spsm = Bits(bb, 24, 6);
+        const uint32_t dbp = Bits(bb, 32, 14), dbw = Bits(bb, 48, 6), dpsm = Bits(bb, 56, 6);
+        const bool whole = Bits(pos, 0, 11) == 0 && Bits(pos, 16, 11) == 0 && Bits(pos, 32, 11) == 0 && Bits(pos, 48, 11) == 0 &&
+                           Bits(reg, 0, 12) >= 512 && Bits(reg, 32, 12) >= 448 && sbw == dbw && spsm == dpsm;
+        if (whole && sbp % 32 == 0 && dbp % 32 == 0 && sbp != dbp) g_fb_copy[dbp / 32] = {sbp / 32, g_vsyncs};
+        else if (dbp % 32 == 0) g_fb_copy.erase(dbp / 32);
+    }
     if (a == 0x53) {   // TRXDIR: a host->local transfer starts
         Xfer& t = g_xfer;
         const uint64_t bb = g_reg[0x50], pos = g_reg[0x51], reg = g_reg[0x52];
@@ -430,7 +448,6 @@ int g_thr = 12;
 std::set<uint32_t> g_shots;
 std::string g_dir = "/tmp/xsg_native";
 uint64_t g_nbatch, g_nvert, g_ntex, g_live_frames;
-uint32_t g_last_vsync, g_vsyncs;
 Vulkan::ImageHandle g_live_img;     // the composite of the displayed buffer, scale g_scale
 uint32_t g_live_w, g_live_h;        // its frame-buffer size (pixels at 1x)
 uint32_t g_live_mx;                 // widescreen: its side bands (1x pixels each side; the image is w + 2 mx wide)
@@ -991,7 +1008,11 @@ bool FlatFrame(ParallelGS::GSInterface& gs, uint32_t fbp) {
 
 std::vector<const Stored*> DisplayList(ParallelGS::GSInterface& gs, uint32_t* fbp_out) {
     std::vector<const Stored*> list;
-    const uint32_t fbp = DisplayFbp(gs);
+    uint32_t fbp = DisplayFbp(gs);
+    if (auto c = g_fb_copy.find(fbp); c != g_fb_copy.end() && g_vsyncs - c->second.vsync <= 4) {
+        auto own = g_fb.find(fbp);   // its own recent batches win (it is drawn into again)
+        if (own == g_fb.end() || own->second.b.empty() || g_vsyncs - own->second.vsync > 4) fbp = c->second.src;
+    }
     *fbp_out = fbp;
     auto it = g_fb.find(fbp);
     // A frame more than a few vsyncs old is stale (the game stopped drawing 3D into it).
@@ -1214,6 +1235,19 @@ void Live(ParallelGS::GSInterface& gs) {
             return;
         }
         g_live_img.reset();
+        {   // why: the buffer on display has no (recent) batches; which buffers have them (once per change)
+            const auto& priv = gs.get_priv_register_state();
+            char b[384];
+            int n = std::snprintf(b, sizeof b, "display fbp %u (PMODE %#llx); batches:", fbp,
+                                  (unsigned long long)priv.qwords_lo[0]);
+            for (const auto& [f, fb] : g_fb)
+                if (!fb.b.empty() && g_vsyncs - fb.vsync < 60 && n < int(sizeof b) - 32)
+                    n += std::snprintf(b + n, sizeof b - n, " fbp %u (%zu, %u vsyncs ago)", f, fb.b.size(), g_vsyncs - fb.vsync);
+            static std::string last;
+            std::string key(b);
+            for (char& ch : key) if (ch >= '0' && ch <= '9') ch = '#';   // the same situation, other counts
+            if (key != last && std::strstr(b, "ago)")) { last = key; Log("vsync %u: no composite: %s", g_last_vsync, b); }
+        }
         return;
     }
     // At 30 fps the same frame is on display for two vsyncs: keep its composite.
