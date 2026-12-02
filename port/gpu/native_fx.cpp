@@ -1299,6 +1299,9 @@ bool OwnerPlane(const Surface& sf, std::vector<uint32_t>& out) {
 }
 
 namespace {
+std::deque<std::vector<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandle>>> g_copy_ts;
+struct DispTs { Vulkan::QueryPoolHandle a, b; uint32_t prims, entries, bins, frame_read; };
+std::deque<std::vector<DispTs>> g_disp_ts;
 void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, uint32_t w, uint32_t h,
                 const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx) {
     if (pf.prims.empty()) return;
@@ -1397,7 +1400,9 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     tcount.assign(size_t(ntx) * nty, 0);
     tfirst.resize(size_t(ntx) * nty);
     static std::vector<uint32_t> rows;   // uvec4s: bin headers, then the lists
-    size_t prof_frame = 0, prof_tex = 0, prof_disp = 0, prof_barriers = 0;
+    size_t prof_frame = 0, prof_tex = 0, prof_disp = 0, prof_barriers = 0, prof_copies = 0, prof_copy_px = 0;
+    std::vector<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandle>> prof_cts;   // GPU time of the copies
+    std::vector<DispTs> prof_dts;                                                          // and of each dispatch
     auto barrier = [&] {
         cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -1486,7 +1491,14 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         const uint32_t nb = uint32_t(touched.size()), nt = nb * 64;
         const PC pc = {-3, s, int32_t(w), int32_t(h), 0, int32_t(nb), int32_t(mx), 0, 0, 0, 0, 0};
         cmd.push_constants(&pc, 0, sizeof pc);
+        Vulkan::QueryPoolHandle da;
+        if (xsgprof::g_on) da = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         cmd.dispatch(std::min(nt, 65535u), (nt + 65534) / 65535, 1);
+        if (xsgprof::g_on) {
+            uint32_t fr = 0;
+            for (size_t k = b; k < e; ++k) fr += prims[seg[k].prim].kind[2] == 2;
+            prof_dts.push_back({da, cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT), uint32_t(e - b), uint32_t(n), nb, fr});
+        }
         prof_disp++;
     };
     auto draw_one = [&](const SegE& q) {
@@ -1501,7 +1513,12 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         cmd.set_storage_buffer(0, 4, *dummy);
         const PC pc = {int32_t(q.prim), s, int32_t(w), int32_t(h), q.x0, q.y0, int32_t(mx), 0, 0, 0, q.zmax, 0};
         cmd.push_constants(&pc, 0, sizeof pc);
+        Vulkan::QueryPoolHandle da;
+        if (xsgprof::g_on) da = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         cmd.dispatch(uint32_t(q.x1 - q.x0 + 7) / 8, uint32_t(q.y1 - q.y0 + 7) / 8, 1);
+        if (xsgprof::g_on)
+            prof_dts.push_back({da, cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT), 1,
+                                uint32_t((q.x1 - q.x0) * (q.y1 - q.y0)), 0, prims[q.prim].kind[2] == 2 ? 1u : 0u});
         prof_disp++;
     };
     // [debug] fx_one_by_one: segments up to this size get a dispatch per primitive (was 32; the
@@ -1627,23 +1644,32 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             src = copy.get();
         } else if (p.kind[2] == 2) {
             flush_seg();
+            Vulkan::QueryPoolHandle cta;
+            if (xsgprof::g_on) cta = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
             cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
             const VkImageSubresourceLayers sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             if (!boxed || drects.size() > 64) {   // the union, as before
                 int u[4] = {INT32_MAX, INT32_MAX, INT32_MIN, INT32_MIN};
                 for (const auto& d : drects) { u[0] = std::min(u[0], d[0]); u[1] = std::min(u[1], d[1]); u[2] = std::max(u[2], d[2]); u[3] = std::max(u[3], d[3]); }
-                if (u[2] > u[0] && u[3] > u[1])
+                if (u[2] > u[0] && u[3] > u[1]) {
                     cmd.copy_image(*copy, color, {u[0], u[1], 0}, {u[0], u[1], 0}, {uint32_t(u[2] - u[0]), uint32_t(u[3] - u[1]), 1}, sub, sub);
+                    prof_copies++;
+                    prof_copy_px += size_t(u[2] - u[0]) * size_t(u[3] - u[1]);
+                }
                 drects.clear();
             } else {   // every rectangle drawn since its last copy (a group's masks, all at once)
                 for (const auto& d : drects)
-                    if (d[2] > d[0] && d[3] > d[1])
+                    if (d[2] > d[0] && d[3] > d[1]) {
                         cmd.copy_image(*copy, color, {d[0], d[1], 0}, {d[0], d[1], 0}, {uint32_t(d[2] - d[0]), uint32_t(d[3] - d[1]), 1}, sub, sub);
+                        prof_copies++;
+                        prof_copy_px += size_t(d[2] - d[0]) * size_t(d[3] - d[1]);
+                    }
                 drects.clear();
             }
             cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            if (xsgprof::g_on) prof_cts.push_back({cta, cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)});
             pending.clear();
             src = copy.get();
         } else if (p.kind[2] == 1 && pf.texs[i]) {
@@ -1684,9 +1710,46 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         if (p.kind[2] == 2 && stale) flush_seg();   // the next frame read needs it in the copy
     }
     flush_seg();
-    if (xsgprof::g_on && pf.prims.size() >= 500)
-        Log("[prof] replay fbp %u: %zu prims (frame-read %zu, textured %zu), %zu dispatches, %zu barriers", fbp, pf.prims.size(),
-            prof_frame, prof_tex, prof_disp, prof_barriers);
+    if (xsgprof::g_on && !prof_cts.empty()) g_copy_ts.push_back(std::move(prof_cts));
+    if (xsgprof::g_on && !prof_dts.empty()) {
+        g_disp_ts.push_back(std::move(prof_dts));
+        static uint32_t nrep;
+        while (!g_disp_ts.empty() && g_disp_ts.front().back().b->is_signalled()) {
+            auto& v = g_disp_ts.front();
+            const double tick = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+            std::vector<std::pair<double, const DispTs*>> t;
+            double sum = 0;
+            for (auto& d : v) {
+                const double ms = double(d.b->get_timestamp_ticks() - d.a->get_timestamp_ticks()) * tick;
+                sum += ms;
+                t.push_back({ms, &d});
+            }
+            if (sum > 4.0 && nrep++ % 60 == 0) {
+                std::sort(t.begin(), t.end(), [](auto& x, auto& y) { return x.first > y.first; });
+                char b[700];
+                int o = std::snprintf(b, sizeof b, "[prof] effects dispatches: %zu, %.2f ms; slowest:", v.size(), sum);
+                for (size_t k = 0; k < t.size() && k < 6; ++k)
+                    o += std::snprintf(b + o, sizeof b - o, " %.2f ms (%u prims, %u frame-read, %u entries, %u bins);", t[k].first,
+                                       t[k].second->prims, t[k].second->frame_read, t[k].second->entries, t[k].second->bins);
+                Log("%s", b);
+            }
+            g_disp_ts.pop_front();
+        }
+        while (g_disp_ts.size() > 16) g_disp_ts.pop_front();
+    }
+    if (xsgprof::g_on && pf.prims.size() >= 500) {
+        double ms = -1;   // the GPU time of an earlier frame's copies (its queries have resolved by now)
+        while (!g_copy_ts.empty() && g_copy_ts.front().back().second->is_signalled()) {
+            const double tick = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+            ms = 0;
+            for (auto& t : g_copy_ts.front()) ms += double(t.second->get_timestamp_ticks() - t.first->get_timestamp_ticks()) * tick;
+            g_copy_ts.pop_front();
+        }
+        while (g_copy_ts.size() > 16) g_copy_ts.pop_front();
+        Log("[prof] replay fbp %u: %zu prims (frame-read %zu, textured %zu), %zu dispatches, %zu barriers, %zu copies "
+            "(%.1f Mpx), copies on the GPU %.2f ms", fbp, pf.prims.size(), prof_frame, prof_tex, prof_disp, prof_barriers,
+            prof_copies, double(prof_copy_px) * 1e-6, ms);
+    }
 }
 }  // namespace
 
