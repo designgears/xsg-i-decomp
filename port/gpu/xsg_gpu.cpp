@@ -722,6 +722,10 @@ struct Renderer {
     const Vulkan::Image* last_live = nullptr;
     uint64_t repeats = 0, behind_skips = 0;
     uint64_t last_present_vsync = 0;   // vsyncs at the last Present (the behind-skip limit)
+    /* The last Present's parts (gpu_prof): begin_frame (the wait for an older frame's fence and
+       the swapchain acquire), recording the blit, end_frame (submit and queue present).  The
+       present stage was most of the slow vsyncs in reporters' Windows logs (#3). */
+    double present_ms[3] = {0, 0, 0};
     uint32_t worst_at = 0, slow_frames = 0;
 
     void Present(const ScanoutResult& so, bool menu) {
@@ -734,7 +738,9 @@ struct Renderer {
         // Minimized: no present.  Granite's WSI blocks inside begin_frame until the window
         // comes back, and with it the ring stopped draining and the game froze (#3).
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return;
+        const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
         if (!wsi->begin_frame()) return;
+        const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
         auto cmd = dev->request_command_buffer();
         auto& bb = dev->get_swapchain_view().get_image();
         cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT);
@@ -766,8 +772,15 @@ struct Renderer {
             if (menu && xsgmenu::Visible()) xsgmenu::Draw(*cmd, bb.get_width(), bb.get_height());
             cmd->end_render_pass();
         }
+        const uint64_t t2 = xsgprof::g_on ? xsgprof::Now() : 0;
         dev->submit(cmd);
         wsi->end_frame();
+        if (xsgprof::g_on) {
+            const uint64_t t3 = xsgprof::Now();
+            present_ms[0] = double(t1 - t0) * 1e-6;
+            present_ms[1] = double(t2 - t1) * 1e-6;
+            present_ms[2] = double(t3 - t2) * 1e-6;
+        }
         presents++;
 #endif
     }
@@ -1026,6 +1039,7 @@ struct Renderer {
         const bool behind = !test && !xsgmenu::IsOpen() &&
                             int32_t(__atomic_load_n(&shm->game_vblank, __ATOMIC_ACQUIRE) - frame) >= 2 &&
                             vsyncs - last_present_vsync < 4;
+        present_ms[0] = present_ms[1] = present_ms[2] = 0;
         if (behind) behind_skips++;
         else if (!repeat) { Present(so, !test); last_present_vsync = vsyncs; }
         else repeats++;
@@ -1033,9 +1047,10 @@ struct Renderer {
         if (xsgprof::g_on) {
             const double tot = double(pt[5] - pt[0]) * 1e-6;
             if (tot > 12.0)
-                Log("[prof] slow vsync %u: %.1f ms = native %.1f, gs %.1f (flush %.1f), input %.1f, menu/ui %.1f, present %.1f", frame, tot,
+                Log("[prof] slow vsync %u: %.1f ms = native %.1f, gs %.1f (flush %.1f), input %.1f, menu/ui %.1f, present %.1f"
+                    " (begin-frame %.1f, record %.1f, end-frame %.1f)", frame, tot,
                     double(pt[1] - pt[0]) * 1e-6, double(pt[2] - pt[1]) * 1e-6, double(pt[6] - pt[1]) * 1e-6, double(pt[3] - pt[2]) * 1e-6,
-                    double(pt[4] - pt[3]) * 1e-6, double(pt[5] - pt[4]) * 1e-6);
+                    double(pt[4] - pt[3]) * 1e-6, double(pt[5] - pt[4]) * 1e-6, present_ms[0], present_ms[1], present_ms[2]);
             // which native stages, when native took most of it
             if (tot > 12.0 && double(pt[1] - pt[0]) * 1e-6 > 6.0) {
                 static const char* const names[] = {"gif-parse", "gif-fx", "gif-main", "gif-own", "own-wait", "batch", "tex-decode",
