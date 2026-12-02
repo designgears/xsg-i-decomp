@@ -1003,6 +1003,12 @@ void DecodeGs(const uint8_t* vram, const Region& rg, std::vector<uint32_t>& out)
 
 /* GPU timestamps of the live passes, read once Granite has resolved them. */
 std::deque<std::array<Vulkan::QueryPoolHandle, 4>> g_ts;
+/* "post" split on the GPU: composite, shadow, effects replay, PMODE, motion+mouse */
+enum { PostComp, PostShadow, PostFx, PostPmode, PostMv, PostParts };
+const char* kPostName[PostParts] = {"composite", "shadow", "effects", "pmode", "motion+mouse"};
+std::deque<std::array<Vulkan::QueryPoolHandle, PostParts + 1>> g_pts;
+double g_post_ms[PostParts];
+uint64_t g_post_n;
 void ProfGpu() {
     const double tick = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
     while (!g_ts.empty() && g_ts.front()[3]->is_signalled()) {
@@ -1018,6 +1024,14 @@ void ProfGpu() {
         g_ts.pop_front();
     }
     while (g_ts.size() > 64) g_ts.pop_front();
+    while (!g_pts.empty() && g_pts.front()[PostParts]->is_signalled()) {
+        auto& t = g_pts.front();
+        for (int k = 0; k < PostParts; ++k)
+            g_post_ms[k] += double(t[k + 1]->get_timestamp_ticks() - t[k]->get_timestamp_ticks()) * tick;
+        g_post_n++;
+        g_pts.pop_front();
+    }
+    while (g_pts.size() > 64) g_pts.pop_front();
 }
 
 /* Shadows: the key light (the brightest of a character's three lights, taken from
@@ -1298,18 +1312,25 @@ void Live(ParallelGS::GSInterface& gs) {
     struct { int32_t w, h, s, thr; float zmul; int32_t own, mx; } pc = {int32_t(rg.w), int32_t(rg.h), g_scale, g_thr,
                                                                          1.0f / rg.zscale, own ? 1 : 0, int32_t(rg.mx)};
     cmd->push_constants(&pc, 0, sizeof pc);
+    std::array<Vulkan::QueryPoolHandle, PostParts + 1> pts;
+    auto pmark = [&](int i) { if (xsgprof::g_on) pts[i] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT); };
+    pmark(0);
     cmd->dispatch((ns.w + 7) / 8, (ns.h + 7) / 8, 1);
     cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                  VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
     rec(RecComp);
+    pmark(1);
     // Shadows from the key light ([renderer] shadows): shadow map + receiver, before the effects.
     if (const int strength = xsgcfg::GetInt("renderer.shadows"); strength > 0 && g_shadow)
         ShadowPass(*cmd, list, rg, *ns.depth, *out, *zimg, strength);
     rec(RecShadow);
+    pmark(2);
     // Effects after the scenery (native_fx.cpp), then the PMODE circuit blend, at scale g_scale.
     if (post == xsgfx::Post::Replay || xsgfx::Overlay(fbp)) xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx);
+    pmark(3);
     xsgfx::Pmode(*cmd, gs, g_scale, rg.W(), rg.h, *out, *zimg);
+    pmark(4);
     rec(RecFx);
     cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
@@ -1380,6 +1401,8 @@ void Live(ParallelGS::GSInterface& gs) {
     if (xsgprof::g_on) {
         rec(RecPick);
         g_rec_n++;
+        pmark(5);
+        g_pts.push_back(pts);
         ts[3] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         g_ts.push_back({ts[0], ts[1], ts[2], ts[3]});
         xsgprof::g_ns[xsgprof::LiveRecord] += xsgprof::Now() - prof_rec0;
@@ -1984,6 +2007,15 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         }
         g_rec_n = 0;
         Log("%s ms", b);
+        if (g_post_n) {
+            o = std::snprintf(b, sizeof b, "[prof] post on the GPU per frame (%llu):", (unsigned long long)g_post_n);
+            for (int i = 0; i < PostParts; ++i) {
+                o += std::snprintf(b + o, sizeof b - o, " %s %.2f", kPostName[i], g_post_ms[i] / double(g_post_n));
+                g_post_ms[i] = 0;
+            }
+            g_post_n = 0;
+            Log("%s ms", b);
+        }
     }
     if (g_teximg.size() > 512)
         for (auto it = g_teximg.begin(); it != g_teximg.end();)
