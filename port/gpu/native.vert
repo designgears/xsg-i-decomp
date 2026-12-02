@@ -15,7 +15,7 @@ layout(std140, set = 0, binding = 0) uniform Batch {
     vec4 uv;            // 972
     vec4 fog;           // 1007: min, max, bias, scale
     vec4 target;        // x: XYOFFSET.x/16, y: XYOFFSET.y/16, z: 1/width, w: 1/height (GS pixels)
-    vec4 zscale;        // x: 1/2^24 (GS Z -> depth)
+    vec4 zscale;        // x: 1/2^24 (GS Z -> depth), y: 1 = screen-space batch (a_p = GS X, Y, Z, S/Q; a_pp.x = 1/Q, .y = fog)
     vec4 fogcol;        // FOGCOL 0..255
     ivec4 mode;         // x: TFX | TCC<<2 | TME<<3 | FGE<<4, y: ATE|ATST<<1|AFAIL<<4, z: AREF, w: alpha source (0 As, 2 FIX)
     vec4 fix;           // x: ALPHA.FIX
@@ -32,12 +32,15 @@ layout(location = 3) out vec4 v_cur;
 layout(location = 4) out vec4 v_prev;
 
 void main() {
-    vec4 clip = b.m[0] * a_p.x + b.m[1] * a_p.y + b.m[2] * a_p.z + b.m[3];
+    // A screen-space batch (GPU_NATIVE_SCREEN, a program without a native form): the GS vertex
+    // itself, with w = 1/Q so S/Q and T/Q interpolate as the GS's STQ does.
+    const bool scrm = b.zscale.y != 0.0;
+    vec4 clip = scrm ? vec4(a_p.xyz * a_pp.x, a_pp.x) : b.m[0] * a_p.x + b.m[1] * a_p.y + b.m[2] * a_p.z + b.m[3];
     float q = 1.0 / clip.w;
     v_st = vec2(a_p.w + b.uv.x, a_t + b.uv.y);           // S/Q, T/Q: interpolated perspective-correct
     v_col = floor(min(a_c * b.cscale, vec4(255.0)));       // ftoi0(min(C*vf24, 255))
-    v_fog = floor(clamp(b.fog.z + b.fog.w * q, b.fog.x, b.fog.y));
-    vec3 scr = b.offset.xyz + clip.xyz * q * b.scale.xyz;  // GS X/Y (pixels incl. offset), Z
+    v_fog = scrm ? a_pp.y : floor(clamp(b.fog.z + b.fog.w * q, b.fog.x, b.fog.y));
+    vec3 scr = scrm ? a_p.xyz : b.offset.xyz + clip.xyz * q * b.scale.xyz;  // GS X/Y (pixels incl. offset), Z
     // The VU writes XYZF2 as ftoi4 (12.4 fixed point, truncated) and the GS
     // rasterises from that.  Snapping here makes vertices that two batches share
     // (computed with different part matrices) land on the same point, so no

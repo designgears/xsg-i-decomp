@@ -338,10 +338,18 @@ void SetReg(uint32_t a, uint64_t v) {
     }
 }
 
+/* Screen-space native batches (GPU_NATIVE_SCREEN_BEGIN..END, defined after Push). */
+bool g_scr_on;                       // inside a window: PATH1 output of a program without a native form
+bool g_scr_cap;                      // the current PATH1 packet is being captured
+void ScrTag(PathParse& p, uint64_t lo, uint64_t hi);
+void ScrReg(uint32_t d, uint64_t v, uint64_t hiw, bool packed);
+void ScrEnd();
+
 void GifQword(PathParse& p, const uint8_t* q) {
     uint64_t lo, hi;
     std::memcpy(&lo, q, 8);
     std::memcpy(&hi, q + 8, 8);
+    if (!p.left && g_scr_cap) ScrEnd();   // a new tag ends the packet being captured
     if (!p.left) {
         const uint32_t nloop = Bits(lo, 0, 15), pre = Bits(lo, 46, 1);
         p.flg = Bits(lo, 58, 2);
@@ -354,6 +362,7 @@ void GifQword(PathParse& p, const uint8_t* q) {
         else if (p.flg == 1) p.left = (nloop * p.nreg + 1) / 2;
         else p.left = nloop;
         p.skip = p.flg < 2 && !TagTracked(p.flg, p.nreg, p.regs);
+        if (g_scr_on && &p == &g_path[1] && p.flg < 2 && p.left) ScrTag(p, lo, hi);
         return;
     }
     p.left--;
@@ -362,6 +371,36 @@ void GifQword(PathParse& p, const uint8_t* q) {
         return;
     }
     XferFlush();   // register writes may read the mirror (CLUT loads)
+    if (g_scr_cap && &p == &g_path[1]) {   // the vertices of a captured packet (before the tracker moves idx)
+        auto reg = [&](uint32_t i) { return uint32_t(p.regs >> (4 * (i % p.nreg))) & 15; };
+        if (p.flg == 0) {
+            ScrReg(reg(p.idx), lo, hi, true);
+            if (p.skip) p.idx = (p.idx + 1) % p.nreg;
+        } else {
+            ScrReg(reg(p.idx), lo, 0, false);
+            ScrReg(reg(p.idx + 1), hi, 0, false);
+            if (p.skip) p.idx = (p.idx + 2) % p.nreg;
+        }
+        if (!p.left) {   // the packet's last qword: its batch is complete (state writes below still apply)
+            if (!p.skip) {
+                auto one2 = [&](uint64_t v, uint64_t hiw, bool packed) {
+                    const uint32_t d = uint32_t(p.regs >> (4 * p.idx)) & 15;
+                    p.idx = (p.idx + 1) % p.nreg;
+                    if (packed) {
+                        if (d == 0xe) SetReg(uint32_t(hiw & 0xff), v);
+                        else if (d == 0x0) SetReg(R_PRIM, v & 0x7ff);
+                        else if (d >= 0x6 && d <= 0x9) SetReg(d, v);
+                    } else if (d != 0xe && d != 0xf) {
+                        SetReg(d, v);
+                    }
+                };
+                if (p.flg == 0) one2(lo, hi, true);
+                else { one2(lo, 0, false); one2(hi, 0, false); }
+            }
+            ScrEnd();
+            return;
+        }
+    }
     if (p.skip) return;
     auto one = [&](uint64_t v, uint64_t hiw, bool packed) {
         const uint32_t d = uint32_t(p.regs >> (4 * p.idx)) & 15;
@@ -426,6 +465,7 @@ struct Stored {
     int obj = 0;                                 // the object id (actor + 1) of the batch (GPU_NATIVE_OBJECT), 0 none
     bool vram_tex = false;                       // its texture is GS-rendered: decoded from the GS memory at Live
     std::shared_ptr<const std::array<uint16_t, 512>> clut;
+    bool screen = false; // GPU_NATIVE_SCREEN: v are GS vertices (p = X, Y, Z, S/Q; pad = 1/Q, fog), a triangle list
     bool list = false;   // set 0 with ADC-dropped triangles: v is a triangle list   // vram_tex, indexed: the CLUT buffer when it was drawn
     uint64_t prim, tex0, clamp, tex1, xyoff, texa, fogcol, scissor, alpha, test, frame, zbuf;
 };
@@ -783,6 +823,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
         u->fogcol[1] = float(Bits(s->fogcol, 8, 8));
         u->fogcol[2] = float(Bits(s->fogcol, 16, 8));
         if (s->hasprev) std::memcpy(u->mprev, s->mprev, sizeof u->mprev);
+        u->zscale[1] = s->screen ? 1.0f : 0.0f;   // native.vert: GS vertices (screen-space batch)
         u->mv[0] = s->b.scale[0] * float(scale);
         u->mv[1] = s->b.scale[1] * float(scale);
         u->mv[2] = s->hasprev ? 1.0f : 0.0f;
@@ -1956,11 +1997,194 @@ void FxNative(const uint32_t* tagw, uint32_t ntags) {
     const uint64_t pr = Bits(tg, 46, 1) ? Bits(tg, 47, 11) : g_reg[R_PRIM];
     xsgfx::NativeFbp(Bits(g_reg[R_FRAME_1 + Bits(pr, 9, 1)], 0, 9), Bits(g_reg[R_ZBUF_1 + Bits(pr, 9, 1)], 0, 9));
 }
+
+/* ---------------------------------------------------------------- screen-space batches
+   A VU1 program the native renderer has no form for (sets other than 0 and 2, set 0's other
+   loops) runs on the interpreter, and what it draws used to reach only the GS: whole cutscenes
+   (the Elsa's ev2110-ev2131) were the 1x image (#3).  Its PATH1 packets arrive between
+   GPU_NATIVE_SCREEN_BEGIN and END.  An opaque, depth-tested triangle packet drawn into a frame
+   buffer that is on display becomes a native batch from its own vertices: the GS's 12.4 X/Y
+   (what native.vert snaps every batch to anyway), Z, colour, fog and S/Q, T/Q with w = 1/Q so the
+   texture stays perspective-correct.  It is marked native for the ownership GS like any batch.
+   Blended packets stay on the GS (the deferred effects take them where native drew). */
+struct ScrState {
+    Stored s;
+    uint32_t type = 0;            // PRIM type: 3 list, 4 strip, 5 fan
+    bool flat = false, fst = false, fog_xyz = false;
+    float tw = 1, th = 1;         // texture size (UV -> normalised)
+    uint32_t rl = 0;              // REGLIST registers still to come in the packet
+    float rgba[4] = {128, 128, 128, 128};
+    float st[2] = {0, 0}, q = 1, q_held = 1, uv[2] = {0, 0}, fog = 0;
+    GpuNativeVertex v[3];         // the GS vertex queue
+    uint32_t nq = 0;              // vertices in it (fan: v[0] is the first)
+} g_scr;
+std::map<uint32_t, uint32_t> g_shown;   // frame buffer -> the last vsync it (or a copy of it) was on display
+uint64_t g_scr_n[8];   // tags seen in a window: 0 all, 1 not triangles, 2 blended, 3 no Z test, 4 no vertices, 5 not shown, 6 taken
+
+void ScrTag(PathParse& p, uint64_t lo, uint64_t hi) {
+    if (!Near()) return;
+    g_scr_n[0]++;
+    uint64_t prim = Bits(lo, 46, 1) ? Bits(lo, 47, 11) : g_reg[R_PRIM];
+    if (!(g_reg[R_PRMODECONT] & 1)) prim = (prim & 7) | (g_reg[R_PRMODE] & 0x7f8);
+    const uint32_t type = uint32_t(prim & 7), c = Bits(prim, 9, 1);
+    bool vtx = false;
+    for (uint32_t k = 0; k < p.nreg; ++k) {
+        const uint32_t d = uint32_t(hi >> (4 * k)) & 15;
+        vtx |= d == 4 || d == 5 || d == 0xc || d == 0xd;
+    }
+    if (!vtx) { g_scr_n[4]++; return; }
+    if (type < 3 || type > 5) { g_scr_n[1]++; return; }                   // triangles only
+    if (Bits(prim, 6, 1)) { g_scr_n[2]++; return; }                      // no blending
+    if (!Bits(g_reg[R_TEST_1 + c], 16, 1)) { g_scr_n[3]++; return; }      // 3D: depth-tested
+    const uint32_t fbp = Bits(g_reg[R_FRAME_1 + c], 0, 9);
+    auto sh = g_shown.find(fbp);
+    if (sh == g_shown.end() || g_vsyncs - sh->second > 120) {   // not a buffer that is shown
+        g_scr_n[5]++;
+        static std::set<uint32_t> told;
+        if (told.size() < 32 && told.insert(fbp).second) {
+            std::string sh_list;
+            for (const auto& [f, v] : g_shown) sh_list += " " + std::to_string(f) + "@" + std::to_string(g_vsyncs - v);
+            Log("vsync %u: screen packets into fbp %u (FRAME %#llx ZBUF %#llx), not shown; shown:%s", g_last_vsync, fbp,
+                (unsigned long long)g_reg[R_FRAME_1 + c], (unsigned long long)g_reg[R_ZBUF_1 + c], sh_list.c_str());
+        }
+        return;
+    }
+    g_scr_n[6]++;
+    const uint32_t tagw[4] = {uint32_t(lo), uint32_t(lo >> 32), uint32_t(hi), uint32_t(hi >> 32)};
+    FxNative(tagw, 1);
+    ScrState& st = g_scr;
+    st.s = Stored();
+    st.s.screen = true;
+    st.s.list = true;
+    st.s.b = {};
+    for (int k = 0; k < 4; ++k) { st.s.b.scale[k] = 1.0f; st.s.b.cscale[k] = 1.0f; }
+    std::memcpy(st.s.b.tag, tagw, sizeof tagw);
+    Snap(st.s, tagw);
+    st.s.v = PooledVerts(0);
+    st.type = type;
+    st.flat = !Bits(prim, 3, 1);
+    st.fst = Bits(prim, 8, 1);
+    const uint64_t t0 = g_reg[R_TEX0_1 + c];
+    st.tw = float(1u << std::min(10u, Bits(t0, 26, 4)));
+    st.th = float(1u << std::min(10u, Bits(t0, 30, 4)));
+    st.rl = p.flg == 1 ? Bits(lo, 0, 15) * p.nreg : 0;
+    st.nq = 0;
+    g_scr_cap = true;
+}
+
+void ScrKick(float x, float y, float z, float f, bool draw) {
+    ScrState& st = g_scr;
+    GpuNativeVertex nv{};
+    nv.p[0] = x; nv.p[1] = y; nv.p[2] = z;
+    float w = 1.0f, s0 = st.st[0], t0 = st.st[1];
+    if (st.fst) { s0 = st.uv[0] / st.tw; t0 = st.uv[1] / st.th; }
+    else if (st.q > 1e-20f && std::isfinite(st.q)) { w = 1.0f / st.q; s0 *= w; t0 *= w; }
+    nv.p[3] = s0;
+    nv.t = t0;
+    nv.pad[0] = w;
+    nv.pad[1] = f;
+    std::memcpy(nv.c, st.rgba, 16);
+    // the GS vertex queue: list (every three), strip (the last three), fan (the first and the last two)
+    if (st.type == 3) {
+        st.v[st.nq++] = nv;
+        if (st.nq < 3) return;
+        st.nq = 0;
+    } else if (st.type == 4) {
+        if (st.nq < 3) st.v[st.nq++] = nv;
+        else { st.v[0] = st.v[1]; st.v[1] = st.v[2]; st.v[2] = nv; }
+        if (st.nq < 3) return;
+    } else {
+        if (st.nq < 3) st.v[st.nq++] = nv;
+        else { st.v[1] = st.v[2]; st.v[2] = nv; }
+        if (st.nq < 3) return;
+    }
+    if (!draw) return;
+    for (int k = 0; k < 3; ++k) {
+        GpuNativeVertex t = st.v[k];
+        if (st.flat) std::memcpy(t.c, st.v[2].c, 16);   // flat: the last vertex's colour
+        st.s.v.push_back(t);
+    }
+}
+
+void ScrReg(uint32_t d, uint64_t v, uint64_t hiw, bool packed) {
+    ScrState& st = g_scr;
+    if (!packed) {
+        if (st.rl == 0) return;   // REGLIST padding
+        st.rl--;
+    }
+    auto f32 = [](uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; };
+    switch (d) {
+    case 0x1:   // RGBAQ
+        if (packed) {
+            st.rgba[0] = float(v & 0xff); st.rgba[1] = float((v >> 32) & 0xff);
+            st.rgba[2] = float(hiw & 0xff); st.rgba[3] = float((hiw >> 32) & 0xff);
+            st.q = st.q_held;
+        } else {
+            for (int k = 0; k < 4; ++k) st.rgba[k] = float((v >> (8 * k)) & 0xff);
+            st.q = f32(uint32_t(v >> 32));
+        }
+        break;
+    case 0x2:   // ST (PACKED: Q is held for the next RGBAQ)
+        st.st[0] = f32(uint32_t(v));
+        st.st[1] = f32(uint32_t(v >> 32));
+        if (packed) st.q_held = f32(uint32_t(hiw));
+        break;
+    case 0x3:   // UV
+        st.uv[0] = float(v & 0x3fff) / 16.0f;
+        st.uv[1] = float((v >> (packed ? 32 : 16)) & 0x3fff) / 16.0f;
+        break;
+    case 0xa:   // FOG
+        st.fog = float(packed ? (hiw >> 36) & 0xff : (v >> 56) & 0xff);
+        break;
+    case 0x4: case 0xc: {   // XYZF2 / XYZF3
+        float x, y, z, f;
+        bool adc = false;
+        if (packed) {
+            x = float(v & 0xffff) / 16.0f; y = float((v >> 32) & 0xffff) / 16.0f;
+            z = float((hiw >> 4) & 0xffffff); f = float((hiw >> 36) & 0xff); adc = (hiw >> 47) & 1;
+        } else {
+            x = float(v & 0xffff) / 16.0f; y = float((v >> 16) & 0xffff) / 16.0f;
+            z = float((v >> 32) & 0xffffff); f = float((v >> 56) & 0xff);
+        }
+        st.fog = f;
+        ScrKick(x, y, z, f, d == 0x4 && !adc);
+        break;
+    }
+    case 0x5: case 0xd: {   // XYZ2 / XYZ3
+        float x, y, z;
+        bool adc = false;
+        if (packed) {
+            x = float(v & 0xffff) / 16.0f; y = float((v >> 32) & 0xffff) / 16.0f;
+            z = float(uint32_t(hiw)); adc = (hiw >> 47) & 1;
+        } else {
+            x = float(v & 0xffff) / 16.0f; y = float((v >> 16) & 0xffff) / 16.0f; z = float(uint32_t(v >> 32));
+        }
+        ScrKick(x, y, z, st.fog, d == 0x5 && !adc);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void ScrEnd() {
+    g_scr_cap = false;
+    ScrState& st = g_scr;
+    if (st.s.v.empty()) return;
+    g_nbatch++;
+    g_nvert += st.s.v.size();
+    Push(std::move(st.s));
+}
 }  // namespace
 
 void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) {
     XferFlush();
     xsgprof::Scope ps(xsgprof::Batch);
+    if (kind == GPU_NATIVE_SCREEN_BEGIN || kind == GPU_NATIVE_SCREEN_END) {
+        if (g_scr_cap) ScrEnd();
+        g_scr_on = kind == GPU_NATIVE_SCREEN_BEGIN;
+        return;
+    }
     if (kind == GPU_NATIVE_OBJECT) {   // the object (actor + 1) of the batches that follow
         g_obj = int(nvert);
         return;
@@ -2068,8 +2292,18 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         xsgprof::Scope ps(xsgprof::Other);
         xsgskin::Vsync(frame);
     }
+    {   // the buffers on display (and the sources of whole-frame copies of them): screen batches draw into these
+        const uint32_t f = DisplayFbp(gs);
+        g_shown[f] = g_vsyncs;
+        if (auto c = g_fb_copy.find(f); c != g_fb_copy.end() && g_vsyncs - c->second.vsync <= 4) g_shown[c->second.src] = g_vsyncs;
+        if (g_shown.size() > 16) g_shown.clear();
+    }
     if (g_live && show) Live(gs);
     if (g_shots.count(frame)) Shot(frame, gs);
+    if (frame % 600 == 0 && xsgprof::g_on)
+        Log("vsync %u: screen tags %llu: %llu not triangles, %llu blended, %llu no Z test, %llu no vertices, %llu not shown, %llu taken",
+            frame, (unsigned long long)g_scr_n[0], (unsigned long long)g_scr_n[1], (unsigned long long)g_scr_n[2],
+            (unsigned long long)g_scr_n[3], (unsigned long long)g_scr_n[4], (unsigned long long)g_scr_n[5], (unsigned long long)g_scr_n[6]);
     if (frame % 600 == 0)
         Log("vsync %u: %llu batches, %llu vertices, %llu live composites so far", frame, (unsigned long long)g_nbatch,
             (unsigned long long)g_nvert, (unsigned long long)g_live_frames);
