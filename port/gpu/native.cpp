@@ -575,6 +575,12 @@ const uint32_t kOutline[] = {
 /* The mouse's picking: the object id under the pointer, read back a few frames later. */
 struct PickRead { Vulkan::BufferHandle buf; Vulkan::Fence fence; };
 std::vector<PickRead> g_picks;
+/* live-record split ([debug] gpu_prof): where the command recording's CPU time goes (#4: 10 ms a
+   frame on one Windows machine, 1.5 ms here) */
+enum { RecGsBuf, RecPassBufs, RecSx, Rec1x, RecImages, RecComp, RecShadow, RecFx, RecMv, RecPick, RecParts };
+const char* kRecName[RecParts] = {"gs-buffer", "pass-buffers", "scene-Sx", "scene-1x", "images", "composite", "shadow",
+                                  "effects", "motion", "mouse"};
+uint64_t g_rec_ns[RecParts], g_rec_n;
 std::vector<Vulkan::BufferHandle> g_pick_pool;   // 4-byte read-back buffers, reused
 
 /* The GS blend (A - B) * C + D (A/B/D: 0 Cs, 1 Cd, 2 zero; C the source alpha or FIX,
@@ -638,6 +644,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     ubi.domain = StreamDomain(dev, true);
     ubi.size = std::max<size_t>(1, list.size()) * ustride;
     ubi.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    const uint64_t pb_t0 = xsgprof::g_on ? xsgprof::Now() : 0;
     const Vulkan::BufferHandle ubuf = dev.create_buffer(ubi);
     uint8_t* const umap = static_cast<uint8_t*>(dev.map_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
     VkDeviceSize uoff = 0;
@@ -657,6 +664,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
         vmap = static_cast<uint8_t*>(dev.map_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
     }
     VkDeviceSize voff = 0;
+    if (xsgprof::g_on) g_rec_ns[RecPassBufs] += xsgprof::Now() - pb_t0;   // part of scene-Sx / scene-1x
 
     cmd->image_barrier(*color, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -1238,20 +1246,30 @@ void Live(ParallelGS::GSInterface& gs) {
         if (!own) gsbuf.resize(gsbuf.size() + size_t(rg.w) * rg.h);
     }
     uint64_t prof_rec0 = xsgprof::g_on ? xsgprof::Now() : 0;
+    uint64_t rec_t = prof_rec0;
+    auto rec = [&](int part) {
+        if (!xsgprof::g_on) return;
+        const uint64_t n = xsgprof::Now();
+        g_rec_ns[part] += n - rec_t;
+        rec_t = n;
+    };
     auto& dev = *g_dev;
     Vulkan::BufferCreateInfo bi = {};
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bi.domain = StreamDomain(dev);
     bi.size = gsbuf.size() * 4;
     auto gsb = dev.create_buffer(bi, gsbuf.data());
+    rec(RecGsBuf);
 
     auto cmd = dev.request_command_buffer();
     Vulkan::QueryPoolHandle ts[4];
     if (xsgprof::g_on) ts[0] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     // The 1x render only feeds the colour rule; with the exact ownership plane only Sx is drawn.
     GpuTarget ns = RenderGpu(*cmd, list, rg, g_scale, nullptr);
+    rec(RecSx);
     if (xsgprof::g_on) ts[1] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     GpuTarget n1 = own ? ns : g_scale > 1 ? RenderGpu(*cmd, list, rg, 1, nullptr) : ns;
+    rec(Rec1x);
     if (xsgprof::g_on) ts[2] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     auto oi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R8G8B8A8_UNORM);
     oi.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -1264,6 +1282,7 @@ void Live(ParallelGS::GSInterface& gs) {
     zi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     zi.layout = Vulkan::ImageLayout::General;
     auto zimg = dev.create_image(zi);
+    rec(RecImages);
     cmd->image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     cmd->image_barrier(*zimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
@@ -1283,17 +1302,21 @@ void Live(ParallelGS::GSInterface& gs) {
     cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                  VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    rec(RecComp);
     // Shadows from the key light ([renderer] shadows): shadow map + receiver, before the effects.
     if (const int strength = xsgcfg::GetInt("renderer.shadows"); strength > 0 && g_shadow)
         ShadowPass(*cmd, list, rg, *ns.depth, *out, *zimg, strength);
+    rec(RecShadow);
     // Effects after the scenery (native_fx.cpp), then the PMODE circuit blend, at scale g_scale.
     if (post == xsgfx::Post::Replay || xsgfx::Overlay(fbp)) xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx);
     xsgfx::Pmode(*cmd, gs, g_scale, rg.W(), rg.h, *out, *zimg);
+    rec(RecFx);
     cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     // Motion vectors last, so they see the final composite (+ XSG_GPU_MV_VIEW).
     xsgskin::ResolveMv(*cmd, *out, *ns.color, *ns.depth, ns.mv, *gsb, g_scale, 1.0f / rg.zscale, own, int(rg.w),
                        int(rg.mx));
+    rec(RecMv);
     // The mouse (port/docs/MOUSE.md): outlines around the hovered / selected objects, and the
     // object id under the pointer (read back below, a few frames later).
     {
@@ -1355,6 +1378,8 @@ void Live(ParallelGS::GSInterface& gs) {
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                        VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     if (xsgprof::g_on) {
+        rec(RecPick);
+        g_rec_n++;
         ts[3] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
         g_ts.push_back({ts[0], ts[1], ts[2], ts[3]});
         xsgprof::g_ns[xsgprof::LiveRecord] += xsgprof::Now() - prof_rec0;
@@ -1950,6 +1975,16 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         Log("vsync %u: %llu batches, %llu vertices, %llu live composites so far", frame, (unsigned long long)g_nbatch,
             (unsigned long long)g_nvert, (unsigned long long)g_live_frames);
     // Texture images whose decoded texture only the image cache still holds are gone.
+    if (xsgprof::g_on && frame % 600 == 0 && g_rec_n) {
+        char b[512];
+        int o = std::snprintf(b, sizeof b, "[prof] live-record per frame (%llu):", (unsigned long long)g_rec_n);
+        for (int i = 0; i < RecParts; ++i) {
+            o += std::snprintf(b + o, sizeof b - o, " %s %.2f", kRecName[i], double(g_rec_ns[i]) * 1e-6 / double(g_rec_n));
+            g_rec_ns[i] = 0;
+        }
+        g_rec_n = 0;
+        Log("%s ms", b);
+    }
     if (g_teximg.size() > 512)
         for (auto it = g_teximg.begin(); it != g_teximg.end();)
             it = it->second.first.use_count() <= 1 ? g_teximg.erase(it) : std::next(it);
