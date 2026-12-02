@@ -48,6 +48,27 @@ if(NOT _pgs_fixed STREQUAL _pgs_src)
   file(WRITE ${_pgs_if} "${_pgs_fixed}")
 endif()
 
+# Granite's WSI acquires a swapchain image with no timeout.  On Windows a windowed
+# mailbox swapchain can hold every image for several refreshes (the compositor), and the
+# renderer thread, which also drains the game's ring, then stalled 30-70 ms in present:
+# the game waited on the full ring and the voices ran ahead (#3).  The acquire waits at
+# most xsg_wsi_acquire_timeout_ns (xsg_gpu.cpp sets it: bounded except with FIFO), and
+# begin_frame fails when no image came, so that present is skipped and the frame shown later.
+set(_wsi_cpp ${parallel_gs_SOURCE_DIR}/Granite/vulkan/wsi.cpp)
+file(READ ${_wsi_cpp} _wsi_src)
+if(NOT _wsi_src MATCHES "xsg_wsi_acquire_timeout_ns")
+  string(REPLACE "#include \"wsi.hpp\""
+                 "#include \"wsi.hpp\"\nextern \"C\" unsigned long long xsg_wsi_acquire_timeout_ns;" _wsi_src "${_wsi_src}")
+  string(REPLACE "table->vkAcquireNextImageKHR(context->get_device(), swapchain, UINT64_MAX, acquire->get_semaphore(),"
+                 "table->vkAcquireNextImageKHR(context->get_device(), swapchain, fence ? UINT64_MAX : xsg_wsi_acquire_timeout_ns, acquire->get_semaphore()," _wsi_src "${_wsi_src}")
+  string(REPLACE "device->register_time_interval(\"WSI\", std::move(acquire_ts), device->write_calibrated_timestamp(), \"acquire\");"
+                 "device->register_time_interval(\"WSI\", std::move(acquire_ts), device->write_calibrated_timestamp(), \"acquire\");\n\t\tif (result == VK_TIMEOUT || result == VK_NOT_READY)\n\t\t\treturn false;" _wsi_src "${_wsi_src}")
+  if(NOT _wsi_src MATCHES "result == VK_TIMEOUT" OR NOT _wsi_src MATCHES "fence \\? UINT64_MAX : xsg_wsi_acquire_timeout_ns")
+    message(FATAL_ERROR "Granite wsi.cpp: the acquire-timeout patch no longer applies")
+  endif()
+  file(WRITE ${_wsi_cpp} "${_wsi_src}")
+endif()
+
 # Standalone mode (what upstream's PCSX2 integration uses): prebuilt shaders, no
 # runtime shader compiler, no Granite application framework, GRANITE_PLATFORM=null.
 # Window system integration is done here with SDL3.

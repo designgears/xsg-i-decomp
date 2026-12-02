@@ -47,6 +47,13 @@ const uint32_t kCrtFrag[] = {
 #include "context.hpp"
 #include "device.hpp"
 #include "wsi.hpp"
+
+/* The longest Granite's WSI waits for a swapchain image (the CMakeLists.txt patch to
+   wsi.cpp): bounded unless the present mode is FIFO, so a compositor that holds the
+   images skips a present rather than stalling the renderer thread and with it the
+   game's ring (#3). */
+extern "C" unsigned long long xsg_wsi_acquire_timeout_ns;
+unsigned long long xsg_wsi_acquire_timeout_ns = ~0ull;
 #ifdef _WIN32
 #include "../runtime/win32/xsg_pcores.h"
 #endif
@@ -382,12 +389,17 @@ struct Renderer {
         // default) never blocks and the game's own vblank timer paces it.
         std::string pm = xsginput::Option("present", nullptr, "mailbox");
         wsi->set_present_mode(PresentModeOf(pm));
+        SetAcquireTimeout(PresentModeOf(pm));
         aspect = xsginput::Option("aspect", "XSG_GPU_ASPECT", "4:3");
         integer_scale = xsginput::Option("scale_mode", "XSG_GPU_SCALEMODE", "fit") == "integer";
         nearest = xsginput::Option("filter", "XSG_GPU_FILTER", "linear") == "nearest";
         Log("window: present %s, aspect %s, %s scaling, %s filter, F11 fullscreen", pm.c_str(), aspect.c_str(),
             integer_scale ? "integer" : "fit", nearest ? "nearest" : "linear");
-        if (!wsi->init_context_from_platform(1, {}, kFlags) || !wsi->init_device() || !wsi->init_surface_swapchain()) {
+        bool ok = wsi->init_context_from_platform(1, {}, kFlags) && wsi->init_device();
+        // Three frames between the CPU and the GPU, not Granite's two: begin_frame waits for the
+        // older frame's GPU work, which on Windows can sit behind a late compositor (#3).
+        if (ok) wsi->get_device().init_frame_contexts(3);
+        if (!ok || !wsi->init_surface_swapchain()) {
             Log("WSI init failed");
             wsi.reset();
             SDL_DestroyWindow(platform->win);
@@ -400,6 +412,11 @@ struct Renderer {
 #else
         return false;
 #endif
+    }
+
+    /* FIFO paces to the display by design: wait.  Otherwise at most 3 ms (Present skips). */
+    static void SetAcquireTimeout(Vulkan::PresentMode m) {
+        xsg_wsi_acquire_timeout_ns = m == Vulkan::PresentMode::SyncToVBlank ? ~0ull : 3000000ull;
     }
 
     static Vulkan::PresentMode PresentModeOf(const std::string& pm) {
@@ -430,6 +447,7 @@ struct Renderer {
         if (mode != wsi->get_present_mode()) {
             Log("present mode -> %s (swapchain recreated)", xsgcfg::Get("display.present").c_str());
             wsi->set_present_mode(mode);
+            SetAcquireTimeout(mode);
         }
 #endif
     }
@@ -720,7 +738,7 @@ struct Renderer {
     double worst_ms = 0;
     float game_rect[4] = {0, 0, 0, 0};
     const Vulkan::Image* last_live = nullptr;
-    uint64_t repeats = 0, behind_skips = 0;
+    uint64_t repeats = 0, behind_skips = 0, acquire_skips = 0;
     uint64_t last_present_vsync = 0;   // vsyncs at the last Present (the behind-skip limit)
     /* The last Present's parts (gpu_prof): begin_frame (the wait for an older frame's fence and
        the swapchain acquire), recording the blit, end_frame (submit and queue present).  The
@@ -739,7 +757,7 @@ struct Renderer {
         // comes back, and with it the ring stopped draining and the game froze (#3).
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return;
         const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
-        if (!wsi->begin_frame()) return;
+        if (!wsi->begin_frame()) { acquire_skips++; return; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
         auto cmd = dev->request_command_buffer();
         auto& bb = dev->get_swapchain_view().get_image();
@@ -1090,9 +1108,10 @@ struct Renderer {
         }
         if (vsyncs % 600 == 0) {
             double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            Log("vsync %u: %.1f vsyncs/s, %.1f MB/s GIF, %llu presents (%llu native); worst %.1f ms at vsync %u, %u over 20 ms, %llu repeats not presented, %llu skipped behind the game, %u audio underruns", frame,
+            Log("vsync %u: %.1f vsyncs/s, %.1f MB/s GIF, %llu presents (%llu native); worst %.1f ms at vsync %u, %u over 20 ms, %llu repeats not presented, %llu skipped behind the game, %llu skipped with no swapchain image, %u audio underruns", frame,
                 600.0 / s, gif_bytes / s / 1e6, (unsigned long long)presents, (unsigned long long)native_presents, worst_ms,
-                worst_at, slow_frames, (unsigned long long)repeats, (unsigned long long)behind_skips, xsgaudio::Underruns());
+                worst_at, slow_frames, (unsigned long long)repeats, (unsigned long long)behind_skips,
+                (unsigned long long)acquire_skips, xsgaudio::Underruns());
             worst_ms = 0;
             slow_frames = 0;
             t0 = std::chrono::steady_clock::now();
