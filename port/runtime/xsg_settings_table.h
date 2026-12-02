@@ -187,6 +187,7 @@ XSG_SETTING("debug.gpu_prof", "XSG_GPU_PROF", "", 0, 0, "xsg-gpu profiler.")
 XSG_SETTING("debug.sample", "XSG_SAMPLE", "", 0, 0, "Windows: log where the game thread spends its time.")
 XSG_SETTING("debug.vu0_ref", "XSG_VU0_REF", "", 0, 0, "0: run the VU0 sin/cos program on the VU interpreter instead of its C version.")
 XSG_SETTING("debug.vu0_ref_check", "XSG_VU0_REF_CHECK", "", 0, 0, "1: run the VU0 C program and the interpreter, log differences.")
+XSG_SETTING("debug.vu1_ref_run", "XSG_VU1_REF_RUN", "1", "0|1", 0, "VU1 runs no native path takes go to their C reference where one exists (0: the interpreter).")
 XSG_SETTING("debug.vu1_ref_check", "XSG_VU1_REF_CHECK", "", 0, 0, "1: run the VU1 C programs and the interpreter on the same input, log differences.")
 XSG_SETTING("debug.vu0_runs_check", "XSG_VU0_RUNS_CHECK", "", 0, 0, "1: run each compiled VU0 op run and its ops, log differences.")
 /* ---- debug: test hooks (xsg-gpu) */
