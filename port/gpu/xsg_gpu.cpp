@@ -1281,6 +1281,16 @@ int main(int argc, char** argv) {
     }
 
     xsgcfg::Load();   // settings.ini (and the legacy input.ini) before anything reads a setting
+    // [renderer] gpu = N: the Nth Vulkan device (Granite reads GRANITE_VULKAN_DEVICE_INDEX), e.g. a
+    // laptop's integrated GPU, or a weak one to test against
+    if (const char* g = xsgcfg::CStr("renderer.gpu"); g && *g) {
+#ifdef _WIN32
+        _putenv_s("GRANITE_VULKAN_DEVICE_INDEX", g);
+#else
+        setenv("GRANITE_VULKAN_DEVICE_INDEX", g, 1);
+#endif
+        Log("[renderer] gpu = %s", g);
+    }
     static Renderer r;
     if (!r.Init()) {
         __atomic_store_n(&shm->ready, 2u, __ATOMIC_RELEASE);
