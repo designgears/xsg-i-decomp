@@ -123,33 +123,36 @@ int set2_header_0188(Vu1Ref* r) {
    max(N . (L_k - P), 0) / |L_k - P|^2; light 2's divisor comes from ERSADD.  Result -> vf5 and qw out
    (out 0: not stored, set 4's loop 0x0ce0 inlines it), w 0. */
 void vu1_point_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3], uint32_t out) {
-    Q4 l3 = ld(r, 1016), lx = ld(r, 1013), ly = ld(r, 1014), lz = ld(r, 1015);
-    vu_f* v12 = VF(12); vu_f* v13 = VF(13); vu_f* v14 = VF(14); vu_f* v15 = VF(15); vu_f* v5 = VF(5);
-    for (int l = 0; l < 3; ++l) {
-        v15[l] = vu_sub(l3.v[l], pos[l]);
-        v12[l] = vu_sub(lx.v[l], pos[0]);
-        v13[l] = vu_sub(ly.v[l], pos[1]);
-        v14[l] = vu_sub(lz.v[l], pos[2]);
-    }
-    v15[3] = l3.v[3]; v12[3] = lx.v[3]; v13[3] = ly.v[3]; v14[3] = lz.v[3];
-    float x = vu_in(v15[0]), y = vu_in(v15[1]), z = vu_in(v15[2]);
+    /* four lanes at once (vu_float.h's v4 rules = the scalar ones lane for lane); xyz-only ops keep w */
+    const vu_v4 xyz = _mm_set_epi32(0, -1, -1, -1);
+    const vu_v4 l3 = vu_ld4(vu1_ref_qw(r, 1016)), lx = vu_ld4(vu1_ref_qw(r, 1013));
+    const vu_v4 ly = vu_ld4(vu1_ref_qw(r, 1014)), lz = vu_ld4(vu1_ref_qw(r, 1015));
+    const vu_v4 p4 = _mm_set_epi32(0, (int)pos[2], (int)pos[1], (int)pos[0]);
+    const vu_v4 v15a = vu_sel4(xyz, vu_sub4(l3, p4), l3);
+    const vu_v4 v12 = vu_sel4(xyz, vu_sub4(lx, vu_bc4(pos[0])), lx);
+    const vu_v4 v13 = vu_sel4(xyz, vu_sub4(ly, vu_bc4(pos[1])), ly);
+    const vu_v4 v14 = vu_sel4(xyz, vu_sub4(lz, vu_bc4(pos[2])), lz);
+    vu_f e[4];
+    vu_st4(e, v15a);
+    float x = vu_in(e[0]), y = vu_in(e[1]), z = vu_in(e[2]);
     const vu_f P = vu_out(1.0f / (x * x + y * y + z * z));
-    for (int l = 0; l < 4; ++l) v5[l] = vu_madd(vu_madd(vu_mul(v12[l], v12[l]), v13[l], v13[l]), v14[l], v14[l]);
-    for (int l = 0; l < 3; ++l) v15[l] = vu_madd(vu_madd(vu_mul(v12[l], nrm[0]), v13[l], nrm[1]), v14[l], nrm[2]);
-    for (int l = 0; l < 4; ++l) v15[l] = vu_max(v15[l], 0);
-    vu_f q = vu_div(ONE, v5[0]);
-    v15[0] = vu_mul(v15[0], q);
-    q = vu_div(ONE, v5[1]);
-    v15[3] = P;
-    v15[1] = vu_mul(v15[1], q);
-    v15[2] = vu_mul(v15[2], v15[3]);
+    vu_f d2[4], f[4];
+    vu_st4(d2, vu_madd4(vu_madd4(vu_mul4(v12, v12), v13, v13), v14, v14));
+    vu_v4 v15 = vu_madd4(vu_madd4(vu_mul4(v12, vu_bc4(nrm[0])), v13, vu_bc4(nrm[1])), v14, vu_bc4(nrm[2]));
+    vu_st4(f, vu_max4(vu_sel4(xyz, v15, l3), _mm_setzero_si128()));
+    vu_f q = vu_div(ONE, d2[0]);
+    f[0] = vu_mul(f[0], q);
+    q = vu_div(ONE, d2[1]);
+    f[3] = P;
+    f[1] = vu_mul(f[1], q);
+    f[2] = vu_mul(f[2], P);
     r->regs.Q = q;
     r->regs.P = P;
-    Q4 c0 = ld(r, 1001), c1 = ld(r, 1002), c2 = ld(r, 1003);
-    memcpy(v12, c0.v, 16); memcpy(v13, c1.v, 16); memcpy(v14, c2.v, 16);
-    v5[3] = vu_sub(ONE, ONE);
-    for (int l = 0; l < 3; ++l) v5[l] = vu_madd(vu_madd(vu_mul(c0.v[l], v15[0]), c1.v[l], v15[1]), c2.v[l], v15[2]);
-    if (out) st(r, out, v5, 0xf);
+    const vu_v4 c0 = vu_ld4(vu1_ref_qw(r, 1001)), c1 = vu_ld4(vu1_ref_qw(r, 1002)), c2 = vu_ld4(vu1_ref_qw(r, 1003));
+    vu_st4(VF(12), c0); vu_st4(VF(13), c1); vu_st4(VF(14), c2); vu_st4(VF(15), vu_ld4(f));
+    const vu_v4 v5 = vu_sel4(xyz, vu_madd4(vu_madd4(vu_mul4(c0, vu_bc4(f[0])), c1, vu_bc4(f[1])), c2, vu_bc4(f[2])), _mm_setzero_si128());
+    vu_st4(VF(5), v5);
+    if (out) vu_st4(vu1_ref_qw(r, out), v5);
 }
 
 uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]) {

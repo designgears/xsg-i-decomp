@@ -52,9 +52,19 @@ enum {
 int vu1_ref_run(Vu1Ref* r, const char** variant);
 
 /* ---- shared helpers (vu1_ref.c) ---- */
-uint8_t* vu1_ref_qw(Vu1Ref* r, uint32_t q);            /* data memory quadword q (wraps) */
-uint32_t vu1_ref_ilw(Vu1Ref* r, uint32_t q, int lane);  /* ILW: low 16 bits of a lane */
-void vu1_ref_isw(Vu1Ref* r, uint32_t q, int lane, uint32_t v);
+#include <string.h>
+/* data memory quadword q (wraps) */
+static inline uint8_t* vu1_ref_qw(Vu1Ref* r, uint32_t q) { return (r->memp ? r->memp : r->mem) + (q & (VU1REF_MEM_QW - 1)) * 16; }
+/* ILW: low 16 bits of a lane */
+static inline uint32_t vu1_ref_ilw(Vu1Ref* r, uint32_t q, int lane) {
+    uint32_t v;
+    memcpy(&v, vu1_ref_qw(r, q) + 4 * lane, 4);
+    return v & 0xffff;
+}
+static inline void vu1_ref_isw(Vu1Ref* r, uint32_t q, int lane, uint32_t v) {
+    v &= 0xffff;
+    memcpy(vu1_ref_qw(r, q) + 4 * lane, &v, 4);
+}
 void vu1_ref_xgkick(Vu1Ref* r, uint32_t q);             /* copy the GIF packet at q to EOP */
 
 /* ---- set 0 (s_aUcodeAdr / FaceAdr / BackAdr, s_nProgType 2), vu1_set0.c ---- */
