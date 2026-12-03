@@ -89,9 +89,12 @@ int vu1_ref_run(Vu1Ref* r, const char** variant) {
     if (vu1_ref_common(r, variant) == VU1REF_OK) return VU1REF_OK;
     switch (r->set) {
     case 0: return vu1_ref_set0(r, variant);
+    case 1: return vu1_ref_set1(r, variant);
     case 2: return vu1_ref_set2(r, variant);
+    case 3: return vu1_ref_set3(r, variant);
     case 4: return vu1_ref_set4(r, variant);
     case 5: return set5_run(r, variant);
+    case 6: return vu1_ref_set6(r, variant);
     default: return VU1REF_UNSUPPORTED;
     }
 }

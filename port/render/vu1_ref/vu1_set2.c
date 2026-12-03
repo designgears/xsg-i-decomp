@@ -161,6 +161,10 @@ uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]) {
         vu_f acc = vu_mul(pos[1], vu_sub(0, ONE));
         pos[1] = vu_madd(acc, vu_add(0, mz), ONE);
     }
+    return vu1_facing_ring(r, pos);
+}
+
+uint32_t vu1_facing_ring(Vu1Ref* r, const vu_f pos[4]) {
     uint32_t mode = vu1_ref_ilw(r, 995, 1);
     if (!mode) return 0;
     uint32_t i0 = vu1_ref_ilw(r, 995, 0), im = (i0 - 1) & 3;

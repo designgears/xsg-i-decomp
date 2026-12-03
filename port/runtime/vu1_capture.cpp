@@ -6,6 +6,9 @@
  *   XSG_VU1_CAPTURE_FRAMES=N  number of captured frames (default 4)
  *   XSG_VU1_CAPTURE_EVERY=K   capture every K-th vblank from F (default 100)
  *
+ *   [debug] vu1_capture_missing = 1: instead of whole frames, only the runs gs_bridge
+ *   marks with CapForce (MSCNT runs no C reference covers, a few per program)
+ *
  * Called from vu1.cpp (CapBegin/CapKick/CapEnd); VU0 runs are not recorded.
  */
 #include <cstdio>
@@ -37,9 +40,12 @@ struct Cap {
     std::vector<unsigned char> kicks;
     unsigned last_end = ~0u;
     std::vector<uint32_t> upk;
+    bool missing = false;       // [debug] vu1_capture_missing
+    bool force = false;         // CapForce: capture the next run
 } c;
 
 bool Wanted(unsigned f) {
+    if (c.missing) return c.force;
     if (f < c.from) return false;
     unsigned k = (f - c.from);
     if (k % c.every) return false;
@@ -59,17 +65,22 @@ bool CapOn() {
         if (const char* e = xsg_cfg("debug.vu1_capture_frames")) c.frames = unsigned(std::atol(e));
         if (const char* e = xsg_cfg("debug.vu1_capture_every")) c.every = unsigned(std::atol(e));
         if (!c.every) c.every = 1;
+        c.missing = xsg_cfg("debug.vu1_capture_missing") && std::atoi(xsg_cfg("debug.vu1_capture_missing"));
         c.init = 1;
         xsg_logf("[vu1cap] capturing %u frames every %u from vblank %u to %s\n", c.frames, c.every, c.from, c.dir);
     }
     return c.init > 0;
 }
 
+bool CapMissing() { return CapOn() && c.missing; }
+void CapForce(bool on) { c.force = on; }
+
 void CapBegin(unsigned pc, unsigned top, unsigned itop, const Vu1CapRegs& regs,
               const unsigned char* micro, const unsigned char* data) {
     const unsigned f = xsg_frame;
     c.active = false;
     if (!Wanted(f)) {
+        if (c.missing) return;   // the frame's file stays open for the next forced run
         if (c.fp) { std::fclose(c.fp); c.fp = nullptr; }
         c.last_end = ~0u;
         return;
@@ -153,6 +164,7 @@ void CapEnd(unsigned pairs, unsigned end_pc) {
     W(&c.run, sizeof c.run);
     W(c.data.data(), c.data.size());
     W(c.kicks.data(), c.kicks.size());
+    if (c.missing) std::fflush(c.fp);   // sparse: a run may be the frame's last
 }
 
 }  // namespace xsgvu

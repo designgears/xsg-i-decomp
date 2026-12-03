@@ -35,7 +35,10 @@ static inline vu_f env_add(Vu1Ref* r, int l, vu_f y, vu_f x) {
 
 
 void set2_init_0050(Vu1Ref* r);                 /* entry constant loader (0x0050) */
-int set2_header_0188(Vu1Ref* r);                /* batch header; 0 = register batch (done) */
+int set2_header_0188(Vu1Ref* r);
+int vu1_morph_header(Vu1Ref* r, int h130, int colsel);   /* vu1_set4.c: set 4 0x0130/0x03e8, set 1 0x0188 */
+int vu1_morph_header3(Vu1Ref* r, int h130, int colsel, int no969);   /* + set 3 0x0140 */
+uint32_t vu1_facing_ring(Vu1Ref* r, const vu_f pos[4]);   /* set 2's 0x0440 after the mirror = set 3's 0x06b8 */                /* batch header; 0 = register batch (done) */
 uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]); /* mirror + facing word */
 void vu1_point_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3], uint32_t out); /* set 5 0x05b0 / set 4 0x0658 */
 #define set5_lights(r, pos, nrm) vu1_point_lights(r, pos, nrm, 1007)
