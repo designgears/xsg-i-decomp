@@ -103,6 +103,7 @@ int vu1_ref_run(Vu1Ref* r, const char** variant) {
     switch (r->set) {
     case 0: return vu1_ref_set0(r, variant);
     case 2: return vu1_ref_set2(r, variant);
+    case 4: return vu1_ref_set4(r, variant);
     case 5: return set5_run(r, variant);
     default: return VU1REF_UNSUPPORTED;
     }

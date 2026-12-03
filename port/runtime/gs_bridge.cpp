@@ -664,6 +664,15 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
     return true;
 }
 
+/* The microcode set in VU1 micro memory when render/vu1_ref has references for it, else -1. */
+static int RefSet() {
+    static const struct { int set; u32 size, crc; } k[] = {
+        {0, 0x2458, 0x9dc1acd8u}, {2, 0x3a68, 0x9d68d149u}, {4, 0x2748, 0x57bd1d1du}, {5, 0x3d30, 0x5e8387beu}};
+    for (const auto& e : k)
+        if ((Crc(Vu1Micro(), e.size, 0xffffffffu) ^ 0xffffffffu) == e.crc) return e.set;
+    return -1;
+}
+
 /* [debug] vu1_ref_check = 1: every VU1 run the C references cover also runs on
    the interpreter; the GIF output, the registers and VU1 data memory are
    compared (the interpreter's result is used).  For checking changes to
@@ -676,9 +685,7 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     static unsigned long long n, bad;
     if (gen != g_micro_gen) {
         gen = g_micro_gen;
-        set = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u ? 0
-            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2
-            : (Crc(Vu1Micro(), 0x3d30, 0xffffffffu) ^ 0xffffffffu) == 0x5e8387beu ? 5 : -1;
+        set = RefSet();
     }
     if (set < 0) return false;
     xsgvu::SaveRegs(R->regs);
@@ -803,9 +810,7 @@ bool RefRun(u32 pc, u32 top, u32 itop) {
     static int set = -1;
     if (gen != g_micro_gen) {   /* re-identify the microcode after every MPG */
         gen = g_micro_gen;
-        set = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u ? 0
-            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2
-            : (Crc(Vu1Micro(), 0x3d30, 0xffffffffu) ^ 0xffffffffu) == 0x5e8387beu ? 5 : -1;
+        set = RefSet();
     }
     if (set < 0) return false;
     xsgvu::SaveRegs(R->regs);

@@ -118,10 +118,11 @@ int set2_header_0188(Vu1Ref* r) {
 /* 0x0440: optional y mirror, then the per-triangle facing test on the strip.
    Returns the ADC word to OR into the vertex's shift register. */
 /* Set 5's subroutine 0x05b0, called after the facing word with the vertex's world position (vf2)
-   and normal (vf16): three point lights, positions in 1013/1014/1015 (x, y, z of lights 0-2 by lane)
+   and normal (vf16): three point lights (set 4's 0x0658 is the same with out = qw 996), positions in 1013/1014/1015 (x, y, z of lights 0-2 by lane)
    and 1016 (light 2 again), colours in the columns 1001-1003.  Light k gives
-   max(N . (L_k - P), 0) / |L_k - P|^2; light 2's divisor comes from ERSADD.  Result -> qw 1007, w 0. */
-void set5_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3]) {
+   max(N . (L_k - P), 0) / |L_k - P|^2; light 2's divisor comes from ERSADD.  Result -> vf5 and qw out
+   (out 0: not stored, set 4's loop 0x0ce0 inlines it), w 0. */
+void vu1_point_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3], uint32_t out) {
     Q4 l3 = ld(r, 1016), lx = ld(r, 1013), ly = ld(r, 1014), lz = ld(r, 1015);
     vu_f* v12 = VF(12); vu_f* v13 = VF(13); vu_f* v14 = VF(14); vu_f* v15 = VF(15); vu_f* v5 = VF(5);
     for (int l = 0; l < 3; ++l) {
@@ -148,7 +149,7 @@ void set5_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3]) {
     memcpy(v12, c0.v, 16); memcpy(v13, c1.v, 16); memcpy(v14, c2.v, 16);
     v5[3] = vu_sub(ONE, ONE);
     for (int l = 0; l < 3; ++l) v5[l] = vu_madd(vu_madd(vu_mul(c0.v[l], v15[0]), c1.v[l], v15[1]), c2.v[l], v15[2]);
-    st(r, 1007, v5, 0xf);
+    if (out) st(r, out, v5, 0xf);
 }
 
 uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]) {

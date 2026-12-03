@@ -37,7 +37,8 @@ static inline vu_f env_add(Vu1Ref* r, int l, vu_f y, vu_f x) {
 void set2_init_0050(Vu1Ref* r);                 /* entry constant loader (0x0050) */
 int set2_header_0188(Vu1Ref* r);                /* batch header; 0 = register batch (done) */
 uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]); /* mirror + facing word */
-void set5_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3]); /* set 5 0x05b0 -> qw 1007 */
+void vu1_point_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3], uint32_t out); /* set 5 0x05b0 / set 4 0x0658 */
+#define set5_lights(r, pos, nrm) vu1_point_lights(r, pos, nrm, 1007)
 void set2_skin(Vu1Ref* r, const Q4* P, const Q4* N, const Q4* B, const Q4* W, vu_f pos[4], vu_f nrm[4]);
 
 /* Per-file dispatch for the other loops; each returns VU1REF_UNSUPPORTED for a
