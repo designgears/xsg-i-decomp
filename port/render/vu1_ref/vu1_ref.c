@@ -6,19 +6,6 @@
 
 #include <string.h>
 
-uint8_t* vu1_ref_qw(Vu1Ref* r, uint32_t q) { return (r->memp ? r->memp : r->mem) + (q & (VU1REF_MEM_QW - 1)) * 16; }
-
-uint32_t vu1_ref_ilw(Vu1Ref* r, uint32_t q, int lane) {
-    uint32_t v;
-    memcpy(&v, vu1_ref_qw(r, q) + 4 * lane, 4);
-    return v & 0xffff;
-}
-
-void vu1_ref_isw(Vu1Ref* r, uint32_t q, int lane, uint32_t v) {
-    v &= 0xffff;
-    memcpy(vu1_ref_qw(r, q) + 4 * lane, &v, 4);
-}
-
 void vu1_ref_xgkick(Vu1Ref* r, uint32_t q) {
     if (r->nkick >= sizeof r->kick / sizeof r->kick[0]) return;
     Vu1RefKick* k = &r->kick[r->nkick++];

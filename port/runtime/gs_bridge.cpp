@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -668,9 +669,18 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
 static int RefSet() {
     static const struct { int set; u32 size, crc; } k[] = {
         {0, 0x2458, 0x9dc1acd8u}, {2, 0x3a68, 0x9d68d149u}, {4, 0x2748, 0x57bd1d1du}, {5, 0x3d30, 0x5e8387beu}};
+    /* the game swaps sets several times a frame: remember each image by 32 words spread over it
+       (the CRCs run once per distinct image) */
+    std::array<u32, 32> sample;
+    for (u32 i = 0; i < 32; ++i) std::memcpy(&sample[i], Vu1Micro() + i * 0x1f8, 4);
+    static std::vector<std::pair<std::array<u32, 32>, int>> seen;
+    for (const auto& e : seen)
+        if (e.first == sample) return e.second;
+    int set = -1;
     for (const auto& e : k)
-        if ((Crc(Vu1Micro(), e.size, 0xffffffffu) ^ 0xffffffffu) == e.crc) return e.set;
-    return -1;
+        if ((Crc(Vu1Micro(), e.size, 0xffffffffu) ^ 0xffffffffu) == e.crc) { set = e.set; break; }
+    if (seen.size() < 64) seen.push_back({sample, set});
+    return set;
 }
 
 /* [debug] vu1_ref_check = 1: every VU1 run the C references cover also runs on
