@@ -256,6 +256,8 @@ static void strip_loop(Vu1Ref* r, int facing) {
     vu1_ref_xgkick(r, vu1_ref_ilw(r, 1017, 0));
 }
 
+int set0_pre(Vu1Ref* r, const char** variant);   /* vu1_set0_pre.c */
+
 int vu1_ref_set0(Vu1Ref* r, const char** variant) {
     switch (r->pc) {
     case 0x0bd8:   /* entries: constants, then stop at 0x160 until the first batch */
@@ -282,5 +284,7 @@ int vu1_ref_set0(Vu1Ref* r, const char** variant) {
         return VU1REF_OK;
     }
     }
-    return set0_lit(r, variant);
+    int rc = set0_lit(r, variant);
+    if (rc == VU1REF_UNSUPPORTED) rc = set0_pre(r, variant);
+    return rc;
 }

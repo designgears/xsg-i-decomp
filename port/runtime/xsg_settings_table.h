@@ -137,6 +137,8 @@ XSG_SETTING("debug.vu1_capture", "XSG_VU1_CAPTURE", "", 0, 0, "VU1 capture folde
 XSG_SETTING("debug.vu1_capture_from", "XSG_VU1_CAPTURE_FROM", "", 0, 0, "VU1 capture first frame.")
 XSG_SETTING("debug.vu1_capture_frames", "XSG_VU1_CAPTURE_FRAMES", "", 0, 0, "VU1 capture frame count.")
 XSG_SETTING("debug.vu1_capture_every", "XSG_VU1_CAPTURE_EVERY", "", 0, 0, "VU1 capture interval.")
+XSG_SETTING("debug.vu1_ref_unchecked", "", "", 0, 0, "1: RefRun uses every C reference, also those not yet checked against the interpreter.")
+XSG_SETTING("debug.vu1_capture_missing", "", "", 0, 0, "1: capture only MSCNT runs no C reference covers (40 per program).")
 /* ---- debug: traces */
 XSG_SETTING("debug.gs_trace", "XSG_GS_TRACE", "", 0, 0, "GS trace of frame N.")
 XSG_SETTING("debug.gs_compare", "XSG_GS_COMPARE", "", 0, 0, "renderer.gs=both: compare every N frames (empty: 60).")

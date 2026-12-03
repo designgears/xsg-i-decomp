@@ -71,8 +71,14 @@ void vu1_ref_xgkick(Vu1Ref* r, uint32_t q);             /* copy the GIF packet a
 int vu1_ref_set0(Vu1Ref* r, const char** variant);
 /* ---- set 2 (s_aUcodeEnv* family, s_nProgType 1), vu1_set2.c ---- */
 int vu1_ref_set2(Vu1Ref* r, const char** variant);
+/* ---- set 1 (TexEnv / Drop), vu1_set1.c ---- */
+int vu1_ref_set1(Vu1Ref* r, const char** variant);
+/* ---- set 3 (projected textures / shadows), vu1_set3.c ---- */
+int vu1_ref_set3(Vu1Ref* r, const char** variant);
 /* ---- set 4 (keyframe morphs + point lights), vu1_set4.c ---- */
 int vu1_ref_set4(Vu1Ref* r, const char** variant);
+/* ---- set 6 (flat Drop geometry), vu1_set6.c ---- */
+int vu1_ref_set6(Vu1Ref* r, const char** variant);
 /* ---- programs every set carries at 0x0 / 0x10 / 0x38 (vu1_ref.c) ---- */
 int vu1_ref_common(Vu1Ref* r, const char** variant);
 

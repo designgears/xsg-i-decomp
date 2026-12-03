@@ -14,7 +14,8 @@
  * P +1, N +1+n (w = T), C +1+2n (float), Nf +1+3n (facing normal), morph keys +1+6n.
  * Facing subroutine 0x0af0 (when 995.y != 0): mem[1013 + 2*(dot(976 - P, Nf) < 0)].w.
  *   entry 0x16f8 -> loop 0x1738 "lit_spec" set 2's rigid_lit_spec on object space (Face/Back
- *                                          0x1a58/0x1ab0).  0x1b08 (two-pass) is not referenced.
+ *                                          0x1a58/0x1ab0).
+ *   entry 0x1b08 -> loop 0x1b48 "lit_spec_2pass" specular as a second strip (Face/Back 0x1eb0/0x1f08)
  */
 #include "vu1_set2_int.h"
 
@@ -325,14 +326,23 @@ static void env_loop(Vu1Ref* r) {
 /* Loop 0x1738 (entry 0x16f8; Face/Back 0x1a58/0x1ab0): rigid_lit_spec (vu1_set2_rigid.c
    mode 1) on object-space P/N, fog from 1007 as the lit loop.  The loader trucks and other
    shiny props of the Woglinde's cargo bay (#3). */
-static void spec_loop(Vu1Ref* r) {
+/* Loop 0x1738, or with two = 1 loop 0x1b48 (the specular as a second strip, tag 1012, kicked after
+   the first; the main colour without it, both clamped at 255 from the first vertex). */
+static void spec_loop(Vu1Ref* r, int two) {
     uint32_t n = VI(9), o = VI(8), vi5 = VI(5), vi12 = 0x8000;
     if (n == 0) n = 0x10000;
+    uint32_t o2 = 0;
+    if (two) {
+        uint32_t t = (o + 3 * n) & 0xffff;
+        st(r, t, ld(r, 1012).v, 15);
+        vu1_ref_isw(r, t, 0, vu1_ref_ilw(r, vu1_ref_ilw(r, 1017, 1), 0));
+        o2 = t + 1;
+    }
     vu_f fog[4];
     memcpy(fog, vu1_ref_qw(r, 1007), 16);
     memcpy(VF(9), fog, 16);
-    vu_f I = r->regs.I;
-    for (uint32_t i = 0; i < n; ++i, o += 3) {
+    vu_f I = two ? F255 : r->regs.I;
+    for (uint32_t i = 0; i < n; ++i, o += 3, o2 += 3) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
         vi5 |= facing_0af0(r, i, &P);
         vu_f nrm[3] = {N.v[0], N.v[1], N.v[2]};
@@ -393,6 +403,7 @@ static void spec_loop(Vu1Ref* r) {
         for (int l = 0; l < 3; ++l) col[l] = vu_min(col[l], I);
         col[3] = vu_min(col[3], F128);
         st(r, o, stq, 14);
+        if (two) st(r, o2, stq, 14);
         vu_f R[3];
         for (int l = 0; l < 3; ++l) {
             vu_f acc = vu_mul(n5[l], p);
@@ -419,22 +430,34 @@ static void spec_loop(Vu1Ref* r) {
             acc = vu_madd(acc, VF(21)[l], S[1]);
             sp[l] = vu_madd(acc, VF(22)[l], S[2]);
         }
-        for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], v6[l]);
         vi12 &= vi5;
         I = F255;
-        for (int l = 0; l < 3; ++l) col[l] = vu_min(vu_add(vu_mul(sp[l], C.v[l]), col[l]), F255);
         vu_f xyzf[4];
         int32_t ci[4];
         for (int l = 0; l < 3; ++l) xyzf[l] = (vu_f)vu_ftoi(scr[l], 4);
         xyzf[3] = xyzf_w(fg, vi5);
         st(r, o + 2, xyzf, 15);
+        if (!two) {
+            for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], v6[l]);
+            for (int l = 0; l < 3; ++l) col[l] = vu_min(vu_add(vu_mul(sp[l], C.v[l]), col[l]), F255);
+        } else {
+            vu_f c1[4], s2[4];
+            for (int l = 0; l < 3; ++l) c1[l] = vu_mul(C.v[l], v6[l]);
+            c1[3] = vu_mul(C.v[3], ONE);
+            for (int l = 0; l < 3; ++l) s2[l] = vu_min(vu_mul(sp[l], c1[l]), F255);
+            s2[3] = vu_min(vu_mul(ONE, c1[3]), F128);
+            for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(s2[l], 0);
+            st(r, o2 + 1, (vu_f*)ci, 15);
+            st(r, o2 + 2, xyzf, 15);
+        }
         for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(col[l], 0);
         st(r, o + 1, (vu_f*)ci, 15);
     }
     VI(5) = vi5;
     VI(9) = 0;
-    r->regs.I = F255;
+    r->regs.I = two ? 0x43000000u : F255;
     vu1_ref_xgkick(r, vu1_ref_ilw(r, vi12 ? 999 : 1017, 0));
+    if (two && !vi12) vu1_ref_xgkick(r, o);
 }
 
 int set0_lit(Vu1Ref* r, const char** variant) {
@@ -448,6 +471,9 @@ int set0_lit(Vu1Ref* r, const char** variant) {
         {0x16f8, 0x1738, 0, "set0_entry_lit_spec"},
         {0x1a58, 0x1738, 1, "set0_entry_face_lit_spec"},
         {0x1ab0, 0x1738, 2, "set0_entry_back_lit_spec"},
+        {0x1b08, 0x1b48, 0, "set0_entry_lit_spec_2pass"},
+        {0x1eb0, 0x1b48, 1, "set0_entry_face_lit_spec_2pass"},
+        {0x1f08, 0x1b48, 2, "set0_entry_back_lit_spec_2pass"},
     };
     for (unsigned k = 0; k < sizeof ent / sizeof ent[0]; ++k) {
         if (r->pc != ent[k].pc) continue;
@@ -465,10 +491,10 @@ int set0_lit(Vu1Ref* r, const char** variant) {
     }
     if (r->pc == 0x05e8) {
         uint32_t loop = VI(15) * 8u;
-        if (loop != 0x1458 && loop != 0x1fa0 && loop != 0x1738) return VU1REF_UNSUPPORTED;
-        if (variant) *variant = loop == 0x1458 ? "set0_lit" : loop == 0x1738 ? "set0_lit_spec" : "set0_lit_env";
+        if (loop != 0x1458 && loop != 0x1fa0 && loop != 0x1738 && loop != 0x1b48) return VU1REF_UNSUPPORTED;
+        if (variant) *variant = loop == 0x1458 ? "set0_lit" : loop == 0x1738 ? "set0_lit_spec" : loop == 0x1b48 ? "set0_lit_spec_2pass" : "set0_lit_env";
         if (!header_05e8(r)) return VU1REF_OK;
-        if (loop == 0x1458) lit_loop(r); else if (loop == 0x1738) spec_loop(r); else env_loop(r);
+        if (loop == 0x1458) lit_loop(r); else if (loop == 0x1738 || loop == 0x1b48) spec_loop(r, loop == 0x1b48); else env_loop(r);
         return VU1REF_OK;
     }
     return VU1REF_UNSUPPORTED;

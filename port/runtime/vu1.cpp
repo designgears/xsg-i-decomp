@@ -1302,6 +1302,7 @@ void SaveRegs(Vu1CapRegs& r) {
     r.mac = s.mac; r.status = s.status; r.clip = s.clip;
 }
 u32 Resume() { return s.resume; }
+u32 Vu1Vi(int n) { return s.vi[n & 15]; }
 void DebugSet(int fast, unsigned long long limit) { g_fast = fast; g_limit = limit ? limit : (u64(1) << 22); }
 Stats& GetStats() { return stats; }
 

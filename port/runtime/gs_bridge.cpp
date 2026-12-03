@@ -666,21 +666,50 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
 }
 
 /* The microcode set in VU1 micro memory when render/vu1_ref has references for it, else -1. */
-static int RefSet() {
-    static const struct { int set; u32 size, crc; } k[] = {
-        {0, 0x2458, 0x9dc1acd8u}, {2, 0x3a68, 0x9d68d149u}, {4, 0x2748, 0x57bd1d1du}, {5, 0x3d30, 0x5e8387beu}};
+static int SetIndex() {
+    static const u32 sizes[7] = {0x2458, 0xf78, 0x3a68, 0x1a90, 0x2748, 0x3d30, 0xdc8};
+    static const u32 crcs[7] = {0x9dc1acd8u, 0xcc513879u, 0x9d68d149u, 0xb45013b1u, 0x57bd1d1du, 0x5e8387beu, 0x8eae30cbu};
     /* the game swaps sets several times a frame: remember each image by 32 words spread over it
        (the CRCs run once per distinct image) */
+    static u32 gen = ~0u;
+    static int last = -1;
+    if (gen == g_micro_gen) return last;
+    gen = g_micro_gen;
     std::array<u32, 32> sample;
     for (u32 i = 0; i < 32; ++i) std::memcpy(&sample[i], Vu1Micro() + i * 0x1f8, 4);
     static std::vector<std::pair<std::array<u32, 32>, int>> seen;
     for (const auto& e : seen)
-        if (e.first == sample) return e.second;
+        if (e.first == sample) return last = e.second;
     int set = -1;
-    for (const auto& e : k)
-        if ((Crc(Vu1Micro(), e.size, 0xffffffffu) ^ 0xffffffffu) == e.crc) { set = e.set; break; }
+    for (int k = 0; k < 7; ++k)
+        if ((Crc(Vu1Micro(), sizes[k], 0xffffffffu) ^ 0xffffffffu) == crcs[k]) { set = k; break; }
     if (seen.size() < 64) seen.push_back({sample, set});
-    return set;
+    return last = set;
+}
+
+/* The set in VU1 micro memory when render/vu1_ref has references for it, else -1. */
+static int RefSet() {
+    const int s = SetIndex();
+    return s >= 0 && s <= 6 ? s : -1;
+}
+
+/* References RefRun may use in place of the interpreter: every loop of sets 0, 2, 4 and 5 the
+   references cover, and of sets 1, 3 and 6 the loops checked against the interpreter in game
+   (vu1_ref_check) or against captures (test_vu1_ref).  [debug] vu1_ref_unchecked = 1 lifts the
+   list (with vu1_ref_check, to check new ones). */
+static bool RefChecked(int set, u32 loop) {
+    static const bool all = xsg_cfg("debug.vu1_ref_unchecked") && std::atoi(xsg_cfg("debug.vu1_ref_unchecked"));
+    if (all) return true;
+    if (set == 0 && loop == 0x0e20) return false;   /* written, not yet checked */
+    if (set == 4 && loop == 0x0f20) return false;
+    if (set == 0 || set == 2 || set == 4 || set == 5) return true;
+    static const struct { int set; u32 loop; } ok[] = {
+        {1, 0x0730}, {1, 0x08f0}, {1, 0x0af8}, {3, 0x14d8}, {3, 0x1878}, {6, 0x0730},
+        {1, 0x0da8}, {6, 0x0938}, {6, 0x0ad8},
+    };
+    for (const auto& e : ok)
+        if (e.set == set && e.loop == loop) return true;
+    return false;
 }
 
 /* [debug] vu1_ref_check = 1: every VU1 run the C references cover also runs on
@@ -822,7 +851,7 @@ bool RefRun(u32 pc, u32 top, u32 itop) {
         gen = g_micro_gen;
         set = RefSet();
     }
-    if (set < 0) return false;
+    if (set < 0 || !RefChecked(set, (xsgvu::Vu1Vi(15) & 0xffff) * 8)) return false;
     xsgvu::SaveRegs(R->regs);
     R->memp = Vu1Data();
     R->set = set;
@@ -837,6 +866,17 @@ bool RefRun(u32 pc, u32 top, u32 itop) {
     xsgvu::GetStats().runs++;
     for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
     return true;
+}
+
+/* [debug] vu1_capture_missing: the first 40 MSCNT runs of each (set, entry, loop) without a C
+   reference go to the VU1 capture (test_vu1_ref checks new references against them offline). */
+static int SetIndex();
+bool CapMissingWanted(u32 pc) {
+    static const bool on = xsgvu::CapMissing();
+    if (!on) return false;
+    static std::map<u64, u32> n;
+    const u32 loop = (xsgvu::Vu1Vi(15) & 0xffff) * 8;
+    return n[u64(SetIndex() & 0xff) << 40 | u64(pc) << 20 | loop]++ < 40;
 }
 
 void RunVu1(u32 pc) {
@@ -861,7 +901,12 @@ void RunVu1(u32 pc) {
     /* only MSCNT runs (pc = the resume point): their loops end in the stop pair they resumed after, so
        the resume point stays; an MSCAL entry stops where its program does (the interpreter sets it) */
     const bool by_ref = !off && pc == xsgvu::Resume() && pc > 0x40 && RefRun(pc, top, itop);
-    if (!off && !by_ref) xsgvu::Run(pc, top, itop);
+    if (!off && !by_ref) {
+        const bool cap = pc == xsgvu::Resume() && pc > 0x40 && CapMissingWanted(pc);
+        if (cap) xsgvu::CapForce(true);
+        xsgvu::Run(pc, top, itop);
+        if (cap) xsgvu::CapForce(false);
+    }
     if (miss) {
         miss->ns += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - miss_t0).count());
         miss->ref += by_ref;

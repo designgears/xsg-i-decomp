@@ -361,9 +361,27 @@ Caveats:
 * Native renderer: [NATIVE_RENDERER.md](NATIVE_RENDERER.md) (set-0 strip slice done).
 * Shaders: `skin_lit` and `strip` cover 2/3 of the captured vertices; test them through
   `test_vu1_ref --tol`.
-* Sets 1 and 3–6 are still unseen. With the standard pad script the game reaches the
-  hangar cutscene (vsync ~1300–1500) and then the *Virtual Tutorial* field (from ~1550 on;
-  vsync 6001 is the same room with the minimap). Both use only sets 0 and 2 (two `MICR`
-  images per frame). Reaching the projection (3), additive (4, 5) or drop/tex-env (1, 6)
-  families needs a scene with those materials, past the tutorial; no quick pad route was
-  found within this pass.
+* All seven sets now have references (2026-12-03): see "Sets 1, 3, 4, 5, 6" below.
+
+## Sets 1, 3, 4, 5, 6 (references added 2026-12-02/03)
+
+Found by jumping through every cf/ev scene the disc has (508 reached; scene list from
+XENOSAGA.00) with `[debug] vu1_capture_missing = 1`, which captures only the MSCNT runs no
+reference covers (40 per program). `test_vu1_ref` on those captures: 1263 runs, all exact.
+In game, `vu1_ref_check` over the event scenes compares GIF output and data memory.
+
+| set | file | references (batch header -> loops) |
+|---|---|---|
+| 0 | vu1_set0_lit.c, vu1_set0_pre.c | + 0x05e8 -> 0x1b48 two-pass specular; 0x0418 -> 0x0e20 indexed prelit (unseen) |
+| 1 | vu1_set1.c | 0x0438 (set 2's header) -> 0x0730 drop, 0x08f0 rigid lit, 0x0af8 blend lit; 0x0188 -> 0x0da8 world lit |
+| 3 | vu1_set3.c | 0x0810 -> 0x14d8 projected shadow (+0x1228 unseen); 0x0140 -> 0x1878; 0x03e8 -> 0x08e8/0x0bf8/0x0eb8 (unseen) |
+| 4 | vu1_set4.c | 0x03e8 -> 0x11b0, 0x1400, 0x1758, 0x1b20 (env, 6 kicks), 0x1f88 (facing); 0x0130 -> 0x0ce0 (+0x0f20 unseen) |
+| 5 | vu1_ref.c | set 2's programs + subroutine 0x05b0 (three point lights per vertex into qw 1007) |
+| 6 | vu1_set6.c | 0x0188 (set 2's) -> 0x0730/0x0938/0x0ad8 flat drop; 0x0450 -> 0x0cc8 (unseen) |
+
+Sets 1, 3 and 6 skip the viewport scale (1) or the ADC/fog word in places, clamp alpha at 110
+(1), and have quirks the references keep (set 3's shadow takes the normal of vertex 0 for the
+whole batch; set 4's env loop multiplies the fog by Q twice). `gs_bridge.cpp` RefRun uses a
+reference only for loops checked this way (`RefChecked`); the "unseen" ones stay on the
+interpreter unless `[debug] vu1_ref_unchecked = 1`. Not referenced: set 0 0x1220/0x1360 and set 4
+0x20b0/0x21d8/0x2478/0x2660 (no run of them in any scene reached).
