@@ -133,9 +133,10 @@ static void loop_2890(Vu1Ref* r) {
         vu_f pos4[4] = {v.pos[0], v.pos[1], v.pos[2], ONE};
         uint32_t face = set2_facing_0440(r, pos4);
         memcpy(v.pos, pos4, 12);
+        if (r->add) set5_lights(r, v.pos, v.nrm);
         light_col(r, v.nrm, v.col);
         screen(r, &v, s4, face, &vi5, &vi12);
-        for (int l = 0; l < 4; ++l) v.col[l] = vu_mul(v.col[l], C.v[l]);
+        for (int l = 0; l < 4; ++l) v.col[l] = mul_add(r, l, v.col[l], C.v[l]);
         clamp_col(v.col, F255, F128);
         int32_t ci[4];
         for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(v.col[l], 0);
@@ -233,12 +234,13 @@ static void loop_spec(Vu1Ref* r, int mode) {
         vu_f pos4[4] = {v.pos[0], v.pos[1], v.pos[2], ONE};
         uint32_t face = set2_facing_0440(r, pos4);
         memcpy(v.pos, pos4, 12);
+        if (r->add) set5_lights(r, v.pos, v.nrm);
         vu_f R[3], s, lr[3], sp[3];
         spec_front(r, &v, R, &s);
         vu_f s4[3];
         stq_in(r, &P, &N, s4);
         screen(r, &v, s4, face, &vi5, &vi12);
-        for (int l = 0; l < 4; ++l) v.col[l] = vu_mul(v.col[l], C.v[l]);
+        for (int l = 0; l < 4; ++l) v.col[l] = mode == 1 ? mul_add(r, l, v.col[l], C.v[l]) : vu_mul(v.col[l], C.v[l]);   /* set 5 2-pass: add on pass 1 */
         const vu_f* m1008 = (const vu_f*)vu1_ref_qw(r, 1008);
         const vu_f* m970 = (const vu_f*)vu1_ref_qw(r, 970);
         vu_f c6[3];
@@ -248,7 +250,7 @@ static void loop_spec(Vu1Ref* r, int mode) {
             clamp_col(v.col, Ireg, F128);   /* first vertex: I from entry */
             spec_pow(r, R, lr, sp);
             for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], c6[l]);
-            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(vu_madd(vu_mul(sp[l], C.v[l]), v.col[l], ONE), F255);
+            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(spec_add(r, l, sp[l], C.v[l], v.col[l]), F255);
             Ireg = F255;
             for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(v.col[l], 0);
             st(r, o, v.stq, 14);
@@ -296,7 +298,7 @@ static void loop_spec(Vu1Ref* r, int mode) {
             e8[1] = vu_add(vu_mul(e8[1], VF(24)[3]), VF(24)[2]);
             for (int l = 0; l < 3; ++l) VF(8)[l] = vu_mul(e8[l], v.q);
             for (int l = 0; l < 3; ++l) sp[l] = vu_mul(vu_mul(sp[l], c6[l]), F128);
-            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(vu_add(v.col[l], sp[l]), F255);
+            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(env_add(r, l, v.col[l], sp[l]), F255);
             st(r, o2, VF(8), 15);
             for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(v.col[l], 0);
             st(r, o + 1, (vu_f*)ci, 15);

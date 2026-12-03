@@ -71,14 +71,39 @@ int vu1_ref_common(Vu1Ref* r, const char** variant) {
     return VU1REF_UNSUPPORTED;
 }
 
+/* Set 5 (s_aUcodeAddEnv*): set 2 with subroutine 0x05b0 (three point lights -> qw 1007) inserted,
+   so every program from 0x05b0 on sits 0x148 + 0x20 per program higher, and each adds qw 1007 to
+   its colour.  0x0000-0x05b0 (constants, the MSCNT header 0x0188, the facing subroutine 0x0440) are
+   byte for byte set 2's.  The MSCNT runs map onto the set-2 references (r->add); the entries
+   (MSCAL, which call 0x05b0) stay on the interpreter. */
+static const uint32_t k_set2_loops[12] = {0x05f0, 0x0920, 0x0da0, 0x1268, 0x17d0, 0x1ac8,
+                                          0x1f00, 0x2378, 0x2890, 0x2c28, 0x3098, 0x3550};
+static int set5_run(Vu1Ref* r, const char** variant) {
+    if (r->pc != 0x0188) return VU1REF_UNSUPPORTED;
+    const uint32_t loop5 = (r->regs.vi[15] & 0xffff) * 8u;
+    for (int k = 0; k < 12; ++k) {
+        if (k_set2_loops[k] + 0x148u + 0x20u * (uint32_t)k != loop5) continue;
+        r->regs.vi[15] = k_set2_loops[k] / 8;
+        r->add = 1;
+        const int rc = vu1_ref_set2(r, variant);
+        r->add = 0;
+        if ((r->regs.vi[15] & 0xffff) == k_set2_loops[k] / 8) r->regs.vi[15] = loop5 / 8;
+        if (rc != VU1REF_OK) r->regs.vi[15] = loop5 / 8;
+        return rc;
+    }
+    return VU1REF_UNSUPPORTED;
+}
+
 int vu1_ref_run(Vu1Ref* r, const char** variant) {
     r->nkick = 0;
     r->out_used = 0;
+    r->add = 0;
     if (variant) *variant = "?";
     if (vu1_ref_common(r, variant) == VU1REF_OK) return VU1REF_OK;
     switch (r->set) {
     case 0: return vu1_ref_set0(r, variant);
     case 2: return vu1_ref_set2(r, variant);
+    case 5: return set5_run(r, variant);
     default: return VU1REF_UNSUPPORTED;
     }
 }

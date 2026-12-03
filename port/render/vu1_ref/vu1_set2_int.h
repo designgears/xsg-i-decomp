@@ -17,11 +17,27 @@ static inline void st(Vu1Ref* r, uint32_t q, const vu_f* v, unsigned mask) {
 #define VI(n) (r->regs.vi[n])
 static const vu_f ONE = 0x3f800000u;
 static const vu_f F255 = 0x437f0000u, F128 = 0x43000000u;
+/* Set 5 (r->add): its programs are set 2's with an accumulator seeded from qw 1007 (the colour of
+   three point lights, which subroutine 0x05b0 computes per vertex, set5_lights) before the colour's
+   last product:
+   mulaw ACC, 1007, vf0w (= 1007 x 1.0), then madd / madda in place of mul / mula / add. */
+static inline vu_f addc(Vu1Ref* r, int l) { return vu_mul(((const vu_f*)vu1_ref_qw(r, 1007))[l], ONE); }
+/* x * c, or for set 5 addc + x * c */
+static inline vu_f mul_add(Vu1Ref* r, int l, vu_f x, vu_f c) { return r->add ? vu_madd(addc(r, l), x, c) : vu_mul(x, c); }
+/* x * c + y (spec), or for set 5 (addc + x * c) + y */
+static inline vu_f spec_add(Vu1Ref* r, int l, vu_f x, vu_f c, vu_f y) {
+    return r->add ? vu_madd(vu_madd(addc(r, l), x, c), y, ONE) : vu_madd(vu_mul(x, c), y, ONE);
+}
+/* y + x (env), or for set 5 (addc + x) + y */
+static inline vu_f env_add(Vu1Ref* r, int l, vu_f y, vu_f x) {
+    return r->add ? vu_madd(vu_madd(addc(r, l), x, ONE), y, ONE) : vu_add(y, x);
+}
 
 
 void set2_init_0050(Vu1Ref* r);                 /* entry constant loader (0x0050) */
 int set2_header_0188(Vu1Ref* r);                /* batch header; 0 = register batch (done) */
 uint32_t set2_facing_0440(Vu1Ref* r, vu_f pos[4]); /* mirror + facing word */
+void set5_lights(Vu1Ref* r, const vu_f pos[3], const vu_f nrm[3]); /* set 5 0x05b0 -> qw 1007 */
 void set2_skin(Vu1Ref* r, const Q4* P, const Q4* N, const Q4* B, const Q4* W, vu_f pos[4], vu_f nrm[4]);
 
 /* Per-file dispatch for the other loops; each returns VU1REF_UNSUPPORTED for a

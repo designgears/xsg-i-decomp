@@ -677,7 +677,8 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     if (gen != g_micro_gen) {
         gen = g_micro_gen;
         set = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u ? 0
-            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2 : -1;
+            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2
+            : (Crc(Vu1Micro(), 0x3d30, 0xffffffffu) ^ 0xffffffffu) == 0x5e8387beu ? 5 : -1;
     }
     if (set < 0) return false;
     xsgvu::SaveRegs(R->regs);
@@ -724,12 +725,19 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     const bool rdiff = std::memcmp(out.vf, R->regs.vf, sizeof out.vf) || std::memcmp(out.vi, R->regs.vi, sizeof out.vi);
     /* the references keep the microcode's temporaries only as far as later runs read them:
        registers are reported with a difference, not counted as one */
-    if ((kdiff || mdiff) && bad++ < 20) {
-        size_t at = 0;
-        while (at < std::min(ref.size(), got.size()) && ref[at] == got[at]) ++at;
-        xsg_logf("[vu1ref] set %d pc 0x%x loop 0x%x: kicks %s (%zu / %zu bytes, first at %zu), memory %s, regs %s\n", set, pc,
-                 (in.vi[15] & 0xffff) * 8, kdiff ? "differ" : "same", ref.size(), got.size(), at, mdiff ? "differs" : "same",
-                 rdiff ? "differ" : "same");
+    if (kdiff || mdiff) {
+        /* the first difference of each (set, entry, loop) is logged; the rest only counted */
+        static std::map<u64, u64> seen;
+        const u32 loop = (in.vi[15] & 0xffff) * 8;
+        const u64 key = u64(set) << 40 | u64(pc) << 20 | loop;
+        if (seen[key]++ == 0 && seen.size() <= 64) {
+            size_t at = 0;
+            while (at < std::min(ref.size(), got.size()) && ref[at] == got[at]) ++at;
+            xsg_logf("[vu1ref] set %d pc 0x%x loop 0x%x: kicks %s (%zu / %zu bytes, first at %zu), memory %s, regs %s\n", set, pc,
+                     loop, kdiff ? "differ" : "same", ref.size(), got.size(), at, mdiff ? "differs" : "same",
+                     rdiff ? "differ" : "same");
+        }
+        bad++;
     }
     if (n % 100000 == 0) xsg_logf("[vu1ref] checked %llu runs, %llu differ\n", n, bad);
     return true;
@@ -737,15 +745,21 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
 
 /* [debug] native_miss: the VU1 programs left to the interpreter while the native renderer is
    on (what it draws then reaches only the GS), counted by (pc, loop), logged every 600 frames. */
-void NativeMiss(u32 pc) {
+struct MissCount { u64 runs = 0, ns = 0, ref = 0; };
+MissCount* NativeMiss(u32 pc) {
     static const bool on = xsg_cfg("debug.native_miss") && std::atoi(xsg_cfg("debug.native_miss"));
-    if (!on) return;
-    static std::map<std::pair<u32, u64>, u64> runs;   // (microcode CRC, pc << 32 | loop)
+    if (!on) return nullptr;
+    static std::map<std::pair<u32, u64>, MissCount> runs;   // (set or microcode CRC, pc << 32 | loop)
     static u32 last = 0, gen = ~0u, crc = 0;
     static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
     if (gen != g_micro_gen) {
         gen = g_micro_gen;
         crc = Crc(Vu1Micro(), 0x4000, 0xffffffffu) ^ 0xffffffffu;
+        /* the set (port/docs/VU1_PROGRAMS.md §1), by the CRC of its own bytes: 0x500 + set number */
+        static const u32 sizes[7] = {0x2458, 0xf78, 0x3a68, 0x1a90, 0x2748, 0x3d30, 0xdc8};
+        static const u32 crcs[7] = {0x9dc1acd8u, 0xcc513879u, 0x9d68d149u, 0xb45013b1u, 0x57bd1d1du, 0x5e8387beu, 0x8eae30cbu};
+        for (int k = 0; k < 7; ++k)
+            if ((Crc(Vu1Micro(), sizes[k], 0xffffffffu) ^ 0xffffffffu) == crcs[k]) { crc = 0x500u + u32(k); break; }
         static std::set<u32> dumped;   // [debug] native_miss_dir: each microcode image once, to tell the sets apart
         const char* dir = xsg_cfg("debug.native_miss_dir");
         if (dir && *dir && dumped.insert(crc).second) {
@@ -754,20 +768,26 @@ void NativeMiss(u32 pc) {
             if (FILE* f = std::fopen(path, "wb")) { std::fwrite(Vu1Micro(), 1, 0x4000, f); std::fclose(f); }
         }
     }
-    xsgvu::SaveRegs(R->regs);
-    runs[{crc, u64(pc) << 32 | ((R->regs.vi[15] & 0xffff) * 8)}]++;
-    if (xsg_frame / 600 != last / 600 && !runs.empty()) {
-        std::vector<std::pair<std::pair<u32, u64>, u64>> v(runs.begin(), runs.end());
-        std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
-        char b[1024];
-        int n = std::snprintf(b, sizeof b, "[native] frame %u: VU1 runs left to the interpreter:", xsg_frame);
-        for (size_t i = 0; i < v.size() && i < 8 && n < int(sizeof b) - 40; ++i)
-            n += std::snprintf(b + n, sizeof b - n, " micro %08x pc %#x loop %#x x%llu;", v[i].first.first, u32(v[i].first.second >> 32),
-                               u32(v[i].first.second), (unsigned long long)v[i].second);
+    if (xsg_frame / 600 != last / 600 && !runs.empty()) {   // the last 600 frames, by time spent
+        std::vector<std::pair<std::pair<u32, u64>, MissCount>> v(runs.begin(), runs.end());
+        std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second.ns > b.second.ns; });
+        char b[1536];
+        int n = std::snprintf(b, sizeof b, "[native] frame %u: VU1 runs without a native form (ms in 600 frames):", xsg_frame);
+        for (size_t i = 0; i < v.size() && i < 12 && n < int(sizeof b) - 64; ++i) {
+            const u32 id = v[i].first.first;
+            const bool isset = id >= 0x500 && id < 0x507;
+            n += std::snprintf(b + n, sizeof b - n, " %s%x pc %#x loop %#x: %.0f ms x%llu%s;", isset ? "set " : "micro ", isset ? id - 0x500 : id,
+                               u32(v[i].first.second >> 32), u32(v[i].first.second), double(v[i].second.ns) * 1e-6,
+                               (unsigned long long)v[i].second.runs, v[i].second.ref ? " (ref)" : "");
+        }
         xsg_logf("%s\n", b);
         runs.clear();
     }
     last = xsg_frame;
+    xsgvu::SaveRegs(R->regs);
+    MissCount& m = runs[{crc, u64(pc) << 32 | ((R->regs.vi[15] & 0xffff) * 8)}];
+    m.runs++;
+    return &m;
 }
 
 /* A run no native path took, on its C reference (render/vu1_ref, bit-exact with the interpreter)
@@ -784,7 +804,8 @@ bool RefRun(u32 pc, u32 top, u32 itop) {
     if (gen != g_micro_gen) {   /* re-identify the microcode after every MPG */
         gen = g_micro_gen;
         set = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u ? 0
-            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2 : -1;
+            : (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u ? 2
+            : (Crc(Vu1Micro(), 0x3d30, 0xffffffffu) ^ 0xffffffffu) == 0x5e8387beu ? 5 : -1;
     }
     if (set < 0) return false;
     xsgvu::SaveRegs(R->regs);
@@ -815,7 +836,8 @@ void RunVu1(u32 pc) {
     if (!off && ref_check && RefCheck(pc, top, itop)) return;
     g_native_msgs = g_mode == Mode::Gpu && NativeOn();
     if (!off && (NativeStrip(pc, top, itop) || NativeSkin(pc, top, itop) || NativeSet0Lit(pc, top, itop))) return;
-    if (g_native_msgs) NativeMiss(pc);
+    MissCount* miss = g_native_msgs ? NativeMiss(pc) : nullptr;
+    const auto miss_t0 = miss ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point();
     /* [debug] native_screen = 0: no screen-space native batches.  The state programs (0x00-0x40:
        nop and the A+D flush kicks) draw nothing; everything else gets the window markers. */
     static const bool screen = !(xsg_cfg("debug.native_screen") && !std::atoi(xsg_cfg("debug.native_screen")));
@@ -823,7 +845,12 @@ void RunVu1(u32 pc) {
     if (win) xsggpu::Native(GPU_NATIVE_SCREEN_BEGIN, 0, nullptr, 0);
     /* only MSCNT runs (pc = the resume point): their loops end in the stop pair they resumed after, so
        the resume point stays; an MSCAL entry stops where its program does (the interpreter sets it) */
-    if (!off && !(pc == xsgvu::Resume() && pc > 0x40 && RefRun(pc, top, itop))) xsgvu::Run(pc, top, itop);
+    const bool by_ref = !off && pc == xsgvu::Resume() && pc > 0x40 && RefRun(pc, top, itop);
+    if (!off && !by_ref) xsgvu::Run(pc, top, itop);
+    if (miss) {
+        miss->ns += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - miss_t0).count());
+        miss->ref += by_ref;
+    }
     if (win) xsggpu::Native(GPU_NATIVE_SCREEN_END, 0, nullptr, 0);
 }
 

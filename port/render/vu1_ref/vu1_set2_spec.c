@@ -32,12 +32,13 @@ static vu_f erleng(const vu_f v[3]) {
 }
 
 /* Everything up to the specular power; vi5 is the ADC shift register. */
-static void spec_vertex(Vu1Ref* r, uint32_t i, uint32_t* vi5, vu_f Ixyz, SpecV* o) {
+static void spec_vertex(Vu1Ref* r, uint32_t i, uint32_t* vi5, vu_f Ixyz, SpecV* o, int add_main) {
     Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
     Q4 B = ld(r, VI(6) + i), W = ld(r, VI(7) + i);
     vu_f pos[4], nrm[4];
     set2_skin(r, &P, &N, &B, &W, pos, nrm);
     uint32_t face = set2_facing_0440(r, pos);
+    if (r->add) set5_lights(r, pos, nrm);
     Q4 m973 = ld(r, 973), m974 = ld(r, 974), m975 = ld(r, 975), eye = ld(r, 976), uv = ld(r, 972);
     vu_f v[3], ew[3];
     for (int l = 0; l < 3; ++l) v[l] = vu_sub(eye.v[l], pos[l]);
@@ -66,7 +67,7 @@ static void spec_vertex(Vu1Ref* r, uint32_t i, uint32_t* vi5, vu_f Ixyz, SpecV* 
     vu_f scr[3];
     for (int l = 0; l < 3; ++l) scr[l] = vu_mul(clip[l], q);
     for (int l = 0; l < 3; ++l) o->stq[l] = vu_mul(s4[l], q);
-    for (int l = 0; l < 4; ++l) col[l] = vu_mul(col[l], C.v[l]);
+    for (int l = 0; l < 4; ++l) col[l] = add_main ? mul_add(r, l, col[l], C.v[l]) : vu_mul(col[l], C.v[l]);   /* set 5 2-pass: add on pass 1 */
     for (int l = 0; l < 3; ++l) scr[l] = vu_madd(vu_mul(VF(27)[l], ONE), scr[l], VF(26)[l]);
     *vi5 = ((*vi5 | face | clipw) << 1) & 0xffff;
     for (int l = 0; l < 3; ++l) o->col[l] = vu_min(col[l], Ixyz);
@@ -119,7 +120,7 @@ static void spec_loop(Vu1Ref* r, int kind) {
     Q4 c970 = ld(r, 970), c1008 = ld(r, 1008);
     for (uint32_t i = 0; i < n; ++i) {
         SpecV v;
-        spec_vertex(r, i, &vi5, kind ? F255 : I, &v);
+        spec_vertex(r, i, &vi5, kind ? F255 : I, &v, kind == 1);
         vi12 &= vi5;
         I = F255;
         vu_f vf6[3];
@@ -129,7 +130,7 @@ static void spec_loop(Vu1Ref* r, int kind) {
             m3(r, 973, v.R, S);
             spec_power(r, S, sp);
             for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], vf6[l]);
-            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(vu_add(vu_mul(sp[l], v.C[l]), v.col[l]), F255);
+            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(r->add ? spec_add(r, l, sp[l], v.C[l], v.col[l]) : vu_add(vu_mul(sp[l], v.C[l]), v.col[l]), F255);
             st(r, o, v.stq, 14);
             store_ci(r, o + 1, v.col);
             st(r, o + 2, v.xyzf, 15);
@@ -171,7 +172,7 @@ static void spec_loop(Vu1Ref* r, int kind) {
             e[1] = vu_add(e[1], VF(24)[2]);
             for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], F128);
             for (int l = 0; l < 3; ++l) e[l] = vu_mul(e[l], v.q);
-            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(vu_add(v.col[l], sp[l]), F255);
+            for (int l = 0; l < 3; ++l) v.col[l] = vu_min(env_add(r, l, v.col[l], sp[l]), F255);
             st(r, o2, e, 15);
             store_ci(r, o + 1, v.col);
         }
