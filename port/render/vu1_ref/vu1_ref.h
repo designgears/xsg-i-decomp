@@ -32,6 +32,7 @@ typedef struct Vu1Ref {
     uint32_t top, itop;
     Vu1CapRegs regs;            /* register file at entry; updated by the run */
     uint8_t* memp;              /* NULL: `mem`; else run in place on this 16 KB (the port's fast path) */
+    int add;                    /* set by vu1_ref_run for set 5: the set-2 program plus qw 1007 added to the colour */
     uint8_t mem[VU1REF_MEM_QW * 16];  /* data memory; updated by the run */
     /* outputs */
     uint32_t nkick;

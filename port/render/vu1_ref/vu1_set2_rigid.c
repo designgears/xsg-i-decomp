@@ -48,7 +48,8 @@ typedef struct {
     uint32_t vi5;
 } RigidV;
 
-static void rigid_common(Vu1Ref* r, uint32_t i, RigidV* o, int spec) {
+static void rigid_common(Vu1Ref* r, uint32_t i, RigidV* o, int mode) {
+    const int spec = mode != 0;
     Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
     vu_f uv[4];
     memcpy(uv, vu1_ref_qw(r, 972), 16);
@@ -61,6 +62,7 @@ static void rigid_common(Vu1Ref* r, uint32_t i, RigidV* o, int spec) {
     vu_f pos[4], nrm[4];
     rigid_xform(r, i, pos, nrm);
     uint32_t face = set2_facing_0440(r, pos);
+    if (r->add) set5_lights(r, pos, nrm);
     vu_f L[4], e[3], p = 0, v5[4];
     if (spec) {
         vu_f eye[4];
@@ -97,7 +99,7 @@ static void rigid_common(Vu1Ref* r, uint32_t i, RigidV* o, int spec) {
     uint32_t clipw = vu1_ref_ilw(r, 999 + (cj ? 1 : 0), 3);
     for (int l = 0; l < 3; ++l) o->scr[l] = vu_mul(clip[l], q);
     for (int l = 0; l < 3; ++l) o->stq[l] = vu_mul(s4[l], q);
-    for (int l = 0; l < 4; ++l) o->col[l] = vu_mul(col[l], C.v[l]);
+    for (int l = 0; l < 4; ++l) o->col[l] = spec && mode != 2 ? vu_mul(col[l], C.v[l]) : mul_add(r, l, col[l], C.v[l]);   /* set 5 2-pass: add on pass 1 */
     for (int l = 0; l < 3; ++l) o->scr[l] = vu_madd(vu_mul(VF(27)[l], ONE), o->scr[l], VF(26)[l]);
     o->vi5 = ((VI(5) | face | clipw) << 1) & 0xffff;
     VI(5) = o->vi5;
@@ -163,7 +165,7 @@ static void rigid_loop(Vu1Ref* r, int mode) {
     vu_f I = r->regs.I;
     for (uint32_t i = 0; i < n; ++i, o += 3, o2 += 3) {
         RigidV v;
-        rigid_common(r, i, &v, mode != 0);
+        rigid_common(r, i, &v, mode);
         vi12 &= v.vi5;
         vu_f xyzf[4], col[4];
         int32_t ci[4];
@@ -188,7 +190,7 @@ static void rigid_loop(Vu1Ref* r, int mode) {
             lcol(r, S, sp);
             for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], v6[l]);
             Q4 C = ld(r, VI(4) + i);
-            for (int l = 0; l < 3; ++l) col[l] = vu_min(vu_add(vu_mul(sp[l], C.v[l]), col[l]), F255);
+            for (int l = 0; l < 3; ++l) col[l] = vu_min(r->add ? spec_add(r, l, sp[l], C.v[l], col[l]) : vu_add(vu_mul(sp[l], C.v[l]), col[l]), F255);
             for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(col[l], 0);
             st(r, o + 1, (vu_f*)ci, 15);
             continue;
@@ -259,7 +261,7 @@ static void rigid_loop(Vu1Ref* r, int mode) {
         e8[1] = vu_add(e8[1], VF(24)[2]);
         for (int l = 0; l < 3; ++l) sp[l] = vu_mul(sp[l], F128);
         for (int l = 0; l < 3; ++l) e8[l] = vu_mul(e8[l], r->regs.Q);
-        for (int l = 0; l < 3; ++l) col[l] = vu_min(vu_add(col[l], sp[l]), F255);
+        for (int l = 0; l < 3; ++l) col[l] = vu_min(env_add(r, l, col[l], sp[l]), F255);
         memcpy(VF(8), e8, 16);
         st(r, o2, e8, 15);
         for (int l = 0; l < 4; ++l) ci[l] = vu_ftoi(col[l], 0);
