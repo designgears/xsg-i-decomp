@@ -27,6 +27,9 @@ namespace xsgnative {
 
 bool Init(Vulkan::Device* dev);   // false: XSG_GPU_NATIVE is off
 bool On();
+/* xsg_gpu.cpp: the device's frame context is about to advance (begin_frame / next_frame_context).
+   Images RenderGpu reuses wait for 4 of these: their frame's fence has been waited for then. */
+void FrameAdvance();
 /* Live [renderer] native / native_scale (after a settings change). */
 void Apply(ParallelGS::GSInterface& gs);
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */

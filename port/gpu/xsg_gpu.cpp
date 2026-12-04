@@ -766,6 +766,7 @@ struct Renderer {
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return;
         const auto c0 = std::chrono::steady_clock::now();
         const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
+        xsgnative::FrameAdvance();   // begin_frame advances the frame context first, whatever it returns
         if (!wsi->begin_frame()) { acquire_skips++; return; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
         auto cmd = dev->request_command_buffer();
@@ -1109,7 +1110,7 @@ struct Renderer {
             WritePngOf(so, shot_path, 0, 0, false);
             shot_path.clear();
         }
-        if (!windowed) dev->next_frame_context();
+        if (!windowed) { xsgnative::FrameAdvance(); dev->next_frame_context(); }
         if (StreamWants()) Stream();
         vsyncs++;
         __atomic_store_n(&shm->vsyncs_done, uint32_t(vsyncs), __ATOMIC_RELEASE);
