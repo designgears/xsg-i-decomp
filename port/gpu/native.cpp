@@ -685,6 +685,34 @@ bool BlendOf(uint32_t A, uint32_t B, uint32_t D, VkBlendFactor* sf, VkBlendFacto
     return false;
 }
 
+/* Render targets reused across frames.  RenderGpu used to create its four attachments for every
+   pass of every frame; drivers give attachments dedicated allocations, and under Windows each one
+   is a kernel allocation of zeroed memory: at native scale 4 with SSAA that was hundreds of MB a
+   frame and most of the 5-9 ms "scene-Sx" + "shadow" record time on an RTX 4070 Ti (#4).  An image
+   goes back into use 4 frame-context advances after its last use: Granite has waited for that
+   frame's fence by then (3 frames in flight, 4 headless).  Advances paraLLEl-GS makes on its own
+   are not counted, which only delays reuse. */
+uint64_t g_frame_epoch = 8;
+struct PoolImage { Vulkan::ImageHandle img; uint64_t used; };
+std::map<std::tuple<uint32_t, uint32_t, VkFormat, VkImageUsageFlags>, std::vector<PoolImage>> g_rt_pool;
+Vulkan::ImageHandle PooledTarget(const Vulkan::ImageCreateInfo& ci) {
+    static const bool on = !(xsgcfg::CStr("debug.rt_pool") && *xsgcfg::CStr("debug.rt_pool") && !std::atoi(xsgcfg::CStr("debug.rt_pool")));
+    if (!on) return g_dev->create_image(ci);   // [debug] rt_pool = 0: a new image every pass (the old way)
+    auto& v = g_rt_pool[{ci.width, ci.height, ci.format, ci.usage}];
+    for (PoolImage& p : v)
+        if (g_frame_epoch >= p.used + 4) { p.used = g_frame_epoch; return p.img; }
+    if (v.size() >= 16) return g_dev->create_image(ci);   // frames recorded with no advance (minimized): not kept
+    v.push_back({g_dev->create_image(ci), g_frame_epoch});
+    return v.back().img;
+}
+void TrimPool() {   // sizes not used for a while (a resolution change) give their memory back
+    for (auto it = g_rt_pool.begin(); it != g_rt_pool.end();) {
+        auto& v = it->second;
+        v.erase(std::remove_if(v.begin(), v.end(), [](const PoolImage& p) { return g_frame_epoch > p.used + 240; }), v.end());
+        it = v.empty() ? g_rt_pool.erase(it) : std::next(it);
+    }
+}
+
 GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*>& list, const Region& rg, int scale,
                     unsigned* odd_blend_out) {
     GpuTarget t;
@@ -695,19 +723,19 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     auto ci = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R8G8B8A8_UNORM);
     ci.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.color = dev.create_image(ci);
+    t.color = PooledTarget(ci);
     auto di = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_D32_SFLOAT);
     di.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     di.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.depth = dev.create_image(di);
+    t.depth = PooledTarget(di);
     auto mi = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16G16_SFLOAT);
     mi.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     mi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.mv = dev.create_image(mi);
+    t.mv = PooledTarget(mi);
     auto ii = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16_UNORM);
     ii.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     ii.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.id = dev.create_image(ii);
+    t.id = PooledTarget(ii);
     cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                        VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -2443,6 +2471,10 @@ void ParallelRows(uint32_t h, const std::function<void(uint32_t, uint32_t)>& fn)
     fn(0, std::min(h, step));
     std::unique_lock<std::mutex> lk(pool.m);
     pool.done.wait(lk, [&] { return pool.left == 0; });
+}
+
+void FrameAdvance() {
+    if (++g_frame_epoch % 120 == 0) TrimPool();
 }
 
 }  // namespace xsgnative
