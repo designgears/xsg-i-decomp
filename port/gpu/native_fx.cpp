@@ -59,16 +59,43 @@ std::unique_ptr<Vulkan::Context> g_own_ctx;
 std::unique_ptr<Vulkan::Device> g_own_dev;
 std::unique_ptr<ParallelGS::GSInterface> g_own;   // the ownership GS (own device)
 bool g_own_on = true;
-/* Bytes that grow without zero-filling: the ownership stream is appended a qword at a time. */
-template <class T>
-struct NoInit : std::allocator<T> {
-    template <class U> struct rebind { using other = NoInit<U>; };
-    NoInit() = default;
-    template <class U> NoInit(const NoInit<U>&) {}
-    template <class U> void construct(U* p) { ::new (static_cast<void*>(p)) U; }
-    template <class U, class... A> void construct(U* p, A&&... a) { ::new (static_cast<void*>(p)) U(std::forward<A>(a)...); }
+/* Bytes that grow without zero-filling: the ownership stream is appended a qword at a time, so the
+   append is a bounds test and a copy (std::vector::resize for 16 bytes was ~4 % of the thread). */
+class Bytes {
+public:
+    Bytes() = default;
+    Bytes(Bytes&& o) noexcept : p_(o.p_), n_(o.n_), cap_(o.cap_) { o.p_ = nullptr; o.n_ = o.cap_ = 0; }
+    Bytes& operator=(Bytes&& o) noexcept { if (this != &o) { std::free(p_); p_ = o.p_; n_ = o.n_; cap_ = o.cap_; o.p_ = nullptr; o.n_ = o.cap_ = 0; } return *this; }
+    Bytes(const Bytes&) = delete;
+    Bytes& operator=(const Bytes&) = delete;
+    ~Bytes() { std::free(p_); }
+    size_t size() const { return n_; }
+    size_t capacity() const { return cap_; }
+    bool empty() const { return !n_; }
+    uint8_t* data() { return p_; }
+    const uint8_t* data() const { return p_; }
+    void clear() { n_ = 0; }
+    void swap(Bytes& o) { std::swap(p_, o.p_); std::swap(n_, o.n_); std::swap(cap_, o.cap_); }
+    void reserve(size_t c) {
+        if (c <= cap_) return;
+        void* q = std::realloc(p_, c);
+        if (!q) std::abort();
+        p_ = static_cast<uint8_t*>(q);
+        cap_ = c;
+    }
+    void resize(size_t n) {
+        if (n > cap_) reserve(std::max(n, cap_ * 2 + 4096));
+        n_ = n;
+    }
+    void append(const void* src, size_t len) {
+        if (n_ + len > cap_) reserve(std::max(n_ + len, cap_ * 2 + 4096));
+        std::memcpy(p_ + n_, src, len);
+        n_ += len;
+    }
+private:
+    uint8_t* p_ = nullptr;
+    size_t n_ = 0, cap_ = 0;
 };
-using Bytes = std::vector<uint8_t, NoInit<uint8_t>>;
 Bytes g_obuf;                                       // pending ownership-GS data of the current message
 uint32_t g_frame;                                  // vsync interval being drawn
 std::vector<uint32_t> g_trace;
@@ -744,9 +771,7 @@ void OwnAd(uint32_t reg, uint64_t v) {
     std::memcpy(q + 16, &v, 8);
     const uint64_t a = reg;
     std::memcpy(q + 24, &a, 8);
-    const size_t o = g_obuf.size();
-    g_obuf.resize(o + 32);
-    std::memcpy(g_obuf.data() + o, q, 32);
+    g_obuf.append(q, 32);
 }
 /* The ownership GS runs on its own thread: it has its own Vulkan device, and
    nothing on the main thread waits for it except the owner-plane reads
@@ -1130,9 +1155,7 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
         if (p.left && p.flg >= 2 && (!pre || pre_image)) {
             const uint32_t nq = std::min<uint32_t>(p.left, (len - i) / 16);
             if (nq > 1 && (!pre || pre_image(ctx, data + i, nq) == nq)) {
-                const size_t o = g_obuf.size();
-                g_obuf.resize(o + size_t(nq) * 16);
-                std::memcpy(g_obuf.data() + o, data + i, size_t(nq) * 16);
+                g_obuf.append(data + i, size_t(nq) * 16);
                 p.left -= nq;
                 i += (nq - 1) * 16;
                 if (!p.left && p.eop && path == 1 && g_in_native) { g_in_native = false; g_restore_after = true; }
@@ -1157,11 +1180,7 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
             OwnFlush(path);
             Snapshot(gs);
         }
-        {
-            const size_t o = g_obuf.size();
-            g_obuf.resize(o + 16);   // (no zero fill: Bytes)
-            std::memcpy(g_obuf.data() + o, oq, 16);
-        }
+        g_obuf.append(oq, 16);
         if (g_copy_req) {
             g_copy_req = false;
             gs.gif_transfer(path, data + start, i + 16 - start);   // through the copy
@@ -1285,12 +1304,12 @@ bool OwnerPlane(const Surface& sf, std::vector<uint32_t>& out) {
     out.resize(base + size_t(sf.w) * sf.h);
     uint32_t* o = out.data() + base;
     xsgnative::ParallelRows(sf.h, [&](uint32_t y0, uint32_t y1) {
+        const uint32_t ma = m & mask, mb = m2 & mask;
         for (uint32_t y = y0; y < y1; ++y) {
-            const xsggs::Row row(sf.fbp, sf.fbw, y, sf.psm);
-            for (uint32_t x = 0; x < sf.w; ++x) {
-                const uint32_t c = xsggs::Pixel(v + row(x), sf.psm) & mask;
-                o[size_t(y) * sf.w + x] = c == (m & mask) || c == (m2 & mask);
-            }
+            uint32_t* r = o + size_t(y) * sf.w;
+            xsggs::ReadRow(v, sf.fbp, sf.fbw, y, sf.psm, 0, sf.w, r);
+            if (c16) for (uint32_t x = 0; x < sf.w; ++x) r[x] = xsggs::FromRaw(r[x], sf.psm);
+            for (uint32_t x = 0; x < sf.w; ++x) { const uint32_t c = r[x] & mask; r[x] = c == ma || c == mb; }
         }
     });
     // only recent ones (the composite runs 3 frames behind the draws, a 30 fps frame one more): when the game stops drawing
@@ -1870,12 +1889,14 @@ void OverlayColour(const Surface& sf, std::vector<uint32_t>& gs) {
     const uint32_t zpsm = 0x30 | (sf.zpsm & 0xf);
     if (uy1 <= uy0) return;
     xsgnative::ParallelRows(uint32_t(uy1 - uy0), [&](uint32_t r0, uint32_t r1) {
+    uint32_t crow[2048], zraw[2048];
     for (int y = uy0 + int(r0); y < uy0 + int(r1); ++y) {
-        const xsggs::Row row(sf.fbp, sf.fbw, uint32_t(y), sf.psm), zrow(sf.zbp, sf.fbw, uint32_t(y), zpsm);
+        xsggs::ReadRow(v, sf.fbp, sf.fbw, uint32_t(y), sf.psm, uint32_t(ux0), uint32_t(ux1), crow);
+        if (zplane) xsggs::ReadRow(v, sf.zbp, sf.fbw, uint32_t(y), zpsm, uint32_t(ux0), uint32_t(ux1), zraw);
         for (int x = ux0; x < ux1; ++x) {
             const size_t i = size_t(y) * sf.w + x;
             if (!mark[i]) continue;
-            const uint32_t c = xsggs::Pixel(v + row(uint32_t(x)), sf.psm);
+            const uint32_t c = xsggs::FromRaw(crow[x - ux0], sf.psm);
             // Colour: not where a GS-kept blend lies (veto: the main GS's colour) nor over native
             // content (the composite's).  Depth: everywhere in the boxes -- the main GS's Z holds
             // what the deferred draws themselves wrote, and the ownership GS drew everything else
@@ -1889,15 +1910,7 @@ void OverlayColour(const Surface& sf, std::vector<uint32_t>& gs) {
             // draw failed its own Z test against it (menu text: each glyph is drawn with Z
             // one above its shadow, GREATER; the glyph failed and the 1x text showed through,
             // dark under the replayed shadows)
-            if (zplane) {
-                const uint8_t* p = v + zrow(uint32_t(x));
-                uint32_t z = uint32_t(p[0]) | uint32_t(p[1]) << 8;
-                if (zpsm != 0x32 && zpsm != 0x3a) {
-                    z |= uint32_t(p[2]) << 16;
-                    if (zpsm == 0x30) z |= uint32_t(p[3]) << 24;
-                }
-                gs[n + i] = z;
-            }
+            if (zplane) gs[n + i] = xsggs::ZFromRaw(zraw[x - ux0], zpsm);
         }
     }
     });

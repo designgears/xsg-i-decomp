@@ -1101,17 +1101,12 @@ void DecodeGs(const uint8_t* vram, const Region& rg, std::vector<uint32_t>& out)
     ParallelRows(rg.h, [&](uint32_t y0, uint32_t y1) {
         const uint32_t zpsm = 0x30 | (rg.zpsm & 0xf);
         for (uint32_t y = y0; y < y1; ++y) {
-            const xsggs::Row fr(rg.fbp, rg.fbw, y, rg.fpsm), zr(rg.zbp, rg.fbw, y, zpsm);
-            for (uint32_t x = 0; x < rg.w; ++x) {
-                o[size_t(y) * rg.w + x] = xsggs::Pixel(vram + fr(x), rg.fpsm);
-                const uint8_t* p = vram + zr(x);
-                uint32_t z = uint32_t(p[0]) | uint32_t(p[1]) << 8;
-                if (zpsm != 0x32 && zpsm != 0x3a) {
-                    z |= uint32_t(p[2]) << 16;
-                    if (zpsm == 0x30) z |= uint32_t(p[3]) << 24;
-                }
-                o[n + size_t(y) * rg.w + x] = z;
-            }
+            uint32_t* c = o + size_t(y) * rg.w;
+            uint32_t* z = o + n + size_t(y) * rg.w;
+            xsggs::ReadRow(vram, rg.fbp, rg.fbw, y, rg.fpsm, 0, rg.w, c);
+            if (rg.fpsm != 0x00) for (uint32_t x = 0; x < rg.w; ++x) c[x] = xsggs::FromRaw(c[x], rg.fpsm);
+            xsggs::ReadRow(vram, rg.zbp, rg.fbw, y, zpsm, 0, rg.w, z);
+            if (zpsm == 0x31) for (uint32_t x = 0; x < rg.w; ++x) z[x] &= 0xffffff;
         }
     });
 }
