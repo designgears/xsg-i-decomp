@@ -377,6 +377,22 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
             }
             static std::map<std::tuple<uint64_t, uint64_t, uint64_t>, std::shared_ptr<Tex>> cache;
             if (cache.size() > 256) cache.clear();
+            // The same texture as the last primitive's, nothing uploaded since and the same CLUT: its
+            // decode again.  (Hashing the texture's pages for every primitive -- up to 128 page lookups
+            // and a map search each -- made 700 M PageHash calls in the Elsa cutscenes, ~4 % of the thread.)
+            struct Last { uint64_t tex0 = ~0ull, texa = 0, clut = 0; uint32_t up = 0; std::shared_ptr<Tex> t; };
+            static Last last;
+            {
+                const bool idx = ((tex0 >> 20) & 63) >= 0x13;
+                const uint64_t ch = idx ? xsgnative::ClutHash() : 0;
+                if (last.t && last.tex0 == tex0 && last.texa == g.reg[0x3b] && last.up == xsgnative::UploadGen() && last.clut == ch &&
+                    !cache.empty()) {
+                    t = last.t;
+                } else {
+                    last.tex0 = tex0; last.texa = g.reg[0x3b]; last.up = xsgnative::UploadGen(); last.clut = ch; last.t.reset();
+                }
+            }
+            if (!t) {
             // the texture's content (its pages' hashes; the game re-uploads the same effect
             // textures every frame, so neither the mirror's nor the pages' upload generation
             // keeps a decode), and the CLUT buffer for indexed formats
@@ -392,6 +408,8 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
                 it = cache.emplace(key, nt).first;
             }
             t = it->second;
+            last.t = t;
+            }
             p.kind[2] = 1;
         }
     }
