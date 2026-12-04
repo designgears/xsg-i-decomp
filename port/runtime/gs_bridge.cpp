@@ -1040,7 +1040,12 @@ u32 VifBulk(const u8* p, u32 words) {
     }
     if (vif.kind == 2) {
         u8* m = Vu1Micro();
-        for (u32 i = 0; i < n; ++i) { std::memcpy(m + (vif.addr & 0x3ffc), p + 4 * i, 4); vif.addr += 4; }
+        for (u32 i = 0; i < n;) {   // whole runs up to the end of micro memory (the game swaps sets several times a frame)
+            const u32 at = vif.addr & 0x3ffc, k = std::min(n - i, (0x4000 - at) / 4);
+            std::memcpy(m + at, p + 4 * i, size_t(k) * 4);
+            vif.addr += k * 4;
+            i += k;
+        }
         vif.want -= n;
         return n;
     }
@@ -1049,8 +1054,31 @@ u32 VifBulk(const u8* p, u32 words) {
     const u32 bytes = n * 4;
     u32 k = std::min(vif.upk_acc_n, bytes / elem);
     if (!k) return 0;
-    const bool v4_32_plain = vif.upk_vn == 3 && vif.upk_vl == 0 && vif.mode == 0 && !((vif.code >> 28) & 1);
+    const bool plain = vif.mode == 0 && !((vif.code >> 28) & 1);   // no row/col arithmetic, no write mask
+    const bool v4_32_plain = vif.upk_vn == 3 && vif.upk_vl == 0 && plain;
     const u8* q = p;
+    /* The other plain formats (S/V2/V3/V4 of 32, 16 or 8 bits; not V4-5): the element decoded here with the
+       format tests outside the loop, as UnpackElement does it (missing components 0, S_* broadcast). */
+    if (plain && !v4_32_plain && !(vif.upk_vn == 3 && vif.upk_vl == 3) && vif.upk_vl <= 2) {
+        const u32 vn = vif.upk_vn, vl = vif.upk_vl, ncomp = vn + 1;
+        const bool usn = vif.upk_usn;
+        u8* const data = Vu1Data();
+        for (u32 e = 0; e < k; ++e, q += elem) {
+            u32 out[4] = {0, 0, 0, 0};
+            if (vl == 0) std::memcpy(out, q, ncomp * 4);
+            else if (vl == 1)
+                for (u32 c = 0; c < ncomp; ++c) {
+                    const u32 v = u32(q[c * 2]) | u32(q[c * 2 + 1]) << 8;
+                    out[c] = usn ? v : u32(std::int32_t(std::int16_t(v)));
+                }
+            else
+                for (u32 c = 0; c < ncomp; ++c) out[c] = usn ? u32(q[c]) : u32(std::int32_t(std::int8_t(q[c])));
+            if (vn == 0) out[1] = out[2] = out[3] = out[0];
+            std::memcpy(data + (vif.addr & 0x3ff0), out, 16);
+            vif.addr += 16;
+            if (vif.cl < vif.wl) {} else if (++vif.cycle == vif.wl) { vif.cycle = 0; vif.addr += (vif.cl - vif.wl) * 16; }
+        }
+    } else
     for (u32 e = 0; e < k; ++e, q += elem) {
         if (v4_32_plain) {
             std::memcpy(Vu1Data() + (vif.addr & 0x3ff0), q, 16);
