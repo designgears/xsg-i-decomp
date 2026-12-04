@@ -503,7 +503,12 @@ struct Renderer {
         o.super_sampled_textures = ss > 1 && xsgcfg::GetBool("renderer.ssaa_textures");
         hires = ss >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
         if (!gs.init(dev, o)) { Log("GSInterface::init failed"); return false; }
-        xsgnative::Init(dev);
+        xsgnative::Init(dev);   // also reads gpu_prof (xsgprof::Init)
+        if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)
+            DebugMode dm = {};
+            dm.timestamps = true;
+            gs.set_debug_mode(dm);
+        }
         InitMenu();
         InitCrt();
         xsgglyph::Init();
@@ -1134,6 +1139,23 @@ struct Renderer {
                 600.0 / s, gif_bytes / s / 1e6, (unsigned long long)presents, (unsigned long long)native_presents, worst_ms,
                 worst_at, slow_frames, (unsigned long long)repeats, (unsigned long long)behind_skips,
                 (unsigned long long)acquire_skips, (unsigned long long)slow_present_skips, xsgaudio::Underruns());
+            if (xsgprof::g_on) {   // GPU time of the GS emulation (paraLLEl-GS) per vsync, by stage
+                static const char* names[] = {"sync-host-vram", "copy-vram", "palette", "tex-upload", "setup",
+                                              "binning", "shading", "readback", "vsync"};
+                static double prev[int(TimestampType::Count)];
+                char b[512];
+                int n = std::snprintf(b, sizeof b, "[prof] GS on the GPU per vsync:");
+                double tot = 0;
+                for (int i = 0; i < int(TimestampType::Count); ++i) {
+                    const double t = gs.get_accumulated_timestamps(TimestampType(i));
+                    const double d = (t - prev[i]) * 1000.0 / 600.0;
+                    prev[i] = t;
+                    tot += d;
+                    n += std::snprintf(b + n, sizeof b - n, " %s %.2f", names[i], d);
+                }
+                std::snprintf(b + n, sizeof b - n, "; total %.2f ms", tot);
+                Log("%s", b);
+            }
             worst_ms = 0;
             slow_frames = 0;
             t0 = std::chrono::steady_clock::now();
