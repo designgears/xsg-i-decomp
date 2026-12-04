@@ -106,12 +106,21 @@ int xsg_data_fill(void)
         char sum[65];
         xsg_sha256_hex(img, len, sum);
         if (len != ff->size || strcmp(sum, ff->sha256)) {
-            xsg_logf("[data] %s: %u bytes, sha256 %s; expected %u bytes, sha256 %s "
-                     "(another release or a bad dump of the disc)\n",
-                     ff->name, len, sum, ff->size, ff->sha256);
-            free(img);
-            ok = 0;
-            break;
+            /* [game] modified_disc = 1: a patched image (a fan translation, an undub) whose program
+               files keep the US layout (same size) still fills from them: the data runs sit at the
+               same offsets.  The rebuilt code itself is the US release's either way. */
+            const char *mod = xsg_cfg("game.modified_disc");
+            const int allow = mod && atoi(mod) && len == ff->size;
+            xsg_logf("[data] %s: %u bytes, sha256 %s; expected %u bytes, sha256 %s (%s)\n",
+                     ff->name, len, sum, ff->size, ff->sha256,
+                     allow ? "modified_disc = 1: used as is" :
+                     len == ff->size ? "a patched image (try [game] modified_disc = 1) or a bad dump" :
+                                       "another release, or patched with a different size: not usable");
+            if (!allow) {
+                free(img);
+                ok = 0;
+                break;
+            }
         }
         for (const struct xsg_fill_tab *t = xsg_fill_tabs; t->tab; t++) {
             if (t->file != fi)
