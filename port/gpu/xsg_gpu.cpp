@@ -1379,10 +1379,15 @@ int main(int argc, char** argv) {
     Futex(&shm->ready, FUTEX_WAKE, INT32_MAX, nullptr);
 
     const uint32_t mask = XSG_GPU_RING - 1;
-    uint32_t rpos = shm->rpos;
+    uint32_t rpos = shm->rpos, rpos_pub = rpos;
     for (;;) {
         uint32_t wpos = __atomic_load_n(&shm->wpos, __ATOMIC_ACQUIRE);
         if (wpos == rpos) {
+            if (rpos_pub != rpos) {   // everything read: say so before sleeping
+                rpos_pub = rpos;
+                __atomic_store_n(&shm->rpos, rpos, __ATOMIC_SEQ_CST);
+                if (__atomic_load_n(&shm->rpos_waiting, __ATOMIC_SEQ_CST)) Futex(&shm->rpos, FUTEX_WAKE, 1, nullptr);
+            }
             // Empty: announce, re-check, sleep (100 ms timeout so a dead game is noticed).
             __atomic_store_n(&shm->wpos_waiting, 1u, __ATOMIC_SEQ_CST);
             wpos = __atomic_load_n(&shm->wpos, __ATOMIC_SEQ_CST);
@@ -1479,7 +1484,14 @@ int main(int argc, char** argv) {
                               (unsigned long long)r.vsyncs, ms);
         }
         rpos += adv;
-        __atomic_store_n(&shm->rpos, rpos, __ATOMIC_SEQ_CST);
-        if (__atomic_load_n(&shm->rpos_waiting, __ATOMIC_SEQ_CST)) Futex(&shm->rpos, FUTEX_WAKE, 1, nullptr);
+        /* The read position is published (a locked store, then the waiter check) once per 64 KB of
+           GIF / native-batch messages, and at once after anything else and before sleeping on an
+           empty ring: per message it was ~2 % of this thread.  The game only reads it to wait for
+           room in the 64 MB ring and for its backlog figure. */
+        if ((h.type != GPU_MSG_GIF && h.type != GPU_MSG_NATIVE) || rpos - rpos_pub >= (64u << 10)) {
+            rpos_pub = rpos;
+            __atomic_store_n(&shm->rpos, rpos, __ATOMIC_SEQ_CST);
+            if (__atomic_load_n(&shm->rpos_waiting, __ATOMIC_SEQ_CST)) Futex(&shm->rpos, FUTEX_WAKE, 1, nullptr);
+        }
     }
 }

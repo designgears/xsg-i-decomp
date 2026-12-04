@@ -282,8 +282,18 @@ void ClutLoad(uint64_t tex0) {
             g_cbuf.slot[b] = uint16_t(raw);
         }
     }
-    uint64_t h = 1469598103934665603ull;
-    for (int i = 0; i < 512; ++i) h = (h ^ g_cbuf.slot[i]) * 1099511628211ull;
+    // 1 KB of CLUT as 128 qwords in four independent lanes (one FNV chain over 512 entries was
+    // latency-bound: ~2 % of the thread in scenes that switch palettes per batch)
+    uint64_t l[4] = {1469598103934665603ull, 0x9e3779b97f4a7c15ull, 0xc2b2ae3d27d4eb4full, 0x165667b19e3779f9ull};
+    for (int i = 0; i < 128; i += 4)
+        for (int k = 0; k < 4; ++k) {
+            uint64_t v;
+            std::memcpy(&v, reinterpret_cast<const uint8_t*>(g_cbuf.slot) + size_t(i + k) * 8, 8);
+            l[k] = (l[k] ^ v) * 1099511628211ull;
+            l[k] ^= l[k] >> 31;
+        }
+    uint64_t h = 0;
+    for (int k = 0; k < 4; ++k) h = (h ^ (l[k] + (h << 6) + (h >> 2))) * 0x100000001b3ull;
     g_cbuf.hash = h | 1;
 }
 
