@@ -37,6 +37,7 @@ struct Path {
     uint32_t left = 0, nreg = 0, idx = 0, flg = 0;
     uint64_t regs = 0;
     bool skip = false;   // a tag with nothing for this parser (no log: no A+D)
+    uint32_t admask = 0; // no log, PACKED: which register slots are A+D
 } g_path[4];
 uint64_t g_bitbltbuf, g_trxpos, g_trxreg;
 uint64_t g_prim, g_tex0[2], g_uv, g_texa;
@@ -234,11 +235,32 @@ void Feed(uint32_t path, const uint8_t* data, uint32_t len, std::vector<uint8_t>
             /* Without the log only A+D writes (the transfer registers) matter: a REGLIST
                tag cannot reach them, a PACKED one only through an A+D slot. */
             p.skip = false;
+            p.admask = 0;
             if (!g_log && p.flg < 2) {
-                bool ad = false;
-                for (uint32_t k = 0; k < p.nreg && !ad; ++k) ad = p.flg == 0 && ((p.regs >> (4 * k)) & 15) == 0xe;
-                p.skip = !ad;
+                if (p.flg == 0)
+                    for (uint32_t k = 0; k < p.nreg; ++k) p.admask |= uint32_t(((p.regs >> (4 * k)) & 15) == 0xe) << k;
+                p.skip = !p.admask;
             }
+            continue;
+        }
+        if (p.admask && p.flg == 0) {
+            /* PACKED with A+D slots, no log: only an A+D write to the transfer registers (0x50-0x53)
+               matters; the other slots are passed over without reading them (effect sprites carry
+               an A+D or two per sprite, and decoding every slot was ~4 % of the thread). */
+            const uint32_t n = std::min<uint32_t>(p.left, (len - i) / 16);
+            uint32_t idx = p.idx;
+            for (uint32_t k = 0; k < n; ++k) {
+                if (p.admask >> idx & 1) {
+                    uint64_t l2, h2;
+                    std::memcpy(&h2, data + i + size_t(k) * 16 + 8, 8);
+                    const uint32_t a = uint32_t(h2 & 0xff);
+                    if (a >= 0x50 && a <= 0x53) { std::memcpy(&l2, data + i + size_t(k) * 16, 8); SetReg(a, l2); }
+                }
+                if (++idx == p.nreg) idx = 0;
+            }
+            p.idx = idx;
+            p.left -= n;
+            i += (n - 1) * 16;
             continue;
         }
         if (p.skip) {   // its whole body at once
