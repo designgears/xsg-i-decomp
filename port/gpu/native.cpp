@@ -1338,7 +1338,12 @@ void Live(ParallelGS::GSInterface& gs) {
     bool good = true;
     if (post == xsgfx::Post::Unsupported) {
         static std::string last_why;
-        const bool hold = g_hold_img && g_last_vsync - good_vsync < 180;
+        /* Holding stands in for a transition that rewrites the frame (a transfer into it, a
+           battle's opening); for any other effect the native scene is still being drawn, and a
+           held frame froze the picture while the game went on (ev2490, 1.2 s, #3): bridge a few
+           vsyncs, then draw the scene without the effect. */
+        const uint32_t max_hold = std::strstr(why, "transfer into the frame") ? 180 : 6;
+        const bool hold = g_hold_img && g_last_vsync - good_vsync < max_hold;
         if (last_why != why) {
             Log("vsync %u: post effect not replayable (%s; started by %s): %s", g_last_vsync, why,
                 xsgfx::PostTrigger(fbp), hold ? "holding the last frame" : "drawn without it");
