@@ -17,6 +17,21 @@ pack anything that looks like game data (`*.iso`, `*.bin`, `*.img`, `*.7z`,
 The one exception is `uncensored/3039C_un.pss` (below), which you add yourself; a
 package with it is not for publishing.
 
+## Patched images (fan translations, undubs)
+
+The port checks the program files it copies data from (`SLUS_204.69`, the `OV*.OVL`
+overlays, `IOP/SSD.IRX`, `IOP/RSSD.IRX`) against the US release's sha256 and stops if
+one differs; the log names the file. Everything else on the image (scripts, text and
+texture archives, movies, audio) is read as it is, so a translation that changes only
+those works with no setting.
+
+A fan translation distributed as a whole patched image usually also patches the program
+files. If it keeps their size (text patched in place), `[game] modified_disc = 1` uses them
+anyway: the data the port copies sits at the same offsets, so translated tables and menu
+text come along. The rebuilt code itself is still the US release's, so code changes a
+patch makes (a new font routine, variable-width text) do not carry over. A program file
+of a different size is still refused.
+
 ## The uncensored 3039C scene
 
 `[game] uncensored` (Settings → Game → Uncensored 3039C, MENU.md) plays `3039C_un.pss` in
