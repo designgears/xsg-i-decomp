@@ -218,6 +218,10 @@ void SetController(int family) { g_family = family; }
 void SetGs(ParallelGS::GSInterface* gs) { g_gs = gs; }
 
 void Feed(uint32_t path, const uint8_t* data, uint32_t len, std::vector<uint8_t>& inject) {
+    /* Only the log ([debug] glyph_log: the sprite catalogue) uses what this parser tracks: nothing is
+       injected any more (Done) and the upload dump is off.  Without it the stream was still parsed,
+       and every uploaded texture byte copied into the capture buffer: ~4 % of xsg-gpu's main thread. */
+    if (!g_log) return;
     Path& p = g_path[path & 3];
     for (uint32_t i = 0; i + 16 <= len; i += 16) {
         uint64_t lo, hi;
