@@ -341,6 +341,8 @@ int NativeOn() {   /* live: re-read after each settings.ini reload */
     return on;
 }
 
+static int RunRef(Vu1Ref* R) { return vu1_ref_run(R, nullptr); }
+
 bool NativeStrip(u32 pc, u32 top, u32 itop) {
     if ((pc & 0x3ff8) != 0x170) return false;
     static const u8 sig[16] = {0x7c, 0x13, 0xe2, 0x81, 0x03, 0x01, 0x40, 0x00,
@@ -390,7 +392,7 @@ bool NativeStrip(u32 pc, u32 top, u32 itop) {
         R->top = top;
         R->itop = itop;
         const unsigned csr = vu_ref_fpu_enter();
-        const int rc = vu1_ref_run(R, nullptr);
+        const int rc = RunRef(R);
         vu_ref_fpu_leave(csr);
         if (rc != VU1REF_OK) {   /* cannot happen for loop 0x0c18 */
             xsg_logf("[native] set-0 reference refused pc 0x%x\n", pc);
@@ -491,7 +493,7 @@ bool NativeSkin(u32 pc, u32 top, u32 itop) {
     R->top = top;
     R->itop = itop;
     const unsigned csr = vu_ref_fpu_enter();
-    const int rc = vu1_ref_run(R, nullptr);
+    const int rc = RunRef(R);
     vu_ref_fpu_leave(csr);
     if (rc != VU1REF_OK) {
         xsg_logf("[native] set-2 reference refused pc 0x%x loop 0x%x\n", pc, loop);
@@ -598,7 +600,7 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
     R->top = top;
     R->itop = itop;
     const unsigned csr = vu_ref_fpu_enter();
-    const int rc = vu1_ref_run(R, nullptr);
+    const int rc = RunRef(R);
     vu_ref_fpu_leave(csr);
     if (rc != VU1REF_OK) {
         xsg_logf("[native] set-0 lit reference refused pc 0x%x loop 0x%x\n", pc, loop);
@@ -736,7 +738,7 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     R->top = top;
     R->itop = itop;
     const unsigned csr = vu_ref_fpu_enter();
-    const int rc = vu1_ref_run(R, nullptr);
+    const int rc = RunRef(R);
     vu_ref_fpu_leave(csr);
     if (rc != VU1REF_OK) return false;
     std::vector<u8> ref;
@@ -859,7 +861,7 @@ bool RefRun(u32 pc, u32 top, u32 itop) {
     R->top = top;
     R->itop = itop;
     const unsigned csr = vu_ref_fpu_enter();
-    const int rc = vu1_ref_run(R, nullptr);
+    const int rc = RunRef(R);
     vu_ref_fpu_leave(csr);
     if (rc != VU1REF_OK) return false;   // refused before touching memory: the interpreter runs it
     xsgvu::LoadRegs(R->regs);
