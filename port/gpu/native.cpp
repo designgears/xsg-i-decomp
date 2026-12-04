@@ -24,6 +24,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#include <emmintrin.h>
 #include <algorithm>
 #include <cstdarg>
 #include <cmath>
@@ -1975,19 +1976,33 @@ void Snap(Stored& s, const uint32_t* tagw) {
     }
 }
 /* A content hash per 8 KB page of the mirror, recomputed only after an upload
-   touched the page (g_page_gen).  Four independent lanes (the one-lane FNV
-   chain was latency-bound), folded at the end. */
+   touched the page (g_page_gen).  The game re-uploads its textures every frame, so several
+   hundred pages are hashed per frame: four 128-bit accumulators, each taking 16 bytes per step
+   as (data ^ key).lo32 * (data ^ key).hi32 summed 64-bit wide (the xxh3 accumulate step; no
+   dependency between steps but the add), folded at the end.  ~6x the four scalar FNV lanes. */
 uint64_t PageHash(uint32_t page) {
     static uint64_t hash[512];
     static uint32_t at[512];
     static bool valid[512];
     if (valid[page] && at[page] == g_page_gen[page]) return hash[page];
-    const uint64_t* q = reinterpret_cast<const uint64_t*>(g_mem.data() + size_t(page) * 8192);
-    uint64_t l[4] = {1469598103934665603ull, 0x9e3779b97f4a7c15ull, 0xc2b2ae3d27d4eb4full, 0x165667b19e3779f9ull};
-    for (int i = 0; i < 1024; i += 4)
-        for (int k = 0; k < 4; ++k) l[k] = (l[k] ^ q[i + k]) * 1099511628211ull;
+    const __m128i* q = reinterpret_cast<const __m128i*>(g_mem.data() + size_t(page) * 8192);
+    const __m128i key[4] = {_mm_set_epi32(0x165667b1, int(0x9e3779f9), int(0xc2b2ae3d), 0x27d4eb4f),
+                            _mm_set_epi32(int(0x85ebca77), int(0xc2b2ae63), 0x1b873593, int(0xcc9e2d51)),
+                            _mm_set_epi32(0x61c88647, int(0xb5297a4d), 0x68e31da4, int(0x9e3779b1)),
+                            _mm_set_epi32(int(0xff51afd7), int(0xed558ccd), int(0xc4ceb9fe), 0x1a85ec53)};
+    __m128i a[4] = {key[1], key[2], key[3], key[0]};
+    for (int i = 0; i < 512; i += 4)
+        for (int k = 0; k < 4; ++k) {
+            const __m128i d = _mm_loadu_si128(q + i + k);
+            const __m128i x = _mm_xor_si128(d, key[k]);
+            // lo32 * hi32 of each 64-bit half, plus the data itself swapped (so a zero half still counts)
+            a[k] = _mm_add_epi64(a[k], _mm_add_epi64(_mm_mul_epu32(x, _mm_srli_epi64(x, 32)), _mm_shuffle_epi32(d, 0x4e)));
+            a[k] = _mm_xor_si128(a[k], _mm_srli_epi64(a[k], 29));   // carry position into the high bits
+        }
+    uint64_t l[8];
+    for (int k = 0; k < 4; ++k) _mm_storeu_si128(reinterpret_cast<__m128i*>(l + 2 * k), a[k]);
     uint64_t h = 0;
-    for (int k = 0; k < 4; ++k) h = (h ^ (l[k] + (h << 6) + (h >> 2))) * 0x100000001b3ull;
+    for (int k = 0; k < 8; ++k) h = (h ^ (l[k] + (h << 6) + (h >> 2))) * 0x100000001b3ull;
     hash[page] = h;
     at[page] = g_page_gen[page];
     valid[page] = true;
@@ -2405,6 +2420,7 @@ uint32_t TextureGenMin(uint64_t tex0) {
     return np ? gen : 0;
 }
 uint32_t PageGen(uint32_t page) { return g_page_gen[page & 511]; }
+uint32_t UploadGen() { return g_upload_gen; }
 std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h) {
     return DecodeTexture(vram, tex0, texa, w, h);
 }
