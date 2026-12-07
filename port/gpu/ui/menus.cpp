@@ -176,7 +176,7 @@ bool MenuWantsSettings() {
     int windows = 0;
     for (uint32_t i = 0; i < g_snap->nops; ++i) {
         if (g_snap->op[i].type == GPU_KG_PAUSE) return true;
-        if (g_snap->op[i].type == GPU_KG_WINDOW && g_snap->op[i].b && g_snap->op[i].dw >= 100) windows++;
+        if (g_snap->op[i].type == GPU_KG_WINDOW && g_snap->op[i].b == 1 && g_snap->op[i].dw >= 100) windows++;
     }
     return windows >= 2;   // a full menu screen (not a lone choice box)
 }
@@ -229,11 +229,12 @@ bool SkipActive() {
 void SkipDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float gh) {
     using namespace xsgmenu;
     const uint32_t st = PointerSkip();
-    // always there while the scene can be skipped: dimmed when idle, full after input or while held
-    // (eased over 0.2 s); gone at once after a skip (SkipActive)
+    // for 3 s when the scene starts and after any input, or while held (in over 0.2 s, out over
+    // 0.6 s): the scene is not covered while it plays (#8); gone at once after a skip (SkipActive)
     float& vis = g_skip_vis;
-    const float target = ((st & 0x200) || (st & 0xff)) ? 1.0f : 0.5f;
-    vis += std::clamp(target - vis, -ImGui::GetIO().DeltaTime / 0.2f, ImGui::GetIO().DeltaTime / 0.2f);
+    const float target = ((st & 0x200) || (st & 0xff)) ? 1.0f : 0.0f;
+    const float dt = ImGui::GetIO().DeltaTime;
+    vis += std::clamp(target - vis, -dt / 0.6f, dt / 0.2f);
     if (vis <= 0.0f) return;
     LayoutBegin(gx, gy, gw, gh);
     const float k = LayoutK(), kx = LayoutKx();
@@ -336,7 +337,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
     std::vector<int> fitBottom(m.nops, 0);
     for (uint32_t i = 0; i < m.nops; ++i) {
         const GpuUiKgOp& w = m.op[i];
-        if (w.type != GPU_KG_WINDOW || !w.b || w.dh < 80) continue;
+        if (w.type != GPU_KG_WINDOW || w.b != 1 || w.dh < 80) continue;
         int bottom = 0, items = 0;
         for (uint32_t j = 0; j < m.nops; ++j) {
             const GpuUiKgOp& c = m.op[j];
@@ -362,13 +363,13 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
     int helpZ = 0;
     for (uint32_t i = 0; i < m.nops; ++i) {
         const GpuUiKgOp& w = m.op[i];
-        if (w.type == GPU_KG_WINDOW && w.b && w.y > 330 && w.dw >= 400 && float(w.y) < helpTop) helpTop = float(w.y), helpZ = w.a;
+        if (w.type == GPU_KG_WINDOW && w.b == 1 && w.y > 330 && w.dw >= 400 && float(w.y) < helpTop) helpTop = float(w.y), helpZ = w.a;
     }
     // title windows (top left, one line): as wide as their title plus padding
     std::vector<int> fitRight(m.nops, 0);
     for (uint32_t i = 0; i < m.nops; ++i) {
         const GpuUiKgOp& w = m.op[i];
-        if (w.type != GPU_KG_WINDOW || !w.b || w.y > 24 || w.dh > 40 || w.dw < 120) continue;
+        if (w.type != GPU_KG_WINDOW || w.b != 1 || w.y > 24 || w.dh > 40 || w.dw < 120) continue;
         float right = 0;
         for (uint32_t j = 0; j < m.nops; ++j) {
             const GpuUiKgOp& c = m.op[j];
@@ -392,6 +393,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
     // the GS clipped at the screen edge (windows wait off-screen for their slide-in)
     // anchors: each op follows the smallest window containing it (or its own extent)
     std::vector<int> anchors(m.nops, kCentre);
+    std::vector<char> bare(m.nops, 0);   // in a frameless window (b = 2: a cutscene's subtitle lines)
     for (uint32_t i = 0; i < m.nops; ++i) {
         const GpuUiKgOp& o = m.op[i];
         const float ow = o.type == GPU_KG_TEXT || o.type == GPU_KG_TAG || o.type == GPU_KG_NUMBER ? 60.0f : float(std::max<int>(o.dw, 1));
@@ -402,6 +404,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
                 if (w.type != GPU_KG_WINDOW || o.x < w.x - 2 || o.x > w.x + w.dw || o.y < w.y - 18 || o.y > w.y + w.dh) continue;
                 if (w.dw * w.dh < area) area = w.dw * w.dh, best = int(j);
             }
+        bare[i] = best >= 0 && m.op[best].b == 2;
         anchors[i] = best >= 0 ? AnchorFor(float(m.op[best].x), float(m.op[best].x + m.op[best].dw))
                                : AnchorFor(float(o.x), float(o.x) + ow);
         if (best < 0 && o.type != GPU_KG_WINDOW) anchors[i] = 100 + int(i);   // loose: clustered below
@@ -448,7 +451,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
             bool cut = false;
             for (uint32_t j = 0; j < m.nops && helpTop < 1e8f && !cut && o2.a <= helpZ; ++j) {   // the help bar's own content stays
                 const GpuUiKgOp& w = m.op[j];
-                if (w.type != GPU_KG_WINDOW || !w.b || w.y + w.dh <= helpTop - 4 || w.dw >= 400) continue;
+                if (w.type != GPU_KG_WINDOW || w.b != 1 || w.y + w.dh <= helpTop - 4 || w.dw >= 400) continue;
                 // the window itself, anything inside it, and its header (tag / ribbon) just above it
                 if (o2.x >= w.x - 4 && o2.x <= w.x + w.dw && o2.y >= w.y - 20 && o2.y <= w.y + w.dh) cut = true;
             }
@@ -467,6 +470,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
         const float x = float(o.x), y = float(o.y);
         switch (o.type) {
         case GPU_KG_WINDOW: {
+            if (o.b == 2) break;   // frameless (the game's mask draws nothing): only its text shows
             AnimState& an = Anim(Key(o, ord[size_t(it.order)]), 0, 6);
             const float t = FadeIn(an, 6.5f) * tw;
             const float dy = Spring(an, 0, 0, 15.0f).y;
@@ -643,7 +647,7 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
                     const float mx = x + o.dw * 0.5f, my = y + o.dh * 0.5f;
                     for (uint32_t j = 0; j < m.nops; ++j) {
                         const GpuUiKgOp& w = m.op[j];
-                        if (w.type != GPU_KG_WINDOW || !w.b || mx < w.x - 4 || mx > w.x + w.dw || my < w.y || my > w.y + w.dh) continue;
+                        if (w.type != GPU_KG_WINDOW || w.b != 1 || mx < w.x - 4 || mx > w.x + w.dw || my < w.y || my > w.y + w.dh) continue;
                         if (w.dw * w.dh < area) area = w.dw * w.dh, best = int(j);
                     }
                     (void)best;   // the game's own place: snapping outside misplaced cursors (two windows, sliding)
@@ -747,6 +751,8 @@ void MenuDraw(ImDrawList* dl, ImFont* font, float gx, float gy, float gw, float 
                 // as tall as the original; narrower only when it would run well past the game's width
                 if (widest > float(o.dw) * kx * 1.08f) fs *= std::max(0.6f, float(o.dw) * kx * 1.08f / widest);
             }
+            // bare subtitles sit on the scene: the halo twice (as CaptionDraw), the text drawn over it
+            for (int pass = bare[size_t(it.order)] ? 0 : 1; pass < 2; ++pass)
             DrawText(dl, tfont, s, o.u, P(x, y + 2), fs, 24.0f * k, tw, [&](int slot, ImVec2 at, float h) -> float {
                 for (uint32_t j = 0; j < m.nops; ++j) {
                     const GpuUiKgOp& ic = m.op[j];

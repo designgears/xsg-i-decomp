@@ -343,7 +343,7 @@ enum {
        ART: b = texture-set key (GPU_MSG_UI_TEX); RECT: rgba left, b right colour;
        NUMBER: b = value, u = digits, v = flags (0xF style, 0x10 right-aligned);
        TAG / TEXT: b = pool offset, u = length; TAG v... (TAG: w = right-aligned) */
-    GPU_KG_WINDOW = 11,  /* a window: (x, y, dw, dh), rgba; b = 1 with its fill, 0 the frame only */
+    GPU_KG_WINDOW = 11,  /* a window: (x, y, dw, dh), rgba; b = 1 with its fill, 0 the frame only, 2 none (text on the scene) */
     GPU_KG_TAG = 12,     /* the bitmap title letters (ASCII) */
     GPU_KG_CIRCLE = 13,  /* (x, y), radius dw, rgba centre, b rim colour */
     GPU_KG_PAUSE = 14,   /* the pause screen (game_pause_disp.c): the rebuilt title */
