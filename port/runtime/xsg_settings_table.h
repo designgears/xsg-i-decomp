@@ -54,6 +54,7 @@ XSG_SETTING("renderer.lighting", "XSG_GPU_LIGHTING", "ps2", "ps2|perpixel", 1, "
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off.")
 XSG_SETTING("renderer.shadow_angle", "XSG_GPU_SHADOW_ANGLE", "40", "0..85", 1, "Shadow light lean from the game's overhead light (degrees).")
 XSG_SETTING("renderer.shadow_azimuth", "XSG_GPU_SHADOW_AZIMUTH", "135", "0..359", 1, "Shadow light direction around the vertical (degrees, world space): one sun for the whole scene.")
+XSG_SETTING("renderer.vulkan_overlays", 0, "0", "0|1", 0, "1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw.")
 XSG_SETTING("renderer.gpu", "XSG_GPU_DEVICE", "", 0, 0, "Vulkan GPU index (blank: the discrete one); the log lists them.")
 XSG_SETTING("renderer.ssaa", "XSG_GPU_SSAA", "1", "1|2|4|8|16", 1, "paraLLEl-GS super-sampling.")
 XSG_SETTING("renderer.ssaa_textures", "XSG_GPU_SSAA_TEX", "0", "0|1", 1, "Super-sampled textures (SSAA >= 2).")
