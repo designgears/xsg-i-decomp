@@ -1346,14 +1346,26 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     // Widescreen: a sprite over the whole width under a full-width scissor (fade, flash, the
     // defocus blur's frame reads) is stretched across the side bands.  A frame read keeps its
     // texel-per-pixel mapping (its UVs are extended, and read the bands of the copy);
-    // other textures are stretched.  Everything else stays in the centre (its scissor).
+    // other textures are stretched.  A depth-tested triangle under a full-width scissor is part of
+    // the 3D scene (translucent screens, glass, glows): its scissor opens onto the side bands, where
+    // the game (culling widened) still sends what lies there; it used to end at the 4:3 edge (#3).
+    // Everything else stays in the centre (its scissor).
     static std::vector<GpuPrim> wide;
     const GpuPrim* prims = pf.prims.data();
     if (mx) {
         wide = pf.prims;
         const float m = float(mx), fw = float(w);
         for (GpuPrim& p : wide) {
-            if (p.kind[0] != 6 || p.sc[0] > 0 || p.sc[2] < int(w) - 1) continue;
+            if (p.sc[0] > 0 || p.sc[2] < int(w) - 1) continue;
+            if (p.kind[0] == 3) {
+                const uint32_t test = p.st[3];   // TEST: ZTE, and ZTST not ALWAYS
+                if (Bits(test, 16, 1) && Bits(test, 17, 2) != 1) {
+                    p.sc[0] = -int(mx);
+                    p.sc[2] = int(w + mx) - 1;
+                }
+                continue;
+            }
+            if (p.kind[0] != 6) continue;
             const int l = p.xy[0][0] <= p.xy[1][0] ? 0 : 1, r = 1 - l;
             if (p.xy[l][0] > 0.0f || p.xy[r][0] < fw - 1.0f) continue;   // (games draw to 511 as often as to 512)
             const float x0 = p.xy[l][0], x1 = p.xy[r][0];
