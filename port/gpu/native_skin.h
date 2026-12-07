@@ -43,8 +43,12 @@ int Variant(uint32_t loop);
 std::shared_ptr<const Draw> Message(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len);
 /* Bind for the shadow map: as Bind (pass 0), with the object -> clip matrix and
    screen transform replaced (the light's). */
+/* Shadow pass: as Bind with the light's matrix.  The draw's uniform block goes to `ubo` (one
+   buffer for the pass, at `off`, sizeof the block returned through *size) instead of a constant
+   allocation per draw. */
 uint32_t BindShadow(Vulkan::CommandBuffer& cmd, const Draw& d, const float m[4][4], const float scale[4],
-                    const float offset[4]);
+                    const float offset[4], const Vulkan::Buffer& ubo, uint8_t* map, VkDeviceSize off);
+size_t ShadowUboSize();
 /* The scene's key light for screen-space shadows: the brightest of a character
    batch's three directional lights, as a homogeneous clip-space direction (the
    object -> clip matrix applied to its object-space direction, which is the same

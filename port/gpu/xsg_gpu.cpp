@@ -1313,7 +1313,6 @@ int main(int argc, char** argv) {
        (issue #3).  Keep the loader from loading it: by name (loaders from 1.3.234 on; unless the
        player set their own filter), and through the disable_environment variables its manifests
        declare (any loader; the 64-bit and 32-bit manifests name different ones). */
-    if (!std::getenv("VK_LOADER_LAYERS_DISABLE")) _putenv("VK_LOADER_LAYERS_DISABLE=*bandicam*");
     _putenv("VK_LAYER_bandicam_helper_DEBUG_1=1");
     _putenv("DISABLE_VK_LAYER_bandicam_helper_1=1");
     /* The game (gpu_client.cpp) passes its file mapping as an inherited handle value in argv[1]
@@ -1368,6 +1367,27 @@ int main(int argc, char** argv) {
         setenv("GRANITE_VULKAN_DEVICE_INDEX", g, 1);
 #endif
         Log("[renderer] gpu = %s", g);
+    }
+    /* Implicit Vulkan layers that screen recorders, game launchers and overlays install load into
+       every Vulkan app and wrap every call this renderer makes (thousands of draws a frame).  On
+       Khrone90's PC (#4: XSplit, GOG Galaxy and Steam layers installed) recording a present took
+       2.3 ms against 0.1 ms here, and the scene 4-6 ms against 1.4.  The loader (1.3.234 on) skips
+       layers by name pattern; the NVIDIA / AMD / Intel driver layers stay.  [renderer]
+       vulkan_overlays = 1 keeps them (an overlay or capture tool you want); a VK_LOADER_LAYERS_DISABLE
+       of your own wins.  Bandicam's layer is always kept out (it crashed this app at start, #3). */
+    if (!std::getenv("VK_LOADER_LAYERS_DISABLE")) {
+        std::string dis = "*bandicam*";
+        if (!xsgcfg::GetBool("renderer.vulkan_overlays"))
+            dis += ",*steam_overlay*,*steam_fossilize*,*Galaxy*,*galaxy*,*XSPLIT*,*xsplit*,*obs*,*OBS*,*RTSS*,*rtss*,"
+                   "*overwolf*,*Overwolf*,*discord*,*Discord*,*fraps*,*Fraps*,*Mirillis*,*EOS_overlay*,*eos_overlay*,"
+                   "*twitch*,*nvidia_share*,*reshade*,*ReShade*,*MSIAfterburner*,*rivatuner*";
+#ifdef _WIN32
+        _putenv_s("VK_LOADER_LAYERS_DISABLE", dis.c_str());
+#else
+        setenv("VK_LOADER_LAYERS_DISABLE", dis.c_str(), 1);
+#endif
+        Log("[renderer] Vulkan layers from overlays and capture tools %s",
+            xsgcfg::GetBool("renderer.vulkan_overlays") ? "allowed (vulkan_overlays = 1)" : "disabled (vulkan_overlays = 0)");
     }
     static Renderer r;
     if (!r.Init()) {

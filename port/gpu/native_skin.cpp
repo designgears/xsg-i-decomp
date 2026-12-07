@@ -457,8 +457,10 @@ uint32_t Bind(Vulkan::CommandBuffer& cmd, const Draw& d, int pass) {
     return ni;
 }
 
+size_t ShadowUboSize() { return sizeof(SkinUbo); }
+
 uint32_t BindShadow(Vulkan::CommandBuffer& cmd, const Draw& d, const float m[4][4], const float scale[4],
-                    const float offset[4]) {
+                    const float offset[4], const Vulkan::Buffer& ubo, uint8_t* map, VkDeviceSize off) {
     const uint32_t n = Bind(cmd, d, 0);
     if (!n) return 0;
     SkinUbo u;
@@ -468,8 +470,8 @@ uint32_t BindShadow(Vulkan::CommandBuffer& cmd, const Draw& d, const float m[4][
     std::memcpy(u.offset, offset, 16);
     u.cfg[3] &= ~(2 | 4 | 8);   // no mirror (folded into m), no motion history
     u.cfg[2] = 0;
-    void* p = cmd.allocate_constant_data(0, 2, sizeof u);
-    std::memcpy(p, &u, sizeof u);
+    std::memcpy(map + off, &u, sizeof u);   // built on the stack, one copy into the write-combined buffer
+    cmd.set_uniform_buffer(0, 2, ubo, off, sizeof u);
     return n;
 }
 

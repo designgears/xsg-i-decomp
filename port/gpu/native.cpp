@@ -768,6 +768,17 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
     const Vulkan::BufferHandle ubuf = dev.create_buffer(ubi);
     uint8_t* const umap = static_cast<uint8_t*>(dev.map_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
     VkDeviceSize uoff = 0;
+    // The shadow pass's skinned draws: their uniform blocks likewise (was a constant allocation per draw).
+    Vulkan::BufferHandle sbuf;
+    uint8_t* smap = nullptr;
+    VkDeviceSize soff = 0;
+    const VkDeviceSize sstride = (xsgskin::ShadowUboSize() + ualign - 1) & ~(ualign - 1);
+    if (g_shadow_mode.on) {
+        Vulkan::BufferCreateInfo sbi = ubi;
+        sbi.size = std::max<size_t>(1, list.size()) * sstride;
+        sbuf = dev.create_buffer(sbi);
+        smap = static_cast<uint8_t*>(dev.map_host_buffer(*sbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+    }
     // The set-0 strips' vertices likewise: one buffer for the pass, bound per draw at an offset
     // (allocate_vertex_data per draw was ~12 % of RenderGpu in the busy Woglinde rooms, #3).
     size_t vbytes = 0;
@@ -830,7 +841,12 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
             Mul4(w, g_shadow_mode.lvp, sh_m);
         }
         if (s->skin) {   // set 2: native_skin.vert, indexed triangle list
-            n = shadow ? xsgskin::BindShadow(*cmd, *s->skin, sh_m, sh_scale, sh_offset) : xsgskin::Bind(*cmd, *s->skin, s->pass);
+            if (shadow) {
+                n = smap ? xsgskin::BindShadow(*cmd, *s->skin, sh_m, sh_scale, sh_offset, *sbuf, smap, soff) : 0;
+                soff += sstride;
+            } else {
+                n = xsgskin::Bind(*cmd, *s->skin, s->pass);
+            }
             if (!n) continue;
         } else {
             cmd->set_program(g_prog);
@@ -947,6 +963,7 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
         else cmd->draw(n);
     }
     if (umap) dev.unmap_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    if (smap) dev.unmap_host_buffer(*sbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
     if (vbuf && vmap) dev.unmap_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
     cmd->end_render_pass();
     cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
