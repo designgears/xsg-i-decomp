@@ -1432,7 +1432,11 @@ void TWIN_drawScene2(TComponent *component)
         extern int xsg_ui_rebuilt(void);
         extern int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b);
         if (xsg_ui_rebuilt()) {
-            xsg_ui_mop(11, x, y, *(short *)(w + 0xC), *(short *)(w + 0xE), 0xFFFFF0, 0x80806040u, 1);
+            /* the frame is a mask (EW type 10); most cutscenes blend it as (Cs - Cs) * FIX + Cd,
+               which draws nothing: bare subtitles over the scene (b = 2), no panel (#8) */
+            const unsigned blend = *(unsigned *)(a + 0x10);
+            const int shown = (*(unsigned short *)a & 0x4000) && (blend & 3) != ((blend >> 2) & 3);
+            xsg_ui_mop(11, x, y, *(short *)(w + 0xC), *(short *)(w + 0xE), 0xFFFFF0, 0x80806040u, shown ? 1 : 2);
             *(unsigned short *)a &= 0xBFFF;
             *(unsigned short *)*(char **)(w + 0xD0) &= 0xBFFF;
         }

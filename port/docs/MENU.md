@@ -359,7 +359,8 @@ game patches in VRAM are not covered by that fallback.
 
 Also captured: every `xglFontPrint` / `xglFontPrintDirect` string (results, subtitles, game over,
 boot messages; direct prints join the positioned print before them), choice menus (twsys
-TMENU), scene captions (TWIN_drawScene2), the pause screen, the title choices, and the battle
+TMENU), scene captions (TWIN_drawScene2: a panel only when the game's frame mask draws something;
+most cutscenes' is invisible, and their lines show as bare subtitles as on the PS2), the pause screen, the title choices, and the battle
 HUD's sprite parts (portraits, radar, turn order, boost gauge: capture channels 2-3, with
 per-texture snapshots so art whose VRAM is reused later in the frame stays right).
 
