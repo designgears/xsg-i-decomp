@@ -65,6 +65,9 @@ void Init(Vulkan::Device* dev, void* win, GpuSettings* shared, const Host& host)
 void Frame(uint32_t vsync, const Stats& s);
 /* This frame has something to draw (menu open, fading, or an overlay). */
 bool Visible();
+/* A hash of what this frame draws (0: nothing): the same value as the last frame's means the
+   UI looks the same, so a repeated game image need not be presented again. */
+uint64_t UiHash();
 /* Inside a render pass on the target Frame() laid out for. */
 void Draw(Vulkan::CommandBuffer& cmd, uint32_t w, uint32_t h);
 bool IsOpen();
