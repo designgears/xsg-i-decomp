@@ -19,6 +19,7 @@ backdrop, and the Rajdhani font (OFL). Code: `port/gpu/menu/`. Licences:
 | change a row | Enter / Space / click (next value), Left / Right (step) | A (Nintendo layout: the right button), D-pad left/right |
 | clear a binding cell | Delete / Backspace | X (left face button) |
 | performance overlay | F10: off → fps → full | |
+| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`); not when Tab is bound in `[keyboard]` | |
 | fullscreen | F11 (also a row) | |
 
 While the menu is open the game keeps running, but its pad is neutral: xsg-gpu publishes
@@ -190,6 +191,8 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | The characters' frame-reading soft-edge pass replayed at native resolution (sharp characters); 0 leaves it on the GS (blocky 1x pixels on characters, but the soft contact shadows under some of them). |
 | `[renderer] hires_scanout` | `0` | 0, 1 | live | `XSG_GPU_HIRES` | High-resolution scanout (SSAA >= 4). |
 | `[game] fps_limit` | `60` | 60, 30, 120, uncapped | live | `XSG_FAST` | Vblank rate = game speed; uncapped replaces XSG_FAST=1. |
+| `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | | Fast-forward (Tab): the FPS limit times this. |
+| `[game] turbo_toggle` | `0` | 0, 1 | live | | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
 | `[game] uncensored` | `0` | 0, 1 | live | — | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss (PACKAGING.md). |
 | `[game] uncensored_subs` | `1` | 0, 1 | live | — | English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles). |
@@ -383,6 +386,14 @@ Capture mode: the key guide runs its own code unchanged while its drawing helper
 xsg-gpu redraws the record, so every game rule (unavailable moves, help modes, A.G.W.S. tables)
 stays the game's. Button icons are drawn by position for `[gamepad] layout`: Xbox letters,
 PlayStation shapes, or Nintendo letters (□ west, △ north, ○ east, × south).
+
+## Fast-forward (Tab)
+
+Tab multiplies the vblank rate by `[game] turbo_speed` (the game's logic, animation and script
+waits all run per vblank, so everything speeds up together); a "▶▶ x3" badge shows in the top-left
+corner. The sound driver keeps real time: music plays at normal speed and a voice line can be cut
+short by the next one. With `turbo_toggle = 1` a press switches it on and off; otherwise it lasts
+while Tab is held. Binding Tab in `[keyboard]` gives the key to the game instead.
 
 ## Performance overlay (F10)
 

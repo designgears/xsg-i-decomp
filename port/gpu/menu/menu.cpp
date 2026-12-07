@@ -244,11 +244,20 @@ void SetOpen(bool open) {
 }
 
 /* ------------------------------------------------------------- settings -> game */
+/* Fast-forward (Tab, #6 / #8): the game's vblank period divided by [game] turbo_speed while held
+   (or toggled on).  The game's logic, animation and script waits all run on vblanks, so everything
+   speeds up together; the sound driver keeps real time. */
+bool g_turbo = false;
 uint32_t FrameUs() {
     std::string v = xsgcfg::Get("game.fps_limit");
     if (v == "uncapped") return 0;
     int fps = std::atoi(v.c_str());
     if (fps <= 0) return XSG_GPU_FRAME_US_KEEP;
+    if (g_turbo) {   // a multiple of the FPS limit
+        const std::string t = xsgcfg::Get("game.turbo_speed");
+        if (t == "uncapped") return 0;
+        fps *= std::max(2, std::atoi(t.c_str()));
+    }
     return uint32_t(1000000 / fps);   // 60 -> 16666 (kernel.c maps it to its default 16666667 ns)
 }
 
@@ -603,6 +612,12 @@ void TabGame(float scale) {
     opt_choice("game.fps_limit", "FPS limit", kFps,
                "The game's vblank rate. The game logic runs per vblank, so this is also the game speed: 60 is normal, "
                "uncapped runs as fast as the PC allows (fast-forward). Applied live by the game process.");
+    static const char* kTurbo[] = {"2x", "3x", "4x", "8x", "Uncapped"};
+    opt_choice("game.turbo_speed", "Fast-forward speed", kTurbo,
+               "Tab fast-forwards: the FPS limit times this while it is held. Uncapped runs as fast as the PC allows. "
+               "Music and voices keep normal speed, so a voice line can be cut short.");
+    opt_toggle("game.turbo_toggle", "Tab toggles fast-forward", "On: Tab switches fast-forward on and off. Off: only while "
+               "Tab is held.");
     opt_group("MOVIES");
     opt_toggle("game.movies", "Play movies", "The FMV cutscenes. Off skips them.");
     if (!xsgcfg::GetBool("game.movies")) opt_disable_next("Movies are off.");
@@ -869,6 +884,26 @@ void Percentiles(float* avg, float* low1, float* low01, float* maxms) {
     *low1 = low(0.01);
     *low01 = low(0.001);
     *maxms = v[0];
+}
+
+/* Fast-forward badge, top left: two arrows and the speed. */
+void TurboDraw(float scale) {
+    const std::string t = xsgcfg::Get("game.turbo_speed");
+    char txt[24];
+    std::snprintf(txt, sizeof txt, t == "uncapped" ? "MAX" : "x%d", std::max(2, std::atoi(t.c_str())));
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImVec2 ts = ImGui::CalcTextSize(txt);
+    const float pad = 7 * scale, aw = ts.y * 0.55f, gap = 4 * scale;
+    const ImVec2 a(14 * scale, 14 * scale), b(a.x + pad * 2 + aw * 2 + gap + ts.x + 2 * gap, a.y + ts.y + pad * 2);
+    dl->AddRectFilled(a, b, IM_COL32(14, 13, 44, 190));
+    dl->AddRect(a, b, IM_COL32(150, 180, 235, 120));
+    DrawBrackets(dl, a, b, col::kCyan, 6 * scale, 1.5f * scale);
+    const float y0 = a.y + pad, y1 = y0 + ts.y;
+    for (int i = 0; i < 2; ++i) {
+        const float x = a.x + pad + i * aw;
+        dl->AddTriangleFilled(ImVec2(x, y0 + ts.y * 0.15f), ImVec2(x + aw, (y0 + y1) * 0.5f), ImVec2(x, y1 - ts.y * 0.15f), col::kCyan);
+    }
+    dl->AddText(ImVec2(a.x + pad + aw * 2 + gap * 2, y0), col::kText, txt);
 }
 
 void OverlayDraw(float scale) {
@@ -1505,6 +1540,17 @@ bool Event(const SDL_Event& ev) {
             if (!bound) { SetOpen(true); return true; }
             return false;
         }
+        if (sc == SDL_SCANCODE_TAB && !g_open) {
+            bool bound = false;
+            for (auto& [k, m] : xsginput::KeyBinds()) bound |= k == SDL_SCANCODE_TAB;
+            if (!bound) {
+                if (!e.key.repeat) {
+                    const bool on = xsgcfg::GetBool("game.turbo_toggle") ? !g_turbo : true;
+                    if (on != g_turbo) { g_turbo = on; Publish(); Log("fast-forward %s (vblank %u us)", on ? "on" : "off", FrameUs()); }
+                }
+                return true;
+            }
+        }
         if (sc == SDL_SCANCODE_F10) {
             if (!e.key.repeat) {
                 static const char* kModes[] = {"off", "fps", "full"};
@@ -1516,6 +1562,16 @@ bool Event(const SDL_Event& ev) {
         if (g_win) ImGui_ImplSDL3_ProcessEvent(&e);
         return true;
     }
+    case SDL_EVENT_KEY_UP:
+        if (e.key.scancode == SDL_SCANCODE_TAB && g_turbo && !xsgcfg::GetBool("game.turbo_toggle")) {
+            g_turbo = false;
+            Publish();
+            Log("fast-forward off");
+            return true;
+        }
+        if (!g_open) return false;
+        if (g_win) ImGui_ImplSDL3_ProcessEvent(&e);
+        return true;
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -1536,7 +1592,6 @@ bool Event(const SDL_Event& ev) {
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) xsgui::PointerButton(e.button.button, false);
         if (g_win) ImGui_ImplSDL3_ProcessEvent(&e);
         return true;
-    case SDL_EVENT_KEY_UP:
     case SDL_EVENT_TEXT_INPUT:
         if (!g_open) return false;
         if (g_win) ImGui_ImplSDL3_ProcessEvent(&e);
@@ -1717,7 +1772,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
 #endif
     xsgui::PointerBegin();
-    if (!g_open && !g_overlay && !dialog && !battle && !menus && !skip) {
+    if (!g_open && !g_overlay && !g_turbo && !dialog && !battle && !menus && !skip) {
         {   // no UI drawn: the pointer still goes to the game (the field, the original UI)
             const float fbs = ImGui::GetIO().DisplayFramebufferScale.y > 0 ? ImGui::GetIO().DisplayFramebufferScale.y : 1.0f;
             if (xsgui::PointerEnd(nullptr, s.game_x / fbs, s.game_y / fbs, s.game_w / fbs, s.game_h / fbs, rebuilt, false))
@@ -1799,6 +1854,7 @@ void Frame(uint32_t vsync, const Stats& s) {
         SetOpen(true);
     if (g_open) LayoutMenu(scale);
     OverlayDraw(scale);
+    if (g_turbo && !g_open) TurboDraw(scale);
     ImGui::Render();
     g_visible = ImGui::GetDrawData()->TotalVtxCount > 0;
     if (!g_test.shot.empty()) {
