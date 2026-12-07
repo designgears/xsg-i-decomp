@@ -881,7 +881,15 @@ void TWIN_popCF(char *w)
     }
     q = w + 0xAC;
     *(short *)(w + 0xC0) = *(short *)(w + 0xC) - 0x18;
+#ifdef PORT_HOST
+    {   /* [game] text_speed: characters typed per frame (the PS2's 2; instant: the rest of the line,
+           MSG_queuePop stops at its end and at control codes either way) */
+        extern int xsg_text_speed(void);
+        *(unsigned char *)(w + 0x184) += MSG_queuePop(q, ((char **)*(int *)(w + 0x17C))[*(unsigned char *)(w + 0x185)] + *(unsigned char *)(w + 0x184), xsg_text_speed());
+    }
+#else
     *(unsigned char *)(w + 0x184) += MSG_queuePop(q, ((char **)*(int *)(w + 0x17C))[*(unsigned char *)(w + 0x185)] + *(unsigned char *)(w + 0x184), 2);
+#endif
     *(short *)(w + *(unsigned char *)(w + 0x185) * 2 + 0x14C) = *(short *)(w + 0xBC);
     c = *(short *)(w + 0xBE);
     if (c >= 0x80) {

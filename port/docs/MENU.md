@@ -191,6 +191,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | The characters' frame-reading soft-edge pass replayed at native resolution (sharp characters); 0 leaves it on the GS (blocky 1x pixels on characters, but the soft contact shadows under some of them). |
 | `[renderer] hires_scanout` | `0` | 0, 1 | live | `XSG_GPU_HIRES` | High-resolution scanout (SSAA >= 4). |
 | `[game] fps_limit` | `60` | 60, 30, 120, uncapped | live | `XSG_FAST` | Vblank rate = game speed; uncapped replaces XSG_FAST=1. |
+| `[game] text_speed` | `normal` | normal, fast, instant | live | | Dialogue typing: 2 characters a frame (the PS2), 6, or the whole line. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | | Fast-forward (Tab): the FPS limit times this. |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
