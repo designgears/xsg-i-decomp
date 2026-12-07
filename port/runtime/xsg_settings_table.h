@@ -64,6 +64,7 @@ XSG_SETTING("renderer.hires_scanout", "XSG_GPU_HIRES", "0", "0|1", 1, "High-reso
 XSG_SETTING("game.fps_limit", "XSG_FAST", "60", "60|30|120|uncapped", 1,
             "Vblank rate = game speed; uncapped replaces XSG_FAST=1.")
 XSG_SETTING("game.modified_disc", 0, "0", "0|1", 0, "1: accept program files (SLUS, overlays) that differ from the US release but keep its size, e.g. a fan translation that patches text in place.")
+XSG_SETTING("game.text_speed", 0, "normal", "normal|fast|instant", 1, "How fast dialogue text types out: normal (the original), fast (3x), instant (a line at once).")
 XSG_SETTING("game.turbo_speed", 0, "3", "2|3|4|8|uncapped", 1, "Fast-forward speed while Tab is held (or toggled).")
 XSG_SETTING("game.turbo_toggle", 0, "0", "0|1", 1, "1: Tab switches fast-forward on and off instead of while held.")
 XSG_SETTING("game.movies", "XSG_MPEG", "1", "0|1", 1, "Play the FMV movies.")

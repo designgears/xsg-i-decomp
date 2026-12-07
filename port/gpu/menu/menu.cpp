@@ -613,6 +613,10 @@ void TabGame(float scale) {
     opt_choice("game.fps_limit", "FPS limit", kFps,
                "The game's vblank rate. The game logic runs per vblank, so this is also the game speed: 60 is normal, "
                "uncapped runs as fast as the PC allows (fast-forward). Applied live by the game process.");
+    static const char* kText[] = {"Normal", "Fast", "Instant"};
+    opt_choice("game.text_speed", "Text speed", kText,
+               "How fast the field dialogue window types out: Normal as on the PS2, Fast three times as fast, Instant a "
+               "whole line at once. Cutscene subtitles always appear whole; battle tutorial pages keep their own speed.");
     static const char* kTurbo[] = {"2x", "3x", "4x", "8x", "Uncapped"};
     opt_choice("game.turbo_speed", "Fast-forward speed", kTurbo,
                "Tab fast-forwards: the FPS limit times this while it is held. Uncapped runs as fast as the PC allows. "

@@ -587,6 +587,20 @@ extern "C" int xsg_gpu_settings_poll(unsigned* frame_us, int* audio_on, int vol[
     return 1;
 }
 
+/* [game] text_speed (twsys_init.c TWIN_popCF): characters a dialogue window types per frame;
+   normal is the PS2's 2, instant -1 (MSG_queuePop: no limit, the rest of the line). */
+extern "C" int xsg_text_speed(void) {
+    static unsigned gen = ~0u;
+    static int n = 2;
+    const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
+    if (g != gen) {
+        gen = g;
+        const char* v = xsg_cfg("game.text_speed");
+        n = !v || !std::strcmp(v, "normal") ? 2 : !std::strcmp(v, "fast") ? 6 : !std::strcmp(v, "instant") ? -1 : 2;
+    }
+    return n;
+}
+
 /* Rebuilt UI (gpu_ipc.h GpuUiDialog): the dialog window, from twsys_init.c /
    ew_sprt_set_cursor_uv.c under PORT_HOST.  ui_on: [display] ui = rebuilt. */
 extern "C" { void* xsg_ui_dialog_widget; }
