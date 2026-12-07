@@ -12,7 +12,7 @@ the player's disc image at start-up ([DATA.md](DATA.md)). Building needs no game
 files, so the packages can be built anywhere, CI included (`.github/workflows/release.yml`),
 and published. The game reads your ISO at run time (`[game] iso` in
 `~/.config/xsg/settings.ini`, or the first-run setup screen). The script refuses to
-pack anything that looks like game data (`*.iso`, `*.bin`, `*.img`, `*.7z`,
+pack anything that looks like game data (`*.iso`, `*.bin`, `*.img`, `*.chd`, `*.7z`,
 `SLUS_*`, `*.irx`, `*.pss`, `*.elf`, or any file over 60 MB).
 The one exception is `uncensored/3039C_un.pss` (below), which you add yourself; a
 package with it is not for publishing.

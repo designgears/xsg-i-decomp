@@ -176,7 +176,7 @@ sed -i 's/$/\r/' "$stage/README.txt"   # CRLF for Notepad
 # ---- no game data may be in here ----
 # (the one exception: uncensored/3039C_un.pss, packed above on purpose)
 bad=$(find "$stage" -path "$stage/uncensored/3039C_un.pss" -prune -o \( -type f \( -iname '*.iso' -o -iname '*.bin' \
-        -o -iname '*.img' -o -iname '*.7z' -o -iname 'SLUS_*' -o -iname '*.irx' -o -iname '*.pss' -o -iname '*.elf' \
+        -o -iname '*.img' -o -iname '*.chd' -o -iname '*.7z' -o -iname 'SLUS_*' -o -iname '*.irx' -o -iname '*.pss' -o -iname '*.elf' \
         -o -iname '*.ovl' \) -o -size +60M -type f \) -print)
 [ -z "$bad" ] || { echo "refusing to pack game files / unexpected large files:" >&2; echo "$bad" >&2; exit 1; }
 

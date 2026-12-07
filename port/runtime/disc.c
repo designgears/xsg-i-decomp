@@ -22,9 +22,10 @@
 
 #include "xsg_rt.h"
 #include "xsg_iso_check.h"
+#include "xsg_image.h"
 #include "xsg_mouse.h"
 
-static int iso_fd = -1;
+static XsgImage *iso_img;   /* the disc image: a plain file or a CHD (xsg_image.c) */
 static uint32_t layer1_start; /* LSN of layer 1 (0 = single layer) */
 static uint32_t root_lsn[2], root_size[2];
 static uint32_t read_pos;
@@ -32,12 +33,10 @@ static int cd_error;
 
 static int read_sectors(uint32_t lsn, uint32_t n, void *buf)
 {
-    if (iso_fd < 0)
+    if (!iso_img)
         return -1;
-    ssize_t want = (ssize_t)n * 2048;
-    ssize_t got = pread(iso_fd, buf, want, (off_t)lsn * 2048);
     read_pos = lsn + n;
-    return got == want ? 0 : -1;
+    return xsg_image_read(iso_img, (long long)lsn * 2048, buf, (size_t)n * 2048);
 }
 
 static uint32_t le32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -52,7 +51,7 @@ static int read_pvd(uint32_t base, int layer)
     return (int)le32(s + 80); /* volume space size */
 }
 
-/* The disc image in use: [game] iso, else the first *.iso in <game_dir>/iso
+/* The disc image in use: [game] iso, else the first *.iso or *.chd in <game_dir>/iso
  * ("" when there is none).  search_dir gets <game_dir>/iso. */
 static char setup_iso[4096];   /* picked on the setup screen (also saved as [game] iso) */
 
@@ -82,7 +81,8 @@ static void resolve_iso(char *out, size_t len, char *search_dir, size_t dlen)
     char best[256] = "";
     while (d && (e = readdir(d))) {
         size_t n = strlen(e->d_name);
-        if (n > 4 && !strcasecmp(e->d_name + n - 4, ".iso") && (!best[0] || strcmp(e->d_name, best) < 0))
+        if (n > 4 && (!strcasecmp(e->d_name + n - 4, ".iso") || !strcasecmp(e->d_name + n - 4, ".chd")) &&
+            (!best[0] || strcmp(e->d_name, best) < 0))
             snprintf(best, sizeof best, "%s", e->d_name);
     }
     if (d)
@@ -137,19 +137,21 @@ void xsg_disc_init(void)
     char buf[4096];
     resolve_iso(buf, sizeof buf, NULL, 0);
     const char *iso = buf;
-    iso_fd = open(iso, O_RDONLY);
-    if (iso_fd < 0) {
-        xsg_logf("[disc] cannot open disc image '%s'; set [game] iso in %s\n", iso, xsg_cfg_path());
+    int err = 0;
+    iso_img = xsg_image_open(iso, &err);
+    if (!iso_img) {
+        xsg_logf("[disc] cannot open disc image '%s' (%s); set [game] iso in %s\n", iso,
+                 err == EINVAL ? "a CD-mode CHD: make it with chdman createdvd" : strerror(err), xsg_cfg_path());
         return;
     }
     int vol = read_pvd(0, 0);
-    struct stat st;
-    fstat(iso_fd, &st);
+    const long long size = xsg_image_size(iso_img);
     /* PTP dual-layer dumps: layer 1 starts 16 sectors before its own PVD,
      * which immediately follows layer 0's last sector. */
-    if (vol > 16 && (off_t)vol * 2048 < st.st_size && read_pvd(vol - 16, 1) > 0)
+    if (vol > 16 && (long long)vol * 2048 < size && read_pvd(vol - 16, 1) > 0)
         layer1_start = vol - 16;
-    xsg_logf("[disc] %s: layer0 %d sectors, layer1 at LSN %u\n", iso, vol, layer1_start);
+    xsg_logf("[disc] %s%s: layer0 %d sectors, layer1 at LSN %u\n", iso, xsg_image_is_chd(iso_img) ? " (CHD)" : "", vol,
+             layer1_start);
 }
 
 /* ISO9660 lookup of "\\DIR\\NAME.EXT;1" -> lsn, size */
@@ -159,7 +161,7 @@ static int iso_find(const char *path, int layer, uint32_t *lsn, uint32_t *size)
     uint32_t base = layer ? layer1_start : 0;
     char comp[256];
     const char *p = path;
-    if (iso_fd < 0)
+    if (!iso_img)
         return -1;
     while (*p == '\\' || *p == '/')
         p++;
@@ -590,7 +592,7 @@ int sceRead(int fd, void *buf, int n)
         return -1;
     if (fds[fd].pos + n > fds[fd].size)
         n = fds[fd].size - fds[fd].pos;
-    ssize_t r = pread(iso_fd, buf, n, (off_t)fds[fd].lsn * 2048 + fds[fd].pos);
+    ssize_t r = n <= 0 ? 0 : xsg_image_read(iso_img, (long long)fds[fd].lsn * 2048 + fds[fd].pos, buf, (size_t)n) ? -1 : n;
     if (r > 0)
         fds[fd].pos += r;
     STUB_LOG("fd=%d n=%d -> %d", fd, n, (int)r);

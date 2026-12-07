@@ -10,7 +10,8 @@
  *     (a raw 2352-byte-sector .bin is recognised and named as such);
  *   - the root directory has SYSTEM.CNF and its BOOT2 line names SLUS_204.69.
  *
- * The extension does not matter: a .bin / .img with 2048-byte sectors is an ISO.
+ * The extension does not matter: a .bin / .img with 2048-byte sectors is an ISO, and a CHD made with
+ * `chdman createdvd` is read through libchdr (xsg_image.h).
  */
 #ifndef XSG_ISO_CHECK_H
 #define XSG_ISO_CHECK_H
@@ -24,6 +25,8 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "xsg_image.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -40,6 +43,7 @@ enum {
     XSG_ISO_NOT_PS2,     /* ISO9660 without SYSTEM.CNF: not a PlayStation 2 disc */
     XSG_ISO_WRONG_GAME,  /* a PS2 disc of another game (boot holds its executable) */
     XSG_ISO_INCOMPLETE,  /* this game, but truncated (shorter than its volume) or without SLUS_204.69 */
+    XSG_ISO_CHD_CD,      /* a CHD, but of a CD (chdman createcd): this game is a DVD (createdvd) */
 };
 
 #define XSG_ISO_EXE "SLUS_204.69"
@@ -54,14 +58,8 @@ static inline unsigned xsg_iso_le32_(const unsigned char* p) {
     return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24;
 }
 
-static inline int xsg_iso_read_(int fd, long long off, void* buf, size_t n) {
-    size_t got = 0;
-    while (got < n) {
-        ssize_t r = pread(fd, (char*)buf + got, n - got, (off_t)(off + (long long)got));
-        if (r <= 0) return -1;
-        got += (size_t)r;
-    }
-    return 0;
+static inline int xsg_iso_read_(XsgImage* im, long long off, void* buf, size_t n) {
+    return xsg_image_read(im, off, buf, n);
 }
 
 /* Checks `path`; fills *info (may be NULL).  Returns an XSG_ISO_* code. */
@@ -76,12 +74,13 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         return errno == ENOENT || errno == ENOTDIR ? XSG_ISO_GONE : XSG_ISO_UNREADABLE;
     }
     if (!S_ISREG(st.st_mode)) return XSG_ISO_NOT_FILE;
-    info->size = (long long)st.st_size;
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) {
-        info->err = errno;
-        return XSG_ISO_UNREADABLE;
+    int oerr = 0;
+    XsgImage* fd = xsg_image_open(path, &oerr);
+    if (!fd) {
+        info->err = oerr;
+        return oerr == EINVAL ? XSG_ISO_CHD_CD : XSG_ISO_UNREADABLE;
     }
+    info->size = xsg_image_size(fd);
     unsigned char s[2048];
     int rc = XSG_ISO_NOT_ISO;
     unsigned char* dir = NULL;
@@ -142,7 +141,7 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
     }
 out:
     free(dir);
-    close(fd);
+    xsg_image_close(fd);
     return rc;
 }
 
@@ -178,6 +177,9 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
         break;
     case XSG_ISO_INCOMPLETE:
         snprintf(out, len, "%s is Xenosaga Episode I but incomplete (truncated, or a bad dump)", base);
+        break;
+    case XSG_ISO_CHD_CD:
+        snprintf(out, len, "%s is a CD-mode CHD: this game is a DVD; make it with chdman createdvd", base);
         break;
     default: snprintf(out, len, "Unknown problem with %s", base); break;
     }
