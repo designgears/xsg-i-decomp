@@ -14,17 +14,21 @@ always agree):
 
 | check | message |
 |---|---|
-| no `[game] iso` and no `*.iso` in `<game_dir>/iso` | No disc image found |
+| no `[game] iso` and no `*.iso` / `*.chd` in `<game_dir>/iso` | No disc image found |
 | the configured path is gone | The disc image set before is gone (`<path>` was moved or deleted) |
 | not a regular file / cannot open | `<file>` is not a file / Cannot read `<file>`: errno |
 | no ISO9660 PVD at sector 16 (2048-byte sectors) | not a disc image (no ISO9660 volume) |
 | PVD at 16 x 2352 (+16 / +24) | raw 2352-byte sectors (.bin/.cue): convert it to an .iso |
+| a CHD with CD units (`chdman createcd`) | a CD-mode CHD: make it with `chdman createdvd` |
 | no `SYSTEM.CNF` in the root | not a PlayStation 2 disc |
 | `BOOT2` names another executable | This is not Xenosaga Episode I (SLUS-20469): it boots `SLES_...` |
 | layer 0 longer than the file, or no `SLUS_204.69` | Xenosaga Episode I but incomplete (truncated, or a bad dump) |
 | all good | Found: `<file>` (`7.9 GB`) |
 
 The extension does not matter: a `.bin` / `.img` with 2048-byte sectors is accepted.
+A CHD made with `chdman createdvd` (MAME's compressed format, about 20 % smaller) is read
+through libchdr (`port/runtime/xsg_image.c`, fetched by `port/libchdr.cmake`); its uncompressed
+size stands in for the file size in the checks above.
 Paths with spaces and non-ASCII characters work (Latin-1 characters render in the
 screen's font; others show as `?`, but the path itself is kept exactly).
 

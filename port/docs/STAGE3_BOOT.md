@@ -34,8 +34,8 @@ Settings (settings.ini, or the file in `XSG_CONFIG`; full list in [MENU.md](MENU
 
 | key | meaning |
 |---|---|
-| `[game] game_dir` | default `<repo>/game` (CMake cache `XSG_GAME_DIR`); `iso/*.iso` and `extracted-iso/SLUS_204.69` are read from it |
-| `[game] iso` | the disc image, read-only (default: the first `*.iso` in `<game_dir>/iso`) |
+| `[game] game_dir` | default `<repo>/game` (CMake cache `XSG_GAME_DIR`); `iso/*.iso` (or `*.chd`) and `extracted-iso/SLUS_204.69` are read from it |
+| `[game] iso` | the disc image, read-only (default: the first `*.iso` or `*.chd` in `<game_dir>/iso`; a CHD must come from `chdman createdvd`) |
 | `[game] elf` | the original main ELF (default `<game_dir>/extracted-iso/SLUS_204.69`) |
 | `[debug] log` | 0 quiet, 1 (default) first 3 calls of each stub then every 1000th, 2 every call |
 | `[debug] log_file` | log to a file instead of stderr |

@@ -1185,7 +1185,7 @@ void SetupCandidate(const std::string& path, bool initial = false) {
         break;
     case XSG_ISO_WRONG_GAME: g_setup.detail = path; break;
     case XSG_ISO_NOT_ISO:
-        g_setup.detail = "A disc image is an .iso (or a .bin / .img with 2048-byte sectors) dumped from the game disc.";
+        g_setup.detail = "A disc image is an .iso (or a .bin / .img with 2048-byte sectors, or a CHD from chdman createdvd) dumped from the game disc.";
         break;
     default: g_setup.detail = path; break;
     }
@@ -1205,7 +1205,7 @@ void SDLCALL SetupDialogDone(void*, const char* const* files, int) {
 void SetupChoose() {
 #ifdef XSG_GPU_SDL
     if (g_setup.dialog_open) return;
-    static const SDL_DialogFileFilter kFilters[] = {{"Disc images (*.iso, *.bin, *.img)", "iso;bin;img"}, {"All files", "*"}};
+    static const SDL_DialogFileFilter kFilters[] = {{"Disc images (*.iso, *.chd, *.bin, *.img)", "iso;chd;bin;img"}, {"All files", "*"}};
     std::string start;
     if (size_t sl = g_setup.path.rfind('/'); sl != std::string::npos && sl > 0) start = g_setup.path.substr(0, sl + 1);
 #ifdef _WIN32
@@ -1241,7 +1241,7 @@ void SetupPollDialog() {
     else if (!err.empty()) {
         Log("setup: file dialog failed: %s", err.c_str());
         g_setup.status = "The file dialog could not open";
-        g_setup.detail = "Drop the .iso file on this window instead.  (" + err + ")";
+        g_setup.detail = "Drop the .iso or .chd file on this window instead.  (" + err + ")";
         g_setup.code = XSG_ISO_NONE;
     }
 }
@@ -1301,7 +1301,7 @@ void LayoutSetup(float scale) {
     group("DISC IMAGE");
     ImGui::PushTextWrapPos(win->Pos.x + w - pad);
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::kTextDim));
-    ImGui::TextUnformatted("The game runs from your own copy of the disc. Choose its disc image (.iso), "
+    ImGui::TextUnformatted("The game runs from your own copy of the disc. Choose its disc image (.iso or .chd), "
                            "or drop the file on this window.");
     ImGui::PopStyleColor();
     ImGui::Dummy(ImVec2(0, 14 * scale));
@@ -1826,7 +1826,7 @@ void SetupBegin(int reason, const std::string& tried, const std::string& search_
         g_setup.code = XSG_ISO_NONE;
         g_setup.status = "No disc image found";
         g_setup.detail = search_dir.empty() ? std::string("Choose the disc image of Xenosaga Episode I (SLUS-20469).")
-                                            : "No .iso file in " + search_dir + ".";
+                                            : "No .iso or .chd file in " + search_dir + ".";
     } else {
         SetupCandidate(tried, true);
         if (g_setup.code == XSG_ISO_OK) {   // fine here after all (e.g. remounted): let the user confirm
