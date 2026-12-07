@@ -1052,11 +1052,17 @@ struct Renderer {
         // A 30 fps scene shows each frame for two vsyncs: the native composite is then the
         // same image, and presenting it again only doubles the present work.  Skipped while the
         // menu is open (it animates).
+        // The UI drawn over it counts too: a menu over a still 3D background (the camp menu's
+        // Game Options) went on showing the frame of its slide-in for seconds (#8).
+        static uint64_t last_ui = 0;
+        const uint64_t ui = xsgmenu::UiHash();
+        const bool ui_same = ui == last_ui;
+        last_ui = ui;
         bool repeat = false;
         if (xsgnative::On() && !xsgmenu::IsOpen() && !test) {
             uint32_t nw, nh;
             const Vulkan::Image* live = xsgnative::LiveImage(&nw, &nh).get();
-            repeat = live && live == last_live;
+            repeat = live && live == last_live && ui_same;
             last_live = live;
         } else {
             last_live = nullptr;
@@ -1069,7 +1075,7 @@ struct Renderer {
         static uint64_t last_gs_changes = ~0ull;
         uint32_t lw_, lh_;
         if (!repeat && !xsgmenu::IsOpen() && !test && !(xsgnative::On() && xsgnative::LiveImage(&lw_, &lh_)))
-            repeat = gs_changes == last_gs_changes;
+            repeat = gs_changes == last_gs_changes && ui_same;
         last_gs_changes = gs_changes;
         // Behind the game by more than a vblank: process the ring instead of presenting.  A
         // present can cost a whole display refresh (FIFO, or a compositor that throttles

@@ -100,6 +100,7 @@ SDL_Window* g_win;
 
 bool g_open;
 bool g_visible;           // the last Frame() laid out something to draw
+uint64_t g_ui_hash;       // of the last Frame()'s draw data (UiHash)
 double g_open_t;          // when it opened (fade-in)
 float g_fade;             // 0..1 this frame
 bool g_reset;             // opened / closed since the last layout: drop stale input
@@ -884,6 +885,38 @@ void Percentiles(float* avg, float* low1, float* low01, float* maxms) {
     *low1 = low(0.01);
     *low01 = low(0.001);
     *maxms = v[0];
+}
+
+/* Everything the frame's draw lists hold (vertices, indices, commands with their clip rects and
+   textures): ~20 us for a full menu. */
+uint64_t HashDrawData(const ImDrawData* dd) {
+    if (!dd || !dd->Valid || dd->TotalVtxCount == 0) return 0;
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ uint64_t(dd->CmdListsCount);
+    auto mix = [&](const void* p, size_t n) {
+        const uint8_t* b = static_cast<const uint8_t*>(p);
+        size_t i = 0;
+        for (; i + 8 <= n; i += 8) {
+            uint64_t w;
+            std::memcpy(&w, b + i, 8);
+            h = (h ^ w) * 0x100000001B3ull;
+            h ^= h >> 29;
+        }
+        uint64_t w = 0;
+        std::memcpy(&w, b + i, n - i);
+        h = (h ^ w ^ n) * 0x100000001B3ull;
+    };
+    mix(&dd->DisplaySize, sizeof dd->DisplaySize);
+    for (const ImDrawList* l : dd->CmdLists) {
+        mix(l->VtxBuffer.Data, size_t(l->VtxBuffer.Size) * sizeof(ImDrawVert));
+        mix(l->IdxBuffer.Data, size_t(l->IdxBuffer.Size) * sizeof(ImDrawIdx));
+        for (const ImDrawCmd& c : l->CmdBuffer) {
+            mix(&c.ClipRect, sizeof c.ClipRect);
+            const ImTextureID t = c.GetTexID();
+            mix(&t, sizeof t);
+            mix(&c.ElemCount, sizeof c.ElemCount);
+        }
+    }
+    return h ? h : 1;
 }
 
 /* Fast-forward badge, top left: two arrows and the speed. */
@@ -1772,6 +1805,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
 #endif
     xsgui::PointerBegin();
+    g_ui_hash = 0;
     if (!g_open && !g_overlay && !g_turbo && !dialog && !battle && !menus && !skip) {
         {   // no UI drawn: the pointer still goes to the game (the field, the original UI)
             const float fbs = ImGui::GetIO().DisplayFramebufferScale.y > 0 ? ImGui::GetIO().DisplayFramebufferScale.y : 1.0f;
@@ -1857,6 +1891,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     if (g_turbo && !g_open) TurboDraw(scale);
     ImGui::Render();
     g_visible = ImGui::GetDrawData()->TotalVtxCount > 0;
+    g_ui_hash = HashDrawData(ImGui::GetDrawData());
     if (!g_test.shot.empty()) {
         // advance after this frame's shot
         int next = g_test.page + 1;
@@ -1903,6 +1938,8 @@ int SetupResult(std::string* path) {
     Log("setup screen: %s", r > 0 ? "continue" : "quit");
     return r;
 }
+
+uint64_t UiHash() { return Visible() ? g_ui_hash : 0; }
 
 bool Visible() {
     if (!g_ok) return false;
