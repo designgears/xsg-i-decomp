@@ -1,0 +1,49 @@
+{
+ "done": {},
+ "fails": {},
+ "edges": {
+  "cf0240/MC_VOK24": {}
+ },
+ "used": {
+  "cf0240/MC_VOK24/trig7": 1796060801.3423772,
+  "cf0240/MC_VOK24/trig4": 1796060979.361083,
+  "cf0240/MC_VOK24/trig2": 1796061293.2944148
+ },
+ "log": [
+  [
+   98267,
+   "cf0240/MC_VOK24",
+   "trig7",
+   "trigger",
+   true
+  ],
+  [
+   101759,
+   "cf0240/MC_VOK24",
+   "trig4",
+   "trigger",
+   false
+  ],
+  [
+   105203,
+   "cf0240/MC_VOK24",
+   "trig4",
+   "trigger",
+   false
+  ],
+  [
+   108647,
+   "cf0240/MC_VOK24",
+   "trig4",
+   "trigger",
+   false
+  ],
+  [
+   127315,
+   "cf0240/MC_VOK24",
+   "trig2",
+   "trigger",
+   false
+  ]
+ ]
+}

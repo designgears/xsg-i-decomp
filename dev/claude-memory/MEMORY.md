@@ -1,0 +1,10 @@
+- [Local build setup](local-build-setup.md) — toolchain bootstrap recipe + quirks, upstream remote
+- [Subagent model choice](subagent-model-choice.md) — Haiku for mechanical/search agents, Opus for reasoning
+- [Rebuilt UI testing](rebuilt-ui-testing.md) — windowed capture on ws9 via wsshot.sh, fps cap, 32/64-bit IPC trap
+- [Perf testing](perf-testing.md) — stall logs (gpu_prof/[pace]), perf-under-wrapper + gdb tricks, native_shot A/B
+- [Aliased D_ symbols at -O2](alias-symbols-o2.md) — D_ globals that are struct fields read stale on the host; #define to the field
+- [Reporter data first](reporter-data-first.md) — mine video+log (vsync overlay ↔ log) before asking reporters anything
+- [Host debug logging](host-debug-logging.md) — xsg_logf for temp prints in src/ (printf buffered, dprintf is a game symbol); PS2-harmless overruns hit host neighbours
+- [Scene jump](scene-jump.md) — poke args_jump + jthreadResetFunc to jump to any cf/ev scene; saves + loader scripts in .work
+- [Scene list](scene-list.md) — all 568 cf/ev scenes decoded from XENOSAGA.00 (.work/iso/scenes.txt) for jump targets
+- [Bench hill climb](bench-hill-climb.md) — .work/tools/bench.sh (instructions metric), in-process exactness checks, perf traps, what's left
