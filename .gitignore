@@ -10,6 +10,7 @@
 #                            the compilers and assemblers
 #   configure.py tools/      the build system
 #   README.md                how to build it
+#   dev/                     the maintainer's working scripts, test configs and notes
 #   .github/                 the CI job that publishes the decomp.dev report
 #
 
@@ -26,6 +27,7 @@
 !/scripts/
 !/.github/
 !/assets/
+!/dev/
 
 # ---------------------------------------------------------------- config/
 # The build inputs
