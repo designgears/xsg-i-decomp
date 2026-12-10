@@ -19,7 +19,7 @@ backdrop, and the Rajdhani font (OFL). Code: `port/gpu/menu/`. Licences:
 | change a row | Enter / Space / click (next value), Left / Right (step) | A (Nintendo layout: the right button), D-pad left/right |
 | clear a binding cell | Delete / Backspace | X (left face button) |
 | performance overlay | F10: off → fps → full | |
-| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`); not when Tab is bound in `[keyboard]` | |
+| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`); not when Tab is bound in `[keyboard]` | L3 or R3 when `[game] turbo_button` names it |
 | fullscreen | F11 (also a row) | |
 
 While the menu is open the game keeps running, but its pad is neutral: xsg-gpu publishes
@@ -193,7 +193,8 @@ environment variable the setting took over; it is no longer read.
 | `[game] fps_limit` | `60` | 60, 30, 120, uncapped | live | `XSG_FAST` | Vblank rate = game speed; uncapped replaces XSG_FAST=1. |
 | `[game] text_speed` | `normal` | normal, fast, instant | live | | Dialogue typing: 2 characters a frame (the PS2), 6, or the whole line. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | | Fast-forward (Tab): the FPS limit times this. |
-| `[game] turbo_toggle` | `0` | 0, 1 | live | | 1: Tab switches fast-forward on and off instead of while held. |
+| `[game] turbo_button` | `none` | none, l3, r3 | live | | A gamepad button that fast-forwards like Tab; the game no longer sees it. |
+| `[game] turbo_toggle` | `0` | 0, 1 | live | | 1: Tab (and `turbo_button`) switches fast-forward on and off instead of while held. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
 | `[game] uncensored` | `0` | 0, 1 | live | — | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss (PACKAGING.md). |
 | `[game] uncensored_subs` | `1` | 0, 1 | live | — | English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles). |

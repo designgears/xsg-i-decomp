@@ -44,6 +44,8 @@ void SetDeadzone(int deadzone, int trigger_threshold);
 /* Raw SDL gamepad state for menu navigation: bit i = SDL_GamepadButton i,
    left stick axes.  False when no gamepad is open. */
 bool MenuPad(uint32_t* buttons, int* lx, int* ly);
+/* [game] turbo_button as an SDL_GamepadButton (-1: none): fast-forward's, kept from the game. */
+int TurboButton();
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds();
