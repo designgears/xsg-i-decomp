@@ -407,8 +407,9 @@ int xsg_skip_hold(unsigned held) {
         return 0;
     }
     // a skippable scene starts (not called for a while), or one still plays after a skip's pause:
-    // the button shows for a few seconds by itself, as after input
-    if (xsg_frame - last_call > 10 || gone) last_input = xsg_frame;
+    // the button stays hidden until a button press or mouse movement during the scene (#8); input
+    // from before the scene (the press that ended the last line) does not count
+    if (xsg_frame - last_call > 10 || gone) last_input = xsg_frame - kSkipShow;
     last_call = xsg_frame;
     gone = false;
     bool on_button = false;
