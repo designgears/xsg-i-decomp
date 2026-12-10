@@ -425,6 +425,38 @@ static float ee_div(float a, float b)
         return (__builtin_signbit(a) != 0) != (__builtin_signbit(b) != 0) ? -EE_FMAX : EE_FMAX;
     return ee_sat((double)a / (double)b);
 }
+
+/* The floor walk's edge tests, as the EE computes them: every mul.s / add.s / sub.s rounds to
+   single precision toward zero, in the C order (ee-gcc does not reassociate).  x87 code keeps
+   wider intermediates, and a point lying exactly on a triangle edge then comes out a hair off
+   it: the church spawn point by MC_KAS06's side door (6.5, -8.85, on the edge x = 6.5) gave
+   +4.8e-7 instead of 0, the walk found no edge to cross, and every sideways step was refused
+   (an invisible wall after coming back in through the door, #3). */
+static float ee_rz(long double v)
+{
+    volatile float f = (float)v;      /* stored: rounded to nearest single */
+    float r = f;
+    long double d = (long double)r;
+    if ((d > v && v >= 0) || (d < v && v <= 0)) {   /* rounded away from zero: one ulp back */
+        unsigned u;
+        __builtin_memcpy(&u, &r, 4);
+        if (u & 0x7fffffffu)
+            u--;
+        __builtin_memcpy(&r, &u, 4);
+    }
+    return r;
+}
+static float ee_rz_mul(float a, float b) { return ee_rz((long double)a * (long double)b); }
+static float ee_rz_add(float a, float b) { return ee_rz((long double)a + (long double)b); }
+static float ee_rz_sub(float a, float b) { return ee_rz((long double)a - (long double)b); }
+static float ee_orient(float x0, float z0, float x1, float z1, float x2, float z2)
+{
+    float s = ee_rz_add(ee_rz_mul(x0, z1), ee_rz_mul(x1, z2));
+    s = ee_rz_add(s, ee_rz_mul(x2, z0));
+    s = ee_rz_sub(s, ee_rz_mul(x0, z2));
+    s = ee_rz_sub(s, ee_rz_mul(x1, z0));
+    return ee_rz_sub(s, ee_rz_mul(x2, z1));
+}
 #endif
 
 static float UnduCheckSub(UnduWork *work, int subOffset)
@@ -447,12 +479,18 @@ static float UnduCheckSub(UnduWork *work, int subOffset)
     float py;
     float margin;
 
+#ifdef PORT_HOST
+    edgeAB = ee_orient(point[0], point[2], vertexA->x, vertexA->z, vertexB->x, vertexB->z);
+    edgeBC = ee_orient(point[0], point[2], vertexB->x, vertexB->z, vertexC->x, vertexC->z);
+    edgeCA = ee_orient(point[0], point[2], vertexC->x, vertexC->z, vertexA->x, vertexA->z);
+#else
     edgeAB = point[0] * vertexA->z + vertexA->x * vertexB->z + vertexB->x * point[2]
            - point[0] * vertexB->z - vertexA->x * point[2] - vertexB->x * vertexA->z;
     edgeBC = point[0] * vertexB->z + vertexB->x * vertexC->z + vertexC->x * point[2]
            - point[0] * vertexC->z - vertexB->x * point[2] - vertexC->x * vertexB->z;
     edgeCA = point[0] * vertexC->z + vertexC->x * vertexA->z + vertexA->x * point[2]
            - point[0] * vertexA->z - vertexC->x * point[2] - vertexA->x * vertexC->z;
+#endif
     if (edgeAB <= 0.0f && edgeBC <= 0.0f && edgeCA <= 0.0f) {
         normal = (UnduVertex *)(work->normalData + triangle->normalOffset);
 #ifdef PORT_HOST
@@ -638,8 +676,12 @@ extern float D_004D880C;
 extern float D_004D8810;
 extern float D_004D8814;
 extern float D_004D8818;
+#ifdef PORT_HOST
+#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) ee_orient(x0, z0, x1, z1, x2, z2)
+#else
 #define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) \
     ((x0) * (z1) + (x1) * (z2) + (x2) * (z0) - (x0) * (z2) - (x1) * (z0) - (x2) * (z1))
+#endif
 static __inline__ int unduSlopeBits(const float *value)
 {
     int bits;
