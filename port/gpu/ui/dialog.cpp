@@ -257,8 +257,8 @@ bool BattleActive(uint32_t vsync) {
             if (__atomic_load_n(&src->seq, __ATOMIC_ACQUIRE) == s0) { dst.nops = n; dst.frame = fr; break; }
         }
     }
-    for (const GpuUiKeyGuide& kg : g_ksnap)
-        if (Fresh(vsync, kg.frame)) return true;
+    // every snapshot is taken before deciding: an early return here left the damage numbers'
+    // snapshot stale for the whole battle (the key guide is always fresh there), so none drew (#9)
     for (int tries = 0; g_dm && tries < 4; ++tries) {
         const uint32_t s0 = __atomic_load_n(&g_dm->seq, __ATOMIC_ACQUIRE);
         if (s0 & 1) continue;
@@ -267,6 +267,8 @@ bool BattleActive(uint32_t vsync) {
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (__atomic_load_n(&g_dm->seq, __ATOMIC_ACQUIRE) == s0) { g_dmsnap = c; break; }
     }
+    for (const GpuUiKeyGuide& kg : g_ksnap)
+        if (Fresh(vsync, kg.frame)) return true;
     for (const GpuUiDmg& d : g_dmsnap.d)
         if (Fresh(vsync, d.frame)) return true;
     if (Fresh(vsync, g_csnap.frame)) return true;
