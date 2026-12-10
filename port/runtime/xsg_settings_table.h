@@ -66,6 +66,7 @@ XSG_SETTING("game.fps_limit", "XSG_FAST", "60", "60|30|120|uncapped", 1,
 XSG_SETTING("game.modified_disc", 0, "0", "0|1", 0, "1: accept program files (SLUS, overlays) that differ from the US release but keep its size, e.g. a fan translation that patches text in place.")
 XSG_SETTING("game.text_speed", 0, "normal", "normal|fast|instant", 1, "How fast dialogue text types out: normal (the original), fast (3x), instant (a line at once).")
 XSG_SETTING("game.turbo_speed", 0, "3", "2|3|4|8|uncapped", 1, "Fast-forward speed while Tab is held (or toggled).")
+XSG_SETTING("game.turbo_button", 0, "none", "none|l3|r3", 1, "A gamepad button that fast-forwards like Tab (it is taken from the game).")
 XSG_SETTING("game.turbo_toggle", 0, "0", "0|1", 1, "1: Tab switches fast-forward on and off instead of while held.")
 XSG_SETTING("game.movies", "XSG_MPEG", "1", "0|1", 1, "Play the FMV movies.")
 XSG_SETTING("game.uncensored", 0, "0", "0|1", 1, "Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss.")

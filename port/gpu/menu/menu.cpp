@@ -621,8 +621,12 @@ void TabGame(float scale) {
     opt_choice("game.turbo_speed", "Fast-forward speed", kTurbo,
                "Tab fast-forwards: the FPS limit times this while it is held. Uncapped runs as fast as the PC allows. "
                "Music and voices keep normal speed, so a voice line can be cut short.");
-    opt_toggle("game.turbo_toggle", "Tab toggles fast-forward", "On: Tab switches fast-forward on and off. Off: only while "
-               "Tab is held.");
+    static const char* kTurboPad[] = {"None", "L3 (left stick press)", "R3 (right stick press)"};
+    opt_choice("game.turbo_button", "Fast-forward on gamepad", kTurboPad,
+               "A gamepad button that fast-forwards like Tab (held, or toggled with the setting below). The game no "
+               "longer sees that button.");
+    opt_toggle("game.turbo_toggle", "Tab toggles fast-forward", "On: Tab (and the gamepad button) switches fast-forward on "
+               "and off. Off: only while it is held.");
     opt_group("MOVIES");
     opt_toggle("game.movies", "Play movies", "The FMV cutscenes. Off skips them.");
     if (!xsgcfg::GetBool("game.movies")) opt_disable_next("Movies are off.");
@@ -1695,6 +1699,17 @@ static void PadFrame() {
         return;
     }
     if (g_cap == CAP_KEY && Now() - g_cap_t > 8) g_cap = CAP_NONE;
+    {   // fast-forward on a gamepad button ([game] turbo_button), as Tab (#8)
+        static bool turbo_prev;
+        const int tb = xsginput::TurboButton();
+        const bool down = tb >= 0 && ((b >> tb) & 1);
+        if (!g_open && !g_setup.active && down != turbo_prev) {
+            const bool toggle = xsgcfg::GetBool("game.turbo_toggle");
+            const bool on = down ? (toggle ? !g_turbo : true) : (toggle ? g_turbo : false);
+            if (on != g_turbo) { g_turbo = on; Publish(); Log("fast-forward %s (gamepad, vblank %u us)", on ? "on" : "off", FrameUs()); }
+        }
+        turbo_prev = down;
+    }
     if (!g_open && !g_setup.active) { g_pad_prev = b; g_stick_dir = -1; return; }
     g_stick_dir = StickToDpad(lx, ly);
     uint32_t eff = b;
