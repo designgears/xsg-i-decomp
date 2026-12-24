@@ -21,6 +21,12 @@ static inline float xsg_ee_divf(float a, float b)
     return a / b;
 }
 
+/* EE cvt.w.s: what does not fit an int becomes the largest or the smallest one; on the x86 both become the smallest. */
+static inline int xsg_ee_ftoi(float a)
+{
+    return a >= 2147483648.0f ? 0x7fffffff : a < -2147483648.0f ? -0x7fffffff - 1 : (int)a;
+}
+
 
 /* Scaffold macros: the PS2 build turns these into .include of MIPS asm.
  * include/include_asm.h already honours SKIP_ASM; define them here too. */

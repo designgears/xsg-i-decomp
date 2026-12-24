@@ -13,9 +13,10 @@ double g_ns_per_tick = 1.0;
 double g_gpu_ms[4];
 uint64_t g_gpu_n;
 
+const char* const kName[kStages] = {"gif-parse", "gif-fx", "gif-main", "gif-own", "own-wait", "batch", "tex-decode", "batch-skin", "batch-snap", "snapshot", "fx-vsync",
+                              "live-record", "live-submit", "other"};
+
 namespace {
-const char* kName[kStages] = {"gif-parse", "gif-fx", "gif-main", "gif-own", "own-wait", "batch", "tex-decode", "batch-skin", "batch-snap", "snapshot", "fx-vsync",
-                              "live-wait", "live-decode", "own-read", "live-record", "live-submit", "other"};
 uint64_t g_last;
 }  // namespace
 
@@ -40,7 +41,7 @@ void Vsync(uint32_t frame) {
     int o = std::snprintf(b, sizeof b, "[prof] vsync %u: wall %.2f ms/vsync;", frame, wall);
     double sum = 0;
     for (int i = 0; i < kStages; ++i) {
-        if (i != TexDecode && i != OwnWait && i != BatchSkin && i != BatchSnap && i != OwnRead) sum += double(g_ns[i]) * per;   // inside batch / snapshot / live-decode
+        if (i != TexDecode && i != OwnWait && i != BatchSkin && i != BatchSnap) sum += double(g_ns[i]) * per;   // inside batch / live-record
         o += std::snprintf(b + o, sizeof b - o, " %s %.2f", kName[i], double(g_ns[i]) * per);
         g_ns[i] = 0;
     }
@@ -55,4 +56,27 @@ void Vsync(uint32_t frame) {
     g_last = now;
 }
 
+}  // namespace xsgprof
+
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#endif
+namespace xsgprof {
+void Mem(const char* what) {
+#ifdef _WIN32
+    if (!g_on) return;
+    PROCESS_MEMORY_COUNTERS_EX m = {};
+    m.cb = sizeof m;
+    if (!K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m)) return;
+    static double last_ws, last_priv;
+    const double ws = double(m.WorkingSetSize) / 1e6, priv = double(m.PrivateUsage) / 1e6;
+    std::fprintf(stderr, "[prof] memory after %s: working set %.0f MB (%+.0f), private %.0f MB (%+.0f)\n", what, ws, ws - last_ws,
+                 priv, priv - last_priv);
+    last_ws = ws;
+    last_priv = priv;
+#else
+    (void)what;
+#endif
+}
 }  // namespace xsgprof

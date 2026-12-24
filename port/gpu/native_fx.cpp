@@ -14,8 +14,10 @@
 #include "ps2host/gs.h"
 #include "thread_id.hpp"
 
+#include <emmintrin.h>
 #include <array>
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -39,6 +41,15 @@ namespace {
 const uint32_t kFx[] = {
 #include "native_fx.comp.inc"
 };
+const uint32_t kFxLate[] = {
+#include "native_fx_late.comp.inc"
+};
+const uint32_t kPlanes[] = {
+#include "gs_planes.comp.inc"
+};
+const uint32_t kTexture[] = {
+#include "gs_texture.comp.inc"
+};
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void Log(const char* fmt, ...) {
@@ -54,10 +65,9 @@ inline uint32_t Bits(uint64_t v, int lo, int n) { return uint32_t(v >> lo) & uin
 
 /* ---------------------------------------------------------------- state */
 Vulkan::Device* g_dev;
-Vulkan::Program* g_prog;
-std::unique_ptr<Vulkan::Context> g_own_ctx;
-std::unique_ptr<Vulkan::Device> g_own_dev;
-std::unique_ptr<ParallelGS::GSInterface> g_own;   // the ownership GS (own device)
+Vulkan::Program *g_prog, *g_late;                 // native_fx.comp, and its LATE variant
+Vulkan::Program *g_planes, *g_texture;            // gs_planes.comp, and its TEXTURE variant
+std::unique_ptr<ParallelGS::GSInterface> g_own;   // the ownership GS (on the main GS's device)
 bool g_own_on = true;
 /* Bytes that grow without zero-filling: the ownership stream is appended a qword at a time, so the
    append is a bounds test and a copy (std::vector::resize for 16 bytes was ~4 % of the thread). */
@@ -133,6 +143,8 @@ struct Tex {
     std::vector<uint32_t> px;
     uint64_t tex0 = 0, texa = 0;
     bool from_snap = false;   // decoded at Replay from the trigger-time GS memory
+    std::array<uint32_t, 256> clut;           // ... with these colours (indexed formats)
+    uint32_t replay = 0;                      // ... for this ReplayList
     Vulkan::ImageHandle img;
 };
 
@@ -147,10 +159,11 @@ struct PostFrame {
     bool snapped = false;                     // g_snap[fbp] holds the pre-effect VRAM
     uint32_t trig_gen = 0;                    // upload generation at the trigger
     std::set<uint32_t> post_drawn;            // other FBPs the GS drew into after the trigger
-    std::map<std::pair<uint64_t, uint64_t>, std::shared_ptr<Tex>> snap_tex;   // one decode per texture
+    std::map<std::tuple<uint64_t, uint64_t, uint64_t>, std::shared_ptr<Tex>> snap_tex;   // one decode per texture
     uint32_t nat_zbp[4], nzbp = 0;            // Z buffers of its native batches (the composite decodes them)
     std::vector<GpuPrim> prims;
     std::vector<std::shared_ptr<Tex>> texs;   // per prim (null: none / frame)
+    uint32_t loose = 0;                       // Deferred
 };
 std::map<uint32_t, PostFrame> g_post;
 /* Deferred effects (the battle's sparks, barriers, glows): blended draws into a buffer that
@@ -163,7 +176,7 @@ std::map<uint32_t, PostFrame> g_ov;
 struct OvBox { float x0, y0, x1, y1; };
 struct VetoList { uint32_t frame = ~0u; std::vector<OvBox> boxes; };
 /* Per FBP: the triangles (sprites as two) of GS draws gated by DATE that read a copy of a frame
-   (Draw), the frame they were drawn in; OwnerPlane hands the pixels they cover back to the GS. */
+   (Draw), the frame they were drawn in; Planes hands the pixels they cover back to the GS. */
 struct FrTris { uint32_t frame = ~0u; std::vector<std::array<float, 6>> tris; };
 std::map<uint32_t, FrTris> g_fr_tris;
 struct CopyDst { uint32_t bp, blocks, frame; };
@@ -174,11 +187,10 @@ bool g_kick_rw;      // the vertex kick being parsed can be rewritten for the ow
 bool g_defer_kick;   // ... and it was deferred: rewrite it so the ownership GS does not draw
 uint64_t g_ndefer;
 uint64_t g_nrefuse[8];   // blended draws over native content not deferred: 0 not rewritable, 1 point/line, 2 texture, 3 record
-/* The VRAM of both GSes at the post-phase trigger, per FBP.  4 MB images of
-   which only the frame buffer's (and for the main GS the Z buffer's) pages
-   are copied; kept across frames so they are not reallocated. */
+/* The memory of both GSes at the post-phase trigger, per FBP: 4 MB buffers on the GPU of which only
+   the pages the frame needs are copied; kept across frames so they are not reallocated. */
 struct SnapVram {
-    std::vector<uint8_t> main, own;
+    Vulkan::BufferHandle main, own;
 };
 std::map<uint32_t, SnapVram> g_snap;
 std::set<uint32_t> g_drawn;      // FBPs drawn this interval
@@ -198,19 +210,21 @@ struct Gs {
     uint64_t reg[256] = {};
     uint8_t rgba[4] = {0x80, 0x80, 0x80, 0x80};
     float q = 1.0f, s = 0, t = 0;
+    float iq = 1.0f;    // the Q a packed ST carries: RGBAQ's from the next packed RGBAQ on; 1 again at every GIF tag
     uint32_t u = 0, v = 0, fog = 0;
     Vtx vq[3];
     int nv = 0;
 } g;
 
 uint32_t g_native_next;   // PATH1 GIF tags still to come from the last native batch
-bool g_in_native, g_snap_req, g_restore_after;
+bool g_native_plain;      // ... whose texture cannot be told in the ownership GS (NativeNext)
+bool g_in_native, g_snap_req;
 // A local->local copy during a post phase: its destination bytes, refreshed in the
 // snapshots from the GS memory right after the copy (the effect samples them).
 bool g_copy_req;
 uint32_t g_copy_off, g_copy_len;
 uint64_t g_ndraw, g_npost_frames, g_nbad, g_ncancel;
-uint64_t g_saved[4];   // PRMODECONT, FOGCOL, FOG, DTHE around a native packet
+bool g_marked;         // the ownership GS has the marker's registers (OwnMark), not the game's
 
 bool g_trace_def;   // the primitive being traced was deferred (g_ov)
 /* trace: consecutive primitives with the same state */
@@ -369,6 +383,22 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
         const uint32_t tblocks = std::max(1u, (1u << tw) * (1u << th) * 4 / 256);
         if (tbp == fbp * 32 && (tpsm == 0 || tpsm == 1) && tbw == pf.fbw) {
             p.kind[2] = 2;
+            // Triangles that read the very pixel they draw, unfiltered (the characters' shadows test the mark their other
+            // half left there): each sample its own.  The game aims at the middle of the 1x pixel, which at a larger
+            // scale is the next sample: lines along every edge of the shadow's volume.
+            if (gtype == 3 && !Bits(g.reg[0x14 + c], 5, 1)) {
+                bool own = true;
+                for (int i = 0; i < 3 && own; ++i) {
+                    const float q = fst ? 1.0f : p.q[i], u = fst ? p.xy[i][2] : p.xy[i][2] / q * float(p.tsz[0]),
+                                w = fst ? p.xy[i][3] : p.xy[i][3] / q * float(p.tsz[1]);
+                    own = std::fabs(u - p.xy[i][0] - 0.5f) <= 0.51f && std::fabs(w - p.xy[i][1] - 0.5f) <= 0.51f;
+                }
+                for (int i = 0; i < 3 && own; ++i) {
+                    p.xy[i][2] = (p.xy[i][0] + 1.0f / 16) / (fst ? 1.0f : float(p.tsz[0]));   // (a little inside the sample)
+                    p.xy[i][3] = (p.xy[i][1] + 1.0f / 16) / (fst ? 1.0f : float(p.tsz[1]));
+                    p.q[i] = 1.0f;
+                }
+            }
         } else if (Overlaps(tbp, tblocks, pf.zbp * 32)) {
             Bad(pf, "Z buffer read as a texture");
             return;
@@ -388,7 +418,8 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
                     rt = true;
                 }
             if (rt && xsgnative::TextureGen(tex0) <= pf.trig_gen) {
-                auto& nt = pf.snap_tex[{tex0 & ((1ull << 61) - 1), g.reg[0x3b]}];
+                const bool indexed = ((tex0 >> 20) & 63) >= 0x13;
+                auto& nt = pf.snap_tex[{tex0 & ((1ull << 61) - 1), g.reg[0x3b], indexed ? xsgnative::ClutHash() : 0}];
                 if (!nt) {
                     nt = std::make_shared<Tex>();
                     nt->w = 1u << tw;
@@ -396,6 +427,7 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
                     nt->tex0 = tex0;
                     nt->texa = g.reg[0x3b];
                     nt->from_snap = true;
+                    if (indexed) xsgnative::ClutColours(tex0, nt->texa, nt->clut.data());
                 }
                 p.kind[2] = 1;
                 pf.prims.push_back(p);
@@ -460,9 +492,16 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
         return;
     }
     if (writes) {
-        g_drawn.insert(fbp);
-        g_rendered.insert(fbp);
-        g_rt_gen[fbp] = xsgnative::MirrorGen();
+        // once per run of draws into one buffer (three tree look-ups per primitive otherwise)
+        static uint32_t last_fbp = ~0u, last_gen, last_frame;
+        if (fbp != last_fbp || xsgnative::MirrorGen() != last_gen || g_frame != last_frame) {
+            last_fbp = fbp;
+            last_gen = xsgnative::MirrorGen();
+            last_frame = g_frame;
+            g_drawn.insert(fbp);
+            g_rendered.insert(fbp);
+            g_rt_gen[fbp] = last_gen;
+        }
         for (auto& [f, q] : g_post)
             if (q.active && f != fbp) q.post_drawn.insert(fbp);
     }
@@ -471,9 +510,9 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
     // so a refraction over a native character (the stealth suit in MC_ELS01, a frame copy drawn
     // inside the character's alpha mark) left the marker -- the composite then took native's
     // pixels and the effect vanished (#3).  The pixels its triangles cover go back to the GS
-    // (OwnerPlane).  Only draws gated by the destination alpha test (DATE: the effect is confined
+    // (Planes).  Only draws gated by the destination alpha test (DATE: the effect is confined
     // to a mark a native batch wrote) that read a copy the GS made of a buffer this frame; reads
-    // of the frame itself (the characters' soft-edge pass) and render-to-texture buffers (blurs)
+    // of the frame itself (the characters' drop shadows) and render-to-texture buffers (blurs)
     // are replayed or drawn over native content as before.  [debug] fx_frame_read_box = 0 turns this off.
     static const bool fr_on = !(xsgcfg::CStr("debug.fx_frame_read_box") && std::atoi(xsgcfg::CStr("debug.fx_frame_read_box")) == 0);
     if (fr_on && writes && Bits(prim, 4, 1) && Bits(g.reg[0x47 + c], 14, 1) && Bits(g.reg[0x06 + c], 0, 14) != fbp * 32 &&
@@ -581,8 +620,9 @@ bool Veto(uint32_t fbp, const Vtx* v, int n) {
     return false;
 }
 
-/* [renderer] native_edge_fx (default 1): the characters' frame-reading soft-edge pass replayed at
-   native scale.  Live. */
+/* [renderer] native_edge_fx (default 1): the characters' drop shadows (act_3.c DrawDropShadowSub*) replayed at native
+   scale.  Each is a volume: its far faces take the alpha mark away where they are in front of the scene, its near faces
+   read the frame and darken what still has it, which leaves the floor inside.  Live. */
 bool EdgeFx() {
     // asked per primitive: the setting is read again only when the settings change
     static unsigned ver = ~0u;
@@ -602,8 +642,9 @@ bool Defer(const Vtx* v, int n, uint32_t type) {
     const uint64_t prim = g.reg[0x00];
     const int c = Bits(prim, 9, 1);
     const uint64_t frame = g.reg[0x4c + c];
-    // an alpha-only triangle (the mask half of a frame-reading pair, below) is replayed even unblended
-    const bool alpha_mark = EdgeFx() && (Bits(frame, 32, 32) & 0x00ffffffu) == 0x00ffffffu && type >= 3 && type <= 5;
+    // an alpha-only primitive (the mask half of a frame-reading pair, below, and the sprite before them all that
+    // sets the whole frame's alpha) is replayed even unblended
+    const bool alpha_mark = EdgeFx() && (Bits(frame, 32, 32) & 0x00ffffffu) == 0x00ffffffu && type >= 3 && type <= 6;
     if (!Bits(prim, 6, 1) && !alpha_mark) return false;      // opaque: the ownership plane handles it
     if (Bits(frame, 32, 32) == 0xffffffffu) return false;
     const uint32_t fbp = Bits(frame, 0, 9);
@@ -611,9 +652,10 @@ bool Defer(const Vtx* v, int n, uint32_t type) {
     if (it == g_post.end() || it->second.nat_frame != g_frame || it->second.active) return false;
     // masked colour writes (the afterimage's alpha-bit marks) and destination-alpha tests depend on
     // exactly what the ownership GS has drawn: they stay on the GS (a pure alpha mark changes no colour)
-    // ...except triangles, which may be the mask half of a pair whose other half reads the frame
-    // (the characters' soft-edge pass): replayed in order, so the mark is in the native frame when
-    // the textured half tests it.
+    // ...except those of the characters' drop shadows: a sprite gives every pixel the alpha 0x80, then
+    // pairs of strips follow, whose first half marks alpha and whose second reads the frame and tests it.
+    // Replayed in order, so that the marks are in the native frame.  (Without the sprite the test failed
+    // everywhere but on the characters, and the dark spot under their feet was missing.)
     if ((Bits(frame, 32, 32) & 0x00ffffffu) == 0x00ffffffu && !alpha_mark) return false;
     if ((Bits(frame, 32, 32) & 0x00ffffffu) && (Bits(frame, 32, 32) & 0x00ffffffu) != 0x00ffffffu) { g_nrefuse[4]++; return Veto(fbp, v, n); }
     if (Bits(g.reg[0x47 + c], 14, 1)) { g_nrefuse[4]++; return Veto(fbp, v, n); }
@@ -626,14 +668,13 @@ bool Defer(const Vtx* v, int n, uint32_t type) {
         const uint32_t tblocks = std::max(1u, (1u << tw) * (1u << th) * 4 / 256);
         // a render target's pages only when an upload replaced them since the GS last drew there
         // The frame itself, exactly (its base, width and a 24/32-bit format): a frame read, which the
-        // replay does at native resolution (Record, kind 2) -- the characters' soft-edge pass draws
-        // their triangles again textured from the frame, and on the GS it left every character pixel
-        // it touched as blocky 1x pixels in the composite.
+        // replay does at native resolution (Record, kind 2) -- the characters' drop shadows test
+        // the frame's alpha that way, and on the GS they left every character pixel their volume
+        // touched as blocky 1x pixels in the composite.
         const uint32_t tpsm = Bits(tex0, 20, 6), tbw = Bits(tex0, 14, 6);
         // Triangles only: the full-screen soft-focus sprites that read the frame stay on the GS as before
         // (the replay leaves the frame-sized feedback out, and with it the floor shadows' tone).
-        // [renderer] native_edge_fx = 0 keeps them on the GS (blocky character edges, but the soft
-        // contact shadows under some characters, which the native-scale replay loses for now).
+        // [renderer] native_edge_fx = 0 keeps the shadows on the GS.
         const bool frame_read = EdgeFx() && type >= 3 && type <= 5 && tbp == fbp * 32 && (tpsm == 0 || tpsm == 1) &&
                                 tbw == std::max(1u, Bits(frame, 16, 6));
         // (its declared size, 512x512, reaches past the 448 rows into the next buffer; only the frame
@@ -665,6 +706,11 @@ bool Defer(const Vtx* v, int n, uint32_t type) {
         ov.prims.resize(before);
         ov.texs.resize(before);
         return Veto(fbp, v, n);
+    }
+    if (!Bits(g.reg[0x47 + c], 16, 1) || Bits(g.reg[0x47 + c], 17, 2) < 2 || !Bits(g.reg[0x4e + c], 32, 1)) ov.loose = uint32_t(ov.prims.size());
+    if (type == 6 && alpha_mark && Bits(g.reg[0x4e + c], 32, 1)) {   // no colour and no depth: nothing for the composite
+        g_ndefer++;
+        return true;
     }
     // its box (1x pixels), for the composite's choice of GS colour
     const uint64_t xyoff = g.reg[0x18 + c];
@@ -773,14 +819,37 @@ void OwnAd(uint32_t reg, uint64_t v) {
     std::memcpy(q + 24, &a, 8);
     g_obuf.append(q, 32);
 }
-/* The ownership GS runs on its own thread: it has its own Vulkan device, and
-   nothing on the main thread waits for it except the owner-plane reads
+/* Native output -> marker colour in the ownership GS: PRMODECONT, FOGCOL, FOG and DTHE for as long as native
+   packets follow each other (thousands a frame), the game's own back before anything else is drawn. */
+void OwnRegs(uint64_t cont, uint64_t fogcol, uint64_t fog, uint64_t dthe) {
+    const uint64_t q[10] = {4 | (1ull << 15) | (1ull << 60), 0xe, cont, 0x1a, fogcol, 0x3d, fog, 0x0a, dthe, 0x45};
+    g_obuf.append(q, sizeof q);
+}
+void OwnMark() {
+    if (!g_marked) OwnRegs(1, kMarker, 0, 0);
+    g_marked = true;
+}
+void OwnUnmark() {
+    if (g_marked) OwnRegs(g.reg[0x1a], g.reg[0x3d], g.reg[0x0a], g.reg[0x45]);
+    g_marked = false;
+}
+/* The ownership GS runs on its own thread; nothing on the main thread waits for it except the owner-plane reads
    (OwnSync).  Work items are GIF data (path 0-3), a flush (kOwnFlush) or a
    function (kOwnCall: the effect snapshot of its VRAM). */
 constexpr uint32_t kOwnFlush = 0xff, kOwnCall = 0xfe;
+/* Image data that has a copy in GPU memory (xsgnative::KnownImage): the GS that is given it copies from there. */
+struct Image { const uint8_t* data = nullptr; uint32_t size = 0; uint64_t gpu = 0; };
+thread_local Image g_image;   // the one this thread is giving its GS now
+void Give(ParallelGS::GSInterface& gs, uint32_t path, const Image& im) {
+    g_image = im;
+    gs.gif_transfer(path, im.data, im.size);
+    g_image = {};
+}
+struct Segment { uint32_t path; size_t end; Image image; };   // GIF data up to `end`, then the image
 struct OwnItem {
-    uint32_t first;
+    uint32_t first;            // 0: GIF data
     Bytes second;
+    std::vector<Segment> segments;
     std::function<void()> fn;
     OwnItem(uint32_t p, Bytes&& d) : first(p), second(std::move(d)) {}
 };
@@ -794,7 +863,7 @@ struct OwnWorker {
     bool busy = false;
     static constexpr size_t kMaxQueued = size_t(32) << 20, kMaxPool = 8;
     void Run() {
-        Util::register_thread_index(0);
+        Util::register_thread_index(1);   // its own command pools: the main thread is 0
         std::unique_lock<std::mutex> l(m);
         for (;;) {
             cv.wait(l, [&] { return !q.empty(); });
@@ -805,7 +874,14 @@ struct OwnWorker {
             l.unlock();
             if (item.first == kOwnFlush) g_own->flush();
             else if (item.first == kOwnCall) item.fn();
-            else g_own->gif_transfer(item.first, item.second.data(), item.second.size());
+            else {
+                size_t at = 0;
+                for (const Segment& g : item.segments) {
+                    if (g.end > at) g_own->gif_transfer(g.path, item.second.data() + at, g.end - at);
+                    if (g.image.data) Give(*g_own, g.path, g.image);
+                    at = g.end;
+                }
+            }
             item.second.clear();
             l.lock();
             if (pool.size() < kMaxPool) pool.push_back(std::move(item.second));
@@ -814,7 +890,7 @@ struct OwnWorker {
             idle_cv.notify_all();   // Sync, and a producer held back by kMaxQueued
         }
     }
-    void Push(uint32_t path, Bytes& data) {
+    void Push(uint32_t first, Bytes& data, std::vector<Segment>&& segments = {}) {
         Bytes next;
         {
             // Backpressure: when the ownership GS falls behind (fast-forward, a lockstep
@@ -823,7 +899,8 @@ struct OwnWorker {
             std::unique_lock<std::mutex> l(m);
             idle_cv.wait(l, [&] { return queued < kMaxQueued; });
             queued += data.size();
-            q.emplace_back(path, std::move(data));
+            q.emplace_back(first, std::move(data));
+            q.back().segments = std::move(segments);
             if (!pool.empty()) { next = std::move(pool.back()); pool.pop_back(); }
         }
         cv.notify_one();
@@ -844,29 +921,38 @@ struct OwnWorker {
     }
 };
 OwnWorker* g_worker;
-uint32_t g_obuf_path;   // path of the data in g_obuf (consecutive messages of one path are handed over together)
+std::vector<Segment> g_segments;   // of g_obuf.  Handed over in large pieces: the thread was woken for every texture, every change of path
 void OwnHandOff() {
-    if (!g_obuf.empty()) g_worker->Push(g_obuf_path, g_obuf);
+    if (g_segments.empty()) return;
+    g_worker->Push(0, g_obuf, std::move(g_segments));
+    g_segments.clear();
 }
 /* Before the main thread touches g_own (flush, VRAM reads): the worker is idle. */
 void OwnSync() {
     xsgprof::Scope ps(xsgprof::OwnWait);
     if (g_worker) { OwnHandOff(); g_worker->Sync(); }
 }
-/* The end of a GIF message (or a cut in it): its ownership-GS data so far. */
-void OwnFlush(uint32_t path) {
+bool g_own_dirty;   // GIF data handed to g_own since its last flush
+/* The end of a GIF message (or a cut in it): its ownership-GS data so far, and an image that comes next. */
+void OwnFlush(uint32_t path, const Image& image = {}) {
     xsgprof::Scope ps(xsgprof::GifOwn);
-    if (!g_own || g_obuf.empty()) { g_obuf.clear(); return; }
-    if (!g_worker) { g_own->gif_transfer(path, g_obuf.data(), g_obuf.size()); g_obuf.clear(); return; }
+    if (!g_own || (g_obuf.empty() && !image.data)) { g_obuf.clear(); return; }
+    g_own_dirty = true;
+    if (!g_worker) {
+        if (!g_obuf.empty()) g_own->gif_transfer(path, g_obuf.data(), g_obuf.size());
+        if (image.data) Give(*g_own, path, image);
+        g_obuf.clear();
+        return;
+    }
     // Whole packets only (the client cuts messages on tag boundaries), so
-    // messages of one path may be concatenated: hand over in large pieces.
-    g_obuf_path = path;
-    if (g_obuf.size() >= (512u << 10)) OwnHandOff();
-}
-/* A message on another path starts: hand over what the last path left. */
-void OwnPath(uint32_t path) {
-    if (g_worker && !g_obuf.empty() && g_obuf_path != path) OwnHandOff();
-    g_obuf_path = path;
+    // messages of one path may be concatenated.
+    if (!g_segments.empty() && g_segments.back().path == path && !g_segments.back().image.data) {
+        g_segments.back().end = g_obuf.size();
+        g_segments.back().image = image;
+    } else {
+        g_segments.push_back({path, g_obuf.size(), image});
+    }
+    if (g_obuf.size() >= (256u << 10)) OwnHandOff();
 }
 
 struct PathParse {
@@ -883,22 +969,12 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
     std::memcpy(&hi, q + 8, 8);
     if (!p.left) {
         const uint32_t nloop = Bits(lo, 0, 15), pre = Bits(lo, 46, 1);
+        g.iq = 1.0f;
         if (path == 1 && g_native_next) {
             g_native_next--;
-            const bool was = g_in_native;   // a tag without EOP before it: still marked
-            g_in_native = true;
+            g_in_native = true;   // (a tag without EOP before it: still is)
             if (g_own) {
-                // Native output -> marker colour in the ownership GS.
-                if (!was) {
-                    g_saved[0] = g.reg[0x1a];
-                    g_saved[1] = g.reg[0x3d];
-                    g_saved[2] = g.reg[0x0a];
-                    g_saved[3] = g.reg[0x45];
-                    OwnAd(0x1a, 1);
-                    OwnAd(0x3d, kMarker);
-                    OwnAd(0x0a, 0);
-                    OwnAd(0x45, 0);
-                }
+                OwnMark();
                 if (pre) {
                     uint64_t l2 = lo;
                     l2 |= 1ull << (47 + 5);    // FGE
@@ -908,6 +984,8 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
                     OwnAd(0x00, (g.reg[0x00] | 0x20) & ~0x40ull);
                 }
             }
+        } else if (!g_in_native) {
+            OwnUnmark();
         }
         p.eop = Bits(lo, 15, 1);
         p.flg = Bits(lo, 58, 2);
@@ -919,7 +997,7 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
         if (p.flg == 0) p.left = nloop * p.nreg;
         else if (p.flg == 1) { p.left = (nloop * p.nreg + 1) / 2; p.rl = nloop * p.nreg; }
         else p.left = nloop;
-        if (!p.left && p.eop && path == 1 && g_in_native) { g_in_native = false; g_restore_after = true; }
+        if (!p.left && p.eop && path == 1) g_in_native = false;
         return;
     }
     p.left--;
@@ -935,7 +1013,7 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
                 break;
             case 0x1: {
                 uint32_t qb;
-                std::memcpy(&qb, &g.q, 4);
+                std::memcpy(&qb, &g.iq, 4);
                 SetReg(path, 0x01, (v & 0xff) | (v >> 32 & 0xff) << 8 | (hiw & 0xff) << 16 | (hiw >> 32 & 0xff) << 24 |
                                        uint64_t(qb) << 32);
                 break;
@@ -943,8 +1021,8 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
             case 0x2: {
                 SetReg(path, 0x02, v);
                 uint32_t qb = uint32_t(hiw);
-                std::memcpy(&g.q, &qb, 4);
-                break;
+                std::memcpy(&g.iq, &qb, 4);   // (the characters' shadows send one RGBAQ, then ST and XYZ2 pairs: Q is 1 for
+                break;                        // all of them, whatever lies where the STs would have it)
             }
             case 0x3: g.u = Bits(v, 0, 14); g.v = Bits(v, 32, 14); break;
             case 0x4:
@@ -997,7 +1075,81 @@ void Qword(uint32_t path, PathParse& p, const uint8_t* q, uint8_t* oq) {
             if (p.rl) { one(hi, 0, false); --p.rl; }
         }
     }
-    if (!p.left && p.eop && path == 1 && g_in_native) { g_in_native = false; g_restore_after = true; }
+    if (!p.left && p.eop && path == 1) g_in_native = false;
+}
+
+/* A native batch's packet whole in the message, as nearly all are: one tag, a triangle strip of ST, RGBAQ, XYZF2.
+   Its vertices reach the ownership GS with F = 0 (the marker); the parser only needs the state they leave behind.
+   Returns the bytes taken, 0: not such a packet.  (Qword per quadword was a third of this thread.) */
+uint32_t NativeStrip(const uint8_t* d, uint32_t len) {
+    uint64_t lo, hi;
+    std::memcpy(&lo, d, 8);
+    std::memcpy(&hi, d + 8, 8);
+    const uint32_t n = Bits(lo, 0, 15), size = 16 + n * 48;
+    // NREG 3, PACKED, PRIM given (a strip), EOP
+    if ((lo >> 58) != 0xc || !Bits(lo, 46, 1) || Bits(lo, 47, 3) != 4 || !Bits(lo, 15, 1) || (hi & 0xfff) != 0x412 || n < 2 || size > len)
+        return 0;
+    if (g_own) {
+        OwnMark();
+        const size_t at = g_obuf.size();
+        g_obuf.resize(at + size);
+        uint8_t* o = g_obuf.data() + at;
+        const uint64_t l2 = (lo | 1ull << (47 + 5)) & ~(1ull << (47 + 6) | uint64_t(g_native_plain) << (47 + 4));   // FGE on, ABE off, TME
+        std::memcpy(o, &l2, 8);
+        std::memcpy(o + 8, &hi, 8);
+        const __m128i f = _mm_set_epi32(~0xff0, -1, -1, -1);                  // XYZF2: F is bits 100..107
+        for (uint32_t i = 16; i < size; i += 48) {
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(o + i), _mm_loadu_si128(reinterpret_cast<const __m128i*>(d + i)));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(o + i + 16), _mm_loadu_si128(reinterpret_cast<const __m128i*>(d + i + 16)));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(o + i + 32),
+                             _mm_and_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(d + i + 32)), f));
+        }
+    }
+    g_native_next--;
+    g.reg[0] = Bits(lo, 47, 11);
+    for (uint32_t k = 0; k < 2; ++k) {   // the last two vertices stay in the queue
+        const uint8_t* v = d + size - (2 - k) * 48;
+        uint32_t c[4], x[4];
+        std::memcpy(&g.s, v, 4);
+        std::memcpy(&g.t, v + 4, 4);
+        std::memcpy(&g.q, v + 8, 4);
+        g.iq = g.q;
+        std::memcpy(c, v + 16, 16);
+        std::memcpy(x, v + 32, 16);
+        for (int i = 0; i < 4; ++i) g.rgba[i] = uint8_t(c[i]);
+        g.fog = (x[3] >> 4) & 0xff;
+        Vtx& nv = g.vq[k];
+        nv.x = x[0] & 0xffff; nv.y = x[1] & 0xffff; nv.z = (x[2] >> 4) & 0xffffff;
+        nv.r = g.rgba[0]; nv.g = g.rgba[1]; nv.b = g.rgba[2]; nv.a = g.rgba[3];
+        nv.f = uint8_t(g.fog);
+        nv.s = g.s; nv.t = g.t; nv.q = g.q; nv.u = g.u; nv.v = g.v;
+    }
+    g.nv = 2;
+    g_ndraw += n - 2;
+    return size;
+}
+
+/* Pieces of a GS's memory as it is now into a snapshot, on the GPU: byte offset and size.  On the thread
+   that owns `g`. */
+using Pieces = std::vector<std::pair<uint32_t, uint32_t>>;
+void CopyVram(ParallelGS::GSInterface& g, const Vulkan::Buffer& dst, const Pieces& pieces) {
+    g.flush();
+    auto cmd = g_dev->request_command_buffer();
+    cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                 VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    for (const auto& [at, size] : pieces) cmd->copy_buffer(dst, at, g.get_vram_buffer(), at, size);
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    g_dev->submit(cmd);
+}
+
+Vulkan::BufferHandle DeviceBuffer(VkDeviceSize size, const void* init = nullptr) {
+    Vulkan::BufferCreateInfo bi = {};
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.domain = Vulkan::BufferDomain::Device;
+    bi.size = size;
+    if (!init) bi.misc = Vulkan::BUFFER_MISC_ZERO_INITIALIZE_BIT;
+    return g_dev->create_buffer(bi, init);
 }
 
 void Snapshot(ParallelGS::GSInterface& gs) {
@@ -1006,60 +1158,81 @@ void Snapshot(ParallelGS::GSInterface& gs) {
         if (!pf.active || pf.snapped) continue;
         pf.snapped = true;
         SnapVram& sv = g_snap[fbp];
+        if (!sv.main) sv.main = DeviceBuffer(4u << 20);
+        if (!sv.own && g_own) sv.own = DeviceBuffer(4u << 20);
         // A buffer's pages: 16 page rows (512 lines at 32 bits per pixel) of FBW pages.
-        const uint32_t npages = std::min(512u, pf.fbw * 16);
-        auto copy = [npages](ParallelGS::GSInterface& g, std::vector<uint8_t>& dst, uint32_t page0) {
-            dst.resize(4u << 20);
-            for (uint32_t i = 0; i < npages;) {   // in runs up to the 4 MB wrap
-                const uint32_t p = (page0 + i) & 511, n = std::min(npages - i, 512 - p);
-                std::memcpy(dst.data() + size_t(p) * 8192, g.map_vram_read(size_t(p) * 8192, size_t(n) * 8192),
-                            size_t(n) * 8192);
-                i += n;
-            }
+        std::bitset<512> pages;
+        auto add = [&, n = std::min(512u, pf.fbw * 16)](uint32_t page0) {
+            for (uint32_t i = 0; i < n; ++i) pages.set((page0 + i) & 511);
         };
-        gs.flush();
+        auto runs = [&] {
+            Pieces r;
+            for (uint32_t i = 0; i < 512; ++i) {
+                if (!pages[i]) continue;
+                if (!r.empty() && r.back().first + r.back().second == i * 8192) r.back().second += 8192;
+                else r.push_back({i * 8192, 8192});
+            }
+            pages.reset();
+            return r;
+        };
         // This buffer and its Z, and the render targets effects read as textures lately
-        // (the previous frame of a motion blur, local-copy scratch).  Copying all 4 MB at
-        // every trigger cost a GPU readback of the whole memory twice a frame.
-        copy(gs, sv.main, fbp);
-        copy(gs, sv.main, pf.zbp);
-        for (uint32_t i = 0; i < pf.nzbp; ++i)
-            if (pf.nat_zbp[i] != pf.zbp) copy(gs, sv.main, pf.nat_zbp[i]);
+        // (the previous frame of a motion blur, local-copy scratch).
+        auto frame = [&, f = fbp, &pf = pf] {
+            add(f);
+            add(pf.zbp);
+            for (uint32_t i = 0; i < pf.nzbp; ++i) add(pf.nat_zbp[i]);
+        };
+        frame();
         for (auto it = g_rt_read.begin(); it != g_rt_read.end();) {
             if (g_frame - it->second > 120) { it = g_rt_read.erase(it); continue; }
-            copy(gs, sv.main, it->first);
+            add(it->first);
             ++it;
         }
-        if (g_worker) {   // on the ownership thread, after the data before the trigger
-            OwnHandOff();
-            std::vector<uint8_t>* dst = &sv.own;
-            const uint32_t f = fbp;
-            g_worker->Call([copy, dst, f] { g_own->flush(); copy(*g_own, *dst, f); });
-        } else if (g_own) {
-            g_own->flush();
-            copy(*g_own, sv.own, fbp);
+        CopyVram(gs, *sv.main, runs());
+        if (!g_own) continue;
+        frame();   // (Z too: Planes takes it from here under the deferred effects)
+        if (!g_worker) { CopyVram(*g_own, *sv.own, runs()); continue; }
+        OwnHandOff();   // on the ownership thread, after the data before the trigger
+        g_worker->Call([dst = sv.own, r = runs()] { CopyVram(*g_own, *dst, r); });
+    }
+}
+
+/* Where the pixels of a page lie, for gs_planes.comp: the offsets of eight 64 x 64 formats, of PSMT8 and of PSMT4 (nibbles). */
+const Vulkan::Buffer& PageTables() {
+    static Vulkan::BufferHandle b;
+    if (!b) {
+        using ps2host::gs::Memory;
+        std::vector<uint32_t> t;
+        t.reserve(57344);
+        uint32_t nib = 0;
+        for (uint32_t psm : {0x00, 0x01, 0x02, 0x0a, 0x30, 0x31, 0x32, 0x3a})
+            for (uint32_t i = 0; i < 4096; ++i) t.push_back(Memory::Address(0, 1, i % 64, i / 64, psm, &nib));
+        for (uint32_t i = 0; i < 8192; ++i) t.push_back(Memory::Address(0, 2, i % 128, i / 128, 0x13, &nib));
+        for (uint32_t i = 0; i < 16384; ++i) {
+            const uint32_t a = Memory::Address(0, 2, i % 128, i / 128, 0x14, &nib);
+            t.push_back(a * 2 + nib);
         }
+        b = DeviceBuffer(t.size() * 4, t.data());
     }
+    return *b;
 }
-
-uint32_t GsPixel(const uint8_t* vram, uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t x, uint32_t y) {
-    const uint32_t a = xsggs::Addr(fbp, fbw, x, y, psm);
-    const uint8_t* p = vram + a;
-    if (psm == 0x02 || psm == 0x0A) {
-        const uint32_t c = uint32_t(p[0]) | uint32_t(p[1]) << 8;
-        return ((c & 31) << 3) | (((c >> 5) & 31) << 11) | (((c >> 10) & 31) << 19) | ((c & 0x8000) ? 0x80000000u : 0);
+/* A format's number there. */
+uint32_t PlaneFormat(uint32_t psm) {
+    switch (psm) {
+    case 0x01: return 1;
+    case 0x02: return 2;
+    case 0x0a: return 3;
+    case 0x30: return 4;
+    case 0x31: return 5;
+    case 0x32: return 6;
+    case 0x3a: return 7;
+    case 0x13: return 8;
+    case 0x14: return 9;
+    case 0x1b: return 10;
+    case 0x24: return 11;
+    case 0x2c: return 12;
+    default: return 0;
     }
-    const uint32_t c = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
-    return psm == 0x01 ? (c & 0xffffff) | 0x80000000u : c;
-}
-
-uint32_t GsZ(const uint8_t* vram, uint32_t zbp, uint32_t fbw, uint32_t zpsm, uint32_t x, uint32_t y) {
-    const uint32_t psm = 0x30 | (zpsm & 0xf);
-    const uint32_t a = xsggs::Addr(zbp, fbw, x, y, psm);
-    const uint8_t* p = vram + a;
-    if (psm == 0x32 || psm == 0x3a) return uint32_t(p[0]) | uint32_t(p[1]) << 8;
-    uint32_t v = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16;
-    return psm == 0x30 ? v | uint32_t(p[3]) << 24 : v;
 }
 
 Vulkan::ImageHandle Storage(uint32_t w, uint32_t h, VkFormat fmt, const void* init) {
@@ -1087,26 +1260,12 @@ bool Init(Vulkan::Device* dev) {
         }
     if (const char* s = xsgcfg::CStr("debug.native_owner"); s && *s) g_own_on = std::atoi(s) != 0;
     if (g_own_on) {
-        // Its own Vulkan context and device: two GSInterfaces on one Granite
-        // Device deadlock in next_frame_context (each flush cycles the frame
-        // contexts while the other still holds an unsubmitted command buffer).
-        g_own_ctx = std::make_unique<Vulkan::Context>();
-        g_own_ctx->set_num_thread_indices(1);
-        const auto flags = Vulkan::CONTEXT_CREATION_ENABLE_PUSH_DESCRIPTOR_BIT |
-                           Vulkan::CONTEXT_CREATION_ENABLE_DESCRIPTOR_HEAP_BIT |
-                           Vulkan::CONTEXT_CREATION_ENABLE_DESCRIPTOR_BUFFER_BIT;
-        if (g_own_ctx->init_instance_and_device(nullptr, 0, nullptr, 0, flags)) {
-            g_own_dev = std::make_unique<Vulkan::Device>();
-            g_own_dev->set_context(*g_own_ctx);
-            g_own_dev->init_frame_contexts(4);
-            g_own = std::make_unique<ParallelGS::GSInterface>();
-            ParallelGS::GSOptions o = {};
-            if (!g_own->init(g_own_dev.get(), o)) g_own.reset();
-        }
-        // Granite loads instance-level entry points into volk's globals: creating the
-        // second instance (no surface extensions) left the window's surface and
-        // swapchain functions null (xsg-gpu crashed in WSI::begin_frame with a window).
-        volkLoadInstance(g_dev->get_instance());
+        // On the frame's own device (CMakeLists.txt, xsg_pgs_manual_frames): the renderer advances the
+        // frame contexts once a vsync, after Quiesce.  Its shaders are the main GS's, compiled already.
+        g_own = std::make_unique<ParallelGS::GSInterface>();
+        ParallelGS::GSOptions o = {};
+        if (!g_own->init(dev, o)) g_own.reset();
+        xsgprof::Mem("the ownership GS");
         if (!g_own) { Log("ownership GS: init failed"); g_own_on = false; }
         const char* th = xsgcfg::CStr("debug.owner_thread");
         if (g_own && !(th && *th && std::atoi(th) == 0)) {
@@ -1122,9 +1281,33 @@ bool Init(Vulkan::Device* dev) {
     for (int i = 0; i < 5; ++i) cl.sets[0].meta[i].array_size = 1;
     cl.push_constant_size = 48;
     g_prog = dev->request_program(dev->request_shader(kFx, sizeof kFx, &cl));
+    cl.sets[0].storage_image_mask |= 1u << 5;
+    cl.sets[0].meta[5].array_size = 1;
+    g_late = dev->request_program(dev->request_shader(kFxLate, sizeof kFxLate, &cl));
+    Vulkan::ResourceLayout pl;
+    pl.sets[0].storage_buffer_mask = 0x3f;
+    for (int i = 0; i < 6; ++i) pl.sets[0].meta[i].array_size = 1;
+    pl.push_constant_size = 44;
+    g_planes = dev->request_program(dev->request_shader(kPlanes, sizeof kPlanes, &pl));
+    Vulkan::ResourceLayout tl;
+    tl.sets[0].storage_buffer_mask = 3;
+    tl.sets[0].storage_image_mask = 1u << 2;
+    tl.sets[0].uniform_buffer_mask = 1u << 3;
+    for (int i = 0; i < 4; ++i) tl.sets[0].meta[i].array_size = 1;
+    tl.push_constant_size = 36;
+    g_texture = dev->request_program(dev->request_shader(kTexture, sizeof kTexture, &tl));
     Log("on: ownership %s (marker %06x), effect replay, %zu trace vsyncs", g_own ? (g_worker ? "exact (second GS, own thread)" : "exact (second GS)") : "off",
         MarkerOut(), g_trace.size());
     return true;
+}
+
+std::vector<Vulkan::Program*> Programs() { return {g_prog, g_late, g_planes, g_texture}; }
+
+void Quiesce() {
+    if (!g_own) return;
+    OwnSync();
+    if (g_own_dirty) g_own->flush();
+    g_own_dirty = false;
 }
 
 void SeedOwn(const uint8_t* vram) {
@@ -1135,39 +1318,54 @@ void SeedOwn(const uint8_t* vram) {
     void* w = g_own->map_vram_write(0, 4u << 20);
     std::memcpy(w, vram, 4u << 20);
     g_own->end_vram_write(0, 4u << 20);
+    g_own_dirty = true;
+}
+
+/* paraLLEl-GS (CMakeLists.txt) asks for the GPU address of the data it is about to copy into a staging buffer; 0: none. */
+extern "C" uint64_t xsg_pgs_gpu_copy(const void* data, size_t size) {
+    return data == g_image.data && size <= g_image.size ? g_image.gpu : 0;
 }
 
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs,
          void (*pre)(void* ctx, const uint8_t* q), void* ctx,
-         uint32_t (*pre_image)(void* ctx, const uint8_t* q, uint32_t nq)) {
+         uint32_t (*pre_image)(void* ctx, const uint8_t* q, uint32_t nq), bool (*pre_skip)(void* ctx, uint32_t nq)) {
     path &= 3;
     PathParse& p = g_path[path];
-    OwnPath(path);
     uint32_t start = 0;
     uint8_t oq[16];
     const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
     if (g_obuf.capacity() < g_obuf.size() + len)   // one qword out per qword in: no growth inside the loop
         g_obuf.reserve(std::max(g_obuf.capacity() * 2, g_obuf.size() + len + (256u << 10)));
+    if (p.left && !(path == 1 && g_in_native)) OwnUnmark();   // a packet begun before the last native ones goes on
     for (uint32_t i = 0; i + 16 <= len; i += 16) {
+        if (!p.left && path == 1 && g_native_next && !g_in_native && pre_skip && g_trace.empty()) {
+            if (const uint32_t n = NativeStrip(data + i, len - i)) {
+                pre(ctx, data + i);
+                if (!pre_skip(ctx, n / 16 - 1))
+                    for (uint32_t k = 16; k < n; k += 16) pre(ctx, data + i + k);
+                i += n - 16;
+                continue;
+            }
+        }
         // IMAGE data (texture uploads, most of the GIF bytes): nothing here reads it, so a run
         // goes through in one piece -- the upload mirror, then the ownership stream (#3: the
         // per-qword path was the largest single cost of xsg-gpu's thread in busy scenes).
         if (p.left && p.flg >= 2 && (!pre || pre_image)) {
             const uint32_t nq = std::min<uint32_t>(p.left, (len - i) / 16);
             if (nq > 1 && (!pre || pre_image(ctx, data + i, nq) == nq)) {
-                g_obuf.append(data + i, size_t(nq) * 16);
+                Image im;
+                if (xsgnative::KnownImage(&im.data, &im.gpu) && path != 1) {
+                    im.size = nq * 16;
+                    if (i > start) gs.gif_transfer(path, data + start, i - start);
+                    Give(gs, path, im);
+                    start = i + nq * 16;
+                    OwnFlush(path, im);
+                } else {
+                    g_obuf.append(data + i, size_t(nq) * 16);
+                }
                 p.left -= nq;
                 i += (nq - 1) * 16;
-                if (!p.left && p.eop && path == 1 && g_in_native) { g_in_native = false; g_restore_after = true; }
-                if (g_restore_after) {
-                    g_restore_after = false;
-                    if (g_own) {
-                        OwnAd(0x1a, g_saved[0]);
-                        OwnAd(0x3d, g_saved[1]);
-                        OwnAd(0x0a, g_saved[2]);
-                        OwnAd(0x45, g_saved[3]);
-                    }
-                }
+                if (!p.left && p.eop && path == 1) g_in_native = false;
                 continue;
             }
         }
@@ -1185,19 +1383,8 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
             g_copy_req = false;
             gs.gif_transfer(path, data + start, i + 16 - start);   // through the copy
             start = i + 16;
-            const uint8_t* v = static_cast<const uint8_t*>(gs.map_vram_read(g_copy_off, g_copy_len));
             for (auto& [fbp, pf] : g_post)
-                if (pf.active && pf.snapped && g_snap[fbp].main.size() == (4u << 20))
-                    std::memcpy(g_snap[fbp].main.data() + g_copy_off, v, g_copy_len);
-        }
-        if (g_restore_after) {
-            g_restore_after = false;
-            if (g_own) {
-                OwnAd(0x1a, g_saved[0]);
-                OwnAd(0x3d, g_saved[1]);
-                OwnAd(0x0a, g_saved[2]);
-                OwnAd(0x45, g_saved[3]);
-            }
+                if (pf.active && pf.snapped) CopyVram(gs, *g_snap[fbp].main, {{g_copy_off, g_copy_len}});
         }
     }
     if (xsgprof::g_on) xsgprof::g_ns[xsgprof::GifFx] += xsgprof::Now() - t0;
@@ -1208,8 +1395,9 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
     OwnFlush(path);
 }
 
-void NativeNext(uint32_t ntags) {
+void NativeNext(uint32_t ntags, bool plain) {
     g_native_next = ntags;
+    g_native_plain = plain;
 }
 
 void NativeFbp(uint32_t fbp, uint32_t zbp) {
@@ -1247,6 +1435,7 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs) {
     if (g_own) {
         if (g_worker) { OwnHandOff(); Bytes none; g_worker->Push(kOwnFlush, none); }
         else g_own->flush();
+        g_own_dirty = false;
     }
     if (frame % 600 == 0)
         Log("vsync %u: %llu deferred effect draws; refused: %llu not rewritable, %llu point/line, %llu texture, %llu record",
@@ -1256,14 +1445,6 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs) {
         Log("vsync %u: %llu post phases (%llu cancelled by a later native batch, %llu not replayable)", frame,
             (unsigned long long)g_npost_frames, (unsigned long long)g_ncancel, (unsigned long long)g_nbad);
     g_frame = frame + 1;
-}
-
-const uint8_t* PreVram(uint32_t fbp) {
-    auto it = g_post.find(fbp);
-    // An effect the replay could not record is drawn from the GS frame as it ended (with what the
-    // game drew after the effect started, the battle HUD among it), not from before it (#3).
-    if (it == g_post.end() || !it->second.done || !it->second.snapped || it->second.bad) return nullptr;
-    return g_snap[fbp].main.data();
 }
 
 const char* PostTrigger(uint32_t fbp) {
@@ -1283,73 +1464,32 @@ size_t PostCount(uint32_t fbp) {
     return it == g_post.end() ? 0 : it->second.prims.size();
 }
 
-bool OwnerPlane(const Surface& sf, std::vector<uint32_t>& out) {
-    if (!g_own) return false;
-    const uint8_t* v = nullptr;
-    auto it = g_post.find(sf.fbp);
-    if (it != g_post.end() && it->second.done && it->second.snapped && !it->second.bad && g_own) {
-        OwnSync();   // the snapshot may still be running on the ownership thread
-        v = g_snap[sf.fbp].own.data();
-    }
-    if (!v) {
-        OwnSync();
-        xsgprof::Scope ps(xsgprof::OwnRead);
-        g_own->flush();
-        v = static_cast<const uint8_t*>(g_own->map_vram_read(0, 4u << 20));
-    }
-    const uint32_t m = MarkerOut(), m2 = kMarker;
-    const bool c16 = sf.psm == 0x02 || sf.psm == 0x0a;
-    const uint32_t mask = c16 ? 0xf8f8f8u : 0xffffffu;
-    const size_t base = out.size();
-    out.resize(base + size_t(sf.w) * sf.h);
-    uint32_t* o = out.data() + base;
-    xsgnative::ParallelRows(sf.h, [&](uint32_t y0, uint32_t y1) {
-        const uint32_t ma = m & mask, mb = m2 & mask;
-        for (uint32_t y = y0; y < y1; ++y) {
-            uint32_t* r = o + size_t(y) * sf.w;
-            xsggs::ReadRow(v, sf.fbp, sf.fbw, y, sf.psm, 0, sf.w, r);
-            if (c16) for (uint32_t x = 0; x < sf.w; ++x) r[x] = xsggs::FromRaw(r[x], sf.psm);
-            for (uint32_t x = 0; x < sf.w; ++x) { const uint32_t c = r[x] & mask; r[x] = c == ma || c == mb; }
-        }
-    });
-    // only recent ones (the composite runs 3 frames behind the draws, a 30 fps frame one more): when the game stops drawing
-    // the effect (the pause screen) the list is not cleared, and the last frame's triangles
-    // handed their pixels to the GS for good -- a dark 1x silhouette of the cloaked character (#3)
-    if (auto fr = g_fr_tris.find(sf.fbp); fr != g_fr_tris.end() && g_frame - fr->second.frame <= 4)
-        for (const auto& tr : fr->second.tris) {   // pixel centres inside the triangle (either winding)
-            const float x0 = tr[0], y0 = tr[1], x1 = tr[2], y1 = tr[3], x2 = tr[4], y2 = tr[5];
-            const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-            if (std::fabs(area) < 1e-6f) continue;
-            const int bx0 = std::max(0, int(std::floor(std::min({x0, x1, x2})))), by0 = std::max(0, int(std::floor(std::min({y0, y1, y2}))));
-            const int bx1 = std::min(int(sf.w) - 1, int(std::ceil(std::max({x0, x1, x2})))), by1 = std::min(int(sf.h) - 1, int(std::ceil(std::max({y0, y1, y2}))));
-            const float s = area > 0 ? 1.0f : -1.0f;
-            for (int py = by0; py <= by1; ++py)
-                for (int px = bx0; px <= bx1; ++px) {
-                    const float cx = px + 0.5f, cy = py + 0.5f;
-                    const float w0 = s * ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy));
-                    const float w1 = s * ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy));
-                    const float w2 = s * ((x0 - cx) * (y1 - cy) - (x1 - cx) * (y0 - cy));
-                    if (w0 >= 0 && w1 >= 0 && w2 >= 0) o[size_t(py) * sf.w + px] = 0;
-                }
-        }
-    return true;
-}
-
 namespace {
 std::deque<std::vector<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandle>>> g_copy_ts;
 struct DispTs { Vulkan::QueryPoolHandle a, b; uint32_t prims, entries, bins, frame_read; };
 std::deque<std::vector<DispTs>> g_disp_ts;
 void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, uint32_t w, uint32_t h,
-                const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx) {
+                const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx, const Late* late = nullptr) {
     if (pf.prims.empty()) return;
+    Vulkan::Program* const prog = late ? g_late : g_prog;
     auto& dev = *g_dev;
+    static uint32_t replay;
+    ++replay;
+    if (pf.snapped)
+        for (const auto& t : pf.texs)
+            if (t && t->from_snap && t->replay != replay) {
+                t->replay = replay;
+                DecodeTexture(cmd, *g_snap[fbp].main, t->tex0, t->texa, t->clut.data(), t->img);
+            }
     // Widescreen: a sprite over the whole width under a full-width scissor (fade, flash, the
     // defocus blur's frame reads) is stretched across the side bands.  A frame read keeps its
     // texel-per-pixel mapping (its UVs are extended, and read the bands of the copy);
-    // other textures are stretched.  A depth-tested triangle under a full-width scissor is part of
+    // other textures are stretched.  A depth-tested primitive under a full-width scissor is part of
     // the 3D scene (translucent screens, glass, glows): its scissor opens onto the side bands, where
     // the game (culling widened) still sends what lies there; it used to end at the 4:3 edge (#3).
-    // Everything else stays in the centre (its scissor).
+    // So are the effects' triangles without a depth test (the marks on things that can be shot show
+    // through everything): textured with ST, while what is flat on the screen is made of sprites or
+    // has UV.  Everything else stays in the centre (its scissor).
     static std::vector<GpuPrim> wide;
     const GpuPrim* prims = pf.prims.data();
     if (mx) {
@@ -1357,17 +1497,17 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         const float m = float(mx), fw = float(w);
         for (GpuPrim& p : wide) {
             if (p.sc[0] > 0 || p.sc[2] < int(w) - 1) continue;
-            if (p.kind[0] == 3) {
+            if (p.kind[0] != 3 && p.kind[0] != 6) continue;
+            const int l = p.xy[0][0] <= p.xy[1][0] ? 0 : 1, r = 1 - l;
+            if (p.kind[0] == 3 || p.xy[l][0] > 0.0f || p.xy[r][0] < fw - 1.0f) {   // (games draw to 511 as often as to 512)
                 const uint32_t test = p.st[3];   // TEST: ZTE, and ZTST not ALWAYS
-                if (Bits(test, 16, 1) && Bits(test, 17, 2) != 1) {
+                const bool st = p.kind[0] == 3 && p.kind[2] != 2 && Bits(p.kind[1], 4, 1) && !Bits(p.kind[1], 8, 1);
+                if (st || (Bits(test, 16, 1) && Bits(test, 17, 2) != 1)) {
                     p.sc[0] = -int(mx);
                     p.sc[2] = int(w + mx) - 1;
                 }
                 continue;
             }
-            if (p.kind[0] != 6) continue;
-            const int l = p.xy[0][0] <= p.xy[1][0] ? 0 : 1, r = 1 - l;
-            if (p.xy[l][0] > 0.0f || p.xy[r][0] < fw - 1.0f) continue;   // (games draw to 511 as often as to 512)
             const float x0 = p.xy[l][0], x1 = p.xy[r][0];
             if (p.kind[2] == 2 && x1 > x0) {
                 const float du = (p.xy[r][2] - p.xy[l][2]) / (x1 - x0);
@@ -1390,7 +1530,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     Vulkan::ImageHandle copy = Storage((w + 2 * mx) * s, h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
     static Vulkan::ImageHandle white;
     if (!white) { const uint32_t px = 0xffffffffu; white = Storage(1, 1, VK_FORMAT_R8G8B8A8_UNORM, &px); }
-    cmd.set_program(g_prog);
+    cmd.set_program(prog);
     // Rectangles written since the last barrier: a segment waits for the earlier ones only
     // where it overlaps them (GS order).  A barrier after every dispatch serialised effects of
     // thousands of small sprites (the battle transition's 8000 strips: 30-45 ms frames).
@@ -1464,6 +1604,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         cmd.set_storage_texture(0, 1, color.get_view());
         cmd.set_storage_texture(0, 2, z.get_view());
         cmd.set_texture(0, 3, src->get_view(), Vulkan::StockSampler::NearestClamp);
+        if (late) cmd.set_storage_texture(0, 5, late->kind.get_view());
     };
     struct PC { int32_t prim, s, w, h, ox, oy, mx, pad1; uint32_t pmode, bg, zmax, pad2; };
     // one binned dispatch of seg[b, e): the lists per 64x64 bin (native_fx.comp, mode -3)
@@ -1571,7 +1712,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         prof_disp++;
     };
     // [debug] fx_one_by_one: segments up to this size get a dispatch per primitive (was 32; the
-    // soft-edge pass's segments of 5-30 small triangles were ~1800 dispatches a frame, #3)
+    // drop shadows' segments of 5-30 small triangles were ~1800 dispatches a frame, #3)
     static const size_t kOneByOne = [] {
         const char* s = xsgcfg::CStr("debug.fx_one_by_one");
         return s && *s ? size_t(std::atoi(s)) : size_t(4);
@@ -1603,12 +1744,24 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         seg_src = nullptr;
         seg_ov = false;
     };
-    cmd.set_program(g_prog);
+    cmd.set_program(prog);
     // what `copy` lacks of `color`: everything at first, then what was drawn since the last copy
     static std::vector<std::array<int, 4>> drects;   // drawn since their last copy (s x samples)
     drects.assign(1, {0, 0, W, H});                   // the copy starts empty
     const GpuPrim* last_read = nullptr;   // the frame read just before (a run of one draw)
+    size_t place = 0;                     // of late->at
+    auto native = [&](size_t i) {         // the native batches that come before primitive i
+        for (; late && place < late->at.size() && late->at[place] <= i; ++place) {
+            flush_seg();
+            late->draw(place);
+            cmd.set_program(prog);
+            pending.clear();
+            drects.assign(1, {0, 0, W, H});
+            last_read = nullptr;
+        }
+    };
     for (size_t i = 0; i < pf.prims.size(); ++i) {
+        native(i);
         const GpuPrim& p = prims[i];
         const Vulkan::Image* src = white.get();
         // The game's soft-focus feedback: the frame itself blended back full-screen at
@@ -1646,7 +1799,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         // pieces that do not touch each other (#3: ev1080 / cf0540 post 7-18 ms a frame).
         // The copy is brought up to date only where this read samples: the rectangles drawn since
         // their last copy that meet its sampled box (in s x samples, plus the filter's reach) are
-        // copied, clipped to the box.  The soft-edge pass reads the frame ~1500 times a frame,
+        // copied, clipped to the box.  The drop shadows read the frame ~1500 times a frame,
         // each right after its mask; copying the union of everything drawn since the last copy
         // moved megabytes per read (#3: ev1080 / cf0540 post 7-18 ms a frame on an RTX 5060).
         int sb[4] = {0, 0, W, H};
@@ -1677,7 +1830,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         // The triangles of one frame-reading draw (a strip, the same texture and blend state as
         // the read before) read the frame as it was when the draw began: on the GS they go
         // through the texture cache, which sees the frame's new pixels only after a TEXFLUSH.
-        // The soft-edge strips read pixels their neighbours just wrote, and a copy per triangle
+        // The shadows' strips read pixels their neighbours just wrote, and a copy per triangle
         // was ~1500 copies and dispatches a frame in the cutscenes (#3).  [debug] fx_read_runs = 0
         // refreshes before every triangle instead.
         static const bool read_runs = !(xsgcfg::CStr("debug.fx_read_runs") && std::atoi(xsgcfg::CStr("debug.fx_read_runs")) == 0);
@@ -1723,14 +1876,11 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             src = copy.get();
         } else if (p.kind[2] == 1 && pf.texs[i]) {
             Tex& t = *pf.texs[i];
-            if (t.from_snap && t.px.empty() && pf.snapped) {
-                uint32_t tw, th;
-                t.px = xsgnative::DecodeVramTexture(g_snap[fbp].main.data(), t.tex0, t.texa, &tw, &th);
-                t.w = tw;
-                t.h = th;
+            if (!t.img) {
+                if (t.px.empty()) { t.px.assign(1, 0); t.w = t.h = 1; }
+                t.img = Storage(t.w, t.h, VK_FORMAT_R8G8B8A8_UNORM, t.px.data());
+                std::vector<uint32_t>().swap(t.px);   // the image has them, for as long as the texture is kept
             }
-            if (t.px.empty()) { t.px.assign(1, 0); t.w = t.h = 1; }
-            if (!t.img) t.img = Storage(t.w, t.h, VK_FORMAT_R8G8B8A8_UNORM, t.px.data());
             src = t.img.get();
         }
         if (!drects.empty()) {   // merged into the last rectangle when it meets it
@@ -1744,7 +1894,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             drects.push_back({bx0, by0, bx1, by1});
         }
         // An untextured primitive samples nothing: it joins the open segment whatever that binds
-        // (the soft-edge pass alternates untextured alpha masks with frame reads, and a new
+        // (the drop shadows alternate untextured alpha masks with frame reads, and a new
         // segment per primitive was ~1800 dispatches a frame in the cutscenes, #3)
         const bool untex = Bits(p.kind[1], 4, 1) == 0u;
         if (untex && seg_src) src = seg_src;
@@ -1758,6 +1908,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         seg.push_back(q);
         if (p.kind[2] == 2 && stale) flush_seg();   // the next frame read needs it in the copy
     }
+    native(pf.prims.size());
     flush_seg();
     if (xsgprof::g_on && !prof_cts.empty()) g_copy_ts.push_back(std::move(prof_cts));
     if (xsgprof::g_on && !prof_dts.empty()) {
@@ -1812,6 +1963,11 @@ static PostFrame* OverlayOf(uint32_t fbp) {
 }
 
 bool Overlay(uint32_t fbp) { return OverlayOf(fbp) != nullptr; }
+uint32_t Deferred(uint32_t fbp, bool loose) {
+    auto it = g_ov.find(fbp);
+    return it == g_ov.end() || it->second.nat_frame != g_frame ? 0 : loose ? it->second.loose : uint32_t(it->second.prims.size());
+}
+uint64_t Deferrals() { return g_ndefer; }
 
 namespace {
 /* The texture lies in a copy the GS made of a buffer this frame (TRXDIR local -> local). */
@@ -1840,9 +1996,9 @@ bool GsRenderedTexture(uint64_t tex0) {
 }
 
 void Replay(Vulkan::CommandBuffer& cmd, uint32_t fbp, int s, uint32_t w, uint32_t h, const Vulkan::Image& color,
-            const Vulkan::Image& z, uint32_t mx) {
+            const Vulkan::Image& z, uint32_t mx, const Late* late) {
     if (PostFrame* ov = OverlayOf(fbp)) {   // the deferred effects first (they came before any post phase)
-        ReplayList(cmd, fbp, *ov, s, w, h, color, z, mx);
+        ReplayList(cmd, fbp, *ov, s, w, h, color, z, mx, late);
         cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                     VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -1852,80 +2008,157 @@ void Replay(Vulkan::CommandBuffer& cmd, uint32_t fbp, int s, uint32_t w, uint32_
     ReplayList(cmd, fbp, it->second, s, w, h, color, z, mx);
 }
 
-void OverlayColour(const Surface& sf, std::vector<uint32_t>& gs) {
-    PostFrame* ov = OverlayOf(sf.fbp);
-    if (!ov || !g_own || gs.size() < size_t(sf.w) * sf.h) return;
-    const uint8_t* v = nullptr;
-    auto it = g_post.find(sf.fbp);
-    if (it != g_post.end() && it->second.done && it->second.snapped) {
-        OwnSync();
-        v = g_snap[sf.fbp].own.data();
-    }
-    if (!v) {
-        OwnSync();
-        xsgprof::Scope ps(xsgprof::OwnRead);
-        g_own->flush();
-        v = static_cast<const uint8_t*>(g_own->map_vram_read(0, 4u << 20));
-    }
-    const uint32_t m = MarkerOut(), m2 = kMarker;
-    const bool c16 = sf.psm == 0x02 || sf.psm == 0x0a;
-    const uint32_t mask = c16 ? 0xf8f8f8u : 0xffffffu;
-    static std::vector<uint8_t> veto;
-    veto.assign(size_t(sf.w) * sf.h, 0);
-    const size_t n = size_t(sf.w) * sf.h;
-    const bool zplane = gs.size() >= 2 * n;   // DecodeGs: colour, then Z
-    if (std::getenv("XSG_FX_OVLOG")) {
-        static int n;
-        if (n++ % 120 == 0) {
-            Log("overlay fbp %#x frame %u: %zu prims, %zu boxes, %zu veto (veto frame %u)", sf.fbp, ov->nat_frame, ov->prims.size(),
-                g_ov_box[sf.fbp].size(), g_ov_veto[sf.fbp].boxes.size(), g_ov_veto[sf.fbp].frame);
-        }
-    }
-    if (g_ov_veto[sf.fbp].frame == ov->nat_frame)
-        for (const OvBox& b : g_ov_veto[sf.fbp].boxes) {
-            const int x0 = std::max(0, int(std::floor(b.x0)) - 1), y0 = std::max(0, int(std::floor(b.y0)) - 1);
-            const int x1 = std::min(int(sf.w), int(std::ceil(b.x1)) + 2), y1 = std::min(int(sf.h), int(std::ceil(b.y1)) + 2);
-            for (int y = y0; y < y1; ++y) std::memset(veto.data() + size_t(y) * sf.w + x0, 1, size_t(std::max(0, x1 - x0)));
-        }
-    // the boxes' pixels, each once (the boxes overlap), a row at a time
-    static std::vector<uint8_t> mark;
-    mark.assign(size_t(sf.w) * sf.h, 0);
-    int ux0 = int(sf.w), uy0 = int(sf.h), ux1 = 0, uy1 = 0;
-    for (const OvBox& b : g_ov_box[sf.fbp]) {
+namespace {
+/* What Planes does with a pixel other than take the GS's (gs_planes.comp). */
+constexpr uint8_t kMark = 1;    // under a deferred effect: the ownership GS has the scene without it
+constexpr uint8_t kVeto = 2;    // ... but a blend the GS kept lies there too: the main GS's colour
+constexpr uint8_t kGiven = 4;   // never the native layer's (g_fr_tris)
+
+bool MaskBoxes(std::vector<uint8_t>& mask, const Surface& sf, const std::vector<OvBox>& boxes, uint8_t bit) {
+    if (boxes.empty()) return false;
+    if (mask.empty()) mask.assign(size_t(sf.w) * sf.h, 0);
+    for (const OvBox& b : boxes) {
         const int x0 = std::max(0, int(std::floor(b.x0)) - 1), y0 = std::max(0, int(std::floor(b.y0)) - 1);
         const int x1 = std::min(int(sf.w), int(std::ceil(b.x1)) + 2), y1 = std::min(int(sf.h), int(std::ceil(b.y1)) + 2);
-        if (x1 <= x0 || y1 <= y0) continue;
-        for (int y = y0; y < y1; ++y) std::memset(mark.data() + size_t(y) * sf.w + x0, 1, size_t(x1 - x0));
-        ux0 = std::min(ux0, x0); uy0 = std::min(uy0, y0); ux1 = std::max(ux1, x1); uy1 = std::max(uy1, y1);
+        for (int y = y0; y < y1; ++y)
+            for (uint8_t *m = mask.data() + size_t(y) * sf.w + x0, *e = m + std::max(0, x1 - x0); m < e; ++m) *m |= bit;
     }
-    const uint32_t zpsm = 0x30 | (sf.zpsm & 0xf);
-    if (uy1 <= uy0) return;
-    xsgnative::ParallelRows(uint32_t(uy1 - uy0), [&](uint32_t r0, uint32_t r1) {
-    uint32_t crow[2048], zraw[2048];
-    for (int y = uy0 + int(r0); y < uy0 + int(r1); ++y) {
-        xsggs::ReadRow(v, sf.fbp, sf.fbw, uint32_t(y), sf.psm, uint32_t(ux0), uint32_t(ux1), crow);
-        if (zplane) xsggs::ReadRow(v, sf.zbp, sf.fbw, uint32_t(y), zpsm, uint32_t(ux0), uint32_t(ux1), zraw);
-        for (int x = ux0; x < ux1; ++x) {
-            const size_t i = size_t(y) * sf.w + x;
-            if (!mark[i]) continue;
-            const uint32_t c = xsggs::FromRaw(crow[x - ux0], sf.psm);
-            // Colour: not where a GS-kept blend lies (veto: the main GS's colour) nor over native
-            // content (the composite's).  Depth: everywhere in the boxes -- the main GS's Z holds
-            // what the deferred draws themselves wrote, and the ownership GS drew everything else
-            // (the GS-kept blends too).  In the Pleroma dock a full-screen tint kept on the GS vetoed
-            // the whole frame, the dialogue window's alpha quad (Z 0xfffff1, GREATER) then failed
-            // against its own text's Z (0xffffff), and the text blended with the window's alpha:
-            // gray instead of white (#3).
-            const bool native_px = (c & mask) == (m & mask) || (c & mask) == (m2 & mask);
-            if (!native_px && !veto[i]) gs[i] = c;
-            // and its depth: the main GS's Z holds the deferred draws' own Z, so a replayed
-            // draw failed its own Z test against it (menu text: each glyph is drawn with Z
-            // one above its shadow, GREATER; the glyph failed and the 1x text showed through,
-            // dark under the replayed shadows)
-            if (zplane) gs[n + i] = xsggs::ZFromRaw(zraw[x - ux0], zpsm);
+    return true;
+}
+
+void MaskTriangles(std::vector<uint8_t>& mask, const Surface& sf, const std::vector<std::array<float, 6>>& tris) {
+    if (mask.empty()) mask.assign(size_t(sf.w) * sf.h, 0);
+    for (const auto& tr : tris) {   // pixel centres inside the triangle (either winding)
+        const float x0 = tr[0], y0 = tr[1], x1 = tr[2], y1 = tr[3], x2 = tr[4], y2 = tr[5];
+        const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        if (std::fabs(area) < 1e-6f) continue;
+        const int bx0 = std::max(0, int(std::floor(std::min({x0, x1, x2})))), by0 = std::max(0, int(std::floor(std::min({y0, y1, y2}))));
+        const int bx1 = std::min(int(sf.w) - 1, int(std::ceil(std::max({x0, x1, x2})))), by1 = std::min(int(sf.h) - 1, int(std::ceil(std::max({y0, y1, y2}))));
+        const float s = area > 0 ? 1.0f : -1.0f;
+        for (int py = by0; py <= by1; ++py)
+            for (int px = bx0; px <= bx1; ++px) {
+                const float cx = px + 0.5f, cy = py + 0.5f;
+                const float w0 = s * ((x1 - cx) * (y2 - cy) - (x2 - cx) * (y1 - cy));
+                const float w1 = s * ((x2 - cx) * (y0 - cy) - (x0 - cx) * (y2 - cy));
+                const float w2 = s * ((x0 - cx) * (y1 - cy) - (x1 - cx) * (y0 - cy));
+                if (w0 >= 0 && w1 >= 0 && w2 >= 0) mask[size_t(py) * sf.w + px] |= kGiven;
+            }
+    }
+}
+}  // namespace
+
+bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterface& gs, Vulkan::BufferHandle* out) {
+    auto it = g_post.find(sf.fbp);
+    const bool snapped = it != g_post.end() && it->second.done && it->second.snapped;
+    // An effect the replay could not record is drawn from the GS frame as it ended (with what the
+    // game drew after the effect started, the battle HUD among it), not from before it (#3).
+    const bool pre = snapped && !it->second.bad;
+    PostFrame* const ov = g_own ? OverlayOf(sf.fbp) : nullptr;
+    static std::vector<uint8_t> mask;
+    mask.clear();
+    // The colour under the deferred effects: not where a GS-kept blend lies nor over native content (the
+    // composite's).  The depth: everywhere in the boxes -- the main GS's Z holds what the deferred draws
+    // themselves wrote, and they would fail their own Z test against it (menu text: each glyph lies one above
+    // its shadow, GREATER); the ownership GS drew everything else, the GS-kept blends too.  (In the Pleroma dock
+    // a full-screen tint kept on the GS vetoed the whole frame, the dialogue window's alpha quad failed against
+    // its own text's Z, and the text blended with the window's alpha: gray instead of white, #3.)
+    if (ov && MaskBoxes(mask, sf, g_ov_box[sf.fbp], kMark) && g_ov_veto[sf.fbp].frame == ov->nat_frame)
+        MaskBoxes(mask, sf, g_ov_veto[sf.fbp].boxes, kVeto);
+    // only recent ones (the composite runs 3 frames behind the draws, a 30 fps frame one more): when the game stops drawing
+    // the effect (the pause screen) the list is not cleared, and the last frame's triangles
+    // handed their pixels to the GS for good -- a dark 1x silhouette of the cloaked character (#3)
+    if (auto fr = g_fr_tris.find(sf.fbp); g_own && fr != g_fr_tris.end() && g_frame - fr->second.frame <= 4 && !fr->second.tris.empty())
+        MaskTriangles(mask, sf, fr->second.tris);
+    // Everything these read is submitted before `cmd` is.
+    if (!pre) gs.flush();
+    if (g_own) {
+        OwnSync();   // the snapshot may still be running on the ownership thread
+        if (g_own_dirty && (!pre || (ov && !snapped))) {
+            g_own->flush();
+            g_own_dirty = false;
         }
     }
-    });
+    const size_t n = size_t(sf.w) * sf.h;
+    static Vulkan::BufferHandle planes;
+    if (!planes || planes->get_create_info().size < n * 12) planes = DeviceBuffer(n * 12);
+    Vulkan::BufferHandle mb;
+    if (!mask.empty()) {
+        mask.resize((mask.size() + 3) & ~size_t(3));
+        Vulkan::BufferCreateInfo bi = {};
+        bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+        bi.domain = xsgnative::StreamDomain(*g_dev);
+        bi.size = mask.size();
+        mb = g_dev->create_buffer(bi, mask.data());
+    }
+    const Vulkan::Buffer& main = pre ? *g_snap[sf.fbp].main : gs.get_vram_buffer();
+    const bool c16 = sf.psm == 0x02 || sf.psm == 0x0a;
+    const struct { int32_t w, h; uint32_t fbp, bw, fmt, zbp, zfmt, flags, m0, m1, cmask; } pc = {
+        int32_t(sf.w), int32_t(sf.h), sf.fbp, sf.fbw, PlaneFormat(sf.psm), sf.zbp, PlaneFormat(0x30 | (sf.zpsm & 0xf)),
+        (g_own ? 1u : 0u) | (mb ? 2u : 0u), MarkerOut(), kMarker, c16 ? 0xf8f8f8u : 0xffffffu};
+    cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    cmd.set_program(g_planes);
+    cmd.set_storage_buffer(0, 0, PageTables());
+    cmd.set_storage_buffer(0, 1, main);
+    cmd.set_storage_buffer(0, 2, !g_own ? main : pre ? *g_snap[sf.fbp].own : g_own->get_vram_buffer());
+    cmd.set_storage_buffer(0, 3, !g_own ? main : snapped ? *g_snap[sf.fbp].own : g_own->get_vram_buffer());
+    cmd.set_storage_buffer(0, 4, mb ? *mb : PageTables());
+    cmd.set_storage_buffer(0, 5, *planes);
+    cmd.push_constants(&pc, 0, sizeof pc);
+    cmd.dispatch((sf.w + 7) / 8, (sf.h + 7) / 8, 1);
+    // (all commands: what a GS draws next into the memory just read waits as well)
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT);
+    *out = planes;
+    return g_own != nullptr;
+}
+
+std::vector<uint32_t> ReadPlanes(const Surface& sf, ParallelGS::GSInterface& gs, bool* own) {
+    auto cmd = g_dev->request_command_buffer();
+    Vulkan::BufferHandle b;
+    *own = Planes(*cmd, sf, gs, &b);
+    Vulkan::BufferCreateInfo bi = {};
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.domain = Vulkan::BufferDomain::CachedHost;
+    bi.size = VkDeviceSize(sf.w) * sf.h * 12;
+    auto rb = g_dev->create_buffer(bi);
+    cmd->copy_buffer(*rb, 0, *b, 0, bi.size);
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+    Vulkan::Fence fence;
+    g_dev->submit(cmd, &fence);
+    fence->wait();
+    const uint32_t* v = static_cast<const uint32_t*>(g_dev->map_host_buffer(*rb, Vulkan::MEMORY_ACCESS_READ_BIT));
+    return std::vector<uint32_t>(v, v + bi.size / 4);
+}
+
+void DecodeTexture(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& mem, uint64_t tex0, uint64_t texa, const uint32_t* clut,
+                   Vulkan::ImageHandle& img, uint32_t base, bool mirror) {
+    const uint32_t w = 1u << std::min(10u, Bits(tex0, 26, 4)), h = 1u << std::min(10u, Bits(tex0, 30, 4));
+    const uint32_t psm = Bits(tex0, 20, 6), tbw = std::max(1u, Bits(tex0, 14, 6));
+    if (!img) {
+        auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(w, h, VK_FORMAT_R8G8B8A8_UNORM);
+        ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        ci.layout = Vulkan::ImageLayout::General;
+        img = g_dev->create_image(ci);
+    }
+    cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    cmd.image_barrier(*img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    cmd.set_program(g_texture);
+    cmd.set_storage_buffer(0, 0, PageTables());
+    cmd.set_storage_buffer(0, 1, mem);
+    cmd.set_storage_texture(0, 2, img->get_view());
+    void* c = cmd.allocate_constant_data(0, 3, 1024);
+    if (psm >= 0x13) std::memcpy(c, clut, 1024);
+    const struct { int32_t w, h; uint32_t bp, bw, fmt, ta0, ta1, aem, base; } pc = {
+        int32_t(w), int32_t(h), Bits(tex0, 0, 14), psm == 0x13 || psm == 0x14 ? std::max(mirror ? 0u : 1u, tbw / 2) : tbw, PlaneFormat(psm),
+        Bits(texa, 0, 8), Bits(texa, 32, 8), Bits(texa, 15, 1), base};
+    cmd.push_constants(&pc, 0, sizeof pc);
+    cmd.dispatch((w + 7) / 8, (h + 7) / 8, 1);
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT);
 }
 
 bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s, uint32_t w, uint32_t h,
@@ -1964,20 +2197,14 @@ bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s,
     return true;
 }
 
-bool Validate1x(const Surface& sf, const uint8_t* final_vram, uint64_t hist[4], std::vector<uint32_t>* img) {
+bool Validate1x(const Surface& sf, ParallelGS::GSInterface& gs, const std::vector<uint32_t>& final, uint64_t hist[4], std::vector<uint32_t>* img) {
     auto it = g_post.find(sf.fbp);
     if (it == g_post.end() || !it->second.done || !it->second.snapped) return false;
-    const uint8_t* pre = g_snap[sf.fbp].main.data();
-    PostFrame& pf = it->second;
     const size_t n = size_t(sf.w) * sf.h;
-    std::vector<uint32_t> c(n), z(n);
-    for (uint32_t y = 0; y < sf.h; ++y)
-        for (uint32_t x = 0; x < sf.w; ++x) {
-            c[size_t(y) * sf.w + x] = GsPixel(pre, sf.fbp, sf.fbw, sf.psm, x, y);
-            z[size_t(y) * sf.w + x] = GsZ(pre, sf.zbp, sf.fbw, sf.zpsm, x, y);
-        }
-    auto ci = Storage(sf.w, sf.h, VK_FORMAT_R8G8B8A8_UNORM, c.data());
-    auto zi = Storage(sf.w, sf.h, VK_FORMAT_R32_UINT, z.data());
+    bool own;
+    const std::vector<uint32_t> cz = ReadPlanes(sf, gs, &own);
+    auto ci = Storage(sf.w, sf.h, VK_FORMAT_R8G8B8A8_UNORM, cz.data());
+    auto zi = Storage(sf.w, sf.h, VK_FORMAT_R32_UINT, cz.data() + n);
     auto cmd = g_dev->request_command_buffer();
     Replay(*cmd, sf.fbp, 1, sf.w, sf.h, *ci, *zi);
     Vulkan::BufferCreateInfo bi = {};
@@ -1996,13 +2223,11 @@ bool Validate1x(const Surface& sf, const uint8_t* final_vram, uint64_t hist[4], 
     const uint32_t* out = static_cast<const uint32_t*>(g_dev->map_host_buffer(*rb, Vulkan::MEMORY_ACCESS_READ_BIT));
     if (img) img->assign(out, out + n);
     for (int k = 0; k < 4; ++k) hist[k] = 0;
-    for (uint32_t y = 0; y < sf.h; ++y)
-        for (uint32_t x = 0; x < sf.w; ++x) {
-            const uint32_t a = out[size_t(y) * sf.w + x], b = GsPixel(final_vram, sf.fbp, sf.fbw, sf.psm, x, y);
-            int m = 0;
-            for (int k = 0; k < 24; k += 8) m = std::max(m, std::abs(int((a >> k) & 255) - int((b >> k) & 255)));
-            hist[m == 0 ? 0 : m <= 2 ? 1 : m <= 8 ? 2 : 3]++;
-        }
+    for (size_t i = 0; i < n; ++i) {
+        int m = 0;
+        for (int k = 0; k < 24; k += 8) m = std::max(m, std::abs(int((out[i] >> k) & 255) - int((final[i] >> k) & 255)));
+        hist[m == 0 ? 0 : m <= 2 ? 1 : m <= 8 ? 2 : 3]++;
+    }
     return true;
 }
 

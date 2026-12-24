@@ -1,0 +1,536 @@
+/* The native PC UI: Saves.  One list, newest first, for the menu's tab, a save point, a story break and the title's
+ * Continue; what can be done with a save depends on which of them it is (PmSave.context).  The files, their rules
+ * and the writing are the game's (port/runtime/pcmenu/pm_save.c). */
+#include "app.h"
+#include "file_dialog.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <deque>
+#include <vector>
+
+#ifdef XSG_GPU_SDL
+#include <SDL3/SDL.h>
+#endif
+
+namespace pcui {
+namespace {
+
+enum Do { kNew, kLoad, kLoadDoor, kOver, kRename, kDelete, kExport };
+struct Action { Do id; const char* label; const char* icon; bool can; };
+
+List g_list;
+int g_id;                       // the save chosen, 0: the "New save" row; the selection follows it when the list changes
+int g_gen = -1;                 // the list g_list.sel is about
+int g_act = -1;                 // the button that has the focus; -1: it is on the list
+bool g_saved;                   // since this opened
+
+/* What was dropped on the window or picked in a file dialog, one import at a time */
+std::deque<std::string> g_files;
+bool g_importing;
+
+const PmSave& Sv() { return S().save; }
+bool Title() { return Sv().context == PM_SAVE_CTX_TITLE; }
+bool Break() { return Sv().context == PM_SAVE_CTX_BREAK; }
+bool Ours(const PmSaveEntry& e) { return !(e.flags & PM_SAVEF_NEWER) && (e.kind == PM_SAVE_MANUAL || (e.flags & PM_SAVEF_DAMAGED && !e.kind)); }
+
+/* ------------------------------------------------------------- words */
+std::string Where(const char* area, const char* place) {   // "Port, Dock Colony"
+    if (*place && *area) return std::string(place) + ", " + area;
+    return *place ? place : *area ? area : "Unknown location";
+}
+std::string Name(const PmSaveEntry& e) {
+    if (e.name[0]) return e.name;
+    if (!e.kind) {              // nothing in the file can be read: its name is all there is
+        std::string f = e.file;
+        return f.substr(0, f.rfind('.'));
+    }
+    return Where(e.area, e.place);
+}
+const char* Kind(const PmSaveEntry& e) {
+    return e.flags & PM_SAVEF_CLEAR      ? "Clear data"
+           : e.kind == PM_SAVE_AUTO      ? "Autosave"
+           : e.kind == PM_SAVE_QUICKSAVE ? "Quicksave"
+           : e.flags & PM_SAVEF_IMPORTED ? "Imported"
+           : e.kind == PM_SAVE_MANUAL    ? "Manual save"
+                                         : "";
+}
+const char* KindIcon(const PmSaveEntry& e) {
+    return e.flags & (PM_SAVEF_DAMAGED | PM_SAVEF_NEWER) ? ic::kWarning
+           : e.flags & PM_SAVEF_CLEAR                    ? ic::kFlag
+           : e.kind == PM_SAVE_AUTO                      ? ic::kClockCounterClockwise
+           : e.kind == PM_SAVE_QUICKSAVE                 ? ic::kLightning
+           : e.flags & PM_SAVEF_IMPORTED                 ? ic::kDownloadSimple
+                                                         : ic::kFloppyDisk;
+}
+
+long DayOf(int y, int m, int d) {   // days since some day (Howard Hinnant's days from civil)
+    y -= m <= 2;
+    const int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return long(era) * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy;
+}
+std::string When(const PmSaveEntry& e) {
+    static const char* const kMonth[12] = {"January", "February", "March",     "April",   "May",      "June",
+                                           "July",    "August",   "September", "October", "November", "December"};
+    if (e.month < 1 || e.month > 12) return "";
+    const std::time_t t = std::time(nullptr);
+    const std::tm* now = std::localtime(&t);
+    const long ago = now ? DayOf(now->tm_year + 1900, now->tm_mon + 1, now->tm_mday) - DayOf(e.year, e.month, e.day) : 999;
+    char b[64];
+    if (ago == 0) std::snprintf(b, sizeof b, "Today %d:%02d", e.hour, e.minute);
+    else if (ago == 1) std::snprintf(b, sizeof b, "Yesterday %d:%02d", e.hour, e.minute);
+    else if (now && now->tm_year + 1900 == e.year) std::snprintf(b, sizeof b, "%d %s %d:%02d", e.day, kMonth[e.month - 1], e.hour, e.minute);
+    else std::snprintf(b, sizeof b, "%d %s %d", e.day, kMonth[e.month - 1], e.year);
+    return b;
+}
+std::string Played(int s) {
+    char b[24];
+    std::snprintf(b, sizeof b, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    return b;
+}
+
+/* ------------------------------------------------------------- what can be done */
+void Choose(int id) { g_id = id, g_gen = -1; }
+
+void Write(int over) {
+    if (Waiting()) return;
+    Cmd k{PM_SAVE_WRITE};
+    k.arg[0] = over;
+    Send(k, [](const PmReply& r) {
+        if (r.code != PM_OK) return;
+        g_saved = true;
+        g_act = -1;
+        Choose(r.val[0]);
+        if (Break()) CloseMenu();   // on with the story; the game says "Saved."
+        else Toast("Saved.", false);
+    });
+}
+
+void Load(const PmSaveEntry& e, int resume) {
+    if (!e.loadable) { Toast(e.note, true); return; }
+    if (Waiting()) return;
+    const int id = e.id;
+    auto go = [id, resume] {
+        Cmd k{PM_SAVE_LOAD};
+        k.arg[0] = id, k.arg[1] = resume;
+        Send(k);
+    };
+    if (Title()) { go(); return; }
+    AskYes("Load this save?", Name(e) + ". " + When(e) + ".\nEverything since your last save is lost.", "Load", go);
+}
+
+/* The path goes in pieces (PmCmd.text is short), cut between characters. */
+void Import(const std::string& path) {
+    if (path.size() >= PM_SAVE_DIR) { Toast("That path is too long.", true); return; }
+    g_importing = true;
+    size_t at = 0;
+    do {
+        size_t n = std::min(path.size() - at, size_t(PM_NAME - 1));
+        while (at + n < path.size() && n && (static_cast<unsigned char>(path[at + n]) & 0xc0) == 0x80) --n;
+        const std::string part = path.substr(at, n);
+        Cmd k{PM_SAVE_PATH};
+        k.arg[0] = int(at);
+        k.text = part.c_str();
+        Send(k);
+        at += n;
+    } while (at < path.size());
+    Send(Cmd{PM_SAVE_IMPORT}, [](const PmReply& r) {
+        g_importing = false;
+        if (r.code != PM_OK) return;
+        if (r.val[3]) Choose(r.val[3]);
+        Toast(r.msg, false);
+    });
+}
+
+void AskImport() {
+    AskChoice("Import PS2 saves", {"Choose a memory card or save file", "Choose a folder (PCSX2 folder card)", "Scan the import folder"}, [](int i) {
+        if (i == 2) { Import(""); return; }
+        AskFile(i ? FileAsk::kFolder : FileAsk::kOpen, {{"PS2 memory cards and saves", "ps2;mcd;mcr;bin;psu;xsgsave"}, {"All files", "*"}}, "",
+                [](const std::string& path, const std::string& error) {
+                    if (!error.empty()) Toast("The file dialog could not open. Drop the file on this window instead.", true);
+                    if (!path.empty()) g_files.push_back(path);
+                });
+    });
+}
+
+void Imports() {
+    if (g_importing || g_files.empty()) return;
+    const std::string path = std::move(g_files.front());
+    g_files.pop_front();
+    Import(path);
+}
+
+void OpenFolder() {
+#ifdef XSG_GPU_SDL
+    std::string url = Sv().dir[0] == '/' ? "file://" : "file:///";
+    for (const char* p = Sv().dir; *p; ++p) {
+        if (*p == ' ' || *p == '%' || *p == '#' || *p == '?') {
+            char b[4];
+            std::snprintf(b, sizeof b, "%%%02X", unsigned(*p));
+            url += b;
+        } else url += *p;
+    }
+    if (!SDL_OpenURL(url.c_str())) Toast(Sv().dir, false);
+#endif
+}
+
+std::vector<Action> Actions(const PmSaveEntry* e) {
+    std::vector<Action> a;
+    const PmSave& s = Sv();
+    const bool sound = e && !(e->flags & PM_SAVEF_NEWER) && (!(e->flags & PM_SAVEF_DAMAGED) || e->flags & PM_SAVEF_BACKUP);
+    if (!e) return {{kNew, "Save", ic::kFloppyDisk, s.can_write != 0}};
+    const Action over{kOver, "Overwrite", ic::kFloppyDisk, s.can_write != 0};
+    const bool can_over = !Title() && Ours(*e);
+    if (can_over && s.context != PM_SAVE_CTX_NONE) a.push_back(over);
+    if (!Break()) {
+        a.push_back({kLoad, "Load", ic::kPlay, e->loadable != 0});
+        if (e->can_entrance && e->resume == PM_RESUME_EXACT && e->loadable)
+            a.push_back({kLoadDoor, "Load at room entrance", ic::kSignOut, true});
+    }
+    if (can_over && s.context == PM_SAVE_CTX_NONE) a.push_back(over);
+    a.push_back({kRename, "Rename", ic::kPencilSimple, sound && !(e->flags & PM_SAVEF_DAMAGED)});
+    a.push_back({kExport, "Export for PS2", ic::kUploadSimple, sound});
+    a.push_back({kDelete, "Delete", ic::kTrash, true});
+    return a;
+}
+
+void Act(const Action& a, const PmSaveEntry* e) {
+    if (!a.can) {
+        Toast(a.id == kNew || a.id == kOver ? Sv().why_write : e && e->note[0] ? e->note : "Not available for this save.", true);
+        return;
+    }
+    switch (a.id) {
+    case kNew: Write(0); break;
+    case kLoad: Load(*e, PM_RESUME_DEFAULT); break;
+    case kLoadDoor: Load(*e, PM_RESUME_ENTRANCE); break;
+    case kOver: {
+        const int id = e->id;
+        AskYes("Overwrite this save?", Name(*e) + ". " + When(*e) + ".\nIts last version is kept next to it as a .bak file.", "Overwrite",
+               [id] { Write(id); });
+        break;
+    }
+    case kRename: {
+        const int id = e->id;
+        AskText("Rename save", e->name, PM_NAME - 1, [id](const std::string& name) {
+            Cmd k{PM_SAVE_RENAME};
+            k.arg[0] = id;
+            k.text = name.c_str();
+            Send(k);
+        });
+        break;
+    }
+    case kDelete: {
+        Cmd k{PM_SAVE_DELETE};
+        k.arg[0] = e->id;
+        Send(k, [](const PmReply& r) {
+            if (r.code != PM_OK) return;
+            Toast("Deleted.", false);
+            g_act = -1;
+            const int i = g_list.sel - (Title() ? 0 : 1);    // the one that took its place
+            g_id = i >= 0 && i < Sv().n ? Sv().entries[i].id : Sv().n && i > 0 ? Sv().entries[Sv().n - 1].id : 0;
+            g_gen = -1;
+        });
+        break;
+    }
+    case kExport: {
+        Cmd k{PM_SAVE_EXPORT};
+        k.arg[0] = e->id;
+        Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), Toast(r.msg, false); });
+        break;
+    }
+    }
+}
+
+/* ------------------------------------------------------------- drawing */
+/* A picture, filling the rectangle */
+void Fit(const Picture& p, const R& r, float cut) {
+    if (!p.tex) return;
+    const float part = (r.w / r.h) / (p.w * 112 == p.h * 128 ? 4.0f / 3 : p.w / p.h);   // the PS2's 128 x 112 is a 4:3 picture
+    const ImVec2 a{part < 1 ? (1 - part) / 2 : 0, part > 1 ? (1 - 1 / part) / 2 : 0};
+    Image(p.tex, r, a, {1 - a.x, 1 - a.y}, IM_COL32_WHITE, cut);
+}
+void Shot(const PmSaveEntry& e, const R& r, bool small, float cut = 0) {
+    Fill(r, c::kWell, cut);
+    if (e.thumb_format != PM_THUMB_RGB8) {
+        Icon(r.h > 200 ? kIcoL : kIcoM, e.flags & (PM_SAVEF_DAMAGED | PM_SAVEF_NEWER) ? ic::kWarning : ic::kImage, r.cx(), r.cy(), c::kText3);
+        return;
+    }
+    const uint64_t key = Key("save", e.id, int(e.time_lo)) ^ Key(e.thumb_file, e.thumb_offset, small);
+    Fit(SavePicture(key, std::string(Sv().dir) + "/" + e.thumb_file, e.thumb_offset, e.thumb_w, e.thumb_h, small), r, cut);
+}
+
+/* The party as small faces, each with its level beside it */
+void Levels(float x, float cy, float w, const PmSaveMember* m, int n, ImU32 ink) {
+    const float size = 30, step = std::min(76.0f, w / 6);
+    for (int i = 0; i < n && i < 6; ++i) {
+        const R f{x + float(i) * step, cy - size / 2, size, size};
+        Fill(f, c::kWell);
+        Face(m[i].id, f);
+        char lv[8];
+        std::snprintf(lv, sizeof lv, "%d", m[i].level);
+        Text(kLabel, f.r() + 6, cy + 1, ink, lv);
+    }
+}
+
+/* One row: the picture, then the name, what it is, the party; on the right when, and the time played */
+void Row(const R& r, const PmSaveEntry* e, Look l) {
+    const PmSave& s = Sv();
+    const R q = r.in(0, 3);
+    if (l == kPlain) Fill(q, Fade(c::kRaised, 0.35f), 12);
+    Slab(q, l, 12);
+    const float ph = q.h - 14;
+    const R pic{q.x + 7, q.y + 7, std::floor(ph * 16 / 9), ph};
+    const float x = pic.r() + 18, right = q.r() - 24, y1 = q.y + 23, y2 = q.y + 51, y3 = q.b() - 24;
+    const ImU32 ink2 = Ink2Of(l);
+    if (!e) {
+        Fill(pic, l == kFocus ? Fade(c::kInk, 0.14f) : c::kWell);
+        Icon(kIcoM, ic::kPlus, pic.cx(), pic.cy(), l == kFocus ? c::kInk : s.can_write ? c::kGold : c::kText3);
+        const std::string played = Played(s.here_play_seconds);
+        Text(kRowB, x, y1, InkOf(l, s.can_write != 0), "New save");
+        if (!s.can_write) { Para(kLabel, x, y2 - 14, right - x, ink2, s.why_write, 2); return; }
+        const float w = Text(kLabel, right, y1, ink2, played.c_str(), kRt);
+        Icon(kIcoS, ic::kClock, right - w - 18, y1, ink2);
+        Text(kLabel, x, y2, ink2, Where(s.here_area, s.here_place).c_str(), kL, right - x);
+        Levels(x, y3, right - x, s.here_party, s.here_party_n, ink2);
+        return;
+    }
+    Shot(*e, pic, true);
+    if (e->id == s.last_id) Chip(pic.x, pic.y, "Current game", c::kGold, c::kInk);
+    const bool bad = (e->flags & (PM_SAVEF_DAMAGED | PM_SAVEF_NEWER)) != 0;
+    const float ww = Text(kLabel, right, y1, ink2, When(*e).c_str(), kRt);
+    Text(kRowB, x, y1, InkOf(l, e->loadable || Break()), Name(*e).c_str(), kL, right - ww - 24 - x);
+    const ImU32 mark = l == kFocus ? c::kInk : bad ? c::kWarn : e->kind == PM_SAVE_MANUAL ? c::kText2 : c::kGold;
+    Icon(kIcoS, KindIcon(*e), x + 12, y2, mark);
+    float room = right - x - 34;
+    if (e->kind) {
+        const std::string played = Played(e->play_seconds);
+        const float w = Text(kLabel, right, y2, ink2, played.c_str(), kRt);
+        Icon(kIcoS, ic::kClock, right - w - 18, y2, ink2);
+        room -= w + 56;
+    }
+    std::string kind = e->flags & PM_SAVEF_NEWER ? "Newer version" : e->flags & PM_SAVEF_DAMAGED ? "Damaged" : Kind(*e);
+    if (e->flags & PM_SAVEF_BACKUP) kind += ", its previous version is shown";
+    else if (e->name[0]) kind += ", " + Where(e->area, e->place);
+    Text(kLabel, x + 34, y2, bad && l != kFocus ? c::kWarn : ink2, kind.c_str(), kL, room);
+    Levels(x, y3, right - x, e->party, e->party_n, ink2);
+}
+
+void Fact(R& in, const char* icon, const char* name, const std::string& value) {
+    const R q = in.top(40);
+    Icon(kIcoS, icon, q.x + 13, q.cy(), c::kText3);
+    Text(kLabel, q.x + 38, q.cy(), c::kText2, name);
+    Text(kNum, q.r(), q.cy(), c::kText, value.c_str(), kRt);
+    Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
+}
+
+/* The chosen save, or what a new one will be; true: the button at *hit was pressed */
+bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, int* hit) {
+    const PmSave& s = Sv();
+    Panel(r);
+    R in = r;
+    const R pic = in.top(std::floor(std::min(r.w * 9 / 16, r.h * 0.52f)));
+    if (e) Shot(*e, pic, false);
+    else {
+        Fill(pic, c::kWell);
+        const Picture p = Scene();
+        if (p.tex) Fit(p, pic, 0);
+        else Icon(kIcoL, ic::kFloppyDisk, pic.cx(), pic.cy(), c::kText3);
+    }
+    in = in.in(32, 26);
+    const R col = in.right(std::floor(std::clamp(in.w * 0.42f, 272.0f, 350.0f)), 32);
+
+    // ---- the buttons
+    bool pressed = false;
+    const float bh = std::min(52.0f, (col.h - 8 * float(act.size() - 1)) / float(act.size()));
+    for (size_t i = 0; i < act.size(); ++i) {
+        const R b{col.x, col.y + float(i) * (bh + 8), col.w, bh};
+        const Look l = int(i) == g_act ? kFocus : Over(b) ? kHover : kPlain;
+        if (g_act >= 0 && Took(b) && g_act != int(i)) g_act = int(i), Sfx(PM_SFX_MOVE);
+        if (l != kFocus) Fill(b, c::kRaised, 9);
+        Slab(b, l);
+        Icon(kIcoS, act[i].icon, b.x + 28, b.cy(), InkOf(l, act[i].can));
+        const float room = b.w - 66;
+        Text(TextW(kRow, act[i].label) > room ? kLabel : kRow, b.x + 54, b.cy(), InkOf(l, act[i].can), act[i].label, kL, room);
+        if ((int(i) == g_act && Hit(kOk)) || Clicked(b)) *hit = int(i), pressed = true;
+    }
+
+    // ---- what it is
+    const std::string head = e ? Name(*e) : Where(s.here_area, s.here_place);
+    Text(kHead, in.x, in.y + 16, c::kText, head.c_str(), kL, in.w);
+    std::string sub = e ? Kind(*e) : "New save";
+    if (e && e->card_slot) sub += ", file " + std::to_string(e->card_slot);
+    if (e && !When(*e).empty()) sub += (sub.empty() ? "" : ". ") + When(*e);
+    Text(kLabel, in.x, in.y + 50, c::kText2, sub.c_str(), kL, in.w);
+    in.top(74);
+    if (e && e->name[0]) {
+        Icon(kIcoS, ic::kMapPin, in.x + 13, in.y + 10, c::kText3);
+        Text(kLabel, in.x + 34, in.y + 10, c::kText2, Where(e->area, e->place).c_str(), kL, in.w - 34);
+        in.top(32);
+    }
+    const PmSaveMember* m = e ? e->party : s.here_party;
+    const int n = std::min(6, e ? e->party_n : s.here_party_n);
+    if (n) {
+        const float size = std::min(62.0f, (in.w - 5 * 8) / 6);
+        for (int i = 0; i < n; ++i) {
+            const R f{in.x + float(i) * (size + 8), in.y, size, size};
+            Fill(f, c::kWell);
+            Face(m[i].id, f);
+            char lv[16];
+            std::snprintf(lv, sizeof lv, size > 50 ? "Lv %d" : "%d", m[i].level);
+            Text(kMicro, f.cx(), f.b() + 13, c::kText2, lv, kC);
+        }
+        in.top(size + 32);
+    }
+    if (!e || e->kind) {
+        Fact(in, ic::kClock, "Play time", Played(e ? e->play_seconds : s.here_play_seconds));
+        Fact(in, ic::kCoins, "Money", Group(e ? e->money : s.here_money) + " G");
+        in.top(12);
+    }
+    const int lines = int(in.h / LineH(kLabel));
+    if (e && e->note[0]) Para(kLabel, in.x, in.y, in.w, c::kWarn, e->note, lines);
+    else if (e && !Break() && e->loadable && e->resume == PM_RESUME_ENTRANCE)
+        Para(kLabel, in.x, in.y, in.w, c::kText3, "Starts at the room entrance.", lines);
+    else if (!e && !s.can_write) Para(kLabel, in.x, in.y, in.w, c::kWarn, s.why_write, lines);
+    return pressed;
+}
+
+/* The save screens have no tabs above them: their own title */
+void Head(const R& r) {
+    const PmSave& s = Sv();
+    const float mid = r.cy();
+    const float w = Text(kTitle, r.x, mid, c::kText, !Title() ? "Save" : s.total ? "Continue" : "Import a save");
+    std::string say;
+    if (Break()) say = s.here_clear ? "You have finished the story. Clear data keeps a record of your playthrough." : "The story continues after this.";
+    else if (Title() && s.total) say = std::to_string(s.total) + (s.total == 1 ? " save" : " saves");
+    Text(kRow, r.x + w + 30, mid + 8, c::kText2, say.c_str(), kL, r.w - w - 30);
+}
+
+}  // namespace
+
+void SaveDrop(const std::string& path) {
+    const int screen = S().core.screen;
+    if (screen != PM_SCREEN_CAMP && screen != PM_SCREEN_SAVE && screen != PM_SCREEN_LOAD) return;
+    if (screen == PM_SCREEN_CAMP) GoPage(kPgSave);
+    g_files.push_back(path);
+}
+
+void PageSave(const R& body) {
+    const PmSave& s = Sv();
+    const int first = Title() ? 0 : 1;      // the "New save" row
+    if (Entered()) {
+        g_act = -1;
+        g_saved = g_importing = false;
+        g_list = List();
+        Choose(Title() ? s.newest_id : 0);
+    }
+    Imports();
+    R b = body;
+    if (S().core.screen != PM_SCREEN_CAMP) Head(b.top(76, 16));
+    if (s.problem[0]) {
+        const R p = b.top(52, 14);
+        Fill(p, c::kPanel, 9);
+        Icon(kIcoS, ic::kWarning, p.x + 28, p.cy(), c::kWarn);
+        Text(kLabel, p.x + 54, p.cy(), c::kWarn, s.problem, kL, p.w - 70);
+    }
+    const int rows = first + s.n;
+    const float row_h = 112;
+    R left = b.left(std::floor(b.w * 0.5f), 24);
+    Panel(left);
+    R area = left.in(12, 10);
+    if (s.total > s.n) {
+        char t[64];
+        std::snprintf(t, sizeof t, "Showing the newest %d of %d saves.", s.n, s.total);
+        Text(kLabel, area.cx(), area.bottom(32).cy(), c::kText3, t, kC);
+    }
+    if (g_gen != s.gen) {                   // another list: the same save stays chosen
+        g_gen = s.gen;
+        int at = -1;
+        for (int i = 0; i < s.n && at < 0; ++i) if (s.entries[i].id == g_id) at = first + i;
+        g_list.sel = at >= 0 ? at : std::clamp(g_list.sel, 0, std::max(0, rows - 1));
+        if (!g_id && first) g_list.sel = 0;
+        const float y = float(g_list.sel) * row_h;
+        g_list.target = std::clamp(g_list.target, y + row_h - area.h, y);
+        g_act = -1;
+    }
+
+    if (Hit(kAlt)) { Sfx(PM_SFX_OK); AskImport(); }
+    if (!rows) {
+        Hint(kAlt, "Import");
+        Empty(left, ic::kFloppyDisk, "No saves yet.");
+        Panel(b);
+        const R t = b.in(60, 0);
+        Para(kBody, t.x, b.cy() - 60, t.w, c::kText2,
+             "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu) on this window, or select Import.");
+        return;
+    }
+
+    const int was = g_list.sel;
+    const int hit = ListRun(g_list, area, row_h, rows, g_act < 0, [&](int i, const R& r, Look l) {
+        Row(r, i < first ? nullptr : &s.entries[i - first], l);
+    });
+    const int sel = std::clamp(g_list.sel, 0, rows - 1);
+    const PmSaveEntry* e = sel < first ? nullptr : &s.entries[sel - first];
+    g_id = e ? e->id : 0;
+    const std::vector<Action> act = Actions(e);
+    if (g_act >= int(act.size()) || (!e && g_act >= 0)) g_act = -1;
+
+    // OK does the likely thing: load at the title, save at a save point; in the menu it asks which.  A click chooses,
+    // so that the mouse can go over to the buttons, and a second one is OK.
+    const bool choose = e && (s.context == PM_SAVE_CTX_NONE || (act[0].id != kLoad && act[0].id != kOver));
+    bool more = e && g_act < 0 && Hit(kRight);
+    if (hit >= 0) {
+        const bool click = ui.nav.click, again = g_act >= 0 && was == sel;
+        if (!e) Act(act[0], nullptr), g_act = -1;
+        else if (click && !again) more = true;
+        else if (choose && !click) more = true;
+        else Act(act[0], e);
+        Eat();
+    }
+    if (more) {
+        g_act = 0;
+        Sfx(PM_SFX_OK);
+        Eat();
+    }
+    if (g_act >= 0) {
+        const int from = g_act, n = int(act.size());
+        if (Hit(kUp)) g_act = (g_act + n - 1) % n;
+        if (Hit(kDown)) g_act = (g_act + 1) % n;
+        if (g_act != from) Sfx(PM_SFX_MOVE);
+    }
+    int pressed = -1;
+    if (Detail(b, e, act, &pressed)) {
+        Eat();
+        Act(act[size_t(pressed)], e);
+    }
+
+    // ---- the foot
+    if (g_act >= 0) {
+        Hint(kOk, act[size_t(g_act)].label);
+        Hint(kBack, "Back");
+        if (Hit(kLeft) || Back()) g_act = -1;
+    } else {
+        Hint(kOk, choose ? "Choose" : act[0].label);
+        if (e && !choose) Hint(kRight, "More");
+        if (Break()) {
+            Hint(kBack, g_saved ? "Continue" : "Continue without saving");
+            if (s.here_clear && !g_saved && Back())
+                AskYes("Continue without saving?", "No clear data will be created.", "Go on", CloseMenu, true);
+        }
+    }
+    Hint(kAlt, "Import");
+    if (s.deleted_id) {
+        Hint(kAlt2, "Undo delete");
+        if (Hit(kAlt2)) {
+            Send(Cmd{PM_SAVE_UNDELETE}, [](const PmReply& r) { if (r.code == PM_OK) Choose(r.val[0]), Sfx(PM_SFX_OK); });
+        }
+    }
+#ifdef XSG_GPU_SDL
+    Hint(kNextSub, "Open folder");
+    if (Hit(kNextSub)) OpenFolder();
+#endif
+}
+
+}  // namespace pcui

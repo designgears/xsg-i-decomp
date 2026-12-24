@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "ov10/cgp.h"
 #ifdef PORT_HOST
+#include "port/runtime/xsg_marks.h"
 #include "port/runtime/xsg_mouse.h"
 #endif
 
@@ -1140,8 +1141,14 @@ void CardHelpProc(CardGameWork *work)
     disp:
         xglFontPrint(6, 0x19, 0xFFF0, D_00A4E318);
         CardDispTxtSub(6, 0x19, CardTitleTxtLst[HELP_CUR(work)], 0xC);
+#ifdef PORT_HOST
+        if (!xsg_ui_modern() || HELP_CUR(work) != 1)    /* the controls: card_play_sound1.c xsgCardMarks has them */
+#endif
         CardDispTxtSub2(6, 0x32, CardHelpTxtLst[HELP_CUR(work)]);
         CardDispTxtSub(0x11E, 0x19, (unsigned char *)CardBookMarkTxtLst[PageStatusLst[HELP_CUR(work)][0]], 0xC);
+#ifdef PORT_HOST
+        if (!xsg_ui_modern() || HELP_CUR(work) != 1)
+#endif
         CardDispHelpCard(HELP_CUR(work), m);
 
         trans[1] = -1.496f;

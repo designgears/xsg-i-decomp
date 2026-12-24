@@ -23,7 +23,7 @@
  *   S = max(M973 . R, 0) squared (1008.x + 1) times
  *   spec = (M977 . S) * (970 * 1008.y)
  */
-#include "vu1_set2_int.h"
+#include "vu1_set2_fast.h"
 
 static const vu_f HALF = 0x3f000000u;
 
@@ -116,7 +116,10 @@ static void clamp_col(vu_f col[4], vu_f ixyz, vu_f iw) {
 /* loop 0x2890 */
 static void loop_2890(Vu1Ref* r) {
     uint32_t n = VI(9), o = VI(8), vi5 = VI(5), vi12 = 0x8000;
-    if (n == 0) n = 0x10000;
+    if (set2_fast_ok(r, n, o, 1)) {
+        set2_fast(r, FAM_BLEND, LOOP_LIT, n, o, 0, F255, 0, &vi5, &vi12);
+        n = 0;
+    } else if (n == 0) n = 0x10000;
     for (uint32_t i = 0; i < n; ++i) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i), B = ld(r, VI(6) + i);
         vu_f s4[3];
@@ -224,8 +227,16 @@ static void loop_spec(Vu1Ref* r, int mode) {
         vu1_ref_isw(r, o2, 0, hx);
         o2 = (o2 + 1) & 0xffff;
     }
-    if (n == 0) n = 0x10000;
     vu_f Ireg = r->regs.I;
+    if (set2_fast_ok(r, n, o, mode ? 2 : 1)) {
+        switch (mode) {
+        case 0: set2_fast(r, FAM_BLEND, LOOP_SPEC, n, o, o2, Ireg, 0, &vi5, &vi12); break;
+        case 1: set2_fast(r, FAM_BLEND, LOOP_2PASS, n, o, o2, F255, 0, &vi5, &vi12); break;
+        default: set2_fast(r, FAM_BLEND, LOOP_ENV, n, o, o2, F255, 0, &vi5, &vi12); break;
+        }
+        o += 3 * n;
+        n = 0;
+    } else if (n == 0) n = 0x10000;
     for (uint32_t i = 0; i < n; ++i) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i), B = ld(r, VI(6) + i);
         Vtx v;

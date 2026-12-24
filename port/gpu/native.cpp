@@ -1,6 +1,3 @@
-#include <mutex>
-#include <condition_variable>
-#include <chrono>
 /*
  * xsg-gpu native renderer: set-0 strip batches (VU1 loop 0x0c18) drawn by our
  * own Vulkan pipeline at XSG_GPU_NATIVE_SCALE and composited live over the
@@ -18,7 +15,7 @@
 #include "device.hpp"
 #include "gs_interface.hpp"
 #include "ps2host/gs.h"
-#include "ui/art.h"
+#include "thread_id.hpp"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -26,6 +23,7 @@
 
 #include <emmintrin.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdarg>
 #include <cmath>
 #include <array>
@@ -38,8 +36,8 @@
 #include <tuple>
 #include <set>
 #include <string>
-#include <sys/stat.h>
 #include <thread>
+#include <sys/stat.h>
 #include <unordered_map>
 #include <vector>
 
@@ -52,8 +50,17 @@ const uint32_t kVert[] = {
 const uint32_t kFrag[] = {
 #include "native.frag.inc"
 };
+const uint32_t kStripLate[] = {
+#include "native_strip_late.frag.inc"
+};
 const uint32_t kComp[] = {
 #include "composite.comp.inc"
+};
+const uint32_t kCompLate[] = {
+#include "composite_late.comp.inc"
+};
+const uint32_t kLateZ[] = {
+#include "native_late.comp.inc"
 };
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -75,8 +82,10 @@ enum : uint32_t {
     R_FRAME_1 = 0x4c, R_ZBUF_1 = 0x4e,
 };
 
+Vulkan::Device* g_dev;
 uint64_t g_reg[256];
 uint32_t g_last_vsync, g_vsyncs;
+bool g_same;   // nothing a batch's GS state is made of (Snap) has changed since the last one's was taken
 
 /* Whole frames copied inside GS memory (TRXDIR 2), by destination frame buffer: the source
    buffer and the vsync interval of the copy.  Some scenes draw into the usual double buffer and
@@ -115,14 +124,16 @@ struct Xfer {
     uint64_t pend = 0;   // leftover bits (24-bit pixels straddle bytes)
     int pend_bits = 0;
     /* The current row's pixels not yet in the mirror: one WriteRun per row (its SSE
-       paths need eight pixels or more), not one per qword.  XferFlush before anything
-       reads the mirror. */
+       paths need eight pixels or more), not one per qword. */
     uint32_t row[2048];
     uint32_t rown = 0, rx = 0, ry = 0;
-} g_xfer;
+    size_t whole = 0;            // the bytes of an upload of whole blocks: collected in data, then an Upload (0: written as it comes)
+    std::vector<uint8_t> data;
+    bool dirty = false;          // pixels were written, and their blocks' g_block_id is of before
+};
+Xfer g_xfer;
 
-void XferFlush() {
-    Xfer& t = g_xfer;
+void XferFlush(Xfer& t) {
     if (!t.rown) return;
     const uint32_t x = (t.x0 + t.rx) & 2047, y = (t.y0 + t.ry) & 2047;
     if (x + t.rown <= 2048) g_mem.WriteRun(t.dbp, t.dbw, x, y, t.psm, t.row, t.rown);
@@ -133,16 +144,15 @@ void XferFlush() {
 
 /* A run of IMAGE qwords: the format's unpacking chosen once, the pixels appended straight to
    the row while they stay inside it (XferQword per qword was ~10 % of the main thread, #3/#4). */
-void XferQword(const uint8_t* q);
-void XferRun(const uint8_t* q, uint32_t nq) {
-    Xfer& t = g_xfer;
+void XferQword(Xfer& t, const uint8_t* q);
+void XferRun(Xfer& t, const uint8_t* q, uint32_t nq) {
     using namespace ps2host::gs;
     const int n = t.psm == PSMCT32 || t.psm == PSMZ32 ? 4 : (t.psm == PSMT8 || t.psm == PSMT8H) ? 16
                 : (t.psm == PSMT4 || t.psm == PSMT4HL || t.psm == PSMT4HH) ? 32
                 : (t.psm == PSMCT24 || t.psm == PSMZ24) ? 0 : 8;
     for (uint32_t k = 0; k < nq; ++k, q += 16) {
         if (!t.on) return;
-        if (!n || t.pend_bits || t.w - t.x < uint32_t(n) || t.rown + n > 2048) { XferQword(q); continue; }
+        if (!n || t.pend_bits || t.w - t.x < uint32_t(n) || t.rown + n > 2048) { XferQword(t, q); continue; }
         if (!t.rown) { t.rx = t.x; t.ry = t.y; }
         uint32_t* o = t.row + t.rown;
         if (n == 4) std::memcpy(o, q, 16);
@@ -151,12 +161,11 @@ void XferRun(const uint8_t* q, uint32_t nq) {
         else for (int i = 0; i < 16; ++i) { o[2 * i] = q[i] & 15; o[2 * i + 1] = q[i] >> 4; }
         t.rown += uint32_t(n);
         t.x += uint32_t(n);
-        if (t.x >= t.w) { XferFlush(); t.x = 0; if (++t.y >= t.h) t.on = false; }
+        if (t.x >= t.w) { XferFlush(t); t.x = 0; if (++t.y >= t.h) t.on = false; }
     }
 }
 
-void XferQword(const uint8_t* q) {
-    Xfer& t = g_xfer;
+void XferQword(Xfer& t, const uint8_t* q) {
     if (!t.on) return;
     using namespace ps2host::gs;
     const int bpp = t.psm == PSMCT32 || t.psm == PSMZ32 ? 32 : t.psm == PSMCT24 || t.psm == PSMZ24 ? 24
@@ -190,13 +199,239 @@ void XferQword(const uint8_t* q) {
     for (int i = 0; i < n && t.on;) {
         const uint32_t run = std::min<uint32_t>(uint32_t(n - i), t.w - t.x);
         if (!t.rown) { t.rx = t.x; t.ry = t.y; }
-        if (t.rown + run > 2048) { XferFlush(); t.rx = t.x; t.ry = t.y; }
+        if (t.rown + run > 2048) { XferFlush(t); t.rx = t.x; t.ry = t.y; }
         std::memcpy(t.row + t.rown, px + i, run * 4);
         t.rown += run;
         i += int(run);
         t.x += run;
-        if (t.x >= t.w) { XferFlush(); t.x = 0; if (++t.y >= t.h) t.on = false; }
+        if (t.x >= t.w) { XferFlush(t); t.x = 0; if (++t.y >= t.h) t.on = false; }
     }
+}
+
+/* The mirror by blocks (256 bytes).  The game sends every texture again for every frame, 2 MB a vsync and nearly
+   always the same, and all that is asked is whether a texture is still the one decoded before.  So a block has a
+   number that stands for its content (the hash of the upload that wrote it and its place there), and an upload is
+   kept as it came until somebody reads what it wrote (Settle): most are replaced by the next one first. */
+uint64_t g_block_id[16384];
+uint16_t g_block_up[16384];   // the block is still to be written, from this Upload (0: g_mem has it)
+bool g_page_known[512];       // PageHash's hash of the page's block numbers is up to date
+uint16_t g_block_k[16384];    // ... which of its blocks
+/* A texture as the game sent it, kept with a copy in GPU memory: it sends the same ones again for every frame, 2 MB a
+   vsync, through the same few places.  Both GSes take it from here (native_fx.cpp Gif), and nothing is copied. */
+struct Known {
+    std::unique_ptr<uint8_t[]> data;
+    Vulkan::BufferHandle gpu;
+    uint32_t size = 0, used = 0;   // the vsync it last came
+    uint32_t refs = 0;             // the uploads that point at it
+};
+constexpr uint32_t kKnown = 4096;  // smaller ones are not worth it
+std::unordered_map<uint64_t, Known> g_known;
+uint64_t g_known_bytes;
+const Known* g_known_now;          // the one the image data just tracked is
+struct Upload {
+    uint32_t dbp, dbw, psm, x0, y0, w, h;
+    const uint8_t* data;        // in `known`, or `own`
+    Known* known;
+    std::vector<uint8_t> own;
+    std::vector<uint16_t> at;   // its blocks, row by row
+    size_t left = 0;            // those still to be written
+};
+std::vector<Upload> g_uploads(1);
+std::vector<uint16_t> g_upload_free;
+
+/* A block's size in pixels. */
+void BlockSize(uint32_t psm, uint32_t* w, uint32_t* h) {
+    using namespace ps2host::gs;
+    const bool c16 = psm == PSMCT16 || psm == PSMCT16S || psm == PSMZ16 || psm == PSMZ16S;
+    *w = psm == PSMT4 ? 32 : c16 || psm == PSMT8 ? 16 : 8;
+    *h = psm == PSMT8 || psm == PSMT4 ? 16 : 8;
+}
+uint32_t BlockAt(uint32_t bp, uint32_t bw, uint32_t x, uint32_t y, uint32_t psm) {
+    uint32_t nib;
+    return (ps2host::gs::Memory::Address(bp, bw, x, y, psm, &nib) & 0x3fffff) >> 8;
+}
+
+/* n a multiple of 64.  Four 128-bit accumulators, each taking 16 bytes per step as (data ^ key).lo32 *
+   (data ^ key).hi32 summed 64-bit wide (the xxh3 accumulate step; no dependency between steps but the add),
+   folded at the end. */
+uint64_t HashBytes(const uint8_t* p, size_t n) {
+    const __m128i* q = reinterpret_cast<const __m128i*>(p);
+    const __m128i key[4] = {_mm_set_epi32(0x165667b1, int(0x9e3779f9), int(0xc2b2ae3d), 0x27d4eb4f),
+                            _mm_set_epi32(int(0x85ebca77), int(0xc2b2ae63), 0x1b873593, int(0xcc9e2d51)),
+                            _mm_set_epi32(0x61c88647, int(0xb5297a4d), 0x68e31da4, int(0x9e3779b1)),
+                            _mm_set_epi32(int(0xff51afd7), int(0xed558ccd), int(0xc4ceb9fe), 0x1a85ec53)};
+    __m128i a[4] = {key[1], key[2], key[3], key[0]};
+    for (size_t i = 0; i < n / 16; i += 4)
+        for (int k = 0; k < 4; ++k) {
+            const __m128i d = _mm_loadu_si128(q + i + k);
+            const __m128i x = _mm_xor_si128(d, key[k]);
+            // lo32 * hi32 of each 64-bit half, plus the data itself swapped (so a zero half still counts)
+            a[k] = _mm_add_epi64(a[k], _mm_add_epi64(_mm_mul_epu32(x, _mm_srli_epi64(x, 32)), _mm_shuffle_epi32(d, 0x4e)));
+            a[k] = _mm_xor_si128(a[k], _mm_srli_epi64(a[k], 29));   // carry position into the high bits
+        }
+    uint64_t l[8];
+    for (int k = 0; k < 4; ++k) _mm_storeu_si128(reinterpret_cast<__m128i*>(l + 2 * k), a[k]);
+    uint64_t h = 0;
+    for (int k = 0; k < 8; ++k) h = (h ^ (l[k] + (h << 6) + (h >> 2))) * 0x100000001b3ull;
+    return h;
+}
+
+void DropUpload(uint32_t u) {
+    g_uploads[u].left = 0;
+    if (g_uploads[u].known) g_uploads[u].known->refs--;
+    g_uploads[u].known = nullptr;
+    g_upload_free.push_back(uint16_t(u));
+}
+/* One block of an upload into the mirror; the upload goes with its last. */
+void WriteBlock(uint32_t b) {
+    const uint32_t u = g_block_up[b];
+    if (!u) return;
+    Upload& up = g_uploads[u];
+    uint32_t bw, bh, px[32];
+    BlockSize(up.psm, &bw, &bh);
+    const uint32_t across = up.w / bw, bytes = 256 / bh;   // of a block's row
+    const uint32_t bx = g_block_k[b] % across, by = g_block_k[b] / across;
+    for (uint32_t r = 0; r < bh; ++r) {
+        const uint8_t* q = up.data + (size_t(by * bh + r) * across + bx) * bytes;
+        if (bw == 32) for (uint32_t i = 0; i < 16; ++i) { px[2 * i] = q[i] & 15; px[2 * i + 1] = q[i] >> 4; }
+        else if (bytes == bw) for (uint32_t i = 0; i < 16; ++i) px[i] = q[i];
+        else if (bw == 16) for (uint32_t i = 0; i < 16; ++i) px[i] = uint32_t(q[2 * i]) | uint32_t(q[2 * i + 1]) << 8;
+        else std::memcpy(px, q, 32);
+        g_mem.WriteRun(up.dbp, up.dbw, up.x0 + bx * bw, up.y0 + by * bh + r, up.psm, px, bw);
+    }
+    g_block_up[b] = 0;
+    if (!--up.left) DropUpload(u);
+}
+/* All that is left of one. */
+void WriteUpload(uint32_t u) {
+    Upload& up = g_uploads[u];
+    if (up.left < up.at.size()) {
+        for (size_t k = 0; k < up.at.size() && up.left; ++k)
+            if (g_block_up[up.at[k]] == u) WriteBlock(up.at[k]);
+        return;
+    }
+    static Xfer t;
+    t.on = true;
+    t.dbp = up.dbp; t.dbw = up.dbw; t.psm = up.psm; t.x0 = up.x0; t.y0 = up.y0; t.w = up.w; t.h = up.h;
+    t.x = t.y = 0;
+    XferRun(t, up.data, uint32_t(size_t(up.at.size()) * 256 / 16));
+    XferFlush(t);
+    for (uint16_t b : up.at) g_block_up[b] = 0;
+    DropUpload(u);
+}
+void Settle(uint32_t page, uint32_t count) {
+    for (uint32_t i = 0; i < count; ++i)
+        for (uint32_t b = ((page + i) & 511) * 32, e = b + 32; b < e; ++b)
+            if (g_block_up[b]) WriteUpload(g_block_up[b]);
+}
+/* fn(block) for every block an upload touches. */
+template <typename F>
+void EachBlock(const Xfer& t, F fn) {
+    uint32_t bw, bh;
+    BlockSize(t.psm, &bw, &bh);
+    for (uint32_t y = t.y0 & ~(bh - 1); y < t.y0 + t.h; y += bh)
+        for (uint32_t x = t.x0 & ~(bw - 1); x < t.x0 + t.w; x += bw) fn(BlockAt(t.dbp, t.dbw, x & 2047, y & 2047, t.psm));
+}
+
+/* An upload of whole blocks is complete. */
+void UploadDone(Xfer& t, const uint8_t* data) {
+    t.on = false;
+    const uint64_t content = HashBytes(data, t.whole);
+    const uint64_t h = content ^ (uint64_t(t.w) << 32 | t.psm) * 0x9e3779b97f4a7c15ull;
+    Known* known = nullptr;
+    if (t.whole >= kKnown) {
+        known = &g_known[content ^ t.whole];
+        if (!known->data) {
+            known->size = uint32_t(t.whole);
+            known->data.reset(new uint8_t[t.whole]);
+            std::memcpy(known->data.get(), data, t.whole);
+            Vulkan::BufferCreateInfo bi = {};
+            bi.domain = StreamDomain(*g_dev, true);
+            bi.size = t.whole;
+            bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+            known->gpu = g_dev->create_buffer(bi, data);
+            g_known_bytes += t.whole;
+        }
+        known->used = g_vsyncs;
+        g_known_now = known;
+    }
+    auto id = [h](size_t k) { return (h + k) * 0x9e3779b97f4a7c15ull ^ h >> 32; };
+    static std::vector<uint16_t> at;
+    at.clear();
+    bool same = true;
+    EachBlock(t, [&](uint32_t b) {
+        same = same && g_block_id[b] == id(at.size());
+        at.push_back(uint16_t(b));
+    });
+    if (same) return;
+    if (g_upload_free.empty()) {
+        g_upload_free.push_back(uint16_t(g_uploads.size()));
+        g_uploads.emplace_back();
+    }
+    const uint32_t u = g_upload_free.back();
+    g_upload_free.pop_back();
+    for (size_t k = 0; k < at.size(); ++k) {
+        const uint32_t b = at[k];
+        if (const uint32_t o = g_block_up[b]; o && !--g_uploads[o].left) DropUpload(o);
+        g_block_up[b] = uint16_t(u);
+        g_block_k[b] = uint16_t(k);
+        g_block_id[b] = id(k);
+        g_page_known[b >> 5] = false;
+    }
+    Upload& up = g_uploads[u];
+    up.dbp = t.dbp; up.dbw = t.dbw; up.psm = t.psm; up.x0 = t.x0; up.y0 = t.y0; up.w = t.w; up.h = t.h;
+    up.known = known;
+    if (known) known->refs++;
+    else up.own.assign(data, data + t.whole);
+    up.data = known ? known->data.get() : up.own.data();
+    up.at.swap(at);
+    up.left = up.at.size();
+}
+/* IMAGE data for the upload under way. */
+void XferData(const uint8_t* q, uint32_t nq) {
+    Xfer& t = g_xfer;
+    if (!t.on) return;
+    g_same = false;
+    if (!t.whole) {
+        t.dirty = true;
+        XferRun(t, q, nq);
+        return;
+    }
+    if (t.data.empty() && size_t(nq) * 16 >= t.whole) { UploadDone(t, q); return; }   // all of it, as nearly always
+    t.data.insert(t.data.end(), q, q + std::min(size_t(nq) * 16, t.whole - t.data.size()));
+    if (t.data.size() != t.whole) return;
+    UploadDone(t, t.data.data());
+    g_known_now = nullptr;   // (this was only the end of it)
+}
+/* Before the mirror is asked anything (and before the next upload): an unfinished upload counts as far as it got. */
+void XferSync() {
+    Xfer& t = g_xfer;
+    if (t.on && t.whole) {
+        t.whole = 0;
+        if (t.data.empty()) return;
+        EachBlock(t, WriteBlock);
+        t.dirty = true;
+        XferRun(t, t.data.data(), uint32_t(t.data.size() / 16));
+    }
+    if (!t.dirty) return;
+    t.dirty = false;
+    XferFlush(t);
+    EachBlock(t, [](uint32_t b) {
+        g_block_id[b] = HashBytes(g_mem.data() + size_t(b) * 256, 256);
+        g_page_known[b >> 5] = false;
+    });
+}
+/* TRXDIR 0: the registers say where it goes. */
+void XferStart(Xfer& t) {
+    using namespace ps2host::gs;
+    uint32_t bw, bh;
+    BlockSize(t.psm, &bw, &bh);
+    const uint32_t bits = t.psm == PSMCT32 || t.psm == PSMZ32 ? 32 : t.psm == PSMT8 ? 8 : t.psm == PSMT4 ? 4 : bw == 16 ? 16 : 0;
+    const bool blocks = bits && !((t.x0 | t.w) & (bw - 1)) && !((t.y0 | t.h) & (bh - 1)) && t.x0 + t.w <= t.dbw * 64 && t.y0 + t.h <= 2048;
+    t.whole = blocks ? size_t(t.w) * t.h * bits / 8 : 0;
+    if (t.whole > (4u << 20)) t.whole = 0;
+    t.data.clear();
+    if (!t.whole) EachBlock(t, WriteBlock);
 }
 
 struct PathParse {
@@ -240,6 +475,7 @@ void ClutLoad(uint64_t tex0) {
     case 5: if (cbp == g_cbuf.cbp1) return; g_cbuf.cbp1 = cbp; break;
     default: return;
     }
+    XferSync();
     const uint32_t cpsm = Bits(tex0, 51, 4), csa = Bits(tex0, 56, 5);
     const uint32_t fmt = cpsm == 0 ? PSMCT32 : cpsm;
     const bool c32 = fmt == PSMCT32 || fmt == PSMCT24;
@@ -262,12 +498,33 @@ void ClutLoad(uint64_t tex0) {
     last_base = base;
     ClutRaw& c = cache[(key * 0x9E3779B97F4A7C15ull) >> 58];
     if (c.key != key || c.gen != gen || g_xfer.on) {   // (an upload in progress: its pages are still changing)
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t x, y, nib = 0;
-            if (eight) { const uint32_t p = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1); x = p % 16; y = p / 16; }
-            else { x = i % 8; y = i / 8; }
-            const uint32_t ad = Memory::Address(cbp, 1, x, y, fmt, &nib) & 0x3fffff;
-            std::memcpy(&c.raw[i], g_mem.data() + ad, 4);
+        // Uploaded again, as they are for every material, it is mostly one of those before: by its blocks (16 x 16 at
+        // most: four).
+        static std::unordered_map<uint64_t, std::array<uint32_t, 256>> seen;
+        uint64_t id = key >> 14;
+        for (uint32_t b = 0; b < (eight ? 4u : 1u); ++b) {
+            id = (id ^ g_block_id[(cbp + b) & 16383]) * 0x9e3779b97f4a7c15ull;
+            id ^= id >> 29;
+        }
+        if (seen.size() > 2048) seen.clear();
+        std::array<uint32_t, 256>* known = nullptr;
+        bool made = true;
+        if (!g_xfer.on) {
+            const auto [it, fresh] = seen.try_emplace(id);
+            known = &it->second;
+            made = fresh;
+        }
+        if (!made) std::memcpy(c.raw, known->data(), count * 4);
+        else {
+            for (uint32_t b = 0; b < 4; ++b) WriteBlock((cbp + b) & 16383);
+            for (uint32_t i = 0; i < count; ++i) {
+                uint32_t x, y, nib = 0;
+                if (eight) { const uint32_t p = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1); x = p % 16; y = p / 16; }
+                else { x = i % 8; y = i / 8; }
+                const uint32_t ad = Memory::Address(cbp, 1, x, y, fmt, &nib) & 0x3fffff;
+                std::memcpy(&c.raw[i], g_mem.data() + ad, 4);
+            }
+            if (known) std::memcpy(known->data(), c.raw, count * 4);
         }
         c.key = key;
         c.gen = gen;
@@ -300,8 +557,11 @@ void ClutLoad(uint64_t tex0) {
 void SetReg(uint32_t a, uint64_t v) {
     a &= 0xff;
     if (a == 0x06 || a == 0x07) {   // TEX0: the CLUT load it asks for
+        const uint64_t was = g_cbuf.hash;
+        const bool same = g_reg[a] == v;
         g_reg[a] = v;
         ClutLoad(v);
+        if (!same || g_cbuf.hash != was) g_same = false;
         return;
     }
     if (a == 0x16 || a == 0x17) {   // TEX2: PSM and the CLUT fields of TEX0, then its load
@@ -309,13 +569,12 @@ void SetReg(uint32_t a, uint64_t v) {
         g_reg[a - 0x10] = (g_reg[a - 0x10] & ~m) | (v & m);
         g_reg[a] = v;
         ClutLoad(g_reg[a - 0x10]);
+        g_same = false;
         return;
     }
-    if (a == 0x3f && (v >> 32) == 0x5853474Du) {   // rebuilt-UI marker (end_print.c xsgMark, a TEXFLUSH)
-        if (v & 0x200) xsgui::ArtSnapshotTex(0x5B000000u + uint32_t(v & 0xff), g_reg[0x06], g_mem.data());
-        else xsgui::ArtSnapshot(uint32_t(v & 0xff));
-        return;
-    }
+    // (PRIM: a batch has its own, in its tag; the position registers and TRXDIR draw or copy whatever is in them)
+    if ((g_reg[a] != v && a != R_PRIM && (a < 0x01 || a > 0x03) && a != 0x0a) || a == 0x04 || a == 0x05 || a == 0x0c || a == 0x0d || a == 0x53)
+        g_same = false;
     g_reg[a] = v;
     if (a == 0x53 && (v & 3) == 2) {   // TRXDIR 2: local->local; a whole frame (512 x >= 448 from 0,0) is followed
         const uint64_t bb = g_reg[0x50], pos = g_reg[0x51], reg = g_reg[0x52];
@@ -328,6 +587,7 @@ void SetReg(uint32_t a, uint64_t v) {
     }
     if (a == 0x53) {   // TRXDIR: a host->local transfer starts
         Xfer& t = g_xfer;
+        XferSync();
         const uint64_t bb = g_reg[0x50], pos = g_reg[0x51], reg = g_reg[0x52];
         t.dbp = Bits(bb, 32, 14);
         t.dbw = Bits(bb, 48, 6);
@@ -345,6 +605,7 @@ void SetReg(uint32_t a, uint64_t v) {
             uint32_t p0, np;
             PageRange(t.dbp, t.dbw, t.psm, t.y0 + t.h, &p0, &np);
             for (uint32_t i = 0; i < np; ++i) g_page_gen[(p0 + i) & 511] = g_upload_gen;
+            XferStart(t);
         }
     }
 }
@@ -378,10 +639,10 @@ void GifQword(PathParse& p, const uint8_t* q) {
     }
     p.left--;
     if (p.flg >= 2) {   // IMAGE
-        XferQword(q);
+        XferData(q, 1);
         return;
     }
-    XferFlush();   // register writes may read the mirror (CLUT loads)
+    if (p.skip || p.flg || p.regs != 0xe) g_same = false;   // vertices that are no native batch's: the GS draws
     if (g_scr_cap && &p == &g_path[1]) {   // the vertices of a captured packet (before the tracker moves idx)
         auto reg = [&](uint32_t i) { return uint32_t(p.regs >> (4 * (i % p.nreg))) & 15; };
         if (p.flg == 0) {
@@ -431,8 +692,31 @@ void GifQword(PathParse& p, const uint8_t* q) {
 /* ---------------------------------------------------------------- batches */
 struct Tex {
     uint32_t w = 1, h = 1;
-    std::vector<uint32_t> px{0xffffffffu};
+    std::vector<uint32_t> px{0xffffffffu};   // until it is a GPU image (g_teximg): then empty
+    uint32_t used = 0;                       // the vsync a batch last asked for it
+    bool solid = false;                      // every texel's alpha is 0x80 (1.0), for all we know
+    // or, instead of px: what the GPU decodes it from (MakeTextures), its pages of GS memory when the batch arrived
+    Vulkan::BufferHandle raw;
+    uint64_t tex0 = 0, texa = 0;
+    uint32_t base = 0;                       // where in GS memory they begin
+    std::vector<uint32_t> clut;
 };
+/* The decoded textures, by TEX0, TEXA and content (SnapState).  Hash tables, not trees: two lookups
+   per textured batch (#3, busy scenes). */
+struct K3 {
+    uint64_t a, b, c;
+    bool operator==(const K3& o) const { return a == o.a && b == o.b && c == o.c; }
+};
+struct H3 {
+    size_t operator()(const K3& k) const {
+        uint64_t h = k.a * 0x9e3779b97f4a7c15ull ^ (k.b + 0x632be59bd9b4e019ull) * 0xff51afd7ed558ccdull ^
+                     k.c * 0xc4ceb9fe1a85ec53ull;
+        return size_t(h ^ (h >> 29));
+    }
+};
+std::unordered_map<K3, std::shared_ptr<Tex>, H3> g_texcache;
+uint64_t g_texbytes;   // of the textures in it, as GPU images
+void TrimTextures(uint32_t now);
 /* The scene camera (GPU_NATIVE_CAMERA) the batches arriving after it were built with;
    inv: its inverse (row vectors: clip = p * vp, so world = clip * inv). */
 struct Camera { float vp[4][4], inv[4][4], scale[4], offset[4]; bool valid; };
@@ -464,35 +748,49 @@ void Mul4(const float a[4][4], const float b[4][4], float o[4][4]) {   // row ve
         for (int c = 0; c < 4; ++c) o[r][c] = a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c] + a[r][3] * b[3][c];
 }
 
-struct Stored {
+/* What a run of batches is drawn with: the GS state (PRIM from their GIF tag, the registers of that context), its
+   texture and the scene camera.  40-50 batches of a model follow each other with the same one. */
+struct State {
     std::shared_ptr<Tex> tex;
-    GpuNativeBatch b;
-    std::vector<GpuNativeVertex> v;
-    std::shared_ptr<const xsgskin::Draw> skin;   // set 2 (native_skin.cpp); v unused
-    std::shared_ptr<const Camera> cam;           // the scene camera it was built with (shadows), or null
-    int pass = 0;                                // set 2: 0 tag 1011, 1 specular strip (1012), 2 env strip (1010)
-    float mprev[16];                             // set 0: last frame's M962 (v[i].pad = last frame's position)
-    bool hasprev = false;
-    int obj = 0;                                 // the object id (actor + 1) of the batch (GPU_NATIVE_OBJECT), 0 none
-    bool vram_tex = false;                       // its texture is GS-rendered: decoded from the GS memory at Live
-    std::shared_ptr<const std::array<uint16_t, 512>> clut;
-    bool screen = false; // GPU_NATIVE_SCREEN: v are GS vertices (p = X, Y, Z, S/Q; pad = 1/Q, fog), a triangle list
-    bool list = false;   // set 0 with ADC-dropped triangles: v is a triangle list   // vram_tex, indexed: the CLUT buffer when it was drawn
-    uint64_t prim, tex0, clamp, tex1, xyoff, texa, fogcol, scissor, alpha, test, frame, zbuf;
+    std::shared_ptr<const Camera> cam;           // the scene camera they were built with (shadows), or null
+    std::shared_ptr<const std::array<uint16_t, 512>> clut;   // vram_tex, indexed: the CLUT buffer when it was drawn
+    bool vram_tex = false;                       // the texture is GS-rendered: decoded from the GS memory at Live
+    uint64_t prim = 0, tex0 = 0, clamp = 0, tex1 = 0, xyoff = 0, texa = 0, fogcol = 0, scissor = 0, alpha = 0, test = 0, frame = 0, zbuf = 0;
+    bool operator==(const State& o) const {
+        return tex == o.tex && cam == o.cam && clut == o.clut && vram_tex == o.vram_tex && !std::memcmp(&prim, &o.prim, 12 * 8);
+    }
 };
-/* The batches of the last frame drawn into each frame buffer (FRAME.FBP).  A
-   frame's DMA kick is synchronous, so all its batches arrive within one vsync
-   interval: the first batch for a buffer in a new interval starts it over. */
+/* A batch, as the shaders read it (native.vert Rows).  obj: the object id (actor + 1; GPU_NATIVE_OBJECT), 0 none, with
+   kCasts; the set-2 pass << 16 (0 tag 1011, 1 specular strip (1012), 2 env strip (1010)); kScreen. */
+struct Row { uint32_t state, consts, first, obj; };
+constexpr uint32_t kCasts = 0x8000, kScreen = 0x40000;   // it casts a real shadow and receives none (shadow.comp); GS vertices
+/* The constants of set-0 strips (native.vert Geo). */
+struct Geo { float m[4][4], scale[4], offset[4], cscale[4], uv[4], fog[4], mprev[4][4], prev[4]; };
+/* VkDrawIndexedIndirectCommand, or VkDrawIndirectCommand and a spare word. */
+struct Cmd { uint32_t n, instances, a, b, c; };
+enum Kind : uint32_t { kStrip, kList, kSkin };   // set 0 as it is, as triangles; set 2 and the lit loops (native_skin.vert)
+struct Run { uint32_t state, first, n; Kind kind; };
 struct FbFrame {
-    std::vector<Stored> b;
-    uint32_t vsync = ~0u;
+    std::vector<State> states;
+    std::vector<Row> rows;      // one per batch, and its draw
+    std::vector<Cmd> cmds;
+    std::vector<Run> runs;      // of them
+    // The batches that came after deferred effects (Late) are not in `runs`.  A place: how many effects lie before them, the
+    // first of `late`, up to the next place's.
+    struct Place { uint32_t effects, run; };
+    std::vector<Run> late;
+    std::vector<Place> places;
+    uint64_t deferrals = 0;     // xsgfx::Deferrals() when the last batch came
+    std::vector<Geo> geos;
+    std::vector<xsgskin::Const> skins;
+    uint32_t vsync = ~0u, serial = 0;
+    xsgskin::Mark mark;         // where the arena was when it began
 };
 std::map<uint32_t, FbFrame> g_fb;
 
 /* ---------------------------------------------------------------- Vulkan */
-Vulkan::Device* g_dev;
-Vulkan::Program* g_prog;
-Vulkan::Program* g_comp;
+Vulkan::Program *g_prog, *g_strip_late;              // the strips; over the composite (DrawLate)
+Vulkan::Program *g_comp, *g_comp_late, *g_late_z;    // composite.comp and its LATE variant, native_late.comp
 bool g_on, g_live = true;
 int g_scale = 2;
 int g_thr = 12;
@@ -511,23 +809,37 @@ bool Near() {
     return it != g_shots.end() && *it <= g_last_vsync + 3;
 }
 
-struct Ubo {
-    float m[4][4];
-    float scale[4], offset[4], cscale[4], uv[4], fog[4];
-    float target[4], zscale[4], fogcol[4];
-    int32_t mode[4];
-    float fix[4];
-    int32_t wrap[4];
-    int32_t region[4];
-    float mprev[4][4];
-    float mv[4];
-    float obj[4];
+/* A state, as native.frag reads it. */
+struct GpuState {
+    float fogcol[4];   // w: ALPHA.FIX
+    int32_t mode[4], wrap[4], region[4];
 };
 
 uint32_t ReadU32(const uint8_t* vram, uint32_t a) {
     uint32_t v;
     std::memcpy(&v, vram + (a & 0x3fffff), 4);
     return v;
+}
+
+/* 24 and 16-bit texels and CLUT entries as RGBA8, their alpha from TEXA. */
+uint32_t Rgb24(uint32_t c, bool aem, uint32_t ta0) { c &= 0xffffff; return c | ((aem && !c) ? 0u : ta0 << 24); }
+uint32_t Rgb16(uint32_t c, bool aem, uint32_t ta0, uint32_t ta1) {
+    const uint32_t rgb = ((c & 31) << 3) | (((c >> 5) & 31) << 11) | (((c >> 10) & 31) << 19);
+    return rgb | ((c & 0x8000) ? ta1 : ((aem && !(c & 0x7fff)) ? 0u : ta0)) << 24;
+}
+
+/* The colours of an indexed TEX0 texture: from the CLUT buffer as loaded (ClutLoad), CSA for 4-bit. */
+void ClutColours(uint64_t tex0, uint64_t texa, const uint16_t* cbuf, uint32_t* clut) {
+    using namespace ps2host::gs;
+    const uint32_t psm = Bits(tex0, 20, 6), cpsm = Bits(tex0, 51, 4), fmt = cpsm == 0 ? PSMCT32 : cpsm;
+    const bool aem = Bits(texa, 15, 1), eight = psm == PSMT8 || psm == PSMT8H, w32 = fmt == PSMCT32 || fmt == PSMCT24;
+    const uint32_t ta0 = Bits(texa, 0, 8), ta1 = Bits(texa, 32, 8), csa = Bits(tex0, 56, 5);
+    const uint32_t count = eight ? 256 : 16, base = eight ? 0 : (w32 ? (csa & 15) : csa) * 16;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint32_t b = (base + i) & 511;
+        const uint32_t raw = w32 ? uint32_t(cbuf[b & 255]) | uint32_t(cbuf[(b & 255) + 256]) << 16 : cbuf[b];
+        clut[i] = fmt == PSMCT32 ? raw : fmt == PSMCT24 ? Rgb24(raw, aem, ta0) : Rgb16(raw & 0xffff, aem, ta0, ta1);
+    }
 }
 
 /* A TEX0 texture as RGBA8 (alpha = the GS byte), decoded from local memory. */
@@ -541,26 +853,13 @@ std::vector<uint32_t> DecodeTexture(const uint8_t* vram, uint64_t tex0, uint64_t
     const uint32_t ta0 = Bits(texa, 0, 8), ta1 = Bits(texa, 32, 8);
     *w = 1u << tw;
     *h = 1u << th;
-    auto c32 = [&](uint32_t c) { return c; };
-    auto c24 = [&](uint32_t c) { c &= 0xffffff; return c | ((aem && !c) ? 0u : ta0 << 24); };
-    auto c16 = [&](uint32_t c) {
-        uint32_t rgb = ((c & 31) << 3) | (((c >> 5) & 31) << 11) | (((c >> 10) & 31) << 19);
-        uint32_t a = (c & 0x8000) ? ta1 : ((aem && !(c & 0x7fff)) ? 0u : ta0);
-        return rgb | a << 24;
-    };
+    auto c24 = [&](uint32_t c) { return Rgb24(c, aem, ta0); };
+    auto c16 = [&](uint32_t c) { return Rgb16(c, aem, ta0, ta1); };
     // CLUT (CSM1): entries at their swizzled spots in the CLUT's buffer.
     uint32_t clut[256] = {};
     const bool eight = psm == PSMT8 || psm == PSMT8H, four = psm == PSMT4 || psm == PSMT4HL || psm == PSMT4HH;
-    if ((eight || four) && cbuf) {   // the CLUT buffer as loaded (ClutLoad), CSA for 4-bit
-        const uint32_t fmt = cpsm == 0 ? PSMCT32 : cpsm;
-        const bool w32 = fmt == PSMCT32 || fmt == PSMCT24;
-        const uint32_t csa = Bits(tex0, 56, 5);
-        const uint32_t count = eight ? 256 : 16, base = eight ? 0 : (w32 ? (csa & 15) : csa) * 16;
-        for (uint32_t i = 0; i < count; ++i) {
-            const uint32_t b = (base + i) & 511;
-            const uint32_t raw = w32 ? uint32_t(cbuf[b & 255]) | uint32_t(cbuf[(b & 255) + 256]) << 16 : cbuf[b];
-            clut[i] = fmt == PSMCT32 ? raw : fmt == PSMCT24 ? c24(raw) : c16(raw & 0xffff);
-        }
+    if ((eight || four) && cbuf) {
+        ClutColours(tex0, texa, cbuf, clut);
     } else if (eight || four) {
         const uint32_t fmt = cpsm == 0 ? PSMCT32 : cpsm;
         const uint32_t count = eight ? 256 : 16;
@@ -581,7 +880,7 @@ std::vector<uint32_t> DecodeTexture(const uint8_t* vram, uint64_t tex0, uint64_t
             const uint8_t* p = vram + a;
             uint32_t c;
             switch (psm) {
-            case PSMCT32: c = c32(ReadU32(vram, a)); break;
+            case PSMCT32: c = ReadU32(vram, a); break;
             case PSMCT24: c = c24(ReadU32(vram, a)); break;
             case PSMCT16: case PSMCT16S: c = c16(uint32_t(p[0]) | uint32_t(p[1]) << 8); break;
             case PSMT8: c = clut[p[0]]; break;
@@ -615,20 +914,21 @@ struct Region {
     uint32_t W() const { return w + 2 * mx; }   // the native target's width (1x pixels)
 };
 
-/* [display] widescreen: the margin that widens a 512-wide frame to 684 PS2 pixels (16:9 at the
-   4:3 display's pixel aspect; the game's culling is widened by the same 684/512,
-   runtime/settings.c xsg_widescreen_cull).  0 for anything but a full-width frame scissor
-   (split views, other resolutions keep 4:3). */
-uint32_t WideMargin(const Stored& f, const Region& rg) {
-    static unsigned ver = ~0u;
-    static bool wide = false;
-    if (ver != xsgcfg::Version()) { ver = xsgcfg::Version(); wide = xsgcfg::GetBool("display.widescreen"); }
-    if (!wide) return 0;
+/* [display] widescreen: the margin that widens a 512-wide frame to the window's shape (SetWindow; the game's
+   culling is widened by as much, runtime/settings.c xsg_widescreen_cull).  0 for anything but a full-width
+   frame scissor (split views, other resolutions keep 4:3). */
+uint32_t g_shape_mx;
+int g_auto_scale = 3;
+uint32_t WideMargin(const State& f, const Region& rg) {
     if (rg.w != 512 || Bits(f.scissor, 0, 11) != 0) return 0;
-    return 86;
+    return g_shape_mx;
+}
+int ScaleWanted() {
+    const int s = xsgcfg::GetInt("renderer.native_scale");
+    return s > 0 ? std::min(8, s) : g_auto_scale;   // auto: 0
 }
 
-Region MakeRegion(const Stored& f) {
+Region MakeRegion(const State& f) {
     Region rg;
     rg.fbp = Bits(f.frame, 0, 9);
     rg.fbw = std::max(1u, Bits(f.frame, 16, 6));
@@ -647,6 +947,28 @@ Region MakeRegion(const Stored& f) {
 /* Textures as GPU images, kept across frames (keyed by the decoded Tex, which
    is itself cached per TEX0/TEXA/upload generation). */
 std::unordered_map<const Tex*, std::pair<std::shared_ptr<Tex>, Vulkan::ImageHandle>> g_teximg;
+
+/* Every two seconds: textures no batch asked for lately go, the sooner the more there are.  A scene
+   change leaves a set behind that never comes back; what does come back is decoded again. */
+void TrimTextures(uint32_t now) {
+    if (now % 120) return;
+    bool idle = false;   // (the ownership GS may still have some of this vsync's to read)
+    for (auto it = g_known.begin(); it != g_known.end();) {
+        if (it->second.refs || now - it->second.used < (g_known_bytes > (32ull << 20) ? 120u : 600u)) { ++it; continue; }
+        if (!idle) xsgfx::Quiesce();
+        idle = true;
+        g_known_bytes -= it->second.size;
+        it = g_known.erase(it);
+    }
+    const uint32_t keep = g_texbytes > (96ull << 20) ? 60 : 900;
+    for (auto it = g_texcache.begin(); it != g_texcache.end();) {
+        if (now - it->second->used <= keep) { ++it; continue; }
+        g_texbytes -= std::min<uint64_t>(g_texbytes, uint64_t(it->second->w) * it->second->h * 4);
+        it = g_texcache.erase(it);
+    }
+    for (auto it = g_teximg.begin(); it != g_teximg.end();)   // nothing but this map holds it any more
+        it = it->second.first.use_count() <= 1 ? g_teximg.erase(it) : std::next(it);
+}
 
 /* Record the batches drawn into `rg` at `scale`; colour and depth end up
    readable by shaders and transfers (SHADER_READ_ONLY_OPTIMAL). */
@@ -669,8 +991,8 @@ struct PickRead { Vulkan::BufferHandle buf; Vulkan::Fence fence; };
 std::vector<PickRead> g_picks;
 /* live-record split ([debug] gpu_prof): where the command recording's CPU time goes (#4: 10 ms a
    frame on one Windows machine, 1.5 ms here) */
-enum { RecGsBuf, RecPassBufs, RecSx, Rec1x, RecImages, RecComp, RecShadow, RecFx, RecMv, RecPick, RecParts };
-const char* kRecName[RecParts] = {"gs-buffer", "pass-buffers", "scene-Sx", "scene-1x", "images", "composite", "shadow",
+enum { RecGs, RecPassBufs, RecSx, Rec1x, RecImages, RecComp, RecShadow, RecFx, RecMv, RecPick, RecParts };
+const char* kRecName[RecParts] = {"gs-frame", "pass-buffers", "scene-Sx", "scene-1x", "images", "composite", "shadow",
                                   "effects", "motion", "mouse"};
 uint64_t g_rec_ns[RecParts], g_rec_n;
 std::vector<Vulkan::BufferHandle> g_pick_pool;   // 4-byte read-back buffers, reused
@@ -724,198 +1046,210 @@ void TrimPool() {   // sizes not used for a while (a resolution change) give the
     }
 }
 
-GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*>& list, const Region& rg, int scale,
-                    unsigned* odd_blend_out) {
-    GpuTarget t;
-    t.w = rg.W() * scale;
-    t.h = rg.h * scale;
-    auto& dev = *g_dev;
-    auto* cmd = &cmdr;
-    auto ci = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R8G8B8A8_UNORM);
-    ci.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.color = PooledTarget(ci);
-    auto di = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_D32_SFLOAT);
-    di.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    di.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.depth = PooledTarget(di);
-    auto mi = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16G16_SFLOAT);
-    mi.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    mi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.mv = PooledTarget(mi);
-    auto ii = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16_UNORM);
-    ii.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    ii.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    t.id = PooledTarget(ii);
-    cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    cmd->image_barrier(*t.mv, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    auto& color = t.color;
-    auto& depth = t.depth;
-    // The draws' uniform data in one buffer of this pass (bound per draw at an offset): a Granite
-    // allocate_constant_data per draw took ~9 % of the main thread at 8x (its handle's atomic
-    // refcount waits on the write-combined UBO stores before it).
-    const VkDeviceSize ualign = std::max<VkDeviceSize>(16, dev.get_gpu_properties().limits.minUniformBufferOffsetAlignment);
-    const VkDeviceSize ustride = (sizeof(Ubo) + ualign - 1) & ~(ualign - 1);
-    Vulkan::BufferCreateInfo ubi = {};
-    ubi.domain = StreamDomain(dev, true);
-    ubi.size = std::max<size_t>(1, list.size()) * ustride;
-    ubi.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-    const uint64_t pb_t0 = xsgprof::g_on ? xsgprof::Now() : 0;
-    const Vulkan::BufferHandle ubuf = dev.create_buffer(ubi);
-    uint8_t* const umap = static_cast<uint8_t*>(dev.map_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
-    VkDeviceSize uoff = 0;
-    // The shadow pass's skinned draws: their uniform blocks likewise (was a constant allocation per draw).
-    Vulkan::BufferHandle sbuf;
-    uint8_t* smap = nullptr;
-    VkDeviceSize soff = 0;
-    const VkDeviceSize sstride = (xsgskin::ShadowUboSize() + ualign - 1) & ~(ualign - 1);
-    if (g_shadow_mode.on) {
-        Vulkan::BufferCreateInfo sbi = ubi;
-        sbi.size = std::max<size_t>(1, list.size()) * sstride;
-        sbuf = dev.create_buffer(sbi);
-        smap = static_cast<uint8_t*>(dev.map_host_buffer(*sbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+GpuState MakeGpuState(const State& s) {
+    GpuState g = {};
+    for (int k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));
+    g.fogcol[3] = float(Bits(s.alpha, 32, 8));
+    const bool tme = Bits(s.prim, 4, 1), fge = Bits(s.prim, 5, 1);
+    g.mode[0] = int(Bits(s.tex0, 35, 2) | Bits(s.tex0, 34, 1) << 2 | uint32_t(tme) << 3 | uint32_t(fge) << 4);
+    g.mode[1] = int(Bits(s.test, 0, 1) | Bits(s.test, 1, 3) << 1 | Bits(s.test, 12, 2) << 4 | Bits(s.test, 16, 3) << 6);
+    g.mode[2] = int(Bits(s.test, 4, 8));
+    VkBlendFactor sf, df;
+    VkBlendOp op;
+    if (Bits(s.prim, 6, 1)) {
+        g.mode[3] = int(Bits(s.alpha, 4, 2));
+        if (BlendOf(Bits(s.alpha, 0, 2), Bits(s.alpha, 2, 2), Bits(s.alpha, 6, 2), &sf, &df, &op) && sf == VK_BLEND_FACTOR_SRC_ALPHA &&
+            (df == VK_BLEND_FACTOR_ONE || df == VK_BLEND_FACTOR_ZERO))
+            g.mode[3] |= 4;
+        if (Bits(s.alpha, 4, 2) != 1 && BlendOf(Bits(s.alpha, 0, 2), Bits(s.alpha, 2, 2), Bits(s.alpha, 6, 2), &sf, &df, &op))
+            g.mode[3] |= Bits(s.zbuf, 32, 1) ? 8 | 16 : 16;
     }
-    // The set-0 strips' vertices likewise: one buffer for the pass, bound per draw at an offset
-    // (allocate_vertex_data per draw was ~12 % of RenderGpu in the busy Woglinde rooms, #3).
-    size_t vbytes = 0;
-    for (const Stored* s : list)
-        if (!s->skin) vbytes += s->v.size() * sizeof(GpuNativeVertex);
-    Vulkan::BufferHandle vbuf;
-    uint8_t* vmap = nullptr;
-    if (vbytes) {
-        Vulkan::BufferCreateInfo vbi = {};
-        vbi.domain = StreamDomain(dev, true);
-        vbi.size = vbytes;
-        vbi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-        vbuf = dev.create_buffer(vbi);
-        vmap = static_cast<uint8_t*>(dev.map_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
-    }
-    VkDeviceSize voff = 0;
-    if (xsgprof::g_on) g_rec_ns[RecPassBufs] += xsgprof::Now() - pb_t0;   // part of scene-Sx / scene-1x
+    // Addressing and filtering are done in the shader, the GS way (CLAMP, TEX1.MMAG).
+    g.wrap[0] = int(Bits(s.clamp, 0, 2));
+    g.wrap[1] = int(Bits(s.clamp, 2, 2));
+    g.wrap[2] = int(Bits(s.tex1, 5, 1));
+    for (int k = 0; k < 4; ++k) g.region[k] = int(Bits(s.clamp, 4 + 10 * k, 10));
+    return g;
+}
 
-    cmd->image_barrier(*color, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    cmd->image_barrier(*depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
-                       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-    Vulkan::RenderPassInfo rp;
-    rp.num_color_attachments = 3;
-    rp.color_attachments[0] = &color->get_view();
-    rp.color_attachments[1] = &t.mv->get_view();
-    rp.color_attachments[2] = &t.id->get_view();
-    rp.depth_stencil = &depth->get_view();
-    rp.clear_attachments = 7;
-    rp.store_attachments = 7;
-    rp.op_flags = Vulkan::RENDER_PASS_OP_CLEAR_DEPTH_STENCIL_BIT | Vulkan::RENDER_PASS_OP_STORE_DEPTH_STENCIL_BIT;
-    rp.clear_depth_stencil.depth = 0.0f;
-    cmd->begin_render_pass(rp);
-    cmd->set_opaque_state();
-    cmd->set_program(g_prog);
-    cmd->set_cull_mode(VK_CULL_MODE_NONE);
-    cmd->set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
-    unsigned odd_blend = 0;
-    xsgskin::Begin();
-    const bool shadow = g_shadow_mode.on;
-    const float sh_scale[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZs, 0.0f};
-    const float sh_offset[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZo, 0.0f};
-    // a buffer Granite could only place in unmappable memory: draw nothing rather than write
-    // through null (#4)
-    const bool mapped = umap && (!vbytes || vmap);
-    if (!mapped) Log("vsync %u: a per-pass buffer could not be mapped; native draws skipped", g_last_vsync);
-    for (const Stored* s : list) {
-        if (!mapped) break;
-        uint32_t n = uint32_t(s->v.size());
-        float sh_m[4][4];
-        if (shadow) {
-            // casters: the characters (set 2) only; the scenery's own shading is baked into
-            // its textures, and a room's ceiling would otherwise shadow everything under it
-            if (!s->skin || !s->cam || Bits(s->prim, 6, 1) || Bits(s->frame, 32, 32) == 0xffffffffu) continue;
-            if (s->skin && (s->pass != 0 || s->skin->b.mirror_on)) continue;
-            float w[4][4];
-            Mul4(s->skin ? s->skin->b.m : s->b.m, s->cam->inv, w);
-            Mul4(w, g_shadow_mode.lvp, sh_m);
-        }
-        if (s->skin) {   // set 2: native_skin.vert, indexed triangle list
-            if (shadow) {
-                n = smap ? xsgskin::BindShadow(*cmd, *s->skin, sh_m, sh_scale, sh_offset, *sbuf, smap, soff) : 0;
-                soff += sstride;
-            } else {
-                n = xsgskin::Bind(*cmd, *s->skin, s->pass);
+/* The casters of a frame, drawn from the light: the characters (set 2) only; the scenery's own shading is baked into
+   its textures, and a room's ceiling would otherwise shadow everything under it. */
+struct ShadowDraws {
+    std::vector<Row> rows;
+    std::vector<Cmd> cmds;
+    std::vector<Run> runs;
+    std::vector<xsgskin::Const> skins;
+};
+bool Casts(const FbFrame& f, const Run& r) {
+    const State& s = f.states[r.state];
+    return r.kind == kSkin && s.cam && !Bits(s.prim, 6, 1) && Bits(s.frame, 32, 32) != 0xffffffffu;
+}
+bool Casts(const FbFrame& f, const Row& w) { return !(w.obj >> 16 & 3) && !(f.skins[w.consts].cfg[3] & 2); }   // no mirror image
+void MakeShadowDraws(const FbFrame& f, const Region& rg, ShadowDraws& sd) {
+    sd.rows.clear();
+    sd.cmds.clear();
+    sd.runs.clear();
+    sd.skins.clear();
+    const float scale[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZs, 0.0f};
+    const float offset[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZo, 0.0f};
+    for (const Run& r : f.runs) {
+        if (!Casts(f, r)) continue;
+        const uint32_t first = uint32_t(sd.rows.size());
+        uint32_t from = ~0u;
+        for (uint32_t k = r.first; k < r.first + r.n; ++k) {
+            Row w = f.rows[k];
+            if (!Casts(f, w)) continue;
+            if (w.consts != from) {
+                from = w.consts;
+                sd.skins.push_back(f.skins[from]);
+                float a[4][4], m[4][4];
+                Mul4(sd.skins.back().m, f.states[r.state].cam->inv, a);
+                Mul4(a, g_shadow_mode.lvp, m);
+                xsgskin::ShadowConst(sd.skins.back(), m, scale, offset);
             }
-            if (!n) continue;
-        } else {
-            cmd->set_program(g_prog);
-            if (!n) continue;
-            cmd->set_primitive_topology(s->list ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
-            std::memcpy(vmap + voff, s->v.data(), n * sizeof(GpuNativeVertex));
-            cmd->set_vertex_binding(0, *vbuf, voff, sizeof(GpuNativeVertex));
-            voff += n * sizeof(GpuNativeVertex);
-            cmd->set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, p));
-            cmd->set_vertex_attrib(1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, c));
-            cmd->set_vertex_attrib(2, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuNativeVertex, t));
-            cmd->set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuNativeVertex, pad));
+            w.consts = uint32_t(sd.skins.size() - 1);
+            Cmd q = f.cmds[k];
+            q.c = uint32_t(sd.rows.size());
+            sd.rows.push_back(w);
+            sd.cmds.push_back(q);
         }
-        Ubo uu;   // built on the stack, copied to the (write-combined) constant buffer in one go
-        Ubo* u = &uu;
-        std::memset(u, 0, sizeof *u);
-        std::memcpy(u->m, shadow ? &sh_m[0][0] : &s->b.m[0][0], sizeof u->m);
-        std::memcpy(u->scale, shadow ? sh_scale : s->b.scale, 16);
-        std::memcpy(u->offset, shadow ? sh_offset : s->b.offset, 16);
-        std::memcpy(u->cscale, s->b.cscale, 16);
-        std::memcpy(u->uv, s->b.uv, 16);
-        std::memcpy(u->fog, s->b.fog, 16);
-        u->target[0] = rg.ofx - float(rg.mx);
-        u->target[1] = rg.ofy;
-        u->target[2] = 1.0f / float(rg.W());
-        u->target[3] = 1.0f / float(rg.h);
-        u->zscale[0] = rg.zscale;
-        u->fogcol[0] = float(Bits(s->fogcol, 0, 8));
-        u->fogcol[1] = float(Bits(s->fogcol, 8, 8));
-        u->fogcol[2] = float(Bits(s->fogcol, 16, 8));
-        if (s->hasprev) std::memcpy(u->mprev, s->mprev, sizeof u->mprev);
-        u->zscale[1] = s->screen ? 1.0f : 0.0f;   // native.vert: GS vertices (screen-space batch)
-        u->mv[0] = s->b.scale[0] * float(scale);
-        u->mv[1] = s->b.scale[1] * float(scale);
-        u->mv[2] = s->hasprev ? 1.0f : 0.0f;
-        u->mv[3] = float(s->pass);
-        u->obj[0] = float(s->obj) / 65535.0f;
-        const uint64_t prim = s->prim;
-        const bool tme = Bits(prim, 4, 1), fge = Bits(prim, 5, 1), abe = Bits(prim, 6, 1);
-        u->mode[0] = int(Bits(s->tex0, 35, 2) | Bits(s->tex0, 34, 1) << 2 | uint32_t(tme) << 3 | uint32_t(fge) << 4);
-        u->mode[1] = int(Bits(s->test, 0, 1) | Bits(s->test, 1, 3) << 1 | Bits(s->test, 12, 2) << 4);
-        u->mode[2] = int(Bits(s->test, 4, 8));
+        if (sd.rows.size() > first) sd.runs.push_back({r.state, first, uint32_t(sd.rows.size()) - first, r.kind});
+    }
+}
+
+void MakeTextures(Vulkan::CommandBuffer& cmd, const FbFrame& f);
+/* What a run's draws do with the targets, beside the shaders.  Dynamic state where the device has it (CMakeLists.txt):
+   two-pass characters change it with every batch, and a pipeline bound for each took longer than everything else. */
+struct Fixed {
+    bool blend = false, zwrite = false;
+    VkBlendFactor sf = VK_BLEND_FACTOR_ONE, df = VK_BLEND_FACTOR_ZERO;
+    VkBlendOp op = VK_BLEND_OP_ADD;
+    VkCompareOp zcmp = VK_COMPARE_OP_ALWAYS;
+    uint32_t mask = 0;   // four bits per target
+};
+struct FixedState {
+    Vulkan::CommandBuffer& cmd;
+    const VolkDeviceTable& vk;
+    const uint32_t targets;
+    const bool dynamic;
+    Fixed now;
+    bool first = true;
+    FixedState(Vulkan::CommandBuffer& c, uint32_t n)
+        : cmd(c), vk(g_dev->get_device_table()), targets(n),
+          dynamic([] {
+              const auto& e = g_dev->get_device_features().xsg_dynamic3_features;
+              return e.extendedDynamicState3ColorBlendEnable && e.extendedDynamicState3ColorBlendEquation && e.extendedDynamicState3ColorWriteMask;
+          }()) {
+        if (dynamic) cmd.set_xsg_dynamic(true);
+        else cmd.set_depth_test(true, true);
+    }
+    void Set(const Fixed& f) {
+        if (!dynamic) {
+            cmd.set_blend_enable(f.blend);
+            if (f.blend) {
+                cmd.set_blend_factors(f.sf, f.df);
+                cmd.set_blend_op(f.op);
+            }
+            cmd.set_depth_test(true, f.zwrite);
+            cmd.set_depth_compare(f.zcmp);
+            cmd.set_color_write_mask(f.mask);
+            return;
+        }
+        const VkCommandBuffer cb = cmd.get_command_buffer();
+        if (first) vk.vkCmdSetDepthTestEnable(cb, VK_TRUE);
+        if (first || f.zwrite != now.zwrite) vk.vkCmdSetDepthWriteEnable(cb, f.zwrite);
+        if (first || f.zcmp != now.zcmp) vk.vkCmdSetDepthCompareOp(cb, f.zcmp);
+        if (first || f.blend != now.blend) {
+            const VkBool32 on[3] = {f.blend, f.blend, f.blend};
+            vk.vkCmdSetColorBlendEnableEXT(cb, 0, targets, on);
+        }
+        const bool eq = f.blend && (f.sf != now.sf || f.df != now.df || f.op != now.op);
+        if (first || eq) {
+            const VkColorBlendEquationEXT e = {f.sf, f.df, f.op, f.sf, f.df, f.op};
+            const VkColorBlendEquationEXT all[3] = {e, e, e};
+            vk.vkCmdSetColorBlendEquationEXT(cb, 0, targets, all);
+        }
+        if (first || f.mask != now.mask) {
+            const VkColorComponentFlags m[3] = {f.mask & 15, f.mask >> 4 & 15, f.mask >> 8 & 15};
+            vk.vkCmdSetColorWriteMaskEXT(cb, 0, targets, m);
+        }
+        const Fixed was = now;
+        now = f;
+        if (!f.blend && !first) now.sf = was.sf, now.df = was.df, now.op = was.op;   // (the equation set last)
+        first = false;
+    }
+};
+
+/* What the draws of a frame read, in one buffer: nothing is bound between the draws of a run, and a run is one call. */
+struct DrawData {
+    enum { Rows, States, Geos, Skins, Cmds, Parts };
+    Vulkan::BufferHandle buf;   // null: it could not be mapped
+    VkDeviceSize at[Parts] = {}, size[Parts] = {};
+};
+enum class Pass { Scene, Shadow, Late };
+std::vector<Vulkan::DeferredPipelineCompile>* g_collect;   // BuildPipelines: DrawRuns puts its pipelines here and draws nothing
+
+/* Runs of a frame's batches, inside a render pass with `targets` colour attachments. */
+void DrawRuns(Vulkan::CommandBuffer& cmdr, const FbFrame& f, const Region& rg, int scale, const DrawData& data, const std::vector<Cmd>& cmds,
+              const Run* begin, const Run* end, uint32_t targets, Pass kind, unsigned* odd_blend_out) {
+    auto* cmd = &cmdr;
+    auto& dev = *g_dev;
+    const bool shadow = kind == Pass::Shadow, late = kind == Pass::Late;
+    cmd->set_opaque_state();
+    cmd->set_cull_mode(VK_CULL_MODE_NONE);
+    FixedState fixed(*cmd, targets);
+    unsigned odd_blend = 0;
+    const bool draw = data.buf && xsgskin::Live(f.mark);
+    auto bind = [&](int b, int part) { cmd->set_storage_buffer(0, b, *data.buf, data.at[part], data.size[part]); };
+    if (draw) {
+        bind(0, DrawData::Rows);
+        bind(4, DrawData::States);
+        bind(5, DrawData::Geos);
+        xsgskin::Begin(*cmd, *data.buf, data.at[DrawData::Skins], data.size[DrawData::Skins]);
+        const struct { float target[4], zscale, scale; } pass = {
+            {rg.ofx - float(rg.mx), rg.ofy, 1.0f / float(rg.W()), 1.0f / float(rg.h)}, rg.zscale, float(scale)};
+        cmd->push_constants(&pass, 0, sizeof pass);
+    }
+    const VkPhysicalDeviceFeatures& feat = dev.get_device_features().enabled_features;
+    const bool multi = feat.multiDrawIndirect && feat.drawIndirectFirstInstance;
+    int bound = -1;                 // whose program and vertices are: 0 strips, 1 characters
+    const Tex* tex = nullptr;       // the texture bound
+    VkRect2D scissor = {{-1, 0}, {0, 0}};
+    for (const Run* at_run = begin; at_run < end && draw; ++at_run) {
+        const Run& r = *at_run;
+        const State* s = &f.states[r.state];
+        if (r.kind == kSkin) {   // native_skin.vert, indexed triangle lists
+            if (bound != 1) xsgskin::Bind(*cmd, late);
+            bound = 1;
+        } else {
+            if (bound != 0) {
+                cmd->set_program(late ? g_strip_late : g_prog);
+                cmd->set_vertex_binding(0, xsgskin::Arena(), 0, sizeof(GpuNativeVertex));
+                cmd->set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, p));
+                cmd->set_vertex_attrib(1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, c));
+                cmd->set_vertex_attrib(2, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuNativeVertex, t));
+                cmd->set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuNativeVertex, pad));
+            }
+            bound = 0;
+            cmd->set_primitive_topology(r.kind == kList ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+        }
         // ALPHA: (A - B) * C >> 7 + D; A/B/D 0 Cs 1 Cd 2 zero, C 0 As 1 Ad 2 FIX.
         const uint32_t A = Bits(s->alpha, 0, 2), B = Bits(s->alpha, 2, 2), C = Bits(s->alpha, 4, 2), D = Bits(s->alpha, 6, 2);
-        u->mode[3] = int(C);
-        u->fix[0] = float(Bits(s->alpha, 32, 8));
-        cmd->set_blend_enable(false);
-        bool blended = false;
-        if (abe) {
-            VkBlendFactor sf, df;
-            VkBlendOp op;
-            if (C != 1 && BlendOf(A, B, D, &sf, &df, &op)) {
-                cmd->set_blend_enable(true);
-                blended = true;
-                cmd->set_blend_factors(sf, df);
-                cmd->set_blend_op(op);
-            } else {
-                odd_blend++;
-            }
+        Fixed fx;
+        if (Bits(s->prim, 6, 1)) {
+            if (C != 1 && BlendOf(A, B, D, &fx.sf, &fx.df, &fx.op)) fx.blend = true;
+            else odd_blend += r.n;
         }
+        const bool blended = fx.blend;
         // Depth: ZTE/ZTST from TEST, ZMSK from ZBUF.
         const bool zte = Bits(s->test, 16, 1);
         const uint32_t ztst = Bits(s->test, 17, 2);
         const bool zmsk = Bits(s->zbuf, 32, 1);
-        cmd->set_depth_test(true, shadow || !zmsk);
-        cmd->set_depth_compare(shadow ? VK_COMPARE_OP_GREATER_OR_EQUAL
-                               : !zte || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER
-                               : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER);
-        if (shadow) cmd->set_blend_enable(false);
+        fx.zwrite = shadow || !zmsk;
+        fx.zcmp = shadow ? VK_COMPARE_OP_GREATER_OR_EQUAL
+                : !zte || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER
+                : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;
+        if (shadow) fx.blend = false;
         // Motion vectors: written by opaque draws that write colour (translucent layers keep what is under them).
         // object ids (the mouse's picking and outlines): with the motion vectors, opaque draws only
         // FRAME.FBMSK per channel (a channel whose 8 bits are all masked is not written): the
@@ -925,23 +1259,22 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
         const uint32_t cmask = ((fmsk & 0xffu) != 0xffu ? 1u : 0u) | ((fmsk >> 8 & 0xffu) != 0xffu ? 2u : 0u) |
                                ((fmsk >> 16 & 0xffu) != 0xffu ? 4u : 0u) | ((fmsk >> 24 & 0xffu) != 0xffu ? 8u : 0u);
         const bool rgbw = (cmask & 7) != 0;
-        cmd->set_color_write_mask(cmask | (rgbw && !blended ? 0x30 | 0x100 : 0));
+        fx.mask = cmask | (rgbw && !blended ? 0x10 | 0x300 : 0);
+        // (the composite's alpha is the GS's: a blend leaves it, and so does a batch that would leave a part of it)
+        if (late && (blended || fmsk >> 24)) fx.mask &= ~8u;
+        fixed.Set(fx);
         // Texture.
-        auto it = g_teximg.find(s->tex.get());
-        if (it == g_teximg.end()) {
-            auto ti = Vulkan::ImageCreateInfo::immutable_2d_image(s->tex->w, s->tex->h, VK_FORMAT_R8G8B8A8_UNORM);
-            Vulkan::ImageInitialData init = {s->tex->px.data(), 0, 0};
-            it = g_teximg.emplace(s->tex.get(), std::make_pair(s->tex, dev.create_image(ti, &init))).first;
+        if (s->tex.get() != tex) {
+            tex = s->tex.get();
+            auto it = g_teximg.find(tex);
+            if (it == g_teximg.end()) {
+                auto ti = Vulkan::ImageCreateInfo::immutable_2d_image(s->tex->w, s->tex->h, VK_FORMAT_R8G8B8A8_UNORM);
+                Vulkan::ImageInitialData init = {s->tex->px.data(), 0, 0};
+                it = g_teximg.emplace(tex, std::make_pair(s->tex, dev.create_image(ti, &init))).first;
+                std::vector<uint32_t>().swap(s->tex->px);   // the image has them (hundreds of MB of copies in the field)
+            }
+            cmd->set_texture(0, 1, it->second.second->get_view(), Vulkan::StockSampler::NearestClamp);
         }
-        // Addressing and filtering are done in the shader, the GS way (CLAMP, TEX1.MMAG).
-        u->wrap[0] = int(Bits(s->clamp, 0, 2));
-        u->wrap[1] = int(Bits(s->clamp, 2, 2));
-        u->wrap[2] = int(Bits(s->tex1, 5, 1));
-        u->region[0] = int(Bits(s->clamp, 4, 10));
-        u->region[1] = int(Bits(s->clamp, 14, 10));
-        u->region[2] = int(Bits(s->clamp, 24, 10));
-        u->region[3] = int(Bits(s->clamp, 34, 10));
-        cmd->set_texture(0, 1, it->second.second->get_view(), Vulkan::StockSampler::NearestClamp);
         // GS scissor, in this target's pixels.
         const int sx0 = int(Bits(s->scissor, 0, 11)), sx1 = int(Bits(s->scissor, 16, 11));
         const int sy0 = int(Bits(s->scissor, 32, 11)), sy1 = int(Bits(s->scissor, 48, 11));
@@ -955,25 +1288,134 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
             sc.extent.width = rg.W() * scale;
         }
         if (shadow) sc = {{0, 0}, {rg.w, rg.h}};
-        cmd->set_scissor(sc);
-        std::memcpy(umap + uoff, &uu, sizeof uu);
-        cmd->set_uniform_buffer(0, 0, *ubuf, uoff, sizeof(Ubo));
-        uoff += ustride;
-        if (s->skin) cmd->draw_indexed(n);
-        else cmd->draw(n);
+        if (std::memcmp(&sc, &scissor, sizeof sc)) cmd->set_scissor(sc);
+        scissor = sc;
+        if (g_collect) {
+            g_collect->emplace_back();
+            cmd->extract_pipeline_state(g_collect->back());
+            continue;
+        }
+        const VkDeviceSize at = data.at[DrawData::Cmds] + VkDeviceSize(r.first) * sizeof(Cmd);
+        if (!multi)   // (no desktop GPU of the last ten years)
+            for (uint32_t k = r.first; k < r.first + r.n; ++k) {
+                const Cmd& q = cmds[k];
+                if (r.kind == kSkin) cmd->draw_indexed(q.n, 1, q.a, int32_t(q.b), q.c);
+                else cmd->draw(q.n, 1, q.a, q.b);
+            }
+        else if (r.kind == kSkin) cmd->draw_indexed_indirect(*data.buf, at, r.n, sizeof(Cmd));
+        else cmd->draw_indirect(*data.buf, at, r.n, sizeof(Cmd));
     }
-    if (umap) dev.unmap_host_buffer(*ubuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
-    if (smap) dev.unmap_host_buffer(*sbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
-    if (vbuf && vmap) dev.unmap_host_buffer(*vbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    if (fixed.dynamic) cmd->set_xsg_dynamic(false);
+    if (odd_blend_out) *odd_blend_out = odd_blend;
+}
+
+/* split: without the batches that come after deferred effects (DrawLate), for which data_out gets the draws' buffer. */
+GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const FbFrame& f, const Region& rg, int scale,
+                    unsigned* odd_blend_out, bool split = false, DrawData* data_out = nullptr) {
+    GpuTarget t;
+    t.w = rg.W() * scale;
+    t.h = rg.h * scale;
+    auto& dev = *g_dev;
+    auto* cmd = &cmdr;
+    MakeTextures(*cmd, f);
+    auto ci = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R8G8B8A8_UNORM);
+    ci.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    t.color = PooledTarget(ci);
+    auto di = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_D32_SFLOAT);
+    di.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    di.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    t.depth = PooledTarget(di);
+    if (xsgskin::MvWanted()) {
+        auto mi = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16G16_SFLOAT);
+        mi.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        mi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        t.mv = PooledTarget(mi);
+    }
+    auto ii = Vulkan::ImageCreateInfo::render_target(t.w, t.h, VK_FORMAT_R16_UNORM);
+    ii.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ii.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    t.id = PooledTarget(ii);
+    cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    if (t.mv)
+        cmd->image_barrier(*t.mv, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    auto& color = t.color;
+    auto& depth = t.depth;
+    const uint64_t pb_t0 = xsgprof::g_on ? xsgprof::Now() : 0;
+    const bool shadow = g_shadow_mode.on;
+    static ShadowDraws sd;
+    if (shadow) MakeShadowDraws(f, rg, sd);
+    const std::vector<Row>& rows = shadow ? sd.rows : f.rows;
+    const std::vector<Cmd>& cmds = shadow ? sd.cmds : f.cmds;
+    const std::vector<Run>& runs = shadow ? sd.runs : f.runs;
+    const std::vector<xsgskin::Const>& skins = shadow ? sd.skins : f.skins;
+    static std::vector<GpuState> gst;
+    gst.clear();
+    for (const State& s : f.states) gst.push_back(MakeGpuState(s));
+    const VkDeviceSize align = std::max<VkDeviceSize>(256, dev.get_gpu_properties().limits.minStorageBufferOffsetAlignment);
+    const struct { const void* p; VkDeviceSize n; } part[DrawData::Parts] = {{rows.data(), rows.size() * sizeof(Row)},
+        {gst.data(), gst.size() * sizeof(GpuState)}, {f.geos.data(), f.geos.size() * sizeof(Geo)},
+        {skins.data(), skins.size() * sizeof(xsgskin::Const)}, {cmds.data(), cmds.size() * sizeof(Cmd)}};
+    DrawData data;
+    VkDeviceSize total = 0;
+    for (int k = 0; k < DrawData::Parts; ++k) {
+        data.at[k] = total;
+        data.size[k] = std::max<VkDeviceSize>(part[k].n, 16);
+        total += (data.size[k] + align - 1) / align * align;
+    }
+    Vulkan::BufferCreateInfo ubi = {};
+    ubi.domain = StreamDomain(dev, true);
+    ubi.size = total;
+    ubi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    data.buf = dev.create_buffer(ubi);
+    uint8_t* const umap = data.buf ? static_cast<uint8_t*>(dev.map_host_buffer(*data.buf, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
+    if (umap) {
+        for (int k = 0; k < DrawData::Parts; ++k)
+            if (part[k].n) std::memcpy(umap + data.at[k], part[k].p, size_t(part[k].n));
+        dev.unmap_host_buffer(*data.buf, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    } else {
+        // a buffer Granite could only place in unmappable memory: draw nothing rather than draw garbage (#4)
+        Log("vsync %u: a per-pass buffer could not be mapped; native draws skipped", g_last_vsync);
+        data.buf.reset();
+    }
+    if (xsgprof::g_on) g_rec_ns[RecPassBufs] += xsgprof::Now() - pb_t0;   // part of scene-Sx / scene-1x
+
+    cmd->image_barrier(*color, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    cmd->image_barrier(*depth, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                       VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT,
+                       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = t.mv ? 3 : 2;
+    rp.color_attachments[0] = &color->get_view();
+    rp.color_attachments[1] = &t.id->get_view();
+    if (t.mv) rp.color_attachments[2] = &t.mv->get_view();
+    rp.depth_stencil = &depth->get_view();
+    rp.clear_attachments = t.mv ? 7 : 3;
+    rp.store_attachments = rp.clear_attachments;
+    rp.op_flags = Vulkan::RENDER_PASS_OP_CLEAR_DEPTH_STENCIL_BIT | Vulkan::RENDER_PASS_OP_STORE_DEPTH_STENCIL_BIT;
+    rp.clear_depth_stencil.depth = 0.0f;
+    cmd->begin_render_pass(rp);
+    DrawRuns(cmdr, f, rg, scale, data, cmds, runs.data(), runs.data() + runs.size(), rp.num_color_attachments,
+             shadow ? Pass::Shadow : Pass::Scene, odd_blend_out);
+    if (!split && !shadow && !f.late.empty())
+        DrawRuns(cmdr, f, rg, scale, data, cmds, f.late.data(), f.late.data() + f.late.size(), rp.num_color_attachments, Pass::Scene, nullptr);
+    if (data_out) *data_out = data;
     cmd->end_render_pass();
     cmd->image_barrier(*t.id, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
-    cmd->image_barrier(*t.mv, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                       VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
-                       VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    if (t.mv)
+        cmd->image_barrier(*t.mv, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                           VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                           VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
     cmd->image_barrier(*color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
@@ -982,7 +1424,6 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const std::vector<const Stored*
                        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
-    if (odd_blend_out) *odd_blend_out = odd_blend;
     return t;
 }
 
@@ -1013,17 +1454,17 @@ std::vector<T> Readback(Vulkan::Image& img, VkImageAspectFlags aspect, VkImageLa
     return out;
 }
 
-Target Render(const std::vector<const Stored*>& list, const Region& rg, int scale) {
+Target Render(const FbFrame& f, const Region& rg, int scale) {
     auto cmd = g_dev->request_command_buffer();
     unsigned odd = 0;
-    GpuTarget g = RenderGpu(*cmd, list, rg, scale, &odd);
+    GpuTarget g = RenderGpu(*cmd, f, rg, scale, &odd);
     g_dev->submit(cmd);
     Target t;
     t.w = g.w;
     t.h = g.h;
     t.color = Readback<uint32_t>(*g.color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     t.depth = Readback<float>(*g.depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    Log("  %ux: %zu batches drawn (%u with an unsupported blend drawn opaque)", unsigned(scale), list.size(), odd);
+    Log("  %ux: %zu batches drawn (%u with an unsupported blend drawn opaque)", unsigned(scale), f.rows.size(), odd);
     return t;
 }
 
@@ -1035,26 +1476,6 @@ void WritePng(const std::string& path, uint32_t w, uint32_t h, const std::vector
         rgb[i * 3 + 2] = uint8_t(rgba[i] >> 16);
     }
     stbi_write_png(path.c_str(), int(w), int(h), 3, rgb.data(), int(w * 3));
-}
-
-uint32_t GsPixel(const uint8_t* vram, uint32_t fbp, uint32_t fbw, uint32_t psm, uint32_t x, uint32_t y) {
-    const uint32_t a = xsggs::Addr(fbp, fbw, x, y, psm);
-    const uint8_t* p = vram + a;
-    if (psm == 0x02 || psm == 0x0A) {
-        const uint32_t c = uint32_t(p[0]) | uint32_t(p[1]) << 8;
-        return ((c & 31) << 3) | (((c >> 5) & 31) << 11) | (((c >> 10) & 31) << 19) | ((c & 0x8000) ? 0x80000000u : 0);
-    }
-    const uint32_t c = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
-    return psm == 0x01 ? (c & 0xffffff) | 0x80000000u : c;   // alpha kept: the effect replay reads it (Ad, DATE)
-}
-
-uint32_t GsZ(const uint8_t* vram, uint32_t zbp, uint32_t fbw, uint32_t zpsm, uint32_t x, uint32_t y) {
-    const uint32_t psm = 0x30 | (zpsm & 0xf);
-    const uint32_t a = xsggs::Addr(zbp, fbw, x, y, psm);
-    const uint8_t* p = vram + a;
-    if (psm == 0x32 || psm == 0x3a) return uint32_t(p[0]) | uint32_t(p[1]) << 8;
-    uint32_t v = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16;
-    return psm == 0x30 ? v | uint32_t(p[3]) << 24 : v;
 }
 
 int ChanDiff(uint32_t a, uint32_t b) {
@@ -1103,40 +1524,21 @@ bool FlatFrame(ParallelGS::GSInterface& gs, uint32_t fbp) {
     return near * 4 >= n * 3;
 }
 
-std::vector<const Stored*> DisplayList(ParallelGS::GSInterface& gs, uint32_t* fbp_out) {
-    std::vector<const Stored*> list;
+/* The frame on display, if native batches were drawn into it. */
+FbFrame* DisplayList(ParallelGS::GSInterface& gs, uint32_t* fbp_out) {
     uint32_t fbp = DisplayFbp(gs);
     if (auto c = g_fb_copy.find(fbp); c != g_fb_copy.end() && g_vsyncs - c->second.vsync <= 4) {
         auto own = g_fb.find(fbp);   // its own recent batches win (it is drawn into again)
-        if (own == g_fb.end() || own->second.b.empty() || g_vsyncs - own->second.vsync > 4) fbp = c->second.src;
+        if (own == g_fb.end() || own->second.states.empty() || g_vsyncs - own->second.vsync > 4) fbp = c->second.src;
     }
     *fbp_out = fbp;
     auto it = g_fb.find(fbp);
     // A frame more than a few vsyncs old is stale (the game stopped drawing 3D into it).
-    if (it == g_fb.end() || it->second.b.empty() || g_vsyncs - it->second.vsync > 4) return list;
-    for (auto& s : it->second.b) list.push_back(&s);
-    return list;
+    if (it == g_fb.end() || it->second.states.empty() || g_vsyncs - it->second.vsync > 4) return nullptr;
+    return &it->second;
 }
 
 xsgfx::Surface Surf(const Region& rg) { return {rg.fbp, rg.fbw, rg.fpsm, rg.zbp, rg.zpsm, rg.w, rg.h}; }
-
-/* The GS colour (RGBA8 with the GS alpha) and Z of the region, from a VRAM copy. */
-void DecodeGs(const uint8_t* vram, const Region& rg, std::vector<uint32_t>& out) {
-    const size_t n = size_t(rg.w) * rg.h;
-    out.resize(2 * n);
-    uint32_t* o = out.data();
-    ParallelRows(rg.h, [&](uint32_t y0, uint32_t y1) {
-        const uint32_t zpsm = 0x30 | (rg.zpsm & 0xf);
-        for (uint32_t y = y0; y < y1; ++y) {
-            uint32_t* c = o + size_t(y) * rg.w;
-            uint32_t* z = o + n + size_t(y) * rg.w;
-            xsggs::ReadRow(vram, rg.fbp, rg.fbw, y, rg.fpsm, 0, rg.w, c);
-            if (rg.fpsm != 0x00) for (uint32_t x = 0; x < rg.w; ++x) c[x] = xsggs::FromRaw(c[x], rg.fpsm);
-            xsggs::ReadRow(vram, rg.zbp, rg.fbw, y, zpsm, 0, rg.w, z);
-            if (zpsm == 0x31) for (uint32_t x = 0; x < rg.w; ++x) z[x] &= 0xffffff;
-        }
-    });
-}
 
 /* GPU timestamps of the live passes, read once Granite has resolved them. */
 std::deque<std::array<Vulkan::QueryPoolHandle, 4>> g_ts;
@@ -1174,19 +1576,22 @@ void ProfGpu() {
 /* Shadows: the key light (the brightest of a character's three lights, taken from
    object to world space), an orthographic shadow map fitted around the characters,
    rendered from the same batches (RenderGpu in shadow mode), then shadow.comp. */
-void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& list, const Region& rg,
-                const Vulkan::Image& depth, const Vulkan::Image& out, const Vulkan::Image& czimg, int strength) {
+void ShadowPass(Vulkan::CommandBuffer& cmd, const FbFrame& f, const Region& rg,
+                const Vulkan::Image& depth, const Vulkan::Image& ids, const Vulkan::Image& out, const Vulkan::Image& czimg, int strength) {
     float L[3] = {0, 0, 0};
     bool have_light = false;
     std::vector<std::array<float, 3>> pos;
     std::shared_ptr<const Camera> cam;
-    for (const Stored* s : list) {
-        if (!s->skin || !s->cam || s->pass != 0 || s->skin->b.mirror_on) continue;
-        const GpuNativeSkin& b = s->skin->b;
+    for (const Run& run : f.runs)
+      for (uint32_t k = run.first; k < run.first + run.n; ++k) {
+        const State& s = f.states[run.state];
+        if (run.kind != kSkin || !s.cam) break;
+        if (!Casts(f, f.rows[k])) continue;
+        const xsgskin::Const& b = f.skins[f.rows[k].consts];
         float w[4][4];
-        Mul4(b.m, s->cam->inv, w);
+        Mul4(b.m, s.cam->inv, w);
         pos.push_back({w[3][0], w[3][1], w[3][2]});
-        cam = s->cam;
+        cam = s.cam;
         if (have_light) continue;
         int best = -1;
         float bl = 0;
@@ -1203,13 +1608,12 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
             for (float& v : L) v /= n;
             have_light = true;
         }
-    }
+      }
     if (!have_light || pos.empty() || !cam) return;
     double cx = 0, cy = 0, cz = 0;
     for (auto& q : pos) { cx += q[0]; cy += q[1]; cz += q[2]; }
     const int nc = int(pos.size());
     const float c[3] = {float(cx / nc), float(cy / nc), float(cz / nc)};
-    float upsign = 1.0f;
     // One light for the whole scene.  Every character carries its own light set (the
     // player party and the enemies differ), so taking any one batch's light made the
     // shadow direction depend on which character came first.  The shadow light is the
@@ -1217,8 +1621,7 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
     // a fixed world azimuth (shadow_azimuth): a sun that does not move between camera
     // cuts or characters.
     {
-        upsign = L[1] >= 0 ? 1.0f : -1.0f;
-        const float up = upsign;
+        const float up = L[1] >= 0 ? 1.0f : -1.0f;
         const double ang = std::max(0, std::min(85, xsgcfg::GetInt("renderer.shadow_angle"))) * 3.14159265 / 180.0;
         const double az = xsgcfg::GetInt("renderer.shadow_azimuth") * 3.14159265 / 180.0;
         L[0] = float(std::sin(ang) * std::cos(az));
@@ -1256,7 +1659,7 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
     srg.mx = 0;
     srg.zscale = 1.0f / 16777216.0f;
     sm.on = true;
-    GpuTarget st = RenderGpu(cmd, list, srg, 1, nullptr);
+    GpuTarget st = RenderGpu(cmd, f, srg, 1, nullptr);
     sm.on = false;
     static uint32_t logn;
     if (logn++ % 600 == 0)
@@ -1267,14 +1670,11 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
     cmd.set_texture(0, 1, st.depth->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_storage_texture(0, 2, out.get_view());
     cmd.set_storage_texture(0, 4, czimg.get_view());
+    cmd.set_texture(0, 5, ids.get_view(), Vulkan::StockSampler::NearestClamp);
     struct {
         float inv[4][4], lvp[4][4], cscale[4], coffset[4], origin[2], zmul, strength;
         int32_t w, h, s, size;
-        float bias;
-        int32_t nchars;
-        int32_t pad_[2];   // std140: the vec4 below starts on 16 bytes
-        float lup[4];
-        float chars[32][4];
+        float bias, pad_[3];
     } pc = {};
     std::memcpy(pc.inv, cam->inv, 64);
     std::memcpy(pc.lvp, sm.lvp, 64);
@@ -1289,19 +1689,6 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
     pc.s = g_scale;
     pc.size = int32_t(S);
     pc.bias = std::max(1, xsgcfg::GetInt("debug.shadow_bias")) * 1e-5f;
-    // character origins (deduplicated): no shadows received within their radius
-    for (auto& q : pos) {
-        bool dup = false;
-        for (int i = 0; i < pc.nchars && !dup; ++i)
-            dup = std::fabs(pc.chars[i][0] - q[0]) + std::fabs(pc.chars[i][1] - q[1]) + std::fabs(pc.chars[i][2] - q[2]) < 1e-3f;
-        if (dup || pc.nchars >= 32) continue;
-        pc.chars[pc.nchars][0] = q[0];
-        pc.chars[pc.nchars][1] = q[1];
-        pc.chars[pc.nchars][2] = q[2];
-        pc.chars[pc.nchars][3] = std::max(1, xsgcfg::GetInt("debug.shadow_char_radius")) * 0.01f;
-        pc.nchars++;
-    }
-    pc.lup[1] = upsign;
     std::memcpy(cmd.allocate_constant_data(0, 3, sizeof pc), &pc, sizeof pc);
     cmd.dispatch((rg.W() * g_scale + 7) / 8, (rg.h * g_scale + 7) / 8, 1);
     cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
@@ -1309,12 +1696,80 @@ void ShadowPass(Vulkan::CommandBuffer& cmd, const std::vector<const Stored*>& li
                 VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
 }
 
+/* Batches that come after deferred effects, k-th to last of f.late, over the composite `color` with the effects so far.  scene:
+   the batches before (SHADER_READ_ONLY_OPTIMAL, as RenderGpu leaves it), whose depth and object ids go on.  z, kind: composite.comp's. */
+void DrawLate(Vulkan::CommandBuffer& cmd, const FbFrame& f, const Region& rg, const DrawData& data, size_t k, size_t last,
+              const Vulkan::Image& color, const GpuTarget& scene, const Vulkan::Image& z, const Vulkan::Image& kind) {
+    constexpr auto Compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, Output = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    constexpr auto Tests = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    constexpr auto Read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    cmd.barrier(Compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | Output,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    cmd.image_barrier(*scene.depth, Read, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, Compute, 0, Tests,
+                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    cmd.image_barrier(*scene.id, Read, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, Compute, 0, Output,
+                      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = 2;
+    rp.color_attachments[0] = &color.get_view();
+    rp.color_attachments[1] = &scene.id->get_view();
+    rp.load_attachments = rp.store_attachments = 3;
+    rp.depth_stencil = &scene.depth->get_view();
+    rp.op_flags = Vulkan::RENDER_PASS_OP_LOAD_DEPTH_STENCIL_BIT | Vulkan::RENDER_PASS_OP_STORE_DEPTH_STENCIL_BIT;
+    cmd.begin_render_pass(rp);
+    cmd.set_storage_texture(0, 6, z.get_view());
+    cmd.set_storage_texture(0, 7, kind.get_view());
+    DrawRuns(cmd, f, rg, int(color.get_height() / rg.h), data, f.cmds, f.late.data() + k, f.late.data() + last, 2, Pass::Late, nullptr);
+    cmd.end_render_pass();
+    cmd.image_barrier(*scene.depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, Read, Tests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                      Compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    cmd.image_barrier(*scene.id, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, Read, Output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                      Compute | VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    cmd.barrier(Output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, Compute | VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    cmd.barrier(VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, Compute, 0);   // (z and kind were read there)
+    if (g_collect) return;
+    cmd.set_program(g_late_z);
+    cmd.set_texture(0, 0, scene.depth->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_storage_texture(0, 1, z.get_view());
+    cmd.set_storage_texture(0, 2, kind.get_view());
+    const float zmul = 1.0f / rg.zscale;
+    cmd.push_constants(&zmul, 0, sizeof zmul);
+    cmd.dispatch((color.get_width() + 7) / 8, (color.get_height() + 7) / 8, 1);
+    cmd.barrier(Compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, Compute, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+}
+
+/* The textures of these batches that a GS drew into (render targets the scene samples), from its memory now. */
+void GsTextures(Vulkan::CommandBuffer& cmd, FbFrame& f, ParallelGS::GSInterface& gs) {
+    struct Made { std::shared_ptr<Tex> t; uint32_t vsync; };
+    static std::map<std::tuple<uint64_t, uint64_t, const void*>, Made> made;   // kept: the same few, frame after frame
+    bool flushed = false;
+    for (State& s : f.states) {
+        if (!s.vram_tex) continue;
+        Made& m = made[{s.tex0, s.texa, s.clut.get()}];
+        if (!m.t) m = {std::make_shared<Tex>(), g_vsyncs - 1};
+        if (m.vsync != g_vsyncs) {
+            m.vsync = g_vsyncs;
+            if (!flushed) gs.flush();
+            flushed = true;
+            uint32_t clut[256] = {};
+            if (s.clut) ClutColours(s.tex0, s.texa, s.clut->data(), clut);
+            auto& img = g_teximg[m.t.get()];
+            img.first = m.t;
+            xsgfx::DecodeTexture(cmd, gs.get_vram_buffer(), s.tex0, s.texa, clut, img.second);
+        }
+        s.tex = m.t;
+    }
+    for (auto it = made.begin(); it != made.end();) it = g_vsyncs - it->second.vsync > 120 ? made.erase(it) : std::next(it);
+}
+
+uint64_t g_late_n[3];   // live composites with native batches after deferred effects, those batches, the places they are drawn in
 /* Live path: draw the displayed buffer's native batches at 1x and g_scale and
    composite them over the paraLLEl-GS frame on the GPU (composite.comp). */
 void Live(ParallelGS::GSInterface& gs) {
     uint32_t fbp;
-    auto list = DisplayList(gs, &fbp);
-    if (list.empty()) {
+    FbFrame* const list = DisplayList(gs, &fbp);
+    if (!list) {
         // A field frame with no native batches whose GS frame is one flat colour (the clear
         // colour, plus the radar): the game stopped drawing 3D but did not clear (an event
         // item pickup reloading the scene). On a PS2 the last scene stays on screen; here
@@ -1333,8 +1788,8 @@ void Live(ParallelGS::GSInterface& gs) {
             int n = std::snprintf(b, sizeof b, "display fbp %u (PMODE %#llx); batches:", fbp,
                                   (unsigned long long)priv.qwords_lo[0]);
             for (const auto& [f, fb] : g_fb)
-                if (!fb.b.empty() && g_vsyncs - fb.vsync < 60 && n < int(sizeof b) - 32)
-                    n += std::snprintf(b + n, sizeof b - n, " fbp %u (%zu, %u vsyncs ago)", f, fb.b.size(), g_vsyncs - fb.vsync);
+                if (!fb.states.empty() && g_vsyncs - fb.vsync < 60 && n < int(sizeof b) - 32)
+                    n += std::snprintf(b + n, sizeof b - n, " fbp %u (%zu, %u vsyncs ago)", f, fb.rows.size(), g_vsyncs - fb.vsync);
             static std::string last;
             std::string key(b);
             for (char& ch : key) if (ch >= '0' && ch <= '9') ch = '#';   // the same situation, other counts
@@ -1344,12 +1799,18 @@ void Live(ParallelGS::GSInterface& gs) {
     }
     // At 30 fps the same frame is on display for two vsyncs: keep its composite.
     static uint32_t last_fbp = ~0u, last_gen = ~0u;
-    const uint32_t gen = g_fb[fbp].vsync;
+    const uint32_t gen = list->vsync;
     if (g_live_img && fbp == last_fbp && gen == last_gen) return;
     last_fbp = fbp;
     last_gen = gen;
-    Region rg = MakeRegion(*list.front());
-    rg.mx = WideMargin(*list.front(), rg);
+    Region rg = MakeRegion(list->states[0]);
+    if (rg.w < rg.fbw * 64)   // the first of two views side by side (ov12, two players): the picture is both
+        for (const State& s : list->states)
+            if (Bits(s.scissor, 0, 11) == rg.w && Bits(s.frame, 0, 9) == rg.fbp) {
+                rg.w = std::min(Bits(s.scissor, 16, 11) + 1, rg.fbw * 64);
+                break;
+            }
+    rg.mx = WideMargin(list->states[0], rg);
     // A post-processed frame the replay cannot redo: the paraLLEl-GS frame (1x).
     // The GS frame lacks what the native batches draw (the 3D scene), so it is no
     // fallback: hold the last good composite for up to three seconds (a battle's
@@ -1384,36 +1845,6 @@ void Live(ParallelGS::GSInterface& gs) {
     } else {
         good_vsync = g_last_vsync;
     }
-    // With a post phase the composite starts from the GS frame just before it.
-    const uint8_t* vram = xsgfx::PreVram(fbp);
-    {
-        xsgprof::Scope ps(xsgprof::LiveWait);
-        gs.flush();
-        if (!vram) vram = static_cast<const uint8_t*>(gs.map_vram_read(0, 4u << 20));
-    }
-    {   // GS-rendered textures (render targets the scene samples): from the GS memory now
-        const uint8_t* mem = nullptr;
-        std::map<std::pair<uint64_t, uint64_t>, std::shared_ptr<Tex>> done;
-        for (const Stored* s : list) {
-            if (!s->vram_tex) continue;
-            if (!mem) mem = static_cast<const uint8_t*>(gs.map_vram_read(0, 4u << 20));
-            auto& t = done[{s->tex0 ^ uint64_t(uintptr_t(s->clut.get())) * 31, s->texa}];
-            if (!t) {
-                t = std::make_shared<Tex>();
-                t->px = DecodeTexture(mem, s->tex0, s->texa, &t->w, &t->h, s->clut ? s->clut->data() : nullptr);
-            }
-            const_cast<Stored*>(s)->tex = t;
-        }
-    }
-    static std::vector<uint32_t> gsbuf;
-    bool own;
-    {
-        xsgprof::Scope ps(xsgprof::LiveDecode);
-        DecodeGs(vram, rg, gsbuf);
-        xsgfx::OverlayColour(Surf(rg), gsbuf);   // the scene without the deferred effects (replayed below)
-        own = xsgfx::OwnerPlane(Surf(rg), gsbuf);
-        if (!own) gsbuf.resize(gsbuf.size() + size_t(rg.w) * rg.h);
-    }
     uint64_t prof_rec0 = xsgprof::g_on ? xsgprof::Now() : 0;
     uint64_t rec_t = prof_rec0;
     auto rec = [&](int part) {
@@ -1423,21 +1854,22 @@ void Live(ParallelGS::GSInterface& gs) {
         rec_t = n;
     };
     auto& dev = *g_dev;
-    Vulkan::BufferCreateInfo bi = {};
-    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    bi.domain = StreamDomain(dev);
-    bi.size = gsbuf.size() * 4;
-    auto gsb = dev.create_buffer(bi, gsbuf.data());
-    rec(RecGsBuf);
-
     auto cmd = dev.request_command_buffer();
     Vulkan::QueryPoolHandle ts[4];
     if (xsgprof::g_on) ts[0] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    // The GS frame (without the deferred effects, which are replayed below), and the textures a GS drew.
+    Vulkan::BufferHandle gsb;
+    const bool own = xsgfx::Planes(*cmd, Surf(rg), gs, &gsb);
+    GsTextures(*cmd, *list, gs);
+    rec(RecGs);
     // The 1x render only feeds the colour rule; with the exact ownership plane only Sx is drawn.
-    GpuTarget ns = RenderGpu(*cmd, list, rg, g_scale, nullptr);
+    const bool late = own && !list->late.empty() && xsgfx::Overlay(fbp);
+    g_late_n[0] += late;
+    DrawData draws;
+    GpuTarget ns = RenderGpu(*cmd, *list, rg, g_scale, nullptr, late, &draws);
     rec(RecSx);
     if (xsgprof::g_on) ts[1] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
-    GpuTarget n1 = own ? ns : g_scale > 1 ? RenderGpu(*cmd, list, rg, 1, nullptr) : ns;
+    GpuTarget n1 = own ? ns : g_scale > 1 ? RenderGpu(*cmd, *list, rg, 1, nullptr) : ns;
     rec(Rec1x);
     if (xsgprof::g_on) ts[2] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     auto oi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R8G8B8A8_UNORM);
@@ -1445,18 +1877,26 @@ void Live(ParallelGS::GSInterface& gs) {
     oi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     oi.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     oi.layout = Vulkan::ImageLayout::General;   // storage, copies and the present blit all use GENERAL
+    if (late) oi.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     auto out = dev.create_image(oi);
     auto zi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R32_UINT);
     zi.usage = VK_IMAGE_USAGE_STORAGE_BIT;
     zi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     zi.layout = Vulkan::ImageLayout::General;
     auto zimg = dev.create_image(zi);
+    Vulkan::ImageHandle kind;   // what a sample is to the late batches (composite.comp)
+    if (late) kind = PooledTarget(zi);
     rec(RecImages);
     cmd->image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     cmd->image_barrier(*zimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-    cmd->set_program(g_comp);
+    if (late) {
+        cmd->image_barrier(*kind, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                           VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        cmd->set_storage_texture(0, 8, kind->get_view());
+    }
+    cmd->set_program(late ? g_comp_late : g_comp);
     cmd->set_texture(0, 0, ns.color->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd->set_texture(0, 1, ns.depth->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd->set_texture(0, 2, n1.color->get_view(), Vulkan::StockSampler::NearestClamp);
@@ -1478,11 +1918,22 @@ void Live(ParallelGS::GSInterface& gs) {
     pmark(1);
     // Shadows from the key light ([renderer] shadows): shadow map + receiver, before the effects.
     if (const int strength = xsgcfg::GetInt("renderer.shadows"); strength > 0 && g_shadow)
-        ShadowPass(*cmd, list, rg, *ns.depth, *out, *zimg, strength);
+        ShadowPass(*cmd, *list, rg, *ns.depth, *ns.id, *out, *zimg, strength);
     rec(RecShadow);
     pmark(2);
     // Effects after the scenery (native_fx.cpp), then the PMODE circuit blend, at scale g_scale.
-    if (post == xsgfx::Post::Replay || xsgfx::Overlay(fbp)) xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx);
+    if (late) {
+        xsgfx::Late l{*kind, {}, [&](size_t k) {
+            const size_t end = k + 1 < list->places.size() ? list->places[k + 1].run : list->late.size();
+            DrawLate(*cmd, *list, rg, draws, list->places[k].run, end, *out, ns, *zimg, *kind);
+        }};
+        for (const FbFrame::Place& p : list->places) l.at.push_back(p.effects);
+        for (const Run& r : list->late) g_late_n[1] += r.n;
+        g_late_n[2] += l.at.size();
+        xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx, &l);
+    } else if (post == xsgfx::Post::Replay || xsgfx::Overlay(fbp)) {
+        xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx);
+    }
     pmark(3);
     xsgfx::Pmode(*cmd, gs, g_scale, rg.W(), rg.h, *out, *zimg);
     pmark(4);
@@ -1490,8 +1941,9 @@ void Live(ParallelGS::GSInterface& gs) {
     cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     // Motion vectors last, so they see the final composite (+ XSG_GPU_MV_VIEW).
-    xsgskin::ResolveMv(*cmd, *out, *ns.color, *ns.depth, ns.mv, *gsb, g_scale, 1.0f / rg.zscale, own, int(rg.w),
-                       int(rg.mx));
+    if (ns.mv)
+        xsgskin::ResolveMv(*cmd, *out, *ns.color, *ns.depth, ns.mv, *gsb, g_scale, 1.0f / rg.zscale, own, int(rg.w),
+                           int(rg.mx));
     rec(RecMv);
     // The mouse (port/docs/MOUSE.md): outlines around the hovered / selected objects, and the
     // object id under the pointer (read back below, a few frames later).
@@ -1570,7 +2022,7 @@ void Live(ParallelGS::GSInterface& gs) {
     // the oldest finished pick read: the object under the pointer
     while (!g_picks.empty() && g_picks.front().fence && g_picks.front().fence->wait_timeout(0)) {
         const uint16_t* v = static_cast<const uint16_t*>(dev.map_host_buffer(*g_picks.front().buf, Vulkan::MEMORY_ACCESS_READ_BIT));
-        if (v) xsgui::PointerSetPick(int(*v));
+        if (v) xsgui::PointerSetPick(int(*v) & 0x7fff);
         dev.unmap_host_buffer(*g_picks.front().buf, Vulkan::MEMORY_ACCESS_READ_BIT);
         g_pick_pool.push_back(std::move(g_picks.front().buf));
         g_picks.erase(g_picks.begin());
@@ -1609,29 +2061,33 @@ void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
         }
     }
     uint32_t fbp;
-    auto list = DisplayList(gs, &fbp);
-    if (list.empty()) { Log("vsync %u: no native batches for the displayed FBP 0x%x", vsync, fbp); return; }
-    const Region rg = MakeRegion(*list.front());
+    const FbFrame* const list = DisplayList(gs, &fbp);
+    if (!list) { Log("vsync %u: no native batches for the displayed FBP 0x%x", vsync, fbp); return; }
+    const Region rg = MakeRegion(list->states[0]);
     const uint32_t zpsm = 0x30 | rg.zpsm;
     Log("vsync %u: %zu batches to the displayed FBP 0x%x, %ux%u, FBW %u PSM 0x%x, ZBP 0x%x ZPSM 0x%x, "
         "XYOFFSET (%.1f, %.1f)",
-        vsync, list.size(), fbp, rg.w, rg.h, rg.fbw, rg.fpsm, rg.zbp, zpsm, rg.ofx, rg.ofy);
+        vsync, list->rows.size(), fbp, rg.w, rg.h, rg.fbw, rg.fpsm, rg.zbp, zpsm, rg.ofx, rg.ofy);
 
     gs.flush();
     std::vector<uint8_t> vram(4u << 20);
     std::memcpy(vram.data(), gs.map_vram_read(0, 4u << 20), vram.size());
-    Target n1 = Render(list, rg, 1);
-    Target ns = g_scale > 1 ? Render(list, rg, g_scale) : n1;
+    Target n1 = Render(*list, rg, 1);
+    Target ns = g_scale > 1 ? Render(*list, rg, g_scale) : n1;
     Log("  %zu texture images (%llu decoded so far)", g_teximg.size(), (unsigned long long)g_ntex);
 
     // The paraLLEl-GS frame and depth at 1x.
-    std::vector<uint32_t> gsbuf;
-    DecodeGs(vram.data(), rg, gsbuf);
-    std::vector<uint32_t> gsc(gsbuf.begin(), gsbuf.begin() + size_t(rg.w) * rg.h);
-    const uint32_t* gsz = gsbuf.data() + gsc.size();
+    std::vector<uint32_t> gsc(size_t(rg.w) * rg.h), gsz(gsc.size());
+    for (uint32_t y = 0; y < rg.h; ++y) {
+        xsggs::ReadRow(vram.data(), rg.fbp, rg.fbw, y, rg.fpsm, 0, rg.w, &gsc[size_t(y) * rg.w]);
+        xsggs::ReadRow(vram.data(), rg.zbp, rg.fbw, y, zpsm, 0, rg.w, &gsz[size_t(y) * rg.w]);
+    }
+    for (uint32_t& c : gsc) c = xsggs::FromRaw(c, rg.fpsm);
+    for (uint32_t& z : gsz) z = xsggs::ZFromRaw(z, zpsm);
     const float zmul = 1.0f / rg.zscale;
-    std::vector<uint32_t> ownv;
-    const bool own = xsgfx::OwnerPlane(Surf(rg), ownv);
+    bool own;
+    const std::vector<uint32_t> planes = xsgfx::ReadPlanes(Surf(rg), gs, &own);
+    const uint32_t* ownv = planes.data() + 2 * gsc.size();
     // The same rule as composite.comp, on the CPU (ownership plane, or the old colour rule).
     auto composite = [&](const Target& t, int s, uint64_t* covered, uint64_t* used) {
         std::vector<uint32_t> out(size_t(t.w) * t.h);
@@ -1666,8 +2122,7 @@ void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
         uint64_t n = 0;
         for (size_t i = 0; i < gsc.size(); ++i) { oimg[i] = ownv[i] ? 0xffffffu : (gsc[i] >> 2) & 0x3f3f3f; n += ownv[i]; }
         WritePng(path("owner_1x"), rg.w, rg.h, oimg);
-        Log("  ownership: native owns %llu of %zu px%s", (unsigned long long)n, gsc.size(),
-            xsgfx::PreVram(fbp) ? " (before the post phase)" : "");
+        Log("  ownership: native owns %llu of %zu px", (unsigned long long)n, gsc.size());
     }
     {
         const char* why = "";
@@ -1677,7 +2132,7 @@ void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
                 post == xsgfx::Post::Replay ? "replayed at native scale" : "NOT replayable: ", why, xsgfx::PostTrigger(fbp));
         uint64_t hv[4];
         std::vector<uint32_t> vimg;
-        if (post == xsgfx::Post::Replay && xsgfx::Validate1x(Surf(rg), vram.data(), hv, &vimg)) {
+        if (post == xsgfx::Post::Replay && xsgfx::Validate1x(Surf(rg), gs, gsc, hv, &vimg)) {
             WritePng(path("replay_1x"), rg.w, rg.h, vimg);
             Log("  replay at 1x on the pre-effect GS frame vs paraLLEl-GS: exact %llu, <=2 %llu, <=8 %llu, >8 %llu",
                 (unsigned long long)hv[0], (unsigned long long)hv[1], (unsigned long long)hv[2], (unsigned long long)hv[3]);
@@ -1780,6 +2235,71 @@ void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
     Log("  images: %s/native_%06u_*.png", g_dir.c_str(), vsync);
 }
 
+/* A pipeline is built when it is first drawn with.  On a PC that has none of these yet (the first start, a new version or
+   driver) that is 50 to 250 ms for each, and the first scene stood still for half a second.  So a thread builds them
+   while the logo and the title are shown.  Which ones there are DrawRuns itself says: it is given a frame with a run of
+   every kind, and hands over its pipelines instead of drawing. */
+void BuildPipelines() {
+    static std::vector<Vulkan::DeferredPipelineCompile> todo;
+    todo.clear();
+    auto cmd = g_dev->request_command_buffer();
+    std::vector<Vulkan::Program*> compute = xsgfx::Programs();
+    compute.insert(compute.end(), {g_comp, g_comp_late, g_late_z, g_shadow, g_outline});
+    for (Vulkan::Program* p : compute) {
+        cmd->set_program(p);
+        todo.emplace_back();
+        cmd->extract_pipeline_state(todo.back());
+    }
+    FbFrame f;
+    f.mark = xsgskin::Now();
+    // (ALPHA, ZMSK: what blending there is in the game; dynamic state makes one pipeline of them all)
+    const struct { uint64_t alpha; bool blend, zmsk; } kinds[] = {
+        {0, false, false}, {0x44, true, false}, {0x44, true, true}, {0x48, true, true}, {0x68, true, true}, {0x42, true, true}};
+    for (const auto& k : kinds) {
+        State s;
+        s.tex = std::make_shared<Tex>();
+        s.prim = uint64_t(k.blend) << 6;
+        s.alpha = k.alpha;
+        s.test = 5ull << 16;   // GEQUAL
+        s.zbuf = uint64_t(k.zmsk) << 32;
+        f.states.push_back(std::move(s));
+    }
+    f.rows.push_back({});
+    f.cmds.push_back({});
+    for (uint32_t s = 0; s < f.states.size(); ++s)
+        for (Kind k : {kStrip, kList, kSkin}) f.runs.push_back({s, 0, 1, k});
+    f.late = f.runs;
+    Region rg = {};
+    rg.w = rg.h = 8;
+    rg.zscale = 1.0f;
+    g_collect = &todo;
+    DrawData data;
+    const GpuTarget scene = RenderGpu(*cmd, f, rg, 1, nullptr, true, &data);
+    Vulkan::ImageHandle over[3];
+    for (int i = 0; i < 3; ++i) {
+        auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(8, 8, i ? VK_FORMAT_R32_UINT : VK_FORMAT_R8G8B8A8_UNORM);
+        ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | (i ? 0 : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+        ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+        ci.layout = Vulkan::ImageLayout::General;
+        over[i] = g_dev->create_image(ci);
+    }
+    DrawLate(*cmd, f, rg, data, 0, f.late.size(), *over[0], scene, *over[1], *over[2]);
+    g_collect = nullptr;
+    g_dev->submit_discard(cmd);
+    std::set<std::pair<const void*, uint64_t>> seen;   // (a program's pipelines go by their hash)
+    todo.erase(std::remove_if(todo.begin(), todo.end(), [&](const auto& p) { return !seen.insert({p.program, p.hash}).second; }), todo.end());
+    std::thread([dev = g_dev] {
+        Util::register_thread_index(0);   // (it records nothing: only so that Granite does not complain)
+        const auto t0 = std::chrono::steady_clock::now();
+        for (const auto& p : todo) {
+            const auto how = Vulkan::CommandBuffer::CompileMode::AsyncThread;
+            if (p.program->get_shader(Vulkan::ShaderStage::Compute)) Vulkan::CommandBuffer::build_compute_pipeline(dev, p, how);
+            else Vulkan::CommandBuffer::build_graphics_pipeline(dev, p, how);
+        }
+        Log("%zu pipelines ready after %.0f ms", todo.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    }).detach();
+}
+
 bool g_ready;   // pipelines, the skin and fx state and the ownership GS exist
 bool InitResources();
 
@@ -1789,7 +2309,7 @@ bool InitResources();
    (here or from the menu, Apply). */
 bool Init(Vulkan::Device* dev) {
     g_dev = dev;
-    if (const char* s = xsgcfg::CStr("renderer.native_scale")) g_scale = std::max(1, std::min(8, std::atoi(s)));
+    g_scale = ScaleWanted();
     const char* e = xsgcfg::CStr("renderer.native");
     if (!(e && *e && std::strcmp(e, "0") != 0)) return false;
     if (!InitResources()) return false;
@@ -1797,12 +2317,34 @@ bool Init(Vulkan::Device* dev) {
     return true;
 }
 
+bool SetWindow(int w, int h) {
+    static unsigned ver = ~0u;
+    static int limit;   // side bands at most this wide, 1x pixels: 86 is 16:9, 256 24:9 (the scenes were staged for 4:3)
+    if (ver != xsgcfg::Version()) {
+        ver = xsgcfg::Version();
+        const std::string v = xsgcfg::Get("display.widescreen");
+        limit = !xsgcfg::GetBool("display.widescreen") ? 0 : v == "auto" ? 256 : 86;
+    }
+    if (w <= 0 || h <= 0) return false;
+    const int mx = int(std::ceil((double(w) / h * 384.0 - 512.0) * 0.5 - 0.01));   // 384: 512 at 4:3
+    g_shape_mx = uint32_t(std::clamp(mx, 0, limit));
+    const int s = std::clamp(int(std::ceil(h / 448.0 - 0.15)), 1, 8);
+    const bool changed = s != g_auto_scale;
+    g_auto_scale = s;
+    return changed && ScaleWanted() != g_scale;
+}
+int WideW() { return g_on ? 512 + 2 * int(g_shape_mx) : 512; }
+
 /* Live settings ([renderer] native, native_scale) after a menu change.  Turned on
    mid-game, the renderer has not followed the GS stream: its upload mirror and the
    ownership GS start from the main GS's memory, its register mirror refills from
    the game's next packets (the composite can be off for a frame). */
 void Apply(ParallelGS::GSInterface& gs) {
-    g_scale = std::max(1, std::min(8, xsgcfg::GetInt("renderer.native_scale")));
+    if (const int s = ScaleWanted(); s != g_scale) {   // the composites on hand are of the old one
+        g_scale = s;
+        g_live_img.reset();
+        g_hold_img.reset();
+    }
     const bool want = xsgcfg::GetBool("renderer.native");
     if (want == g_on) return;
     if (!want) {
@@ -1815,8 +2357,15 @@ void Apply(ParallelGS::GSInterface& gs) {
     if (!g_ready && !InitResources()) { Log("cannot turn on: resource setup failed"); return; }
     gs.flush();
     const uint8_t* v = static_cast<const uint8_t*>(gs.map_vram_read(0, 4u << 20));
-    XferFlush();
+    g_xfer.on = g_xfer.dirty = false;
+    g_xfer.rown = 0;
     std::memcpy(g_mem.data(), v, 4u << 20);
+    for (uint32_t b = 0; b < 16384; ++b) {
+        if (const uint32_t u = g_block_up[b]; u && !--g_uploads[u].left) DropUpload(u);
+        g_block_up[b] = 0;
+        g_block_id[b] = HashBytes(g_mem.data() + size_t(b) * 256, 256);
+    }
+    std::fill(std::begin(g_page_known), std::end(g_page_known), false);
     g_upload_gen++;
     for (auto& pg : g_page_gen) pg = g_upload_gen;
     xsgfx::SeedOwn(v);
@@ -1839,18 +2388,22 @@ bool InitResources() {
             g_shots.insert(uint32_t(v));
             q = *end ? end + 1 : end;
         }
+    // (the characters' layout, native_skin.cpp: a pass changes program without binding anything again)
     Vulkan::ResourceLayout vl, fl, cl;
     vl.input_mask = 15;
-    vl.sets[0].uniform_buffer_mask = 1;
-    vl.sets[0].meta[0].array_size = 1;
+    vl.sets[0].storage_buffer_mask = 1 | 4 | 8 | 32;
+    vl.push_constant_size = 24;
     fl.output_mask = 7;
-    fl.sets[0].uniform_buffer_mask = 1;
+    fl.sets[0].storage_buffer_mask = 4 | 16 | 32;
     fl.sets[0].sampled_image_mask = 2;
-    fl.sets[0].meta[0].array_size = 1;
-    fl.sets[0].meta[1].array_size = 1;
+    fl.push_constant_size = 24;
+    for (int i = 0; i < 6; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
     auto* vs = dev->request_shader(kVert, sizeof kVert, &vl);
     auto* fs = dev->request_shader(kFrag, sizeof kFrag, &fl);
     g_prog = dev->request_program(vs, fs);
+    fl.sets[0].storage_image_mask = 64 | 128;
+    fl.sets[0].meta[6].array_size = fl.sets[0].meta[7].array_size = 1;
+    g_strip_late = dev->request_program(vs, dev->request_shader(kStripLate, sizeof kStripLate, &fl));
     cl.sets[0].sampled_image_mask = 0xf;
     cl.sets[0].storage_buffer_mask = 1u << 4;
     cl.sets[0].storage_image_mask = (1u << 5) | (1u << 6);
@@ -1858,12 +2411,23 @@ bool InitResources() {
     cl.push_constant_size = 32;
     auto* cs = dev->request_shader(kComp, sizeof kComp, &cl);
     g_comp = dev->request_program(cs);
+    cl.sets[0].storage_image_mask |= 1u << 8;
+    cl.sets[0].meta[8].array_size = 1;
+    g_comp_late = dev->request_program(dev->request_shader(kCompLate, sizeof kCompLate, &cl));
+    {
+        Vulkan::ResourceLayout zl;
+        zl.sets[0].sampled_image_mask = 1;
+        zl.sets[0].storage_image_mask = 2 | 4;
+        for (int i = 0; i < 3; ++i) zl.sets[0].meta[i].array_size = 1;
+        zl.push_constant_size = 4;
+        g_late_z = dev->request_program(dev->request_shader(kLateZ, sizeof kLateZ, &zl));
+    }
     {
         Vulkan::ResourceLayout sl;
-        sl.sets[0].sampled_image_mask = 3;
+        sl.sets[0].sampled_image_mask = 3 | 32;
         sl.sets[0].storage_image_mask = 4 | 16;
         sl.sets[0].uniform_buffer_mask = 8;
-        for (int i = 0; i < 5; ++i) sl.sets[0].meta[i].array_size = 1;
+        for (int i = 0; i < 6; ++i) sl.sets[0].meta[i].array_size = 1;
         g_shadow = dev->request_program(dev->request_shader(kShadow, sizeof kShadow, &sl));
     }
     {   // the mouse's object outlines (outline.comp)
@@ -1871,28 +2435,21 @@ bool InitResources() {
         ol.sets[0].sampled_image_mask = 1;
         ol.sets[0].storage_image_mask = 2;
         for (int i = 0; i < 2; ++i) ol.sets[0].meta[i].array_size = 1;
-        ol.push_constant_size = 64;
+        ol.push_constant_size = 96;
         g_outline = dev->request_program(dev->request_shader(kOutline, sizeof kOutline, &ol));
     }
     if (!xsgskin::Init(dev)) return false;
+    xsgprof::Mem("the native renderer's own buffers");
     xsgfx::Init(dev);
     Log("on: set-0 strip batches, scale %dx, live %s, %zu shot vsyncs -> %s", g_scale, g_live ? "on" : "off",
         g_shots.size(), g_dir.c_str());
     g_ready = g_prog != nullptr && g_comp != nullptr;
+    if (g_ready) BuildPipelines();
     return g_ready;
 }
 }  // namespace
 
 bool On() { return g_on; }
-
-/* native off: only the upload mirror and register state (GifQword), for the rebuilt UI, whose
-   portraits and panels are snapshots of the mirror (ui/art.cpp); with nothing feeding it they
-   showed uninitialised memory (#4). */
-void Track(uint32_t path, const uint8_t* data, uint32_t len) {
-    PathParse& p = g_path[path & 3];
-    for (uint32_t i = 0; i + 16 <= len; i += 16) GifQword(p, data + i);
-    XferFlush();
-}
 
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs) {
     PathParse& p = g_path[path & 3];
@@ -1902,23 +2459,30 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
                [](void* c, const uint8_t* q, uint32_t nq) -> uint32_t {
                    PathParse& pp = *static_cast<PathParse*>(c);
                    if (!pp.left || pp.flg < 2 || pp.left < nq) return 0;
-                   XferRun(q, nq);
+                   XferData(q, nq);
                    pp.left -= nq;
                    return nq;
+               },
+               [](void* c, uint32_t nq) {
+                   PathParse& pp = *static_cast<PathParse*>(c);
+                   if (!pp.skip || pp.left < nq || g_scr_cap) return false;
+                   pp.left -= nq;
+                   return true;
                });
-    XferFlush();   // a message of another path may come next
 }
 
 namespace {
 /* The GS state a batch draws with (PRIM from its GIF tag, the registers of that
    context), and its texture. */
 uint64_t PageHash(uint32_t page);
-void Snap(Stored& s, const uint32_t* tagw) {
-    xsgprof::Scope ps(xsgprof::BatchSnap);
-    s.obj = g_obj;
-    uint64_t tag = uint64_t(tagw[0]) | uint64_t(tagw[1]) << 32;
-    uint64_t prim = Bits(tag, 46, 1) ? Bits(tag, 47, 11) : g_reg[R_PRIM];
-    if (!(g_reg[R_PRMODECONT] & 1)) prim = (prim & 7) | (g_reg[R_PRMODE] & 0x7f8);
+uint64_t PrimOf(const uint32_t* tagw) {
+    const uint64_t tag = uint64_t(tagw[0]) | uint64_t(tagw[1]) << 32;
+    const uint64_t prim = Bits(tag, 46, 1) ? Bits(tag, 47, 11) : g_reg[R_PRIM];
+    return g_reg[R_PRMODECONT] & 1 ? prim : (prim & 7) | (g_reg[R_PRMODE] & 0x7f8);
+}
+int Context(const uint32_t* tagw) { return Bits(PrimOf(tagw), 9, 1); }
+void SnapRegs(State& s, const uint32_t* tagw) {
+    const uint64_t prim = PrimOf(tagw);
     const int c = Bits(prim, 9, 1);
     s.prim = prim;
     s.tex0 = g_reg[R_TEX0_1 + c];
@@ -1934,24 +2498,76 @@ void Snap(Stored& s, const uint32_t* tagw) {
     s.fogcol = g_reg[R_FOGCOL];
     static auto white = std::make_shared<Tex>();
     s.tex = white;
-    if (Bits(prim, 4, 1)) {
+    s.cam = g_cam;
+}
+/* A texture as the mirror has it now.  Its pages are kept and the GPU decodes them before the frame is drawn: a cut to
+   another shot brings fifty textures of 19-25 million texels, and one after the other on the CPU they took 70 ms. */
+void TakeTexture(Tex& t, uint64_t tex0, uint64_t texa) {
+    using namespace ps2host::gs;
+    const uint32_t psm = Bits(tex0, 20, 6), tbw = std::max(1u, Bits(tex0, 14, 6));
+    const bool eight = psm == PSMT8 || psm == PSMT8H, indexed = eight || psm == PSMT4 || psm == PSMT4HL || psm == PSMT4HH;
+    if (!indexed && psm != PSMCT32 && psm != PSMCT24 && psm != PSMCT16 && psm != PSMCT16S) {
+        t.px = DecodeMirrorTexture(tex0, texa, &t.w, &t.h);
+        return;
+    }
+    t.w = 1u << std::min(10u, Bits(tex0, 26, 4));
+    t.h = 1u << std::min(10u, Bits(tex0, 30, 4));
+    uint32_t p0, np;
+    PageRange(Bits(tex0, 0, 14), tbw, psm, t.h, &p0, &np);
+    if (t.w > tbw * 64) np = 512;   // wider than its buffer: rows run on into later pages
+    p0 &= 511;
+    XferSync();
+    Settle(p0, np);
+    Vulkan::BufferCreateInfo bi = {};
+    bi.domain = StreamDomain(*g_dev, true);
+    bi.size = VkDeviceSize(np) * 8192;
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    t.raw = g_dev->create_buffer(bi);
+    uint8_t* to = t.raw ? static_cast<uint8_t*>(g_dev->map_host_buffer(*t.raw, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
+    if (!to) {
+        t.raw.reset();
+        t.px = DecodeMirrorTexture(tex0, texa, &t.w, &t.h);
+        return;
+    }
+    const uint32_t up = std::min(np, 512 - p0);   // to the end of memory, and round it
+    std::memcpy(to, g_mem.data() + size_t(p0) * 8192, size_t(up) * 8192);
+    std::memcpy(to + size_t(up) * 8192, g_mem.data(), size_t(np - up) * 8192);
+    g_dev->unmap_host_buffer(*t.raw, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    t.px.clear();
+    t.tex0 = tex0;
+    t.texa = texa;
+    t.base = p0 * 8192;
+    const uint32_t ta0 = Bits(texa, 0, 8), ta1 = Bits(texa, 32, 8);
+    const bool aem = Bits(texa, 15, 1);
+    if (indexed) {
+        t.clut.assign(256, 0);
+        ClutColours(tex0, texa, g_cbuf.slot, t.clut.data());
+        uint32_t other = 0;
+        for (uint32_t i = 0; i < (eight ? 256u : 16u); ++i) other |= t.clut[i] ^ 0x80000000u;
+        t.solid = !(other >> 24);
+    } else {
+        t.solid = psm != PSMCT32 && ta0 == 0x80 && !aem && (psm == PSMCT24 || ta1 == 0x80);
+    }
+}
+/* The images of a frame's new textures. */
+void MakeTextures(Vulkan::CommandBuffer& cmd, const FbFrame& f) {
+    for (const State& s : f.states) {
+        Tex& t = *s.tex;
+        if (!t.raw) continue;
+        auto& img = g_teximg[&t];
+        img.first = s.tex;
+        xsgfx::DecodeTexture(cmd, *t.raw, t.tex0, t.texa, t.clut.data(), img.second, t.base, true);
+        t.raw.reset();
+        std::vector<uint32_t>().swap(t.clut);
+    }
+}
+void Snap(State& s, const uint32_t* tagw) {
+    xsgprof::Scope ps(xsgprof::BatchSnap);
+    SnapRegs(s, tagw);
+    if (Bits(s.prim, 4, 1)) {
         // (TEX0, TEXA) -> the newest generation of its pages and their content hash.
-        // Hash tables, not trees: two lookups per textured batch (#3, busy scenes).
         struct Ver { uint32_t gen; uint64_t hash; };
-        struct K3 {
-            uint64_t a, b, c;
-            bool operator==(const K3& o) const { return a == o.a && b == o.b && c == o.c; }
-        };
-        struct H3 {
-            size_t operator()(const K3& k) const {
-                uint64_t h = k.a * 0x9e3779b97f4a7c15ull ^ (k.b + 0x632be59bd9b4e019ull) * 0xff51afd7ed558ccdull ^
-                             k.c * 0xc4ceb9fe1a85ec53ull;
-                return size_t(h ^ (h >> 29));
-            }
-        };
         static std::unordered_map<K3, Ver, H3> ver;
-        static std::unordered_map<K3, std::shared_ptr<Tex>, H3> cache;
-        if (cache.size() > 1024) cache.clear();
         if (ver.size() > 4096) ver.clear();
         const uint64_t t0 = s.tex0 & ((1ull << 61) - 1);
         uint32_t p0, np, gen = 0;
@@ -1960,6 +2576,7 @@ void Snap(Stored& s, const uint32_t* tagw) {
         for (uint32_t i = 0; i < np; ++i) gen = std::max(gen, g_page_gen[(p0 + i) & 511]);
         gen = std::max(gen, std::max(g_page_gen[cpage & 511], g_page_gen[(cpage + 1) & 511]));
         Ver& vv = ver[K3{t0, s.texa, 0}];
+        XferSync();
         if (!vv.hash || vv.gen != gen) {
             uint64_t h = 1469598103934665603ull;
             auto mix = [&](uint32_t page) { h = (h ^ PageHash(page & 511)) * 1099511628211ull; };
@@ -1970,15 +2587,17 @@ void Snap(Stored& s, const uint32_t* tagw) {
         }
         const bool indexed = Bits(t0, 20, 6) >= 0x13;   // its colours: the CLUT buffer now
         const K3 key{t0, s.texa, vv.hash ^ (indexed ? g_cbuf.hash * 31 : 0)};
-        auto it = cache.find(key);
-        if (it == cache.end()) {
+        auto it = g_texcache.find(key);
+        if (it == g_texcache.end()) {
             auto t = std::make_shared<Tex>();
             xsgprof::Scope ps(xsgprof::TexDecode);
-            t->px = DecodeTexture(g_mem.data(), s.tex0, s.texa, &t->w, &t->h, g_cbuf.slot);
-            it = cache.emplace(key, t).first;
+            TakeTexture(*t, s.tex0, s.texa);
+            it = g_texcache.emplace(key, t).first;
+            g_texbytes += uint64_t(t->w) * t->h * 4;
             g_ntex++;
         }
         s.tex = it->second;
+        s.tex->used = uint32_t(g_vsyncs);
         s.vram_tex = xsgfx::GsRenderedTexture(s.tex0);
         if (s.vram_tex && indexed) {
             // One snapshot per CLUT content: the live pass decodes each (TEX0, snapshot) once a
@@ -1997,72 +2616,128 @@ void Snap(Stored& s, const uint32_t* tagw) {
         }
     }
 }
-/* A content hash per 8 KB page of the mirror, recomputed only after an upload
-   touched the page (g_page_gen).  The game re-uploads its textures every frame, so several
-   hundred pages are hashed per frame: four 128-bit accumulators, each taking 16 bytes per step
-   as (data ^ key).lo32 * (data ^ key).hi32 summed 64-bit wide (the xxh3 accumulate step; no
-   dependency between steps but the add), folded at the end.  ~6x the four scalar FNV lanes. */
+/* A content hash per 8 KB page of the mirror: of its blocks' numbers. */
 uint64_t PageHash(uint32_t page) {
     static uint64_t hash[512];
-    static uint32_t at[512];
-    static bool valid[512];
-    if (valid[page] && at[page] == g_page_gen[page]) return hash[page];
-    const __m128i* q = reinterpret_cast<const __m128i*>(g_mem.data() + size_t(page) * 8192);
-    const __m128i key[4] = {_mm_set_epi32(0x165667b1, int(0x9e3779f9), int(0xc2b2ae3d), 0x27d4eb4f),
-                            _mm_set_epi32(int(0x85ebca77), int(0xc2b2ae63), 0x1b873593, int(0xcc9e2d51)),
-                            _mm_set_epi32(0x61c88647, int(0xb5297a4d), 0x68e31da4, int(0x9e3779b1)),
-                            _mm_set_epi32(int(0xff51afd7), int(0xed558ccd), int(0xc4ceb9fe), 0x1a85ec53)};
-    __m128i a[4] = {key[1], key[2], key[3], key[0]};
-    for (int i = 0; i < 512; i += 4)
-        for (int k = 0; k < 4; ++k) {
-            const __m128i d = _mm_loadu_si128(q + i + k);
-            const __m128i x = _mm_xor_si128(d, key[k]);
-            // lo32 * hi32 of each 64-bit half, plus the data itself swapped (so a zero half still counts)
-            a[k] = _mm_add_epi64(a[k], _mm_add_epi64(_mm_mul_epu32(x, _mm_srli_epi64(x, 32)), _mm_shuffle_epi32(d, 0x4e)));
-            a[k] = _mm_xor_si128(a[k], _mm_srli_epi64(a[k], 29));   // carry position into the high bits
-        }
-    uint64_t l[8];
-    for (int k = 0; k < 4; ++k) _mm_storeu_si128(reinterpret_cast<__m128i*>(l + 2 * k), a[k]);
-    uint64_t h = 0;
-    for (int k = 0; k < 8; ++k) h = (h ^ (l[k] + (h << 6) + (h >> 2))) * 0x100000001b3ull;
+    if (g_page_known[page]) return hash[page];
+    uint64_t h = 1469598103934665603ull;
+    for (const uint64_t *id = g_block_id + page * 32, *e = id + 32; id < e; ++id) {
+        h = (h ^ *id) * 0x9e3779b97f4a7c15ull;
+        h ^= h >> 29;
+    }
     hash[page] = h;
-    at[page] = g_page_gen[page];
-    valid[page] = true;
+    g_page_known[page] = true;
     return h;
 }
 
-/* Vertex arrays of the frames dropped, for the next batches: freeing and allocating thousands of
-   them a frame was ~5 % of xsg-gpu's main thread in busy rooms (#3, #4). */
-std::vector<std::vector<GpuNativeVertex>> g_vpool;
-std::vector<GpuNativeVertex> PooledVerts(size_t n) {
-    std::vector<GpuNativeVertex> v;
-    if (!g_vpool.empty()) {
-        v = std::move(g_vpool.back());
-        g_vpool.pop_back();
-    }
-    v.resize(n);
-    return v;
+/* The frame that is drawn into this frame buffer now: the first batch of one clears the last. */
+FbFrame& FrameOf(uint64_t frame) {
+    FbFrame& f = g_fb[Bits(frame, 0, 9)];
+    if (f.vsync == g_vsyncs) return f;
+    f.states.clear();
+    f.rows.clear();
+    f.cmds.clear();
+    f.runs.clear();
+    f.geos.clear();
+    f.skins.clear();
+    f.late.clear();
+    f.places.clear();
+    f.vsync = g_vsyncs;
+    static uint32_t serial;
+    f.serial = ++serial;
+    f.mark = xsgskin::Now();
+    return f;
 }
-void Push(Stored&& s) {
-    s.cam = g_cam;
-    FbFrame& f = g_fb[Bits(s.frame, 0, 9)];
-    if (f.vsync != g_vsyncs) {
-        for (Stored& x : f.b)
-            if (x.v.capacity() && g_vpool.size() < 16384) {
-                x.v.clear();
-                g_vpool.push_back(std::move(x.v));
-            }
-        f.b.clear();
-        f.vsync = g_vsyncs;
-    }
-    f.b.push_back(std::move(s));
+/* A state's place in the frame: the last one's when it is the same. */
+uint32_t Place(FbFrame& f, State&& s) {
+    for (size_t k = f.states.size(); k-- > 0 && k + 4 > f.states.size();)
+        if (f.states[k] == s) return uint32_t(k);
+    f.states.push_back(std::move(s));
+    return uint32_t(f.states.size() - 1);
 }
-std::shared_ptr<const xsgskin::Draw> g_env_pending;   // a six-kick set-2 batch waiting for its env pass state
+/* The frame a batch with this GIF tag is drawn into, and its state there.  Taken anew only when something it is made
+   of was written since the last batch (g_same); one kept for each context, for the two-pass programs. */
+struct Taken { FbFrame* f; uint32_t state, prim; bool plain; } g_taken[2];
+/* Its texture leaves the vertices' alpha as it is: TCC says so, or MODULATE by 1.0 everywhere. */
+bool Plain(const State& s) {
+    if (!Bits(s.prim, 4, 1) || !Bits(s.tex0, 34, 1)) return true;
+    return !s.vram_tex && s.tex->solid && Bits(s.tex0, 35, 2) == 0 && Bits(s.clamp, 0, 2) < 2 && Bits(s.clamp, 2, 2) < 2;
+}
+FbFrame& StateFor(const uint32_t* tagw, uint32_t* state, bool* plain = nullptr) {
+    const uint32_t prim = tagw[1] >> 14 & 0xfff;   // PRE, PRIM
+    if (!g_same) g_taken[0].f = g_taken[1].f = nullptr;
+    Taken& t = g_taken[prim >> 10 & 1];
+    if (!t.f || t.prim != prim || !(prim & 1)) {
+        State s;
+        Snap(s, tagw);
+        t.f = &FrameOf(s.frame);
+        t.prim = prim;
+        t.plain = Plain(s);
+        t.state = Place(*t.f, std::move(s));
+        g_same = true;
+    }
+    *state = t.state;
+    if (plain) *plain = t.plain;
+    return *t.f;
+}
+/* Native batches after deferred effects.  The effects the GS draws over native batches are taken from it and replayed over the
+   composite (native_fx.cpp Defer), and batches that follow some of them have to lie over those: they are drawn when the
+   replay has come to their place.  Nearly every frame with characters has some: their drop shadows are such effects.
+   A place is a render pass over the whole picture, and nearly all frames have one.  Some meshes come in pieces, though, each
+   followed by its shine (ev2110: 700 a frame).  Between what is opaque and effects that are tested against depth, depth decides
+   which lies in front, whichever is drawn first (but for an effect that hangs free before a surface drawn later): such
+   a batch begins no place, and neither does the second strip of a character.
+   Whether a batch arriving now is a late one. */
+bool Late(FbFrame& f, uint32_t state, uint32_t obj) {
+    if (const uint64_t d = xsgfx::Deferrals(); d != f.deferrals && !(obj >> 16 & 3)) {
+        const State& s = f.states[state];
+        const uint32_t fbp = Bits(s.frame, 0, 9), last = f.places.empty() ? 0 : f.places.back().effects;
+        const bool solid = !Bits(s.prim, 6, 1) && !Bits(s.zbuf, 32, 1) && Bits(s.test, 16, 1) && Bits(s.test, 17, 2) >= 2;
+        const uint32_t n = xsgfx::Deferred(fbp);
+        if (solid && xsgfx::Deferred(fbp, true) <= last) return last != 0;   // (what comes next is asked again)
+        f.deferrals = d;
+        if (n > last && f.places.size() < 8) f.places.push_back({n, uint32_t(f.late.size())});
+    }
+    return !f.places.empty();
+}
+/* A batch at the end of a frame's: n indices from `first`, for vertices from `vertex` on (kSkin), or n vertices. */
+void Add(FbFrame& f, Kind kind, uint32_t state, uint32_t consts, uint32_t n, uint32_t first, uint32_t vertex, uint32_t obj) {
+    static const bool on = !(xsgcfg::CStr("debug.fx_order") && std::atoi(xsgcfg::CStr("debug.fx_order")) == 0);   // 0: all of them first
+    const uint32_t k = uint32_t(f.rows.size());
+    const bool late = on && Late(f, state, obj);
+    std::vector<Run>& runs = late ? f.late : f.runs;
+    f.rows.push_back({state, consts, vertex, uint32_t(g_obj) | obj});
+    f.cmds.push_back(kind == kSkin ? Cmd{n, 1, first, vertex, k} : Cmd{n, 1, vertex, k, 0});
+    if (runs.size() > (late ? f.places.back().run : 0) && runs.back().state == state && runs.back().kind == kind) runs.back().n++;
+    else runs.push_back({state, k, 1, kind});
+}
+void AddSkin(const uint32_t* tagw, const xsgskin::Draw& d, uint32_t pass) {
+    uint32_t state;
+    FbFrame& f = StateFor(tagw, &state);
+    if (d.n) Add(f, kSkin, state, xsgskin::ConstIn(f.skins, f.serial), d.n, d.index, d.vertex, kCasts | pass << 16);
+}
+/* The constants of the set-0 strips arriving now, and where the frame that has them has them. */
+struct { GpuNativeBatch b; Geo g; uint32_t serial = 0, index = 0; bool ok = false; } g_strip;
+uint32_t GeoIn(FbFrame& f) {
+    if (g_strip.serial != f.serial) {
+        g_strip.serial = f.serial;
+        g_strip.index = uint32_t(f.geos.size());
+        f.geos.push_back(g_strip.g);
+    }
+    return g_strip.index;
+}
+xsgskin::Draw g_env;                 // a six-kick set-2 batch waiting for its env pass state
+bool g_env_pending;
 
 /* native_fx: the next `ntags` PATH1 GIF tags are this batch's output (drawn in
    the marker colour by the ownership GS), and the frame buffer it draws into. */
 void FxNative(const uint32_t* tagw, uint32_t ntags) {
-    if (ntags) xsgfx::NativeNext(ntags);
+    if (ntags) {
+        bool plain = false;
+        uint32_t state;
+        if (ntags == 1 && Near()) StateFor(tagw, &state, &plain);   // (taken here already: the batch is added right after)
+        xsgfx::NativeNext(ntags, plain);
+    }
     const uint64_t tg = uint64_t(tagw[0]) | uint64_t(tagw[1]) << 32;
     const uint64_t pr = Bits(tg, 46, 1) ? Bits(tg, 47, 11) : g_reg[R_PRIM];
     xsgfx::NativeFbp(Bits(g_reg[R_FRAME_1 + Bits(pr, 9, 1)], 0, 9), Bits(g_reg[R_ZBUF_1 + Bits(pr, 9, 1)], 0, 9));
@@ -2078,7 +2753,8 @@ void FxNative(const uint32_t* tagw, uint32_t ntags) {
    texture stays perspective-correct.  It is marked native for the ownership GS like any batch.
    Blended packets stay on the GS (the deferred effects take them where native drew). */
 struct ScrState {
-    Stored s;
+    State s;
+    std::vector<GpuNativeVertex> tri;   // its triangles
     uint32_t type = 0;            // PRIM type: 3 list, 4 strip, 5 fan
     bool flat = false, fst = false, fog_xyz = false;
     float tw = 1, th = 1;         // texture size (UV -> normalised)
@@ -2123,14 +2799,9 @@ void ScrTag(PathParse& p, uint64_t lo, uint64_t hi) {
     const uint32_t tagw[4] = {uint32_t(lo), uint32_t(lo >> 32), uint32_t(hi), uint32_t(hi >> 32)};
     FxNative(tagw, 1);
     ScrState& st = g_scr;
-    st.s = Stored();
-    st.s.screen = true;
-    st.s.list = true;
-    st.s.b = {};
-    for (int k = 0; k < 4; ++k) { st.s.b.scale[k] = 1.0f; st.s.b.cscale[k] = 1.0f; }
-    std::memcpy(st.s.b.tag, tagw, sizeof tagw);
+    st.s = State();
     Snap(st.s, tagw);
-    st.s.v = PooledVerts(0);
+    st.tri.clear();
     st.type = type;
     st.flat = !Bits(prim, 3, 1);
     st.fst = Bits(prim, 8, 1);
@@ -2172,7 +2843,7 @@ void ScrKick(float x, float y, float z, float f, bool draw) {
     for (int k = 0; k < 3; ++k) {
         GpuNativeVertex t = st.v[k];
         if (st.flat) std::memcpy(t.c, st.v[2].c, 16);   // flat: the last vertex's colour
-        st.s.v.push_back(t);
+        st.tri.push_back(t);
     }
 }
 
@@ -2240,19 +2911,26 @@ void ScrReg(uint32_t d, uint64_t v, uint64_t hiw, bool packed) {
 void ScrEnd() {
     g_scr_cap = false;
     ScrState& st = g_scr;
-    if (st.s.v.empty()) return;
+    if (st.tri.empty()) return;
+    const uint32_t n = uint32_t(st.tri.size());
     g_nbatch++;
-    g_nvert += st.s.v.size();
-    Push(std::move(st.s));
+    g_nvert += n;
+    FbFrame& f = FrameOf(st.s.frame);
+    Geo g = {};
+    for (int k = 0; k < 4; ++k) g.scale[k] = g.cscale[k] = 1.0f;
+    if (f.geos.empty() || std::memcmp(&f.geos.back(), &g, sizeof g)) f.geos.push_back(g);
+    uint32_t first;
+    std::memcpy(xsgskin::Put(n, sizeof(GpuNativeVertex), &first), st.tri.data(), n * sizeof(GpuNativeVertex));
+    const uint32_t state = Place(f, std::move(st.s));
+    Add(f, kList, state, uint32_t(f.geos.size() - 1), n, 0, first, kScreen);
 }
 }  // namespace
 
 void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) {
-    XferFlush();
     xsgprof::Scope ps(xsgprof::Batch);
     if (kind == GPU_NATIVE_SCREEN_BEGIN || kind == GPU_NATIVE_SCREEN_END) {
         if (g_scr_cap) ScrEnd();
-        g_scr_on = kind == GPU_NATIVE_SCREEN_BEGIN;
+        g_scr_on = g_on && kind == GPU_NATIVE_SCREEN_BEGIN;
         return;
     }
     if (kind == GPU_NATIVE_OBJECT) {   // the object (actor + 1) of the batches that follow
@@ -2269,89 +2947,110 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
         std::memcpy(cam->offset, c->offset, 16);
         cam->valid = Invert4(cam->vp, cam->inv);
         g_cam = cam->valid ? cam : nullptr;
+        g_same = false;
+        return;
+    }
+    if (kind == GPU_NATIVE_CULLED) {   // nothing of it to draw, but the scene is drawn into this buffer
+        if (len < 32 || !g_on) return;
+        const uint32_t* tag = reinterpret_cast<const uint32_t*>(payload);
+        g_env_pending = false;
+        for (uint32_t k = 0; k < std::min(nvert, 2u); ++k) FxNative(tag + 4 * k, 0);
+        if (!Near()) return;
+        FbFrame& f = FrameOf(g_reg[R_FRAME_1 + Context(tag)]);
+        if (!f.states.empty()) return;
+        f.states.emplace_back();   // the frame's first batch says what it looks like (MakeRegion)
+        SnapRegs(f.states.back(), tag);
+        g_same = false;
         return;
     }
     if (kind == GPU_NATIVE_SET2_ENV) {   // the env pass's A+D state has been kicked: snapshot it now
-        if (g_env_pending) FxNative(g_env_pending->b.tag1010, 1);   // the env pass packet is kicked next
-        if (g_env_pending && Near()) {
-            Stored s;
-            s.skin = g_env_pending;
-            s.pass = 2;
-            s.b = {};
-            std::memcpy(s.b.scale, s.skin->b.scale, 16);
-            Snap(s, s.skin->b.tag1010);
-            Push(std::move(s));
-        }
-        g_env_pending.reset();
+        if (!g_env_pending) return;
+        g_env_pending = false;
+        if (!g_on) return;
+        FxNative(g_env.b->tag1010, 1);   // the env pass packet is kicked next
+        if (Near()) AddSkin(g_env.b->tag1010, g_env, 2);
         return;
     }
-    if (kind == GPU_NATIVE_SET2 || kind == GPU_NATIVE_SET2_PALETTE || kind == GPU_NATIVE_SET0_LIT) {
-        std::shared_ptr<const xsgskin::Draw> d;
+    if (kind == GPU_NATIVE_CONST_STRIP) {
+        g_strip.ok = len >= sizeof g_strip.b;
+        if (!g_strip.ok) return;
+        std::memcpy(&g_strip.b, payload, sizeof g_strip.b);
+        g_strip.g = {};
+        std::memcpy(&g_strip.g, payload, offsetof(GpuNativeBatch, tag));   // (the same up to there)
+        static_assert(offsetof(GpuNativeBatch, tag) == offsetof(Geo, mprev), "Geo begins as GpuNativeBatch does");
+        g_strip.serial = 0;
+        return;
+    }
+    if (!g_on) {   // off, or it could not be set up: nobody draws or clears a frame.  What is only sent when it changes is kept
+        if (kind == GPU_NATIVE_CONST_SKIN || kind == GPU_NATIVE_SET2_PALETTE) xsgskin::Message(kind, nvert, payload, len, nullptr);
+        return;
+    }
+    if (kind != GPU_NATIVE_SET0_STRIP) {
+        xsgskin::Draw d;
         {
             xsgprof::Scope ps(xsgprof::BatchSkin);
-            d = xsgskin::Message(kind, nvert, payload, len);
+            if (!xsgskin::Message(kind, nvert, payload, len, &d)) {
+                if (kind != GPU_NATIVE_CONST_SKIN) g_env_pending = false;
+                return;
+            }
         }
-        g_env_pending.reset();
-        if (!d) return;
+        g_env_pending = false;
         g_nbatch++;
         g_nvert += nvert;
         // Two-pass programs kick one packet with both tags (1011, 1012).
-        FxNative(d->b.tag1011, d->variant == 2 ? 2 : 1);
-        if (d->variant == 2) FxNative(d->b.tag1012, 0);   // pass 2's frame buffer (context 2) too
-        if (d->variant == 3) g_env_pending = d;
+        FxNative(d.b->tag1011, d.variant == 2 ? 2 : 1);
+        if (d.variant == 2) FxNative(d.b->tag1012, 0);   // pass 2's frame buffer (context 2) too
+        if (d.variant == 3) { g_env = d; g_env_pending = true; }
         if (!Near()) return;
-        for (int pass = 0; pass < (d->variant == 2 ? 2 : 1); ++pass) {
-            Stored s;
-            s.skin = d;
-            s.pass = pass;
-            s.b = {};
-            std::memcpy(s.b.scale, d->b.scale, 16);
-            Snap(s, pass ? d->b.tag1012 : d->b.tag1011);
-            Push(std::move(s));
-        }
+        AddSkin(d.b->tag1011, d, 0);
+        if (d.variant == 2) AddSkin(d.b->tag1012, d, 1);
         return;
     }
-    if (kind != GPU_NATIVE_SET0_STRIP || len < sizeof(GpuNativeBatch) + nvert * sizeof(GpuNativeVertex)) return;
+    if (!g_strip.ok || nvert < 1 || len < sizeof(GpuNativeHead) + nvert * sizeof(GpuNativeVertex) + (nvert + 31) / 32 * 4) return;
     g_nbatch++;
     g_nvert += nvert;
-    FxNative(reinterpret_cast<const GpuNativeBatch*>(payload)->tag, 1);
-    const GpuNativeBatch* pb = reinterpret_cast<const GpuNativeBatch*>(payload);
-    const GpuNativeVertex* pv = reinterpret_cast<const GpuNativeVertex*>(payload + sizeof(GpuNativeBatch));
-    if (!Near()) { xsgskin::Set0Prev(*pb, pv, nvert, nullptr, nullptr); return; }
-    Stored s;
-    std::memcpy(&s.b, payload, sizeof s.b);
-    s.v = PooledVerts(nvert);
-    std::memcpy(s.v.data(), pv, nvert * sizeof(GpuNativeVertex));
-    s.hasprev = xsgskin::Set0Prev(s.b, pv, nvert, s.v.data(), s.mprev);
+    FxNative(g_strip.b.tag, 1);
+    const GpuNativeHead& h = *reinterpret_cast<const GpuNativeHead*>(payload);
+    const GpuNativeVertex* pv = reinterpret_cast<const GpuNativeVertex*>(payload + sizeof h);
+    static const bool want = xsgskin::MvWanted();
+    static std::vector<GpuNativeVertex> hv;   // with last frame's positions
+    if (want) {
+        hv.assign(pv, pv + nvert);
+        Geo g = g_strip.g;
+        std::memset(g.mprev, 0, sizeof g.mprev);
+        g.prev[0] = xsgskin::Set0Prev(h, g.m, pv, nvert, hv.data(), g.mprev) ? 1.0f : 0.0f;
+        if (std::memcmp(&g, &g_strip.g, sizeof g)) g_strip.serial = 0;
+        g_strip.g = g;
+    }
+    if (!Near()) return;
+    uint32_t state;
+    FbFrame& f = StateFor(g_strip.b.tag, &state);
     // The GS draws no strip triangle whose last vertex has ADC set: the program sets it for
     // a vertex outside the clip guard band and the two after it (it has no clipper), so a
     // triangle crossing the camera never reaches the GS. Drawn here it can cover the whole
     // screen (#3: the Mission Key close-up, solid gray). Such batches become a triangle list.
     static const bool adc_on = xsgcfg::GetInt("debug.native_adc") != 0;   // 0: A/B test switch
-    if (adc_on && len >= sizeof(GpuNativeBatch) + nvert * sizeof(GpuNativeVertex) + (nvert + 31) / 32 * 4) {
-        const uint32_t* adc = reinterpret_cast<const uint32_t*>(pv + nvert);
-        bool any = false;
-        for (uint32_t i = 2; i < nvert && !any; ++i) any = adc[i >> 5] >> (i & 31) & 1;
-        if (any) {
-            std::vector<GpuNativeVertex> t;
-            t = PooledVerts(0);
-            t.reserve(nvert * 3);
-            for (uint32_t i = 2; i < nvert; ++i)
-                if (!(adc[i >> 5] >> (i & 31) & 1)) {
-                    t.push_back(s.v[i - 2]);
-                    t.push_back(s.v[i - 1]);
-                    t.push_back(s.v[i]);
-                }
-            s.v = std::move(t);
-            s.list = true;
-        }
+    const uint32_t* adc = reinterpret_cast<const uint32_t*>(pv + nvert);
+    if (want) pv = hv.data();
+    uint32_t off = 0;
+    for (uint32_t i = 0; i < nvert && adc_on; i += 32) off += uint32_t(__builtin_popcount(adc[i >> 5] & (i ? ~0u : ~3u)));
+    uint32_t n = nvert, first;
+    if (!off) {
+        std::memcpy(xsgskin::Put(n, sizeof *pv, &first), pv, n * sizeof *pv);
+    } else {
+        n = nvert < 2 + off ? 0 : (nvert - 2 - off) * 3;
+        if (!n) return;
+        uint8_t* w = xsgskin::Put(n, sizeof *pv, &first);
+        for (uint32_t i = 2; i < nvert; ++i)
+            if (!(adc[i >> 5] >> (i & 31) & 1)) {
+                std::memcpy(w, &pv[i - 2], 3 * sizeof *pv);
+                w += 3 * sizeof *pv;
+            }
     }
-    Snap(s, s.b.tag);
-    Push(std::move(s));
+    Add(f, off ? kList : kStrip, state, GeoIn(f), n, 0, first, 0);
 }
 
 void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
-    XferFlush();
     g_last_vsync = frame;
     g_obj = 0;   // batches of the next frame carry no object id until a model marks one
     {
@@ -2375,8 +3074,9 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
             frame, (unsigned long long)g_scr_n[0], (unsigned long long)g_scr_n[1], (unsigned long long)g_scr_n[2],
             (unsigned long long)g_scr_n[3], (unsigned long long)g_scr_n[4], (unsigned long long)g_scr_n[5], (unsigned long long)g_scr_n[6]);
     if (frame % 600 == 0)
-        Log("vsync %u: %llu batches, %llu vertices, %llu live composites so far", frame, (unsigned long long)g_nbatch,
-            (unsigned long long)g_nvert, (unsigned long long)g_live_frames);
+        Log("vsync %u: %llu batches, %llu vertices, %llu live composites so far (%llu with batches after deferred effects: %llu, "
+            "in %llu places)", frame, (unsigned long long)g_nbatch, (unsigned long long)g_nvert, (unsigned long long)g_live_frames,
+            (unsigned long long)g_late_n[0], (unsigned long long)g_late_n[1], (unsigned long long)g_late_n[2]);
     // Texture images whose decoded texture only the image cache still holds are gone.
     if (xsgprof::g_on && frame % 600 == 0 && g_rec_n) {
         char b[512];
@@ -2397,11 +3097,10 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
             Log("%s ms", b);
         }
     }
-    if (g_teximg.size() > 512)
-        for (auto it = g_teximg.begin(); it != g_teximg.end();)
-            it = it->second.first.use_count() <= 1 ? g_teximg.erase(it) : std::next(it);
+    TrimTextures(uint32_t(g_vsyncs));
     if (g_fb.size() > 8) g_fb.clear();
     g_vsyncs++;
+    g_same = false;
     xsgprof::Vsync(frame);
 }
 
@@ -2415,12 +3114,17 @@ const Vulkan::ImageHandle& LiveImage(uint32_t* fb_w, uint32_t* fb_h, uint32_t* m
 int Scale() { return g_scale; }
 
 std::vector<uint32_t> DecodeMirrorTexture(uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h) {
-    XferFlush();
+    XferSync();
+    uint32_t p0, np;
+    const uint32_t tbw = std::max(1u, Bits(tex0, 14, 6));
+    PageRange(Bits(tex0, 0, 14), tbw, Bits(tex0, 20, 6), 1u << std::min(10u, Bits(tex0, 30, 4)), &p0, &np);
+    if ((1u << std::min(10u, Bits(tex0, 26, 4))) > tbw * 64) np = 512;   // wider than its buffer: rows run on into later pages
+    Settle(p0, np);
     return DecodeTexture(g_mem.data(), tex0, texa, w, h, g_cbuf.slot);
 }
 uint64_t ClutHash() { return g_cbuf.hash; }
+void ClutColours(uint64_t tex0, uint64_t texa, uint32_t out[256]) { ClutColours(tex0, texa, g_cbuf.slot, out); }
 uint32_t MirrorGen() { return g_upload_gen; }
-const uint8_t* MirrorData() { XferFlush(); return g_mem.data(); }
 uint32_t TextureGen(uint64_t tex0) {
     uint32_t p0, np, gen = 0;
     PageRange(Bits(tex0, 0, 14), std::max(1u, Bits(tex0, 14, 6)), Bits(tex0, 20, 6), 1u << std::min(10u, Bits(tex0, 30, 4)), &p0, &np);
@@ -2429,6 +3133,7 @@ uint32_t TextureGen(uint64_t tex0) {
     return std::max(gen, std::max(g_page_gen[cpage & 511], g_page_gen[(cpage + 1) & 511]));
 }
 uint64_t TextureHash(uint64_t tex0) {
+    XferSync();
     uint32_t p0, np;
     PageRange(Bits(tex0, 0, 14), std::max(1u, Bits(tex0, 14, 6)), Bits(tex0, 20, 6), 1u << std::min(10u, Bits(tex0, 30, 4)), &p0, &np);
     uint64_t h = 1469598103934665603ull;
@@ -2443,39 +3148,17 @@ uint32_t TextureGenMin(uint64_t tex0) {
 }
 uint32_t PageGen(uint32_t page) { return g_page_gen[page & 511]; }
 uint32_t UploadGen() { return g_upload_gen; }
+bool KnownImage(const uint8_t** data, uint64_t* gpu) {
+    const Known* k = g_known_now;
+    g_known_now = nullptr;
+    if (!k || !k->gpu) return false;
+    *data = k->data.get();
+    *gpu = k->gpu->get_device_address();
+    return true;
+}
 std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h) {
     return DecodeTexture(vram, tex0, texa, w, h);
 }
-
-/* Rows split over four threads: this one plus three workers that live for the whole run.
-   Creating threads per call (several calls a frame) cost milliseconds on Windows, where the
-   live decode took 9 ms a frame instead of 1.5 (#3). */
-namespace {
-struct RowPool {
-    static constexpr uint32_t kThreads = 4;
-    std::mutex m;
-    std::condition_variable go, done;
-    const std::function<void(uint32_t, uint32_t)>* fn = nullptr;
-    uint32_t h = 0, step = 0, gen = 0, left = 0;
-    RowPool() {
-        for (uint32_t i = 1; i < kThreads; ++i)
-            std::thread([this, i] {
-                uint32_t seen = 0;
-                for (;;) {
-                    std::unique_lock<std::mutex> lk(m);
-                    go.wait(lk, [&] { return gen != seen; });
-                    seen = gen;
-                    const auto* f = fn;
-                    const uint32_t a = std::min(h, i * step), b = std::min(h, (i + 1) * step);
-                    lk.unlock();
-                    if (a < b) (*f)(a, b);
-                    lk.lock();
-                    if (--left == 0) done.notify_one();
-                }
-            }).detach();
-    }
-};
-}  // namespace
 
 Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device) {
     static int bar = -1;   // 1: a large host-visible VRAM heap
@@ -2494,26 +3177,6 @@ Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device)
     }
     if (!bar) return Vulkan::BufferDomain::Host;
     return prefer_device ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::LinkedDeviceHost;
-}
-
-void ParallelRows(uint32_t h, const std::function<void(uint32_t, uint32_t)>& fn) {
-    if (h < 64) { fn(0, h); return; }
-    static RowPool pool;
-    static std::mutex busy;   // one caller at a time (the live path runs on one thread)
-    std::lock_guard<std::mutex> bl(busy);
-    const uint32_t step = (h + RowPool::kThreads - 1) / RowPool::kThreads;
-    {
-        std::lock_guard<std::mutex> lk(pool.m);
-        pool.fn = &fn;
-        pool.h = h;
-        pool.step = step;
-        pool.left = RowPool::kThreads - 1;
-        pool.gen++;
-    }
-    pool.go.notify_all();
-    fn(0, std::min(h, step));
-    std::unique_lock<std::mutex> lk(pool.m);
-    pool.done.wait(lk, [&] { return pool.left == 0; });
 }
 
 void FrameAdvance() {

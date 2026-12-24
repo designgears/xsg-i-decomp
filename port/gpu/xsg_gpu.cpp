@@ -25,13 +25,15 @@
 #include "gpu_ipc.h"
 #include "xsg_input.h"
 #include "native.h"
+#include "native_fx.h"
 #include "glyphs.h"
 #include "ui/art.h"
-#include "ui/menus.h"
+#include "ui/hud.h"
 #include "ui/pointer.h"
-#include "ui/dialog.h"
 #include "native_prof.h"
 #include "audio.h"
+#include "pcui/art.h"
+#include "pcui/pcui.h"
 #include "menu/cfg.h"
 #include "menu/menu.h"
 
@@ -54,6 +56,19 @@ const uint32_t kCrtFrag[] = {
    game's ring (#3). */
 extern "C" unsigned long long xsg_wsi_acquire_timeout_ns;
 unsigned long long xsg_wsi_acquire_timeout_ns = ~0ull;
+extern int xsg_wsi_async_present;   // Granite's WSI (CMakeLists.txt): presents on a thread of their own
+extern std::atomic<bool> xsg_wsi_present_failed;   // ... which had one that failed (a window that changed its size)
+/* paraLLEl-GS does not advance the device's frame contexts at its flushes (the CMakeLists.txt patch):
+   Renderer::AdvanceFrame / Present do, once a vsync. */
+extern "C" int xsg_pgs_manual_frames;
+int xsg_pgs_manual_frames = 1;
+/* Which paraLLEl-GS shader variants to compile at start (the CMakeLists.txt patch): the sampling rates
+   [renderer] ssaa uses, and none with SCANMSK, which the game never sets. */
+extern "C" int xsg_pgs_precompile(unsigned sample_x_log2, unsigned sample_y_log2, int scanmsk) {
+    int ssaa = xsgcfg::GetInt("renderer.ssaa"), log2 = 0;
+    while (ssaa > 1) { ssaa >>= 1; log2++; }
+    return !scanmsk && int(sample_x_log2 + sample_y_log2) <= log2;
+}
 #ifdef _WIN32
 #include "../runtime/win32/xsg_pcores.h"
 #endif
@@ -231,7 +246,8 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
     void poll_input() override {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) {
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
+                (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
                 fullscreen = !fullscreen;
                 SDL_SetWindowFullscreen(win, fullscreen);
                 xsgcfg::Set("display.fullscreen", fullscreen ? "1" : "0");
@@ -259,7 +275,7 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
 /* The Vulkan pipeline cache, kept across runs in $XDG_CACHE_HOME/xsg (~/.cache/xsg): a pipeline's
    first use compiled synchronously (a 30+ ms hitch at an effect's first appearance, every run).
    xsg-gpu is usually ended by a signal, so it is saved whenever it grew (at the 600-vsync tick). */
-std::string PipelineCachePath() {
+std::string PipelineCachePath(const std::string& name) {
 #ifdef _WIN32
     // %LOCALAPPDATA%\xsg\cache
     std::string dir = XsgWinDir("LOCALAPPDATA");
@@ -274,13 +290,21 @@ std::string PipelineCachePath() {
     if (dir.empty()) return dir;
 #endif
     mkdir(dir.c_str(), 0755);
-    return dir + "/pipeline_cache.bin";
+    return dir + name;
 }
 bool g_pcache;   // the device's cache is initialised (Granite does it only with a filesystem attached)
+std::string g_pcache_path;   // a file per kind of GPU: a cache is only good for the one that wrote it
 void PipelineCacheLoad(Vulkan::Device& dev) {
-    const std::string path = PipelineCachePath();
+    char name[64];   // (another number when many shaders change: old pipelines stay in it)
+    const VkPhysicalDeviceProperties& props = dev.get_gpu_properties();
+    std::snprintf(name, sizeof name, "/pipelines2-%04x-%04x.bin", props.vendorID, props.deviceID);
+    const std::string& path = g_pcache_path = PipelineCachePath(name);
     FILE* f = path.empty() ? nullptr : std::fopen(path.c_str(), "rb");
-    if (!f) { g_pcache = dev.init_pipeline_cache(nullptr, 0); return; }
+    if (!f) {
+        if (!path.empty()) std::remove(PipelineCachePath("/pipeline_cache.bin").c_str());   // before 2026-12: 28 MB, and some 70 MB of the driver's memory
+        g_pcache = dev.init_pipeline_cache(nullptr, 0);
+        return;
+    }
     std::vector<uint8_t> data;
     std::fseek(f, 0, SEEK_END);
     const long n = std::ftell(f);
@@ -317,7 +341,7 @@ void PipelineCacheSave(Vulkan::Device& dev) {
     }).detach();
 }
 void PipelineCacheWrite(const std::vector<uint8_t>& data, size_t n) {
-    const std::string path = PipelineCachePath();
+    const std::string& path = g_pcache_path;
     if (path.empty()) return;
     const std::string tmp = path + ".tmp";
     FILE* f = std::fopen(tmp.c_str(), "wb");
@@ -347,10 +371,13 @@ struct Renderer {
     uint64_t gs_changes = 0;   // messages other than the vsync tick ever (a new image is possible)
     uint32_t native_msgs = 0, native_last = 0;   // GPU_MSG_NATIVE this / last vsync (menu overlay)
     std::string shot_path;                        // the menu's screenshot request
+    std::vector<std::string> ui_shots;            // GPU_MSG_UI_SHOT: shots of the finished picture, UI included
+    uint32_t ui_w = 1920, ui_h = 1080;            // headless: [debug] ui_size
     int window_scale = 2;
     bool pmode_raw = xsgcfg::GetBool("debug.pmode_raw"), pmode_logged = false;
     std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
     uint32_t hires = 0;
+    int boot_ssaa = 1;   // [renderer] ssaa as the GS was created with
     std::string aspect = "4:3";
     bool integer_scale = false, nearest = false;
 
@@ -365,19 +392,31 @@ struct Renderer {
         if (scale < 1) scale = 1;
         window_scale = scale;
         platform = std::make_unique<SdlPlatform>();
-        platform->win = SDL_CreateWindow("Xenosaga Episode I (xsg-gpu)", 512 * scale, 448 * scale,
+        int ww, wh;
+        WindowSize(scale, &ww, &wh);
+        platform->win = SDL_CreateWindow("Xenosaga Episode I", ww, wh,
                                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!platform->win) { Log("SDL_CreateWindow: %s", SDL_GetError()); return false; }
         int pw = 0, ph = 0;
         SDL_SetWindowMinimumSize(platform->win, 320, 240);
+        {   // on the display the game was started from: where the pointer is
+            float mx = 0, my = 0;
+            SDL_GetGlobalMouseState(&mx, &my);
+            const SDL_Point at = {int(mx), int(my)};
+            if (const SDL_DisplayID d = SDL_GetDisplayForPoint(&at); d && d != SDL_GetDisplayForWindow(platform->win)) {
+                SDL_SetWindowPosition(platform->win, int(SDL_WINDOWPOS_CENTERED_DISPLAY(d)), int(SDL_WINDOWPOS_CENTERED_DISPLAY(d)));
+                SDL_SyncWindow(platform->win);
+            }
+        }
         if (xsginput::Option("fullscreen", "XSG_GPU_FULLSCREEN", "0") != "0") {
             platform->fullscreen = true;
             SDL_SetWindowFullscreen(platform->win, true);
             SDL_SyncWindow(platform->win);
         }
         SDL_GetWindowSizeInPixels(platform->win, &pw, &ph);
-        platform->w = uint32_t(pw > 0 ? pw : 512 * scale);
-        platform->h = uint32_t(ph > 0 ? ph : 448 * scale);
+        platform->w = uint32_t(pw > 0 ? pw : ww);
+        platform->h = uint32_t(ph > 0 ? ph : wh);
+        xsg_wsi_async_present = xsgcfg::GetBool("debug.present_thread");
         wsi = std::make_unique<Vulkan::WSI>();
         wsi->set_platform(platform.get());
         wsi->set_backbuffer_format(Vulkan::BackbufferFormat::UNORM);
@@ -395,7 +434,7 @@ struct Renderer {
         nearest = xsginput::Option("filter", "XSG_GPU_FILTER", "linear") == "nearest";
         Log("window: present %s, aspect %s, %s scaling, %s filter, F11 fullscreen", pm.c_str(), aspect.c_str(),
             integer_scale ? "integer" : "fit", nearest ? "nearest" : "linear");
-        bool ok = wsi->init_context_from_platform(1, {}, kFlags) && wsi->init_device();
+        bool ok = wsi->init_context_from_platform(2, {}, kFlags) && wsi->init_device();   // 2 threads: the ownership GS's
         // Three frames between the CPU and the GPU, not Granite's two: begin_frame waits for the
         // older frame's GPU work, which on Windows can sit behind a late compositor (#3).
         if (ok) wsi->get_device().init_frame_contexts(3);
@@ -412,6 +451,14 @@ struct Renderer {
 #else
         return false;
 #endif
+    }
+
+    /* [display] window_scale: the usual window sizes, 16:9 or (with the PS2's picture) 4:3. */
+    static void WindowSize(int scale, int* w, int* h) {
+        static const int kH[] = {480, 720, 900, 1080, 1440};
+        *h = kH[std::clamp(scale, 1, 5) - 1];
+        *w = xsgcfg::GetBool("display.widescreen") && xsgcfg::GetBool("renderer.native") ? (*h * 16 + 8) / 9 : *h * 4 / 3;
+        *w &= ~1;
     }
 
     /* FIFO paces to the display by design: wait.  Otherwise at most 3 ms (Present skips). */
@@ -441,7 +488,9 @@ struct Renderer {
         int sc = std::max(1, xsgcfg::GetInt("display.window_scale"));
         if (sc != window_scale) {
             window_scale = sc;
-            if (!fs) SDL_SetWindowSize(platform->win, 512 * sc, 448 * sc);
+            int ww, wh;
+            WindowSize(sc, &ww, &wh);
+            if (!fs) SDL_SetWindowSize(platform->win, ww, wh);
         }
         auto mode = PresentModeOf(xsgcfg::Get("display.present"));
         if (mode != wsi->get_present_mode()) {
@@ -468,7 +517,7 @@ struct Renderer {
 
     bool InitHeadless() {
         ctx = std::make_unique<Vulkan::Context>();
-        ctx->set_num_thread_indices(1);
+        ctx->set_num_thread_indices(2);   // the renderer and the ownership GS
         if (!ctx->init_instance_and_device(nullptr, 0, nullptr, 0, kFlags)) return false;
         headless_dev = std::make_unique<Vulkan::Device>();
         headless_dev->set_context(*ctx);
@@ -479,6 +528,8 @@ struct Renderer {
 
     bool Init() {
         if (!xsgcfg::GetBool("debug.vulkan_validation")) setenv("GRANITE_VULKAN_NO_VALIDATION", "1", 0);
+        xsgprof::Init();
+        xsgprof::Mem("process start");
         if (!Vulkan::Context::init_loader(nullptr)) { Log("no Vulkan loader"); return false; }
         if (!xsgcfg::GetBool("debug.headless") && !InitWindow()) Log("no window; running headless");
         bool sdl_input = windowed;
@@ -487,11 +538,16 @@ struct Renderer {
         if (!windowed && xsgcfg::CStr("debug.input_test") && *xsgcfg::CStr("debug.input_test"))
             sdl_input = SDL_Init(SDL_INIT_EVENTS);
 #endif
-        xsginput::Init(reinterpret_cast<GpuPad*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_PAD_OFF), sdl_input);
+        xsginput::Init(reinterpret_cast<GpuPad*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_PAD_OFF),
+                       &reinterpret_cast<HudShared*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_HUD_OFF)->back, sdl_input);
         if (!dev && !InitHeadless()) { Log("no Vulkan device"); return false; }
+        xsgprof::Mem("the Vulkan device");
         PipelineCacheLoad(*dev);
+        xsgprof::Mem("the pipeline cache");
         GSOptions o = {};
-        o.dynamic_super_sampling = true;   // the menu changes the rate live (ApplyLive)
+        // not dynamic: a rate that can change live keeps 16 sample planes of GS memory and their upkeep
+        // (150 MB) for a setting the native renderer makes moot
+        o.dynamic_super_sampling = false;
         int ss = xsgcfg::CStr("renderer.ssaa") ? std::atoi(xsgcfg::CStr("renderer.ssaa")) : 1;
         switch (ss) {
         case 2: o.super_sampling = SuperSampling::X2; break;
@@ -501,8 +557,14 @@ struct Renderer {
         default: ss = 1; o.super_sampling = SuperSampling::X1; break;
         }
         o.super_sampled_textures = ss > 1 && xsgcfg::GetBool("renderer.ssaa_textures");
+        boot_ssaa = ss;
         hires = ss >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
         if (!gs.init(dev, o)) { Log("GSInterface::init failed"); return false; }
+        xsgprof::Mem("the GS");
+        if (const char* z = xsgcfg::CStr("debug.ui_size"); z && *z) {
+            unsigned zw = 0, zh = 0;
+            if (std::sscanf(z, "%ux%u", &zw, &zh) == 2 && zw >= 320 && zh >= 240 && zw <= 7680 && zh <= 4320) ui_w = zw, ui_h = zh;
+        }
         xsgnative::Init(dev);   // also reads gpu_prof (xsgprof::Init)
         if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)
             DebugMode dm = {};
@@ -513,10 +575,10 @@ struct Renderer {
         InitCrt();
         xsgglyph::Init();
         xsgglyph::SetGs(&gs);
-        xsgui::ArtInit(&gs);
-        xsgui::Init(shm);
-        xsgui::MenuInit(shm);
+        xsgui::HudInit(shm);
         xsgui::PointerInit(shm);
+        pcui::Init(shm);
+        xsgprof::Mem("the native renderer and the UI");
         const auto& p = dev->get_gpu_properties();
         Log("paraLLEl-GS on \"%s\" (Vulkan %u.%u), %s, SSAA %dx%s%s", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
             VK_API_VERSION_MINOR(p.apiVersion), windowed ? "windowed" : "headless", ss,
@@ -547,13 +609,13 @@ struct Renderer {
     /* Destination size in a bw x bh backbuffer: the display aspect (4:3 unless
        "stretch"), and with integer scaling the largest whole multiple of the
        scanout height that fits (fit scaling if even 1x does not). */
-    /* [display] widescreen (native renderer): the picture is the native layer's 684 x 448,
-       at the 4:3 display's pixel aspect (684/512 x 4:3, about 16:9), never stretched. */
-    static constexpr int kWideW = 684, kNarrowW = 512;
+    /* [display] widescreen (native renderer): the picture is the native layer, as wide as the window's
+       shape asks for (xsgnative::WideW() x 448 at the 4:3 display's pixel aspect), never stretched. */
+    static constexpr int kNarrowW = 512;
     static bool Widescreen() { return xsgnative::On() && xsgcfg::GetBool("display.widescreen"); }
     void Fit(int bw, int bh, int src_h, int* dw, int* dh) const {
         int an = 4, ad = 3;
-        if (Widescreen()) { an = 4 * kWideW; ad = 3 * kNarrowW; }
+        if (Widescreen()) { an = 4 * xsgnative::WideW(); ad = 3 * kNarrowW; }
         else if (aspect == "stretch") { *dw = bw; *dh = bh; return; }
         else if (aspect == "16:9") { an = 16; ad = 9; }
         int h = bh, w = bh * an / ad;
@@ -561,6 +623,9 @@ struct Renderer {
         if (integer_scale && src_h > 0) {
             int k = h / src_h;
             if (k >= 1) { h = k * src_h; w = h * an / ad; }
+        } else if (bw - w <= bw / 100 && bh - h <= bh / 100) {   // all but the window's shape: no hairline bars
+            w = bw;
+            h = bh;
         }
         *dw = w;
         *dh = h;
@@ -660,6 +725,134 @@ struct Renderer {
     }
 
 
+    /* A picture to blit to and from, filled from part of another. */
+    Vulkan::ImageHandle Scaled(Vulkan::CommandBuffer& cmd, const Vulkan::Image& src, int sx, int sy, int sw, int sh, int w, int h) {
+        auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(uint32_t(w), uint32_t(h), VK_FORMAT_R8G8B8A8_UNORM);
+        ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        ci.layout = Vulkan::ImageLayout::General;
+        auto img = dev->create_image(ci);
+        cmd.image_barrier(*img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        cmd.blit_image(*img, src, {0, 0, 0}, {w, h, 1}, {sx, sy, 0}, {sw, sh, 1}, 0, 0, 0, 0, 1, VK_FILTER_LINEAR);
+        cmd.barrier(VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        return img;
+    }
+    /* A source larger than the target (the native layer at 4-8x in a window) is
+       brought down by 2x linear halvings, each a 2x2 box filter, until it is within
+       2x of the target.  One nearest (or even linear) blit from 4x+ skips most source
+       pixels: jagged edges and lost detail.  "nearest" applies to upscaling only.
+       Returns the last one (kept alive by `chain`) and its rectangle. */
+    const Vulkan::Image* Halve(Vulkan::CommandBuffer& cmd, const Vulkan::Image* src, int* sx, int* sy, int* sw, int* sh, int dw,
+                               int dh, std::vector<Vulkan::ImageHandle>& chain) {
+        while (*sw >= 2 * dw && *sh >= 2 * dh) {
+            chain.push_back(Scaled(cmd, *src, *sx, *sy, *sw, *sh, *sw / 2, *sh / 2));
+            src = chain.back().get();
+            *sx = *sy = 0;
+            *sw /= 2;
+            *sh /= 2;
+        }
+        return src;
+    }
+
+    /* What a native menu is drawn over (pcui/): the game's picture as it was when the menu opened, blurred
+       by going down to a few dozen pixels and back up in linear steps.  Kept as a small image and stretched
+       over the whole window, so an open menu costs no more than this one blit. */
+    Vulkan::ImageHandle backdrop;
+    ScanoutResult last_so;                        // the last vsync's (thumbnails and backdrops are taken between vsyncs)
+    void TakeBackdrop() {
+        int sx, sy, sw, sh, src_h;
+        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h);
+        if (!src || !sw || !sh) return;
+        gs.flush();
+        auto cmd = dev->request_command_buffer();
+        std::vector<Vulkan::ImageHandle> chain;
+        const int w = 64, h = std::max(8, 64 * sh * 3 / (sw * 4) * 4 / 3);
+        src = Halve(*cmd, src, &sx, &sy, &sw, &sh, w, h, chain);
+        chain.push_back(Scaled(*cmd, *src, sx, sy, sw, sh, w, h));
+        for (int k = 2; k <= 8; k *= 2) chain.push_back(Scaled(*cmd, *chain.back(), 0, 0, w * k / 2, h * k / 2, w * k, h * k));
+        backdrop = chain.back();
+        dev->submit(cmd);
+    }
+    /* Over the whole target, cropped to its shape; the picture's own proportions are the display's. */
+    void BlitBackdrop(Vulkan::CommandBuffer& cmd, const Vulkan::Image& bb) {
+        VkClearValue clear = {};
+        cmd.clear_image(bb, clear);
+        if (!backdrop) return;
+        cmd.barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        const int bw = int(bb.get_width()), bh = int(bb.get_height()), iw = int(backdrop->get_width()), ih = int(backdrop->get_height());
+        int dw, dh;
+        Fit(1 << 14, bh, 0, &dw, &dh);            // the picture's shape on this display, at the target's height
+        if (aspect == "stretch" && !Widescreen()) dw = bw;
+        int cw = iw, ch = ih;                      // the part of it that covers the target
+        if (dw < bw) ch = std::max(1, int(int64_t(ih) * dw / bw));
+        else cw = std::max(1, int(int64_t(iw) * bw / dw));
+        cmd.blit_image(bb, *backdrop, {0, 0, 0}, {bw, bh, 1}, {(iw - cw) / 2, (ih - ch) / 2, 0}, {cw, ch, 1}, 0, 0, 0, 0, 1,
+                       VK_FILTER_LINEAR);
+    }
+
+    /* GPU_MSG_THUMB: the picture without UI as w x h RGB, cropped to that shape.  later: the message's seq when nobody
+       waits for it; the GPU's copy is then picked up at a vsync that finds it done. */
+    struct { Vulkan::BufferHandle buf; Vulkan::Fence fence; uint32_t w = 0, h = 0, seq = 0; } late_thumb;
+    GpuPic* Pic() { return reinterpret_cast<GpuPic*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_PIC_OFF); }
+    void ThumbCopy(const Vulkan::Buffer& buf, uint32_t w, uint32_t h, uint8_t* rgb) {
+        const uint8_t* px = static_cast<const uint8_t*>(dev->map_host_buffer(buf, Vulkan::MEMORY_ACCESS_READ_BIT));
+        for (size_t i = 0; i < size_t(w) * h; ++i) std::memcpy(rgb + i * 3, px + i * 4, 3);
+        dev->unmap_host_buffer(buf, Vulkan::MEMORY_ACCESS_READ_BIT);
+    }
+    void ThumbPoll() {
+        if (!late_thumb.buf || !late_thumb.fence->wait_timeout(0)) return;
+        ThumbCopy(*late_thumb.buf, late_thumb.w, late_thumb.h, Pic()->rgb);
+        Pic()->w = late_thumb.w;
+        Pic()->h = late_thumb.h;
+        __atomic_store_n(&Pic()->seq, late_thumb.seq, __ATOMIC_RELEASE);
+        late_thumb = {};
+    }
+    void Thumb(uint32_t w, uint32_t h, uint32_t later = 0) {
+        if (later) {
+            late_thumb = {};
+            Pic()->w = Pic()->h = 0;
+            if (size_t(w) * h * 3 > XSG_GPU_PIC_MAX) return;
+        } else {
+            std::memset(reply, 0, size_t(w) * h * 3);
+        }
+        int sx, sy, sw, sh, src_h;
+        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h);
+        if (!src || !sw || !sh) {
+            if (later) __atomic_store_n(&Pic()->seq, later, __ATOMIC_RELEASE);
+            return;
+        }
+        gs.flush();
+        int dw, dh;
+        Fit(1 << 14, int(h), 0, &dw, &dh);
+        if (aspect == "stretch" && !Widescreen()) dw = int(h) * 4 / 3;
+        if (dw < int(w)) { const int keep = std::max(1, int(int64_t(sh) * dw / int(w))); sy += (sh - keep) / 2; sh = keep; }
+        else { const int keep = std::max(1, int(int64_t(sw) * int(w) / dw)); sx += (sw - keep) / 2; sw = keep; }
+        Vulkan::BufferCreateInfo bi = {};
+        bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        bi.domain = Vulkan::BufferDomain::CachedHost;
+        bi.size = VkDeviceSize(w) * h * 4;
+        auto buf = dev->create_buffer(bi);
+        auto cmd = dev->request_command_buffer();
+        std::vector<Vulkan::ImageHandle> chain;
+        src = Halve(*cmd, src, &sx, &sy, &sw, &sh, int(w), int(h), chain);
+        auto img = Scaled(*cmd, *src, sx, sy, sw, sh, int(w), int(h));
+        cmd->copy_image_to_buffer(*buf, *img, 0, {}, {w, h, 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
+        cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+        Vulkan::Fence fence;
+        dev->submit(cmd, &fence);
+        if (later) {
+            late_thumb.buf = buf, late_thumb.fence = fence;
+            late_thumb.w = w, late_thumb.h = h, late_thumb.seq = later;
+            return;
+        }
+        fence->wait();
+        ThumbCopy(*buf, w, h, reply);
+    }
+
     void BlitGame(Vulkan::CommandBuffer& cmd, const Vulkan::Image& bb, const ScanoutResult& so, bool fit, bool* native,
                   bool crt = false) {
         VkClearValue clear = {};
@@ -676,7 +869,7 @@ struct Renderer {
         // Widescreen: the 16:9 picture's centre 4:3 is the GS frame (and the UI's game area);
         // a frame without side bands is pillarboxed into it.
         const bool ws = fit && Widescreen();
-        const int cw = ws ? dw * kNarrowW / kWideW : dw, cx0 = x0 + (dw - cw) / 2;
+        const int cw = ws ? dw * kNarrowW / xsgnative::WideW() : dw, cx0 = x0 + (dw - cw) / 2;
         if (ws && !wide) { x0 = cx0; dw = cw; }
         cmd.barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -684,31 +877,9 @@ struct Renderer {
         game_rect[0] = float(cx0); game_rect[1] = float(y0); game_rect[2] = float(cw); game_rect[3] = float(dh);
         last_image_w = uint32_t(sw);
         last_image_h = uint32_t(sh);
-        // A source larger than the target (the native layer at 4-8x in a window) is
-        // brought down by 2x linear halvings, each a 2x2 box filter, until it is within
-        // 2x of the target.  One nearest (or even linear) blit from 4x+ skips most source
-        // pixels: jagged edges and lost detail.  "nearest" applies to upscaling only.
         static std::vector<Vulkan::ImageHandle> chain;
         chain.clear();
-        while (sw >= 2 * dw && sh >= 2 * dh) {
-            const int hw = sw / 2, hh = sh / 2;
-            auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(uint32_t(hw), uint32_t(hh), VK_FORMAT_R8G8B8A8_UNORM);
-            ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-            ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-            ci.layout = Vulkan::ImageLayout::General;
-            auto half = dev->create_image(ci);
-            cmd.image_barrier(*half, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                              VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            cmd.blit_image(*half, *src, {0, 0, 0}, {hw, hh, 1}, {sx0, sy0, 0}, {sw, sh, 1}, 0, 0, 0, 0, 1,
-                           VK_FILTER_LINEAR);
-            cmd.barrier(VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
-                        VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            chain.push_back(half);
-            src = half.get();
-            sx0 = sy0 = 0;
-            sw = hw;
-            sh = hh;
-        }
+        src = Halve(cmd, src, &sx0, &sy0, &sw, &sh, dw, dh, chain);
         const bool down = sw > dw || sh > dh;
         if (crt) {
             // the (downsampled) game image into a sampled image for DrawCrt
@@ -753,26 +924,40 @@ struct Renderer {
     double present_avg_ms = 0;
     uint64_t slow_present_until = 0;
     uint64_t last_present_vsync = 0;   // vsyncs at the last Present (the behind-skip limit)
+    bool unshown = false;              // the last vsync had a new image, and it was not presented
     /* The last Present's parts (gpu_prof): begin_frame (the wait for an older frame's fence and
        the swapchain acquire), recording the blit, end_frame (submit and queue present).  The
        present stage was most of the slow vsyncs in reporters' Windows logs (#3). */
     double present_ms[3] = {0, 0, 0};
     uint32_t worst_at = 0, slow_frames = 0;
 
-    void Present(const ScanoutResult& so, bool menu) {
+    /* The device's frame advances (Granite frees what an old frame used, waiting for its fence): once a
+       vsync, with no command buffer open on either thread.  Present's begin_frame does it itself. */
+    bool advanced = false;
+    void AdvanceFrame() {
+        if (advanced) return;
+        xsgfx::Quiesce();
+        xsgnative::FrameAdvance();
+        dev->next_frame_context();
+    }
+
+    /* False: it did not reach the window, which had no image for it (yet) or is minimized. */
+    bool Present(const ScanoutResult& so, bool menu) {
 #ifdef XSG_GPU_SDL
-        if (!windowed) return;
+        if (!windowed) return true;
         if (!platform->is_alive) {
             Log("window closed");
             std::_Exit(0);   // the game sees the process go and exits too
         }
         // Minimized: no present.  Granite's WSI blocks inside begin_frame until the window
         // comes back, and with it the ring stopped draining and the game froze (#3).
-        if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return;
+        if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return false;
         const auto c0 = std::chrono::steady_clock::now();
         const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
+        xsgfx::Quiesce();
         xsgnative::FrameAdvance();   // begin_frame advances the frame context first, whatever it returns
-        if (!wsi->begin_frame()) { acquire_skips++; return; }
+        advanced = true;
+        if (!wsi->begin_frame()) { acquire_skips++; return false; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
         auto cmd = dev->request_command_buffer();
         auto& bb = dev->get_swapchain_view().get_image();
@@ -784,9 +969,11 @@ struct Renderer {
         // displayed buffer, cropped to the scanned-out rectangle, replaces the
         // paraLLEl-GS scanout.  Frames without native batches show the scanout.
         bool native = false;
-        const bool crt = CrtOn();
+        const bool menu_up = pcui::Active() || xsgui::HudBackdrop();
+        const bool crt = CrtOn() && !menu_up;
         if (!crt) crt_src.reset();
-        BlitGame(*cmd, bb, so, true, &native, crt);
+        if (menu_up) BlitBackdrop(*cmd, bb);
+        else BlitGame(*cmd, bb, so, true, &native, crt);
         native_presents += native;
         // The in-game menu / overlay (menu/menu.cpp) is drawn over the game image.
         const bool draw_menu = (menu && xsgmenu::Visible()) || crt;
@@ -807,7 +994,7 @@ struct Renderer {
         }
         const uint64_t t2 = xsgprof::g_on ? xsgprof::Now() : 0;
         dev->submit(cmd);
-        wsi->end_frame();
+        const bool shown = wsi->end_frame();
         {
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - c0).count();
             present_avg_ms = present_avg_ms * 0.875 + ms * 0.125;
@@ -824,6 +1011,9 @@ struct Renderer {
             present_ms[2] = double(t3 - t2) * 1e-6;
         }
         presents++;
+        return shown;
+#else
+        return true;
 #endif
     }
 
@@ -832,7 +1022,7 @@ struct Renderer {
     void WritePngOf(const ScanoutResult& so, const std::string& path, uint32_t w, uint32_t h, bool menu) {
         gs.flush();   // submits paraLLEl-GS's vsync command buffer (the scanout) before ours reads it
         int sx0, sy0, sw, sh, src_h;
-        if (!Source(so, &sx0, &sy0, &sw, &sh, &src_h)) { Log("screenshot: no image yet"); return; }
+        if (!Source(so, &sx0, &sy0, &sw, &sh, &src_h) && !(menu && w && h)) { Log("screenshot: no image yet"); return; }
         if (!w || !h) {   // the game image at the window's display aspect, at least its own size
             h = uint32_t(sh);
             int dw, dh;
@@ -851,7 +1041,8 @@ struct Renderer {
         auto cmd = dev->request_command_buffer();
         cmd->image_barrier(*img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
                            VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        BlitGame(*cmd, *img, so, true, nullptr);
+        if (menu && (pcui::Active() || xsgui::HudBackdrop())) BlitBackdrop(*cmd, *img);
+        else BlitGame(*cmd, *img, so, true, nullptr);
         if (menu && xsgmenu::Visible()) {
             cmd->image_barrier(*img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
@@ -922,33 +1113,23 @@ struct Renderer {
         g_stream->cv.notify_one();
     }
 
-    /* Settings the menu changes take effect here, with no restart: paraLLEl-GS
-       super-sampling (dynamic), hi-res scanout and the native renderer. */
+    /* Settings the menu changes take effect here, with no restart: hi-res scanout and
+       the native renderer. */
     unsigned live_version = 0;
-    int live_ss = -1, live_tex = -1;
+    /* The window's shape: how wide the native picture is, which the game has to know (it culls what is off it). */
+    void SetShape() {
+        int w = int(ui_w), h = int(ui_h);
+#ifdef XSG_GPU_SDL
+        if (windowed) { w = int(platform->w); h = int(platform->h); }
+#endif
+        if (xsgnative::SetWindow(w, h)) live_version = 0;
+        auto* s = reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_SETTINGS_OFF);
+        __atomic_store_n(&s->wide_w, uint32_t(xsgnative::WideW()), __ATOMIC_RELAXED);
+    }
     void ApplyLive() {
         if (xsgcfg::Version() == live_version) return;
         live_version = xsgcfg::Version();
-        int ss = xsgcfg::GetInt("renderer.ssaa");
-        SuperSampling rate = SuperSampling::X1;
-        switch (ss) {
-        case 2: rate = SuperSampling::X2; break;
-        case 4: rate = SuperSampling::X4; break;
-        case 8: rate = SuperSampling::X8; break;
-        case 16: rate = SuperSampling::X16; break;
-        default: ss = 1; break;
-        }
-        const int tex = ss > 1 && xsgcfg::GetBool("renderer.ssaa_textures");
-        if (ss != live_ss || tex != live_tex) {
-            if (live_ss >= 0) {
-                gs.flush();
-                gs.set_super_sampling_rate(rate, true, tex != 0);
-                Log("SSAA %dx%s (live)", ss, tex ? " +textures" : "");
-            }
-            live_ss = ss;
-            live_tex = tex;
-        }
-        hires = ss >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
+        hires = boot_ssaa >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
         xsgnative::Apply(gs);
     }
 
@@ -982,14 +1163,22 @@ struct Renderer {
         else gs.gif_transfer(2, q, sizeof q);
     }
 
+    /* field | GPU_VSYNC_HELD: the game stands still under the system screen or in the background.  There is
+       no new picture, and the last one is kept as it is; the input, the UI and the present go on. */
     void Vsync(uint32_t frame, uint32_t field) {
+        const bool held = (field & GPU_VSYNC_HELD) != 0;
+        field &= 1;
         uint64_t pt[8] = {xsgprof::g_on ? xsgprof::Now() : 0};
         uint64_t ns0[xsgprof::kStages];
         if (xsgprof::g_on) std::memcpy(ns0, xsgprof::g_ns, sizeof ns0);
         auto mark = [&](int i) { if (xsgprof::g_on) pt[i] = xsgprof::Now(); };
-        ApplyLive();
+        advanced = false;
+        ThumbPoll();
+        SetShape();
+        if (!held) ApplyLive();
         xsgaudio::Poll();
-        if (xsgnative::On()) xsgnative::Vsync(frame, gs);
+        // (a native menu covers all of the picture: it is not put together under it)
+        if (xsgnative::On() && !held) xsgnative::Vsync(frame, gs, !pcui::Active() && !xsgui::HudBackdrop());
         mark(1);
         VSyncInfo info = {};
         info.phase = field;
@@ -1000,12 +1189,17 @@ struct Renderer {
         info.force_progressive = true;
         info.anti_blur = true;
         info.high_resolution_scanout = hires != 0;
-        ExtWrite();
-        gs.flush();
-        mark(6);
-        ScanoutResult so = gs.vsync(info);
+        ScanoutResult so = last_so;
+        if (!held) {
+            ExtWrite();
+            gs.flush();
+            mark(6);
+            so = gs.vsync(info);
+        } else {
+            mark(6);
+        }
         mark(2);
-        xsginput::BeginFrame(frame);
+        xsginput::BeginFrame(uint32_t(vsyncs));   // not the game's: it may stand still
 #ifdef XSG_GPU_SDL
         if (windowed) platform->poll_input();
         else {   // headless: the test hooks' synthetic events, through the menu first like the window's
@@ -1016,20 +1210,23 @@ struct Renderer {
         }
 #endif
         xsginput::Publish();
-        // the in-game menu: input, settings, layout for this frame's target
-        uint32_t tw = 0, th = 0;
-        const bool test = xsgmenu::TestRunning(&tw, &th);
+        // the UI: input, settings, layout for this frame's target
         xsgmenu::Stats st;
-        st.windowed = windowed && !test;
+        st.windowed = windowed;
 #ifdef XSG_GPU_SDL
         if (st.windowed) {
             st.target_w = platform->w;
             st.target_h = platform->h;
         }
 #endif
-        if (!st.windowed) {
-            st.target_w = tw;
-            st.target_h = th;
+        if (!st.windowed) {   // the UI is laid out as in a window of [debug] ui_size
+            st.target_w = ui_w;
+            st.target_h = ui_h;
+            int dw, dh;
+            Fit(int(ui_w), int(ui_h), 448, &dw, &dh);
+            const int cw = Widescreen() ? dw * kNarrowW / xsgnative::WideW() : dw;
+            game_rect[0] = float((int(ui_w) - cw) / 2); game_rect[1] = float((int(ui_h) - dh) / 2);
+            game_rect[2] = float(cw); game_rect[3] = float(dh);
         }
         st.image_w = last_image_w;
         st.image_h = last_image_h;
@@ -1050,8 +1247,7 @@ struct Renderer {
         xsgmenu::Frame(frame, st);
         mark(4);
         // A 30 fps scene shows each frame for two vsyncs: the native composite is then the
-        // same image, and presenting it again only doubles the present work.  Skipped while the
-        // menu is open (it animates).
+        // same image, and presenting it again only doubles the present work.
         // The UI drawn over it counts too: a menu over a still 3D background (the camp menu's
         // Game Options) went on showing the frame of its slide-in for seconds (#8).
         static uint64_t last_ui = 0;
@@ -1059,7 +1255,7 @@ struct Renderer {
         const bool ui_same = ui == last_ui;
         last_ui = ui;
         bool repeat = false;
-        if (xsgnative::On() && !xsgmenu::IsOpen() && !test) {
+        if (xsgnative::On()) {
             uint32_t nw, nh;
             const Vulkan::Image* live = xsgnative::LiveImage(&nw, &nh).get();
             repeat = live && live == last_live && ui_same;
@@ -1074,7 +1270,7 @@ struct Renderer {
         // voices, which keep real time, drifted 1-2 s ahead (#3, ev2130).
         static uint64_t last_gs_changes = ~0ull;
         uint32_t lw_, lh_;
-        if (!repeat && !xsgmenu::IsOpen() && !test && !(xsgnative::On() && xsgnative::LiveImage(&lw_, &lh_)))
+        if (!repeat && !(xsgnative::On() && xsgnative::LiveImage(&lw_, &lh_)))
             repeat = gs_changes == last_gs_changes && ui_same;
         last_gs_changes = gs_changes;
         // Behind the game by more than a vblank: process the ring instead of presenting.  A
@@ -1084,16 +1280,19 @@ struct Renderer {
         // Never more than three in a row, though: a renderer that cannot catch up at all (the game
         // throttled by the full ring, a steady two-plus vblanks ahead) skipped every present and
         // froze the window while the game ran on (#3).
-        const bool behind = !test && !xsgmenu::IsOpen() &&
-                            int32_t(__atomic_load_n(&shm->game_vblank, __ATOMIC_ACQUIRE) - frame) >= 2 &&
+        const bool behind = int32_t(__atomic_load_n(&shm->game_vblank, __ATOMIC_ACQUIRE) - frame) >= 2 &&
                             vsyncs - last_present_vsync < 4;
         present_ms[0] = present_ms[1] = present_ms[2] = 0;
-        const bool slow_present = !test && !xsgmenu::IsOpen() && vsyncs < slow_present_until &&
+        const bool slow_present = vsyncs < slow_present_until &&
                                   vsyncs - last_present_vsync < 2;
-        if (behind) behind_skips++;
+        if (xsg_wsi_present_failed.exchange(false)) unshown = true;
+        repeat &= !unshown;   // (the image before this one never reached the window)
+        unshown = false;
+        if (behind) behind_skips++, unshown = !repeat;
         else if (repeat) repeats++;
-        else if (slow_present) slow_present_skips++;
-        else { Present(so, !test); last_present_vsync = vsyncs; }
+        else if (slow_present) slow_present_skips++, unshown = true;
+        else if (Present(so, true)) last_present_vsync = vsyncs;
+        else unshown = true;
         mark(5);
         if (xsgprof::g_on) {
             const double tot = double(pt[5] - pt[0]) * 1e-6;
@@ -1104,24 +1303,28 @@ struct Renderer {
                     double(pt[4] - pt[3]) * 1e-6, double(pt[5] - pt[4]) * 1e-6, present_ms[0], present_ms[1], present_ms[2]);
             // which native stages, when native took most of it
             if (tot > 12.0 && double(pt[1] - pt[0]) * 1e-6 > 6.0) {
-                static const char* const names[] = {"gif-parse", "gif-fx", "gif-main", "gif-own", "own-wait", "batch", "tex-decode",
-                                                    "batch-skin", "batch-snap", "snapshot", "fx-vsync", "live-wait", "live-decode", "own-read",
-                                                    "live-record", "live-submit", "other"};
                 char buf[512];
                 int n = 0;
                 for (int k = 0; k < xsgprof::kStages && n < int(sizeof buf) - 32; ++k)
                     if (const double ms = double(xsgprof::g_ns[k] - ns0[k]) * 1e-6; ms >= 0.3)
-                        n += std::snprintf(buf + n, sizeof buf - n, " %s %.1f", names[k], ms);
+                        n += std::snprintf(buf + n, sizeof buf - n, " %s %.1f", xsgprof::kName[k], ms);
                 buf[n] = 0;
                 Log("[prof]   native stages this vsync:%s", buf);
             }
         }
-        if (std::string p = xsgmenu::TestShot(&tw, &th); !p.empty()) WritePngOf(so, p, tw, th, true);
         if (!shot_path.empty()) {
             WritePngOf(so, shot_path, 0, 0, false);
             shot_path.clear();
         }
-        if (!windowed) { xsgnative::FrameAdvance(); dev->next_frame_context(); }
+        for (const std::string& p : ui_shots) {
+            const std::string part = p + ".part";
+            WritePngOf(so, part, st.target_w, st.target_h, true);
+            std::remove(p.c_str());
+            std::rename(part.c_str(), p.c_str());   // whole when it appears
+        }
+        ui_shots.clear();
+        last_so = so;
+        AdvanceFrame();
         if (StreamWants()) Stream();
         vsyncs++;
         __atomic_store_n(&shm->vsyncs_done, uint32_t(vsyncs), __ATOMIC_RELEASE);
@@ -1178,32 +1381,37 @@ struct Renderer {
         std::string tried(req.path, strnlen(req.path, sizeof req.path)),
             dir(req.search_dir, strnlen(req.search_dir, sizeof req.search_dir));
 #ifdef XSG_GPU_SDL
-        if (!windowed) {
+        const char* const test = xsgcfg::CStr("debug.menu_test_set");   // headless, the test hook presses its buttons
+        if (!windowed && !(test && std::strstr(test, "SETUP="))) {
             Log("setup: no window (headless); set [game] iso in %s", xsgcfg::Path().c_str());
             out->ok = 2;
             return;
         }
         Log("setup: no usable disc image (reason %u, '%s'): the setup screen", req.reason, tried.c_str());
+        SetShape();
         xsgmenu::SetupBegin(int(req.reason), tried, dir);
         std::string path;
         int r = 0;
         for (uint32_t n = 1; !r; ++n) {
             const auto t = std::chrono::steady_clock::now();
             xsginput::BeginFrame(n);
-            platform->poll_input();
-            if (!platform->is_alive) {
+            if (windowed) platform->poll_input();
+            if (windowed && !platform->is_alive) {
                 Log("setup: window closed");
                 std::_Exit(0);   // the game sees the process go and exits too
             }
             if (getppid() != g_parent) { Log("game went away"); std::_Exit(0); }
             xsgmenu::Stats st;
-            st.windowed = true;
-            st.target_w = platform->w;
-            st.target_h = platform->h;
+            st.windowed = windowed;
+            st.target_w = windowed ? platform->w : ui_w;
+            st.target_h = windowed ? platform->h : ui_h;
+            st.vsyncs = n;
             st.present = PresentName();
             xsgmenu::Frame(n, st);
             r = xsgmenu::SetupResult(&path);
             Present(ScanoutResult{}, true);
+            if (!windowed) dev->next_frame_context();
+            if (!shot_path.empty()) WritePngOf(ScanoutResult{}, shot_path, st.target_w, st.target_h, true), shot_path.clear();
             std::this_thread::sleep_until(t + std::chrono::microseconds(16667));
         }
         if (r > 0) {
@@ -1436,33 +1644,16 @@ int main(int argc, char** argv) {
         case GPU_MSG_PAD: adv = XSG_GPU_RING - (rpos & mask); break;
         case GPU_MSG_GIF: {
             if (xsgnative::On()) xsgnative::Gif(h.a, payload, h.len, r.gs);   // transfers too (native_fx.cpp)
-            else {
-                if (xsgcfg::Get("display.ui") == "rebuilt") xsgnative::Track(h.a, payload, h.len);
-                r.gs.gif_transfer(h.a, payload, h.len);
-            }
+            else r.gs.gif_transfer(h.a, payload, h.len);
             // button glyphs: replacement uploads right after the icon they replace (glyphs.cpp)
             static std::vector<uint8_t> inj;
             inj.clear();
             xsgglyph::Feed(h.a, payload, h.len, inj);
             if (!inj.empty()) {
                 if (xsgnative::On()) xsgnative::Gif(2, inj.data(), uint32_t(inj.size()), r.gs);
-                else {
-                    if (xsgcfg::Get("display.ui") == "rebuilt") xsgnative::Track(2, inj.data(), uint32_t(inj.size()));
-                    r.gs.gif_transfer(2, inj.data(), inj.size());
-                }
+                else r.gs.gif_transfer(2, inj.data(), inj.size());
             }
             r.gif_bytes += h.len;
-            {   // Submit the 1x GS work every ~N KB of GIF data ([debug] gs_flush_kb, 0 = off), so the
-                // GPU renders the frame while it is still arriving; at the vsync the composite then
-                // waits only for the tail (#3: live-wait was 3-4 ms a frame on a discrete GPU).
-                static const uint32_t kb = [] {
-                    const char* s = xsgcfg::CStr("debug.gs_flush_kb");
-                    return s && *s ? uint32_t(std::atoi(s)) : 512u;
-                }();
-                static uint64_t since;
-                since += h.len;
-                if (kb && since >= uint64_t(kb) << 10) { since = 0; r.gs.flush(); }
-            }
             break;
         }
         case GPU_MSG_PRIV: {
@@ -1473,8 +1664,27 @@ int main(int argc, char** argv) {
         }
         case GPU_MSG_VSYNC: r.Vsync(h.a, h.b); break;
         case GPU_MSG_NATIVE: xsgnative::Batch(h.a, h.b, payload, h.len); r.native_msgs++; break;
-        case GPU_MSG_UI_TEX: xsgui::ArtTexset(h.a, h.b, payload, h.len); break;
         case GPU_MSG_UI_IMAGE: xsgui::ArtImageSet(h.a, h.b & 0xffff, h.b >> 16, payload, h.len); break;
+        case GPU_MSG_UI_FILE: pcui::ArtPage(payload, h.len); break;
+        case GPU_MSG_UI_DOC: pcui::UmnPictures(h.a, h.b, payload, h.len); break;
+        case GPU_MSG_UI_PRESS: {
+            unsigned zw, zh;
+            const char* what = reinterpret_cast<const char*>(payload);
+            if (std::sscanf(what, "size=%ux%u", &zw, &zh) == 2) r.ui_w = zw, r.ui_h = zh;   // headless: another window
+            else if (what[0] >= 'A' && what[0] <= 'Z') xsgmenu::TestNow(what);
+            else pcui::PreviewPress(what);
+            break;
+        }
+        case GPU_MSG_THUMB:
+            if (!h.b) { r.TakeBackdrop(); break; }
+            if (h.b & GPU_THUMB_LATER) { r.Thumb(h.b & 0xffff, h.b >> 16 & 0x7fff, h.a); break; }
+            r.Thumb(h.b & 0xffff, h.b >> 16);
+            pcui::ScenePicture(reply, h.b & 0xffff, h.b >> 16);
+            r.Reply(h.a);
+            break;
+        case GPU_MSG_UI_SHOT:
+            r.ui_shots.emplace_back(reinterpret_cast<const char*>(payload), strnlen(reinterpret_cast<const char*>(payload), h.len));
+            break;
         case GPU_MSG_READ_VRAM: {
             r.gs.flush();
             const void* v = r.gs.map_vram_read(0, 4u << 20);
@@ -1513,7 +1723,7 @@ int main(int argc, char** argv) {
         /* The read position is published (a locked store, then the waiter check) once per 64 KB of
            GIF / native-batch messages, and at once after anything else and before sleeping on an
            empty ring: per message it was ~2 % of this thread.  The game only reads it to wait for
-           room in the 64 MB ring and for its backlog figure. */
+           room in the ring and for its backlog figure. */
         if ((h.type != GPU_MSG_GIF && h.type != GPU_MSG_NATIVE) || rpos - rpos_pub >= (64u << 10)) {
             rpos_pub = rpos;
             __atomic_store_n(&shm->rpos, rpos, __ATOMIC_SEQ_CST);

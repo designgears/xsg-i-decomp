@@ -112,3 +112,31 @@ The recipe run (300 s, past vblank 6000) reported 64 distinct sites:
 
 Coverage is limited to the recipe path (title, opening cutscene, field). Battles, menus and
 shops were not exercised.
+
+## 5. Divisions by zero (2026-12-24)
+
+The EE's FPU knows neither infinities nor NaNs: x / 0 is the largest number with the signs' sign, and 0 times that is 0 again.
+On the host the first is an infinity and 0 / 0 a NaN, and it spreads: the boss Simeon, who already stood where he was going,
+got a NaN for a target, a position and matrices, and burst into flat shapes over the whole screen whenever he moved (#3,
+"glitches during special attacks"). Section 4's `undefined` does not include floats divided by zero.
+
+`-DXSG_SANITIZE=float-divide-by-zero,float-cast-overflow` finds the places. MinGW has no libubsan;
+[float_check.c](../runtime/win32/float_check.c) has the two handlers and writes each place to the log once:
+
+    [float] /w/src/main/spl.c:404:32: 1 / 0  (frame 2598)
+
+It went through the fixed story battles (cf9001..cf9026), 364 field scenes, the 181 cutscenes, the menus and the minigames.
+What it found, all fixed on the PORT_HOST side with `xsg_ee_divf` and `xsg_ee_ftoi` (include/ps2_host_compat.h):
+
+| Place | What it did |
+|---|---|
+| `unit_cmd.c` unitCmdDivSet, unitCmdVASet, unitCmdFloat | an enemy with no way to go: NaN position (Simeon) |
+| `init_vm.c` OP_FDIV, OP_F2I | the scripts' own division and conversion |
+| `xgl_2.c` xglMatrixInverse | the inverse of a matrix of size 0 |
+| `act_3.c` | the drop shadow of two joints in one place |
+| `init_map_door.c` | doors that open in no time |
+| `fcv2.c` (four copies), `spl.c` | curves with two keys at one time, paths of no length |
+| `nml_model_set.c`, `xgl_camera.c` | a camera with no angle of view, and the very first frame |
+| `unit.c` setSortOffset | scripts pass 1e10 for "at the end"; as an int the x86 makes it the smallest number, the EE the largest |
+
+`get.c` Get_One_Step had been fixed before. A new division in game code that can meet a zero belongs through `xsg_ee_divf`.

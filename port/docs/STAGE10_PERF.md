@@ -286,3 +286,31 @@ about 25% headroom over 60. What remains:
 
 `XSG_VU_FAST=0` selects the reference loop (for checks). `XSG_VU_TRACE`/`XSG_VU_HIST` also
 use it.
+
+## 7. The VU1 references on four lanes (2026-12-24)
+
+The C references (`port/render/vu1_ref`) do most of what §6's interpreter did, and were scalar: a float
+at a time through helpers that apply the VU's rules to every operand. `vu1_set2_fast.h` and
+`strip_fast` in `vu1_set0.c` do the same steps in the same order on SSE registers (set 0's lit loops
+use the former). The rules only need applying to what comes from memory or the register file: under the references' MXCSR (toward zero,
+FTZ, DAZ) no result can break them. Batches whose streams, strips and palette run into each other, or
+round the end of memory, stay with the scalar loops, and so does set 5.
+
+| batch of 5 vertices | before | after |
+|---|---|---|
+| set 0 strip | 250 ns | 138 ns |
+| set 0 lit | 437 | 159 |
+| set 2 skinned, lit | 1169 | 403 |
+| set 2 rigid, lit | 691 | 347 |
+| set 2 blend, lit | 825 | 316 |
+| set 2 specular, two-pass, env | 1018–1727 | 381–485 |
+
+Checked with 720,000 made-up batches in 18 programs, a quarter of them full of infinities, NaNs and
+denormals: the same kicks, memory and registers, bit for bit.
+
+An XGKICK no longer copies its packet out of VU1 memory: every program ends with its kicks, so nothing
+is written behind one, and the packet is sent from where it is unless it goes round the end.
+
+**IPU** (`port/runtime/ipu.cpp`): the inverse DCT (coefficients that are 0 are left out), the colour
+conversion and the bit reader work on four values, or eight bytes, at a time. 3,000 made-up pictures
+(303,006 macroblocks) come out the same, registers included.

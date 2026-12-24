@@ -12,6 +12,7 @@
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
 
+#include <emmintrin.h>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,8 @@ extern char** environ;
 #else
 extern "C" const char* xsg_w32_exe_path(void);   /* win32/platform_win32.c */
 #endif
+
+extern "C" void pm_save_finish(void);   // pcmenu/pm_save.c
 
 namespace xsggpu {
 namespace {
@@ -80,6 +83,7 @@ void CheckChild() {
     if (child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0) {
         GetExitCodeProcess(child_h, &code);
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
+        pm_save_finish();
         std::_Exit(int(code));
     }
 }
@@ -93,6 +97,7 @@ void CheckChild() {
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
+        pm_save_finish();
         std::_Exit(code);
     }
 }
@@ -100,11 +105,13 @@ void CheckChild() {
 
 /* Make the ring up to wpos visible to xsg-gpu.  A full (fenced) publish per
    message was ~3% of the game thread: GIF chunks and native messages publish
-   lazily, every 64 KB or at once when the renderer is waiting for data;
-   control messages and a full ring publish at once (force). */
+   lazily, every 128 KB; control messages (the vsync) and a full ring at once
+   (force).  Not at once when the renderer waits, either: it is faster than the
+   game, so it waited, and was woken, for nearly every message, and each time cost
+   both of them a trip into the kernel. */
 u32 published;
 void Publish(bool force = false) {
-    if (!force && wpos - published < 65536u && !__atomic_load_n(&shm->wpos_waiting, __ATOMIC_RELAXED)) return;
+    if (!force && wpos - published < (128u << 10)) return;
     published = wpos;
     __atomic_store_n(&shm->wpos, wpos, __ATOMIC_SEQ_CST);
     if (__atomic_load_n(&shm->wpos_waiting, __ATOMIC_SEQ_CST)) Futex(&shm->wpos, FUTEX_WAKE, 1, nullptr);
@@ -361,7 +368,9 @@ u32 Room(int path) {
 
 void Append(const u8* b, u32 k) {
     const u32 at = (open_at + 16 + open_len) & kMask;
-    std::memcpy(ring + at, b, size_t(k) * 16);   // Reserve made it contiguous
+    if (k <= 64)   // (most: a batch's packet.  Windows' 32-bit memcpy takes longer to begin than these take)
+        for (u32 i = 0; i < k; ++i) _mm_storeu_si128(reinterpret_cast<__m128i*>(ring + at + i * 16), _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i * 16)));
+    else std::memcpy(ring + at, b, size_t(k) * 16);   // Reserve made it contiguous
     open_len += k * 16;
 }
 
@@ -379,11 +388,34 @@ void GifBlock(int path, const void* p, u32 n) {
             continue;
         }
         u32 k = std::min(std::min(room, n), ps.left);
+        if (ps.image) {   // a texture stays in one piece when it can (the GS then copies it once less)
+            const u32 all = std::min(n, ps.left);
+            if (all > (kChunk + kSlack - open_len) / 16 && all <= (kChunk + kSlack) / 16) { Close(); Room(path); }
+            k = std::max(k, std::min(all, (kChunk + kSlack - open_len) / 16));
+        }
         Append(b, k);
         ps.left -= k;
         b += size_t(k) * 16;
         n -= k;
     }
+}
+
+/* A VU1 program with no triangle left to draw kicks its input batch's header: a tag of 16 PRIM registers, so
+   n x 16 quadwords of vertex data are written to PRIM in turn.  Nothing is drawn, and only the last write is
+   left when the next tag comes: it goes alone.  (A third of the GIF bytes in the field; xsg-gpu parsed each
+   four times.) */
+void GifPacket(int path, const void* p, u32 n) {
+    u64 q[4];
+    std::memcpy(q, p, 16);
+    const u32 nloop = u32(q[0] & 0x7fff), nreg = (u32(q[0] >> 60) & 15) ? u32(q[0] >> 60) & 15 : 16;
+    const bool prim_only = (nreg == 16 ? q[1] : q[1] & ((1ull << (4 * nreg)) - 1)) == 0;
+    if (n > 2 && prim_only && (u32(q[0] >> 58) & 3) == 0 && n == 1 + nloop * nreg && pstate[path & 3].left == 0) {
+        q[0] = (q[0] & ~(0x7fffull | 15ull << 60)) | 1 | 1ull << 60;   // NLOOP 1, NREG 1, the rest as it was
+        std::memcpy(q + 2, static_cast<const u8*>(p) + size_t(n - 1) * 16, 16);
+        GifBlock(path, q, 2);
+        return;
+    }
+    GifBlock(path, p, n);
 }
 
 void Gif(int path, u64 lo, u64 hi) {
@@ -411,7 +443,8 @@ void Vsync(u32 frame, u32 field) {
     __atomic_store_n(&shm->game_vblank, frame, __ATOMIC_RELEASE);
     Send(GPU_MSG_VSYNC, frame, field, nullptr, 0);
     static u32 n;
-    if (++n % 600 == 0)
+    if (++n % 16 == 0) CheckChild();   // the window closed: a menu sends too little to fill the ring and find out there
+    if (n % 600 == 0)
         xsg_logf("[gpu] vblank %u: renderer at vsync %u, ring %u KB queued, %llu full-ring stalls\n", frame,
                  __atomic_load_n(&shm->vsyncs_done, __ATOMIC_ACQUIRE),
                  (wpos - __atomic_load_n(&shm->rpos, __ATOMIC_ACQUIRE)) >> 10, (unsigned long long)stalls);
@@ -441,6 +474,18 @@ void ReadFifo(void* dst, u32 qwords) {
 void Flush() { Close(); Publish(true); }
 
 void Native(u32 kind, u32 nvert, const void* payload, u32 len) { Send(GPU_MSG_NATIVE, kind, nvert, payload, len); }
+void* NativeBegin(u32 len) {
+    Close();
+    Reserve(16 + ((len + 15) & ~15u));
+    return ring + ((wpos + 16) & kMask);
+}
+void NativeEnd(u32 kind, u32 nvert, u32 len) {
+    const u32 padded = (len + 15) & ~15u;
+    GpuMsg h = {GPU_MSG_NATIVE, padded, kind, nvert};
+    std::memcpy(ring + (wpos & kMask), &h, sizeof h);
+    wpos += 16 + padded;
+    Publish();
+}
 
 /* Stage 10: a consistent copy of the live pad block (seqlock read). */
 int PadRead(unsigned* buttons, unsigned char stick[4], unsigned char press[12]) {
@@ -558,8 +603,100 @@ extern "C" int xsg_gpu_setup(unsigned reason, const char* tried, const char* sea
     return xsggpu::Setup(reason, tried, search_dir, out, len);
 }
 
+/* A PNG of the next vsync's finished picture, the UI included (agent.c). */
+extern "C" void xsg_gpu_ui_shot(const char* path) {
+    if (!xsggpu::shm || !path) return;
+    char buf[1024] = {};
+    std::snprintf(buf, sizeof buf, "%s", path);
+    xsggpu::Send(GPU_MSG_UI_SHOT, 0, 0, buf, uint32_t((std::strlen(buf) + 16) & ~size_t(15)));
+}
+
+/* The native PC menu's block (pcmenu/pm_core.c); null without xsg-gpu. */
+extern "C" void* xsg_gpu_pm_base(void) {
+    return xsggpu::shm ? reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_PM_OFF : nullptr;
+}
+extern "C" void xsg_gpu_ui_file(const void* data, unsigned size) {
+    if (xsggpu::shm && data && size) xsggpu::Send(GPU_MSG_UI_FILE, 0, 0, data, (size + 15) & ~15u);
+}
+/* The pictures of the U.M.N. text `serial` (pm_core.c); size 0: that one is not there. */
+extern "C" void xsg_gpu_ui_doc(uint32_t serial, int n, const void* const* file, const int* size) {
+    if (!xsggpu::shm) return;
+    std::vector<uint8_t> buf(size_t(n) * 4);
+    for (int i = 0; i < n; ++i) {
+        std::memcpy(&buf[size_t(i) * 4], &size[i], 4);
+        const auto* p = static_cast<const uint8_t*>(file[i]);
+        if (size[i] > 0) buf.insert(buf.end(), p, p + size[i]);
+        buf.resize((buf.size() + 3) & ~size_t(3));
+    }
+    xsggpu::Send(GPU_MSG_UI_DOC, serial, uint32_t(n), buf.data(), uint32_t(buf.size()));
+}
+/* The picture on screen now, without UI, as w x h RGB (w * h * 3 bytes); 0: no xsg-gpu. */
+extern "C" int xsg_gpu_thumb(void* rgb, int w, int h) {
+    if (!xsggpu::shm || w <= 0 || h <= 0 || uint32_t(w * h * 3) > XSG_GPU_REPLY) return 0;
+    const uint32_t s = ++xsggpu::seq;
+    xsggpu::Send(GPU_MSG_THUMB, s, uint32_t(w) | uint32_t(h) << 16, nullptr, 0);
+    xsggpu::WaitReply(s);
+    std::memcpy(rgb, xsggpu::reply, size_t(w) * h * 3);
+    return 1;
+}
+
+/* The same, without waiting (up to XSG_GPU_PIC_MAX bytes): the seq to take it with; 0: no xsg-gpu. */
+extern "C" unsigned xsg_gpu_thumb_ask(int w, int h) {
+    if (!xsggpu::shm || w <= 0 || h <= 0 || uint32_t(w * h * 3) > XSG_GPU_PIC_MAX) return 0;
+    const uint32_t s = ++xsggpu::seq;
+    xsggpu::Send(GPU_MSG_THUMB, s, uint32_t(w) | uint32_t(h) << 16 | GPU_THUMB_LATER, nullptr, 0);
+    return s;
+}
+/* Any thread: waits for it, a second at most.  0: none came. */
+extern "C" int xsg_gpu_thumb_take(unsigned seq, void* rgb, int w, int h) {
+    if (!seq) return 0;
+    const GpuPic* p = reinterpret_cast<const GpuPic*>(reinterpret_cast<const uint8_t*>(xsggpu::shm) + XSG_GPU_PIC_OFF);
+    for (int i = 0; __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE) != seq; ++i) {
+        if (i == 500) return 0;
+        const timespec ts = {0, 2 * 1000 * 1000};
+        nanosleep(&ts, nullptr);
+    }
+    if (int(p->w) != w || int(p->h) != h) return 0;
+    std::memcpy(rgb, p->rgb, size_t(w) * h * 3);
+    return 1;
+}
+
+/* The same picture, blurred, becomes what the native menu is drawn over; no reply. */
+extern "C" void xsg_gpu_backdrop(void) {
+    if (xsggpu::shm) xsggpu::Send(GPU_MSG_THUMB, 0, 0, nullptr, 0);
+}
+extern "C" void xsg_gpu_ui_press(const char* what) {
+    if (!xsggpu::shm || !what) return;
+    char buf[512] = {};
+    std::snprintf(buf, sizeof buf, "%s", what);
+    xsggpu::Send(GPU_MSG_UI_PRESS, 0, 0, buf, uint32_t((std::strlen(buf) + 16) & ~size_t(15)));
+}
+
 /* The shared block (mouse.cpp reads GpuMouse from it); null without xsg-gpu. */
 extern "C" void* xsg_gpu_shm_base(void) { return xsggpu::shm; }
+
+/* The game stands still (pcmenu/pm_system.c): what xsg-gpu wants held, and a vsync without a new picture. */
+static GpuSettings* SettingsBlock() {
+    return reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_SETTINGS_OFF);
+}
+extern "C" unsigned xsg_gpu_hold(void) {
+    return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->hold, __ATOMIC_ACQUIRE) : 0;
+}
+extern "C" void xsg_gpu_tick(unsigned frame) {
+    if (!xsggpu::shm) return;
+    xsggpu::Send(GPU_MSG_VSYNC, frame, (frame & 1) | GPU_VSYNC_HELD, nullptr, 0);
+    xsggpu::CheckChild();
+}
+/* The width of the picture shown, PS2 pixels; 0: not known. */
+extern "C" unsigned xsg_gpu_wide_w(void) {
+    return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->wide_w, __ATOMIC_RELAXED) : 0;
+}
+/* The pad's motors: bits 0-7 the large one's speed, bit 8 the small one on. */
+extern "C" void xsg_gpu_rumble(unsigned motors) {
+    if (!xsggpu::shm) return;
+    GpuPad* p = reinterpret_cast<GpuPad*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_PAD_OFF);
+    __atomic_store_n(&p->rumble, motors, __ATOMIC_RELAXED);
+}
 
 /* Returns 0 when xsg-gpu is not running or publishes no input (headless). */
 
@@ -601,513 +738,21 @@ extern "C" int xsg_text_speed(void) {
     return n;
 }
 
-/* Rebuilt UI (gpu_ipc.h GpuUiDialog): the dialog window, from twsys_init.c /
-   ew_sprt_set_cursor_uv.c under PORT_HOST.  ui_on: [display] ui = rebuilt. */
-extern "C" { void* xsg_ui_dialog_widget; }
-extern "C" int xsg_ui_rebuilt(void) {
+/* The modern UI ([display] ui; anything but "original"): the native menus (pcmenu/), and everything outside them that
+   hud.c publishes, drawn by xsg-gpu. */
+extern "C" int xsg_ui_modern(void) {
     static unsigned gen = ~0u;
     static int on;
     const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
     if (g != gen) {
         gen = g;
         const char* v = xsg_cfg("display.ui");
-        on = v && !std::strcmp(v, "rebuilt");
+        on = !v || std::strcmp(v, "original") != 0;
     }
     return on && xsggpu::shm;
 }
-static GpuUiDialog* UiDialog() {
-    return reinterpret_cast<GpuUiDialog*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_OFF);
-}
-extern "C" void xsg_ui_dialog_window(int x, int y, int w, int h, unsigned state, const char* name) {
-    if (!xsggpu::shm) return;
-    GpuUiDialog* d = UiDialog();
-    const uint32_t s = d->seq;
-    __atomic_store_n(&d->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    d->x = x; d->y = y; d->w = w; d->h = h;
-    d->state = state;
-    std::strncpy(const_cast<char*>(d->name), name ? name : "", sizeof d->name - 1);
-    d->frame = xsg_frame;
-    __atomic_store_n(&d->seq, s + 2, __ATOMIC_RELEASE);
-}
-extern "C" void xsg_ui_dialog_lines(const char* const* lines, int first, int end) {
-    if (!xsggpu::shm) return;
-    GpuUiDialog* d = UiDialog();
-    const uint32_t s = d->seq;
-    __atomic_store_n(&d->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    int n = 0;
-    for (int i = first; i < end && n < XSG_GPU_UI_LINES; ++i, ++n)
-        std::strncpy(d->line[n], lines[i] ? lines[i] : "", XSG_GPU_UI_LINE - 1);
-    for (int k = n; k < XSG_GPU_UI_LINES; ++k) d->line[k][0] = 0;
-    d->nlines = uint32_t(n);
-    __atomic_store_n(&d->seq, s + 2, __ATOMIC_RELEASE);
-}
 
-/* Rebuilt UI: one battle party panel (ov01 menu.c, PORT_HOST). */
-/* Capture mode (menu.c menuKeyGuideDisp, battle_init.c monsNameDisp): ops collect here
-   and go to the channel's shared-memory block in one seqlocked copy. */
-extern "C" { int xsg_ui_kg_capture; }
-static GpuUiKgOp g_kgbuf[XSG_GPU_UI_KG_CHANNELS][XSG_GPU_UI_KG_OPS];
-static uint32_t g_kgcount[XSG_GPU_UI_KG_CHANNELS], g_kgframe[XSG_GPU_UI_KG_CHANNELS];
-static int g_kg_ch;
-#define g_kg g_kgbuf[g_kg_ch]
-#define g_kg_n g_kgcount[g_kg_ch]
-static uint64_t g_cap_tex0, g_cap_alpha = 0x44;
-extern "C" void xsg_ui_cap_begin(int channel) {
-    g_kg_ch = channel & (XSG_GPU_UI_KG_CHANNELS - 1);
-    g_kg_n = 0;
-    g_kgframe[g_kg_ch] = xsg_frame;
-    xsg_ui_kg_capture = 1;
-    g_cap_alpha = 0x44;
-}
-/* The same, but several calls in one frame add up (one per party member, ...). */
-extern "C" void xsg_ui_cap_append(int channel) {
-    g_kg_ch = channel & (XSG_GPU_UI_KG_CHANNELS - 1);
-    if (g_kgframe[g_kg_ch] != xsg_frame) g_kg_n = 0;
-    g_kgframe[g_kg_ch] = xsg_frame;
-    xsg_ui_kg_capture = 1;
-    g_cap_alpha = 0x44;
-}
-extern "C" void xsg_ui_kg_begin(void) { xsg_ui_cap_begin(0); }
-extern "C" void xsg_ui_kg_op(int type, int x, int y, int a, int b, const char* text) {
-    if (g_kg_n >= XSG_GPU_UI_KG_OPS) return;
-    GpuUiKgOp& o = g_kg[g_kg_n++];
-    o.type = type; o.x = x; o.y = y; o.a = a; o.b = b;
-    std::memset(o.text, 0, sizeof o.text);
-    if (text) std::strncpy(o.text, text, sizeof o.text - 1);
-}
-/* A captured texture (TEX0) gets a snapshot slot: xsg-gpu copies its pages and CLUT from the
-   GS-memory mirror when the stream reaches the marker, into texture set 0x5B000000 + slot (one
-   slot per texture, 8 in all), so art whose VRAM is reused later in the frame stays right. */
-extern "C" int xsg_ui_mirror_on(void);
-static uint32_t g_cap_set;
-extern "C" unsigned xsg_ui_cap_texmark(unsigned long long tex0) {
-    const uint64_t key = (tex0 & 0x3fffull) ^ ((tex0 >> 37) & 0x3fffull) * 0x9e37ull;
-    const unsigned slot = unsigned(key % 8);
-    g_cap_set = 0x5B000000u + slot;
-    return 0x200u | slot;
-}
-extern "C" void xsg_ui_cap_reg(int reg, unsigned long long value) {
-    if (reg == 6) g_cap_tex0 = value;
-    else if (reg == 0x42) g_cap_alpha = value;
-}
-extern "C" void xsg_ui_cap_spr(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, const unsigned char* col) {
-    if (g_kg_n >= XSG_GPU_UI_KG_OPS) return;
-    GpuUiKgOp& o = g_kg[g_kg_n++];
-    std::memset(&o, 0, sizeof o);
-    o.type = GPU_KG_ART;
-    o.x = x0; o.y = y0; o.dw = int16_t(x1 - x0); o.dh = int16_t(y1 - y0);
-    o.u = int16_t(u0); o.v = int16_t(v0); o.w = int16_t(u1 - u0); o.h = int16_t(v1 - v0);
-    o.tex0_lo = uint32_t(g_cap_tex0); o.tex0_hi = uint32_t(g_cap_tex0 >> 32);
-    if (xsg_ui_mirror_on()) std::memcpy(o.text + 4, &g_cap_set, 4);   // its texture set (0: GS memory)
-    o.a = int32_t(g_cap_alpha & 0xff);
-    o.b = int32_t((g_cap_alpha >> 32) & 0xff);   // FIX
-    o.rgba = uint32_t(col[0]) | uint32_t(col[1]) << 8 | uint32_t(col[2]) << 16 | uint32_t(col[3]) << 24;
-}
-extern "C" void xsg_ui_cap_quad(const int* xs, const int* ys, const float* us, const float* vs, const unsigned char* col) {
-    if (g_kg_n >= XSG_GPU_UI_KG_OPS) return;
-    GpuUiKgOp& o = g_kg[g_kg_n++];
-    std::memset(&o, 0, sizeof o);
-    o.type = GPU_KG_QUAD;
-    o.x = xs[0]; o.y = ys[0];
-    int16_t c[6] = {int16_t(xs[1]), int16_t(ys[1]), int16_t(xs[2]), int16_t(ys[2]), int16_t(xs[3]), int16_t(ys[3])};
-    std::memcpy(o.text, c, sizeof c);
-    o.text[12] = char(g_cap_alpha & 0xff);
-    o.text[13] = char((g_cap_alpha >> 32) & 0xff);
-    o.u = int16_t(us[0]); o.v = int16_t(vs[0]); o.w = int16_t(us[1]); o.h = int16_t(vs[1]);
-    o.dw = int16_t(us[2]); o.dh = int16_t(vs[2]);
-    o.a = int32_t(uint16_t(int16_t(us[3]))) | int32_t(uint32_t(uint16_t(int16_t(vs[3]))) << 16);
-    o.b = xsg_ui_mirror_on() ? int32_t(g_cap_set) : 0;
-    o.tex0_lo = uint32_t(g_cap_tex0); o.tex0_hi = uint32_t(g_cap_tex0 >> 32);
-    o.rgba = uint32_t(col[0]) | uint32_t(col[1]) << 8 | uint32_t(col[2]) << 16 | uint32_t(col[3]) << 24;
-}
-extern "C" void xsg_ui_cap_line(int x0, int y0, int x1, int y1, const unsigned char* col) {
-    if (g_kg_n >= XSG_GPU_UI_KG_OPS) return;
-    GpuUiKgOp& o = g_kg[g_kg_n++];
-    std::memset(&o, 0, sizeof o);
-    o.type = GPU_KG_LINE;
-    o.x = x0; o.y = y0; o.dw = int16_t(x1 - x0); o.dh = int16_t(y1 - y0);
-    o.rgba = uint32_t(col[0]) | uint32_t(col[1]) << 8 | uint32_t(col[2]) << 16 | uint32_t(col[3]) << 24;
-}
-extern "C" void xsg_ui_kg_end(void) {
-    xsg_ui_kg_capture = 0;
-    if (!xsggpu::shm || g_kg_ch < 0 || g_kg_ch >= XSG_GPU_UI_KG_CHANNELS) return;
-    GpuUiKeyGuide* k = reinterpret_cast<GpuUiKeyGuide*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_KG_OFF) + g_kg_ch;
-    const uint32_t s = k->seq;
-    __atomic_store_n(&k->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    std::memcpy(k->op, g_kg, sizeof(GpuUiKgOp) * g_kg_n);
-    k->nops = g_kg_n;
-    k->frame = xsg_frame;
-    __atomic_store_n(&k->seq, s + 2, __ATOMIC_RELEASE);
-}
-extern "C" void xsg_ui_cap_end(void) { xsg_ui_kg_end(); }
-extern "C" void xsg_ui_dmg(int key, int x, int y, int value, int type, int count) {
-    if (!xsggpu::shm) return;
-    GpuUiDmgList* l = reinterpret_cast<GpuUiDmgList*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_DMG_OFF);
-    int slot = -1;
-    for (int i = 0; i < XSG_GPU_UI_DMGS && slot < 0; ++i)
-        if (l->d[i].key == key && l->d[i].frame && xsg_frame - l->d[i].frame < 8) slot = i;
-    for (int i = 0; i < XSG_GPU_UI_DMGS && slot < 0; ++i)
-        if (!l->d[i].frame || xsg_frame - l->d[i].frame > 8) slot = i;
-    if (slot < 0) return;
-    const uint32_t s = l->seq;
-    __atomic_store_n(&l->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    GpuUiDmg& d = l->d[slot];
-    d.key = key; d.x = x; d.y = y; d.value = value; d.type = type; d.count = count;
-    d.frame = xsg_frame;
-    __atomic_store_n(&l->seq, s + 2, __ATOMIC_RELEASE);
-}
-extern "C" void xsg_ui_battle_cmd(int x, int y, int sel, int sel_cnt, int agws, const int* rows) {
-    if (!xsggpu::shm) return;
-    GpuUiBattleCmd* c =
-        reinterpret_cast<GpuUiBattleCmd*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_CMD_OFF);
-    const uint32_t s = c->seq;
-    __atomic_store_n(&c->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    c->x = x; c->y = y; c->sel = sel; c->sel_cnt = sel_cnt; c->agws = agws;
-    for (int i = 0; i < 5; ++i) {
-        GpuUiCmdRow& r = c->row[i];
-        r.label = rows[i * 5]; r.cmd = rows[i * 5 + 1]; r.enabled = rows[i * 5 + 2];
-        r.x = rows[i * 5 + 3]; r.y = rows[i * 5 + 4];
-    }
-    c->frame = xsg_frame;
-    __atomic_store_n(&c->seq, s + 2, __ATOMIC_RELEASE);
-}
-extern "C" void xsg_ui_battle_unit(int key, int x, int y, int active, int hp, int hp_max, int ep, int ep_max, int ap,
-                                   int bg, int bp, int idol) {
-    if (!xsggpu::shm) return;
-    GpuUiBattle* b = reinterpret_cast<GpuUiBattle*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_BATTLE_OFF);
-    int slot = -1;
-    for (int i = 0; i < XSG_GPU_UI_UNITS && slot < 0; ++i)
-        if (b->unit[i].key == key && b->unit[i].frame) slot = i;
-    for (int i = 0; i < XSG_GPU_UI_UNITS && slot < 0; ++i)   // a free or stale slot
-        if (!b->unit[i].frame || xsg_frame - b->unit[i].frame > 30) slot = i;
-    if (slot < 0) return;
-    const uint32_t s = b->seq;
-    __atomic_store_n(&b->seq, s + 1, __ATOMIC_RELAXED);
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    GpuUiUnit& u = b->unit[slot];
-    u.key = key; u.x = x; u.y = y; u.active = active;
-    u.hp = hp; u.hp_max = hp_max; u.ep = ep; u.ep_max = ep_max; u.ap = ap; u.bg = bg; u.bp = bp; u.idol = idol;
-    u.frame = xsg_frame;
-    __atomic_store_n(&b->seq, s + 2, __ATOMIC_RELEASE);
-}
-
-/* ---- rebuilt UI: the menus' display list (end_print.c xsg_ui_print_capture) ---------- */
-namespace {
-GpuUiKgOp g_mops[XSG_GPU_UI_MENU_OPS];
-uint32_t g_mop_n;
-uint32_t g_mop_start;    // the frame the buffer started filling
-uint32_t g_menu_last;    // the frame of the last captured flush
-uint32_t g_published_frame;
-int g_last_text_op = -1;
-uint32_t g_last_text_frame;
-int g_last_x, g_last_y, g_last_param;
-char g_mpool[XSG_GPU_UI_MENU_POOL];
-uint32_t g_mpool_n;
-}  // namespace
-
-extern "C" int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b) {
-    if (g_mop_n && xsg_frame - g_mop_start > 2) g_mop_n = 0, g_mpool_n = 0;   // a stale partial frame
-    if (!g_mop_n) g_mop_start = xsg_frame;
-    if (g_mop_n >= XSG_GPU_UI_MENU_OPS) return -1;
-    GpuUiKgOp& o = g_mops[g_mop_n];
-    std::memset(&o, 0, sizeof o);
-    o.type = type; o.x = x; o.y = y; o.dw = int16_t(w); o.dh = int16_t(h);
-    o.a = z; o.b = b; o.rgba = rgba;
-    return int(g_mop_n++);
-}
-extern "C" void xsg_ui_mop_art(int op, unsigned tex0_lo, unsigned tex0_hi, int u, int v, int tw, int th, unsigned texset) {
-    if (op < 0) return;
-    GpuUiKgOp& o = g_mops[op];
-    o.tex0_lo = tex0_lo; o.tex0_hi = tex0_hi;
-    o.u = int16_t(u); o.v = int16_t(v); o.w = int16_t(tw); o.h = int16_t(th);
-    o.b = int32_t(texset);
-}
-/* The last op is an inline text icon (e_message.c msg_spr[slot]): text[0] = 1, text[1] = slot. */
-extern "C" void xsg_ui_mop_icon(int slot) {
-    if (!g_mop_n) return;
-    GpuUiKgOp& o = g_mops[g_mop_n - 1];
-    o.text[0] = 1;
-    o.text[1] = char(slot);
-}
-/* ART: text[2] = 1 + uv table, text[3] = entry (end_print.c uv_clut). */
-extern "C" void xsg_ui_mop_uvid(int op, int uvIndex) {
-    if (op < 0) return;
-    g_mops[op].text[2] = char(1 + ((uvIndex >> 8) & 0x7f));
-    g_mops[op].text[3] = char(uvIndex & 0xff);
-}
-extern "C" void xsg_ui_mop_uv(int op, int u, int v) {
-    if (op < 0) return;
-    g_mops[op].u = int16_t(u);
-    g_mops[op].v = int16_t(v);
-}
-extern "C" void xsg_ui_mop_text(int op, const char* text, int len) {
-    if (op < 0 || len < 0) return;
-    if (g_mpool_n + uint32_t(len) + 1 > XSG_GPU_UI_MENU_POOL) len = 0;
-    GpuUiKgOp& o = g_mops[op];
-    if (o.type != GPU_KG_TEXT) o.w = int16_t(o.b);   // TAG: keep the right-aligned flag
-    o.b = int32_t(g_mpool_n);
-    o.u = int16_t(len);
-    std::memcpy(g_mpool + g_mpool_n, text, size_t(len));
-    g_mpool[g_mpool_n + uint32_t(len)] = 0;
-    g_mpool_n += uint32_t(len) + 1;
-}
-/* xglFontPrint (any caller): the stream's length by the font engine's code sizes (arguments
-   may hold zero bytes), then the same capture as the menu text. */
-extern "C" int xsg_ui_menu_text(int x, int y, int param, const unsigned char* text, int len);
-extern "C" unsigned char xglFontGetSPcodeSize(unsigned char code, unsigned char* text);
-extern "C" int xglFontGetStringWidth(const char* text);
-extern "C" int xsg_ui_font_text(int x, int y, int color, const char* text) {
-    if (!xsg_ui_rebuilt() || !text) return 0;
-    const unsigned char* t = reinterpret_cast<const unsigned char*>(text);
-    int i = 0;
-    while (t[i] && i < 4096) {
-        if (t[i] < 0x20) i += 1 + std::max(0, int(xglFontGetSPcodeSize(t[i], const_cast<unsigned char*>(t + i))));
-        else i += t[i] >= 0x80 ? 2 : 1;
-    }
-    g_last_text_op = -1;
-    g_last_text_frame = xsg_frame;
-    g_last_x = x; g_last_y = y; g_last_param = color;
-    const int r = xsg_ui_menu_text(x, y, color, t, i);
-    // the game's own width for the string (the font engine's metrics: its scale, monospace or
-    // proportional), so xsg-gpu can match the original proportions
-    
-    if (r && g_last_text_op >= 0) g_mops[g_last_text_op].dw = int16_t(std::min(2047, xglFontGetStringWidth(text)));
-    return r || i == 0;
-}
-/* xglFontPrintDirect after an xglFontPrint (subtitles: a style prefix, then the line): the text
-   joins that record.  Without one captured this frame it goes to the GS as before. */
-extern "C" int xsg_ui_font_append(const char* text) {
-    if (!xsg_ui_rebuilt() || !text || g_last_text_frame != xsg_frame) return 0;
-    // the prefix's record (style codes only) is replaced by one at its position with the text
-    if (g_last_text_op >= 0 && g_last_text_op < int(g_mop_n) && g_mops[g_last_text_op].type == GPU_KG_TEXT)
-        g_mops[g_last_text_op].type = 0;
-    const unsigned char* t = reinterpret_cast<const unsigned char*>(text);
-    int i = 0;
-    while (t[i] && i < 4096) {
-        if (t[i] < 0x20) i += 1 + std::max(0, int(xglFontGetSPcodeSize(t[i], const_cast<unsigned char*>(t + i))));
-        else i += t[i] >= 0x80 ? 2 : 1;
-    }
-    xsg_ui_menu_text(g_last_x, g_last_y, g_last_param, t, i);
-    return 1;
-}
-
-/* The title screen draws its choices from baked text images; the rebuilt UI gets the state.
-   Its frame has no font flush, so it is published here. */
-extern "C" void xsg_ui_menu_end(void);
-extern "C" void xsg_ui_title(int sel, int hdd, int fade) {
-    g_mop_n = 0;
-    g_mpool_n = 0;
-    const int op = xsg_ui_mop(GPU_KG_TITLE, 0, 0, 0, 0, 0xffffff, uint32_t(fade), hdd);
-    if (op >= 0) g_mops[op].a = sel;
-    xsg_ui_menu_end();
-}
-
-/* The end of the frame's font flush: publish whatever was captured (possibly nothing). */
-extern "C" void xsg_ui_menu_end(void);
-/* The screen fade (xgl_render.c xglRenderGlobalFade), for the rebuilt UI to fade with the picture. */
-extern "C" void xsg_ui_fade(unsigned rgba) {
-    if (!xsggpu::shm) return;
-    GpuUiMenuList* m = reinterpret_cast<GpuUiMenuList*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_MENU_OFF);
-    __atomic_store_n(&m->fade, rgba, __ATOMIC_RELAXED);
-    __atomic_store_n(&m->fade_frame, xsg_frame, __ATOMIC_RELEASE);
-}
-
-/* A fade drawn on top this frame (nml_model_set.c fade_render, after xglRenderGlobalFade's own):
-   the strongest one is the one the rebuilt UI fades with. */
-extern "C" void xsg_ui_fade_add(unsigned rgba) {
-    if (!xsggpu::shm) return;
-    GpuUiMenuList* m = reinterpret_cast<GpuUiMenuList*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_MENU_OFF);
-    if ((rgba >> 24) > (m->fade >> 24)) __atomic_store_n(&m->fade, rgba, __ATOMIC_RELEASE);
-}
-
-static bool g_hold;
-/* A wait that draws nothing while the picture stays frozen (the cutscene and movie pauses): the
-   text captured before it stays published until the wait ends. */
-extern "C" void xsg_ui_hold(int on) { g_hold = on != 0; }
-extern "C" void xsg_ui_frame_end(void) {
-    // an empty flush does not replace a list published earlier in the same frame (the title)
-    if (g_hold && !g_mop_n) {   // keep the held list fresh (xsg-gpu drops lists older than a few frames)
-        if (xsggpu::shm) {
-            GpuUiMenuList* m = reinterpret_cast<GpuUiMenuList*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_MENU_OFF);
-            const uint32_t s = m->seq;
-            __atomic_store_n(&m->seq, s + 1, __ATOMIC_RELAXED);
-            __atomic_thread_fence(__ATOMIC_RELEASE);
-            m->frame = xsg_frame;
-            __atomic_store_n(&m->seq, s + 2, __ATOMIC_RELEASE);
-        }
-        return;
-    }
-    if (xsg_ui_rebuilt() && (g_mop_n || g_published_frame != xsg_frame)) xsg_ui_menu_end();
-}
-extern "C" void xsg_ui_menu_end(void) {
-    if (xsggpu::shm) {
-        GpuUiMenuList* m = reinterpret_cast<GpuUiMenuList*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_UI_MENU_OFF);
-        const uint32_t s = m->seq;
-        __atomic_store_n(&m->seq, s + 1, __ATOMIC_RELAXED);
-        __atomic_thread_fence(__ATOMIC_RELEASE);
-        std::memcpy(m->op, g_mops, sizeof(GpuUiKgOp) * g_mop_n);
-        std::memcpy(m->pool, g_mpool, g_mpool_n);
-        m->nops = g_mop_n;
-        m->pool_used = g_mpool_n;
-        m->frame = xsg_frame;
-        __atomic_store_n(&m->seq, s + 2, __ATOMIC_RELEASE);
-    }
-    if (g_mop_n) g_published_frame = xsg_frame;
-    g_mop_n = 0;
-    g_mpool_n = 0;
-    g_menu_last = xsg_frame;
-}
-
-/* The pause card (game_pause_disp.c): published here when no font flush publishes the frame's list
-   (a paused cutscene stops flushing; the card then aged out after a frame). */
-extern "C" void xsg_ui_pause_keepalive(void) {
-    if (xsg_frame - g_menu_last > 2) xsg_ui_menu_end();
-}
-
-/* eMessageDrawType01's stream for one message box: in a captured menu (a list flushed in
-   the last frames), normalised for xsg-gpu and kept from the GS.  Normal form: text (ASCII
-   and EUC pairs), '\n', 0x01 r g b (colour). */
-extern "C" unsigned char xglFontGetSPcodeSize(unsigned char code, unsigned char* text);
-extern "C" int xsg_ui_rebuilt(void);
-extern "C" int xsg_ui_menu_text(int x, int y, int param, const unsigned char* text, int len) {
-    if (!xsg_ui_rebuilt() || len <= 0) return 0;
-    char out[1024];
-    int n = 0;
-    // inline icons: "19 00 c0 c1 19 ctl" placeholders, msg_spr slots in order, ending at msg_spr_count
-    extern int msg_spr_count;
-    int icons = 0;
-    for (int i = 0; i + 5 < len; ++i)
-        if (text[i] == 0x19 && text[i + 1] == 0 && text[i + 4] == 0x19) icons++, i += 5;
-    int slot = msg_spr_count - icons;
-    // the font engine's wrap width persists across prints (a style-only print sets it, later ones
-    // inherit it; 0x0B resets it): follow it, and start each string with the width in effect
-    static int s_wrap;
-    {
-        int scan = s_wrap;
-        for (int i = 0; i < len;) {
-            const unsigned char c = text[i];
-            if (c >= 0x80) { i += 2; continue; }
-            if (c >= 0x20) { i++; continue; }
-            if (c == 0x0b) scan = 0;
-            if (c == 0x15 && i + 4 < len && text[i + 1] == 3 && text[i + 2] == 3) scan = (text[i + 3] << 8) | text[i + 4];
-            i += 1 + std::max(0, int(xglFontGetSPcodeSize(c, const_cast<unsigned char*>(text + i))));
-        }
-        if (s_wrap > 0 && !(len > 0 && text[0] == 0x0b)) {
-            out[n++] = 6;
-            out[n++] = char((s_wrap >> 7) | 0x80);
-            out[n++] = char((s_wrap & 0x7f) | 0x80);
-        }
-        s_wrap = scan;
-    }
-    for (int i = 0; i < len && n < int(sizeof out) - 8;) {
-        const unsigned char c = text[i];
-        if (c == 0x19 && i + 5 < len && text[i + 1] == 0 && text[i + 4] == 0x19) {
-            out[n++] = 2;
-            out[n++] = char(1 + std::max(0, slot++));   // never 0 (the pool is NUL-terminated)
-            i += 6;
-            continue;
-        }
-        if (c >= 0x80) {
-            out[n++] = char(c);
-            if (i + 1 < len) out[n++] = char(text[i + 1]);
-            i += 2;
-        } else if (c >= 0x20) {
-            out[n++] = char(c);
-            i++;
-        } else {
-            const int args = xglFontGetSPcodeSize(c, const_cast<unsigned char*>(text + i));
-            if (c >= 1 && c <= 5 && i + 1 < len) {   // set x / y: 0x04 / 0x05 + an offset from the origin (+0x4000)
-                const int v = ((c << 8) | text[i + 1]) - (c <= 3 ? 0x100 : 0x400);
-                const int d = (c <= 3 ? v - x : v - y) + 0x4000;
-                out[n++] = char(c <= 3 ? 4 : 5);
-                out[n++] = char((d >> 7) | 0x80);
-                out[n++] = char((d & 0x7f) | 0x80);
-            } else if (c == 0x15 && i + 4 < len && text[i + 1] == 3 && text[i + 2] == 3) {   // wrap width (px)
-                const int w = (text[i + 3] << 8) | text[i + 4];
-                out[n++] = 6;
-                out[n++] = char((w >> 7) | 0x80);
-                out[n++] = char((w & 0x7f) | 0x80);
-            } else if (c == 0x0a) out[n++] = '\n';
-            else if (c == 0x09) out[n++] = '\t';
-            else if (c == 0x0c && i + 3 < len) {
-                out[n++] = 1;
-                out[n++] = char(text[i + 1] | 1); out[n++] = char(text[i + 2] | 1); out[n++] = char(text[i + 3] | 1);
-            }
-            i += 1 + (args < 0 ? 0 : args);
-        }
-    }
-    const int op = xsg_ui_mop(GPU_KG_TEXT, x, y, 0, 0, param & 0xffffff, 0x80808080u, 0);
-    xsg_ui_mop_text(op, out, n);
-    g_last_text_op = op;
-    return 1;
-}
-
-/* xsg-gpu keeps the GS-memory mirror the menu art is snapshotted from: with the native
-   renderer on, and for the rebuilt UI with it off (xsg_gpu.cpp xsgnative::Track).  The
-   fallback (texture-set uploads) was wrong for battle art: portraits and the turn panel showed
-   noise with native = 0 (#4). */
-extern "C" int xsg_native_on(void);
-extern "C" int xsg_ui_mirror_on(void) {
-    if (xsg_native_on()) return 1;
-    const char* ui = xsg_cfg("display.ui");
-    return ui && !std::strcmp(ui, "rebuilt") && xsggpu::shm != nullptr;
-}
-
-/* A texture directory (xtx: +8 count, +0xC first entry; entries {DBW << 16 | RRW, RRH,
-   VRAM word offset from 0xF0000, qwords, data offset}, uploaded as PSMCT32): its key, sent
-   to xsg-gpu when its content (sampled) is new. */
-extern "C" unsigned xsg_ui_texset(const void* directory) {
-    if (!directory || !xsggpu::shm) return 0;
-    const uint8_t* d = static_cast<const uint8_t*>(directory);
-    int32_t n, first;
-    std::memcpy(&n, d + 8, 4);
-    std::memcpy(&first, d + 12, 4);
-    if (n <= 0 || n > 64 || first <= 0 || first > 4096) return 0;
-    struct E { uint32_t pos, size; int32_t addr, count, offset; };
-    const E* e = reinterpret_cast<const E*>(d + first);
-    uint64_t h = 1469598103934665603ull;
-    size_t words = 0;
-    for (int i = 0; i < n; ++i) {
-        const uint32_t w = e[i].pos & 0xffff, hh = e[i].size;
-        const size_t nw = size_t(w) * hh;
-        const uint32_t* px = reinterpret_cast<const uint32_t*>(d + e[i].offset);
-        // the data may start with its own GIF IMAGE tag
-        if (uint32_t(e[i].count) == nw / 4 + 1) px += 4;
-        // every word: the game patches palettes inside the loaded texture (portraits)
-        const uint64_t* q = reinterpret_cast<const uint64_t*>(px);
-        for (size_t k = 0; k < nw / 2; ++k) h = (h ^ q[k]) * 1099511628211ull;
-        h = (h ^ (uint64_t(e[i].addr) << 20 ^ e[i].pos)) * 1099511628211ull;
-        words += nw;
-    }
-    const unsigned key = unsigned(h ^ (h >> 32)) | 1u;
-    static unsigned sent[8];
-    for (unsigned k : sent)
-        if (k == key) return key;
-    static int next;
-    sent[next++ & 7] = key;
-    std::vector<uint8_t> buf(sizeof(GpuUiTexEntry) * size_t(n) + words * 4);
-    GpuUiTexEntry* te = reinterpret_cast<GpuUiTexEntry*>(buf.data());
-    uint8_t* out = buf.data() + sizeof(GpuUiTexEntry) * size_t(n);
-    for (int i = 0; i < n; ++i) {
-        const uint32_t w = e[i].pos & 0xffff, hh = e[i].size;
-        const size_t nw = size_t(w) * hh;
-        const uint32_t* px = reinterpret_cast<const uint32_t*>(d + e[i].offset);
-        if (uint32_t(e[i].count) == nw / 4 + 1) px += 4;
-        te[i] = {uint32_t(e[i].addr + 0xF0000) >> 6, e[i].pos >> 16, w, hh, uint32_t(nw)};
-        std::memcpy(out, px, nw * 4);
-        out += nw * 4;
-    }
-    xsggpu::Send(GPU_MSG_UI_TEX, key, uint32_t(n), buf.data(), uint32_t(buf.size()));
-    xsg_logf("[ui] texture set %08x: %d uploads, %zu KB\n", key, n, words * 4 / 1024);
-    return key;
-}
-
-/* A whole picture for the rebuilt UI (the title screen's): sent once, upscaled by xsg-gpu. */
+/* A whole picture (the title screen's): sent once, upscaled by xsg-gpu. */
 extern "C" void xsg_ui_image(int id, const void* rgba, int w, int h) {
     if (!xsggpu::shm || !rgba || w <= 0 || h <= 0) return;
     xsggpu::Send(GPU_MSG_UI_IMAGE, uint32_t(id), uint32_t(w) | uint32_t(h) << 16, rgba, uint32_t(w * h * 4));
@@ -1120,11 +765,9 @@ extern "C" void xsg_ui_open_settings(void) {
     __atomic_add_fetch(&p->open_req, 1u, __ATOMIC_RELEASE);
 }
 
-/* The port's settings menu is open (the title keeps its idle timer from running out meanwhile). */
-extern "C" int xsg_ui_settings_open(void) {
-    if (!xsggpu::shm) return 0;
-    const GpuSettings* p = reinterpret_cast<const GpuSettings*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_SETTINGS_OFF);
-    return __atomic_load_n(&p->menu_open, __ATOMIC_ACQUIRE) != 0;
+/* The title's Quit: as closing the window. */
+extern "C" void xsg_ui_quit(void) {
+    if (xsggpu::shm) __atomic_add_fetch(&SettingsBlock()->quit_req, 1u, __ATOMIC_RELEASE);
 }
 
 /* Audio ring (gpu_ipc.h GpuAudio): the sound driver's output when xsg-gpu plays the audio

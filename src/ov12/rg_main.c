@@ -5,8 +5,28 @@
 #include "shared.h"
 #include "rg_main.h"
 
+#ifdef PORT_HOST
+#include "port/runtime/hud_shared.h"
+#include "port/runtime/xsg_mouse.h"
+struct RgBattleMgr;
+extern int xsg_ui_modern(void), xsg_pm_title_asked(void), xsg_rg_players;
+extern void xsg_ui_open_settings(void);
+extern struct RgStatus *xsg_rg_robot(struct RgBattleMgr *battle, int player);
+extern float xsg_rg_time_left(struct RgBattleMgr *battle);
+extern void xsg_rg_fight(struct RgStatus *a, struct RgStatus *b, const int wins[2], int won, int players, float time, int stage, int hard);
+extern void xsg_rg_fight_end(int paused, int pause_sel);
+extern int XrgPadIsUp(void), XrgPadIsDown(void), XrgPadIsMaru(void), XrgPadIsBatu(void), XrgPadIsStart(void);
+extern void XrgPadSetID(int pad);
+extern void XrgSoundSystemCursor(void), XrgSoundSystemOk(void), XrgSoundSystemCancel(void);
+static int xsgLeft;                         /* the player has left the fight, by the pause menu */
+#endif
+
 static int _IsEndOfMode(void)
 {
+#ifdef PORT_HOST
+    if (xsgLeft || xsg_pm_title_asked())         /* ... or the game, by the system screen */
+        return 1;
+#endif
     int result;
     u16 pause;   /* PadData[0].prefix.half_2a bit 0x800: this function's debug-shortcut gate */
     u16 buttons; /* PadData[0].prefix.half_28 bit 0x100: the button bit it reports */
@@ -696,6 +716,40 @@ static inline void _dispInitHelper7(RgAnnounce *ann, unsigned int kind)
     RgAnnounceDispInit(ann, kind);
 }
 
+#ifdef PORT_HOST
+/* START goes on from the results; on a PC the confirm button too */
+static int xsgGoesOn(void) { return XrgPadIsStart() != 0 || (xsg_ui_modern() && XrgPadIsMaru() != 0); }
+#define XrgPadIsStart() xsgGoesOn()
+
+/* The pause menu; 1: back to the fight */
+static int xsgPauseSel;
+static int xsgPause(void)
+{
+    int sel = xsg_mouse_ui_pick(XSG_UI_RG, HUD_RG_PAUSE_ROWS, xsgPauseSel, 0);
+
+    XrgPadSetID(2);
+    if (XrgPadIsUp() != 0)
+        sel = sel > 0 ? sel - 1 : HUD_RG_PAUSE_ROWS - 1;
+    if (XrgPadIsDown() != 0)
+        sel = sel < HUD_RG_PAUSE_ROWS - 1 ? sel + 1 : 0;
+    if (sel != xsgPauseSel && (XrgPadIsUp() != 0 || XrgPadIsDown() != 0))
+        XrgSoundSystemCursor();
+    xsgPauseSel = sel;
+    if (XrgPadIsBatu() != 0) {
+        XrgSoundSystemCancel();
+        return 1;
+    }
+    if (XrgPadIsMaru() == 0)
+        return 0;
+    XrgSoundSystemOk();
+    if (sel == HUD_RG_PAUSE_SETTINGS)
+        xsg_ui_open_settings();
+    if (sel == HUD_RG_PAUSE_LEAVE)
+        xsgLeft = 1;
+    return sel == HUD_RG_PAUSE_RESUME;
+}
+#endif
+
 static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info, int difficulty)
 {
     int sp0;
@@ -758,6 +812,9 @@ static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info,
             temp_2_3 = _DoAnyOnePausing(temp_21);
             sp8 = temp_2_3;
             var_17 = (temp_2_3 >= 0) ? 4U : var_17;
+#ifdef PORT_HOST
+            xsgPauseSel = 0;
+#endif
             if (var_22 != 0) {
                 RgBattleMgrActivateTimer(battle, 0);
                 var_f21 = 3.0f;
@@ -866,6 +923,10 @@ static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info,
         case 4:
             sp0 = 0;
             var_17 = (_IsEndOfPause(sp8) != 0) ? 3U : var_17;
+#ifdef PORT_HOST
+            if (var_17 == 4 && xsg_ui_modern() && xsgPause())
+                var_17 = 3;
+#endif
             break;
         }
         if (sp0 != 0) {
@@ -879,6 +940,17 @@ static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info,
         } else {
             sp4 = 1;
         }
+#ifdef PORT_HOST
+        if (xsg_ui_modern()) {
+            const int two = RgBattleMgrGetMode(battle) != 1;
+            xsg_rg_fight(xsg_rg_robot(battle, 0), xsg_rg_robot(battle, 1), info->playerResult, var_17 == 5 ? var_22 & 3 : 0,
+                         two ? 2 : 1, xsg_rg_time_left(battle), info->stage, difficulty);
+            RgAnnounceDisp(temp_19);
+            xsg_rg_fight_end(var_17 == 4, xsgPauseSel);
+            _EndOfFrame();
+            continue;
+        }
+#endif
         RgAnnounceDisp(temp_19);
         if (var_17 == 4) {
             _DispPause();
@@ -944,6 +1016,9 @@ static void _VsCpuGame(int difficulty)
 
     InitRgBattleInit(&init);
     _LoadBattleData();
+#ifdef PORT_HOST
+    xsg_rg_players = 1;
+#endif
     if (difficulty != 0) {
         RgWarn(D_00A516A8, D_00A51450, 1039);
     }
@@ -1017,6 +1092,9 @@ static void _2PGame(void)
 
     InitRgBattleInit(&init);
     _LoadBattleData();
+#ifdef PORT_HOST
+    xsg_rg_players = 2;
+#endif
     result[0] = 0;
     result[1] = 0;
     do {
@@ -1025,6 +1103,10 @@ static void _2PGame(void)
             break;
         }
         result[1] = _SelectOneChar(&init, 1);
+#ifdef PORT_HOST
+        if (_IsEndOfMode())
+            break;
+#endif
     } while (result[1] != 1);
     _GetStageData(4, &init);
     init.stageKind = 3;
@@ -1112,6 +1194,9 @@ void RobotGameMain(void)
     while (running) {
         int selection;
 
+#ifdef PORT_HOST
+        xsgLeft = 0;
+#endif
         XrgSystemInit();
         XrgSoundSystemPlayBGM(3);
         _InitDataBase();

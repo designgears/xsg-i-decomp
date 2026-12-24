@@ -86,7 +86,7 @@ extern void GamePauseDispBG(void);
 
 extern void GamePauseDispEvent(void);
 #ifdef PORT_HOST
-extern void xsg_ui_hold(int on);
+extern void xsg_hud_hold(int on);
 #endif
 
 extern void PartyTimePauseStart(void);
@@ -362,8 +362,18 @@ void GameMpeg2Play(char *name, int mode)
                         if (time >= 0 && mpeg.frame >= time) {
                             text = (char *)(cursor + 2);
                         }
+#ifdef PORT_HOST
+                        extern int xsg_ui_modern(void);
+                        extern void xsg_hud_movie_caption(const char *line);
+                        if (xsg_ui_modern()) {
+                            xsg_hud_movie_caption(text);
+                        } else {
+#endif
                         xglFontPrint(64, 317, 0xFFFFFF, D_004C0290);
                         xglFontPrintDirect(text);
+#ifdef PORT_HOST
+                        }
+#endif
                     }
                     if (status < 0) {
                         xglRenderCopyDisp2Draw();
@@ -374,7 +384,7 @@ void GameMpeg2Play(char *name, int mode)
                         }
                         PartyTimePauseStart();
 #ifdef PORT_HOST
-                        xsg_ui_hold(1);   /* rebuilt UI: keep the overlay captured above through the wait */
+                        xsg_hud_hold(1);   /* the modern UI: what is on the screen stays through the wait */
 #endif
                         for (;;) {
                             if (PadData.half_2a & PAD_BUTTON_SKIP) {
@@ -388,7 +398,7 @@ void GameMpeg2Play(char *name, int mode)
                             xglSleep();
                         }
                         #ifdef PORT_HOST
-                        xsg_ui_hold(0);
+                        xsg_hud_hold(0);
 #endif
                         PartyTimePauseEnd();
                         break;
@@ -416,6 +426,10 @@ void GameMpeg2Play(char *name, int mode)
                         }
                         xglSoundEffectNormalDirect(4);
                         sRender.scene_disabled = 1;
+#ifdef PORT_HOST
+                        extern void xsg_sound_pause(int on);
+                        xsg_sound_pause(1);   /* the movie's sound stands still with it (port/runtime/iop_sound.c) */
+#endif
                         xglRenderCopyDisp2Draw();
                         GamePauseDispEvent();
                         xglSleep();
@@ -423,7 +437,7 @@ void GameMpeg2Play(char *name, int mode)
                         xglSleep();
                         PartyTimePauseStart();
 #ifdef PORT_HOST
-                        xsg_ui_hold(1);   /* rebuilt UI: keep the overlay captured above through the wait */
+                        xsg_hud_hold(1);   /* the modern UI: what is on the screen stays through the wait */
 #endif
                         for (;;) {
                             pad = PadData.half_2a;
@@ -441,7 +455,8 @@ void GameMpeg2Play(char *name, int mode)
                         }
 finish_movie_pause:
                         #ifdef PORT_HOST
-                        xsg_ui_hold(0);
+                        xsg_hud_hold(0);
+                        xsg_sound_pause(0);
 #endif
                         PartyTimePauseEnd();
                         xglSoundEffectNormalDirect(4);
@@ -451,7 +466,9 @@ finish_movie_pause:
                             GameLoopState.input_delay = 64;
                             break;
                         }
+#ifndef PORT_HOST
                         xglSoundStreamMute();
+#endif
                     }
                     xglSleep();
                 }

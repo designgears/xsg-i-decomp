@@ -93,6 +93,9 @@ static void movie_close(void)
     M.dec = NULL;
 }
 
+/* iop_sound.c: a stream started now is a movie's sound */
+int xsg_mpeg_playing(void) { return M.dec != NULL; }
+
 /* One nodata round: the game programs D4 with the next slice of its ring. */
 static void feed_once(void)
 {
@@ -124,8 +127,10 @@ static void feed_once(void)
     size_t n = qwc * 16;
     for (size_t i = 0; i < n; i++) { /* sequence_end_code: the game feeds nothing after it */
         M.sc = M.sc << 8 | src[i];
-        if (M.sc == 0x000001b7u)
+        if (M.sc == 0x000001b7u) {
             M.ended = 1;
+            n = i + 1;               /* the rest is left over from before: it came out as one more, broken picture */
+        }
     }
     mpeg2dec_push(M.dec, src, n);
     M.bytes_in += n;
@@ -234,7 +239,10 @@ int sceMpegIsEnd(sceMpeg *mp)
 }
 
 /* Demux whole PSS packets (MPEG-2 program stream); stop before a packet that
- * is cut off or that a callback refuses (its ring is full). */
+ * is cut off or that a callback refuses (its ring is full).  The game reads on
+ * past a movie's end, into whatever lies behind it on the disc: sound is only
+ * what has the movies' sub-header (FF Ax and two bytes), which audioCallback
+ * takes off without looking (behind 2007B.PSS a "packet" of one byte). */
 int sceMpegDemuxPss(sceMpeg *mp, unsigned char *buf, int size)
 {
     int i = 0;
@@ -270,7 +278,7 @@ int sceMpegDemuxPss(sceMpeg *mp, unsigned char *buf, int size)
         int type = code >= 0xe0 && code <= 0xef ? 0 : code == 0xbd ? 3 : -1;
         if (type >= 0 && M.str_cb[type]) {
             int h = 9 + p[8];
-            if (h <= len) {
+            if (h <= len && (type != 3 || (len - h >= 4 && p[h] == 0xff && (p[h + 1] & 0xf0) == 0xa0))) {
                 cb_str d = {type, mp, p + h, (unsigned)(len - h), 0, 0};
                 if (!M.str_cb[type](mp, &d, M.str_arg[type]))
                     break;

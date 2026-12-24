@@ -353,9 +353,9 @@ void xglFontPrint(int x, int y, int color, const char *text)
 {
     if (*(unsigned short *)D_00881188 & 1 & 0xFFFF) {
 #ifdef PORT_HOST
-        {   /* rebuilt UI: the text goes to xsg-gpu (gpu_client.cpp xsg_ui_font_text) */
-            extern int xsg_ui_font_text(int x, int y, int color, const char *text);
-            if (xsg_ui_font_text(x, y, color, text))
+        {   /* the modern UI: the text goes to xsg-gpu (port/runtime/hud.c) */
+            extern int xsg_hud_print(int x, int y, const char *text);
+            if (xsg_hud_print(x, y, text))
                 return;
         }
 #endif
@@ -378,9 +378,9 @@ void xglFontPrintDirectOT(int ot, const char *text)
 {
     if (*(unsigned short *)D_00881188 & 1 & 0xFFFF) {
 #ifdef PORT_HOST
-        {   /* rebuilt UI: appended to the last captured xglFontPrint (its position) */
-            extern int xsg_ui_font_append(const char *text);
-            if (xsg_ui_font_append(text))
+        {   /* the modern UI: it goes on from the last xglFontPrint */
+            extern int xsg_hud_print_more(const char *text);
+            if (xsg_hud_print_more(text))
                 return;
         }
 #endif
@@ -1698,9 +1698,9 @@ void xglFontFlush(void)
     sceVif1PkCloseDirectHLCode(cursor->packet);
     buffer_reset();
 #ifdef PORT_HOST
-    {   /* rebuilt UI: this frame's captured list (print list, text) goes to xsg-gpu */
-        extern void xsg_ui_frame_end(void);
-        xsg_ui_frame_end();
+    {   /* the modern UI: this frame's text goes to xsg-gpu */
+        extern void xsg_hud_print_end(void);
+        xsg_hud_print_end();
     }
 #endif
 }

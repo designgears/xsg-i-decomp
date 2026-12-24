@@ -1,5 +1,6 @@
 /*
- * [debug] agent = PATH: a lockstep controller on a Unix socket, for automated play
+ * [debug] agent = PATH: a lockstep controller on a Unix socket (Windows: agent = PORT, a TCP
+ * port on 127.0.0.1), for automated play
  * (port/tools/agent/).  The game listens on PATH; once a controller connects, every pad read
  * of port 0 (once a game frame) sends a header and waits for the controller's commands:
  *
@@ -9,6 +10,10 @@
  *     w ADDR HEX       write the bytes HEX at ADDR                            -> "k\n" or "e\n"
  *     g MASK LX LY RX RY N   the pad for the next N pad reads (MASK: SCE_PAD bits, hex;
  *                      sticks 0..255, 128 centre); the game runs on (no reply)
+ *     s PATH           a PNG of the finished picture (the HUD and the menu included) at the
+ *                      next vsync, by xsg-gpu; written to PATH.part, then renamed       -> "k\n"
+ *     u NAME           a button of the native menu's UI (pcui.cpp PreviewPress: ok, back, up,
+ *                      next, page=3, mouse=X/Y, click, ...)                            -> "k\n"
  *     q                disconnect (the game runs on with the live pad)
  *
  * Addresses are this process's: the game is a non-PIE 32-bit executable whose PS2 memory is
@@ -18,7 +23,27 @@
  * and the scripted one.
  */
 #ifdef _WIN32
-int xsg_agent_pad(unsigned *mask, unsigned char st[4]) { (void)mask; (void)st; return 0; }
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define AGENT_CLOSE(s) closesocket(s)
+#define AGENT_INTR() (WSAGetLastError() == WSAEINTR)
+#define AGENT_SEND_FLAGS 0
+/* through the kernel, so a bad address answers "e" instead of faulting */
+static int agent_read(unsigned long at, void *to, unsigned long n)
+{
+    SIZE_T k = 0;
+    return ReadProcessMemory(GetCurrentProcess(), (const void *)(uintptr_t)at, to, n, &k) && k == n;
+}
+static int agent_write(unsigned long at, const void *from, unsigned long n)
+{
+    SIZE_T k = 0;
+    return WriteProcessMemory(GetCurrentProcess(), (void *)(uintptr_t)at, from, n, &k) && k == n;
+}
 #else
 #define _GNU_SOURCE
 #include <errno.h>
@@ -30,11 +55,27 @@ int xsg_agent_pad(unsigned *mask, unsigned char st[4]) { (void)mask; (void)st; r
 #include <sys/uio.h>
 #include <sys/un.h>
 #include <unistd.h>
+#define AGENT_CLOSE(s) close(s)
+#define AGENT_INTR() (errno == EINTR)
+#define AGENT_SEND_FLAGS MSG_NOSIGNAL
+static int agent_read(unsigned long at, void *to, unsigned long n)
+{
+    struct iovec l = {to, n}, r = {(void *)(uintptr_t)at, n};
+    return process_vm_readv(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n;
+}
+static int agent_write(unsigned long at, const void *from, unsigned long n)
+{
+    struct iovec l = {(void *)from, n}, r = {(void *)(uintptr_t)at, n};
+    return process_vm_writev(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n;
+}
+#endif
 
 #include "xsg_rt.h"
 #include "xsg_settings.h"
 
 extern char xsg_room_scene[16];
+extern void xsg_gpu_ui_shot(const char *path);   /* gpu_client.cpp */
+extern void xsg_gpu_ui_press(const char *what);
 extern const char *xsg_room_map;
 
 static int lfd = -1, cfd = -1, tried;
@@ -46,7 +87,7 @@ static int rlen;
 static void agent_drop(void)
 {
     if (cfd >= 0) {
-        close(cfd);
+        AGENT_CLOSE(cfd);
         xsg_logf("[agent] controller gone\n");
     }
     cfd = -1;
@@ -56,9 +97,9 @@ static void agent_drop(void)
 static int send_all(const char *s, size_t n)
 {
     while (n) {
-        ssize_t k = send(cfd, s, n, MSG_NOSIGNAL);
+        int k = (int)send(cfd, s, (int)n, AGENT_SEND_FLAGS);
         if (k <= 0) {
-            if (k < 0 && errno == EINTR)
+            if (k < 0 && AGENT_INTR())
                 continue;
             agent_drop();
             return -1;
@@ -87,9 +128,9 @@ static char *read_line(void)
             agent_drop();
             return NULL;
         }
-        ssize_t k = recv(cfd, rbuf + rlen, sizeof rbuf - (size_t)rlen, 0);
+        int k = (int)recv(cfd, rbuf + rlen, (int)(sizeof rbuf - (size_t)rlen), 0);
         if (k <= 0) {
-            if (k < 0 && errno == EINTR)
+            if (k < 0 && AGENT_INTR())
                 continue;
             agent_drop();
             return NULL;
@@ -117,8 +158,7 @@ static void do_peek(const char *s)
         send_all("e\n", 2);
         return;
     }
-    struct iovec l = {buf, n}, r = {(void *)(uintptr_t)addr, n};
-    if (process_vm_readv(getpid(), &l, 1, &r, 1, 0) != (ssize_t)n) {
+    if (!agent_read(addr, buf, n)) {
         send_all("e\n", 2);
         return;
     }
@@ -145,8 +185,7 @@ static void do_poke(const char *s)
         buf[n++] = (unsigned char)(hexval(e[0]) << 4 | hexval(e[1]));
         e += 2;
     }
-    struct iovec l = {buf, n}, r = {(void *)(uintptr_t)addr, n};
-    if (!n || process_vm_writev(getpid(), &l, 1, &r, 1, 0) != (ssize_t)n)
+    if (!n || !agent_write(addr, buf, (unsigned long)n))
         send_all("e\n", 2);
     else
         send_all("k\n", 2);
@@ -158,6 +197,28 @@ static void agent_listen(void)
     const char *path = xsg_cfg("debug.agent");
     if (!path || !*path)
         return;
+#ifdef _WIN32
+    WSADATA wsa;
+    struct sockaddr_in a;
+    u_long nb = 1;
+    int one = 1;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa))
+        return;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_port = htons((u_short)atoi(path));
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   /* never off this machine */
+    lfd = (int)socket(AF_INET, SOCK_STREAM, 0);
+    if (lfd >= 0)
+        setsockopt(lfd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&one, sizeof one);
+    if (lfd < 0 || bind(lfd, (struct sockaddr *)&a, sizeof a) || listen(lfd, 1) || ioctlsocket(lfd, FIONBIO, &nb)) {
+        xsg_logf("[agent] cannot listen on 127.0.0.1:%s (%d)\n", path, WSAGetLastError());
+        if (lfd >= 0)
+            AGENT_CLOSE(lfd);
+        lfd = -1;
+        return;
+    }
+#else
     struct sockaddr_un a;
     memset(&a, 0, sizeof a);
     a.sun_family = AF_UNIX;
@@ -167,10 +228,11 @@ static void agent_listen(void)
     if (lfd < 0 || bind(lfd, (struct sockaddr *)&a, sizeof a) < 0 || listen(lfd, 1) < 0) {
         xsg_logf("[agent] cannot listen on %s (%d)\n", path, errno);
         if (lfd >= 0)
-            close(lfd);
+            AGENT_CLOSE(lfd);
         lfd = -1;
         return;
     }
+#endif
     xsg_logf("[agent] listening on %s\n", path);
 }
 
@@ -183,11 +245,21 @@ int xsg_agent_pad(unsigned *mask, unsigned char st[4])
     if (lfd < 0)
         return 0;
     if (cfd < 0) {
+#ifdef _WIN32
+        cfd = (int)accept(lfd, NULL, NULL);
+        if (cfd < 0)
+            return 0;
+        u_long block = 0;
+        int one = 1;
+        ioctlsocket(cfd, FIONBIO, &block);
+        setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
+#else
         cfd = accept4(lfd, NULL, NULL, SOCK_CLOEXEC);
         if (cfd < 0)
             return 0;
         int fl = fcntl(cfd, F_GETFL);
         fcntl(cfd, F_SETFL, fl & ~O_NONBLOCK);
+#endif
         rlen = 0;
         hold = 0;
         xsg_logf("[agent] controller connected at vblank %u\n", xsg_frame);
@@ -206,7 +278,13 @@ int xsg_agent_pad(unsigned *mask, unsigned char st[4])
                 do_peek(l + 2);
             else if (l[0] == 'w' && l[1] == ' ')
                 do_poke(l + 2);
-            else if (l[0] == 'g' && l[1] == ' ') {
+            else if (l[0] == 's' && l[1] == ' ') {
+                xsg_gpu_ui_shot(l + 2);
+                send_all("k\n", 2);
+            } else if (l[0] == 'u' && l[1] == ' ') {
+                xsg_gpu_ui_press(l + 2);
+                send_all("k\n", 2);
+            } else if (l[0] == 'g' && l[1] == ' ') {
                 char *e;
                 unsigned v[6];
                 const char *s = l + 2;
@@ -235,4 +313,3 @@ int xsg_agent_pad(unsigned *mask, unsigned char st[4])
     memcpy(st, hold_st, 4);
     return 1;
 }
-#endif /* !_WIN32 */

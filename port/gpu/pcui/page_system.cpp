@@ -1,0 +1,1006 @@
+/* The native PC UI: System.  Every setting of the port that a player can use, the game's own options that still
+ * mean something, the bindings, and the ways out.  It is the last page of the game's menu, and a screen of its own
+ * over whatever the game is doing (pcui.cpp SystemAsk).
+ *
+ * The settings are rows in tables below; settings.ini holds them (menu/cfg.h), except for the game's, which are in
+ * the save (pm_options.h).  The left column has the focus first when the screen opens by itself: the sections, and
+ * under them quitting. */
+#include "app.h"
+
+#include "file_dialog.h"
+#include "../menu/cfg.h"
+#include "../menu/menu.h"
+#include "../native.h"
+#include "../ui/prompts.h"
+#include "../xsg_input.h"
+#include "xsg_iso_check.h"
+
+#ifdef XSG_GPU_SDL
+#include <SDL3/SDL.h>
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+namespace pcui {
+namespace {
+
+struct Opt { std::string value; const char* label; const char* help; };
+struct Row {
+    enum Kind { kHead, kToggle, kChoice, kSlide, kAct, kInfo, kKeys, kBind, kPath } kind = kHead;
+    std::string key;                          // the setting; rows that are not one have get and set
+    const char* name = "";
+    const char* help = "";
+    const char* cost = "";                    // what it costs, where that is not obvious
+    std::vector<Opt> opts;
+    int lo = 0, hi = 0, step = 1;
+    const char* fmt = "%d";
+    const char* zero = nullptr;               // shown for the lowest value ("Off")
+    int whole = 0;                            // kSlide: shown as a percentage of this
+    uint32_t mask = 0;                        // kBind: the PS2 button
+    bool advanced = false;
+    std::function<const char*()> off;         // why it does nothing now, null: it works
+    std::function<bool()> shown;
+    std::function<std::string()> get;
+    std::function<void(const std::string&)> set;
+    std::function<void()> act;
+
+    Row& Of(int n) { whole = n; return *this; }
+    Row& Cost(const char* s) { cost = s; return *this; }
+    Row& Off(std::function<const char*()> f) { off = std::move(f); return *this; }
+    Row& If(std::function<bool()> f) { shown = std::move(f); return *this; }
+    Row& Adv() { advanced = true; return *this; }
+};
+struct Section { const char* name; const char* icon; std::vector<Row> rows; };
+
+/* ------------------------------------------------------------- state */
+int g_section;
+bool g_in_rows;             // the focus is on the rows; else on the left column
+int g_col;                  // the left column's entry
+int g_sel[8];               // the row, per section
+List g_list[8];
+int g_cell;                 // a binding row's cell: two keys, the gamepad
+std::string g_drag;         // the slider the mouse holds
+int g_way = 1;              // the last step's direction: a new value comes from there
+struct { int kind = 0; uint32_t mask = 0; int old = -1; double t = 0; const char* name = ""; } g_bind;   // kind 1: a key, 2: a gamepad button
+constexpr double kBindTime = 6;
+
+bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
+bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
+bool Native() { return xsgcfg::GetBool("renderer.native"); }
+
+/* ------------------------------------------------------------- the rows */
+Row Head(const char* name) { Row r; r.name = name; return r; }
+Row Toggle(const char* key, const char* name, const char* help) {
+    Row r;
+    r.kind = Row::kToggle, r.key = key, r.name = name, r.help = help;
+    r.opts = {{"0", "Off", ""}, {"1", "On", ""}};
+    return r;
+}
+Row Choice(const char* key, const char* name, const char* help, std::vector<Opt> opts) {
+    Row r;
+    r.kind = Row::kChoice, r.key = key, r.name = name, r.help = help, r.opts = std::move(opts);
+    return r;
+}
+Row Slide(const char* key, const char* name, const char* help, int lo, int hi, int step, const char* fmt, const char* zero = nullptr) {
+    Row r;
+    r.kind = Row::kSlide, r.key = key, r.name = name, r.help = help, r.lo = lo, r.hi = hi, r.step = step, r.fmt = fmt, r.zero = zero;
+    return r;
+}
+Row Act(const char* name, const char* help, std::function<void()> fn) {
+    Row r;
+    r.kind = Row::kAct, r.name = name, r.help = help, r.act = std::move(fn);
+    return r;
+}
+Row Info(const char* name, const char* help, std::function<std::string()> get) {
+    Row r;
+    r.kind = Row::kInfo, r.name = name, r.help = help, r.get = std::move(get);
+    return r;
+}
+/* Keys that are always the same: their names, with tabs between them */
+Row Keys(const char* name, const char* help, const char* keys) {
+    Row r;
+    r.kind = Row::kKeys, r.name = name, r.help = help, r.key = "";
+    r.get = [keys] { return std::string(keys); };
+    return r;
+}
+Row Bind(const char* name, const char* button, const char* help) {
+    Row r;
+    r.kind = Row::kBind, r.key = button, r.name = name, r.help = help, r.mask = xsginput::TargetMask(button);
+    return r;
+}
+/* One of the game's own options (pm_options.h): in the save, so only while a game runs. */
+Row GameOption(int id, const char* name, const char* help) {
+    Row r;
+    r.kind = Row::kChoice, r.name = name, r.help = help;
+    r.opts = id == PM_OPT_SOUND ? std::vector<Opt>{{"0", "Stereo", ""}, {"1", "Mono", ""}} : std::vector<Opt>{{"0", "On", ""}, {"1", "Off", ""}};
+    r.get = [id] { return std::to_string(S().options.option[id].value); };
+    r.set = [id](const std::string& v) {
+        Cmd k{PM_OPTIONS_SET};
+        k.arg[0] = id;
+        k.arg[1] = std::atoi(v.c_str());
+        Send(k);
+    };
+    r.off = [] { return InGame() ? nullptr : "Stored in each save. Start or load a game first."; };
+    return r;
+}
+
+/* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
+struct Look_ { const char* value; const char* kv[10][2]; };
+const Look_ kLooks[] = {
+    {"pc", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "ps2"},
+            {"renderer.shadows", "0"}, {"display.crt", "off"}}},
+    {"plus", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "perpixel"},
+              {"renderer.shadows", "60"}, {"display.crt", "off"}}},
+    {"ps2", {{"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
+             {"display.crt", "off"}}},
+    {"tv", {{"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
+            {"display.crt", "consumer"}}},
+};
+std::string LookNow() {
+    for (const Look_& l : kLooks) {
+        bool all = true;
+        for (auto& kv : l.kv) all = all && (!kv[0] || xsgcfg::Get(kv[0]) == kv[1]);
+        if (all) return l.value;
+    }
+    return "";
+}
+
+Row PathRow(const char* key, const char* name, const char* help, FileAsk what) {
+    Row r;
+    r.kind = Row::kPath, r.key = key, r.name = name, r.help = help;
+    const std::string k = key;
+    r.act = [k, what] {
+        const bool iso = k == "game.iso";
+        AskFile(what, {{"Disc images (*.iso, *.chd, *.bin, *.img)", "iso;chd;bin;img"}, {"All files", "*"}}, xsgcfg::Get(k.c_str()),
+                [k, iso](const std::string& path, const std::string& error) {
+                    if (path.empty()) {
+                        if (!error.empty()) Toast(("The file dialog could not open: " + error).c_str(), true);
+                        return;
+                    }
+                    if (iso) {
+                        XsgIsoInfo info;
+                        if (const int code = xsg_iso_check(path.c_str(), &info); code != XSG_ISO_OK) {
+                            char msg[4400];
+                            xsg_iso_message(code, &info, path.c_str(), msg, sizeof msg);
+                            Toast(msg, true);
+                            return;
+                        }
+                    }
+                    xsgcfg::Set(k.c_str(), path);
+                });
+    };
+    return r;
+}
+
+std::vector<Section> Make() {
+    const auto native = [] { return Native() ? nullptr : "Only used by the HD renderer."; };
+    const auto exact = [] { return Native() ? "Only used by the PS2-accurate renderer." : nullptr; };
+    const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? "The CRT filter is off." : nullptr; };
+    const auto mouse = [] { return xsgcfg::GetBool("mouse.enabled") ? nullptr : "Mouse input is off."; };
+    const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : "Audio is off."; };
+    const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : "The uncensored scene is off."; };
+    const auto original_ui = [] { return !xsgcfg::ModernUi(); };
+    std::vector<Section> s;
+
+    // ---- Display
+    Row shape = Choice("", "Aspect ratio", "How wide scenes are shown. They were staged for 4:3, so a wider view shows more at the sides, now and then "
+                       "a character waiting for a cue.",
+                       {{"auto", "Auto", "Fills your display, ultrawide included."},
+                        {"wide", "16:9", "Black bars at the sides on an ultrawide display."},
+                        {"4:3", "4:3", "The original framing."},
+                        {"stretch", "Stretched", "The 4:3 image stretched to the edges."}});
+    shape.get = [] {
+        const std::string w = xsgcfg::Get("display.widescreen");
+        if (w != "0" && Native()) return std::string(w == "auto" ? "auto" : "wide");
+        return std::string(xsgcfg::Get("display.aspect") == "4:3" ? "4:3" : "stretch");
+    };
+    shape.set = [](const std::string& v) {
+        const bool wide = v == "auto" || v == "wide";
+        xsgcfg::Set("display.widescreen", v == "auto" ? "auto" : v == "wide" ? "1" : "0");
+        if (!wide) xsgcfg::Set("display.aspect", v == "4:3" ? "4:3" : "stretch");
+        else if (!Native()) xsgcfg::Set("renderer.native", "1");   // only it draws wider scenes
+    };
+    Row tv = Choice("display.crt", "CRT filter", "Makes the image look like it does on a tube television.",
+                    {{"off", "Off", ""}, {"scanlines", "Scanlines", "Only the dark gaps between lines."},
+                     {"consumer", "Consumer TV", "Soft, with a slot mask and a curved screen."},
+                     {"trinitron", "Trinitron", "Vertical stripes, sharper."}, {"pvm", "Studio monitor", "Crisp lines and a fine grille."},
+                     {"shadow", "Shadow mask", "A dot pattern with the strongest glow."}});
+    tv.set = [](const std::string& v) {
+        xsgcfg::Set("display.crt", v);
+        for (const char* k : {"scanlines", "mask", "halation", "bloom", "curvature"})   // each filter has its own tuning
+            xsgcfg::Set((std::string("display.crt_") + k).c_str(), "-1");
+    };
+    s.push_back({"Display", ic::kMonitor, {
+        Choice("display.fullscreen", "Display mode", "F11 or Alt + Enter switches at any time.",
+               {{"1", "Borderless fullscreen", ""}, {"0", "Windowed", ""}}),
+        Choice("display.window_scale", "Window size", "You can also drag the window's edges.",
+               {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
+            .Off([] { return xsgcfg::GetBool("display.fullscreen") ? "Only used in windowed mode." : nullptr; }),
+        shape,
+        Choice("display.present", "V-Sync", "Synchronizes the image with your display to prevent tearing. The game itself always runs at 60 steps per second.",
+               {{"mailbox", "Fast", "No tearing and little input lag. Best for almost every display."},
+                {"fifo", "On", "No tearing. A display below 60 Hz slows the game down."},
+                {"auto", "Adaptive", "Like On, but a late frame is shown right away."},
+                {"immediate", "Off", "The least input lag, with tearing."}}),
+        Head("Interface"),
+        Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
+               {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
+                {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
+        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
+        Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
+               {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
+        Head("Image filter"),
+        tv,
+        Slide("display.crt_strength", "Filter strength", "How strongly the filter is applied.", 0, 100, 5, "%d%%").Off(crt),
+        Toggle("display.crt_interlace", "Interlace blending", "Blends odd and even lines like an interlaced TV, so striped lettering reads solid.").Off(crt),
+        Slide("display.crt_scanlines", "Scanline intensity", "How dark the gaps between lines are.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+        Slide("display.crt_mask", "Mask intensity", "How visible the stripe or dot pattern is.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+        Slide("display.crt_halation", "Halation", "The wide glow of light scattered in the glass.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+        Slide("display.crt_bloom", "Bloom", "How far bright areas spread.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+        Slide("display.crt_curvature", "Screen curvature", "How much the screen bulges.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+    }});
+
+    // ---- Graphics
+    Row look = Choice("", "Graphics preset", "Sets the options below in one step.",
+                      {{"pc", "Standard", "The game's own look, sharp and in widescreen."},
+                       {"plus", "High", "Adds dynamic shadows and per-pixel lighting."},
+                       {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
+                       {"tv", "Original with CRT filter", "The same, as seen on a tube television."}});
+    look.get = LookNow;
+    look.set = [](const std::string& v) {
+        for (const Look_& l : kLooks)
+            if (v == l.value)
+                for (auto& kv : l.kv) if (kv[0]) xsgcfg::Set(kv[0], kv[1]);
+    };
+    s.push_back({"Graphics", ic::kImage, {
+        look,
+        Head("Quality"),
+        Choice("renderer.native", "Renderer", "What draws the scenes and characters.",
+               {{"1", "HD", "Drawn by your graphics card at the resolution below."},
+                {"0", "PS2-accurate", "The console's graphics chip, reproduced exactly at 512 x 448."}}),
+        Choice("renderer.native_scale", "Render resolution", "The resolution scenes are drawn at before they are scaled to your display.",
+               {{"auto", "Auto", "Slightly above your display's resolution, which also smooths edges."},
+                {"1", "448p (1x)", ""}, {"2", "896p (2x)", ""}, {"3", "1344p (3x)", ""}, {"4", "1792p (4x)", ""}, {"5", "2240p (5x)", ""},
+                {"6", "2688p (6x)", ""}, {"7", "3136p (7x)", ""}, {"8", "3584p (8x)", ""}})
+            .Cost("Doubling the resolution takes about four times the GPU power and video memory.").Off(native),
+        Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
+              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").Off(native),
+        Choice("renderer.lighting", "Character lighting", "How finely the game's own lights are calculated.",
+               {{"ps2", "Original", "Per vertex, like on the PS2."}, {"perpixel", "Per-pixel", "Smoother shading with the same colors."}}).Off(native),
+        Slide("renderer.shadow_angle", "Shadow angle", "How far the light leans from straight above, so that shadows fall beside the characters.",
+              0, 85, 5, "%d\xc2\xb0").Off(native).Adv(),
+        Slide("renderer.shadow_azimuth", "Shadow direction", "Which way shadows fall.", 0, 355, 5, "%d\xc2\xb0").Off(native).Adv(),
+        Toggle("renderer.native_edge_fx", "High-res blob shadows", "Draws the original blob shadows at full resolution. Off leaves coarse pixels in them.").Off(native).Adv(),
+        Head("PS2-accurate renderer"),
+        Choice("display.filter", "Upscaling", "How the image is scaled to your display.",
+               {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}),
+        Choice("display.scale_mode", "Integer scaling", "Scales by whole numbers only: every pixel has the same size, with bars around the image.",
+               {{"fit", "Off", ""}, {"integer", "On", ""}}).Adv(),
+        Choice("renderer.ssaa", "Anti-aliasing", "Supersampling (SSAA): several samples for every pixel, for smoother edges.",
+               {{"1", "Off", ""}, {"2", "SSAA 2x", ""}, {"4", "SSAA 4x", ""}, {"8", "SSAA 8x", ""}, {"16", "SSAA 16x", ""}})
+            .Cost("Each step doubles the video memory this renderer uses.").Off(exact).Adv(),
+        Toggle("renderer.ssaa_textures", "Texture supersampling", "Samples textures as finely as edges.")
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 2 ? "Requires anti-aliasing." : nullptr; }).Adv(),
+        Toggle("renderer.hires_scanout", "High-res output", "Uses the extra samples for a higher resolution instead of smoother edges.")
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 4 ? "Requires SSAA 4x or higher." : nullptr; }).Adv(),
+        Head("Hardware"),
+        Info("Graphics card", "To use another one, set [renderer] gpu in the settings file.", xsgmenu::GpuName),
+        Toggle("renderer.vulkan_overlays", "Third-party overlays", "Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them "
+               "does not see the game.").Cost("Overlays make every draw call slower."),
+    }});
+
+    // ---- Audio
+    s.push_back({"Audio", ic::kSpeakerHigh, {
+        Toggle("audio.enabled", "Audio", "Turns all sound on or off."),
+        Slide("audio.master", "Master volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
+        Slide("audio.music", "Music volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
+        Slide("audio.effects", "Effects volume", "Footsteps, doors, weapons and menus.", 0, 100, 5, "%d%%", "Muted").Off(sound),
+        Slide("audio.voice", "Voice volume", "Voices in cutscenes, and the movies. A cutscene's music is mixed into the same recording, so it follows this volume.",
+              0, 100, 5, "%d%%", "Muted").Off(sound),
+        GameOption(PM_OPT_SOUND, "Audio output", "Stored in your save."),
+        Toggle("audio.sound_driver", "PS2 sound driver", "Runs the console's sound program. Off is for testing only: no music, effects or voices.").Adv(),
+    }});
+
+    // ---- Gameplay
+    s.push_back({"Gameplay", ic::kSlidersHorizontal, {
+        Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
+               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
+        Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. \xee\x80\x86 switches this during dialogue."),
+        GameOption(PM_OPT_RADAR, "Radar", "The minimap in the corner while you explore. Stored in your save."),
+        Choice("game.unfocused", "When in background", "What the game does while another window is active.",
+               {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
+        Head("Fast-forward"),
+        Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you use Tab. Music and voices keep their pace, so a line can be cut short.",
+               {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
+        Choice("game.turbo_toggle", "Fast-forward mode", "",
+               {{"0", "Hold", "Runs while the key is held."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
+        Choice("game.turbo_button", "Controller button", "The button that fast-forwards. The game no longer sees it.",
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
+        Head("Cutscenes"),
+        Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
+        Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
+               "3039C_un.pss, in the folder for uncensored files."),
+        Toggle("game.uncensored_subs", "Uncensored scene subtitles", "English subtitles at the top. The Japanese ones are part of the movie.").Off(uncut),
+        PathRow("game.uncensored_dir", "Uncensored files", "The folder with the uncensored movie. Default: \"uncensored\" next to the game.", FileAsk::kFolder).Off(uncut).Adv(),
+        Head("Saves"),
+        Toggle("game.autosave", "Autosave", "Saves when you enter a room, at most once a minute.").If([] { return xsgcfg::ModernUi(); }),
+        Slide("game.autosave_keep", "Autosave slots", "A new autosave replaces the oldest one. Your own saves are never touched.", 1, 20, 1, "%d")
+            .Off([] { return xsgcfg::GetBool("game.autosave") ? nullptr : "Autosave is off."; }).If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.save_anywhere", "Save anywhere", "Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2.")
+            .If([] { return xsgcfg::ModernUi(); }),
+        PathRow("game.save_dir", "Save folder", "Default: Saved Games, Xenosaga Episode I. Saves in the old folder stay there.", FileAsk::kFolder)
+            .If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.memcard", "Memory card", "A memory card in slot 1 for the classic interface.").If(original_ui),
+        PathRow("game.memcard_dir", "Memory card folder", "Where that card's saves are stored.", FileAsk::kFolder).If(original_ui),
+        Head("Compatibility"),
+        Choice("game.fps_limit", "Game speed", "The game counts time in frames, so this changes the speed of everything except audio.",
+               {{"60", "100% (60 FPS)", ""}, {"30", "50% (30 FPS)", ""}, {"120", "200% (120 FPS)", ""}, {"uncapped", "Unlimited", ""}}).Adv(),
+        Toggle("game.modified_disc", "Allow modified discs", "Accepts a disc image that differs from the US release, such as a fan translation. Its size must be the same.").Adv(),
+    }});
+
+    // ---- Controls
+    s.push_back({"Controls", ic::kGameController, {
+        Head("Controller"),
+        Choice("gamepad.confirm", "Confirm button", "The PS2 version confirms with the right button and cancels with the bottom one.",
+               {{"pc", "Bottom", "A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right."},
+                {"ps2", "Right", "Like on the PS2: B on an Xbox controller, Circle on a PlayStation one."}}),
+        Slide("gamepad.rumble", "Vibration", "", 0, 100, 10, "%d%%", "Off"),
+        Slide("gamepad.deadzone", "Stick deadzone", "Raise this if a character moves without you touching the stick.",
+              0, 16000, 500, "%d%%").Of(32767),
+        Slide("gamepad.trigger_threshold", "Trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
+        Choice("gamepad.layout", "Controller type", "",
+               {{"auto", "Auto-detect", ""}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""}, {"nintendo", "Nintendo", ""}}),
+        Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
+               {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
+                {"nintendo", "Nintendo", ""}, {"keyboard", "Keyboard", ""}}),
+        Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}),
+        Head("Mouse"),
+        Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
+        Choice("mouse.field", "Movement", "How you walk with the mouse.",
+               {{"hold", "Hold to move", "Walks towards the cursor while the button is held, and runs when it is far."}, {"click", "Click to move", "Walks to a spot, or up to a person to talk."},
+                {"off", "Off", ""}}).Off(mouse),
+        Toggle("mouse.hover", "Hover to select", "Pointing at an entry in battle selects it and a click confirms. Off: the first click selects.").Off(mouse),
+        Toggle("mouse.click_advances", "Click to advance text", "A click anywhere turns the page during dialogue.").Off(mouse),
+        Slide("mouse.run_radius", "Run distance", "How far from your character the cursor has to be before they run.", 16, 400, 8, "%d").Off(mouse).Adv(),
+        Slide("mouse.hide_after", "Hide cursor after", "", 0, 30, 1, "%d s", "Never"),
+        Head("A.G.W.S. Battle"),
+        Choice("game.agws_controls", "Control scheme", "",
+               {{"pc", "Modern", "One stick or the keys move, the other stick or the mouse turns."},
+                {"sticks", "Tank controls", "Like on the PS2: each stick drives one side."}}),
+        Slide("mouse.turn_speed", "Mouse sensitivity", "", 20, 300, 10, "%d%%").Off(mouse),
+        Head("Key bindings"),
+        Bind("Confirm / Interact", "CIRCLE", "Confirms, turns the page, opens doors and chests. An attack button in battle."),
+        Bind("Cancel / Back", "CROSS", "Goes back. In battle it opens the command menu or ends the turn."),
+        Bind("Menu / Skip cutscene", "TRIANGLE", "Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle."),
+        Bind("Shoot", "SQUARE", "Shoots at things you can destroy. An attack button in battle."),
+        Bind("Walk", "R2", "Hold it to walk instead of running."),
+        Bind("Previous page / Show names", "L1", "The previous page or character. In battle it shows or hides the names of the attacks."),
+        Bind("Next page / Boost", "R1", "The next page or character. In battle, hold it to boost."),
+        Bind("Pause", "START", "The game's own pause screen."),
+        Bind("Move up", "UP", ""),
+        Bind("Move down", "DOWN", ""),
+        Bind("Move left", "LEFT", ""),
+        Bind("Move right", "RIGHT", ""),
+        Bind("L2", "L2", "Hardly used by the game."),
+        Bind("L3", "L3", "Not used by the game."),
+        Bind("R3", "R3", "Not used by the game."),
+        Bind("Select", "SELECT", "Not used by itself."),
+        Head("Key bindings: A.G.W.S. Battle"),
+        Bind("Left weapon", "WEAPON_LEFT", "Also the left mouse button."),
+        Bind("Right weapon", "WEAPON_RIGHT", "Also the right mouse button."),
+        Bind("Combined weapon", "WEAPON_BOTH", "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button."),
+        Bind("Boost", "BOOST", "Tap to dash. Hold to keep boosting while the booster lasts."),
+        Bind("Jump", "JUMP", "Jumps and turns towards the opponent."),
+        Bind("Brake", "BRAKE", "Stops at once."),
+        Bind("Drop weapon", "THROW", "Hold it and press a weapon's button to throw that weapon away."),
+        Bind("Turn left", "TURN_LEFT", "For playing without a mouse."),
+        Bind("Turn right", "TURN_RIGHT", "For playing without a mouse."),
+        Head("Reset"),
+        Act("Reset keyboard bindings", "Restores the default keys.", [] {
+            AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
+        }),
+        Act("Reset controller bindings", "Restores the default buttons.", [] {
+            AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
+        }),
+        Head("Shortcuts"),
+        Keys("Settings", "Opens this screen at any time. On a controller: View, Share or Minus.", "Esc\tF1"),
+        Keys("Fast-forward", "", "Tab"),
+        Keys("Quick save", "", "F5"),
+        Keys("Quick load", "", "F9"),
+        Keys("Performance overlay", "", "F10"),
+        Keys("Fullscreen", "Alt + Enter does the same.", "F11"),
+        Keys("Screenshot", "", "F12"),
+    }});
+
+    // ---- About
+    s.push_back({"About", ic::kInfo, {
+        Info("Version", "", xsgmenu::Version),
+        PathRow("game.iso", "Game disc image", "Your own copy of the game disc.", FileAsk::kOpen),
+        Info("Settings file", "All settings are stored here. You can also edit it while the game is closed.", xsgcfg::Path),
+        PathRow("game.screenshot_dir", "Screenshot folder", "Default: the folder xsg in your pictures.", FileAsk::kFolder),
+        Act("Take screenshot", "Saves the scene without menus. F12 does the same while you play.", [] { Toast(("Saved " + xsgmenu::Screenshot() + ".").c_str(), false); }),
+        Toggle("menu.advanced", "Show advanced settings", "Adds more technical options to every section."),
+        Act("Restart game", "Some settings only apply after a restart.", [] {
+            AskYes("Restart the game?", InGame() ? "Unsaved progress will be lost." : "", "Restart", [] { xsgmenu::Restart(); }, InGame());
+        }),
+    }});
+    return s;
+}
+std::vector<Section>& Sections() {
+    static std::vector<Section> s = Make();
+    return s;
+}
+
+/* ------------------------------------------------------------- values */
+std::string Value(const Row& r) { return r.get ? r.get() : xsgcfg::Get(r.key.c_str()); }
+const xsgcfg::Meta* MetaOf(const Row& r) { return r.kind == Row::kBind || r.key.empty() ? nullptr : xsgcfg::Find(r.key.c_str()); }
+void Put(const Row& r, const std::string& v) {
+    if (v == Value(r)) return;
+    if (r.set) r.set(v);
+    else xsgcfg::Set(r.key.c_str(), v);
+    if (const xsgcfg::Meta* m = MetaOf(r); m && !m->live) Toast("Restart the game to apply this.", false, false);
+}
+int OptOf(const Row& r, const std::string& v) {
+    for (size_t i = 0; i < r.opts.size(); ++i)
+        if (r.opts[i].value == v) return int(i);
+    return -1;
+}
+std::string Shown(const Row& r, const std::string& v) {
+    switch (r.kind) {
+    case Row::kToggle:
+    case Row::kChoice: {
+        const int i = OptOf(r, v);
+        if (r.key == "renderer.native_scale" && v == "auto" && Native())
+            return "Auto (" + std::to_string(xsgnative::Scale() * 448) + "p)";
+        return i >= 0 ? r.opts[size_t(i)].label : r.kind == Row::kToggle ? (v == "0" || v == "off" ? "Off" : "On") : r.key.empty() ? "Custom" : v;
+    }
+    case Row::kSlide: {
+        const int n = std::atoi(v.c_str());
+        if (r.zero && n <= r.lo) return r.zero;
+        char b[32];
+        std::snprintf(b, sizeof b, r.fmt, r.whole ? (n * 100 + r.whole / 2) / r.whole : n);
+        return b;
+    }
+    case Row::kPath: return v.empty() ? "Default" : v;
+    default: return v;
+    }
+}
+bool Shows(const Row& r) { return (!r.advanced || Advanced()) && (!r.shown || r.shown()); }
+
+/* The section's rows as they show now: no heading without rows under it. */
+std::vector<const Row*> Visible(const Section& s) {
+    std::vector<const Row*> v;
+    for (const Row& r : s.rows) {
+        if (!Shows(r)) continue;
+        if (r.kind == Row::kHead && !v.empty() && v.back()->kind == Row::kHead) v.back() = &r;
+        else v.push_back(&r);
+    }
+    while (!v.empty() && v.back()->kind == Row::kHead) v.pop_back();
+    return v;
+}
+
+void Step(const Row& r, int dir) {
+    const std::string v = Value(r);
+    if (r.kind == Row::kSlide) {
+        const int n = std::atoi(v.c_str()), to = std::clamp(n + dir * r.step, r.lo, r.hi);
+        if (to != n) Put(r, std::to_string(to)), Sfx(PM_SFX_MOVE);
+        return;
+    }
+    const int i = OptOf(r, v), n = int(r.opts.size());
+    const int to = std::clamp(i < 0 ? 0 : i + dir, 0, n - 1);
+    if (n && to != i) g_way = dir, Put(r, r.opts[size_t(to)].value), Sfx(PM_SFX_MOVE);
+}
+
+/* ------------------------------------------------------------- bindings */
+#ifdef XSG_GPU_SDL
+struct Cells { int code[3]; };   // two keys and a gamepad button, -1: none
+Cells CellsOf(uint32_t mask) {
+    Cells c = {{-1, -1, xsginput::PadButtonFor(mask)}};
+    c.code[0] = xsginput::KeyFor(mask);
+    for (auto& [sc, m] : xsginput::KeyBinds(mask & xsginput::kFight))
+        if (m == mask && sc != c.code[0] && c.code[1] < 0) c.code[1] = sc;
+    return c;
+}
+std::string CellText(int cell, int code) { return code < 0 ? "" : cell < 2 ? xsginput::KeyLabel(code) : xsginput::PadLabel(code); }
+
+const char* NameOf(uint32_t mask) {
+    for (const Section& s : Sections())
+        for (const Row& r : s.rows)
+            if (r.kind == Row::kBind && r.mask == mask) return r.name;
+    return "another button";
+}
+
+/* `code` is this action's now.  If it was another's, that one gets what this cell had: two presses swap two buttons. */
+void Assign(int code) {
+    const bool key = g_bind.kind == 1;
+    const uint32_t mask = g_bind.mask;
+    const bool fight = mask & xsginput::kFight;     // keys of their own: a key can do one thing there and another elsewhere
+    uint32_t was = 0;
+    for (auto& [c, m] : key ? xsginput::KeyBinds(fight) : xsginput::PadBinds())
+        if (c == code) was = m;
+    const int old = g_bind.old;
+    const auto set = [&](int c, uint32_t m) { key ? xsginput::SetKeyBind(c, m, fight) : xsginput::SetPadBind(c, m); };
+    g_bind.kind = 0;
+    Sfx(PM_SFX_OK);
+    if (code == old) return;
+    if (old >= 0) set(old, was && was != mask ? was : 0);
+    set(code, mask);
+    xsginput::SaveBinds();
+    if (was && was != mask) {
+        const std::string what = CellText(key ? 0 : 2, code), other = NameOf(was);
+        Toast((old >= 0 ? other + " is on " + CellText(key ? 0 : 2, old) + " now." : what + " no longer does \"" + other + "\".").c_str(), false, false);
+    }
+}
+
+/* The gamepad's part in the A.G.W.S. Battle goes by the pad's buttons (xsg_input.h FightPad). */
+bool PadFollows(const Row& r) {
+    if (g_cell < 2 || !(r.mask & xsginput::kFight)) return false;
+    Toast("On a controller this follows the bindings of L1, R1, L2, R2, Confirm, Cancel and Menu.", false, false);
+    return true;
+}
+
+void BindStart(const Row& r) {
+    if (PadFollows(r)) return;
+    g_bind.kind = g_cell < 2 ? 1 : 2;
+    g_bind.mask = r.mask;
+    g_bind.old = CellsOf(r.mask).code[g_cell];
+    g_bind.t = ui.t;
+    g_bind.name = r.name;
+    Sfx(PM_SFX_OK);
+}
+void BindClear(const Row& r) {
+    if (PadFollows(r)) return;
+    const int code = CellsOf(r.mask).code[g_cell];
+    if (code < 0) return;
+    if (r.mask == xsginput::TargetMask("CIRCLE") && g_cell < 2 && CellsOf(r.mask).code[1] < 0) {
+        Toast("Something has to confirm. Choose another key instead.", true);
+        return;
+    }
+    g_cell < 2 ? xsginput::SetKeyBind(code, 0, r.mask & xsginput::kFight) : xsginput::SetPadBind(code, 0);
+    xsginput::SaveBinds();
+    Sfx(PM_SFX_BACK);
+}
+#else
+void BindStart(const Row&) {}
+void BindClear(const Row&) {}
+#endif
+
+/* The question for the new key, over the page */
+void BindDraw() {
+    if (!g_bind.kind) return;
+    const double left = kBindTime - (ui.t - g_bind.t);
+    if (left <= 0) { g_bind.kind = 0; Sfx(PM_SFX_BACK); return; }
+    Fill({0, 0, ui.W, ui.H}, IM_COL32(3, 6, 12, 150));
+    const std::string title = std::string(g_bind.kind == 1 ? "Press a key for \"" : "Press a button for \"") + g_bind.name + "\"";
+    const float w = std::max(TextW(kHead, title.c_str()) + 96, 640.0f);
+    const R r{(ui.W - w) * 0.5f, (ui.H - 190) * 0.5f, w, 190};
+    Fill(r, IM_COL32(17, 25, 42, 252), 22);
+    Fill({r.x, r.y, r.w, 4}, c::kGold);
+    Text(kHead, r.x + 44, r.y + 58, c::kText, title.c_str(), kL, r.w - 88);
+    char b[64];
+    std::snprintf(b, sizeof b, "Esc cancels. %d", int(left) + 1);
+    Text(kBody, r.x + 44, r.y + 112, c::kText2, b);
+    Fill({r.x + 44, r.y + 146, r.w - 88, 5}, c::kWell);
+    Fill({r.x + 44, r.y + 146, (r.w - 88) * float(left / kBindTime), 5}, c::kGold);
+}
+
+/* ------------------------------------------------------------- drawing */
+constexpr float kRowH = 54;
+
+/* The right part of a row: what it is set to, and how to change it.  Every value ends at the same line, focused or not;
+   what the focus adds stands around it. */
+constexpr float kPad = 44;      // from there to the row's end: the right arrow's
+
+float ChoiceW(const std::string& s, float room) { return std::min(TextW(kRow, s.c_str()), room); }
+
+void Control(const Row& r, const R& q, Look l, bool can) {
+    const std::string v = Value(r);
+    const ImU32 ink = InkOf(l == kCurrent ? kPlain : l, can), ink2 = Ink2Of(l, can);
+    const bool focus = l == kFocus;
+    const std::string s = Shown(r, v);
+    switch (r.kind) {
+    case Row::kToggle: {
+        const bool on = xsgcfg::GetBool(r.key.c_str());
+        const float t = Ease(Key(r.name, 1), on ? 1.0f : 0.0f, 24);
+        const R sw{q.r() - 56, q.cy() - 14, 56, 28};
+        Round(sw, focus ? Mix(Fade(c::kInk, 0.25f), c::kInk, t) : Mix(IM_COL32(255, 255, 255, 34), can ? c::kGold : c::kText3, t), 14);
+        const float kx = sw.x + 14 + 28 * t;
+        Disc(kx, sw.cy(), 10, focus ? Mix(c::kInk, c::kGold, t) : Mix(c::kText2, c::kInk, t));
+        Text(kRow, sw.x - 16, q.cy(), on ? ink : ink2, on ? "On" : "Off", kRt);
+        break;
+    }
+    case Row::kChoice: {
+        const int i = OptOf(r, v), n = int(r.opts.size());
+        const float room = q.w - 34, tw = ChoiceW(s, room), show = Ease(Key(r.name, 2), focus || Over({q.x, q.y, q.w + kPad, q.h}) ? 1.0f : 0.0f, 26);
+        const float in = In(Key(r.name, 3, i + 1), 0.16f), keep = ui.a;
+        if (show > 0.02f) {
+            const float out = 5 * (1 - show);
+            Icon(kIcoS, ic::kCaretLeft, q.r() - tw - 21 + out, q.cy(), Fade(ink, show * (i > 0 ? 1.0f : 0.28f)));
+            Icon(kIcoS, ic::kCaretRight, q.r() + 21 - out, q.cy(), Fade(ink, show * (i < n - 1 ? 1.0f : 0.28f)));
+        }
+        ui.a *= in;
+        Text(kRow, q.r() + (1 - in) * 16 * float(g_way), q.cy(), ink, s.c_str(), kRt, room);
+        ui.a = keep;
+        if (focus && n > 2 && n < 10)       // where it stands among them
+            for (int k = 0; k < n; ++k) {
+                const float w = 12;
+                Fill({q.r() - float(n - k) * (w + 4) + 4, q.b() - 9, w, 3}, k == i ? c::kInk : Fade(c::kInk, 0.26f));
+            }
+        break;
+    }
+    case Row::kSlide: {
+        const int n = std::atoi(v.c_str());
+        const float t = Ease(Key(r.name, 4), float(n - r.lo) / float(std::max(1, r.hi - r.lo)), 30);
+        const R bar{q.x + 14, q.cy() - 3, q.w - 14 - 92, 6};
+        Text(kRow, q.r(), q.cy(), ink, s.c_str(), kRt);
+        if (bar.w > 40) {
+            const float grown = Ease(Key(r.name, 5), focus ? 1.0f : 0.0f, 22), rad = 8 + 3 * grown;
+            Round(bar, focus ? Fade(c::kInk, 0.25f) : IM_COL32(255, 255, 255, 34), 3);
+            Round({bar.x, bar.y, bar.w * t, bar.h}, focus ? c::kInk : can ? c::kGold : c::kText3, 3);
+            Disc(bar.x + bar.w * t, q.cy(), rad, focus ? c::kInk : can ? c::kText : c::kText3);
+            if (grown > 0.05f) Disc(bar.x + bar.w * t, q.cy(), rad * 0.45f * grown, c::kGold);
+        }
+        break;
+    }
+    case Row::kAct: Icon(kIcoS, ic::kCaretRight, q.r() + 21 - 12 * (1 - Ease(Key(r.name, 6), focus ? 1.0f : 0.0f, 22)), q.cy(), ink2); break;
+    case Row::kKeys: {
+        float x = q.r();
+        for (size_t end = s.size(); end != std::string::npos;) {
+            const size_t tab = s.rfind('\t', end ? end - 1 : 0);
+            const std::string one = s.substr(tab == std::string::npos ? 0 : tab + 1, end - (tab == std::string::npos ? 0 : tab + 1));
+            x -= KeyCap(one.c_str(), 0, 0, 32, 0, false);
+            KeyCap(one.c_str(), x, q.cy(), 32, focus ? c::kInk : c::kText);
+            x -= 8;
+            end = tab;
+        }
+        break;
+    }
+    default: {
+        std::string p = s;
+        for (size_t cut = 0; TextW(kLabel, p.c_str()) > q.w && (cut = p.find_first_of("/\\", 4)) != std::string::npos;)
+            p = "\xe2\x80\xa6" + p.substr(cut);   // a path's end says more than its beginning
+        Text(kLabel, q.r(), q.cy(), ink2, p.c_str(), kRt, q.w);
+        if (r.kind == Row::kPath) Icon(kIcoS, ic::kFolderOpen, q.r() + 21, q.cy(), ink2);
+        break;
+    }
+    }
+}
+
+/* A binding's three cells; returns the one clicked or -1. */
+int BindCells(const Row& r, const R& q, Look l) {
+    int clicked = -1;
+#ifdef XSG_GPU_SDL
+    const Cells cells = CellsOf(r.mask);
+    const float w = (q.w - 16) / 3;
+    for (int i = 0; i < 3; ++i) {
+        const R b{q.x + float(i) * (w + 8), q.y + 7, w, q.h - 14};
+        if (Took(b) && l == kFocus) g_cell = i;
+        if (Clicked(b)) g_cell = clicked = i;
+        const bool on = l == kFocus && i == g_cell;
+        Fill(b, on ? c::kInk : l == kFocus ? Fade(c::kInk, 0.18f) : c::kWell, 7);
+        const std::string t = CellText(i, cells.code[i]);
+        if (t.empty()) { Text(kLabel, b.cx(), b.cy(), l == kFocus && !on ? Fade(c::kInk, 0.5f) : c::kText3, "\xe2\x80\x93", kC); continue; }
+        if (i == 2) {           // the pad's own button, whatever is in use now
+            const int was = xsgui::PromptFamily();
+            if (was == 3) xsgui::PromptForce(xsginput::Layout());
+            const float bw = PadButton(xsginput::PromptOfPadButton(cells.code[i]), 0, 0, 30, false);
+            if (bw > 0) PadButton(xsginput::PromptOfPadButton(cells.code[i]), b.cx() - bw * 0.5f, b.cy(), 30);
+            if (was == 3) xsgui::PromptForce(-1);
+            if (bw > 0) continue;
+            const std::string word = xsginput::PadLabel(cells.code[i], was);     // "Options": a word on the pad too
+            KeyCap(word.c_str(), b.cx() - KeyCap(word.c_str(), 0, 0, 30, 0, false) * 0.5f, b.cy(), 30, l == kFocus && !on ? c::kInk : c::kText);
+            continue;
+        }
+        const float kw = KeyCap(t.c_str(), 0, 0, 30, 0, false);
+        if (kw <= b.w - 10) KeyCap(t.c_str(), b.cx() - kw * 0.5f, b.cy(), 30, l == kFocus && !on ? c::kInk : c::kText);
+        else Text(kLabel, b.cx(), b.cy(), on ? c::kGold : l == kFocus ? c::kInk : c::kText, t.c_str(), kC, b.w - 14);
+    }
+#else
+    (void)r, (void)q, (void)l;
+#endif
+    return clicked;
+}
+
+void Detail(R r, const Row& row) {
+    Panel(r);
+    R in = r.in(28, 28);
+    const float come = In(Key("detail", int(std::strlen(row.name)), int(Key(row.name) & 0x7fffffff)), 0.16f), keep = ui.a;
+    ui.a *= come;
+    in.x += (1 - come) * 14;
+    struct Back_ { float a; ~Back_() { ui.a = a; } } back_{keep};
+    in.top(Para(kHead, in.x, in.y, in.w, c::kText, row.name, 2) + 14);
+    if (const char* why = row.off ? row.off() : nullptr) {
+        Icon(kIcoS, ic::kInfo, in.x + 13, in.y + 15, c::kWarn);
+        in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, why, 3)) + 14);
+    }
+    if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, row.help, 10) + 20);
+    const std::string v = Value(row);
+    bool told = false;
+    for (const Opt& o : row.opts) told = told || *o.help;
+    if (told) {   // what each choice means: all of them where there is room
+        float h = 0;
+        for (const Opt& o : row.opts) h += 34 + (*o.help ? Para(kBody, 0, 0, in.w - 16, 0, o.help, 4, false) : 0) + 12;
+        const bool all = h < in.h - 190;
+        for (const Opt& o : row.opts) {
+            const bool on = o.value == v;
+            if (!all && !on) continue;
+            const float ph = *o.help ? Para(kBody, 0, 0, in.w - 16, 0, o.help, 4, false) : 0;
+            const R q = in.top(34 + ph, 12);
+            Fill({q.x, q.y + 3, 3, q.h - 4}, on ? c::kGold : c::kLine);
+            Text(kRowB, q.x + 16, q.y + 16, on ? c::kGold : c::kText, o.label, kL, q.w - 16);
+            if (ph > 0) Para(kBody, q.x + 16, q.y + 34, q.w - 16, c::kText2, o.help, 4);
+        }
+        in.top(6);
+    }
+    const auto note = [&](const char* icon, const char* s, ImU32 col) {
+        Icon(kIcoS, icon, in.x + 13, in.y + 15, col);
+        in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kText2, s, 4)) + 12);
+    };
+    if (*row.cost) note(ic::kGauge, row.cost, c::kText3);
+    if (const xsgcfg::Meta* m = MetaOf(row)) {
+        if (!m->live) note(ic::kArrowsClockwise, "Applies after a restart.", c::kText3);
+        if (row.kind != Row::kPath && row.kind != Row::kInfo && m->def != v) {
+            const std::string std_ = "Default: " + Shown(row, m->def);
+            Text(kLabel, in.x, r.b() - 34, c::kText3, std_.c_str(), kL, in.w);
+        }
+    }
+}
+
+/* What a press or a click on the row does. */
+void Activate(const Row& r) {
+    if (r.off && r.off()) { Toast(r.off(), true); return; }
+    switch (r.kind) {
+    case Row::kToggle: Put(r, xsgcfg::GetBool(r.key.c_str()) ? "0" : "1"); Sfx(PM_SFX_OK); break;
+    case Row::kChoice: {
+        const int i = OptOf(r, Value(r)), n = int(r.opts.size());
+        Sfx(PM_SFX_OK);
+        if (n == 2) { Put(r, r.opts[size_t(i == 0 ? 1 : 0)].value); break; }
+        std::vector<std::string> names;
+        for (const Opt& o : r.opts) names.push_back(o.label);
+        AskChoice(r.name, names, [&r](int k) { Put(r, r.opts[size_t(k)].value); }, std::max(0, i));
+        break;
+    }
+    case Row::kAct:
+    case Row::kPath: Sfx(PM_SFX_OK); r.act(); break;
+    case Row::kBind: BindStart(r); break;
+    default: break;
+    }
+}
+
+void Rows(const R& area, const std::vector<const Row*>& rows) {
+    const int n = int(rows.size());
+    List& l = g_list[g_section];
+    int& sel = g_sel[g_section];
+    auto pick = [&](int i) { return i >= 0 && i < n && rows[size_t(i)]->kind != Row::kHead; };
+    sel = std::clamp(sel, 0, std::max(0, n - 1));
+    if (!pick(sel)) for (sel = 0; sel < n - 1 && !pick(sel); ++sel) {}
+    bool keep = false;
+    if (g_in_rows) {
+        const int was = sel;
+        for (int d : {Hit(kUp) ? -1 : 0, Hit(kDown) ? 1 : 0})
+            if (d) do sel = (sel + d + n) % n; while (!pick(sel));
+        if (sel != was) Sfx(PM_SFX_MOVE), keep = true;
+        const Row& r = *rows[size_t(sel)];
+        const bool can = !(r.off && r.off());
+        const int dir = Hit(kLeft) ? -1 : Hit(kRight) ? 1 : 0;
+        if (dir && r.kind == Row::kBind) {
+            const int to = std::clamp(g_cell + dir, 0, 2);
+            if (to != g_cell) g_cell = to, Sfx(PM_SFX_MOVE);
+        } else if (dir && can && (r.kind == Row::kChoice || r.kind == Row::kSlide)) Step(r, dir);
+        else if (dir && can && r.kind == Row::kToggle && xsgcfg::GetBool(r.key.c_str()) != (dir > 0)) Put(r, dir > 0 ? "1" : "0"), Sfx(PM_SFX_MOVE);
+        if (Hit(kOk)) Activate(r);
+        const xsgcfg::Meta* m = MetaOf(r);
+        const bool changed = m && r.kind != Row::kInfo && xsgcfg::Get(r.key.c_str()) != m->def;
+        if (r.kind == Row::kBind) {
+            Hint(kOk, "Change");
+            Hint(kAlt, "Clear");
+            if (Hit(kAlt)) BindClear(r);
+        } else {
+            if (r.kind == Row::kPath) Hint(kOk, "Browse");
+            else if (r.kind != Row::kInfo && r.kind != Row::kKeys && r.kind != Row::kSlide) Hint(kOk, r.kind == Row::kAct ? "Select" : "Change");
+            if (changed) {
+                Hint(kAlt, "Reset to default");
+                if (Hit(kAlt)) Put(r, m->def), Sfx(PM_SFX_OK);
+            }
+        }
+    }
+    if (Over(area) && ui.nav.wheel != 0) l.target -= ui.nav.wheel * kRowH * 3;
+    if (keep) {
+        const float y = float(sel) * kRowH;
+        const float above = sel == 1 || (sel > 0 && !pick(sel - 1)) ? kRowH : 0;   // its heading too
+        if (y - above - kRowH * 0.5f < l.target) l.target = y - above;
+        if (y + kRowH * 1.5f > l.target + area.h) l.target = y + kRowH * 1.5f - area.h;
+    }
+    const float room = std::max(0.0f, float(n) * kRowH - area.h);
+    l.target = std::clamp(l.target, 0.0f, room);
+    l.scroll += (l.target - l.scroll) * (1 - std::exp(-26.0f * ui.dt));
+    if (std::fabs(l.target - l.scroll) < 0.5f) l.scroll = l.target;
+    l.scroll = std::clamp(l.scroll, 0.0f, room);
+
+    if (!ui.nav.held) g_drag.clear();
+    const float cw = std::clamp(area.w * 0.44f, 290.0f, 420.0f);
+    PushClip({area.x - 2, area.y - 1, area.w + 4, area.h + 2});
+    static int shown_of = -1;       // another section's rows come in anew
+    if (shown_of != g_section) shown_of = g_section, l.seen = -10;
+    ListFrame(l);
+    const int first = std::max(0, int(l.scroll / kRowH));
+    const float opaque = ui.a;
+    for (int i = first; i < n; ++i) {
+        const Row& r = *rows[size_t(i)];
+        R q{area.x, area.y + float(i) * kRowH - l.scroll, area.w - (room > 0 ? 18 : 0), kRowH};
+        if (q.y >= area.b()) break;
+        ui.a = opaque * ListIn(l, i - first, &q);
+        if (r.kind == Row::kHead) {
+            bool binds = false;                     // of the rows under it, some are keys
+            for (int j = i + 1; j < n && rows[size_t(j)]->kind != Row::kHead; ++j) binds = binds || rows[size_t(j)]->kind == Row::kBind;
+            Heading(q.x + 16, q.b() - 19, r.name, binds ? 0 : q.w - 32);
+            if (binds) {
+                static const char* const k[] = {"Primary", "Secondary", "Controller"};
+                const float x = q.r() - 16 - cw, w = (cw - 16) / 3;
+                for (int j = 0; j < 3; ++j) Text(kMicro, x + float(j) * (w + 8) + w * 0.5f, q.b() - 19, c::kText3, k[j], kC);
+            }
+            continue;
+        }
+        const R hot = q.in(0, 2);
+        const bool over = area.has(ui.nav.mouse) && Over(hot);
+        if (over && Took(hot) && (!g_in_rows || sel != i) && g_drag.empty()) sel = i, g_in_rows = true;
+        const Look look = i == sel ? (g_in_rows ? kFocus : kCurrent) : over ? kHover : kPlain;
+        const bool can = !(r.off && r.off());
+        Slab(hot, look);
+        const R ctl{q.r() - (r.kind == Row::kBind ? 16 : kPad) - cw, q.y, cw, q.h};
+        const float text = r.kind == Row::kChoice ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
+        Text(kRow, q.x + 16, q.cy(), InkOf(look == kCurrent ? kPlain : look, can), r.name, kL, text - q.x - 28);
+        if (r.kind == Row::kBind) {
+            if (BindCells(r, ctl, look) >= 0 && over) BindStart(r);
+            continue;
+        }
+        Control(r, ctl, look, can);
+        if (!over && g_drag != r.name) continue;
+        if (r.kind == Row::kSlide && can) {   // press or drag on the bar
+            const R bar{ctl.x + 14, q.y, ctl.w - 14 - 92, q.h};
+            if (Clicked(bar.in(-10, 0))) g_drag = r.name;
+            if (g_drag == r.name) {
+                const float t = std::clamp((ui.nav.mouse.x - bar.x) / bar.w, 0.0f, 1.0f);
+                Put(r, std::to_string(std::clamp(r.lo + int(std::lround(t * float(r.hi - r.lo) / float(r.step))) * r.step, r.lo, r.hi)));
+            }
+        } else if (ui.nav.click && over) {
+            const float x = ui.nav.mouse.x;
+            const float left = ctl.r() - ChoiceW(Shown(r, Value(r)), cw - 34) - 4;      // the two arrows beside the value
+            if (r.kind == Row::kChoice && can && x >= left - 36 && x < left) Step(r, -1);
+            else if (r.kind == Row::kChoice && can && x >= ctl.r()) Step(r, 1);
+            else Activate(r);
+        }
+    }
+    ui.a = opaque;
+    PopClip();
+    ListScrollbar(l, area, kRowH, n);
+}
+
+/* ------------------------------------------------------------- the left column */
+void QuitTitle() {
+    AskYes("Quit to title?", "Unsaved progress will be lost.", "Quit", [] {
+        Send(Cmd{PM_CORE_TITLE}, [](const PmReply& r) { if (r.code == PM_OK) CloseMenu(); });
+    }, true);
+}
+void QuitDesktop() {
+    AskYes("Quit to desktop?", InGame() ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, InGame());
+}
+
+struct Entry { const char* name; const char* icon; int section; void (*act)(); bool gap; };
+void Column(const R& r) {
+    std::vector<Entry> e;
+    const bool alone = S().core.screen == PM_SCREEN_SYSTEM;
+    if (alone) e.push_back({InGame() ? "Resume" : "Back", ic::kPlay, -1, CloseMenu, false});
+    const std::vector<Section>& s = Sections();
+    for (size_t i = 0; i < s.size(); ++i) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !i});
+    bool gap = true;
+    if (xsgmenu::RestartPending()) e.push_back({"Restart now", ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
+    if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
+    e.push_back({"Quit to desktop", ic::kSignOut, -1, QuitDesktop, gap});
+
+    const int n = int(e.size());
+    if (Entered()) g_col = alone ? 0 : g_section;
+    g_col = std::clamp(g_col, 0, n - 1);
+    const int was = g_section;
+    // the shoulder buttons go through the sections from anywhere; without the menu's tabs both pairs do
+    const int turn = (Hit(kNextSub) || (alone && Hit(kNext)) ? 1 : 0) - (Hit(kPrevSub) || (alone && Hit(kPrev)) ? 1 : 0);
+    if (turn) g_section = (g_section + turn + int(s.size())) % int(s.size());
+    if (turn || g_in_rows)
+        for (int i = 0; i < n; ++i) if (e[size_t(i)].section == g_section) g_col = i;
+    if (turn) Sfx(PM_SFX_MOVE);
+    int act = -1;
+    if (!g_in_rows) {
+        const int at = g_col;
+        if (Hit(kUp)) g_col = (g_col + n - 1) % n;
+        if (Hit(kDown)) g_col = (g_col + 1) % n;
+        if (g_col != at) Sfx(PM_SFX_MOVE);
+        if (Hit(kOk) || (Hit(kRight) && e[size_t(g_col)].section >= 0)) act = g_col;
+    }
+    Panel(r);
+    float y = r.y + 12;
+    for (int i = 0; i < n; ++i) {
+        const Entry& x = e[size_t(i)];
+        if (x.gap) { Line(r.x + 20, y + 9, r.r() - 20, y + 9, c::kLine); y += 19; }
+        const R q{r.x + 10, y, r.w - 20, 54};
+        y += 58;
+        if (Took(q) && !g_in_rows && g_col != i) g_col = i;
+        if (Clicked(q)) g_col = act = i, g_in_rows = false;
+        const Look l = g_col == i ? (g_in_rows ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
+        Slab(q, l);
+        Icon(kIcoS, x.icon, q.x + 26, q.cy(), InkOf(l));
+        Text(kRow, q.x + 52, q.cy(), InkOf(l), x.name, kL, q.w - 62);
+    }
+    if (e[size_t(g_col)].section >= 0) g_section = e[size_t(g_col)].section;
+    if (g_section != was) g_drag.clear();
+    if (act >= 0) {
+        if (e[size_t(act)].section < 0) e[size_t(act)].act();
+        else if (!ui.nav.click) g_in_rows = true, Eat(), Sfx(PM_SFX_OK);   // a click only shows the section
+    }
+    if (!g_in_rows) Hint(kOk, e[size_t(g_col)].section >= 0 ? "Open" : "Choose");
+}
+
+}  // namespace
+
+void PageSystem(const R& body) {
+    if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear();
+    if (g_bind.kind) {
+        if (Back()) g_bind.kind = 0;   // a right click; Esc is BindKey's
+        else ui.block = true;
+    }
+    R b = body;
+    const R left = b.left(std::clamp(b.w * 0.165f, 238.0f, 290.0f), 20);
+    Column(left);
+    const std::vector<const Row*> rows = Visible(Sections()[size_t(g_section)]);
+    const R detail = b.right(std::clamp(b.w * 0.33f, 330.0f, 480.0f), 20);
+    Panel(b);
+    Rows(b.in(12, 12), rows);
+    if (!rows.empty()) Detail(detail, *rows[size_t(std::clamp(g_sel[g_section], 0, int(rows.size()) - 1))]);
+    if (g_in_rows) {
+        Hint(kBack, "Back");
+        if (Back()) g_in_rows = false;
+    }
+    Hint(kNextSub, "Next section");
+    BindDraw();
+}
+
+/* ------------------------------------------------------------- from the shell: the input while a binding waits */
+bool BindWaiting() { return g_bind.kind != 0; }
+bool BindKey(int scancode) {
+    if (!g_bind.kind) return false;
+#ifdef XSG_GPU_SDL
+    if (scancode == SDL_SCANCODE_ESCAPE) { g_bind.kind = 0; Sfx(PM_SFX_BACK); return true; }
+    if (g_bind.kind != 1) return true;
+    static const struct { SDL_Scancode sc; const char* why; } kTaken[] = {
+        {SDL_SCANCODE_TAB, "Tab is fast-forward."}, {SDL_SCANCODE_F1, "F1 opens this screen."}, {SDL_SCANCODE_F5, "F5 is quick save."},
+        {SDL_SCANCODE_F9, "F9 is quick load."}, {SDL_SCANCODE_F10, "F10 is the performance overlay."},
+        {SDL_SCANCODE_F12, "F12 takes a screenshot."},
+    };
+    for (auto& k : kTaken)
+        if (k.sc == scancode) { Toast(k.why, true); return true; }
+    Assign(scancode);
+#else
+    (void)scancode;
+#endif
+    return true;
+}
+bool BindPad(uint32_t pressed) {
+    if (!g_bind.kind) return false;
+#ifdef XSG_GPU_SDL
+    if (g_bind.kind == 2 && pressed)
+        for (int i = 0; i < 32; ++i)
+            if ((pressed >> i) & 1) {   // the triggers are bits 30 and 31 here, buttons of their own in the bindings
+                Assign(i == 30 ? int(SDL_GAMEPAD_BUTTON_COUNT) : i == 31 ? int(SDL_GAMEPAD_BUTTON_COUNT) + 1 : i);
+                break;
+            }
+#else
+    (void)pressed;
+#endif
+    return true;
+}
+
+}  // namespace pcui

@@ -1230,9 +1230,9 @@ static void fade_render(NmlPacket packet, FadeControl *control)
                     sceVif1PkAddDirectDataN(packet, pk.d, 8);
                     sceVif1PkCloseDirectHLCode(packet);
 #ifdef PORT_HOST
-                    {   /* the rebuilt UI (xsg-gpu) is drawn over the picture: it fades with it */
-                        extern void xsg_ui_fade_add(unsigned rgba);
-                        xsg_ui_fade_add((unsigned)(c->r & 0xFF) | (unsigned)(c->g & 0xFF) << 8 | (unsigned)(c->b & 0xFF) << 16 |
+                    {   /* the modern UI (xsg-gpu) is drawn over the picture: it fades with it */
+                        extern void xsg_hud_fade_add(unsigned rgba);
+                        xsg_hud_fade_add((unsigned)(c->r & 0xFF) | (unsigned)(c->g & 0xFF) << 8 | (unsigned)(c->b & 0xFF) << 16 |
                                         (unsigned)(c->alpha & 0xFF) << 24);
                     }
 #endif
@@ -3543,7 +3543,11 @@ static float deapth_for_studio(int studio, const Vector4 *vector, float size)
             xsg_vu0_blocks++;
         }
 #endif
+#ifdef PORT_HOST
+        ret = xsg_ee_divf((float)screen[2] * size, tanf(*(float *)(camera + 0x94) * 0.5f));
+#else
         ret = ((float)screen[2] * size) / tanf(*(float *)(camera + 0x94) * 0.5f);
+#endif
     }
     return ret;
 }

@@ -60,8 +60,8 @@ skip the interpreter:
 
 * a batch into loop 0x0c18 (vi15 + micro-memory signature; register batches excluded) runs
   `vu1_ref_run` (`port/render/vu1_ref/vu1_set0.c`, bit-exact with the interpreter per
-  test_vu1_ref) **in place** on VU1 data memory and the register file (`Vu1Ref::memp`; the
-  references are now linked into the game, compiled with the interpreter's float flags);
+  test_vu1_ref) **in place** on VU1 data memory (`Vu1Ref::memp`); the register file stays with
+  the references from one batch to the next and goes back to the interpreter only when that runs;
 * then `GPU_MSG_NATIVE` (inputs after the header: morph applied, colours as floats);
 * then the reference's GIF packet goes to the GS exactly as XGKICK would. paraLLEl-GS still
   receives the same bytes (see §3 for why).
@@ -265,9 +265,8 @@ target back into GS VRAM before such effects instead of compositing afterwards.
 
 ## 6. Next steps
 
-0. Effects (§10): avoid the per-frame VRAM snapshot (read the GS frame on the GPU), decode
-   GS-rendered textures from the final VRAM instead of falling back, motion vectors for replays
-   (today replayed/PMODE pixels get zero motion).
+0. Effects (§10): ~~avoid the per-frame VRAM snapshot (read the GS frame on the GPU)~~ (done, §9),
+   motion vectors for replays (today replayed/PMODE pixels get zero motion).
 1. ~~Characters~~ done (§7). ~~Motion vectors~~ done (§8). ~~Effects at S×~~ done (§10).
 2. Effects at S×: detect GS draws that sample the displayed frame/Z (TEX0.TBP0 in the FRAME/ZBUF
    range) and redo the hangar DOF and fades on the native target, so post-processed frames stay
@@ -275,14 +274,12 @@ target back into GS VRAM before such effects instead of compositing afterwards.
 3. DLSS: feed `xsgskin::MvImage()` (RG16F, high-res pixels, current − previous) plus the native
    depth. Add sub-pixel jitter to the S× projection (there is none today) and take it out of the
    vectors; the 1× pass must stay unjittered because rule 2 compares it with the GS.
-4. Move the message build to the EE builder and cache geometry per REF as GPU buffers; drop the
-   per-frame VRAM readback by reading paraLLEl-GS VRAM on the GPU.
+4. Move the message build to the EE builder and cache geometry per REF as GPU buffers.
 5. Mirror completeness (local→local, render-to-texture, CSM2), Ad blending, dithering.
 6. Widescreen: widen M962's projection and the GS scissor/guard band.
 7. Speed of the live path (§9): ~~record the 1× and S× renders once~~ (the 1× render is gone with
-   exact ownership). Left: per-draw recording cost (bindless textures and one constant buffer per
-   frame would allow multi-draw), the GPU-side effect snapshot (needs access to paraLLEl-GS's VRAM
-   buffer), and the GIF trackers (§9).
+   exact ownership). ~~One constant buffer per pass, the GPU-side effect snapshot, one call for a
+   run of draws, textures kept on the GPU~~ (§9).
 
 ## 7. Characters (set 2), natively
 
@@ -296,11 +293,12 @@ batches the game then sends:
 * `GPU_NATIVE_SET2_PALETTE`: qw 732–961 (230 qw, about 57 bones), only when it differs from the
   last palette sent. VU memory carries the palette (and M962/973) forward across the
   `s_pMatrixCache` skip, so the message does too.
-* `GPU_NATIVE_SET2` (`GpuNativeSkin` + `GpuNativeSkinVertex[n]` + ADC bits). It holds the streams
-  P, N, C, B and W as the header leaves them (morph and constant colour applied), and the
-  constants the loop reads: vf17–31, 970, 972, 976, 1004–1006, 1008, 1009, 1017, tags
-  1010/1011/1012, 995.y and the entry I. It also holds the fog word, the draw key, and **one ADC
-  bit per vertex, taken from the reference's own XYZF2**. The facing test (995.y and the ring of
+* `GPU_NATIVE_CONST_SKIN` (`GpuNativeSkin`): the constants the loop reads (vf17–31, 970, 972, 976,
+  1004–1006, 1008, 1009, 1017.z, tags 1010/1011/1012, the entry I, the fog word), only when they
+  differ from the last batch's; 49 of 50 batches have the same.
+* `GPU_NATIVE_SET2` (`GpuNativeHead` + `GpuNativeSkinVertex[n]` + ADC bits): the draw key, the
+  streams P, N, C, B and W as the header leaves them (morph and constant colour applied), and **one
+  ADC bit per vertex, taken from the reference's own XYZF2**. The facing test (995.y and the ring of
   skinned positions) and the guard-band rejection are therefore exactly the VU's.
 * The reference's kicks, in order. For the six-kick env programs, `GPU_NATIVE_SET2_ENV` goes
   between kick 3 (0x3da, the env pass's A+D state) and kick 4 (the env strip). That way xsg-gpu
@@ -341,15 +339,12 @@ After skinning, the shader does the following:
 
 XYZ snapping, depth, the texture function, alpha test, blending and fog are the scenery path's.
 
-When a message arrives, everything its batch needs on the GPU is written **once** into a 256 MB
-host-visible ring: the vertices with last frame's positions, the indices and the 0x2a0-byte
-constant block. Palettes go to a ring of 16,384 slots that the shader indexes (`cfg2.w`, `cfg3.x`).
-The 1× and S× renders then only bind offsets. The main cost before this change was filling
-constant blocks field by field in Granite's write-combined UBO memory, which halved the field
-speed. They are now built on the stack and copied in one go, the scenery `Ubo` too. The texture
-cache is now keyed by a content hash of the GS pages a texture spans, re-hashed only when an
-upload touched those pages. Characters re-upload the same slots for every material, and the old
-key (the global upload generation) made every character batch decode its texture again.
+When a message arrives, its vertices and indices are written **once** into a host-visible ring in
+GPU memory, and it becomes one line in the frame's lists: its GS state, its constants, where its
+vertices are (§9, "Fewer trips"). Palettes go to a ring of slots that the shader indexes (`cfg2.w`,
+`cfg3.x`). A texture's key is made of its GS blocks' contents, so characters that bring the same
+slots again for every material do not have their textures decoded again. The decoding is the GPU's
+(`MakeTextures`): the texture's pages go up as they are, with its palette.
 
 **Validation, 1×, native-only vs paraLLEl-GS.** Character pixels are the pixels where the
 native-only render changes when set 2 is drawn natively. They include pixels that the GS later
@@ -477,13 +472,114 @@ xsg-gpu main thread.
   their vertices.
 * **Motion vectors** (`native_mv.comp`): the exact owner plane instead of the colour comparison (§8).
 
-Not done, and why: keeping the snapshot and the decode entirely on the GPU needs paraLLEl-GS's VRAM
-buffer, which is private to its renderer (the main GS and our pipeline share a device, so a GPU copy
-would work once it is exposed). Tagging native writes inside the main GS (FBA/alpha or a Z bit) is
+Tagging native writes inside the main GS (FBA/alpha or a Z bit) is
 not safe here: the game reads destination alpha (DATE, Ad blending, the afterimage strips' alpha-bit
 marks), and Z24 has no spare bits the GS writes. Rasterising ownership ourselves would need every GS
 primitive's coverage, which is what the second GS provides; since it now costs the main thread only
 the hand-off, it stays.
+
+### The GS memory stays on the GPU (2026-12-24)
+
+What §9 and §10 say about read-backs and CPU decodes was so until here. Now:
+
+* **Planes** (`native_fx.cpp`, `gs_planes.comp`): the composite's inputs (colour, Z, owner of every
+  GS pixel) are taken out of the two GSes' memory by a compute shader; the effect snapshot is a
+  GPU copy of the frame's pages; textures a GS drew into are decoded on the GPU as well
+  (`-DTEXTURE`). The renderer thread no longer waits for the GPU inside a frame, and the four
+  decode threads are gone. `CMakeLists.txt` opens paraLLEl-GS's memory buffer for it
+  (`get_vram_buffer`), and stops it from copying every written page to the CPU at every submit
+  (`page_tracker.cpp`: they go when somebody asks).
+* **The mirror** (`native.cpp`, `Upload`): an upload is hashed and kept; the 256-byte blocks it
+  covers get numbers that stand for their content, a texture's key is made of those, and g_mem is
+  only written where a texture is decoded that was not seen before.
+* **The game's side**: a batch without a triangle left (behind the camera, off the frame, facing
+  away; 26 % in the field) is only announced (`GPU_NATIVE_CULLED`), the garbage PRIM packet its
+  program kicks (16 quadwords a vertex, a third of all GIF data) goes as one quadword, and
+  messages are written straight into the ring.
+* **One Vulkan device, two threads**: paraLLEl-GS kept a reference to Granite's large staging
+  buffers and dropped it outside the device's lock. With two GSes on one device that corrupted
+  the heap now and then at a scene's start (`CMakeLists.txt`, `VkDeviceAddress source`).
+* Motion vectors are made only when something reads them (`mv_view`, `native_shot`).
+* **The depth under deferred effects** comes from the ownership GS's snapshot, which held only its
+  colour pages: the depth read there was 0 in a frame that also had a post phase, and the composite's
+  silhouette rule took every native sample along the edge of a GS shadow (a light line between a
+  seated character and her shadow, ev2450). The snapshot has the Z pages now. This is the only
+  difference of the live picture to the renderer before this section, in 15 scenes.
+
+### Fewer trips (2026-12-24, round two)
+
+What was left was not work but the number of times somebody was asked to do some. A battle frame's
+5,464 batches a vsync stand in 130 runs that share one GS state.
+
+* **Runs** (`native.cpp`): a frame is five arrays (`Row`, `State`, `Geo`, the characters' constants,
+  `Cmd`), uploaded as one buffer. A run of batches with one state is one `vkCmdDrawIndirect`; each
+  draw finds its row by its first instance (`drawIndirectFirstInstance`, switched on in Granite by
+  `CMakeLists.txt`). A state is taken anew only when a register it is made of was written.
+* **Constants when they change** (`gs_bridge.cpp` `NativeConst`): most of a batch's message was the
+  constants of the batch before. The game no longer builds and compares them, or the bone palette,
+  either, unless an UNPACK or a program could have written them (`g_const_gen`, `g_pal_new`;
+  checked over 32 million batches: none missed).
+* **Textures stay on the GPU** (`native.cpp` `Known`): the game sends about 2 MB of textures a vsync,
+  98 % of them again and again. An upload the renderer has seen before is copied from its copy in GPU
+  memory, for both GSes (`xsg_pgs_gpu_copy` in the patched `copy_vram`), instead of over the bus.
+  Palettes are told apart by the numbers of the blocks they lie in, not by their colours.
+* **New textures are decoded on the GPU** (`MakeTextures`, `gs_planes.comp -DTEXTURE`): a cut in a
+  cutscene brings about 50 textures at once, 19 to 25 million pixels. The CPU decoded them one by one
+  and 100 MB went up: the longest frame of ev1020, 70.6 ms. Now their pages go up as the GS has
+  them, 4 or 8 bits a pixel for most.
+* **Blending and depth state are dynamic** (`Fixed` in `native.cpp`, `VK_EXT_extended_dynamic_state3`,
+  switched on in Granite by `CMakeLists.txt`): a character with a specular pass changes them with every
+  batch, 6,000 to 8,000 times a frame in ev1020, and each time was another pipeline. Without the
+  extension it still is.
+* **The GS's side** (patches in `CMakeLists.txt`): the packets of native batches are read by a loop
+  of their own (`pgs_strip.inl`); attribute copies went by a queue of their own with a semaphore, each
+  flush had two timelines signalled and an empty one as well, and a thread per GS did nothing but
+  wait. Now an empty flush submits nothing, and one timeline is signalled.
+  The ownership GS draws native batches without their texture where that cannot change the alpha.
+* **Waking up** (`gpu_client.cpp` `Publish`, `native_fx.cpp` `OwnFlush`): the renderer is faster than
+  the game, so it had always just gone to sleep, and was woken for every message: a system call and
+  a change of context on both sides, thousands of times a frame. The game now wakes it for 128 KB or
+  the vsync, and the ownership GS's thread gets its data in pieces of 256 KB. (Replays of a recorded
+  stream do not show this: they feed the ring a vsync at a time.)
+* **Presents on their own thread** (`CMakeLists.txt`, Granite's `wsi.cpp`): `vkQueuePresentKHR` can take
+  a refresh of the display (a compositor that throttles a window, FIFO), and the thread waiting in it
+  is the one that empties the game's ring: the game fell to 45 vblanks/s (#3). It is now called on a
+  thread of its own and a second queue of the graphics family. While one is still under way there is no
+  image for the next frame, and that frame is shown a vsync later; the game does not wait for it.
+  (With `present = fifo` it still can: there the renderer waits until the display has let go of an
+  image, however long that is.) `[debug] present_thread = 0` is the old way, without the second
+  queue, which is also what a GPU with one graphics queue gets.
+* **The first start** (`native.cpp` `BuildPipelines`, and paraLLEl-GS's list in `CMakeLists.txt`): with no pipeline in
+  any cache the first native frame took 0.8 to 1.1 s, 50 to 450 ms for each it had to build. A thread builds
+  them from the start now, during the logo and the title. paraLLEl-GS did so before, but for the most part not
+  the ones this game draws with; its list is what 17 recorded scenes needed. The cache is a file per kind of GPU
+  (`pipelines2-VENDOR-DEVICE.bin`).
+* **VU1**: the references of set 0 and set 2 work on four lanes at a time ([STAGE10_PERF.md](STAGE10_PERF.md) §7).
+
+The pictures are byte for byte those of the renderer before this section (1,360 pictures and GS memory dumps in 16 scenes).
+
+RTX 5090, Ryzen 7 9800X3D, headless, 2x, at 60 vblanks/s, on a machine with up to four other runs at the
+same time (game + renderer = together, % of one core):
+
+| scene | before (the section above) | after |
+|---|---|---|
+| field | 33.3 + 43.0 = 76 | 18.9 + 23.6 = 42.5 |
+| battle | 42.7 + 69.7 = 112 | 21.7 + 27.9 = 49.6 |
+| cutscene (ev1020) | 46.0 + 75.1 = 121 | 23.7 + 37.8 = 61.5 |
+
+The renderer's thread, CPU ms per vsync (a replay at 60 Hz, one build after the other under the same load):
+
+| scene | median | 95 % | longest | over 20 ms |
+|---|---|---|---|---|
+| battle, before | 4.5 | 21.9 | 106.1 | 122 of 600 |
+| battle, after | 3.3 | 11.2 | 14.5 | 0 |
+| ev1020, before | 10.9 | 26.7 | 121.5 | 446 of 900 |
+| ev1020, after | 5.6 | 11.8 | 15.5 | 0 |
+
+Before round two (the section above), with other runs on the machine at the same time (game and
+renderer together, % of a core and working set, before -> after): field 124-128 % -> 67-72 %,
+1030 -> 590 MB; battle 149 -> 95 %, 950 -> 600 MB; cutscene (ev1020) 163 -> 106 %, 1030 -> 580 MB;
+menu 13 -> 10 %, 950 -> 550 MB; title 19 -> 18 %, 700 -> 510 MB.
 
 ### Speed
 
@@ -570,15 +666,14 @@ Shared-file edits are small: `xsg_gpu.cpp` lets `xsgnative::Gif` do the paraLLEl
 
 ### Exact ownership (replaces the colour check)
 
-A second paraLLEl-GS instance (on its **own** Vulkan context/device: two GSInterfaces on one
-Granite Device deadlock in `next_frame_context`) receives the same GIF stream, except that each
+A second paraLLEl-GS instance (on the same Granite device: `xsg_pgs_manual_frames`, the renderer
+advances its frame contexts itself, or the two would deadlock in `next_frame_context`) receives the same GIF stream, except that each
 native batch's PATH1 packet is drawn with fog forced on (FGE, F = 0, FOGCOL = marker), ABE and
 DTHE off; Z, alpha test, masks and scissor are untouched. Local→host transfers are disabled there.
 A pixel is native-owned iff the ownership GS still holds the marker colour there at the end of
 the frame (or at the effect snapshot). `composite.comp` takes the native S× sample exactly on
 owned pixels. `XSG_GPU_NATIVE_OWNER=0` restores the old colour/depth rule. Cost: a second
-paraLLEl-GS (on its own thread since §9, so it costs the main thread almost nothing) and a
-readback of the displayed buffer's pages per composited frame.
+paraLLEl-GS (on its own thread, on the main one's device; §9).
 
 ### Effect replay
 
@@ -633,6 +728,25 @@ gives post-effect and GS-owned pixels zero motion.
   on the GS with a "veto" box (main GS colour there): masked colour writes, DATE, frame / Z / fresh
   render-target textures, points / lines, REGLIST kicks. Before, battle sparks, barriers and glows
   took everything behind them down to 1x. `[debug] fx_defer = 0` turns it off.
+- **Native batches after deferred effects** (2026-12-24; `native.cpp` `Late` and `DrawLate`, the `LATE`
+  variants of the shaders, `native_late.comp`). The effects were all replayed over the finished native
+  layer, so a wall's darkening lay over the beams the game drew after it (battle cf9014). The native
+  layer now ends with the first deferred effect. What the game draws after that is drawn over
+  the composite, in its order, when the replay has come to its place among the effects, with the scene's
+  depth and object ids; then the composite's Z gets theirs. `composite.comp` says for every sample what it is to
+  those batches (`o_kind`): where the GS drew last they are not, and where nothing native lay before, the
+  GS's own pixel already has what is translucent. Nearly every frame with characters is such a frame,
+  because their drop shadows are deferred effects, and nearly always there is one place: one more render
+  pass and a dispatch. (Meshes in pieces, each with its shine after it, begin none: ev2110 has 700 a frame.
+  Between opaque batches and effects tested against depth, depth decides.) A frame without any is drawn
+  as before, by the old shaders. `[debug] fx_order = 0`
+  turns it off. (Scenery with soft edges is drawn twice, its opaque texels before the effects, alpha >= 0x7f,
+  the others after them, <= 0x7f: there an alpha of 0x80 must not come out as 0x7f, `native.frag`.) Not
+  done: real shadows (`renderer.shadows`) do not fall on scenery drawn after an effect, and the motion
+  vectors (diagnostics) lack those batches.
+- **Blending above 1.0**: As and FIX go up to 0xff, twice 0x80 = 1.0, and glows use it (0xc8 in cf9014). A
+  blend factor stops at 1.0, so `native.frag` multiplies the colour instead where the blend takes nothing
+  of either but their product (Cs·A + Cd, Cs·A, Cd − Cs·A). (Cs − Cd)·A + Cd still stops at 1.0.
 - **Texture order**: `native.cpp` `Gif` now feeds the upload mirror qword by qword with the effect
   parser (`xsgfx::Gif` `pre`); recorded draws used to decode the *last* upload of a message (one
   texture area is reloaded a dozen times per message in battle: the garbled effect squares).

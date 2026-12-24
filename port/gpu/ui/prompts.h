@@ -1,25 +1,28 @@
-/* Rebuilt UI: input prompt icons ("FREE Input Prompts Pack" by JulioCacko, CC0;
- * port/assets/prompts, vendored by port/tools/vendor_prompts.py).
+/* Pictures of gamepad and mouse buttons ("Input Prompts" by Kenney, CC0; port/assets/prompts, vendored by
+ * port/tools/vendor_prompts.py).  Keys are drawn (../pcui/ui.cpp KeyCap).
  *
  * [display] prompts       auto | xbox | playstation | nintendo | keyboard
- *                         auto: the connected controller's family ([gamepad] layout), the
- *                         keyboard when no controller is connected.
- * [display] prompt_style  default | light | retro | alt | alt2 | drawn
- *                         drawn: the port's own vector glyphs, no icons. */
+ *                         auto: the family of the controller in use ([gamepad] layout), the
+ *                         keyboard while that is used.
+ * [display] prompt_style  default | white | outline */
 #pragma once
 #include "imgui.h"
 
 namespace xsgui {
 
-enum PromptButton { kSouth, kEast, kWest, kNorth, kLB, kRB, kLT, kRT, kBack, kStart, kPromptCount };
+enum PromptButton { kSouth, kEast, kWest, kNorth, kLB, kRB, kLT, kRT, kBack, kStart, kPressL, kPressR, kStickL, kStickR,
+                    kPadAll, kPadUp, kPadDown, kPadLeft, kPadRight,                     // the d-pad, and its arms
+                    kMouseLeft, kMouseRight, kMouseMiddle, kMouseMove, kMouseWheel, kPromptCount };
 
-/* Once per frame: whether a controller is connected (for auto). */
+/* Once per frame: whether a controller is what is used (for auto). */
 void PromptsFrame(bool have_pad);
-/* The icon for a button in the current family and style (0: none, draw the fallback). */
-ImTextureID PromptIcon(int button);
-/* Draw it centred at c with height h; false when there is no icon. dim: unavailable. */
-bool PromptDraw(ImDrawList* dl, int button, ImVec2 c, float h, float alpha);
+/* Whether there is a picture of a button in the current family. */
+bool PromptIcon(int button);
+/* Draw it centred at c with height h (ImGui's pixels; fb: the framebuffer's in one of them); false when there is none. */
+bool PromptDraw(ImDrawList* dl, int button, ImVec2 c, float h, float alpha, float fb = 1);
 /* The family in effect: 0 xbox, 1 playstation, 2 nintendo, 3 keyboard. */
 int PromptFamily();
+/* This family instead, until -1: a page that shows the keys beside a pad's buttons. */
+void PromptForce(int family);
 
 }  // namespace xsgui

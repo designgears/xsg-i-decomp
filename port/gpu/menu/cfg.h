@@ -41,6 +41,8 @@ const Meta* At(int i);   // table order; nullptr past the end
 std::string Get(const char* key);
 int GetInt(const char* key);
 bool GetBool(const char* key);
+/* [display] ui: anything but "original" ("rebuilt" is what older settings.ini files say). */
+bool ModernUi();
 /* Get() as a C string, nullptr when empty (getenv() semantics for the
    start-up switches); the pointer stays valid. */
 const char* CStr(const char* key);

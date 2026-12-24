@@ -1,74 +1,69 @@
-# In-game menu (xsg-gpu)
+# The system screen and the settings (xsg-gpu)
 
-The first-run setup screen (no disc image yet) shares this look and code: see SETUP.md.
+Every setting a player can use, the key and button bindings, and the ways out of the game are one screen: the last
+page of the game's menu, and a screen of its own that opens over anything else (walking, a battle, a cutscene, a
+movie, a shop, the title). It is part of the native PC UI (`port/gpu/pcui/`), drawn by the renderer process
+`xsg-gpu`, so it needs `[renderer] gs = gpu` (the default) or `both`. The first-run setup screen (SETUP.md) and the
+performance figures share its look.
 
-Branch `pc-port`, 2026-11-07. The menu is drawn by the renderer process `xsg-gpu` with
-Dear ImGui over the game image, so it needs `[renderer] gs = gpu` (the default) or `both`. Its design follows
-TotK Recomp's menu (MIT). The look follows Xenosaga's own UI: indigo "virtual space" panels
-like the minimap, thin periwinkle and cyan outlines, corner brackets, a grid and scanline
-backdrop, and the Rajdhani font (OFL). Code: `port/gpu/menu/`. Licences:
-`port/third_party/THIRD_PARTY.md`.
+| file | what |
+|---|---|
+| `port/gpu/pcui/page_system.cpp` | the page: its sections are tables of rows (setting, name, help, choices), the bindings, quitting |
+| `port/gpu/pcui/page_setup.cpp`, `overlay.cpp`, `file_dialog.cpp` | the setup screen, the figures and the fast-forward badge, the system's file dialogs (also for other pages) |
+| `port/gpu/pcui/pcui.cpp` | the shell: `SystemAsk`, the frame around the page, input |
+| `port/gpu/menu/menu.cpp` | the host: ImGui's frame and fonts, who gets the window's input, the port's own keys, what the game is told |
+| `port/gpu/menu/cfg.cpp` | settings.ini |
+| `port/runtime/pcmenu/pm_system.c` | the game's side: standing still, "Quit to title" |
 
-## Controls
+## Keys
 
 | action | keyboard / mouse | gamepad |
 |---|---|---|
-| open / close | F1; Esc opens it (unless Esc is bound in `[keyboard]`) and closes it | Back+Start together, or Guide; B closes |
-| switch tab | Q / E, click a tab | LB / RB |
-| move | arrows | D-pad, left stick (on past 50 %, off under 35 %: hysteresis) |
-| change a row | Enter / Space / click (next value), Left / Right (step) | A (Nintendo layout: the right button), D-pad left/right |
-| clear a binding cell | Delete / Backspace | X (left face button) |
-| performance overlay | F10: off → fps → full | |
-| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`); not when Tab is bound in `[keyboard]` | L3 or R3 when `[game] turbo_button` names it |
-| fullscreen | F11 (also a row) | |
+| open the system screen; close it | F1 or Esc; F1, or Esc in the left column | View (Back), View + Menu, or Guide; B in the left column |
+| section | click; Q / E or Z / C | LB / RB or LT / RT (in the game's menu only LT / RT) |
+| move, change | arrows or WASD, Enter; a click, the wheel, dragging a slider | D-pad or left stick, A |
+| back to the standard value; clear a binding | R | X |
+| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
+| quicksave, quickload | F5, F9 | |
+| performance figures: off, pictures per second, everything | F10 | |
+| fullscreen | F11, Alt + Enter | |
+| screenshot (the scene without any UI, to `[game] screenshot_dir`) | F12 | |
 
-While the menu is open the game keeps running, but its pad is neutral: xsg-gpu publishes
-no buttons and centred sticks. Keys are cleared when the menu opens and when it closes. The
-game image is dimmed, and the menu fades and rises in over about 0.16 s.
+Esc and Tab are the game's instead when `[keyboard]` binds them. View is the game's when `[gamepad] back` is bound to
+something other than SELECT (which the game has no use for by itself).
 
-## Tabs and options
+## The game stands still
 
-Every row marks its default value. A row reads "AFTER RESTART" when the setting is only read
-at start. A row is greyed out, with a note, only when another setting makes it meaningless
-(for example the SSAA texture rows below 2x). There is no environment layer any more:
-**every setting of the port lives in settings.ini and every one can be changed here**
-(see "settings.ini reference" below). The description pane shows the help text, the
-`[section] key` and the XSG_* variable it replaced. **Restart now** (bottom row; marked `*`
-when an after-restart setting changed) saves the settings. The game then ends xsg-gpu and
-re-executes itself with the same command line (`gpu_client.cpp Restart`), which reads
-settings.ini afresh. **Quit game** works like the window's close button.
+`GpuSettings.hold` (gpu_ipc.h) says what for: `XSG_GPU_HOLD_SCREEN`, the system screen is wanted, or
+`XSG_GPU_HOLD_AWAY`, the window is in the background and `[game] unfocused = pause`. The game looks at it once per
+vblank (`kernel.c xsg_vblank` -> `pm_system.c xsg_pm_hold`) and stays in that vblank while it is set. No game thread
+runs there: each waits for something, and nothing is half done, so this is safe at any moment. Meanwhile it
 
-Text rows (paths, pad scripts, frame lists) open a text field on Enter / A / click: Enter
-keeps the text, Esc cancels, empty means the default. Tab switching and Esc-to-close are
-held while a field is open.
+* sends the renderer a vsync marked `GPU_VSYNC_HELD` 60 times a second: input, UI and present go on, the last
+  picture is kept (`xsg_gpu.cpp Vsync`);
+* publishes `PM_SCREEN_SYSTEM` and answers the UI's commands: the menu sounds, the game's own options
+  (`pm_options.c`), "Quit to title". A shop or the save screen below stays as it was;
+* holds the sound (`iop_sound.c xsg_sound_hold`): a stream (a cutscene's voices, a movie) stops with its picture,
+  sequenced music plays on. In the background everything is silent;
+* does not count as play time.
 
-| tab | rows | settings.ini keys | applies |
-|---|---|---|---|
-| Display | Fullscreen, Window size, Present mode, Aspect ratio, Scaling, Filter | `[display]` all | live (present: swapchain recreated) |
-| Renderer | GS backend | `[renderer] gs` | restart |
-| | Renderer (paraLLEl-GS / native), Native internal scale, Sharp character edges, Super-sampling, Super-sampled textures, High-resolution scanout | `[renderer] native, native_scale, native_edge_fx, ssaa, ssaa_textures, hires_scanout` | live |
-| Game | FPS limit | `[game] fps_limit` | live (game process) |
-| | Play movies, Uncensored 3039C, English subtitles (3039C), Uncensored folder | `[game] movies, uncensored, uncensored_subs, uncensored_dir` | restart (uncensored: live, from the next time 3039C plays) |
-| | Audio, Sound driver | `[audio] enabled` (live), `sound_driver` (restart) | |
-| | Master / Music / Effects / Voice and movies | `[audio] master … voice` | live |
-| | Memory card, Memory card folder | `[game] memcard, memcard_dir` | restart |
-| | Game folder, Disc image, Main executable | `[game] game_dir, iso, elf` | restart |
-| Controls | Button labels, Stick dead zone, Trigger threshold | `[gamepad] layout, deadzone, trigger_threshold` | live |
-| | Bindings (2 keys + 1 gamepad button per DS2 action), Reset | `[keyboard]`, `[gamepad]` entries | live |
-| Info | Performance overlay, Take screenshot | `[overlay] mode`; PNG to `[game] screenshot_dir` | live |
-| | Version, Menu, GPU, Settings file | read-only | |
-| | Ignored XSG_* environment | read-only list (only when some are set) | |
-| Debug | Performance overlay, Screenshot folder | `[overlay] mode`, `[game] screenshot_dir` | live |
-| | every `[debug]` key, in table order: toggles for 0/1, choices for lists, text fields otherwise | `[debug]` all | restart |
+**Quit to title** is the game's own soft reset. The field, events, movies and battles each look for the chord
+L1 + R1 + SELECT + START in their loops, so `xsg_pm_reset_chord` presses it, once the screen has closed, until one of
+them has taken it. **Quit to desktop** is the window's close button.
 
-The FPS limit is the game's vblank rate, and the game logic runs per vblank, so it is also
-the game speed: 30 is half speed, 120 double, uncapped is fast-forward. `[debug] frame_us`,
-when set, fixes the period instead (0 = unthrottled) and the menu's limit is not applied.
+## Restart
+
+A setting that is only read at the start says so. "Restart now" then appears in the left column (always in About):
+the settings are saved, and the game ends xsg-gpu and runs itself again with the same command line
+(`gpu_client.cpp Restart`).
+
+`[menu] advanced = 1` ("Advanced settings" in About) adds the finer rows. The `[debug]` switches are for development
+and only in settings.ini.
 
 **Start-up settings.** Both processes read the same file at start: the game
 (`port/runtime/settings.c`) for `[renderer] gs`, `[game]`, `[audio] enabled/sound_driver`
 and the game-side `[debug]` keys; xsg-gpu (`menu/cfg.cpp`) for `[display]`, `[renderer]`,
-the menu and the xsg-gpu-side `[debug]` keys. Nothing is passed through the environment any
+the UI and the xsg-gpu-side `[debug]` keys. Nothing is passed through the environment any
 more except `XSG_CONFIG`, which xsg-gpu inherits. The live-stream FIFO goes to xsg-gpu on its
 command line (`--stream=`), since only one process may feed it.
 
@@ -86,7 +81,8 @@ audio device at all. The Stage 8 fallback decoder (`[audio] sound_driver = 0`) i
 `port/runtime/gpu_ipc.h` (protocol version 4) adds `GpuSettings` at offset 2048 of the shm
 header page, next to `GpuPad` at 1024. It is a seqlock like the pad, and holds `frame_us`
 (`XSG_GPU_FRAME_US_KEEP` = leave pacing alone, 0 = uncapped), `audio_on`, `vol[4]`
-(master, music, effects, voice), `restart` and `menu_open`. xsg-gpu publishes it whenever a
+(master, music, effects, voice), `restart`, and outside the seqlock `open_req` (the title's Settings), `hold` (above)
+and `wide_w` (how wide the picture is, for the game's culling). xsg-gpu publishes it whenever a
 setting changes. The game polls it once per vblank in `kernel.c settings_poll` →
 `xsg_gpu_settings_poll`. A change is applied at that vblank: the frame period (kept when
 `[debug] frame_us` is set), or `xsg_sound_set_volume` → `spu2_set_mix_gains`. All zero (no
@@ -110,7 +106,7 @@ names the replacement, for example
 [settings] DEPRECATED: XSG_MPEG is ignored; set [game] movies = 0 in /home/u/.config/xsg/settings.ini
 ```
 
-and the menu's Info tab lists the ignored variables. They are not migrated automatically
+They are not migrated automatically
 (a run's env must not rewrite the user's file). Internal variables are gone:
 `XSG_CFG_FROM_INI`, `XSG_SETTINGS_INI` (now `XSG_CONFIG`), `XSG_INPUT_INI`, `XSG_GPU_STREAM`
 (now xsg-gpu's `--stream=` argument), `XSG_GPU_VSYNC=1` (now `[display] present = fifo`),
@@ -120,7 +116,7 @@ and the menu's Info tab lists the ignored variables. They are not migrated autom
 `XSG_SETTING(key, legacy_env, default, values, live, description)`. The game's reader
 (`settings.c`: `xsg_cfg`, `xsg_cfg_int`, `xsg_cfg_on`) and the menu's table (`menu/cfg.cpp`)
 both include it, so keys, defaults and value lists cannot drift. A new setting is one line
-there; the Debug tab shows new `[debug]` keys by itself. `xsg_cfg()` returns NULL for an
+there, and one row in page_system.cpp when a player should see it. `xsg_cfg()` returns NULL for an
 empty value, like `getenv()` of an unset variable, so the old call sites kept their logic.
 
 ```ini
@@ -170,64 +166,104 @@ remapping syntax is unchanged. When a binding is edited in the menu, the
 
 ### settings.ini reference
 
-Generated from `port/runtime/xsg_settings_table.h` (31 user settings, 63 `[debug]`
+Generated from `port/runtime/xsg_settings_table.h` (72 user settings, 91 `[debug]`
 switches; plus the free-form binding entries of `[keyboard]`/`[gamepad]`). "replaces" is the
 environment variable the setting took over; it is no longer read.
 
 | key | default | values | applies | replaces | description |
 |---|---|---|---|---|---|
-| `[display] fullscreen` | `0` | 0, 1 | live | `XSG_GPU_FULLSCREEN` | Start fullscreen (F11 toggles). |
-| `[display] window_scale` | `2` | 1..4 | live | `XSG_GPU_SCALE` | Window size as a multiple of 512x448. |
+| `[display] fullscreen` | `1` | 0, 1 | live | `XSG_GPU_FULLSCREEN` | Borderless fullscreen (F11 and Alt + Enter toggle). |
+| `[display] window_scale` | `3` | 1..5 | live | `XSG_GPU_SCALE` | The window's height when not fullscreen: 480, 720, 900, 1080 or 1440 lines. |
 | `[display] present` | `mailbox` | mailbox, fifo, immediate, auto | live | `XSG_GPU_PRESENT` | Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1). |
 | `[display] aspect` | `4:3` | 4:3, 16:9, stretch | live | `XSG_GPU_ASPECT` | Display aspect ratio. |
-| `[display] widescreen` | `0` | 0, 1 | live | – | Native 16:9 (needs `[renderer] native`): the game widens its screen-edge culling, the native layer draws 684 x 448 with the GS frame pillarboxed in the centre; frames without a native layer stay 4:3 with bars. Overrides `aspect`. |
 | `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window or integer scaling. |
 | `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | Blit filter. |
+| `[display] ui` | `modern` | modern, original | live | `XSG_GPU_UI` | The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D). |
+| `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard). |
+| `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
+| `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
+| `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
+| `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
+| `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
+| `[display] crt_interlace` | `1` | 0, 1 | live | `XSG_GPU_CRT_INTERLACE` | CRT: one beam per field line, blending odd and even lines as an interlaced TV. |
+| `[display] crt_scanlines` | `-1` | -1..100 | live | `XSG_GPU_CRT_SCANLINES` | CRT scanline darkness (percent; -1: the style's). |
+| `[display] crt_mask` | `-1` | -1..100 | live | `XSG_GPU_CRT_MASK` | CRT phosphor mask strength (percent; -1: the style's). |
+| `[display] crt_halation` | `-1` | -1..100 | live | `XSG_GPU_CRT_HALATION` | CRT halation, the wide glow (percent; -1: the style's). |
+| `[display] crt_bloom` | `-1` | -1..100 | live | `XSG_GPU_CRT_BLOOM` | CRT bloom, bright areas spreading (percent; -1: the style's). |
+| `[display] crt_curvature` | `-1` | -1..100 | live | `XSG_GPU_CRT_CURVATURE` | CRT screen curvature (percent; -1: the style's). |
 | `[renderer] gs` | `gpu` | gpu, soft, both | restart | `XSG_GS` | GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare). |
-| `[renderer] native` | `0` | 0, 1 | live | `XSG_GPU_NATIVE` | Native Vulkan renderer (NATIVE_RENDERER.md). |
-| `[renderer] native_scale` | `2` | 1..8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer internal scale. |
-| `[renderer] ssaa` | `1` | 1, 2, 4, 8, 16 | live | `XSG_GPU_SSAA` | paraLLEl-GS super-sampling. |
-| `[renderer] ssaa_textures` | `0` | 0, 1 | live | `XSG_GPU_SSAA_TEX` | Super-sampled textures (SSAA >= 2). |
-| `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | The characters' frame-reading soft-edge pass replayed at native resolution (sharp characters); 0 leaves it on the GS (blocky 1x pixels on characters, but the soft contact shadows under some of them). |
+| `[renderer] native` | `1` | 0, 1 | live | `XSG_GPU_NATIVE` | Native Vulkan renderer (NATIVE_RENDERER.md). |
+| `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer: 448 lines times this. auto: what the window's height needs. |
+| `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
+| `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
+| `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off. |
+| `[renderer] shadow_angle` | `40` | 0..85 | live | `XSG_GPU_SHADOW_ANGLE` | Shadow light lean from the game's overhead light (degrees). |
+| `[renderer] shadow_azimuth` | `135` | 0..359 | live | `XSG_GPU_SHADOW_AZIMUTH` | Shadow light direction around the vertical (degrees, world space): one sun for the whole scene. |
+| `[renderer] vulkan_overlays` | `0` | 0, 1 | restart | – | 1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw. |
+| `[renderer] gpu` | (empty) | text | restart | `XSG_GPU_DEVICE` | Vulkan GPU index (blank: the discrete one); the log lists them. |
+| `[renderer] ssaa` | `1` | 1, 2, 4, 8, 16 | restart | `XSG_GPU_SSAA` | Super-sampling of the PS2 graphics emulation (what the native renderer does not draw). Costs memory; 1 is right with the native renderer. |
+| `[renderer] ssaa_textures` | `0` | 0, 1 | restart | `XSG_GPU_SSAA_TEX` | Super-sampled textures (SSAA >= 2). |
 | `[renderer] hires_scanout` | `0` | 0, 1 | live | `XSG_GPU_HIRES` | High-resolution scanout (SSAA >= 4). |
 | `[game] fps_limit` | `60` | 60, 30, 120, uncapped | live | `XSG_FAST` | Vblank rate = game speed; uncapped replaces XSG_FAST=1. |
-| `[game] text_speed` | `normal` | normal, fast, instant | live | | Dialogue typing: 2 characters a frame (the PS2), 6, or the whole line. |
-| `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | | Fast-forward (Tab): the FPS limit times this. |
-| `[game] turbo_button` | `none` | none, l3, r3 | live | | A gamepad button that fast-forwards like Tab; the game no longer sees it. |
-| `[game] turbo_toggle` | `0` | 0, 1 | live | | 1: Tab (and `turbo_button`) switches fast-forward on and off instead of while held. |
+| `[game] modified_disc` | `0` | 0, 1 | restart | – | 1: accept program files (SLUS, overlays) that differ from the US release but keep its size, e.g. a fan translation that patches text in place. |
+| `[game] text_speed` | `normal` | normal, fast, instant | live | – | How fast dialogue text types out: normal (the original), fast (3x), instant (a line at once). |
+| `[game] agws_controls` | `pc` | pc, sticks | live | – | The A.G.W.S. Battle: pc (keys and mouse, or a stick to walk and one to turn) or sticks (the PS2's: both sticks as a tank's levers). |
+| `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue goes on by itself after the time it takes to read it (R1 while somebody talks). |
+| `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
+| `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
+| `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
-| `[game] uncensored` | `0` | 0, 1 | live | — | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss (PACKAGING.md). |
-| `[game] uncensored_subs` | `1` | 0, 1 | live | — | English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles). |
-| `[game] uncensored_dir` | (empty) | text | live | — | Folder holding 3039C_un.pss (empty: the uncensored folder in the install root, else <game_dir>/uncensored). |
+| `[game] unfocused` | `pause` | pause, mute, run | live | – | While the window is in the background: the game stands still, only its sound is off, or it goes on. |
+| `[game] uncensored` | `0` | 0, 1 | live | – | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss. |
+| `[game] uncensored_subs` | `1` | 0, 1 | live | – | English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles). |
+| `[game] uncensored_dir` | (empty) | text | live | – | Folder holding 3039C_un.pss (empty: the uncensored folder in the install root, else <game_dir>/uncensored). |
+| `[game] save_dir` | (empty) | text | restart | – | Folder for saves (empty: Saved Games\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves). |
+| `[game] autosave` | `1` | 0, 1 | live | – | Save on entering a room, at most once a minute. |
+| `[game] autosave_keep` | `3` | 1..20 | live | – | How many autosaves are kept. |
+| `[game] save_anywhere` | `1` | 0, 1 | live | – | Save from the menu wherever it is safe, not only at save points. |
 | `[game] memcard` | `1` | 0, 1 | live | `XSG_MC` | Memory card in slot 1. |
 | `[game] memcard_dir` | (empty) | text | live | `XSG_MC_DIR` | Memory card folder (empty: ~/.local/share/xsg/mc0). |
-| `[game] game_dir` | (empty) | text | restart | `XSG_GAME_DIR` | Game data folder with iso/ and extracted-iso/ (empty: build default). |
-| `[game] iso` | (empty) | text | restart | `XSG_ISO` | Disc image path (empty: the first image in <game_dir>/iso). |
-| `[game] elf` | (empty) | text | restart | `XSG_ELF` | SLUS_204.69 path (empty: <game_dir>/extracted-iso/SLUS_204.69). |
+| `[game] game_dir` | (empty) | text | restart | `XSG_GAME_DIR` | Game data folder with iso/ (and optionally extracted-iso/) (empty: build default). |
+| `[game] iso` | (empty) | text | restart | `XSG_ISO` | Disc image path (empty: the first image in <game_dir>/iso). Set by the first-run setup screen (SETUP.md). |
+| `[game] elf` | (empty) | text | restart | `XSG_ELF` | SLUS_204.69 path (empty: <game_dir>/extracted-iso/SLUS_204.69, else read from the disc image). |
 | `[game] screenshot_dir` | (empty) | text | live | `XSG_SCREENSHOT_DIR` | Folder for menu screenshots (empty: ~/Pictures/xsg). |
 | `[audio] enabled` | `1` | 0, 1 | live | `XSG_AUDIO` | Sound output (0 at start: no audio device is opened; live: mutes the mix). |
 | `[audio] sound_driver` | `1` | 0, 1 | restart | `XSG_SOUND` | Run the game's sound driver (RSSD) at all. |
-| `[audio] master` | `100` | 0..100 | live | — | Master volume. |
-| `[audio] music` | `100` | 0..100 | live | — | Music volume. |
-| `[audio] effects` | `100` | 0..100 | live | — | Effects volume. |
-| `[audio] voice` | `100` | 0..100 | live | — | Voice and movie volume. |
-| `[gamepad] deadzone` | `8000` | 0..32000 | live | — | Stick dead zone. |
-| `[gamepad] trigger_threshold` | `8000` | 0..32000 | live | — | Trigger press threshold. |
-| `[gamepad] layout` | `xbox` | xbox, playstation, nintendo | live | — | Button labels in the menu. |
+| `[audio] master` | `100` | 0..100 | live | – | Master volume. |
+| `[audio] music` | `100` | 0..100 | live | – | Music volume. |
+| `[audio] effects` | `100` | 0..100 | live | – | Effects volume. |
+| `[audio] voice` | `100` | 0..100 | live | – | Voice and movie volume. |
+| `[gamepad] deadzone` | `8000` | 0..32000 | live | – | Stick dead zone. |
+| `[gamepad] trigger_threshold` | `8000` | 0..32000 | live | – | Trigger press threshold. |
+| `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |
+| `[gamepad] confirm` | `pc` | pc, ps2 | live | – | Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms. |
+| `[gamepad] rumble` | `100` | 0..100 | live | – | Vibration strength (percent; 0: off). |
+| `[mouse] enabled` | `1` | 0, 1 | live | – | Play with the mouse: menus follow the pointer, clicks select. |
+| `[mouse] hover` | `1` | 0, 1 | live | – | Hovering a menu entry selects it (off: only a click does). |
+| `[mouse] field` | `hold` | off, hold, click | live | – | Walking: hold the left button to walk toward the pointer, or click a spot to walk there. |
+| `[mouse] run_radius` | `96` | 16..400 | live | – | Pointer distance from the player (game px) at which walking becomes running. |
+| `[mouse] click_advances` | `1` | 0, 1 | live | – | A left click where nothing is clickable confirms (advances text, talks). |
+| `[mouse] turn_speed` | `100` | 20..300 | live | – | How far the mouse turns the A.G.W.S. in the A.G.W.S. Battle (percent). |
+| `[mouse] hide_after` | `3` | 0..30 | live | – | Hide the pointer after this many idle seconds (0: never). |
+| `[menu] advanced` | `0` | 0, 1 | live | – | The system screen shows the finer and riskier settings too. |
 | `[overlay] mode` | `off` | off, fps, full | live | `XSG_GPU_OVERLAY` | Performance overlay (F10 cycles). |
 | `[debug] log` | (empty) | text | restart | `XSG_LOG` | Log level (number; empty: default). |
 | `[debug] log_file` | (empty) | text | restart | `XSG_LOG_FILE` | Write the game log to this file instead of stderr. |
 | `[debug] timeout` | (empty) | text | restart | `XSG_TIMEOUT` | Exit after N seconds. |
 | `[debug] gpu_bin` | (empty) | text | restart | `XSG_GPU_BIN` | xsg-gpu binary (empty: gpu/xsg-gpu next to xsg). |
 | `[debug] headless` | `0` | 0, 1 | restart | `XSG_GPU_HEADLESS` | xsg-gpu without a window. |
+| `[debug] present_thread` | `1` | 0, 1 | restart | – | Hand frames to the window on a thread of their own; 0: on the renderer's, which waits for it. |
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Allow the Vulkan validation layer. |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
 | `[debug] stream` | (empty) | text | restart | `XSG_STREAM` | Raw 512x448 RGB24 live stream FIFO path. |
-| `[debug] jump` | (empty) | text | restart | — | Test room: once the first field runs, jump to this scene (cf1234, ev0123). |
-| `[debug] room` | (empty) | text | restart | — | Test room by name: a scene plus pad steps (see Test rooms below). |
-| `[debug] give_all` | `0` | 0, 1 | restart | — | At the first field: whole party, A.G.W.S., money, every item, weapon, ammo and accessory. |
-| `[debug] scene_list` | `0` | 0, 1 | restart | — | Log every scene file on the disc at the first field. |
-| `[debug] skip_events` | `0` | 0, 1 | restart | `XSG_SKIP_EVENTS` | Skip story events (test runs). |
+| `[debug] jump` | (empty) | text | restart | – | Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c). |
+| `[debug] jump2` | (empty) | text | restart | – | Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c). |
+| `[debug] pos` | (empty) | text | restart | – | Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c). |
+| `[debug] pos_log` | (empty) | text | restart | – | Test: log the player position every N vblanks. |
+| `[debug] room` | (empty) | text | restart | – | Test room by name: a scene plus pad steps (battle, battle_kosmos, menu, menu_skills, ...; port/runtime/rooms.c). |
+| `[debug] give_all` | `0` | 0, 1 | restart | – | At the first field: whole party, A.G.W.S., money and every item, weapon, ammo and accessory (rooms.c). |
+| `[debug] scene_list` | `0` | 0, 1 | restart | – | Log every scene file on the disc at the first field. |
+| `[debug] skip_events` | `0` | 0, 1, jump | restart | `XSG_SKIP_EVENTS` | Skip story events (test runs; jump: until the debug.jump / room jump). |
 | `[debug] frame_us` | (empty) | text | restart | `XSG_FRAME_US` | Fixed vblank period in us (overrides game.fps_limit; 0 = unthrottled). |
 | `[debug] fast_until` | (empty) | text | restart | `XSG_FAST_UNTIL` | Unthrottled until this vblank. |
 | `[debug] fps` | (empty) | text | restart | `XSG_FPS` | Log [fps] every N frames. |
@@ -236,7 +272,8 @@ environment variable the setting took over; it is no longer read.
 | `[debug] pad_log` | (empty) | text | restart | `XSG_PAD_LOG` | Log pad reads. |
 | `[debug] pad_live` | (empty) | text | restart | `XSG_PAD_LIVE` | Live pad command file. |
 | `[debug] pad_stick` | (empty) | text | restart | `XSG_PAD_STICK` | Scripted analog stick input. |
-| `[debug] remote_pad` | (empty) | text | restart | | Remote pad state file (32-byte record, STATUS_SITE.md), read each vblank. |
+| `[debug] remote_pad` | (empty) | text | restart | – | Remote pad state file (32-byte record, STATUS_SITE.md), read each vblank. |
+| `[debug] agent` | (empty) | text | restart | – | Lockstep controller (agent.c, port/tools/agent): a Unix socket path, or on Windows a TCP port on 127.0.0.1. Pad and memory, a game frame at a time. |
 | `[debug] twin_log` | (empty) | text | restart | `XSG_TWIN_LOG` | Twin (pad lock-step) log. |
 | `[debug] shot` | (empty) | text | restart | `XSG_SHOT` | Frames to screenshot (list). |
 | `[debug] shot_every` | (empty) | text | restart | `XSG_SHOT_EVERY` | Screenshot every N frames. |
@@ -247,13 +284,15 @@ environment variable the setting took over; it is no longer read.
 | `[debug] vu1_capture_from` | (empty) | text | restart | `XSG_VU1_CAPTURE_FROM` | VU1 capture first frame. |
 | `[debug] vu1_capture_frames` | (empty) | text | restart | `XSG_VU1_CAPTURE_FRAMES` | VU1 capture frame count. |
 | `[debug] vu1_capture_every` | (empty) | text | restart | `XSG_VU1_CAPTURE_EVERY` | VU1 capture interval. |
+| `[debug] vu1_ref_unchecked` | (empty) | text | restart | – | 1: RefRun uses every C reference, also those not yet checked against the interpreter. |
+| `[debug] vu1_capture_missing` | (empty) | text | restart | – | 1: capture only MSCNT runs no C reference covers (40 per program). |
 | `[debug] gs_trace` | (empty) | text | restart | `XSG_GS_TRACE` | GS trace of frame N. |
 | `[debug] gs_compare` | (empty) | text | restart | `XSG_GS_COMPARE` | renderer.gs=both: compare every N frames (empty: 60). |
 | `[debug] dma_trace` | `0` | 0, 1 | restart | `XSG_DMA_TRACE` | Trace DMA kicks. |
 | `[debug] mpg_trace` | `0` | 0, 1 | restart | `XSG_MPG_TRACE` | Trace MPEG uploads. |
 | `[debug] ipu_log` | (empty) | text | restart | `XSG_IPU_LOG` | IPU log level. |
 | `[debug] vu1` | (empty) | text | restart | `XSG_VU1` | 0 disables VU1 microprograms. |
-| `[debug] vu_fast` | (empty) | text | restart | `XSG_VU_FAST` | 0: reference VU interpreter instead of the fast path (VU1 and VU0 microprograms). |
+| `[debug] vu_fast` | (empty) | text | restart | `XSG_VU_FAST` | 0: reference VU1 interpreter instead of the fast path. |
 | `[debug] vu_flaglat` | (empty) | text | restart | `XSG_VU_FLAGLAT` | VU flag latency model. |
 | `[debug] vu_hist` | (empty) | text | restart | `XSG_VU_HIST` | VU1 opcode histogram. |
 | `[debug] vu_trace` | (empty) | text | restart | `XSG_VU_TRACE` | Trace N VU1 runs. |
@@ -265,15 +304,27 @@ environment variable the setting took over; it is no longer read.
 | `[debug] prof_hz` | (empty) | text | restart | `XSG_PROF_HZ` | Profiler rate (empty: 1000). |
 | `[debug] sound_log` | (empty) | text | restart | `XSG_SOUND_LOG` | Sound driver log level. |
 | `[debug] spu_trace` | (empty) | text | restart | `XSG_SPU_TRACE` | SPU2 trace folder. |
-| `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto runs at real time and holds only while a stream would starve (STAGE10_SOUND.md §4). |
+| `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock. |
 | `[debug] wav` | (empty) | text | restart | `XSG_WAV` | Record the mix to this WAV file. |
 | `[debug] native_vu1` | `0` | 0, 1 | restart | `XSG_GPU_NATIVE_VU1` | Native renderer: interpret VU1 programs. |
+| `[debug] rt_pool` | `1` | 0, 1 | restart | – | Native renderer: reuse its render targets across frames (0: allocate them every pass). |
+| `[debug] native_screen` | `1` | 0, 1 | restart | `XSG_NATIVE_SCREEN` | Native renderer: opaque 3D output of VU1 programs it has no native form for, redrawn at high resolution from their GS vertices. |
+| `[debug] native_miss` | (empty) | text | restart | `XSG_NATIVE_MISS` | 1: log the VU1 programs (pc, loop) the native renderer leaves to the interpreter, every 600 frames. |
+| `[debug] native_miss_dir` | (empty) | text | restart | `XSG_NATIVE_MISS_DIR` | With native_miss: write each VU1 microcode image seen there (micro_<crc>.bin). |
 | `[debug] native_skin` | `1` | 0, 1 | restart | `XSG_GPU_NATIVE_SKIN` | Native renderer: GPU skinning. |
+| `[debug] native_adc` | `1` | 0, 1 | restart | – | Native renderer: drop set-0 strip triangles the VU marks ADC (0 draws them all, for A/B tests). |
+| `[debug] native_set0_lit` | `1` | 0, 1 | restart | `XSG_GPU_NATIVE_SET0_LIT` | Native renderer: set-0 lit loops (0x1458, 0x1fa0). |
 | `[debug] native_live` | (empty) | text | restart | `XSG_GPU_NATIVE_LIVE` | 0: native renderer shots only. |
 | `[debug] native_thr` | (empty) | text | restart | `XSG_GPU_NATIVE_THR` | Native renderer threshold. |
 | `[debug] native_dir` | (empty) | text | restart | `XSG_GPU_NATIVE_DIR` | Native renderer shot folder. |
 | `[debug] native_shot` | (empty) | text | restart | `XSG_GPU_NATIVE_SHOT` | Native renderer shot vsyncs (list). |
+| `[debug] dump_tex` | (empty) | text | restart | `XSG_GPU_DUMP_TEX` | Native shots: also decode these TEX0 values (hex list) to PNGs. |
+| `[debug] glyph_log` | `0` | 0, 1 | restart | `XSG_GPU_GLYPH_LOG` | Write every unique small texture upload to debug.glyph_dir (button glyph catalogue). |
+| `[debug] glyph_dir` | (empty) | text | restart | `XSG_GPU_GLYPH_DIR` | Glyph catalogue folder (empty: /tmp/xsg_glyphs). |
+| `[debug] native_mv_dump` | `0` | 0, 1 | restart | `XSG_GPU_NATIVE_MV_DUMP` | Native shots: also write the raw motion vectors (.f32, ~30 MB each). |
 | `[debug] native_owner` | (empty) | text | restart | `XSG_GPU_NATIVE_OWNER` | Native FX owner tracking. |
+| `[debug] shadow_bias` | `50` | text | live | `XSG_GPU_SHADOW_BIAS` | Shadow map depth bias (1e-5). |
+| `[debug] shadow_margin` | `30` | text | live | `XSG_GPU_SHADOW_MARGIN` | Shadow map margin around the characters (0.1 world units). |
 | `[debug] owner_thread` | (empty) | text | restart | `XSG_GPU_OWNER_THREAD` | Native FX owner thread. |
 | `[debug] fx_trace` | (empty) | text | restart | `XSG_GPU_FX_TRACE` | Native FX trace. |
 | `[debug] mv_view` | (empty) | text | restart | `XSG_GPU_MV_VIEW` | Motion vector view. |
@@ -281,12 +332,12 @@ environment variable the setting took over; it is no longer read.
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
 | `[debug] vu0_ref` | (empty) | text | restart | `XSG_VU0_REF` | 0: run the VU0 sin/cos program on the VU interpreter instead of its C version. |
 | `[debug] vu0_ref_check` | (empty) | text | restart | `XSG_VU0_REF_CHECK` | 1: run the VU0 C program and the interpreter, log differences. |
+| `[debug] vu1_ref_run` | `1` | 0, 1 | restart | `XSG_VU1_REF_RUN` | VU1 runs no native path takes go to their C reference where one exists (0: the interpreter). |
 | `[debug] vu1_ref_check` | (empty) | text | restart | `XSG_VU1_REF_CHECK` | 1: run the VU1 C programs and the interpreter on the same input, log differences. |
 | `[debug] vu0_runs_check` | (empty) | text | restart | `XSG_VU0_RUNS_CHECK` | 1: run each compiled VU0 op run and its ops, log differences. |
 | `[debug] input_test` | (empty) | text | restart | `XSG_GPU_INPUT_TEST` | Synthetic SDL input events (STAGE10_INPUT.md). |
-| `[debug] menu_test` | (empty) | text | restart | `XSG_GPU_MENU_TEST` | Menu screenshot tour: at:per:WxH. |
-| `[debug] menu_test_dir` | (empty) | text | restart | `XSG_GPU_MENU_TEST_DIR` | Menu tour output folder. |
-| `[debug] menu_test_set` | (empty) | text | restart | `XSG_GPU_MENU_TEST_SET` | Timed settings changes: vsync:key=v,...;... |
+| `[debug] ui_size` | `1920x1080` | text | restart | – | Headless: the size of the picture the UI is laid out on, and UI shots (agent.c s PATH) are written at. |
+| `[debug] menu_test_set` | (empty) | text | restart | `XSG_GPU_MENU_TEST_SET` | Timed settings changes: vsync:key=v,...;... (also MOVE=x/y, CLICK / PRESS / RELEASE=x/y[/button], WHEEL=n: the mouse at game x/y, 512 x 448) |
 
 ### Old env recipe → ini
 
@@ -314,108 +365,85 @@ timeout = 120
 pad = 300:START,1100:START,1200:CROSS,1500:CIRCLE*400@60
 ```
 
-**Change:** Esc no longer maps to CROSS by default, because it opens the menu. K is still
-CROSS.
+The keyboard's and the gamepad's default bindings: STAGE10_INPUT.md §2.
 
-## Rebuilt game UI (`[display] ui = rebuilt`)
+## Outside the menus: the HUD (`[display] ui = modern`)
 
-The game publishes UI state in the shared-memory header (`gpu_ipc.h`, 256 KB since version 7),
-and xsg-gpu draws it with Dear ImGui in the menu's style (`port/gpu/ui/dialog.cpp`). The game
-keeps its painted art (portraits, the turn glow) and skips the sprites that are redrawn.
+Text windows, choices, subtitles, the battle HUD and its results, the field radar, the title and pause are drawn
+by xsg-gpu in the menus' language (`port/gpu/pcui/ui.h`): the same units, type, panels and gold slab. The game says
+what there is, not how it looks.
 
-| piece | game side (`PORT_HOST`) | shared memory |
-|---|---|---|
-| dialog window | `twsys_init.c` TWIN_draw2, `ew_sprt_set_cursor_uv.c` | `GpuUiDialog` @2560 |
-| battle party panels | ov01 `menu.c` menuPlStatPut | `GpuUiBattle` @3328 |
-| battle command menu (CROSS) | ov01 `menu.c` menuBatObjDraw | `GpuUiBattleCmd` @3584 |
-| battle key guide (attacks, L1/R1) | ov01 `menu.c` menuKeyGuideDisp, in capture mode | `GpuUiKeyGuide` channel 0 @4096 |
-| battle target name plate | ov01 `battle_init.c` monsNameDisp, in capture mode | `GpuUiKeyGuide` channel 1 |
-| every menu (camp menu and its pages, shops, save / load, battle lists) | `end_print.c` PrintFlush -> xsg_ui_print_capture, `e_message.c` text | `GpuUiMenuList` @32 KB |
+| file | what |
+|---|---|
+| `port/runtime/hud_shared.h` | what the game publishes, in the shared header at `XSG_GPU_HUD_OFF` |
+| `port/runtime/hud.c` | the game's side: one function per part, called from the code that drew it on the PS2 |
+| `port/gpu/ui/hud.cpp` | takes the state once per frame; the radar, hold to skip, movie subtitles, shared pieces |
+| `port/gpu/ui/dialog.cpp` | text windows, subtitles, choices, items found, the battle's messages |
+| `port/gpu/ui/battle.cpp` | party (top left), target under it, the four buttons with their costs and the techs they lead to or the battle menu (lower left), the turns and the event slot's dial (lower right), numbers |
+| `port/gpu/ui/screens.cpp` | the title, a lost game, pause, the results |
+| `port/gpu/ui/log.cpp` | what was said, to read again |
+| `port/gpu/ui/print.cpp` | text the game prints by itself over its own pictures (the card game, the casino) |
+| `port/gpu/ui/agws.cpp` | the A.G.W.S. Battle: its title, controls, machines, weapons and fight |
+| `port/gpu/ui/marks.cpp` | the player's own buttons over the pictures of Xenocard and the casino, and what they do now |
 
-### The menus (`port/gpu/ui/menus.cpp`)
+Each part has a sequence number, odd while it is written, and the vblank it was last published at. A part the game has
+not published for more than four vblanks is off the screen, so nothing has to say "closed", and a part comes back by
+itself when a native menu over it closes (while one is open none of this is drawn). While the picture stands still
+(a paused cutscene) `xsg_hud_hold` keeps the last state alive.
 
-All menu screens draw 2D through one display list (`PrintFunc`, flushed by `PrintFlush`). Under
-the rebuilt UI the flush records each entry as an op instead of drawing it: windows, the
-game's gradient ribbons, sprites (with their uv table, palette and texture set), title tags,
-numbers, lines, circles and scissors. The menu text from `eMessageDrawType01` is recorded too,
-with control codes normalised to text, newlines, colour changes and inline-icon slots. xsg-gpu
-redraws the whole list in the game's depth order (a stable sort, with text after entries at
-equal depth), each op under the scissor active at its queue position:
+The PS2's own windows and battle tasks still run: they hold the rules (which move can be used, how long a line stays,
+where the cursor is). Only their drawing is silenced, by `xsg_ui_modern()` around it or `xsg_print_quiet` for a whole
+list. A new part is published from where the PS2 version is drawn, with text through `pm_text` (UTF-8, buttons as
+`PM_GLYPH_*`).
 
-* windows: layered glass panels (drop shadow, gradient, hatch, sheen, brackets) that fade and
-  settle in, keyed by their order in the list so the game's own slides stay smooth;
-* ribbons: tinted glass with capped opacity, a sheen and an underline;
-* neutral rules: fine periwinkle hairlines that fade at the ends;
-* the cursor: the game's art, gliding between rows over a soft glow;
-* numbers, tags and text: the UI font with a halo; PlayStation button symbols in text become
-  controller glyphs for `[gamepad] layout`;
-* everything else: the game's own art.
+What belongs to a place in the scene (numbers, the target's marker, printed text) is placed on the picture;
+everything else against the window's edges, however wide it is. The game's screen fade covers it all but hold to skip
+and a movie's subtitles.
 
-Art: the menu texture shares VRAM with a kanji font page, and the game swaps a second atlas in
-mid-list, so it is never read at frame end. The capture puts a marker in the GIF stream (a
-TEXFLUSH carrying "XSGM" and a slot) after each texture change; when xsg-gpu's GS-memory mirror
-(kept by the native renderer) reaches it, the 256 KB menu region is snapshotted as that slot's
-texture set, so the art is exactly what the GS would sample there. With the native renderer off,
-the capture falls back to sending the atlas files themselves (`GPU_MSG_UI_TEX`); portraits the
-game patches in VRAM are not covered by that fallback.
+While somebody talks, L1 (or the wheel) opens the log: every line of dialogue and every subtitle since the start, kept
+by xsg-gpu. The game stands still under it (`XSG_GPU_HOLD_LOG`). R1 switches `[game] text_auto`: a page that waits for
+the button goes on by itself after the time it takes to read it (`hud.c read_on`). Voiced scenes go on with their voices
+either way.
 
-Also captured: every `xglFontPrint` / `xglFontPrintDirect` string (results, subtitles, game over,
-boot messages; direct prints join the positioned print before them), choice menus (twsys
-TMENU), scene captions (TWIN_drawScene2: a panel only when the game's frame mask draws something;
-most cutscenes' is invisible, and their lines show as bare subtitles as on the PS2), the pause screen, the title choices, and the battle
-HUD's sprite parts (portraits, radar, turn order, boost gauge: capture channels 2-3, with
-per-texture snapshots so art whose VRAM is reused later in the frame stays right).
+Still the game's own drawing: the cards, table and windows of Xenocard, the casino's machines and tables
+([MINIGAMES.md](MINIGAMES.md) has all of the minigames), and the HDD install screen.
 
-Button prompts: `[display] prompts` (auto, xbox, playstation, nintendo, keyboard; auto follows the
-connected controller and falls back to the keyboard's default binds) and `[display] prompt_style`
-(default, light, retro, alt, alt2, drawn) pick icons from JulioCacko's "FREE Input Prompts Pack"
-(CC0), vendored as a 96 px subset in `port/assets/prompts` by `port/tools/vendor_prompts.py`.
+Button prompts: `[display] prompts` (auto, xbox, playstation, nintendo, keyboard; auto follows what is used, the
+gamepad or the keyboard) and `[display] prompt_style` (default, white, outline) pick the pictures of a gamepad's and the
+mouse's buttons from Kenney's "Input Prompts" (CC0), vendored as a 96 px subset in `port/assets/prompts` by
+`port/tools/vendor_prompts.py`. `ui/prompts.cpp` makes a texture for each size a picture is shown at, so it is as sharp as
+the text beside it. Keys are drawn (`pcui/ui.cpp KeyCap`): whatever a player binds looks the same.
 
-Art overrides: pictures the user supplies in `$XDG_CONFIG_HOME/xsg/art/` (`~/.config/xsg/art`),
-never shipped. `title_logo.png` (a transparent logo, e.g. the release's clear logo) rebuilds the
-title screen: the picture's side bands, the copyright lines, and that logo in the original's
-place. Without it the title picture is shown upscaled.
-
-Layout (`[display] ui_layout`, `port/gpu/ui/layout.cpp`): every element is placed with an anchor
-(left, right, centre, stretch) at the 4:3 display's proportions. `game` keeps the UI on the
-picture; `wide` moves edge UI out to the window's edges, the groundwork for a widescreen picture. With `[display] widescreen = 1` the
-game area is the 16:9 picture's centre 4:3 and edge UI is anchored to the picture's edges.
-
-Not captured (still the game's): the menu background (the frozen frame), 3D models (camp menu,
-shop, formation), save thumbnails, the minigames (ov10 Xenocard, ov11 casino, ov12 robot battle: their own 2D painters), and the HDD install screen.
-
-Capture mode: the key guide runs its own code unchanged while its drawing helpers (`keyGideDisp`,
-`menuGuideFrameDisp`, `menuFontPut`, `menuNumPut`, `menuStatSprite`) record what they would draw.
-xsg-gpu redraws the record, so every game rule (unavailable moves, help modes, A.G.W.S. tables)
-stays the game's. Button icons are drawn by position for `[gamepad] layout`: Xbox letters,
-PlayStation shapes, or Nintendo letters (□ west, △ north, ○ east, × south).
+The battle's messages (`port/runtime/battle_text.c`) were laid out by hand for the game's own font: broken lines, runs of
+spaces, headings in brackets. They are taken apart into a title, a note ("2 AP", "Ether, Fire") and paragraphs, and
+xsg-gpu lays those out anew. The pictures between their words (the event slot's icons, the enemies' types) are
+`PM_GLYPH_*` characters like the buttons. `pm_words()` writes out the abbreviations of descriptions and techniques
+("Phys Def", "F-type").
 
 ## Fast-forward (Tab)
 
 Tab multiplies the vblank rate by `[game] turbo_speed` (the game's logic, animation and script
 waits all run per vblank, so everything speeds up together); a "▶▶ x3" badge shows in the top-left
-corner. The sound driver keeps real time: music plays at normal speed and a voice line can be cut
-short by the next one. With `turbo_toggle = 1` a press switches it on and off; otherwise it lasts
-while Tab is held. Binding Tab in `[keyboard]` gives the key to the game instead.
+corner. Music plays on at normal speed and effects at half volume. The voices of a cutscene and a
+movie's sound go by the picture (STAGE10_SOUND.md §4): at 2x they are heard, faster; above that they
+are silent, and in step again as soon as it ends. With `turbo_toggle = 1` a press switches it on and
+off; otherwise it lasts while Tab is held. Binding Tab in `[keyboard]` gives the key to the game instead.
 
 ## Performance overlay (F10)
 
-* **fps:** the frame rate over the last half second, in the top-right corner.
-* **full:** fps, the 1 % and 0.1 % lows over the last 2048 presents, average and maximum
-  frame ms, a frame-time graph of the last 240 presents, window and image/scanout sizes,
-  present mode, GPU name and VRAM, ring fill, vsyncs and presents, and with the native
-  renderer the native batches per frame and frames native vs VU1+paraLLEl-GS.
+* **fps:** the pictures per second over the last half second, in the top right corner.
+* **full:** the same with the rate of the slowest 1 % and 0.1 % of the last 2048 presents, average and longest time,
+  a graph of the last 240, window and picture sizes, screen sync, the native renderer's batches and pictures, the
+  ring's fill and the graphics card.
 
 ## Test hooks
 
 `[debug]` keys (after restart):
 
 ```
-menu_test = <vsync>[:<vsyncs per page>[:<W>x<H>]]   open the menu at that vsync and write
-    menu_<n>_<tab>.png for each tab (0 display .. 5 debug), then menu_6_overlay.png (full
-    overlay), to menu_test_dir (default .).  Headless works; images are game frame + menu at WxH.
 menu_test_set = <vsync>:<key>=<value>[,...][;...]   timed settings without input;
-    special keys SAVE=1, OPEN=0|1, TAB=n, SHOT=<png path>, RESTART=1; on the first-run
+    special keys SAVE=1, OPEN=0|1 (the system screen),
+    AWAY=0|1 (the window in the background), SHOT=<png path>, RESTART=1; on the first-run
     setup screen (SETUP.md) SETUP_DROP=<path> (as if the file were dropped on the window)
     and SETUP=continue|quit|choose (its buttons).  Setup runs before the game: its vsyncs
     count from 1 when the screen opens.
@@ -473,22 +501,21 @@ through the menu first, both windowed and headless.
   shot every 30 vblanks. `[debug] stream` reached xsg-gpu through `--stream=` (485 MB of
   RGB24 read from the FIFO in 12 s).
 
-## Verification (RTX 5090## Verification (RTX 5090, Wayland/Hyprland)
+## Verification of the system screen (2026-12-24, Windows 11, RTX 5090, headless)
 
-* **Screenshots** (headless, field scene at vsync 5500, 1280×960; taken before the Debug tab):
-  `port/docs/screenshots/menu_{0_display,1_renderer,2_game,3_controls,4_info,5_overlay}.png`.
-  Windowed: `menu_window_wayland.png`, after F1, Down, Down, Right sent by `[debug] input_test`.
-  Present mode changed to FIFO, and the swapchain was recreated live.
-* **FPS limit reaches the game.** `[fps]` showed 60.0 vblanks/s. After `game.fps_limit=uncapped`
-  (`[settings] frame 1702: vblank period 16666 us -> 0 us (uncapped)`) it rose to 74–79
-  (CPU-bound). At 30 it was 30.0, and back at 60 it was 59.6–60.0.
-* **Volume reaches the mix.** Recorded with `[debug] wav`: master 100 → 25 at vblank 2400. The
-  RMS per 2 s went from about 2450 to about 160, i.e. ×0.065, against the expected 0.25² = 0.0625.
-* **Input is blocked while open.** F1 at 1900, then W held 1950–2050: no live mask. F1 at
-  2200, then W at 2250: `[pad] vblank 2251: live 0x1000`.
-* **Persistence.** The second run read `live_settings.ini: 3 entries`, and the first published
-  settings were master 40 / music 70. Windowed, the run wrote `[video] present = fifo` (now `[display]`) and
-  `[overlay] mode = full`.
+Driven by `port/tools/agent/wingame.py`:
+
+* **Stands still and goes on**: walking, a battle, a cutscene, a shop, the title. The game's vblank counter does not
+  move while the screen is open and moves again after closing; the shop below keeps its selection.
+* **Quit to title** from walking, a battle, a cutscene and a shop reaches the title; at the title it is refused.
+* **In the background** (test hook `AWAY`): held for the 300 ticks it was away, then on.
+* **Keys**: synthetic SDL events (`[debug] input_test`) for the default keyboard and gamepad buttons arrive as the
+  right DualShock 2 buttons; Esc, View and B open and close the screen.
+* **Vibration**: a strong vibration started in the game's memory arrives in `GpuPad.rumble` and fades as it should.
+* **Shapes**: 1440 x 1080, 1920 x 1080 and 3440 x 1440, the scenes 21:9 on the last.
+
+Not tried: a real window (fullscreen, the display it opens on, losing the focus, file dialogs), a real gamepad (its
+make, rebinding on it, the motors), sound while the game stands still.
 
 ## Present-path fix found on the way: PMODE
 
@@ -500,15 +527,11 @@ leaves PMODE alone when only EN2 is set. `[debug] pmode_raw = 1` restores the ra
 The root cause is probably in the libgraph stubs (`sdk.c` labels bit 2 as MMOD, but bit 2 is
 CRTMD). That was not investigated further.
 
-## Not done / limits
+## Limits
 
-* `imgui_impl_vulkan` is not used. Granite owns the device, queue and swapchain, so
-  `menu_render.cpp` draws ImGui's draw lists with Granite command buffers instead.
-* Not testable here: a physical gamepad (open combo, B, LB/RB and stick navigation are coded
-  against SDL's gamepad state and were not exercised), gamepad rebinding capture, HiDPI
-  scale > 1.
 * The volume classes are a heuristic based on voice allocation; see above.
-* Only Latin-1 glyphs; the menu is English only.
+* The settings are applied behind the blurred picture: what a graphics setting does shows after closing.
+* Only Latin-1 glyphs; the screen is English only.
 
 ## Status site (web controller)
 

@@ -10,6 +10,19 @@ void vu1_ref_xgkick(Vu1Ref* r, uint32_t q) {
     if (r->nkick >= sizeof r->kick / sizeof r->kick[0]) return;
     Vu1RefKick* k = &r->kick[r->nkick++];
     k->qaddr = q & (VU1REF_MEM_QW - 1);
+    /* Nothing is written behind a kick: every program ends with its kicks.  A packet that does not go round the end of
+       memory is sent from where it is. */
+    for (unsigned at = k->qaddr, n = 0; at + n < VU1REF_MEM_QW;) {
+        uint64_t lo;
+        memcpy(&lo, vu1_ref_qw(r, at + n), 8);
+        const unsigned nloop = (unsigned)(lo & 0x7fff), flg = (unsigned)(lo >> 58) & 3, nreg = (unsigned)(lo >> 60) & 15;
+        n += 1 + (flg == 0 ? nloop * (nreg ? nreg : 16) : flg == 1 ? (nloop * (nreg ? nreg : 16) + 1) / 2 : nloop);
+        if (!(lo >> 15 & 1)) continue;
+        if (at + n > VU1REF_MEM_QW) break;
+        k->qw = vu1_ref_qw(r, at);
+        k->nqw = n;
+        return;
+    }
     k->qw = r->out + r->out_used;
     k->nqw = 0;
     for (unsigned guard = 0; guard < 1024; ++guard) {
@@ -20,11 +33,16 @@ void vu1_ref_xgkick(Vu1Ref* r, uint32_t q) {
         if (!nreg) nreg = 16;
         unsigned body = flg == 0 ? nloop * nreg : flg == 1 ? (nloop * nreg + 1) / 2 : nloop;
         if (body > 1024) break;
-        for (unsigned i = 0; i <= body; ++i, ++q) {
-            if (r->out_used + 16 > sizeof r->out) return;
-            memcpy(r->out + r->out_used, vu1_ref_qw(r, q), 16);
-            r->out_used += 16;
-            k->nqw++;
+        for (unsigned left = body + 1; left;) {     /* in runs up to the end of memory */
+            unsigned n = VU1REF_MEM_QW - (q & (VU1REF_MEM_QW - 1));
+            if (n > left) n = left;
+            if (n > (sizeof r->out - r->out_used) / 16) n = (unsigned)((sizeof r->out - r->out_used) / 16);
+            if (!n) return;
+            memcpy(r->out + r->out_used, vu1_ref_qw(r, q), n * 16);
+            r->out_used += n * 16;
+            k->nqw += n;
+            q += n;
+            left -= n;
         }
         if (eop) break;
     }

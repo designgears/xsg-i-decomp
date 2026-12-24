@@ -1020,6 +1020,15 @@ extern void XrgPaint2DDrawXYWH(XrgPaint2D *pPaint, int, int, int, int, int);
 static void _DispPlayerList(PlayerList *pList);
 static void _DrawDispInfo(DispInfo *pInfo);
 
+#ifdef PORT_HOST
+extern int xsg_ui_modern(void);
+RgRobot *xsg_rg_robot(RgBattleMgr *pMgr, int player)
+{
+    return RgPlayerGetRobot(player ? pMgr->playerList->player2P : pMgr->playerList->player1P);
+}
+float xsg_rg_time_left(RgBattleMgr *pMgr) { return pMgr->remainingTime; }
+#endif
+
 static void _DispBattle(RgBattleMgr *pMgr)
 {
     int color[4];
@@ -1030,6 +1039,13 @@ static void _DispBattle(RgBattleMgr *pMgr)
         assert_prog(D_00A54DE8, D_00A54CC0, 0x365);
     }
     mode = pMgr->mode;
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {      /* its gauges and sights are xsg-gpu's: rg_main.c xsgFight */
+        _DispPlayerList(pMgr->playerList);
+        RgCharMgrDisp(InstanceOfRgCharMgr());
+        return;
+    }
+#endif
     if ((mode == 0) || (mode == 3)) {
         memset(color, 0, sizeof(color));
         color[3] = 0x50;

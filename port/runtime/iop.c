@@ -60,6 +60,8 @@ int sceSifLoadFileReset(void) { STUB_LOG(""); return 0; }
 void xsg_sound_start(void);
 int xsg_sound_enabled(void);
 int xsg_sound_rpc(unsigned fno, const void *send, int ssize, void *recv, int rsize);
+void xsg_sound_vblank(void);
+int xsg_sound_dma_done(void);
 
 int sceSifLoadModule(const char *path, int alen, const char *args)
 {
@@ -144,9 +146,10 @@ static int queue_pending(void)
     return r;
 }
 
-/* EE thread: wake the sceSifRpcLoop thread if the IOP has called. */
+/* EE thread, every vblank: wake the sceSifRpcLoop thread if the IOP has called. */
 void xsg_iop_poll(void)
 {
+    xsg_sound_vblank();
     if (loop_thread > 0 && queue_pending())
         iWakeupThread(loop_thread);
 }
@@ -160,6 +163,8 @@ void xsg_iop_yield(void)
         WakeupThread(loop_thread);
         return;
     }
+    if (xsg_sound_dma_done())
+        return;
     struct timespec ts = {0, 100000};
     nanosleep(&ts, NULL);
 }

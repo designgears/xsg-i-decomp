@@ -1,6 +1,10 @@
 #include "common.h"
 
 #include "shared.h"
+#ifdef PORT_HOST
+#include "port/runtime/xsg_marks.h"
+#include "port/runtime/xsg_mouse.h"
+#endif
 
 float xglFRand(void);
 float CheckDist2D(const Vector4 *first, const Vector4 *second);
@@ -709,6 +713,53 @@ int CalcPosContainer(DrillContainerUnit *unit)
     return 0;
 }
 
+#ifdef PORT_HOST
+/* The drill on a PC (port/docs/MINIGAMES.md): confirm and the left mouse button, held and let go, do what SQUARE does,
+   and the screen says what comes next. */
+static void xsgDrillPlay(Drill *drill)
+{
+    static int was;
+    const XsgMouse *m = xsg_mouse();
+    const int held = m->active && (m->held & XSG_MB_LEFT) && !m->over_ui;
+
+    if (drill->phase == 0 || drill->save.command != 0 || (int) drill->save.flags < 0) {
+        was = held;
+        return;
+    }
+    if (m->active)
+        xsg_mouse_claim(XSG_MB_LEFT);
+    if ((PadData.half_28 & 0x20) != 0 || held)
+        PadData.half_28 |= 0x80;
+    if ((PadData.half_2a & 0x20) != 0 || (held && !was))
+        PadData.half_2a |= 0x80;
+    was = held;
+
+    xsg_marks_begin(1);
+    xsg_marks_wide();
+    switch (drill->phase) {
+    case 1:
+        xsg_mark_foot(XSG_K_CIRCLE " Hold to run the arm out", 0);
+        break;
+    case 2:
+        xsg_mark_foot(XSG_K_CIRCLE " Let go to stop the arm", 0);
+        break;
+    case 3:
+        xsg_mark_foot(XSG_K_CIRCLE " Hold to move the drill along the arm", 0);
+        break;
+    case 4:
+        xsg_mark_foot(XSG_K_CIRCLE " Let go to drill here", 0);
+        break;
+    }
+    if (drill->phase == 1 || drill->phase == 3) {
+        xsg_mark_foot(XSG_K_DPAD " Look", 0);
+        xsg_mark_foot(XSG_K_R2 " Next view", 0x2);
+    }
+    if (drill->phase == 1)
+        xsg_mark_foot(XSG_K_CROSS " Stop", 0x40);
+    xsg_marks_end();
+}
+#endif
+
 void MAP_updateUnitDrill(Drill *drill)
 {
     DrillSave *save = &drill->save;
@@ -720,6 +771,9 @@ void MAP_updateUnitDrill(Drill *drill)
     int seconds;
     int length;
 
+#ifdef PORT_HOST
+    xsgDrillPlay(drill);
+#endif
     switch (drill->phase) {
     case 0:
         DrillPowerOffFunc(drill);
@@ -1250,6 +1304,18 @@ void DrillCameraControlFunc(Drill *drill, DrillCamera *camera)
     if (PadData.yawStick > 0) {
         angles->yaw += (PadData.yawStick - PadData.yawDeadZone) * 0.00030000001f;
     }
+
+#ifdef PORT_HOST
+    /* the movement keys, for a player without a right stick: about its full tilt */
+    if (PadData.half_28 & 0x8000)
+        angles->pitch -= 0.03f;
+    if (PadData.half_28 & 0x2000)
+        angles->pitch += 0.03f;
+    if (PadData.half_28 & 0x1000)
+        angles->yaw -= 0.02f;
+    if (PadData.half_28 & 0x4000)
+        angles->yaw += 0.02f;
+#endif
 
     if (angles->yaw > -0.20943953f) {
         angles->yaw = -0.20943953f;

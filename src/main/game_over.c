@@ -207,6 +207,17 @@ static void GameEnd(void)
         xglSleep();
     }
 
+#ifdef PORT_HOST
+    {   /* the native save screen instead of the two questions; the clear data is worth keeping, so it opens by itself */
+        extern int xsg_pm_on(void), xsg_pm_file(int mode);
+        if (xsg_pm_on()) {
+            xsg_pm_file(2);
+            copyframe();
+            xglSleep();
+            return;
+        }
+    }
+#endif
     for (;;) {
         DrawImage((void *)framebuffer);
         xglFontPrint(32, 32, -1, GameEndSaveQuestion);
@@ -259,6 +270,40 @@ static void GameEnd(void)
     xglSleep();
 }
 
+#ifdef PORT_HOST
+#include "port/runtime/xsg_mouse.h"
+#define PAD_REPEAT (*(u16 *)((u8 *)&PadData + 0x34))
+
+/* The modern UI, over the picture: load a save, or the title.  Once per frame; 1: chosen. */
+static int GameOverAsk(int *sel, int have_save)
+{
+    extern void xsg_hud_over(int sel, int have_save);
+    extern int xsg_pm_file(int mode);
+    extern void xglSoundEffectNormalID(int, int);
+    const int step = PAD_REPEAT & 0x1000 ? -1 : PAD_REPEAT & 0x4000 ? 1 : 0;
+
+    *sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 2, *sel, 0);
+    xsg_mouse_capture();
+    if (step && *sel + step >= 0 && *sel + step < 2) {
+        *sel += step;
+        xglSoundEffectNormalID(3, 0);
+    }
+    xsg_hud_over(*sel, have_save);
+    if (!(PadData.half_2a & (PAD_DECIDE | 0x800))) {
+        return 0;
+    }
+    xglSoundEffectNormalID(*sel == 0 && !have_save ? 5 : 1, 0);
+    if (*sel == 1) {
+        return 1;
+    }
+    if (!have_save) {
+        return 0;
+    }
+    xglSoundStreamStop(0);      /* the save screen waits for the disc, which the music would keep busy */
+    return xsg_pm_file(3);
+}
+#endif
+
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
 void GameOver(void)
@@ -267,11 +312,21 @@ void GameOver(void)
     u32 framebuffer;
     int alpha;
     int frame_count;
+#ifdef PORT_HOST
+    extern int xsg_pm_on(void), xsg_pm_have_save(void);
+    int have_save = 0, sel = 1;
+#endif
 
     if (GameLoopState.scene_id == GAME_END_SCENE_ID) {
         GameEnd();
         return;
     }
+#ifdef PORT_HOST
+    if (xsg_pm_on()) {
+        have_save = xsg_pm_have_save();
+        sel = !have_save;
+    }
+#endif
 
     copyframe();
     framebuffer = IMAGE_FRAME_BUFFER;
@@ -296,10 +351,20 @@ void GameOver(void)
         if (alpha > 0) {
             alpha -= 2;
         } else {
+#ifdef PORT_HOST
+            if (xsg_pm_on()) {
+                if (GameOverAsk(&sel, have_save)) {
+                    break;
+                }
+            } else {
+#endif
             frame_count += 1;
             if (frame_count >= 121 || (PadData.half_2a & (PAD_DECIDE | 0x800))) {
                 break;
             }
+#ifdef PORT_HOST
+            }
+#endif
         }
         DrawImage((void *)framebuffer);
         DrawBack(alpha);
@@ -381,6 +446,18 @@ void Intermission(int number)
         xglSleep();
     }
 
+#ifdef PORT_HOST
+    {   /* the native save screen: closing it goes on with the story */
+        extern int xsg_pm_on(void), xsg_pm_file(int mode);
+        if (xsg_pm_on()) {
+            xsg_pm_file(2);
+            GameResourceReset(0);
+            copyframe();
+            xglSleep();
+            return;
+        }
+    }
+#endif
     for (;;) {
         DrawImage((void *)framebuffer);
         xglFontPrint(32, 32, -1, D_004C0738);

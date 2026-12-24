@@ -3,8 +3,8 @@
  * (port/docs/NATIVE_RENDERER.md §7, §8).
  *
  * The game runs the set-2 C references in place of VU1 and sends each vertex
- * batch's inputs (GPU_NATIVE_SET2: streams, constants, ADC bits) plus the bone
- * palette when it changes (GPU_NATIVE_SET2_PALETTE).  This module keeps them,
+ * batch's inputs (GPU_NATIVE_SET2: streams, ADC bits), its constants and the bone
+ * palette when they change (GPU_NATIVE_CONST_SKIN, _SET2_PALETTE).  This module keeps them,
  * keeps last frame's matrix / palette / positions per draw key for motion
  * vectors (set 0 too), binds a draw for native_skin.vert, and resolves the
  * motion-vector target after the live composite (native_mv.comp).
@@ -13,7 +13,6 @@
 #define XSG_GPU_NATIVE_SKIN_H
 
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -24,50 +23,53 @@ namespace Vulkan { class Device; class CommandBuffer; class Image; class Buffer;
 
 namespace xsgskin {
 
+/* The constants of a run of batches as native_skin.vert reads them (SkinConst). */
+struct Const {
+    float m[4][4], scale[4], offset[4], lmat[3][4], lcol[4][4], diffuse[4], env[4], eye[4], c970[4], uvo[4],
+        c1008[4], mirror[4], e1004[3][4], c1009[4];
+    int32_t cfg[4], cfg2[4], cfg3[4];
+    float pm[4][4], pmirror[4];
+    float fog[4];   // set-0 lit (group 4): per-vertex fog clamp(z + w q, x, y)
+};
+/* A batch: its triangles in the GPU arena, counted in indices and vertices (n = 0: none), and what it was sent with. */
 struct Draw {
-    GpuNativeSkin b;
-    uint32_t nidx = 0;                      // the strip triangles the GS draws (ADC clear), as an index list
-    uint64_t vofs = 0, iofs = 0, uofs = 0;  // vertices / indices / constants in the GPU arena (written once, at arrival)
-    uint64_t pal = 0, ppal = 0;             // palette serials (GPU palette ring), this / last frame; 0 = none
-    float pm[16];                           // last frame's object -> clip
-    float pmirror = 0;
-    bool prev = false, pmirror_on = false;
-    int group = 0, variant = 0;
+    uint32_t n = 0, index = 0, vertex = 0;
+    int variant = 0;
+    const GpuNativeSkin* b = nullptr;       // until the next batch
 };
 
 bool Init(Vulkan::Device* dev);
 /* Variant of a set-2 loop: 0 lit, 1 one-pass specular, 2 second specular strip,
    3 env second strip; -1 for anything else. */
 int Variant(uint32_t loop);
-/* GPU_NATIVE_SET2 -> a draw; GPU_NATIVE_SET2_PALETTE -> nullptr (kept). */
-std::shared_ptr<const Draw> Message(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len);
-/* Bind for the shadow map: as Bind (pass 0), with the object -> clip matrix and
-   screen transform replaced (the light's). */
-/* Shadow pass: as Bind with the light's matrix.  The draw's uniform block goes to `ubo` (one
-   buffer for the pass, at `off`, sizeof the block returned through *size) instead of a constant
-   allocation per draw. */
-uint32_t BindShadow(Vulkan::CommandBuffer& cmd, const Draw& d, const float m[4][4], const float scale[4],
-                    const float offset[4], const Vulkan::Buffer& ubo, uint8_t* map, VkDeviceSize off);
-size_t ShadowUboSize();
-/* The scene's key light for screen-space shadows: the brightest of a character
-   batch's three directional lights, as a homogeneous clip-space direction (the
-   object -> clip matrix applied to its object-space direction, which is the same
-   for every batch of a frame), with that batch's screen transform (vf26/vf27). */
-struct KeyLight { float dir[4], scale[4], offset[4]; uint32_t frame; bool valid; };
-const KeyLight& Light();
-/* Set 0 motion history: records this batch; when `out` is given and the key
-   was drawn last frame, writes last frame's positions into out[i].pad and its
-   matrix into mprev (returns true). */
-bool Set0Prev(const GpuNativeBatch& b, const GpuNativeVertex* v, uint32_t n, GpuNativeVertex* out, float mprev[16]);
-/* Start of a render pass (bound palettes are forgotten). */
-void Begin();
-/* Bind program, vertices, constants and indices for `pass` (0 = tag 1011,
-   1 = specular strip, 2 = env strip).  Returns the index count. */
-uint32_t Bind(Vulkan::CommandBuffer& cmd, const Draw& d, int pass);
+/* A batch (GPU_NATIVE_SET2, _SET0_LIT) into `d`; false for a palette, constants (kept) and what is no batch. */
+bool Message(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len, Draw* d);
+/* The place of the last batch's constants in `v`, a frame's; added when that frame (`serial`) has not got them yet. */
+uint32_t ConstIn(std::vector<Const>& v, uint32_t serial);
+/* Room in the arena (GPU memory, only ever written) for n things of `size` bytes; *first: their number from its start. */
+uint8_t* Put(uint32_t n, uint32_t size, uint32_t* first);
+/* How far the arena and the palettes are, for a frame that starts; whether all since then is still there. */
+struct Mark { uint64_t arena = 0, pal = 0; };
+Mark Now();
+bool Live(const Mark& m);
+/* Set 0 motion history: records this batch; when the key was drawn last frame, writes last frame's
+   positions into out[i].pad and its matrix into mprev (returns true). */
+bool Set0Prev(const GpuNativeHead& h, const float m[4][4], const GpuNativeVertex* v, uint32_t n, GpuNativeVertex* out, float mprev[4][4]);
+/* Start of a render pass: the draws' constants (a frame's, in `buf`), palettes and indices for all of it. */
+void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size);
+/* The program and the vertices, before a run of these draws; the arena as the strips' vertices.  late: over the
+   composite (native.cpp DrawLate). */
+void Bind(Vulkan::CommandBuffer& cmd, bool late = false);
+const Vulkan::Buffer& Arena();
+/* A run's constants for the shadow map: the light's matrix and screen in place of the camera's. */
+void ShadowConst(Const& c, const float m[4][4], const float scale[4], const float offset[4]);
 /* After composite.comp wrote `out` (GENERAL): the motion-vector target. */
 void ResolveMv(Vulkan::CommandBuffer& cmd, Vulkan::Image& out, Vulkan::Image& color, Vulkan::Image& depth,
                const Vulkan::ImageHandle& mv, const Vulkan::Buffer& gs, int scale, float zmul, bool own, int gw = 0,
                int mx = 0);   // gw: the GS frame's width (1x); mx: widescreen side bands (1x, each side)
+/* Whether anything reads them: [debug] mv_view, native_shot.  Else no history is kept, the vertices carry no
+   previous position and the render has no motion target. */
+bool MvWanted();
 /* The resolved motion vectors of the last live composite (RG16F, high-res pixels). */
 const Vulkan::ImageHandle& MvImage();
 /* Diagnostic: <prefix>mv.png (colour view) and <prefix>mv.f32 (w, h, then RG floats) of the

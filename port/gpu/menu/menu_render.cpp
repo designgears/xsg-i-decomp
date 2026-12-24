@@ -63,8 +63,7 @@ uint64_t RenderTexture(uint64_t id, const uint32_t* rgba, uint32_t w, uint32_t h
     return id;
 }
 
-void BlendAdd(const ImDrawList*, const ImDrawCmd*) {}
-void BlendAlpha(const ImDrawList*, const ImDrawCmd*) {}
+void RenderTextureFree(uint64_t id) { g_tex.erase(id); }   // Granite keeps the image until the GPU is done with it
 
 void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32_t fbh) {
     if (!dd || dd->TotalVtxCount == 0 || !g_font) return;
@@ -101,12 +100,7 @@ void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32
     for (const ImDrawList* l : dd->CmdLists) {
         for (const ImDrawCmd& c : l->CmdBuffer) {
             if (c.UserCallback) {
-                if (c.UserCallback == BlendAdd)
-                    cmd.set_blend_factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);   // src colour, src alpha, dst colour, dst alpha
-                else if (c.UserCallback == BlendAlpha)
-                    cmd.set_blend_factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-                                          VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
-                else if (c.UserCallback != ImDrawCallback_ResetRenderState) c.UserCallback(l, &c);
+                if (c.UserCallback != ImDrawCallback_ResetRenderState) c.UserCallback(l, &c);
                 continue;
             }
             const ImVec2 fs = dd->FramebufferScale;

@@ -2171,7 +2171,11 @@ void Java_xeno_Unit_setSortOffset__F(JThread *thread, UnitFloatCall *arguments)
     peer_field = lookupClassField(classJava_xeno_Unit,
                                   loadConstString(D_004DC1D0, -1), 0);
     peer = *(UnitPeer **)(arguments->object + peer_field->offset);
+#ifdef PORT_HOST
+    peer->sort_offset = xsg_ee_ftoi(arguments->value);      /* scripts pass 1e10 for "at the end" */
+#else
     peer->sort_offset = (int) arguments->value;
+#endif
 }
 
 /* Unconditional, like setCollision__Z above. */

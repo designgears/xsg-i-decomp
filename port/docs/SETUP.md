@@ -43,12 +43,12 @@ screen's font; others show as `?`, but the path itself is kept exactly).
    the reply (`gpu_client.cpp xsg_gpu_setup`).
 3. xsg-gpu (`xsg_gpu.cpp Renderer::Setup`) runs its own ~60 Hz loop: SDL events,
    `xsgmenu::Frame` (which draws only the setup screen while it is active), present.
-   **Choose disc image…** opens `SDL_ShowOpenFileDialog` (the XDG portal on Linux;
+   **Choose disc image** opens `SDL_ShowOpenFileDialog` (`pcui/file_dialog.cpp`) (the XDG portal on Linux;
    its callback may come on another thread and is handed to the main thread under a
    mutex); `SDL_EVENT_DROP_FILE` takes a file dropped on the window.  Each pick is
-   checked at once; **Continue** is enabled only for a good image.  Mouse, keyboard
-   (arrows / Tab, Enter, Ctrl+O) and gamepad (D-pad / stick, A, Y = choose) all work.
-4. Continue: the image is checked again, saved with `xsgcfg::Set("game.iso")` +
+   checked at once; **Start the game** is enabled only for a good image.  Mouse, keyboard
+   (arrows, Enter; R = choose) and gamepad (D-pad / stick, A; X = choose) all work.
+4. Start the game: the image is checked again, saved with `xsgcfg::Set("game.iso")` +
    `SaveNow()` (the gpu side is the only writer), and replied (`GpuSetupReply`).
    The game checks it once more, reloads settings.ini and continues: `xsg_disc_init`,
    then `xsg_load_main_image`, then everything else.  Nothing reads the disc before.

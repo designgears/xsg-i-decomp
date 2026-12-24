@@ -15,7 +15,7 @@
  *   S  = max(M973 R, 0)  squared 1008.x + 1 times
  *   sp = (M977 S) * 970 * 1008.y
  */
-#include "vu1_set2_int.h"
+#include "vu1_set2_fast.h"
 
 typedef struct {
     vu_f stq[3];
@@ -118,6 +118,15 @@ static void spec_loop(Vu1Ref* r, int kind) {
     }
     vu_f I = kind ? 0x437f0000u : r->regs.I;
     Q4 c970 = ld(r, 970), c1008 = ld(r, 1008);
+    if (set2_fast_ok(r, n, o, kind ? 2 : 1)) {
+        switch (kind) {
+        case 0: set2_fast(r, FAM_SKIN, LOOP_SPEC, n, o, o2, I, 0, &vi5, &vi12); break;
+        case 1: set2_fast(r, FAM_SKIN, LOOP_2PASS, n, o, o2, F255, 0, &vi5, &vi12); break;
+        default: set2_fast(r, FAM_SKIN, LOOP_ENV, n, o, o2, F255, 0, &vi5, &vi12); break;
+        }
+        o += 3 * n;
+        n = 0;
+    }
     for (uint32_t i = 0; i < n; ++i) {
         SpecV v;
         spec_vertex(r, i, &vi5, kind ? F255 : I, &v, kind == 1);

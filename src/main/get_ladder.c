@@ -658,7 +658,14 @@ void On_Ladder(register LadderActor * const actor)
                      actor->position.coordinates.y;
         }
         if (move_y > 0.0f) {
+#ifdef PORT_HOST
+            /* Many a ladder is as high as so many steps of 0.7: on the rung below its last one these are two equal
+               numbers, and the last bits of the sums behind them decided whether she may climb it (#3, an invisible
+               ceiling: MC_KAS20, MC_PRO04, ...).  She may. */
+            if (top <= actor->position.coordinates.y + 0.69f) {
+#else
             if (top <= actor->position.coordinates.y + 0.7f) {
+#endif
                 CallMethod_I("HashigoTop", work->ladder_id);
                 if (GameLoopState.ladder_flags & 0x20) {
                     work->state = 8;

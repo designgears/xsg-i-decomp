@@ -1259,6 +1259,7 @@ static u8 *DrawDropShadowSub(ActShadowActor *actor,
             xglVectorOuter(perpendicular, (const Vector4 *)(const void *)work->temporary,
                              light_direction);
             xglVectorLength(&length, perpendicular);
+#ifndef PORT_HOST
             xglVectorScaleXYZ(I2F((signed char)contact[1]) * D_004D85F8 / length,
                                 &work->outer_offset, perpendicular);
             xglVectorScaleXYZ(I2F((signed char)contact[2]) * D_004D85F8 / length,
@@ -1266,6 +1267,15 @@ static u8 *DrawDropShadowSub(ActShadowActor *actor,
             xglVectorLength(&length, (const Vector4 *)(const void *)work->temporary);
             xglVectorScaleXYZ(I2F((signed char)contact[1]) * D_004D85F8 / length,
                                 axial_offset, (const Vector4 *)(const void *)work->temporary);
+#else       /* two joints in one place, or in line with the light: the offsets are 0 on the EE, not NaNs */
+            xglVectorScaleXYZ(xsg_ee_divf(I2F((signed char)contact[1]) * D_004D85F8, length),
+                                &work->outer_offset, perpendicular);
+            xglVectorScaleXYZ(xsg_ee_divf(I2F((signed char)contact[2]) * D_004D85F8, length),
+                                inner_offset, perpendicular);
+            xglVectorLength(&length, (const Vector4 *)(const void *)work->temporary);
+            xglVectorScaleXYZ(xsg_ee_divf(I2F((signed char)contact[1]) * D_004D85F8, length),
+                                axial_offset, (const Vector4 *)(const void *)work->temporary);
+#endif
 
             work->temporary[3] = ground_height;
             work->temporary[0] = first_position[0];
@@ -1772,15 +1782,15 @@ void ACT_DrawShadow(ActDrawShadowActor *actor)
 {
     ActShadowLight *light;
 
-#ifdef PORT_HOST
-    {   /* the native renderer's real shadows replace the blob shadow ([renderer] shadows) */
-        extern int xsg_native_real_shadows(void);
-        if (xsg_native_real_shadows()) return;
-    }
-#endif
     if (actor->flags & 0x1000) return;
     if (actor->shadow_matrices == 0) return;
 
+#ifdef PORT_HOST
+    {   /* the native renderer's real shadows replace the blob shadow ([renderer] shadows), and only
+           that: the actor's light direction and the footstep sounds below still come from here */
+        extern int xsg_native_real_shadows(void);
+        if (!xsg_native_real_shadows())
+#endif
     switch (actor->shadow_type) {
     case 0:
     case 5:
@@ -1804,6 +1814,9 @@ void ACT_DrawShadow(ActDrawShadowActor *actor)
         DrawDropShadow((ActShadowActor *)actor);
         break;
     }
+#ifdef PORT_HOST
+    }
+#endif
     if (actor->flags & 0x8000) {
         light = &actor->local_light;
     } else {

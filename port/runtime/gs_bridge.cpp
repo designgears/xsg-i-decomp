@@ -36,7 +36,7 @@
 #include "gpu_client.h"
 #include "gpu_ipc.h"
 #include "vu1_capture.h"
-#include <xmmintrin.h>
+#include <smmintrin.h>
 extern "C" {
 #include "../render/vu1_ref/vu1_ref.h"
 #include "../render/vu1_ref/vu_float.h"
@@ -251,6 +251,7 @@ void Path1Kick(const u8* data, u32 q) {
             if (eop) break;
         }
         u32 n = q - q0, at = q0 & 0x3ff;
+        if (n && at + n <= 0x400) { xsggpu::GifPacket(1, data + size_t(at) * 16, n); return; }
         while (n) {
             const u32 k = std::min(n, 0x400 - at);
             xsggpu::GifBlock(1, data + size_t(at) * 16, k);
@@ -300,6 +301,9 @@ void Path1Kick(const u8* data, u32 q) {
 u32 g_vif_code_at;
 u32 g_micro_gen = 1;
 void NativeKey(u32* key, u32* occ) {
+    /* only for the motion vectors, which xsg-gpu makes on request (native_skin.cpp) */
+    static const bool on = xsg_cfg_on("debug.mv_view") || (xsg_cfg("debug.native_shot") && *xsg_cfg("debug.native_shot"));
+    if (!on) { *key = *occ = 0; return; }
     static std::unordered_map<u32, u32> seen;
     static u32 frame = ~0u;
     if (frame != xsg_frame) { frame = xsg_frame; seen.clear(); }
@@ -312,7 +316,7 @@ void KickRef(const Vu1Ref* R, u32 k) {
     const Vu1RefKick& kk = R->kick[k];
     st.p1_packets++;
     if (!g_soft) {   // gpu: one ring append for the packet, as Path1Kick does
-        if (kk.nqw) xsggpu::GifBlock(1, kk.qw, kk.nqw);
+        if (kk.nqw) xsggpu::GifPacket(1, kk.qw, kk.nqw);
         st.p1_qw += kk.nqw;
         return;
     }
@@ -341,15 +345,100 @@ int NativeOn() {   /* live: re-read after each settings.ini reload */
     return on;
 }
 
-static int RunRef(Vu1Ref* R) { return vu1_ref_run(R, nullptr); }
+/* The register file is with the references from one batch to the next (TakeRegs); the interpreter has it back
+   (GiveRegs) before it runs. */
+Vu1Ref* const g_ref = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
+bool g_ref_regs = false;
+Vu1Ref* TakeRegs() {
+    if (!g_ref_regs) xsgvu::SaveRegs(g_ref->regs);
+    g_ref_regs = true;
+    return g_ref;
+}
+void GiveRegs() {
+    if (g_ref_regs) xsgvu::LoadRegs(g_ref->regs);
+    g_ref_regs = false;
+}
+/* What was written to VU1 data memory: whether the bone palette may be another one, and how often anything may have
+   changed the constants (qw 962 up, and the registers loaded from them).  Nearly every batch brings its vertices and
+   nothing else. */
+bool g_pal_new = true;
+u32 g_const_gen = 1;
+void VuWrote() { g_pal_new = true; g_const_gen++; }
+
+/* A program of the references on VU1 data memory.  False: it has none for it (and has touched nothing). */
+bool RunRef(int set, u32 pc, u32 top, u32 itop) {
+    Vu1Ref* const R = TakeRegs();
+    R->memp = Vu1Data();
+    R->set = set;
+    R->pc = pc;
+    R->top = top;
+    R->itop = itop;
+    const unsigned csr = vu_ref_fpu_enter();
+    const int rc = vu1_ref_run(R, nullptr);
+    vu_ref_fpu_leave(csr);
+    if (rc != VU1REF_OK) return false;
+    for (u32 i = 0; i < 16; ++i) R->regs.vi[i] &= 0xffff;
+    xsgvu::GetStats().runs++;
+    return true;
+}
+
+/* The ADC bit of a batch's n vertices from its output packet at qw `out` (ST, RGBA, XYZF2 each), as the
+   renderer takes them.  False: no triangle is left, and the batch is only announced (GPU_NATIVE_CULLED);
+   four of five batches in the field, whose whole vertex streams went to xsg-gpu to be dropped there. */
+bool BatchAdc(u32 out, u32 n, std::vector<u32>& adc) {
+    adc.assign((n + 31) / 32, 0);
+    const u8* d = Vu1Data();
+    bool drawn = false;
+    for (u32 i = 0; i < n; ++i) {
+        u32 xw;
+        std::memcpy(&xw, d + ((out + 1 + 3 * i + 2) & 0x3ff) * 16 + 12, 4);
+        if (xw & 0x8000) adc[i >> 5] |= 1u << (i & 31);
+        else drawn |= i >= 2;
+    }
+    return drawn;
+}
+/* n bytes (a multiple of 32) are equal.  (Windows' 32-bit memcmp goes four bytes at a time.) */
+bool Same(const u8* a, const u8* b, size_t n) {
+    for (size_t i = 0; i < n; i += 32) {
+        const __m128i d = _mm_or_si128(
+            _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i)), _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i))),
+            _mm_xor_si128(_mm_loadu_si128(reinterpret_cast<const __m128i*>(a + i + 16)), _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i + 16))));
+        if (!_mm_testz_si128(d, d)) return false;
+    }
+    return true;
+}
+/* The constants the next batches are drawn with, when they are not the last ones sent (made in `b`, kept in `last`). */
+template <typename T>
+void NativeConst(u32 kind, u32 which, const T& b, T& last, bool& sent) {
+    static_assert(sizeof(T) % 32 == 0, "Same");
+    if (sent && Same(reinterpret_cast<const u8*>(&b), reinterpret_cast<const u8*>(&last), sizeof b)) return;
+    last = b;
+    sent = true;
+    xsggpu::Native(kind, which, &b, sizeof b);
+}
+/* A batch's message: its head, and where its vertices go. */
+template <typename V>
+V* NativeHead(u32 n, u32 words, u32* len) {
+    *len = u32(sizeof(GpuNativeHead) + n * sizeof(V) + words * 4);
+    GpuNativeHead* h = static_cast<GpuNativeHead*>(xsggpu::NativeBegin(*len));
+    NativeKey(&h->key, &h->occ);
+    h->frame = xsg_frame;
+    h->pad = 0;
+    return reinterpret_cast<V*>(h + 1);
+}
+void NativeCulled(const u8* tag1011, const u8* tag1012) {
+    u8 tags[32];
+    std::memcpy(tags, tag1011, 16);
+    std::memcpy(tags + 16, tag1012, 16);
+    xsggpu::Native(GPU_NATIVE_CULLED, tag1011 == tag1012 ? 1 : 2, tags, sizeof tags);
+}
 
 bool NativeStrip(u32 pc, u32 top, u32 itop) {
     if ((pc & 0x3ff8) != 0x170) return false;
     static const u8 sig[16] = {0x7c, 0x13, 0xe2, 0x81, 0x03, 0x01, 0x40, 0x00,
                                0x7c, 0x1b, 0xf0, 0x81, 0xff, 0x02, 0x00, 0x00};   /* set 0 @ 0x0c18 */
-    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
+    Vu1Ref* const R = TakeRegs();
     static const bool interp = xsg_cfg("debug.native_vu1") && std::atoi(xsg_cfg("debug.native_vu1"));
-    xsgvu::SaveRegs(R->regs);
     if ((R->regs.vi[15] & 0xffff) * 8 != 0xc18 || std::memcmp(Vu1Micro() + 0xc18, sig, 16)) return false;
     u8* d = Vu1Data();
     auto Q = [&](u32 q) { return d + (q & 0x3ff) * 16; };
@@ -380,66 +469,57 @@ bool NativeStrip(u32 pc, u32 top, u32 itop) {
                 if (eop) break;
             }
         });
+        GiveRegs();
         xsgvu::Run(pc, top, itop);
         xsgvu::SetKick(Path1Kick);
+        VuWrote();
         R->nkick = 1;
         R->kick[0].qw = kicks.data();
         R->kick[0].nqw = u32(kicks.size() / 16);
     } else {
-        R->memp = d;
-        R->set = 0;
-        R->pc = pc;
-        R->top = top;
-        R->itop = itop;
-        const unsigned csr = vu_ref_fpu_enter();
-        const int rc = RunRef(R);
-        vu_ref_fpu_leave(csr);
-        if (rc != VU1REF_OK) {   /* cannot happen for loop 0x0c18 */
+        if (!RunRef(0, pc, top, itop)) {   /* cannot happen for loop 0x0c18 */
             xsg_logf("[native] set-0 reference refused pc 0x%x\n", pc);
             return false;
         }
-        xsgvu::LoadRegs(R->regs);
-        xsgvu::GetStats().runs++;
+        g_pal_new = true;   /* (its output may lie where set 2 has the palette) */
     }
 
     if (!g_native_msgs) {
         for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
         return true;
     }
-    static std::vector<u8> buf;
-    buf.assign(sizeof(GpuNativeBatch) + n * sizeof(GpuNativeVertex) + (n + 31) / 32 * 4, 0);
-    GpuNativeBatch* b = reinterpret_cast<GpuNativeBatch*>(buf.data());
-    std::memcpy(b->m, Q(962), 64);
-    std::memcpy(b->scale, Q(966), 16);
-    std::memcpy(b->offset, Q(967), 16);
-    std::memcpy(b->cscale, Q(971), 16);   /* vf24 = qw 971 (loaded by the header) */
-    std::memcpy(b->uv, Q(972), 16);
-    std::memcpy(b->fog, Q(1007), 16);
-    std::memcpy(b->tag, Q(1011), 16);
-    static u32 seq;
-    b->frame = xsg_frame;
-    b->seq = seq++;
-    NativeKey(&b->key, &b->occ);
-    GpuNativeVertex* v = reinterpret_cast<GpuNativeVertex*>(b + 1);
+    static std::vector<u32> adc;   /* (clipped vertices and the two after them, facing) */
+    u32 out;
+    std::memcpy(&out, Q(1017), 4);
+    if (!BatchAdc(out & 0xffff, n, adc)) {
+        NativeCulled(Q(1011), Q(1011));
+        for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+        return true;
+    }
+    static GpuNativeBatch b, last;
+    static bool sent;
+    static u32 gen;
+    if (gen != g_const_gen) {
+        gen = g_const_gen;
+        std::memcpy(b.m, Q(962), 64);
+        std::memcpy(b.scale, Q(966), 16);
+        std::memcpy(b.offset, Q(967), 16);
+        std::memcpy(b.cscale, Q(971), 16);   /* vf24 = qw 971 (loaded by the header) */
+        std::memcpy(b.uv, Q(972), 16);
+        std::memcpy(b.fog, Q(1007), 16);
+        std::memcpy(b.tag, Q(1011), 16);
+        NativeConst(GPU_NATIVE_CONST_STRIP, 0, b, last, sent);
+    }
+    u32 len;
+    GpuNativeVertex* v = NativeHead<GpuNativeVertex>(n, u32(adc.size()), &len);
     for (u32 i = 0; i < n; ++i) {
         std::memcpy(v[i].p, Q(top + 1 + i), 16);
         std::memcpy(v[i].c, Q(top + 1 + 2 * n + i), 16);
         std::memcpy(&v[i].t, Q(top + 1 + n + i) + 12, 4);
         v[i].pad[0] = v[i].pad[1] = v[i].pad[2] = 0;
     }
-    {   /* the ADC bit of every vertex, from the program's own XYZF2 (clipped vertices and
-           the two after them, facing): the GS draws no strip triangle a set bit ends */
-        u32* adc = reinterpret_cast<u32*>(v + n);
-        u32 out;
-        std::memcpy(&out, Q(1017), 4);
-        out &= 0xffff;
-        for (u32 i = 0; i < n; ++i) {
-            u32 xw;
-            std::memcpy(&xw, Q(out + 1 + 3 * i + 2) + 12, 4);
-            if (xw & 0x8000) adc[i >> 5] |= 1u << (i & 31);
-        }
-    }
-    xsggpu::Native(GPU_NATIVE_SET0_STRIP, n, buf.data(), u32(buf.size()));
+    std::memcpy(v + n, adc.data(), adc.size() * 4);   /* the GS draws no strip triangle a set bit ends */
+    xsggpu::NativeEnd(GPU_NATIVE_SET0_STRIP, n, len);
     /* XGKICK of the packet(s), as Path1Kick feeds them. */
     for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
     return true;
@@ -464,7 +544,6 @@ bool NativeSkin(u32 pc, u32 top, u32 itop) {
     static const bool on = !(xsg_cfg("debug.native_skin") && !std::atoi(xsg_cfg("debug.native_skin"))) &&
                            !(xsg_cfg("debug.native_vu1") && std::atoi(xsg_cfg("debug.native_vu1")));
     if (!on) return false;
-    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
     static u32 gen = 0;
     static bool is_set2 = false;
     if (gen != g_micro_gen) {   /* re-identify the microcode after every MPG */
@@ -472,7 +551,7 @@ bool NativeSkin(u32 pc, u32 top, u32 itop) {
         is_set2 = (Crc(Vu1Micro(), 0x3a68, 0xffffffffu) ^ 0xffffffffu) == 0x9d68d149u;
     }
     if (!is_set2) return false;
-    xsgvu::SaveRegs(R->regs);
+    Vu1Ref* const R = TakeRegs();
     const u32 loop = (R->regs.vi[15] & 0xffff) * 8;
     static const u32 loops[] = {0x05f0, 0x0920, 0x0da0, 0x1268, 0x17d0, 0x1ac8, 0x1f00, 0x2378,
                                 0x2890, 0x2c28, 0x3098, 0x3550};
@@ -483,80 +562,75 @@ bool NativeSkin(u32 pc, u32 top, u32 itop) {
     const u32 hx = ilw(top, 0), hy = ilw(top, 1);
     const bool vb = hy != 0x4000 && (hx & 0x7fff);
     const u32 ifirst = R->regs.I;
-    /* The bone palette as the program finds it (a copy after the run would
-       include whatever a long batch's output strip wrote past qw 732). */
-    static u8 pal_in[GPU_SKIN_PAL_NQW * 16];
-    std::memcpy(pal_in, Q(GPU_SKIN_PAL_QW0), sizeof pal_in);
-    R->memp = d;
-    R->set = 2;
-    R->pc = pc;
-    R->top = top;
-    R->itop = itop;
-    const unsigned csr = vu_ref_fpu_enter();
-    const int rc = RunRef(R);
-    vu_ref_fpu_leave(csr);
-    if (rc != VU1REF_OK) {
+    /* The bone palette as the program finds it (after the run it may hold what a long batch's
+       output strip wrote past qw 732): sent before the next batch drawn with it. */
+    static u8 pal[GPU_SKIN_PAL_NQW * 16];
+    static bool pal_new = true;
+    if (g_pal_new && !Same(pal, Q(GPU_SKIN_PAL_QW0), sizeof pal)) {
+        std::memcpy(pal, Q(GPU_SKIN_PAL_QW0), sizeof pal);
+        pal_new = true;
+    }
+    g_pal_new = false;
+    if (!RunRef(2, pc, top, itop)) {
         xsg_logf("[native] set-2 reference refused pc 0x%x loop 0x%x\n", pc, loop);
         return false;
     }
-    xsgvu::LoadRegs(R->regs);
-    xsgvu::GetStats().runs++;
     const bool env = loop == 0x1268 || loop == 0x2378 || loop == 0x3550;
-    if (vb && g_native_msgs) {
-        static u8 pal[GPU_SKIN_PAL_NQW * 16];
+    const bool two = loop == 0x0da0 || loop == 0x1f00 || loop == 0x3098;
+    /* the one or two strips it made reach the palette? */
+    if (!vb || ilw(top, 2) > (hx & 0x7fff) || ilw(1017, 0) + (env || two ? 2 : 1) * (3 * (hx & 0x7fff) + 1) > GPU_SKIN_PAL_QW0) g_pal_new = true;
+    if (!vb) g_const_gen++;   /* a register batch: 970, 1008, vf24, vf25 */
+    static std::vector<u32> adcv;
+    const bool drawn = vb && g_native_msgs && (BatchAdc(ilw(1017, 0), hx & 0x7fff, adcv) || (env && R->nkick == 6));
+    if (vb && g_native_msgs && !drawn) {
+        NativeCulled(Q(1011), two ? Q(1012) : Q(1011));   /* the two-pass programs draw with 1012 too */
+    } else if (vb && g_native_msgs) {
         static u32 palseq;
-        if (!palseq || std::memcmp(pal, pal_in, sizeof pal)) {
-            std::memcpy(pal, pal_in, sizeof pal);
-            xsggpu::Native(GPU_NATIVE_SET2_PALETTE, ++palseq, pal, sizeof pal);
-        }
+        if (pal_new) xsggpu::Native(GPU_NATIVE_SET2_PALETTE, ++palseq, pal, sizeof pal);
+        pal_new = false;
         const u32 n = hx & 0x7fff;
-        static std::vector<u8> buf;
-        const u32 nbits = (n + 31) / 32;
-        buf.assign(sizeof(GpuNativeSkin) + n * sizeof(GpuNativeSkinVertex) + nbits * 4, 0);
-        GpuNativeSkin* b = reinterpret_cast<GpuNativeSkin*>(buf.data());
         const Vu1CapRegs& g = R->regs;
-        b->loop = loop;
-        b->n = n;
-        NativeKey(&b->key, &b->occ);
-        static u32 seq;
-        b->frame = xsg_frame;
-        b->seq = seq++;
-        b->pal = palseq;
-        b->fogw = ilw(998, 3);
-        std::memcpy(b->m, g.vf[28], 64);
-        std::memcpy(b->scale, g.vf[26], 16);
-        std::memcpy(b->offset, g.vf[27], 16);
-        std::memcpy(b->lmat, g.vf[17], 48);
-        std::memcpy(b->lcol, g.vf[20], 64);
-        std::memcpy(b->diffuse, g.vf[25], 16);
-        std::memcpy(b->env, g.vf[24], 16);
-        std::memcpy(b->eye, Q(976), 16);
-        std::memcpy(b->c970, Q(970), 16);
-        std::memcpy(b->uv, Q(972), 16);
-        std::memcpy(b->c1008, Q(1008), 16);
-        std::memcpy(b->mirror, Q(1017), 16);
-        std::memcpy(b->e1004, Q(1004), 48);
-        std::memcpy(b->c1009, Q(1009), 16);
-        std::memcpy(b->tag1010, Q(1010), 16);
-        std::memcpy(b->tag1011, Q(1011), 16);
-        std::memcpy(b->tag1012, Q(1012), 16);
-        b->facing = ilw(995, 1);
-        b->ifirst = ifirst;
-        b->mirror_on = ilw(1017, 2);
-        GpuNativeSkinVertex* v = reinterpret_cast<GpuNativeSkinVertex*>(b + 1);
-        u32* adc = reinterpret_cast<u32*>(v + n);
-        const u32 p = top + 1, out = ilw(1017, 0);
+        static GpuNativeSkin c, last;   /* (zero what the program has no value for) */
+        static bool sent;
+        static u32 cgen;
+        GpuNativeSkin* const b = &c;
+        if (cgen != g_const_gen || b->loop != loop || b->ifirst != ifirst) {
+            cgen = g_const_gen;
+            b->loop = loop;
+            b->fogw = ilw(998, 3);
+            std::memcpy(b->m, g.vf[28], 64);
+            std::memcpy(b->scale, g.vf[26], 16);
+            std::memcpy(b->offset, g.vf[27], 16);
+            std::memcpy(b->lmat, g.vf[17], 48);
+            std::memcpy(b->lcol, g.vf[20], 64);
+            std::memcpy(b->diffuse, g.vf[25], 16);
+            std::memcpy(b->env, g.vf[24], 16);
+            std::memcpy(b->eye, Q(976), 16);
+            std::memcpy(b->c970, Q(970), 16);
+            std::memcpy(b->uv, Q(972), 16);
+            std::memcpy(b->c1008, Q(1008), 16);
+            std::memcpy(&b->mirror[2], Q(1017) + 8, 4);
+            std::memcpy(b->e1004, Q(1004), 48);
+            std::memcpy(b->c1009, Q(1009), 16);
+            std::memcpy(b->tag1010, Q(1010), 16);
+            std::memcpy(b->tag1011, Q(1011), 16);
+            std::memcpy(b->tag1012, Q(1012), 16);
+            b->ifirst = ifirst;
+            b->mirror_on = ilw(1017, 2);
+            NativeConst(GPU_NATIVE_CONST_SKIN, 0, c, last, sent);
+        }
+        u32 len;
+        GpuNativeSkinVertex* v = NativeHead<GpuNativeSkinVertex>(n, u32(adcv.size()), &len);
+        const u32 p = top + 1;
         for (u32 i = 0; i < n; ++i) {
             std::memcpy(v[i].p, Q(p + i), 16);
             std::memcpy(v[i].n, Q(p + n + i), 16);
             std::memcpy(v[i].c, Q(p + 2 * n + i), 16);
             std::memcpy(v[i].b, Q(p + 4 * n + i), 16);
             std::memcpy(v[i].w, Q(p + 5 * n + i), 16);
-            u32 xw;
-            std::memcpy(&xw, Q(out + 1 + 3 * i + 2) + 12, 4);
-            if (xw & 0x8000) adc[i >> 5] |= 1u << (i & 31);
         }
-        xsggpu::Native(GPU_NATIVE_SET2, n, buf.data(), u32(buf.size()));
+        std::memcpy(v + n, adcv.data(), adcv.size() * 4);
+        xsggpu::NativeEnd(GPU_NATIVE_SET2, n, len);
     }
     for (u32 k = 0; k < R->nkick; ++k) {
         if (vb && g_native_msgs && env && k == 3 && R->nkick == 6) xsggpu::Native(GPU_NATIVE_SET2_ENV, 0, nullptr, 0);
@@ -577,7 +651,6 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
     static const bool on = !(xsg_cfg("debug.native_set0_lit") && !std::atoi(xsg_cfg("debug.native_set0_lit"))) &&
                            !(xsg_cfg("debug.native_vu1") && std::atoi(xsg_cfg("debug.native_vu1")));
     if (!on) return false;
-    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
     static u32 gen = 0;
     static bool is_set0 = false;
     if (gen != g_micro_gen) {
@@ -585,7 +658,7 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
         is_set0 = (Crc(Vu1Micro(), 0x2458, 0xffffffffu) ^ 0xffffffffu) == 0x9dc1acd8u;
     }
     if (!is_set0) return false;
-    xsgvu::SaveRegs(R->regs);
+    Vu1Ref* const R = TakeRegs();
     const u32 loop = (R->regs.vi[15] & 0xffff) * 8;
     if (loop != 0x1458 && loop != 0x1fa0 && loop != 0x1738) return false;
     u8* d = Vu1Data();
@@ -594,34 +667,23 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
     const u32 hx = ilw(top, 0), hy = ilw(top, 1);
     const bool vb = hy != 0x4000 && (hx & 0x7fff);
     const u32 ifirst = R->regs.I;
-    R->memp = d;
-    R->set = 0;
-    R->pc = pc;
-    R->top = top;
-    R->itop = itop;
-    const unsigned csr = vu_ref_fpu_enter();
-    const int rc = RunRef(R);
-    vu_ref_fpu_leave(csr);
-    if (rc != VU1REF_OK) {
+    if (!RunRef(0, pc, top, itop)) {
         xsg_logf("[native] set-0 lit reference refused pc 0x%x loop 0x%x\n", pc, loop);
         return false;
     }
-    xsgvu::LoadRegs(R->regs);
-    xsgvu::GetStats().runs++;
+    VuWrote();
     const bool env = loop == 0x1fa0;
-    if (vb && g_native_msgs) {
+    static std::vector<u32> adcv;
+    const bool drawn = vb && g_native_msgs && (BatchAdc(ilw(1017, 0), hx & 0x7fff, adcv) || (env && R->nkick == 6));
+    if (vb && g_native_msgs && !drawn) {
+        NativeCulled(Q(1011), Q(1011));
+    } else if (vb && g_native_msgs) {
         const u32 n = hx & 0x7fff;
-        static std::vector<u8> buf;
-        const u32 nbits = (n + 31) / 32;
-        buf.assign(sizeof(GpuNativeSkin) + n * sizeof(GpuNativeSkinVertex) + nbits * 4, 0);
-        GpuNativeSkin* b = reinterpret_cast<GpuNativeSkin*>(buf.data());
         const Vu1CapRegs& g = R->regs;
+        static GpuNativeSkin c, last;   /* (zero what the program has no value for) */
+        static bool sent;
+        GpuNativeSkin* const b = &c;
         b->loop = loop;
-        b->n = n;
-        NativeKey(&b->key, &b->occ);
-        static u32 seq;
-        b->frame = xsg_frame;
-        b->seq = seq++;
         b->fogw = ilw(998, 3);
         std::memcpy(b->m, g.vf[28], 64);
         std::memcpy(b->scale, g.vf[26], 16);
@@ -640,25 +702,25 @@ bool NativeSet0Lit(u32 pc, u32 top, u32 itop) {
         std::memcpy(b->tag1010, Q(1010), 16);
         std::memcpy(b->tag1011, Q(1011), 16);
         std::memcpy(b->tag1012, Q(1012), 16);
-        b->facing = ilw(995, 1);
         b->ifirst = ifirst;
         b->mirror_on = 0;   /* set 0 has no mirror */
         if (loop == 0x1458) {   /* loop 0x1458 ignores 1008.z (no renormalise) */
             u32 z = 0;
             std::memcpy(&b->c1008[2], &z, 4);
         }
-        GpuNativeSkinVertex* v = reinterpret_cast<GpuNativeSkinVertex*>(b + 1);
-        u32* adc = reinterpret_cast<u32*>(v + n);
-        const u32 p = top + 1, out = ilw(1017, 0);
+        NativeConst(GPU_NATIVE_CONST_SKIN, 1, c, last, sent);
+        u32 len;
+        GpuNativeSkinVertex* v = NativeHead<GpuNativeSkinVertex>(n, u32(adcv.size()), &len);
+        const u32 p = top + 1;
         for (u32 i = 0; i < n; ++i) {
             std::memcpy(v[i].p, Q(p + i), 16);
             std::memcpy(v[i].n, Q(p + n + i), 16);
             std::memcpy(v[i].c, Q(p + 2 * n + i), 16);
-            u32 xw;
-            std::memcpy(&xw, Q(out + 1 + 3 * i + 2) + 12, 4);
-            if (xw & 0x8000) adc[i >> 5] |= 1u << (i & 31);
+            std::memset(v[i].b, 0, sizeof v[i].b);
+            std::memset(v[i].w, 0, sizeof v[i].w);
         }
-        xsggpu::Native(GPU_NATIVE_SET0_LIT, n, buf.data(), u32(buf.size()));
+        std::memcpy(v + n, adcv.data(), adcv.size() * 4);
+        xsggpu::NativeEnd(GPU_NATIVE_SET0_LIT, n, len);
     }
     for (u32 k = 0; k < R->nkick; ++k) {
         if (vb && g_native_msgs && env && k == 3 && R->nkick == 6) xsggpu::Native(GPU_NATIVE_SET2_ENV, 0, nullptr, 0);
@@ -729,6 +791,8 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
         set = RefSet();
     }
     if (set < 0) return false;
+    GiveRegs();
+    VuWrote();
     xsgvu::SaveRegs(R->regs);
     const Vu1CapRegs in = R->regs;
     std::memcpy(copy, Vu1Data(), 16384);
@@ -738,7 +802,7 @@ bool RefCheck(u32 pc, u32 top, u32 itop) {
     R->top = top;
     R->itop = itop;
     const unsigned csr = vu_ref_fpu_enter();
-    const int rc = RunRef(R);
+    const int rc = vu1_ref_run(R, nullptr);
     vu_ref_fpu_leave(csr);
     if (rc != VU1REF_OK) return false;
     std::vector<u8> ref;
@@ -799,7 +863,6 @@ MissCount* NativeMiss(u32 pc) {
     if (!on) return nullptr;
     static std::map<std::pair<u32, u64>, MissCount> runs;   // (set or microcode CRC, pc << 32 | loop)
     static u32 last = 0, gen = ~0u, crc = 0;
-    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
     if (gen != g_micro_gen) {
         gen = g_micro_gen;
         crc = Crc(Vu1Micro(), 0x4000, 0xffffffffu) ^ 0xffffffffu;
@@ -832,8 +895,7 @@ MissCount* NativeMiss(u32 pc) {
         runs.clear();
     }
     last = xsg_frame;
-    xsgvu::SaveRegs(R->regs);
-    MissCount& m = runs[{crc, u64(pc) << 32 | ((R->regs.vi[15] & 0xffff) * 8)}];
+    MissCount& m = runs[{crc, u64(pc) << 32 | ((TakeRegs()->regs.vi[15] & 0xffff) * 8)}];
     m.runs++;
     return &m;
 }
@@ -846,27 +908,16 @@ MissCount* NativeMiss(u32 pc) {
 bool RefRun(u32 pc, u32 top, u32 itop) {
     static const bool on = !(xsg_cfg("debug.vu1_ref_run") && !std::atoi(xsg_cfg("debug.vu1_ref_run")));
     if (!on) return false;
-    static Vu1Ref* R = static_cast<Vu1Ref*>(std::calloc(1, sizeof(Vu1Ref)));
     static u32 gen = 0;
     static int set = -1;
     if (gen != g_micro_gen) {   /* re-identify the microcode after every MPG */
         gen = g_micro_gen;
         set = RefSet();
     }
-    if (set < 0 || !RefChecked(set, (xsgvu::Vu1Vi(15) & 0xffff) * 8)) return false;
-    xsgvu::SaveRegs(R->regs);
-    R->memp = Vu1Data();
-    R->set = set;
-    R->pc = pc;
-    R->top = top;
-    R->itop = itop;
-    const unsigned csr = vu_ref_fpu_enter();
-    const int rc = RunRef(R);
-    vu_ref_fpu_leave(csr);
-    if (rc != VU1REF_OK) return false;   // refused before touching memory: the interpreter runs it
-    xsgvu::LoadRegs(R->regs);
-    xsgvu::GetStats().runs++;
-    for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+    if (set < 0 || !RefChecked(set, (TakeRegs()->regs.vi[15] & 0xffff) * 8)) return false;
+    if (!RunRef(set, pc, top, itop)) return false;   // the interpreter runs it
+    VuWrote();
+    for (u32 k = 0; k < g_ref->nkick; ++k) KickRef(g_ref, k);
     return true;
 }
 
@@ -877,7 +928,7 @@ bool CapMissingWanted(u32 pc) {
     static const bool on = xsgvu::CapMissing();
     if (!on) return false;
     static std::map<u64, u32> n;
-    const u32 loop = (xsgvu::Vu1Vi(15) & 0xffff) * 8;
+    const u32 loop = (TakeRegs()->regs.vi[15] & 0xffff) * 8;
     return n[u64(SetIndex() & 0xff) << 40 | u64(pc) << 20 | loop]++ < 40;
 }
 
@@ -906,6 +957,8 @@ void RunVu1(u32 pc) {
     if (!off && !by_ref) {
         const bool cap = pc == xsgvu::Resume() && pc > 0x40 && CapMissingWanted(pc);
         if (cap) xsgvu::CapForce(true);
+        GiveRegs();
+        VuWrote();
         xsgvu::Run(pc, top, itop);
         if (cap) xsgvu::CapForce(false);
     }
@@ -989,6 +1042,7 @@ void VifCode(u32 w) {
         { static int n = 0; static const bool t = xsg_cfg_on("debug.mpg_trace");
           if (t && n++ < 40) xsg_logf("[vif1] MPG addr 0x%x num %u\n", imm * 8, num ? num : 256); }
         g_micro_gen++;
+        VuWrote();
         vif.kind = 2; vif.addr = imm * 8; vif.want = (num ? num : 256) * 2;
         break;
     case 0x50: case 0x51:
@@ -1009,6 +1063,10 @@ void VifCode(u32 w) {
             vif.upk_acc_n = n;
             vif.addr = (imm & 0x3ff) * 16 + ((imm & 0x8000) ? vif.tops * 16 : 0);
             vif.cycle = 0;
+            /* the quadwords it reaches */
+            const u32 at = (vif.addr >> 4) & 0x3ff, to = at + (vif.wl && vif.cl > vif.wl ? (n - 1) / vif.wl * vif.cl + (n - 1) % vif.wl + 1 : n);
+            if (to > GPU_SKIN_PAL_QW0 && at < GPU_SKIN_PAL_QW0 + GPU_SKIN_PAL_NQW) g_pal_new = true;
+            if (to > GPU_SKIN_PAL_QW0 + GPU_SKIN_PAL_NQW) g_const_gen++;
             u32 elems = n;
             if (vif.wl > vif.cl && vif.cl) elems = vif.cl * (n / vif.wl) + std::min(n % vif.wl, vif.cl);
             vif.want = (elems * bits + 31) / 32;
@@ -1055,36 +1113,54 @@ u32 VifBulk(const u8* p, u32 words) {
     u32 k = std::min(vif.upk_acc_n, bytes / elem);
     if (!k) return 0;
     const bool plain = vif.mode == 0 && !((vif.code >> 28) & 1);   // no row/col arithmetic, no write mask
-    const bool v4_32_plain = vif.upk_vn == 3 && vif.upk_vl == 0 && plain;
     const u8* q = p;
-    /* The other plain formats (S/V2/V3/V4 of 32, 16 or 8 bits; not V4-5): the element decoded here with the
-       format tests outside the loop, as UnpackElement does it (missing components 0, S_* broadcast). */
-    if (plain && !v4_32_plain && !(vif.upk_vn == 3 && vif.upk_vl == 3) && vif.upk_vl <= 2) {
-        const u32 vn = vif.upk_vn, vl = vif.upk_vl, ncomp = vn + 1;
-        const bool usn = vif.upk_usn;
+    /* The plain formats (not V4-5): one decoder for the run, as UnpackElement does it (missing components 0, S_*
+       broadcast). */
+    if (plain && vif.upk_vl <= 2) {
         u8* const data = Vu1Data();
-        for (u32 e = 0; e < k; ++e, q += elem) {
-            u32 out[4] = {0, 0, 0, 0};
-            if (vl == 0) std::memcpy(out, q, ncomp * 4);
-            else if (vl == 1)
-                for (u32 c = 0; c < ncomp; ++c) {
-                    const u32 v = u32(q[c * 2]) | u32(q[c * 2 + 1]) << 8;
-                    out[c] = usn ? v : u32(std::int32_t(std::int16_t(v)));
-                }
-            else
-                for (u32 c = 0; c < ncomp; ++c) out[c] = usn ? u32(q[c]) : u32(std::int32_t(std::int8_t(q[c])));
-            if (vn == 0) out[1] = out[2] = out[3] = out[0];
-            std::memcpy(data + (vif.addr & 0x3ff0), out, 16);
-            vif.addr += 16;
-            if (vif.cl < vif.wl) {} else if (++vif.cycle == vif.wl) { vif.cycle = 0; vif.addr += (vif.cl - vif.wl) * 16; }
+        auto run = [&](auto decode) {
+            u32 addr = vif.addr, cycle = vif.cycle;
+            const bool row = vif.cl == vif.wl;   // no gaps
+            const u32 wl = vif.wl, skip = (vif.cl - wl) * 16, cl = vif.cl;
+            for (u32 e = 0; e < k; ++e, q += elem) {
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(data + (addr & 0x3ff0)), decode(q));
+                addr += 16;
+                if (row || cl < wl) continue;
+                if (++cycle == wl) { cycle = 0; addr += skip; }
+            }
+            if (row) cycle = wl ? (cycle + k) % wl : cycle + k;
+            vif.addr = addr;
+            vif.cycle = cycle;
+        };
+        const bool usn = vif.upk_usn;
+        auto parts = [&](auto n, auto wide) {   // n bytes of components, each to 32 bits, the rest zero
+            run([=](const u8* a) {
+                u64 v = 0;
+                std::memcpy(&v, a, n());
+                const __m128i x = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(&v));
+                if constexpr (wide()) return usn ? _mm_cvtepu16_epi32(x) : _mm_cvtepi16_epi32(x);
+                else return usn ? _mm_cvtepu8_epi32(x) : _mm_cvtepi8_epi32(x);
+            });
+        };
+        using std::integral_constant;
+        switch (vif.upk_vl << 2 | vif.upk_vn) {
+        case 0: run([](const u8* a) { u32 v; std::memcpy(&v, a, 4); return _mm_set1_epi32(int(v)); }); break;
+        case 1: run([](const u8* a) { return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(a)); }); break;
+        case 2: run([](const u8* a) {
+                    return _mm_unpacklo_epi64(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(a)), _mm_loadu_si32(a + 8));
+                }); break;
+        case 3: run([](const u8* a) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(a)); }); break;
+        case 4: run([&](const u8* a) { const u32 v = u32(a[0]) | u32(a[1]) << 8; return _mm_set1_epi32(usn ? int(v) : int(std::int16_t(v))); }); break;
+        case 5: parts(integral_constant<int, 4>(), std::true_type()); break;
+        case 6: parts(integral_constant<int, 6>(), std::true_type()); break;
+        case 7: parts(integral_constant<int, 8>(), std::true_type()); break;
+        case 8: run([=](const u8* a) { return _mm_set1_epi32(usn ? int(a[0]) : int(std::int8_t(a[0]))); }); break;
+        case 9: parts(integral_constant<int, 2>(), std::false_type()); break;
+        case 10: parts(integral_constant<int, 3>(), std::false_type()); break;
+        case 11: parts(integral_constant<int, 4>(), std::false_type()); break;
         }
-    } else
-    for (u32 e = 0; e < k; ++e, q += elem) {
-        if (v4_32_plain) {
-            std::memcpy(Vu1Data() + (vif.addr & 0x3ff0), q, 16);
-            vif.addr += 16;
-            if (vif.cl < vif.wl) {} else if (++vif.cycle == vif.wl) { vif.cycle = 0; vif.addr += (vif.cl - vif.wl) * 16; }
-        } else {
+    } else {
+        for (u32 e = 0; e < k; ++e, q += elem) {
             std::memcpy(vif.upk_buf, q, elem);
             UnpackElement();
         }
@@ -1506,6 +1582,8 @@ void xsg_dma_poll(void) {
 /* xglDmaDirectNormal / xglDmaDirectSrcChain (channel index 0..2): run the
    transfer synchronously on the game's thread, right at the CHCR write. */
 void xsg_dma_kick(uint32_t channel) {
+    if (channel == 0)   // VIF0: VU0's microcode, once at the start (vu0.c does not read it)
+        __atomic_fetch_and(reinterpret_cast<volatile u32*>(uintptr_t(0x10008000)), ~0x100u, __ATOMIC_SEQ_CST);
     if (channel != 1 && channel != 2) return;
     xsg_dma_poll();
 }
@@ -1706,6 +1784,3 @@ extern "C" int xsg_native_real_shadows(void) {
     }
     return on && g_mode == Mode::Gpu && NativeOn();
 }
-
-/* The rebuilt UI snapshots menu art from xsg-gpu's GS-memory mirror (kept by the native renderer). */
-extern "C" int xsg_native_on(void) { return g_mode == Mode::Gpu && NativeOn(); }

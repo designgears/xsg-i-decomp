@@ -25,7 +25,7 @@
  */
 #include "vu1_ref.h"
 #include "vu_float.h"
-#include "vu1_set2_int.h"
+#include "vu1_set2_fast.h"
 
 #include <string.h>
 
@@ -239,6 +239,13 @@ void set2_skin(Vu1Ref* r, const Q4* P, const Q4* N, const Q4* B, const Q4* W, vu
  */
 static void skin_lit_loop(Vu1Ref* r) {
     uint32_t n = VI(9), o = VI(8), vi5 = VI(5), vi12 = 0x8000;
+    if (set2_fast_ok(r, n, o, 1)) {
+        set2_fast(r, FAM_SKIN, LOOP_LIT, n, o, 0, F255, 0, &vi5, &vi12);
+        VI(5) = vi5;
+        VI(9) = 0;
+        vu1_ref_xgkick(r, vi12 ? vu1_ref_ilw(r, 999, 0) : vu1_ref_ilw(r, 1017, 0));
+        return;
+    }
     vu_f uv[4];
     memcpy(uv, vu1_ref_qw(r, 972), 16);
     uint32_t fogw = vu1_ref_ilw(r, 998, 3);

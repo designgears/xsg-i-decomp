@@ -19,13 +19,14 @@
  *                EE thread from iop.c's sceSifCallRpc), and IOP -> EE calls
  *                to server 0x901 (queued for the EE by iop.c).
  *
- * The audio thread is the IOP's clock: every 2 ms of real time it fires the
+ * The audio thread is the IOP's clock: every 5 ms of real time it fires the
  * SPU2 DMA-completion interrupts, then renders the SPU2 in steps up to each
  * hard-timer expiry (the driver's 2 ms SsdMainInterruptProcess tick:
  * sequencer, envelopes, fades), as much as tops the output queue up (xsg-gpu's
- * ring, or ALSA, never blocking), and records XSG_WAV.  It is held back only to
- * keep a VAG stream fed (sound_clock = auto, see "stream hold") or, with
- * sound_clock = game, to stay within 8 vblanks of the EE.
+ * ring, or ALSA, never blocking), and records XSG_WAV.  Streams (a cutscene's
+ * voices, a movie's sound) have a clock of their own, the game's vblanks: see
+ * "the picture's clock".  With sound_clock = game the whole IOP stays within
+ * 8 vblanks of the EE.
  *
  * XSG_SOUND=0 falls back to the Stage 4 model (no driver, iop.c acks).
  */
@@ -39,7 +40,9 @@
 #include <string.h>
 #include <time.h>
 
+#include "iop_sound_view.h"
 #include "spu2.h"
+#include "stream_sync.h"
 #include "xsg_rt.h"
 
 #define RATE 48000
@@ -68,12 +71,12 @@ static void *pcm;
 static int use_ring, ring_live;
 static volatile unsigned long long rendered;
 static unsigned long long alsa_dropped, alsa_underruns;
-static unsigned stream_blocks, stream_irqs; /* 0xb5 data commands, SPU2 IRQs */
-/* [debug] sound_clock (§4 of STAGE10_SOUND.md): auto = real time, held only at a VAG
- * stream IRQ that would find no data; game = at most 8 vblanks ahead of the EE; real */
+static unsigned stream_blocks; /* 0xb5 data commands */
+/* [debug] sound_clock (§4 of STAGE10_SOUND.md): auto = real time, streams in step with the
+ * picture; game = at most 8 vblanks ahead of the EE; real = everything in real time */
 enum { CLOCK_AUTO, CLOCK_GAME, CLOCK_REAL };
 static int sound_clock = CLOCK_AUTO;
-static unsigned long long clock_waits; /* ticks the game clock or a stream hold kept the IOP back */
+static unsigned long long clock_waits; /* turns in which the game clock (or a game that stands still) kept the IOP back */
 static int log_on;
 static int started;
 
@@ -82,6 +85,8 @@ static int started;
         if (log_on)                                                                               \
             xsg_logf(__VA_ARGS__);                                                                \
     } while (0)
+
+double snd_time(void) { return rendered / (double)RATE; }
 
 /* ---- IOP kernel: threads -------------------------------------------- */
 #define MAXTH 16
@@ -316,60 +321,89 @@ static int trans_pending[2];
 static int (*spu2_handler)(int, void *);
 static void *spu2_handler_arg;
 
-/* ---- stream hold (sound_clock = auto) --------------------------------
- * A VAG stream (cutscene voices, movie audio, the game-over theme) is fed by the EE once
- * per game frame (xglSoundStreamMain / xglMpeg2Play: one 4 KiB block when RSSD's ring
- * has room).  The SPU plays it from a 2 x 1 KiB buffer per channel; the SPU2 IRQ at each
- * 1 KiB (IRQA) DMAs the next block from SSD's double buffer, and every `half_blocks` IRQs
- * SsdVagStreamSpuTransfer calls RSSD's callback, which refills that half from the ring.
- * An empty ring there means silence, and two in a row tell the EE the stream has ended
- * (0x0a).  So the one moment the IOP must not pass while the EE is behind is that IRQ:
- * on_irq holds it (and stops the render) when the next refill would find an active
- * channel's ring empty, and the audio thread delivers it as soon as the EE has fed the
- * ring.  A held IRQ is up to one 2 ms render step late, far less than the ~37 ms the
- * SPU still has in the other half.  If the EE runs HOLD_VBLANKS vblanks (or HOLD_MAX_MS
- * of wall time) without feeding, it is not going to (stream end, or a stall): the IRQ
- * goes through and the stream drains as it would on a PS2, until the ring gets data.
- * Read-only views of the driver's state (layouts of src/audio/ssd/ssd_vag.c SsdVagWork
- * and src/audio/rssd/rssdstrm.c RssdIopStreamWork, checked against the build's debug
- * info). */
-#define HOLD_VBLANKS 4
-#define HOLD_MAX_MS 500
-typedef struct {
-    unsigned char flags, status, buffer_selector, dma_channel, mode;
-    signed char channel_count, dma_channel_index;
-    unsigned char process_state[4];
-    int master_volume[4];
-    unsigned char transfer_state[4];
-    void *buffers[2];
-    int buffer_bytes, half_buffer_bytes, transfer_stride;
-    void *callback, *callback_arg, *transfer_source;
-    unsigned char total_blocks, half_blocks, completed_blocks, buffer_index;
-} SsdVagWorkView;
-typedef struct { signed char capacity; unsigned char count; } RssdRingView;
-typedef struct {
-    short format;
-    unsigned char active, drain_count;
-    int chunk_size;
-    RssdRingView *ring;
-} RssdChannelView;
-typedef struct {
-    short initialized;
-    unsigned char mode, channel_count;
-    int chunk_size;
-    RssdChannelView pcm, vag[4];
-} RssdStreamView;
-_Static_assert(sizeof(void *) != 4 || __builtin_offsetof(SsdVagWorkView, completed_blocks) == 66,
-               "SsdVagWork layout");
-_Static_assert(sizeof(void *) != 4 || __builtin_offsetof(RssdStreamView, vag) == 20, "RssdIopStreamWork layout");
-extern SsdVagWorkView ssdiop_SsdVagStrWork;
-extern RssdStreamView ssdiop_RssdStrWork;
+/* ---- the picture's clock ---------------------------------------------
+ * Music and effects play in real time.  A stream (a cutscene's voices and music, a movie's
+ * sound) runs beside pictures that are counted in vblanks, so it goes by the game's time
+ * (stream_sync.h): samples of a PS2's sound, 800.8 to a vblank of its 59.94 Hz; 800 in a
+ * movie, whose pictures mpeg.c times by 60. */
+int xsg_mpeg_playing(void); /* mpeg.c */
+static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
+static picture_clock_t picture = {.pace = 1};
 
-static int in_render, held_core = -1, hold_released, stream_on;
-static unsigned hold_frame;
-static struct timespec hold_t0;
-static unsigned long long holds, hold_frames_total, hold_gave_up;
-static unsigned long long stream_starved; /* refills that found an active stream's ring empty */
+static double seconds(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+/* Every vblank, on the EE thread (iop.c xsg_iop_poll). */
+void xsg_sound_vblank(void)
+{
+    const double now = seconds();
+    pthread_mutex_lock(&clock_lock);
+    picture_clock_vblank(&picture, now, xsg_mpeg_playing() ? 800 : 800.8);
+    pthread_mutex_unlock(&clock_lock);
+}
+
+/* The game's time now; pace: against real time; quick: clearly faster than that. */
+static double game_time(double *pace, int *quick)
+{
+    const double now = seconds();
+    pthread_mutex_lock(&clock_lock);
+    const double at = picture_clock_at(&picture, now);
+    if (pace)
+        *pace = picture.pace;
+    if (quick)
+        *quick = picture.quick;
+    pthread_mutex_unlock(&clock_lock);
+    return at;
+}
+
+/* The game's time at its last vblank: what the EE has certainly done. */
+static double game_passed(void)
+{
+    pthread_mutex_lock(&clock_lock);
+    const double at = picture_clock_passed(&picture);
+    pthread_mutex_unlock(&clock_lock);
+    return at;
+}
+
+/* ---- streams ---------------------------------------------------------
+ * A VAG stream is fed by the EE once per game frame (xglSoundStreamMain / xglMpeg2Play: one
+ * 4 KiB block when RSSD's ring has room).  The SPU plays it from a 2 x 1 KiB buffer per
+ * channel; the SPU2 IRQ at each 1 KiB (IRQA) DMAs the next block from SSD's double buffer,
+ * and every `half_blocks` IRQs SsdVagStreamSpuTransfer calls RSSD's callback, which refills
+ * that half from the ring.  An empty ring there means silence, and two in a row tell the EE
+ * the stream has ended (0x0a).
+ *
+ * The stream's voices are read (spu2_stream_read) at the pace of the picture's clock, and
+ * stream_sync.c makes sound of them that is heard when its picture is seen.  To make up for
+ * the way to the ear they are read a little ahead of a PS2, so a refill may come before the
+ * EE has had its turn.  Such an IRQ is held until there is data, or until the time a PS2
+ * would have taken it: whatever it finds then, a PS2 would have found.  Meanwhile the voices
+ * read on, up to the block the IRQ is to fill. */
+#define DEVICE_LAG (RATE / 50)  /* 20 ms from the ring to the ear */
+#define PICTURE_LAG (RATE / 30) /* 33 ms from a vblank to its picture on the screen */
+#define KIB (1024 / 16 * 28)    /* samples in a block's 1 KiB */
+#define FOLLOW_PACE 2.1         /* faster than this nobody could follow the voices: silence, in step */
+static struct {
+    double start;   /* the game's time its beginning belongs to */
+    double at;      /* stream time read so far */
+    int first;      /* its first refill is still to come */
+    int held, left; /* an IRQ is held: samples the voices may still read */
+    double held_at;
+    unsigned irqs, starved, holds; /* starved: refills that found an active stream's ring empty */
+} st;
+static double play_time = -1e9; /* the game's time at the last "play" (0xb3) */
+/* The game stands still (pcmenu/pm_system.c): 1 stops streams, 2 everything. */
+static volatile int stopped;
+/* The scene's or movie's own pause screen: the stream stands still, but the vblanks go on. */
+static int paused;
+static double paused_at;
+
+/* The stream's time by the vblanks that have passed. */
+static double stream_passed(void) { return (paused ? paused_at : game_passed()) - st.start; }
 
 static int refill_irq(void)
 {
@@ -377,72 +411,145 @@ static int refill_irq(void)
     return v->completed_blocks == 0 || v->completed_blocks == v->half_blocks;
 }
 
-/* an active VAG stream channel with nothing queued in RSSD's ring (IOP lock held) */
-static int stream_hungry(void)
+static int stream_running(void) { return (ssdiop_SsdVagStrWork.flags & 0x20) != 0; }
+
+/* Nothing in RSSD's ring for one of the stream's channels. */
+static int ring_empty(void)
 {
-    const SsdVagWorkView *v = &ssdiop_SsdVagStrWork;
     const RssdStreamView *r = &ssdiop_RssdStrWork;
-    if (!(v->flags & 0x20) || (v->flags & 2) || v->status != 1 || !r->initialized)
-        return 0;
-    int n = r->mode == 3 ? 1 : r->mode == 2 ? r->channel_count : 0;
+    const int n = !r->initialized ? 0 : r->mode == 3 ? 1 : r->mode == 2 ? r->channel_count : 0;
     for (int i = 0; i < n && i < 4; i++)
-        if (r->vag[i].active && r->vag[i].ring && r->vag[i].ring->count == 0)
+        if (r->vag[i].ring && r->vag[i].ring->count == 0)
             return 1;
     return 0;
+}
+
+static void deliver_irq(int core)
+{
+    if (refill_irq() && ssdiop_RssdStrWork.vag[0].active && ring_empty())
+        st.starved++;
+    if (spu2_handler)
+        spu2_handler(1 << core, spu2_handler_arg);
+}
+
+/* DMAs complete at once; their interrupts wait for a moment when the driver can take them. */
+static int dma_interrupt(int ch)
+{
+    if (!trans_pending[ch])
+        return 0;
+    trans_pending[ch] = 0;
+    if (trans_handler[ch])
+        trans_handler[ch](ch, trans_arg[ch]);
+    return 1;
 }
 
 static void on_irq(int core)
 {
-    stream_irqs++;
-    /* this IRQ makes SsdVagStreamSpuTransfer refill a half (see above) */
-    int hungry = refill_irq() && stream_hungry();
-    if (hungry && sound_clock == CLOCK_AUTO && in_render && !hold_released) {
-        held_core = core;
-        hold_frame = xsg_frame;
-        clock_gettime(CLOCK_MONOTONIC, &hold_t0);
-        holds++;
-        return;
+    st.irqs++;
+    if (core == 1 && stream_running() && refill_irq() && sound_clock == CLOCK_AUTO) {
+        const int movie = xsg_mpeg_playing(), empty = ring_empty(), first = st.first;
+        const double samples = 4096.0 / (spu2_get_param(0x0200 | 20 << 1 | 1) + 1e-9);
+        if (first) {
+            st.first = 0;
+            SLOG("[snd] stream first refill: %s\n", empty ? "empty" : "data");
+            /* A PS2 takes this one some 2 ms after "play".  A scene's first block comes at the end of
+             * that frame, too late for it: its sound begins with the refill after that.  This EE is
+             * faster; the sound waits then. */
+            if (!movie) {
+                if (!empty)
+                    st.start += 2 * KIB * samples;
+                deliver_irq(core);
+                return;
+            }
+        }
+        /* (a movie sends its first block right after "play") */
+        const double due = st.at + (first && movie ? 2 * 800 : 0);
+        if (empty && stream_passed() < due) {
+            st.held = 1;
+            st.held_at = due;
+            st.left = (int)((KIB - 100) * samples);
+            st.holds++;
+            return;
+        }
     }
-    stream_starved += hungry;
-    if (spu2_handler)
-        spu2_handler(1 << core, spu2_handler_arg);
+    deliver_irq(core);
 }
 
-/* Each tick, IOP lock held: deliver a held IRQ once the ring has data (or the stream
- * stopped), or once the EE has had its chance.  Returns 1 while still holding. */
-static int stream_hold_poll(void)
+/* What the driver has to do before the stream's voices can read on. */
+static void stream_service(void)
 {
-    stream_on = sound_clock == CLOCK_AUTO && (ssdiop_SsdVagStrWork.flags & 0x20);
-    if (!stream_hungry())
-        hold_released = 0; /* fed (or stopped): hold again next time it runs dry */
-    if (held_core < 0)
-        return 0;
-    if (stream_hungry()) {
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        long long ms = (now.tv_sec - hold_t0.tv_sec) * 1000LL + (now.tv_nsec - hold_t0.tv_nsec) / 1000000;
-        if (xsg_frame - hold_frame < HOLD_VBLANKS && ms < HOLD_MAX_MS)
-            return 1;
-        hold_released = 1; /* the EE is not feeding: let it drain */
-        hold_gave_up++;
-        stream_starved++;
+    if (st.held && (!stream_running() || !ring_empty() || stream_passed() >= st.held_at)) {
+        st.held = 0;
+        if (stream_running())
+            deliver_irq(1);
     }
-    int core = held_core;
-    held_core = -1;
-    if (spu2_handler)
-        spu2_handler(1 << core, spu2_handler_arg);
-    return 0;
+    for (int i = 0; i < 8 && dma_interrupt(1); i++) {}
 }
+
+/* stream_sync.c reads the voices through this. */
+static int stream_read(int16_t (*dst)[4], int n, uint32_t rate)
+{
+    int done = 0;
+    while (done < n) {
+        stream_service();
+        int k = n - done < 56 ? n - done : 56; /* IRQs and DMAs in time for the next block */
+        if (st.held && st.left < k)
+            k = st.left;
+        if (k <= 0)
+            break;
+        spu2_stream_read(dst + done, k, rate);
+        st.at += k * (rate / 65536.0);
+        if (st.held)
+            st.left -= k;
+        done += k;
+    }
+    return done;
+}
+
+static void stream_begin(void)
+{
+    const double now = game_passed();
+    memset(&st, 0, __builtin_offsetof(typeof(st), irqs));
+    st.first = 1;
+    /* on a PS2 the voices start about 3 ms after "play" */
+    st.start = now - play_time < RATE / 10 ? play_time + 3 * RATE / 1000 : now;
+    stream_sync_start(stream_read);
+    spu2_stream_feed(NULL);
+    SLOG("[snd] stream start t=%.3f f=%u pitch=%04x %s\n", snd_time(), xsg_frame, spu2_get_param(0x0200 | 20 << 1 | 1),
+         xsg_mpeg_playing() ? "movie" : "scene");
+}
+
+/* START in a scene or a movie (script.c PauseSkipCheck, game_movie.c GameMpeg2Play).  A PS2 lets
+ * what is queued run out, 0.3 s into the pause, and puts blocks of silence in afterwards
+ * (xglSoundStreamMute), which is right to within a block of 75 ms. */
+void xsg_sound_pause(int on)
+{
+    pthread_mutex_lock(&L);
+    if (on && !paused)
+        paused_at = game_passed();
+    else if (!on && paused)
+        st.start += game_passed() - paused_at;
+    paused = on;
+    pthread_mutex_unlock(&L);
+}
+
+/* pcmenu/pm_system.c; returns whether the sound stands still altogether. */
+int xsg_sound_hold(int what)
+{
+    stopped = what;
+    return what == 2;
+}
+
+/* ---- key ons ---------------------------------------------------------- */
+static struct { double game, out; } keyed[2][24]; /* when, in the game's time and in the mix's */
 
 /* XSG_SPU_TRACE=dir: each key on (the first 256) dumps the sample it plays,
  * from its start to the first loop-end block (at most 256 KiB), as
  * dir/kNNN_cC_vVV_pPPPP_aADDR.adpcm, and logs the time it happened. */
 static const char *trace_dir;
 static unsigned trace_n;
-static void on_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
+static void trace_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
 {
-    if (!trace_dir || trace_n >= 256)
-        return;
     static uint8_t buf[256 * 1024];
     uint32_t n = 0;
     while (n < sizeof buf) {
@@ -462,6 +569,40 @@ static void on_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
     xsg_logf("[sound] %7.2f keyon %u core %d voice %d ssa 0x%06x pitch 0x%04x (%u bytes)\n",
              rendered / (double)RATE, trace_n, core, voice, ssa, pitch, n);
     trace_n++;
+}
+
+static void on_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
+{
+    keyed[core][voice].game = game_time(NULL, NULL);
+    keyed[core][voice].out = (double)rendered;
+    if (core == 1 && voice >= 20 && ssa >= 0x6000 && ssa < 0x8000) { /* SsdInitVagStreamVoice */
+        if (voice == 20)
+            stream_begin();
+        spu2_voice_outside(voice);
+    } else {
+        /* effects may sound on either core, and so may music */
+        spu2_voice_class(core, voice, ssd_voice_track(core * 24 + voice) ? SPU2_EFFECTS : SPU2_MUSIC);
+    }
+    if (log_on)
+        snd_log_keyon(core, voice, ssa, pitch);
+    if (trace_dir && trace_n < 256)
+        trace_keyon(core, voice, ssa, pitch);
+}
+
+/* Fast-forward is over: effects that began during it and that the picture has left behind end. */
+static void drop_late_effects(void)
+{
+    const double now = game_time(NULL, NULL);
+    for (int c = 0; c < 2; c++)
+        for (int v = 0; v < 24; v++) {
+            const double late = (now - keyed[c][v].game) - (rendered - keyed[c][v].out);
+            const int left = spu2_voice_left(c, v);
+            if (late > RATE / 4 && left > 0 && left < late && ssd_voice_track(c * 24 + v)) {
+                spu2_voice_fade(c, v);
+                SLOG("[snd] late c%d v%d: %.0f ms behind the picture, %d ms left, faded\n", c, v, late * 1000 / RATE,
+                     left * 1000 / RATE);
+            }
+        }
 }
 
 static void on_adma(int core)
@@ -528,7 +669,7 @@ void *ssdiop_sceSdSetSpu2IntrHandler(int (*fn)(int, void *), void *arg)
     return old;
 }
 
-/* DMA completes at once; its interrupt fires on the next audio tick. */
+/* DMA completes at once; its interrupt follows (dma_interrupt). */
 int ssdiop_sceSdVoiceTrans(short ch, unsigned short mode, void *iop, unsigned spu, unsigned size)
 {
     ch &= 1;
@@ -636,8 +777,8 @@ static void wav_header(void)
     fseek(wav, pos, SEEK_SET);
 }
 
-/* ALSA output while the IOP is held back (§4 of STAGE10_SOUND.md: game clock,
- * a stream hold): the device would run dry.  Instead of an xrun (a hard gap and a click), the queue is
+/* ALSA output while the IOP is held back (§4 of STAGE10_SOUND.md, game clock): the
+ * device would run dry.  Instead of an xrun (a hard gap and a click), the queue is
  * kept at a floor with "filler": the last output sample decaying to zero
  * (~1 ms time constant), and the next real audio ramps in over 2 ms.  Every
  * time filler is needed the target queue grows by 20 ms (up to 200 ms), so
@@ -647,11 +788,6 @@ static void wav_header(void)
 #define ALSA_BUF_MS 250
 #define FILL_FLOOR_MS 20
 #define RING_TARGET_MS 40 /* queued in xsg-gpu's ring (its device buffer comes on top) */
-/* while a VAG stream plays (auto): a cushion for stream holds, which last at most
-   HOLD_VBLANKS (4, ~67 ms).  It was 100: the voice queued that far ahead played ~100 ms
-   behind the faces, whose lip animation is keyed to game frames (#3, lip-sync drift in the
-   Elsa cutscenes). */
-#define RING_STREAM_MS 70
 static double target_ms = 60;
 static int fade_in, in_gap;
 static int16_t last_out[2];
@@ -681,8 +817,19 @@ static void output_fill(int frames)
     fade_in = FADE_FRAMES;
 }
 
-static void output(const int16_t *s, int frames)
+/* The player's volumes, Q15.  The master one comes last, after the recording. */
+static volatile int master_want = 32768, class_gain[3] = {32768, 32768, 32768};
+static void mix_gains(int fast)
 {
+    static volatile int quieter; /* fast-forward crowds the effects of N seconds into one */
+    if (fast >= 0)
+        quieter = fast;
+    spu2_set_mix_gains(class_gain[0], quieter ? class_gain[1] / 2 : class_gain[1], class_gain[2]);
+}
+
+static void output(int16_t *s, int frames, int deaf)
+{
+    static int master = 32768;
     pthread_mutex_lock(&wav_lock);
     if (wav) {
         static unsigned calls;
@@ -694,6 +841,14 @@ static void output(const int16_t *s, int frames)
         }
     }
     pthread_mutex_unlock(&wav_lock);
+    for (int i = 0; i < frames && (master != 32768 || master_want != 32768); i++) {
+        const int d = master_want - master; /* a change takes at most 10 ms */
+        master += d > 68 ? 68 : d < -68 ? -68 : d;
+        s[2 * i] = (int16_t)(s[2 * i] * master >> 15);
+        s[2 * i + 1] = (int16_t)(s[2 * i + 1] * master >> 15);
+    }
+    if (deaf)
+        return;
     if (ring_live) {
         long r = xsg_audio_ring_write(s, (unsigned)frames);
         if (r < frames)
@@ -734,14 +889,10 @@ static void wav_close(void)
 }
 
 /* ---- the IOP clock -------------------------------------------------- */
-/* Renders up to `frames`; returns fewer when a stream IRQ was held (on_irq), which
- * stops the IOP at that sample until stream_hold_poll delivers it. */
-static int render(int frames, int16_t *out)
+static void render(int frames, int16_t *out)
 {
-    int done = 0;
-    in_render = 1;
-    while (done < frames && held_core < 0) {
-        int n = frames - done;
+    while (frames > 0) {
+        int n = frames;
         if (T.running && T.handler) {
             long long until = (T.remaining + CLK_PER_SAMPLE - 1) / CLK_PER_SAMPLE;
             if (until < 1)
@@ -749,8 +900,9 @@ static int render(int frames, int16_t *out)
             if (until < n)
                 n = (int)until;
         }
-        spu2_render(out + 2 * done, n);
-        done += n;
+        spu2_render(out, n);
+        out += 2 * n;
+        frames -= n;
         if (T.running && T.handler) {
             T.remaining -= (long long)n * CLK_PER_SAMPLE;
             if (T.remaining <= 0) {
@@ -766,42 +918,81 @@ static int render(int frames, int16_t *out)
             }
         }
     }
-    in_render = 0;
-    return done;
+}
+
+#define CHUNK 2048
+/* The stream's part of the next `frames` samples; queued: what is heard before them (-1: no device). */
+static void stream_mix(int frames, long queued)
+{
+    static int16_t src[CHUNK][4];
+    static unsigned long long told;
+    double pace, want = stream_sync_at(), speed = 1;
+    int quick, quiet = stopped || paused ? STREAM_HOLD : STREAM_HEARD;
+    if (!spu2_stream_on())
+        return;
+    const double game = game_time(&pace, &quick) - st.start;
+    if (sound_clock == CLOCK_AUTO) {
+        speed = pace;
+        want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG) * pace;
+        if (!quiet && quick && pace > FOLLOW_PACE)
+            quiet = STREAM_FOLLOW;
+    }
+    if (log_on && rendered - told >= RATE / 40) {
+        const stream_sync_stats_t *s = stream_sync_stats();
+        told = rendered;
+        xsg_logf("[snd] sync t=%.4f f=%u game=%.1f want=%.1f at=%.1f pace=%.2f quiet=%d silent=%d splices=%u repeated=%.0f left_out=%.0f\n",
+                 snd_time(), xsg_frame, game * 1000 / RATE, want * 1000 / RATE, stream_sync_at() * 1000 / RATE, pace, quiet,
+                 s->silent, s->splices, s->repeated, s->left_out);
+    }
+    stream_sync_render(src, frames, want, speed, quiet);
+    spu2_stream_feed(src);
 }
 
 static void *audio_thread(void *p)
 {
     (void)p;
-    static int16_t buf[2 * 2048];
-    struct timespec next;
-    clock_gettime(CLOCK_MONOTONIC, &next);
+    static int16_t buf[2 * CHUNK];
+#ifdef _WIN32
+    /* the mix has 40 ms to be late: on a busy PC that takes a turn before the game's own threads */
+    __declspec(dllimport) void *__stdcall GetCurrentThread(void);
+    __declspec(dllimport) int __stdcall SetThreadPriority(void *, int);
+    SetThreadPriority(GetCurrentThread(), 2 /* THREAD_PRIORITY_HIGHEST */);
+#endif
+    double last = seconds(), taken = last, told = last;
     double budget = 0; /* no device: frames real time allows and that are not rendered yet */
+    long expect = 0;   /* in the ring, if the device took nothing since */
     unsigned frame0 = xsg_frame;
-    unsigned long long ticks = 0;
+    int was_quick = 0;
     for (;;) {
-        next.tv_nsec += 2000000;
-        if (next.tv_nsec >= 1000000000L) {
-            next.tv_nsec -= 1000000000L;
-            next.tv_sec++;
-        }
-        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
-        long long late = (now.tv_sec - next.tv_sec) * 1000000000LL + (now.tv_nsec - next.tv_nsec);
-        if (late > 100000000LL) /* > 100 ms behind (stopped in a debugger...): resync */
-            next = now;
+        /* The queue holds 40 ms; a turn every 5 is plenty.  A stream under fast-forward has to be
+         * read more often than that, and with everything stopped there is nothing to do. */
+        const struct timespec nap = {0, stopped == 2 ? 20000000 : was_quick && spu2_stream_on() ? 2000000 : 5000000};
+        nanosleep(&nap, NULL);
+        const double now = seconds();
+        budget += (now - last) * RATE;
+        if (budget > RATE / 10)
+            budget = RATE / 10;
+        last = now;
         /* Real time is the device's clock: render what tops its queue up to the target
          * (xsg-gpu's ring: SDL pulls it at the device's pace; ALSA: 60 ms, more after
          * gaps, see output_fill), so the two clocks stay locked without a drift nudge.
-         * With no device, count wall time. */
-        int frames;
+         * With no device, or one that takes nothing (none could be opened, it was unplugged),
+         * count wall time: the game waits for sounds to end. */
+        int frames, deaf = 0;
         long queued = -1;
-        if (use_ring && !ring_live)
+        if (use_ring && !ring_live) {
             ring_live = xsg_audio_ring_open(RATE);
+            taken = now;
+        }
         if (ring_live) {
             queued = xsg_audio_ring_queued();
-            frames = (int)(RATE * (stream_on ? RING_STREAM_MS : RING_TARGET_MS) / 1000 - queued);
+            if (queued < expect || queued == 0)
+                taken = now;
+            deaf = now - taken > 0.25;
+        }
+        if (ring_live && !deaf) {
+            frames = (int)(RATE * RING_TARGET_MS / 1000 - queued);
+            budget = 0;
         } else if (pcm) {
             long avail = xsg_alsa_avail(pcm);
             if (avail < 0)
@@ -809,80 +1000,81 @@ static void *audio_thread(void *p)
             queued = avail >= 0 ? (long)(RATE * ALSA_BUF_MS / 1000) - avail : 0;
             frames = (int)(RATE * target_ms / 1000 - queued);
             if (target_ms > 60)
-                target_ms -= 0.002; /* 1 ms a second */
+                target_ms -= 0.005; /* 1 ms a second */
         } else {
-            budget += RATE * 0.002;
-            if (budget > RATE / 10)
-                budget = RATE / 10;
             frames = (int)budget;
         }
-        if (frames < 0)
-            frames = 0;
-        int gated = 0;
+        int gated = stopped == 2;
         /* sound_clock = game: the IOP must not run ahead of the EE's vblanks (800 samples
          * each, 8 vblanks of slack: a renderer hitch shorter than ~130 ms does not gap the
          * music).  When the game runs slow, so does all the sound, at the right pitch. */
         if (sound_clock == CLOCK_GAME) {
             long long allow = (long long)(xsg_frame - frame0 + 8) * (RATE / 60) - (long long)rendered;
             if (allow < frames) {
-                frames = allow > 0 ? (int)allow : 0;
+                frames = (int)allow;
                 gated = 1;
             }
         }
-        if (frames > 2048)
-            frames = 2048;
-        pthread_mutex_lock(&L);
-        for (int ch = 0; ch < 2; ch++)
-            if (trans_pending[ch]) {
-                trans_pending[ch] = 0;
-                if (trans_handler[ch])
-                    trans_handler[ch](ch, trans_arg[ch]);
-            }
-        /* sound_clock = auto: a stream IRQ held until the EE feeds the stream */
-        if (stream_hold_poll()) {
-            hold_frames_total += RATE / 500; /* one 2 ms tick */
+        if (frames < 0 || stopped == 2)
             frames = 0;
-            gated = 1;
+        if (frames > CHUNK)
+            frames = CHUNK;
+        int quick;
+        game_time(NULL, &quick);
+        pthread_mutex_lock(&L);
+        dma_interrupt(0);
+        dma_interrupt(1);
+        if (quick != was_quick) {
+            if (!quick)
+                drop_late_effects();
+            was_quick = quick;
+            mix_gains(quick);
+            SLOG("[snd] the game runs %s, t=%.3f f=%u\n", quick ? "fast" : "at its pace again", snd_time(), xsg_frame);
         }
         if (frames) {
-            int done = render(frames, buf);
-            if (done < frames)
-                gated = 1;
-            frames = done;
+            stream_mix(frames, deaf ? -1 : queued);
+            render(frames, buf);
+            spu2_stream_feed(NULL);
+            if (log_on)
+                snd_log_voices();
         }
         pthread_mutex_unlock(&L);
         if (gated)
             clock_waits++;
-        if (!ring_live && !pcm)
+        if (deaf || (!ring_live && !pcm))
             budget -= frames;
         rendered += frames;
         if (frames)
-            output(buf, frames);
+            output(buf, frames, deaf);
+        expect = queued + (deaf ? 0 : frames);
         /* the IOP is behind real time and the device is about to run dry */
         if (pcm && !ring_live && gated && queued >= 0 && queued + frames < RATE * FILL_FLOOR_MS / 1000) {
             output_fill(RATE * FILL_FLOOR_MS / 1000 - (int)(queued + frames));
             target_ms = target_ms + 20 > 200 ? 200 : target_ms + 20;
         }
-        if (++ticks % 2500 == 0) /* every ~5 s */
-            SLOG("[sound] %.1f s rendered, %d voices active, %u keyons, timer ticks %llu, "
-                 "stream: %u data blocks, %u IRQs, %llu starved refills, %llu holds (%.2f s held, %llu let drain); clock waits %llu; "
-                 "dropped %llu frames, ALSA %llu underruns, gap fill %llu frames in %llu gaps (target %.0f ms)\n",
-                 rendered / (double)RATE, spu2_active_voices(), spu2_keyons(), T.count,
-                 stream_blocks, stream_irqs, stream_starved, holds, hold_frames_total / (double)RATE, hold_gave_up,
-                 clock_waits, alsa_dropped, alsa_underruns, filled_frames, fill_events, target_ms);
-        if (log_on >= 2 && ticks % 2500 == 0) { /* XSG_SOUND_LOG=2: every voice that is on */
-            pthread_mutex_lock(&L);
-            for (int c = 0; c < 2; c++)
-                for (int v = 0; v < 24; v++) {
-                    spu2_voice_info_t vi;
-                    if (spu2_voice_info(c, v, &vi))
-                        xsg_logf("[sound]   c%d v%02d ph %d env %04x pitch %04x adsr %04x/%04x vol %6d/%6d "
-                                 "ssa %06x lsa %06x nax %06x%s%s%s\n",
-                                 c, v, vi.phase, vi.env, vi.pitch, vi.adsr1, vi.adsr2, vi.vol_l, vi.vol_r,
-                                 vi.ssa, vi.lsa, vi.nax, vi.noise ? " NOISE" : "", vi.pmod ? " PMOD" : "",
-                                 vi.wet ? " wet" : "");
-                }
-            pthread_mutex_unlock(&L);
+        if (log_on && now - told >= 5) {
+            const stream_sync_stats_t *s = stream_sync_stats();
+            told = now;
+            xsg_logf("[sound] %.1f s rendered, %d voices active, %u keyons, timer ticks %llu, "
+                     "stream: %u data blocks, %u IRQs, %u starved refills, %u held, %u splices, silent %u times; clock waits %llu; "
+                     "dropped %llu frames, ALSA %llu underruns, gap fill %llu frames in %llu gaps (target %.0f ms)\n",
+                     rendered / (double)RATE, spu2_active_voices(), spu2_keyons(), T.count,
+                     stream_blocks, st.irqs, st.starved, st.holds, s->splices, s->silences,
+                     clock_waits, alsa_dropped, alsa_underruns, filled_frames, fill_events, target_ms);
+            if (log_on >= 2) { /* XSG_SOUND_LOG=2: every voice that is on */
+                pthread_mutex_lock(&L);
+                for (int c = 0; c < 2; c++)
+                    for (int v = 0; v < 24; v++) {
+                        spu2_voice_info_t vi;
+                        if (spu2_voice_info(c, v, &vi))
+                            xsg_logf("[sound]   c%d v%02d ph %d env %04x pitch %04x adsr %04x/%04x vol %6d/%6d "
+                                     "ssa %06x lsa %06x nax %06x%s%s%s\n",
+                                     c, v, vi.phase, vi.env, vi.pitch, vi.adsr1, vi.adsr2, vi.vol_l, vi.vol_r,
+                                     vi.ssa, vi.lsa, vi.nax, vi.noise ? " NOISE" : "", vi.pmod ? " PMOD" : "",
+                                     vi.wet ? " wet" : "");
+                    }
+                pthread_mutex_unlock(&L);
+            }
         }
     }
     return NULL;
@@ -901,7 +1093,10 @@ void xsg_sound_set_volume(int on, const int vol[4])
     }
     if (!on)
         q[0] = 0;
-    spu2_set_mix_gains(q[0], q[1], q[2], q[3]);
+    master_want = q[0];
+    for (int i = 0; i < 3; i++)
+        class_gain[i] = q[i + 1];
+    mix_gains(-1);
     xsg_logf("[settings] audio %s, volume master %d music %d effects %d voice %d (Q15 %d/%d/%d/%d)\n",
              on ? "on" : "muted", vol[0], vol[1], vol[2], vol[3], q[0], q[1], q[2], q[3]);
 }
@@ -912,6 +1107,18 @@ int xsg_sound_enabled(void)
     return !(e && atoi(e) == 0);
 }
 
+/* The EE waits for sound memory to be written (iop.c xsg_iop_yield).  The data is there: its
+ * interrupt comes now, not with the audio thread's next turn (a field's sounds are 17 DMAs). */
+int xsg_sound_dma_done(void)
+{
+    if (!started)
+        return 0;
+    pthread_mutex_lock(&L);
+    const int any = dma_interrupt(0) | dma_interrupt(1);
+    pthread_mutex_unlock(&L);
+    return any;
+}
+
 /* sceSifLoadModule("...RSSD.IRX"): run the module's start(), then the IOP clock */
 void xsg_sound_start(void)
 {
@@ -920,6 +1127,7 @@ void xsg_sound_start(void)
     started = 1;
     const char *e = xsg_cfg("debug.sound_log");
     log_on = e ? atoi(e) : 0;
+    snd_log_init(log_on);
     trace_dir = xsg_cfg("debug.spu_trace");
     const char *ck = xsg_cfg("debug.sound_clock");
     sound_clock = ck && !strcmp(ck, "game") ? CLOCK_GAME : ck && !strcmp(ck, "real") ? CLOCK_REAL : CLOCK_AUTO;
@@ -958,27 +1166,25 @@ int xsg_sound_rpc(unsigned fno, const void *send, int ssize, void *recv, int rsi
 {
     if (!started)
         return -1;
-    if (log_on && send && ssize >= 32) {
-        const int *w = send;
-        const short *h = send;
-        if (fno == 4) {
-            for (int i = 0; i < w[5] && 32 * (i + 2) <= ssize; i++) {
-                const int *q = w + 8 * (i + 1);
-                xsg_logf("[sound] %7.2f EE -> IOP cmd 0x%x args %x %x %x %x (batch)\n",
-                         rendered / (double)RATE, (unsigned short)*(const short *)q, q[4], q[5], q[6], q[7]);
-            }
-        } else if (fno != 0xb7 && fno != 0xb5 && fno != 0x80 && fno != 0x81 && fno != 0x82)
-            xsg_logf("[sound] %7.2f EE -> IOP cmd 0x%x args %x %x %x %x data %d\n",
-                     rendered / (double)RATE, (unsigned short)h[0], w[4], w[5], w[6], w[7], w[3]);
-    }
     if (fno == 0xb5)
         stream_blocks++;
     pthread_mutex_lock(&L);
+    if (fno == 0xb3)
+        play_time = game_passed();
     if (ssize > 0x10020)
         ssize = 0x10020;
     if (send && ssize > 0)
         memcpy(rpc_buf, send, ssize);
-    void *r = rpc_fn((int)fno, rpc_buf, ssize);
+    void *r = rpc_buf;
+    if (!log_on) {
+        r = rpc_fn((int)fno, rpc_buf, ssize);
+    } else if (fno == 4) { /* a frame's effects, as RssdSifRpcServer runs them */
+        const int n = ((const int *)rpc_buf)[5];
+        for (int i = 1; i <= n && 32 * (i + 1) <= ssize; i++)
+            snd_log_exec((char *)rpc_buf + 32 * i, " batch");
+    } else {
+        snd_log_exec(rpc_buf, "");
+    }
     if (recv && rsize > 0 && r)
         memcpy(recv, r, rsize);
     pthread_mutex_unlock(&L);

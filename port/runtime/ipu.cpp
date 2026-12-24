@@ -22,7 +22,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
+#include <emmintrin.h>
 #include <vector>
 
 extern "C" void xsg_logf(const char* fmt, ...);
@@ -107,12 +107,25 @@ struct Ch3 {
     u32 madr = 0, qwc = 0;
 } ch3;
 
-std::deque<u8> outq;  // decoded output, drained into ch3 in qword units
+// Decoded output, drained into ch3 in qword units.
+struct OutQueue {
+    std::vector<u8> v;
+    size_t at = 0;
+    size_t size() const { return v.size() - at; }
+    void clear() { v.clear(); at = 0; }
+    void resize(size_t n) { v.resize(at + n); }
+    void append(const u8* p, size_t n) { v.insert(v.end(), p, p + n); }
+    void take(u8* d, size_t n) {
+        std::memcpy(d, v.data() + at, n);
+        at += n;
+        if (at == v.size()) clear();
+        else if (at >= (64u << 10)) { v.erase(v.begin(), v.begin() + at); at = 0; }
+    }
+} outq;
 
 void drain() {
     while (ch3.active && ch3.qwc > 0 && outq.size() >= 16) {
-        u8* d = Mem(ch3.madr);
-        for (int i = 0; i < 16; ++i) { d[i] = outq.front(); outq.pop_front(); }
+        outq.take(Mem(ch3.madr), 16);
         ch3.madr = ((ch3.madr >> 28) == 8) ? (((ch3.madr + 16) & 0x3fff) | 0x80000000u) : ch3.madr + 16;
         --ch3.qwc;
     }
@@ -140,6 +153,11 @@ void ensure(u32 nbits) {
 }
 u32 peek(u32 n) {  // n <= 32
     if (n == 0) return 0;
+    if ((bitpos >> 3) + 8 <= fifo.size()) {
+        uint64_t v;
+        std::memcpy(&v, fifo.data() + (bitpos >> 3), 8);
+        return u32(__builtin_bswap64(v) << (bitpos & 7) >> (64 - n));
+    }
     ensure(n);
     uint64_t v = 0;
     u32 byte = bitpos >> 3, sh = bitpos & 7;
@@ -374,25 +392,39 @@ void intra_block(int comp, int qscale, int out[64]) {
     if (!mp1() && !(sum & 1)) out[63] ^= 1;
 }
 
+// The sums in the order of the frequencies; those that are 0 (most) add nothing.
 void idct(const int in[64], float out[64]) {
     float tmp[64];
-    for (int y = 0; y < 8; ++y)
-        for (int x = 0; x < 8; ++x) {
-            float s = 0;
-            for (int u = 0; u < 8; ++u) s += idct_c[u][x] * float(in[y * 8 + u]);
-            tmp[y * 8 + x] = s;
+    u32 rows = 0;
+    for (int y = 0; y < 8; ++y) {
+        __m128 a = _mm_setzero_ps(), b = a;
+        for (int u = 0; u < 8; ++u) {
+            if (!in[y * 8 + u]) continue;
+            const __m128 f = _mm_set1_ps(float(in[y * 8 + u]));
+            a = _mm_add_ps(a, _mm_mul_ps(_mm_loadu_ps(idct_c[u]), f));
+            b = _mm_add_ps(b, _mm_mul_ps(_mm_loadu_ps(idct_c[u] + 4), f));
+            rows |= 1u << y;
         }
-    for (int x = 0; x < 8; ++x)
-        for (int y = 0; y < 8; ++y) {
-            float s = 0;
-            for (int v = 0; v < 8; ++v) s += idct_c[v][y] * tmp[v * 8 + x];
-            out[y * 8 + x] = s;
+        _mm_storeu_ps(tmp + y * 8, a);
+        _mm_storeu_ps(tmp + y * 8 + 4, b);
+    }
+    for (int y = 0; y < 8; ++y) {
+        __m128 a = _mm_setzero_ps(), b = a;
+        for (int v = 0; v < 8; ++v) {
+            if (!(rows >> v & 1)) continue;
+            const __m128 f = _mm_set1_ps(idct_c[v][y]);
+            a = _mm_add_ps(a, _mm_mul_ps(f, _mm_loadu_ps(tmp + v * 8)));
+            b = _mm_add_ps(b, _mm_mul_ps(f, _mm_loadu_ps(tmp + v * 8 + 4)));
         }
+        _mm_storeu_ps(out + y * 8, a);
+        _mm_storeu_ps(out + y * 8 + 4, b);
+    }
 }
 
-inline int clamp255(float v) {
-    int i = int(std::lrint(v));
-    return i < 0 ? 0 : i > 255 ? 255 : i;
+// Rounded, 0..255.
+inline __m128i clamp255(__m128 v) {
+    const __m128i i = _mm_cvtps_epi32(v);
+    return _mm_unpacklo_epi16(_mm_max_epi16(_mm_min_epi16(_mm_packs_epi32(i, i), _mm_set1_epi16(255)), _mm_setzero_si128()), _mm_setzero_si128());
 }
 
 // One macroblock: true when one was decoded, false at the end of the picture.
@@ -412,37 +444,43 @@ bool idec_mb() {
         intra_block(b < 4 ? 0 : b - 3, qscale, coef);
         idct(coef, blk[b]);
     }
-    u8 y[16][16];
+    int y[16][16];
     for (int b = 0; b < 4; ++b)
-        for (int r = 0; r < 8; ++r)
-            for (int c = 0; c < 8; ++c) {
-                int px = (b & 1) * 8 + c;
-                int py = field ? (r * 2 + (b >> 1)) : ((b >> 1) * 8 + r);
-                y[py][px] = u8(clamp255(blk[b][r * 8 + c]));
-            }
+        for (int r = 0; r < 8; ++r) {
+            int* d = &y[field ? r * 2 + (b >> 1) : (b >> 1) * 8 + r][(b & 1) * 8];
+            for (int c = 0; c < 8; c += 4)
+                _mm_storeu_si128(reinterpret_cast<__m128i*>(d + c), clamp255(_mm_loadu_ps(blk[b] + r * 8 + c)));
+        }
     u8 out[1024];
+    const __m128i t0 = _mm_set1_epi32(int(th0)), t1 = _mm_set1_epi32(int(th1));
     for (int py = 0; py < 16; ++py)
-        for (int px = 0; px < 16; ++px) {
-            float Y = 1.164f * (float(y[py][px]) - 16.f);
-            float cb = float(clamp255(blk[4][(py >> 1) * 8 + (px >> 1)])) - 128.f;
-            float cr = float(clamp255(blk[5][(py >> 1) * 8 + (px >> 1)])) - 128.f;
-            int r = clamp255(Y + 1.596f * cr);
-            int g = clamp255(Y - 0.391f * cb - 0.813f * cr);
-            int bl = clamp255(Y + 2.018f * cb);
-            int a = 0x80;
-            if (u32(r) < th0 && u32(g) < th0 && u32(bl) < th0) { r = g = bl = 0; a = 0; }
-            else if (u32(r) < th1 && u32(g) < th1 && u32(bl) < th1) a = 0x40;
-            u8* p = out + (py * 16 + px) * 4;
-            p[0] = u8(r); p[1] = u8(g); p[2] = u8(bl); p[3] = u8(a);
+        for (int px = 0; px < 16; px += 4) {
+            auto chroma = [&](const float* c) {   // two samples, each for two pixels
+                const __m128 v = _mm_sub_ps(_mm_cvtepi32_ps(clamp255(_mm_loadl_pi(_mm_setzero_ps(), reinterpret_cast<const __m64*>(c)))), _mm_set1_ps(128.f));
+                return _mm_unpacklo_ps(v, v);
+            };
+            const int at = (py >> 1) * 8 + (px >> 1);
+            const __m128 cb = chroma(blk[4] + at), cr = chroma(blk[5] + at);
+            const __m128 Y = _mm_mul_ps(_mm_set1_ps(1.164f), _mm_sub_ps(_mm_cvtepi32_ps(_mm_loadu_si128(reinterpret_cast<const __m128i*>(&y[py][px]))), _mm_set1_ps(16.f)));
+            const __m128i r = clamp255(_mm_add_ps(Y, _mm_mul_ps(_mm_set1_ps(1.596f), cr)));
+            const __m128i g = clamp255(_mm_sub_ps(_mm_sub_ps(Y, _mm_mul_ps(_mm_set1_ps(0.391f), cb)), _mm_mul_ps(_mm_set1_ps(0.813f), cr)));
+            const __m128i bl = clamp255(_mm_add_ps(Y, _mm_mul_ps(_mm_set1_ps(2.018f), cb)));
+            const __m128i most = _mm_max_epi16(_mm_max_epi16(r, g), bl);
+            // SETTH: all three under TH0: transparent black; under TH1: alpha 0x40
+            const __m128i none = _mm_cmplt_epi32(most, t0), half = _mm_cmplt_epi32(most, t1);
+            const __m128i a = _mm_or_si128(_mm_and_si128(half, _mm_set1_epi32(0x40 << 24)), _mm_andnot_si128(half, _mm_set1_epi32(int(0x80u << 24))));
+            const __m128i rgba = _mm_or_si128(_mm_or_si128(r, _mm_slli_epi32(g, 8)), _mm_or_si128(_mm_slli_epi32(bl, 16), a));
+            _mm_storeu_si128(reinterpret_cast<__m128i*>(out + (py * 16 + px) * 4), _mm_andnot_si128(none, rgba));
         }
     if (idec.ofm) {  // RGB16 (not used by the game's movies)
         for (int i = 0; i < 256; ++i) {
             u8* p = out + i * 4;
             unsigned v = (p[0] >> 3) | ((p[1] >> 3) << 5) | ((p[2] >> 3) << 10) | (p[3] ? 0x8000 : 0);
-            outq.push_back(u8(v)); outq.push_back(u8(v >> 8));
+            const u8 q[2] = {u8(v), u8(v >> 8)};
+            outq.append(q, 2);
         }
     } else {
-        outq.insert(outq.end(), out, out + 1024);
+        outq.append(out, 1024);
     }
     ++idec.mbs;
     return true;

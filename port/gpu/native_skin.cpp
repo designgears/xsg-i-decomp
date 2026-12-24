@@ -28,62 +28,39 @@ const uint32_t kVert[] = {
 const uint32_t kFrag[] = {
 #include "native_ppl.frag.inc"   // native.frag with SKIN_PPL: per-pixel lighting
 };
+const uint32_t kLate[] = {
+#include "native_ppl_late.frag.inc"
+};
 const uint32_t kMv[] = {
 #include "native_mv.comp.inc"
 };
 
 Vulkan::Device* g_dev;
-Vulkan::Program* g_prog;
+Vulkan::Program *g_prog, *g_late;   // (Bind)
 Vulkan::Program* g_mvprog;
 Vulkan::ImageHandle g_mv, g_rawmv;
-bool g_view;
+bool g_view, g_want;
 float g_view_full = 16.0f;
 /* GPU rings, host-visible, written once when a message arrives: bone palettes
    (slot = serial % kPalSlots) and skin vertices + indices. */
-constexpr uint32_t kPalSlots = 16384;
-constexpr uint64_t kArena = 256ull << 20;
+constexpr uint32_t kPalSlots = 2048;       // 30 a vsync in the field, 50 in battle, 80 at most
+constexpr uint64_t kArena = 64ull << 20;   // ~0.5 MB a vsync in the field, a few in battle
 Vulkan::BufferHandle g_palbuf, g_arenabuf;
 uint8_t* g_palmap;
 uint8_t* g_arenamap;
 uint64_t g_pal;         // serial of the current palette (0 = none yet)
+std::vector<uint8_t> g_early;   // ... which came before Init (the renderer turned on mid-game: the game may be first)
 uint64_t g_arena_head;  // bytes ever allocated (offset = head % kArena)
-uint64_t Alloc(uint64_t n) {
-    uint64_t at = (g_arena_head + 15) & ~15ull;
-    if (at % kArena + n > kArena) at = (at / kArena + 1) * kArena;
-    g_arena_head = at + n;
-    return at;
+/* n bytes at a multiple of `unit` (the draws count vertices, indices and constants from the arena's start). */
+uint64_t Alloc(uint64_t n, uint64_t unit) {
+    uint64_t base = g_arena_head - g_arena_head % kArena, off = (g_arena_head % kArena + unit - 1) / unit * unit;
+    if (off + n > kArena) { base += kArena; off = 0; }
+    g_arena_head = base + off + n;
+    return base + off;
 }
-/* Arena writes go to cached memory first and into the (write-combined, device-local) arena in one
-   pass before recording (Begin).  ~3000 batches a vsync in battle each wrote theirs straight into
-   it, and the next atomic operation (a shared_ptr copy) waited for those writes to drain. */
-struct Span { uint64_t off; size_t at, len; };
-std::vector<uint8_t> g_stage;
-std::vector<Span> g_spans;
-void FlushStage();
-uint8_t* Stage(uint64_t off, size_t len) {
-    if (g_stage.size() > (32u << 20)) FlushStage();   // no frame recorded for a while
-    off %= kArena;
-    size_t at = g_stage.size();
-    if (!g_spans.empty()) {
-        Span& b = g_spans.back();
-        const uint64_t end = b.off + b.len;
-        if (off >= end && off - end < 512 && b.at + b.len == at) {   // next to the last: one copy (gap included)
-            const size_t gap = size_t(off - end);
-            g_stage.resize(at + gap + len);
-            b.len += gap + len;
-            return g_stage.data() + at + gap;
-        }
-    }
-    g_stage.resize(at + len);
-    g_spans.push_back({off, at, len});
-    return g_stage.data() + at;
-}
-void FlushStage() {
-    for (const Span& sp : g_spans) std::memcpy(g_arenamap + sp.off, g_stage.data() + sp.at, sp.len);
-    g_spans.clear();
-    g_stage.clear();
-}
-bool PalLive(uint64_t serial) { return serial && g_pal - serial < kPalSlots - 1024; }
+/* The indices of a strip drawn whole, for any n: behind the arena, in the same buffer. */
+constexpr uint32_t kWhole = 1024;
+bool PalLive(uint64_t serial) { return serial && g_pal - serial < kPalSlots - 512; }
 bool ArenaLive(uint64_t at) { return g_arena_head - at < kArena - (16ull << 20); }
 uint64_t g_nbatch, g_nvert, g_ntri, g_nculled, g_nbadbone, g_nprev, g_nset0prev, g_nset0, g_nset0lit;
 
@@ -168,23 +145,27 @@ inline uint64_t Key(uint32_t key, uint32_t occ) { return uint64_t(key) << 32 | o
 struct GpuVertex {
     float p[4], n[4], c[4];
     uint32_t b[4];
-    float w[4], pp[4];
+    float w[4];
+    float pp[4];   // last frame's position: only there when motion vectors are wanted
 };
+size_t VertexSize() { return g_want ? sizeof(GpuVertex) : offsetof(GpuVertex, pp); }
 
-struct SkinUbo {
-    float m[4][4], scale[4], offset[4], lmat[3][4], lcol[4][4], diffuse[4], env[4], eye[4], c970[4], uvo[4],
-        c1008[4], mirror[4], e1004[3][4], c1009[4];
-    int32_t cfg[4], cfg2[4], cfg3[4];
-    float pm[4][4], pmirror[4];
-    float fog[4];   // set-0 lit (group 4): per-vertex fog clamp(z + w q, x, y)
-};
-
-
-/* The draw's constants (native_skin.vert binding 2). */
-void BuildUbo(const Draw& d, SkinUbo* u) {
-    const bool prev = d.prev && (d.group == 4 || PalLive(d.ppal));
+/* What the batches arriving now are drawn with: [0] set 2, [1] the set-0 lit loops. */
+struct Cur {
+    GpuNativeSkin b;
+    Const c;
+    bool ok = false;
+    int group = 0, variant = 0;
+    uint64_t pal = 0;                   // the palette c names
+    uint32_t serial = 0, index = 0;     // the frame that has c, and where (0: none)
+    unsigned cfg = ~0u;                 // the settings' version c was made with
+} g_cur[2];
+Cur* g_last = g_cur;                    // the last batch's
+/* The constants as the shader wants them, but for the palette and the motion history. */
+void BuildConst(Cur& k, bool set0) {
+    const GpuNativeSkin& b = k.b;
+    Const* u = &k.c;
     std::memset(u, 0, sizeof *u);
-    const GpuNativeSkin& b = d.b;
     std::memcpy(u->m, b.m, 64);
     std::memcpy(u->scale, b.scale, 16);
     std::memcpy(u->offset, b.offset, 16);
@@ -199,37 +180,26 @@ void BuildUbo(const Draw& d, SkinUbo* u) {
     std::memcpy(u->mirror, b.mirror, 16);
     std::memcpy(u->e1004, b.e1004, 48);
     for (int l = 0; l < 4; ++l) u->c1009[l] = float(int32_t(b.c1009[l]));
-    uint32_t c1008x;
+    uint32_t c1008x, c1008z;
     std::memcpy(&c1008x, &b.c1008[0], 4);
-    uint32_t c1008z;
     std::memcpy(&c1008z, &b.c1008[2], 4);
-    u->cfg[0] = d.group;
-    u->cfg[1] = d.variant;
-    {   // read once per settings change, not per draw (the lookup was ~4% of xsg-gpu in battle)
-        static unsigned ver = ~0u;
-        static int ppl;
-        if (ver != xsgcfg::Version()) {
-            ver = xsgcfg::Version();
-            ppl = xsgcfg::Get("renderer.lighting") == "perpixel";
-        }
-        u->cfg[2] = ppl;
+    u->cfg[0] = k.group;
+    u->cfg[1] = k.variant;
+    static unsigned ver = ~0u;   // read once per settings change (the lookup was ~4% of xsg-gpu in battle)
+    static int ppl;
+    if (ver != xsgcfg::Version()) {
+        ver = xsgcfg::Version();
+        ppl = xsgcfg::Get("renderer.lighting") == "perpixel";
     }
-    u->cfg[3] = ((c1008z & 0xffff) ? 1 : 0) | (b.mirror_on ? 2 : 0) | (prev ? 4 : 0) | (prev && d.pmirror_on ? 8 : 0) |
-                (d.group == 4 ? 16 : 0);
+    u->cfg[2] = ppl;
+    u->cfg[3] = ((c1008z & 0xffff) ? 1 : 0) | (b.mirror_on ? 2 : 0) | (set0 ? 16 : 0);
     std::memcpy(u->fog, b.fog, 16);
     u->cfg2[0] = int32_t(std::min<uint32_t>(c1008x & 0xffff, 16));
     u->cfg2[1] = int32_t(b.ifirst);
     u->cfg2[2] = int32_t((b.fogw >> 4) & 0xff);
-    u->cfg2[3] = int32_t((d.pal % kPalSlots) * GPU_SKIN_PAL_NQW);
-    u->cfg3[0] = int32_t(((prev ? d.ppal : d.pal) % kPalSlots) * GPU_SKIN_PAL_NQW);
-    if (prev) std::memcpy(u->pm, d.pm, 64);
-    u->pmirror[2] = d.pmirror;
-}
-/* ... written once into the arena. */
-void FillUbo(const Draw& d) {
-    SkinUbo u;
-    BuildUbo(d, &u);
-    std::memcpy(Stage(d.uofs, sizeof u), &u, sizeof u);
+    k.cfg = xsgcfg::Version();
+    k.pal = ~0ull;
+    k.serial = 0;
 }
 
 }  // namespace
@@ -257,18 +227,17 @@ bool Init(Vulkan::Device* dev) {
     g_dev = dev;
     Vulkan::ResourceLayout vl, fl, cl;
     vl.input_mask = 0x3f;
-    vl.sets[0].uniform_buffer_mask = 1 | 4;
-    vl.sets[0].storage_buffer_mask = 8;
-    for (int i = 0; i < 4; ++i) vl.sets[0].meta[i].array_size = 1;
+    vl.sets[0].storage_buffer_mask = 1 | 4 | 8 | 32;     // (5: the strips', native.vert)
+    vl.push_constant_size = 24;
     fl.output_mask = 7;
-    fl.sets[0].uniform_buffer_mask = 1 | 4;   // + SkinConst (per-pixel lighting)
+    fl.sets[0].storage_buffer_mask = 4 | 16 | 32;        // the constants (per-pixel lighting), the GS states
     fl.sets[0].sampled_image_mask = 2;
-    fl.sets[0].meta[0].array_size = 1;
-    fl.sets[0].meta[1].array_size = 1;
-    fl.sets[0].meta[2].array_size = 1;
-    g_hist0.reserve(16384);
-    g_hist2.reserve(4096);
+    fl.push_constant_size = 24;
+    for (int i = 0; i < 6; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
     g_prog = dev->request_program(dev->request_shader(kVert, sizeof kVert, &vl), dev->request_shader(kFrag, sizeof kFrag, &fl));
+    fl.sets[0].storage_image_mask = 64 | 128;
+    fl.sets[0].meta[6].array_size = fl.sets[0].meta[7].array_size = 1;
+    g_late = dev->request_program(dev->request_shader(kVert, sizeof kVert, &vl), dev->request_shader(kLate, sizeof kLate, &fl));
     cl.sets[0].sampled_image_mask = 7;
     cl.sets[0].storage_image_mask = 8 | 16;
     cl.sets[0].storage_buffer_mask = 32;
@@ -280,86 +249,84 @@ bool Init(Vulkan::Device* dev) {
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bi.size = VkDeviceSize(kPalSlots) * GPU_SKIN_PAL_NQW * 16;
     g_palbuf = dev->create_buffer(bi);
-    bi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-    bi.size = kArena;
+    bi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    bi.size = kArena + kWhole * 6;
     g_arenabuf = dev->create_buffer(bi);
     if (!g_palbuf || !g_arenabuf) return false;
     g_palmap = static_cast<uint8_t*>(dev->map_host_buffer(*g_palbuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
     g_arenamap = static_cast<uint8_t*>(dev->map_host_buffer(*g_arenabuf, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+    if (!g_palmap || !g_arenamap) return false;
+    if (!g_early.empty()) std::memcpy(g_palmap + (g_pal % kPalSlots) * GPU_SKIN_PAL_NQW * 16, g_early.data(), g_early.size());
+    for (uint32_t i = 0, *w = reinterpret_cast<uint32_t*>(g_arenamap + kArena); i + 1 < kWhole; i += 2, w += 3) {
+        const uint16_t t[6] = {uint16_t(i), uint16_t(i + 1), uint16_t(i + 2), uint16_t(i + 1), uint16_t(i + 2), uint16_t(i + 3)};
+        std::memcpy(w, t, sizeof t);
+    }
     if (const char* s = xsgcfg::CStr("debug.mv_view"); s && *s) {
         g_view = std::atof(s) != 0.0;
         if (std::atof(s) > 1.0) g_view_full = float(std::atof(s));
     }
-    std::fprintf(stderr, "[native] set-2 characters on; motion vectors on%s\n", g_view ? " (XSG_GPU_MV_VIEW)" : "");
+    const char* shots = xsgcfg::CStr("debug.native_shot");
+    g_want = g_view || (shots && *shots);
+    if (g_want) {
+        g_hist0.reserve(16384);
+        g_hist2.reserve(4096);
+        std::fprintf(stderr, "[native] motion vectors on%s\n", g_view ? ", shown" : "");
+    }
     return g_prog && g_mvprog;
 }
 
-KeyLight g_light;
-const KeyLight& Light() { return g_light; }
+bool MvWanted() { return g_want; }
 
-std::shared_ptr<const Draw> Message(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) {
-    if (kind == GPU_NATIVE_SET2_PALETTE) {
-        if (len < GPU_SKIN_PAL_NQW * 16) return nullptr;
-        ++g_pal;
-        std::memcpy(g_palmap + (g_pal % kPalSlots) * GPU_SKIN_PAL_NQW * 16, payload, GPU_SKIN_PAL_NQW * 16);
-        return nullptr;
+uint8_t* Put(uint32_t n, uint32_t size, uint32_t* first) {
+    const uint64_t at = Alloc(uint64_t(n) * size, size) % kArena;
+    *first = uint32_t(at / size);
+    return g_arenamap + at;
+}
+Mark Now() { return {g_arena_head, g_pal}; }
+bool Live(const Mark& m) { return ArenaLive(m.arena) && (!m.pal || PalLive(m.pal)); }
+
+namespace {
+/* The motion history of this batch into its constants, and the batch into the history. */
+const float* History(Cur& k, bool set0, const GpuNativeHead& h, const GpuNativeSkinVertex* sv, uint32_t n, std::vector<float>& last) {
+    Hist& hi = g_hist2[Key(h.key, h.occ)];
+    const float* pp = nullptr;
+    Const was = k.c;
+    k.c.cfg[3] &= ~(4 | 8);
+    std::memset(k.c.pm, 0, sizeof k.c.pm);
+    k.c.pmirror[2] = 0;
+    k.c.cfg3[0] = k.c.cfg2[3];
+    if (hi.frame && hi.frame != h.frame && h.frame - hi.frame <= kMaxAge && (set0 || (PalLive(hi.pal) && g_pal)) &&
+        hi.p.size() == size_t(n) * 4) {
+        last = hi.p;
+        pp = last.data();
+        k.c.cfg[3] |= 4 | (hi.mirror_on ? 8 : 0);
+        std::memcpy(k.c.pm, hi.m, sizeof k.c.pm);
+        k.c.pmirror[2] = hi.mirror;
+        k.c.cfg3[0] = int32_t((hi.pal % kPalSlots) * GPU_SKIN_PAL_NQW);
+        g_nprev++;
     }
-    if ((kind != GPU_NATIVE_SET2 && kind != GPU_NATIVE_SET0_LIT) || len < sizeof(GpuNativeSkin)) return nullptr;
-    const bool set0 = kind == GPU_NATIVE_SET0_LIT;
-    auto d = std::make_shared<Draw>();
-    std::memcpy(&d->b, payload, sizeof d->b);
-    const uint32_t n = d->b.n;
-    const int variant = set0 ? Set0Variant(d->b.loop) : Variant(d->b.loop);
-    if (n != nvert || len < sizeof(GpuNativeSkin) + n * sizeof(GpuNativeSkinVertex) + (n + 31) / 32 * 4 || variant < 0)
-        return nullptr;
-    d->variant = variant;
-    {   // the key light (KeyLight): light k's object-space direction is (lmat[0][k], lmat[1][k], lmat[2][k]),
-        // its colour lcol[k]; the brightest one, through this batch's object -> clip matrix
-        const GpuNativeSkin& b = d->b;
-        int best = -1;
-        float bl = 0.0f;
-        for (int k = 0; k < 3; ++k) {
-            const float l = b.lcol[k][0] + b.lcol[k][1] + b.lcol[k][2];
-            const float len2 = b.lmat[0][k] * b.lmat[0][k] + b.lmat[1][k] * b.lmat[1][k] + b.lmat[2][k] * b.lmat[2][k];
-            if (l > bl && len2 > 1e-8f && std::isfinite(l)) { bl = l; best = k; }
-        }
-        if (best >= 0) {
-            const float L[3] = {b.lmat[0][best], b.lmat[1][best], b.lmat[2][best]};
-            for (int c = 0; c < 4; ++c) g_light.dir[c] = b.m[0][c] * L[0] + b.m[1][c] * L[1] + b.m[2][c] * L[2];
-            std::memcpy(g_light.scale, b.scale, 16);
-            std::memcpy(g_light.offset, b.offset, 16);
-            g_light.frame = b.frame;
-            g_light.valid = std::isfinite(g_light.dir[0] + g_light.dir[1] + g_light.dir[2] + g_light.dir[3]);
-        }
+    if (std::memcmp(&was, &k.c, sizeof was)) k.serial = 0;
+    if (hi.frame != h.frame) {
+        hi.frame = h.frame;
+        std::memcpy(hi.m, k.b.m, sizeof hi.m);
+        hi.p.resize(size_t(n) * 4);
+        for (uint32_t i = 0; i < n; ++i) std::memcpy(&hi.p[size_t(i) * 4], sv[i].p, 16);
+        hi.pal = g_pal;
+        hi.mirror = k.b.mirror[2];
+        hi.mirror_on = k.b.mirror_on != 0;
     }
-    d->group = set0 ? 4 : Group(d->b.loop);   // 4: no bones (P/N in object space)
-    if (set0) g_nset0lit++;
-    // The vertices are read in place (the ring payload), written once into the arena below.
-    const GpuNativeSkinVertex* sv = reinterpret_cast<const GpuNativeSkinVertex*>(payload + sizeof d->b);
-    const uint32_t* adc = reinterpret_cast<const uint32_t*>(payload + sizeof d->b + n * sizeof(GpuNativeSkinVertex));
-    d->pal = g_pal;
-    static std::vector<uint16_t> idx;
-    idx.clear();
-    for (uint32_t i = 2; i < n; ++i) {
-        if (adc[i >> 5] >> (i & 31) & 1) { g_nculled++; continue; }
-        idx.push_back(uint16_t(i - 2));
-        idx.push_back(uint16_t(i - 1));
-        idx.push_back(uint16_t(i));
-    }
-    d->nidx = uint32_t(idx.size());
-    g_nbatch++;
-    g_nvert += n;
-    g_ntri += d->nidx / 3;
-    // Bones outside the palette with a non-zero weight would be dropped by the shader.
-    for (uint32_t i = 0; i < n; ++i) {
+    return pp;
+}
+/* Bones outside the palette with a non-zero weight would be dropped by the shader. */
+void CheckBones(int group, const GpuNativeSkinVertex* sv, uint32_t n) {
+    for (uint32_t i = 0; i < n && group != 4; ++i) {
         const GpuNativeSkinVertex& v = sv[i];
         auto bad = [&](uint32_t a, float w) {
-            const int i = int(a & 0x3ff) - int(GPU_SKIN_PAL_QW0);
-            if (w != 0.0f && (i < 0 || i + 3 >= int(GPU_SKIN_PAL_NQW))) g_nbadbone++;
+            const int at = int(a & 0x3ff) - int(GPU_SKIN_PAL_QW0);
+            if (w != 0.0f && (at < 0 || at + 3 >= int(GPU_SKIN_PAL_NQW))) g_nbadbone++;
         };
-        if (d->group == 4) break;
-        if (d->group == 1) bad(v.b[0], 1.0f);
-        else if (d->group == 0) {
+        if (group == 1) bad(v.b[0], 1.0f);
+        else if (group == 0) {
             for (int k = 0; k < 4; ++k) {
                 bad(v.b[k], v.w[k]);
                 if (k < 3 && !(v.b[k + 1] & 0xffff)) break;
@@ -372,107 +339,142 @@ std::shared_ptr<const Draw> Message(uint32_t kind, uint32_t nvert, const uint8_t
             if (v.b[1] & 0xffff) bad(v.b[1], w1);
         }
     }
-    // Motion history.
-    Hist& h = g_hist2[Key(d->b.key, d->b.occ)];
-    const float* pp = nullptr;
-    if (h.frame && h.frame != d->b.frame && d->b.frame - h.frame <= kMaxAge &&
-        (set0 || (PalLive(h.pal) && d->pal)) && h.p.size() == size_t(n) * 4) {
-        d->prev = true;
-        std::memcpy(d->pm, h.m, sizeof d->pm);
-        pp = h.p.data();
-        d->ppal = h.pal;
-        d->pmirror = h.mirror;
-        d->pmirror_on = h.mirror_on;
-        g_nprev++;
+}
+}  // namespace
+
+bool Message(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len, Draw* d) {
+    if (kind == GPU_NATIVE_SET2_PALETTE) {
+        if (len < GPU_SKIN_PAL_NQW * 16) return false;
+        ++g_pal;
+        if (g_palmap) std::memcpy(g_palmap + (g_pal % kPalSlots) * GPU_SKIN_PAL_NQW * 16, payload, GPU_SKIN_PAL_NQW * 16);
+        else g_early.assign(payload, payload + GPU_SKIN_PAL_NQW * 16);
+        return false;
     }
-    if (d->nidx) {
-        d->vofs = Alloc(n * sizeof(GpuVertex));
-        d->iofs = Alloc(d->nidx * 2);
-        GpuVertex* vp = reinterpret_cast<GpuVertex*>(Stage(d->vofs, n * sizeof(GpuVertex)));
+    if (kind == GPU_NATIVE_CONST_SKIN) {
+        const bool set0 = nvert != 0;
+        Cur& k = g_cur[set0];
+        k.ok = false;
+        if (len < sizeof k.b) return false;
+        std::memcpy(&k.b, payload, sizeof k.b);
+        k.variant = set0 ? Set0Variant(k.b.loop) : Variant(k.b.loop);
+        k.group = set0 ? 4 : Group(k.b.loop);   // 4: no bones (P/N in object space)
+        k.ok = k.variant >= 0;
+        BuildConst(k, set0);
+        return false;
+    }
+    const bool set0 = kind == GPU_NATIVE_SET0_LIT;
+    Cur& k = g_cur[set0];
+    const uint32_t n = nvert;
+    if ((kind != GPU_NATIVE_SET2 && !set0) || !k.ok ||
+        len < sizeof(GpuNativeHead) + n * sizeof(GpuNativeSkinVertex) + (n + 31) / 32 * 4)
+        return false;
+    g_last = &k;
+    if (k.cfg != xsgcfg::Version()) BuildConst(k, set0);
+    if (k.pal != g_pal) {
+        k.pal = g_pal;
+        k.c.cfg2[3] = k.c.cfg3[0] = int32_t((g_pal % kPalSlots) * GPU_SKIN_PAL_NQW);
+        k.serial = 0;
+    }
+    const GpuNativeHead& h = *reinterpret_cast<const GpuNativeHead*>(payload);
+    const GpuNativeSkinVertex* sv = reinterpret_cast<const GpuNativeSkinVertex*>(payload + sizeof h);
+    const uint32_t* adc = reinterpret_cast<const uint32_t*>(sv + n);
+    d->variant = k.variant;
+    d->b = &k.b;
+    d->n = 0;
+    g_nset0lit += set0;
+    g_nbatch++;
+    g_nvert += n;
+    static const bool check = xsgcfg::CStr("debug.gpu_prof") && std::atoi(xsgcfg::CStr("debug.gpu_prof"));
+    if (check) CheckBones(k.group, sv, n);
+    static std::vector<float> last;
+    const float* pp = g_want ? History(k, set0, h, sv, n, last) : nullptr;
+    // the triangles the GS draws: those that end at a vertex without ADC
+    uint32_t off = 0;
+    for (uint32_t i = 0; i < n; i += 32) off += uint32_t(__builtin_popcount(adc[i >> 5] & (i ? ~0u : ~3u)));
+    if (n < 3 || off >= n - 2 || (k.group != 4 && !g_pal)) { g_nculled += off; return true; }
+    const uint32_t ntri = n - 2 - off;
+    g_ntri += ntri;
+    g_nculled += off;
+    if (!off && n <= kWhole) {
+        d->index = uint32_t(kArena / 2);
+    } else {
+        uint16_t* w = reinterpret_cast<uint16_t*>(Put(ntri * 3, 2, &d->index));
+        for (uint32_t i = 2; i < n; ++i)
+            if (!(adc[i >> 5] >> (i & 31) & 1)) {
+                w[0] = uint16_t(i - 2);
+                w[1] = uint16_t(i - 1);
+                w[2] = uint16_t(i);
+                w += 3;
+            }
+    }
+    d->n = ntri * 3;
+    const uint32_t vs = uint32_t(VertexSize());
+    uint8_t* vp = Put(n, vs, &d->vertex);
+    static_assert(offsetof(GpuVertex, pp) == sizeof(GpuNativeSkinVertex), "the message's vertex is the GPU's");
+    if (!g_want) std::memcpy(vp, sv, size_t(n) * vs);
+    else
         for (uint32_t i = 0; i < n; ++i) {
-            const GpuNativeSkinVertex& s = sv[i];
-            GpuVertex g;
-            std::memcpy(g.p, s.p, 16);
-            std::memcpy(g.n, s.n, 16);
-            std::memcpy(g.c, s.c, 16);
-            std::memcpy(g.b, s.b, 16);
-            std::memcpy(g.w, s.w, 16);
-            std::memcpy(g.pp, pp ? pp + size_t(i) * 4 : s.p, 16);
-            std::memcpy(&vp[i], &g, sizeof g);
+            std::memcpy(vp + size_t(i) * vs, &sv[i], sizeof sv[i]);
+            std::memcpy(vp + size_t(i) * vs + offsetof(GpuVertex, pp), pp ? pp + size_t(i) * 4 : sv[i].p, 16);
         }
-        std::memcpy(Stage(d->iofs, d->nidx * 2), idx.data(), d->nidx * 2);
-        d->uofs = (Alloc(sizeof(SkinUbo) + 256) + 255) & ~255ull;
-        FillUbo(*d);
-    }
-    if (h.frame != d->b.frame) {
-        h.frame = d->b.frame;
-        std::memcpy(h.m, d->b.m, sizeof h.m);
-        h.p.resize(size_t(n) * 4);
-        for (uint32_t i = 0; i < n; ++i) std::memcpy(&h.p[size_t(i) * 4], sv[i].p, 16);
-        h.pal = d->pal;
-        std::memcpy(&h.mirror, &d->b.mirror[2], 4);
-        h.mirror_on = d->b.mirror_on != 0;
-    }
-    return d;
+    return true;
 }
 
-bool Set0Prev(const GpuNativeBatch& b, const GpuNativeVertex* v, uint32_t n, GpuNativeVertex* out, float mprev[16]) {
+uint32_t ConstIn(std::vector<Const>& v, uint32_t serial) {
+    Cur& k = *g_last;
+    if (k.serial != serial) {
+        k.serial = serial;
+        k.index = uint32_t(v.size());
+        v.push_back(k.c);
+    }
+    return k.index;
+}
+
+bool Set0Prev(const GpuNativeHead& b, const float m[4][4], const GpuNativeVertex* v, uint32_t n, GpuNativeVertex* out, float mprev[4][4]) {
     g_nset0++;
+    if (!g_want) return false;
     Hist& h = g_hist0[Key(b.key, b.occ)];
     bool ok = false;
     if (h.frame && h.frame != b.frame && b.frame - h.frame <= kMaxAge && h.p.size() == size_t(n) * 3) {
         ok = true;
         g_nset0prev++;
-        if (out) {
-            std::memcpy(mprev, h.m, 64);
-            for (uint32_t i = 0; i < n; ++i) std::memcpy(out[i].pad, &h.p[size_t(i) * 3], 12);
-        }
+        std::memcpy(mprev, h.m, 64);
+        for (uint32_t i = 0; i < n; ++i) std::memcpy(out[i].pad, &h.p[size_t(i) * 3], 12);
     }
     if (h.frame != b.frame) {
         h.frame = b.frame;
-        std::memcpy(h.m, b.m, 64);
+        std::memcpy(h.m, m, 64);
         h.p.resize(size_t(n) * 3);
         for (uint32_t i = 0; i < n; ++i) std::memcpy(&h.p[size_t(i) * 3], v[i].p, 12);
     }
     return ok;
 }
 
-void Begin() { FlushStage(); }
-
-uint32_t Bind(Vulkan::CommandBuffer& cmd, const Draw& d, int pass) {
-    const uint32_t ni = d.nidx;
-    cmd.set_program(g_prog);
-    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-    if (!ni || (d.group != 4 && !PalLive(d.pal)) || !ArenaLive(d.vofs)) return 0;
-    cmd.set_vertex_binding(0, *g_arenabuf, d.vofs % kArena, sizeof(GpuVertex));
-    cmd.set_index_buffer(*g_arenabuf, d.iofs % kArena, VK_INDEX_TYPE_UINT16);
+void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size) {
+    cmd.set_storage_buffer(0, 2, buf, at, size);
     cmd.set_storage_buffer(0, 3, *g_palbuf);
+    cmd.set_index_buffer(*g_arenabuf, 0, VK_INDEX_TYPE_UINT16);
+}
+const Vulkan::Buffer& Arena() { return *g_arenabuf; }
+
+void Bind(Vulkan::CommandBuffer& cmd, bool late) {
+    cmd.set_program(late ? g_late : g_prog);
+    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+    cmd.set_vertex_binding(0, *g_arenabuf, 0, VertexSize());
     cmd.set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, p));
     cmd.set_vertex_attrib(1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, n));
     cmd.set_vertex_attrib(2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, c));
     cmd.set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32A32_UINT, offsetof(GpuVertex, b));
     cmd.set_vertex_attrib(4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, w));
-    cmd.set_vertex_attrib(5, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, pp));
-    cmd.set_uniform_buffer(0, 2, *g_arenabuf, d.uofs % kArena, sizeof(SkinUbo));
-    return ni;
+    cmd.set_vertex_attrib(5, 0, VK_FORMAT_R32G32B32A32_SFLOAT, g_want ? offsetof(GpuVertex, pp) : offsetof(GpuVertex, p));
 }
 
-size_t ShadowUboSize() { return sizeof(SkinUbo); }
-
-uint32_t BindShadow(Vulkan::CommandBuffer& cmd, const Draw& d, const float m[4][4], const float scale[4],
-                    const float offset[4], const Vulkan::Buffer& ubo, uint8_t* map, VkDeviceSize off) {
-    const uint32_t n = Bind(cmd, d, 0);
-    if (!n) return 0;
-    SkinUbo u;
-    BuildUbo(d, &u);
-    std::memcpy(u.m, m, 64);
-    std::memcpy(u.scale, scale, 16);
-    std::memcpy(u.offset, offset, 16);
-    u.cfg[3] &= ~(2 | 4 | 8);   // no mirror (folded into m), no motion history
-    u.cfg[2] = 0;
-    std::memcpy(map + off, &u, sizeof u);   // built on the stack, one copy into the write-combined buffer
-    cmd.set_uniform_buffer(0, 2, ubo, off, sizeof u);
-    return n;
+void ShadowConst(Const& c, const float m[4][4], const float scale[4], const float offset[4]) {
+    std::memcpy(c.m, m, 64);
+    std::memcpy(c.scale, scale, 16);
+    std::memcpy(c.offset, offset, 16);
+    c.cfg[3] &= ~(2 | 4 | 8);   // no mirror (folded into m), no motion history
+    c.cfg[2] = 0;
 }
 
 void ResolveMv(Vulkan::CommandBuffer& cmd, Vulkan::Image& out, Vulkan::Image& color, Vulkan::Image& depth,
@@ -584,7 +586,7 @@ void Vsync(uint32_t frame) {
                      (unsigned long long)g_nset0lit,
                      (unsigned long long)g_nset0prev, (unsigned long long)g_nset0, g_hist0.size(), g_hist2.size(),
                      g_hist0.bucket_count(), g_hist2.bucket_count());
-    if (frame % 60 == 0) {
+    if (g_want && frame % 60 == 0) {
         for (auto* m : {&g_hist0, &g_hist2}) m->Prune(frame, 120);
     }
 }

@@ -84,6 +84,8 @@ def locators(ctl):
     import struct
     u32 = lambda a: struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=a, n=4)["hex"]))[0]
     h = u32(ctl(op="sym", name="CurrentColiHead")["addr"])
+    if not h:                               # between two rooms
+        return []
     hd = bytes.fromhex(ctl(op="peek", addr=h, n=20)["hex"])
     if hd[0] != 0x82 or hd[3] <= 7:
         return []

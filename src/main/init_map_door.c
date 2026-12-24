@@ -690,8 +690,13 @@ void DoorCommonFunc(DoorUnit *door)
         opening_frame = (short) door->open_timer;
         opening_progress = (float) opening_frame;
         opening_limit = (float) params->open_limit;
+#ifndef PORT_HOST
         opening_model->x = door->x + opening_x_distance * opening_progress / opening_limit;
         opening_model->z = door->z + opening_model->direction_z * params->travel_distance * opening_progress / opening_limit;
+#else   /* open_limit 0: 0 / 0 puts the door out of the world on the EE */
+        opening_model->x = door->x + xsg_ee_divf(opening_x_distance * opening_progress, opening_limit);
+        opening_model->z = door->z + xsg_ee_divf(opening_model->direction_z * params->travel_distance * opening_progress, opening_limit);
+#endif
         break;
     case 2:
         closing_model = door->model;
@@ -699,14 +704,27 @@ void DoorCommonFunc(DoorUnit *door)
         closing_frame = (short) door->open_timer;
         closing_progress = (float) closing_frame;
         closing_limit = (float) params->open_limit;
+#ifndef PORT_HOST
         closing_model->x = door->x - closing_x_distance * closing_progress / closing_limit;
         closing_model->z = door->z - closing_model->direction_z * params->travel_distance * closing_progress / closing_limit;
+#else
+        closing_model->x = door->x - xsg_ee_divf(closing_x_distance * closing_progress, closing_limit);
+        closing_model->z = door->z - xsg_ee_divf(closing_model->direction_z * params->travel_distance * closing_progress, closing_limit);
+#endif
         break;
     case 3:
+#ifndef PORT_HOST
         door->model->y = door->y + resting.values.y * (float) (short) door->open_timer / (float) params->open_limit;
+#else
+        door->model->y = door->y + xsg_ee_divf(resting.values.y * (float) (short) door->open_timer, (float) params->open_limit);
+#endif
         break;
     case 4:
+#ifndef PORT_HOST
         door->model->y = door->y - resting.values.y * (float) (short) door->open_timer / (float) params->open_limit;
+#else
+        door->model->y = door->y - xsg_ee_divf(resting.values.y * (float) (short) door->open_timer, (float) params->open_limit);
+#endif
         break;
     }
     door->model_x = door->model->x;

@@ -141,8 +141,10 @@ void calcCopyParaMake(CalcCharParaData *origin, unsigned char *table)
             t->eva = r->eva;
             t->ep = r->ep;
             t->maxEp = r->maxEp;
+#ifndef PORT_HOST /* every calculation of every piloted A.G.W.S.: only noise in the port's log */
             printf("** AGWS para = EP=%d EPMAX=%d\n", t->ep, t->maxEp);
             printf("** AGWS para = Eatk=%d Edef=%d HIT=%d EVA=%d\n", t->eatk, t->edef, t->hit, t->eva);
+#endif
         }
         if (frm != 0) {
             t->maxHp += frm->a8;

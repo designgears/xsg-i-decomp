@@ -890,6 +890,13 @@ extern int helpFlag;
 
 int battleCtrlHelp(void)
 {
+#ifdef PORT_HOST
+    extern int xsg_ui_modern(void);
+    if (xsg_ui_modern()) {   /* names and attributes are one page there: shown, or not */
+        helpFlag = helpFlag == 2 ? 0 : 2;
+        return 1;
+    }
+#endif
     helpFlag = (helpFlag + 1) % 3;
     return 1;
 }
@@ -2276,14 +2283,14 @@ int keyCmdGet(ObjectTask *unit)
 #ifdef PORT_HOST
     {   /* the mouse: in the attack phase a click is an attack only on its prompt row (the rebuilt
            UI's prompts press their button); elsewhere it does nothing */
-        extern int xsg_ui_rebuilt(void);
+        extern int xsg_ui_modern(void);
         extern volatile unsigned xsg_frame;
         extern int xsgKgRow[8][3];
         extern int xsgKgRowN;
         extern unsigned xsgKgRowFrame;
         int r;
-        /* the original UI: a click on an attack row presses its button (the rebuilt UI's prompts do it in xsg-gpu) */
-        if (!xsg_ui_rebuilt() && xsg_frame - xsgKgRowFrame < 4)
+        /* the original UI: a click on an attack row presses its button (the modern UI's rows are prompts: mouse.cpp) */
+        if (!xsg_ui_modern() && xsg_frame - xsgKgRowFrame < 4)
             for (r = 0; r < xsgKgRowN; r++)
                 if (xsg_mouse_in(xsgKgRow[r][0], xsgKgRow[r][1], 0x92, 0x1C) && xsg_mouse_click(XSG_MB_LEFT)) {
                     xsg_mouse_tap((unsigned)xsgKgRow[r][2]);
@@ -5131,7 +5138,16 @@ int dmgValPut(int arg0, BattleUnit **arg1) {
     value = d[2];
     if (type != 0xB) {
         bits = (flags >> 8) & 0xFF;
+#ifdef PORT_HOST
+        {
+            extern void xsg_hud_weak(void *from, void *to, int tech, void *number);     /* port/runtime/hud.c */
+            void *number = objDmgNumCreate(first, value, flags);
+            if (arg0 != 0 && ((int *)arg0)[1] != 3)     /* else poison and the like, where nobody hit, or an item */
+                xsg_hud_weak(*(void **)arg0, first, ((int *)arg0)[2], number);
+        }
+#else
         objDmgNumCreate(first, value, flags);
+#endif
         if ((unsigned)(type - 7) < 2U) {
             dst = 2;
         } else {
@@ -6207,6 +6223,16 @@ void objDispEnCur(CursorObject *cursor)
 
     curTexTrans(0);
     objDispCur((ObjectTask *)cursor, 0);
+#ifdef PORT_HOST
+    {   /* the modern UI: the marker over the target and its name are xsg-gpu's (port/runtime/hud.c) */
+        extern int xsg_ui_modern(void);
+        extern void xsg_hud_aim(void *cursor);
+        if (xsg_ui_modern()) {
+            xsg_hud_aim(cursor);
+            return;
+        }
+    }
+#endif
     menuStatTexTrans();
     if (tgtUnitGet() != 0 && (*(int *)tgtUnitGet()->work & 0x40)) {
         grGpInit(packet);
@@ -6223,20 +6249,6 @@ void objDispEnCur(CursorObject *cursor)
     isEn = flags != 0;
     if (isEn != mode || (tgtUnitGet() != 0 && !(*(int *)tgtUnitGet()->work & 0x80))) {
         grGpInit(packet);
-#ifdef PORT_HOST
-        {   /* rebuilt UI ([display] ui = rebuilt): the target's name plate is captured (channel 1) */
-            extern int xsg_ui_rebuilt(void);
-            extern void xsg_ui_cap_begin(int channel);
-            extern void xsg_ui_cap_end(void);
-            if (xsg_ui_rebuilt()) {
-                xsg_ui_cap_begin(1);
-                monsNameDisp(packet, tgtUnitGet(), 8, 0x5c, isEn);
-                xsg_ui_cap_end();
-                grPacketSend(packet);   /* state and texture markers only */
-                return;
-            }
-        }
-#endif
         monsNameDisp(packet, tgtUnitGet(), 8, 0x5c, isEn);
         grPacketSend(packet);
     }
@@ -6267,6 +6279,10 @@ void objDispCur(ObjectTask *task, int isPl)
             mode = flags == 0;
         }
         curEnvMake(packet, mode);
+#ifdef PORT_HOST
+        extern int xsg_ui_modern(void);
+        if (!xsg_ui_modern())   /* only the ring at its feet stays */
+#endif
         objDispCurSubEn(packet, task, isPl);
         curPutSub(packet, task);
     } else {

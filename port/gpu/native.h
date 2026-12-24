@@ -32,13 +32,16 @@ bool On();
 void FrameAdvance();
 /* Live [renderer] native / native_scale (after a settings change). */
 void Apply(ParallelGS::GSInterface& gs);
+/* The window, in pixels: the shape a [display] widescreen picture takes and the height native_scale = auto
+   goes by.  Once per vsync; true when the scale has to be applied again. */
+bool SetWindow(int w, int h);
+/* The picture's width now, in PS2 pixels at the 4:3 display's pixel aspect: 512 (4:3) up to 1024 (24:9). */
+int WideW();
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs);
-/* native off: feed only the upload mirror and GS register state (the rebuilt UI's art). */
-void Track(uint32_t path, const uint8_t* data, uint32_t len);
 void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len);
-/* show = false: the renderer is behind and this vsync is not presented; the live
-   composite (the expensive part) is skipped, the bookkeeping is not. */
+/* show = false: a native menu covers all of the picture; the live composite (the
+   expensive part) is skipped, the bookkeeping is not. */
 void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show = true);
 /* The live composite of the displayed buffer (GENERAL layout, frame
    buffer size x Scale()), or null when this vsync had no native layer.
@@ -49,24 +52,24 @@ int Scale();
 /* A TEX0 texture decoded from the GS-memory mirror (RGBA8), and the mirror's upload generation. */
 std::vector<uint32_t> DecodeMirrorTexture(uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h);
 uint32_t MirrorGen();
-/* The GS CLUT buffer's content hash now (indexed textures' colours). */
+/* The GS CLUT buffer's content hash now (indexed textures' colours), and the up to 256 colours an indexed
+   TEX0 texture has with it (RGBA8). */
 uint64_t ClutHash();
-/* The GS-memory mirror itself (4 MB, GS block layout). */
-const uint8_t* MirrorData();
+void ClutColours(uint64_t tex0, uint64_t texa, uint32_t out[256]);
 /* The newest upload generation of a TEX0 texture's pages (and its CLUT's). */
 uint32_t TextureGen(uint64_t tex0);
 /* The oldest upload generation among a texture's pages (its CLUT not included). */
 uint32_t TextureGenMin(uint64_t tex0);
 uint32_t PageGen(uint32_t page);
+/* The image data tracked last (the callback of xsgfx::Gif) was a whole texture that is kept: its bytes, and the address of
+   its copy in GPU memory.  False: it was not. */
+bool KnownImage(const uint8_t** data, uint64_t* gpu);
 uint32_t UploadGen();   // bumped by every host->local transfer (any page may have changed since)
-uint32_t UploadGen();   // bumped by every host->local transfer (any page may have changed since)   // the mirror generation of the last upload into an 8 KB page
 /* A content hash of a texture's pages (its CLUT not included; per-page hashes are cached until an
    upload touches the page). */
 uint64_t TextureHash(uint64_t tex0);
 /* A TEX0 texture decoded from a 4 MB GS-memory image (RGBA8). */
 std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h);
-/* fn(y0, y1) over [0, h) split across a few threads (frame decodes). */
-void ParallelRows(uint32_t h, const std::function<void(uint32_t, uint32_t)>& fn);
 /* The domain for buffers the CPU fills each frame and the GPU reads (uniforms, vertices, the
    skin arena, the composite's GS planes): VRAM mapped over PCIe where the BAR window is large
    (Resizable BAR), plain host memory where it is the 256 MiB window -- those buffers alone

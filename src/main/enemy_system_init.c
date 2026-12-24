@@ -68,6 +68,11 @@ extern EnePcSpline enepc[];
 
 void TM_Script_Spline_Add(int no, float x, float y, float z) {
     int n = enepc[no].spline_num;
+#ifdef PORT_HOST
+    if (n < 0 || n >= 256) {    /* the way back of a very long chase: what follows it is the enemy's own state */
+        return;
+    }
+#endif
     enepc[no].spline_num++;
     enepc[no].spline[n][0] = x;
     enepc[no].spline[n][1] = y;

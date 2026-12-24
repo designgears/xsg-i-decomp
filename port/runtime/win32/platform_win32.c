@@ -14,6 +14,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>
+#include <cpuid.h>
 #include <fcntl.h>
 #include <io.h>
 #include <pthread.h>
@@ -26,6 +27,19 @@
 #include "xsg_rt.h"
 #include "spawn.h"
 #include "sys/wait.h"
+
+/* ---- the processor ---------------------------------------------------- */
+/* vu1.cpp, ipu.cpp and xsg-gpu are built for SSE4.1, and their static constructors, which run while xsg.dll is being
+   loaded, use it already: so this is a constructor as well, the first of all. */
+__attribute__((constructor(101))) static void need_sse41(void)
+{
+    unsigned a, b, c = 0, d;
+    if (__get_cpuid(1, &a, &b, &c, &d) && (c & bit_SSE4_1))
+        return;
+    MessageBoxA(NULL, "This game needs a processor with SSE4.1\n(Intel: Core 2 of 2008 and later, AMD: 2011 and later).",
+                "Xenosaga Episode I", MB_OK | MB_ICONERROR);
+    ExitProcess(1);
+}
 
 /* ---- process start ---------------------------------------------------- */
 static char g_exe_path[MAX_PATH * 2];
@@ -343,10 +357,11 @@ static void dump_thread(int fd, DWORD tid)
 static DWORD WINAPI hang_thread(void *arg)
 {
     (void)arg;
+    extern volatile unsigned xsg_held_ticks; /* pcmenu/pm_system.c: standing still on purpose */
     unsigned last = xsg_frame, still = 0;
     for (;;) {
         Sleep(1000);
-        unsigned f = xsg_frame;
+        unsigned f = xsg_frame + xsg_held_ticks;
         if (f != last) {
             last = f;
             still = 0;
@@ -355,7 +370,7 @@ static DWORD WINAPI hang_thread(void *arg)
         if (++still < XSG_HANG_S)
             continue;
         xsg_logf("[hang] no frame for %d s (frame %u, overlay %d): thread states follow. "
-                 "Please attach this log to a GitHub issue.\n", XSG_HANG_S, f, xsg_active_overlay);
+                 "Please attach this log to a GitHub issue.\n", XSG_HANG_S, xsg_frame, xsg_active_overlay);
         fflush(NULL);
         int fd = _fileno(xsg_log_fp);
         HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -507,7 +522,7 @@ void xsg_w32_start_sampler(void)
 /* ---- clock_nanosleep with sub-millisecond precision ------------------- */
 /* Vblank pacing (kernel.c) and the sound clock (iop_sound.c) sleep to absolute
    CLOCK_MONOTONIC deadlines.  A high-resolution waitable timer gets within a
-   fraction of a millisecond; the rest is a yield loop. */
+   fraction of a millisecond. */
 static HANDLE sleep_timer(void)
 {
     static __thread HANDLE t;
@@ -524,6 +539,9 @@ static HANDLE sleep_timer(void)
 
 static long long ts_ns(const struct timespec *t) { return (long long)t->tv_sec * 1000000000LL + t->tv_nsec; }
 
+static __thread int precise;
+void xsg_w32_precise_sleep(int on) { precise = on; }
+
 int xsg_w32_clock_nanosleep(clockid_t clk, int flags, const struct timespec *req, struct timespec *rem)
 {
     (void)rem;
@@ -531,21 +549,21 @@ int xsg_w32_clock_nanosleep(clockid_t clk, int flags, const struct timespec *req
     clock_gettime(clk, &now);
     long long target = (flags & TIMER_ABSTIME) ? ts_ns(req) : ts_ns(&now) + ts_ns(req);
     long long left = target - ts_ns(&now);
-    if (left > 1500000LL) {
+    /* The high-resolution timer wakes 0.05 to 0.55 ms late.  The thread that paces the frames
+       (xsg_w32_precise_sleep) asks for 0.3 ms less, so it is up within 0.25 ms of its time either
+       way.  No yield loop for the rest: everywhere it burnt more than a core (half of every 2 ms
+       audio tick), and in the pacing alone 2 % of one. */
+    const long long early = precise ? 300000LL : 0;
+    if (left > early) {
         HANDLE t = sleep_timer();
         LARGE_INTEGER due;
-        due.QuadPart = -((left - 1000000LL) / 100);   /* relative, 100 ns units */
+        due.QuadPart = -((left - early) / 100);   /* relative, 100 ns units */
         if (t && SetWaitableTimer(t, &due, 0, NULL, NULL, FALSE))
             WaitForSingleObject(t, INFINITE);
         else
-            Sleep((DWORD)((left - 1000000LL) / 1000000LL));
+            Sleep((DWORD)((left - early) / 1000000LL + 1));
     }
-    for (;;) {
-        clock_gettime(clk, &now);
-        if (ts_ns(&now) >= target)
-            return 0;
-        SwitchToThread();
-    }
+    return 0;
 }
 
 int xsg_w32_nanosleep(const struct timespec *req, struct timespec *rem)

@@ -1038,9 +1038,9 @@ static void xglRenderGlobalFade(void)
 
     alpha = (unsigned int)s_nGblFade >> 24;
 #ifdef PORT_HOST
-    {   /* the rebuilt UI (xsg-gpu) is drawn over the picture: it fades with it */
-        extern void xsg_ui_fade(unsigned rgba);
-        xsg_ui_fade(s_nGblFadeInit != 0 ? (unsigned)s_nGblFade : 0u);
+    {   /* the modern UI (xsg-gpu) is drawn over the picture: it fades with it */
+        extern void xsg_hud_fade(unsigned rgba);
+        xsg_hud_fade(s_nGblFadeInit != 0 ? (unsigned)s_nGblFade : 0u);
     }
 #endif
     packet = xglPacketGetCurrent();

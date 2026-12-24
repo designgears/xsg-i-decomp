@@ -18,25 +18,17 @@ layout(location = 3) in uvec4 a_b;     // bone stream
 layout(location = 4) in vec4 a_w;      // weights (group 0)
 layout(location = 5) in vec4 a_pp;     // previous frame's P (xyz), for motion vectors
 
-layout(std140, set = 0, binding = 0) uniform Batch {
-    vec4 m[4];
-    vec4 scale;
-    vec4 offset;
-    vec4 cscale;
-    vec4 uv;
-    vec4 fog;
+// One per draw (its first instance).  x: its GS state (native.frag), y: its constants, z: the number of its first
+// vertex, w: the object id for the mouse's picking and outlines (+ 0x8000: casts a real shadow), set-2 pass << 16,
+// 0x40000 = a screen-space batch
+layout(std430, set = 0, binding = 0) readonly buffer Rows { uvec4 row[]; };
+layout(push_constant) uniform Pass {
     vec4 target;        // x: XYOFFSET.x/16, y: XYOFFSET.y/16, z: 1/width, w: 1/height (GS pixels)
-    vec4 zscale;        // x: GS Z -> depth
-    vec4 fogcol;
-    ivec4 mode;
-    vec4 fix;
-    ivec4 wrap;
-    ivec4 region;
-    vec4 mprev[4];
-    vec4 mv;            // xy: 966.xy * scale, z: has previous (set 0), w: set-2 pass
-} b;
+    float zscale;       // GS Z -> depth (1/2^24)
+    float scale;        // high-res pixels per GS pixel
+} pass;
 
-layout(std140, set = 0, binding = 2) uniform SkinConst {
+struct SkinConst {
     vec4 m[4];          // vf28-31 object -> clip
     vec4 scale;         // vf26
     vec4 offset;        // vf27
@@ -51,13 +43,15 @@ layout(std140, set = 0, binding = 2) uniform SkinConst {
     vec4 mirror;        // 1017 (.z)
     vec4 e1004[3];
     vec4 c1009;         // env pass colour (integers as floats)
-    ivec4 cfg;          // x group, y variant, z 1: per-pixel lighting (native.frag SKIN_PPL) (the pass is Batch.mv.w: 0 A, 1 spec strip, 2 env strip), w flags (1 renorm, 2 mirror, 4 has prev)
+    ivec4 cfg;          // x group, y variant, z 1: per-pixel lighting (native.frag SKIN_PPL) (the pass is in Rows.w: 0 A, 1 spec strip, 2 env strip), w flags (1 renorm, 2 mirror, 4 has prev)
     ivec4 cfg2;         // x spec squarings, y ifirst (float bits), z fog F, w palette base (qw in Pal)
     ivec4 cfg3;         // x previous palette base
     vec4 pm[4];         // previous frame's vf28-31
     vec4 pmirror;
     vec4 fog;           // group 4: x min, y max, z bias, w scale
-} s;
+};
+layout(std430, set = 0, binding = 2) readonly buffer Skins { SkinConst skin[]; };
+#define s skin[row[gl_InstanceIndex].y]
 // All bone palettes (qw 732..961 of VU1 data memory) received recently, 230 qw each.
 layout(std430, set = 0, binding = 3) readonly buffer Pal { vec4 q[]; } pal;
 
@@ -66,6 +60,7 @@ layout(location = 1) out vec2 v_st;
 layout(location = 2) out float v_fog;
 layout(location = 3) out vec4 v_cur;
 layout(location = 4) out vec4 v_prev;
+layout(location = 8) flat out uvec4 v_row;
 // Per-pixel lighting ([renderer] lighting = perpixel; native.frag built with SKIN_PPL):
 // the skinned normal and position (object space) and the vertex colour C.
 layout(location = 5) out vec3 v_n;
@@ -121,6 +116,7 @@ vec3 L3(vec3 v) { return s.lmat[0].xyz * v.x + s.lmat[1].xyz * v.y + s.lmat[2].x
 vec3 C3(vec3 v) { return s.lcol[0].xyz * v.x + s.lcol[1].xyz * v.y + s.lcol[2].xyz * v.z; }
 
 void main() {
+    v_row = row[gl_InstanceIndex];
     vec3 pos, nrm;
     Skin(false, a_p.xyz, a_n.xyz, pos, nrm);
     if ((s.cfg.w & 2) != 0) pos.y = s.mirror.z - pos.y;
@@ -132,7 +128,7 @@ void main() {
     vec3 L = max(L3(nrm), vec3(0.0));
     vec3 lit = (s.lcol[3].xyz + C3(L) * s.diffuse.xyz) * a_c.rgb;
     float alpha = min(s.diffuse.w * a_c.a, 128.0);
-    int variant = s.cfg.y, pass = int(b.mv.w);
+    int variant = s.cfg.y, strip = int(v_row.w >> 16 & 3u);
     vec3 rgb = min(lit, vec3(255.0));
     vec2 st = vec2(a_p.w + s.uvo.x, a_n.w + s.uvo.y);
     if (variant != 0) {
@@ -145,14 +141,14 @@ void main() {
         vec3 S = max(Sraw, vec3(0.0));
         for (int j = 0; j <= s.cfg2.x; ++j) S *= S;
         vec3 sp = C3(S) * (s.c970.xyz * s.c1008.y);
-        if (pass == 0) {
+        if (strip == 0) {
             if (variant == 1) {
-                float I = gl_VertexIndex == 0 ? uintBitsToFloat(uint(s.cfg2.y)) : 255.0;
+                float I = gl_VertexIndex == int(v_row.z) ? uintBitsToFloat(uint(s.cfg2.y)) : 255.0;
                 rgb = min(min(lit, vec3(I)) + sp * a_c.rgb, vec3(255.0));
             } else if (variant == 3) {
                 rgb = min(min(lit, vec3(255.0)) + sp * 128.0, vec3(255.0));
             }
-        } else if (pass == 1) {
+        } else if (strip == 1) {
             rgb = min(sp * a_c.rgb, vec3(255.0));
             alpha = min(a_c.a, 128.0);
         } else {
@@ -171,9 +167,9 @@ void main() {
 
     vec3 scr = s.offset.xyz + S(S(clip.xyz * q) * s.scale.xyz);
     scr.xy = trunc(scr.xy * 16.0) / 16.0;
-    vec2 px = scr.xy - b.target.xy + 0.5;
-    vec2 ndc = px * b.target.zw * 2.0 - 1.0;
-    float depth = clamp(floor(scr.z) * b.zscale.x, 0.0, 1.0);
+    vec2 px = scr.xy - pass.target.xy + 0.5;
+    vec2 ndc = px * pass.target.zw * 2.0 - 1.0;
+    float depth = clamp(floor(scr.z) * pass.zscale, 0.0, 1.0);
     // A saturated vertex (q flushed to 0) has no usable w: place it in screen space.
     const float cw = q == 0.0 || abs(clip.w) > 1e30 ? 1.0 : clip.w;
     gl_Position = vec4(ndc * cw, depth * cw, cw);

@@ -44,7 +44,7 @@ Japanese subtitles, is untouched, so it plays exactly as the disc's movie does.
 captions: `m:s:f<tab>text`, time in pictures at 30 a second, `\` a line break). With `[game]
 uncensored_subs` on, `GameMpeg2Play` opens them through `disc.c xsg_movie_caption_open` and reports its
 picture count every frame (`xsg_movie_caption_frame`); the current line goes to xsg-gpu (`GpuMouse
-g_caption`), which draws it centred at the top of the picture in the rebuilt UI's font. The game's own
+g_caption`), which draws it centred at the top of the picture in the modern UI's font. The game's own
 caption printer is not used: no US movie has captions, and its font draws English spaces and
 punctuation as Japanese glyphs.
 

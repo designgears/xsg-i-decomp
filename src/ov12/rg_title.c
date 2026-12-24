@@ -102,6 +102,53 @@ typedef struct RgTitle RgTitle;
 static void _InitTitle(RgTitle *pTitle, int count);
 static void _DestructTitle(RgTitle *pTitle);
 
+#ifdef PORT_HOST
+#include "port/runtime/hud_shared.h"
+extern int xsg_ui_modern(void), xsg_rg_pads(void);
+extern void xsg_rg_title(int sel, int rows, float fade);
+extern void xsg_rg_picture(int id, const void *xtx, unsigned long long tex0, int x, int y, int w, int h);
+extern void *RgBxxGetXtx(RgBxx *pBxx);
+extern unsigned long long XrgBxxPs2Tex0(RgBxxPic *pPic);
+extern int XrgPadIsBatu(void), XrgEventGetLevel(void);
+extern void XrgSoundSystemNG(void);
+
+/* The modern title's rows: the PS2's, and the hard game a row of its own (there: L1 + R1 held while starting) */
+static int xsgRow;                                          /* HUD_RG_ROW_* */
+static int xsgRows(void)
+{
+    return 1 << HUD_RG_ROW_FIGHT | (XrgEventGetLevel() >= 2 ? 1 << HUD_RG_ROW_HARD : 0) | 1 << HUD_RG_ROW_TWO |
+           1 << HUD_RG_ROW_CONTROLS | 1 << HUD_RG_ROW_LEAVE;
+}
+static void xsgTitleInput(RgTitle *pTitle)
+{
+    const int rows = xsgRows();
+    int row = xsgRow;
+
+    row = xsg_mouse_ui_pick(XSG_UI_RG, HUD_RG_ROWS, row, 0);
+    if (XrgPadIsUp() != 0)
+        do row = row > 0 ? row - 1 : HUD_RG_ROWS - 1; while (!(rows >> row & 1));
+    if (XrgPadIsDown() != 0)
+        do row = row < HUD_RG_ROWS - 1 ? row + 1 : 0; while (!(rows >> row & 1));
+    if (row != xsgRow && (XrgPadIsUp() != 0 || XrgPadIsDown() != 0))
+        XrgSoundSystemCursor();
+    xsgRow = row;
+    if (XrgPadIsBatu() != 0) {
+        xsgRow = HUD_RG_ROW_LEAVE;
+    } else if (XrgPadIsMaru() == 0 && XrgPadIsStart() == 0) {
+        return;
+    } else if (row == HUD_RG_ROW_TWO && xsg_rg_pads() == 0) {   /* the second player's */
+        XrgSoundSystemNG();
+        return;
+    }
+    pTitle->menu_state = 2;
+    pTitle->transition_time = 0.25f;
+    if (xsgRow == HUD_RG_ROW_LEAVE)
+        XrgSoundSystemCancel();
+    else
+        XrgSoundSystemOk();
+}
+#endif
+
 static void _disp_blight(float brightness)
 {
     float clamped_brightness;
@@ -237,6 +284,14 @@ static void _InitTitle(RgTitle *pTitle, int count)
             RgError(D_00A572D8, D_00A57128, 213, picture_index);
         }
     }
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {  /* the modern UI draws the title: it gets the picture behind it */
+        const int which = count % TITLE_BACKGROUND_COUNT ? 1 : 2;
+        const int *rect = (const int *)((const char *)pTitle->pictures[which] + 0x2c);  /* left, top, right, bottom */
+        xsg_rg_picture(2, RgBxxGetXtx(pTitle->bxx[which]), XrgBxxPs2Tex0(pTitle->pictures[which]), rect[0], rect[1],
+                       rect[2] - rect[0], rect[3] - rect[1]);
+    }
+#endif
 }
 
 extern void DisposeXrgPaint2D_sub(XrgPaint2D *paint, const char *source_file,
@@ -297,6 +352,12 @@ int RgTitleGetResult(RgTitle *pTitle)
         assert_prog(D_00A57150, D_00A57128, 256);
     }
 
+#ifdef PORT_HOST
+    if (pTitle->menu_state == 3 && xsg_ui_modern()) {
+        static const signed char result[HUD_RG_ROWS] = {1, 2, 3, 4, 5};
+        return result[xsgRow];
+    }
+#endif
     if (pTitle->menu_state == 3) {
         cursor_id = pTitle->cursor_id;
         switch ((unsigned int)cursor_id) {
@@ -334,6 +395,10 @@ void RgTitlePassTime(RgTitle *pTitle, float delta)
             }
         } else {
 #ifdef PORT_HOST
+            if (xsg_ui_modern()) {
+                xsgTitleInput(pTitle);
+                return;
+            }
             {   /* the mouse (port/docs/MOUSE.md): 1P Game, 2P Game, Controls, Exit as drawn */
                 static const short r[4][4] = {{170, 228, 172, 19}, {170, 247, 172, 22}, {170, 272, 172, 30}, {170, 304, 172, 30}};
                 const int n = xsg_mouse_rects(r, 4, pTitle->cursor_id);
@@ -387,6 +452,12 @@ void RgTitleDisp(RgTitle *pTitle)
     if (pTitle == 0) {
         assert_prog(D_00A57150, D_00A57128, 333);
     }
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_rg_title(xsgRow, xsgRows(), pTitle->menu_state == 3 ? 0.0f : pTitle->menu_state == 2 ? pTitle->transition_time * 4.0f : 1.0f);
+        return;
+    }
+#endif
     if (pTitle->menu_state == 3) {
         return;
     }

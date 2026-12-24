@@ -399,8 +399,14 @@ void unit6003_update(Unit6003Work *unit)
         else
             unit->frame_delay = (u8)unit->playback_direction;
 
+#ifdef PORT_HOST
+        /* The first update comes before the script has named the film: resource_id is still what the record's
+           last user left there.  A crate's 1.0f (cf1210, then ev3091) took the read far outside GameResource[]. */
+        resource = unit->resource_id < 128 ? (Unit6003ResourceHeader *)GameResource[unit->resource_id].address : 0;
+#else
         resource =
             (Unit6003ResourceHeader *)GameResource[unit->resource_id].address;
+#endif
         unit->frame_type = 0xff;
         if (resource != 0) {
             if (resource->signature == UNIT6003_XTX_SIGNATURE) {

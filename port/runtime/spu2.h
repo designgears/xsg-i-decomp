@@ -58,10 +58,27 @@ void spu2_peek(uint32_t byte_addr, void *dst, uint32_t bytes);
 /* Render `frames` stereo frames of the final output (core 1 out). */
 void spu2_render(int16_t *out, int frames);
 
-/* In-game menu volumes, Q15 (32768 = unity): master on the output, music
- * (core 0 voices), effects (core 1 voices 0..19), voice (core 1 voices
- * 20..23 and AutoDMA).  Any thread (plain stores read per sample). */
-void spu2_set_mix_gains(int master, int music, int effects, int voice);
+/* The player's volumes, Q15 (32768 = unity), by voice class (AutoDMA is SPU2_VOICE).  Any
+ * thread; ramped over 10 ms.  A key on gives a voice the class its place suggests (core 0
+ * music, core 1 effects, its last four voices streams); the key-on callback may correct it. */
+enum { SPU2_MUSIC, SPU2_EFFECTS, SPU2_VOICE };
+void spu2_set_mix_gains(int music, int effects, int voice);
+void spu2_voice_class(int core, int voice, int cls);
+
+/* Outside voices: core 1's voices 20..23 (the VAG stream) may play at a pace of their own.
+ * Such a voice keeps its envelope and volumes in the mix, but its samples are read ahead of
+ * it by spu2_stream_read (raw, dst[t][voice - 20], at rate / 65536 of the pitch register;
+ * this is where its IRQs come from) and given back through spu2_stream_feed: the frames for
+ * the next spu2_render calls, NULL for silence.  A key on ends the state; set it again from
+ * the key-on callback. */
+void spu2_voice_outside(int voice);
+int spu2_stream_on(void); /* how many outside voices sound */
+void spu2_stream_read(int16_t (*dst)[4], int n, uint32_t rate);
+void spu2_stream_feed(const int16_t (*src)[4]);
+
+/* 48 kHz samples until a voice's sample ends (-1: it loops), and a quick release. */
+int spu2_voice_left(int core, int voice);
+void spu2_voice_fade(int core, int voice);
 
 /* Debug: active voice count, keyon count since reset. */
 int spu2_active_voices(void);
@@ -77,5 +94,9 @@ typedef struct {
     int noise, pmod, wet;
 } spu2_voice_info_t;
 int spu2_voice_info(int core, int voice, spu2_voice_info_t *out);
+
+/* Debug: while on, the loudest sample each voice puts into the mix; reading it resets it. */
+void spu2_meter(int on);
+int spu2_voice_peak(int core, int voice);
 
 #endif

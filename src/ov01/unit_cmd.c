@@ -2615,7 +2615,11 @@ int unitCmdFloat(ObjectTask *unit, int arg1, int arg2)
             }
             unitMotSet(unit, var5_2);
             ((UnitRecord *)unit)->motionActor->moveFlags &= ~8;
+#ifdef PORT_HOST
+            ((UnitRecord *)unit)->motionActor->moveStepRate = xsg_ee_divf(1.0f, unitCmdLenGet(unit) / 10.0f) * 0.033333335f;
+#else
             ((UnitRecord *)unit)->motionActor->moveStepRate = (1.0f / (unitCmdLenGet(unit) / 10.0f)) * 0.033333335f;
+#endif
             unitCmdVASet(unit, arg1, 0);
             work->movePhase++;
         }
@@ -2765,7 +2769,13 @@ void unitCmdDivSet(UnitRecord *unit, float distance, float step)
 {
     Actor *self = unit->task.work;
     Vector4 *target = &self->cmdTarget;
+#ifdef PORT_HOST
+    /* A large enemy may be where it is going already: 0 / 0 is a large number on the EE, and 0 times that is 0; as a
+       NaN it became the target, the position and the matrices (Simeon burst into flat shapes over the whole screen). */
+    float ratio = xsg_ee_divf(step, distance);
+#else
     float ratio = step / distance;
+#endif
     Actor *motionActor = unit->motionActor;
 
     target->x = motionActor->position.x + (target->x - motionActor->position.x) * ratio;
@@ -2853,8 +2863,13 @@ void unitCmdVASet(ObjectTask *unit, s32 arg1, s32 arg2)
     float az = act->position.z;
     float ax = act->position.x;
     float t0 = tgt[0];
+#ifdef PORT_HOST
+    act->velocity.x = xsg_ee_divf(t0 - ax, len);
+    act->velocity.z = xsg_ee_divf(tgt[2] - az, len);
+#else
     act->velocity.x = (t0 - ax) / len;
     act->velocity.z = (tgt[2] - az) / len;
+#endif
     act->acceleration.x = 0.0f;
     act->acceleration.z = 0.0f;
   }

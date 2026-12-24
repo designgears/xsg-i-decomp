@@ -20,8 +20,9 @@ enum {
     XSG_PAD_CROSS = 0x0040, XSG_PAD_SQUARE = 0x0080, XSG_PAD_UP = 0x1000, XSG_PAD_RIGHT = 0x2000,
     XSG_PAD_DOWN = 0x4000, XSG_PAD_LEFT = 0x8000
 };
-/* XsgMouse.ui_kind: what the rebuilt UI reports under the pointer (gpu_ipc.h GPU_MOUSE_UI_*) */
-enum { XSG_UI_TITLE = 1, XSG_UI_BATTLE_CMD = 2, XSG_UI_PROMPT = 3, XSG_UI_SKIP = 5 };
+/* XsgMouse.ui_kind: what the modern UI reports under the pointer (gpu_ipc.h GPU_MOUSE_UI_*) */
+enum { XSG_UI_TITLE = 1, XSG_UI_BATTLE_CMD = 2, XSG_UI_PROMPT = 3, XSG_UI_SKIP = 5, XSG_UI_CHOICE = 6, XSG_UI_BATTLE_LIST = 7,
+       XSG_UI_RG = 8 /* the A.G.W.S. Battle: a row, or 100 + a slot */ };
 
 typedef struct XsgMouse {
     int active;      /* mouse play on and the pointer in the window */
@@ -35,15 +36,13 @@ typedef struct XsgMouse {
     int advances;    /* [mouse] click_advances: a left click on nothing is CIRCLE */
     int field;       /* [mouse] field: 0 off, 1 hold, 2 click */
     int run_radius;  /* game px */
-    int ui_kind, ui_index;   /* the rebuilt UI's own hit (XSG_UI_*) */
-    int over_ui;     /* over a rebuilt UI panel: the scene under the pointer is not pickable */
+    int ui_kind, ui_index;   /* the modern UI's own hit (XSG_UI_*) */
+    int over_ui;     /* over a UI panel: the scene under the pointer is not pickable */
     int pick;        /* the native renderer: the object under the pointer (actor + 1), 0 none, -1 unknown */
 } XsgMouse;
 
 /* This frame's state (updated once per game vblank, on the first call). */
 const XsgMouse *xsg_mouse(void);
-/* The pointer's x for an element spanning game x0..x1 (the rebuilt UI's anchors). */
-int xsg_mouse_x(int x0, int x1);
 /* The pointer is inside (x, y, w, h), game px. */
 int xsg_mouse_in(int x, int y, int w, int h);
 /* A press of `button` this frame not yet claimed by another hook: claims it, returns 1. */
@@ -63,6 +62,9 @@ void xsg_mouse_tap(unsigned mask);
    is left to the pad fallback (UP / DOWN: the game scrolls as usual).  A list seen this
    frame captures the pointer (xsg_mouse_capture). */
 int xsg_mouse_list(int x, int y, int w, int pitch, int first, int visible, int count, int sel, int *activate);
+/* The same for rows xsg-gpu draws in its own layout and reports by themselves (ui_kind == kind, ui_index < count).
+   activate 0: a click taps CIRCLE instead (the caller's own confirm), and a new selection plays the cursor sound. */
+int xsg_mouse_ui_pick(int kind, int count, int sel, int *activate);
 /* The same for a grid of `cols` columns (w / cols wide): row r shows items
    (first_row + r) * cols + c. */
 int xsg_mouse_grid(int x, int y, int w, int pitch, int cols, int first_row, int visible, int count, int sel, int *activate);
@@ -113,7 +115,7 @@ int xsg_mouse_object_pick(const int *ids, int n, int sel);
 
 /* Hold to skip (script.c PauseSkipCheck, game_movie.c): called once per frame while a skippable
    cutscene or movie plays, with the pad's held buttons.  Holding TRIANGLE, or the left button on
-   the rebuilt UI's skip button (bottom right), for kSkipHold vblanks returns 1 once: skip now.
+   the skip button (top right), for kSkipHold vblanks returns 1 once: skip now.
    It also reports the hold's progress for the button's fill. */
 int xsg_skip_hold(unsigned held);
 /* The movie caption to show this frame (UTF-8, '\n' between lines; "" none): published

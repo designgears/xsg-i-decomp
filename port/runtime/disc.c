@@ -108,7 +108,8 @@ void xsg_disc_setup(void)
         return;
     xsg_iso_message(rc, &info, path, msg, sizeof msg);
     xsg_logf("[setup] %s%s%s\n", msg, rc == XSG_ISO_NONE ? " in " : "", rc == XSG_ISO_NONE ? dir : "");
-    if (xsg_cfg_on("debug.headless") || !xsg_gs_start_gpu()) {
+    const char *test = xsg_cfg("debug.menu_test_set"); /* SETUP=...: the hook presses its buttons, window or not */
+    if ((xsg_cfg_on("debug.headless") && !(test && strstr(test, "SETUP="))) || !xsg_gs_start_gpu()) {
         xsg_logf("[setup] no window (headless or software GS): set [game] iso in %s\n", xsg_cfg_path());
         return;
     }
@@ -447,7 +448,7 @@ int xsg_cd_stream_override(const char *path, int *bytes)
  * swap active and the option on, <uncensored folder>/3039C_un.cap (UTF-8, the game's .cap
  * layout: "m:s:f<tab>text" lines, time in pictures at 30 a second, '\' a line break, ';'
  * a comment, a line without a time ends the list) supplies the line, which xsg-gpu draws
- * at the top of the screen in the rebuilt UI's font (mouse.cpp xsg_caption_set).  The
+ * at the top of the screen in the modern UI's font (mouse.cpp xsg_caption_set).  The
  * game's own caption printer is not used: no US movie has captions, and its font draws
  * English punctuation and spaces as Japanese glyphs. */
 #define MAX_CAPTIONS 128

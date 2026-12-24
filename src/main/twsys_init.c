@@ -186,6 +186,15 @@ void TWSYS_draw(void)
         group = (component->kindAndGroup >> 4) & 3;
         if (!(groupStatus[group] & 2)) {
             if (component->flags & 0x10) {
+#ifdef PORT_HOST
+                /* the modern UI: xsg-gpu draws what the windows hold (port/runtime/hud.c) */
+                extern int xsg_ui_modern(void);
+                extern void xsg_hud_window(const void *component, int slot, int kind);
+                if (xsg_ui_modern()) {
+                    xsg_hud_window(component, slotIndex, component->kindAndGroup & 0xF);
+                    goto next;
+                }
+#endif
                 xglFontPrintDirectOT(0xFFFFFF, D_004DA420);
                 kind = component->kindAndGroup & 0xF;
                 switch (kind) {
@@ -209,9 +218,22 @@ void TWSYS_draw(void)
                 }
             }
         }
+#ifdef PORT_HOST
+    next:
+#endif
         slotIndex += 1;
         component++;
     } while (slotIndex < 4);
+#ifdef PORT_HOST
+    {
+        extern int xsg_ui_modern(void);
+        extern void xsg_hud_windows_end(void);
+        if (xsg_ui_modern()) {
+            xsg_hud_windows_end();
+            return;
+        }
+    }
+#endif
     EW_draw();
 }
 
@@ -780,6 +802,13 @@ TComponent *TWIN_create2(int slotIndex)
     if (w == 0) {
         return 0;
     }
+#ifdef PORT_HOST
+    {
+        extern const void *xsg_item_window;     /* port/runtime/hud.c */
+        if (xsg_item_window == w)
+            xsg_item_window = 0;
+    }
+#endif
     mb = MBUF_create2();
     if (mb == 0) {
         return 0;
@@ -1365,24 +1394,6 @@ void TWIN_draw2(TComponent *component)
   x = component->width + 16.0f;
   y = component->height + 16.0f;
   new_var = 0xA8;
-#ifdef PORT_HOST
-  {   /* rebuilt UI ([display] ui = rebuilt): the window is xsg-gpu's (port/gpu/ui/); the game
-         keeps its text widget for the typed-out lines (EW_drawComoponent publishes them) */
-    extern int xsg_ui_rebuilt(void);
-    extern void xsg_ui_dialog_window(int x, int y, int w, int h, unsigned state, const char *name);
-    extern void *xsg_ui_dialog_widget;
-    if (xsg_ui_rebuilt()) {
-      xsg_ui_dialog_window(x, y, *((short *) (w + 0xC)), *((short *) (w + 0xE)), *((unsigned short *) (w + 0x14)),
-                           *((char **) (w + new_var)));
-      xsg_ui_dialog_widget = *((char **) (w + 0xD8));
-      *((unsigned short *) *((char **) (w + 0xD4))) &= 0xBFFF;
-      *((unsigned short *) *((char **) (w + 0xE0))) &= 0xBFFF;
-      *((unsigned short *) *((char **) (w + 0xD0))) &= 0xBFFF;
-      *((unsigned short *) *((char **) (w + 0xE4))) &= 0xBFFF;
-      return;
-    }
-  }
-#endif
   xglFontPrintDirectOT(0xFFFFF0, D_004C1C48);
   xglFontPrint(x, y, 0xFFFFF0, *((char **) (w + new_var)));
   xglFontPrintDirectOT(0xFFFFF0, D_004DA428);
@@ -1434,22 +1445,6 @@ void TWIN_drawScene2(TComponent *component)
     *(short *)(b + 0x12) = 0x1A;
     *(volatile unsigned short *)b |= 0x4000;
     ((volatile union { short s; char *p; } *)(b + 0x20))->p = D_004C1C60;
-#ifdef PORT_HOST
-    {   /* rebuilt UI: the caption's frame is xsg-gpu's (a window in the frame's UI list); its
-           centred lines reach it through xglFontPrint */
-        extern int xsg_ui_rebuilt(void);
-        extern int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b);
-        if (xsg_ui_rebuilt()) {
-            /* the frame is a mask (EW type 10); most cutscenes blend it as (Cs - Cs) * FIX + Cd,
-               which draws nothing: bare subtitles over the scene (b = 2), no panel (#8) */
-            const unsigned blend = *(unsigned *)(a + 0x10);
-            const int shown = (*(unsigned short *)a & 0x4000) && (blend & 3) != ((blend >> 2) & 3);
-            xsg_ui_mop(11, x, y, *(short *)(w + 0xC), *(short *)(w + 0xE), 0xFFFFF0, 0x80806040u, shown ? 1 : 2);
-            *(unsigned short *)a &= 0xBFFF;
-            *(unsigned short *)*(char **)(w + 0xD0) &= 0xBFFF;
-        }
-    }
-#endif
     s = *(unsigned short *)(w + 0x14);
     b = *(char **)(w + 0xE4);
     if (s == 0xB || s == 8 || s == 0xC || s == 0x11) {
@@ -2159,12 +2154,16 @@ void TMENU_updateDefault(TComponent *component)
         break;
     case 14:
 #ifdef PORT_HOST
-        {   /* the mouse (port/docs/MOUSE.md): rows of 24 under the query lines, as TMENU_drawDefault */
+        {   /* the mouse (port/docs/MOUSE.md): the modern UI's own rows, or rows of 24 under the query lines, as
+               TMENU_drawDefault */
+            extern int xsg_ui_modern(void);
             const int qh = menu->queryLineCount ? menu->queryLineCount * 24 + 12 : 0;
             const int wx = (int)menu->x + 16, wy = (int)menu->y + 16;
             int act = 0;
-            const int ns = xsg_mouse_list(wx + 4, wy + qh, menu->width - 8, 24, menu->firstVisibleItem,
-                                          menu->visibleLineCount, menu->itemCount, menu->selectedItem, &act);
+            const int ns = xsg_ui_modern()
+                               ? xsg_mouse_ui_pick(XSG_UI_CHOICE, menu->itemCount, menu->selectedItem, &act)
+                               : xsg_mouse_list(wx + 4, wy + qh, menu->width - 8, 24, menu->firstVisibleItem,
+                                                menu->visibleLineCount, menu->itemCount, menu->selectedItem, &act);
             if (ns != menu->selectedItem) {
                 xglSoundEffectNormalID(3, 0);
                 menu->selectedItem = ns;
@@ -2555,23 +2554,4 @@ void TMENU_drawDefault(TComponent *component)
     widget->y = y;
     EW_sprtSetCursorUV((unsigned char *)widget, 0, menu->frameCounter);
     widget->flags |= 0x4000;
-#ifdef PORT_HOST
-    {   /* rebuilt UI: the frame and cursor are xsg-gpu's (a window and a selected row in the frame's
-           UI list); the labels reach it through xglFontPrint */
-        extern int xsg_ui_rebuilt(void);
-        extern int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b);
-        if (xsg_ui_rebuilt()) {
-            int wx = (int)menu->x + 16, wy = (int)menu->y + 16;
-            xsg_ui_mop(11, wx, wy, (int)menu->width, (int)menu->height, 0xFFFFE0, 0x80806040u, 1);
-            if (queryHeight)
-                xsg_ui_mop(10, wx + 8, wy + queryHeight - 4, (int)menu->width - 16, 0, 0xFFFFE1, 0x80808080u, 0);
-            if (menu->selectedItem >= 0)
-                xsg_ui_mop(15, wx + 4, y - 6, (int)menu->width - 8, 24, 0xFFFFE1, 0, menu->selectedItem);
-            ((EwWidget_TD2 *)menu->widgets[0])->flags &= 0xBFFF;
-            ((EwWidget_TD2 *)menu->widgets[1])->flags &= 0xBFFF;
-            ((EwWidget_TD2 *)menu->widgets[5])->flags &= 0xBFFF;
-            ((EwWidget_TD2 *)menu->widgets[8])->flags &= 0xBFFF;
-        }
-    }
-#endif
 }

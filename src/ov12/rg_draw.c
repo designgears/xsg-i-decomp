@@ -318,6 +318,14 @@ static void _FullScreenStudio(RgDraw *pDraw)
     pDraw->m_pStudios[0] = pStudio;
     xglCameraSetWindow(xglStudioSelectGetActiveCamera(0), s_aView_0.x0,
                        s_aView_0.y0, s_aView_0.x1, s_aView_0.y1);
+#ifdef PORT_HOST
+    {   /* all of the picture, as the field's camera has it: SetWindow stops a column and a line short of it, and only
+           a scissor of the full width opens onto a wide picture (port/gpu/native.cpp WideMargin) */
+        float *window = (float *)((char *)xglStudioSelectGetActiveCamera(0) + 0x60);
+        window[2] = 512.0f;
+        window[3] = 448.0f;
+    }
+#endif
     nmlModelUseSubWindow(0, 2);
     nmlModelUseSubWindow(1, 0);
     nmlModelUseSubWindow(2, 0);

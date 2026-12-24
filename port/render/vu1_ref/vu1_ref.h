@@ -22,7 +22,7 @@
 
 typedef struct Vu1RefKick {
     uint32_t qaddr, nqw;
-    const uint8_t* qw;          /* points into the ref's output buffer */
+    const uint8_t* qw;          /* in the data memory (good until the next run), or in the ref's output buffer */
 } Vu1RefKick;
 
 typedef struct Vu1Ref {

@@ -14,7 +14,7 @@
  *   S   = max(M973 * R, 0) ^ (2^(1008.x+1))          (repeated squaring)
  *   spec= (M977 * S) * (970.xyz * 1008.y)
  */
-#include "vu1_set2_int.h"
+#include "vu1_set2_fast.h"
 
 #include <stdio.h>
 
@@ -163,6 +163,18 @@ static void rigid_loop(Vu1Ref* r, int mode) {
         o2++;
     }
     vu_f I = r->regs.I;
+    if (set2_fast_ok(r, n, o, mode >= 2 ? 2 : 1)) {
+        uint32_t vi5 = VI(5);
+        switch (mode) {
+        case 0: set2_fast(r, FAM_RIGID, LOOP_LIT, n, o, o2, F255, 0, &vi5, &vi12); break;
+        case 1: set2_fast(r, FAM_RIGID, LOOP_SPEC, n, o, o2, I, 0, &vi5, &vi12); break;
+        case 2: set2_fast(r, FAM_RIGID, LOOP_2PASS, n, o, o2, F255, 0, &vi5, &vi12); break;
+        default: set2_fast(r, FAM_RIGID, LOOP_ENV, n, o, o2, F255, 0, &vi5, &vi12); break;
+        }
+        VI(5) = vi5;
+        o += 3 * n;
+        n = 0;
+    }
     for (uint32_t i = 0; i < n; ++i, o += 3, o2 += 3) {
         RigidV v;
         rigid_common(r, i, &v, mode);

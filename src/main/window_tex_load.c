@@ -579,6 +579,16 @@ void MainMenu(void)
     int *out;
     int index;
 
+#ifdef PORT_HOST
+    {   /* the native PC menu (port/runtime/pcmenu/pm_core.c): none of the PS2 menu's set-up or its reload */
+        extern int xsg_pm_on(void), xsg_pm_main_menu(void);
+        if (xsg_pm_on()) {
+            if (!xsg_pm_main_menu())
+                return;
+            goto mini_game;
+        }
+    }
+#endif
     endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5,
                            sRender.height << 5);
     GameLoopState.flags |= 0x04000000;
@@ -687,6 +697,9 @@ void MainMenu(void)
     MenuFontLoad(0, 0);
     WindowTexLoad(0, 0);
     if (mini_game_no != 0 && mini_game_no != 15) {
+#ifdef PORT_HOST
+    mini_game:
+#endif
         xglCullingIgnoreOff();
         nmlModelSendMenuEnd();
         GameStateRestoreCameraLight();
@@ -870,6 +883,14 @@ void UmnInterface(void)
 
 void UmnMailMain(int menuId)
 {
+#ifdef PORT_HOST
+    extern int xsg_pm_on(void);
+    extern void xsg_pm_mail(int newest);
+    if (xsg_pm_on()) {
+        xsg_pm_mail(menuId);
+        return;
+    }
+#endif
     UmnkosmosSpecialInit();
     endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5,
                              sRender.height << 5);

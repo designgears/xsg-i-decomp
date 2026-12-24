@@ -2768,7 +2768,7 @@ void MenuFile(void) {
                     const XsgMouse *m = xsg_mouse();
                     int p = -1, click;
                     if (m->active) {
-                        const int px = xsg_mouse_x(FILE_PANEL_X, 496);
+                        const int px = m->x;
                         xsg_mouse_capture();   /* a click between panels does nothing */
                         if (px >= FILE_PANEL_X && px < 496 && m->y >= FILE_PANEL_TOP &&
                             m->y < FILE_PANEL_TOP + FILE_PANEL_PITCH * FILE_PANELS_VISIBLE)
@@ -3651,6 +3651,13 @@ int MenuFileMain(int arg0)
     unsigned char *q;
     unsigned char *r;
 
+#ifdef PORT_HOST
+    {   /* the native save screen (port/runtime/pcmenu/pm_core.c) */
+        extern int xsg_pm_on(void), xsg_pm_file(int mode);
+        if (xsg_pm_on())
+            return xsg_pm_file(arg0);
+    }
+#endif
     srp = (char *)&sRender;
     endPrintDirectFrameCopy(xglPacketGetCurrent(), *(unsigned short *)(srp + 0x10) << 5, *(unsigned short *)(srp + 0x12) << 5);
     ((MfmLoopState *)GameLoopState)->flags = ((MfmLoopState *)GameLoopState)->flags | 0x04000000;

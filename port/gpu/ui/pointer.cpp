@@ -2,7 +2,6 @@
 #include <cstring>
 #include "pointer.h"
 
-#include "layout.h"
 #include "gpu_ipc.h"
 #include "../menu/cfg.h"
 
@@ -111,19 +110,6 @@ void PointerBegin() {
     g_have_settings = false;
 }
 void PointerBlock(ImVec2 a, ImVec2 b) { g_blocks.push_back({ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y))}); }
-float PointerFreeAbove(ImVec2 a, ImVec2 b, float gap) {
-    // move (a, b) up until no panel drawn so far this frame overlaps it
-    for (int pass = 0; pass < 4; ++pass) {
-        bool moved = false;
-        for (auto& bl : g_blocks)
-            if (a.x < bl.second.x && b.x > bl.first.x && a.y < bl.second.y && b.y > bl.first.y) {
-                const float dy = b.y - (bl.first.y - gap);
-                a.y -= dy, b.y -= dy, moved = true;
-            }
-        if (!moved) break;
-    }
-    return a.y;
-}
 void PointerHit(ImVec2 a, ImVec2 b, int kind, int index) { g_hits.push_back({a, b, kind, index}); }
 void PointerSettings(ImVec2 a, ImVec2 b) {
     g_have_settings = true;
@@ -161,7 +147,7 @@ bool PointerVisible() {
     return hide <= 0 || Now() - g_move_t < double(hide);
 }
 
-bool PointerEnd(ImDrawList* dl, float gx, float gy, float gw, float gh, bool rebuilt, bool blocked) {
+bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
     bool open_settings = false;
     const bool over_settings = g_inside && g_have_settings && In(g_pos, g_set_a, g_set_b);
     if (blocked) {
@@ -178,7 +164,6 @@ bool PointerEnd(ImDrawList* dl, float gx, float gy, float gw, float gh, bool reb
     if (g_inside && on)
         for (auto& h : g_hits)
             if (In(g_pos, h.a, h.b)) hit = &h;
-    (void)dl;
     // what the elements draw their hover / press state from next frame (the pointer shown, the menu closed)
     const bool live = PointerVisible() && g_inside && !blocked;
     if (live && hit) g_last_hit = *hit;
@@ -228,18 +213,9 @@ bool PointerEnd(ImDrawList* dl, float gx, float gy, float gw, float gh, bool reb
         if (Now() - last_t < 0.25) g_caption = snap_caption; else g_caption.clear();
     }
 
-    // the pointer in the game's space, per anchor
-    int32_t x[3], y;
-    if (rebuilt) {
-        LayoutBegin(gx, gy, gw, gh);
-        const int an[3] = {kLeft, kCentre, kRight};
-        for (int i = 0; i < 3; ++i) x[i] = int32_t(std::lround(Unmap(g_pos, an[i]).x * 16));
-        y = int32_t(std::lround(Unmap(g_pos, kCentre).y * 16));
-    } else {
-        const float px = gw > 0 ? (g_pos.x - gx) * 512.0f / gw : 0, py = gh > 0 ? (g_pos.y - gy) * 448.0f / gh : 0;
-        x[0] = x[1] = x[2] = int32_t(std::lround(px * 16));
-        y = int32_t(std::lround(py * 16));
-    }
+    // the pointer in the game's space
+    const int32_t x = gw > 0 ? int32_t(std::lround((g_pos.x - gx) * 512.0f / gw * 16)) : 0;
+    const int32_t y = gh > 0 ? int32_t(std::lround((g_pos.y - gy) * 448.0f / gh * 16)) : 0;
     const std::string field = xsgcfg::Get("mouse.field");
     const uint32_t active = on && g_inside && !blocked && gw > 0;
     GpuMouse* p = g_shm;
@@ -247,7 +223,7 @@ bool PointerEnd(ImDrawList* dl, float gx, float gy, float gw, float gh, bool reb
     __atomic_store_n(&p->seq, s + 1, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_RELEASE);
     p->active = active;
-    for (int i = 0; i < 3; ++i) p->x[i] = x[i];
+    p->x = x;
     p->y = y;
     p->held = g_held;
     for (int i = 0; i < 5; ++i) p->down[i] = g_down[i], p->up[i] = g_up[i];
@@ -258,7 +234,7 @@ bool PointerEnd(ImDrawList* dl, float gx, float gy, float gw, float gh, bool reb
     p->walk_radius = uint32_t(xsgcfg::GetInt("mouse.run_radius"));
     // the pointer for the native renderer's picking; a pick no frame refreshed lately is unknown
     g_game_on = active != 0;
-    g_gx = x[1] >> 4;
+    g_gx = x >> 4;
     g_gy = y >> 4;
     if (g_pick_age++ > 20) g_pick = -1;
     p->pick = g_over_ui ? 0 : g_pick;

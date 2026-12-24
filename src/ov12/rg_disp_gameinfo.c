@@ -211,8 +211,12 @@ typedef struct RgDispGameInfoOffset {
     float dx;
     float dy;
 } RgDispGameInfoOffset;
+#ifndef PORT_HOST
 #define PXC(p, x, y, i, a, s) \
     ((void (*)(RgDispGameInfo *, int, int, float, float, int))_paint_xy_color)(p, x, y, a, s, i)
+#else /* floats and ints share the i386 stack: in the function's own order, or the reticle has no size (#3) */
+#define PXC(p, x, y, i, a, s) _paint_xy_color(p, x, y, i, a, s)
+#endif
 
 void _DispInfo(RgDispGameInfo *pInfo)
 {

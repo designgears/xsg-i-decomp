@@ -388,6 +388,7 @@ void SPL_getValueXYZ(float *destination, void *state, float frame)
     cubic = &spline->coefficients[SPL_CUBIC_TERM];
     sample_count = spline->sample_count;
 
+#ifndef PORT_HOST
     easing_mode = (short)spline->first_key;
     switch (easing_mode) {
     case 0:
@@ -414,6 +415,34 @@ void SPL_getValueXYZ(float *destination, void *state, float frame)
         break;
     }
     }
+#else   /* last_key 0: 0 times the EE's 1 / 0 is 0, the first sample */
+    easing_mode = (short)spline->first_key;
+    switch (easing_mode) {
+    case 0:
+        weight = frame * xsg_ee_divf(1.0f, (float)(short)spline->last_key);
+        frame = weight * weight * samples[end];
+        break;
+    case 1: {
+        float duration = samples[end];
+        weight = 1.0f - frame * xsg_ee_divf(1.0f, (float)(short)spline->last_key);
+        frame = duration - weight * weight * duration;
+        break;
+    }
+    case 2:
+        weight = frame * xsg_ee_divf(1.0f, (float)(short)spline->last_key);
+        frame = weight * samples[end];
+        break;
+    case 3: {
+        float square = frame * frame;
+        float inverse = xsg_ee_divf(1.0f, (float)(short)spline->last_key);
+        float inverse_square = inverse * inverse;
+        frame = samples[end] *
+            (square * 3.0f * inverse_square -
+             2.0f * (square * frame * inverse_square) * inverse);
+        break;
+    }
+    }
+#endif
 
     if (frame <= samples[0]) {
         destination[0] = samples[1];

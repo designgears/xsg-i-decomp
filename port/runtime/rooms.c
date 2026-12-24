@@ -1,5 +1,5 @@
 /*
- * Test rooms: jump straight to a scene, for working on the rebuilt UI.
+ * Test rooms: jump straight to a scene, for working on the UI.
  *
  * Called once per field-loop frame from Game() (src/main/game.c, PORT_HOST).
  *
@@ -45,6 +45,7 @@ extern int MenuFileMain(int mode);
 extern void MenuShopMain(int shop);
 extern void *TMENU_create(int slot);
 extern void TMENU_addItem(void *menu, const char *text);
+extern void UmnMailMain(int newest);
 extern int CreateEvtItemGetTask(int category, int id);
 extern void Java_xeno_util_Runtime_minigameExec__I(void *thread, int *arguments);
 extern void PartyTakeAgwsOn(int id);
@@ -66,7 +67,7 @@ volatile unsigned xsg_room_frame;
    call: once walking (+ROOM_CALL_AT), open a screen the way the field loop
    does (game.c checkTalkPoint): ROOM_SAVE the save point's file menu,
    ROOM_SHOP + n shop n (1..20, the shop file's records). */
-enum { ROOM_SAVE = 1, ROOM_CHOICE = 2, ROOM_ITEM_GET = 3, ROOM_MINIGAME = 0x200, ROOM_SHOP = 0x100 };
+enum { ROOM_SAVE = 1, ROOM_CHOICE = 2, ROOM_ITEM_GET = 3, ROOM_MAIL = 4, ROOM_MINIGAME = 0x200, ROOM_SHOP = 0x100 };
 #define ROOM_CALL_AT 450
 static const struct { const char *name, *scene, *pad, *what; int give, call; } rooms[] = {
     {"battle_tutorial", "cf9001", 0, "Shion + KOS-MOS vs attack drones, tutorial pages and dialog"},
@@ -101,6 +102,11 @@ static const struct { const char *name, *scene, *pad, *what; int give, call; } r
     {"shop_sell", "cf9051", "+560:DOWN,+600:CIRCLE", "shop 1 > Sell", 1, ROOM_SHOP + 1},
     {"shop2", "cf9051", 0, "shop 2", 1, ROOM_SHOP + 2},
     {"shop3", "cf9051", 0, "shop 3", 1, ROOM_SHOP + 3},
+    {"shop6", "cf9051", 0, "shop 6: the one that will not sell while the equipment is stolen", 1, ROOM_SHOP + 6},
+    {"shop7", "cf9051", 0, "shop 7: the characters' weapons and ammo", 1, ROOM_SHOP + 7},
+    {"shop17", "cf9051", 0, "shop 17: everything for A.G.W.S., with a tuning counter", 1, ROOM_SHOP + 17},
+    {"shop20", "cf9051", 0, "shop 20: only a place to sell", 1, ROOM_SHOP + 20},
+    {"mail", "cf9051", 0, "the story opens the mail box on its newest mail", 1, ROOM_MAIL},
 };
 #define NROOMS (sizeof rooms / sizeof rooms[0])
 
@@ -170,6 +176,9 @@ static long parse_scene(const char *v)
     return strtol(v, 0, 0);
 }
 
+/* Poked by a test: go to this scene (evNNNN: 0x10000000 + N), by this entrance (-1: as the story has it). */
+volatile int xsg_room_go = -1, xsg_room_go_in = -1;
+
 /* The scene and map the game is in now (the agent reports them, agent.c). */
 char xsg_room_scene[16] = "-";
 const char *xsg_room_map;
@@ -209,6 +218,9 @@ void xsg_room_tick(int kind, unsigned event_id)
             xsg_logf("[room] vblank %u: minigame %d returned\n", xsg_frame, n);
         } else if (ri >= 0 && rooms[ri].call == ROOM_ITEM_GET) {
             xsg_logf("[room] vblank %u: item get %d\n", xsg_frame, CreateEvtItemGetTask(0, 1));
+        } else if (ri >= 0 && rooms[ri].call == ROOM_MAIL) {
+            xsg_logf("[room] vblank %u: mail\n", xsg_frame);
+            UmnMailMain(1);
         } else if (ri >= 0 && rooms[ri].call == ROOM_CHOICE) {
             void *menu = TMENU_create(-1);
             xsg_logf("[room] vblank %u: choice menu %p\n", xsg_frame, menu);
@@ -268,6 +280,18 @@ void xsg_room_tick(int kind, unsigned event_id)
             if (t2 >= 0)
                 Java_xeno_util_Runtime_jump_sub((int)t2, c && c < at ? atoi(c + 1) : -1);
         }
+    }
+
+    /* Not while a script runs that a trigger under her feet has called (script.c attrObserver, flags 0x100000 and 0x400): its
+       task would go on in the old scene's objects.  The game itself changes the scene only at the end of a script. */
+    extern char GameLoopState[];
+    if (xsg_room_go >= 0 && kind == 2 && !(*(unsigned *)(GameLoopState + 0x10) & 0x100400u)) {
+        int to = xsg_room_go;
+        xsg_room_go = -1;
+        xsg_logf("[room] vblank %u: goes to %#x by %d\n", xsg_frame, to, xsg_room_go_in);
+        if (scene_exists((unsigned)to))
+            Java_xeno_util_Runtime_jump_sub(to, xsg_room_go_in);
+        return;
     }
 
     if (started || kind != 2)

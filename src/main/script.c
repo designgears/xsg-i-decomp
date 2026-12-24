@@ -1008,6 +1008,12 @@ static int PauseSkipCheck(void)
         gs->pause_wait = 0x20;
         xglSoundEffectNormalDirect(4);
         sRender.pause = 1;
+#ifdef PORT_HOST
+        {   /* the scene's sound stands still with it (port/runtime/iop_sound.c) */
+            extern void xsg_sound_pause(int on);
+            xsg_sound_pause(1);
+        }
+#endif
         xglSleep();
         xglRenderCopyDisp2Draw();
         GamePauseDispEvent();
@@ -1016,10 +1022,9 @@ static int PauseSkipCheck(void)
         xglSleep();
         PartyTimePauseStart();
 #ifdef PORT_HOST
-        {   /* rebuilt UI: the overlay was captured from the two frames above; the wait draws nothing
-               (the picture stays frozen), so the captured text is held until it ends */
-            extern void xsg_ui_hold(int on);
-            xsg_ui_hold(1);
+        {   /* the modern UI: the wait draws nothing (the picture stays frozen), so what was on it is held until it ends */
+            extern void xsg_hud_hold(int on);
+            xsg_hud_hold(1);
         }
 #endif
         if (!(pad->half_2a & 0x10)) {
@@ -1037,8 +1042,10 @@ static int PauseSkipCheck(void)
         }
 #ifdef PORT_HOST
         {
-            extern void xsg_ui_hold(int on);
-            xsg_ui_hold(0);
+            extern void xsg_hud_hold(int on);
+            extern void xsg_sound_pause(int on);
+            xsg_hud_hold(0);
+            xsg_sound_pause(0);
         }
 #endif
         PartyTimePauseEnd();
@@ -1053,7 +1060,9 @@ static int PauseSkipCheck(void)
             xglSoundStreamStop(0);
             return 1;
         }
+#ifndef PORT_HOST
         xglSoundStreamMute();
+#endif
     }
     return 0;
 }

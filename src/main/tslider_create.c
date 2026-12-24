@@ -298,6 +298,12 @@ void *createItemGetWin(const char *text)
     int length;
 
     window = TWIN_create2(-1);
+#ifdef PORT_HOST
+    {
+        extern const void *xsg_item_window;     /* port/runtime/hud.c */
+        xsg_item_window = window;
+    }
+#endif
     length = strlen(text);
     window->kind = 2;
     window->param = length + 2;

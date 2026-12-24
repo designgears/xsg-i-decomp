@@ -1325,6 +1325,11 @@ void SeisanFadeMain(void)
     }
 }
 
+#ifdef PORT_HOST
+extern int xsg_ui_modern(void), xsg_print_quiet;
+extern void xsg_hud_result(int state, int counting, const void *gains, const void *goals, int money, int counted,
+                           const int (*box)[2], int nbox);
+#endif
 int subSeisanHissatuCheck00(unsigned char *seisan_work)
 {
     int i;
@@ -1367,6 +1372,12 @@ void subSeisanCheck(void)
 {
     switch (SeisanWork[SEISAN_WORK_STATE]) {
     case 0x20:
+#ifdef PORT_HOST
+        if (xsg_ui_modern()) {   /* its one screen has what was learned and found too */
+            SeisanWork[SEISAN_WORK_NEXT_STATE] = SEISAN_STATE_CLOSING;
+            break;
+        }
+#endif
         SeisanWork[SEISAN_WORK_NEXT_STATE] =
             subSeisanHissatuCheck00(SeisanWork);
         if (SeisanWork[SEISAN_WORK_NEXT_STATE] != 0)
@@ -1482,6 +1493,22 @@ void SeisanDisp(void)
 {
     SeisanRibbonData ribbon;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {   /* xsg-gpu's screen over the battle's last picture; these run for the loading and the count */
+        xsg_print_quiet = 1;
+        if (MenuLoadSync()) {
+            xglTaskExecute(SeisanBgTask);
+        } else {
+            MenuBgTaskMain();
+            xglTaskExecute(SeisanBgTask);
+            xglTaskExecute(SeisanTask);
+        }
+        xsg_print_quiet = 0;
+        xsg_hud_result(SeisanWork[SEISAN_WORK_STATE], SeisanCN.state != 3, SeisanResult, SeisanCN.targets, SeisanMg->money,
+                       (int)SeisanCN.countedMoney, (const int (*)[2])SeisanItemBox, SeisanMg->itemCount);
+        return;
+    }
+#endif
     ribbon = D_004C7350;
     endPrintDirectRibbon(&ribbon);
     endPrintExtFunc(0, 100, 0);

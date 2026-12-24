@@ -1,0 +1,85 @@
+# The native PC menu
+
+With `[display] ui = modern` (the default) the PS2's menus are not run. Where the game would open one (the camp menu, a
+shop, a save point, the title's Continue, the story's mail box) it stays in a small loop of the port's, publishes what
+the menu needs to know, and carries out the commands that the renderer process `xsg-gpu` sends back. `xsg-gpu` owns
+everything a player sees and presses: layout, navigation, drawing, mouse. The rules and the data stay the game's: every
+command is checked and done by the game's own functions, and every "what would this change" is asked of them too.
+
+`[display] ui = original` runs the PS2's menus as they were.
+
+| where | what |
+|---|---|
+| `port/runtime/pcmenu/pm.h` | the contract: commands, replies, screens, text |
+| `port/runtime/pcmenu/pm_shared.h` | the block of memory both processes map, and the list of pages |
+| `port/runtime/pcmenu/pm_core.c` | the loop that stands where a PS2 menu ran; autosaves and the quicksave keys in the field |
+| `port/runtime/pcmenu/pm_<page>.{h,c}` | one page: its snapshot, its commands, and the game functions behind them |
+| `port/gpu/pcui/ui.{h,cpp}` | colours, type, shapes, motion, input, lists and buttons |
+| `port/gpu/pcui/link.{h,cpp}` | the snapshot `S()`, commands `Send`, previews `Ask` |
+| `port/gpu/pcui/pcui.cpp`, `app.h` | the frame around the pages, questions, and pieces that pages share |
+| `port/gpu/pcui/page_*.cpp` | the pages |
+| `port/gpu/pcui/art.cpp`, `sr.cpp` | the portraits off the player's disc, drawn four times as large |
+
+Settings, bindings and quitting: MENU.md.
+
+## One command
+
+1. A page calls `Send(cmd, done)`. The command goes into a ring of 32 in shared memory.
+2. The game runs it at its next vblank. The page's own rule functions answer `PM_OK`, `PM_DENIED` with a sentence for the
+   player, or `PM_BAD` (a bug in the UI; logged).
+3. If it changed anything the game publishes its snapshot again, and only then marks the command as answered: whoever sees the
+   answer sees the new state.
+4. `done` is called with the reply. A denial shows as a message by itself.
+
+Each page of the snapshot has a counter that is odd while the game writes it, so the UI never reads a half-written page and
+the game never waits for the UI. While a menu is open the game publishes again only after a command; the play time is the one
+thing that changes by itself. Taking the whole snapshot when the menu opens is about 4 ms.
+
+The two processes are 32 and 64 bit: the shared structures hold only `int32_t`, `uint32_t`, `char` arrays and structures of
+them.
+
+## Writing a page
+
+- Coordinates are units: the window is always 1080 high, 1440 wide at 4:3, 1920 at 16:9, 2580 at 3440 x 1440. Pages get a
+  column of at most 1800. Look at all three.
+- One look for the focus: `Slab(r, kFocus)`, with `InkOf` for the text on it. What is current while the focus is elsewhere is
+  `kCurrent`.
+- **One press does one thing.** `Hit(kOk)` is true for the whole frame. Where OK moves the focus into something drawn later that
+  takes OK as well, call `Eat()`, or the same press also activates its first row. The `Ask...` questions do it themselves.
+- Things that spend or cannot be undone ask first. What would change is shown before it is done (`Ask`, `StatRow`, a bar's ghost).
+- `Hint(button, "Verb")` for every action: the line at the foot is also what a mouse clicks.
+- Give `Text` a width and `Para` a number of lines: the game's names are of any length.
+- `Describe` for the game's descriptions: their first line ("One enemy/Near/Slash") becomes tags.
+- Words: the terms PC players and the game itself use (Equip, Unequip, V-Sync, Render resolution), short, no jargon of the port's.
+
+## Motion
+
+- Input never waits for it, and the focus is where the press put it in the same frame. What moves is what it left behind
+  (`Slab`: a trail, a light that runs along it, a flash on OK), or a frame without text of its own (`Frame`).
+- `ListRun` lets its rows come in one after the other; `In(key, seconds, delay)` does it for anything else, `Again(key)` once
+  more. Bars fill as they come up, figures run to their new value (`Ease`).
+- A value does not move when its row gets the focus: what the focus adds stands around it.
+- `[display] ui_motion = 0` ends all of it: `In` is 1, `Ease` is at its target. Anything that swings by itself (`std::sin(ui.t)`)
+  asks `ui.motion`.
+
+A new page of the game's: a header and a source `pm_x`, a line in `PM_PAGES` (pm_shared.h), a page number in `pm.h`; then
+`page_x.cpp`, declared in `app.h` and listed in `kPageDef` (pcui.cpp).
+
+## The portraits
+
+The menu's texture page (`endou\menu01.xtx`) is sent to `xsg-gpu` once per run. A worker thread enlarges the 17 pictures with a
+small network (`port/assets/sr`, Real-ESRGAN's animevideov3, BSD-3-Clause; `sr.cpp` runs it on the CPU) and keeps the results in
+`%LOCALAPPDATA%\xsg\cache` (Linux: `~/.cache/xsg`), so it does this once per PC. Until a picture is ready its place shows an icon. No
+picture of the game's is in the repository or in a package.
+
+## Tests
+
+`port/tools/agent/wingame.py` runs the real game without a window and drives it. `g.pm(op, args...)` sends a command past the UI,
+`g.ui("down", "ok", "mouse=960/540", "click")` presses the UI's own buttons, `g.shot(path)` takes the finished picture.
+
+| test | what |
+|---|---|
+| `tests/test_pm_<page>.py` | each command of a page against the game's memory: what it does, and every refusal |
+| `tests/test_ui_flows.py` | the menu played with its buttons and the mouse; where something asks first or opens a list, that the first press changed nothing |
+
+Each has `ROOM`, the test room it needs (rooms.c), and `test(g)`.

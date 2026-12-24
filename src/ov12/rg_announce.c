@@ -518,6 +518,12 @@ static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time);
 static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage);
 static void _paint_flush(RgAnnounce *pAnn);
 
+#ifdef PORT_HOST
+extern int xsg_ui_modern(void);
+extern void xsg_rg_say(int kind), xsg_rg_table(int which, int n, const unsigned int *time, const float *damage);
+static int xsgSaid;     /* RgAnnounceDispInit's kind */
+#endif
+
 void RgAnnounceDisp(RgAnnounce *pAnn)
 {
   int tick;
@@ -538,6 +544,17 @@ void RgAnnounceDisp(RgAnnounce *pAnn)
   {
     assert_prog(D_00A57BB0, D_00A57BC0, 0x9A);
   }
+#ifdef PORT_HOST
+  if (xsg_ui_modern())
+  {
+    xsg_rg_say(pAnn->drawFunc != 0 ? xsgSaid : -1);
+    if (pAnn->stageClearActive != 0)
+      xsg_rg_table(1, 1, (const unsigned int *) &pAnn->stageClearTime, &pAnn->stageClearDamage);
+    if (pAnn->gameClearActive != 0)
+      xsg_rg_table(2, pAnn->m_uStage, pAnn->m_auTotalTime, pAnn->m_afTotalDamage);
+    return;
+  }
+#endif
   if (pAnn->drawFunc != 0)
   {
     pAnn->drawFunc(pAnn);
@@ -856,6 +873,9 @@ void RgAnnounceDispInit(RgAnnounce *pAnn, int kind)
     if (pAnn == 0) {
         assert_prog(D_00A57BB0, D_00A57BC0, 466);
     }
+#ifdef PORT_HOST
+    xsgSaid = kind;
+#endif
     if ((unsigned int) kind < RG_ANNOUNCE_DRAW_KIND_COUNT) {
         pAnn->timer = RG_ANNOUNCE_TIMER_INFINITE;
         pAnn->drawFunc = s_apFuncs[kind];

@@ -2700,7 +2700,9 @@ void Game(void)
 #ifdef PORT_HOST
         {   /* test rooms (port/runtime/rooms.c): debug.jump, debug.scene_list */
             extern void xsg_room_tick(int kind, unsigned event_id);
+            extern void xsg_pm_field_tick(void);   /* autosaves and quicksaves (pcmenu/pm_core.c) */
             xsg_room_tick(gameLoopCG.kind, gameLoopCG.current_event_id);
+            xsg_pm_field_tick();
         }
 #endif
         SCRIPT_sceneChangeTimeDec();

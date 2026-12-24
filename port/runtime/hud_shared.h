@@ -1,0 +1,383 @@
+/*
+ * What the player sees outside the menus, as data: text windows and choices, the battle HUD, the battle's
+ * results, the field radar, the title, pause.  The game (hud.c) publishes it at XSG_GPU_HUD_OFF while the
+ * modern UI is on, and xsg-gpu draws it (port/gpu/ui/).
+ *
+ * Each part has its own seqlock (odd while the game writes) and the vblank it was written at: a part that is
+ * not republished for a few vblanks is off the screen.  Only 32-bit fields and char arrays: the same layout
+ * in an i386 and an x86-64 process.  Texts are UTF-8, converted by pm_text() (pcmenu/pm_common.h); a button in
+ * one is a PM_GLYPH_* character.
+ *
+ * What the player is not meant to know yet is not in here either: an enemy's HP is -1 until the party can see it.
+ */
+#ifndef XSG_HUD_SHARED_H
+#define XSG_HUD_SHARED_H
+
+#include <stdint.h>
+
+#define HUD_NAME 40
+#define HUD_LINE 192
+
+typedef struct {
+    volatile uint32_t seq;
+    volatile uint32_t frame;        /* the vblank of the last publish (0: never) */
+} HudHead;
+
+/* ---- text windows (twsys: TWIN, TMENU) -------------------------------------------------------------- */
+enum { HUD_WIN_NONE = 0, HUD_WIN_TALK, HUD_WIN_ITEM /* "Obtained ..." */, HUD_WIN_CAPTION /* a cutscene's subtitle */ };
+#define HUD_WINS 4
+typedef struct {
+    int32_t kind;
+    int32_t x, y, w, h;             /* where the PS2 had it, in its 512 x 448 */
+    int32_t wait;                   /* waits for the confirm button */
+    int32_t framed;                 /* a caption with a box around it */
+    int32_t n;
+    char name[HUD_NAME];            /* who speaks, "" nobody */
+    char line[3][HUD_LINE];         /* as far as they are typed out */
+} HudWin;
+#define HUD_CHOICES 16
+typedef struct {
+    int32_t on, id;                 /* id: a new value is a new choice */
+    int32_t x, y, w, h;
+    int32_t n, sel;
+    int32_t nquery;
+    char query[3][HUD_LINE];
+    char item[HUD_CHOICES][96];
+} HudChoice;
+typedef struct {
+    HudHead h;
+    HudWin win[HUD_WINS];
+    HudChoice choice;
+    int32_t log, autos;             /* count the presses of L1 (what was said) and R1 (go on by itself) while somebody talks */
+} HudText;
+
+/* ---- battle ------------------------------------------------------------------------------------------ */
+#define HUD_STATS 6
+typedef struct {
+    int32_t good;                   /* 1 helps, 0 hurts */
+    int32_t kind;                   /* HUD_ST_* */
+    char name[24];
+} HudStat;
+enum { HUD_ST_OTHER = 0, HUD_ST_STOP, HUD_ST_SLOW, HUD_ST_POISON, HUD_ST_DOWN, HUD_ST_SEAL, HUD_ST_CONFUSED, HUD_ST_SLEEP,
+       HUD_ST_CURSE, HUD_ST_UP, HUD_ST_FAST, HUD_ST_AP, HUD_ST_GUARD, HUD_ST_REVIVE, HUD_ST_DOUBLE };
+
+#define HUD_PARTY 4
+#define HUD_ENEMIES 8
+enum { HUD_KIND_BIO = 0, HUD_KIND_GNOSIS, HUD_KIND_MECH };
+typedef struct {
+    int32_t key;                    /* 0: none.  One value per unit for the whole battle */
+    int32_t enemy, id;              /* id: the party member (1..12), whose A.G.W.S. it is too; an enemy's number */
+    int32_t kind;                   /* an enemy's HUD_KIND_* */
+    int32_t agws;                   /* a member in the A.G.W.S. */
+    int32_t dead;
+    int32_t gx, gy;                 /* the place on the field, -1000..1000 across and into the own side (0 the front) */
+    int32_t speed;                  /* 1 faster, -1 slower, 0 as usual (the radar's colours) */
+    int32_t hp, hp_max;             /* -1: not known */
+    int32_t ep, ep_max;
+    int32_t ap;                     /* 0..6 */
+    int32_t boost, boost_max;       /* boosts to spend, and how many it can keep */
+    int32_t gauge;                  /* per mille of the next one */
+    int32_t low;                    /* HP in the red, by the game's own rule */
+    int32_t can_boost;              /* could take the next turn with one */
+    int32_t nstat;
+    HudStat stat[HUD_STATS];
+    char name[HUD_NAME];
+} HudUnit;
+
+/* The event slot: what this turn has going for it */
+enum { HUD_SLOT_NONE = 0, HUD_SLOT_CRITICAL, HUD_SLOT_BOOST, HUD_SLOT_POINTS };
+
+typedef struct {
+    int32_t key;
+    int32_t boosted;                /* the turn was taken with a boost */
+} HudTurn;
+#define HUD_TURNS 7
+
+typedef struct {
+    int32_t glyph;                  /* PM_GLYPH_*: its button */
+    int32_t can;
+    int32_t kind;                   /* 0 an attack, 1 one with Ether, 2 the menu / ending the turn */
+    int32_t out_of_reach;           /* the target cannot be reached with it */
+    int32_t ammo, ep, ap;           /* -1: does not apply */
+    char name[HUD_NAME];
+    char reach[12], type[12], element[12];   /* "Near", "Slash", "Fire"; "" none */
+} HudMove;
+#define HUD_MOVES 4
+/* A tech, and what is still to press for it */
+typedef struct {
+    int32_t n, glyph[3];
+    int32_t ap;                     /* for all of it */
+    char name[HUD_NAME];
+} HudCombo;
+#define HUD_COMBOS 6
+
+enum { HUD_CMD_ETHER = 0, HUD_CMD_ITEM, HUD_CMD_MOVE, HUD_CMD_BOARD, HUD_CMD_LEAVE, HUD_CMD_GUARD, HUD_CMD_DOUBLE };
+
+#define HUD_LIST 40
+typedef struct {
+    int32_t can, count;             /* the EP it costs, or how many there are */
+    char name[HUD_NAME];
+} HudEntry;
+
+/* A number over somebody */
+enum { HUD_NUM_MISS = 0, HUD_NUM_DAMAGE, HUD_NUM_HEAL, HUD_NUM_EP };
+enum { HUD_TAG_NONE = 0, HUD_TAG_CRITICAL, HUD_TAG_BLOCK, HUD_TAG_STATUS, HUD_TAG_REVERSE, HUD_TAG_WEAK };
+typedef struct {
+    int32_t key;                    /* 0: none; one value per number */
+    int32_t x, y;                   /* its place in the picture, 512 x 448, x16 */
+    int32_t value, kind, tag;
+    int32_t left;                   /* vblanks of its 30 */
+} HudNumber;
+#define HUD_NUMBERS 12
+
+typedef struct {
+    HudHead h;
+    int32_t battle;                 /* counts battles */
+    HudUnit party[HUD_PARTY];
+    HudUnit enemy[HUD_ENEMIES];
+    int32_t nturn;                  /* turn[0] acts now */
+    HudTurn turn[HUD_TURNS];
+    int32_t slot, slot_mult;        /* this turn's; the points' multiplier.  Slots follow in their order, a turn each */
+    int32_t bonus;                  /* what the slot has just paid out: 0 nothing, 1 critical, 2.. the points' multiplier */
+
+    int32_t aim;                    /* the unit under the target cursor (a key), 0 none */
+    int32_t aim_can;                /* it can be reached */
+    int32_t aim_x, aim_y;           /* the cursor in the picture, x16 */
+    int32_t aim_seen;               /* ... which shows it */
+    int32_t boosting;               /* the boost button is held: party[] are chosen with square, triangle, circle */
+
+    int32_t moves;                  /* how many; -1: no attack is being chosen */
+    int32_t details;                /* names and costs too */
+    int32_t npressed;
+    int32_t pressed[3];             /* the combination so far, PM_GLYPH_* */
+    HudMove move[HUD_MOVES];
+    int32_t ncombo;
+    HudCombo combo[HUD_COMBOS];
+
+    int32_t menu;                   /* the battle menu is open: menu_sel among five */
+    int32_t menu_sel;
+    struct { int32_t label, can; } menu_row[5];
+
+    int32_t list;                   /* 1 Ether, 2 items, 0 none open */
+    int32_t list_n, list_sel, list_cols;
+    HudEntry entry[HUD_LIST];
+    char help[HUD_LINE];            /* the chosen one's */
+
+    HudNumber number[HUD_NUMBERS];
+} HudBattle;
+
+/* The battle's messages: a technique's name, a line of the tutorial, the analysis of an enemy */
+typedef struct {
+    HudHead h;
+    int32_t kind;                   /* 1 a short notice, 2 pages, 3 an analysis */
+    int32_t typed;                  /* pages: how many characters of `text` show, -1 all of them */
+    int32_t wait;                   /* pages: the page is typed out */
+    int32_t page;                   /* counts notices and pages: a new value is a new one */
+    int32_t style;                  /* a notice's: 0 plain, 1 title says it, 2 a heading of the tutorial */
+    char title[64];                 /* what it is about (battle_text.c), "" nothing; an analysis: the enemy */
+    char note[HUD_NAME];            /* ... and what stands beside it: "2 AP", "Ether, Fire" */
+    char text[512];
+    int32_t hp, hp_max, tpts, epts, spts, exp, money;   /* an analysis */
+    char weak[32], drop[HUD_NAME], steal[HUD_NAME];
+} HudMessage;
+
+/* ---- the battle's results ---------------------------------------------------------------------------- */
+typedef struct {
+    int32_t id;                     /* the party member, 0 none */
+    int32_t level, level_up;        /* as counted so far; how many the battle gives */
+    int32_t hp, hp_up, ep, ep_up;
+    int32_t exp, exp_gain, next;    /* next: still to go */
+    int32_t next_of;                /* ... of this many in the whole level, 0 at the last one */
+    int32_t pts[3], pts_gain[3];    /* T.Pts, E.Pts, S.Pts */
+    int32_t nlearned;
+    char learned[6][HUD_NAME];
+    char name[HUD_NAME];
+} HudGain;
+typedef struct {
+    HudHead h;
+    int32_t shown;                  /* counts results */
+    int32_t counting;               /* 1 while the numbers run */
+    int32_t closing;
+    int32_t money, money_gain;
+    int32_t seconds;
+    HudGain gain[3];
+    int32_t nitem;
+    struct { int32_t packed, n; char name[HUD_NAME]; } item[8];
+} HudResult;
+
+/* ---- the field's radar ------------------------------------------------------------------------------- */
+#define HUD_BLIPS 48
+enum { HUD_BLIP_PERSON = 0, HUD_BLIP_ENEMY, HUD_BLIP_BOSS };
+typedef struct {
+    HudHead h;
+    int32_t alpha;                  /* 0..128 */
+    int32_t angle;                  /* the player's heading, milliradians, 0 down the screen's z */
+    int32_t alert;                  /* an enemy has noticed her (also with no radar: alpha 0) */
+    int32_t n;
+    struct { int32_t kind, x, y, angle; } blip[HUD_BLIPS];   /* -1000..1000 of the radar's half width */
+} HudRadar;
+
+/* ---- whole screens ----------------------------------------------------------------------------------- */
+enum { HUD_TITLE_NEW = 0, HUD_TITLE_CONTINUE, HUD_TITLE_SETTINGS, HUD_TITLE_QUIT, HUD_TITLE_ROWS };
+enum { HUD_OVER_LOAD = 0, HUD_OVER_TITLE, HUD_OVER_ROWS };
+typedef struct {
+    HudHead h;
+    int32_t sel;
+    int32_t fade;                   /* 128 black .. 0 */
+    int32_t have_save;
+    int32_t over;                   /* 1: not the title but the end of a lost game (HUD_OVER_*) */
+} HudTitle;
+typedef struct {
+    HudHead h;
+    int32_t scene;                  /* 1 a cutscene or a movie: it can be skipped */
+} HudPause;
+
+/* Text the game prints by itself, over its own pictures (the card game, the casino, the disc change): runs in the order
+   printed */
+#define HUD_RUNS 320
+#define HUD_RUN_POOL 12288
+typedef struct {
+    int32_t x, y;                   /* 512 x 448 */
+    int32_t w;                      /* how wide the game's font set the whole string, 0 not known */
+    int32_t wrap, line;             /* lines break at this width, 0 they do not; how far they are apart */
+    int32_t more;                   /* goes on where the run before it ended */
+    uint32_t rgb;                   /* R | G << 8 | B << 16 */
+    int32_t at;                     /* its text in the pool */
+} HudRun;
+typedef struct {
+    HudHead h;
+    int32_t n, used;
+    HudRun run[HUD_RUNS];
+    char pool[HUD_RUN_POOL];
+} HudPrint;
+
+/* ---- the A.G.W.S. Battle (ov12; hud_agws.c, port/gpu/ui/agws.cpp) --------------------------------------- */
+enum { HUD_RG_TITLE = 1, HUD_RG_CONTROLS, HUD_RG_CHOOSE /* the A.G.W.S. */, HUD_RG_ARM /* its weapons */, HUD_RG_FIGHT };
+/* The title's rows, as far as they are there */
+enum { HUD_RG_ROW_FIGHT = 0, HUD_RG_ROW_HARD, HUD_RG_ROW_TWO, HUD_RG_ROW_CONTROLS, HUD_RG_ROW_LEAVE, HUD_RG_ROWS };
+enum { HUD_RG_PAUSE_RESUME = 0, HUD_RG_PAUSE_SETTINGS, HUD_RG_PAUSE_LEAVE, HUD_RG_PAUSE_ROWS };
+/* What is said over the fight (rg_announce.c's own order) */
+enum { HUD_RG_SAY_NONE = 0, HUD_RG_SAY_ROUND1, HUD_RG_SAY_ROUND2, HUD_RG_SAY_ROUND3, HUD_RG_SAY_READY, HUD_RG_SAY_FIGHT, HUD_RG_SAY_WON,
+       HUD_RG_SAY_LOST, HUD_RG_SAY_DRAW, HUD_RG_SAY_OVER, HUD_RG_SAY_TIME, HUD_RG_SAY_STAGE, HUD_RG_SAY_ALL, HUD_RG_SAY_WON_LOST,
+       HUD_RG_SAY_LOST_WON };
+enum { HUD_ARM_NONE = 0 /* bare hands */, HUD_ARM_GUN, HUD_ARM_BEAM, HUD_ARM_BLADE, HUD_ARM_SHIELD };
+#define HUD_RG_FRAMES 6
+#define HUD_RG_ARMS 48
+typedef struct {
+    int32_t have, id;               /* id: 17..32, the machine it is in the story */
+    int32_t armor, speed, boost, turn;   /* points, km/h, km/h, degrees a second */
+    int32_t fuel;                   /* what the booster holds, tenths of a second */
+    int32_t weight;                 /* without weapons; the speeds above are for this, and fall as it grows */
+    char name[24];
+} HudRgFrame;
+typedef struct {
+    int32_t kind;                   /* HUD_ARM_* */
+    int32_t clash;                  /* the slots whose weapon is in its way, bit n = slot n */
+    int32_t damage, rounds;         /* tenths of a point; -1: does not apply */
+    int32_t steady;                 /* the damage is that of a whole second: a beam, a flame */
+    int32_t weight;
+    char model[12], name[32];
+} HudRgArm;
+typedef struct {
+    int32_t armor, armor_max;       /* tenths of a point */
+    int32_t wins, won;              /* rounds; won: the last one, just now */
+    char name[24];
+} HudRgSide;
+typedef struct {
+    int32_t have;
+    int32_t left, full;             /* per mille of the magazine, rounds it holds (-1: energy, shown in percent) */
+    int32_t aimed, ready;           /* locked on the target; can fire now */
+    char model[12];
+} HudRgGun;
+/* Whose side of the picture it is: the fight's own display, one for each player */
+typedef struct {
+    int32_t speed;                  /* km/h */
+    int32_t fuel;                   /* the booster, per mille */
+    HudRgGun gun[3];                /* left, right, both hands */
+    int32_t seen, x, y;             /* the target's place in the picture, x16; seen: 0 behind something, 1 in sight */
+    int32_t behind;                 /* it is behind the camera */
+    int32_t near;                   /* per mille: 1000 next to it, 0 far away */
+    int32_t dazed;                  /* the sights are disturbed */
+} HudRgView;
+typedef struct {
+    HudHead h;
+    int32_t screen;                 /* HUD_RG_* */
+    int32_t sel;                    /* the row, the machine or the weapon chosen */
+    int32_t fade;                   /* per mille, 1000: all there */
+    int32_t rows;                   /* the title's, bit HUD_RG_ROW_* */
+    int32_t player, players;        /* whose choice it is, 0 or 1; how many play */
+    HudRgFrame frame[HUD_RG_FRAMES];
+    int32_t mine;                   /* HUD_RG_ARM: the machine */
+    int32_t slot;                   /* 0 left, 1 right, 2 both hands */
+    int32_t ask;                    /* the weapons are chosen: start? */
+    int32_t narm;
+    HudRgArm arm[HUD_RG_ARMS];      /* what the slot can take */
+    HudRgArm worn[3];
+    int32_t two_sticks;             /* the PS2's controls */
+    /* the fight */
+    int32_t time;                   /* hundredths of a second */
+    int32_t stage, hard;
+    HudRgSide side[2];
+    HudRgView view[2];
+    int32_t say, say_at;            /* HUD_RG_SAY_*; counts what was said */
+    int32_t table;                  /* the times and damages below: 1 this opponent's, 2 all of them */
+    int32_t ntable, table_time[4], table_damage[4];
+    int32_t paused, pause_sel;
+} HudRg;
+
+/* ---- written by xsg-gpu ------------------------------------------------------------------------------- */
+/* What the keys and the mouse do in the A.G.W.S. Battle (xsg_input.cpp); a gamepad does it with the pad's buttons */
+enum { HUD_DO_TURN_LEFT = 1, HUD_DO_TURN_RIGHT = 2, HUD_DO_LEFT = 4, HUD_DO_RIGHT = 8, HUD_DO_BOTH = 16, HUD_DO_BOOST = 32, HUD_DO_JUMP = 64,
+       HUD_DO_BRAKE = 128, HUD_DO_THROW = 256 };
+typedef struct {
+    volatile uint32_t doing;        /* HUD_DO_*, held now */
+    volatile int32_t turned;        /* how far the mouse has moved to the right, sum, milliradians */
+    volatile uint32_t pads;         /* gamepads connected */
+    volatile uint32_t pad2;         /* the second player's: 1 there is one */
+    volatile uint32_t buttons2;     /* ... its SCE_PAD mask */
+    volatile uint32_t stick2[4];    /* ... rx, ry, lx, ly as in GpuPad */
+} HudBack;
+
+/* ---- the buttons in a minigame's own pictures (hud_marks.c, port/gpu/ui/marks.cpp) ----
+   Places are in the 4:3 picture, 1440 x 1080. */
+enum { HUD_MARK_KEY = 1,            /* a button where the picture has one: its ground is covered */
+       HUD_MARK_TEXT,               /* a sentence of the picture that names a button, written anew */
+       HUD_MARK_PANEL,              /* a panel of the port's, with a title */
+       HUD_MARK_LINE,               /* ... a line on it: the keys, a tab, what they do from x + h on */
+       HUD_MARK_FOOT };             /* what a button does now: beside the picture, or along its lower edge */
+enum { HUD_GROW_NONE, HUD_GROW_LEFT, HUD_GROW_RIGHT };
+#define HUD_MARKS 20
+typedef struct {
+    int16_t x, y, w, h;
+    uint8_t kind, grow, ground;     /* grow: a KEY may take room to that side; ground: how much a TEXT covers, 0..255; a KEY's grey, 0 dark green */
+    uint8_t pad;
+    uint32_t mask;                  /* a click on it presses these (SCE_PAD), 0: it is only told */
+    uint32_t glyph;                 /* PM_GLYPH_* of a KEY */
+    char text[140];
+} HudMark;
+typedef struct {
+    HudHead h;
+    int32_t n, light;               /* light: the picture's brightness, 0..1000 */
+    int32_t players;                /* 2: a gamepad is the second player's (HudBack) */
+    int32_t wide;                   /* the scene fills the window: the FOOT in the middle of its lower edge */
+    HudMark m[HUD_MARKS];
+} HudMarks;
+
+typedef struct {
+    volatile uint32_t fade;         /* the game's screen fade now: R G B, alpha << 24 (0x80 full); the UI fades with the picture */
+    volatile uint32_t fade_frame;   /* the vblank it was written at (stale: no fade) */
+    volatile uint32_t frame;        /* the game's vblank, written with every frame's text */
+    HudText text;
+    HudBattle battle;
+    HudMessage message;
+    HudResult result;
+    HudRadar radar;
+    HudTitle title;
+    HudPause pause;
+    HudPrint print;
+    HudRg rg;
+    HudBack back;
+    HudMarks marks;
+} HudShared;
+
+#endif

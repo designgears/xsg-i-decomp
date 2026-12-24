@@ -7,6 +7,7 @@
 #include "shared.h"
 #include "card_play_sound1.h"
 #ifdef PORT_HOST
+#include "port/runtime/xsg_marks.h"
 #include "port/runtime/xsg_mouse.h"
 #endif
 
@@ -817,6 +818,16 @@ s32 NewCMPGameModeExit(int arg0, void *arg1)
     if (arg0 != 0) {
         flags = *(unsigned short *)((char *)arg1 + 0x5ADE);
     }
+#ifdef PORT_HOST
+    if (arg0 == 0) {    /* the mouse (port/docs/MOUSE.md): the menu's rows and those of its options, as drawn below */
+        short *item = (short *)((char *)arg1 + 0x5AE4), *option = (short *)((char *)arg1 + 0x5AE6);
+
+        if (*option < 0)
+            *item = xsg_mouse_grid_pick(171, 131, 171, 37, 1, 0, 4, 4, *item);
+        else
+            *option = xsg_mouse_grid_pick(344, 148, 168, 37, 1, 0, 4, 4, *option);
+    }
+#endif
     xglFontDebugPrintf(0x18, 0xA, "Build:Nov 24 2002 11:02:50");
     zero = 0.0f;
     position[1] = zero;
@@ -1442,6 +1453,86 @@ static inline void CardLoadBattleWindows(void) {
     CardFread(0x01937800, D_00A4C618);
 }
 
+#ifdef PORT_HOST
+/* The buttons in the pictures (hud_marks.c): the two deck windows, models[2] and [3], the help's pages and index, and
+   the tutorial's pages. */
+extern int tutopage;
+static void xsgCardMarks(CardGameWork *work)
+{
+    const int deck = work->models[2].visible, make = work->models[3].visible;
+
+    xsg_marks_begin(work->fadeOutColor[3] / 128.0f);
+    if (work->helpState) {
+        const int index = work->helpState & 0xF0;
+
+        if (index) {
+            xsg_mark_key(22, 965, 66, 63, 0x20, HUD_GROW_NONE);
+            xsg_mark_key(197, 965, 66, 63, 0x40, HUD_GROW_NONE);
+            xsg_mark_key(371, 965, 118, 60, 0x100, HUD_GROW_NONE);
+        } else {
+            xsg_mark_key(740, 885, 110, 50, 4, HUD_GROW_NONE);
+            xsg_mark_key(1271, 885, 110, 50, 8, HUD_GROW_NONE);
+            xsg_mark_key(744, 965, 65, 63, 0x80, HUD_GROW_NONE);
+            xsg_mark_key(919, 965, 65, 63, 0x40, HUD_GROW_NONE);
+            xsg_mark_key(1097, 966, 116, 60, 0x100, HUD_GROW_NONE);
+            if (work->helpTopic == 1) {             /* a picture of the PS2's pad on the disc */
+                xsg_mark_line(30, 160, 640, 170, XSG_K_DPAD "\tMove the cursor.");
+                xsg_mark_line(30, 230, 640, 170, XSG_K_CIRCLE "\tSelect, pick a card up, put it down, use its power.");
+                xsg_mark_line(30, 300, 640, 170, XSG_K_CROSS "\tCancel.");
+                xsg_mark_line(30, 370, 640, 170, XSG_K_TRIANGLE "\tThe details of the card under the cursor.");
+                xsg_mark_line(30, 440, 640, 170, XSG_K_SQUARE "\tEnd the phase.");
+                xsg_mark_line(30, 510, 640, 170, XSG_K_START "\tOpen the menu.");
+                xsg_mark_line(30, 580, 640, 170, XSG_K_SELECT "\tThis help.");
+            }
+        }
+    } else if (work->fase == 12) {
+        if (work->faseStep >= 2) {
+            xsg_mark_key(682, 980, 114, 56, 4, HUD_GROW_NONE);
+            xsg_mark_key(868, 978, 90, 58, 0x800, HUD_GROW_NONE);
+            xsg_mark_key(1230, 980, 114, 56, 8, HUD_GROW_NONE);
+            if (tutopage == 1)
+                xsg_mark_text(150, 690, 1140, 100, 235, "Press " XSG_K_SELECT " at any point during the game to receive help "
+                              "and read the manual on that particular point.");
+            else if (tutopage == 12 || tutopage == 13)
+                xsg_mark_text(44, 128, 1320, 94, 255, "You can view the details on each card at any time by moving the "
+                              "cursor over a card and pressing " XSG_K_TRIANGLE ".");
+            else if (tutopage == 20)
+                xsg_mark_text(44, 826, 1300, 126, 255, "Your opponent has played a battle card. Some cards, like the one here, "
+                              "can be played in multiple quantities. You can view each card's unique features by pressing "
+                              XSG_K_TRIANGLE " during the game.");
+        }
+    } else if (deck || make) {
+        xsg_mark_key(596, 62, 115, 45, 0x100, HUD_GROW_NONE);
+        xsg_mark_key(596, 121, 115, 44, 0x800, HUD_GROW_NONE);
+        xsg_mark_key(596, 438, 55, 46, 0x10, HUD_GROW_NONE);
+        if (make) {
+            xsg_mark_key(585, 180, 30, 57, 4, HUD_GROW_RIGHT);
+            xsg_mark_key(827, 180, 30, 57, 8, HUD_GROW_LEFT);
+            xsg_mark_key(585, 246, 30, 57, 1, HUD_GROW_RIGHT);
+            xsg_mark_key(827, 246, 30, 57, 2, HUD_GROW_LEFT);
+            xsg_mark_key(693, 314, 55, 47, 0x20, HUD_GROW_NONE);
+            xsg_mark_key(693, 374, 55, 47, 0x40, HUD_GROW_NONE);
+            xsg_mark_key(596, 497, 55, 46, 0x80, HUD_GROW_NONE);
+        }
+    } else if (work->fase == 6 || (work->fase == 9 && work->faseStep == 4) ||
+               ((work->fase == 10 || work->fase == 11) && work->faseStep == 6)) {   /* a match: the table names none */
+        if (work->fase == 9)
+            xsg_marks_two();
+        if (work->command.flowRequest == 6) {
+            xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+            xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+        } else {
+            xsg_mark_foot(XSG_K_TRIANGLE " Hold: details", 0);
+            xsg_mark_foot(XSG_K_SQUARE " End phase", 0x80);
+            xsg_mark_foot(XSG_K_L2 " Turn table", 0x1);
+            xsg_mark_foot(XSG_K_SELECT " Help", 0x100);
+            xsg_mark_foot(XSG_K_START " Menu", 0x800);
+        }
+    }
+    xsg_marks_end();
+}
+#endif
+
 s32 CardMainProc(CardGameWork *work) {
     float matrix[4][4];
     float placement[4][4];
@@ -1451,6 +1542,10 @@ s32 CardMainProc(CardGameWork *work) {
     int win;
     float pulse;
 
+#ifdef PORT_HOST
+    if (xsg_pm_title_asked())       /* "Quit to title": the field takes it from there */
+        return 0;
+#endif
     work->command.input[0].held = PadData[0].prefix.half_28;
     work->command.input[0].pressed = PadData[0].prefix.half_2a;
     work->command.input[0].directions = PadData[0].directions;
@@ -1466,6 +1561,12 @@ s32 CardMainProc(CardGameWork *work) {
         work->command.input[1].repeat = PadData[1].prefix.half_2a;
     }
 
+#ifdef PORT_HOST
+    /* the help is SELECT's; on a gamepad that button opens the system screen, so the left stick's click has it too */
+    for (i = 0; i < 2; i++)
+        if (work->command.input[i].pressed & 0x200)
+            work->command.input[i].pressed |= 0x100;
+#endif
     xglStudioGetLight(&studioLight);
     xglLightIntensityAmbient(studioLight, work->modelColor);
 
@@ -3298,6 +3399,9 @@ s32 CardMainProc(CardGameWork *work) {
         }
     }
 
+#ifdef PORT_HOST
+    xsgCardMarks(work);
+#endif
     if (work->helpState) {
         u16 pressed;
 

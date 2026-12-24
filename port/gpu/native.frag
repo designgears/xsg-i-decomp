@@ -1,25 +1,26 @@
 #version 450
 // Native renderer fragment stage: the GS texture function, alpha test and fog
 // for one batch (TEX0/TEST/FOGCOL/ALPHA as the GS state tracker saw them).
-layout(std140, set = 0, binding = 0) uniform Batch {
-    vec4 m[4];
-    vec4 scale;
-    vec4 offset;
-    vec4 cscale;
-    vec4 uv;
-    vec4 fog;
-    vec4 target;
-    vec4 zscale;
-    vec4 fogcol;
-    ivec4 mode;
-    vec4 fix;
+struct State {
+    vec4 fogcol;        // FOGCOL 0..255, w: ALPHA.FIX
+    ivec4 mode;         // x: TFX | TCC<<2 | TME<<3 | FGE<<4, y: ATE|ATST<<1|AFAIL<<4|ZTE<<6|ZTST<<7, z: AREF, w: alpha source (0 As, 2 FIX) | 4: Cs * alpha is all the blend takes of either | 8: translucent, leaves no depth | 16: blended
     ivec4 wrap;         // x: CLAMP.WMS, y: CLAMP.WMT, z: TEX1.MMAG (1 = linear)
     ivec4 region;       // CLAMP MINU/MSKU, MAXU/FIXU, MINV/MSKV, MAXV/FIXV
-    vec4 mprev[4];      // previous frame's qw 962-965 (motion vectors)
-    vec4 mv;            // xy: qw 966.xy * target scale (clip -> high-res pixels), z: 1 = has previous
-    vec4 obj;           // x: the object id (actor + 1) / 65535, for the mouse's picking and outlines
-} b;
+};
+layout(std430, set = 0, binding = 4) readonly buffer States { State state[]; };   // one per run of batches
+layout(location = 8) flat in uvec4 v_row;      // native.vert Rows
+#define b state[v_row.x]
+layout(push_constant) uniform Pass {
+    vec4 target;        // x: XYOFFSET.x/16, y: XYOFFSET.y/16, z: 1/width, w: 1/height (GS pixels)
+    float zscale;       // GS Z -> depth (1/2^24)
+    float scale;        // high-res pixels per GS pixel
+} pass;
 layout(set = 0, binding = 1) uniform sampler2D tex;   // RGBA8, alpha = the GS byte (0x80 = 1.0)
+#ifdef LATE
+// A batch after replayed effects (native.cpp DrawLate), drawn over the composite.
+layout(r32ui, set = 0, binding = 6) readonly uniform uimage2D z_now;     // its Z in GS units
+layout(r32ui, set = 0, binding = 7) readonly uniform uimage2D kind;      // composite.comp o_kind
+#endif
 
 layout(location = 0) in vec4 v_col;
 layout(location = 1) in vec2 v_st;
@@ -29,7 +30,7 @@ layout(location = 4) in vec4 v_prev;   // the same point last frame
 #ifdef SKIN_PPL
 // Characters (set 2) with [renderer] lighting = perpixel: the VU1 programs' lighting
 // (native_skin.vert) evaluated per pixel from the interpolated normal, pass 0 only.
-layout(std140, set = 0, binding = 2) uniform SkinConst {
+struct SkinConst {
     vec4 m[4];
     vec4 scale;
     vec4 offset;
@@ -49,7 +50,11 @@ layout(std140, set = 0, binding = 2) uniform SkinConst {
     ivec4 cfg3;
     vec4 pm[4];
     vec4 pmirror;
-} s;
+    vec4 fog;
+};
+layout(std430, set = 0, binding = 2) readonly buffer Skins { SkinConst skin[]; };
+#define s skin[v_row.y]
+#define CLIP_SCALE s.scale
 layout(location = 5) in vec3 v_n;
 layout(location = 6) in vec3 v_p;
 layout(location = 7) in vec4 v_c;
@@ -77,10 +82,14 @@ vec4 LitPerPixel(vec4 vertex_col) {
     }
     return vec4(floor(rgb), vertex_col.a);
 }
+#else
+struct Geo { vec4 m[4], scale, offset, cscale, uv, fog, mprev[4], prev; };
+layout(std430, set = 0, binding = 5) readonly buffer Geos { Geo geo[]; };
+#define CLIP_SCALE geo[v_row.y].scale
 #endif
 layout(location = 0) out vec4 o_col;
-layout(location = 1) out vec2 o_mv;    // motion vector, high-res pixels (current - previous)
-layout(location = 2) out float o_id;   // the object id (port/docs/MOUSE.md), R16 UNORM
+layout(location = 1) out float o_id;   // the object id (port/docs/MOUSE.md), R16 UNORM
+layout(location = 2) out vec2 o_mv;    // motion vector, high-res pixels (current - previous); no target unless wanted
 
 // One texel with the GS wrap modes (CLAMP): 0 repeat, 1 clamp, 2 region clamp
 // (MIN..MAX), 3 region repeat ((i & MSK) | FIX).
@@ -109,12 +118,30 @@ vec4 Sample(vec2 st) {
 }
 
 void main() {
+#ifdef LATE
+    // kGs: the GS drew there after it.  From kEdge on nothing of ours lies there yet, and the GS's pixel shows what is
+    // translucent already (but not the second strip of a character, whose first is drawn here).
+    const ivec2 at_px = ivec2(gl_FragCoord.xy);
+    const uint k = imageLoad(kind, at_px).r;
+    if (k == 4u || (k >= 2u && (b.mode.w & 8) != 0 && (v_row.w >> 16 & 3u) == 0u)) discard;
+    // an effect in front of it, or (kEdge) the GS's pixel?  The scene's own depth is tested as ever, to the bit
+    if ((k == 0u || k == 2u) && (b.mode.y & 64) != 0 && (b.mode.y >> 7 & 3) > 1) {
+        const float zb = float(imageLoad(z_now, at_px).r);
+        if (gl_FragCoord.z / pass.zscale + max(64.0, zb * 2e-4) < zb) discard;
+    }
+#endif
     int m = b.mode.x;
     int tfx = m & 3;
     bool tcc = (m & 4) != 0, tme = (m & 8) != 0, fge = (m & 16) != 0;
     vec4 c = v_col;   // 0..255
 #ifdef SKIN_PPL
-    if (s.cfg.z != 0 && b.mv.w == 0.0) c = LitPerPixel(v_col);
+    if (s.cfg.z != 0 && (v_row.w >> 16 & 3u) == 0u) c = LitPerPixel(v_col);
+#endif
+#ifdef LATE
+    // Scenery with soft edges is drawn twice, what is opaque (alpha >= 0x7f) before the effects and the rest (<= 0x7f) after
+    // them.  Three vertices of 0x80 come out a hair under it here, the texel then as 0x7f, and the opaque part lay
+    // over the effects as well, in a noise.
+    c.a = floor(c.a + 1.0 / 64.0);
 #endif
     if (tme) {
         vec4 t = floor(Sample(v_st) * 255.0 + 0.5);
@@ -139,8 +166,13 @@ void main() {
         if (!pass && afail != 1) discard;   // FB_ONLY (1) is approximated as a pass
     }
     if (fge) c.rgb = floor((v_fog * c.rgb + (255.0 - v_fog) * b.fogcol.rgb) / 256.0);
-    float a = b.mode.w == 2 ? b.fix.x : c.a;
+    float a = (b.mode.w & 3) == 2 ? b.fogcol.w : c.a;
+    // 0x80 is 1.0 and glows go up to twice that, which a blend factor cannot: it is in the colour then.
+    if (a > 128.0 && (b.mode.w & 4) != 0) c.rgb *= a / 128.0;
     o_col = vec4(c.rgb / 255.0, min(a / 128.0, 1.0));
-    o_mv = v_prev.w > 0.0 && v_cur.w > 0.0 ? (v_cur.xy / v_cur.w - v_prev.xy / v_prev.w) * b.mv.xy : vec2(0.0);
-    o_id = b.obj.x;
+#ifdef LATE
+    if ((b.mode.w & 16) == 0) o_col.a = c.a / 255.0;   // the composite's is the GS's byte
+#endif
+    o_mv = v_prev.w > 0.0 && v_cur.w > 0.0 ? (v_cur.xy / v_cur.w - v_prev.xy / v_prev.w) * (CLIP_SCALE.xy * pass.scale) : vec2(0.0);
+    o_id = float(v_row.w & 0xffffu) / 65535.0;
 }

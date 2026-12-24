@@ -771,8 +771,10 @@ static void xglCameraViewTravel(StudioCamera *studio, Vector4 *offset)
     extent.w = extent.z = tangent * (screen->clipRange.w / screen->projection.y);
     ratio.y = ratio.x = screen->projection.x / screen->projection.y;
     nearClip = screen->clipRange.x;
+#ifndef PORT_HOST
     ratio.w = ratio.z = screen->clipRange.z / screen->clipRange.w;
-#ifdef PORT_HOST
+#else
+    ratio.w = ratio.z = xsg_ee_divf(screen->clipRange.z, screen->clipRange.w);  /* 0 / 0 in the first frame */
     {
         /* PC port, [display] widescreen: widen the screen-edge culling planes (the x row,
            columns 0/1: near/far at the screen edge) so objects in the native renderer's

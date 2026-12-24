@@ -5,6 +5,16 @@
 #include "port/runtime/xsg_mouse.h"
 #endif
 
+#ifdef PORT_HOST
+/* The modern UI ([display] ui): the battle's windows run as ever, silenced, and xsg-gpu draws their contents
+   (port/runtime/hud.c) */
+extern int xsg_ui_modern(void), xsg_print_quiet;
+extern void xsg_hud_list(const void *win, const void *items, int sel, int cols);
+extern void xsg_hud_notice(const char *title, const char *line);
+extern void xsg_hud_pages(const char *title, const char *page, int typed);
+extern void xsg_hud_analysis_open(const void *params), xsg_hud_analysis(void);
+#endif
+
 extern char text_0[1];
 extern char D_004C3960[];
 extern void *BW_item;
@@ -148,6 +158,14 @@ void eBattleWinMain(int *arg0)
                 }
             }
         }
+#ifdef PORT_HOST
+        if (xsg_ui_modern()) {
+            const WindowSPCursor *l = (const WindowSPCursor *)&BW->state;
+            if (sel >= 0)
+                xsg_hud_list(arg0, BW->commands, sel, l->mode == 2 && l->columns > 0 ? l->columns : 1);
+            xsg_print_quiet = 1;
+        }
+#endif
         pad2 = &PadData;
         arg0[8] = sel;
         arg0[7] = pad2->half_2a;
@@ -156,6 +174,9 @@ void eBattleWinMain(int *arg0)
         BW->unmodeled_09[0x3C] = 1;
         WindowDXMain(&BW->window);
         eMessageMain(&BW->unmodeled_1770[0x164]);
+#ifdef PORT_HOST
+        xsg_print_quiet = 0;
+#endif
     } else {
         arg0[8] = mode;
     }
@@ -261,6 +282,23 @@ void eBattleWinOpen2(OpenArg2 *a)
   }
 }
 
+#ifdef PORT_HOST
+static int eBattleWinMain2Run(void);
+int eBattleWinMain2(void)
+{
+    int r;
+
+    if (!xsg_ui_modern())
+        return eBattleWinMain2Run();
+    xsg_print_quiet = 1;
+    r = eBattleWinMain2Run();
+    xsg_print_quiet = 0;
+    if (r != 0)
+        xsg_hud_notice((const char *)((V2 *)BW2)->tag, *(const char **)(((V2 *)BW2)->msg + 0x18));
+    return r;
+}
+#define eBattleWinMain2 static eBattleWinMain2Run
+#endif
 int eBattleWinMain2(void)
 {
     BattleWindow2 *w = BW2;
@@ -286,6 +324,9 @@ int eBattleWinMain2(void)
     return 0;
 }
 
+#ifdef PORT_HOST
+#undef eBattleWinMain2
+#endif
 void eBattleWinClose2(void)
 {
     BW2->window.state = 0;
@@ -417,6 +458,9 @@ void eBattleWinOpen3(void *data)
     UpBattleWindow3 **analysis_window_slot;
     const unsigned int *database_mode = (const unsigned int *)&BW3BattleOrDataBase;
 
+#ifdef PORT_HOST
+    xsg_hud_analysis_open(data);
+#endif
     WindowDXSet(&UBW3->window);
     analysis_window_slot = &UBW3;
     {
@@ -649,6 +693,23 @@ initialize_next_number:
 void eTagFontMain(void *tag);
 void eNumberMain(void *number);
 
+#ifdef PORT_HOST
+static int eBattleWinMain3Run(void);
+int eBattleWinMain3(void)
+{
+    int r;
+
+    if (!xsg_ui_modern())
+        return eBattleWinMain3Run();
+    xsg_print_quiet = 1;
+    r = eBattleWinMain3Run();
+    xsg_print_quiet = 0;
+    if (r == 2)
+        xsg_hud_analysis();
+    return r;
+}
+#define eBattleWinMain3 static eBattleWinMain3Run
+#endif
 int eBattleWinMain3(void)
 {
     int i;
@@ -685,6 +746,9 @@ int eBattleWinMain3(void)
     return 0;
 }
 
+#ifdef PORT_HOST
+#undef eBattleWinMain3
+#endif
 void eBattleWinClose3(void)
 {
     BW3->window.state = 4;
@@ -751,6 +815,30 @@ void eBattleWinOpen4(OpenArg4 *a)
 extern int eMessageNextPage(void *message, int arg);
 extern PadPrefix PadData;
 
+#ifdef PORT_HOST
+extern char *eMessageNextWaitKeySearch(char *text);
+static int eBattleWinMain4Run(void);
+int eBattleWinMain4(void)
+{
+    const char *m = (const char *)BW4 + 0x19C;   /* its message: flags, +0x16 characters so far, +0x18 text, +0x1D page */
+    char *page;
+    int i, r;
+
+    if (!xsg_ui_modern())
+        return eBattleWinMain4Run();
+    xsg_print_quiet = 1;
+    r = eBattleWinMain4Run();
+    xsg_print_quiet = 0;
+    if (r == 2) {
+        page = *(char **)(m + 0x18);
+        for (i = 0; i < ((const unsigned char *)m)[0x1D]; i++)
+            page = eMessageNextWaitKeySearch(page);
+        xsg_hud_pages((const char *)((V4 *)BW4)->tag, page, (m[0] & 0x10) && !(m[0] & 0x80) ? *(const short *)(m + 0x16) : -1);
+    }
+    return r;
+}
+#define eBattleWinMain4 static eBattleWinMain4Run
+#endif
 int eBattleWinMain4(void)
 {
     BattleWindow4 *w;
@@ -781,6 +869,9 @@ int eBattleWinMain4(void)
     return 0;
 }
 
+#ifdef PORT_HOST
+#undef eBattleWinMain4
+#endif
 void eBattleWinClose4(void)
 {
     BW4->window.state = 4;
@@ -1562,8 +1653,10 @@ short WindowSPSelect(SPSel *w, int arg1) {
         WindowSPCursor *l = (WindowSPCursor *)w;
         const int cols = l->mode == 2 ? (l->columns > 0 ? l->columns : 1) : 1;
         const int rows = l->visible_rows > 0 ? l->visible_rows : l->rows;
-        const int ns = xsg_mouse_grid_pick(l->x, l->y + 2, cols > 1 ? (l->width / 2) * cols : l->width, 24, cols,
-                                           l->current_row, rows, l->item_count, l->selected_index);
+        const int ns = xsg_ui_modern()
+                           ? xsg_mouse_ui_pick(XSG_UI_BATTLE_LIST, l->item_count, l->selected_index, 0)
+                           : xsg_mouse_grid_pick(l->x, l->y + 2, cols > 1 ? (l->width / 2) * cols : l->width, 24, cols,
+                                                 l->current_row, rows, l->item_count, l->selected_index);
         if (ns != l->selected_index) {
             l->selected_index = (short)ns;
             if (cols > 1) {

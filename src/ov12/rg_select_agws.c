@@ -258,6 +258,9 @@ static int _GetSelectableSelectChar(SelChar *pSelChar)
 extern int XrgPadIsUp(void);
 extern int XrgPadIsDown(void);
 extern void XrgSoundSystemCursor(void);
+#ifdef PORT_HOST
+extern int xsg_ui_modern(void);
+#endif
 
 static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime)
 {
@@ -278,6 +281,12 @@ static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime)
     if (dir != 0) {
         do {
             cursor += dir;
+#ifdef PORT_HOST
+            if (cursor == 6 && xsg_ui_modern()) {   /* EXIT is the back button there */
+                cursor = pSelChar->cursor;
+                break;
+            }
+#endif
             if ((unsigned)cursor >= 7) {
                 cursor = pSelChar->cursor;
                 break;
@@ -732,7 +741,11 @@ static void _PassTimeSelType(SelType *pSelType, float deltaTime)
     if (eType != RG_EQUIP_TYPE_INVALID) {
         ((void (*)(SelWep *, float))_PassTimeSelWep)(&pSelType->wepList[eType], deltaTime);
     }
+#ifdef PORT_HOST
+    if (old != 3 && !xsg_ui_modern()) {     /* xsgPcArm does it */
+#else
     if (old != 3) {
+#endif
         if (XrgPadIsLeft() && old != 0) {
             cursor = old - 1;
             if (cursor == 3) {
@@ -1335,7 +1348,11 @@ static void _PassTimeSelectData(SelDat *pSel, float deltaTime)
     if (pSel->playerMode == 0) {
         XrgPadSetID(0);
     } else {
+#ifdef PORT_HOST
+        XrgPadSetID(xsg_ui_modern() ? 2 : 1);   /* either player's: one of them has the keyboard */
+#else
         XrgPadSetID(1);
+#endif
     }
     switch (pSel->mode) {
     case 1:
@@ -1990,6 +2007,113 @@ static inline void _CancelOffSelect(RgSelectAGWS *pSel, SelDat *pSelDat)
 }
 
 #ifdef PORT_HOST
+/* The modern UI (port/gpu/ui/agws.cpp) draws both screens around the machine, which stays the game's model.  What is
+   under the cursor of a slot's list is what the slot has, as here. */
+extern int xsg_ui_modern(void);
+extern void xsg_rg_choose(int player, int players, int sel, const int *order, int have);
+extern void xsg_rg_arm(int player, int players, int chara, int slot, int ask, int sel, int n, const int *list, const int worn[3],
+                       const int worn_clash[3], int (*clash)(void *with, int essence), void *with);
+int xsg_rg_players = 1;                     /* rg_main.c: how many choose, one after the other */
+
+static void xsgPcMouse(RgSelectAGWS *pSel, SelDat *pSelDat)
+{
+    const XsgMouse *m = xsg_mouse();
+
+    if (pSel->state == 0 && pSelDat->mode == 0) {
+        SelChar *c = &pSelDat->selChar;
+        const int n = xsg_mouse_ui_pick(XSG_UI_RG, RG_ACTOR_CHAR_NUM, c->cursor, 0);    /* rows it can take only */
+        if (n < RG_ACTOR_CHAR_NUM && (c->selectableMask & (1u << n)))
+            c->cursor = n;
+    } else if (pSel->state == 1 && pSelDat->mode == 1) {
+        SelType *t = &pSelDat->selType;
+        xsg_mouse_capture();
+        if (m->ui_kind != XSG_UI_RG)
+            return;
+        xsg_mouse_hot();
+        if (!xsg_mouse_click(XSG_MB_LEFT))          /* pointing alone does not change what the machine carries */
+            return;
+        if (m->ui_index >= 100 && m->ui_index < 100 + RG_EQUIP_TYPE_NUM) {
+            _SetSelTypeCursor(t, m->ui_index - 100);
+            XrgSoundSystemCursor();
+        } else {
+            SelWep *w = _GetCurSelType(t);
+            if (w != 0 && m->ui_index >= 0 && (unsigned int)m->ui_index < _GetEssListSizeSelWep(w)) {
+                _SetCursorSelWep(w, m->ui_index);
+                XrgSoundSystemCursor();
+            }
+        }
+    }
+}
+
+typedef struct { int essences[RG_EQUIP_TYPE_NUM + 1], slot; } XsgWorn;
+static int xsgClash(void *with, int essence)        /* the slots in the way of this one, were it taken */
+{
+    XsgWorn worn = *(XsgWorn *)with;
+    worn.essences[worn.slot] = essence;
+    return _CheckEquipWeps(worn.essences, worn.slot);
+}
+
+static void xsgSelectShow(RgSelectAGWS *pSel, SelDat *pSelDat)
+{
+    const int player = _GetPlayerModeSelectData(pSelDat);
+
+    if (pSel->state == 6 || pSel->state == 7)
+        return;
+    if (pSel->state == 0 || pSel->state == 2 || pSel->state == 4) {
+        xsg_rg_choose(player, xsg_rg_players, pSelDat->selChar.cursor, s_aeCharTbl, _GetSelectableSelectChar(&pSelDat->selChar));
+    } else {
+        SelType *t = &pSelDat->selType;
+        const int slot = t->cursor < RG_EQUIP_TYPE_NUM ? t->cursor : t->oldCursor < RG_EQUIP_TYPE_NUM ? t->oldCursor : 0;
+        SelWep *w = _GetSelWepSelType(t, slot);
+        XsgWorn worn;
+
+        if (w->m_uSize == 0)                        /* the first frame of the change */
+            return;
+        _GetAllSelType(t, worn.essences);
+        worn.slot = slot;
+        xsg_rg_arm(player, xsg_rg_players, t->charID, slot, 0, w->cursor, (int)w->m_uSize, w->list, worn.essences, t->confrict, xsgClash,
+                   &worn);
+    }
+}
+
+/* Select Weapons on a PC: the shoulder buttons go through the slots, OK is ready to fight.  A weapon that is in the way
+   of another takes its place then, as it did.  1: the pad has been seen to. */
+static int xsgPcArm(RgSelectAGWS *pSel, SelDat *pSelDat)
+{
+    SelType *t = &pSelDat->selType;
+    int slot = t->cursor, i;
+
+    if (!xsg_ui_modern())
+        return 0;
+    if (XrgPadIsL12() != 0 || XrgPadIsLeft() != 0)
+        slot--;
+    else if (XrgPadIsR12() != 0 || XrgPadIsRight() != 0)
+        slot++;
+    if (slot != t->cursor) {
+        if (slot >= 0 && slot < RG_EQUIP_TYPE_NUM) {
+            _SetSelTypeCursor(t, slot);
+            XrgSoundSystemCursor();
+        }
+    } else if (XrgPadIsMaru() != 0) {
+        for (i = 0; i < RG_EQUIP_TYPE_NUM && t->confrict[i] == 0; i++)
+            ;
+        if (_DetachWeaponIfConfrictSelType(t) != 0) {
+            XrgSoundSystemOk();
+        } else if (i < RG_EQUIP_TYPE_NUM) {         /* two others are in each other's way: look at those */
+            _SetSelTypeCursor(t, i);
+            XrgSoundSystemNG();
+        } else {
+            pSel->state = 6;
+            XrgSoundSystemOk();
+        }
+    } else if (XrgPadIsBatu() != 0) {
+        pSel->state = 2;
+        _TransitToOffSelect(pSelDat);
+        XrgSoundSystemCancel();
+    }
+    return 1;
+}
+
 /* The mouse (port/docs/MOUSE.md): both screens are 2D pictures (agwssel.r2d, wepsel.r2d; only the
    preview is a model), hit as drawn.  Select A.G.W.S.: the six rows and EXIT (unselectable rows
    skipped).  Select Weapons: the L / R / L+R tabs and EXIT (a click on a tab selects it), the
@@ -1998,6 +2122,11 @@ static inline void _CancelOffSelect(RgSelectAGWS *pSel, SelDat *pSelDat)
 static void xsgSelectMouse(RgSelectAGWS *pSel, SelDat *pSelDat)
 {
     int i, n;
+
+    if (xsg_ui_modern()) {
+        xsgPcMouse(pSel, pSelDat);
+        return;
+    }
 
     if (pSel->state == 0 && pSelDat->mode == 0) {
         static const short rows[7][4] = {{33, 95, 202, 46}, {33, 150, 202, 46}, {33, 196, 202, 46}, {33, 251, 202, 46},
@@ -2082,6 +2211,12 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
         RgSelectRobotSetMode(pSel->pRobot, -1);
         _SaveCharSelectData(pSelDat, pData);
         _LoadWepSelectData(pSelDat, pData);
+#ifdef PORT_HOST
+        if (xsg_ui_modern() && XrgPadIsBatu() != 0) {
+            pSel->state = 7;
+            XrgSoundSystemCancel();
+        } else
+#endif
         if (XrgPadIsRight() != 0 && _GetSelectCharID(pSelDat) != -1) {
             pSel->state = 3;
             _TransitToOffSelect(pSelDat);
@@ -2103,6 +2238,10 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
         RgSelectRobotSetMode(pSel->pRobot, _GetTypeSelType(pSelType));
         RgSelectRobotScreenPos(pSel->pRobot, 1.0f);
         _SaveWepSelectData(pSelDat, &pSelDat->selType.confrict[3]);
+#ifdef PORT_HOST
+        if (xsgPcArm(pSel, pSelDat))
+            break;
+#endif
         if (XrgPadIsLR() != 0) {
             if (cur != 3) {
                 _SetSpecModeSelType(pSelType, 2);
@@ -2247,6 +2386,12 @@ void _Disp(RgSelectAGWS *pSel) {
     pSelDat = pSel->pSelDat;
     _SinPassTime();
     RgSelectRobotDisp(pSel->pRobot);
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsgSelectShow(pSel, pSelDat);
+        return;
+    }
+#endif
     _DrawPlayerMode(pSel->paint, pSel->pBxx, _GetPlayerModeSelectData(pSelDat));
     _SetCharSelDisp(pSel->pAgwsSel, &pSelDat->selChar, _GetPlayerModeSelectData(pSelDat));
     _SetWepSelPicList(pSel->pWepSel, pSelDat);

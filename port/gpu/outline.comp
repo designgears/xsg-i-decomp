@@ -16,7 +16,7 @@ layout(push_constant) uniform P {
 
 int Id(ivec2 q) {
     q = clamp(q, ivec2(0), textureSize(ids, 0) - 1);
-    return int(texelFetch(ids, q, 0).r * 65535.0 + 0.5);
+    return int(texelFetch(ids, q, 0).r * 65535.0 + 0.5) & 0x7fff;   // (0x8000: shadow.comp's)
 }
 
 // how close (0..1) an object's pixels come to q, sampled on three rings of 24 directions: a

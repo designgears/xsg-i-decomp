@@ -1,0 +1,32 @@
+/* The native PC menu, game side: helpers shared by the pages (pm.h is the contract). */
+#ifndef XSG_PM_COMMON_H
+#define XSG_PM_COMMON_H
+
+#include <stdio.h>
+#include <string.h>
+
+#include "pm.h"
+
+/* Game text (EUC pairs, 0xD1xx symbols, 0x19 style codes, 0x1E inline icons) -> UTF-8 (pm.h).  Always
+   terminates; NULL gives "".  Never copy a game string into a snapshot any other way. */
+void pm_text(char *dst, int size, const char *game);
+unsigned pm_font_glyph(int i);  /* character i of the game's own font page (0xD0C1 is 0), as Unicode */
+
+/* Name / description of a packed id (PM_PACK), by the game's MenuTextGet: it hides what the story hides
+   (stolen equipment, the M.W.S. before Shion has it, Ziggy's name). */
+void pm_name(char *dst, int size, int packed);
+void pm_desc(char *dst, int size, int packed);
+/* The abbreviations the game's small windows needed, written out: "Phys Def" is "Physical defense", "F-type" "Fire-type" */
+void pm_words(char *s, int size);
+/* The escapes of a key item's name or description, in place (pm_items.c) */
+void pm_key_text(char *s);
+int pm_look(int packed);                    /* PM_LOOK_* */
+
+/* How many of a packed id the party owns (MenuBoxChk). */
+int pm_owned(int packed);
+
+/* return pm_deny(r, "No one needs healing."); */
+int pm_deny(PmReply *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+int pm_bad(PmReply *r, const char *what);   /* logged; the UI has a bug */
+
+#endif

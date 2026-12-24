@@ -96,7 +96,7 @@ void xsg_sound_set_volume(int on, const int vol[4]);                       /* io
 
 /* In-game menu (port/docs/MENU.md): xsg-gpu publishes the FPS limit and the
  * volumes in shared memory; applied at the vblank after they change. */
-static void settings_poll(void)
+void xsg_settings_poll(void)
 {
     unsigned fu;
     int on, vol[4];
@@ -139,6 +139,9 @@ void xsg_kernel_init(void)
     const char *fu = xsg_cfg("debug.fast_until");
     if (fu)
         fast_until = (unsigned)strtoul(fu, NULL, 0);
+#ifdef _WIN32
+    xsg_w32_precise_sleep(1); /* this thread paces the frames */
+#endif
     clock_gettime(CLOCK_MONOTONIC, &next_vblank);
 }
 
@@ -269,12 +272,17 @@ static int vsync_waiters[MAX_THREADS];
 
 void xsg_gs_vblank(unsigned frame);
 void xsg_iop_poll(void);
+int xsg_pm_hold(void); /* pcmenu/pm_system.c */
+void xsg_pm_vblank(void); /* pcmenu/pm_core.c */
 
 void xsg_vblank(void)
 {
     xsg_frame++;
     xsg_gs_vblank(xsg_frame);
-    settings_poll();
+    xsg_settings_poll();
+    if (xsg_pm_hold()) /* the system screen was up, or the window in the background */
+        clock_gettime(CLOCK_MONOTONIC, &next_vblank);
+    xsg_pm_vblank();
     if (frame_ns && xsg_frame < fast_until) {
         clock_gettime(CLOCK_MONOTONIC, &next_vblank); /* fast-forward; real-time pacing resumes at N */
     } else if (frame_ns) {

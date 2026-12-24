@@ -179,9 +179,10 @@ static void *dmac_thread(void *arg)
 {
     static const uint32_t chcr[] = {0x10008000, 0x10009000, 0x1000A000, 0x1000B000, 0x1000B400,
                                     0x1000C000, 0x1000C400, 0x1000C800, 0x1000D000, 0x1000D400};
-    struct timespec ts = {0, 50000};
     const char *e = xsg_cfg("debug.dma_thread");
     const int async_gfx = e && atoi(e);
+    /* every channel the game starts is served where it starts it: this is for one we do not know of */
+    struct timespec ts = {0, async_gfx ? 50000 : 10000000};
     (void)arg;
     for (;;) {
         for (unsigned i = 0; i < sizeof chcr / sizeof chcr[0]; i++) {

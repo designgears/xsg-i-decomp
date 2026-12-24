@@ -314,6 +314,11 @@ void LogoFirst(void)
     xglRenderClearColor(0x80000000);
     xglSleep();
     xglRenderClearOff();
+#ifdef PORT_HOST
+    /* saves are files: no memory card or hard disk to look for (pcmenu/pm_save.c) */
+    extern int xsg_pm_on(void);
+    if (!xsg_pm_on())
+#endif
     if (hdd_check())
     {
         mc_check();

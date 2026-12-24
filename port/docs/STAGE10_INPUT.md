@@ -43,24 +43,33 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
 
 ## 2. Default controls
 
-| DualShock 2 | gamepad (SDL3 standard layout, by position) | keyboard |
-|---|---|---|
-| ✕ CROSS (cancel) | south (A on Xbox, ✕ on PS) | K, Esc |
-| ○ CIRCLE (confirm, advance text) | east (B / ○) | L, Space |
-| □ SQUARE | west (X / □) | J |
-| △ TRIANGLE | north (Y / △) | I |
-| L1 / R1 | left / right shoulder | Q / E |
-| L2 / R2 | left / right trigger (analog pressure) | 1 / 3 |
-| L3 / R3 | left / right stick click | Z / C |
-| SELECT | back | Backspace |
-| START | start | Enter, keypad Enter |
-| d-pad | d-pad | arrows, W A S D |
-| left stick | left stick (dead zone 8000/32768) | (none; bind `LS_*`) |
-| right stick | right stick | keypad 8 / 5 / 4 / 6 |
+| DualShock 2 | what for | gamepad (SDL3 standard layout, by position) | keyboard |
+|---|---|---|---|
+| ○ CIRCLE | confirm, talk, go on | south (A on Xbox, ✕ on PS); Nintendo: east, A | Space, Enter, keypad Enter |
+| ✕ CROSS | cancel | east (B / ○); Nintendo: south, B | X, Backspace |
+| □ SQUARE | shoot, attack | west (X / □) | R |
+| △ TRIANGLE | the menu, attack, held: skip a scene | north (Y / △) | F, I |
+| L1 / R1 | previous / next | left / right shoulder | Q / E |
+| L2 / R2 | R2 held: walk slowly | left / right trigger (analog pressure) | Z / left Shift, C |
+| L3 / R3 | L3: the help in Xenocard, for SELECT | left / right stick click | 1 / 3 |
+| SELECT | the help in Xenocard | back (opens the system screen) | V |
+| START | the game's pause | start | P |
+| d-pad | move | d-pad | W A S D, arrows |
+| left stick | move | left stick (dead zone 8000/32768) | (none; bind `LS_*`) |
+| right stick | | right stick | keypad 8 / 5 / 4 / 6 |
 
-In this game CIRCLE confirms and advances text windows; CROSS cancels (STAGE8_INPUT.md §1).
+The PS2 game (US release too) confirms with CIRCLE and cancels with CROSS. `[gamepad] confirm = pc` (default) puts
+CIRCLE on the button that confirms on a PC, `ps2` leaves each button where the PS2 pad had it. The native menus follow
+the same buttons. `[gamepad] layout` (auto: what SDL says the pad is) picks names, pictures and Nintendo's order.
+Entries in `[gamepad]` and `[keyboard]` win over all of this.
 
-Window keys (not pad input): **F11** toggles fullscreen.
+Esc, F1, Tab, F5, F9, F10, F11 and F12 are the port's own keys (MENU.md).
+
+**Prompts** follow the device used last and the bindings (`xsginput::UsingPad`, `KeyFor`, `PadButtonFor`).
+
+**Vibration.** The game's `scePadSetActDirect` writes the motors to `GpuPad.rumble`; xsg-gpu passes them to
+`SDL_RumbleGamepad` on the pad in use, scaled by `[gamepad] rumble`. The PS2's own switch, kept in the save, is not
+looked at.
 
 ## 3. Remap file: `~/.config/xsg/input.ini`
 
@@ -82,8 +91,8 @@ H = CIRCLE+SQUARE
 # SDL gamepad button names: south east west north back start guide leftstick rightstick
 # leftshoulder rightshoulder dpup dpdown dpleft dpright misc1 ...; axes lefttrigger,
 # righttrigger
-south = CIRCLE           # Japanese-style confirm on the bottom button
-east = CROSS
+west = TRIANGLE
+north = SQUARE
 lefttrigger = L2
 deadzone = 8000          # stick dead zone, 0..32767
 trigger_threshold = 8000 # trigger travel that counts as a press

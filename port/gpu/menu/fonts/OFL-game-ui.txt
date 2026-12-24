@@ -1,7 +1,0 @@
-Fonts used by the rebuilt game UI (port/gpu/ui/), all under the SIL Open Font License 1.1
-(the license text is in OFL.txt):
-
-Exo 2       Copyright 2013 The Exo 2 Project Authors (https://github.com/NDISCOVER/Exo-2.0)
-Saira       Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
-
-Static instances taken from fontsource (cdn.jsdelivr.net/fontsource), Latin subset.

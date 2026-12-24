@@ -739,7 +739,11 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
+#ifdef PORT_HOST
+            left->f = xsg_ee_divf(left->f, right->f);   /* no script has ever seen an infinity or a NaN */
+#else
             left->f = left->f / right->f;
+#endif
             stack->top--;
             break;
         }
@@ -821,7 +825,11 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             STACK(0).f = STACK(0).i;
             break;
         case OP_F2I:
+#ifdef PORT_HOST
+            STACK(0).i = xsg_ee_ftoi(STACK(0).f);
+#else
             STACK(0).i = STACK(0).f;
+#endif
             break;
         case OP_I2C:
             STACK(0).i = STACK(0).c;

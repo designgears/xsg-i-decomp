@@ -17,6 +17,10 @@
 
 namespace xsgprof {
 
+/* [debug] gpu_prof: the process's memory now, logged with what changed since the last call (which part of
+   start-up, or which feature, commits it). */
+void Mem(const char* what);
+
 enum Stage {
     GifParse,     // native.cpp's GIF state tracker
     GifFx,        // native_fx.cpp's GIF parser (vertices, post phase, ownership stream)
@@ -29,15 +33,13 @@ enum Stage {
     BatchSnap,    // GS state + texture lookup per stored pass (part of Batch)
     Snapshot,     // effect snapshot at the post-phase trigger
     FxVsync,      // xsgfx::Vsync (ownership flush)
-    LiveWait,     // Live: GS flush + VRAM wait
-    LiveDecode,   // Live: CPU decode of the displayed buffer (colour, Z, owner)
-    OwnRead,      // ownership GS flush + VRAM read-back (part of LiveDecode)
     LiveRecord,   // Live: command recording (draws, composite, replay, mv)
     LiveSubmit,   // Live: submit
     Other,        // rest of xsgnative::Vsync
     kStages
 };
 
+extern const char* const kName[kStages];
 extern bool g_on;
 extern uint64_t g_ns[kStages];
 extern double g_gpu_ms[4];   // live pass GPU time, summed: Sx render, 1x render (colour rule only), composite+replay+mv

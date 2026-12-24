@@ -43,7 +43,6 @@ int g_fresh;                 // presses new this frame (g_m.pressed adds the car
 int g_carry, g_carry_rel;    // presses nobody claimed, offered again next frame (and their releases)
 int g_carry_age[5];
 int g_claimed;               // presses claimed this frame
-int g_xa[3];                 // x per anchor (left, centre, right)
 int g_log = -1;
 bool g_hot;                  // this frame: over something clickable
 int g_outline[2];
@@ -189,8 +188,7 @@ void Update() {
         return;
     }
     g_m.active = 1;
-    for (int i = 0; i < 3; ++i) g_xa[i] = s.x[i] >> 4;
-    g_m.x = g_xa[1];
+    g_m.x = s.x >> 4;
     g_m.y = s.y >> 4;
     g_m.held = int(s.held);
     for (int i = 0; i < 5; ++i) {
@@ -344,18 +342,10 @@ const XsgMouse* xsg_mouse(void) {
     return &g_m;
 }
 
-int xsg_mouse_x(int x0, int x1) {
-    Update();
-    // layout.cpp AnchorFor / Map: stretch (each point by its own half) / left third / centre / right third
-    if (x1 - x0 >= 440 || (x0 <= 8 && x1 >= 504)) return g_xa[0] < 256 ? g_xa[0] : g_xa[2];
-    const int c = (x0 + x1) / 2;
-    return c < 512 / 3 ? g_xa[0] : c > 1024 / 3 ? g_xa[2] : g_xa[1];
-}
-
 int xsg_mouse_in(int x, int y, int w, int h) {
     Update();
     if (!g_m.active) return 0;
-    const int px = xsg_mouse_x(x, x + w);
+    const int px = g_m.x;
     const bool in = px >= x && px < x + w && g_m.y >= y && g_m.y < y + h;
     if (in) g_hot = true;
     return in;
@@ -444,7 +434,7 @@ int xsg_mouse_grid(int x, int y, int w, int pitch, int cols, int first_row, int 
     if (activate) *activate = 0;
     if (!g_m.active || pitch <= 0 || count <= 0 || cols <= 0 || w <= 0) return sel;
     g_list_seen = true;
-    const int px = xsg_mouse_x(x, x + w);
+    const int px = g_m.x;
     if (px < x || px >= x + w || g_m.y < y) return sel;
     const int r = (g_m.y - y) / pitch, c = (px - x) * cols / w;
     if (r >= visible || c >= cols) return sel;
@@ -462,6 +452,23 @@ int xsg_mouse_grid(int x, int y, int w, int pitch, int cols, int first_row, int 
 
 int xsg_mouse_list(int x, int y, int w, int pitch, int first, int visible, int count, int sel, int* activate) {
     return xsg_mouse_grid(x, y, w, pitch, 1, first, visible, count, sel, activate);
+}
+
+int xsg_mouse_ui_pick(int kind, int count, int sel, int* activate) {
+    Update();
+    if (activate) *activate = 0;
+    if (!g_m.active) return sel;
+    g_list_seen = true;
+    if (g_m.ui_kind != kind || g_m.ui_index < 0 || g_m.ui_index >= count) return sel;
+    g_hot = true;
+    const bool click = xsg_mouse_click(XSG_MB_LEFT);
+    const int now = click || (g_m.moved && g_m.hover) ? g_m.ui_index : sel;
+    if (now != sel && !activate) xglSoundEffectNormalID(3, 0);
+    if (click) {
+        if (activate) *activate = 1;
+        else Tap(XSG_PAD_CIRCLE);
+    }
+    return now;
 }
 
 int xsg_mouse_rects(const short (*r)[4], int n, int sel) {

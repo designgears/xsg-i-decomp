@@ -1,0 +1,19 @@
+#version 450
+// After native batches were drawn over the composite (native.cpp DrawLate): the composite's Z has theirs where they left
+// some, and a sample they covered is native from then on.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D depth;                 // the scene's, theirs included
+layout(r32ui, set = 0, binding = 1) uniform uimage2D z;               // composite.comp o_z
+layout(r32ui, set = 0, binding = 2) uniform uimage2D kind;            // composite.comp o_kind
+layout(push_constant) uniform P { float zmul; } p;
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, imageSize(z)))) return;
+    const uint k = imageLoad(kind, o).r;
+    const float d = texelFetch(depth, o, 0).r;
+    if (k == 4u || d <= 0.0) return;   // (kGs)
+    const uint n = uint(clamp(d * p.zmul, 0.0, 4294967040.0));
+    if (k != 0u) imageStore(kind, o, uvec4(0u));
+    if (k != 0u || n > imageLoad(z, o).r) imageStore(z, o, uvec4(n));
+}

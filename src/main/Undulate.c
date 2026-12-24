@@ -409,53 +409,84 @@ static float ee_f(float x)
         return (u & 0x80000000u) ? -0.0f : 0.0f;
     return x;
 }
-static float ee_sat(double v)
+/* A double to a single: toward zero, as everything on the EE but a division */
+static float ee_cut(double v)
 {
+    volatile float f;
+    float r;
     if (v > EE_FMAX) return EE_FMAX;
     if (v < -EE_FMAX) return -EE_FMAX;
-    return ee_f((float)v);
+    f = (float)v;               /* stored: a single, whatever the FPU keeps */
+    r = f;
+    if (__builtin_fabs((double)r) > __builtin_fabs(v)) {
+        unsigned u;
+        __builtin_memcpy(&u, &r, 4);
+        --u;
+        __builtin_memcpy(&r, &u, 4);
+    }
+    return ee_f(r);
 }
-static float ee_mul(float a, float b) { return ee_sat((double)ee_f(a) * (double)ee_f(b)); }
-static float ee_sub(float a, float b) { return ee_sat((double)ee_f(a) - (double)ee_f(b)); }
+static float ee_mul(float a, float b) { return ee_cut((double)ee_f(a) * (double)ee_f(b)); }
+/* The EE adds without IEEE's guard bits: of the smaller operand, shifted to the exponent of the other, only one bit
+   below the other's last one takes part.  With a - b that is not the same as the exact sum cut off, and rooms put
+   the player exactly on the floor's edges, where that last bit decides (#3):
+     MC_KUK12's door (1, -7), on the edge between two triangles: +9.5e-7 when cut off, 0 on the EE.  With the first she
+     stood on neither of them, and nothing could move her any more;
+     MC_KAS06's side door (6.5, -8.85): 0 both ways, +4.8e-7 with the bits an x87 keeps between the operations. */
+static float ee_add(float a, float b)
+{
+    unsigned x, y;
+    int d;
+
+    a = ee_f(a);
+    b = ee_f(b);
+    __builtin_memcpy(&x, &a, 4);
+    __builtin_memcpy(&y, &b, 4);
+    d = (int)(x >> 23 & 255) - (int)(y >> 23 & 255);
+    if (d > 0)
+        y &= d >= 25 ? 0x80000000u : 0xffffffffu << (d - 1);
+    else if (d < 0)
+        x &= d <= -25 ? 0x80000000u : 0xffffffffu << (-d - 1);
+    __builtin_memcpy(&a, &x, 4);
+    __builtin_memcpy(&b, &y, 4);
+    return ee_cut((double)a + (double)b);
+}
+static float ee_sub(float a, float b) { return ee_add(a, -b); }
 static float ee_div(float a, float b)
 {
     a = ee_f(a);
     b = ee_f(b);
     if (b == 0.0f)
         return (__builtin_signbit(a) != 0) != (__builtin_signbit(b) != 0) ? -EE_FMAX : EE_FMAX;
-    return ee_sat((double)a / (double)b);
+    if (__builtin_fabs((double)a) > __builtin_fabs((double)b) * EE_FMAX)
+        return (a < 0.0f) != (b < 0.0f) ? -EE_FMAX : EE_FMAX;
+    return ee_f((float)((double)a / (double)b));
 }
-
-/* The floor walk's edge tests, as the EE computes them: every mul.s / add.s / sub.s rounds to
-   single precision toward zero, in the C order (ee-gcc does not reassociate).  x87 code keeps
-   wider intermediates, and a point lying exactly on a triangle edge then comes out a hair off
-   it: the church spawn point by MC_KAS06's side door (6.5, -8.85, on the edge x = 6.5) gave
-   +4.8e-7 instead of 0, the walk found no edge to cross, and every sideways step was refused
-   (an invisible wall after coming back in through the door, #3). */
-static float ee_rz(long double v)
+static float ee_height(const UnduTriangle *triangle, const UnduVertex *normal, const float *point)
 {
-    volatile float f = (float)v;      /* stored: rounded to nearest single */
-    float r = f;
-    long double d = (long double)r;
-    if ((d > v && v >= 0) || (d < v && v <= 0)) {   /* rounded away from zero: one ulp back */
-        unsigned u;
-        __builtin_memcpy(&u, &r, 4);
-        if (u & 0x7fffffffu)
-            u--;
-        __builtin_memcpy(&r, &u, 4);
-    }
-    return r;
+    return ee_div(ee_sub(ee_sub(triangle->planeOffset, ee_mul(normal->x, point[0])), ee_mul(normal->z, point[2])), normal->y);
 }
-static float ee_rz_mul(float a, float b) { return ee_rz((long double)a * (long double)b); }
-static float ee_rz_add(float a, float b) { return ee_rz((long double)a + (long double)b); }
-static float ee_rz_sub(float a, float b) { return ee_rz((long double)a - (long double)b); }
+/* On which side of an edge a point is; the operations and their order are the EE program's.  They lose less than 2^-23
+   each of a sum no larger than that of the six products' sizes, so doubles know the sign everywhere but right on an
+   edge: a room's whole floor goes through here, several times a frame. */
 static float ee_orient(float x0, float z0, float x1, float z1, float x2, float z2)
 {
-    float s = ee_rz_add(ee_rz_mul(x0, z1), ee_rz_mul(x1, z2));
-    s = ee_rz_add(s, ee_rz_mul(x2, z0));
-    s = ee_rz_sub(s, ee_rz_mul(x0, z2));
-    s = ee_rz_sub(s, ee_rz_mul(x1, z0));
-    return ee_rz_sub(s, ee_rz_mul(x2, z1));
+    double a = (double)x0 * z1, b = (double)x1 * z2, c = (double)x2 * z0;
+    double d = (double)x0 * z2, e = (double)x1 * z0, f = (double)x2 * z1;
+    double size = __builtin_fabs(a) + __builtin_fabs(b) + __builtin_fabs(c) + __builtin_fabs(d) + __builtin_fabs(e) + __builtin_fabs(f);
+    float s;
+
+    if (size < 1e38) {      /* nothing saturates; no NaN */
+        double sum = a + b + c - d - e - f, slack = size * (1.0 / 262144) + 1e-43;
+
+        if (sum > slack || sum < -slack)
+            return (float)sum;
+    }
+    s = ee_add(ee_mul(x0, z1), ee_mul(x1, z2));
+    s = ee_add(s, ee_mul(x2, z0));
+    s = ee_sub(s, ee_mul(x0, z2));
+    s = ee_sub(s, ee_mul(x1, z0));
+    return ee_sub(s, ee_mul(x2, z1));
 }
 #endif
 
@@ -481,6 +512,8 @@ static float UnduCheckSub(UnduWork *work, int subOffset)
 
 #ifdef PORT_HOST
     edgeAB = ee_orient(point[0], point[2], vertexA->x, vertexA->z, vertexB->x, vertexB->z);
+    if (edgeAB > 0.0f)
+        return -1000.0f;
     edgeBC = ee_orient(point[0], point[2], vertexB->x, vertexB->z, vertexC->x, vertexC->z);
     edgeCA = ee_orient(point[0], point[2], vertexC->x, vertexC->z, vertexA->x, vertexA->z);
 #else
@@ -501,11 +534,7 @@ static float UnduCheckSub(UnduWork *work, int subOffset)
            knows which area the player is in; here every height was NaN, no area was found, the
            camera stayed at its default spot looking at the floor, and the room showed as a flat
            grey screen with only the radar (#3). */
-        {
-            float nx = ee_f(normal->x), ny = ee_f(normal->y), nz = ee_f(normal->z), pl = ee_f(triangle->planeOffset);
-            float num = ee_sub(ee_sub(pl, ee_mul(nx, point[0])), ee_mul(nz, point[2]));
-            height = ee_div(num, ny);
-        }
+        height = ee_height(triangle, normal, point);
 #else
         height = (triangle->planeOffset - normal->x * point[0] - normal->z * point[2]) / normal->y;
 #endif
@@ -677,7 +706,7 @@ extern float D_004D8810;
 extern float D_004D8814;
 extern float D_004D8818;
 #ifdef PORT_HOST
-#define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) ee_orient(x0, z0, x1, z1, x2, z2)
+#define UNDU_ORIENT ee_orient
 #else
 #define UNDU_ORIENT(x0, z0, x1, z1, x2, z2) \
     ((x0) * (z1) + (x1) * (z2) + (x2) * (z0) - (x0) * (z2) - (x1) * (z0) - (x2) * (z1))

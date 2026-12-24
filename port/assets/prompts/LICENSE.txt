@@ -1,2 +1,2 @@
-Input prompt icons: "FREE Input Prompts Pack" by JulioCacko (https://juliocacko.itch.io/free-input-prompts),
-CC0 1.0 Universal (public domain dedication). Resized subset; vendored by port/tools/vendor_prompts.py.
+Button pictures: "Input Prompts" 1.5A by Kenney (https://kenney.nl/assets/input-prompts), CC0 1.0 Universal (public domain
+dedication).  A subset, cropped, its red marks in the UI's gold; vendored by port/tools/vendor_prompts.py.

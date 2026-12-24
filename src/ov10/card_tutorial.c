@@ -105,6 +105,17 @@ int CardTutorialProc(void *work)
 
     pos = D_00A4E4D0;
     xglMatrixUnit(base);
+#ifdef PORT_HOST
+    {   /* confirm and right turn the page too, left turns it back, cancel leaves */
+        unsigned short *pressed = (unsigned short *)((char *)work + 0x5AD2);
+        if (*pressed & 0x2020)
+            *pressed |= 8;
+        if (*pressed & 0x8000)
+            *pressed |= 4;
+        if (*pressed & 0x40)
+            *pressed |= 0x800;
+    }
+#endif
     if (*(unsigned short *)((char *)work + 0x5AD2) & 8) {
         xglSoundEffectNormalID(1, 0);
         tutopage++;

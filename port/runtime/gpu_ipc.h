@@ -31,14 +31,26 @@
 #include <stdint.h>
 
 #define XSG_GPU_MAGIC 0x55504758u /* "XGPU" */
-#define XSG_GPU_VERSION 9u
+#define XSG_GPU_VERSION 12u
 #define XSG_GPU_FD 3
 #define XSG_GPU_HDR (256u << 10)
-#define XSG_GPU_RING (64u << 20)
+#define XSG_GPU_RING (32u << 20)    /* 3 vsyncs of the busiest battle; all of it is in RAM, for both processes */
 #define XSG_GPU_REPLY (4u << 20)
 #define XSG_GPU_AUDIO (256u << 10)
 #define XSG_GPU_AUDIO_OFF (XSG_GPU_HDR + XSG_GPU_RING + XSG_GPU_REPLY)
-#define XSG_GPU_SHM_SIZE (XSG_GPU_HDR + XSG_GPU_RING + XSG_GPU_REPLY + XSG_GPU_AUDIO)
+/* The native PC menu's state and commands (port/runtime/pcmenu/pm_shared.h PmShared) */
+#define XSG_GPU_PM (2u << 20)
+#define XSG_GPU_PM_OFF (XSG_GPU_AUDIO_OFF + XSG_GPU_AUDIO)
+#define XSG_GPU_SHM_SIZE (XSG_GPU_HDR + XSG_GPU_RING + XSG_GPU_REPLY + XSG_GPU_AUDIO + XSG_GPU_PM)
+/* The picture of a save made while the game goes on (GPU_THUMB_LATER), at the end of that block */
+#define XSG_GPU_PIC_MAX (480u * 270u * 3u)
+typedef struct {
+    volatile uint32_t seq;      /* of the message it answers, stored last */
+    uint32_t w, h;              /* 0: there was no picture */
+    uint32_t pad;
+    uint8_t rgb[XSG_GPU_PIC_MAX];
+} GpuPic;
+#define XSG_GPU_PIC_OFF (XSG_GPU_PM_OFF + XSG_GPU_PM - (uint32_t)sizeof(GpuPic))
 
 /* Audio (port/gpu/audio.cpp): the game's sound driver renders the SPU2 mix (48 kHz
    stereo s16) into this single-producer / single-consumer ring; xsg-gpu plays it
@@ -58,16 +70,27 @@ enum {
     GPU_MSG_PAD = 0,       /* skip to the end of the ring */
     GPU_MSG_GIF = 1,       /* a = path (1..3), payload = GIF qwords */
     GPU_MSG_PRIV = 2,      /* a = register offset (0x0000..0x1FFF), payload = u64 */
-    GPU_MSG_VSYNC = 3,     /* a = vblank number, b = field (0/1) */
+    GPU_MSG_VSYNC = 3,     /* a = vblank number, b = field (0/1); | GPU_VSYNC_HELD: the game stands still (pm_system.c),
+                              the picture is the last one: only the UI and the input go on */
     GPU_MSG_READ_VRAM = 4, /* a = seq: copy all 4 MB of local memory to the reply area */
     GPU_MSG_READ_FIFO = 5, /* a = seq, b = qwords: local->host transfer data (TRXDIR 1) */
     GPU_MSG_QUIT = 6,
     GPU_MSG_NATIVE = 7,    /* a = kind (GPU_NATIVE_*), b = vertex count; payload: GpuNativeBatch + vertices */
     GPU_MSG_UI_IMAGE = 9,  /* a = image id (1: the title picture), b = w | h << 16; payload: RGBA32 (PS2 alpha) */
-    GPU_MSG_UI_TEX = 8,    /* a = texture-set key, b = entries; payload: GpuUiTexEntry[b] then their PSMCT32 words */
     GPU_MSG_SETUP = 10,    /* a = seq; payload: GpuSetupReq.  xsg-gpu shows the setup screen until the user picks a
                               valid disc image or quits, then writes GpuSetupReply to the reply area (port/docs/SETUP.md) */
+    GPU_MSG_UI_FILE = 12,  /* payload: the menu's texture page (endou\\menu01.xtx) as on the disc: the native menu's portraits */
+    GPU_MSG_THUMB = 13,    /* a = seq, b = w | h << 16: the picture shown now, without any UI, scaled to w x h RGB in the reply
+                              area (a save's picture);
+                              b | GPU_THUMB_LATER: into GpuPic, some vsyncs later, and nobody waits. a = b = 0: the menu's backdrop */
+    GPU_MSG_UI_DOC = 15,   /* a = PmUmnDoc.serial, b = files; payload: uint32_t size[b], then the JPEGs, each padded to 4 bytes:
+                              the pictures of the U.M.N. text being read (page_umn.cpp).  b = 0: there is none any more */
+    GPU_MSG_UI_PRESS = 14, /* payload: a button of the native menu's UI, as text ("ok", "down", "mouse=960/540"): the test controller */
+    GPU_MSG_UI_SHOT = 11,  /* payload: a path (NUL-terminated): the next vsync's finished picture, UI included, as a PNG
+                              (agent.c `s PATH`) */
 };
+
+#define GPU_THUMB_LATER 0x80000000u
 
 /* First-run setup (GPU_MSG_SETUP): sent by the game before anything reads the disc when no usable
    disc image is configured.  reason is an XSG_ISO_* code (xsg_iso_check.h) for `path`, the image the
@@ -91,8 +114,12 @@ typedef struct {
  * The VU1 output is still kicked to the GS as before; the renderer redraws
  * the batch natively from these inputs. */
 enum {
-    GPU_NATIVE_SET0_STRIP = 1,     /* set 0, loop 0x0c18 (entry 0x0bd8) */
-    GPU_NATIVE_SET2 = 2,           /* set 2 (skinned/rigid/blend characters): GpuNativeSkin + vertices + ADC bits */
+    /* A batch is GpuNativeHead + its vertices + ADC bits; what it is drawn with was sent before it, when it changed
+       (GPU_NATIVE_CONST*: 49 of 50 batches have the constants of the one before, more bytes than their vertices). */
+    GPU_NATIVE_SET0_STRIP = 1,     /* set 0, loop 0x0c18 (entry 0x0bd8): GpuNativeVertex */
+    GPU_NATIVE_SET2 = 2,           /* set 2 (skinned/rigid/blend characters): GpuNativeSkinVertex */
+    GPU_NATIVE_CONST_STRIP = 11,   /* GpuNativeBatch: the constants of the SET0_STRIP batches that follow */
+    GPU_NATIVE_CONST_SKIN = 12,    /* GpuNativeSkin: of the SET2 (b = 0) or SET0_LIT (b = 1) batches that follow */
     GPU_NATIVE_SET2_PALETTE = 3,   /* b = palette seq; payload: qw 732..961 of VU1 data (the bone palette) */
     GPU_NATIVE_SET2_ENV = 4,       /* the env pass of the last set-2 batch starts (its A+D state is now set) */
     GPU_NATIVE_CAMERA = 5,         /* GpuNativeCamera: the world -> clip camera the following batches were built with */
@@ -100,6 +127,8 @@ enum {
     GPU_NATIVE_SCREEN_BEGIN = 8,   /* a VU1 program without a native form runs on the interpreter: its PATH1 output that
                                       follows (until GPU_NATIVE_SCREEN_END) may be drawn natively from its own GS vertices */
     GPU_NATIVE_SCREEN_END = 9,
+    GPU_NATIVE_CULLED = 10,        /* a batch of which no triangle is left (behind the camera, outside the frame, facing away);
+                                      payload: its GIF tag templates 1011 and 1012.  Only its frame buffer counts */
     GPU_NATIVE_SET0_LIT = 6,       /* set 0 lit loops 0x1458 / 0x1fa0 (object-space P/N, no bones): as GPU_NATIVE_SET2,
                                       no palette; per-vertex fog from GpuNativeSkin.fog */
 };
@@ -112,6 +141,10 @@ typedef struct {
     float scale[4], offset[4];   /* screenScale / screenOffset (vf26 / vf27 of the batches) */
 } GpuNativeCamera;
 typedef struct {
+    uint32_t key, occ;  /* draw identity for motion vectors: VIF address of the MSCNT, occurrence in this frame */
+    uint32_t frame, pad;
+} GpuNativeHead;
+typedef struct {
     float m[4][4];      /* qw 962-965: object -> clip (rows as VU1 holds them: m[k] multiplies coordinate k) */
     float scale[4];     /* qw 966 */
     float offset[4];    /* qw 967 */
@@ -119,24 +152,21 @@ typedef struct {
     float uv[4];        /* qw 972: .xy UV offset */
     float fog[4];       /* qw 1007: x min, y max, z bias, w scale */
     uint32_t tag[4];    /* qw 1011: GIF tag template (PRIM in bits 47..57) */
-    uint32_t frame, seq;
-    uint32_t key, occ;  /* draw identity for motion vectors: VIF address of the MSCNT, occurrence in this frame */
 } GpuNativeBatch;
-/* followed by `b` vertices of GpuNativeVertex */
 typedef struct {
     float p[4];         /* xyz, w = S */
     float c[4];         /* RGBA (0..255 floats, after ITOF) */
     float t, pad[3];    /* T */
 } GpuNativeVertex;
 
-/* Set 2 (VU1_PROGRAMS.md §2): the constants of one batch, as the program used
+/* Set 2 (VU1_PROGRAMS.md §2): the constants of a batch, as the program used
  * them (registers after the run, data memory). */
 #define GPU_SKIN_PAL_QW0 732u
 #define GPU_SKIN_PAL_NQW 230u
 typedef struct {
     uint32_t loop;      /* vi15*8: the program's vertex loop */
-    uint32_t n, key, occ;
-    uint32_t frame, seq, pal, fogw;   /* pal: palette seq (GPU_NATIVE_SET2_PALETTE); fogw: qw 998.w */
+    uint32_t fogw;      /* qw 998.w */
+    uint32_t ifirst, mirror_on;       /* I at entry; 1017.z != 0 (ILW) */
     float m[4][4];      /* vf28-31: object -> clip */
     float scale[4], offset[4];        /* vf26, vf27 */
     float lmat[4][4];   /* vf17-19 (row 3 unused): normal -> light; .w = eye (973-975.w) */
@@ -144,15 +174,15 @@ typedef struct {
     float diffuse[4];   /* vf25 */
     float env[4];       /* vf24 (qw 969): env-map ST scale/offset */
     float eye[4];       /* qw 976 */
-    float c970[4], uv[4], c1008[4], mirror[4];   /* 970, 972, 1008, 1017 */
+    float c970[4], uv[4], c1008[4], mirror[4];   /* 970, 972, 1008, 1017 (.z; the rest is the program's own) */
     float e1004[4][4];  /* qw 1004-1006 (row 3 unused) */
     uint32_t c1009[4];  /* env-pass colour */
     uint32_t tag1010[4], tag1011[4], tag1012[4];
-    uint32_t facing, ifirst, mirror_on, pad;   /* 995.y; I at entry; 1017.z != 0 (ILW) */
     float fog[4];       /* set 0 only: the loop's fog (vf9: x min, y max, z bias, w scale; fog = clamp(z + w q)) */
+    uint32_t pad[4];
 } GpuNativeSkin;
-/* followed by n GpuNativeSkinVertex, then (n+31)/32 u32 of ADC bits (from the
-   reference's XYZF2: bit set = the triangle ending at this vertex is not drawn) */
+/* The ADC bits after a batch's vertices: (n+31)/32 u32, from the reference's XYZF2; bit set = the
+   triangle ending at this vertex is not drawn. */
 typedef struct {
     float p[4];         /* xyz, w = S */
     float n[4];         /* normal xyz, w = T */
@@ -203,33 +233,33 @@ typedef struct {
     volatile uint32_t press[12];   /* DS2 pressure order: R L U D tri O X sq L1 R1 L2 R2 */
     volatile uint32_t gamepads;    /* number of open SDL gamepads */
     volatile uint32_t updates;     /* bumped on every publish (diagnostics) */
-    uint32_t reserved[11];
+    volatile uint32_t rumble;      /* written by the game (scePadSetActDirect), outside seq: bits 0-7 the large motor's
+                                      speed, bit 8 the small one on */
+    uint32_t reserved[10];
 } GpuPad;
 
 /* Native mouse (port/docs/MOUSE.md): the pointer, written by xsg-gpu every frame and read
  * by the game once per vblank (mouse.cpp Update).  Same seqlock as GpuPad.
- * Positions are in the game's 512 x 448 space, x16 (fixed point), under each layout anchor
- * of the rebuilt UI (layout.h: an element left / centre / right of the screen maps the
- * pointer differently in wide layouts; with the original layout all three agree).
+ * Positions are in the game's 512 x 448 space, x16 (fixed point).
  * Counters only grow: the game diffs them against the last vblank's. */
 #define XSG_GPU_MOUSE_OFF 1536u
-enum { GPU_MOUSE_UI_TITLE = 1, GPU_MOUSE_UI_BATTLE_CMD = 2, GPU_MOUSE_UI_PROMPT = 3, GPU_MOUSE_UI_SETTINGS = 4 /* xsg-gpu only */, GPU_MOUSE_UI_SKIP = 5 };
+enum { GPU_MOUSE_UI_TITLE = 1, GPU_MOUSE_UI_BATTLE_CMD = 2, GPU_MOUSE_UI_PROMPT = 3, GPU_MOUSE_UI_SETTINGS = 4 /* xsg-gpu only */, GPU_MOUSE_UI_SKIP = 5,
+       GPU_MOUSE_UI_CHOICE = 6, GPU_MOUSE_UI_BATTLE_LIST = 7, GPU_MOUSE_UI_RG = 8 };
 typedef struct {
     volatile uint32_t seq;
     volatile uint32_t active;      /* 1: mouse play on ([mouse] enabled) and the pointer in the window */
-    volatile int32_t x[3];         /* the pointer's game x (x16) for anchors left, centre, right */
-    volatile int32_t y;            /* game y (x16) */
+    volatile int32_t x, y;         /* the pointer in the game's space (x16); outside 0..511 beside the picture's 4:3 part */
     volatile uint32_t held;        /* bit 0 left, 1 right, 2 middle, 3 back, 4 forward */
     volatile uint32_t down[5];     /* presses per button (counters) */
     volatile uint32_t up[5];       /* releases per button (counters) */
     volatile int32_t wheel;        /* notches, up positive (sum) */
     volatile uint32_t moves;       /* motion events (counter) */
     volatile uint32_t field;       /* [mouse] field: 0 off, 1 hold to walk, 2 click to walk */
-    volatile uint32_t ui_over;     /* the pointer is over a rebuilt UI panel (the scene under it is not pickable) */
+    volatile uint32_t ui_over;     /* the pointer is over a UI panel (the scene under it is not pickable) */
     volatile uint32_t flags;       /* bit 0 hover selects, 1 a left click on nothing is CIRCLE */
     volatile int32_t pick;         /* the native renderer: the object id under the pointer (actor + 1, or a hook's object 65..255), 0 none, -1 unknown */
     volatile uint32_t walk_radius; /* [mouse] run_radius: game px from the player at which walking becomes a run */
-    volatile int32_t ui_kind;      /* what the pointer is over in the rebuilt UI's own layout (GPU_MOUSE_UI_*), 0 none */
+    volatile int32_t ui_kind;      /* what the pointer is over in the modern UI's own layout (GPU_MOUSE_UI_*), 0 none */
     volatile int32_t ui_index;     /* its index (row, or the DS2 mask of a prompt) */
     /* written by the game (mouse.cpp), its own seqlock: what the pointer is over */
     volatile uint32_t g_seq;
@@ -241,7 +271,7 @@ typedef struct {
     volatile uint32_t g_caption_len; /* the movie caption to show now (disc.c xsg_movie_caption_frame -> mouse.cpp
                                         xsg_caption_set): g_caption's UTF-8 bytes ('\n' between lines), 0 none */
     char g_caption[256];
-    uint32_t reserved[24];
+    uint32_t reserved[26];
 } GpuMouse;
 
 /* In-game menu (port/docs/MENU.md): the settings the game process applies
@@ -249,143 +279,8 @@ typedef struct {
  * once per vblank (kernel.c -> gpu_client.cpp xsg_gpu_settings_poll).  Same
  * seqlock as GpuPad.  All zero (valid = 0) = no menu: the game keeps its
  * environment / built-in defaults. */
-/* Rebuilt UI ([display] ui = rebuilt, port/gpu/ui/): the game's dialog window,
- * published by the game each vblank it draws one (twsys_init.c / EW text widget,
- * PORT_HOST) and drawn by xsg-gpu with Dear ImGui.  Text is the game's encoding
- * (EUC-style full width + its own 0xD1xx symbols and 0x19 control codes). */
-#define XSG_GPU_UI_OFF 2560u
-#define XSG_GPU_UI_LINES 3
-#define XSG_GPU_UI_LINE 192
-typedef struct {
-    volatile uint32_t seq;          /* seqlock (odd while writing) */
-    volatile uint32_t frame;        /* the game vblank of the last publish (0: never) */
-    volatile int32_t x, y, w, h;    /* window rectangle, PS2 pixels (512 x 448) */
-    volatile uint32_t state;        /* TWIN state (8, 0xB, 0x11: waiting for a key: page arrow) */
-    volatile uint32_t nlines;
-    char name[64];                  /* speaker (ASCII), "" = none */
-    char line[XSG_GPU_UI_LINES][XSG_GPU_UI_LINE];   /* the lines typed out so far */
-} GpuUiDialog;
-
-/* Rebuilt UI: the battle party panels (ov01 menu.c menuPlStatPut, PORT_HOST). */
-#define XSG_GPU_UI_BATTLE_OFF 3328u
-#define XSG_GPU_UI_UNITS 4
-typedef struct {
-    volatile uint32_t frame;        /* game vblank of the last publish (0: unused) */
-    int32_t key;                    /* the unit (address), to keep a slot per unit */
-    int32_t x, y;                   /* the panel origin, PS2 pixels (the game's layout) */
-    int32_t active;                 /* this unit's turn */
-    int32_t hp, hp_max, ep, ep_max; /* displayed (animated) values */
-    int32_t ap;                     /* 0..6 chevrons */
-    int32_t bg, bp;                 /* boost count, boost gauge (0..60) */
-    int32_t idol;                   /* hp shown in the warning colour */
-} GpuUiUnit;
-typedef struct {
-    volatile uint32_t seq;
-    GpuUiUnit unit[XSG_GPU_UI_UNITS];
-} GpuUiBattle;
-
-/* Rebuilt UI: the battle command menu (ov01 menu.c menuBatObjDraw, PORT_HOST). */
-#define XSG_GPU_UI_CMD_OFF 3584u
-typedef struct {
-    int32_t label;                  /* 0 Ether, 1 Item, 2 Move, 3 A.G.W.S. board, 4 A.G.W.S. leave, 5 Guard, 6 (A.G.W.S. top row) */
-    int32_t cmd;                    /* the command id (menuCmdExecChk) */
-    int32_t enabled;
-    int32_t x, y;                   /* the row origin, PS2 pixels (slides in) */
-} GpuUiCmdRow;
-typedef struct {
-    volatile uint32_t seq;
-    volatile uint32_t frame;        /* game vblank of the last publish (0: never) */
-    int32_t x, y;
-    int32_t sel, sel_cnt;           /* the selected row, its 0..3 open animation */
-    int32_t agws;                   /* the A.G.W.S. command table */
-    GpuUiCmdRow row[5];
-} GpuUiBattleCmd;
-
-/* Rebuilt UI: battle damage / heal numbers (ov01 menu.c objDmgNumDraw, PORT_HOST). */
-#define XSG_GPU_UI_DMG_OFF 3712u
-#define XSG_GPU_UI_DMGS 12
-typedef struct {
-    volatile uint32_t frame;        /* game vblank of the last publish (0: unused) */
-    int32_t key;                    /* the number's task, a slot per number */
-    int32_t x, y;                   /* its centre, PS2 pixels (rises as it ages) */
-    int32_t value, type;            /* type: 1 damage, 2 / 4 heal, 3 / 9 / 10 EP */
-    int32_t count;                  /* the game's countdown (30 -> 0) */
-} GpuUiDmg;
-typedef struct {
-    volatile uint32_t seq;
-    GpuUiDmg d[XSG_GPU_UI_DMGS];
-} GpuUiDmgList;
-
-/* Rebuilt UI: captured battle widgets (ov01 menu.c, PORT_HOST).  The game runs its own
-   code in a capture mode: the helpers it draws with record what they would draw
-   (gpu_client.cpp xsg_ui_kg_op), and xsg-gpu redraws it.  One GpuUiKeyGuide per channel,
-   at XSG_GPU_UI_KG_OFF + channel * sizeof(GpuUiKeyGuide). */
-#define XSG_GPU_UI_KG_OFF 4096u
-#define XSG_GPU_UI_KG_OPS 64
-#define XSG_GPU_UI_KG_CHANNELS 4   /* 0 key guide, 1 target name, 2..3 spare */
-/* The menus' whole 2D display list (end_print.c PrintFlush, PORT_HOST): a bigger capture. */
-#define XSG_GPU_UI_MENU_OFF (32u << 10)
-#define XSG_GPU_UI_MENU_OPS 2048
-#define XSG_GPU_UI_MENU_POOL (32u << 10)   /* text bytes (GPU_KG_TEXT / GPU_KG_TAG: b = offset, u = length) */
-enum {
-    GPU_KG_BUTTON = 1,   /* keyGideDisp: a = the icon id (uvTbl, 1-based) */
-    GPU_KG_FRAME = 2,    /* menuGuideFrameDisp: a = half width, b = colour (0, 1, 2) */
-    GPU_KG_TEXT = 3,     /* menuFontPut: text */
-    GPU_KG_NUMBER = 4,   /* menuNumPut: a = value, b = digits */
-    GPU_KG_SPRITE = 5,   /* menuStatSprite: a = u, b = v (the EP / AP labels, the L1 / R1 strip) */
-    GPU_KG_ART = 6,      /* a textured sprite drawn as is: tex0 (TEX0_1 incl. CLUT), u v w h in texels,
-                            (x, y) + (dw, dh) on screen, rgba (PS2 0x80 = 1.0), a = blend (0 alpha, 1 add) */
-    GPU_KG_RECT = 7,     /* a flat or gradient rectangle: rgba (top) / a (bottom) */
-    GPU_KG_SCISSOR = 8,  /* clip to (x, y, dw, dh); dw = 0: no clip */
-    GPU_KG_GROUP = 9,    /* a semantic marker for what follows: a = kind (GPU_UI_*), b = key */
-    GPU_KG_LINE = 10,    /* a line (x, y) -> (x + dw, y + dh), rgba */
-    /* menu list ops (end_print.c xsg_ui_print_capture): a = depth (larger in front) for all;
-       ART: b = texture-set key (GPU_MSG_UI_TEX); RECT: rgba left, b right colour;
-       NUMBER: b = value, u = digits, v = flags (0xF style, 0x10 right-aligned);
-       TAG / TEXT: b = pool offset, u = length; TAG v... (TAG: w = right-aligned) */
-    GPU_KG_WINDOW = 11,  /* a window: (x, y, dw, dh), rgba; b = 1 with its fill, 0 the frame only, 2 none (text on the scene) */
-    GPU_KG_TAG = 12,     /* the bitmap title letters (ASCII) */
-    GPU_KG_CIRCLE = 13,  /* (x, y), radius dw, rgba centre, b rim colour */
-    GPU_KG_PAUSE = 14,   /* the pause screen (game_pause_disp.c): the rebuilt title */
-    GPU_KG_QUAD = 16,    /* a textured quad (strip order): corners (x, y) + text as int16 x1 y1 x2 y2 x3 y3, uvs
-                            u v / w h / dw dh / a (u3 | v3 << 16), b = texture set, text[12] ALPHA, text[13] FIX */
-    GPU_KG_TITLE = 17,   /* the title choices (ov02 title.c): a = selected, b = install row (-1 none, 1 uninstall), rgba = fade */
-    GPU_KG_THUMB = 18,   /* a save thumbnail's rectangle (the game draws the picture) */
-    GPU_KG_SELECT = 15,  /* a selected row (x, y, dw, dh) (twsys TMENU): glow bar and chevron; b = the item */
-};
-/* GPU_MSG_UI_TEX: one host->local upload of a texture directory (xtx), replayed by xsg-gpu
-   into a private GS memory image per set (the menus swap sets at one VRAM address). */
-typedef struct {
-    uint32_t dbp, dbw, w, h;        /* PSMCT32 rectangle at (0, 0) */
-    uint32_t words;                 /* data words that follow (w * h) */
-} GpuUiTexEntry;
-
-/* No 64-bit members: the game is a 32-bit build (i386 aligns them to 4) and xsg-gpu 64-bit. */
-typedef struct {
-    int32_t type, x, y, a, b;
-    uint32_t tex0_lo, tex0_hi;
-    int16_t u, v, w, h, dw, dh;
-    uint32_t rgba;
-    char text[24];
-} GpuUiKgOp;
-typedef struct {
-    volatile uint32_t seq;
-    volatile uint32_t frame;
-    uint32_t nops, pad_;
-    GpuUiKgOp op[XSG_GPU_UI_KG_OPS];
-} GpuUiKeyGuide;
-typedef struct {
-    volatile uint32_t seq;
-    volatile uint32_t frame;
-    uint32_t nops;
-    volatile uint32_t fade;         /* the game's screen fade now (xglRenderGlobalFade): R G B, alpha << 24 (0x80 = full);
-                                       the rebuilt UI fades with the picture (written every frame, outside seq) */
-    uint32_t texa_lo, texa_hi;      /* TEXA at capture (16 / 24-bit alpha expansion) */
-    uint32_t pool_used;
-    volatile uint32_t fade_frame;   /* the vblank `fade` was written (stale: no fade) */
-    GpuUiKgOp op[XSG_GPU_UI_MENU_OPS];
-    char pool[XSG_GPU_UI_MENU_POOL];
-} GpuUiMenuList;
+/* What the player sees outside the menus: hud_shared.h HudShared (hud.c, port/gpu/ui/) */
+#define XSG_GPU_HUD_OFF 4096u
 
 #define XSG_GPU_SETTINGS_OFF 2048u
 #define XSG_GPU_FRAME_US_KEEP 0xffffffffu /* frame_us: leave the game's pacing alone */
@@ -396,21 +291,21 @@ typedef struct {
     volatile uint32_t audio_on;    /* 0 = muted */
     volatile uint32_t vol[4];      /* master, music, effects, voice: 0..100 (percent) */
     volatile uint32_t restart;     /* nonzero: the game restarts itself (re-exec) */
-    volatile uint32_t menu_open;   /* diagnostics: the menu is open (game input neutral) */
-    volatile uint32_t open_req;    /* the game asks for the settings menu: bumped per request (title Settings) */
-    uint32_t reserved[21];
+    volatile uint32_t open_req;    /* the game asks for the system screen: bumped per request (title Settings) */
+    volatile uint32_t quit_req;    /* ... or to quit (title Quit) */
+    volatile uint32_t hold;        /* XSG_GPU_HOLD_*: the game stands still while any is set (pcmenu/pm_system.c); outside seq */
+    volatile uint32_t wide_w;      /* the picture's width in PS2 pixels (512: 4:3, 684: 16:9, 918: 21:9): the game culls for
+                                      it; 0: not known; outside seq */
+    uint32_t reserved[19];
 } GpuSettings;
+#define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
+#define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */
+#define XSG_GPU_HOLD_LOG 4u        /* what was said is being read (port/gpu/ui/log.cpp) */
+#define GPU_VSYNC_HELD 0x100u
 
 #ifdef __cplusplus
-static_assert(sizeof(GpuMouse) % 4 == 0 && sizeof(((GpuMouse*)0)->reserved) == 96, "GpuMouse: the caption came out of reserved (89 words before)");
+static_assert(sizeof(GpuMouse) % 4 == 0 && sizeof(((GpuMouse*)0)->reserved) == 104, "GpuMouse: the caption came out of reserved (89 words before)");
 static_assert(sizeof(GpuAudio) == 64 + XSG_GPU_AUDIO_FRAMES * 4 && sizeof(GpuAudio) <= XSG_GPU_AUDIO, "audio ring layout");
-static_assert(sizeof(GpuUiKgOp) == 68 && sizeof(GpuUiKeyGuide) == 16 + 68 * XSG_GPU_UI_KG_OPS, "ui op layout (32 / 64-bit)");
-static_assert(sizeof(GpuUiBattleCmd) == 28 + 5 * 20 && sizeof(GpuUiUnit) == 52, "battle layout (32 / 64-bit)");
-static_assert(XSG_GPU_UI_KG_OFF + XSG_GPU_UI_KG_CHANNELS * sizeof(GpuUiKeyGuide) <= XSG_GPU_UI_MENU_OFF, "ui capture channels overlap the menu list");
-static_assert(XSG_GPU_UI_MENU_OFF + sizeof(GpuUiMenuList) <= XSG_GPU_HDR, "the menu list overruns the header");
-static_assert(XSG_GPU_UI_CMD_OFF + sizeof(GpuUiBattleCmd) <= XSG_GPU_UI_DMG_OFF, "battle command block overlaps");
-static_assert(XSG_GPU_UI_DMG_OFF + sizeof(GpuUiDmgList) <= XSG_GPU_UI_KG_OFF && sizeof(GpuUiDmg) == 28, "damage list layout");
-static_assert(XSG_GPU_UI_BATTLE_OFF + sizeof(GpuUiBattle) <= XSG_GPU_UI_CMD_OFF, "battle block overlaps");
 static_assert(sizeof(GpuSetupReq) == 16 + 2 * XSG_GPU_SETUP_PATH && sizeof(GpuSetupReply) == 16 + XSG_GPU_SETUP_PATH &&
               sizeof(GpuSetupReply) <= XSG_GPU_REPLY, "setup layout (32 / 64-bit)");
 static_assert(sizeof(GpuMouse) == 512 && XSG_GPU_MOUSE_OFF + sizeof(GpuMouse) <= XSG_GPU_SETTINGS_OFF &&

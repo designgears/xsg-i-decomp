@@ -163,6 +163,35 @@ extern int XrgPadIsStart(void);
 extern void XrgPadSetID(int id);
 extern void XrgSoundSystemCancel(void);
 
+#ifdef PORT_HOST
+#include "port/runtime/hud_shared.h"
+#include "port/runtime/xsg_mouse.h"
+extern int xsg_ui_modern(void);
+extern void xsg_rg_controls(int sel, float fade);
+extern void XrgSoundSystemOk(void);
+extern int XrgPadIsShikaku(void);
+static int xsgFlips;
+/* The modern controls page: a list of what each key does, drawn by xsg-gpu; nothing on it to choose here */
+static int xsgHelp(RgHelp *pHelp, float deltaTime)
+{
+    if (!xsg_ui_modern())
+        return 0;
+    XrgPadSetID(0);
+    if (pHelp->phase == 0 && XrgPadIsShikaku()) {   /* the other controls: the setting is xsg-gpu's to change */
+        xsgFlips++;
+        XrgSoundSystemOk();
+    }
+    if (pHelp->phase == 0 && (XrgPadIsBatu() || XrgPadIsStart())) {
+        pHelp->phase = 1;
+        pHelp->countdown = 0.2f;
+        XrgSoundSystemCancel();
+    } else if (pHelp->phase == 1 && (pHelp->countdown -= deltaTime) <= 0.0f) {
+        pHelp->ended = 1;
+    }
+    return 1;
+}
+#endif
+
 void RgHelpPassTime(RgHelp *pHelp, float deltaTime)
 {
     unsigned int phase;
@@ -170,6 +199,10 @@ void RgHelpPassTime(RgHelp *pHelp, float deltaTime)
     if (pHelp == 0) {
         assert_prog(D_00A57AC8, D_00A57AD8, 203);
     }
+#ifdef PORT_HOST
+    if (xsgHelp(pHelp, deltaTime))
+        return;
+#endif
 
     phase = pHelp->phase;
     pHelp->blinkTimer += deltaTime;
@@ -210,6 +243,12 @@ void RgHelpDisp(RgHelp *pHelp)
     if (pHelp == 0) {
         assert_prog(D_00A57AC8, D_00A57AD8, 257);
     }
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_rg_controls(xsgFlips, pHelp->phase == 1 ? pHelp->countdown * 5.0f : 1.0f);
+        return;
+    }
+#endif
 
     if (pHelp->phase != 1) {
         if (pHelp->phase == 0) {

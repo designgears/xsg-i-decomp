@@ -149,12 +149,53 @@ static inline void RadarSpritePacketInit(RadarSpritePacket **packet)
     *packet = (RadarSpritePacket *)0x70000000;
 }
 
+#ifdef PORT_HOST
+/* An enemy has noticed her: the effect 727 is there (enemy_3.c, GameLoopState.shared_effect), "WARNING" beside the
+   radar.  The modern UI's radar says so itself, and the effect is not displayed (+0xA9A). */
+static int RadarAlert(void)
+{
+    u8 *effect = (u8 *)GameLoopState[0x2A014 / 4];
+
+    if (effect)
+        effect[0xA9A] = 0;
+    return effect != 0;
+}
+/* DrawRadarInfo's people and enemies, for hud.c */
+static void RadarPublish(void)
+{
+    extern void xsg_hud_blip(int kind, float dx, float dz, float angle), xsg_hud_radar(int alpha, float angle, int alert);
+    RadarActor *player = (RadarActor *)GameLoopState[1];
+    int i, kind;
+
+    for (i = 0; i < 64; i++) {
+        RadarActor *a = &actor[i];
+        const float dx = a->position.x - player->position.x, dz = a->position.z - player->position.z;
+        if (!CheckActorExist(a) || i == player->number || (a->flags & 0x80) || dx > 14.0f || dx < -14.0f || dz > 12.0f || dz < -12.0f)
+            continue;
+        kind = 0;
+        if (enepc[a->number].flags & 1) {
+            if (a->radarVisibility == -1000.0f)
+                continue;
+            kind = enepc[i].type == 6 || enepc[i].type == 10 ? 2 : 1;
+        }
+        xsg_hud_blip(kind, dx, dz, a->rotation.y);
+    }
+    xsg_hud_radar(rate, player->rotation.y, RadarAlert());
+}
+#endif
+
 void GameRadarDraw(RadarOrigin *origin)
 {
     extern u32 TestEnv_0_00369BA0[28];
     RadarSpritePacket *packet;
     u64 secondSpritePrimitive;
     if (!SaveData[0x100a6] || !(GameLoopState[4] & 0x80000) || WIN_checkActiveWindow()) {
+#ifdef PORT_HOST
+        extern int xsg_ui_modern(void);
+        extern void xsg_hud_radar(int alpha, float angle, int alert);
+        if (!rate && xsg_ui_modern() && RadarAlert() && !WIN_checkActiveWindow())
+            xsg_hud_radar(0, 0, 1);     /* no radar yet, or none here */
+#endif
         if (!rate) return;
         rate >>= 1;
     } else {
@@ -162,6 +203,15 @@ void GameRadarDraw(RadarOrigin *origin)
         if (difference >= 8) difference >>= 1;
         rate += difference;
     }
+#ifdef PORT_HOST
+    {   /* the modern UI: xsg-gpu's radar */
+        extern int xsg_ui_modern(void);
+        if (xsg_ui_modern()) {
+            RadarPublish();
+            return;
+        }
+    }
+#endif
     RadarSpritePacketInit(&packet);
     nmlModelDirectSendXtx(5, image_004DC554);
     nmlModelDirectSend(6, (u8 *)TestEnv_0_00369BA0, 7);

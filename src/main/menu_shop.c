@@ -4400,6 +4400,16 @@ void MenuShopMain(int shopType)
     int memberIndex;
     int unitCount;
 
+#ifdef PORT_HOST
+    {
+        extern int xsg_pm_on(void);
+        extern void xsg_pm_shop(int shop);
+        if (xsg_pm_on()) {
+            xsg_pm_shop(shopType);
+            return;
+        }
+    }
+#endif
     endPrintDirectFrameCopy(xglPacketGetCurrent(), (int)sRender.u10 << 5,
         (int)sRender.u12 << 5);
     GameLoopState[4] |= 0x04000000;

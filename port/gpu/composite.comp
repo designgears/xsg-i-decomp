@@ -18,6 +18,16 @@ layout(set = 0, binding = 3) uniform sampler2D ld;   // native depth, 1x
 layout(std430, set = 0, binding = 4) readonly buffer Gs { uint gs[]; };   // w*h RGBA8, w*h Z, w*h owner
 layout(rgba8, set = 0, binding = 5) writeonly uniform image2D o_img;
 layout(r32ui, set = 0, binding = 6) writeonly uniform uimage2D o_z;
+#ifdef LATE
+// A frame in which native batches follow replayed effects: they are not in hc, but drawn over this picture after those
+// (native.cpp DrawLate).  What a sample is to them:
+layout(r32ui, set = 0, binding = 8) writeonly uniform uimage2D o_kind;
+const uint kNative = 0u;   // native
+const uint kBehind = 1u;   // native in the end, with nothing of ours there yet: what lies behind
+const uint kEdge = 2u;     // the GS's, but beside one of ours: a silhouette may reach into it
+const uint kDone = 3u;     // as kBehind, but the GS's own finished pixel, the effects and those batches in it
+const uint kGs = 4u;       // the GS drew there last
+#endif
 layout(push_constant) uniform P {
     int w, h, s, thr;   // w, h: the GS frame (1x)
     float zmul;
@@ -38,6 +48,9 @@ void main() {
         float ea = unpackUnorm4x8(gs[ei]).a;
         imageStore(o_img, o, vec4(nd > 0.0 ? texelFetch(hc, o, 0).rgb : vec3(0.0), ea));
         imageStore(o_z, o, uvec4(nd > 0.0 ? uint(clamp(nd * p.zmul, 0.0, 4294967040.0)) : 0u));
+#ifdef LATE
+        imageStore(o_kind, o, uvec4(kNative));
+#endif
         return;
     }
     int gi = g.y * p.w + g.x;
@@ -46,6 +59,15 @@ void main() {
     vec4 res = gc;
     uint zo = zg;
     float nd = texelFetch(hd, o, 0).r;
+#ifdef LATE
+    uint kind = kGs;
+    if (gs[2 * p.w * p.h + gi] != 0u) kind = kDone;
+    else
+        for (int k = 0; k < 4; ++k) {
+            const ivec2 n = g + ivec2(k == 0 ? -1 : k == 1 ? 1 : 0, k == 2 ? -1 : k == 3 ? 1 : 0);
+            if (n.x >= 0 && n.y >= 0 && n.x < p.w && n.y < p.h && gs[2 * p.w * p.h + n.y * p.w + n.x] != 0u) kind = kEdge;
+        }
+#endif
     if (nd > 0.0) {
         bool ok;
         if (p.own != 0) {
@@ -75,6 +97,9 @@ void main() {
         if (ok) {
             res.rgb = texelFetch(hc, o, 0).rgb;
             zo = uint(clamp(nd * p.zmul, 0.0, 4294967040.0));
+#ifdef LATE
+            kind = kNative;
+#endif
         }
     } else if (p.own != 0 && gs[2 * p.w * p.h + gi] != 0u) {
         // A 1x pixel the native layer owns (hair, an alpha-tested cutout) where this
@@ -94,7 +119,13 @@ void main() {
                 if (dd < bd) { bd = dd; bg = unpackUnorm4x8(gs[ni]); }
             }
         if (bg.a >= 0.0) res.rgb = bg.rgb;
+#ifdef LATE
+        if (bg.a >= 0.0) kind = kBehind;
+#endif
     }
     imageStore(o_img, o, res);
     imageStore(o_z, o, uvec4(zo));
+#ifdef LATE
+    imageStore(o_kind, o, uvec4(kind));
+#endif
 }

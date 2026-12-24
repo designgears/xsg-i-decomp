@@ -29,6 +29,9 @@ layout(set = 0, binding = 3) uniform sampler2D src;    // texture (1x texels) or
 // Binned mode (p.prim == -3): many primitives with the same source in one dispatch, the bins' lists here
 // (main).  Per-dispatch cost dominated 8000-strip effects, and a barrier per overlap a cutscene's 1200 sprites.
 layout(std430, set = 0, binding = 4) readonly buffer Batch { uvec4 batch[]; };
+#ifdef LATE
+layout(r32ui, set = 0, binding = 5) readonly uniform uimage2D kind;   // composite.comp o_kind: kDone has the effects already
+#endif
 layout(push_constant) uniform P {
     int prim, s, w, h;          // w, h: surface at 1x
     int ox, oy, mx, pad1;       // bbox origin (s x samples); mx: widescreen side bands (1x, each side)
@@ -129,7 +132,11 @@ void main() {
         const uvec4 hd = batch[uint(p.ox) + t / 64u];
         const ivec2 tile = ivec2(hd.xy) + 8 * ivec2(t % 8u, (t / 8u) % 8u);
         const ivec2 o = tile + ivec2(gl_LocalInvocationID.xy);
+#ifdef LATE
+        const bool in_surf = o.x < (p.w + 2 * p.mx) * p.s && o.y < p.h * p.s && imageLoad(kind, o).r != 3u;
+#else
         const bool in_surf = o.x < (p.w + 2 * p.mx) * p.s && o.y < p.h * p.s;
+#endif
         for (uint k = 0u; k < hd.w; ++k) {
             const uvec4 e = batch[hd.z + k];
             const ivec2 b0 = ivec2(e.y & 0xffffu, e.y >> 16), b1 = ivec2(e.z & 0xffffu, e.z >> 16);
@@ -141,6 +148,9 @@ void main() {
     ivec2 o = ivec2(gl_GlobalInvocationID.xy) + org;
     if (o.x >= (p.w + 2 * p.mx) * p.s || o.y >= p.h * p.s) return;
     if (prim_i < 0) { PmodePass(o); return; }
+#ifdef LATE
+    if (imageLoad(kind, o).r == 3u) return;
+#endif
     Draw(uint(prim_i), o, zmax);
 }
 

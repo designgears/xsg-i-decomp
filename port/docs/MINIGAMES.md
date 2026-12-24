@@ -1,0 +1,99 @@
+# The minigames
+
+The A.G.W.S. Battle (ov12), Xenocard (ov10), the casino (ov11) and the drill (`cf0140`, `cf0160`) on a PC: their
+buttons are the player's own, they can be played with the keyboard, a gamepad or the mouse, and all of them pause, open
+the system screen and end for "Quit to title". Everything here is for `[display] ui = modern`; with `ps2` they look and
+play as on the PS2.
+
+Two ways, chosen per minigame:
+
+| | the art | what the port draws |
+|---|---|---|
+| A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
+| Xenocard | stays: cards, table and windows are one design | the player's button in each place the art has one; pages and sentences that name a button |
+| casino | stays | the slot machine's and the nine reels' help; what each button does now |
+| drill | the scene | what each button does now |
+
+## The A.G.W.S. Battle
+
+`src/ov12` runs as ever and publishes `HudRg` (`port/runtime/hud_shared.h`) through `port/runtime/hud_agws.c`;
+`port/gpu/ui/agws.cpp` draws it. The machine being chosen is the game's own model. The title's picture is decoded from
+the disc's texture by `hud_picture.cpp` and freed when the minigame is left.
+
+**Controls.** The PS2 steers with two sticks like a tank's levers. `[game] agws_controls = pc` (the standard) walks with
+one stick or the keys and turns with the other stick or the mouse; `sticks` is the PS2's. The controls page of the
+title switches between them.
+
+| | keyboard and mouse | gamepad |
+|---|---|---|
+| walk | W A S D | left stick |
+| turn | the mouse, or left and right | right stick |
+| left / right weapon | left / right mouse button, or Q / E | L2 / R2 |
+| weapon for both hands | middle mouse button, or R | R1 |
+| boost: a tap is a dash, held it goes on | Shift | L1 |
+| jump, turning to the opponent | Space | confirm (the bottom button; Nintendo: A) |
+| brake | X or Ctrl | cancel (the right button; Nintendo: B) |
+| throw a weapon away | F and the weapon's button | the top button and the weapon's |
+| pause | P | START |
+
+These keys are the fight's only (`[keyboard_agws]`, with rows of their own in the system screen under Controls): the same
+key can do something else in the rest of the game. xsg-gpu writes the actions held, and how far the mouse has moved,
+into `HudBack`; `hud_agws.c xsg_rg_controls_read` turns them into the robot's own commands. While a fight is on, the
+window has the mouse (SDL's relative mode); a pause, a table, the system screen or another window give it back.
+`[mouse] turn_speed` is how far a movement turns.
+
+**The sights** are drawn on the point the game aims at. Too far to the side they stop at the edge of what can be aimed
+at, and the orange marker points to the opponent. A green wedge per weapon says it has the target; it is dark while the
+weapon reloads.
+
+**Widescreen.** The fight had bars because its camera window was one pixel short of the whole picture
+(`xglCameraSetWindow` clamps to 511), and the renderer only widens whole ones (`native.cpp WideMargin`).
+`rg_draw.c _FullScreenStudio` sets the whole. With two players the screen is split in the middle of the 4:3 picture and
+stays 4:3: the first of the two views is half as wide as the picture, so `native.cpp` looks for the one beside it
+before it takes the picture's width.
+
+**Two players** need a gamepad: with one, it is the second player's, and the first has the keyboard and mouse. With two
+gamepads the one connected last is the second player's. A match of Xenocard's "2P Battle" shares them out the same way
+(`xsg_marks_two`); the decks before it are chosen by the first player.
+
+## Pictures with buttons in them: `HudMarks`
+
+`port/runtime/xsg_marks.h` is for art that stays. Once per frame the game says, in the 4:3 picture's 1440 x 1080:
+
+| | |
+|---|---|
+| `xsg_mark_key` | a button of the art: its ground is covered and the player's own stands there. A click presses it |
+| `xsg_mark_text` | a sentence of the art that names a button, written anew |
+| `xsg_mark_panel`, `xsg_mark_line` | a page of the port's own, line by line: the keys, a tab, what they do |
+| `xsg_mark_foot` | what a button does now, in the black border beside the picture, or along its lower edge at 4:3 |
+
+`port/gpu/ui/marks.cpp` draws them, `port/runtime/hud_marks.c` publishes them. Xenocard's are in
+`card_play_sound1.c xsgCardMarks`, the casino's in `mini_g.c xsgCasinoFoot`, `SlHelpMode` and `NgHelpMode`, the drill's in
+`init_drill.c xsgDrillPlay`.
+
+SELECT opens Xenocard's help. On a gamepad that button is the system screen's, so the left stick's click opens the help
+too, and the prompts show it (`ui.cpp PromptPs2`).
+
+Texts the game prints itself need nothing: `hud.c` turns the font's button symbols, "SELECT Button" and "Directional
+Buttons" into the player's own.
+
+## Differences from the PS2
+
+- Xenocard's tutorial also turns its pages with confirm, left and right, and ends with cancel.
+- In the casino's menu, cancel goes to the way out. The data viewer scrolls with the arrows, not only with a stick.
+- The drill is worked by holding confirm or the left mouse button as well as SQUARE, and the movement keys turn the view.
+- A.G.W.S. Battle: choosing the weapons goes straight to the fight, without the window that asked again. Its pause can be
+  left for the settings or the title.
+
+## Leaving
+
+"Quit to title" (`pm_system.c`) presses the field's reset chord, which none of the minigames looks for. Each ends when
+`xsg_pm_title_asked()` says so, and the field takes the chord: `rg_main.c _IsEndOfMode`, `CardMainProc`, `MiniG_Main`.
+The drill is a field scene, which looks for the chord itself.
+
+## Testing
+
+`.work/tools/mini.py ROOM NAME -- STEPS` drives a room (`robot`, `xenocard`, `casino`) and photographs it. The drill has
+no room: `field`, then `xsg_room_go = 140`, and `save.hit` of the drill's map unit set to 1 (`MapUnit + 0x7a4`) starts it
+without the talk before it; the drill hall is scene 160. `.work/tools/miniquit.py` leaves for the title. The agent's buttons stand for the gamepad; `ui:KEY=Q`, `ui:KEYUP=Q`,
+`ui:TURN=300`, `ui:FIRE=1` and `ui:CEASE=1` are the keyboard and the mouse in the fight.

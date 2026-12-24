@@ -5,6 +5,7 @@
 #define XSG_INPUT_H
 
 #include "gpu_ipc.h"
+#include "hud_shared.h"
 
 #include <string>
 #include <utility>
@@ -21,17 +22,31 @@ std::string Option(const char* key, const char* env, const char* def);
 
 /* Loads the config; `sdl` = SDL events are available (window, or the
    XSG_GPU_INPUT_TEST hook).  Without it the pad stays neutral. */
-void Init(GpuPad* pad, bool sdl);
+void Init(GpuPad* pad, HudBack* back, bool sdl);
 #ifdef XSG_GPU_SDL
 /* Every SDL event; returns true when it was consumed as pad input. */
 bool Event(const SDL_Event& e);
 #endif
-/* Once per game vblank, before the event pump: runs XSG_GPU_INPUT_TEST. */
+/* Once per vsync (counted from the start), before the event pump: runs [debug] input_test. */
 void BeginFrame(uint32_t frame);
 /* After the event pump: publishes the DS2 state to the shared block. */
 void Publish();
 /* SDL_PollEvent loop for runs without a window (test hook only). */
 void PumpHeadless();
+
+/* The A.G.W.S. Battle (port/docs/MINIGAMES.md): while a fight is on, the keys of [keyboard_agws] and the mouse do what
+   HUD_DO_* names, and of the other keys only those that walk and pause reach the game.  In the bindings a HUD_DO_* is a
+   target like the pad's buttons, with this bit; a gamepad does it with a button of its own (FightPad). */
+constexpr uint32_t kFight = 1u << 31;
+void SetFight(bool on);
+bool Fighting();
+void TestKey(const char* name, bool down);  // the agent's: a key by its SDL name
+void FightMouse(int button, bool down);     // SDL_BUTTON_*
+void FightTurn(float dx);                   // the mouse moved, window units
+bool FightByMouse();                        // the mouse was used last, not the keys that do the same
+uint32_t FightPad(uint32_t mask);           // the pad's button for a kFight target
+/* How many play: with two, one gamepad is the second player's and the rest is the first one's. */
+void SetPlayers(int n);
 
 /* In-game menu (port/docs/MENU.md). While open the game gets a neutral pad. */
 void SetMenuOpen(bool open);
@@ -39,22 +54,40 @@ bool MenuOpen();
 /* "CROSS+UP" <-> SCE_PAD mask (plus the LS_ / RS_ stick targets). */
 uint32_t TargetMask(const char* names);
 std::string TargetNames(uint32_t mask);
-void SetDeadzone(int deadzone, int trigger_threshold);
+/* [gamepad] changed: dead zones, and the default buttons (layout, confirm). */
+void SettingsChanged();
+/* The gamepad's make, for names and pictures: [gamepad] layout, or what the gamepad says it is. */
+enum { kXbox = 0, kPlayStation, kNintendo };
+int Layout();
+/* What was used last: prompts follow it.  The gamepad says so itself (Event); keys and clicks by KeyboardUsed. */
+bool UsingPad();
+void KeyboardUsed();
 #ifdef XSG_GPU_SDL
-/* Raw SDL gamepad state for menu navigation: bit i = SDL_GamepadButton i,
-   left stick axes.  False when no gamepad is open. */
+/* Raw SDL gamepad state for menu navigation: bit i = SDL_GamepadButton i, bits 30 / 31 the
+   triggers, left stick axes.  False when no gamepad is open. */
 bool MenuPad(uint32_t* buttons, int* lx, int* ly);
 /* [game] turbo_button as an SDL_GamepadButton (-1: none): fast-forward's, kept from the game. */
 int TurboButton();
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
-std::vector<std::pair<int, uint32_t>> KeyBinds();
+std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);
 std::vector<std::pair<int, uint32_t>> PadBinds();
-void SetKeyBind(int scancode, uint32_t mask);   // 0 unbinds
+void SetKeyBind(int scancode, uint32_t mask, bool fight = false);   // 0 unbinds
 void SetPadBind(int button, uint32_t mask);
 const char* PadButtonName(int button);
+/* For showing a binding: the prompt icon (xsgui::PromptButton) of a pad button, -1 none; and the name of
+   the key bound to a pad mask, "" none. */
+int PromptOfPadButton(int button);
+std::string KeyNameFor(uint32_t mask);
+int KeyFor(uint32_t mask);           // that key's scancode, -1 none
+int PadButtonFor(uint32_t mask);     // the gamepad button bound to it, -1 none
+std::string KeyLabel(int scancode);  // what the key is called: "Enter", "Shift", "Num 8", the letter printed on it
+std::string PadLabel(int button, int make = -1);    // "A", "RB", "L-stick", by the gamepad's make (or another's: kXbox..)
+/* The native menus confirm and go back with the game's own buttons: south and east, or (Nintendo, [gamepad]
+   confirm = ps2, a player's binding) the other way round. */
+bool EastConfirms();
 void SaveBinds();    // into settings.ini [keyboard] / [gamepad] (diff to the defaults)
-void ResetBinds();
+void ResetBinds(bool keyboard, bool gamepad);
 #endif
 
 }  // namespace xsginput

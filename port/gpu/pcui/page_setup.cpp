@@ -1,0 +1,126 @@
+/* The native PC UI: the first-run setup screen.  See setup.h. */
+#include "setup.h"
+
+#include "app.h"
+#include "file_dialog.h"
+#include "../menu/cfg.h"
+#include "xsg_iso_check.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+namespace pcui {
+namespace {
+
+struct {
+    bool up = false;
+    int answer = 0;
+    int code = XSG_ISO_NONE;
+    std::string path, status, detail;
+    int focus = 0;             // 0 choose, 1 start, 2 quit
+} g_set;
+
+void Choose() {
+    AskFile(FileAsk::kOpen, {{"Disc images (*.iso, *.chd, *.bin, *.img)", "iso;chd;bin;img"}, {"All files", "*"}}, g_set.path,
+            [](const std::string& path, const std::string& error) {
+                if (!path.empty()) { SetupTake(path); return; }
+                if (error.empty()) return;
+                std::fprintf(stderr, "[xsg-gpu] setup: file dialog failed: %s\n", error.c_str());
+                g_set.code = XSG_ISO_NONE;
+                g_set.status = "The file dialog could not open";
+                g_set.detail = "Drop the file on this window instead. (" + error + ")";
+            });
+}
+
+void Start() {
+    if (g_set.code != XSG_ISO_OK) return;
+    SetupTake(g_set.path);     // again now: the file may have gone since it was picked
+    if (g_set.code != XSG_ISO_OK) return;
+    xsgcfg::Set("game.iso", g_set.path);
+    xsgcfg::SaveNow();
+    g_set.answer = 1;
+}
+
+}  // namespace
+
+void SetupTake(const std::string& path, bool initial) {
+    XsgIsoInfo info;
+    char msg[4400];
+    g_set.path = path;
+    g_set.code = xsg_iso_check(path.c_str(), &info);
+    xsg_iso_message(g_set.code, &info, path.c_str(), msg, sizeof msg);
+    g_set.status = msg;
+    g_set.detail = path;
+    if (g_set.code == XSG_ISO_GONE) {
+        g_set.status = initial ? "The disc image can't be found" : "There is no such file";
+        g_set.detail = path + (initial ? " was moved or deleted. Choose it again." : "");
+    } else if (g_set.code == XSG_ISO_NOT_ISO) {
+        g_set.detail = "A disc image is an .iso, a .bin or .img with 2048-byte sectors, or a .chd made with chdman createdvd.";
+    }
+    g_set.focus = g_set.code == XSG_ISO_OK ? 1 : 0;
+    std::fprintf(stderr, "[xsg-gpu] setup: %s -> %s\n", path.c_str(), g_set.status.c_str());
+}
+
+void SetupOpen(int reason, const std::string& tried, const std::string& search_dir) {
+    g_set = {};
+    g_set.up = true;
+    if (reason != XSG_ISO_NONE && !tried.empty()) { SetupTake(tried, true); return; }
+    g_set.status = "No disc image selected";
+    if (!search_dir.empty()) g_set.detail = "None was found in " + search_dir + ".";
+}
+void SetupClose() { g_set.up = false; }
+bool SetupUp() { return g_set.up; }
+int SetupAnswer(std::string* path) {
+    if (g_set.answer > 0) *path = g_set.path;
+    return g_set.answer;
+}
+void SetupPress(const char* b) {
+    if (!std::strcmp(b, "choose")) Choose();
+    else if (!std::strcmp(b, "continue")) Start();
+    else if (!std::strcmp(b, "quit")) g_set.answer = -1;
+}
+
+void PageSetup() {
+    Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 13, 22, 255));
+    Ambient();
+    const bool ok = g_set.code == XSG_ISO_OK, waiting = FileDialogUp();
+    const float w = std::min(ui.page.w, 1080.0f);
+    const R r{(ui.W - w) * 0.5f, 250, w, 540};
+    Panel(r);
+    R in = r.in(48, 44);
+    Text(kTitle, in.x, in.y + 28, c::kText, "Xenosaga Episode I");
+    in.top(80);
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
+                "Select the disc image of your own copy of the game (.iso or .chd), or drop the file on this window. "
+                "You only have to do this once.") + 30);
+    const R box = in.top(128, 0);
+    const ImU32 col = waiting ? c::kText3 : ok ? c::kUp : c::kWarn;
+    Fill(box, c::kWell, 12);
+    Fill({box.x, box.y, 4, box.h}, col);
+    Icon(kIcoM, waiting ? ic::kFolderOpen : ok ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 40, col);
+    Text(kRowB, box.x + 90, box.y + 40, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
+    if (!waiting) Para(kBody, box.x + 90, box.y + 62, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
+
+    const int was = g_set.focus;
+    if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
+    if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));
+    if (Hit(kAlt)) Choose();
+    R row{in.x, r.b() - 44 - 58, in.w, 58};
+    static const struct { const char* label; const char* icon; float w; } kB[] = {
+        {"Select disc image", ic::kFolderOpen, 320}, {"Start the game", ic::kPlay, 270}, {"Quit", ic::kSignOut, 160}};
+    for (int i = 0; i < 3; ++i) {
+        const R b = row.left(kB[i].w, 16);
+        const bool can = i == 0 ? !waiting : i == 1 ? ok : true;
+        if (can && Took(b)) g_set.focus = i;
+        if (!Button(b, kB[i].label, g_set.focus == i, can, kB[i].icon) || !can || g_set.focus != was) continue;
+        if (i == 0) Choose();
+        else if (i == 1) Start();
+        else g_set.answer = -1;
+        break;
+    }
+    Hint(kOk, "Choose");
+    Hint(kAlt, "Select disc image");
+}
+
+}  // namespace pcui

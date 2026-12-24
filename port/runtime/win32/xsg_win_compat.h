@@ -90,6 +90,7 @@ static inline struct tm *xsg_w32_localtime_r(const time_t *t, struct tm *r) { re
    granularity); vblank pacing needs better (win32/platform_win32.c). */
 int xsg_w32_clock_nanosleep(clockid_t clk, int flags, const struct timespec *req, struct timespec *rem);
 int xsg_w32_nanosleep(const struct timespec *req, struct timespec *rem);
+void xsg_w32_precise_sleep(int on);   /* this thread: wake around the time, not after it */
 #define clock_nanosleep xsg_w32_clock_nanosleep
 #define nanosleep xsg_w32_nanosleep
 

@@ -7,6 +7,7 @@
 #include "res.h"
 #include "mini_g.h"
 #ifdef PORT_HOST
+#include "port/runtime/xsg_marks.h"
 #include "port/runtime/xsg_mouse.h"
 #endif
 extern unsigned short PadData[];
@@ -1704,6 +1705,17 @@ static void SlHelpMode(void)
     SlHelpSprite sprite;
     SlHelpRect rect;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_mark_panel(170, 90, 1100, 560, "Slot machine");
+        xsg_mark_line(206, 230, 1030, 150, XSG_K_UP " " XSG_K_DOWN "\tChoose one of the five lines.");
+        xsg_mark_line(206, 300, 1030, 150, XSG_K_LEFT " " XSG_K_RIGHT "\tBet on it: up to three times this machine's coins. You can bet on several lines.");
+        xsg_mark_line(206, 390, 1030, 150, XSG_K_CIRCLE "\tSpin the reels. Then each press stops the next one, from the left.");
+        xsg_mark_line(206, 480, 1030, 150, XSG_K_CROSS "\tLeave the machine, while the reels stand still.");
+        xsg_mark_line(206, 550, 1030, 150, XSG_K_TRIANGLE "\tShow this again, or put it away.");
+        return;
+    }
+#endif
     sprite = D_00A0BDE0;
     rect = D_00A0BE00;
     SetDrawStatus(1, 0);
@@ -2297,6 +2309,17 @@ static void NgHelpMode(void)
     SlHelpRect rect0 = D_00A0BEE0;
     SlHelpRect rect1 = D_00A0BEF0;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_mark_panel(170, 90, 1100, 610, "Nine Reel");
+        xsg_mark_line(206, 230, 1030, 230, XSG_K_CIRCLE "\tSpin, or take what you have won.");
+        xsg_mark_line(206, 300, 1030, 230, XSG_K_DPAD "\tWhile they turn, choose a reel.");
+        xsg_mark_line(206, 370, 1030, 230, XSG_K_CIRCLE "\tStop the chosen reel.");
+        xsg_mark_line(206, 440, 1030, 230, XSG_K_CROSS "\tGo to \"Gets down\": it ends the game with what you have won so far. So does the end of the time.");
+        xsg_mark_line(206, 540, 1030, 230, XSG_K_TRIANGLE "\tShow this again, or put it away.");
+        return;
+    }
+#endif
     SetDrawStatus(1, 0);
     xglPacketTextureTrans((void *)0x0110A000);
     SetRegAD(Pkt, 0x3F, 0);
@@ -4093,6 +4116,13 @@ static int menu_mode(void)
             curpos_101 = 3;
             RES_SoundEffect(3);
         }
+#ifdef PORT_HOST
+        if (PadData[0x2A / 2] & 0x40) {         /* cancel goes to the way out */
+            curpos_101 = 3;
+            RES_SoundEffect(3);
+        }
+        xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+#endif
         if (PadData[0x2A / 2] & 0x20) {
             menu_mode_103 = 2;
             RES_SoundEffect(4);
@@ -4102,6 +4132,10 @@ static int menu_mode(void)
     case 1:
         break;
     case 2:
+#ifdef PORT_HOST
+        xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+        xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+#endif
         switch (curpos_101) {
         case 0:
             if (exchange_select((int)Pkt, 0x97, 0x75)) {
@@ -4851,6 +4885,16 @@ static int VW_ViewMode(int arg)
         SetRegAD(Pkt, 0x3F, 0);
         MakeSprite(tex_114, &rect[3]);
     }
+#ifdef PORT_HOST
+    if (PadData[0x28 / 2] & 0xF000) {           /* the arrows, as a stick held halfway; and the wheel */
+        VW_PAD.wide.stick[2] = PadData[0x28 / 2] & 0x2000 ? 48 : PadData[0x28 / 2] & 0x8000 ? -48 : 0;
+        VW_PAD.wide.stick[3] = PadData[0x28 / 2] & 0x4000 ? 48 : PadData[0x28 / 2] & 0x1000 ? -48 : 0;
+    }
+    xsg_mark_foot(XSG_K_UP XSG_K_DOWN " Scroll", 0);
+    if (type == 1)
+        xsg_mark_foot(XSG_K_LEFT XSG_K_RIGHT " Sideways", 0);
+    xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+#endif
     ax = VW_PAD.wide.stick[0] / 2;
     abs_ax = ax;
     if (ax < 0) {
@@ -4899,6 +4943,9 @@ static int VW_ViewMode(int arg)
     }
     xglPacketTextureTrans((void *)VW_DATAVIEWER_TEX_BUFFER);
     SetRegAD(Pkt, 0x3F, 0);
+#ifdef PORT_HOST
+    if (!xsg_ui_modern())
+#endif
     MakeSprite(keytex_115, keyrect_116);
     if (VW_PAD.canonical.half_2a & 0x40) {
         RES_SoundEffect(0x1C);
@@ -5156,10 +5203,75 @@ extern void xglFontDebugPrintf(int x, int y, const char *format, ...);
 extern const char D_00A0C6E0[];
 extern const char D_00A0C6F0[];
 
+#ifdef PORT_HOST
+/* What the buttons do in the parts that have no more to say (hud_marks.c) */
+extern int mode_123, D_00A0DD18;
+static void xsgCasinoFoot(int part)
+{
+    switch (part) {
+    case 1:
+        if (Gwork[0x50 / 4] == 0) {
+            xsg_mark_foot(XSG_K_UP XSG_K_DOWN " Line", 0);
+            xsg_mark_foot(XSG_K_LEFT XSG_K_RIGHT " Bet", 0);
+            if (((short *)Gwork)[0x2A] > 0)
+                xsg_mark_foot(XSG_K_CIRCLE " Spin", 0x20);
+            xsg_mark_foot(XSG_K_TRIANGLE " Help", 0x10);
+            xsg_mark_foot(XSG_K_CROSS " Leave", 0x40);
+        } else if (Gwork[0x50 / 4] == 1) {
+            xsg_mark_foot(XSG_K_CIRCLE " Stop", 0x20);
+        }
+        break;
+    case 2:
+        if (GworkU.poker_deal.seq == POKER_SEQ_SELECT) {
+            xsg_mark_foot(XSG_K_LEFT XSG_K_RIGHT " Card", 0);
+            xsg_mark_foot(XSG_K_CIRCLE " Hold, draw", 0x20);
+            xsg_mark_foot(XSG_K_DOWN " To \"Draw\"", 0x4000);
+        } else if (GworkU.poker_deal.seq == POKER_SEQ_READY || GworkU.poker_deal.seq == POKER_SEQ_DOUBLE_UP ||
+                   GworkU.poker_deal.seq == POKER_SEQ_BONUS_GUESS) {
+            xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+        }
+        break;
+    case 3:
+    case 4:
+        xsg_mark_foot(part == 3 ? XSG_K_CIRCLE " Buy coins" : XSG_K_CIRCLE " Take it", 0x20);
+        xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+        break;
+    case 5:
+        if (mode_123 != 1) {                    /* the three buttons along the picture's foot */
+            xsg_marks_ground(76);
+            xsg_mark_key(210, 1000, 38, 16, 0, HUD_GROW_NONE);
+            xsg_mark_key(210, 938, 47, 68, 0x1000, HUD_GROW_NONE);
+            xsg_mark_key(256, 938, 47, 68, 0x4000, HUD_GROW_NONE);
+            xsg_mark_key(642, 1000, 54, 14, 0, HUD_GROW_NONE);
+            xsg_mark_key(642, 938, 84, 64, 0x10, HUD_GROW_NONE);
+            xsg_mark_key(1068, 1000, 55, 14, 0, HUD_GROW_NONE);
+            xsg_mark_key(1068, 938, 82, 64, 0x40, HUD_GROW_NONE);
+        }
+        break;
+    case 6:
+        if (((NgFwdWork *)Gwork)->mode == 0) {
+            xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+            xsg_mark_foot(XSG_K_TRIANGLE " Help", 0x10);
+        } else if (((NgFwdWork *)Gwork)->mode == 1) {
+            xsg_mark_foot(XSG_K_CIRCLE " Stop it", 0x20);
+            xsg_mark_foot(XSG_K_CROSS " To the end", 0x40);
+        }
+        break;
+    }
+}
+#endif
+
 int MiniG_Main(void)
 {
     unsigned char *w;
     unsigned char *t = (unsigned char *)&Gwork;
+#ifdef PORT_HOST
+    if (xsg_pm_title_asked())                   /* "Quit to title": the field takes it from there */
+        return 1;
+    xsg_marks_end();                            /* the frame before's, which is on the screen with this one */
+    xsg_marks_begin(1);
+    xsgCasinoFoot(*(int *)(t + 8));
+#endif
 
     switch (*(int *)(t + 8)) {
     case 0:

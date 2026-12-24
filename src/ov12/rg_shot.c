@@ -1245,3 +1245,11 @@ static void _ShotCommonHitBg(RgShot *shot, int bgObject, RgVector position)
         XrgSoundRingVol(shot->soundDriver, shot->bgHitSoundId, shot->bgHitSoundVolume);
     CreateRgHitEffectPos(position, shot->essence->hitEffectFile, D_00A53380);
 }
+
+#ifdef PORT_HOST
+/* Its damage is that of a second of it, not of a hit (_FirePassTime, _BeamPassTime): hud_agws.c */
+int xsg_rg_steady(const RgShotEssence *essence)
+{
+    return essence->createFunc == _CreateFire || essence->createFunc == _CreateBeam;
+}
+#endif

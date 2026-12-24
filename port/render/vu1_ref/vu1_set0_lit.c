@@ -18,6 +18,7 @@
  *   entry 0x1b08 -> loop 0x1b48 "lit_spec_2pass" specular as a second strip (Face/Back 0x1eb0/0x1f08)
  */
 #include "vu1_set2_int.h"
+#include "vu1_set2_fast.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -116,7 +117,13 @@ static void lit_loop(Vu1Ref* r) {
     memcpy(uv, vu1_ref_qw(r, 972), 16);
     memcpy(fog, vu1_ref_qw(r, 1007), 16);
     memcpy(VF(9), fog, 16);
-    if (n == 0) n = 0x10000;
+    if (obj_fast_ok(r, n, o, 1)) {
+        uint32_t vi12 = 0x8000;   /* (this loop does not look) */
+        set2_fast(r, FAM_OBJ, LOOP_LIT, n, o, 0, F255, fog, &vi5, &vi12);
+        n = 0;
+    } else if (n == 0) {
+        n = 0x10000;
+    }
     for (uint32_t i = 0; i < n; ++i, o += 3) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
         vu_f s4[3];
@@ -186,6 +193,11 @@ static void env_loop(Vu1Ref* r) {
     o2++;
     vu_f fog[4];
     memcpy(fog, VF(9), 16);
+    if (obj_fast_ok(r, n, o, 2)) {
+        set2_fast(r, FAM_OBJ, LOOP_ENV, n, o, o2, F255, fog, &vi5, &vi12);
+        o += 3 * n;
+        n = 0;
+    }
     for (uint32_t i = 0; i < n; ++i, o += 3, o2 += 3) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
         vi5 |= facing_0af0(r, i, &P);
@@ -342,6 +354,13 @@ static void spec_loop(Vu1Ref* r, int two) {
     memcpy(fog, vu1_ref_qw(r, 1007), 16);
     memcpy(VF(9), fog, 16);
     vu_f I = two ? F255 : r->regs.I;
+    if (obj_fast_ok(r, n, o, two ? 2 : 1)) {
+        if (two) set2_fast(r, FAM_OBJ, LOOP_2PASS, n, o, o2, I, fog, &vi5, &vi12);
+        else set2_fast(r, FAM_OBJ, LOOP_SPEC, n, o, 0, I, fog, &vi5, &vi12);
+        VF(8)[3] = vu_mul(ONE, fog[2]);
+        o += 3 * n;
+        n = 0;
+    }
     for (uint32_t i = 0; i < n; ++i, o += 3, o2 += 3) {
         Q4 P = ld(r, VI(2) + i), N = ld(r, VI(3) + i), C = ld(r, VI(4) + i);
         vi5 |= facing_0af0(r, i, &P);

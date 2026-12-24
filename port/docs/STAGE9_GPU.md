@@ -25,7 +25,7 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
      |  XSG_GS=gpu|both:  gpu_client.cpp               GPU_MSG_VSYNC -> flush + vsync + present
      v                                                 GPU_MSG_READ_VRAM / READ_FIFO -> reply area
   memfd (68 MB) ===== fd 3, MAP_SHARED ========>     paraLLEl-GS (LGPL) on Granite/Vulkan
-     header | 64 MB command ring | 4 MB reply          SDL3 window + Vulkan swapchain, or headless
+     header | 32 MB command ring | 4 MB reply          SDL3 window + Vulkan swapchain, or headless
 ```
 
 * **Spawning.** On the first GS call, `ModeInit()` reads `XSG_GS`. For gpu/both,
@@ -63,11 +63,12 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   ABIs. Header: magic/version, then `wpos`/`wpos_waiting` (producer), `rpos`/
   `rpos_waiting` (consumer) and `reply_seq`/`ready`/`vsyncs_done`, each on its own
   cache line.
-* **Ring:** 64 MB. Counters are free-running byte counts (mod 2^32), and messages are
+* **Ring:** 32 MB. Counters are free-running byte counts (mod 2^32), and messages are
   16-byte aligned: `{type, len, a, b}` + payload. A message that does not fit before the
   end is preceded by `PAD`. Only the producer moves `wpos`; it publishes with a seq-cst
-  store after writing the payload. The consumer publishes `rpos` after it has handled the
-  message.
+  store after writing the payload, once per 128 KB of GIF data and native batches and at once
+  after any other message (the vsync). The consumer publishes `rpos` once per 64 KB, after
+  anything else and before it sleeps.
 * **Signalling:** shared futexes on the counters. The waiter sets its `*_waiting` flag,
   re-checks, then sleeps. The other side calls `FUTEX_WAKE` only when the flag is set, so
   the steady state makes no system calls. Waits time out every 50–100 ms to check that the

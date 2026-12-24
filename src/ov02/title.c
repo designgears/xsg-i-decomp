@@ -386,9 +386,36 @@ int *Title(void)
     u16 nx, nz;
     s32 px, pz, spd;
 
+#ifdef PORT_HOST
+    extern int xsg_pm_on(void), xsg_pm_have_save(void), xsg_pm_pending_load(int take);
+    extern void xsg_hud_title(int sel, int fade, int have_save), xsg_ui_open_settings(void), xsg_ui_quit(void);
+    extern void xsg_pm_portraits(void);
+    int have_save = 0;
+    const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Settings, Quit */
+    if (native_saves && xsg_pm_pending_load(0)) {   /* a load asked for during the game */
+        TitleGameInit();
+        xsg_pm_pending_load(1);
+        ((TitleLoopView *)&GameLoopState)->skip = 1;
+        return &D_1245C58;
+    }
+#endif
     copyframe();
     *(s32 *)&F.mc.w18 = *(volatile s32 *)&WorkEnd;
     timer = 600;
+#ifdef PORT_HOST
+    if (native_saves) {   /* no cards, no hard disk */
+        F.sp0 = F.sp4 = F.sp8 = 0;
+        xglFontLoad(1, 1);
+        while (xglCdSync() != 0)
+            xglSleep();
+        xsg_pm_portraits();
+        have_save = xsg_pm_have_save();
+        if (have_save)
+            goto sel_one;
+        sel = 0;
+        goto sel_done;
+    }
+#endif
     F.mc.a10 = -1;
     xglMcRequest(0, 2, &F.mc.a10, &F.sp0);
     xglMcRequest(1, 2, &F.mc.a10, &F.sp4);
@@ -444,7 +471,7 @@ sel_done:
     F.sp40[1] = buf;
     xglJpegDecode(F.sp40);
 #ifdef PORT_HOST
-    {   /* rebuilt UI: the title picture goes to xsg-gpu once (upscaled there) */
+    {   /* the modern UI: the title's picture goes to xsg-gpu once (upscaled there) */
         extern void xsg_ui_image(int id, const void *rgba, int w, int h);
         xsg_ui_image(1, buf, 512, 448);
     }
@@ -458,28 +485,26 @@ sel_done:
     for (;;) {
         packet = xglPacketGetCurrent();
 #ifdef PORT_HOST
-        {   /* the port's settings menu open over the title: no idle timeout meanwhile */
-            extern int xsg_ui_settings_open(void);
-            if (xsg_ui_settings_open())
-                timer = 600;
+        {   /* no game runs here: there is no save for its options, nothing to quit (pcmenu/pm_system.c) */
+            extern int xsg_in_game;
+            xsg_in_game = 0;
         }
 #endif
         if (--timer <= 0) {
             return &D_2A007F8;
         }
 #ifdef PORT_HOST
-        {   /* the mouse (port/docs/MOUSE.md): hover a choice, click it.  Rebuilt UI: xsg-gpu reports
-               the row under the pointer; the original: rows of 18 from y 0x120, x 166..346. */
-            extern int xsg_ui_rebuilt(void);
+        {   /* the mouse (port/docs/MOUSE.md): hover a choice, click it.  The modern UI's rows are xsg-gpu's; the
+               original: rows of 18 from y 0x120, x 166..346. */
             const XsgMouse *m = xsg_mouse();
             int item = -1;
-            if (m->ui_kind == XSG_UI_TITLE) {
-                item = m->ui_index;
-            } else if (!xsg_ui_rebuilt() && m->active && m->x >= 166 && m->x < 346 && m->y >= 0x120) {
+            if (m->moved || m->pressed) timer = 600;   /* using the mouse holds off the demo */
+            if (native_saves) {
+                if (fade == 0) sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 4, sel, 0);
+            } else if (m->active && m->x >= 166 && m->x < 346 && m->y >= 0x120) {
                 item = (m->y - 0x120) / 18;
                 if (item > ((hdd < 0) ? 1 : 2)) item = -1;
             }
-            if (m->moved || m->pressed) timer = 600;   /* using the mouse holds off the demo */
             if (item >= 0 && fade == 0) {
                 if (item != sel && m->moved && m->hover) {
                     sel = item;
@@ -497,15 +522,17 @@ sel_done:
             wait -= 1;
         } else if (fade == 0 && (((TitlePadView *)&PadData)->trigger & 0x820)) {
 #ifdef PORT_HOST
-            {   /* rebuilt UI: the last row is Settings (the port's settings menu) */
-                extern int xsg_ui_rebuilt(void);
-                extern void xsg_ui_open_settings(void);
-                if (xsg_ui_rebuilt() && sel == 4) {   /* Settings: index 4 (0-3 are the game's, 2 skipped without HDD) */
+            if (native_saves && sel >= 1) {
+                if (sel == 1)   /* without a save too: one can be imported there */
+                    break;
+                xglSoundEffectNormalID(1, 0);
+                if (sel == 2)
                     xsg_ui_open_settings();
-                    xglSoundEffectNormalID(1, 0);
-                    wait = 8;
-                    goto title_settings_done;
-                }
+                else if (sel == 3)
+                    xsg_ui_quit();
+                timer = 600;
+                wait = 8;
+                goto title_settings_done;
             }
 #endif
             if (sel == 2 && hdd < 0) {
@@ -519,11 +546,8 @@ sel_done:
 #endif
         lim = (hdd < 0) ? 1 : 2;
 #ifdef PORT_HOST
-        {
-            extern int xsg_ui_rebuilt(void);
-            if (xsg_ui_rebuilt())
-                lim = 4;   /* the Settings row (index 4; 3 is the game's uninstall variant, never reached by moving) */
-        }
+        if (native_saves)
+            lim = 3;
 #endif
         dir = 0;
         if (((TitlePadView *)&PadData)->repeat & 0x1000) {
@@ -536,8 +560,8 @@ sel_done:
             while (dir != 0) {
                 sel += dir;
 #ifdef PORT_HOST
-                if (sel == 3 && lim == 4)   /* the rebuilt UI's Settings is 4; 3 is never a row */
-                    continue;
+                if (native_saves)
+                    break;
 #endif
                 if (sel != 2 || hdd != -1) {
                     break;
@@ -598,13 +622,9 @@ sel_done:
             rec += 0x14;
         }
 #ifdef PORT_HOST
-        {   /* rebuilt UI: the title choices are xsg-gpu's (a menu in the frame's UI list) */
-            extern int xsg_ui_rebuilt(void);
-            extern void xsg_ui_title(int sel, int hdd, int fade);
-            if (xsg_ui_rebuilt()) {
-                xsg_ui_title(sel, hdd, fade);
-                goto title_items_done;
-            }
+        if (native_saves) {
+            xsg_hud_title(sel, fade, have_save);
+            goto title_items_done;
         }
 #endif
         for (k = 0; k < 4; k++) {

@@ -14,6 +14,8 @@ bool Active();
 
 void Gif(int path, std::uint64_t lo, std::uint64_t hi);
 void GifBlock(int path, const void* qwords, std::uint32_t n);
+/* The same for one whole packet, tags through EOP. */
+void GifPacket(int path, const void* qwords, std::uint32_t n);
 /* The GS privileged registers (game memory at 0x12000000/0x12001000):
    every changed one is forwarded.  Called before each vsync and readback. */
 void SyncPriv();
@@ -26,6 +28,10 @@ void ReadFifo(void* dst, std::uint32_t qwords);
 void Flush();
 /* XSG_GPU_NATIVE: one message of `len` bytes (GPU_MSG_NATIVE). */
 void Native(std::uint32_t kind, std::uint32_t nvert, const void* payload, std::uint32_t len);
+/* The same written in place: where its `len` bytes go (they hold old data), then that they are there.  Nothing
+   else is sent in between. */
+void* NativeBegin(std::uint32_t len);
+void NativeEnd(std::uint32_t kind, std::uint32_t nvert, std::uint32_t len);
 
 }  // namespace xsggpu
 

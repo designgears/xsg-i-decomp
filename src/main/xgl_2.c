@@ -1191,7 +1191,11 @@ void xglMatrixInverse(Matrix4 d, const Matrix4 s)
     c22 = a00 * a11 - a01 * a10;
     inv = a00 * c00 + a01 * c10;
     inv += a02 * c20;
+#ifdef PORT_HOST
+    inv = xsg_ee_divf(1.0f, inv);   /* a matrix of size 0 has the inverse 0 on the EE, not NaNs */
+#else
     inv = 1.0f / inv;
+#endif
     d[0][0] = c00 * inv;
     d[0][1] = c01 * inv;
     d[0][2] = c02 * inv;

@@ -61,8 +61,10 @@ endif()
 set(XSG_SANITIZE "" CACHE STRING "Game C sanitizers (e.g. undefined,float-cast-overflow)")
 set(XSG_SANITIZE_LIBS)
 if(XSG_SANITIZE)
-  list(APPEND XSG_FLAGS -fsanitize=${XSG_SANITIZE})
-  set(XSG_SANITIZE_LIBS --libs=-fsanitize=${XSG_SANITIZE})
+  list(APPEND XSG_FLAGS -fsanitize=${XSG_SANITIZE} -fsanitize-recover=all)
+  if(NOT WIN32)   # MinGW has no libubsan: runtime/win32/float_check.c, for float-divide-by-zero and float-cast-overflow
+    set(XSG_SANITIZE_LIBS --libs=-fsanitize=${XSG_SANITIZE})
+  endif()
 endif()
 if(NOT PORT_WERROR_C)
   list(APPEND XSG_FLAGS -w)
@@ -141,7 +143,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(XSG_GAME_DIR "${XSG_ROOT}/game" CACHE PATH "Default game directory (iso/, extracted-iso/)")
 
 set(XSG_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
-file(GLOB XSG_RUNTIME_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/runtime/*.c")
+file(GLOB XSG_RUNTIME_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/runtime/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/runtime/pcmenu/*.c")
 list(APPEND XSG_RUNTIME_SRCS ${XSG_DATA_DIR}/fill_index.c)
 file(GLOB_RECURSE XSG_DATA_SKELETON CONFIGURE_DEPENDS "${XSG_DATA_DIR}/*.s" "${XSG_DATA_DIR}/syms/*")
 # Windows (port/docs/WINDOWS.md): MinGW-w64 i686 cross build, e.g.
@@ -151,6 +153,9 @@ file(GLOB_RECURSE XSG_DATA_SKELETON CONFIGURE_DEPENDS "${XSG_DATA_DIR}/*.s" "${X
 set(XSG_W32_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/win32")
 if(WIN32)
   list(APPEND XSG_RUNTIME_SRCS ${XSG_W32_DIR}/platform_win32.c)
+  if(XSG_SANITIZE)
+    list(APPEND XSG_RUNTIME_SRCS ${XSG_W32_DIR}/float_check.c)
+  endif()
   set(XSG_W32_RT_FLAGS -include ${XSG_W32_DIR}/xsg_win_compat.h)
   set(XSG_W32_RT_INCS ${XSG_W32_DIR}/include ${XSG_W32_DIR})
 endif()
@@ -292,7 +297,7 @@ if(WIN32)
             --build ${CMAKE_BINARY_DIR} --data ${XSG_DATA_DIR} --out ${CMAKE_BINARY_DIR}/xsg.dll --cc ${CMAKE_C_COMPILER}
             --runtime $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs> ${CMAKE_BINARY_DIR}/iop_sound_driver.o
             --libs=-static --libs=-static-libgcc --libs=-static-libstdc++ --libs=-lstdc++ --libs=-lwinpthread
-            --libs=-lwinmm --libs=-lm
+            --libs=-lwinmm --libs=-lws2_32 --libs=-lm
     DEPENDS xsg_game xsg_runtime xsg_chdr xsg_gs $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs>
             ${CMAKE_BINARY_DIR}/iop_sound_driver.o
             ${XSG_DATA_SKELETON}
@@ -390,3 +395,10 @@ target_include_directories(test_spu2 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime
 target_compile_options(test_spu2 PRIVATE -m32 -O1 -g -Wall)
 target_link_options(test_spu2 PRIVATE -m32)
 target_link_libraries(test_spu2 m)
+# A stream's sound in step with the picture (port/tests/test_stream_sync.c).
+add_executable(test_stream_sync EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_stream_sync.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/runtime/stream_sync.c)
+target_include_directories(test_stream_sync PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime)
+target_compile_options(test_stream_sync PRIVATE -m32 -O1 -g -Wall)
+target_link_options(test_stream_sync PRIVATE -m32)
+target_link_libraries(test_stream_sync m)

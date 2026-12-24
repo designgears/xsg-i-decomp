@@ -53,13 +53,11 @@ void PauseMenu(void)
     case 0:
         xglFontPrintExtFunc(0x00FFFFFF, DrawShadow, 0);
 #ifdef PORT_HOST
-        {   /* rebuilt UI: the pause title is xsg-gpu's (port/gpu/ui/menus.cpp); the game keeps its dim layer */
-            extern int xsg_ui_rebuilt(void);
-            extern int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b);
-            if (xsg_ui_rebuilt()) {
-                extern void xsg_ui_pause_keepalive(void);
-                xsg_ui_mop(14, 0, 0, 512, 448, 0xFFFFFF, 0, 0);
-                xsg_ui_pause_keepalive();
+        {   /* the modern UI: xsg-gpu's card over the game's dim layer */
+            extern int xsg_ui_modern(void);
+            extern void xsg_hud_pause(int scene);
+            if (xsg_ui_modern()) {
+                xsg_hud_pause(0);
                 return;
             }
         }
@@ -102,12 +100,12 @@ void GamePauseDispCf(void)
 void GamePauseDispEvent(void)
 {
 #ifdef PORT_HOST
-    {   /* rebuilt UI: the card (Skip scene / Resume, with the controller's buttons) is xsg-gpu's */
-        extern int xsg_ui_rebuilt(void);
-        extern int xsg_ui_mop(int type, int x, int y, int w, int h, int z, unsigned rgba, int b);
-        if (xsg_ui_rebuilt()) {
+    {   /* the modern UI: xsg-gpu's card, with the way to skip the scene */
+        extern int xsg_ui_modern(void);
+        extern void xsg_hud_pause(int scene);
+        if (xsg_ui_modern()) {
             GamePauseDispBG();
-            xsg_ui_mop(14, 0, 0, 512, 448, 0xFFFFFF, 0, 1);
+            xsg_hud_pause(1);
             return;
         }
     }

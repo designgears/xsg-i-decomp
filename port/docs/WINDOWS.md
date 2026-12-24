@@ -155,6 +155,12 @@ the same counts as the Linux link.
   pipeline cache use the folders listed under Running. `rename()` over an existing file goes
   through `MoveFileEx` on the xsg-gpu side.
 
+### The processor
+
+SSE4.1 (Intel Core 2 of 2008, AMD of 2011): `vu1.cpp`, `ipu.cpp` and xsg-gpu are built for it. `platform_win32.c`
+asks for it in the first constructor of `xsg.dll` and says so in a message box; the static constructors of those files
+use it already, so neither `stub.c` nor `host_main.c` would be early enough.
+
 ### Not on Windows (logged instead)
 
 * the SIGPROF sampling profiler (`[debug] prof`);

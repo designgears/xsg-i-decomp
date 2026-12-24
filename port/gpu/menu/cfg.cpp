@@ -181,6 +181,7 @@ int GetInt(const char* key) {
     return int(r);
 }
 
+bool ModernUi() { return Get("display.ui") != "original"; }
 bool GetBool(const char* key) {
     std::string v = Get(key);
     return !v.empty() && v != "0" && v != "off" && v != "false";

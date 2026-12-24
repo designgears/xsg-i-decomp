@@ -26,7 +26,7 @@ namespace {
 GpuAudio* g_ring;
 #ifdef XSG_GPU_SDL
 SDL_AudioStream* g_stream;
-bool g_tried;
+uint64_t g_try_at;        // no device: one may be plugged in later
 
 // device-thread state
 float g_hold[2];          // the last sample played (decays while starved)
@@ -77,18 +77,27 @@ void Init(void* shm_base) {
 
 void Poll() {
 #ifdef XSG_GPU_SDL
-    if (g_stream || g_tried || !g_ring || !__atomic_load_n(&g_ring->on, __ATOMIC_ACQUIRE)) return;
-    g_tried = true;
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+    if (g_stream || !g_ring || !__atomic_load_n(&g_ring->on, __ATOMIC_ACQUIRE)) return;
+    const uint64_t now = SDL_GetTicks();
+    if (now < g_try_at) return;
+    const bool first = !g_try_at;
+    g_try_at = now + 3000;
+    if (first && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         std::fprintf(stderr, "[audio] SDL audio: %s (no sound)\n", SDL_GetError());
+        g_try_at = UINT64_MAX;
         return;
+    }
+    if (!first) {   // this is the render thread: only a look at the list SDL keeps
+        int n = 0;
+        SDL_free(SDL_GetAudioPlaybackDevices(&n));
+        if (!n) return;
     }
     // a short device buffer: the ring in front of it already absorbs the game's jitter
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
     const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, int(g_ring->rate ? g_ring->rate : 48000)};
     g_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Pull, nullptr);
     if (!g_stream) {
-        std::fprintf(stderr, "[audio] SDL_OpenAudioDeviceStream: %s (no sound)\n", SDL_GetError());
+        if (first) std::fprintf(stderr, "[audio] SDL_OpenAudioDeviceStream: %s (no sound until there is a device)\n", SDL_GetError());
         return;
     }
     // start from what is queued now, not from a ring filled while no device was open

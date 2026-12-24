@@ -509,6 +509,7 @@ int scePadRead(int port, int slot, unsigned char *data)
             }
             live |= rb;
         }
+        unsigned taps = 0;
         {   /* the mouse's taps (mouse.cpp, port/docs/MOUSE.md) */
             extern unsigned xsg_mouse_pad_buttons(void);
             extern void xsg_mouse_pad_used(void);
@@ -521,11 +522,11 @@ int scePadRead(int port, int slot, unsigned char *data)
                 xsg_mouse_pad_used();
             prev_live = live | m;
             prev_stick = stick;
-            const unsigned mb = xsg_mouse_pad_buttons();
+            taps = xsg_mouse_pad_buttons();
             for (int i = 0; i < 12; i++)
-                if (mb & press_bit[i])
+                if (taps & press_bit[i])
                     data[8 + i] = 0xff;
-            live |= mb;
+            live |= taps;
         }
         pad_script_sticks(data + 4); /* XSG_PAD_STICK overrides the sticks */
         {   /* [debug] agent: a connected controller replaces the pad (agent.c) */
@@ -534,10 +535,21 @@ int scePadRead(int port, int slot, unsigned char *data)
             unsigned char ast[4];
             if (xsg_agent_pad(&am, ast)) {
                 m = am;
-                live = 0;
+                live = taps;            /* the port's own presses, not the player's */
                 data[6] = ast[0], data[7] = ast[1], data[4] = ast[2], data[5] = ast[3];   /* RX RY LX LY */
                 memset(data + 8, 0, 12);
             }
+        }
+        {   /* "Quit to title" (pcmenu/pm_system.c) presses the game's own reset chord */
+            extern unsigned xsg_pm_reset_chord(void);
+            const unsigned chord = xsg_pm_reset_chord();
+            if (chord)
+                m = chord, live = 0;
+        }
+        {   /* [gamepad] rumble switches the vibration here; a save's own switch (PadData + 0x56, set from
+             * SaveData) would silence it with no option in sight */
+            extern unsigned char PadData[];
+            PadData[0x56] = 0;
         }
         data[2] &= ~((m | live) >> 8);  /* buttons are active low; SCE_PAD masks are */
         data[3] &= ~((m | live) & 0xff); /* 0xffff ^ (data[2] << 8 | data[3]) */
@@ -545,6 +557,16 @@ int scePadRead(int port, int slot, unsigned char *data)
             if (m & press_bit[i])
                 data[8 + i] = 0xff;
         pad_log_live(live, data);
+    } else if (port == 1) {     /* a minigame for two: the second gamepad */
+        extern int xsg_pad2_read(unsigned *buttons, unsigned char stick[4]);    /* hud_agws.c */
+        unsigned m = 0;
+        if (xsg_pad2_read(&m, data + 4)) {
+            data[2] &= ~(m >> 8);
+            data[3] &= ~(m & 0xff);
+            for (int i = 0; i < 12; i++)
+                if (m & press_bit[i])
+                    data[8 + i] = 0xff;
+        }
     }
     return 32;
 }
@@ -687,9 +709,17 @@ unsigned xsg_pad_script_buttons(void)
 }
 int scePadInfoMode(int port, int slot, int term, int offs) { (void)port; (void)slot; (void)offs; return term == 1 ? 7 : term == 2 ? 1 : 0; }
 int scePadSetMainMode(int port, int slot, int mode, int lock) { STUB_LOG("%d %d", mode, lock); (void)port; (void)slot; return 1; }
-int scePadInfoAct(int port, int slot, int act, int term) { (void)port; (void)slot; (void)act; (void)term; return 0; }
+int scePadInfoAct(int port, int slot, int act, int term) { (void)slot; (void)act; (void)term; return port == 0 ? 2 : 0; }
 int scePadSetActAlign(int port, int slot, const unsigned char *d) { (void)port; (void)slot; (void)d; return 1; }
-int scePadSetActDirect(int port, int slot, const unsigned char *d) { (void)port; (void)slot; (void)d; return 1; }
+/* d[0]: the small motor, on or off; d[1]: the large one's speed (act_align_0).  Called with every pad read. */
+int scePadSetActDirect(int port, int slot, const unsigned char *d)
+{
+    extern void xsg_gpu_rumble(unsigned motors); /* gpu_client.cpp */
+    (void)slot;
+    if (port == 0)
+        xsg_gpu_rumble(d[1] | (d[0] ? 0x100u : 0));
+    return 1;
+}
 int scePadInfoPressMode(int port, int slot) { (void)port; (void)slot; return 1; }
 int scePadEnterPressMode(int port, int slot) { (void)port; (void)slot; return 1; }
 

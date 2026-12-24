@@ -3,30 +3,33 @@
 The game can be played with the mouse alone (keyboard and gamepad keep working alongside).
 It is native: the game's own menus hit-test the pointer against their own layout, set their
 cursor directly and confirm through their own code, and the field walks the player toward
-the pointer.  Settings: F1 > Controls > Mouse (`[mouse]` in settings.ini).
+the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 
 | Where | Mouse |
 |---|---|
 | any menu list (camp menu and its pages, shops, file screen, choice boxes, battle Ether / Item lists, title), Tech roster, A.G.W.S. list and its segment windows (weapon / ammo / accessory lines), item segments, Ether party / target windows, file slot panels | pointing selects (`hover`), a left click selects and confirms |
 | Ether tree (camp menu Ether: Set and Use E.Pts lists, Evolve's slots) | pointing at a node that is an entry of the list beside it (or one of the slots) selects that entry, a click confirms; once the tree pans to it, hover waits for the pointer to move |
 | casino (minigame): menu and its submenus, coin exchange, prize shop, data viewer, poker (dialogs, cards to hold, Draw), Nine Reel (reels, Spin, Gets down) | pointing selects, a left click selects and confirms (a held card toggles, a reel stops) |
-| Xenocard title menu and its submenus; deck / card list windows (load, save, make deck, view cards); A.G.W.S. Battle title menu, Select A.G.W.S. rows and EXIT, Select Weapons tabs, weapon list and Confirm / Cancel (minigames) | pointing selects, a left click selects and confirms; a click on the inactive deck-screen list switches to it |
+| Xenocard title menu and its submenus, the menu in a match and its options; deck / card list windows (load, save, make deck, view cards); A.G.W.S. Battle title, machines, weapons (slots and list) and pause (minigames) | pointing selects, a left click selects and confirms; a click on the inactive deck-screen list switches to it |
 | Xenocard table (minigame) | the board's cards (both hands, battle, standby and situation slots) are picked like battle units: the card under the pointer is outlined cyan, the current one gold, pointing selects it, a click on the current one confirms; the hand strip of the play / discard prompts (below the board, or above it when a 2P table is turned) is outlined the same way and walks its selection to the card pointed at, a click on the selected card confirms |
 | Xenocard card packs (minigame) | a click on the pack opens it, a click on an arrow shows the next / previous pack; the opened cards are picked like the table's (pointing shows that card, a click on it is done) |
 | Xenocard help (minigame) | index: pointing at a category or topic selects it, a click opens it (a click on the other list goes there); a page: a left click turns to the next page, the wheel turns pages, right click is back |
-| battle command list | the same; on the rebuilt UI the rows as drawn |
-| battle attack rows (both UIs), LB / RB footer, pause card (rebuilt UI) | a click presses that row's button |
+| battle menu and its lists, choices | the same; in the modern UI the rows as drawn |
+| battle moves (both UIs), the L1 / R1 prompts, boosts, pause card (modern UI) | a click presses that row's button |
 | battle targets | the unit under the pointer is outlined (pointing never selects it); a click on another unit selects it, a click on the current target confirms |
 | field, `field = hold` | hold the left button: walk toward the pointer (run beyond `run_radius`); click a person: walk up and talk; click elsewhere: CIRCLE (examine, whatever `click_advances`) |
 | field, `field = click` | click a spot: walk there; click a person: walk up and talk; holding also walks |
 | field, either | a person under the pointer is outlined; the d-pad, keys or the stick end a mouse walk |
 | slot machine (minigame) | side buttons: bet up / down; a click on Spin! spins, a click on the reel that stops next (or its STOP lamp) stops it; the wheel picks the line |
-| A.G.W.S. Battle fights (minigame) | the fallbacks only (left click CIRCLE, wheel, buttons): real-time play |
+| A.G.W.S. Battle fights (minigame) | moving it turns the machine (`turn_speed`), left / right / middle button: the weapon of the left hand, the right, both; the pointer is hidden and stays in the window ([MINIGAMES.md](MINIGAMES.md)) |
+| the drill (minigame) | hold the left button: the arm, then the drill, move; letting go stops them |
+| prompts beside or in a minigame's picture | a click presses that button |
 | dialogue, anything else | a left click is CIRCLE (`click_advances`) |
+| dialogue, wheel up | the log of what was said; the wheel scrolls it, and down past its end closes it |
 | everywhere | right click: back (CROSS); wheel: up / down; middle click: TRIANGLE (camp menu); side buttons: L1 / R1 |
-| "Settings" hints | open the settings menu (also with `enabled = 0`) |
-| cutscenes and movies | hold the left button on **Hold to skip** (bottom right, above the dialogue box; hidden when the scene starts; shown for 3 s after any button press or mouse movement during it, then it fades out; gone for 1.5 s after a skip) for a second: the scene is skipped as from the pause card. Holding TRIANGLE (keyboard: its key) does the same without the mouse. `script.c PauseSkipCheck`, `game_movie.c`, `mouse.cpp xsg_skip_hold` |
-| settings menu | right click closes it, side buttons switch tabs, the wheel scrolls |
+| Settings on the pause card | opens the system screen (also with `enabled = 0`) |
+| cutscenes and movies | hold the left button on **Hold to skip** (top right; hidden when the scene starts; shown for 3 s after any button press or mouse movement during it, then it fades out; gone for 1.5 s after a skip) for a second: the scene is skipped as from the pause card. Holding TRIANGLE (keyboard: its key) does the same without the mouse. `script.c PauseSkipCheck`, `game_movie.c`, `mouse.cpp xsg_skip_hold` |
+| system screen | a click changes a row, right click goes back, side buttons switch sections, the wheel scrolls |
 
 A click on empty space inside an open menu does nothing; it never confirms the selection.
 The field camera is the map's own and takes no input, so the mouse has no camera control.
@@ -40,15 +43,15 @@ The field camera is the map's own and takes no input, so the mouse has no camera
 | field | hold | off / hold / click (see above) |
 | run_radius | 96 | game px from the player beyond which walking becomes running |
 | click_advances | 1 | a left click on nothing clickable is CIRCLE |
+| turn_speed | 100 | how far the mouse turns in the A.G.W.S. Battle, percent |
 | hide_after | 3 | idle seconds before the pointer hides (0: never); a key or gamepad press hides it at once, a move brings it back |
 
 ## How it works
 
 - xsg-gpu (port/gpu/ui/pointer.cpp) publishes the pointer every frame in shared memory
-  (gpu_ipc.h `GpuMouse`): its position in the game's 512 x 448 space under each rebuilt-UI
-  layout anchor (left / centre / right, layout.cpp `Unmap`; in wide layouts edge UI moves),
-  buttons and wheel as counters, the options, and `ui_kind` / `ui_index` where the rebuilt UI
-  draws something in a layout of its own (title rows, battle command rows, prompts).
+  (gpu_ipc.h `GpuMouse`): its position in the game's 512 x 448 space, buttons and wheel as
+  counters, the options, and `ui_kind` / `ui_index` where the modern UI draws something in a
+  layout of its own (choices, title rows, the battle's menu and lists, prompts).
 - The game (port/runtime/mouse.cpp, `xsg_mouse.h`) turns that into a per-frame state.  Hooks
   (`#ifdef PORT_HOST`, the matching build is untouched) claim clicks:
   - `WindowSPSelect` (e_battle_win_open.c): scrolling lists and grids, exact geometry.
@@ -64,7 +67,7 @@ The field camera is the map's own and takes no input, so the mouse has no camera
     (Xenocard title), ov10 card_fread.c (Xenocard list windows, the hand strips), ov10 cgp.c
     `CGPCursorMove2` (the table cursor, by object ids), ov10 card_view_proc.c (card packs, by
     object ids), ov10 card_disp.c `CardHelpProc` (help index and pages), ov12 rg_title.c / rg_select_agws.c
-    (A.G.W.S. Battle title and selection; both 2D pictures), menu_agws_para_set.c state 0x40
+    (A.G.W.S. Battle title and selection, by the rows xsg-gpu draws), menu_agws_para_set.c state 0x40
     (segment windows).  Choices laid out freely go through `xsg_mouse_rects`.
   - title.c, ov01 menu.c `menuBatObjFree` (commands), battle_init.c `curSel` (units),
     `keyCmdGet` (the original UI's attack rows as drawn by `menuKeyGuideDisp`; no stray attacks).
@@ -95,8 +98,7 @@ The field camera is the map's own and takes no input, so the mouse has no camera
   vblank), then becomes its pad button (right CROSS, middle TRIANGLE, ...).  A keyboard / pad
   cursor move (sdk.c) makes hover wait for the pointer to move again.
 
-Not covered yet (pointing does not select; clicks confirm the current entry, the wheel and the
-d-pad buttons still work): the A.G.W.S. Battle fights (real-time play).  Without the native
+Without the native
 renderer (no object ids) the Xenocard table's cards, the turned hand strip and the card-pack
 models are not picked either (the strip below the board is, by its drawn layout).  In a 2P
 Xenocard game only player 1 (pad 1) is driven by the mouse.

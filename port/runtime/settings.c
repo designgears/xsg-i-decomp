@@ -13,6 +13,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <strings.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 extern char **environ;
 
@@ -75,18 +78,27 @@ static void load(void)
 /* Change counter for live settings: bumped by every reload. */
 volatile unsigned xsg_cfg_gen;
 static struct timespec g_mtime;
+static int file_time(struct timespec *t)
+{
 #ifdef _WIN32
-/* MinGW's struct stat has whole seconds only: compare the size too. */
-#define XSG_STAT_MTIM(st) ((struct timespec){(st).st_mtime, (long)((st).st_size & 0x3fffffff)})
+    /* MinGW's struct stat has whole seconds only: a switch put back within the second (as many bytes) was missed. */
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExA(g_path, GetFileExInfoStandard, &a))
+        return 0;
+    t->tv_sec = a.ftLastWriteTime.dwHighDateTime;
+    t->tv_nsec = (long)a.ftLastWriteTime.dwLowDateTime;
 #else
-#define XSG_STAT_MTIM(st) ((st).st_mtim)
+    struct stat st;
+    if (stat(g_path, &st) != 0)
+        return 0;
+    *t = st.st_mtim;
 #endif
+    return 1;
+}
 
 static void read_file(void)
 {
-    struct stat st;
-    if (stat(g_path, &st) == 0)
-        g_mtime = XSG_STAT_MTIM(st);
+    file_time(&g_mtime);
     FILE *f = fopen(g_path, "r");
     if (!f)
         return;
@@ -132,10 +144,8 @@ static void read_file(void)
 int xsg_cfg_poll(void)
 {
     pthread_once(&g_once, load);
-    struct stat st;
-    if (stat(g_path, &st) != 0)
-        return 0;
-    if (XSG_STAT_MTIM(st).tv_sec == g_mtime.tv_sec && XSG_STAT_MTIM(st).tv_nsec == g_mtime.tv_nsec)
+    struct timespec now;
+    if (!file_time(&now) || (now.tv_sec == g_mtime.tv_sec && now.tv_nsec == g_mtime.tv_nsec))
         return 0;
     read_file();
     __atomic_add_fetch(&xsg_cfg_gen, 1, __ATOMIC_RELEASE);
@@ -171,19 +181,13 @@ int xsg_cfg_on(const char *key)
     return v && strcmp(v, "0") && strcasecmp(v, "off") && strcasecmp(v, "false") && strcasecmp(v, "no");
 }
 
-/* [display] widescreen with the native renderer on: the factor xglCameraViewTravel
-   widens the screen-edge culling planes by (the native picture is 684 PS2 px wide
-   instead of 512, port/gpu/native.cpp WideMargin).  1 otherwise.  Live. */
+/* The factor xglCameraViewTravel widens the screen-edge culling planes by: how much wider than the
+   PS2's 512 pixels the picture is.  xsg-gpu says so (it follows the window's shape); 1 without it. */
 float xsg_widescreen_cull(void)
 {
-    static unsigned gen = ~0u;
-    static float k = 1.0f;
-    const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
-    if (g != gen) {
-        gen = g;
-        k = xsg_cfg_on("display.widescreen") && xsg_cfg_on("renderer.native") ? 684.0f / 512.0f : 1.0f;
-    }
-    return k;
+    extern unsigned xsg_gpu_wide_w(void); /* gpu_client.cpp */
+    const unsigned w = xsg_gpu_wide_w();
+    return w > 512 ? (float)w / 512.0f : 1.0f;
 }
 
 const char *xsg_cfg_path(void)

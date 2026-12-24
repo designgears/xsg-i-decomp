@@ -127,9 +127,8 @@ static int header_0170(Vu1Ref* r) {
     memcpy(VF(24), vu1_ref_qw(r, 971), 16);
     /* colours: integers -> floats in place */
     for (uint32_t i = 0; i < n; ++i) {
-        Q4 v = ld(r, c + i);
-        for (int l = 0; l < 4; ++l) v.v[l] = vu_itof((int32_t)v.v[l], 0);
-        st(r, c + i, v.v, 15);
+        uint8_t* q = vu1_ref_qw(r, c + i);
+        vu_st4(q, _mm_castps_si128(_mm_cvtepi32_ps(vu_ld4(q))));
     }
     /* morph: lerp key[idx] -> key[idx+1] by the fraction of weight mem[734].w */
     uint32_t keys = vu1_ref_ilw(r, top, 3);
@@ -161,6 +160,53 @@ static vu_f xyzf_w(int32_t fog4, uint32_t vi5) {
     return (vu_f)(int32_t)(int16_t)(v & 0xffff);
 }
 
+/* strip_loop without the facing test, for a batch whose streams end before its output and that before the constants.
+   Under the callers' MXCSR a result is never what the VU reads differently (vu_float.h), so only what comes from
+   memory is checked (vu_in4a), once; x * 1.0 is x then. */
+static void strip_fast(Vu1Ref* r, uint32_t n) {
+    uint8_t* const m = vu1_ref_qw(r, 0);
+    const uint8_t *P = m + VI(2) * 16, *T = m + VI(3) * 16, *C = m + VI(4) * 16;
+    uint8_t* o = m + VI(8) * 16;
+#define IN4(p) vu_in4a(vu_ld4(p))
+#define ALL(v, l) _mm_shuffle_ps(v, v, (l) * 0x55)
+    const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f), k255 = _mm_set1_ps(255.0f), k16 = _mm_set1_ps(16.0f);
+    const __m128 m0 = IN4(VF(28)), m1 = IN4(VF(29)), m2 = IN4(VF(30)), m3 = IN4(VF(31));
+    const __m128 tint = IN4(VF(24)), scale = IN4(VF(26)), ofs = IN4(VF(27));
+    const __m128 uv = _mm_movelh_ps(IN4(m + 972 * 16), zero), fog = IN4(m + 1007 * 16);
+    const __m128 fmin = ALL(fog, 0), fmax = ALL(fog, 1), fadd = ALL(fog, 2), fmul = ALL(fog, 3), no_sign = _mm_set1_ps(-0.0f);
+    const __m128i keep_w = _mm_set_epi32(0, -1, -1, -1), top = _mm_set1_epi32(0x7fffffff);
+    const __m128 big = _mm_set1_ps(2147483648.0f);
+    const uint32_t clip0 = vu1_ref_ilw(r, 999, 3), clip1 = vu1_ref_ilw(r, 1000, 3);
+    uint32_t vi5 = VI(5);
+    for (uint32_t i = 0; i < n; ++i, P += 16, T += 16, C += 16, o += 48) {
+        const __m128 p = IN4(P);
+        const __m128 col = _mm_min_ps(_mm_mul_ps(IN4(C), tint), k255);
+        const __m128 clip = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(m0, ALL(p, 0)), _mm_mul_ps(m1, ALL(p, 1))), _mm_mul_ps(m2, ALL(p, 2))), m3);
+        const __m128 w = ALL(clip, 3);
+        const int out_of = _mm_movemask_ps(_mm_cmpgt_ps(_mm_andnot_ps(no_sign, clip), _mm_andnot_ps(no_sign, w))) & 7;
+        vu_f wv;
+        _mm_store_ss((float*)&wv, w);
+        const __m128 q = _mm_castsi128_ps(vu_bc4(vu_div(ONE, wv)));
+        const __m128 st4 = _mm_shuffle_ps(_mm_unpackhi_ps(p, IN4(T)), one, _MM_SHUFFLE(0, 0, 3, 2));   /* P.w T.w 1 1 */
+        const __m128 stq = _mm_mul_ps(_mm_add_ps(_mm_add_ps(zero, st4), uv), q);
+        const __m128 scr = _mm_mul_ps(_mm_add_ps(ofs, _mm_mul_ps(_mm_mul_ps(clip, q), scale)), k16);
+        const __m128 f = _mm_min_ps(_mm_max_ps(_mm_add_ps(fadd, _mm_mul_ps(fmul, q)), fmin), fmax);
+        vi5 = ((vi5 | (out_of ? clip1 : clip0)) << 1) & 0xffff;
+        const __m128i xyz = vu_sel4(_mm_castps_si128(_mm_cmpge_ps(scr, big)), top, _mm_cvttps_epi32(scr));
+        const __m128i ci = vu_sel4(_mm_castps_si128(_mm_cmpge_ps(col, big)), top, _mm_cvttps_epi32(col));
+        vu_f fv;
+        _mm_store_ss((float*)&fv, f);
+        vu_st4(o, vu_sel4(keep_w, _mm_castps_si128(stq), vu_ld4(o)));
+        vu_st4(o + 16, ci);
+        vu_st4(o + 32, _mm_or_si128(_mm_and_si128(xyz, keep_w), _mm_set_epi32((int)xyzf_w(vu_ftoi(fv, 4), vi5), 0, 0, 0)));
+    }
+#undef IN4
+#undef ALL
+    VI(5) = vi5;
+    VI(9) = 0;
+    vu1_ref_xgkick(r, vu1_ref_ilw(r, 1017, 0));
+}
+
 /*
  * The per-vertex work of loops 0x0c18 / 0x0fd0 (software-pipelined in the
  * microcode; the order of the float operations is kept so results are bit-exact):
@@ -188,6 +234,7 @@ static void strip_loop(Vu1Ref* r, int facing) {
     vu_f eye[4];
     memcpy(eye, VF(8), 16);
     if (n == 0) n = 0x10000;
+    if (!facing && p + 3 * n < o && o + 3 * n <= 962) { strip_fast(r, n); return; }
     /* Four lanes at a time (vu_float.h *4): the scalar steps, lane for lane. */
     const vu_v4 m28 = vu_ld4(VF(28)), m29 = vu_ld4(VF(29)), m30 = vu_ld4(VF(30)), m31 = vu_ld4(VF(31));
     const vu_v4 v24 = vu_ld4(VF(24)), v26 = vu_ld4(VF(26)), v27 = vu_ld4(VF(27));

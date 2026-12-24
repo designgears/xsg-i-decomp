@@ -17,6 +17,31 @@ typedef struct FCVCurve {
     u16 count;
 } FCVCurve;
 
+#ifdef PORT_HOST
+/* The curve between two keys at one time, as the EE works it out: 1 / 0 is the largest number, and nothing gets beyond it.
+   On the keys (s = 0) that leaves the first one. */
+static f32 FCV_ee(double v)
+{
+    return v > 3.4028234663852886e38 ? 3.4028234663852886e38f : v < -3.4028234663852886e38 ? -3.4028234663852886e38f : (f32)v;
+}
+static f32 FCV_sameTime(f32 s, f32 v0, f32 v1, f32 o, f32 m)
+{
+    const f32 inv = 3.4028234663852886e38f;     /* and inv * inv is the same */
+    f32 s2 = FCV_ee((double)s * s);
+    f32 s3 = FCV_ee((double)FCV_ee((double)s2 * s) * inv);
+    f32 a = FCV_ee((double)FCV_ee((double)s2 * 3.0f) * inv);
+    f32 q = FCV_ee((double)s2 * inv);
+    f32 h = FCV_ee((double)FCV_ee((double)s3 + s3) * inv);
+    f32 sum;
+
+    s3 = FCV_ee((double)s3 - q);
+    sum = FCV_ee((double)v0 * FCV_ee((double)FCV_ee((double)h - a) + 1.0f));
+    sum = FCV_ee((double)sum + FCV_ee((double)v1 * FCV_ee((double)a - h)));
+    sum = FCV_ee((double)sum + FCV_ee((double)o * FCV_ee((double)FCV_ee((double)s3 - q) + s)));
+    return FCV_ee((double)sum + FCV_ee((double)m * s3));
+}
+#endif
+
 f32 FCV_getValue(FCVCurve *c, f32 t)
 {
     FCVCurveKey *keys = c->keys;
@@ -77,6 +102,11 @@ f32 FCV_getValue(FCVCurve *c, f32 t)
         return v0;
     case 2:
         s = t - t0;
+#ifdef PORT_HOST
+        if (t1 == t0) {
+            return FCV_sameTime(s, v0, v1, o, m);
+        }
+#endif
         inv = 1.0f / (t1 - t0);
         s2 = s * s;
         s3 = s2 * s * (inv * inv);
@@ -291,6 +321,11 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 keyCount, f32 frame)
     case 2:
     case 4:
         s = frame - t0;
+#ifdef PORT_HOST
+        if (t1 == t0) {
+            return FCV_sameTime(s, v0, v1, o, m);
+        }
+#endif
         inv = 1.0f / (t1 - t0);
         s2 = s * s;
         s3 = s2 * s * (inv * inv);
@@ -638,6 +673,11 @@ static f32 FCV2_getPackVal(void **arg0, unsigned char *data, s32 key, void **arg
     case 2:
     case 4:
         s = frame - t0;
+#ifdef PORT_HOST
+        if (t1 == t0) {
+            return FCV_sameTime(s, v0, v1, o, m);
+        }
+#endif
         inv = 1.0f / (t1 - t0);
         s2 = s * s;
         s3 = s2 * s * (inv * inv);
@@ -773,6 +813,11 @@ static f32 FCV2_getVal(void *output, void *data, s32 key, f32 frame)
     case 1:
     case 2:
         s = frame - t0;
+#ifdef PORT_HOST
+        if (t1 == t0) {
+            return FCV_sameTime(s, v0, v1, o, m);
+        }
+#endif
         inv = 1.0f / (t1 - t0);
         s2 = s * s;
         s3 = s2 * s * (inv * inv);

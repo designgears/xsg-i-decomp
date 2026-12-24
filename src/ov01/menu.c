@@ -22,8 +22,11 @@ extern void menuStatSprite();
 extern ObjectTask *pMenuBat;
 
 #ifdef PORT_HOST
-extern int xsg_ui_kg_capture;   /* port/runtime/gpu_client.cpp: the rebuilt key guide records instead */
-extern void xsg_ui_kg_op(int type, int x, int y, int a, int b, const char *text);
+/* The modern UI ([display] ui): the HUD's tasks run as ever and draw nothing; xsg-gpu draws what hud.c reads from
+   the same records */
+extern int xsg_ui_modern(void);
+extern void xsg_hud_battle(void);
+extern void xsg_hud_number(void *task, int value, int flags, int left);
 #endif
 
 void menuInitBat(void) {
@@ -136,22 +139,19 @@ void menuBatObjFree(ObjectTask *task) {
         var_17 = chaTbl_00A3F038;
     }
 #ifdef PORT_HOST
-    {   /* the mouse (port/docs/MOUSE.md): hover a command row, click it.  Rebuilt UI: xsg-gpu
-           reports the row; the original: the table's row origins (0x8E x 0x20) from the task's place */
-        extern int xsg_ui_rebuilt(void);
+    if (xsg_ui_modern()) {   /* the mouse (port/docs/MOUSE.md): xsg-gpu's rows */
+        const int item = xsg_mouse_ui_pick(XSG_UI_BATTLE_CMD, 5, menuSel, 0);
+        if (item != menuSel) menuSel = item, menuSelCnt = 0;
+    } else {   /* the table's row origins (0x8E x 0x20) from the task's place */
         const XsgMouse *m = xsg_mouse();
+        const float bx = *(float *)((char *)task->work + 0x90), by = *(float *)((char *)task->work + 0x98);
         int item = -1, i;
-        if (m->ui_kind == XSG_UI_BATTLE_CMD) {
-            item = m->ui_index;
-        } else if (!xsg_ui_rebuilt() && m->active) {
-            const float bx = *(float *)((char *)task->work + 0x90), by = *(float *)((char *)task->work + 0x98);
-            for (i = 0; i < 5; i++) {
-                const int *e = (const int *)(var_17 + i * 0x10);
-                if (xsg_mouse_in((int)bx + e[2], (int)by + e[3], 0x8E, 0x20)) item = i;
-            }
+        for (i = 0; i < 5 && m->active; i++) {
+            const int *e = (const int *)(var_17 + i * 0x10);
+            if (xsg_mouse_in((int)bx + e[2], (int)by + e[3], 0x8E, 0x20)) item = i;
         }
         xsg_mouse_capture();   /* a click off the rows does nothing */
-        if (item >= 0 && item <= 4) {
+        if (item >= 0) {
             if (item != menuSel && m->moved && m->hover) {
                 menuSel = item;
                 menuSelCnt = 0;
@@ -237,32 +237,7 @@ void menuBatObjDraw(ObjectTask *task)
   y = (int) fy;
   tbl = (int *) ((calcUPGet(unit)->flags & 0x40) ? (agwsTbl_00A3F088) : (chaTbl_00A3F038));
 #ifdef PORT_HOST
-  {   /* rebuilt UI ([display] ui = rebuilt): the command menu goes to xsg-gpu (port/gpu/ui/);
-         the selection animation (menuSelCnt) advances as in the sprite version */
-    extern int xsg_ui_rebuilt(void);
-    extern void xsg_ui_battle_cmd(int x, int y, int sel, int sel_cnt, int agws, const int *rows);
-    if (xsg_ui_rebuilt())
-    {
-      int rows[5 * 5];
-      for (i = 0; i < 5; i++)
-      {
-        int *e = (int *) (tbl + i * 0x10);
-        cx = (int) pos[24];
-        if (!(pos[24] < ((float) e[2]))) cx = e[2];
-        cy = (int) pos[26];
-        if (!(pos[26] < ((float) e[3]))) cy = e[3];
-        rows[i * 5 + 0] = e[0];
-        rows[i * 5 + 1] = e[1];
-        rows[i * 5 + 2] = menuCmdExecChk(unit, e[1]) != 0;
-        rows[i * 5 + 3] = x + cx;
-        rows[i * 5 + 4] = y + cy;
-      }
-      if (menuSelCnt < 3) menuSelCnt++;
-      xsg_ui_battle_cmd(x, y, menuSel, menuSelCnt, tbl == agwsTbl_00A3F088, rows);
-      calcSpline(D_00A5A310, ((char *) pos) + 0x60, 2);
-      return;
-    }
-  }
+  if (xsg_ui_modern()) return;
 #endif
   grGpInit((int) packet);
   menuTexTrans();
@@ -987,6 +962,12 @@ void menuStatPreObj(void) {
 void menuStatTexTrans(void);
 
 void menuStatPreObjDraw(void) {
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_hud_battle();
+        return;
+    }
+#endif
     menuStatTexTrans();
 }
 
@@ -1090,6 +1071,9 @@ void menuKeyGuideObjDraw(int packet) {
     ObjectTask *task;
     int phase;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) return;
+#endif
     task = manWorkGet()->unitTask;
     phase = manWorkGet()->controlPhase;
     menuKeyGuideDisp(packet, task, phase);
@@ -1272,20 +1256,7 @@ void menuBoostObjDrawSel(ObjectTask *task);
 
 void menuBoostObjDraw(ObjectTask *task) {
 #ifdef PORT_HOST
-    {   /* rebuilt UI: the boost gauge joins the radar's capture (channel 2) */
-        extern int xsg_ui_rebuilt(void);
-        extern void xsg_ui_cap_append(int channel);
-        extern void xsg_ui_kg_end(void);
-        if (xsg_ui_rebuilt()) {
-            xsg_ui_cap_append(2);
-            if (actStockGet()[4] == 0 && actStockGet()[5] == 0)
-                menuBoostObjDrawSel(task);
-            else
-                menuBoostObjDrawCha(task);
-            xsg_ui_kg_end();
-            return;
-        }
-    }
+    if (xsg_ui_modern()) return;
 #endif
     if (actStockGet()[4] == 0 && actStockGet()[5] == 0) {
         menuBoostObjDrawSel(task);
@@ -1600,6 +1571,9 @@ void menuCritObjDraw(ObjectTask *task)
     int m;
     int t;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) return;
+#endif
     if (!(*(int *)task->work & 4) && mapH == 0x14) {
         grGpInit((int)packet);
         menuStatIconEnvMake((int)packet);
@@ -1638,31 +1612,10 @@ void menuATBObjDraw(ObjectTask *task)
     int packet[4];
     int h;
 
-    grGpInit((int)packet);
 #ifdef PORT_HOST
-    {   /* rebuilt UI ([display] ui = rebuilt): the radar / turn display is captured (channel 2); the
-           packet keeps only state and texture markers */
-        extern int xsg_ui_rebuilt(void);
-        extern void xsg_ui_cap_begin(int channel);
-        extern void xsg_ui_cap_end(void);
-        if (xsg_ui_rebuilt()) {
-            extern void xsg_ui_cap_append(int channel);
-            xsg_ui_cap_append(2);
-            selX = selY = 0;
-            menuEventTimerDisp(task, (int)packet);
-            menuMapDisp(task, (int)packet);
-            h = mapH;
-            if (h == 0x40) {
-                menuMapItemDisp(task, (int)packet);
-                if (mapH == h)
-                    menuTgtLineDisp(task, (int)packet);
-            }
-            xsg_ui_cap_end();
-            grPacketSend((int)packet);
-            return;
-        }
-    }
+    if (xsg_ui_modern()) return;
 #endif
+    grGpInit((int)packet);
     selX = selY = 0;
     menuEventTimerDisp(task, (int)packet);
     menuMapDisp(task, (int)packet);
@@ -2136,6 +2089,9 @@ void menuStockObjDraw(ObjectTask *task)
   int flip;
   int four;
   int lim;
+#ifdef PORT_HOST
+  if (xsg_ui_modern()) return;
+#endif
   four = 4;
   memset(col, 0, 4);
   col[3] = 0x80;
@@ -2169,14 +2125,6 @@ void menuStockObjDraw(ObjectTask *task)
         ay = (int) (((float) (ay = (int) (*((float *) (((char *) task->work) + 0x90))))) + (*((float *) (work + 0x90))));
         ax = (int) (((float) (ax = (int) (*((float *) (((char *) task->work) + 0x98))))) + (*((float *) (work + 0x98))));
         grGpInit((int) packet);
-#ifdef PORT_HOST
-        {   /* rebuilt UI: the turn-order icons join the radar's capture (channel 2) */
-            extern int xsg_ui_rebuilt(void);
-            extern void xsg_ui_cap_append(int channel);
-            if (xsg_ui_rebuilt())
-                xsg_ui_cap_append(2);
-        }
-#endif
         menuATBEnvMake((int) packet);
         faceUVGet(v, &sp30, &sp34);
         flip = ((((int) v) ^ ((int) tgtUnitGet())) != 0) ? (0) : (-4);
@@ -2208,14 +2156,6 @@ void menuStockObjDraw(ObjectTask *task)
           menuStatSprite2((int) packet, y - 2, x - 2, w + 4, 0x1C, 0xC0, 0x20, 0xD9, 0x3D);
         }
         grCloseSpr();
-#ifdef PORT_HOST
-        {
-            extern int xsg_ui_kg_capture;
-            extern void xsg_ui_kg_end(void);
-            if (xsg_ui_kg_capture)
-                xsg_ui_kg_end();
-        }
-#endif
         grPacketSend((int) packet);
       }
     }
@@ -2574,6 +2514,9 @@ void menuStatObjDraw(ObjectTask *task) {
     MenuStatObjWork *work;
     BattleUnit *unit;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) return;
+#endif
     grGpInit((int)&packet);
     work = task->work;
     unit = work->unit;
@@ -2654,45 +2597,6 @@ void menuPlStatPut(ObjectTask *task, int packet, BattleUnit *unit)
     iconSlot = *(int *)(work + 0x7C);
     pA0 = (float *)(work + 0xA0);
     chrId = menuStatChrIdGet((ObjectTask *)unit);
-#ifdef PORT_HOST
-    {   /* rebuilt UI ([display] ui = rebuilt): the stats go to xsg-gpu (port/gpu/ui/); the game keeps
-           drawing the portrait and the turn glow (painted art) */
-        extern int xsg_ui_rebuilt(void);
-        extern void xsg_ui_battle_unit(int key, int x, int y, int active, int hp, int hp_max, int ep, int ep_max,
-                                       int ap, int bg, int bp, int idol);
-        if (xsg_ui_rebuilt()) {
-            cx = (chrId % 6) * 0x28;
-            cy = (chrId / 6) * 0x50;
-            xsg_ui_battle_unit((int)unit, x, y, actUnitGet() == unit, (int)*pA4, *(short *)up, (int)*pA8, up->maxEp,
-                               (int)*pA0, (signed char)up->unmodeled_3a[2], (int)*pC0, calcIdol2Chk((ObjectTask *)unit) != 0);
-            {   /* the portrait and the turn glow too: captured (channel 3, all units) */
-                extern void xsg_ui_cap_append(int channel);
-                extern void xsg_ui_kg_end(void);
-                xsg_ui_cap_append(3);
-            }
-            menuFaceEnvMake(packet);
-            frame = (frameCntGet() * 2) & 0xFF;
-            if (frame >= 0x80) {
-                frame = 0xFF - frame;
-            }
-            grGsRegSet(packet, 0x42, ((unsigned long long)(frame + 0xA) << 32) | 0x68);
-            grOpenSpr(packet);
-            if (actUnitGet() == unit) {
-                menuStatSprite2(packet, x + 0xC, y - 0xC, 0xA0, 0x58, 0xC8, 0xA0, 0xFF, 0xF0);
-            }
-            grCloseSpr();
-            grGsRegSet(packet, 0x42, 0ULL);
-            grOpenSpr(packet);
-            menuStatSprite(packet, x + 0x10, y - 8, 0x28, 0x50, cx, cy);
-            grCloseSpr();
-            {
-                extern void xsg_ui_kg_end(void);
-                xsg_ui_kg_end();
-            }
-            return;
-        }
-    }
-#endif
     cx = (chrId % 6) * 0x28;
     cy = (chrId / 6) * 0x50;
     menuFaceEnvMake(packet);
@@ -2742,12 +2646,6 @@ extern NumCol2 D_00A468E0;
 int menuNumPut(int packet, int x, int y, int value, int digits, int style)
 {
     NumCol2 col = D_00A468E0;
-#ifdef PORT_HOST
-    if (xsg_ui_kg_capture) {
-        { char st[2]; st[0] = (char)('0' + (style & 7)); st[1] = 0; xsg_ui_kg_op(4, x, y, value, digits, st); }   /* style in text[0] */
-        return 0;
-    }
-#endif
     int kind;
     int w;
     int h;
@@ -2951,14 +2849,6 @@ void menuKeyGuideDisp(int packet, ObjectTask *task, int phase)
     int k;
     int id;
     int i;
-#ifdef PORT_HOST
-    /* rebuilt UI ([display] ui = rebuilt): run as usual with the drawing helpers
-       recording (xsg_ui_kg_op), then hand the record to xsg-gpu */
-    extern int xsg_ui_rebuilt(void);
-    extern void xsg_ui_kg_begin(void);
-    extern void xsg_ui_kg_end(void);
-    int capture = xsg_ui_rebuilt();
-#endif
 
     if (task != 0 && (*(int *)task->work & 8) && menuChk() == 0 && phase != 0x1A && (phase < 0xB || calcTuigekiChk(task) != 0)) {
         t = (char *)*(int *)(packet + 0x10);
@@ -2966,10 +2856,6 @@ void menuKeyGuideDisp(int packet, ObjectTask *task, int phase)
         y = (int)*(float *)(t + 0x98);
         grGpInit((int)gp);
         menuStatEnvMake((int)gp);
-#ifdef PORT_HOST
-        if (capture)
-            xsg_ui_kg_begin();
-#endif
         tgt = tgtUnitGet();
 #ifdef PORT_HOST
         {
@@ -3028,13 +2914,6 @@ void menuKeyGuideDisp(int packet, ObjectTask *task, int phase)
         grOpenSpr((int)gp);
         menuStatSprite((int)gp, 8, 0x1A8, 0xB2, 0xB, 0x4C, 0xAF);
         grCloseSpr();
-#ifdef PORT_HOST
-        if (capture) {   /* the packet holds only state and texture markers now (no sprites) */
-            xsg_ui_kg_end();
-            grPacketSend((int)gp);
-            return;
-        }
-#endif
         grPacketSend((int)gp);
     }
 }
@@ -3044,12 +2923,6 @@ extern KeyGideUV uvTbl[];
 
 void keyGideDisp(int packet, int x, int y, int id)
 {
-#ifdef PORT_HOST
-    if (xsg_ui_kg_capture) {
-        xsg_ui_kg_op(1, x, y, id, 0, 0);
-        return;
-    }
-#endif
     grOpenSpr(packet);
     id--;
     menuStatSprite(packet, x, y, uvTbl[id].w, uvTbl[id].h, uvTbl[id].u, uvTbl[id].v);
@@ -3064,12 +2937,6 @@ void menuGuideFrameDisp(int packet, int x, int y, int h, int sel)
 {
     GuideFrameCol col;
 
-#ifdef PORT_HOST
-    if (xsg_ui_kg_capture) {
-        xsg_ui_kg_op(2, x, y, h, sel, 0);
-        return;
-    }
-#endif
     col = D_00A468F0;
     grGsRegSet(packet, 0x42, 0x2000000029ULL);
     grOpenSpr(packet);
@@ -3350,6 +3217,12 @@ void objDmgNumDraw(ObjectTask *task)
     int dy;
 
     work = (char *)task->work;
+#ifdef PORT_HOST
+    if (xsg_ui_modern()) {
+        xsg_hud_number(task, *(int *)(work + 0x74), *(int *)(work + 0x78), *(int *)(work + 0x70));
+        return;
+    }
+#endif
     if (grBBCalc(task, &x, &y) != 0) {
         grGpInit((int)packet);
         menuStatTexTrans();
@@ -3366,16 +3239,6 @@ void objDmgNumDraw(ObjectTask *task)
             dmgMsgPut((int)packet, x, y + dy, 2);
             break;
         case 1: case 2: case 3: case 4: case 7: case 8: case 9: case 10:
-#ifdef PORT_HOST
-            {   /* rebuilt UI: the number is xsg-gpu's (port/gpu/ui/); the game keeps its labels */
-                extern int xsg_ui_rebuilt(void);
-                extern void xsg_ui_dmg(int key, int x, int y, int value, int type, int count);
-                if (xsg_ui_rebuilt()) {
-                    xsg_ui_dmg((int)task, x, y + dy, *(int *)(work + 0x74), type, *(int *)(work + 0x70));
-                    break;
-                }
-            }
-#endif
             dmgNumPut((int)packet, x, y + dy, *(int *)(work + 0x74), type);
             break;
         }
@@ -3516,12 +3379,6 @@ void menuFontPut(int packet, int x, int y, signed char *text) {
     int i;
     signed char *p;
 
-#ifdef PORT_HOST
-    if (xsg_ui_kg_capture) {
-        xsg_ui_kg_op(3, x, y, 0, 0, (const char *)text);
-        return;
-    }
-#endif
     i = 0;
     grOpenSpr(packet);
     while (text[i] != 0) {
@@ -3592,12 +3449,6 @@ void menuStatSprite(int packet, int x, int y, int width, int height, int srcX, i
     MenuSprPrim spr;
     union { MenuSprCol c; int i; } col;
 
-#ifdef PORT_HOST
-    if (xsg_ui_kg_capture && ((srcY == 0xAE && (srcX == 0x12 || srcX == 0x24)) || (srcX == 0x4C && srcY == 0xAF))) {
-        xsg_ui_kg_op(5, x, y, srcX, srcY, 0);   /* the EP / AP labels, the L1 / R1 strip: restyled */
-        return;
-    }
-#endif
     col.c = D_00A46C10;
     spr.x0 = x;
     spr.y0 = y;

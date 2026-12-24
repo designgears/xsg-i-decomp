@@ -51,6 +51,22 @@ typedef struct PadDataEntry {
 
 extern PadDataEntry PadData[2];
 
+#ifdef PORT_HOST
+/* The modern UI's players may share the keyboard while they choose: pad 2 is either of the two */
+static const PadDataEntry *xsgPad(void)
+{
+    static PadDataEntry both;
+
+    if (s_nPadID < 2)
+        return &PadData[s_nPadID];
+    both.prefix.half_28 = PadData[0].prefix.half_28 | PadData[1].prefix.half_28;
+    both.prefix.half_2a = PadData[0].prefix.half_2a | PadData[1].prefix.half_2a;
+    both.direction_buttons = PadData[0].direction_buttons | PadData[1].direction_buttons;
+    return &both;
+}
+#define PadData (xsgPad() - s_nPadID)
+#endif
+
 void XrgPadSetID(int pad_id)
 {
     s_nPadID = pad_id;

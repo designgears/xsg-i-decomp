@@ -23,11 +23,11 @@ and is checked in §7; a reverb work-area bug that put a stuck tone over it was 
 | variable | meaning |
 |---|---|
 | `XSG_SOUND=0` | do not run the driver; fall back to the Stage 4 model (acknowledgements, Stage 8 movie-stream decoder) |
-| `XSG_WAV=path` | record the final mix (48 kHz, stereo, s16 WAV). The header is refreshed every ~0.5 s, so a killed run is still readable |
+| `XSG_WAV=path` | record the mix (48 kHz, stereo, s16 WAV) before the master volume, so also with the sound muted. The header is refreshed every ~0.5 s, so a killed run is still readable |
 | `XSG_AUDIO=0` | no ALSA output (the driver still runs; useful with `XSG_WAV`) |
-| `XSG_SOUND_LOG=1` | log every EE → IOP command (with audio time), the driver's own printf, and a status line every 5 s |
-| `XSG_SOUND_LOG=2` | also dump every active voice (phase, envelope, pitch, ADSR, volume, addresses, NOISE/PMOD/wet) every 5 s |
-| `XSG_SOUND_CLOCK=auto\|game\|real` | the IOP clock (see §4): `auto` (default) real time, held back only to keep a VAG stream fed; `game` paced by the EE's vblanks; `real` wall clock, never held |
+| `XSG_SOUND_LOG=1` | log every EE → IOP command with what came of it, the notes of effects and streams with their loudness (`iop_sound_log.c`; read it with `port/tools/agent/soundlog.py`), a stream's distance from the picture, the driver's own printf, and a status line every 5 s |
+| `XSG_SOUND_LOG=2` | also status queries, stops that stop nothing, the notes of music, and every active voice (phase, envelope, pitch, ADSR, volume, addresses, NOISE/PMOD/wet) every 5 s |
+| `XSG_SOUND_CLOCK=auto\|game\|real` | the IOP clock (see §4): `auto` (default) real time, streams in step with the picture; `game` everything paced by the EE's vblanks; `real` everything in real time |
 | `XSG_SPU_TRACE=dir` | at each key-on (first 256), dump the sample being played to `dir/kNNN_cC_vVV_pPITCH_aADDR.adpcm` and log the time |
 
 ## 1. The sound driver
@@ -114,9 +114,11 @@ would run the same code more slowly and would still need the same kernel/libsd/S
   SetTransIntrHandler, SetSpu2IntrHandler.
 * **Hard timer:** `SetTimerHandler` + `StartHardTimer` give the driver's 2 ms tick (73728
   sysclocks; the handler's return value sets the next interval).
-* **The IOP clock (audio thread):** every 2 ms it fires pending DMA interrupts, renders the
-  SPU2 sample by sample up to each timer expiry, runs the timer handler, and outputs. This is
-  where the driver's interrupt work runs: sequencer ticks, SPU2 IRQs and DMA completions.
+* **The IOP clock (audio thread):** every 5 ms it fires pending DMA interrupts, renders the
+  SPU2 up to each timer expiry (2 ms), runs the timer handler, and outputs. This is where the
+  driver's interrupt work runs: sequencer ticks, SPU2 IRQs and DMA completions. While the EE
+  waits for a bank upload it fires the DMA interrupts itself (`xsg_sound_dma_done`): a field's
+  sounds are some 17 DMAs.
 
 Two EE spin loops needed `PORT_HOST` help. On a PS2 an interrupt preempts them, but the host's
 EE threads are cooperative coroutines:
@@ -163,64 +165,82 @@ IRQ fires once, the hall reverb leaves a tail with no clipping, delay mode with 
 reproduces libsd's registers, echo delay 63 / feedback 64 gives mLSAME 0x0ffd and vWALL 0x4080,
 the delay-63 echo starts at 0.3412 s (predicted (0x800 − 6)·4 steps at 24 kHz + 2·19 FIR
 samples = 0.3411 s) with nothing before it, and a 1 kHz tone through the FIR and the delay
-line comes out at 1.000 of the dry level. Cost: 10 s of audio with all 48
-voices and reverb on both cores takes 0.33 s of CPU (3.3 % of a core).
+line comes out at 1.000 of the dry level.
 
-**Clock and output (2026-11-13: `[debug] sound_clock = auto`, the default).** The IOP runs
-at real time: each 2 ms tick renders what tops the output queue up to its target (xsg-gpu's
-ring, 40 ms, 100 ms while a VAG stream plays; ALSA, 60 ms), so the device's clock paces the IOP and no drift nudge is needed.
-It is held back only where a slow EE would really be heard: a **VAG stream** (scene voice/BGM,
-movie audio, the game-over theme) that the EE feeds once per game frame
-(`xglSoundStreamMain`, `xglMpeg2Play`: one 4 KiB block when `value >> 8`, RSSD's free ring
-slots, is non-zero). The SPU plays each channel from 2 × 1 KiB in sound RAM; the SPU2 IRQ at
-IRQA DMAs the next 1 KiB from SSD's double buffer, and every `half_blocks` IRQs
-(`completed_blocks` 0 or `half_blocks`) `SsdVagStreamSpuTransfer` calls RSSD's
-`SsdEEVagStreamCallback*`, which refills the other half from RSSD's ring (`OutRingBuffer`).
-An empty ring there is the only point a stream starves: that half is played as silence, and two
-in a row send the EE "stream end" (0x0a). So `on_irq` checks exactly that: a refill IRQ while
-the stream is transferring (`SsdVagStrWork.flags & 0x20`, status 1, not suspended) and an
-active RSSD channel (`RssdStrWork.vag[i].active`) has `ring->count == 0`. Such an IRQ is
-**held**: the render stops at that sample (all voices, so everything stays in step) until
-the EE has put a block in the ring, then the IRQ is delivered; the held tick costs at most 2 ms
-of the ~37 ms the SPU still has queued after an IRQ. The ring cushion absorbs short holds, so
-the listener hears real time unless the EE is slower than the stream for long. If the EE goes
-4 vblanks or 500 ms without feeding (stream end, a load), the IRQ goes through and the stream
-drains as on a PS2 (until it gets data again). With no stream, nothing holds the IOP: music
-and sound effects keep playing through a stall, like the real IOP. Status line counters:
-`starved refills` (refills that found the ring empty: silence in the stream), `holds`,
-`s held`, `let drain`. The checks read `SsdVagStrWork` / `RssdStrWork` through mirrored
-layouts in iop_sound.c (checked by `_Static_assert` and against the build's debug info).
+The mix runs a voice at a time over blocks of up to 128 samples (`voice_block`), with a short
+path for a sustained note, and a core's reverb sleeps once a whole turn of its work area held
+nothing. Bit-identical to the sample-by-sample mixer it replaced (60 random register programs,
+18 000 stretches). Cost on a desktop PC, 32-bit build: nothing when silent (was 0.8–1.2 % of a
+core), 0.8–0.9 % with 24 voices and reverb on both cores (was 2.5 %), 1.4 % with 48 (was 3.5–3.9 %).
 
-`sound_clock = game` keeps the old gate: the IOP renders at most `(vblanks + 8) × 800`
-samples, so everything slows down with the game at the correct pitch and the device runs
-dry (the decaying filler below). `real` never holds; streams underflow when the EE feeds
-them slower than they play. Before the game clock existed, the headless cutscene's stream got
-9.2 data blocks/s against 13.3 needed; that is the case `auto` holds for.
+**Clock and output (`[debug] sound_clock = auto`, the default).** The IOP runs at real time:
+each turn of the audio thread (5 ms) renders what tops the output queue up to its target
+(xsg-gpu's ring, 40 ms; ALSA, 60 ms), so the device's clock paces the IOP and no drift nudge is
+needed. Music and effects play on through a stall of the game, like on the real IOP. When
+nothing takes the ring's sound for 250 ms (no device), wall time paces the IOP: the game waits
+for sounds to end. xsg-gpu looks for a device again every 3 s.
 
-Measured (2026-11-13, windowed on ws9, xsg-gpu output, 100 s each; another process was
-profiling the renderer at the same time):
+**Streams go by the picture** (`stream_sync.c`, "the picture's clock" and "streams" in
+`iop_sound.c`). A cutscene's voices and music are one VAG stream, started once and then playing
+beside a scene that is animated by vblanks; a movie is the same. In real time every hitch and
+every second of fast-forward moved the two apart for the rest of the scene (#3, #8). Now:
 
-| run | clock | game speed | xsg-gpu underruns | starved stream refills | WAV dropouts (≥20 ms silence inside sound) |
-|---|---|---|---|---|---|
-| battle_fx, max settings | game | ~50 v/s | 1045 | 0 | 0 (the whole mix slowed instead) |
-| battle_fx, max settings | real | ~50 v/s | 0 | 0 | 0 |
-| battle_fx, max settings | auto | ~50 v/s | 0 after start-up (1 in the first 600 vsyncs, as with game) | 0 | 0 |
-| New Game → SCE01001 (voiced), `frame_us = 41667` | game | 24 v/s (40 %) | 885 | 34 | 12 (0.9 s) |
-| same | real | 24 v/s | 0 | 122 | 105 (7.7 s) |
-| same | auto | 24 v/s | 0 (7 with a 40 ms cushion) | 0 (538 holds, 9.4 s held, 0 let drain) | 0 |
+* *The clock.* The game's time counts 800.8 samples to a vblank (59.94 Hz, as on a PS2; the port
+  runs at 60.0, which alone used to cost 0.3 s in five minutes), 800 in a movie. Vblanks come
+  late, never early (a frame that takes longer than its two vblanks brings the second at once),
+  so the clock runs on from the earliest of the last few, and stops 3 vblanks after the last one.
+* *Reading.* The stream's voices (core 1, 20..23) are "outside" voices of the SPU2: their samples
+  are read by `spu2_stream_read` at the pace of that clock, IRQs included, and the driver refills
+  its buffers from there as if the time had passed. They are read ahead by what the sound needs to
+  reach the ear (ring + 20 ms) less what the picture needs to reach the eye (33 ms).
+* *IRQs.* A refill IRQ that finds RSSD's ring empty before the vblank a PS2 would have taken it at
+  is held until there is data or that vblank has come (the voices have 37 ms left in the block
+  they are in). So a stream starves exactly when it would on a PS2.
+* *The start.* A PS2 takes the first refill about 2 ms after "play", before a scene's first block
+  arrives (it comes at the end of that frame), so the sound begins 149 ms after "play". Here the
+  block is always there already; the sound waits those 75 ms. (A movie sends its first block at once.)
+* *Sound.* Within 12 ms of the picture the stream plays as it is, with its pitch trimmed by at most
+  0.4 % (7 cents). Further off, a few milliseconds are repeated or left out where the waveform
+  matches (crossfades of 10 ms: a time stretch between 0.5 and 2.5 times, at the right pitch), or
+  silence is lengthened. More than 150 ms early (the game stalls): silence until it goes on.
+* *Fast-forward.* When 24 vblanks take less than 1/1.3 of their time the game runs `quick`: effects
+  play at half volume (they crowd), music goes on in real time. Up to 2.1 times real time the voices
+  are heard, faster, in step; above that the stream is silent but read on, so that it is right the
+  moment it is heard again, some 60 ms after the last fast vblank. Effects that began meanwhile and
+  whose sample would have ended by now are faded out.
+* *The game standing still* (`xsg_sound_hold`, the system screen): the stream pauses, the rest plays on.
+  The same behind the scene's or movie's own pause screen (`xsg_sound_pause`). A PS2 lets the queued
+  0.3 s run out there and puts blocks of silence in afterwards (`xglSoundStreamMute`), which leaves the
+  sound up to 75 ms off after every pause.
 
-The stream holds show up as held time, not as gaps: the IOP waits for the EE's next block,
-and the ring (100 ms while a stream plays, `RING_STREAM_MS`, else 40 ms) covers the wait.
-Note for `game`: an unthrottled start (`fast_until`) banks the vblanks it ran ahead of real time
-as slack (≈1000 vblanks for `fast_until = 1400`), so the gate only engages minutes later; the
-battle row above ran without `fast_until`.
+`port/tests/test_stream_sync.c` checks all of this without a game (a made-up voice whose third
+channel carries the time): vblanks on time, in pairs, uneven, 45 a second, a hitch, a stall,
+fast-forward 3x and 8x, 120 Hz.
+
+Measured (2026-12-24, headless): `soundlog.py heard` cuts pieces of 0.25 s out of the recording and
+finds them again in the stream's file on the disc, which gives the moment that was heard without
+asking the driver.
+
+| run | the picture against real time | sound against picture |
+|---|---|---|
+| ev1010 (New Game), undisturbed | with it | 0.0–0.3 ms off, no splice |
+| the same, three stretches of fast-forward, up to 1.6x (all the test machine could do) | 6.4 s ahead at the end | within 8 ms after each |
+| the same, stand-stills of 60, 150, 400 and 1500 ms, then 12 s at 45 vblanks a second | 5.1 s behind at the end | under 1 ms at the end; within 25 ms during the 45 |
+| the same, four pauses (START) of 3, 2, 1.3 and 2.5 s | | within 4 ms after each (as a PS2 does it: whole blocks of 74.7 ms) |
+| PROLOGUE.PSS, a stand-still of 300 ms, then 4 s at 3.0x | 7.7 s ahead at the end | 7 ms when the voices came back, under 1 ms 9 s later |
+
+No clicks in any of them (`soundlog.py clicks`). The driver ends a stream by setting its volume to 0,
+from one sample to the next; an outside voice takes 5 ms for a change of volume.
+
+`sound_clock = game` renders at most `(vblanks + 8) × 800` samples, so everything slows down with
+the game at the correct pitch. `real` never corrects anything; streams drift.
 
 ALSA (`gs = soft`, `audio.c`'s dlopen loader, `xsg_alsa_open/write/avail`) is opened
 non-blocking with a 250 ms buffer. A full device drops samples, an xrun is recovered, and the
 game never waits on audio.
 
-**Gaps.** When the IOP is held back (game clock, or a stream hold longer than the
-cushion) the device would run dry. xsg-gpu fills its own starved pulls (below). On ALSA,
+**Gaps.** When the IOP is held back (game clock) the device would run dry. xsg-gpu fills its own
+starved pulls (below). On ALSA,
 when the IOP was held and less than 20 ms is queued, the gap is filled with the last output
 sample decaying to zero (×0.98 per sample, ~1 ms) and the next real audio ramps in over 2 ms;
 each fill raises the ALSA target by 20 ms (60 → at most 200 ms), relaxing by 1 ms per second.
@@ -286,8 +306,6 @@ driver equals that without it (1937 vs 1868 vblanks in 60 s).
    sampling commands (0xd0–0xd7).
 4. The key-on delay, the exact ADSR timing at 48 kHz versus the PS1's 44.1 kHz rules, and
    volume-sweep corner cases follow psx-spx and are not compared with hardware.
-5. When the game runs slower than real time the sound still slows with it (§4); live output
-   no longer xruns but contains filled (silent) gaps. Time-stretching was not attempted.
 
 ## 7. Sequenced music (field BGM)
 

@@ -68,6 +68,11 @@ extern void XrgInputDeviceCheck(void *pInput, float frameTime);
 extern float XrgNormalizeVector(RgVector destination, RgVector source);
 extern void XrgSetVectorXYZ(RgVector destination, float x, float y, float z);
 
+#ifdef PORT_HOST
+extern int xsg_rg_pc_controls(void);        /* port/runtime/hud_agws.c */
+extern unsigned int xsg_rg_controls_read(int pad, RgRobot *robot, float *turn);
+#endif
+
 static void _jobControlInput(RgRobotControl *pControl)
 {
     RgControlInput *controlInput;
@@ -116,6 +121,10 @@ static void _jobControlInput(RgRobotControl *pControl)
 
     firstMagnitude = input->magnitude[0];
     secondMagnitude = input->magnitude[1];
+#ifdef PORT_HOST
+    if (xsg_rg_pc_controls())
+        secondMagnitude = 0.0f;
+#endif
     XrgClearVector(movement);
     movement[0] = (firstStick[0] * firstMagnitude) +
                    (secondStick[0] * secondMagnitude);
@@ -132,6 +141,16 @@ static void _jobControlInput(RgRobotControl *pControl)
     if (hasMovement != 0) {
         RgRobotAccelarate(robot, movement);
     }
+#ifdef PORT_HOST
+    if (xsg_rg_pc_controls()) {     /* one stick walks, the other or the mouse turns, and the rest has buttons of its own */
+        float turn;
+
+        flags = xsg_rg_controls_read(input->padId, robot, &turn);
+        if (turn != 0.0f) {
+            RgRobotAccelarateRotate(robot, turn);
+        }
+    }
+#endif
 
     if ((flags & 0x80) != 0) {
         if (hasMovement != 0) {
@@ -162,7 +181,11 @@ static void _jobControlInput(RgRobotControl *pControl)
     if (rotation < 0.0f) {
         absoluteRotation = -rotation;
     }
+#ifdef PORT_HOST
+    if (absoluteRotation > 0.0f && !xsg_rg_pc_controls()) {
+#else
     if (absoluteRotation > 0.0f) {
+#endif
         RgRobotAccelarateRotate(robot, rotation);
     }
 
