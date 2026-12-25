@@ -642,6 +642,7 @@ bool Event(const SDL_Event& e) {
     static float mx, my;    // a motion counts when the pointer went somewhere (a window's own warp does not)
     const bool moved = e.type == SDL_EVENT_MOUSE_MOTION && std::fabs(e.motion.x - mx) + std::fabs(e.motion.y - my) >= 1;
     if (e.type == SDL_EVENT_MOUSE_MOTION) mx = e.motion.x, my = e.motion.y;
+    if (moved) xsginput::KeyboardUsed();   // the mouse taken up after the pad: its prompts go at once, not at the first click
     if (!pcui::Active() && ((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || moved))
         pcui::FieldInput(e.type != SDL_EVENT_KEY_DOWN);
     if (pcui::SetupUp()) {   // the setup screen has all the input; drops are disc images
