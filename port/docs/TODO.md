@@ -548,11 +548,14 @@ alone now (`auto_fight.c expect`). What the script needs: the robots see her at 
 does (the original build's `enemy_1.c` is the same), so every room is fought through; cf2480 is three floors that do not meet,
 joined by ladders and the loop through four rooms, which the planner knows nothing of (`.work/tools/middle/meshmap.py` draws a
 room's floor pieces, doors and kick lines); cf2530's way down is a ramp 0.6 m wide, cf2540's planks are walked corner to corner.
-From `m_yard` on the legs have `one_hit`: the party has spent its Med Kits by the sewer and these legs bought none (the shop robot
-before the dive, cf0621's shop 8, sells only weapons, but the Foundation's shops 9 and 7 sell items: the shortage is the legs', not
-the game's); without it the auto battle loses there. A save point only saves, in the original too (its script calls the save menu
-alone); the only healing on the way is a script's `charAllRecovery`, in the Encephalon cf2450's man, after the sewer. Open: a leg
-that shops at the Foundation before the dive, to play the sewer without `one_hit`. No fault of the game on the way.
+The legs buy 40 Med Kits and 15 Revives at the hotel's shop before the dive (`m_hotel`: npc1 behind the counter, shop 9; 1,700 of 7,040
+G; cf0621's shop robot sells only weapons) and play the sewer without `one_hit` from `m_yard` to `m_planks` (2026-12-26: 19
+fights won, some 40 Med Kits used; `m_round` and `m_channel` split in two to stay under the runner's 120 s, a fight there takes 14 to
+70 s). From `m_channel` on `one_hit` again: cf2540's robots beat the party fully healed (a fight right after `m_planks`' save, lost in
+55 s; the one before cost 8 Med Kits), the auto battle at the levels of a player who fled most fights. A save point only saves, in the
+original too (its script calls the save menu alone); the only healing on the way is a script's `charAllRecovery`, in the Encephalon
+cf2450's man, after the sewer. Open: the rest of the sewer without `one_hit`, which wants a party with more levels (fights not fled
+before) or a battle that uses items in the fight. No fault of the game on the way.
 
 Then the rest of the Encephalon and back to the Foundation, played and checked: along the fallen log through the forest (`m_forest`,
 `m_log`, cf2500, cf2510), the winch shot down for the bridge (`m_winch`, 8060), over it (`m_bridge`, ev3230, ev3240, cf2410, 336),
@@ -569,18 +572,28 @@ they stood, so a leg must not end (and save) by them: she would be inside them. 
 all 13 are out; the walker presses CIRCLE when blocked, so it is passed by the stick. No fault of the game on the way.
 
 Then the rest of the attack and MOMO, played and checked: cf2210's man on the statue (`m_statue`, the statue shot down), cf2170's top
-landing by cf2190, cf2200 and its ladder (`m_roofs`), the caged man (`m_cage`: kick 3 at the fire escape's foot opens his cage,
-7122), the street's Gnosis (`m_boss`, 8107), the square's line back to the Dock (`m_square`, ev3368, cf1805, 361, 362, "Where is
-MOMO?"), the shuttle to the spaceport for the talk that opens the Dock's lift (`m_talk`, cf2160 kick 1, 3163) and the lift up to
-cf1845, whose way on runs the events to the Durandal (`m_momo`, ev3380 to ev3460, cf1712, 373, "After MOMO"). Seven residents
-were set by their flags (`m_rest`: 7114 to 7120 and the count 13), not rescued, after half an hour in cf2210's upper floors: from
-its top (cf2170's door 7, reached from the landing by the stick: a step down, left, then up-left along the roof's upper edge past
-x -24.8 and left into the door, coming out in cf2210 at 22.5, 12.6) only one floor piece is reached and doors 7 to 10 below it do not fire; ladder 0 starts on a balcony the ground does not reach;
-door 6, which the planner reaches from the ground, is behind burning debris. Open: those seven by play (cf2210's npc2 and npc3,
-cf2220's, cf2230's two, cf2240's two), which needs the right floor switch in cf2210 found. What the script needs: cf2170's landing
-does not meet the fire escape in the planner's floor, and planned steps overshoot its stairs (she drops to the street), so that
-part goes by the stick; the lift's arrival in cf1845 walks her out of the cabin in timed steps (with the events skipped she stays
-in it and its line asks to go down again). No fault of the game on the way.
+landing by cf2190, cf2200 and its ladder (`m_roofs`), the caged man (`m_cage`: kick 3 at the fire escape's foot opens his cage, 7122),
+the street's Gnosis (`m_boss`, 8107), the square's line back to the Dock (`m_square`, ev3368, cf1805, 361, 362, "Where is MOMO?"), the
+shuttle to the spaceport for the talk that opens the Dock's lift (`m_talk`, cf2160 kick 1, 3163) and the lift up to cf1845, whose way
+on runs the events to the Durandal (`m_momo`, ev3380 to ev3460, cf1712, 373, "After MOMO"). What the script needs: cf2170's landing
+does not meet the fire escape in the planner's floor, and planned steps overshoot its stairs (she drops to the street), so that part
+goes by the stick; the lift's arrival in cf1845 walks her out of the cabin in timed steps (with the events skipped she stays in it and
+its line asks to go down again). No fault of the game on the way.
+
+The seven residents in the burning buildings, played (2026-12-26, legs `m_counter` to `m_rest`, nothing set by its flag; each
+resident's flag, then the count 7092): cf2230's woman at the counter (7117), up its ladder to cf2210's walkway and the child (7115),
+round through the bakery (cf2220's doors 5 and 2: cf2210's south ring is cut at x -3), cf2240's Mina and Johnny behind two boxes
+(7120), its King and the shelf button (7119, 6047: the button lets out the Larva Dolls first, then CIRCLE and the first choice),
+behind the shelf (a door 0.24 m wide) up to the cat on cf2210's strip (7114), back to cf2230's woman behind the bars (7116), cf2210's
+stairs button (kick 1, 6045: on the balcony's west half, reached by the stairs from the south-east ring while they slope), its turned
+stairs to door 9 and cf2220's baker (7118), cf2220's slide down to the street (count 13). What the data says about cf2210's upper
+floors (ST2210, its floor sets by `Chr.setID`): doors 7 to 10 are always open and fire on CIRCLE, not by walking in; door 9's strip
+is reached only over the stairs flat at 7.2 (6045); the burning debris before door 6 (`Atari3`, `Atari4`) stays, she goes round it;
+the balcony with ladder 0 hangs at 3.6 under the south-east ring, ladder 0 raised (6044 0) joins it to the ring at 7.2 and both its
+ends are left sideways (to the right), not at its foot; the walkway (P1) is reached only by cf2230's ladder. What the script needs:
+a walk_to that probes the stick on a ladder's strip takes hold of the ladder (`Ready_Ladder`), so those walks use one stick map
+learned away from it; cf2240's fixed camera turns the walker's steering into circles, so that room goes by the stick; the fires
+there (`Atari2`) close the short way north and the loop is walked round. No fault of the game on the way.
 
 ## Never tested
 
