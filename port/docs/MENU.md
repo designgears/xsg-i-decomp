@@ -556,6 +556,8 @@ does) and publishes `HudTitle`. Its parts:
 - **The menu**: New game, Continue (or Import save when there is no save), Theater, Settings, Quit. Continue shows the
   newest save (`xsg_pm_newest`): its name or place, the time played and its picture; it opens the Load page on it.
   Keys and pad move the game's own cursor; the mouse goes through `Hot` and `xsg_mouse_ui_pick` as everywhere.
+  It is frosted glass in the art's white light with the rows in dark ink (the other screens' dark panel sat on the
+  white like a hole); the focus is the menus' gold row, a hovered row a faint shade.
   The version stands at the foot, right.
 
 The two logo films before it are 4:3. Namco's is white: while it plays (`xsg_hud_logo`, `HudTitle.logo = 1`) the

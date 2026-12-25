@@ -195,10 +195,13 @@ void Menu(const HudTitle& m) {
     const float in = In(Key("title box"), 0.3f, 0.05f), keep = ui.a;
     ui.a *= in;
     const R box{(ui.W - w) * 0.5f, 590 + (1 - in) * 10, w, total};
-    // on the white light the other screens' panel would come out grey: a deeper ink under it, and a shadow that lifts it off the ground
-    Glow(box.cx(), box.b() - 20, w * 0.62f, 70, IM_COL32(20, 34, 52, 70));
-    Fill(box, IM_COL32(8, 13, 24, 150), 18);
-    Panel(box);
+    // frosted glass in the art's own light, the rows in dark ink: the other screens' dark panel sat on the white like a hole.  A soft
+    // shadow lifts it off the ground; the gold row is the menus' own
+    constexpr ImU32 kTitleInk = IM_COL32(20, 29, 45, 255), kTitleInk2 = IM_COL32(64, 78, 102, 255);
+    Glow(box.cx(), box.b() - 10, w * 0.66f, 60, IM_COL32(20, 34, 52, 46));
+    Fill(box, IM_COL32(250, 252, 255, 178), 18);
+    GradV({box.x, box.y, box.w, box.h * 0.5f}, IM_COL32(255, 255, 255, 90), IM_COL32(255, 255, 255, 0));
+    Stroke(box, IM_COL32(20, 34, 52, 46), 1.5f, 18);
     ui.a = keep;
     float y = box.y + 10;
     for (int i = 0; i < HUD_TITLE_ROWS; ++i) {
@@ -208,10 +211,12 @@ void Menu(const HudTitle& m) {
         const R r{box.x + 10 - (1 - fly) * 30, y, w - 20, rh - 4};
         y += rh;
         const Look l = i == m.sel ? kFocus : Hovered(GPU_MOUSE_UI_TITLE, i) ? kHover : kPlain;
-        Slab(r, l);
+        if (l == kHover) Fill(r, IM_COL32(20, 34, 52, 22), 9);      // the menus' light hover would not show on the glass
+        else Slab(r, l);
+        const ImU32 ink = l == kFocus ? InkOf(l) : kTitleInk, ink2 = l == kFocus ? Ink2Of(l) : kTitleInk2;
         const float mid = two ? r.y + 24 : r.cy();
-        Icon(kIcoS, rows[i].icon, r.x + 32, mid, Ink2Of(l));
-        Text(kRow, r.x + 62, mid, InkOf(l), rows[i].name);
+        Icon(kIcoS, rows[i].icon, r.x + 32, mid, ink2);
+        Text(kRow, r.x + 62, mid, ink, rows[i].name);
         if (two) {
             float right = r.r() - 12;
             if (m.thumb_w > 0 && m.thumb_h > 0) {   // the picture the save keeps of its place
@@ -223,9 +228,9 @@ void Menu(const HudTitle& m) {
                 right = pic.x - 14;
             }
             const std::string played = Played(m.play_seconds);
-            const float pw = Text(kLabel, right, r.y + 60, Ink2Of(l), played.c_str(), kRt);
-            Icon(kIcoS, ic::kClock, right - pw - 16, r.y + 60, Ink2Of(l));
-            Text(kLabel, r.x + 62, r.y + 60, Ink2Of(l), m.where, kL, right - pw - 40 - (r.x + 62));
+            const float pw = Text(kLabel, right, r.y + 60, ink2, played.c_str(), kRt);
+            Icon(kIcoS, ic::kClock, right - pw - 16, r.y + 60, ink2);
+            Text(kLabel, r.x + 62, r.y + 60, ink2, m.where, kL, right - pw - 40 - (r.x + 62));
         }
         Hot(r, GPU_MOUSE_UI_TITLE, i);
     }
