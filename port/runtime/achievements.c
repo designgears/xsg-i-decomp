@@ -45,6 +45,9 @@ extern void *xsg_gpu_shm_base(void);                        /* gpu_client.cpp */
 extern int xsg_disc_read_file(const char *name, void **buf, uint32_t *size);   /* disc.c */
 extern int xsg_in_game;                                     /* pcmenu/pm_system.c */
 extern int xsg_theater_on(void);                            /* pcmenu/pm_theater.c */
+extern int xsg_cheats_used(void);                           /* cheats.c */
+extern int xsg_mix_on(uint32_t *seed);                      /* xsg_mix.c */
+extern int pm_newgame_round(void);                          /* pcmenu/pm_newgame.c */
 extern uint32_t xsg_ach_read(uint32_t address, uint8_t *buffer, uint32_t n);   /* ach_map.c */
 extern void xsg_ach_map_begin(const char *path, const char *game, const char *hash);
 extern void xsg_ach_map_end(void);
@@ -397,6 +400,18 @@ static void notice(int kind, const char *title, const char *text, const char *ba
     __atomic_store_n(&sh->notice_w, w + 1, __ATOMIC_RELEASE);
 }
 
+/* What the notice says when play turns into a game that counts nothing (ach_ui.cpp says it shorter beside the count) */
+static const char *idle_text(int why)
+{
+    switch (why) {
+    case ACH_IDLE_CHEATS: return "This game has used cheats (System, Cheats): nothing unlocks in it.";
+    case ACH_IDLE_RANDOM: return "A randomized game: nothing unlocks in it.";
+    case ACH_IDLE_NGPLUS: return "A New Game+: nothing unlocks in it. Start a new game without it to unlock again.";
+    case ACH_IDLE_EASY: return "The difficulty is easier than the original's (System, Game): nothing unlocks until it is Original or harder.";
+    default: return "";
+    }
+}
+
 /* One quiet notice while the connection is away, however often rc_client finds it away: the rest is in "Last message" */
 static void net_lost(const char *what)
 {
@@ -736,15 +751,34 @@ static void retry(void)
     dirty = 1;
 }
 
-/* Why the client only idles now, 0: the game runs */
+/* An easier fight than the original's: more damage dealt, less taken, more experience (difficulty.c) */
+static int easier(void)
+{
+    const char *d = xsg_cfg("game.difficulty");
+    return d && (!strcmp(d, "story") || !strcmp(d, "easy"));
+}
+
+/* Why the client only idles now, 0: the game runs.  The set is the original game's: a game the port changes in what it
+   gives or how hard it is would unlock what was not earned in it (a cheat's items, a randomized drop, a New Game+'s
+   levels, an easier fight), so such a game counts nothing.  Cheats, the randomizer and the round are the save's, and a
+   game loaded from it has them again; the difficulty is a setting, and counting goes on once it is the original's or harder. */
 static int idle_reason(void)
 {
     if (!xsg_in_game)
         return ACH_IDLE_TITLE;
     if (xsg_theater_on())
         return ACH_IDLE_THEATER;
-    /* a test room: only against a stand-in for the server, never on an account */
-    if (xsg_cfg("debug.room") || xsg_cfg("debug.jump") || xsg_cfg("debug.scene_list")) {
+    if (xsg_cheats_used())
+        return ACH_IDLE_CHEATS;
+    if (xsg_mix_on(NULL))
+        return ACH_IDLE_RANDOM;
+    if (pm_newgame_round() >= 2)
+        return ACH_IDLE_NGPLUS;
+    if (easier())
+        return ACH_IDLE_EASY;
+    /* a test room or a test's shortcut: only against a stand-in for the server, never on an account */
+    if (xsg_cfg("debug.room") || xsg_cfg("debug.jump") || xsg_cfg("debug.scene_list") || xsg_cfg("debug.jump2") || xsg_cfg("debug.pos") ||
+        xsg_cfg_on("debug.give_all") || xsg_cfg("debug.mix") || xsg_cfg_on("debug.skip_events")) {
         const char *h = xsg_cfg("achievements.host");
         if (!h || (strncmp(h, "http://127.0.0.1", 16) && strncmp(h, "http://localhost", 16)))
             return ACH_IDLE_TEST;
@@ -795,8 +829,11 @@ void xsg_ach_vblank(void)
     retry();
     idle = idle_reason();
     if (idle != was_idle) {
-        if (!idle && (was_idle == ACH_IDLE_TITLE || was_idle == ACH_IDLE_THEATER) && rc_client_is_game_loaded(client))
-            resume();
+        const int out = was_idle == ACH_IDLE_TITLE || was_idle == ACH_IDLE_THEATER;
+        if (out && idle != ACH_IDLE_TITLE && idle != ACH_IDLE_THEATER && rc_client_is_game_loaded(client))
+            resume();       /* (also into a game that counts nothing: once it counts again, it starts from its save's) */
+        if (idle >= ACH_IDLE_CHEATS && status == ACH_ST_ACTIVE)
+            notice(ACH_NOTE_ERROR, "Achievements paused", idle_text(idle), NULL, 0);
         was_idle = idle;
         dirty = 1;
     }

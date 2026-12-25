@@ -18,8 +18,8 @@ const PmNewGame& Ng() { return S().newgame; }
 
 struct Level { const char *value, *label, *help; };
 constexpr Level kLevels[5] = {
-    {"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast."},
-    {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster."},
+    {"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
+    {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
     {"original", "Original", "The game's own numbers."},
     {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
     {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."},
@@ -168,7 +168,7 @@ const char* RowHelp(int row) {
     if (Rand(row)) return RandomHelp(row - kRand0);
     switch (row) {
     case kDiff: return kLevels[g_diff].help;
-    case kPlus: return "Start again from the clear data of a finished game, keeping what you choose. That save is never written over.";
+    case kPlus: return "Start again from the clear data of a finished game, keeping what you choose. That save is never written over. Achievements pause in a New Game+.";
     case kFrom: return "The clear data a finished game made after the ending.";
     case kPreset: return g_preset == 0 ? "Everything below is kept." : g_preset == 1 ? "Only the Xenocards and the enemy records: the party starts as weak as the first time."
                                                                   : "Choose below what is kept.";

@@ -194,6 +194,10 @@ std::string AchSummary() {
         if (a.pending) s += ", " + Group(a.pending) + (a.pending == 1 ? " unlock" : " unlocks") + " not sent yet";
         if (a.idle == ACH_IDLE_TEST) s += " (waiting: a test room)";
         else if (a.idle == ACH_IDLE_THEATER) s += " (waiting: the Theater)";
+        else if (a.idle == ACH_IDLE_CHEATS) s += " (paused: this game has used cheats)";
+        else if (a.idle == ACH_IDLE_RANDOM) s += " (paused: a randomized game)";
+        else if (a.idle == ACH_IDLE_NGPLUS) s += " (paused: New Game+)";
+        else if (a.idle == ACH_IDLE_EASY) s += " (paused: difficulty easier than Original)";
         return s;
     }
     default: return "";

@@ -37,7 +37,8 @@ enum {
     ACH_ST_ACTIVE,         /* the set is loaded */
     ACH_ST_OFFLINE,        /* the server could not be reached; message says what failed */
 };
-enum { ACH_IDLE_RUNS = 0, ACH_IDLE_TITLE, ACH_IDLE_THEATER, ACH_IDLE_TEST };
+enum { ACH_IDLE_RUNS = 0, ACH_IDLE_TITLE, ACH_IDLE_THEATER, ACH_IDLE_TEST,
+       ACH_IDLE_CHEATS, ACH_IDLE_RANDOM, ACH_IDLE_NGPLUS, ACH_IDLE_EASY };   /* from CHEATS on: a game the set's unlocks are not for */
 enum { ACH_ROW_LOCKED = 0, ACH_ROW_UNLOCKED, ACH_ROW_UNSUPPORTED };
 enum { ACH_CMD_LOGIN = 1, ACH_CMD_LOGOUT };
 enum { ACH_NOTE_UNLOCK = 1, ACH_NOTE_MASTERY, ACH_NOTE_INFO, ACH_NOTE_ERROR };

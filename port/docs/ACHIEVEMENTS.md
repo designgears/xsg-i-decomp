@@ -35,8 +35,22 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 - **The hash** is rcheevos' PS2 hash, made in `disc_hash`: the name of the program SYSTEM.CNF boots, then md5 over that name and the program
   (rhash's `md5.c`). The US disc: `SLUS_204.69`, `ec63a5dd23ee76bc5e270d5af5840a2b` (checked with `.work/tools/achievements/hash_check.py` straight
   from the ISO). Whether the site lists this hash is not known yet.
-- **Idle, never counting:** at the title (`xsg_in_game` 0), in the Theater, in test runs (`debug.room`, `jump`, `scene_list`) unless `host` is
-  `http://127.0.0.1` or `http://localhost`. From the title or the Theater into play the client is reset, or given the progress of the save just loaded.
+- **Idle, never counting:** at the title (`xsg_in_game` 0), in the Theater, in test runs (`debug.room`, `jump`, `jump2`, `pos`, `scene_list`,
+  `give_all`, `mix`, `skip_events`) unless `host` is `http://127.0.0.1` or `http://localhost`. From the title or the Theater into play the
+  client is reset, or given the progress of the save just loaded.
+- **Paused in a game the set is not for** (`idle_reason`): the set counts the original game, and these give what was not earned in it.
+
+  | what | why | how long | the player sees |
+  |---|---|---|---|
+  | cheats (`xsg_cheats_used`: a switch while it is on; for good once a switch has acted or a cheat of the menu was used) | items, money, levels, one-hit fights | the whole game once marked: the mark is the save's (`PM_SAVEF_CHEATS`, also of a save made while a switch was on), and a game loaded from a marked save is marked | "Use cheats?" says so before the first one |
+  | the randomizer (`xsg_mix_on`) | drops, finds and shops not the original's | the whole game: the seed is in the save | the randomizer's first row's help |
+  | New Game+ (`pm_newgame_round() >= 2`) | levels, items, money and records from a finished game | the whole round: the round is in the save | the New Game+ switch's help |
+  | difficulty Story or Easy | more damage, more experience, points and money | while it is set (a setting, not the save's); Original, Hard and Expert count | the two levels' help, here and on the new game's screen |
+
+  As play turns into such a game (also when a save is loaded into it), one notice "Achievements paused" says which (even with
+  notices off), and the count on the Achievements view and the system screen ends in "(paused: ...)". The client then only idles: no
+  unlock, no measured progress, the save's progress kept as it was. The battle speed, the camera, the frame rate, the retry of a lost
+  fight and the 64-bit game process (`port/x32`: compiled as i386, the same memory) change nothing the set reads and leave it counting.
 - **Saves.** Each save writes the client's progress beside it (`<save>.rach`, `rc_client_serialize_progress`); loading puts it back when play
   starts (from the title, or when a load asked for during play is taken: `xsg_ach_progress_begin`), and a save without one resets it. The retry
   of a lost fight puts back what it was before the fight. Deleting and undeleting a save move its `.rach` along; renaming changes only the name
@@ -99,6 +113,11 @@ again"; delete, undelete and rename with the `.rach`; the server away at the sta
 no step of the game slower); lost in play with "First steps" unlocked meanwhile (one notice, sent at the 7th attempt once back, the count back
 to 0); `enabled = 0`: no request and no thread (12 threads in xsg-gpu, 14 once on); presence off: the ping without `m=`; the title and the
 Theater: idle, nothing sent; the pictures at 1440x1080 and 3440x1440.
+
+`.work/tools/enemybook/ach_pause.py cheats|easy` (run2.py's stand-in). Seen on 2026-12-25: `one_hit` switched on in the menu room paused
+the client with one notice, the measured count standing at 291; a quicksave then; the switch off (it never acted there): counting again;
+the quicksave loaded: paused again, the count the save's 291 and standing. `difficulty = easy`: paused with one notice; `original`: counting
+again. Not run: the randomizer and New Game+ pauses (the same path, `idle_reason`, read from the save), the 64-bit and Windows builds.
 
 ## Open
 

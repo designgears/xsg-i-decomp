@@ -179,7 +179,8 @@ ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev
 
 ## Features
 
-- RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the owner's first login and its work list
+- RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the pauses for the randomizer and New Game+
+  not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
 - Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from

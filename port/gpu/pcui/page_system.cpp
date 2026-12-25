@@ -139,7 +139,7 @@ Row GameOption(int id, const char* name, const char* help) {
 /* The cheats (pm_cheats.h, [cheat]): before the first one of a game, a word on what it does to its saves */
 void CheatWarned(std::function<void()> fn) {
     if (S().cheats.used) { fn(); return; }
-    AskYes("Use cheats?", "Saves you make from now on are marked as made with cheats, and so is every game loaded from them.", "Use cheats", fn);
+    AskYes("Use cheats?", "Saves you make from now on are marked as made with cheats, and so is every game loaded from them. Achievements unlock nothing in a marked game.", "Use cheats", fn);
 }
 Row Cheat(int op, const char* name, const char* help) {
     Row r = Act(name, help, [op] {
@@ -379,8 +379,8 @@ std::vector<Section> Make() {
     s.push_back({"Gameplay", ic::kSlidersHorizontal, {
         Choice("game.difficulty", "Difficulty", "Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast "
                "the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time.",
-               {{"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast."},
-                {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster."},
+               {{"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
+                {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
                 {"original", "Original", "The game's own numbers."},
                 {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
                 {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
