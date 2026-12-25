@@ -82,10 +82,15 @@ textures `.xtx`, skeletons `.jnt`), `motion` and `mtnpack` (animation), `carddat
 They are files like any other, and the game streams the big ones (voices, the scenes' music, films) from a mod's file the
 way it streams them from the disc. A replacement must have the original's format:
 
-- music and sound effects: the sound driver's banks and sequences (`.SWD`, `.SED`, `.SMD`);
-- voices and scene music: the `.vds` streams (PS2 VAG ADPCM);
+- music and sound effects: the sound driver's sequences and their banks (`sound/smd/*.SMD`, `sound/sed/*.SWD` and
+  `*.SED`; the battles' music is `yamamoto/snd/smd/BATTLE1.SMD` to `BATTLE3` with their `.SWD`, the U.M.N.'s
+  `sound/smd/Umnmode.SMD`);
+- a scene's voices with its sound: streams, `sound/vda/s1NNNNN.vds` (PS2 VAG ADPCM, stereo; the
+  opening's first scene plays `s191000.vds`), and a few `.vdm`;
 - films: `.pss` (MPEG-2 video with ADPCM sound) and `.ipu`. Keep the original's picture size and rate; a film's
-  subtitles are part of its picture.
+  subtitles are part of its picture. They are in `files/movie/mpeg2/` by the disc's names: the opening's is
+  `prologue.pss`, a scene's `1001_1.pss` and so on. The log says what a film's file replaced and, when it closes, how
+  much of it was read.
 
 Its length may differ from the original's. What does not work: a different format (an .ogg, an .mp4). The game has no
 decoder for those, and the timing of scenes is tied to the streams; that would need a converter outside the game, which
