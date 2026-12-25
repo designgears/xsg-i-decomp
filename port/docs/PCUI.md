@@ -79,6 +79,11 @@ keywords, Ether, techs, A.G.W.S., the story. "Within reach" is what lies in a ro
 not seen yet are "?" and a count, until "Show everything". `pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
 total was found, is in `spec/progress.md`; skills, mails and records are left out because their totals could not be proven.
 
+Seen on 2026-12-25 (Linux, KWin): in a new game (3.8 %, Story 1/226, the kinds not met yet as "?") and in the player's save in the
+Control Room of Proto Merkabah at 38:54 (65.2 %, Story 218/226, every kind named, "By place" with Woglinde to Proto Merkabah). The
+mouse opens the page by its tab, a click picks a row, hovering lights one; the gamepad moves with the D-pad, Y switches By kind /
+By place, and the hints change to its buttons.
+
 ## The Theater
 
 The title's "Theater" (`pcui/page_theater.cpp`, `runtime/pcmenu/pm_theater.c`) plays the story's 181 scenes and films

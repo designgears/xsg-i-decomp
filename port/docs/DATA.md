@@ -54,8 +54,8 @@ skips it (the CMake link step says so).
 
 * `verify_data_fill.py` against a full-data build of the same sources: 11961 objects,
   0 mismatches; the IOP tables (ssd 0x5fb4, rssd 0x21c bytes) equal too.
-* Headless boot from the ISO only (`game_dir` empty): Linux build and the Windows build
-  under Wine both fill from 8 disc files and reach the first field (ev1000 → ev1010 →
+* Headless boot from the ISO only (`game_dir` empty): the Linux build and the Windows build
+  both fill from 8 disc files and reach the first field (ev1000 → ev1010 →
   cf0210 MC_VOK21), the same scenes as the full-data build.
 * Scanning the binaries for 32-byte windows of the disc files finds only the repo's own
   decompiled C string/float literals, the VU0 program from the `.dvp`, and debug info.

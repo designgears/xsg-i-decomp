@@ -1,9 +1,14 @@
-# Windows port (phase 1: cross-built, runs under Wine)
+# Windows port: cross-built with MinGW, run on Windows
 
-Branch `pc-port`, 2026-11-12. Both processes cross-compile on Linux with MinGW-w64 (gcc 16.2):
-the game is 32-bit (`xsg.exe` + `xsg.dll`), the renderer is 64-bit (`gpu\xsg-gpu.exe` + `SDL3.dll`).
-Under Wine 11.20 (winevulkan on the NVIDIA driver) the build boots to the title screen and plays
-into the first field scenes with scripted input. Nothing has been run on real Windows yet.
+Branch `pc-port`, from 2026-11-12. Both processes cross-compile on Linux with MinGW-w64 (gcc 16.2) into
+native Windows programs: the game is 32-bit (`xsg.exe` + `xsg.dll`), the renderer is 64-bit
+(`gpu\xsg-gpu.exe` + `SDL3.dll`). Windows builds are run on Windows only, not under Wine or Proton.
+
+Seen on real Windows: on Windows 11 with an RTX 5090, 2026-12-23 and 24, the same cross build (made in
+Docker on that PC) played windowed and headless through walking, battles, cutscenes, shops, menus and
+saves ([MENU.md](MENU.md#verification-of-the-system-screen-2026-12-24-windows-11-rtx-5090-headless)). So
+the fixed low addresses below are free under WOW64 there. Players run the release zip on Windows too
+(issues #3, #4: a capture tool's Vulkan layer, slow overlays; see `xsg_gpu.cpp main`).
 
 ## Status
 
@@ -11,7 +16,7 @@ into the first field scenes with scripted input. Nothing has been run on real Wi
 |---|---|
 | M1 link | `port/build-win32/xsg.exe` (stub, 5 KB), `xsg.dll` (21 MB), `gpu/xsg-gpu.exe` |
 | M2 boot | PS2 RAM mapped at 0x10000 with its 0x2/0x3xxxxxxx alias views, ISO opened, SLUS segments copied, `xsg-gpu.exe` started with a Vulkan window |
-| M3 title | software GS: frames 300-1500 are pixel-identical to the Linux build. xsg-gpu: `screenshots/windows_wine_title.png` |
+| M3 title | software GS: frames 300-1500 are pixel-identical to the Linux build (2026-11-12). xsg-gpu: `screenshots/windows_wine_title.png` |
 | M4 field | `room = field` script reaches ev1000 → cf0210 → cf9051 → cf1210 (MC_KOU01) at 60 fps: `screenshots/windows_wine_field.png` |
 
 ## Building
@@ -25,6 +30,11 @@ cmake -S port -B port/build-win32 -G Ninja \
       -DXSG_PGS_SOURCE_DIR=$PWD/.work/win/parallel_gs-src    # optional: a local paraLLEl-GS checkout
 ninja -C port/build-win32
 ```
+
+The release zip is made the same way in an Arch Linux container with `mingw-w64-gcc`
+(`.github/workflows/release.yml`). Locally, `.work/linux/winbuild.sh [OUT.zip]` (outside git) builds a
+checkout into the zip in such a container (image `xsg-win`, no network while building), through the same
+build queue and compiler cache as the Linux build: 53 s from scratch on 2026-12-25.
 
 * The top-level project builds the game with `mingw-i686.cmake`. Its ExternalProject builds
   `port/build-win32/gpu/xsg-gpu.exe` with `mingw-x86_64.cmake`, and copies `SDL3.dll` next to it.
@@ -43,21 +53,16 @@ the Windows build uses. The Linux build also needs `XSG_GAME_DIR`'s `extracted-i
 build time (the default is `<repo>/game`). If that directory is missing, `iop_sound_data.S` has no
 rule. Point `-DXSG_GAME_DIR` at the real folder.
 
-## Running under Wine
+## Running
 
-```sh
-export WINEPREFIX=$PWD/.work/wine WINEDEBUG=-all
-XSG_CONFIG='Z:\path\to\settings.ini' wine port/build-win32/xsg.exe
-```
+Unpack the zip anywhere and start `xsg.exe`.
 
-* Use Windows-form paths in settings.ini, e.g. `game_dir = Z:\srv\…\game`.
 * Default locations: settings in `%APPDATA%\xsg\settings.ini`, memory cards in
   `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache in `%LOCALAPPDATA%\xsg\cache`, screenshots in
-  `%USERPROFILE%\Pictures\xsg`. `XSG_CONFIG` still overrides the settings file.
-* `.work/win/bin/winrun.sh NAME.ini` launches `.work/win/runs/NAME.ini` on Hyprland workspace 9.
-* **Hidden workspace:** Hyprland throttles a window on a workspace nobody is viewing, and Wine's
-  Vulkan present then blocks for about 1 s per frame (`[prof]` shows `present 1000 ms`). Test
-  configs use `[display] present = immediate`.
+  `%USERPROFILE%\Pictures\xsg`. `XSG_CONFIG` overrides the settings file.
+* Windows paths in settings.ini, e.g. `iso = D:\Games\xenosaga.iso`.
+* With no `[debug] log_file`, the log goes to `xsg.log` next to settings.ini (the console closes with the
+  game); xsg-gpu writes into it too.
 
 ## Design
 
@@ -68,7 +73,7 @@ The decompiled code uses PS2 addresses as host pointers. It needs EE RAM at
 uncached views, e.g. sef's `atanTbl_0 = 0x2040FAC0`).
 
 In a Windows process, the heap, the main stack and the NLS tables land at low addresses
-(0x110000 and up) before any of the program's code runs. Wine already places them before
+(0x110000 and up) before any of the program's code runs. They are already there when
 `CREATE_SUSPENDED` returns, so a launcher that does `VirtualAllocEx` on a suspended child fails
 with error 487. Only the main executable's image is mapped earlier than those. Hence:
 
@@ -87,8 +92,7 @@ with error 487. Only the main executable's image is mapped earlier than those. H
   * EE hardware, VU, GS privileged registers and the scratchpad come from `VirtualAlloc` at their
     fixed addresses.
   * Failures print which allocation is in the way.
-* Proven under Wine: Wine put its own allocations above 0x2010000, and writes through 0x200000 are
-  read back at 0x20200000.
+* Holds on Windows 11 (WOW64): nothing else takes the range, and the game runs on the alias views.
 
 ### Linking (`scripts/link_xsg.py --target pe`)
 
@@ -192,8 +196,8 @@ The stub and xsg-gpu.exe carry an icon (`port/packaging/xsg.svg` rendered with I
 version resource (`port/packaging/windows/xsg.rc.in`, `resources.cmake`). The `.rsrc` section sits
 after the stub's reservation (0x2001000).
 
-**Tested under Wine** with a fresh prefix (`.work/win/prefix-zip`) and the zip unpacked to a fresh
-folder:
+What the zip does on a first start (found in the early tests of 2026-11; the setup screen itself was
+checked on Linux on 2026-12-25, [SETUP.md](SETUP.md)):
 
 * No settings: `[setup] No disc image found`, and the setup screen appears
   (`screenshots/windows_zip_setup.png`). "Choose disc image…" opens the Windows common file dialog
@@ -207,13 +211,9 @@ folder:
 
 * **Done in phase 2:** the zip, the exe-relative prompt icons, and the setup screen with the
   native file dialog (above).
-* **Setup message:** with an empty default game dir, the setup screen says "No disc image found
-  in /iso". `disc.c resolve_iso` should skip the `<game_dir>/iso` search, and leave `search_dir`
-  empty, when the game dir is empty. `disc.c` is being edited in another session, so this change
-  is left to it.
 * **Real Windows:**
-  * confirm the 0x10000 image base, and that 0x70000000 (scratchpad) and 0x10000000-0x12000000
-    are never taken by system DLLs under WOW64;
+  * the zip's first start on a clean Windows (no settings, the setup screen, the file dialog): the
+    check on `t3box1` was left out on 2026-12-25, that machine was busy;
   * Defender may scan the 21 MB DLL;
   * code-signing.
 * **Open:** audit the other `UnduParamInit` callers' local query sizes, and mixed-layout structs
