@@ -58,7 +58,7 @@ def layout(version):
     global RING, SIZE, PM_OFF, PM_MOVED, PAGES
     RING = 32 << 20 if version >= 11 else 64 << 20
     PM_OFF = HDR + RING + REPLY + AUDIO
-    SIZE = PM_OFF + PM
+    SIZE = PM_OFF + PM + (2 << 20 if version >= 13 else 0)   # 13 adds the achievements block, not recorded
     PM_MOVED = (64 << 20) - RING
     PAGES = list(range(0, HDR, 4096)) + list(range(PM_OFF, PM_OFF + PM, 4096))
 

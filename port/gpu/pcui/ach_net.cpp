@@ -284,6 +284,7 @@ void Work() {
 
 void AchNetInit(void* shm_base) {
     if (!shm_base || g_sh) return;
+    if (static_cast<const GpuShm*>(shm_base)->version < XSG_GPU_VERSION) return;   // a recording made before the block
     g_sh = reinterpret_cast<AchShared*>(static_cast<uint8_t*>(shm_base) + XSG_GPU_ACH_OFF);
     std::thread(Work).detach();
 }

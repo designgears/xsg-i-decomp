@@ -32,6 +32,7 @@
 
 #define XSG_GPU_MAGIC 0x55504758u /* "XGPU" */
 #define XSG_GPU_VERSION 13u
+#define XSG_GPU_VERSION_NO_ACH 12u /* the same blocks without the ACH one: recordings (tools/agent/gpustream.py) still play */
 #define XSG_GPU_FD 3
 #define XSG_GPU_HDR (256u << 10)
 #define XSG_GPU_RING (32u << 20)    /* 3 vsyncs of the busiest battle; all of it is in RAM, for both processes */

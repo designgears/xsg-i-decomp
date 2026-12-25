@@ -2052,7 +2052,7 @@ int main(int argc, char** argv) {
         else hmap = std::strtoull(argv[i], nullptr, 0);
     }
     if (g_parent) g_parent_h = OpenProcess(SYNCHRONIZE, FALSE, DWORD(g_parent));
-    void* m = hmap ? MapViewOfFile(HANDLE(uintptr_t(hmap)), FILE_MAP_ALL_ACCESS, 0, 0, XSG_GPU_SHM_SIZE) : nullptr;
+    void* m = hmap ? MapViewOfFile(HANDLE(uintptr_t(hmap)), FILE_MAP_ALL_ACCESS, 0, 0, 0) : nullptr;   // all of it: a recording of 12 is smaller
     if (!m) { Log("mapping of handle %llu failed (xsg-gpu is started by the game)", hmap); return 1; }
     xsg_w32_ipc_init(m, g_parent);
     xsg_w32_prefer_pcores([](const char* msg) { Log("%s", msg); });
@@ -2075,7 +2075,7 @@ int main(int argc, char** argv) {
     if (m == MAP_FAILED) { Log("mmap of fd %d failed (run by the game with XSG_GS=gpu|both)", fd); return 1; }
 #endif
     shm = static_cast<GpuShm*>(m);
-    if (shm->magic != XSG_GPU_MAGIC || shm->version != XSG_GPU_VERSION) { Log("bad shm header"); return 1; }
+    if (shm->magic != XSG_GPU_MAGIC || (shm->version != XSG_GPU_VERSION && shm->version != XSG_GPU_VERSION_NO_ACH)) { Log("bad shm header"); return 1; }
     ring = static_cast<uint8_t*>(m) + XSG_GPU_HDR;
     reply = ring + XSG_GPU_RING;
     xsgaudio::Init(m);
