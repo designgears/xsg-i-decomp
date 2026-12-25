@@ -580,7 +580,12 @@ static void Complete(const EgStep& s, const HudLook* look) {
     if (!n->f.large) g_lacking = 0;
     else if (!g_lacking++) Log("vsync %u: something large is drawn from a texture nobody can name (%u draws left out): the last picture stays for %u steps at most", s.frame, n->f.unnamed, kKeep);
     n->f.large = g_lacking && g_lacking <= kKeep && g_picture;
-    if (p && !n->f.large) g_picture = p;
+    static uint32_t kept, held;         // the step of the picture that stays, and how many came after it
+    if (n->f.large) ++held;
+    else if (p) {
+        if (held) Log("vsync %u: the picture of step %u stood for the %u steps after it", s.frame, kept, held);
+        g_picture = p, kept = s.frame, held = 0;
+    }
     g_fresh = true;
     static const bool test = xsgcfg::CStr("debug.engine_mid") != nullptr;
     if (test) MidTest(*g_dev, n, g_picture);
@@ -870,6 +875,7 @@ Vulkan::ImageHandle ShowAt(double t, Seen* seen) {
     const Moment m = g_time.Pinned(t);
     if (!m.frame) return {};
     *seen = {m.older, m.newer, m.t, 0, 0, 0};
+    if (m.frame->large && (g_show || g_picture)) return g_show ? g_show : g_picture;       // (what the window has then)
     g_show.reset();             // (Show draws its own again)
     return Render(*m.frame, 0, nullptr, nullptr);
 }
