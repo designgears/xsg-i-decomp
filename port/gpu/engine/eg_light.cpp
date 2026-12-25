@@ -416,6 +416,41 @@ void InitLight(Vulkan::Device& dev) {
     InitOcclusion(dev);
 }
 
+bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot) {
+    const Draw& d = s.built->draws[i];
+    if (!Covers(d) || d.source >= 0 || !World(*s.built, i)) return false;
+    const EgPart& p = s.frame->parts[d.part].p;
+    Program pr;
+    uint32_t mirror;
+    std::memcpy(&mirror, &p.q[1017 - EG_CONST_QW0][2], 4);
+    return p.slot == slot && MeshOf(p.mesh) && eg::Find(p.family, p.entry, &pr) && !(pr.group < 4 && (mirror & 0xffff));
+}
+bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]) {
+    bool any = false;
+    for (int k = 0; k < 3; ++k) lo[k] = 1e30f, hi[k] = -1e30f;
+    for (uint32_t i = 0; i < s.built->draws.size(); ++i) {
+        if (!FigurePart(s, i, slot)) continue;
+        const uint32_t part = s.built->draws[i].part;
+        const EgPart& p = s.frame->parts[part].p;
+        Program pr;
+        eg::Find(p.family, p.entry, &pr);
+        const float* const joints = s.frame->joints.data() + size_t(s.frame->parts[part].joint_at) * 16;
+        for (const Ball& ball : BallsOf(p.mesh, *MeshOf(p.mesh), pr.group)) {     // (as FindCasters)
+            const float* const j = ball.bone >= 0 ? joints + ball.bone * 16 : nullptr;
+            if (j && uint32_t(ball.bone) >= p.joints) continue;
+            for (int k = 0; k < 8; ++k) {
+                V3 at = ball.at + V3{k & 1 ? ball.half.x : -ball.half.x, k & 2 ? ball.half.y : -ball.half.y, k & 4 ? ball.half.z : -ball.half.z};
+                at = Apply(World(*s.built, i), j ? Apply(j, at) : at);
+                if (!std::isfinite(at.x + at.y + at.z) || Dot(at, at) >= 1e10f) continue;
+                const float v[3] = {at.x, at.y, at.z};
+                for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
+                any = true;
+            }
+        }
+    }
+    return any;
+}
+
 void LightSettings() {
     static uint32_t version = ~0u;
     if (version == xsgcfg::Version()) return;

@@ -20,6 +20,7 @@
 #include "device.hpp"
 #include "eg.h"
 #include "eg_display.h"
+#include "eg_book.h"
 #include "eg_draw.h"
 #include "eg_fixed.h"
 #include "eg_frame.h"
@@ -487,6 +488,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     if (end && end == f.items.size()) EndScene(st, f, end);
     if (g_plan.exact) st.Leave();
     else Settle(st);
+    if (g_after) g_after(*cmd, scene);
     /* The buffer goes on being drawn into; what is shown is a copy */
     Vulkan::ImageHandle out;
     if (const Vulkan::Image* const from = Shown(f)) out = picture::Finish(*cmd, *from, g_plan);
@@ -604,6 +606,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     mouse::Init(*dev);
     InitLight(*dev);
     photo::Init(*dev, shm);
+    InitBook(*dev);
     if (xsgcfg::CStr("debug.engine_sides")) WantSides(8, true);
     Vulkan::ResourceLayout vl, fl;
     vl.input_mask = 31;

@@ -45,6 +45,32 @@ older save counts as analysed once the enemy is in the book.
 
 ## The 3D model
 
-Not shown: no menu of the port draws a model (the PS2's character and A.G.W.S. screens did, `menu_model.c`; the native pages show
-pictures). A turning enemy would need its battle model loaded outside a fight (`dataUnitFileLoadMdl`, the battle overlay's files),
-a picture of its own drawn by the engine into a texture the menu can show, and its idle motion played there.
+The live model is not shown in the menu: it would need the battle overlay's files and the battle heap outside a fight, and the field
+has to be exactly as it was when the menu closes. Instead the new renderer takes a picture of each enemy once, in a fight, on the
+player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
+
+- **When.** While the party chooses an attack (`HudBattle.moves >= 0`), the battle display passes the living enemies to the engine
+  (`eg::book::Want`, from `ui/hud.cpp`): their id (`HudUnit.chara`) and the actor whose models they are (`HudUnit.actor`, hud.c
+  `xsgUnitActor`; the parts carry it as `EgPart::slot`). After a picture is drawn (`g_after`, eg_scene.cpp), the first of them that
+  has no sheet yet is drawn once more, alone. Only with `[renderer] engine = new` and the modern battle display; the classic
+  renderer draws no models of its own.
+- **How.** The enemy's parts are those `FigurePart` (eg_light.cpp) gives: drawn with its slot, no floor mirror. Its box is
+  `FigureBox`, from the bones as the shadows fit it. Up is the world's axis that goes most up the game's screen; the first side is
+  the one the game's camera saw. 36 sides, 10 degrees apart, seen from 12 degrees above, orthographic, each drawn at 768 x 768
+  with its own depth and halved into a cell of 384: a sheet of 6 x 6 cells. The program is `eg_view.vert` with `eg_book.frag`: the
+  game's own lighting of the moment (the vertex colours), its textures, no fog, no shadows. A command buffer of its own, read back
+  under a fence a picture or two later; a thread un-premultiplies the edges and writes a PNG.
+- **Where.** `<cache folder>/book/<id, hex>.png` (`pcui::CacheDir`: `$XDG_CACHE_HOME/xsg` or `~/.cache/xsg`; Windows
+  `%LOCALAPPDATA%/xsg/cache`), through a `.tmp` and a rename. It is never taken again; deleting the file takes it at the next fight.
+  Nothing of it is in the repository or the save.
+- **The page.** `pcui/art_book.cpp` reads the sheet of the enemy looked at by a worker (one held at a time, let go when the menu
+  closes). It turns by itself (once in 14 s, not with `ui_motion` off), by a drag, and by the right stick (`xsginput::MenuRightX`);
+  the two sides nearest are faded into each other. Until the enemy is beaten it is a black silhouette against its kind's light.
+  Without a sheet the kind's icon and "No picture yet".
+- **Not done.** No idle motion: the sheet is one pose, the one of the moment it was taken (usually standing, while the party
+  chooses). Parts the enemy draws as effects (glows, `d.source >= 0`) are left out.
+
+## The battle display
+
+The names view (`details`) shows no weaknesses after Analyze, because the original does not: Analyze opens its window once
+(`hud.c xsg_hud_analysis_open`), and the weaknesses are read again only by the U.M.N. database (`UmnDataBaseAnalisisCheck`, ov02).

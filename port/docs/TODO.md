@@ -106,10 +106,11 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` presses Start on the new screen but was not run (its agent daemon is the old Linux one); the fights of its section 7 were read, not played with a strong party; only the enemy
   database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
   another round have not been played; not tried on Windows.
-- Enemy book (`spec/book.md`, Progress, view Enemies): no turning 3D model of the enemy (the native menus have no model
-  view; what one would need is in the spec); no way to open the targeted enemy's entry in a fight; which item was stolen
-  is not kept; the weak bits 8 and 9 (on no enemy known), the critical bit 0x4000 and the record past +0x1C are left out
-  until their meaning is proven; not tried on Windows; an Analyze in a real fight not seen yet.
+- Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not
+  the live model): none with the classic renderer or the classic battle display, no idle motion, an enemy's effect parts
+  left out; only the Drone SPX has been seen taken; a Steal in a real fight was not seen (MOMO's tech 90), nor the right
+  stick on a real pad; no way to open the targeted enemy's entry in a fight; the weak bits 8 and 9 (on no enemy known),
+  the critical bit 0x4000 and the record past +0x1C are left out until their meaning is proven; not tried on Windows.
 - Steam Deck (SETUP.md "On a Steam Deck"): never run on one. Its graphics preset is an estimate from the engine's costs on an RTX 5090; Gaming Mode
   (gamescope), Steam's on-screen keyboard and Steam's Exit game were not seen; the registry check on Windows was never run. The menus were seen at
   1280 x 800 only in headless pictures (smallest letters about 11 px high, no interface scale added).

@@ -1,9 +1,14 @@
 /* The native PC UI: the Progress page's Enemies view, the enemy book.  The enemies fought so far, by where they were first
  * fought; the chosen one in full.  What the player has not learned yet is a question mark: the name, what it is and where
- * once fought; what a win gives once beaten; the rest once analysed.  The data is the game's (pm_book.c). */
+ * once fought; what a win gives once beaten; the rest once analysed.  The data is the game's (pm_book.c); the turning model
+ * is a sheet of pictures the new renderer took in a fight (eg_book.cpp), a silhouette until the enemy is beaten. */
 #include "app.h"
 
+#include "../engine/eg_book.h"
 #include "../menu/cfg.h"
+#ifdef XSG_GPU_SDL
+#include "../xsg_input.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -73,6 +78,58 @@ float Elements(float x, float y, float right, int bits, ImU32 ground, ImU32 ink,
     return y + 31;
 }
 
+/* The model: it turns by itself, a drag or the right stick turns it by hand.  Sides of the sheet between two are faded. */
+float g_turn = 0;               // in sides, 0..kSides
+float g_drag = -1;              // the mouse's x while it drags the model; -1: it does not
+double g_touched = -10;         // when the player last turned it: it waits a moment before it turns by itself again
+
+void Stage(const R& r, const PmBookEntry& e, bool won) {
+    using eg::book::kCell;
+    using eg::book::kRow;
+    using eg::book::kSides;
+    Fill(r, c::kWell, 10);
+    PushClip(r);
+    Glow(r.cx(), r.cy() - r.h * 0.04f, r.w * 0.46f, r.h * 0.42f, Fade(KindInk(e.kind), won ? 0.10f : 0.24f));
+    Glow(r.cx(), r.b() - r.h * 0.10f, r.w * 0.40f, r.h * 0.07f, Fade(KindInk(e.kind), 0.16f));      // the floor it stands on
+    bool missing = false;
+    const Picture p = BookModel(e.id, &missing);
+    if (!ui.block && ui.nav.held && (g_drag >= 0 || Over(r))) {
+        if (g_drag >= 0) g_turn -= (ui.nav.mouse.x - g_drag) / r.w * float(kSides) * 0.8f;      // the front goes with the mouse
+        g_drag = ui.nav.mouse.x, g_touched = ui.t;
+    } else {
+        g_drag = -1;
+    }
+#ifdef XSG_GPU_SDL
+    if (const int x = xsginput::MenuRightX(); !ui.block && std::abs(x) > 8000) g_turn += float(x) / 32767.0f * ui.dt * float(kSides) * 0.5f, g_touched = ui.t;
+#endif
+    if (ui.motion && ui.t - g_touched > 2.5) g_turn += ui.dt * float(kSides) / 14.0f;
+    g_turn = std::fmod(g_turn, float(kSides));
+    if (g_turn < 0) g_turn += float(kSides);
+    const float in = Ease(Key("book model", e.id), p.tex ? 1.0f : 0.0f, 9);
+    if (p.tex) {
+        const float side = std::min(r.w, r.h) - 8;
+        const R q{r.cx() - side * 0.5f, r.cy() - side * 0.5f, side, side};
+        const int k0 = int(g_turn) % kSides, k1 = (k0 + 1) % kSides;
+        const float f = g_turn - std::floor(g_turn);
+        // a silhouette until it is beaten: black, against its light
+        const ImU32 tint = won ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 255);
+        const auto cell = [&](int k, float a) {
+            const ImVec2 at{float(k % kRow * kCell) / p.w, float(k / kRow * kCell) / p.h};
+            Image(p.tex, q, at, {at.x + float(kCell) / p.w, at.y + float(kCell) / p.h}, Fade(tint, a * in));
+        };
+        cell(k0, 1);
+        cell(k1, f);
+        if (!won) Text(kHead, r.cx(), r.cy(), Fade(c::kText3, 0.8f * in), "?", kC);
+    } else if (missing) {
+        Icon(kIcoL, e.kind == PM_BOOK_MECH ? ic::kRobot : ic::kSkull, r.cx(), r.cy() - 22, Fade(KindInk(e.kind), 0.7f));
+        Text(kMicro, r.cx(), r.cy() + 34, c::kText2, "No picture yet", kC, r.w - 16);
+        Text(kMicro, r.cx(), r.cy() + 56, c::kText3, "Taken in a fight, new renderer", kC, r.w - 16);
+    }
+    const float hint = Ease(Key("book hint"), p.tex && (Over(r) || ui.device == kPad) && g_drag < 0 ? 1.0f : 0.0f, 10);
+    if (hint > 0.01f) Text(kMicro, r.cx(), r.b() - 16, Fade(c::kText3, hint), ui.device == kPad ? "Right stick turns it" : "Drag to turn it", kC, r.w - 16);
+    PopClip();
+}
+
 std::string Pct(int p) { return std::to_string(p) + " %"; }
 
 void Drop(R& d, const char* tag, const char* name, int look, int pct, bool known, bool stolen) {
@@ -97,8 +154,13 @@ void Drop(R& d, const char* tag, const char* name, int look, int pct, bool known
 
 void Detail(R d, const PmBookEntry& e) {
     const bool won = e.beaten > 0 || e.analysed || All(), seen = e.analysed || All();
+    // the model beside the head and the figures
+    const float sw = std::floor(std::min(300.0f, d.w * 0.3f)), top = 64 + 18 + 32 + 2 * (64 + 14);
+    Stage({d.r() - sw, d.y, sw, top - 14}, e, e.beaten > 0 || All());
+    R l{d.x, d.y, d.w - sw - 24, top};
+    d.top(top);
     // the head: what it is, its name, where and how often
-    const R h = d.top(64, 18);
+    const R h = l.top(64, 18);
     Fill({h.x, h.y, 64, 64}, c::kWell, 10);
     Glow(h.x + 32, h.y + 32, 40, 40, Fade(KindInk(e.kind), 0.22f));
     Icon(kIcoM, e.kind == PM_BOOK_MECH ? ic::kRobot : ic::kSkull, h.x + 32, h.y + 32, KindInk(e.kind));
@@ -113,15 +175,15 @@ void Detail(R d, const PmBookEntry& e) {
     Text(kLabel, h.x + 84 + kw + 40, h.y + 50, c::kText2, Where(e), kL, h.w - 84 - kw - 40 - bw - 24);
 
     const PmChars& ch = S().chars;
-    Heading(d.x, d.y + 12, "Figures", d.w);
-    d.top(32);
+    Heading(l.x, l.y + 12, "Figures", l.w);
+    l.top(32);
     {
         const char* n1[5] = {"Level", ch.stat_short[PM_CHARS_HP], ch.stat_short[PM_CHARS_EP], ch.stat_short[PM_CHARS_STR], ch.stat_short[PM_CHARS_VIT]};
         const std::string v1[5] = {std::to_string(e.level), Group(e.hp), Group(e.ep), Group(e.str), Group(e.vit)};
-        Tiles(d, n1, v1, 5, seen);
+        Tiles(l, n1, v1, 5, seen);
         const char* n2[5] = {ch.stat_short[PM_CHARS_EATK], ch.stat_short[PM_CHARS_EDEF], ch.stat_short[PM_CHARS_DEX], ch.stat_short[PM_CHARS_EVA], ch.stat_short[PM_CHARS_AGL]};
         const std::string v2[5] = {Group(e.eatk), Group(e.edef), Group(e.dex), Group(e.eva), Group(e.agl)};
-        Tiles(d, n2, v2, 5, seen);
+        Tiles(l, n2, v2, 5, seen);
     }
 
     // weak to, and what it resists, side by side

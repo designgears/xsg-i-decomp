@@ -312,6 +312,7 @@ Picture Scene() {
 }
 
 void ArtClosed() {
+    BookClosed();
     for (auto& [key, s] : g_shown)
         if (s.pic.tex) xsgmenu::RenderTextureFree(s.pic.tex);
     g_shown.clear();
@@ -331,6 +332,7 @@ void ArtPage(const void* xtx, size_t size) {
 
 void ArtPump() {
     SavesPump();
+    BookPump();
     if (g_ready.load() == 0) return;
     std::lock_guard<std::mutex> l(g_mu);
     for (Slot& s : g_slot)

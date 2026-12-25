@@ -12,6 +12,7 @@
 #include "gpu_ipc.h"
 #include "hud_shared.h"
 #include "pcmenu/pm_common.h"
+#include "xsg_mouse.h"
 #include "xsg_play.h"
 #include "xsg_rt.h"
 
@@ -462,6 +463,8 @@ static void unit(HudUnit *o, ObjectTask *u, int enemy, int number, int see_hp)
     if (enemy) {
         o->id = number;
         o->kind = flags & UPF_BIO ? HUD_KIND_BIO : flags & UPF_GNOSIS ? HUD_KIND_GNOSIS : HUD_KIND_MECH;
+        o->chara = chara;
+        o->actor = xsg_mouse_actor_index(*(void **)((char *)u + 0x14));       /* (battle_init.c xsgUnitActor) */
         if (!see_hp || o->hp >= 10000)
             o->hp = o->hp_max = -1;
         if (chara >= 33 && chara < 33 + 154)

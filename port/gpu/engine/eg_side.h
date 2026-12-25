@@ -39,7 +39,7 @@ struct SceneState {
 };
 
 void InitSides(Vulkan::Device& dev);
-/* Who needs them says so, once for all: each its own bit.  (Light 1, Picture 2, picking 4, tests 8.) */
+/* Who needs them says so, once for all: each its own bit.  (Light 1, Picture 2, picking 4, tests 8, the enemy book 16.) */
 void WantSides(uint32_t who, bool on);
 bool SidesWanted();
 /* Occlusion looks beyond the picture's edge: the targets get a margin, so that it does not change when something comes into view */
@@ -58,6 +58,8 @@ void DrawSides(Stage& st, SceneState& scene);
 extern std::function<void(Vulkan::CommandBuffer& cmd, const SceneState& scene)> g_after_opaque;
 /* Called before the picture's first draw, with no pass open: shadow maps.  Null: nobody. */
 extern std::function<void(Vulkan::CommandBuffer& cmd, const SceneState& scene)> g_before;
+/* Called after the picture's last draw, with no pass open: the enemy book's pictures (eg_book.cpp).  Null: nobody. */
+extern std::function<void(Vulkan::CommandBuffer& cmd, const SceneState& scene)> g_after;
 
 /* The parts' depth from another view.  The caller has begun a pass with a depth attachment (and none for colour), and set viewport, scissor,
    depth test and compare, depth bias and culling as he wants them; this sets program, buffers and draws.

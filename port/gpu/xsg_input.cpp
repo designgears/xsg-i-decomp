@@ -757,6 +757,12 @@ bool MenuPad(uint32_t* buttons, int* lx, int* ly) {
     *ly = y;
     return any;
 }
+int MenuRightX() {
+    int x = 0;
+    for (auto& [id, p] : g_pads)
+        if (std::abs(p.axis[SDL_GAMEPAD_AXIS_RIGHTX]) > std::abs(x)) x = p.axis[SDL_GAMEPAD_AXIS_RIGHTX];
+    return x;
+}
 
 void PadAxes(int axes[6]) {
     static const SDL_GamepadAxis kAxes[6] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY,

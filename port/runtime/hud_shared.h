@@ -69,6 +69,7 @@ typedef struct {
     int32_t key;                    /* 0: none.  One value per unit for the whole battle */
     int32_t enemy, id;              /* id: the party member (1..12), whose A.G.W.S. it is too; an enemy's number */
     int32_t kind;                   /* an enemy's HUD_KIND_* */
+    int32_t chara, actor;           /* an enemy's id in the game's tables (the enemy book's), and its models' actor (-1: none) */
     int32_t agws;                   /* a member in the A.G.W.S. */
     int32_t dead;
     int32_t gx, gy;                 /* the place on the field, -1000..1000 across and into the own side (0 the front) */

@@ -75,6 +75,9 @@ void KeyboardUsed();
 bool MenuPad(uint32_t* buttons, int* lx, int* ly);
 /* All six axes, the strongest of the gamepads': left x, y, right x, y, left and right trigger (photo mode, ui/photo.cpp). */
 void PadAxes(int axes[6]);
+
+/* The right stick across, the furthest of all pads (-32768..32767): it turns the enemy book's model (pcui/page_book.cpp) */
+int MenuRightX();
 /* [game] turbo_button as an SDL_GamepadButton (-1: none): fast-forward's, kept from the game. */
 int TurboButton();
 /* [game] log_button the same way: it shows the story's current goal (menu.cpp); -1 when fast-forward has it. */

@@ -60,7 +60,7 @@ Vulkan::Program* Make(const uint32_t* v, size_t vn, const uint32_t* f, size_t fn
 
 }  // namespace
 
-std::function<void(Vulkan::CommandBuffer&, const SceneState&)> g_after_opaque, g_before;
+std::function<void(Vulkan::CommandBuffer&, const SceneState&)> g_after_opaque, g_before, g_after;
 
 void InitSides(Vulkan::Device& dev) {
     g_dev = &dev;

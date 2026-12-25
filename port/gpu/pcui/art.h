@@ -27,6 +27,11 @@ Picture AgwsPicture(int id);
 Picture SavePicture(uint64_t key, const std::string& path, int offset, int w, int h, bool small);
 /* The scene behind the menu, as a save made now will show it; tex 0: none. */
 Picture Scene();
+/* Enemy `id` of the enemy book from every side (eg_book.cpp took it in a fight, into the cache folder), read by a worker;
+   tex 0: not there yet, or none (missing: there is none).  Only the one asked for last is kept. */
+Picture BookModel(int id, bool* missing);
+void BookPump();                // (ArtPump's and ArtClosed's, art_book.cpp)
+void BookClosed();
 /* The menu has closed: these are let go. */
 void ArtClosed();
 /* The folder for what the UI keeps between runs (redrawn portraits, achievement badges); empty: none. */

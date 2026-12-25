@@ -37,6 +37,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache, texture packs |
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
+| `eg_book.*` | the enemy book's pictures: an enemy from 36 sides, once, into the cache folder (`spec/book.md`) |
 
 A picture with nothing drawn beside the 4:3 frame (a film, a screen of plain sprites; a clear in black or a fade over the whole width does not count) is
 drawn as that frame alone and shown between the window's black bars (`Beside` in `eg_prim.cpp`, `Narrow` in `eg_scene.cpp`): beside it is only what an older

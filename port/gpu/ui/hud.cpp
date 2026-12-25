@@ -1,6 +1,7 @@
 /* What the player sees outside the menus.  See hud.h. */
 #include "hud.h"
 
+#include "../engine/eg_book.h"
 #include "../menu/cfg.h"
 #include "../pcui/art.h"
 #include "../pcui/clear.h"
@@ -113,6 +114,7 @@ bool HudPoll(uint32_t vsync, bool on) {
     if (!on || !g_shm) return false;
     hud.text = Take(&g_shm->text, &g_text, vsync);
     hud.battle = Take(&g_shm->battle, &g_battle, vsync);
+    eg::book::Want(hud.battle);
     hud.message = Take(&g_shm->message, &g_message, vsync);
     hud.result = Take(&g_shm->result, &g_result, vsync);
     hud.radar = Take(&g_shm->radar, &g_radar, vsync);

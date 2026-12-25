@@ -87,8 +87,10 @@ By place, and the hints change to its buttons.
 Enemies (`page_book.cpp`, `pm_book.*`): a third view next to By kind and By place (after Achievements when those are on).
 Each enemy is listed once first fought, with its kind, the place and the times beaten; the detail shows its figures,
 elements, rewards and drops, read from the game's own tables, each "?" until the game would have shown it (an Analyze
-or a win). The book is kept in the save; how each field is found and revealed is in `spec/book.md`. The list goes by
-clicks, the D-pad or the arrow keys, and Y (alt2) turns the views.
+or a win). A drop taken by Steal is marked "Stolen". Beside the head the enemy turns: a sheet of 36 sides the new renderer
+took of it in a fight, in the cache folder (`engine/eg_book.cpp`, `art_book.cpp`), a black silhouette until it is beaten;
+a drag or the right stick turns it by hand. The book is kept in the save; how each field is found and revealed is in
+`spec/book.md`. The list goes by clicks, the D-pad or the arrow keys, and Y (alt2) turns the views.
 
 ## The Theater
 
