@@ -181,12 +181,18 @@ Where your things are
   Settings      %APPDATA%\xsg\settings.ini
   Screenshots   Pictures\xsg
   Shader cache  %LOCALAPPDATA%\xsg\cache  (safe to delete)
+  Mods          %APPDATA%\xsg\mods
+  Crash reports %APPDATA%\xsg\crashes
   Saves from a PS2 memory card: Import save on the title screen.
+  A newer version unzipped over this one keeps all of these.
 
 If something goes wrong
-  The game writes what it does to the console window; set log_file under
-  [debug] in settings.ini to keep it in a file, and include that file when
-  you report a problem.
+  When the game stops it says why: on its own screen, or in a message box
+  when its renderer cannot start (no Vulkan driver, for instance).  It also
+  writes a report to %APPDATA%\xsg\crashes; send that file with a few words
+  on what you did when you report a problem.  xsg.exe writes what it does to
+  its console window, xsg32.exe to xsg.log beside settings.ini; set log_file
+  under [debug] in settings.ini to keep it in a file of your choosing.
 
 Licenses
   The licenses of the libraries and fonts in this package are in licenses\

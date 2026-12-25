@@ -266,6 +266,17 @@ Xenosaga_Episode_I/
   screen, and the icons are found next to the executable.
 * Staged in `<build>/zip/Xenosaga_Episode_I` beside the build. `.work/linux/winbuild.sh [OUT.zip]`
   (outside git) cross-builds a checkout into the zip in an Arch container ([WINDOWS.md](WINDOWS.md#building)).
+* README.txt says where the saves, settings, mods, shader cache and crash reports are (all outside the game's folder,
+  so a newer zip unpacked over an older one keeps them), and that the game says why it stopped and writes a report.
+  The release notes (`release.yml`, job `release`) say the same for the AppImage.
+
+**Checked before a release** (2026-12-25, the jobs run locally by `.work/tools/builds/ci/run_job.sh linux|windows|
+macos-game`): the AppImage 19 MB (both games, `--game64 beside`), the zip 14 MB, the Mac parts 21 MB; no disc file in
+any; `grep` for home folders, host and user names finds only the original developers' `host0:/home/xeno/...` paths
+the game itself holds, and in the zip's `xsg.dll` the container's own build paths (`/w/port/...`) of libchdr's and
+rcheevos's assert messages; every library compiled in has its licence text (libchdr's bundled miniz had none until
+then: `licenses.sh` now copies its notice from `miniz.c`). Not built here: the Mac app and its disk image (the `macos`
+job needs a Mac).
 
 ## Mac app
 

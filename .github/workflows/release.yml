@@ -218,17 +218,20 @@ jobs:
 
           - **Linux:** `Xenosaga_Episode_I-x86_64.AppImage`. Make it executable (`chmod +x`, or the
             file's Properties in a file manager) and run it. Saves go to `~/.local/share/xsg/saves`, settings
-            to `~/.config/xsg/settings.ini`.
+            to `~/.config/xsg/settings.ini`, mods to `~/.local/share/xsg/mods`, crash reports to
+            `~/.local/share/xsg/crashes`. A newer AppImage in place of this one keeps them all.
           - **Windows:** `Xenosaga_Episode_I-windows.zip`. Unzip it and run `xsg.exe`; its README.txt has
-            the controls and where saves and settings are.
+            the controls and where saves, settings and crash reports are.
           - **macOS** (Apple silicon, macOS 14.4 or later): `Xenosaga_Episode_I-macos.dmg`. Open it and drag
             the app to Applications. It is not signed by an Apple developer, so the first start is refused:
             open System Settings > Privacy & Security, click Open Anyway and confirm. Put the disc image in
             Applications beside the app, or choose it on the setup screen. Saves and settings go to
             `~/Library/Application Support/xsg`.
 
-          Linux and Windows need a graphics card with Vulkan 1.1 and current drivers; the Mac app brings its own. A gamepad works as soon as it is
-          connected; Settings > Controls shows and changes every key.
+          Linux and Windows need a 64-bit system and a graphics card with Vulkan 1.1 and current drivers; the Mac app
+          brings its own. When the game stops it says why and writes a crash report; please send that file with a few
+          words on what you did. A gamepad works as soon as it is connected; Settings > Controls shows and changes
+          every key.
           EOF
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md \
             dist/Xenosaga_Episode_I-x86_64.AppImage dist/Xenosaga_Episode_I-windows.zip \
