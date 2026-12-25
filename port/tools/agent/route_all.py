@@ -102,7 +102,7 @@ class Pass:
         if before:
             start = os.path.join(saves, before + ".xsgsave")
             if not os.path.exists(start):
-                return {"rc": None, "why": f"no save to start from: {start}", "dir": d}
+                return dict(read(d), rc=None, why=f"no save to start from: {start}", dir=d)
             shutil.copy(start, d)
         log = os.path.join(d, "leg.out")
         env = dict(os.environ, XSG_ROUTE_DIR=d)
