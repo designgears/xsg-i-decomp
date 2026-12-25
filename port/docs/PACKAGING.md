@@ -1,4 +1,4 @@
-# Packaging: one AppImage (Linux), one zip (Windows)
+# Packaging: one AppImage (Linux), one zip (Windows), one app (macOS)
 
 `port/packaging/make_appimage.sh` packs the built port (`port/build`) into
 `Xenosaga_Episode_I-x86_64.AppImage`, which runs on a typical x86-64 Linux desktop
@@ -249,3 +249,29 @@ Xenosaga_Episode_I/
   screen, and the icons are found next to the executable.
 * Staged in `<build>/zip/Xenosaga_Episode_I` beside the build. `.work/linux/winbuild.sh [OUT.zip]`
   (outside git) cross-builds a checkout into the zip in an Arch container ([WINDOWS.md](WINDOWS.md#building)).
+
+## Mac app
+
+`port/packaging/make_mac_app.sh GAME GPU_BUILD [OUT]`, run on the Mac, packs the 64-bit game (`x32/xsg`, lowered for
+`arm64-apple-macos` and linked there, [X32.md](X32.md#on-the-mac)) and an `xsg-gpu` build folder
+([MACOS.md](MACOS.md)) into `Xenosaga Episode I.app`, signed ad hoc (no Apple account; Gatekeeper asks the player to
+allow it once). The same rules apply: your copy only, no game data.
+
+```
+Xenosaga Episode I.app/Contents/
+  Info.plist
+  MacOS/xsg               the game (arm64, the x32 lowering)
+  MacOS/gpu -> ../Resources/gpu
+  Resources/gpu/          xsg-gpu, the Vulkan loader, KosmicKrisp and MoltenVK with their manifests, SDL3.framework
+  Resources/share/xsg/    port/assets (input prompt icons, the upscaler's weights)
+```
+
+* The game starts its renderer as `<its folder>/gpu/xsg-gpu`; the renderer's folder lies in `Resources` because
+  codesign wants no data files (the drivers' manifests) among the programs in `MacOS`.
+* The build folder's `SDL3.framework` has its links resolved; the script makes it a versioned framework again,
+  without headers, which codesign needs. It drops `xsg-gpu`'s search path into the SDK.
+* Settings, saves and the memory card go to `~/Library/Application Support/xsg`, caches to `~/Library/Caches/xsg`.
+* Seen (2026-12-25, Mac mini M1): `codesign --verify --deep --strict` passes; the game in it runs headless with its
+  settings in `Application Support/xsg` and starts its renderer from the app. Not yet: opened from the Finder in a
+  window, an icon, a package built with `XSG_PACKAGED` (the development build's default game folder is a Linux path,
+  so the setup screen asks for the disc image, as a packaged build would).
