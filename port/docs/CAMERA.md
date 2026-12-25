@@ -23,8 +23,10 @@ out (`away`): a little faster each step up to a speed that shrinks as it nears i
 jolt.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 4, 8 and 12 frames ahead as she turns, tilts and walks
 now, so a beam or a pillar is met early (2026-12-25); only a wall nearer than that takes it at once; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
-her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
-metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
+her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head, and how high it may go
+there looks 10 frames ahead too: a beam she walked under brought it down 0.4 m at once (cf0239).  Within half a metre she fades,
+and anybody else when it is in them or about to be (`xsg_freecam_shows`, `act_2.c`; machines from type 1618 on are wider): people
+and units are no walls to it, and a security robot walking into it filled the picture (cf0241).  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
 within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her
 where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).
 

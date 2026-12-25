@@ -78,6 +78,7 @@ static struct {
     float lens, was;            /* the angle it sets, and the game's own */
     float highest;              /* how far up it may look here */
     float shows;                /* how much of the leader: 1 all, 0 nothing */
+    float at[3];                /* where it is */
     int enters;                 /* the first frames in a room */
     int look_x, look_y, wheel;  /* the mouse's sums as they were taken last */
     float hangs, back[2];       /* on a ladder: 0 not, 1 all; and the way from its wall */
@@ -259,11 +260,23 @@ int xsg_freecam_yaw(float *yaw)
     *yaw = cam.yaw;
     return 1;
 }
-/* act_2.c: the leader and what she carries fade when it comes near her head */
+/* act_2.c: the leader and what she carries fade when it comes near her head; anybody else and what they carry when it is in them
+   or about to be: people and units are no walls to it, and a security robot walking into it filled the picture (cf0241).  The
+   machines (type 1618 on, as in tall()) are wider */
 float xsg_freecam_shows(const void *actor, const void *parent)
 {
-    const void *player = PTR(GameLoopState, GLS_PLAYER);
-    return xsg_freecam_on() && player && (actor == player || parent == player) ? cam.shows : 1.0f;
+    const char *player = PTR(GameLoopState, GLS_PLAYER), *who = parent ? (const char *)parent : (const char *)actor;
+    float x, y, z, wide;
+
+    if (!xsg_freecam_on() || !player)
+        return 1.0f;
+    if (actor == player || parent == player)
+        return cam.shows;
+    x = cam.at[0] - F32(who, PL_POSITION), y = cam.at[1] - F32(who, PL_POSITION + 4), z = cam.at[2] - F32(who, PL_POSITION + 8);
+    wide = *(const short *)(who + ACT_TYPE) >= 1618 ? 1.2f : 0.45f;
+    if (y < -0.5f || y > 2.5f * wide + 1.0f)
+        return 1.0f;
+    return clampf((sqrtf(x * x + z * z) - wide) / 0.7f, 0.0f, 1.0f);
 }
 
 /* She runs to one side, by dx, dz, and nobody turns it: it comes round behind her, slowly */
@@ -913,6 +926,7 @@ void xsg_freecam(int fresh)
         publish(sh, feet, middle, head, want, room);
     world[3][1] += lift, middle[1] += lift;
     memcpy(&F32(view, CAM_POSITION), world[3], 12);
+    memcpy(cam.at, world[3], sizeof cam.at);
     {
         const float *at_ = &F32(view, CAM_POSITION), size = head / 1.35f;
         const float x = at_[0] - her[0], z = at_[2] - her[2], high = at_[1] - her[1];
