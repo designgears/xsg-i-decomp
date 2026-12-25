@@ -34,9 +34,9 @@ struct Layer { int32_t in, out; uint32_t at[4]; };      /* channels; where its w
 struct Request {
     int w = 0, h = 0;                   /* with the border */
     std::vector<uint32_t> px;
-    Vulkan::BufferHandle source, result;
+    Vulkan::BufferHandle source, result;    /* its group's (g_spaces) */
     Vulkan::Fence fence;
-    VkDeviceSize at = 0;                /* where its channels lie in g_between */
+    VkDeviceSize at = 0;                /* its first pixel in them and in g_between */
     const uint32_t* mapped = nullptr;   /* it is done, and lies here */
     bool taken = false;
 };
@@ -49,6 +49,9 @@ Vulkan::Device* g_dev;
 Vulkan::Program* g_program[3];
 std::vector<Layer> g_layers;
 Vulkan::BufferHandle g_weights, g_between[2];
+/* Where a group's pictures and results lie, used again: made anew for each group, they cost the draw 2 to 11 ms */
+struct Space { Vulkan::BufferHandle source, result; };
+std::vector<Space> g_spaces, g_spaces_used;
 std::deque<std::shared_ptr<Request>> g_sent;    /* all their slices are; the last ones may still be at work */
 struct Timed { Vulkan::QueryPoolHandle from, to; double sums; };
 std::deque<Timed> g_timed;
@@ -106,7 +109,7 @@ std::vector<float> Weights(const char* path) {
 
 Vulkan::BufferHandle Buffer(VkDeviceSize size, Vulkan::BufferDomain domain, const void* data) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     bi.domain = domain;
     bi.size = size;
     return g_dev->create_buffer(bi, data);
@@ -139,14 +142,13 @@ double Slice(Vulkan::CommandBuffer& cmd, Group& g, double left) {
     const Request& r = *g.all[g.next];
     const Layer& l = g_layers[g.layer];
     const bool first = !g.layer, last = g.layer + 1 == g_layers.size();
-    const VkDeviceSize bytes = VkDeviceSize(r.w) * VkDeviceSize(r.h) * 128;
+    const VkDeviceSize n = VkDeviceSize(r.w) * VkDeviceSize(r.h);
     const double row = double(r.w) * 9 * l.in * l.out;
     const int rows = std::min(r.h - g.row, std::max(1, int(left / row / 8)) * 8);
     cmd.set_program(g_program[first ? 0 : last ? 2 : 1]);
-    cmd.set_storage_buffer(0, 0, *r.source);
-    cmd.set_storage_buffer(0, 1, *g_between[g.layer & 1], r.at, bytes);
-    if (last) cmd.set_storage_buffer(0, 2, *r.result);
-    else cmd.set_storage_buffer(0, 2, *g_between[~g.layer & 1], r.at, bytes);
+    cmd.set_storage_buffer(0, 0, *r.source, r.at * 4, n * 4);
+    cmd.set_storage_buffer(0, 1, *g_between[g.layer & 1], r.at * 128, n * 128);
+    cmd.set_storage_buffer(0, 2, *g_between[~g.layer & 1], r.at * 128, n * 128);
     for (uint32_t k = 0; k < 4; ++k) cmd.set_uniform_buffer(0, 3 + k, *g_weights, l.at[k], VkDeviceSize(k < 3 ? 3 * l.in : 2) * VkDeviceSize(l.out) * 4);
     const Push p = {r.w, r.h, g.row, rows};
     cmd.push_constants(&p, 0, sizeof p);
@@ -186,7 +188,7 @@ void NetTick() {
         const uint32_t* p = r.mapped;
         if (!p) {
             if (!r.fence->wait_timeout(0)) break;
-            p = static_cast<const uint32_t*>(g_dev->map_host_buffer(*r.result, Vulkan::MEMORY_ACCESS_READ_BIT));
+            p = static_cast<const uint32_t*>(g_dev->map_host_buffer(*r.result, Vulkan::MEMORY_ACCESS_READ_BIT)) + r.at * 16;
         }
         std::lock_guard<std::mutex> l(g_lock);
         if (!r.mapped) r.mapped = p, g_done.notify_all();
@@ -194,6 +196,17 @@ void NetTick() {
         else ++i;
     }
     static Group now;
+    for (size_t i = 0; i < g_spaces_used.size();) {
+        const Vulkan::Buffer* const b = g_spaces_used[i].result.get();
+        const auto in = [b](const std::shared_ptr<Request>& r) { return r->result.get() == b; };
+        if (std::any_of(g_sent.begin(), g_sent.end(), in) || std::any_of(now.all.begin(), now.all.end(), in)) {
+            ++i;
+            continue;
+        }
+        if (b->get_create_info().size == kTogether * 64) g_spaces.push_back(std::move(g_spaces_used[i]));
+        g_spaces_used[i] = std::move(g_spaces_used.back());
+        g_spaces_used.pop_back();
+    }
     Vulkan::CommandBufferHandle cmd;
     std::vector<std::shared_ptr<Request>> ended;
     Vulkan::QueryPoolHandle from;
@@ -205,19 +218,27 @@ void NetTick() {
                 std::lock_guard<std::mutex> l(g_lock);
                 while (!g_asked.empty()) {
                     Request& r = *g_asked.front();
-                    const VkDeviceSize n = (VkDeviceSize(r.w) * VkDeviceSize(r.h) + 7) & ~VkDeviceSize(7);
+                    const VkDeviceSize n = (VkDeviceSize(r.w) * VkDeviceSize(r.h) + 63) & ~VkDeviceSize(63);    /* (256 bytes: any card's alignment of a binding) */
                     if (sum && sum + n > kTogether) break;
-                    r.at = sum * 128, sum += n;
+                    r.at = sum, sum += n;
                     now.all.push_back(std::move(g_asked.front()));
                     g_asked.pop_front();
                 }
             }
             if (now.all.empty()) break;
-            for (auto& r : now.all) {
-                const VkDeviceSize n = VkDeviceSize(r->w) * VkDeviceSize(r->h);
-                r->source = Buffer(n * 4, Vulkan::BufferDomain::Host, r->px.data());
-                r->result = Buffer(n * 64, Vulkan::BufferDomain::CachedHost, nullptr);
+            Space sp;
+            if (sum > kTogether) {      /* (one large picture alone) */
+                sp = {Buffer(sum * 4, Vulkan::BufferDomain::Host, nullptr), Buffer(sum * 64, Vulkan::BufferDomain::CachedHost, nullptr)};
+            } else if (!g_spaces.empty()) {
+                sp = std::move(g_spaces.back());
+                g_spaces.pop_back();
+            } else {
+                sp = {Buffer(kTogether * 4, Vulkan::BufferDomain::Host, nullptr), Buffer(kTogether * 64, Vulkan::BufferDomain::CachedHost, nullptr)};
             }
+            auto* const to = static_cast<uint32_t*>(g_dev->map_host_buffer(*sp.source, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+            for (auto& r : now.all) std::copy(r->px.begin(), r->px.end(), to + r->at), r->px = {}, r->source = sp.source, r->result = sp.result;
+            g_dev->unmap_host_buffer(*sp.source, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+            g_spaces_used.push_back(std::move(sp));
             for (auto& b : g_between)
                 if (!b || b->get_create_info().size < sum * 128) b = Buffer(std::max(sum, kTogether) * 128, Vulkan::BufferDomain::Device, nullptr);
         }
@@ -229,17 +250,24 @@ void NetTick() {
         const double did = Slice(*cmd, now, left);
         left -= did, sums += did;
         if (now.layer == g_layers.size()) {
+            /* The last layer wrote on the card, a copy brings it over: written by the shader straight into the processor's memory, a slice
+               took 30 to 100 times as long as its sums say. */
+            cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            std::vector<VkBufferCopy> copies;
+            for (auto& r : now.all) copies.push_back({r->at * 128, r->at * 64, VkDeviceSize(r->w) * VkDeviceSize(r->h) * 64});
+            cmd->copy_buffer(*now.all[0]->result, *g_between[g_layers.size() & 1], copies.data(), copies.size());
+            cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0);
             for (auto& r : now.all) ended.push_back(std::move(r));
             now = {};
         }
     }
     if (!cmd) {
-        if (++g_idle == 600) g_between[0].reset(), g_between[1].reset();
+        if (++g_idle == 600) g_between[0].reset(), g_between[1].reset(), g_spaces.clear();
         return;
     }
     g_idle = 0;
-    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT,
-                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_HOST_READ_BIT);     /* (without it the second time stamp does not wait either) */
+    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_HOST_READ_BIT);     /* (without it the second time stamp does not wait either) */
     auto to = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     if (from && to) g_timed.push_back({std::move(from), std::move(to), sums});
     Vulkan::Fence fence;
@@ -271,11 +299,14 @@ std::vector<uint32_t> Upscale(const std::vector<uint32_t>& px, int w, int h) {
         g_asked.push_back(r);
         g_done.wait(l, [&] { return r->mapped != nullptr; });
     }
-    Enter();
+    /* taken out before a place is waited for: until then the group's buffers cannot be used again */
     std::vector<uint32_t> out(size_t(w) * size_t(h) * 16);
     for (int y = 0; y < 4 * h; ++y) std::memcpy(&out[size_t(y) * size_t(4 * w)], r->mapped + size_t(y + 4 * kBorder) * size_t(4 * r->w) + 4 * kBorder, size_t(4 * w) * 4);
-    std::lock_guard<std::mutex> l(g_lock);
-    r->taken = true;                    /* its buffers go back where they were made */
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        r->taken = true;
+    }
+    Enter();
     return out;
 }
 
