@@ -1529,6 +1529,10 @@ struct Renderer {
             for (size_t i = 1; i <= d.size(); ++i)
                 if (i == d.size() || d[i] == '/') ::mkdir(d.substr(0, i).c_str(), 0755);
         }
+        // a test's picture: the same pixels, packed less tightly (trying every filter on each line took most of a shot's 0.15 s)
+        static const bool quick = xsgcfg::GetBool("debug.headless");
+        stbi_write_force_png_filter = quick ? 1 : -1;
+        stbi_write_png_compression_level = quick ? 5 : 8;
         bool ok = stbi_write_png(path.c_str(), int(w), int(h), 3, rgb.data(), int(w * 3)) != 0;
         Log("%s %s (%ux%u)", ok ? "wrote" : "FAILED to write", path.c_str(), w, h);
     }
