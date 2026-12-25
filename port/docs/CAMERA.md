@@ -83,7 +83,10 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   walls end.  Nor had the corridors of cf1751 but the part on the right: its ceiling, 8 m up where all the walls end, goes over
   the rest now.  cf2210 had none of cf2070's pieces (its map is 1319, not 1306): it has them now.  Kukai's streets (cf2030,
   cf2160, cf2210) have no sky in the data, hidden or not; the game's own camera never looks up there, so the black above them
-  is as the original has it.
+  is as the original has it.  cf1210's great hall had a black square high up on the west:
+  its great wall again there.  cf1850's ceiling ends 16 m in over 8 m walls: the ceiling again four times further on.  To find
+  such holes: `.work/tools/lead/tiltwalk.py NAME ROOM` in the game, `.work/tools/feel/upscan.py` (rays on the dumped rooms, list in
+  `.work/shots/feel/upscan.txt`) without it.  A player trying to break the camera: `.work/tools/feel/brk.py NAME ROOM...`.
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
 - **Beside 4:3 with the game's camera too** (flag 32): where a room's model ends inside 16:9 under the game's own camera, as at the
   right end of cf2210's street (map 1319; cf2070 is map 1306, the same set).  While the picture is wider than 4:3 and the new

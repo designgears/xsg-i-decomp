@@ -142,6 +142,12 @@
 {809, 0, -42.6, 0, -4.6, 12.9, 0, 7.75, 2.5, 2.6, 38.25, 13.44, 68, 90, 0, 8, 0, 0.6, 0},
 {809, 0, -42.6, 0, -4.6, 12.9, 0, 7.75, 2.5, 2.6, 46.00, 13.44, 68, 90, 0, 8, 0, 0.6, 0},
 {809, 0, -42.6, 0, -4.6, 12.9, 0, 7.75, 2.5, 2.6, 53.75, 13.44, 68, 90, 0, 8, 0, 0.6, 0},
+// cf1850 (814) the residential area: its ceiling at 12 m ends 16 m in, where the walls are 8 m high; looking up from the upper
+// floor the corners beyond were black.  The ceiling again, two side by side, four times further on
+{814, 0, 0, 0, -4.5, 5.5, -24, -16, 11.5, 12.5, 0, 0, 8, 0, -1, 0, 0, 0.6, 0},
+{814, 0, 0, 0, -4.5, 5.5, -24, -16, 11.5, 12.5, 0, 0, 16, 0, -1, 0, 0, 0.6, 0},
+{814, 0, 0, 0, -4.5, 5.5, -24, -16, 11.5, 12.5, 0, 0, 24, 0, -1, 0, 0, 0.6, 0},
+{814, 0, 0, 0, -4.5, 5.5, -24, -16, 11.5, 12.5, 0, 0, 32, 0, -1, 0, 0, 0.6, 0},
 // cf2720 the shaft: its east side, turned, for the south
 {901, 11, 0, 270, -5.3, 5.3, -0.6, 0.25, 2.01, 74.5, 0, 0, 11, 180, 0, 0, 0, 1, 0},
 // cf2800: the hall is half an octagon: the other half (walls and galleries, without the bridges)
@@ -636,9 +642,11 @@
 {1506, -7.4, 0, 90, -2, -0.75, -0.05, 0.05, 0, 4, -3.365, 0, 0, 270, 0, 0, 0, 1, 0},
 {1506, -7.4, 0, 90, 0.75, 2, -0.05, 0.05, 0, 4, -3.365, 0, 0, 270, 0, 0, 0, 1, 0},
 {1506, -7.4, 0, 90, -0.75, 0.75, -0.05, 0.05, 2.24, 4, -3.365, 0, 0, 270, 0, 0, 0, 1, 0},
-// cf1210 the dock of the Elsa: the great wall at its end also on the far side and at the other end, its floor for a ceiling
+// cf1210 the dock of the Elsa: the great wall at its end also on the far side and at both ends (on the left the brick walls end
+// at 43 m, and the room had nothing above them), its floor for a ceiling
 {1600, 0, -94.69, 0, -62.7, 147.5, -0.1, 0.005, -93, 103, 147.4, 0, -32, 270, 0, 0, 0, 1, 0},
 {1600, 0, -94.69, 0, -62.7, 147.5, -0.1, 0.005, -93, 103, 84.8, 0, 99.1, 180, 0, 0, 0, 1, 0},
+{1600, 0, -94.69, 0, -62.7, 147.5, -0.1, 0.005, -93, 103, -62.6, 0, 36.5, 90, 0, 0, 0, 1, 0},
 {1600, 0, 0, 0, -62.7, 147.5, -94.7, 99.2, -92.1, -91.9, 0, 193.9, 0, 0, 0, 0, 0, 0.15, 0},
 // cf1270 lift: the passage outside its door goes on, to the plain wall behind the chest
 {1606, -7.49, 0, 0, -1, 1, -3.85, 0.01, -4, 0, -7.49, 0, 3.85, 0, 0, 0, 0, 1, 0},
