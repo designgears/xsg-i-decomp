@@ -44,6 +44,23 @@ films: -0.5 to 511.5) is moved to whole pixels before it is drawn, as the GS fil
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.
 
+## What still needs the GS or the classic renderer
+
+With `engine = new` and `renderer.native = 1` the engine is alone: the GS's emulation and the classic renderer are not even made (`StartGs`, `xsgnative::Wake`).
+What is left of them, from the code paths on 2026-12-25:
+
+| what | with `engine = new` today | what it needs |
+|---|---|---|
+| fields, events, fights, the menus' 3D, films, the title, minigames, fades | the engine: models by name, everything else from its packets, films and the title as uploads into the screens | nothing |
+| read-backs in 32, 24 or 16 bits (`GameSnapShotSaveThumbnail`, `xgl_jpeg.c`) | the engine (`eg::ReadFifo`) | nothing |
+| read-backs in 8 or 4 bits or of Z (`tya.c` capture with depth, `yajima_test.c` texture to BMP) | zeros | the GS's layout over our buffers; only the original's debug code asks |
+| save thumbnails (`GPU_MSG_THUMB`), screenshots of every kind, the menu's blurred background, the frame-rate repeat check | the engine's picture (`Source`, `TakeBackdrop`, `Thumb` in `xsg_gpu.cpp`) | nothing |
+| pictures between steps, the third-person view, the object under the pointer | the engine's own (`eg_time`, `eg_mouse`) | nothing |
+| defocus type 9 (`game_defocus.c`: EXTWRITE writes the shown picture back, DISPFB then shows that buffer), PMODE's mix of the two circuits | only the GS (`ExtWrite`); the engine sees no PCRTC register and shows the screen buffer it drew last | the PCRTC registers sent to it, EXTWRITE as a copy, DISPFB choosing the buffer shown. In which scene the game uses it was not looked for |
+| `GPU_MSG_READ_VRAM` (all 4 MB: `debug.shot` and `gs_compare` with `gs = gpu`), `debug.stream`, `debug.glyph_log`, `gpu_prof`'s GS times, `debug.native_*` | the GS or the classic renderer, else nothing | they go with them |
+| `renderer.native = 1` | the engine is alone only then (`EgVsync`'s `can`); with `native = 0` the GS runs beside it, and every VU1 program | that condition goes with the classic renderer |
+| the picture's width and scale, the window's shape (`xsgnative::WideW`, `Scale`, `SetWindow`), `StreamDomain`, `Eye`, `DecodeVramTexture` (the menus' portraits), the skies (`xsgsky`) | code in the classic renderer's files that the engine and the UI call | files of their own before those go |
+
 ## Time
 
 The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. Nothing waits for the next
@@ -130,6 +147,9 @@ One run each on 2026-12-25, 3440 x 1440, 60 vblanks a second, RTX 5090 and Ryzen
 | renderer's working set | 381 MB | 286 MB | 419 MB | 318 MB |
 
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
+
+What only the classic renderer needs, in the test room `field` with the engine alone (2026-12-25, `.work/tools/scene/cost.py`): the VU1 programs that still run took 0.04 %
+of the game thread's time (it was busy 6 %), the classic renderer's 4 MB copy of video memory is never touched, the GS's 150 MB are not made. Nothing was worth taking out.
 
 Against `renderer.native = 0` at 512 x 448, 0.00 to 0.07 % of the pixels off polygon edges differ by more than 8 in cf0230, cf0520, ev1020 and ev2110. In one picture of ev2450 it was 0.80 %,
 by a dark strip that was looked into afterwards. Other rooms were not compared.

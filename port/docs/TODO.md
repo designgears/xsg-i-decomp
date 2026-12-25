@@ -28,8 +28,8 @@ As of 2026-12-25. Take a line out when it is done.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
-- Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. With it goes the way out for a picture
-  with much missing (`WantsClassic`, `debug.engine_large` tries it): that has to become rare enough first, or get another one.
+- Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. Before that the engine needs defocus type 9
+  (the PCRTC registers, EXTWRITE, DISPFB), and what it borrows from the classic renderer's files gets files of its own (ENGINE.md, "What still needs the GS").
 
 ## macOS (MACOS.md)
 
