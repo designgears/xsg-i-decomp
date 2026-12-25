@@ -268,7 +268,7 @@ Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format) {
         return img;
     }
     auto ci = Vulkan::ImageCreateInfo::render_target(w, h, format);
-    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (w <= g_window.w ? VK_IMAGE_USAGE_STORAGE_BIT : 0);        // (what a filter writes)
+    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (w <= g_window.w * uint32_t(std::max(g_enlarge, 1)) ? VK_IMAGE_USAGE_STORAGE_BIT : 0);        // (what a filter writes; photo mode's too)
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (as Finish's)
