@@ -104,6 +104,7 @@ typedef struct {
     int32_t ammo, ep, ap;           /* -1: does not apply */
     char name[HUD_NAME];
     char reach[12], type[12], element[12];   /* "Near", "Slash", "Fire"; "" none */
+    char mount[16];                 /* an A.G.W.S. weapon's place, as the equip page names it ("R. Arm"); "" none */
 } HudMove;
 #define HUD_MOVES 4
 /* A tech, and what is still to press for it */

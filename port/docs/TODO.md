@@ -557,8 +557,8 @@ in it and its line asks to go down again). No fault of the game on the way.
 - What is not a field room at 3440x1440 (spec/WIDEEV.md, wide2): one look each at a fight's opening, the results screen, a film, the
   credits and Game Over; motion not looked at. Game Over's 4:3 picture is RGB 1,0,2 beside black sides: not seen on a real screen.
   The nine stage rooms the edge scan could not enter were jumped into out of the story, so not at their scene's moment.
-- cf1030's A.G.W.S. command list as a new player meets it (`.work/shots/wide2/c5_sheet2.jpg`): two rows under R and F have the same
-  weapon name (LG24VX, "Line, Beam") and nothing says how they differ, nor of what "10 left" is; not changed, a question of wording.
+- The command list's "R. Arm"/"L. Shoulder" and "12 Ammo" (hands, 2026-12-26, `MENU.md`): KOS-MOS's F-GSHOT row on foot not seen on
+  screen (the tutorial in `battle_kosmos` holds her turn), only believed by the shared code; not seen at 1440x1080 or on Windows.
 - The films (`STAGE8_MOVIES.md`, 2026-12-25) at 120 and 144 Hz on a real display: headless runs show one picture per game step, so how their
   pictures fall on those refreshes (2 each at 120, 2 and 3 in turn at 144) is reasoned, not seen; nor sound on a real device.
 - A film's start held 8 vblanks for its sound (STAGE8_MOVIES.md, The start; 2026-12-26) was recorded with SDL's disk driver for ev2100

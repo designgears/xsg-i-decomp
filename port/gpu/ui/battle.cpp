@@ -550,13 +550,14 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
         return;
     }
     float right = q.r() - 10;
-    if (costs) {                // left to right: what is left to fire, EP, AP, as the tutorial reads them out
+    if (costs) {                // left to right: the ammunition left, EP, AP, as the tutorial reads them out
         const float cell = 56;
         const int lack = m.ap - ActingAp();
         Cost(right - cell * 0.5f, q.y, "AP", m.ap, !m.can && lack > 0 ? c::kWarn : m.can ? c::kGold : c::kText3);
         right -= cell;
         if (m.ep > 0) Cost(right - cell * 0.5f, q.y, "EP", m.ep, m.can ? c::kEp : c::kText3), right -= cell;
-        if (m.ammo >= 0) Cost(right - cell * 0.5f, q.y, "left", m.ammo, !m.ammo ? c::kWarn : m.can ? c::kText : c::kText3), right -= cell;
+        if (const float aw = std::max(cell, TextW(kMicro, "Ammo") + 14); m.ammo >= 0)   // the word is wider than its number at 150
+            Cost(right - aw * 0.5f, q.y, "Ammo", m.ammo, !m.ammo ? c::kWarn : m.can ? c::kText : c::kText3), right -= aw;
         Line(right - 4, q.y + 12, right - 4, q.b() - 12, IM_COL32(255, 255, 255, 30), 1.5f);
         right -= 14;
     }
@@ -567,6 +568,7 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
     if (const int lack = m.ap - ActingAp(); !m.can && lack > 0) std::snprintf(s, sizeof s, "%d AP short", lack), how = s;
     else if (!m.can && m.out_of_reach) how = "Out of reach";
     else if (!m.can && !m.ammo) how = "Empty";
+    if (*m.mount) how = std::string(m.mount) + "  \xc2\xb7  " + how;   // which arm or shoulder, also before "Empty": two may carry the same gun
     Text(kMicro, x, q.y + Step(kRowB, kMicro, 46), m.can ? c::kText2 : c::kText3, how.c_str(), kL, right - x);
     ui.a = keep;
 }

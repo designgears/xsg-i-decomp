@@ -353,6 +353,8 @@ extern unsigned char *dataTecGet(int id), *dataWpnGet(int id);
 extern const char **dataEnemyNameGet(int id), **dataPlayerNameGet(int id), **dataStatNameGet(int category, int index);
 extern const char **dataNrmNameGet(int id), **dataSpcNameGet(int id), **dataWepNameGet(int id);
 extern float *dataPosTblGet(int id);
+extern int OptMntToWpnPos(int mount);
+extern char *msg02_3_0036D9A0[6];       /* the weapon positions' names (menu_agws_para_set.c) */
 extern void grCalcMatrix(void *command, float matrix[4][4]);
 extern float grRotTransPers(int vertex[4], float matrix[4][4], const float point[4], int *clip);
 extern struct { int mask, u, v; } *statTbl[];
@@ -368,7 +370,7 @@ extern unsigned char ethWin[], itmWin[];
 enum { UNIT_ALIVE = 0x81 /* 1 there, 0x80 gone */, UNIT_ENEMY = 0x40 };
 /* the unit's record (calc.h CalcUnitParam) */
 enum { UP_HP_MAX = 0, UP_EP_MAX = 2, UP_WEAK = 0x18, UP_FLAGS = 0x1c, UP_HP = 0x34, UP_EP = 0x36, UP_CHARA = 0x38, UP_AP = 0x3a,
-       UP_BOOST_MAX = 0x3b, UP_BOOST = 0x3c, UP_GAUGE = 0x3d, UP_PLACE = 0x44, UP_WEAPON = 0x5e, UP_AMMO = 0x70 };
+       UP_BOOST_MAX = 0x3b, UP_BOOST = 0x3c, UP_GAUGE = 0x3d, UP_PLACE = 0x44, UP_MOUNT = 0x5a, UP_WEAPON = 0x5e, UP_AMMO = 0x70 };
 enum { UPF_AGWS = 0x40, UPF_BIO = 0x4000, UPF_GNOSIS = 0x2000 };
 enum { SKILL_SEE_HP = 0x41 };
 
@@ -556,6 +558,11 @@ static void technique(HudMove *m, ObjectTask *u, int cmd)
             m->ammo = s16at(up, UP_AMMO + wno * 2);
         m->ep = calcTakeEpGet(u, s16at(wpn, 0x14));
         m->ap = s8at(tec, 0x11) == 6 ? 6 : s8at(wpn, 0xf);
+        if (u16at(up, UP_FLAGS) & UPF_AGWS) {   /* two arms may carry the same gun: the place tells them apart */
+            const int pos = OptMntToWpnPos(s8at(up, UP_MOUNT + wno));
+            if (pos >= 1 && pos <= 6)
+                pm_text(m->mount, sizeof m->mount, msg02_3_0036D9A0[pos - 1]);
+        }
     }
 }
 
@@ -613,6 +620,7 @@ static void moves(void)
         m->glyph = pad_glyph(g->rows[i][0]);
         m->can = !can;
         m->ammo = m->ep = m->ap = -1;
+        m->mount[0] = 0;
         if (menu) {
             m->kind = 2;
             strcpy(m->name, cmd ? "Menu" : "End turn");
