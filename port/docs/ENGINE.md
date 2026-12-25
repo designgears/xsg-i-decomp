@@ -119,7 +119,8 @@ What TODO.md had of the engine drawing otherwise, looked at again on 2026-12-25:
 - The weaker lamp glow at the upper edge (cf2560) and thin lines at her feet with `shadows = 0` at a high frame rate: not seen again at 1920 x 1080,
   3440 x 1440 or in cf9051 with both cameras. Above the edge there is nothing for the PS2's glow either.
 - ev2020's see-through figure: repaired by w1-wide (`.work/patches/missing.patch`, `.work/shots/missing/ev2020_fixed_pair.jpg`).
-- Still open: FBA where the blend reads the alpha (TODO.md), the teal veil in the Command Center (not seen again; a route leg would rewrite the saves).
+- Still open: FBA where the blend reads the alpha (TODO.md). The teal veil in the Command Center was cf0351's fault and is repaired (`spec/WIDEEV.md`;
+  the `lure` leg played again from a copy of the saves shows the sides clean at its line).
 
 ## Time
 
@@ -205,23 +206,26 @@ room, fight or film. Two things keep that from the player:
 - **Made before they are needed** (`eg_warm.cpp`, both engines): the pipelines play meets are in a list that ships with the program (`eg_warm_list.inc`, states only: formats,
   static state words, constants, vertex layout). A thread makes them right after the programs, while the logos are shown, with nothing waiting for it; a draw
   that comes first makes its own, as before. The new engine's programs are in it by name (`eg::warm::Name`), paraLLEl-GS's (for `engine = ps2`) by the hashes of
-  their shaders, the classic renderer's not at all (it is only there to compare); an entry whose render pass this card or these settings do not have is left out, and the log line `[pipelines] N made ahead` counts it, and those whose shaders
+  their shaders; an entry whose render pass this card or these settings do not have is left out, and the log line `[pipelines] N made ahead` counts it, and those whose shaders
   changed since. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
   through the opening, a room, a fight, the menu and a room with shadows and occlusion on, with `engine = new` and `ps2`, then
   `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there). A changed paraLLEl-GS shader needs it, since those entries go by its hash.
 
-Measured on 2026-12-25 with both caches off, RTX 5090 (one run each; longest stall and count, from Granite's `Stalled compile` lines):
+Measured on 2026-12-25 with both caches off, RTX 5090, a build without the classic renderer and `resolution = auto` (one run each; longest stall and
+count, from Granite's `Stalled compile` lines; "before": the recording runs, which make nothing ahead):
 
-| | opening, new | room (cf9051), new | fight (cf9011), new | opening, classic | room, classic | fight, classic |
+| | opening, new | room (cf9051), new | fight (cf9011), new | opening, ps2 | room, ps2 | fight, ps2 |
 |---|---|---|---|---|---|---|
-| before | 205 ms, 14 | 231 ms, 15 | 204 ms, 15 | 89 ms, 12 | 187 ms, 16 | 261 ms, 15 |
-| after | 87 ms, 1 | 34 ms, 1 | 141 ms, 1 | 104 ms, 11 | 713 ms, 12 | 234 ms, 10 |
+| before | 53 ms, 3 | 247 ms, 9 | 280 ms, 10 | 205 ms, 8 | 231 ms, 9 | 131 ms, 9 |
+| after | 73 ms, 2 | 25 ms, 2 | 34 ms, 2 | 88 ms, 7 | 143 ms, 7 | 215 ms, 7 |
 
-What is left all comes in the first second, on the black screen before the first logo: the new engine's first 2D pipeline, and in the classic one paraLLEl-GS's
-compute pipelines and two of `native.cpp`'s, met before the thread (and paraLLEl-GS's own, which makes its list at the same time) has them. In the classic one that is 0.6 to 2.8 s of making on
-the draw threads, as before (with or without the list: from run to run it varies that much). After it: none, in the opening, the room and the fight.
-`[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15). Two were added on 2026-12-25 (the enemy book's, 106 ms
-on a fresh start in a fight, and one of the parts'); in the new engine's first picture, on the black before the first logo, one is still made on the draw thread (33 and 121 ms, before the thread has it).
+What is left comes in the first picture, on the black screen before the first logo, met before the thread has them: the new engine's first 2D pipeline
+and the picture's last pass (31 to 79 ms together), and with `ps2` seven of paraLLEl-GS's (0.25 to 0.7 s together). After it: none in the opening, the
+room and the fight, but for one of paraLLEl-GS's compute pipelines in ev1010 on the way to the fight with `ps2` (142 ms, in one run of three; the
+recording runs did not meet it). `[pipelines]` took about 1 s in the new engine (43) and 0.6 to 1.3 s with `ps2` (13). No pipeline had two hashes in
+eleven first starts with the same settings (the field room twice with each engine): the one met once in a room with a hash of its own (58 ms; "a native
+pipeline" in the notes) was, as far as can be told, one of `native.cpp`'s, which goes with the classic renderer. The list was recorded so on 2026-12-25 (16 runs, `resolution = exact` and `auto`); what the older list had beyond that (the enemy
+book's, the picture's scaling passes, one of paraLLEl-GS's) stays after it.
 
 ## Other graphics cards
 

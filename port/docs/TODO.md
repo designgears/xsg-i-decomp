@@ -16,9 +16,9 @@ As of 2026-12-25. Take a line out when it is done.
   the goal's ring (no goal in sight in the field room), the target cursor on an enemy that walks (no test fight has one).
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows.
-- A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
-  engine's first 2D one, paraLLEl-GS's compute ones in the classic one); a native pipeline whose hash differs from run to run was met once in a room (58 ms);
-  the list was made on one NVIDIA card, never on AMD, Intel or Windows. A classic shader changed means recording the list again.
+- A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first picture, on the black screen before the first logo (the new
+  engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met; the list was made
+  on one NVIDIA card, never on AMD, Intel or Windows.
 - Standard (`shadows = 0`) draws a solid black wedge on the box left of Momo and KOS-MOS in ev3391 (1500 vblanks in, `.work/shots/looks/momo_std.png`);
   the PS2 picture has none there, and High and Ultra leave that mark out. Probably the game's drop shadow falling on the box: not looked into.
 - Presets (ENGINE.md "Presets"): the shadows and the occlusion only judged in stills (whether they swim or peel off as figures walk: not seen); the
@@ -37,7 +37,8 @@ As of 2026-12-25. Take a line out when it is done.
 - lavapipe: the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200. The white
   corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
 - A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; with the new engine only,
-  not the classic renderer (its caches in `gs_bridge` are not sent again) or the PS2 chip (what the GS drew itself is gone until drawn again).
+  not the classic renderer (its caches in `gs_bridge` are not sent again); the PS2 chip goes on after one in a room (seen once), with what the GS drew
+  itself gone until drawn again.
 - The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
   the PC's sleep (rather than the process stopped) were not.
 
