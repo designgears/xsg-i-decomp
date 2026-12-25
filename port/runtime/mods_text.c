@@ -577,7 +577,7 @@ static unsigned char *unpack(unsigned char *src, uint32_t n, uint32_t *size)
     return (unsigned char *)out;
 }
 
-static unsigned char *read_disc_file(const char *path, uint32_t *size)
+unsigned char *xsg_disc_file(const char *path, uint32_t *size)
 {
     uint32_t lsn, n;
     int found = 0;
@@ -829,7 +829,7 @@ int xsg_text_file(const char *path, unsigned char **data, uint32_t *size)
     if (j.from < 0)
         return 0;
     uint32_t n;
-    unsigned char *d = read_disc_file(path, &n);
+    unsigned char *d = xsg_disc_file(path, &n);
     if (!d) {
         xsg_logf("[mods] %s has texts in a mod, but it is not in the disc's archives\n", path);
         return 0;

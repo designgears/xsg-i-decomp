@@ -62,9 +62,9 @@ As of 2026-12-25. Take a line out when it is done.
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
-- Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
-  data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
-  U.M.N.'s mails and lists with a translation have not been seen on screen yet.
+- Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from
+  `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
+  the meaning of most of the tables' byte columns (`x0B`) is not known.
 - Auto battle loses the "battle" test fight on original difficulty (2 of 2 runs), which plain TRIANGLE won: it spends turns trying weak attacks.
 - Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle heals only with Ether, never
   with items, and does not boost, guard or use the A.G.W.S. menu (Boost, guard, items, A.G.W.S. are for later). Not yet
@@ -72,4 +72,5 @@ As of 2026-12-25. Take a line out when it is done.
 - The Log: the errands whose flags are not known yet (`spec/log.md`: Robot Academy, Fish Detector, Hammer, Tom's doll, robot parts).
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); a Segment Address is marked on the room that holds its prize, not on its door; people worth talking to are not marked (the scripts do not say which talk is new); most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
+- ev2021 at 21:9 in the new engine: black pieces behind the seated woman in her close shots (4:3 and the classic renderer are clean).
 - Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.

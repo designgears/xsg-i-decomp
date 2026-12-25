@@ -121,7 +121,7 @@ int xsg_mod_open(const char *path)
     }
     unsigned char *mem;
     uint32_t size;
-    if (xsg_text_file(path, &mem, &size)) {
+    if (xsg_text_file(path, &mem, &size) || xsg_tables_file(path, &mem, &size)) {
         const int fd = slot(NULL, mem, size, path);
         if (fd < 0)
             free(mem);

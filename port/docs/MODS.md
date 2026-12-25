@@ -14,6 +14,7 @@ mods/
     mod.ini               name, author, version, description
     files/                the disc's files, by their path on the disc
     text/                 translations and new wording (.po)
+    tables/               items, weapons, ammo, accessories, enemies and shops (.csv)
     textures/             texture packs (MODS_TEXTURES.md)
     fonts/                .ttf / .otf for letters the interface's fonts lack
     readme.txt            readme, license, .txt, .md, .png and .jpg files beside these are allowed
@@ -179,11 +180,41 @@ MODS_TEXTURES.md.
 
 ## tables/
 
-Items, enemies and shops as CSV files are planned, not read yet: a mod with `tables/` says so on the Mods page. Like
-the names above, these tables are in the program's own data (the items' prices and effects, the enemies' figures, what
-each shop sells), which no mod file reaches. The way: one CSV per table, its rows read from the game's tables as the
-program loads, and written back over them before the game first uses them, with the columns named and checked
-(a price is a number of a known range).
+A mod's `tables/*.csv` change the game's own figures: what things cost and do, the enemies' strength and what they
+give, what each shop sells. To start, write out the disc's tables:
+
+```
+python port/tools/mods/xsg_tables.py export game.iso my-mod/tables      items, weapons, ammo, accessories, enemies, shops
+python port/tools/mods/xsg_tables.py apply  game.iso out/ my-mod/tables/*.csv   the disc's files as the game will make them
+```
+
+Keep only the columns and rows you change. The first line names the columns, one of them `id`; an empty cell keeps the
+game's value; `name` is there to read and is not used (names are changed in `text/names.po`). Lines starting with `#`
+are comments.
+
+```csv
+id,name,price
+1,Med Kit,30
+```
+
+| file | rows | columns with a name |
+|---|---|---|
+| `items.csv` | 72 | `price`, `use`, `amount`, `effect` |
+| `weapons.csv` | 115 | `price`, `who`, `kind`, `mounts`, `ap`, `weight`, `wagl`, `ammo` |
+| `ammo.csv` | 178 | `price`, `weapon` |
+| `accessories.csv` | 180 | `price`, `kind`, `armor`, `skill` |
+| `enemies.csv` | 154, ids 33.. | `hp`, `ep`, `str`, `vit`, `eatk`, `edef`, `dex`, `eva`, `agl`, `weak`, `flags`; what it gives: `exp`, `money`, `tpts`, `epts`, `spts`, `item_kind`, `item`, `rare_kind`, `rare` |
+| `shops.csv` | 20 | `items`, `character_weapons`, `character_accessories`, `character_ammo`, `agws_weapons`, `agws_accessories`, `agws_ammo`, `frames`, `engines` (20 each), `agws` (4) |
+
+Every other byte of a record is a column of its own, named by its offset (`x0B`; an enemy's gains `gain_x09`), so
+nothing is out of reach, though what those mean is not known yet. A shop's cell lists ids, each perhaps with its name in
+brackets: `36 (Bio Sphere); 1 (Med Kit)`; `0` empties it.
+
+The tables sit in two of the disc's files, `yamamoto\batdat.bin` (all but the shops; read once, when the game starts)
+and `endou\shop\shopdata.bin` (read as a shop opens); the game gets them with the mods' rows put in. A file in `files/`
+of the same path comes first and then has no tables put in. Several mods may change one table; for one value, the first
+mod in the order wins. The log says, per file, how many values were put in, and each problem with its line: a column
+or an id the game does not have, a number that does not fit. Without a mod with tables, both files are the disc's.
 
 ## What it costs without mods
 
@@ -196,10 +227,11 @@ it is loaded: a few milliseconds for a scene.
 | where | what |
 |---|---|
 | `port/runtime/xsg_mods.h`, `mods.c` | the folders, `mod.ini`, the order and the switches, which mod has which file; both processes |
-| `port/runtime/mods_game.c` | the game's side: files/ and the texts, as host files (`xglCdGetFilePos`, `src/main/xgl_cd.c`) |
-| `port/runtime/mods_text.c` | the .po files, the game's text codes, the patching of `.evt` (Java classes), `.uml`, `.txt`, `.lst` |
+| `port/runtime/mods_game.c` | the game's side: files/, texts and tables, as host files (`xglCdGetFilePos`, `src/main/xgl_cd.c`) |
+| `port/runtime/mods_text.c` | the .po files, the game's text codes, the patching of `.evt` (Java classes), `.uml`, `.txt`, `.lst`; the names (`xsg_text_name`, asked by `pcmenu/pm_common.c pm_text`) |
+| `port/runtime/mods_tables.c` | tables/: the columns (which `xsg_tables.py` reads from there), the .csv reader, the one place where a mod changes enemies |
 | `port/gpu/pcui/page_mods.cpp` | the Mods page, and the fonts/ |
-| `port/tools/mods/xsg_files.py`, `xsg_text.py` | the tools above |
+| `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py` | the tools above |
 
 `xsg_mods_find("textures/ab12.png", path, size)` gives the file of the first mod in use that has it;
 `xsg_mods_each(XSG_MOD_TEXTURES, fn, ctx)` lists them; `xsg_mods_gen()` rises when anything changes.

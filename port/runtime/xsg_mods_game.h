@@ -19,6 +19,10 @@ int xsg_mod_close(int fd);
 /* Sectors of the disc image (disc.c); 0 on success. */
 int xsg_disc_read(uint32_t lsn, uint32_t sectors, void *buf);
 
+/* mods_text.c: a file of the disc's archives ("scene\\cf0010.txt"), malloc'd, unpacked; NULL when it has none. */
+unsigned char *xsg_disc_file(const char *path, uint32_t *size);
+/* mods_tables.c: path with a mod's tables/ rows put in, malloc'd (1), or 0 when no mod has a table of it. */
+int xsg_tables_file(const char *path, unsigned char **data, uint32_t *size);
 /* mods_text.c: path with a mod's texts put in, malloc'd, unpacked (1), or 0 when no mod rewords it. */
 int xsg_text_file(const char *path, unsigned char **data, uint32_t *size);
 /* A name from the program (an item's, a menu's word; kind "item", "menu", ... as xsg_text.py names.po has them,

@@ -364,8 +364,19 @@ static void scan_one(void *ctx, const char *name, int dir)
     qsort(d->e, (size_t)d->n, sizeof *d->e, cmp_entry);
     if (t.unused[0])
         add_problem(&d->m, "Not used (not a folder the game reads): %s", t.unused);
-    if (d->m.files[2])
-        add_problem(&d->m, "%s", "tables/ is not read by this version of the game (see MODS.md, Tables).");
+    char odd[200] = "";   /* the tables mods_tables.c knows */
+    static const char *const kTable[] = {"tables/items.csv", "tables/weapons.csv", "tables/ammo.csv",
+        "tables/accessories.csv", "tables/enemies.csv", "tables/shops.csv"};
+    for (int i = 0; i < d->n; i++) {
+        int known = strncmp(d->e[i].key, "tables/", 7) != 0;
+        for (size_t k = 0; !known && k < sizeof kTable / sizeof kTable[0]; k++)
+            known = !strcmp(d->e[i].key, kTable[k]);
+        const size_t n = strlen(odd);
+        if (!known)
+            snprintf(odd + n, sizeof odd - n, "%s%s", n ? ", " : "", d->e[i].rel + 7);
+    }
+    if (odd[0])
+        add_problem(&d->m, "Not a table the game reads (items, weapons, ammo, accessories, enemies or shops .csv): %s", odd);
     if (!d->n)
         add_problem(&d->m, "%s", "It holds nothing the game uses: no files/, text/, tables/, textures/ or fonts/ with files in them.");
 }
