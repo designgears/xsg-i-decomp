@@ -94,6 +94,16 @@ def read_until(done, what, limit=60):
     expect(done(), what)
 
 
+def ride(item=0):
+    """A shuttle's "Yes" (the menu's entry item), and on until it has left the room.  Its rise counts frames (Evt3, the
+    spaceport's kick): with the sleeps cut short it stops halfway and leaves her on the stairs, so it runs at the game's pace."""
+    here = route.state()["scene"]
+    autoplay.skip_events(route.c, False)
+    choose(item)
+    read_until(lambda: route.state()["scene"] != here, f"the shuttle off from {here}")
+    autoplay.skip_events(route.c, True)
+
+
 # The Durandal's train (cf1800 to cf1860, each with three later forms ending in 1 to 3): each station's menu, in its order
 LINE = {1800: [1840, 1820, 1860, 1850, 1830], 1820: [1860, 1850, 1830, 1800, 1840], 1830: [1800, 1840, 1820, 1860, 1850],
         1840: [1820, 1860, 1850, 1830, 1800], 1850: [1830, 1800, 1840, 1820, 1860], 1860: [1850, 1830, 1800, 1840, 1820]}
@@ -208,13 +218,30 @@ def to_the_shuttle():
     for x, z in ((0.5, -16.0), (5.0, -16.0), (6.0, -17.0)):   # the platform's way out is at z -16 (the planner cuts the
         nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)     # railing's corner), then the shuttle's stairs
     kick(3)
-    autoplay.skip_events(route.c, False)   # the shuttle's rise (Evt3) counts frames: cut short, she is left on the stairs
-    choose(0)
-    read_until(lambda: route.state()["scene"] != "cf1800", "the shuttle off (ev3060)")
-    autoplay.skip_events(route.c, True)
+    ride()
     auto(20000)
     at()
     expect(flags.get(route.c, 311), "ev3060 (flag 311)")
+    # The café (cf2020) makes Ziggy's group only on this first visit (flags 315 and 7123 clear); its way out (kick 2) plays
+    # their scene (flag 7153).  The game refuses a save in between (pm_visit.c: loaded, the scene would play without them),
+    # so out to the square (cf2130) in one go, and the leg's save is made there.
+    goto_trigger(1, "cf2130")
+    auto(4000)
+    expect(flags.get(route.c, 7153), "Ziggy's scene at the café's door (flag 7153)")
+
+def to_the_elsa():
+    # 314: "Spend some time at the Foundation. When you are done, go back to the Elsa": the Elsa is moored at the Durandal's
+    # Dock.  From the square (cf2130, m_kukai left her there) its line to the spaceport (kick 0, "Enter"), the shuttle
+    # there (cf2160, kick 0 at the top of its stairs, "Yes") to the Dock (cf1800, entrance 4), the Elsa's gangway (trigger 1);
+    # aboard, the bridge's line (kick 10) while 314 is set and 315 not: ev3080 (flag 315)
+    kick(0)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf2160", "into the spaceport (cf2160)")
+    kick(0)
+    ride()
+    auto(4000)
+    at()
+
 
 SLOW = set()
 LEGS = [
@@ -222,7 +249,7 @@ LEGS = [
     ("m_durandal", [to_the_durandal], {"scene": "cf1760", "goal": "Aboard the Durandal"}),
     ("m_park", [to_the_park], {"scene": "cf1770", "flags": {304: 1}, "goal": "Aboard the Durandal"}),
     ("m_room", [to_your_room], {"scene": "cf1750", "flags": {305: 1, 310: 1}, "goal": "MOMO is waiting"}),
-    ("m_kukai", [to_the_shuttle], {"flags": {311: 1}, "goal": "The Kukai Foundation"}),
+    ("m_kukai", [to_the_shuttle], {"scene": "cf2130", "flags": {311: 1, 7153: 1}, "goal": "The Kukai Foundation"}),
 ]
 
 

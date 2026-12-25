@@ -201,6 +201,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
   some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 
+- Figures that are not there (`spec/save.md`, the VM's net and `pm_visit.c`): seen only in cf2020 (the café's save, both builds:
+  the door scene plays to its end without Ziggy's group, the story goes on). The other rooms `.work/tools/middle/noactor_scan.py`
+  lists (cf0810, cf2110, cf2170, cf2190, cf2210, cf2470, and enemies beaten in many) were read, not played; Camera's natives that
+  do use their camera are outside the net.
 
 ## The story, played (`tools/agent/route.py`)
 
@@ -229,6 +233,14 @@ From `lower` on the legs turn the auto battle on themselves (`"auto_battle": Tru
 (cf9015, cf9012) on the base of 2026-12-25 08:00, after losing cf9015 on the base before. cf0860's ladders on a wall in front of her
 are left at the top by a step to the side (`nav.ladder`, `get_ladder.c On_Ladder`), and its second pit and the corridor after it are
 walked by points (the planner sticks there). No fault of the game on the way. Next: the Elsa from point 115 (cf0610).
+
+The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
+a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
+(`m_park`, ev3020, 304), Shion's room and the Kukai family (`m_room`, ev3030 to ev3050, 310), the Dock's shuttle to the Kukai
+Foundation (`m_kukai`, ev3060 to ev3062, cf2020, 314, "The Kukai Foundation"). No fault of the game on the way. What the script needs:
+the train and the shuttle ride with `skip_events` off (their scripts count frames, cut short they leave Shion in the train's door or on
+the shuttle's stairs); the escalators steered by hand (the planner takes the one going the other way); a menu answered only once it
+takes the pad (state 14 in `twsys_init.c`, not while it fades in).
 
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
