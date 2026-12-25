@@ -87,6 +87,12 @@ small network (`port/assets/sr`, Real-ESRGAN's animevideov3, BSD-3-Clause; `sr.c
 `%LOCALAPPDATA%\xsg\cache` (Linux: `~/.cache/xsg`), so it does this once per PC. Until a picture is ready its place shows an icon. No
 picture of the game's is in the repository or in a package.
 
+## A.G.W.S. (`page_agws.cpp`)
+
+The foot of the parts list shows, while the pilot row is chosen, a card of the pilot (or of the one the focus is on while
+choosing): face, level, and Active or Reserve. A weapon's row shows its attack, labeled, as the figures show it: for a gun
+with ammo it is the ammo's, and a beam gun, whose power is its generator's, shows none rather than 0.
+
 ## Progress (`page_progress.cpp`, `pm_progress.*`)
 
 What was found and what is left, from the flags the game keeps itself: items by place, Segment Addresses with their decoders, prizes of the drill and the casino, cards, Gnosis,

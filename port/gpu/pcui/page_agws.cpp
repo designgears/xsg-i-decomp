@@ -65,6 +65,32 @@ struct Choice {
     const char* icon = ic::kX;
 };
 
+/* The pilot under the list, the one in the seat or the one the list's focus is on: face, level and whether he fights
+   (the name alone stood in an empty foot).  text: why he cannot take the seat, if so. */
+void PilotCard(const R& f, int who, const char* text) {
+    const PmAgws& a = S().agws;
+    const PmAgwsPilot* p = nullptr;
+    for (int i = 0; i < a.pilots; ++i)
+        if (a.pilot[i].id == who) p = &a.pilot[i];
+    const float side = std::min(f.h, 132.0f);
+    Face(who, {f.x, f.y, side, side}, 0);
+    const float x = f.x + side + 20, w = f.r() - x;
+    float y = f.y + LineH(kRowB) * 0.5f;
+    Text(kRowB, x, y, c::kText, p ? p->name : "", kL, w);
+    y += LineH(kRowB) * 0.5f + 6;
+    if (const int level = Member(who)->level) {
+        char t[24];
+        std::snprintf(t, sizeof t, "Level %d", level);
+        Text(kBody, x, y + LineH(kBody) * 0.5f, c::kText2, t, kL, w);
+        y += LineH(kBody) + 4;
+    }
+    if (p) {
+        Text(kLabel, x, y + LineH(kLabel) * 0.5f, p->active ? c::kGold : c::kText3, p->active ? "Active" : "Reserve", kL, w);
+        y += LineH(kLabel) + 8;
+    }
+    if (*text) Describe(kBody, x, y, w, c::kText2, text, 3);
+}
+
 /* What could go into a part of the machine */
 std::vector<Choice> Choices(const PmAgwsUnit* u, const Part& p) {
     const PmAgws& a = S().agws;
@@ -207,7 +233,8 @@ void PageAgws(const R& body) {
         case kWeapon: {
             const PmAgwsSlot& s = u->slot[p.slot];
             what = s.weapon ? a.position_name[std::clamp(s.position, 0, PM_AGWS_POS_COUNT - 1)] : "Weapon", name = s.name, icon = ic::kSword;
-            if (s.weapon) tail = Group(s.attack);
+            // its attack with the loaded ammo, as POW counts it; a beam gun's is 0 (its power is the generator's): then none
+            if (s.weapon && s.attack) tail = Group(s.attack);
             break;
         }
         case kAmmo: what = "Ammo", name = u->slot[p.slot].ammo_name, icon = ic::kCrosshair; break;
@@ -227,7 +254,15 @@ void PageAgws(const R& body) {
             Text(kRow, x, q.cy(), InkOf(l == kCurrent ? kPlain : l, *name != 0), *name ? name : none, kL, q.w * 0.55f);
             if (tail.empty()) Text(kMicro, q.r() - 18, q.cy() + 1, Ink2Of(l), what, kRt);
         }
-        if (!tail.empty()) Text(kNum, q.r() - 18, q.cy(), Ink2Of(l), tail.c_str(), kRt);
+        if (!tail.empty()) {        // labeled as the figures beside it name it
+            if (rh > 58) {
+                Text(kMicro, q.r() - 18, q.cy() - 15, Ink2Of(l), "Attack", kRt);
+                Text(kNum, q.r() - 18, q.cy() + 12, InkOf(l), tail.c_str(), kRt);
+            } else {
+                const float nw = Text(kNum, q.r() - 18, q.cy(), InkOf(l), tail.c_str(), kRt);
+                Text(kMicro, q.r() - 18 - nw - 10, q.cy() + 1, Ink2Of(l), "Attack", kRt);
+            }
+        }
     }
 
     // ---- what fits the part
@@ -295,8 +330,12 @@ void PageAgws(const R& body) {
     }
     Line(foot.x + 16, foot.y, foot.r() - 16, foot.y, c::kLine);
     foot = foot.in(20, 16);
-    Text(kRowB, foot.x, foot.y + 14, c::kText, *head ? head : "Empty", kL, foot.w);
-    Describe(kBody, foot.x, foot.y + 34, foot.w, c::kText2, text, 4);
+    const int who = part.kind != kPilot ? 0 : g_choosing && !v.empty() ? v[size_t(g_list.sel)].id : u->pilot;
+    if (who) PilotCard(foot, who, text);
+    else {
+        Text(kRowB, foot.x, foot.y + 14, c::kText, *head ? head : "Empty", kL, foot.w);
+        Describe(kBody, foot.x, foot.y + 34, foot.w, c::kText2, text, 4);
+    }
 
     // ---- the figures
     Panel(b);
