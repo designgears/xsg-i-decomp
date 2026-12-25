@@ -361,6 +361,18 @@ int SsdAddWaveData(SsdWaveHeader *data, int size, int wave)
     return id;
 }
 
+#ifdef PORT_HOST
+/* port/runtime/disc_race.c ([debug] disc_race): the part of a wave bank still to go over to the sound chip */
+int xsg_ssd_sending(unsigned *from, unsigned *bytes)
+{
+    if (!(RssdWork.flags & 4) || RssdWork.spu_bytes_remaining <= 0)
+        return 0;
+    *from = (unsigned)(unsigned long)RssdWork.spu_write_ptr;
+    *bytes = (unsigned)RssdWork.spu_bytes_remaining;
+    return 1;
+}
+#endif
+
 int SsdNextWaveData(void *data, int size, int wave)
 {
     RssdRequest request;

@@ -282,6 +282,37 @@ int scEffectScriptRunning(int eftNo)
 }
 #endif
 
+#ifdef PORT_HOST
+/* port/runtime/disc_race.c ([debug] disc_race): how many live tasks run commands from lo..hi (game addresses), and
+   the script and event of the first */
+int xsg_sc_tasks_in(unsigned lo, unsigned hi, int *script_out, int *eft_out)
+{
+    int script;
+    int task;
+    int n = 0;
+
+    for (script = 0; script < 16; script++) {
+        if (ScriptWorkRec[script].dataTable == 0)
+            continue;
+        for (task = 0; task < 8; task++) {
+            const ScriptTask *t = &ScriptWorkRec[script].tasks[task].t;
+            const int depth = t->branch_depth >= 0 && t->branch_depth < 6 ? t->branch_depth : 0;
+            /* (the program counter counts halfwords from the script's data table, scGetCmdScript) */
+            const unsigned pc = ((unsigned)(unsigned long)ScriptWorkRec[script].dataTable + t->script_pc[depth] * 2u)
+                & 0x0fffffffu;
+            if ((t->flags & 1) && pc >= lo && pc < hi) {
+                if (!n) {
+                    *script_out = script;
+                    *eft_out = ScriptWorkRec[script].event;
+                }
+                n++;
+            }
+        }
+    }
+    return n;
+}
+#endif
+
 /* scExecScript (above) is still INCLUDE_ASM; declare it so its caller does
  * not see an implicit declaration. */
 static void scExecScript(void);

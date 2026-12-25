@@ -31,6 +31,7 @@
 
 #include "ps2host/gs.h"
 #include "vu1.h"
+#include "disc_race.h"
 #include "eg_game.h"
 #include "gpu_client.h"
 #include "gpu_ipc.h"
@@ -1057,6 +1058,7 @@ Chan ChanRegs(u32 base) {
 
 void Deliver(int ch, const u8* p, u32 qwords) {
     if (!qwords) return;
+    if (xsg_race_on) xsg_race_drawn(p, qwords * 16, RACE_DMA);
     if (ch == 2) { st.gif_qw += qwords; GifSend(3, p, qwords); }
     else {
         st.vif_qw += qwords;

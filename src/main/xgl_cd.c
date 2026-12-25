@@ -188,6 +188,13 @@ void xglCdControlThread(void)
             switch (CD_READ_CONTROL->read_poll_mode) {
             case 0:
                 CD_READ_CONTROL->completion_callback(3, sceCdGetReadPos());
+#ifdef PORT_HOST
+                {
+                    extern int xsg_race_wait(void); /* runtime/disc_race.c: [debug] disc_race 2 holds a read back */
+                    if (xsg_race_wait())
+                        continue;
+                }
+#endif
                 if (sceCdSync(1) != 0)
                     continue;
                 extract(CD_READ_CONTROL->extract_destination,
@@ -898,6 +905,15 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
                 request->length = length;
                 request->completion_callback = notify;
                 CD_READ_CONTROL->queue_tail = (CD_READ_CONTROL->queue_tail + 1) & 0x1f;
+#ifdef PORT_HOST
+                {
+                    /* runtime/disc_race.c: a 32nd file waiting empties the ring, all of them lost */
+                    extern int xsg_race_on;
+                    extern void xsg_logf(const char *fmt, ...);
+                    if (xsg_race_on && CD_READ_CONTROL->queue_tail == CD_READ_CONTROL->queue_cursor)
+                        xsg_logf("[race] %s: the read queue is full, the 32 files waiting are lost\n", name);
+                }
+#endif
                 return 0;
             }
         }
@@ -927,8 +943,27 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
         read_mode.try_count = 0;
         read_mode.spindle_control = CD_READ_CONTROL->unmodeled_031[0];
         read_mode.data_pattern = 0;
+#ifdef PORT_HOST
+        {
+            /* runtime/disc_race.c: [debug] disc_race compares the file's span with what still uses it, and with 2
+               lands a queued read later, as a PS2's drive did */
+            extern int xsg_race_mode(void);
+            extern int xsg_race_read(const char *name, void *buffer, unsigned bytes, unsigned lsn, unsigned sectors,
+                                     void *buf, int async);
+            if (xsg_race_mode()
+                && xsg_race_read(name, buffer,
+                                 CD_READ_CONTROL->extract_source == buffer ? CD_READ_CONTROL->extract_byte_count
+                                                                           : (position.size_bytes + 2047) & -2048,
+                                 position.lbn, CD_READ_CONTROL->extract_byte_count / 2048,
+                                 CD_READ_CONTROL->extract_source, asynchronous))
+                goto held;
+        }
+#endif
         sceCdRead(position.lbn, CD_READ_CONTROL->extract_byte_count / 2048, CD_READ_CONTROL->extract_source,
                   &read_mode);
+#ifdef PORT_HOST
+    held:
+#endif
         if (asynchronous != 0) {
             CD_READ_CONTROL->dispatch_state = 2;
             return position.size_bytes;

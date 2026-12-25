@@ -248,6 +248,7 @@ XSG_SETTING("debug.vu1_capture_missing", "", "", 0, 0, "1: capture only MSCNT ru
 XSG_SETTING("debug.gs_trace", "XSG_GS_TRACE", "", 0, 0, "GS trace of frame N.")
 XSG_SETTING("debug.gs_compare", "XSG_GS_COMPARE", "", 0, 0, "renderer.gs=both: compare every N frames (empty: 60).")
 XSG_SETTING("debug.dma_trace", "XSG_DMA_TRACE", "0", "0|1", 0, "Trace DMA kicks.")
+XSG_SETTING("debug.disc_race", 0, "0", "0|1|2", 0, "Log disc reads that land over memory still in use; 2: also land queued reads at a PS2 drive's pace (disc_race.c).")
 XSG_SETTING("debug.mpg_trace", "XSG_MPG_TRACE", "0", "0|1", 0, "Trace MPEG uploads.")
 XSG_SETTING("debug.ipu_log", "XSG_IPU_LOG", "", 0, 0, "IPU log level.")
 XSG_SETTING("debug.vu1", "XSG_VU1", "", 0, 0, "0 disables VU1 microprograms.")

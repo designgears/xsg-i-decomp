@@ -520,6 +520,9 @@ opens from cf2170's top floor), then 361 to 373.
   the fix in the battle_win fight (twice, and once for 55 s), the battle_boss test fight with the auto battle (55 s, as the
   original build) and the A.G.W.S. Battle (`.work/tools/time/agws.py win`, 97 s: one jump, the game keying an effect on again on its voice while
   it still sounds, which restarts it from 0 on a PS2 as well); not in story fights.
+- Disc races (`DISC_RACES.md`, `[debug] disc_race`; 2026-12-26): no third one found in the fights, rooms and menus it was run
+  over. Not run over a transformation (`specHensinProc`), leaving an A.G.W.S., the story's A.G.W.S. fight (cf1030) or on
+  Windows; its script check has not been seen to hit, Albedo's race not coming up without its fix.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play. 141 to 158 seen in the route's saves; 175 to 197 and 334 to 373 have no route save yet. Not seen: goal 141's
   warning in cf0680 (only in cf0730/0740), 146's and 171's page hints, 326's step, the goal flag of 158's step on the Elsa's map.

@@ -423,6 +423,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gs_trace` | (empty) | text | restart | `XSG_GS_TRACE` | GS trace of frame N. |
 | `[debug] gs_compare` | (empty) | text | restart | `XSG_GS_COMPARE` | renderer.gs=both: compare every N frames (empty: 60). |
 | `[debug] dma_trace` | `0` | 0, 1 | restart | `XSG_DMA_TRACE` | Trace DMA kicks. |
+| `[debug] disc_race` | `0` | 0, 1, 2 | restart | – | Log disc reads that land over memory still in use; 2: also land queued reads at a PS2 drive's pace (disc_race.c). |
 | `[debug] mpg_trace` | `0` | 0, 1 | restart | `XSG_MPG_TRACE` | Trace MPEG uploads. |
 | `[debug] ipu_log` | (empty) | text | restart | `XSG_IPU_LOG` | IPU log level. |
 | `[debug] vu1` | (empty) | text | restart | `XSG_VU1` | 0 disables VU1 microprograms. |

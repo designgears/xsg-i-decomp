@@ -11,6 +11,7 @@
 #include <map>
 #include <vector>
 
+#include "disc_race.h"
 #include "eg_ipc.h"
 #include "../gpu/engine/eg_program.cpp"      /* which programs the renderer has: one table for both */
 #include "gpu_client.h"
@@ -120,6 +121,7 @@ u32 Mesh(const u8* block) {
     const u32 n = Get<u32>(block, 0x28) & ~15u;
     bool fresh;
     const u32 id = Know(g_mesh, p, n, &fresh);
+    if (xsg_race_on) xsg_race_drawn(p, n, RACE_MESH);
     if (!fresh) return id;
     const u32 len = u32(sizeof(EgMesh)) + n;
     u8* const o = static_cast<u8*>(xsggpu::EngineBegin(len));
@@ -175,6 +177,7 @@ u32 Set(const u8* set, int own) {
     const u32 bytes = g_up_bytes, end = g_up_end;
     bool fresh;
     const u32 id = Know(g_sets, set, end, &fresh);
+    if (xsg_race_on) xsg_race_drawn(set, end, RACE_SET);
     if (!fresh) return id;
     const u32 table = u32(up.size() * sizeof(EgUpload)), len = u32(sizeof(EgSet)) + table + bytes;
     u8* o = static_cast<u8*>(xsggpu::EngineBegin(len));
