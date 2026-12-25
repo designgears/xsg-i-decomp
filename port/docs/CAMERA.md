@@ -241,7 +241,10 @@ where she comes in (`SetEnds` in `port/runtime/eg_next.cpp`, `EgStep.field` 2, f
 drawn for it alone: only depth and class, only in the strips beside 4:3 (`eg_side.cpp DrawSides`). On the processor's own chip (Ryzen 7
 9800X3D's, `[renderer] gpu = 1`, Standard, 1920 x 1080) that is nothing in the other rooms (cf0840), and about 0.45 ms a picture in cf0100
 and in the forest's cf2410 (the strips 0.29 to 0.35, the black 0.10), where all the side targets cost 1.00 and 1.44. The picture is the same
-to the bit. A room the scan did not see an end from, where one shows elsewhere, keeps what it showed before at Standard.
+to the bit. A room the scan did not see an end from, where one shows elsewhere, keeps what it showed before at Standard; five larger rooms walked
+through at 21:9 (cf2210, cf0230, cf2560, cf2070, cf1710, `.work/tools/edges/walkscan.py`) showed none.  The soft effects read the same
+depth and class, so where only they and the edges want the side targets, those two are all that is drawn, over the whole width
+(`[debug] engine_lean = 0` draws all, to compare: the same picture).
 
 ## In-between pictures
 

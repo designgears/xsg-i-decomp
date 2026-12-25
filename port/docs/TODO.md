@@ -74,14 +74,18 @@ As of 2026-12-25. Take a line out when it is done.
   Not seen: Windows, other cards, the Vulkan validation layer (not installed on cachy).
 - Where a field room's set ends beside 4:3 (2026-12-26, `.work/tools/edges/`, `.work/shots/edges/`): black there and the set's cut edge
   fading into it (CAMERA.md). Before/after of the worst dozen and cf0060 `after2/before_after.jpg`; walks at 3440x1440, High, through cf0060
-  and cf0100 (`walk/*.mp4`, `walk/*_strip.jpg`): the black and the fade stay on the set's edges, no shimmer. Not done: the stars behind
-  a closed set's gaps in third person (cf0060, cf0110: "no sky in a room that is closed"), which wants a table of such rooms made from several
-  places in each (`scan.py` sees one), keeping the sky where in doubt. On the processor's own chip at Standard, 1920x1080 (`cost/`, `cost.sh`): nothing in a room outside
-  the table of 63 (`SetEnds`, eg_next.cpp; cf0840), about 0.45 ms a picture in cf0100 and cf2410 with the side targets drawn only for it
-  (depth and class, beside 4:3), 1.1 and 1.55 with all of them; the same picture to the bit (`cost/*_off_full_lean.jpg`). The table
-  is from where she comes in only: rooms whose set ends further in want adding from walks (at High they get it anyway). A cutscene with its own framing, ev2401 (588) to ev2402 to cf0510
-  (`cut/ev2401/sheet.jpg`, `cutscene.py`): events are scenes of their own (`ev…`), the black is laid in none of them, so the two do not
-  meet. Not seen: Windows, other cards.
+  and cf0100 (`walk/*.mp4`, `walk/*_strip.jpg`): the black and the fade stay on the set's edges, no shimmer. On the processor's own chip at
+  Standard, 1920x1080 (`cost/`, `cost.sh`): nothing in a room outside the table of 63 (`SetEnds`, eg_next.cpp; cf0840), about 0.45 ms a
+  picture in cf0100 and cf2410 with the side targets drawn only for it (depth and class, beside 4:3), 1.1 and 1.55 with all of them; the same
+  picture to the bit (`cost/*_off_full_lean.jpg`). Soft effects under the lean pass (depth and class over the whole width): ev2021's torches
+  at Standard, the same moments drawn full and lean (`engine_lean`), the same to the pixel where the soft effects change 750 to 830 pixels
+  (`pair/soft_lean.jpg`). The table is from where she comes in; five larger rooms outside it walked at 21:9, 12 places each (`walkscan.py`,
+  `further/sheet.jpg`): cf2210, cf0230 (on into cf0240), cf2560, cf2070, cf1710 (she stays on the lift) need nothing, cf2070's 0.4 % at one
+  place is sky in a gap behind a crate. Third person in cf0060 and cf0110, 40 views each from five places (`third.py`, `third/a/*_sheet.jpg`):
+  no sky through gaps of the set; cf0110 is the bridge, its stars are the window's, and cf0060's stars are only those seen through its
+  windows into the cabins, whose own windows have them (SKY.md). Nothing to cure there; no table of closed rooms. A cutscene with its own
+  framing, ev2401 (588) to ev2402 to cf0510 (`cut/ev2401/sheet.jpg`, `cutscene.py`): events are scenes of their own (`ev…`), the black is
+  laid in none of them, so the two do not meet. Not seen: Windows, other cards.
 - cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
   Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
   pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).

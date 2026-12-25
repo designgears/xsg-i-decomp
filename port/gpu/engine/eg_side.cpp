@@ -7,6 +7,8 @@
 #include <cstring>
 #include <utility>
 
+#include "../menu/cfg.h"
+
 namespace eg {
 namespace {
 
@@ -119,7 +121,10 @@ void DrawSides(Stage& st, SceneState& scene) {
     /* Only the soft effects and the edges ask (SoftUnder, eg_edges.cpp): depth and class are all they read, the edges alone only in the strips
        beside 4:3.  On a chip in the processor the whole pass is a millisecond and more a picture (cf0100, cf2410 at Standard, 1920x1080),
        the strips' depth and class a third of one */
-    const bool lean = !(g_who & ~(32u | 64u)), strips = g_who == 64;
+    static uint32_t version = ~0u;
+    static bool full;                       // [debug] engine_lean = 0: all of them, to compare
+    if (version != xsgcfg::Version()) version = xsgcfg::Version(), full = xsgcfg::Get("debug.engine_lean") == "0";
+    const bool lean = !full && !(g_who & ~(32u | 64u)), strips = lean && g_who == 64;
     const uint32_t targets = lean ? 1 : 5, beside = strips ? edges::Beside(st.w, scene.wide) + 1 : 0;
     Sized(g_sides.depth, w, h, VK_FORMAT_D32_SFLOAT);
     Vulkan::RenderPassInfo rp;
