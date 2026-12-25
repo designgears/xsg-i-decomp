@@ -77,6 +77,7 @@ struct Picture {
     bool plain = false;                         /* repeats and clamps as a card does it */
     bool wrap[2] = {};
     bool larger = false;                        /* it may be enlarged */
+    bool held = false;                          /* enlarged no more: it was, in sight, while the limit was passed */
     int cut = 0;                                /* the alpha the first draw with it tested against, 0: none that matters */
     Source source;
     Vulkan::ImageHandle smooth, better;
@@ -414,7 +415,19 @@ void Trim() {
         if (p->better || p->filed) g_on_card.push_back(p);
         else p->listed = false;
     }
-    /* Still above it with only what is in sight: the largest files are read again a size smaller, and stay so */
+    /* Still above it with only what is in sight: the largest enlarged ones go back to the original, and stay so */
+    if (g_bytes > Limit()) {
+        std::vector<std::shared_ptr<Picture>> large;
+        for (const auto& w : g_on_card)
+            if (auto p = w.lock(); p && p->better) large.push_back(std::move(p));
+        std::sort(large.begin(), large.end(), [](const auto& a, const auto& b) { return a->bytes > b->bytes; });
+        for (size_t i = 0; g_bytes > Limit() && i < large.size(); ++i) {
+            auto& p = large[i];
+            g_bytes -= p->bytes;
+            p->better.reset(), p->held = true;
+        }
+    }
+    /* ... then the largest files are read again a size smaller, and stay so */
     if (g_bytes <= Limit() || g_shrinking) return;
     std::vector<std::shared_ptr<Picture>> files;
     for (const auto& w : g_on_card)
@@ -484,9 +497,9 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
     }
     if ((!g_smooth && !g_enhanced) || !Bits(s.tex1, 5, 1)) return {};
     p->used.store(g_tick, std::memory_order_relaxed);
-    if (g_enhanced && p->larger && p->file.path.empty()) {     /* (a mod's file is on its way: not enlarged for nothing) */
+    if (g_enhanced && p->larger && !p->held && p->file.path.empty()) {     /* (a mod's file is on its way: not enlarged for nothing) */
         if (p->better) look.img = p->better;
-        else if (!p->asked.exchange(true)) Ask(p);
+        else if (g_bytes < Limit() && !p->asked.exchange(true)) Ask(p);     /* (at the limit, none more) */
     }
     if (!look.img) {
         if (!g_smooth || p->source.px.empty()) return {};
@@ -538,6 +551,7 @@ void Tick(Vulkan::Device& dev) {
             if (p->filed) List(p);
             continue;
         }
+        if (p->held) continue;                  /* (asked for before it was sent back) */
         p->better = Upload(m->w, m->h, m->format, m->levels);
         p->bytes = 0;
         for (const auto& l : m->levels) p->bytes += l.size();
