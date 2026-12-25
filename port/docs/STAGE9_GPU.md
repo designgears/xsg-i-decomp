@@ -31,6 +31,9 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
 * **Spawning.** On the first GS call, `ModeInit()` reads `XSG_GS`. For gpu/both,
   `xsggpu::Start()` creates a memfd, maps it, and `posix_spawn`s
   `<dir of xsg>/gpu/xsg-gpu` (`XSG_GPU_BIN` overrides this) with the memfd dup'ed to fd 3.
+  With `[debug] log_file`, the log goes to its stdout and stderr through a copy above fd 3: the log file
+  is often fd 3 itself, and the ring replaced it, so xsg-gpu wrote its messages into the ring's header
+  and crashed at start (2026-12-25).
   It then waits for `ready` (the Vulkan device is up). If the renderer cannot start, the
   game stops with a message and does not fall back silently.
 * **Where traffic is tapped.** All GS input already passed through three places in

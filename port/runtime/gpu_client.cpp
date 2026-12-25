@@ -294,10 +294,17 @@ bool Start(const char* stream) {
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, fd, XSG_GPU_FD);
+    /* The log goes through a copy above XSG_GPU_FD: the log file itself is often fd 3, which the
+       ring has just replaced in the child, and xsg-gpu then wrote its messages into the ring's
+       header and crashed at start (seen on Linux, at random, on 2026-12-25). */
+    int log_fd = -1;
     if (xsg_log_fp && xsg_log_fp != stderr) {   // xsg-gpu's messages go to the game's log file too
         std::fflush(xsg_log_fp);
-        posix_spawn_file_actions_adddup2(&fa, fileno(xsg_log_fp), 1);
-        posix_spawn_file_actions_adddup2(&fa, fileno(xsg_log_fp), 2);
+        log_fd = fcntl(fileno(xsg_log_fp), F_DUPFD_CLOEXEC, XSG_GPU_FD + 1);
+        if (log_fd >= 0) {
+            posix_spawn_file_actions_adddup2(&fa, log_fd, 1);
+            posix_spawn_file_actions_adddup2(&fa, log_fd, 2);
+        }
     }
     pid_t pid;
     std::vector<char*> env;
@@ -306,6 +313,7 @@ bool Start(const char* stream) {
     int rc = posix_spawn(&pid, bin.c_str(), &fa, nullptr, argv, env.data());
     posix_spawn_file_actions_destroy(&fa);
     close(fd);
+    if (log_fd >= 0) close(log_fd);
     if (rc != 0) {
         xsg_logf("[gpu] cannot start %s: %s ([debug] gpu_bin in settings.ini overrides the path)\n", bin.c_str(), std::strerror(rc));
         return false;
