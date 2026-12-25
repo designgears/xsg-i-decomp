@@ -573,6 +573,14 @@ void Sync(Stage& st) {
     z.alpha = target;
 }
 
+/* A sprite 1:1 with its image, both ways (Prim::low 3): the GS's bilinear filter samples it where it gives the texels alone, at their
+   middles or a sixteenth past them (eg_prim.frag: 9/16 are 8/16 there) */
+bool OnTexels(const Prim& p, const PrimVertex& v) {
+    auto on = [](float u) { const float a = u + 1.0f / 256.0f - 0.5f; return std::floor((a - std::floor(a)) * 16.0f) <= 1.0f; };
+    return on(v.s * float(1u << std::min(10u, Bits(p.s.tex0, 26, 4))) + std::ceil(v.x) - v.x) &&
+           on(v.t * float(1u << std::min(10u, Bits(p.s.tex0, 30, 4))) + std::ceil(v.y) - v.y);
+}
+
 }  // namespace
 
 Sink* Prims(Frame& f, Regs& g) {
@@ -715,8 +723,11 @@ bool BeginPrims(Stage& st, const Frame& f) {
         if (soft < 1.0f && p.target >= 0 && Screen(g_buffers[size_t(p.target)])) flash::Soften(p, &g_v[p.first], soft);
         /* A sprite 1:1 with an image, at half pixels and sampled nearest (a film: -0.5 to 511.5): the GS fills the pixels from the edge's
            next whole one on, each with one texel.  Ours would lose the last half pixel, and read the next texel in the right half of each;
-           at whole pixels both come out as the GS's.  (A buffer is read at our pixels already) */
-        if (p.low && p.image && p.source < 0 && !Bits(p.s.tex1, 5, 1)) {
+           at whole pixels both come out as the GS's.  (A buffer is read at our pixels already)  So too with the bilinear filter where
+           its samples fall on the texels (a film after its first pictures): the GS shows the texels as they are, and ours, left at half
+           pixels, lost our last column and row of it to what was there before */
+        const bool texels = p.low && p.image && p.source < 0 && (!Bits(p.s.tex1, 5, 1) || (p.low == 3 && OnTexels(p, g_v[p.first])));
+        if (texels) {
             const float tw = float(1u << std::min(10u, Bits(p.s.tex0, 26, 4))), th = float(1u << std::min(10u, Bits(p.s.tex0, 30, 4)));
             for (uint32_t i = 0; i < p.n; ++i) {
                 PrimVertex& v = g_v[p.first + i];
@@ -776,7 +787,8 @@ bool BeginPrims(Stage& st, const Frame& f) {
         }
         Built b = {uint32_t(g_gpu.size()), {}, false};
         if (!p.copy) {
-            const GpuDraw g = Describe(st, p);
+            GpuDraw g = Describe(st, p);
+            if (texels) g.mode[0] &= ~32;       // nearest
             b.marked = Marked(p, g_v[p.first].rgba);
             if (b.marked) b.passes.Add({15, false, kMarked, Z, SC, ADD, 0});
             else b.passes = Split(p);
