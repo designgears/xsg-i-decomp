@@ -96,7 +96,7 @@ warnings and the side goals. The minimap shares a corner only if it is set to th
 
 ## Checked
 
-Played from the New Game screen to MOMO out of her cell on the Pleroma (point 107) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each
+Played from the New Game screen down the Monitoring Room's ladder on the Pleroma (point 109) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each
 leg checks the goal at its end. Right as they were: points 1, 10, 12, 13, 22, 35, 40, 41, 49, 50, 103, 104 and 106. Changed after the play:
 - 2 to 4 (the simulator's test fights) are one goal, "The combat test", from point 5.
 - 19 to 21: Shion first fetches the data from her room (the infirmary's door stays shut until then), talks to each of the six Realians, and on the way

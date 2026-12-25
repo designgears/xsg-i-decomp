@@ -80,13 +80,21 @@ def close_screens():
 def goto_trigger(k, scene_after=None, tries=6):
     st = state()
     here = (st["scene"], st["map"])
-    for _ in range(tries):   # battles on the way: fight, then walk on
+    walks = 0
+    for _ in range(tries + 10):   # battles on the way: fight, then walk on; a walk a fight ended is not a failed try
         t = nav.triggers(c)[k]
         nav.go_to(c, t["x"], t["z"], y=t["y"], tol=0.4,
                   stop=lambda s: s.get("mode") != 2 or (s["scene"], s["map"]) != here)
         s2 = auto(4000)
+        fought = s2.get("mode") == 5
         while s2.get("mode") == 5:   # a battle on the way: to its end
             s2 = auto(40000)
+        expect(not s2.get("fight_lost"), "the battle on the way won (the defeat screen is up)")
+        if fought:   # what stood in the way was often the enemy, gone now: the spots nav marked blocked are open again
+            nav.BLOCKED[:] = []
+        walks += not fought
+        if walks > tries:
+            break
         expect(s2.get("mode") != 0, "the battle on the way won (mode 0: game over)")
         if (s2["scene"], s2["map"]) != here:
             break
@@ -938,8 +946,8 @@ def d4_exit():
 
 def virgil():
     # D3's (cf0351) trigger 4 while flag 36 is unset: ev1280 (flags 36 and 3018; until 3018 Virgil sends Shion back
-    # at the line to the south), ev1310, the fight that follows (one-hit kills: lost every time without), and the
-    # events after it, which set the flags up to 49 and leave her in cf0324
+    # at the line to the south), ev1310, the fight that follows, and the events after it, which set the flags up to 49
+    # and leave her in cf0324
     goto_trigger(4)
     expect(flags.get(c, 36) and flags.get(c, 3018), "ev1280 (flags 36 and 3018)")
 
@@ -977,7 +985,17 @@ def into_facility():
 
 
 def to_the_cells():
-    # cf0820's trigger 2 to cf0830, its trigger 2 to the cell block, cf0840
+    # cf0820's trigger 2 to cf0830, its trigger 2 to the cell block, cf0840.  Into cf0820's hall by the middle of the
+    # corridor's end: along its south wall (z -5, where the path runs after a fight there) she sticks fast at the arch, x -1.1
+    for _ in range(8):
+        st, there = nav.go_to(c, -3.0, -3.4, y=0.0, tol=0.4, stop=lambda s: s.get("mode") != 2)
+        if there:
+            break
+        st = auto(4000)
+        while st.get("mode") == 5:
+            st = auto(40000)
+        expect(not st.get("fight_lost"), "the battle on the way won (the defeat screen is up)")
+    expect(there, "at the end of cf0820's corridor")
     goto_trigger(2, "cf0830")
     goto_trigger(2, "cf0840")
 
@@ -1036,6 +1054,37 @@ def momo_cell():
     auto(20000)
     expect(flags.get(c, 107), "ev2042, MOMO joins (flag 107)")
 
+
+
+def monitoring_room():
+    # with MOMO: cf0840's trigger 2 to the Monitoring Room, cf0851; over its kick 7 (the line at z -5.3, x 5.1 to 9.6,
+    # in front of the terminal): ev2043 (flag 108)
+    goto_trigger(2, "cf0851")
+    for _ in range(4):
+        st, there = nav.go_to(c, 7.3, -4.0, tol=0.4, stop=lambda s: s.get("mode") != 2)
+        if st and st.get("mode") != 2 or flags.get(c, 108):
+            break
+        auto(40000)
+    nav.go_to(c, 7.3, -6.5, tol=0.4, stop=lambda s: s.get("mode") != 2)
+    auto(40000)
+    say("  at", state(), "point", point())
+    expect(flags.get(c, 108), "ev2043 (flag 108)")
+
+
+def down_from_monitoring():
+    # the door to cf0851's ladder (x -3.5) is locked ("It won't open") until the terminal right of the screens (at
+    # x 10, z -3.5, facing -z) is operated, Yes; then the ladder (x -10, z 8.3, from the floor down to y -5): at its foot
+    # HashigoBottom, ev2050 (flag 109)
+    expect(nav.use_at(c, 10.0, -3.5, y=0.0, dirs=((0, -1),)), "the terminal (Operate terminal?)")
+    for _ in range(10):   # the question, then Yes (the first choice)
+        if not autoplay.windows(c):
+            break
+        c(op="press", buttons="CIRCLE", hold=2, gap=30)
+    st = nav.ladder(c, 0, down=True)
+    say("  off the ladder", st)
+    auto(40000)
+    say("  at", state(), "point", point())
+    expect(flags.get(c, 109), "ev2050 (flag 109)")
 
 def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
     """Fight the field enemies next door, then rest and save at home's save point; until every
@@ -1109,15 +1158,19 @@ LEGS = [
     # helped: the chasers' touch starts no fight, so tag_helped walks straight up the ramp
     ("soldier", [to_the_soldier, tag_helped], {"cheats": ["no_encounters"]}),
     ("d4_exit", [d4_exit], {"flags": {41: 1}}),
-    ("virgil", [virgil], {"scene": "cf0324", "flags": {36: 1, 3018: 1, 49: 1}, "goal": "Find a way off", "cheats": ["one_hit"]}),
+    # one_hit: the auto battle wins ev1310's fight, but leaves KOS-MOS at 1 HP, nobody with EP, no healing items, and the
+    # doors back (to a save point) shut; ev1390's fight, KOS-MOS's, is then lost.  Until the route buys Med Kits
+    ("virgil", [virgil], {"scene": "cf0324", "flags": {36: 1, 3018: 1, 49: 1}, "goal": "Find a way off",
+                          "cheats": ["one_hit"]}),
     ("way_off", [way_off], {"flags": {50: 1}, "cheats": ["one_hit"]}),
     ("elsa", [elsa_start], {"flags": {100: 1}}),
     ("pleroma", [pleroma_start], {"scene": "cf0810", "goal": "Into the facility"}),
-    ("facility", [into_facility], {"flags": {104: 1}, "cheats": ["no_encounters"]}),
-    ("cells", [to_the_cells], {"scene": "cf0840", "goal": "The 100-Series Realian", "cheats": ["no_encounters"]}),
-    ("first_cell", [first_cell], {"flags": {105: 1}, "cheats": ["no_encounters"]}),
-    # helped: Ziggy alone comes in at about a third of his HP and the script does not heal; he loses to the soldiers
-    ("momo", [master_key, momo_cell], {"flags": {107: 1}, "cheats": ["no_encounters"]}),
+    ("facility", [into_facility], {"flags": {104: 1}}),
+    ("cells", [to_the_cells], {"scene": "cf0840", "goal": "The 100-Series Realian"}),
+    ("first_cell", [first_cell], {"flags": {105: 1}}),
+    ("momo", [master_key, momo_cell], {"flags": {107: 1}}),
+    ("monitoring", [monitoring_room], {"scene": "cf0851", "flags": {108: 1}}),
+    ("ladder_down", [down_from_monitoring], {"flags": {109: 1}}),
 ]
 
 
@@ -1153,6 +1206,10 @@ def black(path):
     return max(ImageStat.Stat(Image.open(path).convert("L")).extrema[0][1:]) < 16
 
 
+# XSG_ROUTE_SIZE=3440x1440: the picture at that size (a look at the rooms at another shape), else the default 1920x1080
+SIZE = os.environ.get("XSG_ROUTE_SIZE")
+
+
 def start_leg(i):
     """The run of leg i, at the end of the leg before (its save loaded) or at the title."""
     from wingame import RUNS, WinGame
@@ -1170,7 +1227,7 @@ def start_leg(i):
     cheats = {k: "1" for k in LEGS[i][2].get("cheats", ())}   # help where a script cannot play it (written down in the leg)
     g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
                       game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1"},
-                      debug={"fast_until": "99999999"}, **({"cheat": cheats} if cheats else {}))
+                      debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {})}, **({"cheat": cheats} if cheats else {}))
     if src:
         from playthrough import file_id
         boot(g)

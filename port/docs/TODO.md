@@ -171,6 +171,18 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
 - Test fights `battle_boss` and `battle_fx` (fightshots) with `game.auto_battle = 1`: the game ends with signal 11 in `auto_fight.c` (a null read at 0x10
   under `calcUPGet`); they run with it off (2026-12-25).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
+- New engine, widescreen: the scene's last column beside 4:3 is not drawn where the room has nothing there: it keeps
+  older pixels (grey 17 to 27 in cf0840) and ev2042's alarm, drawn over it each picture, adds up to full red (255) there: a thin red line
+  at the right edge, rows 0 to 475 at 1920 x 1080 (x 1919), at the room's right edge at 3440 x 1440 (x 3001). It is in the wider scene: not
+  in the 4:3 frame, and the last scaling only spreads it (one scene pixel over 1.2 to 1.6 of the window's with `resolution = exact`).
+  Not the films' column (those pictures are drawn narrow now). Save: `.work/route/momo.xsgsave`; pictures
+  `.work/shots/log/edge_1920.png`, `edge_3440.png` (`.work/tools/log/edge.py` reads the columns). The same room at 21:9 is drawn about
+  16:9 wide between black bars (x 437 to 3001 of 3440), and so are cf0851 and cf0860 (`.work/shots/log/wide/`), the minimap in the
+  right bar; not looked into whether that is meant.
+- A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
+  pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
+- `display.ui = original`: a save made at a save point in the test room (`debug.room = save`) shows a black picture in the PS2 file list.
+  `.work/shots/log/orig_load/sheet_p.png`; card `.work/tools/log/mc_orig`.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
@@ -184,21 +196,23 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
 `python3 port/tools/agent/route.py --from simulator` plays it leg by leg on Linux, headless, new engine, modern interface; every leg is under
 120 s and leaves its save in `.work/route/`. Played and checked (scene, flags, the Log's goal, no crash, no black picture, no errors in the log)
 from the New Game screen through the simulator, Mission 2 and 3 on the Woglinde, the Elsa's rescue ("Rescue, Elsa", the story's own save
-screens at both parts' ends) and the Pleroma to MOMO out of her cell (ev2042, point 107, leg `momo`, cf0840).
+screens at both parts' ends) and the Pleroma from MOMO's cell (ev2042, point 107) through the Monitoring Room (ev2043) and down its
+ladder (ev2050, point 109, leg `ladder_down`, cf0860).
 Not really played, helped:
 - `soldier` (the chase in the A.G.W.S. hangar): `cheat.no_encounters`, walked straight past the chasers (`tag_helped`), not dodged. The
   other D4 legs (`crane`, `vaporizer`, `fences`, `d4_exit`) play without it. A Gnosis that catches Shion is a fight she cannot win: a
   defeat, as on the PS2 (the frozen original build and `display.ui = original` the same; at 60 fps too). The defeat screen offers Load
   game and Quit to title; its first choice, Retry, brings the same fight back, which autoplay used to take for ever. It now stops at a
   lost fight (`pm_fight.c xsg_fights_lost`) and the leg fails.
-- `virgil` (cf0351, ev1280, ev1310's fight) and `way_off` (ev1390's fight, cf9005): `cheat.one_hit`. Not our fault: from the same save
-  the frozen original build loses ev1310's fight too, with the same party (Shion 134, Virgil 186, KOS-MOS 300 HP) and the same blows
-  (Shion's first hit taken 32 against 33; `.work/shots/log/catch/virgil_ours_battle.log`, `virgil_orig_battle.log`). The script plays
-  it badly: no items, no boost, rarely a heal, at level 4 to 5 with the encounters before skipped.
-- The Pleroma (`facility` to `momo`): `no_encounters`. Ziggy alone comes into the cell block at about a third of his HP and the script
-  does not heal: he loses to the soldiers (tried in `momo` without it). The rest is played: the crane's switch, then down the ladder
-  (`nav.ladder`), the master key from the Monitoring Room's box (cf0850), MOMO's door.
-Next: cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
+- `virgil` (cf0351, ev1280, ev1310's fight) and `way_off` (ev1390's fight, cf9005): `cheat.one_hit`. With the auto battle (below)
+  `virgil` wins ev1310's fight without it, but leaves KOS-MOS at 1 of 186 HP, nobody with EP and no healing items; the doors back to a
+  save point (cf0324's triggers 3 and 5) are shut, and ev1390's fight is then lost even with one-hit kills. The script buys nothing:
+  Med Kits from the Woglinde's shops would carry it.
+Since 2026-12-25 the script lets the party fight with the game's auto battle (`[game] auto_battle`, L3; `battle.py`) and uses the
+menu's Heal (Med Kits) after each fight (`autoplay.py`); with that the Pleroma (`facility` to `momo`) plays without cheats: Ziggy alone
+wins the soldiers' fights, the crane's switch, down the ladder (`nav.ladder`), the master key from the Monitoring Room's box (cf0850),
+MOMO's door, the Monitoring Room's terminal. Outside a fight it also casts the Ethers that heal while there is EP (`fieldheal.py`).
+Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
 
 ## Never tested
 
