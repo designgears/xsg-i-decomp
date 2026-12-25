@@ -670,6 +670,12 @@ void AreaRoomCard(const R& box) {
         PopClip();
         return;
     }
+    // the lines a list of names may take: three, fewer where the first way out would be pushed off the card, none when not
+    // even one fits; `rows`: the rows of 40 still to come before what stands in it and the ways
+    auto name_lines = [&](int rows) {
+        const float below = rows * 40 + (stands ? 44 : 0) + (ways ? 40 + 64 - 18 : 0) + 6;
+        return std::clamp(int((d.b() - below - y) / LineH(kLabel)), 0, 3);   // y moves by the lines and 6 (in `below`)
+    };
     auto row = [&](const char* label, int n, ImU32 col) {
         Text(kRow, d.x, y, c::kText2, label);
         Num(kNum, d.r(), y, col, n);
@@ -688,7 +694,8 @@ void AreaRoomCard(const R& box) {
             for (int i = 0; i < std::min(g_area.finds, int32_t(AREA_FINDS)); ++i)
                 if (g_area.find[i].room == g_cam.sel && named++ < 6) t += (t.empty() ? "" : ", ") + std::string(g_area.find[i].name);
             if (named > 6) t += ", and " + std::to_string(named - 6) + " more";
-            if (!t.empty()) y += Para(kLabel, d.x, y - 14, d.w, mapc::kFind, t.c_str(), 3) + 6;
+            if (!t.empty()) y += Para(kLabel, d.x, y - 14, d.w, mapc::kFind, t.c_str(),
+                               std::max(1, name_lines((r.lost > 0) + (r.segment > 0) + DecoderShown(r)))) + 6;   // always a line: what is left matters more than a way
         }
         if (r.lost) row("Lost for good", r.lost, c::kDown);
     }
@@ -716,17 +723,18 @@ void AreaRoomCard(const R& box) {
         Text(kRow, d.x, y, c::kText2, "Shop sells");
         Text(kRow, d.r(), y, c::kText, s.things < 0 ? "Nothing for now" : t, kRt);
         y += 40;
-        // as many names as three lines hold, the rest counted
+        // as many names as the lines hold, the rest counted; none where they would push the ways out off (the count is above)
+        const int lines = name_lines(0);
         std::vector<std::string> names;
         for (const char *p = s.names, *e; (e = std::strchr(p, '\n')) != nullptr; p = e + 1) names.emplace_back(p, e);
         std::string line;
-        for (size_t k = names.size(); k > 0 && line.empty(); --k) {
+        for (size_t k = lines ? names.size() : 0; k > 0 && line.empty(); --k) {
             std::string u;
             for (size_t j = 0; j < k; ++j) u += (j ? ", " : "") + names[j];
             if (int(k) < s.things) u += ", and " + std::to_string(s.things - int(k)) + " more";
-            if (k == 1 || Para(kLabel, d.x, 0, d.w, 0, u.c_str(), 99, false) <= LineH(kLabel) * 3.5f) line = u;
+            if (k == 1 || Para(kLabel, d.x, 0, d.w, 0, u.c_str(), 99, false) <= LineH(kLabel) * (lines + 0.5f)) line = u;
         }
-        if (!line.empty()) y += Para(kLabel, d.x, y - 14, d.w, c::kText, line.c_str(), 3) + 6;
+        if (!line.empty()) y += Para(kLabel, d.x, y - 14, d.w, c::kText, line.c_str(), lines) + 6;
     }
     if (stands) {      // what stands in it
         float cx = d.x;
@@ -738,9 +746,9 @@ void AreaRoomCard(const R& box) {
         }
         y += 44;
     }
-    // the count of the ways that do not fit sits on the heading's line, so it takes no row from them
+    // the count of the ways that do not fit sits on the heading's line, so it takes no row from them; no heading over none
     const int fit = std::max(0, int((d.b() - y - 40 + 18) / 64)), shown = std::min(ways, fit), more = ways - shown;
-    if (ways) {
+    if (shown) {
         Text(kLabel, d.x, y, c::kText3, "Ways out");
         if (more) {
             char t[32];
