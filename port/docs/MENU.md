@@ -964,14 +964,25 @@ saw. The game finishes a save being written, writes a report as for a crash (`xs
 line says "the game stopped ...: " and the words), prints the words and the report's path to stderr when the log is a
 file, then shows them in the system's message box: it starts xsg-gpu as `xsg-gpu --message TITLE TEXT`
 (`gpu/message.cpp`), which shows SDL's box without a window, Vulkan or the shared memory (Windows' MessageBox; on
-Linux X11's, or Wayland's through zenity), and waits until the player closes it. The text is broken into lines of
-about 80 letters (SDL's X11 box breaks none). When xsg-gpu itself is what is missing, or no box can be shown, the
-stderr text and the log are all there is. Headless runs get no box. An xsg-gpu that ends with status 0 (its window
+Linux X11's, or Wayland's through zenity), and waits until the player closes it. Its sentences are broken into lines
+of about 80 letters (SDL's X11 box breaks none); the report's path stays whole on its own line, spaces and all.
+When xsg-gpu itself is what is missing, or it could not show one, the game shows the words itself: on Windows in MessageBox (the 32-bit game directly, the 64-bit one through its host,
+`x32h_message_box`); on Linux through the first of `kdialog`, `zenity` and `notify-send` found in PATH, started without
+a shell (a dialog closed by its X counts as seen: kdialog ends with 2, zenity with 1; a notification does not wait).
+With none of them, the stderr text and the log are all there is (`[gpu] the message box: shown by ...` or `could not
+be shown`). Headless runs get no box. An xsg-gpu that ends with status 0 (its window
 closed) ends the game quietly as before.
 
 **Trying it** (Linux, 2026-12-25): `VK_DRIVER_FILES=/nonexistent.json` (no card), `[debug] gpu_bin = /nonexistent`
 (missing), and a `gpu_bin` script that runs the real xsg-gpu once with `[debug] gpu_crash = 400` and crashes every
-later start (restarts used up): each gave the words, the report and, windowed in a KWin, the box.
+later start (restarts used up): each gave the words, the report and, windowed in a KWin, the box. xsg-gpu missing,
+windowed (2026-12-25): kdialog's box, closed by its X (`shown by kdialog`); with no helper in PATH, `could not be
+shown`; headless, none started.
+On Windows 11 (2026-12-25), xsg-gpu missing, for a home folder named in Chinese letters and accents: `xsg.exe`
+and `xsg32.exe` each showed MessageBox with the words and the report's whole path (read through the window's text
+on a locked screen, then closed), exit code 1. No Vulkan (a `vulkan-1.dll` that is no library beside xsg-gpu: the
+loader ignores `VK_DRIVER_FILES` in an elevated process): SDL's box from `xsg-gpu --message`, the sentences wrapped and
+the path whole (`shown, closed`).
 
 **Trying it:** `[debug] game_crash = V` faults the game in its loop at vblank V (`[fatal] debug.game_crash` in the log
 just before), e.g. 1900 in the test room `field`, after its autosave.

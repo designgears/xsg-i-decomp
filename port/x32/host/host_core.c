@@ -271,6 +271,7 @@ void host_discard(uint32_t off, uint32_t len)
 void x32h_exit(int code) { exit(code); }
 void x32h_abort(void) { abort(); }
 int x32h_getpid(void) { return getpid(); }
+int x32h_message_box(x32p title, x32p text) { (void)title, (void)text; return -1; }
 
 static int sig_native(int s)
 {

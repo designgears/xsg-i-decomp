@@ -3,13 +3,17 @@
  * cannot do it, an xsg-gpu that crashed as often as the game starts new ones, one that ended with an error.  No window of
  * ours is left to say so, and a game started from the desktop has no console: the player gets the words in the system's
  * message box, which xsg-gpu shows without its renderer (xsg-gpu --message, port/gpu/message.cpp), with the path of a
- * report like a crash's (crash.c).  The same words go to stderr and the log.  Headless runs (tests) get no box.
+ * report like a crash's (crash.c).  When xsg-gpu is itself what is missing, the game shows them as it can: Windows' own
+ * box, or on Linux one of the desktop's programs for it.  The same words go to stderr and the log.  Headless runs
+ * (tests) get no box.
  */
 #include "gpu_stop.h"
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #include "crash.h"
 #include "xsg_settings.h"
@@ -19,10 +23,14 @@
 #else
 #include <spawn.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #endif
 
 extern "C" {
 #include "xsg_rt.h"
+#ifdef X32_WORLD
+#include "../x32/host/x32abi.h"
+#endif
 }
 
 #ifndef _WIN32
@@ -90,16 +98,60 @@ bool Box(const std::string& bin, const std::string& text) {
     CloseHandle(pi.hProcess);
     return code == 0;
 }
+
+/* The box without xsg-gpu: Windows' own; the name of what showed it, or null */
+const char* OwnBox(const std::string& text) {
+    return MessageBoxW(nullptr, Wide(text).c_str(), Wide(kTitle).c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND) ? "Windows"
+                                                                                                                 : nullptr;
+}
 #else
-bool Box(const std::string& bin, const std::string& text) {
-    std::string a0 = bin, a1 = "--message", a2 = kTitle, a3 = text;
-    char* argv[] = {a0.data(), a1.data(), a2.data(), a3.data(), nullptr};
+/* a[0] the program's path, without a shell; its exit status, -1 when it did not start or did not end by itself */
+int Run(std::vector<std::string> a) {
+    std::vector<char*> argv;
+    for (std::string& s : a) argv.push_back(s.data());
+    argv.push_back(nullptr);
     pid_t pid;
-    if (posix_spawn(&pid, bin.c_str(), nullptr, nullptr, argv, environ) != 0) return false;
+    if (posix_spawn(&pid, a[0].c_str(), nullptr, nullptr, argv.data(), environ) != 0) return -1;
     int status = 0;
     pid_t r;
     while ((r = waitpid(pid, &status, 0)) < 0 && errno == EINTR) {}   // until the player closes it: the game ends after
-    return r == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return r == pid && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+bool Box(const std::string& bin, const std::string& text) { return Run({bin, "--message", kTitle, text}) == 0; }
+
+/* A program in PATH, as a shell would find it ("": none) */
+std::string InPath(const char* name) {
+    const char* p = std::getenv("PATH");
+    for (std::string rest = p ? p : ""; !rest.empty();) {
+        const size_t colon = rest.find(':');
+        std::string dir = rest.substr(0, colon);
+        rest = colon == std::string::npos ? "" : rest.substr(colon + 1);
+        if (!dir.empty() && access((dir += '/' + std::string(name)).c_str(), X_OK) == 0) return dir;
+    }
+    return "";
+}
+
+/* The box without xsg-gpu: the 64-bit game's Windows host has the system's own; on Linux the first of KDE's, GNOME's
+ * dialog programs there, else a desktop notification (which does not wait); the name of what showed it, or null */
+const char* OwnBox(const std::string& text) {
+#ifdef X32_WORLD
+    if (const int r = x32h_message_box(const_cast<char*>(kTitle), const_cast<char*>(text.c_str())); r >= 0) return r ? "Windows" : nullptr;
+#endif
+    static const char* const kNames[] = {"kdialog", "zenity", "notify-send"};
+    static const int kSeen[] = {2, 1, 0};   // the highest status that still means shown: closed by its X (kdialog 2, zenity 1)
+    const std::vector<std::string> args[] = {
+        {"--title", kTitle, "--error", text},
+        {"--error", "--no-markup", "--title", kTitle, "--text", text},   // (its text is Pango markup otherwise)
+        {"--urgency=critical", "--app-name", kTitle, kTitle, text},
+    };
+    for (int i = 0; i < 3; ++i) {
+        std::vector<std::string> a = {InPath(kNames[i])};
+        if (a[0].empty()) continue;
+        a.insert(a.end(), args[i].begin(), args[i].end());
+        if (const int r = Run(std::move(a)); r >= 0 && r <= kSeen[i]) return kNames[i];
+    }
+    return nullptr;
 }
 #endif
 
@@ -107,13 +159,19 @@ bool Box(const std::string& bin, const std::string& text) {
 
 void Tell(const char* why, const std::string& bin) {
     const char* report = xsg_crash_stop(why);   // (its head goes to the log: "[fatal] the game stopped ...")
-    std::string text = std::string(why) + "\n\n";
-    text += report ? std::string("A report was written:\n") + report +
-                         "\n\nTo tell the developers about this, send this file with a few words on what you did."
-                   : std::string("No report could be written; the log has what happened.");
+    const std::string where = report ? std::string("A report was written:\n") + report
+                                     : "No report could be written; the log has what happened.";
+    const std::string send = report ? "To tell the developers about this, send this file with a few words on what you did." : "";
+    const std::string text = std::string(why) + "\n\n" + where + (report ? "\n\n" + send : "");
     if (xsg_log_fp != stderr) std::fprintf(stderr, "%s stopped.\n%s\n", kTitle, text.c_str());
     if (xsg_cfg_on("debug.headless")) return;
-    xsg_logf("[gpu] the message box: %s\n", Box(bin, Wrap(text)) ? "shown, closed" : "could not be shown");
+    // (the sentences only: a path may have spaces, and broken there it is no longer one)
+    if (Box(bin, Wrap(why) + "\n\n" + where + (report ? "\n\n" + Wrap(send) : ""))) {
+        xsg_logf("[gpu] the message box: shown, closed\n");
+        return;
+    }
+    const char* own = OwnBox(text);   // (xsg-gpu missing, or it could not show one; these wrap the lines themselves)
+    xsg_logf("[gpu] the message box: %s%s\n", own ? "shown by " : "could not be shown", own ? own : "");
 }
 
 }  // namespace xsggpu

@@ -71,6 +71,10 @@ void x32h_backtrace_fd(int fd);          /* the native stack, with names, to fd 
 int x32h_crash_text(x32p buf, uint32_t size);
 void x32h_build_id(x32p buf, uint32_t size);
 void x32h_system_name(x32p buf, uint32_t size);
+/* The system's own message box (UTF-8), until the player closes it: the game's last words when the renderer, which
+ * shows them otherwise, is what is missing (port/runtime/gpu_stop.cpp).  1 shown, 0 not; -1: this host has none (the
+ * runtime looks for one of the desktop's own programs). */
+int x32h_message_box(x32p title, x32p text);
 int x32h_raise(int sig);
 unsigned x32h_alarm(unsigned seconds);
 /* [debug] prof (port/runtime/prof.c): the calling thread's native pc and stack, hz times a second, from

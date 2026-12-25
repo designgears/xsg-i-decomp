@@ -205,6 +205,14 @@ int x32h_raise(int sig)
 void x32h_exit(int code) { exit(code); }
 int x32h_getpid(void) { return (int)GetCurrentProcessId(); }
 
+int x32h_message_box(x32p title, x32p text)
+{
+    wchar_t *t = hw_wide(S(title)), *m = hw_wide(S(text));
+    const int r = t && m && MessageBoxW(NULL, m, t, MB_OK | MB_ICONERROR | MB_SETFOREGROUND) != 0;
+    free(t), free(m);
+    return r;
+}
+
 /* the console's events: Ctrl+C and Ctrl+Break as SIGINT, its window closing as SIGHUP, the
  * user logging off or Windows shutting down as SIGTERM.  The handler runs on a thread Windows
  * starts for it; for the last three Windows ends the process when it returns (or after 5 s), so

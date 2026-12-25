@@ -593,10 +593,12 @@ in it and its line asks to go down again). No fault of the game on the way.
   stops at "physical device has no primary node": it wants the iGPU's card node too, which the desktop's KWin uses, so
   it was not passed in. A Deck or a machine without a desktop session is needed.
 - The message box when the renderer cannot start or come back (MENU.md, When the game stops): seen on Linux in a hidden
-  KWin through Xwayland (SDL's X11 box) only. Not seen on Windows (MessageBox: the test PC is used only while locked,
-  and a box there would wait on its desktop), on a Wayland session without Xwayland (SDL then needs zenity), in
-  gamescope, or on a Mac. The no-Vulkan case was made with `VK_DRIVER_FILES` pointing nowhere, not on a PC without a
-  driver or with too old a card.
+  KWin through Xwayland (SDL's X11 box, and kdialog's when xsg-gpu is missing), and on Windows 11 on a locked screen,
+  read through the window's text (MessageBox from `xsg.exe` and `xsg32.exe`). Not seen: zenity and notify-send as the
+  game's own box (zenity is not on cachy; a notification would reach the desktop), a Wayland session without Xwayland
+  (SDL then needs zenity), gamescope, a Mac. The no-Vulkan case was made with `VK_DRIVER_FILES` pointing nowhere on
+  Linux and with a `vulkan-1.dll` that is no library beside xsg-gpu on Windows, not on a PC without a driver or with
+  too old a card.
 
 ## Features
 
