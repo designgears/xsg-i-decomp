@@ -86,7 +86,9 @@ Entries in `[gamepad]` and `[keyboard]` win over all of this.
 
 Esc, F1, Tab, F5, F9, F10, F11 and F12 are the port's own keys (MENU.md).
 
-**Prompts** follow the device used last and the bindings (`xsginput::UsingPad`, `KeyFor`, `PadButtonFor`).
+**Prompts** follow the device used last and the bindings (`xsginput::UsingPad`, `KeyFor`, `PadButtonFor`). A key, a click
+or the mouse moved (menu.cpp `Event`) ends the pad's prompts at once; the camp menu's tabs keep the room of a pad's
+shoulder picture, so they don't move when the device changes.
 
 **Vibration.** The game's `scePadSetActDirect` writes the motors to `GpuPad.rumble`; xsg-gpu passes them to
 `SDL_RumbleGamepad` on the pad in use, scaled by `[gamepad] rumble`, the large motor also by `rumble_heavy` and the

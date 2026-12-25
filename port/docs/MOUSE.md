@@ -99,10 +99,13 @@ The game's own field camera is the map's and takes no input; only the third-pers
   through `MAP_drawUnitAt`, so no id) is matched by the screen rectangle around its eight corners: the near,
   top-down cameras of some rooms put the pointer above its column.
 - What the pointer says: over a door the hand gets a small "Open" tag, over a terminal, desk or switch "Use"
-  (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline. Greyed battle commands and Ethers / items say why
+  (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline; at the screen's right or bottom edge the tag goes to
+  the hand's other side. Greyed battle commands and Ethers / items say why
   beside the row (hud.c `menu_off`, `why_off`: "Sealed", "No items", "1 EP short", "No one to use it on"...). With the
   mouse in use the tab bars' side keys (Q / E, Z / Shift) are not drawn (their room is kept, nothing moves), the skip
   prompt shows the left button, Auto battle is a word to click, and New Game's Controls box names the mouse's buttons.
+  The fight's move cards keep their key caps: with the names hidden a card is only its cap, and the Tech Attacks
+  list names its combos by the same caps.
   A click on a message box turns it even where a click elsewhere picks (a fight's targets).
 - The pause card and fast-forward have no mouse button (all five are the game's): Esc and Tab. In the field the
   middle click's menu has System (settings, saves, quitting). A headless run's "Open folder" shows the path instead

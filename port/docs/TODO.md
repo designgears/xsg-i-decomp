@@ -275,6 +275,21 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
     (now a click turns them) only; the skip prompt, Auto battle and New Game's controls named keys (now the mouse's).
     Open: the pause card and fast-forward have no mouse way (Esc, Tab; a paused cutscene goes on only with START);
     the battle move cards still show key caps beside the clickable rows; doors and terminals still get no outline.
+  - Looked at since (2026-12-26, `hours6`): the move cards keep their key caps with the mouse: with the names hidden a card is only its cap,
+    and the Tech Attacks list names its combos by the same caps. The "Open" tag reads well at 1280x800 and 3440x1440; at the screen's right
+    or bottom edge it goes to the hand's other side (not seen: no door came near an edge, at 21:9 the field is pillarboxed).
+- The same stretch (New Game to the first save, a load, quit to title) by the pad alone and by the keyboard alone (2026-12-26, headless,
+  SDL's virtual pad, `.work/tools/hours/solo.py`): nothing needed another device; the pad has no fast-forward unless one is bound
+  (Settings, Controls). Devices changed in the middle (pad, mouse, keyboard; `solo.py`, `mix_fight.py`) in the field, the camp menu, a fight
+  and a talk: every press did one step, none twice, and the prompts followed at once, but a mouse moved after the pad kept the pad's
+  prompts in the HUD until a click (fixed: a motion counts, menu.cpp `Event`) and the camp menu's tabs moved 3 px between the pad's
+  shoulder and the Q cap (fixed, pcui.cpp `Header`). That the pointer goes at a pad press is in the code (menu.cpp `PadFrame`), not seen:
+  the pictures leave the pointer out. In the harness the first test key after a load sometimes reaches the game a frame late; not seen
+  with a real keyboard.
+- `display.ui = original` (2026-12-26, `.work/tools/hours/classic_card.py`): a save at the test room's save point onto an empty memory card
+  ("Save complete!", the folder and its three files written) and its load from the title ("Load complete!", back in cf1210) work. The
+  list takes no press while it reads the card, and Up from No. 01 goes to a "No. 99 NOT USABLE" row, whose save fails (drawn by the game's
+  own code; not compared with a PS2).
 
 ## The first hour, as a new player sees it (2026-12-25)
 

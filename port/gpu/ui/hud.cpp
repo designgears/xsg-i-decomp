@@ -416,10 +416,12 @@ void UseTag() {
     in = ui.motion ? std::clamp(in + (use ? 8.0f : -10.0f) * ui.dt, 0.0f, 1.0f) : use ? 1.0f : 0.0f;
     if (!last || in <= 0) return;
     const char* word = last == 1 ? "Open" : "Use";
-    const float w = TextW(kLabel, word) + 26, x = at.x / ui.s + 22, y = at.y / ui.s + 30;
+    const float w = TextW(kLabel, word) + 26, h = std::max(30.0f, LineH(kLabel) + 6), px = at.x / ui.s, py = at.y / ui.s;
+    // below and right of the hand; at the screen's right or bottom edge on its other side, never under it
+    const float x = px + 22 + w > ui.W - 8 ? px - 12 - w : px + 22, y = py + 30 + h > ui.H - 8 ? py - 12 - h : py + 30;
     const float keep = ui.a;
     ui.a *= in;
-    const R r{std::min(x, ui.W - w - 8), std::min(y, ui.H - 40.0f), w, 30};
+    const R r{std::max(8.0f, x), std::max(8.0f, y), w, h};
     Round(r, IM_COL32(8, 13, 24, 214), 8);
     Fill({r.x, r.y + 7, 3, r.h - 14}, c::kGold);
     Text(kLabel, r.x + 14, r.cy(), c::kText, word);
