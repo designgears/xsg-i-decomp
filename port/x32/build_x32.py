@@ -51,7 +51,10 @@ DROP_ARG = {"-MT", "-MF", "-o"}
 # what clang needs in addition to compile what GCC accepts
 CLANG_C = ["-gline-tables-only", "-Wno-error", "-w", "-Wno-implicit-function-declaration", "-Wno-int-conversion",
            "-Wno-incompatible-pointer-types", "-Wno-incompatible-function-pointer-types",
-           "-Wno-return-type", "-Wno-implicit-int", "-Wno-unknown-warning-option"]
+           "-Wno-return-type", "-Wno-implicit-int", "-Wno-unknown-warning-option",
+           # __FILE__ (assert's messages) relative to the checkout: the 32-bit build gets it relative to its build
+           # folder from Ninja, so neither program carries the build machine's paths (XSG_PACKAGED, PACKAGING.md)
+           "-fmacro-prefix-map=" + ROOT + "/="]
 CLANG_CXX = ["-fno-exceptions", "-fno-threadsafe-statics", "-fno-rtti"]
 
 
