@@ -79,6 +79,17 @@ Great Joe that cut a run's items from 51 to 29, without a win.
 The items page's Heal casts the healing Ethers first (Pleroma save: 4 x Life Shot, no item, EP 15 to 7; its plan changes nothing).
 The route's Med Kits had run out through that page, which used items only.
 
+cf1450's group (two GUNO005 of 800 HP at about 300 a blow, 440 after their Phys Atk Up, and a GUNO007 that casts a bad
+status), walked into from the route's save `hunt_bridge` (Shion 12, chaos 14, Ziggy 13; `.work/tools/hunt/fight_bench.py`,
+the first try of each run counted): 3 won of 6 before the heals were cut down to those that save, 4 of 10 after it, 7 of
+10 with KOS-MOS in Shion's place (Shion's 362 HP fall to two blows). The turns of a fight to its end or first loss went
+from 7.7 attacks, 4.0 heals and 2.0 items to 6.1, 2.9 and 1.7, and a run of seven heals in a row is gone. Boosts are
+spent (0 to 3 a fight), most of them on a member who can save an ally. The weakness that chaos's second attack hits is
+learned from the hit; nobody casts Analyze. cf0740's boss from w1-log's `elsa_train3`: lost twice before (at 7750 and
+10635 vblanks), then lost at 22935 with the boss at 715 of 1800 and won in 135 s; it heals itself (about 540) when low,
+from 311 and 358, which a party that saved its Boosts and AP for the end would beat sooner. The soldiers on the station
+platform (route_middle.py's `m_dock`) are still won.
+
 The Pleroma with the auto log (route.py's leg `ledge`, cf0860's three fights, MOMO and Ziggy): MOMO healed herself with Life
 Shot at 93, 81 and 63 of 147 HP (63, 55 and 43 %); nobody was healed near full HP, and Ziggy
 not at all. (`.work/tools/play/route_autolog.py`: a route leg with `debug.auto_log`, in a route folder of its own.)

@@ -9,21 +9,24 @@
  * member's button (battleCtrlBoostPl).  It knows only what a player sees: the party's numbers, the enemies' HP bars, the
  * blows dealt so far, and an enemy's weaknesses once a hit has shown one or Analyze has put it in the U.M.N. database.
  * Each turn:
- *   - an ally in danger (under a third of its HP, or under three quarters with the enemies' usual blows enough to fell
- *     it) is healed, the lowest share of HP first, with the smallest Ether or item that lifts it above the blows to
- *     come before its next turn, else above the next one.  With none to save, a fallen ally is revived.  Not when the
- *     party ends the fight within this round.  An enemy that raises its attack counts double until it strikes.  Items:
- *     [game] auto_battle_items, those the shops sell or all;
+ *   - an ally in danger (the two hardest of the enemies' blows may fell it before its next turn) is healed, the lowest
+ *     share of HP first, with the smallest Ether or item that lifts it above the blows to come before its next turn,
+ *     else above the next one, if that takes one blow more to fell it.  With none to save, a fallen ally is revived.
+ *     Not when the party ends the fight within this round, and not by the whole party in a row: one member a round
+ *     at least attacks.  An enemy that raises its attack counts double until it strikes.  Items: [game]
+ *     auto_battle_items, those the shops sell or all;
  *   - a member boards its A.G.W.S. when on foot the enemies would take it many turns and the machine can take a blow,
  *     and leaves it again for good when it does far less there or is about to fall;
  *   - one whose attacks reach no enemy from where it stands moves to a place from which they do;
  *   - in a long fight, an Ether that sets a status the enemy with the most HP, or an ally, has not yet (support);
- *   - otherwise the enemy that falls soonest is chosen; an attack Ether that does a quarter more than the turn's buttons
- *     is cast on it (one that would do twice as much but wants more EP: an Ether Pack first), else the buttons that
- *     take the most off it within the turn's AP are pressed,
- *     no more than it has left: what each attack does is reckoned from the game's own data and formula (calc.c calcDmg,
- *     calcHitRate, calcCrit, calcSpec: weapon, power, defence, the chance to miss or graze, a known weakness's critical
- *     hit, resistance), on the average of the dice;
+ *   - otherwise the enemy that falls soonest is chosen: one that falls to this turn, else the one that takes the fewest
+ *     turns, a hurt one before a fresh one, a helper (it raised another enemy's HP or status) before others, and
+ *     not one the party's last attacks have not hurt while others stand; an attack Ether that does a quarter more
+ *     than the turn's buttons is cast on it (one that would do twice as much but wants more EP: an Ether Pack first),
+ *     else the buttons that take the most off it within the turn's AP are pressed, no more than it has left: what
+ *     each attack does is reckoned from the game's own data and formula (calc.c calcDmg, calcHitRate, calcCrit,
+ *     calcSpec: weapon, power, defence, the chance to miss or graze, a known weakness's critical hit, resistance), on
+ *     the average of the dice;
  *   - with nothing to do, the turn ends, and its AP stays for the next one.
  * A Boost in stock is used as soon as the game takes one: the member acts after the one acting now and keeps its own place
  * in the round (actStockPick; only the fallen leave it, actStockRemove), so it is a turn more.  It goes to a member who
@@ -134,8 +137,10 @@ enum { ICON_SQUARE = 1, ICON_TRIANGLE = 2, ICON_CROSS = 3, ICON_CIRCLE = 4 };
 
 #define CALM 12                         /* vblanks with nothing under way before the next button */
 #define LOW_HP 33                       /* percent: an ally this low is healed first */
-#define SAFE_HP 75                      /* percent: an ally this high is not healed for what may come */
 #define TURN_AP 4                       /* calc.c calcTurnStart */
+#define PROOF 3                         /* the party's attacks in a row that take no HP off an enemy: it cannot be hurt now */
+#define FELLS 2000000                   /* falls(): the enemy falls to this turn (and more for a stronger one) */
+#define HELPER 2500                     /* a helper is aimed at before an enemy that falls up to 2.5 turns sooner */
 #define LONG_FIGHT 12                   /* turns: a member this slow on foot against the enemies standing boards */
 #define ITM_TARGETS 0x08                /* an item's targets (dataItmGet: calcItmEnableChk) */
 #define ITM_DOES 0x0c                   /* what it does (calcUseItem): */
@@ -157,8 +162,15 @@ typedef struct {                        /* an enemy, as its actions end */
     int quiet;                          /* its last action took no HP off anybody: it charged, or set a status */
     int strong;                         /* its attack raised (attack_up) when first seen */
     unsigned long long now, bad;        /* its good and bad statuses (stats_of), for the log */
+    int helps;                          /* one of its actions raised another enemy's status or HP (helper) */
+    int proof;                          /* the party's attacks on it in a row that took no HP off it */
+    int hp0;                            /* ... its HP, and */
+    unsigned long long good0;           /* ... its good statuses, as the action under way began */
 } Foe;
 static Foe foe[FOES];
+static ObjectTask *struck;              /* the enemy the member acting now attacks (its buttons or an attack Ether) */
+static int foes_standing;               /* how many stood at the last look: one fewer, and the proof is tried again */
+static int heals_row;                   /* the party's turns in a row spent on a heal or a revive */
 static ObjectTask *watched[4];          /* the party, and its HP at the last look */
 static int watched_hp[4];
 static unsigned short boost_keys;       /* R1 and the member's button, for the vblank the Boost is pressed in */
@@ -225,6 +237,8 @@ static unsigned long long stats_of(ObjectTask *u, int good)
    Atk).  Not any good status: Mintia's ST Lock only keeps statuses off her. */
 static int attack_up(ObjectTask *u) { return calcStatGetNorm(u, 2, 0x1000 | 0x400) || calcStatGetNorm(u, 3, 0x20); }
 
+static unsigned known_weak(ObjectTask *t);
+
 /* The record of an enemy: with `add`, a new one the first time (0 when they are all taken).  (Without, for one whose
    action has ended: it may be gone.) */
 static Foe *foe_of(ObjectTask *u, int add)
@@ -238,6 +252,10 @@ static Foe *foe_of(ObjectTask *u, int add)
             foe[i].strong = attack_up(u);
             foe[i].now = stats_of(u, 1);
             foe[i].bad = stats_of(u, 0);
+            if (xsg_cfg_on("debug.auto_log"))   /* (not what the player knows: for reading the log) */
+                xsg_logf("[auto %u] foe unit %d hp %d weak %x guard %x known %x\n", xsg_frame,
+                         s16at(calcUPGet(u), UP_CHARA), s16at(calcUPGet(u), UP_HP_MAX), u16at(calcUPGet(u), UP_WEAK),
+                         u16at(calcUPGet(u), UP_GUARD), known_weak(u));
             return &foe[i];
         }
     return 0;
@@ -357,6 +375,9 @@ static void update(void)
         memset(foe, 0, sizeof foe);
         memset(supported, 0, sizeof supported);
         listed = 0;
+        struck = 0;
+        foes_standing = 0;
+        heals_row = 0;
     }
     seen = xsg_frame;
     eaten &= held;
@@ -568,17 +589,27 @@ static int ap_of(ObjectTask *u) { return ((const signed char *)calcUPGet(u))[UP_
 static int hp_of(ObjectTask *u) { return s16at(calcUPGet(u), UP_HP); }
 static int next_ap(ObjectTask *u) { return ap_of(u) + TURN_AP < 6 ? ap_of(u) + TURN_AP : 6; }   /* calcAp: at most 6 */
 
-/* How soon the enemy falls to this member's turn with this AP: one it fells first (the stronger the better), then
-   the share of its HP it takes; -1 none it can hurt */
+/* How soon the enemy falls to this member's turns with this AP: one it fells now first (the stronger the better), then
+   the fewer turns it needs, a helper (one that raised another's status or HP) as if 2.5 turns fewer: it makes every
+   other enemy stronger while it stands (cf1450's GUNO007, raising the GUNO005's attack: about 300 a blow, then 440).
+   Of two that need as many, aim() takes the one with less HP, so a hurt enemy is finished before a fresh one is begun.
+   0: one the party's last attacks have not hurt (Sophie behind her Jaldabaoth), tried again when one of the enemies
+   falls; -1 none it can hurt. */
 static int falls(ObjectTask *u, ObjectTask *enemy, int ap)
 {
     const int left = hp_of(enemy) * 16;
-    int first, dealt;
+    const Foe *f = foe_of(enemy, 0);
+    int first, dealt, turns;
 
     plan(u, enemy, 0, ap, 1, left, &first, &dealt);
-    if (!first || left <= 0)
+    if (!first || left <= 0 || dealt <= 0)
         return -1;
-    return dealt >= left ? 1000000 + left : (int)((long long)dealt * 1000 / left);
+    if (dealt >= left)
+        return FELLS + left;
+    if (f && f->proof >= PROOF)
+        return 0;
+    turns = (left + dealt - 1) / dealt;
+    return 1000000 - (turns < 999 ? turns : 999) * 1000 + (f && f->helps ? HELPER : 0);
 }
 
 /* At the turn's start: the enemy that falls soonest, the weaker one of two; one it cannot hurt (-1) still beats none */
@@ -619,14 +650,16 @@ static int usual(ObjectTask *ally)
     return n ? sum / n : 0;
 }
 
-/* What the enemies standing may do to an ally before it is healed again: each the usual blow seen in this fight, or its
-   plain attack by the formula with the dice's highest and a critical hit, the harder; one charged (charged) twice
-   that, or its blow on the whole party if that was harder */
+/* What the enemies standing may do to an ally before its next turn: the two hardest of their blows (two of them may
+   pick it, all of them seldom), each the usual blow seen in this fight, or its plain attack by the formula with the
+   dice's highest and a critical hit, the harder; one charged (charged) twice that, or its blow on the whole party if
+   that was harder.  (The sum of them all made everybody seem about to fall against three GUNO005 at 300 a blow: the
+   whole party healed, round after round.) */
 static int threat(ObjectTask *ally)
 {
     ObjectTask **tbl;
     const int n = unitTblGet(1, &tbl);
-    int sum = 0;
+    int top = 0, second = 0;
 
     for (int i = 0; i < n; i++) {
         int blow;
@@ -637,20 +670,22 @@ static int threat(ObjectTask *ally)
         blow = blow > usual(ally) ? blow : usual(ally);
         if (charged(tbl[i]) && (f = foe_of(tbl[i], 1)))
             blow = f->wide > 2 * blow ? f->wide : 2 * blow;
-        sum += blow;
+        if (blow > top)
+            second = top, top = blow;
+        else if (blow > second)
+            second = blow;
     }
-    return sum;
+    return top + second;
 }
 
-/* An ally that needs HP now: under LOW_HP, or under SAFE_HP with the enemies' next blows enough to fell it (with an
-   enemy surely charged, at any HP short of full: its blow fells even one healthy) */
+/* An ally that needs HP now: one the enemies' blows may fell before its next turn (threat).  Low but out of their reach
+   it is not healed: the turn goes to the fight. */
 static int in_danger(ObjectTask *ally)
 {
     const unsigned char *p = calcUPGet(ally);
-    const int max = s16at(p, UP_HP_MAX), hp = s16at(p, UP_HP), pct = max > 0 ? hp * 100 / max : 100;
+    const int hp = s16at(p, UP_HP);
 
-    return !(flags_of(ally) & UNIT_ENEMY) && standing(ally) &&
-           (pct < LOW_HP || ((pct < SAFE_HP || (hp < max && warned() == 2)) && hp <= threat(ally)));
+    return !(flags_of(ally) & UNIT_ENEMY) && standing(ally) && hp < s16at(p, UP_HP_MAX) && hp <= threat(ally);
 }
 
 /* The hardest single blow an ally may take next: half as much again as the usual one, or an enemy's plain attack */
@@ -669,14 +704,17 @@ static int hardest(ObjectTask *ally)
 }
 
 /* A heal is worth the turn only when it lifts the ally out of LOW_HP and above the next hardest blow, or at least the
-   usual one (one whose full HP is less than the hardest blow is still kept up): a few HP more for one the next blow
-   fells anyway is a turn lost to the fight */
+   usual one (one whose full HP is less than the hardest blow is still kept up), and only when the ally then takes
+   one usual blow more before it falls: a few HP more for one the same blows fell anyway is a turn lost to the fight
+   (cf1450's two GUNO005, about 300 a blow on 478 to 597 HP: Med Kits and Recharge on allies at 72 to 89 %, nobody
+   attacking after the first round, the party lost) */
 static int saves(ObjectTask *ally, int heal)
 {
     const unsigned char *p = calcUPGet(ally);
     const int max = s16at(p, UP_HP_MAX), hp = s16at(p, UP_HP), after = hp + heal < max ? hp + heal : max;
+    const int blow = usual(ally);
 
-    return after * 100 >= max * LOW_HP && after > usual(ally);
+    return after * 100 >= max * LOW_HP && after > blow && (blow <= 0 || hp <= 0 || (after - 1) / blow > (hp - 1) / blow);
 }
 
 /* The unit's heal or revive reaches the ally (calcTgtUnitTbl with the technique's or item's target flags) */
@@ -762,15 +800,6 @@ static int clears(ObjectTask *ally, int heal)
     return saves(ally, heal) && (after > threat(ally) || after == max) && (after - hp_of(ally) >= usual(ally) || after == max);
 }
 
-/* Else: a heal that at least lifts the ally out of LOW_HP.  Left low it falls to the next blow, and a revive brings it
-   back with less and costs a turn too. */
-static int lifts(ObjectTask *ally, int heal)
-{
-    const int max = s16at(calcUPGet(ally), UP_HP_MAX), after = hp_of(ally) + heal < max ? hp_of(ally) + heal : max;
-
-    return after * 100 >= max * LOW_HP;
-}
-
 static int turn_dealt(ObjectTask *u, int *total);
 
 /* The half rounds the members standing need to take all the enemies' HP (0: none left): within two rounds, a revive only feeds
@@ -789,17 +818,22 @@ static int halves(void)
 }
 static int finishing(void) { const int h = halves(); return h > 0 && h <= 4; }
 
-/* What the unit does for the party first: a heal that saves the ally in danger lowest in HP (not one only low whom
-   the next blows do not fell when the fight is as good as won: the item is kept for the next), else a revive for one
-   that has fallen (not when the fight is as good as won).  0: nothing it can do. */
+/* What the unit does for the party first: a heal that saves the ally in danger lowest in HP, else a revive for one
+   that has fallen (not when the fight is as good as won).  Never the whole party in a row: once all the members
+   standing but one have healed or revived, the next attacks (cf1450: seven heals running, the enemies untouched, the
+   party lost).  0: nothing it can do. */
 static int rescue(ObjectTask *u, int ap, Rescue *r)
 {
     ObjectTask **tbl, *order[4];
     const int n = unitTblGet(0, &tbl);
-    int m = 0;
+    int m = 0, up = 0;
 
     if (halves() > 0 && halves() <= 2)
         return 0;                       /* the enemies fall this round: no heal or revive is worth a blow less */
+    for (int i = 0; i < n && i < 4; i++)
+        up += tbl[i] && standing(tbl[i]) && !(flags_of(tbl[i]) & UNIT_ENEMY);
+    if (up > 1 && heals_row >= up - 1)
+        return 0;
     for (int i = 0; i < n && i < 4; i++)    /* in danger, the lowest share of HP first */
         if (tbl[i] && in_danger(tbl[i])) {
             int k = m++;
@@ -809,9 +843,10 @@ static int rescue(ObjectTask *u, int ap, Rescue *r)
             order[k] = tbl[i];
         }
     for (int k = 0; k < m; k++) {
-        if (hp_of(order[k]) > threat(order[k]) && finishing())
-            continue;                   /* low, but the enemies' next blows do not fell it before they fall: spared */
-        if (smallest(u, ap, 1, ITM_HP, order[k], clears, 0, r) || smallest(u, ap, 1, ITM_HP, order[k], lifts, 1, r))
+        /* the largest heal that saves it: left low it falls to the next blow (a revive brings it back with less
+           and costs a turn too), but one that leaves it under the usual blow is lost with it (cf0740's boss, about
+           370 a blow: four 50 HP Med Kits on Ziggy, nobody attacking, the party lost) */
+        if (smallest(u, ap, 1, ITM_HP, order[k], clears, 0, r) || smallest(u, ap, 1, ITM_HP, order[k], saves, 1, r))
             return 1;
     }
     for (int i = 0; i < n && i < 4; i++)
@@ -819,6 +854,42 @@ static int rescue(ObjectTask *u, int ap, Rescue *r)
             (smallest(u, ap, 2, ITM_REVIVE, tbl[i], saves, 0, r) || smallest(u, ap, 2, ITM_REVIVE, tbl[i], any, 0, r)))
             return 1;
     return 0;
+}
+
+/* As an action ends, what it did to the enemies, as a player sees it on their bars and status icons: an enemy's that
+   raised another one's HP or good statuses makes it a helper; an attack of the party's that took nothing off its
+   target counts toward PROOF.  Then each enemy's HP and good statuses as the next action begins. */
+static void foes_watch(ObjectTask *actor, int enemy)
+{
+    ObjectTask **tbl;
+    const int n = unitTblGet(1, &tbl);
+    int helped = 0, up = 0;
+    Foe *f;
+
+    for (int i = 0; i < n; i++)
+        if (standing(tbl[i]) && tbl[i] != actor && (f = foe_of(tbl[i], 0)) &&
+            (hp_of(tbl[i]) > f->hp0 || (stats_of(tbl[i], 1) & ~f->good0)))
+            helped = 1;
+    if (actor && enemy && helped && (f = foe_of(actor, 0)) && !f->helps) {
+        f->helps = 1;
+        trace("helper", 0, actor, 0, 0);
+    }
+    if (actor && !enemy && struck && standing(struck) && (f = foe_of(struck, 0))) {
+        f->proof = hp_of(struck) < f->hp0 ? 0 : f->proof + 1;
+        if (f->proof == PROOF)
+            trace("proof", actor, struck, f->hp0, f->proof);
+    }
+    struck = 0;
+    for (int i = 0; i < n; i++)
+        up += standing(tbl[i]);
+    for (int i = 0; i < n; i++)
+        if (standing(tbl[i]) && (f = foe_of(tbl[i], 1))) {
+            if (up < foes_standing)
+                f->proof = 0;
+            f->hp0 = hp_of(tbl[i]);
+            f->good0 = stats_of(tbl[i], 1);
+        }
+    foes_standing = up;
 }
 
 /* Once a vblank: as an enemy's action ends, the HP it took off each ally */
@@ -855,6 +926,8 @@ static void watch(void)
                 f->wide = most;
         }
     }
+    if (now != actor)
+        foes_watch(actor, enemy);
     foes_seen();
     actor = now;
     enemy = now && (flags_of(now) & UNIT_ENEMY);
@@ -1071,10 +1144,12 @@ static int recharge(ObjectTask *u, ObjectTask *target, Rescue *r)
 
 /* In a long fight (the members standing need four rounds or more for the enemies' HP), an Ether that only sets a status
    where that status is not yet and can be: a bad one on the enemy with the most HP (KOS-MOS's Down Force against Great
-   Joe), else a good one on an ally (Mode A7).  At most SUPPORTS casts of each a fight (one that misses is not tried for
-   ever), and the EP for two of the member's heals is kept. */
+   Joe), at most SUPPORTS casts of each a fight (one that misses is not tried for ever), else a good one on an ally
+   (Mode A7), once a fight.  Not when the target falls to this turn, and the EP for two of the member's heals is kept.
+   (Protective Wear and My Guard on each ally in turn, again as they wore off: three to six turns of a fight against
+   cf1450's GUNO005, a GUNO007 at 83 of 180 HP left standing meanwhile) */
 #define SUPPORTS 3
-static int support(ObjectTask *u, Rescue *r)
+static int support(ObjectTask *u, ObjectTask *target, Rescue *r)
 {
     const unsigned char *up = calcUPGet(u);
     ObjectTask **foes, **party;
@@ -1082,7 +1157,8 @@ static int support(ObjectTask *u, Rescue *r)
     int keep = 0;
 
     r->cmd = 0;
-    if (u16at(up, UP_FLAGS) & UPF_AGWS || ap_of(u) < keyCmdApGet(u, CMD_ETHER) || !menuCmdExecChk(u, 1) || halves() < 8)
+    if (u16at(up, UP_FLAGS) & UPF_AGWS || ap_of(u) < keyCmdApGet(u, CMD_ETHER) || !menuCmdExecChk(u, 1) || halves() < 8 ||
+        (target && falls(u, target, ap_of(u)) >= FELLS))
         return 0;
     for (int i = 0; i < 12; i++) {      /* the EP of the cheapest heal, twice */
         const int eth = s16at(up, UP_ETHERS + 2 * i), tid = eth > 0 ? s16at(dataEthGet(eth), 6) : 0;
@@ -1095,7 +1171,7 @@ static int support(ObjectTask *u, Rescue *r)
             const unsigned char *tec;
             const int many = bad ? nfoes : nparty < 4 ? nparty : 4;
             int tid, group, mask, best = -1;
-            if (eth <= 0 || supported[eth & 63] >= SUPPORTS || !calcEthEnableChk(u, eth))
+            if (eth <= 0 || supported[eth & 63] >= (bad ? SUPPORTS : 1) || !calcEthEnableChk(u, eth))
                 continue;
             tid = s16at(dataEthGet(eth), 6);
             tec = dataTecGet(tid);
@@ -1174,8 +1250,10 @@ choose:
     if (wk[W_STATE] != ROOT || keyBuffIdx > 0 || !calm())
         return -1;
     list_ethers(u);
-    if (rescue(u, ap_of(u), &help))
+    if (rescue(u, ap_of(u), &help)) {
+        heals_row++;
         return command(u, &help, target, wk);
+    }
     if (xsg_cfg_on("debug.auto_log")) {
         ObjectTask **tbl;
         const int n = unitTblGet(0, &tbl);
@@ -1195,7 +1273,14 @@ choose:
         return -1;
     }
     aim(u, target);
-    if (support(u, &help) || strike(u, *target, &help) || recharge(u, *target, &help))
+    if (support(u, *target, &help))
+        return command(u, &help, target, wk);
+    if (strike(u, *target, &help)) {
+        struck = help.ally;
+        heals_row = 0;
+        return command(u, &help, target, wk);
+    }
+    if (recharge(u, *target, &help))
         return command(u, &help, target, wk);
     return -1;
 }
@@ -1224,5 +1309,7 @@ unsigned short xsg_auto_key(ObjectTask *u, unsigned short key)
     trace(!first || again >= 3 ? "end" : "key", u, target, first, phase);
     if (!first || again >= 3)
         return CROSS;                   /* it ends the turn (keyCmdGet) */
+    struck = target;
+    heals_row = 0;
     return mask[first];
 }

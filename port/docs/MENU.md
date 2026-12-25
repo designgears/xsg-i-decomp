@@ -814,29 +814,37 @@ it on; any other button, key or click switches it off and is kept from the game 
 open: that press turns it). It plays through the game's own input
 (battleCtrlMan, keyCmdGet), a button at a time once nothing is under way, and knows only what a player sees: the party's
 numbers, the enemies' HP, the blows dealt so far, and an enemy's weaknesses once a hit has shown one or Analyze has put
-it in the U.M.N. database. An ally in danger is healed first: under a third of its HP, or under three quarters when the
-enemies' usual blows (the mean of those it took in this fight, else each standing enemy's plain attack; a blow that
-leaves exactly 1 HP, as Mintia's, is not counted, as its size is the ally's HP) could fell it.
+it in the U.M.N. database. An ally in danger is healed first: one short of full HP whom the two hardest of the enemies'
+blows could fell before its next turn (each enemy's the usual blow, the mean of those the ally took in this fight, or
+that enemy's plain attack with a critical hit, the harder; a blow that leaves exactly 1 HP, as Mintia's, is not
+counted, as its size is the ally's HP). One only low, out of their reach, is not healed: the turn goes to the fight.
 The lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
 next turn and gives back at least one usual blow (less is a turn spent for less than an enemy's turn takes), else the
-largest that lifts it out of the lowest third (left there it falls to the next blow, and a revive
-brings it back with less and costs a turn too); else a fallen ally
+largest that lifts it out of the lowest third and makes it take one usual blow more before it falls (left there it
+falls to the next blow, and a revive brings it back with less and costs a turn too; a heal that leaves it to the same
+blows is lost with it); else a fallen ally
 is revived, unless the members standing take the enemies' HP within two rounds (one brought back low falls again
-before it acts). Within two rounds an ally that is only low, whom the next blows do not fell, is not healed either,
-and when the members standing take the enemies' HP within this round nobody is healed or revived: the turn goes to
-the end (a heal then only puts the last blow off by a turn, and gives the enemy one more). An enemy that raises its
+before it acts). When the members standing take the enemies' HP within this round nobody is healed or revived: the
+turn goes to the end (a heal then only puts the last blow off by a turn, and gives the enemy one more). Once all the
+members standing but one have healed or revived in a row, the next one attacks (cf1450's GUNO005: seven heals running,
+the enemies untouched, the party lost). An enemy that raises its
 attack (Great Joe's Focus Ether Atk, before his blow on the whole party) or whose last action took no HP off anybody
 counts as charged: its next blow is taken as twice its usual one, or as its blow on the whole party if that was
 harder; with its attack raised, an ally short of full HP whom that blow fells is healed before it, and a Boost goes
 to a member who can, even while another acts. In a long fight (four rounds or more for the enemies' HP) a member
 casts an Ether that only sets a status, where the status is not yet and can be: a bad one on the enemy with the most
 HP (not one it is proof against: KOS-MOS's Down Force and Down Dex on Great Joe), else a good one on an ally (Jr.'s Psycho
-Arm, KOS-MOS's Mode A7 and Ether Limit); each at most three times a fight, and with the EP for two of the member's
-heals kept. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
+Arm, KOS-MOS's Mode A7 and Ether Limit); a bad one at most three times a fight, a good one once (cf1450: Protective
+Wear and My Guard again on each ally as they wore off, a hurt enemy left standing), not when the turn's attack fells
+the enemy it is aimed at, and with the EP for two of the member's heals kept. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
 and DX, Ether Pack and S, Revive; `.work/tools/mods/tables/shops.csv`), or all. A member boards its A.G.W.S. when on foot the enemies would take it a dozen turns or more and the
 machine can take a blow, and leaves it for good in that fight when it does less than half as much there, or is about
 to fall with more HP left to the pilot; one
-whose attacks reach no enemy from where it stands moves first. Else it keeps on the enemy that falls soonest: an attack Ether that does a
+whose attacks reach no enemy from where it stands moves first. Else it keeps on the enemy that falls soonest: one that
+falls to this turn, else the one that needs the fewest turns, of two alike the one with less HP (a hurt one is finished
+before a fresh one is begun); a helper, an enemy whose action raised another's HP or good statuses, as if it needed two
+and a half turns fewer; and an enemy that the party's last three attacks took no HP off is left while another can be
+hurt, until one of them falls (Sophie behind her Jaldabaoth). An attack Ether that does a
 quarter more than the turn's buttons is cast on it (one that would do twice as much but wants more EP than the unit
 has: an Ether Pack on itself first), else it presses the buttons that take the most off it within the
 turn's AP. When no button is foreseen to hurt any enemy (a level far
