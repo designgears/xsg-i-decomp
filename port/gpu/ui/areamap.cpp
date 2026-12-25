@@ -32,8 +32,8 @@ struct Cam {
     ImVec2 at{0, 0}, want{0, 0};   // the sheet's point (eighths) in the middle of the view: eased to want
     float zoom = 1, zoom_want = 1; // times the fit
     int sel = -1;                  // the room chosen (index of g_area.room)
-    bool drag = false;
-    ImVec2 last{0, 0};
+    bool drag = false, moved = false;  // held on the view; it went further than a click does
+    ImVec2 last{0, 0}, press{0, 0};
 } g_cam;
 
 enum Kind { kRoomLeft, kRoomDone, kRoomMore, kRoomDoor, kRoomHidden };
@@ -326,16 +326,15 @@ void Input(const R& r, const View& v, float fit) {
         const float f = was / g_cam.zoom;
         g_cam.at = g_cam.want = {under.x + (g_cam.at.x - under.x) * f, under.y + (g_cam.at.y - under.y) * f};
     }
-    if (over && ui.nav.click) {
-        Chosen(RoomAt(v.Back({mouse.x * ui.s, mouse.y * ui.s})));
-        g_cam.drag = true, g_cam.last = mouse;
-    }
+    if (over && ui.nav.click) g_cam.drag = true, g_cam.moved = false, g_cam.last = g_cam.press = mouse;
     if (g_cam.drag && ui.nav.held) {
         const float k = fit * g_cam.zoom;
         g_cam.at.x -= (mouse.x - g_cam.last.x) / k, g_cam.at.y -= (mouse.y - g_cam.last.y) / k;
         g_cam.want = g_cam.at;
         g_cam.last = mouse;
+        g_cam.moved |= std::fabs(mouse.x - g_cam.press.x) + std::fabs(mouse.y - g_cam.press.y) > 8;
     } else {
+        if (g_cam.drag && !g_cam.moved) Chosen(RoomAt(v.Back({mouse.x * ui.s, mouse.y * ui.s})));   // a click, not a pan
         g_cam.drag = false;
     }
     if (Hit(kOk)) {    // back to where the player is
