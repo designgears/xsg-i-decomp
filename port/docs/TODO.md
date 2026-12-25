@@ -19,6 +19,10 @@ As of 2026-12-25. Take a line out when it is done.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
   engine's first 2D one, paraLLEl-GS's compute ones in the classic one); a native pipeline whose hash differs from run to run was met once in a room (58 ms);
   the list was made on one NVIDIA card, never on AMD, Intel or Windows. A classic shader changed means recording the list again.
+- Standard (`shadows = 0`) draws a solid black wedge on the box left of Momo and KOS-MOS in ev3391 (1500 vblanks in, `.work/shots/looks/momo_std.png`);
+  the PS2 picture has none there, and High and Ultra leave that mark out. Probably the game's drop shadow falling on the box: not looked into.
+- Presets (ENGINE.md "Presets"): the shadows and the occlusion only judged in stills (whether they swim or peel off as figures walk: not seen); the
+  first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.

@@ -87,7 +87,9 @@ veil and cf0351's flat colour 1.07 and 1.22, repaired 0.00), by black, flat and 
 above 0.13 and those are ordinary rooms. Black beside 4:3 is where the room ends or is open (cf0381, cf0840, cf0850, cf0860, cf1410, cf1450,
 cf2440, cf2520, cf2530, cf2860, cf3030, cf3120 and their copies), dark inside 4:3 too and not cut at the edge: as made. Not scanned: cf0322,
 cf0681, cf0682, cf0691, cf0701, cf0831, cf0852, cf1891, cf3121 (not walking on arrival), cf2720, cf2729, cf2810, cf2819 (no ground of the
-usual kind).
+usual kind). Seen since by their own arrival (looks, 2026-12-25, `.work/tools/looks/thirteen.sh`): the nine through their scripts until they go on to
+the next room (`.work/shots/sides/ev/r13/`, 143 pictures), the four on arrival and after walking (`.work/shots/sides/tour/r13/`). All whole beside 4:3;
+what `sideflags.py` flags there is a plain white wall (cf0322) or a dark room (cf0681), the same inside 4:3.
 
 **Cutscenes (sides2)**: w1-wide's pictures (`.work/shots/wide/`) cover 72 cutscenes at 21:9 and five at 16:9; with the picture growing
 sideways 16:9 is the middle of 21:9. Flagged the same way, the worst again with this build (`.work/shots/sides/ev/re/`): ev2090 is whole now;
