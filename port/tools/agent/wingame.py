@@ -6,7 +6,8 @@
         g.press("DOWN")
 
 Every run writes its own settings.ini and log under .work/runs/<name> (Linux: runs/ in the build folder), so the player's settings and
-memory card are never touched.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
+memory card are never touched; its saves, pictures (screenshots, photo mode), data (mods, the texture dump, achievements) and
+settings folders are the run's own as well (data/, config/, home/, pictures/; on Windows APPDATA), the caches .work/run_cache.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
 On Linux it names the build folder (port/build/x32, the 64-bit game, when it is built; port/build with XSG_X32=0), and nm reads
 xsg itself (the 64-bit game: gen/x32.map).  On the Mac (only the 64-bit game) XSG_WIN_DIR names its folder.
@@ -162,6 +163,7 @@ class WinGame(xsgagent.Game):
         if not keep_saves:
             shutil.rmtree(os.path.join(d, "saves"), ignore_errors=True)
         ini["game"].setdefault("save_dir", os.path.join(d, "saves"))
+        ini["game"].setdefault("screenshot_dir", os.path.join(d, "pictures"))   # screenshots and photo mode
         ini["debug"]["agent"] = str(port)
         cfg = os.path.join(d, "settings.ini")
         with open(cfg, "w", encoding="utf-8") as f:
@@ -178,8 +180,18 @@ class WinGame(xsgagent.Game):
                    "nice", "-n", "19", os.path.join(WIN, "xsg")]
             how = {"preexec_fn": _die_with_parent}
         env = {**os.environ, "XSG_CONFIG": cfg}
-        if not WINDOWS:                   # never the player's own cache folder; a test may set another before it starts
-            env.setdefault("XDG_CACHE_HOME", os.path.realpath(os.path.join(ROOT, ".work", "run_cache")))
+        # Never the player's folders: the game finds its data (mods, the texture dump, achievements' login), settings and
+        # caches through these names, and HOME behind them.  The run's own folders, the caches shared by the test runs (the
+        # Vulkan pipelines take a while); a test may name others before it starts, but only under .work or the runs.
+        home = {"XDG_DATA_HOME": os.path.join(d, "data"), "XDG_CONFIG_HOME": os.path.join(d, "config"), "HOME": os.path.join(d, "home"),
+                "XDG_CACHE_HOME": os.path.join(ROOT, ".work", "run_cache")}
+        if WINDOWS:   # %APPDATA%\xsg the data, %LOCALAPPDATA%\xsg the caches; the shell's Pictures and Saved Games are set above
+            home = {"APPDATA": home["XDG_DATA_HOME"], "LOCALAPPDATA": home["XDG_CACHE_HOME"]}
+        ours = [os.path.realpath(p) + os.sep for p in (os.path.join(ROOT, ".work"), RUNS)]
+        for k, v in home.items():
+            if not (os.path.realpath(env.get(k, "/")) + os.sep).startswith(tuple(ours)):
+                env[k] = v
+            os.makedirs(env[k], exist_ok=True)
         proc = subprocess.Popen(cmd, cwd=WIN, env=env,
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **how)
         # a test run stays out of the way of whatever else the machine is doing: the last XSG_TEST_CPUS

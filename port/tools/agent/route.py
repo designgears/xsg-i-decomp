@@ -14,7 +14,7 @@ A step that fails stops the run with a picture: a place to look for a bug in the
 Some legs are helped where pad play cannot do it in time: a cheat for the run (a leg's "cheats": the setting
 cheat.<name>, and its save is then marked as made with cheats) or a placement next to the line a story event waits at;
 the leg's comment says so, and port/docs/TODO.md lists them under "The story, played".
-.work/route/: the saves, route.log (what every leg did and saw), shots/ (<leg>.png at each end, fail_*.png).
+.work/route/ (or XSG_ROUTE_DIR): the saves, route.log (what every leg did and saw), shots/ (<leg>.png at each end, fail_*.png).
 Follows the GameFAQs walkthrough (Split_Infinity, #M001...).
 """
 import math
@@ -31,7 +31,7 @@ import flags  # noqa: E402
 import nav  # noqa: E402
 from wingame import ROOT  # noqa: E402
 
-ROUTE = os.path.join(ROOT, ".work", "route")
+ROUTE = os.environ.get("XSG_ROUTE_DIR") or os.path.join(ROOT, ".work", "route")   # another: a run that leaves .work/route alone
 SHOTS = os.path.join(ROUTE, "shots")
 SAVE, LOAD, NEWGAME = 3, 4, 8          # PmShared screens (pm_shared.h)
 c = None

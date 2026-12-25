@@ -27,7 +27,8 @@ class Header:
             k = -1
             for item in filter(str.strip, body.split(",")):
                 n, _, v = item.partition("=")
-                k = int(v, 0) if v.strip() else k + 1
+                # a number, or arithmetic on the names before it (HUD_CA_PICTURES + 16): our own header, so eval is safe
+                k = eval(v, {"__builtins__": {}}, self.const) if v.strip() else k + 1
                 self.const[n.strip()] = k
         for body, name in re.findall(r"typedef struct \{(.*?)\n\} (\w+);", src, re.S):
             self.types[name] = self.struct(body)
