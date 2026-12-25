@@ -321,6 +321,25 @@ __attribute__((noreturn, used)) void host_ctx_start(struct ctx *c)
     __builtin_unreachable();
 }
 
+#ifdef __APPLE__
+/* the native stack holding sp, [*lo, *hi): a coroutine's own or the thread's (host_core.c's crash report walks it;
+   read without the lock, from a fault handler) */
+int host_stack_of(uintptr_t sp, uintptr_t *lo, uintptr_t *hi)
+{
+    for (uint32_t i = 0; i < nctxs; i++) {
+        const struct ctx *c = ctxs[i];
+        if (c && c->nstack && sp >= (uintptr_t)c->nstack + 0x4000 && sp < (uintptr_t)c->nstack + c->nstack_len) {
+            *lo = (uintptr_t)c->nstack + 0x4000;
+            *hi = (uintptr_t)c->nstack + c->nstack_len;
+            return 1;
+        }
+    }
+    *hi = (uintptr_t)pthread_get_stackaddr_np(pthread_self());
+    *lo = *hi - pthread_get_stacksize_np(pthread_self());
+    return sp >= *lo && sp < *hi;
+}
+#endif
+
 int x32h_ctx_make(x32p ucp, x32p fn, int argc, x32p args, x32p stack, uint32_t size, x32p link)
 {
     if (argc < 0 || argc > CTX_MAX_ARGS) host_fatal("makecontext with %d arguments", argc);

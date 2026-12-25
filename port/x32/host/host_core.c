@@ -488,8 +488,37 @@ static void crash_note(const char *line, siginfo_t *si, void *uc)
         ct("[fatal] [rsp] (the return address if rip is a bad call target) ");
         ct_name(*(const uintptr_t *)sp);
     }
+#elif defined(__APPLE__) && defined(__aarch64__)
+    const struct __darwin_arm_thread_state64 *s = &((const ucontext_t *)uc)->uc_mcontext->__ss;
+    pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(*s);
+    ct("[fatal] pc ");
+    ct_name(pc);
+    ct("[fatal] lr ");
+    ct_name((uintptr_t)__darwin_arm_thread_state64_get_lr(*s));
+    uintptr_t bottom = 0, top = 0;
+    const int known = host_stack_of((uintptr_t)__darwin_arm_thread_state64_get_sp(*s), &bottom, &top);
+    ct("[fatal] sp %016lx fp %016lx (%s %016lx..%016lx), the game's stack pointer (window) %08x (window base %p)\n",
+       (unsigned long)__darwin_arm_thread_state64_get_sp(*s), (unsigned long)__darwin_arm_thread_state64_get_fp(*s),
+       known ? "on the stack" : "on no stack known, the thread's", (unsigned long)bottom, (unsigned long)top, x32_sp,
+       (void *)x32_base);
 #endif
     ct("[fatal] native stack, innermost first (addr2line -f -e <xsg> ADDR; build id %s):\n", build_hex[0] ? build_hex : "-");
+#if defined(__APPLE__) && defined(__aarch64__)
+    /* the frame records from the fault's own fp, within its stack: libsystem's backtrace ends at the signal's frame
+       (this handler runs on the alternate stack, the game often on a coroutine's); the lowered game keeps x29 a frame
+       record here (lower.cpp) */
+    ct("  #0  ");
+    ct_name(pc);
+    uintptr_t fp = (uintptr_t)__darwin_arm_thread_state64_get_fp(*s);
+    for (int i = 1; known && i < 64 && fp >= bottom && fp + 16 <= top && !(fp & 7); ++i) {
+        const uintptr_t *r = (const uintptr_t *)fp;   /* {the caller's record, the return address} */
+        if (!r[1]) break;
+        ct("  #%-2d ", i);
+        ct_name(r[1]);
+        if (r[0] <= fp) break;
+        fp = r[0];
+    }
+#else
     void *bt[64];
     const int n = backtrace(bt, 64);
     int from = 0;   /* bt[0] this handler, then the signal's trampoline, then the faulting function */
@@ -499,6 +528,7 @@ static void crash_note(const char *line, siginfo_t *si, void *uc)
         ct("  #%-2d ", i - from);
         ct_name((uintptr_t)bt[i]);
     }
+#endif
 }
 
 int x32h_crash_text(x32p buf, uint32_t size)

@@ -1259,6 +1259,8 @@ int lowerMain(int argc, char **argv) {
     if (f.hasFnAttribute(Attribute::Cold)) df->addFnAttr(Attribute::Cold);
     df->addFnAttr(Attribute::NoUnwind);
     df->setUWTableKind(UWTableKind::Async);  // unwind tables: crash reports and gdb walk the native stack
+    // Apple's arm64 ABI keeps x29 a frame record (clang's default there): macOS's backtrace follows only those
+    if (Triple(triple).isOSDarwin()) df->addFnAttr("frame-pointer", "non-leaf");
     if (f.hasComdat() && (Triple(triple).isOSBinFormatELF() || Triple(triple).isOSBinFormatCOFF())) {  // one copy kept
       Comdat *c = dst.getOrInsertComdat(df->getName());
       df->setComdat(c);
