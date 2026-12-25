@@ -240,7 +240,9 @@ void Controls() {
 void Figure(float x, float w, float mid, const char* name, const char* value, float part, uint64_t key, float ghost = -1) {
     Text(kLabel, x, mid, c::kText2, name);
     Text(kNum, x + w, mid, c::kText, value, kRt);
-    Bar({x + 150, mid - 4, w - 150 - 130, 8}, key, part, 1, c::kText2, ghost);
+    // every row's bar starts past the longest label, which grows with [display] text_size and on a small screen
+    const float at = std::max(150.0f, TextW(kLabel, "Boost duration") + 16);
+    Bar({x + at, mid - 4, w - at - 130, 8}, key, part, 1, c::kText2, ghost);
 }
 
 void Machine() {

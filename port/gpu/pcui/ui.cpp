@@ -66,6 +66,30 @@ double g_settled = -1;  // what came in before this (ui.t) is there at once (Res
 bool g_resumed;
 float g_fb = 1;         // the fonts are rasterised for the framebuffer
 float g_k = 1;          // TextAt's size
+bool g_sized;           // g_k is a size of its own (TextAt, TextScale): [display] text_size is in it or not for it
+bool g_exact;           // a key's print: as large as its cap asks, nothing added (KeyCap)
+float g_read = 1;       // [display] text_size for the menus' type, as far as the page has room for it (TextRoom)
+struct { int t = -1; float k = 0; } g_fit;   // a line drawn smaller to fit its room (Text's maxw)
+/* How much of text_size each face takes: all of it what is read, less the larger a face is already; what people say has
+   its own (hud.h TextK) */
+const float kReadShare[kTypes] = {1, 1, 1, 1, 1, 0.75f, 0.5f, 0.25f, 0};
+/* The smallest type, pixels: its capitals (0.7 of it in Barlow) 12 high, its small letters 9.  Only below 900 lines (the
+   Steam Deck's 800) is a face smaller than that. */
+constexpr float kLeastPx = 17.5f;
+}  // namespace
+float Least(Type t) { return kLeastPx / (kFaces[t].units * ui.s); }
+namespace {
+/* The size t is drawn at, times its own */
+float TypeK(Type t) {
+    if (g_exact) return g_k;
+    if (g_fit.t == int(t)) return g_fit.k;
+    return std::max(g_sized ? g_k : 1 + (g_read - 1) * kReadShare[t], Least(t));
+}
+}  // namespace
+float Step(Type a, Type b, float step) {
+    return step * (kFaces[a].units * TypeK(a) + kFaces[b].units * TypeK(b)) / (kFaces[a].units + kFaces[b].units);
+}
+namespace {
 
 struct HintItem { int btn; std::string label; };
 std::vector<HintItem> g_hints;
@@ -104,8 +128,9 @@ bool HasGlyph(const char* s) {
 /* What draws t at g_k times its size: past 1, the same face's smallest size that is as large, else its largest (a glyph drawn
    larger than the atlas holds it is soft) */
 ImFont* FontAt(Type t) {
-    if (g_k <= 1.02f) return g_font[t];
-    const float want = kFaces[t].units * g_k;
+    const float k = TypeK(t);
+    if (k <= 1.02f) return g_font[t];
+    const float want = kFaces[t].units * k;
     int pick = t;
     for (int i = 0; i < kTypes; ++i) {
         if (kFaces[i].data != kFaces[t].data || !g_font[i]) continue;
@@ -116,13 +141,13 @@ ImFont* FontAt(Type t) {
 }
 float RawW(Type t, const char* s, const char* e = nullptr) {
     ImFont* f = FontAt(t);
-    return f ? f->CalcTextSizeA(g_font[t]->FontSize * g_k / g_fb, 1e9f, 0, s, e).x / ui.s : 0;
+    return f ? f->CalcTextSizeA(g_font[t]->FontSize * TypeK(t) / g_fb, 1e9f, 0, s, e).x / ui.s : 0;
 }
 /* A run without button glyphs at (x, the origin's y), both units; returns its width. */
 float RawDraw(Type t, float x, float y, ImU32 col, const char* s, const char* e = nullptr) {
     ImFont* f = FontAt(t);
     if (!f) return 0;
-    if (ui.dl && (col >> 24)) ui.dl->AddText(f, g_font[t]->FontSize * g_k / g_fb, P(x, y), A(col), s, e);
+    if (ui.dl && (col >> 24)) ui.dl->AddText(f, g_font[t]->FontSize * TypeK(t) / g_fb, P(x, y), A(col), s, e);
     return RawW(t, s, e);
 }
 /* An arrow as wide as it is high, for a text and for the arrow keys; way: as U+2190.. (left, up, right, down) */
@@ -139,7 +164,7 @@ void Arrow(float cx, float cy, float size, int way, ImU32 col) {
 float Run(Type t, float x, float y, ImU32 col, const char* s, const char* e, bool draw) {
     if (!e) e = s + std::strlen(s);
     float at = x;
-    const float h = kFaces[t].units * g_k, mid = y + g_cap[t] * g_k;
+    const float h = kFaces[t].units * TypeK(t), mid = y + g_cap[t] * TypeK(t);
     for (const char* p = s; p < e;) {
         const char* q = p;
         while (q < e && !Special(q)) ++q;
@@ -226,6 +251,7 @@ void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav,
     ui.device = dev;
     ui.block = false;
     g_hints.clear();
+    g_read = std::max(1.0f, ReadK());
     for (int i = 0; i < kTypes; ++i) {   // where a face's capitals sit in its line box
         const ImFontGlyph* g = g_font[i] ? g_font[i]->FindGlyph('H') : nullptr;
         g_cap[i] = g ? (g->Y0 + g->Y1) * 0.5f / (ui.s * g_fb) : kFaces[i].units * 0.5f;
@@ -249,17 +275,25 @@ void Eat() {
 void Sfx(int id) { Send(PM_CORE_SFX, id); }
 
 /* ------------------------------------------------------------- type */
-float LineH(Type t) { return kFaces[t].units * 1.16f * g_k; }
+float LineH(Type t) { return kFaces[t].units * 1.16f * TypeK(t); }
 float ReadK() { return float(std::clamp(xsgcfg::GetInt("display.text_size"), 80, 150)) / 100.0f; }
-TextScale::TextScale(float k) : keep(g_k) { g_k = k; }
-TextScale::~TextScale() { g_k = keep; }
+TextScale::TextScale(float k) : keep(g_k), sized(g_sized), fit_t(g_fit.t), fit_k(g_fit.k) { g_k = k > 0 ? k : 1, g_sized = k > 0, g_fit.t = -1; }
+TextScale::~TextScale() { g_k = keep, g_sized = sized, g_fit = {fit_t, fit_k}; }
+TextRoom::TextRoom(float most) : keep(g_read) { g_read = std::max(1.0f, std::min(g_read, most)); }
+TextRoom::~TextRoom() { g_read = keep; }
 
 float TextW(Type t, const char* s) { return HasGlyph(s) ? Run(t, 0, 0, 0, s, nullptr, false) : RawW(t, s); }
 
 float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al, float maxw) {
     if (!s || !*s) return 0;
-    const float y = mid - g_cap[t] * g_k;
     float w = TextW(t, s);
+    const auto was = g_fit;
+    if (maxw > 0 && w > maxw && !g_exact) {   // larger than its own size (text_size): only as large as it fits
+        const float least = std::max(g_sized ? std::min(g_k, TypeK(t)) : 1.0f, Least(t));
+        for (int i = 0; i < 3 && w > maxw && TypeK(t) > least; ++i)   // a face's sizes are not quite in proportion
+            g_fit = {int(t), std::max(least, TypeK(t) * maxw / w * 0.995f)}, w = TextW(t, s);
+    }
+    const float y = mid - g_cap[t] * TypeK(t);
     std::string cut;
     if (maxw > 0 && w > maxw) {   // whole characters, then an ellipsis
         const float dots = RawW(t, "\xe2\x80\xa6");
@@ -280,15 +314,13 @@ float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al, float
     else if (al == kRt) x -= w;
     if (HasGlyph(s)) Run(t, x, y, col, s, nullptr, true);
     else RawDraw(t, x, y, col, s);
+    g_fit = was;
     return w;
 }
 
 float TextAt(Type t, float k, float x, float mid, ImU32 col, const char* s, Align al) {
-    const float keep = g_k;    // a key within a text has a size of its own
-    g_k = k;
-    const float w = Text(t, x, mid, col, s, al);
-    g_k = keep;
-    return w;
+    const TextScale own(k);    // a key within a text has a size of its own
+    return Text(t, x, mid, col, s, al);
 }
 
 float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines, bool draw) {
@@ -348,10 +380,10 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
     if (!whom) return Para(t, x, y, w, col, s, max_lines, draw);
     tag[0] = whom;
     if (tag.size() > 1 && tag[1] == "ally") tag[0] += " or ally", tag.erase(tag.begin() + 1);
-    constexpr float h = 32;
-    float at = x, top = y;
-    {   // the tags are labels: [display] text_size is for the sentences under them
-        const TextScale label(1);
+    float at = x, top = y, h;
+    {   // the tags are labels, at the menus' size: not that of the sentences under them
+        const TextScale label(0);
+        h = std::max(32.0f, LineH(kLabel) * 0.92f);
         for (std::string& one : tag) {
             if (!one.compare(0, 9, "W (Press ")) {      // two of them on everybody, for a turn's six points
                 const size_t g = one.find("\xee\x80");
@@ -692,12 +724,17 @@ float Badge(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
 
 /* A key as it lies on the desk: its light top, the side under it, what is printed on it. */
 float KeyCap(const char* s, float x, float cy, float h, ImU32 col, bool draw) {
+    h = std::max(h, kLeastPx / (0.76f * ui.s));   // its print no smaller than the least type: the cap grows for it
     const float want = h * 0.76f;
     const Type t = want <= 21 ? kMicro : want <= 31 ? kNum : kHead;
-    const float k = want / kFaces[t].units, keep = g_k;
-    g_k = k;
-    const float tw = TextW(t, s), w = std::max(h, tw + h * 0.6f);
-    g_k = keep;
+    const float k = want / kFaces[t].units;
+    struct Exact { bool keep = g_exact; Exact() { g_exact = true; } ~Exact() { g_exact = keep; } } exact;
+    float tw;
+    {
+        const TextScale own(k);
+        tw = TextW(t, s);
+    }
+    const float w = std::max(h, tw + h * 0.6f);
     if (!draw) return w;
     const ImU32 top = Rgb(col, c::kInk) ? c::kText : col | 0xff000000u;
     const float a = float(col >> 24) / 255, rad = h * 0.2f, side = std::max(1.0f, h * 0.1f);
@@ -779,9 +816,10 @@ void Hint(int btn, const char* label) {
 /* A hint's button: the key or pad button bound to it; with the mouse in use the mouse's own way (a click takes,
    a right click goes back), and the rest are buttons to click (HintsDraw) */
 static float HintGlyph(int btn, float x, float cy, bool draw) {
-    if (ui.device != kMouse) return Prompt(btn, x, cy, 27, draw);
+    const float h = 27 * TypeK(kLabel);    // as large as its label grows ([display] text_size, a small screen's least size)
+    if (ui.device != kMouse) return Prompt(btn, x, cy, h, draw);
     const int m = btn == kOk ? xsgui::kMouseLeft : btn == kBack ? xsgui::kMouseRight : -1;
-    return m < 0 ? 0 : PadButton(m, x, cy, 27, draw);
+    return m < 0 ? 0 : PadButton(m, x, cy, h, draw);
 }
 
 void HintsDraw(const R& bar) {
@@ -789,7 +827,8 @@ void HintsDraw(const R& bar) {
     float x = bar.x;
     for (const HintItem& h : g_hints) {
         const float pw = HintGlyph(h.btn, x, bar.cy(), false), tw = TextW(kLabel, h.label.c_str()), gap = pw > 0 ? 9 : 0;
-        const R hot = mouse ? R{x - 8, bar.cy() - 22, pw + gap + tw + 16, 44} : R{x - 8, bar.y, pw + tw + 26, bar.h};
+        const float hh = std::max(44.0f, 27 * TypeK(kLabel) + 17);
+        const R hot = mouse ? R{x - 8, bar.cy() - hh * 0.5f, pw + gap + tw + 16, hh} : R{x - 8, bar.y, pw + tw + 26, bar.h};
         const bool over = Over(hot);
         const float lit = Ease(Key("hint", h.btn), over ? 1.0f : 0.0f, 22);
         if (mouse) Fill(hot, IM_COL32(255, 255, 255, int(12 + 20 * lit)), 8), Stroke(hot, IM_COL32(255, 255, 255, int(40 + 50 * lit)), 1.5f, 8);

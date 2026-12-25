@@ -216,6 +216,14 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   cf0381, a fight's cards and turns, the A.G.W.S. fight, poker, the casino's prizes (the lock on those too dear), the drill and a Xenocard match
   (2026-12-25). Not seen: the sign on an A.G.W.S. gun that runs low (no run fired one that far), the A.G.W.S.'s low armour's sign. Two enemies
   close together draw rings that overlap.
+- Told by colour alone still (2026-12-26, `small.patch`), each more than one sign: on the minimap a door the script holds shut is red
+  and an open one gray, a locked ladder or lift red and a free one white, at the same thickness; bars that only turn red when low: the
+  A.G.W.S.'s fuel (under a fifth) and gun (under 250), the nine-reels slot's timer, a Xenocard deck of 5 cards or fewer.
+- `[display] text_size` over 100 in the menus and the fight (2026-12-26): looked at once each at 1280x800 with 150 (the camp menu's pages
+  also with 125): the title, New game, Settings, a shop, the fight, the dialogue and its log, the mail, the casino's menu and data viewer,
+  the A.G.W.S. Battle, the drill, a Xenocard table; at 1920x1080 and 3440x1440 the camp menu and the fight. Not seen grown: the fight's
+  results (the test room needs longer than a test's 120 s to get there; its rows now follow their size, read, not seen), the U.M.N.'s
+  Encyclopedia and EVS pages, a shop's repairs, poker and the slot machines. The minimap at 16:10 reaches the right edge of the screen.
 - The large pointer was made in a real window of a hidden KWin and swapped when the setting changed (its log line), but never seen on a screen:
   spectacle leaves the pointer out of that KWin's pictures.
 - Skip by press, the centring button and rumble per motor were run through SDL's own virtual gamepad (`[debug] input_test` kind `pad`), not a

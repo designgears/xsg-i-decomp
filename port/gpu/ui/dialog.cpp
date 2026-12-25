@@ -64,7 +64,8 @@ R Talk(const HudWin& w, int slot, bool top) {
     const Enter in(Key("talk", slot), top ? -12.0f : 12.0f);
     const float k = TextK(), bw = std::min(1180.0f, ui.W - 120);
     const std::vector<std::string> lines = k == 1 ? std::vector<std::string>() : Lines(w, k, bw - 96);
-    const float bh = kPitch * k * float(std::max<size_t>(3, lines.size())) + 50;
+    // Wrapped lines run to the box's right edge: room under the last for the key that turns the page.
+    const float bh = kPitch * k * float(std::max<size_t>(3, lines.size())) + (lines.empty() ? 50 : 72);
     const R r{(ui.W - bw) * 0.5f, (top ? 70 : 1080 - 66 - bh) + in.d, bw, bh};
     Said({r.x, r.y - 26, r.w, r.h + 26 + 44});     // with the name over it and the prompts under it
     Panel(r);

@@ -310,7 +310,7 @@ void Row(const R& r, const PmSaveEntry* e, Look l) {
     Slab(q, l, 12);
     const float ph = q.h - 14;
     const R pic{q.x + 7, q.y + 7, std::floor(ph * 16 / 9), ph};
-    const float x = pic.r() + 18, right = q.r() - 24, y1 = q.y + 23, y2 = q.y + 51, y3 = q.b() - 24;
+    const float x = pic.r() + 18, right = q.r() - 24, y1 = q.y + Step(kRowB, kRowB, 23), y2 = y1 + Step(kRowB, kLabel, 28), y3 = q.b() - 24;
     const ImU32 ink2 = Ink2Of(l);
     if (!e) {
         Fill(pic, l == kFocus ? Fade(c::kInk, 0.14f) : c::kWell);
@@ -501,7 +501,7 @@ void PageSave(const R& body) {
         Text(kLabel, p.x + 54, p.cy(), c::kWarn, s.problem, kL, p.w - 70);
     }
     const int rows = first + s.n;
-    const float row_h = 112;
+    const float row_h = 61 + Step(kRowB, kRowB, 23) + Step(kRowB, kLabel, 28);   // as Row lays out its lines, at their size
     R left = b.left(std::floor(b.w * 0.5f), 24);
     Panel(left);
     R area = left.in(12, 10);

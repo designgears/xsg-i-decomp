@@ -162,7 +162,9 @@ Lay Layout() {
     const R page = ui.page;
     const float gap = 10, side_gap = 16, col_min = 190, col_max = 300;
     const float detail_w = std::clamp(page.w * 0.24f, 300.0f, 450.0f);
-    const float piles_w = std::clamp(page.w * 0.14f, 180.0f, 270.0f);
+    // wide enough for two counts a row with their names (Piles), as far as 270: larger text grows them
+    const float chip = 10 + std::max(TextW(kMicro, "Deck"), TextW(kMicro, "Hand")) + 8 + TextW(kNum, "00") + 10 + 6;
+    const float piles_w = std::clamp(std::max(page.w * 0.14f, 32 + 2 * chip), 180.0f, 270.0f);
     const float room = page.w - detail_w - piles_w - 2 * 28;
     float ch = 158, cw = std::round(ch * kArt);
     if (room < 2 * col_min + 2 * side_gap + 2 * cw + gap) {
@@ -336,8 +338,12 @@ void Piles(const R& r, int s) {
     for (int i = 0; i < 4; ++i) {
         const R c{r.x + 16 + float(i % 2) * cw, r.y + 58 + float(i / 2) * 50, cw - 6, 44};
         Round(c, IM_COL32(4, 7, 13, 120), 6);
-        IconAt(cell[i].icon, c.x + 18, c.cy(), 18, c::kText3);
-        Text(kMicro, c.x + 34, c.cy(), c::kText3, cell[i].name);
+        // Larger text ([display] text_size, a small screen) gives up the icon first, then the name shrinks to fit
+        const float nw = TextW(kNum, std::to_string(cell[i].v).c_str()), name = TextW(kMicro, cell[i].name);
+        const bool icon = 34 + name + 8 + nw + 10 <= c.w;
+        const float lx = c.x + (icon ? 34 : 10);
+        if (icon) IconAt(cell[i].icon, c.x + 18, c.cy(), 18, c::kText3);
+        Text(kMicro, lx, c.cy(), c::kText3, cell[i].name, kL, c.r() - 10 - nw - 8 - lx);
         Num(kNum, c.r() - 10, c.cy(), i == 0 && cell[i].v <= 5 ? c::kWarn : c::kText, cell[i].v);
     }
     // the junk pile: its newest card

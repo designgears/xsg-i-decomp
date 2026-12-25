@@ -3,6 +3,7 @@
 
 #include "ach.h"
 #include "app.h"
+#include "color_safe.h"
 #include "crash.h"
 #include "menu_keys.h"
 #include "pause.h"
@@ -519,12 +520,15 @@ void HpEp(const R& r, int key, int hp, int hp_max, int ep, int ep_max, float ghp
     const int rows = ep_max ? 2 : 1;
     const float row = r.h / float(rows);
     const Type big = compact ? kLabel : kNum;
+    const TextRoom fit(compact ? 1.25f : 1.5f);   // a small card's figure, larger, would reach its bar
     for (int i = 0; i < rows; ++i) {
-        const float y = r.y + float(i) * row, mid = y + (compact ? 12 : 17);
+        const float y = r.y + float(i) * row, mid = y + (compact ? 20.75f - Step(kLabel, kLabel, 8.75f) : 17);   // its foot over the bar
         const int v = i ? ep : hp, mx = i ? ep_max : hp_max;
         const float gh = i ? gep : ghp;
-        const ImU32 col = i ? c::kEp : hp * 4 <= hp_max && hp_max ? c::kWarn : c::kHp;
-        Text(kMicro, r.x, mid + 2, c::kText2, i ? "EP" : "HP");
+        const bool low = !i && hp * 4 <= hp_max && hp_max;
+        const ImU32 col = i ? c::kEp : low ? c::kWarn : c::kHp;
+        const float lw = Text(kMicro, r.x, mid + 2, c::kText2, i ? "EP" : "HP");
+        if (low && safe::On()) Icon(kIcoS, ic::kWarning, r.x + lw + 15, mid + 2, c::kWarn);   // the bar's red, as a sign (as in a fight)
         char m[24];
         std::snprintf(m, sizeof m, "/ %s", Group(mx).c_str());
         const float mw = Text(kMicro, r.r(), mid + (compact ? 1 : 3), c::kText3, m, kRt);

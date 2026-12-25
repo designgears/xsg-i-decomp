@@ -87,7 +87,7 @@ void Row(const R& r, Look l, uint64_t key, const char* icon, const char* name, c
     const ImU32 ink = InkOf(l, true), ink2 = Ink2Of(l);
     const bool two = *counts || !sub.empty();
     // the two lines a fixed step apart about the middle, above the bar: with every list shown the rows are low
-    const float mid = two ? q.cy() - 16 : q.y + q.h * 0.46f, low = q.cy() + 9;
+    const float mid = two ? q.cy() - Step(kRow, kLabel, 16) : q.y + q.h * 0.46f, low = q.cy() + Step(kRow, kLabel, 9);
     Icon(kIcoS, icon, q.x + 28, two ? mid : q.cy() - 2, l == kFocus ? c::kInk : found == total ? c::kGold : c::kText3);
     const float w = Text(kNum, q.r() - 18, mid, l == kFocus ? c::kInk : c::kText, Of(found, total).c_str(), kRt);
     const float nw = Text(kRow, q.x + 56, mid, ink, name, kL, q.w - 56 - w - 70);

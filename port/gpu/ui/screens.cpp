@@ -92,9 +92,14 @@ void Gain(float right, float mid, int v, bool big = false) {
     if (v > 0) Text(big ? kNum : kLabel, right, mid, c::kUp, ("+" + Group(v)).c_str(), kRt);
 }
 
-constexpr float kFaceH = 164, kGainRow = 37;
+constexpr float kFaceH = 164;
+// The rows' pitch follows their text, which [display] text_size and a small screen's least size grow
+float GainRow() { return Step(kLabel, kNum, 37); }
+float TechRow() { return Step(kRow, kRow, 36); }
 
-float MemberH(const HudGain& g) { return kFaceH + 5 * kGainRow + 26 + (g.nlearned ? 52 + 36 * float((g.nlearned + 1) / 2) : 0); }
+float MemberH(const HudGain& g) {
+    return kFaceH + 5 * GainRow() + 26 + (g.nlearned ? 18 + Step(kLabel, kRow, 34) + TechRow() * float((g.nlearned + 1) / 2) : 0);
+}
 
 void Member(const HudGain& g, R r) {
     Panel(r);
@@ -130,18 +135,18 @@ void Member(const HudGain& g, R r) {
     const struct { const char* name; int now, up; } row[5] = {{"HP", g.hp, g.hp_up}, {"EP", g.ep, g.ep_up}, {"T.Pts", g.pts[0], g.pts_gain[0]},
                                                               {"E.Pts", g.pts[1], g.pts_gain[1]}, {"S.Pts", g.pts[2], g.pts_gain[2]}};
     const float x0 = r.x + 24;
-    float y = face.b() + 14 + kGainRow * 0.5f;
+    float y = face.b() + 14 + GainRow() * 0.5f;
     for (auto& v : row) {
         Text(kLabel, x0, y, c::kText3, v.name);
         Num(kNum, right - 90, y, c::kText, v.now);
         Gain(right, y, v.up);
-        y += kGainRow;
+        y += GainRow();
     }
     if (g.nlearned) {
         Line(x0, y - 6, right, y - 6, c::kLine);
         Text(kLabel, x0, y + 16, c::kGold, g.nlearned > 1 ? "New Tech Attacks" : "New Tech Attack");
         for (int i = 0; i < g.nlearned && i < 6; ++i)
-            Text(kRow, x0 + float(i % 2) * (right - x0) * 0.5f, y + 50 + float(i / 2) * 36, c::kText, g.learned[i], kL, (right - x0) * 0.5f - 12);
+            Text(kRow, x0 + float(i % 2) * (right - x0) * 0.5f, y + 16 + Step(kLabel, kRow, 34) + float(i / 2) * TechRow(), c::kText, g.learned[i], kL, (right - x0) * 0.5f - 12);
     }
 }
 

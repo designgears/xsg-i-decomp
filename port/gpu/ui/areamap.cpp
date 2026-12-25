@@ -311,8 +311,9 @@ void Numbers(int room, const Way* way, int ways, int* num) {
 void WayNumber(float x, float y, int n) {
     char t[8];
     std::snprintf(t, sizeof t, "%d", n);
-    ui.dl->AddCircleFilled({x * ui.s, y * ui.s}, 13 * ui.s, A(c::kGold), 0);
-    TextAt(kLabel, 0.8f, x, y, A(c::kInk), t, kC);
+    const float k = std::max(0.8f, Least(kLabel));   // the disc as large as its figure needs
+    ui.dl->AddCircleFilled({x * ui.s, y * ui.s}, 16.25f * k * ui.s, A(c::kGold), 0);
+    TextAt(kLabel, k, x, y, A(c::kInk), t, kC);
 }
 
 /* A room's mark beside its middle: what its colour says once more; around it its Segment Address, losses, the goal */
@@ -326,26 +327,26 @@ void Mark(const View& v, int i, float s) {
     if (k == kRoomLeft) {
         char t[8];
         std::snprintf(t, sizeof t, "%d", int(r.left));
-        const float w = std::max(u * 1.3f, TextW(kNum, t) * u / 30 + u * 0.6f);
-        Round({cx - w * 0.5f, cy - u * 0.62f, w, u * 1.24f}, A(mapc::kFind), u * 0.3f);
-        TextAt(kNum, u / 34, cx, cy, A(c::kInk), t, kC);
+        const float n = std::max(u, 34 * Least(kNum)), w = std::max(n * 1.3f, TextAt(kNum, n / 30, 0, 0, 0, t) + n * 0.6f);
+        Round({cx - w * 0.5f, cy - n * 0.62f, w, n * 1.24f}, A(mapc::kFind), n * 0.3f);
+        TextAt(kNum, n / 34, cx, cy, A(c::kInk), t, kC);
     } else if (k == kRoomDone) {
         IconAt(ic::kCheckCircle, cx, cy, u * 1.2f, A(c::kHp));
     } else if (k == kRoomMore) {
         IconAt(ic::kMagnifyingGlass, cx, cy, u * 1.1f, A(line));
     } else {
-        TextAt(kNum, u / 30, cx, cy, A(c::kText3), "?", kC);
+        TextAt(kNum, std::max(u / 30, Least(kNum)), cx, cy, A(c::kText3), "?", kC);
     }
     if (r.lost > 0 && (r.state & AREA_SEEN)) IconAt(ic::kX, cx + u * 1.1f, cy - u * 0.6f, u * 0.8f, A(c::kDown));
     if (r.state & AREA_GOAL) IconAt(ic::kFlag, cx - u * 1.2f, cy - u * 0.7f, u * 1.0f, A(mapc::kGoal));
     if (r.segment > 0) {     // the prize behind a Segment Address: its number on a hexagon, shut until opened
         char t[8];
         std::snprintf(t, sizeof t, "%d", int(r.segment));
-        const float sx = cx + u * 1.5f, sy = cy + u * 0.9f;
+        const float sx = cx + u * 1.5f, sy = cy + u * 0.9f, n = std::max(u, 34 * Least(kMicro));
         const bool open = r.segment_state & AREA_SEG_OPENED;
-        IconAt(ic::kHexagon, sx, sy, u * 1.5f, A(open ? c::kHp : c::kText2));
-        TextAt(kMicro, u / 34, sx, sy, A(c::kInk), t, kC);
-        if (!open) IconAt(ic::kLock, sx + u * 0.7f, sy + u * 0.5f, u * 0.7f, A(c::kDown));
+        IconAt(ic::kHexagon, sx, sy, n * 1.5f, A(open ? c::kHp : c::kText2));
+        TextAt(kMicro, n / 34, sx, sy, A(c::kInk), t, kC);
+        if (!open) IconAt(ic::kLock, sx + n * 0.7f, sy + n * 0.5f, n * 0.7f, A(c::kDown));
     }
     if (r.state & AREA_HERE) {    // where the player is: a white tag over their arrow, over the room's mark without one
         float tx = cx, tb = cy - u * 1.15f;
@@ -354,11 +355,11 @@ void Mark(const View& v, int i, float s) {
             const ImVec2 p = v.Of(me);
             tx = p.x / ui.s, tb = p.y / ui.s - ArrowSize(v) / ui.s - u * 0.45f;
         }
-        const float w = TextW(kMicro, "You") * u / 22 + u * 0.8f;
-        const R tag{tx - w * 0.5f, tb - u * 0.95f, w, u * 0.95f};
-        Round(tag, A(mapc::kYou), u * 0.2f);
-        TextAt(kMicro, u / 24, tag.cx(), tag.cy(), A(c::kInk), "You", kC);
-        Tri({tag.cx() - u * 0.22f, tag.b()}, {tag.cx() + u * 0.22f, tag.b()}, {tag.cx(), tag.b() + u * 0.3f}, A(mapc::kYou));
+        const float n = std::max(u, 24 * Least(kMicro)), w = TextAt(kMicro, n / 22, 0, 0, 0, "You") + n * 0.8f;   // as large as its word
+        const R tag{tx - w * 0.5f, tb - n * 0.95f, w, n * 0.95f};
+        Round(tag, A(mapc::kYou), n * 0.2f);
+        TextAt(kMicro, n / 24, tag.cx(), tag.cy(), A(c::kInk), "You", kC);
+        Tri({tag.cx() - n * 0.22f, tag.b()}, {tag.cx() + n * 0.22f, tag.b()}, {tag.cx(), tag.b() + n * 0.3f}, A(mapc::kYou));
     }
 }
 
@@ -717,8 +718,9 @@ void AreaRoomCard(const R& box) {
                             : w.why == AREA_WHY_SEGMENT ? (to.segment_state & AREA_SEG_DECODER ? "Open it with the decoder" : "Needs its decoder")
                                                         : "Locked when you saw it";
         Text(kRow, d.x + 36, y, w.state & AREA_DOOR_USED ? c::kText2 : c::kText, place.c_str(), kL, d.w - 36 - nw);
-        Text(kLabel, d.x + 36, y + 27, col, state, kL, d.w - 36);
-        y += 64;
+        const float under = Step(kRow, kLabel, 27);   // the two lines apart as their sizes are
+        Text(kLabel, d.x + 36, y + under, col, state, kL, d.w - 36);
+        y += 37 + under;
     }
     PopClip();
 }

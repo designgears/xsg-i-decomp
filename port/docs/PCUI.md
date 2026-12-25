@@ -53,6 +53,13 @@ them.
 - Things that spend or cannot be undone ask first. What would change is shown before it is done (`Ask`, `StatRow`, a bar's ghost).
 - `Hint(button, "Verb")` for every action: the line at the foot is also what a mouse clicks.
 - Give `Text` a width and `Para` a number of lines: the game's names are of any length.
+- Type grows. Over 100, `[display] text_size` makes the menus', the fight's, the hints' and the notices' text larger as well
+  (the small faces by all of it, `kNum` by three quarters, `kHead` by half, `kTitle` by a quarter; `kTalk` not, dialogue has
+  its own). On a screen under 900 lines high (the Steam Deck's 800) no face is drawn under 17.5 pixels (`Least`): capitals 12,
+  small letters 9; a key cap grows with its print. So lay out by `LineH`, and two lines one over the other by `Step(a, b, step)`,
+  never a fixed step; a `Text` with a width is drawn smaller to fit before it is cut; a box that cannot grow takes
+  `TextRoom(most)`, the largest size its text fits at. `TextAt` and `TextScale` are sizes of their own (text_size is in them or
+  not meant for them). Look at 1280 x 800 with text_size 150.
 - `Describe` for the game's descriptions: their first line ("One enemy/Near/Slash") becomes tags.
 - Words: the terms PC players and the game itself use (Equip, Unequip, V-Sync, Render resolution), short, no jargon of the port's.
 

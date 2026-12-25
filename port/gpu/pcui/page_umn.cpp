@@ -186,18 +186,22 @@ void Answer(int choice) {
     }, true);
 }
 
+// Subject over sender, spaced by their sizes, which text_size and a small screen grow.
+float MailRowH() { return 22 + Step(kRow, kRow, 25) + Step(kRow, kLabel, 29); }
+
 void MailRow(const PmUmnMail& m, const R& r, Look l) {
     const R q = r.in(0, 2);
+    const float y1 = q.y + Step(kRow, kRow, 25), y2 = y1 + Step(kRow, kLabel, 29);
     const bool fresh = !m.read && !m.mine;
     Slab(q, l);
     Icon(kIcoS, m.mine ? ic::kUploadSimple : fresh ? ic::kEnvelope : ic::kEnvelopeOpen, q.x + 30, q.cy(),
          l == kFocus ? c::kInk : fresh ? c::kGold : c::kText3);
     const ImU32 quiet = l == kFocus ? InkOf(l) : l == kCurrent ? c::kGold : c::kText2;
     const float x = q.x + 60, w = q.r() - x - (m.attach ? 58 : 20);
-    Text(fresh ? kRowB : kRow, x, q.y + 25, fresh && l != kFocus ? c::kText : quiet, m.subject, kL, w);
+    Text(fresh ? kRowB : kRow, x, y1, fresh && l != kFocus ? c::kText : quiet, m.subject, kL, w);
     const float tag = m.replied ? TextW(kMicro, "Replied") + 14 : 0;
-    Text(kLabel, x, q.y + 54, l == kPlain && !fresh ? c::kText3 : Ink2Of(l), From(m).c_str(), kL, w - tag);
-    if (tag > 0) Text(kMicro, x + w, q.y + 55, l == kFocus ? Ink2Of(l) : c::kText3, "Replied", kRt);
+    Text(kLabel, x, y2, l == kPlain && !fresh ? c::kText3 : Ink2Of(l), From(m).c_str(), kL, w - tag);
+    if (tag > 0) Text(kMicro, x + w, y2 + 1, l == kFocus ? Ink2Of(l) : c::kText3, "Replied", kRt);
     if (m.attach) Icon(kIcoS, m.saved ? ic::kCheck : ic::kPackage, q.r() - 30, q.cy(), l == kFocus ? c::kInk : m.saved ? c::kText3 : c::kGold);
 }
 
@@ -396,7 +400,7 @@ void Mail(R b) {
         g_box.sel = cur;
         const bool keep = ui.block;
         ui.block |= talking;       // nothing else before it is over
-        const int act = ListRun(g_box, left.in(12, 12), 76, u.mails, !open, [&](int i, const R& r, Look l) { MailRow(u.mail[i], r, l); });
+        const int act = ListRun(g_box, left.in(12, 12), MailRowH(), u.mails, !open, [&](int i, const R& r, Look l) { MailRow(u.mail[i], r, l); });
         ui.block = keep;
         const int go = open && g_box.clicked ? g_box.sel : act;       // from an open mail one click goes to another
         if (!open) g_mail = u.mail[cur = g_box.sel].id;

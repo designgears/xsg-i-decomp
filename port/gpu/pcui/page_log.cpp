@@ -46,8 +46,13 @@ std::string SideWhere(const PmLogSide& s) {
 
 /* ------------------------------------------------------------- the goal now */
 /* What to do now, large, and where; beside it what will be gone once it is done, and where that is */
+/* From the panel's head to the goal's text: label, title and place one under another, spaced by their sizes
+   ([display] text_size, a small screen's least size). */
+float NowText() { return 38 + Step(kLabel, kTitle, 54) + Step(kTitle, kRow, 42) + Step(kRow, kRow, 40); }
+
 void Now(const R& r) {
     const PmLog& g = L();
+    const float title = r.y + 38 + Step(kLabel, kTitle, 54);
     Panel(r);
     const R w{r.x + 28, r.y + 28, 76, 76};
     Fill(w, c::kWell, 10);
@@ -56,17 +61,17 @@ void Now(const R& r) {
     const float x = w.r() + 28, tw = r.r() - 28 - side - 30 - x;
     Text(kLabel, x, r.y + 38, c::kText2, "What to do now");
     if (!g.has_goal) {
-        Text(kTitle, x, r.y + 92, c::kText2, "Nothing to do but go on", kL, tw);
+        Text(kTitle, x, title, c::kText2, "Nothing to do but go on", kL, tw);
         return;
     }
-    Text(kTitle, x, r.y + 92, c::kText, g.goal.title, kL, tw);
-    float y = r.y + 134;
+    Text(kTitle, x, title, c::kText, g.goal.title, kL, tw);
+    float y = title + Step(kTitle, kRow, 42);
     if (const char* at = AreaName(g.goal.area); *at) {
         Icon(kIcoS, ic::kMapPin, x + 12, y + 14, c::kGold);
         Text(kRow, x + 36, y + 14, c::kText, at, kL, tw - 36);
-        y += 40;
+        y += Step(kRow, kRow, 40);
     }
-    Para(kRow, x, y, tw, c::kText2, g.goal.text, 2);
+    Para(kRow, x, y, tw, c::kText2, g.goal.text, std::clamp(int((r.b() - 12 - y) / LineH(kRow)), 1, 2));   // larger text: what fits
 
     const float sx = r.r() - 28 - side;
     Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
@@ -89,7 +94,8 @@ void Now(const R& r) {
     } else if (xsgcfg::GetBool("game.log_warnings")) {
         Icon(kIcoS, ic::kCheckCircle, sx + 12, y, c::kHp);
         Text(kRowB, sx + 36, y, c::kText, "You can go on", kL, side - 36);
-        Para(kBody, sx, y + 26, side, c::kText2, "Nothing here can be missed by going on with the story.", 3);
+        Para(kBody, sx, y + 26, side, c::kText2, "Nothing here can be missed by going on with the story.",
+             std::clamp(int((r.b() - 12 - y - 26) / LineH(kBody)), 1, 3));
     }
 }
 
@@ -225,7 +231,7 @@ void PageLog(const R& body) {
     if (!g.ready) { Empty(body, ic::kBookOpen, "The Log is not ready yet. Open the menu again."); return; }
 
     R b = body;
-    Now(b.top(250, 16));
+    Now(b.top(std::max(250.0f, NowText() + 2 * LineH(kRow) + 14), 16));   // the goal's two lines at their size ([display] text_size)
     static const char* const kViewName[] = {"Story", "Side goals", "Places"};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
     const R left = b.left(std::floor(b.w * 0.44f), 24);

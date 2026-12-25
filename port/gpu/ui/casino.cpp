@@ -120,9 +120,11 @@ void Wallet(bool trade) {
     static Change coins, money;
     coins.See(k.coins, trade);
     money.See(k.money, trade);
-    const R box{ui.page.r() - 400, 40, 400, 112};
+    // Each half as wide as its figure needs: large sums and [display] text_size would run into each other otherwise.
+    const float half = std::max(200.0f, TextW(kHead, Group(k.coins).c_str()) + 46),
+                right = std::max(200.0f, TextW(kHead, Group(k.money).c_str()) + TextW(kRow, " G") + 50);
+    const R box{ui.page.r() - half - right, 40, half + right, 112};
     Panel(box);
-    const float half = box.w * 0.5f;
     Icon(kIcoS, ic::kCoins, box.x + 36, box.y + 36, c::kGold);
     Text(kLabel, box.x + 60, box.y + 36, c::kText3, "COINS");
     const float flash = coins.by > 0 ? std::max(0.0f, 1 - float(ui.t - coins.at) / 0.6f) : 0;

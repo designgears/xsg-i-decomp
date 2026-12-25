@@ -503,14 +503,16 @@ int ActingAp() {
     return u ? u->ap : 0;
 }
 
-constexpr float kRow_ = 62, kRowGap = 7, kCap = 42;
+constexpr float kRowGap = 7, kCap = 42;
+/* A button's row: as high as its two lines need at their size ([display] text_size) */
+float RowH() { return Step(kRowB, kMicro, 62); }
 
 /* A figure over its unit, in the panel at a row's right */
 void Cost(float x, float y, const char* unit, int v, ImU32 col) {
     char b[16];
     std::snprintf(b, sizeof b, "%d", v);
-    Text(kNum, x, y + 22, col, b, kC);
-    Text(kMicro, x, y + 46, c::kText3, unit, kC);
+    Text(kNum, x, y + Step(kNum, kMicro, 22), col, b, kC);
+    Text(kMicro, x, y + Step(kNum, kMicro, 46), c::kText3, unit, kC);
 }
 
 /* A button and what it does now.  caps: the room for the button's picture. */
@@ -558,14 +560,14 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
         Line(right - 4, q.y + 12, right - 4, q.b() - 12, IM_COL32(255, 255, 255, 30), 1.5f);
         right -= 14;
     }
-    Text(kRowB, x, q.y + 21, ink, m.name, kL, right - x);
+    Text(kRowB, x, q.y + Step(kRowB, kMicro, 21), ink, m.name, kL, right - x);
     std::string how = m.reach;
     for (const char* t : {m.type, m.element}) if (*t) how += std::string(", ") + t;
     char s[32];
     if (const int lack = m.ap - ActingAp(); !m.can && lack > 0) std::snprintf(s, sizeof s, "%d AP short", lack), how = s;
     else if (!m.can && m.out_of_reach) how = "Out of reach";
     else if (!m.can && !m.ammo) how = "Empty";
-    Text(kMicro, x, q.y + 46, m.can ? c::kText2 : c::kText3, how.c_str(), kL, right - x);
+    Text(kMicro, x, q.y + Step(kRowB, kMicro, 46), m.can ? c::kText2 : c::kText3, how.c_str(), kL, right - x);
     ui.a = keep;
 }
 
@@ -597,15 +599,15 @@ void Moves() {
     static const int kOrder[4] = {PM_GLYPH_SQUARE, PM_GLYPH_TRIANGLE, PM_GLYPH_CIRCLE, PM_GLYPH_CROSS};
     float caps = 0;
     for (int g : kOrder) caps = std::max(caps, PromptPs2(g, 0, 0, kCap, 0, false));
-    const float top = kFoot - 48 - 4 * (kRow_ + kRowGap), w = caps + 30 + 412;
+    const float row = RowH(), top = kFoot - 48 - 4 * (row + kRowGap), w = caps + 30 + 412;
     int i = 0;
     for (int g : kOrder)
         for (int k = 0; k < b.moves && k < HUD_MOVES; ++k)
             if (b.move[k].glyph == g) {
-                Move(b.move[k], {ui.side, top + float(i) * (kRow_ + kRowGap), w, kRow_}, caps, i, true);
+                Move(b.move[k], {ui.side, top + float(i) * (row + kRowGap), w, row}, caps, i, true);
                 ++i;
             }
-    if (Tells("Button Display Panel")) Point({ui.side, top, w, float(i) * (kRow_ + kRowGap) - kRowGap});
+    if (Tells("Button Display Panel")) Point({ui.side, top, w, float(i) * (row + kRowGap) - kRowGap});
     // the shoulder buttons
     const float at = ui.side + PromptLabel(PM_GLYPH_L1, ui.side, kPrompts, b.details ? "Hide names" : "Show names", 0x0004) + 12;
     const float at2 = at + PromptLabel(PM_GLYPH_R1, at, kPrompts, "Boost", 0x0008, b.boosting != 0) + 12;
@@ -670,8 +672,10 @@ void Menu() {
     static const struct { const char *name, *icon; int ap; } kCmd[] = {   // ap: what it takes; the tutorial says so
         {"Ether", ic::kSparkle, 4}, {"Items", ic::kFirstAidKit, 3}, {"Move", ic::kSwap, 2}, {"Board the A.G.W.S.", ic::kRobot, 4},
         {"Leave the A.G.W.S.", ic::kSignOut, 0}, {"Guard", ic::kShield, 2}, {"Act twice", ic::kLightning, 6}};
-    const float row_h = 58, h = 5 * row_h + 16;
-    const R box{ui.side, kFoot - 48 - h, 420, h};
+    float names = 0;   // as wide as the longest at its size ([display] text_size)
+    for (const auto& c : kCmd) names = std::max(names, TextW(kRow, c.name));
+    const float row_h = std::max(58.0f, LineH(kRow) + 26), h = 5 * row_h + 16;
+    const R box{ui.side, kFoot - 48 - h, std::max(420.0f, names + 160), h};
     Panel(box);
     Solid(box);
     for (int i = 0; i < 5; ++i) {

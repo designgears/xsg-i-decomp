@@ -130,12 +130,31 @@ float TextW(Type t, const char* s);
 float TextAt(Type t, float k, float x, float mid, ImU32 col, const char* s, Align al = kL);
 /* [display] text_size, 0.8 .. 1.5: what is there to be read (what people say, subtitles, a shop's wares, mail, choices). */
 float ReadK();
-/* While one lives, all text (Text, TextW, Para, LineH) is k times its size. */
+/* The least size t is drawn at, times its own: a smaller one is raised to it (a small screen); what grows with its words */
+float Least(Type t);
+/* Two lines laid one over the other a step apart at their own sizes (a name over what it is): the step at the sizes they
+   are drawn at now */
+float Step(Type a, Type b, float step);
+/* While one lives, all text (Text, TextW, Para, LineH) is k times its size: a size of its own, [display] text_size is in it
+   or not for it.  k = 0: the menus' own size again (TextRoom), inside another. */
 struct TextScale {
     explicit TextScale(float k);
     ~TextScale();
     TextScale(const TextScale&) = delete;
     TextScale& operator=(const TextScale&) = delete;
+    float keep;
+    bool sized;
+    int fit_t;
+    float fit_k;
+};
+/* The menus' type follows [display] text_size (the more of it the smaller a face is), and a line that has a width to keep
+   to (Text's maxw) is only as large as fits in it.  While one lives, text_size counts only up to `most`: a page that has
+   no room for more. */
+struct TextRoom {
+    explicit TextRoom(float most);
+    ~TextRoom();
+    TextRoom(const TextRoom&) = delete;
+    TextRoom& operator=(const TextRoom&) = delete;
     float keep;
 };
 /* Wrapped text from the top `y`; returns its height.  draw = false only measures. */

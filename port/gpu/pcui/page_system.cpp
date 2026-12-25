@@ -419,7 +419,7 @@ std::vector<Section> Make() {
         Head("Text"),
         Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
-        Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in cutscenes and movies. Long lines wrap.",
+        Slide("display.text_size", "Text size", "The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap.",
               80, 150, 10, "%d%%").If([] { return xsgcfg::ModernUi(); }),
         Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.")
             .If([] { return xsgcfg::ModernUi(); }),
@@ -623,7 +623,7 @@ std::vector<Section> Make() {
         Toggle("display.color_safe", "Color-blind-safe marks", "Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and "
                "enemies on the maps, sides and states in fights, the HP a bar just lost, the kinds of moves. A ring marks enemies on the maps, a warning sign "
                "a party member low on HP.").If(modern),
-        Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in cutscenes and movies. Long lines wrap.", 80, 150, 10, "%d%%").If(modern),
+        Slide("display.text_size", "Text size", "The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap.", 80, 150, 10, "%d%%").If(modern),
         Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.").If(modern),
         Head("Controls"),
         Choice("game.skip", "Skip cutscenes", "How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too.",
