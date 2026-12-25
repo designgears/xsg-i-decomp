@@ -5,6 +5,7 @@
  */
 #include <cctype>
 #include <cstring>
+#include <initializer_list>
 
 #include "eg_light.h"
 

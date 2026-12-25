@@ -1,5 +1,7 @@
 /* The native PC menu, game side: characters, equipment, T.Pts and the battle formation.  See pm_chars.h.
    The rules are MenuCharactor()'s (src/main/menu_para_pt_rate_get.c, "mpp" below). */
+#include <stddef.h>
+
 #include "pm_common.h"
 #include "pm_chars.h"
 

@@ -2,6 +2,7 @@
 #include "frame_rate.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <ctime>
 #ifdef _WIN32
