@@ -42,7 +42,10 @@ void Check(Vulkan::Device& dev) {
     /* The optional ones: each has a way without it, so a card that lacks one still runs.  card_basic takes them away here, after
        the device was made (taking a feature away from what is enabled is always allowed). */
     auto& f = const_cast<Vulkan::DeviceFeatures&>(dev.get_device_features());
-    g_basic = xsgcfg::GetBool("debug.card_basic");
+    /* blend: only blending set while drawing, as the Mac's drivers lack it, to record the pipelines such a card meets (eg_warm.cpp) */
+    const bool blend = xsgcfg::Get("debug.card_basic") == "blend";
+    g_basic = !blend && xsgcfg::GetBool("debug.card_basic");
+    if (blend) f.xsg_dynamic3_features.extendedDynamicState3ColorBlendEnable = VK_FALSE;
     if (g_basic) {
         f.xsg_dynamic3_features.extendedDynamicState3ColorBlendEnable = VK_FALSE;
         f.enabled_features.textureCompressionBC = VK_FALSE;
@@ -63,7 +66,8 @@ void Check(Vulkan::Device& dev) {
                  f.enabled_features.textureCompressionBC ? "yes" : "no (enhanced textures stay uncompressed)",
                  f.enabled_features.samplerAnisotropy ? "yes" : "no", f.vk14_features.hostImageCopy ? "yes" : "no",
                  f.enabled_features.dualSrcBlend ? "yes" : "no (some prims are two draws)",
-                 g_basic ? " (debug.card_basic: the optional features are off, 16 bit targets too)" : "");
+                 g_basic ? " (debug.card_basic: the optional features are off, 16 bit targets too)"
+                         : blend ? " (debug.card_basic = blend: blending set while drawing is off)" : "");
 }
 
 /* Measured in the square (cf2560, ENGINE.md "Presets"): a card of its own draws Ultra in 0.7 ms at 1920 x 1080 (RTX 5090), and one with less

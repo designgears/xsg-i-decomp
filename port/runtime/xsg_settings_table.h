@@ -273,7 +273,7 @@ XSG_SETTING("debug.native_vu1", "XSG_GPU_NATIVE_VU1", "0", "0|1", 0, "1: the mod
 XSG_SETTING("debug.native_miss", "XSG_NATIVE_MISS", "", 0, 0, "1: log the VU1 programs (pc, loop) that are left to the interpreter, every 600 frames.")
 XSG_SETTING("debug.native_miss_dir", "XSG_NATIVE_MISS_DIR", "", 0, 0, "With native_miss: write each VU1 microcode image seen there (micro_<crc>.bin).")
 XSG_SETTING("debug.native_dir", "XSG_GPU_NATIVE_DIR", "", 0, 0, "Where the new engine's raw pictures go (engine_shot, engine_mid).")
-XSG_SETTING("debug.card_basic", 0, "0", "0|1", 0, "1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them.")
+XSG_SETTING("debug.card_basic", 0, "0", "0|1|blend", 0, "1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. blend: only blending set while drawing, as on the Mac.")
 XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer the PS2 chip is fed as well (the GS picture to compare with).")
 XSG_SETTING("debug.engine_extwrite", 0, "1", "0|1", 0, "0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does.")
 XSG_SETTING("debug.engine_solid", 0, "1", "0|1", 0, "0: the new renderer draws every part with its shader's discard, as before 2026-12-25: the same picture, slower (to compare).")

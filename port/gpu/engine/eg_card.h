@@ -1,7 +1,7 @@
 #pragma once
 /* What the new engine needs of the graphics card, and what it only uses where the card has it (ENGINE.md, "Other cards").
  * Check runs once at the start, before eg::Init: it logs what the card has, and with [debug] card_basic = 1 it hides the optional
- * features from the engine, to try their fallbacks on a card that has them all. */
+ * features from the engine, to try their fallbacks on a card that has them all (card_basic = blend: only blending set while drawing). */
 #include "device.hpp"
 
 namespace eg::card {

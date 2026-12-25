@@ -358,7 +358,7 @@ The engine was written on one NVIDIA card. What it takes from the card, and what
 - **Used where the card has it**: blending, depth and colour mask set while drawing (`VK_EXT_extended_dynamic_state3`; else more pipelines), BC textures
   (else the packs' DDS files are decoded), anisotropic filtering, the driver's own copies from the CPU (`VK_EXT_host_image_copy`), 16 bit targets
   (else `resolution = exact` and eight bits), memory the CPU writes into on the card (else the per-picture buffers go to the CPU's memory). The log line
-  `[engine] card: ...` says which of these it has. `[debug] card_basic = 1` leaves them all out, on a card that has them, to try those ways.
+  `[engine] card: ...` says which of these it has. `[debug] card_basic = 1` leaves them all out, on a card that has them, to try those ways; `blend` only blending set while drawing, as on the Mac.
 - **Limits**: the picture is never larger than the card's largest image (`maxImageDimension2D`: `resolution = 200` in a 5K or 8K window); push
   constants stay within 128 bytes; the engine's own shaders use no subgroups and no 16 bit types.
 

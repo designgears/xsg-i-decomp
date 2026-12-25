@@ -383,7 +383,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] present_thread` | `1` | 0, 1 | restart | – | Hand frames to the window on a thread of their own; 0: on the renderer's, which waits for it. |
 | `[debug] rebar` | (empty) | text | restart | – | 1: buffers streamed to the card each frame live in its memory (Resizable BAR); 0: in the computer's. Empty: in the card's when it lets the computer write over 1 GB of it. |
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Check every Vulkan call, sync included, and log what is wrong (slow; needs the Vulkan validation layer). |
-| `[debug] card_basic` | `0` | 0, 1 | restart | – | 1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. |
+| `[debug] card_basic` | `0` | 0, 1, blend | restart | – | 1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. blend: only blending set while drawing, as on the Mac. |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
 | `[debug] stream` | (empty) | text | restart | `XSG_STREAM` | Raw 512x448 RGB24 live stream FIFO path. |
 | `[debug] agent_keys` | `0` | 0, 1 | restart | – | Test: the agent's buttons go along with the player's keys and pads instead of replacing them. |
