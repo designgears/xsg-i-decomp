@@ -178,11 +178,38 @@ static float loop_area(const AreaPt *p, int n)
     return s * 0.5f;
 }
 
+/* Of the room's walk-mesh parts (f[1] of them, one after the other from the first; a script's Chr.setID n gives her part n),
+   the one with the most floor: cf2180's back, open once its shutter is up, is only in its second.  The same as
+   gen_map.py's coli(), which laid the rooms out. */
+static unsigned biggest_part(const unsigned char *f, int size)
+{
+    unsigned best = u32at(f, 4);
+    float best_floor = -1;
+    for (unsigned k = 0; k < f[1]; k++) {
+        const unsigned direct = u32at(f, 4) + 20 * k;
+        if (direct + 20 > (unsigned)size)
+            break;
+        const unsigned verts = u32at(f, direct + 4), tris = u32at(f, direct + 12);
+        float floor = 0;
+        for (unsigned i = 0, n = u16at(f, direct); i < n; i++) {
+            float x[3], z[3];
+            for (int j = 0; j < 3; j++) {
+                const unsigned v = verts + u16at(f, tris + i * 0x18 + 8 + 2 * (unsigned)j);
+                x[j] = f32at(f, v), z[j] = f32at(f, v + 8);
+            }
+            floor += fabsf((x[1] - x[0]) * (z[2] - z[0]) - (x[2] - x[0]) * (z[1] - z[0]));
+        }
+        if (floor > best_floor * 1.0001f)
+            best_floor = floor, best = direct;
+    }
+    return best;
+}
+
 /* the room's ground from its file (the pointers in it are offsets from its start): outlines into area.loop / pt */
 static void outline(int k, const unsigned char *f, int size)
 {
     const int r = index_of[k];
-    const unsigned direct = u32at(f, 4), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
+    const unsigned direct = biggest_part(f, size), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
     const int n = (int)u16at(f, direct);
     AreaRoom *room = &area.room[k];
     float *cx = malloc(sizeof(float) * 3 * (size_t)n * 2);
@@ -280,7 +307,7 @@ out:
 static void doors_from(int k, const unsigned char *f, int size)
 {
     const int r = index_of[k];
-    const unsigned direct = u32at(f, 4), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
+    const unsigned direct = biggest_part(f, size), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
     const int n = (int)u16at(f, direct), groups = f[3];
 
     for (int d = 0; d < DOORS && area.doors < AREA_DOORS; d++) {
@@ -327,7 +354,6 @@ static void doors_from(int k, const unsigned char *f, int size)
         strip_x[area.doors] = sx, strip_z[area.doors] = sz;
         doors_of[area.doors++] = d;
     }
-    (void)size;
 }
 
 static void name_of(int k, const char *map)

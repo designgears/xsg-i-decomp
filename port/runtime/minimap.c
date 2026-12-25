@@ -28,15 +28,16 @@ extern char CfCameraDefine[];
 enum { GLS_PLAYER = 0x04, GLS_FLAGS = 0x10, GLS_CAMERA_MODE = 0xC0, GLS_CAMERA_FLAGS = 0xC1 };
 /* GLS_FLAGS: a script moves the player (0x10000, 0x20000), somebody talks (0x8000) */
 enum { NOT_HERS = 0x38000 };
-/* the leader (look_at_player.c GCPlayer) */
-enum { PL_POSITION = 0x10, PL_FACING = 0x54 };
+/* the leader (look_at_player.c GCPlayer); PL_GROUND: the walk-mesh part she walks on (get.h data_header, Chr.setID) */
+enum { PL_POSITION = 0x10, PL_FACING = 0x54, PL_GROUND = 0x4E0 };
 /* the map's units (game.c MapUnitSlot, checkItemBox; init_map_door.h DoorUnit) */
 enum { UNIT = 0x300, UNIT_UPDATE = 0x04, UNIT_POSITION = 0x10, UNIT_MODEL = 0x80, UNIT_USED = 0xA2, UNIT_SERIAL = 0xA4,
        UNIT_EXTENT = 0xB0, UNIT_REST = 0xC0, UNIT_SYMBOL_KIND = 0x1A0, DOOR_LINKED = 0x1A5, DOOR_TYPE = 0x1A7 };
 enum { UNIT_SYMBOL = 0x10000, UNIT_CAN_OPEN = 0x08000000, UNIT_SAVE = 0x20000000, UNIT_SHOP = 0x40000000, UNIT_DOOR = 0x80000000u };
 enum { SYMBOL_EVS = 8, SYMBOL_RETURN = 9 };
 /* the ground (Undulate.c UnduColiHead, UnduDataHeader, UnduTriangle) */
-enum { HEAD_DIRECT = 4, GROUND_COUNT = 0, GROUND_VERTICES = 4, GROUND_TRIANGLES = 12, GROUND_ATTRS = 16, TRI = 0x18, TRI_CORNER = 8 };
+enum { HEAD_DIRECT = 4, GROUND_COUNT = 0, GROUND_VERTICES = 4, GROUND_TRIANGLES = 12, GROUND_ATTRS = 16, GROUND = 20, TRI = 0x18,
+       TRI_CORNER = 8 };
 
 static MapShared *shared(void)
 {
@@ -59,14 +60,18 @@ static unsigned u32at(const unsigned char *p, int off) { unsigned v; memcpy(&v, 
 static unsigned char *ptrat(const unsigned char *p, int off) { unsigned char *v; memcpy(&v, p + off, 4); return v; }
 static float f32at(const unsigned char *p, int off) { float v; memcpy(&v, p + off, 4); return v; }
 
-/* The room's ground: its header, 0 none (a room without collision of the usual kind) */
-static unsigned char *ground(void)
+/* The room's ground: its header, 0 none (a room without collision of the usual kind).  Her own part of it (head[1] parts, one
+   after the other), as the game walks her (get.c): a room's script can give her another (cf2180's shutter up adds its back),
+   and the first lacks that floor.  The first while hers is not one of this room's. */
+static unsigned char *ground(const unsigned char *player)
 {
     const unsigned char *head = CurrentColiHead;
-    unsigned char *g;
+    unsigned char *g, *mine = ptrat(player, PL_GROUND);
     if (!head || (head[0] & 0x7f) != 2 || !head[1])
         return 0;
     g = ptrat(head, HEAD_DIRECT);
+    if (g && mine > g && mine < g + head[1] * GROUND && (mine - g) % GROUND == 0)
+        g = mine;
     return g && u16at(g, GROUND_COUNT) && ptrat(g, GROUND_VERTICES) && ptrat(g, GROUND_TRIANGLES) ? g : 0;
 }
 
@@ -212,7 +217,7 @@ void xsg_minimap_frame(void)
     unsigned print, active, present;
     float yaw;
 
-    if (!sh || !xsg_ui_modern() || !player || !(g = ground()))
+    if (!sh || !xsg_ui_modern() || !player || !(g = ground(player)))
         return;
     triggers(g, &active, &present);
     xsg_areamap_frame(active, present);      /* where the player has been counts in scenes too */
