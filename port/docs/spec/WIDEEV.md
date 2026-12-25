@@ -88,7 +88,8 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
 `sw7/`; `sw5/` and `sw6/` ran on the PS2 chip and do not count); ev1010, 1070, 1150, 1440, 2290 and 3020 went on past 105 s in `sw8/`. The
 decoder complained nowhere; the films stand 4:3 between black bars, subtitles with their lines (`STAGE8_MOVIES.md`). Wrong and repaired:
 - ev2072's two films (290 to 754, 1922 to 2486) are laid over the cockpit, which the game goes on drawing; beside 4:3 the cockpit showed.
-  Black there now (`ENGINE.md`; `fc1/ev2072/00604.jpg`). `.work/tools/films/sides.py` finds no other scene showing beside a film.
+  Black there now (`ENGINE.md`; `fc1/ev2072/00604.jpg`); at 21:9 the cockpit's glows drawn over the film showed blue at the far left,
+  cut at 4:3 now (`fc3/` before, `fc4/` after, 2026-12-26). `.work/tools/films/sides.py` finds no other scene showing beside a film.
 - ev2561's and ev2420's memories: see section 2.
 
 **Field rooms, sides a flat colour (sides, 2026-12-25, `.work/shots/sides/`)**: in cf0351 (Virgil's talk) and cf0390 (at the hangar's desk) the

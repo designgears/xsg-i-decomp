@@ -62,7 +62,9 @@ Such a sprite over the whole frame with a large image (a film's picture), where 
 the picture moved, and linear is soft.
 A film's picture laid unblended over a scene the game goes on drawing (ev2072's two films over the cockpit) hides it at 4:3; beside it
 the scene went on, and what the game lays over the film (a pass over the whole screen, glows) keeps the frame wide.  Such a picture goes
-over our width, black beside 4:3 (`film` in `BeginPrims`, mode bit 4096 with no fade).
+over our width, black beside 4:3 (`film` in `BeginPrims`, mode bit 4096 with no fade). What the game draws over it afterwards on that
+screen is cut at 4:3 (`Built::inside`): the cockpit's glows reached past 4:3 and showed blue in the black at 21:9. A pass of one colour
+over the whole width (a fade) is not cut.
 
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.

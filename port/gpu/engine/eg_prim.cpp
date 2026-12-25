@@ -454,7 +454,7 @@ bool Marked(const Prim& p, uint32_t first_rgba) {
            first_rgba >> 24 == aref && Bits(s.prim, 6, 1) && Bits(s.alpha, 0, 8) == 0x64;
 }
 
-struct Built { uint32_t first; Passes passes; bool marked; };
+struct Built { uint32_t first; Passes passes; bool marked, inside; };      // inside: kept to 4:3 (over a film)
 std::vector<Built> g_built;
 std::vector<GpuDraw> g_gpu;
 std::vector<PrimVertex> g_v;
@@ -734,9 +734,10 @@ bool BeginPrims(Stage& st, const Frame& f) {
     g_v = f.prim_vertices;
     const bool late = st.late;
     const float soft = flash::Strength();
+    int32_t filmed = -1;                         // the screen a film's picture lies over, so far in this frame
     for (const Prim& p : f.prims) {
         if (!late && !st.plan->exact) st.Phase(size_t(&p - f.prims.data()) >= st.late_prim);
-        if (!st.plan->exact && picture::Unblurred(p, &g_v[p.first])) { g_built.push_back({uint32_t(g_gpu.size()), {}, false}); continue; }
+        if (!st.plan->exact && picture::Unblurred(p, &g_v[p.first])) { g_built.push_back({uint32_t(g_gpu.size()), {}, false, false}); continue; }
         if (soft < 1.0f && p.target >= 0 && Screen(g_buffers[size_t(p.target)])) flash::Soften(p, &g_v[p.first], soft);
         /* A sprite 1:1 with an image, at half pixels and sampled nearest (a film: -0.5 to 511.5): the GS fills the pixels from the edge's
            next whole one on, each with one texel.  Ours would lose the last half pixel, and read the next texel in the right half of each;
@@ -784,6 +785,10 @@ bool BeginPrims(Stage& st, const Frame& f) {
         const bool film = p.full && p.image && p.image->w * p.image->h > 256 * 256 && Bits(p.s.prim, 4, 1) && !Bits(p.s.prim, 6, 1) && p.target >= 0 &&
                           Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f;
         dark = dark || film;
+        /* What the game lays over it afterwards stays at 4:3, where the PS2 showed it: the cockpit's glows reached past 4:3 (ev2072 at
+           21:9).  A pass of one colour over the whole width (a fade) goes on over ours */
+        const bool inside = filmed >= 0 && filmed == p.target && !film && !(p.wide && !p.image && p.source < 0);
+        if (film) filmed = p.target;
         if (((p.fill && !p.image->flat && (Bits(p.s.clamp, 0, 2) - 1u < 2u || dark)) || film) && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) &&
             st.wide > 512.0f) {
             /* An effect over all of 4:3 and a little past it (a flash in the fights, 632 pixels wide): its corners beside 4:3 go out
@@ -825,7 +830,7 @@ bool BeginPrims(Stage& st, const Frame& f) {
                 }
             }
         }
-        Built b = {uint32_t(g_gpu.size()), {}, false};
+        Built b = {uint32_t(g_gpu.size()), {}, false, inside};
         if (!p.copy) {
             GpuDraw g = Describe(st, p);
             if (texels) g.mode[0] &= ~32;       // nearest
@@ -909,6 +914,11 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
 
     VkRect2D cut;
     if (!Scissor(st, p.target, s, &cut)) return;
+    if (b.inside) {
+        const int32_t l = std::max(cut.offset.x, int32_t(to.off * st.sx + 0.5f)), r = std::min(cut.offset.x + int32_t(cut.extent.width), int32_t((512.0f + to.off) * st.sx + 0.5f));
+        if (r <= l) return;
+        cut.offset.x = l, cut.extent.width = uint32_t(r - l);
+    }
     cmd->set_scissor(cut);
     cmd->set_texture(0, 1, tex->get_view(), Vulkan::StockSampler::NearestClamp);
     const uint32_t ztst = Bits(s.test, 17, 2);
