@@ -57,12 +57,15 @@ Left over:
   exchanges and slot machine; by clicks at 1920 x 1080 and 3440 x 1440, by pad at 1440 x 1080 with the largest text size, won spins by a
   debug poke of the reels). Not seen on them: Double Score, Nine Reel and Time Bonus banners, a spin that cannot be paid in full
   (linepay_check), the last prize of a kind taken. The nine reels and the data viewer still show the PS2's 4:3 screens.
-- Xenocard's table and deck building have their own screens (MINIGAMES.md, Xenocard's table and deck building; an
-  exhibition match and the deck editor at 1920 x 1080, the editor at 1440 x 1080 with the largest text size, the table
-  at 3440 x 1440; the START menu, a won match's end and loading a deck at 1920 x 1080, loading also at 1440 x 1080 and
-  3440 x 1440). Still the PS2's: help, card packs, the card viewer, the tutorial. Not seen on the new screens: saving a
-  deck (the same screen as loading), a 2P match's end. Not seen: a 2P match on the new table, a hand strip of the opponent's cards, a card's HP after
-  real damage (a poked one only).
+- Xenocard's table and deck building have their own screens (MINIGAMES.md, Xenocard's screens; an exhibition match
+  and the deck editor at 1920 x 1080, the editor at 1440 x 1080 with the largest text size, the table at 3440 x 1440;
+  the START menu, a won and a lost match's end, a 2P match's end, loading and saving a deck at 1920 x 1080). So have the
+  card viewer, card packs (opened by clicks, also at 1440 x 1080), the help (also at 3440 x 1440), the tutorial and the
+  choice of the match (an exhibition at 1920 x 1080, the tournament at 1440 x 1080 and 3440 x 1440). Whole exhibitions
+  from the menu to the prize by clicks alone and by keys (the opponent's deck poked empty to win).
+  Packs are not bought in the card game; they come as prizes and from the story's shops. Not seen: a 2P match on the
+  new table past the first exchange, a hand strip of the opponent's cards, a card's HP after real damage (a poked one
+  only), the help opened inside a match.
 
 ## macOS (MACOS.md)
 

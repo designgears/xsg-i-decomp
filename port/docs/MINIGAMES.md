@@ -10,7 +10,7 @@ Two ways, chosen per minigame:
 | | the art | what the port draws |
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
-| Xenocard | stays in the main menu, packs, the card viewer, help and tutorial | the table, its START menu, a match's end, deck building and the saved decks whole; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
+| Xenocard | stays in the main menu; the turning pack and the tutorial's pages show through windows | the table, its START menu, the choice of the match, a match's end, deck building, the saved decks, the card viewer, card packs and the help whole; the tutorial's frame; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
 | casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
 | drill | the scene | what each button does now |
 
@@ -103,10 +103,10 @@ The mouse (`GPU_MOUSE_UI_CASINO`, `mini_g.c xsgCasinoHit`): 20 + a place and 30 
 A click on a place or a row chooses it and confirms; on a prize row it chooses, on the chosen one it takes. The nine
 reels and the data viewer still show the PS2's screens.
 
-## Xenocard's table and deck building
+## Xenocard's screens
 
-With `display.ui = modern` a match's table and deck building are PC screens (`port/gpu/ui/xenocard.cpp`,
-`xenodeck.cpp`) from `HudXenocard` (`hud_shared.h`), which `src/ov10/xsg_card_hud.c xsgCardHud` fills each frame of
+With `display.ui = modern` a match's table, deck building and the card game's other screens are PC screens
+(`port/gpu/ui/xenocard.cpp`, `xenodeck.cpp`, `xenoslots.cpp`, `xenoview.cpp`, `xenopacks.cpp`, `xenohelp.cpp`) from `HudXenocard` (`hud_shared.h`), which `src/ov10/xsg_card_hud.c xsgCardHud` fills each frame of
 `CardMainProc`. The game plays every rule; these show where things stand and press the game's buttons.
 
 - the table: the opponent's hand face down along the top, both fields (battle 2 x 2 in the middle, standby at the
@@ -137,8 +137,31 @@ With `display.ui = modern` a match's table and deck building are PC screens (`po
   window), the card read in full between; the game's lines lead the screen, its questions ("Is this deck okay?") are
   its own box.
 
-Card packs, the card viewer, the help pages and the tutorial still show the PS2's screens (with the player's buttons,
-below).
+- the card viewer (fase 3): every card in the game's order, nine rows at a time as its window has them, those not found
+  yet face down as "?????"; how many are found of all, with the game's Complete once every card is owned; the card
+  under the cursor read in full.
+- card packs (fase 2, `CardOpenProc`): choosing, the packs owned stand on a shelf at the left and the game's own pack
+  turns in a lit window in the middle (its 3D, so no art of the pack is copied); the game's words for it ("Open
+  Starter Set?", "Number of packs: 1") and the button to open it at the right. Opened, the pack's cards come out one
+  after another and turn face up, the rare one (drawn first in a starter set or a pack) with a gold shine, a card the
+  collection did not have marked NEW; the copies past three the game sells are said in its own box.
+- the help (helpState, `card_disp.c CardHelpProc`): the index as the categories and the chosen one's topics; a page
+  with its category, its place among the category's pages, its title, the game's text set for a wider column (its line
+  ends were for the PS2's narrow box; a blank line ends a paragraph; the terms it colours are gold) and a window onto
+  the game's picture for it. In a match the same.
+- the choice of the match (fase 10 the tournament, 11 an exhibition; step 4, `card_play_sound1.c`): an exhibition's
+  opponent on a plate with its deck face down, or the tournament's five rounds with those won ticked and the next one
+  framed in gold; the game's question under them ("Select an opponent. Is this ok?", "Entering the second round.",
+  "Exit game?" with its prize), its keys buttons a click presses. Only those take a click: on the PS2 screen any click
+  was CIRCLE, so a stray one started the match.
+- the tutorial (fase 12): its pages are the game's pictures with the text in them, shown whole; below them the page's
+  number, a bar of all of them and the keys.
+
+A button the help names inside a coloured term ("START Button") is unmarked first, so it reads as the player's own
+button as the others do. The pack's count on the PS2 ran on into the stack after its two digits ("1 素"); the port ends
+the string after them, in both looks. The card viewer read its keys from the PS2's address of the pad (0x490DBC), which
+is not the pad on the PC, so its cursor never moved by keys; the port reads the pad's repeat there, in both looks. The
+"Load deck?" asked before deck building is the deck screen's question box, as the others are.
 
 The font's `#` escapes (`##` a `#`, `#XY` a glyph of its page) are kept in what the game prints, so a pack's name
 reads "Card Pack #1" as on the PS2, not "#821".
@@ -148,7 +171,10 @@ puts the cursor there and presses circle), 200 + side a junk pile, 256 + side * 
 1000 + a list row (left click adds, right click takes out), 1200 + a deck row (takes out), 1300 + its + (adds), 1400 +
 a type tab, 1410 + an attribute tab, 1420 + the page arrows (list up, down, deck up, down); the wheel over a list
 scrolls it. 1430 + a START menu row, 1440 + option * 2 + word; 1450 + a saved deck (another one moves the cursor there,
-the chosen one again asks "Is this deck okay?"), 1460 + a row of its cards. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
+the chosen one again asks "Is this deck okay?"), 1460 + a row of its cards. 1500 + a row of the card viewer (the cursor
+goes there; the wheel scrolls). 1700 + a pack kind of the shelf (another kind chooses it, the chosen one opens), 1720 the
+pack to open, 1722 + the arrows (left, right), 1730 + a card of the pack opened (looks at it). 1800 + a help category,
+1810 + a topic (opens its page). Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
 xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
 
 ## Pictures with buttons in them: `HudMarks`

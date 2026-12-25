@@ -980,6 +980,7 @@ static void xsgHelpList(CHPTitleList *l, int x, int w, int focused, unsigned oth
     if (act)
         xsg_mouse_tap(XSG_PAD_CIRCLE);
 }
+extern int xsgCardHudUp(void);   /* xsg_card_hud.c */
 static void xsgHelpMouse(CardGameWork *work)
 {
     const XsgMouse *m = xsg_mouse();
@@ -1035,7 +1036,8 @@ void CardHelpProc(CardGameWork *work)
     }
 
 #ifdef PORT_HOST
-    xsgHelpMouse(work);
+    if (!xsgCardHudUp())   /* the modern help takes the mouse itself */
+        xsgHelpMouse(work);
 #endif
     switch (work->helpState & 0xF0) {
     case 0x30:

@@ -26,20 +26,17 @@ namespace {
 const HudXcSlots& S() { return g_x->slots; }
 bool Known(int id) { return id >= 0 && id < HUD_XC_CARDS && Card(id)->name[0]; }
 
-/* What the game prints from y on, line by line: a line's text, and the buttons it names */
-struct Said {
-    std::string text;
-    std::vector<std::pair<int, std::string>> keys;
-};
-std::vector<Said> Printed(int top) {
-    std::vector<Said> lines;
+}  // namespace
+
+std::vector<PrintLine> Printed(int top) {
+    std::vector<PrintLine> lines;
     if (!hud.print) return lines;
     const HudPrint& p = *hud.print;
     for (int i = 0; i < p.n && i < HUD_RUNS;) {
         int n = 1;
         while (i + n < p.n && i + n < HUD_RUNS && p.run[i + n].more) ++n;
         if (p.run[i].y >= top) {
-            Said ln;
+            PrintLine ln;
             for (int j = 0; j < n; ++j) ln.text += p.pool + p.run[i + j].at;
             for (const char* s = ln.text.c_str(); *s;) {
                 if (const int g = GlyphAt(s)) {
@@ -61,6 +58,8 @@ std::vector<Said> Printed(int top) {
     }
     return lines;
 }
+
+namespace {
 
 /* A slot: its name, how many cards and of what kind, a few of its battle cards fanned at the right */
 void Slot(const R& r, int k) {
@@ -166,10 +165,10 @@ void XenoSlotsDraw() {
     static std::vector<std::pair<int, std::string>> keys;
     const bool asked = s.step != 0 || s.asking;
     if (!asked && !s.pane) {
-        std::vector<Said> said = Printed(0x130);
+        std::vector<PrintLine> said = Printed(0x130);
         std::string h, l;
         std::vector<std::pair<int, std::string>> k;
-        for (Said& ln : said) {
+        for (PrintLine& ln : said) {
             if (!ln.keys.empty()) k = ln.keys;
             else if (h.empty()) h = ln.text;
             else if (l.empty()) l = ln.text;
@@ -200,6 +199,88 @@ void XenoSlotsDraw() {
     key(PM_GLYPH_SELECT, "Help", 0x100);
     for (auto it = keys.rbegin(); it != keys.rend(); ++it) key(it->first, it->second.c_str(), GlyphMask(it->first));
     if (asked) Dialog(page.cx(), 540, page.w * 0.6f, 0x130);
+    ui.a = keep;
+}
+
+/* Choosing the match (fase 10, 11 step 4): the exhibition's opponent, or the tournament's five with the rounds won and
+   the next lit, and the game's question under them; its keys are buttons a click presses.  Held while the game fades
+   to the table (step 5), when it prints nothing. */
+void XenoFoesDraw() {
+    const HudXcFoes& f = g_x->foes;
+    const R page = ui.page;
+    const bool tour = f.n > 1;
+    const float keep = ui.a;
+    ui.a *= In(Key("xf", f.n), 0.3f);
+    Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 12, 20, 255));
+    GradV({0, 0, ui.W, ui.H}, IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255));
+    Glow(page.cx(), 380, page.w * 0.42f, 320, IM_COL32(90, 120, 200, 24));
+    Text(kTitle, page.x + 36, 64, c::kText, tour ? "Tournament" : "Exhibition");
+    const float t = float(ui.t), w = std::min(page.w - 120, 760.0f), x = page.cx() - w * 0.5f;
+    float y;
+    if (tour) {
+        const float rh = 92;
+        y = 150;
+        for (int k = 0; k < f.n && k < HUD_XC_FOES_N; ++k) {
+            const float in = Out(In(Key("xf round", k), 0.35f, 0.05f * float(k)));
+            const R r{x + (1 - in) * 40, y + float(k) * rh, w, rh - 12};
+            const bool won = k < f.at, next = k == f.at;
+            const float keep2 = ui.a;
+            ui.a *= in;
+            Panel(r);
+            if (next) Glow(r.cx(), r.cy(), r.w * 0.6f, r.h, IM_COL32(230, 190, 90, int(26 + 12 * std::sin(t * 2.4f))));
+            char tag[16];
+            std::snprintf(tag, sizeof tag, "BATTLE %d", k + 1);
+            Text(kMicro, r.x + 28, r.y + 26, next ? c::kGold : c::kText3, tag);
+            Text(kHead, r.x + 28, r.y + 56, won ? c::kText3 : next ? c::kText : c::kText2, f.name[k], kL, r.w - 110);
+            if (won) IconAt(ic::kCheckCircle, r.r() - 44, r.cy(), 30, c::kGold);
+            ui.a = keep2;
+        }
+        if (f.at >= 0 && f.at < f.n) Frame("xf round cursor", {x, y + float(f.at) * rh, w, rh - 12}, 12);
+        y += float(f.n) * rh + 16;
+    } else {
+        // the opponent's plate: its deck face down, a stack that breathes
+        const float in = Out(In(Key("xf plate"), 0.4f));
+        const R r{x, 170 + (1 - in) * 30, w, 300};
+        const float keep2 = ui.a;
+        ui.a *= in;
+        Panel(r);
+        Glow(r.x + 130, r.cy(), 180, 180, IM_COL32(90, 130, 230, 40));
+        const float cw = 150, ch = cw / kArt * 1.4f, lift = 3 * std::sin(t * 1.6f);
+        for (int k = 2; k >= 0; --k)
+            Back({r.x + 52 + float(k) * 10, r.cy() - ch * 0.5f - float(k) * 8 + lift * float(2 - k) * 0.5f, cw, ch});
+        const float tx = r.x + 52 + cw + 20 + 48;
+        Text(kMicro, tx, r.cy() - 40, c::kText3, "OPPONENT");
+        Text(kTitle, tx, r.cy() + 4, c::kText, f.name[0], kL, r.r() - 32 - tx);
+        Line(tx, r.cy() + 40, tx + std::min(r.r() - 32 - tx, 220.0f) * in, r.cy() + 40, Fade(c::kGold, 0.7f));
+        ui.a = keep2;
+        y = r.b() + 28;
+    }
+    // the game's question, and its keys
+    static std::vector<PrintLine> said;
+    std::vector<PrintLine> now = Printed(300);
+    if (!now.empty()) said = std::move(now);
+    if (!said.empty()) {
+        float h = 40;
+        for (const PrintLine& ln : said) h += ln.keys.empty() ? Para(kBody, 0, 0, w - 80, 0, ln.text.c_str(), 99, false) + 6 : 64;
+        const R q{x, y, w, h};
+        Fill(q, IM_COL32(10, 15, 26, 235));
+        Panel(q);
+        Edge(q, 12);
+        if (f.quitting) Line(q.x, q.y, q.r(), q.y, Fade(c::kGold, 0.8f));
+        float ly = q.y + 22;
+        for (const PrintLine& ln : said) {
+            if (ln.keys.empty()) {
+                ly += Para(kBody, q.x + 40, ly, w - 80, c::kText, ln.text.c_str()) + 6;
+                continue;
+            }
+            float kw = -16;
+            for (auto& k : ln.keys) kw += PromptW(k.first, k.second.c_str()) + 16;
+            float kx = q.r() - 40 - kw;
+            for (auto& k : ln.keys) kx += PromptLabel(k.first, kx, ly + 32, k.second.c_str(), GlyphMask(k.first)) + 16;
+            ly += 64;
+        }
+    }
+    if (!f.quitting) PromptLabel(PM_GLYPH_START, page.r() - 28 - PromptW(PM_GLYPH_START, "Exit"), 1080 - 38, "Exit", 0x800);
     ui.a = keep;
 }
 

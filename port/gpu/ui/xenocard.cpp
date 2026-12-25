@@ -646,6 +646,26 @@ void XenoDraw() {
         XenoSlotsDraw();
         return;
     }
+    if (g_x->screen == HUD_XC_VIEW) {
+        XenoViewDraw();
+        return;
+    }
+    if (g_x->screen == HUD_XC_PACKS) {
+        XenoPacksDraw();
+        return;
+    }
+    if (g_x->screen == HUD_XC_HELP) {
+        XenoHelpDraw();
+        return;
+    }
+    if (g_x->screen == HUD_XC_TUTORIAL) {
+        XenoTutorialDraw();
+        return;
+    }
+    if (g_x->screen == HUD_XC_FOES) {
+        XenoFoesDraw();
+        return;
+    }
     const Lay l = Layout();
     const float keep = ui.a;
     ui.a *= In(Key("xc", 1), 0.3f);

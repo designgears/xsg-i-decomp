@@ -1,6 +1,8 @@
 /* The card game's screens in the modern UI (xenocard.cpp the table, xenodeck.cpp the deck builder): what they share. */
 #pragma once
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "hud.h"
 
@@ -8,6 +10,11 @@ namespace xsgui {
 
 void XenoDeckDraw();    // xenodeck.cpp: hud.xeno->screen == HUD_XC_DECK
 void XenoSlotsDraw();   // xenoslots.cpp: HUD_XC_SLOTS
+void XenoViewDraw();    // xenoview.cpp: HUD_XC_VIEW
+void XenoPacksDraw();   // xenopacks.cpp: HUD_XC_PACKS
+void XenoHelpDraw();    // xenohelp.cpp: HUD_XC_HELP
+void XenoTutorialDraw();   // xenohelp.cpp: HUD_XC_TUTORIAL
+void XenoFoesDraw();    // xenoslots.cpp: HUD_XC_FOES
 
 namespace xc {
 
@@ -39,6 +46,15 @@ int GlyphAt(const char* s);    // a button glyph at s (U+E0xx), 0 none
 /* The game's own question (what it prints from top down, in 512 x 448, as buttons where it names pad buttons), over cx, cy;
    what is above y `bright` dimmed behind it (the table's hand below stays bright: the question is often about it) */
 void Dialog(float cx, float cy, float field_w, int top = 60, float bright = -1);
+/* xenoslots.cpp: what the game prints from y `top` on (512 x 448), line by line: a line's text, and the buttons it names
+   with what each does */
+struct PrintLine {
+    std::string text;
+    std::vector<std::pair<int, std::string>> keys;
+};
+std::vector<PrintLine> Printed(int top);
+/* xenohelp.cpp: all but `win` covered with the card game's background: the game's own 3D shows through win */
+void Around(const pcui::R& win);
 /* xenomenu.cpp: a text of the game's screens without its colour runs' marks (0x7F and a digit, xsg_card_hud.c) */
 std::string Plain(const char* s);
 void MatchMenu(float cx, float cy);              // flow 6: the match's menu, over the table

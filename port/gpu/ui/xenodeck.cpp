@@ -340,6 +340,11 @@ void XenoDeckDraw() {
     GradV({0, 0, ui.W, ui.H}, IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255));
     Glow(page.x + page.w * 0.3f, 120, page.w * 0.5f, 260, IM_COL32(90, 120, 200, 22));
     Text(kTitle, page.x + 36, 64, c::kText, "Deck building");
+    if (g_x->step == 4) {   // before building, the game asks whether to start from a saved deck: only its question
+        Dialog(page.cx(), 540, page.w * 0.6f, e.asking ? 300 : 0x130);
+        ui.a = keep;
+        return;
+    }
     const float gap = 20, top = 112, foot = 1080 - 76;
     const float list_w = std::clamp(page.w * 0.40f, 530.0f, 760.0f), deck_w = std::clamp(page.w * 0.27f, 420.0f, 520.0f);
     const R list{page.x + 28, top, list_w, foot - top};

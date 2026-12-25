@@ -1469,7 +1469,9 @@ static void xsgCardMarks(CardGameWork *work)
     const int deck = work->models[2].visible, make = work->models[3].visible;
 
     xsg_marks_begin(work->fadeOutColor[3] / 128.0f);
-    if (work->helpState) {
+    if (work->helpState && xsgCardHudUp()) {
+        /* the modern help says its keys and words itself */
+    } else if (work->helpState) {
         const int index = work->helpState & 0xF0;
 
         if (index) {
@@ -1494,11 +1496,13 @@ static void xsgCardMarks(CardGameWork *work)
         }
     } else if (work->fase == 12) {
         if (work->faseStep >= 2) {
-            xsg_mark_key(682, 980, 114, 56, 4, HUD_GROW_NONE);
-            xsg_mark_key(868, 978, 90, 58, 0x800, HUD_GROW_NONE);
-            xsg_mark_key(1230, 980, 114, 56, 8, HUD_GROW_NONE);
+            if (!xsgCardHudUp()) {   /* the modern tutorial has its own keys, under the page */
+                xsg_mark_key(682, 980, 114, 56, 4, HUD_GROW_NONE);
+                xsg_mark_key(868, 978, 90, 58, 0x800, HUD_GROW_NONE);
+                xsg_mark_key(1230, 980, 114, 56, 8, HUD_GROW_NONE);
+            }
             if (tutopage == 1)
-                xsg_mark_text(150, 690, 1140, 100, 235, "Press " XSG_K_SELECT " at any point during the game to receive help "
+                xsg_mark_text(150, 690, 1140, 100, 255, "Press " XSG_K_SELECT " at any point during the game to receive help "
                               "and read the manual on that particular point.");
             else if (tutopage == 12 || tutopage == 13)
                 xsg_mark_text(44, 128, 1320, 94, 255, "You can view the details on each card at any time by moving the "

@@ -10,6 +10,7 @@
 #include "cgp.h"
 #include "port/runtime/hud_shared.h"
 #include "port/runtime/xsg_mouse.h"
+#include <string.h>
 
 typedef struct CGPCursorPosition {   /* as cgp.c has it */
     s16 zone;
@@ -42,7 +43,33 @@ extern XsgListWindow D_00A573F8;   /* saving a deck: the cards of the slot under
 extern int ActiveCursol_0;
 extern int ActiveCursol_2, ActiveCursol_4;   /* loading, saving a deck: the cursor is in the slot's cards */
 extern char DeckListStr[][16];
+extern unsigned int CardCntList(void *work, int id);
+extern u8 D_00A57848[HUD_XC_PACK_KINDS];   /* the card packs' screen (card_view_proc.c CardOpenProc): packs of each kind */
+extern s16 D_00A57860[HUD_XC_PILE];        /* ... the cards of the pack opened */
+extern int D_00A578B0, D_00A578BC, D_00A578C0, D_00A578C4;   /* ... the kind chosen, cards, copies sold, card looked at */
+extern char CardConvertNameLst[HUD_XC_PACK_KINDS][24];
+typedef struct {                           /* card_disp.c CHPTitleList: the help index's two lists */
+    s16 cursor;
+    s8 flagA, flagB;
+    u8 pad;
+    s8 flagC;                              /* the row chosen */
+    s16 x, y, rowHeight, scroll, step, count, limit;
+} XsgHelpList;
+extern XsgHelpList D_00A578C8, D_00A57B38;
+extern void CHPTitleInitSub(XsgHelpList *list, int category);
+extern s8 SkipStartList[HUD_XC_HELP_CATS];
+extern u8 SkipPageLst[HUD_XC_HELP_CATS][HUD_XC_HELP_TOPICS];
+extern const u8 TitleMaxList[HUD_XC_HELP_CATS];
+extern s8 PageStatusLst[][3];
+extern u8 *CardHelpTxtLst[];
+extern u8 *CardTitleTxtLst[];
+extern char *CardSkipTitleTxtLst[];
+extern char *CardBookMarkTxtLst[];
+extern int tutopage;
+extern char *tutoxtx_tbl[];
 extern s16 ModeExit_4;
+extern int D_00A57668[], D_00A57728, D_00A57740[];   /* the tournament's opponents and round; an exhibition's */
+extern char *EnemyDeckListStr[];
 extern s16 Message_6;
 extern char *CardErrorList[];
 extern u8 TypeMaskLst[];
@@ -56,6 +83,7 @@ extern void xsg_xtx_stack(int id, const void *xtx, unsigned long long tex0, cons
 extern unsigned pm_font_glyph(int i);
 extern int xsg_ui_modern(void);
 extern void pm_text(char *dst, int size, const char *game);
+extern void xsg_hud_buttons(char *s);
 extern unsigned char xglFontGetSPcodeSize(unsigned char code, unsigned char *text);
 extern char *CardPlayTMessList[];
 extern char D_00A4C790[], D_00A4C798[], D_00A4C7A8[], D_00A4C7B8[];   /* the match's menu: its rows */
@@ -82,6 +110,29 @@ static int xsgCardMatch(const CardGameWork *work)
 static int xsgHex(int c)
 {
     return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* A button's name the help marks as a term (its "START " in colour, then "Button"): unmarked, so that it reads as the
+   player's own button as the other names do */
+static void xsgUnmarkButtons(char *s)
+{
+    char *on, *off, *q;
+
+    for (on = strstr(s, "\x7f" "1"); on; on = strstr(on + 1, "\x7f" "1")) {
+        off = strstr(on + 2, "\x7f" "0");
+        if (!off || off - on > 10)
+            continue;
+        for (q = on + 2; q < off && ((*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9')); q++)
+            ;
+        if (q == on + 2)
+            continue;
+        while (q < off && *q == ' ')
+            q++;
+        if (q != off || strncmp(off + 2 + strspn(off + 2, " "), "Button", 6))
+            continue;
+        memmove(off, off + 2, strlen(off + 2) + 1);
+        memmove(on, on + 2, strlen(on + 2) + 1);
+    }
 }
 
 /* A text of the game's own screens as pm_text writes it, but a run in a colour of its own (the help's terms) between
@@ -129,6 +180,8 @@ static void xsgScreenText(char *out, int size, const char *game)
     }
     raw[n] = 0;
     pm_text(out, size, raw);
+    xsgUnmarkButtons(out);
+    xsg_hud_buttons(out);   /* "the SELECT Button": the player's own */
 }
 
 /* The match's menu (flowRequest 6): its rows, its options as they stand, the line that says what the cursor's does */
@@ -427,6 +480,201 @@ static void xsgCardSlots(CardGameWork *work, int saving)
     hud.cursor_card = d->pane && k < d->rows_n ? d->row[k] : d->rows_n > 0 ? d->row[0] : -1;
 }
 
+/* The card viewer (fase 3, card_view_proc.c CardViewProc): a row clicked is the one looked at, the wheel scrolls */
+static void xsgCardViewPick(void)
+{
+    const XsgMouse *m = xsg_mouse();
+    XsgListWindow *list = &D_00A56F18;
+    int i;
+
+    xsg_mouse_capture();
+    i = m->ui_index - HUD_XC_VIEW_ROW;
+    if (ModeExit_4 || m->ui_kind != XSG_UI_XENOCARD || i < 0 || i >= list->count)
+        return;
+    if (m->wheel) {
+        xsgListScroll(list, -3 * m->wheel);
+        xsg_mouse_claim_wheel();
+    }
+    xsg_mouse_hot();
+    if (xsg_mouse_click(XSG_MB_LEFT) && i != list->top + list->cursor) {
+        xsgListSelect(list, i, list->rows);
+        xglSoundEffectNormalID(3, 0);
+    }
+}
+
+static void xsgCardView(CardGameWork *work)
+{
+    HudXcView *v = &hud.view;
+    const XsgListWindow *list = &D_00A56F18;
+    int i;
+
+    v->n = list->count < HUD_XC_CARDS ? list->count : HUD_XC_CARDS;
+    v->top = list->top;
+    v->cursor = list->cursor & 0x7f;
+    v->rows = list->rows;
+    v->complete = 1;
+    for (i = 0; i < HUD_XC_CARDS; i++) {
+        v->list[i] = i < v->n ? list->entries[i].id : -1;
+        v->owned[i] = i < CARD_COUNT ? work->ownedCount[i] : 0;
+    }
+    for (i = 0; i < work->cardCount; i++)
+        if (!CardCntList(work, i)) {
+            v->complete = 0;
+            break;
+        }
+    v->asking = ModeExit_4 != 0;
+    i = v->top + v->cursor;
+    hud.cursor_card = i < v->n && v->list[i] >= 0 && v->list[i] < CARD_COUNT && work->ownedCount[v->list[i]] ? v->list[i] : -1;
+}
+
+/* The card packs: a pack of the shelf clicked is chosen, the chosen one (or the pack itself) opens; the arrows go
+   to the pack before and after; a card drawn clicked is the one looked at */
+static void xsgCardPacksPick(CardGameWork *work)
+{
+    const XsgMouse *m = xsg_mouse();
+    const int step = work->faseStep;
+    int i;
+
+    xsg_mouse_capture();
+    i = m->ui_index;
+    if (ModeExit_4 || m->ui_kind != XSG_UI_XENOCARD || i < HUD_XC_PACK || i >= HUD_XC_DRAWN + HUD_XC_PILE)
+        return;
+    xsg_mouse_hot();
+    if (!xsg_mouse_click(XSG_MB_LEFT))
+        return;
+    if (step == 5 && i < HUD_XC_PACK + HUD_XC_PACK_KINDS && D_00A57848[i - HUD_XC_PACK]) {
+        if (i - HUD_XC_PACK == D_00A578B0) {
+            xsg_mouse_tap(XSG_PAD_CIRCLE);
+        } else {
+            D_00A578B0 = i - HUD_XC_PACK;
+            xglSoundEffectNormalID(3, 0);
+        }
+    } else if (step == 5 && i == HUD_XC_PACK_OPEN) {
+        xsg_mouse_tap(XSG_PAD_CIRCLE);
+    } else if (step == 5 && (i == HUD_XC_PACK_ARROW || i == HUD_XC_PACK_ARROW + 1)) {
+        xsg_mouse_tap(i == HUD_XC_PACK_ARROW ? XSG_PAD_LEFT : XSG_PAD_RIGHT);
+    } else if ((step == 9 || step == 13) && i >= HUD_XC_DRAWN && i - HUD_XC_DRAWN < D_00A578BC &&
+               i - HUD_XC_DRAWN != D_00A578C4) {
+        D_00A578C4 = i - HUD_XC_DRAWN;
+        xglSoundEffectNormalID(3, 0);
+    }
+}
+
+static void xsgCardPacks(CardGameWork *work)
+{
+    static unsigned char had[HUD_XC_CARDS];   /* the copies owned before the pack: its cards new to the player */
+    static int drawn = -1;                    /* the pack whose cards drawn[] holds */
+    HudXcPacks *d = &hud.packs;
+    const int step = work->faseStep;
+    int i, k;
+
+    d->step = step;
+    d->kind = D_00A578B0;
+    for (i = 0; i < HUD_XC_PACK_KINDS; i++) {
+        d->packs[i] = D_00A57848[i];
+        xsgScreenText(d->name[i], sizeof d->name[i], CardConvertNameLst[i]);
+    }
+    if (step == 5 || step == 6) {
+        d->opened = D_00A578B0;
+        for (i = 0; i < HUD_XC_CARDS && i < CARD_COUNT; i++)
+            had[i] = (unsigned char)work->ownedCount[i];
+    }
+    if ((step == 8 || step == 9) && drawn != d->serial) {   /* the pack is open: its cards as drawn, before any is sold */
+        drawn = d->serial;
+        d->drawn_n = D_00A578BC < HUD_XC_PILE ? D_00A578BC : HUD_XC_PILE;
+        for (i = 0; i < d->drawn_n; i++) {
+            const int id = D_00A57860[i];
+            d->drawn[i] = id;
+            d->fresh[i] = id >= 0 && id < CARD_COUNT && !had[id];
+            for (k = 0; k < i && d->fresh[i]; k++)
+                if (d->drawn[k] == id)
+                    d->fresh[i] = 0;
+        }
+    }
+    if (step == 10 && drawn == d->serial)
+        d->serial++;   /* the next pack opened is another */
+    d->n = D_00A578BC < HUD_XC_PILE ? D_00A578BC : HUD_XC_PILE;
+    for (i = 0; i < HUD_XC_PILE; i++)
+        d->cards[i] = i < d->n ? D_00A57860[i] : -1;
+    d->at = D_00A578C4;
+    d->sold = D_00A578C0;
+    d->asking = ModeExit_4 != 0;
+    hud.cursor_card = step >= 8 && step <= 13 && d->at >= 0 && d->at < d->n ? d->cards[d->at] : -1;
+}
+
+/* The help: a category clicked is chosen, a topic clicked opens its page (as circle on it does) */
+static void xsgCardHelpPick(CardGameWork *work)
+{
+    const XsgMouse *m = xsg_mouse();
+    int i, page;
+
+    xsg_mouse_capture();
+    i = m->ui_index;
+    if (work->menuPlayer != 0 || m->ui_kind != XSG_UI_XENOCARD || i < HUD_XC_HELP_CAT ||
+        i >= HUD_XC_HELP_TOPIC + HUD_XC_HELP_TOPICS || !(work->helpState & 0x30))
+        return;
+    xsg_mouse_hot();
+    if (!xsg_mouse_click(XSG_MB_LEFT))
+        return;
+    if (i < HUD_XC_HELP_CAT + HUD_XC_HELP_CATS) {
+        if (i - HUD_XC_HELP_CAT != D_00A578C8.flagC || work->helpState != 0x10) {
+            D_00A578C8.flagC = (s8)(i - HUD_XC_HELP_CAT);
+            CHPTitleInitSub(&D_00A57B38, D_00A578C8.flagC);
+            work->helpState = 0x10;
+            xglSoundEffectNormalID(3, 0);
+        }
+        return;
+    }
+    i -= HUD_XC_HELP_TOPIC;
+    if (i >= D_00A57B38.count)
+        return;
+    D_00A57B38.flagC = (s8)i;       /* CardHelpProc 0x20, circle: */
+    xglSoundEffectNormalID(1, 0);
+    page = SkipPageLst[D_00A578C8.flagC][i];
+    work->helpState = 1;
+    work->helpTopic = (s8)page;
+    if (work->activeHelpPage < 100)
+        work->activeHelpPage++;
+    work->helpPage[work->activeHelpPage] = (u8)page;
+}
+
+static void xsgCardHelp(CardGameWork *work)
+{
+    HudXcHelp *h = &hud.manual;
+    int i;
+
+    h->state = work->helpState & 0xF0 ? work->helpState & 0xF0 : 1;
+    h->category = D_00A578C8.flagC;
+    h->topic = D_00A57B38.flagC;
+    h->topics = h->category >= 0 && h->category < HUD_XC_HELP_CATS ? TitleMaxList[h->category] : 0;
+    for (i = 0; i < HUD_XC_HELP_CATS; i++)
+        xsgScreenText(h->cats[i], sizeof h->cats[i], CardBookMarkTxtLst[i]);
+    for (i = 0; i < HUD_XC_HELP_TOPICS; i++)
+        xsgScreenText(h->topic_name[i], sizeof h->topic_name[i],
+                      i < h->topics ? CardSkipTitleTxtLst[SkipStartList[h->category] + i] : "");
+    h->page = work->helpTopic >= 0 && work->helpTopic <= 0x3A ? work->helpTopic : 0;
+    h->page_cat = PageStatusLst[h->page][0];
+    h->page_at = h->page_n = 0;
+    for (i = 0; i <= 0x3A; i++)
+        if (PageStatusLst[i][0] == h->page_cat) {
+            h->page_n++;
+            if (i <= h->page)
+                h->page_at++;
+        }
+    h->history = work->activeHelpPage;
+    xsgScreenText(h->title, sizeof h->title, (const char *)CardTitleTxtLst[h->page]);
+    xsgScreenText(h->body, sizeof h->body, (const char *)CardHelpTxtLst[h->page]);
+}
+
+static void xsgCardTutorial(void)
+{
+    HudXcTutorial *t = &hud.tutorial;
+
+    t->page = tutopage;
+    for (t->pages = 0; t->pages < 0x2F && tutoxtx_tbl[t->pages]; t->pages++)
+        ;
+}
+
 /* The deck builder as it stands */
 static void xsgCardEdit(CardGameWork *work)
 {
@@ -516,6 +764,21 @@ static void xsgCardText(char *out, int size, const unsigned char *s)
         n += xsgPut(out + n, size - n, u);
     }
     out[n] = 0;
+}
+
+/* Choosing the match: who the game's plates name (written in the font's codes, as the screens' texts), and which round
+   is next */
+static void xsgCardFoes(CardGameWork *work)
+{
+    HudXcFoes *f = &hud.foes;
+    const int tour = work->fase == 10;
+    int i;
+
+    f->n = tour ? HUD_XC_FOES_N : 1;
+    f->at = tour ? D_00A57728 : 0;
+    f->quitting = ModeExit_4 != 0;
+    for (i = 0; i < f->n; i++)
+        xsgScreenText(f->name[i], sizeof f->name[i], EnemyDeckListStr[tour ? D_00A57668[i] : D_00A57740[0]]);
 }
 
 static const unsigned char *xsgCardRecord(int id)
@@ -614,6 +877,9 @@ static void xsgCardShown(CardGameWork *work, const HudXcCard *all)
     for (i = 0; i < HUD_XC_CARDS; i++)
         seen[i] = i < CARD_COUNT && work->ownedCount[i] > 0;
 #define XSG_SEEN(id) do { int id_ = (id); if (id_ >= 0 && id_ < HUD_XC_CARDS) seen[id_] = 1; } while (0)
+    if (hud.screen == HUD_XC_PACKS && hud.packs.step >= 8)   /* the pack's cards, sold copies too */
+        for (k = 0; k < hud.packs.drawn_n; k++)
+            XSG_SEEN(hud.packs.drawn[k]);
     if (hud.screen == HUD_XC_MATCH) {
         XSG_SEEN(hud.cursor_card);
         XSG_SEEN(hud.cursor_stack);
@@ -662,13 +928,23 @@ void xsgCardHud(CardGameWork *work)
     xsgCardPictures();
     if (hud.screen == HUD_XC_MATCH)
         xsgCardJunkPick(work);
-    /* the help pages are still the game's own pictures: the table steps aside */
+    /* the screen up: the help over whichever it was opened from */
     {
         hud.screen = xsgCardMatch(work) && !work->helpState ? HUD_XC_MATCH : HUD_XC_NONE;
-        if (work->fase == 7 && work->faseStep == 11 && !work->helpState)
-            hud.screen = HUD_XC_DECK;
+        if (work->fase == 7 && (work->faseStep == 11 || work->faseStep == 4) && !work->helpState)
+            hud.screen = HUD_XC_DECK;   /* step 4: "Load deck?" before building */
         if (xsgCardSlotsUp(work) && !work->helpState)
             hud.screen = HUD_XC_SLOTS;
+        if (work->fase == 3 && work->faseStep >= 1 && !work->helpState)
+            hud.screen = HUD_XC_VIEW;
+        if (work->fase == 2 && work->faseStep >= 3 && !work->helpState)
+            hud.screen = HUD_XC_PACKS;
+        if (work->fase == 12 && work->faseStep >= 2)
+            hud.screen = HUD_XC_TUTORIAL;
+        if ((work->fase == 10 || work->fase == 11) && (work->faseStep == 4 || work->faseStep == 5) && !work->helpState)
+            hud.screen = HUD_XC_FOES;   /* step 5: held while the game fades to the table */
+        if (work->helpState)
+            hud.screen = HUD_XC_HELP;
     }
     hud.fase = work->fase;
     hud.step = work->faseStep;
@@ -732,6 +1008,24 @@ void xsgCardHud(CardGameWork *work)
         const int saving = xsgCardSlotsUp(work) == 2;
         xsgCardSlotsPick(work, saving);
         xsgCardSlots(work, saving);
+    }
+    if (hud.screen == HUD_XC_VIEW) {
+        xsgCardViewPick();
+        xsgCardView(work);
+    }
+    if (hud.screen == HUD_XC_PACKS) {
+        xsgCardPacksPick(work);
+        xsgCardPacks(work);
+    }
+    if (hud.screen == HUD_XC_HELP) {
+        xsgCardHelpPick(work);
+        xsgCardHelp(work);
+    }
+    if (hud.screen == HUD_XC_TUTORIAL)
+        xsgCardTutorial();
+    if (hud.screen == HUD_XC_FOES) {
+        xsg_mouse_capture();   /* only its keys take a click; a click elsewhere is not the PS2's CIRCLE here */
+        xsgCardFoes(work);
     }
     xsgCardShown(work, all);
     i = xsg_xeno_read();

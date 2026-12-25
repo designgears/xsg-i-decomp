@@ -263,6 +263,7 @@ extern float asDir[4][4];
 /* The mouse (port/docs/MOUSE.md): the card-pack screen's 3D models carry object ids (the native
    renderer's picking): the opened cards 65 + i (up to 180 of them), the pack 254, the arrows 252
    (next) / 253 (prev). */
+extern int xsgCardHudUp(void);   /* xsg_card_hud.c: a modern screen is up, and takes the mouse itself */
 #define XSG_OPEN_CARD_ID XSG_OBJ_FIRST
 #define XSG_OPEN_CARD_MAX 180
 #define XSG_OPEN_PACK_ID 254
@@ -280,7 +281,7 @@ void COPCardDispSub(int flag, int unused, float (*src)[4], short *cards, unsigne
 
     trans[1] = trans[2] = 0.0f;
 #ifdef PORT_HOST
-    if (flag != 0 && n > 0 && n <= XSG_OPEN_CARD_MAX) {   /* browsing: the card under the pointer becomes the one shown,
+    if (flag != 0 && n > 0 && n <= XSG_OPEN_CARD_MAX && !xsgCardHudUp()) {   /* browsing: the card under the pointer becomes the one shown,
                                               a click on it is CIRCLE (done) */
         extern int D_00A578C4;
         static int ids[XSG_OPEN_CARD_MAX];
@@ -687,7 +688,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting)
 #ifdef PORT_HOST
         {   /* the pack (a click opens it: CIRCLE) and the arrows (a click is RIGHT / LEFT) */
             const XsgMouse *m = xsg_mouse();
-            if (m->active) {
+            if (m->active && !xsgCardHudUp()) {
                 const int hit = m->pick == XSG_OPEN_PACK_ID || (D_00A578B8 != 1 && (m->pick == XSG_OPEN_NEXT_ID ||
                                                                                      m->pick == XSG_OPEN_PREV_ID)) ? m->pick : 0;
                 xsg_mouse_capture();

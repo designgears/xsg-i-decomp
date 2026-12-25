@@ -99,6 +99,9 @@ static void say(char *dst, int size, const char *game)
     named_buttons(dst);
 }
 
+/* The buttons named in another part's texts (src/ov10/xsg_card_hud.c), as in these */
+void xsg_hud_buttons(char *s) { named_buttons(s); }
+
 /* A wait that draws nothing while the picture stands still (a paused cutscene or movie): what was on it stays */
 static int hold_on;
 static unsigned hold_from;

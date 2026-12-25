@@ -407,7 +407,8 @@ typedef struct {
 /* ---- the card game, Xenocard (ov10; src/ov10/xsg_card_hud.c, hud_xenocard.c, port/gpu/ui/xenocard.cpp) ----------------
    As HudCasino: the game plays every rule, this says what is on the table.  Side 0 is the player's (1P), 1 the
    opponent's.  A card is its id, -1 none. */
-enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK, HUD_XC_SLOTS };
+enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK, HUD_XC_SLOTS, HUD_XC_VIEW, HUD_XC_PACKS, HUD_XC_HELP, HUD_XC_TUTORIAL,
+       HUD_XC_FOES };
 enum { HUD_XC_CARDS = 150, HUD_XC_HAND = 24, HUD_XC_PILE = 40 };
 /* xsg_ui_image ids: card i's picture (224 x 160) at + i, sent when HudShared.xeno_want asks */
 enum { HUD_XC_PICTURES = 0x200 };
@@ -422,6 +423,11 @@ enum { HUD_XC_LIST = 1000, HUD_XC_DECK_ROW = 1200, HUD_XC_DECK_ADD = 1300, HUD_X
 enum { HUD_XC_MENU = 1430, HUD_XC_OPTION = 1440 };
 /* ... and choosing a deck: a slot (+ the slot), a row of the slot's cards (+ the row) */
 enum { HUD_XC_SLOT = 1450, HUD_XC_SLOT_ROW = 1460 };
+/* ... the card viewer's rows (+ the row); a pack kind on the shelf (+ the kind), the pack itself, the arrows to the pack
+   before and after (+ 0, 1), a card drawn (+ its place) */
+enum { HUD_XC_VIEW_ROW = 1500, HUD_XC_PACK = 1700, HUD_XC_PACK_OPEN = 1720, HUD_XC_PACK_ARROW = 1722, HUD_XC_DRAWN = 1730 };
+/* ... the help: a category (+ it), a topic of it (+ the topic) */
+enum { HUD_XC_HELP_CAT = 1800, HUD_XC_HELP_TOPIC = 1810 };
 typedef struct {
     char name[28];                  /* UTF-8 */
     uint8_t rec[24];                /* its record (0x01000010 + id * 0x24) up to the name: + 0 its type (1 battle, 2 event,
@@ -485,6 +491,59 @@ typedef struct {
     int32_t rows_n, rows_top, rows_cursor, rows_rows;
     int32_t row[HUD_XC_PILE], row_copies[HUD_XC_PILE];   /* the slot under the cursor's cards as the game lists them */
 } HudXcSlots;
+/* Looking at the cards (fase 3, card_view_proc.c CardViewProc): every card of the game, those not found yet face down */
+typedef struct {
+    int32_t n, top, cursor, rows;   /* the list (D_00A56F18) */
+    int32_t list[HUD_XC_CARDS];     /* its cards, by id */
+    int32_t owned[HUD_XC_CARDS];    /* copies owned of each card id */
+    int32_t complete;               /* every card owned: the game shows its badge */
+    int32_t asking;                 /* ModeExit_4: leaving is asked */
+} HudXcView;
+/* Opening card packs (fase 2, card_view_proc.c CardOpenProc) */
+enum { HUD_XC_PACK_KINDS = 20 };
+typedef struct {
+    int32_t step;                   /* CardOpenProc's (faseStep): 4 none to open, 5 choosing one, 6 opening it, 7 drawing, 8, 9
+                                       its cards, 10 keeping them, 11, 12 the copies sold, 13 the cards kept, 14 done */
+    int32_t kind;                   /* D_00A578B0: the pack chosen, -1 none */
+    int32_t packs[HUD_XC_PACK_KINDS];   /* D_00A57848: how many of each kind */
+    char name[HUD_XC_PACK_KINDS][24];   /* CardConvertNameLst, as the screen writes them */
+    int32_t opened;                 /* the kind of the pack opened last (the shelf's kind moves on once it is used up) */
+    int32_t serial;                 /* counts the packs opened while this screen is up: each one's cards come anew */
+    int32_t drawn_n;                /* the pack's cards as drawn */
+    int32_t drawn[HUD_XC_PILE];
+    int32_t fresh[HUD_XC_PILE];     /* ... 1: the first copy of a card not owned before */
+    int32_t n;                      /* D_00A578BC: the cards in the game's list (from step 11 those kept) */
+    int32_t cards[HUD_XC_PILE];     /* D_00A57860 */
+    int32_t at;                     /* D_00A578C4: the card looked at */
+    int32_t sold;                   /* D_00A578C0: copies sold (the collection holds three of a card) */
+    int32_t asking;                 /* ModeExit_4: leaving is asked */
+} HudXcPacks;
+/* The help (helpState, card_disp.c CardHelpProc): its index, or a page in the game's words */
+enum { HUD_XC_HELP_CATS = 7, HUD_XC_HELP_TOPICS = 14 };
+typedef struct {
+    int32_t state;                  /* 0x10 the index's categories, 0x20 its topics, else a page */
+    int32_t category, topic, topics;    /* D_00A578C8.flagC, D_00A57B38.flagC, TitleMaxList[category] */
+    char cats[HUD_XC_HELP_CATS][32];    /* CardBookMarkTxtLst */
+    char topic_name[HUD_XC_HELP_TOPICS][48];   /* CardSkipTitleTxtLst from SkipStartList[category] */
+    int32_t page;                   /* helpTopic: 0 .. 58 */
+    int32_t page_cat;               /* PageStatusLst[page][0]: its category */
+    int32_t page_at, page_n;        /* it is page_at of the page_n pages of that category, from 1 */
+    int32_t history;                /* activeHelpPage: cancel goes back a page (0: it closes the help) */
+    char title[64];                 /* CardTitleTxtLst[page] */
+    char body[1100];                /* CardHelpTxtLst[page], its colour runs marked (0x7F '1' .. 0x7F '0') */
+} HudXcHelp;
+/* The tutorial (fase 12, card_tutorial.c): its pages are pictures; the game draws them */
+typedef struct {
+    int32_t page, pages;            /* tutopage, and how many there are (tutoxtx_tbl) */
+} HudXcTutorial;
+/* Choosing the match (fase 10 the tournament, 11 an exhibition; step 4): the opponents the game's plates name */
+enum { HUD_XC_FOES_N = 5 };
+typedef struct {
+    int32_t n;                      /* 1 in an exhibition, the tournament's five rounds */
+    int32_t at;                     /* D_00A57728: the round to play, those before it won */
+    int32_t quitting;               /* ModeExit_4: the game asks whether to leave */
+    char name[HUD_XC_FOES_N][32];   /* EnemyDeckListStr */
+} HudXcFoes;
 typedef struct {
     HudHead h;
     int32_t screen;                 /* HUD_XC_* */
@@ -515,6 +574,11 @@ typedef struct {
     char winner[HUD_LINE];          /* CardPlayTMessList[20 or 21] */
     HudXcMenu menu;                 /* flow 6 */
     HudXcSlots slots;               /* HUD_XC_SLOTS */
+    HudXcView view;                 /* HUD_XC_VIEW */
+    HudXcPacks packs;               /* HUD_XC_PACKS */
+    HudXcHelp manual;               /* HUD_XC_HELP */
+    HudXcTutorial tutorial;         /* HUD_XC_TUTORIAL */
+    HudXcFoes foes;                 /* HUD_XC_FOES */
     HudXcEdit edit;                 /* HUD_XC_DECK */
     HudXcCard card[HUD_XC_CARDS];
 } HudXenocard;
