@@ -698,8 +698,8 @@ class Player:
         self.say("menu:", what)
         press = {"heal": ["page=0", "alt2", "ok", "ok"], "equip": ["page=5", "down", "ok", "down", "ok"], "tech": ["page=3", "right", "ok"],
                  "skill": ["page=4", "alt2", "ok", "ok", "alt2", "right", "ok", "ok"], "ether": ["page=2", "alt2", "right", "ok", "ok", "alt2"],
-                 "stats": ["page=5", "alt2", "ok", "ok"], "party": ["page=0", "right", "down", "ok", "right", "ok"], "save": ["page=8", "ok"],
-                 "look": [f"page={i}" for i in range(10)]}[what]
+                 "stats": ["page=5", "alt2", "ok", "ok"], "party": ["page=0", "right", "down", "ok", "right", "ok"], "save": ["page=11", "ok"],
+                 "look": [f"page={i}" for i in range(13)]}[what]
         for k in press:
             g.ui(k)
             g.step(0, n=10)
