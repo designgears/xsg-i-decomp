@@ -614,7 +614,11 @@ strip and is placed by its landings. The room's outline is the walk-mesh part wi
 `gen_map.py` alike): 17 rooms have more than one, and in cf2180 the bigger is the second, with the strip behind the
 crates. A room is put where the two
 sides of a door meet, turned by quarter turns; one that would lie over another goes to a new level, and rooms reached
-only by a lift or a ladder start one, the two landings over each other. A small table in the tool moves a room by hand.
+only by a lift or a ladder start one, the two landings over each other. A room of a map set of its own whose doors all
+lead into one other set joins that set's place (cf0200, `MC_VOK20`, the Woglinde's); the rooms behind Segment Addresses
+7, 1, 17 and 6 (cf0200, cf2140, cf3100, cf3110) are pushed out through their door, half a unit at a time, until only the
+doorway touches the rooms of that level, so each hangs by the door that leads into it. A small table in the tool moves a
+room by hand.
 Story variants of a map (`ELS02B`) are a place of their own.
 
 `areamap.c` (called by `minimap.c` in every field frame) reads the rooms' collision files from the disc, one room a
