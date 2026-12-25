@@ -132,6 +132,11 @@ wrapper picks the newer glibc:
   `GLIBCXX_` version;
 * SDL3: always the bundled one.
 
+libcurl (achievements) is neither bundled nor linked: `pcui/ach_net.cpp` opens the host's `libcurl.so.4`
+when the achievements' network starts. The host's copy finds the host's certificates (a bundled one would look
+where the build PC keeps them), and a host without it still runs the game, with no achievements (`[ach] no
+libcurl.so.4` in the log).
+
 It also uses `--library-path`, never `LD_LIBRARY_PATH`, and sets `SDL_APP_ID=xsg-gpu`
 (the window class) unless you've already set it. For testing,
 `XSGPKG_GLIBC=host|bundled` forces the glibc choice, and `XSGPKG_DEBUG=1` logs it.

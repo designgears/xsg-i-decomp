@@ -26,6 +26,9 @@
 #include <winhttp.h>
 #else
 #include <curl/curl.h>
+#ifdef __linux__
+#include <dlfcn.h>
+#endif
 #endif
 
 #define STB_IMAGE_STATIC
@@ -130,6 +133,44 @@ void Http(const std::string& url, const char* post, size_t post_n, const char* t
     if (s) WinHttpCloseHandle(s);
 }
 #else
+/* libcurl's functions.  On Linux the system's libcurl.so.4 is opened when the network starts, not linked: xsg-gpu (and the
+   AppImage) then start on a system without it, only with no achievements; and it is the system's own libcurl, which finds
+   the system's certificates (a copy in the AppImage would look for them where the PC that built it keeps them).
+   macOS always has libcurl: linked there. */
+struct Curl {
+    decltype(&curl_global_init) global_init = nullptr;
+    decltype(&curl_easy_init) easy_init = nullptr;
+    decltype(&curl_easy_setopt) easy_setopt = nullptr;
+    decltype(&curl_easy_perform) easy_perform = nullptr;
+    decltype(&curl_easy_getinfo) easy_getinfo = nullptr;
+    decltype(&curl_easy_cleanup) easy_cleanup = nullptr;
+    decltype(&curl_slist_append) slist_append = nullptr;
+    decltype(&curl_slist_free_all) slist_free_all = nullptr;
+} g_curl;
+
+bool CurlOpen() {
+#ifdef __linux__
+    void* so = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
+    if (!so) {
+        std::fprintf(stderr, "[ach] no libcurl.so.4 on this system (%s): achievements cannot reach the server\n", dlerror());
+        return false;
+    }
+    Curl c;
+#define XSG_CURL(f) (c.f = reinterpret_cast<decltype(c.f)>(dlsym(so, "curl_" #f)))
+    if (!(XSG_CURL(global_init) && XSG_CURL(easy_init) && XSG_CURL(easy_setopt) && XSG_CURL(easy_perform) && XSG_CURL(easy_getinfo) &&
+          XSG_CURL(easy_cleanup) && XSG_CURL(slist_append) && XSG_CURL(slist_free_all))) {
+        std::fprintf(stderr, "[ach] libcurl.so.4 lacks curl_* functions: achievements cannot reach the server\n");
+        return false;
+    }
+#undef XSG_CURL
+    g_curl = c;
+#else
+    g_curl = {&curl_global_init, &curl_easy_init, &curl_easy_setopt, &curl_easy_perform, &curl_easy_getinfo, &curl_easy_cleanup,
+              &curl_slist_append, &curl_slist_free_all};
+#endif
+    return g_curl.global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK;
+}
+
 size_t Sink(char* p, size_t size, size_t n, void* u) {
     Reply* out = static_cast<Reply*>(u);
     const size_t k = size * n;
@@ -139,33 +180,33 @@ size_t Sink(char* p, size_t size, size_t n, void* u) {
 }
 
 void Http(const std::string& url, const char* post, size_t post_n, const char* type, Reply* out) {
-    CURL* h = curl_easy_init();
+    CURL* h = g_curl.easy_init ? g_curl.easy_init() : nullptr;   // (none: libcurl did not open)
     if (!h) return;
     curl_slist* hdr = nullptr;
-    curl_easy_setopt(h, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(h, CURLOPT_USERAGENT, g_sh->agent);
-    curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 10L);
-    curl_easy_setopt(h, CURLOPT_TIMEOUT, 30L);
-    curl_easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+    g_curl.easy_setopt(h, CURLOPT_URL, url.c_str());
+    g_curl.easy_setopt(h, CURLOPT_USERAGENT, g_sh->agent);
+    g_curl.easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    g_curl.easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 10L);
+    g_curl.easy_setopt(h, CURLOPT_TIMEOUT, 30L);
+    g_curl.easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
 #if LIBCURL_VERSION_NUM >= 0x075500
-    curl_easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https");
+    g_curl.easy_setopt(h, CURLOPT_PROTOCOLS_STR, "http,https");
 #endif
-    curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, Sink);
-    curl_easy_setopt(h, CURLOPT_WRITEDATA, out);
+    g_curl.easy_setopt(h, CURLOPT_WRITEFUNCTION, Sink);
+    g_curl.easy_setopt(h, CURLOPT_WRITEDATA, out);
     if (post) {
-        curl_easy_setopt(h, CURLOPT_POSTFIELDSIZE, long(post_n));
-        curl_easy_setopt(h, CURLOPT_POSTFIELDS, post);
-        if (type && *type) hdr = curl_slist_append(hdr, (std::string("Content-Type: ") + type).c_str());
-        curl_easy_setopt(h, CURLOPT_HTTPHEADER, hdr);
+        g_curl.easy_setopt(h, CURLOPT_POSTFIELDSIZE, long(post_n));
+        g_curl.easy_setopt(h, CURLOPT_POSTFIELDS, post);
+        if (type && *type) hdr = g_curl.slist_append(hdr, (std::string("Content-Type: ") + type).c_str());
+        g_curl.easy_setopt(h, CURLOPT_HTTPHEADER, hdr);
     }
-    if (curl_easy_perform(h) == CURLE_OK) {
+    if (g_curl.easy_perform(h) == CURLE_OK) {
         long code = 0;
-        curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &code);
+        g_curl.easy_getinfo(h, CURLINFO_RESPONSE_CODE, &code);
         out->status = int(code);
     }
-    curl_slist_free_all(hdr);
-    curl_easy_cleanup(h);
+    g_curl.slist_free_all(hdr);
+    g_curl.easy_cleanup(h);
 }
 #endif
 
@@ -260,7 +301,7 @@ std::once_flag g_started;
 void Work() {
     std::call_once(g_started, [] {
 #ifndef _WIN32
-        curl_global_init(CURL_GLOBAL_DEFAULT);
+        CurlOpen();
 #endif
         std::thread([] {       // the badges, one after the other; it only waits until one is wanted
             for (;;) {

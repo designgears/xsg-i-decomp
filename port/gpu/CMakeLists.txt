@@ -1061,8 +1061,9 @@ if(WIN32)
   target_compile_options(xsg-gpu PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/xsg_win_compat.h)
   target_compile_definitions(xsg-gpu PRIVATE _FILE_OFFSET_BITS=64 NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
-  find_package(CURL REQUIRED)   # achievements (pcui/ach_net.cpp)
-  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods pthread CURL::libcurl)
+  find_package(CURL REQUIRED)   # achievements (pcui/ach_net.cpp); on Linux only its header: libcurl is opened at run time
+  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods pthread $<IF:$<BOOL:${APPLE}>,CURL::libcurl,${CMAKE_DL_LIBS}>)
+  target_include_directories(xsg-gpu PRIVATE ${CURL_INCLUDE_DIRS})
 endif()
 if(APPLE)
   # The Vulkan loader and both drivers on Metal from LunarG's Vulkan SDK go next to xsg-gpu, with the drivers'

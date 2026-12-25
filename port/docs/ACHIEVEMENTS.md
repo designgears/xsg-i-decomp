@@ -25,7 +25,7 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 | `rc_client` (rcheevos v12.5.0, MIT) | game process, `port/runtime/achievements.c` | reads the game's memory, runs every vblank (fast-forward included), `rc_client_idle` while the game stands still |
 | the address table | build, `port/scripts/link_xsg.py` `ram_table` | per unit `xsg_ramtab_<unit>`: PS2 address, size, the port's object, the name. Refusals in `port/build/ram_map.txt` |
 | reading memory | `port/runtime/ach_map.c` | PS2 addresses to the port's places, the work list |
-| network, badges | xsg-gpu, `port/gpu/pcui/ach_net.cpp` | libcurl (Linux), WinHTTP (Windows). The game process opens no connection |
+| network, badges | xsg-gpu, `port/gpu/pcui/ach_net.cpp` | libcurl (Linux: the system's `libcurl.so.4`, opened at run time; without it the game runs with no achievements), WinHTTP (Windows). The game process opens no connection |
 | notice, settings, page | xsg-gpu, `port/gpu/pcui/ach_ui.cpp` | |
 | shared block | `port/runtime/ach_shared.h`, at `XSG_GPU_ACH_OFF` (2 MB after the menu's block) | state (seqlock), commands, a notice ring, four request slots |
 
