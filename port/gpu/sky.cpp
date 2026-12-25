@@ -286,19 +286,30 @@ Image Ten(const Pic& p) {       // ten bits a colour: what is smooth stays so
    img[2] its colour, and in its alpha which of the eight around have one; img[0] what is left without them */
 void Stars(const Pic& a, Image* img) {
     const auto top = [](const Rgb& p) { return std::max({p.c[0], p.c[1], p.c[2]}); };
-    const size_t n = a.px.size();
+    const size_t n = a.px.size(), across = size_t(a.w) + 4;
+    std::vector<float> tops(across * (size_t(a.h) + 4));       // of each texel and two beyond the edges, as At finds them: once, not 34 times
+    for (int j = -2; j < a.h + 2; ++j)
+        for (int i = -2; i < a.w + 2; ++i) tops[size_t(j + 2) * across + size_t(i + 2)] = top(a.At(i, j));
+    const auto top_at = [&](int i, int j) { return tops[size_t(j + 2) * across + size_t(i + 2)]; };
     std::vector<float> ground(n);
     Pic back = a;
-    for (int j = 0; j < a.h; ++j)
+    for (int j = 0; j < a.h; ++j) {    // the middle of the 25 around: texels are whole numbers to 255, so counted as the row goes, not sorted
+        int count[256] = {}, m = 0, below = 0;      // below: how many are less than m
+        const auto put = [&](int i, int by) {
+            for (int y = -2; y <= 2; ++y) {
+                const int v = int(top_at(i, j + y));
+                count[v] += by, below += v < m ? by : 0;
+            }
+        };
+        for (int x = -2; x <= 2; ++x) put(x, 1);
         for (int i = 0; i < a.w; ++i) {
-            float v[25];
-            int k = 0;
-            for (int y = -2; y <= 2; ++y)
-                for (int x = -2; x <= 2; ++x) v[k++] = top(a.At(i + x, j + y));
-            std::nth_element(v, v + 12, v + 25);
-            ground[size_t(j) * size_t(a.w) + size_t(i)] = v[12];
-            for (float& c : back.Here(i, j).c) c = std::min(c, v[12]);
+            if (i) put(i - 3, -1), put(i + 2, 1);
+            while (below > 12) below -= count[--m];
+            while (below + count[m] <= 12) below += count[m++];
+            ground[size_t(j) * size_t(a.w) + size_t(i)] = float(m);
+            for (float& c : back.Here(i, j).c) c = std::min(c, float(m));
         }
+    }
     img[0] = Ten(Blur(back, 1.6f, 1.6f));
     img[1] = img[2] = {uint32_t(a.w), uint32_t(a.h), VK_FORMAT_R8G8B8A8_UNORM, std::vector<uint32_t>(n)};
     uint32_t seed = 1;
@@ -307,13 +318,13 @@ void Stars(const Pic& a, Image* img) {
         for (int i = 0; i < a.w; ++i) {
             const size_t at = size_t(j) * size_t(a.w) + size_t(i);
             const Rgb& p = a.At(i, j);
-            const float l = top(p), rx = unit(), ry = unit();
+            const float l = top_at(i, j), rx = unit(), ry = unit();
             if (l <= ground[at] + 14) continue;
             float sum = 0, sx = 0, sy = 0;
             bool most = true;
             for (int y = -1; y <= 1; ++y)
                 for (int x = -1; x <= 1; ++x) {
-                    const float q = top(a.At(i + x, j + y)), more = std::max(0.0f, q - ground[at]);
+                    const float q = top_at(i + x, j + y), more = std::max(0.0f, q - ground[at]);
                     most &= q < l || (q == l && (y > 0 || (y == 0 && x >= 0)));     // (of two alike the first)
                     sum += more, sx += more * float(x), sy += more * float(y);
                 }
