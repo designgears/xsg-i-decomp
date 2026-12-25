@@ -2,8 +2,12 @@
 
 Branch `pc-port`, from 2026-11-12. Both processes cross-compile on Linux with MinGW-w64 (gcc 16.2) into
 native Windows programs: the game is 32-bit (`xsg.exe` + `xsg.dll`), the renderer is 64-bit
-(`gpu\xsg-gpu.exe` + `SDL3.dll`). Windows builds are run on Windows only, not under Wine or Proton.
-A 64-bit game, `xsg64.exe`, is built by the x32 lowering instead (X32.md, On Windows); it has not run yet.
+(`gpu\xsg-gpu.exe` + `SDL3.dll`). With `X32=ON` (the default with `CLASSIC=ON`) it then builds the 64-bit game
+`xsg64.exe` on this machine (X32.md, On Windows; it needs `port/build` configured, and takes the MinGW headers and
+libraries out of the image into `.work/tools/builds/mingw64`) and packs it beside `xsg.exe`. Windows builds are run
+on Windows only, not under Wine or Proton.
+A 64-bit game, `xsg64.exe`, is built by the x32 lowering instead (X32.md, On Windows); it has not run yet. It uses
+`xsg.exe`'s folders for settings, saves, the memory card and mods.
 
 Seen on real Windows: on Windows 11 with an RTX 5090, 2026-12-23 and 24, the same cross build (made in
 Docker on that PC) played windowed and headless through walking, battles, cutscenes, shops, menus and

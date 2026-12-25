@@ -227,7 +227,10 @@ port/packaging/make_windows_zip.sh --out /tmp/x.zip --keep-dir      # pack an ex
 ```
 
 `--game64 <x32-win>/xsg64.exe` also packs the 64-bit game (X32.md, On Windows) beside `xsg.exe`, stripped, with a
-README paragraph saying it is a preview and that `xsg64.exe --selftest` checks it.
+README paragraph saying it is a preview, that it shares `xsg.exe`'s folders, and that `xsg64.exe --selftest` checks
+it. `.work/linux/winbuild.sh` packs it so by default (2026-12-25: the zip 14 MB instead of 11; `xsg64.exe` imports
+only the UCRT, `KERNEL32`, `SHELL32`, `ole32`, `WINMM`, `WS2_32` and `api-ms-win-core-synch`; `licenses/` has
+`MinGW-w64-runtime.txt` for its winpthread; no path of the build machine in it).
 
 ```
 Xenosaga_Episode_I/
