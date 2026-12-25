@@ -10,6 +10,7 @@ route.py's.  The first one, m_start, is not played: it is a copy of a save of th
 Shion's group on the way to the Durandal), copied from .work/progress/saves once, so that this part can be played before
 route.py's legs reach it.
 """
+import filecmp
 import math
 import os
 import shutil
@@ -144,6 +145,28 @@ def go(x, z, y=None, tol=0.3):
         fight_on()
         nav.BLOCKED[:] = []   # (as goto_trigger: what the walker bumped into was often the enemy, gone now)
     return st, there
+
+
+def press_kick(n, tries=3):
+    """A touch kick line asks when she walks into its reach, not while she stands in it (Check_Locater: only a line she
+    was not in already): where kick() left her in it with no window (a fight on the way puts her back there), off it on
+    her side and back onto its middle, until a window opens (True)."""
+    import sneak
+    _, a, b = [k for k in sneak.locators(route.c) if k[0] == n][0]
+    mx, mz = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    nx, nz = -dz / math.hypot(dx, dz), dx / math.hypot(dx, dz)
+    for _ in range(tries):
+        if autoplay.windows(route.c):
+            return True
+        p = route.state()["player"]
+        side = 1 if (p[0] - mx) * nx + (p[2] - mz) * nz > 0 else -1
+        say("  off kick line", n, "and back, from", [round(v, 2) for v in p])
+        nav.walk_to(route.c, mx + side * nx * 2.0, mz + side * nz * 2.0, tol=0.2, max_steps=60,
+                    stop=lambda st: bool(autoplay.windows(route.c)))
+        nav.walk_to(route.c, mx, mz, tol=0.2, max_steps=60, stop=lambda st: bool(autoplay.windows(route.c)))
+        c(op="step", n=30)   # (its window comes a few frames after she enters)
+    return bool(autoplay.windows(route.c))
 
 
 def trek(x, z, y=None, avoid=(), tol=0.4, m=None):
@@ -563,6 +586,8 @@ def the_sewer_button():
     hold(128, 255, 10)
     trek(7.56, -0.8, m=SEWER)
     kick(0)
+    # after a fight on the way she can stand in the line's reach with no question (pass1, 2026-12-25: at (8.06, -1.37))
+    press_kick(0)
     choose(0)
     auto(3000)
     at()
@@ -1373,7 +1398,9 @@ def main():
     route.SLOW.clear()
     route.SLOW.update(SLOW)
     start = os.path.join(route.ROUTE, "m_start.xsgsave")
-    if not os.path.exists(start):
+    # always the card's save: a copy route_all hands on, or one a test wrote over (on 2026-12-25 a cf2510 save at point
+    # 334 stood there), would start m_durandal in the wrong place
+    if not os.path.exists(start) or not filecmp.cmp(start, CARD_SAVE, shallow=False):
         shutil.copy(CARD_SAVE, start)
     names = [n for n, _, _ in LEGS]
     args = sys.argv[1:]

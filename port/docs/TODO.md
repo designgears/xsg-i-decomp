@@ -641,6 +641,12 @@ save the leg before it left in an earlier pass (or its checks' "from"), six at a
 `.work/route_all/` with a copy of its start save; a failed leg is played once more, and the end lists the failures (step, message,
 picture), the legs that passed the second time, the disc races and the log faults. Not played: a file's start (a card save, or one
 `legs.py` made: `start`, `n2`). Open: the whole pass, on the last build; ten legs were tried.
+The first whole pass (2026-12-25, `.work/route_all/pass1`, 164 legs) failed six; four were the test player and are fixed
+(`pass1`): m_start and ship_start are always the card's and hunt_lift's saves (one written over at point 334 had started
+m_durandal in cf2510; ship_boss starts from hunt_lift by its "from"); a kick line of the touch kind asks only when she walks
+into it (Check_Locater), so after a fight that puts her back inside cf2480's button line she steps off and on again
+(`route_middle.press_kick`); route_end's `step_on` takes her being past the line as there (cf3170's ending scene starts
+without a window). hunt_train1 and hunt_boss are route_hunt.py's.
 
 ## Never tested
 

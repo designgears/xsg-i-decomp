@@ -263,11 +263,17 @@ def step_on(n):
     x, z = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
     p = g.player_pos()
     d = max(1e-6, ((x - p[0]) ** 2 + (z - p[2]) ** 2) ** 0.5)
-    x, z = x + 0.6 * (x - p[0]) / d, z + 0.6 * (z - p[2]) / d      # (a line goes off when it is crossed: a step past it)
+    ux, uz, mx, mz = (x - p[0]) / d, (z - p[2]) / d, x, z
+    x, z = x + 0.6 * ux, z + 0.6 * uz      # (a line goes off when it is crossed: a step past it)
     stop = lambda s: s.get("mode") != 2 or s["scene"] != here or bool(g.hud.read().get("text", {}).get("win")) or g.pm_screen()
     for _ in range(8):          # (a lift's door opens a moment after it stops; a mail on the way opens its reader)
         st, ok = nav.go_to(route.c, x, z, y=a[1], tol=0.3, stop=stop)
         if ok or (stop(state()) and not g.pm_screen()):
+            return
+        # past the line's middle and held: its scene took her over without a window yet (cf3170's ev3560, pass1)
+        q = g.player_pos()
+        if (q[0] - mx) * ux + (q[2] - mz) * uz > 0:
+            say("  past event", n, "at", [round(v, 2) for v in q])
             return
         settle()
     expect(False, f"onto event {n} at ({x:.2f}, {z:.2f})")

@@ -8,6 +8,7 @@ point 175) and the story after it, to ev3000 (point 197, where route_middle.py's
 route.py's machinery with route_hunt.py's steps and the auto battle on; the saves are <route dir>/ship_<leg>.xsgsave.  The
 first one, ship_start, is not played: a copy of route_hunt's hunt_lift save (cf1510, at the Gargoyle's door).
 """
+import filecmp
 import os
 import shutil
 import subprocess
@@ -43,7 +44,7 @@ LEGS = [
     ("ship_start", [], {}),
     # helped: cheat.one_hit.  The auto battle loses cf9014 to a party at the route's levels more often than not (the
     # Gargoyle with two Oudogogue that heal it); a player trains or takes it again
-    ("ship_boss", [the_gargoyle], {"flags": {175: 1, 196: 1}, "auto_battle": True, "cheats": ["one_hit"]}),
+    ("ship_boss", [the_gargoyle], {"from": "hunt_lift", "flags": {175: 1, 196: 1}, "auto_battle": True, "cheats": ["one_hit"]}),
 ]
 
 
@@ -53,8 +54,11 @@ def main():
     route.SLOW.clear()
     route.RETRIES = 2
     start = os.path.join(route.ROUTE, "ship_start.xsgsave")
-    if not os.path.exists(start):
-        shutil.copy(LIFT_SAVE, start)
+    # hunt_lift's save, from this route dir if it has one (route_all puts it there: ship_boss's "from"), else .work/route's
+    lift = os.path.join(route.ROUTE, "hunt_lift.xsgsave")
+    lift = lift if os.path.exists(lift) else LIFT_SAVE
+    if not os.path.exists(start) or not filecmp.cmp(start, lift, shallow=False):
+        shutil.copy(lift, start)
     names = [n for n, _, _ in LEGS]
     args = sys.argv[1:]
     if not args:
