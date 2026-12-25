@@ -96,7 +96,10 @@ void xsg_wsi_nap() { xsgrate::SleepFor(500000); }  // ... waiting for the window
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
-#ifndef _WIN32
+#ifdef __APPLE__
+#include "xsg_mac_ipc.h"   // port/runtime: the futex and the memfd of Linux
+#include "mac.h"
+#elif !defined(_WIN32)
 #include <linux/futex.h>
 #endif
 #include <algorithm>
@@ -110,8 +113,10 @@ void xsg_wsi_nap() { xsgrate::SleepFor(500000); }  // ... waiting for the window
 #include "xsg_win32_ipc.h"   // port/runtime: the cross-process wait/wake (named events)
 #else
 #include <sys/mman.h>
+#ifndef __APPLE__
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #include <sys/wait.h>
 #include <spawn.h>
@@ -158,6 +163,8 @@ void Log(const char* fmt, ...) {
 long Futex(volatile uint32_t* addr, int op, uint32_t val, const timespec* ts) {
 #ifdef _WIN32
     return xsg_w32_futex(addr, op, val, ts);
+#elif defined(__APPLE__)
+    return xsg_mac_futex(addr, op, val, ts);
 #else
     return syscall(SYS_futex, (uint32_t*)addr, op, val, ts, nullptr, 0);
 #endif
@@ -558,6 +565,9 @@ struct Renderer {
         if (!xsgcfg::GetBool("debug.vulkan_validation")) setenv("GRANITE_VULKAN_NO_VALIDATION", "1", 0);
         xsgprof::Init();
         xsgprof::Mem("process start");
+#ifdef __APPLE__
+        xsgmac::UseBundledVulkan();
+#endif
         if (!Vulkan::Context::init_loader(nullptr)) { Log("no Vulkan loader"); return false; }
         if (!xsgcfg::GetBool("debug.headless") && !InitWindow()) Log("no window; running headless");
         bool sdl_input = windowed;
@@ -2050,7 +2060,11 @@ int main(int argc, char** argv) {
 #else
     std::signal(SIGPIPE, SIG_IGN);
     g_parent = getppid();
+#ifdef __APPLE__
+    xsgmac::EndWithParent(g_parent);
+#else
     prctl(PR_SET_PDEATHSIG, SIGTERM);  // the game died: go too
+#endif
     int fd = XSG_GPU_FD;
     const char* stream = nullptr;   // the game passes [debug] stream here when xsg-gpu feeds it
     for (int i = 1; i < argc; ++i) {

@@ -40,6 +40,8 @@ void SleepUntil(int64_t ns) {
 #ifdef _WIN32
     SleepFor(ns - Ns() - 200000);   // the timer is within half a millisecond; the rest of the way awake
     while (Ns() < ns) YieldProcessor();
+#elif defined(__APPLE__)
+    for (int64_t left; (left = ns - Ns()) > 0;) SleepFor(left);   // (no clock_nanosleep)
 #else
     const timespec t = {time_t(ns / 1000000000), long(ns % 1000000000)};
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr) == EINTR) {}

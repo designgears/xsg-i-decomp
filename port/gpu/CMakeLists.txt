@@ -848,12 +848,31 @@ xsg_patch(${_granite}/command_buffer.cpp "	// Blend state
 	VkPipelineColorBlendAttachmentState blend_attachments[VULKAN_NUM_ATTACHMENTS];
 ")
 
+if(APPLE)
+  # macOS has no clock_nanosleep: relative sleeps up to the time.
+  xsg_patch(${parallel_gs_SOURCE_DIR}/Granite/util/timer.cpp "	while ((ret = clock_nanosleep(timebase, TIMER_ABSTIME, &ts, nullptr)) == EINTR) {}
+" "	(void)ret;
+	(void)ts;
+	for (int64_t left; (left = timepoint - get_current_time_nsecs()) > 0;)
+	{
+		const struct timespec d = { time_t(left / 1000000000ll), long(left % 1000000000ll) };
+		nanosleep(&d, nullptr);
+	}
+")
+endif()
+
 # Standalone mode (what upstream's PCSX2 integration uses): prebuilt shaders, no
 # runtime shader compiler, no Granite application framework, GRANITE_PLATFORM=null.
 # Window system integration is done here with SDL3.
 set(PARALLEL_GS_STANDALONE ON CACHE BOOL "" FORCE)
 add_subdirectory(${parallel_gs_SOURCE_DIR} ${parallel_gs_BINARY_DIR} EXCLUDE_FROM_ALL SYSTEM)
-set_property(SOURCE ${_pgs_if} TARGET_DIRECTORY parallel-gs APPEND PROPERTY COMPILE_OPTIONS -msse4.1)
+# 64-bit ARM (the Mac): the SSE fast paths through arm64/xsg_sse_neon.h, which stands in for the x86 headers.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
+  set(XSG_SSE41 -I${CMAKE_CURRENT_SOURCE_DIR}/arm64)
+else()
+  set(XSG_SSE41 -msse4.1)
+endif()
+set_property(SOURCE ${_pgs_if} TARGET_DIRECTORY parallel-gs APPEND PROPERTY COMPILE_OPTIONS ${XSG_SSE41})
 
 if(WIN32)
   # Windows (port/docs/WINDOWS.md): SDL3 from the official MinGW devel release, pinned,
@@ -868,6 +887,21 @@ if(WIN32)
       IMPORTED_LOCATION ${XSG_SDL3_DIR}/bin/SDL3.dll
       IMPORTED_IMPLIB ${XSG_SDL3_DIR}/lib/libSDL3.dll.a
       INTERFACE_INCLUDE_DIRECTORIES ${XSG_SDL3_DIR}/include)
+    add_library(PkgConfig::SDL3 ALIAS xsg_sdl3)
+    set(SDL3_FOUND TRUE)
+  endif()
+elseif(APPLE)
+  # macOS (port/docs/MACOS.md): SDL3.framework from the official release's SDL3-3.4.20.dmg (SDL3.xcframework,
+  # sha256 36b7e4cefcf7d55d227b3df5e686f8f33ab34193173a976445d1b57c80009e44), copied next to xsg-gpu.
+  set(XSG_SDL3_VERSION 3.4.20)
+  set(XSG_SDL3_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../.work/tools/SDL3-${XSG_SDL3_VERSION}/SDL3.xcframework/macos-arm64_x86_64"
+      CACHE PATH "the folder with SDL3.framework")
+  if(EXISTS ${XSG_SDL3_DIR}/SDL3.framework/Headers/SDL.h)
+    add_library(xsg_sdl3 SHARED IMPORTED)
+    set_target_properties(xsg_sdl3 PROPERTIES
+      IMPORTED_LOCATION ${XSG_SDL3_DIR}/SDL3.framework/SDL3
+      FRAMEWORK TRUE
+      INTERFACE_COMPILE_OPTIONS "-F${XSG_SDL3_DIR}")
     add_library(PkgConfig::SDL3 ALIAS xsg_sdl3)
     set(SDL3_FOUND TRUE)
   endif()
@@ -1011,7 +1045,12 @@ set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w"
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
 add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp look.cpp audio.cpp xsg_input.cpp glyphs.cpp native.cpp native_mid.cpp native_sky.cpp native_skin.cpp native_fx.cpp native_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
-set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "-msse4.1;-w")
+set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
+  # (and char signed, as on x86, where this code was written)
+  target_include_directories(xsg-gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/arm64)
+  target_compile_options(xsg-gpu PRIVATE -fsigned-char)
+endif()
 target_include_directories(xsg-gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/pcmenu ${XSG_GS_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR} ${parallel_gs_SOURCE_DIR}/Granite/third_party/stb/stb ${XSG_IMGUI_DIR})
 if(WIN32)
@@ -1024,6 +1063,24 @@ if(WIN32)
 else()
   find_package(CURL REQUIRED)   # achievements (pcui/ach_net.cpp)
   target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods pthread CURL::libcurl)
+endif()
+if(APPLE)
+  # The Vulkan loader and both drivers on Metal from LunarG's Vulkan SDK go next to xsg-gpu, with the drivers'
+  # manifests in vulkan/icd.d (mac.cpp finds them): KosmicKrisp (Mesa, MIT) and MoltenVK (Apache-2.0), where the
+  # first cannot run.  SDL3.framework too.  Nothing to install for the player.
+  target_sources(xsg-gpu PRIVATE mac.cpp)
+  set(XSG_VULKAN_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../../.work/tools/VulkanSDK/macOS" CACHE PATH "LunarG Vulkan SDK (macOS/)")
+  set_target_properties(xsg-gpu PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
+  add_custom_command(TARGET xsg-gpu POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${XSG_VULKAN_SDK}/lib/libvulkan.1.dylib ${XSG_VULKAN_SDK}/lib/libMoltenVK.dylib
+            ${XSG_VULKAN_SDK}/lib/libvulkan_kosmickrisp.dylib $<TARGET_FILE_DIR:xsg-gpu>
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:xsg-gpu>/vulkan/icd.d
+    COMMAND ${CMAKE_COMMAND} -DIN=${XSG_VULKAN_SDK}/share/vulkan/icd.d/MoltenVK_icd.json -DOUT=$<TARGET_FILE_DIR:xsg-gpu>/vulkan/icd.d/MoltenVK_icd.json
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/mac_icd.cmake
+    COMMAND ${CMAKE_COMMAND} -DIN=${XSG_VULKAN_SDK}/share/vulkan/icd.d/libkosmickrisp_icd.json
+            -DOUT=$<TARGET_FILE_DIR:xsg-gpu>/vulkan/icd.d/KosmicKrisp_icd.json -P ${CMAKE_CURRENT_SOURCE_DIR}/mac_icd.cmake
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${XSG_SDL3_DIR}/SDL3.framework $<TARGET_FILE_DIR:xsg-gpu>/SDL3.framework
+    VERBATIM)
 endif()
 if(WIN32)
   # icon + version resource (port/packaging/windows)

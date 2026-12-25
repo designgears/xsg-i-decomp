@@ -1,0 +1,96 @@
+# macOS port
+
+Native on Apple Silicon (arm64), no Wine, no Rosetta. Two halves, as on Linux and Windows: the game process (`xsg`,
+written by mac-game) and the renderer process (`xsg-gpu`, these sections). The renderer plays recordings of the
+game's stream, so it was built and checked before the game runs on the Mac.
+
+## The renderer: status (2026-12-25)
+
+Checked on a Mac mini M1 (16 GB) with macOS 27, headless, by playing recordings (`*.gpu`) and comparing with the same
+recording played on Linux (RTX 5090):
+
+| what | result |
+|---|---|
+| build | `xsg-gpu` arm64, Xcode's clang 21, CMake 4.5.2 + Ninja 1.13.2 as downloaded binaries |
+| new engine, room (cf0230 @ 2794) | the same picture as Linux: mean difference 0.01 of 255, no pixel off by more than 24 |
+| new engine, cutscene (ev2110 @ 2400) | mean 0.05; six pixels off by more than 24 (edges) |
+| new engine, fight (fight_boss @ 2300) | mean 0.07, none off by more than 24 |
+| classic renderer (paraLLEl-GS + native) | the same picture as Linux (mean 0.00); the room plays about 3 times slower than on the 5090 |
+| ambient occlusion (`renderer.ao`) | runs; the picture as Linux's with it (mean 0.02) |
+| texture network (`renderer.textures = enhanced`) | runs on the card; the same textures as on Linux (the same dB per texture) |
+
+Not checked yet (they need a window on somebody's screen, or the game): the window, full screen, Retina scale, a
+ProMotion display, input through SDL, sound, the menus with a real pointer. The code already takes the window's size in
+pixels (`SDL_WINDOW_HIGH_PIXEL_DENSITY`) and the pointer in the window's own units, as on Windows with scaling.
+
+## The renderer: Vulkan on Metal
+
+Two drivers come with the program, both from LunarG's Vulkan SDK 1.4.370 for macOS
+(`vulkansdk-macos-1.4.370.0.zip`, sha256 `9129b49478ec1712354b67b48bc862875cde6616eb8477a994c41b3d8aac8348`),
+next to the executable with the Vulkan loader (`libvulkan.1.dylib`) and their manifests in `vulkan/icd.d`:
+
+- **KosmicKrisp** (Mesa, MIT): the one used. On the M1 its compute is some forty times faster for the texture
+  network: all 496 textures of cf0230 made in 19 s, against none in the same time with MoltenVK, whose slices of
+  work came back at about 100 times below what the chip can do.
+- **MoltenVK** (Apache-2.0): where KosmicKrisp cannot run. Pictures, AO and the classic renderer are the same with
+  it; the texture network is correct but so slow that it is of no use.
+
+Both show the M1 as a GPU, so `[renderer] gpu` chooses: `0` (or blank) KosmicKrisp, `1` MoltenVK. `mac.cpp`
+lists the manifests in `VK_DRIVER_FILES` with KosmicKrisp last, since the bundled loader goes through the list from
+its end and Granite takes the first of equal GPUs. `GRANITE_VULKAN_LIBRARY` or `VK_DRIVER_FILES` set by the player
+win over the bundled ones. The log names the loader and drivers (`[xsg-gpu] Vulkan: ...`).
+
+Neither driver has the extended dynamic state 3 blend and write-mask features; `native.cpp` binds pipelines instead,
+as on other cards without them. MoltenVK has no geometry shaders or logic op either (the renderer uses neither), and
+reports no time domain for calibrated timestamps (an `[ERROR]` line in the log, harmless).
+
+## The renderer: building
+
+On the Mac, without Homebrew, sudo or anything installed in the system:
+
+```sh
+# tools: CMake (cmake-4.5.2-macos-universal.tar.gz) and Ninja (ninja-mac.zip) from their releases;
+# SDL3.xcframework from the official SDL3-3.4.20.dmg; the Vulkan SDK installed headless into a folder:
+#   InstallVulkan.app/Contents/MacOS/InstallVulkan --root DIR --accept-licenses --default-answer \
+#       --confirm-command install com.lunarg.vulkan.core com.lunarg.vulkan.moltenvk copy_only=1
+cmake -S port/gpu -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
+      -DXSG_SDL3_DIR=.../SDL3.xcframework/macos-arm64_x86_64 -DXSG_VULKAN_SDK=.../VulkanSDK/macOS
+cmake --build build
+```
+
+The build copies the loader, both drivers, their manifests (pointing at `../../`, see `mac_icd.cmake`) and
+`SDL3.framework` next to `xsg-gpu`; nothing needs installing to run it. 14.4 is the oldest macOS with
+`os_sync_wait_on_address` between processes.
+
+Differences from Linux in the code, all under `__APPLE__` or for 64-bit ARM:
+
+- `arm64/`: the SSE 4.1 intrinsics paraLLEl-GS, the GS memory and `pcui/sr.cpp` use, in NEON, bit for bit. The
+  folder stands in for the x86 headers. AVX rows (`sr.cpp`) are x86 only. `char` is signed, as on x86.
+- `Bits()` in `engine/eg_frame.h` and `native.cpp` take 64-bit masks: FRAME.FBMSK is 32 bits wide, `1u << 32` is
+  undefined, and clang on arm64 made it a mask that drew nothing (the engine's picture was black).
+- `mac.cpp`: the end with the game (kqueue `NOTE_EXIT` instead of `PR_SET_PDEATHSIG`), the bundled Vulkan.
+- `frame_rate.cpp` and Granite's `timer.cpp` (patched in `CMakeLists.txt`): no `clock_nanosleep` on macOS.
+
+## Between the two processes
+
+`port/runtime/xsg_mac_ipc.h` is for both halves, and `gpu_ipc.h` keeps the one layout for every system:
+
+- **Shared memory:** `xsg_mac_shm_create(size)` makes it with `shm_open` (a name with the pid, `O_EXCL`), unlinks the
+  name at once and sizes it with `ftruncate`; the descriptor is all that is left, as with Linux's `memfd`.
+- **Start:** the game passes the descriptor to `xsg-gpu` and its number as the first argument (`xsg-gpu 3`), as
+  on Linux; `xsg-gpu` maps it.
+- **Waiting:** `xsg_mac_futex()` replaces the futex: `os_sync_wait_on_address(_with_timeout)` and
+  `os_sync_wake_by_address_any/all` with `OS_SYNC_*_SHARED`, on the same 32-bit words.
+- **The end:** `xsg-gpu` watches the game's pid and ends with it.
+
+## Testing the renderer without the game
+
+`.work/tools/mac-gpu/gpuplay.py` plays a recording into `xsg-gpu` on Linux or the Mac (the POSIX twin of
+`gpustream.Player`) and writes the new engine's picture at the vblanks asked for:
+
+```sh
+python3 gpuplay.py build/xsg-gpu cf0230.gpu out 2794 [renderer.ao=60] [engine=classic debug.native_shot=2794] [wait=S]
+```
+
+It opens no window, plays no sound and keeps its caches in its own folder (`XDG_CACHE_HOME`). `cmp.py` puts two
+pictures side by side with their difference.

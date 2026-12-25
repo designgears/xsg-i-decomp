@@ -64,6 +64,7 @@ bool Load() {
 
 /* One row of a 3x3 convolution: in = 3 rows of pixels (c.in channels each), padded by one pixel left and
    right.  Every output is a sum over the 9 * in inputs, all outputs at once. */
+#ifdef __x86_64__
 __attribute__((target("avx2,fma"))) void RowAvx(const Conv& c, const float* const rows[3], int w, float* out) {
     const int regs = c.stride / 8;
     for (int x = 0; x < w; ++x, out += c.stride) {
@@ -84,6 +85,7 @@ __attribute__((target("avx2,fma"))) void RowAvx(const Conv& c, const float* cons
         }
     }
 }
+#endif
 void RowSse(const Conv& c, const float* const rows[3], int w, float* out) {
     const int regs = c.stride / 4;
     for (int x = 0; x < w; ++x, out += c.stride) {
@@ -110,7 +112,12 @@ void RowSse(const Conv& c, const float* const rows[3], int w, float* out) {
 
 /* rgb: w x h x 3, 0..1 -> 4w x 4h x 3 */
 std::vector<float> Run(const std::vector<float>& rgb, int w, int h) {
+#ifdef __x86_64__
     static const bool avx = __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#else
+    const auto RowAvx = RowSse;   // (64-bit ARM: in NEON, arm64/xsg_sse_neon.h)
+    const bool avx = false;
+#endif
     int ch = 3;   // values per pixel in `x`
     std::vector<float> x = rgb;
     for (const Conv& c : g_net) {
