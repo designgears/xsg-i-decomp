@@ -91,14 +91,14 @@ float MixWrap(float a, float b, double t) {
     return a == b ? b : float(b - d * (1 - t));
 }
 
-Motion::Motion(const Mat& a, const Mat& b) : a_(a), b_(b) {
+Motion::Motion(const Mat& a, const Mat& b, double still) : a_(a), b_(b) {
     double most = 0, size = 0;
     for (int k = 0; k < 4; ++k)
         for (int i = 0; i < 3; ++i) {
             most = std::max(most, std::fabs(a.m[k][i] - b.m[k][i]) / (k == 3 ? 100 : 1));
             if (k < 3) size = std::max(size, std::fabs(b.m[k][i]));
         }
-    if (most <= 1e-5 * std::max(size, 1e-6)) return;   // (a matrix taken out of its product with the camera is no more exact)
+    if (most <= still * std::max(size, 1e-6)) return;   // (a matrix taken out of its product with the camera is no more exact)
     kind_ = kMix;
     Mat inv;
     if (!InvertAffine(a, &inv)) return;

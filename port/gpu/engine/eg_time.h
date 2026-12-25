@@ -62,7 +62,8 @@ public:
     int32_t Older(uint32_t part) const { return part < tracks_.size() ? tracks_[part].old : -1; }
     const StepRef a, b;
 private:
-    struct Cam { xsgmid::View a, b; xsgmid::Motion way; xsgmid::Mat vp, unseen_a, unseen_b; double at[3]; uint32_t parts = 0; bool follows = false; };
+    /* on: it goes on to `next` after b (EgView) */
+    struct Cam { xsgmid::View a, b, next; xsgmid::Motion way, onward; xsgmid::Mat vp, unseen_a, unseen_b, now; double at[3]; uint32_t parts = 0; bool follows = false, on = false; const EgCamera* eb; };
     struct Joint { uint32_t at; bool wild; const float *a, *b; xsgmid::Motion way; };
     struct Onward { uint32_t at; bool wild; const float *b, *next; xsgmid::Motion way; };      /* from b to what is next */
     /* A difference that is let go: from it to none, before the place itself */

@@ -28,6 +28,7 @@ void Point(const Mat& m, const double p[3], double o[3]) {
     for (int c = 0; c < 3; ++c) o[c] = p[0] * m.m[0][c] + p[1] * m.m[1][c] + p[2] * m.m[2][c] + m.m[3][c];
 }
 constexpr double kLeaderMs = 50, kOtherMs = 150;     /* how long a wrong forecast takes to be put right: her and the camera, all else */
+constexpr double kCamStill = 1e-9;     /* the camera is taken apart exactly: a slow drift of a millimetre a step is still a motion */
 const Mat kNothing = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
 /* 1 at the start, 0 at the end, without a jerk at either */
 double Left(double t) { return t <= 0 ? 1 : t >= 1 ? 0 : 1 - t * t * (3 - 2 * t); }
@@ -106,7 +107,8 @@ void Way::Cameras(std::vector<int>& of_a, std::vector<int>& of_b) {
             cut_ = "a camera that cannot be taken apart";
             return;
         }
-        c.way = Motion(c.a.at, c.b.at);
+        c.way = Motion(c.a.at, c.b.at, kCamStill);
+        c.eb = cb[k];
         if (as[o] < 0) as[o] = int(k);
         cams_.push_back(c);
     }

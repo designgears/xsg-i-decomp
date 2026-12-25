@@ -28,7 +28,8 @@ float MixWrap(float a, float b, double t);
 class Motion {
 public:
     Motion() = default;
-    Motion(const Mat& a, const Mat& b);
+    /* still: how little counts as no motion at all; a scene camera, taken apart exactly, can ask for less */
+    Motion(const Mat& a, const Mat& b, double still = 1e-5);
     Mat At(double t) const;
     bool Still() const { return kind_ == kStill; }
     double Turn() const { return angle_; }        // radians
