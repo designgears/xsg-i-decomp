@@ -86,14 +86,15 @@ void Row(const R& r, Look l, uint64_t key, const char* icon, const char* name, c
     Slab(q, l);
     const ImU32 ink = InkOf(l, true), ink2 = Ink2Of(l);
     const bool two = *counts || !sub.empty();
-    const float mid = two ? q.y + q.h * 0.36f : q.y + q.h * 0.46f, low = q.y + q.h * 0.68f;
+    // the two lines a fixed step apart about the middle, above the bar: with every list shown the rows are low
+    const float mid = two ? q.cy() - 16 : q.y + q.h * 0.46f, low = q.cy() + 9;
     Icon(kIcoS, icon, q.x + 28, two ? mid : q.cy() - 2, l == kFocus ? c::kInk : found == total ? c::kGold : c::kText3);
     const float w = Text(kNum, q.r() - 18, mid, l == kFocus ? c::kInk : c::kText, Of(found, total).c_str(), kRt);
     const float nw = Text(kRow, q.x + 56, mid, ink, name, kL, q.w - 56 - w - 70);
     if (here) Icon(kIcoS, ic::kMapPin, q.x + 56 + nw + 22, mid, l == kFocus ? c::kInk : c::kGold);
     const float sw = sub.empty() ? 0 : Text(kLabel, q.r() - 18, low, ink2, sub.c_str(), kRt, q.w * 0.45f);
     if (*counts) Text(kLabel, q.x + 56, low, ink2, counts, kL, q.w - 56 - sw - 40);
-    const R bar{q.x + 56, q.b() - 6, q.w - 74, 3};
+    const R bar{q.x + 56, q.b() - 4, q.w - 74, 3};
     if (l == kFocus) {          // a gold bar would not show on the gold
         Fill(bar, Fade(c::kInk, 0.25f));
         Fill({bar.x, bar.y, total ? bar.w * float(found) / float(total) : 0, bar.h}, c::kInk);

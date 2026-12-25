@@ -580,8 +580,11 @@ what stands in it (save point, shop, E.V.S. point) and each way out in two lines
 to Lab", "Bottom ladder to a new room", "... to a room you know"; the side of a door comes from the way through it, so an
 L-shaped corridor does not call its left door the top one), then its state ("Used", "Not used yet", "Opens later in the
 story", "Needs its decoder", "Open it with the decoder", "Locked when you saw it"); as many as fit, with "and N more"
-beside the heading for the rest. The card has a fixed size, so nothing below it moves when the choice does. With the
-mouse, pointing at a room names it (once seen) and says what is left there. The legend under the map lists only the
+beside the heading for the rest. Its sign is the map's: a filled bar once used, hollow until then. Ways whose lines read
+alike ("Top door to a new room" twice) get gold numbers, on the card and beside their doors on the map; the way under the
+pointer on the card is ringed in gold on the map. The card has a fixed size, so nothing below it moves when the choice
+does. With the mouse, pointing at a room names it (once seen) and says what is left there; with the d-pad or the keys
+the room gone to says the same beside it for four seconds. The legend under the map lists only the
 signs the shown level has, in plain words and at row size (`AreaLegend`, `AreaLegendHeight`).
 People with something new to say are not marked: a talk's counters (`talkFlagN`, fields such as `peep`) belong to the
 room's script object and start again with every entry, and no flag records a talk as heard, so the scripts cannot tell
