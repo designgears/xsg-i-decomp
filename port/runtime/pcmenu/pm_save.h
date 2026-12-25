@@ -126,7 +126,8 @@ typedef struct {
 enum { PM_SAVE_CTX_NONE = 0,    /* the camp menu, or no menu: the field */
        PM_SAVE_CTX_POINT = 1,   /* a save point (game.c checkTalkPoint) */
        PM_SAVE_CTX_BREAK = 2,   /* a story break or the ending asks to save (game_over.c) */
-       PM_SAVE_CTX_TITLE = 3 }; /* the title's Continue: only loading */
+       PM_SAVE_CTX_TITLE = 3,   /* the title's Continue: only loading */
+       PM_SAVE_CTX_PAUSE = 4 }; /* the pause page's Load, over a game held still (pm_system.c): only loading */
 
 typedef struct {
     int32_t context;

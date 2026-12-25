@@ -3,8 +3,8 @@
  * settings (page_system.cpp) and Back there comes back here.  Controls shows every key and button at a glance, as they
  * are bound now, with the way to change them.
  *
- * Load is not here: the system screen holds the game where it is, and loading is the menu's Saves page (or F9's quick
- * save). */
+ * Load shows the saves with only loading (page_save.cpp, PM_SAVE_CTX_PAUSE): the game, held still under the system screen,
+ * lists them when asked and goes back to the title to start one, as the menu's Saves page and F9 do (pm_system.c). */
 #include "pause.h"
 
 #include "app.h"
@@ -23,8 +23,9 @@
 namespace pcui {
 namespace {
 
-enum View { kList, kControls };
+enum View { kList, kControls, kLoad };
 View g_view;
+bool g_listed;                  // Load: the game has listed the saves for it
 int g_at;                       // the list's focus
 double g_t = -10;               // when the view came in
 PauseGo g_go;
@@ -37,6 +38,15 @@ std::vector<Way> Ways() {
         {"Settings", ic::kGearSix, [] { g_go = PauseGo::kSettings; }, false},
         {"Controls", ic::kGameController, [] { g_view = kControls, g_t = ui.t; }, false},
     };
+    if (!InTheater())
+        w.push_back({"Load", ic::kFolderOpen, [] {
+                         g_view = kLoad, g_t = ui.t, g_listed = false;
+                         Send(Cmd{PM_SAVE_REFRESH}, [](const PmReply& r) {
+                             if (r.code != PM_OK) { g_view = kList, g_t = ui.t; return; }   // its reason is said (a toast)
+                             g_listed = true;
+                             SavesFresh();
+                         });
+                     }, false});
     if (xsgui::PhotoReady()) w.push_back({"Photo mode", ic::kImage, [] { CloseMenu(); xsgui::PhotoOpen(true); }, false});
     if (RestartPending()) w.push_back({"Restart now", ic::kArrowsClockwise, RestartNow, false});
     w.push_back({InTheater() ? "Back to the Theater" : "Quit to title", ic::kHouse, QuitToTitle, true});
@@ -216,6 +226,14 @@ PauseGo Controls(const R& body) {
     return g_go;
 }
 
+PauseGo Load(const R& body) {
+    if (g_listed) PageSave(body);
+    else Text(kRow, body.x, body.y + 60, c::kText3, "Reading the saves\xe2\x80\xa6");
+    Hint(kBack, "Back");
+    if (Back()) g_view = kList, g_t = ui.t;
+    return PauseGo::kStay;
+}
+
 }  // namespace
 
 PauseGo PausePage(const R& body) {
@@ -223,7 +241,7 @@ PauseGo PausePage(const R& body) {
     const float come = Smooth(float(ui.t - g_t) / 0.16f), keep = ui.a;
     ui.a *= come;
     const R b{body.x + (1 - come) * (g_view == kList ? -18.0f : 18.0f), body.y, body.w, body.h};
-    const PauseGo go = g_view == kList ? Menu(b) : Controls(b);
+    const PauseGo go = g_view == kList ? Menu(b) : g_view == kControls ? Controls(b) : Load(b);
     ui.a = keep;
     if (go != PauseGo::kStay) g_view = kList;
     return go;
@@ -267,6 +285,15 @@ float FirstControls(const R& r) {
     return y - r.y;
 }
 
-const char* PauseTitle() { return g_view == kControls ? "Controls" : "Paused"; }
+float PauseButton(float x, float cy, float h, bool draw) {
+    if (ui.device != kPad) return KeyCap("Esc", x, cy, h, c::kText, draw);
+    const bool force = xsgui::PromptFamily() == 3;     // a pad in use whose kind is not known yet
+    if (force) xsgui::PromptForce(xsginput::Layout());
+    const float w = PadButton(xsgui::kBack, x, cy, h, draw);
+    if (force) xsgui::PromptForce(-1);
+    return w > 0 ? w : KeyCap("Esc", x, cy, h, c::kText, draw);
+}
+
+const char* PauseTitle() { return g_view == kControls ? "Controls" : g_view == kLoad ? "Load" : "Paused"; }
 
 }  // namespace pcui

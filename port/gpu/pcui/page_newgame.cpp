@@ -291,8 +291,12 @@ void Summary(R r) {
             Heading(in.x, in.y + 34, "Controls", in.w);
             in.top(58);
             in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);
-            if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi())
-                Para(kBody, in.x, in.y, in.w, c::kText3, "The rest is shown the first time it is of use. All of it: Esc, Controls.", 2);
+            if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi()) {   // the pause button as the device in use has it
+                in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "The rest is shown the first time it is of use.", 2) + 6);
+                const float cy = in.y + 18, pw = Text(kBody, in.x, cy, c::kText3, "Press");
+                const float w = PauseButton(in.x + pw + 10, cy, 32);
+                Text(kBody, in.x + pw + w + 20, cy, c::kText3, "then Controls, for all of them.", kL, in.w - pw - w - 20);
+            }
         }
     }
     if (Button(foot.top(52, 12), "Start", g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }

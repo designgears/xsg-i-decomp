@@ -1376,6 +1376,10 @@ static int can_write(char *why, int size)
         snprintf(why, (size_t)size, "There is no game in progress to save.");
         return 0;
     }
+    if (g_ctx == PM_SAVE_CTX_PAUSE) {
+        snprintf(why, (size_t)size, "Save in the menu or with a quicksave.");
+        return 0;
+    }
     if (g_ctx == PM_SAVE_CTX_BREAK || at_save_point())
         return 1;
     if (xsg_cfg_on("game.save_anywhere"))

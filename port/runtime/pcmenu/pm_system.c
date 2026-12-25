@@ -115,6 +115,43 @@ static void publish_screen(int screen, int arg)
     unlock_page(PM_PAGE_CORE);
 }
 
+/* The saves, for the pause page's Load: listed when it asks (PM_SAVE_REFRESH), not each time the game pauses */
+static int saves_listed;
+static int under_screen;                /* the native menu below the system screen: its save list is not touched */
+
+static void publish_saves(void)
+{
+    static PmSave s;
+
+    memset(&s, 0, sizeof s);
+    pm_save_publish(&s);
+    lock_page(PM_PAGE_SAVE);
+    memcpy(&sh->save, &s, sizeof s);
+    unlock_page(PM_PAGE_SAVE);
+}
+
+static int save_cmd(const PmCmd *c, PmReply *r)
+{
+    if (!xsg_in_game)
+        return pm_bad(r, "not on the system screen");
+    if (under_screen != PM_SCREEN_NONE)
+        return pm_deny(r, "Close this screen first to load a save.");
+    if (pm_save_busy())
+        return pm_deny(r, "A save is being written. Try again in a moment.");
+    if (c->op == PM_SAVE_REFRESH) {
+        pm_save_context(PM_SAVE_CTX_PAUSE);
+        pm_save_open();
+        saves_listed = 1;
+        publish_saves();
+        return PM_OK;
+    }
+    if (!saves_listed)
+        return pm_bad(r, "save: the list was not asked for");
+    if (*(volatile unsigned *)(GameLoopState + 0x10) & 0x04000000)
+        return pm_deny(r, "You cannot load during a mini-game."); /* as pm_core.c: they do not know the soft reset */
+    return pm_save_cmd(c, r);   /* in the game: back to the title, which starts it (pm_save.c load) */
+}
+
 static int run_cmd(const PmCmd *c, PmReply *r, int heard)
 {
     switch (c->op) {
@@ -133,6 +170,8 @@ static int run_cmd(const PmCmd *c, PmReply *r, int heard)
         return pm_options_cmd(c, r);
     if (c->op / 100 == PM_PAGE_CHEATS)
         return pm_cheats_cmd(c, r);
+    if (c->op == PM_SAVE_REFRESH || c->op == PM_SAVE_LOAD)
+        return save_cmd(c, r);
     return pm_bad(r, "not on the system screen");
 }
 
@@ -178,7 +217,7 @@ int xsg_pm_hold(void)
 
         heard = !xsg_sound_hold(hold & XSG_GPU_HOLD_AWAY ? 2 : 1);
         if (screen && !shown) {
-            under = sh->core.screen;    /* a shop, the save screen: it waits below */
+            under = under_screen = sh->core.screen;   /* a shop, the save screen: it waits below */
             under_arg = sh->core.arg;
             if (under == PM_SCREEN_NONE)
                 xsg_gpu_backdrop();     /* else the menu below has its own already */
@@ -205,6 +244,10 @@ int xsg_pm_hold(void)
     if (shown) {
         run_cmds(heard);                /* what was sent together with the closing */
         publish_screen(under, under_arg);
+    }
+    if (saves_listed) {
+        pm_save_context(PM_SAVE_CTX_NONE);
+        saves_listed = 0;
     }
     xsg_sound_hold(0);
     if (xsg_in_game)

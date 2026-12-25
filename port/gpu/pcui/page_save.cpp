@@ -35,6 +35,7 @@ bool g_importing;
 const PmSave& Sv() { return S().save; }
 bool Title() { return Sv().context == PM_SAVE_CTX_TITLE; }
 bool Break() { return Sv().context == PM_SAVE_CTX_BREAK; }
+bool Paused() { return Sv().context == PM_SAVE_CTX_PAUSE; }    // the pause page's Load (page_pause.cpp): only loading
 bool Ours(const PmSaveEntry& e) { return !(e.flags & PM_SAVEF_NEWER) && (e.kind == PM_SAVE_MANUAL || (e.flags & PM_SAVEF_DAMAGED && !e.kind)); }
 
 /* ------------------------------------------------------------- words */
@@ -116,7 +117,8 @@ void Load(const PmSaveEntry& e, int resume) {
     auto go = [id, resume] {
         Cmd k{PM_SAVE_LOAD};
         k.arg[0] = id, k.arg[1] = resume;
-        Send(k);
+        // over the paused game the menu has to let go for the way back to the title (the camp menu closes by itself)
+        Send(k, [](const PmReply& r) { if (r.code == PM_OK && Paused()) CloseMenu(); });
     };
     if (Title()) { go(); return; }
     AskYes("Load this save?", Name(e) + ". " + When(e) + ".\nEverything since your last save is lost.", "Load", go);
@@ -182,6 +184,12 @@ std::vector<Action> Actions(const PmSaveEntry* e) {
     const PmSave& s = Sv();
     const bool sound = e && !(e->flags & PM_SAVEF_NEWER) && (!(e->flags & PM_SAVEF_DAMAGED) || e->flags & PM_SAVEF_BACKUP);
     if (!e) return {{kNew, "Save", ic::kFloppyDisk, s.can_write != 0}};
+    if (Paused()) {
+        a.push_back({kLoad, "Load", ic::kPlay, e->loadable != 0});
+        if (e->can_entrance && e->resume == PM_RESUME_EXACT && e->loadable)
+            a.push_back({kLoadDoor, "Load at room entrance", ic::kSignOut, true});
+        return a;
+    }
     const Action over{kOver, "Overwrite", ic::kFloppyDisk, s.can_write != 0};
     const bool can_over = !Title() && Ours(*e);
     if (can_over && s.context != PM_SAVE_CTX_NONE) a.push_back(over);
@@ -471,18 +479,21 @@ void SaveDrop(const std::string& path) {
     g_files.push_back(path);
 }
 
+void SavesFresh() {
+    g_act = -1;
+    g_saved = g_importing = false;
+    g_list = List();
+    Choose(Title() || Paused() ? Sv().newest_id : 0);
+}
+
 void PageSave(const R& body) {
     const PmSave& s = Sv();
-    const int first = Title() ? 0 : 1;      // the "New save" row
-    if (Entered()) {
-        g_act = -1;
-        g_saved = g_importing = false;
-        g_list = List();
-        Choose(Title() ? s.newest_id : 0);
-    }
+    const bool only_load = Title() || Paused();
+    const int first = only_load ? 0 : 1;    // the "New save" row
+    if (Entered()) SavesFresh();
     Imports();
     R b = body;
-    if (S().core.screen != PM_SCREEN_CAMP) Head(b.top(76, 16));
+    if (S().core.screen != PM_SCREEN_CAMP && !Paused()) Head(b.top(76, 16));   // the pause page has its own head
     if (s.problem[0]) {
         const R p = b.top(52, 14);
         Fill(p, c::kPanel, 9);
@@ -510,12 +521,16 @@ void PageSave(const R& body) {
         g_act = -1;
     }
 
-    if (Hit(kAlt)) { Sfx(PM_SFX_OK); AskImport(); }
+    if (!Paused() && Hit(kAlt)) { Sfx(PM_SFX_OK); AskImport(); }
     if (!rows) {
-        Hint(kAlt, "Import");
         Empty(left, ic::kFloppyDisk, "No saves yet.");
         Panel(b);
         const R t = b.in(60, 0);
+        if (Paused()) {
+            Para(kBody, t.x, b.cy() - 60, t.w, c::kText2, "The saves you make at a save point or with a quicksave (F5) show up here.");
+            return;
+        }
+        Hint(kAlt, "Import");
         Para(kBody, t.x, b.cy() - 60, t.w, c::kText2,
              "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu) on this window, or select Import.");
         return;
@@ -570,6 +585,7 @@ void PageSave(const R& body) {
                 AskYes("Continue without saving?", "No clear data will be created.", "Go on", CloseMenu, true);
         }
     }
+    if (Paused()) return;      // only loading here: importing and the folder are the menu's Saves page
     Hint(kAlt, "Import");
     if (s.deleted_id) {
         Hint(kAlt2, "Undo delete");

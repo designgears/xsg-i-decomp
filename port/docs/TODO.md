@@ -155,10 +155,9 @@ the simulator's tutorial fight, the ruins' fights, every menu tab, the first sav
 keyboard and pad hints. The setup screen's messages, New Game's two texts and both READMEs were reworded. Since then the first-time
 control hints, the pause page, Essentials and Find a setting, New Game's controls and figures and larger setup and event-slot text
 (`MENU.md`) took the four weak points found; what stays:
-- Load is not on the pause page: the system screen holds the game, and no load command runs from it (Saves in the menu, or F9).
 - The control hints are drawn in the modern UI only; with the classic UI the game's own screens are all there is.
 - Not checked: the Windows README on Windows, a real pad (the headless pad prompts were forced to the pad's layout), the mouse on
-  these screens, Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
+  these screens in a real window (headless by `input=` at 1920x1080 only: title, New Game, pause page, its Load, setup card), Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
   event slot's name while an event is up.
 
 ## Bugs

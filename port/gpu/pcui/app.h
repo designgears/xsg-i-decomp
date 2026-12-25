@@ -24,6 +24,7 @@ void PageProgress(const R& body);
 void PageLog(const R& body);
 void PageMap(const R& body);
 void PageSave(const R& body);
+void SavesFresh();              // its list starts afresh, as when the page is entered (the pause page's Load)
 void PageSystem(const R& body);
 void PageShop(const R& body);
 void PageTheater(const R& body);
