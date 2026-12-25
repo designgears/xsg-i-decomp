@@ -194,8 +194,8 @@ std::vector<Action> Actions(const PmSaveEntry* e) {
     if (can_over && s.context == PM_SAVE_CTX_NONE) a.push_back(over);
     a.push_back({kRename, "Rename", ic::kPencilSimple, sound && !(e->flags & PM_SAVEF_DAMAGED)});
     a.push_back({kExport, "Export for PS2", ic::kUploadSimple, sound});
-    // the camp menu's only: the names are the running game's, and only that menu takes the randomizer page's commands (pm_core.c)
-    if (e->mix && Sv().context == PM_SAVE_CTX_NONE) a.push_back({kMixList, "Write the randomizer's list", ic::kListBullets, true});
+    // the camp menu's and a save point's: the names are the running game's, and only those take the randomizer page's commands (pm_core.c)
+    if (e->mix && (Sv().context == PM_SAVE_CTX_NONE || Sv().context == PM_SAVE_CTX_POINT)) a.push_back({kMixList, "Write the randomizer's list", ic::kListBullets, true});
     a.push_back({kDelete, "Delete", ic::kTrash, true});
     return a;
 }

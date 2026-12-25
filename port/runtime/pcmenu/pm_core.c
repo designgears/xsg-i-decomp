@@ -67,7 +67,8 @@ static int page_used(int page)
     case PM_SCREEN_CAMP: return page != PM_PAGE_SHOP;
     case PM_SCREEN_SHOP: return page == PM_PAGE_SHOP || page == PM_PAGE_ITEMS || page == PM_PAGE_CHARS || page == PM_PAGE_AGWS;
     case PM_SCREEN_SAVE:
-    case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE || (open_screen == PM_SCREEN_LOAD && page == PM_PAGE_NEWGAME);
+    case PM_SCREEN_LOAD: /* a save point writes the randomizer's list too (PM_MIX_LIST): the game runs, its names are there */
+        return page == PM_PAGE_SAVE || (open_screen == PM_SCREEN_LOAD ? page == PM_PAGE_NEWGAME : page == PM_PAGE_MIX);
     case PM_SCREEN_MAIL: return page == PM_PAGE_UMN;
     case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER || page == PM_PAGE_MUSIC;
     case PM_SCREEN_NEWGAME: return page == PM_PAGE_NEWGAME || page == PM_PAGE_MIX;

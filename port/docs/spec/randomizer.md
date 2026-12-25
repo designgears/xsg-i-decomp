@@ -64,10 +64,10 @@ chosen again: New game always opens with the randomizer off, and turned on it ke
 (`page_random.cpp RandomOpened`), so nobody starts a mixed game without choosing it. A save without it (all saves from before, a PS2 card's) is an ordinary game. A game exported to a PS2 card loses it.
 
 The save list shows "Randomized" on the row and the seed with the options in the details. In the camp menu's Saves a mixed
-save also has "Write the randomizer's list" (`PM_MIX_LIST`): `Randomizer/Seed XXXX-XXXX, N.txt` in the save folder, every
+save, and the save screen of a save point, also have "Write the randomizer's list" (`PM_MIX_LIST`): `Randomizer/Seed XXXX-XXXX, N.txt` in the save folder, every
 mixed container by place (now, and what it held), the shops, the changed drops and steals, and which group comes for which.
 It is made from the disc's tables and the save's seed, so it names what is not found yet too: it is for whoever asks for it.
-Only the camp menu offers it, as only that menu takes the randomizer page's commands (`pm_core.c page_used`).
+Only these two offer it, as only they take the randomizer page's commands (`pm_core.c page_used`); the title's Load does not.
 
 ## 5. What else knows
 
@@ -85,7 +85,8 @@ options from the title start a mixed game; back at the title the options show th
 is ordinary; a mixed save loaded from the title is mixed, and an ordinary, a mixed and an old save loaded over a running
 game are each as saved; the Progress page as the player has it names no find not made yet; an ordinary fight brought
 another battle file's group, was won, dropped that seed's drop (an accessory where the disc has an item), and the room's
-battle file was back afterwards; the list was written from the camp menu. Not seen: a box opened by walking to it (the
+battle file was back afterwards; the list was written from the camp menu; New game after a mixed game opens with it off, and on again with the kinds kept and
+a new seed. Not seen: the list button at a save point (believed from the code), a box opened by walking to it (the
 scripted walk did not reach one), a steal (believed from the code: `specNusumuProc` reads the same mixed gain rows), Windows.
 
 ## 7. Enemies in ordinary fights
