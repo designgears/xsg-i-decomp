@@ -448,6 +448,26 @@ typedef struct CdPathPos {
     int alt;
 } CdPathPos;
 
+/* A file's place from its record in an archive's list: 7 bytes, 10 when mode (the 0x40 bit) is set. */
+static void xglCdFilePosFill(CdPathPos *fp, const unsigned char *src, int mode)
+{
+    int t;
+    fp->lbn = (src[2] << 16) + (src[1] << 8) + src[0];
+    t = (src[6] << 24) + (src[3] + ((src[4] << 8) + (src[5] << 16)));
+    fp->flag = mode;
+    fp->size = t;
+    if (mode != 0) {
+        fp->alt = (src[9] << 16) + (src[8] << 8) + src[7];
+    } else {
+        fp->alt = t;
+    }
+}
+
+#ifdef PORT_HOST
+extern int xsg_cd_index_find(const unsigned char *list, const char *root, const char *name, const unsigned char **record, int *mode);
+extern void xsg_cd_index_forget(void);
+#endif
+
 static int xglCdGetFilePosSub(CdPathPos *fp, signed char *arg1)
 {
     char path[0x100];
@@ -460,6 +480,19 @@ static int xglCdGetFilePosSub(CdPathPos *fp, signed char *arg1)
     int data;
     int i;
 
+#ifdef PORT_HOST
+    /* The list's paths, indexed once (port/runtime/cd_index.c), instead of a walk from the start for every file. */
+    {
+        const unsigned char *record;
+        int mode;
+        int found = xsg_cd_index_find((const unsigned char *)fp->data, (const char *)root_0, (const char *)arg1, &record, &mode);
+        if (found >= 0) {
+            if (found)
+                xglCdFilePosFill(fp, record, mode);
+            return found;
+        }
+    }
+#endif
     root = (char *)root_0;
     pathp = path;
     *pathp = *root;
@@ -535,16 +568,7 @@ static int xglCdGetFilePosSub(CdPathPos *fp, signed char *arg1)
                     }
 
                     if (matched != 0) {
-                        int t;
-                        fp->lbn = (src[2] << 16) + (src[1] << 8) + src[0];
-                        t = (src[6] << 24) + (src[3] + ((src[4] << 8) + (src[5] << 16)));
-                        fp->flag = mode;
-                        fp->size = t;
-                        if (mode != 0) {
-                            fp->alt = (src[9] << 16) + (src[8] << 8) + src[7];
-                        } else {
-                            fp->alt = t;
-                        }
+                        xglCdFilePosFill(fp, src, mode);
                         return 1;
                     }
                 }
@@ -1871,6 +1895,10 @@ static void xglCdArcInit(void)
     int fd;
     CdArchiveEntry *e;
     u8 *p;
+
+#ifdef PORT_HOST
+    xsg_cd_index_forget();  /* the lists are read again */
+#endif
 
     while (xglHddActivate(-1) != 0 && (fd = sceOpen(D_004D24A8, 1)) >= 0) {
         ArcHeader[0] = 2;

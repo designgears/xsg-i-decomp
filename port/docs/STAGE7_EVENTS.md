@@ -63,6 +63,12 @@ they match. `\DATA\...` upper-case names in the `[disc]` log are only the loose-
 (`sceCdLayerSearchFile`), which the game reaches after all four archive indexes have missed.
 The host file layer needed no change.
 
+The walk went through a list from its start for every name, and through all four for a name in none of them (the
+townspeople's `FACE.LEX` files on every room change): 8 ms of a room change. The port walks each list once, the same way,
+into a table of its paths (`port/runtime/cd_index.c`, from `xglCdGetFilePosSub`; `xglCdArcInit` forgets the tables when it
+reads the lists again), and gives the record the walk would have stopped at: the first of a name, or none. Checked against
+the walk for each of the 384 names of a test run with two room changes, the same for all (2026-12-25).
+
 The only real file-name bug was the `acc_<garbage>` name (cause 3): a conversion bug, as the
 brief suspected.
 
