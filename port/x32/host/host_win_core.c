@@ -4,6 +4,7 @@
 
 #include <mmsystem.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -205,23 +206,51 @@ const char *hw_exe_path(void) { return exe_path; }
 /* the folders the runtime (the Linux one) finds through HOME and the XDG names, where the 32-bit
  * Windows build keeps them: settings in %APPDATA%\xsg, the memory card and caches in
  * %LOCALAPPDATA%\xsg.  With '/', as the runtime builds its paths; a variable the user set stays. */
-static void set_from(const wchar_t *name, const wchar_t *from)
+static void set_value(const wchar_t *name, wchar_t *v)
 {
-    wchar_t v[4 * MAX_PATH];
-    if (GetEnvironmentVariableW(name, v, 4 * MAX_PATH)) return;
-    DWORD n = GetEnvironmentVariableW(from, v, 4 * MAX_PATH);
-    if (!n || n >= 4 * MAX_PATH) return;
+    wchar_t had[8];
+    if (GetEnvironmentVariableW(name, had, 8)) return;
     for (wchar_t *c = v; *c; c++)
         if (*c == L'\\') *c = L'/';
     SetEnvironmentVariableW(name, v);
 }
 
+static void set_from(const wchar_t *name, const wchar_t *from, const wchar_t *tail)
+{
+    wchar_t v[4 * MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(from, v, 4 * MAX_PATH);
+    if (!n || n + wcslen(tail) >= 4 * MAX_PATH) return;
+    wcscat(v, tail);
+    set_value(name, v);
+}
+
+/* The saves and the mods are the two the XDG names cannot place: xsg.exe keeps the saves in the
+ * Saved Games folder (wherever the user moved it) and its mods in %APPDATA%\xsg, beside the
+ * settings, while the memory card under the same data folder is in %LOCALAPPDATA%.  The runtime's
+ * Linux code takes these two first (pm_save.c, mods.c), so that both programs share one set. */
+static void saves_env(void)
+{
+    static const GUID saved_games = {0x4C5C32FF, 0xBB9D, 0x43B0, {0xB5, 0xB4, 0x2D, 0x72, 0xE5, 0x4E, 0xAA, 0xA4}};
+    wchar_t *w = NULL, v[4 * MAX_PATH];
+    if (GetEnvironmentVariableW(L"XSG_WIN_SAVES", v, 8)) return;   /* set by the user (or a test): not even asked */
+    if (SHGetKnownFolderPath(&saved_games, 0x8000 /* KF_FLAG_CREATE */, NULL, &w) == S_OK && w &&
+        wcslen(w) + 32 < 4 * MAX_PATH) {
+        wcscpy(v, w);
+        wcscat(v, L"/Xenosaga Episode I");
+        set_value(L"XSG_WIN_SAVES", v);
+    } else
+        set_from(L"XSG_WIN_SAVES", L"USERPROFILE", L"/Saved Games/Xenosaga Episode I");   /* as pm_save.c */
+    CoTaskMemFree(w);
+}
+
 static void os_env(void)
 {
-    set_from(L"HOME", L"USERPROFILE");
-    set_from(L"XDG_CONFIG_HOME", L"APPDATA");
-    set_from(L"XDG_DATA_HOME", L"LOCALAPPDATA");
-    set_from(L"XDG_CACHE_HOME", L"LOCALAPPDATA");
+    set_from(L"HOME", L"USERPROFILE", L"");
+    set_from(L"XDG_CONFIG_HOME", L"APPDATA", L"");
+    set_from(L"XDG_DATA_HOME", L"LOCALAPPDATA", L"");
+    set_from(L"XDG_CACHE_HOME", L"LOCALAPPDATA", L"");
+    set_from(L"XSG_WIN_DATA", L"APPDATA", L"/xsg");
+    saves_env();
 }
 
 static uint32_t env_off;

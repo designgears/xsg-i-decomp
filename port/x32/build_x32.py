@@ -334,7 +334,7 @@ def main():
         # a console program as the 32-bit xsg.exe; 32 MB for the main thread's native stack, as Linux gives it;
         # static, so it needs no MinGW DLLs beside it.  The aliases are in gen.s (-alternatename)
         cmd = ["clang", "--target=" + a.target] + sysroot + ["-fuse-ld=lld", "-static", "-Wl,--stack,33554432"] + \
-              hobjs + nobjs + [gs] + res + ["-lsynchronization", "-lws2_32", "-lwinmm", "-lshell32", "-lwinpthread",
+              hobjs + nobjs + [gs] + res + ["-lsynchronization", "-lws2_32", "-lwinmm", "-lshell32", "-lole32", "-lwinpthread",
                                            "-o", exe]
     elif macho:
         cmd = ["clang", "--target=" + a.target] + hobjs + nobjs + [gs, "-Wl,-alias_list," + os.path.join(gdir, "aliases.txt"),

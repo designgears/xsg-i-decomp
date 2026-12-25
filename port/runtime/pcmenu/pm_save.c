@@ -761,8 +761,12 @@ static void default_dir(char *out, size_t size)
     }
     snprintf(out, size, "%.480s/Xenosaga Episode I", base);
 #else
-    const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (x && *x)
+    /* XSG_WIN_SAVES: the 64-bit game on Windows, whose runtime is this Linux code, gets the folder
+       above from its host (port/x32/host/host_win_core.c) */
+    const char *w = getenv("XSG_WIN_SAVES"), *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+    if (w && *w)
+        snprintf(out, size, "%.500s", w);
+    else if (x && *x)
         snprintf(out, size, "%s/xsg/saves", x);
     else
         snprintf(out, size, "%s/.local/share/xsg/saves", h && *h ? h : ".");

@@ -389,8 +389,12 @@ int xsg_mods_data_dir(char *out, size_t size)
     if (a && *a)
         snprintf(out, size, "%s/xsg", a);
 #else
-    const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (x && *x)
+    /* XSG_WIN_DATA: the 64-bit game on Windows, whose runtime is this Linux code, gets xsg.exe's
+       folder from its host (port/x32/host/host_win_core.c) */
+    const char *w = getenv("XSG_WIN_DATA"), *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+    if (w && *w)
+        snprintf(out, size, "%s", w);
+    else if (x && *x)
         snprintf(out, size, "%s/xsg", x);
     else if (h && *h)
         snprintf(out, size, "%s/.local/share/xsg", h);

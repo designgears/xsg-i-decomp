@@ -193,9 +193,9 @@ if [ -n "$game64" ]; then
     cat >> "$stage/README.txt" <<'EOF'
 
 xsg64.exe is the same game built as a 64-bit program (a preview).  It uses
-the same gpu\ folder and settings; start it instead of xsg.exe to try it.
+the same gpu\ folder, settings, saves, memory card and mods as xsg.exe, so
+either can load what the other saved; start it instead of xsg.exe to try it.
 "xsg64.exe --selftest" checks what it needs from Windows, without the disc.
-Its saves and mods folders are not yet the ones xsg.exe uses.
 EOF
 fi
 sed -i 's/$/\r/' "$stage/README.txt"   # CRLF for Notepad
