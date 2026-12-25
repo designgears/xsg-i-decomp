@@ -793,9 +793,14 @@ struct Lower {
     nb->setAlignment(Align(16));
     FunctionCallee jb = D.getOrInsertFunction("x32h_jmpbuf_set", FunctionType::get(Void, {I32, P}, false));
     b.CreateCall(jb, {v(cb->getArgOperand(0)), nb});
-    FunctionCallee sj = D.getOrInsertFunction("_setjmp", FunctionType::get(I32, {P}, false));
+    // the Windows C runtime's _setjmp (UCRT's, as MinGW links it) takes the frame to unwind to as a second
+    // argument: none (as MinGW's own setjmp.h passes without SEH), so that
+    // x32h_longjmp restores the registers without an SEH unwind (lowered frames have no handlers)
+    bool win = Triple(D.getTargetTriple()).isOSWindows();
+    FunctionCallee sj = D.getOrInsertFunction("_setjmp", win ? FunctionType::get(I32, {P, P}, false)
+                                                             : FunctionType::get(I32, {P}, false));
     if (auto *f = dyn_cast<Function>(sj.getCallee())) f->addFnAttr(Attribute::ReturnsTwice);
-    CallInst *r = b.CreateCall(sj, {nb});
+    CallInst *r = win ? b.CreateCall(sj, {nb, ConstantPointerNull::get(cast<PointerType>(P))}) : b.CreateCall(sj, {nb});
     r->addFnAttr(Attribute::ReturnsTwice);
     return r;
   }
@@ -1254,7 +1259,7 @@ int lowerMain(int argc, char **argv) {
     if (f.hasFnAttribute(Attribute::Cold)) df->addFnAttr(Attribute::Cold);
     df->addFnAttr(Attribute::NoUnwind);
     df->setUWTableKind(UWTableKind::Async);  // unwind tables: crash reports and gdb walk the native stack
-    if (f.hasComdat() && Triple(triple).isOSBinFormatELF()) {
+    if (f.hasComdat() && (Triple(triple).isOSBinFormatELF() || Triple(triple).isOSBinFormatCOFF())) {  // one copy kept
       Comdat *c = dst.getOrInsertComdat(df->getName());
       df->setComdat(c);
     }

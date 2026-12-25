@@ -8,6 +8,10 @@ native 64-bit code, and links that with the host layer.
     build_x32.py [--build port/build] [--out <build>/x32] [--target x86_64-pc-linux-gnu] [-j 7]
 (the CMake option XSG_X32=ON runs it as the target xsg_x32)
 
+For Windows, --target x86_64-w64-windows-gnu with a MinGW-w64 sysroot (--sysroot, or
+XSG_MINGW_SYSROOT) makes xsg64.exe: the IR is the same Linux flavour, the host layer is
+host/host_win_*.c instead of the POSIX files, the link is lld's PE one (port/docs/X32.md).
+
 The file list and flags come from the normal build's compile database
 (ninja -t compdb in --build), so the two builds always compile the same
 sources.  Steps, each skipped when its inputs did not change:
@@ -113,6 +117,9 @@ def main():
     ap.add_argument("--only", default="", help="stop after this step")
     ap.add_argument("--packaged", action="store_true",
                     help="the game as an XSG_PACKAGED build has it (port/CMakeLists.txt): no build-machine folders")
+    ap.add_argument("--sysroot", default=os.environ.get("XSG_MINGW_SYSROOT", ""),
+                    help="Windows: the MinGW-w64 sysroot (x86_64-w64-mingw32/ and lib/gcc/ in it)")
+    ap.add_argument("--rc", default="", help="Windows: a resource script for the icon, version and manifest")
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.build, "x32"))
     os.makedirs(os.path.join(out, "bc"), exist_ok=True)
@@ -120,6 +127,10 @@ def main():
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
     pool = ThreadPoolExecutor(a.j)
     macho = "apple" in a.target
+    win = "windows" in a.target or "mingw" in a.target
+    if win and not a.sysroot:
+        sys.exit("build_x32: a Windows target needs --sysroot (or XSG_MINGW_SYSROOT): the MinGW-w64 sysroot")
+    sysroot = ["--sysroot=" + os.path.abspath(a.sysroot)] if win else []
 
     # ---- tool --------------------------------------------------------------
     tool = os.path.join(out, "x32")
@@ -297,21 +308,35 @@ def main():
         return
 
     # ---- native ----------------------------------------------------------------
+    # host_win_* is the Windows host layer, which stands in for the POSIX files; the rest is shared
     host = os.path.join(HERE, "host")
+    posix_only = {"host_core.c", "host_sys.c", "host_thread.c"}
     hobjs = []
+    hflags = ["-D_WIN32_WINNT=0x0A00", "-DWINVER=0x0A00"] if win else []
     for f in sorted(os.listdir(host)):
-        if not f.endswith((".c", ".S", ".cpp")):
+        if not f.endswith((".c", ".S", ".cpp")) or (f in posix_only if win else f.startswith("host_win_")):
             continue
         s = os.path.join(host, f)
         o = os.path.join(out, "obj", "host_" + f + ".o")
         hobjs.append(o)
         if stale(o, [s] + [os.path.join(host, h) for h in os.listdir(host) if h.endswith(".h")]):
-            run(["clang", "--target=" + a.target, "-O2", "-g", "-std=gnu11", "-Wall", "-Wno-unused-function",
-                 "-I" + host, "-c", s, "-o", o])
+            run(["clang", "--target=" + a.target] + sysroot + hflags + ["-O2", "-g", "-std=gnu11", "-Wall",
+                 "-Wno-unused-function", "-I" + host, "-c", s, "-o", o])
     gs = os.path.join(out, "obj", "gen_s.o")
     run(["clang", "--target=" + a.target, "-c", os.path.join(gdir, "gen.s"), "-o", gs])
-    exe = os.path.join(out, "xsg")
-    if macho:
+    exe = os.path.join(out, "xsg64.exe" if win else "xsg")
+    if win:
+        res = []
+        if a.rc:
+            res = [os.path.join(out, "obj", "xsg_rc.o")]
+            run(["llvm-windres", "--target=pe-x86-64", "-I" + os.path.join(os.path.abspath(a.sysroot), "x86_64-w64-mingw32",
+                 "include"), "-I" + os.path.dirname(os.path.abspath(a.rc)), a.rc, "-o", res[0]])
+        # a console program as the 32-bit xsg.exe; 32 MB for the main thread's native stack, as Linux gives it;
+        # static, so it needs no MinGW DLLs beside it.  The aliases are in gen.s (-alternatename)
+        cmd = ["clang", "--target=" + a.target] + sysroot + ["-fuse-ld=lld", "-static", "-Wl,--stack,33554432"] + \
+              hobjs + nobjs + [gs] + res + ["-lsynchronization", "-lws2_32", "-lwinmm", "-lshell32", "-lwinpthread",
+                                           "-o", exe]
+    elif macho:
         cmd = ["clang", "--target=" + a.target] + hobjs + nobjs + [gs, "-Wl,-alias_list," + os.path.join(gdir, "aliases.txt"),
                                                                   "-lm", "-o", exe]
     else:
@@ -319,8 +344,9 @@ def main():
               [gs, os.path.join(gdir, "aliases.ld"), "-lm", "-lpthread", "-ldl", "-o", exe]
     run(cmd)
     # the game starts the renderer from <its folder>/gpu/xsg-gpu: the same 64-bit renderer the 32-bit build has
+    # (on Windows the package puts xsg64.exe beside xsg.exe, whose gpu\ folder it uses)
     gpu = os.path.join(out, "gpu")
-    if not os.path.lexists(gpu):
+    if not win and not os.path.lexists(gpu):
         os.symlink(os.path.relpath(os.path.join(os.path.abspath(a.build), "gpu"), out), gpu)
     log("native: %s" % exe)
 

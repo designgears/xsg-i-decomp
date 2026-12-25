@@ -95,7 +95,10 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Not checked in the 64-bit build: achievements (need a login), mods, texture packs, a long play past the first hours.
 - The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
   The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
-- Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress, a file mapping for `xsg-gpu`), PE/COFF link.
+- Windows x64 (`xsg64.exe`, X32.md, On Windows): builds and links, has never run. First run on t3box1:
+  `xsg64.exe --selftest`, then a game run. Its saves and mods folders are `%LOCALAPPDATA%\xsg\saves` and `\mods`,
+  not `xsg.exe`'s (`Saved Games\Xenosaga Episode I`, `%APPDATA%\xsg`): make them the same before it can replace
+  `xsg.exe`. `.work/linux/winbuild.sh` does not build it yet.
 - `x32 lower`: InitialExec TLS on ELF.
 
 ## Accessibility and controls (MENU.md, Accessibility)

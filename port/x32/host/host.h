@@ -52,6 +52,8 @@ uint32_t host_region_alloc(uint32_t len);
 void host_region_free(uint32_t off, uint32_t len);
 int host_commit(uint32_t off, uint32_t len);   /* make [off, off+len) read/write memory */
 void host_decommit(uint32_t off, uint32_t len);  /* back to reserved */
+void host_discard(uint32_t off, uint32_t len);   /* committed still, but the contents may go */
+void host_heap_init(void);                       /* host_heap.c: before the first x32h_malloc */
 
 /* threads */
 struct host_thread {
@@ -60,7 +62,11 @@ struct host_thread {
     uint32_t stack_off, stack_len; /* its shadow stack */
     uint32_t start, arg, ret;
     int detached, done;
+#ifdef _WIN32
+    void *native;                  /* its thread's HANDLE (host_win_thread.c) */
+#else
     pthread_t native;
+#endif
 };
 extern __thread struct host_thread *host_self;
 void host_threads_init(void);       /* the main thread */
