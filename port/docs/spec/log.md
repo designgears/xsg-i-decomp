@@ -98,8 +98,9 @@ missed by going on with the story."
 
 ## Checked
 
-Played from the New Game screen to the Elsa after the Pleroma (point 115) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each
-leg checks the goal at its end. Right as they were: points 1, 10, 12, 13, 22, 35, 40, 41, 49, 50, 103, 104, 106, 110 and 115. Changed after the play:
+Played from the New Game screen to the damaged Elsa (point 141) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each
+leg checks the goal at its end. Right as they were: points 1, 10, 12, 13, 22, 35, 40, 41, 49, 50, 103, 104, 106, 110, 115, 122, 123,
+124, 125 and 141. Changed after the play:
 - 2 to 4 (the simulator's test fights) are one goal, "The combat test", from point 5.
 - 19 to 21: Shion first fetches the data from her room (the infirmary's door stays shut until then), talks to each of the six Realians, and on the way
   out the lieutenant has a word for her.

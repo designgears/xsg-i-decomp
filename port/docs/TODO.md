@@ -220,7 +220,9 @@ from the New Game screen through the simulator, Mission 2 and 3 on the Woglinde,
 screens at both parts' ends) and the Pleroma from MOMO's cell (ev2042, point 107) through the Monitoring Room (ev2043), down its
 ladder (ev2050, point 109, leg `ladder_down`), through cf0860's trench of ladders to the top of its ladder 1 (ev2060 and its fight,
 cf9015, point 110, legs `ledge` and `lower`) and by the dock (cf0811), cf0870 and cf0820 to ev2070 (its fight cf9012, the Elsa's
-cf0610 at point 115, leg `way_out`).
+cf0610 at point 115, leg `way_out`), and on the Elsa (legs `elsa_crew` to `elsa_report`): ev2110 by cf0520's lift, ev2131 in the
+cabin over cf0620's two platform lifts, ev2140 on the bridge, ev2141 on the catapult deck, ev2150 to ev2180 to the damaged bridge
+cf0516 at point 141 ("Repairs").
 Not really played, helped:
 - `soldier` (the chase in the A.G.W.S. hangar): `cheat.no_encounters`, walked straight past the chasers (`tag_helped`), not dodged. The
   other D4 legs (`crane`, `vaporizer`, `fences`, `d4_exit`) play without it. A Gnosis that catches Shion is a fight she cannot win: a
@@ -238,15 +240,12 @@ MOMO's door, the Monitoring Room's terminal. Outside a fight it also casts the E
 From `lower` on the legs turn the auto battle on themselves (`"auto_battle": True`); it won cf0860's fights and the two scripted ones
 (cf9015, cf9012) on the base of 2026-12-25 08:00, after losing cf9015 on the base before. cf0860's ladders on a wall in front of her
 are left at the top by a step to the side (`nav.ladder`, `get_ladder.c On_Ladder`), and its second pit and the corridor after it are
-walked by points (the planner sticks there). No fault of the game on the way. Next: the Elsa from point 115 (cf0610).
-
-The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
-a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
-(`m_park`, ev3020, 304), Shion's room and the Kukai family (`m_room`, ev3030 to ev3050, 310), the Dock's shuttle to the Kukai
-Foundation (`m_kukai`, ev3060 to ev3062, cf2020, 314, "The Kukai Foundation"). No fault of the game on the way. What the script needs:
-the train and the shuttle ride with `skip_events` off (their scripts count frames, cut short they leave Shion in the train's door or on
-the shuttle's stairs); the escalators steered by hand (the planner takes the one going the other way); a menu answered only once it
-takes the pad (state 14 in `twsys_init.c`, not while it fades in).
+walked by points (the planner sticks there). On the Elsa there is no fight from point 115 to 141; the party arrives at 141 (Shion and
+KOS-MOS level 8, chaos 11, all full) with no Med Kit left, 4 Ether Packs, 3 Ether Pack S and 4,330 G: the Pleroma's last fights and the
+heals after them used the Med Kits up. The first shop on the way is in cf0670 (shop 2), the first room after 141. Lifts that ask
+before they move (cf0620, cf0520/cf0540) are crossed with the stick's ways known (`ELSA_STICK`): `nav.walk_to`'s probe of them would
+step back over the line that asks, or out of cf0580's east door where she comes in. No fault of the game on the way. Next: the
+damaged Elsa from point 141 (cf0516, the shop in cf0670, then cf0730 and cf0740's fight, ev2290).
 
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park

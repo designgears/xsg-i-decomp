@@ -68,9 +68,9 @@ def close_screens():
     if not g.pm_screen():
         return False
     say("  screen", g.pm_screen(), "open: back")
-    for _ in range(6):
+    for _ in range(8):   # a mail with a talk: Back starts the talk, Back again skips it, a third closes the reader
         g.ui("back")
-        g.step(0, n=20)
+        g.step(0, n=60)
         if not g.pm_screen():
             break
     expect(not g.pm_screen(), "the screen closed with Back")
@@ -1163,7 +1163,142 @@ def way_out():
     expect(flags.get(c, 111), "ev2070 (flag 111)")
 
 
+def elsa_crew():
+    # point 115 in cf0610: its trigger 1 (ST0610 entered 0) to cf0520, whose kick 3 (the lift at x -13, z -0.5; ST0520
+    # KickEvent 3) asks to ride it: yes starts ev2110 (flag 122) while S2013 is not set
+    goto_trigger(1, "cf0520")
+    walk_on(-13.2, 1.5, tries=3, tol=0.4)
+    nav.walk_to(c, -13.2, -2.0, tol=0.3, stop=lambda s: s.get("mode") != 2)
+    for _ in range(6):
+        st = auto(40000)
+        say("  at", st, "point", point())
+        if st.get("mode") == 2:
+            break
+    expect(flags.get(c, 122), "ev2110 (flag 122)")
+    # ev2110 leaves her in cf0540's lift, which asks again on loading a save made there: on to cf0580 (trigger 3)
+    goto_trigger(3, "cf0580")
+
+
+def play_out(flag, what):
+    """The scenes after an event: to the field again; the flag it sets checked."""
+    for _ in range(6):
+        st = auto(40000)
+        close_screens()
+        if st.get("mode") == 2 and autoplay.can_move(c):
+            break
+    say("  at", state(), "point", point())
+    expect(flags.get(c, flag), f"{what} (flag {flag})")
+
+
+def elsa_cabin():
+    # from cf0580 its trigger 3 to cf0620, whose trigger 1 (ST0620 entered 0) with flag 122 and not 123 starts ev2131
+    # (flag 123; the party healed); it ends in the hangar cf0570
+    goto_trigger(3, "cf0620")
+    cross_cf0620(6.0)
+    goto_trigger(1)
+    play_out(123, "ev2131")
+
+
+def cross_cf0620(x):
+    """From cf0620's landing at x (6 east, -6 west; y 2.5) to the other one.  The floor between is at y -1; each side
+    has a platform lift (x 5.2..6.9 and -6.8..-5.1, z -12.2..-13.6) whose middle line (ST0620 KickEvent 3 east, 0
+    west) asks to ride it, yes takes it to the other level.  With the stick's ways known: walk_to's probe of them
+    would step back over the question line."""
+    ride_lift(x)
+    # off the lift's narrow foot north to the cross corridor (z -10.5..-12, .work/shots/log/floor_cf0620_lifts.png)
+    walk_on(x, -11.3, tries=3, tol=0.3, m=ELSA_STICK)
+    walk_on(-x, -11.3, tries=3, tol=0.3, m=ELSA_STICK)
+    ride_lift(-x)
+    walk_on(-x, -15.0, tries=3, tol=0.4, m=ELSA_STICK)
+
+
+def ride_lift(x):
+    """One of cf0620's platform lifts: onto its middle, yes to the question, until it stops."""
+    y = state()["player"][1]
+    # past the line at z -12.88 from the side she comes from, until the question is up
+    z = -12.6 if state()["player"][2] < -12.88 else -13.2
+    nav.walk_to(c, x, z, tol=0.15, stop=lambda s: s.get("mode") != 2 or autoplay.windows(c), m=ELSA_STICK)
+    auto(2000)
+    for _ in range(20):
+        c.g.step(0, n=10)
+        if abs(state()["player"][1] - y) > 3:
+            break
+    say("  lift", state())
+    expect(abs(state()["player"][1] - y) > 3, f"the lift at x {x}")
+
+
+def elsa_bridge():
+    # ev2131 leaves her in the hangar cf0570: its trigger 1 to cf0620's west landing, over to the east one, then
+    # cf0620 trigger 2 -> cf0580 trigger 2 -> cf0540, whose lift (kick 2, the line z 0 at x -12..-14.8; ST0540
+    # KickEvent 2) asks to go up: yes is cf0520, whose trigger 1 (ST0520 entered 0) with flag 123 and not 124 starts
+    # ev2140 (flag 124)
+    goto_trigger(1, "cf0620")
+    cross_cf0620(-6.0)
+    goto_trigger(2, "cf0580")
+    goto_trigger(2, "cf0540")
+    elsa_lift(-1.5, 1.5)
+    expect(state()["scene"] == "cf0520", "cf0540's lift up to cf0520")
+    goto_trigger(1)
+    play_out(124, "ev2140")
+
+
+def elsa_catapult():
+    # ev2140 leaves her on the bridge cf0510: its trigger 1 to cf0520, down its lift (kick 3 at x -13, z -0.5; yes is
+    # cf0540 once flag 122 is set), cf0540 trigger 3 -> cf0580 trigger 1 -> cf0550 trigger 1 -> the catapult deck
+    # cf0560, whose kick 0 (ST0560 KickEvent 0: the button) with flag 124 and not 125 starts ev2141 (flag 125)
+    goto_trigger(1, "cf0520")
+    elsa_lift(1.5, -2.0)
+    expect(state()["scene"] == "cf0540", "cf0520's lift down to cf0540")
+    goto_trigger(3, "cf0580")
+    # she comes in at the east door's edge (x 4), where the stick probe's step to +x takes her out again
+    walk_on(1.0, 1.0, tries=3, tol=0.5, m=ELSA_STICK)
+    goto_trigger(1, "cf0550")
+    goto_trigger(1, "cf0560")
+    cross_line(0)
+    play_out(125, "ev2141")
+
+
+def elsa_report():
+    # back from the catapult deck: cf0560 trigger 1 -> cf0550 trigger 4 -> cf0580 trigger 2 -> cf0540, up its lift to
+    # cf0520, whose trigger 1 (ST0520 entered 0) with flag 125 and not 126 starts ev2150 (flag 126)
+    goto_trigger(1, "cf0550")
+    goto_trigger(4, "cf0580")
+    goto_trigger(2, "cf0540")
+    elsa_lift(-1.5, 1.5)
+    expect(state()["scene"] == "cf0520", "cf0540's lift up to cf0520")
+    goto_trigger(1)
+    play_out(126, "ev2150")
+
+
+def elsa_lift(z0, z1):
+    """The Elsa's lift between cf0520 and cf0540 (at x -13.4 in both; the line at z 0 asks, ST0520 kick 3 and
+    ST0540 kick 2): from z0 over the line to z1, yes to the question."""
+    room = state()["scene"]
+    walk_on(-13.4, z0, tries=3, tol=0.4)
+    if state()["scene"] == room:   # (the way to z0 can cross the line already)
+        nav.walk_to(c, -13.4, z1, tol=0.3, stop=lambda s: s.get("mode") != 2 or autoplay.windows(c))
+    auto(4000)
+
+
+def cross_line(n, past=0.8):
+    """Over the middle of the room's kick line n (sneak.locators), from the side she is on, until something
+    starts."""
+    import sneak
+    _, a, b = [k for k in sneak.locators(c) if k[0] == n][0]
+    mx, mz = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    ln = math.hypot(dx, dz)
+    nx, nz = -dz / ln, dx / ln
+    p = state()["player"]
+    side = 1 if (p[0] - mx) * nx + (p[2] - mz) * nz > 0 else -1
+    walk_on(mx + side * nx * past, mz + side * nz * past, tries=3, tol=0.3)
+    nav.walk_to(c, mx - side * nx * past, mz - side * nz * past, tol=0.3,
+                stop=lambda s: s.get("mode") != 2 or autoplay.windows(c))
+    auto(4000)
+
+
 CF0860_STICK = ((0.0, -0.75), (0.7, 0.0))   # the stick's ways in cf0860 (up -z, right +x), for walk_to without its probe
+ELSA_STICK = CF0860_STICK   # the same in the Elsa's cf0580 and cf0620
 
 
 def climb(n, down, tries=3, m=None):
@@ -1176,15 +1311,21 @@ def climb(n, down, tries=3, m=None):
     return None
 
 
-def walk_on(x, z, tries=8, tol=0.5, line=False):
+def walk_on(x, z, tries=8, tol=0.5, line=False, m=None):
     """To (x, z) on foot, through the fights and scenes on the way (each played out, the fights by the game's automatic
     battle where the leg has it on); True once there.  line: straight there, not by the planner's path"""
+    room = state()["scene"]
     for _ in range(tries):
         if line:
-            st = nav.walk_to(c, x, z, tol=tol, stop=lambda s: s.get("mode") != 2)
+            st = nav.walk_to(c, x, z, tol=tol, stop=lambda s: s.get("mode") != 2 or s.get("scene") != room, m=m)
             there = st.get("mode") == 2 and math.hypot(st["player"][0] - x, st["player"][2] - z) < tol
         else:
-            st, there = nav.go_to(c, x, z, tol=tol, stop=lambda s: s.get("mode") != 2)
+            st, there = nav.go_to(c, x, z, tol=tol, m=m,
+                                  stop=lambda s: s.get("mode") != 2 or s.get("scene") != room or c.g.pm_screen())
+        if state()["scene"] != room:   # a lift or a door on the way took her on: the caller sees where she is
+            say("  left", room, "for", state())
+            return False
+        close_screens()   # the mail reader, opened by a mail on the way: autoplay does not close it
         auto(40000)
         if there:
             say("  at", (x, z), state())
@@ -1282,6 +1423,12 @@ LEGS = [
     ("ledge", [to_the_ledge], {"auto_battle": True}),
     ("lower", [lower_passages], {"flags": {110: 1}, "auto_battle": True}),
     ("way_out", [way_out], {"flags": {111: 1}, "auto_battle": True}),
+    # the Elsa, after the Pleroma
+    ("elsa_crew", [elsa_crew], {"scene": "cf0580", "flags": {122: 1}, "auto_battle": True}),
+    ("elsa_cabin", [elsa_cabin], {"flags": {123: 1}, "auto_battle": True}),
+    ("elsa_bridge", [elsa_bridge], {"flags": {124: 1}, "auto_battle": True}),
+    ("elsa_catapult", [elsa_catapult], {"flags": {125: 1}, "auto_battle": True}),
+    ("elsa_report", [elsa_report], {"flags": {126: 1}, "auto_battle": True}),
 ]
 
 
