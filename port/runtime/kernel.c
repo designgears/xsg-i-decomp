@@ -369,12 +369,20 @@ int CreateThread(struct ee_ThreadParam *p)
     for (int i = 2; i < MAX_THREADS; i++) {
         if (th[i].state != TS_FREE)
             continue;
+        /* A slot used before keeps its host stack (its fiber: StartThread deletes that), but not while it still runs on it. */
+#ifdef _WIN32
+        void *fiber = i == cur ? NULL : th[i].fiber;
+#else
+        void *stack = i == cur ? NULL : th[i].host_stack;
+#endif
         memset(&th[i], 0, sizeof th[i]);
         th[i].state = TS_DORMANT;
         th[i].prio = p->initPriority;
         th[i].func = p->func;
-#ifndef _WIN32
-        th[i].host_stack = malloc(HOST_STACK);
+#ifdef _WIN32
+        th[i].fiber = fiber;
+#else
+        th[i].host_stack = stack ? stack : malloc(HOST_STACK);
 #endif
         xsg_logf("[kernel] CreateThread -> %d func=%p prio=%d ps2stack=%p+0x%x\n", i,
                  (void *)p->func, p->initPriority, p->stack, p->stackSize);
