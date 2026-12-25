@@ -20,6 +20,10 @@ count. Such saves come from the PS2 (imported) or from this port's own end of th
   from (the newest first), a preset (Everything / Only records / Own choice) and the seven things that can be kept.
 - The save list (Continue) gives a clear data the action **New Game+** (`PM_NEWGAME_OFFER`): the title then opens the
   screen at once, with that clear data chosen.
+- The title's second row says **Continue** whenever the save list holds anything, clear data too (`xsg_pm_save_listed`,
+  title.c); its cursor starts there only when a save can be loaded. With no saves at all it is **Import save**.
+- A clear data is saved after the ending, whose picture is nearly black: the save list and the screen show the heads of
+  its attack line instead (`PartyShot`, page_save.cpp).
 - The randomizer's rows (`pcui/page_random.cpp` `RandomRow`, `RandomSend`) stand between the difficulty and New Game+; its places are
   marked in `page_newgame.cpp`.
 

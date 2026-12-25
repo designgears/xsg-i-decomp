@@ -76,6 +76,9 @@ bool MemberColumn(const R& r);
 ImU32 Tint(int member);
 /* A portrait's head in a rectangle of any shape, on their colour. */
 void Face(int member, const R& r, float cut = 0, float dim = 0, float zoom = 1);
+/* Clear data's picture: the heads of its attack line side by side, filling r.  It is saved after the end, whose own
+   picture is nearly black. */
+void PartyShot(const R& r, const PmSaveMember* m, int n);
 /* The whole portrait, as tall as the rectangle, against its right side; it fades in from the left. */
 void Figure(int member, const R& r, float a = 1);
 /* The same standing in front of a block of their colour, whose left side slants by `slant`; both are cut to `block`

@@ -261,6 +261,7 @@ void Fit(const Picture& p, const R& r, float cut) {
 }
 void Shot(const PmSaveEntry& e, const R& r, bool small, float cut = 0) {
     Fill(r, c::kWell, cut);
+    if (e.flags & PM_SAVEF_CLEAR && e.party_n) { PartyShot(r, e.party, e.party_n); return; }
     if (e.thumb_format != PM_THUMB_RGB8) {
         Icon(r.h > 200 ? kIcoL : kIcoM, e.flags & (PM_SAVEF_DAMAGED | PM_SAVEF_NEWER) ? ic::kWarning : ic::kImage, r.cx(), r.cy(), c::kText3);
         return;
@@ -446,6 +447,11 @@ void Head(const R& r) {
 }
 
 }  // namespace
+
+void PartyShot(const R& r, const PmSaveMember* m, int n) {
+    n = std::min(n, 3);
+    for (int i = 0; i < n; ++i) Face(m[i].id, {r.x + r.w * float(i) / float(n), r.y, r.w / float(n), r.h});
+}
 
 void SaveDrop(const std::string& path) {
     const int screen = S().core.screen;

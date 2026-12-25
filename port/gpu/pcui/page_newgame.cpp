@@ -217,6 +217,7 @@ void OptionRow(int row, const R& r, const R& area) {
 /* The picture of a save, filling r */
 void Shot(const PmSaveEntry& e, const R& r) {
     Fill(r, c::kWell);
+    if (e.party_n) { PartyShot(r, e.party, e.party_n); return; }    // the list here is clear data only
     if (e.thumb_format != PM_THUMB_RGB8) { Icon(kIcoL, ic::kFlag, r.cx(), r.cy(), c::kText3); return; }
     const Picture p = SavePicture(Key("save", e.id, int(e.time_lo)) ^ Key(e.thumb_file, e.thumb_offset, 0),
                                   std::string(Ng().dir) + "/" + e.thumb_file, e.thumb_offset, e.thumb_w, e.thumb_h, false);
