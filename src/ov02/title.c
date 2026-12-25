@@ -387,7 +387,7 @@ int *Title(void)
     s32 px, pz, spd;
 
 #ifdef PORT_HOST
-    extern int xsg_pm_on(void), xsg_pm_have_save(void), xsg_pm_pending_load(int take);
+    extern int xsg_pm_on(void), xsg_pm_have_save(void), xsg_pm_save_listed(void), xsg_pm_pending_load(int take);
     extern void xsg_hud_title(int sel, int fade, int have_save), xsg_ui_open_settings(void), xsg_ui_quit(void);
     extern void xsg_pm_portraits(void);
     extern int xsg_theater(void), xsg_theater_back(void), xsg_theater_left(void);
@@ -396,6 +396,7 @@ int *Title(void)
     extern int xsg_newgame(void), xsg_newgame_asked(void), xsg_newgame_left(void);
     extern void xsg_mix_title(void);        /* port/runtime/xsg_mix.c: the same for the randomizer */
     int have_save = 0;
+    int listed = 0;
     const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Theater, Settings, Quit */
     const int in_theater = xsg_theater_back();  /* a scene of it has ended: its list again */
     xsg_cheats_title();
@@ -433,6 +434,7 @@ int *Title(void)
             xglSleep();
         xsg_pm_portraits();
         have_save = xsg_pm_have_save();
+        listed = xsg_pm_save_listed();
         sel = xsg_theater_left() ? 2 : xsg_newgame_left() ? 0 : have_save != 0;
         goto sel_done;
     }
@@ -644,7 +646,7 @@ sel_done:
         }
 #ifdef PORT_HOST
         if (native_saves) {
-            xsg_hud_title(sel, fade, have_save);
+            xsg_hud_title(sel, fade, listed);
             goto title_items_done;
         }
 #endif

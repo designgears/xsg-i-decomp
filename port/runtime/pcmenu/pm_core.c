@@ -562,6 +562,13 @@ int xsg_pm_have_save(void)
     return scratch.save.newest_id != 0;
 }
 
+/* After xsg_pm_have_save: does the folder list anything, clear data too?  The title then says Continue, not
+   Import save, as the list is where a New Game+ is started from. */
+int xsg_pm_save_listed(void)
+{
+    return scratch.save.n != 0;
+}
+
 /* The top of Title(): a load asked for during the game comes back through here.  take: put it in place. */
 int xsg_pm_pending_load(int take)
 {
