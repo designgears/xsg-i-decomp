@@ -147,6 +147,7 @@ struct Foot {
     }
     // two keys for one thing (up and down, left and right)
     void operator()(int g1, int g2, const char* label) {
+        if (ui.device == kMouse) return;    // moving the cursor or a bet: the pointer and the buttons on screen do that
         const float k1 = PromptPs2(g1, 0, 0, 25, 0, false), k2 = PromptPs2(g2, 0, 0, 25, 0, false);
         const float w = k1 + 5 + k2 + TextW(kLabel, label) + 30;
         right -= w;
@@ -168,6 +169,7 @@ Look RowLook(const R& r, int index, bool cur) {
 }
 /* The confirm button's key against a row's right edge (x is the key's left edge: a key name is wider than a button) */
 void RowKey(const R& r, ImU32 col) {
+    if (ui.device == kMouse) return;    // the row itself is clicked; a key name there misled
     PromptPs2(PM_GLYPH_CIRCLE, r.r() - 16 - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 30, 0, false), r.cy(), 30, col);
 }
 /* ... the room it takes there, which every row keeps free so that nothing moves with the cursor */
@@ -695,7 +697,7 @@ void Deck(const SlotLay& l) {
     if (over) Stroke(b.in(-3), IM_COL32(255, 255, 255, 170), 2, 16);
     const char* say = k.state == 1 ? "Stop" : k.state == 2 ? (k.payout > 0 ? "Take all" : "Go on") : "Spin";
     TextAt(kTitle, 1, b.cx(), b.cy() - 18, InkOf(look, can), say, kC);
-    if (can) PromptPs2(PM_GLYPH_CIRCLE, b.cx() - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 32, 0, false) * 0.5f, b.cy() + 46, 32, InkOf(look));
+    if (can && ui.device != kMouse) PromptPs2(PM_GLYPH_CIRCLE, b.cx() - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 32, 0, false) * 0.5f, b.cy() + 46, 32, InkOf(look));
     else Text(kLabel, b.cx(), b.cy() + 46, InkOf(look, false), k.event ? "" : "Bet on a line", kC);
     if (can) Hot(b, GPU_MOUSE_UI_CASINO, kSpin);
 }

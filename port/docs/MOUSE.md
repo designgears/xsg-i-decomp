@@ -106,6 +106,8 @@ The game's own field camera is the map's and takes no input; only the third-pers
   beside the row (hud.c `menu_off`, `why_off`: "Sealed", "No items", "1 EP short", "No one to use it on"...). With the
   mouse in use the tab bars' side keys (Q / E, Z / Shift) are not drawn (their room is kept, nothing moves), the skip
   prompt shows the left button, Auto battle is a word to click, and New Game's Controls box names the mouse's buttons.
+  The casino (casino.cpp) draws no key names for the mouse: not the foot's cursor and bet keys, a row's key chip, or the
+  Spin button's glyph, since the rows and buttons on screen are clicked.
   The fight's move cards keep their key caps: with the names hidden a card is only its cap, and the Tech Attacks
   list names its combos by the same caps.
   A click on a message box turns it even where a click elsewhere picks (a fight's targets).
