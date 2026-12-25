@@ -504,7 +504,7 @@ std::vector<Section> Make() {
         Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. M or the large map button opens the large map."),
         Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
         GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
-        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not. A spoiler for the explorer."),
+        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not, and on a room's card what is still to find there. A spoiler for the explorer."),
         Choice("display.minimap_turn", "Minimap orientation", "",
                {{"camera", "With the camera", "Up is where the camera looks."}, {"north", "North up", "The room keeps its direction."}}).Off(nomap).Adv(),
         Choice("display.minimap_corner", "Minimap position", "",

@@ -448,6 +448,7 @@ out:
 
 static void count(void)
 {
+    area.finds = 0;
     for (int k = 0; k < area.n; k++) {
         short scenes[16];
         int n = 0, state;
@@ -455,6 +456,11 @@ static void count(void)
             if (area_scenes[i].room == index_of[k])
                 scenes[n++] = area_scenes[i].scene;
         pm_progress_room(scenes, n, &area.room[k].found, &area.room[k].left, &area.room[k].lost);
+        char name[AREA_FINDS][PM_NAME];
+        for (int i = 0, got = area.room[k].left ? pm_progress_room_left(scenes, n, name, AREA_FINDS - area.finds) : 0; i < got; i++, area.finds++) {
+            area.find[area.finds].room = k;
+            snprintf(area.find[area.finds].name, AREA_FIND_NAME, "%.31s", name[i]);
+        }
         area.room[k].segment = (int16_t)pm_progress_room_segment(scenes, n, &state);
         area.room[k].segment_state = (int16_t)((state & PM_SEG_ADDRESS ? AREA_SEG_ADDRESS : 0) | (state & PM_SEG_DECODER ? AREA_SEG_DECODER : 0) |
                                                (state & PM_SEG_OPENED ? AREA_SEG_OPENED : 0));

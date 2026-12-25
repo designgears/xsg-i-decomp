@@ -668,6 +668,15 @@ void AreaRoomCard(const R& box) {
     } else {
         row("Found", r.found, c::kText);
         row("Still to find", r.left, r.left ? mapc::kFind : c::kText3);
+        // their names give away what the containers hold: only with the containers shown, or the Progress page's Show everything
+        if (r.left && (xsgcfg::GetBool("display.minimap_chests") || xsgcfg::GetBool("game.progress_show_all"))) {
+            std::string t;
+            int named = 0;
+            for (int i = 0; i < std::min(g_area.finds, int32_t(AREA_FINDS)); ++i)
+                if (g_area.find[i].room == g_cam.sel && named++ < 6) t += (t.empty() ? "" : ", ") + std::string(g_area.find[i].name);
+            if (named > 6) t += ", and " + std::to_string(named - 6) + " more";
+            if (!t.empty()) y += Para(kLabel, d.x, y - 14, d.w, mapc::kFind, t.c_str(), 3) + 6;
+        }
         if (r.lost) row("Lost for good", r.lost, c::kDown);
     }
     if (r.segment > 0) {

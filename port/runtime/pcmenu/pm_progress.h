@@ -107,6 +107,7 @@ int pm_progress_closing(int later, int *left, int *sim, int *closing, int *lost)
 int pm_progress_area_of(int scene);     /* the area a room is in (PmProgress.area[]), -1: none (the drill, the tests) */
 int pm_progress_find_area(int no, char *name, int size);  /* the area a find (ItemBoxTbl's index) lies in, and its name; -1 */
 void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lost);
+int pm_progress_room_left(const short *scenes, int n, char (*name)[PM_NAME], int max);  /* those left, by name */
 enum { PM_SEG_ADDRESS = 1, PM_SEG_DECODER = 2, PM_SEG_OPENED = 4 };   /* found, its decoder had, opened */
 int pm_progress_room_segment(const short *scenes, int n, int *state);
 #endif

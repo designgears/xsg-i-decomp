@@ -408,6 +408,37 @@ void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lo
         }
 }
 
+/* The area map's room card: what pm_progress_room counts as left, by name ("Med Kit S x2", "500 G"), at most max of them */
+int pm_progress_room_left(const short *scenes, int n, char (*name)[PM_NAME], int max)
+{
+    const int point = MenuScenarioNoGet();
+    int got = 0, segment, room;
+
+    for (int i = 0; i < COUNT(finds) && got < max; i++)
+        for (int k = 0; k < 4 && finds[i].scene[k]; k++) {
+            int in = 0;
+            for (int j = 0; j < n && !in; j++)
+                in = finds[i].scene[k] == scenes[j];
+            if (!in)
+                continue;
+            const int state = find_state(i, point, -1, &segment, &room), no = finds[i].no;
+            /* a decoder (key 15 + its address) has a row of its own on the card (pm_progress_room_decoder) */
+            const int decoder = ItemBoxTbl[no].kind == 10 && ItemBoxTbl[no].id >= 16 && ItemBoxTbl[no].id <= 15 + SEGMENTS;
+            if (state != PM_FIND_FOUND && state != PM_FIND_LOST && !decoder) {
+                PmProgressFind d = {0};
+                publish_find(&d, no, 0, state, segment, 0);
+                if (!d.packed)
+                    snprintf(name[got++], PM_NAME, "%d G", (int)d.count);
+                else if (d.count > 1)
+                    snprintf(name[got++], PM_NAME, "%.34s x%d", d.name, (int)d.count);
+                else
+                    snprintf(name[got++], PM_NAME, "%s", d.name);
+            }
+            break;
+        }
+    return got;
+}
+
 /* The area map's: the Segment Address whose prize lies in these scenes, 1..18, 0 none; *state: PM_SEG_* bits */
 int pm_progress_room_segment(const short *scenes, int n, int *state)
 {
