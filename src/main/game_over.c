@@ -335,6 +335,7 @@ void GameOver(void)
     int frame_count;
 #ifdef PORT_HOST
     extern int xsg_pm_on(void), xsg_pm_have_save(void);
+    extern void xsg_hud_logo(int which);
     int have_save = 0, sel = HUD_OVER_TITLE;
 #endif
 
@@ -387,6 +388,10 @@ void GameOver(void)
             }
 #endif
         }
+#ifdef PORT_HOST
+        if (alpha > 0 && xsg_pm_on())
+            xsg_hud_logo(3);    /* the modern UI runs its ground on to a wide screen's sides; while the menu is up, that says so */
+#endif
         DrawImage((void *)framebuffer);
         DrawBack(alpha);
         if (xglSoundStreamMain() >= 0) {
@@ -406,6 +411,10 @@ void GameOver(void)
     }
 #endif
     for (;;) {
+#ifdef PORT_HOST
+        if (xsg_pm_on())
+            xsg_hud_logo(3);
+#endif
         DrawImage((void *)framebuffer);
         TestEnv5[4] = GS_ALPHA(2, 0, 2, 1, alpha);
         FlushCache(0);

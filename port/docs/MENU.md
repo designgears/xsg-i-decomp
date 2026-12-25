@@ -574,7 +574,9 @@ The two logo films before it are 4:3. Namco's is white: while it plays (`xsg_hud
 renderer stretches a column of it 8 pixels in over the sides and the film's own outer columns (`HudLogo`,
 `BlitPicture`), so the white fills the window and follows the film's fades. The second's edges are clouds, which
 stretched would streak: there the sides stay black and the film's edges fade into them (`logo = 2`). The classic
-interface keeps both as they were.
+interface keeps both as they were. Game Over's picture is near-black, but not quite (RGB 1, 0, 2): beside black sides that made an
+edge at 4:3. While it fades (`logo = 3`) and while its menu is up (`over`), a column of it 8 pixels in is stretched over the
+sides alone; the picture itself is left as it is (`HudLogo` 2). The classic interface keeps the black sides.
 
 ### The minimap
 

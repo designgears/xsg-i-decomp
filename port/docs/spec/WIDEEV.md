@@ -137,7 +137,8 @@ the field encounter and the story's cf1030 (`c3_open2.jpg`): the picture breakin
 no edge at 4:3. The results screen: centred, over the blurred fight to both edges. A film (ev1000, `.work/shots/films/w2film/`) and the
 credits (ev3583, `.work/shots/films/w2cred/`): 4:3 at x 760 to 2680 between black, no line at their edges (the one PLAY8 had is gone).
 Game Over (`over3_sheet.jpg`, `.work/tools/wide2/gameover.py --hp 0`, the test fight): its picture is 4:3, RGB 1,0,2 against the
-sides' 0,0,0, so an edge at 4:3 that a dark room on a bright screen may show; left as it is.
+sides' 0,0,0, so an edge at 4:3 that a dark room on a bright screen may show. Fixed in hands: the sides take a column 8 px
+inside the picture (`HudLogo` 2, `MENU.md`), 1,0,2 at both seams at 3440x1440 (`over_seam_x40.jpg`).
 
 **The Elsa at her berth (sides3, 2026-12-25, `.work/shots/sides3/`)**: in the dock colony (cf1210, cf1211 and the test room cf9051, map 1600
 MC_KOU01) a blue-and-white hull with bright floor-like panels shows at the right beside 4:3, at 16:9 and more at 21:9. It is not a piece of

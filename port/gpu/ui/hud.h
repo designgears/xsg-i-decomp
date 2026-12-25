@@ -31,8 +31,9 @@ bool HudOverPoll();
 void HudOverDraw(const HudFrame& f);
 /* The battle's results: they are drawn over the blurred picture (pcui's backdrop). */
 bool HudBackdrop();
-/* The first logo before the title plays (the modern UI's HudTitle.logo): the renderer runs its white on to the screen's sides. */
-bool HudLogo();
+/* A 4:3 picture whose ground the renderer runs on to the screen's sides: 1 the first logo before the title (over its own outer
+   columns too), 2 Game Over's (HudTitle.logo 3 while it fades, .over while its menu is up); 0 none. */
+int HudLogo();
 /* The game's screen fade now: R G B, alpha << 24 (0x80 full).  It covers the HUD too. */
 uint32_t HudFade();
 /* The same, of the game's own fades only, not of an effect's screen mask (softer flashes leave those fades as they are). */

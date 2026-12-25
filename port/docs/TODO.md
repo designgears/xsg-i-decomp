@@ -555,7 +555,8 @@ in it and its line asks to go down again). No fault of the game on the way.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
 - What is not a field room at 3440x1440 (spec/WIDEEV.md, wide2): one look each at a fight's opening, the results screen, a film, the
-  credits and Game Over; motion not looked at. Game Over's 4:3 picture is RGB 1,0,2 beside black sides: not seen on a real screen.
+  credits and Game Over; motion not looked at. Game Over's sides now take its picture's 1,0,2 (hands, 2026-12-26, modern
+  interface only): not seen on a real screen, at 1440x1080 or on Windows.
   The nine stage rooms the edge scan could not enter were jumped into out of the story, so not at their scene's moment.
 - The command list's "R. Arm"/"L. Shoulder" and "12 Ammo" (hands, 2026-12-26, `MENU.md`): KOS-MOS's F-GSHOT row on foot not seen on
   screen (the tutorial in `battle_kosmos` holds her turn), only believed by the shared code; not seen at 1440x1080 or on Windows.

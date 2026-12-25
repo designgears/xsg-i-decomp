@@ -1034,11 +1034,13 @@ struct Renderer {
         }
         cmd.blit_image(bb, *src, {x0, y0, 0}, {dw, dh, 1}, {sx0, sy0, 0}, {sw, sh, 1}, 0, 0, 0, 0, 1,
                        nearest && !down ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
-        if (x0 > 0 && xsgui::HudLogo()) {   // the namco logo's white, not a white box between black bars: a column of it, stretched
-            // 8 in of 512, and over the ones outside it too: the movie's outer columns go lighter in its fade (a TV's overscan hid them)
-            const int bw = int(bb.get_width()), in = std::max(1, sw / 64), over = x0 + in * dw / sw;
-            cmd.blit_image(bb, *src, {0, y0, 0}, {over, dh, 1}, {sx0 + in, sy0, 0}, {1, sh, 1}, 0, 0, 0, 0, 1, VK_FILTER_LINEAR);
-            cmd.blit_image(bb, *src, {bw - over, y0, 0}, {over, dh, 1}, {sx0 + sw - 1 - in, sy0, 0}, {1, sh, 1}, 0, 0, 0, 0, 1,
+        if (const int logo = xsgui::HudLogo(); cx0 > 0 && logo) {   // namco's white, Game Over's (2) near-black: a column of it, stretched
+            // 8 in of 512 of the 4:3 part (Game Over's comes wide, the engine's black beside it); namco's over the ones outside it
+            // too: the movie's outer columns go lighter in its fade (a TV's overscan hid them)
+            const int bw = int(bb.get_width()), s43 = wide ? sw * cw / dw : sw, sl = sx0 + (sw - s43) / 2;
+            const int in = std::max(1, s43 / 64), over = logo == 2 ? cx0 : cx0 + in * cw / s43;
+            cmd.blit_image(bb, *src, {0, y0, 0}, {over, dh, 1}, {sl + in, sy0, 0}, {1, sh, 1}, 0, 0, 0, 0, 1, VK_FILTER_LINEAR);
+            cmd.blit_image(bb, *src, {bw - over, y0, 0}, {over, dh, 1}, {sl + s43 - 1 - in, sy0, 0}, {1, sh, 1}, 0, 0, 0, 0, 1,
                            VK_FILTER_LINEAR);
         }
     }
