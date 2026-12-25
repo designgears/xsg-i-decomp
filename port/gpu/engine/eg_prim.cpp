@@ -857,6 +857,7 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
     const uint32_t ztst = Bits(s.test, 17, 2);
     Fixed fx;
     fx.zcmp = !Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;
+    bool carried = false;
     for (int i = 0; i < b.passes.n; ++i) {
         const Pass& q = b.passes.p[i];
         fx.zwrite = q.zwrite, fx.mask = q.mask, fx.blend = q.sf != O || q.df != Z, fx.sf = q.sf, fx.df = q.df, fx.op = q.op;
@@ -865,10 +866,15 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
         const int bit = b.marked ? 0 : p.bit;
         const bool writes = q.mask & 8, known = writes && bit >= 0 && (z.alpha == p.target || !date);
         const uint32_t datm = Bits(s.test, 15, 1);
+        // An alpha written by itself (Blends' factor) is followed by its colour on the same pixels: under DATE that one turns the bit
+        // over, or the colour would no longer pass (ev2020's green over Ziggy)
+        const bool before = q.mask == 8 && i + 1 < b.passes.n && b.passes.p[i + 1].side == q.side && !(b.passes.p[i + 1].mask & 8);
+        const bool turns = (known && !before) || carried;
+        carried = known && before;
         cmd->set_stencil_test(b.marked || date || known);
         if (b.marked || date) {
             const uint32_t want = b.marked ? 1 : datm;
-            cmd->set_stencil_ops(VK_COMPARE_OP_EQUAL, known && uint32_t(bit) != want ? VK_STENCIL_OP_INVERT : VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP);
+            cmd->set_stencil_ops(VK_COMPARE_OP_EQUAL, turns && uint32_t(bit) != want ? VK_STENCIL_OP_INVERT : VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP);
             cmd->set_stencil_reference(0x80, 0x80, uint8_t(want << 7));
         } else if (known) {
             cmd->set_stencil_ops(VK_COMPARE_OP_ALWAYS, VK_STENCIL_OP_REPLACE, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP);

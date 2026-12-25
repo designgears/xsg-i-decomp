@@ -21,9 +21,7 @@ As of 2026-12-25. Take a line out when it is done.
   the list was made on one NVIDIA card, never on AMD, Intel or Windows. A classic shader changed means recording the list again.
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
-  `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
-- FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`). The GS blends with the alpha and writes
-  it with the top bit; one output does not do both, two would need dual-source blending, which not every card has. No part was seen to do it.
+  `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
@@ -140,7 +138,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
   The Gnosis is as made; ev2500 and ev2520 not looked at (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
-- New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
   room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
   see when, so they stay), the start of a fight (the encounter's effect, drawn by the game: `grPutFT4`, `encEffObj`; 12 and 16 ms late in two steps at

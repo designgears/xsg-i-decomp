@@ -240,6 +240,16 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     for (uint32_t k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));
     g.fogcol[3] = float(Bits(s.alpha, 32, 8));
     g.side[0] = c.was, g.side[1] = c.world, g.side[2] = c.was_joints;
+    /* FBA where the card's blend reads the source's alpha: it cannot write another, so the alpha with its top bit goes first by itself,
+       on the same pixels (no depth written), then the colour without it.  ev2020's see-through Ziggy is laid into such a mark. */
+    if (Bits(s.fba, 0, 1) && !(g.mode[3] & 16) && !(Bits(s.frame, 32, 32) >> 31) && !d.sky) {
+        Draw a = d;
+        GpuDraw ga = g;
+        a.cls = Class::kBlended, a.flags |= kMarkOnly;
+        ga.mode[3] |= 16, ga.side[3] = int32_t(uint32_t(a.cls) | uint32_t(a.flags) << 4 | (c.part + 1) << 16);
+        b.gpu.push_back(ga), b.draws.push_back(std::move(a));
+        d.flags |= kNoAlpha;
+    }
     g.side[3] = int32_t(uint32_t(d.cls) | uint32_t(d.flags) << 4 | (c.part + 1) << 16);
     b.gpu.push_back(g);
     b.draws.push_back(std::move(d));
@@ -544,6 +554,8 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     for (uint32_t k = 0; k < 3; ++k) mask |= (no >> 8 * k & 0xff) != 0xff ? 1u << k : 0;
     if (!(no >> 31)) mask |= 8, date ? void() : AlphaWritten(st);
     fx.mask = mask;
+    if (d.flags & kMarkOnly) fx.mask = 8, fx.zwrite = false, fx.blend = false;
+    else if (d.flags & kNoAlpha) fx.mask &= 7;
     g_fixed.Set(*cmd, fx);
     if (d.sky) {
         const EgCamera& cam = f.cams[f.parts[d.part].p.camera & 63];
