@@ -363,7 +363,8 @@ std::vector<Section> Make() {
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(xsgdraw::Engine),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
-        Toggle("renderer.soft_particles", "Soft effects", "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line.").If(next),
+        Toggle("renderer.soft_particles", "Soft effects", "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line.")
+            .Cost("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.").If(next),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
                {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
                 {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).If(xsgdraw::Engine),

@@ -197,10 +197,15 @@ is the newest step's, as headless runs always lay the HUD out.
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
 - **Soft effects** (`soft_particles`, on in Ultra): the game cuts a spell's light where it goes into the floor or a wall, in a straight line, as the
   PS2 does (Medica's columns, Mode A7's). With it an effect's sprite (blended or added, tested against depth, not writing it) fades out over 30 cm
-  before the opaque surface behind it, by the side targets' depth (`eg_prim.frag Soft`). Left alone: what lies along that surface (a ring or band on
+  before the opaque surface behind it, by the side targets' depth (`eg_prim.frag Soft`), or over a quarter of its batch's smallest sprite or
+  triangle where that is less (cf9024's little flames standing on the floor went faint all over in the 30 cm; `eg_prim.cpp Smallest`). Left alone: what lies along that surface (a ring or band on
   the ground, a mark on a wall), figures (the glow at their feet), and what is not tested against depth (screens, the interface). The side targets
   are drawn for it when nothing else wants them; the effects' passes cost the same within the noise (0.29 and 0.28 ms through two Ethers on the RTX 5090,
-  `.work/shots/scene/scene6/soft_*.png`).
+  `.work/shots/scene/scene6/soft_*.png`). Those side targets are the cost where shadows and occlusion are off: on the Raphael at the Standard look in
+  cf9021, 8.1 -> 11.8 ms a picture (the sides 4.0 ms; `.work/shots/scene/cost/s7soft*.txt`), which the System page says. Seen off and on in one vsync
+  through cf9012, 9015 (an A.G.W.S. fight), 9021, 9022, 9024, 9025 and ev2021's torches (`.work/shots/scene/scene7/pairs2_*.png`): fire on the floor
+  keeps its strength, the light streaks of a ring end soft instead of in steps, stars behind a figure lying down fade, torches against a wall
+  unchanged; nothing in front of a figure dimmed.
 - **Beside 4:3 alone** (`EG_KIND_BESIDE`, mode bit 16384): pieces the runtime adds only for the width beyond 4:3 (`CAMERA.md`, flag 32) are dropped inside 4:3, in the colour and beside it, and cast no shadow (`DrawParts` leaves them out), so the 4:3 picture stays as it was.
 
 ## HDR

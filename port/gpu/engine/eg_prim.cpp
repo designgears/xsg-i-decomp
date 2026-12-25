@@ -61,7 +61,7 @@ bool g_again;                           /* the Frame that is drawn was drawn bef
 Vulkan::BufferHandle g_vertices, g_draws;
 bool g_soft;                            /* renderer.soft_particles */
 const Vulkan::Image *g_under, *g_base; /* what the effects fade against (SoftUnder), whose it is; null: nothing */
-float g_lens[4];                        /* its depth in metres: lens[0] / (depth * lens[1] + lens[2]); its margin */
+float g_lens[6];                        /* its depth in metres: lens[0] / (depth * lens[1] + lens[2]); its margin; metres of a GS pixel across, down, a metre away */
 
 int32_t BufferAt(uint32_t bp, uint32_t bw) {
     for (size_t i = 0; i < g_buffers.size(); ++i)
@@ -721,7 +721,7 @@ void InitPrims(Vulkan::Device& dev) {
     vl.push_constant_size = 16;
     fl.input_mask = 15;
     fl.output_mask = 1;
-    fl.push_constant_size = 32;
+    fl.push_constant_size = 40;
     fl.sets[0].storage_buffer_mask = 1;
     fl.sets[0].sampled_image_mask = 2 | 4 | 8;
     for (int i = 0; i < 4; ++i) fl.sets[0].meta[i].array_size = 1;
@@ -742,6 +742,21 @@ bool Softens(const Prim& p, const Pass& q) {
     if (!g_soft || !p.image || p.copy || p.own || !Bits(p.s.test, 16, 1) || Bits(p.s.test, 17, 2) < 2 || q.zwrite || q.side == 2) return false;
     const bool mixed = q.how == kLerp && q.op == ADD && (q.sf == SA || q.sf == VK_BLEND_FACTOR_SRC1_ALPHA) && (q.df == ISA || q.df == VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA);
     return mixed || (q.how == kProduct && q.sf == O && q.df == O && q.op == ADD);
+}
+
+/* A soft one's smallest sprite or triangle, its width and height in sixteenths of the GS's pixels (eg_prim.frag Soft: how far it fades) */
+void Smallest(const Prim& p, int32_t wh[2]) {
+    const uint32_t kind = Bits(p.s.prim, 0, 3), each = kind == 6 ? 6 : kind - 3u < 3u ? 3 : 0;      // (points and lines: not at all)
+    float w = 1e9f, h = 1e9f;
+    for (uint32_t i = 0; each && i + each <= p.n; i += each) {
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+        for (uint32_t k = 0; k < each; ++k) {
+            const PrimVertex& v = g_v[p.first + i + k];
+            x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
+        }
+        w = std::min(w, x1 - x0), h = std::min(h, y1 - y0);
+    }
+    wh[0] = w < 1e9f ? int32_t(w * 16.0f) : 0, wh[1] = h < 1e9f ? int32_t(h * 16.0f) : 0;
 }
 
 bool BeginPrims(Stage& st, const Frame& f) {
@@ -876,7 +891,7 @@ bool BeginPrims(Stage& st, const Frame& f) {
             for (int i = 0; i < b.passes.n; ++i) {
                 g_gpu.push_back(g);
                 g_gpu.back().mode[3] = b.passes.p[i].how << 4 | (b.passes.p[i].op == RSUB || (b.passes.p[i].how == kFade && Bits(p.s.alpha, 0, 2) == 2) ? 4 : 0) | b.passes.p[i].side;
-                if (Softens(p, b.passes.p[i])) g_gpu.back().mode[0] |= 8192;
+                if (Softens(p, b.passes.p[i])) g_gpu.back().mode[0] |= 8192, Smallest(p, &g_gpu.back().window[2]);
             }
         }
         g_built.push_back(b);
@@ -899,6 +914,7 @@ void SoftUnder(const Vulkan::Image* depth, const Vulkan::Image* base, uint32_t m
     // depth * 2^24 = offset.z + (za + zb / z) / s * scale.z (eg_light_ao.cpp Lens)
     g_lens[0] = float(v.zb), g_lens[1] = float(v.s / cam->scale[2] * 16777216.0), g_lens[2] = float(-cam->offset[2] / cam->scale[2] * v.s - v.za);
     g_lens[3] = float(margin);
+    g_lens[4] = float(v.s / v.fx / std::fabs(cam->scale[0])), g_lens[5] = float(v.s / v.fy / std::fabs(cam->scale[1]));
 }
 
 void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
@@ -952,7 +968,7 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
     cmd->set_texture(0, 1, tex->get_view(), Vulkan::StockSampler::NearestClamp);
     // (the side targets are the picture's size and their margin around it)
     const bool soft = g_under && Screen(to) && to.img->get_width() == st.w && to.img->get_height() == st.h;
-    const float lens[4] = {g_lens[0], g_lens[1], g_lens[2], soft ? g_lens[3] : -1.0f};
+    const float lens[6] = {g_lens[0], g_lens[1], g_lens[2], soft ? g_lens[3] : -1.0f, g_lens[4], g_lens[5]};
     cmd->set_texture(0, 2, soft ? g_under->get_view() : g_none->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd->set_texture(0, 3, soft ? g_base->get_view() : g_none->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd->push_constants(lens, 16, sizeof lens);

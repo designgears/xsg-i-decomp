@@ -4,7 +4,7 @@ struct Draw {
     ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | FBA << 8 | Prim::low << 9 | a film's picture, enlarged (Sharp) << 11 | beside 4:3 into black (pic: its edges, the fade's width) << 12 | soft (Soft) << 13; ATST; AREF; how << 4 | it is subtracted << 2 | side
     ivec4 wrap;         // CLAMP's modes for S and T, the texture's size as TEX0 has it
     ivec4 region;       // MINU / MSKU, MAXU / FIXU, MINV / MSKV, MAXV / FIXV
-    ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last
+    ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last; zw, soft: its smallest shape's width and height in sixteenths of the GS's pixels
     vec4 fogcol;        // w: ALPHA.FIX, or -1: the pixel's alpha counts
     vec4 pic;           // a buffer: pixels of ours for one of the GS's, the GS's pixels left of its picture; w: those left of the target's
 };
@@ -16,6 +16,7 @@ layout(set = 0, binding = 3) uniform sampler2D whose;   // ... and their base: a
 layout(push_constant) uniform Pass {
     vec4 target;        // (the vertices')
     vec4 lens;          // under's depth in metres: lens.x / (depth * lens.y + lens.z); w: its margin, below 0: nothing under
+    vec2 metre;         // metres of one of the GS's pixels across and down, at a metre from the camera
 } pass;
 
 layout(location = 0) in vec4 v_col;
@@ -91,18 +92,20 @@ vec4 Sample(bool one) {         // nearest, or linear in sixteenths
 float Metres(float depth) { return pass.lens.x / (depth * pass.lens.y + pass.lens.z); }
 // Soft particles, an addition of ours (eg_prim.cpp Softens): an effect fades out within kSoft of an opaque surface of the room behind it, so that it
 // does not end in a straight line where it goes into the floor.  Not where it lies along that surface (a mark on the ground): there it would go;
-// nor before a figure, which it would leave without the glow about it.
+// nor before a figure, which it would leave without the glow about it.  A small sprite fades over a quarter of its size at most: the sparks
+// and flames that stand on the floor (cf9024's) went faint all over within the 30 cm.
 const float kSoft = 0.3;        // metres
 float Soft(vec2 slope) {
     const ivec2 o = ivec2(gl_FragCoord.xy) + int(pass.lens.w);
     const float there = texelFetch(under, o, 0).x;
     if (there <= 0.0 || (int(texelFetch(whose, o, 0).a * 255.0 + 0.5) & 0x40) != 0) return 1.0;
     const float z = Metres(gl_FragCoord.z), back = Metres(there), apart = back - z;
-    if (apart >= kSoft) return 1.0;
+    const float reach = min(kSoft, 0.25 * z * min(float(d.window.z) * pass.metre.x, float(d.window.w) * pass.metre.y) / 16.0);
+    if (apart >= reach || reach <= 0.0) return 1.0;
     const float x = texelFetch(under, o + ivec2(1, 0), 0).x, y = texelFetch(under, o + ivec2(0, 1), 0).x;
     const vec2 its = vec2(x > 0.0 ? Metres(x) - back : 0.0, y > 0.0 ? Metres(y) - back : 0.0), own = -z * z * pass.lens.y / pass.lens.x * slope;
     if (length(own - its) < 0.25 * length(its) + 1e-4 * z) return 1.0;
-    return smoothstep(0.0, 1.0, max(apart, 0.0) / kSoft);
+    return smoothstep(0.0, 1.0, max(apart, 0.0) / reach);
 }
 
 void main() {
