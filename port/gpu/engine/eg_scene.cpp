@@ -2,6 +2,7 @@
  * The scene of the new renderer: collects what the game sends for a picture (eg_ipc.h, the GIF data) and draws it in its order.
  */
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -407,8 +408,20 @@ void Framed(Vulkan::CommandBuffer& cmd, const Vulkan::Image& out, float wide, fl
     cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
+/* The width of the last pictures of the 4:3 frame alone, 0: none.  Nothing is drawn beside the frame (a film, a screen of plain sprites):
+   what is there is an older picture's, and the filters would lay it over the frame's edges as a line.  So such a picture is the frame,
+   shown between the window's black bars as the classic renderer's is.  (Read by the threads that show pictures) */
+std::atomic<uint32_t> g_narrow;
+void Narrow(picture::Plan& p) {
+    const float k = 512.0f / p.wide;
+    p.w = uint32_t(std::lround(float(p.w) * k)), p.sw = uint32_t(std::lround(float(p.sw) * k)), p.wide = 512.0f;
+    g_narrow = p.w;
+}
+
 Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
     g_plan = picture::Next(period);
+    if (g_plan.wide > 512.0f && !Beside(f)) Narrow(g_plan);
+    else if (g_plan.w == g_narrow) g_narrow = 0;
     surface::Tick(*g_dev);
     LightSettings();
     mouse::Ask();
@@ -812,6 +825,7 @@ const Vulkan::ImageHandle& Picture() {
     static const Vulkan::ImageHandle none;
     return g_on ? g_picture : none;
 }
+bool Narrow(const Vulkan::Image& picture) { return g_narrow && picture.get_width() == g_narrow; }
 
 Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     if (!g_on) return {};

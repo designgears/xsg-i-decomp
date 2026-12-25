@@ -9,7 +9,7 @@ then the title.  Loading that save is refused with "Clear data: made after the e
 keeps it for Episode II.  Script: `.work/tools/late/ending.py`.  Pictures: `.work/shots/late/late_end2_*`.
 - **Fault, new engine only:** in the credits film there is a line the full height of the picture at the film's right edge (x 1118 of 1280:
   grey 206 where the film is black, 220 where its neighbours are 150), and a fainter one at its left (x 160: 80 against 17).  Other
-  films show the same column dark (3 against 30 to 60).  With `renderer.engine = old` neither line appears (same run, `late_endold_*`).  For the engine.
+  films show the same column dark (3 against 30 to 60).  With `renderer.engine = old` neither line appears (same run, `late_endold_*`).  Repaired on 2026-12-25 (`ENGINE.md`, How a picture comes about).
 - The player program's "the camera knows no room" in cf9998 ("TO BE CONTINUED") is a false alarm: there is no room there.
 
 **The defeat screen: works**, by keys and by the mouse (through the renderer's MOVE / CLICK hook; `.work/tools/late/defeat.py`, the Albedo

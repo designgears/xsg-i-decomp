@@ -34,6 +34,11 @@ written before and during the building; where they differ from the code, the cod
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
 
+A picture with nothing drawn beside the 4:3 frame (a film, a screen of plain sprites; a clear in black or a fade over the whole width does not count) is
+drawn as that frame alone and shown between the window's black bars (`Beside` in `eg_prim.cpp`, `Narrow` in `eg_scene.cpp`): beside it is only what an older
+picture left, and the filters laid that over the frame's edges as a line. A sprite that goes 1:1 with its image at half pixels and is sampled nearest (the
+films: -0.5 to 511.5) is moved to whole pixels before it is drawn, as the GS fills it; else its last half pixel at the right and bottom stayed empty.
+
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.
 

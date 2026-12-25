@@ -460,12 +460,28 @@ bool Fits(const Stage& st, const Buffer& b) {
     return b.img && b.img->get_width() == Width(st, b) && b.img->get_height() == Height(st, b) && b.img->get_format() == st.plan->format;
 }
 
+/* A screen of a picture another width in the GS's (eg_scene.cpp Narrow: one of the 4:3 frame alone) gets what both have, in its place,
+   and black beside it; stretched, the frame would be seen out of shape for as long as nothing is drawn over it */
+void Reframe(const Stage& st, const Vulkan::Image& to, const Vulkan::Image& from, float was) {
+    const auto wait = [&] { st.cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                            VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); };
+    const float both = std::min(was, st.wide), fx = float(from.get_width()) / was, tx = float(to.get_width()) / st.wide;
+    wait();
+    if (st.wide > was) st.cmd->clear_image(to, {}), wait();
+    st.cmd->blit_image(to, from, {int32_t(std::lround((st.wide - both) / 2.0f * tx)), 0, 0}, {int32_t(std::lround(both * tx)), int32_t(to.get_height()), 1},
+                       {int32_t(std::lround((was - both) / 2.0f * fx)), 0, 0}, {int32_t(std::lround(both * fx)), int32_t(from.get_height()), 1}, 0, 0);
+    wait();
+}
+
 /* It gets this phase's size, with what is in it (no pass is open) */
 void Ready(const Stage& st, Buffer& b) {
     b.off = Off(st, b);
     if (Fits(st, b)) return;
     auto img = picture::Take(Width(st, b), Height(st, b), st.plan->format);
-    if (b.img && !b.fresh) picture::Convert(*st.cmd, *img, *b.img, st.late && Screen(b), false);
+    // (a screen is of the window's shape, whatever its size: how wide it was in the GS's is told by that)
+    const float was = !b.img || !Screen(b) ? st.wide : st.wide * float(b.img->get_width()) * float(img->get_height()) / (float(b.img->get_height()) * float(img->get_width()));
+    if (b.img && !b.fresh && std::fabs(was - st.wide) > 8.0f) Reframe(st, *img, *b.img, was);
+    else if (b.img && !b.fresh) picture::Convert(*st.cmd, *img, *b.img, st.late && Screen(b), false);
     else b.fresh = true;
     picture::Give(std::move(b.img));
     b.img = std::move(img);
@@ -618,6 +634,26 @@ int32_t ShownBuffer(const Frame& f, size_t end) {
         if (b >= 0 && (g_buffers[size_t(b)].bp == 112 * 32 || g_buffers[size_t(b)].bp == 224 * 32)) last = b;
     }
     return last;
+}
+bool Beside(const Frame& f) {
+    for (const Item& t : f.items) {
+        if (t.kind == Item::kPart) {
+            if (Screen(g_buffers[size_t(BufferOf(f.parts[t.index].regs.Of(0).frame))])) return true;
+            continue;
+        }
+        const Prim& p = f.prims[t.index];
+        if (p.target < 0 || !Screen(g_buffers[size_t(p.target)])) continue;
+        if (p.copy) {
+            if (p.rect[2] < 0 || p.rect[2] + p.rect[4] > 512) return true;
+            continue;
+        }
+        // (over the whole width: a clear in black, or a fade, is what the window's bars do as well)
+        if (p.wide && !p.image && (Bits(p.s.prim, 4, 1) || (!Bits(p.s.prim, 6, 1) && f.prim_vertices[p.first].rgba & 0xffffff))) return true;
+        if (p.wide) continue;
+        for (uint32_t k = p.first; k < p.first + p.n; ++k)
+            if (f.prim_vertices[k].x < -0.5f || f.prim_vertices[k].x > 512.5f) return true;
+    }
+    return false;
 }
 void EndScene(Stage& st, const Frame& f, size_t end) {
     st.Leave();

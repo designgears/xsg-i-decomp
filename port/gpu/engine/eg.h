@@ -29,6 +29,8 @@ const std::vector<uint64_t>& Registers();
 bool ReadFifo(uint8_t* out, uint32_t qwords);
 /* The last step's picture (GENERAL layout), or null. */
 const Vulkan::ImageHandle& Picture();
+/* One of the 4:3 frame alone (a film: nothing was drawn beside it), to be shown between black bars; else it is as wide as the window */
+bool Narrow(const Vulkan::Image& picture);
 
 /* What is seen at a moment (eg_time.h), for [display] frame_rate's thread. */
 struct Seen {

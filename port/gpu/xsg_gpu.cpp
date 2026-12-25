@@ -706,7 +706,7 @@ struct Renderer {
         *src_h = *sh;
         if (const Vulkan::Image* own = eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
             *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = 448;
-            if (wide) *wide = xsgnative::WideW() > kNarrowW;
+            if (wide) *wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
             return own;
         }
         if (live && *live && so.image) {
@@ -1311,7 +1311,7 @@ struct Renderer {
             const Vulkan::ImageHandle own = menu ? Vulkan::ImageHandle() : eg::Show(next, mouse, &seen);
             if (own) {
                 a.kept.reset(), b.kept.reset();
-                a.x = a.y = 0, a.w = int(own->get_width()), a.h = int(own->get_height()), a.lines = 448, a.wide = xsgnative::WideW() > kNarrowW;
+                a.x = a.y = 0, a.w = int(own->get_width()), a.h = int(own->get_height()), a.lines = 448, a.wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
                 std::lock_guard<std::mutex> l(out.lock);
                 out.older = seen.older, out.newer = seen.newer, out.t = seen.t, out.faster = seen.faster;
             }

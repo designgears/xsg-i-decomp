@@ -14,8 +14,6 @@ As of 2026-12-25. Take a line out when it is done.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps. Not seen again in the field (cf9051, both cameras, 2026-12-25): where?
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.
-- The credits film (ev3581): a bright line the whole height of the picture at the film's right edge (x 1118 of 1280, grey 206 where the
-  film is black), a fainter one at its left; the classic renderer has neither (`spec/PLAY8.md` 0b).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
