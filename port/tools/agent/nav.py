@@ -291,10 +291,11 @@ def ladder(ctl, n, down=True, m=None):
         to = [mid[0], lo[1], mid[2]]
     for _ in range(2):
         go_to(ctl, to[0], to[2], y=to[1], tol=0.2, stop=lambda s: ladder_state(ctl) != 0, m=m)
-        for _ in range(30):   # the last step onto it
-            if ladder_state(ctl):
+        for k in range(30):   # the last step onto it; down, every other one at the ladder: the strip by its top takes
+            if ladder_state(ctl):   # hold as she pushes that way, and at its middle she stands still otherwise
                 break
-            walk_to(ctl, to[0], to[2], tol=0.05, max_steps=1, m=m)
+            tx, tz = (mid[0], mid[2]) if down and k % 2 else (to[0], to[2])
+            walk_to(ctl, tx, tz, tol=0.05, max_steps=1, m=m)
         if not ladder_state(ctl):
             return None
         held = ladder_state(ctl, LADDER_ID, "<b")

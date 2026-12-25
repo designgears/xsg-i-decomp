@@ -4,7 +4,13 @@
 
 Played in legs, each going on from the save the one before made (`.work/tools/ending/route_ending.py LEG`; saves, log and
 pictures in `.work/ending`; free walks with the explorer: `.work/tools/ending/legs.py`).  Events skipped, fights by the auto
-battle, `one_hit` from the hall on (written down per leg).
+battle, `one_hit` from the hall on (written down per leg).  The legs are now `tools/agent/route_end.py` (hand-in `end1`, on
+route.py's machinery, saves `.work/route/end_<leg>.xsgsave`; `python3 port/tools/agent/route_end.py` lists them), each played
+once more from those saves on 2026-12-25: all pass.  What had to change was the harness's: the Elsa's Captain is npc1 (the
+helmsman answered first before), cf2860's event 375 is its trigger 2 (`entered(1)`), films (on in the owner's settings) are
+skipped with TRIANGLE held and a film after a film is not the field, cf3040's ladder is taken hold of a moment after the
+walker gives up, and `nav.ladder` going down now pushes at the ladder from its top strip (from the far side she stood still
+on it).
 
 **The Song of Nephilim (points 373 to 389): plays through.**  Card save 9 in the Dock Colony port
 (cf1210) -> Matthews' "back to the Durandal?" Yes -> the Durandal's dock (cf1802) -> the Elsa (cf0521, bridge cf0511) -> the
@@ -60,9 +66,11 @@ then "The Proto Merkabah").
   what went wrong was the harness's: the walker presses CIRCLE when held up, which takes a pad's "Yes" (the lift rode twice);
   a shooter that counted by unit id broke too many segments; a save on a lift or in cf2830 loads with her at the lift's foot
   or inside a box that is back (the room keeps its boxes only while she is in it; only save-anywhere can make such a save),
-  so those rooms are played door to door in one leg.  Not played (optional, the time limit): cf2830's rest (the upper bridge,
-  its second barrel, the drop to the hidden room with box 14 and event 0, the sealed door, box 13's enemy, 8100), Segment
-  Address 12 (cf2790 y 20), cf2810; the Field Ring from cf2830's barrel was not looked for in the items.
+  so those rooms are played door to door in one leg.  Segment Address 12 (cf2790 y 20, leg `end_tw_sa12`, hand-in `end1`):
+  its door (event 1) is found (3212), then with Decoder 12 held (3232, from earlier in the game) decoded (3292), opens to
+  CIRCLE, and trigger 7 leads into cf2810, whose own door is sealed.  Not played (optional, the time limit): cf2830's rest
+  (the upper bridge, its second barrel, the drop to the hidden room with box 14 and event 0, the sealed door, box 13's enemy,
+  8100, Decoder 17), cf2810 past its entrance; the Field Ring from cf2830's barrel was not looked for in the items.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
   mesh's answer for a missing area; both keep what they have now.  The other callers of `UnduDataGetHeader` (camera, map, sound,
   fog, event lines, light, enemies, free camera) test the header or hand it to `UnduCheck`, which takes NULL.  Of the ~200 rooms
