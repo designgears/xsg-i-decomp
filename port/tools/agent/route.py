@@ -1,26 +1,47 @@
-"""The walkthrough as a script: each step is a small function, run in order.
+"""The walkthrough as a script, in legs: each step is a small function, a leg a few of them played in one run of the game.
 
-    python3 route.py [FIRST_STEP]
+    python3 route.py                    the legs, and what each one checks at its end
+    python3 route.py LEG [LEG ...]      play these legs, each from the save the leg before it left
+    python3 route.py --from LEG         that leg and the ones after it, until one fails
 
-Steps use the agent tools (autoplay, nav) and check what they expect (scene, map, flags);
-a step that fails stops the run with a screenshot, so a failure is a place to look for a bug
-in the port (or in the route).  Follows the GameFAQs walkthrough (Split_Infinity, #M001...).
+Every leg is a headless run of its own (wingame.py: the new engine, the modern interface).  It loads
+.work/route/<the leg before>.xsgsave (the first leg starts a New Game at the title), plays its steps with the pad, checks
+what each step expects (scene, map, flags) and at the end the leg's scene, flags and the Log's goal, that the game still
+runs, that the picture is not black and that its log has no errors; then it saves .work/route/<leg>.xsgsave for the next
+leg (save_anywhere, as a player can).  It ends within the 120 s a test may take (.work/test_seconds.txt): the game runs
+unthrottled and the story scripts' pauses are skipped, except in steps where their timing matters (SLOW).
+A step that fails stops the run with a picture: a place to look for a bug in the port (or in the route).
+Some legs are helped where pad play cannot do it in time: a cheat for the run (a leg's "cheats": the setting
+cheat.<name>, and its save is then marked as made with cheats) or a placement next to the line a story event waits at;
+the leg's comment says so, and port/docs/TODO.md lists them under "The story, played".
+.work/route/: the saves, route.log (what every leg did and saw), shots/ (<leg>.png at each end, fail_*.png).
+Follows the GameFAQs walkthrough (Split_Infinity, #M001...).
 """
+import math
 import os
+import re
+import shutil
+import struct
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autoplay  # noqa: E402
 import flags  # noqa: E402
 import nav  # noqa: E402
+from wingame import ROOT  # noqa: E402
 
-SHOTS = "/srv/projects/xsg-i-decomp/.work/agent/shots"
+ROUTE = os.path.join(ROOT, ".work", "route")
+SHOTS = os.path.join(ROUTE, "shots")
+SAVE, LOAD, NEWGAME = 3, 4, 8          # PmShared screens (pm_shared.h)
 c = None
 
 
 def say(*a):
-    print(time.strftime("%H:%M:%S"), *a, flush=True)
+    line = " ".join([time.strftime("%H:%M:%S")] + [str(x) for x in a])
+    print(line, flush=True)
+    with open(os.path.join(ROUTE, "route.log"), "a", encoding="utf-8") as f:
+        f.write(line + "\n")
 
 
 def state():
@@ -28,7 +49,7 @@ def state():
 
 
 def auto(frames=20000):
-    return autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)
+    return autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)   # (no pictures: each costs a moment)
 
 
 def expect(cond, what):
@@ -36,6 +57,22 @@ def expect(cond, what):
         p = os.path.join(SHOTS, f"fail_{int(time.time())}.png")
         c(op="shot", path=p)
         raise SystemExit(f"FAILED: {what}; state {state()}; {p}")
+
+
+def close_screens():
+    """A native screen the story opened on the way (the mail reader, when a mail arrives): back out of it as a player
+    would, with the interface's Back (the native screens take the UI's buttons, not the pad's).  True if one was open."""
+    g = c.g
+    if not g.pm_screen():
+        return False
+    say("  screen", g.pm_screen(), "open: back")
+    for _ in range(6):
+        g.ui("back")
+        g.step(0, n=20)
+        if not g.pm_screen():
+            break
+    expect(not g.pm_screen(), "the screen closed with Back")
+    return True
 
 
 def goto_trigger(k, scene_after=None, tries=6):
@@ -52,6 +89,8 @@ def goto_trigger(k, scene_after=None, tries=6):
         if (s2["scene"], s2["map"]) != here:
             break
         if s2.get("mode") == 2:
+            if close_screens():
+                continue
             if not autoplay.unstick(c):   # a mail screen (its text counts as a window) holds the controls
                 nav.unwedge(c)            # or she is wedged in the collision (logged)
     if scene_after:
@@ -61,15 +100,35 @@ def goto_trigger(k, scene_after=None, tries=6):
 
 # ---- Mission 1: KOS-MOS simulator ----------------------------------------------------
 
+def boot(g):
+    """The logos, then the title (with saves START goes on to them)."""
+    from hudview import Hud
+    g.hud = Hud(g)
+    for v, b in ((300, "START"), (900, "START")):
+        g.run_to(v)
+        g.step(b, n=4)
+    expect(g.until(lambda g: "title" in g.hud.read() or g.pm_screen(), limit=3000, n=10), "the title")
+    g.step(0, n=60)
+
+
+def onto(g, entry):
+    """The title's entry (0 New Game, 1 Continue) chosen."""
+    for _ in range(6):
+        t = g.hud.read().get("title")
+        if not t or t["sel"] == entry:
+            return
+        g.press("DOWN" if t["sel"] < entry else "UP", 2, 10)
+
+
 def title():
-    for _ in range(60):
-        st = c(op="idle", n=30)
-        if st["frame"] > 600:
-            break
-    c(op="press", buttons="START", hold=2, gap=120)
-    c(op="press", buttons="CIRCLE", hold=2, gap=60)   # New Game
-    c(op="idle", n=60)
-    c(op="press", buttons="CIRCLE", hold=2, gap=60)   # the new game's screen: Start has the focus, a plain new game
+    g = c.g
+    boot(g)
+    onto(g, 0)
+    g.press("CIRCLE", 3, 60)          # New Game
+    expect(g.until(lambda g: g.pm_screen() == NEWGAME, limit=600), "the New Game screen")
+    g.step(0, n=60)
+    g.ui("ok")                        # its Start has the focus: a plain new game (the native screens take the UI's buttons)
+    expect(g.until(lambda g: g.pm_screen() == 0, limit=600), "the New Game screen left")
     st = auto(8000)
     expect(st["scene"] == "cf0210", "the tutorial room after the opening")
 
@@ -109,9 +168,51 @@ def building():
 
 
 def outside():
-    # cf0250: the path to the drone hangar; event 1901 at unit 4 -> Drone SPX (cf9002) -> cf0251
-    # (played by hand so far; the save at cf0251's save point starts the next step)
-    pass
+    # cf0250: the path to the drone hangar; crossing KickEvent 0 (the line x -5.75..-4.25 at z -0.25, up at y 4) jumps to
+    # ev1901 (ST0250 KickEvent, flag 1020): Drone SPX (cf9002), then cf0251
+    nav.go_to(c, -5.0, -1.2, y=4.0, tol=0.4, stop=lambda s: s.get("mode") != 2 or s["scene"] != "cf0250")
+    agws_tutorial()
+    st = auto(40000)
+    expect(st.get("mode") != 0, "Drone SPX beaten (mode 0: game over)")
+    expect(state()["scene"] == "cf0251", "the hangar after Drone SPX")
+
+
+def agws_tutorial():
+    """Drone SPX teaches the A.G.W.S.: it waits for Shion to board one (her Menu, the 4th entry) and turns no page of its
+    own (battle pages, no text windows: CIRCLE turns them).  Then the A.G.W.S. and KOS-MOS attack until it falls."""
+    import battle
+    last, since, seen = None, 0, False
+    for _ in range(3000):
+        st = state()
+        seen = seen or st["mode"] == 5
+        if seen and st["mode"] != 5:
+            return
+        if not seen or [x for x in autoplay.windows(c) if x[3] in (0, 3, 4) and x[2] in (8, 0x11)]:
+            c(op="press", buttons="CIRCLE", hold=1, gap=4)
+            continue
+        try:
+            ms = battle.members(c)
+            me = battle.acting(c, ms)
+        except Exception:      # playerData not set up yet (the battle's opening)
+            me = None
+        unit = battle._u32(c, "pManUnit")
+        if not me or (unit == last and st["frame"] - since < 400):   # a turn under way: act again only if it stays
+            c(op="idle", n=10)
+            continue
+        last, since = unit, st["frame"]
+        c(op="idle", n=30)
+        for _ in range(4):
+            c(op="press", buttons="CIRCLE", hold=2, gap=20)     # the tutorial's pages
+        if me["chara"] == battle.SHION:                         # on foot: Menu, Board the A.G.W.S.
+            c(op="press", buttons="CROSS", hold=2, gap=30)
+            for b in ("DOWN", "DOWN", "DOWN", "CIRCLE"):
+                c(op="press", buttons=b, hold=2, gap=12)
+            for _ in range(4):
+                c(op="press", buttons="CIRCLE", hold=2, gap=20)
+        else:                                                   # the A.G.W.S. or KOS-MOS: near and far attacks
+            for b in ("SQUARE", "TRIANGLE"):
+                c(op="press", buttons=b, hold=2, gap=40)
+    expect(False, "Drone SPX beaten")
 
 
 LADDER_TOP = (4.25, 4.0, 0.85)    # cf0251: the ladder by the E stairs (y 4 <-> y 0)
@@ -121,6 +222,9 @@ LADDER_BOTTOM = (3.25, 0.0, 0.8)
 def down_the_ladder():
     # "before going thru the door make use of the ladder nearby - climb down and exit thru S door"
     expect(state()["scene"] == "cf0251", "the hangar after Drone SPX")
+    if state()["player"][1] > 5:   # by the save point: down the E stairs first (a waypoint missed at their head
+        for wx, wz in ((3.3, -5.4), (5.0, -4.4), (5.0, -0.8), (4.6, 0.3)):   # blocks the planner's way down)
+            nav.walk_to(c, wx, wz, tol=0.5, max_steps=60)
     st = nav.climb(c, LADDER_TOP, LADDER_BOTTOM, down=True)
     expect(st["player"][1] < 0.3, "at the foot of the ladder")
     goto_trigger(3, "cf0241")
@@ -172,26 +276,16 @@ def save_point():
     raise SystemExit("no save point in this room")
 
 
-MEMCARD = "/srv/projects/xsg-i-decomp/.work/agent/mc"
 # where pressing CIRCLE at the save point worked (furniture blocks the usual ring of spots)
 SAVE_SPOTS = {"MC_VOK05": [(0.0, 1.0)], "MC_VOK05B": [(0.0, 1.0)], "MC_VOK09B": [(-1.86, 0.58)],
               "MC_VOK09": [(-1.86, 0.58)]}
 
 
-def _card_mtime():
-    m = 0
-    for root, _, files in os.walk(MEMCARD):
-        for f in files:
-            m = max(m, os.path.getmtime(os.path.join(root, f)))
-    return m
-
-
 def save_game():
-    """Save at the room's save point: memory card slot 1, the first file (overwritten).
-    Done when the card's files change on disk (the save menu is no text window)."""
+    """Save at the room's save point, as a player does: CIRCLE at it, rest, then the save screen, a new save."""
     import math
+    g = c.g
     x, y, z = save_point()
-    before = _card_mtime()
     mesh = nav.floor_mesh(c)
     spots = []
     for r in (0.6, 0.9, 1.3, 1.8):
@@ -230,22 +324,19 @@ def save_game():
             c(op="press", buttons="CIRCLE", hold=2, gap=40)
             if autoplay.windows(c):
                 continue
-        c(op="idle", n=40)
-        c(op="press", buttons="CIRCLE", hold=2, gap=90)    # MEMORY CARD slot 1
-        c(op="press", buttons="CIRCLE", hold=2, gap=90)    # file No. 01
-        c(op="press", buttons="UP", hold=2, gap=20)        # "Is this okay?" defaults to No
-        c(op="press", buttons="CIRCLE", hold=2, gap=400)
-        saved = _card_mtime() > before
-        p = os.path.join(SHOTS, f"save_{int(time.time())}.png")
-        c(op="shot", path=p)
+        if not g.until(lambda g: g.pm_screen() == SAVE, limit=300):
+            continue
+        g.step(0, n=30)
+        code, _, msg = g.pm(901, 0, text=f"route {state()['scene']}")    # PM_SAVE_WRITE, a new save
         for _ in range(6):
-            c(op="press", buttons="CIRCLE", hold=2, gap=40)
-        for _ in range(4):
-            c(op="press", buttons="CROSS", hold=2, gap=40)
+            if not g.pm_screen():
+                break
+            g.ui("back")
+            g.step(0, n=20)
         autoplay.unstick(c)
-        if saved:
-            say("  saved", p)
-            return
+        expect(code == 0, f"the save point's save ({msg})")
+        say("  saved at the save point")
+        return
     raise SystemExit("could not save")
 
 
@@ -282,6 +373,65 @@ def boss_door():
 
 # ---- Mission 2: explore Woglinde (from Shion's room with the Maintenance Data) -----------
 
+def lab():
+    # "Back to work": out of the lab by its E door (trigger 1, ST0010 entered(0) -> cf0020); its KickEvent 0 just inside
+    # it (the line x 11.67) plays ev1074 first (flag 12).  Talking to the team is not needed.
+    goto_trigger(1)
+    expect(flags.get(c, 12), "ev1074 on the way out (flag 12)")
+    if scene_is("cf0010"):
+        goto_trigger(1)
+    expect(scene_is("cf0020"), "the corridor outside the lab")
+
+
+def corridor():
+    # "Through the ship": cf0020's far door (trigger 2, ST0020 entered(1)) plays ev1071 first (flag 13), then leads on
+    # to cf0030.  On the way, KickEvent 2 brings a mail (flag 7056) and KickEvent 1 shows the map.
+    goto_trigger(2)
+    expect(flags.get(c, 13), "ev1071 at the corridor's end (flag 13)")
+    if scene_is("cf0020"):
+        goto_trigger(2)
+    expect(scene_is("cf0030"), "the next corridor (cf0030)")
+
+
+def to_the_hall():
+    # cf0030: its KickEvent 0 (the line x -19, z 16.0..17.0, a step into the room from the door) plays ev1080 (flag 15);
+    # its E door (trigger 2, entered(1)) leads to the hall cf0040.
+    nav.go_to(c, -17.5, 16.5, y=0.0, tol=0.5, stop=lambda s: s.get("mode") != 2)
+    auto(8000)
+    expect(flags.get(c, 15), "ev1080 just inside cf0030 (flag 15)")
+    goto_trigger(2, "cf0040")
+
+
+def door(x, z, tx, tz):
+    """A door that opens with CIRCLE (an Mj pair): stand at (x, z), turn to it by pushing towards (tx, tz), CIRCLE."""
+    nav.go_to(c, x, z, tol=0.3)
+    nav.walk_to(c, tx, tz, tol=0.1, max_steps=2)
+    c(op="press", buttons="CIRCLE", hold=2, gap=40)
+
+
+def lieutenant():
+    # the hall cf0040: KickEvent 0 (the line z 84, just S of its N door) plays ev1110, the lieutenant (flags 18, 19)
+    nav.go_to(c, 9.0, 82.5, y=-1.0, tol=0.5, stop=lambda s: s.get("mode") != 2)
+    auto(8000)
+    expect(flags.get(c, 19), "ev1110, the lieutenant (flag 19)")
+
+
+def fetch_data():
+    # "I have to go back to my room to get the data": the infirmary's door (the hall's KickEvent 2) stays shut until
+    # Shion has the battle data (key item 10/8) from the terminal in her room (cf0050 npc20, Talk_npc1_1).
+    door(13.2, -15.0, 15.0, -15.0)    # her door, the hall's trigger 2
+    goto_trigger(2, "cf0050")
+    # its desk (npc20 at (-1.94, -3.1)) from in front of the chair: CIRCLE facing it; the scene puts Shion at
+    # (-1.33, -2.54) and hands over the data (no text window, only the item's)
+    door(-1.3, -2.2, -1.94, -3.1)
+    auto(8000)
+    p = state()["player"]
+    expect(abs(p[0] + 1.33) < 0.3 and abs(p[2] + 2.54) < 0.3, "the data taken at Shion's desk")
+    for wx, wz in ((-0.3, -2.2), (-0.5, 0.0)):   # round the chair: the planner's line to the door (-4.21, 0) runs
+        nav.walk_to(c, wx, wz, tol=0.3, max_steps=40)   # between it and the desk, where she wedges
+    goto_trigger(1, "cf0040")   # on the way (KickEvent 1, x -1) a mail arrives now that she has the data
+
+
 def scene_is(sc):
     return state()["scene"] == sc
 
@@ -299,19 +449,40 @@ def infirmary():
     # cf0050 -> cf0040 -> W door (trigger 3): ev1130, the Realian infirmary (flag 20)
     if scene_is("cf0050"):
         goto_trigger(1, "cf0040")
-    goto_trigger(3, "cf0060")
-    # "speak to all six Realians": the scene (ev1140) comes after the last one
-    acts = [a for a in nav.script_actors(c) if a["talk"] and abs(a["x"]) < 90]
-    seen = []
-    for a in acts:
-        nav.interact(c, a["x"], a["z"], y=a["y"])
-        seen.append(bool(autoplay.windows(c)))
+    door(-14.6, 19.0, -18.35, 19.0)   # the hall's W door (its leaves at x -16.8..-17.6); entered(2) plays ev1130 (flag 20) first
+    goto_trigger(3)
+    expect(flags.get(c, 20), "ev1130 at the infirmary's door (flag 20)")
+    if scene_is("cf0040"):
+        goto_trigger(3)
+    expect(scene_is("cf0060"), "the infirmary")
+
+
+def realians():
+    # the six Realians (ST0060 npc5, 6, 7, 8, 10, 11 = the script actors 5 to 10 in that order): the first talk with
+    # each counts rea_talk up, the sixth sets flag 21.  A talk that opened no window is tried again from another side.
+    for a in [a for a in nav.script_actors(c) if 5 <= a["i"] <= 10]:
+        for side in ((0, 0), (0.7, 0), (-0.7, 0), (0, 0.7), (0, -0.7)):
+            if side != (0, 0):
+                nav.go_to(c, a["x"] + side[0], a["z"] + side[1], tol=0.3)
+            nav.interact(c, a["x"], a["z"], y=a["y"])
+            talked = bool(autoplay.windows(c)) or state().get("mode") != 2
+            auto(8000)
+            if talked or flags.get(c, 21):
+                break
+    # then the room's lines (KickEvent 2 to 5: z -4.64, -10.67, 1.8 and x 0) play ev1140 (flag 21) when next crossed
+    for wx, wz in ((1.5, -3.5), (-1.5, -6.0), (1.5, -3.5)):
+        if flags.get(c, 21):
+            break
+        nav.go_to(c, wx, wz, tol=0.4, stop=lambda s: s.get("mode") != 2)
         auto(8000)
-    say("  talked", sum(seen), "of", len(acts))
+    expect(flags.get(c, 21), "all six Realians talked to (flag 21)")
 
 
 def drill():
     import drill as dr
+    if scene_is("cf0060"):
+        goto_trigger(1)   # N: on the way out (KickEvent 0, z -12.13) ev1141 (flag 22) first
+        expect(flags.get(c, 22), "ev1141 on the way out of the infirmary (flag 22)")
     if not scene_is("cf0140"):
         goto_trigger(1, "cf0140")   # N: D2
     nav.interact(c, -4.8, -9.7, y=0.0)   # Holgar: [Maybe I should give it a try], [I got it already] (defaults)
@@ -433,27 +604,6 @@ def catnap():
     expect(state()["scene"].startswith("cf03") or state()["scene"].startswith("cf04"), "Mission 3")
 
 
-def load_game():
-    """Title -> Continue -> slot 1, file 01 (route.save_game's file)."""
-    fresh = state()["scene"] == "-"
-    if fresh:   # a new process: the title after the logos
-        for _ in range(60):
-            if c(op="idle", n=30)["frame"] > 700:
-                break
-        c(op="press", buttons="START", hold=2, gap=120)
-        c(op="press", buttons="DOWN", hold=2, gap=20)        # Continue
-    else:       # after a game over (mode 0; the scene name stays): its screens lead to the
-        for _ in range(40):   # title with Continue already chosen
-            if state()["mode"] == 0:
-                break
-            c(op="press", buttons="CIRCLE", hold=2, gap=20)
-        c(op="idle", n=300)
-    for _ in range(5):
-        c(op="press", buttons="CIRCLE", hold=2, gap=120)
-    st = auto(3000)
-    expect(st["mode"] == 2, "the saved game loaded")
-
-
 def mission3_start():
     # "engage the battle with first enemy you see. Do whatever and Shion auto-moves to D5"
     nav.fight_nearest(c)
@@ -565,9 +715,16 @@ def lure_the_gnosis():
     auto(8000)
     c(op="idle", n=120)
     auto(6000)   # the walk-off cutscene ends with a line of Shion's
-    save_game()
     near = [e for e in sneak.senses(c) if abs(e["z"] + 27) < 2 and abs(e["x"]) < 2]
     expect(not near, "the junction Gnosis gone")
+    # the line again (KickEvent 2 with g4serch 2: "Looks like I managed to get past them"): flag 3009 opens D5's door to
+    # D4, flag 40 and ev1320.  g4serch is the script's own, gone with a save: this has to follow in the same run.
+    for wz in (-20.3, -22.3, -20.3):
+        if flags.get(c, 3009):
+            break
+        nav.walk_to(c, 14.0, wz, tol=0.25, max_steps=40, stop=lambda s: s.get("mode") != 2 or bool(autoplay.windows(c)))
+        auto(8000)
+    expect(flags.get(c, 3009) and flags.get(c, 40), "past the Gnosis: D4 open (flags 3009, 40)")
 
 
 def d4_crane():
@@ -581,6 +738,7 @@ def d4_crane():
             sneak.sneak_to(c, wx, wz, y=0.0, tol=0.5)
             if autoplay.windows(c):
                 auto(3000)
+        door(-15.6, -27.0, -19.19, -27.0)   # D5's W door to D4 (CIRCLE facing it)
         goto_trigger(1, "cf0381")
     nav.go_to(c, 6.0, -29.5, y=0.0, tol=0.3)
     nav.climb(c, (3.99, 2.0, -30.6), (4.64, 0.0, -30.6), down=False)
@@ -603,6 +761,16 @@ def vaporizer():
     # (-35, -22) (sight 1.5, hearing 3): along the S wall.  doorA is a Mj door (unit 9 at
     # (-34.3, -31.5)): CIRCLE facing its unit point.
     import struct
+    if state()["player"][1] > 1.0:   # still on the crane's catwalk: down its ladder first
+        nav.climb(c, (3.99, 2.0, -30.6), (4.64, 0.0, -30.6), down=True)
+    # the survivor in D4 (ST0381 npc2 at (-20.5, -13.5), TalkNPC2) tells of the hangar: flag 3001 = 1, without which the
+    # man in the hangar only says "You're still wandering around here?!"
+    for side in ((0.9, -0.9), (0.9, 0.0), (0.0, -0.9)):
+        if flags.get(c, 3001, 2):
+            break
+        door(-20.5 + side[0], -13.5 + side[1], -20.5, -13.5)
+        auto(4000)
+    expect(flags.get(c, 3001, 2) == 1, "the D4 survivor's word of the hangar (flag 3001 = 1)")
     m = nav.learn_map(c)
     # N of the green crate at (-29.9, -22.8): its S side traps the player at (-26.4, -28)
     for wx, wz in ((-14.0, -24.0), (-23.0, -24.5), (-24.0, -23.9), (-27.4, -23.9), (-29.7, -24.4),
@@ -615,8 +783,14 @@ def vaporizer():
                 stop=lambda s: s["scene"] != "cf0381")
     auto(4000)
     expect(scene_is("cf0390"), "in the AGWS hangar")
-    # the man by the desk (npc1, the E one): the plug-in, then his shop
-    nav.interact(c, 7.5, 12.3, y=0.0)
+    # the man by the desk (npc1, the E one): the plug-in, then his shop.  Talked to from his W side, turned to him (from
+    # where interact stops she faces the desk)
+    import math
+    man = min(nav.script_actors(c), key=lambda a: math.hypot(a["x"] - 7.5, a["z"] - 12.3))
+    for side in ((-0.9, 0.0), (0.0, -0.9), (0.0, 0.9)):
+        door(man["x"] + side[0], man["z"] + side[1], man["x"], man["z"])
+        if autoplay.windows(c):
+            break
     for _ in range(80):
         if not autoplay.windows(c):
             break
@@ -659,21 +833,6 @@ def fences():
     c(op="idle", n=200)
     left = [e for e in sneak.senses(c) if e["x"] < -30 and -30 < e["z"] < -18]
     expect(not left, "both fence Gnosis gone")
-
-
-def cc_to_d4():
-    # from the Command Center save: W along the corridor (W of the S nook's Gnosis at
-    # (12.4, -29.2), sight 4) into D4
-    if state()["player"][2] < -20.2:
-        nav.walk_to(c, 14.0, -21.3, tol=0.25, max_steps=40)
-        nav.face(c, 14.0, -19.0)
-        c(op="press", buttons="CIRCLE", hold=2, gap=30)
-        nav.walk_to(c, 14.0, -17.8, tol=0.3, max_steps=40)
-    m = nav.learn_map(c)
-    for wx, wz in ((8.0, -17.6), (4.0, -20.0), (4.0, -24.0), (2.0, -26.5), (0.0, -27.5), (-6.0, -27.5)):
-        st = nav.walk_to(c, wx, wz, tol=0.4, max_steps=200, speed=0.55, m=m, stop=lambda s: s.get("mode") != 2)
-        expect(st["mode"] == 2, "past the S nook's Gnosis")
-    goto_trigger(1, "cf0381")
 
 
 def to_the_soldier():
@@ -744,6 +903,94 @@ def tag():
     auto(20000)
 
 
+def tag_helped():
+    """tag() with cheat.no_encounters on: the chasers' touch starts no fight, so straight up the ramp past them (KickEvent 7
+    at z 13 switches their search off) to the crewman with the decoder (KickEvent 13 at z 15)."""
+    import math
+    m = nav.learn_map(c)
+    for _ in range(200):   # the line at z 1 on the ramp lets the chasers out (flag 3061)
+        st = nav.walk_to(c, -14.0, 3.0, tol=0.4, max_steps=1, speed=0.6, m=m)
+        if autoplay.windows(c) or st["mode"] != 2 or st["player"][2] > 1.2:
+            break
+    auto(6000)
+    for wz in (8.0, 13.5, 15.5):
+        st = nav.walk_to(c, -14.0, wz, tol=0.5, max_steps=200, m=m, stop=lambda s: s.get("mode") != 2 or bool(autoplay.windows(c)))
+        expect(st["mode"] == 2, "no fight up the ramp (cheat.no_encounters)")
+        if autoplay.windows(c):
+            break
+    auto(20000)
+    p = state()["player"]
+    a = min((a for a in nav.script_actors(c) if abs(a["x"]) < 90),
+            key=lambda a: math.hypot(a["x"] - p[0], a["z"] - p[2]))   # the crewman
+    nav.interact(c, a["x"], a["z"], y=a["y"])
+    auto(20000)
+
+
+def d4_exit():
+    # D4's N door up top (trigger 4, ST0381 entered(3)): ev1330 (flag 41), on towards the ship's far side
+    goto_trigger(4)
+    expect(flags.get(c, 41), "ev1330 at D4's N door (flag 41)")
+    auto(20000)
+
+
+def virgil():
+    # D3's (cf0351) trigger 4 while flag 36 is unset: ev1280 (flags 36 and 3018; until 3018 Virgil sends Shion back
+    # at the line to the south), ev1310, the fight that follows (one-hit kills: lost every time without), and the
+    # events after it, which set the flags up to 49 and leave her in cf0324
+    goto_trigger(4)
+    expect(flags.get(c, 36) and flags.get(c, 3018), "ev1280 (flags 36 and 3018)")
+
+
+def way_off():
+    # cf0324's trigger 4 (ST0324 entered(3)): ev1390 (flag 50), the way off the ship
+    goto_trigger(4)
+    expect(flags.get(c, 50), "ev1390 (flag 50)")
+    auto(40000)
+
+
+# ---- The Elsa ----------------------------------------------------------------------
+
+def elsa_start():
+    # the Woglinde's end save goes on with the next part, the Elsa: its events (ev1410 to ev1440, the Elsa picks up
+    # Shion's pod), the eye-catch (ev1990), then the story's save screen again
+    auto(40000)
+    expect(c.g.until(lambda g: g.pm_screen() == 3, limit=1500), "the part's end: the story's save screen")
+
+
+# ---- The Pleroma: Ziggy and MOMO ------------------------------------------------------
+
+def pleroma_start():
+    # the Elsa's end save goes on with Ziggy's part: its events, until the field
+    auto(40000)
+    say("  at", state(), "point", point())
+
+
+def into_facility():
+    # cf0810's kick 0 (the line at x 4, z -16..-14, on the way to trigger 1): ev2021 (flag 104)
+    nav.go_to(c, 6.0, -15.0, tol=0.4, stop=lambda s: s.get("mode") != 2)
+    auto(4000)
+    say("  at", state(), "point", point())
+    expect(flags.get(c, 104), "ev2021 (flag 104)")
+
+
+def to_the_cells():
+    # cf0820's trigger 2 to cf0830, its trigger 2 to the cell block, cf0840
+    goto_trigger(2, "cf0830")
+    goto_trigger(2, "cf0840")
+
+
+def first_cell():
+    # cf0840's kick 1 (the line at x 1.25, z -6..-4, on the walkway at y 5): ev2040 (flag 105).  Helped: Ziggy is put
+    # on the walkway beside it (the way down is a ladder the pad play does not climb), then walks across
+    from winctl import place
+    place(c.g, -0.5, 5.0, -5.0, math.pi / 2)
+    c.g.step(0, n=10)
+    nav.go_to(c, 2.5, -5.0, y=5.0, tol=0.4, stop=lambda s: s.get("mode") != 2)
+    auto(4000)
+    say("  at", state(), "point", point(), {f: flags.get(c, f) for f in (105, 106, 107)})
+    expect(flags.get(c, 105), "ev2040 (flag 105)")
+
+
 def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
     """Fight the field enemies next door, then rest and save at home's save point; until every
     party member has the level.  Mission 3: Shion's room <-> D1."""
@@ -782,27 +1029,209 @@ def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
         save_game()
 
 
-SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences, cc_to_d4, to_the_soldier, tag}   # steps where script timing matters (no skip_events)
+SLOW = {hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, fences, to_the_soldier, tag}   # steps where script timing matters (no skip_events)
 
-STEPS = [title, tutorial, ruins, building, outside, down_the_ladder, vehicle, up_the_ladder, mission_key,
-         save_before_boss, boss_door, infirmary, drill, to_d5, bridge, package, catnap, mission3_start, hide_from_gnosis, past_the_bozo, command_center, lure_the_gnosis, d4_crane, vaporizer, cc_to_d4, fences, to_the_soldier, tag]
+# ---- legs: one run of the game each --------------------------------------------------
+
+# name, steps, what is checked at its end: the scene, flags {bit: value}, the Log's goal (its title)
+LEGS = [
+    ("simulator", [title, tutorial], {"scene": "cf0230", "flags": {5: 1}, "goal": "The combat test"}),
+    ("ruins", [ruins, building], {"scene": "cf0250", "goal": "The combat test"}),
+    ("drone_spx", [outside], {"scene": "cf0251", "flags": {1020: 1}, "goal": "The combat test"}),
+    ("hangar", [down_the_ladder, vehicle, up_the_ladder, mission_key],
+     {"scene": "cf0241", "flags": {1020: 1, 1001: 1, 1003: 1, 1004: 1}, "goal": "The combat test"}),
+    ("drone_gx", [save_before_boss, boss_door], {"scene": "cf0010", "flags": {1002: 1}, "goal": "Back to work"}),
+    ("lab", [lab], {"scene": "cf0020", "flags": {12: 1}, "goal": "Through the ship"}),
+    ("corridor", [corridor], {"scene": "cf0030", "flags": {13: 1}, "goal": "Through the ship"}),
+    ("hall", [to_the_hall], {"scene": "cf0040", "flags": {15: 1}}),
+    ("lieutenant", [lieutenant], {"scene": "cf0040", "flags": {18: 1, 19: 1}, "goal": "The lieutenant's Realians"}),
+    ("data", [fetch_data], {"scene": "cf0040", "goal": "The lieutenant's Realians"}),
+    ("infirmary", [infirmary], {"scene": "cf0060", "flags": {20: 1}, "goal": "The lieutenant's Realians"}),
+    ("realians", [realians], {"scene": "cf0060", "flags": {21: 1}, "goal": "The lieutenant's Realians"}),
+    ("drill", [drill, to_d5], {"scene": "cf0120", "flags": {22: 1}, "goal": "Report to the bridge"}),   # (no saving in the drill's rooms)
+    ("bridge", [bridge], {"scene": "cf0120", "flags": {23: 1}, "goal": "The rest of the day off"}),
+    ("package", [package], {"scene": "cf0130", "flags": {7009: 1}, "goal": "The rest of the day off"}),
+    ("catnap", [catnap], {"flags": {24: 1, 25: 1}}),
+    ("attack", [mission3_start], {"scene": "cf0411", "goal": "Escape the Gnosis"}),
+    ("hide", [hide_from_gnosis], {}),
+    ("command_center", [past_the_bozo, command_center], {}),   # one run: loaded, the room puts the bozo back at its post
+    ("lure", [lure_the_gnosis], {"flags": {3009: 1, 40: 1}}),
+    # helped from here on: Shion alone cannot end a fight with the Gnosis, and the sneaking past them below was written
+    # on the old machine and gets her caught here; with cheat.no_encounters a touch starts no fight
+    ("crane", [d4_crane], {"flags": {3004: 1}, "cheats": ["no_encounters"]}),
+    ("vaporizer", [vaporizer], {"scene": "cf0381", "cheats": ["no_encounters"]}),
+    ("fences", [fences], {"cheats": ["no_encounters"]}),
+    ("soldier", [to_the_soldier, tag_helped], {"cheats": ["no_encounters"]}),
+    ("d4_exit", [d4_exit], {"flags": {41: 1}, "cheats": ["no_encounters"]}),
+    ("virgil", [virgil], {"scene": "cf0324", "flags": {36: 1, 3018: 1, 49: 1}, "goal": "Find a way off", "cheats": ["no_encounters", "one_hit"]}),
+    ("way_off", [way_off], {"flags": {50: 1}, "cheats": ["no_encounters", "one_hit"]}),
+    ("elsa", [elsa_start], {"flags": {100: 1}}),
+    ("pleroma", [pleroma_start], {"scene": "cf0810", "goal": "Into the facility"}),
+    ("facility", [into_facility], {"flags": {104: 1}, "cheats": ["no_encounters"]}),
+    ("cells", [to_the_cells], {"scene": "cf0840", "goal": "The 100-Series Realian", "cheats": ["no_encounters"]}),
+    ("first_cell", [first_cell], {"flags": {105: 1}, "cheats": ["no_encounters"]}),
+]
+
+
+def point():
+    """The story's point, as the Log counts it (pm_log.c log_point): the menus' (menu_1.c MenuScenarioNoGet, the last of its
+    flags set), but flag 51, set at the start of the attack on the Woglinde, does not count."""
+    for no, hi, lo in ((500, 500, 500), (400, 400, 399), (399, 399, 300), (197, 197, 100), (56, 56, 1)):
+        for k, bit in enumerate(range(hi, lo - 1, -1)):
+            if flags.get(c, bit) and bit != 51:
+                return no - k
+    return no - k
+
+
+def log_goal(g):
+    """The Log's goal over the field (pm_log.h PmLogHud.title), "" with none."""
+    b = g.u32("xsg_pm_shared") + g.u32("xsg_pm_loghud")
+    return g.peek(b + 16, 48).split(b"\0")[0].decode(errors="replace")
+
+
+def log_faults(g, seen):
+    """New lines of the game's log that look like errors (playthrough.py's patterns)."""
+    from playthrough import BAD_LOG, GOOD_LOG
+    try:
+        lines = open(g.log, errors="replace").read().splitlines()
+    except OSError:
+        return []
+    new, seen[0] = lines[seen[0]:], len(lines)
+    return [l.strip()[:200] for l in new if BAD_LOG.search(l) and not GOOD_LOG.search(l)]
+
+
+def black(path):
+    from PIL import Image, ImageStat
+    return max(ImageStat.Stat(Image.open(path).convert("L")).extrema[0][1:]) < 16
+
+
+def start_leg(i):
+    """The run of leg i, at the end of the leg before (its save loaded) or at the title."""
+    from wingame import RUNS, WinGame
+    name = LEGS[i][0]
+    run = "route_" + name
+    saves = os.path.join(RUNS, run, "saves")
+    shutil.rmtree(saves, ignore_errors=True)
+    os.makedirs(saves)
+    src = None
+    if i:
+        src = os.path.join(ROUTE, LEGS[i - 1][0] + ".xsgsave")
+        if not os.path.exists(src):
+            raise SystemExit(f"no {src}: play the leg {LEGS[i - 1][0]} first")
+        shutil.copy(src, saves)
+    cheats = {k: "1" for k in LEGS[i][2].get("cheats", ())}   # help where a script cannot play it (written down in the leg)
+    g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
+                      game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1"},
+                      debug={"fast_until": "99999999"}, **({"cheat": cheats} if cheats else {}))
+    if src:
+        from playthrough import file_id
+        boot(g)
+        onto(g, 1)
+        if not g.pm_screen():
+            g.press("CIRCLE", 3, 60)
+        expect_g(g, g.until(lambda g: g.pm_screen() == LOAD, limit=900), "the load screen")
+        g.step(0, n=30)
+        title = g.scene
+        code, _, msg = g.pm(903, file_id(os.path.basename(src)), 1)    # PM_SAVE_LOAD, where it was made
+        expect_g(g, code == 0, f"{src} loaded ({msg})")
+        import walkall
+        # (a save from the story's save screen at a part's end starts the next part's events instead)
+        expect_g(g, g.until(lambda g: walkall.free(g) or g.scene != title and g.scene.startswith("ev") and not g.pm_screen(),
+                            limit=3000), "the field after loading")
+    return g
+
+
+def expect_g(g, cond, what):
+    global c
+    if c is None:
+        import winctl
+        c = winctl.Ctl(g)
+    expect(cond, what)
+
+
+def end_leg(g, i, seen):
+    """The leg's checks, then its save for the next one."""
+    import walkall
+    name, _, want = LEGS[i]
+    for _ in range(3):   # a text the story put up on arrival (a ship broadcast, a line of Shion's): read on, as a player would
+        if g.pm_screen() == 3 or g.until(walkall.free, limit=400):   # (or the story's own save screen, at a part's end)
+            break
+        auto(4000)
+    shot = g.shot(os.path.join(SHOTS, name + ".png"))
+    st, goal = state(), log_goal(g)
+    say("  end", name, st["scene"], st["map"], "point", point(), "goal", repr(goal), shot)
+    expect(g.proc.poll() is None, "the game still runs")
+    expect(not black(shot), "a picture, not black")
+    if "scene" in want:
+        expect(st["scene"] == want["scene"], f"in {want['scene']}")
+    for bit, v in want.get("flags", {}).items():
+        expect(flags.get(c, bit) == v, f"flag {bit} = {v}")
+    if "goal" in want:
+        expect(goal == want["goal"], f"the Log's goal {want['goal']!r}")
+    for line in log_faults(g, seen):
+        say("  LOG", line)
+    if g.pm_screen() != 3:   # the story's save screen at a part's end takes the save itself
+        expect(walkall.free(g), "the field is the player's, to save")
+        for _ in range(3):                                  # the menu: it runs the commands (a press just after a
+            g.press("TRIANGLE", 3, 20)                      # screen closed can go unseen)
+            if g.until(lambda g: g.pm_screen() == 1, limit=120):
+                break
+        expect(g.pm_screen() == 1, "the menu open")
+    g.step(0, n=20)
+    code, _, msg = g.pm(901, 0, text="route " + name)     # PM_SAVE_WRITE, a new save (save_anywhere)
+    expect(code == 0, f"the leg's save (code {code}: {msg})")
+    for _ in range(6):
+        if not g.pm_screen():
+            break
+        g.ui("back")
+        g.step(0, n=20)
+    d = os.path.join(g.dir, "saves")
+    new = max((f for f in os.listdir(d) if f.endswith(".xsgsave")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
+    shutil.copy(os.path.join(d, new), os.path.join(ROUTE, name + ".xsgsave"))
+    say("  saved", os.path.join(ROUTE, name + ".xsgsave"))
+
+
+def play_leg(i):
+    global c
+    import winctl
+    t0 = time.time()
+    name, steps, _ = LEGS[i]
+    say("leg", name)
+    c = None
+    g = start_leg(i)
+    with g:
+        c = winctl.Ctl(g)
+        seen = [0]
+        for f in steps:
+            autoplay.skip_events(c, f not in SLOW)
+            say("step", f.__name__)
+            f()
+            say("  ok", state(), "point", point(), "goal", repr(log_goal(g)))
+            for line in log_faults(g, seen):
+                say("  LOG", line)
+        end_leg(g, i, seen)
+    say("  leg", name, f"done in {time.time() - t0:.0f} s")
 
 
 def main():
-    global c
-    c = autoplay.Ctl()
-    first = sys.argv[1] if len(sys.argv) > 1 else STEPS[0].__name__
-    names = [f.__name__ for f in STEPS]
-    if "--load" in sys.argv:   # a fresh game process (the title after a game over is unreliable)
-        import subprocess
-        subprocess.run(["/srv/projects/xsg-i-decomp/.work/tools/restart_game.sh"])
-        c = autoplay.Ctl()
-    pre = [load_game] if "--load" in sys.argv else []
-    for f in pre + STEPS[names.index(first):]:
-        autoplay.skip_events(c, f not in SLOW)
-        say("step", f.__name__)
-        f()
-        say("  ok", state())
+    os.makedirs(SHOTS, exist_ok=True)
+    names = [n for n, _, _ in LEGS]
+    args = sys.argv[1:]
+    if not args:
+        for n, steps, want in LEGS:
+            print(f"{n:16} {' '.join(f.__name__ for f in steps):60} {want}")
+        return
+    if args[0] == "--from":
+        todo = names[names.index(args[1]):]
+    else:
+        todo = args
+    if len(todo) == 1:
+        play_leg(names.index(todo[0]))
+        return
+    import subprocess
+    for n in todo:   # a process each: each leg has its own 120 s (wingame._end_in_time counts from a script's first game)
+        if subprocess.run([sys.executable, os.path.abspath(__file__), n]).returncode:
+            raise SystemExit(f"the leg {n} failed")
 
 
 if __name__ == "__main__":

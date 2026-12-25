@@ -5,6 +5,7 @@
  * opening it reads nothing from the disc and closing it has nothing to restore.  The one exception
  * is a new party leader, whose field model has to be loaded (leave()).
  */
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -53,6 +54,7 @@ _Static_assert(sizeof(PmShared) <= XSG_GPU_PM - sizeof(GpuPic), "the shared bloc
 PmShared *xsg_pm_shared; /* also read by the test controller (port/tools/agent/wingame.py pm()) */
 #define sh xsg_pm_shared
 const int xsg_pm_pages = PM_PAGE_COUNT; /* ... which finds its commands by it */
+const int xsg_pm_loghud = (int)offsetof(PmShared, loghud); /* ... and the goal over the field (route.py) */
 static int open_screen; /* PM_SCREEN_* while pm_run is in its loop */
 static int close_asked;
 static int load_done; /* PM_SAVE_LOAD put a save in place: the title starts it */

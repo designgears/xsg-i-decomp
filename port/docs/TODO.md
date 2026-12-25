@@ -126,12 +126,33 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
   some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 
+- After loading a save from the title, the title's picture stays over the field for some 80 vblanks before the room shows (seen with
+  every save of `.work/route/`, e.g. `route.py ruins` loading `simulator.xsgsave`; `.work/shots/log/load_0.png`, `load_2.png`).
+- New engine, widescreen: in some rooms the sides beyond 4:3 are a flat colour, not the room: cyan in cf0351 (load `.work/route/d4_exit.xsgsave`;
+  `.work/route/shots/fail_1798201294.png`), grey in the A.G.W.S. hangar cf0390 (the `vaporizer` leg; `fail_1798201091.png`), teal in the
+  Command Center while Shion speaks (the `lure` leg; `fail_1798200694.png`).
+
+## The story, played (`tools/agent/route.py`)
+
+`python3 port/tools/agent/route.py --from simulator` plays it leg by leg on Linux, headless, new engine, modern interface; every leg is under
+120 s and leaves its save in `.work/route/`. Played and checked (scene, flags, the Log's goal, no crash, no black picture, no errors in the log)
+from the New Game screen through the simulator, Mission 2 and 3 on the Woglinde, the Elsa's rescue ("Rescue, Elsa", the story's own save
+screens at both parts' ends) and the Pleroma to the master key (point 106, leg `first_cell`, cf0840).
+Not really played, helped:
+- From the leg `crane` (D4, Mission 3) on: `cheat.no_encounters`, because a Gnosis that caught Shion started a fight she cannot end; the
+  chase in the A.G.W.S. hangar is walked with it (`tag_helped`), not dodged.
+- `virgil` (cf0351, ev1280, ev1310's fight) and `way_off` (ev1390's fight, cf9005): `cheat.one_hit`; the party of level 4 to 5 lost them every time.
+- The Pleroma: `no_encounters` for the guards; in `first_cell` Ziggy is put on the walkway beside the line of ev2040, as the way down is a ladder.
+Next: the master key, which a crate on cf0840's crane holds (k6 with box 54, `ST0840` KickEvent 0 asks to turn the crane); then
+ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
+
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
 - ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint. Fights at 21:9: an ether cast from the menu, a story boss or summon.
-- The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the room scripts, not in play.
+- The Log (`spec/log.md`): the goals after the master key on the Pleroma (point 106), seen only in a few saves; their words checked against
+  the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
@@ -156,7 +177,7 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - The Log: Hammer's trades and flag 8108 are not in the room scripts (`spec/log.md`); the new errands (Tom's doll, the Professor's junk, robot parts) seen in the Log on a save with their flags set by hand, not played.
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); a Segment Address is marked on the room that holds its prize, not on its door; people worth talking to are not marked (the scripts do not say which talk is new); most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
-- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` presses Start on the new screen but was not run (its agent daemon is the old Linux one); the fights of its section 7 were read, not played with a strong party; only the enemy
+- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` starts a plain new game through the new screen; a New Game+ through it was not played; the fights of its section 7 were read, not played with a strong party; only the enemy
   database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not
