@@ -738,13 +738,19 @@ bool BeginPrims(Stage& st, const Frame& f) {
             }
         }
         if (p.wide && !p.image) {               // over the whole width: over ours as well
+            /* (to our edges at least: a clear that ends at 511 or 447 left our last column or row, beside 4:3 where the room has
+               nothing, with what an older picture had there, and ev2042's alarm added up to full red on it.  At 4:3 as the GS has it) */
             const float off = (st.wide - 512.0f) / 2.0f;
+            const bool edges = st.wide > 512.0f;
             for (uint32_t i = 0; i < p.n; i += 6) {
                 PrimVertex* const v = &g_v[p.first + i];
                 const float ds = (v[1].s - v[0].s) / (v[1].x - v[0].x);
                 for (int k = 0; k < 6; ++k) {
-                    const float by = v[k].x < 256.0f ? -off : off;
+                    const float x = !edges ? v[k].x : v[k].x < 256.0f ? std::min(v[k].x, 0.0f) : std::max(v[k].x, 512.0f);
+                    const float by = x - v[k].x + (v[k].x < 256.0f ? -off : off);
                     v[k].x += by, v[k].s += by * ds;
+                    if (edges && p.source < 0 && v[k].y >= 447.0f && v[k].y < 448.0f) v[k].y = 448.0f;
+                    if (edges && p.source < 0 && v[k].y > 0.0f && v[k].y <= 1.0f) v[k].y = 0.0f;
                 }
             }
         }
