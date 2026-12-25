@@ -447,6 +447,11 @@ xsg-gpu lays those out anew. The pictures between their words (the event slot's 
 `PM_GLYPH_*` characters like the buttons. `pm_words()` writes out the abbreviations of descriptions and techniques
 ("Phys Def", "F-type").
 
+A fight that begins after a trap in the field (`cfEncount`: slow, stop, or none) has no lettering of the PS2's
+("FIELD / SLOW, BATTLE / +CRITICAL", three effects of `entry_first_init.c encountEffDisp`) but a notice of the display's
+own for as long: "Trap", what it did, and what it gives in the battle (`hud.c xsg_hud_encounter`). The game's own
+messages go first.
+
 ## Fast-forward (Tab)
 
 Tab multiplies the vblank rate by `[game] turbo_speed` (the game's logic, animation and script

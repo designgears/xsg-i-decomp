@@ -11,6 +11,8 @@ As of 2026-12-25. Take a line out when it is done.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps.
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.
+- The credits film (ev3581): a bright line the whole height of the picture at the film's right edge (x 1118 of 1280, grey 206 where the
+  film is black), a fainter one at its left; the classic renderer has neither (`spec/PLAY8.md` 0b).
 - Written but never seen working: the motion target; the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
 - FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`).
@@ -21,27 +23,30 @@ As of 2026-12-25. Take a line out when it is done.
   with much missing (`WantsClassic`, `debug.engine_large` tries it): that has to become rare enough first, or get another one.
 
 ## Bugs
-
-- After a trap in the field the PS2's lettering "FIELD / SLOW, BATTLE / CRITICAL" stands over the new battle display.
+- Third-person camera: in cf0550 at (-6.42, 0, 17.0), yaw -2.10, it stayed at her head (0.43 m) for over 4 s.
+- Third-person camera: black sky above Kukai's streets and out of its doors (cf2030, cf2160, cf2210): perhaps meant.
 - Widescreen: scenery ends at the side in some cutscenes (`spec/WIDEEV.md`). The beach and the council hall are done.
 - Third-person camera: the hall of cf1751 has no ceiling in the game's data. It no longer tilts up into the black, but above its walls
   some stays (up to 10 % of the picture). A piece in `freecam_rooms.h` as in cf3070 would close it.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.
+  Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
+  some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 
 ## Never tested
 
-- The last fight won, the credits, the save made after them.
-- Most of the game from about hour 6 on (`spec/PLAY8.md`).
+- Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
 - 44 late cutscenes in widescreen: ev3000, and from ev3210 on.
 - The setup screen of the first start; a real window with G-Sync; the Linux build of what is new since 2026-12-24.
-- The defeat screen with the mouse, "Load game" and "Quit to title" on it.
+- The defeat screen with a real pointer in a window (tested by the renderer's MOVE / CLICK hook only).
 - The Progress page with the mouse and a gamepad, in a new game, and in a save at the very end.
 
 ## Features
 
 - Mods: textures from files (`spec/RENDER2_SURFACE.md` S7), later models; translations.
-- RetroAchievements: designed (`spec/achievements.md`), not begun, not decided.
+- RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the owner's first login and its work list
+  (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (not compiled yet); the client's
+  name and its registration with RAdmin.
 - Difficulty, cheats, automatic battle; a minimap.
 - Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.

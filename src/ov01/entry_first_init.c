@@ -756,9 +756,16 @@ typedef struct EncounterEffectRequest {
     unsigned char unmodeled_16[0x24 - 0x16];
 } EncounterEffectRequest;
 
+extern int xsg_ui_modern(void);
+extern void xsg_hud_encounter(int bits);
+
 void encountEffDisp(void) {
     EncounterEffectRequest params;
 
+    if (xsg_ui_modern()) {   /* the lettering would stand over the new battle display: it says it in its own way */
+        xsg_hud_encounter(cfEncountGet());
+        return;
+    }
     memset(&params, 0, sizeof(params));
     if (cfEncountGet() & 1) {
         params.subId = 0xA42;

@@ -717,6 +717,8 @@ void xsg_hud_number(void *task, int value, int flags, int left)
 
 /* The first of the HUD's tasks (menu.c menuStatPreObjDraw), once a frame while the HUD is up.  The numbers collected
    are the last frame's: their tasks draw later. */
+static void trap_notice(void);
+
 void xsg_hud_battle(void)
 {
     static unsigned last;
@@ -765,6 +767,7 @@ void xsg_hud_battle(void)
     moves();
     menu();
     entries();
+    trap_notice();
     PUT(battle, battle);
     memset(&battle, 0, sizeof battle);
 }
@@ -772,6 +775,7 @@ void xsg_hud_battle(void)
 /* ---- the battle's messages ----------------------------------------------------------------------------- */
 
 static HudMessage message;
+static unsigned said;           /* the vblank the game last showed a message of its own */
 
 /* e_battle_win_open.c: BW2, a notice (title may be 0) */
 void xsg_hud_notice(const char *title, const char *line)
@@ -797,7 +801,7 @@ void xsg_hud_notice(const char *title, const char *line)
             pm_words(message.title, sizeof message.title), pm_words(message.text, sizeof message.text);
     }
     was = line;
-    seen = xsg_frame;
+    seen = said = xsg_frame;
     PUT(message, message);
 }
 /* BW4, pages of the tutorial.  page: the current one's text; typed: how many characters of it show, -1 all */
@@ -831,8 +835,38 @@ void xsg_hud_pages(const char *title, const char *page, int typed)
     message.turn = message.wait && xsg_cfg_on("game.text_auto") ? turn(&t, message.page, of) : 0;
     if (!message.turn)
         t.since = 0;
+    said = xsg_frame;
     PUT(message, message);
 }
+/* entry_first_init.c encountEffDisp: the fight begins after a trap in the field (cfEncount's bits).  The PS2 letters
+   "FIELD / SLOW, BATTLE / +CRITICAL" over the field; here it is a notice of the battle display's own, for as long. */
+static struct { int bits, count; unsigned until; } trap;
+void xsg_hud_encounter(int bits)
+{
+    trap.bits = bits & 7;
+    trap.until = xsg_frame + 150;
+    trap.count++;
+}
+static void trap_notice(void)
+{
+    static const char *const field[] = {"Slow", "Stop", "No effect"}, *const fight[] = {"+Critical", "+1 Boost", "Skill Lock"};
+    HudMessage m;
+
+    if (!trap.bits || (int)(trap.until - xsg_frame) < 0 || xsg_frame - said <= 3)
+        return;
+    memset(&m, 0, sizeof m);
+    m.kind = 1;
+    m.page = -trap.count;       /* the notices count up from 1: never one of theirs */
+    snprintf(m.title, sizeof m.title, "Trap");
+    snprintf(m.text, sizeof m.text, "In battle:");
+    for (int i = 0, n = 0; i < 3; i++)
+        if (trap.bits >> i & 1) {
+            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? ", " : "", field[i]);
+            snprintf(m.text + strlen(m.text), sizeof m.text - strlen(m.text), "%s %s", n++ ? "," : "", fight[i]);
+        }
+    PUT(message, m);
+}
+
 /* BW3, the analysis (BattleWinAnalysisParams): read when it opens, shown until it closes */
 static HudMessage analysis;
 extern const char **dataItmNameGet(int id), **dataWepNameGet(int id), **dataBltNameGet(int id), **dataAccNameGet(int id);

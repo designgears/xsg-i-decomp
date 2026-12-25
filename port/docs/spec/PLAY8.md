@@ -19,11 +19,12 @@ Yes, the door opens, he walks through to cf1119, with pages that turn by themsel
 - A.G.W.S. Battle, Xenocard, casino (slot machine, poker), started by their passports: start, play, end, and give the field back.  Drill: starts, plays, ends; the hall's EXIT sign asks and leads back to where the passport was used (x_20).
 - Pauses over 0.25 s: mostly the busy PC (89 to 100 % at 13 of 14 in one session, our processes idle).
 - 12 sessions of 35 to 41 minutes, one of 30, two shorter: no crash, no freeze of the program, no growing memory.
+- The film after cf2130's Launch Pad (save 7, ev3368) with `engine = new` (2026-12-25): the film from the second vblank of its first picture on, no
+  "[fx] ... cannot be drawn" (`.work/shots/bugs/ffilm_new_sheet.png`).  Not looked at again with the other renderers.
 
 **Not reached**
 - **The credits and the clear save.**  Jumped from save 13 to ev3560: Albedo won, the last fight (Sophie Peithos) lost, then on in the last dungeon (cf3010 to cf3150) until the time was up.
 - Sessions from saves 21, 15, 5, 20, 11, 28, 9, 13 and the rest of 32: 12 to 39 hours into the game are thinly played (only 38, 7 and the run above).
-- "[fx] a picture ... cannot be drawn" at the first picture of a film: black before, right 40 pictures later, the ones between not looked at.
 
 The queue as it was: `.work/p8/todo_paused`.  Notes: `.work/p8/notes.md`.
 
