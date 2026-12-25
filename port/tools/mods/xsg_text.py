@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The game's texts as .po files (gettext, UTF-8) for translators, and a check of a translation.
 
-  xsg_text.py export ISO OUTDIR [--split]   scenes.po and umn.po (--split: one .po per disc file)
+  xsg_text.py export ISO OUTDIR [--split]   scenes.po, umn.po and names.po (--split: one .po per disc file)
   xsg_text.py check  ISO FILE.po...         what a translation says that the disc does not have
 
 A mod puts translated .po files in its text/ folder (port/docs/MODS.md); the game reads them as it
@@ -12,6 +12,9 @@ arguments in one pair of braces ({0C545448}: a colour); "{" itself is {7B}.
 
 Texts covered: the scenes' dialogue and choices (scene\\*.evt), the U.M.N.'s talks (umn\\event*.txt),
 mails and database pages (umn\\*.uml) and their list entries (umn\\header.lst, umn\\dbheader.lst).
+names.po: the names of items, techs, enemies, places and the menus' own words, which sit in the program
+(and in a few disc files with fixed fields); msgctxt "name: item" and the like.  They are put in as the
+port's pages and battle display show them, so they may be longer than the original.
 The letters are read the way the port reads them: port/runtime/pcmenu/pm_common.c is parsed for the
 game's font page and the JIS letters it knows, so this tool and the game agree on every text.
 """
@@ -280,6 +283,130 @@ def area(path):
     return "scenes" if path.lower().endswith(".evt") else "umn"
 
 
+# ---- the names in the program (names.po) ----
+
+SYMS = os.path.join(HERE, "..", "..", "..", "config", "symbols")
+
+# Where the port's pages and battle display take their words: (unit, table, its size or None for the symbols'
+# own, the size of an entry, ((offset of a text's pointer in it, context), ...)).  The context is what
+# mods_text.c xsg_text_name is asked with ("name: " + it); see port/runtime/pcmenu/pm_common.c pm_name.
+DESCRIBED = ((0, "%s"), (4, "%s description"))
+TABLES = (
+    ("ov01", "itmNameTbl", None, 12, "item"), ("ov01", "wepNameTbl", None, 12, "weapon"),
+    ("ov01", "bltNameTbl", None, 12, "ammo"), ("ov01", "accNameTbl", None, 12, "accessory"),
+    ("ov01", "sklNameTbl", None, 12, "skill"), ("ov01", "ethNameTbl", None, 12, "ether"),
+    ("ov01", "spcNameTbl", None, 12, "tech"), ("ov01", "nrmNameTbl", None, 12, "attack"),
+    ("ov01", "frmNameTbl", None, 12, "frame"), ("ov01", "engNameTbl", None, 12, "engine"),
+    ("ov01", "enemyNameTbl", None, 4, ((0, "enemy"),)), ("ov01", "playerNameTbl", None, 4, ((0, "character"),)),
+    ("main", "char_name_6", None, 4, ((0, "character"),)), ("main", "char_name2_7", None, 4, ((0, "character"),)),
+    ("main", "para_name_4", None, 4, ((0, "stat"),)), ("main", "para_name2_5", None, 4, ((0, "stat"),)),
+    ("ov01", "ba", None, 4, ((0, "status"),)), ("ov01", "ma", None, 4, ((0, "status"),)),
+    ("ov01", "bb", None, 4, ((0, "status"),)), ("ov01", "mb", None, 4, ((0, "status"),)),
+    ("ov01", "aa1", None, 4, ((0, "status"),)), ("ov01", "aa2", None, 4, ((0, "status"),)),
+    ("ov01", "ab", None, 4, ((0, "status"),)),
+    ("main", "command_0", None, 12, ((0, "menu"),)), ("main", "msg00_0_0036D670", None, 4, ((0, "menu"),)),
+    ("main", "msg02_3_0036D9A0", None, 4, ((0, "menu"),)), ("main", "msg00_1_0036DD00", None, 4, ((0, "menu"),)),
+    ("main", "msg01_2_0036DD20", None, 4, ((0, "menu"),)), ("main", "msg02_3_0036DD28", None, 4, ((0, "menu"),)),
+    ("main", "msg00_0_0036DAF0", None, 4, ((0, "menu"),)), ("main", "msg00_9", None, 4, ((0, "menu"),)),
+    ("main", "msg01_10", None, 4, ((0, "menu"),)), ("main", "D_004C9480", 0x20, 4, ((0, "menu help"),)),
+    ("main", "D_004DAAC8", 8, 4, ((0, "menu"),)), ("main", "D_004DB138", 8, 4, ((0, "menu"),)),
+    ("ov02", "ListText", None, 4, ((0, "u.m.n. area"),)),
+)
+# The disc files with names in fixed fields: they too are translated as they are shown, never in the file.
+#   karakama\evtitem.dat  the key items: 0x80 bytes each, the name and its description
+#   endou\mapex.bin       the Segment Addresses: descriptions, from 0x3C0 the items, from 0x540 the places
+#   endou\savemap.bin     the places a save is named after: 70 bytes each, place[33] and area[33]
+OVL_BASE = 0xA00000 - 0x1000    # an overlay's file offset + this is its address (config/split/ov*.yaml)
+
+
+class Program:
+    def __init__(self, disc):
+        self.units, self.syms = {}, {}
+        for unit in ("main", "ov01", "ov02"):
+            name = "SLUS_204.69" if unit == "main" else unit.upper() + ".OVL"
+            loc = disc.iso.find_root(name, 0)
+            data = disc.iso.read(loc[0], loc[1])
+            if unit == "main":
+                phoff, = struct.unpack_from("<I", data, 0x1C)
+                phnum, = struct.unpack_from("<H", data, 0x2C)
+                segs = []
+                for i in range(phnum):
+                    _, off, vaddr, _, filesz = struct.unpack_from("<5I", data, phoff + i * 32)
+                    segs.append((vaddr, off, filesz))
+            else:
+                segs = [(OVL_BASE + 0x1000, 0x1000, len(data) - 0x1000)]
+            self.units[unit] = (data, segs)
+            for m in re.finditer(r"^(\w+) = 0x([0-9A-Fa-f]+);(?:\s*//.*?size:0x([0-9A-Fa-f]+))?",
+                                 open(os.path.join(SYMS, unit + ".txt")).read(), re.M):
+                self.syms.setdefault(unit, {})[m.group(1)] = (int(m.group(2), 16), int(m.group(3) or "0", 16))
+
+    def at(self, unit, addr):
+        """the bytes from addr to the end of its segment, looked for in unit and then in main"""
+        for u in (unit, "main"):
+            data, segs = self.units[u]
+            for vaddr, off, size in segs:
+                if vaddr <= addr < vaddr + size:
+                    return data[off + addr - vaddr:off + size]
+        return None
+
+    def table(self, unit, name, size):
+        if name.startswith("D_"):
+            addr = int(name[2:], 16)
+        else:
+            addr, size0 = self.syms[unit][name]
+            size = size or size0
+        return addr, size
+
+
+def name_texts(disc):
+    """(context, text, note) of each name the port shows"""
+    prog = Program(disc)
+    for unit, name, size, stride, fields in TABLES:
+        if isinstance(fields, str):
+            fields = tuple((off, ctx % fields) for off, ctx in DESCRIBED)
+        addr, size = prog.table(unit, name, size)
+        raw = prog.at(unit, addr)
+        for i in range(size // stride):
+            for off, ctx in fields:
+                ptr, = struct.unpack_from("<I", raw, i * stride + off)
+                s = prog.at(unit, ptr) if ptr else None
+                if s is None:
+                    continue
+                s = s[:s.index(b"\0")]
+                if s.strip(b" \n"):
+                    yield ctx, decode(s), "%s %s[%d]" % (unit, name, i)
+    evt = disc.get("karakama\\evtitem.dat")
+    for i in range(len(evt) // 0x80):
+        parts = evt[i * 0x80:(i + 1) * 0x80].split(b"\0")
+        for ctx, s in (("key item", parts[0]), ("key item description", parts[1])):
+            if s:
+                yield ctx, decode(s), "karakama\\evtitem.dat, key item %d" % (i + 1)
+    mapex = disc.get("endou\\mapex.bin")
+    for start, end, ctx in ((0, 0x3C0, "segment description"), (0x3C0, 0x540, "segment item"), (0x540, len(mapex), "place")):
+        for k, s in enumerate(mapex[start:end].split(b"\0")):
+            if s:
+                yield ctx, decode(s), "endou\\mapex.bin, %s %d" % (ctx, k + 1)
+    sav = disc.get("endou\\savemap.bin")
+    for i in range(len(sav) // 70):
+        r = sav[i * 70:(i + 1) * 70]
+        for ctx, s in (("place", r[:33]), ("area", r[33:66])):
+            s = s[:s.index(b"\0")] if b"\0" in s else s
+            if s:
+                yield ctx, decode(s), "endou\\savemap.bin, record %d" % (i + 1)
+
+
+def names_entries(disc):
+    out, at = [], {}
+    for ctx, text, note in name_texts(disc):
+        key = ("name: " + ctx, text)
+        if key in at:
+            at[key][2].append(note)
+        else:
+            at[key] = (key[0], text, [note])
+            out.append(at[key])
+    return out
+
+
 # ---- .po ----
 
 def po_quote(s):
@@ -355,16 +482,25 @@ def main(argv):
                 seen.add((path, text))
                 key = path.replace("\\", "_") if split else area(path)
                 groups.setdefault(key, []).append((path, text, [note] if note else []))
+        groups["names"] = [(ctx, text, notes[:4]) for ctx, text, notes in names_entries(disc)]
         for key, entries in sorted(groups.items()):
             write_po(os.path.join(argv[3], key + ".po"), entries)
             print("%s.po: %d texts" % (key, len(entries)))
         return
     problems = 0
     cache = {}
+    names = None
     for po in argv[3:]:
         for ctx, mid, mstr, line in read_po(po):
-            path = next((p for p in disc.files if p.lower() == ctx.lower().replace("/", "\\")), None)
             where = "%s:%d" % (po, line)
+            if ctx.lower().startswith("name: "):
+                if names is None:
+                    names = {(c.lower(), t) for c, t, _ in names_entries(disc)}
+                if (ctx.lower(), mid) not in names:
+                    print("%s: the program has no such name: %s %r" % (where, ctx, mid[:60]))
+                    problems += 1
+                continue
+            path = next((p for p in disc.files if p.lower() == ctx.lower().replace("/", "\\")), None)
             if not path:
                 print("%s: %s is not a file on the disc" % (where, ctx))
                 problems += 1

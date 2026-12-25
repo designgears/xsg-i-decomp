@@ -95,7 +95,7 @@ static unsigned message_icon(int code)
     return code >= 0x1b && code <= 0x22 ? icon[code - 0x1b] : code >= 0x3a && code <= 0x3f ? type[code - 0x3a] : 0;
 }
 
-void pm_text(char *dst, int size, const char *game)
+static void convert(char *dst, int size, const char *game)
 {
     static const unsigned short pad[4] = {PM_GLYPH_CIRCLE, PM_GLYPH_SQUARE, PM_GLYPH_TRIANGLE, PM_GLYPH_CROSS}; /* pad_uv's order */
     const unsigned char *p = (const unsigned char *)game;
@@ -138,10 +138,32 @@ void pm_text(char *dst, int size, const char *game)
     dst[n] = 0;
 }
 
+int pm_text_as(char *dst, int size, const char *game, const char *kind)
+{
+    char named[1024];   /* a mod's name for it (mods_text.c, text/ "name: ..."): read here, never written into the game's data */
+    const int is = xsg_text_name(game, kind, named, sizeof named);
+    convert(dst, size, is ? named : game);
+    return is;
+}
+
+void pm_text(char *dst, int size, const char *game)
+{
+    pm_text_as(dst, size, game, 0);
+}
+
+/* a packed id's kind of name, as xsg_text.py names.po has it (MenuTextGet's categories, PM_CAT_*) */
+static const char *kind_of(int packed)
+{
+    static const char *const kind[] = {0, "item", "key item", "weapon", "ammo", "accessory", "character", "character",
+        "skill", "ether", "tech", "frame", "engine"};
+    const unsigned c = (unsigned)PM_CAT_OF(packed);
+    return c < sizeof kind / sizeof kind[0] ? kind[c] : 0;
+}
+
 void pm_name(char *dst, int size, int packed)
 {
     const PmGameText *t = PM_ID_OF(packed) ? MenuTextGet(packed) : 0;
-    pm_text(dst, size, t ? t->name : 0);
+    pm_text_as(dst, size, t ? t->name : 0, kind_of(packed));
 }
 
 static int letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
@@ -189,8 +211,10 @@ void pm_place(char *s)
 void pm_desc(char *dst, int size, int packed)
 {
     const PmGameText *t = PM_ID_OF(packed) ? MenuTextGet(packed) : 0;
-    pm_text(dst, size, t ? t->desc : 0);
-    pm_words(dst, size);
+    char kind[40];
+    snprintf(kind, sizeof kind, "%s description", kind_of(packed) ? kind_of(packed) : "");
+    if (!pm_text_as(dst, size, t ? t->desc : 0, kind))
+        pm_words(dst, size);    /* the original's shorthand; a mod's own words are its own */
 }
 
 int pm_owned(int packed)

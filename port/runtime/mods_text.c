@@ -341,6 +341,41 @@ static void load_po(void *unused, const char *rel, const char *path)
     xsg_logf("[mods] %s: %d texts\n", path, g_npo - before);
 }
 
+/* The names in the program (msgctxt "name: item" and so on, xsg_text.py names.po): the original's bytes, what a mod
+   makes of them, and which kind of name it is.  Asked for as the port shows them (xsg_text_name), so a name may
+   grow past the game's fixed fields. */
+typedef struct { char *key, *str; const char *kind; } Name;
+static Name *g_name;
+static int g_nname;
+#define NAME_CTX "name: "
+
+static int cmp_name(const void *a, const void *b)
+{
+    const Name *x = a, *y = b;
+    const int c = strcmp(x->key, y->key);
+    return c ? c : strcmp(x->kind, y->kind);
+}
+
+static void names(void)
+{
+    const size_t pre = strlen(NAME_CTX);
+    for (int i = 0; i < g_npo; i++) {
+        if (strncmp(g_po[i].ctx, NAME_CTX, pre))
+            continue;
+        Name *p = realloc(g_name, (size_t)(g_nname + 1) * sizeof *p);
+        if (!p)
+            return;
+        g_name = p;
+        Buf k = {0}, v = {0};
+        encode(&k, g_po[i].id);
+        encode(&v, g_po[i].str);
+        g_name[g_nname].key = dup_buf(&k);
+        g_name[g_nname].str = dup_buf(&v);
+        g_name[g_nname++].kind = g_po[i].ctx + pre;
+    }
+    qsort(g_name, (size_t)g_nname, sizeof *g_name, cmp_name);
+}
+
 static void load(void)
 {
     if (g_loaded)
@@ -362,10 +397,16 @@ static void load(void)
         g_po[k++] = g_po[i];
     }
     g_npo = k;
+    names();
 }
 
 void xsg_text_reset(void)
 {
+    for (int i = 0; i < g_nname; i++)
+        free(g_name[i].key), free(g_name[i].str);
+    free(g_name);
+    g_name = NULL;
+    g_nname = 0;
     for (int i = 0; i < g_npo; i++)
         free(g_po[i].ctx), free(g_po[i].id), free(g_po[i].str);
     free(g_po);
@@ -815,5 +856,31 @@ int xsg_text_file(const char *path, unsigned char **data, uint32_t *size)
     xsg_logf("[mods] %s: %d of %d texts from mods (%u -> %u bytes)\n", path, j.used, j.seen, n, (unsigned)out.n);
     *data = out.p;
     *size = (uint32_t)out.n;
+    return 1;
+}
+
+int xsg_text_name(const char *game, const char *kind, char *out, int size)
+{
+    xsg_mod_refresh();
+    load();
+    if (!g_nname || !game || !*game || size <= 0)
+        return 0;
+    int lo = 0, hi = g_nname;
+    while (lo < hi) {
+        const int m = (lo + hi) / 2;
+        if (strcmp(g_name[m].key, game) < 0)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    if (lo == g_nname || strcmp(g_name[lo].key, game))
+        return 0;
+    int pick = lo;   /* the kind asked for, else the first kind that has it */
+    for (int k = lo; kind && k < g_nname && !strcmp(g_name[k].key, game); k++)
+        if (!strcmp(g_name[k].kind, kind)) {
+            pick = k;
+            break;
+        }
+    snprintf(out, (size_t)size, "%s", g_name[pick].str);
     return 1;
 }

@@ -128,23 +128,42 @@ msgstr "Warte!\nWohin gehst du?"
 To start a translation, write out all the texts of your disc, then translate the copies:
 
 ```
-python port/tools/mods/xsg_text.py export game.iso my-mod/text            scenes.po, umn.po
+python port/tools/mods/xsg_text.py export game.iso my-mod/text            scenes.po, umn.po, names.po
 python port/tools/mods/xsg_text.py export game.iso my-mod/text --split    one .po per disc file
 python port/tools/mods/xsg_text.py check  game.iso my-mod/text/*.po       texts the disc does not have, codes that differ
 ```
 
 Which texts: the scenes' dialogue and choices (`scene\*.evt`, about 20 500), the U.M.N.'s talks, mails and database
-pages and their lists (`umn\`, about 5 000). Not yet:
+pages and their lists (`umn\`, about 5 000), and the names (below, about 1 600). Not yet:
 
-- **The names of items, techs, skills, enemies, the menus' and the battle's own words.** They are in the program's own
-  data (`itmNameTbl`, `sklNameTbl`, `MenuTextGet` and others), not in a file the game loads, so this way cannot reach
-  them. The way that would: a table per kind (`text/names.po` with the table and the entry as msgctxt) applied after
-  the program's data is in memory, in place where a text fits, by moving the pointer to a new string where it is longer.
-  Some texts are used straight from the code; those cannot move.
 - The modern interface's own words (the PC menus, the System screen): English, in `port/gpu/pcui`.
 - Words drawn into pictures: the films' subtitles, the title, some menu pictures (textures/ can replace those).
 - With `[display] ui = original` the PS2's own font draws the texts: its letters are the Latin ones the game has. A
   letter outside them shows as a wrong letter there.
+
+### Names
+
+`names.po` holds the names of items, weapons, ammo, accessories, skills, ethers, techs, enemies, characters, places
+and stats with their descriptions, and the menus' own words. They sit in the program and in a few disc files whose
+fields have a fixed length (the key items, the Segment Addresses, the places a save is named after). The game's data
+is left as it is: the name is looked up as the modern interface shows it, on its pages and in the battle display, so a
+name may be longer than the original's.
+
+```po
+msgctxt "name: item"
+msgid "Med Kit"
+msgstr "Medizinisches Notfallpaket"
+```
+
+- `msgctxt` is `name: ` and the kind: `item`, `item description`, `key item`, `weapon`, `ammo`, `accessory`, `skill`,
+  `ether`, `tech`, `attack`, `frame`, `engine`, `enemy`, `character`, `stat`, `status`, `place`, `area`,
+  `segment item`, `segment description`, `u.m.n. area`, `menu`, `menu help` (each with ` description` where it has
+  one). A comment above each entry says where it is from.
+- The same word may be in several kinds ("Ether" is a menu's and a tech's). Where the interface knows the kind (an
+  item's name and description on every page), that kind's entry is taken, else the first kind that has the word.
+- Key items write `##` for a `#`.
+- The PS2's own screens (`[display] ui = original`) and the game's own windows (an item found, a shop of the PS2's
+  interface) keep the original names.
 
 ### Fonts
 
@@ -169,7 +188,7 @@ program loads, and written back over them before the game first uses them, with 
 ## What it costs without mods
 
 Each process looks at the mods folders once at the start. Without mods, every file the game loads asks one question of
-a list in memory, and no file is read more. With mods, a file of the disc with texts in a mod is changed in memory as
+a list in memory, and no file is read more; a name the interface shows asks one question too. With mods, a file of the disc with texts in a mod is changed in memory as
 it is loaded: a few milliseconds for a scene.
 
 ## For programmers

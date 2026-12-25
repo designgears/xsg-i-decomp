@@ -10,6 +10,9 @@
 /* Game text (EUC pairs, 0xD1xx symbols, 0x19 style codes, 0x1E inline icons) -> UTF-8 (pm.h).  Always
    terminates; NULL gives "".  Never copy a game string into a snapshot any other way. */
 void pm_text(char *dst, int size, const char *game);
+/* pm_text of a name of a kind ("item", "enemy", ... as xsg_text.py names.po has them): a mod's name for it is
+   taken before any other kind's; 1 when a mod renamed it.  pm_text takes the first kind that has it. */
+int pm_text_as(char *dst, int size, const char *game, const char *kind);
 unsigned pm_font_glyph(int i);  /* character i of the game's own font page (0xD0C1 is 0), as Unicode */
 
 /* Name / description of a packed id (PM_PACK), by the game's MenuTextGet: it hides what the story hides

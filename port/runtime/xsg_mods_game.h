@@ -21,6 +21,11 @@ int xsg_disc_read(uint32_t lsn, uint32_t sectors, void *buf);
 
 /* mods_text.c: path with a mod's texts put in, malloc'd, unpacked (1), or 0 when no mod rewords it. */
 int xsg_text_file(const char *path, unsigned char **data, uint32_t *size);
+/* A name from the program (an item's, a menu's word; kind "item", "menu", ... as xsg_text.py names.po has them,
+ * or NULL for any) as a mod's text/ has it, in the game's bytes, into out: 1, or 0 when no mod renames it. */
+int xsg_text_name(const char *game, const char *kind, char *out, int size);
+/* mods_game.c: the settings changed since last asked: the mods are looked over again. */
+void xsg_mod_refresh(void);
 /* The mods in use changed: texts are read again when next asked for. */
 void xsg_text_reset(void);
 /* A letter a translation brought that neither the game's font page nor JIS has (lead 0xD8..0xFE),
