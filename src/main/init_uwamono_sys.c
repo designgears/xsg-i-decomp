@@ -4,6 +4,10 @@
 
 #include "shared.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void SortLine();
+
 /*
  * UwamonoMapUnit is this TU's local view of the same MapUnit[] record that
  * src/main/init_drill.c also touches; only the fields SendBrokenSignal,

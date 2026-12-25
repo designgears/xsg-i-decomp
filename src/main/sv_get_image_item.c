@@ -329,6 +329,10 @@ extern const char D_004DBA58[];
 
 #include "sv_get_image_item.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void nmlModelSetLight();
+
 void *svGetImageItem(int index) {
     return &_imageList.items[index];
 }

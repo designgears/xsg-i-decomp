@@ -980,6 +980,11 @@ void RES_GetMapEnvSeName(char *name)
 }
 
 #include "main/xgl_sound.h"
+
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void xglSoundLoadEffect();
+void xglSoundSendEffect();
 extern struct SoundWork SoundWork;
 int sprintf(char *buffer, const char *format, ...);
 extern const char D_004C00A8[];

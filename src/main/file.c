@@ -1281,29 +1281,31 @@ extern char D_004DAA58[];
 extern char D_004DAA60[];
 extern struct FileSelectSource msg01_2_0036D650[];
 
-/* nested ListColorChage, as upstream (diag run 8) */
+/* upstream nests ListColorChage in tskFileSelect (diag run 8); a GCC
+ * extension, so here it is a file-level function given what it used */
+static void ListColorChage(struct FileSelectContext *const view, int *ip)
+{
+    for (*ip = 0; *ip < 2; ++*ip) {
+        int i = *ip;
+        unsigned short *card_statuses = FileWorkFS2->card_status;
+        int card_status = card_statuses[i];
+        switch (card_status) {
+        case 0:
+        case 129:
+        case 130:
+            view->entries[i].color_state = 1;
+            break;
+        default:
+            view->entries[i].color_state = 0;
+            break;
+        }
+    }
+}
+
 static void tskFileSelect(TskObject *task, void *data)
 {
     struct FileSelectContext *const view = data;
     int i;
-
-    void ListColorChage(void)
-    {
-        for (i = 0; i < 2; ++i) {
-            unsigned short *card_statuses = FileWorkFS2->card_status;
-            int card_status = card_statuses[i];
-            switch (card_status) {
-            case 0:
-            case 129:
-            case 130:
-                view->entries[i].color_state = 1;
-                break;
-            default:
-                view->entries[i].color_state = 0;
-                break;
-            }
-        }
-    }
 
     switch (task->state) {
     case 0: {
@@ -1317,7 +1319,7 @@ static void tskFileSelect(TskObject *task, void *data)
         view->entries[i].text = D_004DAA58;
         view->entries[i].color_state = 0;
         view->entries[i + 1].text = 0;
-        ListColorChage();
+        ListColorChage(view, &i);
         for (i = 0; i < 2; ++i) {
             WindowDXSet(&view->windows[i]);
             view->windows[i].color = view->work;
@@ -1370,7 +1372,7 @@ static void tskFileSelect(TskObject *task, void *data)
                 view->windows[0].y = 176;
             }
             view->lists[0].selected = FileWorkFS2->device_selection;
-            ListColorChage();
+            ListColorChage(view, &i);
         case 37:
         case 38:
         case 39:

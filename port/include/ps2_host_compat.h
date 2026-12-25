@@ -53,6 +53,12 @@ typedef ps2_u128 u128;
  * register save area, (8 - __builtin_args_info(2)) * 8 bytes.  On i386 every
  * argument is on the stack after the last named one, so the offset is 0. */
 #define __builtin_args_info(n) 8
+#ifdef __clang__
+/* clang has no __builtin_next_arg (the x32 build, port/docs/X32.md); an
+ * i386 va_list is the address of the next argument, which is what it gives. */
+#define __builtin_next_arg(last) \
+    ({ __builtin_va_list xsg_next_ap; __builtin_va_start(xsg_next_ap, last); (char *)xsg_next_ap; })
+#endif
 
 /* The game validates callback pointers by checking they lie in EE RAM code
  * (`addr - 0x1F0000 <= 0x1E0FFFF && !(addr & 3)`).  Host code lives in the

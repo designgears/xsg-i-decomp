@@ -5,6 +5,11 @@
 #include "shared.h"
 #include "unit_cmd.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void unitMtdProc();
+void statEffOn();
+
 /* Types recovered upstream (origin/master); kept for reference. */
 /* The same eight unit pointers have full-record and scheduler-prefix views. */
 typedef union UnitTableStorage {

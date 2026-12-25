@@ -6,6 +6,10 @@
 #include "xrg_actor.h"
 #include "ov12/rg_draw.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+extern void RgWarn(const char *format, const char *source_file, int line, ...);
+
 extern void assert_prog(const char *expression, const char *source_file,
                         int line);
 

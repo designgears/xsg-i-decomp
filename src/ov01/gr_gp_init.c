@@ -5,6 +5,10 @@
 #include "shared.h"
 #include "main/xgl_packet.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void grPacketSend();
+
 typedef unsigned char u8;
 typedef struct Matrix {
     float elements[16];

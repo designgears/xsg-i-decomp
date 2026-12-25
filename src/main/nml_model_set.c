@@ -5,6 +5,12 @@
 #include "nml_model_set.h"
 #include "nml_packet_add.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void nmlModelClear();
+void nmlPacketAddGsFBA();
+void nmlPacketAddScreen();
+
 /* Types recovered upstream (origin/master); kept for reference. */
 /*
  * The renderer passes this 0x1e0-byte block to nmlPacketSetAttributeData16N

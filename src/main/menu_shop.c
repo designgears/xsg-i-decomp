@@ -896,34 +896,35 @@ static void MenuShopInfo(TskObject *task, MenuShopInfoWork *work)
 }
 
 
+/* upstream nests ListMake in MenuShopSelect; a GCC extension, so here it is
+ * a file-level function given the work it used */
+static MenuShopSelectCommand *ListMake(MenuShopSelectWork *work, int menuIndex)
+{
+    MenuShopCommandPane *pane = (MenuShopCommandPane *)(menuIndex * sizeof(MenuShopCommandPane) + (int)work + 8);
+
+    memset(pane->commands, 0, sizeof(pane->commands));
+    {
+        int commandIndex;
+
+        for (commandIndex = 0; commandIndex < 4; commandIndex++) {
+            work->menus[menuIndex].commands[commandIndex].text =
+                msg00_1_0036DB30[menuIndex * 4 + commandIndex];
+            work->menus[menuIndex].commands[commandIndex].locked = 0;
+        }
+        work->menus[menuIndex].commands[commandIndex].text = 0;
+    }
+    if (menuIndex == 0) {
+        if (MenuShopWork->noCategories != 0)
+            work->menus[menuIndex].commands[0].locked = 1;
+        if (MenuShopWork->equipmentStatus == 0)
+            work->menus[menuIndex].commands[2].locked = 1;
+    }
+    return work->menus[menuIndex].commands;
+}
+
 static void MenuShopSelect(TskObject *task, void *data)
 {
     MenuShopSelectWork *work = data;
-
-    MenuShopSelectCommand *ListMake(int menuIndex)
-    {
-        MenuShopCommandPane *pane = (MenuShopCommandPane *)(menuIndex * sizeof(MenuShopCommandPane) + (int)work + 8);
-
-        memset(pane->commands, 0, sizeof(pane->commands));
-        {
-            int commandIndex;
-
-            for (commandIndex = 0; commandIndex < 4; commandIndex++) {
-                work->menus[menuIndex].commands[commandIndex].text =
-                    msg00_1_0036DB30[menuIndex * 4 + commandIndex];
-                work->menus[menuIndex].commands[commandIndex].locked = 0;
-            }
-            work->menus[menuIndex].commands[commandIndex].text = 0;
-        }
-        if (menuIndex == 0) {
-            if (MenuShopWork->noCategories != 0)
-                work->menus[menuIndex].commands[0].locked = 1;
-            if (MenuShopWork->equipmentStatus == 0)
-                work->menus[menuIndex].commands[2].locked = 1;
-        }
-        return work->menus[menuIndex].commands;
-    }
-
     int i;
 
     switch (task->state) {
@@ -942,7 +943,7 @@ static void MenuShopSelect(TskObject *task, void *data)
             work->menus[i].window.close_callback = (void (*)(MenuShopSelectWindow *, void *))MenuSelectWindow;
             work->menus[i].window.tag_id = D_004DB168;
             work->menus[i].panel.cursor = 0;
-            work->menus[i].panel.commands = ListMake(i);
+            work->menus[i].panel.commands = ListMake(work, i);
             work->menus[i].panel.displayMode = 2;
             work->menus[i].window.state = 1;
             WindowDXMain((MenuShopWindowDX *)&work->menus[i].window);
@@ -3640,6 +3641,43 @@ void MenuShopInfoSet(void)
     }
 }
 
+/* upstream nests these two in MenuShopCore's case 0xA0; a GCC extension, so
+ * here they are file-level functions given the state they used */
+struct MenuShopQuantityChangeState {
+    int maximumQuantity;
+    int calculatedTotal;
+    int playChangeSound;
+    int minimumQuantity;
+};
+
+static void subMenuShopNumerInc(struct MenuShopQuantityChangeState *q)
+{
+    int unitCost;
+
+    if (MenuShopWork->quantity < q->maximumQuantity) {
+        unitCost = MenuBoxMoneyGet(MenuShopWork->itemId, 0);
+        q->calculatedTotal = unitCost * (MenuShopWork->quantity + 1);
+        if (MenuShopWork->availableMoney >= q->calculatedTotal) {
+            MenuShopWork->quantity++;
+            if (q->playChangeSound != 0) {
+                xglSoundEffectNormalID(3, 0);
+                q->playChangeSound = 0;
+            }
+        }
+    }
+}
+
+static void subMenuShopNumerDec(struct MenuShopQuantityChangeState *q)
+{
+    if (q->minimumQuantity < MenuShopWork->quantity) {
+        MenuShopWork->quantity = MenuShopWork->quantity - 1;
+        if (q->playChangeSound != 0) {
+            xglSoundEffectNormalID(3, 0);
+            q->playChangeSound = 0;
+        }
+    }
+}
+
 void MenuShopCore(void) {
     if (MenuShopWork->state != MenuShopWork->nextState) {
         MenuShopWork->state = MenuShopWork->nextState;
@@ -3792,41 +3830,8 @@ void MenuShopCore(void) {
         break;
 
     case 0xA0: {
-        struct MenuShopQuantityChangeState {
-            int maximumQuantity;
-            int calculatedTotal;
-            int playChangeSound;
-            int minimumQuantity;
-        } quantityState;
+        struct MenuShopQuantityChangeState quantityState;
         int i;
-
-        void subMenuShopNumerInc(void)
-        {
-            int unitCost;
-
-            if (MenuShopWork->quantity < quantityState.maximumQuantity) {
-                unitCost = MenuBoxMoneyGet(MenuShopWork->itemId, 0);
-                quantityState.calculatedTotal = unitCost * (MenuShopWork->quantity + 1);
-                if (MenuShopWork->availableMoney >= quantityState.calculatedTotal) {
-                    MenuShopWork->quantity++;
-                    if (quantityState.playChangeSound != 0) {
-                        xglSoundEffectNormalID(3, 0);
-                        quantityState.playChangeSound = 0;
-                    }
-                }
-            }
-        }
-
-        void subMenuShopNumerDec(void)
-        {
-            if (quantityState.minimumQuantity < MenuShopWork->quantity) {
-                MenuShopWork->quantity = MenuShopWork->quantity - 1;
-                if (quantityState.playChangeSound != 0) {
-                    xglSoundEffectNormalID(3, 0);
-                    quantityState.playChangeSound = 0;
-                }
-            }
-        }
 
         if (MenuShopWork->stateFlags & 1) {
             if (MenuShopWork->category == 7) {
@@ -3845,19 +3850,19 @@ void MenuShopCore(void) {
             quantityState.playChangeSound = 1;
             quantityState.calculatedTotal = 0;
             if (PadData.mappedRepeat & 0x4000) {
-                subMenuShopNumerDec();
+                subMenuShopNumerDec(&quantityState);
             }
             if (PadData.mappedRepeat & 0x1000) {
-                subMenuShopNumerInc();
+                subMenuShopNumerInc(&quantityState);
             }
             if (PadData.mappedRepeat & 0x2000) {
                 for (i = 0; i < 10; i++) {
-                    subMenuShopNumerInc();
+                    subMenuShopNumerInc(&quantityState);
                 }
             }
             if (PadData.mappedRepeat & 0x8000) {
                 for (i = 0; i < 10; i++) {
-                    subMenuShopNumerDec();
+                    subMenuShopNumerDec(&quantityState);
                 }
             }
         } else {

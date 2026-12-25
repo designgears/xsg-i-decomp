@@ -1796,6 +1796,47 @@ extern const char D_004C9200[];
 extern const char *msg00_4_0036DC90[];
 extern const char *msg01_5[];
 
+/* upstream nests subMenuTecListChange in MenuTecListMain2; a GCC extension,
+ * so here it is a file-level function given what it used */
+static void subMenuTecListChange(MenuTecList2Work *work, int *ip, int *jp)
+{
+    int i = *ip;
+    int j = *jp;
+
+    MenuTecEquipRecord *equipment = func_A191C0(MenuWork.characterNo);
+
+    if (MenuWork.characterNo == 7) {
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < i * 2 + 2; j++) {
+                work->row[i].equipmentName[j].text = msg01_5[1];
+            }
+        }
+    } else {
+        MenuTecList2MessageIds messageIds = D_004C91D8;
+
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < i * 2 + 2; j++) {
+                work->row[i].equipmentName[j].text =
+                    msg01_5[messageIds.id[j + i * 2]];
+            }
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < i * 2 + 2; j++) {
+            short techniqueId = equipment->techniqueId[j + i * 2];
+
+            if (techniqueId) {
+                work->row[i].techniqueName[j].text =
+                    MenuTextGet(0x000a0000 + (unsigned short)techniqueId)->name;
+            } else {
+                work->row[i].techniqueName[j].text = 0;
+            }
+        }
+    }
+    *ip = i;
+    *jp = j;
+}
+
 void MenuTecListMain2(void)
 {
 #ifdef PORT_HOST
@@ -1808,39 +1849,6 @@ void MenuTecListMain2(void)
     int j;
     MenuTecList2Work *work = MenuTecList2L2;
 
-    void subMenuTecListChange(void)
-    {
-        MenuTecEquipRecord *equipment = func_A191C0(MenuWork.characterNo);
-
-        if (MenuWork.characterNo == 7) {
-            for (i = 0; i < 2; i++) {
-                for (j = 0; j < i * 2 + 2; j++) {
-                    work->row[i].equipmentName[j].text = msg01_5[1];
-                }
-            }
-        } else {
-            MenuTecList2MessageIds messageIds = D_004C91D8;
-
-            for (i = 0; i < 2; i++) {
-                for (j = 0; j < i * 2 + 2; j++) {
-                    work->row[i].equipmentName[j].text =
-                        msg01_5[messageIds.id[j + i * 2]];
-                }
-            }
-        }
-        for (i = 0; i < 2; i++) {
-            for (j = 0; j < i * 2 + 2; j++) {
-                short techniqueId = equipment->techniqueId[j + i * 2];
-
-                if (techniqueId) {
-                    work->row[i].techniqueName[j].text =
-                        MenuTextGet(0x000a0000 + (unsigned short)techniqueId)->name;
-                } else {
-                    work->row[i].techniqueName[j].text = 0;
-                }
-            }
-        }
-    }
 
     MenuTecList2SpriteIds spriteIds;
     short targetX[8];
@@ -1938,7 +1946,7 @@ void MenuTecListMain2(void)
             targetX[1] = 0;
             targetX[0] = 0;
             work->cursor.mode = 0;
-            subMenuTecListChange();
+            subMenuTecListChange(work, &i, &j);
             break;
         case 0x30:
             if (MenuWork.resetFlags & 1)
@@ -1962,7 +1970,7 @@ void MenuTecListMain2(void)
             targetX[1] = 0;
             targetX[0] = 0;
             targetDetail = 0;
-            subMenuTecListChange();
+            subMenuTecListChange(work, &i, &j);
             break;
         }
         default:
@@ -2037,6 +2045,63 @@ void MenuTecListMain2(void)
     }
 }
 
+/* Fills the three rows from the technique under the cursor.  Upstream nests
+ * it in MenuTecSetWinMain; a GCC extension, so here it is a file-level
+ * function given what it used. */
+static void subListChange(MenuTecSetWinWork *work, int *ip)
+{
+    int i = *ip;
+
+    work->row[0].number[0].value = MenuTecSaveDataGet(MenuWork.characterNo)->level[MenuWork.point];
+    work->row[1].number[0].format = 10;
+    if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
+        work->row[1].number[0].value = (int)msg02_9[0];
+    } else {
+        work->row[1].number[0].value = (int)msg02_9[1];
+    }
+    work->row[2].number[0].format = 10;
+    work->row[2].number[0].value = (int)msg03_10[MenuTecSaveDataGet(MenuWork.characterNo)->wait[MenuWork.point]];
+    if (MenuTecTLevLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
+        work->row[0].number[1].format = 0;
+        work->row[0].number[1].value = MenuTecNextTLevPointGet(MenuWork.characterNo, MenuWork.point);
+    } else {
+        work->row[0].number[1].format = 9;
+    }
+    if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
+        work->row[1].number[1].format = 0;
+        work->row[1].number[1].value = MenuTecNextSpeedPointGet(MenuWork.characterNo, MenuWork.point);
+    } else {
+        work->row[1].number[1].format = 9;
+    }
+    if (MenuTecWaitLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
+        work->row[2].number[1].format = 0;
+        work->row[2].number[1].value = MenuTecNextWaitPointGet(MenuWork.characterNo, MenuWork.point);
+    } else {
+        work->row[2].number[1].format = 9;
+    }
+    if (MenuTecTLevLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharTLevUpCheck() != 0) {
+        work->row[0].label[1].text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[0].label[1].text = 0;
+    }
+    if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharSpeedUpCheck() != 0) {
+        work->row[1].label[1].text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[1].label[1].text = 0;
+    }
+    if (MenuTecWaitLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharWaitUpCheck() != 0) {
+        work->row[2].label[1].text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[2].label[1].text = 0;
+    }
+    for (i = 0; i < 3; i++) {
+        work->row[i].label[1].color[0] = 96;
+        work->row[i].label[1].color[2] = 96;
+        work->row[i].label[1].color[1] = -128;
+    }
+    *ip = i;
+}
+
 void MenuTecSetWinMain(void)
 {
     MenuTecSetWinWork *work = MenuTecSetWin;
@@ -2044,57 +2109,6 @@ void MenuTecSetWinMain(void)
     short slide;
     int j;
 
-    /* Fills the three rows from the technique under the cursor. */
-    void subListChange(void)
-    {
-        work->row[0].number[0].value = MenuTecSaveDataGet(MenuWork.characterNo)->level[MenuWork.point];
-        work->row[1].number[0].format = 10;
-        if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
-            work->row[1].number[0].value = (int)msg02_9[0];
-        } else {
-            work->row[1].number[0].value = (int)msg02_9[1];
-        }
-        work->row[2].number[0].format = 10;
-        work->row[2].number[0].value = (int)msg03_10[MenuTecSaveDataGet(MenuWork.characterNo)->wait[MenuWork.point]];
-        if (MenuTecTLevLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
-            work->row[0].number[1].format = 0;
-            work->row[0].number[1].value = MenuTecNextTLevPointGet(MenuWork.characterNo, MenuWork.point);
-        } else {
-            work->row[0].number[1].format = 9;
-        }
-        if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
-            work->row[1].number[1].format = 0;
-            work->row[1].number[1].value = MenuTecNextSpeedPointGet(MenuWork.characterNo, MenuWork.point);
-        } else {
-            work->row[1].number[1].format = 9;
-        }
-        if (MenuTecWaitLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
-            work->row[2].number[1].format = 0;
-            work->row[2].number[1].value = MenuTecNextWaitPointGet(MenuWork.characterNo, MenuWork.point);
-        } else {
-            work->row[2].number[1].format = 9;
-        }
-        if (MenuTecTLevLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharTLevUpCheck() != 0) {
-            work->row[0].label[1].text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[0].label[1].text = 0;
-        }
-        if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharSpeedUpCheck() != 0) {
-            work->row[1].label[1].text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[1].label[1].text = 0;
-        }
-        if (MenuTecWaitLimitCheck(MenuWork.characterNo, MenuWork.point) != 0 && MenuTecCharWaitUpCheck() != 0) {
-            work->row[2].label[1].text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[2].label[1].text = 0;
-        }
-        for (i = 0; i < 3; i++) {
-            work->row[i].label[1].color[0] = 96;
-            work->row[i].label[1].color[2] = 96;
-            work->row[i].label[1].color[1] = -128;
-        }
-    }
 
     switch (work->state) {
     case 0:
@@ -2139,7 +2153,7 @@ void MenuTecSetWinMain(void)
                 work->window.y = 290;
                 work->window.width = 216;
             }
-            subListChange();
+            subListChange(work, &i);
             slide = 288;
             break;
         case 0x50:
@@ -2149,7 +2163,7 @@ void MenuTecSetWinMain(void)
                 work->window.y = 144;
                 work->window.width = 240;
             }
-            subListChange();
+            subListChange(work, &i);
             slide = 264;
             break;
         case 0x52:
@@ -2158,7 +2172,7 @@ void MenuTecSetWinMain(void)
                 eCursolModeChange(&work->cursor, 32);
                 work->window.y = 144;
             }
-            subListChange();
+            subListChange(work, &i);
             slide = 264;
             break;
         default:

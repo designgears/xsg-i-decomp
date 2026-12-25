@@ -4,6 +4,10 @@
 #include "common.h"
 #include "ov10/cgp.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void CGPNextTurnSub();
+
 /*
  * One CPU deck record inside cpudeck (0x80 bytes). InitCpuDeck slices 48
  * consecutive records into EnemyDeckListStr, DeckGeneLst, EnemyDeckLst and

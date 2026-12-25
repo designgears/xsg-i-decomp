@@ -5,6 +5,10 @@
 #include "shared.h"
 #include "rg_robot.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void RgRobotEffectSetJetInertia();
+
 /* RgShotThread is defined in tu011 and stays opaque at this call site. */
 struct RgShotThread;
 extern void RgShotThreadSleep(struct RgShotThread *thread);

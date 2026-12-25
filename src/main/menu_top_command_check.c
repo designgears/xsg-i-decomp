@@ -5,6 +5,10 @@ extern unsigned short MenuTopCommandLock;
 
 #include "menu_top_command_check.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void eMessageMain();
+
 static inline int MenuTopStateGet(void)
 {
     return MenuWork.state;

@@ -4,6 +4,10 @@
 #include "common.h"
 #include "rg_camera.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void RgCameraResetAction();
+
 static int _SetBit(int *flags, int bit, int value);
 static void _PassTimeVersion3(RgCamera *camera, float elapsed);
 static int _GetVer3TimerID(char *timerName);

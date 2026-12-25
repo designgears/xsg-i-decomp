@@ -5,6 +5,10 @@
 #include "data_unit_org_get.h"
 #include "ov01/calc.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void dataThinkLoad();
+
 /* Types recovered upstream (origin/master); kept for reference. */
 typedef struct BattleDataHeader {
     unsigned char unmodeled_00[8];

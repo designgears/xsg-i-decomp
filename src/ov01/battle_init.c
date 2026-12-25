@@ -6,9 +6,18 @@
 #include "battle_init.h"
 #include "ov01/calc.h"
 #include "main/party.h"
+
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void dataSndSeLoad();
+void scenarioMtd();
+void unitWpnMotSet();
+void sefHitEffect();
 #ifdef PORT_HOST
 #include "port/runtime/xsg_mouse.h"
 #endif
+void unitFaceMotSet();
+void sefGetNullPosition();
 
 #define CURSOR_STATE_OFF 0x10
 #define STATE_FLAGS_OFF 0x00

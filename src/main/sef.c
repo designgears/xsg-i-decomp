@@ -3,6 +3,13 @@
 #include "common.h"
 #include "shared.h"
 #include "sef.h"
+
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+extern void tracePrint(char *fmt, ...);
+void sefGetParentMatrix();
+void sefDeleteEffect2();
+void sefExecLoadQue();
 extern int offset_2[];
 
 typedef struct SefActor {

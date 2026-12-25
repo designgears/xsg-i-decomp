@@ -1,6 +1,10 @@
 #include "common.h"
 #include "shared.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void DispPillar();
+
 extern float D_004D7F88;
 extern float D_004D7F8C;
 extern float xglSin(float angle);

@@ -2,6 +2,10 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void xglSoundEffectStopID();
+
 /*
  * Returns the SPU-DMA busy bit of RssdWork; a nonzero wait first spins until
  * it clears (main:0x002409b0).  Same prototype as src/ov01/snd.h.

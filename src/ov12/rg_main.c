@@ -5,6 +5,11 @@
 #include "shared.h"
 #include "rg_main.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+extern void RgError(const char *message, const char *file, int line, ...);
+void assert_prog();
+
 #ifdef PORT_HOST
 #include "port/runtime/hud_shared.h"
 #include "port/runtime/xsg_mouse.h"

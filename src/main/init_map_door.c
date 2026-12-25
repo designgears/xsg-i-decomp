@@ -2,6 +2,10 @@
 #include "shared.h"
 #include "init_map_door.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void AutoDoorFunc();
+
 extern signed char printflg;
 extern const char D_004CA3B8[16];
 extern const char D_004CA3C8[24];

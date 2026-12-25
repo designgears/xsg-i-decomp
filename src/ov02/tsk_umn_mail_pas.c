@@ -1771,21 +1771,24 @@ extern unsigned char *UmnMailDataGet(int box_id);
 extern signed char D_4A1A0C;
 extern unsigned char mail_folder[0x80];
 
+/* upstream nests SisoSiso in UmnMailFolderSet; a GCC extension, and it uses
+ * nothing of its parent, so here it is a file-level function */
+static int SisoSiso(int id)
+{
+    int i = 0;
+    signed char *tree = UmnHistoryTreeGet(id);
+    UmnMailState *w = &UmnWork;
+    if (tree == 0) return 0;
+    do {
+        int c = tree[i++];
+        if (c < 0) return 0;
+        if (c == w->selected_mail_id || SisoSiso(c)) return 1;
+    } while (i < 3);
+    return 0;
+}
+
 void UmnMailFolderSet(void)
 {
-    int SisoSiso(int id)
-    {
-        int i = 0;
-        signed char *tree = UmnHistoryTreeGet(id);
-        UmnMailState *w = &UmnWork;
-        if (tree == 0) return 0;
-        do {
-            int c = tree[i++];
-            if (c < 0) return 0;
-            if (c == w->selected_mail_id || SisoSiso(c)) return 1;
-        } while (i < 3);
-        return 0;
-    }
     int id;
     int i;
     unsigned char *base;

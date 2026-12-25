@@ -180,10 +180,10 @@ static void InitializeSystem(void)
  * at entry to any function literally named main; that call precedes the
  * statements below and needs no explicit source-level call.
  */
-int main(int argc, int argv)
+int main(int argc, char **argv)
 {
     main_param_argc = argc;
-    main_param_argv = argv;
+    main_param_argv = (int)argv;
     BootDisplay();
     InitializeSystem();
     xglThreadInitial();

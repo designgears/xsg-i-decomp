@@ -24,6 +24,10 @@ const char D_00A54DE8[16] = "pMgr != NIL";
 const char D_00A54DF8[32] = "*** max = %f life = %f ***\n";
 #include "ov12/rg_draw.h"
 
+/* used before their definitions below; declared so the use and the
+ * definition agree (clang rejects the implicit int declaration) */
+void RgDrawCreateDrawStudioFullScreen();
+
 extern void assert_prog(const char *expression, const char *source_file,
                         int line);
 extern void *RgHeapAlloc(void *heap, unsigned int size, const char *source_file,
