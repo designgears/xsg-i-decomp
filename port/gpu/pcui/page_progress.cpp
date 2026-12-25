@@ -1,6 +1,6 @@
 /* The native PC UI: Progress.  One figure for the whole game, then what there is by kind or by place, and the chosen
- * one in full.  What the player has not seen is a question mark and a count, unless everything is shown.  The counting is
- * the game's (port/runtime/pcmenu/pm_progress.c). */
+ * one in full.  Kinds and places the player has not come across are not listed, only how many more there are, unless
+ * everything is shown.  The counting is the game's (port/runtime/pcmenu/pm_progress.c). */
 #include "ach.h"
 #include "app.h"
 
@@ -25,20 +25,29 @@ bool g_in_right;                // the focus is on the detail's list
 const PmProgress& P() { return S().progress; }
 bool All() { return xsgcfg::GetBool(kShowAll); }
 
-struct KindText { const char *name, *icon, *what; };
+struct KindText { const char *name, *icon, *counts, *what; };     // counts: what its figure is, in a few words
 const KindText kKind[PM_PROG_KINDS] = {
-    {"Story", ic::kBookOpen, "Events of the story that have happened."},
-    {"Items found", ic::kPackage, "Boxes and things lying about. Each is there once."},
-    {"Segment Addresses", ic::kLock, "Locked rooms. Each needs its address and its decoder before it can be opened."},
-    {"Drill prizes", ic::kWrench, "Prizes the drill can win only once. The Drill Passport takes you there from an E.V.S. point."},
-    {"Casino prizes", ic::kPokerChip, "Prizes the casino sells only once."},
-    {"Xenocard cards", ic::kCards, "Different cards in your collection."},
-    {"Gnosis", ic::kSkull, "Gnosis in the U.M.N. database. Defeat one to add it."},
-    {"Keywords", ic::kDatabase, "Keywords in the U.M.N. database. The story adds them."},
-    {"Ether", ic::kSparkle, "Ethers learned by the characters they belong to."},
-    {"Tech Attacks", ic::kHandFist, "Tech Attacks learned. Most come with a level, some with the story or an email."},
-    {"A.G.W.S.", ic::kRobot, "A.G.W.S. that stay with the party."},
+    {"Story", ic::kBookOpen, "Story events seen", "Events of the story that have happened."},
+    {"Items found", ic::kPackage, "Boxes opened and things picked up", "Boxes and things lying about. Each is there once."},
+    {"Segment Addresses", ic::kLock, "Locked rooms opened", "Locked rooms. Each needs its address and its decoder before it can be opened."},
+    {"Drill prizes", ic::kWrench, "One-time prizes won", "Prizes the drill can win only once. The Drill Passport takes you there from an E.V.S. point."},
+    {"Casino prizes", ic::kPokerChip, "One-time prizes bought", "Prizes the casino sells only once."},
+    {"Xenocard cards", ic::kCards, "Different cards collected", "Different cards in your collection."},
+    {"Gnosis", ic::kSkull, "Kinds of Gnosis defeated", "Gnosis in the U.M.N. database. Defeat one to add it."},
+    {"Keywords", ic::kDatabase, "Words in the database", "Keywords in the U.M.N. database. The story adds them."},
+    {"Ether", ic::kSparkle, "Ethers learned", "Ethers learned by the characters they belong to."},
+    {"Tech Attacks", ic::kHandFist, "Tech Attacks learned", "Tech Attacks learned. Most come with a level, some with the story or an email."},
+    {"A.G.W.S.", ic::kRobot, "A.G.W.S. in the party", "A.G.W.S. that stay with the party."},
 };
+
+/* The kinds or places the list shows: those come across, all of them when everything is shown */
+std::vector<int> Rows(int view) {
+    std::vector<int> v;
+    const int n = view == kKinds ? PM_PROG_KINDS : PM_PROGRESS_AREAS;
+    for (int i = 0; i < n; ++i)
+        if (All() || (view == kKinds ? P().kind[i].seen : P().area[i].seen)) v.push_back(i);
+    return v;
+}
 
 /* ------------------------------------------------------------- words */
 std::string Of(int n, int total) { return Group(n) + " / " + Group(total); }
@@ -71,17 +80,19 @@ ImU32 StateInk(int state, Look l) {
 }
 
 /* ------------------------------------------------------------- the left list */
-void Row(const R& r, Look l, uint64_t key, const char* icon, const char* name, bool seen, int found, int total, const std::string& sub, bool here) {
+/* name and figure on the first line; under them what it counts (counts) and what is left (sub) */
+void Row(const R& r, Look l, uint64_t key, const char* icon, const char* name, const char* counts, int found, int total, const std::string& sub, bool here) {
     const R q = r.in(0, 2);
     Slab(q, l);
-    const ImU32 ink = InkOf(l, seen), ink2 = Ink2Of(l);
-    const float mid = q.y + q.h * 0.46f;
-    Icon(kIcoS, seen ? icon : ic::kMagnifyingGlass, q.x + 28, q.cy() - 2, l == kFocus ? c::kInk : seen && found == total ? c::kGold : c::kText3);
-    const float w = Text(kNum, q.r() - 18, mid, l == kFocus ? c::kInk : seen ? c::kText : c::kText2, Of(found, total).c_str(), kRt);
-    const float nw = Text(kRow, q.x + 56, mid, ink, seen ? name : "?", kL, q.w - 56 - w - 70);
+    const ImU32 ink = InkOf(l, true), ink2 = Ink2Of(l);
+    const bool two = *counts || !sub.empty();
+    const float mid = two ? q.y + q.h * 0.36f : q.y + q.h * 0.46f, low = q.y + q.h * 0.68f;
+    Icon(kIcoS, icon, q.x + 28, two ? mid : q.cy() - 2, l == kFocus ? c::kInk : found == total ? c::kGold : c::kText3);
+    const float w = Text(kNum, q.r() - 18, mid, l == kFocus ? c::kInk : c::kText, Of(found, total).c_str(), kRt);
+    const float nw = Text(kRow, q.x + 56, mid, ink, name, kL, q.w - 56 - w - 70);
     if (here) Icon(kIcoS, ic::kMapPin, q.x + 56 + nw + 22, mid, l == kFocus ? c::kInk : c::kGold);
-    const float from = q.x + 56 + nw + (here ? 48 : 20);
-    if (!sub.empty()) Text(kMicro, q.r() - 34 - w, mid + 2, ink2, sub.c_str(), kRt, q.r() - 34 - w - from);
+    const float sw = sub.empty() ? 0 : Text(kLabel, q.r() - 18, low, ink2, sub.c_str(), kRt, q.w * 0.45f);
+    if (*counts) Text(kLabel, q.x + 56, low, ink2, counts, kL, q.w - 56 - sw - 40);
     const R bar{q.x + 56, q.b() - 6, q.w - 74, 3};
     if (l == kFocus) {          // a gold bar would not show on the gold
         Fill(bar, Fade(c::kInk, 0.25f));
@@ -89,19 +100,19 @@ void Row(const R& r, Look l, uint64_t key, const char* icon, const char* name, b
     } else Bar(bar, key, float(found), float(std::max(1, total)), found == total ? c::kGold : c::kText2);
 }
 
-int KindList(const R& in, float row_h) {
-    return ListRun(g_left[kKinds], in, row_h, PM_PROG_KINDS, !g_in_right, [](int i, const R& r, Look l) {
+int KindList(const R& in, float row_h, const std::vector<int>& rows) {
+    return ListRun(g_left[kKinds], in, row_h, int(rows.size()), !g_in_right, [&](int at, const R& r, Look l) {
+        const int i = rows[size_t(at)];
         const PmProgressKind& k = P().kind[i];
-        const std::string sub = k.open < 0 ? "" : Left(k.open, 0, k.lost);
-        Row(r, l, Key("progress kind", i), kKind[i].icon, kKind[i].name, All() || k.seen, k.found, k.total, All() || k.seen ? sub : "", false);
+        Row(r, l, Key("progress kind", i), kKind[i].icon, kKind[i].name, kKind[i].counts, k.found, k.total, k.open < 0 ? "" : Left(k.open, 0, k.lost), false);
     });
 }
 
-int PlaceList(const R& in, float row_h) {
-    return ListRun(g_left[kPlaces], in, row_h, PM_PROGRESS_AREAS, !g_in_right, [](int i, const R& r, Look l) {
+int PlaceList(const R& in, float row_h, const std::vector<int>& rows) {
+    return ListRun(g_left[kPlaces], in, row_h, int(rows.size()), !g_in_right, [&](int at, const R& r, Look l) {
+        const int i = rows[size_t(at)];
         const PmProgressArea& a = P().area[i];
-        const bool seen = All() || a.seen;
-        Row(r, l, Key("progress area", i), ic::kPlanet, a.name, seen, a.found, a.total, seen ? Left(a.open, a.room, a.lost) : "", a.here != 0);
+        Row(r, l, Key("progress area", i), ic::kPlanet, a.name, "", a.found, a.total, Left(a.open, a.room, a.lost), a.here != 0);
     });
 }
 
@@ -219,7 +230,10 @@ void WhereFinds(R& d) {
         const PmProgressArea& a = p.area[i];
         const R q = d.top(44);
         if (Over(q)) Fill(q.in(-10, 0), IM_COL32(255, 255, 255, 16), 9);
-        if (Clicked(q)) g_view = kPlaces, g_left[kPlaces].sel = i, g_in_right = false, Sfx(PM_SFX_OK), Eat();
+        if (Clicked(q)) {
+            const std::vector<int> rows = Rows(kPlaces);
+            g_view = kPlaces, g_left[kPlaces].sel = int(std::find(rows.begin(), rows.end(), i) - rows.begin()), g_in_right = false, Sfx(PM_SFX_OK), Eat();
+        }
         float w = 0;
         if (a.sim == a.open) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, "in the simulator", kRt);
         else if (a.room) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, (std::to_string(a.room) + " in this room").c_str(), kRt);
@@ -306,15 +320,15 @@ void Strip(const R& r) {
     if (p.mails_waiting) mail = p.mails_waiting == 1 ? "1 email can still be answered" : std::to_string(p.mails_waiting) + " emails can still be answered";
     const float mw = mail.empty() ? 0 : std::max(TextW(kLabel, mail.c_str()), 250.0f) + 60;
     const float bw = std::min(r.r() - 28 - mw - x, 760.0f);
-    Text(kLabel, x, r.y + 32, c::kText2, "of the game. Every kind counts the same.", kL, bw);
+    Text(kBody, x, r.y + 32, c::kText2, "of the whole game done. Each list below counts for an equal share.", kL, bw);
     Bar({x, r.b() - 34, bw, 8}, Key("progress all"), float(p.permille), 1000, c::kGold);
     if (mail.empty()) return;
     const float mx = r.r() - 28;
     const float a = Text(kLabel, mx, r.y + 32, c::kText, mail.c_str(), kRt);
     Icon(kIcoS, ic::kEnvelope, mx - a - 22, r.y + 32, c::kGold);
     std::snprintf(t, sizeof t, "%d", std::max(1, p.mails_until));
-    const std::string until = p.mails_until <= 1 ? "one only until the next story event" : std::string("one only for ") + t + " more story events";
-    Text(kMicro, mx, r.y + 62, c::kText3, until.c_str(), kRt);
+    const std::string until = p.mails_until <= 1 ? "One can be answered only until the next story event" : std::string("One can be answered only for ") + t + " more story events";
+    Text(kLabel, mx, r.y + 62, c::kText3, until.c_str(), kRt);
 }
 
 void ShowAll() {
@@ -332,7 +346,8 @@ void PageProgress(const R& body) {
     const PmProgress& p = P();
     if (Entered()) {
         g_in_right = false;
-        for (int i = 0; i < PM_PROGRESS_AREAS; ++i) if (p.area[i].here) g_left[kPlaces].sel = i;
+        const std::vector<int> places = Rows(kPlaces);
+        for (size_t k = 0; k < places.size(); ++k) if (p.area[places[k]].here) g_left[kPlaces].sel = int(k);
     }
     if (!p.ready) { Empty(body, ic::kDisc, "The disc could not be read. Open the menu again."); return; }
 
@@ -357,11 +372,20 @@ void PageProgress(const R& body) {
     const R left = b.left(std::floor(b.w * 0.44f), 24);
     Panel(left);
     Panel(b);
-    const R in = left.in(12, 10);
-    const float row_h = in.h / float(PM_PROGRESS_AREAS);   // the longer list just fits
+    R in = left.in(12, 10);
+    const std::vector<int> rows = Rows(g_view);
+    const int ahead = (g_view == kKinds ? PM_PROG_KINDS : PM_PROGRESS_AREAS) - int(rows.size());
+    if (ahead > 0) {    // what the player has not come across yet: only how many, at the list's foot
+        const R r = in.bottom(52, 6);
+        Icon(kIcoS, ic::kMagnifyingGlass, r.x + 28, r.cy(), c::kText3);
+        const std::string more = std::to_string(ahead) + (g_view == kPlaces ? (ahead == 1 ? " more place" : " more places")
+                                                                            : (ahead == 1 ? " more list" : " more lists")) + " later in the story";
+        Text(kRow, r.x + 56, r.cy(), c::kText3, more.c_str(), kL, r.w - 70);
+    }
+    const float row_h = std::min(84.0f, in.h / float(std::max<size_t>(rows.size(), 6)));
     List& l = g_left[g_view];
     const int was = l.sel;
-    const int act = g_view == kKinds ? KindList(in, row_h) : PlaceList(in, row_h);
+    const int act = g_view == kKinds ? KindList(in, row_h, rows) : PlaceList(in, row_h, rows);
     if (l.clicked) g_in_right = false;
     if (l.sel != was) g_right = List();
     if (act >= 0 || (!g_in_right && Hit(kRight))) {        // into the list beside it; a page without one puts the focus back
@@ -370,8 +394,9 @@ void PageProgress(const R& body) {
         Eat();
     }
     const R d = b.in(36, 26);
-    if (g_view == kKinds) KindDetail(d, std::clamp(l.sel, 0, PM_PROG_KINDS - 1));
-    else AreaDetail(d, std::clamp(l.sel, 0, PM_PROGRESS_AREAS - 1));
+    const int pick = rows.empty() ? 0 : rows[size_t(std::clamp(l.sel, 0, int(rows.size()) - 1))];
+    if (g_view == kKinds) KindDetail(d, pick);
+    else AreaDetail(d, pick);
     if (g_in_right && (Hit(kLeft) || Back())) g_in_right = false, Sfx(PM_SFX_MOVE);
 
     if (g_in_right) Hint(kBack, "Back");
