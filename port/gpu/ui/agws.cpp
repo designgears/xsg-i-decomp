@@ -151,7 +151,7 @@ void Controls() {
         {"Right weapon", "", HUD_DO_RIGHT, ""},
         {"Combined weapon", "If this slot is empty, some pairs of weapons have a combined attack.", HUD_DO_BOTH, ""},
         {"Boost", "Tap to dash. Hold to keep boosting while the booster lasts.", HUD_DO_BOOST, ""},
-        {"Jump", "Also turns you towards the opponent.", HUD_DO_JUMP, "The sticks apart"},
+        {"Jump", "Also turns you toward the opponent.", HUD_DO_JUMP, "The sticks apart"},
         {"Brake", "", HUD_DO_BRAKE, "The sticks together"},
         {"Drop weapon", "You move faster without its weight. Empty weapons are dropped when you fire them.", HUD_DO_THROW, ""},
         {"Pause", "", -1, ""}};

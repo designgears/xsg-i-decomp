@@ -529,9 +529,9 @@ static int lead_check(int id, PmReply *r)
     scenario();
     switch (MenuCharLeaderMask((unsigned short)id)) {
     case 0: return PM_OK;
-    case 2: return pm_deny(r, "Only someone in the battle line can be the on-screen character.");
-    case 3: return pm_deny(r, "%s is the on-screen character already.", char_name(id));
-    default: return pm_deny(r, "%s can't be the on-screen character now.", char_name(id));
+    case 2: return pm_deny(r, "Only someone not in reserve can be the leader.");
+    case 3: return pm_deny(r, "%s is the leader already.", char_name(id));
+    default: return pm_deny(r, "%s can't be the leader now.", char_name(id));
     }
 }
 

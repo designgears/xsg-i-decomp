@@ -339,7 +339,7 @@ static void quick_keys(int in_field)
         } else if (c.op == PM_SAVE_LOAD) {
             pm_save_cmd(&c, &r);
             if (r.code == PM_OK && !r.msg[0])
-                snprintf(r.msg, sizeof r.msg, "Loading...");
+                snprintf(r.msg, sizeof r.msg, "Loading…");
         }
         answer(&r);
     }
@@ -360,7 +360,7 @@ void xsg_pm_field_tick(void)
     pm_log_tick(&sh->loghud, fresh);
     if (cheats_on) {    /* the switches are settings, not the save's: one word, so no clean game gets the mark unawares */
         cheats_on = 0;
-        notice(PM_OK, "Cheats are on (System, Cheats): saves of this game will carry the cheats mark.");
+        notice(PM_OK, "Cheats are on (Settings, Cheats): saves of this game will carry the cheats mark.");
     }
     field_frame = xsg_frame;
     pm_theater_tick();

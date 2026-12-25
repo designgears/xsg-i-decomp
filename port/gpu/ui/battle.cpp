@@ -647,7 +647,7 @@ void Moves() {
     const R r{ui.side, y - h, w, h};
     GradH({r.x, r.y, r.w, r.h}, IM_COL32(12, 18, 31, 226), IM_COL32(12, 18, 31, 0));
     Fill({r.x, r.y, 5, r.h}, c::kGold);
-    Text(kMicro, r.x + 20, r.y + 20, c::kGold, "Tech attacks");
+    Text(kMicro, r.x + 20, r.y + 20, c::kGold, "Tech Attacks");
     for (int k = 0; k < n; ++k) {
         const float in = In(Key("way", b.npressed, k), 0.14f, 0.03f * float(k)), keep = ui.a, mid = r.y + 36 + line * (float(k) + 0.5f);
         ui.a *= in;

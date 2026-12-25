@@ -272,7 +272,7 @@ static void sides_out(PmLog *out, int done)
         if (sim && (s = side_add(out, PM_SIDE_SIM, 0, -1)) != NULL) {
             s->count = sim;
             snprintf(s->title, sizeof s->title, "Back in the simulator");
-            snprintf(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An E.V.S. point takes you in.", sim);
+            snprintf(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An EVS point takes you in.", sim);
         }
     }
 }
@@ -419,10 +419,10 @@ static void warn(PmLogHud *h, int i)
     else if (b < 0)
         snprintf(msg, sizeof msg, "Once the story moves on from here, %d things %s can no longer be found.", n, area_at[a]);
     else if (n == closing[a] + closing[b])
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are gone for good: %d %s, %d %s.",
+        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s.",
                  n, closing[a], area_at[a], closing[b], area_at[b]);
     else
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are gone for good: %d %s, %d %s, %d elsewhere.",
+        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
                  n, closing[a], area_at[a], closing[b], area_at[b], n - closing[a] - closing[b]);
     note(h, PM_HUD_NOTE_WARN, msg);
 }

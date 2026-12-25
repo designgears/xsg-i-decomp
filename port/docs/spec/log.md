@@ -136,7 +136,7 @@ step, and the map's way-to-go circle leads off the bridge). The goals from 158 t
 (`route.py`, w1-play's `route_hunt.py`, w1-bugs' `route_middle.py`); 311 and 326 were changed. cf1050's talks (`.work/tools/log/talk_probe.py`)
 come into the talk log (the leader's, the sitting soldier's, Jr.'s at the bodies). The soldier lying behind them (npc3: his talks end with
 "It looks like he passed out.", flag 6020) was not reached: CIRCLE takes the nearest talker in a 60-degree cone within 1.12 (`checkTalk`),
-and every way in tried stopped at (-0.63, 2.59), where the leader is nearer.
+and every way in tried stopped at (-0.63, 2.59), where the leader is nearer; the frozen original (`.work/original`) does the same.
 
 `.work/tools/log/look_log2.py` (point 326, 1440x1080) goes through the real input paths: J as an SDL key event, the mouse as SDL motion and button
 events (`[debug] input_test` move / click; the renderer's `menu_test_set` MOVE / CLICK drives only the game's own UI, not this menu), the gamepad

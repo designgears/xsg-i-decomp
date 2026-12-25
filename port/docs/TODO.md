@@ -417,8 +417,7 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
   pictures fall on those refreshes (2 each at 120, 2 and 3 in turn at 144) is reasoned, not seen; nor sound on a real device.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play. 141 to 158 seen in the route's saves; 175 to 197 and 334 to 373 have no route save yet. Not seen: goal 141's
-  warning in cf0680 (only in cf0730/0740), 146's and 171's page hints, 326's step, the goal flag of 158's step on the Elsa's map;
-  cf1050's lying soldier (npc3), whom no way tried reached past the leader: whether a player can, as on the PS2, is not known.
+  warning in cf0680 (only in cf0730/0740), 146's and 171's page hints, 326's step, the goal flag of 158's step on the Elsa's map.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").

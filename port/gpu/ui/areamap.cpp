@@ -680,7 +680,7 @@ void AreaRoomCard(const R& box) {
     }
     if (stands) {      // what stands in it
         float cx = d.x;
-        static const char* const kStand[4] = {"", "Save point", "Shop", "E.V.S. point"};
+        static const char* const kStand[4] = {"", "Save point", "Shop", "EVS point"};
         for (int k = 1; k < 4; ++k) {
             if (!has[k]) continue;
             IconAt(MarkIcon(k), cx + 12, y, 24, A(k == AREA_MARK_SAVE ? c::kPoints : c::kText2));
@@ -793,7 +793,7 @@ float Legend(const R& box, bool drawn) {
     item(on.lift, "Lift", [&](float cx, float cy) { MapLift({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
     item(on.mark[AREA_MARK_SAVE], "Save point", [&](float cx, float cy) { IconAt(ic::kFloppyDisk, cx, cy, 28, A(c::kPoints)); });
     item(on.mark[AREA_MARK_SHOP], "Shop", [&](float cx, float cy) { IconAt(ic::kStorefront, cx, cy, 28, A(c::kText)); });
-    item(on.mark[AREA_MARK_EVS], "E.V.S. point (the simulator)", [&](float cx, float cy) { IconAt(ic::kMonitor, cx, cy, 28, A(c::kText2)); });
+    item(on.mark[AREA_MARK_EVS], "EVS point (the simulator)", [&](float cx, float cy) { IconAt(ic::kMonitor, cx, cy, 28, A(c::kText2)); });
     item(on.goal, "Where to go next", [&](float cx, float cy) { IconAt(ic::kFlag, cx, cy, 28, A(mapc::kGoal)); });
     item(on.goal_door, "The way to go next", [&](float cx, float cy) {
         ui.dl->AddCircle({cx * ui.s, cy * ui.s}, 11 * ui.s, A(mapc::kGoal), 0, std::max(1.5f, 2.6f * ui.s));

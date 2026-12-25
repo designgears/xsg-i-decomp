@@ -28,9 +28,9 @@ bool All() { return xsgcfg::GetBool(kShowAll); }
 struct KindText { const char *name, *icon, *counts, *what; };     // counts: what its figure is, in a few words
 const KindText kKind[PM_PROG_KINDS] = {
     {"Story", ic::kBookOpen, "Story events seen", "Events of the story that have happened."},
-    {"Items found", ic::kPackage, "Boxes opened and things picked up", "Boxes and things lying about. Each is there once."},
+    {"Items found", ic::kPackage, "Containers opened and things picked up", "Containers and things lying about. Each is there once."},
     {"Segment Addresses", ic::kLock, "Locked rooms opened", "Locked rooms. Each needs its address and its decoder before it can be opened."},
-    {"Drill prizes", ic::kWrench, "One-time prizes won", "Prizes the drill can win only once. The Drill Passport takes you there from an E.V.S. point."},
+    {"Drill prizes", ic::kWrench, "One-time prizes won", "Prizes the drill can win only once. The Drill Passport takes you there from an EVS point."},
     {"Casino prizes", ic::kPokerChip, "One-time prizes bought", "Prizes the casino sells only once."},
     {"Xenocard cards", ic::kCards, "Different cards collected", "Different cards in your collection."},
     {"Gnosis", ic::kSkull, "Kinds of Gnosis defeated", "Gnosis in the U.M.N. database. Defeat one to add it."},
@@ -151,7 +151,7 @@ void FindRow(const PmProgressFind& f, const R& r, Look l) {
 /* What is left, in figures: all there is to say about things not seen yet */
 void Remaining(R& d, int left, int open, int sim, int room, int lost) {
     const struct { const char* name; int n; ImU32 ink; } line[] = {
-        {"In this room", room, c::kText}, {"Within reach now", open - sim, c::kText}, {"Within reach in the simulator, from an E.V.S. point", sim, c::kText},
+        {"In this room", room, c::kText}, {"Within reach now", open - sim, c::kText}, {"Within reach in the simulator, from an EVS point", sim, c::kText},
         {"Not at this point of the story", left - open - lost, c::kText2}, {"Lost for good", lost, c::kWarn}};
     for (const auto& x : line) {
         if (x.n <= 0) continue;

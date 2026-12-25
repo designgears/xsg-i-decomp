@@ -113,8 +113,7 @@ void Detail(R d, const AchRow& a) {
     }
     if (got) Text(kLabel, d.x, d.top(30).cy(), c::kText2, ("On " + Date(a.unlocked_at)).c_str());
     if (a.state == ACH_ROW_UNSUPPORTED)
-        Para(kBody, d.x, d.y, d.w, c::kText3, "It reads a part of the game's memory this port keeps elsewhere. The file achievements_addresses.txt beside the "
-                                              "settings lists those parts.");
+        Para(kBody, d.x, d.y, d.w, c::kText3, "This port can't track it yet, so it can't be unlocked here.");
 }
 
 }  // namespace
@@ -159,7 +158,7 @@ void AchLogin() {
                      std::memcpy(k.pass, pass.data(), std::min(pass.size(), sizeof k.pass - 1));
                      k.op = ACH_CMD_LOGIN;
                      __atomic_store_n(&k.seq, k.seq + 1, __ATOMIC_RELEASE);
-                     Toast("Logging in...", false);
+                     Toast("Logging in…", false);
                  });
     });
 }
@@ -176,9 +175,9 @@ void AchLogout() {
 std::string AchAccount() {
     const AchState& a = AchNow();
     switch (a.status) {
-    case ACH_ST_OFF: return AchOn() ? "Starting..." : "Off";
+    case ACH_ST_OFF: return AchOn() ? "Starting…" : "Off";
     case ACH_ST_LOGIN: return "Not logged in";
-    case ACH_ST_LOGGING_IN: return "Logging in...";
+    case ACH_ST_LOGGING_IN: return "Logging in…";
     case ACH_ST_OFFLINE: return a.user[0] ? std::string(a.user) + ", offline" : "Offline";
     default: return std::string(a.user) + (a.score ? ", " + Points(a.score) : "");
     }
@@ -187,7 +186,7 @@ std::string AchAccount() {
 std::string AchSummary() {
     const AchState& a = AchNow();
     switch (a.status) {
-    case ACH_ST_LOADING: return "Loading the set...";
+    case ACH_ST_LOADING: return "Loading the set…";
     case ACH_ST_NO_SET: return "No set for this disc";
     case ACH_ST_ACTIVE: {
         std::string s = Group(a.unlocked) + " of " + Group(a.total) + " unlocked, " + Group(a.points_unlocked) + " of " + Points(a.points);
@@ -245,7 +244,7 @@ void AchProgress(const R& body) {
     const AchState& a = AchNow();
     if (a.status != ACH_ST_ACTIVE || !a.rows) {
         const char* why = a.status == ACH_ST_LOGIN || a.status == ACH_ST_OFF ? "Log in under Settings, Achievements."
-                        : a.status == ACH_ST_LOGGING_IN || a.status == ACH_ST_READY || a.status == ACH_ST_LOADING ? "Loading the set..."
+                        : a.status == ACH_ST_LOGGING_IN || a.status == ACH_ST_READY || a.status == ACH_ST_LOADING ? "Loading the set…"
                         : a.message[0] ? a.message : "No achievements to show.";
         Panel(body);
         Empty(body, ic::kStar, why);

@@ -30,7 +30,7 @@ std::string Name(const PmTheaterScene& s) {
     if (!s.open) return "Not seen yet";
     if (s.line[0]) return s.line;
     const std::string at = Where(s.area, s.place);
-    return s.film ? "Film" : at.empty() ? "Scene" : at;
+    return s.film ? "Movie" : at.empty() ? "Cutscene" : at;
 }
 std::string Sub(const PmTheaterScene& s, int number) {
     std::string t = "Scene " + std::to_string(number);

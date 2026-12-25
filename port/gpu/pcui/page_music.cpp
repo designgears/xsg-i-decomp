@@ -389,7 +389,7 @@ void PageMusic(const R& body, const R& head) {
     }
     g_here = true;
     char say[128];
-    std::snprintf(say, sizeof say, "%d of %d pieces heard. The music of scenes and films plays with them, in Scenes.", m.n_heard, m.n);
+    std::snprintf(say, sizeof say, "%d of %d pieces heard. The music of cutscenes and movies plays with them, under Scenes.", m.n_heard, m.n);
     Text(kRow, head.x, head.cy() + 8, c::kText2, say, kL, head.w);
     Order();
     History();

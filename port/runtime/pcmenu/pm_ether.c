@@ -379,12 +379,12 @@ static int deny_why(PmReply *r, int why, int chr, int id, int price)
     pm_name(ether, sizeof ether, PM_PACK(PM_CAT_ETHER, id));
     switch (why) {
     case PM_ETHER_WHY_UNKNOWN: return pm_deny(r, "%s has not learned this Ether.", who);
-    case PM_ETHER_WHY_NOT_SET: return pm_deny(r, "%s has to be set first.", ether);
+    case PM_ETHER_WHY_NOT_SET: return pm_deny(r, "%s has to be equipped first.", ether);
     case PM_ETHER_WHY_BATTLE: return pm_deny(r, "%s is only available during battle.", ether);
     case PM_ETHER_WHY_EP: return pm_deny(r, "Not enough EP.");
     case PM_ETHER_WHY_HP_FULL: return pm_deny(r, "HP is already full.");
     case PM_ETHER_WHY_WT:
-        return pm_deny(r, "Too much Wt: %s takes %d, and %s has %d of %d left.", ether, eth_wt(id), who,
+        return pm_deny(r, "Too heavy: %s weighs %d, and %s has %d of %d left.", ether, eth_wt(id), who,
                        WT_MAX - *org_wt(chr), WT_MAX);
     case PM_ETHER_WHY_SLOTS: return pm_deny(r, "All %d slots are taken.", PM_ETHER_SLOTS);
     case PM_ETHER_WHY_TRANSFERRED: return pm_deny(r, "Transferred Ethers cannot be evolved or transferred to others.");
@@ -468,7 +468,7 @@ static int cmd_set(int chr, int id, int try, PmReply *r)
     if (slot_of(chr, id)) {
         char name[PM_NAME];
         pm_name(name, sizeof name, PM_PACK(PM_CAT_ETHER, id));
-        return pm_deny(r, "%s is already set.", name);
+        return pm_deny(r, "%s is already equipped.", name);
     }
     slot = slot_of(chr, 0);
     r->val[0] = *org_wt(chr);
@@ -492,7 +492,7 @@ static int cmd_unset(int chr, int id, int try, PmReply *r)
         if (!knows(chr, id))
             return deny_why(r, PM_ETHER_WHY_UNKNOWN, chr, id, 0);
         pm_name(name, sizeof name, PM_PACK(PM_CAT_ETHER, id));
-        return pm_deny(r, "%s is not set.", name);
+        return pm_deny(r, "%s is not equipped.", name);
     }
     r->val[0] = *org_wt(chr);
     r->val[1] = *org_wt(chr) - eth_wt(id);

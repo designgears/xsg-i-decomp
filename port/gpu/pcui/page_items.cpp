@@ -59,7 +59,7 @@ void Segments(const R& body) {
         const PmSegment& s = st.segment[i];
         Slab(r.in(0, 2), l);
         char n[24];
-        std::snprintf(n, sizeof n, "Segment address %d", i + 1);
+        std::snprintf(n, sizeof n, "Segment Address %d", i + 1);
         Text(kRow, r.x + 18, r.cy(), InkOf(l, s.address != 0), s.address ? n : "Not found yet");
         const char* state = s.opened ? "Opened" : s.address && s.decoder ? "Decoder found" : s.decoder ? "Decoder only" : "";
         Text(kLabel, r.r() - 22, r.cy(), Ink2Of(l, true), state, kRt);
@@ -68,7 +68,7 @@ void Segments(const R& body) {
     R d = b.in(36, 32);
     const PmSegment& s = st.segment[g_seg.sel];
     char n[32];
-    std::snprintf(n, sizeof n, "Segment address %d", g_seg.sel + 1);
+    std::snprintf(n, sizeof n, "Segment Address %d", g_seg.sel + 1);
     Text(kHead, d.x, d.y + 16, c::kText, n);
     d.top(62);
     auto row = [&](const char* icon, const char* label, const char* value, bool have) {

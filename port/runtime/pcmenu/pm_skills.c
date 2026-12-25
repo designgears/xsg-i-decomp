@@ -244,7 +244,7 @@ static int set_skill(PmReply *r, int id, int skill, int slot, const char *who)
     at = MenuSkillEquipCheck(id, skill) - 1;
     if (slot < 0) {
         if (at >= 0)
-            return pm_deny(r, "%s is already set.", name);
+            return pm_deny(r, "%s is already equipped.", name);
         slot = MenuSkillEquipCheck(id, 0) - 1; /* the first empty one, as MenuSkillEquip(.., -1) */
         if (slot < 0)
             return pm_deny(r, "All three skill slots are in use. Remove a skill first.");

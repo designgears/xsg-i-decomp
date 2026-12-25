@@ -81,7 +81,7 @@ void CrashOpen(const GpuCrash& c) {
         g_cr.focus = 1;
     }
     char b[320];
-    std::snprintf(b, sizeof b, "Signal %d at vblank %u%s%s%s%s", k.sig, k.vblank, k.where[0] ? " \u00b7 " : "", k.where,
+    std::snprintf(b, sizeof b, "Signal %d at frame %u%s%s%s%s", k.sig, k.vblank, k.where[0] ? " \u00b7 " : "", k.where,
                   k.build[0] ? " \u00b7 build " : "", k.build);
     g_cr.small = b;
 }

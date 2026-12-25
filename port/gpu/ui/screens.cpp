@@ -139,7 +139,7 @@ void Member(const HudGain& g, R r) {
     }
     if (g.nlearned) {
         Line(x0, y - 6, right, y - 6, c::kLine);
-        Text(kLabel, x0, y + 16, c::kGold, g.nlearned > 1 ? "New techs" : "New tech");
+        Text(kLabel, x0, y + 16, c::kGold, g.nlearned > 1 ? "New Tech Attacks" : "New Tech Attack");
         for (int i = 0; i < g.nlearned && i < 6; ++i)
             Text(kRow, x0 + float(i % 2) * (right - x0) * 0.5f, y + 50 + float(i / 2) * 36, c::kText, g.learned[i], kL, (right - x0) * 0.5f - 12);
     }

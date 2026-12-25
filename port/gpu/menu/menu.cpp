@@ -155,7 +155,7 @@ pcui::PerfInfo Perf() {
     row("Picture", "%u x %u,  console's %u x %u", g_st.image_w, g_st.image_h, g_st.scan_w, g_st.scan_h);
     row("Screen sync", "%s", g_st.present);
     if (g_st.own_rate) row("Game", "%.0f pictures a second", g_st.game_rate);
-    row("Renderer", "%s", g_st.engine_on ? "the new engine" : "PlayStation 2");
+    row("Graphics engine", "%s", g_st.engine_on ? "PC" : "Original (PS2)");
     row("Queue", "%.2f of %u MB", g_st.ring_used / 1048576.0, g_st.ring_size >> 20);
     row("Graphics card", "%s", GpuName().c_str());
     return p;

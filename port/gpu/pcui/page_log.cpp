@@ -75,8 +75,8 @@ void Now(const R& r) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
         Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
         y += 36;
-        const std::string t = g.closing == 1 ? "1 thing you have not found is gone for good once this goal is done:"
-                                              : std::to_string(g.closing) + " things you have not found are gone for good once this goal is done:";
+        const std::string t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
+                                              : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
         y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, t.c_str(), 2) + 10;
         for (int i = 0; i < g.n_places && y < r.b() - 30; ++i) {
             const PmLogPlace& p = g.place[i];
@@ -119,7 +119,7 @@ void DrawRow(int i, const R& r, Look l) {
     } else {
         const PmLogPlace& p = g.place[i];
         std::string t = p.left ? std::to_string(p.left) + " left" : "";
-        if (p.closing) t += (t.empty() ? "" : ", ") + std::to_string(p.closing) + " soon gone";
+        if (p.closing) t += (t.empty() ? "" : ", ") + std::to_string(p.closing) + " soon lost";
         Row(r, l, ic::kPlanet, p.closing ? c::kWarn : c::kText2, AreaName(p.area), t, p.closing ? c::kWarn : c::kText3, p.here != 0);
     }
 }
@@ -210,7 +210,7 @@ void Detail(R d, int i) {
 
 const char* EmptyText() {
     if (g_view == kStory) return "No goal is done yet.";
-    if (g_view == kSides) return xsgcfg::GetBool("game.log_sides") ? "No side goals right now." : "Side goals are off (System, Gameplay).";
+    if (g_view == kSides) return xsgcfg::GetBool("game.log_sides") ? "No side goals right now." : "Side goals are off (Settings, Interface).";
     return "Nothing is left to find in the places you have seen.";
 }
 

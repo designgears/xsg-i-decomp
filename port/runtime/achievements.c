@@ -525,10 +525,10 @@ static void notice(int kind, const char *title, const char *text, const char *ba
 static const char *idle_text(int why)
 {
     switch (why) {
-    case ACH_IDLE_CHEATS: return "This game has used cheats (System, Cheats): nothing unlocks in it.";
+    case ACH_IDLE_CHEATS: return "This game has used cheats (Settings, Cheats): nothing unlocks in it.";
     case ACH_IDLE_RANDOM: return "A randomized game: nothing unlocks in it.";
     case ACH_IDLE_NGPLUS: return "A New Game+: nothing unlocks in it. Start a new game without it to unlock again.";
-    case ACH_IDLE_EASY: return "The difficulty is easier than the original's (System, Game): nothing unlocks until it is Original or harder.";
+    case ACH_IDLE_EASY: return "The difficulty is easier than the original's (Settings, Gameplay): nothing unlocks until it is Original or harder.";
     default: return "";
     }
 }

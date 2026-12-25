@@ -21,8 +21,8 @@ struct Level { const char *value, *label, *help; };
 constexpr Level kLevels[5] = {
     {"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
     {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
-    {"original", "Original", "The original game's balance."},
-    {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
+    {"original", "Original", "The game's own numbers."},
+    {"hard", "Hard", "80% damage dealt, 140% taken, Boost 25% slower."},
     {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."},
 };
 /* What each level does, as port/runtime/difficulty.c has it, percent: damage dealt, damage taken, rewards, the Boost gauge's speed */

@@ -230,7 +230,7 @@ static int set_slot(PmReply *r, int id, int slot, int tech, const char *name)
         return pm_deny(r, "%s is a Far attack. This slot takes only Near ones.", name);
     }
     if (slot < 2 && !MenuTecTypeCheck(id, tech))
-        return pm_deny(r, "The SPEED of %s is LW. HI slots take only HI SPEED Tech Attacks.", name);
+        return pm_deny(r, "%s has Low speed. This slot takes only High speed Tech Attacks.", name);
     r->val[0] = slot_tech(id, slot);
     calcSpecEquipOrg(id, slot, tech);
     return r->code = PM_OK;
@@ -239,7 +239,7 @@ static int set_slot(PmReply *r, int id, int slot, int tech, const char *name)
 /* The three rows of "Use T.Pts" (menu_tec.c:2656..2708) */
 static int upgrade(PmReply *r, int id, int tech, int what, const char *who, const char *name)
 {
-    static const char *const label[] = {"level", "SPEED", "WAIT"};
+    static const char *const label[] = {"level", "speed", "recovery"};
     const int k = BitToTecNo(tech);
     PmTechUp u;
 

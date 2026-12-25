@@ -986,7 +986,7 @@ static int do_simulate(PmReply *r, int area)
     if (area >= areas_get())
         return pm_bad(r, "no such area yet");
     if (!at_evs())
-        return pm_deny(r, "This works only on an EVS plate.");
+        return pm_deny(r, "This works only at an EVS point.");
     if (pm_umn_must_stay(r))
         return r->code;
     r->val[0] = UmnSimulationNo = UmnSimulationScriptNoTbl[area];

@@ -672,11 +672,11 @@ void Areas(R b) {
     in.top(92);
     in.top(Para(kBody, in.x, in.y, in.w, c::kText, "Returns you to this area so that you can find what you missed.") + 24);
     Note(in, u.at_evs ? ic::kCheckCircle : ic::kInfo, u.at_evs ? c::kUp : c::kText3,
-         u.at_evs ? "You are standing on an EVS plate and can start from here."
-                  : "To start, stand on an EVS plate and open the menu.");
+         u.at_evs ? "You are standing at an EVS point and can start from here."
+                  : "To start, go to an EVS point and open the menu.");
     if (u.at_evs) Hint(kOk, "Start simulation");
     if (act < 0) return;
-    if (!u.at_evs) { Toast("Only available on an EVS plate.", true); return; }
+    if (!u.at_evs) { Toast("Only available at an EVS point.", true); return; }
     Cmd k{PM_UMN_SIMULATE};
     k.arg[0] = act;
     AskYes("Go to " + std::string(u.area[act].name) + "?", "This closes the menu and starts the simulation.", "Go", [k] { Send(k); });
