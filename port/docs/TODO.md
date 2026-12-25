@@ -275,8 +275,14 @@ walked by points (the planner sticks there). On the Elsa there is no fight from 
 KOS-MOS level 8, chaos 11, all full) with no Med Kit left, 4 Ether Packs, 3 Ether Pack S and 4,330 G: the Pleroma's last fights and the
 heals after them used the Med Kits up. The first shop on the way is in cf0670 (shop 2), the first room after 141. Lifts that ask
 before they move (cf0620, cf0520/cf0540) are crossed with the stick's ways known (`ELSA_STICK`): `nav.walk_to`'s probe of them would
-step back over the line that asks, or out of cf0580's east door where she comes in. No fault of the game on the way. Next: the
-damaged Elsa from point 141 (cf0516, the shop in cf0670, then cf0730 and cf0740's fight, ev2290).
+step back over the line that asks, or out of cf0580's east door where she comes in. No fault of the game on the way.
+The damaged Elsa (legs `elsa_shop` to `elsa_hold`): 20 Med Kits and 10 Revives from cf0670's shop (1,000 of 4,330 G), its lift down to
+cf0680, where the Gnosis come in (cf0681) and shut the bulkheads; the ladder in its NE corner down to cf0690 (Ziggy and MOMO's cf0701
+on the way, to cf0700, and back), cf0720, cf0730 and their Gnosis (about a dozen fights, all won, nobody needing a heal after), to
+cf0740. **Open: cf0740's fight (BOSS005, 1,800 HP; leg `elsa_gnosis`) is lost by the auto battle**, three times of three, from
+`elsa_hold`'s save: its blow on all three does 230 to 390 (often critical), the party's turns take 50 to 75 off it, and on its first
+turns the auto battle used 50-HP Med Kits and had Shion board the VX-01 (handed to the auto battle's owner). The party is a level
+or two under the owner's save just after this fight (point 143). Then: ev2290, point 143's tour, 146 and cf1030 (point 152).
 
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park

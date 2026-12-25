@@ -1270,6 +1270,99 @@ def elsa_report():
     play_out(126, "ev2150")
 
 
+MED_KIT, REVIVE = 1 << 16 | 1, 1 << 16 | 10     # PM_PACK(items, n)
+
+
+def shop_open():
+    """At the room's shop (its map unit with 0x40000000): CIRCLE until the native shop is up."""
+    base = c(op="sym", name="MapUnit")["addr"]
+    for i in range(64):
+        u = bytes.fromhex(c(op="peek", addr=base + i * nav.MAPUNIT_SIZE, n=0xA8)["hex"])
+        if struct.unpack_from("<I", u)[0] & 0x40000000 and struct.unpack_from("<h", u, 0xA4)[0] != -1:
+            x, _, z = struct.unpack_from("<3f", u, 0x10)
+            break
+    else:
+        expect(False, "a shop in the room")
+    g = c.g
+    for _ in range(4):
+        walk_on(x, z, tries=3, tol=0.9, m=ELSA_STICK)
+        nav.walk_to(c, x, z, tol=0.1, max_steps=2, m=ELSA_STICK)    # facing it
+        c(op="press", buttons="CIRCLE", hold=2, gap=40)
+        if g.until(lambda g: g.pm_screen() == 2, limit=300):
+            break
+    expect(g.pm_screen() == 2, "the shop open")
+
+
+def shop_buy(item, count):
+    """The room's shop: its Buy (PM_SHOP_BUY, 801) of count, or as many fewer as the money pays for, then out again.
+    Returns how many are owned."""
+    shop_open()
+    g = c.g
+    owned = 0
+    for n in (count, count // 2, count // 4):
+        code, val, msg = g.pm(801, item, n)
+        say("  buy", n, "->", code, val[:3], msg)
+        if code == 0:
+            owned = val[2]
+            break
+    for _ in range(6):
+        if not g.pm_screen():
+            break
+        g.ui("back", gap=30)
+    auto(2000)
+    return owned
+
+
+def elsa_shop():
+    # the damaged Elsa (point 141): cf0516 trigger 1 -> cf0670, whose shop sells Med Kits (the party has none left) and
+    # Revives, for cf0740's fight, whose first blow takes out Shion
+    goto_trigger(1, "cf0670")
+    expect(shop_buy(MED_KIT, 20) >= 10, "Med Kits bought")
+    expect(shop_buy(REVIVE, 10) >= 5, "Revives bought")
+
+
+def elsa_ladder():
+    # cf0670's lift (KickEvent 4, its question answered Yes) down to cf0680.  Its trigger 1 (ST0680 entered 0, until flag
+    # 3024) plays cf0681: the Gnosis come in, the bulkheads in the corridor x 6 shut (flag 3021), back to cf0680.  The way
+    # on is then the ladder in its NE corner (x 13, z -25.7) down to cf0690 (ST0680 HashigoBottom), towards its trigger 4;
+    # on the way a kick line (ST0690, until flag 3023) plays cf0701, Ziggy and MOMO, and leaves her in cf0700
+    cross_line(4, m=ELSA_STICK)
+    expect(state()["scene"] == "cf0680", "cf0670's lift down to cf0680")
+    goto_trigger(1)
+    auto(4000)
+    expect(state()["scene"] == "cf0680" and flags.get(c, 3021), "the Gnosis in, the bulkheads shut (flag 3021)")
+    nav.ladder(c, 0, down=True, m=ELSA_STICK)
+    auto(4000)
+    expect(state()["scene"] == "cf0690", "cf0680's ladder down to cf0690")
+    goto_trigger(4)
+    expect(state()["scene"] in ("cf0700", "cf0720"), "cf0690's trigger 4, or cf0701 on the way")
+
+
+def elsa_deck():
+    # from cf0700 (after cf0701) its trigger 1 back to cf0690, whose trigger 4 (ST0690 entered 3) leads to cf0720; on the
+    # way another kick line (until flag 3022) plays cf0691
+    if state()["scene"] == "cf0700":
+        goto_trigger(1, "cf0690")
+    for _ in range(3):
+        if state()["scene"] == "cf0720":
+            break
+        goto_trigger(4)
+    expect(state()["scene"] == "cf0720", "cf0690's trigger 4 to cf0720")
+
+
+def elsa_hold():
+    # cf0720 trigger 3 -> cf0730 (its Gnosis on the way), trigger 3 -> cf0740
+    goto_trigger(3, "cf0730")
+    goto_trigger(3, "cf0740")
+
+
+def elsa_gnosis():
+    # in cf0740 the Gnosis in the middle (ST0740 enemy1, at 0, -1.75) starts the fight when touched; its end (ST0740 EOB)
+    # sets 142 and plays ev2290
+    walk_on(0.0, -1.0, tries=3, tol=0.5, m=ELSA_STICK)
+    play_out(142, "cf0740's fight and ev2290")
+
+
 def elsa_lift(z0, z1):
     """The Elsa's lift between cf0520 and cf0540 (at x -13.4 in both; the line at z 0 asks, ST0520 kick 3 and
     ST0540 kick 2): from z0 over the line to z1, yes to the question."""
@@ -1429,6 +1522,11 @@ LEGS = [
     ("elsa_bridge", [elsa_bridge], {"flags": {124: 1}, "auto_battle": True}),
     ("elsa_catapult", [elsa_catapult], {"flags": {125: 1}, "auto_battle": True}),
     ("elsa_report", [elsa_report], {"flags": {126: 1}, "auto_battle": True}),
+    ("elsa_shop", [elsa_shop], {"scene": "cf0670", "auto_battle": True}),
+    ("elsa_ladder", [elsa_ladder], {"flags": {3021: 1, 3023: 1}, "auto_battle": True}),
+    ("elsa_deck", [elsa_deck], {"scene": "cf0720", "auto_battle": True}),
+    ("elsa_hold", [elsa_hold], {"scene": "cf0740", "auto_battle": True}),
+    ("elsa_gnosis", [elsa_gnosis], {"flags": {142: 1}, "auto_battle": True}),
 ]
 
 
@@ -1466,6 +1564,8 @@ def black(path):
 
 # XSG_ROUTE_SIZE=3440x1440: the picture at that size (a look at the rooms at another shape), else the default 1920x1080
 SIZE = os.environ.get("XSG_ROUTE_SIZE")
+# XSG_ROUTE_AUTO_LOG=1: the automatic battle's choices in the game's log ([auto] lines, debug.auto_log)
+AUTO_LOG = os.environ.get("XSG_ROUTE_AUTO_LOG")
 
 
 def start_leg(i):
@@ -1486,7 +1586,8 @@ def start_leg(i):
     g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
                       game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1",
                             **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {})},
-                      debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {})}, **({"cheat": cheats} if cheats else {}))
+                      debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {}),
+                             **({"auto_log": "1"} if AUTO_LOG else {})}, **({"cheat": cheats} if cheats else {}))
     if src:
         from playthrough import file_id
         boot(g)
