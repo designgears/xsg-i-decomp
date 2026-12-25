@@ -146,6 +146,11 @@ One run each on 2026-12-25, 3440 x 1440, 60 vblanks a second, RTX 5090 and Ryzen
 | memory on the card | 1083 MB | 418 MB | 1186 MB | 401 MB |
 | renderer's working set | 381 MB | 286 MB | 419 MB | 318 MB |
 
+Headless at 1920 x 1080 on 2026-12-25 (`.work/tools/deck/cost.py`), CPU per vblank, game and renderer: street (cf1210) 0.9 to 1.1 and 0.5 to 0.7 ms,
+tutorial fight 0.8 to 0.9 and 0.5 to 0.7 ms, cutscene ev1310 0.6 to 0.7 and 0.5 to 0.7 ms (the spread is that of runs alike). The renderer's time is mostly the
+driver, the buffers made anew each picture and the texture names; the game's is the game. Parts without bones (rooms) no longer carry 3.7 KB of empty matrices
+each in the per-picture buffer (about 40 % of it in the street).
+
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 
 What only the classic renderer needs, in the test room `field` with the engine alone (2026-12-25, `.work/tools/scene/cost.py`): the VU1 programs that still run took 0.04 %

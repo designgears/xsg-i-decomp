@@ -55,6 +55,9 @@ As of 2026-12-25. Take a line out when it is done.
   The Gnosis is not judged yet (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
 - New engine, widescreen: ev2020's space shot (200 to 400) has the engine's own sky beside 4:3, not the game's star field (`spec/WIDEEV.md`).
+- New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
+- New engine, cost: every new or dropped mesh builds the whole vertex buffer again (`eg_scene.cpp Gather`, 7 MB in cf1210, 17 times in 25 s, most on entering);
+  appending would do. The game hashes all of each mesh and texture set every 30th look (`eg_game.cpp Know`, 7 to 17 % of its thread).
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.

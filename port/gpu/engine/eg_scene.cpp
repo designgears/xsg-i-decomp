@@ -293,8 +293,10 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
     const uint32_t consts = uint32_t(b.quads.size() / 4), joints = consts + EG_CONST_NQW;
     b.quads.insert(b.quads.end(), &p.q[0][0], &p.q[0][0] + EG_CONST_NQW * 4);
     const float* const j = f.joints.data() + size_t(part.joint_at) * 16;
-    b.quads.insert(b.quads.end(), j, j + size_t(p.joints) * 16);
-    b.quads.resize(b.quads.size() + (57 - std::min(57u, p.joints)) * 16 + 16);      // (a bone beyond them is zero)
+    if (pr.group < 4) {                         // only programs with bones read them (eg_part.vert Skin)
+        b.quads.insert(b.quads.end(), j, j + size_t(p.joints) * 16);
+        b.quads.resize(b.quads.size() + (57 - std::min(57u, p.joints)) * 16 + 16);      // (a bone beyond them is zero)
+    }
 
     auto word = [&](uint32_t qw, int l) { uint32_t v; std::memcpy(&v, &p.q[qw - EG_CONST_QW0][l], 4); return v; };
     int32_t base = int32_t(m.base_vertex);

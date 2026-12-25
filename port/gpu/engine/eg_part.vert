@@ -8,7 +8,7 @@ layout(location = 2) in vec4 a_c;      // colour, 128 = 1.0
 layout(location = 3) in uvec4 a_b;     // bones: quadwords of VU1 memory ("blend 8": two of them and two weights); strips: normal's number, that of the batch
 layout(location = 4) in vec4 a_w;      // weights; without bones: the triangle's normal, for the facing test
 
-layout(std430, set = 0, binding = 0) readonly buffer Quads { vec4 quad[]; };   // EG_NORMALS; then each part's 962..1023, its matrices (732 and on)
+layout(std430, set = 0, binding = 0) readonly buffer Quads { vec4 quad[]; };   // EG_NORMALS; then each part's 962..1023, its matrices (732 and on; programs with bones only)
 struct Draw {
     ivec4 at;           // quadword 962 and 732 in quad[], the program (group | variant << 4 | strip << 8 | face << 12 | style << 16), changed constants or -1
     ivec4 mode, wrap, region, window;   // eg_part.frag
