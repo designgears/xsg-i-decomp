@@ -31,6 +31,15 @@ As of 2026-12-25. Take a line out when it is done.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
 - Then: one check of all rooms, scenes and fights with the engine alone, `XSG_CLASSIC` off by default, and the classic renderer's files taken out
   (ENGINE.md, "Before the classic renderer's files go"). `XSG_CLASSIC` off was built and run on Linux only, not on Windows or macOS.
+- Other cards (ENGINE.md, Other graphics cards): only NVIDIA, AMD's Raphael graphics (RADV) and lavapipe were tried, on Linux. Not Intel, a Steam
+  Deck, macOS (MoltenVK, KosmicKrisp) or any Windows driver; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`, not on
+  a card that lacks a format.
+- lavapipe: in the tutorial fight two white triangles in the picture's upper left and lower right corners (`.work/shots/scene/cards/corner_nv_lvp.png`),
+  not on NVIDIA or AMD; and the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200.
+- A lost graphics card (a driver reset, `VK_ERROR_DEVICE_LOST`) ends xsg-gpu and the game with it. To keep playing, xsg-gpu would make the device anew and
+  the engine send its meshes and textures again.
+- The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
+  the PC's sleep (rather than the process stopped) were not.
 - EXTWRITE's copy (`eg_display.cpp`) changed no pixel in Shion's dream (ev1190), the one place known to use it: whether anything draws from it, or it can go.
 
 ## The minigames (MINIGAMES.md)

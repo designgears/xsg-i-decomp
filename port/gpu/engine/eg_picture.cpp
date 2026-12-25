@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../menu/cfg.h"
+#include "eg_card.h"
 #include "eg_hdr.h"
 #include "eg_side.h"
 #include "eg_warm.h"
@@ -163,6 +164,7 @@ void Init(Vulkan::Device& dev) {
     hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
+    g_fine = g_fine && !card::Basic();
     if (!g_fine) std::fprintf(stderr, "[engine] no 16 bit targets on this card: resolution = exact\n");
 }
 
@@ -196,6 +198,8 @@ Plan Next(int64_t period) {
     const double r = g_enlarge ? 1 : g_set.automatic ? Automatic(period) : g_set.percent / 100;
     p.w = g_window.w * uint32_t(std::max(g_enlarge, 1)), p.h = g_window.h * uint32_t(std::max(g_enlarge, 1));
     p.sw = uint32_t(std::lround(p.w * r)), p.sh = uint32_t(std::lround(p.h * r));
+    if (const double over = double(std::max(p.sw, p.sh)) / card::Most(); over > 1)    // (twice an 8K window is more than most cards make)
+        p.sw = uint32_t(p.sw / over), p.sh = uint32_t(p.sh / over);
     p.smooth = g_set.smooth && r <= 1;
     p.format = VK_FORMAT_R16G16B16A16_UNORM;
     return p;

@@ -322,6 +322,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] headless` | `0` | 0, 1 | restart | `XSG_GPU_HEADLESS` | xsg-gpu without a window. |
 | `[debug] present_thread` | `1` | 0, 1 | restart | – | Hand frames to the window on a thread of their own; 0: on the renderer's, which waits for it. |
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Allow the Vulkan validation layer. |
+| `[debug] card_basic` | `0` | 0, 1 | restart | – | 1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
 | `[debug] stream` | (empty) | text | restart | `XSG_STREAM` | Raw 512x448 RGB24 live stream FIFO path. |
 | `[debug] agent_keys` | `0` | 0, 1 | restart | – | Test: the agent's buttons go along with the player's keys and pads instead of replacing them. |

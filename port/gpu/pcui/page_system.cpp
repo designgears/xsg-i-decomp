@@ -12,6 +12,7 @@
 #include "../menu/cfg.h"
 #include "../menu/menu.h"
 #include "../deck.h"
+#include "../engine/eg_card.h"
 #include "../engine/eg_hdr.h"
 #include "../drawn_by.h"
 #include "../ui/photo.h"
@@ -241,7 +242,7 @@ std::vector<Section> Make() {
         const bool wide = v == "auto" || v == "wide";
         xsgcfg::Set("display.widescreen", v == "auto" ? "auto" : v == "wide" ? "1" : "0");
         if (!wide) xsgcfg::Set("display.aspect", v == "4:3" ? "4:3" : "stretch");
-        else if (!Native()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
+        else if (!Native() && !eg::card::Why()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
     };
     Row tv = Choice("display.crt", "CRT filter", "Makes the image look like it does on a tube television.",
                     {{"off", "Off", ""}, {"scanlines", "Scanlines", "Only the dark gaps between lines."},
@@ -317,6 +318,7 @@ std::vector<Section> Make() {
     engine.set = [](const std::string& v) {
         xsgcfg::Set("renderer.engine", v);
     };
+    engine.Off(eg::card::Why);
     s.push_back({"Graphics", ic::kImage, {
         look,
         Head("Quality"),
@@ -1153,7 +1155,8 @@ void Column(const R& r) {
 void ApplyLook(const char* value) {
     for (const Look_& l : kLooks)
         if (!std::strcmp(value, l.value))
-            for (auto& kv : l.kv) if (kv[0]) xsgcfg::Set(kv[0], kv[1]);
+            for (auto& kv : l.kv)
+                if (kv[0] && !(eg::card::Why() && !std::strcmp(kv[0], "renderer.engine"))) xsgcfg::Set(kv[0], kv[1]);   // (a card the engine cannot use)
 }
 
 void PageSystem(const R& body) {

@@ -27,6 +27,7 @@
 #include "frame_rate.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
+#include "engine/eg_card.h"
 #include "engine/eg_hdr.h"
 #include "engine/eg_warm.h"
 #include "native.h"
@@ -610,6 +611,8 @@ struct Renderer {
             unsigned zw = 0, zh = 0;
             if (std::sscanf(z, "%ux%u", &zw, &zh) == 2 && zw >= 320 && zh >= 240 && zw <= 7680 && zh <= 4320) ui_w = zw, ui_h = zh;
         }
+        eg::card::Check(*dev);
+        if (eg::card::Why() && xsgdraw::Engine()) xsgcfg::Set("renderer.engine", "ps2");   // (the game hears of it as of the menu)
         eg::Init(dev, shm);
         xsgnative::Init(dev, eg::Alone());   // also reads gpu_prof (xsgprof::Init)
         if (!eg::Alone() && !StartGs()) return false;

@@ -274,6 +274,7 @@ XSG_SETTING("debug.native_live", "XSG_GPU_NATIVE_LIVE", "", 0, 0, "0: native ren
 XSG_SETTING("debug.native_thr", "XSG_GPU_NATIVE_THR", "", 0, 0, "Native renderer threshold.")
 XSG_SETTING("debug.native_dir", "XSG_GPU_NATIVE_DIR", "", 0, 0, "Native renderer shot folder.")
 XSG_SETTING("debug.classic", 0, "0", "0|1", 1, "Test, builds with XSG_CLASSIC only: the classic native renderer (NATIVE_RENDERER.md) draws in the new engine's place, for comparing them.")
+XSG_SETTING("debug.card_basic", 0, "0", "0|1", 0, "1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them.")
 XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer everything goes on being sent as for the classic one, for comparing them.")
 XSG_SETTING("debug.engine_extwrite", 0, "1", "0|1", 0, "0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does.")
 XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture.")

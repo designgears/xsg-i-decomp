@@ -179,6 +179,37 @@ compute pipelines and two of `native.cpp`'s, met before the thread (and paraLLEl
 the draw threads, as before (with or without the list: from run to run it varies that much). After it: none, in the opening, the room and the fight.
 `[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15).
 
+## Other graphics cards
+
+The engine was written on one NVIDIA card. What it takes from the card, and what happens without it (`eg_card.cpp`, `eg_picture.cpp`, `xsg_gpu.cpp`):
+
+- **Needed**: colour targets in R16G16_SNORM and R8G8B8A8_SNORM (that one also as storage), depth in D32_SFLOAT (sampled) and D32_SFLOAT_S8_UINT, five
+  colour targets at once. Vulkan does not promise these. `eg::card::Check` asks for them before the engine starts; a card without one gets the PS2 chip
+  (`engine = ps2`, which the settings then keep), the line `[engine] This graphics card cannot draw ...` in the log, and the Graphics engine row says why
+  and cannot be changed. Granite itself needs synchronization2; paraLLEl-GS (the PS2 chip) needs descriptor indexing, timeline semaphores, 8 and 16 bit
+  storage, subgroup size control and 32 KB of shared memory, as every card with Vulkan 1.3 drivers has.
+- **Used where the card has it**: blending, depth and colour mask set while drawing (`VK_EXT_extended_dynamic_state3`; else more pipelines), BC textures
+  (else the packs' DDS files are decoded), anisotropic filtering, the driver's own copies from the CPU (`VK_EXT_host_image_copy`), 16 bit targets
+  (else `resolution = exact` and eight bits), memory the CPU writes into on the card (else the per-picture buffers go to the CPU's memory). The log line
+  `[engine] card: ...` says which of these it has. `[debug] card_basic = 1` leaves them all out, on a card that has them, to try those ways.
+- **Limits**: the picture is never larger than the card's largest image (`maxImageDimension2D`: `resolution = 200` in a 5K or 8K window); push
+  constants stay within 128 bytes; the engine's own shaders use no subgroups and no 16 bit types.
+
+Tried on 2026-12-25, besides the RTX 5090: AMD's Raphael graphics in the same PC (RADV, Mesa 26; `[renderer] gpu = 1`) and lavapipe (Mesa's Vulkan on the
+processor, `VK_DRIVER_FILES`), a field and a fight each, against the NVIDIA picture: alike (on average under 0.7 % of a colour step apart). The Vulkan
+validation layers, synchronization checks on, over the title, the opening film, a field, the Graphics page, photo mode, a fight and a cutscene, with both
+engines: nothing left on NVIDIA and AMD. Three faults of Granite's they found are patched (`port/gpu/CMakeLists.txt`): a new image's first layout change
+waited for nothing; mipmaps made of a texture the driver copied in itself (RADV, lavapipe: they stay in the GENERAL layout) were made from the wrong layout;
+and the swapchain's compression extension was asked for without a swapchain. Not tried: Intel, a Steam Deck (RADV as here, a smaller GPU), macOS
+(MoltenVK, KosmicKrisp), Windows drivers. TODO.md has what lavapipe showed.
+
+`[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
+`VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.
+
+**The window**: minimised, made 64 x 48 and 1 x 1, made large and moved, and the whole game stopped for 10 s and woken, in a window on a virtual X screen
+(`.work/tools/scene/window.py`): the swapchain is made again each time and the game goes on. A graphics card that is lost (a driver reset) is not
+handled: Granite logs it, xsg-gpu ends, and the game with it.
+
 ## Photo mode
 
 `eg_photo.cpp` (the UI is `ui/photo.cpp`, MENU.md "Photo mode"). While it is open the game stands still, and each picture is the last step drawn again
