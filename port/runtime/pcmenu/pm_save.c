@@ -1664,6 +1664,11 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     }
     g_face.set = mode == PM_RESUME_EXACT;
     memcpy(g_face.pos, img + SV_POS, 16);
+    {
+        float pos[4];
+        memcpy(pos, SaveData + SV_POS, 16);
+        pm_visit_loaded(SaveData + SV_FLAGS, rdu32(img + SV_SCENE), pos);
+    }
     memcpy(g_face.rot, img + SV_ROT, 16);
     if (mode == PM_RESUME_EXACT && (h->flags & PM_SAVEF_FIELD)) {   /* away from a save point: the room may have changed */
         float entry_pos[4], entry_rot[4];

@@ -73,6 +73,12 @@ On load the room is set up from scratch from the flags.
     flag on until the room is left: "You can save again after leaving this room." (`pm_visit.c`, a table of room and flag;
     today cf2020, the Kukai Foundation's café, flag 7123). `.work/tools/middle/noactor_scan.py` lists the rooms of this
     kind; the others reach the same state when the room is left and entered again, so the PS2 ran those calls too.
+  - **A room set up as if entered another way.** cf1510, the Cathedral Ship's lift shaft: the lift up from cf1490 (whose
+    setup clears flag 8017) sets 8017 on arrival, and a room set up with it set takes the player for one back from cf1520
+    below and puts its inner lift at the bottom, out of reach of the top level. A save made up there (above height 100)
+    loads with 8017 cleared (`pm_visit.c` `pm_visit_loaded`, called by `pm_save.c` `apply` on the image before the room
+    is set up): the room plays her arrival by the lift from cf1490 again, at the foot of the corridor. Found by the
+    route, 2026-12-25.
 
 `pm_save_safe()` refuses, in this order: title; battle (kind 5, or one pending at +0x1C); event (kind not 2, event flag,
 scene not cfNNNN); menu / minigame flag 0x04000000; the drill rooms cf0140 and cf0160; maps 0..10; room loading or
