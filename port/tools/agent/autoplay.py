@@ -102,6 +102,34 @@ def fights_lost(ctl):
     return int.from_bytes(bytes.fromhex(ctl(op="peek", addr=a, n=4)["hex"]), "little") if a else None
 
 
+PM_CORE_CLOSE = 1   # pcmenu/pm.h: leave the menu
+PM_SCREEN_CAMP = 1
+
+
+def heal_after_fight(ctl):
+    """After a fight, as a player does before walking on: the menu (TRIANGLE), the Ethers that heal while there is EP,
+    then the items page's Heal (Med Kits) for whoever is still under 90 % (fieldheal.py), back to the game.  The menu
+    takes it only while open.  Only on the Linux and Windows game (winctl.Ctl), whose pm commands reach the menu."""
+    g = getattr(ctl, "g", None)
+    if g is None or not hasattr(g, "pm") or g.pm_screen():
+        return
+    for _ in range(3):
+        g.press("TRIANGLE", 3, 20)
+        if g.pm_screen() == PM_SCREEN_CAMP:
+            break
+    else:
+        return
+    import fieldheal
+    fieldheal.ethers(g, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
+    code, msg = fieldheal.items(g)
+    print(time.strftime("%H:%M:%S"), "healed:" if code == 0 else "no heal:", msg, flush=True)
+    g.pm(PM_CORE_CLOSE)
+    for _ in range(60):
+        if not g.pm_screen():
+            break
+        g.step(0, n=2)
+
+
 def _loop(ctl, a, quiet):
     st = ctl(op="state")
     start = st["frame"]
@@ -109,7 +137,11 @@ def _loop(ctl, a, quiet):
     last_scene = None
     idle = 0
     battle_tick = 0
+    was_fight = False
     while st["frame"] - start < a.max_frames:
+        if was_fight and st.get("mode") == 2:
+            heal_after_fight(ctl)
+        was_fight = st.get("mode") == 5 or (was_fight and st.get("mode") != 2)
         if st["scene"] != last_scene:
             last_scene = st["scene"]
             if a.shots:
@@ -117,9 +149,12 @@ def _loop(ctl, a, quiet):
                 ctl(op="shot", path=os.path.join(a.shots, f"{st['frame']:07d}_{st['scene']}_{st['map']}.png"))
             print(time.strftime("%H:%M:%S"), "scene", st["scene"], st["map"], "mode", st.get("mode"), flush=True)
         w = windows(ctl)
-        waiting = [x for x in w if x[3] in (0, 3, 4) and x[2] in (8, 0x11)]
-        menu = [x for x in w if x[3] == 1]
         mode = st.get("mode")
+        import battle
+        # the game's auto battle turns the fight's pages itself, and a press would switch it off
+        by_itself = mode == 5 and (battle.auto_fight(ctl) or (0, 0))[0]
+        waiting = [x for x in w if x[3] in (0, 3, 4) and x[2] in (8, 0x11)] if not by_itself else []
+        menu = [x for x in w if x[3] == 1] if not by_itself else []
         if waiting:
             st = ctl(op="press", buttons="CIRCLE", hold=1, gap=2)
             idle = 0
@@ -142,7 +177,6 @@ def _loop(ctl, a, quiet):
                 print(time.strftime("%H:%M:%S"), "fight lost", flush=True)
                 break
             battle_tick += 1
-            import battle
             try:
                 battle.turn(ctl, battle_tick)
             except Exception:   # playerData not set up yet (battle intro)

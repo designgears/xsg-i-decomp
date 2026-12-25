@@ -8,6 +8,10 @@ A turn: when someone is below HEAL_AT of their HP and the acting member has Medi
 2 EP), cast it on the lowest (CROSS menu -> Ether -> Medica -> target: the default is the
 caster, RIGHT steps to the next member); otherwise attack (TRIANGLE: the far attack, which
 also reaches flying enemies; SQUARE the near one, CIRCLE the finisher).
+
+Where it can, it lets the party fight by itself with the game's auto battle instead ([game] auto_battle, L3; the
+HUD's battle.auto_can / auto_on): that heals with Ether or Med Kits, uses Boost and picks the blows by the game's own
+formulas (port/runtime/auto_fight.c).  Any other button switches it off, so nothing else is pressed while it plays.
 """
 import os
 import struct
@@ -89,10 +93,29 @@ def heal(ctl, caster, target, ms):
 _turn_unit = None
 
 
+def auto_fight(ctl):
+    """The HUD's battle part (hudview.py): None without a HUD to read, else (auto_can, auto_on)."""
+    g = getattr(ctl, "g", None)
+    if g is None:
+        return None
+    if not hasattr(g, "hud"):
+        import hudview
+        g.hud = hudview.Hud(g)
+    b = g.hud.read().get("battle")
+    return (b["auto_can"], b["auto_on"]) if b else None
+
+
 def turn(ctl, tick):
-    """One input for the battle.  A turn starts when pManUnit names a new party member: then
-    heal (anyone below HEAL_AT) or attack; inside a turn: the attack combo."""
+    """One input for the battle.  With the game's auto battle: L3 when it is off, else wait.  Without it: a turn starts
+    when pManUnit names a new party member: then heal (anyone below HEAL_AT) or attack; inside a turn: the attack combo."""
     global _last, _turn_unit
+    auto = auto_fight(ctl)
+    if auto and auto[0]:
+        if not auto[1]:
+            ctl(op="press", buttons="L3", hold=2, gap=4)
+            return "auto on"
+        ctl(op="idle", n=10)
+        return "auto"
     ms = members(ctl)
     me = acting(ctl, ms)
     if me is None:
