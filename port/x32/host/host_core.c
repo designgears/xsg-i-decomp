@@ -17,8 +17,10 @@
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <time.h>
-#include <ucontext.h>
 #include <unistd.h>
+#if defined(__linux__) && defined(__x86_64__)
+#include <ucontext.h>   /* (the sampler's; macOS has it only with _XOPEN_SOURCE) */
+#endif
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
