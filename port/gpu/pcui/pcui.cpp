@@ -166,7 +166,8 @@ void Header() {
     const float info = TextW(kNum, money.c_str()) + TextW(kNum, "00:00:00") + 100;
     const bool wide = ui.page.w > sum + float(kPages) * 30 + 110 + info;
     const float room = ui.page.w - 110 - (wide ? info : 0), pad = std::clamp((room - sum) / float(kPages) * 0.5f, 7.0f, 21.0f);
-    float x = x0 + Prompt(kPrev, x0, mid, 25) + 8;
+    // the room of a pad's shoulder picture, the widest of the usual ones: the tabs stay put when the device changes
+    float x = x0 + std::max(Prompt(kPrev, x0, mid, 25), 25 * 1.12f) + 8;
     R under;                   // the line under the open one: it slides along
     for (int i = 0; i < kPages; ++i) {
         const R r{x, mid - 27, w[i] + pad * 2, 54};
