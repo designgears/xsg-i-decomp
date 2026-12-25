@@ -609,7 +609,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
 
     auto cmd = g_dev->request_command_buffer();
     st.cmd = cmd.get();
-    picture::Began(*cmd, g_plan);
+    picture::Began(*cmd, g_plan, uint32_t(b.draws.size()));
     BeginBuffers(st, f);
     SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, pb};
     uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it

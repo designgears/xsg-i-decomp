@@ -51,7 +51,7 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
 Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p);
 
 /* Around a picture's commands: the card's time for it */
-void Began(Vulkan::CommandBuffer& cmd, const Plan& p);
+void Began(Vulkan::CommandBuffer& cmd, const Plan& p, uint32_t parts);
 void SceneEnded(Vulkan::CommandBuffer& cmd);
 void Ended(Vulkan::CommandBuffer& cmd);
 

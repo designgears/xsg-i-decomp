@@ -52,7 +52,7 @@ constexpr double kSizes[] = {2.0, 1.41, 1.0, 0.75, 0.67, 0.5};
 constexpr int kCount = 6, kPictures = 120, kSoon = 30;
 struct {
     int at = -1;
-    uint32_t w = 0, h = 0, n = 0;
+    uint32_t w = 0, h = 0, n = 0, calm = 0;
     double ms = 0;                      /* the card's, all of the last pictures */
     uint32_t wait[kCount] = {}, failed[kCount] = {};
 } g_auto;
@@ -106,18 +106,26 @@ double Automatic(int64_t period) {
 
 /* ---- The card's time --------------------------------------------------------------------------------- */
 
-struct Times { Vulkan::QueryPoolHandle t[3]; double size; };
+struct Times { Vulkan::QueryPoolHandle t[3]; double size; uint32_t parts; };   /* parts: drawn in it */
 std::deque<Times> g_times;
 Times g_now;
 struct { double all = 0, last = 0, most = 0; uint32_t n = 0; } g_log;
 void Poll() {
     const double ms = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+    // a counter of fewer bits than 64 (36 on many Intel cards) wraps, and across that a plain difference is years
+    const uint32_t bits = g_dev->get_queue_info().timestamp_valid_bits;
+    const uint64_t mask = bits >= 64 ? ~uint64_t(0) : (uint64_t(1) << bits) - 1;
+    const auto took = [&](const Vulkan::QueryPoolHandle& from, const Vulkan::QueryPoolHandle& to) { return double((to->get_timestamp_ticks() - from->get_timestamp_ticks()) & mask) * ms; };
     while (!g_times.empty() && g_times.front().t[2]->is_signalled()) {
         const Times& t = g_times.front();
-        const double all = double(t.t[2]->get_timestamp_ticks() - t.t[0]->get_timestamp_ticks()) * ms;
-        if (g_auto.at >= 0 && t.size == kSizes[g_auto.at]) g_auto.ms += all, g_auto.n++;
+        const double all = took(t.t[0], t.t[2]);
+        /* A picture without parts (a fight or a room loading, black) cost 1.9 ms where the fight after it took 28 at the size that
+           bought, and the first second after one pays for what is used for the first time (60 ms): neither says what the next ones take */
+        if (!t.parts) g_auto.calm = 60;
+        else if (g_auto.calm) --g_auto.calm;
+        else if (g_auto.at >= 0 && t.size == kSizes[g_auto.at]) g_auto.ms += all, g_auto.n++;
         g_log.all += all, g_log.most = std::max(g_log.most, all), g_log.n++;
-        if (t.t[1]) g_log.last += double(t.t[2]->get_timestamp_ticks() - t.t[1]->get_timestamp_ticks()) * ms;
+        if (t.t[1]) g_log.last += took(t.t[1], t.t[2]);
         g_times.pop_front();
     }
     static const bool prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
@@ -321,12 +329,12 @@ Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from
     return out;
 }
 
-void Began(Vulkan::CommandBuffer& cmd, const Plan& p) {
+void Began(Vulkan::CommandBuffer& cmd, const Plan& p, uint32_t parts) {
     ++g_pictures;
     g_free.erase(std::remove_if(g_free.begin(), g_free.end(), [](const Free& f) { return g_pictures - f.since > 240; }), g_free.end());
     g_now = {};
     if (p.exact) return;
-    g_now.size = g_set.automatic && g_auto.at >= 0 ? kSizes[g_auto.at] : 0;
+    g_now.size = g_set.automatic && g_auto.at >= 0 ? kSizes[g_auto.at] : 0, g_now.parts = parts;
     g_now.t[0] = cmd.write_timestamp(kAll);
 }
 void Ended(Vulkan::CommandBuffer& cmd) {
