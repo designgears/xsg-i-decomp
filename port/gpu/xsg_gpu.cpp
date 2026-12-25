@@ -1652,6 +1652,11 @@ struct Renderer {
         mark(3);
         if (out.on) FollowPicture(xsgrate::Ns());
         xsgmenu::Frame(frame, st);
+        /* The large map opens here (ui/minimap.cpp), not by the game, whose menus ask for their backdrop: it takes its own of the
+           picture before it, or it opened over whatever the last menu left (the title's, after a load). */
+        static bool map_was = false;
+        if (xsgui::MapUp() && !map_was) TakeBackdrop();
+        map_was = xsgui::MapUp();
         mark(4);
         if (out.on) {
             ui_next = layout_next = LayoutNext(xsgrate::Ns());

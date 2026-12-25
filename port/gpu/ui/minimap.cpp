@@ -506,7 +506,7 @@ void MapChests() {
 void MapDraw(const HudFrame& f) {
     ViewBegin(f.dl, f.w, f.h, f.fb, f.now);
     const bool fresh = g_up_t < 0;
-    if (fresh) g_up_t = ui.t;
+    if (fresh) g_up_t = ui.t, AreaToHere();
     ui.a = Smooth(float(ui.t - g_up_t) / 0.14f);
     Fill({0, 0, ui.W, ui.H}, IM_COL32(6, 10, 18, 214));
     const float w = std::min(1800.0f, ui.W - 160), x = (ui.W - w) * 0.5f;

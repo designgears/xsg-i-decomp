@@ -131,6 +131,9 @@ void MapLadder(ImVec2 c, float s, ImU32 col);   // pixels
 void MapLift(ImVec2 c, float s, ImU32 col);
 void AreaView(const pcui::R& r, bool input, bool fresh);
 int AreaSheets();
+/* The view of where the player is: its level, nothing chosen, all of it in sight (what AreaView does when fresh).  Before
+   the tabs of a view's first frame, or their mark showed the level of the last time and slid over. */
+void AreaToHere();
 int* AreaSheet();                       // the level shown, for a row of tabs; AreaSheetChanged after it changed
 void AreaSheetChanged();
 int AreaChosen();    // the room chosen on the area map, -1: none

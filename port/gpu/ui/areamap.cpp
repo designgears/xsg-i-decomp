@@ -590,10 +590,15 @@ bool AreaGoal(float* x, float* z) {
     return true;
 }
 
+void AreaToHere() {
+    if (!AreaReady()) return;
+    g_cam.sheet = g_area.here >= 0 ? Room(g_area.here).sheet : 0, g_cam.sel = -1;
+    Reset();
+}
+
 void AreaView(const R& box, bool input, bool fresh) {
     if (!AreaReady()) { Empty(box, ic::kMapPin, "There is no map of this place."); return; }
-    const int here_sheet = g_area.here >= 0 ? Room(g_area.here).sheet : 0;
-    if (fresh || g_cam.place != g_area.place) g_cam.sheet = here_sheet, g_cam.sel = -1, Reset();
+    if (fresh || g_cam.place != g_area.place) AreaToHere();
     Fill(box, IM_COL32(8, 13, 23, 200), 14);
     Edge(box, 14);
     float fit;
