@@ -5,8 +5,10 @@ As of 2026-12-25. Take a line out when it is done.
 ## The new graphics engine (ENGINE.md)
 
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
-- Game cameras that follow her: where she turns the forecast misses, and the camera bends by 3 to 5 cm within 50 ms. Voices 45 ms earlier while the picture is ahead: not checked by ear.
-- Name tags and markers follow the picture's moment now: not looked at in a fight.
+- Game cameras that follow her: where she runs into something the forecast goes on, and the camera comes back by up to 14 px (1080 lines) within
+  50 ms (a walk in the field room, 2026-12-25; where the stick turns it was under 1 px). Voices 45 ms earlier while the picture is ahead: not checked by ear.
+- The target cursor, the damage numbers and the minimap's arrow between two steps: worked out from the steps' frames, never watched moving (headless runs
+  lay the HUD out at the newest step only). Look at them on a screen at 120 Hz or more.
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows. Enlarged textures in sight are never made smaller, so with packs and `textures = enhanced` both, the limit can be passed by those.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps. Not seen again in the field (cf9051, both cameras, 2026-12-25): where?
@@ -62,6 +64,7 @@ As of 2026-12-25. Take a line out when it is done.
 - Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
   data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
   U.M.N.'s mails and lists with a translation have not been seen on screen yet.
+- Auto battle loses the "battle" test fight on original difficulty (2 of 2 runs), which plain TRIANGLE won: it spends turns trying weak attacks.
 - Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle heals only with Ether, never
   with items, and does not boost, guard or use the A.G.W.S. menu (Boost, guard, items, A.G.W.S. are for later). Not yet
   seen running: `no_encounters` on a map with enemies; the auto battle with a member in an A.G.W.S.

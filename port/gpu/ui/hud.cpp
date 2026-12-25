@@ -79,21 +79,21 @@ void Remember(uint32_t frame, const HudBattle* b, const HudRg* r) {
     g_places.push_back(std::move(m));
     if (g_places.size() > 8) g_places.pop_front();
 }
-/* Where it is in the picture shown; false: it is not there yet, or the two pictures do not say. */
+/* Where it is in the picture shown, from the last two steps that say (ahead of them too, as the picture goes);
+   false: it is not there yet. */
 bool Then(int32_t key, int32_t* x, int32_t* y) {
     const Mark *a = nullptr, *b = nullptr;
-    for (const Marks_& p : g_places)
+    uint32_t fa = 0, fb = 0;
+    for (const Marks_& p : g_places) {
+        if (int32_t(p.frame - g_newer) > 0) break;
         for (const Mark& m : p.v)
-            if (m.key == key) {
-                if (p.frame <= g_older) a = &m;
-                else if (p.frame <= g_newer) b = &m;
-            }
-    if (!a && !b) return false;
-    if (!a) a = b;
-    if (!b) b = a;
-    if (std::abs(a->x - b->x) + std::abs(a->y - b->y) > 160 * 16) a = b;   // it was set somewhere else
-    *x = a->x + int32_t(float(b->x - a->x) * g_between);
-    *y = a->y + int32_t(float(b->y - a->y) * g_between);
+            if (m.key == key) a = b, fa = fb, b = &m, fb = p.frame;
+    }
+    if (!b) return false;
+    float u;
+    if (!a || std::abs(a->x - b->x) + std::abs(a->y - b->y) > 160 * 16 || !HudMoment(fa, fb, &u)) a = b, u = 0;   // alone, or set somewhere else
+    *x = a->x + int32_t(float(b->x - a->x) * u);
+    *y = a->y + int32_t(float(b->y - a->y) * u);
     return true;
 }
 
@@ -153,6 +153,12 @@ bool HudPoll(uint32_t vsync, bool on) {
 void HudPicture(uint32_t older, uint32_t newer, float t) {
     if (!older) g_places.clear();
     g_older = older, g_newer = newer, g_between = t;
+}
+bool HudMoment(uint32_t a, uint32_t b, float* u) {
+    if (!g_older || a == b) return false;
+    const float at = float(int32_t(g_older - a)) + float(int32_t(g_newer - g_older)) * g_between;
+    *u = std::min(at / float(int32_t(b - a)), 3.0f);
+    return true;
 }
 int HudPads() { return g_shm ? int(g_shm->back.pads) : 0; }
 bool HudLooking() {

@@ -59,6 +59,8 @@ ImVec2 InPicture(float x16, float y16);
    is), t past 1: on the way to the step after the newer one, as far again.  What marks a place in the picture (the target cursor, the damage
    numbers, the A.G.W.S. sight) goes along with it. */
 void HudPicture(uint32_t older, uint32_t newer, float t);
+/* How far the picture shown is on the way from the step drawn at vblank a to the one at b (past 1: ahead of b, up to 3); false: it does not say. */
+bool HudMoment(uint32_t a, uint32_t b, float* u);
 /* Text on the scene itself, at k times its size: a dark edge around it. */
 float Lit(pcui::Type t, float x, float mid, ImU32 col, const char* s, pcui::Align al = pcui::kL, float k = 1);
 /* Seconds since something came up (it is gone when not asked for a quarter of a second). */

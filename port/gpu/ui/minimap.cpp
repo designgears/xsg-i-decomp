@@ -144,6 +144,8 @@ void TakePlan() {
 
 /* ------------------------------------------------------------- where the player is */
 MapNow g_now;
+/* Where she is in the picture shown: between the last two places the game sent, as the picture goes (HudMoment) */
+struct Here { uint32_t frame; float x, z, facing; } g_was, g_here;
 bool g_fresh;                      // the game sent it lately: the player has the controls in the field
 float g_vis;                       // the minimap's opacity, eased
 float g_yaw;                       // the map's turn, eased
@@ -296,7 +298,7 @@ void Scene(const View& v, float mark) {
     // the way to the story's goal: a ring on its door, or a pointer at the rim toward it
     float gx, gz;
     if (AreaGoal(&gx, &gz)) {
-        const ImVec2 p = v.Of({gx, gz}), me = v.Of({g_now.x, g_now.z});
+        const ImVec2 p = v.Of({gx, gz}), me = v.Of({g_here.x, g_here.z});
         const float pulse = ui.motion ? 0.85f + 0.15f * float(std::sin(ui.t * 4)) : 1;
         if (inside(p, m * 0.4f)) {
             dl->AddCircle(p, m * 0.42f * pulse, Alpha(c::kGold, 1), 0, std::max(1.5f, 2.5f * ui.s));
@@ -313,8 +315,8 @@ void Scene(const View& v, float mark) {
             Arrow({me.x + d.x * t, me.y + d.y * t}, d, m * 0.32f * pulse, Alpha(c::kGold, 1), Alpha(c::kInk, 0.9f));
         }
     }
-    const ImVec2 me = v.Of({g_now.x, g_now.z});
-    Arrow(me, v.Turn({std::sin(g_now.facing), std::cos(g_now.facing)}), m * 0.5f, Alpha(c::kText, 1), Alpha(c::kInk, 0.9f));
+    const ImVec2 me = v.Of({g_here.x, g_here.z});
+    Arrow(me, v.Turn({std::sin(g_here.facing), std::cos(g_here.facing)}), m * 0.5f, Alpha(c::kText, 1), Alpha(c::kInk, 0.9f));
 }
 
 /* The minimap's place: its corner, its size */
@@ -347,8 +349,18 @@ bool MinimapPoll(uint32_t vsync) {
         if (__atomic_load_n(&src.h.seq, __ATOMIC_RELAXED) != s) continue;
         const int32_t age = int32_t(vsync - copy.h.frame);
         g_fresh = copy.h.frame && age <= 6 && age >= -2000 && copy.room == g_plan.room;
+        if (g_fresh && copy.h.frame != g_now.h.frame) g_was = {g_now.h.frame, g_now.x, g_now.z, g_now.facing};
         if (g_fresh) g_now = copy;
         break;
+    }
+    if (!g_fresh) return g_vis > 0;          // where it was last: it does not go on past what the game sent
+    g_here = {g_now.h.frame, g_now.x, g_now.z, g_now.facing};
+    float u;
+    if (g_was.frame && std::fabs(g_now.x - g_was.x) + std::fabs(g_now.z - g_was.z) < 2 && HudMoment(g_was.frame, g_now.h.frame, &u)) {
+        u = std::min(u, 2.0f);
+        g_here.x = g_was.x + (g_now.x - g_was.x) * u;      // (not across a door or a warp)
+        g_here.z = g_was.z + (g_now.z - g_was.z) * u;
+        g_here.facing = g_was.facing + Wrap(g_now.facing - g_was.facing) * u;
     }
     return g_fresh || g_vis > 0;
 }
@@ -372,7 +384,7 @@ void MinimapDraw() {
     Fill(r, IM_COL32(8, 13, 23, 186), kCut);
     View v;
     v.mid = {r.cx() * ui.s, r.cy() * ui.s};
-    v.at = {g_now.x, g_now.z};
+    v.at = {g_here.x, g_here.z};
     v.k = r.w * ui.s / (2 * g_plan.reach);
     v.co = std::cos(g_yaw), v.si = std::sin(g_yaw);
     const float x0 = (r.x + 2) * ui.s, y0 = (r.y + 2) * ui.s, x1 = (r.r() - 2) * ui.s, y1 = (r.b() - 2) * ui.s, cut = kCut * ui.s;
@@ -387,7 +399,7 @@ void MinimapDraw() {
 
 bool MapWhere(float* x, float* z, float* facing) {
     if (!g_now.h.frame) return false;
-    *x = g_now.x, *z = g_now.z, *facing = g_now.facing;
+    *x = g_here.x, *z = g_here.z, *facing = g_here.facing;
     return true;
 }
 int32_t MapMarks() { return g_now.n; }

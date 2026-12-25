@@ -44,8 +44,9 @@ step: the game is asked where the figures and the camera will be (`eg_next.cpp`:
 cameras, of cutscenes and of the field, are made once more by their own code with the player where she will be, and everything is put back), and the
 picture lies on the way there (`eg_time.cpp`, up to one step past the newest). If the real step differs, the difference is let go within 50 ms for the
 player's figure and the camera and 150 ms for others. A game camera whose forecast misses by half of its way three steps in a row (a script moves it) is
-drawn between the last two steps for a second, one step later. At a cut the newest step is shown at once. Name tags and markers go with the picture's
-moment. Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
+drawn between the last two steps for a second, one step later. At a cut the newest step is shown at once. What marks a place in it goes with the picture's
+moment (`hud.cpp` Then, from the last two steps that say: the target cursor, the A.G.W.S. sight, the damage numbers, which the game puts a step late; the
+minimap's arrow and its view, and with them the goal's ring). Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
 
 ## Light
 
