@@ -426,16 +426,19 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   other way to aim with the mouse (crates, Tom's doll in cf2100, the Gnosis attack's rescues); the first field tip says so.
   A door behind the camera (cf1751) took every click; the hotel's and the parts seller's people behind counters answer a
   click; the casino draws no key names for the mouse; an A.G.W.S. offered a second part reads "Has one, replaces X".
-- Fixed (`path`, `path2`), the mouse: a click finds her way (MOUSE.md, field_path.c) round cf1751's soldiers, out of
-  cf2120's door and down its steps (0.17 and 0.1 m wide), along the Foundation map's roads (cf2130), off cf2160's shuttle
-  (down its stairs and through the gate in the railing that opens as she comes, the way a pad goes) and up cf2070's
-  stairs onto the floor over the street; it lands where the pointer meets the floor. Planned without the game in every
-  room (`.work/tools/path/allrooms.c`: 262 floors, 73303 ways between doors, people and units): none missed by the
-  planner's fault. 12138 are apart in the mesh (floors joined only by ladders, lifts or events, as cf2030's, or a place
-  off the walk mesh) and 154 only through another door's strip. Open: on 7 floors (cf2070's MC_KUK07 and KUK07B,
-  MC_ELS12, GNK10, GNU05, KAS20, KAS31) a far way needs more than 512 places and she walks straight, as before. Not
-  checked: Windows, third person (clicks do not walk there), the 1440x1080 and 3440x1440 windows; a way of more than 32
-  points planned on from its end only without the game.
+- Fixed (`path`, `path2`, `path3`), the mouse: a click finds her way (MOUSE.md, field_path.c) round cf1751's soldiers,
+  out of cf2120's door and down its steps (0.17 and 0.1 m wide), along the Foundation map's roads (cf2130), off cf2160's
+  shuttle (down its stairs and through the gate in the railing that opens as she comes, the way a pad goes) and up
+  cf2070's stairs onto the floor over the street; it lands where the pointer meets the floor, in the 1280x720, 1440x1080
+  and 3440x1440 windows, and a click on a person walks her to them and talks. Planned without the game in every room
+  (`.work/tools/path/allrooms.c`, the game's flags: 262 floors, 73303 ways between doors, people and units), the big
+  floors too (up to 600 places): one plan takes 7.5 ms at the worst (GNU02, KAS20), under 4 ms for 97 in 100; 590 go
+  over the plan's count and walk straight, as before. 22621 are apart in the mesh (floors joined only by ladders, lifts
+  or events, as cf2030's, or a place off the walk mesh; she goes to her nearest place to it), 154 only through another
+  door's strip, 1 missed. Open: that one, cf2070's mesh part 3 lays two planks over each other at (1.5, 7.2, 9.5): from
+  there she walks straight (as before) or toward the street below only part way. Not checked: Windows, third person
+  (clicks do not walk there); a way of more than 32 points (only GNK11 and GNK12's tower ramps, 35 m up, out of sight)
+  planned on from its end only without the game.
 - Checked (`ps2addr`): the game's data words and the C's constants that are PS2 addresses ([DATA.md](DATA.md), "PS2 addresses
   kept as numbers", `port/tools/ps2addr_scan.py`). 16 string pointers in main now point at the port's own strings; with
   `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program, nor (`guard2`) the last fights with

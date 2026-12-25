@@ -115,8 +115,13 @@ The game's own field camera is the map's and takes no input; only the third-pers
   only the narrow stretch is taken so), never over a walk-in trigger other than the one she or the goal stands on (a
   door she would go through). She turns for the next point within 0.45 m of one where the line on from there is as
   free as a straight way (else 0.3, else 0.15 m), which cuts the corner short where that does not take her into a
-  wall. A way of more than 32 points is planned on from its 32nd. A floor over the tables' limits (2048 triangles, 4096
-  rim edges, 16384 grid entries) or with more than 512 places to go by walks straight, as before, never not at all.
+  wall. A way of more than 32 points is planned on from its 32nd. The search looks only at places on the triangles she
+  can get to through gaps wide enough for that pass, first along the shortest run of triangles to the goal, and checks a
+  step between two places only when it would be taken (a lazy A*); a goal cut off from her (another storey, a lift)
+  moves to her nearest place to it. A plan looks at 8000 such steps at most (3000 for each wider pass), about 7 ms at
+  the worst on the biggest floors, 2 ms on most. A floor over the tables' limits (2048 triangles, 4096 rim edges, 16384
+  grid entries, 1024 places), a plan over that count, or a spot where she reaches no place at all (cf2070's mesh lays
+  two planks over each other there) walks straight, as before, never not at all.
   The spot clicked is where the pointer's ray
   first meets that floor (on a floor under a gallery or below stairs it lands there, not at her own height); a spot off
   it (a wall, a railing, a floor not linked to hers) or inside what stands there moves to the nearest place she can
@@ -165,9 +170,9 @@ coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and f
 points, what is in the way, the time it took). `xsg_path_last` holds the last way (count, then x, z);
 `.work/tools/path/path.py` clicks world spots in a room and draws her way and trail on the picture, `plan_view.py` the
 room's walk mesh from above. Without the game, `rooms.py` takes every room's walk mesh and its doors, people and units
-off the disc and `allrooms.c` (field_path.c built for the host, `gcc -m32`) plans between every two of them in each, in
-a few minutes, and lists the ways not found: apart in the mesh (another storey, a lift, a part of its own), only
-through another door, or the planner's own fault.
+off the disc and `allrooms.c` (field_path.c built for the host with the game's flags, `build_allrooms.sh`) plans
+between every two of them in each, in under a minute, times each plan and lists the ways not found: apart in the mesh
+(another storey, a lift, a part of its own), only through another door, or the planner's own fault.
 
 A test that drives the game over the agent link (`wingame.py`) moves the real pointer with `g.ui("input=0:MOVE:x/y:1")`
 and clicks with `g.ui("input=0:CLICK:x/y:3")` (`MCLICK`, `RCLICK`: the middle and right buttons; window pixels; `xsginput::TestInput` makes SDL events, which reach the

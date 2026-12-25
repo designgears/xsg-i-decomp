@@ -35,7 +35,9 @@ enum { UNITS = 64, UNIT = 0x300, UNIT_POSITION = 0x10, UNIT_BASIS = 0x80, UNIT_S
 enum { UNIT_STOPS = 0x10000, UNIT_PASSED = 0x100000, DOOR_LINKED = 0x1A5, DOOR_TYPE = 0x1A7, DOOR_AUTO = 1 };
 static const unsigned kUnitDoor = 0x80000000u;  /* init_map_door.c: a door, its other leaf, its kind (AutoDoorFunc: opens as she comes) */
 
-enum { MAXT = 2048, MAXE = 4096, MAXCELLS = 16384, MAXENT = 16384, MAXN = 512, MAXO = 96 };
+enum { MAXT = 2048, MAXE = 4096, MAXCELLS = 16384, MAXENT = 16384, MAXN = 1024, MAXO = 96 };
+enum { kBudget = 8000, kWide = 3000 };  /* ways between places one plan looks at, at most (about 1 us each): straight beyond,
+                                           no hitch; of them for each of the wider ways */
 
 static const float kWall = 0.30f;       /* off the walls on the way (her centre: the floor ends where she can stand) */
 static const float kTight = 0.12f;      /* ... where that leaves no way (a narrow door) */
@@ -64,9 +66,18 @@ static int g_ents;
 static struct { int round; float x, y, z, r, dx, dz, sx, sz, lo, hi; } g_ob[MAXO];   /* a pillar (round) or a box, for her
                                                                                       at heights lo to hi */
 static int g_obs;
+static unsigned short g_mark[MAXE], g_stamp;   /* clear_way(): the rim edges looked at for this way already */
 
-static struct { float x, z, y, w, g, f; int t, from, state; } g_node[MAXN];      /* w: how near the rim it may go */
+static struct { float x, z, y, w, g, f; int t, from, state, tried; } g_node[MAXN];   /* w: how near the rim it may go; tried:
+                                                                                     the settled ways to it looked at */
 static int g_nodes;
+static float g_door[MAXT][3];           /* edge_room(): the most room seen along each edge, and how many looks it took, kept */
+static unsigned short g_seen[MAXT][3];  /* while the floor is the same (floor_key()) */
+static unsigned g_door_key;
+static unsigned char g_open[MAXT];      /* reachable(): the triangles she can get to in this pass, */
+static unsigned char g_pass[MAXT];      /* ... the edges she gets through (bit k: edge k), */
+static unsigned char g_near[MAXT];      /* ... corridor(): those along the way and round it */
+static int g_budget;                    /* the ways between places a plan may still look at (free_way()) */
 
 static int logging(void)
 {
@@ -272,27 +283,76 @@ static int walk(int t, float ax, float az, float bx, float bz, int trig, int tri
     return 0;
 }
 
+/* How far (px, pz) is from the segment a b, and how near two segments come (0 crossing) */
+static float pt_seg(float px, float pz, float ax, float az, float bx, float bz)
+{
+    const float ex = bx - ax, ez = bz - az, ll = ex * ex + ez * ez;
+    const float f = ll > 1e-12f ? fminf(1, fmaxf(0, ((px - ax) * ex + (pz - az) * ez) / ll)) : 0;
+    return hypotf(ax + ex * f - px, az + ez * f - pz);
+}
+static float seg_seg(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz)
+{
+    const float s1 = (bx - ax) * (cz - az) - (bz - az) * (cx - ax), s2 = (bx - ax) * (dz - az) - (bz - az) * (dx - ax);
+    const float s3 = (dx - cx) * (az - cz) - (dz - cz) * (ax - cx), s4 = (dx - cx) * (bz - cz) - (dz - cz) * (bx - cx);
+    if (((s1 < 0 && s2 > 0) || (s1 > 0 && s2 < 0)) && ((s3 < 0 && s4 > 0) || (s3 > 0 && s4 < 0)))
+        return 0;
+    return fminf(fminf(pt_seg(cx, cz, ax, az, bx, bz), pt_seg(dx, dz, ax, az, bx, bz)),
+                 fminf(pt_seg(ax, az, cx, cz, dx, dz), pt_seg(bx, bz, cx, cz, dx, dz)));
+}
+
 /* From node a to node b: along the floor to b's own (not a floor over or under it), `wall` off the rim and clear of what
    stands there.  Near a node off the rim by less (where she stands, what was clicked) as near as that, growing away from it
-   by `slope` a metre (a way that leaves a wall slantwise; 0: never nearer than the nearer end, the straight line along a wall) */
+   by `slope` a metre (a way that leaves a wall slantwise; 0: never nearer than the nearer end, the straight line along a wall).
+   Looked at every kSample along it, but only against the rim edges and things that come that near the line at all */
 static int clear_way(int a, int b, float wall, float wa, float wb, float slope, int trig, int trig2)
 {
     const float ax = g_node[a].x, az = g_node[a].z, bx = g_node[b].x, bz = g_node[b].z, len = hypotf(bx - ax, bz - az);
+    const float ya = g_node[a].y, yb = g_node[b].y;
     const int steps = (int)(len / kSample) + 1;
+    const int i0 = (int)floorf((fminf(ax, bx) - wall - g_minx) / g_cell), i1 = (int)floorf((fmaxf(ax, bx) + wall - g_minx) / g_cell);
+    const int j0 = (int)floorf((fminf(az, bz) - wall - g_minz) / g_cell), j1 = (int)floorf((fmaxf(az, bz) + wall - g_minz) / g_cell);
     float got, ca, cb;
-    int end, i;
+    int end, i, j, k, o;
 
     if (!walk(g_node[a].t, ax, az, bx, bz, trig, trig2, &end, &got))
         return 0;
-    if (end != g_node[b].t && fabsf(height(end, bx, bz) - g_node[b].y) > 0.6f)
+    if (end != g_node[b].t && fabsf(height(end, bx, bz) - yb) > 0.6f)
         return 0;
-    ca = clearance(ax, g_node[a].y, az), cb = clearance(bx, g_node[b].y, bz);
-    for (i = 0; i <= steps; i++) {
-        const float k = (float)i / (float)steps, x = ax + (bx - ax) * k, z = az + (bz - az) * k, y = g_node[a].y + (g_node[b].y - g_node[a].y) * k;
-        const float need = fminf(wall, fminf(wa + slope * k * len, wb + slope * (1 - k) * len));
-        const float free_ = fminf(kClear, fminf(ca + slope * k * len, cb + slope * (1 - k) * len));
-        if (room(x, y, z, need) < need - 1e-3f || clearance(x, y, z) < free_ - 1e-3f)
-            return 0;
+    if (++g_stamp == 0) {
+        memset(g_mark, 0, sizeof g_mark);
+        g_stamp = 1;
+    }
+    for (i = i0 < 0 ? 0 : i0; i <= i1 && i < g_gw; i++)
+        for (j = j0 < 0 ? 0 : j0; j <= j1 && j < g_gh; j++) {
+            if (pt_seg(g_minx + (i + 0.5f) * g_cell, g_minz + (j + 0.5f) * g_cell, ax, az, bx, bz) > wall + g_cell * 0.7072f)
+                continue;
+            for (k = g_head[j * g_gw + i]; k >= 0; k = g_ent[k].next) {
+                const int e = g_ent[k].edge;
+                int n;
+                if (g_mark[e] == g_stamp)
+                    continue;
+                g_mark[e] = g_stamp;
+                if (seg_seg(ax, az, bx, bz, g_edge[e].x0, g_edge[e].z0, g_edge[e].x1, g_edge[e].z1) >= wall - 1e-3f)
+                    continue;
+                for (n = 0; n <= steps; n++) {
+                    const float f = (float)n / (float)steps, need = fminf(wall, fminf(wa + slope * f * len, wb + slope * (1 - f) * len));
+                    float ey;
+                    if (to_edge(e, ax + (bx - ax) * f, az + (bz - az) * f, &ey) < need - 1e-3f && fabsf(ey - (ya + (yb - ya) * f)) < kLayer)
+                        return 0;
+                }
+            }
+        }
+    ca = clearance(ax, ya, az), cb = clearance(bx, yb, bz);
+    for (o = 0; o < g_obs; o++) {
+        if (g_ob[o].hi < fminf(ya, yb) || g_ob[o].lo > fmaxf(ya, yb) ||
+            pt_seg(g_ob[o].x, g_ob[o].z, ax, az, bx, bz) - (g_ob[o].round ? g_ob[o].r : hypotf(g_ob[o].sx, g_ob[o].sz)) >= kClear)
+            continue;
+        for (i = 0; i <= steps; i++) {
+            const float f = (float)i / (float)steps, y = ya + (yb - ya) * f;
+            const float free_ = fminf(kClear, fminf(ca + slope * f * len, cb + slope * (1 - f) * len));
+            if (y >= g_ob[o].lo && y <= g_ob[o].hi && apart(o, ax + (bx - ax) * f, az + (bz - az) * f) < free_ - 1e-3f)
+                return 0;
+        }
     }
     return 1;
 }
@@ -306,13 +366,128 @@ static int add_node(float x, float z, float y, int t)
     return g_nodes++;
 }
 
+/* The floor as it is now, corners and what is walked on (the game turns walls and triggers on and off): FNV-1a */
+static unsigned floor_key(void)
+{
+    unsigned h = 2166136261u ^ (unsigned)g_n;
+    int t, k, i;
+    for (t = 0; t < g_n; t++) {
+        const unsigned a = attr(t);
+        for (k = 0; k < 3; k++)
+            for (i = 0; i < 12; i++)
+                h = (h ^ ((const unsigned char *)corner(t, k))[i]) * 16777619u;
+        for (i = 0; i < 4; i++)
+            h = (h ^ (a >> (8 * i) & 0xff)) * 16777619u;
+    }
+    return h;
+}
+
+/* Whether triangle t's edge k (to a neighbour walked on) has `want` of room somewhere along it, looked at every 0.1 m from
+   its middle out (most have it there) as far as needed, what was seen kept while the floor is the same */
+static int edge_room(int t, int k, float want)
+{
+    const float *a = corner(t, k), *b = corner(t, k + 1);
+    const int n = (int)(hypotf(b[0] - a[0], b[2] - a[2]) / 0.1f) + 1;
+    for (; g_door[t][k] < want && g_seen[t][k] <= n; g_seen[t][k]++) {
+        const int i = g_seen[t][k];
+        const float f = (float)(n / 2 + (i & 1 ? (i + 1) / 2 : -(i / 2))) / (float)n;
+        g_door[t][k] = fmaxf(g_door[t][k], room(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, kWall));
+    }
+    return g_door[t][k] >= want;
+}
+
+/* The triangles she can get to from triangle `from` through edges with `wall` of room somewhere along them (any within
+   near_a of her and near_b of the goal, where a way from or to them may be narrower), not over a walk-in trigger other
+   than trig and trig2 (clear_way's rules, what stands there left out).  Only places on those are looked at: in the search
+   a place cut off is looked at once for every place settled, and a big floor's search took 100 ms by them */
+static void reachable(int from, float wall, const float *at, float near_a, float gx, float gz, float near_b, int trig, int trig2)
+{
+    static short queue[MAXT];
+    int head = 0, tail = 0, k;
+    memset(g_open, 0, sizeof g_open);
+    memset(g_pass, 0, sizeof g_pass);
+    queue[tail++] = (short)from, g_open[from] = 1;
+    while (head < tail) {
+        const int t = queue[head++];
+        for (k = 0; k < 3; k++) {
+            const int n = g_next[t][k];
+            const float *a = corner(t, k), *b = corner(t, k + 1);
+            if (n < 0 || (trigger(n) && trigger(n) != trig && trigger(n) != trig2))
+                continue;
+            if (!edge_room(t, k, wall - 0.05f) && pt_seg(at[0], at[2], a[0], a[2], b[0], b[2]) > near_a &&
+                pt_seg(gx, gz, a[0], a[2], b[0], b[2]) > near_b)
+                continue;       /* 0.05: the most between two looks */
+            g_pass[t] |= (unsigned char)(1 << k);
+            if (!g_open[n])
+                g_open[n] = 1, queue[tail++] = (short)n;
+        }
+    }
+}
+
+/* The shortest way through the triangles she gets to (reachable()) from `from` to `goal`, by the middles of the edges
+   between them, and the triangles two steps round it (g_near): the places there are looked at first, as on a big floor
+   looking at all of them takes too long.  0: none */
+static int corridor(int from, int goal, const float *at, float gx, float gz)
+{
+    static short back[MAXT], list[MAXT];
+    static float cost[MAXT], px[MAXT], pz[MAXT];
+    static unsigned char done[MAXT];
+    int t, k, i, open = 0, m = 0, r, first = 0;
+    for (t = 0; t < g_n; t++)
+        cost[t] = 1e9f, done[t] = 0, back[t] = -1, g_near[t] = 0;
+    cost[from] = 0, px[from] = at[0], pz[from] = at[2], list[open++] = (short)from;
+    for (;;) {
+        int u = -1, at_ = -1;
+        float best = 1e9f;
+        for (i = 0; i < open; i++) {
+            const float f = cost[list[i]] + hypotf(gx - px[list[i]], gz - pz[list[i]]);
+            if (f < best)
+                best = f, at_ = i;
+        }
+        if (at_ < 0)
+            return 0;
+        u = list[at_], list[at_] = list[--open], done[u] = 1;
+        if (u == goal)
+            break;
+        for (k = 0; k < 3; k++) {
+            const int v = g_next[u][k];
+            const float *a = corner(u, k), *b = corner(u, k + 1);
+            const float mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, c = cost[u] + hypotf(mx - px[u], mz - pz[u]);
+            if (v < 0 || done[v] || !(g_pass[u] >> k & 1) || c >= cost[v])
+                continue;
+            if (cost[v] >= 1e9f)
+                list[open++] = (short)v;
+            cost[v] = c, px[v] = mx, pz[v] = mz, back[v] = (short)u;
+        }
+    }
+    for (t = goal; t >= 0; t = back[t])
+        g_near[t] = 1, list[m++] = (short)t;
+    for (r = 0; r < 2; r++) {
+        const int end = m;
+        for (i = first; i < end; i++)
+            for (k = 0; k < 3; k++) {
+                const int v = g_next[list[i]][k];
+                if (v >= 0 && g_open[v] && !g_near[v])
+                    g_near[v] = 1, list[m++] = (short)v;
+            }
+        first = end;
+    }
+    return 1;
+}
+
+/* A place on a triangle she can get to */
+static int add_place(float x, float z, float y, int t)
+{
+    return t >= 0 && g_open[t] ? add_node(x, z, y, t) : -1;
+}
+
 /* A place `wall` off the rim near (x, z), reached from triangle t, kept if it is that far off it and clear */
 static void place(int t, float sx, float sz, float x, float z, float wall)
 {
     float got;
     int end;
     if (walk(t, sx, sz, x, z, -1, 0, &end, &got) && room(x, height(end, x, z), z, wall) >= wall * 0.9f && clearance(x, height(end, x, z), z) >= kClear)
-        add_node(x, z, height(end, x, z), end);
+        add_place(x, z, height(end, x, z), end);
 }
 
 /* The places to go round by: the floor's inner corners (where the rim turns away from the inside), and round what stands
@@ -355,7 +530,7 @@ static void corners(float wall)
             }
             t = locate(x, g_ob[o].y, z);
             if (t >= 0 && room(x, height(t, x, z), z, wall) >= wall * 0.9f && clearance(x, height(t, x, z), z) >= kClear)
-                add_node(x, z, height(t, x, z), t);
+                add_place(x, z, height(t, x, z), t);
         }
 }
 
@@ -368,14 +543,11 @@ static void narrows(float wall)
         for (k = 0; k < 3; k++) {
             const float *a = corner(t, k), *b = corner(t, k + 1);
             const float x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, r = room(x, y, z, kTight);
-            if (g_next[t][k] > t && walkable(t) && r < kTight && r >= wall && clearance(x, y, z) >= kClear && add_node(x, z, y, t) >= 0)
+            if (g_next[t][k] > t && walkable(t) && r < kTight && r >= wall && clearance(x, y, z) >= kClear && add_place(x, z, y, t) >= 0)
                 g_node[g_nodes - 1].w = r;
         }
 }
 
-/* What stops her: people (HitCheckActor), and the map's units that stop her (HitCheckMapUnit), at the heights where they do
-   (her way may go up or down to them), not what was clicked, what she is in already nor a door that opens as she comes;
-   `blocked`: something ahead of her the game's data does not show */
 /* How far she stands outside obstacle o, where it stops her (1e9 at another height) */
 static float clearance_of(int o, const float *at)
 {
@@ -398,6 +570,9 @@ static int auto_door(int i)
     return 0;
 }
 
+/* What stops her: people (HitCheckActor), and the map's units that stop her (HitCheckMapUnit), at the heights where they do
+   (her way may go up or down to them), not what was clicked, what she is in already nor a door that opens as she comes;
+   `blocked`: something ahead of her the game's data does not show */
 static void standing(const unsigned char *player, const float *at, int skip_actor, int skip_unit, int blocked)
 {
     const float mine = F32(player, ACT_RADIUS) > 0.05f ? F32(player, ACT_RADIUS) : 0.3f;
@@ -444,30 +619,72 @@ static void standing(const unsigned char *player, const float *at, int skip_acto
     }
 }
 
-/* A* over the nodes (0 where she is, 1 the goal), the ways between them looked at only when they could be shorter; `ends`: how
-   steeply a way from her or to the goal leaves the rim (clear_way's slope; 0 on a strip she can't get to the middle of soon);
-   from one narrow place to the next it stays as narrow */
-static int search(float wall, float ends, int trig, int trig2)
+/* From node u to node v: the way between them is free (clear_way, as near the rim as the nodes let it); `ends`: how steeply a
+   way from her or to the goal leaves the rim (clear_way's slope; 0 on a strip she can't get to the middle of soon); from one
+   narrow place to the next it stays as narrow */
+static int free_way(int u, int v, float wall, float ends, int trig, int trig2)
 {
-    int i;
-    for (i = 0; i < g_nodes; i++)
-        g_node[i].g = 1e9f, g_node[i].from = -1, g_node[i].state = 0;
+    if (g_budget-- <= 0)
+        return 0;
+    return clear_way(u, v, wall, fminf(wall, g_node[u].w), fminf(wall, g_node[v].w),
+                     u == 0 || v == 1 ? ends : g_node[u].w <= kSlim && g_node[v].w <= kSlim ? 0 : kSlope, trig, trig2);
+}
+
+/* What going from u to v counts: its length, more to a place near the rim; over 40 m not a way */
+static float step(int u, int v)
+{
+    return hypotf(g_node[v].x - g_node[u].x, g_node[v].z - g_node[u].z) + (g_node[v].w <= kSlim ? kSlimCost : 0);
+}
+
+static int by_cost(const void *a, const void *b)
+{
+    const float d = ((const float *)a)[0] - ((const float *)b)[0];
+    return d < 0 ? -1 : d > 0;
+}
+
+/* A* over the nodes (0 where she is, 1 the goal).  Lazy: a node takes the best way to it unlooked at and only the one
+   taken first is looked at, when it comes up; where that is not free, the best free one from those settled (each tried
+   with it once).  With the ways between every two places looked at, a big floor (cf2070: 500 places) took 100 ms */
+static int search(float wall, float ends, int trig, int trig2, int near)
+{
+    static int settled[MAXN], live[MAXN];
+    static float tries[MAXN][2];
+    int i, j, n = 0, lives = 0;
+    for (i = 0; i < g_nodes; i++) {     /* the places in it (live): on triangles she gets to, along the corridor if `near` */
+        g_node[i].g = 1e9f, g_node[i].from = -1, g_node[i].state = g_open[g_node[i].t] && (!near || g_near[g_node[i].t]) ? 0 : 3;
+        g_node[i].tried = 0;
+        if (g_node[i].state == 0 || i == 0)
+            live[lives++] = i;
+    }
     g_node[0].g = 0, g_node[0].f = hypotf(g_node[1].x - g_node[0].x, g_node[1].z - g_node[0].z), g_node[0].state = 1;
     for (;;) {
         int u = -1, v;
-        for (i = 0; i < g_nodes; i++)
-            if (g_node[i].state == 1 && (u < 0 || g_node[i].f < g_node[u].f))
+        for (j = 0; j < lives; j++)
+            if (g_node[i = live[j]].state == 1 && (u < 0 || g_node[i].f < g_node[u].f))
                 u = i;
-        if (u < 0)
+        if (u < 0 || g_budget <= 0)
             return 0;
+        if (u && !free_way(g_node[u].from, u, wall, ends, trig, trig2)) {
+            int k = 0, c;
+            for (i = g_node[u].tried; i < n; i++)
+                if ((c = settled[i]) != g_node[u].from && step(c, u) <= 40)
+                    tries[k][0] = g_node[c].g + step(c, u), tries[k++][1] = (float)c;
+            qsort(tries, (size_t)k, sizeof tries[0], by_cost);
+            g_node[u].g = 1e9f, g_node[u].from = -1, g_node[u].state = 0, g_node[u].tried = n;
+            for (i = 0; i < k; i++)
+                if (free_way(c = (int)tries[i][1], u, wall, ends, trig, trig2)) {
+                    g_node[u].g = tries[i][0], g_node[u].from = c;
+                    break;
+                }
+            if (g_node[u].from < 0)
+                continue;   /* none yet: again when a place settled later offers a way */
+        }
+        g_node[u].state = 2, settled[n++] = u;
         if (u == 1)
             return 1;
-        g_node[u].state = 2;
-        for (v = 1; v < g_nodes; v++) {
-            const float d = hypotf(g_node[v].x - g_node[u].x, g_node[v].z - g_node[u].z) + (g_node[v].w <= kSlim ? kSlimCost : 0);
-            if (g_node[v].state == 2 || d > 40 || g_node[u].g + d >= g_node[v].g ||
-                !clear_way(u, v, wall, fminf(wall, g_node[u].w), fminf(wall, g_node[v].w),
-                           u == 0 || v == 1 ? ends : g_node[u].w <= kSlim && g_node[v].w <= kSlim ? 0 : kSlope, trig, trig2))
+        for (j = 1; j < lives; j++) {
+            const float d = step(u, v = live[j]);
+            if (g_node[v].state >= 2 || d > 40 || g_node[u].g + d >= g_node[v].g)
                 continue;
             g_node[v].g = g_node[u].g + d, g_node[v].from = u, g_node[v].state = 1;
             g_node[v].f = g_node[v].g + hypotf(g_node[1].x - g_node[v].x, g_node[1].z - g_node[v].z);
@@ -520,14 +737,15 @@ static void cut_short(const float *at, float (*pts)[3], int n)
     }
 }
 
-/* The nearest place of her floor to (x, z), pushed off its rim toward the middle of its triangle */
-static int nearest(float x, float z, float y, float wall, float *ox, float *oz)
+/* The nearest place of her floor to (x, z) (of the triangles marked in `only`, 0 all), pushed off its rim toward the middle
+   of its triangle */
+static int nearest(float x, float z, float y, float wall, const unsigned char *only, float *ox, float *oz)
 {
     float best = 1e9f;
     int t, k, at = -1;
     for (t = 0; t < g_n; t++) {
         float d = 0, px = x, pz = z;
-        if (!walkable(t))
+        if (!walkable(t) || (only && !only[t]))
             continue;
         if (!over(t, x, z)) {
             d = 1e9f;
@@ -597,7 +815,7 @@ int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor
     const unsigned char *player = (const unsigned char *)player_;
     const float *at = (const float *)(player + ACT_POSITION);
     float gx = x, gz = z, wa, wb, got;
-    int from, goal, trig, trig2, pass, end, n = 0, o;
+    int from, goal, trig, trig2, pass, end, n = 0, o, cut = 0;
     struct timespec t0, t1;
 
     clock_gettime(CLOCK_MONOTONIC, &t0);
@@ -610,6 +828,12 @@ int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor
     if (from < 0)
         return 1;
     standing(player, at, skip_actor, skip_unit, blocked);
+    if (floor_key() != g_door_key) {
+        g_door_key = floor_key();
+        for (o = 0; o < g_n; o++)
+            g_door[o][0] = g_door[o][1] = g_door[o][2] = 0, g_seen[o][0] = g_seen[o][1] = g_seen[o][2] = 0;
+    }
+    g_budget = kBudget;
     for (o = 0; o < g_obs; o++)         /* clicked into something that stands there: to its edge */
         if (y >= g_ob[o].lo && y <= g_ob[o].hi && apart(o, gx, gz) < kClear) {
             if (g_ob[o].round) {
@@ -644,15 +868,31 @@ int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor
     trig2 = goal >= 0 ? trigger(goal) : 0;
     if (goal < 0) {     /* not on her floor (over a railing, on another floor): the nearest place of hers */
         float nx, nz;
-        goal = nearest(gx, gz, y, kWall, &nx, &nz);
+        goal = nearest(gx, gz, y, kWall, 0, &nx, &nz);
         gx = nx, gz = nz, trig2 = goal >= 0 ? trigger(goal) : 0;
     }
     for (pass = 0; pass < 3 && goal >= 0 && !n; pass++) {
         const float wall = pass == 0 ? kWall : pass == 1 ? kTight : kSlim;
+        int found;
         g_nodes = 0;
         add_node(at[0], at[2], at[1], from);
         add_node(gx, gz, height(goal, gx, gz), goal);
         g_node[0].w = wa, g_node[1].w = room(gx, g_node[1].y, gz, wall);
+        if (pass < 2)   /* how narrow a way may be: off the rim by wall, nearer only as it leaves her or comes to the goal */
+            reachable(from, wall, at, (wall - fminf(wall, wa)) / kSlope, gx, gz, (wall - fminf(wall, g_node[1].w)) / kSlope, trig, trig2);
+        else            /* ... by kLine on a narrow part, as near as she or the goal is all the way from or to them */
+            reachable(from, fminf(kLine, fminf(wa, g_node[1].w)), at, 0, gx, gz, 0, trig, trig2);
+        if (pass < 2 && !g_open[goal])
+            continue;   /* not this way: the last pass looks for the places she gets to all the same */
+        if (pass == 2 && !g_open[goal]) {       /* cut off from her (another floor, a lift): to her place nearest to it */
+            float nx, nz;
+            const int t = nearest(gx, gz, y, kWall, g_open, &nx, &nz);
+            if (t >= 0 && g_open[t]) {
+                gx = nx, gz = nz, goal = t, trig2 = trigger(t), cut = 1;
+                g_node[1].x = gx, g_node[1].z = gz, g_node[1].y = height(t, gx, gz), g_node[1].t = t;
+                g_node[1].w = room(gx, g_node[1].y, gz, wall);
+            }
+        }
         corners(pass ? kTight : kWall);
         if (pass == 2) {        /* the narrow parts: their corners nearer, and along them */
             const int slim = g_nodes;
@@ -661,18 +901,31 @@ int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor
             for (o = slim; o < g_nodes; o++)
                 g_node[o].w = fminf(g_node[o].w, kSlim);
         }
-        if (search(wall, pass == 2 ? 0 : kSlope, trig, trig2))
+        if (pass < 2) {         /* a wider way: along the corridor only, and not for long (a narrow door on it: the next pass) */
+            const int left = g_budget, cap = left < kWide ? left : kWide;
+            g_budget = cap;
+            found = corridor(from, goal, at, gx, gz) && search(wall, kSlope, trig, trig2, 1);
+            g_budget = left - (cap - g_budget);
+        } else                  /* along the corridor first, then all she gets to */
+            found = (g_open[goal] && corridor(from, goal, at, gx, gz) && search(wall, 0, trig, trig2, 1)) || search(wall, 0, trig, trig2, 0);
+        if (found)
             n = emit(1, pts);
-        else if (g_nodes == MAXN) {     /* more corners than the table holds: what it found means nothing, straight */
+        else if (pass == 2 && (g_nodes == MAXN || g_budget <= 0)) {    /* more corners than the table holds, or too long looking: straight */
+            if (logging())
+                xsg_logf("[mouse] way: %s, straight to %.2f,%.2f\n", g_budget <= 0 ? "too many ways looked at" : "too many places", x, z);
             *straight = 1;
             return 1;
         }
     }
-    if (!n) {   /* nowhere near: as far as she gets toward it, of the places reached */
-        int best = 0, i;
-        for (i = 1; i < g_nodes; i++)
-            if (g_node[i].from >= 0 && hypotf(g_node[i].x - x, g_node[i].z - z) < hypotf(g_node[best].x - x, g_node[best].z - z))
+    if (n && cut && hypotf(pts[n - 1][0] - at[0], pts[n - 1][1] - at[2]) < 0.35f)
+        n = 0;  /* as near as she gets already */
+    else if (!n) {      /* nowhere near: as far as she gets toward it, of the places reached */
+        int best = 0, i, reached = 0;
+        for (i = 1; i < g_nodes; i++) {
+            reached += g_node[i].state == 2;
+            if (g_node[i].state == 2 && hypotf(g_node[i].x - x, g_node[i].z - z) < hypotf(g_node[best].x - x, g_node[best].z - z))
                 best = i;
+        }
         /* ... or straight on until the floor ends */
         if (walk(from, at[0], at[2], x, z, trig, trig, &end, &got) || got > 0) {
             const float sx = at[0] + (x - at[0]) * got * 0.95f, sz = at[2] + (z - at[2]) * got * 0.95f;
@@ -682,6 +935,13 @@ int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor
         }
         if (best > 0)
             n = emit(best, pts);
+        else if (!best && !reached) {   /* no place of hers reached at all: where she stands is not as the mesh has it (two
+                                           floors laid over each other, KUK07): straight, as before, the game's steps know */
+            if (logging())
+                xsg_logf("[mouse] way: none out of where she stands, straight to %.2f,%.2f\n", x, z);
+            *straight = 1;
+            return 1;
+        }
         if (n && hypotf(pts[n - 1][0] - at[0], pts[n - 1][1] - at[2]) < 0.35f)
             n = 0;
     }
