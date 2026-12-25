@@ -251,6 +251,17 @@ void *findNativeMethod(const char *name)
     return 0;
 }
 
+#ifdef PORT_HOST
+/* "class.method" of a method, for the port's log (init_vm.c, a script using a figure that is not there). */
+void xsg_method_name(void *m, char *out, int size)
+{
+    const JavaMethod *method = (const JavaMethod *)m;
+
+    __builtin_snprintf(out, size, "%s.%s", (const char *)method->owner->name->bytes,
+                       (const char *)method->name->bytes);
+}
+#endif
+
 void resolveNativeMethod(JavaMethod *method)
 {
     char name[512];

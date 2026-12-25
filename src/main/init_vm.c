@@ -335,6 +335,54 @@ static void sceneShake(VMMethod *callee, VMSlot *args)
             args[2].f *= (float)k / 100.0f;
     }
 }
+
+/* A script that uses a figure which is not there: the object is null.  It happens when a room is loaded where its first
+   visit has set the flags that keep its setup from making some figures, and a later event of that visit still uses them
+   (cf2020, the Kukai Foundation's café: Ziggy's group, a save between the arrival and the door; spec/save.md).  The PS2 read
+   and wrote its low memory there unseen; here it is a crash.  So a field read on no object gives 0, a write is dropped,
+   and a native of the figure classes (whose natives nearly all reach through the object) is skipped, returning 0; with nothing
+   started there is nothing to wait for, so the script goes on.  Everything else called with no object today runs as
+   before: Camera's natives are called on no camera all the time and do not use it.  One log line per place. */
+static void noObjectLog(VMMethod *method, int pc, VMMethod *callee, const char *what, const char *outcome)
+{
+    extern void xsg_logf(const char *fmt, ...);
+    extern void xsg_method_name(void *method, char *out, int size);
+    static struct { VMMethod *method; int pc; } seen[64];
+    static int count;
+    char where[128], name[128];
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (seen[i].method == method && seen[i].pc == pc)
+            return;
+    if (count == 64)
+        return;
+    seen[count].method = method;
+    seen[count++].pc = pc;
+    xsg_method_name(method, where, sizeof where);
+    if (callee != 0)
+        xsg_method_name(callee, name, sizeof name);
+    xsg_logf("[vm] %s pc %d: %s on no object, %s\n", where, pc, callee ? name : what, outcome);
+}
+
+/* Skip the call (see above) if its object is missing and it is a native of a figure class.  Its result, zeros, lands
+   where the call's would have. */
+static int noObjectCall(VMMethod *method, int pc, VMMethod *callee, VMSlot *args)
+{
+    extern SceneClass *classJava_xeno_Chr, *classJava_xeno_Effect, *classJava_xeno_util_Window, *classJava_xeno_util_Menu;
+    const void *owner = callee->owner;
+    int i;
+
+    if (args[0].ref != 0 || !(callee->access & VM_ACC_NATIVE)
+        || (owner != (void *)classJava_xeno_Chr && owner != (void *)classJava_xeno_Unit
+            && owner != (void *)classJava_xeno_Effect && owner != (void *)classJava_xeno_util_Window
+            && owner != (void *)classJava_xeno_util_Menu))
+        return 0;
+    for (i = 0; i < callee->result_size; i++)
+        args[i].i = 0;
+    noObjectLog(method, pc, callee, 0, "skipped");
+    return 1;
+}
 #endif
 
 void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *result)
@@ -1195,6 +1243,14 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
         case OP_GETFIELD: {
             VMFieldRef ref;
 
+#ifdef PORT_HOST
+            if (STACK(0).ref == 0) {
+                STACK(0).i = 0;
+                noObjectLog(method, frame->pc, 0, "a field read", "0");
+                frame->nextPc = frame->pc + 2;
+                break;
+            }
+#endif
             if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
                 if (!(ref.field->type->type_flags & 0x100) || (ref.field->flags & 0x8000)) {
                     STACK(0).i = *(int *)((char *)STACK(0).ref + ref.field->offset);
@@ -1226,6 +1282,18 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             VMFieldRef ref;
 
             if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
+#ifdef PORT_HOST
+                /* the object is under the value: one slot, two for a double or long */
+                const int wide = (ref.field->type->type_flags & 0x100) && !(ref.field->flags & 0x8000)
+                                 && (ref.field->type->type_code == 'D' || ref.field->type->type_code == 'J');
+
+                if (_StackTop(stack)[-1 - wide].ref == 0) {
+                    stack->top -= 2 + wide;
+                    noObjectLog(method, frame->pc, 0, "a field write", "dropped");
+                    frame->nextPc = frame->pc + 2;
+                    break;
+                }
+#endif
                 if (!(ref.field->type->type_flags & 0x100) || (ref.field->flags & 0x8000)) {
                     *(int *)((char *)_StackTop(stack)[-1].ref + ref.field->offset) = _StackTop(stack)[0].i;
                     stack->top -= 2;
@@ -1254,6 +1322,11 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             callee = getMethodSignatureClass(CODE_U16(0), method->owner, 0);
 #ifdef PORT_HOST
             sceneShake(callee, &STACK(-callee->arg_count));
+            if (noObjectCall(method, frame->pc, callee, &STACK(-callee->arg_count))) {
+                stack->top = stack->top - callee->arg_count - 1 + callee->result_size;
+                frame->nextPc = frame->pc + 2;
+                break;
+            }
 #endif
             frame->callee = callee;
             thread->frame_depth++;
@@ -1268,6 +1341,13 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             break;
         case OP_INVOKESPECIAL:
             callee = getMethodSignatureClass(CODE_U16(0), method->owner, 1);
+#ifdef PORT_HOST
+            if (noObjectCall(method, frame->pc, callee, &STACK(-callee->arg_count))) {
+                stack->top = stack->top - callee->arg_count - 1;
+                frame->nextPc = frame->pc + 2;
+                break;
+            }
+#endif
             frame->callee = callee;
             thread->frame_depth++;
             JNI_callMethod(thread, callee, &STACK(-callee->arg_count), &STACK(-callee->arg_count));
@@ -1293,6 +1373,13 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
             break;
         case OP_INVOKEINTERFACE:
             callee = getMethodSignatureClass(CODE_U16(0), method->owner, 1);
+#ifdef PORT_HOST
+            if (noObjectCall(method, frame->pc, callee, &STACK(-callee->arg_count))) {
+                stack->top = stack->top - callee->arg_count - 1 + callee->result_size;
+                frame->nextPc = frame->pc + 4;
+                break;
+            }
+#endif
             frame->callee = callee;
             thread->frame_depth++;
             JNI_callMethod(thread, callee, &STACK(-callee->arg_count), &STACK(-callee->arg_count));
