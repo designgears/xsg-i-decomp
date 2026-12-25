@@ -104,10 +104,10 @@ static void read_file(void)
     if (!f)
         return;
     g_read = 0;
-    /* A reload: entries no longer in the file go back to their defaults.  The old
-       strings are not freed (another thread may still hold one); a few bytes per save. */
-    for (int i = 0; i < N_ENTRIES; i++)
-        g_val[i] = NULL;
+    /* A reload: entries no longer in the file go back to their defaults.  Read into `val` and then copied over, so other threads
+       never see a key at its default while the file is parsed.  The old strings are not freed (another thread may still hold one);
+       a few bytes per save. */
+    char *val[N_ENTRIES] = {0};
     char line[2048], sec[64] = "";
     int native = 1;   /* [renderer] native of older files */
     while (fgets(line, sizeof line, f)) {
@@ -138,15 +138,17 @@ static void read_file(void)
             native = strcmp(v, "0") != 0;
         if (i < 0)
             continue;   /* bindings ([keyboard], [gamepad]) and unknown keys: xsg-gpu's */
-        g_val[i] = strdup(v);
+        val[i] = strdup(v);
         g_read++;
     }
     fclose(f);
     /* Older files chose with engine = classic and native = 0|1, and the classic renderer is gone: any engine but new and ps2 is
        new, the GS alone (native = 0) ps2 (as menu/cfg.cpp writes them back). */
     const int e = find("renderer.engine");
-    if (!g_val[e] || (strcmp(g_val[e], "new") && strcmp(g_val[e], "ps2")))
-        g_val[e] = !native ? strdup("ps2") : g_val[e] ? strdup("new") : NULL;
+    if (!val[e] || (strcmp(val[e], "new") && strcmp(val[e], "ps2")))
+        val[e] = !native ? strdup("ps2") : val[e] ? strdup("new") : NULL;
+    for (int i = 0; i < N_ENTRIES; i++)
+        g_val[i] = val[i];
 }
 
 /* The menu (xsg-gpu) saved settings.ini: read it again.  Called once per vblank. */
