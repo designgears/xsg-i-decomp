@@ -234,10 +234,14 @@ static void sides_out(PmLog *out, int done)
             break;
         s->ref = i + 1;
         snprintf(s->title, sizeof s->title, "Segment Address %d", i + 1);
-        snprintf(s->text, sizeof s->text, "%s", done ? "Opened."
-                 : g->decoder ? "You have its decoder. Open it where it is."
-                 : g->lost_decoder ? "Its decoder can no longer be had."
-                 : "Find its decoder. The Segment File lists the ones you have.");
+        if (!done && !g->decoder && !g->lost_decoder && progress.area[g->decoder_area].seen)
+            snprintf(s->text, sizeof s->text, "Its decoder is hidden somewhere in %s. The map marks the room with a key.",
+                     progress.area[g->decoder_area].name);
+        else
+            snprintf(s->text, sizeof s->text, "%s", done ? "Opened."
+                     : g->decoder ? "You have its decoder. Open it where it is."
+                     : g->lost_decoder ? "Its decoder can no longer be had."
+                     : "Find its decoder. It is in a place you have not been to yet.");
     }
     for (int i = 0; i < ERRANDS; i++) {
         char gift[PM_NAME] = "";

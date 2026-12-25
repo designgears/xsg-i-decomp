@@ -308,6 +308,7 @@ static void publish_segments(PmProgress *out, int point)
         const int have[3] = {flag(3201 + i), flag(3221 + i), flag(3241 + i)};
 
         d->area = spells[segments[i].spell[2]].area;
+        d->decoder_area = spells[segments[i].spell[1]].area;
         d->address = have[0];
         d->decoder = have[1];
         d->opened = have[2];
@@ -454,6 +455,21 @@ int pm_progress_room_segment(const short *scenes, int n, int *state)
                         return i + 1;
                     }
         }
+    *state = 0;
+    return 0;
+}
+
+/* The area map's: the Segment Address whose decoder a script in these scenes hands out, 1..18, 0 none; *state: PM_SEG_* bits */
+int pm_progress_room_decoder(const short *scenes, int n, int *state)
+{
+    for (int i = 0; i < SEGMENTS; i++)
+        for (int k = 0; k < 4 && segments[i].decoder[k]; k++)
+            for (int m = 0; m < n; m++)
+                if (segments[i].decoder[k] == scenes[m]) {
+                    *state = (flag(3201 + i) ? PM_SEG_ADDRESS : 0) | (flag(3221 + i) ? PM_SEG_DECODER : 0) |
+                             (flag(3241 + i) ? PM_SEG_OPENED : 0);
+                    return i + 1;
+                }
     *state = 0;
     return 0;
 }

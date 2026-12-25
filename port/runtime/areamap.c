@@ -464,6 +464,9 @@ static void count(void)
         area.room[k].segment = (int16_t)pm_progress_room_segment(scenes, n, &state);
         area.room[k].segment_state = (int16_t)((state & PM_SEG_ADDRESS ? AREA_SEG_ADDRESS : 0) | (state & PM_SEG_DECODER ? AREA_SEG_DECODER : 0) |
                                                (state & PM_SEG_OPENED ? AREA_SEG_OPENED : 0));
+        area.room[k].decoder = (int16_t)pm_progress_room_decoder(scenes, n, &state);
+        area.room[k].decoder_state = (int16_t)((state & PM_SEG_ADDRESS ? AREA_SEG_ADDRESS : 0) | (state & PM_SEG_DECODER ? AREA_SEG_DECODER : 0) |
+                                               (state & PM_SEG_OPENED ? AREA_SEG_OPENED : 0));
     }
 }
 

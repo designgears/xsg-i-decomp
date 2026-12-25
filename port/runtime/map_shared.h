@@ -70,6 +70,7 @@ typedef struct {
     int32_t state;                          /* AREA_* */
     int32_t found, left, lost;              /* the Progress page's finds in it (pm_progress_room) */
     int16_t segment, segment_state;         /* the Segment Address whose prize is here, 1..18, 0; AREA_SEG_* */
+    int16_t decoder, decoder_state;         /* the Segment Address whose decoder is hidden here, 1..18, 0; AREA_SEG_* */
     AreaPt label;                           /* where its name goes */
     int16_t x0, z0, x1, z1;                 /* its bounds */
     char name[AREA_NAME];                   /* the game's (savemap.bin), "" where it has none */

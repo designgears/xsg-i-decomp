@@ -316,7 +316,13 @@ void WayNumber(float x, float y, int n) {
     TextAt(kLabel, k, x, y, A(c::kInk), t, kC);
 }
 
-/* A room's mark beside its middle: what its colour says once more; around it its Segment Address, losses, the goal */
+/* A decoder not yet taken, where it is hidden: once its Segment Address is found, else only as a spoiler (what the containers hold) */
+bool DecoderShown(const AreaRoom& r) {
+    return r.decoder > 0 && !(r.decoder_state & AREA_SEG_DECODER) &&
+           (r.decoder_state & AREA_SEG_ADDRESS || xsgcfg::GetBool("display.minimap_chests") || xsgcfg::GetBool("game.progress_show_all"));
+}
+
+/* A room's mark beside its middle: what its colour says once more; around it its Segment Address, its decoder, losses, the goal */
 void Mark(const View& v, int i, float s) {
     const AreaRoom& r = Room(i);
     const Kind k = KindOf(i);
@@ -347,6 +353,13 @@ void Mark(const View& v, int i, float s) {
         IconAt(ic::kHexagon, sx, sy, n * 1.5f, A(open ? c::kHp : c::kText2));
         TextAt(kMicro, n / 34, sx, sy, A(c::kInk), t, kC);
         if (!open) IconAt(ic::kLock, sx + n * 0.7f, sy + n * 0.5f, n * 0.7f, A(c::kDown));
+    }
+    if (DecoderShown(r)) {   // a decoder hidden here: a key with its address's number
+        char t[8];
+        std::snprintf(t, sizeof t, "%d", int(r.decoder));
+        const float sx = cx - u * 1.5f, sy = cy + u * 0.9f;
+        IconAt(ic::kKey, sx, sy, u * 1.3f, A(mapc::kFind));
+        TextAt(kMicro, u / 34, sx + u * 0.85f, sy + u * 0.35f, A(mapc::kFind), t, kC);
     }
     if (r.state & AREA_HERE) {    // where the player is: a white tag over their arrow, over the room's mark without one
         float tx = cx, tb = cy - u * 1.15f;
@@ -688,6 +701,13 @@ void AreaRoomCard(const R& box) {
              st & AREA_SEG_OPENED ? "Opened" : st & AREA_SEG_DECODER ? "Decoder found" : "Shut", kRt);
         y += 40;
     }
+    if (DecoderShown(r)) {
+        char t[64];
+        std::snprintf(t, sizeof t, "Decoder %d", int(r.decoder));
+        Text(kRow, d.x, y, c::kText2, t);
+        Text(kRow, d.r(), y, mapc::kFind, "Hidden here", kRt);
+        y += 40;
+    }
     if (stands) {      // what stands in it
         float cx = d.x;
         static const char* const kStand[4] = {"", "Save point", "Shop", "EVS point"};
@@ -738,7 +758,7 @@ void AreaRoomCard(const R& box) {
 namespace {
 /* What the level shown has of each thing the legend can name */
 struct OnSheet {
-    bool you, kind[4], used, fresh, why[3], ladder, lift, mark[4], goal, goal_door, segment, lost;
+    bool you, kind[4], used, fresh, why[3], ladder, lift, mark[4], goal, goal_door, segment, decoder, lost;
 };
 OnSheet Present() {
     OnSheet p{};
@@ -749,6 +769,7 @@ OnSheet Present() {
         p.kind[KindOf(i)] = true;
         p.goal |= (r.state & AREA_GOAL) != 0;
         p.segment |= r.segment > 0;
+        p.decoder |= DecoderShown(r);
         p.lost |= r.lost > 0 && (r.state & AREA_SEEN);
     }
     for (int d = 0; d < std::min(g_area.doors, int32_t(AREA_DOORS)); ++d) {
@@ -810,6 +831,7 @@ float Legend(const R& box, bool drawn) {
         ui.dl->AddCircle({cx * ui.s, cy * ui.s}, 11 * ui.s, A(mapc::kGoal), 0, std::max(1.5f, 2.6f * ui.s));
     });
     item(on.segment, "Segment Address: a locked room with a prize", [&](float cx, float cy) { IconAt(ic::kHexagon, cx, cy, 30, A(c::kText2)); });
+    item(on.decoder, "A decoder hidden here", [&](float cx, float cy) { IconAt(ic::kKey, cx, cy, 28, A(mapc::kFind)); });
     item(on.lost, "Something here is lost for good", [&](float cx, float cy) { IconAt(ic::kX, cx, cy, 26, A(c::kDown)); });
     return x > box.x ? y : y - kStep;
 }

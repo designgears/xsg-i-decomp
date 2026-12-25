@@ -70,6 +70,7 @@ typedef struct {
     int32_t address, decoder, opened;
     int32_t state;              /* PM_FIND_*: of what is still missing, the part that is hardest to come by */
     int32_t lost_decoder;       /* PM_FIND_LOST because its decoder cannot be had any more */
+    int32_t decoder_area;       /* where a script hands out the decoder */
 } PmProgressSegment;
 
 typedef struct {
@@ -110,6 +111,7 @@ void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lo
 int pm_progress_room_left(const short *scenes, int n, char (*name)[PM_NAME], int max);  /* those left, by name */
 enum { PM_SEG_ADDRESS = 1, PM_SEG_DECODER = 2, PM_SEG_OPENED = 4 };   /* found, its decoder had, opened */
 int pm_progress_room_segment(const short *scenes, int n, int *state);
+int pm_progress_room_decoder(const short *scenes, int n, int *state);    /* the same for the decoder hidden there */
 #endif
 
 #endif
