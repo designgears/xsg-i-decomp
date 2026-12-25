@@ -1,22 +1,50 @@
 # Playing the whole game with the owner's settings
 
-## 0c. The end in one piece (2026-12-25, hand-in `ending`)
+## 0c. The end in one piece (2026-12-25, hand-ins `ending` and `ending2`)
 
 Played in legs, each going on from the save the one before made (`.work/tools/ending/route_ending.py LEG`; saves, log and
 pictures in `.work/ending`; free walks with the explorer: `.work/tools/ending/legs.py`).  Events skipped, fights by the auto
 battle, `one_hit` from the hall on (written down per leg).
 
-**The Song of Nephilim (points 373 to 389): plays through**, except the three towers.  Card save 9 in the Dock Colony port
+**The Song of Nephilim (points 373 to 389): plays through.**  Card save 9 in the Dock Colony port
 (cf1210) -> Matthews' "back to the Durandal?" Yes -> the Durandal's dock (cf1802) -> the Elsa (cf0521, bridge cf0511) -> the
-Captain, "Go to the Song of Nephilim" (374) -> the hangar cf2860 (ev3470, 375) -> the hall cf2870 -> [jump] -> the middle door
+Captain, "Go to the Song of Nephilim" (374) -> the hangar cf2860 (ev3470, 375) -> the hall cf2870 -> tower 1 (below) -> the middle door
 with MOMO out of the line (event 10, 376, ev3472) -> the fight in cf9022 -> ev3480 -> cf2710 -> the talk (383, ev3503) -> cf9023
 -> ev3504 -> cf2711 -> ev3510 -> the Durandal (cf1713, 389).  The Log's goal is right at each point ("The Song of Nephilim",
 then "The Proto Merkabah").
-- **Not played:** the three towers (cf2720 to cf2840, each a lift that only moves with a weight of 3, 6, ... on it; their tops
-  build the bridges to the hall's middle).  `hall` jumps to the middle floor (cf2870 by entrance 14).
+- **Tower 1, the weight lift (legs `tw_hall` to `tw_down`), played by hand:** the hall's trigger 2 -> cf2720, a lift with ten
+  crates on it.  Each one the Vaporizer destroys takes its weight off (map unit id: weight, ST2720 `broken`/`hantei`:
+  14:1 15:2 16:1 33:1 34:2 43:4 44:2 46:1 47:1 45:3); with a multiple of 3 off a light comes on, and the console (event 0, CIRCLE
+  before it) sends the lift to y = -8 + (off + 3) / 3 * 10.  6 off (43, 15) -> y 22 -> cf2740 -> the hall's floor 18, tower 1's
+  button (event 0, "There's a button. Press it?", 8055: bridge h1, on the minimap at once) -> back in cf2740, its drop (trigger 3)
+  onto the lift, where the crates are back -> 15 off -> y 52 -> cf2770 -> its trigger 3 onto the hall's middle bridge (y 40) ->
+  the middle elevator (event 4, no condition) down to y 0 -> the door.  Only cf2720 has a weight lift.  Towers 2 (cf2790 to
+  cf2810, switches 8050 to 8052, the hall's elevator ele1 and button 8056) and 3 (cf2820 to cf2840, 8053, 8054, button 8057)
+  are not on the way to the door and were not played (their boss: TODO.md, cf2790).
+- **Crash, cured:** in cf2740, walking down to its drop after a fight, signal 11 at address 4: `GetNearestCenter`
+  (`src/main/game_camera.c`) read a camera area the spot does not have (NULL; the PS2 read its kernel's low memory there).  It
+  keeps the centre it has now.
+- A save made on the hall's floor 0 (the door's) loads with the middle elevator back at y 40 (ST2870 init) and her not free:
+  only save-anywhere can make one; the leg rides down and goes through the door in one go.
 - **Crash, cured:** in the hangar with the third-person camera, signal 11 at vblank ~1400.  The x32 heap gave every block of
   59 441 to 65 520 bytes from its largest class (59 456): the minimap's read of `MC_UTA09.id` (61 456 bytes) ran over the
   camera's wall table (64 236) next to it.  Cured in `port/x32/host/host_heap.c` (such blocks are page runs now).
+
+**The Proto Merkabah (points 390 to 399): plays through** (legs `pm_board` to `pm_end`, `one_hit` on): the gangway (cf3030) ->
+cf3040's platforms -> cf3050 -> cf3080's east half (the soldiers) -> cf3050's stairs -> cf3120 -> cf3060 -> cf3080's west half,
+the switch (3089, the bulkhead down) -> cf3120's north door -> cf3130, "Would you like to jump down?" (3150), the pit's fight,
+its ladder -> cf3140 (the talk 3140, "Remove the lock?" 3086) -> cf3010 -> cf3150, MOMO (ev3550, 391) -> the elevator (cf3020)
+-> cf3021's four guards (3144 1 to 3, 3149) -> the shaft's bottom -> cf3160 -> cf3170 -> ev3560 -> Albedo (cf9024) -> Sophie
+Peithos (cf9025) -> ev3562 -> ev3580 -> the credits (ev3581) -> ev3583 -> "TO BE CONTINUED" (cf9998) -> the story's save screen
+("You have finished the story."), saved.  Each fight and the last scenes had a few pictures with the owner's look (new engine,
+third person, 16:9; the films 4:3 between bars, as made): `.work/shots/ending/end_sheet3.png`.  No game fault on the way.
+- How the rooms hang together, which the map does not show: cf3070, cf3080 and cf3090 are each two rooms, the east half on cf3050's
+  stairs, the west half on cf3060's; cf3120 joins the two shafts.  The stairs are switchbacks (landings every 5 m).  Doors of
+  type 4 open only with CIRCLE before them (cf3080 to cf3050, cf3120's north door).  At the pit ladder's top a sideways push steps
+  her off.  cf3020's elevator line lies in a console (CIRCLE).
+- Not played (optional): cf3070's Realian data (3141), cf3090's monitoring room (3143, Segment Address 17, the shutter's
+  switch 3085), cf3140's Segment Address 6 (3206).  The Log's goal stays "The Proto Merkabah" all the way (not compared with
+  the original).
 
 ## 0b. The ending, the defeat screen, hours 6 to 40 (2026-12-25, on Linux with the owner's settings: engine new, camera free, frame rate display)
 
