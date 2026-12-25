@@ -276,6 +276,8 @@ void TestRun(uint32_t vsync, const Stats& s) {
             else if (k == "AWAY") g_unfocused = v != "0";
             else if (k == "SHOT" && g_host.screenshot) g_host.screenshot(v);
             else if (k == "RESTART") Restart();
+            else if (k == "SET" && v.find('=') != std::string::npos)   // any setting, from a test driving the game live (TestNow)
+                xsgcfg::Set(v.substr(0, v.find('=')).c_str(), v.substr(v.find('=') + 1));
             else if (k == "TURN") xsginput::FightTurn(float(std::atof(v.c_str())));   // the mouse in the A.G.W.S. Battle
             else if (k == "LOOK") {                                                    // ... and the third-person camera's
                 float dx = 0, dy = 0, wheel = 0;
