@@ -1,5 +1,41 @@
 # Playing the whole game with the owner's settings
 
+## 0b. The ending, the defeat screen, hours 6 to 40 (2026-12-25, on Linux with the owner's settings: engine new, camera free, frame rate display)
+
+**The ending: works.**  Save 13 of the card, then `--go ev3560 --strong` (every fight helped through memory), with every event and film played:
+Albedo won, Sophie Peithos won, ev3562, ev3580, the credits film ev3581 (about 24 000 vblanks) to its end, "TO BE CONTINUED", then the
+save screen opens by itself ("You have finished the story. Clear data keeps a record of your playthrough."), New save: 40 -> 41,
+then the title.  Loading that save is refused with "Clear data: made after the ending, it cannot be continued." That is intended: the PS2
+keeps it for Episode II.  Script: `.work/tools/late/ending.py`.  Pictures: `.work/shots/late/late_end2_*`.
+- **Fault, new engine only:** in the credits film there is a line the full height of the picture at the film's right edge (x 1118 of 1280:
+  grey 206 where the film is black, 220 where its neighbours are 150), and a fainter one at its left (x 160: 80 against 17).  Other
+  films show the same column dark (3 against 30 to 60).  With `renderer.engine = old` neither line appears (same run, `late_endold_*`).  For the engine.
+- The player program's "the camera knows no room" in cf9998 ("TO BE CONTINUED") is a false alarm: there is no room there.
+
+**The defeat screen: works**, by keys and by the mouse (through the renderer's MOVE / CLICK hook; `.work/tools/late/defeat.py`, the Albedo
+fight lost through memory).  Hovering only lights a row; a click chooses one; a click on the chosen row is OK.  Try again: the same fight
+starts again.  Load game: the load screen opens, and Back returns to the defeat screen.  Quit to title: the title.  By keys: DOWN to Load game,
+CIRCLE, a save, OK: the game is back in cf3020 and she walks.  Not tried: "Change equipment first", or a real pointer in a window.
+
+**Hours 6 to 40: nine short sessions with no crash, no freeze, nobody stuck, no broken text and no error in the log.**  60 game minutes each
+(30 for the first two), 3 to 8 minutes of real time (`.work/tools/late/lane.sh`):
+
+| save | where | scenes |
+|---|---|---|
+| 21 | Woglinde wreck, A.G.W.S. fight, cf1040 | 8 |
+| 5 | cf1490 Song of Nephilim, Oudogogue (lost once, then went on) | 7 |
+| 15 | U-TIC battleship, Elsa, Durandal | 35 |
+| 28 | Kukai Foundation, Durandal, Elsa, cf2450 | 46 |
+| 9 | Durandal, Kukai (beach, streets, simulator) | 24 |
+| 11 | Elsa, ev3160 to ev3210, Kasa | 23 |
+| 32 | cf0520, Elsa, ev2100 to ev2131 | 20 |
+| 20 | ev3000 to ev3050, the Durandal, Elsa | 37 |
+
+The only findings: black sky above the camera in Kukai (cf2030 looking up, cf2160 out of a door at the sea at night, cf2210 again).
+This may be intended; it is for the camera's rooms.  Also known: cf1751 (25 %).  Session 32: in cf0550 at (-6.42, 0, 17.0),
+yaw -2.10, the camera stayed at her head (0.43 of 3.20 m) for over 4 s (`.work/play/late_32/wrong_001_*`).  Until today the player program read no log on Linux, because the game writes `stdout.txt`
+there, not `xsg.log` (fixed in wingame.py).  So sessions 21, 5 and 15 had no log check.
+
 ## 0a. Where it stands (2026-12-24, 23:58; paused on the owner's word)
 
 **Broken for a player, and cured:** cf1059, U-TIC battleship through the E.V.S.: the slot for the U-TIC Card left "Use the U-TIC Card?" on the screen for good, no Yes or No (seen on
