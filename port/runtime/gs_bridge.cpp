@@ -1125,6 +1125,7 @@ u32 g_entry;    /* the VU1 program started last, not counting those that only ki
 /* The new renderer alone (EgAlone): what a model's programs would do is done by it.  They are not run, nor their geometry unpacked, but
    for those it does not know; the constants, and the small programs that kick registers, go on as ever. */
 bool g_vu_off;
+bool g_marked;              /* a part's MARK came since the last program was started */
 const u8* g_leave_out;      /* a part's VIF codes, which come next, */
 u32 g_leave_out_qw;         /* and how many there are */
 
@@ -1147,6 +1148,7 @@ void VifCode(u32 w) {
             if (g_mode == Mode::Gpu && NativeOn() && !EgAlone()) xsggpu::Native(GPU_NATIVE_SKY, imm - 0xCD00, nullptr, 0);
         } else if (imm >= 0xE000 && imm <= 0xEFFF) {   // a part for the new renderer (eg_game.cpp)
             const bool known = EgMark(imm - 0xE000, Vu1Data(), g_entry, &g_leave_out, &g_leave_out_qw);
+            g_marked = true;
             if (!g_vu_off || !known) g_leave_out = nullptr;
             if (g_vu_off && !known) g_vu_off = false, RunVu1(g_entry);
         } else if (imm >= 0xF000 && imm < 0xF400) {     // a texture set in place of its uploads (eg_game.cpp)
@@ -1159,7 +1161,10 @@ void VifCode(u32 w) {
     case 0x10: case 0x11: case 0x13: break;                 // FLUSHE/FLUSH/FLUSHA
     case 0x14: case 0x15:
         st.mscal++;
-        if (imm * 8 > 0x40) g_entry = imm * 8;
+        if (imm * 8 > 0x40) {
+            if (g_vu_off && !g_marked) EgUnrun(g_entry);
+            g_entry = imm * 8, g_marked = false;
+        }
         g_vu_off = EgAlone() && imm * 8 > 0x40;
         if (!g_vu_off) RunVu1(imm * 8);
         break;   // MSCAL/MSCALF

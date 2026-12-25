@@ -23,6 +23,7 @@
 #include "eg_display.h"
 #include "eg_book.h"
 #include "eg_draw.h"
+#include "eg_drops.h"
 #include "eg_fixed.h"
 #include "eg_frame.h"
 #include "eg_light.h"
@@ -410,9 +411,9 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
     Program pr;
     if (!Known(p, &pr)) return;
     const auto it = g_meshes.find(p.mesh);
-    if (it == g_meshes.end()) return;
+    if (it == g_meshes.end()) return drops::Count(drops::kNoMesh, nullptr);
     Mesh& m = it->second;
-    if (m.layout != pr.layout) return;          // (nothing can read it: Ready)
+    if (m.layout != pr.layout) return drops::Count(drops::kLayout, m.Name(), m.Texture());      // (nothing can read it: Ready)
     const uint32_t consts = uint32_t(b.quads.size() / 4), joints = consts + EG_CONST_NQW;
     b.quads.insert(b.quads.end(), &p.q[0][0], &p.q[0][0] + EG_CONST_NQW * 4);
     const float* const j = f.joints.data() + size_t(part.joint_at) * 16;
@@ -600,6 +601,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
         ends.push_back(uint32_t(b.draws.size()));
     }
     g_left_out = b.unnamed;
+    drops::Step(f.vsync);
     Stage st = {nullptr, &g_plan};
     const size_t end = g_plan.exact ? f.items.size() + 1 : picture::SceneEnds(f);         // (exact has one phase)
     for (size_t k = 0; k < std::min(end, f.items.size()); ++k) st.late_prim += f.items[k].kind == Item::kPrim;

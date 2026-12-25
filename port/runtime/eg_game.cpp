@@ -15,6 +15,7 @@
 #include "../gpu/engine/eg_program.cpp"      /* which programs the renderer has: one table for both */
 #include "gpu_client.h"
 extern "C" {
+#include "xsg_rt.h"
 #include "xsg_settings.h"
 extern int xsg_mouse_model_tag(int slot);
 extern std::uint8_t s_aNormalTbl[];
@@ -306,8 +307,31 @@ bool EgMark(std::uint32_t k, const std::uint8_t* data, std::uint32_t entry, cons
     return eg::Find(p.family, entry, &program);
 }
 
-namespace { bool g_alone; }
+namespace {
+bool g_alone;
+struct Unrun { u32 from, last, count, now; };
+std::map<u32, Unrun> g_unrun;           /* by program */
+/* A line when a program starts being lost, one with its count when it stops (as eg_drops.cpp does on the renderer's side) */
+void LogUnrun() {
+    for (auto it = g_unrun.begin(); it != g_unrun.end();) {
+        Unrun& u = it->second;
+        if (u.now) {
+            if (!u.count) u.from = g_time, xsg_logf("[engine] left out from vblank %u: program %#x without a part\n", g_time, it->first);
+            u.count += u.now, u.now = 0, u.last = g_time;
+        } else if (g_time - u.last > 60) {
+            xsg_logf("[engine] left out vblank %u to %u: program %#x without a part, %u times\n", u.from, u.last, it->first, u.count);
+            it = g_unrun.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+}  // namespace
 bool EgAlone() { return g_alone; }
+void EgUnrun(std::uint32_t entry) {
+    static const bool on = xsg_cfg_on("debug.engine_drops");
+    if (on) ++g_unrun[entry].now;
+}
 void EgVsync(bool can) {
     static unsigned gen = ~0u;
     static bool allowed;
@@ -317,6 +341,7 @@ void EgVsync(bool can) {
         allowed = !v || std::strcmp(v, "0");
     }
     /* What has not been drawn for ten seconds belongs to another scene */
+    if (!g_unrun.empty()) LogUnrun();
     if (++g_time % 60 == 0)
         for (auto* m : {&g_mesh, &g_sets})
             for (auto it = m->begin(); it != m->end();) {

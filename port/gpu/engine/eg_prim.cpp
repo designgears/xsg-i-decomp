@@ -8,6 +8,7 @@
 #include <string>
 
 #include "../stream_domain.h"
+#include "eg_drops.h"
 #include "eg_fixed.h"
 #include "eg_flash.h"
 #include "eg_names.h"
@@ -163,6 +164,7 @@ struct Collector final : Sink {
         } else {
             LogOnce(Format("no name for the texture at %u w%u format %u, %d..%d x %d..%d: %s", Bits(s.tex0, 0, 14), tbw, psm, r[0], r[2], r[1], r[3],
                            n.kind == names::Found::kNothing ? "nothing was ever sent there" : n.kind == names::Found::kMixed ? "buffers and uploads" : "a buffer, seen in another way"));
+            drops::Count(drops::kPrimTexture, Format("at %u w%u format %u", Bits(s.tex0, 0, 14), tbw, psm).c_str());
             return false;
         }
         return true;
@@ -306,7 +308,7 @@ struct Collector final : Sink {
             p.source = BufferAt(Bits(b, 0, 14), bw), p.target = BufferAt(Bits(b, 32, 14), to);
             const int32_t r[6] = {int32_t(Bits(pos, 0, 11)), int32_t(Bits(pos, 16, 11)), int32_t(Bits(pos, 32, 11)), int32_t(Bits(pos, 48, 11)), int32_t(w), int32_t(h)};
             std::copy(r, r + 6, p.rect);
-            if (psm > 1) return LogOnce(Format("a copy in format %u", psm)), Missing(int32_t(w * h));
+            if (psm > 1) return LogOnce(Format("a copy in format %u", psm)), drops::Count(drops::kCopyFormat, Format("format %u", psm).c_str()), Missing(int32_t(w * h));
             names::Buffer(p.target, Bits(b, 32, 14), to, Bits(b, 56, 6), {r[2], r[3], r[2] + r[4], r[3] + r[5]});
             named = -1;
             f->items.push_back({Item::kPrim, uint32_t(f->prims.size())});

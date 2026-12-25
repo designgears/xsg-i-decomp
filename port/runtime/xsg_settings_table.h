@@ -284,6 +284,7 @@ XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer ev
 XSG_SETTING("debug.engine_extwrite", 0, "1", "0|1", 0, "0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does.")
 XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture.")
 XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps of models and textures, in the log every 300 vblanks.")
+XSG_SETTING("debug.engine_drops", 0, "0", "0|1", 0, "The new renderer: what it leaves out of its pictures (no model, no texture), by reason and name, in the log.")
 XSG_SETTING("debug.engine_shot", 0, "", 0, 0, "The new renderer's pictures made at these vblanks, raw, into native_dir.")
 XSG_SETTING("debug.engine_mid", 0, "", 0, 0, "The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir.")
 XSG_SETTING("debug.pipelines_seen", 0, "", 0, 0, "A file: the pipelines a draw had to make itself are added to it, as they are met, and none are made ahead (port/tools/pipelines_list.py makes the list of those from it).")

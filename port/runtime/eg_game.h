@@ -11,4 +11,6 @@ void EgLay(std::uint32_t k, void (*gif)(const void* qwords, std::uint32_t n));
 bool EgAlone();
 /* After each vsync message; can: the settings allow it */
 void EgVsync(bool can);
+/* A model's program that was not run while the renderer is alone, and no part came for it: what it would draw is lost ([debug] engine_drops) */
+void EgUnrun(std::uint32_t entry);
 #endif
