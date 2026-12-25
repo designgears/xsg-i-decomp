@@ -312,7 +312,7 @@ void QuestionDraw() {
     }
     case Question::kText: {
         for (char ch : ui.nav.text)
-            if (static_cast<unsigned char>(ch) >= 0x20 && int(q.text.size() + q.yes.size()) < q.max_bytes) q.yes += ch;   // `yes` holds the field
+            if (static_cast<unsigned char>(ch) >= 0x20 && int(q.yes.size()) < q.max_bytes) q.yes += ch;   // `yes` holds the field
         if (ui.nav.backspace && !q.yes.empty()) {
             do {
                 const bool cont = (static_cast<unsigned char>(q.yes.back()) & 0xc0) == 0x80;
