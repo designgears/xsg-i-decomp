@@ -123,6 +123,8 @@ void OpenFolder() {
     if (dir.empty()) { Toast("The system names no folder for the game's data.", true); return; }
     for (size_t i = 1; i <= dir.size(); ++i)
         if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
+    // a headless run (the tests) has no desktop of its own: a file manager would open on the player's
+    if (xsgcfg::GetBool("debug.headless")) { Toast(dir.c_str(), false); return; }
 #ifdef XSG_GPU_SDL
     std::string url = dir[0] == '/' ? "file://" : "file:///";
     for (const char c : dir) {

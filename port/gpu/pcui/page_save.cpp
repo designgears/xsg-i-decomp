@@ -3,6 +3,7 @@
  * and the writing are the game's (port/runtime/pcmenu/pm_save.c). */
 #include "app.h"
 #include "file_dialog.h"
+#include "../menu/cfg.h"
 
 #include <algorithm>
 #include <cmath>
@@ -166,6 +167,8 @@ void Imports() {
 }
 
 void OpenFolder() {
+    // a headless run (the tests) has no desktop of its own: a file manager would open on the player's
+    if (xsgcfg::GetBool("debug.headless")) { Toast(Sv().dir, false); return; }
 #ifdef XSG_GPU_SDL
     std::string url = Sv().dir[0] == '/' ? "file://" : "file:///";
     for (const char* p = Sv().dir; *p; ++p) {
