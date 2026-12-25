@@ -1,9 +1,12 @@
 /* The system's file dialogs.  See file_dialog.h. */
 #include "file_dialog.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <sys/stat.h>
+
+#include "../menu/cfg.h"
 
 #ifdef XSG_GPU_SDL
 #include <SDL3/SDL.h>
@@ -70,6 +73,10 @@ void SDLCALL Answer(void*, const char* const* files, int) {
 
 bool AskFile(FileAsk what, const std::vector<FileKind>& kinds, const std::string& start, FileDone done) {
     if (g_up) return false;
+    if (xsgcfg::GetBool("debug.headless")) {   // a test's click: the dialog (on Linux the portal's) would open on the desktop
+        std::fprintf(stderr, "[xsg-gpu] headless: no file dialog\n");
+        return false;
+    }
 #ifdef XSG_GPU_SDL
     static std::vector<SDL_DialogFileFilter> filters;
     static std::string from;

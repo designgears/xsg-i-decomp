@@ -3,6 +3,7 @@
 
 #include "app.h"
 #include "icons.h"
+#include "../menu/cfg.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -41,6 +42,10 @@ std::string Folder() {
 void OpenFolder() {
 #ifdef XSG_GPU_SDL
     const std::string dir = Folder();
+    if (xsgcfg::GetBool("debug.headless")) {   // a test's click: the system's file manager would open on the desktop
+        std::fprintf(stderr, "[xsg-gpu] crash screen: headless, %s not opened\n", dir.c_str());
+        return;
+    }
     std::string url = dir[0] == '/' ? "file://" : "file:///";
     for (const char c : dir) {
         if (c == ' ' || c == '%' || c == '#' || c == '?') {
