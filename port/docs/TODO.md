@@ -99,24 +99,28 @@ What only Windows can show. On 2026-12-25 the release job's own zip (release.yml
 container, the 64-bit `xsg.exe`) ran on `t3box1` (Windows 11, Intel graphics; the screen locked, so no window was
 seen and no frame time counts; `.work/tools/builds/t3box1-steps.md`, the tour). Seen there: a first start (the setup
 screen, the disc dropped on it, the title), a room, a fight, a cutscene, a save and its load, the title's Quit (both
-processes gone in 0.2 s, `settings.ini` and the pipeline cache written), New Game+, the randomizer, the enemy book (a
+processes gone in 0.2 s, `settings.ini` and the pipeline cache written), the pipeline list (`eg_warm.cpp`: 60 made
+ahead in 51 to 70 ms on its Intel graphics, none left out for the card; 28 entries left out as their shaders changed
+since the list was made: to be made again, ENGINE.md), New Game+, the randomizer, the enemy book (a
 sheet in the cache's `book` while a fight is won), the music player, photo mode (its picture in `[game]
 screenshot_dir`), text size 150, the modern title, Xenocard's new table, mods; settings, saves, mods and the cache
 under a folder named `山田 Ünïcödé`; the quicksave and `settings.ini` held open by another process while they are
 replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the old one kept). Not yet:
 
-- Its pipeline list (`eg_warm.cpp`) and its HDR rows on a Windows HDR screen; the window seen at all (a run with
+- Its HDR rows on a Windows HDR screen; the window seen at all (a run with
   the screen unlocked), closing it by its button, frame times on a quiet machine.
 - The UTF-8 manifest (`port/packaging/windows/xsg.manifest`) under a real account whose name is outside the system
   code page (the test gave the game such folders, not such an account); that a `settings.ini` with a non-ASCII disc
   path from a build without the manifest only asks for the disc once more.
 - Photo mode's and the screenshots' default folder, `Pictures\xsg`, and `Pictures` moved by OneDrive or by hand
   (`gpu/win_files.cpp`): not tried, as the test may not write into the owner's Pictures.
-- A cache file or an enemy sheet held while it is replaced (only the save and `settings.ini` were).
+- A cache file held while it is replaced (only the save and `settings.ini` were). Tried for the pipeline cache: after its
+  first save it did not grow (the list makes the pipelines ahead), so no later save or Quit replaced it in the test. An
+  enemy sheet is written once and never replaced (`eg_book.cpp` skips an enemy that has one): nothing there to hold.
 - The 32-bit `xsg32.exe` beyond its title and Quit.
-- Achievements (ACHIEVEMENTS.md): the login, the set and an unlock ran against the stand-in, never a real login. The 64-bit
-  `xsg.exe` keeps the token in plain text, as its `achievements.c` is built for Linux, so `xsg32.exe`'s DPAPI file and its
-  are not each other's; whether it should be protected there too (by xsg-gpu, which is native) is open.
+- Achievements (ACHIEVEMENTS.md): the login, the set and an unlock ran against the stand-in, never a real login. The token
+  is DPAPI-encrypted in both games now (`xsg.exe` through xsg-gpu), one file for both, a plain one from before taken once
+  and rewritten, all seen on t3box1; a file of another Windows user (the login asked for) not tried.
 
 ## The 64-bit game process: x32 lowering (X32.md)
 

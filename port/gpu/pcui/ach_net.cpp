@@ -23,6 +23,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <wincrypt.h>
 #include <winhttp.h>
 #else
 #include <curl/curl.h>
@@ -215,6 +216,35 @@ void Wipe(void* p, size_t n) {
     while (n--) *b++ = 0;
 }
 
+#ifdef _WIN32
+/* The 64-bit game's token (achievements.c, token_write): that game runs code built for Linux, without DPAPI, so it is
+   encrypted ("xsg:protect", the text) or opened ("xsg:unprotect", the file's blob in hex) here, for the Windows user,
+   the same blob as the 32-bit game makes itself; false: not such a request */
+bool Dpapi(const std::string& url, const std::vector<char>& post, Reply* out) {
+    const bool seal = url == "xsg:protect";
+    if (!seal && url != "xsg:unprotect") return false;
+    std::vector<BYTE> in;
+    if (seal) in.assign(post.begin(), post.end());
+    for (size_t k = 0; !seal && k + 1 < post.size(); k += 2) {
+        auto nib = [](char c) { return c >= 'a' ? c - 'a' + 10 : c - '0'; };
+        in.push_back(BYTE(nib(post[k]) << 4 | nib(post[k + 1])));
+    }
+    DATA_BLOB a{DWORD(in.size()), in.data()}, b{0, nullptr};
+    const BOOL ok = seal ? CryptProtectData(&a, L"Xenosaga PC RetroAchievements", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &b)
+                         : CryptUnprotectData(&a, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &b);
+    if (!in.empty()) Wipe(in.data(), in.size());
+    out->status = ok ? 200 : 400;
+    if (ok) {
+        out->body.assign(b.pbData, b.pbData + b.cbData);
+        Wipe(b.pbData, b.cbData);
+        LocalFree(b.pbData);
+    }
+    return true;
+}
+#else
+bool Dpapi(const std::string&, const std::vector<char>&, Reply*) { return false; }   // (only the Windows game asks)
+#endif
+
 /* A slot the game has filled: sent, answered, and what was posted (a password, a token) wiped here */
 void Serve(int i) {
     AchSlot& s = g_sh->slot[i];
@@ -224,12 +254,14 @@ void Serve(int i) {
     const std::string type(s.type, strnlen(s.type, sizeof s.type));
     Reply r;
     r.cap = ACH_BODY;
-    if (Allowed(url)) Http(url, pn ? post.data() : nullptr, pn, type.c_str(), &r);
-    else std::fprintf(stderr, "[ach] refused: %.*s is not the achievements server\n", int(url.find('?') == std::string::npos ? url.size() : url.find('?')), url.c_str());
+    const bool here = Dpapi(url, post, &r);
+    if (!here && Allowed(url)) Http(url, pn ? post.data() : nullptr, pn, type.c_str(), &r);
+    else if (!here) std::fprintf(stderr, "[ach] refused: %.*s is not the achievements server\n", int(url.find('?') == std::string::npos ? url.size() : url.find('?')), url.c_str());
     if (!post.empty()) Wipe(post.data(), post.size());
     s.status = r.over ? 0 : r.status;
     s.len = r.over ? ACH_BODY + 1 : uint32_t(r.body.size());
     if (!r.over && !r.body.empty()) std::memcpy(s.body, r.body.data(), r.body.size());
+    if (!r.body.empty()) Wipe(r.body.data(), r.body.size());   // (a login's answer has the token; so has an opened one)
     __atomic_store_n(&s.state, uint32_t(ACH_SLOT_DONE), __ATOMIC_RELEASE);
 }
 

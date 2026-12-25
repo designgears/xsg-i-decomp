@@ -64,10 +64,13 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
   so `tools/agent/gpustream.py` recordings made with 12 still play (`Player(..., version=12)`), without achievements.
 - **Off** (`enabled = 0`): xsg-gpu's network thread is not started (it starts once the client reports in, and ends when it is switched off).
 - **Login.** The password goes into one request (`login2`) and is wiped from the shared block, from the request copy in xsg-gpu and from the
-  question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the user (DPAPI)
-  by the 32-bit `xsg32.exe`; the 64-bit `xsg.exe` runs `achievements.c` built for Linux (X32.md, On Windows) and keeps it in plain text,
-  which `xsg32.exe` cannot read (a login there is typed again).
-  Logging out deletes it; a token the server refuses is deleted too.
+  question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the Windows
+  user with DPAPI (the raw blob of `name\ntoken\n`), one file for both Windows games. The 32-bit `xsg32.exe` calls DPAPI itself; the
+  64-bit `xsg.exe` runs `achievements.c` built for Linux (X32.md, On Windows), without it, and sends the text (`xsg:protect`) or the
+  file's blob (`xsg:unprotect`, in hex) through a slot to xsg-gpu, which is native and answers it with DPAPI instead of sending it on;
+  the file is written, or the login starts, when the answer comes, and both copies of the text are wiped. A file in plain text (as
+  `xsg.exe` kept it before) is taken once and written again encrypted, by either game. A file another Windows user encrypted cannot be
+  opened: the login is asked for. Logging out deletes it; a token the server refuses is deleted too.
 - **Which hosts.** Without `host`: only `https://retroachievements.org` and `https://media.retroachievements.org` on port 443. With it: only that
   scheme, host and port. Anything else is refused before a connection; redirects are not followed.
 - **User-Agent:** `XenosagaPC/0.1 (Linux) rcheevos/12.5` (Windows on Windows), `CLIENT_NAME` in `achievements.c`. A placeholder: the name is the
@@ -129,8 +132,12 @@ again. Not run: the randomizer and New Game+ pauses (the same path, `idle_reason
 - **On Windows** (the release job's zip, its 64-bit `xsg.exe`, on t3box1 on 2026-12-25, against the stand-in): the login typed in Settings,
   the set, the session and an unlock (`AWARD 101`) through xsg-gpu's WinHTTP. Its token was first written to the program's own folder and its
   User-Agent said Linux (the Linux-built `achievements.c` took the backslashed `settings.ini` path for a bare name); both fixed by
-  `on_windows()`, seen there after (the token beside `settings.ini`, "Windows" to the server). Not run: DPAPI (only `xsg32.exe` uses
-  it), a login kept from one start to the next.
+  `on_windows()`, seen there after (the token beside `settings.ini`, "Windows" to the server). The token, the same day, after xsg-gpu
+  took over `xsg.exe`'s DPAPI (`.work/tools/builds/t3box1`, runs `tour-ach*`): the login typed into `xsg.exe` kept a DPAPI blob (304
+  bytes, starting `01 00 00 00`); the next start of `xsg.exe` logged in with it (`login2` with `t=`, no password), so did `xsg32.exe`
+  with that file, and `xsg.exe` with one `xsg32.exe` had written; a plain-text file (as `xsg.exe` kept it before) logged in once and
+  was written again encrypted, in both games. Neither the token nor the password in any log of the game, xsg-gpu or the stand-in.
+  Not run: a file of another Windows user (it should ask for the login), a real account.
 - Not run: a version 12 recording played into the new xsg-gpu (`gpustream.Player` is Windows-only).
 - Not seen running: a test room's own trip to the title (its script skips the title, so the client goes on counting; the real title idles).
 - The client's name for the User-Agent and its registration with RAdmin: the owner's.

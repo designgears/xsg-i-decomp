@@ -9,8 +9,8 @@
  *
  * Login: the password goes into one request and is wiped from the shared block and from here once it is sent; only
  * the name and the token are kept, in achievements.token beside settings.ini (Linux: readable by the user only;
- * Windows: encrypted for the Windows user, DPAPI, in the 32-bit game; the 64-bit one runs this file built for Linux
- * and keeps it as Linux does, in plain text in the user's %APPDATA%\xsg, which the 32-bit one cannot read).
+ * Windows: encrypted for the Windows user with DPAPI, one file for both games there: the 64-bit one has xsg-gpu do it,
+ * see token_write).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,7 +114,92 @@ static void wipe(void *p, size_t n)
         *b++ = 0;
 }
 
-/* name and token, "name\ntoken\n" */
+/* The token, "name\ntoken\n".  Windows: encrypted for the Windows user with DPAPI, in a raw blob, the same file for
+ * both games there.  The 32-bit one calls DPAPI itself; the 64-bit one runs this file built for Linux, without it, and
+ * has xsg-gpu (native) encrypt and open it over the slots (local_call; pcui/ach_net.cpp), so it is written there when
+ * the answer comes (token_sealed) and the login starts then (token_opened).  A file in plain text, as the 64-bit game
+ * kept it before, is taken once and written again encrypted. */
+static unsigned token_gen;     /* one more at each logout or password login: an answer for an older one is dropped */
+
+static void send_req(struct req *q);
+static char *dup_n(const char *s, size_t n);
+
+/* "name\ntoken\n" out of n bytes (not NUL-ended), as the file or xsg-gpu has it */
+static int token_parse(const char *b, size_t n, char *user, size_t un, char *token, size_t tn)
+{
+    char text[512];
+    n = n < sizeof text - 1 ? n : sizeof text - 1;
+    memcpy(text, b, n);
+    text[n] = 0;
+    char *nl = strchr(text, '\n'), *end = nl ? strchr(nl + 1, '\n') : NULL;
+    const int ok = nl && end && nl != text && end != nl + 1;
+    if (ok) {
+        *nl = *end = 0;
+        snprintf(user, un, "%s", text);
+        snprintf(token, tn, "%s", nl + 1);
+    }
+    wipe(text, sizeof text);
+    return ok;
+}
+
+#ifndef _WIN32
+static char token_user[128];   /* whose token xsg-gpu is encrypting, for the log line */
+
+/* A request that xsg-gpu answers itself, never sent on (its address is not one of the server's) */
+static void local_call(const char *url, char *post, rc_client_server_callback_t cb)
+{
+    struct req *q = calloc(1, sizeof *q);
+    if (!q || !post) {
+        if (post)
+            wipe(post, strlen(post));
+        free(post);
+        free(q);
+        rc_api_server_response_t r = {0};
+        r.http_status_code = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+        cb(&r, (void *)(uintptr_t)token_gen);
+        return;
+    }
+    q->url = dup_n(url, strlen(url));
+    q->post = post;
+    q->cb = cb;
+    q->data = (void *)(uintptr_t)token_gen;
+    send_req(q);
+}
+
+static void RC_CCONV token_sealed(const rc_api_server_response_t *r, void *gen)
+{
+    char path[1024];
+    int ok = 0;
+    if ((uintptr_t)gen != token_gen)
+        return;   /* logged out meanwhile: the file is gone and stays so */
+    beside_settings(path, sizeof path, "achievements.token");
+    if (r->http_status_code == 200 && r->body_length) {
+        FILE *f = fopen(path, "wb");
+        ok = f && fwrite(r->body, 1, r->body_length, f) == r->body_length;
+        if (f && fclose(f))
+            ok = 0;
+    }
+    xsg_logf("[ach] %s the token for %s in %s (encrypted by xsg-gpu)\n", ok ? "kept" : "could not keep", token_user, path);
+}
+
+static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, void *ud);
+
+static void RC_CCONV token_opened(const rc_api_server_response_t *r, void *gen)
+{
+    char user[128], token[256];
+    if ((uintptr_t)gen != token_gen || status != ACH_ST_LOGGING_IN)
+        return;   /* a password login or a logout came first */
+    if (r->http_status_code == 200 && token_parse(r->body, r->body_length, user, sizeof user, token, sizeof token)) {
+        rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
+        wipe(token, sizeof token);
+    } else {
+        status = ACH_ST_LOGIN;
+        xsg_logf("[ach] the token kept on this PC could not be opened (another Windows user's?): logging in is asked for\n");
+    }
+    rows_dirty = dirty = 1;
+}
+#endif
+
 static int token_write(const char *user, const char *token)
 {
     char path[1024], text[512];
@@ -132,6 +217,12 @@ static int token_write(const char *user, const char *token)
         LocalFree(out.pbData);
     }
 #else
+    if (on_windows()) {
+        snprintf(token_user, sizeof token_user, "%s", user);
+        local_call("xsg:protect", dup_n(text, (size_t)n), token_sealed);
+        wipe(text, sizeof text);
+        return 1;
+    }
     const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
     if (fd >= 0) {
         ok = fchmod(fd, 0600) == 0 && write(fd, text, (size_t)n) == n;
@@ -143,48 +234,60 @@ static int token_write(const char *user, const char *token)
     return ok;
 }
 
+/* 1: the name and token are here; 2 (the 64-bit game on Windows): xsg-gpu opens them, token_opened logs in */
 static int token_read(char *user, size_t un, char *token, size_t tn)
 {
-    char path[1024], text[512] = "";
-    size_t n = 0;
+    char path[1024];
+    unsigned char blob[2048];
+    int ok = 0;
 
     beside_settings(path, sizeof path, "achievements.token");
     FILE *f = fopen(path, "rb");
     if (!f)
         return 0;
-#ifdef _WIN32
-    unsigned char blob[2048];
     const size_t got = fread(blob, 1, sizeof blob, f);
+    fclose(f);
+    if (!got)
+        return 0;
+    /* a DPAPI blob starts with its version, 1 as four bytes: text has no NUL */
+    const int plain = !memchr(blob, 0, got);
+#ifdef _WIN32
     DATA_BLOB in = {(DWORD)got, blob}, out = {0, NULL};
-    if (got && CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
-        n = out.cbData < sizeof text - 1 ? out.cbData : sizeof text - 1;
-        memcpy(text, out.pbData, n);
+    if (plain) {
+        ok = token_parse((const char *)blob, got, user, un, token, tn);
+    } else if (CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        ok = token_parse((const char *)out.pbData, out.cbData, user, un, token, tn);
         wipe(out.pbData, out.cbData);
         LocalFree(out.pbData);
     }
 #else
-    n = fread(text, 1, sizeof text - 1, f);
-#endif
-    fclose(f);
-    text[n] = 0;
-    char *nl = strchr(text, '\n'), *end = nl ? strchr(nl + 1, '\n') : NULL;
-    if (!nl || !end || nl == text || end == nl + 1) {
-        wipe(text, sizeof text);
-        return 0;
+    if (plain) {
+        ok = token_parse((const char *)blob, got, user, un, token, tn);
+    } else if (on_windows()) {
+        static const char digit[] = "0123456789abcdef";
+        char *hex = malloc(got * 2 + 1);
+        for (size_t i = 0; hex && i < got; i++) {
+            hex[2 * i] = digit[blob[i] >> 4];
+            hex[2 * i + 1] = digit[blob[i] & 15];
+        }
+        if (hex)
+            hex[got * 2] = 0;
+        local_call("xsg:unprotect", hex, token_opened);
+        ok = 2;
     }
-    *nl = *end = 0;
-    const size_t a = strlen(text) < un ? strlen(text) : un - 1, t = strlen(nl + 1) < tn ? strlen(nl + 1) : tn - 1;
-    memcpy(user, text, a);
-    user[a] = 0;
-    memcpy(token, nl + 1, t);
-    token[t] = 0;
-    wipe(text, sizeof text);
-    return 1;
+#endif
+    wipe(blob, sizeof blob);
+    if (ok == 1 && plain && on_windows()) {
+        xsg_logf("[ach] the token in %s was in plain text: written again encrypted\n", path);
+        token_write(user, token);
+    }
+    return ok;
 }
 
 static void token_forget(void)
 {
     char path[1024];
+    token_gen++;
     beside_settings(path, sizeof path, "achievements.token");
     remove(path);
 }
@@ -323,12 +426,16 @@ static void RC_CCONV server_call(const rc_api_request_t *request, rc_client_serv
     q->data = data;
     if (q->post && !xsg_cfg_on("achievements.presence"))
         strip_presence(q->post);
+    send_req(q);
+}
+
+/* Into a free slot, or in line for one */
+static void send_req(struct req *q)
+{
     const int k = sh ? slot_give(q) : -1;
     if (k < 0) {
+        answer(q, RC_API_SERVER_RESPONSE_CLIENT_ERROR, "", 0);
         req_free(q);
-        rc_api_server_response_t r = {0};
-        r.http_status_code = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
-        cb(&r, data);
     } else if (k == 0) {
         struct req **t = &waiting;
         while (*t)
@@ -345,17 +452,24 @@ static void pump_net(void)
         struct req *q = inflight[i];
         if (__atomic_load_n(&s->state, __ATOMIC_ACQUIRE) != ACH_SLOT_DONE)
             continue;
+        /* xsg-gpu's own answer (local_call): the token, opened or encrypted, wiped once read; says nothing of the server */
+        const int local = !strncmp(s->url, "xsg:", 4);
+        const size_t n = s->len <= ACH_BODY ? s->len : 0;
         if (!q) {   /* asked for before achievements were switched off and on again: nobody waits for it */
+            if (local)
+                wipe(s->body, n);
             wipe(s->post, ACH_POST);
             __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
             continue;
         }
         inflight[i] = NULL;
         wipe(s->post, ACH_POST);
-        const size_t n = s->len <= ACH_BODY ? s->len : 0;
         char *body = dup_n(s->body, n);
+        if (local)
+            wipe(s->body, n);
         const int code = s->len <= ACH_BODY ? s->status : 0;
-        net_bad = code <= 0 || code == 429 || code >= 500;
+        if (!local)
+            net_bad = code <= 0 || code == 429 || code >= 500;
         const char *a = !net_bad && q->post && !strncmp(q->post, "r=awardachievement&", 19) ? strstr(q->post, "&a=") : NULL;
         for (int k = 0; a && k < unsent_n; k++)
             if (unsent[k] == (uint32_t)strtoul(a + 3, NULL, 10)) {
@@ -365,6 +479,8 @@ static void pump_net(void)
             }
         __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
         answer(q, code, body ? body : "", body ? n : 0);
+        if (local && body)
+            wipe(body, n);
         free(body);
         req_free(q);
         dirty = 1;
@@ -567,9 +683,10 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
 static int login_token(void)
 {
     char user[128], token[256];
-    if (!token_read(user, sizeof user, token, sizeof token))
-        return 0;
-    status = ACH_ST_LOGGING_IN;
+    status = ACH_ST_LOGGING_IN;   /* first: token_opened checks it, and an answer that fails may come at once */
+    const int got = token_read(user, sizeof user, token, sizeof token);
+    if (got != 1)
+        return got;
     rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
     wipe(token, sizeof token);
     return 1;
@@ -728,6 +845,7 @@ static void commands(void)
     }
     if (k->op == ACH_CMD_LOGIN && user[0] && pass[0]) {
         rc_client_logout(client);   /* also unloads the game */
+        token_gen++;
         retry_at = 0;
         status = ACH_ST_LOGGING_IN;
         message[0] = 0;
