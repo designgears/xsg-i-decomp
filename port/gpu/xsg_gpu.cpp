@@ -278,6 +278,13 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
             if (xsginput::Event(e)) continue;
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) is_alive = false;
             if (e.type == SDL_EVENT_WINDOW_MINIMIZED) minimized = true;
+#ifdef __APPLE__   // the green button and Control + Command + F are the system's: the setting follows them
+            if ((e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) &&
+                fullscreen != (e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN)) {
+                fullscreen = !fullscreen;
+                xsgcfg::Set("display.fullscreen", fullscreen ? "1" : "0");
+            }
+#endif
             if (e.type == SDL_EVENT_WINDOW_HDR_STATE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) hdr_changed = true;
             if (e.type == SDL_EVENT_WINDOW_RESTORED || e.type == SDL_EVENT_WINDOW_MAXIMIZED || e.type == SDL_EVENT_WINDOW_SHOWN) {
                 if (minimized) resize = true;   // a fresh swapchain for the restored window
@@ -432,6 +439,9 @@ struct Renderer {
 
     bool InitWindow() {
 #ifdef XSG_GPU_SDL
+#ifdef __APPLE__   // the name in the menu bar ("Quit ..."): xsg-gpu has no Info.plist of its own.  Elsewhere it would rename the window's class.
+        SDL_SetAppMetadata("Xenosaga Episode I", nullptr, nullptr);
+#endif
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { Log("SDL_Init: %s", SDL_GetError()); return false; }
         int scale = xsgcfg::GetInt("display.window_scale");
         if (scale < 1) scale = 1;

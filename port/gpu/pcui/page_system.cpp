@@ -87,6 +87,15 @@ const Row* g_follow;        // the focus goes to this row when its section shows
 bool g_paused;              // the pause page shows (page_pause.cpp), not the settings
 double g_view_t = -10;      // when the settings came in from it
 constexpr char kMore[] = "Advanced settings";   // each section's last row, while it has hidden ones
+#ifdef __APPLE__   // a Mac keeps F11 to show the desktop, and its F keys are media keys without fn
+constexpr const char* kFullscreenKeys = "Control + Command + F, the window's green button or Option + Return switches at any time.";
+constexpr const char* kFullscreenToo = "Control + Command + F, the green button and Option + Return do the same. The Mac may keep F11 to show the desktop.";
+constexpr const char* kSettingsWhy = "Opens this screen at any time, as Command + , does. Hold fn for the F keys. On a controller: View, Share or Minus.";
+#else
+constexpr const char* kFullscreenKeys = "F11 or Alt + Enter switches at any time.";
+constexpr const char* kFullscreenToo = "Alt + Enter does the same.";
+constexpr const char* kSettingsWhy = "Opens this screen at any time. On a controller: View, Share or Minus.";
+#endif
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
 bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
@@ -274,7 +283,7 @@ std::vector<Section> Make() {
             xsgcfg::Set((std::string("display.crt_") + k).c_str(), "-1");
     };
     s.push_back({"Display", ic::kMonitor, {
-        Choice("display.fullscreen", "Display mode", "F11 or Alt + Enter switches at any time.",
+        Choice("display.fullscreen", "Display mode", kFullscreenKeys,
                {{"1", "Borderless fullscreen", ""}, {"0", "Windowed", ""}}),
         Choice("display.window_scale", "Window size", "You can also drag the window's edges.",
                {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
@@ -580,13 +589,13 @@ std::vector<Section> Make() {
             AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
         }),
         Head("Shortcuts"),
-        Keys("Settings", "Opens this screen at any time. On a controller: View, Share or Minus.", "Esc\tF1"),
+        Keys("Settings", kSettingsWhy, "Esc\tF1"),
         Keys("Fast-forward", "", "Tab"),
         Keys("Large map", "While you explore.", "M"),
         Keys("Quick save", "", "F5"),
         Keys("Quick load", "", "F9"),
         Keys("Performance overlay", "", "F10"),
-        Keys("Fullscreen", "Alt + Enter does the same.", "F11"),
+        Keys("Fullscreen", kFullscreenToo, "F11"),
         Keys("Screenshot", "", "F12"),
         Head("Photo mode"),
         Choice("display.photo_key", "Photo mode key", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.",

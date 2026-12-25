@@ -642,8 +642,13 @@ void Resumed() { g_resumed = true; }
 /* ------------------------------------------------------------- prompts */
 namespace {
 struct KeyName { const char* pad; const char* key; int icon; };   // pad: its text when there is no icon
+#ifdef __APPLE__
+constexpr const char* kEnter = "Return";   // as a Mac's key says
+#else
+constexpr const char* kEnter = "Enter";
+#endif
 const KeyName kNames[kBtns] = {
-    {"A", "Enter", xsgui::kSouth}, {"B", "Esc", xsgui::kEast},  {"X", "R", xsgui::kWest},   {"Y", "F", xsgui::kNorth},
+    {"A", kEnter, xsgui::kSouth}, {"B", "Esc", xsgui::kEast},  {"X", "R", xsgui::kWest},   {"Y", "F", xsgui::kNorth},
     {"LB", "Q", xsgui::kLB},       {"RB", "E", xsgui::kRB},     {"LT", "Z", xsgui::kLT},    {"RT", "C", xsgui::kRT},
     {"\xe2\x86\x91", "\xe2\x86\x91", xsgui::kPadUp}, {"\xe2\x86\x93", "\xe2\x86\x93", xsgui::kPadDown},
     {"\xe2\x86\x90", "\xe2\x86\x90", xsgui::kPadLeft}, {"\xe2\x86\x92", "\xe2\x86\x92", xsgui::kPadRight},

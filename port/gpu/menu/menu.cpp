@@ -480,6 +480,12 @@ bool KeyBound(SDL_Scancode sc) {
 bool OwnKey(const SDL_KeyboardEvent& k) {
     switch (k.scancode) {
     case SDL_SCANCODE_F1: pcui::SystemAsk(!pcui::SystemWanted()); return true;
+#ifdef __APPLE__
+    case SDL_SCANCODE_COMMA:   // Command + , : a Mac app's settings (SDL's own Preferences item has nothing behind it)
+        if (!(k.mod & SDL_KMOD_GUI)) break;
+        pcui::SystemAsk(true);
+        return true;
+#endif
     case SDL_SCANCODE_F10: {
         static const char* const kModes[] = {"off", "fps", "full"};
         xsgcfg::Set("overlay.mode", kModes[(OverlayMode() + 1) % 3]);

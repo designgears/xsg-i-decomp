@@ -930,9 +930,16 @@ int PromptOfPadButton(int b) {
 }
 std::string KeyLabel(int scancode) {
     static const struct { SDL_Scancode sc; const char* s; } kShort[] = {
-        {SDL_SCANCODE_RETURN, "Enter"}, {SDL_SCANCODE_KP_ENTER, "Num Enter"}, {SDL_SCANCODE_ESCAPE, "Esc"},
-        {SDL_SCANCODE_LSHIFT, "Shift"}, {SDL_SCANCODE_RSHIFT, "Right Shift"}, {SDL_SCANCODE_LCTRL, "Ctrl"},
-        {SDL_SCANCODE_RCTRL, "Right Ctrl"}, {SDL_SCANCODE_LALT, "Alt"}, {SDL_SCANCODE_RALT, "Right Alt"},
+#ifdef __APPLE__   // what a Mac's keys say
+        {SDL_SCANCODE_RETURN, "Return"}, {SDL_SCANCODE_LCTRL, "Control"}, {SDL_SCANCODE_RCTRL, "Right Control"},
+        {SDL_SCANCODE_LALT, "Option"}, {SDL_SCANCODE_RALT, "Right Option"},
+        {SDL_SCANCODE_LGUI, "Command"}, {SDL_SCANCODE_RGUI, "Right Command"},
+#else
+        {SDL_SCANCODE_RETURN, "Enter"}, {SDL_SCANCODE_LCTRL, "Ctrl"}, {SDL_SCANCODE_RCTRL, "Right Ctrl"},
+        {SDL_SCANCODE_LALT, "Alt"}, {SDL_SCANCODE_RALT, "Right Alt"},
+#endif
+        {SDL_SCANCODE_KP_ENTER, "Num Enter"}, {SDL_SCANCODE_ESCAPE, "Esc"},
+        {SDL_SCANCODE_LSHIFT, "Shift"}, {SDL_SCANCODE_RSHIFT, "Right Shift"},
         {SDL_SCANCODE_UP, "\xe2\x86\x91"}, {SDL_SCANCODE_DOWN, "\xe2\x86\x93"}, {SDL_SCANCODE_LEFT, "\xe2\x86\x90"},
         {SDL_SCANCODE_RIGHT, "\xe2\x86\x92"}, {SDL_SCANCODE_SPACE, "Space"},
     };

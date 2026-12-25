@@ -297,10 +297,15 @@ float LegendItem(int pad, const char* keys, const char* label, float x, float y,
     }
     return x - x0;
 }
+#ifdef __APPLE__
+constexpr const char* kCtrl = "Control";   // as a Mac's key says
+#else
+constexpr const char* kCtrl = "Ctrl";
+#endif
 void Legend(float x, float y, float room) {
     struct One { int pad; const char* key; const char* label; };
     static const One kKeys[] = {{-1, "W A S D", "Move"}, {-1, "Q E", "Down, up"}, {xsgui::kMouseLeft, nullptr, "Turn (hold)"},
-                                {xsgui::kMouseWheel, nullptr, "Zoom"}, {-1, "Z C", "Roll"}, {-1, "Shift", "Faster"}, {-1, "Ctrl", "Slower"}};
+                                {xsgui::kMouseWheel, nullptr, "Zoom"}, {-1, "Z C", "Roll"}, {-1, "Shift", "Faster"}, {-1, kCtrl, "Slower"}};
     static const One kPads[] = {{xsgui::kStickL, nullptr, "Move"}, {xsgui::kStickR, nullptr, "Turn"}, {xsgui::kLT, nullptr, ""},
                                 {xsgui::kRT, nullptr, "Down, up"}, {xsgui::kLB, nullptr, ""}, {xsgui::kRB, nullptr, "Zoom"},
                                 {xsgui::kPressL, nullptr, "Faster (hold)"}};
