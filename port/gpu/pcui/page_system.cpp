@@ -551,8 +551,8 @@ std::vector<Section> Make() {
                 {"sticks", "Tank controls", "Like on the PS2: each stick drives one side."}}),
         Slide("mouse.turn_speed", "Mouse sensitivity", "", 20, 300, 10, "%d%%").Off(mouse),
         Head("Key bindings"),
-        Bind("Confirm / Interact", "CIRCLE", "Confirms, turns the page, opens doors and chests. An attack button in battle."),
-        Bind("Cancel / Back", "CROSS", "Goes back. In battle it opens the command menu or ends the turn."),
+        Bind("Confirm / Interact", "CIRCLE", "Confirms, turns the page, opens doors and chests. An attack button in battle. It confirms in these menus too."),
+        Bind("Cancel / Back", "CROSS", "Goes back. In battle it opens the command menu or ends the turn. It goes back in these menus too."),
         Bind("Menu / Skip cutscene", "TRIANGLE", "Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle."),
         Bind("Shoot", "SQUARE", "Shoots at things you can destroy. An attack button in battle."),
         Bind("Walk", "R2", "Hold it to walk instead of running."),
@@ -582,10 +582,10 @@ std::vector<Section> Make() {
         Bind("Turn left", "TURN_LEFT", "For playing without a mouse.").Adv(),
         Bind("Turn right", "TURN_RIGHT", "For playing without a mouse.").Adv(),
         Head("Reset"),
-        Act("Reset keyboard bindings", "Restores the default keys.", [] {
+        Act("Reset keyboard bindings", "Restores the default keys. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound.", [] {
             AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
         }),
-        Act("Reset controller bindings", "Restores the default buttons.", [] {
+        Act("Reset controller bindings", "Restores the default buttons. In these menus the d-pad, the left stick and View work whatever is bound.", [] {
             AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
         }),
         Head("Shortcuts"),

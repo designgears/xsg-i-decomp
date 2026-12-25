@@ -3,6 +3,7 @@
 
 #include "ach.h"
 #include "app.h"
+#include "menu_keys.h"
 #include "pause.h"
 
 #include "../menu/cfg.h"
@@ -760,17 +761,7 @@ bool Event(const SDL_Event& e) {
             if (down && e.key.scancode == SDL_SCANCODE_BACKSPACE) g_next.backspace = true;
             if (e.key.scancode != SDL_SCANCODE_RETURN && e.key.scancode != SDL_SCANCODE_KP_ENTER && e.key.scancode != SDL_SCANCODE_ESCAPE) return true;
         }
-        static const struct { SDL_Scancode sc; Btn b; } kKeys[] = {
-            {SDL_SCANCODE_UP, kUp}, {SDL_SCANCODE_DOWN, kDown}, {SDL_SCANCODE_LEFT, kLeft}, {SDL_SCANCODE_RIGHT, kRight},
-            {SDL_SCANCODE_W, kUp}, {SDL_SCANCODE_S, kDown}, {SDL_SCANCODE_A, kLeft}, {SDL_SCANCODE_D, kRight},
-            {SDL_SCANCODE_RETURN, kOk}, {SDL_SCANCODE_KP_ENTER, kOk}, {SDL_SCANCODE_SPACE, kOk},
-            {SDL_SCANCODE_ESCAPE, kBack}, {SDL_SCANCODE_BACKSPACE, kBack},
-            {SDL_SCANCODE_R, kAlt}, {SDL_SCANCODE_F, kAlt2}, {SDL_SCANCODE_Q, kPrev}, {SDL_SCANCODE_E, kNext},
-            {SDL_SCANCODE_PAGEUP, kPrev}, {SDL_SCANCODE_PAGEDOWN, kNext},
-            {SDL_SCANCODE_Z, kPrevSub}, {SDL_SCANCODE_C, kNextSub}, {SDL_SCANCODE_TAB, kMenu},
-        };
-        for (auto& k : kKeys)
-            if (k.sc == e.key.scancode) SetDown(0, k.b, down, kKeyboard);
+        if (const int b = MenuKey(int(e.key.scancode)); b >= 0) SetDown(0, Btn(b), down, kKeyboard);
         return true;
     }
     case SDL_EVENT_TEXT_INPUT:
@@ -811,16 +802,7 @@ void PadInput(uint32_t b, int lx, int ly) {
     const float x = float(lx) / 32767, y = float(ly) / 32767, big = std::max(std::fabs(x), std::fabs(y));
     if (big < 0.35f) stick = -1;
     else if (big > 0.55f) stick = std::fabs(x) > std::fabs(y) ? (x < 0 ? kLeft : kRight) : (y < 0 ? kUp : kDown);
-    const bool nin = xsginput::Layout() == xsginput::kNintendo, east = xsginput::EastConfirms();
-    const struct { uint32_t m; Btn b; } kMap[] = {
-        {bit(east ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH), kOk},
-        {bit(east ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST), kBack},
-        {bit(nin ? SDL_GAMEPAD_BUTTON_NORTH : SDL_GAMEPAD_BUTTON_WEST), kAlt},
-        {bit(nin ? SDL_GAMEPAD_BUTTON_WEST : SDL_GAMEPAD_BUTTON_NORTH), kAlt2},
-        {bit(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER), kPrev}, {bit(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER), kNext},
-        {kPadLT, kPrevSub}, {kPadRT, kNextSub}, {bit(SDL_GAMEPAD_BUTTON_START), kMenu},
-    };
-    for (auto& k : kMap) SetDown(1, k.b, (b & k.m) != 0, kPad);
+    for (const Btn k : {kOk, kBack, kAlt, kAlt2, kPrev, kNext, kPrevSub, kNextSub, kMenu}) SetDown(1, k, (b & MenuPadBits(k)) != 0, kPad);
     SetDown(1, kUp, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_UP)) || stick == kUp, kPad);
     SetDown(1, kDown, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) || stick == kDown, kPad);
     SetDown(1, kLeft, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) || stick == kLeft, kPad);

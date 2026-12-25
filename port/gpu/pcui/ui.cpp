@@ -7,6 +7,7 @@
 #include "clear.h"
 #include "icons.h"
 #include "link.h"
+#include "menu_keys.h"
 #include "pm.h"
 
 #include <algorithm>
@@ -641,19 +642,6 @@ void Resumed() { g_resumed = true; }
 
 /* ------------------------------------------------------------- prompts */
 namespace {
-struct KeyName { const char* pad; const char* key; int icon; };   // pad: its text when there is no icon
-#ifdef __APPLE__
-constexpr const char* kEnter = "Return";   // as a Mac's key says
-#else
-constexpr const char* kEnter = "Enter";
-#endif
-const KeyName kNames[kBtns] = {
-    {"A", kEnter, xsgui::kSouth}, {"B", "Esc", xsgui::kEast},  {"X", "R", xsgui::kWest},   {"Y", "F", xsgui::kNorth},
-    {"LB", "Q", xsgui::kLB},       {"RB", "E", xsgui::kRB},     {"LT", "Z", xsgui::kLT},    {"RT", "C", xsgui::kRT},
-    {"\xe2\x86\x91", "\xe2\x86\x91", xsgui::kPadUp}, {"\xe2\x86\x93", "\xe2\x86\x93", xsgui::kPadDown},
-    {"\xe2\x86\x90", "\xe2\x86\x90", xsgui::kPadLeft}, {"\xe2\x86\x92", "\xe2\x86\x92", xsgui::kPadRight},
-    {"Menu", "Tab", xsgui::kStart},
-};
 bool Rgb(ImU32 a, ImU32 b) { return (a & 0xffffff) == (b & 0xffffff); }
 
 /* The event slot's pictures, the enemies' types, a sign: what the battle's texts have between their words */
@@ -730,16 +718,20 @@ float PadButton(int button, float x, float cy, float h, bool draw) {
 }
 
 float Prompt(int btn, float x, float cy, float h, bool draw) {
-    if (btn < 0 || btn >= kBtns) return 0;
-    const bool keys = ui.device != kPad;
-    if (!keys) {   // the same buttons PadInput (pcui.cpp) reads
-        if ((btn == kOk || btn == kBack) && xsginput::EastConfirms()) btn = btn == kOk ? kBack : kOk;
-        else if ((btn == kAlt || btn == kAlt2) && xsginput::Layout() == xsginput::kNintendo) btn = btn == kAlt ? kAlt2 : kAlt;
+#ifdef XSG_GPU_SDL
+    if (ui.device == kPad) {   // the buttons PadInput (pcui.cpp) reads, as the bindings make them (menu_keys.cpp)
+        const int b = MenuPadShown(btn);
+        if (b < 0) return 0;
+        if (xsgui::PromptFamily() != 3)
+            if (const float w = PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw)) return w;
+        return KeyCap(xsginput::PadLabel(b).c_str(), x, cy, h, c::kText, draw);
     }
-    const KeyName& k = kNames[btn];
-    if (!keys && xsgui::PromptFamily() != 3)
-        if (const float w = PadButton(k.icon, x, cy, h, draw)) return w;
-    return KeyCap(keys ? k.key : k.pad, x, cy, h, c::kText, draw);
+    const int sc = MenuKeyShown(btn);
+    return sc < 0 ? 0 : KeyCap(xsginput::KeyLabel(sc).c_str(), x, cy, h, c::kText, draw);
+#else
+    (void)btn, (void)x, (void)cy, (void)h, (void)draw;
+    return 0;
+#endif
 }
 
 float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw) {

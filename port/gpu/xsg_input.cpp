@@ -143,7 +143,7 @@ SDL_GamepadButton ButtonFromName(std::string n) {
 }
 
 /* The keyboard's defaults, the key to show for a button first.  In the field R2 held walks; the native menus
-   (pcui.cpp) read the same keys the same way: Q / E, Z / C, R, F.  Esc is the system screen's, Tab fast-forward's. */
+   follow these bindings (pcui/menu_keys.cpp).  Esc is the system screen's, Tab fast-forward's. */
 const struct { SDL_Scancode sc; uint32_t mask; } kDefKeys[] = {
     {SDL_SCANCODE_W, UP}, {SDL_SCANCODE_S, DOWN}, {SDL_SCANCODE_A, LEFT}, {SDL_SCANCODE_D, RIGHT},
     {SDL_SCANCODE_UP, UP}, {SDL_SCANCODE_DOWN, DOWN}, {SDL_SCANCODE_LEFT, LEFT}, {SDL_SCANCODE_RIGHT, RIGHT},
@@ -984,7 +984,6 @@ std::string PadLabel(int b, int make) {
     for (auto& n : kNames) if (n.b == b) return n.s[l];
     return PadButtonName(b);
 }
-bool EastConfirms() { return PadButtonFor(CIR) == SDL_GAMEPAD_BUTTON_EAST; }
 std::string KeyNameFor(uint32_t mask) {
     const int sc = KeyFor(mask);
     return sc < 0 ? "" : KeyLabel(sc);

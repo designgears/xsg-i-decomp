@@ -146,7 +146,8 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
   spectacle leaves the pointer out of that KWin's pictures.
 - Skip by press, the centring button and rumble per motor were run through SDL's own virtual gamepad (`[debug] input_test` kind `pad`), not a
   real pad; rumble's effect on a motor was read from what SDL hands the pad, not felt.
-- The native menus' keys and buttons are fixed (Enter, Esc, Q / E, Z / C, R, F, Tab; the pad's shoulders and faces): rebinding does not move them.
+- The native menus follow the bindings (MENU.md, Keys) since 2026-12-25; checked headless with odd bindings at the title's settings only, not in
+  the camp menu's pages, the shops or the minigames' screens, nor with a real pad.
 
 ## The first hour, as a new player sees it (2026-12-25)
 

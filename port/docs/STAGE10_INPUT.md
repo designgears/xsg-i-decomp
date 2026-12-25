@@ -78,8 +78,8 @@ The bindings are sections of settings.ini (MENU.md), written by Settings, Contro
 difference from the defaults and read by `MakeMaps`. An old `~/.config/xsg/input.ini` is read once, when there is no
 settings.ini yet, and carried into it (`cfg.cpp`). Entries add to or override the defaults; `NONE` unbinds.
 Every hint on screen that names a game button (`PromptPs2`, and the button marks inside texts) shows the key or button
-bound to it now; the native menus' own keys (Enter, Esc, Q / E, Z / C, R, F, Tab) and the port's (F1, F5, F9 to F12, M, J,
-photo mode's) are fixed and named as they are. The camera's `RS_*` targets have rows of their own in Settings.
+bound to it now. The native menus follow the bindings too, beside keys of their own that never move (Enter, Esc, the arrows,
+Page Up / Down, Tab: MENU.md, Keys); the port's (F1, F5, F9 to F12, M, J, photo mode's) are fixed and named as they are. The camera's `RS_*` targets have rows of their own in Settings.
 Targets: `CROSS` (`X`), `CIRCLE` (`O`), `SQUARE`, `TRIANGLE`, `L1 R1 L2 R2 L3 R3`, `START`,
 `SELECT`, `UP DOWN LEFT RIGHT`, `LS_UP LS_DOWN LS_LEFT LS_RIGHT`, `RS_UP ...` (push a
 stick to its edge), joined with `+` for several.

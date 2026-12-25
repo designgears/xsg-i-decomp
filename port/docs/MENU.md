@@ -38,6 +38,15 @@ performance figures share its look.
 Esc and Tab are the game's instead when `[keyboard]` binds them. View is the game's when `[gamepad] back` is bound to
 something other than SELECT (which the game has no use for by itself).
 
+These are the default bindings'. The native menus follow Controls > Key bindings (`pcui/menu_keys.cpp`): confirm is
+what Confirm (CIRCLE) is on, back Cancel's (CROSS), the extra actions (find, clear, the pages' own) Shoot's (SQUARE) and
+Menu's (TRIANGLE), the sections L1 / R1 and L2 / R2, and the keys bound to the directions move; the prompts show them.
+So that nobody locks themselves out, Enter, Esc, the arrow keys, Page Up / Down and Tab, the gamepad's d-pad, left
+stick, Start and View, and the mouse always do what the table says, whatever is bound; an action nothing is bound to
+keeps its default key or button unless that one has another action now; and Controls > Reset brings the defaults
+back. On a Nintendo controller the extra actions now follow the bindings too: Y (left) for SQUARE, X (top) for
+TRIANGLE, where the menus used X and Y by their names before.
+
 ## The pause page, the sections, finding a setting
 
 Over a running game (or a scene of the Theater) the system screen first shows the pause page (`page_pause.cpp`): a

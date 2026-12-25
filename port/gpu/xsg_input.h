@@ -103,9 +103,6 @@ int KeyFor(uint32_t mask, bool second = false);     // that key's scancode, or t
 int PadButtonFor(uint32_t mask);     // the gamepad button bound to it, -1 none
 std::string KeyLabel(int scancode);  // what the key is called: "Enter", "Shift", "Num 8", the letter printed on it
 std::string PadLabel(int button, int make = -1);    // "A", "RB", "L-stick", by the gamepad's make (or another's: kXbox..)
-/* The native menus confirm and go back with the game's own buttons: south and east, or (Nintendo, [gamepad]
-   confirm = ps2, a player's binding) the other way round. */
-bool EastConfirms();
 void SaveBinds();    // into settings.ini [keyboard] / [gamepad] (diff to the defaults)
 void ResetBinds(bool keyboard, bool gamepad);
 #endif
