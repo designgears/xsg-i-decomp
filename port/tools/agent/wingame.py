@@ -35,7 +35,7 @@ if not ISO and os.path.exists(os.path.join(ROOT, ".work", "iso.txt")):
 sys.path.insert(0, os.path.join(ROOT, ".work", "tools"))
 from lock import hold as _hold   # .work/tools/lock.py: first come, first served
 
-RUN_SLOTS = 5
+RUN_SLOTS = 5 if WINDOWS else 8
 
 
 def _cap_memory(gb):
@@ -173,7 +173,7 @@ class WinGame(xsgagent.Game):
         if cpus:
             n = os.cpu_count() or 4
             cpus = min(cpus, n)
-            first = max(0, n - cpus * (slot + 1))
+            first = max(0, n - cpus * (slot % (n // cpus) + 1))
             if WINDOWS:
                 mask = ((1 << cpus) - 1) << first
                 ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(int(proc._handle)), ctypes.c_size_t(mask))
