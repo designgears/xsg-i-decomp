@@ -36,10 +36,16 @@ in `umn.md`, and need the EVS plug-in.
 | finds | room | gone from story point |
 |---|---|---|
 | 24 (n 92..115) | Elsa while the Gnosis are aboard (cf0680, 0690, 0700) | 143 |
-| 1 (n 1) | Woglinde cf0120 | 143 |
+| 1 (n 1) | Woglinde cf0120 (no copy in the simulator) | 35 |
 | 3 (n 237, 241, 242) | Kukai Foundation cf2080, cf2100 | 360 |
 | 3 (n 255, 266, 267) | the Foundation under attack, cf2180, cf2230 | 373 |
 | 2 (n 396, 464) | the Master Key's box, the stolen equipment: the story leads there | 107, 330 |
+
+A box placed in a staged scene does not count as within reach there: cf0701 (Ziggy and MOMO, entered once from cf0690) puts the player off the
+map, out of control, and goes back to cf0700, so n 1's box in it cannot be taken (`gen.py`'s `STAGED`). The Elsa's three rooms are entered only
+while flag 141 is set and 142 not (cf0650, cf0660, cf0670's doors); story flags are never cleared, so nothing brings the player back to them.
+`.work/tools/log/missable.py` checks the warning of every goal against `windows.py`'s reach: a find counted as lost must not be in reach at any
+later point, nor open at its goal only through a staged room.
 
 **Decoder 7** is given only in cf0381 and cf0382 during the attack on the Woglinde, not in the simulator's copy cf0389. Without it Segment Address 7 and the
 robot's right arm are lost from point 103.

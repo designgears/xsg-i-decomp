@@ -42,8 +42,10 @@ too. Things that the simulator keeps are never counted as lost.
 The warning comes once per goal, when the party comes into the goal's room or a room one door from it (`nears[]`, from the doors the minimap reads:
 `.work/tools/log/near.py`), the field is the player's, and something would be lost. It names the two places with the most.
 
-By the tables, goals 106, 141 (25 things), 326, 346, 362 and 391 (69: the end) close something; the others close nothing that is not kept by the
-simulator.
+By the tables, goals 25 (1: the Woglinde's cf0120), 50 (1: Segment Address 7's prize while Decoder 7 is not taken), 106 (1), 141 (24: the
+Elsa's cf0680, 0690, 0700 while the Gnosis are aboard), 326 (1), 346 (3), 362 (3) and 391 (69: the end) close something; the others close nothing
+that is not kept by the simulator. Only boxes, things lying about and Segment Addresses count: talk, mail and shops are not in the tables.
+`.work/tools/log/missable.py` lists them, and finds none that can still be had later.
 
 ## Side goals
 

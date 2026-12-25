@@ -5,7 +5,7 @@ enum { A_WOGLINDE, A_SIMULATOR, A_ELSA, A_PLEROMA, A_DOCK, A_UTIC, A_CATHEDRAL, 
 /* sim: the rooms are in the simulator from this point of the story on (0: never).  open: the stretches of the story, from
    and up to, in which the rooms themselves can be entered; the last one's end is the end of it when there is no sim. */
 static const struct { short area, sim, open[RUNS][2]; } spells[] = {
-    {A_WOGLINDE, 0, {{20, 35}, {141, 143}}},
+    {A_WOGLINDE, 0, {{20, 35}}},
     {A_SIMULATOR, 115, {{2, 35}}},
     {A_WOGLINDE, 115, {{35, 103}}},
     {A_PLEROMA, 115, {{103, 115}}},
@@ -37,7 +37,7 @@ static const struct { short area, sim, open[RUNS][2]; } spells[] = {
 
 /* no: ItemBoxTbl's index, and its flag's */
 static const struct { short no, spell, scene[4]; } finds[] = {
-    {1, 0, {120, 701}}, {2, 1, {240, 241, 249}}, {3, 1, {230, 231, 239}}, {4, 1, {230, 231, 239}}, {5, 1, {240, 241, 249}},
+    {1, 0, {120}}, {2, 1, {240, 241, 249}}, {3, 1, {230, 231, 239}}, {4, 1, {230, 231, 239}}, {5, 1, {240, 241, 249}},
     {7, 1, {220}}, {8, 2, {324, 325, 329}}, {9, 2, {324, 325, 329}}, {10, 2, {324, 325, 329}}, {11, 2, {324, 325, 329}},
     {12, 2, {324, 325, 329}}, {13, 2, {324, 325, 329}}, {14, 2, {324, 325, 329}}, {15, 2, {381, 382, 389}},
     {16, 2, {381, 382, 389}}, {17, 2, {381, 382, 389}}, {18, 2, {381, 382, 389}}, {19, 2, {381, 382, 389}},
