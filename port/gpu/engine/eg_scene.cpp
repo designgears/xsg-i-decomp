@@ -388,7 +388,7 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
 
 Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
     g_plan = picture::Next(period);
-    surface::Tick();
+    surface::Tick(*g_dev);
     LightSettings();
     mouse::Ask();
     static Built b;

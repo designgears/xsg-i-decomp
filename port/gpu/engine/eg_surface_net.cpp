@@ -3,6 +3,8 @@
  * does it where the card cannot.  A picture of the game's carries a slice of about a millisecond along; what one is worth is measured.
  */
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -11,6 +13,7 @@
 #include <thread>
 
 #include "../pcui/sr.h"
+#include "command_buffer.hpp"
 #include "device.hpp"
 #include "eg_surface.h"
 
@@ -52,6 +55,7 @@ Vulkan::BufferHandle g_weights, g_between[2];
 /* Where a group's pictures and results lie, used again: made anew for each group, they cost the draw 2 to 11 ms */
 struct Space { Vulkan::BufferHandle source, result; };
 std::vector<Space> g_spaces, g_spaces_used;
+Space g_large;                          /* for one picture larger than kTogether */
 std::deque<std::shared_ptr<Request>> g_sent;    /* all their slices are; the last ones may still be at work */
 struct Timed { Vulkan::QueryPoolHandle from, to; double sums; };
 std::deque<Timed> g_timed;
@@ -62,6 +66,14 @@ bool g_on;
 std::mutex& g_lock = *new std::mutex;
 std::condition_variable& g_done = *new std::condition_variable;
 std::deque<std::shared_ptr<Request>>& g_asked = *new std::deque<std::shared_ptr<Request>>;
+
+/* The programs and the buffers are made on a thread of their own (Maker): on the draw thread the programs took 42 to 52 ms each on a PC's
+   first start, before the driver's cache had them, and the first buffers about 5 ms each. */
+std::atomic<bool> g_compiled{false};
+struct Want { VkDeviceSize space = 0, between = 0; };     /* pixels */
+Want g_want;
+std::vector<std::pair<Space, std::array<Vulkan::BufferHandle, 2>>> g_made;
+std::condition_variable& g_make = *new std::condition_variable;
 
 int g_places = std::clamp(int(std::thread::hardware_concurrency()) / 2, 1, 8);
 std::condition_variable& g_place = *new std::condition_variable;
@@ -161,6 +173,50 @@ double Slice(Vulkan::CommandBuffer& cmd, Group& g, double left) {
     return row * rows;
 }
 
+void Maker(std::vector<Vulkan::DeferredPipelineCompile> pipes) {
+    for (const auto& c : pipes) Vulkan::CommandBuffer::build_compute_pipeline(g_dev, c, Vulkan::CommandBuffer::CompileMode::AsyncThread);
+    g_compiled = true;
+    for (;;) {
+        Want w;
+        {
+            std::unique_lock<std::mutex> l(g_lock);
+            g_make.wait(l, [] { return g_want.space || g_want.between; });
+            w = g_want;
+        }
+        std::pair<Space, std::array<Vulkan::BufferHandle, 2>> made;
+        if (w.space) made.first = {Buffer(w.space * 4, Vulkan::BufferDomain::Host, nullptr), Buffer(w.space * 64, Vulkan::BufferDomain::CachedHost, nullptr)};
+        if (w.between)
+            for (auto& b : made.second) b = Buffer(w.between * 128, Vulkan::BufferDomain::Device, nullptr);
+        std::lock_guard<std::mutex> l(g_lock);
+        g_made.push_back(std::move(made));
+        g_want = {};
+    }
+}
+
+/* Buffers for a group of `sum` pixels at hand; if not, they are asked for and the group waits a picture or two */
+bool Have(VkDeviceSize sum) {
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        for (auto& [sp, between] : g_made) {
+            if (sp.result) {
+                if (sp.result->get_create_info().size == kTogether * 64) g_spaces.push_back(std::move(sp));
+                else g_large = std::move(sp);
+            }
+            if (between[0]) g_between[0] = std::move(between[0]), g_between[1] = std::move(between[1]);
+        }
+        g_made.clear();
+    }
+    const bool space = sum > kTogether ? g_large.result && g_large.result->get_create_info().size >= sum * 64 : !g_spaces.empty();
+    const bool between = g_between[0] && g_between[0]->get_create_info().size >= sum * 128;
+    if (space && between) return true;
+    std::lock_guard<std::mutex> l(g_lock);
+    if (!g_want.space && !g_want.between) {
+        g_want = {space ? 0 : std::max(sum, kTogether), between ? 0 : std::max(sum, kTogether)};
+        g_make.notify_one();
+    }
+    return false;
+}
+
 }  // namespace
 
 bool NetStart(Vulkan::Device& dev, const char* weights) {
@@ -177,11 +233,17 @@ bool NetStart(Vulkan::Device& dev, const char* weights) {
     g_program[0] = dev.request_program(dev.request_shader(kFirst, sizeof kFirst, &l));
     g_program[1] = dev.request_program(dev.request_shader(kMiddle, sizeof kMiddle, &l));
     g_program[2] = dev.request_program(dev.request_shader(kLast, sizeof kLast, &l));
-    return g_on = g_weights && g_program[0] && g_program[1] && g_program[2];
+    if (!(g_on = g_weights && g_program[0] && g_program[1] && g_program[2])) return false;
+    std::vector<Vulkan::DeferredPipelineCompile> pipes(3);
+    auto cmd = dev.request_command_buffer();
+    for (int i = 0; i < 3; ++i) cmd->set_program(g_program[i]), cmd->extract_pipeline_state(pipes[size_t(i)]);
+    dev.submit_discard(cmd);
+    std::thread(Maker, std::move(pipes)).detach();
+    return true;
 }
 
 void NetTick() {
-    if (!g_on) return;
+    if (!g_on || !g_compiled) return;
     Measure();
     for (size_t i = 0; i < g_sent.size();) {
         Request& r = *g_sent[i];
@@ -214,33 +276,32 @@ void NetTick() {
     while (left > 0) {
         if (now.all.empty()) {
             VkDeviceSize sum = 0;
+            size_t count = 0;
+            const auto size = [](const Request& r) { return (VkDeviceSize(r.w) * VkDeviceSize(r.h) + 63) & ~VkDeviceSize(63); };    /* (256 bytes: any card's alignment of a binding) */
             {
                 std::lock_guard<std::mutex> l(g_lock);
-                while (!g_asked.empty()) {
-                    Request& r = *g_asked.front();
-                    const VkDeviceSize n = (VkDeviceSize(r.w) * VkDeviceSize(r.h) + 63) & ~VkDeviceSize(63);    /* (256 bytes: any card's alignment of a binding) */
-                    if (sum && sum + n > kTogether) break;
-                    r.at = sum, sum += n;
+                for (; count < g_asked.size() && !(sum && sum + size(*g_asked[count]) > kTogether); ++count) sum += size(*g_asked[count]);
+            }
+            if (!count || !Have(sum)) break;
+            {
+                std::lock_guard<std::mutex> l(g_lock);      /* (Upscale only adds at the back) */
+                for (sum = 0; count--;) {
+                    g_asked.front()->at = sum, sum += size(*g_asked.front());
                     now.all.push_back(std::move(g_asked.front()));
                     g_asked.pop_front();
                 }
             }
-            if (now.all.empty()) break;
             Space sp;
             if (sum > kTogether) {      /* (one large picture alone) */
-                sp = {Buffer(sum * 4, Vulkan::BufferDomain::Host, nullptr), Buffer(sum * 64, Vulkan::BufferDomain::CachedHost, nullptr)};
-            } else if (!g_spaces.empty()) {
+                sp = std::move(g_large);
+            } else {
                 sp = std::move(g_spaces.back());
                 g_spaces.pop_back();
-            } else {
-                sp = {Buffer(kTogether * 4, Vulkan::BufferDomain::Host, nullptr), Buffer(kTogether * 64, Vulkan::BufferDomain::CachedHost, nullptr)};
             }
             auto* const to = static_cast<uint32_t*>(g_dev->map_host_buffer(*sp.source, Vulkan::MEMORY_ACCESS_WRITE_BIT));
             for (auto& r : now.all) std::copy(r->px.begin(), r->px.end(), to + r->at), r->px = {}, r->source = sp.source, r->result = sp.result;
             g_dev->unmap_host_buffer(*sp.source, Vulkan::MEMORY_ACCESS_WRITE_BIT);
             g_spaces_used.push_back(std::move(sp));
-            for (auto& b : g_between)
-                if (!b || b->get_create_info().size < sum * 128) b = Buffer(std::max(sum, kTogether) * 128, Vulkan::BufferDomain::Device, nullptr);
         }
         if (!cmd) {
             cmd = g_dev->request_command_buffer();
@@ -262,7 +323,7 @@ void NetTick() {
         }
     }
     if (!cmd) {
-        if (++g_idle == 600) g_between[0].reset(), g_between[1].reset(), g_spaces.clear();
+        if (++g_idle == 600) g_between[0].reset(), g_between[1].reset(), g_spaces.clear(), g_large = {};
         return;
     }
     g_idle = 0;

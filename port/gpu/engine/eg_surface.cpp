@@ -346,16 +346,20 @@ void Files(const std::shared_ptr<Picture>& p, const char* name) {
     else AskSide(p, f);
 }
 
-void Ask(const std::shared_ptr<Picture>& p) {
+/* At the first picture with textures = enhanced, not at the first texture to enlarge: the network's programs are then made while the title stands */
+void Start() {
     static bool started = false;
-    if (!started) {
-        started = true;
-        const std::string weights = Weights();
-        pcui::SrInit(weights);
-        if (!NetStart(*g_dev, weights.c_str())) Log("the card does not enlarge, the processor does");
-        for (int n = 0; n < 32; ++n)
-            std::thread(Work, g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE).detach();
-    }
+    if (started) return;
+    started = true;
+    const std::string weights = Weights();
+    pcui::SrInit(weights);
+    if (!NetStart(*g_dev, weights.c_str())) Log("the card does not enlarge, the processor does");
+    for (int n = 0; n < 32; ++n)
+        std::thread(Work, g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE).detach();
+}
+
+void Ask(const std::shared_ptr<Picture>& p) {
+    Start();
     std::lock_guard<std::mutex> l(g_lock);
     g_jobs.push_back({p, false});
     g_more.notify_one();
@@ -468,10 +472,12 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
     return look;
 }
 
-void Tick() {
+void Tick(Vulkan::Device& dev) {
     ++g_tick;
-    if (!g_dev) return;
+    g_dev = &dev;
     PackStart();
+    Settings();
+    if (g_enhanced) Start();
     NetTick();
     size_t left = 4u << 20;                     /* bytes a picture may bring to the card */
     while (left) {

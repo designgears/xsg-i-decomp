@@ -66,8 +66,9 @@ lies between the last two steps, one step later. Sounds go out with their step, 
 (`eg_surface_keep.inc`), because the network would draw other letters.
 
 The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
-reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Buffers come from a pool, mipmaps are made on threads, so entering a room does not
-stall the picture; the first start on a PC still compiles the network's three programs, about 50 ms each, until the pipeline cache has them.
+reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Mipmaps are made on threads, and a thread of the network's own makes its
+three programs (on a PC's first start about 50 ms each) while the title stands, and the buffers its groups need, which are used again; so entering a room does not
+stall the picture.
 
 **Texture packs** (`eg_surface_pack.cpp`, `MODS_TEXTURES.md`): a file in a mod's `textures/` whose name begins with a texture's key replaces it, PNG or DDS, any size of the
 same shape. A thread watches the files in use and the mods once a second, files are read on threads, and the new image is swapped in between two pictures.

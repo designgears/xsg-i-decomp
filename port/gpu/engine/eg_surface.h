@@ -35,7 +35,7 @@ struct Look { Vulkan::ImageHandle img; const Vulkan::Sampler* sampler = nullptr;
 Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name);
 
 /* Before a picture is drawn: what has become ready is taken over, a little at a time. */
-void Tick();
+void Tick(Vulkan::Device& dev);
 
 /* eg_surface_net.cpp: the network, on the card if it can.  NetTick: its slice of a picture.  Upscale: RGBA8 without alpha, four times as large;
    waits for it, so never from the thread that draws. */
