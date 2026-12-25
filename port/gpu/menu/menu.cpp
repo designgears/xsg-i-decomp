@@ -635,6 +635,12 @@ bool Event(const SDL_Event& e) {
         break;
     default: break;
     }
+    // outside the menus (they see these themselves): the field's hints show the mouse's way or the keys'
+    static float mx, my;    // a motion counts when the pointer went somewhere (a window's own warp does not)
+    const bool moved = e.type == SDL_EVENT_MOUSE_MOTION && std::fabs(e.motion.x - mx) + std::fabs(e.motion.y - my) >= 1;
+    if (e.type == SDL_EVENT_MOUSE_MOTION) mx = e.motion.x, my = e.motion.y;
+    if (!pcui::Active() && ((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || moved))
+        pcui::FieldInput(e.type != SDL_EVENT_KEY_DOWN);
     if (pcui::SetupUp()) {   // the setup screen has all the input; drops are disc images
         if (e.type == SDL_EVENT_DROP_FILE) {
             if (e.drop.data) pcui::SetupTake(e.drop.data);

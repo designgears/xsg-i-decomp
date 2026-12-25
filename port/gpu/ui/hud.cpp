@@ -266,19 +266,31 @@ void TurnLine(const R& box, int turn) {
     at = to < at || !ui.motion ? to : at + (to - at) * (1 - std::exp(-14.0f * ui.dt));
     Fill({box.x, box.b() - 3, (box.w - 22) * at, 3}, Fade(c::kGold, 0.85f));       // up to the cut corner
 }
+/* A prompt's button with the mouse in use is the mouse's own way: a left click for CIRCLE, a right click for
+   CROSS; a clickable prompt of another button is a word to click, not a key the hand is not on. */
+static float PromptGlyph(int glyph, float x, float cy, float h, ImU32 col, bool clickable, bool draw = true) {
+    if (ui.device == kMouse && (glyph == PM_GLYPH_CIRCLE || glyph == PM_GLYPH_CROSS))
+        return PadButton(glyph == PM_GLYPH_CIRCLE ? xsgui::kMouseLeft : xsgui::kMouseRight, x, cy, h, draw, col);
+    if (ui.device == kMouse && clickable) return 0;
+    return PromptPs2(glyph, x, cy, h, col, draw);
+}
 void Advance(const R& box, int turn) {
     TurnLine(box, turn);
-    const float w = PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 27, 0, false), bob = float(std::sin(ui.t * 4.5)) * 2.5f;
-    PromptPs2(PM_GLYPH_CIRCLE, box.r() - 26 - w, box.b() - 30 + bob, 27, c::kText);
+    const float w = PromptGlyph(PM_GLYPH_CIRCLE, 0, 0, 27, 0, false, false), bob = float(std::sin(ui.t * 4.5)) * 2.5f;
+    PromptGlyph(PM_GLYPH_CIRCLE, box.r() - 26 - w, box.b() - 30 + bob, 27, c::kText, false);
 }
 
-float PromptW(int glyph, const char* label) { return PromptPs2(glyph, 0, 0, 25, 0, false) + TextW(kLabel, label) + 30; }
+static float PromptWide(int glyph, const char* label, int mask) {
+    const float g = PromptGlyph(glyph, 0, 0, 25, 0, mask != 0, false);
+    return g + (g > 0 ? 9 : 0) + TextW(kLabel, label) + 21;
+}
+float PromptW(int glyph, const char* label) { return PromptWide(glyph, label, 1); }
 float PromptLabel(int glyph, float x, float mid, const char* label, int mask, bool on) {
-    const R r{x, mid - 17, PromptW(glyph, label), 34};
+    const R r{x, mid - 17, PromptWide(glyph, label, mask), 34};
     const bool over = mask && Hovered(GPU_MOUSE_UI_PROMPT, mask);
     Fill(r, over ? IM_COL32(36, 50, 78, 235) : c::kPanel, 8);
-    const float w = PromptPs2(glyph, x + 10, mid, 25, c::kText);
-    Text(kLabel, x + 19 + w, mid, on ? c::kGold : over ? c::kText : c::kText2, label);
+    const float w = PromptGlyph(glyph, x + 10, mid, 25, c::kText, mask != 0);
+    Text(kLabel, x + 10 + w + (w > 0 ? 9 : 0), mid, on ? c::kGold : over ? c::kText : c::kText2, label);
     if (mask) Hot(r, GPU_MOUSE_UI_PROMPT, mask);
     return r.w;
 }

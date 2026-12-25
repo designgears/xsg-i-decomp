@@ -775,21 +775,31 @@ void Hint(int btn, const char* label) {
     g_hints.push_back({btn, label});
 }
 
+/* A hint's button: the key or pad button bound to it; with the mouse in use the mouse's own way (a click takes,
+   a right click goes back), and the rest are buttons to click (HintsDraw) */
+static float HintGlyph(int btn, float x, float cy, bool draw) {
+    if (ui.device != kMouse) return Prompt(btn, x, cy, 27, draw);
+    const int m = btn == kOk ? xsgui::kMouseLeft : btn == kBack ? xsgui::kMouseRight : -1;
+    return m < 0 ? 0 : PadButton(m, x, cy, 27, draw);
+}
+
 void HintsDraw(const R& bar) {
+    const bool mouse = ui.device == kMouse;
     float x = bar.x;
     for (const HintItem& h : g_hints) {
-        const float pw = Prompt(h.btn, x, bar.cy(), 27, false), tw = TextW(kLabel, h.label.c_str());
-        const R hot{x - 8, bar.y, pw + tw + 26, bar.h};
+        const float pw = HintGlyph(h.btn, x, bar.cy(), false), tw = TextW(kLabel, h.label.c_str()), gap = pw > 0 ? 9 : 0;
+        const R hot = mouse ? R{x - 8, bar.cy() - 22, pw + gap + tw + 16, 44} : R{x - 8, bar.y, pw + tw + 26, bar.h};
         const bool over = Over(hot);
         const float lit = Ease(Key("hint", h.btn), over ? 1.0f : 0.0f, 22);
-        if (lit > 0.01f) Fill(hot, IM_COL32(255, 255, 255, int(20 * lit)), 8);
+        if (mouse) Fill(hot, IM_COL32(255, 255, 255, int(12 + 20 * lit)), 8), Stroke(hot, IM_COL32(255, 255, 255, int(40 + 50 * lit)), 1.5f, 8);
+        else if (lit > 0.01f) Fill(hot, IM_COL32(255, 255, 255, int(20 * lit)), 8);
         const bool now = ui.nav.hit[h.btn] || (over && ui.nav.click);     // the button goes down with the press
         if (now) Again(Key("hint press", h.btn)), Since(Key("hint press", h.btn));
         const double down = g_born.count(Key("hint press", h.btn)) ? Since(Key("hint press", h.btn)) : 1;
-        Prompt(h.btn, x, bar.cy() + (ui.motion ? 3 * float(std::exp(-down * 16)) : 0), 27);
-        Text(kLabel, x + pw + 9, bar.cy(), over ? c::kText : c::kText2, h.label.c_str());
+        HintGlyph(h.btn, x, bar.cy() + (ui.motion ? 3 * float(std::exp(-down * 16)) : 0), true);
+        Text(kLabel, x + pw + gap, bar.cy(), over || mouse ? c::kText : c::kText2, h.label.c_str());
         if (over && ui.nav.click) PressNext(Btn(h.btn));   // as the button itself, next frame
-        x += pw + tw + 36;
+        x += pw + gap + tw + (mouse ? 30 : 36);
     }
 }
 

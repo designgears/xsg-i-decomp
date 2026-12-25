@@ -106,9 +106,12 @@ bool Waits(int t) {             // for one before it
     return false;
 }
 
+/* The mouse walks and uses things (port/docs/MOUSE.md), unless the third-person camera has it */
+bool MouseWay() { return ui.device == kMouse && !xsginput::Looking(); }
+
 const char* Says(int t) {
     switch (t) {
-    case kMove: return "Move";
+    case kMove: return MouseWay() ? "Hold to walk. Click people and things to use them" : "Move";
     case kLook: return ui.device == kPad ? "Look around" : "Look around. The wheel zooms";
     case kTalk: return "Talk to people, look at things";
     case kMenu: return "Menu: party, equipment, items, saves";
@@ -128,7 +131,15 @@ float Keys(int t, float x, float cy, float h, bool draw) {
     float w = 0;
     const auto glyph = [&](int g) { w += PromptPs2(g, x + w, cy, h, col, draw) + h * 0.18f; };
     switch (t) {
-    case kMove: glyph(pad ? PM_GLYPH_LSTICK : PM_GLYPH_DPAD); break;
+    case kMove:
+    case kTalk:
+    case kMenu:
+        if (MouseWay()) {   // left: walk, talk, use; middle: the menu
+            w += PadButton(t == kMenu ? xsgui::kMouseMiddle : xsgui::kMouseLeft, x, cy, h, draw) + h * 0.18f;
+            break;
+        }
+        glyph(t == kMove ? (pad ? PM_GLYPH_LSTICK : PM_GLYPH_DPAD) : t == kTalk ? PM_GLYPH_CIRCLE : PM_GLYPH_TRIANGLE);
+        break;
     case kLook:
         if (pad) glyph(PM_GLYPH_RSTICK);
         else {
@@ -136,8 +147,6 @@ float Keys(int t, float x, float cy, float h, bool draw) {
             w += h + h * 0.18f;
         }
         break;
-    case kTalk: glyph(PM_GLYPH_CIRCLE); break;
-    case kMenu: glyph(PM_GLYPH_TRIANGLE); break;
     case kMap: {
         const int b = xsginput::MapButton();
         const float k = pad && b >= 0 ? PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw) : 0;
