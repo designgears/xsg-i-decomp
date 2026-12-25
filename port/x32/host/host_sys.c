@@ -55,7 +55,26 @@ static int oflags_linux(int n)
 }
 
 /* ---- files ---------------------------------------------------------------------------- */
-int x32h_open(x32p path, int flags, int mode) { return host_ret(open(S(path), oflags_native(flags), mode)); }
+#ifdef __APPLE__
+/* The menu's restart reads its command line from /proc/self/cmdline (gpu_client.cpp); macOS has no /proc: main's
+   arguments, a NUL after each, through a pipe (a few hundred bytes, well under what a pipe holds) */
+static int open_cmdline(void)
+{
+    int fd[2];
+    if (pipe(fd)) return host_fail();
+    for (int i = 0; i < host_argc; i++) (void)!write(fd[1], host_argv[i], strlen(host_argv[i]) + 1);
+    close(fd[1]);
+    return fd[0];
+}
+#endif
+
+int x32h_open(x32p path, int flags, int mode)
+{
+#ifdef __APPLE__
+    if (!strcmp(S(path), "/proc/self/cmdline")) return open_cmdline();
+#endif
+    return host_ret(open(S(path), oflags_native(flags), mode));
+}
 int x32h_close(int fd) { return host_ret(close(fd)); }
 int32_t x32h_read(int fd, x32p buf, uint32_t n) { return host_ret((int)read(fd, P(buf), n)); }
 int32_t x32h_write(int fd, x32p buf, uint32_t n) { return host_ret((int)write(fd, P(buf), n)); }

@@ -26,6 +26,8 @@ extern __thread uint32_t x32_sp;  /* the shadow stack pointer of this thread (x3
 extern uint32_t x32_lasttok;
 extern void *x32_fntab[];
 extern const uint32_t x32_nfn;
+extern int host_argc;     /* main's, for /proc/self/cmdline where there is no /proc (host_sys.c) */
+extern char **host_argv;
 
 #define P(off) ((void *)(x32_base + (uint32_t)(off)))
 #define OFF(p) ((uint32_t)((char *)(p) - x32_base))

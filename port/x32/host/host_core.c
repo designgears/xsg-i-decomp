@@ -19,6 +19,7 @@
 #ifdef __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#include <mach-o/dyld.h>
 #define XSYM(n) "_" n
 #else
 #define XSYM(n) n
@@ -29,6 +30,8 @@ extern char **environ;
 char *x32_base;
 __thread uint32_t x32_sp;
 uint32_t x32_lasttok;
+int host_argc;
+char **host_argv;
 __thread struct host_thread *host_self;
 
 extern const uint8_t x32_image[];
@@ -416,7 +419,14 @@ int x32h_spawn(x32p pid, x32p path, x32p actions, int nactions, x32p argv, x32p 
 int x32h_execv(x32p path, x32p argv)
 {
     char **av = native_strings(argv);
-    execv(S(path), av);
+    const char *p = S(path);
+#ifdef __APPLE__
+    char exe[4096];
+    uint32_t len = sizeof exe;
+    if (!strcmp(p, "/proc/self/exe") && !_NSGetExecutablePath(exe, &len))   /* the menu's restart (gpu_client.cpp) */
+        p = exe;
+#endif
+    execv(p, av);
     free(av);
     return host_fail();
 }
@@ -491,6 +501,7 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     fault_init();
 
+    host_argc = argc, host_argv = argv;
     uint32_t av = x32h_malloc(4 * (argc + 1));
     for (int i = 0; i < argc; i++) ((uint32_t *)P(av))[i] = copy_str(argv[i]);
     ((uint32_t *)P(av))[argc] = 0;
