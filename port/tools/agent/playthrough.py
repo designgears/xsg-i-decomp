@@ -246,7 +246,10 @@ class Watch:
             f.write("%d %s game %d private %d gpu %d private %d\n" % (g.frame, g.scene, *(round(v) for v in a + b)))
 
     def picture(self, caption, keep=None):
-        from PIL import Image, ImageDraw
+        try:
+            from PIL import Image, ImageDraw
+        except ImportError:     # (the Mac's Python: the pictures to keep, no sheets)
+            Image = None
         g = self.g
         p = os.path.join(self.dir, "shot.png")
         was, self.inside = self.inside, True
@@ -254,6 +257,10 @@ class Watch:
             g.shot(p)
         finally:
             self.inside = was
+        if Image is None:
+            if keep:
+                os.replace(p, os.path.join(self.dir, keep + ".png"))
+            return keep and keep + ".png"
         im = Image.open(p).convert("RGB")
         if keep:
             im.save(os.path.join(self.dir, keep + ".png"))

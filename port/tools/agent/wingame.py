@@ -11,6 +11,7 @@ settings folders are the run's own as well (data/, config/, home/, pictures/; on
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
 On Linux it names the build folder (port/build/x32, the 64-bit game, when it is built; port/build with XSG_X32=0), and nm reads
 xsg itself (the 64-bit game: gen/x32.map).  On the Mac (only the 64-bit game) XSG_WIN_DIR names its folder.
+XSG_GAME_EXE starts another program than XSG_WIN_DIR's xsg (a packaged one), with that folder's symbols and runs.
 """
 import ctypes
 import os
@@ -35,6 +36,9 @@ X32 = (os.environ["XSG_X32"] != "0" if os.environ.get("XSG_X32") else
 WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else
                      os.path.join(ROOT, "port", "build", "x32") if X32 else os.path.join(ROOT, "port", "build"))
 RUNS = os.path.join(ROOT, ".work", "runs") if WINDOWS else os.path.join(WIN, "runs")   # of this checkout: several share .work
+# the program to start, when it is not WIN's (Linux, the Mac): a packaged one, e.g. the Mac app's Contents/MacOS/xsg, with
+# WIN the build it was linked from, for its symbols and the runs (nothing may be written into a signed app)
+EXE = os.environ.get("XSG_GAME_EXE") or os.path.join(WIN, "xsg")
 ISO = os.environ.get("XSG_ISO_PATH", "")
 if not ISO and os.path.exists(os.path.join(ROOT, ".work", "iso.txt")):
     ISO = open(os.path.join(ROOT, ".work", "iso.txt"), encoding="utf-8").read().strip()
@@ -97,6 +101,7 @@ def machine_lock(limit=3600):
 
 
 _timer = None
+_games = set()   # the games this script started and has not ended: the time limit ends them too
 
 
 def _end_in_time():
@@ -110,6 +115,11 @@ def _end_in_time():
 
     def end():
         print(f"ended: over the {n} seconds a test may take (.work/test_seconds.txt)", flush=True)
+        for p in list(_games):   # os._exit runs no cleanup, and only Linux ends a child with its parent (prctl)
+            try:
+                p.kill()
+            except OSError:
+                pass
         os._exit(3)
     _timer = threading.Timer(float(n), end)
     _timer.daemon = True
@@ -174,10 +184,10 @@ class WinGame(xsgagent.Game):
         flags = 0x08000000 | 0x00000040   # no console window, idle priority (xsg-gpu inherits it)
         cmd, how = [os.path.join(WIN, "xsg.exe")], {"creationflags": flags}
         if MAC:
-            cmd, how = ["nice", "-n", "19", os.path.join(WIN, "xsg")], {}
+            cmd, how = ["nice", "-n", "19", EXE], {}
         elif not WINDOWS:                 # a scope of its own caps the memory; systemd-run becomes the game, so the pid is its
             cmd = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={TEST_GB:g}G", "-p", "MemorySwapMax=0",
-                   "nice", "-n", "19", os.path.join(WIN, "xsg")]
+                   "nice", "-n", "19", EXE]
             how = {"preexec_fn": _die_with_parent}
         env = {**os.environ, "XSG_CONFIG": cfg}
         # Never the player's folders: the game finds its data (mods, the texture dump, achievements' login), settings and
@@ -194,6 +204,7 @@ class WinGame(xsgagent.Game):
             os.makedirs(env[k], exist_ok=True)
         proc = subprocess.Popen(cmd, cwd=WIN, env=env,
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **how)
+        _games.add(proc)
         # a test run stays out of the way of whatever else the machine is doing: the last XSG_TEST_CPUS
         # (4) logical processors only; the renderer inherits the mask (0: all of them)
         cpus = int(os.environ.get("XSG_TEST_CPUS", "4"))
@@ -273,6 +284,7 @@ class WinGame(xsgagent.Game):
         if self.proc.poll() is None:
             self.proc.kill()   # xsg-gpu goes with it (its kill-on-close job)
             self.proc.wait()
+        _games.discard(self.proc)
         lock, self.lock = getattr(self, "lock", None), None
         if lock:
             lock.close()
