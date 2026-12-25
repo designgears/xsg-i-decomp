@@ -841,6 +841,8 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
     if (p.source >= 0) st.Read(p.source);
     const Vulkan::Image* tex = p.image ? p.image->img.get() : p.source >= 0 ? g_buffers[size_t(p.source)].img.get() : g_none.get();
     if ((p.source == p.target && !b.marked) || b.passes.p[0].how == kFade) CopyWhole(st, *to.img), tex = g_scratch[st.late].get();
+    // A mark is read through the stencil and never sampled; its own target bound as the texture is still a read inside the pass that writes it.
+    if (b.marked) tex = g_none.get();
     bool set = st.Use(p.target, Stage::kPrims);
     const bool date = Bits(s.test, 14, 1);
     if (b.marked || date) {

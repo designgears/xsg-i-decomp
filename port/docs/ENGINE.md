@@ -254,7 +254,9 @@ command buffers took descriptor sets, but its pipeline layouts left out the upda
 and every image view wrote its descriptors with `vkGetDescriptorEXT` into a descriptor heap that was never made (the broken heap). Both looked
 at the feature, not at whether Granite uses it. `port/gpu/CMakeLists.txt` turns the feature off when Granite does not use it, so every part
 goes by one answer, on any card. NVIDIA and RADV take descriptor heaps and never met it; descriptor sets (the way Intel takes now) were tried on
-the RTX 5090 with heaps and buffers left out of xsg-gpu's context, under the validation layers: the field and its menu drew alike. Should the
+the RTX 5090 with heaps and buffers left out of xsg-gpu's context, under the validation layers: the field and its menu drew alike. Their synchronization
+checks then found one read after a write (40 times in the field): the game's shadow darkening (`Marked`, eg_prim.cpp) reads its mark through the
+stencil and never samples, but had the picture it draws into bound as its texture. It gets none now, and the checks report nothing. Should the
 engine still crash a card at the start, the game goes on with the PS2 chip (STAGE9_GPU.md, A crashed renderer).
 
 lavapipe's white triangles in the corners of the tutorial fight are Mesa's: its clipper (`draw_pipe_clip.c`, the factor for `noperspective` values) picks
