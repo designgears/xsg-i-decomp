@@ -23,6 +23,10 @@ metre she fades.  In a new room it starts behind her, or to the side when a clos
 
 `look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen.
 
+On a ladder she hangs so near to the wall that the camera would be pushed into her head whatever its direction.  It turns round the place half a metre before
+the ladder then, and comes round to her back until the player turns it (`ladder`).  `get_ladder.c` takes up as up and the sides as her own on every ladder; the
+game's stick goes by the room, where the way up a ladder at a side wall is to that side.
+
 ## What stops it (`port/runtime/freecam_walls.cpp`)
 
 The game knows walls only as the end of the ground.  The room is one model; its triangles (the strips its blocks send to

@@ -1,0 +1,73 @@
+# The new graphics engine (preview)
+
+`[renderer] engine = new` (settings: Graphics > Graphics engine; default `classic`, which NATIVE_RENDERER.md describes). It can be switched while the
+game runs. It is not finished: TODO.md has what is missing.
+
+The classic renderer emulates the PS2's graphics chip and paints its own picture over it. This one has no emulation under it: neither the GS nor a VU1
+program of a model runs. `renderer.native = 0` stays the exact reference.
+
+The design, its reasons and measurements are in `spec/RENDER2.md` and, for its parts, `spec/RENDER2_LIGHT.md`, `RENDER2_PICTURE.md` and `RENDER2_SURFACE.md`. They were
+written before and during the building; where they differ from the code, the code is right.
+
+## How a picture comes about
+
+1. **The game says what it draws.** Every part of a model is taken at the model library (`src/main/nml_packet_add.c`, `port/runtime/eg_game.cpp`): its mesh, its texture set, its
+   matrices, which VU1 program would have drawn it. Meshes and textures are sent once. Everything else (effects, 2D, fades, films) stays the
+   packets it always was, in the same ring and the same order (`port/runtime/eg_ipc.h`).
+2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. If much
+   of a picture is missing, the classic renderer takes over for a while.
+3. **The parts and prims are drawn in the game's order** (`eg_scene.cpp`, `eg_part.*`, `eg_prim.*`), at the size `resolution` asks for. What comes after the scene, the interface, is
+   drawn at the window's size.
+4. **The scene is brought to the window** (`eg_picture.cpp`) with a wide filter, and dithered at the very end.
+
+| file (`port/gpu/engine/`) | what it does |
+|---|---|
+| `eg_frame.h` | what a picture consists of: registers, assets, the list of draws |
+| `eg_mesh.cpp`, `eg_image.cpp`, `eg_program.h` | meshes from the game's VIF codes, textures, the VU1 programs by number |
+| `eg_scene.cpp`, `eg_part.*` | the models |
+| `eg_regs.cpp`, `eg_names.*`, `eg_prim.*` | the packets: registers, names, prims, copies and captures |
+| `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
+| `eg_light*.*` | shadows and ambient occlusion |
+| `eg_picture.*` | size, edges, dither |
+| `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache |
+| `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
+| `eg_mouse.*` | the object under the pointer, outlines |
+
+## Time
+
+The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. In third person nothing waits for the
+next step: the game is asked where the figures and the camera will be (`eg_next.cpp`: motions are curves, and their clocks have moved on already), and the picture
+lies on the way there. If the real step differs, the difference is let go within 50 ms for the player's figure and 150 ms for others. With the game's own cameras the picture
+lies between the last two steps, one step later. Sounds go out with their step, voices 19 ms earlier than with the classic renderer.
+
+## Light
+
+- **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
+  those figures. Figures receive none. `shadow_angle` and `shadow_azimuth` belong to the classic renderer.
+- **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
+
+## Textures
+
+`texture_filter = smooth` has mipmaps and 16x filtering. `textures = enhanced` enlarges the models' textures four times with the network the menus' portraits use
+(`port/assets/sr`), on the graphics card, in the background, and keeps them in the cache folder. Pictures with small writing keep the original, whole or in part
+(`eg_surface_keep.inc`), because the network would draw other letters.
+
+## Measured
+
+One run each on 2026-12-25, 3440 x 1440, 60 vblanks a second, RTX 5090 and Ryzen 7 9800X3D, at the classic size and without shadows, occlusion or larger textures:
+
+| | street, classic | street, new | tutorial fight, classic | tutorial fight, new |
+|---|---|---|---|---|
+| CPU, % of one core, game and renderer | 45.3 | 13.6 | 37.8 | 13.6 |
+| memory on the card | 1083 MB | 418 MB | 1186 MB | 401 MB |
+| renderer's working set | 381 MB | 286 MB | 419 MB | 318 MB |
+
+`resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
+
+Against `renderer.native = 0` at 512 x 448, 0.00 to 0.07 % of the pixels off polygon edges differ by more than 8 in cf0230, cf0520, ev1020 and ev2110. In one picture of ev2450 it was 0.80 %,
+by a dark strip that was looked into afterwards. Other rooms were not compared.
+
+## Tests
+
+`debug.engine_alone = 0` keeps the classic renderer fed beside the new one, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
+error, `engine_kept` logs what is kept of models and textures.

@@ -1,4 +1,4 @@
-/* The native PC menu, game side: Tech Attacks (src/main/menu_tec.c).  Rules: .work/spec/tech.md. */
+/* The native PC menu, game side: Tech Attacks (src/main/menu_tec.c).  Rules: port/docs/spec/tech.md. */
 #include "pm_tech.h"
 
 #include "pm_common.h"

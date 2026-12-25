@@ -1,5 +1,5 @@
 /*
- * From the scene to the screen (.work/spec/RENDER2_PICTURE.md): how large a picture's scene is drawn, how it comes to the window's
+ * From the scene to the screen (port/docs/spec/RENDER2_PICTURE.md): how large a picture's scene is drawn, how it comes to the window's
  * size with clean edges, and the last step to eight bits.
  *
  * A picture has two phases.  The scene, up to the last draw that needs its depth, is drawn at `sw` x `sh`; what comes after it (the

@@ -1,5 +1,5 @@
 /*
- * Shadows of what moves (.work/spec/RENDER2_LIGHT.md L5).
+ * Shadows of what moves (port/docs/spec/RENDER2_LIGHT.md L5).
  *
  * Each figure the script gave a shadow has a map of its own, seen along light 0 of its light set, as the game's own drop shadow falls
  * (act_3.c DrawDropShadow).  Three depths: the figure's upper surface, its lower one, and what of the room lies first under the upper one.

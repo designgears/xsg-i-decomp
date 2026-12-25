@@ -1,6 +1,6 @@
 """The Game Options page of the native menu (port/runtime/pcmenu/pm_options.c): every op, done and refused.
 
-The options are put back at the end.  The rules: .work/spec/options.md.
+The options are put back at the end.  The rules: port/docs/spec/options.md.
 """
 import os
 import re

@@ -1,6 +1,6 @@
 /*
  * The native PC menu: Ether (PS2: src/main/menu_ether.c, ether_tree.c).  The rules, with their
- * sources, are in .work/spec/ether.md.
+ * sources, are in port/docs/spec/ether.md.
  *
  * An Ether is learned for good once.  Only a "set" (equipped) one can be cast, on this page as in
  * battle: a character sets up to 12 of them, of at most 12 Wt together.  E.Pts buy new ones: a character

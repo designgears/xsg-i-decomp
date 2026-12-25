@@ -1,0 +1,152 @@
+# Playing the whole game with the owner's settings
+
+## 0a. Where it stands (2026-12-24, 23:58; paused on the owner's word)
+
+**Broken for a player, and cured:** cf1059, U-TIC battleship through the E.V.S.: the slot for the U-TIC Card left "Use the U-TIC Card?" on the screen for good, no Yes or No (seen on
+out-fast2, `.work/p8/x11_before_stuck.png`).  The game's own script leaves `/[waitkey(64)]/[close()]` off that text; the first visit (st1050) has it.  Of 1406 waits for a window in all
+386 scene scripts it is the only one.  Cure: `src/main/window.c` EndCardQuestion, `#ifdef PORT_HOST`, scene 1059 only; ps2same.py 0 differ.  Shared build **`.work/out-fast3`**: question,
+Yes, the door opens, he walks through to cf1119, with pages that turn by themselves; No (on the private build with the same file) leaves it shut and him free.
+
+**Small things, not changed**
+- Looking up as far as it goes there is black instead of a ceiling: cf0820 (31 %), cf1751 (27 %), cf3070 (28 %), perhaps cf2210 (31 %, may be night sky).  For freecam_rooms.h.
+- The menu waits for an autosave that is being written (`pm_save.c` job_end, by design): 119 saves, median 24 ms, once 1.06 s on a busy PC.
+- After a trap in the field the PS2's lettering "FIELD / SLOW, BATTLE / CRITICAL" stands over the new battle display (`.work/p8/trap.png`).
+
+**Looked at, not broken**
+- Beach cf2020: quicksave and autosave made there, loaded "where it was made" and "at the room entrance"; the quicksave also from the title of a new process: she walks, leaves, walks on.
+- cf0810 platform, cf0820, cf0120, cf0324, cf2210: my player program (its teleport broke the walking, crates not shot, a shutter shut by itself), not the game.
+- A.G.W.S. Battle, Xenocard, casino (slot machine, poker), started by their passports: start, play, end, and give the field back.  Drill: starts, plays, ends; the hall's EXIT sign asks and leads back to where the passport was used (x_20).
+- Pauses over 0.25 s: mostly the busy PC (89 to 100 % at 13 of 14 in one session, our processes idle).
+- 12 sessions of 35 to 41 minutes, one of 30, two shorter: no crash, no freeze of the program, no growing memory.
+
+**Not reached**
+- **The credits and the clear save.**  Jumped from save 13 to ev3560: Albedo won, the last fight (Sophie Peithos) lost, then on in the last dungeon (cf3010 to cf3150) until the time was up.
+- Sessions from saves 21, 15, 5, 20, 11, 28, 9, 13 and the rest of 32: 12 to 39 hours into the game are thinly played (only 38, 7 and the run above).
+- "[fx] a picture ... cannot be drawn" at the first picture of a film: black before, right 40 pictures later, the ones between not looked at.
+
+The queue as it was: `.work/p8/todo_paused`.  Notes: `.work/p8/notes.md`.
+
+---
+
+## 0. The slow motion is cured: build `.work/out-fast2` (2026-12-24, 20:30)
+
+Ready for the owner.  Not `out-fast1`: there the camera rose too late when she backs to a wall.
+
+**Real 60 a second, `frame_rate = display`, CPU ms a vblank of the game's thread** (`.work/p9/fin.txt`, pictures `fast2_four.jpg`)
+
+| room | pace | stands | turns | runs | worst |
+|---|---|---|---|---|---|
+| cf0010 | 60.0 (was 18) | 2.3 | 3.6 | 3.6 | 4.8 |
+| cf1490 | 60.0 | 1.5 | 1.8 | 1.6 | 2.3 |
+| cf0520 | 60.0 | 2.5 | 2.6 | 2.9 | 3.4 |
+| cf0230 | 60.1 | 2.9 | 2.6 | 2.6 (very short: a fight began) | 3.4 |
+
+**All rooms** (`costsum.py cost`, build p9d, before the signs and the last change of the wait): 186 of 187 maps, cf1891 cannot be entered.
+Average of the first 182: 2.2 / 2.2 / 2.3.  All hold 60 (cf0160 once 52.3, then 60.0 twice).  8 ms holds inside every room; the moments over it are doors
+and events that begin.  4 ms on average is missed in about a dozen rooms, by 1.4 ms at most: cf2210 5.4, cf2510 5.0, cf0030 5.0, cf2500 4.5,
+cf2450 4.4, cf0010 4.2 (build p9e, one of standing / turning / running).  The same rooms with the fixed camera: 1.7 to 3.7.  What is left is drawing (the VIF and VU1
+code), not the camera's questions.
+
+**The same to the bit**
+- Every sweep and ray asked of the old and the new code side by side in the game: 186 maps, 3.4 million sweeps, 4.2 million rays, 0 differences.
+- The same presses in out-play9 and in the new code, xsg_freecam_info and HudLook: the camera itself never differs.  One exception, in
+  rooms with open sides: cells of HudLook.reach by up to 4 last places (0.001 mm); the compiler puts reach() into place(), and x87 rounds
+  there by what is around it.
+- out-play9 differs from itself when a room begins one vblank later (her breath): compare only runs with the same `xsg_room_frame`.
+
+**The height that jumped** had two causes:
+- her breath: the highest joint moves by millimetres, and the ball grazes an edge at one time and passes it at the next (`tall`);
+- the signs of save points and shops: with every turn they pushed the camera away, to 5 cm from her head (`Turns`).  They no longer stop it.
+
+| place | before | now |
+|---|---|---|
+| cf0180 (two pitches), cf2110 | 1, 5, 2 | 0, 0, 0 (camscan.py, out-fast2) |
+| cf0370 save point | 135 | 0 |
+| cf0520 shop | 127 | 0 |
+| cf0050, cf0230, cf0520 | 11, 6, 3 | 0, 0, 0 |
+
+A scan of 50 places near walls in 17 rooms found jumps at the two signs only, before they were dealt with.  Backing to a wall: as high and as soon as in
+out-play9 (14 places in 4 rooms).  finalcheck.py (build p9e, before the last change of the wait): 186 rooms, 1855 views each, empty over 2 % 94 -> 96,
+over 15 % 33 -> 34, flicker the same in sum.
+
+**Open: a hitch at some doors.**  When a room is entered `freecam_patch.cpp xsg_patch_build` takes 111 ms in cf1430, 56 in cf1440, 42 in cf2800, 14
+in cf1210: it decodes the room's blocks anew for every piece and every repeat of it.  Everything else about reading a room: 12 to 21 ms.  Cure: decode
+a block once, leave out pieces whose box it does not touch.  Not begun, not my file.
+
+**Changed:** `port/runtime/freecam.c`, `freecam.h`, `freecam_walls.cpp`, two paragraphs in `port/docs/CAMERA.md`; for the player `port/tools/agent/{playthrough,nav,procstat}.py`
+(tests/test_playthrough.py passes).  `src/` untouched, ps2same.py: 0 differ.
+
+**Next:** the long sessions, on out-fast2.  Nothing of them has been played yet.
+
+---
+# Playing the whole game with the owner's settings (out-play8)
+
+## 1. SERIOUS: the third-person camera makes the game run in slow motion (cf0010: a third of its speed)
+
+Not a freeze: everything goes on, but too slowly. Save 22 (cf0010, MC_VOK01), `game.fps_limit = 60`, owner's settings:
+
+| camera | standing |
+|---|---|
+| fixed | 60.0 vblanks a second (also turning and running) |
+| free | **18.3 vblanks a second** (turning and running with it: not measured, the run was cut off) |
+
+Raw output: `.work/p8/pace_22.txt`, `.work/runs/pace_11160/xsg.log` (and a first run that shows the same, `pace_10848`).
+
+It is computing time of the game process, on one thread. A vblank has 16.7 ms; measured uncapped, CPU ms a vblank while she
+stands / runs / turns, `frame_rate = 120` (`.work/p8/cost_a.txt`, `cost_b.txt`):
+
+| save | room | fixed, runs | free, stands / runs / turns |
+|---|---|---|---|
+| 5 | cf1490 MC_GNU09 | 1.4 | 14.3 / **21.5** / **25.3** |
+| 36 | cf0520 MC_ELS02 | 2.3 | **20.6** / **17.2** / **17.8** |
+| 38 | cf0521 MC_ELS02 | 2.5 | **18.6** / 8.8 / 4.2 |
+| 32, 34 | cf0520 MC_ELS02 | 2.1 | 15.8 / 14.5 / 13.9 |
+| 9 | cf1210 MC_KOU01 | 4.0 | 12.0 / 13.1 / 13.0 |
+| 26, 24, 7, 13, 28, 17, 15 | the others | 1.0 to 2.6 | 6.4 to 12.2 |
+
+Bold: more than a vblank has, so slower than it should be. Save 21 (ev2310) is a cutscene, the camera is not on there.
+
+How sure: test games run at idle priority on four logical processors, the owner's does not. The fixed camera keeps 60 under
+the same conditions, so that is not the cause, but his own figure may be somewhat better. Not measured on his game.
+
+### Cause
+
+The wall sweeps of the camera (`port/runtime/freecam_walls.cpp`: `Sweep::Hit` line 113, `Tree` 148). cf0010, CPU ms a vblank
+(`.work/p8/cost_22_prof.txt`):
+
+| | stands | runs | turns |
+|---|---|---|---|
+| camera free, `display.frame_rate = original` | 14.6 | 14.8 | 13.0 |
+| camera free, `display.frame_rate = 120` | 39.0 | 38.5 | 41.3 |
+
+With 120, 85 % of the thread's time is in `Hit`, `Edge` and `sqrtf`. Two things add up:
+
+1. `freecam.c publish` (486, called at 611) fills the table for the pictures in between, 13 x 5 directions, every time the
+   camera runs. Each is a whole `place()` (325): two sweeps, up to four where the room is open. This is the 24 ms between
+   the two rows. The first of the two sweeps, up over her head, is the same for all 65.
+2. Without that the camera still takes most of a vblank here: `measure` (363) looks in up to 4 directions with 45 rays each,
+   `tilt` (434) and `feel` (291) come on top. A ray of `nothing` (308) only asks whether anything is there at all, but looks
+   for the nearest wall over 1000 m.
+
+### What I would do (not begun)
+
+All in `freecam.c` and `freecam_walls.cpp`, with the same results to the bit, which can be checked by playing the same
+presses with both builds and comparing `xsg_freecam_info` and `HudLook.reach`:
+- the sweep over her head once for the whole table;
+- `nothing`: stop at the first thing hit; `Tree`: the nearer box first; a triangle's own box before `Hit`.
+If that is not enough, fill the table a part at a time (that does change what the pictures in between see).
+
+Until then: `display.frame_rate = original` brings cf0010 to about 15 ms, just inside a vblank. Not tried at 60, and the other
+slow rooms not measured that way.
+
+## State of the job
+
+Interrupted three times by restarts of the T3 server; hardly any of the playing is done.
+- Played: save 22 only, 6 minutes of game time (cf0010, cf0239, cf0249, cf0269), 3 battles, 2 of them won when the time was
+  up. No crash, no freeze, no other finding.
+- Not begun: all other saves, a new game, the ending with credits and clear save, the minigames.
+- `playthrough.py --free` now plays with the owner's settings: walks by the third-person camera, turns it now and then, lets pages
+  turn by themselves, writes slow steps to `gaps.jsonl`, checks that the camera is not at her head or looking at nothing.
+  Changed: `port/tools/agent/{playthrough,nav,procstat}.py`. `tests/test_playthrough.py` has NOT been run since.
+- Its finding "it stood still 10.1 s" is misleading: that is this slow motion summed up over 238 vblanks, not one gap. To be
+  corrected.

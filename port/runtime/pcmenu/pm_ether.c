@@ -1,5 +1,5 @@
 /*
- * The native PC menu, game side: Ether.  See pm_ether.h; the rules' sources are in .work/spec/ether.md.
+ * The native PC menu, game side: Ether.  See pm_ether.h; the rules' sources are in port/docs/spec/ether.md.
  *
  * MenuEther() (menu_ether.c) keeps its rules inside its state machine and reads the choices from MenuWork,
  * so what is quoted here by line is ported; the rest calls the game's functions.

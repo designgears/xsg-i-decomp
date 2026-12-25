@@ -1,5 +1,5 @@
 /*
- * What an image of the new renderer looks like close by and far away ([renderer] texture_filter, textures; .work/spec/RENDER2_SURFACE.md):
+ * What an image of the new renderer looks like close by and far away ([renderer] texture_filter, textures; port/docs/spec/RENDER2_SURFACE.md):
  * mipmaps with anisotropic filtering, and the game's textures at four times their size.
  *
  * eg_image.cpp decodes a texture once and gives its texels to Take; a draw asks Get what to bind in place of the plain image.  The better

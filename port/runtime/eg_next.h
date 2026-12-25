@@ -1,5 +1,5 @@
 /*
- * The new renderer's time (.work/spec/RENDER2.md A5): what the game says of a step beside its picture.  eg_next.cpp sends it,
+ * The new renderer's time (port/docs/spec/RENDER2.md A5): what the game says of a step beside its picture.  eg_next.cpp sends it,
  * port/gpu/engine/eg_time.cpp takes it.
  *
  * EG_STEP ends a step: all that came since the last one is its picture.  It is sent when the picture is built, not after the vblank it

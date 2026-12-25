@@ -1,6 +1,6 @@
 /*
  * What glows, by the names the game's artists gave their blocks and textures.  The game itself does not mark lamps and screens
- * (.work/spec/RENDER2_LIGHT.md L1): most are painted evenly and bright, which eg_mesh.cpp sees; this is for the others, and for the
+ * (port/docs/spec/RENDER2_LIGHT.md L1): most are painted evenly and bright, which eg_mesh.cpp sees; this is for the others, and for the
  * ceilings and walls that are painted so as well.
  */
 #include <cctype>

@@ -1,0 +1,74 @@
+# Cutscenes in widescreen: survey, stopped before the end (2026-12-24)
+
+No port file was changed. Sheets in `.work/shots/wideev/` (`gaps_1..3.jpg` worst first, `fx_held_1/2.jpg`, `fx_ghost.jpg`; `draft_*` are raw and have
+false finds in them). Magenta in them is what nothing was drawn on (test build `.work/out-holes`, not for playing); in a real build it is black.
+
+**Repaired since (2026-12-25, build `.work/out-side1`)**: ev2561, the council's hall (ev2010, ev2021, ev2101), ev2300, ev1080: `side_before_after.jpg`. The hall's gap was
+not a missing wall, as said below: its stars are whole, but large triangles at the side are dropped. The rest of the list is as it was.
+
+## How far it got
+
+137 of 181 scenes, a picture every second, at 21:9 (1720x720, half of 3440x1440); 16:9 is worked out from the same pictures, not played.
+
+- **Not looked at (44)**: ev3000 (never started), ev3210 to ev3310 (ev3210, 3220, 3230, 3240, 3250, 3260, 3270, 3281, 3290, 3300, 3310), and everything from ev3311 on.
+- **Only by the gap finder, not by eye**: ev1200, ev2141, ev2400, ev2430, ev2540, ev2630, ev3040, ev3060, ev3062, ev3130, ev3180, ev3190, ev3200. Of these the ones
+  recorded last (ev2630 and on) were not searched for effects or figures either.
+- Runs start from a test jump: the party is not the story's, so somebody may be missing or be there too many.
+
+## 1. The scenery ends: 386 s in 28 scenes, 195 s of it at 16:9 too
+
+Seconds with a gap beside something lit. The full list with frames: `wideev/gaps_final.txt`. My order:
+
+| scene | frames | s at 21:9 | s at 16:9 | what is seen |
+|---|---|---|---|---|
+| ev2561 | 1122-3988, 5290-7072, 7558-8878 | 96 | 56 | the white beach: black corner at the right, up to 30 % of the bands; the last stretch only a hairline at the horizon |
+| ev2010, ev2101, ev2021 | 2010: 5878 to 16758; 2101: 2404 to 11034; 2021: 3584, 4672-5326 | 89 | 15 | the council's round hall: a piece of wall is missing beside the screen |
+| ev3033 | 796, 1914-3458 | 17 | 4 | the park: the night sky ends at the left |
+| ev2450 | 1086-1272, 3992-4550 | 14 | 0 | the mountain: its picture ends |
+| ev2401 | 62-642 | 10 | 10 | the hangar |
+| ev2090 | 5808-6138 | 6 | 6 | the kitchen: nothing behind the open door |
+| ev2020, ev2160, ev3090, ev1430 | 842; 1340, 2010; 694; 3660 | 24 | 9 | short, clear gaps |
+| ev2470, ev2500, ev2520 | inside the Gnosis | 90 | 75 | large areas, but dark against dark: much less to be seen than the numbers say |
+| ev2390 and 12 more | | 40 | 20 | 1 to 4 s each, or small, or dark (ev2390 11 s, ev2120 10 s) |
+
+## 2. Effects that stop where 4:3 ends (looked at again with out-held5: all still there)
+
+- **Double images** (`fx_ghost.jpg`): ev2043 (1460), ev2060 (2532), ev2402 (828) and by its look ev2370 (1660). What should be out of focus in the foreground is there
+  twice, shifted, also INSIDE the 4:3 picture and at 16:9. With `renderer.native = 0` the first three are clean. So it is a fault of the HD renderer,
+  more visible than most gaps.
+- **Fades that cover only the middle**: first picture of ev1140, ev2042 and ev2402 (that one not looked at again), last one of ev2041 and ev3140: bright bands beside a dark middle,
+  seen in one picture each, so at most about a second.
+- **The red alarm light** of ev2042 (1006 on, about 19 s): stops just outside 16:9, so it is a 21:9 matter.
+- **The see-through figure** of ev2020 / ev2021 and the engine's glow behind it, and a tint in ev2131 (11984): cut off at the 4:3 edge.
+- ev2561 and ev2420 (1652) show memories as a 4:3 picture in the middle of the scene. That is meant so.
+
+## 3. Figures
+
+In 161 shots somebody is drawn outside 4:3 who is not in it during that shot. On the sheets nearly all of them simply belong there. Switched on or off in plain sight:
+
+- ev2300: chaos goes at 208, the captain appears at 296, Tony goes at 476 (16:9 too).
+- ev1080: a soldier appears at 388, at the right edge.
+- ev2500 at 568: four tiny figures in the dark, hardly to be seen.
+
+Sampled every 10 or 20 vblanks: shorter flickers are not found.
+
+## What could cure it
+
+| kind | cure | work |
+|---|---|---|
+| scenery ends | extend it from its own edge, as with the domes; about nine places, and the council hall alone cures three scenes | the two rooms cf2110 / cf3150 took me 10 to 15 minutes each with a free test slot; so 1.5 to 2 hours for all, half an hour for the first two rows |
+| figures | hide them until the camera has cut: a short list of scene, figure, frame | small, two scenes |
+| effects | in `port/gpu/native_fx.*`, which I was to stay out of; the cause of the double images is not known to me | no estimate |
+| narrower picture for a shot | cures anything, but the width would change at a cut; nothing there does that for one shot today | no estimate; only for what is left over |
+
+I would do: the double images first, then ev2561 and the council hall, then ev2300. Leave the rest.
+
+## The nine rooms with an empty view
+
+She was put on the spot, and the mouse turned the camera both ways as far as it goes. Pictures: `.work/shots/rooms/nine/nine_1.jpg`, `nine_2.jpg`
+(left: as near as it gets, right: the emptiest on the way).
+
+- **Yes: cf2150** (to within 4 degrees, two thirds of the picture empty).
+- **No: cf0660, cf1060, cf1830, cf2090, cf2450, cf3020, cf3100, cf3110**: the camera stops 89 to 142 degrees before it.
+- cf0660 and cf3020 are still up to 42 and 64 % empty in directions it does allow.
+- Not checked: whether she can walk to these spots at all.

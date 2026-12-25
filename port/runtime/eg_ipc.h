@@ -1,5 +1,5 @@
 /*
- * What the game tells the new renderer ([renderer] engine = new; .work/spec/RENDER2.md A2), in the ring of gpu_ipc.h:
+ * What the game tells the new renderer ([renderer] engine = new; port/docs/spec/RENDER2.md A2), in the ring of gpu_ipc.h:
  * GPU_MSG_EG, a = EG_*, b = the asset's id.  In the order of the stream, between the GIF messages: the GS registers a part is
  * drawn with are those that the GIF data before it has set.
  *

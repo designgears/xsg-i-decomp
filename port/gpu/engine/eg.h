@@ -1,4 +1,4 @@
-/* The new renderer ([renderer] engine = new; .work/spec/RENDER2.md): what xsg_gpu.cpp calls. */
+/* The new renderer ([renderer] engine = new; port/docs/spec/RENDER2.md): what xsg_gpu.cpp calls. */
 #ifndef XSG_EG_H
 #define XSG_EG_H
 

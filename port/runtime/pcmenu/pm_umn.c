@@ -1,5 +1,5 @@
 /*
- * The native PC menu, game side: the U.M.N.  See pm_umn.h; the rules' sources are in .work/spec/umn.md.
+ * The native PC menu, game side: the U.M.N.  See pm_umn.h; the rules' sources are in port/docs/spec/umn.md.
  *
  * The PS2 page is in overlay 2, and the menu runs with overlay 1.  Nothing is switched here: on the host the
  * code and data of both are always linked, and "active" only decides what func_00A..... addresses mean and whose

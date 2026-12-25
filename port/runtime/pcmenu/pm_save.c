@@ -1,4 +1,4 @@
-/* The native PC menu, game side: saves.  See pm_save.h; the rules are in .work/spec/save.md. */
+/* The native PC menu, game side: saves.  See pm_save.h; the rules are in port/docs/spec/save.md. */
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

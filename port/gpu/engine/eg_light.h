@@ -1,5 +1,5 @@
 /*
- * The light the enhanced picture has and the game has not (.work/spec/RENDER2_LIGHT.md): shadows of what moves (eg_light.cpp),
+ * The light the enhanced picture has and the game has not (port/docs/spec/RENDER2_LIGHT.md): shadows of what moves (eg_light.cpp),
  * occlusion (eg_light_ao.cpp).
  */
 #ifndef XSG_EG_LIGHT_H

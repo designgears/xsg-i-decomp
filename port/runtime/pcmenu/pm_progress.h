@@ -2,7 +2,7 @@
  * The native PC menu: the Progress page, what of the game has been found and done.  The PS2 has nothing like it.
  *
  * Everything is counted from the save's own flags and the disc's own tables.  Which find lies in which room, and when the
- * story lets the party in, comes from the scene scripts (pm_progress_table.h; .work/spec/progress.md says how and what was
+ * story lets the party in, comes from the scene scripts (pm_progress_table.h; port/docs/spec/progress.md says how and what was
  * left out).  That a room can be entered does not say that no door in it is locked.
  *
  * Names are always filled in: the UI hides those of places and things the player has not seen (PmProgressArea.seen,

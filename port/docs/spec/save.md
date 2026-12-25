@@ -1,0 +1,159 @@
+# Saves (PM_PAGE_SAVE)
+
+Files: `port/runtime/pcmenu/pm_save.h` (file format, snapshot, ops, functions for the lead), `pm_save.c`,
+`port/tools/agent/tests/test_pm_save.py`.
+
+**State of checking.** Run in the real game on Windows, headless (`.work/tools/save2.py` to `save11.py`, helpers in
+`save_lib.py`); the results are in the report of 2026-12-24. Compared before and after a load: scene, position, direction, money,
+all story flags, the party's records and order, items and equipment. Not run: Linux, a real disk that is slow or full, and the
+system's file dialogs and "Open folder", which a headless run cannot open.
+
+## 1. What a PS2 save is
+
+0x163B0 bytes = `SaveData` (file.c:66-172, 563-607; game.c:677-826). Offsets used:
+
+| offset | what |
+|---|---|
+| 0x00 / 0x08 | version, must be 3 / checksum: sum of `byte * index + 0x7CA`, its own 8 bytes as 0 (file.c:149) |
+| 0x10 / 0x14 | times saved / times saved on map 10 (ending) |
+| 0x60 / 0x68 | clock when saved / play time (a date: day 1 = 0 days; capped at 99:59:59, party.c:690) |
+| 0x74, 0x10000 bytes | all story flags (xgl_flags.c) |
+| 0x10078 | party state: friends, attack slots, leader, techs, skills |
+| 0x10200 / 0x10230 / 0x10240 | scene id / player position / rotation |
+| 0x10250 / 0x10252 | map number / part 1..3 (scenario from 0, 101, 301) |
+| 0x10254, 0x1025C, 0x10304 | menu data, U.M.N. work, mail |
+| 0x10404 | 33 x 0x180 character records (`orgData`), then 16 x 0xA8 (`plChaData`), the five item boxes, money at 0x15088 |
+| 0x15390, 0x1000 bytes | the picture, a 128 x 112 JPEG |
+| 0x16390.. | return point of a U.M.N. / EVS visit (scene, position) |
+
+Saving (file.c:563): `GameStateSave()` first copied the player's position to `GameLoopState+0x200` (game.c:2475), then
+`FileSaveDataPush` = `GamePushSaveDataUser` + picture + map + part + count + play time + clock + checksum.
+
+Loading (file.c:3281, title.c:665-672, game.c:2668-2694): SaveData is replaced; `FileVersionCheck` is **empty** in the
+US version (file.c:109), so there is no upgrade step; `Title()` sets `kindDetail` (GameLoopState+0x0E) to 1; `Game()`
+then runs `GamePopSaveDataUser`, enters the scene like any scene change and puts the player at the saved position.
+U.M.N. data needs nothing extra, it lives in SaveData.
+
+List rules kept: version other than 3 or bad checksum = "Corrupt data" (file.c:213); clear data (map 10) can be listed
+and written over but not loaded (file.c:2882).
+
+Fixed on the way: the PS2 counted the time on the load screen as play time (the clock starts in `TitleGameInit`); a load
+now restarts it (`PartyTimePauseEnd`).
+
+## 2. When can a save be made?
+
+A save holds **scene, position, rotation, flags, party, items**. It does not hold: which door the room was entered by, the
+camera, script variables, enemies, broken objects, moving lifts, open windows, running events, battle or minigame state.
+On load the room is set up from scratch from the flags.
+
+**So any quiet moment of free walking can be saved and loaded.** Reasons, with confidence:
+
+- *Everything that outlives a room change is in SaveData (about 95 %).* Walking through any door discards the script
+  VM, actors, map objects and camera (`jump_sub`, runtime.c:346: `InitCfSystem`, `SCRIPT_reset`, `GameResourceLoad`),
+  and a load goes through the same function. In all 386 field scripts: `setEventTimer` and `getRegister` are never used,
+  so there is no hidden timer or register to lose.
+- *Loading at the door the room was entered by is the same as walking out and in again (about 95 %).* The entrance number
+  (GameLoopState+0x52) is what `getEntrance()` returns; 385 scripts read it, all in `init`, nearly all only to place the
+  player.
+- *Loading at the exact position works almost everywhere (about 85-90 %).* That is what the PS2 does, but only at save
+  points, where the rooms were tested. The PS2 loads with entrance 0. Known risks:
+  - **Lifts**: 31 scenes have one (`initElevator`), back at its starting height after a load. One could be left where it
+    does not reach. Such saves default to the entrance.
+  - Rooms that differ by entrance (ST1450, ST2500, ST2510, ST2790, ST2870 and their ..9 twins). ST2790 with entrance 5
+    clears flag 8050, which moves a platform: hence an exact load must **not** restore the entrance number.
+  - Destroyed objects and shutters return; the player could stand in one. Nothing detects this: offer "Load at the room's
+    entrance" on every entry with `can_entrance`.
+
+`pm_save_safe()` refuses, in this order: title; battle (kind 5, or one pending at +0x1C); event (kind not 2, event flag,
+scene not cfNNNN); menu / minigame flag 0x04000000; the drill rooms cf0140 and cf0160; maps 0..10; room loading or
+leaving (0x90000000, `jthreadResetFunc`, CD busy, first 10 frames); what keeps the camp menu shut (game.c:2218: flags
+0x238000, 0x100000, talk lock, scene-change timer, window open, status), plus talk flags 0x3000; ladder or being caught
+(`enepc+0x3830`); a position that is no number or below the world. A disc swap cannot occur: the US disc is dual-layer and
+`GameDiskChange` returns at once (game_disk_change.c:114). Not sure: whether 0x1000 / 0x2000 ever stay set in quiet play;
+if so, autosaves would be refused too often, never made wrongly.
+
+What each kind does: **manual** at a save point = the PS2's, exact. Story-break and ending saves (game_over.c:217, :391)
+keep the position fields alone, as the PS2 does: they resume in an event. **Autosave** resumes at the entrance.
+**Quicksave** resumes at the exact position, in a lift room at the entrance; both can be loaded either way.
+
+Manual saves can be made from the menu wherever a quicksave can (`[game] save_anywhere = 1`, the default); 0 limits
+them to save points, as on the PS2.
+
+## 3. Files
+
+Layout, names and header: top of `pm_save.h`. The header and image have CRC-32s; the image keeps its own checksum.
+
+- Writing: `X.tmp`, flushed to the disk, old file renamed to `X.bak`, `X.tmp` renamed to `X`. If the game dies between the
+  two renames only the `.bak` exists: it is listed, marked, and used.
+- Damaged: reported in the list and the log, its `.bak` is shown and loaded, the file is not touched. Written over, it is
+  kept as `X.damaged` and does not replace the good `.bak`.
+- Autosaves (`auto-1..N`) have no `.bak`: the others are the backups. A rename leaves the `.bak` alone.
+- Deleting moves to `deleted/`. Nothing in this code erases a save; only its own `.tmp` files are removed.
+- A save is made in two steps. The game's thread copies its state (`image_make`); a thread of its own (`write_job`) makes the
+  PS2 picture and the checksums, writes the file, flushes it and renames it. An autosave or a quicksave does not wait: the game
+  runs on, and `pm_save_ended` tells the field loop when the file is on the disk (that is when "Quicksaved." shows). A save
+  from a menu waits, the game stands still there anyway. One save at a time; `job_end` is the only place where the writer's
+  result enters the list, and everything else that touches the folder calls it first.
+- The picture of a field save comes later too: xsg-gpu copies it on the GPU and hands it over at a vsync that finds it done
+  (`GPU_THUMB_LATER`, `GpuPic` at the end of the menu's shared block); the writer waits for it, up to a second.
+- The list reads each file's header and save image, not its picture; the UI reads the pictures it shows (`art.cpp`
+  `SavePicture`, a worker thread, let go three seconds after they were last on the screen).
+- `scan()` reads only files whose time or size changed; `publish` does no file access.
+
+## 4. Import and export
+
+- First `pm_save_open()` of a run: everything in the port's card folder (`game.memcard_dir`, else `mc0`) not imported
+  before. `imported.txt` remembers each by checksum, so a deleted import stays deleted, and new files there are found.
+- `PM_SAVE_IMPORT`: card images with or without ECC, `.psu`, a PCSX2 folder card, a bare save file, a `.xsgsave`, or a
+  folder of them; with no path, `mc0` and `<save dir>/import`. Originals are only read. Only US saves (`BASLUS-20469`).
+- Times from PS2 cards are converted from Japanese time (the console's clock runs on it). `mc0` has local time.
+- Pictures of imported saves are decoded once by the game's `xglJpegDecode` and stored as RGB: the UI only sees RGB.
+- `PM_SAVE_EXPORT` writes a `.psu` with the game's own icon files. A save made in the field has a map the PS2 list does not
+  know: the PS2 shows its first name, "Woglinde Lab", but loads it.
+
+## 5. What was left out
+
+Slots 1-99, device choice, format, free space, the progress gauge, "file" numbers (kept only for imports), the camera.
+Save count is raised only by manual saves. `xglMcSetMapName` (icon title) is not called.
+
+## 6. PS2 screens and prompts to remove
+
+| where | what | instead |
+|---|---|---|
+| logo.c:317 `hdd_check()`, :319 `mc_check()` | boot checks: hard disk, card, space, "continue without saving?" (logo.c:86-302) | drop both; :321 and `Logo()` stay |
+| title.c:393-402 | asks both cards and the HDD, waits for them | drop |
+| title.c:403-416 | cursor on Continue if a save exists | `newest_id != 0` |
+| title.c:417-437, :511, :520, :673-678 | HDD install / uninstall row, `TitleHddInstall` (all of title_hdd_install.c) | `hdd = -1` |
+| title.c:667 `MenuFileMain(1)` | load screen | the native one, section 7 |
+| game.c:2476 `MenuFileMain(0)` | save point | native; keep `GameStateSave()` at :2475 |
+| game_over.c:210-237, :217 | "Save?" / "Quit?" after the ending | native prompt, context BREAK |
+| game_over.c:384-400, :391 | "Save?" at a story break (`Intermission`: ev1410, ev2000, ev2310, ev3000) | the same |
+| file.c:2454-3509 | device choice, format, errors, cancel questions, insert card | gone with `MenuFileMain` |
+| res_get_path.c:1409 `GameDiskChange` (scenes ev2000, ev2310 name discs 2, 3) | "insert disc N" | already returns at once |
+| menu_system.c:748, :802; party.c:82; game.c:825 | Game Options' HDD row, HDD activation | `xglHddMount()` reports none; hide the row |
+| rooms.c:204 | test room `save` calls `MenuFileMain(0)` | native |
+
+After `MenuFileMain` the PS2 reloaded fonts, window art and the player (file.c:3755-3761) because its buffers at 0x01000000
+had overwritten them. The native page uses its own memory: none of that is needed.
+
+## 7. How it is wired
+
+| where | what |
+|---|---|
+| `file.c` MenuFileMain | `xsg_pm_file(mode)`: 0 a save point or an EVS terminal, 1 the title, 2 a story break or the ending, 3 the end of a lost game |
+| `title.c` Title | the cursor starts on Continue when there is a save that can be loaded; without one the row is "Import a save" and opens the same screen; a load asked for during the game starts at once |
+| `game.c` Game | `xsg_pm_field_tick`, every turn of the field loop: the room's entrance, autosaves, F5 / F9, "Quicksaved." |
+| `kernel.c` xsg_vblank | `xsg_pm_vblank`: F5 / F9 where that loop does not turn (a battle, a movie, a room change, the title) |
+| `gpu_client.cpp` CheckChild | `pm_save_finish`: a save being written is finished before the process ends |
+| `port/gpu/pcui/page_save.cpp` | the page; `SaveDrop` for files dropped on the window |
+
+**Loading during the game** goes through the game's own soft reset (`xsg_pm_ask_title`, `pm_system.c`): the field, events, movies
+and battles each know that chord, so F9 works in all of them. The save waits in `g_pending`, `Title()` starts it without
+drawing. Mini-games do not know the chord: there F9 is refused. A load that is not reached within 40 seconds is dropped.
+
+**An exact load** puts back the direction too. The PS2 saves it but only restores the position; the player looked the way
+the room's script sets for entrance 0.
+
+**"Current game"** in the list is the save that was loaded, or written by hand, last (`last_id`).
+
+Sounds 0x19 (saved) and 0x1A (loaded) are played here, as on the PS2; the UI should not add its own for these ops.

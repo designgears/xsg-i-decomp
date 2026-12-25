@@ -1,5 +1,5 @@
 /*
- * The time of the new renderer (.work/spec/RENDER2.md A5): the game's steps as they come (port/runtime/eg_next.h), and what there is
+ * The time of the new renderer (port/docs/spec/RENDER2.md A5): the game's steps as they come (port/runtime/eg_next.h), and what there is
  * to be drawn at a moment.
  *
  * A step is the world as it is at the time its pad was read.  What is drawn for a moment lies between two of them: every part goes its

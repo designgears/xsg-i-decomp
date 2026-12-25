@@ -1,7 +1,7 @@
 """The Ether page of the native menu (port/runtime/pcmenu/pm_ether.c): every op, tried, done and refused.
 
 The room's own party is used; learned Ethers, slots, Wt, EP, HP and E.Pts are poked to known values and put
-back at the end.  The rules: .work/spec/ether.md.
+back at the end.  The rules: port/docs/spec/ether.md.
 """
 import os
 import re

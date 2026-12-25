@@ -1,6 +1,6 @@
 /*
  * The native PC menu: shops (PS2: src/main/menu_shop.c).  See pm.h; the rules, with their sources and
- * what each of the 20 shops sells, are in .work/spec/shop.md.
+ * what each of the 20 shops sells, are in port/docs/spec/shop.md.
  *
  * A shop is a screen of its own (PM_SCREEN_SHOP): Buy, Sell and, where the shop stocks A.G.W.S. frames,
  * a tuning counter (new frame, new generator, FHP restoration).  Prices drop by up to 50% per kind of

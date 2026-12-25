@@ -200,6 +200,11 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
 | `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
 | `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution, native renderer). |
+| `[renderer] engine` | `classic` | classic, new | live | – | classic: the native renderer over the PS2 graphics emulation. new: the new engine, a preview (ENGINE.md). |
+| `[renderer] resolution` | `exact` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
+| `[renderer] antialiasing` | `1` | 0, 1 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less. |
+| `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
+| `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
 | `[renderer] light_quality` | `full` | small, full | live | – | New renderer: how finely `ao` is worked out. small: for graphics cards that are short of time. |
 | `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off. |
@@ -221,6 +226,8 @@ environment variable the setting took over; it is no longer read.
 | `[game] camera_follow` | `1` | 0, 1 | live | – | The third-person camera comes round behind the leader while she runs and nobody turns it. |
 | `[game] camera_invert` | `0` | 0, 1 | live | – | The third-person camera looks up when the stick or the mouse goes down. |
 | `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
+| `[game] progress_hints` | `0` | 0, 1 | live | – | On coming into an area, says when something is still to be found there. |
+| `[game] progress_show_all` | `0` | 0, 1 | live | – | The Progress page also names what the party has not seen yet (switched on the page). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |

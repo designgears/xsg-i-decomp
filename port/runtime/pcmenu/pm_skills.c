@@ -1,4 +1,4 @@
-/* The native PC menu, game side: Skills (src/main/menu_skill.c).  Rules: .work/spec/skills.md. */
+/* The native PC menu, game side: Skills (src/main/menu_skill.c).  Rules: port/docs/spec/skills.md. */
 #include "pm_skills.h"
 
 #include "pm_common.h"

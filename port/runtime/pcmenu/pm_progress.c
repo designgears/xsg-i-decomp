@@ -1,4 +1,4 @@
-/* The native PC menu, game side: the Progress page.  See pm_progress.h; .work/spec/progress.md has the evidence. */
+/* The native PC menu, game side: the Progress page.  See pm_progress.h; port/docs/spec/progress.md has the evidence. */
 #include "pm_progress.h"
 
 #include <stdlib.h>

@@ -1,7 +1,7 @@
 """The A.G.W.S. page of the native menu (port/runtime/pcmenu/pm_agws.c): every op, previewed, done and refused.
 
 Which units are owned, their equipment, the pilots and the stock are poked to known values and put back at the
-end.  The rules: .work/spec/agws.md.  The numbers in the comments are batdat.bin's.
+end.  The rules: port/docs/spec/agws.md.  The numbers in the comments are batdat.bin's.
 """
 import os
 import re

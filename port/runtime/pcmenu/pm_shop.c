@@ -1,4 +1,4 @@
-/* The native PC menu, game side: shops (src/main/menu_shop.c).  Rules: .work/spec/shop.md. */
+/* The native PC menu, game side: shops (src/main/menu_shop.c).  Rules: port/docs/spec/shop.md. */
 #include "pm_shop.h"
 
 #include "pm_common.h"

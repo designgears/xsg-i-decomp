@@ -12,7 +12,7 @@
  *   imported.txt              the PS2 saves already imported (so a deleted one does not come back)
  *
  * A file is a PmSaveFile header, the game's complete save image exactly as the PS2 writes it
- * (0x163B0 bytes, its own checksum included) and a picture.  .work/spec/save.md has the rules.
+ * (0x163B0 bytes, its own checksum included) and a picture.  port/docs/spec/save.md has the rules.
  */
 #ifndef XSG_PM_SAVE_H
 #define XSG_PM_SAVE_H

@@ -1,7 +1,7 @@
 """The U.M.N. page of the native menu (port/runtime/pcmenu/pm_umn.c): every op, done and refused.
 
 The save's mail box, plug-ins, story flags and money are poked to known values and put back at the end.
-Mail numbers, costs and rewards are the disc's; the rules: .work/spec/umn.md.
+Mail numbers, costs and rewards are the disc's; the rules: port/docs/spec/umn.md.
 """
 import os
 import re

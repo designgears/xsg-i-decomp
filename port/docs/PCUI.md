@@ -72,6 +72,13 @@ small network (`port/assets/sr`, Real-ESRGAN's animevideov3, BSD-3-Clause; `sr.c
 `%LOCALAPPDATA%\xsg\cache` (Linux: `~/.cache/xsg`), so it does this once per PC. Until a picture is ready its place shows an icon. No
 picture of the game's is in the repository or in a package.
 
+## Progress (`page_progress.cpp`, `pm_progress.*`)
+
+What was found and what is left, from the flags the game keeps itself: items by place, Segment Addresses with their decoders, prizes of the drill and the casino, cards, Gnosis,
+keywords, Ether, techs, A.G.W.S., the story. "Within reach" is what lies in a room that can be entered at this point of the story; "lost for good" what no longer can. Places and things
+not seen yet are "?" and a count, until "Show everything". `pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
+total was found, is in `spec/progress.md`; skills, mails and records are left out because their totals could not be proven.
+
 ## The Theater
 
 The title's "Theater" (`pcui/page_theater.cpp`, `runtime/pcmenu/pm_theater.c`) plays the story's 181 scenes and films

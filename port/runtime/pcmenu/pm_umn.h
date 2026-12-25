@@ -1,6 +1,6 @@
 /*
  * The native PC menu: the U.M.N. (PS2: src/ov02/, tsk_umn_mail_pas.c, umn_guno_data_base_get.c, tya_uml.c,
- * tsk_umn_simulation_pas.c, tsk_umn_plugin_pas.c).  The rules, with their sources, are in .work/spec/umn.md.
+ * tsk_umn_simulation_pas.c, tsk_umn_plugin_pas.c).  The rules, with their sources, are in port/docs/spec/umn.md.
  *
  * Mail, the database (Gnosis and keywords), the Environmental Simulator (EVS: go back to an earlier area)
  * and the list of plug-ins.  Mail and keyword texts are read from the disc one at a time, by an op, into
@@ -213,7 +213,7 @@ typedef struct {
  * PM_UMN_KEYWORD: read about a keyword.  arg0: its id.
  *   Denied: not found yet; no Database Plug-in; a mail is open that cannot be left; the disc.  Bad: no such id.
  * PM_UMN_SIMULATE: go to an area.  arg0: its index in area[].  Sets the game's UmnSimulationNo: the core loop must
- *   leave the menu now (.work/spec/umn.md, "Leaving the menu").  val[0]: the number.
+ *   leave the menu now (port/docs/spec/umn.md, "Leaving the menu").  val[0]: the number.
  *   Denied: not at an E.V.S. point; no EVS plug-in; a mail is open that cannot be left.  Bad: no such area.
  * PM_UMN_TALK_END: the talk has been shown; empties PmUmn.talk.  Never denied.
  * PM_UMN_PEEK: the text of a mail that has been read before, into doc, for looking through the box.  arg0: its id.

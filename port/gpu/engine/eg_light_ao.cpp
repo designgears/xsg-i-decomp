@@ -1,5 +1,5 @@
 /*
- * Occlusion: corners, furniture and feet, out of the depth and the normals of the picture (.work/spec/RENDER2_LIGHT.md L4).  It takes only
+ * Occlusion: corners, furniture and feet, out of the depth and the normals of the picture (port/docs/spec/RENDER2_LIGHT.md L4).  It takes only
  * from the part of the light that comes from all around (Sides::share), and remembers nothing from one picture to the next.
  */
 #include <algorithm>

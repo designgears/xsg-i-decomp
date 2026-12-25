@@ -1,7 +1,7 @@
 /*
  * The native PC menu: Characters (PM_PAGE_CHARS), which was two entries of the PS2 menu,
  * "Characters" (MenuCharactor(0): status, equipment, T.Pts) and "Battle Formation" (MenuCharactor(1)).
- * Rules: .work/spec/chars.md.
+ * Rules: port/docs/spec/chars.md.
  *
  * Characters are named by the game's member id (char_name_6): 1 chaos, 2 KOS-MOS, 3 Shion, 5 Ziggy,
  * 6 MOMO, 7 Jr.  8 to 12 are guests (10 Virgil, 11 Mary, 12 a soldier): only ever in a battle slot, by the story.

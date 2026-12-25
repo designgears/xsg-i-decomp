@@ -1,5 +1,5 @@
 /* The native PC menu, game side: Game Options (src/main/menu_system.c) and the top menu's data
-   (src/main/menu_top_command_check.c).  Rules: .work/spec/options.md. */
+   (src/main/menu_top_command_check.c).  Rules: port/docs/spec/options.md. */
 #include "pm_options.h"
 
 #include "pm_common.h"

@@ -1,4 +1,4 @@
-/* The native PC menu, game side: A.G.W.S. (src/main/menu_agws_para_set.c).  Rules: .work/spec/agws.md. */
+/* The native PC menu, game side: A.G.W.S. (src/main/menu_agws_para_set.c).  Rules: port/docs/spec/agws.md. */
 #include "pm_agws.h"
 
 #include "pm_common.h"

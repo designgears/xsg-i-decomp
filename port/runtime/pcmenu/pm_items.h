@@ -1,6 +1,6 @@
 /*
  * The native PC menu: the Items page (src/main/menu_item.c), and the inventory every other page reads.
- * pm.h is the contract; the rules, with their sources, are in .work/spec/items.md.
+ * pm.h is the contract; the rules, with their sources, are in port/docs/spec/items.md.
  */
 #ifndef XSG_PM_ITEMS_H
 #define XSG_PM_ITEMS_H
@@ -150,7 +150,7 @@ typedef struct {
  * PM_ITEMS_USE_KEY: what the PS2 page did for a key item on the confirm button.  arg0: the packed key item.
  *   The Segment File: val[0] = PM_KEY_SEGMENT, nothing changes: show segment[].
  *   A passport: val[0] = PM_KEY_MINIGAME, val[1] = the mini-game (12 battle, 13 card, 14 casino, 15 drill), and the
- *   game's mini_game_no is set: the core loop must leave the menu now (.work/spec/items.md, "Leaving the menu").
+ *   game's mini_game_no is set: the core loop must leave the menu now (port/docs/spec/items.md, "Leaving the menu").
  *   Denied: not owned; a passport away from an E.V.S. point; every other key item.
  * PM_ITEMS_SET_SORT: keep a tab's order in the save.  arg0: PM_TAB_*, arg1: PM_SORT_*.
  * PM_ITEMS_HEAL: the party's HP back up with the HP items there are; not in the PS2 game, but nothing a player could not
