@@ -224,9 +224,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   3440 x 1440, the card under 0.7 ms a picture), loading a large effect. The camp menu's first snapshot with 544 items is 4 to 6 ms, most of it the game's own
   checks per item (who may equip it). Entering cf1210 the picture waited 2.5 and 7.5 ms for the 256 x 256 star sky (20 to 23 ms to make on its thread,
   with a second game running).
-- Longest pictures, waits, doing nothing on other cards (`ENGINE.md`, Measured, 2026-12-25): not run were a fight on the Raphael, a second Ether of a
-  kind, a film's second visit, Load to walking from a save and a real door with its fades (the rooms were changed by the debug jump); the CD thread's
-  files in one turn and the background's 15 ticks were not run on Windows. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
+- Longest pictures, waits, doing nothing on other cards (`ENGINE.md`, Measured, 2026-12-25): not run were the same Ether cast twice (the second
+  cast was another one: KOS-MOS has no Medica), a fight won (the route's at cf0820 is lost), a fight on the RTX 5090 without the sampler, a film's
+  second visit; nothing of it on Windows. On the Raphael a fight's own pictures take over 20 ms at 200 to 240 vsyncs in 600, up to 119 ms (the card's
+  work, not looked into). A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad

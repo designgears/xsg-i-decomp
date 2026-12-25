@@ -474,11 +474,20 @@ from 1428 to 694 in the field and 2335 to 571 in the menu, the card's memory fro
 to 153 MB; the field and ev1140 came out the same to the pixel, and nothing hung. On lavapipe (resolution 50) the allocations at boot went from 675 to
 71 and the field looks right.
 
-The longest pictures a player sees (`gaps.py`, `gapreport.py`: the frame rate's log and both processes' threads sampled every 2 ms; through two rooms and
-back, the menu twice, ev1140, a fight with an Ether): on the RTX 5090 200 to 215 ms at a room change, 150 at the menu's opening, 116 at the film's start;
-on the Raphael 67 to 83 ms. In all of them the game was in its own step and the renderer waited for it. A room's files are read in the vblank of
-its change, all of them, so there is no wait for a drive there. Of the renderer's: once, on the Raphael at ev1140's start (68 ms), the frame rate's thread
-waited on Granite's device lock while the main thread waited for the card.
+The longest pictures a player sees (`gaps.py`: the frame rate's log at 60, through two rooms and back, the menu twice and ev1140, 2026-12-25): 33 to 34 ms
+on the RTX 5090 and on the Raphael, at each room change, the menu's way back and the film's camera cuts. A cut has nothing between its two steps, so
+the new one stays for its whole step (the cut branch of `Time::At`; such a picture is the same as the one before and is not presented again). The
+menu's opening has none. The 100 to 215 ms measured before were the sampler's own: `hitchspy.so` sends a signal to every thread every 2 ms, and
+`nanosleep` comes back early from each (Linux never restarts it), so it changes the pacing it measures. It is for where the time goes, not for how
+long a picture stays. In a fight on the Raphael, the gaps are 36 to 67 ms: steps came 4 to 7 vblanks after their pad, and over 20 ms went by on 200 to
+244 of 600 vsyncs (its main thread drawing each step; the game was not held: no full-ring stalls then). The Game Over screen comes 30 a second ("no
+camera": nothing to be drawn between).
+
+Waits for the disc (`loaddoor.py`, the Raphael and the RTX 5090, a log of each file asked for): from F9 to walking 54 vblanks, of which 6 to the room
+change; then the check's own wait for a room 20 frames old. The 44 files are read in the vblank of the change, each in one go. From placing her by a
+door of cf2120 to cf2110: 66 vblanks, her walk into it and its fade; its 89 files in one vblank, and walking at once. Nothing waits for a drive there;
+what is left is the game's fades and scripts, timed by vblanks. The area map then reads the place's rooms one a step (14 in cf2120's), which nothing
+waits for (`areamap.c`).
 
 Waiting: from starting the program to the game's first vblank 0.6 s on the RTX 5090 and 0.8 on the Raphael; what follows up to the title is the game's
 logos and its film, in real time (START skips them). The game's CD thread took one queued file per step of the game (two vblanks),
