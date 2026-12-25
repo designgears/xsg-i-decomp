@@ -29,6 +29,8 @@ bool Event(const SDL_Event& e);
 #endif
 /* Once per vsync (counted from the start), before the event pump: runs [debug] input_test. */
 void BeginFrame(uint32_t frame);
+/* The test link's "input=SPEC" (pcui.cpp PreviewPress): entries as [debug] input_test's, FRAME counted from the next vsync. */
+void TestInput(const char* spec);
 /* After the event pump: publishes the DS2 state to the shared block. */
 void Publish();
 /* SDL_PollEvent loop for runs without a window (test hook only). */

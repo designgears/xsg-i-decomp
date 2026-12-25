@@ -278,12 +278,15 @@ void Rumble() {
    button name: south, east, dpup...), axis (leftx, lefty, rightx, righty,
    lefttrigger, righttrigger; VALUE -32768..32767), move (NAME = X/Y, window
    pixels: the pointer goes there), click (the same, and the left button is held
-   for HOLD vblanks there). */
-struct TestEv { uint32_t frame, hold; int kind; int code; int value; float x, y; };
+   for HOLD vblanks there), drag / rdrag (from NAME = X/Y with the left / right
+   button held, VALUE = DX/DY pixels moved evenly over HOLD vblanks), wheel
+   (at NAME = X/Y, VALUE notches, HOLD 0). */
+struct TestEv { uint32_t frame, hold; int kind; int code; int value; float x, y, dx, dy; };
 std::vector<TestEv> g_test;
 constexpr SDL_JoystickID kTestPad = 0x7e570000;
+uint32_t g_vsync;               /* BeginFrame's: the test link's entries count from it */
 
-void ParseTest(const char* s) {
+void ParseTest(const char* s, uint32_t base = 0) {
     std::string all = s;
     size_t i = 0;
     while (i < all.size()) {
@@ -301,7 +304,7 @@ void ParseTest(const char* s) {
         TestEv t = {};
         bool ok = f.size() >= 4;
         if (ok) {
-            t.frame = uint32_t(std::strtoul(f[0].c_str(), nullptr, 0));
+            t.frame = base + uint32_t(std::strtoul(f[0].c_str(), nullptr, 0));
             t.hold = uint32_t(std::strtoul(f.back().c_str(), nullptr, 0));
             std::string kind = Upper(f[1]);
             if (kind == "KEY") {
@@ -320,6 +323,12 @@ void ParseTest(const char* s) {
             } else if (kind == "MOVE" || kind == "CLICK") {
                 t.kind = kind == "MOVE" ? 3 : 4;
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
+            } else if ((kind == "DRAG" || kind == "RDRAG") && f.size() >= 5) {
+                t.kind = 5, t.code = kind == "DRAG" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+                ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2 && std::sscanf(f[3].c_str(), "%f/%f", &t.dx, &t.dy) == 2 && t.hold > 0;
+            } else if (kind == "WHEEL" && f.size() >= 5) {
+                t.kind = 6, t.value = std::atoi(f[3].c_str());
+                ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
             } else ok = false;
         }
         if (!ok) { Log("XSG_GPU_INPUT_TEST: bad entry \"%s\"", e.c_str()); continue; }
@@ -334,7 +343,24 @@ void ParseTest(const char* s) {
 void Push(const TestEv& t, bool down) {
     SDL_Event e;
     SDL_zero(e);
-    if (t.kind == 0) {
+    if (t.kind == 6) {
+        if (!down) return;
+        e.type = SDL_EVENT_MOUSE_WHEEL;
+        e.wheel.y = float(t.value), e.wheel.integer_y = t.value;
+        e.wheel.mouse_x = t.x, e.wheel.mouse_y = t.y;
+    } else if (t.kind == 5) {   // a drag: to its start, the button, then a part of the way each vblank (Drag), and the button up at the end
+        if (down) {
+            e.type = SDL_EVENT_MOUSE_MOTION;
+            e.motion.x = t.x, e.motion.y = t.y;
+            if (!SDL_PushEvent(&e)) Log("SDL_PushEvent: %s", SDL_GetError());
+            SDL_zero(e);
+        }
+        e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        e.button.button = Uint8(t.code);
+        e.button.down = down;
+        e.button.clicks = 1;
+        e.button.x = t.x + (down ? 0 : t.dx), e.button.y = t.y + (down ? 0 : t.dy);
+    } else if (t.kind == 0) {
         e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
         e.key.scancode = SDL_Scancode(t.code);
         e.key.key = SDL_GetKeyFromScancode(SDL_Scancode(t.code), SDL_KMOD_NONE, false);   // for the menu (ImGui)
@@ -365,6 +391,18 @@ void Push(const TestEv& t, bool down) {
         e.gaxis.axis = Uint8(t.code);
         e.gaxis.value = Sint16(down ? t.value : 0);
     }
+    if (!SDL_PushEvent(&e)) Log("SDL_PushEvent: %s", SDL_GetError());
+}
+
+/* A drag's motion in vblank k of its HOLD */
+void Drag(const TestEv& t, uint32_t k) {
+    SDL_Event e;
+    SDL_zero(e);
+    const float n = float(t.hold);
+    e.type = SDL_EVENT_MOUSE_MOTION;
+    e.motion.state = SDL_BUTTON_MASK(t.code);
+    e.motion.xrel = t.dx / n, e.motion.yrel = t.dy / n;
+    e.motion.x = t.x + t.dx * float(k) / n, e.motion.y = t.y + t.dy * float(k) / n;
     if (!SDL_PushEvent(&e)) Log("SDL_PushEvent: %s", SDL_GetError());
 }
 
@@ -605,13 +643,26 @@ void SettingsChanged() {}
 
 void BeginFrame(uint32_t frame) {
 #ifdef XSG_GPU_SDL
+    g_vsync = frame;
     if (!g_sdl) return;
     for (auto& t : g_test) {
         if (frame == t.frame) Push(t, true);
+        if (t.kind == 5 && frame > t.frame && frame <= t.frame + t.hold) Drag(t, frame - t.frame);
         if (frame == t.frame + t.hold) Push(t, false);
     }
 #else
     (void)frame;
+#endif
+}
+
+void TestInput(const char* spec) {
+#ifdef XSG_GPU_SDL
+    // headless: SDL's events begin with the first entry (as a window's would)
+    if (!SDL_WasInit(SDL_INIT_EVENTS) && !SDL_Init(SDL_INIT_EVENTS)) { Log("SDL_Init: %s", SDL_GetError()); return; }
+    g_sdl = true;
+    ParseTest(spec, g_vsync + 1);
+#else
+    (void)spec;
 #endif
 }
 

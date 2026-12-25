@@ -142,8 +142,16 @@ XSG_GPU_INPUT_TEST=FRAME:KIND:NAME[:VALUE]:HOLD,...
        axis    NAME = leftx lefty rightx righty lefttrigger righttrigger, VALUE -32768..32767
        move    NAME = X/Y in window pixels: the pointer goes there
        click   the same, and the left button is held there for HOLD vblanks
+       drag    NAME = X/Y, VALUE = DX/DY: the left button goes down at X/Y and the pointer
+               moves DX/DY pixels evenly over HOLD vblanks, then the button comes up
+       rdrag   the same with the right button
+       wheel   NAME = X/Y, VALUE = notches (up is positive), HOLD 0
   pressed at game vblank FRAME, released HOLD vblanks later
 ```
+
+The test link (`pcui` `u input=SPEC`, the agent's `g.ui('input=...')`) takes the same list while the
+game runs; its FRAMEs count from the next vblank. Photo mode was driven with it (`.work/tools/camera4/shot.py`,
+actions `input=...`): the right drag, the wheel, both sticks and the triggers (2026-12-25, headless).
 
 The hook also works headless: with `XSG_GPU_HEADLESS=1` and `XSG_GPU_INPUT_TEST` set,
 xsg-gpu starts only SDL's event subsystem (no window, no real devices) to carry the

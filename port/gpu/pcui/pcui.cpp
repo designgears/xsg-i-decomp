@@ -853,6 +853,7 @@ void PreviewPress(const char* s) {
     xsgui::PhotoPreview(s);
 #ifdef XSG_GPU_SDL
     if (!std::strncmp(s, "key=", 4)) BindKey(int(SDL_GetScancodeFromName(s + 4)));
+    if (!std::strncmp(s, "input=", 6)) xsginput::TestInput(s + 6);   // synthetic SDL events, as [debug] input_test
 #endif
     if (std::sscanf(s, "page=%f", &x) == 1) g_app.page = std::clamp(int(x), 0, kPages - 1), g_app.entered = true;
 }
