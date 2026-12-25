@@ -162,6 +162,17 @@ FieldUse FieldUseAt(const uint8_t* cam, const float* player, int pick, float px,
         if ((!ids || !FieldIdDrawn(i + 1)) && InColumn(cam, x, y, y + 1.7f, z, 0.0f, px, py)) take(kUsePerson, i, i + 1, x, z);
     }
     if (u.kind == kUsePerson && ids && pick == u.index + 1) {
+        // one behind a counter talks through an unseen stand-in at its front edge (the hotel's shopkeeper, cf2050):
+        // she can never come within checkTalk's reach of the one drawn
+        const float near = std::hypot(u.x - player[0], u.z - player[2]);
+        for (int i = 0; i < kCount; ++i) {
+            if (i == u.index || !Person(i, player) || FieldIdDrawn(i + 1)) continue;
+            const float x = Get<float>(Actor(i), kActPos), z = Get<float>(Actor(i), kActPos + 8);
+            if (std::hypot(x - u.x, z - u.z) < 1.3f && std::hypot(x - player[0], z - player[2]) < near) {
+                u.index = i, u.id = i + 1, u.x = u.fx = x, u.z = u.fz = z;
+                break;
+            }
+        }
         u.arrive = 0.95f;
         return u;
     }

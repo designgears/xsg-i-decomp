@@ -111,7 +111,7 @@ bool MouseWay() { return ui.device == kMouse && !xsginput::Looking(); }
 
 const char* Says(int t) {
     switch (t) {
-    case kMove: return MouseWay() ? "Hold to walk. Click people and things to use them" : "Move";
+    case kMove: return MouseWay() ? "Hold to walk. Click people and things to use them. Right-click shoots" : "Move";
     case kLook: return ui.device == kPad ? "Look around" : "Look around. The wheel zooms";
     case kTalk: return "Talk to people, look at things";
     case kMenu: return "Menu: party, equipment, items, saves";

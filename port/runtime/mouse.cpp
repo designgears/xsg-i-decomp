@@ -227,7 +227,9 @@ V2 Project(const uint8_t* cam, float x, float y, float z) {
     const float v[4] = {x, y, z, 1.0f};
     float r[4];
     for (int c = 0; c < 4; ++c) r[c] = v[0] * m[c] + v[1] * m[4 + c] + v[2] * m[8 + c] + v[3] * m[12 + c];
-    if (!(r[3] > 1e-5f || r[3] < -1e-5f)) return {0, 0, false};
+    // behind the camera (w <= 0) a point lands mirrored on screen: a door behind the camera in cf1751 then had a
+    // column across the whole picture and took every click
+    if (!(r[3] > 1e-5f)) return {0, 0, false};
     // GS coordinates: 2048 is the frame's centre and scale (2048, -1792) already gives pixels -> 512 x 448
     const float gx = r[0] / r[3] * sc[0] + off[0] - 2048.0f + 256.0f, gy = r[1] / r[3] * sc[1] + off[1] - 2048.0f + 224.0f;
     return {gx, gy, std::isfinite(gx) && std::isfinite(gy)};
@@ -244,6 +246,10 @@ struct Walk {
 uint32_t g_press_frame;
 bool g_pressing;
 bool g_dragged;
+// a right click in the field: she turns toward the pointer for kShotTurn frames, then SQUARE shoots
+constexpr uint32_t kShotTurn = 4;
+uint32_t g_shot;           // when the turn began (0: none)
+float g_shot_x, g_shot_z;  // the pointer from her feet, in world x / z
 
 // the usable thing under the pointer (field_use.cpp), none over the HUD
 FieldUse UseAt(const uint8_t* cam, const float* player) {
@@ -524,6 +530,7 @@ void xsg_mouse_pad_used(void) {
 void xsg_mouse_field_cancel(void) {
     g_walk.on = false;
     g_pressing = false;
+    g_shot = 0;
 }
 
 int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
@@ -581,8 +588,25 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
             if (Log()) std::fprintf(stderr, "[mouse] walk to %.2f,%.2f (use kind %d #%d)\n", g_walk.tx, g_walk.tz, u.kind, u.index);
         }
     }
+    // right press: turn to the pointer and shoot (crates, statues, the Gnosis attack's rescues); the overhead camera
+    // leaves the mouse no other way to aim, the third-person one sends SQUARE itself (xsg_input.cpp LookMouse)
+    if ((g_m.pressed & XSG_MB_RIGHT) && !g_m.over_ui && !(g_claimed & XSG_MB_RIGHT)) {
+        g_claimed |= XSG_MB_RIGHT;
+        g_walk.on = g_pressing = false;
+        g_shot = xsg_frame;
+        g_shot_x = sdist < 6.0f ? 0 : wx, g_shot_z = sdist < 6.0f ? 0 : wz;   // on her: the way she faces
+    }
     float dx, dz, mag;
-    if (g_pressing && g_dragged && (g_m.held & XSG_MB_LEFT)) {   // hold: toward the pointer
+    if (g_shot) {
+        if (xsg_frame - g_shot >= kShotTurn || (g_shot_x == 0 && g_shot_z == 0)) {
+            Tap(XSG_PAD_SQUARE);
+            g_shot = 0;
+            *sx = 0, *sy = 0;
+            return 1;
+        }
+        dx = g_shot_x, dz = g_shot_z;
+        mag = 72.0f;
+    } else if (g_pressing && g_dragged && (g_m.held & XSG_MB_LEFT)) {   // hold: toward the pointer
         if (sdist < 6.0f) { *sx = 0, *sy = 0; return 1; }
         dx = wx, dz = wz;
         mag = sdist < float(g_m.run_radius) ? 72.0f : 127.0f;

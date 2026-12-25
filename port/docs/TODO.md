@@ -417,6 +417,16 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   game hands to DMA by reference was checked against the link map: all aligned. On Windows (t3box1, 2026-12-25, the 64-bit
   `xsg.exe`, headless): the test room's save point onto an empty card ("Save complete!") and its load from the title ("Load
   complete!", back in cf1210), no such line.
+- Fixed (`hours9`): the casino's coins and prizes were never saved. `SaveWork` (mini_g.c) came from the disc's data as the
+  PS2's address 0x4A6940, kept as a plain number on the host, so the casino wrote outside SaveData (into the low window).
+  Now SaveData + 0x15190; bought coins stay after a save and a load. Other overlay data words that point into main the
+  same way are not checked (gen_host_data.py relocates only the words splat named).
+- Fixed (`hours9`), the mouse: a right click in the field (overhead camera) turns her to the pointer and shoots, there was no
+  other way to aim with the mouse (crates, Tom's doll in cf2100, the Gnosis attack's rescues); the first field tip says so.
+  A door behind the camera (cf1751) took every click; the hotel's and the parts seller's people behind counters answer a
+  click; the casino draws no key names for the mouse; an A.G.W.S. offered a second part reads "Has one, replaces X".
+- The mouse walks in straight lines: a body on the floor (cf1751's soldiers), a door frame (cf2120 from its door) or the
+  spaceport marker stop her, and she does not go round. Holding the button and steering works.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's

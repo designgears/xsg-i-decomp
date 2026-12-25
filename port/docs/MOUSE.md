@@ -24,7 +24,7 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 | field, `field = hold` | hold the left button: walk toward the pointer (run beyond `run_radius`); click a person or a thing that can be used: walk up and use it; a click on nothing does nothing (it never opens what she happens to face) |
 | field, `field = click` | click a spot: walk there; click a person or a thing that can be used: walk up and use it; holding also walks |
 | field, third-person camera (`[game] camera = free`) | moving it turns the camera, the wheel is its distance; left: CIRCLE (talk, examine), right: SQUARE (shoot), middle: TRIANGLE (menu); the pointer is hidden and stays in the window |
-| field, either | what can be used: people (talk), save points, shops and exits (the symbols she steps on), boxes, doors, and terminals, desks and switches (the floor's button regions); a person, a save point, a shop or a box under the pointer is outlined, a door or a terminal gets the hand pointer only; she walks to where the game would let her use it, turns to it and presses CIRCLE once the game says it is in reach (and does nothing if it never is); the d-pad, keys or the stick end a mouse walk |
+| field, either | what can be used: people (talk), save points, shops and exits (the symbols she steps on), boxes, doors, and terminals, desks and switches (the floor's button regions); a person, a save point, a shop or a box under the pointer is outlined, a door or a terminal gets the hand pointer only; she walks to where the game would let her use it, turns to it and presses CIRCLE once the game says it is in reach (and does nothing if it never is); the d-pad, keys or the stick end a mouse walk; a right click turns her toward the pointer and shoots (SQUARE: crates, statues), the only way to aim with the mouse under the overhead camera |
 | hints, mouse in use | the hints at a page's foot are buttons to click, CIRCLE's and CROSS's shown as the left and right button; the dialogue's advance mark is the left button, its Log and Auto are words to click; the field's first tips name the mouse's way (the area's map: a click on the small map) |
 | slot machine (minigame) | side buttons: bet up / down; a click on Spin! spins, a click on the reel that stops next (or its STOP lamp) stops it; the wheel picks the line. Modern: a click on a line chooses it, its - and + bet less or more |
 | A.G.W.S. Battle fights (minigame) | moving it turns the machine (`turn_speed`), left / right / middle button: the weapon of the left hand, the right, both; the pointer is hidden and stays in the window ([MINIGAMES.md](MINIGAMES.md)) |
@@ -99,7 +99,10 @@ The game's own field camera is the map's and takes no input; only the third-pers
   through `MAP_drawUnitAt`, so no id) is matched by the screen rectangle around its eight corners: the near,
   top-down cameras of some rooms put the pointer above its column. A click that hits nothing else also takes a
   locator by a column 3.6 tall instead of 1.6: the Foundation's island map (cf2130) floats its entrance signs 2.5 to 3.3 over
-  their lines, and those signs are what a player clicks.
+  their lines, and those signs are what a player clicks. One drawn behind a counter (the hotel's shopkeeper in cf2050, the
+  A.G.W.S. parts seller in cf2120) talks through an unseen stand-in at the counter's front edge: a click on the one drawn
+  walks her to the nearer stand-in, since she can never come within `checkTalk`'s reach of the other. A point behind the
+  camera (w <= 0) counts as off screen: projected, it lands mirrored, and a door behind cf1751's camera took every click.
 - What the pointer says: over a door the hand gets a small "Open" tag, over a terminal, desk or switch "Use"
   (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline; at the screen's right or bottom edge the tag goes to
   the hand's other side. Greyed battle commands and Ethers / items say why
