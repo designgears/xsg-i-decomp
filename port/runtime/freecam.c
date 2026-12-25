@@ -69,10 +69,12 @@ static struct {
     float yaw, pitch;
     float far_;                 /* its distance now: at once nearer, slowly away again */
     float out;                  /* ... how fast it goes away again, steps: it sets off gently */
+    float in;                   /* ... and how fast it comes nearer */
     float room;                 /* how much higher it may go there, gliding; below 0: not felt yet */
     int low;                    /* so many frames more there has to be room without a break before it rises again */
     float feet[3];              /* where she was the last time */
-    float zoom;                 /* the wheel's part of it */
+    float spin, tip, go[3];     /* how far it turned and tipped and she went in the last frame: feel() looks ahead by them */
+    float zoom;                /* the wheel's part of it */
     float lens, was;            /* the angle it sets, and the game's own */
     float highest;              /* how far up it may look here */
     float shows;                /* how much of the leader: 1 all, 0 nothing */
@@ -360,14 +362,18 @@ static void centre(const char *player, int fresh)
         cam.centres = 0;
 }
 
-/* Its distance toward `soft`: nearer at once, away again slowly and setting off gently, so that a wall it leaves behind does not
-   pull it out with a jerk */
+/* Its distance toward `soft`: away again slowly and setting off gently, so that a wall it leaves behind does not pull it out with
+   a jerk; nearer faster, but setting off gently too and never by more than 0.2 m a frame: feel() sees a wall coming 12 frames
+   ahead, and a quarter of the way at once was a jerk of 0.4 m a frame (cf0541).  Where the wall is nearer still, xsg_freecam
+   takes it there at once */
 static void away(float soft)
 {
     if (soft < cam.far_) {
-        cam.far_ += (soft - cam.far_) * 0.25f, cam.out = 0;
+        cam.in = clampf(cam.in + 0.05f, 0.0f, (cam.far_ - soft) * 0.25f < 0.2f ? (cam.far_ - soft) * 0.25f : 0.2f);
+        cam.far_ -= cam.in, cam.out = 0;
         return;
     }
+    cam.in = 0;
     cam.out = clampf(cam.out + 0.012f, 0.0f, (soft - cam.far_) * 0.12f);
     cam.far_ += cam.out;
 }
@@ -461,6 +467,26 @@ static float feel(const float *feet, float head, float want, float got)
         const float k = (o < 0 ? -o : o) / 0.42f, limit = side_ + (want - side_) * k * k * (3 - 2 * k);
         if (limit < got)
             got = limit;
+    }
+    /* And where it will be in 4, 8 and 12 frames, turning and going on as now: a beam she walks under, or a wall it is turned
+       into fast with it high over her, comes faster than the sides tell (cf0521, cf0241).  Her way ahead ends at a wall */
+    if (cam.spin != 0 || cam.tip != 0 || cam.go[0] != 0 || cam.go[1] != 0 || cam.go[2] != 0) {
+        const float step = sqrtf(cam.go[0] * cam.go[0] + cam.go[1] * cam.go[1] + cam.go[2] * cam.go[2]);
+        float way = 0, dir[3] = { 0, 0, 0 };
+        if (step > 0.001f) {
+            for (i = 0; i < 3; i++)
+                dir[i] = cam.go[i] / step;
+            place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
+            way = xsg_walls_sweep(middle, dir, 12 * step, kBall, 0, 0);
+        }
+        for (i = 1; i <= 3; i++) {
+            const float t = 4.0f * i, k = t / 16, go = t * step < way ? t * step : way;
+            const float ahead[3] = { feet[0] + dir[0] * go, feet[1] + dir[1] * go, feet[2] + dir[2] * go };
+            const float there = place(ahead, head, cam.yaw + cam.spin * t, clampf(cam.pitch + cam.tip * t, kDown, kUp), want, middle, &what, &open_);
+            const float limit = there + (want - there) * k * k * (3 - 2 * k);
+            if (limit < got)
+                got = limit;
+        }
     }
     return got;
 }
@@ -840,14 +866,23 @@ void xsg_freecam(int fresh)
     taken(sh);
     if (xsg_freecam_probe != 5)
         keep(was), tilt(feet, head, want, tilted);
+    {
+        int k;
+        cam.spin = turned(cam.yaw - was), cam.tip = cam.pitch - tilted;
+        for (k = 0; k < 3; k++)
+            cam.go[k] = feet[k] - cam.feet[k];
+        /* a room's first frames, the test's own direction, or a jump (a lift's floor, a script putting her elsewhere): no way ahead */
+        if (fresh || cam.enters > 0 || xsg_freecam_probe == 5 || cam.go[0] * cam.go[0] + cam.go[1] * cam.go[1] + cam.go[2] * cam.go[2] > 0.25f)
+            cam.spin = cam.tip = 0, cam.go[0] = cam.go[1] = cam.go[2] = 0;
+    }
 
     got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
     soft = feel(feet, head, want, got);
     if (cam.far_ == 0)
-        cam.far_ = soft, cam.room = -1, cam.out = 0;
+        cam.far_ = soft, cam.room = -1, cam.out = cam.in = 0;
     away(soft);
     if (cam.far_ > got)
-        cam.far_ = got, cam.out = 0;                /* at once: never on the other side of a wall */
+        cam.far_ = got, cam.out = cam.in = 0;               /* at once: never on the other side of a wall */
     if (cam.far_ < 0.05f)
         cam.far_ = 0.05f;
     lift = xsg_look_lift(cam.far_, head / 1.35f);

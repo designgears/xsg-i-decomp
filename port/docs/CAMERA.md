@@ -20,7 +20,8 @@ overruled.  It is a ball of 22 cm that is pushed from the leader's head to where
 first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
 comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Going out again it eases in and
 out (`away`): a little faster each step up to a speed that shrinks as it nears its distance, so a wall it passes lets it go without a
-jolt; on a ladder above and below too, or going
+jolt.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 4, 8 and 12 frames ahead as she turns, tilts and walks
+now, so a beam or a pillar is met early (2026-12-25); only a wall nearer than that takes it at once; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
 metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
