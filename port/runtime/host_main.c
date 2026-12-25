@@ -405,11 +405,13 @@ int main(int argc, char **argv)
                  "this build needs Xenosaga Episode I (USA, SLUS-20469)\n");
         return 1;
     }
+    xsg_ps2addr_fix();
     pthread_t dmac;
     pthread_create(&dmac, NULL, dmac_thread, NULL);
     xsg_overlay_init();
     xsg_kernel_init();
     xsg_prof_init();
+    xsg_ps2_guard_init();
     xsg_logf("[boot] entering game main()\n");
     int r = xsg_game_main(0, 0);
     xsg_logf("[boot] game main() returned %d\n", r);

@@ -579,6 +579,7 @@ static void fault_report(int sig, siginfo_t *si, void *uc)
     char b[256];
     uintptr_t a = (uintptr_t)si->si_addr, base = (uintptr_t)x32_base;
     int n, in_window = a >= base - (2ull << 30) && a < base + (8ull << 30);
+    if (sig == SIGSEGV && in_window && a >= base && host_guard_hit(a - base, uc)) return;
     if (in_window)
         n = snprintf(b, sizeof b, "xsg (x32): signal %d at window offset %+lld (last indirect call 0x%08x)\n",
                      sig, (long long)(a - base), x32_lasttok);

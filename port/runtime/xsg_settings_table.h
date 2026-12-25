@@ -262,6 +262,7 @@ XSG_SETTING("debug.vu0_stats", "XSG_VU0_STATS", "", 0, 0, "VU0 statistics.")
 XSG_SETTING("debug.prof", "XSG_PROF", "", 0, 0, "Sampling profiler output file.")
 XSG_SETTING("debug.prof_start", "XSG_PROF_START", "", 0, 0, "Profiler start frame.")
 XSG_SETTING("debug.prof_hz", "XSG_PROF_HZ", "", 0, 0, "Profiler rate (empty: 1000).")
+XSG_SETTING("debug.ps2_guard", 0, "0", "0|1", 0, "1: log the game's reads and writes of the original program's PS2 addresses.")
 /* ---- debug: sound */
 XSG_SETTING("debug.sound_log", "XSG_SOUND_LOG", "", 0, 0, "Sound driver log level.")
 XSG_SETTING("debug.spu_trace", "XSG_SPU_TRACE", "", 0, 0, "SPU2 trace folder.")

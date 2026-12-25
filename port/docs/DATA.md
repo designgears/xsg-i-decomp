@@ -29,6 +29,26 @@ size and SHA-256 (another release or a bad dump stops the boot with a log line);
 copies every run. A run whose laid-out size differs from its byte count (padding
 inside a run) is refused. Log: `[data] 10526 runs, 1809133 bytes filled from 8 disc files`.
 
+## PS2 addresses kept as numbers
+
+splat names one label per object, so a word pointing into the middle of an object (a string inside a carved block of
+strings) stays a number, and `gen_host_data.py` copies it as such. On the host it then points at the PS2 address, where
+`xsg_load_main_image` left the disc's copy of the program: the right bytes while nobody writes them, but never the port's
+own data. `port/tools/ps2addr_scan.py --iso <image>` lists every such word of main and the overlays with the label, what
+lies at the address and how the C declares the label; `--all` adds the words that are numbers (text, u16 pairs, GS
+register values, labels in `NO_RELOC_LABELS`). Run it again after a decomp change.
+
+2026-12-25: of 2991 words in the game's memory range, 17 are pointers. `SaveWork` (ov11) is set in `MiniG_Init`; the 16
+in main (`debugBasePath`, the save list's and "finished" texts of file.c, the A.G.W.S. makers of menu_shop.c and
+pcmenu/pm_shop.c, the item page's labels and help lines, the Ether page's character help, a test screen's texts) are set
+by `runtime/ps2_image.c xsg_ps2addr_fix()` right after the fill, each only if it still holds the disc's value (else a
+`[data] PS2 address word` line). They all read strings, and the copy at the PS2 address held the same strings, so a
+player saw nothing wrong; menu_item.c also writes colour codes into its help lines, which landed in the copy. The 16
+rows the scan still shows are checked numbers (`win_uv`, `cfMtnList` and `facePC` u16 pairs, `SoundDataPath`,
+`vcd_head_5` and `tiSymbol` text, `mvEnv+0x20` a CLAMP value). Constants in the C itself: the two in the program's range
+(card_view_proc.c 0x490DBC, m_mv.c 0x4A90E0) already use the host's objects; the others (0x01000000 and up) are work
+memory the game uses where the PS2 had it. `[debug] ps2_guard` ([X32.md](X32.md)) shows what still reaches the copy.
+
 ## After a decomp change
 
 Regenerate from the PS2 build (`build/<unit>`, made by `configure.py` from your disc)

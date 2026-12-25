@@ -75,6 +75,7 @@ void host_threads_init(void);       /* the main thread */
 #ifdef __APPLE__
 int host_stack_of(uintptr_t sp, uintptr_t *lo, uintptr_t *hi);   /* the native stack holding sp */
 #endif
+int host_guard_hit(uintptr_t off, void *uc);   /* host_guard.c: 1 when a fault at window offset off was the guard's */
 
 /* strings from the x32 world */
 static inline const char *S(x32p p) { return p ? (const char *)P(p) : NULL; }

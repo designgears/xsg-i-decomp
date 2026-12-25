@@ -82,6 +82,9 @@ unsigned x32h_alarm(unsigned seconds);
  * many.  -1: not on this host. */
 int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from);
 int x32h_prof_dump(void);
+/* [debug] ps2_guard (port/runtime/ps2_image.c): protect the PS2 pages [lo, hi), read-only (prot 1) or not at all
+ * (0); an access the protection stops writes a line and is let through (host_guard.c).  -1: not on this host. */
+int x32h_ps2_guard(x32p lo, x32p hi, int prot);
 
 /* ---- memory ----------------------------------------------------------------- */
 x32p x32h_mmap(x32p addr, uint32_t len, int prot, int flags, int fd, int64_t off);

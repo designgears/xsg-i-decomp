@@ -427,6 +427,11 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   other way to aim with the mouse (crates, Tom's doll in cf2100, the Gnosis attack's rescues); the first field tip says so.
   A door behind the camera (cf1751) took every click; the hotel's and the parts seller's people behind counters answer a
   click; the casino draws no key names for the mouse; an A.G.W.S. offered a second part reads "Has one, replaces X".
+- Checked (`ps2addr`): the game's data words and the C's constants that are PS2 addresses ([DATA.md](DATA.md), "PS2 addresses
+  kept as numbers", `port/tools/ps2addr_scan.py`). 16 string pointers in main now point at the port's own strings; with
+  `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program. Not run with it: the end of the game
+  and its clear-data save, cutscenes, the A.G.W.S. minigame. Coins after going back into the casino from a load: right in
+  memory (bought 100, set 7, loaded: 100); the casino screen itself after the load not reached in test room `casino`.
 - The mouse walks in straight lines: a body on the floor (cf1751's soldiers), a door frame (cf2120 from its door) or the
   spaceport marker stop her, and she does not go round. Holding the button and steering works.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
