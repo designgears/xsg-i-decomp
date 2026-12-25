@@ -144,33 +144,47 @@ for f in "$stage"/gpu/*.exe "$stage"/gpu/*.dll; do "$P64-strip" --strip-debug "$
 after=$(du -sb "$stage" | cut -f1)
 
 cat > "$stage/README.txt" <<'EOF'
-Xenosaga Episode I -- PC port (Windows build)
-=============================================
+Xenosaga Episode I -- PC port (Windows)
+=======================================
 
-You need your own disc image of Xenosaga Episode I (USA, SLUS-20469).  This
-package holds no game files: the game reads its data from your disc image when
-it starts.
+What you need
+  - Your own copy of Xenosaga Episode I for the PlayStation 2, North American
+    release (SLUS-20469), made into a disc image: an .iso or a .chd file.
+    This download holds no game files; the game reads everything from your image.
+  - 64-bit Windows 10 or 11, and a graphics card that supports Vulkan 1.1,
+    with current drivers.
 
-Running
-  Double-click xsg.exe.  The first time, a setup screen asks for your disc
-  image (the .iso of Xenosaga Episode I, USA).  It is remembered in
-  settings.ini.  Keep the folder together: xsg.exe, xsg.dll, gpu\ and share\.
+First start
+  1. Unzip the whole folder somewhere you like and keep its files together.
+  2. Put your disc image in the same folder as xsg.exe (easiest), or anywhere.
+  3. Double-click xsg.exe.  If the image is next to it, the game starts.
+     Otherwise a setup screen asks for it once and remembers your choice.
+  Windows may warn about an unknown publisher the first time: choose
+  "More info", then "Run anyway".
 
-Requirements
-  64-bit Windows 10 or 11 and a GPU with a Vulkan 1.1+ driver.
+Controls
+  A gamepad works as soon as it is connected.  Keyboard and mouse:
+    Move              W A S D or the arrow keys
+    Confirm / talk    Space or Enter, or click
+    Back              Esc, X or Backspace
+    Menu              F
+    Pause, settings   Esc
+  Settings > Controls shows every key and lets you change them.
 
-Files
-  Settings      %APPDATA%\xsg\settings.ini   (F1 / Esc in game opens the menu)
-  Memory card   %LOCALAPPDATA%\xsg\mc0
-  Shader cache  %LOCALAPPDATA%\xsg\cache
-  Screenshots   %USERPROFILE%\Pictures\xsg
-  The XSG_CONFIG environment variable points the game at another settings file.
+Where your things are
+  Saves         Saved Games\Xenosaga Episode I  (in your user folder)
+  Settings      %APPDATA%\xsg\settings.ini
+  Screenshots   Pictures\xsg
+  Shader cache  %LOCALAPPDATA%\xsg\cache  (safe to delete)
+  Saves from a PS2 memory card: Import save on the title screen.
 
-The game prints its log to the console window; [debug] log_file in
-settings.ini writes it to a file instead.
+If something goes wrong
+  The game writes what it does to the console window; set log_file under
+  [debug] in settings.ini to keep it in a file, and include that file when
+  you report a problem.
 
-Licences
-  The licences of the libraries and fonts in this package are in licenses\
+Licenses
+  The licenses of the libraries and fonts in this package are in licenses\
   (THIRD_PARTY.md there says what each one is; SOURCES.txt where the sources are).
 EOF
 if [ -f "$stage/uncensored/3039C_un.pss" ]; then
@@ -178,15 +192,15 @@ if [ -f "$stage/uncensored/3039C_un.pss" ]; then
 
 The uncensored 3039C scene is included (uncensored folder: the Japanese
 release's uncut picture with the English voices, and its English subtitles).
-Turn it on in Settings > Game > Uncensored 3039C; "English subtitles (3039C)"
-shows the English lines at the top of the screen.
+Turn it on in Settings > Gameplay > Uncensored scene; "Uncensored scene
+subtitles" shows the English lines at the top of the screen.
 EOF
 else
     cat >> "$stage/README.txt" <<'EOF'
 
 The uncensored 3039C scene: put 3039C_un.pss (and its English subtitles,
 3039C_un.cap) in the uncensored folder next to xsg.exe, then turn on
-Settings > Game > Uncensored 3039C ([game] uncensored).
+Settings > Gameplay > Uncensored scene.
 EOF
 fi
 if [ -n "$game64" ]; then

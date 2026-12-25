@@ -102,13 +102,19 @@ jobs:
           cat > notes.md <<'EOF'
           Xenosaga Episode I PC port.
 
-          **You need your own disc image** of Xenosaga Episode I (USA, SLUS-20469), as an `.iso` (or a `.chd`
-          made with `chdman createdvd`).
-          These packages contain no game data: the game reads its data from your disc image when it
-          starts. The first time, a setup screen asks for the image.
+          **You need your own copy of the game** (PlayStation 2, North American release, SLUS-20469) made
+          into a disc image: an `.iso` or a `.chd` file. These downloads hold no game data; the game reads
+          everything from your image. Put the image in the same folder as the game and it starts by itself;
+          otherwise a setup screen asks for it once.
 
-          - **Linux:** `Xenosaga_Episode_I-x86_64.AppImage` — `chmod +x` it and run it. Needs Vulkan.
-          - **Windows:** `Xenosaga_Episode_I-windows.zip` — unzip and run `xsg.exe`. Needs Vulkan.
+          - **Linux:** `Xenosaga_Episode_I-x86_64.AppImage`. Make it executable (`chmod +x`, or the
+            file's Properties in a file manager) and run it. Saves go to `~/.local/share/xsg/saves`, settings
+            to `~/.config/xsg/settings.ini`.
+          - **Windows:** `Xenosaga_Episode_I-windows.zip`. Unzip it and run `xsg.exe`; its README.txt has
+            the controls and where saves and settings are.
+
+          Both need a graphics card with Vulkan 1.1 and current drivers. A gamepad works as soon as it is
+          connected; Settings > Controls shows and changes every key.
           EOF
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md \
             dist/Xenosaga_Episode_I-x86_64.AppImage dist/Xenosaga_Episode_I-windows.zip \
