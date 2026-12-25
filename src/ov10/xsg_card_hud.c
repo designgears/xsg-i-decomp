@@ -137,6 +137,56 @@ static void xsgUnmarkButtons(char *s)
 
 /* A text of the game's own screens as pm_text writes it, but a run in a colour of its own (the help's terms) between
    0x7F '1' and 0x7F '0', and the cross button (the font's row 1 "x" in the card game's texts) as its glyph */
+/* A button as pm_text writes it: U+E0xx, three bytes */
+static int xsgIsButton(const char *s)
+{
+    return (unsigned char)s[0] == 0xee && (unsigned char)s[1] == 0x80 && s[2];
+}
+
+/* One look for every button a text names (the help's CONTROLS had four in its gold terms with "Button" after them and
+   two plain): a coloured run of nothing but buttons is plain, "Button" after a button goes, and so does a space between
+   a button and a colon ("<START>: Open menu.") */
+static void xsgTidyButtons(char *s)
+{
+    char *p, *q;
+
+    for (p = s; (p = strstr(p, "\x7f" "1")) != NULL;) {
+        char *const e = strstr(p + 2, "\x7f" "0");
+        int buttons = 0;
+        if (!e)
+            break;
+        for (q = p + 2; q < e;) {
+            if (*q == ' ')
+                q++;
+            else if (xsgIsButton(q))
+                q += 3, buttons++;
+            else
+                break;
+        }
+        if (q == e && buttons) {
+            memmove(e, e + 2, strlen(e + 2) + 1);
+            memmove(p, p + 2, strlen(p + 2) + 1);
+        } else {
+            p += 2;
+        }
+    }
+    for (p = s; *p; p++) {
+        if (!xsgIsButton(p))
+            continue;
+        p += 3;                     /* just past it */
+        for (q = p; *q == ' '; q++)
+            ;
+        if (!strncmp(q, "Button", 6) && !(q[6] >= 'a' && q[6] <= 'z')) {
+            memmove(p, q + 6, strlen(q + 6) + 1);
+            for (q = p; *q == ' '; q++)
+                ;
+        }
+        if (*q == ':' && q > p)
+            memmove(p, q, strlen(q) + 1);
+        p--;                        /* the loop's step: the byte after it is looked at next */
+    }
+}
+
 static void xsgScreenText(char *out, int size, const char *game)
 {
     char raw[1600];
@@ -182,6 +232,7 @@ static void xsgScreenText(char *out, int size, const char *game)
     pm_text(out, size, raw);
     xsgUnmarkButtons(out);
     xsg_hud_buttons(out);   /* "the SELECT Button": the player's own */
+    xsgTidyButtons(out);
 }
 
 /* The match's menu (flowRequest 6): its rows, its options as they stand, the line that says what the cursor's does */

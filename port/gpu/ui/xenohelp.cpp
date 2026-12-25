@@ -214,7 +214,12 @@ void Page() {
     const ImVec2 a = InPicture(206 * 16, 52 * 16), b = InPicture(500 * 16, 292 * 16);
     const R pic{a.x, a.y, b.x - a.x, b.y - a.y};
     const float text_w = std::clamp(page.w * 0.46f, 620.0f, 900.0f);
-    const R panel{page.x + 28, top, text_w, foot - top};
+    std::string mark;
+    const std::vector<Word> words = Words(h.body, kBody, &mark);
+    // as high as its text, but no shorter than the picture's column beside it (the window, its counter and bar)
+    const float text_h = Set(words, kBody, 0, 0, text_w - 64, false) + 64 + (mark.empty() ? 0 : 36);
+    const float column = InPicture(0, 292 * 16).y + 94 - top;
+    const R panel{page.x + 28, top, text_w, std::min(foot - top, std::max(text_h, column))};
     // cover all but the window, then frame it beside the text, where the game drew it
     const R win{std::max(pic.x, panel.r() + 40), pic.y, pic.r() - std::max(pic.x, panel.r() + 40), pic.h};
     Around(win);
@@ -229,8 +234,6 @@ void Page() {
     Text(kTitle, page.x + 36, 92, c::kText, Plain(h.title).c_str(), kL, page.w - 300);
     Panel(panel);
     Fill({panel.x, panel.y, panel.w, 4}, c::kGold);
-    std::string mark;
-    const std::vector<Word> words = Words(h.body, kBody, &mark);
     Set(words, kBody, panel.x + 32, panel.y + 32, panel.w - 64, true);
     if (!mark.empty()) Text(kLabel, panel.r() - 28, panel.b() - 30, c::kText3, mark.c_str(), kRt);
     ui.a = keep;
