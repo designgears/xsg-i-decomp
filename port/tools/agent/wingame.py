@@ -179,7 +179,8 @@ class WinGame(xsgagent.Game):
                 ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(int(proc._handle)), ctypes.c_size_t(mask))
             else:
                 os.sched_setaffinity(proc.pid, range(first, first + cpus))
-        g = cls(port, proc, os.path.join(d, "xsg.log"), d)
+        # (Linux: no xsg.log, the game logs to stderr, which is stdout.txt)
+        g = cls(port, proc, os.path.join(d, "xsg.log" if WINDOWS else "stdout.txt"), d)
         g.lock = lock
         return g
 

@@ -1,4 +1,4 @@
-"""Plays the game by itself, on Windows, and writes down what is wrong on the way.
+"""Plays the game by itself, on Windows and Linux, and writes down what is wrong on the way.
 
     playthrough.py NAME new                          New Game, the opening and on from there
     playthrough.py NAME CARD:N                       from the Nth save of a memory card folder (sorted by date)
@@ -10,6 +10,7 @@
       --via way1,way2,event0     what to use first, one after another
       --go ev3560        into that scene first, with what the save has
       --free             with the third-person camera, 120 pictures a second and pages that turn by themselves
+      --strong           every battle helped from the start (full HP, weak enemies): to get to the end of the story
 
 It reads what a player sees from the block the game publishes for the interface (hudview.py) and presses what a player
 would: text, choices (each answer in turn), events (some played, some skipped, some paused), battles by the battle
@@ -364,7 +365,7 @@ class Player:
         self.notices = g.notice()[0]
         self.skip = {}
         self.turn, self.turn_at, self.battle_at = None, 0, 0
-        self.helped, self.lost, self.quick, self.turns_at = 0, 0, False, 0
+        self.helped, self.lost, self.quick, self.turns_at = 2 if getattr(opt, "strong", False) else 0, 0, False, 0
         self.menu_at = g.frame + 6 * MINUTE
         self.floors = {}
         self.blocked = collections.defaultdict(list)
@@ -1583,6 +1584,7 @@ def main():
     ap.add_argument("--movies", default="1")
     ap.add_argument("--card", default=os.path.join(RUNS, "realcard_mc0"))
     ap.add_argument("--free", action="store_true")
+    ap.add_argument("--strong", action="store_true")
     ap.add_argument("--via", default="")
     ap.add_argument("--go", default="")
     ap.add_argument("--set", action="append", default=[])
@@ -1614,7 +1616,7 @@ def main():
         g.saved = saves
     g.hud = Hud(g)
     w.attach(g)
-    late = os.path.getmtime(os.path.join(WIN, "xsg.dll"))
+    late = os.path.getmtime(os.path.join(WIN, "xsg.dll" if os.name == "nt" else "xsg"))
     if os.path.getmtime(hudview.BUILT) < late - 3600 if os.path.exists(hudview.BUILT) else os.path.getmtime(hudview.HEADER) > late:
         # with another layout it sees only half of what is on the screen (a Victory it never closed, a pause card)
         w.say("CAREFUL: is hud_shared.h, beside the build or the checkout's, the one this build was made with?")

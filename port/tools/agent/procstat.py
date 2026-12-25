@@ -1,4 +1,5 @@
-"""Where a Windows process's memory and CPU time go (no tools to install).
+"""Where a process's memory and CPU time go (no tools to install).  On Linux only memory, cpu, machine, child
+and sample, from /proc.
 
     import procstat
     procstat.regions(pid)      # committed memory by type and by region size: which allocations are big
@@ -8,12 +9,14 @@
 import collections
 import ctypes
 import ctypes.wintypes as w
+import os
 import time
 
-k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-psapi = ctypes.WinDLL("psapi")
-k32.OpenProcess.restype = w.HANDLE
-k32.OpenThread.restype = w.HANDLE
+if os.name == "nt":
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    psapi = ctypes.WinDLL("psapi")
+    k32.OpenProcess.restype = w.HANDLE
+    k32.OpenThread.restype = w.HANDLE
 
 
 class MBI(ctypes.Structure):
@@ -171,3 +174,53 @@ def child(pid, name):
     out = subprocess.run(["powershell", "-NoProfile", "-Command",
                           f'(Get-CimInstance Win32_Process -Filter "{q}").ProcessId'], capture_output=True, text=True).stdout
     return int(out.split()[0])
+
+
+if os.name != "nt":
+    _TICK = os.sysconf("SC_CLK_TCK")
+
+    def _stat(path):
+        """The fields of a /proc stat file after the name in brackets (a name may hold spaces)"""
+        with open(path) as f:
+            return f.read().rsplit(")", 1)[1].split()
+
+    def memory(pid):
+        """(resident MB, private MB)"""
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            kb = {l.split(":")[0]: int(l.split()[1]) for l in f if l.split()[-1:] == ["kB"]}
+        return kb["Rss"] / 1e3, (kb["Private_Clean"] + kb["Private_Dirty"]) / 1e3
+
+    def cpu(pid):
+        """Seconds of CPU time so far"""
+        f = _stat(f"/proc/{pid}/stat")
+        return (int(f[11]) + int(f[12])) / _TICK
+
+    def machine():
+        """(seconds its processors were busy, seconds there were), all of them added up, so far"""
+        with open("/proc/stat") as f:
+            t = [int(v) for v in f.readline().split()[1:8]]
+        return (sum(t) - t[3] - t[4]) / _TICK, sum(t) / _TICK
+
+    def _threads(pid):
+        out = {}
+        for t in os.listdir(f"/proc/{pid}/task"):
+            try:
+                f = _stat(f"/proc/{pid}/task/{t}/stat")
+            except OSError:
+                continue
+            out[int(t)] = (int(f[11]) + int(f[12])) / _TICK
+        return out
+
+    def child(pid, name):
+        """The pid of pid's child process with that name (".exe" left off)"""
+        name = name.removesuffix(".exe")[:15]
+        for d in os.listdir("/proc"):
+            if d.isdigit():
+                try:
+                    with open(f"/proc/{d}/stat") as f:
+                        s = f.read()
+                except OSError:
+                    continue
+                if s[s.index("(") + 1:s.rindex(")")] == name and int(s.rsplit(")", 1)[1].split()[1]) == pid:
+                    return int(d)
+        raise IndexError(name)
