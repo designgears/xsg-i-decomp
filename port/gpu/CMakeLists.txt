@@ -945,29 +945,16 @@ endif()
 
 # The software GS's local-memory swizzle (vendored, MIT) decodes VRAM for the stream.
 set(XSG_GS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ps2-port-engine-gs)
-# Native renderer shaders (native.vert/.frag, composite.comp) -> SPIR-V word lists included by native.cpp.
+# Shaders -> SPIR-V word lists included by the sources: the CRT filter's here, then the renderers'.
 find_program(XSG_GLSLC glslc REQUIRED)
 set(XSG_NATIVE_INC)
-foreach(src native.vert native.frag composite.comp native_skin.vert native_mv.comp native_fx.comp gs_planes.comp crt.vert crt.frag shadow.comp outline.comp native_late.comp)
-  set(out ${CMAKE_CURRENT_BINARY_DIR}/${src}.inc)
+function(xsg_shader out src)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/${out}.inc)
   add_custom_command(OUTPUT ${out}
-    COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
+    COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num ${ARGN} -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${src} VERBATIM)
-  list(APPEND XSG_NATIVE_INC ${out})
-endforeach()
-# gs_planes.comp again as the decoder of textures a GS drew into (TEXTURE), for native_fx.cpp.
-set(out ${CMAKE_CURRENT_BINARY_DIR}/gs_texture.comp.inc)
-add_custom_command(OUTPUT ${out}
-  COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num -DTEXTURE -fshader-stage=comp -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/gs_planes.comp
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gs_planes.comp VERBATIM)
-list(APPEND XSG_NATIVE_INC ${out})
-# native.frag again with per-pixel character lighting (SKIN_PPL), for native_skin.cpp.
-set(out ${CMAKE_CURRENT_BINARY_DIR}/native_ppl.frag.inc)
-add_custom_command(OUTPUT ${out}
-  COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num -DSKIN_PPL -fshader-stage=frag -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/native.frag
-  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/native.frag VERBATIM)
-list(APPEND XSG_NATIVE_INC ${out})
-# ... and what frames need in which native batches follow replayed effects (native.cpp Late).
+  set(XSG_NATIVE_INC ${XSG_NATIVE_INC} ${out} PARENT_SCOPE)
+endfunction()
 function(xsg_shader_variant out src stage)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${out}.inc)
   add_custom_command(OUTPUT ${out}
@@ -975,21 +962,48 @@ function(xsg_shader_variant out src stage)
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${src} VERBATIM)
   set(XSG_NATIVE_INC ${XSG_NATIVE_INC} ${out} PARENT_SCOPE)
 endfunction()
-xsg_shader_variant(native_strip_late.frag native.frag frag -DLATE)
-xsg_shader_variant(native_ppl_late.frag native.frag frag -DSKIN_PPL -DLATE)
-xsg_shader_variant(composite_late.comp composite.comp comp -DLATE)
-xsg_shader_variant(native_fx_late.comp native_fx.comp comp -DLATE)
-# Pictures between the game's ([display] frame_rate; native.cpp Between).
-xsg_shader_variant(native_strip_mid.vert native.vert vert -DMID)
-xsg_shader_variant(native_skin_mid.vert native_skin.vert vert -DMID)
-xsg_shader_variant(native_strip_mid.frag native.frag frag -DMID)
-xsg_shader_variant(native_strip_late_mid.frag native.frag frag -DLATE -DMID)
-xsg_shader_variant(native_ppl_mid.frag native.frag frag -DSKIN_PPL -DMID)
-xsg_shader_variant(native_ppl_late_mid.frag native.frag frag -DSKIN_PPL -DLATE -DMID)
-xsg_shader_variant(native_mid.comp native_mid.comp comp)
-xsg_shader_variant(native_mid_late.comp native_mid.comp comp -DLATE)
-xsg_shader_variant(native_mid_class.comp native_mid.comp comp -DCLASS)
-xsg_shader_variant(native_mid_palette.comp native_mid.comp comp -DPALETTE)
+xsg_shader(crt.vert crt.vert)
+xsg_shader(crt.frag crt.frag)
+# The classic native renderer (port/docs/NATIVE_RENDERER.md), in the new engine's place with [debug] classic for comparing them.
+# Off: none of it is built (native.h and native_fx.h then say only that it is off).
+option(XSG_CLASSIC "Build the classic native renderer beside the new engine" ON)
+set(XSG_CLASSIC_SRCS)
+if(XSG_CLASSIC)
+  set(XSG_CLASSIC_SRCS native.cpp native_sky.cpp native_skin.cpp native_fx.cpp)
+  foreach(src native.vert native.frag composite.comp native_skin.vert native_mv.comp native_fx.comp gs_planes.comp shadow.comp outline.comp native_late.comp)
+    xsg_shader(${src} ${src})
+  endforeach()
+  # gs_planes.comp again as the decoder of textures a GS drew into (TEXTURE), for native_fx.cpp.
+  xsg_shader_variant(gs_texture.comp gs_planes.comp comp -DTEXTURE)
+  # native.frag again with per-pixel character lighting (SKIN_PPL), for native_skin.cpp.
+  xsg_shader_variant(native_ppl.frag native.frag frag -DSKIN_PPL)
+  # ... and what frames need in which native batches follow replayed effects (native.cpp Late).
+  xsg_shader_variant(native_strip_late.frag native.frag frag -DLATE)
+  xsg_shader_variant(native_ppl_late.frag native.frag frag -DSKIN_PPL -DLATE)
+  xsg_shader_variant(composite_late.comp composite.comp comp -DLATE)
+  xsg_shader_variant(native_fx_late.comp native_fx.comp comp -DLATE)
+  # Pictures between the game's ([display] frame_rate; native.cpp Between).
+  xsg_shader_variant(native_strip_mid.vert native.vert vert -DMID)
+  xsg_shader_variant(native_skin_mid.vert native_skin.vert vert -DMID)
+  xsg_shader_variant(native_strip_mid.frag native.frag frag -DMID)
+  xsg_shader_variant(native_strip_late_mid.frag native.frag frag -DLATE -DMID)
+  xsg_shader_variant(native_ppl_mid.frag native.frag frag -DSKIN_PPL -DMID)
+  xsg_shader_variant(native_ppl_late_mid.frag native.frag frag -DSKIN_PPL -DLATE -DMID)
+  xsg_shader_variant(native_mid.comp native_mid.comp comp)
+  xsg_shader_variant(native_mid_late.comp native_mid.comp comp -DLATE)
+  xsg_shader_variant(native_mid_class.comp native_mid.comp comp -DCLASS)
+  xsg_shader_variant(native_mid_palette.comp native_mid.comp comp -DPALETTE)
+  # The skies (native_sky.cpp).
+  xsg_shader_variant(native_sky.vert native.vert vert -DSKY)
+  xsg_shader_variant(native_sky.frag native.frag frag -DSKY)
+  xsg_shader_variant(native_sky_late.frag native.frag frag -DSKY -DLATE)
+  xsg_shader_variant(native_sky_mid.vert native.vert vert -DSKY -DMID)
+  xsg_shader_variant(native_sky_mid.frag native.frag frag -DSKY -DMID)
+  xsg_shader_variant(native_sky_late_mid.frag native.frag frag -DSKY -DLATE -DMID)
+  foreach(v native_sky.vert native_sky.frag native_sky_late.frag native_sky_mid.vert native_sky_mid.frag native_sky_late_mid.frag)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sky.glsl APPEND)
+  endforeach()
+endif()
 # The new renderer (engine/).
 xsg_shader_variant(eg_part.vert engine/eg_part.vert vert)
 xsg_shader_variant(eg_part.frag engine/eg_part.frag frag)
@@ -1003,7 +1017,7 @@ xsg_shader_variant(eg_book.frag engine/eg_book.frag frag)
 xsg_shader_variant(eg_outline.comp engine/eg_outline.comp comp)
 xsg_shader_variant(eg_outline_hdr.comp engine/eg_outline.comp comp -DHDR)
 foreach(v eg_part.frag eg_sky.vert eg_sky.frag eg_side.frag eg_depth.frag eg_book.frag)
-  add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_texture.glsl ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_surface.glsl ${CMAKE_CURRENT_SOURCE_DIR}/native_sky.glsl APPEND)
+  add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_texture.glsl ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_surface.glsl ${CMAKE_CURRENT_SOURCE_DIR}/sky.glsl APPEND)
 endforeach()
 xsg_shader_variant(eg_light.vert engine/eg_light.vert vert)
 xsg_shader_variant(eg_layers.frag engine/eg_layers.frag frag)
@@ -1030,16 +1044,6 @@ xsg_shader_variant(eg_surface_net_first.comp engine/eg_surface_net.comp comp -DF
 xsg_shader_variant(eg_surface_net.comp engine/eg_surface_net.comp comp)
 xsg_shader_variant(eg_surface_net_last.comp engine/eg_surface_net.comp comp -DLAST)
 file(GLOB XSG_ENGINE_SRCS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cpp)
-# The skies (native_sky.cpp).
-xsg_shader_variant(native_sky.vert native.vert vert -DSKY)
-xsg_shader_variant(native_sky.frag native.frag frag -DSKY)
-xsg_shader_variant(native_sky_late.frag native.frag frag -DSKY -DLATE)
-xsg_shader_variant(native_sky_mid.vert native.vert vert -DSKY -DMID)
-xsg_shader_variant(native_sky_mid.frag native.frag frag -DSKY -DMID)
-xsg_shader_variant(native_sky_late_mid.frag native.frag frag -DSKY -DLATE -DMID)
-foreach(v native_sky.vert native_sky.frag native_sky_late.frag native_sky_mid.vert native_sky_mid.frag native_sky_late_mid.frag)
-  add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/native_sky.glsl APPEND)
-endforeach()
 # The UI (pcui/, ui/, menu/; port/docs/MENU.md) draws with Dear ImGui's draw lists and
 # font atlas (MIT, vendored in port/third_party/imgui), through Granite.
 set(XSG_IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/imgui)
@@ -1080,7 +1084,7 @@ target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
-add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp native.cpp native_mid.cpp native_sky.cpp native_skin.cpp native_fx.cpp native_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_CLASSIC_SRCS} ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
   # (and char signed, as on x86, where this code was written)
@@ -1137,6 +1141,7 @@ else()
   message(WARNING "xsg-gpu: SDL3 not found (pkg-config sdl3); headless only")
 endif()
 target_compile_options(xsg-gpu PRIVATE -O2 -g -Wall -Wno-unused-parameter)
+target_compile_definitions(xsg-gpu PRIVATE XSG_CLASSIC=$<BOOL:${XSG_CLASSIC}>)
 set_source_files_properties(${XSG_IMGUI_DIR}/imgui.cpp ${XSG_IMGUI_DIR}/imgui_draw.cpp ${XSG_IMGUI_DIR}/imgui_tables.cpp
   ${XSG_IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "-w")
 

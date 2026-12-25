@@ -66,9 +66,8 @@ XSG_SETTING("display.crt_curvature", "XSG_GPU_CRT_CURVATURE", "-1", "-1..100", 1
 /* ---- renderer (both processes, at start) */
 XSG_SETTING("renderer.gs", "XSG_GS", "gpu", "gpu|soft|both", 0,
             "GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare).")
-XSG_SETTING("renderer.native", "XSG_GPU_NATIVE", "1", "0|1", 1, "Native Vulkan renderer (NATIVE_RENDERER.md); only for engine = classic.")
-XSG_SETTING("renderer.engine", 0, "classic", "classic|new", 1, "classic: the native renderer over the PS2 graphics emulation; new: being built, it does not draw everything yet.")
-XSG_SETTING("renderer.resolution", 0, "exact", "exact|auto|50|67|75|100|141|200", 1, "New renderer: the scene's size in percent of the window's height and width. auto: up to 200, as much as the graphics card has time and memory for; exact: 448 lines times native_scale, as the PS2 rounds.")
+XSG_SETTING("renderer.engine", 0, "new", "new|ps2", 1, "What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Older files: engine = classic is read as new, or as ps2 with native = 0.")
+XSG_SETTING("renderer.resolution", 0, "auto", "exact|auto|50|67|75|100|141|200", 1, "New renderer: the scene's size in percent of the window's height and width. auto: up to 200, as much as the graphics card has time and memory for; exact: 448 lines times native_scale, as the PS2 rounds.")
 XSG_SETTING("renderer.antialiasing", 0, "1", "0|1", 1, "New renderer: edges smoothed in the finished picture where the resolution is 100 or less (above that the samples do it).")
 XSG_SETTING("renderer.native_scale", "XSG_GPU_NATIVE_SCALE", "auto", "auto|1|2|3|4|5|6|7|8", 1, "Native renderer: 448 lines times this. auto: what the window's height needs.")
 XSG_SETTING("renderer.native_edge_fx", "XSG_GPU_NATIVE_EDGE_FX", "1", "0|1", 1, "Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them).")
@@ -263,6 +262,7 @@ XSG_SETTING("debug.native_set0_lit", "XSG_GPU_NATIVE_SET0_LIT", "1", "0|1", 0, "
 XSG_SETTING("debug.native_live", "XSG_GPU_NATIVE_LIVE", "", 0, 0, "0: native renderer shots only.")
 XSG_SETTING("debug.native_thr", "XSG_GPU_NATIVE_THR", "", 0, 0, "Native renderer threshold.")
 XSG_SETTING("debug.native_dir", "XSG_GPU_NATIVE_DIR", "", 0, 0, "Native renderer shot folder.")
+XSG_SETTING("debug.classic", 0, "0", "0|1", 1, "Test, builds with XSG_CLASSIC only: the classic native renderer (NATIVE_RENDERER.md) draws in the new engine's place, for comparing them.")
 XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer everything goes on being sent as for the classic one, for comparing them.")
 XSG_SETTING("debug.engine_extwrite", 0, "1", "0|1", 0, "0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does.")
 XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture.")

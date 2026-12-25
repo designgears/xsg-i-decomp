@@ -1,6 +1,6 @@
-// What native.vert and native.frag have beside for a sky (-DSKY; native_sky.cpp): its picture without the GS's coarse steps,
-// and with [renderer] sky = enhanced what lies between the texels as well.  The new renderer's shaders include it too (engine/eg_part.*):
-// SKY_SIZE is the texture's size, Texel(i, size) one texel of it.
+// What a sky's shaders have beside (-DSKY: engine/eg_part.*, and native.vert and native.frag for native_sky.cpp): its picture without the
+// GS's coarse steps, and with [renderer] sky = enhanced what lies between the texels as well.  SKY_SIZE is the texture's size,
+// Texel(i, size) one texel of it.
 layout(std140, set = 1, binding = 3) uniform SkyConst {
     vec4 inv[4];        // clip -> world, rows
     vec4 eye;           // where the camera is; w: 1 = it is known

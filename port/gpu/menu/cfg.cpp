@@ -142,6 +142,23 @@ void Load() {
         g_dirty = true;
         g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     }
+    // [renderer] engine = classic and native = 0|1 of older files: the classic renderer is the engine's now, the GS alone is ps2
+    // (the game reads them so too, settings.c).
+    if (auto it = g_ini.find("renderer"); it != g_ini.end()) {
+        auto& r = it->second;
+        std::string native;
+        for (auto k = r.begin(); k != r.end();)
+            k = Lower(k->first) == "native" ? (native = k->second, r.erase(k)) : std::next(k);
+        const std::string* e = Lookup("renderer", "engine");
+        const std::string was = e ? *e : "", now = (!e || was == "classic") && native == "0" ? "ps2" : was == "classic" ? "new" : was;
+        if (!native.empty() || now != was) {
+            if (now != was) Set("renderer.engine", now);
+            if (const std::string* size = Lookup("renderer", "resolution"); size && *size == "exact" && was != "new") Set("renderer.resolution", "auto");   // (the default then)
+            Log("[renderer] engine = %s, native = %s: engine = %s", was.c_str(), native.c_str(), now.empty() ? "new" : now.c_str());
+            g_dirty = true;
+            g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        }
+    }
     // The environment no longer sets anything; the game logs the deprecation (settings.c).
     for (char** e = environ; *e; ++e)
         if (!std::strncmp(*e, "XSG_", 4) && std::strncmp(*e, "XSG_CONFIG=", 11)) g_ignored_env.push_back(*e);

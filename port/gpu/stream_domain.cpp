@@ -22,7 +22,7 @@ Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device)
         }
         bar = best > (1ull << 30) ? 1 : 0;
         if (const char* s = xsgcfg::CStr("debug.rebar"); s && *s) bar = std::atoi(s) != 0;
-        std::fprintf(stderr, "[native] host-visible VRAM heap %llu MiB: streamed buffers in %s\n", (unsigned long long)(best >> 20),
+        std::fprintf(stderr, "[gpu] host-visible VRAM heap %llu MiB: streamed buffers in %s\n", (unsigned long long)(best >> 20),
                      bar ? "VRAM (Resizable BAR)" : "host memory (no Resizable BAR)");
     }
     if (!bar) return Vulkan::BufferDomain::Host;

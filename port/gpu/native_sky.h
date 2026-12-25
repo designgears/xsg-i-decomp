@@ -1,6 +1,6 @@
 /*
  * xsg-gpu native renderer: the skies (sky.h).  They are drawn like the rest of the scenery, with native.vert and native.frag, but for
- * what native_sky.glsl adds.
+ * what sky.glsl adds.
  */
 #ifndef XSG_GPU_NATIVE_SKY_H
 #define XSG_GPU_NATIVE_SKY_H

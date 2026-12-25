@@ -10,8 +10,8 @@
 
 #include "../menu/cfg.h"
 #include "../stream_domain.h"
-#include "../native_mid.h"
-#include "../native_prof.h"
+#include "../between.h"
+#include "../gpu_prof.h"
 #include "eg_light.h"
 #include "eg_side.h"
 #include "eg_warm.h"

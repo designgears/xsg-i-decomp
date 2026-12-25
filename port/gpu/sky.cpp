@@ -28,7 +28,7 @@
 namespace xsgsky {
 namespace {
 
-enum Kind : int { KEPT, STARS, CLOUDS, DOME, PICTURE, PLAIN };    // native_sky.glsl
+enum Kind : int { KEPT, STARS, CLOUDS, DOME, PICTURE, PLAIN };    // sky.glsl
 struct Line { Kind kind; bool round; float x, z, pole, detail, wide, tall; };
 const Line kLines[] = {
 #define XSG_SKY(texture, block, kind, round, x, z, pole, detail, wide, tall) {kind, round != 0, x, z, pole, detail, wide, tall},
@@ -38,7 +38,7 @@ const Line kLines[] = {
 
 Vulkan::Device* g_dev;
 
-/* native_sky.glsl SkyConst */
+/* sky.glsl SkyConst */
 struct Const { float inv[4][4], eye[4], move[4], region[4], look[4], amount[4], drift[4]; };
 
 /* ---------------------------------------------------------------- pictures */
@@ -282,7 +282,7 @@ Image Ten(const Pic& p) {       // ten bits a colour: what is smooth stays so
     }
     return o;
 }
-/* The stars of a texture (native_sky.glsl SkyStars): img[1] where in its texel each one is (0.5: the middle) and a third of how bright it is,
+/* The stars of a texture (sky.glsl SkyStars): img[1] where in its texel each one is (0.5: the middle) and a third of how bright it is,
    img[2] its colour, and in its alpha which of the eight around have one; img[0] what is left without them */
 void Stars(const Pic& a, Image* img) {
     const auto top = [](const Rgb& p) { return std::max({p.c[0], p.c[1], p.c[2]}); };
@@ -426,7 +426,7 @@ std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t
                 Make(kind, p, made->img);
                 size_t bytes = 0;
                 for (const Image& i : made->img) bytes += 4 * i.px.size();
-                std::fprintf(stderr, "[native] a sky of %d x %d texels: %.1f MB made in %.0f ms\n", p.w, p.h, double(bytes) / 1e6,
+                std::fprintf(stderr, "[sky] a sky of %d x %d texels: %.1f MB made in %.0f ms\n", p.w, p.h, double(bytes) / 1e6,
                              std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
                 made->ready = true;
             }).detach();

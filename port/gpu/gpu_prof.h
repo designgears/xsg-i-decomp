@@ -1,11 +1,11 @@
 /*
- * xsg-gpu native renderer: per-stage CPU timers and GPU timestamps
+ * xsg-gpu: per-stage CPU timers and GPU timestamps
  * (XSG_GPU_PROF=1, port/docs/NATIVE_RENDERER.md §9).  Every 600 vsyncs a
  * "[prof]" line gives ms per vsync for each stage, plus the GPU time of the
  * live pass (Vulkan timestamps).
  */
-#ifndef XSG_GPU_NATIVE_PROF_H
-#define XSG_GPU_NATIVE_PROF_H
+#ifndef XSG_GPU_PROF_H
+#define XSG_GPU_PROF_H
 
 #include <chrono>
 #include <cstdint>

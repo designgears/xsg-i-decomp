@@ -17,7 +17,7 @@ layout(location = 8) in vec4 v_clip;
 #ifdef SKY
 #define SKY_SIZE d.wrap.zw
 vec4 Texel(ivec2 i, ivec2 size) { return Texel(i); }
-#include "../native_sky.glsl"
+#include "../sky.glsl"
 #endif
 
 void main() {

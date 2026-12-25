@@ -29,7 +29,7 @@ layout(push_constant) uniform Pass {
 
 #ifdef SKY
 #define SKY_VERTEX
-#include "../native_sky.glsl"
+#include "../sky.glsl"
 layout(location = 8) out vec4 v_clip;
 #endif
 

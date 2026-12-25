@@ -108,6 +108,7 @@ static void read_file(void)
     for (int i = 0; i < N_ENTRIES; i++)
         g_val[i] = NULL;
     char line[2048], sec[64] = "";
+    int native = 1;   /* [renderer] native of older files */
     while (fgets(line, sizeof line, f)) {
         char *l = trim(line);
         if (!*l || *l == '#' || *l == ';')
@@ -132,12 +133,19 @@ static void read_file(void)
         char full[192];
         snprintf(full, sizeof full, "%s.%s", sec, k);
         int i = find(full);
+        if (!strcmp(full, "renderer.native"))
+            native = strcmp(v, "0") != 0;
         if (i < 0)
             continue;   /* bindings ([keyboard], [gamepad]) and unknown keys: xsg-gpu's */
         g_val[i] = strdup(v);
         g_read++;
     }
     fclose(f);
+    /* Older files chose with engine = classic and native = 0|1: the classic renderer is the engine's now, the GS alone is ps2
+       (as menu/cfg.cpp writes them back). */
+    const int e = find("renderer.engine");
+    if (!g_val[e] || !strcmp(g_val[e], "classic"))
+        g_val[e] = !native ? strdup("ps2") : g_val[e] ? strdup("new") : NULL;
 }
 
 /* The menu (xsg-gpu) saved settings.ini: read it again.  Called once per vblank. */

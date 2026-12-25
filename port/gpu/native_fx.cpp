@@ -5,7 +5,7 @@
 #include "native_fx.h"
 #include "menu/cfg.h"
 #include "native.h"
-#include "native_prof.h"
+#include "gpu_prof.h"
 #include "gs_addr.h"
 
 #include "context.hpp"

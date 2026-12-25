@@ -116,7 +116,7 @@ static inline int _mm_movemask_ps(__m128 a) {   // the four sign bits
     return (int)vaddvq_u32(vshlq_u32(s, vld1q_s32(lane_bit)));
 }
 
-/* The time-stamp counter's stand-in: the generic timer (native_prof.cpp calibrates its rate). */
+/* The time-stamp counter's stand-in: the generic timer (gpu_prof.cpp calibrates its rate). */
 static inline uint64_t __rdtsc(void) {
     uint64_t t;
     __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(t));

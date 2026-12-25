@@ -17,7 +17,7 @@ layout(set = 0, binding = 2) uniform sampler2D tex;     // RGBA8, alpha = the GS
 
 // An opaque draw into more than eight bits: its colour is not cut off, so that what lies between two steps is there for the dither
 #ifdef SKY
-vec4 SkySample(vec2 st, vec4 clip, vec3 light);     // ../native_sky.glsl
+vec4 SkySample(vec2 st, vec4 clip, vec3 light);     // ../sky.glsl
 #define FINE true
 #else
 #define FINE ((d.mode.x & 4096) != 0)

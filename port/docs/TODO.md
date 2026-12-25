@@ -29,9 +29,9 @@ As of 2026-12-25. Take a line out when it is done.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
-- Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. Before that: the looks "Original" and
-  "Original with CRT filter" need the GS or a decision to show the engine at 4:3 there; the GS-only debug read-backs (`debug.shot`, `gs_compare`, `glyph_log`)
-  go or move; Shion's own dream (cf0120) seen once on the engine, it was only forced (ENGINE.md, "What still needs the GS").
+- Then: one check of all rooms, scenes and fights with the engine alone, `XSG_CLASSIC` off by default, and the classic renderer's files taken out
+  (ENGINE.md, "Before the classic renderer's files go"). `XSG_CLASSIC` off was built and run on Linux only, not on Windows or macOS.
+- EXTWRITE's copy (`eg_display.cpp`) changed no pixel in Shion's dream (ev1190), the one place known to use it: whether anything draws from it, or it can go.
 
 ## The minigames (MINIGAMES.md)
 

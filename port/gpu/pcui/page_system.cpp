@@ -13,7 +13,7 @@
 #include "../menu/menu.h"
 #include "../deck.h"
 #include "../engine/eg_hdr.h"
-#include "../native.h"
+#include "../drawn_by.h"
 #include "../ui/photo.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
@@ -75,8 +75,8 @@ constexpr double kBindTime = 6;
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
 bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
-/* The HD path: the new engine, or the classic renderer's own (renderer.native counts only for the classic one) */
-bool Native() { return xsgcfg::GetBool("renderer.native") || xsgcfg::Get("renderer.engine") == "new"; }
+/* The HD path: all but the PS2's graphics chip alone (drawn_by.h) */
+bool Native() { return !xsgdraw::Gs(); }
 
 /* ------------------------------------------------------------- the rows */
 Row Head(const char* name) { Row r; r.name = name; return r; }
@@ -161,17 +161,15 @@ Row CheatToggle(const char* key, const char* name, const char* help) {
 struct Look_ { const char* value; const char* kv[10][2]; };
 const Look_ kLooks[] = {
     /* First: Standard's keys are among its own.  native_scale differs from Standard's, so that choosing Standard after it says so. */
-    {"deck", {{"renderer.native", "1"}, {"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
+    {"deck", {{"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
               {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
               {"display.frame_rate", "original"}, {"display.crt", "off"}}},
-    {"pc", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "ps2"},
-            {"renderer.shadows", "0"}, {"display.crt", "off"}}},
-    {"plus", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "perpixel"},
-              {"renderer.shadows", "60"}, {"display.crt", "off"}}},
-    {"ps2", {{"renderer.engine", "classic"}, {"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
-             {"display.crt", "off"}}},
-    {"tv", {{"renderer.engine", "classic"}, {"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
-            {"display.crt", "consumer"}}},
+    {"pc", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "0"},
+            {"display.crt", "off"}}},
+    {"plus", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
+              {"display.crt", "off"}}},
+    {"ps2", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "off"}}},
+    {"tv", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "consumer"}}},
 };
 std::string LookNow() {
     for (const Look_& l : kLooks) {
@@ -223,7 +221,7 @@ std::vector<Section> Make() {
     const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : "Only used by the third-person camera."; };
     const auto nomap = [] { return xsgcfg::GetBool("display.minimap") ? nullptr : "The minimap is off."; };
     const auto nophoto = [] {
-        return xsgcfg::GetBool("renderer.native") && xsgcfg::Get("renderer.engine") == "new" ? nullptr : "Photo mode needs the new graphics engine.";
+        return xsgdraw::Engine() ? nullptr : "Photo mode needs the new graphics engine.";
     };
     std::vector<Section> s;
 
@@ -243,7 +241,7 @@ std::vector<Section> Make() {
         const bool wide = v == "auto" || v == "wide";
         xsgcfg::Set("display.widescreen", v == "auto" ? "auto" : v == "wide" ? "1" : "0");
         if (!wide) xsgcfg::Set("display.aspect", v == "4:3" ? "4:3" : "stretch");
-        else if (!Native()) xsgcfg::Set("renderer.native", "1");   // only it draws wider scenes
+        else if (!Native()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
     };
     Row tv = Choice("display.crt", "CRT filter", "Makes the image look like it does on a tube television.",
                     {{"off", "Off", ""}, {"scanlines", "Scanlines", "Only the dark gaps between lines."},
@@ -306,27 +304,22 @@ std::vector<Section> Make() {
     // ---- Graphics
     Row look = Choice("", "Graphics preset", "Sets the options below in one step.",
                       {{"pc", "Standard", "The game's own look, sharp and in widescreen."},
-                       {"plus", "High", "Adds dynamic shadows and per-pixel lighting."},
+                       {"plus", "High", "Adds dynamic shadows."},
                        {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
                        {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
                        {"deck", "Steam Deck", "Light on the battery: no shadows, occlusion or enhanced textures."}});
     look.get = LookNow;
     look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
-    const auto next = [] { return xsgcfg::Get("renderer.engine") == "new"; };
-    const auto classic = [next] { return !next(); };
+    const auto next = [] { return xsgdraw::Engine(); };
     Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
-                        {{"classic", "Classic", "The finished one."},
-                         {"new", "New (preview)", "Lighter, with less delay, softer shadows and cleaner edges. Not finished: some things may look wrong."}});
+                        {{"new", "PC", "Drawn by your graphics card at your display's resolution, with the options below."},
+                         {"ps2", "PS2 graphics chip", "The console's graphics chip, reproduced exactly at 512 x 448."}});
     engine.set = [](const std::string& v) {
         xsgcfg::Set("renderer.engine", v);
-        if (v == "new" && xsgcfg::Get("renderer.resolution") == "exact") xsgcfg::Set("renderer.resolution", "auto");
     };
     s.push_back({"Graphics", ic::kImage, {
         look,
         Head("Quality"),
-        Choice("renderer.native", "Renderer", "What draws the scenes and characters.",
-               {{"1", "HD", "Drawn by your graphics card at the resolution below."},
-                {"0", "PS2-accurate", "The console's graphics chip, reproduced exactly at 512 x 448."}}).If(classic),
         engine,
         Choice("renderer.resolution", "Resolution", "How finely the 3D scene is drawn. Text and menus are always sharp.",
                {{"auto", "Automatic", "As fine as your graphics card has time and memory for."}, {"50", "50%", ""}, {"67", "67%", ""}, {"75", "75%", ""},
@@ -338,23 +331,12 @@ std::vector<Section> Make() {
         Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
                {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
         Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next),
-        Choice("renderer.native_scale", "Render resolution", "The resolution scenes are drawn at before they are scaled to your display.",
-               {{"auto", "Auto", "Slightly above your display's resolution, which also smooths edges."},
-                {"1", "448p (1x)", ""}, {"2", "896p (2x)", ""}, {"3", "1344p (3x)", ""}, {"4", "1792p (4x)", ""}, {"5", "2240p (5x)", ""},
-                {"6", "2688p (6x)", ""}, {"7", "3136p (7x)", ""}, {"8", "3584p (8x)", ""}})
-            .Cost("Doubling the resolution takes about four times the GPU power and video memory.").Off(native).If(classic),
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").Off(native),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
-        Choice("renderer.lighting", "Character lighting", "How finely the game's own lights are calculated.",
-               {{"ps2", "Original", "Per vertex, like on the PS2."}, {"perpixel", "Per-pixel", "Smoother shading with the same colors."}}).Off(native),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
                {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
                 {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).Off(native),
-        Slide("renderer.shadow_angle", "Shadow angle", "How far the light leans from straight above, so that shadows fall beside the characters.",
-              0, 85, 5, "%d\xc2\xb0").Off(native).Adv().If(classic),
-        Slide("renderer.shadow_azimuth", "Shadow direction", "Which way shadows fall.", 0, 355, 5, "%d\xc2\xb0").Off(native).Adv().If(classic),
-        Toggle("renderer.native_edge_fx", "High-res blob shadows", "Draws the original blob shadows at full resolution. Off leaves coarse pixels in them.").Off(native).Adv(),
         Head("PS2-accurate renderer"),
         Choice("display.filter", "Upscaling", "How the image is scaled to your display.",
                {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}),
@@ -621,8 +603,6 @@ std::string Shown(const Row& r, const std::string& v) {
     case Row::kToggle:
     case Row::kChoice: {
         const int i = OptOf(r, v);
-        if (r.key == "renderer.native_scale" && v == "auto" && Native())
-            return "Auto (" + std::to_string(xsgnative::Scale() * 448) + "p)";
         return i >= 0 ? r.opts[size_t(i)].label : r.kind == Row::kToggle ? (v == "0" || v == "off" ? "Off" : "On") : r.key.empty() ? "Custom" : v;
     }
     case Row::kSlide: {

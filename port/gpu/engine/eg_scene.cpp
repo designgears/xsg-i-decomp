@@ -14,6 +14,7 @@
 
 #include "../../runtime/gpu_ipc.h"
 #include "../menu/cfg.h"
+#include "../drawn_by.h"
 #include "../stream_domain.h"
 #include "../sky.h"
 #include "command_buffer.hpp"
@@ -747,7 +748,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     const Vulkan::ImageInitialData init = {&white, 0, 0};
     g_white = dev->create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
     const char* const alone = xsgcfg::CStr("debug.engine_alone");
-    g_on = xsgcfg::Get("renderer.engine") == "new";
+    g_on = xsgdraw::Engine();
     g_alone = g_on && !(alone && !std::strcmp(alone, "0"));       // (the game says so with its first vblank)
     if (const char* s = xsgcfg::CStr("debug.native_dir"); s && *s) g_dir = s;
     if (const char* s = xsgcfg::CStr("debug.engine_shot"))
@@ -849,7 +850,7 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
     static uint32_t version = ~0u;
     if (version != xsgcfg::Version()) {
         version = xsgcfg::Version();
-        g_on = xsgcfg::Get("renderer.engine") == "new";
+        g_on = xsgdraw::Engine();
         if (!g_on) g_picture.reset(), g_show.reset(), g_frame.Clear(), g_time = {};
     }
     if (!g_on) return;

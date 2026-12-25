@@ -6,11 +6,12 @@
 #include "native.h"
 #include "ui/pointer.h"
 #include "menu/cfg.h"
+#include "drawn_by.h"
 #include "native_skin.h"
-#include "native_mid.h"
+#include "between.h"
 #include "native_sky.h"
 #include "native_fx.h"
-#include "native_prof.h"
+#include "gpu_prof.h"
 #include "gs_addr.h"
 #include "gs_texture.h"
 
@@ -3096,8 +3097,7 @@ bool InitResources();
 bool Init(Vulkan::Device* dev, bool later) {
     g_dev = dev;
     g_scale = ScaleWanted();
-    const char* e = xsgcfg::CStr("renderer.native");
-    if (!(e && *e && std::strcmp(e, "0") != 0)) return false;
+    if (!xsgdraw::Classic()) return false;
     xsgprof::Init();
     if (!later && !InitResources()) return false;
     g_on = true;
@@ -3107,7 +3107,7 @@ bool Wake() { return !g_on || g_ready || InitResources(); }
 
 bool SetWindow(int w, int h) { return xsgshape::SetWindow(w, h) && ScaleWanted() != g_scale; }
 
-/* Live settings ([renderer] native, native_scale) after a menu change.  Turned on
+/* Live settings ([debug] classic, [renderer] native_scale) after a menu change.  Turned on
    mid-game, the renderer has not followed the GS stream: its upload mirror and the
    ownership GS start from the main GS's memory, its register mirror refills from
    the game's next packets (the composite can be off for a frame). */
@@ -3119,7 +3119,7 @@ void Apply(ParallelGS::GSInterface& gs) {
         g_live_img.reset();
         g_hold_img.reset();
     }
-    const bool want = xsgcfg::GetBool("renderer.native");
+    const bool want = xsgdraw::Classic();
     if (want == g_on) return;
     if (!want) {
         g_on = false;

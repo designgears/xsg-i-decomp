@@ -129,7 +129,7 @@ aspect = 4:3
 
 [renderer]
 gs = gpu
-native = 1
+engine = new
 native_scale = 4
 
 [game]
@@ -211,13 +211,12 @@ environment variable the setting took over; it is no longer read.
 | `[display] crt_bloom` | `-1` | -1..100 | live | `XSG_GPU_CRT_BLOOM` | CRT bloom, bright areas spreading (percent; -1: the style's). |
 | `[display] crt_curvature` | `-1` | -1..100 | live | `XSG_GPU_CRT_CURVATURE` | CRT screen curvature (percent; -1: the style's). |
 | `[renderer] gs` | `gpu` | gpu, soft, both | restart | `XSG_GS` | GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare). |
-| `[renderer] native` | `1` | 0, 1 | live | `XSG_GPU_NATIVE` | Native Vulkan renderer (NATIVE_RENDERER.md); only for engine = classic. |
 | `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer: 448 lines times this. auto: what the window's height needs. |
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
 | `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
 | `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution, native renderer). |
-| `[renderer] engine` | `classic` | classic, new | live | – | classic: the native renderer over the PS2 graphics emulation. new: the new engine, a preview (ENGINE.md). |
-| `[renderer] resolution` | `exact` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
+| `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Older files: engine = classic is read as new, or as ps2 with native = 0. |
+| `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
 | `[renderer] antialiasing` | `1` | 0, 1 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
@@ -318,6 +317,8 @@ environment variable the setting took over; it is no longer read.
 | `[debug] freecam_patch` | (empty) | text | restart | – | Test: a file with lines like those of port/runtime/freecam_rooms.h, used in place of them. |
 | `[debug] jump` | (empty) | text | restart | – | Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c). |
 | `[debug] defocus9` | (empty) | text | restart | – | Test: FROM,TO: the dream's field interpolation (defocus type 9, EXTWRITE) between these vblanks in the field (port/runtime/rooms.c). |
+| `[debug] classic` | `0` | 0, 1 | live | – | Test, builds with XSG_CLASSIC only: the classic native renderer (NATIVE_RENDERER.md) draws in the new engine's place, for comparing them. |
+| `[debug] engine_extwrite` | `1` | 0, 1 | restart | – | 0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does. |
 | `[debug] jump2` | (empty) | text | restart | – | Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c). |
 | `[debug] pos` | (empty) | text | restart | – | Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c). |
 | `[debug] pos_log` | (empty) | text | restart | – | Test: log the player position every N vblanks. |
@@ -567,7 +568,7 @@ messages go first.
 
 ## Photo mode
 
-Only with `[renderer] engine = new` (with the classic renderer the entry and the key are not there). It opens from the
+Only with `[renderer] engine = new` (with `ps2` or `[debug] classic` the entry and the key are not there). It opens from the
 system screen (Photo mode, under Resume), with `photo_key` or with `photo_button`, in the field, in a fight and in a
 cutscene, and closes with Esc, B or a right click on the panel. The game stands still as on the system screen
 (`XSG_GPU_HOLD_PHOTO`, "The game stands still"): nothing in it moves on, so it goes on exactly where it was. The

@@ -1,5 +1,5 @@
-/* xsg-gpu: per-stage timers (native_prof.h). */
-#include "native_prof.h"
+/* xsg-gpu: per-stage timers (gpu_prof.h). */
+#include "gpu_prof.h"
 #include "menu/cfg.h"
 
 #include <cstdio>

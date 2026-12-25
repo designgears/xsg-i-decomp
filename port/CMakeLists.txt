@@ -361,10 +361,14 @@ endif()
 # CMake project because it is not -m32; paraLLEl-GS is fetched and linked only
 # there).  Output: ${CMAKE_BINARY_DIR}/gpu/xsg-gpu, found by the game for XSG_GS=gpu|both.
 option(XSG_GPU "Build the xsg-gpu hardware renderer (fetches paraLLEl-GS)" ON)
+# The classic native renderer (port/docs/NATIVE_RENDERER.md) in the new engine's place with [debug] classic, for comparing them.
+# Off: none of it is built, and the game does not ask for it.
+option(XSG_CLASSIC "Build the classic native renderer beside the new engine" ON)
+set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/runtime/eg_game.cpp APPEND PROPERTY COMPILE_DEFINITIONS XSG_CLASSIC=$<BOOL:${XSG_CLASSIC}>)
 set(XSG_PGS_SOURCE_DIR "" CACHE PATH "Use this paraLLEl-GS checkout instead of fetching it")
 if(XSG_GPU)
   include(ExternalProject)
-  set(_xsg_gpu_args -DCMAKE_BUILD_TYPE=Release -DXSG_PACKAGED=${XSG_PACKAGED})
+  set(_xsg_gpu_args -DCMAKE_BUILD_TYPE=Release -DXSG_PACKAGED=${XSG_PACKAGED} -DXSG_CLASSIC=${XSG_CLASSIC})
   if(WIN32)
     # xsg-gpu.exe is 64-bit: the other MinGW toolchain; it lands in <build>/gpu/ next to SDL3.dll.
     list(APPEND _xsg_gpu_args -DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/mingw-x86_64.cmake)

@@ -31,11 +31,12 @@
 #include "engine/eg_warm.h"
 #include "native.h"
 #include "native_fx.h"
+#include "drawn_by.h"
 #include "glyphs.h"
 #include "ui/art.h"
 #include "ui/hud.h"
 #include "ui/pointer.h"
-#include "native_prof.h"
+#include "gpu_prof.h"
 #include "look.h"
 #include "audio.h"
 #include "pcui/art.h"
@@ -477,7 +478,7 @@ struct Renderer {
     static void WindowSize(int scale, int* w, int* h) {
         static const int kH[] = {480, 720, 900, 1080, 1440};
         *h = kH[std::clamp(scale, 1, 5) - 1];
-        *w = xsgcfg::GetBool("display.widescreen") && (xsgcfg::GetBool("renderer.native") || xsgcfg::Get("renderer.engine") == "new") ? (*h * 16 + 8) / 9 : *h * 4 / 3;
+        *w = xsgcfg::GetBool("display.widescreen") && !xsgdraw::Gs() ? (*h * 16 + 8) / 9 : *h * 4 / 3;
         *w &= ~1;
     }
 

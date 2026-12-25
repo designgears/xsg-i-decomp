@@ -37,6 +37,7 @@ namespace ParallelGS { class GSInterface; }
 
 namespace xsgfx {
 
+#if XSG_CLASSIC
 bool Init(Vulkan::Device* dev);
 /* The compute programs, for native.cpp BuildPipelines. */
 std::vector<Vulkan::Program*> Programs();
@@ -147,6 +148,10 @@ std::string Describe(const Pair& p);   // for the log
 /* Validation: the effects replayed at 1x on the GS frame without them vs the
    final paraLLEl-GS frame (RGBA8).  hist: exact, <=2, <=8, >8. */
 bool Validate1x(const Surface& sf, ParallelGS::GSInterface& gs, const std::vector<uint32_t>& final, uint64_t hist[4], std::vector<uint32_t>* img);
+
+#else
+inline void Quiesce() {}   // (built without the classic renderer: there is no ownership GS)
+#endif
 
 }  // namespace xsgfx
 

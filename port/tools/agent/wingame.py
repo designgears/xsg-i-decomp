@@ -112,7 +112,7 @@ def _end_in_time():
 
 BASE = {
     "display": {"ui": "modern", "aspect": "4:3", "widescreen": "1", "present": "mailbox", "window_scale": "2"},
-    "renderer": {"gs": "gpu", "native": "1", "native_scale": "2"},
+    "renderer": {"gs": "gpu", "native_scale": "2", "resolution": "exact"},
     "game": {"movies": "0", "fps_limit": "60"},
     "audio": {"enabled": "0"},
     "gamepad": {"layout": "xbox"},

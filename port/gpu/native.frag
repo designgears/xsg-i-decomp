@@ -124,7 +124,7 @@ vec4 Sample(vec2 st) {
 }
 #ifdef SKY
 #define SKY_SIZE ivec2(1 << (b.wrap.w & 15), 1 << (b.wrap.w >> 4))
-#include "native_sky.glsl"
+#include "sky.glsl"
 #define Whole(x) (x)
 #else
 #define Whole(x) floor(x)

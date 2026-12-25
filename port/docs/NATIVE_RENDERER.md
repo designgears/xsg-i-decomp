@@ -1,5 +1,9 @@
 # Native renderer: design and live slice
 
+> **Since 2026-12-25 the classic renderer** is no longer chosen by settings: the new engine (ENGINE.md) draws the game, or the GS alone
+> (`[renderer] engine = ps2`, what `renderer.native = 0` was). It is built only with the cmake option `XSG_CLASSIC` and drawn only with
+> `[debug] classic = 1`, for comparing; `[renderer] native` below is that switch. ENGINE.md says what is left before its files go.
+
 > **Settings (2026-11-07):** the port no longer reads `XSG_*` environment variables. Every
 > `XSG_FOO=v` in this document is now `[section] key = v` in settings.ini (the mapping is the
 > "replaces" column of [MENU.md, settings.ini reference](MENU.md#settingsini-reference)); run
@@ -423,7 +427,7 @@ off, and with a window xsg-gpu crashed (below).
 
 ### Profile (`XSG_GPU_PROF=1`)
 
-`native_prof.{h,cpp}`: per-stage CPU timers on the xsg-gpu main thread and Vulkan timestamps around
+`gpu_prof.{h,cpp}`: per-stage CPU timers on the xsg-gpu main thread and Vulkan timestamps around
 the live pass, printed as a `[prof]` line every 600 vsyncs (ms per vsync; one live composite per
 two vsyncs, since the game runs at 30 fps). perf is not installed, and a SIGPROF sampler on the
 xsg-gpu main thread got the process SIGKILLed inside the NVIDIA driver, so the stages are timed
@@ -797,7 +801,7 @@ PMODE, outlines), with everything where it is at t.
 - **Batches** (`Between::Batches`) belong together by that key, pass and object. Of several alike (a row of lamps, the
   rings of a spell) those that are drawn at one place stay together, and the places are paired by the way they
   would have to go. One of another size, or that would have turned far, is taken for another one.
-- **Motion**: a scene camera is taken apart into where it is and its lens (`native_mid.cpp` `Split`). Cameras, objects and bones
+- **Motion**: a scene camera is taken apart into where it is and its lens (`between.cpp` `Split`). Cameras, objects and bones
   go from A to B as a screw, a turn about one axis and a shift along it, so limbs stay in their joints. Bones are mixed on the GPU
   (`native_mid.comp` PALETTE); vertices, normals and colours in the vertex shader, which reads A's from the arena.
 - **What only one of them has** stands in the world, seen by the camera of t. It changes over in the middle where
@@ -908,7 +912,7 @@ common (a model swapped for another) changes over in the middle. The motion vect
 The game's skies are 8-bit pictures of 32 to 256 texels on a dome or a wall: one texel is 5 to 90 pixels wide on a large screen.
 `port/runtime/sky_kinds.h` lists the blocks that are one, with what is on them. The game marks their batches (`nml_packet_add.c`,
 `sky_hull.cpp` `xsg_sky_mark`: `MARK 0xCD00 + line`), `gs_bridge.cpp` passes the mark on (`GPU_NATIVE_SKY`), and
-the renderer draws them with programs of their own (`-DSKY`: `native.vert`, `native.frag`, `native_sky.glsl`).
+the renderer draws them with programs of their own (`-DSKY`: `native.vert`, `native.frag`, `sky.glsl`).
 
 **Repairs, with either setting.** The filter between two texels has no steps (the GS's has sixteen, 25 cm wide each on the street's
 dome), and what eight bits cannot show is dithered. Where a dome's picture ends below its top (`pole`) the upper row

@@ -3,7 +3,7 @@
  * to be drawn at a moment.
  *
  * A step is the world as it is at the time its pad was read.  What is drawn for a moment lies between two of them: every part goes its
- * way from its place in the older one to that in the newer as a screw (native_mid.h), its joints likewise, and the camera.  At a step
+ * way from its place in the older one to that in the newer as a screw (between.h), its joints likewise, and the camera.  At a step
  * itself it is the game's own picture, untouched.
  *
  * Where the game says what will be next (EG_NEXT, EG_LOOK) nothing waits for the newer step: the moment lies after the newest one, on the
@@ -21,7 +21,7 @@
 #include "../../runtime/eg_next.h"
 #include "../frame_rate.h"
 #include "../eye.h"
-#include "../native_mid.h"
+#include "../between.h"
 #include "eg_frame.h"
 
 namespace eg {

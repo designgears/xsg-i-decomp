@@ -1,7 +1,7 @@
 /*
- * xsg-gpu native renderer: what lies between two game pictures.  See native_mid.h.
+ * xsg-gpu: what lies between two game pictures.  See between.h.
  */
-#include "native_mid.h"
+#include "between.h"
 
 #include <algorithm>
 #include <cmath>

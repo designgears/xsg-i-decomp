@@ -29,34 +29,37 @@ namespace ParallelGS { class GSInterface; }
 
 namespace xsgnative {
 
-bool Init(Vulkan::Device* dev, bool later = false);   // false: XSG_GPU_NATIVE is off; later: what it needs is made by Wake
+using xsgshape::WideW;
+using xsglook::Eye;     // (eye.h)
+using xsgmem::StreamDomain;     // (stream_domain.h)
+struct Picture;
+struct Between;
+
+#if XSG_CLASSIC
+bool Init(Vulkan::Device* dev, bool later = false);   // false: [debug] classic is off; later: what it needs is made by Wake
 bool Wake();                                          // false: that failed
 bool On();
 /* xsg_gpu.cpp: the device's frame context is about to advance (begin_frame / next_frame_context).
    Images RenderGpu reuses wait for 4 of these: their frame's fence has been waited for then. */
 void FrameAdvance();
-/* Live [renderer] native / native_scale (after a settings change). */
+/* Live [debug] classic / [renderer] native_scale (after a settings change). */
 void Apply(ParallelGS::GSInterface& gs);
 /* xsgshape::SetWindow (picture_shape.h); true when the scale has to be applied again. */
 bool SetWindow(int w, int h);
-using xsgshape::WideW;
 /* ---- Pictures between the game's ([display] frame_rate, port/docs/NATIVE_RENDERER.md §11).  While they are wanted, every game
    picture is kept with all it was made from.  Those between two of them are for a thread of its own (xsg_gpu.cpp); all else in
    this file stays with the main thread. */
 void KeepPictures(bool on);
 bool Keeping();                                    // it is so, and their batches have to say which they are
-struct Picture;
 std::shared_ptr<const Picture> LastPicture();      // the one LiveImage() shows; null: nothing can be drawn beside it
 /* xsg_frame when the game drew it (the interface it published then belongs to it), and where its camera was (camera -> world). */
 uint32_t Made(const Picture& p);
 bool EyeOf(const Picture& p, float at[4][4]);
-struct Between;
 /* What there is between two pictures, the older first.  before: how far the scenery went on the screen between the two before them
    (Shift), < 0 when that is not known.  jump: 0: they are one shot however far that is, 1: they are not, -1: to be found out. */
 std::shared_ptr<Between> MakeBetween(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump = -1);
 const char* Cut(const Between& b);                 // why nothing can be drawn between them; null: it can
 double Shift(const Between& b);
-using xsglook::Eye;     // (eye.h)
 /* t: 0 the older, 1 the newer.  As LiveImage(); good until the next one.  Null: not at this moment. */
 Vulkan::ImageHandle DrawBetween(Between& b, double t, const Eye* eye = nullptr);
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */
@@ -94,7 +97,29 @@ uint32_t UploadGen();   // bumped by every host->local transfer (any page may ha
 /* A content hash of a texture's pages (its CLUT not included; per-page hashes are cached until an
    upload touches the page). */
 uint64_t TextureHash(uint64_t tex0);
-using xsgmem::StreamDomain;     // (stream_domain.h)
+#else
+/* Built without it (XSG_CLASSIC off): off, as with [debug] classic = 0.  The window's shape is still the engine's. */
+inline bool Init(Vulkan::Device*, bool = false) { return false; }
+inline bool Wake() { return true; }
+inline bool On() { return false; }
+inline void FrameAdvance() {}
+inline void Apply(ParallelGS::GSInterface&) {}
+inline bool SetWindow(int w, int h) { xsgshape::SetWindow(w, h); return false; }
+inline void KeepPictures(bool) {}
+inline bool Keeping() { return false; }
+inline std::shared_ptr<const Picture> LastPicture() { return nullptr; }
+inline uint32_t Made(const Picture&) { return 0; }
+inline bool EyeOf(const Picture&, float[4][4]) { return false; }
+inline std::shared_ptr<Between> MakeBetween(std::shared_ptr<const Picture>, std::shared_ptr<const Picture>, double, int = -1) { return nullptr; }
+inline const char* Cut(const Between&) { return "no classic renderer"; }
+inline double Shift(const Between&) { return -1; }
+inline Vulkan::ImageHandle DrawBetween(Between&, double, const Eye* = nullptr) { return {}; }
+inline void Gif(uint32_t, const uint8_t*, uint32_t, ParallelGS::GSInterface&) {}
+inline void Batch(uint32_t, uint32_t, const uint8_t*, uint32_t) {}
+inline void Vsync(uint32_t, ParallelGS::GSInterface&, bool = true) {}
+inline const Vulkan::ImageHandle& LiveImage(uint32_t*, uint32_t*, uint32_t* = nullptr) { static const Vulkan::ImageHandle none; return none; }
+inline int Scale() { return xsgshape::ScaleWanted(); }
+#endif
 
 }  // namespace xsgnative
 

@@ -123,7 +123,7 @@ void Stage(const R& r, const PmBookEntry& e, bool won) {
     } else if (missing) {
         Icon(kIcoL, e.kind == PM_BOOK_MECH ? ic::kRobot : ic::kSkull, r.cx(), r.cy() - 22, Fade(KindInk(e.kind), 0.7f));
         Text(kMicro, r.cx(), r.cy() + 34, c::kText2, "No picture yet", kC, r.w - 16);
-        Text(kMicro, r.cx(), r.cy() + 56, c::kText3, "Taken in a fight, new renderer", kC, r.w - 16);
+        Text(kMicro, r.cx(), r.cy() + 56, c::kText3, "Taken in a fight with it", kC, r.w - 16);
     }
     const float hint = Ease(Key("book hint"), p.tex && (Over(r) || ui.device == kPad) && g_drag < 0 ? 1.0f : 0.0f, 10);
     if (hint > 0.01f) Text(kMicro, r.cx(), r.b() - 16, Fade(c::kText3, hint), ui.device == kPad ? "Right stick turns it" : "Drag to turn it", kC, r.w - 16);

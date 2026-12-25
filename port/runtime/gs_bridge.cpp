@@ -357,9 +357,8 @@ int NativeOn() {   /* live: re-read after each settings.ini reload */
     const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
     if (g != gen) {
         gen = g;
-        on = xsg_cfg("renderer.native") ? std::atoi(xsg_cfg("renderer.native")) : 0;
-        // (renderer.engine = new is enough by itself: renderer.native counts only for the classic renderer)
-        if (const char* e = xsg_cfg("renderer.engine"); e && !std::strcmp(e, "new")) on = 1;
+        const char* e = xsg_cfg("renderer.engine");     // (all but the GS alone: the engine, or the classic renderer in its place)
+        on = !(e && !std::strcmp(e, "ps2"));
     }
     return on;
 }

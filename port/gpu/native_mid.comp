@@ -3,7 +3,7 @@
 //   (none)   the composite: what composite.comp is for a game picture.  The native layer is drawn for this moment, the GS's part
 //            is there only for the two game pictures around it.
 //   CLASS    after a game picture's composite: tells the GS's pixels apart, which its ownership plane does not.
-//   PALETTE  the bones, each on its way from the older picture to the newer as a screw motion (native_mid.cpp Motion).
+//   PALETTE  the bones, each on its way from the older picture to the newer as a screw motion (between.cpp Motion).
 #ifdef PALETTE
 layout(local_size_x = 58) in;
 layout(std430, set = 0, binding = 0) readonly buffer Pal { vec4 q[]; } pal;

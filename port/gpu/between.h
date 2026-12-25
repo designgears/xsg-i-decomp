@@ -1,13 +1,13 @@
 /*
- * xsg-gpu native renderer: what lies between two game pictures ([display] frame_rate,
+ * xsg-gpu: what lies between two game pictures ([display] frame_rate,
  * port/docs/NATIVE_RENDERER.md §11).  The arithmetic only: motions between two placements, scene
- * cameras taken apart and put together, and whether two pictures belong to one shot.  native.cpp
- * (Between) draws with it.
+ * cameras taken apart and put together, and whether two pictures belong to one shot.  engine/eg_time.cpp and native.cpp
+ * (Between) draw with it.
  *
  * Matrices are the VU's: m[k] multiplies coordinate k, m[3] is where the origin goes.
  */
-#ifndef XSG_GPU_NATIVE_MID_H
-#define XSG_GPU_NATIVE_MID_H
+#ifndef XSG_GPU_BETWEEN_H
+#define XSG_GPU_BETWEEN_H
 
 #include <cstdint>
 

@@ -41,7 +41,7 @@ layout(location = 9) out vec4 v_other;                   // x, y, w where the ot
 #endif
 #ifdef SKY
 #define SKY_VERTEX
-#include "native_sky.glsl"
+#include "sky.glsl"
 #endif
 
 layout(location = 0) out vec4 v_col;

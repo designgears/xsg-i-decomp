@@ -118,7 +118,7 @@ In-between pictures with the camera turned by the mouse at 90 degrees a second, 
 ## Files
 
 New: `port/runtime/sky_hull.cpp`, `port/runtime/sky_kinds.h`, `port/runtime/freecam_build.h`, `port/gpu/native_sky.cpp`, `port/gpu/native_sky.h`,
-`port/gpu/native_sky.glsl`.
+`port/gpu/sky.glsl`.
 
 Changed: `port/runtime/freecam_patch.cpp`, `freecam_walls.cpp` (one include line, one loop), `freecam_model.h`, `freecam_rooms.h` (maps 38, 1211, 1214, 1215, 1216),
 `gpu_ipc.h`, `gs_bridge.cpp`, `xsg_settings_table.h`; `src/main/map_1.c`, `src/main/nml_packet_add.c` (inside `#ifdef PORT_HOST`); `port/gpu/native.cpp`,
