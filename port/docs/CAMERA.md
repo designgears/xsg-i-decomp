@@ -94,7 +94,9 @@ Figures that a script switches on or off just outside 4:3, in the middle of a sh
 
 The new engine drops such triangles as the VU does only inside the 4:3 picture.  Beside it a triangle with a corner outside the guard band
 or behind the camera is drawn (`eg_part.frag`, `eg_side.frag`: draws into the screen, mode bit 8192).  That closes the end of ev2160's warp
-tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.
+tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.  Such a triangle's corners keep their
+depth unclamped (`eg_part.vert`): it runs straight in clip space, so what the GPU cuts off at the camera lies at the right depth.  Clamped,
+the floor behind a close-up came in front of the face beside 4:3 (ev3391 3432).
 
 The new engine also keeps DATE (draw only where the top bit of the alpha says so) for model parts (`eg_scene.cpp`, `DateReady` in
 `eg_prim.cpp`).  The game lays its projected shadow by drawing parts of the room once more, darkened, inside marks it put in the alpha.

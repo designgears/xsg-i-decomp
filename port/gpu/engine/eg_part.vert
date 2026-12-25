@@ -196,6 +196,9 @@ void main() {
 #else
     const vec2 ndc = (scr.xy - pass.target.xy) * pass.target.zw * 2.0 - 1.0;     // (the GS samples a pixel's corner)
     float depth = clamp(floor(scr.z) / 16777216.0, 0.0, 1.0);
+    // A corner the VU would not let through (kept beside 4:3, eg_part.frag): its depth as it is, which runs straight in clip space, so
+    // that what the GPU cuts off at the camera lies at the right depth.  Clamped, a floor behind a close-up came in front of the face (ev3391).
+    if (v_out > 0.0 && q != 0.0) depth = (K(967).z + clip.z * q * K(966).z) / 16777216.0;
 #ifdef SKY
     if (sky.look.z > 0.0) depth = min(depth, sky.look.z);
 #endif
