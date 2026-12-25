@@ -15,4 +15,6 @@ void Start();
 namespace pcui {
 /* A graphics preset by its value (page_system.cpp). */
 void ApplyLook(const char* value);
+/* The Graphics preset row's name of the settings as they are ("Standard"), or nullptr when they are no preset's. */
+const char* LookName();
 }  // namespace pcui

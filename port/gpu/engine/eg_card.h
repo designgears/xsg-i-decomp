@@ -17,5 +17,7 @@ bool Basic();
 uint32_t Most();
 /* The graphics preset a first start takes on this card (page_system.cpp kLooks): "ultra" or "pc". */
 const char* Look();
+/* The card's name, as its driver gives it. */
+const char* Name();
 
 }  // namespace eg::card

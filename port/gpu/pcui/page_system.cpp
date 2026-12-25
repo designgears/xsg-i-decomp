@@ -196,6 +196,13 @@ const Look_ kLooks[] = {
     {"ps2", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "off"}}},
     {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
 };
+const Opt kLookRows[] = {
+    {"pc", "Standard", "The game's own look, sharp and in widescreen."},
+    {"plus", "High", "Adds dynamic shadows."},
+    {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky and soft effects."},
+    {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
+    {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
+    {"deck", "Steam Deck", "Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures."}};
 std::string LookNow() {
     for (const Look_& l : kLooks) {
         bool all = true;
@@ -327,13 +334,7 @@ std::vector<Section> Make() {
     }});
 
     // ---- Graphics
-    Row look = Choice("", "Graphics preset", "Sets the options below in one step.",
-                      {{"pc", "Standard", "The game's own look, sharp and in widescreen."},
-                       {"plus", "High", "Adds dynamic shadows."},
-                       {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky and soft effects."},
-                       {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
-                       {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
-                       {"deck", "Steam Deck", "Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures."}});
+    Row look = Choice("", "Graphics preset", "Sets the options below in one step.", {std::begin(kLookRows), std::end(kLookRows)});
     look.get = LookNow;
     look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
     const auto next = [] { return xsgdraw::Engine(); };
@@ -1358,6 +1359,13 @@ void ApplyLook(const char* value) {
         if (!std::strcmp(value, l.value))
             for (auto& kv : l.kv)
                 if (kv[0] && !(eg::card::Why() && !std::strcmp(kv[0], "renderer.engine"))) xsgcfg::Set(kv[0], kv[1]);   // (a card the engine cannot use)
+}
+
+const char* LookName() {
+    const std::string v = LookNow();
+    for (const Opt& o : kLookRows)
+        if (o.value == v) return o.label;
+    return nullptr;
 }
 
 void PageSystem(const R& body) {

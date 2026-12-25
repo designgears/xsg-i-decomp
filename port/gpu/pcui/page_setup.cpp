@@ -3,6 +3,8 @@
 
 #include "app.h"
 #include "file_dialog.h"
+#include "../deck.h"
+#include "../engine/eg_card.h"
 #include "../menu/cfg.h"
 #include "xsg_iso_check.h"
 
@@ -103,6 +105,11 @@ void PageSetup() {
     Icon(kIcoM, waiting ? ic::kFolderOpen : ok ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
     Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
     if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
+    if (const char* look = LookName(); look && xsgcfg::FirstStart()) {   // what the first start chose for the card (xsg_gpu.cpp)
+        const std::string card = eg::card::Name();      // without the driver's own name for it: "(RADV NAVI31)"
+        const std::string chose = std::string("Graphics: ") + look + ", chosen for " + card.substr(0, card.find(" (")) + ". You can change it in Settings > Graphics.";
+        Para(kRow, in.x, in.y + 30, in.w, c::kText3, chose.c_str(), 2);
+    }
 
     if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
     if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));

@@ -82,6 +82,7 @@ const char* Look() {
     return own >= (VkDeviceSize(4) << 30) - (VkDeviceSize(256) << 20) ? "ultra" : "pc";     // (a 4 GB card reports a little less)
 }
 
+const char* Name() { return g_dev ? g_dev->get_gpu_properties().deviceName : ""; }
 const char* Why() { return g_why.empty() ? nullptr : g_why.c_str(); }
 void Stopped() { g_why = "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again."; }
 bool Basic() { return g_basic; }
