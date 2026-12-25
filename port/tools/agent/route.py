@@ -1280,9 +1280,9 @@ def elsa_lift(z0, z1):
     auto(4000)
 
 
-def cross_line(n, past=0.8):
+def cross_line(n, past=0.8, m=None):
     """Over the middle of the room's kick line n (sneak.locators), from the side she is on, until something
-    starts."""
+    starts.  m: the stick's ways (walk_to's probe can take her out of a door near the room's entrance)"""
     import sneak
     _, a, b = [k for k in sneak.locators(c) if k[0] == n][0]
     mx, mz = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
@@ -1291,9 +1291,9 @@ def cross_line(n, past=0.8):
     nx, nz = -dz / ln, dx / ln
     p = state()["player"]
     side = 1 if (p[0] - mx) * nx + (p[2] - mz) * nz > 0 else -1
-    walk_on(mx + side * nx * past, mz + side * nz * past, tries=3, tol=0.3)
+    walk_on(mx + side * nx * past, mz + side * nz * past, tries=3, tol=0.3, m=m)
     nav.walk_to(c, mx - side * nx * past, mz - side * nz * past, tol=0.3,
-                stop=lambda s: s.get("mode") != 2 or autoplay.windows(c))
+                stop=lambda s: s.get("mode") != 2 or autoplay.windows(c), m=m)
     auto(4000)
 
 
