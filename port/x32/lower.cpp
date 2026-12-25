@@ -78,6 +78,11 @@ static bool isNative(StringRef n) {
   return n.starts_with("x32h_") || math.count(n.str());
 }
 
+// The alignment an access in the window may claim: i386 code was only ever run with 4, and the game's own
+// arithmetic leaves 16-byte types at 4 (SeisanInit's quadwords), where an aligned SSE move (movaps) faults.
+// Unaligned moves cost nothing on aligned data; atomics keep theirs.
+static Align winAlign(MaybeAlign a) { return std::min(a.valueOrOne(), Align(4)); }
+
 static bool hasPtr(Type *t) {
   if (t->isPointerTy()) return true;
   if (auto *v = dyn_cast<VectorType>(t)) return hasPtr(v->getElementType());
@@ -464,14 +469,15 @@ struct Lower {
     }
     if (auto *l = dyn_cast<LoadInst>(i)) {
       Value *ptr = addrOf(l->getPointerOperand());
-      auto *n = b.CreateAlignedLoad(tm(l->getType()), ptr, l->getAlign(), l->isVolatile(), l->getName());
+      auto *n = b.CreateAlignedLoad(tm(l->getType()), ptr, l->isAtomic() ? l->getAlign() : winAlign(l->getAlign()),
+                                    l->isVolatile(), l->getName());
       if (l->isAtomic()) n->setAtomic(l->getOrdering(), l->getSyncScopeID());
       return n;
     }
     if (auto *s = dyn_cast<StoreInst>(i)) {
       Value *val = v(s->getValueOperand());
       Value *ptr = addrOf(s->getPointerOperand());
-      auto *n = b.CreateAlignedStore(val, ptr, s->getAlign(), s->isVolatile());
+      auto *n = b.CreateAlignedStore(val, ptr, s->isAtomic() ? s->getAlign() : winAlign(s->getAlign()), s->isVolatile());
       if (s->isAtomic()) n->setAtomic(s->getOrdering(), s->getSyncScopeID());
       return nullptr;
     }
@@ -799,15 +805,17 @@ struct Lower {
         auto *m = cast<MemTransferInst>(cb);
         Value *len = b.CreateZExt(arg(2), I64);
         if (id == Intrinsic::memmove)
-          b.CreateMemMove(addrOf(m->getRawDest()), m->getDestAlign(), addrOf(m->getRawSource()), m->getSourceAlign(), len, m->isVolatile());
+          b.CreateMemMove(addrOf(m->getRawDest()), winAlign(m->getDestAlign()), addrOf(m->getRawSource()),
+                          winAlign(m->getSourceAlign()), len, m->isVolatile());
         else
-          b.CreateMemCpy(addrOf(m->getRawDest()), m->getDestAlign(), addrOf(m->getRawSource()), m->getSourceAlign(), len, m->isVolatile());
+          b.CreateMemCpy(addrOf(m->getRawDest()), winAlign(m->getDestAlign()), addrOf(m->getRawSource()),
+                         winAlign(m->getSourceAlign()), len, m->isVolatile());
         return nullptr;
       }
       case Intrinsic::memset:
       case Intrinsic::memset_inline: {
         auto *m = cast<MemSetInst>(cb);
-        b.CreateMemSet(addrOf(m->getRawDest()), arg(1), b.CreateZExt(arg(2), I64), m->getDestAlign(), m->isVolatile());
+        b.CreateMemSet(addrOf(m->getRawDest()), arg(1), b.CreateZExt(arg(2), I64), winAlign(m->getDestAlign()), m->isVolatile());
         return nullptr;
       }
       case Intrinsic::vastart: b.CreateAlignedStore(vaArg, addrOf(cb->getArgOperand(0)), Align(4)); return nullptr;
