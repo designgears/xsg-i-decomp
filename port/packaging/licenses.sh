@@ -16,8 +16,9 @@ need() {   # need SRC NAME: SRC copied as OUT/NAME
     [ -n "$1" ] && [ -f "$1" ] || { echo "licenses.sh: no licence text for $2 (${1:-not found})" >&2; exit 1; }
     install -m 644 "$1" "$out/$2"
 }
-found() {  # found PATH-PATTERN: the first file under BUILD whose path matches (fetched trees lie at different depths)
-    find "$build" -maxdepth 6 -path "$1" -print -quit 2>/dev/null
+found() {  # found PATH-PATTERN: the first file under BUILD whose path matches (fetched trees lie at different depths:
+           # volk's licence is 7 down in a tree CMake fetched, gpu/_deps/parallel_gs-src/Granite/third_party/volk)
+    find "$build" -maxdepth 8 -path "$1" -print -quit 2>/dev/null
 }
 notice() { # notice FILE NAME: the comment that holds a licence notice copied with code into FILE
     [ -f "$1" ] || { echo "licenses.sh: $1 is missing" >&2; exit 1; }
@@ -46,8 +47,8 @@ need "$repo/port/third_party/ps2-port-engine-gs/LICENSE" ps2-port-engine-gs.MIT.
 notice "$repo/port/runtime/spu2_tables.c" ico-pc.MIT.txt
 notice "$repo/port/runtime/spu2_libsd_tables.c" ps2-port-engine.MIT.txt
 need "$(found '*rcheevos*/LICENSE')" rcheevos.MIT.txt
-need "$(found '*libchdr/LICENSE.txt')" libchdr.BSD-3-Clause.txt
-need "$(found '*libchdr/deps/lzma*/LICENSE')" lzma-sdk.txt
+need "$(found '*libchdr*/LICENSE.txt')" libchdr.BSD-3-Clause.txt
+need "$(found '*libchdr*/deps/lzma*/LICENSE')" lzma-sdk.txt
 need /usr/share/licenses/zstd/LICENSE zstd.BSD-3-Clause.txt             # libchdr's zstd decoder (zstd: BSD-3-Clause or GPL-2.0)
 # Each platform's runtime libraries in the package
 if [ "$os" = windows ]; then
