@@ -51,8 +51,6 @@ void CapUnpack(u32 vifcode, u32 cycle_mode);
 /* [debug] vu1_capture_missing: capture on with that mode; CapForce(true) records the next run */
 bool CapMissing();
 void CapForce(bool on);
-/* integer register vi[n] (n < 16) */
-u32 Vu1Vi(int n);
 
 }  // namespace xsgvu
 

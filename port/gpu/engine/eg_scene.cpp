@@ -904,13 +904,13 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len) {
     if (path == 1 && g_kicks == kBatch) g_kicks = kOthers;
 }
 
-void Native(uint32_t kind) {
+void Kicks(uint32_t kind) {
     if (!g_on) return;
     std::lock_guard<std::mutex> l(g_busy);
     switch (kind) {
-    case GPU_NATIVE_SET0_STRIP: case GPU_NATIVE_SET2: case GPU_NATIVE_SET0_LIT: case GPU_NATIVE_SET2_ENV: case GPU_NATIVE_CULLED: g_kicks = kBatch; break;
-    case GPU_NATIVE_SCREEN_BEGIN: g_kicks = kProgram; break;
-    case GPU_NATIVE_SCREEN_END: g_kicks = kOthers; break;
+    case GPU_KICKS_BATCH: g_kicks = kBatch; break;
+    case GPU_KICKS_PROGRAM: g_kicks = kProgram; break;
+    case GPU_KICKS_OTHERS: g_kicks = kOthers; break;
     }
 }
 

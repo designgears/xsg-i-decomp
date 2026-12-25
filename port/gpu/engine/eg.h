@@ -15,8 +15,8 @@ bool On();
 /* GPU_MSG_EG (eg_ipc.h), and every GPU_MSG_GIF as well, in the order of the ring. */
 void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len);
 void Gif(uint32_t path, const uint8_t* data, uint32_t len);
-/* GPU_MSG_NATIVE's kind: it says whose the PATH1 packets after it are. */
-void Native(uint32_t kind);
+/* GPU_MSG_KICKS: whose the PATH1 packets after it are (GPU_KICKS_*). */
+void Kicks(uint32_t kind);
 /* GPU_MSG_PRIV: a register of the PCRTC as the game wrote it (eg_display.cpp) */
 void Priv(uint32_t off, uint64_t v);
 /* The end of a vblank, and how large pictures are from now on: the width in GS pixels and native_scale, and the place in the window.  (A step is drawn when it is complete, EG_STEP; in a recording without those: here.) */

@@ -20,8 +20,8 @@ every frame after New Game is black.
 
 `xglDmaDirectNormal` / `xglDmaDirectSrcChain` (src/main/xgl_dma.c) call `xsg_dma_kick(channel)`
 under `PORT_HOST` right after the CHCR write, and gs_bridge runs the transfer at once. The
-DMAC stand-in thread no longer touches ch1/ch2 (`XSG_DMA_THREAD=1` restores Stage 5's
-asynchronous run). `sceGs*` packets still poll first, which keeps them in order.
+DMAC stand-in thread no longer touches ch1/ch2. (`XSG_DMA_THREAD=1`, later `[debug] dma_thread`,
+restored Stage 5's asynchronous run; removed on 2026-12-25: it made a second writer on xsg-gpu's ring.) `sceGs*` packets still poll first, which keeps them in order.
 
 **The "other buffer" black title** (Stage 5 blocker 3) was a race. The first run after the
 change still showed a black FBP 0xE0 frame. Once the thread was removed from the graphics path,
@@ -148,7 +148,6 @@ geometry programs.
 
 | variable | meaning |
 |---|---|
-| `XSG_DMA_THREAD=1` | run ch1/ch2 on the DMAC thread again (Stage 5 behaviour) |
 | `XSG_VU1=0` | skip VU1 programs (MSCAL is then counted only) |
 | `XSG_VU_LOG=N` | every N vblanks: VU1 runs, pairs, kicks, PATH1 tags/qw/PRE prims by type, flag reads |
 | `XSG_VU_HIST=1` | instruction histogram (with `XSG_VU_LOG`, every 100·N vblanks) |

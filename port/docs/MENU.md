@@ -365,6 +365,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gpu_bin` | (empty) | text | restart | `XSG_GPU_BIN` | xsg-gpu binary (empty: gpu/xsg-gpu next to xsg). |
 | `[debug] headless` | `0` | 0, 1 | restart | `XSG_GPU_HEADLESS` | xsg-gpu without a window. |
 | `[debug] present_thread` | `1` | 0, 1 | restart | – | Hand frames to the window on a thread of their own; 0: on the renderer's, which waits for it. |
+| `[debug] rebar` | (empty) | text | restart | – | 1: buffers streamed to the card each frame live in its memory (Resizable BAR); 0: in the computer's. Empty: in the card's when it lets the computer write over 1 GB of it. |
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Check every Vulkan call, sync included, and log what is wrong (slow; needs the Vulkan validation layer). |
 | `[debug] card_basic` | `0` | 0, 1 | restart | – | 1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
@@ -384,7 +385,6 @@ environment variable the setting took over; it is no longer read.
 | `[debug] frame_us` | (empty) | text | restart | `XSG_FRAME_US` | Fixed vblank period in us (overrides game.fps_limit; 0 = unthrottled). |
 | `[debug] fast_until` | (empty) | text | restart | `XSG_FAST_UNTIL` | Unthrottled until this vblank. |
 | `[debug] fps` | (empty) | text | restart | `XSG_FPS` | Log [fps] every N frames. |
-| `[debug] dma_thread` | `0` | 0, 1 | restart | `XSG_DMA_THREAD` | Run VIF1/GIF DMA on the DMAC thread. |
 | `[debug] pad` | (empty) | text | restart | `XSG_PAD` | Scripted pad input, e.g. 300:START,1100:START. |
 | `[debug] pad_log` | (empty) | text | restart | `XSG_PAD_LOG` | Log pad reads. |
 | `[debug] auto_log` | `0` | 0, 1 | live | – | Test: log the auto battle's choices (`auto_fight.c`). |
@@ -424,14 +424,11 @@ environment variable the setting took over; it is no longer read.
 | `[debug] spu_trace` | (empty) | text | restart | `XSG_SPU_TRACE` | SPU2 trace folder. |
 | `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock. |
 | `[debug] wav` | (empty) | text | restart | `XSG_WAV` | Record the mix to this WAV file. |
-| `[debug] native_vu1` | `0` | 0, 1 | restart | `XSG_GPU_NATIVE_VU1` | 1: the batches' VU1 programs run on the interpreter (set 0 still sends its batches, set 2 and the lit loops none), for A/B tests. |
-| `[debug] native_screen` | `1` | 0, 1 | restart | `XSG_NATIVE_SCREEN` | 0: the VU1 programs without a batch of their own are not marked (GPU_NATIVE_SCREEN_*), so the new engine cannot tell their kicks from the others'. |
+| `[debug] native_vu1` | `0` | 0, 1 | restart | `XSG_GPU_NATIVE_VU1` | 1: the models' batches run on the VU1 interpreter, not their C references (set 2 and the lit loops then go as programs), for A/B tests. |
 | `[debug] native_miss` | (empty) | text | restart | `XSG_NATIVE_MISS` | 1: log the VU1 programs (pc, loop) that are left to the interpreter, every 600 frames. |
 | `[debug] native_miss_dir` | (empty) | text | restart | `XSG_NATIVE_MISS_DIR` | With native_miss: write each VU1 microcode image seen there (micro_<crc>.bin). |
-| `[debug] native_skin` | `1` | 0, 1 | restart | `XSG_GPU_NATIVE_SKIN` | 0: set 2 (the skinned characters) stays on the interpreter, with no batches. |
-| `[debug] native_set0_lit` | `1` | 0, 1 | restart | `XSG_GPU_NATIVE_SET0_LIT` | 0: set 0's lit loops (0x1458, 0x1fa0) stay on the interpreter, with no batches. |
 | `[debug] native_dir` | (empty) | text | restart | `XSG_GPU_NATIVE_DIR` | Where the new engine's raw pictures go (engine_shot, engine_mid). |
-| `[debug] glyph_log` | `0` | 0, 1 | restart | `XSG_GPU_GLYPH_LOG` | Write every unique small texture upload to debug.glyph_dir (button glyph catalogue). |
+| `[debug] glyph_log` | `0` | 0, 1 | restart | `XSG_GPU_GLYPH_LOG` | Write every new small icon sprite the game draws, and its texture sheet, to debug.glyph_dir (the button icon catalogue; needs the GS: renderer.engine = ps2). |
 | `[debug] glyph_dir` | (empty) | text | restart | `XSG_GPU_GLYPH_DIR` | Glyph catalogue folder (empty: /tmp/xsg_glyphs). |
 | `[debug] frame_rate_log` | (empty) | text | restart | – | With display.frame_rate: a line for every picture shown, into this file (xsg_gpu.cpp OutputRun). |
 | `[debug] gpu_prof` | (empty) | text | restart | `XSG_GPU_PROF` | xsg-gpu profiler. |

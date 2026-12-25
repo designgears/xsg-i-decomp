@@ -17,11 +17,8 @@ union SDL_Event;
 
 namespace xsginput {
 
-/* Video options from the [video] section of input.ini (env vars win). */
-std::string Option(const char* key, const char* env, const char* def);
-
 /* Loads the config; `sdl` = SDL events are available (window, or the
-   XSG_GPU_INPUT_TEST hook).  Without it the pad stays neutral. */
+   [debug] input_test hook).  Without it the pad stays neutral. */
 void Init(GpuPad* pad, HudBack* back, bool sdl);
 #ifdef XSG_GPU_SDL
 /* Every SDL event; returns true when it was consumed as pad input. */
@@ -36,8 +33,6 @@ void Publish();
 /* When the walking input (the left stick, the d-pad, the keys for them) last changed by much: let go, pushed, turned, or pushed
    much more or less (xsgrate::Ns).  The new renderer stops her forecast there (engine/eg_time.h Way::Hold). */
 int64_t Steered();
-/* SDL_PollEvent loop for runs without a window (test hook only). */
-void PumpHeadless();
 
 /* The A.G.W.S. Battle (port/docs/MINIGAMES.md): while a fight is on, the keys of [keyboard_agws] and the mouse do what
    HUD_DO_* names, and of the other keys only those that walk and pause reach the game.  In the bindings a HUD_DO_* is a
@@ -65,7 +60,6 @@ void SetPlayers(int n);
 
 /* In-game menu (port/docs/MENU.md). While open the game gets a neutral pad. */
 void SetMenuOpen(bool open);
-bool MenuOpen();
 /* "CROSS+UP" <-> SCE_PAD mask (plus the LS_ / RS_ stick targets). */
 uint32_t TargetMask(const char* names);
 std::string TargetNames(uint32_t mask);

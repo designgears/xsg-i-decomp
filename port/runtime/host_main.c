@@ -171,32 +171,20 @@ void xsg_load_main_image(void)
 /* Stand-in for the DMA controller: the EE register range is plain memory, so
  * a channel's CHCR.STR (bit 8) would stay set forever after the game starts a
  * transfer and polls for completion.  Every DMA "completes" immediately: a
- * host thread keeps clearing STR.  VIF1 (ch1) and GIF (ch2)
- * transfers are run first, into the software GS (gs_bridge.cpp). */
-void xsg_dma_run(int ch, uint32_t base);
-
+ * host thread keeps clearing STR.  Not VIF1 (ch1) and GIF (ch2): they run on
+ * the game's thread (xsg_dma_kick from xglDmaDirect*, gs_bridge.cpp). */
 static void *dmac_thread(void *arg)
 {
     static const uint32_t chcr[] = {0x10008000, 0x10009000, 0x1000A000, 0x1000B000, 0x1000B400,
                                     0x1000C000, 0x1000C400, 0x1000C800, 0x1000D000, 0x1000D400};
-    const char *e = xsg_cfg("debug.dma_thread");
-    const int async_gfx = e && atoi(e);
     /* every channel the game starts is served where it starts it: this is for one we do not know of */
-    struct timespec ts = {0, async_gfx ? 50000 : 10000000};
+    struct timespec ts = {0, 10000000};
     (void)arg;
     for (;;) {
         for (unsigned i = 0; i < sizeof chcr / sizeof chcr[0]; i++) {
             volatile uint32_t *r = (volatile uint32_t *)(uintptr_t)chcr[i];
-            /* VIF1 and GIF run synchronously on the game's thread (xsg_dma_kick
-               from xglDmaDirect*, gs_bridge.cpp); XSG_DMA_THREAD=1 brings back
-               Stage 5's asynchronous run here. */
-            if (i == 3 || i == 4)   /* fromIPU/toIPU: the IPU model (ipu.cpp) owns them */
+            if (i == 1 || i == 2 || i == 3 || i == 4)   /* VIF1, GIF; fromIPU/toIPU: the IPU model (ipu.cpp) owns them */
                 continue;
-            if (i == 1 || i == 2) {
-                if (async_gfx && (*r & 0x100))
-                    xsg_dma_run(i, chcr[i]);
-                continue;
-            }
             if (*r & 0x100)
                 __atomic_fetch_and(r, ~0x100u, __ATOMIC_SEQ_CST);
         }

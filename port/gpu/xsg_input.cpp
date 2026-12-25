@@ -3,13 +3,13 @@
  *
  * xsg-gpu owns the SDL3 window, so it also owns input.  Pad state is kept
  * from SDL events alone (key down/up, gamepad button/axis), never from
- * SDL_GetKeyboardState, so synthetic events pushed by the XSG_GPU_INPUT_TEST
+ * SDL_GetKeyboardState, so synthetic events pushed by the [debug] input_test
  * hook go through exactly the same path as real ones.  Once per game vblank
  * the state is published as a DualShock 2 report (buttons, 4 stick bytes,
  * 12 pressure bytes) in GpuPad (gpu_ipc.h); the game's scePadRead
  * (port/runtime/sdk.c) reads it and ORs in its XSG_PAD script.
  *
- * Config: the [keyboard] / [gamepad] / [video] sections of
+ * Config: the [keyboard] / [gamepad] sections of
  * ~/.config/xsg/settings.ini (menu/cfg.cpp; input.ini is migrated into it).
  * Format and defaults: port/docs/STAGE10_INPUT.md, port/docs/MENU.md.
  * While the in-game menu is open the game gets a neutral pad.
@@ -279,7 +279,7 @@ void Rumble() {
         if (p.gp) SDL_RumbleGamepad(p.gp, low, high, want ? 200 : 0);
 }
 
-/* XSG_GPU_INPUT_TEST=FRAME:KIND:NAME[:VALUE]:HOLD,...  pushes synthetic SDL
+/* [debug] input_test = FRAME:KIND:NAME[:VALUE]:HOLD,...  pushes synthetic SDL
    events at game vblank FRAME, and the release HOLD vblanks later.
    KIND key (NAME = SDL scancode name, e.g. W, Return), button (SDL gamepad
    button name: south, east, dpup...), axis (leftx, lefty, rightx, righty,
@@ -341,11 +341,11 @@ void ParseTest(const char* s, uint32_t base = 0) {
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
             } else ok = false;
         }
-        if (!ok) { Log("XSG_GPU_INPUT_TEST: bad entry \"%s\"", e.c_str()); continue; }
+        if (!ok) { Log("input_test: bad entry \"%s\"", e.c_str()); continue; }
         g_test.push_back(t);
     }
     if (!g_test.empty()) {
-        Log("XSG_GPU_INPUT_TEST: %zu synthetic events", g_test.size());
+        Log("input_test: %zu synthetic events", g_test.size());
         g_pads[kTestPad] = PadState{};  // a virtual gamepad for button/axis entries
     }
 }
@@ -586,12 +586,6 @@ uint32_t PhotoButtons() {
 }
 #endif
 
-std::string Option(const char* key, const char* env, const char* def) {
-    (void)env;
-    (void)def;
-    return xsgcfg::Get(("display." + std::string(key)).c_str());   // settings.ini > default (menu/cfg.cpp)
-}
-
 void Init(GpuPad* pad, HudBack* back, bool sdl) {
     g_pad = pad;
     g_back = back;
@@ -718,14 +712,6 @@ void TestInput(const char* spec) {
 #endif
 }
 
-void PumpHeadless() {
-#ifdef XSG_GPU_SDL
-    if (!g_sdl) return;
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) Event(e);
-#endif
-}
-
 namespace {
 /* Steered's: the stick (LX, LY) and the d-pad as the game is given them */
 std::atomic<int64_t> g_steered{0};
@@ -840,8 +826,6 @@ void SetMenuOpen(bool open) {
     std::memset(g_keys, 0, sizeof g_keys);   // no key held across the menu
 #endif
 }
-
-bool MenuOpen() { return g_menu_open; }
 
 uint32_t TargetMask(const char* name) {
     uint32_t m = 0;

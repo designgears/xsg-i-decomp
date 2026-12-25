@@ -125,15 +125,6 @@ long xsg_alsa_avail(void *pcm)
     return A.avail(pcm);
 }
 
-void xsg_alsa_close(void *pcm)
-{
-    if (!pcm)
-        return;
-    if (A.drop)
-        A.drop(pcm);
-    A.close(pcm);
-}
-
 static void alsa_open(unsigned rate)
 {
     if (A.pcm && A.rate == rate)

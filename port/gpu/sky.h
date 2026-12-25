@@ -16,7 +16,7 @@ namespace xsgsky {
 
 struct Sky;   // one texture of one kind of sky, as it lies on the model (CLAMP)
 
-/* The sky a batch with this mark (GPU_NATIVE_SKY) and GS state belongs to.  content: what tells its texture from others; decode:
+/* The sky a part with this mark (the line of sky_kinds.h in EgPart.kind) and GS state belongs to.  content: what tells its texture from others; decode:
    that as RGBA8, asked for once.  Null: the mark is none. */
 std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, const std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)>& decode);
 /* Take, as soon as the renderer knows of the batch (engine/eg_ahead.h): decode and all that is made of it on other threads,

@@ -1,6 +1,6 @@
 /*
  * xsg-gpu: what lies between two game pictures ([display] frame_rate,
- * port/docs/NATIVE_RENDERER.md §11).  The arithmetic only: motions between two placements, scene
+ * port/docs/ENGINE.md).  The arithmetic only: motions between two placements, scene
  * cameras taken apart and put together, and whether two pictures belong to one shot.  The new engine draws with it
  * (engine/eg_time.cpp).
  *
@@ -31,8 +31,6 @@ public:
     /* still: how little counts as no motion at all; a scene camera, taken apart exactly, can ask for less */
     Motion(const Mat& a, const Mat& b, double still = 1e-5);
     Mat At(double t) const;
-    bool Still() const { return kind_ == kStill; }
-    double Turn() const { return angle_; }        // radians
     double Way() const;                           // how far the origin goes
 private:
     enum { kStill, kMix, kScrew } kind_ = kStill;
@@ -40,7 +38,7 @@ private:
     double angle_ = 0, axis_[3] = {}, u_[3] = {};
 };
 
-/* A scene camera (GpuNativeCamera.vp) taken apart. */
+/* A scene camera (EgCamera.vp, world -> clip) taken apart. */
 struct View {
     Mat at;                                       // camera -> world: a turn and a place
     double fx, fy, cx, cy, za, zb, s;             // clip = (fx x + cx z, fy y + cy z, za z + zb, s z)

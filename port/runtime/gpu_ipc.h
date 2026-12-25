@@ -80,7 +80,7 @@ enum {
     GPU_MSG_READ_VRAM = 4, /* a = seq: copy all 4 MB of local memory to the reply area */
     GPU_MSG_READ_FIFO = 5, /* a = seq, b = qwords: local->host transfer data (TRXDIR 1) */
     GPU_MSG_QUIT = 6,
-    GPU_MSG_NATIVE = 7,    /* a = kind (GPU_NATIVE_*), b = vertex count; payload: GpuNativeBatch + vertices */
+    GPU_MSG_KICKS = 7,     /* a = GPU_KICKS_*: whose the PATH1 packets that follow are; no payload */
     GPU_MSG_UI_IMAGE = 9,  /* a = image id (1: the title picture), b = w | h << 16; payload: RGBA32 (PS2 alpha) */
     GPU_MSG_SETUP = 10,    /* a = seq; payload: GpuSetupReq.  xsg-gpu shows the setup screen until the user picks a
                               valid disc image or quits, then writes GpuSetupReply to the reply area (port/docs/SETUP.md) */
@@ -115,88 +115,13 @@ typedef struct {
     char path[XSG_GPU_SETUP_PATH];
 } GpuSetupReply;
 
-/* Native renderer (port/docs/NATIVE_RENDERER.md, XSG_GPU_NATIVE=1): the inputs
- * of one VU1 geometry batch, taken from VU1 data memory after the batch ran.
- * The VU1 output is still kicked to the GS as before; the renderer redraws
- * the batch natively from these inputs. */
+/* GPU_MSG_KICKS: whose the PATH1 packets after it are, for the new engine (engine/eg.h Kicks), which takes each kind of packet its
+ * own way.  The values are fixed: recordings (*.gpu) made with them must still play. */
 enum {
-    /* A batch is GpuNativeHead + its vertices + ADC bits; what it is drawn with was sent before it, when it changed
-       (GPU_NATIVE_CONST*: 49 of 50 batches have the constants of the one before, more bytes than their vertices). */
-    GPU_NATIVE_SET0_STRIP = 1,     /* set 0, loop 0x0c18 (entry 0x0bd8): GpuNativeVertex */
-    GPU_NATIVE_SET2 = 2,           /* set 2 (skinned/rigid/blend characters): GpuNativeSkinVertex */
-    GPU_NATIVE_CONST_STRIP = 11,   /* GpuNativeBatch: the constants of the SET0_STRIP batches that follow */
-    GPU_NATIVE_CONST_SKIN = 12,    /* GpuNativeSkin: of the SET2 (b = 0) or SET0_LIT (b = 1) batches that follow */
-    GPU_NATIVE_SET2_PALETTE = 3,   /* b = palette seq; payload: qw 732..961 of VU1 data (the bone palette) */
-    GPU_NATIVE_SET2_ENV = 4,       /* the env pass of the last set-2 batch starts (its A+D state is now set) */
-    GPU_NATIVE_CAMERA = 5,         /* GpuNativeCamera: the world -> clip camera the following batches were built with */
-    GPU_NATIVE_OBJECT = 7,         /* b = object id (actor + 1, 0 none) of the batches that follow (MARK 0xCB00 + id) */
-    GPU_NATIVE_SKY = 13,           /* b = the line of sky_kinds.h (from 1) that the batches up to the next GPU_NATIVE_OBJECT are (MARK 0xCD00 + b) */
-    GPU_NATIVE_SCREEN_BEGIN = 8,   /* a VU1 program without a native form runs on the interpreter: its PATH1 output that
-                                      follows (until GPU_NATIVE_SCREEN_END) may be drawn natively from its own GS vertices */
-    GPU_NATIVE_SCREEN_END = 9,
-    GPU_NATIVE_CULLED = 10,        /* a batch of which no triangle is left (behind the camera, outside the frame, facing away);
-                                      payload: its GIF tag templates 1011 and 1012.  Only its frame buffer counts */
-    GPU_NATIVE_SET0_LIT = 6,       /* set 0 lit loops 0x1458 / 0x1fa0 (object-space P/N, no bones): as GPU_NATIVE_SET2,
-                                      no palette; per-vertex fog from GpuNativeSkin.fog */
+    GPU_KICKS_BATCH = 1,      /* a model's batch: set 0's strip and lit loops, set 2's characters (VU1_PROGRAMS.md) */
+    GPU_KICKS_PROGRAM = 8,    /* any other VU1 program (a screen effect, 2D): its own GS vertices */
+    GPU_KICKS_OTHERS = 9,     /* the program is done: what follows is no VU1 program's */
 };
-/* The scene camera (StudioCamera.viewMatrix: frustum x inverse camera transform),
- * queued by nmlPacketAddParts at packet build and sent when the VIF stream reaches
- * the packet's MARK 0xCA4E, so it arrives in order with the batches it applies to.
- * A batch's object -> world is inverse(vp) x its qw 962-965 matrix. */
-typedef struct {
-    float vp[4][4];     /* rows as VU0 holds them: vp[k] multiplies coordinate k */
-    float scale[4], offset[4];   /* screenScale / screenOffset (vf26 / vf27 of the batches) */
-} GpuNativeCamera;
-typedef struct {
-    uint32_t key, occ;  /* 0: the classic renderer's draw identity, which nothing reads now */
-    uint32_t frame, pad;
-} GpuNativeHead;
-typedef struct {
-    float m[4][4];      /* qw 962-965: object -> clip (rows as VU1 holds them: m[k] multiplies coordinate k) */
-    float scale[4];     /* qw 966 */
-    float offset[4];    /* qw 967 */
-    float cscale[4];    /* vf24 (qw 971): colour scale */
-    float uv[4];        /* qw 972: .xy UV offset */
-    float fog[4];       /* qw 1007: x min, y max, z bias, w scale */
-    uint32_t tag[4];    /* qw 1011: GIF tag template (PRIM in bits 47..57) */
-} GpuNativeBatch;
-typedef struct {
-    float p[4];         /* xyz, w = S */
-    float c[4];         /* RGBA (0..255 floats, after ITOF) */
-    float t, pad[3];    /* T */
-} GpuNativeVertex;
-
-/* Set 2 (VU1_PROGRAMS.md §2): the constants of a batch, as the program used
- * them (registers after the run, data memory). */
-#define GPU_SKIN_PAL_QW0 732u
-#define GPU_SKIN_PAL_NQW 230u
-typedef struct {
-    uint32_t loop;      /* vi15*8: the program's vertex loop */
-    uint32_t fogw;      /* qw 998.w */
-    uint32_t ifirst, mirror_on;       /* I at entry; 1017.z != 0 (ILW) */
-    float m[4][4];      /* vf28-31: object -> clip */
-    float scale[4], offset[4];        /* vf26, vf27 */
-    float lmat[4][4];   /* vf17-19 (row 3 unused): normal -> light; .w = eye (973-975.w) */
-    float lcol[4][4];   /* vf20-22 light colours, vf23 ambient */
-    float diffuse[4];   /* vf25 */
-    float env[4];       /* vf24 (qw 969): env-map ST scale/offset */
-    float eye[4];       /* qw 976 */
-    float c970[4], uv[4], c1008[4], mirror[4];   /* 970, 972, 1008, 1017 (.z; the rest is the program's own) */
-    float e1004[4][4];  /* qw 1004-1006 (row 3 unused) */
-    uint32_t c1009[4];  /* env-pass colour */
-    uint32_t tag1010[4], tag1011[4], tag1012[4];
-    float fog[4];       /* set 0 only: the loop's fog (vf9: x min, y max, z bias, w scale; fog = clamp(z + w q)) */
-    uint32_t pad[4];
-} GpuNativeSkin;
-/* The ADC bits after a batch's vertices: (n+31)/32 u32, from the reference's XYZF2; bit set = the
-   triangle ending at this vertex is not drawn. */
-typedef struct {
-    float p[4];         /* xyz, w = S */
-    float n[4];         /* normal xyz, w = T */
-    float c[4];         /* colour (float RGBA) */
-    uint32_t b[4];      /* bone stream (qw addresses; "blend 8": x/y addresses, z/w float weights) */
-    float w[4];         /* bone weights (skin_lit) */
-} GpuNativeSkinVertex;
 
 typedef struct {
     uint32_t type, len; /* len = payload bytes (multiple of 16) */
@@ -222,11 +147,10 @@ typedef struct {
     uint32_t pad2[14];
     /* replies (consumer-owned) */
     volatile uint32_t reply_seq;
-    volatile uint32_t reply_waiting;
+    uint32_t pad3;
     volatile uint32_t ready;        /* 1 once xsg-gpu has its device up, 2 = failed */
     volatile uint32_t vsyncs_done;
-    volatile uint32_t dropped_never; /* always 0; kept for the stats line */
-    uint32_t pad3[11];
+    uint32_t pad4[12];
 } GpuShm;
 
 /* Stage 10: live controller state, written by xsg-gpu (SDL3 keyboard and
@@ -270,14 +194,14 @@ typedef struct {
     volatile uint32_t field;       /* [mouse] field: 0 off, 1 hold to walk, 2 click to walk */
     volatile uint32_t ui_over;     /* the pointer is over a UI panel (the scene under it is not pickable) */
     volatile uint32_t flags;       /* bit 0 hover selects, 1 a left click on nothing is CIRCLE */
-    volatile int32_t pick;         /* the native renderer: the object id under the pointer (actor + 1, or a hook's object 65..255), 0 none, -1 unknown */
+    volatile int32_t pick;         /* the engine: the object id under the pointer (actor + 1, or a hook's object 65..255), 0 none, -1 unknown */
     volatile uint32_t walk_radius; /* [mouse] run_radius: game px from the player at which walking becomes a run */
     volatile int32_t ui_kind;      /* what the pointer is over in the modern UI's own layout (GPU_MOUSE_UI_*), 0 none */
     volatile int32_t ui_index;     /* its index (row, or the DS2 mask of a prompt) */
     /* written by the game (mouse.cpp), its own seqlock: what the pointer is over */
     volatile uint32_t g_seq;
     volatile uint32_t g_hot;       /* 1: over something clickable (the hand cursor) */
-    volatile int32_t g_outline[2]; /* object ids the native renderer outlines: [0] selected, [1] hovered */
+    volatile int32_t g_outline[2]; /* object ids the engine outlines: [0] selected, [1] hovered */
     volatile uint32_t g_hoverable[8];   /* object ids (bit = id - 1, 1..256) the renderer outlines under the pointer, at once */
     volatile uint32_t g_skip;      /* a skippable cutscene this frame (mouse.cpp xsg_skip_hold): bits 0-7 hold progress
                                       (255 = done), bit 8 skippable, bit 9 recent input (show the prompt) */

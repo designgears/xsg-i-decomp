@@ -17,6 +17,9 @@
 
 #include "freecam.h"
 #include "freecam_build.h"
+extern "C" {
+#include "xsg_rt.h"
+}
 
 using namespace freecam;
 
@@ -270,8 +273,8 @@ void Make(Build& build, const Dome& d, const std::vector<int>& blocks, const cha
         }
     q.out.Flush();
     build.End(q.out.tris != 0, q.in);
-    std::fprintf(stderr, "[sky] room %d: a dome of %d corners, %d gaps, %d triangles more, %u KB%s\n", d.map, int(m.at.size()), gaps, q.out.tris,
-                 unsigned((build.w.at - build.w.base) / 1024), build.w.full ? ", FULL" : "");
+    xsg_logf("[sky] room %d: a dome of %d corners, %d gaps, %d triangles more, %u KB%s\n", d.map, int(m.at.size()), gaps, q.out.tris,
+             unsigned((build.w.at - build.w.base) / 1024), build.w.full ? ", FULL" : "");
 }
 
 }  // namespace
@@ -297,7 +300,7 @@ const char* xsg_sky_hull_of(int map, const char* model, const Mat* mats, const f
     return g_now.hull = build.Finish();
 }
 
-/* nml_packet_add.c: which line of sky_kinds.h a block is, 0 none */
+/* eg_game.cpp: which line of sky_kinds.h a block is, 0 none */
 extern "C" int xsg_sky_mark(const void* block) {
     static const struct { const char *texture, *name; } kSkies[] = {
 #define XSG_SKY(texture, block, ...) {texture, block},

@@ -42,7 +42,7 @@ typedef struct XsgMouse {
     int run_radius;  /* game px */
     int ui_kind, ui_index;   /* the modern UI's own hit (XSG_UI_*) */
     int over_ui;     /* over a UI panel: the scene under the pointer is not pickable */
-    int pick;        /* the native renderer: the object under the pointer (actor + 1), 0 none, -1 unknown */
+    int pick;        /* the new engine: the object under the pointer (actor + 1), 0 none, -1 unknown */
 } XsgMouse;
 
 /* This frame's state (updated once per game vblank, on the first call). */
@@ -90,7 +90,7 @@ int xsg_mouse_last_hand(int *x, int *y);
 /* The pointer is over something clickable this frame (the hand cursor). */
 void xsg_mouse_hot(void);
 
-/* Native renderer object picking: the actor index under the pointer's pixels comes back as
+/* The engine's object picking: the actor index under the pointer's pixels comes back as
    xsg_mouse()->pick - 1; this names the actors to outline this frame (-1 none). */
 void xsg_mouse_outline(int selected_actor, int hovered_actor);
 /* The index of an actor record in actor[] (act_1.h), -1 for anything else. */
@@ -98,14 +98,14 @@ int xsg_mouse_actor_index(const void *actor);
 /* An actor the renderer may outline under the pointer this frame (no read-back delay). */
 void xsg_mouse_hoverable(int actor_index);
 /* Object ids: the actor whose models are entered next (0 none; act_2.c), the model slot just
-   entered (nml_model_set.c), and the actor + 1 of a slot (nml_packet_add.c). */
+   entered (nml_model_set.c), and the actor + 1 of a slot (eg_game.cpp, each part's). */
 void xsg_mouse_model_actor(const void *actor);
 void xsg_mouse_model_slot(int slot);
 int xsg_mouse_model_tag(int slot);
 
 /* Tagging your own 3D objects (a card, a part, a reel): ids XSG_OBJ_FIRST..XSG_OBJ_LAST, above the
    actors.  Bracket the object's nml model entries (nmlModelEntry / nmlModelEntryCard ...) with
-   begin(id) / end(); the native renderer then writes the id under its opaque pixels, picks and
+   begin(id) / end(); the engine then writes the id under its opaque pixels, picks and
    outlines it like an actor (xsg_mouse_outline / xsg_mouse_hoverable take id - 1). */
 enum { XSG_OBJ_FIRST = 65, XSG_OBJ_LAST = 255 };
 void xsg_mouse_object_begin(int id);
@@ -113,7 +113,7 @@ void xsg_mouse_object_end(void);
 /* Choices drawn as tagged objects (ids[i], 0: not shown): as battle units.  The object under the
    pointer is outlined (cyan), the current one gold; pointing selects (hover, once the pointer
    moves), a click selects, a click on the current one confirms (taps CIRCLE).  Returns the new
-   selection (sel when none).  Needs the native renderer (xsg_mouse()->pick >= 0); captures the
+   selection (sel when none).  Needs the engine (xsg_mouse()->pick >= 0); captures the
    pointer like a list. */
 int xsg_mouse_object_pick(const int *ids, int n, int sel);
 

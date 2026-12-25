@@ -7,7 +7,7 @@
 bool EgMark(std::uint32_t k, const std::uint8_t* data, std::uint32_t entry, const std::uint8_t** geometry, std::uint32_t* qwords);
 /* The MARK of a texture set that goes into the texture area (xsg_eg_lay) */
 void EgLay(std::uint32_t k, void (*gif)(const void* qwords, std::uint32_t n));
-/* The new renderer draws and the classic one is not fed: only parts and packets are sent (EG_ALONE). */
+/* The new engine draws alone: the PS2 chip (paraLLEl-GS) is not fed, only parts and packets are sent (EG_ALONE). */
 bool EgAlone();
 /* After each vsync message; can: the settings allow it */
 void EgVsync(bool can);

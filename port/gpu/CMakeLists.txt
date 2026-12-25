@@ -34,9 +34,8 @@ endif()
 # Fix at the pinned commit: gif_transfer's batched-vertex path sizes its run from
 # the whole buffer (size / nreg) instead of what is left after i, so a transfer
 # that ends mid-packet runs past its end and the next transfer draws those
-# vertices again.  The classic renderer split transfers at its effect snapshots;
-# the battle help page's frame-feedback blend was drawn twice (washed-out,
-# flickering frames).  Any transfer that ends mid-packet still would.
+# vertices again: the battle help page's frame-feedback blend was drawn twice
+# (washed-out, flickering frames) when a transfer ended mid-packet.
 set(_pgs_if ${parallel_gs_SOURCE_DIR}/gs/gs_interface.cpp)
 file(READ ${_pgs_if} _pgs_src)
 string(REPLACE "std::min<uint32_t>(size / nreg, path.tag.NLOOP - path.loop)"
@@ -117,8 +116,7 @@ xsg_patch(${_pgs_r} "max_allocated_image_memory_per_flush, budgets[i].budget_siz
 
 # The GS shares its Vulkan device with the new engine's threads.  Granite recycles a frame's objects in
 # next_frame_context, which waits until no command buffer is open anywhere on the device; paraLLEl-GS
-# calls it at every flush, so it waited for the others' (two GS instances, as the classic renderer had,
-# waited for each other forever).  With xsg_pgs_manual_frames the renderer advances the frame itself, once a vsync.
+# calls it at every flush, so it waited for the others' (two GS instances would wait for each other forever).  With xsg_pgs_manual_frames the renderer advances the frame itself, once a vsync.
 xsg_patch(${_pgs_r} "static constexpr uint32_t MaxPendingPaletteUploads"
   "extern \"C\" int xsg_pgs_manual_frames;
 static constexpr uint32_t MaxPendingPaletteUploads")
@@ -319,7 +317,7 @@ xsg_patch(${_pgs_r} "	std::unique_lock<std::mutex> holder{timeline_lock};
 ")
 
 # Every batch of the game's is a short triangle strip, and the GS asked the whole list of questions about each triangle of it
-# (a tenth of the renderer's thread, with the classic renderer).
+# (a tenth of the thread that feeds it).
 xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_interface.hpp "	void drawing_kick_invalid(bool);
 " "	void drawing_kick_invalid(bool);
 	uint32_t packed_strip_fast(const uint8_t *words, uint32_t num_vertices); // xsg: pgs_strip.inl
@@ -989,20 +987,20 @@ endif()
 set(XSG_GS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ps2-port-engine-gs)
 # Shaders -> SPIR-V word lists included by the sources: the CRT filter's here, then the renderers'.
 find_program(XSG_GLSLC glslc REQUIRED)
-set(XSG_NATIVE_INC)
+set(XSG_EMBED_INC)
 function(xsg_shader out src)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${out}.inc)
   add_custom_command(OUTPUT ${out}
     COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num ${ARGN} -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${src} VERBATIM)
-  set(XSG_NATIVE_INC ${XSG_NATIVE_INC} ${out} PARENT_SCOPE)
+  set(XSG_EMBED_INC ${XSG_EMBED_INC} ${out} PARENT_SCOPE)
 endfunction()
 function(xsg_shader_variant out src stage)
   set(out ${CMAKE_CURRENT_BINARY_DIR}/${out}.inc)
   add_custom_command(OUTPUT ${out}
     COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num ${ARGN} -fshader-stage=${stage} -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/${src}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${src} VERBATIM)
-  set(XSG_NATIVE_INC ${XSG_NATIVE_INC} ${out} PARENT_SCOPE)
+  set(XSG_EMBED_INC ${XSG_EMBED_INC} ${out} PARENT_SCOPE)
 endfunction()
 xsg_shader(crt.vert crt.vert)
 xsg_shader(crt.frag crt.frag)
@@ -1054,7 +1052,7 @@ foreach(src imgui.vert imgui.frag)
   add_custom_command(OUTPUT ${out}
     COMMAND ${XSG_GLSLC} -O --target-env=vulkan1.1 -mfmt=num -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/menu/${src}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/menu/${src} VERBATIM)
-  list(APPEND XSG_NATIVE_INC ${out})
+  list(APPEND XSG_EMBED_INC ${out})
 endforeach()
 # The native PC UI (pcui/): Barlow (SIL OFL 1.1) and a subset of Phosphor Icons (MIT), pcui/fonts/.
 foreach(font Barlow-Medium.ttf Barlow-SemiBold.ttf BarlowCondensed-Medium.ttf BarlowCondensed-SemiBold.ttf greek.ttf icons.ttf)
@@ -1063,7 +1061,7 @@ foreach(font Barlow-Medium.ttf Barlow-SemiBold.ttf BarlowCondensed-Medium.ttf Ba
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/pcui/fonts/${font} -DOUT=${out}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/menu/embed.cmake
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pcui/fonts/${font} ${CMAKE_CURRENT_SOURCE_DIR}/menu/embed.cmake VERBATIM)
-  list(APPEND XSG_NATIVE_INC ${out})
+  list(APPEND XSG_EMBED_INC ${out})
 endforeach()
 file(GLOB XSG_PCUI_SRCS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pcui/*.cpp)
 set(XSG_MENU_SRCS ${XSG_PCUI_SRCS} ui/hud.cpp ui/dialog.cpp ui/battle.cpp ui/screens.cpp ui/title.cpp ui/agws.cpp ui/marks.cpp ui/poker.cpp ui/casino.cpp ui/xenocard.cpp ui/xenodeck.cpp
@@ -1087,7 +1085,7 @@ target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
-add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
   # (and char signed, as on x86, where this code was written)

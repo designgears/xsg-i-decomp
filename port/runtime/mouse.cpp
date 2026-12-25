@@ -271,7 +271,7 @@ int TalkableAt(const uint8_t* cam, const float* player, float px, float py, floa
     return best;
 }
 
-// the talkable actor under the pointer: by the native renderer's object ids (the model's own
+// the talkable actor under the pointer: by the engine's object ids (the model's own
 // pixels), or without them by its column on screen
 int TalkablePick(const uint8_t* cam, const float* player, float* out) {
     if (g_m.over_ui) return -1;

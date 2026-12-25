@@ -98,14 +98,17 @@ Its files went on 2026-12-25: `native.cpp`, `native_fx.cpp`, `native_skin.cpp`, 
 - in `xsg_gpu.cpp` the frame-rate thread's own pictures between the game's (the engine draws its own) and with them `look.cpp`'s `Find` and
   `frame_rate.h`'s `Timeline`; the per-stage timers of `gpu_prof`; the menu overlay's batch count; `gs_addr.h`, `xsgsky::Sample`,
   `xsgshape::Margin` (`xsgtex::ClutColours` is `gs_texture.cpp`'s own now);
-- the draw identities the game worked out for it (`NativeKey` in `gs_bridge.cpp`, `GpuSettings.draw_keys`; `GpuNativeHead.key` and `occ` are 0);
+- the draw identities the game worked out for it (`NativeKey` in `gs_bridge.cpp`, `GpuSettings.draw_keys`);
+- what the game sent it besides (gone 2026-12-25, `clean`): each batch's vertices, skins, constants and bone palette (`GpuNative*`), the
+  object, sky and camera marks `nml_packet_add.c` put in the VIF stream (`MARK 0xCB00`, `0xCD00`, `0xCA4E`), and `debug.native_screen`,
+  `native_skin` and `native_set0_lit`; GPU_MSG_NATIVE is GPU_MSG_KICKS now (below). Recordings (`*.gpu`) made before then mark only set 0's
+  strips as batches: make them again;
 - the paraLLEl-GS patches for its composite (`get_vram_buffer`) and its textures (`xsg_pgs_gpu_copy`), and Granite's `drawIndirectFirstInstance`.
 
 What stays:
 
-- The batches the game marks (`GPU_MSG_NATIVE`, `GPU_NATIVE_*`, `gs_bridge.cpp`; `debug.native_*` choose which VU1 programs make them): the engine reads
-  only their kind, to tell a model's kicks from a screen program's (`eg::Native`). The vertices, skins and constants in them are made and sent for
-  nothing, at a cost found too small to matter (below); taking them out is the game's side and wants a run of its own.
+- The C references of the models' VU1 programs and the kicks they make, for the GS and for the parts the engine does not know; before them the
+  game says whose the PATH1 packets are (`GPU_MSG_KICKS`: a model's batch, a program's, nobody's; `gs_bridge.cpp` `TellBatch`, `eg::Kicks`).
 - The patches for a GS beside other threads on one device (`xsg_pgs_manual_frames`, the staging buffer): the engine's threads are such.
 - NATIVE_RENDERER.md, as the record of what it did; the docs still point there for the batches, the skies and the frame rate.
 
@@ -230,7 +233,8 @@ count, from Granite's `Stalled compile` lines; "before": the recording runs, whi
 What is left comes in the first picture, on the black screen before the first logo, met before the thread has them: the new engine's first 2D pipeline
 and the picture's last pass (31 to 79 ms together), and with `ps2` seven of paraLLEl-GS's (0.25 to 0.7 s together). After it: none in the opening, the
 room and the fight, but for one of paraLLEl-GS's compute pipelines in ev1010 on the way to the fight with `ps2` (142 ms, in one run of three; the
-recording runs did not meet it). `[pipelines]` took about 1 s in the new engine (43) and 0.6 to 1.3 s with `ps2` (13). No pipeline had two hashes in
+recording runs did not meet it, nor two more of the fight with `ps2` made for it, so it is not in the list: its entry needs a run that meets it with
+`pipelines_seen` on). `[pipelines]` took about 1 s in the new engine (43) and 0.6 to 1.3 s with `ps2` (13). No pipeline had two hashes in
 eleven first starts with the same settings (the field room twice with each engine): the one met once in a room with a hash of its own (58 ms; "a native
 pipeline" in the notes) was, as far as can be told, one of `native.cpp`'s, which went with the classic renderer. The list was recorded so on 2026-12-25 (16 runs, `resolution = exact` and `auto`); what the older list had beyond that (the enemy
 book's, the picture's scaling passes, one of paraLLEl-GS's) stays after it.

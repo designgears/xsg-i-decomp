@@ -1,4 +1,4 @@
-/* Where the camera is in a picture between the game's ([display] frame_rate): for the classic native renderer and the new one alike. */
+/* Where the camera is in a picture between the game's ([display] frame_rate): look.cpp, engine/eg_time.cpp, engine/eg_photo.cpp. */
 #ifndef XSG_EYE_H
 #define XSG_EYE_H
 

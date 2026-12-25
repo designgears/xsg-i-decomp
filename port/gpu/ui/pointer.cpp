@@ -244,7 +244,7 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
     p->field = field == "hold" ? 1 : field == "click" ? 2 : 0;
     p->flags = (xsgcfg::GetBool("mouse.hover") ? 1u : 0u) | (xsgcfg::GetBool("mouse.click_advances") ? 2u : 0u);
     p->walk_radius = uint32_t(xsgcfg::GetInt("mouse.run_radius"));
-    // the pointer for the native renderer's picking; a pick no frame refreshed lately is unknown
+    // the pointer for the engine's picking (engine/eg_mouse.cpp); a pick no frame refreshed lately is unknown
     g_game_on = active != 0;
     g_gx = x >> 4;
     g_gy = y >> 4;

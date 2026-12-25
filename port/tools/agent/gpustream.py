@@ -46,7 +46,7 @@ HDR, REPLY, AUDIO, PM = 256 << 10, 4 << 20, 256 << 10, 2 << 20
 MAGIC, VERSION = 0x55504758, 11
 # byte offsets in GpuShm
 O_WPOS, O_WWAIT, O_VBLANK, O_RPOS, O_RWAIT, O_REPLY_SEQ, O_READY, O_DONE = 64, 68, 72, 128, 132, 192, 200, 204
-PAD, GIF, PRIV, VSYNC, READ_VRAM, READ_FIFO, QUIT, NATIVE, SETUP, THUMB = 0, 1, 2, 3, 4, 5, 6, 7, 10, 13
+PAD, GIF, PRIV, VSYNC, READ_VRAM, READ_FIFO, QUIT, KICKS, SETUP, THUMB = 0, 1, 2, 3, 4, 5, 6, 7, 10, 13
 _C, _D = zstd.CompressionParameter, zstd.DecompressionParameter
 # a frame repeats most of the last one's 5-10 MB: a long window makes a minute of play ~100 MB
 PACK = {_C.compression_level: 1, _C.window_log: 27, _C.enable_long_distance_matching: 1, _C.nb_workers: 2}

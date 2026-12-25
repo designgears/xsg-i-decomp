@@ -76,32 +76,32 @@ The game's own field camera is the map's and takes no input; only the third-pers
   - look_at_player.c `GameCfPlayerMove`: the stick, from the pointer projected through the
     camera (`viewMatrix`, scale / offset) onto the ground at the player.  Not while a window or
     a menu list is live, nor while the pad walks or in the steering mode (`move_mode` 2).
-- Objects under the pointer (battle units, talkable people): with the native renderer, by object
-  ids.  act_2.c / nml_model_set.c tag each model slot with its actor, nml_packet_add.c puts a
-  VIF MARK `0xCB00 + actor + 1` before its batches (gs_bridge.cpp -> `GPU_NATIVE_OBJECT`), and
-  native.cpp writes the id into an R16 target; the pixel under the pointer is read back a few
-  frames later (`GpuMouse.pick`), and outline.comp draws the outlines the game names
+- Objects under the pointer (battle units, talkable people): with the new engine, by object
+  ids.  act_2.c / nml_model_set.c tag each model slot with its actor, eg_game.cpp gives each part
+  its slot's id (`xsg_mouse_model_tag`), and the engine draws the parts' numbers into a side
+  target; the pixel under the pointer is read back a few frames later and becomes the id
+  (`GpuMouse.pick`, engine/eg_mouse.cpp), and eg_outline.comp draws the outlines the game names
   (`g_outline`, selected / hovered) plus, at once, any `g_hoverable` id under the pointer
   (256 bits, ids 1..256).
-  Without the native renderer: units by their projected body (as `menuActCurPut` places the
+  Without it (`engine = ps2`): units by their projected body (as `menuActCurPut` places the
   reticle), people by their feet-to-head column on screen.
 - Tagging your own 3D objects (a card, a part, a reel): ids `XSG_OBJ_FIRST`..`XSG_OBJ_LAST`
-  (65..255, above the actors; the MARK decode in gs_bridge.cpp takes 0xCB00..0xCBFF).  Bracket
+  (65..255, above the actors).  Bracket
   the object's nml model entries (`nmlModelEntry`, `nmlModelEntryCard`) with
   `xsg_mouse_object_begin(id)` / `xsg_mouse_object_end()`, as act_2.c brackets actors; only
   opaque draws write the id.  Then `xsg_mouse_object_pick(ids, n, sel)` picks among them like
   battle units (cyan hover, gold current; only a click changes the target, a click on the
   current one confirms).  The Xenocard table does this: card_fread.c tags each board card with
   its cursor target (`XSG_CARD_TAG`, zone * 16 + index, as cgp.c `CGPCursor2Pos` reads them).
-  It needs the native renderer; without it (`pick` -1) nothing is picked and the pad works.
+  It needs the engine; without it (`pick` -1) nothing is picked and the pad works.
 - Confirming goes through the game's own path: a hook sets the cursor and taps CIRCLE through
   the pad (sdk.c `scePadRead`), so sounds, checks and transitions are the game's.  A press
   nobody claims is offered again for two more vblanks (the game's logic may run every other
   vblank), then becomes its pad button (right CROSS, middle TRIANGLE, ...).  A keyboard / pad
   cursor move (sdk.c) makes hover wait for the pointer to move again.
 
-Without the native
-renderer (no object ids) the Xenocard table's cards, the turned hand strip and the card-pack
+With `engine = ps2`
+(no object ids) the Xenocard table's cards, the turned hand strip and the card-pack
 models are not picked either (the strip below the board is, by its drawn layout).  In a 2P
 Xenocard game only player 1 (pad 1) is driven by the mouse.
 

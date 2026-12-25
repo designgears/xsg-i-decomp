@@ -90,8 +90,6 @@ constexpr char kMore[] = "Advanced settings";   // each section's last row, whil
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
 bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
-/* The HD path: all but the PS2's graphics chip alone (drawn_by.h) */
-bool Native() { return !xsgdraw::Gs(); }
 
 /* ------------------------------------------------------------- the rows */
 Row Head(const char* name) { Row r; r.name = name; return r; }
@@ -230,8 +228,8 @@ void Find();
 void Jump(const char* section, const char* head);
 
 std::vector<Section> Make() {
-    const auto chip = [] { return !Native(); };
-    const auto lines = [] { return !Native() || eg::picture::Exact(); };    // a picture of the PS2's lines, enlarged to the window
+    const auto chip = [] { return xsgdraw::Gs(); };
+    const auto lines = [] { return xsgdraw::Gs() || eg::picture::Exact(); };    // a picture of the PS2's lines, enlarged to the window
     const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? "The CRT filter is off." : nullptr; };
     const auto hdr_screen = [] { return eg::hdr::ScreenOn(); };
     const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : "HDR is off."; };
@@ -256,14 +254,14 @@ std::vector<Section> Make() {
                         {"stretch", "Stretched", "The 4:3 image stretched to the edges."}});
     shape.get = [] {
         const std::string w = xsgcfg::Get("display.widescreen");
-        if (w != "0" && Native()) return std::string(w == "auto" ? "auto" : "wide");
+        if (w != "0" && xsgdraw::Engine()) return std::string(w == "auto" ? "auto" : "wide");
         return std::string(xsgcfg::Get("display.aspect") == "4:3" ? "4:3" : "stretch");
     };
     shape.set = [](const std::string& v) {
         const bool wide = v == "auto" || v == "wide";
         xsgcfg::Set("display.widescreen", v == "auto" ? "auto" : v == "wide" ? "1" : "0");
         if (!wide) xsgcfg::Set("display.aspect", v == "4:3" ? "4:3" : "stretch");
-        else if (!Native() && !eg::card::Why()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
+        else if (xsgdraw::Gs() && !eg::card::Why()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
     };
     Row tv = Choice("display.crt", "CRT filter", "Makes the image look like it does on a tube television.",
                     {{"off", "Off", ""}, {"scanlines", "Scanlines", "Only the dark gaps between lines."},
@@ -288,7 +286,7 @@ std::vector<Section> Make() {
                {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
                 {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
                 {"display", "Match display", "The refresh rate of your display."},
-                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).If(Native),
+                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).If(xsgdraw::Engine),
         Choice("display.present", "V-Sync", "Waits for your display before showing a new picture, so that it never tears into strips when the camera "
                "moves. The game itself always runs at 60 steps per second.",
                {{"mailbox", "On, low lag", "No tearing, and always the newest picture, so the controls feel quick. The best choice for almost every display."},
@@ -355,11 +353,11 @@ std::vector<Section> Make() {
                {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
         Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next).Adv(),
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
-              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(Native),
+              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(xsgdraw::Engine),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
                {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
-                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).If(Native),
+                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).If(xsgdraw::Engine),
         Head("Scaling").If(lines),
         Choice("display.filter", "Upscaling", "How the picture, drawn at the PS2's lines, is enlarged to your display.",
                {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}).If(lines),

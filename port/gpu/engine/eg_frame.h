@@ -48,7 +48,7 @@ struct GifParser {
 };
 
 /* A block's geometry, made once from its VIF codes. */
-struct Vertex {             /* as GpuNativeSkinVertex: one layout for all programs */
+struct Vertex {             /* one layout for all programs */
     float p[4];             /* xyz, w = S */
     float n[4];             /* normal, w = T */
     float c[4];             /* colour, 0x80 = 1.0 */

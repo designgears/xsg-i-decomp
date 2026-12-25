@@ -17,7 +17,7 @@ As of 2026-12-25. Take a line out when it is done.
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first picture, on the black screen before the first logo (the new
-  engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met; the list was made
+  engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met (five, two of them made for it); the list was made
   on one NVIDIA card, never on AMD, Intel or Windows.
 - Standard (`shadows = 0`) draws a solid black wedge on the box left of Momo and KOS-MOS in ev3391 (1500 vblanks in, `.work/shots/looks/momo_std.png`);
   the PS2 picture has none there, and High and Ultra leave that mark out. Probably the game's drop shadow falling on the box: not looked into.
@@ -30,7 +30,7 @@ As of 2026-12-25. Take a line out when it is done.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
 - The classic renderer is gone (ENGINE.md, "What the classic renderer left behind"): built and run without it on Linux, built for Windows, not run
-  there or on macOS; the game still fills its batches with what only it read.
+  there or on macOS; what the game filled only for it went too (`clean`), so `*.gpu` recordings older than that mark only set 0's strips as batches.
 - Other cards (ENGINE.md, Other graphics cards): NVIDIA, AMD's Raphael graphics (RADV) and lavapipe on Linux, Intel on Windows (t3box1). Not a Steam
   Deck, macOS (MoltenVK, KosmicKrisp), AMD or NVIDIA under Windows; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`,
   not on a card that lacks a format.

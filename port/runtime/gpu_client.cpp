@@ -190,7 +190,7 @@ void Send(u32 type, u32 a, u32 b, const void* payload, u32 len) {
     std::memcpy(ring + (wpos & kMask), &h, sizeof h);
     if (len) std::memcpy(ring + ((wpos + 16) & kMask), payload, len);
     wpos += 16 + padded;
-    Publish(type != GPU_MSG_NATIVE);
+    Publish(type != GPU_MSG_KICKS);
 }
 
 u32 life;   /* xsg-gpus started after a lost graphics card */
@@ -648,23 +648,12 @@ void ReadFifo(void* dst, u32 qwords) {
     }
 }
 
-void Flush() { Close(); Publish(true); }
-
-void Native(u32 kind, u32 nvert, const void* payload, u32 len) { Send(GPU_MSG_NATIVE, kind, nvert, payload, len); }
-void* NativeBegin(u32 len) {
+void Kicks(u32 kind) { Send(GPU_MSG_KICKS, kind, 0, nullptr, 0); }
+void* EngineBegin(u32 len) {
     Close();
     Reserve(16 + ((len + 15) & ~15u));
     return ring + ((wpos + 16) & kMask);
 }
-void NativeEnd(u32 kind, u32 nvert, u32 len) {
-    const u32 padded = (len + 15) & ~15u;
-    GpuMsg h = {GPU_MSG_NATIVE, padded, kind, nvert};
-    std::memcpy(ring + (wpos & kMask), &h, sizeof h);
-    wpos += 16 + padded;
-    Publish();
-}
-
-void* EngineBegin(u32 len) { return NativeBegin(len); }
 void EngineEnd(u32 kind, u32 id, u32 len) {
     const u32 padded = (len + 15) & ~15u;
     const GpuMsg h = {GPU_MSG_EG, padded, kind, id};

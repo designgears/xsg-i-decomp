@@ -18,7 +18,6 @@
 #include <sys/stat.h>
 #include <vector>
 
-extern char** environ;
 
 namespace xsgcfg {
 namespace {
@@ -34,10 +33,9 @@ constexpr int kN = int(sizeof kTable / sizeof kTable[0]);
 std::map<std::string, std::map<std::string, std::string>> g_ini;
 std::vector<std::string> g_order;   // section order for writing
 unsigned g_version = 1;
-bool g_dirty, g_save_ok = true, g_first;
+bool g_dirty, g_first;
 std::chrono::steady_clock::time_point g_dirty_at;
 std::string g_path;
-std::vector<std::string> g_ignored_env;
 std::map<std::string, std::string> g_cstr;   // CStr() storage
 std::map<std::string, std::string> g_held;   // Hold(): over the ini, never written
 std::recursive_mutex g_lock;                 // [display] frame_rate's thread reads settings too
@@ -162,13 +160,8 @@ void Load() {
             g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
         }
     }
-    // The environment no longer sets anything; the game logs the deprecation (settings.c).
-    for (char** e = environ; *e; ++e)
-        if (!std::strncmp(*e, "XSG_", 4) && std::strncmp(*e, "XSG_CONFIG=", 11)) g_ignored_env.push_back(*e);
-    std::sort(g_ignored_env.begin(), g_ignored_env.end());
 }
 
-const std::vector<std::string>& IgnoredEnv() { return g_ignored_env; }
 bool FirstStart() { return g_first; }
 
 const Meta* Find(const char* key) {
@@ -247,13 +240,11 @@ void RawChanged() {
 }
 
 std::string Path() { return g_path; }
-bool LastSaveOk() { return g_save_ok; }
 
 bool SaveNow() {
     g_dirty = false;
     std::string dir = g_path.substr(0, g_path.rfind('/'));
     if (!dir.empty() && dir != g_path) {
-        std::string p;
         for (size_t i = 1; i <= dir.size(); ++i)
             if (i == dir.size() || dir[i] == '/') ::mkdir(dir.substr(0, i).c_str(), 0755);
     }
@@ -261,7 +252,6 @@ bool SaveNow() {
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) {
         Log("cannot write %s", tmp.c_str());
-        g_save_ok = false;
         return false;
     }
     std::fprintf(f, "# Xenosaga Episode I PC port settings (written by the in-game menu, F1).\n"
@@ -277,7 +267,6 @@ bool SaveNow() {
         for (auto& [k, v] : it->second) std::fprintf(f, "%s = %s\n", k.c_str(), v.c_str());
     }
     bool ok = std::fclose(f) == 0 && std::rename(tmp.c_str(), g_path.c_str()) == 0;
-    g_save_ok = ok;
     Log("%s %s", ok ? "saved" : "FAILED to save", g_path.c_str());
     return ok;
 }

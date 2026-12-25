@@ -15,8 +15,8 @@
 
 namespace xsgprof {
 
-/* [debug] gpu_prof: the process's memory now, logged with what changed since the last call (which part of
-   start-up, or which feature, commits it). */
+/* [debug] gpu_prof, on Windows: the process's memory now, logged with what changed since the last call (which part of
+   start-up, or which feature, commits it).  Elsewhere nothing. */
 void Mem(const char* what);
 
 extern bool g_on;

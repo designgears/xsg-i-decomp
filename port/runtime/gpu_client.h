@@ -27,14 +27,10 @@ void Vsync(std::uint32_t frame, std::uint32_t field);
 const std::uint8_t* ReadVram();
 /* Synchronous: `qwords` of local->host transfer data (TRXDIR 1). */
 void ReadFifo(void* dst, std::uint32_t qwords);
-void Flush();
-/* XSG_GPU_NATIVE: one message of `len` bytes (GPU_MSG_NATIVE). */
-void Native(std::uint32_t kind, std::uint32_t nvert, const void* payload, std::uint32_t len);
-/* The same written in place: where its `len` bytes go (they hold old data), then that they are there.  Nothing
+/* GPU_MSG_KICKS: whose the PATH1 packets that follow are (GPU_KICKS_*). */
+void Kicks(std::uint32_t kind);
+/* A GPU_MSG_EG (eg_ipc.h) written in place: where its `len` bytes go (they hold old data), then that they are there.  Nothing
    else is sent in between. */
-void* NativeBegin(std::uint32_t len);
-void NativeEnd(std::uint32_t kind, std::uint32_t nvert, std::uint32_t len);
-/* The same for GPU_MSG_EG (eg_ipc.h). */
 void* EngineBegin(std::uint32_t len);
 void EngineEnd(std::uint32_t kind, std::uint32_t id, std::uint32_t len);
 

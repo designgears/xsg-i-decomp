@@ -94,8 +94,8 @@ Differences from Linux in the code, all under `__APPLE__` or for 64-bit ARM:
 
 `port/runtime/xsg_mac_ipc.h` is for both halves, and `gpu_ipc.h` keeps the one layout for every system:
 
-- **Shared memory:** `xsg_mac_shm_create(size)` makes it with `shm_open` (a name with the pid, `O_EXCL`), unlinks the
-  name at once and sizes it with `ftruncate`; the descriptor is all that is left, as with Linux's `memfd`.
+- **Shared memory:** the game's `memfd_create`, which the x32 host (`port/x32/host/host_core.c` `x32h_memfd_create`) makes
+  with `shm_open` (a name with the pid, `O_EXCL`) and unlinks at once; the descriptor is all that is left, as with Linux's `memfd`.
 - **Start:** the game passes the descriptor to `xsg-gpu` and its number as the first argument (`xsg-gpu 3`), as
   on Linux; `xsg-gpu` maps it.
 - **Waiting:** `xsg_mac_futex()` replaces the futex: `os_sync_wait_on_address(_with_timeout)` and
