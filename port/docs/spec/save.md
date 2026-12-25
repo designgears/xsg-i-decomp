@@ -63,6 +63,15 @@ On load the room is set up from scratch from the flags.
     clears flag 8050, which moves a platform: hence an exact load must **not** restore the entrance number.
   - Destroyed objects and shutters return; the player could stand in one. Nothing detects this: offer "Load at the room's
     entrance" on every entry with `can_entrance`.
+  - **Figures made only on a first visit.** A room's setup can make people only while a flag is clear that an event of the
+    same visit sets; loaded after it, the room has no such figures and a later event of the visit still calls them. The PS2
+    read and wrote its low memory there unseen; here the VM has a net (`init_vm.c`, PORT_HOST): a field read on no object
+    gives 0, a write is dropped, a native of the figure classes (Chr, Unit, Effect, Window, Menu) is skipped and returns 0,
+    one `[vm]` log line per place. Camera's natives and the rest run as before (Camera's are called on no camera all the
+    time). Where the event would play to an empty stage and the room cannot be left before it, the save is refused from the
+    flag on until the room is left: "You can save again after leaving this room." (`pm_visit.c`, a table of room and flag;
+    today cf2020, the Kukai Foundation's café, flag 7123). `.work/tools/middle/noactor_scan.py` lists the rooms of this
+    kind; the others reach the same state when the room is left and entered again, so the PS2 ran those calls too.
 
 `pm_save_safe()` refuses, in this order: title; battle (kind 5, or one pending at +0x1C); event (kind not 2, event flag,
 scene not cfNNNN); menu / minigame flag 0x04000000; the drill rooms cf0140 and cf0160; maps 0..10; room loading or

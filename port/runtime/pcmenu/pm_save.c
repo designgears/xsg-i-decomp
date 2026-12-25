@@ -16,6 +16,7 @@
 #endif
 
 #include "pm_save.h"
+#include "pm_visit.h"
 #include "pm_newgame.h"
 #include "pm_common.h"
 #include "../areamap.h"
@@ -1311,6 +1312,8 @@ int pm_save_safe(int in_menu, char *why, int size, int *exact)
         no = "You cannot save while climbing or being attacked.";
     else if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2]) || pos[1] < -900.0f)
         no = "You cannot save here.";
+    else if (pm_visit_unsafe(scene))
+        no = "You can save again after leaving this room.";
     if (why && size > 0)
         snprintf(why, (size_t)size, "%s", no ? no : "");
     if (exact)
@@ -1326,6 +1329,7 @@ int pm_save_tick(void)
     unsigned char *a = gl_actor();
 
     g_ctx = PM_SAVE_CTX_NONE;   /* the field runs: whatever menu was open is closed */
+    pm_visit_tick(scene);
     if (gl_kind() != 2 || !a || xsg_theater_on())
         return 0;
     if (!g_room.valid || g_room.scene != scene || t < last_time) {  /* the scripts' room clock restarts with the room */
