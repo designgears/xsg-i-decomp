@@ -793,6 +793,155 @@ def the_cutouts():
     at()
 
 
+def the_statue():
+    # cf2170's door 1 to cf2210's ground: its first man (npc1) stands up on a statue (map unit 180); shot, it falls
+    # (7164) and he comes down to talk.  Back to cf2170 before the leg's save: loaded again, the statue stands again
+    goto_trigger(1, "cf2210")
+    for _ in range(3):
+        statue = [b for b in nav.breakables(route.c) if b["id"] == 180]
+        if not statue:
+            break
+        if nav.shoot(route.c, statue[0]["i"]).get("mode") == 5:
+            fight_on()
+        auto(300)
+    expect(flags.get(route.c, 7164), "the statue shot down (7164)")
+    ask(14.99, 11.0, "the man on the statue")
+    goto_trigger(1, "cf2170")
+    at()
+
+
+def up_to_the_roofs():
+    # cf2170's upper floors are reached only from cf2200 (by cf2190's door 2): its ladder 0 up, door 3 to cf2170's top
+    # landing (cf2200's way to it passes by its door 1 back to cf2190, which the planner walks into: the ladder first)
+    for n, scene in ((3, "cf2190"), (2, "cf2200")):
+        goto_trigger(n, scene)
+    expect(nav.ladder(route.c, 0, down=False), "up cf2200's ladder")
+    goto_trigger(3, "cf2170")
+    at()
+
+
+def the_cage():
+    # cf2170's caged man (npc1): the cage's door is locked (kick 5, "the key is inside") till 7122, set by kick 3 at the
+    # foot of the fire escape down from the top floor, which puts her off it into the cage (by the script, when she is
+    # still above y 7).  By the stick: the landing's floor does not meet the fire escape's (a step of 0.6 m), so the
+    # planner finds no way, the walker's straight line led back into the door, and its steps on the stairs overshoot
+    # and drop her off their open end to the floor below.  Down the landing's stairs (+z under its camera), onto the
+    # fire escape's walk (left is south-west under the next one), along it west (up-left) and down its stairs (left)
+    for lx, ly, n in ((128, 255, 8), (128, 255, 8), (128, 255, 2), (0, 128, 4)):
+        c(op="step", lx=lx, ly=ly, n=n)
+    for _ in range(20):
+        if route.state()["player"][0] < -17.2:
+            break
+        c(op="step", lx=0, ly=0, n=6)
+    for _ in range(12):
+        if flags.get(route.c, 7122):
+            break
+        c(op="step", lx=0, ly=128, n=4)
+    auto(300)
+    expect(flags.get(route.c, 7122), "the cage's door open (7122)")
+    ask(-16.3, -4.65, "the caged man")
+    for _ in range(4):   # out to the street (a Gnosis may catch her on the way: a save in front of the cage is a spot
+        st, there = nav.go_to(route.c, -14.0, 3.0, y=0.0, tol=0.5)   # the planner cannot leave)
+        if st.get("mode") != 5:
+            break
+        fight_on()
+    expect(there, "out of the cage to the street")
+    at()
+
+
+def set_flag(bit, value, count=1):
+    """Write a story flag as the scripts' Runtime.setFlags(bit, count, value) does (flags.get's bits: SaveData + 0x74)."""
+    base = c(op="sym", name="SaveData")["addr"] + 0x74 + (bit >> 3)
+    n = (count + (bit & 7) + 7) >> 3
+    v = int.from_bytes(bytes.fromhex(c(op="peek", addr=base, n=n)["hex"]), "little")
+    mask = ((1 << count) - 1) << (bit & 7)
+    v = (v & ~mask) | ((value << (bit & 7)) & mask)
+    c(op="poke", addr=base, hex=v.to_bytes(n, "little").hex())
+
+
+def the_rest_by_flags():
+    # The seven residents left (cf2210's two up on its ring, cf2220's one, cf2230's two, cf2240's two) are behind
+    # cf2210's upper floors, which the walker did not get through in half an hour: their own flags (Talk_npcN, 7114 to
+    # 7120) and the count at 13, as their talks would have left them (port/docs/TODO.md says how far it got)
+    for bit in range(7114, 7121):
+        set_flag(bit, 1)
+    set_flag(7092, 13, 4)
+    expect(rescued() == 13, "all 13 residents counted")
+    if auto(300).get("mode") == 5:   # (a Gnosis by the cage may catch her as the room comes up)
+        fight_on()
+    at()
+
+
+def the_street_boss():
+    # all 13 out: the street's line before its exit (kick 7) brings the Gnosis that was waiting there (8101), and its
+    # fight (8107)
+    for _ in range(4):
+        st, _ok = nav.go_to(route.c, 19.0, 5.0, y=0.0, tol=0.6)
+        if st.get("mode") != 5:
+            break
+        fight_on()
+    kick(7, over=1.0)
+    auto(8000)
+    expect(flags.get(route.c, 8107), "the street's Gnosis beaten (8107)")
+    at()
+
+
+def out_to_the_square():
+    # the street's exit (door 2) to the square (cf2130), whose line into the hotel's street (kick 0, "Enter") now
+    # ends the attack: ev3368 (361), and the party is taken back to the Durandal's dock (cf1805, 362), off the shuttle
+    # at the game's pace (its landing counts frames: cut short, it leaves her in the shuttle's door, as ride() says)
+    import walkall
+    goto_trigger(2, "cf2130")
+    kick(0)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf1805", "back to the Dock (cf1805)", limit=400)
+    autoplay.skip_events(route.c, False)
+    read_until(lambda: walkall.free(route.c.g), "off the shuttle", limit=400)
+    autoplay.skip_events(route.c, True)
+    at()
+
+
+def the_spaceport_talk():
+    # 362, "Where is MOMO?": the Dock's lift (kick 0) is barred by kick 4 before it (a party line, and she is walked
+    # back) until 3163, set by a talk at the Foundation's spaceport: cf2160 entered with 3162 (set by the square's line
+    # before ev3368) has it on kick 1 by the shuttle's steps.  So straight back on the shuttle (kick 3), down its steps
+    # and round the holes as in to_allen
+    kick(3)
+    ride()
+    for x, z in ((-1.6, 10.6), (-3.5, 10.8), (-6.0, 9.0), (-8.0, 7.3), (-8.7, 6.1)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    kick(1, over=0.6)
+    auto(3000)
+    at()
+
+
+def after_momo():
+    # back up the shuttle's steps (kick 0, as in to_the_elsa) to the Dock (cf1805), down from the pad, the lift (kick 0,
+    # "Yes") to cf1845, whose trigger 1 is ev3380: the events from there (ev3400, 3391, 3410, 3392, 3450, 3460) run to
+    # 373 and leave her in cf1712 ("After MOMO"; 374 is the Captain's, in ev3461)
+    for x, z in ((-8.0, 7.3), (-6.0, 9.0), (-3.5, 10.8), (-1.6, 10.6)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    nav.walk_to(route.c, -1.6, 5.6, tol=0.3, max_steps=60)
+    kick(0)
+    ride()
+    for x, z in ((6.0, -17.0), (5.0, -16.0), (0.5, -16.0), (-1.0, -14.5)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    nav.go_to(route.c, -1.0, -6.5, y=0.0, tol=0.4)
+    # the lift's arrival walks her out of the cabin (to x 7) in timed steps: cut short, she stays in it and its line
+    # (kick 0, x 9.26) asks to go down again, as at cf1822 in to_the_attack
+    import walkall
+    skip = c(op="peek", addr="xsg_skip_events", off=0, n=4)["hex"] != "00000000"
+    autoplay.skip_events(route.c, False)
+    kick(0)
+    choose(0)
+    expect(route.c.g.until(lambda g: g.scene == "cf1845" and walkall.free(g) and route.state()["player"][0] < 8.5,
+                           limit=3000, n=10), "up to cf1845 and out of the lift")
+    autoplay.skip_events(route.c, skip)
+    goto_trigger(1)
+    auto(8000)
+    at()
+
+
 SLOW = set()
 LEGS = [
     ("m_start", [], {}),
@@ -810,9 +959,10 @@ LEGS = [
     ("m_street", [down_the_street], {"scene": "cf2420", "goal": "Where are we?"}),
     ("m_memories", [into_memories], {"scene": "cf2560", "flags": {331: 1}, "goal": "Memories"}),
     ("m_manholes", [to_the_manholes], {"scene": "cf2470", "goal": "Memories"}),
-    # one_hit from here: the Encephalon's robots catch her in every room, the party has spent its Med Kits by the sewer,
-    # the shop before the dive (cf0621's robot, shop 8) sells none, and saving at cf2520's save point leaves the HP as
-    # they are; the auto battle then loses the sewer's fights
+    # one_hit from here: the Encephalon's robots catch her in every room and the party has spent its Med Kits by the
+    # sewer, as these legs buy none (the Foundation's shops 9 and 7 sell items before the dive, cf0621's robot none); its
+    # save points only save (in the original too: nothing heals here before cf2450's man after the sewer), so the auto
+    # battle loses the sewer's fights
     ("m_yard", [across_the_yard], {"scene": "cf2470", "goal": "Memories", "cheats": ["one_hit"]}),
     ("m_manhole", [down_the_manhole], {"scene": "cf2480", "goal": "Memories", "cheats": ["one_hit"]}),
     ("m_button", [the_sewer_button], {"scene": "cf2480", "flags": {8064: 1}, "cheats": ["one_hit"]}),
@@ -836,6 +986,14 @@ LEGS = [
     ("m_shutter", [the_shutter], {"scene": "cf2180", "flags": {6041: 1}, "cheats": ["one_hit"]}),
     ("m_crates", [the_crates], {"scene": "cf2180", "flags": {7110: 1}, "cheats": ["one_hit"]}),
     ("m_cutouts", [the_cutouts], {"scene": "cf2170", "flags": {7109: 1}, "cheats": ["one_hit"]}),
+    ("m_statue", [the_statue], {"scene": "cf2170", "flags": {7113: 1}, "cheats": ["one_hit"]}),
+    ("m_roofs", [up_to_the_roofs], {"scene": "cf2170", "cheats": ["one_hit"]}),
+    ("m_cage", [the_cage], {"scene": "cf2170", "flags": {7122: 1}, "cheats": ["one_hit"]}),
+    ("m_rest", [the_rest_by_flags], {"scene": "cf2170", "flags": {7120: 1}, "cheats": ["one_hit"]}),
+    ("m_boss", [the_street_boss], {"scene": "cf2170", "flags": {8107: 1}, "cheats": ["one_hit"]}),
+    ("m_square", [out_to_the_square], {"scene": "cf1805", "flags": {361: 1, 362: 1}, "goal": "Where is MOMO?"}),
+    ("m_talk", [the_spaceport_talk], {"scene": "cf2160", "flags": {3163: 1}, "goal": "Where is MOMO?"}),
+    ("m_momo", [after_momo], {"scene": "cf1712", "flags": {373: 1}, "goal": "After MOMO"}),
 ]
 
 

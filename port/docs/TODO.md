@@ -497,9 +497,11 @@ alone now (`auto_fight.c expect`). What the script needs: the robots see her at 
 does (the original build's `enemy_1.c` is the same), so every room is fought through; cf2480 is three floors that do not meet,
 joined by ladders and the loop through four rooms, which the planner knows nothing of (`.work/tools/middle/meshmap.py` draws a
 room's floor pieces, doors and kick lines); cf2530's way down is a ramp 0.6 m wide, cf2540's planks are walked corner to corner.
-From `m_yard` on the legs have `one_hit`: the party has spent its Med Kits by the sewer, the shop robot before the dive (cf0621,
-shop 8) sells only weapons, and saving at cf2520's save point left the HP as they were; without it the auto battle loses there.
-No fault of the game on the way.
+From `m_yard` on the legs have `one_hit`: the party has spent its Med Kits by the sewer and these legs bought none (the shop robot
+before the dive, cf0621's shop 8, sells only weapons, but the Foundation's shops 9 and 7 sell items: the shortage is the legs', not
+the game's); without it the auto battle loses there. A save point only saves, in the original too (its script calls the save menu
+alone); the only healing on the way is a script's `charAllRecovery`, in the Encephalon cf2450's man, after the sewer. Open: a leg
+that shops at the Foundation before the dive, to play the sewer without `one_hit`. No fault of the game on the way.
 
 Then the rest of the Encephalon and back to the Foundation, played and checked: along the fallen log through the forest (`m_forest`,
 `m_log`, cf2500, cf2510), the winch shot down for the bridge (`m_winch`, 8060), over it (`m_bridge`, ev3230, ev3240, cf2410, 336),
@@ -513,9 +515,21 @@ code 1028), the shutter button on cf2180's ledge by way of cf2200 (`m_shutter`),
 and cf2210 have two to four collision floors that a crank, a button or a ladder switches between (`Chr.setID`); `nav.floor_mesh`
 now gives only the one she walks on, it merged them and sent her at walls. A room loaded again has its shot crates back where
 they stood, so a leg must not end (and save) by them: she would be inside them. cf2170's shopkeeper stands by the entrance till
-all 13 are out; the walker presses CIRCLE when blocked, so it is passed by the stick. No fault of the game on the way. Left:
-cf2210 (three, one done in a probe: shoot the statue he stands on), cf2220, cf2230, cf2240 and cf2170's caged man (his gate
-opens from cf2170's top floor), then 361 to 373.
+all 13 are out; the walker presses CIRCLE when blocked, so it is passed by the stick. No fault of the game on the way.
+
+Then the rest of the attack and MOMO, played and checked: cf2210's man on the statue (`m_statue`, the statue shot down), cf2170's top
+landing by cf2190, cf2200 and its ladder (`m_roofs`), the caged man (`m_cage`: kick 3 at the fire escape's foot opens his cage,
+7122), the street's Gnosis (`m_boss`, 8107), the square's line back to the Dock (`m_square`, ev3368, cf1805, 361, 362, "Where is
+MOMO?"), the shuttle to the spaceport for the talk that opens the Dock's lift (`m_talk`, cf2160 kick 1, 3163) and the lift up to
+cf1845, whose way on runs the events to the Durandal (`m_momo`, ev3380 to ev3460, cf1712, 373, "After MOMO"). Seven residents
+were set by their flags (`m_rest`: 7114 to 7120 and the count 13), not rescued, after half an hour in cf2210's upper floors: from
+its top (cf2170's door 7, reached from the landing by the stick: a step down, left, then up-left along the roof's upper edge past
+x -24.8 and left into the door, coming out in cf2210 at 22.5, 12.6) only one floor piece is reached and doors 7 to 10 below it do not fire; ladder 0 starts on a balcony the ground does not reach;
+door 6, which the planner reaches from the ground, is behind burning debris. Open: those seven by play (cf2210's npc2 and npc3,
+cf2220's, cf2230's two, cf2240's two), which needs the right floor switch in cf2210 found. What the script needs: cf2170's landing
+does not meet the fire escape in the planner's floor, and planned steps overshoot its stairs (she drops to the street), so that
+part goes by the stick; the lift's arrival in cf1845 walks her out of the cabin in timed steps (with the events skipped she stays
+in it and its line asks to go down again). No fault of the game on the way.
 
 ## Never tested
 
