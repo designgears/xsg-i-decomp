@@ -6,7 +6,8 @@ place names it keeps are the save points' (`endou\savemap.bin`).
 
 ## The goals
 
-The story point is `MenuScenarioNoGet()`, the last story flag set. `.work/tools/log/goals.py` follows the scene scripts from where each event sets
+The story point is `MenuScenarioNoGet()`, the last story flag set, with one exception (`log_point()` in `pm_log.c`): ev1902, after the first
+Gnosis fight of Mission 3, sets flag 51, which also ends the Woglinde; from there until a later flag the Log takes the highest flag below 51. `.work/tools/log/goals.py` follows the scene scripts from where each event sets
 the party down: for every point, the room whose script starts the event that sets the next flag. That room is a goal's `scene`. A point at which the
 party only watches (a chain of scenes and fights) gets no title, and the goal before it stays. Stretches in a row with the same title are one goal on
 the page.
@@ -94,6 +95,16 @@ J (unless the game has it bound) or the button shows it at any time; again, it g
 warnings and the side goals. The minimap shares a corner only if it is set to the top left; then the two should be stacked (the goal under the map).
 
 ## Checked
+
+Played from the New Game screen to the master key on the Pleroma (point 106) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each
+leg checks the goal at its end. Right as they were: points 1, 10, 12, 13, 22, 35, 40, 41, 49, 50, 103, 104 and 106. Changed after the play:
+- 2 to 4 (the simulator's test fights) are one goal, "The combat test", from point 5.
+- 19 to 21: Shion first fetches the data from her room (the infirmary's door stays shut until then), talks to each of the six Realians, and on the way
+  out the lieutenant has a word for her.
+- 23: the package at the A.G.W.S. hangar is needed (her room's scene waits for flag 7009), so the goal names it.
+- Mission 3 showed "Get to safety" (point 51) from its start: see `log_point()` above.
+Point 15 "Go on to the hall ahead" still shows for a moment after the hall is reached, until flag 17. In the order played, ev1280 (flag 36)
+came after point 42 and the scenes after ev1310's fight set 37 to 49 at once, so goals 36 and 43 were not seen.
 
 Seen running, from copies of saves (`.work/tools/log/look_log.py`, `.work/progress/saves`): points 10, 25 (Woglinde), 110 (Pleroma), 115 and 162
 (Elsa), 174 (Cathedral Ship), 373, and 391 with its warning. The goals of the other stretches follow from the scripts only.

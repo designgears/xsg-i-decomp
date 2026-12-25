@@ -23,6 +23,20 @@ extern int xsg_in_game;
 #define GL_SCENE (*(const unsigned *)(GameLoopState + 0x18))
 #define EVENT 0xF0000000u       /* in GL_SCENE: a scene of the story, not a room */
 
+/* The story's point for the Log: the menu's (MenuScenarioNoGet), except that the event after the first Gnosis fight (ev1902) sets
+   flag 51 at the start of the attack on the Woglinde, which would put the menu's point at the attack's end the whole way (seen in
+   route.py's leg "attack"); until a later flag comes, the flags below it tell how far the attack has come. */
+static int log_point(void)
+{
+    int p = MenuScenarioNoGet(), f;
+
+    if (p != 51)
+        return p;
+    for (f = 50; f > 1 && !xglFlagsGet(f, 1); f--)
+        ;
+    return f;
+}
+
 typedef struct {
     short from;                 /* the story's point (MenuScenarioNoGet) from which it is the goal */
     short scene;                /* the room whose script starts the event that ends it; -1: none */
@@ -117,7 +131,7 @@ static int next_point(int i)
 
 int pmLogGoalScene(void)
 {
-    const int i = xsg_in_game ? current(MenuScenarioNoGet()) : -1;
+    const int i = xsg_in_game ? current(log_point()) : -1;
     return i < 0 ? -1 : goals[i].scene;
 }
 
@@ -189,7 +203,7 @@ static void sides_out(PmLog *out, int done)
     }
     for (int i = 0; i < ERRANDS; i++) {
         char gift[PM_NAME] = "";
-        if (errand_state(i, MenuScenarioNoGet()) != (done ? 2 : 1) || !(s = side_add(out, errands[i].kind, done, errands[i].area)))
+        if (errand_state(i, log_point()) != (done ? 2 : 1) || !(s = side_add(out, errands[i].kind, done, errands[i].area)))
             continue;
         s->ref = -1;
         if (errands[i].gift) {
@@ -281,7 +295,7 @@ static void prizes_out(PmLog *out, int point)
 
 void pm_log_publish(PmLog *out)
 {
-    const int point = MenuScenarioNoGet(), i = current(point);
+    const int point = log_point(), i = current(point);
     int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS];
 
     memset(&progress, 0, sizeof progress);
@@ -393,7 +407,7 @@ static void sides_tick(PmLogHud *h, int fresh)
     char msg[PM_MSG];
 
     for (int i = 0; i < ERRANDS; i++) {
-        const int st = errand_state(i, MenuScenarioNoGet());
+        const int st = errand_state(i, log_point());
         if (!fresh && st > was[i] && xsg_cfg_on("game.log_sides")) {
             snprintf(msg, sizeof msg, st == 2 ? "Side goal done: %s." : "New side goal: %s.", errands[i].title);
             note(h, st == 2 ? PM_HUD_NOTE_SIDE_DONE : PM_HUD_NOTE_SIDE_NEW, msg);
@@ -427,7 +441,7 @@ void pm_log_tick(PmLogHud *hud, int fresh)
 {
     static int goal = -2, warned = -1;
     static unsigned sides_at;
-    const int point = MenuScenarioNoGet(), i = current(point), scene = GL_SCENE & EVENT ? -1 : (int)(GL_SCENE & 0xffff);
+    const int point = log_point(), i = current(point), scene = GL_SCENE & EVENT ? -1 : (int)(GL_SCENE & 0xffff);
     const char *mode = xsg_cfg("game.log_goal");
 
     /* the field is the player's for half a second: nothing else is about to take the screen */

@@ -6,19 +6,21 @@
 static const Goal goals[] = {
     /* the simulator, the test of KOS-MOS */
     {1, 210, "The test run", "The team is testing KOS-MOS in the simulator. Lead her through it and destroy the target drones."},
-    {2, 250, "The combat test", "The program is running. Take KOS-MOS on through the simulator and clear the drones on the way."},
-    {3, 260, "The checkpoint", "Bring KOS-MOS to the test's next checkpoint."},
-    {4, -1, NULL, NULL},
+    /* the tutorial's event sets flag 5 at once, so the points 2 to 4 never come (seen in route.py's first leg) */
+    {5, 260, "The combat test", "The program is running. Take KOS-MOS on through the simulator, clear the drones on the way and reach the test's checkpoint."},
     /* the Woglinde */
     {10, 10, "Back to work", "The test is over. Talk to the team in the lab, then head out."},
     {12, 20, "Through the ship", "Go on along the corridor outside the lab."},
     {13, 30, "Through the ship", "Keep going through the ship."},
     {15, 40, "Through the ship", "Go on to the hall ahead."},
-    {19, 40, "The lieutenant's Realians", "A lieutenant has asked for Shion's help with his Realian unit. Talk to him."},
-    {20, 60, "The lieutenant's Realians", "The Realians are rejecting their new battle data. Go to them and see what can be done."},
-    {21, 60, "The lieutenant's Realians", "Talk to the lieutenant again before you go."},
+    /* the infirmary's door stays shut until Shion has the data from her room (ST0040 KickEvent 2), and its scenes play on the way
+       through, no talk needed (seen in route.py's legs data to drill) */
+    {19, 40, "The lieutenant's Realians", "A lieutenant has asked Shion to look at his Realians. Get the data she needs from her room, then go to them through the hall's west door."},
+    {20, 60, "The lieutenant's Realians", "The Realians are rejecting their new battle data. Talk to each of them and see what can be done."},
+    {21, 60, "The lieutenant's Realians", "The Realians are seen to. Leave the infirmary; the lieutenant has a word for Shion on the way out."},
     {22, 110, "Report to the bridge", "Shion is late for her report on the bridge. Take the elevator up."},
-    {23, 40, "The rest of the day off", "The report is done, and Shion has the rest of the day off. Head back through the ship."},
+    /* her room's scene waits for the package (ST0040 entered(1): flag 7009, seen in route.py's leg catnap) */
+    {23, 40, "The rest of the day off", "The report is done, and Shion has the rest of the day off. Claim the package waiting for her at the A.G.W.S. hangar, then go back to her room."},
     {25, 50, "Get some rest", "Go back to Shion's room and turn in for the night."},
     {26, -1, NULL, NULL},
     /* the Woglinde under attack */
