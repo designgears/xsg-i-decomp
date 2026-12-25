@@ -5,11 +5,11 @@ As of 2026-12-25. Take a line out when it is done.
 ## The new graphics engine (ENGINE.md)
 
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
-- Cutscenes and the game's own cameras are shown one step late, about 48 ms from the pad to the picture. Third person: 6 to 7.
-- Name tags and markers follow the last step, not the picture's moment.
+- Game cameras that follow her: where she turns the forecast misses, and the camera bends by 3 to 5 cm within 50 ms. Voices 45 ms earlier while the picture is ahead: not checked by ear.
+- Name tags and markers follow the picture's moment now: not looked at in a fight.
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows. Enlarged textures in sight are never made smaller, so with packs and `textures = enhanced` both, the limit can be passed by those.
-- `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps.
+- `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps. Not seen again in the field (cf9051, both cameras, 2026-12-25): where?
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.
 - The credits film (ev3581): a bright line the whole height of the picture at the film's right edge (x 1118 of 1280, grey 206 where the
@@ -24,12 +24,19 @@ As of 2026-12-25. Take a line out when it is done.
 - Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. With it goes the way out for a picture
   with much missing (`WantsClassic`, `debug.engine_large` tries it): that has to become rare enough first, or get another one.
 
+## macOS (MACOS.md)
+
+- The renderer on the Mac in a real window: full screen, Retina, a ProMotion display, the pointer in the menus, input through SDL, sound.
+- The renderer started by the game (mac-game) through `xsg_mac_ipc.h`: so far only recordings played into it.
+- KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
+- A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
+
 ## Bugs
-- Third-person camera: in cf0550 at (-6.42, 0, 17.0), yaw -2.10, it stayed at her head (0.43 m) for over 4 s.
-- Third-person camera: black sky above Kukai's streets and out of its doors (cf2030, cf2160, cf2210): perhaps meant.
-- Widescreen: scenery ends at the side in some cutscenes (`spec/WIDEEV.md`). The beach and the council hall are done.
-- Third-person camera: the hall of cf1751 has no ceiling in the game's data. It no longer tilts up into the black, but above its walls
-  some stays (up to 10 % of the picture). A piece in `freecam_rooms.h` as in cf3070 would close it.
+- Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
+  above them. A night sky would be new content (an option), not a repair.
+- Widescreen: scenery ends at the side in ev2401, ev2090, ev2450, ev3090, ev1430 and perhaps the Gnosis (`spec/WIDEEV.md`).
+- New engine, widescreen: a black wedge in the council's hall (ev2021, ev2101) and in ev3391 (`spec/WIDEEV.md`).
+- Widescreen 21:9: the red alarm of ev2042 ends at 16:9.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.
@@ -39,11 +46,12 @@ As of 2026-12-25. Take a line out when it is done.
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
-- 44 late cutscenes in widescreen: ev3000, and from ev3210 on.
-- The setup screen of the first start; a real window with G-Sync; the Linux build of what is new since 2026-12-24.
-- The defeat screen with a real pointer in a window (tested by the renderer's MOVE / CLICK hook only).
-- The Progress page with the mouse and a gamepad, in a new game, and in a save at the very end.
+- ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s.
 - The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the scenes in play.
+- G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
+  `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
+  game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
+- The defeat screen with the mouse, "Load game" and "Quit to title" on it.
 - Climbing down a ladder with the third-person camera.
 
 ## Features
@@ -54,6 +62,8 @@ As of 2026-12-25. Take a line out when it is done.
 - Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
   data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
   U.M.N.'s mails and lists with a translation have not been seen on screen yet.
-- Difficulty, cheats, automatic battle; a minimap.
+- Difficulty, cheats, automatic battle.
 - The Log: errands, optional bosses and the minigames' prizes by name as side goals (their flags are not known yet).
+- Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
+- Area map: Segment Address doors are not marked; a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); people worth talking to are not marked; most rooms have no name of their own (only the save rooms are named in `savemap.bin`); the goal waits for the log's `pmLogGoalScene` (a stub gives none); only the Elsa's layout has been looked at, the other places are as `gen_map.py` lays them out; not tried on Windows.
 - Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.

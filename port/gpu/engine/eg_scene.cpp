@@ -616,7 +616,7 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
         break;
     }
     case EG_SET: g_sets[id].bytes.assign(payload, payload + len); break;
-    case EG_NEXT: case EG_LOOK: g_time.Message(kind, payload, len); break;
+    case EG_NEXT: case EG_LOOK: case EG_VIEW: g_time.Message(kind, payload, len); break;
     case EG_STEP: {
         const EgStep& s = *reinterpret_cast<const EgStep*>(payload);
         g_steps = true;

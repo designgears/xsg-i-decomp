@@ -116,6 +116,10 @@ void PLAY_ctrl(void)
     pad_data = &PadData;
 
     if (play->flags & PLAY_FLAG_ENABLED) {
+#ifdef PORT_HOST
+        extern unsigned xsg_eg_cameras;     /* port/runtime/eg_next.cpp */
+        xsg_eg_cameras |= 1;
+#endif
         if (play->cameraIndex >= 0) {
             xglStudioGetCamera(&camera, play->cameraIndex);
             if (camera->state != 2 && play->source != 0) {
@@ -244,3 +248,24 @@ int PLAY_checkTCH(TCHParams *result, PlayTCHCurveSet *curve_set,
 
     return 0;
 }
+
+#ifdef PORT_HOST
+/* PLAY_ctrl's camera alone, at the time that stands now: where it will be in the next step (port/runtime/eg_next.cpp) */
+void xsg_play_camera(void)
+{
+    Play *play = &playControl;
+    StudioCamera *camera;
+
+    if (!(play->flags & PLAY_FLAG_ENABLED) || play->cameraIndex < 0)
+        return;
+    xglStudioGetCamera(&camera, play->cameraIndex);
+    if (camera->state == 2 || play->source == 0)
+        return;
+    if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
+        FCV2_setStep(play->frameStep);
+        TCAMERA_transMPack2(camera, play->source, play->currentTime);
+    } else {
+        TCAMERA_transMPack(camera, play->source, play->currentTime);
+    }
+}
+#endif

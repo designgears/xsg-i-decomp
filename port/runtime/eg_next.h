@@ -4,7 +4,7 @@
  *
  * EG_STEP ends a step: all that came since the last one is its picture.  It is sent when the picture is built, not after the vblank it
  * waits for next.  Before it, where that is known, come the figures as they will be in the next step if nobody intervenes (EG_NEXT, one a
- * model: their motions are curves, and their clocks have moved on already), and the third-person camera (EG_LOOK).
+ * model: their motions are curves, and their clocks have moved on already), and the third-person camera (EG_LOOK) or the game's own (EG_VIEW).
  */
 #ifndef XSG_EG_NEXT_H
 #define XSG_EG_NEXT_H
@@ -29,5 +29,11 @@ typedef struct {
 } EgNext;
 
 /* EG_LOOK is a HudLook: the camera of the next step without the mouse, whose sums in it are those of this one's. */
+
+/* EG_VIEW, without the third-person camera: the game's own cameras (StudioCamera viewMatrix, world -> clip) as they are and as they will be in
+   the next step if nobody intervenes, made by the same camera code once more.  One for each camera in use. */
+typedef struct {
+    float now[4][4], next[4][4];
+} EgView;
 
 #endif

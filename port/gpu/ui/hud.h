@@ -56,7 +56,8 @@ constexpr float kEdge = 40;    // from the window's edges, units
 /* A place in the game's picture (512 x 448, sixteenths) in units. */
 ImVec2 InPicture(float x16, float y16);
 /* [display] frame_rate: what is on the screen lies between two pictures of the game's, drawn at these vblanks (older 0: the game's last one
-   is).  What marks a place in the picture (the target cursor, the damage numbers, the A.G.W.S. sight) goes along with it. */
+   is), t past 1: on the way to the step after the newer one, as far again.  What marks a place in the picture (the target cursor, the damage
+   numbers, the A.G.W.S. sight) goes along with it. */
 void HudPicture(uint32_t older, uint32_t newer, float t);
 /* Text on the scene itself, at k times its size: a dark edge around it. */
 float Lit(pcui::Type t, float x, float mid, ImU32 col, const char* s, pcui::Align al = pcui::kL, float k = 1);

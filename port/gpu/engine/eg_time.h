@@ -35,9 +35,10 @@ struct Step {
     EgCamera cams[64];
     EgStep s;
     HudLook look;                   /* s.looks: the third-person camera's account */
-    bool knows = false;             /* where the camera will be in the step after: `look_next`, and the figures: `next` */
+    bool knows = false;             /* where the camera will be in the step after: `look_next` or `views`, and the figures: `next` */
     HudLook look_next;
     std::vector<Next> next;
+    std::vector<EgView> views;      /* without the third-person camera: the game's own */
     int64_t came;
     std::vector<float> went;        /* how far each part came since the step before; < 0: not known */
 };
@@ -52,6 +53,7 @@ public:
     Way(StepRef a, StepRef b, double before);
     const char* Cut() const { return cut_; }        /* why nothing lies between them; null: it does */
     void Leader(double at[4]) const;    /* where the player's figure is: its place and heading */
+    void Viewer(double at[4]) const;    /* where the main camera is: its place and heading */
     bool Corrects() const { return !offs_.empty(); }
     double Shift() const { return shift_; }         /* how far what is seen goes on the screen, pixels of 512 x 448 */
     /* What is to be drawn at t, 0 the older, 1 the newer, up to 2 what is next (b->knows).  eye: the camera is there instead.  ns: when that is
@@ -98,6 +100,8 @@ private:
     std::vector<Joint> joints_;
     std::vector<Onward> onward_;
     std::vector<Off> offs_;
+    xsgmid::Motion cam_off_;        /* the same for the game's own camera */
+    bool cam_offs_ = false;
     int64_t off_at_ = 0;
     std::vector<Loose> loose_;
     std::vector<Corner> corners_;
@@ -106,7 +110,7 @@ private:
     const EgCamera *cam_a_ = nullptr, *cam_b_ = nullptr;    /* the main one's */
     std::vector<Item> items_[3];    /* without what only the older one has, with the scenery of it, with all */
     int main_ = -1, shown_ = 0;
-    bool was_on_ = false;
+    bool was_on_ = false, stops_ = false;      /* stops: a cut comes in the step after b, nothing goes on beyond b */
     const char* cut_ = nullptr;
     double shift_ = 0;
     Frame now_;
@@ -115,7 +119,7 @@ private:
 struct Moment {
     const Frame* frame = nullptr;                   /* null: there is nothing yet */
     uint32_t older = 0, newer = 0;                  /* EgStep.frame of the steps around it */
-    double t = 0, faster = 0;                       /* between them; how much t grows in a ns */
+    double t = 0, faster = 0;                       /* between them, past 1 on the way to what is next; how much t grows in a ns */
     double sign = 0;                                /* the same number and the same frame: the same picture */
     bool between = false;
     const std::vector<Was>* was = nullptr;          /* one a part of the frame */
@@ -124,7 +128,7 @@ struct Moment {
 
 class Time {
 public:
-    /* EG_NEXT, EG_LOOK: they belong to the step that comes after them. */
+    /* EG_NEXT, EG_LOOK, EG_VIEW: they belong to the step that comes after them. */
     void Message(uint32_t kind, const uint8_t* payload, uint32_t len);
     void Came(StepRef s, const xsgrate::GameClock& c);
     /* What is seen at `ns` (CLOCK_MONOTONIC), asked in order; mouse: the third-person camera's, as it is now (xsg_input.h LookSums). */
@@ -133,7 +137,7 @@ public:
     void Presented();
     const StepRef& Last() const { return last_; }
     double Delay() const { return delay_; }         /* vblanks from a pad being read to its step being shown */
-    uint32_t cuts = 0;
+    uint32_t cuts = 0, misses = 0;     /* misses: the game's own camera went elsewhere than it said */
 private:
     void Remember(Moment& m, const Way* way, const StepRef& of);
     std::deque<StepRef> steps_;
@@ -142,6 +146,9 @@ private:
     struct Late { double late; uint32_t apart; };
     std::deque<Late> lates_;
     std::vector<Next> next_;
+    std::vector<EgView> views_;
+    int distrust_ = 0;              /* steps until the game's forecast of its cameras is taken again: it was wrong */
+    int missed_ = 0;                /* steps in a row it was wrong in */
     HudLook look_next_;
     bool knows_ = false;
     xsgnative::Eye eye_ = {};       /* of the last moment, */

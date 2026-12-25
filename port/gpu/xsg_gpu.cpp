@@ -1739,7 +1739,7 @@ struct Renderer {
     /* What is laid out now is shown with the next pictures. */
     void FollowPicture(int64_t now) {
         std::lock_guard<std::mutex> l(out.lock);
-        xsgui::HudPicture(out.on ? out.older : 0, out.newer, float(std::clamp(out.t + double(now + out.period - out.at) * out.faster, 0.0, 1.0)));
+        xsgui::HudPicture(out.on ? out.older : 0, out.newer, float(std::clamp(out.t + double(now + out.period - out.at) * out.faster, 0.0, out.t > 1 ? 2.0 : 1.0)));   // (past 1: the new renderer's, on to what is next)
     }
     uint32_t last_frame = 0;
     float game_rate = 0;

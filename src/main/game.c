@@ -2449,12 +2449,13 @@ int GameModeCfMain(void)
     if (xglStudioGetCamera2(0)->state == 4 && gameLoopCG.camera_callback != 0) {
 #ifdef PORT_HOST
         extern void GameCamera(void), xsg_freecam(int fresh);       /* port/runtime/freecam.c */
+        extern unsigned xsg_eg_cameras;                             /* port/runtime/eg_next.cpp */
         const int fresh = (((unsigned char *)&GameLoopState)[0xC1] & 0x80) || (gameLoopCG.flags & 0x20);
 #endif
         gameLoopCG.camera_callback();
 #ifdef PORT_HOST
         if (gameLoopCG.camera_callback == GameCamera)
-            xsg_freecam(fresh);
+            xsg_freecam(fresh), xsg_eg_cameras |= 4;
 #endif
     }
     if ((gameLoopCG.flags_wide & 0x60000) == 0) {

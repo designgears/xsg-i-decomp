@@ -17,7 +17,7 @@ enum {
     EG_PART = 3,        /* EgPart, then joints * 4 quadwords: the matrices at VU1 quadword 732 and on */
     EG_CAMERA = 4,      /* b = id (0..63, used again); EgCamera */
     EG_NORMALS = 5,     /* 114 quadwords, once: the directions that sets 3 and 4 look a normal up in (VU1 quadword 848 and on) */
-    EG_STEP = 6, EG_NEXT = 7, EG_LOOK = 8,      /* eg_next.h */
+    EG_STEP = 6, EG_NEXT = 7, EG_LOOK = 8, EG_VIEW = 12,     /* eg_next.h */
     EG_ALONE = 9,       /* b = 1: from here on only what the new renderer needs comes, no batches of VU1's; 0: everything again */
     EG_LAY = 10,        /* b = a set's id: it lies in the texture area from here on (alone; else its uploads come as GIF data) */
     EG_FORGET = 11,     /* b = a mesh's or set's id: the game has no more use for it, and never names it again */

@@ -28,6 +28,12 @@ extern struct { unsigned char *origin, *cursor; unsigned bound; } *actMatrixHeap
 extern void ACT_updateMotion(void* actor);
 extern void JNT_animSetFlags(int flags), JNT_setFlags(int flags), JNT_setModel(void* model, void* move), JNT_setMatrix(void* matrices), JNT_setModelMatrix(void);
 extern void MATRIX_convert4(void* to, const void* from);
+extern unsigned char tcamera[], asStudioSource[], CfCameraDefine[];
+extern void* pCurrentStudio;
+extern int camDisp;
+extern void TCAMERA_update(void), GameCamera(void), xglStudioMove(void), xsg_play_camera(void);
+extern int xsg_freecam_on(void);
+extern unsigned xsg_eg_cameras;     /* PLAY_ctrl 1, TCAMERA_update 2, game.c's GameCamera 4: they have moved the cameras in this step */
 }
 
 namespace {
@@ -52,12 +58,18 @@ long long Ns() {
     return t.tv_sec * 1000000000LL + t.tv_nsec;
 }
 
+/* the cameras: 4 studios of a light and 8 cameras (xgl_studio.c); tcamera.c's tracks; game_camera.c's own */
+enum { kStudio = 0xf0 + 8 * 0x5f0, kStudioLight = 0xf0, kCamera = 0x5f0, kCamActive = 0, kCamState = 4, kViewMatrix = 0x470, kTracks = 8 * 0x12c0, kLoopState = 0x2a030,
+       kCameraDefine = 0x14a0 };
+
 u32 Matrices(const u8* model) { return 2 * (Get<u32>(model, kParts) + Get<u32>(model, kSamples)); }
 
 u32 g_pad;
 long long g_pad_ns;
 u32 g_looks;        /* HudShared.look_n at the last step */
 u32 g_steps_at;     /* xsg_frame then */
+u32 g_ahead_at;     /* xsg_frame at the last step that said what comes next (EG_LOOK, EG_VIEW) */
+std::vector<EgView> g_views;
 
 /* Memory as it was */
 struct Kept {
@@ -169,10 +181,70 @@ void Figures(const u8* player, float feet[3]) {
     }
     g_pool.Back();
 }
+/* [display] frame_rate asks for pictures between two steps */
+bool Between() {
+    const char* const v = xsg_cfg("display.frame_rate");
+    return v && *v && std::strcmp(v, "original");
+}
+
+/* What a step on the camera code that ran in this one writes to */
+void KeepCameras() {
+    for (int s = 0; s < 4; ++s) g_pool.Add(asStudioSource + s * kStudio + kStudioLight, 8 * kCamera);
+    g_pool.Add(&pCurrentStudio, sizeof pCurrentStudio);
+    g_pool.Add(tcamera, kTracks);
+    g_pool.Add(GameLoopState, kLoopState);
+    g_pool.Add(CfCameraDefine, kCameraDefine);
+    g_pool.Add(&camDisp, sizeof camDisp);
+    g_pool.Add(xsg_ee_gpr, sizeof xsg_ee_gpr);
+}
+
+/* The game's cameras one step on, by the same code as in this step (xsg_eg_cameras): where they will be if nobody intervenes.  feet: where
+   the player will be (Figures); the cameras that follow her go after that. */
+void Views(u8* player, const float feet[3]) {
+    const u32 ran = xsg_eg_cameras;
+    xsg_eg_cameras = 0;
+    std::vector<EgView>& v = g_views;
+    v.clear();
+    if (!ran) return;
+    for (int s = 0; s < 4; ++s)
+        for (int c = 0; c < 8; ++c) {
+            const u8* const cam = asStudioSource + s * kStudio + kStudioLight + c * kCamera;
+            if (Get<u32>(cam, kCamActive) == 1) v.push_back({}), std::memcpy(v.back().now, cam + kViewMatrix, 64);
+        }
+    if (v.empty()) return;
+    g_pool.Add(kScratch, kScratchSize);
+    g_pool.Add(&xsg_vu0, sizeof xsg_vu0);
+    KeepCameras();
+    if (player) {
+        g_pool.Add(player + kPosition, 3 * sizeof(float));
+        for (int c = 0; c < 3; ++c) Put(player, kPosition + 4 * std::size_t(c), feet[c]);
+    }
+    if (ran & 1) xsg_play_camera();
+    if (ran & 2) TCAMERA_update();
+    if (ran & 4) GameCamera();
+    xglStudioMove();        // (GameDrawSync's, or the studio thread's: what makes their matrices)
+    size_t k = 0;
+    for (int s = 0; s < 4; ++s)
+        for (int c = 0; c < 8; ++c) {
+            const u8* const cam = asStudioSource + s * kStudio + kStudioLight + c * kCamera;
+            if (Get<u32>(cam, kCamActive) == 1 && k < v.size()) std::memcpy(v[k++].next, cam + kViewMatrix, 64);
+        }
+    g_pool.Back();
+    const u32 len = u32(v.size() * sizeof(EgView));
+    std::memcpy(xsggpu::EngineBegin(len), v.data(), len);
+    xsggpu::EngineEnd(EG_VIEW, 0, len);
+    __atomic_store_n(&g_ahead_at, xsg_frame, __ATOMIC_RELAXED);
+}
 }  // namespace
 
-/* iop_sound.c, its thread: the voices of a scene.  A PS2 shows a step 66 ms after its pad was read; here it is 47 (between two steps: eg_time.cpp). */
-extern "C" int xsg_eg_earlier(void) { return __atomic_load_n(&g_steps_at, __ATOMIC_RELAXED) && xsg_frame - __atomic_load_n(&g_steps_at, __ATOMIC_RELAXED) < 60 ? 19 : 0; }
+unsigned xsg_eg_cameras;
+
+/* iop_sound.c, its thread: the voices of a scene.  A PS2 shows a step 66 ms after its pad was read; here it is 47 between two steps, and 21
+   on the way to the next one (eg_time.cpp). */
+extern "C" int xsg_eg_earlier(void) {
+    const u32 steps = __atomic_load_n(&g_steps_at, __ATOMIC_RELAXED), ahead = __atomic_load_n(&g_ahead_at, __ATOMIC_RELAXED);
+    return !steps || xsg_frame - steps >= 60 ? 0 : ahead && xsg_frame - ahead < 8 ? 45 : 19;
+}
 
 /* xglRenderEntry: the pad has been read for the step that begins */
 extern "C" void xsg_eg_pad(void) { g_pad = xsg_frame, g_pad_ns = Ns(); }
@@ -185,15 +257,21 @@ extern "C" void xsg_eg_step(void) {
     g_looks = n;
     __atomic_store_n(&g_steps_at, xsg_frame, __ATOMIC_RELAXED);
     const long long t0 = Ns();
+    float feet[3];
     if (looks) {
-        float feet[3];
         Figures(Get<u8*>(GameLoopState, 4), feet);
         static HudLook next;
         if (xsg_freecam_next(feet, &next)) {
             std::memcpy(xsggpu::EngineBegin(sizeof next), &next, sizeof next);
             xsggpu::EngineEnd(EG_LOOK, 0, sizeof next);
+            __atomic_store_n(&g_ahead_at, xsg_frame, __ATOMIC_RELAXED);
         }
+    } else if (!xsg_freecam_on() && Between()) {
+        u8* const player = Get<u8*>(GameLoopState, 4);
+        Figures(player, feet);
+        Views(player, feet);
     }
+    xsg_eg_cameras = 0;
     const long long t1 = Ns();
     const EgStep s = {xsg_frame, g_pad ? g_pad : xsg_frame, u32((t1 - g_pad_ns) / 1000), u32((t1 - t0) / 1000), looks, {}};
     const u32 len = u32(sizeof s + (looks ? sizeof(HudLook) : 0));

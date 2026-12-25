@@ -611,6 +611,12 @@ void TCAMERA_update(void)
         camDisp = (camDisp + 1) & 1;
     }
 
+#ifdef PORT_HOST
+    {
+        extern unsigned xsg_eg_cameras;     /* port/runtime/eg_next.cpp */
+        xsg_eg_cameras |= 2;
+    }
+#endif
     radiansPerHalfTurn = 3.1415927f;
     for (cameraIndex = 0, cameraOffset = 0; cameraIndex < 8;
          cameraIndex++, cameraOffset += 0x12c0) {

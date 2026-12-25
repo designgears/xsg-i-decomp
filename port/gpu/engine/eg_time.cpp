@@ -54,6 +54,28 @@ bool Offset(const Mat& from, const Mat& to, Mat* off) {
 }
 double Apart(const double* a, const double* b) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
 
+/* How far what is seen goes on the screen from `older` to `newer` (world -> clip): points before the camera `v`, near and far, in pixels of 448 lines */
+double Moved(const xsgmid::View& v, const Mat& older, const Mat& newer, const EgCamera& at) {
+    std::vector<double> ways;
+    for (const double z : {3.0, 8.0, 25.0})
+        for (const double x : {-0.5, 0.0, 0.5}) {
+            const double view[3] = {x * z * 256 / at.scale[0] * v.s / v.fx, 0, z};
+            double world[3], p[2][3];
+            Point(v.at, view, world);
+            bool seen = true;
+            for (int k = 0; k < 2; ++k) {
+                const Mat& m = k ? newer : older;
+                double q[4];
+                for (int i = 0; i < 4; ++i) q[i] = world[0] * m.m[0][i] + world[1] * m.m[1][i] + world[2] * m.m[2][i] + m.m[3][i];
+                seen &= q[3] > 1e-6;
+                p[k][0] = q[0] / q[3] * at.scale[0], p[k][1] = q[1] / q[3] * at.scale[1], p[k][2] = 0;
+            }
+            ways.push_back(seen ? Apart(p[0], p[1]) : 512);
+        }
+    std::nth_element(ways.begin(), ways.begin() + 4, ways.end());
+    return ways[4];
+}
+
 /* A frame's cameras in the order they come up, and which one each part has (-1: none, or a projection of the model's own) */
 void CamerasOf(const Step& s, std::vector<const EgCamera*>& cams, std::vector<int>& of) {
     of.assign(s.f.parts.size(), -1);
@@ -123,29 +145,8 @@ void Way::Cameras(std::vector<int>& of_a, std::vector<int>& of_b) {
         c.follows = Apart(x.m[3], y.m[3]) < 0.01 && Apart(x.m[2], y.m[2]) < 0.01 && Apart(x.m[1], y.m[1]) < 0.01;
     }
 
-    // how far what is seen goes on the screen: points before the newer camera, near and far, where the older one had them
-    const Cam& c = cams_[size_t(main_)];
-    const EgCamera& at = *cb[size_t(main_)];
-    std::vector<double> ways;
-    cam_a_ = ca[std::min(size_t(main_), ca.size() - 1)], cam_b_ = &at;
-    const Mat older = xsgmid::From(cam_a_->vp), newer = xsgmid::From(at.vp);
-    for (const double z : {3.0, 8.0, 25.0})
-        for (const double x : {-0.5, 0.0, 0.5}) {
-            const double view[3] = {x * z * 256 / at.scale[0] * c.b.s / c.b.fx, 0, z};
-            double world[3], p[2][3];
-            Point(c.b.at, view, world);
-            bool seen = true;
-            for (int k = 0; k < 2; ++k) {
-                const Mat& m = k ? newer : older;
-                double v[4];
-                for (int i = 0; i < 4; ++i) v[i] = world[0] * m.m[0][i] + world[1] * m.m[1][i] + world[2] * m.m[2][i] + m.m[3][i];
-                seen &= v[3] > 1e-6;
-                p[k][0] = v[0] / v[3] * at.scale[0], p[k][1] = v[1] / v[3] * at.scale[1], p[k][2] = 0;
-            }
-            ways.push_back(seen ? Apart(p[0], p[1]) : 512);
-        }
-    std::nth_element(ways.begin(), ways.begin() + 4, ways.end());
-    shift_ = ways[4];
+    cam_a_ = ca[std::min(size_t(main_), ca.size() - 1)], cam_b_ = cb[size_t(main_)];
+    shift_ = Moved(cams_[size_t(main_)].b, xsgmid::From(cam_a_->vp), xsgmid::From(cam_b_->vp), *cam_b_);
 }
 
 /* Which part is which: the same actor's, the same block; of several the nearest. */
@@ -211,6 +212,15 @@ void Way::Match(const std::vector<int>& of_a, const std::vector<int>& of_b) {
 
 /* Where the parts will be in the step after b: the figures as the game says, the room's moving things on by as much as they went last. */
 void Way::Known() {
+    for (Cam& c : cams_)
+        for (const EgView& v : b->views)
+            if (!std::memcmp(v.now, c.eb->vp, sizeof v.now) && xsgmid::Split(v.next, &c.next)) {
+                c.onward = Motion(c.b.at, c.next.at, kCamStill), c.on = true;
+                break;
+            }
+    // a cut inside the camera's curve: then the newer step is shown until the one after it is there
+    const Cam& m = cams_[size_t(main_)];
+    if (m.on && (Moved(m.next, xsgmid::From(cam_b_->vp), xsgmid::Join(m.next), *cam_b_) > 12 + 3 * shift_ || std::fabs(std::log(m.next.fx / m.b.fx)) > 0.15)) stops_ = true;
     const auto& pb = b->f.parts;
     for (uint32_t i = 0; i < pb.size(); ++i) {
         const EgPart& p = pb[i].p;
@@ -256,7 +266,7 @@ void Way::Figures() {
         Figure g = {p.slot, i, xsgmid::From(p.place), {}, kNothing, {}, {}, {}, float(kOtherMs), false, false};
         g.now = g.b;
         g.way = k.old >= 0 ? k.place : Motion(g.b, g.b);
-        for (const Next& n : b->next) {         // (the first of a slot is the figure itself, the others are fastened to it)
+        for (const Next& n : b->knows || b->s.looks ? b->next : std::vector<Next>()) {         // (the first of a slot is the figure itself, the others are fastened to it)
             if (n.h.slot != p.slot) continue;
             if (n.h.leader) g.ms = float(kLeaderMs);
             Mat inv;
@@ -269,14 +279,21 @@ void Way::Figures() {
     }
 }
 
+void Way::Viewer(double at[4]) const {
+    const Mat& m = cams_[size_t(main_)].now;
+    std::copy_n(m.m[3], 3, at), at[3] = std::atan2(m.m[2][0], m.m[2][2]);
+}
+
 void Way::Leader(double at[4]) const {
     for (const Figure& g : figures_)
         if (g.ms == float(kLeaderMs)) std::copy_n(g.now.m[3], 3, at), at[3] = std::atan2(g.now.m[2][0], g.now.m[2][2]);
 }
 
 void Way::Carry(const Way& was, double t, int64_t ns) {
-    offs_.clear();
+    offs_.clear(), cam_offs_ = false;
     Put(t, nullptr, ns);
+    Mat off;
+    if (Offset(was.cams_[size_t(was.main_)].now, cams_[size_t(main_)].now, &off)) cam_offs_ = true, cam_off_ = Motion(off, kNothing);
     for (uint32_t i = 0; i < b->f.parts.size(); ++i) {
         const Track& k = tracks_[i];
         // (the parts of the way before are numbered as its newer step's, which is our older one)
@@ -447,7 +464,8 @@ const Frame& Way::At(double t, const xsgnative::Eye* eye, int64_t ns) {
         for (Track& k : tracks_) k.off = -1;
         for (Figure& g : figures_) g.offs = false;
     }
-    if (!eye && offs_.empty()) {
+    if (cam_offs_ && double(ns - off_at_) * 1e-6 >= kLeaderMs) cam_offs_ = false;
+    if (!eye && offs_.empty() && !cam_offs_) {
         if (t == 1) return b->f;
         if (t <= 0) return a->f;
     }
@@ -455,11 +473,15 @@ const Frame& Way::At(double t, const xsgnative::Eye* eye, int64_t ns) {
 }
 
 const Frame& Way::Put(double t, const xsgnative::Eye* eye, int64_t ns) {
+    if (stops_) t = std::min(t, 1.0);
     const bool on = t > 1;
     const double u = on ? t - 1 : 0, far_ = t;
     t = std::min(t, 1.0);
-    for (Cam& c : cams_) {
-        xsgmid::View v = xsgmid::Between(c.a, c.b, c.way, t);
+    const double cam_left = cam_offs_ && !eye ? Left(double(ns - off_at_) * 1e-6 / kLeaderMs) : 0;
+    for (size_t k = 0; k < cams_.size(); ++k) {
+        Cam& c = cams_[k];
+        xsgmid::View v = on && c.on ? xsgmid::Between(c.b, c.next, c.onward, u) : xsgmid::Between(c.a, c.b, c.way, t);
+        if (cam_left > 0 && (c.follows || int(k) == main_)) v.at = xsgmid::Mul(cam_off_.At(1 - cam_left), v.at);
         Mat inv;
         // (whatever lies between that camera and the one of the draws stays as it is in the newer step)
         if (eye && c.follows && xsgmid::Invert(xsgmid::From(eye->newer), &inv)) {
@@ -467,6 +489,7 @@ const Frame& Way::Put(double t, const xsgnative::Eye* eye, int64_t ns) {
             v.at = xsgmid::Mul(xsgmid::Mul(c.b.at, inv), xsgmid::From(eye->now));
             v.fx *= eye->zoom, v.fy *= eye->zoom;
         }
+        c.now = v.at;
         c.vp = xsgmid::Join(v);
         std::copy_n(v.at.m[3], 3, c.at);
     }
@@ -587,6 +610,9 @@ void Time::Message(uint32_t kind, const uint8_t* payload, uint32_t len) {
     if (kind == EG_LOOK) {
         std::memcpy(&look_next_, payload, sizeof look_next_);
         knows_ = true;
+    } else if (kind == EG_VIEW) {
+        views_.resize(len / sizeof(EgView));
+        std::memcpy(views_.data(), payload, views_.size() * sizeof(EgView));
     } else if (kind == EG_NEXT) {
         Next n;
         std::memcpy(&n.h, payload, sizeof n.h);
@@ -599,9 +625,36 @@ void Time::Message(uint32_t kind, const uint8_t* payload, uint32_t len) {
 
 void Time::Came(StepRef s, const xsgrate::GameClock& c) {
     last_ = s;
-    s->knows = knows_ && s->s.looks, s->look_next = look_next_;
+    s->look_next = look_next_;
     s->next = std::move(next_);
-    next_.clear(), knows_ = false;
+    s->views = std::move(views_);
+    next_.clear(), views_.clear();
+    // What the game said of its cameras in the step before against where they are.  Wrong once (she turned) is let go like her own figure's
+    // error; wrong by half of the way they went three times in a row, something else moves them (a script): drawn between the two last steps
+    // for a while.  A cut no forecast could know.
+    if (!steps_.empty() && !s->s.looks) {
+        const Step& p = *steps_.back();
+        bool wrong = false;
+        for (size_t k = 0; k < std::min(p.views.size(), s->views.size()); ++k) {
+            const EgView& v = s->views[k];
+            const EgCamera* cam = nullptr;
+            for (const EgCamera& e : s->cams) if (!std::memcmp(e.vp, v.now, sizeof v.now)) cam = &e;
+            xsgmid::View at;
+            if (!cam || !xsgmid::Split(v.now, &at)) continue;
+            const Mat real = xsgmid::From(v.now);
+            const double moved = Moved(at, xsgmid::From(p.views[k].now), real, *cam);
+            if (moved > 48) continue;
+            wrong |= Moved(at, xsgmid::From(p.views[k].next), real, *cam) > 0.5 + 0.5 * moved;
+        }
+        missed_ = wrong ? missed_ + 1 : 0;
+        if (missed_ >= 3) {
+            if (!distrust_) misses++;
+            distrust_ = 30;
+        }
+    }
+    if (distrust_ > 0) --distrust_;
+    s->knows = s->s.looks ? knows_ : !s->views.empty() && !distrust_;
+    knows_ = false;
     if (!steps_.empty() && s->s.pad <= steps_.back()->s.pad) steps_.clear();        // (the game began anew)
     lates_.push_back({c.period ? c.Vblank(s->came) - s->s.pad : 0, steps_.empty() ? 0 : s->s.pad - steps_.back()->s.pad});
     if (lates_.size() > 40) lates_.pop_front();
@@ -634,7 +687,9 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
         // (nobody sees time go a tenth slower for a moment, or a fiftieth faster; from one way to the other it is a tenth, too, and at a cut at once)
         const bool cut = way_ && way_->b == steps_.back() && way_->Cut();
         delay_ = delay_ < 0 || cut ? want : delay_ + std::clamp(want - delay_, (delay_ - want > 0.5 ? -0.1 : -0.02) * went, 0.1 * went);
-        shown_ = std::min(std::max(c.Vblank(ns) - delay_, shown_), newest + (ahead ? 0.8 * apart + 0.8 : 0.0));     // (a step that is late: a little on)
+        // (a step that is late: a little on; one that no longer says what comes next: it waits where the picture is, never back, unless the game began anew)
+        const double most = newest + (ahead ? 0.8 * apart + 0.8 : 0.0);
+        shown_ = shown_ > most && shown_ < newest + 2.0 * apart + 2 ? shown_ : std::min(std::max(c.Vblank(ns) - delay_, shown_), most);
     }
     while (steps_.size() > 2 && steps_[1]->s.pad <= shown_) steps_.pop_front();     // (the newest and the one before it stay)
 
@@ -651,12 +706,13 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
             way_ = std::make_shared<Way>(a, b, was && was->b == a && !was->Cut() ? was->Shift() : -1);
             if (way_->Cut()) cuts++, distance_ = -1, eyed_ = false;
             // where all of it would have been at the last picture: what differs from what was shown is let go from here on
-            else if (was && was->b == a && !was->Cut() && (t_ > 1 || was->Corrects())) carry = was;
+            // (a picture still before this way began lies on the way before, which ends where this one begins)
+            else if (was && was->b == a && !was->Cut() && (t_ > 1 || was->Corrects()) && shown_was_ >= a->s.pad) carry = was;
         }
     }
-    m.older = a->s.frame, m.newer = b->s.frame, m.t = std::min(t, 1.0);
+    m.older = a->s.frame, m.newer = b->s.frame, m.t = std::min(t, 2.0);
     if (a == b || way_->Cut()) {
-        const StepRef& one = t >= 1 ? b : a;
+        const StepRef& one = t >= 1 || ahead ? b : a;      // (what comes after a cut is known as soon as it is there)
         m.frame = &one->f;
         m.sign = 0;
         Remember(m, nullptr, one);
@@ -698,11 +754,11 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
     Remember(m, way_.get(), m.frame == &a->f ? a : b);
     // [debug] frame_rate_log: beside it, FILE.eg: when (ms), the moment shown in vblanks, how far between or past the steps, the camera's place and heading, the leader's
     static FILE* const trace = xsgcfg::CStr("debug.frame_rate_log") ? std::fopen((xsgcfg::Get("debug.frame_rate_log") + ".eg").c_str(), "w") : nullptr;
-    if (trace && turned) {
-        double at[4] = {0, 0, 0, 0};
+    if (trace) {
+        double at[4] = {0, 0, 0, 0}, cam[4];
         way_->Leader(at);
-        std::fprintf(trace, "%.3f %.4f %.4f %.4f %.4f %.4f %.5f %.4f %.4f %.4f %.5f\n", double(ns) * 1e-6, shown_, t, eye.now[3][0], eye.now[3][1], eye.now[3][2], std::atan2(eye.now[2][0], eye.now[2][2]),
-                     at[0], at[1], at[2], at[3]);
+        way_->Viewer(cam);
+        std::fprintf(trace, "%.3f %.4f %.4f %.4f %.4f %.4f %.5f %.4f %.4f %.4f %.5f\n", double(ns) * 1e-6, shown_, t, cam[0], cam[1], cam[2], cam[3], at[0], at[1], at[2], at[3]);
     }
     return m;
 }

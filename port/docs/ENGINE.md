@@ -39,10 +39,13 @@ the scene is drawn once more without a trace, and each pixel of the GS is the me
 
 ## Time
 
-The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. In third person nothing waits for the
-next step: the game is asked where the figures and the camera will be (`eg_next.cpp`: motions are curves, and their clocks have moved on already), and the picture
-lies on the way there. If the real step differs, the difference is let go within 50 ms for the player's figure and 150 ms for others. With the game's own cameras the picture
-lies between the last two steps, one step later. Sounds go out with their step, voices 19 ms earlier than with the classic renderer.
+The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. Nothing waits for the next
+step: the game is asked where the figures and the camera will be (`eg_next.cpp`: motions are curves, and their clocks have moved on already; the game's own
+cameras, of cutscenes and of the field, are made once more by their own code with the player where she will be, and everything is put back), and the
+picture lies on the way there (`eg_time.cpp`, up to one step past the newest). If the real step differs, the difference is let go within 50 ms for the
+player's figure and the camera and 150 ms for others. A game camera whose forecast misses by half of its way three steps in a row (a script moves it) is
+drawn between the last two steps for a second, one step later. At a cut the newest step is shown at once. Name tags and markers go with the picture's
+moment. Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
 
 ## Light
 
