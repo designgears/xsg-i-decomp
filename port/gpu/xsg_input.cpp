@@ -522,6 +522,11 @@ int MapButton() {
     // one press does one thing: fast-forward, then the goal (chosen by hand, the map's is a default) keep a shared button
     return b == TurboButton() || b == GoalButton() ? -1 : b;
 }
+int CenterButton() {   // the third-person camera's (freecam.c centre): the game has to see it, so photo mode leaves it alone
+    if (xsgcfg::Get("game.camera") != "free") return -1;
+    const std::string t = xsgcfg::Get("game.camera_center_button");
+    return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+}
 int PhotoKey() {
     const std::string t = xsgcfg::Get("display.photo_key");
     return t == "none" ? 0 : int(SDL_GetScancodeFromName(t == "f2" ? "F2" : t == "f3" ? "F3" : t == "f4" ? "F4" : t == "f6" ? "F6" : t == "f7" ? "F7" :
@@ -532,7 +537,7 @@ uint32_t PhotoButtons() {
     const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     if (t == "l3+r3") return 1u << l3 | 1u << r3;
     const int b = t == "l3" ? l3 : t == "r3" ? r3 : -1;
-    return b < 0 || b == TurboButton() || b == GoalButton() || b == MapButton() ? 0 : 1u << b;
+    return b < 0 || b == TurboButton() || b == GoalButton() || b == MapButton() || b == CenterButton() ? 0 : 1u << b;
 }
 #endif
 

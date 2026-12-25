@@ -88,8 +88,9 @@ int TurboButton();
 /* [game] log_button the same way: it shows the story's current goal (menu.cpp); -1 when fast-forward has it. */
 int GoalButton();
 int MapButton();   // the large map's gamepad button (ui/minimap.cpp), -1: none or fast-forward's or the goal's
+int CenterButton();   // [game] camera_center_button while the third-person camera is on, -1: none; the game sees it
 /* Photo mode's ([display] photo_key, photo_button; ui/photo.cpp): the key's SDL_Scancode (0: none), the buttons pressed together as
-   MenuPad's bits (0: none; one that fast-forward, the goal or the map has stays theirs). */
+   MenuPad's bits (0: none; one that fast-forward, the goal, the map or the camera's centring has stays theirs). */
 int PhotoKey();
 uint32_t PhotoButtons();
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids

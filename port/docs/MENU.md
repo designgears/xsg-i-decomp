@@ -237,9 +237,13 @@ environment variable the setting took over; it is no longer read.
 | `[game] camera` | `fixed` | fixed, free | live | – | The camera while walking: fixed (the game's own) or free (third person: behind the leader, turned with the right stick or the mouse; port/runtime/freecam.c). |
 | `[game] camera_distance` | `32` | 10..80 | live | – | How far the third-person camera is from the leader, tenths of a metre. |
 | `[game] camera_fov` | `50` | 35..80 | live | – | The third-person camera's field of view from top to bottom, degrees (the game's own has 40). |
-| `[game] camera_speed` | `100` | 20..300 | live | – | How fast the third-person camera turns (percent). |
+| `[game] camera_speed` | `100` | 20..300 | live | – | How fast the right stick turns the third-person camera (percent). |
 | `[game] camera_follow` | `1` | 0, 1 | live | – | The third-person camera comes round behind the leader while she runs and nobody turns it. |
 | `[game] camera_invert` | `0` | 0, 1 | live | – | The third-person camera looks up when the stick or the mouse goes down. |
+| `[game] camera_mouse` | `100` | 20..300 | live | – | How fast the mouse turns the third-person camera (percent). |
+| `[game] camera_curve` | `standard` | linear, standard, precise | live | – | The right stick's response for the third-person camera: linear, or slower near the middle (standard: squared, precise: cubed). |
+| `[game] camera_invert_x` | `0` | 0, 1 | live | – | The third-person camera turns left when the stick or the mouse goes right. |
+| `[game] camera_center_button` | `r3` | none, l3, r3 | live | – | The game's button that turns the third-person camera behind the leader (R3: the right stick's click, the key 3). The large map's, the goal's and fast-forward's buttons stay theirs; it wins over photo mode's. |
 | `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
 | `[game] progress_hints` | `0` | 0, 1 | live | – | On coming into an area, says when something is still to be found there. |
 | `[game] progress_show_all` | `0` | 0, 1 | live | – | The Progress page also names what the party has not seen yet (switched on the page). |

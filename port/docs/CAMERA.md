@@ -5,7 +5,8 @@ player walks in the field; cutscenes, scripts that place the camera, battles and
 
 | | |
 |---|---|
-| mouse, right stick, arrow keys | turn it (`camera_speed`, `camera_invert`); W A S D and the left stick walk by its direction |
+| mouse, right stick, arrow keys | turn it (`camera_mouse` for the mouse, `camera_speed` and `camera_curve` for the stick and the keys, `camera_invert_x`, `camera_invert`); W A S D and the left stick walk by its direction |
+| R3 (the right stick's click, the key 3) | turns it behind her (`camera_center_button`: R3, L3 or none) |
 | mouse wheel | nearer, further, on top of `camera_distance` |
 | left / right / middle mouse button | CIRCLE (talk, examine), SQUARE (shoot), TRIANGLE (menu) |
 | nothing | after a moment it comes round behind her while she runs (`camera_follow`) |
@@ -17,7 +18,9 @@ player walks in the field; cutscenes, scripts that place the camera, battles and
 `game.c` calls `xsg_freecam` after the game's own camera, which runs as ever (camera areas, fog, scripts) and is then
 overruled.  It is a ball of 22 cm that is pushed from the leader's head to where the camera should be and stops at the
 first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
-comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one; on a ladder above and below too, or going
+comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Going out again it eases in and
+out (`away`): a little faster each step up to a speed that shrinks as it nears its distance, so a wall it passes lets it go without a
+jolt; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
 metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
@@ -25,6 +28,11 @@ within half its distance and nobody has turned it for 1.5 s, it comes round slow
 where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).
 
 `look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen.
+
+The stick turns it along a curve (`camera_curve`): linear, standard (the square, slow near the middle for small corrections) or precise
+(the cube).  The mouse has its own sensitivity (`camera_mouse`), and both turn the other way with `camera_invert_x`.  The centring
+button (`centre`) brings it behind her and level in about a quarter of a second, and the stick takes over at once; it is the game's
+R3 (or L3), so its key follows the bindings, and photo mode gives it up when they share it (`xsg_input.cpp` `CenterButton`).
 
 On a ladder she hangs so near to the wall that the camera would be pushed into her head whatever its direction.  It turns round the place half a metre before
 the ladder then, and comes round to her back until the player turns it (`ladder`).  `get_ladder.c` takes up as up and the sides as her own on every ladder; the

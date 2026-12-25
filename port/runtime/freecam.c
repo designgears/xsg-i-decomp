@@ -68,6 +68,7 @@ static struct {
     int on;                     /* it has the picture */
     float yaw, pitch;
     float far_;                 /* its distance now: at once nearer, slowly away again */
+    float out;                  /* ... how fast it goes away again, steps: it sets off gently */
     float room;                 /* how much higher it may go there, gliding; below 0: not felt yet */
     int low;                    /* so many frames more there has to be room without a break before it rises again */
     float feet[3];              /* where she was the last time */
@@ -79,13 +80,16 @@ static struct {
     int look_x, look_y, wheel;  /* the mouse's sums as they were taken last */
     float hangs, back[2];       /* on a ladder: 0 not, 1 all; and the way from its wall */
     int turns;                  /* ... it comes round behind her there, until the player turns it */
+    int centres;                /* the button that puts it behind her was pressed: so many frames more it goes there */
+    unsigned held;              /* the pad's buttons the last time */
 } cam;
 
 /* The settings, read again only when the file has changed: the renderer's bridge asks for every batch whether this camera
    is on */
 static const struct Settings {
     int free_, between, follow;     /* between: pictures between two of the game's are wanted (display.frame_rate) */
-    float distance, lens, speed, up;
+    unsigned centre;                /* PadData's bit of the button that puts it behind her, 0 none */
+    float distance, lens, speed, mouse, curve, up, side;
 } *settings(void)
 {
     static struct Settings s;
@@ -101,7 +105,13 @@ static const struct Settings {
         s.distance = (float)xsg_cfg_int("game.camera_distance", 32) / 10.0f;
         s.lens = (float)xsg_cfg_int("game.camera_fov", 50) * kPi / 180.0f;
         s.speed = (float)xsg_cfg_int("game.camera_speed", 100);
+        s.mouse = (float)xsg_cfg_int("game.camera_mouse", 100);
+        v = xsg_cfg("game.camera_curve");
+        s.curve = v && !strcmp(v, "linear") ? 1.0f : v && !strcmp(v, "precise") ? 3.0f : 2.0f;
         s.up = xsg_cfg_on("game.camera_invert") ? -1.0f : 1.0f;
+        s.side = xsg_cfg_on("game.camera_invert_x") ? -1.0f : 1.0f;
+        v = xsg_cfg("game.camera_center_button");
+        s.centre = !v || !strcmp(v, "r3") ? 0x0400u : !strcmp(v, "l3") ? 0x0200u : 0;
     }
     return &s;
 }
@@ -324,22 +334,57 @@ static void stands(const float *feet, float *to)
 static float stick(int axis)            /* -1..1; the dead zone is xsg-gpu's and the pad's already */
 {
     const float v = (float)(signed char)PadData[0x64 + axis] / 127.0f;
-    return v < 0 ? -v * v : v * v;      /* fine near the middle */
+    const float k = powf(v < 0 ? -v : v, settings()->curve);      /* ([game] camera_curve) the higher, the finer near the middle */
+    return v < 0 ? -k : k;
+}
+
+/* The button that puts it behind her (PadData + 0x28: the buttons held; R3 is the key 3 too, and nothing in the field uses it):
+   it turns there within a quarter of a second, and level, unless the player turns it on the way.  Where the room is open behind
+   her (keep) it goes only to the edge, and gives up after half a second. */
+static void centre(const char *player, int fresh)
+{
+    const unsigned held = *(const unsigned short *)(PadData + 0x28), button = settings()->centre;
+    float off, tilt;
+
+    if (button && held & button & ~cam.held && !fresh)
+        cam.centres = 15, cam.still = 0;
+    else if (cam.still == 0 || cam.centres > 0)
+        cam.centres = cam.still == 0 ? 0 : cam.centres - 1;
+    cam.held = held;
+    if (!cam.centres)
+        return;
+    off = turned(F32(player, PL_FACING) + kPi - cam.yaw), tilt = kLevel - cam.pitch;
+    cam.yaw = turned(cam.yaw + clampf(off * 0.4f, -0.35f, 0.35f));
+    cam.pitch += tilt * 0.4f;
+    if (fabsf(off) < 0.01f && fabsf(tilt) < 0.01f)
+        cam.centres = 0;
+}
+
+/* Its distance toward `soft`: nearer at once, away again slowly and setting off gently, so that a wall it leaves behind does not
+   pull it out with a jerk */
+static void away(float soft)
+{
+    if (soft < cam.far_) {
+        cam.far_ += (soft - cam.far_) * 0.25f, cam.out = 0;
+        return;
+    }
+    cam.out = clampf(cam.out + 0.012f, 0.0f, (soft - cam.far_) * 0.12f);
+    cam.far_ += cam.out;
 }
 
 static void turn(HudShared *sh)
 {
-    const float speed = settings()->speed / 100.0f, up = settings()->up;
+    const float speed = settings()->speed / 100.0f, mouse = settings()->mouse / 100.0f, up = settings()->up, side = settings()->side;
 
     cam.still++;
     if (PadData[0x64] || PadData[0x65] || (sh && (sh->back.look_x != cam.look_x || sh->back.look_y != cam.look_y)))
         cam.still = 0;
-    cam.yaw -= stick(0) * 0.085f * speed;           /* 30 of these a second: 146 degrees */
+    cam.yaw -= stick(0) * 0.085f * speed * side;    /* 30 of these a second: 146 degrees */
     cam.pitch -= stick(1) * 0.050f * speed * up;
     if (sh) {
         const int x = sh->back.look_x, y = sh->back.look_y, w = sh->back.look_wheel;
-        cam.yaw -= (float)(x - cam.look_x) * 0.001f * speed;
-        cam.pitch -= (float)(y - cam.look_y) * 0.001f * speed * up;
+        cam.yaw -= (float)(x - cam.look_x) * 0.001f * mouse * side;
+        cam.pitch -= (float)(y - cam.look_y) * 0.001f * mouse * up;
         cam.zoom = clampf(cam.zoom - (float)(w - cam.wheel) * 0.25f, -2.0f, 3.0f);
     }
     cam.yaw = turned(cam.yaw);
@@ -629,7 +674,7 @@ static void survey(float want)
 static void publish(HudShared *sh, const float *feet, const float *point, float head, float want, float room)
 {
     HudLook *l = &sh->look[sh->look_n % HUD_LOOKS];
-    const float speed = settings()->speed * 0.00001f;
+    const float speed = settings()->mouse * 0.00001f;
     float limit = 1;
     int i, k;
 
@@ -639,7 +684,7 @@ static void publish(HudShared *sh, const float *feet, const float *point, float 
     memcpy(l->point, point, sizeof l->point);
     l->size = head / 1.35f, l->yaw = cam.yaw, l->pitch = cam.pitch, l->dist = cam.far_, l->room = room, l->fov = cam.lens;
     l->used[0] = cam.look_x, l->used[1] = cam.look_y;
-    l->per[0] = -speed, l->per[1] = -speed * settings()->up;
+    l->per[0] = -speed * settings()->side, l->per[1] = -speed * settings()->up;
     l->pitch_lo = kDown, l->pitch_hi = cam.highest;
     for (i = 0; i < DIRS; i++)
         if (around.empty[i] < limit)
@@ -686,6 +731,7 @@ int xsg_freecam_next(const float *her, HudLook *to)
     *to = *last;
     head = last->size * 1.35f, want = clampf(settings()->distance + cam.zoom, 1.0f, 8.0f);
     cam.still++;
+    centre(player, 0);
     if (ladder(player, 0) | (cam.hangs > 0)) {
         stands(her, feet);
     } else {
@@ -697,7 +743,7 @@ int xsg_freecam_next(const float *her, HudLook *to)
         cam.yaw = last->yaw, turn_ = 0;
     got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
     soft = feel(feet, head, want, got);
-    cam.far_ += (soft - cam.far_) * (soft < cam.far_ ? 0.25f : 0.12f);
+    away(soft);
     memcpy(to->point, middle, sizeof to->point);
     to->yaw = cam.yaw, to->yaw_lo -= turn_, to->yaw_hi -= turn_;
     to->dist = clampf(cam.far_, 0.05f, got > 0.05f ? got : 0.05f);
@@ -785,6 +831,7 @@ void xsg_freecam(int fresh)
         cam.far_ = 0, cam.enters = 0;
     } else if (walks) {
         turn(sh);
+        centre(player, fresh);
         if (cam.hangs <= 0)
             follow(player), clear(player, feet, head, want);
         if (sh)
@@ -797,10 +844,10 @@ void xsg_freecam(int fresh)
     got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
     soft = feel(feet, head, want, got);
     if (cam.far_ == 0)
-        cam.far_ = soft, cam.room = -1;
-    cam.far_ += (soft - cam.far_) * (soft < cam.far_ ? 0.25f : 0.12f);
+        cam.far_ = soft, cam.room = -1, cam.out = 0;
+    away(soft);
     if (cam.far_ > got)
-        cam.far_ = got;                             /* at once: never on the other side of a wall */
+        cam.far_ = got, cam.out = 0;                /* at once: never on the other side of a wall */
     if (cam.far_ < 0.05f)
         cam.far_ = 0.05f;
     lift = xsg_look_lift(cam.far_, head / 1.35f);
