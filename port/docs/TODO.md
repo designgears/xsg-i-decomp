@@ -165,24 +165,21 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - The test rooms (`[debug] room` = shop, casino, field) stayed on the title in headless runs on 2026-12-25 (with and without `input_test` and
   `agent_keys`): the title's own menu or the opening came up instead. Not looked into; saves from `route.py` stood in for them.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
-  sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves it 0.2 to 0.4 m in one
-  frame (cf1850, cf0621). Back from a fight and after the menu it goes on from where it was (cf0239 0). Looking down under a beam, out of a
-  doorway and over one open behind her it is calm now (cf0239, cf0561, cf3010 0; cf0249 and cf1040 not measured again). Walking along a
-  wall just after a fight (cf0239) it was pushed to 5 cm from her, looking down at her, and then came 0.5 to 0.65 m at once as the room
-  over her head dropped; not found yet. Black left as
-  depth or night: cf1800 looking down beside the walkway (the pit below), cf0541 down past a railing, cf1040 up into a burning night.
-  Ladders (cf0251; stepping off at the top it slides out 0.27 m a frame, smoothly), a fight and back (cf0239), a save loaded (cf0241), a
-  door level and tilted down (cf0239 to cf0249) measured. From the story's saves (`.work/tools/feel/ride.py`): the lift of cf0120 up to
-  the bridge, and ev1110 in cf0040 starting while it turns: the game's camera has the ride and the cutscene from their first frame (the
-  scene fades in from black), and it is back behind her afterwards without a jolt. Not ridden: a lift that she rides in the field
-  with this camera (cf0120's is the game's; only a poked one was measured).
-- Third-person camera, played as a player (`.work/tools/feel/play.py`, 2026-12-25: pad in cf0060, cf0241, cf1850, cf2210, cf3010, keys
-  and mouse in cf1850 and cf2210, enemies on, fights won): going down cf1850's stairs it rises over their low side walls now (1 to 1.25 m
-  from her instead of 0.6, all of her in sight); at their head under the doorway's lintel it stays 0.7 m behind her head, and climbing
-  them again askew it was pushed to 0.4 m once. The harness walks into glass
-  (cf0060's people are behind it) and stops at railings, so not every person or box there was reached.
-- Third-person camera, Kukai's night sky (`sky_night.cpp`, 2026-12-25): seen in cf2030, cf2160, cf2210 and with `engine = ps2`; not
-  cf2070, not on Windows, not in a fight in those streets (the fight's own camera has no ball).
+  sight, no sudden turn. Jolts left: turning at full speed toward a wall or a pillar's edge, faster than the 0.2 m a frame it may come
+  in, moves it 0.2 to 0.4 m in one frame (cf1850, cf3010, a doorway in cf0239), and 1.08 m once on cf0621's lift platform with the stick
+  reversed while tilting up. Back from a fight and after the menu it goes on from where it was; walking against a chest-high crate after a
+  fight (cf0239) it no longer drops (0). Black left as depth or night: cf1800 looking down beside the walkway (the pit below), cf0541 down
+  past a railing, cf1040 up into a burning night. Not ridden: a lift that she rides in the field with this camera. cf0621's platforms
+  stand still in the test room (nothing near them to press); the story's lifts found from saves (cf0120's up to the bridge) are the
+  game's own scripted rides with its own camera.
+- Third-person camera, played as a player (`.work/tools/feel/play.py`, 2026-12-25: pad in cf0060, cf0241, cf1490, cf1850, cf2030, cf2210,
+  cf3010, cf0510; keys and mouse in cf0241, cf1490, cf1850 and cf2210; enemies on, fights won): about two minutes in each, not longer (the
+  run limit). Walking toward it where it backs onto a wall it stays 1 m from her and her head fills the lower part of the picture (the
+  Woglinde's walkway at the top of its stairs, cf0241; the Durandal's small room by its door, cf0510): a player would turn it. The harness
+  walks into glass (cf0060's people are behind it) and stops at railings and crates, so not every person or door was reached; it never
+  went through a door to the next room, so the way after a door was not played.
+- Third-person camera, Kukai's night sky (`sky_night.cpp`, 2026-12-25): seen in cf2030, cf2070, cf2160, cf2210, at 16:9, 21:9 and 4:3,
+  and with `engine = ps2`; not on Windows, not in a fight in those streets (the fight's own camera has no ball).
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
   room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
   see when, so they stay), the start of a fight (the encounter's effect, drawn by the game: `grPutFT4`, `encEffObj`; 12 and 16 ms late in two steps at

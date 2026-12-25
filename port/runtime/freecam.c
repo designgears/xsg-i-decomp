@@ -561,14 +561,13 @@ static float nothing(const float *from, float yaw, float pitch, int fine, int *h
 /* Where it can be for somebody who stands at feet: the point it turns round, and how far it is from there */
 static float place(const float *feet, float head, float yaw, float pitch, float want, float *middle, int *what, int *open_)
 {
-    static const float above[3] = { 0, 1, 0 };
     const float flat = cosf(pitch), dir[3] = { sinf(yaw) * flat, -sinf(pitch), cosf(yaw) * flat };
     float got;
 
     if (!here.has_over || here.head != head || memcmp(here.feet, feet, sizeof here.feet)) {
         memcpy(middle, feet, 3 * sizeof *middle);
         middle[1] += head * 0.6f;
-        middle[1] += xsg_walls_sweep(middle, above, head * 0.4f, kBall, 0, 0);
+        middle[1] += xsg_walls_up(middle, head * 0.4f, kBall, feet[1] + head);
         memcpy(here.feet, feet, sizeof here.feet), memcpy(here.middle, middle, sizeof here.middle);
         here.head = head, here.has_over = 1;
     }

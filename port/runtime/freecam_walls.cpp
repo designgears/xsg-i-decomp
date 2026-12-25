@@ -103,6 +103,7 @@ struct Room {
     std::vector<int> fours_at;
     std::vector<float> mats;            // as they were when it was read
     std::vector<uint8_t> state;         // of each block: kGone out of the tree now (hidden, or its matrix has moved)
+    std::vector<float> top;             // ... and its highest point as it was read
     int step = 0;                       // how far it has been read
     unsigned at = 0;                    // the vblank of the last step
     bool used = false;                  // the camera has had it
@@ -182,6 +183,7 @@ struct Sweep {
     bool clear;         // clear things stop it as well
     float r, best;      // the ball's; how far it has come
     int block;          // what stopped it
+    float low = -1e30f; // the room's blocks lower than this do not
 
     /* What it touches at the start (she stands closer than that) makes it smaller, or it would not come away from a wall
        it goes along: there it would be stopped at once, and a hair further round not at all */
@@ -327,7 +329,7 @@ struct Quick {
     }
     bool Stops(const Room& m, const Tri& t) const {
         const uint8_t b = m.state[size_t(t.block)];
-        return !(b & kGone) && (s.clear || !(b & kClear));
+        return !(b & kGone) && (s.clear || !(b & kClear)) && m.top[size_t(t.block)] >= s.low;
     }
     void Tree(const Room& m) {
         if (m.nodes.empty()) return;
@@ -472,16 +474,24 @@ int xsg_walls_ready(void) {
         g_room.at = xsg_frame;
         g_room.model = model, g_room.map = map, g_room.blocks = blocks;
         g_room.state.assign(size_t(std::max(blocks, 0)), 0);
+        g_room.top.assign(size_t(std::max(blocks, 0)), -1e30f);
         g_room.patch = xsg_patch_build(map, model, mats, place, &g_room.open, false);
         g_room.step = kTriangles;
     } else if (g_room.step == kTriangles) {
         for (int i = 0; i < blocks; ++i)
-            Triangles(Block(model, i), mats, place, [&](V3 a, V3 b, V3 c) { g_room.tris.push_back({a, b, c, i}); });
+            Triangles(Block(model, i), mats, place, [&](V3 a, V3 b, V3 c) {
+                g_room.tris.push_back({a, b, c, i});
+                g_room.top[size_t(i)] = std::max({g_room.top[size_t(i)], a.y, b.y, c.y});
+            });
         for (const char* m : {g_room.patch, xsg_sky_hull_of(map, model, mats, place)})      // (the rest of its sky: sky_hull.cpp)
             for (int i = 0; m && i < Get<int>(m, kBlocks); ++i) {
                 const char* const b = Block(m, i);
                 const int as = int(g_room.state.size());
-                Triangles(b, reinterpret_cast<const Mat*>(m + Get<int>(m, kMatrices)), nullptr, [&](V3 p, V3 q, V3 r) { g_room.tris.push_back({p, q, r, as}); });
+                g_room.top.push_back(-1e30f);
+                Triangles(b, reinterpret_cast<const Mat*>(m + Get<int>(m, kMatrices)), nullptr, [&](V3 p, V3 q, V3 r) {
+                    g_room.tris.push_back({p, q, r, as});
+                    g_room.top.back() = std::max({g_room.top.back(), p.y, q.y, r.y});
+                });
                 g_room.state.push_back(Solid(b) ? 0 : kClear);
             }
         g_room.tris.shrink_to_fit();
@@ -529,6 +539,20 @@ float xsg_walls_sweep(const float* from, const float* dir, float len, float r, i
     q.List(g_moving, g_moving4, [&](const Tri& t) { return clear || !(g_room.state[size_t(t.block)] & kClear); });
     q.List(g_units, g_units4, [&](const Tri& t) { return clear || t.block != -3; });
     if (what) *what = s.block;
+    return std::max(0.0f, s.best);
+}
+/* Straight up from `from`, a ball of the radius r: how far it comes, at most len, stopped only by what reaches higher than `above`
+   (the room's blocks as they were read; what moves and the units stop it all the same).  freecam.c's point it turns round, at her
+   head unless something is over it: a crate at her chest beside her, or one the ground lets her a little into (cf0239), pushed it
+   down 0.5 m at once as she came to it */
+float xsg_walls_up(const float* from, float len, float r, float above) {
+    Sweep s{{from[0], from[1], from[2]}, {0, 1, 0}, false, r, len, -2};
+    s.low = above;
+    Quick q(s);
+    Lists();
+    q.Tree(g_room);
+    q.List(g_moving, g_moving4, [&](const Tri& t) { return !(g_room.state[size_t(t.block)] & kClear); });
+    q.List(g_units, g_units4, [&](const Tri& t) { return t.block != -3; });
     return std::max(0.0f, s.best);
 }
 /* Is there anything that way?  As a sweep with the radius 0, but it need not be the nearest.  *hint: the triangle that was

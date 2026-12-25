@@ -24,15 +24,21 @@ jolt, and only after a third of a second without coming nearer: down stairs betw
 40 frames (cf1850); not within a metre, where she fades.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 2 to 20 frames ahead as she turns, tilts and walks
 now (every second frame while it turns: at full speed a pillar passes between two looks 5 frames apart), and from a third of a second
 ahead it comes in evenly to be where that will put it in time (`need`): easing in as on the sides it came too late and jumped the rest,
-0.6 to 1.1 m in a frame (cf0239, cf3010).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet.  Only a
+0.6 to 1.1 m in a frame (cf0239, cf3010).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet, and
+where the ground does, and goes at the ground's height: taken straight on, turning onto cf1850's stairs at a slant went into their side
+wall, and climbing the Woglinde's stairs (cf0241) went on over their head into the ceiling; it came in to 1 to 1.4 m for walls she
+never came to.  What it counts as tipped ahead is only what the player (or the button) did, not `rise`'s own 0.02 a frame: taken to go
+on, that was a look from above that a lintel stopped, and it went in and out between 0.5 and 1.05 m at cf1850's stairs' head.  Only a
 wall nearer than that takes it at once; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
-her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head, and how high it may go
+her highest joint, so it fits every leader and the A.G.W.S.  The point it turns round is at 0.6 of her head's height, raised up to 0.4
+more where nothing over her head is in the way; blocks lower than her head (a crate at her chest) are not (`xsg_walls_up`): walking
+against one after a fight it was pushed down 0.5 m at once and then 0.65 m more (cf0239).  Near a wall it rises and looks over her head, and how high it may go
 there looks 10 frames ahead too: a beam she walked under brought it down 0.4 m at once (cf0239).  A low wall, a railing or the
 stairs she goes down, behind her: it rises over it, looking down by up to 0.4 more (`rise`), where that brings it at least 0.6 m out
 and to three quarters of its distance, for where she is and where she will be in 12 frames; 0.02 a frame up, and down again half a
 second later, slower, and only where that does not push it in.  Higher walls, a ceiling or a beam: it stays nearer as before.  At the
-head of cf1850's stairs it was pushed into her, and she faded.  Within half a metre she fades,
+head of cf1850's stairs it stays 2 m out or more now.  Within half a metre she fades,
 and anybody else when it is in them or about to be (`xsg_freecam_shows`, `act_2.c`; machines from type 1618 on are wider): people
 and units are no walls to it, and a security robot walking into it filled the picture (cf0241).  In a new room it starts behind her, or to the side when a closed door is at her back.  Back from a menu, a talk or a
 fight where she was (within a metre, the same room) it goes on from where it was; set anew it came 0.8 m at once after the menu, and
@@ -114,8 +120,9 @@ To try pieces without building: `[debug] freecam_patch = FILE` with such lines.
 ## A sky over Kukai's streets (`port/runtime/sky_night.cpp`)
 
 cf2030, cf2070, cf2160 and cf2210 (maps 1302, 1306, 1323, 1319) have nothing over the roofs: the game's cameras never look there, and
-this one saw black.  Kukai lies in space, and the game shows it so (cf2020's sky, MC_KUK02 `utyuu`: stars on black), so with this
-camera a ball 100 m round it is drawn with the room: a dark sky with stars, faintly lighter along the horizon.  It is made in the
+this one saw black.  Kukai lies in space, and the game shows it so (cf2020's sky, MC_KUK02 `utyuu`), so with this
+camera a ball 100 m round it is drawn with the room, as cf2020's looks on screen: a dark navy, lighter toward the horizon, with sparse
+stars of about a pixel, the brightest about half white (more and larger ones, on black, looked like another game's sky beside it).  It is made in the
 picture (`sky_kinds.h` NIGHT, `port/gpu/sky.glsl SkyNight`), with either `renderer.sky`, from no texture of the game; the ball
 borrows a block of the room for its head and is called `xsg_night`, which marks it.  The game's own cameras do not get it.  With
 `engine = ps2` it shows that block's texture under a light of 12 of 128: as dark as before, without stars.

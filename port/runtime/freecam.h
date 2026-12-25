@@ -15,6 +15,7 @@ void xsg_walls_done(void);
 int xsg_walls_same(void);
 void xsg_walls_unit(const void *model, const float (*place)[4]);
 float xsg_walls_sweep(const float *from, const float *dir, float len, float r, int clear, int *what);
+float xsg_walls_up(const float *from, float len, float r, float above);
 int xsg_walls_any(const float *from, const float *dir, float len, int clear, int *hint);
 int xsg_walls_count(void);
 int xsg_walls_open(void);               /* the place is under the open sky: nothing to be seen is right there */
