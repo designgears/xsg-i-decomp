@@ -5481,7 +5481,6 @@ static void xsgCasinoHud(int mode)
             for (j = 0; j < 3; j++)
                 c.line_pic[i][j] = p->reel[j];
             c.line_pay[i] = p->pay;
-            c.line_mult[i] = p->mult;
             c.line_joker[i] = p->flag;
             c.line_win[i] = p->pay * h[0x2B + i];
         }

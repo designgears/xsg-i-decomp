@@ -73,7 +73,7 @@ void Draw(Vulkan::CommandBuffer& cmd, const Frame& f, const Sides* sides, const 
     if (slots.empty()) return;
 
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<VkDeviceSize>(slots.size() * 4, 16);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     auto table = g_dev->create_buffer(bi);

@@ -32,7 +32,8 @@ As of 2026-12-25. Take a line out when it is done.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
 - The classic renderer is gone (ENGINE.md, "What the classic renderer left behind"): built and run without it on Linux, built for Windows, not run
-  there or on macOS; what the game filled only for it went too (`clean`), so `*.gpu` recordings older than that mark only set 0's strips as batches.
+  there or on macOS; what the game filled only for it went too (`clean`), so `*.gpu` recordings older than that mark only set 0's strips as batches:
+  the Mac's (MACOS.md) are to be made again; none are kept in `.work`.
 - Other cards (ENGINE.md, Other graphics cards): NVIDIA, AMD's Raphael graphics (RADV) and lavapipe on Linux, Intel on Windows (t3box1). Not a Steam
   Deck, macOS (MoltenVK, KosmicKrisp), AMD or NVIDIA under Windows; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`,
   not on a card that lacks a format.

@@ -129,7 +129,7 @@ bool Blend(uint64_t alpha, VkBlendFactor* sf, VkBlendFactor* df, VkBlendOp* op) 
 
 template <class T> Vulkan::BufferHandle Buffer(const std::vector<T>& v, VkBufferUsageFlags usage) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<VkDeviceSize>(v.size() * sizeof(T), 256);
     bi.usage = usage;
     auto b = g_dev->create_buffer(bi);
@@ -315,7 +315,7 @@ void Write(const Mesh& m, Vertex* to_v, uint32_t* to_i) {
 }
 Vulkan::BufferHandle Make(uint32_t n, size_t each, VkBufferUsageFlags usage) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = VkDeviceSize(n) * each;
     bi.usage = usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     return g_dev->create_buffer(bi);

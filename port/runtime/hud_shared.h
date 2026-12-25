@@ -396,7 +396,7 @@ typedef struct {
     int32_t reel_y[3];              /* how far into its picture each reel has turned, 0..63 game px */
     int32_t pic[3][6];              /* the pictures on each reel from above the window down, as SlRealDraw has them */
     int32_t payout;                 /* coins still to be paid out */
-    int32_t line_pic[5][3], line_pay[5], line_mult[5], line_joker[5];   /* the spin's lines: line_pay times the line's coins */
+    int32_t line_pic[5][3], line_pay[5], line_joker[5];   /* the spin's lines: line_pay times the line's coins */
     int32_t line_win[5];            /* ... what each line won (0 where the coins could not cover it, linepay_check) */
     int32_t double_score, new_reel, bonus_left, bonus_time;
     int32_t event;                  /* a prize's show (SlEvent): 1 New Reel, 2 Double Score, 3 Nine Reel, 4 Time Bonus, 6, 7 the reels change */

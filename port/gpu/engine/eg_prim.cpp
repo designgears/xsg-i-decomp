@@ -501,7 +501,7 @@ void Blank(const Stage& st, Buffer& b) {
 
 template <class T> Vulkan::BufferHandle Memory(const std::vector<T>& v, VkBufferUsageFlags usage) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<VkDeviceSize>(v.size() * sizeof(T), 256);
     bi.usage = usage;
     auto b = g_dev->create_buffer(bi);

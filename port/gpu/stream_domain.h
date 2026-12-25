@@ -12,7 +12,7 @@ namespace xsgmem {
    lights, picking): VRAM mapped over PCIe where the BAR window is large
    (Resizable BAR), plain host memory where it is the 256 MiB window -- those buffers alone
    filled it, Granite fell back to unmappable VRAM, and the first write crashed (#4).  [debug] rebar decides instead. */
-Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device = false);
+Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev);
 
 }  // namespace xsgmem
 

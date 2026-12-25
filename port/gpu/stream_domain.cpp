@@ -10,7 +10,7 @@
 
 namespace xsgmem {
 
-Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device) {
+Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev) {
     static int bar = -1;   // 1: a large host-visible VRAM heap
     if (bar < 0) {
         const VkPhysicalDeviceMemoryProperties& mp = dev.get_memory_properties();
@@ -25,8 +25,7 @@ Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device)
         std::fprintf(stderr, "[gpu] host-visible VRAM heap %llu MiB: streamed buffers in %s\n", (unsigned long long)(best >> 20),
                      bar ? "VRAM (Resizable BAR)" : "host memory (no Resizable BAR)");
     }
-    if (!bar) return Vulkan::BufferDomain::Host;
-    return prefer_device ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::LinkedDeviceHost;
+    return bar ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::Host;
 }
 
 }  // namespace xsgmem

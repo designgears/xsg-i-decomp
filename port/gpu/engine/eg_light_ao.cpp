@@ -145,7 +145,7 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     std::memcpy(u.size, size, sizeof size), std::memcpy(u.how, how, sizeof how);
     /* whose each part is: an actor's by its slot; models without one are one figure together */
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<size_t>(s.frame->parts.size() * 4, 16);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     const auto whose = g_dev->create_buffer(bi);

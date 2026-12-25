@@ -2,7 +2,7 @@
  * The area map, game side: the rooms of the place the leader is in, laid out, for xsg-gpu (map_shared.h MapArea).
  *
  * Which rooms make a place, how they lie and which door leads where is areamap_table.h's (made from the scene scripts and the
- * rooms by .work/tools/minimap/gen_map.py).  The rooms' shapes are their own: the ground of map\mc_<name>.id, read from the disc
+ * rooms by .work/tools/map3/gen_map.py).  The rooms' shapes are their own: the ground of map\mc_<name>.id, read from the disc
  * one room a frame after the place changes, outlined and simplified here.  What the player knows of them (been there, doors used,
  * doors found shut) is kept here and stored in the save (pm_save.c PmSaveFile.trail).  Nothing here changes the game.
  */

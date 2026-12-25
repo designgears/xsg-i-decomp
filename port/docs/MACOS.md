@@ -150,4 +150,5 @@ python3 gpuplay.py build/xsg-gpu cf0230.gpu out 2794 [renderer.ao=60] [wait=S]
 ```
 
 It opens no window, plays no sound and keeps its caches in its own folder (`XDG_CACHE_HOME`). `cmp.py` puts two
-pictures side by side with their difference.
+pictures side by side with their difference. Recordings made before 2026-12-25 (`cf0230.gpu` among them) mark only set 0's strips as
+batches (ENGINE.md, "What the classic renderer left behind"): make them again with `gpustream.record` before comparing.

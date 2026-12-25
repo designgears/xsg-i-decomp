@@ -11,7 +11,7 @@ namespace {
 
 double Round(double a) { return std::remainder(a, 2 * 3.14159265358979323846); }   // the short way round the circle
 
-void Place(const HudLook& l, const float point[3], double yaw, double pitch, double dist, double size, double room, float at[4][4]) {
+void Place(const float point[3], double yaw, double pitch, double dist, double size, double room, float at[4][4]) {
     const float lift = std::min(xsg_look_lift(float(dist), float(size)), float(room));
     xsg_look_place(point, float(yaw), float(pitch), float(dist), lift, at);
 }
@@ -39,7 +39,7 @@ double Feel(const HudLook& l, double yaw, double pitch, double* wall) {
 
 xsglook::Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms) {
     xsglook::Eye e;
-    Place(b, b.point, b.yaw, b.pitch, b.dist, b.size, b.room, e.newer);
+    Place(b.point, b.yaw, b.pitch, b.dist, b.size, b.room, e.newer);
     auto mix = [t](double x, double y) { return x + (y - x) * t; };
     float point[3];
     for (int c = 0; c < 3; ++c) point[c] = float(mix(a.point[c], b.point[c]));
@@ -54,7 +54,7 @@ xsglook::Eye Between(const HudLook& a, const HudLook& b, double t, const double 
     const double size = mix(a.size, b.size), own = mix(a.dist, b.dist), to = std::min(own, Feel(b, yaw, pitch, &wall));
     if (*dist < 0) *dist = to;
     *dist = std::min({*dist + (to - *dist) * (1 - std::pow(0.75, std::min(ms, 100.0) / 33.3)), own, wall});
-    Place(b, point, yaw, pitch, *dist, size, mix(a.room, b.room), e.now);
+    Place(point, yaw, pitch, *dist, size, mix(a.room, b.room), e.now);
     e.zoom = float(std::tan(b.fov / 2) / std::tan(mix(a.fov, b.fov) / 2));
     return e;
 }

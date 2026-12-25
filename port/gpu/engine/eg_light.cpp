@@ -380,7 +380,7 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
                        {c.feet.x - eye.x, c.feet.y - eye.y, c.feet.z - eye.z, 0}, {c.across[0], c.across[1], 0, 0}};
     }
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<size_t>(g_casts.size() * 4, 16);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     const auto casts = g_dev->create_buffer(bi);

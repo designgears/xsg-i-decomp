@@ -18,9 +18,7 @@ The words are written for the Log from what is said at the end of the event befo
 on the Woglinde or on the Elsa, and Decoder 16 on the Woglinde or on the U-TIC battleship; the Log names no decoder's place, so neither is in its
 words. No goal names a place, a person or a thing before the player has met it, and the goals that come later are not published at all.
 
-`pmLogGoalScene()` gives the map the room the current goal leads to (-1: none). `pm_progress_missing(area, out, max)` (`pm_progress.h`) lists
-what is still to be found in an area, each with the rooms it is in (`scene[4]`) and its name, state and kind as the Progress page has them; the
-map draws what it likes of that (the Progress page hides the names of what has not been found).
+`pmLogGoalScene()` gives the map the room the current goal leads to (-1: none); the map marks that room (`AREA_GOAL`).
 
 From the Elsa on, the goals were read again against the room scripts at the copied saves' points (`.work/progress/saves`):
 
