@@ -10,7 +10,7 @@ not a missing wall, as said below: its stars are whole, but large triangles at t
 (`CAMERA.md`), which cured ev2160. ev2390, ev2120, ev3033 and the beach are clean. The double images of section 2 are gone, and so are the fades at the start of ev1140 and ev2402.
 Still open:
 - ev2401 (the hangar's back wall ends top right), ev2090 (nothing behind the open door), ev2450 (thin strip at the far right, 21:9 only), ev3090 (stars missing on
-  part of the right), ev1430 3620 (thin strip). The Gnosis (ev2470, ev2500, ev2520) is recorded but not judged.
+  part of the right), ev1430 3620 (thin strip). The Gnosis (ev2470, ev2500, ev2520) is recorded but not judged (judged in the fourth round).
 - The council's hall (ev2021 3502, 3554, 5236; ev2101 11828) and ev3391 (4262-4282) show a black wedge that only the new engine draws, ev3391's well into
   the 4:3 picture. In the hall, hiding the pillar `hashira_original09` clears it. What was ruled out: `.work/tools/wide/NOTES.md`.
 - The red alarm of ev2042 ends at 16:9 (a 21:9 matter). The ends of ev2041 and ev3140, ev2020's see-through figure and ev2131's tint were not caught.
@@ -32,6 +32,18 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
 - ev2021 1012 (dark corner at the left) and ev2043 410 (a panel the red light does not reach) are the same with the classic renderer.
 - The 44 late scenes: about 25 of them are short links that go on within one or two seconds. ev3000 does not start from the test jump. ev3503,
   ev3250, ev3470 and ev3230, picked out by the gap finder, are dark scenery. On the sheets (a picture every 2 s) nothing is missing and no picture is black that should not be.
+
+**Fourth round (wide4, 2026-12-25, 21:9 at 1720x720, `.work/shots/wide/sheets5/`)**:
+- ev2020 0 to 1124: the game's stars across the whole width (`ev2020_w4a.jpg`). Its star field is a sky of a few huge pieces that overlap; keeping
+  their triangles beside 4:3 had let a hidden piece come out there. Skies now leave that out (`CAMERA.md`).
+- Fights: the white flash (a textured cover 632 pixels wide) and the swirl into a fight (a 4:3 picture between black bands) cover the whole
+  width now (`flash_fix.jpg`, `.work/shots/wide/f7/cf0820/00080.jpg`, before `swirl_n.jpg`). Ether effects, a boss's own cameras, techs,
+  A.G.W.S., the win pose and the result screen were clean (`f2fx_*`, `f7boss_1`, `f7win_2`, `f4t_1`).
+- Rooms (`r1.jpg`, `r2.jpg`): cf2020, cf2210, cf2130, cf0810, cf1040, cf1490, cf3010, cf3070, cf3100, cf3150, cf0520, cf2160 fill the width. Only at the right
+  end of cf2210's street the model ends inside 16:9 (`.work/shots/wide/r1/cf2210_1.jpg`); not framed, the camera follows the player there.
+- The Gnosis (ev2470): dark on dark, with black void inside 4:3 too; the ground goes to the edges. As made. ev2500 and ev2520 not looked at.
+- ev2020's see-through figure (2700 to 2810) is whole with the classic renderer at 21:9; the new engine draws none of it (`ev2020_pair.jpg`,
+  new left). Not a widescreen matter: it is missing in the middle too. Not the drop beside 4:3; cause not found.
 
 ## How far it got
 

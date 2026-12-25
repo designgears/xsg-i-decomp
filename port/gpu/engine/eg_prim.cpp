@@ -753,6 +753,23 @@ bool BeginPrims(Stage& st, const Frame& f) {
             const float k = (st.wide / 2.0f - 256.0f + half) / half;
             for (uint32_t i = 0; i < p.n; ++i) g_v[p.first + i].x = 256.0f + (g_v[p.first + i].x - 256.0f) * k;
         }
+        if (p.source >= 0 && !p.image && p.n > 6 && Bits(p.s.prim, 0, 3) - 3u < 3u && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) &&
+            Screen(g_buffers[size_t(p.source)]) && st.wide > 512.0f) {
+            /* Triangles over all of 4:3 that read a screen (the swirl into a fight): widened about the middle, their texture with them,
+               so that they take the sides of the picture along as the middle */
+            float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+            for (uint32_t i = 0; i < p.n; ++i) {
+                const PrimVertex& v = g_v[p.first + i];
+                x0 = std::min(x0, v.x), x1 = std::max(x1, v.x), y0 = std::min(y0, v.y), y1 = std::max(y1, v.y);
+            }
+            if (x0 <= 1.0f && x1 >= 511.0f && y0 <= 1.0f && y1 >= 447.0f) {
+                const float k = st.wide / 512.0f, mid = 256.0f / float(1u << std::min(10u, Bits(p.s.tex0, 26, 4)));
+                for (uint32_t i = 0; i < p.n; ++i) {
+                    PrimVertex& v = g_v[p.first + i];
+                    v.x = 256.0f + (v.x - 256.0f) * k, v.s = (mid + (v.s / v.q - mid) * k) * v.q;
+                }
+            }
+        }
         Built b = {uint32_t(g_gpu.size()), {}, false};
         if (!p.copy) {
             const GpuDraw g = Describe(st, p);

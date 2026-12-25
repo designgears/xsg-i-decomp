@@ -94,7 +94,9 @@ Figures that a script switches on or off just outside 4:3, in the middle of a sh
 
 The new engine drops such triangles as the VU does only inside the 4:3 picture.  Beside it a triangle with a corner outside the guard band
 or behind the camera is drawn (`eg_part.frag`, `eg_side.frag`: draws into the screen, mode bit 8192).  That closes the end of ev2160's warp
-tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.  Such a triangle's corners keep their
+tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.  A sky the game marks (`kind` bits 8 to 15,
+`sky_kinds.h`) keeps the rule beside 4:3 too: it is a few huge pieces over one another, and the drop picks the one to be seen.  Kept,
+another piece of ev2020's space covered its star field beside 4:3 (200 to 400).  Such a triangle's corners keep their
 depth unclamped (`eg_part.vert`): it runs straight in clip space, so what the GPU cuts off at the camera lies at the right depth.  Clamped,
 the floor behind a close-up came in front of the face beside 4:3 (ev3391 3432).
 
@@ -111,7 +113,13 @@ shadow read the never-drawn part left of 0: alpha 0, black, inside 4:3 too.
 
 A flat fill drawn over all of 4:3 and past it is stretched to reach as far past the wide picture (`Prim::fill`, `Image::flat`).  ev2042's
 red alarm is a 700-pixel square from a 32-texel image whose last column is dark; it ended short of 16:9 at the right.  Being flat, the
-middle is the same.
+middle is the same.  Any other image drawn so, with CLAMP or REGION_CLAMP across, has the corners beside 4:3 moved out to the wide
+picture's edge and its texture carried on along the same line, so that the clamp repeats the texels at its edge there and the middle
+stays as it was: the flash in the fights, a 632-pixel square of a 64-texel image, ended in hard edges at 21:9 (battle_kosmos 1560).
+
+The swirl into a fight is one mesh of some 7,600 triangles over exactly the 4:3 picture, reading a copy of the screen.  Screens and
+their copies are as wide as the picture, so the engine widens such a mesh about the middle, its texture with it, and the swirl takes
+the sides along, as the classic renderer does (`BeginPrims` in `eg_prim.cpp`).  Before, it was a 4:3 swirl between black bands.
 
 Where a shot's room simply ends and nothing was made there to be seen, the shot is framed narrower, black beside it, rather than given
 scenery that was never there: `port/runtime/wide_frame.c`, a line each (the scene, the box the camera is in, the width in the GS's

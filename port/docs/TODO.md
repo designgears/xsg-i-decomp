@@ -64,11 +64,13 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
-  The Gnosis is not judged yet (`spec/WIDEEV.md`).
+  The Gnosis is as made; ev2500 and ev2520 not looked at (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
 - New engine, cost: every new or dropped mesh builds the whole vertex buffer again (`eg_scene.cpp Gather`, 7 MB in cf1210, 17 times in 25 s, most on entering);
   appending would do. The game hashes all of each mesh and texture set every 30th look (`eg_game.cpp Know`, 7 to 17 % of its thread).
+- New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
+- Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.
@@ -79,7 +81,7 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
 - ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s. The new engine's framing
-  and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2020's see-through figure, ev2131's tint.
+  and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint. Fights at 21:9: an ether cast from the menu, a story boss or summon.
 - The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
