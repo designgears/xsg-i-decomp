@@ -472,12 +472,14 @@ int TurboButton() {
 }
 int GoalButton() {
     const std::string t = xsgcfg::Get("game.log_button");
-    return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+    return b == TurboButton() ? -1 : b;
 }
 int MapButton() {
     const std::string t = xsgcfg::Get("display.map_button");
     const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-    return b == TurboButton() ? -1 : b;   // fast-forward keeps a button given to both
+    // one press does one thing: fast-forward, then the goal (chosen by hand, the map's is a default) keep a shared button
+    return b == TurboButton() || b == GoalButton() ? -1 : b;
 }
 #endif
 

@@ -24,7 +24,7 @@ performance figures share its look.
 | move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
 | fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
-| the large map, while you explore; close it | M (unless `[keyboard]` binds it), a click on the minimap; M, Esc or a click | `[display] map_button` (L3); B |
+| the large map, while you explore; close it | M (unless `[keyboard]` binds it), a click on the minimap; M, Esc or a click | `[display] map_button` (L3, unless fast-forward's or the goal's button is the same: one press does one thing); B |
 | quicksave, quickload | F5, F9 | |
 | the story's current goal (the Log, `spec/log.md`) | J | L3 or R3 when `[game] log_button` names it |
 | performance figures: off, pictures per second, everything | F10 | |
@@ -195,7 +195,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] minimap_corner` | `bottom_right` | top_left, top_right, bottom_left, bottom_right | live | – | The minimap's corner. |
 | `[display] minimap_opacity` | `85` | 30..100 | live | – | How solid the minimap is (percent). |
 | `[display] minimap_chests` | `0` | 0, 1 | live | – | Containers on the minimap and the large map (spoilers). |
-| `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. |
+| `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. Fast-forward's and the goal's button win over it. |
 | `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
 | `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
 | `[display] crt_interlace` | `1` | 0, 1 | live | `XSG_GPU_CRT_INTERLACE` | CRT: one beam per field line, blending odd and even lines as an interlaced TV. |
@@ -241,7 +241,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] log_goal` | `change` | off, change, always | live | – | The story's current goal top left over the field: for a few seconds when it changes and after loading, small all the time, or only on J. |
 | `[game] log_warnings` | `1` | 0, 1 | live | – | Once, shortly before the story leaves places behind for good, a note says how many things there have not been found. |
 | `[game] log_sides` | `1` | 0, 1 | live | – | The Log lists side goals, and a note says when a Segment Address is found or opened. |
-| `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). |
+| `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). It wins over the large map's button; fast-forward's wins over it. |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] difficulty` | `original` | story, easy, original, hard, expert | live | – | Fights: the damage the party deals and takes, the experience, points and money it wins, how fast its Boost gauge fills (see "Difficulty, cheats, auto battle"). |
