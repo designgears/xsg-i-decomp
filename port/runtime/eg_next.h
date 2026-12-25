@@ -25,7 +25,7 @@ typedef struct {
 typedef struct {
     uint32_t slot;              /* EgPart.slot */
     uint32_t model;             /* where the game has the model: its blocks' EgMesh.address lie behind it */
-    uint32_t leader, n;         /* leader: 1: the player's figure */
+    uint32_t leader, n;         /* leader: 1: the player's figure, 2: and the stick turns her (GameCfPlayerMove), at once */
     float now[4][4], next[4][4];    /* where it stands: model -> world without the size it is drawn in */
 } EgNext;
 

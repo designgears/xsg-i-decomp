@@ -35,6 +35,7 @@ extern void TCAMERA_update(void), GameCamera(void), xglStudioMove(void), xsg_pla
 extern int xsg_freecam_on(void);
 extern unsigned xsg_wide_show(void);     /* wide_frame.c */
 extern unsigned xsg_eg_cameras;     /* PLAY_ctrl 1, TCAMERA_update 2, game.c's GameCamera 4: they have moved the cameras in this step */
+extern unsigned xsg_eg_steered;     /* GameCfPlayerMove has turned the player in this step */
 }
 
 namespace {
@@ -123,7 +124,7 @@ void Send(u8* a, u32 slot, u32 leader, const float now[4][4]) {
 }
 
 /* The figures one step on: those whose clock runs or that go somewhere */
-void Figures(const u8* player, float feet[3]) {
+void Figures(const u8* player, bool steered, float feet[3]) {
     g_pool.Add(kScratch, kScratchSize);
     g_pool.Add(&xsg_vu0, sizeof xsg_vu0);
     if (actMatrixHeap) g_pool.Add(actMatrixHeap->origin, std::min<std::size_t>(std::size_t(actMatrixHeap->cursor - actMatrixHeap->origin), actMatrixHeap->bound));
@@ -170,12 +171,13 @@ void Figures(const u8* player, float feet[3]) {
                 turn[c] = !faces ? 0 : std::fabs(was) > 1e-4f && was * turn[c] > 0 ? turn[c] * std::min(turn[c] / was, 1.0f) : turn[c];
             }
             for (int c = 0; c < 3; ++c) Put(a, kPosition + 4 * std::size_t(c), n.at[c] + way[c]);
-            // the player turns by a quarter of what is left (GameCfPlayerMove), after a sixth of it in the actors' update if that has yet to come
-            if (a == player) Put(a, kRotation + 4, Turned(n.turn[1] + Turned(Get<float>(a, kAim) - n.turn[1]) * (faces ? 0.375f : 0.25f)));
+            // the player turns by a quarter of what is left (GameCfPlayerMove), after a sixth of it in the actors' update if that has yet to come;
+            // if that turned her in this step: in a scene the aim is the last one of the field, and a script turns her
+            if (a == player && steered) Put(a, kRotation + 4, Turned(n.turn[1] + Turned(Get<float>(a, kAim) - n.turn[1]) * (faces ? 0.375f : 0.25f)));
             else for (int c = 0; c < 3; ++c) Put(a, kRotation + 4 * std::size_t(c), Turned(n.turn[c] + turn[c]));
             ACT_updateMotion(a);
             for (int k = 0; k <= children; ++k)
-                if (have[k]) Send(all[k], u32(i + 1), a == player, now[k]);
+                if (have[k]) Send(all[k], u32(i + 1), a != player ? 0 : steered ? 2 : 1, now[k]);
             if (a == player) for (int c = 0; c < 3; ++c) feet[c] = n.at[c] + way[c];
         }
         g_kept.Back();
@@ -238,7 +240,7 @@ void Views(u8* player, const float feet[3]) {
 }
 }  // namespace
 
-unsigned xsg_eg_cameras;
+unsigned xsg_eg_cameras, xsg_eg_steered;
 
 /* iop_sound.c, its thread: the voices of a scene.  A PS2 shows a step 66 ms after its pad was read; here it is 47 between two steps, and 21
    on the way to the next one (eg_time.cpp). */
@@ -261,9 +263,10 @@ extern "C" void xsg_eg_step(void) {
     g_looks = n;
     __atomic_store_n(&g_steps_at, xsg_frame, __ATOMIC_RELAXED);
     const long long t0 = Ns();
+    const bool steered = xsg_eg_steered;
     float feet[3];
     if (looks) {
-        Figures(Get<u8*>(GameLoopState, 4), feet);
+        Figures(Get<u8*>(GameLoopState, 4), steered, feet);
         static HudLook next;
         if (xsg_freecam_next(feet, &next)) {
             std::memcpy(xsggpu::EngineBegin(sizeof next), &next, sizeof next);
@@ -272,10 +275,10 @@ extern "C" void xsg_eg_step(void) {
         }
     } else if (!xsg_freecam_on() && Between()) {
         u8* const player = Get<u8*>(GameLoopState, 4);
-        Figures(player, feet);
+        Figures(player, steered, feet);
         Views(player, feet);
     }
-    xsg_eg_cameras = 0;
+    xsg_eg_cameras = 0, xsg_eg_steered = 0;
     const long long t1 = Ns();
     const EgStep s = {xsg_frame, g_pad ? g_pad : xsg_frame, u32((t1 - g_pad_ns) / 1000), u32((t1 - t0) / 1000), looks, xsg_wide_show(), {}};
     const u32 len = u32(sizeof s + (looks ? sizeof(HudLook) : 0));

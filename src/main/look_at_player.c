@@ -518,6 +518,12 @@ void GameCfPlayerMove(void)
     if (HitCheckMapUnit((LookAtPlayerActor *)player) != -1) {
         __builtin_memcpy(&player->position, &position_before_move, sizeof(position_before_move));
     }
+#ifdef PORT_HOST
+    {
+        extern unsigned xsg_eg_steered;     /* port/runtime/eg_next.cpp: she turns to aim_angle in this step, and so in the next */
+        xsg_eg_steered = 1;
+    }
+#endif
     player->rotation_y = Get_Cursol_by_Reduce_Speed_Angle_Loop(player->rotation_y, player->aim_angle, 4.0f);
     xglMatrixStackUnit();
     xglMatrixStackTrans(&player->position.x);
