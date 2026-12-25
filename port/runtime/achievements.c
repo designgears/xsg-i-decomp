@@ -783,6 +783,19 @@ void xsg_ach_progress_load(const char *save_path)
     fclose(f);
 }
 
+/* A load asked for during play has started (taken), past the title without stopping there; or it was dropped */
+void xsg_ach_progress_begin(int taken)
+{
+    if (taken && pending_set && client && rc_client_is_game_loaded(client))
+        resume();
+    else if (!taken) {
+        free(pending);
+        pending = NULL;
+        pending_n = 0;
+        pending_set = 0;
+    }
+}
+
 /* A fight is about to begin that can be retried; and it is retried */
 void xsg_ach_progress_keep(void)
 {

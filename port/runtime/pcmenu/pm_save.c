@@ -54,6 +54,7 @@ extern int MenuScenarioNoGet(void);
 extern int MapGetNo(void);
 extern void xsg_ach_progress_save(const char *save), xsg_ach_progress_load(const char *save);   /* achievements.c */
 extern void xsg_ach_progress_keep(void), xsg_ach_progress_back(void);
+extern void xsg_ach_progress_begin(int taken);
 extern char *MapGetName(int map_id);
 extern GameClock *PartyTimeUpDate(void);
 extern void PartyTimePauseEnd(void);
@@ -1635,6 +1636,7 @@ int pm_save_pending(void)
     if (g_pending && xsg_frame - g_pending_at > 2400) {
         free(g_pending);
         g_pending = NULL;
+        xsg_ach_progress_begin(0);
         xsg_logf("[save] the load was not reached and is dropped\n");
     }
     return g_pending != NULL;
@@ -1647,6 +1649,7 @@ int pm_save_take_pending(void)
     apply(g_pending, &g_pending_h, g_pending_mode);
     free(g_pending);
     g_pending = NULL;
+    xsg_ach_progress_begin(1);     /* it skips the title's choices: play goes on without a stop at the title */
     return 1;
 }
 
