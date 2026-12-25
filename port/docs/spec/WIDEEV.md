@@ -28,7 +28,7 @@ the shadow without DATE read past its work buffer's clamp (`CAMERA.md`). `w3_fix
 ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture every 200 vblanks (`sheets3/`, after the last fix `sheets4/`).
 - ev3391 3432: the floor beside 4:3 came in front of a close-up's face (depth of triangles kept beside 4:3); repaired.
 - ev2020 200 to 400, a space shot: beside 4:3 the new engine shows its own sky (a purple glow, few stars) where the classic renderer goes on
-  with the game's star field (`r4c/ev2020/00204.jpg` against `r5/ev2020/00204.jpg`). Not repaired.
+  with the game's star field (`r4c/ev2020/00204.jpg` against `r5/ev2020/00204.jpg`). Repaired in the fourth round.
 - ev2021 1012 (dark corner at the left) and ev2043 410 (a panel the red light does not reach) are the same with the classic renderer.
 - The 44 late scenes: about 25 of them are short links that go on within one or two seconds. ev3000 does not start from the test jump. ev3503,
   ev3250, ev3470 and ev3230, picked out by the gap finder, are dark scenery. On the sheets (a picture every 2 s) nothing is missing and no picture is black that should not be.

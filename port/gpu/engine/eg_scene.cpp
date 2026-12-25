@@ -184,7 +184,7 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     g.at[0] = int32_t(c.consts), g.at[1] = int32_t(c.joints), g.at[3] = changed;
     g.at[2] = pr.group | pr.variant << 4 | strip << 8 | pr.face << 12 | pr.style << 16;
     g.mode[0] = int32_t(Bits(s.tex0, 35, 2) | Bits(s.tex0, 34, 1) << 2 | uint32_t(tme && (d.image || source >= 0)) << 3 | Bits(s.prim, 5, 1) << 4 | Bits(s.tex1, 5, 1) << 5 | uint32_t(!g_plan.exact && !Bits(s.prim, 6, 1)) << 12 |
-                        uint32_t(d.source >= 0) << 6 | uint32_t(d.source >= 0 && Bits(s.tex0, 20, 6) == 1) << 7 | uint32_t(pr.group < 4 ? pr.face : 0) << 8 | c.cut << 10 | uint32_t(d.screen) << 13);
+                        uint32_t(d.source >= 0) << 6 | uint32_t(d.source >= 0 && Bits(s.tex0, 20, 6) == 1) << 7 | uint32_t(pr.group < 4 ? pr.face : 0) << 8 | c.cut << 10 | uint32_t(d.screen && !Bits(c.p.kind, 8, 8)) << 13);
     g.mode[1] = int32_t(Bits(s.test, 0, 4) | Bits(s.test, 12, 2) << 4);
     g.mode[2] = int32_t(Bits(s.test, 4, 8));
     VkBlendFactor sf, df;

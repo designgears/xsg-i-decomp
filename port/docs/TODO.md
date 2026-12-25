@@ -66,7 +66,6 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
   The Gnosis is not judged yet (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
-- New engine, widescreen: ev2020's space shot (200 to 400) has the engine's own sky beside 4:3, not the game's star field (`spec/WIDEEV.md`).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
 - New engine, cost: every new or dropped mesh builds the whole vertex buffer again (`eg_scene.cpp Gather`, 7 MB in cf1210, 17 times in 25 s, most on entering);
   appending would do. The game hashes all of each mesh and texture set every 30th look (`eg_game.cpp Know`, 7 to 17 % of its thread).
