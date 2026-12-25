@@ -420,40 +420,120 @@ bool Way::Unseen(const Step& s, const Prim& p, const EgCamera& cam, const xsgmid
     return p.n && zlo > 0 && zhi < 1;
 }
 
+/* The sprites of an effect in a and in b: which vertex of a's each of b's was, ~0u none (a new sprite).  The game draws its particles in
+   the order of their places in the line's list (sefDrawParticleList), where each keeps its place while it lives and a new one takes a free
+   one: those in both steps come in the same order, the new and the gone ones between them.  A sprite (triangles that share sides) goes
+   with one of the same shape and about its size that lies nearer than that size to where the effect as a whole went (the middle of what
+   went, found with a looser reach first); the rest stand.  False: none went with any. */
+bool Way::Pieces(const PrimVertex* u, const Corner* there, uint32_t un, const PrimVertex* v, const Corner* here, uint32_t vn, uint32_t* from) {
+    struct Sprite { uint32_t first, n; double c[3], size; };
+    auto sprites = [](const PrimVertex* p, const Corner* w, uint32_t n) {
+        auto same = [](const PrimVertex& x, const PrimVertex& y) { return x.x == y.x && x.y == y.y && x.z == y.z; };
+        std::vector<Sprite> out;
+        for (uint32_t t = 0; t + 3 <= n; t += 3) {
+            int shared = 0;
+            for (uint32_t i = 0; t && i < 3; ++i)
+                for (uint32_t j = t - 3; j < t; ++j) shared += same(p[t + i], p[j]);
+            if (shared >= 2) out.back().n += 3;
+            else out.push_back({t, 3, {0, 0, 0}, 0});
+        }
+        for (Sprite& s : out) {
+            for (uint32_t i = 0; i < s.n; ++i)
+                for (int l = 0; l < 3; ++l) s.c[l] += w[s.first + i].b[l] / s.n;
+            for (uint32_t i = 0; i < s.n; ++i) s.size = std::max(s.size, 2 * Apart(s.c, w[s.first + i].b));
+        }
+        return out;
+    };
+    std::fill_n(from, vn, ~0u);
+    const std::vector<Sprite> sa = sprites(u, there, un), sb = sprites(v, here, vn);
+    const size_t m = sa.size(), n = sb.size(), w = n + 1;
+    if (!m || !n || m * n > 1u << 16) return false;
+    double drift[3] = {0, 0, 0};
+    std::vector<double> d((m + 1) * w);
+    std::vector<std::array<double, 3>> went;
+    bool any = false;
+    for (const double reach : {2.0, 1.0}) {
+        auto cost = [&](size_t i, size_t j) {       // 2 or more: not the same one (as much as leaving both out)
+            const Sprite &x = sa[i], &y = sb[j];
+            if (x.n != y.n || !(x.size > 0) || !(y.size > 0) || x.size > 2 * y.size || y.size > 2 * x.size) return 2.0;
+            const double e[3] = {x.c[0] + drift[0], x.c[1] + drift[1], x.c[2] + drift[2]}, r = Apart(e, y.c) / y.size;
+            return r < reach ? r / reach : 2.0;
+        };
+        for (size_t i = 0; i <= m; ++i) d[i * w] = double(i);
+        for (size_t j = 0; j <= n; ++j) d[j] = double(j);
+        for (size_t i = 1; i <= m; ++i)
+            for (size_t j = 1; j <= n; ++j) d[i * w + j] = std::min({d[(i - 1) * w + j] + 1, d[i * w + j - 1] + 1, d[(i - 1) * w + j - 1] + cost(i - 1, j - 1)});
+        went.clear();
+        for (size_t i = m, j = n; i && j;) {
+            if (const double c = cost(i - 1, j - 1); c < 2 && d[i * w + j] == d[(i - 1) * w + j - 1] + c) {
+                --i, --j;
+                went.push_back({sb[j].c[0] - sa[i].c[0], sb[j].c[1] - sa[i].c[1], sb[j].c[2] - sa[i].c[2]});
+                if (reach == 1.0) {
+                    for (uint32_t k = 0; k < sb[j].n; ++k) from[sb[j].first + k] = sa[i].first + k;
+                    any = true;
+                }
+            } else if (d[i * w + j] == d[(i - 1) * w + j] + 1) --i;
+            else --j;
+        }
+        for (int l = 0; l < 3 && !went.empty(); ++l) {
+            std::nth_element(went.begin(), went.begin() + ptrdiff_t(went.size() / 2), went.end(), [l](const auto& x, const auto& y) { return x[size_t(l)] < y[size_t(l)]; });
+            drift[l] = went[went.size() / 2][size_t(l)];
+        }
+    }
+    return any;
+}
+
 /* Shadows, effects: they come as they are on the screen.  With their depth they are put back into the world, and seen from there by the camera of the
    moment; what was there in the older step with as many vertices and the same state goes its way as well. */
 void Way::Prims(const EgCamera& a_cam, const EgCamera& b_cam) {
     const Cam& c = cams_[size_t(main_)];
-    auto key = [](const Prim& p) {                  // (the two screens take turns: a buffer counts by its width)
-        uint64_t h = p.n;
+    auto key = [](const Prim& p, bool counted) {    // (the two screens take turns: a buffer counts by its width)
+        uint64_t h = counted ? p.n : 0;
         const bool texture = p.image || p.source >= 0;      // (what it does not use is left over from others)
         for (const uint64_t v : {uint64_t(p.s.prim), Bits(p.s.prim, 6, 1) ? p.s.alpha & 0xff : 0, p.s.test, p.image ? p.s.tex0 & kTexels : p.source >= 0, texture ? p.s.clamp : 0,
                                  uint64_t(Bits(p.s.frame, 16, 6)) | p.s.frame >> 32 << 32}) h = (h ^ v) * 0x9e3779b97f4a7c15ull, h ^= h >> 29;
         return h;
     };
-    std::unordered_map<uint64_t, std::vector<uint32_t>> have;
-    for (uint32_t i = 0; i < a->f.prims.size(); ++i) have[key(a->f.prims[i])].push_back(i);
-    std::unordered_map<uint64_t, uint32_t> used, count;
-    for (const Prim& p : b->f.prims) count[key(p)]++;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> have, kinds;     // kinds: by the state alone
+    for (uint32_t i = 0; i < a->f.prims.size(); ++i) have[key(a->f.prims[i], true)].push_back(i), kinds[key(a->f.prims[i], false)].push_back(i);
+    std::unordered_map<uint64_t, uint32_t> used, count, kinds_used, kinds_count;
+    for (const Prim& p : b->f.prims) count[key(p, true)]++, kinds_count[key(p, false)]++;
     std::vector<Corner> here, there;
     std::array<double, 3> volume = {0, 0, 0};       // the pieces of a shadow volume so far: their corners' sum and number
     uint32_t run = ~0u;                             // the prim that would be its next piece
     size_t first = 0;                               // its first in loose_
     for (uint32_t i = 0; i < b->f.prims.size(); ++i) {
         const Prim& p = b->f.prims[i];
-        const uint64_t k = key(p);
-        const uint32_t n = used[k]++;
+        const uint64_t k = key(p, true), kind = key(p, false);
+        const uint32_t n = used[k]++, kn = kinds_used[kind]++;
         const auto it = have.find(k);
         bool same = it != have.end() && it->second.size() == count[k];
         if (!same && p.full && p.source < 0 && !p.image && !p.copy) cut_ = "an effect over all of one";
         const Prim* const q = same ? &a->f.prims[it->second[n]] : nullptr;
         const PrimVertex *const u = q ? a->f.prim_vertices.data() + q->first : nullptr, *const v = b->f.prim_vertices.data() + p.first;
         const bool world = Unseen(*b, p, b_cam, c.b, here);
+        if (world && p.image) {         // an effect's sprites, sprite by sprite: their number changes
+            const auto is = kinds.find(kind);
+            const uint32_t o = is != kinds.end() && is->second.size() == kinds_count[kind] ? is->second[kn] : ~0u;
+            const size_t at = froms_.size();
+            froms_.resize(at + p.n);
+            const Prim* const r = o != ~0u ? &a->f.prims[o] : nullptr;
+            const uint32_t* f = froms_.data() + at;
+            if (r && Unseen(*a, *r, a_cam, c.a, there) && Pieces(a->f.prim_vertices.data() + r->first, there.data(), r->n, v, here.data(), p.n, froms_.data() + at)) {
+                bool tint = r->s.alpha != p.s.alpha;
+                for (uint32_t j = 0; !tint && j < p.n; ++j) tint = f[j] != ~0u && a->f.prim_vertices[r->first + f[j]].rgba != v[j].rgba;
+                if (tint) tints_.push_back({i, o, int32_t(at)});
+            } else froms_.resize(at), f = nullptr;
+            for (uint32_t j = 0; j < p.n; ++j) std::copy_n(f && f[j] != ~0u ? there[f[j]].b : here[j].b, 3, here[j].a);
+            loose_.push_back({i, uint32_t(corners_.size()), -1});
+            corners_.insert(corners_.end(), here.begin(), here.end());
+            continue;
+        }
         same = same && (!world || Unseen(*a, *q, a_cam, c.a, there));
         if (same && !p.copy) {
             bool tint = q->s.alpha != p.s.alpha;
             for (uint32_t j = 0; !tint && j < p.n; ++j) tint = u[j].rgba != v[j].rgba;
-            if (tint) tints_.push_back({i, it->second[n]});
+            if (tint) tints_.push_back({i, it->second[n], -1});
         }
         if (!world) continue;
         // A shadow: into the alpha bit, by it, or a dark disc, none of them with a texture.  It belongs to the figure that stands nearest, across
@@ -625,7 +705,9 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
         const Prim &x = a->f.prims[k.older], &y = b->f.prims[k.prim];
         now_.prims[k.prim].s.alpha = (y.s.alpha & ~(0xffull << 32)) | mix(x.s.alpha, y.s.alpha, 32);
         for (uint32_t i = 0; i < y.n; ++i) {
-            const uint32_t from = a->f.prim_vertices[x.first + i].rgba, to = b->f.prim_vertices[y.first + i].rgba;
+            const uint32_t was = k.from < 0 ? i : froms_[size_t(k.from) + i];
+            if (was == ~0u) continue;
+            const uint32_t from = a->f.prim_vertices[x.first + was].rgba, to = b->f.prim_vertices[y.first + i].rgba;
             now_.prim_vertices[y.first + i].rgba = uint32_t(mix(from, to, 0) | mix(from, to, 8) | mix(from, to, 16) | mix(from, to, 24));
         }
     }

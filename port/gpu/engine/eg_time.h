@@ -86,7 +86,7 @@ private:
     struct Loose { uint32_t prim, first; int figure; };     /* in now_.prims, corners_; figures_: it is that one's shadow, -1: nobody's */
     /* Where a figure stands: its shadow goes with it as a whole */
     struct Figure { uint32_t slot, part; xsgmid::Mat b, now, moved; xsgmid::Motion way, onward, off; float ms; bool on, offs; };
-    struct Tint { uint32_t prim, older; };          /* prims that fade: in b, in a */
+    struct Tint { uint32_t prim, older; int32_t from; };    /* prims that fade: in b, in a; from: in froms_, -1 vertex by vertex */
     struct Fade { uint32_t part, older; };          /* parts that fade by the blend's fixed alpha (effects): in b, in a */
     struct Track {
         int32_t old = -1;           /* in a->f.parts */
@@ -109,6 +109,7 @@ private:
     void Alone(const std::vector<int>& of_a);
     void Prims(const EgCamera& a, const EgCamera& b);
     bool Unseen(const Step& s, const Prim& p, const EgCamera& cam, const xsgmid::View& v, std::vector<Corner>& to) const;
+    static bool Pieces(const PrimVertex* u, const Corner* there, uint32_t un, const PrimVertex* v, const Corner* here, uint32_t vn, uint32_t* from);
     std::vector<Cam> cams_;
     std::vector<Track> tracks_;     /* one a part of now_ */
     std::vector<Joint> joints_;
@@ -120,6 +121,7 @@ private:
     std::vector<Loose> loose_;
     std::vector<Corner> corners_;
     std::vector<Tint> tints_;
+    std::vector<uint32_t> froms_;   /* an effect's vertices in b: which of the older prim's each was, ~0u a new sprite */
     std::vector<Fade> fades_;
     std::vector<Figure> figures_;
     const EgCamera *cam_a_ = nullptr, *cam_b_ = nullptr;    /* the main one's */
