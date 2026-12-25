@@ -2,8 +2,9 @@
  * The field's map, game side: the room's ground and what stands on it, for xsg-gpu's minimap (map_shared.h).
  *
  * Called by GameRadarDraw (game_radar.c) in every field frame, before anything of the radar's own.  The ground is the
- * collision the leader walks on (Undulate.c: CurrentColiHead's first direct header), which ends where the walls are; it is
- * copied when a room is entered and when a script turns one of its triggers on or off.  Nothing here changes the game.
+ * collision the leader walks on (Undulate.c: her own direct header of CurrentColiHead's, ground()), which ends where the walls
+ * are; it is copied when a room is entered, when a script gives her another part and when it turns one of its triggers on
+ * or off.  Nothing here changes the game.
  */
 #include <math.h>
 #include <stddef.h>
