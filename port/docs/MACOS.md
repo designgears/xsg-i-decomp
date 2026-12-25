@@ -98,6 +98,14 @@ it go without (ENGINE.md, "Less work for the card"): the field 8.31 to 7.49 ms a
 a layer instead of two (dual-source blending, which KosmicKrisp has): 36.2 to 31.4 ms, in runs while the Mac's desktop played
 an animated wallpaper (25.8 ms in the morning's, without the change). The table above is from before both.
 
+The soft focus switches between two buffers about 5.5 times a picture, and each switch is a render pass that stored and
+loaded depth and stencil. On a tiled GPU that could have been the cost, so it was measured (2026-12-25, the app at 1080p
+and 100 %, the opening with the wallpaper playing): a pass that neither tests nor writes depth left it out, one that only
+tests it did not store it, and the stencil was kept only where a later pass reads it. The soft focus took 10.00 ms a
+picture against 9.89 without the change, the stretch after it 8.66 against 8.47, and the late film 12.0 to 12.4 both
+ways, so the change was dropped. Few of its passes can leave depth out anyway: its layers test depth (GREATER, without writing
+it). Where its 10 ms go is open; its colour traffic comes to about 1.5 ms.
+
 ## The renderer: building
 
 On the Mac, without Homebrew, sudo or anything installed in the system:

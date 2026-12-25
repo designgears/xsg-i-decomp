@@ -23,6 +23,12 @@ As of 2026-12-25. Take a line out when it is done.
   (the last ones, `eg.parts_solid` in ev1010), which at real speed it would not. Not recorded: HDR's passes (no HDR swapchain headless), the
   third-person camera and `frame_rate` other than 60 (no programs of their own; their states not recorded); the CRT filter draws into the swapchain,
   which the list cannot make up.
+- A room's first pictures on the card (Raphael, 1280 x 800, 2026-12-25): the first two after a load take 6.5 ms against 5.1 to 5.5 later, the
+  scene's end 0.5 to 0.7 of it; no card-side gap found. At the start of ev1140 (68 ms on Raphael, w1-scene's sampling in
+  `.work/tools/scene/lean2/res`) the presenting thread waits on Granite's device lock, dropping its last picture (`destroy_image`), while the
+  main thread holds that lock waiting for the card: not looked into. Not measured on the M1.
+- The test harness's `enter_room` (`port/tools/agent/wingame.py`) presses START to end the opening film, which now opens the game's
+  pause: a `debug.room` without `debug.skip_events = jump` never reaches its scene (seen on Linux and the Mac, 2026-12-25).
 - Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at; the contact patch
   also up cf1850's ramp and cf2210's stairs and under a flying Wyrm in a fight (not a jump of the leader's);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
@@ -89,13 +95,19 @@ Left over:
 - The renderer on the Mac in a real window, once (PACKAGING.md, "Mac app", step 5): the menu bar's name, Cmd-Q, Cmd-comma, full screen by
   the green button, Control-Command-F, Option-Return and F11, Retina sharpness, a Bluetooth pad, the key hints, how many Dock icons, the
   wheel's direction with natural scrolling; a ProMotion display, the pointer in the menus, sound.
-- The release workflow's macOS jobs (`macos-game`, `macos`): the Mac job's steps ran on the Mac mini in an empty folder, not on Actions;
-  `macos-game` not in a fresh container.
+- The release workflow's macOS jobs (`macos-game`, `macos`): `macos-game` ran in a fresh container (`.work/tools/mac-game/ci/arch_job.sh`,
+  2026-12-25) and its package went through the `macos` job's link and packaging steps on the Mac mini; neither ran on Actions.
 - The game on the Mac (X32.md, "On the Mac"): seen in the field, played as the packaged app from New Game to cf0240 with
   five fights won, pause, quicksave, quit and Continue, a later room with the third-person camera and pictures between
   the game's steps, the opening film, saves both ways with Linux, the speed, the menus, the sound's level, VU1 in a
   battle effect and a cutscene close-up, the menu's restart. A fight's course varies from run to run on Linux as on the
   Mac (shown with the same presses on Linux), so no fight is repeated frame for frame. Not yet: the sound heard.
+  As a player gets it (2026-12-25): the `macos-game` package from the container, linked and packed into the `.dmg` on the Mac, the app
+  copied out of the opened image and run with a new home: New Game to the simulator (cf0230), quicksave, Quit to desktop, started
+  again and Continue, at the same place with the same money, flags and party (`.work/shots/mac-game/mac3/journey`); 29 pieces of two minutes from w1-log's story saves, fights, films, the
+  three minigames and later rooms (cf2070 twice, A Small Paradise, where the heap change was made on Windows): no crash, no wrong
+  picture in the 16 looked at, the game 67 to 91 MB and the renderer 200 to 570 MB with no steady growth (`.work/tools/mac-game/mac3soak.sh`,
+  `.work/shots/mac-game/soak`). Each piece is a fresh start: growth over an hour of one game was not seen.
 - The `.app` (PACKAGING.md): seen headless, from a new owner's first start (setup screen, wrong and missing disc) to the
   title; not yet opened from the Finder in a window, so Gatekeeper's dialogs are written from Apple's documented
   behaviour, not seen.
@@ -104,8 +116,9 @@ Left over:
   are drawn without `discard` (the field 8.3 to 7.5 ms at 1080p, against 6.9 with none at all). Still with it: textures with an alpha
   test that never fails on their pixels (14 % of the field's triangles; the engine would have to know the texture has no holes), the
   figures whose bones may carry a batch out of view (12 %), batches that reach out of the clip volume (12 %); the side and depth
-  shaders (`eg_side.frag`, `eg_depth.frag`) were not looked at. The opening's soft focus ping-pongs between two buffers, each switch
-  a render pass that stores and loads colour, depth and stencil: on a tiled GPU likely most of its 31 ms on the M1 (not measured).
+  shaders (`eg_side.frag`, `eg_depth.frag`) were not looked at. The opening's soft focus (about 5.5 render passes a picture, 10 ms
+  on the M1 at 1080p) is not the depth and stencil it stores and loads: leaving them out where no later pass reads them changed
+  nothing measurable (MACOS.md, "Speed as a player has it"); where those 10 ms go is open (its colour traffic is about 1.5).
   Parts with FBA still draw their alpha first by itself (`eg_scene.cpp` Add), as prims did before dual-source blending. A Pro or Max
   chip, which would afford High, gets Standard at a first start as the M1 does: not tried.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
