@@ -148,6 +148,8 @@ motion leaves the picture, or where another object stood (object index and depth
 - Checked without a screen: a test picture (256 grey steps, the primaries, shine from 0 to 4) through the same shader into a 16 bit image, read back, compared with the formula in nits.
 - What only the owner can judge: whether paper white fits his desktop, whether lamps and spells glare, whether dark rooms look as in SDR.
 
+*As built (2026-12-25, `eg_hdr.*`):* a float canvas at the window's size takes what would go to the window; one pass at the end encodes it. There is no `shine` target: in HDR the engine's last step (`eg_picture.comp`, FINISH with HDR) lifts the top of the range where `base` says a surface glows, or where the picture is brighter than twice the texture under it (once, for a sky). The game's own 2D drawn over the scene in its late phase can be lifted with it. The SDR finish is a different shader, so SDR stays untouched. The self test runs with `debug.hdr_test`: scRGB within 0.1 %, HDR10 within one of its 1023 steps. **Nobody has seen it on an HDR screen yet.**
+
 ## P8. The interface
 
 After `Resolve` and stage 5, at the window's size, never in the history, never scaled.  In HDR at paper white.  Text over a moving scene stays as sharp as today.
@@ -235,3 +237,5 @@ After `Resolve` and stage 5, at the window's size, never in the history, never s
 | renderer.antialiasing | 0, 1 (morphological, used where the resolution is 100 or less) | 1 |
 | display.hdr | 0, 1 (only shown when the screen has it on) | 0 |
 | display.hdr_white | auto, 80 .. 500 | auto |
+| display.hdr_peak | auto, 400 .. 4000 | auto |
+| display.hdr_format | auto, scrgb, hdr10 | auto |

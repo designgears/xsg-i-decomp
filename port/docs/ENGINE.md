@@ -29,6 +29,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
 | `eg_light*.*` | shadows and ambient occlusion |
 | `eg_picture.*` | size, edges, dither |
+| `eg_hdr.*` | HDR: the screen, the formats, the encoding |
 | `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache |
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
@@ -48,6 +49,15 @@ lies between the last two steps, one step later. Sounds go out with their step, 
 - **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
   those figures. Figures receive none. `shadow_angle` and `shadow_azimuth` belong to the classic renderer.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
+- **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
+
+## HDR
+
+`[display] hdr = 1` (Display > HDR, shown only while the screen is in HDR mode, off by default). The picture, the CRT filter and the interface go into a 16 bit float canvas instead of the window, in the same values as in SDR; `eg_hdr.frag` then turns them into light (a power of 2.2 times paper white, a soft shoulder up to the peak) and into scRGB or HDR10 (BT.2020, PQ, dithered at ten bits). The interface stays at paper white. When the driver offers neither format, or the screen leaves HDR mode, it is SDR again by itself.
+
+- `hdr_white`, `hdr_peak`: paper white and the brightest the picture gets, in nits; auto is the desktop's white as SDL gives it, and its headroom.
+- `hdr_format` (advanced): auto takes scRGB first (Windows puts the desktop together in it), then HDR10.
+- Brighter than white, in the new engine only: where a surface glows by its names (`eg_light_names.cpp`), or where the picture is clearly brighter than the textures under it could be lit (spells, fire, the sun), and only at the top of the range. The SDR picture does not go through this at all.
 
 ## Textures
 
@@ -73,4 +83,4 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 ## Tests
 
 `debug.engine_alone = 0` keeps the classic renderer fed beside the new one, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
-error, `engine_kept` logs what is kept of models and textures.
+error, `engine_kept` logs what is kept of models and textures. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

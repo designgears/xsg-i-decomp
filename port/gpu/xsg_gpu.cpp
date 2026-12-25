@@ -26,6 +26,7 @@
 #include "frame_rate.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
+#include "engine/eg_hdr.h"
 #include "native.h"
 #include "native_fx.h"
 #include "glyphs.h"
@@ -229,6 +230,7 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
     bool is_alive = true;
     bool fullscreen = false;
     bool minimized = false;   // no presents (SDL_EVENT_WINDOW_MINIMIZED .. RESTORED)
+    bool hdr_changed = true;  // the screen's HDR state is to be read again (and at the start)
     uint32_t w = 1024, h = 896;
 
     VkSurfaceKHR create_surface(VkInstance instance, VkPhysicalDevice) override {
@@ -264,6 +266,7 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
             if (xsginput::Event(e)) continue;
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) is_alive = false;
             if (e.type == SDL_EVENT_WINDOW_MINIMIZED) minimized = true;
+            if (e.type == SDL_EVENT_WINDOW_HDR_STATE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) hdr_changed = true;
             if (e.type == SDL_EVENT_WINDOW_RESTORED || e.type == SDL_EVENT_WINDOW_MAXIMIZED || e.type == SDL_EVENT_WINDOW_SHOWN) {
                 if (minimized) resize = true;   // a fresh swapchain for the restored window
                 minimized = false;
@@ -505,6 +508,24 @@ struct Renderer {
             wsi->set_present_mode(mode);
             SetAcquireTimeout(mode);
         }
+        ApplyHdr();
+#endif
+    }
+
+    /* [display] hdr: what the screen says, and the swapchain's format by it (engine/eg_hdr.h); the first one it takes.  Between frames. */
+    void ApplyHdr() {
+#ifdef XSG_GPU_SDL
+        if (!windowed) return;
+        const SDL_PropertiesID p = SDL_GetWindowProperties(platform->win);
+        eg::hdr::SetScreen(SDL_GetBooleanProperty(p, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false), SDL_GetFloatProperty(p, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f),
+                           SDL_GetFloatProperty(p, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f));
+        for (const Vulkan::BackbufferFormat f : eg::hdr::Formats()) {
+            if (f != wsi->get_backbuffer_format()) wsi->set_backbuffer_format(f);
+            const VkColorSpaceKHR cs = wsi->get_backbuffer_color_space();
+            if (f == Vulkan::BackbufferFormat::UNORM || cs == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT || cs == VK_COLOR_SPACE_HDR10_ST2084_EXT) break;
+        }
+        eg::hdr::Took(wsi->get_backbuffer_color_space());
+        if (eg::hdr::On() == eg::hdr::Kind::kHdr10) wsi->set_hdr_metadata(eg::hdr::Metadata());
 #endif
     }
 
@@ -981,7 +1002,7 @@ struct Renderer {
     void Finish(Vulkan::CommandBuffer& cmd, const Vulkan::ImageView& to, bool crt, bool ui, F draw_ui) {
         const bool pass = crt || ui;
         cmd.image_barrier(to.get_image(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                          windowed ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          to.get_image().is_swapchain_image() ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                           VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
                           pass ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_2_NONE,
                           pass ? VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT : 0);
@@ -1016,7 +1037,10 @@ struct Renderer {
         if (!wsi->begin_frame()) { acquire_skips++; return false; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
         auto cmd = dev->request_command_buffer();
-        auto& bb = dev->get_swapchain_view().get_image();
+        const bool hdr = eg::hdr::On() != eg::hdr::Kind::kNone;
+        const Vulkan::Image& window = dev->get_swapchain_view().get_image();
+        const Vulkan::ImageView& to = hdr ? eg::hdr::Canvas(window.get_width(), window.get_height()) : dev->get_swapchain_view();
+        auto& bb = to.get_image();
         cmd->swapchain_touch_in_stages(VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT);
         cmd->image_barrier(bb, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                            VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT, 0,
@@ -1033,7 +1057,8 @@ struct Renderer {
         native_presents += native;
         // The in-game menu / overlay (menu/menu.cpp) is drawn over the game image.
         const bool ui = menu && xsgmenu::Visible();
-        Finish(*cmd, dev->get_swapchain_view(), crt, ui, [&] { xsgmenu::Draw(*cmd, bb.get_width(), bb.get_height()); });
+        Finish(*cmd, to, crt, ui, [&] { xsgmenu::Draw(*cmd, bb.get_width(), bb.get_height()); });
+        if (hdr) eg::hdr::Encode(*cmd, dev->get_swapchain_view());
         const uint64_t t2 = xsgprof::g_on ? xsgprof::Now() : 0;
         dev->submit(cmd);
         const bool shown = wsi->end_frame();
@@ -1326,13 +1351,15 @@ struct Renderer {
 #endif
             waited = Ns() - waited;                      // for the display, with fifo
             auto cmd = dev->request_command_buffer();
-            if (!windowed && (!away || away->get_width() != w || away->get_height() != h)) {
-                auto ci = Vulkan::ImageCreateInfo::render_target(w, h, VK_FORMAT_R8G8B8A8_UNORM);
+            if (!windowed && (!away || away->get_width() != w || away->get_height() != h || away->get_format() != eg::hdr::Format())) {
+                auto ci = Vulkan::ImageCreateInfo::render_target(w, h, eg::hdr::Format());
                 ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
                 ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
                 away = dev->create_image(ci);
             }
-            const Vulkan::ImageView& to = windowed ? dev->get_swapchain_view() : away->get_view();
+            const bool hdr = eg::hdr::On() != eg::hdr::Kind::kNone;
+            const Vulkan::ImageView& shown = windowed ? dev->get_swapchain_view() : away->get_view();
+            const Vulkan::ImageView& to = hdr ? eg::hdr::Canvas(shown.get_image().get_width(), shown.get_image().get_height()) : shown;
             const Vulkan::Image& bb = to.get_image();
             constexpr auto Blit = VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT;
             if (windowed) cmd->swapchain_touch_in_stages(Blit);
@@ -1343,7 +1370,9 @@ struct Renderer {
             if (menu) BlitBackdrop(*cmd, bb, back.get());
             else BlitPicture(*cmd, bb, img.get(), a.x, a.y, a.w, a.h, a.lines, a.wide, true, crt, rect);
             Finish(*cmd, to, crt, ui != nullptr, [&] { xsgmenu::Draw(*cmd, *ui, bb.get_width(), bb.get_height()); });
+            if (hdr) eg::hdr::Encode(*cmd, shown);
             dev->submit(cmd);
+            if (hdr && !windowed) eg::hdr::Look(*dev, shown.get_image());
             dev->flush_frame();
             const int64_t made = Ns() - waited;
             cost += (std::min<int64_t>(made - began + 500000, 20000000) - cost) / 8;
@@ -1633,7 +1662,13 @@ struct Renderer {
     xsgmenu::Stats Input(const ScanoutResult& so) {
 #ifdef XSG_GPU_SDL
         if (windowed) platform->poll_input();
-        else {   // headless: the test hooks' synthetic events, through the menu first like the window's
+        if (windowed && platform->hdr_changed) {
+            platform->hdr_changed = false;
+            Park();
+            ApplyHdr();
+            Unpark();
+        }
+        if (!windowed) {   // headless: the test hooks' synthetic events, through the menu first like the window's
             SDL_Event e;
             if (SDL_WasInit(SDL_INIT_EVENTS))
                 while (SDL_PollEvent(&e))

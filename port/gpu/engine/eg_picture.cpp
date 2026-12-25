@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "../menu/cfg.h"
+#include "eg_hdr.h"
+#include "eg_side.h"
 
 namespace eg::picture {
 namespace {
@@ -25,14 +27,17 @@ const uint32_t kSmooth[] = {
 const uint32_t kFinish[] = {
 #include "eg_picture_finish.comp.inc"
 };
+const uint32_t kFinishHdr[] = {
+#include "eg_picture_finish_hdr.comp.inc"
+};
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_x, *g_y, *g_smooth, *g_finish;
+Vulkan::Program *g_x, *g_y, *g_smooth, *g_finish, *g_finish_hdr;
 bool g_fine;                            /* the card draws into 16 bit integers, and blends there */
 
 /* ---- The size ---------------------------------------------------------------------------------------- */
 
-struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; } g_window;
+struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; hdr::Kind hdr = hdr::Kind::kNone; } g_window;
 unsigned g_version;
 struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = false; double percent = 100; } g_set;
 
@@ -148,6 +153,11 @@ void Init(Vulkan::Device& dev) {
     g_finish = dev.request_program(dev.request_shader(kFinish, sizeof kFinish, &l));
     l.sets[0].sampled_image_mask = 3;
     g_y = dev.request_program(dev.request_shader(kAlongY, sizeof kAlongY, &l));
+    l.sets[0].sampled_image_mask = 11;
+    l.sets[0].meta[3].array_size = 1;
+    l.push_constant_size = 24;
+    g_finish_hdr = dev.request_program(dev.request_shader(kFinishHdr, sizeof kFinishHdr, &l));
+    hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
     if (!g_fine) std::fprintf(stderr, "[engine] no 16 bit targets on this card: resolution = exact\n");
@@ -155,8 +165,10 @@ void Init(Vulkan::Device& dev) {
 
 void Window(uint32_t wide, int scale, uint32_t w, uint32_t h) {
     w = std::max(w, 16u), h = std::max(h, 16u);
-    if (g_window.wide != wide || g_window.scale != scale || g_window.w != w || g_window.h != h) ++g_version;
-    g_window.wide = wide, g_window.scale = scale, g_window.w = w, g_window.h = h;
+    const hdr::Kind lit = hdr::On();
+    if (g_window.wide != wide || g_window.scale != scale || g_window.w != w || g_window.h != h || g_window.hdr != lit) ++g_version;
+    g_window.wide = wide, g_window.scale = scale, g_window.w = w, g_window.h = h, g_window.hdr = lit;
+    WantSides(2, lit != hdr::Kind::kNone);       /* (what glows, and what lies under a pixel) */
     if (g_set.version == xsgcfg::Version()) return;
     g_set.version = xsgcfg::Version();
     ++g_version;
@@ -262,13 +274,29 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
 }
 
 Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p) {
-    auto ci = Vulkan::ImageCreateInfo::render_target(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
+    const bool lit = g_window.hdr != hdr::Kind::kNone;
+    auto ci = Vulkan::ImageCreateInfo::render_target(from.get_width(), from.get_height(), lit ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM);
     ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;      // (eg_mouse.cpp writes into it)
     ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     ci.layout = Vulkan::ImageLayout::General;
     auto out = g_dev->create_image(ci);
     cmd.image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, kAll, kRead);
-    if (p.exact) cmd.copy_image(*out, from), Barrier(cmd);
+    const Sides* const sides = lit ? LastSides() : nullptr;
+    if (sides) {
+        Barrier(cmd);
+        cmd.set_program(g_finish_hdr);
+        cmd.set_texture(0, 0, from.get_view(), Vulkan::StockSampler::NearestClamp);
+        cmd.set_texture(0, 1, sides->base->get_view(), Vulkan::StockSampler::NearestClamp);
+        cmd.set_texture(0, 3, sides->depth->get_view(), Vulkan::StockSampler::NearestClamp);
+        cmd.set_storage_texture(0, 2, out->get_view());
+        const int32_t m = int32_t(sides->margin);
+        const struct { int32_t size[2], from[2]; float more; int32_t margin; } pc = {
+            {int32_t(out->get_width()), int32_t(out->get_height())}, {int32_t(sides->base->get_width()) - 2 * m, int32_t(sides->base->get_height()) - 2 * m},
+            std::clamp(hdr::Peak() / hdr::White(), 1.0f, 10.0f), m};
+        cmd.push_constants(&pc, 0, sizeof pc);
+        cmd.dispatch((out->get_width() + 7) / 8, (out->get_height() + 7) / 8, 1);
+        Barrier(cmd);
+    } else if (p.exact || lit) Convert(cmd, *out, from, false, false);
     else Run(cmd, g_finish, *out, from, from);
     return out;
 }

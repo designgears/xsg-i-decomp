@@ -3,7 +3,11 @@
 // side target `object` (eg_side.h), which has the scene's size and not the picture's.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform usampler2D parts;          // number of the part + 1
+#ifdef HDR
+layout(set = 0, binding = 1, rgba16f) uniform image2D img;      // eg_hdr.h
+#else
 layout(set = 0, binding = 1, rgba8) uniform image2D img;
+#endif
 layout(std430, set = 0, binding = 2) readonly buffer Slots { uint slot[]; };       // whose each part is: actor + 1, or a hook's object; 0 nobody's
 layout(push_constant) uniform P {
     ivec4 a;        // x: selected id, y: hovered id, z: radius (pixels), w: how many parts there are
@@ -43,7 +47,7 @@ void main() {
     if (hov == p.a.x) hov = 0;
     if (hov == 0 && p.a.x == 0) return;
     vec4 c = imageLoad(img, q);
-    if (hov != 0 && me == hov) c.rgb = min(c.rgb * 1.12 + 0.03, vec3(1.0));
+    if (hov != 0 && me == hov) c.rgb = max(min(c.rgb * 1.12 + 0.03, vec3(1.0)), c.rgb);     // (what is brighter than white in HDR stays so)
     for (int k = 0; k < 2; ++k) {
         const int id = k == 0 ? p.a.x : hov;
         if (id == 0 || me == id) continue;

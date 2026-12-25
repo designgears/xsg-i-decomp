@@ -29,6 +29,10 @@ XSG_SETTING("display.present", "XSG_GPU_PRESENT", "mailbox", "mailbox|fifo|immed
             "Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1).")
 XSG_SETTING("display.frame_rate", 0, "original", "original|60|120|144|165|240|display|unlimited", 1,
             "Pictures a second: the game's own (30 mostly), or others drawn between them (native renderer). The game's speed stays what it is; it is seen one of its pictures later.")
+XSG_SETTING("display.hdr", 0, "0", "0|1", 1, "HDR output, when the screen is in HDR mode (otherwise SDR, as before); the interface stays at paper white, lamps and spells of the new renderer go brighter.")
+XSG_SETTING("display.hdr_white", 0, "auto", "auto|100|140|200|250|300|400|500", 1, "HDR: paper white in nits, how bright white of the picture and the interface is. auto: the system's SDR brightness.")
+XSG_SETTING("display.hdr_peak", 0, "auto", "auto|400|600|800|1000|1500|2000|4000", 1, "HDR: the brightest a highlight may be, in nits. auto: what the screen reports.")
+XSG_SETTING("display.hdr_format", 0, "auto", "auto|scrgb|hdr10", 1, "HDR: how it goes to the screen. auto: scRGB where the driver offers it, else HDR10.")
 XSG_SETTING("display.aspect", "XSG_GPU_ASPECT", "4:3", "4:3|16:9|stretch", 1, "Display aspect ratio.")
 XSG_SETTING("display.scale_mode", "XSG_GPU_SCALEMODE", "fit", "fit|integer", 1, "Fit the window or integer scaling.")
 XSG_SETTING("display.filter", "XSG_GPU_FILTER", "linear", "linear|nearest", 1, "Blit filter.")
@@ -221,6 +225,7 @@ XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes 
 XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps of models and textures, in the log every 300 vblanks.")
 XSG_SETTING("debug.engine_shot", 0, "", 0, 0, "The new renderer's pictures made at these vblanks, raw, into native_dir.")
 XSG_SETTING("debug.engine_mid", 0, "", 0, 0, "The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir.")
+XSG_SETTING("debug.hdr_test", 0, "", 0, 0, "HDR without a screen: a folder. The encoder's self test goes there at the start, and with display.hdr = 1 and a frame rate, the window's picture is encoded as for a screen of 200 and 1000 nits and written there, tone-mapped, every 120 pictures.")
 XSG_SETTING("debug.native_shot", "XSG_GPU_NATIVE_SHOT", "", 0, 0, "Native renderer shot vsyncs (list).")
 XSG_SETTING("debug.dump_tex", "XSG_GPU_DUMP_TEX", "", 0, 0, "Native shots: also decode these TEX0 values (hex list) to PNGs.")
 XSG_SETTING("debug.glyph_log", "XSG_GPU_GLYPH_LOG", "0", "0|1", 0, "Write every unique small texture upload to debug.glyph_dir (button glyph catalogue).")

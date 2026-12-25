@@ -14,8 +14,9 @@ As of 2026-12-25. Take a line out when it is done.
 - Written but never seen working: the motion target; the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
 - FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`).
-- The scene drawn a little wider than shown, so that occlusion does not jump at the edge.
-- HDR: designed (`spec/RENDER2_PICTURE.md` P7), not begun.
+- HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
+- HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
+- The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
 - Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. With it goes the way out for a picture
   with much missing (`WantsClassic`, `debug.engine_large` tries it): that has to become rare enough first, or get another one.
 

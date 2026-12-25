@@ -10,6 +10,7 @@
 #include "file_dialog.h"
 #include "../menu/cfg.h"
 #include "../menu/menu.h"
+#include "../engine/eg_hdr.h"
 #include "../native.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
@@ -181,6 +182,8 @@ std::vector<Section> Make() {
     const auto native = [] { return Native() ? nullptr : "Only used by the HD renderer."; };
     const auto exact = [] { return Native() ? "Only used by the PS2-accurate renderer." : nullptr; };
     const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? "The CRT filter is off." : nullptr; };
+    const auto hdr_screen = [] { return eg::hdr::ScreenOn(); };
+    const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : "HDR is off."; };
     const auto mouse = [] { return xsgcfg::GetBool("mouse.enabled") ? nullptr : "Mouse input is off."; };
     const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : "Audio is off."; };
     const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : "The uncensored scene is off."; };
@@ -234,6 +237,17 @@ std::vector<Section> Make() {
                 {"fifo", "On", "No tearing. A display below 60 Hz slows the game down."},
                 {"auto", "Adaptive", "Like On, but a late frame is shown right away."},
                 {"immediate", "Off", "The least input lag, with tearing."}}),
+        Toggle("display.hdr", "HDR", "Uses the brightness of your HDR display: with the new graphics engine lamps, spells and the sun shine brighter than white. "
+               "Text and menus stay at paper white.").Off([] { return eg::hdr::Why(); }).If(hdr_screen),
+        Choice("display.hdr_white", "Paper white", "How bright white is, in the picture and in the menus.",
+               {{"auto", "Auto", "As bright as your desktop."}, {"100", "100 nits", ""}, {"140", "140 nits", ""}, {"200", "200 nits", ""}, {"250", "250 nits", ""},
+                {"300", "300 nits", ""}, {"400", "400 nits", ""}, {"500", "500 nits", ""}}).Off(hdr_on).If(hdr_screen),
+        Choice("display.hdr_peak", "Peak brightness", "How bright the brightest highlights may be.",
+               {{"auto", "Auto", "What your display reports."}, {"400", "400 nits", ""}, {"600", "600 nits", ""}, {"800", "800 nits", ""}, {"1000", "1000 nits", ""},
+                {"1500", "1500 nits", ""}, {"2000", "2000 nits", ""}, {"4000", "4000 nits", ""}}).Off(hdr_on).If(hdr_screen),
+        Choice("display.hdr_format", "HDR signal", "How the image goes to your display.",
+               {{"auto", "Auto", ""}, {"scrgb", "scRGB", "16-bit floating point, as Windows composes the desktop."}, {"hdr10", "HDR10", "10 bits, as HDR video."}})
+            .Off(hdr_on).If(hdr_screen).Adv(),
         Head("Interface"),
         Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
                {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},

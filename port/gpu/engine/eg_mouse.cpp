@@ -14,9 +14,12 @@ namespace {
 const uint32_t kOutline[] = {
 #include "eg_outline.comp.inc"
 };
+const uint32_t kOutlineHdr[] = {
+#include "eg_outline_hdr.comp.inc"
+};
 
 Vulkan::Device* g_dev;
-Vulkan::Program* g_prog;
+Vulkan::Program *g_prog, *g_prog_hdr;
 struct Pointed { int sel, hov, x, y; uint32_t allowed[8]; bool on, any; } g_at;
 
 /* What lies under the pointer comes back some pictures later: the number of a part, of the frame it was drawn with */
@@ -36,6 +39,7 @@ void Init(Vulkan::Device& dev) {
     for (int i = 0; i < 3; ++i) l.sets[0].meta[i].array_size = 1;
     l.push_constant_size = 96;
     g_prog = dev.request_program(dev.request_shader(kOutline, sizeof kOutline, &l));
+    g_prog_hdr = dev.request_program(dev.request_shader(kOutlineHdr, sizeof kOutlineHdr, &l));
 }
 
 void Ask() {
@@ -81,7 +85,7 @@ void Draw(Vulkan::CommandBuffer& cmd, const Frame& f, const Sides* sides, const 
         {g_at.sel, g_at.hov, std::max(2, int32_t(std::ceil(kh))), int32_t(slots.size())}, {0.957f, 0.769f, 0.384f, 0.90f}, {0.463f, 0.839f, 1.0f, 0.85f}, {on ? x : -1, on ? y : -1, int32_t(sides->margin), 0}, {}};
     std::memcpy(push.allowed, g_at.allowed, sizeof push.allowed);
     cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-    cmd.set_program(g_prog);
+    cmd.set_program(out.get_format() == VK_FORMAT_R8G8B8A8_UNORM ? g_prog : g_prog_hdr);
     cmd.set_texture(0, 0, sides->object->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_storage_texture(0, 1, out.get_view());
     cmd.set_storage_buffer(0, 2, *table);
