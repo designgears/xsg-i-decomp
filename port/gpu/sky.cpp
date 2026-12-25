@@ -13,6 +13,7 @@
 
 #include "device.hpp"
 #include "engine/eg_ahead.h"
+#include "engine/eg_upload.h"
 #include "menu/cfg.h"
 
 #include <algorithm>
@@ -367,7 +368,7 @@ eg::ahead::Handle g_noise_job;          // the noise made and on the card ahead 
 Vulkan::ImageHandle Upload(const Image& i, bool mips) {
     auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(i.w, i.h, i.format, mips);
     const Vulkan::ImageInitialData data = {i.px.data(), 0, 0};
-    return g_dev->create_image(ci, &data);
+    return eg::upload::Image(*g_dev, ci, &data);
 }
 void UploadNoise() {        // (with g_noise_lock)
     if (!g_noise) g_noise = Upload({kNoise, kNoise, VK_FORMAT_R8G8B8A8_UNORM, std::move(g_noise_px)}, true);

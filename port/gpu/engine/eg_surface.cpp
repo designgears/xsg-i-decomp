@@ -31,6 +31,7 @@
 #include "device.hpp"
 #include "eg_ahead.h"
 #include "eg_frame.h"
+#include "eg_upload.h"
 
 namespace eg::surface {
 namespace {
@@ -136,7 +137,7 @@ template <class T> Vulkan::ImageHandle Upload(uint32_t w, uint32_t h, VkFormat f
     ci.levels = uint32_t(levels.size());
     std::vector<Vulkan::ImageInitialData> data;
     for (const auto& l : levels) data.push_back({l.data(), 0, 0});
-    return g_dev->create_image(ci, data.data());
+    return upload::Image(*g_dev, ci, data.data());
 }
 
 /* ---- The thread ---------------------------------------------------------------------------------------- */

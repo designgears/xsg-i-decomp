@@ -13,6 +13,7 @@
 #include "eg_ahead.h"
 #include "eg_frame.h"
 #include "eg_surface.h"
+#include "eg_upload.h"
 #include "ps2host/gs.h"
 
 namespace eg {
@@ -110,7 +111,7 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, uint64_t set_id, const Set& set
     for (int y = 1; flat && y < n[1] - 1; ++y)
         for (int x = 1; flat && x < n[0] - 1; ++x)
             for (int k = 0; k < 32; k += 8) flat = flat && std::abs(int(px[size_t(y * n[0] + x)] >> k & 255) - int(px[size_t(n[0] + 1)] >> k & 255)) <= 8;
-    auto image = std::make_shared<Image>(Image{dev.create_image(ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
+    auto image = std::make_shared<Image>(Image{upload::Image(dev, ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
     image->pic = surface::Texels(px, *image, tex0, clamp, !(set_id >> 63));       // (the uploads' sets have the top bit, eg_names.cpp)
     return image;
 }

@@ -7,6 +7,7 @@
 #include <thread>
 #include <vector>
 
+#include "eg_upload.h"
 #include "thread_id.hpp"
 #include "thread_name.hpp"
 
@@ -25,6 +26,7 @@ std::condition_variable& g_more = *new std::condition_variable;
 std::condition_variable& g_done = *new std::condition_variable;
 std::deque<Handle>& g_queue = *new std::deque<Handle>;
 std::vector<Handle>& g_open = *new std::vector<Handle>;     /* not done yet */
+thread_local bool t_here;
 
 /* With the lock: begun by the caller, who does it without the lock and then calls End */
 void End(const Handle& job) {
@@ -36,6 +38,7 @@ void End(const Handle& job) {
 void Work(unsigned index) {
     Util::register_thread_index(index);
     Util::set_current_thread_name("ahead");
+    t_here = true;
     for (;;) {
         Handle job;
         {
@@ -47,8 +50,13 @@ void Work(unsigned index) {
             job->state = 1;
         }
         job->fn();
-        std::lock_guard<std::mutex> l(g_lock);
-        End(job);
+        bool last;
+        {
+            std::lock_guard<std::mutex> l(g_lock);
+            End(job);
+            last = g_queue.empty();
+        }
+        if (last || upload::Due()) upload::Flush();     /* (whoever waits for the job flushes at once) */
     }
 }
 
@@ -78,12 +86,20 @@ void Finish(const Handle& job) {
         return;
     }
     g_done.wait(l, [&] { return job->state == 2; });
+    l.unlock();
+    upload::Flush();
 }
 
 bool Done(const Handle& job) {
-    std::lock_guard<std::mutex> l(g_lock);
-    return job->state == 2;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        if (job->state != 2) return false;
+    }
+    upload::Flush();
+    return true;
 }
+
+bool Here() { return t_here; }
 
 void Settle(uint64_t set) {
     std::vector<Handle> of;

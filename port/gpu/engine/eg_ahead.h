@@ -15,10 +15,12 @@ using Handle = std::shared_ptr<Job>;
 
 /* fn on a thread, tagged with the set it reads (Settle).  The threads may make images on the device. */
 Handle Run(uint64_t set, std::function<void()> fn);
-/* Done when it returns: done here if no thread has begun it yet. */
+/* Done when it returns: done here if no thread has begun it yet.  Done, the images it made are on their way to the card (eg_upload.h). */
 void Finish(const Handle& job);
 bool Done(const Handle& job);
 /* None of the jobs of a set is left: before the set changes or goes. */
 void Settle(uint64_t set);
+/* On one of the threads */
+bool Here();
 
 }  // namespace eg::ahead
