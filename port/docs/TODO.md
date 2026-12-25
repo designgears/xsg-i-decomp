@@ -255,6 +255,9 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   that fade opens the pause or the camp menu, where it used to be dropped; a held TRIANGLE (the skip) does not. Not seen in play.
 
 ## Bugs
+- `battle_speed = fastest`, Albedo (cf9024): 2 of 4 runs end with "call through a bad function pointer 0x3f800000" in
+  `scParseScript` (`src/main/sc_get.c`, `_scFuncHandler[cmd]`, from `sefExecEffect`), at his attack ATK tid 538 while
+  `boss0335.bin` loads (`spec/PLAY8.md` 0c).  Its cause is not found: a script pointer at 0 or script data the load writes over.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
   cf0239 not run again), nor walking past a post with it high over her (cf1850), nor turned back while tilting up on cf0621's lift
@@ -389,8 +392,13 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
-  ending's save screen played in legs (0c, with tower 1's weight lift), but not the Song of Nephilim's towers 2 and 3 (cf2790 to
-  cf2840, off the way to the door) nor the Proto Merkabah's optional rooms (cf3070's data, cf3090, cf3140's Segment Address).
+  ending's save screen played in legs (0c, with tower 1's weight lift).  Not played: the Song of Nephilim's tower 2 past its top
+  and cf2800's top floor (its boss, button 8056, Segment Address 12, cf2810), tower 3 (cf2820 to cf2840, 8057), the Proto
+  Merkabah's optional rooms (cf3070's data, cf3090, cf3140's Segment Address).  Tower 2's ring (cf2790, button "Yes") sets 8050
+  but neither moves nor carries her down (save `.work/ending/tw_2a_ring.xsgsave`): port fault or the PS2's way, not settled.
+  The harness' `nav.ladder` does not take hold of cf2800's ladder 0.  The camera guards for a part with no area (0c) not on Windows.
+- Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
+  12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
 - The films (`STAGE8_MOVIES.md`, 2026-12-25) at 120 and 144 Hz on a real display: headless runs show one picture per game step, so how their
@@ -425,7 +433,8 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
 - Minimap: where a room has no area door of its own the exits are still guessed from the scripts' triggers at dead ends; people with something new to say are left out (their talk counters live in the script objects and are reset on every entry, so nothing says which talk is new); not tried on Windows.
 - Area map: a shut door gives only three reasons: the story (known only after the party stood in that room, and only for the three exits whose scripts test a story flag), its Segment Address, or "shut when last seen"; no exit tests a key item, so no door says it needs a key; a Segment Address is still marked on the room that holds its prize as well; most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
 - Map, Progress and Log made readable for a new player (2026-12-25, `.work/shots/log/readable/sheet_*.png`, `s4*`): seen at 1920x1080, 1280x800, 1440x1080 and 3440x1440, the pad by the menu's test presses only, not with a real one; the gold ring on the way under the pointer not seen clearly in a picture (the numbers were).
-- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` starts a plain new game through the new screen; a New Game+ through it was not played; the fights of its section 7 were read, not played with a strong party; only the enemy
+- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` starts a plain new game through the new screen; started from the port's own
+  clear save (keep 0, 127, 96: what is kept matches the page, `spec/PLAY8.md` 0c) but not played past ev1010; the fights of its section 7 were read, not played with a strong party; only the enemy
   database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not

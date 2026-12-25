@@ -1,6 +1,6 @@
 # Playing the whole game with the owner's settings
 
-## 0c. The end in one piece (2026-12-25, hand-ins `ending` and `ending2`)
+## 0c. The end in one piece (2026-12-25, hand-ins `ending`, `ending2` and `towers`)
 
 Played in legs, each going on from the save the one before made (`.work/tools/ending/route_ending.py LEG`; saves, log and
 pictures in `.work/ending`; free walks with the explorer: `.work/tools/ending/legs.py`).  Events skipped, fights by the auto
@@ -20,7 +20,18 @@ then "The Proto Merkabah").
   onto the lift, where the crates are back -> 15 off -> y 52 -> cf2770 -> its trigger 3 onto the hall's middle bridge (y 40) ->
   the middle elevator (event 4, no condition) down to y 0 -> the door.  Only cf2720 has a weight lift.  Towers 2 (cf2790 to
   cf2810, switches 8050 to 8052, the hall's elevator ele1 and button 8056) and 3 (cf2820 to cf2840, 8053, 8054, button 8057)
-  are not on the way to the door and were not played (their boss: TODO.md, cf2790).
+  are not on the way to the door; tower 2 was entered, tower 3 not (below).
+- **Tower 2, entered (`.work/tools/ending/side.py`, save `tw_2a`):** the hall's floors are islands joined only by rooms: from
+  the middle bridge cf2770's trigger 2 -> the hall at y 40 east (entry 4) -> trigger 5 -> cf2790's top (y 30), the ring with a
+  save point and a console.  The console's button ("Yes") runs the ring's 360 ticks and sets 8050, but the ring and she stay at
+  the top (y 29), boxed in on it, and the question comes back (save `tw_2a_ring`): whether the port should move map unit 143 and
+  carry her down, or the PS2 does the same, is not settled.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
+  (y 30, 20, 10, 0) join only by ladders, and the harness' `nav.ladder` did not take hold of ladder 0.  Not played: the boss at
+  the shaft's bottom, button 8056, Segment Address 12 (cf2790 y 20), cf2810, tower 3, 8057.
+- **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
+  mesh's answer for a missing area; both keep what they have now.  The other callers of `UnduDataGetHeader` (camera, map, sound,
+  fog, event lines, light, enemies, free camera) test the header or hand it to `UnduCheck`, which takes NULL.  Of the ~200 rooms
+  played, only cf2720 (the weight lift) has a part with no area; the drops from cf2740 and cf2770 onto it play.
 - **Crash, cured:** in cf2740, walking down to its drop after a fight, signal 11 at address 4: `GetNearestCenter`
   (`src/main/game_camera.c`) read a camera area the spot does not have (NULL; the PS2 read its kernel's low memory there).  It
   keeps the centre it has now.
@@ -45,6 +56,23 @@ third person, 16:9; the films 4:3 between bars, as made): `.work/shots/ending/en
 - Not played (optional): cf3070's Realian data (3141), cf3090's monitoring room (3143, Segment Address 17, the shutter's
   switch 3085), cf3140's Segment Address 6 (3206).  The Log's goal stays "The Proto Merkabah" all the way (not compared with
   the original).
+
+**The last two fights without `one_hit`** (`.work/tools/ending/fights.py`, from `pm_3170`, the owner's party at levels 37 to
+40, Original difficulty, the game's own auto battle, battle speed normal): each run ends after 120 s, before the fight does.
+Albedo (7400 HP) was at 3269 after ~29 000 vblanks, the party up (Shion down once); Sophie Peithos (16 000) at 12 365, her HP
+still while her Jaldabaoth (1200 each) are up.  At ~170 HP per 1000 vblanks that is ~50 000 and ~80 000 vblanks, both
+likely won.  Every phase seen looked right (models, effects, HUD, the Tech menu; pictures `.work/shots/ending/albedo_sheet2.png`,
+`sophie_sheet1.png`); one of Sophie's attacks is a big dark sphere with the party seen through it, not compared with the PS2.
+The auto battle's turns lean on Defend, Recover and items (Shion: 7 items in one run), few attacks.
+- **Crash, not cured:** with `battle_speed = fastest`, in 2 of 4 runs, Albedo's attack (ATK tid 538, `camEventExec 3 19CC`, as
+  `boss0335.bin` loads): "call through a bad function pointer 0x3f800000", in `scParseScript` (`src/main/sc_get.c`,
+  `_scFuncHandler[cmd]`) from `sefExecEffect` and `battleProc`.  The command read is out of the table's 0x49: a script pointer at
+  0, or script data the load writes over.  Not seen at normal speed (2 runs).
+
+**New Game+ from the story's save (`pm_end`):** `.work/tools/ending/ng_check.py` starts it with keep 0, 127 and 96; each reaches
+ev1010.  Keep 0: all the disc's.  Keep 127: levels 39, 39, 40, 37, 37, 37, growth, items, money (11 027), cards and records,
+the A.G.W.S. but their HP/EP (filled at the first field frame); of the Segment Addresses taken, 22 and 26 (mask 0x0220 of the
+save's 0x02a3), as the page says (the story's 17, 18 and 24 are not kept).  Keep 96: cards and records only.  Pictures `.work/shots/ending/ng_keep*_ev1010.png`.
 
 ## 0b. The ending, the defeat screen, hours 6 to 40 (2026-12-25, on Linux with the owner's settings: engine new, camera free, frame rate display)
 
