@@ -602,7 +602,12 @@ std::string Version() {   // "<revision> (<day>)"; a build outside of git has on
     const std::string v = XSG_BUILD_VERSION;
     return v.compare(0, 2, " (") ? v : "Built " + v.substr(2, v.size() - 3);
 }
-std::string GpuName() { return g_dev ? g_dev->get_gpu_properties().deviceName : ""; }
+std::string GpuName() {   // with its driver: a Mac has two for one GPU (MACOS.md), a PC may have Mesa's and the maker's
+    if (!g_dev) return "";
+    std::string s = g_dev->get_gpu_properties().deviceName;
+    if (const char* d = g_dev->get_device_features().vk12_props.driverName; *d) s += std::string(" (") + d + ")";
+    return s;
+}
 
 #ifdef XSG_GPU_SDL
 bool Event(const SDL_Event& e) {

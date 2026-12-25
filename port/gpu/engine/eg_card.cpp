@@ -47,6 +47,11 @@ void Check(Vulkan::Device& dev) {
         f.vk14_features.hostImageCopy = VK_FALSE;
     }
     const auto& d3 = f.xsg_dynamic3_features;
+    /* which driver runs it, named by the driver (Vulkan 1.2's properties; an older one gives only its number) */
+    const VkPhysicalDeviceVulkan12Properties& v12 = f.vk12_props;
+    const std::string driver = *v12.driverName ? std::string(v12.driverName) + (*v12.driverInfo ? std::string(" ") + v12.driverInfo : "")
+                                               : "number " + std::to_string(int(f.driver_id));
+    std::fprintf(stderr, "[engine] driver: %s\n", driver.c_str());
     std::fprintf(stderr, "[engine] card: %s, Vulkan %u.%u, images up to %u; blending set while drawing %s, BC textures %s, anisotropic filtering %s, "
                  "copies from the CPU %s%s\n", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), g_most,
                  d3.extendedDynamicState3ColorBlendEnable && d3.extendedDynamicState3ColorBlendEquation && d3.extendedDynamicState3ColorWriteMask
