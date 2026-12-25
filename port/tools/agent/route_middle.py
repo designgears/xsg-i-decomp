@@ -43,6 +43,7 @@ def spend_points():
     for _ in range(4):
         if route.state().get("mode") == 5:   # (a leg saved by an enemy starts in its fight, a moment after the load)
             fight_on()
+        route.disc_free(g)   # (the menu waits for the disc, as at the leg's end)
         g.press("TRIANGLE", 3, 20)
         if g.pm_screen() == autoplay.PM_SCREEN_CAMP:
             grow.spend(g, log=say)

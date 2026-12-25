@@ -583,7 +583,8 @@ Then the rest of the Encephalon and back to the Foundation, played and checked: 
 `m_log`, cf2500, cf2510), the winch shot down for the bridge (`m_winch`, 8060), over it (`m_bridge`, ev3230, ev3240, cf2410, 336),
 `m_deeper` (ev3250, cf2450, 337), the door and the fight in cf9021 (`m_door`, ev3260 to ev3311, cf1870, 346, "Back to the
 Foundation"; `one_hit` for Tiamat only: lost three times in three by a front line of Shion 21, Jr. 20 and chaos 22, where the play
-plan has 25 and no less than 22), the shuttle back
+plan has 25 and no less than 22; with `one_hit` won one in three, 2026-12-25, so open: training up to the play plan's levels before it, or
+the play plan's spending), the shuttle back
 (`m_shuttle`, cf2160), Allen in the hotel's street (`m_allen`, ev3320, ev3350, cf1712, 360, "The Gnosis attack"), the lift, train
 and shuttle back over into the street under attack (`m_attack`, cf2170). Then 360's residents (flag 7092 counts them to 13), without
 `one_hit` (points spent, fastest battle speed; its Gnosis come back when a room is entered again, as far as one probe shows): cf2190's
@@ -619,6 +620,26 @@ ends are left sideways (to the right), not at its foot; the walkway (P1) is reac
 a walk_to that probes the stick on a ladder's strip takes hold of the ladder (`Ready_Ladder`), so those walks use one stick map
 learned away from it; cf2240's fixed camera turns the walker's steering into circles, so that room goes by the stick; the fires
 there (`Atari2`) close the short way north and the loop is walked round. No fault of the game on the way.
+
+The menu that did not open at a leg's end (`m_talk`, `m_square`, once each, 2026-12-25): the field takes START and TRIANGLE only while
+no disc read is going on (`xglCdSync`, as in the original's `GameModeCfMain`, which does not even keep the press), and the shuttle's
+ride plays a scene's sound stream (about 10 s of sound) whose disc stream stays open until the sound driver has played it. At 60 fps
+(6 runs in 6) and at 240 fps (9 in 9) it closes at the same frame, 60 frames before she is free. Unthrottled with two more games
+running it sometimes stops (1 run in 4 to 12): the stream is no longer read and stays open, and with it the menu, until the scene
+changes. Two ways were seen (`[debug] sound_log`): the second stream's first refill never comes and its IRQs stop (probably
+`iop_sound.c`: `stream_begin` runs inside `stream_read` when the DMA that keys the stream's voices on is taken in `stream_service`,
+and `stream_sync_start` empties the buffer that read is filling); or its IRQs go on but are held (6045 times) while the EE sends no
+more blocks. Deferring `stream_begin` to after the read removed the first way in 12 runs but not the second, so it is not in. A player
+would meet it, if at all, only with fast-forward at Unlimited (`game.turbo_speed`) or `fps_limit` as fast as possible. Open, for the
+sound: both ways. A kept press that is not taken now says why in the log (`[menu] … not taken in 64 frames: a disc read`),
+`route.end_leg` waits up to 10 s for the disc (`route.disc_free`), and `route_all.py` plays a failed leg again.
+
+The last pass over the whole story: `python3 port/tools/agent/route_all.py --all` plays every leg of route.py, route_hunt.py,
+route_ship.py, route_middle.py and route_end.py (once they are in; until then `.work/tools/ending/route_ending.py`), each from the
+save the leg before it left in an earlier pass (or its checks' "from"), six at a time (`-j`), each in a folder of its own under
+`.work/route_all/` with a copy of its start save; a failed leg is played once more, and the end lists the failures (step, message,
+picture), the legs that passed the second time, the disc races and the log faults. Not played: a file's start (a card save, or one
+`legs.py` made: `start`, `n2`). Open: the whole pass, on the last build; ten legs were tried.
 
 ## Never tested
 

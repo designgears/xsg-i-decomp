@@ -1775,6 +1775,19 @@ def expect_g(g, cond, what):
     expect(cond, what)
 
 
+def disc_free(g, seconds=10):
+    """Until no disc read is going on (xglCdSync, LW+0x30), which the field's menu waits for (game.c GameModeCfMain, as
+    on the PS2).  A scene's sound stream (the shuttle's ride: about 10 s of sound) follows the game's vblanks and closes
+    before she is free at 60 and at 240 fps; unthrottled with other games running it sometimes stops being read and stays
+    open (TODO.md, "The menu that did not open"), and the leg fails at the menu: counted in seconds, as the sound is."""
+    t = time.time()
+    while g.u8("LW", 0x30) and time.time() - t < seconds:
+        g.step(0, n=10)
+    if time.time() - t > 1:
+        say(f"  waited {time.time() - t:.1f} s for the disc")
+    return not g.u8("LW", 0x30)
+
+
 def end_leg(g, i, seen):
     """The leg's checks, then its save for the next one."""
     import walkall
@@ -1798,7 +1811,8 @@ def end_leg(g, i, seen):
         say("  LOG", line)
     if g.pm_screen() != 3:   # the story's save screen at a part's end takes the save itself
         expect(walkall.free(g), "the field is the player's, to save")
-        for _ in range(3):                                  # the menu: it runs the commands (a press just after a
+        disc_free(g)
+        for _ in range(3):                                 # the menu: it runs the commands (a press just after a
             g.press("TRIANGLE", 3, 20)                      # screen closed can go unseen)
             if g.until(lambda g: g.pm_screen() == 1, limit=120):
                 break
