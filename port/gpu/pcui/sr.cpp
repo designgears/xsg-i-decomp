@@ -6,6 +6,7 @@
 #include <cstring>
 #include <immintrin.h>
 #include <mutex>
+#include <thread>
 
 namespace pcui {
 namespace {
@@ -129,11 +130,19 @@ std::vector<float> Run(const std::vector<float>& rgb, int w, int h) {
                 std::memcpy(&in[(size_t(y + 1) * pw + px + 1) * c.in], &x[(size_t(y) * w + px) * ch], size_t(c.in) * 4);
         x.assign(size_t(w) * h * c.stride, 0.0f);
         ch = c.stride;
-        for (int y = 0; y < h; ++y) {
-            const float* rows[3];
-            for (int k = 0; k < 3; ++k) rows[k] = &in[size_t(y + k) * pw * c.in];
-            (avx ? RowAvx : RowSse)(c, rows, w, &x[size_t(y) * w * ch]);
-        }
+        auto part = [&](int y0, int y1) {
+            for (int y = y0; y < y1; ++y) {
+                const float* rows[3];
+                for (int k = 0; k < 3; ++k) rows[k] = &in[size_t(y + k) * pw * c.in];
+                (avx ? RowAvx : RowSse)(c, rows, w, &x[size_t(y) * w * ch]);
+            }
+        };
+        // a whole screen's picture (the title's, 8 s on one core) on up to four: the rows of a layer do not depend on each other
+        const int jobs = size_t(w) * h < 65536 ? 1 : int(std::clamp(std::thread::hardware_concurrency(), 1u, 4u));
+        std::vector<std::thread> more;
+        for (int j = 1; j < jobs; ++j) more.emplace_back(part, h * j / jobs, h * (j + 1) / jobs);
+        part(0, h / jobs);
+        for (std::thread& t : more) t.join();
     }
     // 48 values a pixel: 3 colours x 4 x 4 (pixel shuffle), added to the source pixel
     std::vector<float> o(size_t(w) * h * 16 * 3);
