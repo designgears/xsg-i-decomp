@@ -109,20 +109,21 @@ double Automatic(int64_t period) {
 struct Times { Vulkan::QueryPoolHandle t[3]; double size; };
 std::deque<Times> g_times;
 Times g_now;
-struct { double all = 0, last = 0; uint32_t n = 0; } g_log;
+struct { double all = 0, last = 0, most = 0; uint32_t n = 0; } g_log;
 void Poll() {
     const double ms = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
     while (!g_times.empty() && g_times.front().t[2]->is_signalled()) {
         const Times& t = g_times.front();
         const double all = double(t.t[2]->get_timestamp_ticks() - t.t[0]->get_timestamp_ticks()) * ms;
         if (g_auto.at >= 0 && t.size == kSizes[g_auto.at]) g_auto.ms += all, g_auto.n++;
-        g_log.all += all, g_log.n++;
+        g_log.all += all, g_log.most = std::max(g_log.most, all), g_log.n++;
         if (t.t[1]) g_log.last += double(t.t[2]->get_timestamp_ticks() - t.t[1]->get_timestamp_ticks()) * ms;
         g_times.pop_front();
     }
     static const bool prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
     if (!prof || g_log.n < 60) return;
-    std::fprintf(stderr, "[prof] engine: %.2f ms on the card a picture, %.2f of them from the scene's end on (%u pictures)\n", g_log.all / g_log.n, g_log.last / g_log.n, g_log.n);
+    std::fprintf(stderr, "[prof] engine: %.2f ms on the card a picture (the longest %.2f), %.2f of them from the scene's end on (%u pictures, %.2f of the window)\n",
+                 g_log.all / g_log.n, g_log.most, g_log.last / g_log.n, g_log.n, g_set.exact ? 0.0 : g_set.automatic && g_auto.at >= 0 ? kSizes[g_auto.at] : g_set.percent / 100);
     g_log = {};
 }
 
