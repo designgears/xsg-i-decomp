@@ -84,6 +84,15 @@
 {119, -10.88, 13, 0, 0, 5.5, 0, 15.8, 8.7, 8.8, -11, 7.36, -34.3, 0, 0, 3, 0, 1, 0},
 {119, -10.88, 13, 0, 0, 5.5, 0, 15.8, 8.7, 8.8, -11, 7.36, -50.05, 0, 0, 3, 0, 1, 0},
 {119, -10.88, 13, 0, 0, 5.5, 0, 15.8, 8.7, 8.8, -11, 7.36, -60, 0, 0, 3, 0, 1, 0},
+// cf1751 (804), the deck's corridors: only the part on the right has a ceiling, at 8 m where all the walls end.  A piece of it
+// over all the rest
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, -22, 0, -19, 0, 0, 8, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, -22, 0, -11, 0, 0, 8, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, -22, 0, -3, 0, 0, 8, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, -0.5, 0, 5, 0, -5, -1, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, 11.5, 0, 16, 0, -7, -1, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, 11.5, 0, 24, 0, -7, 2, 0, 1, 0},
+{804, 2, 5, 0, 0, 5, 0, 8, 7.9, 8.1, 11.5, 0, 32, 0, 0, 1, 0, 1, 0},
 // cf1800 the Durandal's dock.  The dark wall below the deck (a plain part, the strip with the lamps, the plain part twice)
 // and the grey one beside the round pad (and its top edge once more) make the far side, both ends, and the near side beyond
 // the hall and the pad
