@@ -159,6 +159,14 @@ drawn between the last two steps for a second, one step later. A figure whose fo
 moment (`hud.cpp` Then, from the last two steps that say: the target cursor, the A.G.W.S. sight, the damage numbers, which the game puts a step late; the
 minimap's arrow and its view, and with them the goal's ring). Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
 
+Between two steps go: the parts' places, bones and constants (colour, the texture's scroll, lights, fog), the prims of the same state and as many
+vertices in both (place in the world, colours, the blend's fixed alpha), and a part's blend whose fixed alpha alone differs (`Fades`: effects fade
+in and out by it one value a step, 63, 127, 191, 255; Medica's figures and pieces, 2026-12-26). They stay at the steps' 30 a second: what is new in
+a step or gone from it (a particle that appears), and a prim whose number of vertices changed, since one draw holds all the sprites of one state
+and grows and shrinks with them (Medica's light columns and its mist on the ground: 2.5 % of the picture moves only with a new step, the rest
+is even). While the game is held behind a menu (its pad is not read: every step looks like a new start) the newest step is shown alone; the menu
+itself is laid out at most 125 times a second (`kUiPeriod`, `xsg_gpu.cpp`), on a 144 screen a picture every 7 or 14 ms.
+
 A test can see such a moment: the test link's shot `s PATH|t` (`wingame.py` `shot(path, at=(0, 0.25, ...))`) draws the picture, the HUD and the
 minimap at t between the game's last two steps (past 1: on to what is next), as a screen faster than the game shows them then; without `|t` a shot
 is the newest step's, as headless runs always lay the HUD out.
@@ -543,5 +551,5 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 
 ## Tests
 
-`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
+`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks, `engine_seq = FROM,TO` writes every picture the frame rate shows while its newer step is in FROM..TO, at half size, and logs its two steps and moment (the pictures between the steps in a row, as a fast screen gets them; the first stalls the frame rate for about 27 ms), `engine_mid` makes every step from its neighbours and logs the
 error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

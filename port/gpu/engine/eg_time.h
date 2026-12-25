@@ -87,6 +87,7 @@ private:
     /* Where a figure stands: its shadow goes with it as a whole */
     struct Figure { uint32_t slot, part; xsgmid::Mat b, now, moved; xsgmid::Motion way, onward, off; float ms; bool on, offs; };
     struct Tint { uint32_t prim, older; };          /* prims that fade: in b, in a */
+    struct Fade { uint32_t part, older; };          /* parts that fade by the blend's fixed alpha (effects): in b, in a */
     struct Track {
         int32_t old = -1;           /* in a->f.parts */
         int cam = -1;               /* -1: none that could be taken apart: it stays as it is */
@@ -119,6 +120,7 @@ private:
     std::vector<Loose> loose_;
     std::vector<Corner> corners_;
     std::vector<Tint> tints_;
+    std::vector<Fade> fades_;
     std::vector<Figure> figures_;
     const EgCamera *cam_a_ = nullptr, *cam_b_ = nullptr;    /* the main one's */
     std::vector<Item> items_[3];    /* without what only the older one has, with the scenery of it, with all */

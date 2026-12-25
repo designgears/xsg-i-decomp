@@ -78,6 +78,7 @@ std::map<uint32_t, Set> g_sets;
 EgCamera g_cams[64];
 Vulkan::ImageHandle g_picture, g_white;
 std::set<uint32_t> g_shots;
+uint32_t g_seq[2];                      /* [debug] engine_seq */
 enum { kOthers, kBatch, kProgram } g_kicks;     // whose the next PATH1 packets are: nobody's part, one batch of a part, a program's of a part
 bool g_drawn;                                   // that part is drawn from its model
 std::string g_dir = ".";
@@ -808,6 +809,23 @@ void Shot(uint32_t frame, const Vulkan::Image& img, const char* what, uint32_t b
         std::fclose(f);
     }
 }
+/* [debug] engine_seq = FROM,TO: each picture Show gives while its newer step is in FROM..TO, at half size (seq_N), and in the log its two
+   steps and the moment between them: the pictures between the steps in a row, as the screen gets them */
+void Sequence(const Vulkan::Image& img, const Moment& m, bool again) {
+    static uint32_t n;
+    Log("seq %u: steps %u and %u at %.3f%s", n, m.older, m.newer, m.t, again ? ", the same picture again" : "");
+    if (again) return;
+    const uint32_t w = img.get_width(), h = img.get_height();
+    Vulkan::ImageHandle half = picture::Take(w / 2, h / 2, VK_FORMAT_R8G8B8A8_UNORM);
+    auto cmd = g_dev->request_command_buffer();
+    const auto all = [&] { cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); };
+    all();
+    cmd->blit_image(*half, img, {0, 0, 0}, {int32_t(w / 2), int32_t(h / 2), 1}, {0, 0, 0}, {int32_t(w), int32_t(h), 1}, 0, 0, 0, 0, 1, VK_FILTER_LINEAR);
+    all();
+    g_dev->submit(cmd);
+    Shot(n++, *half, "seq", 4);
+    picture::Give(std::move(half));
+}
 
 }  // namespace
 
@@ -936,6 +954,8 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
             if (end == s) break;
             g_shots.insert(uint32_t(v));
         }
+    if (const char* s = xsgcfg::CStr("debug.engine_seq"); s && std::strchr(s, ','))
+        g_seq[0] = uint32_t(std::strtoul(s, nullptr, 0)), g_seq[1] = uint32_t(std::strtoul(std::strchr(s, ',') + 1, nullptr, 0));
 }
 
 bool On() { return g_on; }
@@ -1162,7 +1182,8 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     static unsigned version;
     const int64_t period = last && ns > last && ns - last < 100000000 ? ns - last : 0;
     last = ns;
-    if (!g_show || g_show_newer != m.newer || g_show_sign != m.sign || version != picture::Version()) {
+    const bool again = g_show && g_show_newer == m.newer && g_show_sign == m.sign && version == picture::Version();
+    if (!again) {
         version = picture::Version();
         g_show = Render(*m.frame, std::min<int64_t>(period, 16000000), m.was, m.was_joints);     // (the step's own is drawn beside these)
         g_shown = xsgrate::Ns();
@@ -1172,6 +1193,7 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
         if (g_show && m.newer != shot && g_shots.count(m.newer) && xsgcfg::CStr("debug.engine_sides"))
             if (const Sides* const q = LastSides()) shot = m.newer, Shot(m.newer, *g_show, "shown", 4), Shot(m.newer, *q->motion, "shown-motion", 4);
     }
+    if (g_seq[1] && g_show && m.newer >= g_seq[0] && m.newer <= g_seq[1]) Sequence(*g_show, m, again);
     return g_show;
 }
 void Steered(int64_t ns) {

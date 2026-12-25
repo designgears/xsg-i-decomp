@@ -302,10 +302,16 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Longest pictures, waits, doing nothing on other cards (`ENGINE.md`, Measured, 2026-12-25): not run were the same Ether cast twice (the second
   cast was another one: KOS-MOS has no Medica), a fight won (the route's at cf0820 is lost), a fight on the RTX 5090 without the sampler, a film's
   second visit. On Windows (t3box1, 2026-12-25, `tour-fightback`, `tour-away-quit`) the CD thread's files in one turn (into a fight and back),
-  the window in the background and back, and the pause screen's Quit to desktop were seen working, with no times (a busy machine). On the Raphael a fight
-  holds 30 on the first start's settings (`ENGINE.md`, A weak card); not run: the same with a window (headless only), on Windows or the Deck, with
-  `frame_rate` 60 there (`auto` keeps 8 ms then), and the Standard look's other rooms with the 11 ms. At `resolution = exact`, `native_scale = 2` and 60 a
-  second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
+  the window in the background and back, and the pause screen's Quit to desktop were seen working, with no times (a busy machine). On the Raphael a
+  fight holds 30 on the first start's settings (`ENGINE.md`, A weak card), and 60 with `frame_rate` 60 (a picture every 16.67 ms, 11 of 6848 uneven,
+  2026-12-26); not run: the same with a window (headless only), on Windows or the Deck, and the Standard look's other rooms with the 11 ms. At `resolution = exact`, `native_scale = 2` and 60
+  a second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
+- Between the steps at 144 (`ENGINE.md`, Time; RTX 5090, the Ultra look, 2026-12-26, `.work/tools/scene/scene5/`): a prim whose number of vertices
+  changes from step to step (the sprites of one state in one draw: Medica's light columns, its mist on the ground) is drawn at the steps only, 2.5 %
+  of the picture; pairing their vertices needs the particles in the same order in both steps, not shown. Those light columns end in straight edges
+  (`.work/shots/scene/scene5/fight3_ring.png`), not compared with the GS. The menus are laid out at most 125 times a second (`kUiPeriod`), under a
+  144 screen's 6.94 ms. In the walk with the camera turned, 16 and 13 of 565 and 806 pictures came 30 to 57 ms late with two games running, cause
+  not found. Not seen: lift doors, the A.G.W.S., a window's tearing (headless).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad

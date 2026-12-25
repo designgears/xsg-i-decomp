@@ -100,6 +100,16 @@ void CamerasOf(const Step& s, std::vector<const EgCamera*>& cams, std::vector<in
     }
 }
 
+/* A part's blend that differs between two steps in its fixed alpha alone (ALPHA_1, ALPHA_2: FIX at bit 32): an effect that fades in or out
+   by one value a step, which goes over as the prims' tints do */
+constexpr uint32_t kAlpha1 = 0x42, kAlpha2 = 0x43;
+constexpr uint64_t kFix = 0xffull << 32;
+bool Fades(const Regs& a, const Regs& b) {
+    for (const uint32_t r : {kAlpha1, kAlpha2})
+        if (a.r[r] != b.r[r] && !((a.r[r] ^ b.r[r]) & ~kFix)) return true;
+    return false;
+}
+
 /* The constants between two steps that are no matrices (VU1_PROGRAMS.md, section 2) */
 void Constants(const EgPart& a, const EgPart& b, double t, EgPart& o) {
     auto mix = [&](uint32_t qw, int from, int to) {
@@ -214,6 +224,7 @@ void Way::Match(const std::vector<int>& of_a, const std::vector<int>& of_b) {
         else if ((best > 0.7 * far_ && best > 3 * moved + 1) || (best > 0.8 && best > 4 * std::max(before, 0.05) && best > 3 * moved)) continue;
         it->second[at] = ~0u;
         k.old = int32_t(o);
+        if (Fades(pa[o].regs, pb[i].regs)) fades_.push_back({i, o});
         b->went[i] = float(best);
         k.way = Motion(wa[o], w);
         if (p.status & 1) k.place = Motion(xsgmid::From(pa[o].p.place), xsgmid::From(p.place));
@@ -604,9 +615,14 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 3; ++c) p[4 * r + c] = float(m.m[r][c]);
     }
+    auto mix = [t](uint64_t from, uint64_t to, uint32_t at) { return uint64_t(std::lround(Bits(from, at, 8) + (double(Bits(to, at, 8)) - Bits(from, at, 8)) * t)) << at; };
+    for (const Fade& k : fades_)
+        for (const uint32_t r : {kAlpha1, kAlpha2}) {
+            const uint64_t x = a->f.parts[k.older].regs.r[r], y = b->f.parts[k.part].regs.r[r];
+            if (!((x ^ y) & ~kFix)) now_.parts[k.part].regs.r[r] = (y & ~kFix) | mix(x, y, 32);
+        }
     for (const Tint& k : tints_) {
         const Prim &x = a->f.prims[k.older], &y = b->f.prims[k.prim];
-        auto mix = [t](uint64_t from, uint64_t to, uint32_t at) { return uint64_t(std::lround(Bits(from, at, 8) + (double(Bits(to, at, 8)) - Bits(from, at, 8)) * t)) << at; };
         now_.prims[k.prim].s.alpha = (y.s.alpha & ~(0xffull << 32)) | mix(x.s.alpha, y.s.alpha, 32);
         for (uint32_t i = 0; i < y.n; ++i) {
             const uint32_t from = a->f.prim_vertices[x.first + i].rgba, to = b->f.prim_vertices[y.first + i].rgba;
