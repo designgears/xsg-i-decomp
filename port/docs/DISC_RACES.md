@@ -46,10 +46,27 @@ what still uses the memory it lands in, and one `[race]` line is logged for each
   These two count for queued reads only. A blocking read stops the game, which drew the old contents just before it and
   draws what it read just after it by design: a room's files over the last room's, the same object in a new room on the
   same map (whose bytes the game had changed after the first load).
-* **the read queue full**: a 32nd file waiting empties the CD thread's ring of 32, and all the files waiting are lost.
+* **the read queue full**: see below; the line says where a PS2 would have lost the files.
 
 With `2`, a queued read also lands only after the time a PS2's drive would take (8 vblanks and 4 MB/s, one file at a
 time); blocking reads stay immediate. What changes between `1` and `2` is suspect.
+
+The test driver (`port/tools/agent/wingame.py`) starts every run with `1` unless the run sets it: each `[race]` line is
+written to the run's stderr when it comes and again at the end, where the first is repeated with the run's folder. Unlike
+the PS2 graphics chip's fallback it does not end the run: a line can be a PS2-pace effect (below) or a fault worth a look,
+and the run's own checks should still finish. Its cost in a fight, measured with a timer around both calls: about 1000
+`xsg_race_drawn` calls per vblank, 25 to 33 ms of one core per 10 s (0.3 %, half of it the timer itself), the landings a
+few milliseconds a run; 80 KB of tables. Off, it is a load and a branch per mesh, texture set and DMA packet.
+
+## The read queue
+
+The CD thread's ring holds 31 waiting files; on a PS2 a 32nd made it look empty and all of them were never read, and
+whoever waited for them waited forever. At a PS2's pace (`2`) the deepest it was seen is 16: an A.G.W.S. coming into
+Albedo's fight (cf9024) puts its model, textures, motions and sounds in at once; a fight's start puts 5. A mod with bigger
+units, or more of them at once, could fill it, so in the port a file past 31 waits in a list of 96 of its own
+(`xgl_cd.c cd_spill`) and goes into the ring as it drains, in order; `xglCdReadCancel` empties both. Only past 127
+waiting is a file lost, with a `[cd]` line. Tried with the ring cut to 3 for a test build: the battle_boss fight put 3 files
+in the list and read them all in order.
 
 ## What it found (2026-12-26)
 
@@ -64,9 +81,20 @@ With the fixes, nothing was logged in: the battle_win fight, ev1030 and the fiel
 battle_boss test fight with the auto battle; Albedo's fight at fastest in both modes (49 and 38 attacks); the Simeon test
 fight (cf9022) with Shion and chaos boarding their A.G.W.S. and using its weapons; the camp menu opened just after a room
 change (the `menu` room); two room changes in a row (the field test room, then cf0210); the A.G.W.S. Battle. Between `1`
-and `2` only the timing changed (ev1030 came 40 vblanks later). The drawing checks have only ever hit blocking reads, which
-is why they no longer count those.
+and `2` only the timing changed there (ev1030 came 40 vblanks later). Before they counted queued reads only, the drawing
+checks hit only blocking reads.
 
-Not checked: a transformation (`specHensinProc`), leaving an A.G.W.S. again, the story's A.G.W.S. fight in cf1030 (the
-room was reached from `hunt_agws` but its fight did not start in a run's time), motions still played (the game reads them
-itself, nothing marks them), and Windows.
+Leaving an A.G.W.S. again (Shion and chaos, Simeon test fight, both modes): nothing. A transformation: no fight in the
+saves at hand has one (techs 0x254 and 0x257, only MOMO's, films `momo_a`/`momo_b`), so a test build sent MOMO's turn in
+the Simeon test fight through `specHensinProc`: out, the film (its decoder works in the map's memory, which is why the
+map is read again after it; the film ended at once in these runs), the map read with the map and units hidden, the wait
+for it, back. Nothing in either mode; at a PS2's pace it waited about 40 frames for the map, as it should.
+
+At a PS2's pace (`2`) only, a fight's map (`map040.bin`, `map051.bin`, `map007.bin`) lands over the room's map while the
+room's textures are still drawn, for 2 vblanks: in the battle_boss and Simeon test fights and in Albedo's fight at normal
+speed (not at fastest). With `1` it never came up, so the port as played does not show it; a PS2 would
+draw the last 2 frames of the change to the fight from a half-read map, under the change's own effect. Not looked at on a
+picture.
+
+Not checked: the story's A.G.W.S. fight in cf1030 (the room was reached from `hunt_agws` but its fight did not start in a
+run's time), motions still played (the game reads them itself, nothing marks them), and Windows.

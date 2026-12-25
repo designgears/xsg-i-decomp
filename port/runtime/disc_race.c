@@ -9,7 +9,7 @@
  *   - a live script task whose program counter lies in it (src/main/sc_get.c),
  *   - for a queued read, meshes, texture sets and DMA data drawn from it in the last RACE_DRAWN vblanks (eg_game.cpp,
  *     gs_bridge.cpp), and the same object drawn from it again after the read changed it ("drawn again"),
- *   - a 32nd file queued, which empties the CD thread's ring (xgl_cd.c).
+ *   - a 32nd file queued, which emptied the CD thread's ring on a PS2 (xgl_cd.c keeps it waiting).
  * With 2, each queued read (the CD thread's, mode 1) also lands only after the time a PS2's drive would take, a seek
  * and 4 MB/s, one file at a time: what differs between 1 and 2 is suspect.  Off (0), nothing of this runs.
  */

@@ -142,6 +142,33 @@ static int extract(void *destination, void *source, int byte_count)
     }
 }
 
+#ifdef PORT_HOST
+/*
+ * The ring holds 31 waiting files: a 32nd made tail == cursor, which empties
+ * it, and the 31 were never read (port/docs/DISC_RACES.md). Files past 31 wait
+ * here instead and move into the ring as it drains, in the order they came.
+ * EE threads are coroutines on one host thread (runtime/kernel.c): no lock.
+ */
+enum { CD_SPILL = 96 };
+static CdRequestPartial cd_spill[CD_SPILL];
+static int cd_spill_first, cd_spill_count;
+
+static int ring_full(void)
+{
+    return ((CD_READ_CONTROL->queue_tail + 1) & 0x1f) == CD_READ_CONTROL->queue_cursor;
+}
+
+static void spill_in(void)
+{
+    while (cd_spill_count > 0 && !ring_full()) {
+        CD_READ_CONTROL->requests[CD_READ_CONTROL->queue_tail] = cd_spill[cd_spill_first];
+        CD_READ_CONTROL->queue_tail = (CD_READ_CONTROL->queue_tail + 1) & 0x1f;
+        cd_spill_first = (cd_spill_first + 1) % CD_SPILL;
+        cd_spill_count--;
+    }
+}
+#endif
+
 static int queue_next(void)
 {
     CdRequestPartial *request;
@@ -156,6 +183,9 @@ static int queue_next(void)
                           request->completion_callback, request->offset,
                           request->length);
         CD_READ_CONTROL->queue_cursor = (CD_READ_CONTROL->queue_cursor + 1) & 0x1f;
+#ifdef PORT_HOST
+        spill_in();
+#endif
         return 0;
     }
     return 1;
@@ -895,6 +925,22 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
     if (asynchronous != 0) {
         if (CD_READ_CONTROL->dispatch_state != 0) {
             if (CD_READ_CONTROL->dispatch_state != 3) {
+#ifdef PORT_HOST
+                if (cd_spill_count > 0 || ring_full()) {
+                    extern int xsg_race_on;
+                    extern void xsg_logf(const char *fmt, ...);
+                    if (cd_spill_count == CD_SPILL) {
+                        xsg_logf("[cd] %s: %d files already wait to be read, this one is lost\n",
+                                 name, 31 + CD_SPILL);
+                        return 0;
+                    }
+                    /* a [race] line: a PS2 would have lost the 31 waiting here */
+                    if (xsg_race_on && cd_spill_count == 0)
+                        xsg_logf("[race] %s: the read queue is full; on a PS2 the 31 files waiting would be lost, here it waits\n",
+                                 name);
+                    request = &cd_spill[(cd_spill_first + cd_spill_count++) % CD_SPILL];
+                } else
+#endif
                 request = &CD_READ_CONTROL->requests[CD_READ_CONTROL->queue_tail];
                 source = name;
                 destination = request->name;
@@ -904,16 +950,11 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
                 request->offset = offset;
                 request->length = length;
                 request->completion_callback = notify;
-                CD_READ_CONTROL->queue_tail = (CD_READ_CONTROL->queue_tail + 1) & 0x1f;
 #ifdef PORT_HOST
-                {
-                    /* runtime/disc_race.c: a 32nd file waiting empties the ring, all of them lost */
-                    extern int xsg_race_on;
-                    extern void xsg_logf(const char *fmt, ...);
-                    if (xsg_race_on && CD_READ_CONTROL->queue_tail == CD_READ_CONTROL->queue_cursor)
-                        xsg_logf("[race] %s: the read queue is full, the 32 files waiting are lost\n", name);
-                }
+                if (request < CD_READ_CONTROL->requests || request >= CD_READ_CONTROL->requests + 32)
+                    return 0;           /* in cd_spill: the ring's tail stays */
 #endif
+                CD_READ_CONTROL->queue_tail = (CD_READ_CONTROL->queue_tail + 1) & 0x1f;
                 return 0;
             }
         }
@@ -1036,6 +1077,9 @@ void xglCdReadCancel(void)
     int *fd;
 
     CD_READ_CONTROL->queue_tail = CD_READ_CONTROL->queue_cursor;
+#ifdef PORT_HOST
+    cd_spill_count = 0;
+#endif
     if (CD_READ_CONTROL->dispatch_state == 1) {
         if (CD_READ_CONTROL->read_poll_mode != 0) {
             if (CD_READ_CONTROL->read_poll_mode >= 0) {
