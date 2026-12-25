@@ -352,7 +352,8 @@ static uint32_t st_bufmax = 16;
  *
  * Where it is looked for: [game] uncensored_dir when set; else the "uncensored" folder
  * at the root of the install (Windows zip: next to xsg.exe; AppImage: its root, two up
- * from the loader in usr/bin that /proc/self/exe names); else <game_dir>/uncensored. */
+ * from the loader in usr/bin that /proc/self/exe names), or next to the Mac app or the AppImage file;
+ * else <game_dir>/uncensored. */
 static int st_ovr_fd = -1, st_ovr_pending = -1;
 static uint32_t st_ovr_base;
 
@@ -419,12 +420,16 @@ static int uncensored_file(const char *want, char *file, size_t flen, char *trie
     char ed[1024];
     exe_dir(ed, sizeof ed);
     const char *gd = xsg_cfg("game.game_dir");
-    char cand[3][1100];
+    char cand[4][1100];
     int nc = 0;
     if (ed[0]) {
         snprintf(cand[nc++], sizeof cand[0], "%s/uncensored", ed);         /* zip root */
         snprintf(cand[nc++], sizeof cand[0], "%s/../../uncensored", ed);   /* AppImage root */
     }
+    char pd[1024];
+    package_dir(pd, sizeof pd);   /* beside a Mac app (nothing may be added inside it: its signature) or the AppImage */
+    if (pd[0] && strcmp(pd, ed))
+        snprintf(cand[nc++], sizeof cand[0], "%s/uncensored", pd);
     if (!(gd && *gd))
         gd = XSG_DEFAULT_GAME_DIR;   /* "" in a packaged build (XSG_PACKAGED) */
     if (*gd)

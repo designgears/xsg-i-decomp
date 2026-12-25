@@ -54,8 +54,9 @@ punctuation as Japanese glyphs.
   the folder is packed empty. The game-data refusal skips exactly that one path.
 * The game looks for it (`disc.c xsg_cd_stream_override`) in `[game] uncensored_dir` when
   set, else in `<dir of the executable>/uncensored` (zip), `<dir of the executable>/../../uncensored`
-  (AppImage: `/proc/self/exe` is the loader in `usr/bin`), then `<game_dir>/uncensored` (dev
-  builds). Turning the toggle on with no file found logs where it looked and plays the disc's.
+  (AppImage: `/proc/self/exe` is the loader in `usr/bin`), `uncensored` beside the Mac app or the AppImage file
+  (the Mac app is not packed with it: a file added inside the app would break its signature), then
+  `<game_dir>/uncensored` (dev builds). Turning the toggle on with no file found logs where it looked and plays the disc's.
 * A package with the file in it contains game data from another release of the game: keep it
   to yourself like the rest of the package.
 
