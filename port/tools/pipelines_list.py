@@ -6,7 +6,7 @@ the new ones after it.  A program without a name (eg::warm::Name; paraLLEl-GS's 
 shaders, which hold only while they stay as they are (port/tools/pipelines_check.py, run by the build, says when they no
 longer do): ours are named.  The pipelines' hashes (h=) the runs write are left out: they change with every change of a
 shader, while a named entry stays good.  A run on a card without some optional feature (eg_warm.cpp Kind; on any card with
-[debug] card_basic = 1) marks its lines with the features it lacks (k=, bits), and the program makes those ahead only on a
+[debug] card_basic = 1, or blend for only blending set while drawing) marks its lines with the features it lacks (k=, bits), and the program makes those ahead only on a
 card that lacks them too; a pipeline met on cards of several kinds keeps the features all of them lack (none: for every
 card).  Only render states are in the list, nothing of the game's."""
 import os, sys
