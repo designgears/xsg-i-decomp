@@ -441,18 +441,18 @@ void Capture(bool on) {
 /* The OS pointer: shown while the mouse is in use; the hand over anything clickable in the game (last frame's report). */
 void Cursor(bool native_ui) {
     static int shown = -1, shape = -1;
-    static unsigned made = ~0u;
+    static float made = -1;
     static SDL_Cursor *arrow, *hand;
     if (!g_win) return;
-    if (made != xsgcfg::Version()) {   // [mouse] pointer_size: the system's, or ours drawn larger
-        made = xsgcfg::Version(), shape = -1;
-        const float k = pcui::PointerScale() * SDL_GetWindowDisplayScale(g_win);
+    if (const float k = pcui::PointerScale() * SDL_GetWindowDisplayScale(g_win); k != made) {   // [mouse] pointer_size: the system's, or ours drawn larger
+        made = k, shape = -1;
         SDL_Cursor* const was[] = {arrow, hand};
         for (const bool h : {false, true}) {
             SDL_Cursor*& c = h ? hand : arrow;
             c = nullptr;
             if (k > 0) {
                 pcui::PointerArt a = pcui::DrawPointer(h, k);
+                if (!h) Log("pointer drawn at %.1fx: %dx%d", k, a.w, a.h);
                 if (SDL_Surface* s = SDL_CreateSurfaceFrom(a.w, a.h, SDL_PIXELFORMAT_ARGB8888, a.argb.data(), a.w * 4)) {
                     c = SDL_CreateColorCursor(s, a.hot_x, a.hot_y);
                     SDL_DestroySurface(s);
