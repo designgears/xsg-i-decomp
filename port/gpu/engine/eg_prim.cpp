@@ -1006,21 +1006,27 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
 }
 
 /* The buffers a picture goes on from: read, or drawn over, before all of them was drawn anew */
-void NeedsBefore(const Frame& f, std::vector<int32_t>& need) {
+void NeedsBefore(const Frame& f, std::vector<int32_t>& need, std::vector<int32_t>* leans, std::vector<int32_t>* wrote) {
     std::vector<int32_t> done;
     float flat = -1;                            // the screens' depth is this everywhere; -1: nobody knows
     auto has = [](const std::vector<int32_t>& v, int32_t b) { return std::find(v.begin(), v.end(), b) != v.end(); };
-    auto read = [&](int32_t b) { if (b >= 0 && !has(done, b) && !has(need, b)) need.push_back(b); };
+    auto read = [&](int32_t b, bool over) {
+        if (b < 0 || has(done, b)) return;
+        if (!has(need, b)) need.push_back(b);
+        if (leans && !(over && Screen(g_buffers[size_t(b)])) && !has(*leans, b)) leans->push_back(b);
+    };
     for (const Item& i : f.items) {
         if (i.kind == Item::kPart) {
             flat = -1;
-            read(f.parts[i.index].source[0]), read(f.parts[i.index].source[1]), read(BufferOf(f.parts[i.index].regs.Of(0).frame));
+            const int32_t into = BufferOf(f.parts[i.index].regs.Of(0).frame);
+            read(f.parts[i.index].source[0], false), read(f.parts[i.index].source[1], false), read(into, true);
+            if (wrote && !has(*wrote, into)) wrote->push_back(into);
             continue;
         }
         const Prim& p = f.prims[i.index];
-        read(p.source);
+        read(p.source, false);
         if (p.copy) {
-            if (p.rect[2] || p.rect[3] || p.rect[4] < 512 || p.rect[5] < 448) read(p.target);
+            if (p.rect[2] || p.rect[3] || p.rect[4] < 512 || p.rect[5] < 448) read(p.target, true);
             done.push_back(p.target);
             continue;
         }
@@ -1033,9 +1039,23 @@ void NeedsBefore(const Frame& f, std::vector<int32_t>& need) {
         const bool everywhere = p.full && w.n == 1 && !w.p[0].side && (ztst == 1 || (flat >= 0 && (ztst == 3 ? at > flat : ztst == 2 && at >= flat)));
         if (z && Screen(g_buffers[size_t(p.target)])) flat = everywhere ? at : -1;
         if (!mask) continue;                    // (depth only)
-        if (!(everywhere && w.p[0].mask == 15 && w.p[0].sf == O && w.p[0].df == Z)) read(p.target);
+        if (!(everywhere && w.p[0].mask == 15 && w.p[0].sf == O && w.p[0].df == Z)) read(p.target, true);
         done.push_back(p.target);
     }
+    if (wrote)
+        for (const int32_t b : done)
+            if (!has(*wrote, b)) wrote->push_back(b);
+}
+void KeepBefore(Vulkan::CommandBuffer& cmd, const Frame& f, const std::vector<int32_t>& need) {
+    Before& was = *f.before;
+    for (const int32_t i : need) {
+        const Buffer& b = g_buffers[size_t(i)];
+        if (b.fresh || !b.img) continue;
+        was.kept.emplace_back(i, Vulkan::ImageHandle{});
+        Sized(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
+        cmd.copy_image(*was.kept.back().second, *b.img);
+    }
+    was.drawn = true;
 }
 
 void BeginBuffers(Stage& st, const Frame& f) {
@@ -1045,15 +1065,8 @@ void BeginBuffers(Stage& st, const Frame& f) {
     };
     if (!was.drawn) {
         std::vector<int32_t> need;
-        NeedsBefore(f, need);
-        for (const int32_t i : need) {
-            Buffer& b = g_buffers[size_t(i)];
-            if (b.fresh || !b.img) continue;
-            was.kept.emplace_back(i, Vulkan::ImageHandle{});
-            Sized(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
-            copy(*was.kept.back().second, *b.img);
-        }
-        was.drawn = true;
+        NeedsBefore(f, need, nullptr, nullptr);
+        KeepBefore(*st.cmd, f, need);
     } else {
         for (Buffer& b : g_buffers) std::swap(b.img, b.again), std::swap(b.fresh, b.again_fresh), b.fresh = true;
         for (const auto& [i, img] : was.kept) {         // (as large as it was; brought over when it is touched)

@@ -66,6 +66,11 @@ bool Scissor(const Stage& st, int32_t buffer, const State& s, VkRect2D* o);
 const Vulkan::Image* Shown(const Frame& f);
 /* Copies of all buffers that have something in them: a Frame with these is drawn without a trace */
 void KeepAll(Vulkan::CommandBuffer& cmd, Before& was);
+/* The buffers a picture reads, or draws over in part, before it has drawn all of them (need); if asked, leans: those of them but the
+   screens it only draws over, wrote: all it draws into */
+void NeedsBefore(const Frame& f, std::vector<int32_t>& need, std::vector<int32_t>* leans, std::vector<int32_t>* wrote);
+/* Copies of those it needs as they are now, as its first drawing takes them (BeginBuffers): drawn later, it leaves no trace */
+void KeepBefore(Vulkan::CommandBuffer& cmd, const Frame& f, const std::vector<int32_t>& need);
 /* A local->host transfer (TRXDIR 1) out of the buffer at bp, bw: the pixels of ours under x, y, w, h of the GS's are copied into `buf`, which the
    host reads once the commands are done.  false: no buffer of ours with something in it lies there */
 struct Readback {

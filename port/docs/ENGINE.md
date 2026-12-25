@@ -291,6 +291,22 @@ picture when its step goes (`eg_frames.cpp`) instead of growing from nothing eac
   but the game goes on drawing behind them, and each of its steps was drawn: 30 pictures a second nobody saw. A step under such a menu is now only
   kept (for the moments beside it, and photo mode); the newest one is drawn on the vsync the menu goes, so the first picture after it is the
   game's as it is then. A save's thumbnail taken then is of the last picture before the menu, as the backdrop is.
+  What a step carries on to the next is not lost so: those left undrawn are kept while one is still the last to draw into a buffer (two, one for
+  each screen), and drawn in their order before a step that reads what one of them drew (`NeedsBefore`: a screen copied for a wipe, a picture
+  made for a texture as a room loads), which is drawn itself then, and so are those after it that read it. A screen a step only draws over is
+  not counted: the game draws each step over its screen of two steps before, and through what it leaves open shows the picture the screen held
+  from before the menu, which in a world under a menu is the same. Each step left undrawn keeps a copy of what it goes on from
+  (`KeepBefore`), so drawn later (the moments beside it, photo mode) it leaves no trace. Closed over nine places, the twelve to twenty pictures
+  after the menu went are those of the old way, the same to a run of its own (`.work/tools/scene/slim/cover.py`, `coverdiff.py`: the
+  results of a fight, a shop, a save made, the mail, Load from the menu, which brings another room in under it and drew 2 of its 780 steps,
+  the main menu with `frame_rate = display` and its moments between the steps, photo mode opened right after it; 2026-12-26).
+- **Nothing drawn while the world stands still** (`Complete`, `Same`). In the game's pause each step draws exactly what the one two before drew
+  (the two screens take turns; its draws, their registers, constants, vertices, textures and cameras the same to the byte). Once that has held for
+  60 steps (two seconds: the same draws over what the last picture left, a fade or a trail, go on changing it for a while), a step is
+  kept and not drawn: both screens and the window have its picture. It shares the buffers its twin went on from
+  (`Frame::before`). A setting that changes the picture (`picture::Version`) has the next step drawn. What moves by itself in our own
+  drawing stands still with the game then (the mouse's outline of what it points at). With `frame_rate` above `original` the moments
+  between the steps are still drawn (`Show`).
 
 Measured on 2026-12-25 at 100 % (`renderer.resolution = 100`, one run each, the card's time a picture; `.work/tools/mac-game/lcost.py`, `maccost.py`):
 
@@ -479,7 +495,9 @@ walker stood elsewhere, 0.4 %).
 Doing nothing on the Raphael (`.work/tools/scene/slim/idle.py`, 10 s each, 1280 x 800; the card's time a second, then the CPU of game and renderer):
 the title 177 ms, 24 and 38 ms; walking 288, 52 and 47; the game's pause (START, the pause card over the game) 294, 43 and 50; the main menu 97, 10 and
 24, now 0, 6 and 11; the system screen 0, 4 and 6 (the game held, its picture kept); the window in the background 0, 0 and 2. Under the pause
-card the game's world stands still, but it draws it as when walking, and so does the engine: 30 pictures a second of much the same picture.
+card the game's world stands still, but it draws it as when walking, and so did the engine: 30 pictures a second of the same picture. Not
+drawn now (Nothing drawn while the world stands still), the game's pause takes 0 ms of the card a second against 216 and the renderer's
+CPU 28 against 43 ms, the main menu 0 against 97 with what its steps carry kept (one build, the old way by a switch since removed, 2026-12-26).
 
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.

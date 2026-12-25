@@ -94,7 +94,12 @@ uint32_t g_lacking;                     /* steps in a row with something large m
 bool g_steps, g_fresh;                  /* the stream says when a step is complete; one has been drawn since the last vblank */
 uint64_t g_done;                        /* steps drawn */
 bool g_covered;                         /* a native menu covers the picture (Vsync) */
-std::shared_ptr<Step> g_unseen;         /* the newest step it covered, not drawn */
+struct Unseen { std::shared_ptr<Step> step; std::vector<int32_t> wrote; };
+std::vector<Unseen> g_unseen;           /* steps it covered, not drawn, oldest first: those still the last to draw into a buffer (Complete) */
+std::vector<int32_t> g_covered_wrote;   /* the buffers the last step drawn under it draws into */
+std::shared_ptr<Step> g_two[2];         /* the last two steps, the older first (Same) */
+uint32_t g_still;                       /* steps in a row that draw what the one two before drew */
+unsigned g_drawn_version;               /* picture::Version() as the last step was drawn */
 Vulkan::ImageHandle g_show;
 double g_show_sign;
 uint32_t g_show_newer;
@@ -887,6 +892,40 @@ const Mesh* MeshOf(uint32_t id) {
     return it == g_meshes.end() ? nullptr : &it->second;
 }
 
+/* Two steps draw the same: the world stands still (the game's pause) */
+static bool Same(const Step& a, const Step& b) {
+    const Frame &x = a.f, &y = b.f;
+    const auto pod = [](const auto& u, const auto& v) { return u.size() == v.size() && (u.empty() || !std::memcmp(u.data(), v.data(), u.size() * sizeof u[0])); };
+    if (x.show != y.show || x.field != y.field || a.s.looks != b.s.looks || (a.s.looks && std::memcmp(&a.look, &b.look, sizeof a.look)) || x.parts.size() != y.parts.size() ||
+        x.prims.size() != y.prims.size() || !pod(x.items, y.items) || !pod(x.joints, y.joints) || !pod(x.cams, y.cams) || !pod(x.prim_vertices, y.prim_vertices))
+        return false;
+    for (size_t i = 0; i < x.parts.size(); ++i) {
+        const Part &p = x.parts[i], &q = y.parts[i];
+        if (std::memcmp(&p.p, &q.p, sizeof p.p) || p.joint_at != q.joint_at || p.source[0] != q.source[0] || p.source[1] != q.source[1] || p.made != q.made ||
+            std::memcmp(p.regs.r, q.regs.r, sizeof p.regs.r))
+            return false;
+    }
+    for (size_t i = 0; i < x.prims.size(); ++i) {
+        const Prim &p = x.prims[i], &q = y.prims[i];
+        if (std::memcmp(&p.s, &q.s, offsetof(State, prim)) || p.s.prim != q.s.prim || p.first != q.first || p.n != q.n || p.target != q.target || p.source != q.source ||
+            p.image != q.image || p.low != q.low || p.bit != q.bit || p.copy != q.copy || p.own != q.own || p.over != q.over || p.wide != q.wide || p.full != q.full ||
+            p.fill != q.fill || std::memcmp(p.rect, q.rect, sizeof p.rect))
+            return false;
+    }
+    return true;
+}
+
+/* The first n steps a native menu covered are drawn after all, in their order, which carries their buffers on */
+static void Uncover(size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        const Step& u = *g_unseen[i].step;
+        *u.f.before = {};                       // (kept for the moments beside it: taken again, as they are now)
+        if (const Vulkan::ImageHandle p = Render(u.f, 0, nullptr, nullptr)) g_picture = p, g_fresh = true;
+        g_drawn_version = picture::Version();
+    }
+    g_unseen.erase(g_unseen.begin(), g_unseen.begin() + ptrdiff_t(n));
+}
+
 /* A step is complete.  It is drawn once as it is, which carries on the buffers that last, and kept for the moments beside it. */
 static void Complete(const EgStep& s, const HudLook* look) {
     WriteBack(g_frame, g_regs);
@@ -912,15 +951,57 @@ static void Complete(const EgStep& s, const HudLook* look) {
     const uint32_t vblanks = s.frame - stepped, period = xsgrate::ReadGameClock(*g_shm).period;
     const int64_t alone = stepped && vblanks <= 6 && n->came - g_shown > 100000000 ? int64_t(vblanks) * period : 0;
     stepped = s.frame;
-    /* Under a native menu the window has the still taken as it opened (xsg_gpu.cpp TakeBackdrop): the step is kept for the moments
-       beside it and drawn when the menu goes, not 30 times a second for nobody */
-    if (g_covered && g_picture) {
-        g_unseen = n;
+    /* The world stands still (the game's pause): this step draws what the one two before drew (the two screens take turns), and the one
+       before it what its own two before drew, so both screens and the window have it already.  It is kept for the moments beside it, with
+       the buffers that one went on from (Frame::before), and not drawn 30 times a second again.  Not at once: the same draws over what
+       the last picture left (a fade, a trail) still change it for a while, until it has settled */
+    constexpr uint32_t kSettled = 60;
+    const std::shared_ptr<Step> two = g_two[0];
+    g_still = two && Same(*two, *n) ? g_still + 1 : 0;
+    g_two[0] = g_two[1], g_two[1] = n;
+    if (g_still >= kSettled && g_picture && !g_lacking && g_drawn_version == picture::Version()) {
+        n->f.before = two->f.before;
         photo::Came(n);
         g_time.Came(std::move(n), xsgrate::ReadGameClock(*g_shm));
         return;
     }
+    /* Under a native menu the window has the still taken as it opened (xsg_gpu.cpp TakeBackdrop): the step is kept for the moments
+       beside it and drawn when the menu goes, not 30 times a second for nobody.  Those left undrawn are kept while one is the last to draw
+       into a buffer (the two screens: the newest two), and drawn in their order when a step reads what one of them drew (a screen copied
+       for a wipe, a picture made for a texture as a room loads), which is drawn itself then, as are those after it that read it.  A screen
+       a step only draws over is not counted: what shows of it there is the picture the screen held, which a still room has the same. */
+    if (g_covered && g_picture) {
+        std::vector<int32_t> need, leans, wrote;
+        NeedsBefore(n->f, need, &leans, &wrote);
+        const auto has = [](const std::vector<int32_t>& v, int32_t b) { return std::find(v.begin(), v.end(), b) != v.end(); };
+        const auto read = [&](const std::vector<int32_t>& from) { return std::any_of(leans.begin(), leans.end(), [&](int32_t b) { return has(from, b); }); };
+        bool reads = read(g_covered_wrote);
+        for (const Unseen& u : g_unseen) reads |= read(u.wrote);
+        if (reads) {
+            Uncover(g_unseen.size());
+            g_covered_wrote = std::move(wrote);
+        } else {
+            auto cmd = g_dev->request_command_buffer();
+            KeepBefore(*cmd, n->f, need);
+            g_dev->submit(cmd);
+            g_covered_wrote.clear();
+            g_unseen.push_back({n, std::move(wrote)});
+            // (one whose buffers the later ones all draw into again has nothing left to give; more than two: the oldest is drawn)
+            for (size_t i = 0; i + 1 < g_unseen.size();) {
+                bool over = true;
+                for (const int32_t x : g_unseen[i].wrote)
+                    over &= std::any_of(g_unseen.begin() + ptrdiff_t(i) + 1, g_unseen.end(), [&](const Unseen& later) { return has(later.wrote, x); });
+                if (over) g_unseen.erase(g_unseen.begin() + ptrdiff_t(i));
+                else ++i;
+            }
+            if (g_unseen.size() > 2) Uncover(g_unseen.size() - 2);
+            photo::Came(n);
+            g_time.Came(std::move(n), xsgrate::ReadGameClock(*g_shm));
+            return;
+        }
+    }
     const Vulkan::ImageHandle p = Render(n->f, alone, nullptr, nullptr);
+    g_drawn_version = picture::Version();
     n->f.unnamed += g_left_out;
     /* Something large is missing: the last picture stays a moment (a fade, a screen copied in a way we do not know), then what is there is
        drawn, with its hole, rather than nothing */
@@ -1088,14 +1169,14 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h, boo
        this engine alone, which leaves the GS nothing to show (a black picture for that long) */
     if (const bool on = wanted || g_alone; on != g_on) {
         g_on = on;
-        if (!g_on) g_picture.reset(), g_show.reset(), g_unseen.reset(), g_frame.Clear(), g_time = {};
+        if (!g_on) g_picture.reset(), g_show.reset(), g_unseen.clear(), g_covered_wrote.clear(), g_two[0].reset(), g_two[1].reset(), g_still = 0, g_frame.Clear(), g_time = {};
     }
     if (!g_on) return;
     picture::Window(wide, scale, w, h);
     if (g_alone) xsgsky::Vsync();
-    if (covered != g_covered && !(g_covered = covered) && g_unseen) {     // the menu went: the newest step, for this vsync's present
-        if (const Vulkan::ImageHandle p = Render(g_unseen->f, 0, nullptr, nullptr)) g_picture = p, g_fresh = true;
-        g_unseen.reset();
+    if (covered != g_covered && !(g_covered = covered)) {        // the menu went: the newest step, for this vsync's present
+        Uncover(g_unseen.size());
+        g_covered_wrote.clear();
     }
     static const bool kept = xsgcfg::CStr("debug.engine_kept") != nullptr;
     if (kept && frame % 300 == 0) {
