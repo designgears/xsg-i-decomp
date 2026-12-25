@@ -469,3 +469,23 @@ int pm_progress_area_of(int scene)
 {
     return scene < 0 ? -1 : area_of(scene);
 }
+
+/* ---- for the area map --------------------------------------------------------------------------- */
+
+int pm_progress_missing(int area, PmProgressMissing *out, int max)
+{
+    const int point = MenuScenarioNoGet(), scene = here();
+    int n = 0, segment, room;
+
+    for (int i = 0; i < COUNT(finds) && n < max; i++) {
+        const int state = spells[finds[i].spell].area == area ? find_state(i, point, scene, &segment, &room) : PM_FIND_FOUND;
+        if (state == PM_FIND_FOUND)
+            continue;
+        memset(&out[n], 0, sizeof out[n]);
+        for (int k = 0; k < 4; k++)
+            out[n].scene[k] = finds[i].scene[k];
+        publish_find(&out[n].find, finds[i].no, area, state, segment, room);
+        n++;
+    }
+    return n;
+}

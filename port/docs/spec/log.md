@@ -17,7 +17,22 @@ The words are written for the Log from what is said at the end of the event befo
 on the Woglinde or on the Elsa, and Decoder 16 on the Woglinde or on the U-TIC battleship; the Log names no decoder's place, so neither is in its
 words. No goal names a place, a person or a thing before the player has met it, and the goals that come later are not published at all.
 
-`pmLogGoalScene()` gives the map the room the current goal leads to (-1: none).
+`pmLogGoalScene()` gives the map the room the current goal leads to (-1: none). `pm_progress_missing(area, out, max)` (`pm_progress.h`) lists
+what is still to be found in an area, each with the rooms it is in (`scene[4]`) and its name, state and kind as the Progress page has them; the
+map draws what it likes of that (the Progress page hides the names of what has not been found).
+
+From the Elsa on, the goals were read again against the room scripts at the copied saves' points (`.work/progress/saves`):
+
+| Goal | From |
+|---|---|
+| 143 A tour of the Elsa | cf0510: the Captain asks Shion to show MOMO and Ziggy around; the tour's last stop is Shion's cabin (cf0600). |
+| 155 The Dock Colony | the Elsa puts in for repairs; the colony's rooms (cf1210 on) are open. |
+| 162 Leave the colony | the Captain's choice on the bridge, "Want to depart soon?" (cf0510), sets flag 164. |
+| 346 Back to the Foundation | after the dive the way over is the shuttle at the Durandal's Dock Area Station (cf1805). |
+| 360 The Gnosis attack | the rescue counter (flag 7092, 13 residents) brings on the attack's boss: part of the story, not a side goal. |
+| 362 Where is MOMO? | the evacuees are taken in at the Residential Area Station (cf1845). |
+| 373 After MOMO | the Captain's line on the Elsa (cf0511) "Go to the Song of Nephilim" sets 374. |
+| 389 The Proto Merkabah | the bridge (cf1713): the reactor has to be destroyed from inside; the Captain's "Go to Proto Merkabah" (cf0511) sets 390. |
 
 ## What can still be missed
 

@@ -49,7 +49,7 @@ As of 2026-12-25. Take a line out when it is done.
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
 - ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s.
-- The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the scenes in play.
+- The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
