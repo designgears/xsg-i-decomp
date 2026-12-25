@@ -567,6 +567,10 @@ struct Renderer {
 
     bool Init() {
         if (!xsgcfg::GetBool("debug.vulkan_validation")) setenv("GRANITE_VULKAN_NO_VALIDATION", "1", 0);
+        else {   // a Release Granite has no validation code of its own: the loader's switch, with synchronization checks
+            setenv("VK_INSTANCE_LAYERS", "VK_LAYER_KHRONOS_validation", 0);
+            setenv("VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "true", 0);
+        }
         xsgprof::Init();
         xsgprof::Mem("process start");
 #ifdef __APPLE__
