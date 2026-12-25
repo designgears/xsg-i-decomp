@@ -237,6 +237,34 @@ xsg_patch(${_granite}/memory_allocator.cpp "	heap.blocks.push_back({ memory, siz
 xsg_patch(${_granite}/memory_allocator.cpp "1024ull * 1024ull * max_descriptor_size" "256ull * 1024ull * max_descriptor_size")
 xsg_patch(${_pgs_r} "BindlessResourceType::Image, 4096, 64 * 1024)" "BindlessResourceType::Image, 4096, 16 * 1024)")
 
+# A new image's move to its first layout waited for nothing, and on one queue nothing waits on it either: the first clear
+# or copy into it may run before or during it (synchronization validation's WRITE_AFTER_WRITE).  Everything after waits.
+xsg_patch(${_granite}/device.cpp "		cmd->image_barrier(*handle, info.initialLayout, create_info.initial_layout,
+		                   VK_PIPELINE_STAGE_NONE, 0,
+		                   VK_PIPELINE_STAGE_NONE, 0);"
+  "		cmd->image_barrier(*handle, info.initialLayout, create_info.initial_layout,
+		                   VK_PIPELINE_STAGE_NONE, 0,
+		                   VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);")
+
+# Where the driver copies textures in from the CPU itself (VK_EXT_host_image_copy: RADV and lavapipe here), such a texture stays in
+# the GENERAL layout, but its mipmaps were made in the transfer layouts while the blits named GENERAL: a texture's small levels
+# undefined on those cards.  The layouts the image asks for, everywhere.
+xsg_patch(${_granite}/command_buffer.cpp "barriers[i].oldLayout = base_level_layout;
+			barriers[i].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;"
+  "barriers[i].oldLayout = base_level_layout;
+			barriers[i].newLayout = image.get_layout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);")
+xsg_patch(${_granite}/command_buffer.cpp "barriers[i].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			barriers[i].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;"
+  "barriers[i].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			barriers[i].newLayout = image.get_layout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);")
+xsg_patch(${_granite}/command_buffer.cpp "b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+	b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;"
+  "b.oldLayout = image.get_layout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	b.newLayout = image.get_layout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);")
+# Swapchain compression control needs the swapchain extension, which a run without a window (tests) does not enable.
+xsg_patch(${_granite}/context.cpp "if (has_extension(VK_EXT_IMAGE_COMPRESSION_CONTROL_SWAPCHAIN_EXTENSION_NAME))"
+  "if (requires_swapchain && has_extension(VK_EXT_IMAGE_COMPRESSION_CONTROL_SWAPCHAIN_EXTENSION_NAME))")
+
 # A flush's vertices are written into buffers with room for the largest one there may be (64K primitives, 10 MB), so
 # an 8 MB buffer was full after a flush or two and the next one begun, in host memory and again on the GPU.
 xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_renderer.hpp "MaxPrimitivesPerFlush = 64 * 1024" "MaxPrimitivesPerFlush = 16 * 1024")
