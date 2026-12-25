@@ -247,7 +247,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] flashes` | `100` | 20..100 | live | – | How bright full-screen flashes are, in fights and scenes (percent; a flash still shows at the lowest, and a fade to white between two scenes stays whole; the new graphics engine). |
 | `[display] color_safe` | `0` | 0, 1 | live | – | 1: marks told apart by color alone take colors every kind of color blindness keeps apart; a ring marks enemies on the maps, a warning sign a party member low on HP. |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the center. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
-| `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |
+| `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). The edges are the scene's: in a window wider than widescreen draws (past 24:9, or past 16:9 with `widescreen = 1`) the HUD stays beside the scene, not out in the black (`ui.cpp` `Begin`; 32:9, 2026-12-26). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
 | `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
 | `[display] minimap_size` | `medium` | small, medium, large | live | – | The minimap's size. |
