@@ -250,7 +250,7 @@ static void outline(int k, const unsigned char *f, int size)
                 out[m++] = pt16(line[i]);
         if (m < 3 || area.loops >= AREA_LOOPS || fabsf(loop_area(out, m)) < 64 * 0.6f)
             continue;
-        area.loop[area.loops] = (AreaLoop){area.pts, m, 0};
+        area.loop[area.loops] = (AreaLoop){area.pts, m};
         if (fabsf(loop_area(out, m)) > best_area)
             best_area = fabsf(loop_area(out, m)), best = area.loops;
         for (int i = 0; i < m; i++) {
@@ -259,13 +259,6 @@ static void outline(int k, const unsigned char *f, int size)
         }
         area.pts += m;
         area.loops++, room->loops++;
-    }
-    /* the ground's triangles all turn the same way, so its edges run round an outline one way and round a hole the other:
-       the biggest loop is an outline (counting what lies inside what fails where storeys lie over each other) */
-    if (best >= 0) {
-        const float outer = loop_area(&area.pt[area.loop[best].pt], area.loop[best].n);
-        for (int i = room->loop; i < room->loop + room->loops; i++)
-            area.loop[i].hole = (loop_area(&area.pt[area.loop[i].pt], area.loop[i].n) > 0) != (outer > 0);
     }
     if (best >= 0) {    /* the name in the middle of its biggest ground, or on a point of it if that is a ring */
         const AreaLoop *l = &area.loop[best];
@@ -438,11 +431,14 @@ static void count(void)
 {
     for (int k = 0; k < area.n; k++) {
         short scenes[16];
-        int n = 0;
+        int n = 0, state;
         for (int i = 0; i < COUNT(area_scenes) && n < 16; i++)
             if (area_scenes[i].room == index_of[k])
                 scenes[n++] = area_scenes[i].scene;
         pm_progress_room(scenes, n, &area.room[k].found, &area.room[k].left, &area.room[k].lost);
+        area.room[k].segment = (int16_t)pm_progress_room_segment(scenes, n, &state);
+        area.room[k].segment_state = (int16_t)((state & PM_SEG_ADDRESS ? AREA_SEG_ADDRESS : 0) | (state & PM_SEG_DECODER ? AREA_SEG_DECODER : 0) |
+                                               (state & PM_SEG_OPENED ? AREA_SEG_OPENED : 0));
     }
 }
 

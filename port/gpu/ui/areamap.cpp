@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace xsgui {
 using namespace pcui;
@@ -25,6 +26,70 @@ const MapArea* g_src;
 MapArea g_area;                    // the last whole copy
 uint32_t g_seq = 1;
 bool g_have;
+
+const AreaPt& Pt(int i) { return g_area.pt[std::clamp(i, 0, AREA_PTS - 1)]; }
+
+/* A room's ground as slices across: between two depths z (eighths) the stretch from a left to a right side, both straight.
+   Made once a copy by the non-zero rule over the room's loops: outlines and holes run opposite ways, so holes stay out and
+   storeys over each other stay filled (a concave filler draws a hull where an outline touches itself). */
+struct Slice { float z0, z1, l0, r0, l1, r1; };
+std::vector<Slice> g_slices[AREA_ROOMS];
+ImVec2 g_mark[AREA_ROOMS];   // where a room's mark goes: its label, or the nearest middle of a slice when that lies outside (an L)
+
+void Slices() {
+    struct Side { float x0, z0, x1, z1; int w; };
+    struct Cut { float mid, a, b; int w; };
+    std::vector<Side> side;
+    std::vector<Cut> cut;
+    std::vector<float> zs;
+    for (int i = 0; i < AREA_ROOMS; ++i) {
+        g_slices[i].clear();
+        if (i >= g_area.n) continue;
+        const AreaRoom& r = g_area.room[i];
+        side.clear(), zs.clear();
+        for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l) {
+            const AreaLoop& o = g_area.loop[l];
+            for (int k = 0; k < o.n; ++k) {
+                const AreaPt &a = Pt(o.pt + k), &b = Pt(o.pt + (k + 1) % o.n);
+                zs.push_back(float(a.z));
+                if (a.z < b.z) side.push_back({float(a.x), float(a.z), float(b.x), float(b.z), 1});
+                else if (a.z > b.z) side.push_back({float(b.x), float(b.z), float(a.x), float(a.z), -1});
+            }
+        }
+        std::sort(zs.begin(), zs.end());
+        zs.erase(std::unique(zs.begin(), zs.end()), zs.end());
+        for (size_t j = 0; j + 1 < zs.size(); ++j) {
+            const float z0 = zs[j], z1 = zs[j + 1];
+            cut.clear();
+            for (const Side& e : side)
+                if (e.z0 <= z0 && e.z1 >= z1) {
+                    const float k = 1 / (e.z1 - e.z0), a = e.x0 + (e.x1 - e.x0) * (z0 - e.z0) * k, b = e.x0 + (e.x1 - e.x0) * (z1 - e.z0) * k;
+                    cut.push_back({a + b, a, b, e.w});
+                }
+            std::sort(cut.begin(), cut.end(), [](const Cut& p, const Cut& q) { return p.mid < q.mid; });
+            int wind = 0;
+            size_t from = 0;
+            for (size_t k = 0; k < cut.size(); ++k) {
+                const int was = wind;
+                wind += cut[k].w;
+                if (!was && wind) from = k;
+                else if (was && !wind) g_slices[i].push_back({z0, z1, cut[from].a, cut[k].a, cut[from].b, cut[k].b});
+            }
+        }
+        const ImVec2 at{float(r.label.x), float(r.label.z)};
+        g_mark[i] = at;
+        float best = 1e30f;
+        bool inside = false;
+        for (const Slice& q : g_slices[i]) {
+            const float t = (at.y - q.z0) / std::max(1e-3f, q.z1 - q.z0);
+            if (t >= 0 && t <= 1 && at.x >= q.l0 + (q.l1 - q.l0) * t && at.x <= q.r0 + (q.r1 - q.r0) * t) inside = true;
+            const ImVec2 m{(q.l0 + q.r0 + q.l1 + q.r1) * 0.25f, (q.z0 + q.z1) * 0.5f};
+            const float d = (m.x - at.x) * (m.x - at.x) + (m.y - at.y) * (m.y - at.y);
+            if (d < best) best = d, g_mark[i] = m;
+        }
+        if (inside) g_mark[i] = at;
+    }
+}
 
 /* where the view looks, per place and level; reset when either changes */
 struct Cam {
@@ -57,7 +122,7 @@ ImU32 A(ImU32 col, float a = 1) { return Fade(col, float((col >> 24) & 0xff) / 2
 /* The colours of a kind: ground and outline */
 void Colours(Kind k, ImU32* fill, ImU32* line) {
     switch (k) {
-    case kRoomLeft: *fill = IM_COL32(120, 92, 34, 210), *line = c::kGnosis; break;
+    case kRoomLeft: *fill = IM_COL32(112, 40, 78, 215), *line = mapc::kFind; break;
     case kRoomDone: *fill = IM_COL32(34, 96, 78, 200), *line = c::kHp; break;
     case kRoomMore: *fill = IM_COL32(44, 62, 98, 210), *line = IM_COL32(170, 190, 226, 255); break;
     default: *fill = IM_COL32(0, 0, 0, 0), *line = IM_COL32(112, 127, 155, 150); break;
@@ -74,24 +139,14 @@ struct View {
 
 bool Drawn(int i) { return KindOf(i) != kRoomHidden && Room(i).sheet == g_cam.sheet && Room(i).loops > 0; }
 
-bool InLoop(const AreaLoop& l, ImVec2 p) {
-    bool in = false;
-    for (int i = 0, j = l.n - 1; i < l.n; j = i++) {
-        const AreaPt& a = g_area.pt[std::clamp(l.pt + i, 0, AREA_PTS - 1)];
-        const AreaPt& b = g_area.pt[std::clamp(l.pt + j, 0, AREA_PTS - 1)];
-        if ((a.z > p.y) != (b.z > p.y) && p.x < float(b.x - a.x) * (p.y - a.z) / float(b.z - a.z) + a.x) in = !in;
-    }
-    return in;
-}
-
 int RoomAt(ImVec2 p) {
     for (int i = 0; i < std::min(g_area.n, int32_t(AREA_ROOMS)); ++i) {
         if (!Drawn(i)) continue;
-        const AreaRoom& r = Room(i);
-        bool in = false;
-        for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l)
-            if (InLoop(g_area.loop[l], p)) in = !in;     // a hole takes it out again
-        if (in) return i;
+        for (const Slice& q : g_slices[i]) {
+            if (p.y < q.z0 || p.y > q.z1) continue;
+            const float t = (p.y - q.z0) / std::max(1e-3f, q.z1 - q.z0);
+            if (p.x >= q.l0 + (q.l1 - q.l0) * t && p.x <= q.r0 + (q.r1 - q.r0) * t) return i;
+        }
     }
     return -1;
 }
@@ -151,16 +206,25 @@ bool Player(ImVec2* at, ImVec2* dir) {
 }
 
 /* ------------------------------------------------------------- drawing */
-void Shape(const View& v, const AreaLoop& l, ImU32 fill, ImU32 line, float th) {
+void Outline(const View& v, const AreaLoop& l, ImU32 line, float th) {
     static ImVec2 p[AREA_PTS];
     const int n = std::clamp(int(l.n), 0, AREA_PTS);
-    for (int i = 0; i < n; ++i) {
-        const AreaPt& q = g_area.pt[std::clamp(l.pt + i, 0, AREA_PTS - 1)];
-        p[i] = v.Of({float(q.x), float(q.z)});
+    for (int i = 0; i < n; ++i) p[i] = v.Of({float(Pt(l.pt + i).x), float(Pt(l.pt + i).z)});
+    if (n >= 3) ui.dl->AddPolyline(p, n, line, ImDrawFlags_Closed, th);
+}
+
+/* The room's ground, slice by slice; neighbours meet without a seam */
+void Ground(const View& v, int i, ImU32 col) {
+    ImDrawList* dl = ui.dl;
+    const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+    for (const Slice& q : g_slices[i]) {
+        dl->PrimReserve(6, 4);
+        const ImDrawIdx b = ImDrawIdx(dl->_VtxCurrentIdx);
+        dl->PrimWriteVtx(v.Of({q.l0, q.z0}), uv, col), dl->PrimWriteVtx(v.Of({q.r0, q.z0}), uv, col);
+        dl->PrimWriteVtx(v.Of({q.r1, q.z1}), uv, col), dl->PrimWriteVtx(v.Of({q.l1, q.z1}), uv, col);
+        dl->PrimWriteIdx(b), dl->PrimWriteIdx(ImDrawIdx(b + 1)), dl->PrimWriteIdx(ImDrawIdx(b + 2));
+        dl->PrimWriteIdx(b), dl->PrimWriteIdx(ImDrawIdx(b + 2)), dl->PrimWriteIdx(ImDrawIdx(b + 3));
     }
-    if (n < 3) return;
-    if (fill >> 24) ui.dl->AddConcavePolyFilled(p, n, fill);
-    if (line >> 24) ui.dl->AddPolyline(p, n, line, ImDrawFlags_Closed, th);
 }
 
 void Ladder(ImVec2 c, float s, ImU32 col) {
@@ -184,11 +248,11 @@ void Pointer(ImVec2 c, ImVec2 dir, float s) {
     ui.dl->AddTriangleFilled(pts[0], pts[2], pts[3], A(c::kText));
 }
 
-/* A room's mark beside its middle: what its colour says once more */
+/* A room's mark beside its middle: what its colour says once more; around it its Segment Address, losses, the goal */
 void Mark(const View& v, int i, float s) {
     const AreaRoom& r = Room(i);
     const Kind k = KindOf(i);
-    const ImVec2 at = v.Of({float(r.label.x), float(r.label.z)});
+    const ImVec2 at = v.Of(g_mark[std::clamp(i, 0, AREA_ROOMS - 1)]);
     const float cx = at.x / ui.s, cy = at.y / ui.s, u = s / ui.s;
     ImU32 fill, line;
     Colours(k, &fill, &line);
@@ -196,7 +260,7 @@ void Mark(const View& v, int i, float s) {
         char t[8];
         std::snprintf(t, sizeof t, "%d", int(r.left));
         const float w = std::max(u * 1.3f, TextW(kNum, t) * u / 30 + u * 0.6f);
-        Round({cx - w * 0.5f, cy - u * 0.62f, w, u * 1.24f}, A(c::kGnosis), u * 0.3f);
+        Round({cx - w * 0.5f, cy - u * 0.62f, w, u * 1.24f}, A(mapc::kFind), u * 0.3f);
         TextAt(kNum, u / 34, cx, cy, A(c::kInk), t, kC);
     } else if (k == kRoomDone) {
         IconAt(ic::kCheckCircle, cx, cy, u * 1.2f, A(c::kHp));
@@ -206,7 +270,23 @@ void Mark(const View& v, int i, float s) {
         TextAt(kNum, u / 30, cx, cy, A(c::kText3), "?", kC);
     }
     if (r.lost > 0 && (r.state & AREA_SEEN)) IconAt(ic::kX, cx + u * 1.1f, cy - u * 0.6f, u * 0.8f, A(c::kDown));
-    if (r.state & AREA_GOAL) IconAt(ic::kFlag, cx - u * 1.2f, cy - u * 0.7f, u * 1.0f, A(c::kGold));
+    if (r.state & AREA_GOAL) IconAt(ic::kFlag, cx - u * 1.2f, cy - u * 0.7f, u * 1.0f, A(mapc::kGoal));
+    if (r.segment > 0) {     // the prize behind a Segment Address: its number on a hexagon, shut until opened
+        char t[8];
+        std::snprintf(t, sizeof t, "%d", int(r.segment));
+        const float sx = cx + u * 1.5f, sy = cy + u * 0.9f;
+        const bool open = r.segment_state & AREA_SEG_OPENED;
+        IconAt(ic::kHexagon, sx, sy, u * 1.5f, A(open ? c::kHp : c::kText2));
+        TextAt(kMicro, u / 34, sx, sy, A(c::kInk), t, kC);
+        if (!open) IconAt(ic::kLock, sx + u * 0.7f, sy + u * 0.5f, u * 0.7f, A(c::kDown));
+    }
+    if (r.state & AREA_HERE) {    // where the player is: a white tag over the room's mark
+        const float w = TextW(kMicro, "You") * u / 22 + u * 0.8f;
+        const R tag{cx - w * 0.5f, cy - u * 2.1f, w, u * 0.95f};
+        Round(tag, A(mapc::kYou), u * 0.2f);
+        TextAt(kMicro, u / 24, tag.cx(), tag.cy(), A(c::kInk), "You", kC);
+        Tri({tag.cx() - u * 0.22f, tag.b()}, {tag.cx() + u * 0.22f, tag.b()}, {tag.cx(), tag.b() + u * 0.3f}, A(mapc::kYou));
+    }
 }
 
 void Sheet(const View& v, const R& box) {
@@ -220,17 +300,15 @@ void Sheet(const View& v, const R& box) {
             const AreaRoom& r = Room(i);
             ImU32 fill, line;
             Colours(KindOf(i), &fill, &line);
-            if (r.state & AREA_HERE) fill = (Mix(fill, IM_COL32(255, 255, 255, 255), 0.08f + 0.12f * pulse) & 0x00ffffffu) | (fill & 0xff000000u);
-            for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l)
-                if (!g_area.loop[l].hole) Shape(v, g_area.loop[l], A(fill), 0, th);
-            for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l)
-                if (g_area.loop[l].hole) Shape(v, g_area.loop[l], A(IM_COL32(8, 13, 23, 255)), 0, th);
-            const ImU32 edge = r.state & AREA_HERE ? Mix(c::kGold, line, 0.5f - 0.5f * pulse) : line;
-            for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l) Shape(v, g_area.loop[l], 0, A(edge), pass ? th : th * 0.7f);
+            Ground(v, i, A(fill));
+            // the player's room: its outline in their white, breathing; the others in their kind's colour
+            const ImU32 edge = r.state & AREA_HERE ? Mix(mapc::kYou, line, 0.45f * pulse) : line;
+            const float w = r.state & AREA_HERE ? th * 1.6f : pass ? th : th * 0.7f;
+            for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l) Outline(v, g_area.loop[l], A(edge), w);
         }
-    if (g_cam.sel >= 0 && Drawn(g_cam.sel)) {
+    if (g_cam.sel >= 0 && Drawn(g_cam.sel) && g_cam.sel != g_area.here) {    // gold is the chosen room only; the player's has its white
         const AreaRoom& r = Room(g_cam.sel);
-        for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l) Shape(v, g_area.loop[l], 0, A(c::kGold), th * 1.8f);
+        for (int l = r.loop; l < r.loop + r.loops && l < AREA_LOOPS; ++l) Outline(v, g_area.loop[l], A(c::kGold), th * 1.2f);
     }
     // doors of the rooms entered: across the way through, solid once used, hollow while not tried, red where shut
     const float dw = std::clamp(unit * 0.7f, 6 * ui.s, 22 * ui.s), dh = std::max(3.0f * ui.s, dw * 0.32f);
@@ -238,7 +316,7 @@ void Sheet(const View& v, const R& box) {
         const AreaDoor& o = g_area.door[d];
         if (Room(o.room).sheet != g_cam.sheet || !(Room(o.room).state & AREA_SEEN)) continue;
         const ImVec2 c = v.Of({float(o.at.x), float(o.at.z)}), dir{float(o.dx) / 1024, float(o.dz) / 1024};
-        const ImU32 col = o.state & AREA_DOOR_LOCKED ? c::kDown : c::kText;
+        const ImU32 col = o.state & AREA_DOOR_LOCKED ? c::kDown : c::kText2;
         if (o.kind == AREA_KIND_LADDER) Ladder(c, dw, A(col));
         else if (o.kind == AREA_KIND_LIFT) Lift(c, dw, A(col));
         else {
@@ -249,7 +327,7 @@ void Sheet(const View& v, const R& box) {
             ui.dl->AddPolyline(q, 4, A(col), ImDrawFlags_Closed, std::max(1.0f, 1.5f * ui.s));
         }
         if (o.state & AREA_DOOR_LOCKED) IconAt(ic::kLock, (c.x + dir.x * dw) / ui.s, (c.y + dir.y * dw) / ui.s, dw / ui.s, A(c::kDown));
-        if (d == g_area.goal_door) ui.dl->AddCircle(c, dw * (0.8f + 0.25f * pulse), A(c::kGold), 0, th);
+        if (d == g_area.goal_door) ui.dl->AddCircle(c, dw * (0.8f + 0.25f * pulse), A(mapc::kGoal), 0, th);
     }
     // what the game marks, in the rooms entered
     const float ms = std::clamp(unit * 1.1f, 20 * ui.s, 34 * ui.s);
@@ -257,7 +335,7 @@ void Sheet(const View& v, const R& box) {
         const AreaMark& k = g_area.mark[m];
         if (!Drawn(k.room) || !(Room(k.room).state & AREA_SEEN)) continue;
         const ImVec2 c = v.Of({float(k.at.x), float(k.at.z)});
-        const ImU32 col = k.kind == AREA_MARK_SAVE ? c::kPoints : c::kText;
+        const ImU32 col = k.kind == AREA_MARK_SAVE ? c::kPoints : c::kText2;
         ui.dl->AddCircleFilled(c, ms * 0.55f, A(c::kInk, 0.9f), 0);
         IconAt(k.kind == AREA_MARK_SAVE ? ic::kFloppyDisk : ic::kStorefront, c.x / ui.s, c.y / ui.s, ms * 0.62f / ui.s, A(col));
     }
@@ -273,7 +351,7 @@ void Sheet(const View& v, const R& box) {
                 float x = p.x, z = p.y;
                 for (int t = 0; t < g_area.here_turn; ++t) { const float e = x; x = -z, z = e; }
                 const ImVec2 c = v.Of({x * 8 + float(g_area.here_x), z * 8 + float(g_area.here_z)});
-                IconAt(ic::kPackage, c.x / ui.s, c.y / ui.s, ms * 0.6f / ui.s, A(c::kGnosis));
+                IconAt(ic::kPackage, c.x / ui.s, c.y / ui.s, ms * 0.6f / ui.s, A(mapc::kFind));
             }
         const ImVec2 c = v.Of(me);
         if (box.has({c.x / ui.s, c.y / ui.s})) Pointer(c, dir, std::clamp(unit * 0.7f, 10 * ui.s, 18 * ui.s));
@@ -363,6 +441,7 @@ void AreaPoll() {
     copy.area[AREA_NAME - 1] = 0;
     for (AreaRoom& r : copy.room) r.name[AREA_NAME - 1] = 0;
     g_area = copy;
+    Slices();
     g_have = g_area.n > 0;
 }
 
@@ -400,6 +479,8 @@ void AreaView(const R& box, bool input, bool fresh) {
     if (!Bounds(&lo, &hi)) Text(kBody, box.cx(), box.cy(), c::kText3, "Nothing seen on this level yet.", kC);
 }
 
+int AreaChosen() { return g_have ? g_cam.sel : -1; }
+
 const char* AreaName() { return g_have ? g_area.area : ""; }
 
 int AreaSheets() { return g_have ? std::max(1, int(g_area.sheets)) : 0; }
@@ -419,7 +500,7 @@ void AreaRoomCard(const R& box) {
     float y = d.y + 62;
     float x = d.x;
     if (r.state & AREA_HERE) x += Chip(x, y, "You are here", c::kText, c::kInk) + 10;
-    if (r.state & AREA_GOAL) x += Chip(x, y, "Your goal", c::kGold, c::kInk) + 10;
+    if (r.state & AREA_GOAL) x += Chip(x, y, "Your goal", mapc::kGoal, c::kInk) + 10;
     if (x > d.x) y += 58;
     if (!seen) {
         Para(kBody, d.x, y - 14, d.w, c::kText2, "A door you have seen leads here.");
@@ -436,8 +517,17 @@ void AreaRoomCard(const R& box) {
         y += 40;
     } else {
         row("Found", r.found, c::kText);
-        row("Still to find", r.left, r.left ? c::kGnosis : c::kText3);
+        row("Still to find", r.left, r.left ? mapc::kFind : c::kText3);
         if (r.lost) row("Lost for good", r.lost, c::kDown);
+    }
+    if (r.segment > 0) {
+        char s[64];
+        std::snprintf(s, sizeof s, "Segment Address %d", int(r.segment));
+        Text(kRow, d.x, y, c::kText2, s);
+        const int st = r.segment_state;
+        Text(kRow, d.r(), y, st & AREA_SEG_OPENED ? c::kHp : c::kText3,
+             st & AREA_SEG_OPENED ? "Opened" : st & AREA_SEG_DECODER ? "Decoder found" : "Shut", kRt);
+        y += 40;
     }
     int doors = 0, used = 0, shut = 0;
     for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i)
@@ -471,6 +561,7 @@ void AreaLegend(const R& box) {
         });
     };
     const float s = 22 * ui.s;
+    item("You are here", [&](float cx, float cy) { Round({cx - 18, cy - 11, 36, 22}, A(mapc::kYou), 5); });
     kind(kRoomLeft, "Finds left (a count)");
     kind(kRoomDone, "All found, every way tried");
     kind(kRoomMore, "More to look at");
@@ -481,7 +572,8 @@ void AreaLegend(const R& box) {
     item("Lift", [&](float cx, float cy) { Lift({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
     item("Save point", [&](float cx, float cy) { IconAt(ic::kFloppyDisk, cx, cy, 24, A(c::kPoints)); });
     item("Shop", [&](float cx, float cy) { IconAt(ic::kStorefront, cx, cy, 24, A(c::kText)); });
-    item("Your goal", [&](float cx, float cy) { IconAt(ic::kFlag, cx, cy, 24, A(c::kGold)); });
+    item("Your goal", [&](float cx, float cy) { IconAt(ic::kFlag, cx, cy, 24, A(mapc::kGoal)); });
+    item("Segment Address (shut: lock)", [&](float cx, float cy) { IconAt(ic::kHexagon, cx, cy, 26, A(c::kText2)); });
     item("Lost for good", [&](float cx, float cy) { IconAt(ic::kX, cx, cy, 22, A(c::kDown)); });
 }
 

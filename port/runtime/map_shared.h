@@ -53,18 +53,20 @@ enum { AREA_SEEN = 1,                       /* been there */
        AREA_KNOWN = 2,                      /* a door to it has been seen: its outline, no name */
        AREA_HERE = 4,
        AREA_GOAL = 8 };                     /* where the story goes on (pm_log.h pmLogGoalScene) */
-enum { AREA_DOOR_USED = 1, AREA_DOOR_LOCKED = 2 };   /* LOCKED: its trigger was off when last seen */
+enum { AREA_DOOR_USED = 1, AREA_DOOR_LOCKED = 2 };
+enum { AREA_SEG_ADDRESS = 1, AREA_SEG_DECODER = 2, AREA_SEG_OPENED = 4 };   /* AreaRoom.segment_state */   /* LOCKED: its trigger was off when last seen */
 typedef struct { int16_t x, z; } AreaPt;
 typedef struct {
     int32_t sheet;
-    int32_t loop, loops;                    /* its outlines in loop[]: the ground, and the holes in it (hole set) */
+    int32_t loop, loops;                    /* its outlines in loop[]: round the ground one way, round a hole the other */
     int32_t state;                          /* AREA_* */
     int32_t found, left, lost;              /* the Progress page's finds in it (pm_progress_room) */
+    int16_t segment, segment_state;         /* the Segment Address whose prize is here, 1..18, 0; AREA_SEG_* */
     AreaPt label;                           /* where its name goes */
     int16_t x0, z0, x1, z1;                 /* its bounds */
     char name[AREA_NAME];                   /* the game's (savemap.bin), "" where it has none */
 } AreaRoom;
-typedef struct { int32_t pt, n, hole; } AreaLoop;
+typedef struct { int32_t pt, n; } AreaLoop;
 enum { AREA_KIND_DOOR = 0, AREA_KIND_LADDER, AREA_KIND_LIFT };
 typedef struct {
     int16_t room, to;                       /* indices in room[] */

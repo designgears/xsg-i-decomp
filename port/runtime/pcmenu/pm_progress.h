@@ -114,6 +114,8 @@ typedef struct {
     PmProgressFind find;
 } PmProgressMissing;
 int pm_progress_missing(int area, PmProgressMissing *out, int max);
+enum { PM_SEG_ADDRESS = 1, PM_SEG_DECODER = 2, PM_SEG_OPENED = 4 };   /* found, its decoder had, opened */
+int pm_progress_room_segment(const short *scenes, int n, int *state);
 #endif
 
 #endif

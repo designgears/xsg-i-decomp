@@ -502,18 +502,27 @@ off, `0xe000`, while the party is there). That is stored in the PC save (`PmSave
 an imported PS2 save, counts the rooms whose finds were taken as entered. The finds per room are the Progress page's
 (`pm_progress_room`), so nothing is counted twice.
 
-A room's colour says what is left, and a mark says it once more: amber with a count, finds still there; green with a
-tick, all found and every way tried; blue with a glass, more to look at; a dim outline with a question mark, only seen
-through a door (no name). Rooms no seen door leads to are not drawn. The current room pulses, with the player's arrow.
-Doors are marks on the outline (solid: used, hollow: not yet, red with a lock: shut); ladders and lifts have their own;
-save points, shops and the story's goal (`pmLogGoalScene`) are marked; the minimap points at the rim toward the first
-door on the way to that goal. Names are the game's (`savemap.bin` via `pm_save_place`), which names the rooms with a
-save point; the others go by the place's name.
+A room is filled along its own outline (holes, such as the well of a stair or a pillar, stay open): the GPU fills it in
+horizontal slices by the non-zero rule, so outlines that touch themselves are drawn as they are. A room's colour says
+what is left, and a mark says it once more: rose with a count, finds still there; green with a tick, all found and every
+way tried; blue with a glass, more to look at; a dim outline with a question mark, only seen through a door (no name).
+Rooms no seen door leads to are not drawn. Each colour means one thing on the minimap and the large map: white is the
+player (the arrow, a "You" tag over the current room, whose outline breathes white), rose what is still to find (finds
+left, containers), violet the story's goal, gold only the room chosen on the map. Doors are marks on the outline (solid:
+used, hollow: not yet, red with a lock: shut); ladders and lifts have their own; save points, shops and the story's goal
+(`pmLogGoalScene`) are marked; the minimap points at the rim toward the first door on the way to that goal. A room that
+holds the prize of a Segment Address has a hexagon with the address's number: green once opened, grey with a lock until
+then; the room's card says "Opened", "Decoder found" or "Shut" (flags 3201+, 3221+, 3241+, `pm_progress_room_segment`).
+People worth talking to are not marked: the scripts do not say which talk gives something new. Names are the game's
+(`savemap.bin` via `pm_save_place`), which names the rooms with a save point; the others go by the place's name.
 
 Input: d-pad and stick from room to room, LT/RT (Z/C) and the wheel zoom, a drag pans, a click chooses, A (Enter) goes
 back to the player, Y (F) or the tabs change the level, X (R) shows the containers of the current room (the same
 setting as the minimap's). The Map page adds the places of the whole game, as Progress counts them: reached or not (no
-name), found, left within reach, lost.
+name), found, left within reach, lost. A click on a place, or Menu (Tab) from one place to the next, shows its card
+(found, left, within reach, lost, left in this room) instead of the room's; choosing a room brings the room's back.
+
+The goal card moves right of the minimap when that is in the top left corner.
 
 Still the game's own drawing: the cards, table and windows of Xenocard, the casino's machines and tables
 ([MINIGAMES.md](MINIGAMES.md) has all of the minigames), and the HDD install screen.

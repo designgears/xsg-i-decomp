@@ -280,7 +280,7 @@ void Scene(const View& v, float mark) {
         if (!inside(p, m * 0.5f)) continue;
         const float a = Storey(k.y);
         const char* icon = k.kind == MAP_MARK_SAVE ? ic::kFloppyDisk : k.kind == MAP_MARK_SHOP ? ic::kStorefront : ic::kPackage;
-        const ImU32 col = k.kind == MAP_MARK_SAVE ? c::kPoints : k.kind == MAP_MARK_SHOP ? c::kText : c::kGnosis;
+        const ImU32 col = k.kind == MAP_MARK_SAVE ? c::kPoints : k.kind == MAP_MARK_SHOP ? c::kText : mapc::kFind;
         dl->AddCircleFilled(p, m * 0.55f, Alpha(c::kInk, a * 0.85f), 0);
         dl->AddCircle(p, m * 0.55f, Alpha(col, a * 0.7f), 0, std::max(1.0f, 1.5f * ui.s));
         IconAt(icon, p.x / ui.s, p.y / ui.s, mark * 0.62f, Fade(col, a));
@@ -301,7 +301,7 @@ void Scene(const View& v, float mark) {
         const ImVec2 p = v.Of({gx, gz}), me = v.Of({g_here.x, g_here.z});
         const float pulse = ui.motion ? 0.85f + 0.15f * float(std::sin(ui.t * 4)) : 1;
         if (inside(p, m * 0.4f)) {
-            dl->AddCircle(p, m * 0.42f * pulse, Alpha(c::kGold, 1), 0, std::max(1.5f, 2.5f * ui.s));
+            dl->AddCircle(p, m * 0.42f * pulse, Alpha(mapc::kGoal, 1), 0, std::max(1.5f, 2.5f * ui.s));
         } else {
             ImVec2 d{p.x - me.x, p.y - me.y};
             const float len = std::sqrt(d.x * d.x + d.y * d.y);
@@ -312,11 +312,11 @@ void Scene(const View& v, float mark) {
                 if (along > 1e-4f) t = std::min(t, (h.d - (h.nx * me.x + h.ny * me.y)) / along);
             }
             t -= m * 0.45f;
-            Arrow({me.x + d.x * t, me.y + d.y * t}, d, m * 0.32f * pulse, Alpha(c::kGold, 1), Alpha(c::kInk, 0.9f));
+            Arrow({me.x + d.x * t, me.y + d.y * t}, d, m * 0.32f * pulse, Alpha(mapc::kGoal, 1), Alpha(c::kInk, 0.9f));
         }
     }
     const ImVec2 me = v.Of({g_here.x, g_here.z});
-    Arrow(me, v.Turn({std::sin(g_here.facing), std::cos(g_here.facing)}), m * 0.5f, Alpha(c::kText, 1), Alpha(c::kInk, 0.9f));
+    Arrow(me, v.Turn({std::sin(g_here.facing), std::cos(g_here.facing)}), m * 0.5f, Alpha(mapc::kYou, 1), Alpha(c::kInk, 0.9f));
 }
 
 /* The minimap's place: its corner, its size */

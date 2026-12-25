@@ -8,6 +8,7 @@
 #include "pcui.h"
 
 #include "../menu/cfg.h"
+#include "../ui/hud.h"
 
 #include <algorithm>
 #include <cctype>
@@ -17,7 +18,7 @@
 namespace pcui {
 namespace {
 
-constexpr float kTop = 92, kW = 560;   // the card; 560 leaves room for the minimap at 4:3
+constexpr float kTop = 92, kW = 560;   // the card; beside a top-left minimap it moves right (GoalDraw)
 constexpr float kIn = 0.3f, kOut = 0.4f;        // seconds
 
 PmLogHud g_h;
@@ -28,6 +29,7 @@ double g_goal_t = -100, g_note_t = -100;        // when the card, the note began
 std::string g_note;
 int g_note_kind;
 float g_vis;                                    // the field is the player's, eased
+float g_x = 0;                                  // the card's left: beside the minimap when that is top left
 
 float GoalLife() { return 5.0f + float(std::strlen(g_h.text)) * 0.03f; }
 float NoteLife() { return 4.0f + float(g_note.size()) * 0.04f; }
@@ -41,7 +43,7 @@ float Shown(double t0, float life) {
 
 /* The full card: what to do, and where */
 float Card(float y, float k) {
-    const float x = ui.side - (ui.motion ? (1 - Out(k)) * 24 : 0), tw = kW - 56 - 26;
+    const float x = g_x - (ui.motion ? (1 - Out(k)) * 24 : 0), tw = kW - 56 - 26;
     const float ph = Para(kBody, 0, 0, tw, 0, g_h.text, 3, false);
     const R r{x, y, kW, 98 + ph + 20};
     const float keep = ui.a;
@@ -66,7 +68,7 @@ float Card(float y, float k) {
 /* [game] log_goal "always": the title alone, quiet */
 float Line1(float y, float k) {
     const float w = std::min(kW, TextW(kLabel, g_h.title) + 80);
-    const R r{ui.side, y, w, 46};
+    const R r{g_x, y, w, 46};
     const float keep = ui.a;
     ui.a *= k * 0.92f;
     Fill(r, IM_COL32(12, 18, 31, 200), 9);
@@ -81,7 +83,7 @@ void Note(float y, float k) {
     const char* icon = g_note_kind == PM_HUD_NOTE_WARN ? ic::kWarning : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? ic::kCheckCircle : ic::kTarget;
     const ImU32 col = g_note_kind == PM_HUD_NOTE_WARN ? c::kWarn : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? c::kUp : c::kText2;
     const float tw = kW - 60 - 24, ph = Para(kBody, 0, 0, tw, 0, g_note.c_str(), 3, false);
-    const R r{ui.side - (ui.motion ? (1 - Out(k)) * 24 : 0), y, kW, ph + 30};
+    const R r{g_x - (ui.motion ? (1 - Out(k)) * 24 : 0), y, kW, ph + 30};
     const float keep = ui.a;
     ui.a *= k;
     Fill(r, IM_COL32(20, 28, 46, 236), 10);
@@ -112,7 +114,7 @@ bool GoalUp(double now) {
         g_note_kind = g_h.note_kind;
         g_note_due = !g_note.empty();
     }
-    const bool field = g_h.field && !Active();
+    const bool field = g_h.field && !Active() && !xsgui::MapUp();     // not over the large map either
     if (!field) {               // a show cut short by an event comes again once the field is back
         if (Shown(g_goal_t, GoalLife()) > 0 && now - g_goal_t < GoalLife() - 1.5) g_goal_due = true;
         if (Shown(g_note_t, NoteLife()) > 0 && now - g_note_t < NoteLife() - 1.5) g_note_due = true;
@@ -137,6 +139,9 @@ void GoalDraw() {
     if (!g_have) return;
     const float keep = ui.a;
     ui.a *= g_vis;
+    R map;
+    const bool beside = xsgui::MinimapShown(&map) && map.x < ui.side + kW && map.y < kTop + 200;
+    g_x = Ease(Key("goal_x"), beside ? map.r() + 24 : ui.side);
     const float card = Shown(g_goal_t, GoalLife()), note = Shown(g_note_t, NoteLife());
     float h = card > 0 ? Card(kTop, card) : 0;
     if (g_h.mode == 2 && g_h.title[0] && card < 1) h = std::max(h, Line1(kTop, 1 - card));     // the card turns back into the line

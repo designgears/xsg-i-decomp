@@ -98,6 +98,12 @@ bool MapReady();
 bool MapUp();
 void MapOpen(bool open);
 void MapDraw(const HudFrame& f);
+/* The maps' colours, one meaning each (gold is the menus' focus: on the maps only the room chosen) */
+namespace mapc {
+constexpr ImU32 kYou = IM_COL32(255, 255, 255, 255);    // where the player is
+constexpr ImU32 kFind = IM_COL32(240, 112, 172, 255);   // something still to find: finds left, containers
+constexpr ImU32 kGoal = IM_COL32(176, 140, 255, 255);   // the story's goal
+}  // namespace mapc
 /* The player as the minimap last had them, in their room's own units; the containers it was sent (MAP_MARK_CHEST) */
 bool MapWhere(float* x, float* z, float* facing);
 int32_t MapMarks();
@@ -112,6 +118,7 @@ void AreaView(const pcui::R& r, bool input, bool fresh);
 int AreaSheets();
 int* AreaSheet();                       // the level shown, for a row of tabs; AreaSheetChanged after it changed
 void AreaSheetChanged();
+int AreaChosen();    // the room chosen on the area map, -1: none
 void AreaRoomCard(const pcui::R& r);    // the room chosen: its name, what is left, its doors
 void AreaLegend(const pcui::R& r);
 const char* AreaName();                 // the place's name as the game has it, "" none

@@ -408,6 +408,25 @@ void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lo
         }
 }
 
+/* The area map's: the Segment Address whose prize lies in these scenes, 1..18, 0 none; *state: PM_SEG_* bits */
+int pm_progress_room_segment(const short *scenes, int n, int *state)
+{
+    for (int i = 0; i < SEGMENTS; i++)
+        for (int j = 0; j < COUNT(finds); j++) {
+            if (finds[j].no != segments[i].find)
+                continue;
+            for (int k = 0; k < 4 && finds[j].scene[k]; k++)
+                for (int m = 0; m < n; m++)
+                    if (finds[j].scene[k] == scenes[m]) {
+                        *state = (flag(3201 + i) ? PM_SEG_ADDRESS : 0) | (flag(3221 + i) ? PM_SEG_DECODER : 0) |
+                                 (flag(3241 + i) ? PM_SEG_OPENED : 0);
+                        return i + 1;
+                    }
+        }
+    *state = 0;
+    return 0;
+}
+
 /* ---- in the field ------------------------------------------------------------------------------- */
 
 int pm_progress_hint(char *msg, int size)
