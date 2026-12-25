@@ -162,10 +162,18 @@ minimap's arrow and its view, and with them the goal's ring). Sounds go out with
 Between two steps go: the parts' places, bones and constants (colour, the texture's scroll, lights, fog), the prims of the same state and as many
 vertices in both (place in the world, colours, the blend's fixed alpha), and a part's blend whose fixed alpha alone differs (`Fades`: effects fade
 in and out by it one value a step, 63, 127, 191, 255; Medica's figures and pieces, 2026-12-26). They stay at the steps' 30 a second: what is new in
-a step or gone from it (a particle that appears), and a prim whose number of vertices changed, since one draw holds all the sprites of one state
-and grows and shrinks with them (Medica's light columns and its mist on the ground: 2.5 % of the picture moves only with a new step, the rest
-is even). While the game is held behind a menu (its pad is not read: every step looks like a new start) the newest step is shown alone; the menu
-itself is laid out at most 125 times a second (`kUiPeriod`, `xsg_gpu.cpp`), on a 144 screen a picture every 7 or 14 ms.
+a step or gone from it (a particle that appears). One draw holds all the sprites of one state and grows and shrinks with them; those go sprite by
+sprite (`Way::Pieces`). The game keeps each particle in its place of its line's 256 for life (`sef.c`: a new one takes the first free place from
+a cursor on, and the list is drawn in that order), so those in both steps come in the same order, with the new and the gone between them. A sprite
+(triangles that share two corners) is paired, in that order, with one of as many corners and up to twice or half its size that lies where the
+effect's common drift (the median of a first pairing) takes it, within its own size; the rest appear or go at the step, and none is pulled across
+the screen. Medica at 144 on the same build: the part of the picture that moves only with a new step went from 7.9 to 5.0 % (87 % of the sprites'
+corners paired; 2026-12-25, `.work/shots/scene/scene6/medica_30_before_after.png`). While the game is held behind a menu (its pad is not read: every step looks like a new start) the newest step is shown alone; the menu
+itself is laid out once for each picture shown while something in it moves (an animation, the pointer; until it was the same for 100 ms), 1.5 ms
+before that picture takes it, up to 240 a second (`LayoutNext`, `xsg_gpu.cpp`), and at most 125 times a second when nothing moves (`kUiPeriod`).
+On the Raphael with the menu open at 144 that is 156 layouts a second against 180 before (the game's vsyncs lay it out as well), and the renderer
+takes 3 to 4 % of one processor either way, the game 1 % (headless, one run each, 2026-12-26, `.work/tools/scene/scene6/menu.py`). Headless, the
+menu's clock goes by the game's vsyncs, so its motion changes 60 times a second there; only a window shows the rest.
 
 A test can see such a moment: the test link's shot `s PATH|t` (`wingame.py` `shot(path, at=(0, 0.25, ...))`) draws the picture, the HUD and the
 minimap at t between the game's last two steps (past 1: on to what is next), as a screen faster than the game shows them then; without `|t` a shot
@@ -184,6 +192,12 @@ is the newest step's, as headless runs always lay the HUD out.
   The strength goes by `k (2 - k)` of the setting (`eg_light_ao.cpp`), so the middle, Ultra's 50, takes three quarters: half was hardly to be seen. Normal
   quality traces 3 slices of 6 steps (`gpu/CMakeLists.txt`), `small` 2 of 4; 4 of 8 looked the same and cost a third more.
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
+- **Soft effects** (`soft_particles`, on in Ultra): the game cuts a spell's light where it goes into the floor or a wall, in a straight line, as the
+  PS2 does (Medica's columns, Mode A7's). With it an effect's sprite (blended or added, tested against depth, not writing it) fades out over 30 cm
+  before the opaque surface behind it, by the side targets' depth (`eg_prim.frag Soft`). Left alone: what lies along that surface (a ring or band on
+  the ground, a mark on a wall), figures (the glow at their feet), and what is not tested against depth (screens, the interface). The side targets
+  are drawn for it when nothing else wants them; the effects' passes cost the same within the noise (0.29 and 0.28 ms through two Ethers on the RTX 5090,
+  `.work/shots/scene/scene6/soft_*.png`).
 - **Beside 4:3 alone** (`EG_KIND_BESIDE`, mode bit 16384): pieces the runtime adds only for the width beyond 4:3 (`CAMERA.md`, flag 32) are dropped inside 4:3, in the colour and beside it, and cast no shadow (`DrawParts` leaves them out), so the 4:3 picture stays as it was.
 
 ## HDR

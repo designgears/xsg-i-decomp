@@ -7,6 +7,8 @@
 #include <set>
 #include <string>
 
+#include "../between.h"
+#include "../menu/cfg.h"
 #include "../stream_domain.h"
 #include "eg_drops.h"
 #include "eg_fixed.h"
@@ -15,6 +17,8 @@
 #include "eg_warm.h"
 
 namespace eg {
+
+void WantSides(uint32_t who, bool on);         /* eg_side.h (whose Built and GpuDraw are not these) */
 namespace {
 
 const uint32_t kVert[] = {
@@ -55,6 +59,9 @@ FixedState g_fixed;
 Vulkan::ImageHandle g_scratch[2], g_none;
 bool g_again;                           /* the Frame that is drawn was drawn before */
 Vulkan::BufferHandle g_vertices, g_draws;
+bool g_soft;                            /* renderer.soft_particles */
+const Vulkan::Image *g_under, *g_base; /* what the effects fade against (SoftUnder), whose it is; null: nothing */
+float g_lens[4];                        /* its depth in metres: lens[0] / (depth * lens[1] + lens[2]); its margin */
 
 int32_t BufferAt(uint32_t bp, uint32_t bw) {
     for (size_t i = 0; i < g_buffers.size(); ++i)
@@ -714,9 +721,10 @@ void InitPrims(Vulkan::Device& dev) {
     vl.push_constant_size = 16;
     fl.input_mask = 15;
     fl.output_mask = 1;
+    fl.push_constant_size = 32;
     fl.sets[0].storage_buffer_mask = 1;
-    fl.sets[0].sampled_image_mask = 2;
-    for (int i = 0; i < 2; ++i) fl.sets[0].meta[i].array_size = 1;
+    fl.sets[0].sampled_image_mask = 2 | 4 | 8;
+    for (int i = 0; i < 4; ++i) fl.sets[0].meta[i].array_size = 1;
     Vulkan::Shader* const vert = dev.request_shader(kVert, sizeof kVert, &vl);
     g_prog = dev.request_program(vert, dev.request_shader(kFrag, sizeof kFrag, &fl));
     g_prog_dual = dev.get_device_features().enabled_features.dualSrcBlend ? dev.request_program(vert, dev.request_shader(kDualFrag, sizeof kDualFrag, &fl)) : nullptr;
@@ -728,8 +736,18 @@ void InitPrims(Vulkan::Device& dev) {
     g_none = dev.create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
 }
 
+/* Soft particles, an addition of ours (eg_prim.frag Soft): a sprite of the world's with a texture of the game's, laid over what is there
+   (added, or mixed by its alpha) and leaving the depth alone, fades where it comes near an opaque surface behind it */
+bool Softens(const Prim& p, const Pass& q) {
+    if (!g_soft || !p.image || p.copy || p.own || !Bits(p.s.test, 16, 1) || Bits(p.s.test, 17, 2) < 2 || q.zwrite || q.side == 2) return false;
+    const bool mixed = q.how == kLerp && q.op == ADD && (q.sf == SA || q.sf == VK_BLEND_FACTOR_SRC1_ALPHA) && (q.df == ISA || q.df == VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA);
+    return mixed || (q.how == kProduct && q.sf == O && q.df == O && q.op == ADD);
+}
+
 bool BeginPrims(Stage& st, const Frame& f) {
     names::Picture();
+    g_soft = xsgcfg::GetInt("renderer.soft_particles") != 0;
+    WantSides(32, g_soft);
     for (Buffer& b : g_buffers) b.off = Off(st, b);
     g_built.clear(), g_gpu.clear();
     g_v = f.prim_vertices;
@@ -858,6 +876,7 @@ bool BeginPrims(Stage& st, const Frame& f) {
             for (int i = 0; i < b.passes.n; ++i) {
                 g_gpu.push_back(g);
                 g_gpu.back().mode[3] = b.passes.p[i].how << 4 | (b.passes.p[i].op == RSUB || (b.passes.p[i].how == kFade && Bits(p.s.alpha, 0, 2) == 2) ? 4 : 0) | b.passes.p[i].side;
+                if (Softens(p, b.passes.p[i])) g_gpu.back().mode[0] |= 8192;
             }
         }
         g_built.push_back(b);
@@ -871,6 +890,15 @@ bool BeginPrims(Stage& st, const Frame& f) {
     g_vertices = Memory(g_v, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
     g_draws = Memory(g_gpu, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     return g_vertices && g_draws;
+}
+
+void SoftUnder(const Vulkan::Image* depth, const Vulkan::Image* base, uint32_t margin, const EgCamera* cam) {
+    xsgmid::View v;
+    g_under = g_soft && depth && base && cam && xsgmid::Split(cam->vp, &v) ? depth : nullptr, g_base = base;
+    if (!g_under) return;
+    // depth * 2^24 = offset.z + (za + zb / z) / s * scale.z (eg_light_ao.cpp Lens)
+    g_lens[0] = float(v.zb), g_lens[1] = float(v.s / cam->scale[2] * 16777216.0), g_lens[2] = float(-cam->offset[2] / cam->scale[2] * v.s - v.za);
+    g_lens[3] = float(margin);
 }
 
 void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
@@ -922,6 +950,12 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
     }
     cmd->set_scissor(cut);
     cmd->set_texture(0, 1, tex->get_view(), Vulkan::StockSampler::NearestClamp);
+    // (the side targets are the picture's size and their margin around it)
+    const bool soft = g_under && Screen(to) && to.img->get_width() == st.w && to.img->get_height() == st.h;
+    const float lens[4] = {g_lens[0], g_lens[1], g_lens[2], soft ? g_lens[3] : -1.0f};
+    cmd->set_texture(0, 2, soft ? g_under->get_view() : g_none->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd->set_texture(0, 3, soft ? g_base->get_view() : g_none->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd->push_constants(lens, 16, sizeof lens);
     const uint32_t ztst = Bits(s.test, 17, 2);
     Fixed fx;
     fx.zcmp = !Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;

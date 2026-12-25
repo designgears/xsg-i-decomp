@@ -46,6 +46,9 @@ bool BeginPrims(Stage& st, const Frame& f);   /* their buffers; false: no memory
 void BeginBuffers(Stage& st, const Frame& f);   /* before the first draw and after the last: whose buffers these are (Frame::before) */
 void EndBuffers(const Frame& f);
 void DrawPrim(Stage& st, const Prim& p, uint32_t index);
+/* Soft particles (renderer.soft_particles): what this picture's effects fade against, the side targets' depth and base (eg_side.h: the
+   opaque surfaces as `cam` sees them, `margin` around the picture); null: nothing */
+void SoftUnder(const Vulkan::Image* depth, const Vulkan::Image* base, uint32_t margin, const EgCamera* cam);
 /* A part has written alpha that nobody knows (for the stencil) */
 void AlphaWritten(Stage& st);
 /* A part with DATE is next, into the buffer that FRAME names: the stencil holds the top bit of its alpha */

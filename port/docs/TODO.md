@@ -345,12 +345,11 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   fight holds 30 on the first start's settings (`ENGINE.md`, A weak card), and 60 with `frame_rate` 60 (a picture every 16.67 ms, 11 of 6848 uneven,
   2026-12-26); not run: the same with a window (headless only), on Windows or the Deck, and the Standard look's other rooms with the 11 ms. At `resolution = exact`, `native_scale = 2` and 60
   a second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
-- Between the steps at 144 (`ENGINE.md`, Time; RTX 5090, the Ultra look, 2026-12-26, `.work/tools/scene/scene5/`): a prim whose number of vertices
-  changes from step to step (the sprites of one state in one draw: Medica's light columns, its mist on the ground) is drawn at the steps only, 2.5 %
-  of the picture; pairing their vertices needs the particles in the same order in both steps, not shown. Those light columns end in straight edges
-  (`.work/shots/scene/scene5/fight3_ring.png`), not compared with the GS. The menus are laid out at most 125 times a second (`kUiPeriod`), under a
-  144 screen's 6.94 ms. In the walk with the camera turned, 16 and 13 of 565 and 806 pictures came 30 to 57 ms late with two games running, cause
-  not found. Not seen: lift doors, the A.G.W.S., a window's tearing (headless).
+- Between the steps at 144 (`ENGINE.md`, Time; RTX 5090, the Ultra look, 2026-12-26, `.work/tools/scene/scene6/`): an effect's sprites now go
+  sprite by sprite, but those new in a step or gone from it still come and go at the steps (Medica: 5.0 % of the picture moves only with a new
+  step). Other effects than the two Ethers of the first fight, the menu's motion and soft effects in a real window, and soft effects on Windows
+  not seen. The late pictures of the walk (12 of 824 past 30 ms, alone) are its two room loads through a door, not the camera's turns. Not seen:
+  lift doors, the A.G.W.S., a window's tearing (headless).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad

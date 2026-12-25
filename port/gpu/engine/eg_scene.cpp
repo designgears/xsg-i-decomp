@@ -750,6 +750,8 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
         DrawSides(st, scene);
         picture::Lap(*cmd, picture::kSidesPass);
     }
+    if (scene.sides) SoftUnder(scene.sides->depth.get(), scene.sides->base.get(), scene.sides->margin, scene.cam);
+    else SoftUnder(nullptr, nullptr, 0, nullptr);
     uint32_t next = 0;
     int run = -1;                               // (gpu_prof: the pass the items since the last lap were)
     for (size_t k = 0; k < f.items.size(); ++k) {

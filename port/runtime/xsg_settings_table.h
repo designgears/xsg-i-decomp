@@ -79,6 +79,7 @@ XSG_SETTING("renderer.resolution", 0, "auto", "exact|auto|50|67|75|100|141|200",
 XSG_SETTING("renderer.antialiasing", 0, "1", "0|1", 1, "New renderer: edges smoothed in the finished picture where the resolution is 100 or less (above that the samples do it).")
 XSG_SETTING("renderer.native_scale", "XSG_GPU_NATIVE_SCALE", "auto", "auto|1|2|3|4|5|6|7|8", 1, "With resolution = exact: 448 lines times this. auto: what the window's height needs.")
 XSG_SETTING("renderer.sky", 0, "enhanced", "original|enhanced", 1, "Skies and stars: original (the PS2's pictures), or enhanced (clouds and stars drawn at your resolution; not with engine = ps2).")
+XSG_SETTING("renderer.soft_particles", 0, "0", "0|1", 1, "New renderer: effects fade out where they meet the floor and walls behind them, instead of ending in a straight line (an addition; the PS2 cut them).")
 XSG_SETTING("renderer.ao", 0, "0", "0..100", 1, "New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off.")
 XSG_SETTING("renderer.light_quality", 0, "full", "small|full", 1, "New renderer: how finely renderer.ao is worked out. small: for graphics cards that are short of time.")
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off.")
