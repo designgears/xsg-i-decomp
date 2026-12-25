@@ -87,22 +87,22 @@ void PageSetup() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 13, 22, 255));
     Ambient();
     const bool ok = g_set.code == XSG_ISO_OK, waiting = FileDialogUp();
-    const float w = std::min(ui.page.w, 1080.0f);
-    const R r{(ui.W - w) * 0.5f, 250, w, 540};
+    const float w = std::min(ui.page.w, 1200.0f);     // its text as large as the menus' rows: read from the couch too
+    const R r{(ui.W - w) * 0.5f, 220, w, 600};
     Panel(r);
     R in = r.in(48, 44);
     Text(kTitle, in.x, in.y + 28, c::kText, "Xenosaga Episode I");
     in.top(80);
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
+    in.top(Para(kRow, in.x, in.y, in.w, c::kText2,
                 "Select the disc image of your own copy of the game (.iso or .chd), or drop the file on this window. "
                 "You only have to do this once.") + 30);
-    const R box = in.top(128, 0);
+    const R box = in.top(150, 0);
     const ImU32 col = waiting ? c::kText3 : ok ? c::kUp : c::kWarn;
     Fill(box, c::kWell, 12);
     Fill({box.x, box.y, 4, box.h}, col);
-    Icon(kIcoM, waiting ? ic::kFolderOpen : ok ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 40, col);
-    Text(kRowB, box.x + 90, box.y + 40, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
-    if (!waiting) Para(kBody, box.x + 90, box.y + 62, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
+    Icon(kIcoM, waiting ? ic::kFolderOpen : ok ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
+    Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
+    if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
 
     if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
     if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));

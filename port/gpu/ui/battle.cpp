@@ -411,11 +411,11 @@ void Dial(float cx, float cy) {
         }
     }
     if (now) IconAt(SlotIcon(now), cx, cy, 44 * (0.6f + 0.4f * land), Fade(col, land));
-    else Text(kMicro, cx, cy, c::kText3, "Event", kC);
+    else Text(kLabel, cx, cy, c::kText3, "Event", kC);
     char b[32];
     std::snprintf(b, sizeof b, "Points x%d", paid > 1 ? paid : B().slot_mult);
     const char* name = now == HUD_SLOT_CRITICAL ? "Critical up" : now == HUD_SLOT_BOOST ? "Boost x3" : now == HUD_SLOT_POINTS ? b : "";
-    if (*name) Lit(kLabel, cx, kLine, c::kText, name, kC, 0.92f);
+    if (*name) Lit(kRowB, cx, kLine, c::kText, name, kC);     // as large as the HUD's names: read from the couch
     if (paid) {                 // what it has just paid out
         const float t = float(Age(Key("paid", paid))), a = std::exp(-t * 3.2f);
         Ring(cx, cy, kDial + 60 * Out(t / 0.5f), Fade(paid == 1 ? c::kCrit : c::kPoints, a), 5);
@@ -432,7 +432,7 @@ void Turns() {
     ui.a *= in;
     const float dial = x0 - 30 - kDial;
     // the line they stand on, thinning out
-    const float from = dial + kDial + 14;                   // beside the dial's own words
+    const float from = dial + kDial + 44;                   // beside the dial's own words
     GradH({from, kLine - 3, right - from, 7}, IM_COL32(6, 10, 20, 150), IM_COL32(6, 10, 20, 40));
     GradH({from, kLine - 1, right - from, 3}, IM_COL32(176, 206, 255, 230), IM_COL32(176, 206, 255, 90));
 
