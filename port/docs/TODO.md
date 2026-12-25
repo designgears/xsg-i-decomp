@@ -95,7 +95,12 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   the owner's play-through, then the AppImage with `--game64 only` (PACKAGING.md), or `beside` until then.
 - The AppImage's 64-bit game on a kernel without IA-32 emulation and on the Steam Deck: AppRun's choice of it was
   seen only when forced (`XSGPKG_GAME64=1`) and in the `only` package.
-- Not checked in the 64-bit build: achievements (need a login), mods, texture packs, a long play past the first hours.
+- Not checked in the 64-bit build: achievements with a real login, a long play from the start, an A.G.W.S. fight of the story (only the
+  minigame's), Xenocard against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played).
+- The texture dump (`[renderer] texture_dump`) writes nothing in a headless test run, in either build: packs were checked with an older dump.
+- The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
+  misaligned Vector4s. A fight compares only from a seed set at the room's start; a test run that starts in lockstep from
+  the first vblank would not need that.
 - The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
   The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
 - Windows x64 (`xsg64.exe`, X32.md, On Windows): builds and links, has never run. First run on t3box1:
@@ -123,6 +128,8 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
   The Gnosis is as made; ev2500 and ev2520 not looked at (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
+- Films: a light column 1 pixel wide at the right edge of the picture (x 1118 in a 1280 x 720 window; grey in the credits, cyan in
+  cf9024), in both builds: believed to be the film's picture sampled past its edge.
 - New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
 - Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player.
 - New engine, ev1310 from the Theater: parts of the room black 15 s in, seen in two runs on 2026-12-25, not in 15 since (normal speed and uncapped, one CPU,
@@ -175,8 +182,8 @@ ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev
 - The modern title (MENU.md, The title): its menu with the mouse (a test can't move the HUD's pointer); the first start's fade from the bicubic
   picture to the upscaled one, seen only in the log; the upscaler's time on Windows; a disc other than the US one (its copyright lines stay the
   upscaler's). The way into New game and Load is the 0.16 s fade every page opens with: looked at, nothing jumps, but not changed.
-- `[display] text_size` at 150 in a shop's Sell list and A.G.W.S. parts (only Buy was looked at; the repairs' rows keep their size), and in mail
-  set as prose and the U.M.N. talk (only a mail in the PS2's columns was).
+- `[display] text_size` at 150 in a shop's A.G.W.S. parts (Buy, Sell, a mail set as prose and the U.M.N. talk were looked at, at 1920x1080;
+  the repairs' rows keep their size).
 - The fights (2026-12-25): the developers' 17 battle tests (cf9001 to cf9026, `.work/tools/play/bosses.sh`) seen to their end
   with the level-1 pair they bring, on `story` with one-hit and haste; Tiamat (cf9021), which only Shion and Jr. can end,
   with the late party of a level-40 save (`.work/tools/play/boss.py`). Every Ether of the six, their tech attacks and
