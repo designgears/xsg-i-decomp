@@ -48,12 +48,15 @@ bool SeedParse(const std::string& text, uint32_t* seed) {
     return true;
 }
 
+/* Each time the screen opens the randomizer is off, as Start with the focus first promises an ordinary game; the kinds last
+   mixed in this run wait under the switch, with a new seed (the old game's own is in its saves) */
 void Ready() {
     if (g_ready) return;
     g_ready = true;
     const PmMix& m = S().mix;
-    if (m.chosen && m.what) g_on = true, g_what = m.what, g_seed = m.seed;   // the last one of this run again
-    else g_seed = NewSeed();
+    g_on = false;
+    if (m.chosen && m.what) g_what = m.what;
+    g_seed = NewSeed();
 }
 
 const char* Name(int row) {
@@ -119,6 +122,7 @@ void Row(int row, const R& r, Look l) {
 
 }  // namespace
 
+void RandomOpened() { g_ready = false; }
 int RandomRows() { return Ready(), g_on ? kRowCount : 1; }
 void RandomRow(int i, const R& r, bool focus, bool over) { Row(i, r, focus ? kFocus : over ? kHover : kPlain); }
 void RandomAct(int i) { Act(i); }

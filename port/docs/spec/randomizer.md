@@ -60,7 +60,8 @@ every system and build (`mixcheck` runs the same seeds in a 32- and a 64-bit bui
 The PC save's header (`pm_save.h`, `mix[16]`): [0] = 1, [1] the options (1 containers, 2 shops, 4 drops, 8 enemies), [4..7]
 the seed.
 A load sets the mix before `Game()` mixes; a new game takes what the page chose and the next new game is ordinary again unless
-chosen again. A save without it (all saves from before, a PS2 card's) is an ordinary game. A game exported to a PS2 card loses it.
+chosen again: New game always opens with the randomizer off, and turned on it keeps the kinds chosen last with a new seed
+(`page_random.cpp RandomOpened`), so nobody starts a mixed game without choosing it. A save without it (all saves from before, a PS2 card's) is an ordinary game. A game exported to a PS2 card loses it.
 
 The save list shows "Randomized" on the row and the seed with the options in the details. In the camp menu's Saves a mixed
 save also has "Write the randomizer's list" (`PM_MIX_LIST`): `Randomizer/Seed XXXX-XXXX, N.txt` in the save folder, every

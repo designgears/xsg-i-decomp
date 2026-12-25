@@ -286,6 +286,7 @@ void PageNewGame(const R& body) {
         g_focus = kGo;
         g_last = g_plus ? kPlus : kDiff;
         g_scroll = 0;
+        RandomOpened();
     }
     if (g_from >= ng.n) g_from = 0;
     std::vector<int> rows = Rows();
