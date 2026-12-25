@@ -248,10 +248,11 @@ void XenoFoesDraw() {
         const float cw = 150, ch = cw / kArt * 1.4f, lift = 3 * std::sin(t * 1.6f);
         for (int k = 2; k >= 0; --k)
             Back({r.x + 52 + float(k) * 10, r.cy() - ch * 0.5f - float(k) * 8 + lift * float(2 - k) * 0.5f, cw, ch});
-        const float tx = r.x + 52 + cw + 20 + 48;
+        const float tx = r.x + 52 + cw + 20 + 48, nw = r.r() - 32 - tx;
         Text(kMicro, tx, r.cy() - 40, c::kText3, "OPPONENT");
-        Text(kTitle, tx, r.cy() + 4, c::kText, f.name[0], kL, r.r() - 32 - tx);
-        Line(tx, r.cy() + 40, tx + std::min(r.r() - 32 - tx, 220.0f) * in, r.cy() + 40, Fade(c::kGold, 0.7f));
+        // the longer deck names ("13) Attack of the Gnosis") are a head's size, whole
+        Text(TextW(kTitle, f.name[0]) <= nw ? kTitle : kHead, tx, r.cy() + 4, c::kText, f.name[0], kL, nw);
+        Line(tx, r.cy() + 40, tx + std::min(nw, 220.0f) * in, r.cy() + 40, Fade(c::kGold, 0.7f));
         ui.a = keep2;
         y = r.b() + 28;
     }

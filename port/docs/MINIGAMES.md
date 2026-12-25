@@ -167,7 +167,8 @@ With `display.ui = modern` a match's table, deck building and the card game's ot
   ends were for the PS2's narrow box; a blank line ends a paragraph; the terms it colours are gold) and a window onto
   the game's picture for it. In a match the same.
 - the choice of the match (fase 10 the tournament, 11 an exhibition; step 4, `card_play_sound1.c`): an exhibition's
-  opponent on a plate with its deck face down, or the tournament's five rounds with those won ticked and the next one
+  opponent on a plate with its deck face down (a name too long for the title's size, "13) Attack of the Gnosis", at a
+  head's, whole also at text size 150), or the tournament's five rounds with those won ticked and the next one
   framed in gold; the game's question under them ("Select an opponent. Is this ok?", "Entering the second round.",
   "Exit game?" with its prize), its keys buttons a click presses. Only those take a click: on the PS2 screen any click
   was CIRCLE, so a stray one started the match.

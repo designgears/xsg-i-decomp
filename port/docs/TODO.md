@@ -436,9 +436,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   checked: Windows, third person (clicks do not walk there), the 1440x1080 and 3440x1440 windows.
 - Checked (`ps2addr`): the game's data words and the C's constants that are PS2 addresses ([DATA.md](DATA.md), "PS2 addresses
   kept as numbers", `port/tools/ps2addr_scan.py`). 16 string pointers in main now point at the port's own strings; with
-  `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program. Not run with it: the end of the game
-  and its clear-data save, cutscenes, the A.G.W.S. minigame. Coins after going back into the casino from a load: right in
-  memory (bought 100, set 7, loaded: 100); the casino screen itself after the load not reached in test room `casino`.
+  `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program, nor (`guard2`) the last fights with
+  their events and the clear-data save, the A.G.W.S. minigame, a boss and story saves early to late. Coins after going
+  back into the casino from a load: right in memory (bought 100, set 7, loaded: 100); the casino screen itself after the
+  load not reached in test room `casino`.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
