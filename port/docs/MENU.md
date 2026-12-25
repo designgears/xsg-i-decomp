@@ -463,7 +463,7 @@ what there is, not how it looks.
 | `port/gpu/ui/hud.cpp` | takes the state once per frame; the radar, hold to skip, movie subtitles, shared pieces |
 | `port/gpu/ui/dialog.cpp` | text windows, subtitles, choices, items found, the battle's messages |
 | `port/gpu/ui/battle.cpp` | party (top left), target under it, the four buttons with their costs and the techs they lead to or the battle menu (lower left), the turns and the event slot's dial (lower right), numbers |
-| `port/gpu/ui/screens.cpp` | a lost game, pause, the results |
+| `port/gpu/ui/screens.cpp` | a lost game, pause, the results ("Escaped" over them after an Escape Pack: the game shows them then too) |
 | `port/gpu/ui/title.cpp` | the title (below) |
 | `port/gpu/ui/log.cpp` | what was said, to read again |
 | `port/runtime/minimap.c`, `port/gpu/ui/minimap.cpp` | the room's map in a corner, and the large map (below) |

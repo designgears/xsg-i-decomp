@@ -209,6 +209,7 @@ typedef struct {
     HudGain gain[3];
     int32_t nitem;
     struct { int32_t packed, n; char name[HUD_NAME]; } item[8];
+    int32_t escaped;                /* the party fled (an Escape Pack): the game shows its results all the same */
 } HudResult;
 
 /* ---- the field's radar ------------------------------------------------------------------------------- */

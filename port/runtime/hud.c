@@ -931,6 +931,7 @@ typedef struct { int level, hp, ep, next, exp, pts[3]; } Goal;                  
 extern void *dataUnitOrgGet(int id), *dataPlChaGet(int id);
 extern int *dataExpTblGet(int kind);
 extern int dataMoneyBoxChk(void);
+extern int escapeFlag;                                  /* battle_init.c specEscapeProc; cleared as a battle starts */
 
 /* gain: SeisanResult's three rows; goal: what the count ends at; box: {packed id, how many} */
 void xsg_hud_result(int state, int counting, const void *gains, const void *goals, int money, int counted, const int (*box)[2], int nbox)
@@ -951,6 +952,7 @@ void xsg_hud_result(int state, int counting, const void *gains, const void *goal
     r.closing = state >= 0xf0;
     r.money_gain = counted;
     r.money = dataMoneyBoxChk() - money + counted;
+    r.escaped = escapeFlag != 0;
     for (i = 0; i < 3; i++) {
         HudGain *o = &r.gain[i];
         const void *org, *cha;

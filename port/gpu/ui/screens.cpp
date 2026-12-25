@@ -159,7 +159,7 @@ void ResultDraw() {
     const float w = std::min((ui.page.w - 40) / 3, 580.0f), wide = float(std::max(n, 1)) * (w + 20) - 20, x0 = (ui.W - std::max(wide, 760.0f)) * 0.5f;
     const float right = ui.W - x0;
     const float head = In(Key("victory", m.shown), 0.35f);
-    Text(kTitle, x0 - (1 - head) * 40, 104, c::kText, "Victory");
+    Text(kTitle, x0 - (1 - head) * 40, 104, c::kText, m.escaped ? "Escaped" : "Victory");
     Fill({x0, 140, 150 * head, 4}, c::kGold);
     GradH({x0 + 150 * head, 141, (right - x0 - 150) * head, 2}, Fade(c::kGold, 0.5f), Fade(c::kGold, 0));
     {   // the money, and what of it is new
