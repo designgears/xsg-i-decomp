@@ -1794,8 +1794,10 @@ int endPrintExtFunc(unsigned int flags, int id, int param)
 void endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh)
 {
     /* This 12-qword VIF/GIF template is retained across calls; element 4 is
-     * patched with the per-copy tag below. */
-    static u64 FrameCopyEnv[12] = {
+     * patched with the per-copy tag below.  DMA reads it by the quadword: on a
+     * PC an 8-byte alignment would start it 8 bytes early (the classic file menu's
+     * VIF stream then went astray). */
+    static u64 FrameCopyEnv[12] __attribute__((aligned(16))) = {
         0x0000000000000000ULL,
         0x5100000511000000ULL,
         0x1000000000008004ULL,
