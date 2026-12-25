@@ -65,7 +65,7 @@ const char* Name(int row) {
 }
 const char* Help(int row) {
     switch (row) {
-    case kRowOn: return "Mixes where things are, by a seed. Key items, decoders, Segment Address prizes and all the story needs stay where they are, so the game can always be finished. Saves keep the seed; achievements pause.";
+    case kRowOn: return "Mixes where things are, by a seed. All the story needs stays where it is, so the game can always be finished. Achievements pause.";
     case kRowSeed: return "The same seed and options give the same game on every PC. Type one someone shared with you; a word works too.";
     case kRowBoxes: return "What containers and things lying about hold. Money stays in purses, and what is in rooms that close for good only swaps among those.";
     case kRowShops: return "What each shop sells, from what any shop sells up to two parts of the story later.";
