@@ -28,6 +28,17 @@ As of 2026-12-25. Take a line out when it is done.
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
 - In the distance (ENGINE.md "Textures"): only the square and Kukai's street measured; hair edges and thin lines crawl in every preset at
   `resolution = 100` (only `resolution` over 100 smooths them; nothing else was tried).
+- Feet on slopes and stairs: tried and dropped (2026-12-26). The trial bent the player's legs in the picture alone so that the foot that is down stood
+  on the drawn floor (cf1850's ramp, cf2210's stairs). Up the ramp it was better: the front foot no longer sank 13 cm. Down the ramp the foot behind
+  her, put on the ramp, read as a kick up behind her. On stairs the game's walk does not step from tread to tread, so a foot lies across a stair's edge;
+  lifted onto the tread, it made her knees jut out as if she crouched, while the game's feet a little in the steps look calmer. Doing it well needs
+  the step itself changed (where each foot lands, stride, timing). The trial: `.work/patches/tried/feet_trial.patch`, pictures in `.work/shots/feet/sheets`.
+- Looked at as a player against `ps2` (2026-12-25, 1920x1080, defaults; pairs in `.work/shots/picture2/pairs`): rooms cf1040 1220 1430 1510 1720
+  1822 2090 2230 2520 2730 2830 3150, scenes ev2300 2370 2420 2470 2540 and ev2021 2640 in parts. A light's texture thrown on a room (set 3, group 5)
+  read no model-to-world matrix and fell outside its texture, so ev2420's shadow on the wall (from about 1000 vblanks in) was missing; fixed.
+  Still open there: that shadow is darker and harder-edged than the game's soft, light one (`ev2420_fix_crop.jpg`); the game blurs it by copying
+  its half of the picture onto the other half and back with bilinear filtering.
+- cf1040: the fire stops at a straight vertical edge in the widened side, about 40 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.
