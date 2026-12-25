@@ -724,6 +724,25 @@ int pm_umn_waiting(int *mails, int *unread, int *until)
     return n;
 }
 
+int pm_umn_closing(int later, int *cost)
+{
+    int n = 0;
+
+    *cost = 0;
+    for (int i = ready ? box_count() : 0; --i >= 0;) {
+        const int id = SaveData[SAVE_MAIL_BOX + i];
+        int missing;
+        if (UmnMailDataGet(id)[0] & MAIL_MINE)
+            continue;
+        const int reply = reply_get(id, &missing);
+        if (reply != PM_UMN_REPLY_OK && reply != PM_UMN_REPLY_TALK && reply != PM_UMN_REPLY_MONEY)
+            continue;
+        *cost += head[id].cost > 0 ? head[id].cost : 0;
+        n += head[id].deadline <= later;
+    }
+    return n;
+}
+
 void pm_umn_keywords(int *found, int *total)
 {
     *found = 0;

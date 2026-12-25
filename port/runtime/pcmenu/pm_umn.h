@@ -241,6 +241,9 @@ int pm_umn_cmd(const PmCmd *c, PmReply *r);
 /* For the Progress page.  waiting: how many received mails can still be answered; *until: the first of their deadlines (a
    scenario number).  keywords: also without the Database Plug-in. */
 int pm_umn_waiting(int *mails, int *unread, int *until);
+/* For the Log: of the mails pm_umn_waiting counts, how many can no longer be answered from the point `later` on; *cost: what
+   answering all of them costs.  0 until the menu has read the mail lists once. */
+int pm_umn_closing(int later, int *cost);
 void pm_umn_keywords(int *found, int *total);
 int pm_umn_must_stay(PmReply *r);   /* 1, with r denied: a mail is open that cannot be left; the menu may not close */
 /* The JPEG (baseline JFIF) of doc.back (n = -1) or doc.image[n]; 0: none.  Valid until the next op. */

@@ -76,13 +76,20 @@ void Now(const R& r) {
     const float sx = r.r() - 28 - side;
     Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
     y = r.y + 38;
-    if (g.closing > 0) {
+    if (g.closing > 0 || g.closing_mails > 0 || g.closing_errand[0]) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
         Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
         y += 36;
+        // the side goal and the emails first: a line each, then the finds and their places
+        std::string more;
+        if (g.closing_errand[0]) more = std::string("The side goal ") + g.closing_errand + " can no longer be finished once this goal is done.";
+        if (g.closing_mails > 0)
+            more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string("An email can no longer be answered once this goal is done.")
+                                                                      : std::to_string(g.closing_mails) + " emails can no longer be answered once this goal is done.");
+        if (!more.empty()) y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, more.c_str(), 3) + 10;
         const std::string t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
                                               : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
-        y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, t.c_str(), 2) + 10;
+        if (g.closing > 0) y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, t.c_str(), 2) + 10;
         for (int i = 0; i < g.n_places && y < r.b() - 30; ++i) {
             const PmLogPlace& p = g.place[i];
             if (p.closing <= 0) continue;
@@ -205,7 +212,7 @@ void Detail(R d, int i) {
     if (p.here) Text(kLabel, d.x, d.top(34, 10).cy(), c::kText2, "The party is here.");
     Fact(d, "Not found yet, within reach now", p.left - p.sim, c::kText);
     Fact(d, "Not found yet, in the simulator", p.sim, c::kText);
-    Fact(d, "Gone for good once the current goal is reached", p.closing, c::kWarn);
+    Fact(d, "Lost for good once this goal is done", p.closing, c::kWarn);
     Fact(d, "Lost for good already", p.lost, c::kText3);
     d.top(20);
     const char* say = p.closing ? "The rest stays within reach, here or in the simulator. The Progress page names what is left."

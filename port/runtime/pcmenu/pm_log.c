@@ -7,6 +7,7 @@
 #include "pm_common.h"
 #include "pm_progress.h"
 #include "pm_save.h"
+#include "pm_umn.h"
 #include "../xsg_rt.h"
 #include "../xsg_settings.h"
 
@@ -73,7 +74,7 @@ static int flag(int bit) { return xglFlagsGet(bit, 1) != 0; }
    begun: the flag that says the player has taken it on, and the value it has then at least (a counter); 0: the scripts keep
    none, so it shows only once done, the player may never have met it.  key: a key item that also says it is under way.
    until: the point from which it can no longer be done (999: never).  gift: what it gives (PM_PACK), named in the text. */
-enum { A_ELSA = 2, A_DOCK = 4, A_DURANDAL = 7, A_KUKAI = 8 };     /* pm_progress_table.h's areas */
+enum { A_WOGLINDE = 0, A_ELSA = 2, A_DOCK = 4, A_DURANDAL = 7, A_KUKAI = 8 };     /* pm_progress_table.h's areas */
 static const struct {
     signed char kind, area;
     short begun, bits, at_least, key, done, until;
@@ -113,6 +114,25 @@ static int errand_state(int i, int point)
         return 0;
     return xglFlagsGet(errands[i].begun, errands[i].bits) >= errands[i].at_least
         || (errands[i].key && dataEvtBoxChk(errands[i].key));
+}
+
+/* What is lost for good at the point `later` besides the finds pm_progress_closing counts, which it adds to: the prize of the crew's
+   game of tag on the Woglinde (cf0100 Touch_npc23, flag 7040: given by talk, not from a box, so not in the Progress page's table;
+   .work/tools/guide/closing_gifts.py finds no other gift of a closing room that is not the story's), the errands that end then
+   (*errand: the first one's title), and the emails whose answer runs out (*mails) */
+static int closing_more(int later, int *n, int *left, int *closing, int *mails, const char **errand)
+{
+    const int point = log_point();
+    int errands_ending = 0, cost;
+
+    if (!flag(7040) && point < 35 && later >= 35)
+        ++*n, ++left[A_WOGLINDE], ++closing[A_WOGLINDE];
+    *errand = NULL;
+    for (int i = 0; i < ERRANDS; i++)
+        if (errand_state(i, point) == 1 && errands[i].until <= later && errands_ending++ == 0)
+            *errand = errands[i].title;
+    *mails = pm_umn_closing(later, &cost);
+    return *n + errands_ending + *mails;
 }
 
 /* The goal of the story now: an index in goals[] whose title is set, or -1 */
@@ -217,14 +237,23 @@ static void sides_out(PmLog *out, int done)
     PmLogSide *s;
 
     if (!done && progress.mails_waiting && (s = side_add(out, PM_SIDE_MAIL, 0, -1)) != NULL) {
+        int mails, unread, until, cost, n = 0;
+        char when[96] = "", price[64] = "";
+        pm_umn_waiting(&mails, &unread, &until);
+        pm_umn_closing(0, &cost);
+        /* the goals still to come while one can be answered: a goal's title would tell what has not happened yet */
+        const int now = current(log_point()), last = current(until - 1);
+        for (int k = now + 1, at = now; now >= 0 && k <= last; k++)
+            if (goals[k].title && strcmp(goals[k].title, goals[at].title) != 0)
+                n++, at = k;
+        if (until <= goals[COUNT(goals) - 1].from)
+            snprintf(when, sizeof when, n > 1 ? " One of them only for %d more goals of the story."
+                                        : n ? " One of them only until the next goal is done." : " One of them only until this goal is done.", n);
+        if (cost)
+            snprintf(price, sizeof price, " Answering costs %d G.", cost);
         s->count = progress.mails_waiting;
         snprintf(s->title, sizeof s->title, progress.mails_waiting == 1 ? "An email to answer" : "Emails to answer");
-        if (progress.mails_until <= 1)
-            snprintf(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail. One of them only until the story's next event.",
-                     progress.mails_waiting);
-        else
-            snprintf(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail. One of them only for %d more events of the story.",
-                     progress.mails_waiting, progress.mails_until);
+        snprintf(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
     }
     for (int i = 0; i < SEGMENTS && dataEvtBoxChk(KEY_SEGMENT_FILE); i++) {
         const PmProgressSegment *g = &progress.segment[i];
@@ -356,8 +385,13 @@ void pm_log_publish(PmLog *out)
     out->closing = i >= 0 ? pm_progress_closing(next_point(i), left, sim, closing, lost) : 0;
     if (i < 0)
         pm_progress_closing(point, left, sim, closing, lost);
+    else {
+        const char *errand;
+        closing_more(next_point(i), &out->closing, left, closing, &out->closing_mails, &errand);
+        snprintf(out->closing_errand, sizeof out->closing_errand, "%s", errand ? errand : "");
+    }
     if (!xsg_cfg_on("game.log_warnings"))
-        out->closing = 0;
+        out->closing = out->closing_mails = 0, out->closing_errand[0] = 0;
     for (int pass = 0; pass < 2; pass++)        /* where the party is first */
         for (int a = 0; a < PM_PROGRESS_AREAS && out->n_places < PM_LOG_PLACES; a++) {
             PmLogPlace *d = &out->place[out->n_places];
@@ -407,18 +441,21 @@ static void note(PmLogHud *h, int kind, const char *text)
    places with things left.  The places with the most are named, two at most. */
 static void warn(PmLogHud *h, int i)
 {
-    int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS], a = -1, b = -1;
-    const int n = pm_progress_closing(next_point(i), left, sim, closing, lost);
-    char msg[PM_MSG];
+    int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS], a = -1, b = -1, mails;
+    int n = pm_progress_closing(next_point(i), left, sim, closing, lost);
+    const char *errand;
+    char msg[PM_MSG] = "", side[PM_NAME + 48] = "", mail[48] = "";
 
-    if (!n)
+    if (!closing_more(next_point(i), &n, left, closing, &mails, &errand))
         return;
     for (int k = 0; k < PM_PROGRESS_AREAS; k++)
         if (closing[k] && (a < 0 || closing[k] > closing[a]))
             b = a, a = k;
         else if (closing[k] && (b < 0 || closing[k] > closing[b]))
             b = k;
-    if (b < 0 && n == 1)
+    if (!n)
+        ;
+    else if (b < 0 && n == 1)
         snprintf(msg, sizeof msg, "Once the story moves on from here, 1 thing %s can no longer be found.", area_at[a]);
     else if (b < 0)
         snprintf(msg, sizeof msg, "Once the story moves on from here, %d things %s can no longer be found.", n, area_at[a]);
@@ -428,6 +465,20 @@ static void warn(PmLogHud *h, int i)
     else
         snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
                  n, closing[a], area_at[a], closing[b], area_at[b], n - closing[a] - closing[b]);
+    /* the side goal and the emails: sentences of their own after the finds, else the warning's only words */
+    if (errand)
+        snprintf(side, sizeof side, "the side goal %s can no longer be finished", errand);
+    if (mails)
+        snprintf(mail, sizeof mail, mails == 1 ? "an email can no longer be answered" : "%d emails can no longer be answered", mails);
+    if (!n)
+        snprintf(msg, sizeof msg, "Once the story moves on from here, %s%s%s.", side, *side && *mail ? ", and " : "", mail);
+    else
+        for (int k = 0; k < 2; k++) {
+            const char *t = k ? mail : side;
+            const size_t at = strlen(msg);
+            if (*t)
+                snprintf(msg + at, sizeof msg - at, " %c%s.", *t >= 'a' && *t <= 'z' ? *t - 'a' + 'A' : *t, t + 1);
+        }
     note(h, PM_HUD_NOTE_WARN, msg);
 }
 

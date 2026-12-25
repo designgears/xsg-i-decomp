@@ -60,13 +60,21 @@ Goal 141's room is cf0740 (Hangar 2); one door from it is cf0730, whose ways bac
 
 By the tables, goals 25 (1: the Woglinde's cf0120), 50 (1: Segment Address 7's prize while Decoder 7 is not taken), 106 (1), 141 (24: the
 Elsa's cf0680, 0690, 0700 while the Gnosis are aboard), 326 (1), 346 (3), 362 (3) and 391 (69: the end) close something; the others close nothing
-that is not kept by the simulator. Only boxes, things lying about and Segment Addresses count: talk, mail and shops are not in the tables.
+that is not kept by the simulator. The tables have boxes, things lying about and Segment Addresses; `closing_more` (pm_log.c) adds the rest
+that can be lost: the prize of the crew's game of tag on the Woglinde (cf0100 `Touch_npc23`, flag 7040, until 35), errands that end
+(`errands[].until`: only Tony's map, at 170), and emails whose answer runs out (`pm_umn_closing`: received, answerable, deadline at or before
+the next point; the deadlines are in `umn.md`). `.work/tools/guide/closing_gifts.py` lists every gift of a room script whose rooms all
+close and are not in the simulator: the others are the story's own (the M.W.S. package, the drill passport, keys, Decoder 7, which is
+counted with its Segment Address). `.work/tools/guide/errand_rooms.py` shows when the errands' rooms can be entered: Tom's doll is also in
+cf2240 and cf2241, the ring's woman in cf2041, Mintia in cf2041 and Great Joe in cf1883, so none of them is lost. The page names the side goal
+and the emails over the finds; the note over the field adds them as sentences of their own. The emails count only once the menu has read
+the mail lists (it does at its first opening): before that a warning in the field leaves them out.
 `.work/tools/log/missable.py` lists them, and finds none that can still be had later.
 
 ## Side goals
 
-Shown only once the player could know of them: Segment Addresses found and not opened (with the Segment File; whether the decoder is had, or lost),
-emails that can still be answered (the Progress page's count), the errands and optional fights below, the drill, the casino and Xenocard with prizes
+Shown only once the player could know of them: Segment Addresses found and not opened (with the Segment File; whether the decoder is had, or lost; where it is hidden, by place, once the party has been there: `PmProgressSegment.decoder_area`, and the area map marks its room),
+emails that can still be answered (the Progress page's count; how many goals the first deadline leaves, counted by title so that no title to come is told, and what the answers cost), the errands and optional fights below, the drill, the casino and Xenocard with prizes
 left (once seen; the drill's and the casino's by name, and how many come later in the story), and finds that only the simulator still has. A note
 over the field when a Segment Address is found or opened and when an errand begins or ends ("New side goal: ...", "Side goal done: ...").
 

@@ -78,6 +78,8 @@ typedef struct {
     int32_t has_goal;           /* 0: nothing to say (the story's end, or a stretch the table does not know) */
     PmLogGoal goal;
     int32_t closing;            /* finds and Segment Addresses gone for good once the current goal is reached */
+    int32_t closing_mails;      /* emails that can no longer be answered then */
+    char closing_errand[PM_NAME];       /* a side goal that can no longer be finished then, "" */
     int32_t n_done;
     PmLogGoal done[PM_LOG_DONE];        /* the latest first */
     int32_t n_sides;

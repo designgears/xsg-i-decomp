@@ -12,7 +12,7 @@ scene scripts give or place anything; the events set the story's flags and jump 
 |---|---|---|---|
 | Story | 226 | 1..399 (`MenuScenarioNoGet`) | every flag an event script sets. The page shows how many lie at or below the last one set |
 | Items found | 246 | `0x79EC7 + n`, n = index in `karakama\itembox.dat` (`taskItemGet`) | the different n that scripts place in rooms: 270, less 5 of the drill, 18 behind Segment Addresses, and n 404 (below) |
-| Segment Addresses | 18 | address 3201.., decoder 3221.., opened 3241.. | the game's own page; scripts set exactly these 54 |
+| Segment Addresses | 18 | address 3201.., decoder 3221.., opened 3241.. | the game's own page; scripts set exactly these 54. The rooms whose scripts set a decoder's flag are in the table too (`segments[].decoder`): the area map's key |
 | Drill | 10 | the same flags, n 541..545 and 551..555 | `CreateContainer` gives 541..545 once each; the script of room 160 places 551..555. 501..540 come back every time |
 | Casino | 46 | `SaveData + 0x15190 + n`, n 2..50 without 36..38 | `mini_g.c init_shpmenu` hides these once bought |
 | Xenocard cards | 148 | two bits a card at `SaveData + 0x15094` | `card.dat`'s own count; the packs' lists hold 147 of them, the last is a prize of the card game |

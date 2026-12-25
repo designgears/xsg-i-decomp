@@ -628,6 +628,10 @@ Address); ladders and lifts have their own; save points, shops and the story's g
 (`pmLogGoalScene`) are marked; the minimap points at the rim toward the first door on the way to that goal. A room that
 holds the prize of a Segment Address has a hexagon with the address's number: green once opened, grey with a lock until
 then; the room's card says "Opened", "Decoder found" or "Shut" (flags 3201+, 3221+, 3241+, `pm_progress_room_segment`).
+A room where a decoder not yet taken is hidden has a key with the address's number, and its card a row "Decoder N, Hidden here"
+(`pm_progress_room_decoder`): once that Segment Address is found, or with the containers shown or the Progress page's Show everything.
+With the containers shown (or Show everything), the card also names what is still to find there, six at most ("Revive x2, Snake Hunter",
+`pm_progress_room_left`, `MapArea.find[]`); decoders are left to their own row.
 The EVS's seat has a screen mark. Choosing a room shows its card: its name, the finds there, its Segment Address,
 what stands in it (save point, shop, E.V.S. point) and each way out in two lines: which side and what it leads to ("Left door
 to Lab", "Bottom ladder to a new room", "... to a room you know"; the side of a door comes from the way through it, so an
