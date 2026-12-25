@@ -71,7 +71,13 @@ port/packaging/make_appimage.sh --out /tmp/x.AppImage --keep-appdir
 The script downloads two tools on first use to `.work/tools/appimage/` (not tracked)
 and checks their sha256: appimagetool **1.9.1** and the type2 runtime
 **20251108**, both from the official AppImage GitHub releases. The AppDir is built
-in `.work/appimage/AppDir` and removed afterwards unless you pass `--keep-appdir`.
+in `<build>/appimage/AppDir` (beside the build, so two checkouts can package at once) and removed
+afterwards unless you pass `--keep-appdir`.
+
+For a package to hand out, pack a tree configured with `-DXSG_PACKAGED=ON` (no source or build path
+compiled in; see the Windows zip below), e.g. `port/build-pkg`: `XSG_BUILD=port/build-pkg
+port/packaging/make_appimage.sh`. `.work/linux/appimage.sh [OUT]` (outside git) configures, builds and
+packs that tree, through the build queue.
 Packaging needs the host's 32-bit glibc (`lib32-glibc`, `lib32-gcc-libs`), because
 the libraries are copied from there. Running the AppImage doesn't need them.
 
@@ -89,7 +95,8 @@ usr/libexec/xsg/xsg-gpu         the real renderer (x86-64, debug info stripped)
 usr/lib64/libSDL3.so.0          always used
 usr/lib64/cxx/                  libstdc++, libgcc_s (+ VERSION: highest GLIBCXX_)
 usr/lib64/glibc/                64-bit loader + libc set (+ VERSION)
-usr/share/xsg/prompts/          input prompt icons (CC0), see "Known gaps"
+usr/share/xsg/                  port/assets: prompts/ (input prompt icons, CC0) and sr/ (the
+                                upscaler's weights for [renderer] textures = enhanced)
 uncensored/                     3039C_un.pss + 3039C_un.cap when game/uncensored has them (see above), else empty
 xsg.desktop, xsg.png, .DirIcon  original icon (port/packaging/xsg.svg), no game art
 ```
@@ -144,15 +151,16 @@ The binaries are built on the packaging host (here Arch, glibc 2.44). They need
 * `debian:bookworm-slim` container (glibc 2.36, no lib32, no Vulkan): the game boots
   from the ISO to `main()`, and xsg-gpu starts on the bundled glibc 2.44, then stops
   at "no Vulkan loader" as expected.
+* 2026-12-25, CachyOS, a packaged tree (`port/build-pkg`), the AppImage copied to a folder of its own
+  and started with an empty home in a KDE (KWin) Wayland session: the setup screen comes up, "Select
+  disc image" opens the KDE file dialog through the portal, a wrong file is refused, the right one is
+  saved as `[game] iso` and the game boots; prompt icons show ([SETUP.md](SETUP.md)).
 
 ## Known gaps
 
-* **Input prompt icons**: `port/gpu/ui/prompts.cpp` loads PNGs from
-  `XSG_PROMPTS_DIR`, an absolute source-tree path compiled in
-  (`port/gpu/CMakeLists.txt`). On another machine they're missing, and the UI
-  falls back to no icon. The icons are already in `usr/share/xsg/prompts`, but
-  nothing reads them there. To fix it, embed them as `.inc` like the fonts, or have
-  `Load()` try `$APPDIR/usr/share/xsg/prompts` first.
+* An AppImage packed from `port/build` (not packaged) has the repo's paths compiled in: on another
+  machine it finds its prompt icons and upscaler weights in `$APPDIR` all the same, but its default
+  game dir is the build machine's. Hand out one packed from a `-DXSG_PACKAGED=ON` tree.
 * `ps`/`top` show the game as `ld-linux.so.2` and the renderer as
   `ld-linux-x86-64.so.2` (the loader is the executable).
 * The `XSG_GPU_BIN` column in `xsg_settings_table.h` is no longer read. Only
@@ -176,7 +184,8 @@ Xenosaga_Episode_I/
   xsg.dll                 the game and runtime (32-bit)
   gpu/xsg-gpu.exe         the renderer (64-bit; icon + version resource)
   gpu/SDL3.dll            SDL 3.4.20 (official MinGW release)
-  share/xsg/prompts/      input prompt icons (CC0), found relative to xsg-gpu.exe
+  share/xsg/              port/assets, found relative to xsg-gpu.exe: prompts/ (input prompt icons,
+                          CC0) and sr/ (the upscaler's weights)
   uncensored/             3039C_un.pss + 3039C_un.cap when game/uncensored has them, else empty
   README.txt
 ```
@@ -190,6 +199,5 @@ Xenosaga_Episode_I/
 * `-DXSG_PACKAGED=ON` keeps source-tree and build-tree paths out of the binaries (checked:
   `strings` finds none). That means no default game dir, so a fresh install shows the setup
   screen, and the icons are found next to the executable.
-* The AppImage is still built from `port/build`, which compiles in the repo's game dir and
-  prompt path. Configuring that tree with `-DXSG_PACKAGED=ON` would make the AppImage
-  path-free too (prompts then come from `$APPDIR`).
+* Staged in `<build>/zip/Xenosaga_Episode_I` beside the build. `.work/linux/winbuild.sh [OUT.zip]`
+  (outside git) cross-builds a checkout into the zip in an Arch container ([WINDOWS.md](WINDOWS.md#building)).

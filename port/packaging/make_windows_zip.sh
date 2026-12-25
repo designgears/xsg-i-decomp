@@ -7,7 +7,7 @@
 #   --build     configure + build the packaged tree first (XSG_PACKAGED=ON: no source-tree
 #               paths compiled in), under the build lock
 #   --out FILE  output path (default: <repo>/Xenosaga_Episode_I-Windows.zip)
-#   --keep-dir  leave the staging folder in .work/winzip/Xenosaga_Episode_I afterwards
+#   --keep-dir  leave the staging folder in <build>/zip/Xenosaga_Episode_I afterwards
 #
 # Env: XSG_WIN_BUILD (default port/build-win32-pkg), XSG_GAME_DIR (build time only: where
 # the build reads the IOP modules; default <repo>/game), XSG_PGS_SOURCE_DIR (optional).
@@ -61,7 +61,7 @@ file -L "$gpu" | grep -q 'PE32+ .*x86-64' || { echo "$gpu is not a 64-bit PE" >&
 grep -q 'XSG_PACKAGED:BOOL=ON' "$build/CMakeCache.txt" 2>/dev/null ||
     echo "warning: $build was not configured with -DXSG_PACKAGED=ON (source-tree paths are compiled in)" >&2
 
-work=$repo/.work/winzip
+work=$build/zip    # (beside its build: two checkouts may package at once)
 stage=$work/Xenosaga_Episode_I
 rm -rf "$stage"
 mkdir -p "$stage/gpu" "$stage/share/xsg"
@@ -104,10 +104,9 @@ bundle_deps $P32 "$stage/xsg.exe" "$stage"
 bundle_deps $P64 "$stage/gpu/xsg-gpu.exe" "$stage/gpu"
 bundle_deps $P64 "$stage/gpu/SDL3.dll" "$stage/gpu"
 
-# ---- runtime data: input prompt icons (CC0), found next to xsg-gpu.exe (ui/prompts.cpp) ----
-if [ -d "$repo/port/assets/prompts" ]; then
-    cp -r "$repo/port/assets/prompts" "$stage/share/xsg/prompts"
-fi
+# ---- runtime data (port/assets): input prompt icons (CC0) and the upscaler's weights (sr/), found
+#      relative to xsg-gpu.exe (ui/prompts.cpp, pcui/art.cpp) ----
+cp -r "$repo/port/assets/." "$stage/share/xsg/"
 
 # ---- the uncensored 3039C scene ([game] uncensored, MENU.md): uncensored\ next to xsg.exe,
 # with <game dir>/uncensored/3039C_un.pss in it when you have it ----

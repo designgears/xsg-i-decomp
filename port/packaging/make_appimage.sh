@@ -6,7 +6,7 @@
 #
 #   --build        build port/build first (cmake --build, under the build lock)
 #   --out FILE     output path (default: <repo>/Xenosaga_Episode_I-x86_64.AppImage)
-#   --keep-appdir  leave the AppDir in .work/appimage/AppDir afterwards
+#   --keep-appdir  leave the AppDir in <build>/appimage/AppDir afterwards
 #
 # Env: XSG_BUILD (default port/build), APPIMAGETOOL (default: pinned download
 # in .work/tools/appimage), XSG_GAME_DIR (default <repo>/game: its uncensored/
@@ -91,7 +91,7 @@ find32() {
     echo "$p"
 }
 
-work=$repo/.work/appimage
+work=$build/appimage    # (beside its build: two checkouts may package at once)
 appdir=$work/AppDir
 rm -rf "$appdir"
 mkdir -p "$appdir"/usr/{bin/gpu,lib32,lib64/glibc,lib64/cxx,libexec/xsg,share/xsg,share/applications}
@@ -133,11 +133,9 @@ missing=$(readelf -d "$game" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while re
     [ -f "$appdir/usr/lib32/$so" ] || echo "$so"; done)
 [ -z "$missing" ] || { echo "xsg needs unbundled libraries: $missing" >&2; exit 1; }
 
-# Runtime data: input prompt icons (CC0, port/assets/prompts).  xsg-gpu looks
-# for them at a path compiled in from the source tree; see PACKAGING.md.
-if [ -d "$repo/port/assets/prompts" ]; then
-    cp -r "$repo/port/assets/prompts" "$appdir/usr/share/xsg/prompts"
-fi
+# Runtime data (port/assets): the input prompt icons (CC0) and the upscaler's weights (sr/, for
+# [renderer] textures = enhanced).  A packaged build finds them in $APPDIR/usr/share/xsg; see PACKAGING.md.
+cp -r "$repo/port/assets/." "$appdir/usr/share/xsg/"
 
 # The uncensored 3039C scene ([game] uncensored, MENU.md): <game dir>/uncensored/3039C_un.pss,
 # when you have it, goes to uncensored/ at the AppImage root, where the game looks for it
