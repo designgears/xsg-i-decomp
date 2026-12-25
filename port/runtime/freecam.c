@@ -71,6 +71,8 @@ static struct {
     float out;                  /* ... how fast it goes away again, steps: it sets off gently */
     float in;                   /* ... and how fast it comes nearer */
     int stays;                  /* ... and so many frames more it stays before it goes away again */
+    float over;                 /* how much more it looks down by itself, risen over a low wall; */
+    int over_stays;             /* ... and so many frames more before it comes down again */
     float room;                 /* how much higher it may go there, gliding; below 0: not felt yet */
     int low;                    /* so many frames more there has to be room without a break before it rises again */
     float feet[3];              /* where she was the last time */
@@ -662,6 +664,63 @@ static float seen(const float *feet, float head, float want, float pitch)
     at(middle, cam.yaw, pitch, place(feet, head, cam.yaw, pitch, want, middle, &what, &open_), from);
     return nothing(from, cam.yaw, pitch, 0, hint);
 }
+/* A low wall or a railing behind her, or the stairs she goes down: it rises over it, looking down a little more, rather than
+   being pushed into her (at the head of cf1850's stairs she faded).  Only where looking down by at most 0.4 more helps, by at
+   least 0.6 m and to three quarters of its distance (0.6 more was a look from above, at 45 degrees): a wall higher than that, a ceiling or a beam over her, it stays as it was, nearer.  How much
+   more, at least, for her there; own: the tilt as the player has it */
+static float rise_to(const float *feet, float head, float want, float own)
+{
+    static const float tries[] = { 0.1f, 0.2f, 0.3f, 0.4f };
+    float middle[3], base;
+    int what, open_;
+    unsigned i;
+
+    base = place(feet, head, cam.yaw, own, want, middle, &what, &open_);
+    if (base >= 0.75f * want)
+        return 0;
+    for (i = 0; i < sizeof tries / sizeof tries[0] && own - tries[i] >= kDown; i++) {
+        const float got = place(feet, head, cam.yaw, own - tries[i], want, middle, &what, &open_);
+        if (got >= base + 0.6f && got >= 0.75f * want)
+            return tries[i];
+    }
+    return 0;
+}
+/* Up by 0.02 a frame, the distance easing out after it, and for where she will be in 12 frames too: only for where she is, it
+   came too late on cf1850's stairs and she faded all the same.  Down again after half a second, slower, and not where that
+   would push it in.  was: how it was tilted before the player did; when they tilt it, it is theirs as it is */
+static void rise(const float *feet, float head, float want, float was)
+{
+    const float own = cam.pitch + cam.over, step = sqrtf(cam.go[0] * cam.go[0] + cam.go[2] * cam.go[2]);
+    float middle[3], to;
+    int what, open_;
+
+    if (cam.pitch != was || cam.hangs > 0) {
+        cam.over = 0, cam.over_stays = 0;
+        return;
+    }
+    to = rise_to(feet, head, want, own);
+    if (step > 0.001f) {
+        const float way[3] = { cam.go[0] / step, 0, cam.go[2] / step }, low[3] = { feet[0], feet[1] + head * 0.5f, feet[2] };
+        const float go = xsg_walls_sweep(low, way, 12 * step, kBall, 0, 0);
+        const float ahead[3] = { feet[0] + way[0] * go, feet[1] + cam.go[1] / step * go, feet[2] + way[2] * go };
+        const float later = rise_to(ahead, head, want, own);
+        if (later > to)
+            to = later;
+    }
+    if (to >= cam.over) {
+        if (to > 0)
+            cam.over_stays = 30;
+        cam.over += clampf(to - cam.over, 0.0f, 0.02f);
+    } else if (cam.over_stays > 0) {
+        cam.over_stays--;
+    } else {
+        const float lower = cam.over - clampf(cam.over - to, 0.0f, 0.006f);
+        if (place(feet, head, cam.yaw, own - lower, want, middle, &what, &open_) >= cam.far_ - 0.02f)
+            cam.over = lower;
+    }
+    cam.pitch = own - cam.over;
+}
+
 /* Nor up to where a room has no ceiling: where more of the picture would be empty than when it looks as it starts.  was:
    how it was tilted before the player did.  When she walks on under the open part with it tilted up, or it is turned
    there, it comes down by itself */
@@ -899,7 +958,7 @@ void xsg_freecam(int fresh)
     }
     taken(sh);
     if (xsg_freecam_probe != 5)
-        keep(was), tilt(feet, head, want, tilted);
+        keep(was), tilt(feet, head, want, tilted), rise(feet, head, want, tilted);
     {
         int k;
         cam.spin = turned(cam.yaw - was), cam.tip = cam.pitch - tilted;
