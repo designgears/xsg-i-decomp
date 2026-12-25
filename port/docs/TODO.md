@@ -18,7 +18,11 @@ As of 2026-12-25. Take a line out when it is done.
   never run on Windows.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first picture, on the black screen before the first logo (the new
   engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met (five, two of them made for it); the list was made
-  on one NVIDIA card, never on AMD, Intel or Windows.
+  on one NVIDIA card, never on AMD, Intel or Windows. Recorded again on 2026-12-25 (`rec7.sh`, eleven runs): nothing new; checked in the field room
+  on the RTX 5090 and the Raphael (60 made ahead, none left out); in the agent's fast runs a draw can still meet an entry before the thread has made it
+  (the last ones, `eg.parts_solid` in ev1010), which at real speed it would not. Not recorded: HDR's passes (no HDR swapchain headless), the
+  third-person camera and `frame_rate` other than 60 (no programs of their own; their states not recorded); the CRT filter draws into the swapchain,
+  which the list cannot make up.
 - Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at; the contact patch
   also up cf1850's ramp and cf2210's stairs and under a flying Wyrm in a fight (not a jump of the leader's);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
@@ -102,8 +106,8 @@ container, the 64-bit `xsg.exe`) ran on `t3box1` (Windows 11, Intel graphics; th
 seen and no frame time counts; `.work/tools/builds/t3box1-steps.md`, the tour). Seen there: a first start (the setup
 screen, the disc dropped on it, the title), a room, a fight, a cutscene, a save and its load, the title's Quit (both
 processes gone in 0.2 s, `settings.ini` and the pipeline cache written), the pipeline list (`eg_warm.cpp`: 60 made
-ahead in 51 to 70 ms on its Intel graphics, none left out for the card; 28 entries left out as their shaders changed
-since the list was made: to be made again, ENGINE.md), New Game+, the randomizer, the enemy book (a
+ahead in 51 to 70 ms on its Intel graphics, none left out for the card; the 28 it counted then as "of shaders changed"
+were made all the same, as named entries take the program by name: ENGINE.md, Pipelines ahead), New Game+, the randomizer, the enemy book (a
 sheet in the cache's `book` while a fight is won), the music player, photo mode (its picture in `[game]
 screenshot_dir`), text size 150, the modern title, Xenocard's new table, mods; settings, saves, mods and the cache
 under a folder named `山田 Ünïcödé`; the quicksave and `settings.ini` held open by another process while they are
@@ -245,7 +249,8 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   with a second game running).
 - Longest pictures, waits, doing nothing on other cards (`ENGINE.md`, Measured, 2026-12-25): not run were the same Ether cast twice (the second
   cast was another one: KOS-MOS has no Medica), a fight won (the route's at cf0820 is lost), a fight on the RTX 5090 without the sampler, a film's
-  second visit; nothing of it on Windows. On the Raphael a fight's own pictures take over 20 ms at 200 to 240 vsyncs in 600, up to 119 ms (the card's
+  second visit. On Windows (t3box1, 2026-12-25, `tour-fightback`, `tour-away-quit`) the CD thread's files in one turn (into a fight and back),
+  the window in the background and back, and the pause screen's Quit to desktop were seen working, with no times (a busy machine). On the Raphael a fight's own pictures take over 20 ms at 200 to 240 vsyncs in 600, up to 119 ms (the card's
   work, not looked into). A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.

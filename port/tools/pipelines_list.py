@@ -3,7 +3,9 @@
 pipelines_list.py SEEN.txt...  [--add]   The files in the order play meets them (the start first): the list keeps the
 order in which its pipelines were first met, so those wanted first are made first.  --add keeps what the list has and adds
 the new ones after it.  A program without a name (eg::warm::Name; paraLLEl-GS's have none) is known by the hashes of its
-shaders, which hold only while they stay as they are: ours are named.  Only render states are in the list, nothing of the game's."""
+shaders, which hold only while they stay as they are (port/tools/pipelines_check.py, run by the build, says when they no
+longer do): ours are named.  The pipelines' hashes (h=) the runs write are left out: they change with every change of a
+shader, while a named entry stays good.  Only render states are in the list, nothing of the game's."""
 import os, sys
 
 LIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gpu', 'engine', 'eg_warm_list.inc')
@@ -26,8 +28,8 @@ def main(args):
         for l in open(LIST, encoding='utf-8'):
             l = l.strip()
             if l.startswith('"'):
-                l = l.strip('",')
-                lines.append(l), seen.add(key(l))
+                l = key(l.strip('",'))
+                lines.append(l), seen.add(l)
     kept = len(lines)
     for f in files:
         for l in open(f, encoding='utf-8'):
@@ -36,7 +38,7 @@ def main(args):
                 other.append(l)
             elif l[:2] in ('G ', 'C '):
                 if key(l) not in seen:
-                    seen.add(key(l)), lines.append(l)
+                    seen.add(key(l)), lines.append(key(l))
     with open(LIST, 'w', encoding='utf-8', newline='\n') as out:
         out.write(HEAD + ''.join(f'"{l}",\n' for l in lines))
     unnamed = sum(l.split()[1].startswith('?') for l in lines)

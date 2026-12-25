@@ -660,7 +660,7 @@ struct Renderer {
         }
         InitMenu();
         InitCrt();
-        eg::warm::Start(*dev, eg::On());
+        eg::warm::Start(*dev, eg::On(), gs_on);
         xsgglyph::Init();
         xsgui::HudInit(shm);
         xsgui::PointerInit(shm);

@@ -20,10 +20,12 @@
 namespace eg::warm {
 namespace {
 
-/* A line of the list: "G name h=… rp=… col=… ds=… st=… sc=… bc=… in=… vb=…" (a draw's) or "C name h=… st=… sc=…"
- * (a dispatch's), numbers in hex.  name: the program's (Name), or "?" and the hashes of its shaders.  h: the pipeline as
- * it was recorded, rp: its render pass (both Granite's hashes); col, ds: the formats of the colour and depth attachments,
- * each with 1 when it was transient and (col) its swapchain layout; st: the static state's four words; sc: the
+/* A line of the list: "G name rp=… col=… ds=… st=… sc=… bc=… in=… vb=…" (a draw's) or "C name st=… sc=…"
+ * (a dispatch's), numbers in hex.  name: the program's (Name), or "?" and the hashes of its shaders.  The runs that make
+ * it also write h=, the pipeline's hash, which port/tools/pipelines_list.py leaves out: it changes with every change of a
+ * shader, while the entry, which takes its program by name, stays good (the state is all the C++'s: layouts, attributes,
+ * constants).  rp: the render pass (Granite's hash); col, ds: the formats of the colour and depth attachments, each
+ * with 1 when it was transient and (col) its swapchain layout; st: the static state's four words; sc: the
  * specialisation constants' masks and values; bc: the blend constants' bits; in: the vertex attributes
  * (location, binding, format, offset), vb: their bindings (binding, stride, rate). */
 const char* const kList[] = {
@@ -160,7 +162,7 @@ void Name(const Vulkan::Program* p, const char* name) {
     g_names[p] = name;
 }
 
-void Start(Vulkan::Device& dev, bool engine) {
+void Start(Vulkan::Device& dev, bool engine, bool gs) {
     if (const char* f = xsgcfg::CStr("debug.pipelines_seen")) {     // (nothing is made ahead then: what play meets is written down)
         if ((g_seen = std::fopen(f, "a"))) Vulkan::xsg_pipeline_made = Seen;
         return;
@@ -177,13 +179,13 @@ void Start(Vulkan::Device& dev, bool engine) {
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = Vulkan::BufferDomain::Device, bi.size = 256, bi.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     const Vulkan::BufferHandle vertices = dev.create_buffer(bi);
-    unsigned other = 0, changed = 0;      // not for this card or these settings; as recorded, but of shaders changed since
+    unsigned other = 0, gone = 0;      // not for this card or these settings; of shaders this build no longer has
     auto cmd = dev.request_command_buffer();
     for (const char* const* l = kList; *l; ++l) {
         Entry e;
         if (!Read(*l, &e)) continue;
         Vulkan::Program* prog = nullptr;
-        if (e.name[0] == '?') {
+        if (e.name[0] == '?' && gs) {
             Vulkan::Shader* sh[2] = {};
             int n = 0;
             for (const char* p = e.name.c_str() + 1; *p && n < 2; ++n) {
@@ -192,6 +194,7 @@ void Start(Vulkan::Device& dev, bool engine) {
                 p = *end == '.' ? end + 1 : end;
             }
             if (sh[0] && (n == 1 || sh[1])) prog = n == 1 ? dev.request_program(sh[0]) : dev.request_program(sh[0], sh[1]);
+            else ++gone;      // (port/tools/pipelines_check.py stops a release build on these)
         } else if (const auto it = by.find(e.name); it != by.end() && (engine || e.name.rfind("eg.", 0) != 0)) {
             prog = it->second;
         }
@@ -228,12 +231,11 @@ void Start(Vulkan::Device& dev, bool engine) {
                 continue;
             }
         }
-        changed += c.hash != e.One("h");
         todo->push_back(c);
     }
     dev.submit_discard(cmd);
     if (todo->empty()) return;
-    std::thread([d = &dev, todo, other, changed] {
+    std::thread([d = &dev, todo, other, gone] {
         Util::register_thread_index(0);   // (it records nothing: only so that Granite does not complain)
         const auto t0 = std::chrono::steady_clock::now();
         for (const auto& c : *todo) {
@@ -241,8 +243,8 @@ void Start(Vulkan::Device& dev, bool engine) {
             if (c.program->get_shader(Vulkan::ShaderStage::Compute)) Vulkan::CommandBuffer::build_compute_pipeline(d, c, how);
             else Vulkan::CommandBuffer::build_graphics_pipeline(d, c, how);
         }
-        std::fprintf(stderr, "[pipelines] %zu made ahead in %.0f ms (%u of the list for another card or settings; %u of shaders changed since it was made)\n", todo->size(),
-                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), other, changed);
+        std::fprintf(stderr, "[pipelines] %zu made ahead in %.0f ms (%u of the list for another card or settings; %u of shaders no longer here)\n", todo->size(),
+                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), other, gone);
     }).detach();
 }
 

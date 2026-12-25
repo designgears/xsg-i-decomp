@@ -9,7 +9,8 @@ namespace eg::warm {
 
 /* A program by a name that stays when its shaders change: the list refers to it so.  "eg." programs are the new engine's. */
 void Name(const Vulkan::Program* p, const char* name);
-/* After every renderer's programs were made (and named): writes down, or makes ahead, as [debug] pipelines_seen says. */
-void Start(Vulkan::Device& dev, bool engine);
+/* After every renderer's programs were made (and named): writes down, or makes ahead, as [debug] pipelines_seen says.
+ * gs: paraLLEl-GS was started (its programs, unnamed, are found by their shaders then). */
+void Start(Vulkan::Device& dev, bool engine, bool gs);
 
 }  // namespace eg::warm

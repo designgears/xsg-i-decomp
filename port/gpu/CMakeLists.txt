@@ -1228,3 +1228,24 @@ else()
   set_source_files_properties(pcui/art.cpp engine/eg_surface.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_ASSETS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../assets\"")
   set_source_files_properties(ui/prompts.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_PROMPTS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../assets/prompts\"")
 endif()
+
+# The list of pipelines made ahead (engine/eg_warm.cpp) against this build's shaders and program names, no card needed:
+# an entry that no longer fits is dropped at the start and made in play, a stutter.  A packaged build stops on one.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  set(_warm_stamp ${CMAKE_CURRENT_BINARY_DIR}/pipelines_check.txt)
+  set(_warm_strict)
+  if(XSG_PACKAGED)
+    set(_warm_strict --strict)
+  endif()
+  set(_warm_banks ${parallel_gs_SOURCE_DIR}/gs/shaders/slangmosh.hpp)
+  add_custom_command(OUTPUT ${_warm_stamp}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/pipelines_check.py ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_warm_list.inc
+            ${_warm_stamp} ${_warm_strict} ${XSG_EMBED_INC} ${_warm_banks}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/pipelines_check.py ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_warm_list.inc ${XSG_EMBED_INC}
+            ${_warm_banks} ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} VERBATIM)
+  add_custom_target(xsg_pipelines_check DEPENDS ${_warm_stamp})
+  add_dependencies(xsg-gpu xsg_pipelines_check)
+elseif(XSG_PACKAGED)
+  message(FATAL_ERROR "A packaged build checks the pipeline list with Python 3 (port/tools/pipelines_check.py), which was not found")
+endif()

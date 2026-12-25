@@ -268,9 +268,16 @@ room, fight or film. Two things keep that from the player:
   static state words, constants, vertex layout). A thread makes them right after the programs, while the logos are shown, with nothing waiting for it; a draw
   that comes first makes its own, as before. The new engine's programs are in it by name (`eg::warm::Name`), paraLLEl-GS's (for `engine = ps2`) by the hashes of
   their shaders; an entry whose render pass this card or these settings do not have is left out, and the log line `[pipelines] N made ahead` counts it, and those whose shaders
-  changed since. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
+  are no longer there. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
   through the opening, a room, a fight, the menu and a room with shadows and occlusion on, with `engine = new` and `ps2`, then
-  `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there). A changed paraLLEl-GS shader needs it, since those entries go by its hash.
+  `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there); `.work/tools/scene/rec7.sh` makes those runs, two at a time.
+- **When it has to be made again**: a named entry takes the program as it is, so a changed shader of ours needs nothing (the state in the list is all the
+  C++'s: the layouts, attributes and constants it gives Granite). The runs' files carry each pipeline's hash (`h=`), which the list leaves out, since it
+  changes with every shader. What does need new runs: a paraLLEl-GS shader that changed (a new `XSG_PGS_COMMIT`; those entries go by their hashes), a
+  program renamed or gone, and draws with states the list does not have (a new pass, new vertex layout or constants; only a run shows those, as
+  `Stalled compile` lines). The build checks the first two without a card: `port/tools/pipelines_check.py`, run by `port/gpu/CMakeLists.txt` on every
+  build, hashes the shaders as Granite does and reads the names given to `eg::warm::Name`; an entry that no longer fits is listed, and a packaged build
+  (`XSG_PACKAGED`, so the release workflow too) stops on it.
 `eg.parts_solid` and `eg.prim_dual` are twins of `eg.parts` and `eg.prim` (the same vertex shader and states): the list has each state of those for
 them too (`.work/tools/mac-game/warm_copies.py`).
 
