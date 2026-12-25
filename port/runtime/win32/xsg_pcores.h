@@ -22,12 +22,16 @@ static inline void xsg_w32_prefer_pcores(void (*log)(const char *msg))
     if (!k) return;
 
     /* EcoQoS off: PROCESS_POWER_THROTTLING_STATE {Version, ControlMask, StateMask},
-     * ProcessPowerThrottling = 4, PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 1. */
+     * ProcessPowerThrottling = 4, PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 1.  Then
+     * PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION (4) off: Windows 11 ignores timeBeginPeriod
+     * of a process without a visible window (headless, xsg-gpu, minimised), and 1 ms waits became
+     * 15.6 ms.  A call of its own, as Windows 10 refuses that flag and would refuse the first too. */
     typedef BOOL(WINAPI * SetProcInfo)(HANDLE, int, LPVOID, DWORD);
     SetProcInfo spi = (SetProcInfo)(void (*)(void))GetProcAddress(k, "SetProcessInformation");
     if (spi) {
-        struct { ULONG version, control, state; } pt = {1, 1, 0};
+        struct { ULONG version, control, state; } pt = {1, 1, 0}, tr = {1, 4, 0};
         spi(GetCurrentProcess(), 4, &pt, sizeof pt);
+        spi(GetCurrentProcess(), 4, &tr, sizeof tr);
     }
 
     typedef BOOL(WINAPI * GetCpuSets)(PVOID, ULONG, PULONG, HANDLE, ULONG);
