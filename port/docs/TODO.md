@@ -91,10 +91,10 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 
 ## The 64-bit game process: x32 lowering (X32.md)
 
-- Linux x86-64 plays like the 32-bit build (X32.md, Status), built beside it with `-DXSG_X32=ON`. To make it the game:
-  the owner's play-through, then the AppImage with `--game64 only` (PACKAGING.md), or `beside` until then.
-- The AppImage's 64-bit game on a kernel without IA-32 emulation and on the Steam Deck: AppRun's choice of it was
-  seen only when forced (`XSGPKG_GAME64=1`) and in the `only` package.
+- Linux x86-64: the 64-bit game is the default (X32.md, Status), with the 32-bit one packed beside it to compare. Left: the
+  owner's play-through on it, then the AppImage with `--game64 only` (PACKAGING.md), which drops the 32-bit libraries.
+- The default AppImage (`beside`, AppRun starting the 64-bit game) not yet built or run, nor the release job with clang, lld
+  and llvm; the 64-bit game on the Steam Deck not tried.
 - Not checked in the 64-bit build: achievements with a real login, a long play from the start, an A.G.W.S. fight of the story (only the
   minigame's), Xenocard against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played).
 - The texture dump (`[renderer] texture_dump`) writes nothing in a headless test run, in either build: packs were checked with an older dump.

@@ -12,17 +12,15 @@
 # usr/bin/gpu/xsg-gpu, the 64-bit side's wrapper.
 #
 # An AppImage packed with --game64 also holds the 64-bit game (usr/bin/xsg64,
-# port/docs/X32.md), run the same way by a 64-bit loader in usr/bin.  It is
-# started when XSGPKG_GAME64=1, when there is no 32-bit game, or when this system
-# cannot run 32-bit programs (a kernel without IA-32 emulation); XSGPKG_GAME64=0
-# keeps the 32-bit one.
+# port/docs/X32.md), run the same way by a 64-bit loader in usr/bin.  It is the
+# game and is started whenever it is there; XSGPKG_GAME64=0 starts the 32-bit
+# one instead, to compare, when that is packed too.  No fallback to the 32-bit
+# game: exec leaves nothing to see the 64-bit one fail, and a game that ends
+# early cannot be told from one the player quit.
 HERE=${APPDIR:-$(dirname "$(readlink -f "$0")")}
-if [ -x "$HERE/usr/bin/xsg64" ] && [ "${XSGPKG_GAME64:-}" != 0 ]; then
-    if [ "${XSGPKG_GAME64:-}" = 1 ] || [ ! -x "$HERE/usr/bin/xsg" ] ||
-        ! "$HERE/usr/bin/ld-linux.so.2" --version >/dev/null 2>&1; then
-        exec "$HERE/usr/bin/ld-linux-x86-64.so.2" --library-path "$HERE/usr/lib64/glibc" --argv0 xsg \
-            "$HERE/usr/bin/xsg64" "$@"
-    fi
+if [ -x "$HERE/usr/bin/xsg64" ] && { [ "${XSGPKG_GAME64:-}" != 0 ] || [ ! -x "$HERE/usr/bin/xsg" ]; }; then
+    exec "$HERE/usr/bin/ld-linux-x86-64.so.2" --library-path "$HERE/usr/lib64/glibc" --argv0 xsg \
+        "$HERE/usr/bin/xsg64" "$@"
 fi
 exec "$HERE/usr/bin/ld-linux.so.2" --library-path "$HERE/usr/lib32" --argv0 xsg \
     "$HERE/usr/bin/xsg" "$@"

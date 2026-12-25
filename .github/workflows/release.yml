@@ -28,7 +28,7 @@ jobs:
         run: |
           printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
           pacman -Syu --noconfirm --needed git cmake ninja python lib32-glibc lib32-gcc-libs \
-            sdl3 shaderc vulkan-headers file curl
+            sdl3 shaderc vulkan-headers file curl clang lld llvm
       - uses: actions/checkout@v4
       - name: Mark the checkout safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"

@@ -8,7 +8,7 @@
 Every run writes its own settings.ini and log under .work/runs/<name> (Linux: runs/ in the build folder), so the player's settings and
 memory card are never touched.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
-On Linux it names the build folder (default port/build, or port/build/x32 with XSG_X32=1 for the 64-bit game), and nm reads
+On Linux it names the build folder (port/build/x32, the 64-bit game, when it is built; port/build with XSG_X32=0), and nm reads
 xsg itself (the 64-bit game: gen/x32.map).  On the Mac (only the 64-bit game) XSG_WIN_DIR names its folder.
 """
 import ctypes
@@ -27,8 +27,10 @@ from xsgagent import ROOT, mask_of
 
 WINDOWS = os.name == "nt"
 MAC = sys.platform == "darwin"   # the 64-bit game on the Mac (X32.md): no systemd, no processor masks there
-# XSG_X32=1: the 64-bit game (port/docs/X32.md) in port/build/x32 instead of the 32-bit one; its symbols are in gen/x32.map
-X32 = os.environ.get("XSG_X32", "0") not in ("", "0")
+# The 64-bit game (port/docs/X32.md) in port/build/x32 when it is built there, as it is the game on Linux; its symbols are
+# in gen/x32.map.  XSG_X32=0 the 32-bit one, to compare; XSG_X32=1 insists on the 64-bit one.
+X32 = (os.environ["XSG_X32"] != "0" if os.environ.get("XSG_X32") else
+       not WINDOWS and os.path.exists(os.path.join(ROOT, "port", "build", "x32", "xsg")))
 WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else
                      os.path.join(ROOT, "port", "build", "x32") if X32 else os.path.join(ROOT, "port", "build"))
 RUNS = os.path.join(ROOT, ".work", "runs") if WINDOWS else os.path.join(WIN, "runs")   # of this checkout: several share .work

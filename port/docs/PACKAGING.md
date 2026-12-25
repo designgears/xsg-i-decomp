@@ -85,28 +85,28 @@ Without FUSE, run it with `--appimage-extract-and-run` or `APPIMAGE_EXTRACT_AND_
 
 ### The 64-bit game in the AppImage (`--game64`)
 
-A tree configured with `-DXSG_X32=ON` also has the 64-bit game ([X32.md](X32.md)), `<build>/x32/xsg`.
-`make_appimage.sh --game64 beside` packs it as `usr/bin/xsg64` next to the 32-bit game; `--game64 only` packs it
-alone, with no 32-bit loader or libraries (and then the host needs no 32-bit glibc to package either).
+A Linux tree also has the 64-bit game ([X32.md](X32.md)), `<build>/x32/xsg`, when clang, lld and LLVM 23 were found
+at configure time (`XSG_X32`, on by default then; Arch packages `clang lld llvm`). It is the game: `make_appimage.sh`
+packs it as `usr/bin/xsg64` next to the 32-bit game whenever it is built (`--game64 beside`); `--game64 only` packs it
+alone, with no 32-bit loader or libraries (and then the host needs no 32-bit glibc to package either), and
+`--game64 none` leaves it out.
 `.work/linux/appimage.sh` does either with `X32=beside` or `X32=only`.
 
 The 64-bit game runs as the 32-bit one does: through a copy of the bundled 64-bit loader in `usr/bin`
 (`ld-linux-x86-64.so.2 --library-path usr/lib64/glibc`), so `/proc/self/exe` is in `usr/bin`, the renderer is
 found as `gpu/xsg-gpu`, and it needs neither a library of the host nor a glibc as new as the build machine's.
 It needs only the glibc set: it brings its own C library (`port/x32/libc`), and the packer refuses any other
-`NEEDED`. AppRun starts it:
-
-* with `XSGPKG_GAME64=1` (`XSGPKG_`, not `XSG_`: the game reports every `XSG_` variable it does not read as ignored);
-* when the AppImage has no 32-bit game (`--game64 only`);
-* when the 32-bit loader cannot run: a kernel without IA-32 emulation (`ia32_emulation=0`).
-
-`XSGPKG_GAME64=0` keeps the 32-bit one.
+`NEEDED`. AppRun starts it whenever it is packed; `XSGPKG_GAME64=0` starts the 32-bit one instead, to compare
+(`XSGPKG_`, not `XSG_`: the game reports every `XSG_` variable it does not read as ignored). It does not fall back
+to the 32-bit game when the 64-bit one fails: AppRun `exec`s the game, and a game that ends early cannot be told
+from one the player quit.
 
 ## What's inside
 
 ```
-AppRun                          runs the bundled 32-bit loader on usr/bin/xsg
-usr/bin/xsg                     the game (i386, non-PIE, debug info stripped)
+AppRun                          runs usr/bin/xsg64 when packed, else the bundled 32-bit loader on usr/bin/xsg
+usr/bin/xsg64                   the 64-bit game (--game64, the default when built; see above)
+usr/bin/xsg                     the 32-bit game (i386, non-PIE, debug info stripped)
 usr/bin/ld-linux.so.2           32-bit glibc loader (next to xsg on purpose, see below)
 usr/lib32/                      32-bit libc, libm, libstdc++, libgcc_s, + libpthread/libdl/librt/...
 usr/bin/gpu/xsg-gpu             shell wrapper: the path the game spawns

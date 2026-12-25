@@ -2,14 +2,15 @@
 # Package the PC port as one AppImage: Xenosaga_Episode_I-x86_64.AppImage.
 # See port/docs/PACKAGING.md.
 #
-#   port/packaging/make_appimage.sh [--build] [--out FILE] [--keep-appdir] [--game64 beside|only]
+#   port/packaging/make_appimage.sh [--build] [--out FILE] [--keep-appdir] [--game64 beside|only|none]
 #
 #   --build        build port/build first (cmake --build, under the build lock)
 #   --out FILE     output path (default: <repo>/Xenosaga_Episode_I-x86_64.AppImage)
 #   --keep-appdir  leave the AppDir in <build>/appimage/AppDir afterwards
-#   --game64 beside  also pack the 64-bit game (<build>/x32/xsg, -DXSG_X32=ON, X32.md) as usr/bin/xsg64:
-#                    AppRun starts it with XSGPKG_GAME64=1, or when this system cannot run 32-bit programs
+#   --game64 beside  also pack the 64-bit game (<build>/x32/xsg, XSG_X32, X32.md) as usr/bin/xsg64: AppRun
+#                    starts it, and the 32-bit one with XSGPKG_GAME64=0.  The default when <build>/x32/xsg is there
 #   --game64 only    the 64-bit game alone: no 32-bit loader or libraries in the AppImage
+#   --game64 none    the 32-bit game alone (the default when there is no <build>/x32/xsg)
 #
 # Env: XSG_BUILD (default port/build), APPIMAGETOOL (default: pinned download
 # in .work/tools/appimage), XSG_GAME_DIR (default <repo>/game: its uncensored/
@@ -39,8 +40,8 @@ while [ $# -gt 0 ]; do
         --out) out=$(realpath -m "$2"); shift ;;
         --keep-appdir) keep=1 ;;
         --game64) game64=$2; shift
-                  case $game64 in beside|only) ;; *) echo "--game64 takes beside or only" >&2; exit 2 ;; esac ;;
-        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+                  case $game64 in beside|only|none) ;; *) echo "--game64 takes beside, only or none" >&2; exit 2 ;; esac ;;
+        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -74,6 +75,9 @@ if [ "$do_build" = 1 ]; then
 fi
 
 game=$build/xsg gpu=$build/gpu/xsg-gpu game64_bin=$build/x32/xsg
+if [ -z "$game64" ]; then game64=none; [ -x "$game64_bin" ] && game64=beside; fi
+echo "the 64-bit game: --game64 $game64" >&2
+[ "$game64" = none ] && game64=
 want32=1; [ "$game64" = only ] && want32=0
 need=("$gpu"); [ "$want32" = 1 ] && need+=("$game"); [ -n "$game64" ] && need+=("$game64_bin")
 for f in "${need[@]}"; do [ -x "$f" ] || { echo "missing $f (build the port first; the 64-bit game: -DXSG_X32=ON)" >&2; exit 1; }; done
