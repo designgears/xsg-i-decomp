@@ -608,14 +608,14 @@ int Setup(unsigned reason, const char* tried, const char* search_dir, char* out,
     Send(GPU_MSG_SETUP, s, 0, &req, sizeof req);
     WaitReply(s);   // the window closed: xsg-gpu exits and CheckChild ends the game with it
     const GpuSetupReply* r = reinterpret_cast<const GpuSetupReply*>(reply);
-    if (!r->ok) return 0;
+    if (r->ok != 1) return r->ok == 2 ? -2 : 0;   // 2: no window to show it in (headless)
     std::snprintf(out, len, "%.*s", int(sizeof r->path), r->path);
     return 1;
 }
 
 }  // namespace xsggpu
 
-/* C entry for disc.c: 1 = a path in out, 0 = the user quit, -1 = no xsg-gpu (headless / soft GS). */
+/* C entry for disc.c: 1 = a path in out, 0 = the user quit, -1 = no xsg-gpu (soft GS), -2 = xsg-gpu has no window. */
 extern "C" int xsg_gpu_setup(unsigned reason, const char* tried, const char* search_dir, char* out, unsigned len) {
     return xsggpu::Setup(reason, tried, search_dir, out, len);
 }

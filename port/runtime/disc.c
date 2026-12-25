@@ -116,6 +116,10 @@ void xsg_disc_setup(void)
     for (;;) {
         char picked[4096];
         int r = xsg_gpu_setup((unsigned)rc, path, dir, picked, sizeof picked);
+        if (r == -2) {   /* asking again would spin both processes */
+            xsg_logf("[setup] no window (headless): set [game] iso in %s\n", xsg_cfg_path());
+            return;
+        }
         if (r <= 0) {
             xsg_logf("[setup] %s\n", r == 0 ? "quit on the setup screen" : "xsg-gpu is not running");
             _exit(0);

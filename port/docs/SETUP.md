@@ -72,7 +72,9 @@ build needs no game files.
 
 `[debug] headless = 1`, or `[renderer] gs = soft` (no xsg-gpu window): no setup
 screen; the game logs the reason and where to set `[game] iso`, then carries on as
-before.  Configs that set `[game] iso` to a good image never see setup.
+before.  Configs that set `[game] iso` to a good image never see setup.  xsg-gpu with no
+display to open a window on (it falls back to headless) answers the request with "no window"
+(`GpuSetupReply.ok = 2`), and the game carries on the same way.
 
 ## Testing
 
