@@ -153,11 +153,12 @@ typedef struct {
  *   game's mini_game_no is set: the core loop must leave the menu now (port/docs/spec/items.md, "Leaving the menu").
  *   Denied: not owned; a passport away from an E.V.S. point; every other key item.
  * PM_ITEMS_SET_SORT: keep a tab's order in the save.  arg0: PM_TAB_*, arg1: PM_SORT_*.
- * PM_ITEMS_HEAL: the party's HP back up with the HP items there are; not in the PS2 game, but nothing a player could not
- *   do one item at a time.  arg0: 1 only plans it.  Whoever has 90 % or more is left alone.  For each of the others the
- *   weakest item that is enough, else the strongest there is and again.
- *   val[0]: items used, val[1]: members healed, val[2]: 1 when somebody is left under 90 % (no items any more).
- *   msg: what is used, "3 x Med Kit, 1 x Med Kit S".  Denied: nobody needs it; no HP items.
+ * PM_ITEMS_HEAL: the party's HP back up with the healing Ethers set and the HP items there are; not in the PS2 game, but
+ *   nothing a player could not do one at a time.  arg0: 1 only plans it.  Whoever has 90 % or more is left alone.
+ *   First the Ethers while there is EP (pm_ether_heal: the most HP for the EP, on the most hurt), then for each still
+ *   under 90 % the weakest item that is enough, else the strongest there is and again.
+ *   val[0]: casts and items used, val[1]: members healed by items, val[2]: 1 when somebody is left under 90 % (no items
+ *   any more).  msg: what is used, "2 x Medica, 3 x Med Kit, 1 x Med Kit S".  Denied: nobody needs it; no HP items.
  */
 enum {
     PM_ITEMS_USE = PM_OP(PM_PAGE_ITEMS, 1),

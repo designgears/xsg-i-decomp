@@ -1,5 +1,6 @@
 /* The native PC menu, game side: the Items page and the shared inventory.  See pm_items.h. */
 #include "pm_items.h"
+#include "pm_ether.h"
 
 #include "pm_common.h"
 #include <stdio.h>
@@ -632,12 +633,42 @@ static int hp_with(int id, int item) /* what it would have after one of these */
     return hp;
 }
 
+/* The one under 90 % with the least share of its HP, or 0 */
+static int most_hurt(const int *ids, int n)
+{
+    int who = 0;
+
+    for (int i = 0; i < n; ++i)
+        if (needs_healing(ids[i]) &&
+            (!who || s16at(dataUnitOrgGet(ids[i]), 0x34) * s16at(calcTotalParaMenu(who, 0, 0), 0) <
+                         s16at(dataUnitOrgGet(who), 0x34) * s16at(calcTotalParaMenu(ids[i], 0, 0), 0)))
+            who = ids[i];
+    return who;
+}
+
 static int heal_party(const PmCmd *c, PmReply *r)
 {
     static Target saved[PM_ITEMS_PARTY];
+    static unsigned char all[16][ORG_SIZE];     /* everybody a cast can touch (pm_ether.c cmd_cast): party ids 1..16 */
     const int plan = c->arg[0] == 1;
-    int left[PM_ITEMS_ITEM + 1] = {0}, used[PM_ITEMS_ITEM + 1] = {0};
+    int left[PM_ITEMS_ITEM + 1] = {0}, used[PM_ITEMS_ITEM + 1] = {0}, eth[8] = {0}, eth_n[8] = {0}, kinds = 0;
     int ids[16], n = party_get(ids), stock = 0, len = 0;
+
+    /* First what costs only EP, which a save point gives back: the healing Ethers, the best HP for the EP each time,
+       on the most hurt; the items then for what is left */
+    memcpy(all, dataUnitOrgGet(1), sizeof all);
+    for (int k = 0, who; k < 40 && (who = most_hurt(ids, n)) != 0; ++k) {
+        const int id = pm_ether_heal(who);
+        int j = 0;
+        if (!id)
+            break;
+        while (j < kinds && eth[j] != id)
+            ++j;
+        if (j == kinds && kinds < 8)
+            eth[kinds++] = id;
+        if (j < kinds)
+            ++eth_n[j];
+    }
 
     for (int i = 1; i <= PM_ITEMS_ITEM; ++i) {
         const int own = pm_owned(PM_PACK(PM_CAT_ITEM, i));
@@ -672,6 +703,15 @@ static int heal_party(const PmCmd *c, PmReply *r)
     }
     for (int i = 0; i < n && plan; ++i)
         target_restore(&saved[i], ids[i]);
+    if (plan)
+        memcpy(dataUnitOrgGet(1), all, sizeof all);
+    for (int j = 0; j < kinds; ++j) {
+        char name[PM_NAME];
+        r->val[0] += eth_n[j];
+        pm_name(name, sizeof name, PM_PACK(PM_CAT_ETHER, eth[j]));
+        if (len < PM_MSG - PM_NAME - 16)
+            len += snprintf(r->msg + len, (size_t)(PM_MSG - len), "%s%d \xc3\x97 %s", len ? ", " : "", eth_n[j], name);
+    }
     for (int k = 1; k <= PM_ITEMS_ITEM; ++k) {
         char name[PM_NAME];
         if (!used[k])

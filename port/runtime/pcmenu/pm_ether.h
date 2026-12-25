@@ -132,6 +132,7 @@ _Static_assert(sizeof(PmEtherDef) % 4 == 0 && sizeof(PmEtherChar) % 4 == 0 && si
 void pm_ether_open(void);       /* at every opening of the menu, before the first publish */
 void pm_ether_publish(PmEther *out);
 int pm_ether_cmd(const PmCmd *c, PmReply *r);
+int pm_ether_heal(int target);   /* the best healing Ether for its EP on the target, cast: its id, 0 none */
 #endif
 
 #endif

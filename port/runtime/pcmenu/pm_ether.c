@@ -585,3 +585,40 @@ int pm_ether_cmd(const PmCmd *c, PmReply *r)
     default: return cmd_transfer(chr, id, to, try, r);
     }
 }
+
+/* PM_ITEMS_HEAL's first part (pm_items.c): of the Ethers the party has set that heal outside a fight, the one that gives
+   back the most HP for its EP to `target` and whoever else it reaches, cast for real.  Its id, or 0 when none helps (no
+   EP, none set, the target not of the page's party).  Each is tried by the page's own cast, which puts the records
+   back. */
+int pm_ether_heal(int target)
+{
+    int ids[PM_ETHER_PARTY], best = 0, best_chr = 0;
+    long best_score = 0;
+    const int n = party_get(ids);
+    PmReply r;
+
+    if (!listed(target))
+        return 0;
+    for (int c = 0; c < n; c++) {
+        if (!MenuMainCharCheck(ids[c]))
+            continue;
+        for (int s = 0; s < PM_ETHER_SLOTS; s++) {
+            const int id = org_ether(ids[c])[s];
+            int gain = 0;
+            if (id <= 0 || !is_ether(id))
+                continue;
+            memset(&r, 0, sizeof r);
+            if (cmd_cast(ids[c], id, target, 1, &r) != PM_OK)
+                continue;
+            for (int i = 0; i < r.val[3]; i++)
+                gain += r.val[6 + i * 3] - r.val[5 + i * 3];
+            if (gain > 0 && (long)gain * 1000 / (r.val[0] > 0 ? r.val[0] : 1) > best_score) {
+                best_score = (long)gain * 1000 / (r.val[0] > 0 ? r.val[0] : 1);
+                best = id;
+                best_chr = ids[c];
+            }
+        }
+    }
+    memset(&r, 0, sizeof r);
+    return best && cmd_cast(best_chr, best, target, 0, &r) == PM_OK ? best : 0;
+}
