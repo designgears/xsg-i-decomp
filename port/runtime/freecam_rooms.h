@@ -529,6 +529,11 @@
 {1401, 0, 0, 0, -16.8, 16.8, 15.5, 27.2, -21.35, -21.25, 0, 19.3, 0, 0, 0, 0, 0, 0.7, 0},
 {1401, 0, 0, 0, 11.5, 16.8, -15, 15.5, -21.35, -21.25, 0, 19.3, 0, 0, 0, 0, 0, 0.7, 0},
 {1401, 0, 0, 0, -16.8, -11.5, -15, 15.5, -21.35, -21.25, 0, 19.3, 0, 0, 0, 0, 0, 0.7, 0},
+// (the gallery has no ceiling, its walls end at 6 m: looking on level from the gallery, the black over the far wall was a strip
+// across the top of the picture.  The shaft's floor again, darker, over all of it there, and a piece of it over the shaft's
+// hole in it)
+{1401, 0, 0, 0, -16.8, 16.8, -15, 27.2, -21.35, -21.25, 0, 27.3, 0, 0, 0, 0, 0, 0.5, 0},
+{1401, 0, 0, 0, -16.8, 16.8, 9, 23, -21.35, -21.25, 0, 27.25, -18, 0, 0, 0, 0, 0.5, 0},
 // cf3020 (1403), the inclined lift.  Above: the hall with the benches is the same on both sides, its back wall turned
 // round; beside it, before the small lift, the plain right wall, twice and a bit, and two pieces of it under the frames at the
 // hall's ends.  The lift's shaft has its own ceiling (hidden by the script, shown with the new camera)
