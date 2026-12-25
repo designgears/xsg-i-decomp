@@ -97,7 +97,12 @@ uint64_t Stamp(const std::string& path) {       /* 0: not there */
 #else
     struct stat st;
     if (stat(path.c_str(), &st)) return 0;
-    return ((uint64_t(st.st_mtim.tv_sec) * 1000000007u + uint64_t(st.st_mtim.tv_nsec)) * 1000003u ^ uint64_t(st.st_size) << 1) | 1;
+#ifdef __APPLE__
+    const struct timespec& t = st.st_mtimespec;
+#else
+    const struct timespec& t = st.st_mtim;
+#endif
+    return ((uint64_t(t.tv_sec) * 1000000007u + uint64_t(t.tv_nsec)) * 1000003u ^ uint64_t(st.st_size) << 1) | 1;
 #endif
 }
 
