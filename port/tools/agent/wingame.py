@@ -187,6 +187,9 @@ class WinGame(xsgagent.Game):
     @classmethod
     def room(cls, room, ui="modern", port=47010, name=None, **sections):
         """A test room (port/runtime/rooms.c): the title is skipped by the script, then the scene runs."""
+        with open(os.path.join(ROOT, "port", "runtime", "rooms.c"), encoding="utf-8") as f:
+            if f'{{"{room}", "' not in f.read():
+                raise ValueError(f"no test room {room!r}: rooms.c lists them by name (battle, field, ...), not by scene")
         dbg = {"room": room, "skip_events": "jump", "fast_until": "1600"}
         dbg.update(sections.pop("debug", {}))
         disp = {"ui": ui}
