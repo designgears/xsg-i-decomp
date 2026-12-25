@@ -285,6 +285,11 @@ void Scene(const View& v, float mark) {
         for (const Half& h : v.edge) if (h.nx * p.x + h.ny * p.y > h.d - pad) return false;
         return true;
     };
+    // [display] color_safe: what only its red tells (a door held shut, a ladder or lift locked) gets a small lock beside
+    auto lock = [&](ImVec2 at, float a) {
+        dl->AddCircleFilled(at, m * 0.24f, Alpha(c::kInk, a * 0.9f), 0);
+        IconAt(ic::kLock, at.x / ui.s, at.y / ui.s, mark * 0.3f, Alpha(c::kDown, a));
+    };
     // the doors' leaves: across the way, faint while open; a door only a script opens, shut, in red
     for (int i = 0; i < std::min(g_now.n, int32_t(MAP_MARKS)) && doors; ++i) {
         const auto& k = g_now.mark[i];
@@ -295,6 +300,7 @@ void Scene(const View& v, float mark) {
         const ImU32 col = held ? c::kDown : open ? c::kText3 : c::kText2;
         Segment(v, v.Of({k.x - half.x, k.z - half.y}), v.Of({k.x + half.x, k.z + half.y}), Alpha(col, Storey(k.y) * (open ? 0.6f : 1)),
                 open ? th : th * 2.2f);
+        if (held && safe::On()) lock(p, Storey(k.y));
     }
     for (const Exit& e : g_plan.exit) {
         if (!(exits >> e.trig & 1) || !doors) continue;
@@ -315,6 +321,7 @@ void Scene(const View& v, float mark) {
         dl->AddCircleFilled(p, m * 0.5f, Alpha(c::kInk, 0.85f), 0);
         if (way[i].kind == AREA_KIND_LADDER) MapLadder(p, m * 0.6f, Alpha(col, 1));
         else MapLift(p, m * 0.6f, Alpha(col, 1));
+        if (way[i].state & AREA_DOOR_LOCKED && safe::On()) lock({p.x + m * 0.42f, p.y + m * 0.42f}, 1);
     }
     for (int i = 0; i < std::min(g_now.n, int32_t(MAP_MARKS)); ++i) {
         const auto& k = g_now.mark[i];

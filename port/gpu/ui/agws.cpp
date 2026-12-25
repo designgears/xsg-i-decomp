@@ -531,7 +531,7 @@ void Pilot(int who, const R& on, bool pad) {
     const R b{on.x + (two ? 16 : ui.side), two ? y - 84 : y, two ? 300.0f : ui.W < 1700 ? 320.0f : 380.0f, gh};
     Fill(b, IM_COL32(12, 18, 31, 200), 12);
     const float mid = b.y + 27, pw = DoesIt(HUD_DO_BOOST, pad, b.x + 14, mid, 25, c::kText);
-    Text(kLabel, b.x + (pw > 0 ? 24 : 14) + pw, mid, c::kText, "Boost");
+    const float lx = b.x + (pw > 0 ? 24 : 14) + pw, lw = Text(kLabel, lx, mid, c::kText, "Boost");
     char s[24];
     std::snprintf(s, sizeof s, "%d", v.speed);
     const float uw = Text(kMicro, b.r() - 14, mid + 2, c::kText2, "km/h", kRt);
@@ -542,6 +542,7 @@ void Pilot(int who, const R& on, bool pad) {
     Fill(bar, IM_COL32(4, 7, 13, 190));
     Fill({bar.x, bar.y, bar.w * std::clamp(Ease(Key("rg fuel", who), fuel, 24), 0.0f, 1.0f), bar.h}, fuel < 0.2f ? c::kWarn : c::kText);
     Fill({bar.x + bar.w * 0.2f, bar.y - 2, 2, bar.h + 4}, IM_COL32(4, 7, 13, 255));
+    if (fuel < 0.2f && safe::On()) Icon(kIcoS, ic::kWarning, lx + lw + 18, mid, c::kWarn);   // the bar's red, as a sign (as the armour's)
 }
 
 std::string Clock(int hundredths, bool fine) {

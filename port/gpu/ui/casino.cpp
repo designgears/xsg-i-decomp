@@ -853,6 +853,7 @@ void NineSide(const NineLay& l) {
     const float left = std::clamp(float(k.ng_time) / 900, 0.0f, 1.0f);
     Fill(bar, c::kWell, 5);
     Fill({bar.x, bar.y, bar.w * left, bar.h}, left < 0.2f ? c::kWarn : c::kGold, 5);
+    if (left < 0.2f && safe::On()) Icon(kIcoS, ic::kWarning, box.r() - 40, box.y + 236, c::kWarn);   // the bar's red, as a sign
     // the two buttons: Spin (Take all while paying out) and Gets down
     const float bh = std::min(96.0f, (box.b() - 24 - (box.y + 310)) / 2 - 10);
     for (int b = 0; b < 2; ++b) {

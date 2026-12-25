@@ -8,6 +8,7 @@
  * zone * 16 + index as cgp.c CGPCursor2Area counts); a click there is the game's own CIRCLE on that place. */
 #include "xenocard.h"
 
+#include "../pcui/color_safe.h"
 #include "../pcui/icons.h"
 #include "art.h"
 #include "gpu_ipc.h"
@@ -342,9 +343,11 @@ void Piles(const R& r, int s) {
         const float nw = TextW(kNum, std::to_string(cell[i].v).c_str()), name = TextW(kMicro, cell[i].name);
         const bool icon = 34 + name + 8 + nw + 10 <= c.w;
         const float lx = c.x + (icon ? 34 : 10);
-        if (icon) IconAt(cell[i].icon, c.x + 18, c.cy(), 18, c::kText3);
+        const bool low = i == 0 && cell[i].v <= 5, sign = low && safe::On();   // [display] color_safe: the red, as a sign
+        if (sign) Stroke(c, Fade(c::kWarn, 0.7f), 1.5f, 6);
+        if (icon) IconAt(sign ? ic::kWarning : cell[i].icon, c.x + 18, c.cy(), 18, sign ? c::kWarn : c::kText3);
         Text(kMicro, lx, c.cy(), c::kText3, cell[i].name, kL, c.r() - 10 - nw - 8 - lx);
-        Num(kNum, c.r() - 10, c.cy(), i == 0 && cell[i].v <= 5 ? c::kWarn : c::kText, cell[i].v);
+        Num(kNum, c.r() - 10, c.cy(), low ? c::kWarn : c::kText, cell[i].v);
     }
     // the junk pile: its newest card
     const float top = r.y + 58 + 100 + 8;
