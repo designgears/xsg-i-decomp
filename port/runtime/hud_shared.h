@@ -486,6 +486,8 @@ typedef struct {
     HudPoker poker;
     volatile uint32_t casino_art;   /* xsg-gpu: send the pictures of HudPoker or HudCasino again (it has none of them, or let them go), a count */
     HudCasino casino;
+    volatile uint32_t fade_own;     /* as fade, of the game's own fades only (the screen's, the scripts'), not of the effects' screen
+                                       masks: what xsg-gpu's softer flashes leave as they are ([display] flashes) */
 } HudShared;
 
 #endif

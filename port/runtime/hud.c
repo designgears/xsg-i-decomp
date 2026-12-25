@@ -1067,13 +1067,16 @@ void xsg_hud_fade(unsigned rgba)
     if (!sh)
         return;
     __atomic_store_n(&sh->fade, rgba, __ATOMIC_RELAXED);
+    __atomic_store_n(&sh->fade_own, rgba, __ATOMIC_RELAXED);
     __atomic_store_n(&sh->fade_frame, xsg_frame, __ATOMIC_RELEASE);
 }
-void xsg_hud_fade_add(unsigned rgba)
+void xsg_hud_fade_add(unsigned rgba, int own)
 {
     HudShared *sh = shared();
     if (sh && rgba >> 24 > sh->fade >> 24)
         __atomic_store_n(&sh->fade, rgba, __ATOMIC_RELEASE);
+    if (sh && own && rgba >> 24 > sh->fade_own >> 24)
+        __atomic_store_n(&sh->fade_own, rgba, __ATOMIC_RELEASE);
 }
 
 /* ---- text the game prints by itself (xgl_font.c) -------------------------------------------------------- */

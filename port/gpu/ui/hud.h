@@ -35,6 +35,8 @@ bool HudBackdrop();
 bool HudLogo();
 /* The game's screen fade now: R G B, alpha << 24 (0x80 full).  It covers the HUD too. */
 uint32_t HudFade();
+/* The same, of the game's own fades only, not of an effect's screen mask (softer flashes leave those fades as they are). */
+uint32_t HudOwnFade();
 
 /* ------------------------------------------------------------- the state, null: not on the screen */
 struct HudNow {

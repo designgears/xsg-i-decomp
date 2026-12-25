@@ -1237,9 +1237,10 @@ static void fade_render(NmlPacket packet, FadeControl *control)
                     sceVif1PkCloseDirectHLCode(packet);
 #ifdef PORT_HOST
                     {   /* the modern UI (xsg-gpu) is drawn over the picture: it fades with it */
-                        extern void xsg_hud_fade_add(unsigned rgba);
+                        extern void xsg_hud_fade_add(unsigned rgba, int own);
                         xsg_hud_fade_add((unsigned)(c->r & 0xFF) | (unsigned)(c->g & 0xFF) << 8 | (unsigned)(c->b & 0xFF) << 16 |
-                                        (unsigned)(c->alpha & 0xFF) << 24);
+                                        (unsigned)(c->alpha & 0xFF) << 24,
+                                        control == &s_inFadeIn || control == &s_inFadeOut);   /* not an effect's screen mask */
                     }
 #endif
                     frame = c->frame;

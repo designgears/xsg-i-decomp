@@ -185,6 +185,11 @@ uint32_t HudFade() {
     const uint32_t at = __atomic_load_n(&g_shm->fade_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
     return int32_t(now - at) > 8 ? 0 : __atomic_load_n(&g_shm->fade, __ATOMIC_ACQUIRE);   // not drawn lately: no fade
 }
+uint32_t HudOwnFade() {
+    if (!g_shm) return 0;
+    const uint32_t at = __atomic_load_n(&g_shm->fade_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
+    return int32_t(now - at) > 8 ? 0 : __atomic_load_n(&g_shm->fade_own, __ATOMIC_ACQUIRE);
+}
 
 /* ------------------------------------------------------------- pieces */
 ImVec2 InPicture(float x16, float y16) {
