@@ -140,6 +140,8 @@ XSG_GPU_INPUT_TEST=FRAME:KIND:NAME[:VALUE]:HOLD,...
   KIND key     NAME = SDL scancode name (W, Return, Space...)
        button  NAME = SDL gamepad button (south, east, dpup...), on a virtual gamepad
        axis    NAME = leftx lefty rightx righty lefttrigger righttrigger, VALUE -32768..32767
+       move    NAME = X/Y in window pixels: the pointer goes there
+       click   the same, and the left button is held there for HOLD vblanks
   pressed at game vblank FRAME, released HOLD vblanks later
 ```
 

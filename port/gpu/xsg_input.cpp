@@ -275,8 +275,10 @@ void Rumble() {
    events at game vblank FRAME, and the release HOLD vblanks later.
    KIND key (NAME = SDL scancode name, e.g. W, Return), button (SDL gamepad
    button name: south, east, dpup...), axis (leftx, lefty, rightx, righty,
-   lefttrigger, righttrigger; VALUE -32768..32767). */
-struct TestEv { uint32_t frame, hold; int kind; int code; int value; };
+   lefttrigger, righttrigger; VALUE -32768..32767), move (NAME = X/Y, window
+   pixels: the pointer goes there), click (the same, and the left button is held
+   for HOLD vblanks there). */
+struct TestEv { uint32_t frame, hold; int kind; int code; int value; float x, y; };
 std::vector<TestEv> g_test;
 constexpr SDL_JoystickID kTestPad = 0x7e570000;
 
@@ -314,6 +316,9 @@ void ParseTest(const char* s) {
                 t.code = SDL_GetGamepadAxisFromString(f[2].c_str());
                 t.value = std::atoi(f[3].c_str());
                 ok = t.code != SDL_GAMEPAD_AXIS_INVALID;
+            } else if (kind == "MOVE" || kind == "CLICK") {
+                t.kind = kind == "MOVE" ? 3 : 4;
+                ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
             } else ok = false;
         }
         if (!ok) { Log("XSG_GPU_INPUT_TEST: bad entry \"%s\"", e.c_str()); continue; }
@@ -338,6 +343,21 @@ void Push(const TestEv& t, bool down) {
         e.gbutton.which = kTestPad;
         e.gbutton.button = Uint8(t.code);
         e.gbutton.down = down;
+    } else if (t.kind >= 3) {   // the mouse: a motion to the place first, as a real pointer arrives before it clicks
+        if (down) {
+            e.type = SDL_EVENT_MOUSE_MOTION;
+            e.motion.x = t.x;
+            e.motion.y = t.y;
+            if (!SDL_PushEvent(&e)) Log("SDL_PushEvent: %s", SDL_GetError());
+        }
+        if (t.kind == 3) return;
+        SDL_zero(e);
+        e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.down = down;
+        e.button.clicks = 1;
+        e.button.x = t.x;
+        e.button.y = t.y;
     } else {
         e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
         e.gaxis.which = kTestPad;
