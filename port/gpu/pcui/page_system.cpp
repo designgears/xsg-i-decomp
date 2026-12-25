@@ -376,7 +376,7 @@ std::vector<Section> Make() {
                 {"original", "Original", "The game's own numbers."},
                 {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
                 {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
-        Toggle("game.auto_battle", "Auto battle button", "In fights, the left stick's click, 1 on the keyboard or a click on the button lets the party fight by "
+        Toggle("game.auto_battle", "Auto battle button", "In fights, L3 (the left stick's click, the key bound to it) or a click on the button lets the party fight by "
                "itself: it heals when someone is low, aims at weaknesses and otherwise attacks. Any other button takes over again."),
         Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in scenes and films. Long lines wrap.",
               80, 150, 10, "%d%%").If([] { return xsgcfg::ModernUi(); }),
@@ -416,7 +416,7 @@ std::vector<Section> Make() {
         Head("Camera"),
         Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
                {{"fixed", "Original", "The fixed camera angles of each area."},
-                {"free", "Third person", "Follows your character. Turn it with the mouse or the right stick, zoom with the mouse wheel."}}),
+                {"free", "Third person", "Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel."}}),
         Slide("game.camera_distance", "Camera distance", "", 10, 80, 2, "%d%%").Of(32).Off(fixed),
         Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed),
         Slide("game.camera_speed", "Camera sensitivity", "For the mouse and the right stick.", 20, 300, 10, "%d%%").Off(fixed),
@@ -510,6 +510,10 @@ std::vector<Section> Make() {
         Bind("Move down", "DOWN", ""),
         Bind("Move left", "LEFT", ""),
         Bind("Move right", "RIGHT", ""),
+        Bind("Camera left", "RS_LEFT", "Turns the third-person camera, as the right stick does. The arrow keys do it too."),
+        Bind("Camera right", "RS_RIGHT", "Turns the third-person camera, as the right stick does. The arrow keys do it too."),
+        Bind("Camera up", "RS_UP", "Tilts the third-person camera, as the right stick does. The arrow keys do it too."),
+        Bind("Camera down", "RS_DOWN", "Tilts the third-person camera, as the right stick does. The arrow keys do it too."),
         Bind("L2", "L2", "Hardly used by the game."),
         Bind("L3", "L3", "Not used by the game."),
         Bind("R3", "R3", "Not used by the game."),
