@@ -31,8 +31,17 @@ then "The Proto Merkabah").
   in" was the harness': `nav` planned over all of a room's walk-mesh parts merged; it now takes only hers (`data_header`, as
   `Get_Height` does).  Every function on the way (the unit's peer, `setTranslate`, `MAP_updateUnitPartsSequence`, `setID`,
   `UnduCheck`) is C that builds the PS2's own bytes.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
-  (y 30, 20, 10, 0) join only by ladders, and the harness' `nav.ladder` did not take hold of ladder 0.  Not played: the boss at
-  the shaft's bottom, button 8056, Segment Address 12 (cf2790 y 20), cf2810, tower 3, 8057.
+  are pieces joined only by ladders, the top's west end -0- the y-20 east walk -3- y 10 -4- y 0 (ladder 2 joins y 10 to a
+  y-20 piece of its own with trigger 4).  `nav.ladder` takes each (it had only met a soldier on the way to ladder 0, a fight);
+  cf2800's trigger 5 -> cf2790's bottom (legs `tw_2b` to `tw_2d` in `.work/tools/ending/side.py`).  There, with the ring up,
+  the outer floor does not reach the middle, where the bottom's button and the two breakables (units 81, 248: 8051, 8052)
+  that hide the boss are: the ring must be down first.  Down, the top keeps only the console's spoke to door 4 -> the hall's
+  west bridge (y 40), whose other door (8) is tower 3's cf2820.  Tower 3: cf2820 (a turning lift, 8053) -> trigger 2 ->
+  cf2830 at y 18, a ledge with only its way back; the room is a puzzle of box stacks (units 10, 27 to 31 right, 86 to 91 left:
+  three or six gone move the walls tA to tD and her walk-mesh part) and a drop (box 14, unit 109 on another ledge, then
+  event 0's "Yes").  cf2820's trigger 3 -> the hall's entry 12, an island with only that door (the hall's lifts not tried).
+  Not played: tower 2's boss, button 8056, Segment Address 12 (cf2790 y 20), cf2810, cf2830's puzzle, cf2840, 8057.  How a
+  player reaches cf2790's bottom with the ring down (the hall's trigger 6, y 18) was not found.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
   mesh's answer for a missing area; both keep what they have now.  The other callers of `UnduDataGetHeader` (camera, map, sound,
   fog, event lines, light, enemies, free camera) test the header or hand it to `UnduCheck`, which takes NULL.  Of the ~200 rooms

@@ -445,9 +445,10 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
   ending's save screen played in legs (0c, with tower 1's weight lift).  Not played: the Song of Nephilim's tower 2 past its top
   and cf2800's top floor (its boss, button 8056, Segment Address 12, cf2810), tower 3 (cf2820 to cf2840, 8057), the Proto
   Merkabah's optional rooms (cf3070's data, cf3090, cf3140's Segment Address).  Tower 2's ring (cf2790) goes down and leaves her
-  on the console's platform with the spoke to door 4 (PLAY8 0c); the bottom it opens was not walked.
+  on the console's platform with the spoke to door 4 (PLAY8 0c); the bottom it opens was not walked: the way there with the
+  ring down, cf2830's box puzzle and tower 2's boss are left.
   The wait for an effect's script before its buffer is refilled (PLAY8 0c, `albedo`): not run on Windows.
-  The harness' `nav.ladder` does not take hold of cf2800's ladder 0.  The camera guards for a part with no area (0c) not on Windows.
+  The camera guards for a part with no area (0c) not on Windows.
 - Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
