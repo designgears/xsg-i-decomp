@@ -32,6 +32,7 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 | Settings on the pause card | opens the system screen (also with `enabled = 0`) |
 | cutscenes and movies | hold the left button on **Hold to skip** (top right; hidden when the scene starts; shown for 3 s after any button press or mouse movement during it, then it fades out; gone for 1.5 s after a skip) for a second: the scene is skipped as from the pause card. Holding TRIANGLE (keyboard: its key) does the same without the mouse. `script.c PauseSkipCheck`, `game_movie.c`, `mouse.cpp xsg_skip_hold` |
 | system screen | a click changes a row, right click goes back, side buttons switch sections, the wheel scrolls |
+| title with `display.ui = modern`, New Game, the pause page, the setup card | pointing only lights a row up; one click takes it |
 
 A click on empty space inside an open menu does nothing; it never confirms the selection.
 The game's own field camera is the map's and takes no input; only the third-person camera does (port/runtime/freecam.c).
@@ -109,3 +110,9 @@ Xenocard game only player 1 (pad 1) is driven by the mouse.
 
 `[debug] menu_test_set` takes `MOVE=x/y`, `CLICK=x/y[/button]`, `PRESS` / `RELEASE` (same form) and `WHEEL=n` (game
 coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and field walking.
+
+A test that drives the game over the agent link (`wingame.py`) moves the real pointer with `g.ui("input=0:MOVE:x/y:1")`
+and clicks with `g.ui("input=0:CLICK:x/y:3")` (window pixels; `xsginput::TestInput` makes SDL events, which reach the
+HUD pointer, the title and the game's menus as a real mouse would). `g.ui("mouse=x/y")` and `g.ui("click")` move only
+the system screen's own pointer. The setup card runs before the link is up: `[debug] input_test` (same specs, frame =
+setup frame) reaches it, since its loop reads the queued events headless too.

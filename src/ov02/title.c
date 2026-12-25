@@ -551,7 +551,13 @@ sel_done:
             int item = -1;
             if (m->moved || m->pressed) timer = 600;   /* using the mouse holds off the demo */
             if (native_saves) {
-                if (fade == 0) sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 5, sel, 0);
+                /* the modern rows light up under the pointer by themselves: only a click moves the choice, and takes it */
+                int click;
+                const int at = fade == 0 ? xsg_mouse_ui_pick(XSG_UI_TITLE, 5, sel, &click) : sel;
+                if (fade == 0 && click) {
+                    sel = at;
+                    xsg_mouse_tap(XSG_PAD_CIRCLE);
+                }
             } else if (m->active && m->x >= 166 && m->x < 346 && m->y >= 0x120) {
                 item = (m->y - 0x120) / 18;
                 if (item > ((hdd < 0) ? 1 : 2)) item = -1;

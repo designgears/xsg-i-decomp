@@ -1866,6 +1866,10 @@ struct Renderer {
             const auto t = std::chrono::steady_clock::now();
             xsginput::BeginFrame(n);
             if (windowed) platform->poll_input();
+            else if (SDL_WasInit(SDL_INIT_EVENTS)) {   // headless: [debug] input_test's synthetic events, as the main loop's
+                SDL_Event e;
+                while (SDL_PollEvent(&e)) xsgmenu::Event(e);
+            }
             if (windowed && !platform->is_alive) {
                 Log("setup: window closed");
                 std::_Exit(0);   // the game sees the process go and exits too
