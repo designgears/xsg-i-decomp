@@ -17,7 +17,7 @@ namespace {
 
 const char* const kShowAll = "game.progress_show_all";
 
-enum View { kKinds, kPlaces, kAch, kViews };   // kAch only while achievements are on
+enum View { kKinds, kPlaces, kAch, kBook, kViews };   // kAch only while achievements are on
 int g_view;
 List g_left[kViews], g_right;
 bool g_in_right;                // the focus is on the detail's list
@@ -338,12 +338,19 @@ void PageProgress(const R& body) {
 
     R b = body;
     Strip(b.top(92, 14));
-    static const char* const kViewName[] = {"By kind", "By place", "Achievements"};
-    const int views = AchOn() ? kViews : kAch;
-    if (g_view >= views) g_view = kKinds;
-    if (Views(b.top(48, 10), kViewName, views, &g_view)) g_right = List(), g_in_right = false;
-    if (g_view == kAch) {
-        AchProgress(b);
+    static const char* const kViewName[] = {"By kind", "By place", "Achievements", "Enemies"};
+    const char* names[kViews];
+    int shown[kViews], views = 0, at = 0;
+    for (int v = 0; v < kViews; ++v)
+        if (v != kAch || AchOn()) {
+            if (v == g_view) at = views;
+            shown[views] = v, names[views++] = kViewName[v];
+        }
+    if (Views(b.top(48, 10), names, views, &at)) g_right = List(), g_in_right = false;
+    g_view = shown[at];
+    if (g_view == kAch || g_view == kBook) {
+        if (g_view == kAch) AchProgress(b);
+        else ProgressBook(b);
         ShowAll();
         return;
     }

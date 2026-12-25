@@ -344,6 +344,7 @@ void xsg_pm_field_tick(void)
     if (xsg_cheats_game())
         cheats_on = 1;
     xsg_in_game = 1;
+    xsg_book_tick();
     if (!xsg_pm_on())
         return;
     pm_log_tick(&sh->loghud, fresh);

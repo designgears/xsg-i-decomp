@@ -15,6 +15,7 @@
 
 #include "pm.h"
 #include "pm_agws.h"
+#include "pm_book.h"
 #include "pm_chars.h"
 #include "pm_cheats.h"
 #include "pm_ether.h"
@@ -66,6 +67,7 @@ typedef struct {
     PmLogHud loghud;            /* over the field, not a page: pm_log.h */
     PmCheats cheats;
     PmNewGame newgame;
+    PmBook book;                /* shown in the Progress page */
 } PmShared;
 
 /* The pages' game side, in PM_PAGE_* order: X(page, member, publish, cmd) */
@@ -84,6 +86,7 @@ typedef struct {
     X(PM_PAGE_PROGRESS, progress, pm_progress_publish, pm_progress_cmd)                                                    \
     X(PM_PAGE_LOG, log, pm_log_publish, pm_log_cmd) \
     X(PM_PAGE_CHEATS, cheats, pm_cheats_publish, pm_cheats_cmd) \
-    X(PM_PAGE_NEWGAME, newgame, pm_newgame_publish, pm_newgame_cmd)
+    X(PM_PAGE_NEWGAME, newgame, pm_newgame_publish, pm_newgame_cmd) \
+    X(PM_PAGE_BOOK, book, pm_book_publish, pm_book_cmd)
 
 #endif

@@ -19,6 +19,7 @@
 #include "pm_newgame.h"
 #include "pm_common.h"
 #include "../areamap.h"
+#include "pm_book.h"
 
 #include <errno.h>
 #include <math.h>
@@ -1447,6 +1448,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
     xsg_areamap_store(h->trail, (int)sizeof h->trail);
+    xsg_book_store(h->book, (int)sizeof h->book);
     set_time(h, time(NULL));
     memcpy(h->name, name, PM_NAME);
     h->resume = PM_RESUME_EXACT;
@@ -1584,6 +1586,7 @@ int pm_save_keep(void)
     PartyTimeUpDate();
     memcpy(g_fight, SaveData, IMG);
     xsg_ach_progress_keep();
+    xsg_book_keep();
     return 1;
 }
 
@@ -1599,6 +1602,7 @@ void pm_save_put_back(void)
     GamePopSaveDataUser();
     PartyTimePauseEnd();        /* the lost fight is not play time, as after a load */
     xsg_ach_progress_back();
+    xsg_book_back();
 }
 
 /* ---- loading ------------------------------------------------------------------------------------ */
@@ -1615,6 +1619,7 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
 {
     memcpy(SaveData, img, IMG);
     xsg_areamap_restore(h->trail, (int)sizeof h->trail, h->scenario);
+    xsg_book_restore(h->book, (int)sizeof h->book);
     if (mode == PM_RESUME_ENTRANCE) {
         const short door = (short)h->entrance;
         memcpy(SaveData + SV_POS, h->entry_pos, 16);

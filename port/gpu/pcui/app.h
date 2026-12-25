@@ -30,6 +30,10 @@ void PageTheater(const R& body);
 void PageNewGame(const R& body);
 /* System's Mods section (page_mods.cpp): its list and its detail; focus: the list has it (Back gives it up). */
 void ModsPane(const R& list, const R& detail, bool& focus);
+/* Progress's Enemies view (page_book.cpp): the enemy book in the space under the page's tabs. */
+void ProgressBook(R b);
+/* The elements of a weakness or resistance, bits 0..7 (pm_book.h PmBookEntry.weak) */
+extern const char* const kElements[8];
 void PageSetup();                 // the whole window (setup.h)
 
 /* A page is told once when it becomes the current one (it was another one's turn, or the menu just opened). */

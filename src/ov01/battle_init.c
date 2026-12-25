@@ -15,6 +15,7 @@ void unitWpnMotSet();
 void sefHitEffect();
 #ifdef PORT_HOST
 #include "port/runtime/xsg_mouse.h"
+extern void xsg_book_beaten(int id), xsg_book_analysed(int id);
 #endif
 void unitFaceMotSet();
 void sefGetNullPosition();
@@ -1905,6 +1906,9 @@ int battleExecDead(void)
             monsGainSet((int) table[i]);
             {
               short charaId = calcUPGet((ObjectTask *) table[i])->charaId;
+#ifdef PORT_HOST
+              xsg_book_beaten(charaId);
+#endif
               if ((((charaId != 0x22) && (charaId != 0x24)) && (charaId != 0x99)) && (((unsigned) (charaId - 0x6F)) >= 0x28))
               {
 #ifdef PORT_HOST
@@ -4367,6 +4371,9 @@ void specAnalyzeProc(ObjectTask *arg0)
 
     temp = dataGainGet(calcUPGet(arg0)->charaId);
     UmnDataBaseAnalisisSet(calcUPGet(arg0)->charaId);
+#ifdef PORT_HOST
+    xsg_book_analysed(calcUPGet(arg0)->charaId);
+#endif
     w.width = 0x10;
     w.height = 0x6C;
     w.color = 0xFFFFFD;

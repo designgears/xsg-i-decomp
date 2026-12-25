@@ -84,6 +84,12 @@ Control Room of Proto Merkabah at 38:54 (65.2 %, Story 218/226, every kind named
 mouse opens the page by its tab, a click picks a row, hovering lights one; the gamepad moves with the D-pad, Y switches By kind /
 By place, and the hints change to its buttons.
 
+Enemies (`page_book.cpp`, `pm_book.*`): a third view next to By kind and By place (after Achievements when those are on).
+Each enemy is listed once first fought, with its kind, the place and the times beaten; the detail shows its figures,
+elements, rewards and drops, read from the game's own tables, each "?" until the game would have shown it (an Analyze
+or a win). The book is kept in the save; how each field is found and revealed is in `spec/book.md`. The list goes by
+clicks, the D-pad or the arrow keys, and Y (alt2) turns the views.
+
 ## The Theater
 
 The title's "Theater" (`pcui/page_theater.cpp`, `runtime/pcmenu/pm_theater.c`) plays the story's 181 scenes and films

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "../xsg_rt.h"
+#include "pm_book.h"
 #include "pm_common.h"
 #include "pm_newgame.h"
 #include "pm_save.h"
@@ -43,6 +44,7 @@ static unsigned keep;
 static unsigned char *from;     /* the clear data's image, until the game starts */
 static unsigned char *records;  /* ... and until Game() has set the people's records anew */
 static int from_round;
+static unsigned char from_book[sizeof ((PmSaveFile *)0)->book];     /* its enemy book */
 static int round_now;
 static int heal_due;            /* the kept people come in with full HP and EP, once the field's tables are there */
 
@@ -84,6 +86,7 @@ int pm_newgame_cmd(const PmCmd *c, PmReply *r)
                 return pm_deny(r, "Only the clear data of a finished game can start a New Game+.");
             }
             from_round = h.round > 1 ? h.round + 1 : 2;
+            memcpy(from_book, h.book, sizeof from_book);
         }
         difficulty = c->arg[0];
         keep = (unsigned)c->arg[2] & PM_NG_ALL;
@@ -173,6 +176,7 @@ void xsg_newgame_begin(void)
     if (keep & PM_NG_RECORDS) {
         memcpy(SaveData + SV_UMN + UMN_MET, img + SV_UMN + UMN_MET, 4);
         memcpy(SaveData + SV_UMN + UMN_ANALYSED, img + SV_UMN + UMN_ANALYSED, 4);
+        xsg_book_restore(from_book, (int)sizeof from_book);
     }
     pm_newgame_round_set(from_round);
     records = img;

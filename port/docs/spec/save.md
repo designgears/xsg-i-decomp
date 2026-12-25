@@ -83,6 +83,9 @@ them to save points, as on the PS2.
 
 Layout, names and header: top of `pm_save.h`. The header and image have CRC-32s; the image keeps its own checksum.
 
+The header also carries what the port keeps beside the PS2 state: the map's trail (`trail`) and the enemy book (`book`,
+`spec/book.md`). A save from before one of them has zeros there, and that part starts empty when it is loaded.
+
 - Writing: `X.tmp`, flushed to the disk, old file renamed to `X.bak`, `X.tmp` renamed to `X`. If the game dies between the
   two renames only the `.bak` exists: it is listed, marked, and used.
 - Damaged: reported in the list and the log, its `.bak` is shown and loaded, the file is not touched. Written over, it is

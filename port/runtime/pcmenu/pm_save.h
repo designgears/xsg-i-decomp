@@ -81,7 +81,8 @@ typedef struct {
     char map_name[16];          /* "MC_VOK01" */
     unsigned char trail[192];   /* what the area map knows (areamap.c); [0] 0: a save from before it */
     int32_t round;              /* 0: the first game; 2, 3, ...: a New Game+ (pm_newgame.h) */
-    char reserved[432];
+    unsigned char book[312];    /* the enemy book (pm_book.c); [0] 0: a save from before it */
+    char reserved[120];
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */

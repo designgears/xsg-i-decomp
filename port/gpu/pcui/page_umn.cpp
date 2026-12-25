@@ -504,8 +504,7 @@ void Mail(R b) {
 
 /* ------------------------------------------------------------- the database */
 void Gnosis(R b) {
-    // the bits after these, "Ar" and "Cu", are on none of the disc's Gnosis
-    static const char* const kWeak[8] = {"Beam", "Spirit", "Lightning", "Fire", "Ice", "Pierce", "Slash", "Hit"};
+    // kElements: the bits after those, "Ar" and "Cu", are on none of the disc's Gnosis
     const PmUmn& u = U();
     std::vector<const PmUmnGnosis*> v;
     for (const PmUmnGnosis& g : u.gnosis) if (g.found) v.push_back(&g);
@@ -548,10 +547,10 @@ void Gnosis(R b) {
     float x = in.x;
     for (int i = 0; i < 8; ++i) {
         if (!(g.weak >> i & 1)) continue;
-        const float w = TextW(kRowB, kWeak[i]) + 36;
+        const float w = TextW(kRowB, kElements[i]) + 36;
         if (x + w > in.r()) x = in.x, in.top(54);
         Fill({x, in.y, w, 44}, c::kRaised, 9);
-        Text(kRowB, x + 18, in.y + 22, c::kText, kWeak[i]);
+        Text(kRowB, x + 18, in.y + 22, c::kText, kElements[i]);
         x += w + 8;
     }
     if (!g.weak) Text(kRow, in.x, in.y + 20, c::kText3, "Nothing");

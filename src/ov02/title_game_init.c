@@ -8,6 +8,9 @@
 #include "title_game_init.h"
 
 extern u8 GameLoopState[];
+#ifdef PORT_HOST
+extern void xsg_book_clear(void);
+#endif
 
 void TitleGameInit(void)
 {
@@ -16,4 +19,7 @@ void TitleGameInit(void)
     PartyDataInit();
     xglFontLoad(1, 0);
     WindowTexLoad(0, 0);
+#ifdef PORT_HOST
+    xsg_book_clear();       /* port/runtime/pcmenu/pm_book.c: a new game; a load fills it again */
+#endif
 }

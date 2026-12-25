@@ -693,6 +693,10 @@ typedef struct BattleUnitSub { unsigned char pad0[4]; short f4; short f6; short 
 #define BSUB(p) ((BattleUnitSub *)((char *)(p) + 0x30))
 extern void calcSkillInit();
 
+#ifdef PORT_HOST
+extern void xsg_book_met(int id);
+#endif
+
 void dataUnitInitSet(ObjectTask *unit, int cid)
 {
     BattleUnitInfo *p = 0;
@@ -739,6 +743,9 @@ void dataUnitInitSet(ObjectTask *unit, int cid)
             return;
         }
         w->info = p;
+#ifdef PORT_HOST
+        xsg_book_met(cid);      /* port/runtime/pcmenu/pm_book.c: the enemy book */
+#endif
         memset(p, 0, 0x180);
         *(PlUnitInit *)p = *(PlUnitInit *)dataUnitInitGet(cid);
         BSUB(p)->f4 = ((PlUnitInit *)p)->w0;
