@@ -95,6 +95,8 @@ struct Caster {
     float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};      /* along right, up, to */
     float span, mid[2];                 /* the map's size in metres and its middle */
     float low, range;                   /* its depth */
+    V3 feet;                            /* the middle of what is near its soles, at their height (in the world, y up) */
+    float across[2];                    /* ... and half of how wide that is along x and z */
     uint32_t x, y;                      /* its corner in the images */
     float view[16];
     void Add(V3 p) {
@@ -123,9 +125,24 @@ float DarkOf(uint32_t alpha) {
     return (0.5f + 0.12f * std::clamp((a - 16.0f) / 64.0f, 0.0f, 1.0f)) * std::min(a / 16.0f, 1.0f) * float(std::min(g_strength, 100)) * 0.01f;
 }
 
+/* Where it stands: the box across of what is near its soles (eg_shadow.frag Contact) */
+void Feet(Caster& c, const std::vector<V3>& at) {
+    c.feet = {0.0f, 1e30f, 0.0f}, c.across[0] = c.across[1] = 0.0f;     // (none: far over everything)
+    if (at.empty()) return;
+    float low = 1e30f, high = -1e30f;
+    for (const V3& p : at) low = std::min(low, p.y), high = std::max(high, p.y);
+    const float near = low + std::min(0.35f, 0.25f * (high - low));
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (const V3& p : at)
+        if (p.y <= near) lo[0] = std::min(lo[0], p.x), hi[0] = std::max(hi[0], p.x), lo[1] = std::min(lo[1], p.z), hi[1] = std::max(hi[1], p.z);
+    c.feet = {(lo[0] + hi[0]) * 0.5f, low, (lo[1] + hi[1]) * 0.5f};
+    c.across[0] = (hi[0] - lo[0]) * 0.5f, c.across[1] = (hi[1] - lo[1]) * 0.5f;
+}
+
 void FindCasters(const SceneState& s) {
     const Built& b = *s.built;
     const Frame& f = *s.frame;
+    static std::vector<std::vector<V3>> points;         // of each caster, in the world
     g_casters.clear();
     g_casts.assign(f.parts.size(), 0);
     std::map<uint64_t, uint32_t> by;
@@ -156,6 +173,8 @@ void FindCasters(const SceneState& s) {
             c.key = uint32_t(key ^ key >> 32), c.dark = DarkOf(alpha), c.to = LightOf(p, world);
             c.right = Normal(Cross(c.to, {0, 0, 1})), c.up = Cross(c.right, c.to);
             g_casters.push_back(c);
+            if (points.size() < g_casters.size()) points.resize(g_casters.size());
+            points[g_casters.size() - 1].clear();
         }
         g_casts[d.part] = 1 + it->second;
         Caster& c = g_casters[it->second];
@@ -166,13 +185,14 @@ void FindCasters(const SceneState& s) {
             for (int k = 0; k < 8; ++k) {
                 V3 at = ball.at + V3{k & 1 ? ball.half.x : -ball.half.x, k & 2 ? ball.half.y : -ball.half.y, k & 4 ? ball.half.z : -ball.half.z};
                 at = Apply(world, j ? Apply(j, at) : at);
-                if (std::isfinite(at.x + at.y + at.z) && Dot(at, at) < 1e10f) c.Add(at);     // (bones the game hides lie far out)
+                if (std::isfinite(at.x + at.y + at.z) && Dot(at, at) < 1e10f) c.Add(at), points[it->second].push_back(at);     // (bones the game hides lie far out)
             }
         }
     }
     /* the largest on the screen would go first; there have never been more than this many */
     for (uint32_t& v : g_casts) if (v != ~0u && v > kMost) v = ~0u;
     if (g_casters.size() > kMost) g_casters.resize(kMost);
+    for (size_t i = 0; i < g_casters.size(); ++i) Feet(g_casters[i], points[i]);
 }
 
 /* Their maps: a size that changes by steps, on whole texels, or the edges would swim */
@@ -347,7 +367,7 @@ bool FromPixels(const SceneState& s, float out[16]) {
 
 void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     if (g_casters.empty() || !s.sides || !s.color || !s.cam) return;
-    struct Gpu { float right[4], up[4], to[4], map[4], height[4]; };
+    struct Gpu { float right[4], up[4], to[4], map[4], height[4], feet[4], across[4]; };
     struct { float world[16]; int32_t n[4]; Gpu caster[kMost]; } u = {};
     if (!FromPixels(s, u.world)) return;
     const V3 eye = {s.cam->pos[0], s.cam->pos[1], s.cam->pos[2]};
@@ -356,7 +376,8 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
         const Caster& c = g_casters[i];
         const V3 r = c.right * (1 / c.span), v = c.up * (1 / c.span);
         u.caster[i] = {{r.x, r.y, r.z, Dot(r, eye) - c.mid[0] / c.span + 0.5f}, {v.x, v.y, v.z, Dot(v, eye) - c.mid[1] / c.span + 0.5f}, {c.to.x, c.to.y, c.to.z, Dot(c.to, eye) - c.low},
-                       {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach}};
+                       {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach},
+                       {c.feet.x - eye.x, c.feet.y - eye.y, c.feet.z - eye.z, 0}, {c.across[0], c.across[1], 0, 0}};
     }
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = xsgmem::StreamDomain(*g_dev, true);

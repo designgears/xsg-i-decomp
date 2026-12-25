@@ -19,10 +19,12 @@ As of 2026-12-25. Take a line out when it is done.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first picture, on the black screen before the first logo (the new
   engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met (five, two of them made for it); the list was made
   on one NVIDIA card, never on AMD, Intel or Windows.
-- Standard (`shadows = 0`) draws a solid black wedge on the box left of Momo and KOS-MOS in ev3391 (1500 vblanks in, `.work/shots/looks/momo_std.png`);
-  the PS2 picture has none there, and High and Ultra leave that mark out. Probably the game's drop shadow falling on the box: not looked into.
-- Presets (ENGINE.md "Presets"): the shadows and the occlusion only judged in stills (whether they swim or peel off as figures walk: not seen); the
-  first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
+- Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at (not stairs, not a jump);
+  the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
+- With shadows on, a figure drawn only glowing (additive: the see-through Gnosis on the Woglinde, cf0381) loses the game's mark and casts nothing,
+  as `FindCasters` takes only what covers (`.work/shots/shadows2/f_wog.png`). Whether such a ghost should have one is a question of taste.
+- With `display.frame_rate` above 30, ev1020 (560 vblanks in): in the pictures past the newest step (moment 1.5 of `WinGame.shot`) Shion's head is turned
+  far to the side, as in neither the step before nor the one after; from 0 to 1 it is right. The same with every look (`.work/shots/shadows2/m_ev1020_std.png`).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.

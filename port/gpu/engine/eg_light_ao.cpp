@@ -140,7 +140,8 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     const uint32_t h = std::max(1u, uint32_t(uint64_t(std::min(s.h / 2, kHigh)) * sh / s.h)), w = std::max(1u, uint32_t(uint64_t(sw) * h / sh));
     const int32_t size[4] = {int32_t(sw), int32_t(sh), int32_t(w), int32_t(h)};
     u.ray[2] -= u.ray[0] * float(m), u.ray[3] -= u.ray[1] * float(m), u.edge[0] = int32_t(m);
-    const float how[4] = {float(g_strength) * 0.01f, 1.5f, 0.4f, 0.12f};
+    const float k = float(g_strength) * 0.01f;
+    const float how[4] = {k * (2.0f - k), 1.5f, 0.4f, 0.12f};          // (the middle, Ultra's 50, takes three quarters: half was hardly seen)
     std::memcpy(u.size, size, sizeof size), std::memcpy(u.how, how, sizeof how);
     /* whose each part is: an actor's by its slot; models without one are one figure together */
     Vulkan::BufferCreateInfo bi = {};

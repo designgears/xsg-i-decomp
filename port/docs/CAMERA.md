@@ -140,7 +140,9 @@ Most of the hall's close shots lay the shadow without DATE: the room drawn again
 game reads with REGION_CLAMP from the left 256x224 of a work buffer 512 wide.  That buffer is as wide as the picture, so the engine widens
 it as it does the screen.  A read that reaches both of the picture's edges goes on beside them (`ReadBuffer` in `eg_prim.cpp`); any other
 read ends where the clamp says, also plain CLAMP at the texture's size.  Before, a clamp from 0 counted as reaching the edge, and the
-shadow read the never-drawn part left of 0: alpha 0, black, inside 4:3 too.
+shadow read the never-drawn part left of 0: alpha 0, black, inside 4:3 too.  The clamp's far edge is our pixel holding the GS texel's
+corner, which the GS goes by, not the far side of that texel: ev3391's shadow draws its border half a pixel up and left, so that side, never
+drawn at our size, put a black wedge on the box beside Momo (with `shadows = 0` and at 4:3 too; `.work/shots/shadows2/wedge_fix_43.png`).
 
 A flat fill drawn over all of 4:3 and past it is stretched to reach as far past the wide picture (`Prim::fill`, `Image::flat`).  ev2042's
 red alarm is a 700-pixel square from a 32-texel image whose last column is dark; it ended short of 16:9 at the right.  Being flat, the

@@ -4,6 +4,8 @@ struct Caster {
     vec4 right, up, to;     // the light's axes, to: toward it; w: so that right and up give 0 to 1 over the map, to the height over its lowest place (m)
     vec4 map;               // its corner in the image and its size, texels; w: metres it spans
     vec4 height;            // x: metres the depth spans, y: how dark, z: the figure's height, w: metres under its feet
+    vec4 feet;              // the middle of what is near its soles, at their height, from the eye (y up)
+    vec4 across;            // ... half of how wide that is along x and z
 };
 layout(std140, set = 0, binding = 0) uniform Light {
     mat4 world;             // pixel, depth -> place, seen from the camera
@@ -58,6 +60,15 @@ float Taken(const Caster c, vec2 at, float h) {
     return (1.0 - light) * free;
 }
 
+// Where it stands: the light of the sky its body hides from the floor round its feet, whichever way the lamp is.  The game's own mark is
+// that, under the soles; a lamp straight above or far to one side leaves the cast shadow little to give there.
+float Contact(const Caster c, vec3 at, vec3 n) {
+    const float above = c.feet.y - at.y;                // how high the soles are over this place
+    if (above < -0.1 || above > 0.6) return 0.0;
+    const vec2 r = (at.xz - c.feet.xz) / (c.across.xy + 0.15);
+    return (1.0 - smoothstep(0.3, 1.0, length(r))) * (1.0 - smoothstep(0.0, 0.6, above)) * smoothstep(-0.1, -0.05, above) * smoothstep(0.6, 0.9, n.y);
+}
+
 void main() {
     const ivec2 o = ivec2(gl_FragCoord.xy) + l.n.y;
     const float z = texelFetch(depth, o, 0).x;
@@ -68,14 +79,17 @@ void main() {
     const vec4 p = l.world * vec4(gl_FragCoord.xy, z, 1.0);
     const vec3 at = p.xyz / p.w, n = Direction(texelFetch(normal, o, 0).xy);
     float dark = 0.0;
+    float stands = 0.0;
     for (int i = 0; i < l.n.x; ++i) {
         const Caster c = l.caster[i];
+        stands = max(stands, c.height.y * 1.4 * Contact(c, at, n));
         const vec2 q = vec2(dot(c.right.xyz, at) + c.right.w, dot(c.up.xyz, at) + c.up.w);
         const float h = dot(c.to.xyz, at) + c.to.w;
         if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0))) || h <= 0.0 || h >= c.height.x) continue;
         const float faces = smoothstep(0.05, 0.35, dot(n, c.to.xyz));       // walls beside the light have their shade painted
         if (faces > 0.0) dark = max(dark, faces * c.height.y * Taken(c, q, h));
     }
+    dark = 1.0 - (1.0 - dark) * (1.0 - stands);
     if (dark == 0.0) discard;
     o_col = vec4(0.0, 0.0, 0.0, dark * lit);
 }

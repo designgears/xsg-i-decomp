@@ -152,8 +152,12 @@ is the newest step's, as headless runs always lay the HUD out.
 ## Light
 
 - **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
-  those figures. Figures receive none.
+  those figures. Figures receive none. With it, a soft dark patch lies on the floor round each figure's feet whichever way the light falls (`eg_shadow.frag
+  Contact`: the box of what is within 35 cm of its soles, widened by 15 cm, on floors facing up that lie up to 60 cm under the soles): it stands in for the mark,
+  which a lamp straight above or far to one side left the cast shadow little to give for. Of the two, the darker counts.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
+  The strength goes by `k (2 - k)` of the setting (`eg_light_ao.cpp`), so the middle, Ultra's 50, takes three quarters: half was hardly to be seen. Normal
+  quality traces 3 slices of 6 steps (`gpu/CMakeLists.txt`), `small` 2 of 4; 4 of 8 looked the same and cost a third more.
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
 - **Beside 4:3 alone** (`EG_KIND_BESIDE`, mode bit 16384): pieces the runtime adds only for the width beyond 4:3 (`CAMERA.md`, flag 32) are dropped inside 4:3, in the colour and beside it, and cast no shadow (`DrawParts` leaves them out), so the 4:3 picture stays as it was.
 
@@ -305,16 +309,21 @@ one run each on 2026-12-25 (`.work/tools/looks/costs.sh`):
 | | RTX 5090, 1280 x 800 | 1920 x 1080 | Raphael (2 CUs), 1280 x 800 | 1920 x 1080 |
 |---|---|---|---|---|
 | Standard | 0.13 ms | 0.21 ms | 7.3 ms | 13.5 ms |
-| High (shadows 60) | 0.25 ms | 0.35 ms | 10.0 ms | 17.7 ms |
-| Ultra (and occlusion 50, enhanced textures) | 0.43 ms | 0.67 ms | 25.6 ms | 49.3 ms |
+| High (shadows 60) | 0.25 ms | 0.34 ms | 9.9 ms | 17.7 ms |
+| Ultra (and occlusion 50, enhanced textures) | 0.43 ms | 0.60 ms | 21.7 ms | 49.3 ms |
 
+High and Ultra at 1920 x 1080 on the RTX 5090 and at 1280 x 800 on the Raphael measured again after the patch at the feet and the lighter trace
+(`.work/tools/shadows2/costs.sh`); the rest is from before. Occlusion alone at 1920 x 1080: 0.23 ms on the RTX 5090, 23 ms on the Raphael.
 Ultra with `resolution = auto` on the Raphael went to 50 % and still took 9.2 and 16.2 ms. What each step shows, in 22 places (`.work/shots/looks/`,
-`run.sh`, the sheet `looks_sheet.png`): High takes the game's own marks from under the figures and lays a shadow along the light instead, which is weaker
-than the mark where the light falls from above (Kukai's street: little more than at the soles) and cleaner where the marks were broken (Durandal's hangar,
-four grey blots; ev3391, a black wedge on a box with Standard); in most places High and Standard differ in under 0.2 % of the picture. Ultra grounds what stands on a
+`run.sh`, the sheet `looks_sheet.png`): High takes the game's own marks from under the figures and lays a shadow along the light instead, with a soft
+patch at the feet that stands them on the floor at least as firmly as the mark did, and is cleaner where the marks were broken (Durandal's hangar,
+four grey blots); in most places High and Standard differ in under 0.2 % of the picture. Ultra grounds what stands on a
 floor (the Woglinde's drones, the square's railings) and sharpens cloth and stone a little; faces, hair, glass and lettering stay as they were (no
 occlusion on them was seen, and the pictures with writing keep their original). No fault of the shadows, the occlusion or the enlarged textures was seen
-in the stills; the blocky treetops of Shion's dream and the soft signs of the square and the Durandal are the same in Standard.
+in the stills; the blocky treetops of Shion's dream and the soft signs of the square and the Durandal are the same in Standard. In motion, at
+`frame_rate = 120`, the pictures of a walk, a turn and a slope in the square, the effects fight and ev1020's close-up were looked at one by one
+(`.work/tools/shadows2/motion.py`, `strip.py`; `.work/shots/shadows2/m_*.png`): the shadow and the patch keep to the feet between steps, and nothing
+swims, peels off or pops.
 
 **A first start** (no settings file; `xsg_gpu.cpp`, `eg::card::Look`): a card of its own with 4 GB or more gets Ultra, everything else (a graphics
 chip in the processor, a smaller card, one that cannot run the engine) Standard; the Steam Deck keeps its own preset (`deck.cpp`). Tried with an empty
