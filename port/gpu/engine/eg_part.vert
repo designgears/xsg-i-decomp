@@ -45,6 +45,7 @@ layout(location = 2) STRAIGHT out float v_fog;
 layout(location = 3) flat out int v_draw;
 layout(location = 5) out float v_out;       // above 0: a corner of the triangle is beyond what the VU lets through (its CLIP)
 layout(location = 6) out vec4 v_flat;       // the colour straight across the surface, for a triangle that is cut
+layout(location = 12) out vec2 v_mid;       // GS pixels from the middle of the picture, times w; and w (eg_part.frag)
 #ifdef SIDE
 layout(location = 7) out vec3 v_normal;
 layout(location = 8) out vec3 v_eye;
@@ -191,6 +192,7 @@ void main() {
 #ifdef VIEW
     const int W = d.side.y;
     gl_Position = pass.view * (quad[W] * pos.x + quad[W + 1] * pos.y + quad[W + 2] * pos.z + quad[W + 3]);
+    v_mid = vec2(0.0, 1.0);
 #else
     const vec2 ndc = (scr.xy - pass.target.xy) * pass.target.zw * 2.0 - 1.0;     // (the GS samples a pixel's corner)
     float depth = clamp(floor(scr.z) / 16777216.0, 0.0, 1.0);
@@ -199,6 +201,7 @@ void main() {
 #endif
     const float w = q == 0.0 || abs(clip.w) > 1e30 ? 1.0 : clip.w;
     gl_Position = vec4(ndc * w, depth * w, w);
+    v_mid = vec2((K(967).x - pass.target.x - 0.5 / pass.target.z) * w + clip.x * K(966).x, w);
 #endif
 #ifdef SIDE
     const int W = d.side.y;

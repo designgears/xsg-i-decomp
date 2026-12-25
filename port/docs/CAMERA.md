@@ -88,6 +88,10 @@ scenes multiply the painted light up to its limit at each corner, and new corner
 
 Figures that a script switches on or off just outside 4:3, in the middle of a shot: `port/runtime/aside.c`, a line each (ev2300, ev1080).
 
+The new engine drops such triangles as the VU does only inside the 4:3 picture.  Beside it a triangle with a corner outside the guard band
+or behind the camera is drawn (`eg_part.frag`, `eg_side.frag`: draws into the screen, mode bit 8192).  That closes the end of ev2160's warp
+tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.
+
 ## In-between pictures
 
 With `[display] frame_rate` above the original the renderer makes pictures of its own between two of the game's.  For

@@ -2,7 +2,7 @@
 // `d` is the draw.
 struct Draw {
     ivec4 at;
-    ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | the side left out << 8 (1 front, 2 back) | cut << 10; ATE | ATST << 1 | AFAIL << 4; AREF; how the blend takes alpha: 0 As, 2 FIX, | 4: its product alone, | 8: taken away
+    ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | the side left out << 8 (1 front, 2 back) | cut << 10 | into the screen << 13; ATE | ATST << 1 | AFAIL << 4; AREF; how the blend takes alpha: 0 As, 2 FIX, | 4: its product alone, | 8: taken away
     ivec4 wrap;         // CLAMP's modes for S and T, the texture's size as TEX0 has it
     ivec4 region;       // MINU / MSKU, MAXU / FIXU, MINV / MSKV, MAXV / FIXV
     ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last

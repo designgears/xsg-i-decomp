@@ -12,6 +12,7 @@ layout(location = 8) in vec3 v_eye;         // to the camera
 layout(location = 9) in vec3 v_is;          // the place on the screen in the GS's pixels, times z
 layout(location = 10) in vec3 v_was;        // the same in the last picture; z 0: it was not there
 layout(location = 11) in vec2 v_share;
+layout(location = 12) in vec2 v_mid;
 layout(push_constant) uniform Pass {
     vec4 target;
     vec4 size;          // xy: pixels of ours for one of the GS's
@@ -30,7 +31,7 @@ vec2 Octahedron(vec3 n) {
 
 void main() {
     const int side = d.mode.x >> 8 & 3, kind = d.side.w & 15, flags = d.side.w >> 4 & 15;
-    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));
+    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y) || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));   // (eg_part.frag)
     const vec3 flat_ = cross(dFdx(v_eye), dFdy(v_eye));
     vec4 t;
     const vec4 c = Textured(floor(v_col + 1.0 / 256.0), v_st, t);

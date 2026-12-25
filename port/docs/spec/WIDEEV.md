@@ -6,6 +6,17 @@ false finds in them). Magenta in them is what nothing was drawn on (test build `
 **Repaired since (2026-12-25, build `.work/out-side1`)**: ev2561, the council's hall (ev2010, ev2021, ev2101), ev2300, ev1080: `side_before_after.jpg`. The hall's gap was
 not a missing wall, as said below: its stars are whole, but large triangles at the side are dropped. The rest of the list is as it was.
 
+**Looked at again with `renderer.engine = new` (2026-12-25, pictures in `.work/shots/wide/`)**. The new engine keeps triangles beside 4:3 that the VU would drop
+(`CAMERA.md`), which cured ev2160. ev2390, ev2120, ev3033 and the beach are clean. The double images of section 2 are gone, and so are the fades at the start of ev1140 and ev2402.
+Still open:
+- ev2401 (the hangar's back wall ends top right), ev2090 (nothing behind the open door), ev2450 (thin strip at the far right, 21:9 only), ev3090 (stars missing on
+  part of the right), ev1430 3620 (thin strip). The Gnosis (ev2470, ev2500, ev2520) is recorded but not judged.
+- The council's hall (ev2021 3502, 3554, 5236; ev2101 11828) and ev3391 (4262-4282) show a black wedge that only the new engine draws, ev3391's well into
+  the 4:3 picture. In the hall, hiding the pillar `hashira_original09` clears it. What was ruled out: `.work/tools/wide/NOTES.md`.
+- The red alarm of ev2042 ends at 16:9 (a 21:9 matter). The ends of ev2041 and ev3140, ev2020's see-through figure and ev2131's tint were not caught.
+- The 44 late scenes: about 25 of them are short links that go on within one or two seconds. ev3000 does not start from the test jump. ev3503,
+  ev3250, ev3470 and ev3230, picked out by the gap finder, are dark scenery. On the sheets (a picture every 2 s) nothing is missing and no picture is black that should not be.
+
 ## How far it got
 
 137 of 181 scenes, a picture every second, at 21:9 (1720x720, half of 3440x1440); 16:9 is worked out from the same pictures, not played.
