@@ -1,4 +1,4 @@
-# Build the PC port's Linux AppImage and Windows zip and publish them as a release.
+# Build the PC port's Linux AppImage, Windows zip and macOS disk image and publish them as a release.
 # The build needs no game files: the game's data is filled from the player's disc
 # image at start-up (port/docs/DATA.md), so the packages hold no game data.
 #
@@ -17,6 +17,15 @@ permissions:
 env:
   SDL3_MINGW_URL: https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-mingw.tar.gz
   SDL3_MINGW_SHA256: d2d3bf3fb97a90b22e908a306d7362631ef1bab229d988fe6669595dc29cd9ed
+  # the macOS job's tools, from their releases (MACOS.md, The renderer: building)
+  MAC_CMAKE_URL: https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz
+  MAC_CMAKE_SHA256: 55d0cc30ab949dfa074a84cce5b90b45554ed035e032cd6470bc8dae09e86778
+  MAC_NINJA_URL: https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
+  MAC_NINJA_SHA256: c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b
+  MAC_SDL3_URL: https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.dmg
+  MAC_SDL3_SHA256: 36b7e4cefcf7d55d227b3df5e686f8f33ab34193173a976445d1b57c80009e44
+  MAC_VULKAN_SDK: 1.4.370.0
+  MAC_VULKAN_SHA256: 9129b49478ec1712354b67b48bc862875cde6616eb8477a994c41b3d8aac8348
 
 jobs:
   linux:
@@ -104,10 +113,88 @@ jobs:
           path: xsg-windows-symbols.zip
           if-no-files-found: error
 
+  macos-game:
+    name: macOS game, lowered on Linux
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install toolchain
+        run: |
+          printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git cmake ninja python lib32-glibc lib32-gcc-libs \
+            sdl3 shaderc vulkan-headers file curl clang lld llvm
+      - uses: actions/checkout@v4
+      - name: Mark the checkout safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: No game data in port/data
+        run: python3 port/scripts/check_no_game_data.py port/data
+      - name: Build
+        run: |
+          cmake -S port -B port/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXSG_PACKAGED=ON
+          cmake --build port/build -j"$(nproc)"
+      - name: Lower the game for arm64 macOS (X32.md, On the Mac)
+        run: |
+          python3 port/x32/build_x32.py --target arm64-apple-macos14 --packaged --out port/build/x32mac --only lower -j"$(nproc)"
+          port/packaging/mac_game_parts.sh port/build port/build/x32mac /usr/share/licenses/sdl3/LICENSE mac-game
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-game
+          path: mac-game
+          if-no-files-found: error
+
+  macos:
+    name: macOS app
+    needs: macos-game
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-game
+          path: mac-game
+      - name: Tools (CMake, Ninja, SDL3, the Vulkan SDK; pinned)
+        run: |
+          T=$PWD/.work/tools/mac
+          mkdir -p "$T/dl"
+          get() { curl -fL --retry 3 -o "$T/dl/$1" "$2" && echo "$3  $T/dl/$1" | shasum -a 256 -c -; }
+          get cmake.tar.gz "$MAC_CMAKE_URL" "$MAC_CMAKE_SHA256"
+          get ninja.zip "$MAC_NINJA_URL" "$MAC_NINJA_SHA256"
+          get sdl3.dmg "$MAC_SDL3_URL" "$MAC_SDL3_SHA256"
+          get vulkan.zip "https://sdk.lunarg.com/sdk/download/$MAC_VULKAN_SDK/mac/vulkansdk-macos-$MAC_VULKAN_SDK.zip" "$MAC_VULKAN_SHA256"
+          tar -xzf "$T/dl/cmake.tar.gz" -C "$T" && mv "$T"/cmake-*-macos-universal "$T/cmake"
+          mkdir -p "$T/bin" && unzip -q "$T/dl/ninja.zip" -d "$T/bin"
+          # (-nobrowse: no Finder window, no icon on the desktop)
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$T/sdl3-dmg" "$T/dl/sdl3.dmg"
+          cp -R "$T/sdl3-dmg/SDL3.xcframework" "$T/"
+          hdiutil detach -quiet "$T/sdl3-dmg"
+          # the SDK's installer headless, into a folder: the loader, MoltenVK and KosmicKrisp, glslc
+          unzip -q "$T/dl/vulkan.zip" -d "$T/dl"
+          "$T/dl/vulkansdk-macOS-$MAC_VULKAN_SDK.app/Contents/MacOS/vulkansdk-macOS-$MAC_VULKAN_SDK" --root "$T/VulkanSDK" \
+            --accept-licenses --default-answer --confirm-command install com.lunarg.vulkan.core com.lunarg.vulkan.moltenvk copy_only=1
+          rm -rf "$T/dl"
+          echo "TOOLS=$T" >> "$GITHUB_ENV"
+          printf '%s\n' "$T/cmake/CMake.app/Contents/bin" "$T/bin" "$T/VulkanSDK/macOS/bin" >> "$GITHUB_PATH"
+      - name: Build the renderer
+        run: |
+          cmake -S port/gpu -B port/build-mac -G Ninja -DCMAKE_BUILD_TYPE=Release -DXSG_PACKAGED=ON \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 -DXSG_SDL3_DIR="$TOOLS/SDL3.xcframework/macos-arm64_x86_64" \
+            -DXSG_VULKAN_SDK="$TOOLS/VulkanSDK/macOS"
+          cmake --build port/build-mac
+      - name: Link the game, make the app and its disk image
+        run: |
+          port/x32/link_mac.sh mac-game
+          port/packaging/make_mac_app.sh mac-game/xsg port/build-mac mac-game/licenses "$PWD/Xenosaga Episode I.app"
+          mv "Xenosaga Episode I.dmg" Xenosaga_Episode_I-macos.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: Xenosaga_Episode_I-macos.dmg
+          if-no-files-found: error
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,10 +221,15 @@ jobs:
             to `~/.config/xsg/settings.ini`.
           - **Windows:** `Xenosaga_Episode_I-windows.zip`. Unzip it and run `xsg.exe`; its README.txt has
             the controls and where saves and settings are.
+          - **macOS** (Apple silicon, macOS 14.4 or later): `Xenosaga_Episode_I-macos.dmg`. Open it and drag
+            the app to Applications. It is not signed by an Apple developer, so the first start is refused:
+            open System Settings > Privacy & Security, click Open Anyway and confirm. Put the disc image in
+            Applications beside the app, or choose it on the setup screen. Saves and settings go to
+            `~/Library/Application Support/xsg`.
 
-          Both need a graphics card with Vulkan 1.1 and current drivers. A gamepad works as soon as it is
+          Linux and Windows need a graphics card with Vulkan 1.1 and current drivers; the Mac app brings its own. A gamepad works as soon as it is
           connected; Settings > Controls shows and changes every key.
           EOF
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md \
             dist/Xenosaga_Episode_I-x86_64.AppImage dist/Xenosaga_Episode_I-windows.zip \
-            dist/xsg-windows-symbols.zip
+            dist/xsg-windows-symbols.zip dist/Xenosaga_Episode_I-macos.dmg

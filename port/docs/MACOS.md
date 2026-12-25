@@ -63,15 +63,49 @@ Neither driver has the extended dynamic state 3 blend and write-mask features; `
 as on other cards without them. MoltenVK has no geometry shaders or logic op either (the renderer uses neither), and
 reports no time domain for calibrated timestamps (an `[ERROR]` line in the log, harmless).
 
+## Speed as a player has it (2026-12-25)
+
+The packaged app on the Mac mini (M1, KosmicKrisp), headless, one game at a time, `[display] frame_rate = original`,
+each preset as Settings > Graphics sets it with `resolution = auto`; the card's own time a picture after the room's
+start (typical, then the longest), and the size automatic resolution settled at (`.work/tools/mac-game/maccosts.sh`,
+the logs and pictures in `.work/shots/mac-game/cost`):
+
+| | Standard 1080p | 1440p | High 1080p | 1440p | Ultra 1080p | 1440p |
+|---|---|---|---|---|---|---|
+| test room `field` | 7.2 ms, 26 (67 %) | 8.4, 45 (50 %) | 9.0, 28 (50 %) | 10.7, 46 (50 %) | 11.9, 38 (50 %) | 14.0, 68 (50 %) |
+| the church, cf2450 | 7.8, 28 (67 %) | 8.3, 45 (50 %) | 7.9, 28 (50 %) | 10.7, 46 (50 %) | 10.4, 39 (50 %) | 13.7, 67 (50 %) |
+| the effects fight, `battle_fx` | 4.6, 28 (100 %, 50 % from its opening effect on) | 7.5, 45 (50 %) | 8.2, 28 (50 %) | 10.1, 46 (50 %) | 10.7, 39 (50 %) | 13.7, 67 (50 %) |
+
+The longest pictures are the first ones after the room's start, still at 100 % (what is used for the first time, and
+the fight's opening effect); after them a picture's time varies little (the field at Ultra 1440p: 14.2 to 14.6 ms). Automatic resolution aims at half a 60 Hz vblank (8 ms), so on the M1 it
+goes down to 67 or 50 % at 1080p and to its floor of 50 % at 1440p with every preset; at the game's 30 pictures a
+second even Ultra at 1440p (14 ms) leaves time, but it draws a quarter of the pixels. At 100 % the field takes 8.4 ms at
+1080p (4.3 to 12.5 by stretch), about 6 ms for each million of the scene's pixels and 0.7 for each million of the
+window's: the M1 behaves like a chip that waits on memory, as AMD's Raphael graphics do (ENGINE.md, "Presets").
+Shadows (High) add 2 to 4 ms; Ultra 3 to 5 more.
+
+A first start: KosmicKrisp shows the M1 as a graphics chip in the processor (seen: automatic resolution begins at
+100 %, `resolution: 1.00 of the window (the window, and the card's memory)`, which only such a chip does), so
+`eg::card::Look` gives Standard (read in the code; a first start itself was not run, as without a settings file it
+opens a window).
+That is right for Apple's chips up to the M1's class, by the table: High and Ultra keep only half the pixels at
+1080p. A larger chip (Pro, Max) would afford more; it reports the same type, and none was tried.
+
+Where the time goes, so far: the parts' fragment shader (`eg_part.frag`) may discard (alpha test, a triangle the VU
+would drop, a side not drawn) in every draw, which keeps Apple's GPUs from leaving hidden surfaces unshaded. Without
+that `discard` (an experiment, the pictures wrong) the field at 100 % took 6.9 ms instead of 8.4. A variant without it
+for the draws that cannot need it would win that much; which draws those are is the engine's to tell (TODO.md).
+
 ## The renderer: building
 
 On the Mac, without Homebrew, sudo or anything installed in the system:
 
 ```sh
 # tools: CMake (cmake-4.5.2-macos-universal.tar.gz) and Ninja (ninja-mac.zip) from their releases;
-# SDL3.xcframework from the official SDL3-3.4.20.dmg; the Vulkan SDK installed headless into a folder:
-#   InstallVulkan.app/Contents/MacOS/InstallVulkan --root DIR --accept-licenses --default-answer \
-#       --confirm-command install com.lunarg.vulkan.core com.lunarg.vulkan.moltenvk copy_only=1
+# SDL3.xcframework from the official SDL3-3.4.20.dmg; the Vulkan SDK 1.4.370.0 installed headless into a folder
+# (the release workflow's job macos has these steps with the downloads' SHA-256 sums):
+#   vulkansdk-macOS-1.4.370.0.app/Contents/MacOS/vulkansdk-macOS-1.4.370.0 --root DIR --accept-licenses \
+#       --default-answer --confirm-command install com.lunarg.vulkan.core com.lunarg.vulkan.moltenvk copy_only=1
 cmake -S port/gpu -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.4 \
       -DXSG_SDL3_DIR=.../SDL3.xcframework/macos-arm64_x86_64 -DXSG_VULKAN_SDK=.../VulkanSDK/macOS
 cmake --build build
@@ -89,6 +123,10 @@ Differences from Linux in the code, all under `__APPLE__` or for 64-bit ARM:
   undefined, and clang on arm64 made it a mask that drew nothing (the engine's picture was black).
 - `mac.cpp`: the end with the game (kqueue `NOTE_EXIT` instead of `PR_SET_PDEATHSIG`), the bundled Vulkan.
 - `frame_rate.cpp` and Granite's `timer.cpp` (patched in `CMakeLists.txt`): no `clock_nanosleep` on macOS.
+- What a Mac user expects (PACKAGING.md, "Mac app", step 5, for what is still to be seen): `xsg_gpu.cpp` names the
+  app for the menu bar (`SDL_SetAppMetadata`) and keeps `display.fullscreen` with the system's full screen (the
+  green button, Control-Command-F); `menu.cpp` opens the System screen on Cmd-comma; `xsg_input.cpp`, the prompts
+  (`pcui/ui.cpp`) and photo mode's legend name the keys as a Mac's are labelled (Return, Option, Control, Command); `page_system.cpp` says which keys switch full screen.
 
 ## Between the two processes
 

@@ -267,12 +267,24 @@ Apple silicon only (arm64; no universal build). Made in three steps, the first t
 
 1. `build_x32.py --target arm64-apple-macos14 --packaged --out port/build/x32mac-pkg --only lower` from the normal
    build (`--packaged`: the two folders an `XSG_PACKAGED` build leaves out, the game folder and the shots folder,
-   are left out of the game's IR too), and `gen.s` assembled with `clang --target=arm64-apple-macos14`
-   ([X32.md](X32.md#on-the-mac)); on the Mac, `port/x32/host` compiled with Apple's clang and linked with them.
-2. `port/packaging/licenses.sh OUT port/build SDL3/LICENSE.txt mac`: the licence texts (it needs Linux's SPDX
-   texts and the fetched libraries' trees), copied to the Mac.
-3. On the Mac: `xsg-gpu` built with `-DXSG_PACKAGED=ON` ([MACOS.md](MACOS.md)), then
-   `port/packaging/make_mac_app.sh GAME GPU_BUILD LICENSES [OUT]`.
+   are left out of the game's IR too) ([X32.md](X32.md#on-the-mac)).
+2. `port/packaging/mac_game_parts.sh port/build port/build/x32mac-pkg SDL3_LICENSE OUT`: the game's objects, `gen.s`
+   assembled with `clang --target=arm64-apple-macos14`, the alias list, and the licence texts (`licenses.sh … mac`,
+   which needs Linux's SPDX texts and the fetched libraries' trees), all in OUT, to be copied to the Mac.
+3. On the Mac: `port/x32/link_mac.sh OUT` compiles `port/x32/host` with Apple's clang and links the game
+   (`OUT/xsg`); `xsg-gpu` built with `-DXSG_PACKAGED=ON` ([MACOS.md](MACOS.md)); then
+   `port/packaging/make_mac_app.sh OUT/xsg GPU_BUILD OUT/licenses [APP]`.
+
+The release workflow does the same: job `macos-game` (the Linux container, steps 1 and 2, SDL3's licence from Arch's
+`sdl3` package, byte for byte the one in SDL3-3.4.20.dmg) hands its folder to job `macos` (`macos-15`, Apple silicon),
+which fetches CMake 4.5.2, Ninja 1.13.2, SDL3 3.4.20 and the Vulkan SDK 1.4.370.0 by their pinned SHA-256 sums (the
+SDK installed headless into the job's folder), and makes `Xenosaga_Episode_I-macos.dmg` for the release. Tried
+(2026-12-25) by running the `macos` job's own steps, as Actions runs them (`.work/tools/mac-game/ci/runjob.py`: the
+workflow's and job's environment, `GITHUB_ENV` and `GITHUB_PATH`, `bash -eo pipefail`), on the Mac mini in an empty
+folder holding a clean checkout (`git ls-files`, nothing of `.work`) and the `macos-game` folder made here: tools
+55 s, the renderer 192 s (its libraries fetched by CMake), the app and disk image 6 s; the app in that disk image
+passes `codesign --verify --deep --strict` and its first start as a new owner (below) reaches the title. Not run:
+Actions itself, and `macos-game` in a fresh container (its steps are the `linux` job's and the two commands above).
 
 It makes `Xenosaga Episode I.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I.dmg` (the app and a
 link to Applications, made with `hdiutil` without mounting anything). The same rules apply: your copy only, no
@@ -347,4 +359,22 @@ Xenosaga Episode I.app/Contents/
 4. Quit (Cmd-Q, or close the window): both processes end (Activity Monitor shows no `xsg` or `xsg-gpu`). The next
    start goes past the setup screen straight to the logos. `~/Library/Application Support/xsg` holds `settings.ini`
    and `saves`.
+5. Once, what a Mac user expects (2026-12-25; read in the code and SDL's, not seen, as each needs a window):
+   * The menu bar reads Xenosaga Episode I (About, Hide, Quit): `xsg-gpu` names itself with `SDL_SetAppMetadata`, as
+     it has no Info.plist of its own. Cmd-Q quits at once, as closing the window does; only Quit to desktop in the
+     game's menu asks first.
+   * Cmd-comma opens the System screen (the settings), as Esc and F1 do.
+   * Full screen by the green button, Control-Command-F (SDL's Window menu) and Option-Return; Settings > Display >
+     Display mode follows each (`SDL_EVENT_WINDOW_ENTER_FULLSCREEN`), and the next start keeps it. F11 reaches the
+     game only where macOS does not keep it for showing the desktop (fn-F11 on most Mac keyboards); the Display rows
+     say so.
+   * Retina: the window asks for the screen's pixels (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, `NSHighResolutionCapable`), so
+     text and menus should be as sharp as the system's, and Settings > Graphics > Resolution 100 % the screen's pixels.
+   * A pad paired in System Settings > Bluetooth (Xbox, DualSense, Switch Pro) is found by SDL with no setup, and the
+     prompts change to its buttons.
+   * The key hints say Return, Option, Control and Command (`KeyLabel`, the prompts, photo mode), and the Shortcuts list
+     names Cmd-comma and fn for the F keys (seen headless: the Display rows and the prompts).
+   * Believed, to look at: the Dock may show a second, plain icon for `xsg-gpu` beside the app's, since the window
+     belongs to that helper and not to `MacOS/xsg`; with natural scrolling the wheel zooms the other way in photo mode
+     and the third-person camera (`wheel.direction` is not read).
 

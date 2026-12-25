@@ -65,7 +65,11 @@ Left over:
 
 ## macOS (MACOS.md)
 
-- The renderer on the Mac in a real window: full screen, Retina, a ProMotion display, the pointer in the menus, input through SDL, sound.
+- The renderer on the Mac in a real window, once (PACKAGING.md, "Mac app", step 5): the menu bar's name, Cmd-Q, Cmd-comma, full screen by
+  the green button, Control-Command-F, Option-Return and F11, Retina sharpness, a Bluetooth pad, the key hints, how many Dock icons, the
+  wheel's direction with natural scrolling; a ProMotion display, the pointer in the menus, sound.
+- The release workflow's macOS jobs (`macos-game`, `macos`): the Mac job's steps ran on the Mac mini in an empty folder, not on Actions;
+  `macos-game` not in a fresh container.
 - The game on the Mac (X32.md, "On the Mac"): seen in the field, played as the packaged app from New Game to cf0240 with
   five fights won, pause, quicksave, quit and Continue, a later room with the third-person camera and pictures between
   the game's steps, the opening film, saves both ways with Linux, the speed, the menus, the sound's level, VU1 in a
@@ -75,6 +79,10 @@ Left over:
   title; not yet opened from the Finder in a window, so Gatekeeper's dialogs are written from Apple's documented
   behaviour, not seen.
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
+- Speed on Apple's GPUs (MACOS.md, "Speed as a player has it"): `eg_part.frag` may discard in every draw, which costs the M1 about
+  18 % of a picture (8.4 ms against 6.9 in test room `field` at 1080p); a variant without the discard for the draws that cannot
+  need it (no alpha test, no side left out, no triangle the VU would drop, nothing for beside 4:3 alone). A Pro or Max chip, which
+  would afford High, gets Standard at a first start as the M1 does: not tried.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
 ## Windows (WINDOWS.md)
