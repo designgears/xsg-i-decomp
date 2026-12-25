@@ -96,12 +96,18 @@ float PromptLabel(int glyph, float x, float mid, const char* label, int mask, bo
 int MemberNamed(const char* name);
 /* Somebody talks, and there is nothing to choose: the wheel opens the log. */
 bool HudTalking();
+/* A minigame's own screen is up (the card game, the casino, poker): it covers the field, whose minimap and goal go at once,
+   not fading over it. */
+bool HudMinigame();
 
 /* ------------------------------------------------------------- the field's map (minimap.cpp) */
 void MinimapInit(void* shm_base);
 bool MinimapPoll(uint32_t vsync);   // in HudPoll: true while the minimap has something to draw
 void MinimapDraw();                 // in HudDraw
 bool MinimapShown(pcui::R* r);      // it is on the screen, there (the radar's warning goes above it)
+/* The minimap stands in for the radar in this room, shown or fading: when the game stops sending her place (a scene begins)
+   the radar's disc must not come up where the minimap just went. */
+bool MinimapHolds();
 /* The large map: over everything, with the menus' input, while the game stands still (XSG_GPU_HOLD_MAP).  It can open
    while the player walks in the field (M, the map button, a click on the minimap). */
 bool MapReady();

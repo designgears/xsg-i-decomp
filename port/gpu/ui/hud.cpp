@@ -308,6 +308,8 @@ bool HudTalking() {
     return false;
 }
 
+bool HudMinigame() { return hud.xeno || hud.casino || hud.poker; }
+
 /* ------------------------------------------------------------- the field's radar */
 void RadarDraw() {
     const HudRadar& m = *hud.radar;
@@ -338,7 +340,7 @@ void RadarDraw() {
         ui.a = keep * clear.show;
         Text(kLabel, r.x + 50, r.cy(), c::kText, text);
     }
-    if (m.alpha <= 0 || minimap) {
+    if (m.alpha <= 0 || minimap || MinimapHolds()) {
         ui.a = keep;
         return;
     }

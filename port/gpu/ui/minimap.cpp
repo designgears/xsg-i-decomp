@@ -433,9 +433,11 @@ bool MinimapShown(R* r) {
     return true;
 }
 
+bool MinimapHolds() { return xsgcfg::GetBool("display.minimap") && !g_plan.tri.empty() && g_plan.room == g_now.room; }
+
 void MinimapDraw() {
-    const bool want = g_fresh && xsgcfg::GetBool("display.minimap");
-    g_vis = !ui.motion ? float(want) : std::clamp(g_vis + (want ? ui.dt / 0.2f : -ui.dt / 0.15f), 0.0f, 1.0f);
+    const bool want = g_fresh && xsgcfg::GetBool("display.minimap") && !HudMinigame();
+    g_vis = !ui.motion || HudMinigame() ? float(want) : std::clamp(g_vis + (want ? ui.dt / 0.2f : -ui.dt / 0.15f), 0.0f, 1.0f);
     if (g_now.room != g_turned_room) g_yaw = Want(), g_turned_room = g_now.room;      // a new room: no turning in from the last one
     g_yaw += Wrap(Want() - g_yaw) * Follow(5);
     if (g_vis <= 0 || g_plan.tri.empty()) return;
