@@ -369,7 +369,8 @@ int Cards(R r, const Ware& w, Card* out) {
         else if (k.pv && !fits) is = NoFit(w, k.who);
         else if (k.pv) {
             const char* old = InSlot(k.who, cat, k.pv->val[PM_SHOP_PV_SLOT]);
-            is = *old ? std::string(k.has ? "Owned, replaces " : "Replaces ") + old : k.has ? "Owned, empty slot" : "Empty slot";
+            // has: an A.G.W.S. that already wears one and is offered another for a second slot ("Owned" read as the unit)
+            is = *old ? std::string(k.has ? "Has one, replaces " : "Replaces ") + old : k.has ? "Has one, empty slot" : "Empty slot";
         }
         const bool plain = worn || !fits;
         auto status = [&](float sx, float y, float room_) {
