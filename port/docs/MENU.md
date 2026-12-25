@@ -447,6 +447,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gpu_prof` | (empty) | text | restart | `XSG_GPU_PROF` | xsg-gpu profiler. |
 | `[debug] gpu_lost` | (empty) | text | live | – | Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again (STAGE9_GPU.md). |
 | `[debug] gpu_crash` | 0 | 0..100000 | live | – | Vblanks: each xsg-gpu that draws with the new engine crashes this many after it began (0: never), to try what the game does then (STAGE9_GPU.md). |
+| `[debug] game_crash` | 0 | 0..10000000 | live | – | A vblank: the game faults in its loop there (0: never), to try the crash report and the crash screen ([When the game stops](#when-the-game-stops)). |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
 | `[debug] vu0_ref` | (empty) | text | restart | `XSG_VU0_REF` | 0: run the VU0 sin/cos program on the VU interpreter instead of its C version. |
 | `[debug] vu0_ref_check` | (empty) | text | restart | `XSG_VU0_REF_CHECK` | 1: run the VU0 C program and the interpreter, log differences. |
@@ -860,6 +861,53 @@ With the modern interface the defeat screen comes up where the fight ended (`pcm
 the state just before it, "Change equipment first" opens the main menu in that state and starts the fight when it closes.
 The state is kept in memory only. Every defeat in the game follows a fight; the two that the story lets the party lose
 (`cf9006`, `cf9012`) go on without this screen, as on the PS2.
+
+## When the game stops
+
+A fault in the game (SIGSEGV, SIGBUS, SIGILL, SIGFPE; on Windows the exception that stands for one) no longer
+makes the window vanish. The game's fault handler (`host_main.c on_fault`, `win32/platform_win32.c` for the 32-bit
+Windows build) writes a report (`runtime/crash.c`), then asks xsg-gpu for the crash screen, then ends with 128 + the
+signal.
+
+**The report** is `crash-YYYYMMDD-HHMMSS.txt` (UTC) in a `crashes` folder:
+
+| Build | Folder |
+|---|---|
+| Linux, both games | `$XDG_DATA_HOME/xsg/crashes`, else `~/.local/share/xsg/crashes` |
+| Windows, `xsg.exe` (64-bit) | `%APPDATA%\xsg\crashes` (the host's `XSG_WIN_DATA`, as the mods) |
+| Windows, `xsg32.exe` | `crashes` beside `settings.ini` and `xsg.log` |
+
+Its head goes to the log as well, as `[fatal]` lines; the first is the line it always was (tools look for it):
+
+* the signal, the address, the vblank and the overlay, then the time and the seconds since the start;
+* the build id and which game it is (`64-bit, Linux|Windows`, `32-bit, Linux|Windows`);
+* the scene, the map, the story's point and its goal (the Log's title), and the last eight scenes and maps;
+* the newest save as the save list last saw it (quicksave, autosave or a slot, how long before, the place), or "no
+  save yet";
+* the report's own path;
+* what the host saw. The 64-bit game: the faulting instruction, the registers that matter and the native stack. On
+  Linux the game's functions come with their names (`F.<unit>.<name>+0x..`: the game exports its symbols); on
+  Windows as `xsg.exe+0x..`, for `llvm-symbolizer --obj=xsg.exe --relative-address 0x..` ([X32.md](X32.md), Crash
+  addresses). The 32-bit game: `eip`, `esp`, `[esp]`, a scan of the stack for code addresses and the backtrace, as
+  addresses for `addr2line -f -e xsg`;
+* the log's last 16 KB.
+
+The build id finds the build the addresses belong to: on Linux the ELF one (`readelf -n`), on Windows the CodeView
+GUID and age as `llvm-readobj --coff-debug-directory xsg.exe` shows them (the 32-bit Windows build has none).
+
+**The screen** (`gpu/pcui/page_crash.cpp`, the setup screen's look): the game fills `GpuCrash`
+(`runtime/crash_shared.h`, 2 KB below the renderer's header in the shared memory), marks it stopped and wakes
+xsg-gpu, then waits until xsg-gpu ends (or 5 s pass without the screen coming up). xsg-gpu stops drawing the game and
+shows "The game stopped": whether the newest save is safe and which it is ("Start the game again and choose
+Continue"), or that there is no save yet; where the report is, with "Open the report's folder"; signal, vblank, map,
+scene and build in small print; Close (the default). Close, Escape or the window's close button end xsg-gpu as Quit
+does (settings and pipeline cache saved), and with it the game. Headless it stands 90 frames, then ends.
+
+Not shown: a fault before xsg-gpu runs, or after it has gone (then only the report and the log), and a crash of
+xsg-gpu itself, which the game answers by starting a new one ([STAGE9_GPU.md](STAGE9_GPU.md)).
+
+**Trying it:** `[debug] game_crash = V` faults the game in its loop at vblank V (`[fatal] debug.game_crash` in the log
+just before), e.g. 1900 in the test room `field`, after its autosave.
 
 ## Performance overlay (F10)
 

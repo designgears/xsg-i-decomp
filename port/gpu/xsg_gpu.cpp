@@ -43,6 +43,7 @@
 #include "still_sides.h"
 #include "audio.h"
 #include "pcui/art.h"
+#include "pcui/crash.h"
 #include "pcui/pcui.h"
 #include "menu/cfg.h"
 #include "menu/menu.h"
@@ -1929,6 +1930,51 @@ struct Renderer {
 #endif
     }
 
+    /* The game stopped with a fault (port/runtime/crash.c) and waits for this process to end: the crash screen in place of
+       its picture until the player closes it, then the end.  Headless nobody reads it: 90 frames of it, for a test's
+       picture (menu_test_set counts on from the game's vblank of the fault), and the end. */
+    bool Stopped() const {
+        const auto* c = reinterpret_cast<const GpuCrash*>(reinterpret_cast<const uint8_t*>(shm) + XSG_GPU_CRASH_OFF);
+        return __atomic_load_n(&c->state, __ATOMIC_ACQUIRE) == GPU_CRASH_STOPPED;
+    }
+    [[noreturn]] void Crash() {
+        auto* blk = reinterpret_cast<GpuCrash*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_CRASH_OFF);
+        GpuCrash c;
+        std::memcpy(&c, const_cast<const GpuCrash*>(blk), sizeof c);
+        __atomic_store_n(&blk->state, uint32_t(GPU_CRASH_SHOWN), __ATOMIC_SEQ_CST);
+        Log("the game stopped (signal %d at vblank %u): the crash screen; report %s", c.sig, c.vblank,
+            c.report[0] ? c.report : "none");
+#ifdef XSG_GPU_SDL
+        Park();
+        SetShape();
+        pcui::CrashOpen(c);
+        for (uint32_t n = 1; !pcui::CrashClosed() && (windowed || n <= 90); ++n) {
+            const auto t = std::chrono::steady_clock::now();
+            const uint32_t at = c.vblank + n;
+            xsginput::BeginFrame(at);
+            if (windowed) platform->poll_input();
+            else if (SDL_WasInit(SDL_INIT_EVENTS)) {
+                SDL_Event e;
+                while (SDL_PollEvent(&e)) xsgmenu::Event(e);
+            }
+            if (windowed && !platform->is_alive) break;
+            xsgmenu::Stats st;
+            st.windowed = windowed;
+            st.target_w = windowed ? platform->w : ui_w;
+            st.target_h = windowed ? platform->h : ui_h;
+            st.vsyncs = at;
+            st.present = PresentName();
+            xsgmenu::Frame(at, st);
+            Present(ScanoutResult{}, true);
+            if (!windowed) dev->next_frame_context();
+            if (!shot_path.empty()) WritePngOf(ScanoutResult{}, shot_path, st.target_w, st.target_h, true), shot_path.clear();
+            std::this_thread::sleep_until(t + std::chrono::microseconds(16667));
+        }
+        Log("crash screen: %s", pcui::CrashClosed() ? "closed" : windowed ? "window closed" : "headless, shown");
+#endif
+        SaveAndEnd("the game stopped");
+    }
+
     void Reply(uint32_t seq) {
         __atomic_store_n(&shm->reply_seq, seq, __ATOMIC_RELEASE);
         Futex(&shm->reply_seq, FUTEX_WAKE, INT32_MAX, nullptr);
@@ -2144,6 +2190,7 @@ int main(int argc, char** argv) {
                 if (r.out.on) ts.tv_nsec = long(std::clamp<int64_t>(r.ui_next - xsgrate::Ns(), 0, 100 * 1000 * 1000));
                 Futex(&shm->wpos, FUTEX_WAIT, wpos, &ts);
                 __atomic_store_n(&shm->wpos_waiting, 0u, __ATOMIC_SEQ_CST);
+                if (r.Stopped()) r.Crash();
                 if (getppid() != g_parent) r.SaveAndEnd("game went away");
                 if (r.out.on && xsgrate::Ns() >= r.ui_next) r.UiTick();
                 else if (!r.out.on) r.Idle();
@@ -2179,7 +2226,10 @@ int main(int argc, char** argv) {
             r.Priv(h.a, v);
             break;
         }
-        case GPU_MSG_VSYNC: r.Vsync(h.a, h.b), xsglost::Check(h.a); break;
+        case GPU_MSG_VSYNC:
+            if (r.Stopped()) r.Crash();   // (a fault on another thread than the one sending these)
+            r.Vsync(h.a, h.b), xsglost::Check(h.a);
+            break;
         case GPU_MSG_KICKS: eg::Kicks(h.a); break;
         case GPU_MSG_EG: eg::Message(h.a, h.b, payload, h.len); break;
         case GPU_MSG_UI_IMAGE: xsgui::ArtImageSet(h.a, h.b & 0xffff, h.b >> 16, payload, h.len); break;

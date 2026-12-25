@@ -24,6 +24,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "crash.h"
 #include "xsg_rt.h"
 #include "spawn.h"
 #include "sys/wait.h"
@@ -239,29 +240,39 @@ static LONG CALLBACK on_exception(EXCEPTION_POINTERS *ep)
                              : (unsigned long)(uintptr_t)ep->ExceptionRecord->ExceptionAddress;
     xsg_logf("[fatal] exception 0x%08lx at address 0x%08lx (frame %u, overlay %d)\n", (unsigned long)code, addr,
              xsg_frame, xsg_active_overlay);
-    fflush(NULL);
-    int fd = _fileno(xsg_log_fp);
-    /* addresses are in xsg.dll: addr2line -f -e xsg.dll ADDR */
-    fd_hex(fd, "[fatal] eip ", c->Eip);
-    fd_hex(fd, "[fatal] esp ", c->Esp);
-    if (code != EXCEPTION_STACK_OVERFLOW && c->Esp) {
-        MEMORY_BASIC_INFORMATION mbi;
-        if (VirtualQuery((void *)(uintptr_t)c->Esp, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT) {
-            const unsigned long *w = (const unsigned long *)(uintptr_t)c->Esp;
-            const uintptr_t end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
-            fd_hex(fd, "[fatal] [esp] (return address if eip is a bad call target) ", w[0]);
-            static const char sh[] = "[fatal] stack scan, .text words (addr2line -f -e xsg.dll ADDR):\n";
-            _write(fd, sh, sizeof sh - 1);
-            for (int i = 0, k = 0; i < 512 && k < 40 && (uintptr_t)(w + i + 1) <= end; i++) {
-                unsigned long v = w[i];
-                if (v >= (unsigned long)(uintptr_t)__executable_start && v < (unsigned long)(uintptr_t)etext) {
-                    fd_hex(fd, "  ", v);
-                    k++;
+    /* the report (crash.c): its head, these lines into the log and the report, then the player's crash screen */
+    int fds[2];
+    const int sig = code == EXCEPTION_ILLEGAL_INSTRUCTION || code == EXCEPTION_PRIV_INSTRUCTION ? 4
+                    : code == EXCEPTION_INT_DIVIDE_BY_ZERO || code == EXCEPTION_INT_OVERFLOW ? 8
+                    : code == EXCEPTION_DATATYPE_MISALIGNMENT ? 7 : 11;
+    xsg_crash_begin(sig, addr, fds);
+    for (int f = 0; f < 2; f++) {
+        const int fd = fds[f];
+        if (fd < 0)
+            continue;
+        /* addresses are in xsg.dll: addr2line -f -e xsg.dll ADDR */
+        fd_hex(fd, "[fatal] eip ", c->Eip);
+        fd_hex(fd, "[fatal] esp ", c->Esp);
+        if (code != EXCEPTION_STACK_OVERFLOW && c->Esp) {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (VirtualQuery((void *)(uintptr_t)c->Esp, &mbi, sizeof mbi) && mbi.State == MEM_COMMIT) {
+                const unsigned long *w = (const unsigned long *)(uintptr_t)c->Esp;
+                const uintptr_t end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+                fd_hex(fd, "[fatal] [esp] (return address if eip is a bad call target) ", w[0]);
+                static const char sh[] = "[fatal] stack scan, .text words (addr2line -f -e xsg.dll ADDR):\n";
+                _write(fd, sh, sizeof sh - 1);
+                for (int i = 0, k = 0; i < 512 && k < 40 && (uintptr_t)(w + i + 1) <= end; i++) {
+                    unsigned long v = w[i];
+                    if (v >= (unsigned long)(uintptr_t)__executable_start && v < (unsigned long)(uintptr_t)etext) {
+                        fd_hex(fd, "  ", v);
+                        k++;
+                    }
                 }
             }
         }
     }
-    _commit(fd);
+    _commit(fds[0]);
+    xsg_crash_end(sig, fds);
     TerminateProcess(GetCurrentProcess(), 128 + 11);
     return EXCEPTION_CONTINUE_SEARCH;
 }

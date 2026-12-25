@@ -20,6 +20,8 @@ extern "C" {
 /* The scene number (as GameLoopState's room, e.g. 320 for cf0320) the current goal of the story leads to; -1: none known, or
    no game is running.  For the map. */
 int pmLogGoalScene(void);
+/* For the crash report (crash.c): *point the story's point (-1 no game), and the title of its goal ("" none) */
+const char *pmLogGoalTitle(int *point);
 
 #ifdef __cplusplus
 }

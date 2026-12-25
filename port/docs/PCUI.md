@@ -69,6 +69,9 @@ them.
 A new page of the game's: a header and a source `pm_x`, a line in `PM_PAGES` (pm_shared.h), a page number in `pm.h`; then
 `page_x.cpp`, declared in `app.h` and listed in `kPageDef` (pcui.cpp).
 
+Two screens are xsg-gpu's own, drawn without the game (`DrawSetup`): the first start's setup (`page_setup.cpp`, SETUP.md)
+and, once the game has stopped on a fault, the crash screen (`page_crash.cpp`, MENU.md, When the game stops).
+
 ## The portraits
 
 The menu's texture page (`endou\menu01.xtx`) is sent to `xsg-gpu` once per run. A worker thread enlarges the 17 pictures with a

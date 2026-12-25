@@ -11,6 +11,7 @@
 #include "gpu_client.h"
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
+#include "crash_shared.h"
 #include "xsg_taps.h"
 
 #include <emmintrin.h>
@@ -933,6 +934,26 @@ extern "C" void xsg_gpu_ui_press(const char* what) {
 
 /* The shared block (mouse.cpp reads GpuMouse from it); null without xsg-gpu. */
 extern "C" void* xsg_gpu_shm_base(void) { return xsggpu::shm; }
+
+/* From the fault handler (crash.c), the crash block filled: xsg-gpu is woken from its wait for the next message and shows
+   the player that the game stopped; this returns once it has ended (the player closed it), or when it does not take it up
+   within 5 s (it hangs too, or it is busy beyond that).  System calls only: the faulting thread may hold any lock. */
+extern "C" void xsg_gpu_crash_wait(void) {
+    using namespace xsggpu;
+    if (!shm) return;
+    GpuCrash* c = reinterpret_cast<GpuCrash*>(reinterpret_cast<u8*>(shm) + XSG_GPU_CRASH_OFF);
+    __atomic_store_n(&c->state, u32(GPU_CRASH_STOPPED), __ATOMIC_SEQ_CST);
+    Futex(&shm->wpos, FUTEX_WAKE, INT32_MAX, nullptr);
+    for (int i = 0;; ++i) {
+#ifdef _WIN32
+        if (!child_h || WaitForSingleObject(child_h, 50) != WAIT_TIMEOUT) return;
+#else
+        if (child <= 0 || waitpid(child, nullptr, WNOHANG) != 0) return;
+        usleep(50 * 1000);
+#endif
+        if (i >= 100 && __atomic_load_n(&c->state, __ATOMIC_SEQ_CST) == GPU_CRASH_STOPPED) return;
+    }
+}
 
 /* The game stands still (pcmenu/pm_system.c): what xsg-gpu wants held, and a vsync without a new picture. */
 static GpuSettings* SettingsBlock() {

@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crash.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
 
@@ -192,12 +193,14 @@ void xsg_room_tick(int kind, unsigned event_id)
     static int called;
 
     const char *map = MapGetName(-1);
+    xsg_crash_planted();
     if (event_id != last_event || map != last_map) {
         char nm[16];
         scene_name(nm, sizeof nm, event_id);
         xsg_logf("[room] vblank %u scene %s map %s\n", xsg_frame, nm, map ? map : "-");
         snprintf(xsg_room_scene, sizeof xsg_room_scene, "%s", nm);
         xsg_room_map = map;
+        xsg_crash_room(xsg_frame, nm, map);
         if (target >= 0 && event_id == (unsigned)target && !xsg_room_frame)
             xsg_room_frame = xsg_frame ? xsg_frame : 1;
         last_event = event_id;

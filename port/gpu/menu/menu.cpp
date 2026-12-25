@@ -13,6 +13,7 @@
 #include "../xsg_input.h"
 
 #include "imgui.h"
+#include "../pcui/crash.h"
 #include "../pcui/file_dialog.h"
 #include "../pcui/overlay.h"
 #include "../pcui/pcui.h"
@@ -287,6 +288,7 @@ void TestRun(uint32_t vsync, const Stats& s) {
             else if (k == "KEY" || k == "KEYUP") xsginput::TestKey(v.c_str(), k == "KEY");
             else if (k == "SETUP_DROP") { if (pcui::SetupUp()) pcui::SetupTake(v); }
             else if (k == "SETUP") { if (pcui::SetupUp()) pcui::SetupPress(v.c_str()); }   // continue | quit | choose
+            else if (k == "CRASH") { if (pcui::CrashUp()) pcui::CrashPress(v.c_str()); }   // folder | close
             else if (k == "MOVE" || k == "CLICK" || k == "WHEEL" || k == "PRESS" || k == "RELEASE") {   // the mouse at game x/y (512 x 448)[/button]
                 float gx = 0, gy = 0;
                 int btn = 1;
@@ -397,7 +399,7 @@ void PadFrame() {
     pad_was = xsginput::UsingPad();
     const uint32_t hit = b & ~prev;
     prev = b;
-    if (pcui::SetupUp()) { pcui::PadInput(b, lx, ly); return; }
+    if (pcui::SetupUp() || pcui::CrashUp()) { pcui::PadInput(b, lx, ly); return; }
     if (hit) xsgui::PointerHide();   // playing on the gamepad: the pointer goes until it moves
     // the system screen: View (Back) unless the player gave it to the game, View and Menu together, Guide
     auto down = [&](uint32_t m, int i) { return ((m >> i) & 1) != 0; };
@@ -465,7 +467,7 @@ void Cursor(bool native_ui) {
         SDL_SetCursor(arrow);
         for (SDL_Cursor* c : was) if (c) SDL_DestroyCursor(c);
     }
-    const int want = pcui::SetupUp() || g_unfocused || (native_ui ? pcui::MouseInUse() : xsgui::PointerVisible());
+    const int want = pcui::SetupUp() || pcui::CrashUp() || g_unfocused || (native_ui ? pcui::MouseInUse() : xsgui::PointerVisible());
     if (want != shown) want ? SDL_ShowCursor() : SDL_HideCursor(), shown = want;
     const int hot = !native_ui && xsgui::PointerHot();
     if (arrow && hand && hot != shape) SDL_SetCursor(hot ? hand : arrow), shape = hot;
@@ -635,6 +637,7 @@ bool Event(const SDL_Event& e) {
         break;
     default: break;
     }
+    if (pcui::CrashUp()) return pcui::Event(e);   // the crash screen has all the input
     // outside the menus (they see these themselves): the field's hints show the mouse's way or the keys'
     static float mx, my;    // a motion counts when the pointer went somewhere (a window's own warp does not)
     const bool moved = e.type == SDL_EVENT_MOUSE_MOTION && std::fabs(e.motion.x - mx) + std::fabs(e.motion.y - my) >= 1;
@@ -701,7 +704,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     pcui::FileDialogPoll();
     g_visible = false;
     g_ui_hash = 0;
-    if (pcui::SetupUp()) {
+    if (pcui::SetupUp() || pcui::CrashUp()) {
         if (const float fb = FrameBegin(s); fb > 0) {
             PadFrame();
             ImGui::NewFrame();

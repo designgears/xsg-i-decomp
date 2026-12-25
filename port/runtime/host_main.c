@@ -24,8 +24,12 @@
 #endif
 #include <unistd.h>
 
+#include "crash.h"
 #include "xsg_rt.h"
 #include "xsg_datafill.h"
+#ifdef X32_WORLD
+#include "../x32/host/x32abi.h"
+#endif
 
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
@@ -35,18 +39,28 @@ int xsg_log_level = 1;
 FILE *xsg_log_fp;
 uint32_t xsg_ram_low;
 
+void xsg_vlogf(const char *fmt, va_list ap);
 void xsg_logf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(xsg_log_fp, fmt, ap);
+    xsg_vlogf(fmt, ap);
     va_end(ap);
-    fflush(xsg_log_fp);
 }
 
+/* A crash report ends with the log's last lines (crash.c): the log itself may be a console that closed, or nowhere. */
 void xsg_vlogf(const char *fmt, va_list ap)
 {
-    vfprintf(xsg_log_fp, fmt, ap);
+    char b[1024];
+    va_list again;
+    va_copy(again, ap);
+    const int n = vsnprintf(b, sizeof b, fmt, ap);
+    if (n >= 0 && n < (int)sizeof b)
+        fwrite(b, 1, (size_t)n, xsg_log_fp);
+    else
+        vfprintf(xsg_log_fp, fmt, again);
+    va_end(again);
+    xsg_crash_log(b, n < 0 ? 0 : n < (int)sizeof b ? n : (int)sizeof b - 1);
     fflush(xsg_log_fp);
 }
 
@@ -227,8 +241,8 @@ void xsg_w32_start_sampler(void);
 void xsg_w32_pcores(void);
 static void on_timeout(void) { on_alarm(0); }
 #else
-/* Async-signal-safe hex line: "<label>0x%08x\n" via write(2). */
-static void fault_hex(int fd, const char *label, unsigned long v)
+/* Async-signal-safe hex line: "<label>0x%08x\n" via write(2), to the log and the report. */
+static void fault_hex(const int fds[2], const char *label, unsigned long v)
 {
     char b[96];
     int n = 0;
@@ -239,57 +253,66 @@ static void fault_hex(int fd, const char *label, unsigned long v)
     for (int s = (int)sizeof(v) * 8 - 4; s >= 0; s -= 4)
         b[n++] = "0123456789abcdef"[(v >> s) & 15];
     b[n++] = '\n';
-    if (write(fd, b, n) < 0)
-        return;
+    xsg_crash_put(fds, b, n);
 }
 
+/* The report (crash.c): what the game was doing, then this machine's part, then the player's crash screen. */
 static void on_fault(int sig, siginfo_t *si, void *uc)
 {
     static volatile sig_atomic_t in_fault;
-    xsg_logf("[fatal] signal %d at address %p (frame %u, overlay %d)\n", sig, si->si_addr,
-             xsg_frame, xsg_active_overlay);
+    int fds[2] = {fileno(xsg_log_fp), -1};
+    if (in_fault)   /* in the report itself (xsg_crash_begin writes this line the first time) */
+        xsg_logf("[fatal] signal %d at address %p (frame %u, overlay %d)\n", sig, si->si_addr,
+                 xsg_frame, xsg_active_overlay);
     if (!in_fault) {
         /* Backtrace for the log (STAGE12_BATTLE.md): raw addresses work with
            `addr2line -f -e port/build/xsg ADDR`.  write(2) and the backtrace()
            primed in main() only; the game is dead anyway. */
         in_fault = 1;
-        int fd = fileno(xsg_log_fp);
-        fflush(xsg_log_fp);
-#if defined(__i386__)
+        xsg_crash_begin(sig, (unsigned long)(uintptr_t)si->si_addr, fds);
+#if defined(X32_WORLD)
+        /* the 64-bit game: its ucontext is the host's, which gives the native registers and stack with their names */
+        static char native[12288];
+        xsg_crash_put(fds, native, x32h_crash_text(native, sizeof native));
+#elif defined(__i386__)
         const ucontext_t *u = (const ucontext_t *)uc;
         unsigned long ip = u->uc_mcontext.gregs[REG_EIP], sp = u->uc_mcontext.gregs[REG_ESP];
-        fault_hex(fd, "[fatal] eip ", ip);
-        fault_hex(fd, "[fatal] esp ", sp);
+        fault_hex(fds, "[fatal] eip ", ip);
+        fault_hex(fds, "[fatal] esp ", sp);
         /* a call through a bad pointer leaves the caller's return address
            at [esp]; backtrace() cannot unwind from a garbage eip */
         if (sp)
-            fault_hex(fd, "[fatal] [esp] (return address if eip is a bad call target) ",
+            fault_hex(fds, "[fatal] [esp] (return address if eip is a bad call target) ",
                       *(const unsigned long *)sp);
         /* Stack scan: words on the stack that point into .text, i.e. likely
            return addresses.  Printed before backtrace(), which can itself
            fault on the game's makecontext stacks. */
         extern char __executable_start[], etext[];
         static const char sh[] = "[fatal] stack scan, .text words (addr2line -f -e <xsg> ADDR):\n";
-        if (write(fd, sh, sizeof sh - 1) < 0)
-            (void)0;
+        xsg_crash_put(fds, sh, sizeof sh - 1);
         const unsigned long *w = (const unsigned long *)sp;
         /* 2 KB: the EE thread stacks are far larger than that, so the scan
            stays inside the mapping of a faulting thread's stack */
         for (int i = 0, k = 0; sp && i < 512 && k < 40; i++) {
             unsigned long v = w[i];
             if (v >= (unsigned long)__executable_start && v < (unsigned long)etext) {
-                fault_hex(fd, "  ", v);
+                fault_hex(fds, "  ", v);
                 k++;
             }
         }
 #endif
+#ifndef X32_WORLD
         void *bt[48];
         int n = backtrace(bt, 48);
         static const char hdr[] = "[fatal] backtrace (addr2line -f -e <xsg> ADDR):\n";
-        if (write(fd, hdr, sizeof hdr - 1) < 0)
-            (void)0;
-        backtrace_symbols_fd(bt, n, fd);
+        xsg_crash_put(fds, hdr, sizeof hdr - 1);
+        for (int i = 0; i < 2; i++)
+            if (fds[i] >= 0)
+                backtrace_symbols_fd(bt, n, fds[i]);
+#endif
+        xsg_crash_end(sig, fds);
     }
+    (void)uc;
     signal(sig, SIG_DFL);
     raise(sig);
 }
@@ -334,6 +357,7 @@ int main(int argc, char **argv)
     }
 #endif
     xsg_cfg_report();
+    xsg_crash_init();
 #ifdef _WIN32
     xsg_w32_install_crash_handler();
     xsg_w32_pcores();

@@ -55,6 +55,7 @@ void BookLookDraw(bool asked);
 /* The elements of a weakness or resistance, bits 0..7 (pm_book.h PmBookEntry.weak) */
 extern const char* const kElements[8];
 void PageSetup();                 // the whole window (setup.h)
+void PageCrash();                 // the whole window (crash.h)
 
 /* A page is told once when it becomes the current one (it was another one's turn, or the menu just opened). */
 bool Entered();

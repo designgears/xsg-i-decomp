@@ -3,6 +3,7 @@
 
 #include "ach.h"
 #include "app.h"
+#include "crash.h"
 #include "menu_keys.h"
 #include "pause.h"
 
@@ -895,7 +896,7 @@ void ViewBegin(ImDrawList* dl, float w, float h, float fb, double now) {
 void DrawSetup(ImDrawList* dl, float w, float h, float fb, double now) {
     const Nav nav = TakeNav(h, now);
     Begin(dl, w, h, fb, now, nav, g_device);
-    PageSetup();
+    CrashUp() ? PageCrash() : PageSetup();   // the two screens that fill the window
     HintsDraw({ui.page.x, 1008, ui.page.w, 44});
     End();
 }

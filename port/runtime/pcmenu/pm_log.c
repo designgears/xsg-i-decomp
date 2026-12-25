@@ -135,6 +135,13 @@ int pmLogGoalScene(void)
     return i < 0 ? -1 : goals[i].scene;
 }
 
+const char *pmLogGoalTitle(int *point)
+{
+    *point = xsg_in_game ? log_point() : -1;
+    const int i = *point >= 0 ? current(*point) : -1;
+    return i < 0 ? "" : goals[i].title;
+}
+
 /* The party is in the room of goal i, or next door to it: the place to warn before it is reached */
 static int close_to(int i, int scene)
 {

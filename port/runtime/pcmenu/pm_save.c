@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+#include "../crash.h"
 #include "../xsg_mix.h"
 #include "../xsg_rt.h"
 #include "../xsg_play.h"
@@ -949,6 +950,20 @@ static int newest_first(const void *a, const void *b)
     return x != y ? (x < y ? 1 : -1) : strcmp(((const Slot *)b)->e.file, ((const Slot *)a)->e.file);
 }
 
+/* The newest loadable save, for a crash report (crash.c): the list is newest first */
+static void note_newest(void)
+{
+    for (int i = 0; i < g_n; ++i) {
+        const PmSaveEntry *e = &g_slots[i].e;
+        if (!e->loadable)
+            continue;
+        char place[2 * PM_NAME + 2];
+        snprintf(place, sizeof place, "%s%s%s", e->area, e->area[0] && e->place[0] ? ", " : "", e->place);
+        xsg_crash_save(e->kind, slot_time(&g_slots[i]), e->name, place);
+        return;
+    }
+}
+
 /* Reads the folder; only files that changed since are opened. */
 static int scan(void)
 {
@@ -1000,6 +1015,7 @@ static int scan(void)
     g_slots = slots;
     g_n = n;
     g_listed = 1;
+    note_newest();
     return 0;
 }
 
@@ -1022,6 +1038,7 @@ static void slot_put(const char *file, const PmSaveFile *h, long long size, long
     entry_fill(s);
     qsort(g_slots, (size_t)g_n, sizeof *g_slots, newest_first);
     ++g_gen;
+    note_newest();
 }
 
 /* ---- writing ------------------------------------------------------------------------------------ */

@@ -1,0 +1,39 @@
+/*
+ * The crash report and what the player sees when the game stops (port/docs/X32.md, Crash reports).
+ *
+ * The fault handlers (host_main.c on_fault, win32/platform_win32.c on_exception) call xsg_crash_begin, write their machine's
+ * part (the registers, the stack) to the fds it gives, and xsg_crash_end: the report goes to a file of its own in the data
+ * folder (crashes/), the same lines into the log, and xsg-gpu shows the player that the game stopped, the newest save and
+ * where the report is, until the player closes it.  The rest is noted beforehand, outside any handler: the rooms and
+ * scenes of late, the story's point, the newest save, the log's last lines.
+ */
+#ifndef XSG_CRASH_H
+#define XSG_CRASH_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* After settings.ini is read: where reports go */
+void xsg_crash_init(void);
+/* From the handler.  Writes the report's head (what, when, where in the game) to the log and to the report, and gives
+   their fds in fds[0..1] (-1 where there is none); returns how many of them there are. */
+int xsg_crash_begin(int sig, unsigned long addr, int fds[2]);
+/* Writes the log's last lines into the report, closes it, says where it is, and shows the player; returns when xsg-gpu
+   has ended (or when there is none to show it). */
+void xsg_crash_end(int sig, int fds[2]);
+/* write(2) to each fd */
+void xsg_crash_put(const int fds[2], const char *s, int n);
+
+/* Notes, outside the handler */
+void xsg_crash_room(unsigned vblank, const char *scene, const char *map);   /* rooms.c: a new scene or map */
+void xsg_crash_save(int kind, long long when, const char *name, const char *place);   /* pm_save.c: the newest save */
+void xsg_crash_log(const char *s, int n);   /* host_main.c xsg_logf: what was logged */
+/* [debug] game_crash = V: a fault in the game's loop at vblank V, to try all of this */
+void xsg_crash_planted(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
