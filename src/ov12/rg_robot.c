@@ -1765,8 +1765,8 @@ static int _DamageExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
         if (status->scratch1 != 0 && command->type == 5) {
             result = _ExecDashCmd(status, body, command);
         }
-        return result;
     }
+    return result;   /* a command the damage allows: its result, which the PS2 left in v0 */
 }
 
 static int _DamagePassTime(RgRobotStatus *status, RgBody *body, float deltaTime)

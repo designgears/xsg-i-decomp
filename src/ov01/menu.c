@@ -3178,6 +3178,7 @@ ObjectTask *objDmgNumCreate(void *target, int value, int flags)
         work->countdown = 30;
         return task;
     }
+    return 0;   /* no task free: the PS2 returned the 0 still in v0; the battle HUD keeps the number it gets */
 }
 
 void objDmgNum(ObjectTask *task)

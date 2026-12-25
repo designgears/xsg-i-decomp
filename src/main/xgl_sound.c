@@ -65,6 +65,8 @@ int xglSoundSendSwd(void *swd, int bank)
         }
     }
     e[0] = result;
+    return 0;   /* ov01's battle voices log it and look at the SPU's memory when it is below 0: the PS2 left the last
+                   SsdGetResultValue's (at least 0) */
 }
 
 int SsdAddSequenceData(void *smd);
@@ -166,6 +168,7 @@ int xglSoundSendSed(void *sed, int bank)
     result = 0xFFFF;
 end:
     entry->file_handle = result;
+    return 0;   /* as xglSoundSendSwd */
 }
 
 extern const char SoundDataPath[];

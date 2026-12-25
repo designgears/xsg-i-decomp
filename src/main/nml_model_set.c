@@ -6166,7 +6166,7 @@ static void *nmlModelRenderTexture(void *arg0, int arg1, int arg2)
 block_21:
     return (void *)var_22;
 done:
-    ;
+    return 0;   /* no camera: the PS2 returned the 0 still in v0 */
 }
 
 extern float D_004D894C;
