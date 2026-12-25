@@ -259,8 +259,19 @@ int x32h_futex_wait(x32p addr, uint32_t val, int64_t timeout_ns, int shared)
         if (xsg_w32_futex(a, FUTEX_WAIT, val, tp) == 0) return 0;
         return *a != val ? L_EAGAIN : L_ETIMEDOUT;
     }
-    if (WaitOnAddress(a, &val, 4, wait_ms(timeout_ns))) return 0;
-    return GetLastError() == ERROR_TIMEOUT ? L_ETIMEDOUT : L_EAGAIN;
+    /* WaitOnAddress counts its timeout in ticks of the system timer and can give up up to a tick early (19.2 ms of
+     * 20 on an Intel Core Ultra 7 155U); Linux's futex never does, and a guest's timed wait takes ETIMEDOUT for "the
+     * time has come", so wait again for what is left. */
+    LARGE_INTEGER freq, t0, t;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t0);
+    for (int64_t left = timeout_ns;;) {
+        if (WaitOnAddress(a, &val, 4, wait_ms(left))) return 0;
+        if (GetLastError() != ERROR_TIMEOUT) return L_EAGAIN;
+        QueryPerformanceCounter(&t);
+        left = timeout_ns - (int64_t)((double)(t.QuadPart - t0.QuadPart) * 1e9 / (double)freq.QuadPart);
+        if (left <= 0) return L_ETIMEDOUT;
+    }
 }
 
 int x32h_futex_wake(x32p addr, int n, int shared)
