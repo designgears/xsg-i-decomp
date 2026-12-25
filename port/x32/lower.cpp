@@ -79,6 +79,13 @@ static bool isNative(StringRef n) {
   return n.starts_with("x32h_") || math.count(n.str());
 }
 
+// libm's float functions differ in the last bit between systems (glibc, Apple's, Windows'): one in a hundred
+// sinf results, enough for figures in a room to walk elsewhere.  The double function rounded to float gives
+// the same bits on all of them, so the game is computed as these (the double name; its float one ends in f).
+static const std::set<std::string> floatMathViaDouble = {
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "log", "log2", "log10",
+    "pow", "sinh", "cosh", "tanh", "cbrt", "hypot"};
+
 // The alignment an access in the window may claim: i386 code was only ever run with 4, and the game's own
 // arithmetic leaves 16-byte types at 4 (SeisanInit's quadwords), where an aligned SSE move (movaps) faults.
 // Unaligned moves cost nothing on aligned data; atomics keep theirs.
@@ -671,6 +678,8 @@ struct Lower {
       if (ft->isVarArg()) die("variadic native call " + name);
       std::vector<Value *> args;
       for (unsigned k = 0; k < cb->arg_size(); k++) args.push_back(v(cb->getArgOperand(k)));
+      if (StringRef(name).ends_with("f") && floatMathViaDouble.count(name.substr(0, name.size() - 1)))
+        return viaDouble(name.substr(0, name.size() - 1), args);
       FunctionCallee nf = D.getOrInsertFunction(name, nativeFT(ft));
       auto *r = b.CreateCall(nf, args);
       return ft->getReturnType()->isVoidTy() ? nullptr : r;
@@ -967,6 +976,14 @@ struct Lower {
       }
     }
     if (!x86 && f->getName().starts_with("llvm.x86.")) return lowerX86(cb, f);
+    if (cb->getType()->isFloatTy()) {  // llvm.sin.f32 and the like: libm's float functions, as above
+      StringRef base = f->getName().drop_front(5).split('.').first;
+      if (floatMathViaDouble.count(base.str())) {
+        std::vector<Value *> args;
+        for (unsigned k = 0; k < cb->arg_size(); k++) args.push_back(v(cb->getArgOperand(k)));
+        return viaDouble(base.str(), args);
+      }
+    }
     Function *nf = Intrinsic::getOrInsertDeclaration(&D, id, ov);
     std::vector<Value *> args;
     for (unsigned k = 0; k < cb->arg_size(); k++) {
@@ -975,6 +992,16 @@ struct Lower {
     }
     CallInst *r = b.CreateCall(nf, args);
     return cb->getType()->isVoidTy() ? nullptr : r;
+  }
+
+  // fn(args) of floats as (float)fn((double)args): the native double function (floatMathViaDouble)
+  Value *viaDouble(const std::string &fn, const std::vector<Value *> &args) {
+    IRBuilder<> &b = *B;
+    Type *d = b.getDoubleTy();
+    std::vector<Value *> da;
+    for (Value *a : args) da.push_back(b.CreateFPExt(a, d));
+    FunctionCallee nf = D.getOrInsertFunction(fn, FunctionType::get(d, std::vector<Type *>(da.size(), d), false));
+    return b.CreateFPTrunc(b.CreateCall(nf, da), b.getFloatTy());
   }
 
   // x86 SSE intrinsics on a target without them: the same results in generic IR
