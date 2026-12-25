@@ -1507,11 +1507,20 @@ def ship_door3():
 
 def elsa_lift(z0, z1):
     """The Elsa's lift between cf0520 and cf0540 (at x -13.4 in both; the line at z 0 asks, ST0520 kick 3 and
-    ST0540 kick 2): from z0 over the line to z1, yes to the question."""
+    ST0540 kick 2): from z0 over the line to z1, yes to the question.  Its doors open at the button, facing the line in
+    front of them (x -8.9, kick 1 of both, a button line); until they stand open (30 frames) a wall of the script's (tA)
+    fills the doorway, which go_to would mark blocked, finding no other way in.  They shut again once she is 4.5 units
+    from the lift (automatic_door), which learn_map's push east from in front of them does.  So: the stick learned
+    first, the button, wait, then in by what was learned."""
     room = state()["scene"]
-    walk_on(-13.4, z0, tries=3, tol=0.4)
+    walk_on(-7.8, -0.35, tries=3, tol=0.5)
+    m = nav.learn_map(c)
+    press_line(1)
+    c.g.step(0, n=45)
+    nav.BLOCKED[:] = []
+    walk_on(-13.4, z0, tries=3, tol=0.4, m=m)
     if state()["scene"] == room:   # (the way to z0 can cross the line already)
-        nav.walk_to(c, -13.4, z1, tol=0.3, stop=lambda s: s.get("mode") != 2 or autoplay.windows(c))
+        nav.walk_to(c, -13.4, z1, tol=0.3, m=m, stop=lambda s: s.get("mode") != 2 or autoplay.windows(c))
     auto(4000)
 
 

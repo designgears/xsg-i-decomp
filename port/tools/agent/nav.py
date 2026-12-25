@@ -819,12 +819,13 @@ def units(ctl):
     return out
 
 
-def interact(ctl, x, z, y=None, reach=1.0, stop=None):
-    """Walk next to (x, z), face it by pushing towards it, press CIRCLE."""
-    st, ok = go_to(ctl, x, z, y=y, tol=max(0.6, reach), stop=stop)
+def interact(ctl, x, z, y=None, reach=1.0, stop=None, m=None):
+    """Walk next to (x, z), face it by pushing towards it, press CIRCLE.  m: the stick's ways (learn_map), known
+    before: probed beside furniture they come out wrong."""
+    st, ok = go_to(ctl, x, z, y=y, tol=max(0.6, reach), stop=stop, m=m)
     if st.get("mode") != 2:
         return st
-    st = walk_to(ctl, x, z, tol=0.9, max_steps=40, stop=stop)   # facing it: the last steps went towards it
+    st = walk_to(ctl, x, z, tol=0.9, max_steps=40, stop=stop, m=m)   # facing it: the last steps went towards it
     ctl(op="step", n=2)
     return ctl(op="press", buttons="CIRCLE", hold=2, gap=20)
 

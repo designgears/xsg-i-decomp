@@ -182,17 +182,17 @@ def actors_near(places, r=2.0):
     return out
 
 
-def talk_to_one_of(places, why):
+def talk_to_one_of(places, why, m=None):
     """CIRCLE at the actor who talks standing at one of places (where the room's script puts him, by the story's point),
-    then read on to what comes of it."""
+    then read on to what comes of it.  m: the stick's ways, for rooms where walk_to's probe beside him goes wrong."""
     near = [(a, min(math.hypot(a["x"] - x, a["z"] - z) for x, z in places)) for a in nav.script_actors(route.c) if a["talk"]]
     expect(near and min(d for _, d in near) < 0.6, f"{why} at one of {places}; actors near: {actors_near(places)}")
     a = min(near, key=lambda t: t[1])[0]
-    nav.interact(route.c, a["x"], a["z"])
+    nav.interact(route.c, a["x"], a["z"], m=m)
     for _ in range(3):   # the walk can stop short at furniture, beyond the field's reach (game.c checkTalk: about 1.1)
         if autoplay.windows(route.c) or route.state().get("mode") != 2:
             return
-        nav.walk_to(route.c, a["x"], a["z"], tol=0.5, max_steps=10)
+        nav.walk_to(route.c, a["x"], a["z"], tol=0.5, max_steps=10, m=m)
         c(op="step", n=2)
         c(op="press", buttons="CIRCLE", hold=2, gap=20)
     expect(autoplay.windows(route.c), f"{why} talks; she is at {route.state()['player']}")
@@ -262,7 +262,8 @@ def depart():
         expect(route.state()["scene"] == "cf0520", "cf0540's lift up to cf0520")
     if route.state()["scene"] == "cf0520":
         goto_trigger(1, "cf0510")
-    talk_to_one_of([(-1.9, 1.04), (-3.0, 2.85), (-2.02, 1.66), (-0.86, 6.0)], "the Captain")
+    # (the stick's ways given: probed against his seat, 'up' moves her 0.01 and the walk led her away from him)
+    talk_to_one_of([(-1.9, 1.04), (-3.0, 2.85), (-2.02, 1.66), (-0.86, 6.0)], "the Captain", m=route.ELSA_STICK)
     choose(0)
     st = auto(60000)
     while st["scene"].startswith("ev"):
