@@ -8,6 +8,9 @@
  */
 static void initBaseClasses(void);
 static void initPrimitiveTypes(void);
+#ifdef PORT_HOST
+static SceneString *g_shake_name, *g_vib_name;   /* sceneShake, below */
+#endif
 
 void initVM(void) {
     int i;
@@ -27,6 +30,10 @@ void initVM(void) {
     ATTR_LineNumberTable = loadConstString(D_004CD100, -1);
     ATTR_ConstantValue = loadConstString(D_004CD110, -1);
     ATTR_LocalVariableTable = loadConstString(D_004CD120, -1);
+#ifdef PORT_HOST
+    g_shake_name = loadConstString("Shake", -1);
+    g_vib_name = loadConstString("VIBCamera_on", -1);
+#endif
     jthreadResetFunc = 0;
     jthreadTop = 0;
     initVMThread = JNI_createThread(0, 8, 0x40);
@@ -300,6 +307,35 @@ static inline VMSlot *_StackTop(VMSlots *stack)
 
 /* Branch to the 16-bit offset that follows the opcode. */
 #define BRANCH() (frame->nextPc = frame->pc + CODE_U16(0) - 1)
+
+#ifdef PORT_HOST
+/* [display] screen_shake in the scenes.  Their camera library (compiled into every scene) shakes the
+   camera through two calls: Shake(int cycle, float power) adds power times a fixed table to the
+   camera's turn, VIBCamera_on(float move[, float turn, int frames]) moves it by that much with the
+   sign flipping each picture.  Scaling those floats as they are passed scales the shake and leaves
+   every other camera move alone.  A method is known by its interned name (SceneMethod.name, the first
+   word; init_class_db.h), interned again by initVM whenever the string table starts over. */
+static void sceneShake(VMMethod *callee, VMSlot *args)
+{
+    extern long xsg_cfg_int(const char *key, long def);
+    const SceneString *name = *(SceneString **)callee;
+    long k;
+
+    if (callee->result_size != 0 || (name != g_shake_name && name != g_vib_name))
+        return;
+    k = xsg_cfg_int("display.screen_shake", 100);
+    if (k >= 100)
+        return;
+    k = k < 0 ? 0 : k;
+    if (name == g_shake_name && callee->arg_count == 2) {          /* (IF)V */
+        args[2].f *= (float)k / 100.0f;
+    } else if (name == g_vib_name && callee->arg_count >= 1) {     /* (F)V, (FI)V, (FFI)V */
+        args[1].f *= (float)k / 100.0f;
+        if (callee->arg_count == 3)
+            args[2].f *= (float)k / 100.0f;
+    }
+}
+#endif
 
 void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *result)
 {
@@ -1216,6 +1252,9 @@ void virtualMachine(SceneVm *vm, VMMethod *method, VMSlot *arguments, VMSlot *re
         }
         case OP_INVOKEVIRTUAL:
             callee = getMethodSignatureClass(CODE_U16(0), method->owner, 0);
+#ifdef PORT_HOST
+            sceneShake(callee, &STACK(-callee->arg_count));
+#endif
             frame->callee = callee;
             thread->frame_depth++;
             JNI_callMethod(thread, callee, &STACK(-callee->arg_count), &STACK(-callee->arg_count));
