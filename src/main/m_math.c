@@ -2482,9 +2482,11 @@ void MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const M
  * here the clip-flag register ($vi18) is cleared first, the perspective-
  * divided point is run through vclipw, and the resulting flag word is masked
  * to 0x8000 when any near/far bit is set and stored as the w component of the
- * fixed-point result at *destination (which is how the caller detects a
- * clipped point). There is no scalar code in the original at all, so the whole
- * body is one VU0 asm block, as in MMathRotTransPers.
+ * fixed-point result at *destination. The same word is left in $2, the
+ * return register, and the effect makers test it to skip a clipped point:
+ * returned here, as the PC has no such leftover. There is no scalar code in
+ * the original at all, so the whole body is one VU0 asm block, as in
+ * MMathRotTransPers.
  *
  * The two GPR operands of that block (the cfc2 flag word and the 0x8000 mask)
  * are `register` locals pinned to $2 and $9: the original object keeps the
@@ -2492,7 +2494,7 @@ void MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const M
  * allocated to a different GPR ($4/$3 measured), which costs four words. The
  * pin is the only thing that reproduces the original's own choice.
  */
-void MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point)
+int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point)
 {
     register int flag PS2_REG("$2");
     register int clipped PS2_REG("$9");
@@ -2568,4 +2570,5 @@ void MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, con
         XSG_OUT(clipped, xsg_ee_gpr[9]);
     }
 #endif
+    return flag;
 }
