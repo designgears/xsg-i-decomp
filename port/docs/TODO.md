@@ -41,6 +41,7 @@ As of 2026-12-25. Take a line out when it is done.
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
   The Gnosis is not judged yet (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
+- New engine, widescreen: ev2020's space shot (200 to 400) has the engine's own sky beside 4:3, not the game's star field (`spec/WIDEEV.md`).
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.

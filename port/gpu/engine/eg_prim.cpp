@@ -909,12 +909,16 @@ void ReadBuffer(const Stage& st, int32_t buffer, const State& s, int32_t window[
     const Buffer& b = g_buffers[size_t(buffer)];
     pic[0] = st.sx, pic[1] = Off(st, b), pic[2] = st.sy;
     const int32_t size[2] = {int32_t(Width(st, b)), int32_t(Height(st, b))};
-    for (uint32_t k = 0; k < 2; ++k) {          // what reaches the picture's edge reaches ours
-        const bool region = Bits(s.clamp, 2 * k, 2) == 2;
-        const int32_t lo = region ? int32_t(Bits(s.clamp, 4 + 20 * k, 10)) : 0, hi = region ? int32_t(Bits(s.clamp, 14 + 20 * k, 10)) : 1023;
+    for (uint32_t k = 0; k < 2; ++k) {          // what reaches both of the picture's edges reaches ours
+        const uint32_t mode = Bits(s.clamp, 2 * k, 2);
+        const int32_t lo = mode == 2 ? int32_t(Bits(s.clamp, 4 + 20 * k, 10)) : 0;
+        const int32_t hi = mode == 2 ? int32_t(Bits(s.clamp, 14 + 20 * k, 10)) : mode == 1 ? (1 << std::min(10u, Bits(s.tex0, 26 + 4 * k, 4))) - 1 : 1023;
         const float off = k ? 0.0f : pic[1], scale = k ? st.sy : st.sx;
-        window[k] = lo ? std::clamp(int32_t((float(lo) + off) * scale), 0, size[k] - 1) : 0;
-        window[2 + k] = hi >= (k ? 447 : 511) ? size[k] - 1 : std::clamp(int32_t((float(hi + 1) + off) * scale) - 1, 0, size[k] - 1);
+        /* Only a read over the whole width goes on beside it.  The game's shadow reads the left 256x224 of a work buffer (ev2021): there
+           the wide picture's part left of 0 was never drawn, and reading it put black where the clamp should give the border. */
+        const bool whole = lo == 0 && hi >= (k ? 447 : 511);
+        window[k] = whole ? 0 : std::clamp(int32_t((float(lo) + off) * scale), 0, size[k] - 1);
+        window[2 + k] = whole ? size[k] - 1 : std::clamp(int32_t((float(hi + 1) + off) * scale) - 1, 0, size[k] - 1);
     }
 }
 

@@ -103,6 +103,12 @@ The new engine also keeps DATE (draw only where the top bit of the alpha says so
 The widened culling brings more of the room into that pass (the pillar `hashira_original09` in the council's hall, ev3391's floor), and
 without the mask all of it went dark: the black wedge of ev2021, ev2101 and ev3391.
 
+Most of the hall's close shots lay the shadow without DATE: the room drawn again as colour times the shadow picture's alpha, which the
+game reads with REGION_CLAMP from the left 256x224 of a work buffer 512 wide.  That buffer is as wide as the picture, so the engine widens
+it as it does the screen.  A read that reaches both of the picture's edges goes on beside them (`ReadBuffer` in `eg_prim.cpp`); any other
+read ends where the clamp says, also plain CLAMP at the texture's size.  Before, a clamp from 0 counted as reaching the edge, and the
+shadow read the never-drawn part left of 0: alpha 0, black, inside 4:3 too.
+
 A flat fill drawn over all of 4:3 and past it is stretched to reach as far past the wide picture (`Prim::fill`, `Image::flat`).  ev2042's
 red alarm is a 700-pixel square from a 32-texel image whose last column is dark; it ended short of 16:9 at the right.  Being flat, the
 middle is the same.
