@@ -67,7 +67,7 @@ const char* Help(int row) {
     case kRowBoxes: return "What containers and things lying about hold. Money stays in purses, and what is in rooms that close for good only swaps among those.";
     case kRowShops: return "What each shop sells, from what any shop sells up to two parts of the story later.";
     case kRowDrops: return "What enemies leave behind and what can be stolen from them. How likely that is stays the enemy's.";
-    case kRowFights: return "An enemy on the map can bring another group from the same part of the story, about as strong. Bosses, the story's fights and the A.G.W.S. lessons stay as they are.";
+    case kRowFights: return "Enemies on the map can bring another group, about as strong. Bosses, story fights and lessons stay.";
     default: return "";
     }
 }
