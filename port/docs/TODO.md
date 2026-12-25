@@ -186,13 +186,19 @@ Next: cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev2070), then the Els
   upscaler's). The way into New game and Load is the 0.16 s fade every page opens with: looked at, nothing jumps, but not changed.
 - `[display] text_size` at 150 in a shop's A.G.W.S. parts (Buy, Sell, a mail set as prose and the U.M.N. talk were looked at, at 1920x1080;
   the repairs' rows keep their size).
-- The fights (2026-12-25): the developers' 17 battle tests (cf9001 to cf9026, `.work/tools/play/bosses.sh`) seen to their end
-  with the level-1 pair they bring, on `story` with one-hit and haste; Tiamat (cf9021), which only Shion and Jr. can end,
-  with the late party of a level-40 save (`.work/tools/play/boss.py`). Every Ether of the six, their tech attacks and
-  the A.G.W.S. weapons of the four who can board (KOS-MOS and Ziggy see Board greyed) in the Simeon test fight
-  (`.work/tools/play/techs.py`), at 16:9 and a row at 21:9, 3440x1440 and 1440x1080. Not yet: the bosses on the story's
-  own maps (cf0740, cf0850, cf1440 to cf1460, cf2170, cf2790, cf3021, cf3130), which need a save from just before each;
-  whether a result screen comes before the scene after Tiamat.
+- The fights (2026-12-25): the developers' 17 battle tests (cf9001 to cf9026, `.work/tools/play/bosses.sh`) seen to
+  their end with the level-1 pair they bring, on `story` with one-hit and haste; Tiamat (cf9021), which only Shion and
+  Jr. can end, with the late party of a level-40 save (`.work/tools/play/boss.py`). Every Ether of the six, their tech
+  attacks and the A.G.W.S. weapons of the four who can board (KOS-MOS and Ziggy see Board greyed) in the Simeon test
+  fight (`.work/tools/play/techs.py`), at 16:9 and a row at 21:9, 3440x1440 and 1440x1080. The story's own bosses,
+  started by their own map events from the nearest save with the room's flags (`.work/tools/play/story_boss.py`):
+  cf0740, cf0850, cf1440 to cf1460, cf2170, cf3021's four rounds and cf3130 seen from their start to the map after the
+  result screen, with a save there; cf0740, cf2170 and cf3130 needed one-hit (the auto battle loses them). Tiamat's
+  result screen comes before its scene. The defeat screen's Try again, Load game and Quit to title leave no fight, HUD
+  or battle music behind; an Escape Pack ends a fight, its results say "Escaped". A fight touched from the enemy's back
+  or with it at hers starts as one face to face: the battle reads no side (`encounter_side` is written in set_motion.c
+  only). Not yet: cf2790 (the boss does not come after the two breakables the script waits for are shot and the lift is
+  ridden); in cf3130 the map refuses a save right after the fight; Change equipment first.
 
 ## Features
 
