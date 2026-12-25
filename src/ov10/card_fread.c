@@ -355,6 +355,7 @@ typedef struct {
 #ifdef PORT_HOST
 #include "port/runtime/xsg_mouse.h"
 extern void xglSoundEffectNormalID(int id, int arg);
+extern int xsgCardHudUp(void);   /* xsg_card_hud.c: a modern screen is up */
 /* The mouse (port/docs/MOUSE.md): a list window as its Disp function draws it (rows `pitch`
    apart from y; the active window's cursor is sel, an inactive one's has 0x80 set).  Pointing
    at a row moves the cursor there (hover, once the pointer moves), a click also taps CIRCLE; a
@@ -365,7 +366,7 @@ static void xsgCardListMouse(CardListWin *w, int pitch, int width)
 
     if (vis > w->count)
         vis = w->count;
-    if (!xsg_mouse()->active || vis <= 0)
+    if (!xsg_mouse()->active || vis <= 0 || xsgCardHudUp())   /* the modern deck builder takes the mouse itself */
         return;
     if (w->sel & 0x80) {
         if (xsg_mouse_in(w->x - 4, w->y, width, vis * pitch)) {
@@ -399,19 +400,31 @@ extern volatile unsigned xsg_frame;
    is CIRCLE.  The cards are outlined like battle units. */
 #define XSG_STRIP_ID 225
 extern CardGameWork D_00A4FA10;
-static void xsgCardStripMouse(int n, int sel, int turned)
+extern void xsgCardHudStrip(int side, const s16 *cards, int n, int sel);
+/* Under the modern table (xsg_card_hud.c) the strip is its hand, lit where the strip's selection is; a click on another
+   card walks the selection there, a click on the selected one is CIRCLE, the pointer alone only lights a card. */
+static void xsgCardStripMouse(CardHand *hand, int n, int sel, int turned)
 {
     static int target = -1, tapSel = -1, tapRight, rightDown;
     static unsigned last;
     const XsgMouse *m = xsg_mouse();
+    const int side = hand == &D_00A4FA10.enemy.hand, modern = xsgCardHudUp();
     int step, i = -1;
 
+    if ((D_00A4FA10.rotStageId != 0) == turned)
+        xsgCardHudStrip(side, hand->cards, n, sel);
     if (!m->active || n <= 0 || n > 30 || sel < 0 || sel >= n || (D_00A4FA10.rotStageId != 0) != turned)
         return;
     xsg_mouse_capture();
-    for (step = 0; step < n; step++)
-        xsg_mouse_hoverable(XSG_STRIP_ID + step - 1);
-    if (m->pick > 0) {
+    if (modern) {
+        if (m->ui_kind == XSG_UI_XENOCARD && m->ui_index / 16 == (side ? 0 : 9) && m->ui_index % 16 < n)
+            i = m->ui_index % 16;
+    } else {
+        for (step = 0; step < n; step++)
+            xsg_mouse_hoverable(XSG_STRIP_ID + step - 1);
+    }
+    if (modern) {
+    } else if (m->pick > 0) {
         if (m->pick >= XSG_STRIP_ID && m->pick < XSG_STRIP_ID + n)
             i = m->pick - XSG_STRIP_ID;
     } else if (m->pick < 0 && !turned) {
@@ -422,16 +435,20 @@ static void xsgCardStripMouse(int n, int sel, int turned)
             if (i > n - 1) i = n - 1;
         }
     }
-    xsg_mouse_outline(XSG_STRIP_ID + sel - 1, i >= 0 && i != sel ? XSG_STRIP_ID + i - 1 : -1);
+    if (!modern)
+        xsg_mouse_outline(XSG_STRIP_ID + sel - 1, i >= 0 && i != sel ? XSG_STRIP_ID + i - 1 : -1);
     if (i < 0) {
-        target = -1;
-        return;
+        if (target >= 0 && !modern)
+            target = -1;
+        if (target < 0)
+            return;
+    } else {
+        xsg_mouse_hot();
     }
-    xsg_mouse_hot();
-    if (xsg_mouse_click(XSG_MB_LEFT)) {
+    if (i >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
         if (i == sel) xsg_mouse_tap(XSG_PAD_CIRCLE);
         else target = i;
-    } else if (m->moved && m->hover && i != sel) {
+    } else if (!modern && m->moved && m->hover && i != sel) {
         target = i;
     }
     if (target == sel) target = -1;
@@ -4490,7 +4507,7 @@ void CGCPHandDispSub3(CardDefinition *definitions, CardHand *hand, int selected,
     xglMatrixScale(base, base, scale1);
     n = CardPlayHandCnt(hand);
 #ifdef PORT_HOST
-    xsgCardStripMouse(n, selected, 1);
+    xsgCardStripMouse(hand, n, selected, 1);
 #endif
     if (n < 2) {
         step = (NewWin0pos[9] - NewWin0pos[6]) * 0.5f;
@@ -4606,7 +4623,7 @@ void CGCPHandDispSub2(CardDefinition *definitions, CardHand *hand, int selected,
     xglMatrixScale(base, base, scale1);
     n = CardPlayHandCnt(hand);
 #ifdef PORT_HOST
-    xsgCardStripMouse(n, selected, 0);
+    xsgCardStripMouse(hand, n, selected, 0);
 #endif
     if (n < 2) {
         step = (NewWin0pos[3] - NewWin0pos[0]) * 0.5f;

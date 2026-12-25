@@ -52,6 +52,7 @@ struct HudNow {
     const HudMarks* marks;
     const HudPoker* poker;
     const HudCasino* casino;
+    const HudXenocard* xeno;
 };
 extern HudNow hud;
 
@@ -162,6 +163,8 @@ void PokerDraw();              // poker.cpp: the casino's poker, over the whole 
 bool PokerWants(bool up);      // ... its pictures are to be sent (again)
 void CasinoDraw();             // casino.cpp: the casino's menu, exchanges and slot machine, over the whole window
 bool CasinoWants(const HudCasino* up);   // ... the pictures of the screen up are to be sent (again)
+void XenoDraw();               // xenocard.cpp: the card game's table, over the whole window
+void XenoPoll(HudShared* shm, const HudXenocard* up);   // ... the card pictures it wants, the card the pointer reads
 bool HudFighting();            // ... whose keys the keyboard and the mouse have now (xsg_input.h SetFight)
 int HudPlayers();              // two in a minigame for two
 int HudPads();                 // gamepads connected

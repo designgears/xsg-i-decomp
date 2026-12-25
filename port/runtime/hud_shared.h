@@ -404,6 +404,86 @@ typedef struct {
     int32_t rates[6], double_rates[6];
 } HudCasino;
 
+/* ---- the card game, Xenocard (ov10; src/ov10/xsg_card_hud.c, hud_xenocard.c, port/gpu/ui/xenocard.cpp) ----------------
+   As HudCasino: the game plays every rule, this says what is on the table.  Side 0 is the player's (1P), 1 the
+   opponent's.  A card is its id, -1 none. */
+enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK };
+enum { HUD_XC_CARDS = 150, HUD_XC_HAND = 24, HUD_XC_PILE = 40 };
+/* xsg_ui_image ids: card i's picture (224 x 160) at + i, sent when HudShared.xeno_want asks */
+enum { HUD_XC_PICTURES = 0x200 };
+/* The mouse on the table (GPU_MOUSE_UI_XENOCARD): a cursor place is zone * 16 + index (cgp.c CGPCursor2Area); these past
+   them: a side's junk pile, a card in it while looking through it (+ side * 64 + its place) */
+enum { HUD_XC_JUNK = 200, HUD_XC_JUNK_CARD = 256 };
+/* ... and in the deck builder: a row of the cards' list, of the deck, a deck row's "+", the type and attribute filters,
+   the arrows that turn a page (+ 0 the list up, + 1 down, + 2 the deck up, + 3 down) */
+enum { HUD_XC_LIST = 1000, HUD_XC_DECK_ROW = 1200, HUD_XC_DECK_ADD = 1300, HUD_XC_TYPE = 1400, HUD_XC_ATTR = 1410,
+       HUD_XC_PAGE = 1420 };
+typedef struct {
+    char name[28];                  /* UTF-8 */
+    uint8_t rec[24];                /* its record (0x01000010 + id * 0x24) up to the name: + 0 its type (1 battle, 2 event,
+                                       4 situation), + 2 its attribute bits, + 4 its four requirements, + 0x10 cost,
+                                       + 0x12 HP, + 0x13 ATK, + 0x16 its kind's letter (card_fread.c CardDisp) */
+} HudXcCard;
+typedef struct {
+    int32_t card;                   /* the card played there (its layer 0), -1 none */
+    int32_t top;                    /* the last card stacked on it, a weapon say */
+    int32_t life;                   /* layer 0's life */
+    int32_t stack;                  /* how many cards lie on it */
+    int32_t power, flags;           /* the stack's (CardLayerStack) */
+    int32_t state, boost;           /* layer 0's */
+} HudXcSlot;
+typedef struct {
+    int32_t hand[HUD_XC_HAND];      /* -1 where the player is not to see it: the opponent's, unless the table is turned */
+    int32_t hand_n, deck_n, junk_n, lost_n;
+    int32_t junk[HUD_XC_PILE];      /* the junk pile, oldest first */
+    int32_t lost_top;               /* the lost pile's newest card */
+    HudXcSlot battle[4];            /* the battlefield: 0, 1 the front row (next to the other side), 2, 3 behind */
+    HudXcSlot standby[4];           /* CardPlaySide.disposal, the column at the player's left */
+    int32_t situation[4], situation_turns[4];   /* CardPlaySide.operations, the column at the right */
+} HudXcSide;
+/* Building a deck (fase 7, card_deck_chk.c CardMakeDeckProc): the cards' list as the filters leave it, and the deck */
+typedef struct {
+    int32_t pane;                   /* ActiveCursol_0: the cursor is in 0 the cards' list, 1 the deck */
+    int32_t type_filter, attr_filter;   /* the list's filters: indices into these */
+    int32_t type_mask[4], attr_mask[7]; /* TypeMaskLst (card types: 1 battle, 2 event, 4 situation), AttriMaskLst (a battle
+                                           card's attribute bits; the others pass any) */
+    int32_t list_n, list_top, list_cursor, list_rows;
+    int32_t list[HUD_XC_CARDS];     /* the list's cards, by id */
+    int32_t owned[HUD_XC_CARDS];    /* copies owned of each card id; 0: the game names it "?????" and shows no more */
+    int32_t deck_n, deck_top, deck_cursor, deck_rows;
+    int32_t deck_total;             /* cards in the deck (40 to save it) */
+    int32_t deck[HUD_XC_PILE], deck_copies[HUD_XC_PILE];   /* its rows: a card and how many of it */
+    int32_t asking;                 /* ModeExit_4: "Exit deck building mode?" is asked */
+    int32_t said;                   /* Message_6: 0, or why the last press did nothing (said in message) */
+    char message[HUD_LINE];         /* CardErrorList[said] */
+} HudXcEdit;
+typedef struct {
+    HudHead h;
+    int32_t screen;                 /* HUD_XC_* */
+    int32_t fase, step;             /* CardGameWork.fase, faseStep: 6 sample decks, 9 2P, 10 tournament, 11 exhibition */
+    int32_t phase;                  /* command.phase: 0..6 the player's draw, move, event, set, block, battle, adjust; 7..13
+                                       the opponent's; else none */
+    int32_t turn, flow;             /* command.turn, command.flowRequest (1 a question, 3..5 the match is over, 6 the menu) */
+    int32_t turned;                 /* rotStageId: the table is turned for 2P */
+    int32_t cursor_zone, cursor_index;  /* cgp.c CGPCursor2Area's zones: 0 the opponent's hand, 1..4 its rows, 5..8 ours, 9 our hand */
+    int32_t cursor_area, cursor_slot;   /* ... as CGPCursor2Pos resolves them: area 0..9, the slot or hand index */
+    int32_t cursor_card, cursor_stack;  /* the card there and the card on it; -1 a card the player is not to see */
+    int32_t junk_step[2];           /* cursorMoveStep: the cursor on that side's junk pile, 1 on its top, 2 looking through it */
+    int32_t junk_at[2];             /* ... the card looked at, from the oldest */
+    int32_t strip_side;             /* a card of a hand to choose (card_fread.c CGCPHandDispSub2/3): whose hand, -1 none; the
+                                       opponent's is then face up (its ids in side[1].hand) */
+    int32_t strip_at;               /* ... the card chosen now, -1 none */
+    int32_t error;                  /* errorMessKind: a message box is up */
+    int32_t help;                   /* helpState */
+    char mess[HUD_LINE];            /* the line at the top (CardPlayDispInfo) */
+    int32_t read;                   /* the card whose text this is: the one xsg-gpu asks for (HudShared.xeno_read), else
+                                       cursor_card */
+    char text[320];
+    HudXcSide side[2];
+    HudXcEdit edit;                 /* HUD_XC_DECK */
+    HudXcCard card[HUD_XC_CARDS];
+} HudXenocard;
+
 /* ---- written by xsg-gpu ------------------------------------------------------------------------------- */
 /* What the keys and the mouse do in the A.G.W.S. Battle (xsg_input.cpp); a gamepad does it with the pad's buttons */
 enum { HUD_DO_TURN_LEFT = 1, HUD_DO_TURN_RIGHT = 2, HUD_DO_LEFT = 4, HUD_DO_RIGHT = 8, HUD_DO_BOTH = 16, HUD_DO_BOOST = 32, HUD_DO_JUMP = 64,
@@ -487,7 +567,11 @@ typedef struct {
     HudPoker poker;
     volatile uint32_t casino_art;   /* xsg-gpu: send the pictures of HudPoker or HudCasino again (it has none of them, or let them go), a count */
     HudCasino casino;
-    volatile uint32_t fade_own;     /* as fade, of the game's own fades only (the screen's, the scripts'), not of the effects' screen
+    volatile uint32_t xeno_want[(HUD_XC_CARDS + 31) / 32];  /* xsg-gpu: the card pictures it wants (bit i: card i); a bit it
+                                       clears is a picture it let go, which a set bit asks for again */
+    volatile int32_t xeno_read;     /* xsg-gpu: the card whose text it wants (under the pointer), -1 none */
+    HudXenocard xeno;
+    volatile uint32_t fade_own;    /* as fade, of the game's own fades only (the screen's, the scripts'), not of the effects' screen
                                        masks: what xsg-gpu's softer flashes leave as they are ([display] flashes) */
 } HudShared;
 

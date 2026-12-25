@@ -54,7 +54,12 @@ Left over:
   royal flush was not seen on it. The menu, both exchanges and the slot machine have theirs too (MINIGAMES.md, The casino's menu,
   exchanges and slot machine; by clicks at 1920 x 1080 and 3440 x 1440, by pad at 1440 x 1080 with the largest text size, won spins by a
   debug poke of the reels). Not seen on them: Double Score, Nine Reel and Time Bonus banners, a spin that cannot be paid in full
-  (linepay_check), the last prize of a kind taken. The nine reels, the data viewer and all of Xenocard still show the PS2's 4:3 screens.
+  (linepay_check), the last prize of a kind taken. The nine reels and the data viewer still show the PS2's 4:3 screens.
+- Xenocard's table and deck building have their own screens (MINIGAMES.md, Xenocard's table and deck building; an
+  exhibition match and the deck editor at 1920 x 1080, the editor at 1440 x 1080 with the largest text size, the table
+  at 3440 x 1440). Still the PS2's: the START menu, a match's end, help, card packs, the card viewer, loading and saving
+  a deck, the tutorial. Not seen: a 2P match on the new table, a hand strip of the opponent's cards, a card's HP after
+  real damage (a poked one only).
 
 ## macOS (MACOS.md)
 

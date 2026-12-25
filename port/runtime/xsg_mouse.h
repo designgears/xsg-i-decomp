@@ -24,7 +24,9 @@ enum {
 enum { XSG_UI_TITLE = 1, XSG_UI_BATTLE_CMD = 2, XSG_UI_PROMPT = 3, XSG_UI_SKIP = 5, XSG_UI_CHOICE = 6, XSG_UI_BATTLE_LIST = 7,
        XSG_UI_RG = 8 /* the A.G.W.S. Battle: a row, or 100 + a slot */,
        XSG_UI_CASINO = 9 /* the casino: poker's card 0..4, 5 its Draw button, 10 + a choice; 20.. the
-                             menu, exchange and slot machine's (mini_g.c xsgCasinoHit) */ };
+                             menu, exchange and slot machine's (mini_g.c xsgCasinoHit) */,
+       XSG_UI_XENOCARD = 10 /* the card game's table: a cursor place, zone * 16 + index (cgp.c CGPCursorMove2);
+                               200.. the junk piles, the deck builder (hud_shared.h HUD_XC_JUNK, HUD_XC_LIST) */ };
 
 typedef struct XsgMouse {
     int active;      /* mouse play on and the pointer in the window */

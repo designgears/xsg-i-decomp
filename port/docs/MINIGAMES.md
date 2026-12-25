@@ -10,7 +10,7 @@ Two ways, chosen per minigame:
 | | the art | what the port draws |
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
-| Xenocard | stays: cards, table and windows are one design | the player's button in each place the art has one; pages and sentences that name a button |
+| Xenocard | stays in the menus, packs, help, tutorial and a match's end | the table and deck building whole; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
 | casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
 | drill | the scene | what each button does now |
 
@@ -102,6 +102,38 @@ The mouse (`GPU_MOUSE_UI_CASINO`, `mini_g.c xsgCasinoHit`): 20 + a place and 30 
 (44 Back), 50 + a prize row and 58 Take, 70 + a line, 85 / 90 + a line its - / +, 77 Spin, 80 + the reel that stops next.
 A click on a place or a row chooses it and confirms; on a prize row it chooses, on the chosen one it takes. The nine
 reels and the data viewer still show the PS2's screens.
+
+## Xenocard's table and deck building
+
+With `display.ui = modern` a match's table and deck building are PC screens (`port/gpu/ui/xenocard.cpp`,
+`xenodeck.cpp`) from `HudXenocard` (`hud_shared.h`), which `src/ov10/xsg_card_hud.c xsgCardHud` fills each frame of
+`CardMainProc`. The game plays every rule; these show where things stand and press the game's buttons.
+
+- the table: the opponent's hand face down along the top, both fields (battle 2 x 2 in the middle, standby at the
+  player's left, situations at the right with the turns they have left), the turn's seven phases between them, the
+  player's hand along the foot, each side's deck, hand, junk and lost counts and the junk's top card at the left, and
+  the card under the cursor or the pointer read in full at the right: picture, name, type, attribute, attack type, HP,
+  ATK, cost, requirements and text (the fields as `card_fread.c CardDisp` draws them on the PS2's card: + 0x10 cost,
+  + 0x12 HP, + 0x13 attack type, + 0x14 ATK). The game's questions ("End this phase?", the hand to keep) are its own
+  words in a box whose button lines are buttons. The junk piles open to look through (the cursor's circle on one, or a
+  click). A card of the opponent's hand is never sent unless the game shows it (a 2P table turned to them, a hand strip
+  of theirs to choose from), and a card's name and record go out only when it is owned or face up.
+- deck building (fase 7 step 11): the cards' list as the game's window has it, with its type (L1 / R1) and attribute
+  (L2 / R2, battle cards only) filters as tabs, each row its picture, type, HP and ATK, copies owned and in the deck;
+  a card not found yet is "?????" with its back, as on the PS2; the card read in full in the middle; the deck at the
+  right with its count of 40, what it still needs in words, its battle / event / situation and H R G M U counts, and
+  its rows with a + each. The game's reasons for refusing a press (CardErrorList) show for as long as it shows them;
+  "Exit deck building mode?" is its own box. The PS2's editor has no sorting, so neither has this.
+
+The help pages, the START menu, a match's end, card packs, the card viewer, loading and saving a deck and the tutorial
+still show the PS2's screens (with the player's buttons, below).
+
+The mouse (`GPU_MOUSE_UI_XENOCARD`): on the table a place is zone * 16 + index of `cgp.c CGPCursor2Area` (a click
+puts the cursor there and presses circle), 200 + side a junk pile, 256 + side * 64 + k a card in it. In deck building
+1000 + a list row (left click adds, right click takes out), 1200 + a deck row (takes out), 1300 + its + (adds), 1400 +
+a type tab, 1410 + an attribute tab, 1420 + the page arrows (list up, down, deck up, down); the wheel over a list
+scrolls it. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
+xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
 
 ## Pictures with buttons in them: `HudMarks`
 

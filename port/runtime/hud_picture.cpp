@@ -70,3 +70,25 @@ extern "C" void xsg_xtx_pictures(int id0, const void* xtx, const unsigned long l
         if (w > 0 && h > 0 && w <= 1024 && h <= 1024) xsg_ui_image(id0 + i, Read(*m, tex0[i], rect[i][0], rect[i][1], w, h).data(), w, h);
     }
 }
+
+/* One picture of n parts of the texture tex0 one under the other (rect[i]: x, y, w, h; as wide as the first): the card
+   game's pictures lie in bands of their texture (src/ov10/xsg_card_hud.c) */
+extern "C" void xsg_xtx_stack(int id, const void* xtx, unsigned long long tex0, const short (*rect)[4], int n) {
+    if (!xtx || n <= 0) return;
+    const int w = rect[0][2];
+    int h = 0;
+    for (int i = 0; i < n; ++i) {
+        if (rect[i][2] != w || rect[i][3] <= 0) return;
+        h += rect[i][3];
+    }
+    if (w <= 0 || w > 1024 || h > 1024) return;
+    const auto m = std::make_unique<ps2host::gs::Memory>();
+    if (!Upload(*m, static_cast<const uint8_t*>(xtx))) return;
+    std::vector<uint32_t> out;
+    out.reserve(size_t(w) * h);
+    for (int i = 0; i < n; ++i) {
+        const auto part = Read(*m, tex0, rect[i][0], rect[i][1], w, rect[i][3]);
+        out.insert(out.end(), part.begin(), part.end());
+    }
+    xsg_ui_image(id, out.data(), w, h);
+}

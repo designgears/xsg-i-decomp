@@ -7,6 +7,8 @@
 #include "cgp.h"
 #ifdef PORT_HOST
 #include "port/runtime/xsg_mouse.h"
+extern int xsgCardHudUp(void);              /* xsg_card_hud.c: the modern table */
+extern int xsgCardHudPick(CardGameWork *work, int sel);
 #endif
 
 typedef struct CGPCursorPosition {
@@ -2975,7 +2977,7 @@ s32 CGPCursorMove2(s32 flag, CardGameWork *work)
             for (k = 0; k < 160; k++)   /* the board's index runs 0..3 (CGPCMSub), the hands' on */
                 ids[k] = (k % 16 < 4 || k / 16 == 0 || k / 16 == 9) ? XSG_OBJ_FIRST + k : 0;
             if (sel < 0 || sel >= 160) sel = -1;
-            k = xsg_mouse_object_pick(ids, 160, sel);
+            k = xsgCardHudUp() ? xsgCardHudPick(work, sel) : xsg_mouse_object_pick(ids, 160, sel);
             if (k != sel && k >= 0) {
                 work->cursorZone = (s16)(k / 16);
                 work->cursorIndex = (s16)(k % 16);

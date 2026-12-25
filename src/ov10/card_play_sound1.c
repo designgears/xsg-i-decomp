@@ -1457,6 +1457,8 @@ static inline void CardLoadBattleWindows(void) {
 /* The buttons in the pictures (hud_marks.c): the two deck windows, models[2] and [3], the help's pages and index, and
    the tutorial's pages. */
 extern int tutopage;
+extern void xsgCardHud(CardGameWork *work);    /* xsg_card_hud.c */
+extern int xsgCardHudUp(void);
 static void xsgCardMarks(CardGameWork *work)
 {
     const int deck = work->models[2].visible, make = work->models[3].visible;
@@ -1501,7 +1503,7 @@ static void xsgCardMarks(CardGameWork *work)
                               "can be played in multiple quantities. You can view each card's unique features by pressing "
                               XSG_K_TRIANGLE " during the game.");
         }
-    } else if (deck || make) {
+    } else if ((deck || make) && !xsgCardHudUp()) {   /* the modern deck builder says its keys itself */
         xsg_mark_key(596, 62, 115, 45, 0x100, HUD_GROW_NONE);
         xsg_mark_key(596, 121, 115, 44, 0x800, HUD_GROW_NONE);
         xsg_mark_key(596, 438, 55, 46, 0x10, HUD_GROW_NONE);
@@ -1514,6 +1516,8 @@ static void xsgCardMarks(CardGameWork *work)
             xsg_mark_key(693, 374, 55, 47, 0x40, HUD_GROW_NONE);
             xsg_mark_key(596, 497, 55, 46, 0x80, HUD_GROW_NONE);
         }
+    } else if (xsgCardHudUp()) {
+        /* the modern table (xsg_card_hud.c) says its keys itself */
     } else if (work->fase == 6 || (work->fase == 9 && work->faseStep == 4) ||
                ((work->fase == 10 || work->fase == 11) && work->faseStep == 6)) {   /* a match: the table names none */
         if (work->fase == 9)
@@ -3412,6 +3416,7 @@ s32 CardMainProc(CardGameWork *work) {
     }
 
 #ifdef PORT_HOST
+    xsgCardHud(work);
     xsgCardMarks(work);
 #endif
     if (work->helpState) {
