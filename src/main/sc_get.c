@@ -239,6 +239,49 @@ static void scExecScript(void)
     }
 }
 
+#ifdef PORT_HOST
+/*
+ * PC port: whether a script read from effect `eftNo`'s data in the battle image (image mapper 14) still has a task.
+ * The battle loads the next attack's effect into that one buffer as soon as the old effect's schedulers are done
+ * (svFileLoadScript); a task of its script that waited for them reads its last commands a tick later.  The PS2's disc
+ * took frames to fill the buffer, the port's can before that tick, and the task then runs the new file as its script
+ * (cf9024, Albedo: "bad function pointer 0x3f800000").  The load waits for these tasks as it does for the effect.  A
+ * task that never ends (none seen) is ended after SC_EFFECT_WAIT ticks rather than hold the fight.
+ */
+#define SC_EFFECT_WAIT 120
+int scEffectScriptRunning(int eftNo)
+{
+    static int waited;
+    int script;
+    int task;
+    int tasks;
+    int running = 0;
+
+    for (script = 0; script < 16; script++) {
+        if (ScriptWorkRec[script].dataTable != 0 && ScriptWorkRec[script].dataIndex == 14
+            && ScriptWorkRec[script].event == eftNo) {
+            tasks = 0;
+            for (task = 0; task < 8; task++) {
+                tasks |= ScriptWorkRec[script].tasks[task].t.flags & 1;
+            }
+            running |= tasks;
+            if (tasks && waited >= SC_EFFECT_WAIT) {
+                extern void xsg_logf(const char *fmt, ...);
+                xsg_logf("[effect] the script of effect %d still runs after %d ticks: ended for the next effect\n",
+                         eftNo, waited);
+                scDestroyScript(script);
+            }
+        }
+    }
+    if (running && waited < SC_EFFECT_WAIT) {
+        waited++;
+        return 1;
+    }
+    waited = 0;
+    return 0;
+}
+#endif
+
 /* scExecScript (above) is still INCLUDE_ASM; declare it so its caller does
  * not see an implicit declaration. */
 static void scExecScript(void);

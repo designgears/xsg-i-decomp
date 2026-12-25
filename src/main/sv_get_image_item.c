@@ -969,6 +969,9 @@ extern void sefSetLoadQue(int effectId);
 extern void *smAlloc(unsigned int size);
 extern int srsLoadEffectData(void *buf, int effectId);
 #define MEMRES ((SrsMemResSlots *) _srsMemRes)
+#ifdef PORT_HOST
+extern int scEffectScriptRunning(int eftNo);
+#endif
 
 int svFileLoadScript(int arg0, int effectId)
 {
@@ -984,7 +987,12 @@ int svFileLoadScript(int arg0, int effectId)
             if (effectId == MEMRES->no[14]) {
                 return 14;
             }
+#ifdef PORT_HOST
+            /* (and its script's last commands, which the port's faster disc could overwrite: sc_get.c) */
+            if (sefIsFinishEffect2(MEMRES->no[14]) == 0 || scEffectScriptRunning(MEMRES->no[14])) {
+#else
             if (sefIsFinishEffect2(MEMRES->no[14]) == 0) {
+#endif
                 sefGetLoadQue();
                 sefSetLoadQue(effectId);
                 return -1;

@@ -277,9 +277,6 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   effect meet. Not the cause: iop.c's request buffers, iop_sound.c's changes, xgl_sound.c's return values, the sound tables (spu2.c
   is unchanged). Left to look at: what the fight plays that it did not (src/ov01, auto_fight.c, fight_pace.c), then the voices' key
   on and off in spu2.c at those moments. The field, the menu over it, a room change and ev1030's voices had none.
-- `battle_speed = fastest`, Albedo (cf9024): 2 of 4 runs end with "call through a bad function pointer 0x3f800000" in
-  `scParseScript` (`src/main/sc_get.c`, `_scFuncHandler[cmd]`, from `sefExecEffect`), at his attack ATK tid 538 while
-  `boss0335.bin` loads (`spec/PLAY8.md` 0c).  Its cause is not found: a script pointer at 0 or script data the load writes over.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
   cf0239 not run again), nor walking past a post with it high over her (cf1850), nor turned back while tilting up on cf0621's lift
@@ -423,7 +420,9 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
   ending's save screen played in legs (0c, with tower 1's weight lift).  Not played: the Song of Nephilim's tower 2 past its top
   and cf2800's top floor (its boss, button 8056, Segment Address 12, cf2810), tower 3 (cf2820 to cf2840, 8057), the Proto
   Merkabah's optional rooms (cf3070's data, cf3090, cf3140's Segment Address).  Tower 2's ring (cf2790, button "Yes") sets 8050
-  but neither moves nor carries her down (save `.work/ending/tw_2a_ring.xsgsave`): port fault or the PS2's way, not settled.
+  but neither moves nor carries her down (save `.work/ending/tw_2a_ring.xsgsave`), in the frozen original as well; its script
+  moves map unit 143 and changes her floor, so the decompiled map unit or its script may be at fault (not compared with a PS2).
+  The wait for an effect's script before its buffer is refilled (PLAY8 0c, `albedo`): not run on Windows.
   The harness' `nav.ladder` does not take hold of cf2800's ladder 0.  The camera guards for a part with no area (0c) not on Windows.
 - Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.

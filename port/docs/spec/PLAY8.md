@@ -24,8 +24,10 @@ then "The Proto Merkabah").
 - **Tower 2, entered (`.work/tools/ending/side.py`, save `tw_2a`):** the hall's floors are islands joined only by rooms: from
   the middle bridge cf2770's trigger 2 -> the hall at y 40 east (entry 4) -> trigger 5 -> cf2790's top (y 30), the ring with a
   save point and a console.  The console's button ("Yes") runs the ring's 360 ticks and sets 8050, but the ring and she stay at
-  the top (y 29), boxed in on it, and the question comes back (save `tw_2a_ring`): whether the port should move map unit 143 and
-  carry her down, or the PS2 does the same, is not settled.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
+  the top (y 29), boxed in on it, and the question comes back (save `tw_2a_ring`).  The frozen original (`.work/original`) does
+  the same with the same save and steps (`.work/tools/ending/ring_check.py`): not from the port's changes.  Its script moves the
+  ring (`wa`, map unit 143) every tick of the 360 and puts her on the bottom's floor (`player.setID(2)`); whether the PS2 does is
+  not known.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
   (y 30, 20, 10, 0) join only by ladders, and the harness' `nav.ladder` did not take hold of ladder 0.  Not played: the boss at
   the shaft's bottom, button 8056, Segment Address 12 (cf2790 y 20), cf2810, tower 3, 8057.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
@@ -64,10 +66,21 @@ still while her Jaldabaoth (1200 each) are up.  At ~170 HP per 1000 vblanks that
 likely won.  Every phase seen looked right (models, effects, HUD, the Tech menu; pictures `.work/shots/ending/albedo_sheet2.png`,
 `sophie_sheet1.png`); one of Sophie's attacks is a big dark sphere with the party seen through it, not compared with the PS2.
 The auto battle's turns lean on Defend, Recover and items (Shion: 7 items in one run), few attacks.
-- **Crash, not cured:** with `battle_speed = fastest`, in 2 of 4 runs, Albedo's attack (ATK tid 538, `camEventExec 3 19CC`, as
-  `boss0335.bin` loads): "call through a bad function pointer 0x3f800000", in `scParseScript` (`src/main/sc_get.c`,
-  `_scFuncHandler[cmd]`) from `sefExecEffect` and `battleProc`.  The command read is out of the table's 0x49: a script pointer at
-  0, or script data the load writes over.  Not seen at normal speed (2 runs).
+- **Crash, cured (hand-in `albedo`):** with `battle_speed = fastest`, 2 of 4 runs ended at Albedo's attack tid 538 with "call
+  through a bad function pointer 0x3f800000" in `scParseScript` (`src/main/sc_get.c`, `_scFuncHandler[cmd]`).  A fight loads
+  each attack's effect into one buffer (the battle image, mapper 14; `svFileLoadScript`) as soon as the effect before it is
+  done (`sefIsFinishEffect2`: its schedulers).  The task of that effect's script which waited for them (Albedo's 2152, wait
+  kind "effect", at pc 12) reads its last commands one tick later.  The PS2's disc took frames to fill the buffer; the port's
+  read is done at the CD thread's next turn (`runtime/disc.c`), which can come first, and the task reads the new file as its
+  script: for tid 538's effect (2425) a command past the table, for the others any command.  Traced: in a run at fastest a
+  buffer was refilled under a waiting task once (with the fix, none in 47 refills).  Now the load also waits for the old effect's script tasks
+  (`scEffectScriptRunning`, through the game's own load queue, so the fight waits as it does for the effect; a task still
+  there after 120 ticks is ended, never seen).  The same can happen at normal speed: the order of the CD thread and the game's
+  step does not depend on the speed.  Every attack of every fight whose effect is not already loaded goes this way (the
+  effects of cf files load into buffers of their own, blocking).  Proof: `.work/tools/ending/proof538.sh` (three fights at
+  once): 16 runs at fastest, 10 tid 538s, no crash, the 120-tick end never reached (`.work/ending/proof538/`); Sophie Peithos
+  at fastest (her own effects, tids 491 and 499) once, no crash.  The auto battle lost Albedo twice in those 16 (a tid 535 with
+  three criticals; a wipe).
 
 **New Game+ from the story's save (`pm_end`):** `.work/tools/ending/ng_check.py` starts it with keep 0, 127 and 96; each reaches
 ev1010.  Keep 0: all the disc's.  Keep 127: levels 39, 39, 40, 37, 37, 37, growth, items, money (11 027), cards and records,
