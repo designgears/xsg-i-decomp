@@ -982,10 +982,12 @@ void ReadBuffer(const Stage& st, int32_t buffer, const State& s, int32_t window[
         const int32_t hi = mode == 2 ? int32_t(Bits(s.clamp, 14 + 20 * k, 10)) : mode == 1 ? (1 << std::min(10u, Bits(s.tex0, 26 + 4 * k, 4))) - 1 : 1023;
         const float off = k ? 0.0f : pic[1], scale = k ? st.sy : st.sx;
         /* Only a read over the whole width goes on beside it.  The game's shadow reads the left 256x224 of a work buffer (ev2021): there
-           the wide picture's part left of 0 was never drawn, and reading it put black where the clamp should give the border. */
+           the wide picture's part left of 0 was never drawn, and reading it put black where the clamp should give the border.  The edge
+           is our pixel where the GS's texel has its corner, which the GS goes by: that shadow draws its border half a pixel up and left,
+           and the far side of its last texel, never drawn at our size, put black where the room was read past it (ev3391). */
         const bool whole = lo == 0 && hi >= (k ? 447 : 511);
         window[k] = whole ? 0 : std::clamp(int32_t((float(lo) + off) * scale), 0, size[k] - 1);
-        window[2 + k] = whole ? size[k] - 1 : std::clamp(int32_t((float(hi + 1) + off) * scale) - 1, 0, size[k] - 1);
+        window[2 + k] = whole ? size[k] - 1 : std::clamp(int32_t((float(hi) + off) * scale), window[k], size[k] - 1);
     }
 }
 
