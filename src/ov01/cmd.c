@@ -1260,9 +1260,14 @@ int cmdUnitpara(ObjectTask *unit, int category, int value, int mode)
 {
     short size[8];
     short v = value;
-    void *p = cmdUnitparaSub(unit, (short)category, size);
+    void *p;
     int r;
 
+#ifdef PORT_HOST
+    if (unit == 0)      /* a unit not in the fight (battle test set 13 with KOS-MOS alone): the PS2 went on at address 0x10 */
+        return 0;
+#endif
+    p = cmdUnitparaSub(unit, (short)category, size);
     if (size[0] == 1) {
         r = *(char *)p;
         if (mode == 1) {
