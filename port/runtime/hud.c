@@ -1096,6 +1096,36 @@ static HudPrint print;
    state, which outlasts a print) */
 static struct { int x, y, x0, more; unsigned rgb, frame; int wrap, line; } pen = {.rgb = 0xffffff, .line = 24};
 
+static int hex_digit(int c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+/* The font's '#' in place (xgl_font.c xglFontAscii2Euc): "##" is one '#', "#XY" character XY of its own page, as the
+   pair pm_text reads ("Card Pack #821" is "#1" on the screen).  Returns the new length. */
+static int font_escapes(char *s, int n)
+{
+    int i, o = 0;
+
+    for (i = 0; i < n; i++) {
+        const unsigned char c = (unsigned char)s[i];
+        if (c >= 0x80 && i + 1 < n) {   /* a pair: its second byte is no '#' of ours */
+            s[o++] = s[i++];
+            s[o++] = s[i];
+        } else if (c == '#' && i + 1 < n && s[i + 1] == '#') {
+            s[o++] = '#';
+            i++;
+        } else if (c == '#' && i + 2 < n && hex_digit(s[i + 1]) >= 0 && hex_digit(s[i + 2]) >= 0) {
+            const int v = (hex_digit(s[i + 1]) << 4) + hex_digit(s[i + 2]) + 0x20, e = ((v / 0x5E) << 8) + v % 0x5E - 0x2F5F;
+            s[o++] = (char)(e >> 8 & 0xff);
+            s[o++] = (char)(e & 0xff);
+            i += 2;
+        } else {
+            s[o++] = s[i];
+        }
+    }
+    return o;
+}
+
 /* One piece in one colour; its bytes are the game's */
 static void run(const unsigned char *text, int n, int w)
 {
@@ -1107,6 +1137,7 @@ static void run(const unsigned char *text, int n, int w)
         return;
     if (print.n < HUD_RUNS && print.used + 3 * n + 2 < HUD_RUN_POOL && n < (int)sizeof raw - 1) {
         memcpy(raw, text, (unsigned)n);
+        n = font_escapes(raw, n);
         raw[n] = '.';                   /* pm_text trims the end, where the next piece goes on */
         raw[n + 1] = 0;
         say(out, HUD_RUN_POOL - print.used, raw);
