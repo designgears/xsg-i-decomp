@@ -112,6 +112,19 @@ class Hud:
                 out[name] = self.h.read(typ, raw)
         return out
 
+    def look(self, part, *names):
+        """A few plain fields of one part (None when it is not on the screen), for what is asked many times in a fight: the
+        whole of the battle part is some thousand values."""
+        g, b = self.g, self.base()
+        if not b:
+            return None
+        typ, off = next((t, o) for n, t, o in self.parts if n == part)
+        frame, = struct.unpack("<I", g.peek(b + off + 4, 4))
+        if not frame or g.u32("xsg_frame") - frame > FRESH:
+            return None
+        at = {n: (t, o) for n, t, c, o in typ[0] if not c}
+        return tuple(self.h.read(at[n][0], g.peek(b + off + at[n][1], at[n][0][1])) for n in names)
+
 
 def plain(s):
     """A text with its buttons spelled out"""

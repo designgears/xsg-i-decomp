@@ -101,8 +101,7 @@ def auto_fight(ctl):
     if not hasattr(g, "hud"):
         import hudview
         g.hud = hudview.Hud(g)
-    b = g.hud.read().get("battle")
-    return (b["auto_can"], b["auto_on"]) if b else None
+    return g.hud.look("battle", "auto_can", "auto_on")
 
 
 def turn(ctl, tick):

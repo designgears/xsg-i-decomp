@@ -261,7 +261,7 @@ class WinGame(xsgagent.Game):
             self.kill()
             raise RuntimeError(f"no agent on port {port}; log {log}\n" + self.tail())
         self.s.settimeout(120)
-        self.f = self.s.makefile("rwb", buffering=0)
+        self.f = xsgagent.Link(self.s)
         self.frame, self.scene, self.map = 0, "-", "-"
         self._header()
         if "xsg_pm_pages" in self.sym.addr:       # (a build from before it has 11)

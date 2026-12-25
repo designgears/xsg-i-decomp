@@ -51,6 +51,15 @@ class Symbols:
         return self.addr[name]
 
 
+class Link:
+    """The connection to the game: lines are read in large pieces (Python's unbuffered file takes one system call a byte, which
+    was most of the time a test took) and written at once."""
+
+    def __init__(self, s):
+        self.write = s.sendall
+        self.readline = s.makefile("rb", buffering=1 << 16).readline
+
+
 class Game:
     def __init__(self, sock_path, proc=None, log=None):
         self.proc = proc
@@ -68,7 +77,7 @@ class Game:
                 time.sleep(0.2)
         if not self.s:
             raise RuntimeError("the game did not open " + sock_path)
-        self.f = self.s.makefile("rwb", buffering=0)
+        self.f = Link(self.s)
         self.frame = 0
         self.scene = "-"
         self.map = "-"
