@@ -257,7 +257,9 @@ class WinGame(xsgagent.Game):
 
     def until(self, cond, limit=3600, buttons=0, n=2):
         end = self.frame + limit
-        while self.frame < end:
+        for _ in range(limit // n + 1):         # the frame stands still while the system screen or photo mode is open
+            if self.frame >= end:
+                break
             if cond(self):
                 return True
             self.step(buttons, n=n)
