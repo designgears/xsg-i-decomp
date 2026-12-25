@@ -10,7 +10,7 @@ Two ways, chosen per minigame:
 | | the art | what the port draws |
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
-| Xenocard | stays in the main menu; the turning pack and the tutorial's pages show through windows | the table, its START menu, the choice of the match, a match's end, deck building, the saved decks, the card viewer, card packs and the help whole; the tutorial's frame; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
+| Xenocard | the main menu's background art and logo; the turning pack and the tutorial's pages show through windows | the main menu, the table, its START menu, the choice of the match, a match's end, deck building, the saved decks, the card viewer, card packs and the help whole; the tutorial's frame; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
 | casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
 | drill | the scene | what each button does now |
 
@@ -54,7 +54,8 @@ before it takes the picture's width.
 
 **Two players** need a gamepad: with one, it is the second player's, and the first has the keyboard and mouse. With two
 gamepads the one connected last is the second player's. A match of Xenocard's "2P Battle" shares them out the same way
-(`xsg_marks_two`); the decks before it are chosen by the first player.
+(`xsg_marks_two`, in either look: `hud_marks.c` sends the marks for a 2P match even when the modern table has none to
+show); the decks before it are chosen by the first player.
 
 ## The casino's poker
 
@@ -125,6 +126,11 @@ With `display.ui = modern` a match's table, deck building and the card game's ot
   its rows with a + each. The game's reasons for refusing a press (CardErrorList) show for as long as it shows them;
   "Exit deck building mode?" is its own box. The PS2's editor has no sorting, so neither has this.
 
+- the main menu (fase 1, `card_play_sound1.c`): Game, Card, Help and Exit as rows over the game's own background art
+  and logo (Change BG still turns it), the open one's submenu beside it, and the game's guide line for the row under
+  the cursor (CardPlayTMessList 50..) in a panel at the foot. The game's cursor (MenuNo_1, SubNo_2) is the screen's; a
+  click on a row sets it and presses circle. The PS2's button cards, their labels and the turning card are not drawn.
+
 - the START menu of a match (flow request 6, `NewCMPGameModeExit`): a box of its four rows (Help, Options, End
   Phase, Game Over) and the options as pairs to choose between (1P and 2P Manual / Auto, the turn indicator and auto
   spin On / Off), with the game's guide line for the row or option under the cursor (CardPlayTMessList 70..78). A
@@ -158,7 +164,9 @@ With `display.ui = modern` a match's table, deck building and the card game's ot
   number, a bar of all of them and the keys.
 
 A button the help names inside a coloured term ("START Button") is unmarked first, so it reads as the player's own
-button as the others do. The pack's count on the PS2 ran on into the stack after its two digits ("1 素"); the port ends
+button as the others do. The game's words after a button ("Circle Button: Select") are cut to the button itself, with
+no space before the colon (`xsg_card_hud.c xsgTidyButtons`), so the help's list of keys reads as one: the key, then what
+it does. The pack's count on the PS2 ran on into the stack after its two digits ("1 素"); the port ends
 the string after them, in both looks. The card viewer read its keys from the PS2's address of the pad (0x490DBC), which
 is not the pad on the PC, so its cursor never moved by keys; the port reads the pad's repeat there, in both looks. The
 "Load deck?" asked before deck building is the deck screen's question box, as the others are.
@@ -174,7 +182,7 @@ scrolls it. 1430 + a START menu row, 1440 + option * 2 + word; 1450 + a saved de
 the chosen one again asks "Is this deck okay?"), 1460 + a row of its cards. 1500 + a row of the card viewer (the cursor
 goes there; the wheel scrolls). 1700 + a pack kind of the shelf (another kind chooses it, the chosen one opens), 1720 the
 pack to open, 1722 + the arrows (left, right), 1730 + a card of the pack opened (looks at it). 1800 + a help category,
-1810 + a topic (opens its page). Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
+1810 + a topic (opens its page). 1900 + a row of the main menu, 1910 + a row of its open submenu. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
 xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
 
 ## Pictures with buttons in them: `HudMarks`
@@ -193,7 +201,8 @@ xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
 `init_drill.c xsgDrillPlay`.
 
 SELECT opens Xenocard's help. On a gamepad that button is the system screen's, so the left stick's click opens the help
-too, and the prompts show it (`ui.cpp PromptPs2`).
+too, and the prompts show it (`ui.cpp PromptPs2`). A pad's button in a lit line (`hud.cpp Lit`) has its outline passes
+drawn dark (`ui.cpp PadButton`): drawn white they filled the holes of its symbol, so View and Menu were blank blobs.
 
 Texts the game prints itself need nothing: `hud.c` turns the font's button symbols, "SELECT Button" and "Directional
 Buttons" into the player's own.

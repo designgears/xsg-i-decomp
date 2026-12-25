@@ -15,6 +15,7 @@ void XenoPacksDraw();   // xenopacks.cpp: HUD_XC_PACKS
 void XenoHelpDraw();    // xenohelp.cpp: HUD_XC_HELP
 void XenoTutorialDraw();   // xenohelp.cpp: HUD_XC_TUTORIAL
 void XenoFoesDraw();    // xenoslots.cpp: HUD_XC_FOES
+void XenoTitleDraw();   // xenomenu.cpp: HUD_XC_TITLE
 
 namespace xc {
 

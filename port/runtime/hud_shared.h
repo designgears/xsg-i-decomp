@@ -408,7 +408,7 @@ typedef struct {
    As HudCasino: the game plays every rule, this says what is on the table.  Side 0 is the player's (1P), 1 the
    opponent's.  A card is its id, -1 none. */
 enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK, HUD_XC_SLOTS, HUD_XC_VIEW, HUD_XC_PACKS, HUD_XC_HELP, HUD_XC_TUTORIAL,
-       HUD_XC_FOES };
+       HUD_XC_FOES, HUD_XC_TITLE };
 enum { HUD_XC_CARDS = 150, HUD_XC_HAND = 24, HUD_XC_PILE = 40 };
 /* xsg_ui_image ids: card i's picture (224 x 160) at + i, sent when HudShared.xeno_want asks */
 enum { HUD_XC_PICTURES = 0x200 };
@@ -428,6 +428,8 @@ enum { HUD_XC_SLOT = 1450, HUD_XC_SLOT_ROW = 1460 };
 enum { HUD_XC_VIEW_ROW = 1500, HUD_XC_PACK = 1700, HUD_XC_PACK_OPEN = 1720, HUD_XC_PACK_ARROW = 1722, HUD_XC_DRAWN = 1730 };
 /* ... the help: a category (+ it), a topic of it (+ the topic) */
 enum { HUD_XC_HELP_CAT = 1800, HUD_XC_HELP_TOPIC = 1810 };
+/* ... the main menu (fase 1): its rows, an open submenu's rows */
+enum { HUD_XC_TITLE_ROW = 1900, HUD_XC_TITLE_SUB = 1910 };
 typedef struct {
     char name[28];                  /* UTF-8 */
     uint8_t rec[24];                /* its record (0x01000010 + id * 0x24) up to the name: + 0 its type (1 battle, 2 event,
@@ -544,6 +546,13 @@ typedef struct {
     int32_t quitting;               /* ModeExit_4: the game asks whether to leave */
     char name[HUD_XC_FOES_N][32];   /* EnemyDeckListStr */
 } HudXcFoes;
+/* Xenocard's main menu (fase 1, card_play_sound1.c): where its cursor is; the rows are the game's words, fixed */
+typedef struct {
+    int32_t main;                   /* MenuNo_1: 0 Game, 1 Card, 2 Help, 3 Exit */
+    int32_t sub;                    /* SubNo_2: the open submenu's row; -1 none open */
+    int32_t bg, bg_n;               /* save->background, of how many (BGFileNameList) */
+    char guide[320];                /* CardPlayTMessList[50 + main], [55 + main * 5 + sub]: what the cursor's row does */
+} HudXcTitle;
 typedef struct {
     HudHead h;
     int32_t screen;                 /* HUD_XC_* */
@@ -579,6 +588,7 @@ typedef struct {
     HudXcHelp manual;               /* HUD_XC_HELP */
     HudXcTutorial tutorial;         /* HUD_XC_TUTORIAL */
     HudXcFoes foes;                 /* HUD_XC_FOES */
+    HudXcTitle title;               /* HUD_XC_TITLE */
     HudXcEdit edit;                 /* HUD_XC_DECK */
     HudXcCard card[HUD_XC_CARDS];
 } HudXenocard;

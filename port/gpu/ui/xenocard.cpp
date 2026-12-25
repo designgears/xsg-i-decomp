@@ -666,6 +666,10 @@ void XenoDraw() {
         XenoFoesDraw();
         return;
     }
+    if (g_x->screen == HUD_XC_TITLE) {
+        XenoTitleDraw();
+        return;
+    }
     const Lay l = Layout();
     const float keep = ui.a;
     ui.a *= In(Key("xc", 1), 0.3f);

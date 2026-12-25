@@ -63,9 +63,11 @@ Left over:
   card viewer, card packs (opened by clicks, also at 1440 x 1080), the help (also at 3440 x 1440), the tutorial and the
   choice of the match (an exhibition at 1920 x 1080, the tournament at 1440 x 1080 and 3440 x 1440). Whole exhibitions
   from the menu to the prize by clicks alone and by keys (the opponent's deck poked empty to win).
-  Packs are not bought in the card game; they come as prizes and from the story's shops. Not seen: a 2P match on the
-  new table past the first exchange, a hand strip of the opponent's cards, a card's HP after real damage (a poked one
-  only), the help opened inside a match.
+  Packs are not bought in the card game; they come as prizes and from the story's shops. The main menu too (by keys
+  and clicks at 1920 x 1080, 3440 x 1440); the help opened inside a match (3440 x 1440); a 2P match past 1P's exchange
+  into 2P's turn, answered by the second gamepad (1920 x 1080). Still the PS2's frames between screens (the fades and
+  loads, a few frames each). Not seen: a hand strip of the opponent's cards, a card's HP after real damage (a poked
+  one only), a whole 2P match to its end by two gamepads.
 
 ## macOS (MACOS.md)
 

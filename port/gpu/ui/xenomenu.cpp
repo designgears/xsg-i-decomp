@@ -212,4 +212,100 @@ void MatchEnd(const R& field, float mid) {
 }
 
 }  // namespace xc
+using namespace xc;
+
+/* Xenocard's main menu (fase 1): the game's background (Change BG's) and its title show; the rows, the open submenu's
+   and what the cursor's row does are ours, in the game's words.  A click on a row is the cursor on it and CIRCLE
+   (xsg_card_hud.c xsgCardTitlePick); the pointer over one only lights it. */
+void XenoTitleDraw() {
+    const HudXcTitle& t = g_x->title;
+    const R page = ui.page;
+    const ImVec2 a = InPicture(0, 0), b = InPicture(512 * 16, 448 * 16);
+    const R art{a.x, a.y, b.x - a.x, b.y - a.y};
+    const float keep = ui.a;
+    ui.a *= In(Key("xt"), 0.35f);
+    Around(art);
+    // the art's sides melt into the ground around it: strips in that ground's colour at their height
+    if (art.x > 1) {
+        constexpr int kStrips = 24;
+        const float fw = std::min(180.0f, art.w * 0.12f);
+        for (int k = 0; k < kStrips; ++k) {
+            const float y0 = art.y + art.h * float(k) / kStrips, f = (y0 + art.h * 0.5f / kStrips) / ui.H;
+            const ImU32 g = Mix(IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255), f);
+            const R l{art.x, y0, fw, art.h / kStrips + 1}, r{art.r() - fw, y0, fw, art.h / kStrips + 1};
+            GradH(l, g, Fade(g, 0));
+            GradH(r, Fade(g, 0), g);
+        }
+    }
+    // the rows' side and the foot darkened into the art, so the rows read on any background; from the screen's edges,
+    // so the ground beside a 4:3 picture darkens with it and shows no step at the picture's edge
+    GradH({0, 0, art.x + art.w * 0.55f, ui.H}, IM_COL32(6, 9, 16, 215), IM_COL32(6, 9, 16, 0));
+    GradV({0, art.b() - 320, ui.W, 320}, IM_COL32(6, 9, 16, 0), IM_COL32(6, 9, 16, 225));
+    static const char* const kMain[4] = {"Game", "Card", "Help", "Exit"};
+    static const char* const kMainIcon[4] = {ic::kSword, ic::kCards, ic::kBookOpen, ic::kSignOut};
+    static const char* const kSub[3][4] = {{"Exhibition", "Tournament", "2P Battle", "Change BG"},
+                                           {"Create deck", "Open card", "View cards", ""},
+                                           {"Tutorial", "Help", "", ""}};
+    static const char* const kSubIcon[3][4] = {{ic::kTarget, ic::kCrown, ic::kUsers, ic::kImage},
+                                               {ic::kPencilSimple, ic::kPackage, ic::kEye, ""},
+                                               {ic::kPlay, ic::kInfo, "", ""}};
+    static const int kSubs[3] = {4, 3, 2};
+    constexpr float kW = 340, kH = 66, kTop = 360;
+    const float x = page.x + std::max(64.0f, page.w * 0.06f);
+    const bool open = t.sub >= 0 && t.main >= 0 && t.main < 3;
+    for (int i = 0; i < 4; ++i) {
+        const float in = Out(In(Key("xt row", i), 0.3f, 0.05f * float(i)));
+        const R r{x - (1 - in) * 30, kTop + float(i) * kH, kW, kH - 10};
+        const int index = HUD_XC_TITLE_ROW + i;
+        const bool cur = t.main == i, over = Hovered(GPU_MOUSE_UI_XENOCARD, index);
+        Hot(r, GPU_MOUSE_UI_XENOCARD, index);
+        const Look look = cur && !open ? kFocus : cur ? kCurrent : over ? kHover : kPlain;
+        const float k = ui.a;
+        ui.a *= in;
+        Slab(r, look, 9);
+        IconAt(kMainIcon[i], r.x + 32, r.cy(), 28, look == kFocus ? InkOf(look) : cur ? c::kGold : c::kText3);
+        Text(kRow, r.x + 60, r.cy(), InkOf(look), kMain[i], kL, r.w - 100);
+        if (i < 3) IconAt(ic::kCaretRight, r.r() - 26, r.cy(), 18, look == kFocus ? InkOf(look) : c::kText3);
+        ui.a = k;
+    }
+    if (!open && t.main >= 0 && t.main < 4) Frame("xt cursor", {x, kTop + float(t.main) * kH, kW, kH - 10}, 9);
+    if (open) {
+        const float sx = x + kW + 22, sy = kTop + float(t.main) * kH, mid = sy + (kH - 10) * 0.5f;
+        Line(x + kW, mid, sx, mid, Fade(c::kGold, 0.6f));
+        for (int j = 0; j < kSubs[t.main]; ++j) {
+            const float in = Out(In(Key("xt sub", t.main, j), 0.25f, 0.04f * float(j)));
+            const R r{sx - (1 - in) * 24, sy + float(j) * kH, kW, kH - 10};
+            const int index = HUD_XC_TITLE_SUB + j;
+            const bool cur = t.sub == j, over = Hovered(GPU_MOUSE_UI_XENOCARD, index);
+            Hot(r, GPU_MOUSE_UI_XENOCARD, index);
+            const Look look = cur ? kFocus : over ? kHover : kPlain;
+            const float k = ui.a;
+            ui.a *= in;
+            Slab(r, look, 9);
+            IconAt(kSubIcon[t.main][j], r.x + 32, r.cy(), 26, look == kFocus ? InkOf(look) : c::kText3);
+            Text(kRow, r.x + 60, r.cy(), InkOf(look), kSub[t.main][j], kL, r.w - 130);
+            if (t.main == 0 && j == 3 && t.bg_n > 0) {   // which of the backgrounds is up
+                char n[16];
+                std::snprintf(n, sizeof n, "%d / %d", t.bg + 1, t.bg_n);
+                Text(kLabel, r.r() - 22, r.cy(), look == kFocus ? InkOf(look) : c::kText3, n, kRt);
+            }
+            ui.a = k;
+        }
+        if (t.sub < kSubs[t.main]) Frame("xt cursor", {sx, sy + float(t.sub) * kH, kW, kH - 10}, 9);
+    }
+    // what the cursor's row does, in the game's words
+    const std::string guide = Plain(t.guide);
+    if (!guide.empty()) {
+        const float gw = std::min(page.r() - 64 - x, 1100.0f);
+        const float gh = Para(kBody, 0, 0, gw - 56, 0, guide.c_str(), 6, false) + 44;
+        const R g{x, 1080 - 104 - gh, gw, gh};
+        Fill(g, IM_COL32(10, 15, 26, 225));
+        Panel(g);
+        Edge(g, 12);
+        Para(kBody, g.x + 28, g.y + 22, g.w - 56, c::kText, guide.c_str(), 6);
+    }
+    ui.a = keep;
+    Keys({{PM_GLYPH_SELECT, {"Help", 0x100}}, {PM_GLYPH_CROSS, {"Back", 0x40}}, {PM_GLYPH_CIRCLE, {"Choose", 0x20}}});
+}
+
 }  // namespace xsgui

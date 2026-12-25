@@ -70,6 +70,7 @@ extern char *tutoxtx_tbl[];
 extern s16 ModeExit_4;
 extern int D_00A57668[], D_00A57728, D_00A57740[];   /* the tournament's opponents and round; an exhibition's */
 extern char *EnemyDeckListStr[];
+extern s16 MenuNo_1, SubNo_2;   /* the main menu's cursor: its row, the open submenu's (-1 none) */
 extern s16 Message_6;
 extern char *CardErrorList[];
 extern u8 TypeMaskLst[];
@@ -832,6 +833,48 @@ static void xsgCardFoes(CardGameWork *work)
         xsgScreenText(f->name[i], sizeof f->name[i], EnemyDeckListStr[tour ? D_00A57668[i] : D_00A57740[0]]);
 }
 
+/* The main menu (fase 1): where the cursor is, and what its row does in the game's words */
+static void xsgCardTitle(CardGameWork *work)
+{
+    HudXcTitle *t = &hud.title;
+    const int sub = SubNo_2;
+
+    t->main = MenuNo_1;
+    t->sub = MenuNo_1 >= 0 && MenuNo_1 < 3 ? sub : -1;
+    t->bg = work->save ? work->save->background : 0;
+    t->bg_n = 6;
+    xsgScreenText(t->guide, sizeof t->guide,
+                  sub < 0 ? CardPlayTMessList[50 + MenuNo_1] : CardPlayTMessList[55 + MenuNo_1 * 5 + sub]);
+}
+
+/* The mouse on it: a row (HUD_XC_TITLE_ROW +) clicked is the cursor on it and CIRCLE, which opens its submenu (another's
+   closes first), or leaves on Exit; a row of the open submenu (HUD_XC_TITLE_SUB +) the same.  The pointer over one only
+   lights it, as the menu has it in the modern UI. */
+static void xsgCardTitlePick(void)
+{
+    const XsgMouse *m = xsg_mouse();
+    const int i = m->ui_index;
+
+    xsg_mouse_capture();
+    if (m->ui_kind != XSG_UI_XENOCARD)
+        return;
+    if (i >= HUD_XC_TITLE_ROW && i < HUD_XC_TITLE_ROW + 4) {
+        xsg_mouse_hot();
+        if (!xsg_mouse_click(XSG_MB_LEFT))
+            return;
+        MenuNo_1 = (s16)(i - HUD_XC_TITLE_ROW);
+        SubNo_2 = -1;
+    } else if (i >= HUD_XC_TITLE_SUB && i < HUD_XC_TITLE_SUB + 4 && SubNo_2 >= 0) {
+        xsg_mouse_hot();
+        if (!xsg_mouse_click(XSG_MB_LEFT))
+            return;
+        SubNo_2 = (s16)(i - HUD_XC_TITLE_SUB);
+    } else {
+        return;
+    }
+    xsg_mouse_tap(XSG_PAD_CIRCLE);
+}
+
 static const unsigned char *xsgCardRecord(int id)
 {
     return (const unsigned char *)(CARD_RECORDS + id * 0x24);
@@ -994,6 +1037,8 @@ void xsgCardHud(CardGameWork *work)
             hud.screen = HUD_XC_TUTORIAL;
         if ((work->fase == 10 || work->fase == 11) && (work->faseStep == 4 || work->faseStep == 5) && !work->helpState)
             hud.screen = HUD_XC_FOES;   /* step 5: held while the game fades to the table */
+        if (work->fase == 1 && !work->helpState)
+            hud.screen = HUD_XC_TITLE;
         if (work->helpState)
             hud.screen = HUD_XC_HELP;
     }
@@ -1074,6 +1119,10 @@ void xsgCardHud(CardGameWork *work)
     }
     if (hud.screen == HUD_XC_TUTORIAL)
         xsgCardTutorial();
+    if (hud.screen == HUD_XC_TITLE) {
+        xsgCardTitlePick();
+        xsgCardTitle(work);
+    }
     if (hud.screen == HUD_XC_FOES) {
         xsg_mouse_capture();   /* only its keys take a click; a click elsewhere is not the PS2's CIRCLE here */
         xsgCardFoes(work);

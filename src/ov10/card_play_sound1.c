@@ -1608,16 +1608,24 @@ s32 CardMainProc(CardGameWork *work) {
 
         case 1: {
             int previousFase;
+#ifdef PORT_HOST
+            /* the modern menu (port/gpu/ui/xenomenu.cpp) draws its rows and box itself and takes the mouse: the game's
+               buttons, its picture of the mode and the guide's box are not drawn; the background and the title are */
+            const int modern = xsgCardHudUp();
+#else
+            const int modern = 0;
+#endif
 
                 xglFontDebugPrintf(0x54, 0, "Menu");
                 previousFase = work->fase;
                 CardFadeIn(work);
 #ifdef PORT_HOST
+                work->models[14].visible = !modern;
                 /* the mouse (port/docs/MOUSE.md): the buttons as drawn below, rows 37 apart (their
                    text at x 222 from y 140); an open submenu's at x 360 (Game from y 122, Card 194, Help 232) */
-                if (SubNo_2 < 0) {
+                if (!modern && SubNo_2 < 0) {
                     MenuNo_1 = xsg_mouse_grid_pick(171, 136, 171, 37, 1, 0, 4, 4, MenuNo_1);
-                } else if (MenuNo_1 >= 0 && MenuNo_1 < 3) {
+                } else if (!modern && MenuNo_1 >= 0 && MenuNo_1 < 3) {
                     static const short first[3] = {118, 190, 228}, count[3] = {4, 3, 2};
                     SubNo_2 = xsg_mouse_grid_pick(344, first[MenuNo_1], 168, 37, 1, 0, count[MenuNo_1], count[MenuNo_1], SubNo_2);
                 }
@@ -1758,7 +1766,7 @@ s32 CardMainProc(CardGameWork *work) {
                     }
                 }
 
-                {
+                if (!modern) {
                     char menuColor[] = "\v\r\0\f\x10\x10\x10";
                     char cursorColor[] = "\f(((";
                     CardFontCode5 selectColor = D_00A4C780;
