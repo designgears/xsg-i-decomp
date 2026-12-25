@@ -134,6 +134,17 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   real pad; rumble's effect on a motor was read from what SDL hands the pad, not felt.
 - The native menus' keys and buttons are fixed (Enter, Esc, Q / E, Z / C, R, F, Tab; the pad's shoulders and faces): rebinding does not move them.
 
+## The first hour, as a new player sees it (2026-12-25)
+
+Played from the AppImage with an empty profile (setup screen in a real window), then headless at 1920x1080: New Game, the opening,
+the simulator's tutorial fight, the ruins' fights, every menu tab, the first save, the hangar's shop, a mail, the pause menu, Continue,
+keyboard and pad hints. The setup screen's messages, New Game's two texts and both READMEs were reworded; what stays:
+- Nothing in the field says how to open the menu (F, or Y / Triangle) or pause (Esc); the game's own tutorial does not either.
+- The pause menu opens with Resume focused but Display's settings beside it, which reads as Resume's page.
+- New Game: two settings in two large, mostly empty panels.
+- The setup card's body text and the fight's event-slot label ("Points x2", "Critical up") are about 15 to 18 px at 1080p.
+- Not checked: the Windows README on Windows, a real pad, the mouse on these screens, Continue's "Load at room entrance".
+
 ## Bugs
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, 27 rooms the story spends most time in, 2026-12-25): no wall
   in the lens, no lost sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves the

@@ -20,7 +20,7 @@ struct Level { const char *value, *label, *help; };
 constexpr Level kLevels[5] = {
     {"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
     {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
-    {"original", "Original", "The game's own numbers."},
+    {"original", "Original", "The original game's balance."},
     {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
     {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."},
 };
@@ -265,7 +265,7 @@ void Summary(R r) {
         const float tw = Text(kHead, in.x, in.y + 18, c::kText, "Episode I");
         Chip(in.x + tw + 16, in.y + 6, kLevels[g_diff].label, c::kGold, c::kInk);
         in.top(52);
-        const float h = Para(kBody, in.x, in.y, in.w, c::kText2, "The story from its first scene, with the game's own start: levels, items and money as on the disc.");
+        const float h = Para(kBody, in.x, in.y, in.w, c::kText2, "The story from the beginning, with the original start: levels, items and money as on the disc.");
         if (const std::string rnd = RandomSays(); !rnd.empty()) Para(kBody, in.x, in.y + h + 16, in.w, c::kGold, rnd.c_str());
     }
     if (Button(foot.top(52, 12), "Start", g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }

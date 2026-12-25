@@ -38,7 +38,7 @@ XSG_SETTING("display.scale_mode", "XSG_GPU_SCALEMODE", "fit", "fit|integer", 1, 
 XSG_SETTING("display.filter", "XSG_GPU_FILTER", "linear", "linear|nearest", 1, "How a picture of the PS2's lines (engine = ps2, or resolution = exact) is enlarged to the window. The new engine draws others at the window's size.")
 XSG_SETTING("display.ui", "XSG_GPU_UI", "modern", "modern|original", 1, "The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D).")
 XSG_SETTING("display.prompts", 0, "auto", "auto|xbox|playstation|nintendo|deck|keyboard", 1, "Button prompts in the modern UI (auto: the connected controller, or the keyboard; on a Steam Deck its own).")
-XSG_SETTING("display.prompt_style", 0, "default", "default|white|outline", 1, "How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines.")
+XSG_SETTING("display.prompt_style", 0, "default", "default|white|outline", 1, "How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in color, white, or as outlines.")
 XSG_SETTING("display.text_size", 0, "100", "80..150", 1, "The size of dialogue text and of the subtitles of scenes and films (modern UI), in percent of the original's; long lines wrap.")
 XSG_SETTING("display.subtitle_backing", 0, "0", "0|1", 1, "1: a dark band behind the subtitles of scenes and films (modern UI).")
 XSG_SETTING("display.ui_motion", 0, "1", "0|1", 1, "Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still).")
