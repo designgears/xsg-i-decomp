@@ -119,7 +119,7 @@ const std::vector<Row>& Rows() {
                      [](float t) { Grade([t](photo::Grade& g) { g.focus = float(LogLerp(0.5, 60, t)); }); },
                      [] { const float f = photo::Graded().focus; return Fmt(f < 10 ? "%.1f m" : "%.0f m", f); },
                      [] { return photo::Graded().aperture > 0; }});
-        r.push_back({Row::kHead, "Colour"});
+        r.push_back({Row::kHead, "Color"});
         r.push_back({Row::kSlide, "Exposure", 40, [] { return (photo::Graded().exposure + 2) / 4; },
                      [](float t) { Grade([t](photo::Grade& g) { g.exposure = std::round(t * 40) / 10 - 2; }); },
                      [] { const float e = photo::Graded().exposure; return std::fabs(e) < 0.05f ? std::string("0.0 EV") : Fmt("%+.1f EV", e); }});

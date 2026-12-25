@@ -32,7 +32,7 @@ constexpr Part kParts[7] = {
     {PM_NG_MONEY, "Money", ic::kCoins, "The gold the party has."},
     {PM_NG_AGWS, "A.G.W.S. and their parts", ic::kRobot, "The A.G.W.S. as they were fitted, and the ones bought in shops. The story still gives the others when it does."},
     {PM_NG_CARDS, "Xenocards", ic::kCards, "The cards collected and the deck."},
-    {PM_NG_RECORDS, "Enemy records", ic::kDatabase, "The enemies the U.M.N. database has met and analysed."},
+    {PM_NG_RECORDS, "Enemy records", ic::kDatabase, "The enemies the U.M.N. database has met and analyzed."},
 };
 constexpr const char* kPresets[3] = {"Everything", "Only records", "Own choice"};
 constexpr unsigned kPresetMask[2] = {PM_NG_ALL, PM_NG_ONLY_RECORDS};
