@@ -139,8 +139,37 @@ template <class T> Vulkan::BufferHandle Buffer(const std::vector<T>& v, VkBuffer
     return {};
 }
 
-/* All meshes' vertices and indices, put together anew when there are new ones (a scene's come at once) */
-struct Arena { Vulkan::BufferHandle vb, ib; bool stale = false; } g_arena;
+/* All meshes' vertices and indices, in two buffers in which each mesh keeps its place.  A new one goes into what one that was forgotten left,
+   or after the last; when that has no room the buffers grow, and only when most of them stand empty are they made anew. */
+struct Space {
+    uint32_t size = 0, used = 0;
+    std::map<uint32_t, uint32_t> holes;     /* where, how many */
+    bool Take(uint32_t n, uint32_t* at) {
+        for (auto it = holes.begin(); it != holes.end(); ++it) {
+            if (it->second < n) continue;
+            *at = it->first, used += n;
+            if (it->second > n) holes[it->first + n] = it->second - n;
+            holes.erase(it);
+            return true;
+        }
+        return false;
+    }
+    void Give(uint32_t at, uint32_t n) {
+        used -= n;
+        auto next = holes.lower_bound(at);
+        if (next != holes.end() && next->first == at + n) n += next->second, next = holes.erase(next);
+        if (next != holes.begin() && std::prev(next)->first + std::prev(next)->second == at) std::prev(next)->second += n;
+        else holes[at] = n;
+    }
+};
+struct Arena {
+    Vulkan::BufferHandle vb, ib;
+    Space v, i;
+    uint32_t waiting = 0;                   /* meshes made for their program (Ready) that have no place yet */
+    bool anew = false;                      /* most of them stand empty (Drop) */
+    Vulkan::Fence copying;                  /* the card copies into grown buffers: until then a place given up stays taken (later), */
+    std::vector<std::pair<Space*, std::pair<uint32_t, uint32_t>>> later;    /* or the copy would come over what the CPU writes there */
+} g_arena;
 std::vector<float> g_normals(128 * 4);     /* EG_NORMALS */
 
 /* A batch between two of its keys (the headers of VU1_PROGRAMS.md): places and normals, or the colours */
@@ -223,32 +252,119 @@ void Ready(Mesh& m, const Program& pr) {
     if (m.layout >= 0) return;
     ParseMesh(m, pr.layout);
     std::vector<uint8_t>().swap(m.codes);
-    g_arena.stale = true;
+    ++g_arena.waiting;
 }
-bool Gather() {
-    if (!g_arena.stale) return g_arena.vb && g_arena.ib;
-    size_t v = 0, i = 0;
-    for (const auto& [id, m] : g_meshes) v += m.v.size(), i += m.index.size();
-    auto make = [](size_t bytes, VkBufferUsageFlags usage) {
-        Vulkan::BufferCreateInfo bi = {};
-        bi.domain = xsgmem::StreamDomain(*g_dev, true);
-        bi.size = std::max<VkDeviceSize>(bytes, 256);
-        bi.usage = usage;
-        return g_dev->create_buffer(bi);
+/* A mesh's place given up */
+void Free(Mesh& m) {
+    const bool wait = g_arena.copying && !g_arena.copying->wait_timeout(0);
+    auto give = [wait](Space& s, uint32_t at, size_t n) {
+        if (n) wait ? g_arena.later.push_back({&s, {at, uint32_t(n)}}) : s.Give(at, uint32_t(n));
     };
-    g_arena.vb = make(v * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), g_arena.ib = make(i * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    give(g_arena.v, m.base_vertex, m.v.size()), give(g_arena.i, m.base_index, m.index.size());
+    m.placed = false;
+}
+/* A mesh that goes.  What a step still shown could draw is never given up (Bury). */
+void Drop(Mesh& m) {
+    if (m.layout < 0) return;
+    if (!m.placed) { --g_arena.waiting; return; }
+    Free(m);
+    g_arena.anew |= g_arena.v.size > (1u << 16) && g_arena.v.used < g_arena.v.size / 4;     // (5 MB and less are kept)
+}
+bool Place(Mesh& m) {
+    const uint32_t nv = uint32_t(m.v.size()), ni = uint32_t(m.index.size());
+    uint32_t at_v = 0, at_i = 0;
+    if (nv && !g_arena.v.Take(nv, &at_v)) return false;
+    if (ni && !g_arena.i.Take(ni, &at_i)) {
+        if (nv) g_arena.v.Give(at_v, nv);
+        return false;
+    }
+    m.base_vertex = at_v, m.base_index = at_i, m.placed = true;
+    return true;
+}
+void Write(const Mesh& m, Vertex* to_v, uint32_t* to_i) {
+    if (!m.v.empty()) std::memcpy(to_v + m.base_vertex, m.v.data(), m.v.size() * sizeof(Vertex));
+    if (!m.index.empty()) std::memcpy(to_i + m.base_index, m.index.data(), m.index.size() * 4);
+}
+Vulkan::BufferHandle Make(uint32_t n, size_t each, VkBufferUsageFlags usage) {
+    Vulkan::BufferCreateInfo bi = {};
+    bi.domain = xsgmem::StreamDomain(*g_dev, true);
+    bi.size = VkDeviceSize(n) * each;
+    bi.usage = usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    return g_dev->create_buffer(bi);
+}
+/* Both buffers anew, half as large again as what is in them; the steps still shown keep the old ones until the card is done with them */
+bool Remake() {
+    uint64_t v = 0, i = 0;
+    for (const auto& [id, m] : g_meshes)
+        if (m.layout >= 0) v += m.v.size(), i += m.index.size();
+    for (Space* s : {&g_arena.v, &g_arena.i}) *s = Space();
+    g_arena.later.clear(), g_arena.copying.reset();
+    g_arena.v.size = uint32_t(std::min<uint64_t>(v + v / 2 + 1024, UINT32_MAX / sizeof(Vertex))), g_arena.i.size = uint32_t(std::min<uint64_t>(i + i / 2 + 1024, UINT32_MAX / 4));
+    g_arena.v.holes[0] = g_arena.v.size, g_arena.i.holes[0] = g_arena.i.size;
+    g_arena.vb = Make(g_arena.v.size, sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), g_arena.ib = Make(g_arena.i.size, 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     auto* const to_v = g_arena.vb ? static_cast<Vertex*>(g_dev->map_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
     auto* const to_i = g_arena.ib ? static_cast<uint32_t*>(g_dev->map_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
-    if (!to_v || !to_i) return false;
-    v = i = 0;
-    for (auto& [id, m] : g_meshes) {
-        m.base_vertex = uint32_t(v), m.base_index = uint32_t(i);
-        if (!m.v.empty()) std::memcpy(to_v + v, m.v.data(), m.v.size() * sizeof(Vertex));
-        if (!m.index.empty()) std::memcpy(to_i + i, m.index.data(), m.index.size() * 4);
-        v += m.v.size(), i += m.index.size();
-    }
+    if (!to_v || !to_i) return g_arena.vb = g_arena.ib = {}, false;
+    for (auto& [id, m] : g_meshes)
+        if (m.layout >= 0) Place(m), Write(m, to_v, to_i);
     g_dev->unmap_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT), g_dev->unmap_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT);
-    g_arena.stale = false;
+    g_arena.waiting = 0, g_arena.anew = false;
+    return true;
+}
+/* Room for so many more, each mesh where it was: larger buffers, into which the card copies the meshes (not the holes, which the CPU may
+   write into before the card has copied) */
+bool Grow(uint64_t more_v, uint64_t more_i) {
+    auto widen = [](Space& s, uint64_t more, size_t each) {
+        const uint64_t n = s.used + more, to = std::min<uint64_t>(std::max(n + n / 2, s.size + more) + 1024, UINT32_MAX / each);
+        if (to <= s.size) return false;
+        s.used += uint32_t(to - s.size);
+        s.Give(s.size, uint32_t(to - s.size));
+        s.size = uint32_t(to);
+        return true;
+    };
+    if (!widen(g_arena.v, more_v, sizeof(Vertex)) || !widen(g_arena.i, more_i, 4)) return false;
+    auto vb = Make(g_arena.v.size, sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), ib = Make(g_arena.i.size, 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    if (!vb || !ib) return false;
+    std::vector<VkBufferCopy> cv, ci;
+    for (const auto& [id, m] : g_meshes) {
+        if (!m.placed) continue;
+        if (!m.v.empty()) cv.push_back({m.base_vertex * sizeof(Vertex), m.base_vertex * sizeof(Vertex), m.v.size() * sizeof(Vertex)});
+        if (!m.index.empty()) ci.push_back({m.base_index * VkDeviceSize(4), m.base_index * VkDeviceSize(4), m.index.size() * 4});
+    }
+    auto cmd = g_dev->request_command_buffer();
+    if (!cv.empty()) cmd->copy_buffer(*vb, *g_arena.vb, cv.data(), cv.size());
+    if (!ci.empty()) cmd->copy_buffer(*ib, *g_arena.ib, ci.data(), ci.size());
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                 VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);     // (and a next growth's copy)
+    g_arena.copying.reset();
+    g_dev->submit(cmd, &g_arena.copying);
+    g_arena.vb = std::move(vb), g_arena.ib = std::move(ib);
+    return true;
+}
+bool Gather() {
+    if (!g_arena.later.empty() && (!g_arena.copying || g_arena.copying->wait_timeout(0))) {
+        for (auto& [space, at] : g_arena.later) space->Give(at.first, at.second);
+        g_arena.later.clear(), g_arena.copying.reset();
+    }
+    if (g_arena.anew || !g_arena.vb || !g_arena.ib) return Remake();
+    if (!g_arena.waiting) return true;
+    std::vector<Mesh*> fresh;
+    uint64_t nv = 0, ni = 0;
+    for (auto& [id, m] : g_meshes)
+        if (m.layout >= 0 && !m.placed) fresh.push_back(&m), nv += m.v.size(), ni += m.index.size();
+    size_t k = 0;
+    while (k < fresh.size() && Place(*fresh[k])) ++k;
+    if (k < fresh.size()) {
+        while (k) Free(*fresh[--k]);
+        if (!Grow(nv, ni)) return Remake();
+        for (Mesh* m : fresh)
+            if (!Place(*m)) return Remake();
+    }
+    auto* const to_v = static_cast<Vertex*>(g_dev->map_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+    auto* const to_i = static_cast<uint32_t*>(g_dev->map_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+    for (const Mesh* m : fresh) Write(*m, to_v, to_i);
+    g_dev->unmap_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT), g_dev->unmap_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    g_arena.waiting = 0;
     return true;
 }
 /* What the game has no more use for (EG_FORGET), once no step that is still shown can have it */
@@ -257,7 +373,7 @@ std::vector<Dead> g_dead;
 void Bury() {
     for (Dead& d : g_dead) {
         if (--d.steps) continue;
-        if (g_meshes.erase(d.id)) g_arena.stale = true;
+        if (const auto it = g_meshes.find(d.id); it != g_meshes.end()) Drop(it->second), g_meshes.erase(it);
         if (g_sets.count(d.id)) names::Forget(d.id), ForgetImages(d.id), g_sets.erase(d.id);
     }
     g_dead.erase(std::remove_if(g_dead.begin(), g_dead.end(), [](const Dead& d) { return d.steps <= 0; }), g_dead.end());
@@ -666,6 +782,7 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
     switch (kind) {
     case EG_MESH: {
         Mesh& m = g_meshes[id];
+        Drop(m);
         m = Mesh();
         std::memcpy(&m.head, payload, sizeof m.head);
         m.codes.assign(payload + sizeof m.head, payload + sizeof m.head + m.head.bytes);

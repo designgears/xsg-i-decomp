@@ -72,7 +72,8 @@ struct Mesh {
     std::vector<float> keys;
     int layout = -1;
     bool glows = false;                                 /* a lamp, a screen: painted evenly at 120 or more (RENDER2_LIGHT.md L1) */
-    uint32_t base_vertex = 0, base_index = 0;           /* in the buffers all meshes share (eg_scene.cpp Gather) */
+    uint32_t base_vertex = 0, base_index = 0;           /* in the buffers all meshes share (eg_scene.cpp Gather), */
+    bool placed = false;                                /* once it has its place there */
     const char* Name() const { return reinterpret_cast<const char*>(head.block); }
     const char* Texture() const { return reinterpret_cast<const char*>(head.block) + 0x150; }
 };

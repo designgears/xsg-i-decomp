@@ -14,7 +14,10 @@ written before and during the building; where they differ from the code, the cod
 
 1. **The game says what it draws.** Every part of a model is taken at the model library (`src/main/nml_packet_add.c`, `port/runtime/eg_game.cpp`): its mesh, its texture set, its
    matrices, which VU1 program would have drawn it. Meshes and textures are sent once. Everything else (effects, 2D, fades, films) stays the
-   packets it always was, in the same ring and the same order (`port/runtime/eg_ipc.h`).
+   packets it always was, in the same ring and the same order (`port/runtime/eg_ipc.h`). With each look the game sums a 30th of a mesh or
+   texture set again and sends it anew when the sums of all of it have changed (`Know`): one changed in place is drawn as it was for 30 looks
+   at most. The renderer keeps all meshes in two buffers in which each keeps its place (`eg_scene.cpp Gather`): a new one goes into a gap or
+   after the last; without room the card copies them into larger buffers.
 2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. If one over
    a quarter of the picture is missing, the last picture stays for 30 steps at most, then what there is is drawn; the log has one line for it and one for how many steps
    the held picture stood (`Complete` in `eg_scene.cpp`; seen 2026-12-25 with `debug.engine_large`: the window's picture did not change while it was held).
@@ -169,6 +172,11 @@ Headless at 1920 x 1080 on 2026-12-25 (`.work/tools/deck/cost.py`), CPU per vbla
 tutorial fight 0.8 to 0.9 and 0.5 to 0.7 ms, cutscene ev1310 0.6 to 0.7 and 0.5 to 0.7 ms (the spread is that of runs alike). The renderer's time is mostly the
 driver, the buffers made anew each picture and the texture names; the game's is the game. Parts without bones (rooms) no longer carry 3.7 KB of empty matrices
 each in the per-picture buffer (about 40 % of it in the street).
+
+Entering a room (`.work/tools/meshes/cost.py`, 2026-12-25): the renderer's longest picture to build on the way in was 17 to 30 ms in the street and 12 to 21 ms
+in the tutorial fight from run to run, mostly decoding textures (up to 8 ms) and the engine's skies (up to 12 ms). Placing the meshes took up to 1.9 ms of it when
+the buffers were made anew for each new mesh, 0.8 ms now. The game's looks at meshes and texture sets took up to 0.9 to 1.5 ms of a vblank when every 30th was at
+all of one, 0.14 to 0.66 ms in slices; a set that is new or changed is summed whole once (up to 1.4 ms), as it is sent whole.
 
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 
