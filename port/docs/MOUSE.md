@@ -97,7 +97,9 @@ The game's own field camera is the map's and takes no input; only the third-pers
   locators, and everything with `engine = ps2`). A walk ends with CIRCLE only when `GameFieldUseNow` /
   `GameLocatorUseNow` name the clicked thing, so a click never uses what she happens to face. A box (not drawn
   through `MAP_drawUnitAt`, so no id) is matched by the screen rectangle around its eight corners: the near,
-  top-down cameras of some rooms put the pointer above its column.
+  top-down cameras of some rooms put the pointer above its column. A click that hits nothing else also takes a
+  locator by a column 3.6 tall instead of 1.6: the Foundation's island map (cf2130) floats its entrance signs 2.5 to 3.3 over
+  their lines, and those signs are what a player clicks.
 - What the pointer says: over a door the hand gets a small "Open" tag, over a terminal, desk or switch "Use"
   (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline; at the screen's right or bottom edge the tag goes to
   the hand's other side. Greyed battle commands and Ethers / items say why

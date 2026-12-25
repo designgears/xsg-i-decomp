@@ -188,6 +188,8 @@ FieldUse FieldUseAt(const uint8_t* cam, const float* player, int pick, float px,
         }
         if (hit) break;
     }
+    int high = -1;           // a line whose taller column holds the pointer: the Foundation's island map floats its
+    float high_x = 0, high_z = 0;   // entrance signs 2.5 to 3.3 over their lines; taken only when the click hits nothing else
     for (int k = 0; k < 50; ++k) {   // the floor's button locators: a column over the line's middle or the region
         float a[3], b[3];
         const int t = GameLocator(k, a, b);
@@ -195,9 +197,13 @@ FieldUse FieldUseAt(const uint8_t* cam, const float* player, int pick, float px,
         if (!Spot(k, a, b) || std::fabs(a[1] - player[1]) > 2.0f) continue;
         const float half = std::hypot(b[0] - a[0], b[2] - a[2]) * (t == 1 ? 0.5f : 1.0f);
         const float cx = t == 1 ? (a[0] + b[0]) * 0.5f : a[0], cz = t == 1 ? (a[2] + b[2]) * 0.5f : a[2];
-        if (u.kind != kUsePerson || pick != u.index + 1)
+        if (u.kind != kUsePerson || pick != u.index + 1) {
             if (InColumn(cam, cx, a[1], a[1] + 1.6f, cz, std::fmin(half, 1.5f), px, py)) take(kUseSpot, k, 0, cx, cz);
+            else if (high < 0 && InColumn(cam, cx, a[1], a[1] + 3.6f, cz, std::fmin(half, 1.5f), px, py))
+                high = k, high_x = cx, high_z = cz;
+        }
     }
+    if (!u.kind && high >= 0) take(kUseSpot, high, 0, high_x, high_z);
     if (u.kind == kUsePerson) u.arrive = 0.95f;
     else if (u.kind == kUseSpot) u.arrive = 0.3f;
     else if (u.kind == kUseSymbol) u.arrive = 0.25f;
