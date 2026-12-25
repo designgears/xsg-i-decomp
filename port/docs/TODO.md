@@ -88,11 +88,18 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 
 - Linux x86-64: the 64-bit game is the default (X32.md, Status), with the 32-bit one packed beside it to compare. Left: the
   owner's play-through on it, then the AppImage with `--game64 only` (PACKAGING.md), which drops the 32-bit libraries.
-- The default AppImage (`beside`, AppRun starting the 64-bit game) not yet built or run, nor the release job with clang, lld
-  and llvm; the 64-bit game on the Steam Deck not tried.
-- Not checked in the 64-bit build: achievements with a real login, a long play from the start, an A.G.W.S. fight of the story (only the
-  minigame's), Xenocard against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played).
-- The texture dump (`[renderer] texture_dump`) writes nothing in a headless test run, in either build: packs were checked with an older dump.
+- The default AppImage (`beside`) played headless with its own folders (title, New Game, the Drone SPX fight, saves and loads), and
+  release.yml's Linux steps run by hand in a fresh folder (clang, lld and llvm 23 from the host, not its container): it packs since
+  `licenses.sh` finds the licences of fetched trees. Not tried: the release job itself, the 64-bit game on the Steam Deck.
+- Not checked in the 64-bit build: achievements with a real login, an A.G.W.S. fight of the story (only the minigame's), Xenocard
+  against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played). The story route
+  (`route.py`) played 21 legs on it, the simulator to D4's crane, without a fault in the log and with the memory flat (the game 70 to
+  95 MB, the renderer 335 to 590 MB); it stopped at `vaporizer` on the route's own climb down the crane's ladder (`nav.py`).
+- Functions that end without a value their callers read (`gcc -flto -Wlto-type-mismatch -Wreturn-type` over the 32-bit build, X32.md):
+  five fixed, the rest checked unused. Not seen played: an A.G.W.S. hit while dashing (`_DamageExecCmd`), a fight with all object
+  tasks taken (`objDmgNumCreate`).
+- Test runs write only into their run folder (`wingame.py`: XDG folders and HOME of their own, pictures there too); its Windows
+  counterpart (APPDATA, LOCALAPPDATA) not run.
 - The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
   misaligned Vector4s. A fight compares only from a seed set at the room's start; a test run that starts in lockstep from
   the first vblank would not need that.
@@ -133,8 +140,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
   The Gnosis is as made; ev2500 and ev2520 not looked at (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
-- Films: a light column 1 pixel wide at the right edge of the picture (x 1118 in a 1280 x 720 window; grey in the credits, cyan in
-  cf9024), in both builds: believed to be the film's picture sampled past its edge.
 - New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
   room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
