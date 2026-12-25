@@ -57,6 +57,17 @@ void ReadBuffer(const Stage& st, int32_t buffer, const State& s, int32_t window[
 bool Scissor(const Stage& st, int32_t buffer, const State& s, VkRect2D* o);
 /* The buffer the picture is in (the last of the two screens that was drawn into), or null */
 const Vulkan::Image* Shown(const Frame& f);
+/* Copies of all buffers that have something in them: a Frame with these is drawn without a trace */
+void KeepAll(Vulkan::CommandBuffer& cmd, Before& was);
+/* A local->host transfer (TRXDIR 1) out of the buffer at bp, bw: the pixels of ours under x, y, w, h of the GS's are copied into `buf`, which the
+   host reads once the commands are done.  false: no buffer of ours with something in it lies there */
+struct Readback {
+    Vulkan::BufferHandle buf;
+    int32_t x0, y0, w, h;               /* what of ours was copied */
+    float sx, sy, ox;                   /* our pixels for one of the GS's; the GS's x = 0 is at ox of its pixels */
+    bool fine;                          /* 16 bits a channel */
+};
+bool ReadBack(Stage& st, uint32_t bp, uint32_t bw, int32_t x, int32_t y, int32_t w, int32_t h, Readback* o);
 
 }  // namespace eg
 

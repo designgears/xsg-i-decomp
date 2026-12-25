@@ -78,6 +78,7 @@ bool g_alone;                           /* EG_ALONE */
 uint32_t g_hold;                        /* so many pictures more the classic renderer is asked for */
 int g_stay;                             /* vblanks for which ours stays up until its first one is there */
 bool g_steps, g_fresh;                  /* the stream says when a step is complete; one has been drawn since the last vblank */
+uint64_t g_done;                        /* steps drawn */
 Vulkan::ImageHandle g_show;
 double g_show_sign;
 uint32_t g_show_newer;
@@ -155,6 +156,7 @@ void Morph(const Mesh& m, float weight, bool colours, std::vector<Vertex>& out) 
 }
 
 uint32_t g_left_out;                    // draws of parts whose texture has no name, in the picture drawn last
+std::function<void(Stage&)> g_read;     // at the end of the picture that is drawn, before its buffers are put back (StoreImage)
 
 /* What all draws of a part have in common */
 struct Common { const EgPart& p; const Program& pr; int32_t base; bool own; uint32_t consts, joints, cut, part; int32_t was, was_joints, world; };
@@ -449,6 +451,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     Vulkan::ImageHandle out;
     if (const Vulkan::Image* const from = Shown(f)) out = picture::Finish(*cmd, *from, g_plan);
     if (out) mouse::Draw(*cmd, f, scene.sides, *out, st.wide);
+    if (g_read) g_read(st);
     picture::Ended(*cmd);
     mouse::Submit(cmd);
     EndBuffers(f);
@@ -523,6 +526,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     if (look) n->look = *look;
     n->came = xsgrate::Ns();
     n->f.vsync = s.frame;
+    ++g_done;
     Bury();
     if (auto p = Render(n->f, 0, nullptr, nullptr)) g_picture = p;
     n->f.unnamed += g_left_out;
@@ -701,6 +705,84 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
     }
     if (g_shots.count(frame))
         Log("vsync %u: %zu parts, %zu prims, %u unnamed, %zu meshes, %zu sets", frame, g_frame.parts.size(), g_frame.prims.size(), g_frame.unnamed, g_meshes.size(), g_sets.size());
+}
+
+/* A local->host transfer as the GS would give it, out of our buffers as they are at this place of the stream: the picture so far is drawn once
+   more without a trace, and its buffer is kept on the host until something is drawn after it (a snapshot reads 8 x 8 pixels at a time). */
+bool ReadFifo(uint8_t* out, uint32_t qwords) {
+    if (!g_on) return false;
+    std::lock_guard<std::mutex> l(g_busy);
+    static struct { std::vector<uint8_t> px; uint64_t key = ~0ull; Readback r; } got;
+    static uint64_t at;                 // bytes of this transfer already given
+    const uint64_t b = g_regs.r[0x50], pos = g_regs.r[0x51], reg = g_regs.r[0x52];
+    const uint32_t bp = Bits(b, 0, 14), bw = Bits(b, 16, 6), psm = Bits(b, 24, 6);
+    const int32_t x = int32_t(Bits(pos, 0, 11)), y = int32_t(Bits(pos, 16, 11)), w = int32_t(Bits(reg, 0, 12)), h = int32_t(Bits(reg, 32, 12));
+    const uint32_t bits = psm == 0 || psm == 0x30 ? 32 : psm == 1 ? 24 : psm == 2 || psm == 0xa ? 16 : 0;
+    std::memset(out, 0, size_t(qwords) * 16);
+    const uint64_t total = (uint64_t(w) * uint64_t(h) * bits / 8 + 15) & ~15ull;
+    if (!bits || !total) return true;
+    const uint64_t key = g_done << 40 ^ uint64_t(g_frame.items.size()) << 20 ^ g_frame.prim_vertices.size() ^ uint64_t(bp) << 48 ^ uint64_t(bw) << 42;
+    if (got.key != key && psm != 0x30) {
+        got = {};
+        const uint32_t whole = 2048;            // all of the buffer, at once
+        auto take = [&](Stage& st) { ReadBack(st, bp, bw, -1024, 0, int32_t(whole), int32_t(whole), &got.r); };
+        EndPrims(g_frame, nullptr);
+        if (!g_frame.items.empty()) {
+            Frame c = g_frame;
+            c.before = std::make_shared<Before>();
+            c.cams.assign(g_cams, g_cams + 64);
+            auto cmd = g_dev->request_command_buffer();
+            KeepAll(*cmd, *c.before);
+            g_dev->submit(cmd);
+            g_read = take;
+            Render(c, 0, nullptr, nullptr);
+            g_read = nullptr;
+        } else {
+            auto cmd = g_dev->request_command_buffer();
+            Stage st = {cmd.get(), &g_plan};
+            st.Phase(true);
+            take(st);
+            g_dev->submit(cmd);
+        }
+        if (got.r.buf) {
+            Vulkan::Fence fence;
+            g_dev->submit_empty(Vulkan::CommandBuffer::Type::Generic, &fence);
+            fence->wait();
+            const size_t n = size_t(got.r.w) * size_t(got.r.h) * (got.r.fine ? 8 : 4);
+            got.px.resize(n);
+            std::memcpy(got.px.data(), g_dev->map_host_buffer(*got.r.buf, Vulkan::MEMORY_ACCESS_READ_BIT), n);
+            g_dev->unmap_host_buffer(*got.r.buf, Vulkan::MEMORY_ACCESS_READ_BIT);
+            got.r.buf.reset();
+        }
+        got.key = key;
+    }
+    /* One GS pixel: the mean of ours over it, as the GS's 8 bits, alpha 0x80 = 1.0 */
+    auto pixel = [&](int32_t gx, int32_t gy) -> uint32_t {
+        const Readback& r = got.r;
+        if (got.px.empty()) return 0;
+        const int32_t x0 = int32_t((float(gx) + r.ox) * r.sx) - r.x0, x1 = std::max(x0 + 1, int32_t((float(gx + 1) + r.ox) * r.sx) - r.x0);
+        const int32_t y0 = int32_t(float(gy) * r.sy) - r.y0, y1 = std::max(y0 + 1, int32_t(float(gy + 1) * r.sy) - r.y0);
+        double sum[4] = {};
+        int n = 0;
+        for (int32_t v = std::max(0, y0); v < std::min(y1, r.h); ++v)
+            for (int32_t u = std::max(0, x0); u < std::min(x1, r.w); ++u, ++n)
+                for (int k = 0; k < 4; ++k)
+                    sum[k] += r.fine ? double(reinterpret_cast<const uint16_t*>(got.px.data())[(size_t(v) * r.w + u) * 4 + k]) / 65535.0
+                                     : double(got.px[(size_t(v) * r.w + u) * 4 + k]) / 255.0;
+        if (!n) return 0;
+        uint32_t c = 0;
+        for (int k = 0; k < 4; ++k) c |= uint32_t(std::lround(sum[k] / n * (k == 3 ? 128.0 : 255.0))) << 8 * k;
+        return c;
+    };
+    const uint64_t from = at, to = std::min(total, at + uint64_t(qwords) * 16);
+    for (uint64_t i = from * 8 / bits; psm != 0x30 && i < uint64_t(w) * uint64_t(h) && i * bits / 8 < to; ++i) {
+        const uint32_t c = pixel(x + int32_t(i % uint32_t(w)), y + int32_t(i / uint32_t(w)));
+        const uint32_t v = bits == 16 ? (c >> 3 & 31) | (c >> 11 & 31) << 5 | (c >> 19 & 31) << 10 | (c >> 31) << 15 : c;
+        for (uint32_t k = 0; k < bits / 8; ++k)
+            if (const uint64_t o = i * bits / 8 + k; o >= from && o < to) out[o - from] = uint8_t(v >> 8 * k);
+    }
+    at = to >= total ? 0 : to;
+    return true;
 }
 
 const Vulkan::ImageHandle& Picture() {

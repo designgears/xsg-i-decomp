@@ -2183,7 +2183,7 @@ int main(int argc, char** argv) {
             uint32_t n = h.b;
             if (n > XSG_GPU_REPLY / 16) n = XSG_GPU_REPLY / 16;
             if (r.gs_on) r.gs.read_transfer_fifo(reply, n);
-            else std::memset(reply, 0, size_t(n) * 16);
+            else if (!eg::ReadFifo(reply, n)) std::memset(reply, 0, size_t(n) * 16);
             r.Reply(h.a);
             break;
         }

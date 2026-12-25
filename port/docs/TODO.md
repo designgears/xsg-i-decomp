@@ -4,17 +4,20 @@ As of 2026-12-25. Take a line out when it is done.
 
 ## The new graphics engine (ENGINE.md)
 
-- Play it: fights, minigames, films and cutscenes had only quick looks. That a click with the mouse picks a target is not confirmed.
+- Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
 - Cutscenes and the game's own cameras are shown one step late, about 48 ms from the pad to the picture. Third person: 6 to 7.
 - Name tags and markers follow the last step, not the picture's moment.
 - `textures = enhanced`: about one slice of work in a hundred took 36 to 73 ms instead of 1. Look for stutters on entering a room.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps.
-- The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560).
-- Snapshots that read the picture back get zeros while the engine runs alone.
-- Written but never seen working: morphing, the motion target, giving a picture to the classic renderer by itself, some rare shining programs.
+- The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
+  with the room's first view: perhaps it needs another view or frame rate.
+- Written but never seen working: the motion target; the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
+  `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
+- FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`).
 - The scene drawn a little wider than shown, so that occlusion does not jump at the edge.
 - HDR: designed (`spec/RENDER2_PICTURE.md` P7), not begun.
-- Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out.
+- Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. With it goes the way out for a picture
+  with much missing (`WantsClassic`, `debug.engine_large` tries it): that has to become rare enough first, or get another one.
 
 ## Bugs
 

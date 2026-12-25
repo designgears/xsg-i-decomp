@@ -33,6 +33,9 @@ written before and during the building; where they differ from the code, the cod
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
 
+What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
+the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.
+
 ## Time
 
 The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. In third person nothing waits for the

@@ -25,6 +25,8 @@ bool Alone();
 bool WantsClassic();
 /* The GS's registers as they are now, as a packet: for a GS that has stood still */
 const std::vector<uint64_t>& Registers();
+/* GPU_MSG_READ_FIFO while the GS stands still: the transfer TRXDIR asked for, out of our buffers.  false: not ours */
+bool ReadFifo(uint8_t* out, uint32_t qwords);
 /* The last step's picture (GENERAL layout), or null. */
 const Vulkan::ImageHandle& Picture();
 

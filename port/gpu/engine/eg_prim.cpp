@@ -874,4 +874,39 @@ const Vulkan::Image* Shown(const Frame& f) {
     return last >= 0 ? g_buffers[size_t(last)].img.get() : nullptr;
 }
 
+void KeepAll(Vulkan::CommandBuffer& cmd, Before& was) {
+    for (size_t i = 0; i < g_buffers.size(); ++i) {
+        const Buffer& b = g_buffers[i];
+        if (b.fresh || !b.img) continue;
+        was.kept.emplace_back(int32_t(i), Vulkan::ImageHandle{});
+        Sized(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
+        cmd.copy_image(*was.kept.back().second, *b.img);
+    }
+    was.drawn = true;
+    cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+}
+
+bool ReadBack(Stage& st, uint32_t bp, uint32_t bw, int32_t x, int32_t y, int32_t w, int32_t h, Readback* o) {
+    const auto b = std::find_if(g_buffers.begin(), g_buffers.end(), [&](const Buffer& c) { return c.bp == bp && c.bw == bw; });
+    if (b == g_buffers.end() || !b->img || b->fresh) return false;
+    const Vulkan::Image& img = *b->img;
+    o->fine = img.get_format() == VK_FORMAT_R16G16B16A16_UNORM;
+    if (!o->fine && img.get_format() != VK_FORMAT_R8G8B8A8_UNORM) return false;
+    st.Leave();
+    const int32_t W = int32_t(img.get_width()), H = int32_t(img.get_height());
+    o->sx = float(W) / (Screen(*b) ? st.wide : float(std::max(1u, bw) * 64)), o->sy = float(H) / (Screen(*b) ? 448.0f : 512.0f), o->ox = Off(st, *b);
+    o->x0 = std::clamp(int32_t((float(x) + o->ox) * o->sx), 0, W - 1), o->y0 = std::clamp(int32_t(float(y) * o->sy), 0, H - 1);
+    o->w = std::clamp(int32_t(std::ceil((float(x + w) + o->ox) * o->sx)), o->x0 + 1, W) - o->x0;
+    o->h = std::clamp(int32_t(std::ceil(float(y + h) * o->sy)), o->y0 + 1, H) - o->y0;
+    Vulkan::BufferCreateInfo bi = {};
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.domain = Vulkan::BufferDomain::CachedHost;
+    bi.size = VkDeviceSize(o->w) * VkDeviceSize(o->h) * (o->fine ? 8 : 4);
+    o->buf = g_dev->create_buffer(bi);
+    if (!o->buf) return false;
+    st.cmd->copy_image_to_buffer(*o->buf, img, 0, {o->x0, o->y0, 0}, {uint32_t(o->w), uint32_t(o->h), 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
+    st.cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+    return true;
+}
+
 }  // namespace eg
