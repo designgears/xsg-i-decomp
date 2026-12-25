@@ -117,7 +117,7 @@ bool GoalUp(double now) {
         g_note_kind = g_h.note_kind;
         g_note_due = !g_note.empty();
     }
-    const bool field = g_h.field && !Active() && !xsgui::MapUp();     // not over the large map either
+    const bool field = g_h.field && !Active() && !xsgui::MapUp() && !xsgui::HudMinigame();    // not over the large map or a minigame
     if (!field) {               // a show cut short by an event comes again once the field is back
         if (Shown(g_goal_t, GoalLife()) > 0 && now - g_goal_t < GoalLife() - 1.5) g_goal_due = true;
         if (Shown(g_note_t, NoteLife()) > 0 && now - g_note_t < NoteLife() - 1.5) g_note_due = true;
@@ -126,7 +126,7 @@ bool GoalUp(double now) {
         if (g_goal_due) g_goal_t = now, g_goal_due = false;
         if (g_note_due) g_note_t = now, g_note_due = false;
     }
-    g_vis = field ? 1 : ui.motion ? std::max(0.0f, g_vis - ui.dt / 0.15f) : 0;
+    g_vis = field ? 1 : ui.motion && !xsgui::HudMinigame() ? std::max(0.0f, g_vis - ui.dt / 0.15f) : 0;
     const bool card = Shown(g_goal_t, GoalLife()) > 0, note = Shown(g_note_t, NoteLife()) > 0;
     g_have = g_vis > 0 && (card || note || (g_h.mode == 2 && g_h.title[0]));
     return g_have;
@@ -139,7 +139,7 @@ void GoalShow() {
 }
 
 void GoalDraw() {
-    if (!g_have) return;
+    if (!g_have || xsgui::HudMinigame()) return;    // (GoalUp runs before the HUD's poll: a minigame that came this frame)
     const float keep = ui.a;
     ui.a *= g_vis;
     R map;

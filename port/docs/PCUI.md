@@ -80,6 +80,11 @@ them.
 - A view's first frame is drawn as it will stay: what it shows (the map's level and its tabs' mark) is set before anything is
   drawn, and the large map, which xsg-gpu opens itself, takes its own backdrop of the picture before it (`Vsync`), as the
   game's menus ask for theirs.
+- What stands for something of the game's leaves with it, and nothing comes up in its place: the minimap stands for the
+  field's radar in a room it has a plan of, so when a scene begins and the game stops sending her place, the minimap fades
+  out and the radar's disc stays away (`MinimapHolds`). A minigame's screen (the card game, the casino, poker) covers the
+  field: the minimap and the goal card go the frame it comes, not fading over it (`HudMinigame`; the goal card's poll runs
+  before the HUD's, so its draw asks again).
 - To judge motion, record it: `.work/tools/time/motion_runs.sh` takes a picture a frame headless (the interface's clock is
   the game's vblanks there, so 1/60 s apart) and `motion_sheet.py` makes a strip, a video and each frame's change of them.
 
