@@ -139,7 +139,8 @@ static void big_release(uint32_t off, uint32_t len)
 static uint32_t heap_alloc_locked(uint32_t n)
 {
     if (n == 0) n = 1;
-    if (n <= SMALL_MAX - HDR) {
+    /* The largest class lies below SMALL_MAX: anything bigger is a page run, or cls_of would hand out a block too small. */
+    if (n <= cls_size[ncls - 1] - HDR) {
         uint32_t c = cls_of(n + HDR);
         uint32_t b = cls_free[c];
         if (b) {

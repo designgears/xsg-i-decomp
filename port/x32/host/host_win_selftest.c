@@ -479,6 +479,22 @@ static int fault_main(void)
     return 1;
 }
 
+/* Neighbours of every kind of size, each filled to its last byte, keep what was written in them */
+static void t_heap_sizes(void)
+{
+    uint32_t bad = 0;
+    for (uint32_t n = 1; n < 70000 && !bad; n += n < 1100 ? 1 : 61) {
+        uint32_t b[9];
+        for (int i = 0; i < 9; i++) memset(P(b[i] = x32h_malloc(n)), i + 1, n);
+        for (int i = 0; i < 9; i++) {
+            const uint8_t *m = P(b[i]);
+            if (m[0] != i + 1 || m[n - 1] != i + 1 || memcmp(m, m + 1, n - 1)) bad = n;
+        }
+        for (int i = 0; i < 9 && !bad; i++) x32h_free(b[i]);
+    }
+    result("heap sizes", !bad, "%u bytes", bad);
+}
+
 /* ---- the run --------------------------------------------------------------------------------------- */
 int hw_selftest(int argc, char **argv)
 {
@@ -504,6 +520,7 @@ int hw_selftest(int argc, char **argv)
     hw_term_init();
     uint32_t p = x32h_malloc(100), q = x32h_malloc(1 << 20);
     result("heap", p >= W_HEAP && q >= W_HEAP && q < W_HEAP_END, "0x%08x 0x%08x", p, q);
+    t_heap_sizes();
     tokens_open();
 
     wchar_t wt[MAX_PATH];
