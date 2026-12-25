@@ -465,7 +465,9 @@ static void unit(HudUnit *o, ObjectTask *u, int enemy, int number, int see_hp)
         o->id = number;
         o->kind = flags & UPF_BIO ? HUD_KIND_BIO : flags & UPF_GNOSIS ? HUD_KIND_GNOSIS : HUD_KIND_MECH;
         o->chara = chara;
-        o->actor = xsg_mouse_actor_index(*(void **)((char *)u + 0x14));       /* (battle_init.c xsgUnitActor) */
+        const char *act = *(char **)((char *)u + 0x14);
+        o->actor = xsg_mouse_actor_index(act);       /* (battle_init.c xsgUnitActor) */
+        o->stand = act && (unsigned)*(const int *)(act + 0xF0) < 2;       /* Actor.motion: unitMotSet's 1 or 2, less one */
         if (!see_hp || o->hp >= 10000)
             o->hp = o->hp_max = -1;
         if (chara >= 33 && chara < 33 + 154)

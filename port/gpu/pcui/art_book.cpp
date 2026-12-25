@@ -1,5 +1,5 @@
 /* The native PC UI's pictures: the enemy book's model sheets (eg_book.cpp writes them), read off the cache folder by a worker.
- * A sheet is large (book::kRow x rows of book::kCell), so only the enemy looked at is held. */
+ * A sheet is large (book::kSides pictures of about book::kArea pixels), so only the enemy looked at is held. */
 #include "art.h"
 
 #include "../engine/eg_book.h"
@@ -45,7 +45,7 @@ Read Load(int id) {
     const std::vector<unsigned char> file((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     int n = 0;
     if (stbi_uc* const px = file.empty() ? nullptr : stbi_load_from_memory(file.data(), int(file.size()), &r.w, &r.h, &n, 4)) {
-        if (r.w == eg::book::kRow * eg::book::kCell && r.h >= eg::book::kCell) {      // one of another size is not ours
+        if (r.w >= eg::book::kRow * 8 && r.w % eg::book::kRow == 0 && r.h >= eg::book::kRows * 8 && r.h % eg::book::kRows == 0) {      // one of another shape is not ours
             r.px.resize(size_t(r.w) * size_t(r.h));
             std::memcpy(r.px.data(), px, r.px.size() * 4);
         }

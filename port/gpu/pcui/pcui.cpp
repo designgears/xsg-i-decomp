@@ -939,7 +939,8 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
     GradV({0, 780, ui.W, 300}, IM_COL32(4, 7, 13, 0), IM_COL32(4, 7, 13, 170));
     Ambient();
 
-    ui.block = g_q.kind != Question::kNone || g_app.closing;
+    const bool asked = g_q.kind != Question::kNone || g_app.closing;
+    ui.block = asked || BookLooking();
     g_app.back = Hit(kBack);
     if (!g_member) {
         int ids[PM_CHARS];
@@ -966,6 +967,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         draw({ui.page.x, 60, ui.page.w, 932});
         g_app.entered = false;
     }
+    BookLookDraw(asked);
     if (g_app.back) {          // nobody had a use for it: out
         g_app.back = false;
         Sfx(PM_SFX_BACK);

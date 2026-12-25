@@ -46,6 +46,10 @@ void MusicLeave(bool tell);
 void ModsPane(const R& list, const R& detail, bool& focus);
 /* Progress's Enemies view (page_book.cpp): the enemy book in the space under the page's tabs. */
 void ProgressBook(R b);
+/* Its model over the whole screen: open, the page under it gets no input; drawn after the page, given the input unless `asked` (a
+   question, the menu closing). */
+bool BookLooking();
+void BookLookDraw(bool asked);
 /* The elements of a weakness or resistance, bits 0..7 (pm_book.h PmBookEntry.weak) */
 extern const char* const kElements[8];
 void PageSetup();                 // the whole window (setup.h)

@@ -416,9 +416,9 @@ void InitLight(Vulkan::Device& dev) {
     InitOcclusion(dev);
 }
 
-bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot) {
+bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot, bool see_through) {
     const Draw& d = s.built->draws[i];
-    if (!Covers(d) || d.source >= 0 || !World(*s.built, i)) return false;
+    if (!(see_through ? d.screen && d.strip == 0 && d.cls == Class::kBlended : Covers(d)) || d.source >= 0 || !World(*s.built, i)) return false;
     const EgPart& p = s.frame->parts[d.part].p;
     Program pr;
     uint32_t mirror;
@@ -429,7 +429,7 @@ bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]) {
     bool any = false;
     for (int k = 0; k < 3; ++k) lo[k] = 1e30f, hi[k] = -1e30f;
     for (uint32_t i = 0; i < s.built->draws.size(); ++i) {
-        if (!FigurePart(s, i, slot)) continue;
+        if (!FigurePart(s, i, slot) && !FigurePart(s, i, slot, true)) continue;
         const uint32_t part = s.built->draws[i].part;
         const EgPart& p = s.frame->parts[part].p;
         Program pr;

@@ -52,23 +52,52 @@ player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
 - **When.** While the party chooses an attack (`HudBattle.moves >= 0`), the battle display passes the living enemies to the engine
   (`eg::book::Want`, from `ui/hud.cpp`): their id (`HudUnit.chara`) and the actor whose models they are (`HudUnit.actor`, hud.c
   `xsgUnitActor`; the parts carry it as `EgPart::slot`). After a picture is drawn (`g_after`, eg_scene.cpp), the first of them that
-  has no sheet yet is drawn once more, alone. Only with `[renderer] engine = new` and the modern battle display; the classic
+  has no sheet yet is drawn again, alone. Only with `[renderer] engine = new` and the modern battle display; the classic
   renderer draws no models of its own.
-- **How.** The enemy's parts are those `FigurePart` (eg_light.cpp) gives: drawn with its slot, no floor mirror. Its box is
-  `FigureBox`, from the bones as the shadows fit it. Up is the world's axis that goes most up the game's screen; the first side is
-  the one the game's camera saw. 36 sides, 10 degrees apart, seen from 12 degrees above, orthographic, each drawn at 768 x 768
-  with its own depth and halved into a cell of 384: a sheet of 6 x 6 cells. The program is `eg_view.vert` with `eg_book.frag`: the
-  game's own lighting of the moment (the vertex colours), its textures, no fog, no shadows. A command buffer of its own, read back
-  under a fence a picture or two later; a thread un-premultiplies the edges and writes a PNG.
+- **When.** Only an enemy in its standing motion (`HudUnit.stand`: the actor's motion is `unitMotStandSet`'s, unit_cmd.c) that has
+  stood so for 0.4 s, so that the picture is not of a fall or an attack; a flyer's hovering counts as standing.
+- **How.** The enemy's parts are those `FigurePart` (eg_light.cpp) gives: drawn with its slot, no floor mirror, and its see-through
+  parts (`Class::kBlended` on the screen) over the solid ones with their alpha kept. Both faces are drawn, as the game draws them (a
+  wing is often one sheet). Up is the world's axis that goes most up the game's screen; the first side is the one the game's camera
+  saw. 36 sides, 10 degrees apart, seen from 12 degrees above, orthographic. In two steps, each all 36 sides in one picture of the
+  fight, so that every side has the same pose:
+  1. **Probe**: every side at 64 x 64 from `FigureBox` (from the bones as the shadows fit it: too large, never too small), read back;
+  2. **Measure**: the union of what they covered, 4 % more, is the view; a side's cell gets its proportions (between 1:4 and 4:1)
+     and about 320 x 320 pixels, a multiple of 8 each way;
+  3. **Shoot**: every side at twice that with its own depth, halved into its cell of a 6 x 6 sheet, read back under a fence; a
+     thread un-premultiplies the edges, lifts a dark enemy's light toward a mean of 80 of 255 (never darker, at most 1.35 times:
+     Tiamat's red came out at 49, hard to see on the page's dark ground) and writes a PNG.
+
+  The program is `eg_view.vert` with `eg_book.frag`: the game's own lighting of the moment (the vertex colours), its textures, no
+  fog, no shadows. Its pipeline is in the list made ahead (`eg_warm_list.inc`, `eg.book`); without it the first capture of a run
+  waited about 95 ms for it.
+- **Cost**, measured 2026-12-25 (RTX 5090, headless test runs, two at a time): recording the 36 sides took 0.3 to 14 ms of one
+  frame (mostly 2 to 5), twice (probe, shoot); finding the enemy's draws once per step, not once per side, took it down from
+  11 ms. The first capture of a run waited 95 ms for its pipelines until they were made ahead. The sheet is back 3 to 35 ms later.
+  A sheet is 1.2 to 2.9 MB on disk (cells 264 x 392 to 400 x 256), about 15 MB in memory while it is looked at (one at a time);
+  the PNG is made off the render thread. A bestiary of 150 would take about 300 MB of the cache folder.
 - **Where.** `<cache folder>/book/<id, hex>.png` (`pcui::CacheDir`: `$XDG_CACHE_HOME/xsg` or `~/.cache/xsg`; Windows
   `%LOCALAPPDATA%/xsg/cache`), through a `.tmp` and a rename. It is never taken again; deleting the file takes it at the next fight.
-  Nothing of it is in the repository or the save.
+  Nothing of it is in the repository or the save. Sheets of earlier builds (cells of 384 x 384, 2304 x 2304 in all) are still read.
 - **The page.** `pcui/art_book.cpp` reads the sheet of the enemy looked at by a worker (one held at a time, let go when the menu
-  closes). It turns by itself (once in 14 s, not with `ui_motion` off), by a drag, and by the right stick (`xsginput::MenuRightX`);
-  the two sides nearest are faded into each other. Until the enemy is beaten it is a black silhouette against its kind's light.
-  Without a sheet the kind's icon and "No picture yet".
-- **Not done.** No idle motion: the sheet is one pose, the one of the moment it was taken (usually standing, while the party
-  chooses). Parts the enemy draws as effects (glows, `d.source >= 0`) are left out.
+  closes). It turns by itself (once in 14 s, not with `ui_motion` off), by a drag, and by the right stick (`xsginput::PadAxes`);
+  the two sides nearest are faded into each other.
+- **Large.** OK on the list, a click on the stage or on its magnifying glass opens the model over the whole screen: a drag, Left
+  and Right or the right stick turn it; the wheel (toward the pointer), Up and Down, Z and C or the triggers zoom it up to 4x;
+  once zoomed a drag up and down or the left stick move it. Back (Esc, the pad's back button) or its X closes it.
+- **What the save knows.** The sheets are the PC's, shared by every save; the book is the save's. A sheet is shown in colour only
+  when the save's book has the enemy beaten (or with Show everything), else as a black silhouette against its kind's light with a
+  "?"; an enemy the save has not met is not listed at all. So a sheet taken in another save or another round gives nothing away.
+- **Not done.** No idle motion: the sheet is one pose. Parts the enemy draws as effects (glows, `d.source >= 0`) are left out.
+
+## Namesakes
+
+The game has several enemies of one name (three "U-TIC Soldier": 0x68 a Mech, 0x69 and 0x6b Bio; two each of Goblin, Manticore,
+Sky Fish, Troll, Attack Drone, Fed. Soldier, Gremlin, Golem and more). The list and the head show after the name what tells this one
+from the others shown, of what the page shows of it anyway, the first that differs: what it is (Bio, Mech, Gnosis), where it was
+first fought, its level and its HP (once analysed), the experience a win gives (once beaten or analysed); else A, B, C in the game's
+order. The game has nothing else: its enemies have no weapon names (their attacks are tech ids past the named tables), and the
+level is mostly 1.
 
 ## The battle display
 

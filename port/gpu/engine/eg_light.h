@@ -21,9 +21,10 @@ void InitOcclusion(Vulkan::Device& dev);
 bool OcclusionSettings();               /* true: it is wanted */
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s);
 
-/* A figure's parts (EgPart::slot: its actor + 1) that hide what is behind them, and not its picture in a polished floor: draw i of the
-   picture is one.  Its box in the world, from its bones as its shadow is fitted; false: none of it is drawn.  (For the enemy book, eg_book.cpp) */
-bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot);
+/* A figure's parts (EgPart::slot: its actor + 1) that hide what is behind them, or (see_through) those blended over what is behind them,
+   and not its picture in a polished floor: draw i of the picture is one.  Its box in the world, from its bones as its shadow is fitted;
+   false: none of it is drawn.  (For the enemy book, eg_book.cpp) */
+bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot, bool see_through = false);
 bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]);
 
 /* eg_light_names.cpp: 1: called a lamp, a screen, a flame; -1: a ceiling, a wall, a floor; 0: the name says nothing */

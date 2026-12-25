@@ -153,8 +153,10 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not
   the live model): none with the classic renderer or the classic battle display, no idle motion, an enemy's effect parts
-  left out; only the Drone SPX has been seen taken; a Steal in a real fight was not seen (MOMO's tech 90), nor the right
-  stick on a real pad; no way to open the targeted enemy's entry in a fight; the weak bits 8 and 9 (on no enemy known),
+  left out; sheets seen of a dozen enemies of the battle tests' sets (think000, in the battle test room), not of every enemy
+  nor in their own arenas (the Sky Fish is drawn torn there, in the fight as on its sheet); Steal seen with
+  Psycho Pocket only, not MOMO's tech 90; the right stick and triggers on a real pad not tried (the large view); no way to open
+  the targeted enemy's entry in a fight; the weak bits 8 and 9 (on no enemy known),
   the critical bit 0x4000 and the record past +0x1C are left out until their meaning is proven; not tried on Windows.
 - Steam Deck (SETUP.md "On a Steam Deck"): never run on one. Its graphics preset is an estimate from the engine's costs on an RTX 5090; Gaming Mode
   (gamescope), Steam's on-screen keyboard and Steam's Exit game were not seen; the registry check on Windows was never run. The menus were seen at
