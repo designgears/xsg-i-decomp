@@ -15,7 +15,8 @@
 
 namespace eg {
 
-inline uint32_t Bits(uint64_t v, uint32_t at, uint32_t n) { return uint32_t(v >> at) & ((1u << n) - 1); }
+// (in 64 bits: FRAME.FBMSK is 32 wide, and 1u << 32 is undefined; clang on arm64 made it a mask that drew nothing)
+inline uint32_t Bits(uint64_t v, uint32_t at, uint32_t n) { return uint32_t((v >> at) & ((1ull << n) - 1)); }
 
 /* The GS registers a draw goes by, those of one context */
 struct State {

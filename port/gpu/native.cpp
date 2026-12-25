@@ -96,7 +96,7 @@ void Log(const char* fmt, ...) {
     std::fprintf(stderr, "[native] %s\n", b);
 }
 
-inline uint32_t Bits(uint64_t v, int lo, int n) { return uint32_t(v >> lo) & ((1u << n) - 1); }
+inline uint32_t Bits(uint64_t v, int lo, int n) { return uint32_t((v >> lo) & ((1ull << n) - 1)); }     // (1ull: FBMSK is 32 wide)
 
 /* ---------------------------------------------------------------- GS state from the GIF stream */
 enum : uint32_t {
