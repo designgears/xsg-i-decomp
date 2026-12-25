@@ -198,7 +198,7 @@ std::function<void(Stage&)> g_read;     // at the end of the picture that is dra
 /* What all draws of a part have in common */
 struct Common { const EgPart& p; const Program& pr; int32_t base; bool own; uint32_t consts, joints, cut, part; int32_t was, was_joints, world; };
 
-void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, int32_t changed) {
+void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, const std::shared_ptr<Image>& made, int32_t changed) {
     if (Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) return;
     const Program& pr = c.pr;
     Draw d = {run.first + m.base_index, run.n, c.base, c.own, nullptr, {}, nullptr, source, s, c.part, ClassOf(s, c.p.family == 1 || c.p.family == 3 || c.p.family == 6, c.p.kind >> 8 & 0xff), 0, int8_t(strip),
@@ -210,8 +210,9 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     if (!tme) d.source = -1;
     if (tme && source < 0) {
         const auto it = g_sets.find(c.p.set);
-        if (it != g_sets.end()) d.image = GetImage(*g_dev, c.p.set, it->second, s);
-        if (!d.image) { ++b.unnamed; return; }
+        if (made) d.image = made;
+        else if (it != g_sets.end()) d.image = GetImage(*g_dev, c.p.set, it->second, s);
+        if (!d.image) { ++b.unnamed, drops::Count(drops::kNoImage, m.Name(), m.Texture()); return; }
     }
     GpuDraw g = {};
     g.at[0] = int32_t(c.consts), g.at[1] = int32_t(c.joints), g.at[3] = changed;
@@ -259,6 +260,19 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
 void Environment(Regs& r, const EgPart& p) {
     r.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3fa - EG_CONST_QW0]), 3);
     r.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3da - EG_CONST_QW0]), 11);
+}
+
+/* A texture thrown from a light that the game makes anew in each picture and uploads over the set's (the shadows on ev2640's bridge
+   floor; the set's own one darkens all of it): the image as it lies when the part comes, as the GS reads it */
+std::shared_ptr<Image> Uploaded(const State& s) {
+    auto span = [&](uint32_t k) {
+        const uint32_t lo = Bits(s.clamp, 4 + 20 * k, 10), hi = Bits(s.clamp, 14 + 20 * k, 10), size = 1u << std::min(10u, Bits(s.tex0, 26 + 4 * k, 4));
+        return Bits(s.clamp, 2 * k, 2) == 2 ? std::pair{int32_t(lo), int32_t(hi) + 1} : std::pair{0, int32_t(size)};
+    };
+    const auto [x0, x1] = span(0);
+    const auto [y0, y1] = span(1);
+    const names::Rect r = {x0, y0, x1, y1};
+    return names::Uploaded(s, r) ? names::Look(*g_dev, s, r).image : nullptr;
 }
 
 /* The mesh made for its program, the first time it is used.  (All programs that can draw a block read it in the same way.) */
@@ -470,12 +484,12 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
         }
         for (int strip = 0; strip < (pr.variant == 2 ? 2 : 1); ++strip) {
             const State s = regs.Of(prim(1011 + uint32_t(strip)));
-            Add(b, c, m, run, strip, s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, changed);
+            Add(b, c, m, run, strip, s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, Bits(s.tex0, 0, 14) == named ? part.made : nullptr, changed);
         }
         if (pr.variant == 3) {
             Regs env = regs;
             Environment(env, p);
-            Add(b, c, m, run, 2, env.Of(prim(1010)), part.source[1], changed);
+            Add(b, c, m, run, 2, env.Of(prim(1010)), part.source[1], nullptr, changed);
         }
     }
 }
@@ -867,6 +881,7 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
         g_frame.joints.resize(at + size_t(p.p.joints) * 16);
         std::memcpy(g_frame.joints.data() + at, payload + sizeof p.p, size_t(p.p.joints) * 64);
         p.regs = g_regs, p.source[0] = BufferNamed(s.tex0), p.source[1] = -1;
+        if (Program pr; p.source[0] < 0 && Known(p.p, &pr) && (pr.style & kProjected)) p.made = Uploaded(s);
         if (Program pr; Known(p.p, &pr) && pr.variant == 3) {
             Regs env = g_regs;
             Environment(env, p.p);

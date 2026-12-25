@@ -23,8 +23,10 @@ written before and during the building; where they differ from the code, the cod
    texture set again and sends it anew when the sums of all of it have changed (`Know`): one changed in place is drawn as it was for 30 looks
    at most. The renderer keeps all meshes in two buffers in which each keeps its place (`eg_scene.cpp Gather`): a new one goes into a gap or
    after the last; without room the card copies them into larger buffers.
-2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. If one over
-   a quarter of the picture is missing, the last picture stays for 30 steps at most, then what there is is drawn; the log has one line for it and one for how many steps
+2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. Parts read their model's set, except
+   a texture thrown from a light (set 3) that the game uploads anew in each picture over it: that one is taken as it lies when the part comes (`Uploaded` in
+   `eg_scene.cpp`; the set's own darkened ev2640's bridge floor).
+   If one over a quarter of the picture is missing, the last picture stays for 30 steps at most, then what there is is drawn; the log has one line for it and one for how many steps
    the held picture stood (`Complete` in `eg_scene.cpp`; seen 2026-12-25 with `debug.engine_large`: the window's picture did not change while it was held).
    The engine no longer hands the picture to the classic renderer. The only such texture in any log was a 32 x 32 read of a buffer as 8 bits in ev1010, near vsync 1190,
    on Windows; it was not missed any more on 2026-12-25.

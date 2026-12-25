@@ -25,6 +25,8 @@ struct Found {
 };
 /* What a draw that reads these texels sees */
 Found Look(Vulkan::Device& dev, const State& s, const Rect& r);
+/* Whether the game's own upload, not a model's set, lies in these texels or their colours */
+bool Uploaded(const State& s, const Rect& r);
 int32_t BufferIn(uint32_t block);        /* -1: none lies there */
 void Picture();                         /* one more is done: images nobody has used for long go */
 struct Count { size_t uploads, bytes, images; };

@@ -174,6 +174,19 @@ Found Look(Vulkan::Device& dev, const State& s, const Rect& r) {
     return {Found::kImage, -1, Make(dev, s, found)};
 }
 
+bool Uploaded(const State& s, const Rect& r) {
+    bool any = false;
+    auto see = [&](uint32_t b) {
+        const uint32_t name = g_name[b];
+        if (const auto it = name & kOurs ? g_uploads.end() : g_uploads.find(name); it != g_uploads.end() && !it->second.set) any = true;
+    };
+    const uint32_t psm = Bits(s.tex0, 20, 6);
+    Blocks(Bits(s.tex0, 0, 14), Bits(s.tex0, 14, 6), psm, r, see);
+    const bool eight = psm == PSMT8 || psm == PSMT8H, four = psm == PSMT4 || psm == PSMT4HL || psm == PSMT4HH;
+    if (eight || four) Blocks(Bits(s.tex0, 37, 14), 1, Bits(s.tex0, 51, 4), {0, 0, eight ? 16 : 8, eight ? 16 : 2}, see);
+    return any;
+}
+
 int32_t BufferIn(uint32_t block) { const uint32_t n = g_name[block & (kBlocks - 1)]; return n & kOurs ? int32_t(n & ~kOurs) : -1; }
 
 void Picture() {
