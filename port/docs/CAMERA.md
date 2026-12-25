@@ -139,6 +139,10 @@ red alarm is a 700-pixel square from a 32-texel image whose last column is dark;
 middle is the same.  Any other image drawn so, with CLAMP or REGION_CLAMP across, has the corners beside 4:3 moved out to the wide
 picture's edge and its texture carried on along the same line, so that the clamp repeats the texels at its edge there and the middle
 stays as it was: the flash in the fights, a 632-pixel square of a 64-texel image, ended in hard edges at 21:9 (battle_kosmos 1560).
+An untextured sprite over the whole width (x 1 or less to 511 or more: a clear, a fade) goes out to the wide picture's edges at least,
+and to the top and bottom rows where it ends within a line of them.  Moved out only by the sides' width, the clear ended a column short
+at the right and a row short at the bottom; beside 4:3, where the room has nothing, those kept an older picture's pixels, and ev2042's
+red alarm added up to full red on them in cf0840 (`.work/shots/sides3/edge/`, `.work/tools/sides3/edge840.py`).
 
 The swirl into a fight is one mesh of some 7,600 triangles over exactly the 4:3 picture, reading a copy of the screen.  Screens and
 their copies are as wide as the picture, so the engine widens such a mesh about the middle, its texture with it, and the swirl takes

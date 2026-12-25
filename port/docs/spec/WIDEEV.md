@@ -91,6 +91,23 @@ usual kind). Seen since by their own arrival (looks, 2026-12-25, `.work/tools/lo
 the next room (`.work/shots/sides/ev/r13/`, 143 pictures), the four on arrival and after walking (`.work/shots/sides/tour/r13/`). All whole beside 4:3;
 what `sideflags.py` flags there is a plain white wall (cf0322) or a dark room (cf0681), the same inside 4:3.
 
+**The Elsa at her berth (sides3, 2026-12-25, `.work/shots/sides3/`)**: in the dock colony (cf1210, cf1211 and the test room cf9051, map 1600
+MC_KOU01) a blue-and-white hull with bright floor-like panels shows at the right beside 4:3, at 16:9 and more at 21:9. It is not a piece of
+another set: hiding every block of the room leaves it, hiding the figures takes it away. It is the Elsa, docked: cf1210's script places
+her as a figure (`ELSA = new xeno.Chr(); ELSA.init(20482, ...)`, at 45, -5, 33, turned 180 degrees), and cf9051 is the docking scene that
+leads there. The free camera turned right from the arrival shows her whole beside the walkway, "ELSA VON BRABANT" on her side
+(`free/cf1210_a_sheet.png`); the original's 4:3 camera only never turns that far. She stays: do not hide her.
+`room/cf1210.png` (PS2 4:3, 16:9, 21:9), `hunt/cf9051/02.png` (the room's blocks all hidden, the Elsa left).
+
+**All rooms by eye (sides3)**: sides2's first place of each of the 348 rooms at 21:9 on contact sheets (`.work/shots/sides3/sheets/s_*.jpg`),
+every place of the story's towns and ships (Elsa, the dock colony, the Durandal, Kukai: `hub_*.jpg`) and the 18 places whose sides are darkest
+against a lit middle (`dark_00.jpg`), looked at for other sets' pieces, outsides, backs of walls, floors in the void and floating pieces.
+Nothing foreign beyond the Elsa. Black beside 4:3 where the room ends, as listed above, also in the forest (cf2490, cf2500, cf2510 and
+copies: black inside 4:3 too) and cf0840's upper right (the room's model ends 4 m past her, at its east wall, `dump/c840_cf0840_top.png`).
+cf1860's teal veil is a glass wall of the set, seen inside 4:3 from other places. cf0130, cf0390, cf0399 are black at sides2's first place
+only; their arrivals are whole (`sheets/cand_00.jpg`). cf0840, cf0851 and cf0860 drawn 16:9 wide between bars at 21:9 is the test harness's
+`display.widescreen = 1` (up to 16:9); with `auto`, the default, they fill 21:9.
+
 **Cutscenes (sides2)**: w1-wide's pictures (`.work/shots/wide/`) cover 72 cutscenes at 21:9 and five at 16:9; with the picture growing
 sideways 16:9 is the middle of 21:9. Flagged the same way, the worst again with this build (`.work/shots/sides/ev/re/`): ev2090 is whole now;
 ev2401 (framed narrower, the room ends), ev2520 (dark on dark), ev2041 and ev2060 (dark walls going on) are as listed above.

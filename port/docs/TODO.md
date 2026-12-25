@@ -166,14 +166,6 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
 - Test fights `battle_boss` and `battle_fx` (fightshots) with `game.auto_battle = 1`: the game ends with signal 11 in `auto_fight.c` (a null read at 0x10
   under `calcUPGet`); they run with it off (2026-12-25).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
-- New engine, widescreen: the scene's last column beside 4:3 is not drawn where the room has nothing there: it keeps
-  older pixels (grey 17 to 27 in cf0840) and ev2042's alarm, drawn over it each picture, adds up to full red (255) there: a thin red line
-  at the right edge, rows 0 to 475 at 1920 x 1080 (x 1919), at the room's right edge at 3440 x 1440 (x 3001). It is in the wider scene: not
-  in the 4:3 frame, and the last scaling only spreads it (one scene pixel over 1.2 to 1.6 of the window's with `resolution = exact`).
-  Not the films' column (those pictures are drawn narrow now). Save: `.work/route/momo.xsgsave`; pictures
-  `.work/shots/log/edge_1920.png`, `edge_3440.png` (`.work/tools/log/edge.py` reads the columns). The same room at 21:9 is drawn about
-  16:9 wide between black bars (x 437 to 3001 of 3440), and so are cf0851 and cf0860 (`.work/shots/log/wide/`), the minimap in the
-  right bar; not looked into whether that is meant.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
 - `display.ui = original`: a save made at a save point in the test room (`debug.room = save`) shows a black picture in the PS2 file list.
