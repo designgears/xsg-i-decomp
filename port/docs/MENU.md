@@ -264,6 +264,9 @@ environment variable the setting took over; it is no longer read.
 | `[game] iso` | (empty) | text | restart | `XSG_ISO` | Disc image path (empty: the first image in <game_dir>/iso). Set by the first-run setup screen (SETUP.md). |
 | `[game] elf` | (empty) | text | restart | `XSG_ELF` | SLUS_204.69 path (empty: <game_dir>/extracted-iso/SLUS_204.69, else read from the disc image). |
 | `[game] screenshot_dir` | (empty) | text | live | `XSG_SCREENSHOT_DIR` | Folder for menu screenshots (empty: ~/Pictures/xsg). |
+| `[cheat] one_hit` | `0` | 0, 1 | live | – | Every enemy the party hits falls, except where the story makes it unbeatable. |
+| `[cheat] no_encounters` | `0` | 0, 1 | live | – | Touching an enemy on the map starts no fight. Fights that the story starts still come. |
+| `[cheat] party_haste` | `0` | 0, 1 | live | – | The party has its turns about twice as often, as under Haste. |
 | `[audio] enabled` | `1` | 0, 1 | live | `XSG_AUDIO` | Sound output (0 at start: no audio device is opened; live: mutes the mix). |
 | `[audio] sound_driver` | `1` | 0, 1 | restart | `XSG_SOUND` | Run the game's sound driver (RSSD) at all. |
 | `[audio] master` | `100` | 0..100 | live | – | Master volume. |

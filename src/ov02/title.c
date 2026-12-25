@@ -391,9 +391,11 @@ int *Title(void)
     extern void xsg_hud_title(int sel, int fade, int have_save), xsg_ui_open_settings(void), xsg_ui_quit(void);
     extern void xsg_pm_portraits(void);
     extern int xsg_theater(void), xsg_theater_back(void), xsg_theater_left(void);
+    extern void xsg_cheats_title(void);     /* port/runtime/cheats.c: no game runs here, the next one is new or loaded */
     int have_save = 0;
     const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Theater, Settings, Quit */
     const int in_theater = xsg_theater_back();  /* a scene of it has ended: its list again */
+    xsg_cheats_title();
     if (native_saves && xsg_pm_pending_load(0)) {   /* a load asked for during the game */
         TitleGameInit();
         xsg_pm_pending_load(1);

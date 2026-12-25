@@ -1342,6 +1342,8 @@ void calcTurnEnd(ObjectTask *unit)
     calcStatTurn(unit);
 }
 
+extern int xsg_cheat_party_haste(void);         /* port/runtime/cheats.c */
+
 int calcWct(ObjectTask *unit)
 {
     int base;
@@ -1364,6 +1366,8 @@ int calcWct(ObjectTask *unit)
         accum -= base / 2;
     }
 
+    if (!(*(unsigned *)unit->work & 0x40) && xsg_cheat_party_haste())
+        return (base + accum) / 2;
     return base + accum;
 }
 
@@ -1441,7 +1445,7 @@ int calcHitDmg(ObjectTask *attacker, CalcHitDmgArg *arg, CalcHitDmgOut *out)
     out->dmg = xsg_hit_scaled(out->dmg, out->hit, (*(unsigned *)attacker->work & 0x40) != 0,
                               (*(unsigned *)arg->unit->work & 0x40) != 0);
     hit = out->hit;
-    if (!(*(unsigned *)attacker->work & 0x40) && plIchigekiGet() != 0) {
+    if (!(*(unsigned *)attacker->work & 0x40) && (plIchigekiGet() != 0 || xsg_cheat_one_hit())) {
         if (hit < 2) {
             out->hit = 1;
             up = calcUPGet(arg->unit);

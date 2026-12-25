@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "xsg_play.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
 
@@ -66,6 +67,8 @@ void xsg_fight_step(void)
     quiet = k == 1 || operated() ? 0 : quiet + 1;
     pace = quiet > SETTLE ? k : 1;
 }
+
+int xsg_fight_on(void) { return at && xsg_frame - at <= 8; }
 
 /* How long the vblank lasts that would last `ns`.  Fast-forward and an FPS limit that are faster still win. */
 long xsg_fight_period(long ns)

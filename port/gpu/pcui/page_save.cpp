@@ -304,12 +304,18 @@ void Row(const R& r, const PmSaveEntry* e, Look l) {
     Text(kRowB, x, y1, InkOf(l, e->loadable || Break()), Name(*e).c_str(), kL, right - ww - 24 - x);
     const ImU32 mark = l == kFocus ? c::kInk : bad ? c::kWarn : e->kind == PM_SAVE_MANUAL ? c::kText2 : c::kGold;
     Icon(kIcoS, KindIcon(*e), x + 12, y2, mark);
-    float room = right - x - 34;
+    float room = right - x - 34, at = right;
     if (e->kind) {
         const std::string played = Played(e->play_seconds);
         const float w = Text(kLabel, right, y2, ink2, played.c_str(), kRt);
         Icon(kIcoS, ic::kClock, right - w - 18, y2, ink2);
         room -= w + 56;
+        at -= w + 44;
+    }
+    if (e->flags & PM_SAVEF_CHEATS) {
+        const float w = Text(kLabel, at, y2, ink2, "Cheats", kRt);
+        Icon(kIcoS, ic::kMagicWand, at - w - 18, y2, ink2);
+        room -= w + 44;
     }
     std::string kind = e->flags & PM_SAVEF_NEWER ? "Newer version" : e->flags & PM_SAVEF_DAMAGED ? "Damaged" : Kind(*e);
     if (e->flags & PM_SAVEF_BACKUP) kind += ", its previous version is shown";
@@ -361,6 +367,7 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
     const std::string head = e ? Name(*e) : Where(s.here_area, s.here_place);
     Text(kHead, in.x, in.y + 16, c::kText, head.c_str(), kL, in.w);
     std::string sub = e ? Kind(*e) : "New save";
+    if (e && e->flags & PM_SAVEF_CHEATS) sub += ", played with cheats";
     if (e && e->card_slot) sub += ", file " + std::to_string(e->card_slot);
     if (e && !When(*e).empty()) sub += (sub.empty() ? "" : ". ") + When(*e);
     Text(kLabel, in.x, in.y + 50, c::kText2, sub.c_str(), kL, in.w);

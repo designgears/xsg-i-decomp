@@ -119,6 +119,11 @@ XSG_SETTING("game.iso", "XSG_ISO", "", 0, 0, "Disc image path (empty: the first 
 XSG_SETTING("game.elf", "XSG_ELF", "", 0, 0, "SLUS_204.69 path (empty: <game_dir>/extracted-iso/SLUS_204.69, else read from the disc image).")
 XSG_SETTING("game.screenshot_dir", "XSG_SCREENSHOT_DIR", "", 0, 1, "Folder for menu screenshots (empty: ~/Pictures/xsg).")
 
+/* ---- cheats (port/runtime/cheats.c): a save made while one is on, or after one was used, is marked as made with cheats */
+XSG_SETTING("cheat.one_hit", 0, "0", "0|1", 1, "Every enemy the party hits falls, except where the story makes it unbeatable.")
+XSG_SETTING("cheat.no_encounters", 0, "0", "0|1", 1, "Touching an enemy on the map starts no fight. Fights that the story starts still come.")
+XSG_SETTING("cheat.party_haste", 0, "0", "0|1", 1, "The party has its turns about twice as often, as under Haste.")
+
 /* ---- audio */
 XSG_SETTING("audio.enabled", "XSG_AUDIO", "1", "0|1", 1,
             "Sound output (0 at start: no audio device is opened; live: mutes the mix).")

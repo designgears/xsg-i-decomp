@@ -31,11 +31,12 @@
 enum { PM_SAVE_MANUAL = 1, PM_SAVE_AUTO = 2, PM_SAVE_QUICKSAVE = 3 };           /* kind */
 enum { PM_THUMB_NONE = 0, PM_THUMB_RGB8 = 1 };                                   /* rows top down, w * 3 bytes, no padding */
 
-/* flags.  The first three are stored; the others are what the list found. */
+/* flags.  The first four are stored; the others are what the list found. */
 enum {
     PM_SAVEF_IMPORTED = 1,      /* came from a PS2 memory card or a .psu */
     PM_SAVEF_CLEAR = 2,         /* the "Episode 1 End" clear data: it can be kept and exported, never loaded */
     PM_SAVEF_FIELD = 4,         /* made away from a save point (autosave, quicksave) */
+    PM_SAVEF_CHEATS = 8,        /* made in a game that has used cheats (xsg_play.h xsg_cheats_used) */
     PM_SAVEF_DAMAGED = 0x100,   /* the file is damaged; with BACKUP set its .bak is good and is what is shown and loaded */
     PM_SAVEF_BACKUP = 0x200,    /* the entry describes the .bak */
     PM_SAVEF_NEWER = 0x400,     /* written by a newer version of the port: not touched, not loadable */

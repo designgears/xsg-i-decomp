@@ -10,6 +10,7 @@
 #include <time.h>
 
 #include "../gpu_ipc.h"
+#include "../xsg_play.h"
 #include "../xsg_rt.h"
 #include "../xsg_settings.h"
 #include "pm_common.h"
@@ -254,6 +255,7 @@ static void notice(int code, const char *text)
 
 static unsigned field_frame; /* the vblank of the game loop's last turn */
 static int quick_begun;      /* the command at cmd_r is a quicksave that is being written */
+static int cheats_on;        /* a game started with a cheat switched on: say so once */
 
 static void answer(PmReply *r)
 {
@@ -338,10 +340,16 @@ void xsg_pm_field_tick(void)
     PmReply r;
     const int fresh = !xsg_in_game;
 
+    if (xsg_cheats_game())
+        cheats_on = 1;
     xsg_in_game = 1;
     if (!xsg_pm_on())
         return;
     pm_log_tick(&sh->loghud, fresh);
+    if (cheats_on) {    /* the switches are settings, not the save's: one word, so no clean game gets the mark unawares */
+        cheats_on = 0;
+        notice(PM_OK, "Cheats are on (System, Cheats): saves of this game will carry the cheats mark.");
+    }
     field_frame = xsg_frame;
     pm_theater_tick();
     field_saved();

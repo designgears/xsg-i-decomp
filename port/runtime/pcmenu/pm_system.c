@@ -83,11 +83,18 @@ static void unlock_page(int page)
     __atomic_store_n(&sh->seq[page], sh->seq[page] + 1, __ATOMIC_RELEASE);
 }
 
-/* The game's own options; at the title there is no save they would belong to */
+/* The game's own options; at the title there is no save they would belong to.  The cheats with them. */
 static void publish_options(void)
 {
     static PmOptions o;
+    PmCheats ch = {0};
 
+    pm_cheats_publish(&ch);
+    if (memcmp(&sh->cheats, &ch, sizeof ch)) {
+        lock_page(PM_PAGE_CHEATS);
+        memcpy(&sh->cheats, &ch, sizeof ch);
+        unlock_page(PM_PAGE_CHEATS);
+    }
     if (!xsg_in_game)
         return;
     memset(&o, 0, sizeof o);
@@ -123,6 +130,8 @@ static int run_cmd(const PmCmd *c, PmReply *r, int heard)
     }
     if (c->op / 100 == PM_PAGE_OPTIONS && xsg_in_game)
         return pm_options_cmd(c, r);
+    if (c->op / 100 == PM_PAGE_CHEATS)
+        return pm_cheats_cmd(c, r);
     return pm_bad(r, "not on the system screen");
 }
 

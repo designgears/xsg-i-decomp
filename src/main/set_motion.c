@@ -805,6 +805,8 @@ struct EncountActor {
     EncountParams params;
 };
 
+extern int xsg_cheat_no_encounters(void);       /* port/runtime/cheats.c */
+
 void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
 {
     short facing[2];
@@ -823,6 +825,9 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
             return;
         }
         if (GameLoopState.pause_flags & 0x108000) {
+            return;
+        }
+        if (xsg_cheat_no_encounters()) {    /* a contact on the map; the story's own fights come with enable 1 */
             return;
         }
         angle = Get_Angle_Relative((const Point4 *)GameLoopState.player->position_words,

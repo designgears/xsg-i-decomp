@@ -131,6 +131,29 @@ Row GameOption(int id, const char* name, const char* help) {
     return r;
 }
 
+/* The cheats (pm_cheats.h, [cheat]): before the first one of a game, a word on what it does to its saves */
+void CheatWarned(std::function<void()> fn) {
+    if (S().cheats.used) { fn(); return; }
+    AskYes("Use cheats?", "Saves you make from now on are marked as made with cheats, and so is every game loaded from them.", "Use cheats", fn);
+}
+Row Cheat(int op, const char* name, const char* help) {
+    Row r = Act(name, help, [op] {
+        CheatWarned([op] { Send(Cmd{op}, [](const PmReply& p) { if (p.code == PM_OK && p.msg[0]) Toast(p.msg, false); }); });
+    });
+    r.off = [op] {
+        return !InGame() ? "Start or load a game first." : S().cheats.fight && op != PM_CHEATS_HEAL ? "Not during a fight." : nullptr;
+    };
+    return r;
+}
+Row CheatToggle(const char* key, const char* name, const char* help) {
+    Row r = Toggle(key, name, help);
+    r.set = [k = std::string(key)](const std::string& v) {
+        if (v == "1") CheatWarned([k] { xsgcfg::Set(k.c_str(), "1"); });
+        else xsgcfg::Set(k.c_str(), v);
+    };
+    return r;
+}
+
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
 struct Look_ { const char* value; const char* kv[10][2]; };
 const Look_ kLooks[] = {
@@ -433,6 +456,22 @@ std::vector<Section> Make() {
         Choice("game.fps_limit", "Game speed", "How fast the game itself runs: everything except audio. For smoother motion at normal speed use Display > Frame rate.",
                {{"60", "Normal", ""}, {"30", "Half", ""}, {"120", "Double", ""}, {"uncapped", "As fast as possible", "Far too fast to play."}}).Adv(),
         Toggle("game.modified_disc", "Allow modified discs", "Accepts a disc image that differs from the US release, such as a fan translation. Its size must be the same.").Adv(),
+    }});
+
+    // ---- Cheats
+    s.push_back({"Cheats", ic::kMagicWand, {
+        Head("Once"),
+        Cheat(PM_CHEATS_MONEY, "Add 100,000 G", "Money stops at 999,999,999 G, as in the game."),
+        Cheat(PM_CHEATS_ITEMS, "Stock up on items", "99 of every item you have and of every item sold in shops. Equipment and key items are not included."),
+        Cheat(PM_CHEATS_POINTS, "Add 1,000 points", "T.Pts, E.Pts and S.Pts for every character."),
+        Cheat(PM_CHEATS_LEVEL, "Level up everyone", "Every character gains one level, with the stats and Skills it brings."),
+        Cheat(PM_CHEATS_HEAL, "Restore HP and EP", "Everyone, also in the middle of a fight. Fallen characters stay down in a fight."),
+        Head("While on"),
+        CheatToggle("cheat.one_hit", "One-hit kills", "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."),
+        CheatToggle("cheat.no_encounters", "No enemy encounters", "Walking into an enemy starts no fight. Fights the story starts still happen."),
+        CheatToggle("cheat.party_haste", "Party haste", "The party gets its turns about twice as often, as under Haste."),
+        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
+             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
     }});
 
     // ---- Controls

@@ -28,6 +28,7 @@
 #include <time.h>
 
 #include "../xsg_rt.h"
+#include "../xsg_play.h"
 #include "../xsg_settings.h"
 
 /* ---- the game's --------------------------------------------------------------------------------- */
@@ -1439,7 +1440,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     places_load();
     memset(h, 0, sizeof *h);
     h->kind = kind;
-    h->flags = field ? PM_SAVEF_FIELD : 0;
+    h->flags = (field ? PM_SAVEF_FIELD : 0) | (xsg_cheats_used() ? PM_SAVEF_CHEATS : 0);
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
     xsg_areamap_store(h->trail, (int)sizeof h->trail);
@@ -1621,6 +1622,7 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     PartyTimePauseEnd();    /* the time spent on the load screen is not play time */
     g_carry = *h;
     g_carry_set = 1;
+    xsg_cheats_loaded((h->flags & PM_SAVEF_CHEATS) != 0);
     g_auto_time = time(NULL);
     g_auto_scenario = h->scenario;
     xsg_logf("[save] loaded: scene %#x, map %s, %s\n", (unsigned)h->scene, h->map_name,
