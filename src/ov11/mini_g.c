@@ -392,6 +392,19 @@ static int xsgMiniList(int x, int y, int w, int pitch, int first, int visible, i
         xsg_mouse_tap(confirm);
     return ns;
 }
+
+/* The modern UI (casino.cpp) draws the menu, the exchange and the slot machine in its own layout and reports what the
+   pointer is on: returns that, when it is one of lo..hi - 1, else -1.  The pointer is the UI's while it is up. */
+static int xsgCasinoHit(int lo, int hi)
+{
+    const XsgMouse *m = xsg_mouse();
+
+    xsg_mouse_capture();
+    if (m->ui_kind != XSG_UI_CASINO || m->ui_index < lo || m->ui_index >= hi)
+        return -1;
+    xsg_mouse_hot();
+    return m->ui_index;
+}
 #endif
 
 /* ov11:0x00a00af0. Loads the casino resource table (CASINO.res) into the
@@ -1294,7 +1307,23 @@ static void slot_key(void)
     stopped = 0;
     pressed = 0;
 #ifdef PORT_HOST
-    {   /* the mouse (port/docs/MOUSE.md): Spin (spinbt_rect_6) while betting; while the reels run,
+    if (xsg_ui_modern()) {      /* casino.cpp: a line (70 + line) is chosen, its - and + (85, 90 + line) bet less or
+                                   more on it; Spin, Stop and Take (77) and the reel to stop (80 + reel) are CIRCLE */
+        const int n = xsgCasinoHit(70, 95);
+        if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+            if (Gwork[0x50 / 4] == 0 && (n < 75 || n >= 85)) {
+                const int line = n < 75 ? n - 70 : (n - 85) % 5;
+                if (line != Gwork[0x3C / 4]) {
+                    Gwork[0x3C / 4] = line;
+                    RES_SoundEffect(0x1D);
+                }
+                if (n >= 85)
+                    xsg_mouse_tap(n >= 90 ? XSG_PAD_RIGHT : XSG_PAD_LEFT);
+            } else if (n == 77 || (n >= 80 && n < 83)) {
+                xsg_mouse_tap(XSG_PAD_CIRCLE);
+            }
+        }
+    } else {    /* the mouse (port/docs/MOUSE.md): Spin (spinbt_rect_6) while betting; while the reels run,
            the reel that stops next (its window, slot_window_rect_1, or its STOP lamp, stopbt_rect_8);
            a click there is CIRCLE.  While they run a click elsewhere does nothing. */
         const int next = Gwork[0x38 / 4];
@@ -1706,15 +1735,8 @@ static void SlHelpMode(void)
     SlHelpRect rect;
 
 #ifdef PORT_HOST
-    if (xsg_ui_modern()) {
-        xsg_mark_panel(170, 90, 1100, 560, "Slot machine");
-        xsg_mark_line(206, 230, 1030, 150, XSG_K_UP " " XSG_K_DOWN "\tChoose one of the five lines.");
-        xsg_mark_line(206, 300, 1030, 150, XSG_K_LEFT " " XSG_K_RIGHT "\tBet on it: up to three times this machine's coins. You can bet on several lines.");
-        xsg_mark_line(206, 390, 1030, 150, XSG_K_CIRCLE "\tSpin the reels. Then each press stops the next one, from the left.");
-        xsg_mark_line(206, 480, 1030, 150, XSG_K_CROSS "\tLeave the machine, while the reels stand still.");
-        xsg_mark_line(206, 550, 1030, 150, XSG_K_TRIANGLE "\tShow this again, or put it away.");
+    if (xsg_ui_modern())        /* casino.cpp shows the help, with the machine */
         return;
-    }
 #endif
     sprite = D_00A0BDE0;
     rect = D_00A0BE00;
@@ -4128,8 +4150,8 @@ static int submenu_select(int windowId, int y, int x, int iconCount,
     MakeSprite(Cursor_Tex[anm_100 % 8], &cursor);
     anm_100++;
 #ifdef PORT_HOST
-    {   /* the icons: x y + 0x34 (with the cursor left of them), y x + 0xC, 24 apart (the rect's
-           fields are x, y despite their names) */
+    if (!xsg_ui_modern()) {     /* the icons: x y + 0x34 (with the cursor left of them), y x + 0xC, 24 apart (the
+                                   rect's fields are x, y despite their names); casino.cpp has its own (menu_mode) */
         const int n = xsgMiniList(y + 0x34 - 0x10, x + 0xC - 4, 0x48 + 0x10, 0x18, 0, iconCount, iconCount, *selected,
                                   XSG_PAD_CIRCLE);
         if (n != *selected) {
@@ -4215,7 +4237,13 @@ static int menu_mode(void)
     switch (menu_mode_103) {
     case 0:
 #ifdef PORT_HOST
-        {   /* the four pictures (the cursor sits at Cursor_Rect: exchange, slots, poker, exit) */
+        if (xsg_ui_modern()) {      /* casino.cpp's four (20 + curpos_101): a click chooses and confirms */
+            const int n = xsgCasinoHit(20, 24);
+            if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+                curpos_101 = n - 20;
+                xsg_mouse_tap(XSG_PAD_CIRCLE);
+            }
+        } else {    /* the four pictures (the cursor sits at Cursor_Rect: exchange, slots, poker, exit) */
             static const short r[4][4] = {{160, 88, 176, 160}, {36, 206, 180, 196}, {330, 206, 172, 196}, {226, 336, 70, 84}};
             const int n = xsg_mouse_rects(r, 4, curpos_101);
             if (n != curpos_101) {
@@ -4245,7 +4273,8 @@ static int menu_mode(void)
             curpos_101 = 3;
             RES_SoundEffect(3);
         }
-        xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+        if (!xsg_ui_modern())
+            xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
 #endif
         if (PadData[0x2A / 2] & 0x20) {
             menu_mode_103 = 2;
@@ -4257,8 +4286,24 @@ static int menu_mode(void)
         break;
     case 2:
 #ifdef PORT_HOST
-        xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
-        xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+        if (xsg_ui_modern()) {      /* casino.cpp: the open list's rows (30 + a row) choose and confirm; another of the
+                                       four opens its list instead, the open one closes */
+            const int n = xsgCasinoHit(20, 34);
+            if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+                if (n >= 30) {
+                    *(curpos_101 == 0 ? &D_00A0DD24 : &D_00A0DD2C) = n - 30;
+                    xsg_mouse_tap(XSG_PAD_CIRCLE);
+                } else if (n - 20 == curpos_101) {
+                    xsg_mouse_tap(XSG_PAD_CROSS);
+                } else {
+                    curpos_101 = n - 20;
+                    RES_SoundEffect(4);
+                }
+            }
+        } else {
+            xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
+            xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
+        }
 #endif
         switch (curpos_101) {
         case 0:
@@ -4446,7 +4491,13 @@ static void coin_main(void)
   xglFontPrint(0x19A, 0xD0, 0xFF00, D_00A0C380);
   xglFontPrint(0, 0, 0xFF00, D_00A0C388);
 #ifdef PORT_HOST
-  {   /* the four rates (cursor at curpt_109, the text right of it) and "exit" */
+  if (xsg_ui_modern()) {    /* casino.cpp's offers and Back (40 + cur_108): a click buys, or leaves */
+    const int n = xsgCasinoHit(40, 45);
+    if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+      cur_108 = n - 40;
+      xsg_mouse_tap(XSG_PAD_CIRCLE);
+    }
+  } else {   /* the four rates (cursor at curpt_109, the text right of it) and "exit" */
     static const short r[5][4] = {{240, 62, 240, 24}, {240, 86, 240, 24}, {240, 110, 240, 24}, {240, 134, 240, 24},
                                   {384, 204, 100, 28}};
     const int n = xsg_mouse_rects(r, 5, cur_108);
@@ -4712,7 +4763,18 @@ static void shop_main(void)
     SetDrawStatus(3, 0);
     UtlCurPrint(216, cur_111 * 24 + 34);
 #ifdef PORT_HOST
-    {   /* the prizes: rows of 24 from y 32 (the cursor at x 216, the names at 240) */
+    if (xsg_ui_modern()) {      /* casino.cpp's rows in view (50 + a row) and its Take button (58): a click on a row
+                                   chooses it, on the chosen one or Take takes it, as CIRCLE does */
+        const int n = xsgCasinoHit(50, 59);
+        if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+            if (n == 58 || n - 50 == cur_111) {
+                xsg_mouse_tap(XSG_PAD_CIRCLE);
+            } else if (top_112 + n - 50 < MenuNum) {
+                cur_111 = n - 50;
+                RES_SoundEffect(19);
+            }
+        }
+    } else {    /* the prizes: rows of 24 from y 32 (the cursor at x 216, the names at 240) */
         const int n = xsgMiniList(216, 32, 280, 24, top_112, shown, MenuNum, top_112 + cur_111, XSG_PAD_CIRCLE);
         if (n != top_112 + cur_111) {
             cur_111 = n - top_112;
@@ -5330,10 +5392,124 @@ extern const char D_00A0C6F0[];
 #ifdef PORT_HOST
 /* What the buttons do in the parts that have no more to say (hud_marks.c) */
 extern int mode_123, D_00A0DD18;
+
+/* The menu, the exchange and the slot machine for the modern UI (hud_casino.c, port/gpu/ui/casino.cpp): what their
+   mains show, as data, after they have run this frame */
+extern void xsg_casino_put(HudCasino *c);
+
+/* The pictures of the parts loaded so far (MiniG_Main's flags at Gwork + 0x240..): the slot's nine from base.xtx and its
+   banners from w1.xtx (SlPrizeEffect: one 256 x 64 picture, its y chosen), the lobby, the two exchange pictures */
+static void xsgCasinoPictures(void)
+{
+    const short *loaded = (const short *)((unsigned char *)Gwork + 0x240);
+    unsigned long long tex0[9];
+    short rect[9][4];
+    int i;
+
+    if (loaded[1]) {
+        for (i = 0; i < 9; i++)
+            xsgSpritePicture(Real_2[i], &tex0[i], rect[i]);
+        xsg_xtx_pictures(HUD_CA_PICTURES, (void *)0x01089000, tex0, rect, 9);
+        for (i = 0; i < 4; i++) {
+            xsgSpritePicture(&D_00A0BD68, &tex0[i], rect[i]);
+            rect[i][1] += i * 64;
+        }
+        xsg_xtx_pictures(HUD_CA_BANNERS, (void *)0x010C9800, tex0, rect, 4);
+    }
+    if (loaded[0]) {
+        xsgSpritePicture(EntryBG_Tex, &tex0[0], rect[0]);
+        xsg_xtx_pictures(HUD_CA_LOBBY, (void *)0x0114A800, tex0, rect, 1);
+    }
+    xsgSpritePicture(BG_Tex, &tex0[0], rect[0]);
+    if (loaded[3])
+        xsg_xtx_pictures(HUD_CA_LOBBY + 1, (void *)0x011CB800, tex0, rect, 1);
+    if (loaded[4])
+        xsg_xtx_pictures(HUD_CA_LOBBY + 2, (void *)0x0120C000, tex0, rect, 1);
+}
+
+static void xsgCasinoHud(int mode)
+{
+    static HudCasino c;
+    const SlCoinTbl tbl = D_00A0BCE8;
+    const short *h = (const short *)Gwork;
+    int i, j;
+
+    if (xsg_casino_art_asked())
+        xsgCasinoPictures();
+    c.screen = mode == 0 ? HUD_CA_MENU : mode == 1 ? HUD_CA_SLOT : mode == 3 ? HUD_CA_COINS : mode == 4 ? HUD_CA_PRIZES : HUD_CA_NONE;
+    if (c.screen == HUD_CA_NONE)
+        return;
+    c.coins = ((struct CasinoSaveWork *)SaveWork)->coin_balance;
+    c.money = dataMoneyBoxChk();
+    for (i = 0; i < 4; i++) {
+        c.slot_bet[i] = tbl.v[i];
+        c.poker_bet[i] = PokerCoinRate[i];
+        c.offer_cost[i] = RES_Coin_Rate(i);
+    }
+    c.offer_coins[0] = 10, c.offer_coins[1] = 100, c.offer_coins[2] = 500, c.offer_coins[3] = 1000;     /* coin_main's AddCoin */
+    switch (c.screen) {
+    case HUD_CA_MENU:
+        c.cur = curpos_101;
+        c.open = menu_mode_103 == 2;
+        c.sub = curpos_101 == 0 ? D_00A0DD24 : D_00A0DD2C;
+        break;
+    case HUD_CA_COINS:
+        c.cur = cur_108;
+        break;
+    case HUD_CA_PRIZES:
+        c.n = MenuNum < HUD_CA_PRIZES_MAX ? MenuNum : HUD_CA_PRIZES_MAX;
+        c.top = top_112;
+        c.cur = cur_111;
+        for (i = 0; i < c.n; i++) {
+            c.cost[i] = RES_ShopDataCoin(shpmenu_work[i]);
+            pm_text(c.name[i], sizeof c.name[i], RES_ShopDataName(shpmenu_work[i]));
+        }
+        c.info[0] = 0;
+        if (top_112 + cur_111 >= 0 && top_112 + cur_111 < c.n)
+            pm_text(c.info, sizeof c.info, RES_ShopDataInfo(shpmenu_work[top_112 + cur_111]));
+        break;
+    case HUD_CA_SLOT:
+        c.level = Gwork[3];
+        c.unit = tbl.v[Gwork[3] & 3];
+        c.state = Gwork[0x50 / 4];
+        c.line = Gwork[0x3C / 4];
+        c.total = h[0x2A];
+        c.next = Gwork[0x38 / 4];
+        for (i = 0; i < 5; i++) {
+            const SlPrize *p = &((SlLineGwork *)Gwork)->line[i];
+            c.bet[i] = h[0x30 + i];
+            for (j = 0; j < 3; j++)
+                c.line_pic[i][j] = p->reel[j];
+            c.line_pay[i] = p->pay;
+            c.line_mult[i] = p->mult;
+            c.line_joker[i] = p->flag;
+            c.line_win[i] = p->pay * h[0x2B + i];
+        }
+        for (i = 0; i < 3; i++) {
+            c.reel[i] = Gwork[8 + i];
+            c.reel_y[i] = Gwork[5 + i] % 64;
+            for (j = 0; j < 6; j++)     /* SlRealDraw: picture 2 - j at y Gwork[5 + i] % 64 + (2 - j) * 64 + 50 */
+                c.pic[i][j] = SlGetPic(i, j - 2, h[0x48 / 2]);
+        }
+        c.payout = Gwork[42];
+        c.double_score = h[0x25];
+        c.new_reel = h[0x26];
+        c.bonus_left = h[0x27];
+        c.bonus_time = RES_GetBonusTime();
+        c.event = Gwork[0xB0 / 4];
+        c.help = Gwork[0x44 / 4];
+        for (i = 0; i < 6; i++)
+            c.rates[i] = rate_11[i], c.double_rates[i] = double_rate_12[i];
+        break;
+    }
+    xsg_casino_put(&c);
+}
 static void xsgCasinoFoot(int part)
 {
     switch (part) {
     case 1:
+        if (xsg_ui_modern())                    /* casino.cpp has its own, as for 3 and 4 */
+            break;
         if (Gwork[0x50 / 4] == 0) {
             xsg_mark_foot(XSG_K_UP XSG_K_DOWN " Line", 0);
             xsg_mark_foot(XSG_K_LEFT XSG_K_RIGHT " Bet", 0);
@@ -5359,6 +5535,8 @@ static void xsgCasinoFoot(int part)
         break;
     case 3:
     case 4:
+        if (xsg_ui_modern())
+            break;
         xsg_mark_foot(part == 3 ? XSG_K_CIRCLE " Buy coins" : XSG_K_CIRCLE " Take it", 0x20);
         xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
         break;
@@ -5459,6 +5637,9 @@ int MiniG_Main(void)
     default:
         return 0;
     }
+#ifdef PORT_HOST
+    xsgCasinoHud(*(int *)(t + 8));
+#endif
     xglFontDebugPrintf(4, 0, D_00A0C6E0, D_00A0C6F0);
     return 0;
 }

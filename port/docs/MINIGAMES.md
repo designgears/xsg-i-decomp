@@ -11,7 +11,7 @@ Two ways, chosen per minigame:
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
 | Xenocard | stays: cards, table and windows are one design | the player's button in each place the art has one; pages and sentences that name a button |
-| casino | stays, except poker | the slot machine's and the nine reels' help; what each button does now; poker's whole table |
+| casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
 | drill | the scene | what each button does now |
 
 ## The A.G.W.S. Battle
@@ -76,6 +76,33 @@ The mouse: a card is held or let go by clicking it, the Draw button draws, the q
 (`GPU_MOUSE_UI_CASINO`: cards 0..4, 5 Draw, 10 + a choice); "Back to the casino" when the coins are out. Hover only
 lights things up. Rules, odds, payouts, sounds and the hidden royal flush are the game's own.
 
+## The casino's menu, exchanges and slot machine
+
+With `display.ui = modern` these are PC screens too (`port/gpu/ui/casino.cpp`), over the whole window, from `HudCasino`
+(`hud_shared.h`), which `mini_g.c xsgCasinoHud` fills at the end of each frame from the mode the casino is in:
+
+- the menu: its four places where the lobby has them (the exchange above, slots left, poker right, the way out below), so
+  the pad's directions go where they point; each has its part of the lobby's painting. The chosen one's list opens under
+  it: the exchange's three, or the four stakes in coins a bet (slots) and a round (poker). The wallet shows coins and money.
+- the coin exchange: the four offers with their prices (a dimmed price says the money is short), Back; a purchase rises
+  off the wallet as +coins and -G.
+- the prize exchange: eight prizes of the list at a time with their costs, a scroll bar, and the one under the cursor
+  with its description and Take.
+- the slot machine: the five lines with their bets (three at most, - and + beside each), the reels as the game turns
+  them (the six pictures of each that `SlRealDraw` draws, at its offset), the lines bet on drawn over them and the won
+  ones framed, the pay table from the game's rates (doubled under Double Score), the bet, the win, the mode with the
+  bonus time left, the Spin / Stop / Take all button, the prize banners (New Reel, Double Score, Nine Reel, Time Bonus),
+  and the help (triangle).
+
+The game's own text on them (`xglFontPrint`, HudPrint) is not drawn while one is up, nor its foot or the slot's help
+(`xsgCasinoFoot`, `SlHelpMode`). The pictures come as poker's do (`xsgCasinoPictures`): the reels' nine and the four
+banners from the slot's textures, the lobby and the two exchange paintings, as UI images `HUD_CA_PICTURES` on.
+
+The mouse (`GPU_MOUSE_UI_CASINO`, `mini_g.c xsgCasinoHit`): 20 + a place and 30 + a row of the menu, 40 + an offer
+(44 Back), 50 + a prize row and 58 Take, 70 + a line, 85 / 90 + a line its - / +, 77 Spin, 80 + the reel that stops next.
+A click on a place or a row chooses it and confirms; on a prize row it chooses, on the chosen one it takes. The nine
+reels and the data viewer still show the PS2's screens.
+
 ## Pictures with buttons in them: `HudMarks`
 
 `port/runtime/xsg_marks.h` is for art that stays. Once per frame the game says, in the 4:3 picture's 1440 x 1080:
@@ -131,5 +158,6 @@ symbol; ov01 has a data symbol of the same name), phase at `+0x59B4` (11 while p
 Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`.
 `.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these; `poker.py NAME
 [mouse|pad] [size=WxH]` plays a round of poker by keys, by clicks alone or by the pad (pad also loses a double-up and
-runs out of coins). `drillall.py NAME` drills each of the drill's five boxes (map units 3..7, fixed in the scene) and
+runs out of coins). `casino2.py NAME menu|slot|pad [size=WxH]` goes through the modern menu, exchanges and slot machine by
+clicks or by the pad; its spins win, by a debug poke of the reels' strips. `drillall.py NAME` drills each of the drill's five boxes (map units 3..7, fixed in the scene) and
 takes the round's prize, the Drill Passport. `xenomenu.py NAME pad|mouse` tries Xenocard's main menu, its back and mouse.

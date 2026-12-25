@@ -52,7 +52,10 @@ Left over:
 
 - The modern look of the casino and Xenocard: poker has its own screen (MINIGAMES.md, The casino's poker; a round played by keys at 1440 x 1080, 1920 x
   1080 and 3440 x 1440, one by clicks alone and one by pad, with a lost double-up and the coins running out, at 1920 x 1080). The hidden
-  royal flush and a won guess were not seen on it. The start screen, exchange, slots, nine reels and all of Xenocard still show the PS2's 4:3 screens.
+  royal flush was not seen on it. The menu, both exchanges and the slot machine have theirs too (MINIGAMES.md, The casino's menu,
+  exchanges and slot machine; by clicks at 1920 x 1080 and 3440 x 1440, by pad at 1440 x 1080 with the largest text size, won spins by a
+  debug poke of the reels). Not seen on them: Double Score, Nine Reel and Time Bonus banners, a spin that cannot be paid in full
+  (linepay_check), the last prize of a kind taken. The nine reels, the data viewer and all of Xenocard still show the PS2's 4:3 screens.
 
 ## macOS (MACOS.md)
 

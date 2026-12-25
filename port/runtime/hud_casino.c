@@ -1,7 +1,7 @@
 /*
- * The casino's games for the modern UI (hud_shared.h HudPoker, port/gpu/ui/poker.cpp): the PORT_HOST blocks of
- * src/ov11/mini_g.c say what is on the table once per frame, xsg-gpu draws it.  The rules, the sounds and the
- * pictures stay the game's.
+ * The casino for the modern UI (hud_shared.h HudPoker and HudCasino, port/gpu/ui/poker.cpp and casino.cpp): the
+ * PORT_HOST blocks of src/ov11/mini_g.c say what is on the table, the menu, the exchanges and the slot machine once
+ * per frame, xsg-gpu draws it.  The rules, the sounds and the pictures stay the game's.
  */
 #include "hud_shared.h"
 
@@ -31,4 +31,12 @@ int xsg_casino_art_asked(void)
         return 0;
     seen = now;
     return 1;
+}
+
+void xsg_casino_put(HudCasino *c)
+{
+    HudShared *sh = xsg_hud_shared();
+
+    if (sh && xsg_ui_modern())
+        xsg_hud_put(&sh->casino.h, &c->h, sizeof *c);
 }

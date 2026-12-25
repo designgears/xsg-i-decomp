@@ -38,6 +38,7 @@ HudPrint g_print;
 HudRg g_rg;
 HudMarks g_marks;
 HudPoker g_poker;
+HudCasino g_casino;
 
 /* A part's last whole copy; false: it is not on the screen now.  The game runs a few vblanks ahead of the renderer (the
    command ring), a good deal more when uncapped; at 30 frames a second it republishes every other vblank. */
@@ -127,6 +128,8 @@ bool HudPoll(uint32_t vsync, bool on) {
     hud.marks = Take(&g_shm->marks, &g_marks, vsync);
     hud.poker = Take(&g_shm->poker, &g_poker, vsync);
     if (PokerWants(hud.poker != nullptr)) __atomic_add_fetch(&g_shm->casino_art, 1u, __ATOMIC_RELEASE);
+    hud.casino = Take(&g_shm->casino, &g_casino, vsync);
+    if (CasinoWants(hud.casino)) __atomic_add_fetch(&g_shm->casino_art, 1u, __ATOMIC_RELEASE);
     if (!hud.rg) ArtImageDrop(2);
     if (hud.text) {            // the two buttons beside the text, as the game counts them
         static int log = -1, autos = -1;
@@ -156,7 +159,7 @@ bool HudPoll(uint32_t vsync, bool on) {
             for (int i = 0; i < 2; ++i) if (rg.view[i].seen) Then(kSight | i, &rg.view[i].x, &rg.view[i].y);
         }
     }
-    return hud.text || hud.battle || hud.message || hud.result || hud.radar || hud.title || hud.pause || hud.print || hud.rg || hud.marks || hud.poker ||
+    return hud.text || hud.battle || hud.message || hud.result || hud.radar || hud.title || hud.pause || hud.print || hud.rg || hud.marks || hud.poker || hud.casino ||
            map;
 }
 void HudPicture(uint32_t older, uint32_t newer, float t) {
@@ -410,10 +413,11 @@ void HudDraw(const HudFrame& f) {
     if (f.now - g_drawn > 2) g_seen.clear();
     g_drawn = f.now;
     if (hud.poker) PokerDraw();
+    if (hud.casino) CasinoDraw();
     if (hud.title) TitleDraw();
     if (hud.rg) AgwsDraw();
     if (hud.marks) MarksDraw();
-    if (hud.print) PrintDraw();
+    if (hud.print && !hud.casino) PrintDraw();     // the casino's screens write what the game prints in their own places
     MinimapDraw();
     if (hud.radar) RadarDraw();
     if (hud.battle) BattleDraw();

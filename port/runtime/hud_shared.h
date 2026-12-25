@@ -365,6 +365,44 @@ typedef struct {
     char ask_text[64];
 } HudPoker;
 
+/* ---- the casino's menu, exchange and slot machine (ov11 mini_g.c xsgCasinoHud; hud_casino.c, port/gpu/ui/casino.cpp) --
+   As HudPoker: the game runs every step and every chance, this says what is on the screen. */
+enum { HUD_CA_NONE = 0, HUD_CA_MENU, HUD_CA_COINS, HUD_CA_PRIZES, HUD_CA_SLOT };
+/* xsg_ui_image ids: the slot's nine pictures at + 0..8, its four banners (Time Bonus, New Reel, Nine Reel, Double Score)
+   at + 16..19, the lobby at + 24, the exchange's two pictures at + 25 (coins) and + 26 (prizes) */
+enum { HUD_CA_PICTURES = 0x180, HUD_CA_BANNERS = HUD_CA_PICTURES + 16, HUD_CA_LOBBY = HUD_CA_PICTURES + 24 };
+#define HUD_CA_PRIZES_MAX 51
+typedef struct {
+    HudHead h;
+    int32_t screen;                 /* HUD_CA_* */
+    int32_t coins, money;
+    int32_t cur;                    /* menu: 0 exchange, 1 slots, 2 poker, 3 leave; coins: an offer 0..3, 4 back; prizes: the row in view */
+    int32_t open, sub;              /* menu: the chosen one's list is up, its cursor */
+    int32_t slot_bet[4], poker_bet[4];  /* the four levels: coins a bet on a line, coins a round */
+    int32_t offer_cost[4], offer_coins[4];
+    int32_t n, top;                 /* prizes: how many, the first of the eight in view */
+    int32_t cost[HUD_CA_PRIZES_MAX];
+    char name[HUD_CA_PRIZES_MAX][40];
+    char info[80];                  /* what the prize under the cursor is */
+    /* the slot machine (mini_g.c slot_main) */
+    int32_t level, unit;            /* unit: the coins of one bet */
+    int32_t state;                  /* 0 betting, 1 the reels run, 2 paying out */
+    int32_t line;                   /* the line the cursor is on: 0 the falling diagonal, 1..3 the rows, 4 the rising one */
+    int32_t bet[5];                 /* bets on each line, 0..3 */
+    int32_t total;                  /* coins the spin costs */
+    int32_t reel[3];                /* 1 runs, 2 stopping, 0 stands */
+    int32_t next;                   /* the reel the next press stops */
+    int32_t reel_y[3];              /* how far into its picture each reel has turned, 0..63 game px */
+    int32_t pic[3][6];              /* the pictures on each reel from above the window down, as SlRealDraw has them */
+    int32_t payout;                 /* coins still to be paid out */
+    int32_t line_pic[5][3], line_pay[5], line_mult[5], line_joker[5];   /* the spin's lines: line_pay times the line's coins */
+    int32_t line_win[5];            /* ... what each line won (0 where the coins could not cover it, linepay_check) */
+    int32_t double_score, new_reel, bonus_left, bonus_time;
+    int32_t event;                  /* a prize's show (SlEvent): 1 New Reel, 2 Double Score, 3 Nine Reel, 4 Time Bonus, 6, 7 the reels change */
+    int32_t help;
+    int32_t rates[6], double_rates[6];
+} HudCasino;
+
 /* ---- written by xsg-gpu ------------------------------------------------------------------------------- */
 /* What the keys and the mouse do in the A.G.W.S. Battle (xsg_input.cpp); a gamepad does it with the pad's buttons */
 enum { HUD_DO_TURN_LEFT = 1, HUD_DO_TURN_RIGHT = 2, HUD_DO_LEFT = 4, HUD_DO_RIGHT = 8, HUD_DO_BOTH = 16, HUD_DO_BOOST = 32, HUD_DO_JUMP = 64,
@@ -446,7 +484,8 @@ typedef struct {
     volatile uint32_t look_n;       /* how many have been written to look[]: the last is look[(look_n - 1) % HUD_LOOKS] */
     HudLook look[HUD_LOOKS];
     HudPoker poker;
-    volatile uint32_t casino_art;   /* xsg-gpu: send the pictures of HudPoker again (it has none of them, or let them go), a count */
+    volatile uint32_t casino_art;   /* xsg-gpu: send the pictures of HudPoker or HudCasino again (it has none of them, or let them go), a count */
+    HudCasino casino;
 } HudShared;
 
 #endif
