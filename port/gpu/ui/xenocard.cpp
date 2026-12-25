@@ -534,7 +534,7 @@ void Hidden(R r) {
 /* The game's own boxes (a question, the hand to keep): what it prints below the top line, in a panel of ours over the
    middle of the table.  Its first line in a colour of its own is the box's title; a line of buttons ("<circle> Keep
    <cross> Exchange") becomes buttons a click presses. */
-void Dialog(float cx, float cy, float field_w, int top) {
+void Dialog(float cx, float cy, float field_w, int top, float bright) {
     // looking through a junk pile, the game only names it ("Junk"): the browser says so itself
     if (!hud.print || g_x->junk_step[0] == 2 || g_x->junk_step[1] == 2) return;
     const HudPrint& p = *hud.print;
@@ -577,7 +577,12 @@ void Dialog(float cx, float cy, float field_w, int top) {
     const R box{cx - w * 0.5f, cy - h * 0.5f, w, h};
     const float keep = ui.a, in = In(Key("xc dialog", int(lines.size())), 0.18f);
     ui.a *= in;
-    Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 110));
+    if (bright < 0) {
+        Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 110));
+    } else {   // fading out above the hand, no edge across the table
+        Fill({0, 0, ui.W, bright - 48}, IM_COL32(0, 0, 0, 60));
+        GradV({0, bright - 48, ui.W, 48}, IM_COL32(0, 0, 0, 60), IM_COL32(0, 0, 0, 0));
+    }
     const R b{box.x, box.y + (1 - Out(in)) * 16, box.w, box.h};
     Fill(b, IM_COL32(10, 15, 26, 235));
     Panel(b);
@@ -637,6 +642,10 @@ void XenoDraw() {
         XenoDeckDraw();
         return;
     }
+    if (g_x->screen == HUD_XC_SLOTS) {
+        XenoSlotsDraw();
+        return;
+    }
     const Lay l = Layout();
     const float keep = ui.a;
     ui.a *= In(Key("xc", 1), 0.3f);
@@ -656,8 +665,14 @@ void XenoDraw() {
     if (g_hover_card >= 0) Detail(l.detail, g_hover_card);
     else if (hidden) Hidden(l.detail);
     else Detail(l.detail, g_x->cursor_card);
-    Dialog(l.field.cx(), l.phases.cy(), l.field.w);
-    Foot();
+    if (g_x->flow == 6) {
+        MatchMenu(l.field.cx(), l.phases.cy());
+    } else if (g_x->ended) {
+        MatchEnd(l.field, l.phases.cy());
+    } else {
+        Dialog(l.field.cx(), l.phases.cy(), l.field.w, 60, l.hand[0].y - 12);
+        Foot();
+    }
     ui.a = keep;
 }
 

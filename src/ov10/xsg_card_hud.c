@@ -38,7 +38,10 @@ typedef struct {
 } XsgListWindow;
 extern XsgListWindow D_00A56F18;   /* the cards */
 extern XsgListWindow D_00A57188;   /* the deck */
+extern XsgListWindow D_00A573F8;   /* saving a deck: the cards of the slot under the cursor */
 extern int ActiveCursol_0;
+extern int ActiveCursol_2, ActiveCursol_4;   /* loading, saving a deck: the cursor is in the slot's cards */
+extern char DeckListStr[][16];
 extern s16 ModeExit_4;
 extern s16 Message_6;
 extern char *CardErrorList[];
@@ -53,6 +56,11 @@ extern void xsg_xtx_stack(int id, const void *xtx, unsigned long long tex0, cons
 extern unsigned pm_font_glyph(int i);
 extern int xsg_ui_modern(void);
 extern void pm_text(char *dst, int size, const char *game);
+extern unsigned char xglFontGetSPcodeSize(unsigned char code, unsigned char *text);
+extern char *CardPlayTMessList[];
+extern char D_00A4C790[], D_00A4C798[], D_00A4C7A8[], D_00A4C7B8[];   /* the match's menu: its rows */
+extern char D_00A4C7D8[], D_00A4C7E8[], D_00A4C7F8[], D_00A4C808[];   /* ... its options' words */
+extern char D_00A4C818[], D_00A4C830[], D_00A4C848[], D_00A4C858[];
 
 #define CARD_RECORDS 0x01000010     /* CardDataLoad: the records, 0x24 bytes each, names and texts from 0x01000000 on */
 #define CARD_TEXTURES 0x0100C000    /* CardGraphicLoad: an XTX a card, 0xBAB0 apart (card_fread.c CardDispCard) */
@@ -60,11 +68,122 @@ extern void pm_text(char *dst, int size, const char *game);
 
 static HudXenocard hud;
 
-/* The match is on the table: the fases that run CardGameProc, at the step that does (card_play_sound1.c xsgCardMarks) */
+/* The match is on the table: the fases that run CardGameProc, at the steps that do: the match, and after it the
+   steps that wait for a button and say the prize (card_play_sound1.c CardMainProc) */
 static int xsgCardMatch(const CardGameWork *work)
 {
-    return work->fase == 6 || (work->fase == 9 && work->faseStep == 4) ||
-           ((work->fase == 10 || work->fase == 11) && work->faseStep == 6);
+    const int s = work->faseStep;
+
+    return work->fase == 6 || (work->fase == 9 && (s == 4 || s == 5)) ||
+           (work->fase == 10 && (s == 6 || s == 7 || s == 10 || s == 11 || s == 20 || s == 21)) ||
+           (work->fase == 11 && s >= 6 && s <= 8);
+}
+
+static int xsgHex(int c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* A text of the game's own screens as pm_text writes it, but a run in a colour of its own (the help's terms) between
+   0x7F '1' and 0x7F '0', and the cross button (the font's row 1 "x" in the card game's texts) as its glyph */
+static void xsgScreenText(char *out, int size, const char *game)
+{
+    char raw[1600];
+    const unsigned char *p = (const unsigned char *)game;
+    int n = 0;
+
+    while (p && *p && n < (int)sizeof raw - 3) {
+        const unsigned c = *p;
+        if (c == 0x0b || c == 0x0c) {      /* the colour back to white, or one set: white is 0x80 0x80 0x80 */
+            raw[n++] = 0x7f;
+            raw[n++] = c == 0x0c && !(p[1] >= 0x80 && p[2] >= 0x80 && p[3] >= 0x80) ? '1' : '0';
+            p += 1 + xglFontGetSPcodeSize((unsigned char)c, (unsigned char *)p);
+        } else if (c == '\n') {
+            raw[n++] = '\n';
+            p++;
+        } else if (c < 0x20) {
+            p += 1 + xglFontGetSPcodeSize((unsigned char)c, (unsigned char *)p);
+        } else if (c >= 0x80) {
+            if (!p[1])
+                break;
+            if (c == 0xa1 && p[1] == 0xdf) {   /* pm_text's inline icon 0x1e is the cross */
+                raw[n++] = 0x1e;
+                raw[n++] = 0x1e;
+            } else {
+                raw[n++] = (char)c;
+                raw[n++] = (char)p[1];
+            }
+            p += 2;
+        } else if (c == '#' && p[1] == '#') {
+            raw[n++] = '#';
+            p += 2;
+        } else if (c == '#' && xsgHex(p[1]) >= 0 && xsgHex(p[2]) >= 0) {
+            /* the font's own page, "#82" its '#': "Card Pack #821" is "#1" on the screen (xgl_font.c xglFontAscii2Euc) */
+            const int v = (xsgHex(p[1]) << 4) + xsgHex(p[2]) + 0x20, e = ((v / 0x5E) << 8) + v % 0x5E - 0x2F5F;
+            raw[n++] = (char)(e >> 8 & 0xff);
+            raw[n++] = (char)(e & 0xff);
+            p += 3;
+        } else {
+            raw[n++] = (char)*p++;
+        }
+    }
+    raw[n] = 0;
+    pm_text(out, size, raw);
+}
+
+/* The match's menu (flowRequest 6): its rows, its options as they stand, the line that says what the cursor's does */
+static const unsigned char xsgMenuBit[4] = {8, 4, 2, 0x10};   /* NewCMPGameModeExit: the save's flags each option toggles */
+
+static void xsgCardMenu(CardGameWork *work)
+{
+    static char *const row[4] = {D_00A4C790, D_00A4C798, D_00A4C7A8, D_00A4C7B8};
+    static char *const word[4][2] = {{D_00A4C7E8, D_00A4C7D8}, {D_00A4C808, D_00A4C7F8}, {D_00A4C818, D_00A4C830},
+                                     {D_00A4C848, D_00A4C858}};
+    HudXcMenu *m = &hud.menu;
+    const int flags = work->save ? work->save->flags : 0;
+    int i, k;
+
+    m->item = work->command.exitMenuItem;
+    m->option = work->command.exitMenuSub;
+    for (i = 0; i < 4; i++) {
+        const char *s = row[i];
+        while (*s == ' ')
+            s++;
+        pm_text(m->row[i], sizeof m->row[i], s);
+        m->second[i] = (flags & xsgMenuBit[i]) != 0;
+        for (k = 0; k < 2; k++)
+            pm_text(m->word[i][k], sizeof m->word[i][k], word[i][k]);
+    }
+    k = m->option >= 0 && m->option < 4 ? 75 + m->option : m->item >= 0 && m->item < 4 ? 70 + m->item : 0;
+    xsgScreenText(m->guide, sizeof m->guide, k ? CardPlayTMessList[k] : "");
+}
+
+/* The mouse on the match's menu: a row (HUD_XC_MENU +) chosen, as the cursor on it and CIRCLE; an option's word
+   (HUD_XC_OPTION + option * 2 +) that is not shown now toggles it the same way.  Only for the menu of pad 0's player. */
+static void xsgCardMenuPick(CardGameWork *work)
+{
+    const XsgMouse *m = xsg_mouse();
+    const int flags = work->save ? work->save->flags : 0;
+    int i;
+
+    xsg_mouse_capture();
+    i = m->ui_index;
+    if (work->menuPlayer != 0 || m->ui_kind != XSG_UI_XENOCARD ||
+        !((i >= HUD_XC_MENU && i < HUD_XC_MENU + 4) || (i >= HUD_XC_OPTION && i < HUD_XC_OPTION + 8)))
+        return;
+    xsg_mouse_hot();
+    if (!xsg_mouse_click(XSG_MB_LEFT))
+        return;
+    if (i < HUD_XC_OPTION) {
+        work->command.exitMenuSub = -1;
+        work->command.exitMenuItem = (s16)(i - HUD_XC_MENU);
+    } else {
+        i -= HUD_XC_OPTION;
+        if (((flags & xsgMenuBit[i / 2]) != 0) == (i & 1))
+            return;               /* it says that already */
+        work->command.exitMenuSub = (s16)(i / 2);
+    }
+    xsg_mouse_tap(XSG_PAD_CIRCLE);
 }
 
 int xsgCardHudUp(void)
@@ -191,8 +310,10 @@ static void xsgCardEditPick(CardGameWork *work)
           (i >= HUD_XC_DECK_ADD && i < HUD_XC_DECK_ADD + deck->count) || (i >= HUD_XC_TYPE && i < HUD_XC_TYPE + 4) ||
           (i >= HUD_XC_ATTR && i < HUD_XC_ATTR + 7) || (i >= HUD_XC_PAGE && i < HUD_XC_PAGE + 4)))
         return;
-    if (m->wheel && i < HUD_XC_TYPE)   /* the wheel over a pane scrolls it, three rows a notch */
+    if (m->wheel && i < HUD_XC_TYPE) {   /* the wheel over a pane scrolls it, three rows a notch, and moves no cursor */
         xsgListScroll(i < HUD_XC_DECK_ROW ? list : deck, -3 * m->wheel);
+        xsg_mouse_claim_wheel();
+    }
     xsg_mouse_hot();
     left = xsg_mouse_click(XSG_MB_LEFT);
     right = xsg_mouse_click(XSG_MB_RIGHT);
@@ -223,6 +344,87 @@ static void xsgCardEditPick(CardGameWork *work)
     i -= i >= HUD_XC_DECK_ADD ? HUD_XC_DECK_ADD - HUD_XC_DECK_ROW : 0;
     xsgListSelect(deck, i - HUD_XC_DECK_ROW, deck->columns > 1 && deck->columns < deck->rows ? deck->columns : deck->rows);
     xsg_mouse_tap(m->ui_index >= HUD_XC_DECK_ADD && left ? XSG_PAD_CIRCLE : XSG_PAD_CROSS);
+}
+
+/* Where the game has a deck chosen (card_play_sound1.c CardMainProc: the steps that run CardLoadDeckProc or
+   CardSaveDeckProc): 1 to load one, 2 the slot to save the deck built in, 0 neither */
+static int xsgCardSlotsUp(const CardGameWork *work)
+{
+    const int s = work->faseStep;
+
+    if (work->fase == 7)
+        return s == 5 ? 1 : s == 13 ? 2 : 0;
+    return (work->fase == 9 && (s == 1 || s == 2)) || ((work->fase == 10 || work->fase == 11) && s == 2);
+}
+
+/* The mouse on the slots: a slot not under the cursor goes there as UP or DOWN would take it, from the one next to it
+   (the game then lists its cards); the one under it is CIRCLE.  A row of its cards takes the cursor there, and the wheel
+   over them scrolls them. */
+static void xsgCardSlotsPick(CardGameWork *work, int saving)
+{
+    const XsgMouse *m = xsg_mouse();
+    XsgListWindow *slots = &D_00A56F18, *list = saving ? &D_00A573F8 : &D_00A57188;
+    int *pane = saving ? &ActiveCursol_4 : &ActiveCursol_2;
+    int i, at;
+
+    xsg_mouse_capture();
+    i = m->ui_index;
+    if (ModeExit_4 || work->command.step != 0 || m->ui_kind != XSG_UI_XENOCARD ||
+        !((i >= HUD_XC_SLOT && i < HUD_XC_SLOT + HUD_XC_SLOTS_N) || (i >= HUD_XC_SLOT_ROW && i < HUD_XC_SLOT_ROW + list->count)))
+        return;
+    if (m->wheel && i >= HUD_XC_SLOT_ROW) {
+        xsgListScroll(list, -3 * m->wheel);
+        xsg_mouse_claim_wheel();
+    }
+    xsg_mouse_hot();
+    if (!xsg_mouse_click(XSG_MB_LEFT))
+        return;
+    if (i >= HUD_XC_SLOT_ROW) {
+        *pane = 1;
+        xsgListSelect(list, i - HUD_XC_SLOT_ROW, list->rows);
+        xglSoundEffectNormalID(3, 0);
+        return;
+    }
+    i -= HUD_XC_SLOT;
+    at = slots->top + (slots->cursor & 0x7f);
+    *pane = 0;
+    if (i == at) {
+        xsg_mouse_tap(XSG_PAD_CIRCLE);
+        return;
+    }
+    xsgListSelect(slots, i > 0 ? i - 1 : 1, slots->rows);
+    slots->mode = (s8)(i > 0 ? 1 : -1);
+    xglSoundEffectNormalID(3, 0);
+}
+
+/* The slots as they stand */
+static void xsgCardSlots(CardGameWork *work, int saving)
+{
+    HudXcSlots *d = &hud.slots;
+    const XsgListWindow *slots = &D_00A56F18, *list = saving ? &D_00A573F8 : &D_00A57188;
+    const unsigned char *kept = (const unsigned char *)work->save + 0x2C;   /* CardSaveData: the decks, 42 bytes apart */
+    int i, k;
+
+    d->saving = saving;
+    d->step = work->command.step;
+    d->pane = (saving ? ActiveCursol_4 : ActiveCursol_2) != 0;
+    d->slot = slots->top + (slots->cursor & 0x7f);
+    d->asking = ModeExit_4 != 0;
+    for (k = 0; k < HUD_XC_SLOTS_N; k++) {
+        pm_text(d->name[k], sizeof d->name[k], DeckListStr[k]);
+        for (i = 0; i < HUD_XC_PILE; i++)
+            d->deck[k][i] = work->save && kept[k * 42 + i] < CARD_COUNT ? kept[k * 42 + i] : -1;
+    }
+    d->rows_n = list->count < HUD_XC_PILE ? list->count : HUD_XC_PILE;
+    d->rows_top = list->top;
+    d->rows_cursor = list->cursor & 0x7f;
+    d->rows_rows = list->rows;
+    for (i = 0; i < HUD_XC_PILE; i++) {
+        d->row[i] = i < d->rows_n ? list->entries[i].id : -1;
+        d->row_copies[i] = i < d->rows_n ? list->entries[i].n : 0;
+    }
+    k = d->rows_top + d->rows_cursor;
+    hud.cursor_card = d->pane && k < d->rows_n ? d->row[k] : d->rows_n > 0 ? d->row[0] : -1;
 }
 
 /* The deck builder as it stands */
@@ -460,15 +662,18 @@ void xsgCardHud(CardGameWork *work)
     xsgCardPictures();
     if (hud.screen == HUD_XC_MATCH)
         xsgCardJunkPick(work);
-    /* the help pages, the START menu and the match's end are still the game's own pictures: the table steps aside */
+    /* the help pages are still the game's own pictures: the table steps aside */
     {
-        int flow = work->command.flowRequest;
-        hud.screen = xsgCardMatch(work) && !work->helpState && (flow < 3 || flow > 6) ? HUD_XC_MATCH : HUD_XC_NONE;
+        hud.screen = xsgCardMatch(work) && !work->helpState ? HUD_XC_MATCH : HUD_XC_NONE;
         if (work->fase == 7 && work->faseStep == 11 && !work->helpState)
             hud.screen = HUD_XC_DECK;
+        if (xsgCardSlotsUp(work) && !work->helpState)
+            hud.screen = HUD_XC_SLOTS;
     }
     hud.fase = work->fase;
     hud.step = work->faseStep;
+    if (hud.screen != HUD_XC_MATCH)
+        hud.junk_step[0] = hud.junk_step[1] = 0;   /* no pile looked through: the other screens' questions show */
     if (hud.screen == HUD_XC_MATCH) {
         const char *m = work->permanentMess ? work->permanentMess : work->interruptMess ? work->interruptMess : work->mess;
         hud.phase = (s16)work->command.phase;
@@ -496,6 +701,16 @@ void xsgCardHud(CardGameWork *work)
         }
         hud.error = work->errorMessKind;
         hud.help = work->helpState;
+        {   /* the match's end (cgp.c CardGameProc: flow 3 the opponent's deck ran out, 4 ours, 5 the tournament won) */
+            const int flow = work->command.flowRequest, two = work->fase == 9;
+            hud.ended = flow == 3 ? (two ? 4 : 1) : flow == 4 ? (two ? 5 : 2) : flow == 5 ? 3 : 0;
+            hud.wait = work->resultWait;
+            xsgScreenText(hud.winner, sizeof hud.winner, hud.ended >= 4 ? CardPlayTMessList[hud.ended == 4 ? 20 : 21] : "");
+        }
+        if (work->command.flowRequest == 6) {
+            xsgCardMenuPick(work);
+            xsgCardMenu(work);
+        }
         pm_text(hud.mess, sizeof hud.mess, m ? m : "");
         xsgCardSide(&hud.side[0], &work->player, 1);
         xsgCardSide(&hud.side[1], &work->enemy, work->fase == 9 && work->rotStageId);
@@ -512,6 +727,11 @@ void xsgCardHud(CardGameWork *work)
     if (hud.screen == HUD_XC_DECK) {
         xsgCardEditPick(work);
         xsgCardEdit(work);
+    }
+    if (hud.screen == HUD_XC_SLOTS) {
+        const int saving = xsgCardSlotsUp(work) == 2;
+        xsgCardSlotsPick(work, saving);
+        xsgCardSlots(work, saving);
     }
     xsgCardShown(work, all);
     i = xsg_xeno_read();

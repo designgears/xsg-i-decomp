@@ -802,6 +802,10 @@ extern float atColor[4][4];
 extern float auColor[4][4];
 extern char *CardPlayTMessList[];
 
+#ifdef PORT_HOST
+extern int xsgCardHudUp(void);   /* xsg_card_hud.c: the modern table is up */
+#endif
+
 s32 NewCMPGameModeExit(int arg0, void *arg1)
 {
     float matrix[4][4];
@@ -819,7 +823,8 @@ s32 NewCMPGameModeExit(int arg0, void *arg1)
         flags = *(unsigned short *)((char *)arg1 + 0x5ADE);
     }
 #ifdef PORT_HOST
-    if (arg0 == 0) {    /* the mouse (port/docs/MOUSE.md): the menu's rows and those of its options, as drawn below */
+    if (arg0 == 0 && !xsgCardHudUp()) {    /* the mouse (port/docs/MOUSE.md): the menu's rows and those of its options,
+                                              as drawn below; the modern table's menu takes it itself */
         short *item = (short *)((char *)arg1 + 0x5AE4), *option = (short *)((char *)arg1 + 0x5AE6);
 
         if (*option < 0)

@@ -407,7 +407,7 @@ typedef struct {
 /* ---- the card game, Xenocard (ov10; src/ov10/xsg_card_hud.c, hud_xenocard.c, port/gpu/ui/xenocard.cpp) ----------------
    As HudCasino: the game plays every rule, this says what is on the table.  Side 0 is the player's (1P), 1 the
    opponent's.  A card is its id, -1 none. */
-enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK };
+enum { HUD_XC_NONE = 0, HUD_XC_MATCH, HUD_XC_DECK, HUD_XC_SLOTS };
 enum { HUD_XC_CARDS = 150, HUD_XC_HAND = 24, HUD_XC_PILE = 40 };
 /* xsg_ui_image ids: card i's picture (224 x 160) at + i, sent when HudShared.xeno_want asks */
 enum { HUD_XC_PICTURES = 0x200 };
@@ -418,11 +418,16 @@ enum { HUD_XC_JUNK = 200, HUD_XC_JUNK_CARD = 256 };
    the arrows that turn a page (+ 0 the list up, + 1 down, + 2 the deck up, + 3 down) */
 enum { HUD_XC_LIST = 1000, HUD_XC_DECK_ROW = 1200, HUD_XC_DECK_ADD = 1300, HUD_XC_TYPE = 1400, HUD_XC_ATTR = 1410,
        HUD_XC_PAGE = 1420 };
+/* ... and the match's menu: its rows (+ the row), an option's two words (+ option * 2 + 0 the first, 1 the second) */
+enum { HUD_XC_MENU = 1430, HUD_XC_OPTION = 1440 };
+/* ... and choosing a deck: a slot (+ the slot), a row of the slot's cards (+ the row) */
+enum { HUD_XC_SLOT = 1450, HUD_XC_SLOT_ROW = 1460 };
 typedef struct {
     char name[28];                  /* UTF-8 */
     uint8_t rec[24];                /* its record (0x01000010 + id * 0x24) up to the name: + 0 its type (1 battle, 2 event,
                                        4 situation), + 2 its attribute bits, + 4 its four requirements, + 0x10 cost,
-                                       + 0x12 HP, + 0x13 ATK, + 0x16 its kind's letter (card_fread.c CardDisp) */
+                                       + 0x12 HP, + 0x13 attack type, + 0x14 ATK, + 0x16 its kind's letter
+                                       (card_fread.c CardDisp) */
 } HudXcCard;
 typedef struct {
     int32_t card;                   /* the card played there (its layer 0), -1 none */
@@ -457,6 +462,29 @@ typedef struct {
     int32_t said;                   /* Message_6: 0, or why the last press did nothing (said in message) */
     char message[HUD_LINE];         /* CardErrorList[said] */
 } HudXcEdit;
+/* The match's menu (START: flowRequest 6, card_play_sound1.c NewCMPGameModeExit), in the game's words */
+typedef struct {
+    int32_t item;                   /* exitMenuItem: 0 help, 1 options, 2 end the phase, 3 leave the match */
+    int32_t option;                 /* exitMenuSub: the option the cursor is on, -1 it is on the rows */
+    int32_t second[4];              /* each option shows its second word now (the save's flag bits it toggles) */
+    char row[4][24];
+    char word[4][2][24];            /* each option's two words, "1P: Manual" / "1P: Auto" */
+    char guide[256];                /* CardPlayTMessList[70 + item], or [75 + option] */
+} HudXcMenu;
+/* Choosing a deck to play with, or the slot to keep the deck built in (card_deck_chk.c CardLoadDeckProc,
+   CardSaveDeckProc) */
+enum { HUD_XC_SLOTS_N = 5 };
+typedef struct {
+    int32_t saving;                 /* the deck built goes into the slot chosen; else a slot's deck is loaded */
+    int32_t step;                   /* command.step: 0 choosing, 1 the game asks whether that one is it */
+    int32_t pane;                   /* ActiveCursol_2 (saving: _4): the cursor is in 0 the slots, 1 the slot's cards */
+    int32_t slot;                   /* the slot under the cursor */
+    int32_t asking;                 /* ModeExit_4: leaving is asked */
+    int32_t deck[HUD_XC_SLOTS_N][HUD_XC_PILE];   /* each slot's cards, by id (the save's) */
+    char name[HUD_XC_SLOTS_N][16];  /* DeckListStr: "Deck 1" */
+    int32_t rows_n, rows_top, rows_cursor, rows_rows;
+    int32_t row[HUD_XC_PILE], row_copies[HUD_XC_PILE];   /* the slot under the cursor's cards as the game lists them */
+} HudXcSlots;
 typedef struct {
     HudHead h;
     int32_t screen;                 /* HUD_XC_* */
@@ -480,6 +508,13 @@ typedef struct {
                                        cursor_card */
     char text[320];
     HudXcSide side[2];
+    /* The match is over (flow 3..5): 1 the player won, 2 lost, 3 the tournament's last round won; 4, 5 player 1, 2
+       won a match of two (winner says so) */
+    int32_t ended;
+    int32_t wait;                   /* resultWait: frames before a button goes on to what follows */
+    char winner[HUD_LINE];          /* CardPlayTMessList[20 or 21] */
+    HudXcMenu menu;                 /* flow 6 */
+    HudXcSlots slots;               /* HUD_XC_SLOTS */
     HudXcEdit edit;                 /* HUD_XC_DECK */
     HudXcCard card[HUD_XC_CARDS];
 } HudXenocard;

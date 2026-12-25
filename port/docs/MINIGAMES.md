@@ -10,7 +10,7 @@ Two ways, chosen per minigame:
 | | the art | what the port draws |
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
-| Xenocard | stays in the menus, packs, help, tutorial and a match's end | the table and deck building whole; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
+| Xenocard | stays in the main menu, packs, the card viewer, help and tutorial | the table, its START menu, a match's end, deck building and the saved decks whole; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
 | casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
 | drill | the scene | what each button does now |
 
@@ -125,14 +125,30 @@ With `display.ui = modern` a match's table and deck building are PC screens (`po
   its rows with a + each. The game's reasons for refusing a press (CardErrorList) show for as long as it shows them;
   "Exit deck building mode?" is its own box. The PS2's editor has no sorting, so neither has this.
 
-The help pages, the START menu, a match's end, card packs, the card viewer, loading and saving a deck and the tutorial
-still show the PS2's screens (with the player's buttons, below).
+- the START menu of a match (flow request 6, `NewCMPGameModeExit`): a box of its four rows (Help, Options, End
+  Phase, Game Over) and the options as pairs to choose between (1P and 2P Manual / Auto, the turn indicator and auto
+  spin On / Off), with the game's guide line for the row or option under the cursor (CardPlayTMessList 70..78). A
+  click on a row or on the option's other word presses circle there.
+- a match's end (flow request 3..5, `CaedGameWinMode`): "You Won!" in a lit band, or "You Lost" turning to "GAME
+  OVER" when the game's own wait says so; in 2P the winner's line ("Player 1 wins"). The prize the game prints
+  ("Congratulations!", "Your prize is 1 Card Pack #1.") stands in a panel beneath, then Continue.
+- loading and saving a deck (fase 7 steps 5 and 13, the exhibition's and the tournament's deck): the five saved decks
+  as tiles with their counts and a fan of their battle cards, the chosen one's cards at the right (the game's second
+  window), the card read in full between; the game's lines lead the screen, its questions ("Is this deck okay?") are
+  its own box.
+
+Card packs, the card viewer, the help pages and the tutorial still show the PS2's screens (with the player's buttons,
+below).
+
+The font's `#` escapes (`##` a `#`, `#XY` a glyph of its page) are kept in what the game prints, so a pack's name
+reads "Card Pack #1" as on the PS2, not "#821".
 
 The mouse (`GPU_MOUSE_UI_XENOCARD`): on the table a place is zone * 16 + index of `cgp.c CGPCursor2Area` (a click
 puts the cursor there and presses circle), 200 + side a junk pile, 256 + side * 64 + k a card in it. In deck building
 1000 + a list row (left click adds, right click takes out), 1200 + a deck row (takes out), 1300 + its + (adds), 1400 +
 a type tab, 1410 + an attribute tab, 1420 + the page arrows (list up, down, deck up, down); the wheel over a list
-scrolls it. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
+scrolls it. 1430 + a START menu row, 1440 + option * 2 + word; 1450 + a saved deck (another one moves the cursor there,
+the chosen one again asks "Is this deck okay?"), 1460 + a row of its cards. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
 xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
 
 ## Pictures with buttons in them: `HudMarks`

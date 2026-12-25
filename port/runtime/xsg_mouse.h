@@ -53,6 +53,8 @@ int xsg_mouse_in(int x, int y, int w, int h);
 int xsg_mouse_click(int button);
 /* Claims this frame's press of `button` without acting on it (no fallback). */
 void xsg_mouse_claim(int button);
+/* Claims this frame's wheel: it does not press UP / DOWN (a hook that scrolls with it itself). */
+void xsg_mouse_claim_wheel(void);
 /* An open menu has the pointer this frame: a left click nobody takes does nothing (no CIRCLE
    fallback) and the field does not walk; hooks still take the click with xsg_mouse_click. */
 void xsg_mouse_capture(void);

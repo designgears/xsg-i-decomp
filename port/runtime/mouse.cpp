@@ -45,6 +45,7 @@ int g_fresh;                 // presses new this frame (g_m.pressed adds the car
 int g_carry, g_carry_rel;    // presses nobody claimed, offered again next frame (and their releases)
 int g_carry_age[5];
 int g_claimed;               // presses claimed this frame
+bool g_wheel_claimed;        // ... and the wheel (xsg_mouse_claim_wheel): no UP / DOWN of it
 int g_log = -1;
 bool g_hot;                  // this frame: over something clickable
 int g_outline[2];
@@ -111,8 +112,8 @@ void EndFrame() {
     if (fall & XSG_MB_MIDDLE) Tap(XSG_PAD_TRIANGLE);
     if (fall & XSG_MB_BACK) Tap(XSG_PAD_L1);
     if (fall & XSG_MB_FORWARD) Tap(XSG_PAD_R1);
-    for (int i = 0; i < g_m.wheel && i < 4; ++i) Tap(XSG_PAD_UP);
-    for (int i = 0; i < -g_m.wheel && i < 4; ++i) Tap(XSG_PAD_DOWN);
+    for (int i = 0; i < g_m.wheel && i < 4 && !g_wheel_claimed; ++i) Tap(XSG_PAD_UP);
+    for (int i = 0; i < -g_m.wheel && i < 4 && !g_wheel_claimed; ++i) Tap(XSG_PAD_DOWN);
 }
 
 void Publish() {
@@ -170,6 +171,7 @@ void Update() {
     g_hand_a = -1;
     g_frame = xsg_frame;
     g_claimed = 0;
+    g_wheel_claimed = false;
     g_fresh = 0;
     GpuMouse s;
     if (!Read(&s)) {   // xsg-gpu gone, or its write kept meeting this read: last frame's pointer, no new events
@@ -363,6 +365,11 @@ int xsg_mouse_click(int button) {
 void xsg_mouse_claim(int button) {
     Update();
     g_claimed |= button;
+}
+
+void xsg_mouse_claim_wheel(void) {
+    Update();
+    g_wheel_claimed = true;
 }
 
 void xsg_mouse_capture(void) {

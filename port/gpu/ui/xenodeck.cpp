@@ -56,6 +56,8 @@ void AttrTab(int mask, char* out, size_t n) {
         if (mask >> b & 1) std::snprintf(out + std::strlen(out), n - std::strlen(out), "%s%s", out[0] ? "+" : "", kName[b]);
 }
 
+}  // namespace
+
 /* A row's thumbnail: the card's picture, or its back while it is not found yet */
 void Thumb(const R& r, int id, bool owned) {
     if (owned) Cover(id, r, IM_COL32_WHITE);
@@ -63,6 +65,8 @@ void Thumb(const R& r, int id, bool owned) {
     Fill({r.x, r.y, r.w, 3}, owned ? TypeCol(id) : IM_COL32(80, 96, 130, 255));
     Stroke(r, IM_COL32(0, 0, 0, 150), 1.5f);
 }
+
+namespace {
 
 /* Up to three pips: the copies of a card in the deck */
 void Pips(float right, float mid, int in, int owned) {
@@ -291,6 +295,22 @@ void Deck(const R& panel) {
     PromptLabel(PM_GLYPH_SQUARE, panel.r() - 24 - sw, panel.b() - 38, "Save deck", 0x80, full);
 }
 
+/* The panel for a card not found yet: its back, as the game shows nothing more of it */
+void Unknown(R r) {
+    const float keep = ui.a;
+    ui.a *= In(Key("xc detail", -2), 0.15f);
+    const R pic{r.x + 16, r.y + 16, r.w - 32, (r.w - 32) / kArt};
+    r.h = pic.h + 32 + 80;
+    Panel(r);
+    Fill({r.x, r.y, r.w, 4}, IM_COL32(80, 96, 130, 255));
+    const float ch = pic.h - 40, cw = std::round(ch * 0.72f);
+    Fill(pic, IM_COL32(4, 7, 13, 150));
+    Back({pic.cx() - cw * 0.5f, pic.y + 20, cw, ch});
+    Text(kHead, r.x + 20, pic.b() + 40, c::kText3, "?????");
+    Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, "Not found yet");
+    ui.a = keep;
+}
+
 /* Why the last press did nothing (CardErrorList), for the moment the game shows it */
 void Said(const R& over) {
     const HudXcEdit& e = E();
@@ -330,7 +350,9 @@ void XenoDeckDraw() {
     // the card read in full: the one under the pointer, else the cursor's (nothing of a card not found yet)
     const int read = g_hover_card >= 0 ? g_hover_card : g_x->cursor_card;
     const float dw = std::min(mid_w, 470.0f);
-    if (read >= 0) Detail({list.r() + gap + (mid_w - dw) * 0.5f, top, dw, 0}, read);
+    const R mid{list.r() + gap + (mid_w - dw) * 0.5f, top, dw, 0};
+    if (read >= 0) Detail(mid, read);
+    else if (e.pane == 0 && e.list_n > 0) Unknown(mid);   // the cursor on a "?????" of the list
     Said({list.r() + gap, foot - 70, mid_w, 0});
     // the keys along the foot
     float right = page.r() - 28;

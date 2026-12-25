@@ -1,10 +1,13 @@
 /* The card game's screens in the modern UI (xenocard.cpp the table, xenodeck.cpp the deck builder): what they share. */
 #pragma once
+#include <string>
+
 #include "hud.h"
 
 namespace xsgui {
 
-void XenoDeckDraw();   // xenodeck.cpp: hud.xeno->screen == HUD_XC_DECK
+void XenoDeckDraw();    // xenodeck.cpp: hud.xeno->screen == HUD_XC_DECK
+void XenoSlotsDraw();   // xenoslots.cpp: HUD_XC_SLOTS
 
 namespace xc {
 
@@ -30,8 +33,16 @@ void Chip(float x, float mid, const char* icon, int v, ImU32 col, bool right);
 void Face(const pcui::R& r, int id, int life, float lit);   // a card with its name (and HP, ATK when wide)
 void Place(const pcui::R& r, const char* label);           // an empty place
 void Detail(pcui::R r, int id);   // the card read in full, r.h grown to it
-/* The game's own question (what it prints from top down, in 512 x 448, as buttons where it names pad buttons), over cx, cy */
-void Dialog(float cx, float cy, float field_w, int top = 60);
+void Thumb(const pcui::R& r, int id, bool owned);   // xenodeck.cpp: a row's picture, its back while not found yet
+int GlyphMask(int glyph);      // the PS2 button a glyph of the game's font stands for, as the pad's bits
+int GlyphAt(const char* s);    // a button glyph at s (U+E0xx), 0 none
+/* The game's own question (what it prints from top down, in 512 x 448, as buttons where it names pad buttons), over cx, cy;
+   what is above y `bright` dimmed behind it (the table's hand below stays bright: the question is often about it) */
+void Dialog(float cx, float cy, float field_w, int top = 60, float bright = -1);
+/* xenomenu.cpp: a text of the game's screens without its colour runs' marks (0x7F and a digit, xsg_card_hud.c) */
+std::string Plain(const char* s);
+void MatchMenu(float cx, float cy);              // flow 6: the match's menu, over the table
+void MatchEnd(const pcui::R& field, float mid);  // the match is over: the game's banner, the prize it prints
 
 }  // namespace xc
 }  // namespace xsgui
