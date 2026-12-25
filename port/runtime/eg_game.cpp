@@ -50,15 +50,29 @@ EgCamera g_cams[64], g_cam_last;
 bool g_cam_have;
 
 u64 Mix(u64 h, u64 v) { h = (h ^ v) * 0x9e3779b97f4a7c15ull; return h ^ h >> 29; }
-/* whole: every byte; else some of it, to notice another file at the same place */
-u64 Hash(const u8* p, u32 n, bool whole) {
+/* Some of it, to notice another file at the same place */
+u64 Some(const u8* p, u32 n) {
     u64 h = n;
-    const u32 step = whole || n < 1024 ? 8 : (n / 128) & ~7u;
+    const u32 step = n < 1024 ? 8 : (n / 128) & ~7u;
     for (u32 i = 0; i + 8 <= n; i += step) h = Mix(h, Get<u64>(p, i));
     return h;
 }
+/* Fletcher's sums of its words from `from` to `to` (the last one filled up with zeros), going on from s: those of all words are those of
+   its parts one after the other.  In 32-bit code two additions a word; a word changed, or two exchanged, changes them. */
+struct Sums { u32 a, b; };
+u32 Words(u32 n) { return (n + 3) / 4; }
+Sums Add(Sums s, const u8* p, u32 n, u32 from, u32 to) {
+    const u32 full = std::min(to, n / 4);
+    for (u32 i = from; i < full; ++i) s.a += Get<u32>(p, 4 * std::size_t(i)), s.b += s.a;
+    if (to > full && full >= from) {
+        u32 w = 0;
+        std::memcpy(&w, p + 4 * std::size_t(full), n % 4);
+        s.a += w, s.b += s.a;
+    }
+    return s;
+}
 
-struct Asset { u32 id, n; u64 some, all; u32 used; };
+struct Asset { u32 id; u64 some; Sums all, at; u32 slice, used; };     /* at: the sums of the slices looked at so far */
 std::map<u64, Asset> g_mesh, g_sets;    /* by address and size */
 u32 g_next_id = 1;
 u32 g_time;                             /* vblanks */
@@ -68,19 +82,23 @@ void Forget(u32 id) {
     xsggpu::EngineEnd(EG_FORGET, id, 16);
 }
 
-/* The id of what lies there, and whether the renderer has yet to be sent it.  Every 30th look is at all of it. */
+/* The id of what lies there, and whether the renderer has yet to be sent it.  All of it is looked at over 30 looks. */
 u32 Know(std::map<u64, Asset>& m, const u8* p, u32 n, bool* fresh) {
     const auto [it, made] = m.try_emplace(u64(Address(p)) << 32 | n);
     Asset& a = it->second;
     *fresh = false;
     if (!made && a.used == g_time) return a.id;     /* (looked at in this vblank already) */
     a.used = g_time;
-    const u64 some = Hash(p, n, false);
+    const u64 some = Some(p, n);
     *fresh = made || some != a.some;
-    if (!*fresh && ++a.n % 30 == 0) *fresh = Hash(p, n, true) != a.all;
+    if (!*fresh) {                              /* a 30th of it on each look, and after the last the sums of all are compared */
+        const u32 words = Words(n), each = (words + 29) / 30, from = std::min(words, a.slice * each);
+        a.at = Add(a.at, p, n, from, std::min(words, from + each));
+        if (++a.slice == 30) *fresh = a.at.a != a.all.a || a.at.b != a.all.b, a.slice = 0, a.at = {};
+    }
     if (*fresh) {
         if (!made) Forget(a.id);
-        a = {g_next_id++, 0, some, Hash(p, n, true), g_time};
+        a = {g_next_id++, some, Add({}, p, n, 0, Words(n)), {}, 0, g_time};
     }
     return a.id;
 }
