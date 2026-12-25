@@ -885,6 +885,12 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
     options = state->encounter_options;
     GameLoopState.event_flags |= 1;
     GameLoopState.encount.event_flags = params->encounter_event;
+#ifdef PORT_HOST
+    {   /* the randomizer may bring other enemies to this one, an ordinary enemy's (port/runtime/xsg_mix.h) */
+        extern void xsg_mix_fight_contact(int ordinary);
+        xsg_mix_fight_contact(!enable && !params->encounter_event);
+    }
+#endif
     GameLoopState.encount.enemy = enemy;
     GameLoopState.encount.trigger_flags = 0;
     if (options & 1) {

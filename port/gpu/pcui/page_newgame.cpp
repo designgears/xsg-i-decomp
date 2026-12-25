@@ -38,7 +38,7 @@ constexpr const char* kPresets[3] = {"Everything", "Only records", "Own choice"}
 constexpr unsigned kPresetMask[2] = {PM_NG_ALL, PM_NG_ONLY_RECORDS};
 constexpr const char* kNever = "Never kept: key items, Segment Address decoders, emails, the story's flags, and the casino's and the drill's prizes.";
 
-enum RowId { kDiff, kRand0, kPlus = kRand0 + 5, kFrom, kPreset, kPart0, kGo = kPart0 + 7, kLeave };     // kRand0..: page_random.cpp
+enum RowId { kDiff, kRand0, kPlus = kRand0 + 6, kFrom, kPreset, kPart0, kGo = kPart0 + 7, kLeave };     // kRand0..: page_random.cpp (its six rows)
 int g_focus = kGo, g_last = kDiff;      // the focus; the last row of the options it was on
 int g_diff = 2;
 bool g_plus;

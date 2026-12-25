@@ -4,11 +4,12 @@
 
 #include <string.h>
 
+#include "xsg_mix_fights.h"
 #include "xsg_mix_table.h"
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 enum { KIND_KEY = 10 };         /* ItemBoxTbl's kind of a key item (create_evt_item_get_task.c SetItemSymbolRsrc) */
-enum { PART_BOX = 1, PART_BOX_LOST, PART_BOX_MONEY, PART_GAIN, PART_SHOP = 16 };
+enum { PART_BOX = 1, PART_BOX_LOST, PART_BOX_MONEY, PART_GAIN, PART_SHOP = 16, PART_FIGHT = 256 };
 #define ROW_IDS 20
 #define AHEAD 2                 /* a shop may sell what shops sell this many stretches of the story later */
 #define MIXED_ROWS 7            /* items, the characters' weapons, accessories, ammo, the A.G.W.S.' weapons, accessories, ammo;
@@ -179,6 +180,31 @@ void xsg_mix_shop(uint16_t *stock, int shop, const uint16_t *file, uint32_t seed
         for (int k = 0; k < len; k++)
             stock[row * ROW_IDS + k] = pool[pick[k]];
     }
+}
+
+/* ---- ordinary fights -------------------------------------------------------------------------- */
+
+/* The groups of one bucket trade places as the containers' rows do, so a fight is always the same other one */
+int xsg_mix_fight(int think, int set, uint32_t seed)
+{
+    short order[XSG_MIX_FIGHT_N];
+    int k = 0, lo, hi;
+    uint32_t s;
+
+    while (k < XSG_MIX_FIGHT_N && (xsg_mix_fight_group[k].think != think || xsg_mix_fight_group[k].set != set))
+        k++;
+    if (k == XSG_MIX_FIGHT_N)
+        return -1;
+    for (lo = k; lo > 0 && xsg_mix_fight_group[lo - 1].bucket == xsg_mix_fight_group[k].bucket; lo--)
+        ;
+    for (hi = k + 1; hi < XSG_MIX_FIGHT_N && xsg_mix_fight_group[hi].bucket == xsg_mix_fight_group[k].bucket; hi++)
+        ;
+    for (int i = lo; i < hi; i++)
+        order[i - lo] = (short)i;
+    s = stream(seed, PART_FIGHT + xsg_mix_fight_group[k].bucket);
+    shuffle(order, hi - lo, &s);
+    k = order[k - lo];
+    return xsg_mix_fight_group[k].think << 8 | xsg_mix_fight_group[k].set;
 }
 
 /* ---- the seed ---------------------------------------------------------------------------------- */

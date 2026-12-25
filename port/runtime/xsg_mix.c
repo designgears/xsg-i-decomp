@@ -11,6 +11,9 @@
 
 extern unsigned char ItemBoxTbl[];      /* init_uwamono_sys.c: karakama\itembox.dat, read by InitUwamonoSys */
 extern unsigned char batDatBuf[];       /* data_unit_org_get.c: yamamoto\batdat.bin, read by entryFirstInit */
+extern unsigned char thinkBuf[0x4000];  /* data_unit_org_get.c: the room's battle file (MapReset), its groups and their AI */
+extern int thinkNoGet(void), monsSetNoGet(void);
+extern void thinkNoSet(int no), monsSetNoSet(int no), dataThinkLoad(int no);
 
 #define BATDAT 0x10000
 #define GAIN_AT 0x34                    /* batdat.bin's header: where dataGainGet's rows are, and the next table */
@@ -76,6 +79,49 @@ void xsg_mix_shop_open(uint16_t *stock, int shop, const void *file)
 {
     if (cur.what & XSG_MIX_SHOPS)
         xsg_mix_shop(stock, shop, (const uint16_t *)file, cur.seed);
+}
+
+/* ---- ordinary fights -------------------------------------------------------------------------- */
+
+static int contact;                     /* the fight about to start was started by an enemy on the map, without an event */
+static int pick = -1;                   /* the group fought instead: think << 8 | set */
+static unsigned char home[sizeof thinkBuf];
+static int home_think, home_set, swapped;
+
+void xsg_mix_fight_contact(int ordinary)
+{
+    contact = ordinary;
+}
+
+/* The other group is fought as in its own room: with its own battle file (its AI is in there) and its own stage */
+void xsg_mix_fight_in(int again)
+{
+    if (!again) {
+        pick = contact && cur.what & XSG_MIX_FIGHTS ? xsg_mix_fight(thinkNoGet(), monsSetNoGet(), cur.seed) : -1;
+        contact = 0;
+    }
+    if (pick < 0)
+        return;
+    home_think = thinkNoGet();
+    home_set = monsSetNoGet();
+    memcpy(home, thinkBuf, sizeof home);
+    if (pick >> 8 != home_think)
+        dataThinkLoad(pick >> 8);
+    thinkNoSet(pick >> 8);
+    monsSetNoSet(pick & 0xFF);
+    swapped = 1;
+    xsg_logf("[mix] fight: group %d of battle file %d, instead of group %d of %d\n", pick & 0xFF, pick >> 8, home_set,
+             home_think);
+}
+
+void xsg_mix_fight_out(void)
+{
+    if (!swapped)
+        return;
+    memcpy(thinkBuf, home, sizeof home);
+    thinkNoSet(home_think);
+    monsSetNoSet(home_set);
+    swapped = 0;
 }
 
 int xsg_mix_on(uint32_t *seed)

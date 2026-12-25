@@ -10,11 +10,11 @@
 namespace pcui {
 namespace {
 
-enum { kMixBoxes = 1, kMixShops = 2, kMixDrops = 4, kMixAll = 7 };   // xsg_mix.h XSG_MIX_*
-enum RowId { kRowOn, kRowSeed, kRowBoxes, kRowShops, kRowDrops, kRowCount };
+enum { kMixBoxes = 1, kMixShops = 2, kMixDrops = 4, kMixFights = 8, kMixUsual = 7 };   // xsg_mix.h XSG_MIX_*; fights start off
+enum RowId { kRowOn, kRowSeed, kRowBoxes, kRowShops, kRowDrops, kRowFights, kRowCount };
 
 bool g_ready, g_on;
-int g_what = kMixAll;
+int g_what = kMixUsual;
 uint32_t g_seed;
 
 uint32_t NewSeed() {
@@ -57,7 +57,7 @@ void Ready() {
 }
 
 const char* Name(int row) {
-    static const char* const names[kRowCount] = {"Randomize the game", "Seed", "Containers and finds", "Shop stock", "Drops and steals"};
+    static const char* const names[kRowCount] = {"Randomize the game", "Seed", "Containers and finds", "Shop stock", "Drops and steals", "Enemies in ordinary fights"};
     return names[row];
 }
 const char* Help(int row) {
@@ -67,10 +67,11 @@ const char* Help(int row) {
     case kRowBoxes: return "What containers and things lying about hold. Money stays in purses, and what is in rooms that close for good only swaps among those.";
     case kRowShops: return "What each shop sells, from what any shop sells up to two parts of the story later.";
     case kRowDrops: return "What enemies leave behind and what can be stolen from them. How likely that is stays the enemy's.";
+    case kRowFights: return "An enemy on the map can bring another group from the same part of the story, about as strong. Bosses, the story's fights and the A.G.W.S. lessons stay as they are.";
     default: return "";
     }
 }
-int Bit(int row) { return row == kRowBoxes ? kMixBoxes : row == kRowShops ? kMixShops : row == kRowDrops ? kMixDrops : 0; }
+int Bit(int row) { return row == kRowBoxes ? kMixBoxes : row == kRowShops ? kMixShops : row == kRowDrops ? kMixDrops : row == kRowFights ? kMixFights : 0; }
 bool Can(int row) { return row == kRowOn || g_on; }
 
 void TypeSeed() {
@@ -99,7 +100,7 @@ void Switch(const R& q, uint64_t key, bool on, Look l, bool can) {
 }
 
 void Row(int row, const R& r, Look l) {
-    static const char* const icons[kRowCount] = {ic::kSparkle, ic::kKeyboard, ic::kPackage, ic::kStorefront, ic::kSword};
+    static const char* const icons[kRowCount] = {ic::kSparkle, ic::kKeyboard, ic::kPackage, ic::kStorefront, ic::kSword, ic::kSkull};
     const bool can = Can(row);
     Slab(r, l);
     Icon(kIcoS, icons[row], r.x + 31, r.cy(), Ink2Of(l, can));
@@ -129,9 +130,9 @@ std::string RandomSays() {
     Ready();
     if (!g_on) return "";
     std::string s = "Randomized, seed " + SeedText(g_seed) + ": ";
-    static const char* const what[] = {"containers", "shops", "drops"};
+    static const char* const what[] = {"containers", "shops", "drops", "enemies"};
     bool any = false;
-    for (int k = 0; k < 3; ++k)
+    for (int k = 0; k < 4; ++k)
         if (g_what & 1 << k) s += (any ? ", " : "") + std::string(what[k]), any = true;
     return s + ".";
 }

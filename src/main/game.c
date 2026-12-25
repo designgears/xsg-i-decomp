@@ -2300,7 +2300,16 @@ int GameModeCfMain(void)
         Vibration_Stop();
         PadDataCG.second_actuator[0] = 0;
         PadDataCG.actuator[0] = 0;
+#ifdef PORT_HOST
+        {   /* the fight (battleProc): the randomizer's other enemies for an ordinary one, the room's again after it (xsg_mix.h) */
+            extern void xsg_mix_fight_in(int again), xsg_mix_fight_out(void);
+            xsg_mix_fight_in(again);
+            func_A22668();
+            xsg_mix_fight_out();
+        }
+#else
         func_A22668();
+#endif
         gameLoopCG.frame_countdown = 0;
         gameLoopCG.flags |= 0x40;
         MSG_init();
