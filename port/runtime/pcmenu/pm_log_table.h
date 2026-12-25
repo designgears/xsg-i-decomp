@@ -24,13 +24,15 @@ static const Goal goals[] = {
     {25, 50, "Get some rest", "Go back to Shion's room and turn in for the night."},
     {26, -1, NULL, NULL},
     /* the Woglinde under attack */
-    {35, 351, "Escape the Gnosis", "Gnosis are aboard, and Shion cannot fight them. Keep clear of them and get away from the crew deck."},
+    /* 35, 40, 49, 50 say where to go, in the words of the rooms' own people and switches (D5's partition switches, D4's
+       survivor who tells of the hangar, KOS-MOS in cf0324): in play, texts that named no way on left a new player lost */
+    {35, 351, "Escape the Gnosis", "Gnosis are aboard, and Shion cannot fight them. Get away from the crew deck: when one gives chase, duck into a side room, and look for the partition switches."},
     {36, 411, "Escape the Gnosis", "Keep moving through the ship and stay out of the Gnosis' reach."},
-    {40, 381, "A way through", "Look for a way on through the wrecked ship."},
+    {40, 381, "A way through", "Debris and Gnosis block the way on. Look up the ladders, and listen to the people still here: one knows of something useful in the A.G.W.S. hangar."},
     {41, 325, "A way through", "Find the way into the next part of the ship."},
     {43, 325, "Find a way off", "Make your way through the ship toward a way off it."},
-    {49, 324, "Find a way off", "Keep going. Gnosis still stand between you and the way out."},
-    {50, 320, "Get to safety", "The way off the ship is close. Go on."},
+    {49, 324, "Find a way off", "The area ahead was wrecked in the fight with the Gnosis. KOS-MOS thinks it best to board an escape pod: find one."},
+    {50, 320, "Get to safety", "Find an escape pod and get off the ship."},
     {51, -1, NULL, NULL},
     /* the Pleroma */
     {103, 810, "Into the facility", "Ziggy is on his own among U-TIC's guards. Get past them unseen and find the 100-Series Realian."},
@@ -80,7 +82,7 @@ static const Goal goals[] = {
     {305, 1870, "Aboard the Durandal", "Go on exploring the Durandal."},
     {310, 1800, "MOMO is waiting", "MOMO wants to go out. She is waiting at the shuttle launch."},
     /* the Elsa is boarded only after a night at the hotel (ST1800, flag 7123): the party says so at her gangway */
-    {311, 521, "The Kukai Foundation", "Spend some time at the Foundation and stay the night at its hotel. Then go back to the Elsa."},
+    {311, 521, "The Kukai Foundation", "Shion has had her night at the hotel. Go back to the Elsa."},
     {315, -1, NULL, NULL},
     {326, 621, "The dive", "Federation soldiers are all over the Durandal. Get to the Elsa, where the dive is being prepared."},
     {327, -1, NULL, NULL},
@@ -119,8 +121,11 @@ static const Goal goals[] = {
 static const Step steps[] = {
     /* SCE02040C: "I'll go get Ziggy"; the airlock (ST0520 KickEvent 2): "we have to go get Ziggy first, right?"; he is on the
        bed in cf0580, and his talk there (Talk_npc7_2) sets 7015 */
-    {158, 7015, 580, "The commander has gone off alone into the colony, in uniform, and it is no place for a soldier. Shion is taking Ziggy along: get him first."},
+    {158, 7015, 580, "The commander has gone off alone into the colony, in uniform, and it is no place for a soldier. Shion is taking Ziggy along: he was seen around Cabin 1."},
     /* cf1751: "Looks like our priority is to find our weapons", "too dangerous going unarmed!"; the box in cf1881 sets 3076 */
+    /* the hotel (cf2050) sets 7123 to 2 after the night (its high bit, 7124); until then the Elsa's gangway turns the party back,
+       so the place is the hotel.  ST2030: "The building with the sign that says, "OUR TREASURE" is the hotel." */
+    {311, 7124, 2050, "Spend some time at the Foundation and stay the night at its hotel, the building with the sign that says \"OUR TREASURE\". Then go back to the Elsa."},
     {326, 3076, 1881, "Federation soldiers are all over the Durandal, and it is too dangerous to go unarmed. Get the weapons back first, then go to the Elsa, where the dive is being prepared."},
 };
 
