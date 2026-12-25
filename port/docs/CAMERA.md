@@ -24,7 +24,9 @@ jolt, and only after a third of a second without coming nearer: down stairs betw
 40 frames (cf1850); not within a metre, where she fades.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 2 to 20 frames ahead as she turns, tilts and walks
 now (every second frame while it turns: at full speed a pillar passes between two looks 5 frames apart), and from a third of a second
 ahead it comes in evenly to be where that will put it in time (`need`): easing in as on the sides it came too late and jumped the rest,
-0.6 to 1.1 m in a frame (cf0239, cf3010).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet, and
+0.6 to 1.1 m in a frame (cf0239, cf3010).  Turned by the player into a wall faster than that, it turns only as far as brings it
+0.2 m nearer in the frame and the rest in the next ones as it comes in: it jumped 0.2 to 0.4 m in one frame turning at full speed at a
+pillar's edge (cf1850, cf3010; none in `brk.py` there now).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet, and
 where the ground does, and goes at the ground's height: taken straight on, turning onto cf1850's stairs at a slant went into their side
 wall, and climbing the Woglinde's stairs (cf0241) went on over their head into the ceiling; it came in to 1 to 1.4 m for walls she
 never came to.  What it counts as tipped ahead is only what the player (or the button) did, not `rise`'s own 0.02 a frame: taken to go
@@ -44,9 +46,29 @@ and units are no walls to it, and a security robot walking into it filled the pi
 fight where she was (within a metre, the same room) it goes on from where it was; set anew it came 0.8 m at once after the menu, and
 0.25 m in the first frames back from a fight (cf0239).  When a wall pushes it
 within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her
-where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).
+where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).  Once
+going it keeps its way until the other side has clearly more room (0.3 m): by the nearer of the two it went to and fro a quarter turn
+every few frames against cf0241's shelves, her face and her hair in turn.
 
-`look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen.
+She faces it, walking, and a wall holds it within half its distance (`toward`, measured as it would be without its own look down):
+the player walks back toward it, and it backs onto the wall.  Then it looks at her rather than over her head (the lift goes down to a
+third), comes round half a second after the stick stops turning it instead of 1.5 s (with the stick held toward it she turns as
+it turns, the stick going by the camera), and looks down at her, steeper as long as each step takes it 0.2 m further out, up to 0.8
+more and to 1.2 m: with the wall right behind it only a steep look gets it out of her hair.  That look is held as long as she walks at
+it: let down at once, the room it got by it went again, and it went out and in by 1.5 m every second or two (cf0510).  Nearer than
+1.2 m she fades too, to less than half at 0.5 m.  Seen with `.work/tools/feel/toward.py` (she walks at it for 150 frames, nobody turns
+it, 2026-12-25): against cf0241's shelves it is 0.45 m from her for about half a second and then above her, seeing her whole, and in
+cf0510's small room it goes out to 3.2 m looking down 37 degrees and stays.  Before, at the top of cf0241's walkway stairs it stood
+still where both sides were alike and she walked on until it was a third of a metre from her, over her head and she out of the
+picture.
+
+`look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen (`xsg_freecam_walk`).  Into a room
+with the stick held she walks on as she came in, until it is let go (for more than 8 frames: the game has no stick for a frame of the
+room's first ones) or turned by more than a third of a right angle: the camera there starts behind her or to the side, and with the
+stick held to the right as she went through the door (the camera was at her right) she turned right after it and walked along the wall
+(cf0030 to cf0040).  Seen with `.work/tools/feel/door.py` (route.py's saves, nav's walk through the door and its stick held on for 90
+frames, 2026-12-25): cf0811 to cf0870, on 3.5 m and up the stairs, the camera within 34 degrees of her way; cf0870 to cf0820, within 74
+degrees, until a fight; cf0030 to cf0040, on 4.3 m into the hall, until the lieutenant's event.
 
 The stick turns it along a curve (`camera_curve`): linear, standard (the square, slow near the middle for small corrections) or precise
 (the cube).  The mouse has its own sensitivity (`camera_mouse`), and both turn the other way with `camera_invert_x`.  The centring
