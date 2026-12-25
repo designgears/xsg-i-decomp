@@ -93,6 +93,8 @@ bool g_alone;                           /* EG_ALONE */
 uint32_t g_lacking;                     /* steps in a row with something large missing */
 bool g_steps, g_fresh;                  /* the stream says when a step is complete; one has been drawn since the last vblank */
 uint64_t g_done;                        /* steps drawn */
+bool g_covered;                         /* a native menu covers the picture (Vsync) */
+std::shared_ptr<Step> g_unseen;         /* the newest step it covered, not drawn */
 Vulkan::ImageHandle g_show;
 double g_show_sign;
 uint32_t g_show_newer;
@@ -910,6 +912,14 @@ static void Complete(const EgStep& s, const HudLook* look) {
     const uint32_t vblanks = s.frame - stepped, period = xsgrate::ReadGameClock(*g_shm).period;
     const int64_t alone = stepped && vblanks <= 6 && n->came - g_shown > 100000000 ? int64_t(vblanks) * period : 0;
     stepped = s.frame;
+    /* Under a native menu the window has the still taken as it opened (xsg_gpu.cpp TakeBackdrop): the step is kept for the moments
+       beside it and drawn when the menu goes, not 30 times a second for nobody */
+    if (g_covered && g_picture) {
+        g_unseen = n;
+        photo::Came(n);
+        g_time.Came(std::move(n), xsgrate::ReadGameClock(*g_shm));
+        return;
+    }
     const Vulkan::ImageHandle p = Render(n->f, alone, nullptr, nullptr);
     n->f.unnamed += g_left_out;
     /* Something large is missing: the last picture stays a moment (a fade, a screen copied in a way we do not know), then what is there is
@@ -1069,7 +1079,7 @@ void Kicks(uint32_t kind) {
     }
 }
 
-void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
+void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h, bool covered) {
     std::lock_guard<std::mutex> l(g_busy);
     static uint32_t version = ~0u;
     static bool wanted;
@@ -1078,11 +1088,15 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
        this engine alone, which leaves the GS nothing to show (a black picture for that long) */
     if (const bool on = wanted || g_alone; on != g_on) {
         g_on = on;
-        if (!g_on) g_picture.reset(), g_show.reset(), g_frame.Clear(), g_time = {};
+        if (!g_on) g_picture.reset(), g_show.reset(), g_unseen.reset(), g_frame.Clear(), g_time = {};
     }
     if (!g_on) return;
     picture::Window(wide, scale, w, h);
     if (g_alone) xsgsky::Vsync();
+    if (covered != g_covered && !(g_covered = covered) && g_unseen) {     // the menu went: the newest step, for this vsync's present
+        if (const Vulkan::ImageHandle p = Render(g_unseen->f, 0, nullptr, nullptr)) g_picture = p, g_fresh = true;
+        g_unseen.reset();
+    }
     static const bool kept = xsgcfg::CStr("debug.engine_kept") != nullptr;
     if (kept && frame % 300 == 0) {
         size_t meshes = 0, sets = 0;

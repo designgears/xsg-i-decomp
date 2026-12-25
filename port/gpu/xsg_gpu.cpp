@@ -1627,7 +1627,7 @@ struct Renderer {
             if (windowed) tw = int(platform->w), th = int(platform->h);
 #endif
             Fit(tw, th, 448, &pw, &ph);
-            eg::Vsync(frame, uint32_t(xsgshape::WideW()), xsgshape::ScaleWanted(), uint32_t(pw), uint32_t(ph));
+            eg::Vsync(frame, uint32_t(xsgshape::WideW()), xsgshape::ScaleWanted(), uint32_t(pw), uint32_t(ph), pcui::Active() || xsgui::HudBackdrop());
         }
         mark(1);
         VSyncInfo info = {};

@@ -286,6 +286,11 @@ picture when its step goes (`eg_frames.cpp`) instead of growing from nothing eac
 - **One draw for a prim whose blend factor is not its alpha** (`Blends` in `eg_prim.cpp`, `eg_prim_dual.frag`: ALPHA.C = FIX, or FBA): its own alpha goes
   out as the colour's and the factor beside it (dual-source blending), where it took an alpha-only draw first and so ran the shader twice. The opening film's
   soft focus is eleven such layers over the screen. A card without `dualSrcBlend` (and `debug.card_basic`) draws two, as before.
+- **Nothing drawn under a native menu** (`Complete` and `Vsync` in `eg_scene.cpp`). While the main menu, a shop, the save screens or the battle
+  results are open (`pcui::Active()`, `xsgui::HudBackdrop()`), the window shows the blurred still taken as they opened (`xsg_gpu.cpp TakeBackdrop`),
+  but the game goes on drawing behind them, and each of its steps was drawn: 30 pictures a second nobody saw. A step under such a menu is now only
+  kept (for the moments beside it, and photo mode); the newest one is drawn on the vsync the menu goes, so the first picture after it is the
+  game's as it is then. A save's thumbnail taken then is of the last picture before the menu, as the backdrop is.
 
 Measured on 2026-12-25 at 100 % (`renderer.resolution = 100`, one run each, the card's time a picture; `.work/tools/mac-game/lcost.py`, `maccost.py`):
 
@@ -446,7 +451,35 @@ swims, peels off or pops.
 chip in the processor, a smaller card, one that cannot run the engine) Standard; the Steam Deck keeps its own preset (`deck.cpp`). Tried with an empty
 settings folder on both cards here: Ultra on the RTX 5090, Standard on the Raphael. The Mac mini's M1 would get Standard too (KosmicKrisp calls it a chip in the
 processor; the first start itself not run there, as without a settings file it opens a window), which suits it: there
-High and Ultra keep half the pixels at 1080p (MACOS.md, "Speed as a player has it"). The choice is written to the file, so the game reads it as with the Deck's.
+High and Ultra keep half the pixels at 1080p (MACOS.md, "Speed as a player has it"). The choice is written to the file, so the game reads it as with the Deck's. The setup screen of such a start (no disc image yet, `page_setup.cpp`) says which preset was taken and for which card, and that
+Settings > Graphics changes it (`.work/shots/scene/slim/setup_after.png`).
+
+**Where a picture's time goes on a weak chip** (the Raphael, `renderer.gpu = 1`, with the Standard look a first start gives it, `frame_rate`
+original; `.work/tools/scene/slim/slim.py`, one run each, 50 s, 2026-12-25, the machine's load under 6 and the Raphael idle before each; headless, so
+the window's present is not in it). The card's time is its own timestamps; "card a second" is the kernel's count of the renderer's work on the
+Raphael (amdgpu's fdinfo: its `gpu_busy_percent` and power read 0 on this chip); CPU in ms a second.
+
+| 1280 x 800 / 1920 x 1080 | size (`auto`) | card a picture | sides, parts, prims, over all, scene's end, finish | card a second | CPU game, renderer |
+|---|---|---|---|---|---|
+| the square (cf2560) | 100 % / 50 % | 9.4 / 8.1 ms | 2.7 2.0 1.1 2.0 1.4 0.2 / 1.9 1.3 0.6 1.3 2.6 0.5 | 308 / 269 ms | 39, 45 / 36, 42 |
+| the effects fight (cf9021) | 75 % / 50 % | 5.5 / 6.7 ms | 1.8 0.8 0.0 1.3 1.5 0.2 / 1.9 0.9 0.0 1.3 2.2 0.4 | 192 / 229 ms | 40, 52 / 50, 66 |
+| a heavy film (ev2021) | 50-67 % / 50 % | 8.9 / 12.6 ms | 0 1.6 2.0 2.7 2.4 0.2 / 0 1.8 2.4 3.7 4.4 0.4 | 292 / 405 ms | 41, 51 / 45, 55 |
+| the main menu over test room `field` | 100 % / 50 % | 2.4 / 4.0 ms | 0.5 0 0 1.6 0 0.2 / 1.0 0 0 2.7 0 0.4 | 97 / 147 ms | 8, 22 / 7, 18 |
+
+All held 60 vblanks a second, 30 pictures a second; the longest picture was 14.9 ms (the film at 1920 x 1080, where `auto` is at its floor of 50 %
+and still over its 11 ms). So the Standard look is the right one for such a chip: it holds the game's pace everywhere measured, and `auto` gives the
+film at 1080p half the pixels. The sides in the square and the fight are the edges beside 4:3 (`WantSides` 64), not the soft effects or the mouse. In
+the film the scene's end is the most: at 1920 x 1080 it makes about two of the game's other buffers the window's size each picture (4.6 million
+pixels through the scaling filter, `Settle`), and they go back to the scene's size as the next picture touches them (1.2 million). With the menu's
+pictures no longer drawn (Less work for the card): the menu 0 ms of the card a second instead of 97, the renderer 12 ms of CPU instead of 22; a
+picture after the menu closed was as before (`.work/tools/scene/slim/closepair.py`, the eight vblanks after it: two runs of the old way 0.05 % of
+the pixels apart, a walker's place; of two runs of the new way one was 0.05 % from the old, the other had closed the menu a vblank earlier, and a
+walker stood elsewhere, 0.4 %).
+
+Doing nothing on the Raphael (`.work/tools/scene/slim/idle.py`, 10 s each, 1280 x 800; the card's time a second, then the CPU of game and renderer):
+the title 177 ms, 24 and 38 ms; walking 288, 52 and 47; the game's pause (START, the pause card over the game) 294, 43 and 50; the main menu 97, 10 and
+24, now 0, 6 and 11; the system screen 0, 4 and 6 (the game held, its picture kept); the window in the background 0, 0 and 2. Under the pause
+card the game's world stands still, but it draws it as when walking, and so does the engine: 30 pictures a second of much the same picture.
 
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.
