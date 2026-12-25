@@ -63,7 +63,10 @@ float Taken(const Caster c, vec2 at, float h) {
 // Where it stands: the light of the sky its body hides from the floor round its feet, whichever way the lamp is.  The game's own mark is
 // that, under the soles; a lamp straight above or far to one side leaves the cast shadow little to give there.
 float Contact(const Caster c, vec3 at, vec3 n) {
-    const float above = c.feet.y - at.y;                // how high the soles are over this place
+    if (n.y < 0.6) return 0.0;
+    // how high the soles are over this floor carried on under them along its slope: on a ramp the floor uphill of them is then no higher
+    // than that downhill (taken as it lies, the uphill side fell under the soles and went, and the patch lay behind her)
+    const float above = c.feet.y - at.y + dot(n.xz, c.feet.xz - at.xz) / n.y;
     if (above < -0.1 || above > 0.6) return 0.0;
     const vec2 r = (at.xz - c.feet.xz) / (c.across.xy + 0.15);
     return (1.0 - smoothstep(0.3, 1.0, length(r))) * (1.0 - smoothstep(0.0, 0.6, above)) * smoothstep(-0.1, -0.05, above) * smoothstep(0.6, 0.9, n.y);

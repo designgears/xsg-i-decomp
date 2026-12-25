@@ -19,7 +19,8 @@ As of 2026-12-25. Take a line out when it is done.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first picture, on the black screen before the first logo (the new
   engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met (five, two of them made for it); the list was made
   on one NVIDIA card, never on AMD, Intel or Windows.
-- Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at (not stairs, not a jump);
+- Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at; the contact patch
+  also up cf1850's ramp and cf2210's stairs and under a flying Wyrm in a fight (not a jump of the leader's);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
