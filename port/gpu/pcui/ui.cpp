@@ -683,6 +683,14 @@ float KeyCap(const char* s, float x, float cy, float h, ImU32 col, bool draw) {
     Round({r.x, r.y + side, r.w, r.h - side}, Fade(Mix(top, c::kInk, 0.5f), a), rad);
     Round({r.x, r.y, r.w, r.h - side}, Fade(top, a), rad);
     TextAt(t, k, r.cx(), r.cy() - side * 0.5f, Fade(c::kInk, a), s, kC);
+    /* Barlow's Q has only a stub of a tail under its bowl, under two pixels at a hint's size: the Q key read as a 0.
+       A tail across the bowl's lower right, as on a keyboard's print (all three faces here are Barlow Condensed:
+       its capitals are 0.70 of the size high, its Q 0.46 wide). */
+    if (s[0] == 'Q' && !s[1]) {
+        const float mid = r.cy() - side * 0.5f;
+        ui.dl->AddLine(P(r.cx() + want * 0.03f, mid + want * 0.16f), P(r.cx() + want * 0.25f, mid + want * 0.45f),
+                       A(Fade(c::kInk, a)), Px(want * 0.1f));
+    }
     return w;
 }
 float PadButton(int button, float x, float cy, float h, bool draw) {
