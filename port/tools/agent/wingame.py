@@ -1,4 +1,4 @@
-"""The lockstep controller (xsgagent.py) without a window, on Windows and Linux: launch, drive and photograph the game.
+"""The lockstep controller (xsgagent.py) without a window, on Windows, Linux and the Mac: launch, drive and photograph the game.
 
     from wingame import WinGame
     with WinGame.room("menu_items", ui="modern") as g:    # headless, own settings and memory card
@@ -9,7 +9,7 @@ Every run writes its own settings.ini and log under .work/runs/<name> (Linux: ru
 memory card are never touched.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
 On Linux it names the build folder (default port/build, or port/build/x32 with XSG_X32=1 for the 64-bit game), and nm reads
-xsg itself (the 64-bit game: gen/x32.map).
+xsg itself (the 64-bit game: gen/x32.map).  On the Mac (only the 64-bit game) XSG_WIN_DIR names its folder.
 """
 import ctypes
 import os
@@ -26,6 +26,7 @@ import xsgagent
 from xsgagent import ROOT, mask_of
 
 WINDOWS = os.name == "nt"
+MAC = sys.platform == "darwin"   # the 64-bit game on the Mac (X32.md): no systemd, no processor masks there
 # XSG_X32=1: the 64-bit game (port/docs/X32.md) in port/build/x32 instead of the 32-bit one; its symbols are in gen/x32.map
 X32 = os.environ.get("XSG_X32", "0") not in ("", "0")
 WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else
@@ -39,7 +40,7 @@ if not ISO and os.path.exists(os.path.join(ROOT, ".work", "iso.txt")):
 sys.path.insert(0, os.path.join(ROOT, ".work", "tools"))
 from lock import hold as _hold   # .work/tools/lock.py: first come, first served
 
-RUN_SLOTS = 5 if WINDOWS else 8
+RUN_SLOTS = 5 if WINDOWS else 2 if MAC else 8   # the Mac mini is small and shared
 
 
 def _cap_memory(gb):
@@ -70,6 +71,8 @@ def _slots():
     """How many games may run at once: one while something is full screen (somebody plays), or while memory is
     short; a run needs about 1.3 GB."""
     slots = int(os.environ.get("XSG_TEST_SLOTS", str(RUN_SLOTS)))
+    if MAC:
+        return slots
     if not WINDOWS:
         free = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemAvailable"))
         return 1 if free < 4 << 20 else slots
@@ -166,7 +169,9 @@ class WinGame(xsgagent.Game):
         log = open(os.path.join(d, "stdout.txt"), "wb")
         flags = 0x08000000 | 0x00000040   # no console window, idle priority (xsg-gpu inherits it)
         cmd, how = [os.path.join(WIN, "xsg.exe")], {"creationflags": flags}
-        if not WINDOWS:                   # a scope of its own caps the memory; systemd-run becomes the game, so the pid is its
+        if MAC:
+            cmd, how = ["nice", "-n", "19", os.path.join(WIN, "xsg")], {}
+        elif not WINDOWS:                 # a scope of its own caps the memory; systemd-run becomes the game, so the pid is its
             cmd = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={TEST_GB:g}G", "-p", "MemorySwapMax=0",
                    "nice", "-n", "19", os.path.join(WIN, "xsg")]
             how = {"preexec_fn": _die_with_parent}
@@ -178,7 +183,7 @@ class WinGame(xsgagent.Game):
         # a test run stays out of the way of whatever else the machine is doing: the last XSG_TEST_CPUS
         # (4) logical processors only; the renderer inherits the mask (0: all of them)
         cpus = int(os.environ.get("XSG_TEST_CPUS", "4"))
-        if cpus:
+        if cpus and not MAC:
             n = os.cpu_count() or 4
             cpus = min(cpus, n)
             first = max(0, n - cpus * (slot % (n // cpus) + 1))
