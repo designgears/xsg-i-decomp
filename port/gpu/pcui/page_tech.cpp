@@ -236,6 +236,9 @@ void PageTech(const R& body) {
         }
     }
     Hint(kOk, g_zone == kUpgrades ? "Upgrade" : g_zone == kSlots ? "Select" : "Assign");
+    // the Upgrades are a column to the right, which a new player does not find by the cursor alone
+    if (g_zone != kUpgrades) Hint(kRight, g_zone == kSlots ? "Tech Attacks" : "Upgrades");
+    else Hint(kLeft, "Tech Attacks");
     Hint(kNextSub, "Next character");
 }
 

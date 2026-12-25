@@ -21,10 +21,11 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 | battle menu and its lists, choices | the same; in the modern UI the rows as drawn |
 | battle moves (both UIs), the L1 / R1 prompts, boosts, pause card (modern UI) | a click presses that row's button |
 | battle targets | the unit under the pointer is outlined (pointing never selects it); a click on another unit selects it, a click on the current target confirms |
-| field, `field = hold` | hold the left button: walk toward the pointer (run beyond `run_radius`); click a person: walk up and talk; click elsewhere: CIRCLE (examine, whatever `click_advances`) |
-| field, `field = click` | click a spot: walk there; click a person: walk up and talk; holding also walks |
+| field, `field = hold` | hold the left button: walk toward the pointer (run beyond `run_radius`); click a person or a thing that can be used: walk up and use it; a click on nothing does nothing (it never opens what she happens to face) |
+| field, `field = click` | click a spot: walk there; click a person or a thing that can be used: walk up and use it; holding also walks |
 | field, third-person camera (`[game] camera = free`) | moving it turns the camera, the wheel is its distance; left: CIRCLE (talk, examine), right: SQUARE (shoot), middle: TRIANGLE (menu); the pointer is hidden and stays in the window |
-| field, either | a person under the pointer is outlined; the d-pad, keys or the stick end a mouse walk |
+| field, either | what can be used: people (talk), save points, shops and exits (the symbols she steps on), boxes, doors, and terminals, desks and switches (the floor's button regions); a person, a save point, a shop or a box under the pointer is outlined, a door or a terminal gets the hand pointer only; she walks to where the game would let her use it, turns to it and presses CIRCLE once the game says it is in reach (and does nothing if it never is); the d-pad, keys or the stick end a mouse walk |
+| hints, mouse in use | the hints at a page's foot are buttons to click, CIRCLE's and CROSS's shown as the left and right button; the dialogue's advance mark is the left button, its Log and Auto are words to click; the field's first tips name the mouse's way |
 | slot machine (minigame) | side buttons: bet up / down; a click on Spin! spins, a click on the reel that stops next (or its STOP lamp) stops it; the wheel picks the line. Modern: a click on a line chooses it, its - and + bet less or more |
 | A.G.W.S. Battle fights (minigame) | moving it turns the machine (`turn_speed`), left / right / middle button: the weapon of the left hand, the right, both; the pointer is hidden and stays in the window ([MINIGAMES.md](MINIGAMES.md)) |
 | the drill (minigame) | hold the left button: the arm, then the drill, move; letting go stops them |
@@ -89,6 +90,12 @@ The game's own field camera is the map's and takes no input; only the third-pers
   (256 bits, ids 1..256).
   Without it (`engine = ps2`): units by their projected body (as `menuActCurPut` places the
   reticle), people by their feet-to-head column on screen.
+- What the field can use (port/runtime/field_use.cpp): the same tests as the game's CIRCLE (game.c
+  `checkTalkPoint`: `checkTalk`, `checkItemBox`, the symbols `CheckGameSymbol` marks; map_1 `CheckDoorSwitch`;
+  call_java_method.c `Check_Locater`'s button locators, read by `GameLocator`), the pointer matched by object id
+  (map units: map_2.c `MAP_drawUnitAt` tags unit i as `XSG_OBJ_UNIT + i`) or by an upright column on screen (doors,
+  locators, and everything with `engine = ps2`). A walk ends with CIRCLE only when `GameFieldUseNow` /
+  `GameLocatorUseNow` name the clicked thing, so a click never uses what she happens to face.
 - Tagging your own 3D objects (a card, a part, a reel): ids `XSG_OBJ_FIRST`..`XSG_OBJ_LAST`
   (65..255, above the actors).  Bracket
   the object's nml model entries (`nmlModelEntry`, `nmlModelEntryCard`) with

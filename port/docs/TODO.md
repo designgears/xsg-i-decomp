@@ -217,18 +217,17 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   stalled picture, nor the A.G.W.S. fight's keys tapped (built the same way, not seen).
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
-- A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26). Open: after "Load this save?"
-  on a save that starts at its room's entrance (cf0670's, by the Elsa's lift, with the goal card up) the field was not the player's for
-  about 3000 vblanks in 3 of 36 tries, and START then went unseen; a second START 60 frames on paused. Why it stays busy so long is not
-  known (the lift's arrival or `encount_lock` are guesses); not tried on other room entrances.
+- A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26); the long stops
+  after a load from the Saves page were the game paused by the load's own reset START, which is no longer kept.
 - The mouse alone (2026-12-26, headless, `.work/tools/hours/mouse.py`: cf0130, cf0670): talking by a click on a person, a shop (buy with
   + and the wheel, sell, a right click leaves), the camp menu by a middle click, each tab by a click, an item used, an accessory taken
   off and put on, a Tech raised, a mail read, a save made, a right click out: all work. What a new player trips on:
-  - With `[mouse] field = hold` (the default) a click on what is not a person (a save point, a shop terminal) does not walk there or
-    use it: it is CIRCLE where she stands, so a click on cf0670's save point across the room opened again the shop she faced. Nor are
-    those outlined under the pointer. Picking save points and terminals as people are picked would be the fix; not small.
-  - A Med Kit used on someone at full HP does nothing and says nothing (the original only buzzes).
-  - The hints at a screen's foot show keys (Enter, Esc) while the mouse is in use.
+  - Done since (2026-12-26, `hours4`): a click on a save point, a shop, an exit, a box, a door or a terminal walks there and
+    uses it, a click on nothing does nothing (MOUSE.md); the hints at a page's foot are buttons with the mouse, the
+    dialogue's marks the mouse's own; the Techs page names the way to Upgrades. A Med Kit on full HP did say so already
+    ("Shion's HP is full."); items that only buzzed say why now. Open: doors and terminals get no outline (doors are
+    nodes of the room's one model, terminals are floor regions); a box opened by a click was not tried live; the tab
+    bar's Q / E and Z / Shift keys still show with the mouse; the battle menu's greyed rows still only buzz.
 
 ## The first hour, as a new player sees it (2026-12-25)
 

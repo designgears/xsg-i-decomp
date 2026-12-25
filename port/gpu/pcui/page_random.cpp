@@ -84,7 +84,7 @@ void TypeSeed() {
     });
 }
 void Act(int row) {
-    if (!Can(row)) { Sfx(PM_SFX_DENY); return; }
+    if (!Can(row)) { Toast("Turn the randomizer on first.", true); return; }
     if (row == kRowOn) g_on = !g_on;
     else if (row == kRowSeed) { TypeSeed(); return; }
     else if (g_what & ~Bit(row) || !(g_what & Bit(row))) g_what ^= Bit(row);

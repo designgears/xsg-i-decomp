@@ -275,7 +275,7 @@ void PageItems(const R& body) {
             Eat();
             Sfx(PM_SFX_OK);
         } else if (it.why) Toast(st.why_text[it.why], true);
-        else Sfx(PM_SFX_DENY);
+        else Toast(it.flags & PM_ITEM_BATTLE_ONLY ? "This item can only be used in battle." : "This item can't be used.", true);
     }
     Detail(b, it);
     if (g_target >= 0) {
