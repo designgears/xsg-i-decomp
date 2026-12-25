@@ -2,12 +2,14 @@
 # Package the Windows build of the PC port as one zip: Xenosaga_Episode_I-Windows.zip.
 # See port/docs/PACKAGING.md and port/docs/WINDOWS.md.
 #
-#   port/packaging/make_windows_zip.sh [--build] [--out FILE] [--keep-dir]
+#   port/packaging/make_windows_zip.sh [--build] [--out FILE] [--keep-dir] [--game64 EXE]
 #
 #   --build     configure + build the packaged tree first (XSG_PACKAGED=ON: no source-tree
 #               paths compiled in), under the build lock
 #   --out FILE  output path (default: <repo>/Xenosaga_Episode_I-Windows.zip)
 #   --keep-dir  leave the staging folder in <build>/zip/Xenosaga_Episode_I afterwards
+#   --game64 EXE  also pack the 64-bit game (port/x32/build_x32.py --target x86_64-w64-windows-gnu)
+#               as xsg64.exe beside xsg.exe, with the same gpu\ and share\ (port/docs/X32.md)
 #
 # Env: XSG_WIN_BUILD (default port/build-win32-pkg), XSG_GAME_DIR (build time only: where
 # the build reads the IOP modules; default <repo>/game), XSG_PGS_SOURCE_DIR (optional).
@@ -29,13 +31,14 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 build=${XSG_WIN_BUILD:-$repo/port/build-win32-pkg}
 out=$repo/Xenosaga_Episode_I-Windows.zip
-keep=0 do_build=0
+keep=0 do_build=0 game64=
 while [ $# -gt 0 ]; do
     case $1 in
         --build) do_build=1 ;;
         --out) out=$(realpath -m "$2"); shift ;;
         --keep-dir) keep=1 ;;
-        -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+        --game64) game64=$(realpath -m "$2"); shift ;;
+        -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -58,6 +61,10 @@ exe=$build/xsg.exe dll=$build/xsg.dll gpu=$build/gpu/xsg-gpu.exe sdl=$build/gpu/
 for f in "$exe" "$dll" "$gpu" "$sdl"; do [ -f "$f" ] || { echo "missing $f (build first, or pass --build)" >&2; exit 1; }; done
 file -L "$exe" "$dll" | grep -q 'PE32 .*Intel 80386\|PE32 .*Intel i386' || { echo "$exe/$dll are not 32-bit PE" >&2; exit 1; }
 file -L "$gpu" | grep -q 'PE32+ .*x86-64' || { echo "$gpu is not a 64-bit PE" >&2; exit 1; }
+if [ -n "$game64" ]; then
+    [ -f "$game64" ] || { echo "missing $game64" >&2; exit 1; }
+    file -L "$game64" | grep -q 'PE32+ .*x86-64' || { echo "$game64 is not a 64-bit PE" >&2; exit 1; }
+fi
 grep -q 'XSG_PACKAGED:BOOL=ON' "$build/CMakeCache.txt" 2>/dev/null ||
     echo "warning: $build was not configured with -DXSG_PACKAGED=ON (source-tree paths are compiled in)" >&2
 
@@ -71,6 +78,7 @@ put "$exe" "$stage/xsg.exe"
 put "$dll" "$stage/xsg.dll"
 put "$gpu" "$stage/gpu/xsg-gpu.exe"
 put "$sdl" "$stage/gpu/SDL3.dll"
+[ -z "$game64" ] || put "$game64" "$stage/xsg64.exe"
 
 # ---- MinGW runtime DLLs each binary imports (the default build links them statically,
 #      so normally none; a build that links them dynamically gets the right 32/64-bit copies) ----
@@ -101,6 +109,7 @@ bundle_deps() {   # prefix binary destdir
 }
 bundle_deps $P32 "$stage/xsg.dll" "$stage"
 bundle_deps $P32 "$stage/xsg.exe" "$stage"
+[ -z "$game64" ] || bundle_deps $P64 "$stage/xsg64.exe" "$stage"
 bundle_deps $P64 "$stage/gpu/xsg-gpu.exe" "$stage/gpu"
 bundle_deps $P64 "$stage/gpu/SDL3.dll" "$stage/gpu"
 
@@ -128,7 +137,9 @@ fi
 
 # ---- strip (the build tree keeps -g); keep the symbol tables for crash addresses ----
 before=$(du -sb "$stage" | cut -f1)
-for f in "$stage"/*.exe "$stage"/*.dll; do "$P32-strip" --strip-debug "$f"; done
+for f in "$stage"/*.exe "$stage"/*.dll; do
+    case $f in */xsg64.exe) "$P64-strip" --strip-debug "$f" ;; *) "$P32-strip" --strip-debug "$f" ;; esac
+done
 for f in "$stage"/gpu/*.exe "$stage"/gpu/*.dll; do "$P64-strip" --strip-debug "$f"; done
 after=$(du -sb "$stage" | cut -f1)
 
@@ -176,6 +187,15 @@ else
 The uncensored 3039C scene: put 3039C_un.pss (and its English subtitles,
 3039C_un.cap) in the uncensored folder next to xsg.exe, then turn on
 Settings > Game > Uncensored 3039C ([game] uncensored).
+EOF
+fi
+if [ -n "$game64" ]; then
+    cat >> "$stage/README.txt" <<'EOF'
+
+xsg64.exe is the same game built as a 64-bit program (a preview).  It uses
+the same gpu\ folder and settings; start it instead of xsg.exe to try it.
+"xsg64.exe --selftest" checks what it needs from Windows, without the disc.
+Its saves and mods folders are not yet the ones xsg.exe uses.
 EOF
 fi
 sed -i 's/$/\r/' "$stage/README.txt"   # CRLF for Notepad

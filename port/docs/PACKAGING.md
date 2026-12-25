@@ -225,6 +225,9 @@ XSG_GAME_DIR=$PWD/game port/packaging/make_windows_zip.sh --build   # configure+
 port/packaging/make_windows_zip.sh --out /tmp/x.zip --keep-dir      # pack an existing build
 ```
 
+`--game64 <x32-win>/xsg64.exe` also packs the 64-bit game (X32.md, On Windows) beside `xsg.exe`, stripped, with a
+README paragraph saying it is a preview and that `xsg64.exe --selftest` checks it.
+
 ```
 Xenosaga_Episode_I/
   xsg.exe                 stub at image base 0x10000 (reserves PS2 RAM; icon + version resource)
