@@ -165,7 +165,10 @@ class WinGame(xsgagent.Game):
             cmd = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={TEST_GB:g}G", "-p", "MemorySwapMax=0",
                    "nice", "-n", "19", os.path.join(WIN, "xsg")]
             how = {"preexec_fn": _die_with_parent}
-        proc = subprocess.Popen(cmd, cwd=WIN, env={**os.environ, "XSG_CONFIG": cfg},
+        env = {**os.environ, "XSG_CONFIG": cfg}
+        if not WINDOWS:                   # never the player's own cache folder; a test may set another before it starts
+            env.setdefault("XDG_CACHE_HOME", os.path.realpath(os.path.join(ROOT, ".work", "run_cache")))
+        proc = subprocess.Popen(cmd, cwd=WIN, env=env,
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **how)
         # a test run stays out of the way of whatever else the machine is doing: the last XSG_TEST_CPUS
         # (4) logical processors only; the renderer inherits the mask (0: all of them)
