@@ -1384,7 +1384,15 @@ void PageSystem(const R& body) {
     const R detail = b.right(std::clamp(b.w * 0.33f, 330.0f, 480.0f), 20);
     Panel(b);
     if (Sections()[size_t(g_section)].pane) Sections()[size_t(g_section)].pane(b.in(12, 12), detail, g_in_rows);
-    else Rows(b.in(12, 12), rows);
+    else {
+        Rows(b.in(12, 12), rows);
+        if (!AchOn() && !std::strcmp(Sections()[size_t(g_section)].name, "Achievements")) {   // one switch alone over an empty page
+            R e = b.in(12, 12);
+            e.top(float(rows.size()) * kRowH);
+            Empty(e, ic::kStar, "Achievements unlock as you play once this is on.");
+            Text(kLabel, e.cx(), e.cy() + 66, c::kText3, "They show on the Progress page, each with its badge.", kC, e.w - 40);
+        }
+    }
     if (!rows.empty()) Detail(detail, *rows[size_t(std::clamp(g_sel[g_section], 0, int(rows.size()) - 1))]);
     if (g_in_rows) {
         Hint(kBack, "Back");

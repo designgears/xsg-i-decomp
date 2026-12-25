@@ -66,6 +66,9 @@ preset, display mode, window size, resolution, frame rate, V-Sync, the volumes, 
 size, the camera, the confirm button and the control hints, with Find a setting first and a link to the key bindings),
 Display, Graphics, Audio, Gameplay, Interface (the interface style, the HUD, the hints, the goal and log, the maps),
 Controls, Accessibility, Cheats, Achievements, Mods, About; and Search results, which shows only after a search.
+The column of sections takes rows as low as the panel needs to hold them all with their ways out, and its type follows
+(`TextRoom`), so at text size 150 and 800 lines nothing runs past its foot. Achievements while off says what turning them on
+brings, under its one row, instead of an empty page.
 
 Each section shows what most players change first; its finer rows are behind its last row, **Advanced settings**
 (Hidden / Shown, for this run; `[menu] advanced = 1`, "Show advanced settings" in About, shows them all everywhere and

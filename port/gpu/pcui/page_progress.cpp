@@ -320,7 +320,7 @@ void Strip(const R& r) {
     std::string mail;
     if (p.mails_waiting) mail = p.mails_waiting == 1 ? "1 email can still be answered" : std::to_string(p.mails_waiting) + " emails can still be answered";
     const float mw = mail.empty() ? 0 : std::max(TextW(kLabel, mail.c_str()), 250.0f) + 60;
-    const float bw = std::min(r.r() - 28 - mw - x, 760.0f);
+    const float bw = r.r() - 28 - mw - x;         // the strip's width (it stopped halfway), up to the email note
     Text(kBody, x, r.y + 32, c::kText2, "of the whole game done. Each list below counts for an equal share.", kL, bw);
     Bar({x, r.b() - 34, bw, 8}, Key("progress all"), float(p.permille), 1000, c::kGold);
     if (mail.empty()) return;

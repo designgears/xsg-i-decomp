@@ -390,7 +390,7 @@ void PageNewGame(const R& body) {
     PopClip();
     constexpr float kFigH = 150;
     if (area.h - content >= kFigH + 70) {      // room under the options: the difficulty's numbers, right under them (at the foot they left a hole)
-        const R f{area.x + 8, area.y + content + 48, area.w - 16, kFigH};
+        const R f{area.x + 16, area.y + content + 48, area.w - 32, kFigH};    // the edges of the headings and rows above
         Heading(area.x + 16, f.y - 22, ("What " + std::string(kLevels[g_diff].label) + " changes").c_str(), area.w - 32);
         Figures(f);
     }
