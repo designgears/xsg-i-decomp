@@ -110,6 +110,18 @@ bool InColumn(const uint8_t* cam, float x, float y0, float y1, float z, float r,
     return std::fabs(px - (hx + (fx - hx) * t)) <= w;
 }
 
+// a block on the floor seen from any side (above too): the pointer in the screen rectangle around its corners
+bool InBlock(const uint8_t* cam, float x, float y0, float y1, float z, float r, float px, float py) {
+    float l = 1e9f, t = 1e9f, rt = -1e9f, b = -1e9f;
+    for (int k = 0; k < 8; ++k) {
+        float sx, sy;
+        if (!FieldProject(cam, x + (k & 1 ? r : -r), k & 2 ? y1 : y0, z + (k & 4 ? r : -r), &sx, &sy)) return false;
+        l = std::fmin(l, sx), rt = std::fmax(rt, sx), t = std::fmin(t, sy), b = std::fmax(b, sy);
+    }
+    const float mx = std::fmax(4.0f, (14.0f - (rt - l) * 0.5f)), my = std::fmax(4.0f, (14.0f - (b - t) * 0.5f));
+    return px >= l - mx && px <= rt + mx && py >= t - my && py <= b + my;
+}
+
 // where to stand for a box: on its open side, within reach, the nearest such spot to her
 void BoxSpot(int i, const float* player, FieldUse* u) {
     const char* b = Unit(i);
@@ -165,7 +177,7 @@ FieldUse FieldUseAt(const uint8_t* cam, const float* player, int pick, float px,
         } else if (Box(i, player)) {
             const float ey = Get<float>(m, kUnitExtent + 4);
             const float r = std::fmax(Get<float>(m, kUnitExtent), Get<float>(m, kUnitExtent + 8));
-            if (hit || ((!ids || !FieldIdDrawn(id)) && InColumn(cam, x, y, y + std::fmax(0.6f, ey), z, r, px, py)))
+            if (hit || ((!ids || !FieldIdDrawn(id)) && InBlock(cam, x, y, y + std::fmax(0.6f, ey), z, r, px, py)))
                 take(kUseBox, i, id, x, z);
         } else if (Door(i, player)) {
             float dx, dz;
