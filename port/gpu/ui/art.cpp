@@ -87,7 +87,7 @@ bool g_net_working;
 
 void NetWork() {
     const std::string dir = pcui::CacheDir();
-    pcui::SrInit(pcui::SrWeights());
+    pcui::SrInit(pcui::AssetPath("sr/animevideov3-x4.f16"));
     for (;;) {
         Pic p;
         {
@@ -132,6 +132,7 @@ void Show(uint32_t id, const uint32_t* px, uint32_t w, uint32_t h) {
    sends the title's picture each time the title comes up: an unchanged one is not upscaled again. */
 void ArtImageSet(uint32_t id, uint32_t w, uint32_t h, const void* rgba, uint32_t len) {
     if (!w || !h || len < w * h * 4) return;
+    if (id == 1) return TitleTake(w, h, rgba);
     uint64_t hash = 0xcbf29ce484222325ull ^ (uint64_t(w) << 32 | h);
     const uint64_t* q = static_cast<const uint64_t*>(rgba);
     for (uint32_t i = 0; i < w * h / 2; ++i) hash = (hash ^ q[i]) * 0x100000001b3ull;

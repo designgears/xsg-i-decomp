@@ -112,6 +112,11 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
 - The defeat screen with the mouse, "Load game" and "Quit to title" on it.
+- The modern title (MENU.md, The title): its menu with the mouse (a test can't move the HUD's pointer); the first start's fade from the bicubic
+  picture to the upscaled one, seen only in the log; the upscaler's time on Windows; a disc other than the US one (its copyright lines stay the
+  upscaler's). The way into New game and Load is the 0.16 s fade every page opens with: looked at, nothing jumps, but not changed.
+- `[display] text_size` at 150 in a shop's Sell list and A.G.W.S. parts (only Buy was looked at; the repairs' rows keep their size), and in mail
+  set as prose and the U.M.N. talk (only a mail in the PS2's columns was).
 
 ## Features
 

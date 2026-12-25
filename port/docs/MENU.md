@@ -445,7 +445,8 @@ what there is, not how it looks.
 | `port/gpu/ui/hud.cpp` | takes the state once per frame; the radar, hold to skip, movie subtitles, shared pieces |
 | `port/gpu/ui/dialog.cpp` | text windows, subtitles, choices, items found, the battle's messages |
 | `port/gpu/ui/battle.cpp` | party (top left), target under it, the four buttons with their costs and the techs they lead to or the battle menu (lower left), the turns and the event slot's dial (lower right), numbers |
-| `port/gpu/ui/screens.cpp` | the title, a lost game, pause, the results |
+| `port/gpu/ui/screens.cpp` | a lost game, pause, the results |
+| `port/gpu/ui/title.cpp` | the title (below) |
 | `port/gpu/ui/log.cpp` | what was said, to read again |
 | `port/runtime/minimap.c`, `port/gpu/ui/minimap.cpp` | the room's map in a corner, and the large map (below) |
 | `port/gpu/ui/print.cpp` | text the game prints by itself over its own pictures (the card game, the casino) |
@@ -481,6 +482,33 @@ by xsg-gpu. The game stands still under it (`XSG_GPU_HOLD_LOG`). R1 switches `[g
 the button goes on by itself after the time it takes to read it (`hud.c turn`; when the text only moves up, what was
 there already takes none), and so do the combat tutorial's; a line along the box's foot shows how long it stays. Voiced scenes go on with their voices
 either way.
+
+### The title
+
+`ui/title.cpp` draws the title over the whole window; `title.c` still runs it (the cursor, the demo's timer, what a row
+does) and publishes `HudTitle`. Its parts:
+
+- **The picture** is the disc's (512 x 448, the logo and the copyright lines on it), sent once with `xsg_ui_image(1, ..)`
+  and taken by `TitleTake` (`ui/art.cpp`). The art upscaler (`pcui/sr.h`, the same network as the portraits') draws it
+  four times as large on a worker thread, 2 to 4 s on up to four cores, once per PC: the result is kept in the cache
+  folder as `title1_<checksum>.rgba`. Until it is there the bicubic picture shows and the sharp one fades in over it.
+- **The rims**: the picture changes only from column to column (a white light in the middle, blue-grey at the sides).
+  Beside the logo the columns are drawn wider, more so towards the window's edge, so they reach it at any width with no
+  seam while the logo keeps its size and place.
+- **The copyright lines** are too small to come out of the upscaler readable. On the US disc's picture (known by its
+  checksum) they are painted out with the ground and set in type at their place; any other picture keeps its own.
+- **The dust**: the 256 motes the PS2 title blows outwards (`particle_reset`), at half its speed, small and faint;
+  none with `ui_motion = 0`.
+- **The menu**: New game, Continue (or Import save when there is no save), Theater, Settings, Quit. Continue shows the
+  newest save (`xsg_pm_newest`): its name or place, the time played and its picture; it opens the Load page on it.
+  Keys and pad move the game's own cursor; the mouse goes through `Hot` and `xsg_mouse_ui_pick` as everywhere.
+  The version stands at the foot, right.
+
+The two logo films before it are 4:3. Namco's is white: while it plays (`xsg_hud_logo`, `HudTitle.logo = 1`) the
+renderer stretches a column of it 8 pixels in over the sides and the film's own outer columns (`HudLogo`,
+`BlitPicture`), so the white fills the window and follows the film's fades. The second's edges are clouds, which
+stretched would streak: there the sides stay black and the film's edges fade into them (`logo = 2`). The classic
+interface keeps both as they were.
 
 ### The minimap
 

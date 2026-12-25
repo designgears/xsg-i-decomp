@@ -31,6 +31,8 @@ bool HudOverPoll();
 void HudOverDraw(const HudFrame& f);
 /* The battle's results: they are drawn over the blurred picture (pcui's backdrop). */
 bool HudBackdrop();
+/* The first logo before the title plays (the modern UI's HudTitle.logo): the renderer runs its white on to the screen's sides. */
+bool HudLogo();
 /* The game's screen fade now: R G B, alpha << 24 (0x80 full).  It covers the HUD too. */
 uint32_t HudFade();
 
@@ -140,6 +142,7 @@ void MessageDraw();            // dialog.cpp: the battle's messages
 void BattleDraw();             // battle.cpp
 void ResultDraw();             // screens.cpp
 void TitleDraw();              // screens.cpp
+void TitleScreen(const HudTitle& m);   // title.cpp: the title itself, not the end of a lost game
 void PauseDraw();              // screens.cpp
 void RadarDraw();              // hud.cpp
 void PrintDraw();              // print.cpp

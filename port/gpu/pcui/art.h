@@ -36,7 +36,7 @@ void BookClosed();
 void ArtClosed();
 /* The folder for what the UI keeps between runs (redrawn portraits, achievement badges); empty: none. */
 std::string CacheDir();
-/* The upscaler's weights (sr.h SrInit) */
-std::string SrWeights();
+/* A file shipped with the game (port/assets), by its path there: "sr/animevideov3-x4.f16". */
+std::string AssetPath(const char* rel);
 
 }  // namespace pcui

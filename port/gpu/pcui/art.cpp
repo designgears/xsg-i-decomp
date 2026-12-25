@@ -73,8 +73,6 @@ std::string CacheDir() {
     return d;
 }
 
-namespace {
-
 std::string AssetPath(const char* rel) {   // as ui/prompts.cpp finds the prompt icons
     struct stat st;
 #ifdef XSG_ASSETS_DIR
@@ -88,6 +86,8 @@ std::string AssetPath(const char* rel) {   // as ui/prompts.cpp finds the prompt
 #endif
     return rel;
 }
+
+namespace {
 
 /* The page as the GS would hold it: the file's one upload (32-bit, 512 x 128 at word 0xF0000). */
 std::unique_ptr<ps2host::gs::Memory> LoadPage(const uint8_t* d, size_t size) {
@@ -279,7 +279,6 @@ void SavesPump() {
 
 }  // namespace
 
-std::string SrWeights() { return AssetPath("sr/animevideov3-x4.f16"); }
 
 Picture SavePicture(uint64_t key, const std::string& path, int offset, int w, int h, bool small) {
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || offset < 0) return {};

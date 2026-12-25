@@ -13,6 +13,7 @@
 #include "hud_shared.h"
 #include "pcmenu/pm_common.h"
 #include "xsg_mouse.h"
+#include "pcmenu/pm_save.h"
 #include "xsg_play.h"
 #include "xsg_rt.h"
 
@@ -1003,7 +1004,34 @@ void xsg_hud_radar(int alpha, float angle, int alert)
 
 void xsg_hud_title(int sel, int fade, int have_save)
 {
-    HudTitle t = {{0, 0}, sel, fade, have_save, 0};
+    extern const PmSaveEntry *xsg_pm_newest(const char **dir);
+    static HudTitle t;              /* static: 700 bytes, every frame */
+    const char *dir;
+    const PmSaveEntry *e = have_save ? xsg_pm_newest(&dir) : NULL;
+
+    memset(&t, 0, sizeof t);
+    t.sel = sel, t.fade = fade, t.have_save = have_save;
+    if (e) {
+        t.play_seconds = e->play_seconds;
+        t.year = e->year, t.month = e->month, t.day = e->day, t.hour = e->hour, t.minute = e->minute;
+        if (e->name[0])
+            snprintf(t.where, sizeof t.where, "%s", e->name);
+        else if (e->place[0] && e->area[0])
+            snprintf(t.where, sizeof t.where, "%.46s, %.46s", e->place, e->area);   /* each half of where[] */
+        else
+            snprintf(t.where, sizeof t.where, "%s", e->place[0] ? e->place : e->area);
+        if (e->thumb_format == PM_THUMB_RGB8 && snprintf(t.thumb, sizeof t.thumb, "%s/%s", dir, e->thumb_file) < (int)sizeof t.thumb) {
+            t.thumb_w = e->thumb_w, t.thumb_h = e->thumb_h, t.thumb_offset = e->thumb_offset;
+        }
+    }
+    PUT(title, t);
+}
+/* the logos before the title play (logo.c ipuplay): 1 the first, 2 the second */
+void xsg_hud_logo(int which)
+{
+    static HudTitle t;
+    memset(&t, 0, sizeof t);
+    t.logo = which;
     PUT(title, t);
 }
 void xsg_hud_over(int sel, int have_save, int again)

@@ -551,6 +551,10 @@ int xsg_pm_file(int mode)
     return load_done;
 }
 
+/* The newest save as the title found it: the title shows where and when it was made (hud.c xsg_hud_title) */
+static PmSaveEntry newest;
+static char newest_dir[PM_SAVE_DIR];
+
 /* The title: does its cursor start on Continue? */
 int xsg_pm_have_save(void)
 {
@@ -559,6 +563,11 @@ int xsg_pm_have_save(void)
     memset(&scratch.save, 0, sizeof scratch.save);
     pm_save_publish(&scratch.save);
     pm_save_context(PM_SAVE_CTX_NONE);
+    memset(&newest, 0, sizeof newest);
+    for (int i = 0; i < scratch.save.n; i++)
+        if (scratch.save.entries[i].id == scratch.save.newest_id)
+            newest = scratch.save.entries[i];
+    memcpy(newest_dir, scratch.save.dir, sizeof newest_dir);
     return scratch.save.newest_id != 0;
 }
 
@@ -567,6 +576,12 @@ int xsg_pm_have_save(void)
 int xsg_pm_save_listed(void)
 {
     return scratch.save.n != 0;
+}
+
+const PmSaveEntry *xsg_pm_newest(const char **dir)
+{
+    *dir = newest_dir;
+    return newest.id ? &newest : NULL;
 }
 
 /* The top of Title(): a load asked for during the game comes back through here.  take: put it in place. */

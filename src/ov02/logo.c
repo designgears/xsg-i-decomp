@@ -394,6 +394,15 @@ static int ipuplay(char *path)
         {
             break;
         }
+#ifdef PORT_HOST
+        {   /* the modern UI runs the logo's ground on to a wide screen's sides (hud.c xsg_hud_logo) */
+            extern int xsg_pm_on(void);
+            extern void xsg_hud_logo(int which);
+            extern char D_00A115A8[];
+            if (xsg_pm_on())
+                xsg_hud_logo(path == D_00A115A8 ? 1 : 2);
+        }
+#endif
 
         /* The display-buffer value occupies bits 5 and above of the low command word. */
         TestEnv_1_00A0F690.command = 0x2000000640000000ULL |

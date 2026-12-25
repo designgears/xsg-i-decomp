@@ -3,7 +3,6 @@
 
 #include "../pcui/app.h"
 #include "../pcui/icons.h"
-#include "art.h"
 #include "gpu_ipc.h"
 #include "pm.h"
 #include "prompts.h"
@@ -50,24 +49,7 @@ void TitleDraw() {
         ui.a = keep;
         return;
     }
-    // the disc's picture, enlarged once (art.cpp ArtImageSet); beside it, on a wide window, its own edges go on
-    if (const ImTextureID pic = ArtImage(1)) {
-        const ImVec2 a = InPicture(0, 0), b = InPicture(512 * 16, 448 * 16);
-        if (a.x > 0.5f) {
-            Image(pic, {0, a.y, a.x + 1, b.y - a.y}, {0.002f, 0}, {0.002f, 1});
-            Image(pic, {b.x - 1, a.y, ui.W - b.x + 1, b.y - a.y}, {0.998f, 0}, {0.998f, 1});
-        }
-        Image(pic, {a.x, a.y, b.x - a.x, b.y - a.y});
-    }
-    const float black = std::clamp(float(m.fade) / 128, 0.0f, 1.0f);
-    const TitleRow rows[HUD_TITLE_ROWS] = {
-        {"New game", ic::kPlay, true},
-        m.have_save ? TitleRow{"Continue", ic::kFolderOpen, true} : TitleRow{"Import save", ic::kDownloadSimple, true},
-        {"Theater", ic::kMonitor, true},
-        {"Settings", ic::kGearSix, true},
-        {"Quit", ic::kSignOut, true}};
-    Rows(rows, HUD_TITLE_ROWS, m.sel, 612);
-    if (black > 0) Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, int(255 * black)));
+    TitleScreen(m);   // title.cpp
 }
 
 /* ------------------------------------------------------------- pause */

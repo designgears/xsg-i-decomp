@@ -233,6 +233,14 @@ typedef struct {
     int32_t have_save;
     int32_t over;                   /* not the title but the end of a lost game (HUD_OVER_*): 1 from HUD_OVER_LOAD on,
                                        2 all of it, a fight that can be had again */
+    int32_t logo;                   /* not the title: the logos before it play (1 namco's, 2 the one after it): the
+                                       renderer runs namco's white on to the screen's sides (HudLogo), TitleScreen
+                                       softens the second's edges */
+    /* the title: the newest save, which Continue opens on (have_save) */
+    int32_t play_seconds, year, month, day, hour, minute;
+    int32_t thumb_w, thumb_h, thumb_offset;    /* thumb_w 0: no picture; else RGB bytes at thumb_offset of `thumb` */
+    char where[96];                 /* its name, or "place, area" */
+    char thumb[600];                /* the picture's file, UTF-8 */
 } HudTitle;
 typedef struct {
     HudHead h;

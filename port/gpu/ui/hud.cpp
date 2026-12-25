@@ -175,6 +175,7 @@ bool HudLooking() {
     return at && int32_t(now - at) <= 6;
 }
 bool HudBackdrop() { return hud.result != nullptr || MapUp(); }
+bool HudLogo() { return hud.title && hud.title->logo == 1; }   // (the second's edges are clouds: TitleScreen)
 uint32_t HudFade() {
     if (!g_shm) return 0;
     const uint32_t at = __atomic_load_n(&g_shm->fade_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
