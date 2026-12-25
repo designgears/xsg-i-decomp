@@ -151,12 +151,18 @@ XSG_GPU_INPUT_TEST=FRAME:KIND:NAME[:VALUE]:HOLD,...
                moves DX/DY pixels evenly over HOLD vblanks, then the button comes up
        rdrag   the same with the right button
        wheel   NAME = X/Y, VALUE = notches (up is positive), HOLD 0
+       pad     NAME = on: a gamepad of SDL's own is attached ("xsg test pad", no device and no
+               rights needed, unseen by the rest of the machine); from then on button and axis
+               go through it, so SDL's gamepad layer, the connect and the rumble are the real ones
+               ("test pad rumble: heavy H light L" in the log), and the machine's own pads are not opened
   pressed at game vblank FRAME, released HOLD vblanks later
 ```
 
 The test link (`pcui` `u input=SPEC`, the agent's `g.ui('input=...')`) takes the same list while the
 game runs; its FRAMEs count from the next vblank. Photo mode was driven with it (`.work/tools/camera4/shot.py`,
 actions `input=...`): the right drag, the wheel, both sticks and the triggers (2026-12-25, headless).
+Through `pad`: the centring button and rumble per motor (`.work/tools/feel/vpad.py`), press to skip
+(`.work/tools/feel/skip.py`).
 
 The hook also works headless: with `XSG_GPU_HEADLESS=1` and `XSG_GPU_INPUT_TEST` set,
 xsg-gpu starts only SDL's event subsystem (no window, no real devices) to carry the

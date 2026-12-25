@@ -248,8 +248,11 @@ void MakeMaps() {
     }
 }
 
+SDL_Joystick* g_vpad;           // the test link's gamepad of SDL's own (ParseTest "pad")
+
 void Open(SDL_JoystickID id) {
     if (g_pads.count(id) && g_pads[id].gp) return;
+    if (g_vpad && !SDL_IsJoystickVirtual(id)) return;   // a test run never takes the machine's own pads
     SDL_Gamepad* gp = SDL_OpenGamepad(id);
     if (!gp) { Log("cannot open gamepad %u: %s", unsigned(id), SDL_GetError()); return; }
     g_pads[id] = PadState{};
@@ -284,7 +287,8 @@ void Rumble() {
    pixels: the pointer goes there), click (the same, and the left button is held
    for HOLD vblanks there), drag / rdrag (from NAME = X/Y with the left / right
    button held, VALUE = DX/DY pixels moved evenly over HOLD vblanks), wheel
-   (at NAME = X/Y, VALUE notches, HOLD 0). */
+   (at NAME = X/Y, VALUE notches, HOLD 0), pad (NAME on, HOLD 0: from then on button and axis entries go to a
+   gamepad of SDL's own, a virtual one, which comes in as a real pad does and logs the rumble it is given). */
 struct TestEv { uint32_t frame, hold; int kind; int code; int value; float x, y, dx, dy; };
 std::vector<TestEv> g_test;
 constexpr SDL_JoystickID kTestPad = 0x7e570000;
@@ -330,6 +334,8 @@ void ParseTest(const char* s, uint32_t base = 0) {
             } else if ((kind == "DRAG" || kind == "RDRAG") && f.size() >= 5) {
                 t.kind = 5, t.code = kind == "DRAG" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2 && std::sscanf(f[3].c_str(), "%f/%f", &t.dx, &t.dy) == 2 && t.hold > 0;
+            } else if (kind == "PAD") {
+                t.kind = 7;
             } else if (kind == "WHEEL" && f.size() >= 5) {
                 t.kind = 6, t.value = std::atoi(f[3].c_str());
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
@@ -344,9 +350,42 @@ void ParseTest(const char* s, uint32_t base = 0) {
     }
 }
 
+/* The virtual gamepad: SDL makes it a gamepad of the buttons and axes in SDL_GamepadButton's and SDL_GamepadAxis's order, so that
+   an entry's code is its index.  The machine's own pads stay unseen: the hints keep SDL to this one. */
+bool VirtualPad() {
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT, "0x7e57/0x0001");
+    if (!SDL_WasInit(SDL_INIT_GAMEPAD) && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) { Log("test pad: SDL_InitSubSystem: %s", SDL_GetError()); return false; }
+    SDL_VirtualJoystickDesc d;
+    SDL_INIT_INTERFACE(&d);
+    d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    d.vendor_id = 0x7e57, d.product_id = 0x0001;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1, d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.button_mask = (1u << d.nbuttons) - 1, d.axis_mask = (1u << d.naxes) - 1;
+    d.name = "xsg test pad";
+    d.Rumble = [](void*, Uint16 low, Uint16 high) {
+        Log("test pad rumble: heavy %u light %u", unsigned(low), unsigned(high));
+        return true;
+    };
+    const SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+    if (id) g_vpad = SDL_OpenJoystick(id);
+    if (!g_vpad) { Log("test pad: %s", SDL_GetError()); return false; }
+    Log("test pad %u attached", unsigned(id));
+    return true;
+}
+
 void Push(const TestEv& t, bool down) {
     SDL_Event e;
     SDL_zero(e);
+    if (t.kind == 7) {
+        if (down && !g_vpad) VirtualPad();
+        return;
+    }
+    if (g_vpad && (t.kind == 1 || t.kind == 2)) {   // through SDL's gamepad, as a real one's
+        if (t.kind == 1) SDL_SetJoystickVirtualButton(g_vpad, t.code, down);
+        else SDL_SetJoystickVirtualAxis(g_vpad, t.code, Sint16(down ? t.value : 0));
+        return;
+    }
     if (t.kind == 6) {
         if (!down) return;
         e.type = SDL_EVENT_MOUSE_WHEEL;
