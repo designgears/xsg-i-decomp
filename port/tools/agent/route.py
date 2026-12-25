@@ -49,7 +49,9 @@ def state():
 
 
 def auto(frames=20000):
-    return autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)   # (no pictures: each costs a moment)
+    st = autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)   # (no pictures: each costs a moment)
+    expect(not st.get("fight_lost"), "no fight lost (the defeat screen is up)")
+    return st
 
 
 def expect(cond, what):
@@ -607,7 +609,8 @@ def catnap():
 def mission3_start():
     # "engage the battle with first enemy you see. Do whatever and Shion auto-moves to D5"
     nav.fight_nearest(c)
-    autoplay.run(c, max_frames=30000, idle_stop=200, quiet=True)
+    st = autoplay.run(c, max_frames=30000, idle_stop=200, quiet=True)
+    expect(not st.get("fight_lost"), "no fight lost (the defeat screen is up)")
     for _ in range(6):
         st = autoplay.run(c, max_frames=3000, idle_stop=200, quiet=True)
         if st["player"][0] != 100.0:
@@ -980,15 +983,58 @@ def to_the_cells():
 
 
 def first_cell():
-    # cf0840's kick 1 (the line at x 1.25, z -6..-4, on the walkway at y 5): ev2040 (flag 105).  Helped: Ziggy is put
-    # on the walkway beside it (the way down is a ladder the pad play does not climb), then walks across
-    from winctl import place
-    place(c.g, -0.5, 5.0, -5.0, math.pi / 2)
-    c.g.step(0, n=10)
+    # cf0840's kick 1 (the line at x 1.25, z -6..-4, on the walkway at y 5): ev2040 (flag 105).  The way down to the
+    # walkway is the room's ladder 0, whose foot an A.G.W.S. guards (kick 8, the line before it: "I wonder if I could
+    # distract him?"); the crane's switch (kick 0, at x -15.5 on the upper floor: "Press it?" Yes) turns the crane
+    # and draws it off.  The way to the switch crosses kick 8: Ziggy's words, then on
+    for _ in range(4):
+        st, there = nav.go_to(c, -15.0, -5.0, y=9.0, tol=0.3, stop=lambda s: s.get("mode") != 2 or bool(autoplay.windows(c)))
+        if there:
+            break
+        auto(3000)
+    expect(there, "at the crane's switch")
+    nav.face(c, -16.0, -5.0)
+    c(op="press", buttons="CIRCLE", hold=2, gap=30)
+    auto(6000)
+    say("  after the crane", state())
+    st = nav.ladder(c, 0, down=True)
+    expect(st and abs(st["player"][1] - 5.0) < 0.5, "down the ladder to the walkway")
     nav.go_to(c, 2.5, -5.0, y=5.0, tol=0.4, stop=lambda s: s.get("mode") != 2)
     auto(4000)
     say("  at", state(), "point", point(), {f: flags.get(c, f) for f in (105, 106, 107)})
     expect(flags.get(c, 105), "ev2040 (flag 105)")
+
+
+def master_key():
+    # "The soldiers always seem to come from the Monitoring Room up ahead. The Master Key is probably in there" (ST0840):
+    # cf0840's trigger 2 leads to it (cf0850), the key is its one box (unit 42, at (12.8, 0, -4.8)); then back by its
+    # trigger 1.  The crate the crane held in cf0840 is not it
+    goto_trigger(2, "cf0850")
+    box = lambda: [u for u in nav.units(c) if u["i"] == 42]
+    for _ in range(4):
+        if not box():
+            break
+        u = box()[0]
+        nav.interact(c, u["x"], u["z"], y=u["y"], stop=lambda s: s.get("mode") != 2)
+        auto(4000)
+    expect(not box(), "the Monitoring Room's box opened (the master key)")
+    goto_trigger(1, "cf0840")
+
+
+def momo_cell():
+    # MOMO's cell, the third (kick 5, its door at x 11.8 to 13.4, z -6, on the walkway at y 5): with the master key
+    # (ST0840 momo = checkItem(10, 2)) and flag 106 the door opens, ev2042: MOMO joins (flag 107)
+    for _ in range(4):
+        st, there = nav.go_to(c, 12.6, -5.3, y=5.0, tol=0.3, stop=lambda s: s.get("mode") != 2)
+        if there:
+            break
+        st = auto(40000)
+    expect(nav.use_at(c, 12.6, -5.3, y=5.0, dirs=((0, -1),)), "the cell door answers")
+    auto(6000)
+    say("  door used", state())
+    nav.go_to(c, 12.6, -7.5, y=5.0, tol=0.3, stop=lambda s: s.get("mode") != 2)
+    auto(20000)
+    expect(flags.get(c, 107), "ev2042, MOMO joins (flag 107)")
 
 
 def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
@@ -1056,20 +1102,22 @@ LEGS = [
     ("hide", [hide_from_gnosis], {}),
     ("command_center", [past_the_bozo, command_center], {}),   # one run: loaded, the room puts the bozo back at its post
     ("lure", [lure_the_gnosis], {"flags": {3009: 1, 40: 1}}),
-    # helped from here on: Shion alone cannot end a fight with the Gnosis, and the sneaking past them below was written
-    # on the old machine and gets her caught here; with cheat.no_encounters a touch starts no fight
-    ("crane", [d4_crane], {"flags": {3004: 1}, "cheats": ["no_encounters"]}),
-    ("vaporizer", [vaporizer], {"scene": "cf0381", "cheats": ["no_encounters"]}),
-    ("fences", [fences], {"cheats": ["no_encounters"]}),
+    # a Gnosis that catches Shion is a fight she cannot win (a defeat, as on the PS2): autoplay stops at it and the leg fails
+    ("crane", [d4_crane], {"flags": {3004: 1}}),
+    ("vaporizer", [vaporizer], {"scene": "cf0381"}),
+    ("fences", [fences], {}),
+    # helped: the chasers' touch starts no fight, so tag_helped walks straight up the ramp
     ("soldier", [to_the_soldier, tag_helped], {"cheats": ["no_encounters"]}),
-    ("d4_exit", [d4_exit], {"flags": {41: 1}, "cheats": ["no_encounters"]}),
-    ("virgil", [virgil], {"scene": "cf0324", "flags": {36: 1, 3018: 1, 49: 1}, "goal": "Find a way off", "cheats": ["no_encounters", "one_hit"]}),
-    ("way_off", [way_off], {"flags": {50: 1}, "cheats": ["no_encounters", "one_hit"]}),
+    ("d4_exit", [d4_exit], {"flags": {41: 1}}),
+    ("virgil", [virgil], {"scene": "cf0324", "flags": {36: 1, 3018: 1, 49: 1}, "goal": "Find a way off", "cheats": ["one_hit"]}),
+    ("way_off", [way_off], {"flags": {50: 1}, "cheats": ["one_hit"]}),
     ("elsa", [elsa_start], {"flags": {100: 1}}),
     ("pleroma", [pleroma_start], {"scene": "cf0810", "goal": "Into the facility"}),
     ("facility", [into_facility], {"flags": {104: 1}, "cheats": ["no_encounters"]}),
     ("cells", [to_the_cells], {"scene": "cf0840", "goal": "The 100-Series Realian", "cheats": ["no_encounters"]}),
     ("first_cell", [first_cell], {"flags": {105: 1}, "cheats": ["no_encounters"]}),
+    # helped: Ziggy alone comes in at about a third of his HP and the script does not heal; he loses to the soldiers
+    ("momo", [master_key, momo_cell], {"flags": {107: 1}, "cheats": ["no_encounters"]}),
 ]
 
 

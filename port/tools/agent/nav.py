@@ -229,6 +229,76 @@ def climb(ctl, top, bottom, down=True):
     return st
 
 
+LADDER_TABLE = 0x29FA0   # GameLoopState: direction s8[16], bottom exit u8[16], height f32[16] (ladders.py)
+LADDER_STATE = 0x3830    # enepc[player]: 0 on foot, 1..3 taking hold, 4..6 on the ladder, 7 stepping off, 8 left it for a scene
+LADDER_UP = {0: (128, 0), 1: (255, 128), 3: (0, 128)}     # the stick on it, by its direction (get_ladder.c On_Ladder)
+LADDER_DOWN = {0: (128, 255), 1: (0, 128), 3: (255, 128)}
+
+
+def ladder_state(ctl):
+    me = _u32(ctl, ctl(op="sym", name="GameLoopState")["addr"] + 4)
+    i = _peek(ctl, me, 0x80, 1)[0]
+    return struct.unpack("<h", _peek(ctl, ctl(op="sym", name="enepc")["addr"], i * ENEPC_SIZE + LADDER_STATE, 2))[0]
+
+
+def ladder(ctl, n, down=True):
+    """Climb the room's ladder n down or up, as a player does: the game takes hold of it by itself when she steps on its
+    strip (attribute 0x100000 + n << 16; get_ladder.c Ready_Ladder), at the foot, or on a strip beside its top
+    (0x200000 + the way to it); then the stick, held until she has stepped off at the other end.  Returns the last
+    state, or None if she did not take hold."""
+    mesh = floor_mesh(ctl)
+    strip = [t for t in mesh if t[3] & 0xFFFFFFFF == 0x100000 + (n << 16)]
+    if not strip:
+        return None
+    pts = [v for t in strip for v in t[:3]]
+    lo = [min(v[k] for v in pts) for k in range(3)]
+    hi = [max(v[k] for v in pts) for k in range(3)]
+    mid = [(a + b) / 2 for a, b in zip(lo, hi)]
+    way = struct.unpack("<b", _peek(ctl, ctl(op="sym", name="GameLoopState")["addr"], LADDER_TABLE + n, 1))[0]
+    height = struct.unpack("<f", _peek(ctl, ctl(op="sym", name="GameLoopState")["addr"], LADDER_TABLE + 32 + 4 * n, 4))[0]
+    if way not in LADDER_UP:
+        return None
+    if down:   # the strips beside the top, within reach of the ladder: the nearest one
+        tops = []
+        for t in mesh:
+            a = t[3] & 0xFFFFFFFF
+            c = [sum(v[k] for v in t[:3]) / 3 for k in range(3)]
+            if 0x200000 <= a <= 0x230000 and not a & 0xFFFF and abs(c[1] - (lo[1] + height)) < 1.0 \
+                    and max(lo[0] - c[0], c[0] - hi[0], lo[2] - c[2], c[2] - hi[2]) < 1.3:
+                tops.append(c)
+        if not tops:
+            return None
+        p = ctl(op="state")["player"]
+        to = min(tops, key=lambda c: math.hypot(c[0] - p[0], c[2] - p[2]))
+    else:
+        to = [mid[0], lo[1], mid[2]]
+    go_to(ctl, to[0], to[2], y=to[1], tol=0.2, stop=lambda s: ladder_state(ctl) != 0)
+    for _ in range(30):   # the last step onto it
+        if ladder_state(ctl):
+            break
+        walk_to(ctl, to[0], to[2], tol=0.05, max_steps=1)
+    if not ladder_state(ctl):
+        return None
+    stick = (LADDER_DOWN if down else LADDER_UP)[way]
+    for _ in range(150):
+        st = ctl(op="step", lx=stick[0], ly=stick[1], n=6)
+        if st.get("mode") != 2 or ladder_state(ctl) in (0, 8):
+            break
+    for _ in range(20):   # stepping off
+        if ladder_state(ctl) in (0, 8):
+            break
+        st = ctl(op="step", n=6)
+    st = ctl(op="state")
+    if down and st.get("mode") == 2 and not ladder_state(ctl):
+        # on, the stick still held, a step away from its foot: a walk over the strip (walk_to's first probe too) would
+        # take hold of the ladder again
+        for _ in range(3):
+            st = ctl(op="step", lx=stick[0], ly=stick[1], n=6)
+        if ladder_state(ctl):
+            return None
+    return st
+
+
 AGENT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), ".work", "agent")   # this checkout's
 WEDGE_LOG = os.path.join(AGENT, "wedges.log")
 
@@ -245,6 +315,8 @@ def unwedge(ctl):
     p = st["player"]
     mesh = floor_mesh(ctl)
     near = [t for t in mesh if not t[3] & 7 and min(math.hypot(v[0] - p[0], v[2] - p[2]) for v in t[:3]) < 1.5]
+    if not near:   # no floor round her to move her onto: not wedged in it (an enemy that starts no fight stands in the way)
+        return False
     area = lambda t: abs((t[1][0] - t[0][0]) * (t[2][2] - t[0][2]) - (t[2][0] - t[0][0]) * (t[1][2] - t[0][2]))
     t = max(near, key=area)
     cx = sum(v[0] for v in t[:3]) / 3
