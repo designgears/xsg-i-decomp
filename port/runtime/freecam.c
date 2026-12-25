@@ -51,6 +51,7 @@ enum { CAM_LENS = 0x94, CAM_ROTATION = 0xA0, CAM_POSITION = 0xD0, CAM_FOCUS = 0x
 enum { GROUND_COUNT = 0x00, GROUND_VERTICES = 0x04, GROUND_TRIANGLES = 0x0C, TRI = 0x18, TRI_CORNER = 0x08, TRI_NEIGHBOUR = 0x10 };
 
 static const float kPi = 3.1415927f, kDown = -1.05f, kUp = 0.55f;      /* how far it tilts: from above, from below */
+static const float kLevel = -0.24f;         /* ... and how it starts */
 static const float kBeyond = 0.30f;         /* over the edge of the ground */
 static const float kBall = 0.22f;           /* its own size */
 static const float kGone = 0.30f, kWhole = 0.62f;       /* this near to her the leader is gone, this far all there */
@@ -535,15 +536,31 @@ static float seen(const float *feet, float head, float want, float pitch)
     at(middle, cam.yaw, pitch, place(feet, head, cam.yaw, pitch, want, middle, &what, &open_), from);
     return nothing(from, cam.yaw, pitch, 0, hint);
 }
-/* Nor up to where a room has no ceiling.  was: how it was tilted before the player did */
+/* Nor up to where a room has no ceiling: where more of the picture would be empty than when it looks as it starts.  was:
+   how it was tilted before the player did.  When she walks on under the open part with it tilted up, or it is turned
+   there, it comes down by itself */
 static void tilt(const float *feet, float head, float want, float was)
 {
+    float now, limit;
+
     cam.highest = kUp;
-    if (cam.pitch > was && !xsg_walls_open()) {
-        const float now = seen(feet, head, want, cam.pitch);
-        if (now > 0.10f && now > seen(feet, head, want, was) + 0.004f)
-            cam.pitch = cam.highest = was;
+    if (xsg_walls_open() || cam.pitch <= kLevel)
+        return;
+    now = seen(feet, head, want, cam.pitch);
+    if (now <= 0.10f)
+        return;
+    limit = seen(feet, head, want, kLevel) + 0.03f;
+    if (limit < 0.10f)
+        limit = 0.10f;
+    if (now <= limit)
+        return;
+    if (cam.pitch > was && (was <= kLevel || seen(feet, head, want, was) <= limit))
+        cam.pitch = was > kLevel ? was : kLevel;
+    else {      /* down from where it was, also while the player tilts it up */
+        const float from = cam.pitch > was ? was : cam.pitch;
+        cam.pitch = from - 0.03f > kLevel ? from - 0.03f : kLevel;
     }
+    cam.highest = cam.pitch;
 }
 
 /* The tests: from up to 64 places all over the ground, in 16 directions, how much of the picture has nothing in it.
@@ -718,7 +735,7 @@ void xsg_freecam(int fresh)
     fresh |= !cam.on;
     if (fresh) {
         cam.on = 1;
-        cam.pitch = -0.24f;
+        cam.pitch = kLevel;
         cam.still = 0, cam.enters = 6;
         cam.lens = settings()->lens;
         taken(sh);

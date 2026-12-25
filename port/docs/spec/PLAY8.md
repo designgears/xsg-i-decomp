@@ -8,7 +8,8 @@ out-fast2, `.work/p8/x11_before_stuck.png`).  The game's own script leaves `/[wa
 Yes, the door opens, he walks through to cf1119, with pages that turn by themselves; No (on the private build with the same file) leaves it shut and him free.
 
 **Small things, not changed**
-- Looking up as far as it goes there is black instead of a ceiling: cf0820 (31 %), cf1751 (27 %), cf3070 (28 %), perhaps cf2210 (31 %, may be night sky).  For freecam_rooms.h.
+- Looking up as far as it goes there is black instead of a ceiling: cf0820 (31 %), cf1751 (27 %), cf3070 (28 %), perhaps cf2210 (31 %, may be night sky).  Done 2026-12-25: those rooms have
+  no ceiling, hidden or not (cf2210: night sky); the camera no longer tilts up further than where more is empty than looking straight on.  Walking with it held up: cf3070 14 % at worst, cf1751 10 %.
 - The menu waits for an autosave that is being written (`pm_save.c` job_end, by design): 119 saves, median 24 ms, once 1.06 s on a busy PC.
 - After a trap in the field the PS2's lettering "FIELD / SLOW, BATTLE / CRITICAL" stands over the new battle display (`.work/p8/trap.png`).
 
