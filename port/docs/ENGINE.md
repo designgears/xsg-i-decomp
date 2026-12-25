@@ -171,7 +171,11 @@ a cursor on, and the list is drawn in that order), so those in both steps come i
 (triangles that share two corners) is paired, in that order, with one of as many corners and up to twice or half its size that lies where the
 effect's common drift (the median of a first pairing) takes it, within its own size; the rest appear or go at the step, and none is pulled across
 the screen. Medica at 144 on the same build: the part of the picture that moves only with a new step went from 7.9 to 5.0 % (87 % of the sprites'
-corners paired; 2026-12-25, `.work/shots/scene/scene6/medica_30_before_after.png`). While the game is held behind a menu (its pad is not read: every step looks like a new start) the newest step is shown alone; the menu
+corners paired; 2026-12-25, `.work/shots/scene/scene6/medica_30_before_after.png`). Also at 144, at the game's own pace (2026-12-26,
+`.work/shots/scene/scene7/{lift,agws,ring}.txt`): cf0120's lift doors and the man beside them change as much between the steps as on one, the
+A.G.W.S. fight cf9015 has nothing that moves only with a step, and cf2790's ring turned by its script 0.59 % of its place on a step against 0.62
+between (the rest of that run's 30-a-second part is its two cuts, around one black step). That lift's ride is the game's own camera from the doors on,
+so the third-person camera does not ride it. While the game is held behind a menu (its pad is not read: every step looks like a new start) the newest step is shown alone; the menu
 itself is laid out once for each picture shown while something in it moves (an animation, the pointer; until it was the same for 100 ms), 1.5 ms
 before that picture takes it, up to 240 a second (`LayoutNext`, `xsg_gpu.cpp`), and at most 125 times a second when nothing moves (`kUiPeriod`).
 On the Raphael with the menu open at 144 that is 156 layouts a second against 180 before (the game's vsyncs lay it out as well), and the renderer
@@ -180,7 +184,9 @@ menu's clock goes by the game's vsyncs, so its motion changes 60 times a second 
 
 A test can see such a moment: the test link's shot `s PATH|t` (`wingame.py` `shot(path, at=(0, 0.25, ...))`) draws the picture, the HUD and the
 minimap at t between the game's last two steps (past 1: on to what is next), as a screen faster than the game shows them then; without `|t` a shot
-is the newest step's, as headless runs always lay the HUD out.
+is the newest step's, as headless runs always lay the HUD out. A line `hold=KEY=VALUE` among the shot's lines sets a setting for the rest of the run
+before the shots after it, so that one moment is drawn with a setting and without (`hold=renderer.soft_particles=0`, `A|1`, `hold=...=1`, `B|1`):
+fights do not play the same twice.
 
 ## Light
 

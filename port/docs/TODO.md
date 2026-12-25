@@ -379,9 +379,11 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   a second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
 - Between the steps at 144 (`ENGINE.md`, Time; RTX 5090, the Ultra look, 2026-12-26, `.work/tools/scene/scene6/`): an effect's sprites now go
   sprite by sprite, but those new in a step or gone from it still come and go at the steps (Medica: 5.0 % of the picture moves only with a new
-  step). Other effects than the two Ethers of the first fight, the menu's motion and soft effects in a real window, and soft effects on Windows
-  not seen. The late pictures of the walk (12 of 824 past 30 ms, alone) are its two room loads through a door, not the camera's turns. Not seen:
-  lift doors, the A.G.W.S., a window's tearing (headless).
+  step). The menu's motion and soft effects in a real window, and soft effects on Windows, not seen (six late fights' effects soft and not, headless,
+  2026-12-26). The late pictures of the walk (12 of 824 past 30 ms, alone) came one at a time, and looked at again not with its two room loads
+  (those had no gap over 25 ms; a 53.9 ms one had the main thread 38 ms in one GIF message, with six other games on the machine): left as they
+  are. Lift doors, an A.G.W.S. fight and cf2790's ring move between the steps (ENGINE.md, Time). Not seen: an A.G.W.S. walking in the field, the
+  third-person camera riding a lift (cf0120's ride has the game's camera), a window's tearing (headless).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad

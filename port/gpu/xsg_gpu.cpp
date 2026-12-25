@@ -1833,6 +1833,11 @@ struct Renderer {
         }
         bool moved = false;
         for (const std::string& line : ui_shots) {
+            // hold=KEY=VALUE: a setting for the rest of the run (cfg.h Hold), for the shots after it: one moment drawn with a setting and without
+            if (const size_t eq = line.find('=', 5); !line.compare(0, 5, "hold=") && eq != std::string::npos) {
+                xsgcfg::Hold(line.substr(5, eq - 5).c_str(), line.substr(eq + 1));
+                continue;
+            }
             // PATH|t: the picture and the UI at t between the game's last two steps, as a screen faster than the game shows them then
             const size_t bar = line.rfind('|');
             const std::string p = line.substr(0, bar), part = p + ".part";
