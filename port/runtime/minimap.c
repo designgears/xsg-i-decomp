@@ -36,6 +36,10 @@ enum { UNIT = 0x300, UNIT_UPDATE = 0x04, UNIT_POSITION = 0x10, UNIT_MODEL = 0x80
        UNIT_EXTENT = 0xB0, UNIT_REST = 0xC0, UNIT_SYMBOL_KIND = 0x1A0, DOOR_LINKED = 0x1A5, DOOR_TYPE = 0x1A7 };
 enum { UNIT_SYMBOL = 0x10000, UNIT_CAN_OPEN = 0x08000000, UNIT_SAVE = 0x20000000, UNIT_SHOP = 0x40000000, UNIT_DOOR = 0x80000000u };
 enum { SYMBOL_EVS = 8, SYMBOL_RETURN = 9 };
+/* the people (game_radar.c RadarActor, chr.h Actor): in use, hidden (Chr.setVisible(0)), left off the radar, the talk handler's name */
+enum { ACTOR = 0xA70, ACTORS = 64, ACT_POSITION = 0x10, ACT_IN_USE = 0x86, ACT_PARENT = 0x8FC, ACT_TALK = 0x9F4 };
+enum { ACT_HIDDEN = 8, ACT_OFF_RADAR = 0x80 };
+extern unsigned char actor[];
 /* the ground (Undulate.c UnduColiHead, UnduDataHeader, UnduTriangle) */
 enum { HEAD_DIRECT = 4, GROUND_COUNT = 0, GROUND_VERTICES = 4, GROUND_TRIANGLES = 12, GROUND_ATTRS = 16, GROUND = 20, TRI = 0x18,
        TRI_CORNER = 8 };
@@ -209,6 +213,47 @@ static void marks(void)
     }
 }
 
+/* somebody the radar shows (game_radar.c CheckActorExist, RadarPublish) */
+static int person(const unsigned char *a, const unsigned char *player)
+{
+    return a != player && (short)u16at(a, ACT_IN_USE) > 0 && !ptrat(a, ACT_PARENT) && !(u32at(a, 0) & (ACT_HIDDEN | ACT_OFF_RADAR));
+}
+
+/* The shops people keep: a mark on the person, where they are and only while the script has them in the room.  A counter's own
+   talk point is hidden: its mark goes on the person nearest it (cf2051's stands behind it), else on the counter. */
+static void keepers(const unsigned char *player)
+{
+    int i, j, k;
+    if (!xsg_areamap_keeper(0))
+        return;
+    for (i = 0; i < ACTORS && now.n < MAP_MARKS; i++) {
+        const unsigned char *a = actor + i * ACTOR, *at = a;
+        const char *talk = (const char *)ptrat(a, ACT_TALK);
+        float best = 1.5f, x, z;
+        if ((short)u16at(a, ACT_IN_USE) <= 0 || ptrat(a, ACT_PARENT) || !talk || !xsg_areamap_keeper(talk))
+            continue;
+        if (u32at(a, 0) & ACT_HIDDEN) {
+            for (j = 0; j < ACTORS; j++) {
+                const unsigned char *b = actor + j * ACTOR;
+                const float d = hypotf(f32at(b, ACT_POSITION) - f32at(a, ACT_POSITION), f32at(b, ACT_POSITION + 8) - f32at(a, ACT_POSITION + 8));
+                if (d < best && person(b, player))
+                    best = d, at = b;
+            }
+        } else if (!person(a, player)) {
+            continue;
+        }
+        x = f32at(at, ACT_POSITION), z = f32at(at, ACT_POSITION + 8);
+        for (k = 0; k < now.n && !(now.mark[k].state == MAP_MARK_PERSON && now.mark[k].x == x && now.mark[k].z == z); k++)
+            ;
+        if (k < now.n)
+            continue;                   /* cf2050's keeper and the counter in front: one mark */
+        now.mark[now.n].kind = MAP_MARK_SHOP;
+        now.mark[now.n].x = x, now.mark[now.n].y = f32at(at, ACT_POSITION + 4), now.mark[now.n].z = z;
+        now.mark[now.n].turn = now.mark[now.n].size = 0;
+        now.mark[now.n++].state = MAP_MARK_PERSON;
+    }
+}
+
 /* game_radar.c GameRadarDraw: once a field frame */
 void xsg_minimap_frame(void)
 {
@@ -236,6 +281,7 @@ void xsg_minimap_frame(void)
     /* the stick's directions go by it: the third-person camera's, else the room's (look_at_player.c) */
     now.yaw = xsg_freecam_yaw(&yaw) ? yaw : f32at((const unsigned char *)CfCameraDefine, 0x34);
     marks();
+    keepers(player);
     put(&sh->now.h, &now.h, (unsigned)(offsetof(MapNow, mark) + (unsigned)now.n * sizeof now.mark[0]));
 }
 

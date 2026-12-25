@@ -336,6 +336,14 @@ static const struct { short scene, flag; signed char trigger, width, value, eq; 
 /* save points (1), shops (2) and EVS machines (3), in the room's own eighths of a unit */
 static const struct { short room; signed char kind; short x, z; } area_marks[] = {
     {3, 1, -100, -24}, {7, 1, -8, 4}, {15, 2, 0, 0}, {17, 1, 64, -198}, {17, 2, 84, -198}, {18, 1, 64, -198},
-    {18, 2, 84, -198}, {41, 1, 72, -24}, {48, 1, -28, -124}, {61, 2, 282, -13}, {89, 1, 60, -33}, {157, 3, 64, 696},
-    {171, 1, 116, -192}, {172, 1, 116, -192}, {172, 3, 116, -192}, {176, 3, -32, -64},
+    {18, 2, 84, -198}, {33, 2, 0, -116}, {41, 1, 72, -24}, {48, 1, -28, -124}, {61, 2, 282, -13}, {89, 1, 60, -33},
+    {91, 2, 0, -32}, {97, 2, -154, 6}, {97, 2, 194, 20}, {100, 2, -28, -10}, {113, 2, -44, -64}, {157, 3, 64, 696},
+    {171, 1, 116, -192}, {172, 1, 116, -192}, {172, 3, 116, -192}, {173, 2, 60, 98}, {174, 2, 60, 98}, {176, 3, -32, -64},
+    {177, 2, 76, -140},
+};
+
+/* the talk handlers (Chr.talkto) of the people a scene's shop is bought from: the minimap marks them where they are */
+static const struct { short scene; const char *talk; } area_keepers[] = {
+    {130, "Talk_npc7"}, {160, "Talk_npc4"}, {390, "TalkNPC1"}, {620, "Talk_npc16"}, {621, "Talk_npc16"}, {1240, "Talk_npc1"},
+    {2050, "Talk_npc1"}, {2051, "Talk_npc1"}, {2120, "Talk_npc1"}, {2170, "Talk_npc2"},
 };

@@ -589,6 +589,10 @@ player, the camera's yaw (as the stick uses it: `CfCameraDefine + 0x34`, or the 
 fade and the map units that are save points, shops, containers, the EVS's seat and its way back (`MapUnit` flags and
 symbol kinds 8 and 9 as `game.c CheckGameSymbol`) and doors (`init_map_door.c`: units whose update is
 `MAP_updateUnitDoor`, with their resting place, the way the leaf spans, its type and whether it stands open).
+A shop a person keeps (no unit: the script's `Chr.talkto` handler opens it, `area_keepers` in `areamap_table.h`) is marked on that
+person, wherever they walk and only while the script has them in the room; their radar arrow gives way to the mark while shops are
+shown. A counter's talk point is hidden (`Chr.setVisible(0)`), so its mark goes on the person standing nearest it, within 1.5 units
+(cf2051's), else on the counter.
 
 xsg-gpu builds the outline from the mesh: an edge only one triangle has is a wall. Exits are the script triggers
 (attribute bits 0x1f00) the room's scripts lead out by: the area map's doors of the room (below), so a trigger that only
@@ -650,7 +654,10 @@ player (the arrow, a "You" tag over the current room, whose outline breathes whi
 left, containers), violet the story's goal, gold only the room chosen on the map. Doors are marks on the outline (solid:
 used, hollow: not yet, red with a lock: shut as last seen, a clock: the story opens it later, a hexagon: its Segment
 Address); ladders and lifts have their own; save points, shops and the story's goal
-(`pmLogGoalScene`) are marked; the minimap points at the rim toward the first door on the way to that goal. A room that
+(`pmLogGoalScene`) are marked. A shop a person keeps is marked where the script makes them (`gen_map.py` keepers): every
+script makes its keeper whenever the room is entered, but cf2170's stands at one of two places by the story (flag 7092), and the
+map marks both, so there a mark means "a shop is here at some time"; the minimap marks the person only where they are. No person
+opens a save point, E.V.S., card game or casino; the minimap points at the rim toward the first door on the way to that goal. A room that
 holds the prize of a Segment Address has a hexagon with the address's number: green once opened, grey with a lock until
 then; the room's card says "Opened", "Decoder found" or "Shut" (flags 3201+, 3221+, 3241+, `pm_progress_room_segment`).
 A room where a decoder not yet taken is hidden has a key with the address's number, and its card a row "Decoder N, Hidden here"

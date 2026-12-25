@@ -285,6 +285,14 @@ void Scene(const View& v, float mark) {
         for (const Half& h : v.edge) if (h.nx * p.x + h.ny * p.y > h.d - pad) return false;
         return true;
     };
+    // a shopkeeper's blip: their shop mark (minimap.c keepers) stands for them while shops are shown
+    auto keeper = [&](ImVec2 w) {
+        if (!xsgcfg::GetBool("display.map_shops")) return false;
+        for (int i = 0; i < std::min(g_now.n, int32_t(MAP_MARKS)); ++i)
+            if (g_now.mark[i].state == MAP_MARK_PERSON && std::fabs(g_now.mark[i].x - w.x) < 0.3f && std::fabs(g_now.mark[i].z - w.y) < 0.3f)
+                return true;
+        return false;
+    };
     // [display] color_safe: what only its red tells (a door held shut, a ladder or lift locked) gets a small lock beside
     auto lock = [&](ImVec2 at, float a) {
         dl->AddCircleFilled(at, m * 0.24f, Alpha(c::kInk, a * 0.9f), 0);
@@ -342,7 +350,7 @@ void Scene(const View& v, float mark) {
         for (int i = 0; i < std::min(r->n, int32_t(HUD_BLIPS)); ++i) {
             const auto& b = r->blip[i];
             const ImVec2 w{g_now.x + float(b.x) * 0.014f, g_now.z + float(b.y) * 0.014f}, p = v.Of(w);
-            if (!inside(p, m * 0.3f)) continue;
+            if (!inside(p, m * 0.3f) || (b.kind == HUD_BLIP_PERSON && keeper(w))) continue;
             const ImU32 col = b.kind == HUD_BLIP_PERSON ? safe::Friend() : safe::Foe();
             const float pulse = b.kind == HUD_BLIP_BOSS ? 1.25f + 0.25f * float(std::sin(ui.t * 9)) : 1;
             const float ang = float(b.angle) / 1000;

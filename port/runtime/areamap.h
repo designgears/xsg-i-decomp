@@ -10,6 +10,8 @@ void xsg_areamap_restore(const unsigned char *trail, int size, int point);
 /* the doors a script keeps shut for now (AREA_WHY_STORY), in a field of their own (PmSaveFile.trail_story); after restore */
 void xsg_areamap_store_story(unsigned char *bits, int size);
 void xsg_areamap_restore_story(const unsigned char *bits, int size);
+/* minimap.c: talk (Chr.talkto's handler) opens this scene's shop; talk 0: the scene has somebody who does */
+int xsg_areamap_keeper(const char *talk);
 /* minimap.c: a door that only scripts open stands shut within reach of x, z (the room's own units) */
 int xsg_minimap_held_door(float x, float z, float reach);
 

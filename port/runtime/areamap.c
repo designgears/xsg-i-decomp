@@ -540,6 +540,15 @@ static void count(void)
 }
 
 /* minimap.c: once a field frame.  active: bit t set when trigger t (index) of this room's ground is on */
+int xsg_areamap_keeper(const char *talk)
+{
+    const unsigned scene = *(const unsigned *)(GameLoopState + GL_SCENE);
+    for (int i = 0; i < COUNT(area_keepers); i++)
+        if (area_keepers[i].scene == (int)(scene & 0xffff) && !(scene & 0xF0000000u) && (!talk || !strcmp(area_keepers[i].talk, talk)))
+            return 1;
+    return 0;
+}
+
 void xsg_areamap_frame(unsigned active, unsigned present)
 {
     const unsigned scene = *(const unsigned *)(GameLoopState + GL_SCENE);

@@ -570,6 +570,10 @@ in it and its line asks to go down again). No fault of the game on the way.
   places with a room of more than one part or a new door, every room known (`.work/tools/ending/mapsheet.py`), and the minimap
   on two parts each of cf2180, cf2790 and cf1440, on Linux, 64-bit game; not on Windows or in the 32-bit game. cf3080's way to
   cf3120 (a lock taken off, then a ride) is a door at its landing, mid-floor: neither door nor lift says what it is.
+- Shopkeepers' shop marks (`MENU.md`, The minimap and The area map; 2026-12-26): seen on the Map page and the minimap in cf2050,
+  cf1240 and cf2170 (its keeper at either place, flag 7092 set by hand), on Linux, 64-bit game; not on Windows or in the 32-bit
+  game. Every script makes its keeper on entry (read, 2026-12-26), so there is no room without its keeper to see; a keeper a
+  script walks elsewhere was not seen.
 - Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing

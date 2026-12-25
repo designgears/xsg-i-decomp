@@ -36,6 +36,8 @@ enum { MAP_MARK_SAVE = 1, MAP_MARK_SHOP, MAP_MARK_CHEST,
 /* MapNow.mark[].state of a door: its type (init_map_door.c MAP_updateUnitDoor: 1 opens as she comes, 2 only when a script opens
    it, 4 at the button, 5 half way), and whether it stands open */
 enum { MAP_DOOR_TYPE = 0xff, MAP_DOOR_OPEN = 0x100 };
+/* a shop's: it is the person it is bought from (minimap.c keepers), whose radar blip it stands for */
+enum { MAP_MARK_PERSON = 0x200 };
 typedef struct {
     HudHead h;
     int32_t shown;                          /* 0..128: the room comes up with the picture after a door */
