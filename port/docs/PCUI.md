@@ -57,7 +57,8 @@ them.
   (the small faces by all of it, `kNum` by three quarters, `kHead` by half, `kTitle` by a quarter; `kTalk` not, dialogue has
   its own). On a screen under 900 lines high (the Steam Deck's 800) no face is drawn under 17.5 pixels (`Least`): capitals 12,
   small letters 9; a key cap grows with its print. So lay out by `LineH`, and two lines one over the other by `Step(a, b, step)`,
-  never a fixed step; a `Text` with a width is drawn smaller to fit before it is cut; a box that cannot grow takes
+  never a fixed step; a `Text` with a width is drawn smaller to fit before it is cut, except in a list's rows
+  (`ListRun`, `ListText`), where it is cut at once so the rows keep one size; a box that cannot grow takes
   `TextRoom(most)`, the largest size its text fits at. `TextAt` and `TextScale` are sizes of their own (text_size is in them or
   not meant for them). Look at 1280 x 800 with text_size 150.
 - `Describe` for the game's descriptions: their first line ("One enemy/Near/Slash") becomes tags.
@@ -92,7 +93,8 @@ What was found and what is left, from the flags the game keeps itself: items by 
 keywords, Ether, techs, A.G.W.S., the story. "Within reach" is what lies in a room that can be entered at this point of the story; "lost for good" what no longer can. Kinds and places
 not seen yet are left out and counted in one dim line at the list's foot ("5 more lists later in the story"), until "Show everything"; each row says
 under its name what it counts ("Boxes opened and things picked up"), and the strip says "of the whole game done. Each list below counts for an equal
-share." `pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
+share." A row is never lower than its two lines at the text size, so at 150 the list scrolls instead of overlapping.
+`pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
 total was found, is in `spec/progress.md`; skills, mails and records are left out because their totals could not be proven.
 
 Seen on 2026-12-25 (Linux, KWin): in a new game (3.8 %, Story 1/226, the kinds not met yet as "?") and in the player's save in the

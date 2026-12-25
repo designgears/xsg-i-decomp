@@ -383,7 +383,8 @@ void PageProgress(const R& body) {
                                                                             : (ahead == 1 ? " more list" : " more lists")) + " later in the story";
         Text(kRow, r.x + 56, r.cy(), c::kText3, more.c_str(), kL, r.w - 70);
     }
-    const float row_h = std::min(84.0f, in.h / float(std::max<size_t>(rows.size(), 6)));
+    // the rows share the panel, but never lower than their two lines and bar need (a larger text size): then the list scrolls
+    const float row_h = std::max(LineH(kRow) + LineH(kLabel) + 16, std::min(84.0f, in.h / float(std::max<size_t>(rows.size(), 6))));
     List& l = g_left[g_view];
     const int was = l.sel;
     const int act = g_view == kKinds ? KindList(in, row_h, rows) : PlaceList(in, row_h, rows);

@@ -1310,11 +1310,21 @@ void Column(const R& r) {
     }
     Panel(r);
     float y = r.y + 12;
+    // the entries share the column's height (fifteen of them ran past its foot); a larger text size only as far as it fits
+    int gaps = 0;
+    for (const Entry& x : e) gaps += x.gap;
+    const float step = std::min((r.h - 24 - 19 * float(gaps)) / float(n), 58.0f);
+    float line;
+    {
+        const TextScale own(1);
+        line = LineH(kRow);
+    }
+    const TextRoom room((step - 8) / line);
     for (int i = 0; i < n; ++i) {
         const Entry& x = e[size_t(i)];
         if (x.gap) { Line(r.x + 20, y + 9, r.r() - 20, y + 9, c::kLine); y += 19; }
-        const R q{r.x + 10, y, r.w - 20, 54};
-        y += 58;
+        const R q{r.x + 10, y, r.w - 20, step - 4};
+        y += step;
         if (Clicked(q)) g_col = act = i, g_in_rows = false;
         const Look l = g_col == i ? (g_in_rows ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         Slab(q, l);

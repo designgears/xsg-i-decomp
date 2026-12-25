@@ -255,6 +255,9 @@ struct List {
 };
 template <class F>
 int ListRun(List& l, const R& area, float row_h, int n, bool focus, F draw);   // the activated row, or -1
+/* While a list's rows draw, a line too long for its room keeps the list's size and ends in an ellipsis: drawn smaller to
+   fit (Text's maxw, over 100 % text_size), one title stood smaller than its neighbors. */
+struct ListText { bool keep; ListText(); ~ListText(); };
 /* Its parts (ui.cpp); ListRun is the loop over them. */
 int ListInput(List& l, const R& area, float row_h, int n, bool focus);
 void ListScrollbar(List& l, const R& area, float row_h, int n);
@@ -269,6 +272,7 @@ int ListRun(List& l, const R& area, float row_h, int n, bool focus, F draw) {
     ListFrame(l);
     const int first = l.scroll > 0 ? int(l.scroll / row_h) : 0;
     const float keep = ui.a, w = float(n) * row_h > area.h + 1 ? area.w - 16 : area.w;     // beside the scroll bar
+    const ListText same;
     for (int i = first; i < n; ++i) {
         R r{area.x, area.y + float(i) * row_h - l.scroll, w, row_h};
         if (r.y >= area.b()) break;

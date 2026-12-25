@@ -68,6 +68,7 @@ float g_fb = 1;         // the fonts are rasterised for the framebuffer
 float g_k = 1;          // TextAt's size
 bool g_sized;           // g_k is a size of its own (TextAt, TextScale): [display] text_size is in it or not for it
 bool g_exact;           // a key's print: as large as its cap asks, nothing added (KeyCap)
+bool g_list_text;       // a list's rows are drawing (ListText): a long line is cut, not drawn smaller
 float g_read = 1;       // [display] text_size for the menus' type, as far as the page has room for it (TextRoom)
 struct { int t = -1; float k = 0; } g_fit;   // a line drawn smaller to fit its room (Text's maxw)
 /* How much of text_size each face takes: all of it what is read, less the larger a face is already; what people say has
@@ -282,13 +283,16 @@ TextScale::~TextScale() { g_k = keep, g_sized = sized, g_fit = {fit_t, fit_k}; }
 TextRoom::TextRoom(float most) : keep(g_read) { g_read = std::max(1.0f, std::min(g_read, most)); }
 TextRoom::~TextRoom() { g_read = keep; }
 
+ListText::ListText() : keep(g_list_text) { g_list_text = true; }
+ListText::~ListText() { g_list_text = keep; }
+
 float TextW(Type t, const char* s) { return HasGlyph(s) ? Run(t, 0, 0, 0, s, nullptr, false) : RawW(t, s); }
 
 float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al, float maxw) {
     if (!s || !*s) return 0;
     float w = TextW(t, s);
     const auto was = g_fit;
-    if (maxw > 0 && w > maxw && !g_exact) {   // larger than its own size (text_size): only as large as it fits
+    if (maxw > 0 && w > maxw && !g_exact && !g_list_text) {   // larger than its own size (text_size): only as large as it fits
         const float least = std::max(g_sized ? std::min(g_k, TypeK(t)) : 1.0f, Least(t));
         for (int i = 0; i < 3 && w > maxw && TypeK(t) > least; ++i)   // a face's sizes are not quite in proportion
             g_fit = {int(t), std::max(least, TypeK(t) * maxw / w * 0.995f)}, w = TextW(t, s);
