@@ -44,8 +44,16 @@ As of 2026-12-25. Take a line out when it is done.
   read no model-to-world matrix and fell outside its texture, so ev2420's shadow on the wall (from about 1000 vblanks in) was missing; fixed,
   and made as soft as the game's (ENGINE.md, the GS's texels). Then (2026-12-26, same way): ev2310 2390 2430 2500 2520 2630, after point 330
   rooms cf2420 2460 2500 2540 2720 2760 2800 2860 3020 3060 3100 3170 and scenes ev3200 3220 3240 3260 3281 3300 3320 3370 3400 3420 3460 3480
-  3510 (`p3_unseen_*.jpg`, `p4_*.jpg`): all as the game's. Not looked at after 330: the other rooms from cf2410 to cf3170, and the
-  scenes from ev3520 on.
+  3510 (`p3_unseen_*.jpg`, `p4_*.jpg`): all as the game's. Then the rest (2026-12-26): the other 38 rooms from cf2410 to cf3160
+  (`p4_rooms_*.jpg`; cf3121 not reached, arriving there goes on to cf3080), the theater's scenes ev3020 to ev3190 (`p4_mid_*.jpg`) and ev3520
+  to the credits at their start, middle and end (`p4_ev_*.jpg`): all as the game's; only animation moments differ. cf2420's yellow slab by
+  robot 5 is drawn so by `ps2` too (`p4_robot5.jpg`). Not seen: the film shots inside ev3581 and ev3583.
+- Fights against `ps2` as a set (2026-12-26, `.work/tools/picture2/bossfx.py` and `techfx.py`, sheets `.work/shots/picture2/p4_boss_*`,
+  `p4_dense_*`, `p4_techs_*`): the test fights cf9003 9004 9005 9011 9012 9015 9021 to 9025, a picture every 6 vblanks, each new picture
+  against the nearest `ps2` one; each member's first and last Tech with the same dice on both, and chaos's and Jr.'s A.G.W.S. weapons. No
+  effect missing or drawn otherwise; where pictures differ, the fight took another turn (the two renderers start a fight a few vblanks apart).
+  Sophie Peithos in the story's fight (from `.work/ending`'s pm_3170, `sophiefx.py`): the dark world with the pale party and the black ball
+  with hard corners is drawn so by `ps2` too (`p4_sophie_sphere_pair.jpg`). Not seen: cf9014's fight (it did not start), KOS-MOS's A.G.W.S.
 - cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
   Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
   pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).
