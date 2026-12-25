@@ -268,8 +268,10 @@ void Rumble() {
     if (want == last && (!want || ++age < 6)) return;
     last = want;
     age = 0;
-    const int k = std::max(0, std::min(100, xsgcfg::GetInt("gamepad.rumble")));
-    const Uint16 low = Uint16((want & 0xff) * 257 * k / 100), high = Uint16(want & 0x100 ? 0x9fff * k / 100 : 0);
+    const auto pct = [](const char* key) { return std::max(0, std::min(100, xsgcfg::GetInt(key))); };
+    const int k = pct("gamepad.rumble");   // the large motor jolts, the small one buzzes: each has its own strength too
+    const Uint16 low = Uint16((want & 0xff) * 257 * k / 100 * pct("gamepad.rumble_heavy") / 100),
+                 high = Uint16(want & 0x100 ? 0x9fff * k / 100 * pct("gamepad.rumble_light") / 100 : 0);
     for (auto& [id, p] : g_pads)
         if (p.gp) SDL_RumbleGamepad(p.gp, low, high, want ? 200 : 0);
 }

@@ -10,6 +10,7 @@
 #include "../menu/cfg.h"
 #include "../pcui/app.h"
 #include "../pcui/clear.h"
+#include "../pcui/color_safe.h"
 #include "../pcui/pcui.h"
 #include "map_shared.h"
 #include "pointer.h"
@@ -291,10 +292,11 @@ void Scene(const View& v, float mark) {
             const auto& b = r->blip[i];
             const ImVec2 w{g_now.x + float(b.x) * 0.014f, g_now.z + float(b.y) * 0.014f}, p = v.Of(w);
             if (!inside(p, m * 0.3f)) continue;
-            const ImU32 col = b.kind == HUD_BLIP_PERSON ? c::kHp : c::kDown;
+            const ImU32 col = b.kind == HUD_BLIP_PERSON ? safe::Friend() : safe::Foe();
             const float pulse = b.kind == HUD_BLIP_BOSS ? 1.25f + 0.25f * float(std::sin(ui.t * 9)) : 1;
             const float ang = float(b.angle) / 1000;
             Arrow(p, v.Turn({std::sin(ang), std::cos(ang)}), m * 0.36f * pulse, Alpha(col, 1), Alpha(c::kInk, 0.8f));
+            if (b.kind != HUD_BLIP_PERSON && safe::On()) dl->AddCircle(p, m * 0.5f * pulse, Alpha(col, 1), 0, std::max(1.0f, 1.5f * ui.s));   // a shape beside the colour
         }
     // the way to the story's goal: a ring on its door, or a pointer at the rim toward it
     float gx, gz;

@@ -561,6 +561,33 @@ std::vector<Section> Make() {
         Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto),
     }});
 
+    // ---- Accessibility: each is as the game is until it is changed.  The rows from other sections are repeated here, to have them together.
+    const auto modern = [] { return xsgcfg::ModernUi(); };
+    const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : "Vibration is off."; };
+    s.push_back({"Accessibility", ic::kEye, {
+        Head("Motion and light"),
+        Slide("display.screen_shake", "Screen shake", "How much the camera shakes when a blow lands in a fight. Cutscenes keep their own.", 0, 100, 10, "%d%%", "Off"),
+        Slide("display.flashes", "Flash brightness", "How much light full-screen flashes add, in fights and cutscenes. The flash still shows, dimmer.", 20, 100, 10, "%d%%")
+            .Off([] { return xsgdraw::Engine() ? nullptr : "Needs the new graphics engine."; }),
+        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If(modern),
+        Head("Vibration"),
+        Slide("gamepad.rumble", "Vibration", "", 0, 100, 10, "%d%%", "Off"),
+        Slide("gamepad.rumble_heavy", "Heavy rumble", "The controller's strong motor: blows, falls, explosions.", 0, 100, 10, "%d%%", "Off").Off(shakes),
+        Slide("gamepad.rumble_light", "Light rumble", "The controller's fine motor: a short buzz.", 0, 100, 10, "%d%%", "Off").Off(shakes),
+        Head("Color and text"),
+        Toggle("display.color_safe", "Color-blind-safe marks", "People and enemies on the maps, the target's side, the HP a bar just lost and the kinds of moves in fights "
+               "take colors that every kind of color blindness keeps apart. A ring marks enemies on the maps.").If(modern),
+        Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in scenes and films. Long lines wrap.", 80, 150, 10, "%d%%").If(modern),
+        Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.").If(modern),
+        Head("Controls"),
+        Choice("game.skip", "Skip cutscenes", "With Menu / Skip cutscene, or a click on the prompt.",
+               {{"hold", "Hold", "Hold the button for a second."}, {"press", "Press", "Press it while the prompt shows. The first press shows it."}}),
+        Choice("game.turbo_toggle", "Fast-forward mode", "",
+               {{"0", "Hold", "Runs while the key is held."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
+        Choice("mouse.pointer_size", "Pointer size", "", {{"system", "System", "Your system's pointer."}, {"large", "Large", "Twice the size."},
+                                                         {"larger", "Extra large", "Three times the size."}}).Off(mouse),
+    }});
+
     // ---- Achievements (ach_ui.cpp)
     const auto ach_user = [] { return AchOn() && AchNow().user[0]; };
     s.push_back({"Achievements", ic::kStar, {

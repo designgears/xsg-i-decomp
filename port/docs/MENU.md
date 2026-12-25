@@ -190,6 +190,9 @@ environment variable the setting took over; it is no longer read.
 | `[display] text_size` | `100` | 80..150 | live | – | The size of what is there to be read (modern UI), in percent of the original's: dialogue, the subtitles of scenes and films, choices, a shop's wares and their descriptions, mail and the U.M.N. talk. Long lines wrap, long lists and mail scroll; a mail set in the PS2's columns grows only as far as its pane is wide. Headings, labels and figures keep their size. |
 | `[display] subtitle_backing` | `0` | 0, 1 | live | – | 1: a dark band behind the subtitles of scenes and films (modern UI). |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
+| `[display] screen_shake` | `100` | 0..100 | live | – | How much of the fights' camera shake is left (percent; 0: none). Scenes keep theirs. |
+| `[display] flashes` | `100` | 20..100 | live | – | How much light full-screen flashes add, in fights and scenes (percent; the new graphics engine). |
+| `[display] color_safe` | `0` | 0, 1 | live | – | 1: color-blind-safe colors for marks told apart by color alone, and a ring around enemies on the maps. |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
 | `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
@@ -258,6 +261,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
+| `[game] skip` | `hold` | hold, press | live | – | How a cutscene is skipped: hold Triangle (the Menu key) for a second, or press it while the prompt shows. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
 | `[game] unfocused` | `pause` | pause, mute, run | live | – | While the window is in the background: the game stands still, only its sound is off, or it goes on. |
 | `[game] uncensored` | `0` | 0, 1 | live | – | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss. |
@@ -290,6 +294,8 @@ environment variable the setting took over; it is no longer read.
 | `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |
 | `[gamepad] confirm` | `pc` | pc, ps2 | live | – | Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms. |
 | `[gamepad] rumble` | `100` | 0..100 | live | – | Vibration strength (percent; 0: off). |
+| `[gamepad] rumble_heavy` | `100` | 0..100 | live | – | Strength of the heavy motor's jolts (percent of the vibration's). |
+| `[gamepad] rumble_light` | `100` | 0..100 | live | – | Strength of the light motor's buzz (percent of the vibration's). |
 | `[mouse] enabled` | `1` | 0, 1 | live | – | Play with the mouse. |
 | `[mouse] hover` | `1` | 0, 1 | live | – | Hovering an entry in battle and in the game's own lists selects it (off: only a click does). The rebuilt menus go by clicks either way. |
 | `[mouse] field` | `hold` | off, hold, click | live | – | Walking: hold the left button to walk toward the pointer, or click a spot to walk there. |
@@ -297,6 +303,7 @@ environment variable the setting took over; it is no longer read.
 | `[mouse] click_advances` | `1` | 0, 1 | live | – | A left click where nothing is clickable confirms (advances text, talks). |
 | `[mouse] turn_speed` | `100` | 20..300 | live | – | How far the mouse turns the A.G.W.S. in the A.G.W.S. Battle (percent). |
 | `[mouse] hide_after` | `3` | 0..30 | live | – | Hide the pointer after this many idle seconds (0: never). |
+| `[mouse] pointer_size` | `system` | system, large, larger | live | – | The mouse pointer: the system's own, or drawn twice or three times as large. |
 | `[menu] advanced` | `0` | 0, 1 | live | – | The system screen shows the finer and riskier settings too. |
 | `[achievements] enabled` | `0` | 0, 1 | live | – | RetroAchievements, casual mode (`ACHIEVEMENTS.md`): logs in with the kept token, loads the disc's set. |
 | `[achievements] notices` | `1` | 0, 1 | live | – | A notice at the top of the screen when one is unlocked. |
@@ -597,6 +604,20 @@ A fight that begins after a trap in the field (`cfEncount`: slow, stop, or none)
 ("FIELD / SLOW, BATTLE / +CRITICAL", three effects of `entry_first_init.c encountEffDisp`) but a notice of the display's
 own for as long: "Trap", what it did, and what it gives in the battle (`hud.c xsg_hud_encounter`). The game's own
 messages go first.
+
+## Accessibility
+
+Settings, Accessibility: each row is the game as it is until it is changed, and none changes what the game holds.  Text size, subtitle
+background, interface animations, vibration and fast-forward's mode are repeated there from their own sections.
+
+| row | key | what it does |
+|---|---|---|
+| Screen shake | `[display] screen_shake` | scales the fights' camera shake (`MCamShake`, `src/ov01/m_cam.c`); cutscenes shake in their scripts and keep it |
+| Flash brightness | `[display] flashes` | a draw over all of the screen that adds light or mixes a light colour in, plain or flat or the fights' triangles past 4:3, adds less (`engine/eg_flash.cpp`); new engine only |
+| Heavy / light rumble | `[gamepad] rumble_heavy`, `rumble_light` | the large and the small motor each, on top of `rumble` |
+| Color-blind-safe marks | `[display] color_safe` | people sky blue and enemies orange with a ring on the minimap and the radar, the target bar's side, the HP a bar just lost in white, Ether orange and commands gray (`pcui/color_safe.cpp`) |
+| Skip cutscenes | `[game] skip` | hold, or press while the prompt shows (the first press shows it); the prompt says which (`mouse.cpp xsg_skip_hold`) |
+| Pointer size | `[mouse] pointer_size` | the system's pointer, or an arrow and a hand drawn at 2 or 3 times its size (`pcui/pointer_art.cpp`) |
 
 ## Photo mode
 

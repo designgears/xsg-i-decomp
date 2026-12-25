@@ -652,6 +652,13 @@ void MCamShake(int arg0, int arg1, int arg2, int arg3, int arg4)
     blk->unkC = 0.0f;
     blk->unk10 = 0.0f;
     blk->unk4 = f2 * 0.017453292f * 0.5f;
+#ifdef PORT_HOST
+    {   /* [display] screen_shake: the same shake, smaller (percent) */
+        extern long xsg_cfg_int(const char *key, long def);
+        const long k = xsg_cfg_int("display.screen_shake", 100);
+        blk->unk4 *= (float)(k < 0 ? 0 : k > 100 ? 100 : k) / 100.0f;
+    }
+#endif
     if (arg2 != 0) {
         if (arg2 >= 0) {
             f1 = (float)arg2;

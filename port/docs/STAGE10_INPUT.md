@@ -68,7 +68,8 @@ Esc, F1, Tab, F5, F9, F10, F11 and F12 are the port's own keys (MENU.md).
 **Prompts** follow the device used last and the bindings (`xsginput::UsingPad`, `KeyFor`, `PadButtonFor`).
 
 **Vibration.** The game's `scePadSetActDirect` writes the motors to `GpuPad.rumble`; xsg-gpu passes them to
-`SDL_RumbleGamepad` on the pad in use, scaled by `[gamepad] rumble`. The PS2's own switch, kept in the save, is not
+`SDL_RumbleGamepad` on the pad in use, scaled by `[gamepad] rumble`, the large motor also by `rumble_heavy` and the
+small one by `rumble_light` (Settings, Accessibility). The PS2's own switch, kept in the save, is not
 looked at.
 
 ## 3. Bindings: `[keyboard]`, `[keyboard_agws]`, `[gamepad]` in settings.ini

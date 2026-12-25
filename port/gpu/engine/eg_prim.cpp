@@ -9,6 +9,7 @@
 
 #include "../stream_domain.h"
 #include "eg_fixed.h"
+#include "eg_flash.h"
 #include "eg_names.h"
 #include "eg_warm.h"
 
@@ -706,9 +707,11 @@ bool BeginPrims(Stage& st, const Frame& f) {
     g_built.clear(), g_gpu.clear();
     g_v = f.prim_vertices;
     const bool late = st.late;
+    const float soft = flash::Strength();
     for (const Prim& p : f.prims) {
         if (!late && !st.plan->exact) st.Phase(size_t(&p - f.prims.data()) >= st.late_prim);
         if (!st.plan->exact && picture::Unblurred(p, &g_v[p.first])) { g_built.push_back({uint32_t(g_gpu.size()), {}, false}); continue; }
+        if (soft < 1.0f && p.target >= 0 && Screen(g_buffers[size_t(p.target)])) flash::Soften(p, &g_v[p.first], soft);
         /* A sprite 1:1 with an image, at half pixels and sampled nearest (a film: -0.5 to 511.5): the GS fills the pixels from the edge's
            next whole one on, each with one texel.  Ours would lose the last half pixel, and read the next texel in the right half of each;
            at whole pixels both come out as the GS's.  (A buffer is read at our pixels already) */

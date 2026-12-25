@@ -12,8 +12,8 @@ As of 2026-12-25. Take a line out when it is done.
   ahead: not checked by ear.
 - Watched between two steps with the test link's shot at quarter steps (`s PATH|t`, 2026-12-25): the minimap's arrow turns smoothly and stays in the middle
   while the view slides; effects, figures and the camera of a fight move on evenly; the third-person camera (the shot sets its eye) walks, turns and
-  stops without a jerk; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; the target cursor stays on a drone that sways (battle_kosmos). Not seen: the goal's ring (no goal in sight in the field room), a
-  damage number over a figure that moves (in fights they stand where they came up), the target cursor on an enemy that walks.
+  stops without a jerk; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; the target cursor stays on a drone that sways (battle_kosmos); a damage number stays over Shion through a step pair (battle_boss). Not seen:
+  the goal's ring (no goal in sight in the field room), the target cursor on an enemy that walks (no test fight has one).
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
@@ -86,6 +86,19 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress, a file mapping for `xsg-gpu`), PE/COFF link.
 - `x32 lower`: InitialExec TLS on ELF.
 
+## Accessibility and controls (MENU.md, Accessibility)
+
+- Cutscenes shake in their scripts (`ShakeRoutine_main` in the `.evt` files moves the script's camera): `screen_shake` does not reach them.
+- `flashes` only in the new engine; the PS2 graphics chip draws them as they are. A flash drawn as a textured picture faded in (not flat, not
+  the fights' triangles) stays as bright; seen at 100% only, no flash was looked at softened.
+- Color-blind-safe marks: a party card in the red is still told by a red wash (and its beat), the HP bar by red when low (its length says it too);
+  the minigames' and the Xenocard's colours were not looked at. The ring round enemies on the maps was not seen (the field room has none).
+- The large pointer was drawn and looked at alone (`.work/tools/feel/pointer`), not seen on a screen; it follows the display's scale when a setting
+  changes, not when the window goes to another display.
+- Skip by press, the centring button and rumble per motor were not played with a real pad, keyboard or mouse; the centring was driven through
+  xsg-gpu's own input once (`.work/tools/feel/centre.py`).
+- The native menus' keys and buttons are fixed (Enter, Esc, Q / E, Z / C, R, F, Tab; the pad's shoulders and faces): rebinding does not move them.
+
 ## Bugs
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
@@ -101,7 +114,7 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
-  view 9 at 10 m, is on two plain floor triangles not joined to the floor she arrives on (-76 m): whether a lift or an event takes her there is open.
+  view 9 at 10 m, is the lift's upper stop: she is there only while the room's script rides it with her control off and its own camera on.
   Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
   some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 

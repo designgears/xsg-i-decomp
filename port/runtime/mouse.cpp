@@ -12,6 +12,7 @@
 
 extern "C" {
 #include "xsg_rt.h"
+#include "xsg_settings.h"
 extern void* xglStudioGetCamera2(int camera_id);
 extern void xglSoundEffectNormalID(int sound_id, int variant);
 extern char CfCameraDefine[];
@@ -384,6 +385,7 @@ int xsg_skip_hold(unsigned held) {
     constexpr uint32_t kSkipShow = 180;     // the prompt shows for 3 s after any input
     static uint32_t start, last_input = ~0u - 1000;
     static bool down;                       // a hold in progress, since `start`
+    bool fresh = false;                     // ... that began this frame
     static bool rearm;                      // after a skip: released first (a held button skips one scene)
     constexpr uint32_t kSkipGone = 90;      // vblanks the button stays away after a skip (its fade-out)
     static uint32_t skipped_at = ~0u - 1000, last_call = ~0u - 1000;
@@ -408,17 +410,20 @@ int xsg_skip_hold(unsigned held) {
         xsg_mouse_claim(XSG_MB_LEFT);       // a click on the button never advances the scene
         on_button = (g_m.held & XSG_MB_LEFT) != 0;
     }
+    const bool shown = xsg_frame - last_input < kSkipShow;  // the prompt was up before this frame's input
+    const char* how = xsg_cfg("game.skip");                  // press: a press skips once the prompt is up (the first shows it)
+    const bool press = how && !std::strcmp(how, "press");
     bool holding = (held & XSG_PAD_TRIANGLE) || on_button;
     if (!holding) rearm = false;
     if (rearm) holding = false;
     if (held || g_m.pressed || g_m.moved) last_input = xsg_frame;
     if (!holding) down = false;
-    else if (!down) down = true, start = xsg_frame;
+    else if (!down) down = true, start = xsg_frame, fresh = true;
     const uint32_t t = down ? xsg_frame - start : 0;
     const uint32_t progress = down ? std::min<uint32_t>(255, t * 255 / kSkipHold) : 0;
     g_skip = progress | 0x100u | (xsg_frame - last_input < kSkipShow ? 0x200u : 0);
     g_skip_frame = xsg_frame;
-    if (down && t >= kSkipHold) {
+    if (down && (t >= kSkipHold || (press && fresh && (shown || on_button)))) {
         down = false;
         rearm = true;
         skipped_at = xsg_frame;

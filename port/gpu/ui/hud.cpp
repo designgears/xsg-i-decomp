@@ -3,6 +3,7 @@
 
 #include "../engine/eg_book.h"
 #include "../menu/cfg.h"
+#include "../pcui/color_safe.h"
 #include "../pcui/art.h"
 #include "../pcui/clear.h"
 #include "../pcui/icons.h"
@@ -330,9 +331,10 @@ void RadarDraw() {
         const auto& b = m.blip[i];
         const float x = (float(b.x) * co - float(b.y) * si) / 1000 * rad, y = (float(b.x) * si + float(b.y) * co) / 1000 * rad;
         if (x * x + y * y > (rad - 8) * (rad - 8)) continue;
-        const ImU32 col = b.kind == HUD_BLIP_PERSON ? c::kHp : c::kDown;
+        const ImU32 col = b.kind == HUD_BLIP_PERSON ? safe::Friend() : safe::Foe();
         const float pulse = b.kind == HUD_BLIP_BOSS ? 1.25f + 0.25f * float(std::sin(ui.t * 9)) : 1;
         arrow(cx + x, cy + y, float(b.angle) / 1000 - yaw, 8.5f * pulse, col);
+        if (b.kind != HUD_BLIP_PERSON && safe::On()) Ring(cx + x, cy + y, 11.5f * pulse, col, 1.5f);   // a shape beside the colour
     }
     arrow(cx, cy, float(m.angle) / 1000 - yaw, 11, c::kText);
     ui.a = keep;
@@ -351,7 +353,8 @@ void SkipDraw() {
     const float target = (st & 0x2ff) ? 1.0f : 0.0f;
     g_skip_vis += std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f);
     if (g_skip_vis <= 0) return;
-    const float held = float(st & 0xff) / 255, pw = PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 27, 0, false), tw = TextW(kLabel, "Hold to skip");
+    const char* const say = xsgcfg::Get("game.skip") == "press" ? "Press to skip" : "Hold to skip";   // [game] skip
+    const float held = float(st & 0xff) / 255, pw = PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 27, 0, false), tw = TextW(kLabel, say);
     const float w = pw + tw + 58;
     const R spots[2] = {{ui.W - ui.side - w, kEdge, w, 50}, {ui.W - ui.side - w, 1080 - kEdge - 50, w, 50}};   // the top corner: subtitles are mostly at the foot
     const Place clear = pcui::Clear(Key("clear skip"), spots, 2);
@@ -362,7 +365,7 @@ void SkipDraw() {
     if (Hovered(GPU_MOUSE_UI_SKIP, 0)) Fill(r, IM_COL32(255, 255, 255, 20), 12);
     auto label = [&](ImU32 col) {
         PromptPs2(PM_GLYPH_TRIANGLE, r.x + 18, r.cy(), 27, col);
-        Text(kLabel, r.x + 28 + pw, r.cy(), col, "Hold to skip");
+        Text(kLabel, r.x + 28 + pw, r.cy(), col, say);
     };
     label(c::kText);
     if (held > 0) {   // the gold slab fills from the left, its ink with it

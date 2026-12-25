@@ -16,6 +16,7 @@
 #include "../pcui/file_dialog.h"
 #include "../pcui/overlay.h"
 #include "../pcui/pcui.h"
+#include "../pcui/pointer_art.h"
 #include "../pcui/setup.h"
 #include "../pcui/ui.h"
 #include "../ui/hud.h"
@@ -438,11 +439,27 @@ void Capture(bool on) {
 /* The OS pointer: shown while the mouse is in use; the hand over anything clickable in the game (last frame's report). */
 void Cursor(bool native_ui) {
     static int shown = -1, shape = -1;
+    static unsigned made = ~0u;
     static SDL_Cursor *arrow, *hand;
     if (!g_win) return;
-    if (!arrow) {
-        arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-        hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+    if (made != xsgcfg::Version()) {   // [mouse] pointer_size: the system's, or ours drawn larger
+        made = xsgcfg::Version(), shape = -1;
+        const float k = pcui::PointerScale() * SDL_GetWindowDisplayScale(g_win);
+        SDL_Cursor* const was[] = {arrow, hand};
+        for (const bool h : {false, true}) {
+            SDL_Cursor*& c = h ? hand : arrow;
+            c = nullptr;
+            if (k > 0) {
+                pcui::PointerArt a = pcui::DrawPointer(h, k);
+                if (SDL_Surface* s = SDL_CreateSurfaceFrom(a.w, a.h, SDL_PIXELFORMAT_ARGB8888, a.argb.data(), a.w * 4)) {
+                    c = SDL_CreateColorCursor(s, a.hot_x, a.hot_y);
+                    SDL_DestroySurface(s);
+                }
+            }
+            if (!c) c = SDL_CreateSystemCursor(h ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_DEFAULT);
+        }
+        SDL_SetCursor(arrow);
+        for (SDL_Cursor* c : was) if (c) SDL_DestroyCursor(c);
     }
     const int want = pcui::SetupUp() || g_unfocused || (native_ui ? pcui::MouseInUse() : xsgui::PointerVisible());
     if (want != shown) want ? SDL_ShowCursor() : SDL_HideCursor(), shown = want;

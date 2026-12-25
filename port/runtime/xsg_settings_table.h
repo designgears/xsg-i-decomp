@@ -42,6 +42,9 @@ XSG_SETTING("display.prompt_style", 0, "default", "default|white|outline", 1, "H
 XSG_SETTING("display.text_size", 0, "100", "80..150", 1, "The size of dialogue text and of the subtitles of scenes and films (modern UI), in percent of the original's; long lines wrap.")
 XSG_SETTING("display.subtitle_backing", 0, "0", "0|1", 1, "1: a dark band behind the subtitles of scenes and films (modern UI).")
 XSG_SETTING("display.ui_motion", 0, "1", "0|1", 1, "Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still).")
+XSG_SETTING("display.screen_shake", 0, "100", "0..100", 1, "How much of the fights' camera shake is left (percent; 0: none). Scenes keep theirs.")
+XSG_SETTING("display.flashes", 0, "100", "20..100", 1, "How much light full-screen flashes add, in fights and scenes (percent; the new graphics engine).")
+XSG_SETTING("display.color_safe", 0, "0", "0|1", 1, "1: color-blind-safe colors for marks told apart by color alone, and a ring around enemies on the maps.")
 XSG_SETTING("display.widescreen", 0, "auto", "auto|0|1", 1, "Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect).")
 XSG_SETTING("display.hud_inset", 0, "0", "0..100", 1, "How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3).")
 XSG_SETTING("display.minimap", 0, "1", "0|1", 1, "The room's map in a corner while you explore (modern UI).")
@@ -101,6 +104,7 @@ XSG_SETTING("game.battle_speed", 0, "normal", "normal|fast|fastest", 1, "Fights:
 XSG_SETTING("game.turbo_speed", 0, "3", "2|3|4|8|uncapped", 1, "Fast-forward speed while Tab is held (or toggled).")
 XSG_SETTING("game.turbo_button", 0, "none", "none|l3|r3", 1, "A gamepad button that fast-forwards like Tab (it is taken from the game).")
 XSG_SETTING("game.turbo_toggle", 0, "0", "0|1", 1, "1: Tab switches fast-forward on and off instead of while held.")
+XSG_SETTING("game.skip", 0, "hold", "hold|press", 1, "How a cutscene is skipped: hold Triangle (the Menu key) for a second, or press it while the prompt shows.")
 XSG_SETTING("game.movies", "XSG_MPEG", "1", "0|1", 1, "Play the FMV movies.")
 XSG_SETTING("game.unfocused", 0, "pause", "pause|mute|run", 1, "While the window is in the background: the game stands still, only its sound is off, or it goes on.")
 XSG_SETTING("game.uncensored", 0, "0", "0|1", 1, "Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss.")
@@ -146,6 +150,8 @@ XSG_SETTING("gamepad.trigger_threshold", 0, "8000", "0..32000", 1, "Trigger pres
 XSG_SETTING("gamepad.layout", 0, "auto", "auto|xbox|playstation|nintendo", 1, "The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is.")
 XSG_SETTING("gamepad.confirm", 0, "pc", "pc|ps2", 1, "Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms.")
 XSG_SETTING("gamepad.rumble", 0, "100", "0..100", 1, "Vibration strength (percent; 0: off).")
+XSG_SETTING("gamepad.rumble_heavy", 0, "100", "0..100", 1, "Strength of the heavy motor's jolts (percent of the vibration's).")
+XSG_SETTING("gamepad.rumble_light", 0, "100", "0..100", 1, "Strength of the light motor's buzz (percent of the vibration's).")
 /* ---- mouse (port/docs/MOUSE.md; xsg-gpu publishes them live to the game) */
 XSG_SETTING("game.camera", 0, "fixed", "fixed|free", 1, "The camera while walking: fixed (the game's own) or free (third person: behind the leader, turned with the right stick or the mouse).")
 XSG_SETTING("game.camera_distance", 0, "32", "10..80", 1, "How far the third-person camera is from the leader, tenths of a metre.")
@@ -165,6 +171,7 @@ XSG_SETTING("mouse.run_radius", 0, "96", "16..400", 1, "Pointer distance from th
 XSG_SETTING("mouse.click_advances", 0, "1", "0|1", 1, "A left click where nothing is clickable confirms (advances text, talks).")
 XSG_SETTING("mouse.turn_speed", 0, "100", "20..300", 1, "How far the mouse turns the A.G.W.S. in the A.G.W.S. Battle (percent).")
 XSG_SETTING("mouse.hide_after", 0, "3", "0..30", 1, "Hide the pointer after this many idle seconds (0: never).")
+XSG_SETTING("mouse.pointer_size", 0, "system", "system|large|larger", 1, "The mouse pointer: the system's own, or drawn twice or three times as large.")
 
 /* ---- RetroAchievements (port/docs/ACHIEVEMENTS.md; casual mode only) */
 XSG_SETTING("achievements.enabled", 0, "0", "0|1", 1, "RetroAchievements: the game's set, unlocked as you play (an account at retroachievements.org; a connection while it is on).")

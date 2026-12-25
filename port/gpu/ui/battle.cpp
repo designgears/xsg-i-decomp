@@ -9,6 +9,7 @@
 
 #include "../pcui/app.h"
 #include "../pcui/art.h"
+#include "../pcui/color_safe.h"
 #include "../pcui/icons.h"
 #include "../xsg_input.h"
 #include "gpu_ipc.h"
@@ -81,7 +82,7 @@ void Drain(const R& r, uint64_t key, float v, float max, ImU32 col) {
     Fill(r, IM_COL32(4, 7, 13, 190));
     if (max <= 0) return;
     const float now = std::clamp(Ease(key, v, 14) / max, 0.0f, 1.0f), was = std::clamp(Ease(key ^ 1, v, 2.6f) / max, 0.0f, 1.0f);
-    if (was > now) Fill({r.x + r.w * now, r.y, r.w * (was - now), r.h}, Fade(c::kDown, 0.85f));
+    if (was > now) Fill({r.x + r.w * now, r.y, r.w * (was - now), r.h}, safe::Lost());
     if (now <= 0) return;
     Fill({r.x, r.y, std::max(r.w * now, 2.0f), r.h}, col);
     if (r.h >= 7) Fill({r.x, r.y, r.w * now, r.h * 0.36f}, IM_COL32(255, 255, 255, 64));
@@ -273,7 +274,7 @@ void Target(float a, float y) {
     const bool hp = t.hp >= 0;
     const float w = 474, in = In(Key("target", t.key), 0.14f);
     const R r{ui.side - (1 - in) * 14, y, w, hp ? 82.0f : 52.0f};
-    const ImU32 side = t.enemy ? c::kDown : c::kHp;
+    const ImU32 side = t.enemy ? safe::Foe() : safe::Friend();
     Fill(r, IM_COL32(12, 18, 31, 226), 14);
     GradH({r.x, r.y, r.w * 0.6f, r.h}, Fade(side, 0.22f), Fade(side, 0));
     Edge(r, 14);
@@ -520,7 +521,7 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
     const float slide = (1 - in) * -30;
     bool pressed = false;
     const bool over = m.can && Hovered(GPU_MOUSE_UI_PROMPT, mask, &pressed);
-    const ImU32 col = m.kind == 2 ? kCommand : m.kind == 1 ? kEther : kPhysical;
+    const ImU32 col = safe::MoveKind(m.kind, m.kind == 2 ? kCommand : m.kind == 1 ? kEther : kPhysical);
     const float cw = PromptPs2(m.glyph, 0, 0, kCap, 0, false);
     const R q{r.x + slide, r.y, b.details ? r.w : caps + 24, r.h};
     Fill(q, IM_COL32(12, 18, 31, m.can ? 232 : 196), 13);
