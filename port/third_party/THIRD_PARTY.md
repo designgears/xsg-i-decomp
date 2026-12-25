@@ -14,13 +14,15 @@
 | Fira Sans Condensed (The Mozilla Foundation, Telefonica S.A.) | SIL Open Font License 1.1 | two Greek letters (α, β) the item names use, subset by `port/tools/make_greek_font.py` into `port/gpu/pcui/fonts/greek.ttf` under another name ("Fira" is reserved), embedded into `xsg-gpu`; licence in `port/gpu/pcui/fonts/OFL-Fira.txt` | https://github.com/google/fonts (ofl/firasanscondensed) |
 | rcheevos v12.5.0 (RetroAchievements.org) | MIT | **not vendored.** Fetched at configure time by `port/rcheevos.cmake` (FetchContent, pinned to commit `1433173220a7eaede6a9ed7a18e94117be1821e0`); `rc_client`, `rapi`, the runtime and rhash's `md5.c` are built into the game (`xsg`) for achievements (`port/docs/ACHIEVEMENTS.md`). Its `LICENSE` is in the fetched tree | https://github.com/RetroAchievements/rcheevos |
 | libcurl | curl (MIT-like) | system library, for the achievements' requests and badges: on Linux `xsg-gpu` opens the system's `libcurl.so.4` at run time (not linked, not bundled), on macOS it is linked. Windows uses the system's WinHTTP | system |
+| Vulkan loader (Khronos), MoltenVK (Khronos), KosmicKrisp (LunarG, part of Mesa) | Apache-2.0, Apache-2.0, MIT | macOS only: bundled unmodified from LunarG's Vulkan SDK next to `xsg-gpu` in the app (`port/docs/MACOS.md`), loaded only by `xsg-gpu` | https://vulkan.lunarg.com |
 | stb_image (Sean Barrett) | MIT / public domain | from Granite's `third_party/stb`, compiled file-local into `xsg-gpu` (`port/gpu/pcui/ach_net.cpp`) to decode the badges | Granite's `third_party/stb` |
 | Phosphor Icons | MIT | the native UI's icons: a subset of the fill weight, `port/gpu/pcui/fonts/icons.ttf` (`port/tools/make_icon_font.py`), embedded into `xsg-gpu`; licence in `port/gpu/pcui/fonts/LICENSE-Phosphor.txt` | https://github.com/phosphor-icons/web |
 
 ## In the packages
 
-The AppImage (`usr/share/licenses/xsg/`) and the Windows zip (`licenses\`) carry the licence texts of everything they
-hold, this file, and `SOURCES.txt` (where the LGPL sources are): `port/packaging/licenses.sh`, run by both packagers,
+The AppImage (`usr/share/licenses/xsg/`), the Windows zip (`licenses\`) and the Mac app (`Contents/Resources/licenses/`)
+carry the licence texts of everything they hold, this file, and `SOURCES.txt` (where the LGPL sources are):
+`port/packaging/licenses.sh`, run by the packagers,
 which stops when a text is missing. Besides the table above: the bundled runtime libraries (the AppImage: glibc,
 LGPL-2.1, and libstdc++/libgcc_s, GPL with the GCC Runtime Library Exception; the zip: the MinGW-w64 runtime and
 winpthreads, linked statically), libchdr's decoders (LZMA SDK, public domain; zstd, BSD-3-Clause) and volk (MIT).

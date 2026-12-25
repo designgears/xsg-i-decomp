@@ -57,9 +57,13 @@ Left over:
 ## macOS (MACOS.md)
 
 - The renderer on the Mac in a real window: full screen, Retina, a ProMotion display, the pointer in the menus, input through SDL, sound.
-- The game on the Mac (X32.md, "On the Mac"): seen to the title; not yet the field, a fight, saves, the sound's
-  loudness against Linux, the speed with loop strength reduction off (LLVM 23 hangs on it for arm64).
-- The `.app` (PACKAGING.md): not yet opened from the Finder, no icon, built from the development build (not `XSG_PACKAGED`).
+- The game on the Mac (X32.md, "On the Mac"): seen in the field, a fight to its results, saves both ways with Linux,
+  the speed. Not yet: the menu there, the sound's loudness against Linux, VU1's rounding compared in a scene full of
+  particles and one of skinned figures, the speed with loop strength reduction on (LLVM 23 hangs on it for arm64, so
+  it is off), and a whole fight repeated frame for frame (its length varies from run to run, on Linux too).
+- The `.app` (PACKAGING.md): seen headless, from the setup screen to the title; not yet opened from the Finder in a
+  window (the steps and what should be seen are there).
+- Which driver runs is told only by its timings: the log names both, not the one chosen.
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 

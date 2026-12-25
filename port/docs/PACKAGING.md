@@ -252,18 +252,30 @@ Xenosaga_Episode_I/
 
 ## Mac app
 
-`port/packaging/make_mac_app.sh GAME GPU_BUILD [OUT]`, run on the Mac, packs the 64-bit game (`x32/xsg`, lowered for
-`arm64-apple-macos` and linked there, [X32.md](X32.md#on-the-mac)) and an `xsg-gpu` build folder
-([MACOS.md](MACOS.md)) into `Xenosaga Episode I.app`, signed ad hoc (no Apple account; Gatekeeper asks the player to
-allow it once). The same rules apply: your copy only, no game data.
+Apple silicon only (arm64; no universal build). Made in three steps, the first two on Linux:
+
+1. `build_x32.py --target arm64-apple-macos14 --packaged --out port/build/x32mac-pkg --only lower` from the normal
+   build (`--packaged`: the two folders an `XSG_PACKAGED` build leaves out, the game folder and the shots folder,
+   are left out of the game's IR too), and `gen.s` assembled with `clang --target=arm64-apple-macos14`
+   ([X32.md](X32.md#on-the-mac)); on the Mac, `port/x32/host` compiled with Apple's clang and linked with them.
+2. `port/packaging/licenses.sh OUT port/build SDL3/LICENSE.txt mac`: the licence texts (it needs Linux's SPDX
+   texts and the fetched libraries' trees), copied to the Mac.
+3. On the Mac: `xsg-gpu` built with `-DXSG_PACKAGED=ON` ([MACOS.md](MACOS.md)), then
+   `port/packaging/make_mac_app.sh GAME GPU_BUILD LICENSES [OUT]`.
+
+It makes `Xenosaga Episode I.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I.dmg` (the app and a
+link to Applications, made with `hdiutil` without mounting anything). The same rules apply: your copy only, no
+game data.
 
 ```
 Xenosaga Episode I.app/Contents/
-  Info.plist
+  Info.plist              CFBundleIconFile xsg, LSMinimumSystemVersion 14.4
   MacOS/xsg               the game (arm64, the x32 lowering)
   MacOS/gpu -> ../Resources/gpu
+  Resources/xsg.icns      port/packaging/xsg.svg, drawn by macOS (sips) at 824 of 1024 pixels, as other apps' icons
   Resources/gpu/          xsg-gpu, the Vulkan loader, KosmicKrisp and MoltenVK with their manifests, SDL3.framework
   Resources/share/xsg/    port/assets (input prompt icons, the upscaler's weights)
+  Resources/licenses/     licenses.sh's texts, THIRD_PARTY.md and SOURCES.txt
 ```
 
 * The game starts its renderer as `<its folder>/gpu/xsg-gpu`; the renderer's folder lies in `Resources` because
@@ -271,7 +283,29 @@ Xenosaga Episode I.app/Contents/
 * The build folder's `SDL3.framework` has its links resolved; the script makes it a versioned framework again,
   without headers, which codesign needs. It drops `xsg-gpu`'s search path into the SDK.
 * Settings, saves and the memory card go to `~/Library/Application Support/xsg`, caches to `~/Library/Caches/xsg`.
-* Seen (2026-12-25, Mac mini M1): `codesign --verify --deep --strict` passes; the game in it runs headless with its
-  settings in `Application Support/xsg` and starts its renderer from the app. Not yet: opened from the Finder in a
-  window, an icon, a package built with `XSG_PACKAGED` (the development build's default game folder is a Linux path,
-  so the setup screen asks for the disc image, as a packaged build would).
+* A disc image in the folder holding the app (Applications, say) is found with no setup screen, as one beside the
+  AppImage or `xsg.exe`.
+* Seen (2026-12-25, Mac mini M1, macOS 27, headless, a stand-in home): `codesign --verify --strict` and
+  `hdiutil verify` pass; `spctl` rejects the app (ad hoc, hence step 2 below). Started as the Finder starts it (its
+  own path, an empty environment), it shows the setup screen with no disc image chosen, takes the disc image dropped
+  on it, starts the game to the title and writes `[game] iso` into `Application Support/xsg/settings.ini`; the second start finds
+  the disc through it, and a start with the image beside the app finds that one. The app is 48 MB, the disk image
+  20 MB. The game and `xsg-gpu` in it hold no folder of the build machines.
+
+### Opening it from the Finder (not yet done: it needs a window on the Mac's screen)
+
+1. Copy `Xenosaga Episode I.dmg` to the Mac and double-click it; a window shows the app and an Applications folder.
+   Drag the app onto Applications, then eject the disk image.
+2. In Applications, double-click the app. If the disk image was downloaded (a browser, Mail or AirDrop mark it;
+   one copied with `scp` is not marked and opens at once), macOS says it cannot check the app for malicious
+   software (it is signed ad hoc, not by a developer): click Done, open System Settings > Privacy & Security,
+   scroll to "Xenosaga Episode I was blocked", click Open Anyway, and confirm with the Mac's password. Only the
+   first start asks.
+3. Expected: the app's icon (a star in two orbits on dark blue) in the Dock, one window of 1920 x 1080 or the
+   screen's size, and the setup screen saying no disc image is selected (none in /Applications). Click Select disc
+   image and pick it, or drag it onto the window; the box turns green with "Found: …". Click Start the game: the
+   logos, the opening and the title follow, with sound.
+4. Quit (Cmd-Q, or close the window): both processes end (Activity Monitor shows no `xsg` or `xsg-gpu`). The next
+   start goes past the setup screen straight to the logos. `~/Library/Application Support/xsg` holds `settings.ini`
+   and `saves`.
+

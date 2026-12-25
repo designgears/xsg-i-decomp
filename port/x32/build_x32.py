@@ -111,6 +111,8 @@ def main():
     ap.add_argument("--target", default="x86_64-pc-linux-gnu")
     ap.add_argument("-j", type=int, default=7)
     ap.add_argument("--only", default="", help="stop after this step")
+    ap.add_argument("--packaged", action="store_true",
+                    help="the game as an XSG_PACKAGED build has it (port/CMakeLists.txt): no build-machine folders")
     a = ap.parse_args()
     out = os.path.abspath(a.out or os.path.join(a.build, "x32"))
     os.makedirs(os.path.join(out, "bc"), exist_ok=True)
@@ -159,6 +161,10 @@ def main():
             if x in DROP or x == src or x.startswith("-Wno-error=") or x.startswith("-Wl,"):
                 i += 1
                 continue
+            if a.packaged and x.startswith("-DXSG_DEFAULT_GAME_DIR="):
+                x = '-DXSG_DEFAULT_GAME_DIR=""'
+            if a.packaged and x.startswith("-DXSG_DEFAULT_SHOT_DIR="):
+                x = '-DXSG_DEFAULT_SHOT_DIR="shots"'
             args.append(x)
             i += 1
         tuid = tuid_of(src if not src.startswith(a.build) else o)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# licenses.sh OUT BUILD SDL_LICENSE [linux|windows]: the licence texts of everything a package carries, into OUT
-# (a package's licenses/ folder), for make_appimage.sh and make_windows_zip.sh.  BUILD is the build folder: the
+# licenses.sh OUT BUILD SDL_LICENSE [linux|windows|mac]: the licence texts of everything a package carries, into OUT
+# (a package's licenses/ folder), for make_appimage.sh, make_windows_zip.sh and make_mac_app.sh (mac: run on Linux,
+# where the game is lowered, and the folder handed to the packager on the Mac).  BUILD is the build folder: the
 # fetched libraries (paraLLEl-GS, rcheevos, libchdr) are found in it.  SDL_LICENSE: the licence of the SDL3 that
 # is bundled.  A text that cannot be found stops the packaging: a package without its licences must not go out.
 # What each component is and how it is used: THIRD_PARTY.md, copied along.
@@ -53,6 +54,12 @@ if [ "$os" = windows ]; then
     # The MinGW-w64 runtime and winpthreads are linked in statically (libstdc++ and libgcc: GPL with the GCC
     # Runtime Library Exception, which asks for nothing in a program built with them).
     need "$(find /usr/share/licenses/mingw-w64-winpthreads /usr/share/licenses/mingw-w64-crt -name 'COPYING.MinGW-w64-runtime.txt' -print -quit 2>/dev/null)" MinGW-w64-runtime.txt
+elif [ "$os" = mac ]; then
+    # The app bundles the Vulkan loader and both drivers from LunarG's Vulkan SDK (MACOS.md); the system's libc++
+    # and libSystem are not bundled.
+    need "$spdx/Apache-2.0.txt" Vulkan-Loader.Apache-2.0.txt
+    need "$spdx/Apache-2.0.txt" MoltenVK.Apache-2.0.txt
+    mit KosmicKrisp.MIT.txt "KosmicKrisp, part of Mesa (https://mesa3d.org): copyright its authors"
 else
     # The AppImage bundles glibc (both sides), libstdc++ and libgcc_s: their licences, and where the sources are.
     need "$spdx/LGPL-2.1-only.txt" glibc.LGPL-2.1.txt
@@ -68,13 +75,21 @@ paraLLEl-GS (LGPL-3.0-or-later), in gpu/xsg-gpu: https://github.com/Arntzen-Soft
   port's source; there are none besides.  xsg-gpu can be rebuilt against a changed paraLLEl-GS:
   -DXSG_PGS_SOURCE_DIR=<checkout> (port/third_party/THIRD_PARTY.md).
 EOF
-if [ "$os" != windows ]; then
+if [ "$os" = linux ]; then
     cat >> "$out/SOURCES.txt" <<EOF
 glibc $(getconf GNU_LIBC_VERSION | sed 's/^glibc //') (LGPL-2.1-or-later), bundled for the game (usr/lib32) and the renderer (usr/lib64/glibc):
   https://sourceware.org/glibc/ .  They are separate files in the AppImage (--appimage-extract): other builds of them
   can take their place, and the renderer uses the system's glibc when that is at least as new.
 The AppImage runtime (type2-runtime: MIT; it links libfuse, LGPL-2.1, and squashfuse, BSD-2-Clause):
   https://github.com/AppImage/type2-runtime
+EOF
+fi
+if [ "$os" = mac ]; then
+    cat >> "$out/SOURCES.txt" <<EOF
+The Vulkan loader (Apache-2.0), MoltenVK (Apache-2.0) and KosmicKrisp (MIT), in Contents/Resources/gpu: unmodified,
+  from LunarG's Vulkan SDK for macOS (https://vulkan.lunarg.com); their sources:
+  https://github.com/KhronosGroup/Vulkan-Loader, https://github.com/KhronosGroup/MoltenVK,
+  https://github.com/LunarG/KosmicKrisp (the commits are in the SDK's VERSIONS.txt).
 EOF
 fi
 [ "$os" = windows ] && sed -i 's/$/\r/' "$out/SOURCES.txt"   # (CRLF for Notepad, as README.txt)

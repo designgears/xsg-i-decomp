@@ -41,7 +41,10 @@ next to the executable with the Vulkan loader (`libvulkan.1.dylib`) and their ma
 Both show the M1 as a GPU, so `[renderer] gpu` chooses: `0` (or blank) KosmicKrisp, `1` MoltenVK. `mac.cpp`
 lists the manifests in `VK_DRIVER_FILES` with KosmicKrisp last, since the bundled loader goes through the list from
 its end and Granite takes the first of equal GPUs. `GRANITE_VULKAN_LIBRARY` or `VK_DRIVER_FILES` set by the player
-win over the bundled ones. The log names the loader and drivers (`[xsg-gpu] Vulkan: ...`).
+win over the bundled ones. The log names the loader and drivers (`[xsg-gpu] Vulkan: ...`). It does not say which of
+them runs: seen (2026-12-25, test room `field`, the new engine at its defaults) is that `gpu = 1` is another driver
+than the default, with 2.1 ms a picture of compute after the scene where the default has none, as KosmicKrisp's faster
+compute would give; the whole picture took 6.5 ms on the card with `1`, 7.6 ms by default.
 
 Neither driver has the extended dynamic state 3 blend and write-mask features; `native.cpp` binds pipelines instead,
 as on other cards without them. MoltenVK has no geometry shaders or logic op either (the renderer uses neither), and
