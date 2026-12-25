@@ -465,6 +465,16 @@ What belongs to a place in the scene (numbers, the target's marker, printed text
 everything else against the window's edges, however wide it is. The game's screen fade covers it all but hold to skip
 and a movie's subtitles.
 
+Nothing covers what is said (`port/gpu/pcui/clear.h`). Subtitles (a scene's and a film's), boxes of talk with their name
+and prompts, items found, choices and what somebody says in a battle say where they are as they are drawn (`Said`); the
+overlays (the goal card and the Log's notes, toasts such as "Autosaved." and the game's other notices, achievement
+notices, the minimap, the radar and "Enemies alerted", hold to skip, the fast-forward chip) ask `Clear` first. Coming up,
+an overlay takes the first of its places that meets no text (hold to skip: the top corner, else the foot one); with none
+free it waits, the time it shows for held, and comes once the text is gone. It never moves while it is up: text that
+comes over it sends it away where it is, and it comes back once the text has been gone half a second, so the pauses
+between subtitles do not make it flicker. It holds at any size, text size and `hud_inset` because it compares the
+places themselves. The performance figures (F10) are a tool and stay where they are.
+
 While somebody talks, L1 (or the wheel) opens the log: every line of dialogue and every subtitle since the start, kept
 by xsg-gpu. The game stands still under it (`XSG_GPU_HOLD_LOG`). R1 switches `[game] text_auto`: a page that waits for
 the button goes on by itself after the time it takes to read it (`hud.c turn`; when the text only moves up, what was

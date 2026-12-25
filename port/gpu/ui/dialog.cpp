@@ -3,6 +3,7 @@
 
 #include "../menu/cfg.h"
 #include "../pcui/app.h"
+#include "../pcui/clear.h"
 #include "../pcui/icons.h"
 #include "gpu_ipc.h"
 #include "pm.h"
@@ -65,6 +66,7 @@ R Talk(const HudWin& w, int slot, bool top) {
     const std::vector<std::string> lines = k == 1 ? std::vector<std::string>() : Lines(w, k, bw - 96);
     const float bh = kPitch * k * float(std::max<size_t>(3, lines.size())) + 50;
     const R r{(ui.W - bw) * 0.5f, (top ? 70 : 1080 - 66 - bh) + in.d, bw, bh};
+    Said({r.x, r.y - 26, r.w, r.h + 26 + 44});     // with the name over it and the prompts under it
     Panel(r);
     Solid(r);
     if (w.name[0]) {
@@ -95,6 +97,7 @@ R Found(const HudWin& w, int slot) {
     for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
     const float bw = std::max(tw + 190, 460.0f), bh = 44 + kPitch * k * float(lines.size());
     const R r{(ui.W - bw) * 0.5f, 1080 - 96 - bh + in.d, bw, bh};
+    Said(r);
     Panel(r);
     Solid(r);
     Icon(kIcoM, ic::kPackage, r.x + 50, r.cy(), c::kText2);
@@ -113,9 +116,11 @@ void Caption(const HudWin& w) {
     for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
     if (w.framed) {
         const R r{(ui.W - tw) * 0.5f - 48, y0 - 20, tw + 96, h + 40};
+        Said(r);
         Panel(r);
         Solid(r);
     } else {
+        Said({(ui.W - tw) * 0.5f - 36, y0 - 10, tw + 72, h + 20});    // where the backing is, drawn or not
         Backing(tw, y0, h);
     }
     for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, y0 + pitch * (float(i) + 0.5f), c::kText, lines[i].c_str(), kC, k);
@@ -137,6 +142,7 @@ void Choice(const HudChoice& m, const R* talk) {
         r.y = talk->y > 540 ? talk->y - h - 18 : talk->b() + 18;
     }
     r.y += in.d;
+    Said(r);
     Panel(r);
     Solid(r);
     for (int i = 0; i < m.nquery; ++i) Text(kRow, r.x + 36, r.y + 32 + float(i) * 40, c::kText2, m.query[i], kL, w - 72);
@@ -276,6 +282,7 @@ void Notice(const HudMessage& m) {
         float w = std::max(320.0f, TextW(kLabel, m.title) + 80);
         for (auto& l : lines) w = std::max(w, TextW(kRow, l.c_str()) + 80);
         const R r{(ui.W - w) * 0.5f, kNoticeY - (1 - in) * 14, w, 62 + 38 * float(std::max<size_t>(lines.size(), 1))};
+        Said(r);
         Fill(r, IM_COL32(12, 18, 32, 236), 16);
         Edge(r, 16);
         const int id = MemberNamed(m.title);

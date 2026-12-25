@@ -3,6 +3,7 @@
 #include "ach.h"
 
 #include "app.h"
+#include "clear.h"
 
 #include "../menu/cfg.h"
 
@@ -208,13 +209,16 @@ void AchNoticeDraw() {
     AchBadgesPump();
     if (g_notes.empty() || g_notes.front().t < 0) return;
     const AchNotice& n = g_notes.front().n;
+    const float w = std::clamp(std::max(TextW(kRowB, n.title), TextW(kLabel, n.text)) + 220, 560.0f, 900.0f);
+    const R spot{(ui.W - w) * 0.5f, 10, w, 136};
+    const Place p = Clear(Key("clear achievement"), &spot);
+    if (p.held) g_notes.front().t = ui.t;       // over a subtitle it waits, and then shows for its whole time
     const float age = float(ui.t - g_notes.front().t), life = Life(n);
     const float in = ui.motion ? Out(std::min(1.0f, age / 0.32f)) : 1.0f, out = std::clamp((life - age) / 0.35f, 0.0f, 1.0f);
     const float keep = ui.a;
-    ui.a *= std::min(in, out);
+    ui.a *= std::min(in, out) * p.show;
     const bool unlock = n.kind == ACH_NOTE_UNLOCK, mastery = n.kind == ACH_NOTE_MASTERY, bad = n.kind == ACH_NOTE_ERROR;
     const ImU32 col = bad ? c::kWarn : unlock || mastery ? c::kGold : c::kPoints;
-    const float w = std::clamp(std::max(TextW(kRowB, n.title), TextW(kLabel, n.text)) + 220, 560.0f, 900.0f);
     const R r{(ui.W - w) * 0.5f, 34 + (1 - in) * -24, w, 112};
     Fill(r, IM_COL32(17, 25, 42, 246), 14);
     Edge(r, 14);

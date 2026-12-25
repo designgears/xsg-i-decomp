@@ -5,6 +5,7 @@
  * time ("always"), and on the Log key in any case.  A show that is due waits for the field.  Top left, under where the
  * fast-forward chip goes (overlay.cpp), clear of the radar and the skip prompt on the right. */
 #include "app.h"
+#include "clear.h"
 #include "pcui.h"
 
 #include "../menu/cfg.h"
@@ -143,6 +144,17 @@ void GoalDraw() {
     const bool beside = xsgui::MinimapShown(&map) && map.x < ui.side + kW && map.y < kTop + 200;
     g_x = Ease(Key("goal_x"), beside ? map.r() + 24 : ui.side);
     const float card = Shown(g_goal_t, GoalLife()), note = Shown(g_note_t, NoteLife());
+    // the whole column at its fullest, also while it waits to come in, so that it does not meet text as it grows
+    const bool card_on = g_goal_t > -50 && ui.t - g_goal_t <= GoalLife(), note_on = g_note_t > -50 && ui.t - g_note_t <= NoteLife();
+    const float card_h = card_on ? 98 + Para(kBody, 0, 0, kW - 56 - 26, 0, g_h.text, 3, false) + 20 : g_h.mode == 2 && g_h.title[0] ? 46 : 0;
+    const float note_h = note_on ? Para(kBody, 0, 0, kW - 60 - 24, 0, g_note.c_str(), 3, false) + 30 + 12 : 0;
+    const R spot{g_x - 24, kTop, kW + 24, card_h + note_h};
+    const Place p = Clear(Key("clear goal"), &spot);
+    if (p.held) {               // waiting for the text: it shows its whole time once the text is gone
+        if (card_on) g_goal_t = ui.t;
+        if (note_on) g_note_t = ui.t;
+    }
+    ui.a *= p.show;
     float h = card > 0 ? Card(kTop, card) : 0;
     if (g_h.mode == 2 && g_h.title[0] && card < 1) h = std::max(h, Line1(kTop, 1 - card));     // the card turns back into the line
     if (note > 0) Note(kTop + h + (h > 0 ? 12 : 0), note);

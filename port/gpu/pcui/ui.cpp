@@ -4,6 +4,7 @@
 #include "../menu/cfg.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
+#include "clear.h"
 #include "icons.h"
 #include "link.h"
 #include "pm.h"
@@ -780,8 +781,11 @@ void ToastDraw() {
     const float age = float(ui.t - g_toast.t), life = ToastLife();
     if (age > life || g_toast.msg.empty()) return;
     const float a = std::min(1.0f, (life - age) / 0.25f), w = TextW(kRow, g_toast.msg.c_str()) + 92;
+    const R spot{(ui.W - w) * 0.5f - 10, 918, w + 20, 74};
+    const Place p = Clear(Key("clear toast"), &spot);
+    if (p.held) g_toast.t = ui.t;       // "Autosaved." while somebody talks: it shows its whole time once they have done
     const float keep = ui.a;
-    ui.a *= a;
+    ui.a *= a * p.show;
     const float shake = g_toast.bad && ui.motion ? 9 * std::exp(-age * 11) * std::sin(age * 58) : 0;    // a refusal shakes its head
     const R r{(ui.W - w) * 0.5f + shake, 918 + (ui.motion ? (1 - Out(age / 0.18f)) * 16 : 0), w, 58};
     const ImU32 col = g_toast.bad ? c::kWarn : c::kUp;

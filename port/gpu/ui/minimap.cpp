@@ -9,6 +9,7 @@
 
 #include "../menu/cfg.h"
 #include "../pcui/app.h"
+#include "../pcui/clear.h"
 #include "../pcui/pcui.h"
 #include "map_shared.h"
 #include "pointer.h"
@@ -377,9 +378,11 @@ void MinimapDraw() {
     if (g_now.room != g_turned_room) g_yaw = Want(), g_turned_room = g_now.room;      // a new room: no turning in from the last one
     g_yaw += Wrap(Want() - g_yaw) * (1 - std::exp(-ui.dt * 5));
     if (g_vis <= 0 || g_plan.tri.empty()) return;
-    const float keep = ui.a;
-    ui.a *= Smooth(g_vis) * float(std::clamp(g_now.shown, 0, 128)) / 128 * float(std::clamp(xsgcfg::GetInt("display.minimap_opacity"), 20, 100)) / 100;
     const R r = g_rect = Corner();
+    const pcui::Place clear = pcui::Clear(Key("clear minimap"), &r);     // a box of talk at its corner (4:3): it steps aside
+    if (clear.show <= 0) return;
+    const float keep = ui.a;
+    ui.a *= Smooth(g_vis) * float(std::clamp(g_now.shown, 0, 128)) / 128 * float(std::clamp(xsgcfg::GetInt("display.minimap_opacity"), 20, 100)) / 100 * clear.show;
     constexpr float kCut = 16;
     Fill(r, IM_COL32(8, 13, 23, 186), kCut);
     View v;

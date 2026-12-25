@@ -3,6 +3,7 @@
 
 #include "../menu/cfg.h"
 #include "../pcui/art.h"
+#include "../pcui/clear.h"
 #include "../pcui/icons.h"
 #include "art.h"
 #include "gpu_ipc.h"
@@ -280,20 +281,33 @@ void RadarDraw() {
     const float beat = 0.5f + 0.5f * float(std::sin(ui.t * 7));
     R map;
     const bool minimap = MinimapShown(&map);    // it has the radar's people and enemies in it
+    const char* const text = "Enemies alerted";
+    const float w = TextW(kLabel, text) + 68;
+    const bool below = minimap && map.y < 540;
+    const R banner{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - ui.side - w,
+                   minimap ? (below ? map.b() + 16 : map.y - 62) : cy - rad - 62, w, 46};
+    const R disc{cx - rad, cy - rad, rad * 2, rad * 2};
+    auto both = [](const R& a, const R& b) {
+        const float x = std::min(a.x, b.x), y = std::min(a.y, b.y);
+        return R{x, y, std::max(a.r(), b.r()) - x, std::max(a.b(), b.b()) - y};
+    };
+    const R spot = !m.alert ? disc : minimap ? banner : both(banner, disc);
+    const Place clear = pcui::Clear(Key("clear radar"), &spot);
+    if (clear.show <= 0) return;
+    ui.a *= clear.show;
     if (m.alert) {   // an enemy has noticed her
-        const char* const text = "Enemies alerted";
-        const float w = TextW(kLabel, text) + 68;
-        const bool below = minimap && map.y < 540;
-        const R r{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - ui.side - w,
-                  minimap ? (below ? map.b() + 16 : map.y - 62) : cy - rad - 62, w, 46};
+        const R& r = banner;
         Fill(r, c::kPanel, 12);
         Fill({r.x, r.y, 4, r.h}, c::kDown);
-        ui.a = keep * (0.55f + 0.45f * beat);
+        ui.a = keep * clear.show * (0.55f + 0.45f * beat);
         Icon(kIcoS, ic::kWarning, r.x + 30, r.cy(), c::kDown);
-        ui.a = keep;
+        ui.a = keep * clear.show;
         Text(kLabel, r.x + 50, r.cy(), c::kText, text);
     }
-    if (m.alpha <= 0 || minimap) return;
+    if (m.alpha <= 0 || minimap) {
+        ui.a = keep;
+        return;
+    }
     ui.a *= float(m.alpha) / 128;
     Disc(cx, cy, rad, IM_COL32(8, 13, 23, 150));
     if (m.alert) Ring(cx, cy, rad, IM_COL32(255, 122, 104, int(110 + 120 * beat)), 3);
@@ -330,10 +344,13 @@ void SkipDraw() {
     const float target = (st & 0x2ff) ? 1.0f : 0.0f;
     g_skip_vis += std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f);
     if (g_skip_vis <= 0) return;
-    ui.a = g_skip_vis;
     const float held = float(st & 0xff) / 255, pw = PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 27, 0, false), tw = TextW(kLabel, "Hold to skip");
     const float w = pw + tw + 58;
-    const R r{ui.W - ui.side - w, kEdge, w, 50};      // the top corner: subtitles are at the foot
+    const R spots[2] = {{ui.W - ui.side - w, kEdge, w, 50}, {ui.W - ui.side - w, 1080 - kEdge - 50, w, 50}};   // the top corner: subtitles are mostly at the foot
+    const Place clear = pcui::Clear(Key("clear skip"), spots, 2);
+    if (clear.show <= 0) return;
+    ui.a = g_skip_vis * clear.show;
+    const R& r = spots[clear.at];
     Fill(r, c::kPanel, 12);
     if (Hovered(GPU_MOUSE_UI_SKIP, 0)) Fill(r, IM_COL32(255, 255, 255, 20), 12);
     auto label = [&](ImU32 col) {
@@ -356,8 +373,9 @@ void MovieCaption() {
     const auto lines = Wrap(kTalk, PointerCaption().c_str(), (ui.W - 160) / k);
     float tw = 0;
     for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
-    if (xsgcfg::GetBool("display.subtitle_backing") && !lines.empty())
-        Round({(ui.W - tw) * 0.5f - 36, 74 - 24 * k - 10, tw + 72, 48 * k * float(lines.size()) + 20}, IM_COL32(4, 7, 13, 170), 14);
+    const R block{(ui.W - tw) * 0.5f - 36, 74 - 24 * k - 10, tw + 72, 48 * k * float(lines.size()) + 20};
+    if (!lines.empty()) Said(block);
+    if (xsgcfg::GetBool("display.subtitle_backing") && !lines.empty()) Round(block, IM_COL32(4, 7, 13, 170), 14);
     for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, 74 + float(i) * 48 * k, c::kText, lines[i].c_str(), kC, k);
 }
 }  // namespace
