@@ -466,6 +466,39 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
     }
 }
 
+/* The images and skies a part will draw with, asked for as it comes (eg_ahead.h): the walk of BuildPart and Add */
+void Want(const Part& part, const Program& pr) {
+    const EgPart& p = part.p;
+    const auto set = g_sets.find(p.set);
+    const auto it = g_meshes.find(p.mesh);
+    if (set == g_sets.end() || it == g_meshes.end()) return;
+    Mesh& m = it->second;
+    Ready(m, pr);
+    if (m.layout != pr.layout) return;
+    auto word = [&](uint32_t qw, int l) { uint32_t v; std::memcpy(&v, &p.q[qw - EG_CONST_QW0][l], 4); return v; };
+    auto prim = [&](uint32_t qw) { return word(qw, 1) >> 15 & 0x7ff; };
+    const uint32_t named = Bits(part.regs.Of(0).tex0, 0, 14), mark = p.kind >> 8 & 0xff;
+    auto want = [&](const State& s, int32_t source, int strip) {
+        if ((Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) || !Bits(s.prim, 4, 1) || source >= 0) return;
+        Ahead(*g_dev, p.set, set->second, s);
+        if (mark && strip == 0 && xsgsky::Enhanced())
+            xsgsky::Ahead(mark, s.tex0, s.clamp, p.set, [id = p.set, &bytes = set->second, tex0 = s.tex0](uint32_t* w, uint32_t* h) { return Whole(id, bytes, tex0, w, h); });
+    };
+    Regs regs = part.regs;
+    for (const MeshRun& run : m.runs) {
+        if (run.change >= 0 && !(pr.style & kProjected)) Change(regs, m.changes[size_t(run.change)], word(967, 3) != 0);
+        for (int strip = 0; strip < (pr.variant == 2 ? 2 : 1); ++strip) {
+            const State s = regs.Of(prim(1011 + uint32_t(strip)));
+            want(s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, strip);
+        }
+        if (pr.variant == 3) {
+            Regs env = regs;
+            Environment(env, p);
+            want(env.Of(prim(1010)), part.source[1], 2);
+        }
+    }
+}
+
 void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, uint32_t index) {
     const State& s = d.s;
     auto* const cmd = st.cmd;
@@ -824,6 +857,7 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
         }
         g_drawn = Draws(p.p);
         if (Program pr; g_alone && Known(p.p, &pr)) Follow(g_regs, p.p, pr);
+        if (Program pr; Known(p.p, &pr)) Want(p, pr);
         g_frame.items.push_back({Item::kPart, uint32_t(g_frame.parts.size() - 1)});
         break;
     }

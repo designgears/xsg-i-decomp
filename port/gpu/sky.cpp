@@ -2,7 +2,8 @@
  * The skies, drawn better (sky.h).
  *
  * The game's skies are 8-bit pictures of 32 to 256 texels on a dome: one texel is 5 to 90 pixels wide on the screen.  What is made of
- * them, on a thread of its own when a sky is first seen (a few megabytes, some 50 ms):
+ * them, a few megabytes in up to some 20 ms, on threads of their own: in the new engine as soon as the batch is known (engine/eg_ahead.h),
+ * in the classic renderer when a sky is first drawn:
  *   painted skies   four times the size by a cubic, without the steps and the noise of their palette, and once more without the
  *                   clouds; the shader lets wisps of cloud work on the difference of the two
  *   star fields     every bright texel is a star: where it is, how bright, which colour; the shader draws points
@@ -12,6 +13,7 @@
 #include "sky.h"
 
 #include "device.hpp"
+#include "engine/eg_ahead.h"
 #include "menu/cfg.h"
 
 #include <algorithm>
@@ -361,11 +363,23 @@ std::mutex g_noise_lock;
 std::vector<uint32_t> g_noise_px;       // made, and not yet an image
 bool g_noise_made;
 Vulkan::ImageHandle g_noise, g_none;
+eg::ahead::Handle g_noise_job;          // the noise made and on the card ahead (Ahead)
 
 Vulkan::ImageHandle Upload(const Image& i, bool mips) {
     auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(i.w, i.h, i.format, mips);
     const Vulkan::ImageInitialData data = {i.px.data(), 0, 0};
     return g_dev->create_image(ci, &data);
+}
+void UploadNoise() {        // (with g_noise_lock)
+    if (!g_noise) g_noise = Upload({kNoise, kNoise, VK_FORMAT_R8G8B8A8_UNORM, std::move(g_noise_px)}, true);
+}
+void NoiseAhead() {
+    if (g_noise_job) return;
+    g_noise_job = eg::ahead::Run(~0ull, [] {
+        std::lock_guard<std::mutex> lock(g_noise_lock);
+        if (!g_noise_made) g_noise_px = MakeNoise(), g_noise_made = true;
+        UploadNoise();
+    });
 }
 
 }  // namespace
@@ -374,7 +388,12 @@ struct Sky {
     Line line;
     int x = 0, y = 0, w = 1, h = 1;     // its part of the texture
     bool rs = false, rt = false;
-    struct Made { Image img[3]; std::atomic<bool> ready{false}; };
+    struct Made {
+        Image img[3];
+        std::atomic<bool> ready{false};
+        eg::ahead::Handle job;          // made ahead (Ahead): then also on the card,
+        Vulkan::ImageHandle up[3];      // as these
+    };
     std::shared_ptr<Made> made;
     mutable Vulkan::ImageHandle img[3];
     uint32_t used = 0;
@@ -399,9 +418,11 @@ uint32_t Bits(uint64_t v, int at, int n) { return uint32_t(v >> at) & ((1u << n)
 void InitPictures(Vulkan::Device* dev) {
     g_dev = dev;
     if (!g_none) g_none = Upload({1, 1, VK_FORMAT_R8G8B8A8_UNORM, {0xff808080u}}, false);
+    if (Enhanced()) NoiseAhead();       // (while the logos are shown: no sky waits for it)
 }
 
-std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, const std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)>& decode) {
+namespace {
+std::shared_ptr<Sky> Find(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content) {
     if (!mark || mark > std::size(kLines)) return {};
     uint64_t key = mark;
     for (uint64_t v : {tex0, clamp, content}) key = (key ^ v) * 0x9e3779b97f4a7c15ull, key ^= key >> 29;
@@ -419,31 +440,62 @@ std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t
         part(int(Bits(clamp, 2, 2)), int(Bits(clamp, 24, 10)), int(Bits(clamp, 34, 10)), th, &s->y, &s->h, &s->rt);
     }
     s->used = g_now;
-    if (!s->made && s->line.kind != KEPT && Enhanced()) {
+    return s;
+}
+/* Its part of the texture, or false: the texture is smaller than CLAMP says */
+bool Cut(const Sky& s, const std::vector<uint32_t>& px, uint32_t w, uint32_t h, Pic* p) {
+    if (s.x + s.w > int(w) || s.y + s.h > int(h)) return false;
+    *p = Pic(s.w, s.h, s.rs || s.line.kind == DOME, s.rt);     // (that one is drawn all around, whatever the model does)
+    for (int j = 0; j < s.h; ++j)
+        for (int i = 0; i < s.w; ++i)
+            for (int c = 0; c < 3; ++c) p->Here(i, j).c[c] = float(px[size_t(s.y + j) * w + size_t(s.x + i)] >> (8 * c) & 255);
+    return true;
+}
+double Now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+void Work(Kind kind, const Pic& p, Sky::Made& made, double t0) {
+    Make(kind, p, made.img);
+    size_t bytes = 0;
+    for (const Image& i : made.img) bytes += 4 * i.px.size();
+    std::fprintf(stderr, "[sky] a sky of %d x %d texels: %.1f MB made in %.0f ms\n", p.w, p.h, double(bytes) / 1e6, Now() - t0);
+}
+}  // namespace
+
+std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, const std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)>& decode) {
+    std::shared_ptr<Sky> s = Find(mark, tex0, clamp, content);
+    if (s && !s->made && s->line.kind != KEPT && Enhanced()) {
         uint32_t w, h;
         const std::vector<uint32_t> px = decode(&w, &h);
         s->made = std::make_shared<Sky::Made>();
-        if (s->x + s->w <= int(w) && s->y + s->h <= int(h)) {
-            Pic p(s->w, s->h, s->rs || s->line.kind == DOME, s->rt);     // (that one is drawn all around, whatever the model does)
-            for (int j = 0; j < s->h; ++j)
-                for (int i = 0; i < s->w; ++i)
-                    for (int c = 0; c < 3; ++c) p.Here(i, j).c[c] = float(px[size_t(s->y + j) * w + size_t(s->x + i)] >> (8 * c) & 255);
+        if (Pic p; Cut(*s, px, w, h, &p))
             std::thread([p = std::move(p), made = s->made, kind = s->line.kind] {
-                const auto t0 = std::chrono::steady_clock::now();
+                const double t0 = Now();
                 {
                     std::lock_guard<std::mutex> lock(g_noise_lock);
                     if (!g_noise_made) g_noise_px = MakeNoise(), g_noise_made = true;
                 }
-                Make(kind, p, made->img);
-                size_t bytes = 0;
-                for (const Image& i : made->img) bytes += 4 * i.px.size();
-                std::fprintf(stderr, "[sky] a sky of %d x %d texels: %.1f MB made in %.0f ms\n", p.w, p.h, double(bytes) / 1e6,
-                             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                Work(kind, p, *made, t0);
                 made->ready = true;
             }).detach();
-        }
     }
     return s;
+}
+
+void Ahead(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)> decode) {
+    std::shared_ptr<Sky> s = Find(mark, tex0, clamp, content);
+    if (!s || s->made || s->line.kind == KEPT || !Enhanced()) return;
+    NoiseAhead();
+    s->made = std::make_shared<Sky::Made>();
+    s->made->job = eg::ahead::Run(content, [decode = std::move(decode), sky = *s, made = s->made.get()] {
+        const double t0 = Now();
+        uint32_t w, h;
+        const std::vector<uint32_t> px = decode(&w, &h);
+        Pic p;
+        if (!Cut(sky, px, w, h, &p)) return;
+        Work(sky.line.kind, p, *made, t0);
+        for (int i = 0; i < 3; ++i)
+            if (Image& m = made->img[i]; m.w) made->up[i] = Upload(m, false), m = {};
+        made->ready = true;
+    });
 }
 
 std::shared_ptr<Sky> Sample() {
@@ -453,12 +505,14 @@ std::shared_ptr<Sky> Sample() {
 }
 
 void Give(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const float (*inv)[4], double frame, float scale) {
+    if (s.made && s.made->job) eg::ahead::Finish(s.made->job), eg::ahead::Finish(g_noise_job);     // (never the original for a picture first)
     const bool on = Enhanced() && s.made && s.made->ready;
     if (on && !s.img[0]) {
         for (int i = 0; i < 3; ++i)
-            if (Image& m = s.made->img[i]; m.w) s.img[i] = Upload(m, false), m = {};
+            if (s.made->up[i]) s.img[i] = s.made->up[i];
+            else if (Image& m = s.made->img[i]; m.w) s.img[i] = Upload(m, false), m = {};
         std::lock_guard<std::mutex> lock(g_noise_lock);
-        if (!g_noise) g_noise = Upload({kNoise, kNoise, VK_FORMAT_R8G8B8A8_UNORM, std::move(g_noise_px)}, true);
+        UploadNoise();
     }
     for (unsigned i = 0; i < 3; ++i)
         cmd.set_texture(1, i, (on && s.img[i] ? s.img[i] : g_none)->get_view(), Vulkan::StockSampler::LinearWrap);

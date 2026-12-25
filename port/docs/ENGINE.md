@@ -38,6 +38,7 @@ written before and during the building; where they differ from the code, the cod
 |---|---|
 | `eg_frame.h` | what a picture consists of: registers, assets, the list of draws |
 | `eg_mesh.cpp`, `eg_image.cpp`, `eg_program.h` | meshes from the game's VIF codes, textures, the VU1 programs by number |
+| `eg_ahead.*` | threads that decode textures and make skies before the picture that needs them ("Textures ahead") |
 | `eg_scene.cpp`, `eg_part.*` | the models |
 | `eg_regs.cpp`, `eg_names.*`, `eg_prim.*` | the packets: registers, names, prims, copies and captures |
 | `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
@@ -154,6 +155,20 @@ what has not been drawn for 300 pictures goes when the limit is passed and is re
 alone passes it, the largest enlarged ones go back to the original (and stay so), then the largest files are read again a mipmap smaller.
 `texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under.
 
+## Textures ahead
+
+A part names its textures when it comes on the ring, before its step is complete and drawn, and the game sends a texture set before the parts that use
+it. So `Want` (`eg_scene.cpp`, the walk of `BuildPart`) asks for them then, and four threads of their own (`eg_ahead.*`) do the work while the game goes on:
+textures decoded out of their set (`eg_image.cpp Ahead`), what `textures = enhanced` makes of a sky (`sky.cpp Ahead`), the mipmaps and sharper textures of
+`texture_filter = smooth` (`eg_surface.cpp Tick`), and each of them onto the card (Granite takes the transfer queue for that where the card has one). The
+picture that draws one takes it if it is done, and otherwise waits for that one alone (`ahead::Finish`; one no thread has begun yet it does itself): nothing is drawn
+late, grey or with another texture, and the pictures are the same as before. What a texture's first draw says of its alpha (TCC, the alpha test) is still decided
+on the drawing thread (`surface::Fit`). A set that changes or goes waits for its jobs first (`ahead::Settle`).
+
+The images made during play (the picture brought to the window, the buffers' copies, the pool of the passes' targets) come out of larger blocks of the card's memory
+(`IMAGE_MISC_FORCE_NO_DEDICATED_BIT`): with memory of their own each, one took 26 to 112 ms now and then (NVIDIA). The star skies find the middle brightness around
+each texel by counting (texels are whole numbers to 255), not by sorting: a 256 x 256 one is made in 6 ms instead of 23, the same to the bit.
+
 ## Pipelines ahead
 
 On a first start (no pipeline cache, none of the driver's) every pipeline a draw meets is made on the draw thread, 30 to 300 ms each: a stutter in the first
@@ -239,9 +254,22 @@ driver, the buffers made anew each picture and the texture names; the game's is 
 each in the per-picture buffer (about 40 % of it in the street).
 
 Entering a room (`.work/tools/meshes/cost.py`, 2026-12-25): the renderer's longest picture to build on the way in was 17 to 30 ms in the street and 12 to 21 ms
-in the tutorial fight from run to run, mostly decoding textures (up to 8 ms) and the engine's skies (up to 12 ms). Placing the meshes took up to 1.9 ms of it when
-the buffers were made anew for each new mesh, 0.8 ms now. The game's looks at meshes and texture sets took up to 0.9 to 1.5 ms of a vblank when every 30th was at
-all of one, 0.14 to 0.66 ms in slices; a set that is new or changed is summed whole once (up to 1.4 ms), as it is sent whole.
+in the tutorial fight from run to run, mostly decoding textures (up to 8 ms) and the engine's skies (up to 12 ms); these are made ahead now ("Textures ahead").
+Placing the meshes took up to 1.9 ms of it when the buffers were made anew for each new mesh, 0.8 ms now. The game's looks at meshes and texture sets took up to
+0.9 to 1.5 ms of a vblank when every 30th was at all of one, 0.14 to 0.66 ms in slices; a set that is new or changed is summed whole once (up to 1.4 ms), as it is sent whole.
+
+The longest pictures over 80 s (`.work/tools/smooth/cases.py`, 2026-12-25, 1920 x 1080, one run each, before and after "Textures ahead"; ms a step took beyond its
+vblanks, the renderer's part in brackets, the film from its start; the machine was shared, so 1 to 5 ms either way is noise):
+
+| | room, two room changes, two autosaves | start of a fight | large effect, attacks | ev1310 from the Theater | main menu |
+|---|---|---|---|---|---|
+| before | 46 (18) | 34 (2) | 35 (0.6) | 34 (48) | 43 (0.4) |
+| after | 42 (7) | 11 (0.7) | 27 (0.2) | 4 (0.5) | 11 and 50 in two runs (0.2) |
+
+What is left over 4 ms is the game's own work in one step: a room change (loading), the start of a fight, the load of a large effect, the native menu's opening
+(its tables 6 ms, its first snapshot 6.6). An autosave cost the game 0.04 to 0.16 ms. Uncapped through eight rooms round and round, then ev1310 and its fight
+(`.work/tools/smooth/mem.py`, 100 s): the game stayed at 80 to 82 MB and the card at 278 MB (326 in the film); xsg-gpu grew from 470 to 620 MB, less each round
+(2 MB the last), the same before.
 
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 

@@ -27,6 +27,7 @@
 #include "frame_rate.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
+#include "engine/eg_ahead.h"
 #include "engine/eg_card.h"
 #include "engine/eg_hdr.h"
 #include "engine/eg_picture.h"
@@ -457,7 +458,7 @@ struct Renderer {
         nearest = xsginput::Option("filter", "XSG_GPU_FILTER", "linear") == "nearest";
         Log("window: present %s, aspect %s, %s scaling, %s filter, F11 fullscreen", pm.c_str(), aspect.c_str(),
             integer_scale ? "integer" : "fit", nearest ? "nearest" : "linear");
-        bool ok = wsi->init_context_from_platform(3, {}, kFlags) && wsi->init_device();   // threads: the ownership GS's, frame_rate's
+        bool ok = wsi->init_context_from_platform(eg::ahead::kFirstIndex + eg::ahead::kThreads, {}, kFlags) && wsi->init_device();   // threads: the ownership GS's, frame_rate's, the engine's ahead
         // Three frames between the CPU and the GPU, not Granite's two: begin_frame waits for the
         // older frame's GPU work, which on Windows can sit behind a late compositor (#3).
         if (ok) wsi->get_device().init_frame_contexts(3);
@@ -558,7 +559,7 @@ struct Renderer {
 
     bool InitHeadless() {
         ctx = std::make_unique<Vulkan::Context>();
-        ctx->set_num_thread_indices(3);   // the renderer, the ownership GS and frame_rate's
+        ctx->set_num_thread_indices(eg::ahead::kFirstIndex + eg::ahead::kThreads);   // the renderer, the ownership GS, frame_rate's and the engine's ahead
         if (!ctx->init_instance_and_device(nullptr, 0, nullptr, 0, kFlags)) return false;
         headless_dev = std::make_unique<Vulkan::Device>();
         headless_dev->set_context(*ctx);

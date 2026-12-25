@@ -29,6 +29,7 @@
 #include <SDL3/SDL.h>
 #endif
 #include "device.hpp"
+#include "eg_ahead.h"
 #include "eg_frame.h"
 
 namespace eg::surface {
@@ -85,6 +86,7 @@ struct Picture {
     std::atomic<bool> asked{false}, asked_smooth{false};
     size_t bytes = 0;                           /* of `better` */
     bool over = false;                          /* some alpha is above 1.0 */
+    bool varies = false;                        /* not all alpha is the same */
     bool dumped = false;
     uint32_t file_gen = 0;                      /* of PackGen when `file` was looked for */
     File file;                                  /* a mod's that stands for it */
@@ -443,32 +445,27 @@ void Trim() {
 
 }  // namespace
 
-std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& px, const Image& image, const State& s, bool model) {
-    g_dev = &dev;
+std::shared_ptr<Picture> Texels(const std::vector<uint32_t>& px, const Image& image, uint64_t tex0, uint64_t clamp, bool model) {
     auto p = std::make_shared<Picture>();
     p->w = image.w, p->h = image.h;
     p->key = Key(px, image.w, image.h);
     p->over = image.over;
     p->plain = true;
     for (uint32_t k = 0; k < 2; ++k) {
-        const uint32_t mode = Bits(s.clamp, 2 * k, 2), mask = Bits(s.clamp, 4 + 20 * k, 10), first = Bits(s.clamp, 14 + 20 * k, 10);
-        const uint32_t size = 1u << std::min(10u, Bits(s.tex0, 26 + 4 * k, 4));
+        const uint32_t mode = Bits(clamp, 2 * k, 2), mask = Bits(clamp, 4 + 20 * k, 10), first = Bits(clamp, 14 + 20 * k, 10);
+        const uint32_t size = 1u << std::min(10u, Bits(tex0, 26 + 4 * k, 4));
         p->wrap[k] = mode == 0 || mode == 3;
         /* (S & MSK) | FIX is a repeat when the mask is whole and FIX lies on a multiple of it */
         if (mode == 3 && ((mask & (mask + 1)) || (first & mask))) p->plain = false;
         /* a texture that says it has one texel: whatever CLAMP names, the GS does not come further */
         if (size == 1) p->plain = false;
     }
-    const bool tests = Bits(s.test, 0, 1) && Bits(s.test, 1, 3) >= 4, tcc = Bits(s.tex0, 34, 1);
-    const uint32_t ref = Bits(s.test, 4, 8);
     const auto [low, high] = std::minmax_element(px.begin(), px.end(), [](uint32_t a, uint32_t b) { return a >> 24 < b >> 24; });
-    const bool varies = (*low >> 24) != (*high >> 24);
-    p->source.alpha = tcc && varies && (Bits(s.prim, 6, 1) || tests);
-    if (p->source.alpha && tests && !Bits(s.prim, 6, 1) && ref >= 16) p->cut = int(ref);
+    p->varies = (*low >> 24) != (*high >> 24);
     if (!model) return p;
     p->source.w = p->w, p->source.h = p->h;
     p->source.wrap_s = p->wrap[0], p->source.wrap_t = p->wrap[1];
-    p->source.palette = Bits(s.tex0, 20, 6) >= 0x13;
+    p->source.palette = Bits(tex0, 20, 6) >= 0x13;
     p->source.px = px;
     if (std::max(p->w, p->h) <= 16 || (*high >> 24) > 0x80 || !p->plain) return p;
     uint32_t seen[2] = {px[0], px[0]};
@@ -480,6 +477,14 @@ std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& 
     const auto k = std::lower_bound(std::begin(kKeep), std::end(kKeep), p->key, [](const Keep& a, uint64_t b) { return a.key < b; });
     if (k != std::end(kKeep) && k->key == p->key && !k->w) p->larger = false;
     return p;
+}
+
+void Fit(Vulkan::Device& dev, Picture& p, const State& s) {
+    g_dev = &dev;
+    const bool tests = Bits(s.test, 0, 1) && Bits(s.test, 1, 3) >= 4, tcc = Bits(s.tex0, 34, 1);
+    const uint32_t ref = Bits(s.test, 4, 8);
+    p.source.alpha = tcc && p.varies && (Bits(s.prim, 6, 1) || tests);
+    if (p.source.alpha && tests && !Bits(s.prim, 6, 1) && ref >= 16) p.cut = int(ref);
 }
 
 Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name) {
@@ -515,6 +520,41 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
     return look;
 }
 
+namespace {
+
+/* What has come onto the card (Tick) */
+void Took(const std::shared_ptr<Picture>& p, const Made& m, Vulkan::ImageHandle img) {
+    size_t bytes = 0;
+    for (const auto& l : m.levels) bytes += l.size();
+    if (m.smooth || !m.file.path.empty()) {
+        const bool current = m.file.path == p->file.path && m.file.stamp == p->file.stamp;      /* (not a file the mods have changed meanwhile) */
+        if (m.smooth) {
+            p->smooth = std::move(img);
+            return;
+        }
+        if (p->shrinking) p->shrinking = false, --g_shrinking;
+        if (!current) return;
+        p->reading = false;
+        g_bytes -= std::min(g_bytes, p->filed ? p->filed_bytes : 0);
+        p->filed = std::move(img);              /* (none for one that cannot be read: the original) */
+        p->filed_bytes = p->filed ? bytes : 0;
+        g_bytes += p->filed_bytes;
+        if (p->filed) List(p);
+        return;
+    }
+    if (p->held) return;                        /* (asked for before it was sent back) */
+    p->better = std::move(img);
+    p->bytes = bytes;
+    g_bytes += p->bytes;
+    List(p);
+}
+
+/* On their way to the card, on the threads of eg_ahead.h: the picture that draws does not wait for the copies */
+struct Coming { std::shared_ptr<Picture> p; std::unique_ptr<Made> m; Vulkan::ImageHandle img; ahead::Handle job; };
+std::vector<std::unique_ptr<Coming>> g_coming;
+
+}  // namespace
+
 void Tick(Vulkan::Device& dev) {
     ++g_tick;
     g_dev = &dev;
@@ -522,42 +562,25 @@ void Tick(Vulkan::Device& dev) {
     Settings();
     if (g_enhanced) Start();
     NetTick();
-    size_t left = 4u << 20;                     /* bytes a picture may bring to the card */
+    for (auto it = g_coming.begin(); it != g_coming.end();)
+        if (Coming& c = **it; ahead::Done(c.job)) Took(c.p, *c.m, std::move(c.img)), it = g_coming.erase(it);
+        else ++it;
+    size_t left = 4u << 20;                     /* bytes a picture may send to the card */
     while (left) {
-        std::shared_ptr<Picture> p;
-        std::unique_ptr<Made> m;
+        auto c = std::make_unique<Coming>();
         {
             std::lock_guard<std::mutex> l(g_lock);
             if (g_ready.empty()) break;
-            p = std::move(g_ready.back().first), m = std::move(g_ready.back().second);
+            c->p = std::move(g_ready.back().first), c->m = std::move(g_ready.back().second);
             g_ready.pop_back();
         }
-        if (m->smooth || !m->file.path.empty()) {
-            const bool current = m->file.path == p->file.path && m->file.stamp == p->file.stamp;    /* (not a file the mods have changed meanwhile) */
-            size_t bytes = 0;
-            for (const auto& l : m->levels) bytes += l.size();
-            left -= std::min(left, bytes);
-            if (m->smooth) {
-                p->smooth = Upload(m->w, m->h, m->format, m->levels);
-                continue;
-            }
-            if (p->shrinking) p->shrinking = false, --g_shrinking;
-            if (!current) continue;
-            p->reading = false;
-            g_bytes -= std::min(g_bytes, p->filed ? p->filed_bytes : 0);
-            p->filed = m->levels.empty() ? Vulkan::ImageHandle() : Upload(m->w, m->h, m->format, m->levels);     /* (one that cannot be read: the original) */
-            p->filed_bytes = p->filed ? bytes : 0;
-            g_bytes += p->filed_bytes;
-            if (p->filed) List(p);
-            continue;
-        }
-        if (p->held) continue;                  /* (asked for before it was sent back) */
-        p->better = Upload(m->w, m->h, m->format, m->levels);
-        p->bytes = 0;
-        for (const auto& l : m->levels) p->bytes += l.size();
-        g_bytes += p->bytes;
-        List(p);
-        left -= std::min(left, p->bytes);
+        size_t bytes = 0;
+        for (const auto& l : c->m->levels) bytes += l.size();
+        left -= std::min(left, bytes);
+        c->job = ahead::Run(~0ull, [c = c.get()] {
+            if (!c->m->levels.empty()) c->img = Upload(c->m->w, c->m->h, c->m->format, c->m->levels);
+        });
+        g_coming.push_back(std::move(c));
     }
     if (g_tick % 128 == 0 || (g_bytes > Limit() && g_tick % 8 == 0)) Trim();
 }

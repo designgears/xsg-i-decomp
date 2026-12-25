@@ -124,8 +124,13 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player.
 - New engine, ev1310 from the Theater: parts of the room black 15 s in, seen in two runs on 2026-12-25, not in 15 since (normal speed and uncapped, one CPU,
   under a profiler). The black was the shadow's darkening, not missing parts; it is believed to be the shadow's read left of 0 fixed since (`CAMERA.md`), not proven.
-- New engine, entering a room: the first pictures take 12 to 30 ms to build, mostly decoding textures (`eg_image.cpp MakeImage`) and skies (`xsgsky::Take`), all in
-  the picture that first needs them (`ENGINE.md`, Measured).
+- New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change took 24 to 42 ms more than
+  its two vblanks (loading on the game thread; in play on the fade's black, here by a test jump), the start of a fight 11, loading a large effect 27, opening
+  the main menu 11 (6 ms reading its pages' tables and 6.6 ms its first snapshot, `pcmenu/pm_core.c open_pages` and `publish`). A picture's image made on the card
+  took 32 ms once (a new block of memory). Entering cf1210 the picture waited 4 to 25 ms for the skies its parts had named just before (the 256 x 256 star
+  sky, 24 to 29 ms to make then); that one is made four times as fast since, not measured in the game again.
+- xsg-gpu's memory grew from 470 to 620 MB over six rounds of eight rooms, less each round (2 MB the last one), the same before the textures came ahead; the
+  engine's meshes, sets and images and the skies stay the same, so it is elsewhere (the heap?). Not found.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's

@@ -92,6 +92,7 @@ struct Image {
 struct Set { std::vector<uint8_t> bytes; };             /* EgSet and what follows it */
 constexpr uint64_t kTexels = ~(7ull << 34 | 7ull << 61);        /* what of a TEX0 says which texels: not TCC, TFX, CLD */
 std::shared_ptr<Image> GetImage(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s);     /* made once, kept */
+void Ahead(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s);   /* made on a thread of its own until GetImage asks for it */
 void ForgetImages(uint64_t set_id);
 size_t ImagesKept();
 /* All of the texture a TEX0 names, RGBA8 */

@@ -2,7 +2,7 @@
  * What an image of the new renderer looks like close by and far away ([renderer] texture_filter, textures; port/docs/spec/RENDER2_SURFACE.md):
  * mipmaps with anisotropic filtering, and the game's textures at four times their size.
  *
- * eg_image.cpp decodes a texture once and gives its texels to Take; a draw asks Get what to bind in place of the plain image.  The better
+ * eg_image.cpp decodes a texture once and gives its texels to Texels; a draw asks Get what to bind in place of the plain image.  The better
  * pictures are made, or read from the cache or a mod's file, on threads of their own; until one is there the original is drawn.
  */
 #ifndef XSG_EG_SURFACE_H
@@ -26,8 +26,11 @@ namespace surface {
 
 struct Picture;
 
-/* px: the image's texels as they are (RGBA8, alpha 0x80 = 1.0); model: out of a model's texture set, not an effect's or a sheet for 2D. */
-std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& px, const Image& image, const State& s, bool model);
+/* px: the image's texels as they are (RGBA8, alpha 0x80 = 1.0); model: out of a model's texture set, not an effect's or a sheet for 2D.
+   In two: what the texels and the image's TEX0 and CLAMP say, on any thread (eg_ahead.h); then, on the thread that draws, what the first
+   draw with it says of its alpha (TCC, the test). */
+std::shared_ptr<Picture> Texels(const std::vector<uint32_t>& px, const Image& image, uint64_t tex0, uint64_t clamp, bool model);
+void Fit(Vulkan::Device& dev, Picture& p, const State& s);
 
 struct Look { Vulkan::ImageHandle img; const Vulkan::Sampler* sampler = nullptr; };
 /* What to bind for a draw, and what eg_surface.glsl has to know: bit 11 of mode, and pic.  Empty, and nothing is set: the image as it is.
