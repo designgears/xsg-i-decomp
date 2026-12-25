@@ -49,8 +49,10 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
   START and TRIANGLE also in the fade after a load or a room change (25 to 62 frames): now such a press ends that wait,
   and one in the fade is kept for up to 64 frames (src/main/game.c `WaitFirst`, `GameModeCfMain`, `GameModePause`).
   START 0, 1, 2 or 5 frames after "Load this save?" (or after cancelling it) paused in each of 33 tries by keys and by pad
-  (`.work/tools/hours/loadstart.py`), where it was lost in 10 to 12 of 12 before; in 3 more the field was not the
-  player's for a long while after the load (TODO.md).
+  (`.work/tools/hours/loadstart.py`), where it was lost in 10 to 12 of 12 before. A load from the PC menu goes through
+  the pad's soft reset (L1 + R1 + SELECT, then START; pcmenu/pm_system.c): that START is not kept, or it paused the game
+  just after the load, which then stood still until START (seen in 2 of 12 loads in cf0670, none of 12 since:
+  `.work/tools/hours/ldiag.py`).
 * **Merge with `XSG_PAD`**: buttons are OR'ed with the script. Pressure bytes come from the
   live pad, and are 0xff for scripted buttons. `XSG_PAD_LIVE=0` ignores live input (a pure
   scripted run on a desktop). `XSG_PAD_STICK=FROM-TO:LX,LY[:RX,RY],...` scripts the analog

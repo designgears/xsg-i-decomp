@@ -2227,8 +2227,8 @@ int GameModeCfMain(void)
         static int age;
         if (WaitFirst())
             kept = 0;
-        else if (PadDataCG.pressed & 0x810)
-            kept = PadDataCG.pressed & 0x810, age = 0;
+        else if ((PadDataCG.pressed & 0x810) && (PadDataCG.held & 0x90C) != 0x90C)   /* not the reset below: the PC menu */
+            kept = PadDataCG.pressed & 0x810, age = 0;                               /* loads a save by it (pm_system.c) */
         else if (kept && ++age <= 64)
             PadDataCG.pressed |= kept;
         else
