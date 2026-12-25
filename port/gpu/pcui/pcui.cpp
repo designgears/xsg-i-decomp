@@ -16,6 +16,11 @@
 #include <SDL3/SDL.h>
 #endif
 
+namespace xsgui {   // the large map (ui/minimap.cpp), for the preview's "map"
+bool MapUp();
+void MapOpen(bool on);
+}  // namespace xsgui
+
 namespace pcui {
 
 int g_member;
@@ -28,7 +33,8 @@ const PageDef kPageDef[kPages] = {
     {"Party", PageParty, -1},         {"Items", PageItems, PM_TOP_ITEMS},   {"Ether", PageEther, PM_TOP_ETHER},
     {"Techs", PageTech, PM_TOP_TECH}, {"Skills", PageSkills, PM_TOP_SKILLS}, {"Equip", PageEquip, PM_TOP_CHARS},
     {"A.G.W.S.", PageAgws, PM_TOP_AGWS}, {"U.M.N.", PageUmn, PM_TOP_UMN},   {"Progress", PageProgress, -1},
-    {"Log", PageLog, -1},             {"Saves", PageSave, -1},          {"System", PageSystem, -1},
+    {"Map", PageMap, -1},             {"Log", PageLog, -1},             {"Saves", PageSave, -1},
+    {"System", PageSystem, -1},
 };
 
 struct {
@@ -842,6 +848,7 @@ void PreviewPress(const char* s) {
     if (!std::strncmp(s, "text=", 5)) g_next.text += s + 5;
     if (!std::strcmp(s, "system")) SystemAsk(!g_sys.wanted);
     if (!std::strcmp(s, "goal")) GoalShow();
+    if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
 #ifdef XSG_GPU_SDL
     if (!std::strncmp(s, "key=", 4)) BindKey(int(SDL_GetScancodeFromName(s + 4)));
 #endif

@@ -33,6 +33,10 @@
 #include <string>
 #include <vector>
 
+namespace xsgui {
+bool MapReady();   // ui/minimap.cpp
+}
+
 namespace xsginput {
 namespace {
 
@@ -450,6 +454,11 @@ int GoalButton() {
     const std::string t = xsgcfg::Get("game.log_button");
     return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
 }
+int MapButton() {
+    const std::string t = xsgcfg::Get("display.map_button");
+    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+    return b == TurboButton() ? -1 : b;   // fast-forward keeps a button given to both
+}
 #endif
 
 std::string Option(const char* key, const char* env, const char* def) {
@@ -615,12 +624,13 @@ void Publish() {
         }
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
     const int turbo = TurboButton(), goal = GoalButton();   // fast-forward's and the goal's buttons (menu.cpp) are not the game's
+    const int map = xsgui::MapReady() ? MapButton() : -1;   // nor the large map's, while it can open
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
     Second(second, doing);
     for (auto& [id, p] : g_pads) {
         if (&p == second) continue;
         for (auto& [b, mask] : g_padmap)
-            if (p.btn[b] && b != turbo && b != goal) m |= mask;
+            if (p.btn[b] && b != turbo && b != goal && b != map) m |= mask;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
             if (std::abs(p.axis[a]) > std::abs(ax[a])) ax[a] = p.axis[a];
     }

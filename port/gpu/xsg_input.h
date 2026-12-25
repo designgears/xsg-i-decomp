@@ -77,6 +77,7 @@ bool MenuPad(uint32_t* buttons, int* lx, int* ly);
 int TurboButton();
 /* [game] log_button the same way: it shows the story's current goal (menu.cpp). */
 int GoalButton();
+int MapButton();   // the large map's gamepad button (ui/minimap.cpp), -1: none
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);

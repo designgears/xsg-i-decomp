@@ -1,0 +1,534 @@
+/*
+ * The area map, game side: the rooms of the place the leader is in, laid out, for xsg-gpu (map_shared.h MapArea).
+ *
+ * Which rooms make a place, how they lie and which door leads where is areamap_table.h's (made from the scene scripts and the
+ * rooms by .work/tools/minimap/gen_map.py).  The rooms' shapes are their own: the ground of map\mc_<name>.id, read from the disc
+ * one room a frame after the place changes, outlined and simplified here.  What the player knows of them (been there, doors used,
+ * doors found shut) is kept here and stored in the save (pm_save.c PmSaveFile.trail).  Nothing here changes the game.
+ */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "areamap.h"
+#include "gpu_ipc.h"
+#include "map_shared.h"
+#include "pcmenu/pm_progress.h"
+#include "pcmenu/pm_save.h"
+#include "xsg_rt.h"
+
+#include "areamap_table.h"
+
+extern void *xsg_gpu_shm_base(void);
+extern int xglCdSync(void);
+extern int xglCdGetFileSize(const char *path);
+extern int xglCdReadFile(const char *name, void *buffer, int mode, int flags);
+extern char *MapGetName(int map_id);
+extern int MenuScenarioNoGet(void);
+extern int pmLogGoalScene(void);           /* the story log's next step: its scene, -1 none */
+extern unsigned char GameLoopState[];
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof(a)[0]))
+#define ROOMS COUNT(area_rooms)
+#define DOORS COUNT(area_doors)
+#define BIT(set, i) ((set)[(i) >> 3] >> ((i) & 7) & 1)
+#define SET(set, i) ((set)[(i) >> 3] |= (unsigned char)(1u << ((i) & 7)))
+#define CLEAR(set, i) ((set)[(i) >> 3] &= (unsigned char)~(1u << ((i) & 7)))
+
+enum { GL_SCENE = 0x18, GL_ENTRANCE = 0x52 };
+enum { TRAIL_VERSION = 1 };
+
+/* what the player knows, by area_rooms[] / area_doors[] index */
+static unsigned char seen[(ROOMS + 7) / 8], used[(DOORS + 7) / 8], shut[(DOORS + 7) / 8];
+static int last_room = -1, last_point = -1;
+
+static MapArea area;
+static int place = -1, index_of[AREA_ROOMS], doors_of[AREA_DOORS];   /* room[] -> area_rooms[], door[] -> area_doors[] */
+static int dirty, counted;
+
+static MapArea *shared(void)
+{
+    char *base = xsg_gpu_shm_base();
+    return base ? &((MapShared *)(base + XSG_GPU_MAP_OFF))->area : 0;
+}
+
+static void publish(void)
+{
+    MapArea *dst = shared();
+    const unsigned s = dst ? dst->h.seq : 0;
+    if (!dst)
+        return;
+    __atomic_store_n(&dst->h.seq, s + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    memcpy((char *)dst + sizeof dst->h, (char *)&area + sizeof area.h, sizeof area - sizeof area.h);
+    dst->h.frame = xsg_frame;
+    __atomic_store_n(&dst->h.seq, s + 2, __ATOMIC_RELEASE);
+}
+
+static int room_of_scene(int scene)
+{
+    for (int i = 0; i < COUNT(area_scenes); i++)
+        if (area_scenes[i].scene == scene)
+            return area_scenes[i].room;
+    return -1;
+}
+
+static int local(int room)
+{
+    for (int i = 0; i < area.n; i++)
+        if (index_of[i] == room)
+            return i;
+    return -1;
+}
+
+/* ---- a room's shape ----------------------------------------------------------------------------------------------- */
+
+static unsigned u16at(const unsigned char *p, unsigned off) { unsigned short v; memcpy(&v, p + off, 2); return v; }
+static unsigned u32at(const unsigned char *p, unsigned off) { unsigned v; memcpy(&v, p + off, 4); return v; }
+static float f32at(const unsigned char *p, unsigned off) { float v; memcpy(&v, p + off, 4); return v; }
+
+typedef struct { float x, z; } P2;
+
+/* where a point of room r lies on its sheet, in eighths */
+static P2 place_pt(int r, float x, float z)
+{
+    for (int t = 0; t < area_rooms[r].turn; t++) {
+        const float k = x;
+        x = -z, z = k;
+    }
+    return (P2){x * 8 + area_rooms[r].x, z * 8 + area_rooms[r].z};
+}
+
+static AreaPt pt16(P2 p) { return (AreaPt){(int16_t)lroundf(p.x), (int16_t)lroundf(p.z)}; }
+
+/* a door of this room leads out through its trigger: the strip beyond it is not the room's ground */
+static int exit_trigger(int r, int trigger)
+{
+    for (int d = 0; d < DOORS; d++)
+        if (area_doors[d].room == r && area_doors[d].trigger == trigger)
+            return 1;
+    return 0;
+}
+
+typedef struct { unsigned a, b; int count, next; } Edge;   /* from corner a to b, as its triangle runs; next: a's next edge */
+
+/* A table of keys to indices, open addressing: a room's corners and edges are found at once, not by searching */
+typedef struct { unsigned long long *key; int *val; unsigned mask; } Table;
+
+static int table_new(Table *t, int items)
+{
+    unsigned cap = 64;
+    while (cap < (unsigned)items * 2)
+        cap <<= 1;
+    t->mask = cap - 1;
+    t->key = malloc(sizeof *t->key * cap);
+    t->val = malloc(sizeof *t->val * cap);
+    if (t->val)
+        memset(t->val, 0xff, sizeof *t->val * cap);
+    return t->key && t->val;
+}
+
+/* the value of key; none yet: add gets it */
+static int table_get(Table *t, unsigned long long key, int add)
+{
+    unsigned i = (unsigned)((key * 0x9E3779B97F4A7C15ull) >> 32) & t->mask;
+    while (t->val[i] >= 0 && t->key[i] != key)
+        i = (i + 1) & t->mask;
+    if (t->val[i] < 0)
+        t->key[i] = key, t->val[i] = add;
+    return t->val[i];
+}
+
+/* corners are the same where their positions are, to a sixty-fourth of a unit */
+static unsigned long long corner_key(float x, float y, float z)
+{
+#define Q(v) ((unsigned long long)(lroundf((v) * 64) & 0x1fffff))
+    return Q(x) | Q(y) << 21 | Q(z) << 42;
+#undef Q
+}
+
+/* Douglas-Peucker over pts[a..b] (inclusive), keeping the corners that stray more than tol */
+static void simplify(const P2 *p, int a, int b, float tol, unsigned char *keep)
+{
+    float best = 0;
+    int at = -1;
+    const float dx = p[b].x - p[a].x, dz = p[b].z - p[a].z, len = sqrtf(dx * dx + dz * dz);
+    for (int i = a + 1; i < b; i++) {
+        const float d = len > 1e-3f ? fabsf((p[i].x - p[a].x) * dz - (p[i].z - p[a].z) * dx) / len
+                                    : sqrtf((p[i].x - p[a].x) * (p[i].x - p[a].x) + (p[i].z - p[a].z) * (p[i].z - p[a].z));
+        if (d > best)
+            best = d, at = i;
+    }
+    if (at >= 0 && best > tol) {
+        keep[at] = 1;
+        simplify(p, a, at, tol, keep);
+        simplify(p, at, b, tol, keep);
+    }
+}
+
+static float loop_area(const AreaPt *p, int n)
+{
+    float s = 0;
+    for (int i = 0; i < n; i++)
+        s += (float)p[i].x * p[(i + 1) % n].z - (float)p[(i + 1) % n].x * p[i].z;
+    return s * 0.5f;
+}
+
+/* the room's ground from its file (the pointers in it are offsets from its start): outlines into area.loop / pt */
+static void outline(int k, const unsigned char *f, int size)
+{
+    const int r = index_of[k];
+    const unsigned direct = u32at(f, 4), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
+    const int n = (int)u16at(f, direct);
+    AreaRoom *room = &area.room[k];
+    float *cx = malloc(sizeof(float) * 3 * (size_t)n * 2);
+    int *first = malloc(sizeof(int) * 3 * (size_t)n);   /* a corner's first edge */
+    Edge *e = malloc(sizeof(Edge) * 3 * (size_t)n);
+    P2 *line = malloc(sizeof(P2) * (3 * (size_t)n + 1));
+    unsigned char *keep = malloc(3 * (size_t)n + 1), *done = calloc(3 * (size_t)n, 1);
+    Table corners_t = {0}, edges_t = {0};
+    int corners = 0, edges = 0, best = -1;
+    float best_area = 0;
+
+    room->loop = area.loops, room->loops = 0;
+    room->x0 = room->z0 = 32767, room->x1 = room->z1 = -32768;
+    if (!cx || !first || !e || !line || !keep || !done || !table_new(&corners_t, 3 * n) || !table_new(&edges_t, 3 * n) ||
+        direct + 20 > (unsigned)size)
+        goto out;
+    float *cz = cx + 3 * n;
+    /* the edges only one triangle has are where the ground ends */
+    for (int i = 0; i < n; i++) {
+        const unsigned t = tris + (unsigned)i * 0x18;
+        const unsigned attr = table ? u32at(f, table + 8 * u16at(f, t)) : 0;
+        int c[3];
+        if ((attr >> 8 & 0x1f) && exit_trigger(r, (int)(attr >> 8 & 0x1f) - 1))
+            continue;
+        for (int j = 0; j < 3; j++) {
+            const unsigned v = verts + u16at(f, t + 8 + 2 * (unsigned)j);
+            const float x = f32at(f, v), z = f32at(f, v + 8);
+            c[j] = table_get(&corners_t, corner_key(x, f32at(f, v + 4), z), corners);
+            if (c[j] == corners)
+                cx[corners] = x, cz[corners] = z, first[corners++] = -1;
+        }
+        for (int j = 0; j < 3; j++) {
+            const unsigned a = (unsigned)c[j], b = (unsigned)c[(j + 1) % 3];
+            const int m = table_get(&edges_t, a < b ? (unsigned long long)a << 32 | b : (unsigned long long)b << 32 | a, edges);
+            if (m == edges)
+                e[edges++] = (Edge){a, b, 0, -1};
+            e[m].count++;
+        }
+    }
+    for (int m = 0; m < edges; m++)     /* the boundary edges that leave each corner, in a list */
+        if (e[m].count == 1)
+            e[m].next = first[e[m].a], first[e[m].a] = m;
+    /* chain them into loops, simplify each to a clean shape */
+    for (int s = 0; s < edges; s++) {
+        int len = 0, at = s;
+        unsigned end;
+        if (e[s].count != 1 || done[s])
+            continue;
+        end = e[s].a;
+        line[len++] = place_pt(r, cx[e[s].a], cz[e[s].a]);
+        while (at >= 0 && !done[at]) {
+            const unsigned to = e[at].b;
+            done[at] = 1;
+            line[len++] = place_pt(r, cx[to], cz[to]);
+            end = to;
+            at = first[end];
+            while (at >= 0 && done[at])
+                at = e[at].next;
+        }
+        if (len < 4)
+            continue;
+        memset(keep, 0, (size_t)len);
+        keep[0] = keep[len - 1] = 1;
+        simplify(line, 0, len - 1, 0.18f * 8, keep);   /* a fifth of a unit: steps and kinks go, corners stay */
+        int m = 0;
+        AreaPt *out = &area.pt[area.pts];
+        for (int i = 0; i < len - 1 && area.pts + m < AREA_PTS; i++)
+            if (keep[i])
+                out[m++] = pt16(line[i]);
+        if (m < 3 || area.loops >= AREA_LOOPS || fabsf(loop_area(out, m)) < 64 * 0.6f)
+            continue;
+        area.loop[area.loops] = (AreaLoop){area.pts, m, 0};
+        if (fabsf(loop_area(out, m)) > best_area)
+            best_area = fabsf(loop_area(out, m)), best = area.loops;
+        for (int i = 0; i < m; i++) {
+            room->x0 = out[i].x < room->x0 ? out[i].x : room->x0, room->x1 = out[i].x > room->x1 ? out[i].x : room->x1;
+            room->z0 = out[i].z < room->z0 ? out[i].z : room->z0, room->z1 = out[i].z > room->z1 ? out[i].z : room->z1;
+        }
+        area.pts += m;
+        area.loops++, room->loops++;
+    }
+    /* the ground's triangles all turn the same way, so its edges run round an outline one way and round a hole the other:
+       the biggest loop is an outline (counting what lies inside what fails where storeys lie over each other) */
+    if (best >= 0) {
+        const float outer = loop_area(&area.pt[area.loop[best].pt], area.loop[best].n);
+        for (int i = room->loop; i < room->loop + room->loops; i++)
+            area.loop[i].hole = (loop_area(&area.pt[area.loop[i].pt], area.loop[i].n) > 0) != (outer > 0);
+    }
+    if (best >= 0) {    /* the name in the middle of its biggest ground, or on a point of it if that is a ring */
+        const AreaLoop *l = &area.loop[best];
+        float sx = 0, sz = 0;
+        for (int i = 0; i < l->n; i++)
+            sx += area.pt[l->pt + i].x, sz += area.pt[l->pt + i].z;
+        room->label = (AreaPt){(int16_t)(sx / l->n), (int16_t)(sz / l->n)};
+    }
+out:
+    free(cx), free(first), free(e), free(line), free(keep), free(done);
+    free(corners_t.key), free(corners_t.val), free(edges_t.key), free(edges_t.val);
+}
+
+/* the door's place: the exit strip of its trigger, or the landing of a ladder or lift (the way back's entrance) */
+static void doors_from(int k, const unsigned char *f, int size)
+{
+    const int r = index_of[k];
+    const unsigned direct = u32at(f, 4), verts = u32at(f, direct + 4), tris = u32at(f, direct + 12), table = u32at(f, direct + 16);
+    const int n = (int)u16at(f, direct), groups = f[3];
+
+    for (int d = 0; d < DOORS && area.doors < AREA_DOORS; d++) {
+        const int to = local(area_doors[d].to);
+        float sx = 0, sz = 0, rx = 0, rz = 0;
+        int in = 0, out = 0;
+        if (area_doors[d].room != r || to < 0)
+            continue;
+        if (area_doors[d].trigger >= 0) {
+            for (int i = 0; i < n; i++) {
+                const unsigned t = tris + (unsigned)i * 0x18;
+                const unsigned attr = table ? u32at(f, table + 8 * u16at(f, t)) : 0;
+                const int mine = (int)(attr >> 8 & 0x1f) == area_doors[d].trigger + 1;
+                for (int j = 0; j < 3; j++) {
+                    const unsigned v = verts + u16at(f, t + 8 + 2 * (unsigned)j);
+                    if (mine)
+                        sx += f32at(f, v), sz += f32at(f, v + 8), in++;
+                    else
+                        rx += f32at(f, v), rz += f32at(f, v + 8), out++;
+                }
+            }
+            if (!in || !out)
+                continue;
+            sx /= (float)in, sz /= (float)in, rx /= (float)out, rz /= (float)out;
+        } else {
+            /* the landing here: the entrance the way back comes in by */
+            int e = -1;
+            for (int b = 0; b < DOORS && e < 0; b++)
+                if (area_doors[b].room == area_doors[d].to && area_doors[b].to == r)
+                    e = area_doors[b].entrance;
+            if (e < 0 || groups < 2 || (int)u16at(f, u32at(f, 12) + 8 + 2) <= e)
+                continue;
+            const unsigned at = u32at(f, u32at(f, 12) + 8 + 4) + 16 * (unsigned)e;
+            sx = f32at(f, at), sz = f32at(f, at + 8);
+            rx = sx - sinf(f32at(f, at + 12)), rz = sz - cosf(f32at(f, at + 12));
+        }
+        const P2 a = place_pt(r, sx, sz), b = place_pt(r, rx, rz);
+        const float dx = a.x - b.x, dz = a.z - b.z, len = sqrtf(dx * dx + dz * dz);
+        AreaDoor *o = &area.door[area.doors];
+        o->room = (int16_t)k, o->to = (int16_t)to, o->at = pt16(a);
+        o->dx = (int16_t)(len > 0 ? dx / len * 1024 : 0), o->dz = (int16_t)(len > 0 ? dz / len * 1024 : 0);
+        o->kind = (int16_t)area_doors[d].kind;
+        doors_of[area.doors++] = d;
+    }
+    (void)size;
+}
+
+static void name_of(int k, const char *map)
+{
+    char a[PM_NAME], p[PM_NAME], file[16];
+    int id = -1;
+    snprintf(file, sizeof file, "MC_%s", map);
+    for (int i = 0; i < 0x71e && id < 0; i++) {
+        const char *s = MapGetName(i);
+        if (s && !strcmp(s, file))
+            id = i;
+    }
+    pm_save_place(file, id, a, p);
+    snprintf(area.room[k].name, AREA_NAME, "%s", p);
+    if (a[0] && !area.area[0])
+        snprintf(area.area, AREA_NAME, "%s", a);
+}
+
+/* one room more of the place: 1 when one was read */
+static int read_next(void)
+{
+    char path[48];
+    unsigned char *f;
+    int size, got, k = area.ready;
+    if (k >= area.n || xglCdSync())
+        return 0;
+    /* the archive's names are matched as they are written: MC_ELS01.id */
+    snprintf(path, sizeof path, "data\\map\\MC_%s.id", area_rooms[index_of[k]].name);
+    size = xglCdGetFileSize(path);
+    f = size > 24 ? malloc(((unsigned)size + 2047u) & ~2047u) : 0;
+    got = f ? xglCdReadFile(path, f, 0, 1) : 0;
+    if (got > 0 && (f[0] & 0x7f) == 2 && f[1]) {
+        outline(k, f, size);
+        doors_from(k, f, size);
+    } else {
+        xsg_logf("[areamap] %s: cannot read (size %d, read %d, kind %d)\n", path, size, got, f && got > 0 ? f[0] : -1);
+    }
+    free(f);
+    name_of(k, area_rooms[index_of[k]].name);
+    area.ready++;
+    return 1;
+}
+
+static void begin(int p)
+{
+    memset(&area, 0, sizeof area);
+    place = p;
+    area.place = p;
+    area.here = area.goal = area.goal_door = -1;
+    for (int i = 0; i < ROOMS && area.n < AREA_ROOMS; i++)
+        if (area_rooms[i].place == p) {
+            index_of[area.n] = i;
+            area.room[area.n].sheet = area_rooms[i].sheet;
+            area.sheets = area_rooms[i].sheet + 1 > area.sheets ? area_rooms[i].sheet + 1 : area.sheets;
+            area.n++;
+        }
+    for (int i = 0; i < COUNT(area_marks); i++) {
+        const int k = local(area_marks[i].room);
+        if (k >= 0 && area.marks < AREA_MARKS)
+            area.mark[area.marks++] = (AreaMark){(int16_t)k, area_marks[i].kind, pt16(place_pt(area_marks[i].room, area_marks[i].x / 8.0f, area_marks[i].z / 8.0f))};
+    }
+}
+
+/* ---- what the player knows ---------------------------------------------------------------------------------------- */
+
+static void know(void)
+{
+    for (int k = 0; k < area.n; k++) {
+        const int r = index_of[k];
+        area.room[k].state = BIT(seen, r) ? AREA_SEEN : 0;
+    }
+    for (int i = 0; i < area.doors; i++) {
+        const int d = doors_of[i];
+        area.door[i].state = (int16_t)((BIT(used, d) ? AREA_DOOR_USED : 0) | (BIT(shut, d) ? AREA_DOOR_LOCKED : 0));
+        if (area.room[area.door[i].room].state & AREA_SEEN)
+            area.room[area.door[i].to].state |= AREA_KNOWN;
+    }
+    if (area.here >= 0)
+        area.room[area.here].state |= AREA_HERE;
+}
+
+/* the story's next step: its room, and the first door out of here on the shortest way there */
+static void goal(void)
+{
+    const int scene = pmLogGoalScene(), r = scene >= 0 ? room_of_scene(scene) : -1;
+    int from[AREA_ROOMS], q[AREA_ROOMS], head = 0, tail = 0;
+    area.goal = r >= 0 ? local(r) : -1;
+    area.goal_door = -1;
+    if (area.goal < 0 || area.here < 0 || area.goal == area.here)
+        goto out;
+    for (int i = 0; i < area.n; i++)
+        from[i] = -1;
+    from[area.here] = -2;
+    q[tail++] = area.here;
+    while (head < tail && from[area.goal] == -1)
+        for (int k = q[head++], i = 0; i < area.doors; i++)
+            if (area.door[i].room == k && from[area.door[i].to] == -1 && !(area.door[i].state & AREA_DOOR_LOCKED))
+                from[area.door[i].to] = i, q[tail++] = area.door[i].to;
+    for (int k = area.goal; from[k] >= 0; k = area.door[from[k]].room)
+        area.goal_door = from[k];
+out:
+    if (area.goal >= 0)
+        area.room[area.goal].state |= AREA_GOAL;
+}
+
+static void count(void)
+{
+    for (int k = 0; k < area.n; k++) {
+        short scenes[16];
+        int n = 0;
+        for (int i = 0; i < COUNT(area_scenes) && n < 16; i++)
+            if (area_scenes[i].room == index_of[k])
+                scenes[n++] = area_scenes[i].scene;
+        pm_progress_room(scenes, n, &area.room[k].found, &area.room[k].left, &area.room[k].lost);
+    }
+}
+
+/* minimap.c: once a field frame.  active: bit t set when trigger t (index) of this room's ground is on */
+void xsg_areamap_frame(unsigned active, unsigned present)
+{
+    const unsigned scene = *(const unsigned *)(GameLoopState + GL_SCENE);
+    const int r = scene & 0xF0000000u ? -1 : room_of_scene((int)(scene & 0xffff)), point = MenuScenarioNoGet();
+    int changed = 0;
+
+    if (point < last_point) {   /* a new game: what was known is the old one's (a load sets the point first) */
+        memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut);
+        last_room = -1;
+        changed = 1;
+    }
+    last_point = point;
+    if (r < 0)
+        return;
+    if (area_rooms[r].place != place)
+        begin(area_rooms[r].place), changed = 1;
+    if (r != last_room) {
+        short entrance;
+        memcpy(&entrance, GameLoopState + GL_ENTRANCE, 2);
+        for (int d = 0; d < DOORS && last_room >= 0; d++)
+            if (area_doors[d].room == last_room && area_doors[d].to == r && area_doors[d].entrance == entrance)
+                SET(used, d);
+        SET(seen, r);
+        last_room = r;
+        changed = 1;
+    }
+    for (int d = 0; d < DOORS; d++)     /* a door's trigger that is off where the trigger is: shut */
+        if (area_doors[d].room == r && area_doors[d].trigger >= 0 && area_doors[d].trigger < 32 && (present >> area_doors[d].trigger & 1)) {
+            const int off = !(active >> area_doors[d].trigger & 1);
+            if (off != BIT(shut, d))
+                off ? SET(shut, d) : CLEAR(shut, d), changed = 1;
+        }
+    changed |= read_next();
+    area.here = local(r);
+    area.here_x = (int16_t)area_rooms[r].x, area.here_z = (int16_t)area_rooms[r].z, area.here_turn = area_rooms[r].turn;
+    if (++counted >= 30 || changed) {   /* what was taken shows within half a second */
+        counted = 0;
+        count();
+        dirty = 1;
+    }
+    if (dirty || changed) {
+        know();
+        goal();
+        publish();
+        dirty = 0;
+    }
+}
+
+/* ---- the save ----------------------------------------------------------------------------------------------------- */
+
+void xsg_areamap_store(unsigned char *trail, int size)
+{
+    memset(trail, 0, (size_t)size);
+    if (size < 1 + (int)(sizeof seen + sizeof used + sizeof shut))
+        return;
+    trail[0] = TRAIL_VERSION;
+    memcpy(trail + 1, seen, sizeof seen);
+    memcpy(trail + 1 + sizeof seen, used, sizeof used);
+    memcpy(trail + 1 + sizeof seen + sizeof used, shut, sizeof shut);
+}
+
+/* a save without a trail (older, or from a PS2 card): the rooms whose finds were taken were seen */
+void xsg_areamap_restore(const unsigned char *trail, int size, int point)
+{
+    memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut);
+    if (trail[0] == TRAIL_VERSION && size >= 1 + (int)(sizeof seen + sizeof used + sizeof shut)) {
+        memcpy(seen, trail + 1, sizeof seen);
+        memcpy(used, trail + 1 + sizeof seen, sizeof used);
+        memcpy(shut, trail + 1 + sizeof seen + sizeof used, sizeof shut);
+    } else {
+        for (int r = 0; r < ROOMS; r++) {
+            short scenes[16];
+            int n = 0, found, left, lost;
+            for (int i = 0; i < COUNT(area_scenes) && n < 16; i++)
+                if (area_scenes[i].room == r)
+                    scenes[n++] = area_scenes[i].scene;
+            pm_progress_room(scenes, n, &found, &left, &lost);
+            if (found)
+                SET(seen, r);
+        }
+    }
+    last_point = point;
+    last_room = -1;
+    place = -1;
+}

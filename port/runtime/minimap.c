@@ -1,0 +1,191 @@
+/*
+ * The field's map, game side: the room's ground and what stands on it, for xsg-gpu's minimap (map_shared.h).
+ *
+ * Called by GameRadarDraw (game_radar.c) in every field frame, before anything of the radar's own.  The ground is the
+ * collision the leader walks on (Undulate.c: CurrentColiHead's first direct header), which ends where the walls are; it is
+ * copied when a room is entered and when a script turns one of its triggers on or off.  Nothing here changes the game.
+ */
+#include <stddef.h>
+#include <string.h>
+
+#include "areamap.h"
+#include "gpu_ipc.h"
+#include "map_shared.h"
+#include "xsg_rt.h"
+
+extern void *xsg_gpu_shm_base(void);       /* gpu_client.cpp */
+extern int xsg_ui_modern(void);
+extern int xsg_map_cross(void);             /* map_1.c */
+extern int xsg_freecam_yaw(float *yaw);     /* freecam.c */
+extern int WIN_checkActiveWindow(void);
+extern int XTK_getWindowOwner(void);
+extern unsigned char GameLoopState[], MapUnit[], *CurrentColiHead;
+extern char CfCameraDefine[];
+
+/* GameLoopState (game.c): the leader, the field's flags, the camera's (game_camera.c) */
+enum { GLS_PLAYER = 0x04, GLS_FLAGS = 0x10, GLS_CAMERA_MODE = 0xC0, GLS_CAMERA_FLAGS = 0xC1 };
+/* GLS_FLAGS: a script moves the player (0x10000, 0x20000), somebody talks (0x8000) */
+enum { NOT_HERS = 0x38000 };
+/* the leader (look_at_player.c GCPlayer) */
+enum { PL_POSITION = 0x10, PL_FACING = 0x54 };
+/* the map's units (game.c MapUnitSlot, checkItemBox) */
+enum { UNIT = 0x300, UNIT_POSITION = 0x10, UNIT_USED = 0xA2, UNIT_SERIAL = 0xA4 };
+enum { UNIT_SYMBOL = 0x10000, UNIT_CAN_OPEN = 0x08000000, UNIT_SAVE = 0x20000000, UNIT_SHOP = 0x40000000 };
+/* the ground (Undulate.c UnduColiHead, UnduDataHeader, UnduTriangle) */
+enum { HEAD_DIRECT = 4, GROUND_COUNT = 0, GROUND_VERTICES = 4, GROUND_TRIANGLES = 12, GROUND_ATTRS = 16, TRI = 0x18, TRI_CORNER = 8 };
+
+static MapShared *shared(void)
+{
+    char *base = xsg_gpu_shm_base();
+    return base ? (MapShared *)(base + XSG_GPU_MAP_OFF) : 0;
+}
+
+static void put(HudHead *dst, const HudHead *src, unsigned size)
+{
+    const unsigned s = dst->seq;
+    __atomic_store_n(&dst->seq, s + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    memcpy(dst + 1, src + 1, size - sizeof *dst);
+    dst->frame = xsg_frame;
+    __atomic_store_n(&dst->seq, s + 2, __ATOMIC_RELEASE);
+}
+
+static unsigned u16at(const unsigned char *p, int off) { unsigned short v; memcpy(&v, p + off, 2); return v; }
+static unsigned u32at(const unsigned char *p, int off) { unsigned v; memcpy(&v, p + off, 4); return v; }
+static unsigned char *ptrat(const unsigned char *p, int off) { unsigned char *v; memcpy(&v, p + off, 4); return v; }
+static float f32at(const unsigned char *p, int off) { float v; memcpy(&v, p + off, 4); return v; }
+
+/* The room's ground: its header, 0 none (a room without collision of the usual kind) */
+static unsigned char *ground(void)
+{
+    const unsigned char *head = CurrentColiHead;
+    unsigned char *g;
+    if (!head || (head[0] & 0x7f) != 2 || !head[1])
+        return 0;
+    g = ptrat(head, HEAD_DIRECT);
+    return g && u16at(g, GROUND_COUNT) && ptrat(g, GROUND_VERTICES) && ptrat(g, GROUND_TRIANGLES) ? g : 0;
+}
+
+static unsigned attr_of(const unsigned char *g, const unsigned char *t)
+{
+    const unsigned char *table = ptrat(g, GROUND_ATTRS);
+    const unsigned i = u16at(t, 0);
+    return table ? u32at(table, (int)(8 * i)) : i;
+}
+
+/* What makes this room's ground what it is: where it lies, its size, its corners, and the triggers' attributes */
+static unsigned fingerprint(const unsigned char *g)
+{
+    const unsigned char *tris = ptrat(g, GROUND_TRIANGLES), *verts = ptrat(g, GROUND_VERTICES);
+    const unsigned n = u16at(g, GROUND_COUNT);
+    unsigned h = 2166136261u, i;
+#define MIX(v) (h = (h ^ (unsigned)(v)) * 16777619u)
+    MIX((unsigned)(uintptr_t)g), MIX((unsigned)(uintptr_t)verts), MIX(n);
+    MIX(u32at(verts, (int)u16at(tris, TRI_CORNER))), MIX(u32at(verts, (int)u16at(tris + (n - 1) * TRI, TRI_CORNER) + 8));
+    for (i = 0; i < n; i++)
+        MIX(attr_of(g, tris + i * TRI));
+#undef MIX
+    return h;
+}
+
+/* which of the ground's triggers (attribute bits 0x1f00: n, entered(n - 1)) are there, and which are on (0xe000 clear) */
+static void triggers(const unsigned char *g, unsigned *active, unsigned *present)
+{
+    const unsigned char *tris = ptrat(g, GROUND_TRIANGLES);
+    const unsigned n = u16at(g, GROUND_COUNT);
+    *active = *present = 0;
+    for (unsigned i = 0; i < n; i++) {
+        const unsigned a = attr_of(g, tris + i * TRI), t = a >> 8 & 0x1f;
+        if (t) {
+            *present |= 1u << (t - 1);
+            *active |= (a & 0xe000) ? 0 : 1u << (t - 1);
+        }
+    }
+}
+
+static MapPlan plan;
+static MapNow now;
+static unsigned last_print;
+
+static void publish_plan(MapShared *sh, const unsigned char *g, unsigned print)
+{
+    const unsigned char *tris = ptrat(g, GROUND_TRIANGLES), *verts = ptrat(g, GROUND_VERTICES);
+    unsigned n = u16at(g, GROUND_COUNT), i, k;
+
+    if (n > MAP_TRIS) {
+        xsg_logf("[minimap] %u triangles of ground, %u shown\n", n, (unsigned)MAP_TRIS);
+        n = MAP_TRIS;
+    }
+    for (i = 0; i < n; i++) {
+        const unsigned char *t = tris + i * TRI;
+        MapTri *m = &plan.tri[i];
+        for (k = 0; k < 3; k++) {
+            const unsigned char *v = verts + u16at(t, TRI_CORNER + 2 * (int)k);
+            m->x[k] = f32at(v, 0), m->y[k] = f32at(v, 4), m->z[k] = f32at(v, 8);
+        }
+        m->attr = (int32_t)(attr_of(g, t) & 0xffff);
+    }
+    plan.n = (int32_t)n;
+    plan.room++;
+    last_print = print;
+    put(&sh->plan.h, &plan.h, (unsigned)(offsetof(MapPlan, tri) + n * sizeof(MapTri)));
+}
+
+static void marks(void)
+{
+    int i;
+    now.n = 0;
+    for (i = 0; i < 64 && now.n < MAP_MARKS; i++) {
+        const unsigned char *u = MapUnit + i * UNIT;
+        const unsigned flags = u32at(u, 0);
+        int kind = 0;
+        if ((short)u16at(u, UNIT_SERIAL) == -1)
+            continue;
+        if ((flags & UNIT_SYMBOL) && (flags & UNIT_SAVE))
+            kind = MAP_MARK_SAVE;
+        else if ((flags & UNIT_SYMBOL) && (flags & UNIT_SHOP))
+            kind = MAP_MARK_SHOP;
+        else if ((flags & UNIT_CAN_OPEN) && !u[UNIT_USED])
+            kind = MAP_MARK_CHEST;      /* (xsg-gpu shows them only when asked to: [display] minimap_secrets) */
+        if (!kind)
+            continue;
+        now.mark[now.n].kind = kind;
+        now.mark[now.n].x = f32at(u, UNIT_POSITION);
+        now.mark[now.n].y = f32at(u, UNIT_POSITION + 4);
+        now.mark[now.n].z = f32at(u, UNIT_POSITION + 8);
+        now.n++;
+    }
+}
+
+/* game_radar.c GameRadarDraw: once a field frame */
+void xsg_minimap_frame(void)
+{
+    MapShared *sh = shared();
+    const unsigned char *player = ptrat(GameLoopState, GLS_PLAYER);
+    const unsigned char *g;
+    unsigned print, active, present;
+    float yaw;
+
+    if (!sh || !xsg_ui_modern() || !player || !(g = ground()))
+        return;
+    triggers(g, &active, &present);
+    xsg_areamap_frame(active, present);      /* where the player has been counts in scenes too */
+    /* the player's to walk: no script, talk, window or scene camera has the leader */
+    if ((u32at(GameLoopState, GLS_FLAGS) & NOT_HERS) || WIN_checkActiveWindow() || XTK_getWindowOwner() ||
+        GameLoopState[GLS_CAMERA_MODE] == 0xff || (GameLoopState[GLS_CAMERA_FLAGS] & 8))
+        return;
+    print = fingerprint(g);
+    if (print != last_print || !plan.room)
+        publish_plan(sh, g, print);
+    now.shown = 0x80 - xsg_map_cross();
+    now.room = plan.room;
+    now.x = f32at(player, PL_POSITION), now.y = f32at(player, PL_POSITION + 4), now.z = f32at(player, PL_POSITION + 8);
+    now.facing = f32at(player, PL_FACING);
+    /* the stick's directions go by it: the third-person camera's, else the room's (look_at_player.c) */
+    now.yaw = xsg_freecam_yaw(&yaw) ? yaw : f32at((const unsigned char *)CfCameraDefine, 0x34);
+    marks();
+    put(&sh->now.h, &now.h, (unsigned)(offsetof(MapNow, mark) + (unsigned)now.n * sizeof now.mark[0]));
+}
+
+_Static_assert(XSG_GPU_HUD_OFF + sizeof(HudShared) <= XSG_GPU_MAP_OFF && XSG_GPU_MAP_OFF + sizeof(MapShared) <= XSG_GPU_HDR,
+               "the map lies in the header page, after the HUD");

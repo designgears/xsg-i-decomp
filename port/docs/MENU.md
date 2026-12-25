@@ -24,6 +24,7 @@ performance figures share its look.
 | move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
 | fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
+| the large map, while you explore; close it | M (unless `[keyboard]` binds it), a click on the minimap; M, Esc or a click | `[display] map_button` (L3); B |
 | quicksave, quickload | F5, F9 | |
 | the story's current goal (the Log, `spec/log.md`) | J | L3 or R3 when `[game] log_button` names it |
 | performance figures: off, pictures per second, everything | F10 | |
@@ -169,7 +170,7 @@ remapping syntax is unchanged. When a binding is edited in the menu, the
 
 ### settings.ini reference
 
-Generated from `port/runtime/xsg_settings_table.h` (82 user settings, 96 `[debug]`
+Generated from `port/runtime/xsg_settings_table.h` (89 user settings, 96 `[debug]`
 switches; plus the free-form binding entries of `[keyboard]`/`[gamepad]`). "replaces" is the
 environment variable the setting took over; it is no longer read.
 
@@ -187,6 +188,13 @@ environment variable the setting took over; it is no longer read.
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
+| `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
+| `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
+| `[display] minimap_size` | `medium` | small, medium, large | live | – | The minimap's size. |
+| `[display] minimap_corner` | `bottom_right` | top_left, top_right, bottom_left, bottom_right | live | – | The minimap's corner. |
+| `[display] minimap_opacity` | `85` | 30..100 | live | – | How solid the minimap is (percent). |
+| `[display] minimap_chests` | `0` | 0, 1 | live | – | Containers on the minimap and the large map (spoilers). |
+| `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. |
 | `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
 | `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
 | `[display] crt_interlace` | `1` | 0, 1 | live | `XSG_GPU_CRT_INTERLACE` | CRT: one beam per field line, blending odd and even lines as an interlaced TV. |
@@ -422,6 +430,7 @@ what there is, not how it looks.
 | `port/gpu/ui/battle.cpp` | party (top left), target under it, the four buttons with their costs and the techs they lead to or the battle menu (lower left), the turns and the event slot's dial (lower right), numbers |
 | `port/gpu/ui/screens.cpp` | the title, a lost game, pause, the results |
 | `port/gpu/ui/log.cpp` | what was said, to read again |
+| `port/runtime/minimap.c`, `port/gpu/ui/minimap.cpp` | the room's map in a corner, and the large map (below) |
 | `port/gpu/ui/print.cpp` | text the game prints by itself over its own pictures (the card game, the casino) |
 | `port/gpu/ui/agws.cpp` | the A.G.W.S. Battle: its title, controls, machines, weapons and fight |
 | `port/gpu/ui/marks.cpp` | the player's own buttons over the pictures of Xenocard and the casino, and what they do now |
@@ -445,6 +454,60 @@ by xsg-gpu. The game stands still under it (`XSG_GPU_HOLD_LOG`). R1 switches `[g
 the button goes on by itself after the time it takes to read it (`hud.c turn`; when the text only moves up, what was
 there already takes none), and so do the combat tutorial's; a line along the box's foot shows how long it stays. Voiced scenes go on with their voices
 either way.
+
+### The minimap
+
+`minimap.c` runs where the game draws its radar (`game_radar.c GameRadarDraw`, every field frame) and publishes
+`map_shared.h` at `XSG_GPU_MAP_OFF` (128 KB into the shared header, after the HUD). The floor plan is the player's walk
+mesh, direct header 0 of `CurrentColiHead`: its triangles and their attributes are copied once when the room's
+collision changes (at most 2048 triangles, a few hundred in most rooms, so the door has no hitch). Each frame follows the
+player, the camera's yaw (as the stick uses it: `CfCameraDefine + 0x34`, or the third-person camera's), the room's
+fade and the map units that are save points, shops and containers (`MapUnit` flags as `game.c CheckGameSymbol`).
+
+xsg-gpu builds the outline from the mesh: an edge only one triangle has is a wall. Exits are the script triggers
+(attribute bits 0x1f00) that lie at a dead end: without the trigger's triangles the rest still hangs together, so a
+trigger in the middle of a room is not an exit. Storeys are the triangles' heights: within 1.2 units of the player
+in full, beyond 2.8 faint. The view fits the room (8 to 17 units from the middle to the side).
+
+The game's radar (save option "Radar") is no longer a disc of its own when the minimap is on: its people and enemies
+are drawn on the minimap, exactly as far as the radar sees them (14 units), and "Enemies alerted" moves with it. With
+the minimap off the disc is as before. Hidden during talk, scripts, windows, cutscenes, fights and minigames (all
+of which either stop `GameRadarDraw` or hold the player), and while the room fades. Containers only with
+`[display] minimap_chests`, off: they give away what a room holds.
+
+The large map (M, the map button, a click on the minimap) and the menu's Map page are the area map; the game stands
+still under the large map (`XSG_GPU_HOLD_MAP`).
+
+### The area map
+
+A floor plan of the place the party is in, one sheet per level, with the rooms' real outlines joined at their doors.
+Which rooms make a place, where each lies and which door leads where comes from
+`port/runtime/areamap_table.h` (indices and offsets only), made by `.work/tools/minimap/gen_map.py` from the scene
+scripts (`entered()` triggers and their `jumpCF`, ladders, lifts) and the rooms' entrances: a room is put where the two
+sides of a door meet, turned by quarter turns; one that would lie over another goes to a new level, and rooms reached
+only by a lift or a ladder start one, the two landings over each other. A small table in the tool moves a room by hand.
+Story variants of a map (`ELS02B`) are a place of their own.
+
+`areamap.c` (called by `minimap.c` in every field frame) reads the rooms' collision files from the disc, one room a
+frame after the place changes, outlines the walk mesh (edges one triangle has, without the exits' strips), simplifies it
+to a fifth of a unit and sends it laid out (`MapArea` in `map_shared.h`). It keeps what the player knows: rooms entered,
+doors used (the one whose entrance the party came in by), doors shut (a door trigger the room's scripts have turned
+off, `0xe000`, while the party is there). That is stored in the PC save (`PmSaveFile.trail`); a save from before it, or
+an imported PS2 save, counts the rooms whose finds were taken as entered. The finds per room are the Progress page's
+(`pm_progress_room`), so nothing is counted twice.
+
+A room's colour says what is left, and a mark says it once more: amber with a count, finds still there; green with a
+tick, all found and every way tried; blue with a glass, more to look at; a dim outline with a question mark, only seen
+through a door (no name). Rooms no seen door leads to are not drawn. The current room pulses, with the player's arrow.
+Doors are marks on the outline (solid: used, hollow: not yet, red with a lock: shut); ladders and lifts have their own;
+save points, shops and the story's goal (`pmLogGoalScene`) are marked; the minimap points at the rim toward the first
+door on the way to that goal. Names are the game's (`savemap.bin` via `pm_save_place`), which names the rooms with a
+save point; the others go by the place's name.
+
+Input: d-pad and stick from room to room, LT/RT (Z/C) and the wheel zoom, a drag pans, a click chooses, A (Enter) goes
+back to the player, Y (F) or the tabs change the level, X (R) shows the containers of the current room (the same
+setting as the minimap's). The Map page adds the places of the whole game, as Progress counts them: reached or not (no
+name), found, left within reach, lost.
 
 Still the game's own drawing: the cards, table and windows of Xenocard, the casino's machines and tables
 ([MINIGAMES.md](MINIGAMES.md) has all of the minigames), and the HDD install screen.

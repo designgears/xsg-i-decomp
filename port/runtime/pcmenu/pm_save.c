@@ -17,6 +17,7 @@
 
 #include "pm_save.h"
 #include "pm_common.h"
+#include "../areamap.h"
 
 #include <errno.h>
 #include <math.h>
@@ -1441,6 +1442,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     h->flags = field ? PM_SAVEF_FIELD : 0;
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
+    xsg_areamap_store(h->trail, (int)sizeof h->trail);
     set_time(h, time(NULL));
     memcpy(h->name, name, PM_NAME);
     h->resume = PM_RESUME_EXACT;
@@ -1606,6 +1608,7 @@ static unsigned g_pending_at;   /* the vblank it was asked for */
 static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
 {
     memcpy(SaveData, img, IMG);
+    xsg_areamap_restore(h->trail, (int)sizeof h->trail, h->scenario);
     if (mode == PM_RESUME_ENTRANCE) {
         const short door = (short)h->entrance;
         memcpy(SaveData + SV_POS, h->entry_pos, 16);

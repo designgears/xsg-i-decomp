@@ -85,6 +85,37 @@ int MemberNamed(const char* name);
 /* Somebody talks, and there is nothing to choose: the wheel opens the log. */
 bool HudTalking();
 
+/* ------------------------------------------------------------- the field's map (minimap.cpp) */
+void MinimapInit(void* shm_base);
+bool MinimapPoll(uint32_t vsync);   // in HudPoll: true while the minimap has something to draw
+void MinimapDraw();                 // in HudDraw
+bool MinimapShown(pcui::R* r);      // it is on the screen, there (the radar's warning goes above it)
+/* The large map: over everything, with the menus' input, while the game stands still (XSG_GPU_HOLD_MAP).  It can open
+   while the player walks in the field (M, the map button, a click on the minimap). */
+bool MapReady();
+bool MapUp();
+void MapOpen(bool open);
+void MapDraw(const HudFrame& f);
+/* The player as the minimap last had them, in their room's own units; the containers it was sent (MAP_MARK_CHEST) */
+bool MapWhere(float* x, float* z, float* facing);
+int32_t MapMarks();
+bool MapChest(int i, ImVec2* at);
+/* The area map (areamap.cpp): the rooms of the place, laid out by levels (MapArea).  AreaView draws the chosen level in a
+   rectangle, with the d-pad, the zoom and the mouse when `input`; fresh: as it was on coming in (the player's level). */
+void AreaInit(void* shm_base);
+void AreaPoll();
+bool AreaReady();
+bool AreaGoal(float* x, float* z);      // the first door on the way to the story's goal, in the player's room's units
+void AreaView(const pcui::R& r, bool input, bool fresh);
+int AreaSheets();
+int* AreaSheet();                       // the level shown, for a row of tabs; AreaSheetChanged after it changed
+void AreaSheetChanged();
+void AreaRoomCard(const pcui::R& r);    // the room chosen: its name, what is left, its doors
+void AreaLegend(const pcui::R& r);
+const char* AreaName();                 // the place's name as the game has it, "" none
+bool MapLevels(const pcui::R& r);      // tabs for the levels; false: there is one
+void MapChests();                       // the hint and button that show the containers (display.minimap_chests)
+
 /* ------------------------------------------------------------- what was said (log.cpp) */
 void LogTake(const HudText& t);                 // this frame's windows
 void LogCaption(const std::string& line);       // a movie's subtitle

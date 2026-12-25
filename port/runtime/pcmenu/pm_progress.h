@@ -105,6 +105,7 @@ int pm_progress_hint(char *msg, int size);
    (*closing), and how many are gone already (*lost).  Arrays of PM_PROGRESS_AREAS.  Returns the sum of *closing. */
 int pm_progress_closing(int later, int *left, int *sim, int *closing, int *lost);
 int pm_progress_area_of(int scene);     /* the area a room is in (PmProgress.area[]), -1: none (the drill, the tests) */
+void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lost);
 #endif
 
 #endif

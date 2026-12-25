@@ -33,6 +33,9 @@ void PointerHit(ImVec2 a, ImVec2 b, int kind, int index);
 void PointerBlock(ImVec2 a, ImVec2 b);
 /* A clickable area that opens the system screen (the pause card's Settings). */
 void PointerSettings(ImVec2 a, ImVec2 b);
+/* The minimap: a click on it is xsg-gpu's (it opens the large map), not the game's.  Clicked: once a click. */
+void PointerMap(ImVec2 a, ImVec2 b);
+bool PointerMapClicked();
 /* After the draws: publishes the pointer.  (gx, gy, gw, gh): the game picture on screen (its 4:3 part); blocked: a
    native menu is open.  True when the system screen should open. */
 bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked);

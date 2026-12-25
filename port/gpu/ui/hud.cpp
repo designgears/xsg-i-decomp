@@ -100,7 +100,10 @@ R g_pic;                       // the game's picture (its 4:3 part), units
 
 }  // namespace
 
-void HudInit(void* shm_base) { g_shm = reinterpret_cast<HudShared*>(static_cast<uint8_t*>(shm_base) + XSG_GPU_HUD_OFF); }
+void HudInit(void* shm_base) {
+    g_shm = reinterpret_cast<HudShared*>(static_cast<uint8_t*>(shm_base) + XSG_GPU_HUD_OFF);
+    MinimapInit(shm_base);
+}
 
 bool HudPoll(uint32_t vsync, bool on) {
     hud = {};
@@ -125,6 +128,7 @@ bool HudPoll(uint32_t vsync, bool on) {
         autos = hud.text->autos;
     }
     if (hud.radar && hud.radar->alpha <= 0 && !hud.radar->alert) hud.radar = nullptr;
+    const bool map = MinimapPoll(vsync);
     if (hud.result) hud.battle = nullptr, hud.message = nullptr;
     if (g_older && (hud.battle || hud.rg)) {
         static HudBattle battle;
@@ -142,7 +146,7 @@ bool HudPoll(uint32_t vsync, bool on) {
             for (int i = 0; i < 2; ++i) if (rg.view[i].seen) Then(kSight | i, &rg.view[i].x, &rg.view[i].y);
         }
     }
-    return hud.text || hud.battle || hud.message || hud.result || hud.radar || hud.title || hud.pause || hud.print || hud.rg || hud.marks;
+    return hud.text || hud.battle || hud.message || hud.result || hud.radar || hud.title || hud.pause || hud.print || hud.rg || hud.marks || map;
 }
 void HudPicture(uint32_t older, uint32_t newer, float t) {
     if (!older) g_places.clear();
@@ -154,7 +158,7 @@ bool HudLooking() {
     const uint32_t at = __atomic_load_n(&g_shm->look_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
     return at && int32_t(now - at) <= 6;
 }
-bool HudBackdrop() { return hud.result != nullptr; }
+bool HudBackdrop() { return hud.result != nullptr || MapUp(); }
 uint32_t HudFade() {
     if (!g_shm) return 0;
     const uint32_t at = __atomic_load_n(&g_shm->fade_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
@@ -263,10 +267,14 @@ void RadarDraw() {
     const HudRadar& m = *hud.radar;
     const float keep = ui.a, rad = 98, cx = ui.W - kEdge - rad, cy = 1080 - kEdge - rad;
     const float beat = 0.5f + 0.5f * float(std::sin(ui.t * 7));
+    R map;
+    const bool minimap = MinimapShown(&map);    // it has the radar's people and enemies in it
     if (m.alert) {   // an enemy has noticed her
         const char* const text = "Enemies alerted";
         const float w = TextW(kLabel, text) + 68;
-        const R r{ui.W - kEdge - w, cy - rad - 62, w, 46};
+        const bool below = minimap && map.y < 540;
+        const R r{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - kEdge - w,
+                  minimap ? (below ? map.b() + 16 : map.y - 62) : cy - rad - 62, w, 46};
         Fill(r, c::kPanel, 12);
         Fill({r.x, r.y, 4, r.h}, c::kDown);
         ui.a = keep * (0.55f + 0.45f * beat);
@@ -274,7 +282,7 @@ void RadarDraw() {
         ui.a = keep;
         Text(kLabel, r.x + 50, r.cy(), c::kText, text);
     }
-    if (m.alpha <= 0) return;
+    if (m.alpha <= 0 || minimap) return;
     ui.a *= float(m.alpha) / 128;
     Disc(cx, cy, rad, IM_COL32(8, 13, 23, 150));
     if (m.alert) Ring(cx, cy, rad, IM_COL32(255, 122, 104, int(110 + 120 * beat)), 3);
@@ -361,6 +369,7 @@ void HudDraw(const HudFrame& f) {
     if (hud.rg) AgwsDraw();
     if (hud.marks) MarksDraw();
     if (hud.print) PrintDraw();
+    MinimapDraw();
     if (hud.radar) RadarDraw();
     if (hud.battle) BattleDraw();
     if (hud.message) MessageDraw();

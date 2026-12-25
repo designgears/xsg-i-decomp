@@ -191,6 +191,7 @@ std::vector<Section> Make() {
     const auto original_ui = [] { return !xsgcfg::ModernUi(); };
     const auto walk = [mouse] { return xsgcfg::Get("game.camera") == "free" ? "The third-person camera uses the mouse to look around." : mouse(); };
     const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : "Only used by the third-person camera."; };
+    const auto nomap = [] { return xsgcfg::GetBool("display.minimap") ? nullptr : "The minimap is off."; };
     std::vector<Section> s;
 
     // ---- Display
@@ -362,7 +363,7 @@ std::vector<Section> Make() {
             .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : "Auto-advance text is off."; }),
         Choice("game.battle_speed", "Battle speed", "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Up to twice as fast."}, {"fastest", "Fastest", "Up to three times as fast."}}),
-        GameOption(PM_OPT_RADAR, "Radar", "The minimap in the corner while you explore. Stored in your save."),
+        GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
         Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
         Choice("game.unfocused", "When in background", "What the game does while another window is active.",
                {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
@@ -373,6 +374,17 @@ std::vector<Section> Make() {
         Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
         Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails and minigame prizes, and a note says when one begins or ends."),
         Choice("game.log_button", "Goal button", "The controller button that shows the current goal. The game no longer sees it.",
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
+        Head("Map"),
+        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. M or the left stick click opens the large map."),
+        Choice("display.minimap_turn", "Minimap orientation", "",
+               {{"camera", "With the camera", "Up is where the camera looks."}, {"north", "North up", "The room keeps its direction."}}).Off(nomap),
+        Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
+        Choice("display.minimap_corner", "Minimap position", "",
+               {{"top_left", "Top left", ""}, {"top_right", "Top right", ""}, {"bottom_left", "Bottom left", ""}, {"bottom_right", "Bottom right", ""}}).Off(nomap),
+        Slide("display.minimap_opacity", "Minimap opacity", "", 30, 100, 5, "%d%%").Off(nomap),
+        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not. A spoiler for the explorer."),
+        Choice("display.map_button", "Large map button", "The controller button that opens the large map. The game no longer sees it while you explore.",
                {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
         Head("Camera"),
         Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
@@ -479,6 +491,7 @@ std::vector<Section> Make() {
         Head("Shortcuts"),
         Keys("Settings", "Opens this screen at any time. On a controller: View, Share or Minus.", "Esc\tF1"),
         Keys("Fast-forward", "", "Tab"),
+        Keys("Large map", "While you explore.", "M"),
         Keys("Quick save", "", "F5"),
         Keys("Quick load", "", "F9"),
         Keys("Performance overlay", "", "F10"),

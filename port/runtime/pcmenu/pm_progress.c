@@ -388,6 +388,26 @@ int pm_progress_cmd(const PmCmd *c, PmReply *r)
     return pm_bad(r, "progress op");
 }
 
+/* The area map's (areamap.c): of the finds in these scenes, how many were found, are still to be had, and are lost for good */
+void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lost)
+{
+    const int point = MenuScenarioNoGet();
+    int segment, room;
+
+    *found = *left = *lost = 0;
+    for (int i = 0; i < COUNT(finds); i++)
+        for (int k = 0; k < 4 && finds[i].scene[k]; k++) {
+            int in = 0;
+            for (int j = 0; j < n && !in; j++)
+                in = finds[i].scene[k] == scenes[j];
+            if (!in)
+                continue;
+            const int state = find_state(i, point, -1, &segment, &room);
+            *(state == PM_FIND_FOUND ? found : state == PM_FIND_LOST ? lost : left) += 1;
+            break;
+        }
+}
+
 /* ---- in the field ------------------------------------------------------------------------------- */
 
 int pm_progress_hint(char *msg, int size)

@@ -312,6 +312,7 @@ typedef struct {
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */
 #define XSG_GPU_HOLD_LOG 4u        /* what was said is being read (port/gpu/ui/log.cpp) */
+#define XSG_GPU_HOLD_MAP 8u        /* the large map is open (port/gpu/ui/minimap.cpp) */
 #define GPU_VSYNC_HELD 0x100u
 
 #ifdef __cplusplus

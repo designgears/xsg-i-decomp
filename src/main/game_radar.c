@@ -191,6 +191,12 @@ void GameRadarDraw(RadarOrigin *origin)
     extern u32 TestEnv_0_00369BA0[28];
     RadarSpritePacket *packet;
     u64 secondSpritePrimitive;
+#ifdef PORT_HOST
+    {
+        extern void xsg_minimap_frame(void);    /* port/runtime/minimap.c: the room's map for the modern UI */
+        xsg_minimap_frame();
+    }
+#endif
     if (!SaveData[0x100a6] || !(GameLoopState[4] & 0x80000) || WIN_checkActiveWindow()) {
 #ifdef PORT_HOST
         extern int xsg_ui_modern(void);

@@ -208,10 +208,11 @@ void HoldFrame() {
     if (away != g_away) { g_away = away; Publish(); }
     const bool still = away && xsgcfg::Get("game.unfocused") == "pause";
     pcui::Away(still);
-    if (pcui::SystemWanted()) xsgui::LogOpen(false);
+    if (pcui::SystemWanted()) xsgui::LogOpen(false), xsgui::MapOpen(false);
     if (g_shared)
         __atomic_store_n(&g_shared->hold, (pcui::SystemWanted() ? XSG_GPU_HOLD_SCREEN : 0) | (still ? XSG_GPU_HOLD_AWAY : 0) |
-                                               (xsgui::LogUp() ? XSG_GPU_HOLD_LOG : 0), __ATOMIC_RELEASE);
+                                               (xsgui::LogUp() ? XSG_GPU_HOLD_LOG : 0) |
+                                               (xsgui::MapUp() ? XSG_GPU_HOLD_MAP : 0), __ATOMIC_RELEASE);
 }
 
 int OverlayMode() {
@@ -401,7 +402,11 @@ void PadFrame() {
                       (down(hit, SDL_GAMEPAD_BUTTON_BACK) || down(hit, SDL_GAMEPAD_BUTTON_START));
     if (down(hit, SDL_GAMEPAD_BUTTON_GUIDE) || both || (view_free && down(hit, SDL_GAMEPAD_BUTTON_BACK)))
         pcui::SystemAsk(!pcui::SystemWanted());
-    if (pcui::Active() || xsgui::LogUp()) { pcui::PadInput(b, lx, ly); return; }
+    if (const int mb = xsginput::MapButton(); mb >= 0 && down(hit, mb) && (xsgui::MapUp() || xsgui::MapReady())) {
+        xsgui::MapOpen(!xsgui::MapUp());   // the large map on its button, also to close it
+        return;
+    }
+    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) { pcui::PadInput(b, lx, ly); return; }
     if (const int tb = xsginput::TurboButton(); tb >= 0) {   // fast-forward on a gamepad button, as Tab (#8)
         static bool was;
         const bool on = down(b, tb);
@@ -460,9 +465,13 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
         pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
         return true;
     }
+    case SDL_SCANCODE_M:   // the large map, unless M is the game's
+        if (KeyBound(k.scancode) || !(xsgui::MapUp() || xsgui::MapReady())) break;
+        xsgui::MapOpen(!xsgui::MapUp());
+        return true;
     default: break;
     }
-    if (pcui::Active() || xsgui::LogUp()) return false;
+    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) return false;
     switch (k.scancode) {
     case SDL_SCANCODE_F5:
     case SDL_SCANCODE_F9:
@@ -590,7 +599,7 @@ bool Event(const SDL_Event& e) {
     }
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !pcui::BindWaiting() && OwnKey(e.key)) return true;
     if (e.type == SDL_EVENT_KEY_UP && e.key.scancode == SDL_SCANCODE_TAB && g_turbo && !xsgcfg::GetBool("game.turbo_toggle")) Turbo(false);
-    if (pcui::Active() || xsgui::LogUp()) {
+    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) {
         // a release of a press the game saw (the click that opened the menu) still ends it there
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) xsgui::PointerButton(e.button.button, false);
         return pcui::Event(e);
@@ -654,7 +663,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
     ApplyCfg();
     xsgcfg::SaveTick(false);
-    const bool menu = pcui::Poll(), log = xsgui::LogUp(), native_ui = menu || log;
+    const bool menu = pcui::Poll(), log = xsgui::LogUp(), map = xsgui::MapUp(), native_ui = menu || log || map;
     {
         static bool was;
         if (native_ui != was) {
@@ -718,6 +727,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
     if (over) xsgui::HudOverDraw(hf);   // over the screen fade: they stay readable on a fade to black
     if (log) xsgui::LogDraw(hf);
+    if (map) xsgui::MapDraw(hf);
     if (menu || notice) pcui::Draw(dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now);
     if (xsgui::PointerEnd(gx, gy, gw, gh, native_ui)) pcui::SystemAsk(true);
     if (g_overlay || g_turbo) {

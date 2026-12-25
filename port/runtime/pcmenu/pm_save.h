@@ -78,7 +78,8 @@ typedef struct {
     char name[PM_NAME];         /* given by the player, or "" */
     char area[PM_NAME], place[PM_NAME]; /* "Woglinde", "Lab"; place is "" where the game has no name for the room */
     char map_name[16];          /* "MC_VOK01" */
-    char reserved[628];
+    unsigned char trail[192];   /* what the area map knows (areamap.c); [0] 0: a save from before it */
+    char reserved[436];
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */
