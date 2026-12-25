@@ -31,18 +31,18 @@ The PS2 has no shop names: every shop is headed "Shop". `name` is that text.
 | shop | scene that opens it | stock |
 |---|---|---|
 | 1 | ST0130, ST0390; ST2050, ST2051, ST2120 before flag 301 | items 5, accessories 2 |
-| 2 | none found | items 8, accessories 6 |
+| 2 | plates: ST0520, ST0670; ST0521 before flag 326 | items 8, accessories 6 |
 | 3 | ST0620; ST0621 before flag 326 | A.G.W.S. weapons 8, accessories 2, frames and generators 1 |
 | 4 | ST1240 before flag 301 | items 8, weapons 3, accessories 7; A.G.W.S. weapons 8, accessories 3, frames and generators 3 |
-| 5 | none found | items 8, accessories 3 |
-| 6 | none found | items 10, weapons 3, accessories 7, ammo 5 |
-| 7 | ST2050, ST2051 from 346 | items 10, weapons 3, accessories 11, ammo 5 |
+| 5 | plate: ST1450 | items 8, accessories 3 |
+| 6 | plate: ST1880 to ST1883 | items 10, weapons 3, accessories 7, ammo 5 |
+| 7 | ST2050, ST2051 from 346; plate ST0521 from 326 | items 10, weapons 3, accessories 11, ammo 5 |
 | 8 | ST0621 from 326; ST2120 from 301 | A.G.W.S. weapons 6, accessories 14, frames and generators 5 |
 | 9 | ST2170; ST2050, ST2051 from 301 | items 10, weapons 3, accessories 9, ammo 5 |
 | 10 | ST2120 from 346 | the same as 8 |
-| 11 | ST2050, ST2051 from 362 | items 11, weapons 3, accessories 9, ammo 4 |
+| 11 | ST2050, ST2051 from 362; plate ST0521 from 372 | items 11, weapons 3, accessories 9, ammo 4 |
 | 12 | ST0621 from 372; ST2120 from 362 | A.G.W.S. weapons 10, accessories 15, frames and generators 6 |
-| 13 | ST2050, ST2051 from 389 | items 11, weapons 3, accessories 9, ammo 8 |
+| 13 | ST2050, ST2051 from 389; plate ST0521 from 389 | items 11, weapons 3, accessories 9, ammo 8 |
 | 14 | ST0621, ST2120 from 389 | A.G.W.S. weapons 11, accessories 17, ammo 3, frames and generators 6 |
 | 15 | ST1240 from 301 | items 10, accessories 15; A.G.W.S. weapons 8, accessories 15, ammo 4, frames and generators 3; VX-4000 |
 | 16 | ST1240 from 346 | items 10, accessories 15; A.G.W.S. weapons 8, accessories 10, ammo 4, frames 4, generators 3; VX-4000 |
@@ -51,8 +51,10 @@ The PS2 has no shop names: every shop is headed "Shop". `name` is that text.
 | 19 | none found | empty (cards only, by the story) |
 | 20 | ST0160 | empty, "Buy" locked: a place to sell |
 
-"From n" = scenario flag n is set; the highest one that is set wins. The scripts were searched for `enterShop`; shop plates take their
-number from map data, which I did not decode. "None found" may therefore be plates, or unused.
+"From n" = scenario flag n is set; the highest one that is set wins. Shopkeepers call `enterShop(n)`; a plate takes the number its
+script gives it (`Uwamono(28679, ...)` then `SetShopNo(n)`, which the game reads back as the map unit's `shop_id`, game.c:1697).
+`.work/tools/guide/shops.py` finds both and writes `pcmenu/pm_shop_where.h`; shop 19 is in neither, so it is not used.
+The Map's room card lists a shop's stock (`pm_shop_stock_names`, MENU.md, The area map).
 
 ## Prices (`MenuBoxMoneyGet`, menu_1.c:680)
 

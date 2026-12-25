@@ -15,6 +15,8 @@
 #include "map_shared.h"
 #include "pcmenu/pm_progress.h"
 #include "pcmenu/pm_save.h"
+#include "pcmenu/pm_shop.h"
+#include "pcmenu/pm_shop_where.h"
 #include "xsg_rt.h"
 
 #include "areamap_table.h"
@@ -446,9 +448,48 @@ out:
         area.room[area.goal].state |= AREA_GOAL;
 }
 
+/* The shop a room's scenes open now, 0: none.  Of its scenes' rows (pm_shop_where.h) the one of the latest point that has come:
+   a room's later scene (cf0521 after cf0520) changes its shop with the story, its earlier one does not */
+static int shop_now(const short *scenes, int n)
+{
+    int shop = 0, from = -1;
+
+    for (int i = 0; i < COUNT(shop_scenes); i++)
+        for (int k = 0; k < n; k++)
+            if (shop_scenes[i].scene == scenes[k] && shop_scenes[i].from > from && (!shop_scenes[i].from || xglFlagsGet(shop_scenes[i].from, 1)))
+                shop = shop_scenes[i].shop, from = shop_scenes[i].from;
+    return shop;
+}
+
+/* What the shop in room k (local) sells now, for its card: names a line each, as many as fit */
+static void shop_of(int k, int shop)
+{
+    char name[16][PM_NAME];
+    int things;
+    const int ok = shop && area.shops < AREA_SHOPS ? pm_shop_stock_names(shop, name, 16, &things) : -1;
+    AreaShop *s = &area.shop[area.shops];
+
+    if (ok < 0)
+        return;
+    s->room = (int16_t)k;
+    s->things = (int16_t)(ok ? things : -1);
+    s->names[0] = 0;
+    for (int i = 0, at = 0; ok && i < things && i < 16; i++) {
+        const int len = (int)strlen(name[i]);
+        if (at + len + 2 > AREA_SHOP_TEXT)
+            break;
+        memcpy(s->names + at, name[i], (size_t)len);
+        at += len;
+        s->names[at++] = '\n';
+        s->names[at] = 0;
+    }
+    area.shops++;
+}
+
 static void count(void)
 {
     area.finds = 0;
+    area.shops = 0;
     for (int k = 0; k < area.n; k++) {
         short scenes[16];
         int n = 0, state;
@@ -467,6 +508,8 @@ static void count(void)
         area.room[k].decoder = (int16_t)pm_progress_room_decoder(scenes, n, &state);
         area.room[k].decoder_state = (int16_t)((state & PM_SEG_ADDRESS ? AREA_SEG_ADDRESS : 0) | (state & PM_SEG_DECODER ? AREA_SEG_DECODER : 0) |
                                                (state & PM_SEG_OPENED ? AREA_SEG_OPENED : 0));
+        if (BIT(seen, index_of[k]))     /* what a shop sells is told once the party has been in its room */
+            shop_of(k, shop_now(scenes, n));
     }
 }
 

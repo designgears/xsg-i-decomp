@@ -612,6 +612,53 @@ int pm_shop_open(int shop_type)
     return 1;
 }
 
+/* The stock as build_stock lists it, from the record lent to ShopData and sort list 0 (both idle while no shop is open).  Kept
+   for each shop until the point, the party's A.G.W.S. or the lock on "Buy" change (the cards come with the story, an A.G.W.S.
+   bought leaves the stock): the Map asks twice a second. */
+enum { STOCK_NAMES = 24 };
+struct stock_kept { int point, agws, ok, things; char name[STOCK_NAMES][PM_NAME]; };
+
+int pm_shop_stock_names(int shop_type, char (*name)[PM_NAME], int max, int *things)
+{
+    static struct stock_kept kept[SHOPS];
+    static int file_read;
+    static unsigned short lent[sizeof ShopData / 2];
+    int ids[16];
+
+    *things = 0;
+    if (shop || shop_type < 1 || shop_type > SHOPS)
+        return -1;
+    const int point = MenuScenarioNoGet(), agws = PartyAgwsGet(ids);
+    const int ok = !(shop_type == 20 || (shop_type == 6 && MenuEquipStealMaskCheck() == 1));
+    struct stock_kept *k = &kept[shop_type - 1];
+    if (!k->point || k->point != point || k->agws != agws || k->ok != ok) {
+        if (!file_read && (xglCdSync() || xglCdReadFile(D_004C7AA8, shop_file, 0, 1) <= 0))
+            return -1;
+        file_read = 1;
+        k->point = point, k->agws = agws, k->ok = ok, k->things = 0;
+        memcpy(lent, ShopData, sizeof lent);
+        memcpy(ShopData, shop_file + (shop_type - 1) * sizeof ShopData, sizeof ShopData);
+        xsg_mix_shop_open(ShopData, shop_type, shop_file);
+        MenuShopAgwsListChange();
+        MenuScenarioNo = point;
+        for (int tab = 0; tab < PM_SHOP_TABS && k->ok; ++tab) {
+            MenuShopSortSet(0, tab, 0, 0);
+            for (int i = 0, n = MenuSortCheck(0); i < n; ++i, ++k->things)
+                if (k->things < STOCK_NAMES) {
+                    const int packed = MenuSortGet(0, i);
+                    pm_name(k->name[k->things], PM_NAME, packed);
+                    if (PM_CAT_OF(packed) == PM_CAT_KEY)
+                        pm_key_text(k->name[k->things]);
+                }
+        }
+        memcpy(ShopData, lent, sizeof lent);
+    }
+    *things = k->things;
+    for (int i = 0; i < k->things && i < max && i < STOCK_NAMES; ++i)
+        memcpy(name[i], k->name[i], PM_NAME);
+    return k->ok;
+}
+
 /* All MenuShopMain does after its loop is to reload what its models and textures overwrote. */
 void pm_shop_close(void)
 {

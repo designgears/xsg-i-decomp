@@ -708,6 +708,26 @@ void AreaRoomCard(const R& box) {
         Text(kRow, d.r(), y, mapc::kFind, "Hidden here", kRt);
         y += 40;
     }
+    for (int i = 0; i < std::min(g_area.shops, int32_t(AREA_SHOPS)); ++i) {     // its shop's stock now, as "Buy" lists it
+        const AreaShop& s = g_area.shop[i];
+        if (s.room != g_cam.sel) continue;
+        char t[32];
+        std::snprintf(t, sizeof t, s.things == 1 ? "1 thing" : "%d things", int(s.things));
+        Text(kRow, d.x, y, c::kText2, "Shop sells");
+        Text(kRow, d.r(), y, c::kText, s.things < 0 ? "Nothing for now" : t, kRt);
+        y += 40;
+        // as many names as three lines hold, the rest counted
+        std::vector<std::string> names;
+        for (const char *p = s.names, *e; (e = std::strchr(p, '\n')) != nullptr; p = e + 1) names.emplace_back(p, e);
+        std::string line;
+        for (size_t k = names.size(); k > 0 && line.empty(); --k) {
+            std::string u;
+            for (size_t j = 0; j < k; ++j) u += (j ? ", " : "") + names[j];
+            if (int(k) < s.things) u += ", and " + std::to_string(s.things - int(k)) + " more";
+            if (k == 1 || Para(kLabel, d.x, 0, d.w, 0, u.c_str(), 99, false) <= LineH(kLabel) * 3.5f) line = u;
+        }
+        if (!line.empty()) y += Para(kLabel, d.x, y - 14, d.w, c::kText, line.c_str(), 3) + 6;
+    }
     if (stands) {      // what stands in it
         float cx = d.x;
         static const char* const kStand[4] = {"", "Save point", "Shop", "EVS point"};

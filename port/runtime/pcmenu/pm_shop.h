@@ -191,6 +191,10 @@ int pm_shop_open(int shop_type);
 void pm_shop_close(void);
 void pm_shop_publish(PmShop *out);
 int pm_shop_cmd(const PmCmd *c, PmReply *r);
+/* For the Map's room card (areamap.c): what shop shop_type sells now, as its "Buy" tabs list it, without opening it.  The names of
+   the first max things go to name[], their number to *things.  1; 0: its "Buy" is locked now; -1: not to be told now (a shop is
+   open, or the disc is busy and the shops' file not read yet). */
+int pm_shop_stock_names(int shop_type, char (*name)[PM_NAME], int max, int *things);
 #endif
 
 #endif

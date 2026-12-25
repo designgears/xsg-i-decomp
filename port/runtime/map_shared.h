@@ -57,6 +57,8 @@ typedef struct {
 #define AREA_NAME 48
 #define AREA_FINDS 96                       /* the finds left in a place: the Elsa has 48 */
 #define AREA_FIND_NAME 32
+#define AREA_SHOPS 2                        /* shop rooms in a place: the Elsa and the Kukai Foundation have 2 */
+#define AREA_SHOP_TEXT 360
 enum { AREA_SEEN = 1,                       /* been there */
        AREA_KNOWN = 2,                      /* a door to it has been seen: its outline, no name */
        AREA_HERE = 4,
@@ -90,6 +92,11 @@ enum { AREA_MARK_SAVE = 1, AREA_MARK_SHOP, AREA_MARK_EVS };
 typedef struct { int16_t room, kind; AreaPt at; } AreaMark;
 typedef struct { int32_t room; char name[AREA_FIND_NAME]; } AreaFind;   /* what is left in room[], "Med Kit S x2" */
 typedef struct {
+    int16_t room;                           /* in room[], one the party has been in */
+    int16_t things;                         /* what its "Buy" lists now; -1: "Buy" is locked now */
+    char names[AREA_SHOP_TEXT];             /* the first of them, a line each, as many as fit */
+} AreaShop;
+typedef struct {
     HudHead h;
     int32_t place;                          /* areamap_table.h's; -1: none */
     int32_t n, ready;                       /* rooms, and of them read so far */
@@ -107,6 +114,8 @@ typedef struct {
     AreaMark mark[AREA_MARKS];
     int32_t finds;
     AreaFind find[AREA_FINDS];
+    int32_t shops;
+    AreaShop shop[AREA_SHOPS];
 } MapArea;
 
 typedef struct {

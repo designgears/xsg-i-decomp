@@ -632,6 +632,10 @@ A room where a decoder not yet taken is hidden has a key with the address's numb
 (`pm_progress_room_decoder`): once that Segment Address is found, or with the containers shown or the Progress page's Show everything.
 With the containers shown (or Show everything), the card also names what is still to find there, six at most ("Revive x2, Snake Hunter",
 `pm_progress_room_left`, `MapArea.find[]`); decoders are left to their own row.
+A room with a shop the party has been in has a row "Shop sells N things" and the names, as many as three lines hold ("..., and 9 more"):
+what its "Buy" tabs list now, with the story's cards, a randomized game's stock and the A.G.W.S. already bought taken out ("Nothing for
+now" while "Buy" is locked). Which shop a room opens comes from its scripts (`pm_shop_where.h`, spec/shop.md); the stock from
+`pm_shop_stock_names`, kept until the point or the party's A.G.W.S. change (`MapArea.shop[]`).
 The EVS's seat has a screen mark. Choosing a room shows its card: its name, the finds there, its Segment Address,
 what stands in it (save point, shop, E.V.S. point) and each way out in two lines: which side and what it leads to ("Left door
 to Lab", "Bottom ladder to a new room", "... to a room you know"; the side of a door comes from the way through it, so an
