@@ -1621,6 +1621,18 @@ s32 CardMainProc(CardGameWork *work) {
                         MenuNo_1 = 3;
                     if (MenuNo_1 >= 4)
                         MenuNo_1 = 0;
+#ifdef PORT_HOST
+                    /* back did nothing here: as in the casino's menu it first goes to the way out, which
+                       stands for the asking; a second back on Exit leaves as Exit's confirm does */
+                    if (PadData[0].prefix.half_2a & 0x40) {
+                        if (MenuNo_1 == 3) {
+                            xglSoundEffectNormalID(2, 0);
+                            return 0;
+                        }
+                        MenuNo_1 = 3;
+                        xglSoundEffectNormalID(3, 0);
+                    }
+#endif
                     if (PadData[0].prefix.half_2a & 0x20) {
                         switch (MenuNo_1) {
                         case 0:

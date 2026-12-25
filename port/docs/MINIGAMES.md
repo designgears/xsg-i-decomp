@@ -100,7 +100,7 @@ Buttons" into the player's own.
 ## Differences from the PS2
 
 - Xenocard's tutorial also turns its pages with confirm, left and right, and ends with cancel.
-- In the casino's menu, cancel goes to the way out. The data viewer scrolls with the arrows, not only with a stick.
+- In the casino's menu, cancel goes to the way out. So it does in Xenocard's main menu, and a second cancel on Exit leaves. The data viewer scrolls with the arrows, not only with a stick.
 - The drill is worked by holding confirm or the left mouse button as well as SQUARE, and the movement keys turn the view.
 - A.G.W.S. Battle: choosing the weapons goes straight to the fight, without the window that asked again. Its pause can be
   left for the settings or the title.
