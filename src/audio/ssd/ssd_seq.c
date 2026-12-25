@@ -681,3 +681,31 @@ void SsdStoppingSequence(SsdSequence *sequence)
         CpuEnableIntr();
     }
 }
+
+/* The PC port's music player (port/runtime/pcmenu/pm_music.c, through iop_sound.c): what a piece of music does.
+   Returns 1 while it plays, 0 when it does not (stopped, paused, ended or gone).  *volume: its master volume, 0..127.
+   *rounds: how often it has gone round again, the fewest of its playing tracks that go round (SsdSeqStop, ssd_trap.c,
+   counts a track's returns to its repeat point); -1: none of them goes round, the piece ends. */
+int SsdGetSeqRounds(int sequenceId, int *volume, int *rounds)
+{
+    SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
+    int index, playing = 0, least = -1;
+
+    *volume = 0;
+    *rounds = -1;
+    if (sequence == 0)
+        return 0;
+    for (index = 0; index < sequence->trackCount; index++) {
+        /* SsdSequenceTrack (ssd_trap.c): flags at 0 (0x8000: it plays), repeat_cursor at 0x20, repeat_count at 0x2c */
+        const unsigned char *track = (const unsigned char *)&sequence->tracks[index];
+        const int count = *(const unsigned short *)(track + 0x2c);
+        if (!(*(const unsigned short *)track & 0x8000))
+            continue;
+        playing++;
+        if (*(void *const *)(track + 0x20) != 0 && (least < 0 || count < least))
+            least = count;
+    }
+    *volume = sequence->masterVolume.value >> 16;
+    *rounds = least;
+    return (sequence->flags & 0x8000) && playing != 0;
+}

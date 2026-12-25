@@ -69,6 +69,7 @@ int xglSoundSendSwd(void *swd, int bank)
 
 int SsdAddSequenceData(void *smd);
 void SsdDisposeSequence(int sequence);
+void xsg_music_heard(const void *smd); /* the PC port's music player (port/runtime/pcmenu/pm_music.c) */
 
 int xglSoundSendSmd2(void *smd, int bank)
 {
@@ -90,6 +91,8 @@ int xglSoundSendSmd2(void *smd, int bank)
         } while (SsdGetResultValue(&result) < 0);
         if (result < 0) {
             result = 0xFFFF;
+        } else {
+            xsg_music_heard(smd);
         }
     }
     e[1] = result;

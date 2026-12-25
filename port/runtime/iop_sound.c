@@ -72,6 +72,8 @@ static int use_ring, ring_live;
 static volatile unsigned long long rendered;
 static unsigned long long alsa_dropped, alsa_underruns;
 static unsigned stream_blocks; /* 0xb5 data commands */
+/* The loudest sample of each side since pm_music.c last asked (xsg_sound_level), before the master volume */
+static volatile int level_peak[2];
 /* [debug] sound_clock (§4 of STAGE10_SOUND.md): auto = real time, streams in step with the
  * picture; game = at most 8 vblanks ahead of the EE; real = everything in real time */
 enum { CLOCK_AUTO, CLOCK_GAME, CLOCK_REAL };
@@ -542,6 +544,28 @@ int xsg_sound_hold(int what)
     return what == 2;
 }
 
+/* pcmenu/pm_music.c: a piece of music the driver holds, by its sequence id (ssd_seq.c SsdGetSeqRounds) */
+int ssdiop_SsdGetSeqRounds(int id, int *volume, int *rounds);
+int xsg_sound_seq(int id, int *volume, int *rounds)
+{
+    *volume = 0;
+    *rounds = -1;
+    if (!started)
+        return 0;
+    pthread_mutex_lock(&L);
+    const int playing = ssdiop_SsdGetSeqRounds(id, volume, rounds);
+    pthread_mutex_unlock(&L);
+    return playing;
+}
+
+/* pcmenu/pm_music.c: the loudest sample of each side, 0..32767, since the last call */
+void xsg_sound_level(int out[2])
+{
+    out[0] = level_peak[0];
+    out[1] = level_peak[1];
+    level_peak[0] = level_peak[1] = 0;
+}
+
 /* ---- key ons ---------------------------------------------------------- */
 static struct { double game, out; } keyed[2][24]; /* when, in the game's time and in the mix's */
 
@@ -832,6 +856,14 @@ static void mix_gains(int fast)
 static void output(int16_t *s, int frames, int deaf)
 {
     static int master = 32768;
+    int peak[2] = {level_peak[0], level_peak[1]};
+    for (int i = 0; i < 2 * frames; i++) {
+        const int v = s[i] < 0 ? -s[i] : s[i];
+        if (v > peak[i & 1])
+            peak[i & 1] = v;
+    }
+    level_peak[0] = peak[0];
+    level_peak[1] = peak[1];
     pthread_mutex_lock(&wav_lock);
     if (wav) {
         static unsigned calls;

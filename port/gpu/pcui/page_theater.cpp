@@ -14,6 +14,7 @@ enum Column { kChapters, kScenes, kButtons };
 int g_col = kScenes;
 int g_button;
 int g_looked = -1;              // the chapter whose scenes g_scenes is about
+int g_tab;                      // 0 the scenes, 1 the music (page_music.cpp)
 bool g_reveal;                  // scroll the lists to what is chosen
 List g_chapters, g_scenes;
 
@@ -174,14 +175,32 @@ void PageTheater(const R& body) {
         g_col = kScenes;
         g_button = 0;
         g_reveal = true;
+        g_tab = 0;
+        MusicLeave(false);
     }
 
     R b = body;
     const R head = b.top(76, 16);
     const float tw = Text(kTitle, head.x, head.cy(), c::kText, "Theater");
+    static const char* const kTabs[] = {"Scenes", "Music"};
+    const int was = g_tab;
+    if (Hit(kPrevSub) || Hit(kNextSub)) g_tab ^= 1;
+    float x = head.x + tw + 30;
+    x += Prompt(kPrevSub, x, head.cy() + 6, 24) + 8;
+    Tabs({x, head.y + 14, head.r() - x, 52}, kTabs, 2, &g_tab, kRow, 17);
+    for (const char* name : kTabs) x += TextW(kRow, name) + 38;
+    x += Prompt(kNextSub, x + 4, head.cy() + 6, 24) + 36;
+    if (g_tab != was) {
+        Sfx(PM_SFX_MOVE);
+        if (was == 1) MusicLeave(true);
+    }
+    if (g_tab == 1) {
+        PageMusic(b, {x, head.y, head.r() - x, head.h});
+        return;
+    }
     char say[96];
     std::snprintf(say, sizeof say, "%d of %d scenes seen. Nothing you watch here changes your game or your saves.", t.n_seen, t.n);
-    Text(kRow, head.x + tw + 30, head.cy() + 8, c::kText2, say, kL, head.w - tw - 30);
+    Text(kRow, x, head.cy() + 8, c::kText2, say, kL, head.r() - x);
 
     // ---- the chapters
     const R left = b.left(std::floor(std::clamp(b.w * 0.23f, 320.0f, 400.0f)), 20);

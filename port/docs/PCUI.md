@@ -113,6 +113,32 @@ its own saves (`endou\savemap.bin`), a scene's from the first sentence its scrip
 it. Films have none. Pictures are files in `theater/`: an acted scene's is kept while it plays (in the story too), a
 film's is decoded out of its middle.
 
+### Music
+
+The Theater's second tab (`pcui/page_music.cpp`, `runtime/pcmenu/pm_music.c`) plays the music the sound driver plays from
+notes: a sequence (`.smd`) and its waves (`.swd`), read off the player's disc when the tab is shown. Most of the rooms'
+sequences are the sound of the place; those that are music say so in their header (title, game, composer). So the list
+is: "U.M.N. Mode" (`sound\smd\umnmode`), the battles' pieces of OV01 (`ov01/snd.c dataSndMuLoad`: `BATTLE1` normal,
+`BATTLE2` boss, `BATTLE3` last boss, and the jingles that end a fight, `JINGLE1` and `JINGLE2`, on the battle's waves), the
+three "Escape!" of the Woglinde, the Elsa and Kukai (`env_vok3`, `env_els02b`, `env_kuk03b`), and 「ネピリムの歌声」 and
+「天の車」 (`env_uta02`, `env_gnk02`), written in Latin letters because the menus' font has no others. Where a header has no
+title of its own (the battles', the jingles') the list says what the game plays it for. A scene's music is mixed into its
+voice stream or its film: it plays with the scene, in Scenes.
+
+- It plays on one of the game's own sound channels (`SoundWork`) that is free at the title, through the game's calls
+  (`xglSoundSendSwd`, `xglSoundSendSmd2`, `xglSoundSequenceNormal2`). Whatever else plays is paused and goes on, where it
+  was, when the tab is left or the Theater closes.
+- A piece goes round where its notes say so, as in the game. The driver counts each track's returns to its repeat point
+  (`SsdSeqStop`); `SsdGetSeqRounds` (`src/audio/ssd/ssd_seq.c`) gives the fewest, so the page shows the round, and
+  `[audio] music_fade` fades it out after the second as the end of a battle does. The first round's length is measured
+  the first time it is heard whole and kept.
+- Repeat (all, one, off) and shuffle are the page's: when the game says a piece has ended, it asks for the next one.
+- Heard: the game notes every sequence it puts in place to play (`xglSoundSendSmd2` calls `xsg_music_heard`), by its
+  header's checksum, in `music/notes.txt` beside the saves. Saves from before count by the story: a piece is heard once a
+  Theater scene after the place it plays in has been seen. The others show as "Not heard yet" and can be unlocked, as in
+  Scenes.
+- The moving bars are the mix's loudest sample, a few times a second (`iop_sound.c output`, `xsg_sound_level`).
+
 ## The new game's screen and New Game+
 
 The title's "New game" opens `pcui/page_newgame.cpp` (`runtime/pcmenu/pm_newgame.c`, page `PM_PAGE_NEWGAME`) before

@@ -38,6 +38,10 @@ const char* RandomHelp(int i);
 std::string RandomSays();
 void RandomSend();
 void PageNewGame(const R& body);
+/* The Theater's Music tab (page_music.cpp): body under the head, head: the room beside the tabs.  Leaving it: tell, the
+   game puts back what played before (PM_MUSIC_STOP); else it is only forgotten here (the screen has closed). */
+void PageMusic(const R& body, const R& head);
+void MusicLeave(bool tell);
 /* System's Mods section (page_mods.cpp): its list and its detail; focus: the list has it (Back gives it up). */
 void ModsPane(const R& list, const R& detail, bool& focus);
 /* Progress's Enemies view (page_book.cpp): the enemy book in the space under the page's tabs. */

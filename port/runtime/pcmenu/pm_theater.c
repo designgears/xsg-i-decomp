@@ -675,6 +675,12 @@ int pm_theater_cmd(const PmCmd *c, PmReply *r)
     return pm_bad(r, "theater op");
 }
 
+int pm_theater_seen(int ev)
+{
+    const int i = scene_of(EVENT | (unsigned)ev);
+    return i >= 0 && info[i].seen;
+}
+
 /* ---- playing -------------------------------------------------------------------------------------- */
 
 int xsg_theater_on(void) { return play.on; }

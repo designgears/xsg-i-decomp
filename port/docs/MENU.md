@@ -275,6 +275,9 @@ environment variable the setting took over; it is no longer read.
 | `[audio] music` | `100` | 0..100 | live | – | Music volume. |
 | `[audio] effects` | `100` | 0..100 | live | – | Effects volume. |
 | `[audio] voice` | `100` | 0..100 | live | – | Voice and movie volume. |
+| `[audio] music_repeat` | `all` | off, all, one | live | – | The Theater's music player, when a piece has ended: the next one, round the list (all), the same again (one), or nothing (off). |
+| `[audio] music_shuffle` | `0` | 0, 1 | live | – | 1: the music player plays its pieces in a shuffled order. |
+| `[audio] music_fade` | `0` | 0, 1 | live | – | 1: the music player fades a piece that goes round out after its second round (0: it goes round as in the game). |
 | `[gamepad] deadzone` | `8000` | 0..32000 | live | – | Stick dead zone. |
 | `[gamepad] trigger_threshold` | `8000` | 0..32000 | live | – | Trigger press threshold. |
 | `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |

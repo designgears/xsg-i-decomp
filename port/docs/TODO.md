@@ -102,4 +102,5 @@ As of 2026-12-25. Take a line out when it is done.
   (gamescope), Steam's on-screen keyboard and Steam's Exit game were not seen; the registry check on Windows was never run. The menus were seen at
   1280 x 800 only in headless pictures (smallest letters about 11 px high, no interface scale added).
 - Randomizer (`spec/randomizer.md`): enemies in ordinary fights are not mixed; not run on Windows; no box opened and no drop taken in a mixed game yet.
-- Ideas: music player, photo mode, subtitle size.
+- Music player (Theater, Music): pause and resume, repeat one, shuffle, the volume by mouse and what played before coming back were not seen running; nobody has listened to it.
+- Ideas: photo mode.

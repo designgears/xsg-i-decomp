@@ -134,6 +134,9 @@ XSG_SETTING("audio.master", 0, "100", "0..100", 1, "Master volume.")
 XSG_SETTING("audio.music", 0, "100", "0..100", 1, "Music volume.")
 XSG_SETTING("audio.effects", 0, "100", "0..100", 1, "Effects volume.")
 XSG_SETTING("audio.voice", 0, "100", "0..100", 1, "Voice and movie volume.")
+XSG_SETTING("audio.music_repeat", 0, "all", "off|all|one", 1, "The Theater's music player, when a piece has ended: the next one, round the list (all), the same again (one), or nothing (off).")
+XSG_SETTING("audio.music_shuffle", 0, "0", "0|1", 1, "1: the music player plays its pieces in a shuffled order.")
+XSG_SETTING("audio.music_fade", 0, "0", "0|1", 1, "1: the music player fades a piece that goes round out after its second round (0: it goes round as in the game).")
 
 /* ---- controls */
 XSG_SETTING("gamepad.deadzone", 0, "8000", "0..32000", 1, "Stick dead zone.")

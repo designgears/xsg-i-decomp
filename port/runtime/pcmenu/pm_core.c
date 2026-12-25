@@ -67,7 +67,7 @@ static int page_used(int page)
     case PM_SCREEN_SAVE:
     case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE || (open_screen == PM_SCREEN_LOAD && page == PM_PAGE_NEWGAME);
     case PM_SCREEN_MAIL: return page == PM_PAGE_UMN;
-    case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER;
+    case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER || page == PM_PAGE_MUSIC;
     case PM_SCREEN_NEWGAME: return page == PM_PAGE_NEWGAME || page == PM_PAGE_MIX;
     default: return 0;
     }
@@ -416,6 +416,7 @@ static int open_pages(int screen, int arg)
         pm_umn_open_event(arg);
     } else if (screen == PM_SCREEN_THEATER) {
         pm_theater_open();
+        pm_music_open();
     } else if (screen == PM_SCREEN_NEWGAME) {
         pm_newgame_open();
     } else if (screen == PM_SCREEN_SHOP) {
@@ -469,11 +470,15 @@ void xsg_pm_run(int screen, int arg)
         }
         if (screen == PM_SCREEN_THEATER && pm_theater_work())
             publish(PM_PAGE_THEATER);
+        if (screen == PM_SCREEN_THEATER && pm_music_work())
+            publish(PM_PAGE_MUSIC);
         sh->core.vblank = xsg_frame;
         xglSleep();
     }
     if (screen == PM_SCREEN_SHOP)
         pm_shop_close();
+    if (screen == PM_SCREEN_THEATER)
+        pm_music_close();
     if (page_used(PM_PAGE_UMN)) {
         pm_umn_close();
         xsg_gpu_ui_doc(0, 0, 0, 0);

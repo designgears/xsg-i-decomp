@@ -65,6 +65,7 @@ void pm_theater_open(void);
 void pm_theater_close(void);
 int pm_theater_work(void);      /* every vblank while the page is open: reads a little more; 1: there is something new */
 void pm_theater_tick(void);     /* every frame of the game loop: keeps a picture of the scene that plays */
+int pm_theater_seen(int ev);    /* scene evNNNN was seen, in a save or here; after pm_theater_open() */
 #endif
 
 #endif
