@@ -118,6 +118,11 @@ void Grid(const R& r, R* at, bool* act) {
     const PmChars& ch = S().chars;
     Panel(r);
     Heading(r.x + 24, r.y + 30, "Battle positions");
+    for (const PmCharsBattle& b : ch.battle)      // a scripted fight's own place (Jr.'s A.G.W.S. alone: 8) has no square
+        if (b.id && (b.pos < 1 || b.pos > 6)) {
+            Text(kMicro, r.r() - 24, r.y + 30, c::kText3, "Set by this fight", kRt);
+            break;
+        }
     const float gx = r.x + 78, s = std::min((r.r() - 24 - gx - 20) / 3, (r.h - 56 - 20 - 10) / 2), gy = r.y + 56;
     Text(kMicro, gx - 14, gy + s * 0.5f, c::kText3, "Front", kRt);
     Text(kMicro, gx - 14, gy + s * 1.5f + 10, c::kText3, "Back", kRt);

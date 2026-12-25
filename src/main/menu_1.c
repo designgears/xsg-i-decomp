@@ -269,6 +269,20 @@ int MenuMaryIdChange(int characterId)
     if (characterId < 17) {
         return characterId;
     }
+#ifdef PORT_HOST
+    /* An A.G.W.S. in a battle slot is shown as its pilot: the member whose own record names it (+0x54).  The PS2 said
+       Shion for all, right for her 17; its menu never opened with another in a slot, the defeat screen's does (Jr.'s 18) */
+    {
+        extern void *dataUnitOrgGet(int id);
+        int id;
+
+        for (id = 1; id <= 7; id++) {
+            if (*(short *)((char *)dataUnitOrgGet(id) + 0x54) == characterId) {
+                return id;
+            }
+        }
+    }
+#endif
     return 3;
 }
 
