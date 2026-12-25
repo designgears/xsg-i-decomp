@@ -55,6 +55,9 @@ using pcui::ui;
 constexpr float kEdge = 40;    // from the window's edges, units
 /* A place in the game's picture (512 x 448, sixteenths) in units. */
 ImVec2 InPicture(float x16, float y16);
+/* [display] frame_rate: what is on the screen lies between two pictures of the game's, drawn at these vblanks (older 0: the game's last one
+   is).  What marks a place in the picture (the target cursor, the damage numbers, the A.G.W.S. sight) goes along with it. */
+void HudPicture(uint32_t older, uint32_t newer, float t);
 /* Text on the scene itself, at k times its size: a dark edge around it. */
 float Lit(pcui::Type t, float x, float mid, ImU32 col, const char* s, pcui::Align al = pcui::kL, float k = 1);
 /* Seconds since something came up (it is gone when not asked for a quarter of a second). */
@@ -68,8 +71,10 @@ void Solid(const R& r);
 std::vector<std::string> Wrap(pcui::Type t, const char* s, float w);
 /* The same in as few lines, but these about as long as each other: no word alone in the last one. */
 std::vector<std::string> WrapEven(pcui::Type t, const char* s, float w);
-/* The confirm button at the bottom right of a box that waits for it. */
-void Advance(const R& box);
+/* The confirm button at the bottom right of a box that waits for it.  turn: how far it is on its way to turning by
+   itself, in thousandths (hud_shared.h): a line along its foot. */
+void Advance(const R& box, int turn = 0);
+void TurnLine(const R& box, int turn);
 /* A prompt and what it does, on a small ground of its own; both return the width.  `mask`: the PS2 button a click on it
    presses, 0 none. */
 float PromptW(int glyph, const char* label);
@@ -99,5 +104,6 @@ void MarksDraw();              // marks.cpp: the buttons in the pictures of Xeno
 bool HudFighting();            // ... whose keys the keyboard and the mouse have now (xsg_input.h SetFight)
 int HudPlayers();              // two in a minigame for two
 int HudPads();                 // gamepads connected
+bool HudLooking();             // the third-person camera turns with the mouse now (freecam.c)
 
 }  // namespace xsgui

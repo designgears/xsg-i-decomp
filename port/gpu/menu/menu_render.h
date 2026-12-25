@@ -9,6 +9,10 @@
 #define XSG_MENU_RENDER_H
 
 #include <cstdint>
+#include <utility>
+#include <vector>
+
+#include "image.hpp"
 
 struct ImDrawData;
 namespace Vulkan { class Device; class CommandBuffer; }
@@ -24,8 +28,15 @@ void RenderFonts();
 uint64_t RenderTexture(uint64_t id, const uint32_t* rgba, uint32_t w, uint32_t h);
 /* Lets one go.  Nothing drawn in this frame may use it any more. */
 void RenderTextureFree(uint64_t id);
-/* Inside a render pass on a fbw x fbh colour target. */
-void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32_t fbh);
+/* The images draw data uses, held for when it is drawn later, on another thread (menu.h Take). */
+struct Held {
+    Vulkan::ImageHandle font;
+    std::vector<std::pair<uint64_t, Vulkan::ImageHandle>> of;
+};
+Held RenderHold(const ImDrawData* dd);
+uint32_t RenderImages();       // another number once one of them was made anew
+/* Inside a render pass on a fbw x fbh colour target.  held: null: with the images as they are now. */
+void RenderDraw(Vulkan::CommandBuffer& cmd, const ImDrawData* dd, uint32_t fbw, uint32_t fbh, const Held* held = nullptr);
 
 }  // namespace xsgmenu
 

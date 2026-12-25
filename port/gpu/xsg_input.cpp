@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -98,6 +99,9 @@ HudBack* g_back;            // what the pad has no room for (hud_shared.h)
 bool g_fight;
 uint32_t g_fight_mouse;     // HUD_DO_* held on the mouse
 double g_fight_turn;        // milliradians
+bool g_look, g_look_keys;   // the third-person camera has the mouse; it is on
+uint32_t g_look_mouse;      // the pad's buttons held on it
+double g_look_x, g_look_y, g_look_wheel;    // milliradians, notches
 bool g_fight_by_mouse = true;
 int g_players = 1;
 bool g_sdl;
@@ -167,6 +171,7 @@ void DefaultPad() {
     P(SDL_GAMEPAD_BUTTON_DPAD_LEFT, LEFT); P(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, RIGHT);
 }
 
+std::set<SDL_Scancode> g_second, g_fightsecond;     // keys the player gave as a button's second
 std::map<SDL_Scancode, uint32_t> g_def_keymap;
 std::map<int, uint32_t> g_def_padmap;
 bool g_south;               // SouthConfirms() as the maps were made
@@ -177,8 +182,19 @@ bool TableKey(std::string k) {
     return xsgcfg::Find(("gamepad." + k).c_str()) != nullptr;
 }
 
+/* "L2, second" -> "L2"; whether it said so */
+bool TakeSecond(std::string* v) {
+    const size_t at = v->find(',');
+    if (at == std::string::npos) return false;
+    const bool second = Upper(Trim(v->substr(at + 1))) == "SECOND";
+    if (second) v->resize(at);
+    return second;
+}
+
 /* The defaults, then what [keyboard] and [gamepad] say. */
 void MakeMaps() {
+    g_second.clear();
+    g_fightsecond.clear();
     g_keymap.clear();
     g_padmap.clear();
     for (auto& k : kDefKeys) g_keymap[k.sc] = k.mask;
@@ -190,22 +206,26 @@ void MakeMaps() {
     g_def_padmap = g_padmap;
     g_def_padmap[kLT] = L2;
     g_def_padmap[kRT] = R2;
-    for (auto& [k, v] : xsgcfg::Raw("keyboard")) {
+    for (auto [k, v] : xsgcfg::Raw("keyboard")) {
         SDL_Scancode sc = SDL_GetScancodeFromName(k.c_str());
+        const bool second = TakeSecond(&v);
         uint32_t m;
         if (sc == SDL_SCANCODE_UNKNOWN) { Log("[keyboard] unknown key \"%s\"", k.c_str()); continue; }
         if (!ParseTargets(v, &m)) { Log("[keyboard] %s: unknown button \"%s\"", k.c_str(), v.c_str()); continue; }
         g_keymap[sc] = m;
+        if (second) g_second.insert(sc);
     }
     g_fightmap.clear();
     for (auto& k : kDefFight) g_fightmap[k.sc] = kFight | k.act;
     g_def_fightmap = g_fightmap;
-    for (auto& [k, v] : xsgcfg::Raw("keyboard_agws")) {
+    for (auto [k, v] : xsgcfg::Raw("keyboard_agws")) {
         const SDL_Scancode sc = SDL_GetScancodeFromName(k.c_str());
+        const bool second = TakeSecond(&v);
         uint32_t m;
         if (sc == SDL_SCANCODE_UNKNOWN || !ParseTargets(v, &m)) { Log("[keyboard_agws] %s = %s: not understood", k.c_str(), v.c_str()); continue; }
         if (m) g_fightmap[sc] = m;
         else g_fightmap.erase(sc);
+        if (m && second) g_fightsecond.insert(sc);
     }
     for (auto& [k, v] : xsgcfg::Raw("gamepad")) {
         if (TableKey(k)) continue;
@@ -347,6 +367,9 @@ void Second(const PadState* p, uint32_t doing) {
     __atomic_store_n(&b->pad2, p ? 1u : 0u, __ATOMIC_RELEASE);
     b->doing = doing;
     b->turned = int32_t(int64_t(g_fight_turn));
+    b->look_x = int32_t(int64_t(g_look_x));
+    b->look_y = int32_t(int64_t(g_look_y));
+    b->look_wheel = int32_t(int64_t(g_look_wheel));
     b->pads = uint32_t(g_pads.size());
 }
 #endif
@@ -366,6 +389,21 @@ void FightMouse(int button, bool down) {
 void TestKey(const char* name, bool down) {
     if (const SDL_Scancode sc = SDL_GetScancodeFromName(name); sc != SDL_SCANCODE_UNKNOWN) g_keys[sc] = down;
 }
+void SetLook(bool on, bool mouse) {
+    if (mouse != g_look) g_look_mouse = 0;
+    g_look = mouse;
+    g_look_keys = on;
+}
+void LookMouse(int button, bool down) {     // what is ahead, shoot, menu, and the shoulders as anywhere (mouse.cpp EndFrame)
+    const uint32_t a = button == SDL_BUTTON_LEFT ? CIR : button == SDL_BUTTON_RIGHT ? SQU : button == SDL_BUTTON_MIDDLE ? TRI
+                     : button == SDL_BUTTON_X1 ? L1 : button == SDL_BUTTON_X2 ? R1 : 0;
+    g_look_mouse = down ? g_look_mouse | a : g_look_mouse & ~a;
+}
+void Look(float dx, float dy, float wheel) {
+    g_look_x += double(dx) * 2.1;
+    g_look_y += double(dy) * 2.1;
+    g_look_wheel += double(wheel);
+}
 void FightTurn(float dx) {
     g_fight_turn += double(dx) * 2.1 * xsgcfg::GetInt("mouse.turn_speed") / 100;
     if (std::fabs(dx) > 1.5f) g_fight_by_mouse = true;
@@ -374,9 +412,20 @@ void FightTurn(float dx) {
 void SetFight(bool on) { g_fight = on; }
 void FightMouse(int, bool) {}
 void FightTurn(float) {}
+void SetLook(bool, bool mouse) { g_look = mouse; }
+void Look(float, float, float) {}
+void LookMouse(int, bool) {}
 void TestKey(const char*, bool) {}
 #endif
 bool Fighting() { return g_fight; }
+bool Looking() { return g_look; }
+void LookSums(double* x, double* y) {
+#ifdef XSG_GPU_SDL
+    *x = g_look_x, *y = g_look_y;
+#else
+    *x = *y = 0;
+#endif
+}
 bool FightByMouse() { return g_fight_by_mouse && xsgcfg::GetBool("mouse.enabled"); }
 uint32_t FightPad(uint32_t mask) {   // hud_agws.c doing()
     switch (mask & ~kFight) {
@@ -545,7 +594,7 @@ void Publish() {
         __atomic_store_n(&p->seq, s + 2, __ATOMIC_RELEASE);
         return;
     }
-    uint32_t m = 0, doing = g_fight ? g_fight_mouse : 0;
+    uint32_t m = g_look_mouse, doing = g_fight ? g_fight_mouse : 0;
     for (int s = 0; s < SDL_SCANCODE_COUNT; ++s)
         if (g_keys[s]) {
             if (g_fight)
@@ -553,6 +602,10 @@ void Publish() {
                     doing |= f->second & ~kFight;
                     continue;
                 }
+            if (g_look_keys && s >= SDL_SCANCODE_RIGHT && s <= SDL_SCANCODE_UP) {
+                m |= s == SDL_SCANCODE_RIGHT ? RS_RIGHT : s == SDL_SCANCODE_LEFT ? RS_LEFT : s == SDL_SCANCODE_DOWN ? RS_DOWN : RS_UP;
+                continue;
+            }
             auto it = g_keymap.find(SDL_Scancode(s));
             if (it != g_keymap.end()) m |= g_fight ? it->second & (0x00ff0000u | UP | DOWN | LEFT | RIGHT | STA | SEL) : it->second;
         }
@@ -665,10 +718,14 @@ std::vector<std::pair<int, uint32_t>> PadBinds() {
     v.push_back({kRT, g_rt});
     return v;
 }
-void SetKeyBind(int scancode, uint32_t mask, bool fight) {
-    auto& m = fight || mask & kFight ? g_fightmap : g_keymap;
+void SetKeyBind(int scancode, uint32_t mask, bool fight, bool second) {
+    fight = fight || mask & kFight;
+    auto& m = fight ? g_fightmap : g_keymap;
+    auto& s = fight ? g_fightsecond : g_second;
     if (mask) m[SDL_Scancode(scancode)] = mask;
     else m.erase(SDL_Scancode(scancode));
+    if (mask && second) s.insert(SDL_Scancode(scancode));
+    else s.erase(SDL_Scancode(scancode));
 }
 void SetPadBind(int button, uint32_t mask) {
     if (button == kLT) g_lt = mask;
@@ -722,20 +779,23 @@ std::string KeyLabel(int scancode) {
     const std::string printed = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(scancode), SDL_KMOD_NONE, false));
     return printed.empty() ? n : printed;
 }
-/* The key to show for a button: one the player chose before the defaults, those in their order. */
-int KeyFor(uint32_t mask) {
-    if (mask & kFight) {
-        for (auto& [sc, m] : g_fightmap)
-            if (auto d = g_def_fightmap.find(sc); m == mask && (d == g_def_fightmap.end() || d->second != m)) return sc;
-        for (auto& k : kDefFight)
-            if (auto it = g_fightmap.find(k.sc); it != g_fightmap.end() && it->second == mask) return k.sc;
-        return -1;
-    }
-    for (auto& [sc, m] : g_keymap)
-        if (auto d = g_def_keymap.find(sc); m == mask && (d == g_def_keymap.end() || d->second != m)) return sc;
-    for (auto& k : kDefKeys)
-        if (auto it = g_keymap.find(k.sc); it != g_keymap.end() && it->second == mask) return k.sc;
-    return -1;
+/* The key to show for a button: one the player chose before the defaults, those in their order; what he gave as its
+   second comes second, if there is another. */
+int KeyFor(uint32_t mask, bool second) {
+    const bool fight = mask & kFight;
+    const auto &map = fight ? g_fightmap : g_keymap, &def = fight ? g_def_fightmap : g_def_keymap;
+    const auto& other = fight ? g_fightsecond : g_second;
+    std::vector<int> first, then;
+    for (auto& [sc, m] : map)
+        if (auto d = def.find(sc); m == mask && (other.count(sc) || d == def.end() || d->second != m)) (other.count(sc) ? then : first).push_back(sc);
+    const auto plain = [&](SDL_Scancode sc) {
+        if (auto it = map.find(sc), d = def.find(sc); it != map.end() && it->second == mask && d->second == mask && !other.count(sc)) first.push_back(sc);
+    };
+    if (fight) for (auto& k : kDefFight) plain(k.sc);
+    else for (auto& k : kDefKeys) plain(k.sc);
+    if (first.empty()) first.swap(then);
+    then.insert(then.end(), first.begin() + (first.empty() ? 0 : 1), first.end());
+    return !second ? (first.empty() ? -1 : first[0]) : then.empty() ? -1 : then[0];
 }
 std::string PadLabel(int b, int make) {
     static const char* const kFace[3][4] = {{"A", "B", "X", "Y"}, {"Cross", "Circle", "Square", "Triangle"}, {"B", "A", "Y", "X"}};
@@ -776,7 +836,8 @@ void SaveBinds() {
         if (!g_keymap.count(sc)) kb[SDL_GetScancodeName(sc)] = "NONE";
     for (auto& [sc, m] : g_keymap) {
         auto d = g_def_keymap.find(sc);
-        if (d == g_def_keymap.end() || d->second != m) kb[SDL_GetScancodeName(sc)] = TargetNames(m);
+        const bool second = m && g_second.count(sc);
+        if (second || d == g_def_keymap.end() || d->second != m) kb[SDL_GetScancodeName(sc)] = TargetNames(m) + (second ? ", second" : "");
     }
     auto& fk = xsgcfg::Raw("keyboard_agws");
     fk.clear();
@@ -784,7 +845,8 @@ void SaveBinds() {
         if (!g_fightmap.count(sc)) fk[SDL_GetScancodeName(sc)] = "NONE";
     for (auto& [sc, m] : g_fightmap) {
         auto d = g_def_fightmap.find(sc);
-        if (d == g_def_fightmap.end() || d->second != m) fk[SDL_GetScancodeName(sc)] = TargetNames(m);
+        const bool second = g_fightsecond.count(sc);
+        if (second || d == g_def_fightmap.end() || d->second != m) fk[SDL_GetScancodeName(sc)] = TargetNames(m) + (second ? ", second" : "");
     }
     auto& gp = xsgcfg::Raw("gamepad");
     for (auto it = gp.begin(); it != gp.end();) it = TableKey(it->first) ? std::next(it) : gp.erase(it);
@@ -801,7 +863,7 @@ void SaveBinds() {
 }
 
 void ResetBinds(bool keyboard, bool gamepad) {
-    if (keyboard) g_keymap = g_def_keymap, g_fightmap = g_def_fightmap;
+    if (keyboard) g_keymap = g_def_keymap, g_fightmap = g_def_fightmap, g_second.clear(), g_fightsecond.clear();
     if (gamepad) {
         g_padmap = g_def_padmap;
         g_padmap.erase(kLT);

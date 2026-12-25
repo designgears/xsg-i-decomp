@@ -240,6 +240,7 @@ void PageItems(const R& body) {
         Text(kRow, q.x + 60, q.cy(), look == kFocus ? InkOf(look, usable) : on && usable ? InkOf(look) : c::kText2, it.name, kL, q.w - 150);
         Num(kNum, q.r() - 24, q.cy(), Ink2Of(look), it.count);
     });
+    if (l.clicked) g_target = -1;
     const PmItem& it = items[order[size_t(l.sel)]];
     // equipment: who can put it on now, and where the page for that is
     std::vector<int> wearers;

@@ -105,8 +105,16 @@ void Small(const R& r, const PmCharsMember* m, Look l, bool lifted) {
     if (lifted && l != kFocus) Stroke(r, Fade(c::kGold, 0.6f), 2, 16);
 }
 
+/* A click on a place chooses it; on the one chosen, or anywhere while somebody is carried, it is OK. */
+void Press(const R& r, int place, bool* act) {
+    if (!Clicked(r)) return;
+    if (g_held || g_sel == place) *act = true;
+    else Sfx(PM_SFX_MOVE);
+    g_sel = place;
+}
+
 /* The battle grid from above: the enemy is at the top, the front row nearest to it. */
-void Grid(const R& r, R* at) {
+void Grid(const R& r, R* at, bool* act) {
     const PmChars& ch = S().chars;
     Panel(r);
     Heading(r.x + 24, r.y + 30, "Battle positions");
@@ -118,9 +126,11 @@ void Grid(const R& r, R* at) {
         const R q{gx + float(lane) * (s + 10), gy + float(row) * (s + 10), s, s};
         Fill(q, c::kWell, 10);
         Stroke(q, c::kLine, 1.5f, 10);
+        bool use = g_held != 0;       // an empty square is only good for putting somebody there
         for (const PmCharsBattle& b : ch.battle)
-            if (b.id && b.pos == pos) Face(b.id, q, 10, g_held == b.id ? 0.6f : 0);
-        if (Took(q)) g_sel = kGrid + pos;
+            if (b.id && b.pos == pos) Face(b.id, q, 10, g_held == b.id ? 0.6f : 0), use = true;
+        if (use && Over(q)) Slab(q, kHover, 10);
+        if (use) Press(q, kGrid + pos, act);
         if (g_sel == kGrid + pos) *at = q;
     }
 }
@@ -172,10 +182,10 @@ void PageParty(const R& body) {
     for (int i = 0; i < 3; ++i) {
         const R r{side.x + float(i) * (cw + gap), side.y, cw, side.h};
         const float in = In(Key("line", i), 0.26f, 0.05f * float(i));
-        if (Took(r)) g_sel = i;
-        if (Clicked(r)) act = true;
+        const bool some = ch.battle[i].id != 0;    // the game only lets one take another's place, not an empty one
+        if (some) Press(r, i, &act);
         ui.a = opaque * in;
-        Card({r.x, r.y + (1 - in) * 30, r.w, r.h}, ch.battle[i], g_sel == i ? kFocus : kPlain, g_held && g_held == ch.battle[i].id);
+        Card({r.x, r.y + (1 - in) * 30, r.w, r.h}, ch.battle[i], g_sel == i ? kFocus : some && Over(r) ? kHover : kPlain, g_held && g_held == ch.battle[i].id);
         ui.a = opaque;
         if (g_sel == i) under = ch.battle[i].id, at = r, cut = 22;
     }
@@ -186,25 +196,24 @@ void PageParty(const R& body) {
     const float sw = (row.w - gap * float(cols - 1)) / float(cols), sh = (row.h - 14 * float(rows - 1)) / float(rows);
     for (int i = 0; i < nr; ++i) {
         const R r{row.x + float(i % cols) * (sw + gap), row.y + float(i / cols) * (sh + 14), sw, sh};
-        if (Took(r)) g_sel = 3 + i;
-        if (Clicked(r)) act = true;
+        Press(r, 3 + i, &act);
         const float in = In(Key("reserve", i), 0.24f, 0.12f + 0.03f * float(i));
         ui.a = opaque * in;
-        Small({r.x, r.y + (1 - in) * 22, r.w, r.h}, Member(res[i]), g_sel == 3 + i ? kFocus : kPlain, g_held == res[i]);
+        Small({r.x, r.y + (1 - in) * 22, r.w, r.h}, Member(res[i]), g_sel == 3 + i ? kFocus : Over(r) ? kHover : kPlain, g_held == res[i]);
         ui.a = opaque;
         if (g_sel == 3 + i) under = res[i], at = r, cut = 16;
     }
     if (!nr) Text(kRow, row.x, row.y + 30, c::kText3, "No one in reserve.");
-    Grid(grid, &at);
+    Grid(grid, &at, &act);
     if (at.w > 0) Frame("party", at, g_sel >= kGrid ? 10 : cut);
     if (g_sel >= kGrid) {
+        under = 0;
         for (const PmCharsBattle& q : ch.battle)
             if (q.id && q.pos == g_sel - kGrid) under = q.id;
-        if (ui.nav.click && Over(grid)) act = true;
     }
 
     if (g_held) {
-        Hint(kOk, "Place here");
+        if (under || g_sel >= kGrid) Hint(kOk, "Place here");
         Hint(kBack, "Cancel");
         const PmCharsMember* h = Member(g_held);
         if (h->battle && !h->leader) {

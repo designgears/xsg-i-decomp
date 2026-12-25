@@ -1,0 +1,745 @@
+/*
+ * The third-person camera ([game] camera = free): behind the leader while the player walks, turned with the right stick
+ * or the mouse, the wheel for its distance.
+ *
+ * The game's own camera runs as ever (game_camera.c GameCamera): it follows the rooms' camera areas, sets the fog and
+ * the depth of field, and scripts talk to it.  Where it has the picture while she walks, its place and direction are
+ * replaced afterwards.  Everything else keeps the camera it has: events, scripts that place it, battles, minigames.
+ *
+ * Walking goes by this camera then (look_at_player.c adds xsg_freecam_yaw to the stick's direction).
+ *
+ * Walls: it is a ball that is pushed from her head to where it should be, and what is drawn stops it
+ * (freecam_walls.cpp).  Where a side of a room is open, with nothing drawn behind it, it stays over the ground she can
+ * walk on, a mesh of triangles that know their neighbours, or a little beyond its edge.
+ *
+ * Open sides: many rooms are built like a stage, with nothing where the game's own camera stands.  How much of the
+ * picture would be empty is measured all around her with rays, a few directions a frame, and it does not turn to where
+ * that is too much.
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "freecam.h"
+#include "freecam_look.h"
+#include "hud_shared.h"
+#include "xsg_rt.h"
+#include "xsg_settings.h"
+
+extern HudShared *xsg_hud_shared(void);         /* hud.c */
+extern int XTK_getWindowOwner(void);
+extern void *xglStudioGetCamera2(int index);
+extern void *UnduDataGetHeader(int map_index, int unit_index);
+extern unsigned char GameLoopState[], PadData[];
+
+#define F32(p, off) (*(float *)((char *)(p) + (off)))
+#define U32(p, off) (*(unsigned *)((char *)(p) + (off)))
+#define U16(p, off) (*(unsigned short *)((char *)(p) + (off)))
+#define PTR(p, off) (*(char **)((char *)(p) + (off)))
+
+/* GameLoopState (game_camera.c GameLoopCameraView) */
+enum { GLS_PLAYER = 0x04, GLS_FLAGS = 0x10, GLS_CAMERA_MODE = 0xC0, GLS_CAMERA_FLAGS = 0xC1 };
+/* the leader (look_at_player.c GCPlayer) */
+enum { PL_POSITION = 0x10, PL_FACING = 0x54 };
+/* ... and any actor (act_2.h) */
+enum { ACT_TYPE = 0x86, ACT_JOINTS = 0x824, ACT_MODEL = 0x840, ACT_CHILDREN = 0x900 };
+/* the camera (game_camera.c CameraView, from +0x90 on) */
+enum { CAM_LENS = 0x94, CAM_ROTATION = 0xA0, CAM_POSITION = 0xD0, CAM_FOCUS = 0x110, CAM_LOOK_AT = 0x120 };
+/* the ground (Undulate.c UnduDataHeader, UnduTriangle) */
+enum { GROUND_COUNT = 0x00, GROUND_VERTICES = 0x04, GROUND_TRIANGLES = 0x0C, TRI = 0x18, TRI_CORNER = 0x08, TRI_NEIGHBOUR = 0x10 };
+
+static const float kPi = 3.1415927f, kDown = -1.05f, kUp = 0.55f;      /* how far it tilts: from above, from below */
+static const float kBeyond = 0.30f;         /* over the edge of the ground */
+static const float kBall = 0.22f;           /* its own size */
+static const float kGone = 0.30f, kWhole = 0.62f;       /* this near to her the leader is gone, this far all there */
+
+enum { DIRS = 24 };
+static struct {
+    float empty[DIRS];          /* how much of the picture has nothing in it with the camera at yaw 2 pi / DIRS * i */
+    int next;                   /* the one to be measured next */
+    int busy;                   /* any of them is not nearly 0 */
+} around;
+static unsigned jumps;          /* HudLook.jump */
+static struct {
+    int still;                  /* frames since the player turned it */
+    int on;                     /* it has the picture */
+    float yaw, pitch;
+    float far_;                 /* its distance now: at once nearer, slowly away again */
+    float room;                 /* how much higher it may go there, gliding; below 0: not felt yet */
+    int low;                    /* so many frames more there has to be room without a break before it rises again */
+    float feet[3];              /* where she was the last time */
+    float zoom;                 /* the wheel's part of it */
+    float lens, was;            /* the angle it sets, and the game's own */
+    float highest;              /* how far up it may look here */
+    float shows;                /* how much of the leader: 1 all, 0 nothing */
+    int enters;                 /* the first frames in a room */
+    int look_x, look_y, wheel;  /* the mouse's sums as they were taken last */
+} cam;
+
+/* The settings, read again only when the file has changed: the renderer's bridge asks for every batch whether this camera
+   is on */
+static const struct Settings {
+    int free_, between, follow;     /* between: pictures between two of the game's are wanted (display.frame_rate) */
+    float distance, lens, speed, up;
+} *settings(void)
+{
+    static struct Settings s;
+    static unsigned gen;
+    static int has;
+
+    if (!has || gen != xsg_cfg_gen) {
+        const char *v;
+        gen = xsg_cfg_gen, has = 1;
+        s.free_ = (v = xsg_cfg("game.camera")) != 0 && !strcmp(v, "free");
+        s.between = (v = xsg_cfg("display.frame_rate")) != 0 && strcmp(v, "original");
+        s.follow = xsg_cfg_on("game.camera_follow");
+        s.distance = (float)xsg_cfg_int("game.camera_distance", 32) / 10.0f;
+        s.lens = (float)xsg_cfg_int("game.camera_fov", 50) * kPi / 180.0f;
+        s.speed = (float)xsg_cfg_int("game.camera_speed", 100);
+        s.up = xsg_cfg_on("game.camera_invert") ? -1.0f : 1.0f;
+    }
+    return &s;
+}
+static int wanted(void) { return settings()->free_; }
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+static float turned(float a)
+{
+    while (a > kPi) a -= 2 * kPi;
+    while (a < -kPi) a += 2 * kPi;
+    return a;
+}
+
+/* ---- the ground --------------------------------------------------------------------------------------- */
+
+static const float *corner(const char *ground, const char *tri, int i)
+{
+    return (const float *)(PTR(ground, GROUND_VERTICES) + U16(tri, TRI_CORNER + 2 * (i % 3)));
+}
+static float side(const float *a, const float *b, float x, float z)
+{
+    return (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
+}
+static int over(const char *ground, const char *tri, float x, float z)
+{
+    const float s0 = side(corner(ground, tri, 0), corner(ground, tri, 1), x, z);
+    const float s1 = side(corner(ground, tri, 1), corner(ground, tri, 2), x, z);
+    const float s2 = side(corner(ground, tri, 2), corner(ground, tri, 0), x, z);
+    return (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0);
+}
+static float height(const char *ground, const char *tri, float x, float z)
+{
+    const float *a = corner(ground, tri, 0), *b = corner(ground, tri, 1), *c = corner(ground, tri, 2);
+    const float area = side(a, b, c[0], c[2]);
+    if (area > -1e-6f && area < 1e-6f)
+        return a[1];
+    return a[1] + (b[1] - a[1]) * side(c, a, x, z) / area + (c[1] - a[1]) * side(a, b, x, z) / area;
+}
+
+/* What is the same for every direction from one place, until the next frame */
+static struct {
+    int has_over, has_on;
+    float feet[3], head, middle[3]; /* place(): the point it turns round */
+    float p[3];                     /* standing(): the triangle p is on */
+    const char *ground, *on;
+} here;
+/* ... and until something changes: what measure() and publish() have found, for these */
+static struct {
+    struct { float feet[3], head, want, pitch, lens; } from;
+    int has[DIRS];
+    float empty[DIRS];
+    struct { float yaw, pitch; } at;
+    int has_reach;
+    float reach[HUD_REACH_YAW][HUD_REACH_PITCH];
+} known;
+static void remember(const float *feet, float head, float want)
+{
+    if (xsg_walls_same() && known.from.head == head && known.from.want == want && known.from.pitch == cam.pitch &&
+        known.from.lens == cam.lens && !memcmp(known.from.feet, feet, sizeof known.from.feet))
+        return;
+    memset(&known, 0, sizeof known);
+    memcpy(known.from.feet, feet, sizeof known.from.feet);
+    known.from.head = head, known.from.want = want, known.from.pitch = cam.pitch, known.from.lens = cam.lens;
+}
+
+/* The triangle she stands on: of those one above the other the one nearest to her height */
+static const char *standing(const char *ground, const float *p)
+{
+    const char *t = PTR(ground, GROUND_TRIANGLES), *best = 0;
+    float off = 1e9f;
+    int i;
+
+    if (here.has_on && here.ground == ground && !memcmp(here.p, p, sizeof here.p))
+        return here.on;
+    for (i = 0; i < U16(ground, GROUND_COUNT); i++, t += TRI) {
+        float d;
+        if (!over(ground, t, p[0], p[2]))
+            continue;
+        d = height(ground, t, p[0], p[2]) - p[1];
+        if (d < 0)
+            d = -d;
+        if (d < off)
+            off = d, best = t;
+    }
+    here.on = best, here.ground = ground, here.has_on = 1;
+    memcpy(here.p, p, sizeof here.p);
+    return best;
+}
+
+/* From p along (dx, dz), a unit long: how far the ground goes, at most `far_`; *floor: its height there */
+static float reach(const char *ground, const float *p, float dx, float dz, float far_, float *floor_)
+{
+    const char *t = standing(ground, p), *from = 0;
+    float at = 0;
+    int n;
+
+    *floor_ = p[1];
+    for (n = 0; t && n < 256; n++) {
+        float out = far_ + 1;
+        int i, edge = -1;
+
+        for (i = 0; i < 3; i++) {       /* the edge the ray leaves this one by */
+            const float *a = corner(ground, t, i), *b = corner(ground, t, i + 1);
+            const float ex = b[0] - a[0], ez = b[2] - a[2], den = dx * ez - dz * ex;
+            float along, on;
+            const short next = *(const short *)(t + TRI_NEIGHBOUR + 2 * i);
+            if (den > -1e-7f && den < 1e-7f)
+                continue;
+            along = ((a[0] - p[0]) * ez - (a[2] - p[2]) * ex) / den;
+            on = ((a[0] - p[0]) * dz - (a[2] - p[2]) * dx) / den;
+            if (on < -1e-4f || on > 1.0001f || along < at - 1e-4f || (next != -1 && PTR(ground, GROUND_TRIANGLES) + next == from))
+                continue;
+            if (along < out)
+                out = along, edge = i;
+        }
+        if (edge < 0 || out >= far_) {
+            *floor_ = height(ground, t, p[0] + dx * far_, p[2] + dz * far_);
+            return edge < 0 ? at : far_;
+        }
+        at = out;
+        *floor_ = height(ground, t, p[0] + dx * at, p[2] + dz * at);
+        {
+            const short next = *(const short *)(t + TRI_NEIGHBOUR + 2 * edge);
+            if (next == -1)
+                return at;
+            from = t;
+            t = PTR(ground, GROUND_TRIANGLES) + next;
+        }
+    }
+    return t ? at : far_;
+}
+
+/* ---- the camera --------------------------------------------------------------------------------------- */
+
+int xsg_freecam_on(void)
+{
+    return cam.on && wanted();
+}
+/* Walking goes by its direction */
+int xsg_freecam_yaw(float *yaw)
+{
+    if (!xsg_freecam_on())
+        return 0;
+    *yaw = cam.yaw;
+    return 1;
+}
+/* act_2.c: the leader and what she carries fade when it comes near her head */
+float xsg_freecam_shows(const void *actor, const void *parent)
+{
+    const void *player = PTR(GameLoopState, GLS_PLAYER);
+    return xsg_freecam_on() && player && (actor == player || parent == player) ? cam.shows : 1.0f;
+}
+
+/* She runs to one side, and nobody turns it: it comes round behind her, slowly */
+static void follow(const char *player)
+{
+    static float x, z;
+    const float dx = F32(player, PL_POSITION) - x, dz = F32(player, PL_POSITION + 8) - z, go = sqrtf(dx * dx + dz * dz);
+
+    x = F32(player, PL_POSITION), z = F32(player, PL_POSITION + 8);
+    if (go > 0.02f && go < 1.0f && cam.still > 24 && settings()->follow) {
+        const float off = turned(atan2f(dx, dz) + kPi - cam.yaw);       /* behind her: the other way */
+        cam.yaw = turned(cam.yaw + sinf(off) * clampf(go / 0.12f, 0.0f, 1.0f) * 0.028f);
+    }
+}
+
+static float stick(int axis)            /* -1..1; the dead zone is xsg-gpu's and the pad's already */
+{
+    const float v = (float)(signed char)PadData[0x64 + axis] / 127.0f;
+    return v < 0 ? -v * v : v * v;      /* fine near the middle */
+}
+
+static void turn(HudShared *sh)
+{
+    const float speed = settings()->speed / 100.0f, up = settings()->up;
+
+    cam.still++;
+    if (PadData[0x64] || PadData[0x65] || (sh && (sh->back.look_x != cam.look_x || sh->back.look_y != cam.look_y)))
+        cam.still = 0;
+    cam.yaw -= stick(0) * 0.085f * speed;           /* 30 of these a second: 146 degrees */
+    cam.pitch -= stick(1) * 0.050f * speed * up;
+    if (sh) {
+        const int x = sh->back.look_x, y = sh->back.look_y, w = sh->back.look_wheel;
+        cam.yaw -= (float)(x - cam.look_x) * 0.001f * speed;
+        cam.pitch -= (float)(y - cam.look_y) * 0.001f * speed * up;
+        cam.zoom = clampf(cam.zoom - (float)(w - cam.wheel) * 0.25f, -2.0f, 3.0f);
+    }
+    cam.yaw = turned(cam.yaw);
+    cam.pitch = clampf(cam.pitch, kDown, kUp);
+}
+static void taken(const HudShared *sh)
+{
+    if (sh)
+        cam.look_x = sh->back.look_x, cam.look_y = sh->back.look_y, cam.wheel = sh->back.look_wheel;
+}
+
+static void leave(char *view)
+{
+    if (cam.on && view && F32(view, CAM_LENS) == cam.lens)
+        F32(view, CAM_LENS) = cam.was;
+    cam.on = 0;
+}
+
+/* For the tests (port/tools/agent): yaw, pitch, wanted, reached, what stopped it (a block; -1 a unit, -2 nothing),
+   1 where the room is open behind it, triangles; and with xsg_freecam_probe how much of the picture has nothing drawn */
+float xsg_freecam_info[8];
+int xsg_freecam_probe;
+float xsg_freecam_want[2];
+
+/* How high the leader's head is over the ground: the highest joint of the body and of what is fastened to it (the head
+   is a model of its own; Shion's is at 1.5).  The joints are where the body is, not where it stands */
+static float tall(const char *player)
+{
+    static const void *who;
+    static float high;
+    static int wait;
+    float top = 0;
+    int i, k;
+
+    if (who == PTR(player, ACT_MODEL) && wait-- > 0)
+        return high;
+    for (i = 0; i <= *(const int *)(player + ACT_CHILDREN) && i <= 7; i++) {
+        const char *a = i ? PTR(player, ACT_CHILDREN + 4 * i) : player;
+        const char *model = a ? PTR(a, ACT_MODEL) : 0, *joints = a ? PTR(a, ACT_JOINTS) : 0;
+        if (!model || !joints)
+            continue;
+        for (k = 1; k < *(int *)(model + 0x40) && k < 128; k++)
+            if (F32(joints, 64 * k + 52) > top)
+                top = F32(joints, 64 * k + 52);
+    }
+    if (who != PTR(player, ACT_MODEL))
+        high = 0;
+    if (top > 0.8f && top < 8.0f) {
+        who = PTR(player, ACT_MODEL);
+        /* not with her breath: the camera's ball would graze an edge at one time and pass it at the next */
+        if (high == 0)
+            high = top;
+        else if (fabsf(top - high) > 0.03f)
+            high += (top - high) * 0.1f;
+        wait = 10;
+    }
+    return high != 0 ? high : *(short *)(player + ACT_TYPE) >= 1618 ? 3.3f : 1.5f;
+}
+
+static float place(const float *feet, float head, float yaw, float pitch, float want, float *middle, int *what, int *open_);
+
+/* It feels to both sides, and glides nearer before something is in its way, the more the nearer that is: otherwise it
+   would jump where it grazes an edge */
+static float feel(const float *feet, float head, float want, float got)
+{
+    static const float off[] = { 0.10f, -0.10f, 0.20f, -0.20f, 0.32f, -0.32f };
+    float middle[3];
+    unsigned i;
+    int what, open_;
+
+    for (i = 0; i < sizeof off / sizeof off[0]; i++) {
+        const float side_ = place(feet, head, cam.yaw + off[i], cam.pitch, want, middle, &what, &open_);
+        const float k = (off[i] < 0 ? -off[i] : off[i]) / 0.42f, limit = side_ + (want - side_) * k * k * (3 - 2 * k);
+        if (limit < got)
+            got = limit;
+    }
+    return got;
+}
+
+/* The part of the picture that has nothing in it, seen from there; fine: more rays.  hint: what each ray met the last
+   time from about there (RAYS of them), or null */
+enum { RAYS = 45 };
+static float nothing(const float *from, float yaw, float pitch, int fine, int *hint)
+{
+    const int nx = fine ? 8 : 4, ny = fine ? 4 : 2;
+    const float high = tanf(cam.lens / 2), sp = sinf(pitch), cp = cosf(pitch), sy = sinf(yaw), cy = cosf(yaw);
+    int i, j, n = 0, none = 0;
+    for (j = -ny; j <= ny; j++)
+        for (i = -nx; i <= nx; i++) {
+            const float x = (float)i / nx * high * 16 / 9, y = (float)j / ny * high, l = 1 / sqrtf(x * x + y * y + 1);
+            const float y1 = y * cp + sp, z1 = y * sp - cp;
+            const float d[3] = { (x * cy + z1 * sy) * l, y1 * l, (z1 * cy - x * sy) * l };
+            none += !xsg_walls_any(from, d, 1000.0f, 1, hint ? hint + n++ : 0);
+        }
+    return (float)none / ((2 * ny + 1) * (2 * nx + 1));
+}
+
+/* Where it can be for somebody who stands at feet: the point it turns round, and how far it is from there */
+static float place(const float *feet, float head, float yaw, float pitch, float want, float *middle, int *what, int *open_)
+{
+    static const float above[3] = { 0, 1, 0 };
+    const float flat = cosf(pitch), dir[3] = { sinf(yaw) * flat, -sinf(pitch), cosf(yaw) * flat };
+    float got;
+
+    if (!here.has_over || here.head != head || memcmp(here.feet, feet, sizeof here.feet)) {
+        memcpy(middle, feet, 3 * sizeof *middle);
+        middle[1] += head * 0.6f;
+        middle[1] += xsg_walls_sweep(middle, above, head * 0.4f, kBall, 0, 0);
+        memcpy(here.feet, feet, sizeof here.feet), memcpy(here.middle, middle, sizeof here.middle);
+        here.head = head, here.has_over = 1;
+    }
+    memcpy(middle, here.middle, 3 * sizeof *middle);
+    got = xsg_walls_sweep(middle, dir, want, kBall, 0, what);
+    *open_ = 0;
+    if (*what == -2) {
+        static int behind;
+        if (!xsg_walls_open() && !xsg_walls_any(middle, dir, 200.0f, 0, &behind)) {     /* nothing solid as far as one can see */
+            const char *ground = UnduDataGetHeader(0, 0x8000);
+            float floor_, far_ = want;
+            *open_ = 1;
+            if (ground)
+                far_ = (reach(ground, feet, dir[0] / flat, dir[2] / flat, want * flat, &floor_) + kBeyond) / flat;
+            if (far_ < got)
+                got = far_;
+            far_ = xsg_walls_sweep(middle, dir, got, kBall, 1, 0);       /* a window to the outside */
+            if (far_ < got)
+                got = far_;
+        }
+    }
+    return got;
+}
+
+static void at(const float *middle, float yaw, float pitch, float far_, float *to)
+{
+    const float flat = cosf(pitch);
+    to[0] = middle[0] + sinf(yaw) * flat * far_;
+    to[1] = middle[1] - sinf(pitch) * far_;
+    to[2] = middle[2] + cosf(yaw) * flat * far_;
+}
+
+static void measure(const float *feet, float head, float want, int all)
+{
+    static int seen_[DIRS][RAYS];
+    int n = all ? DIRS : around.busy ? 4 : 1;
+
+    if (xsg_walls_open()) {
+        memset(&around, 0, sizeof around);
+        return;
+    }
+    while (n--) {
+        float v = known.empty[around.next];
+        if (!known.has[around.next]) {
+            const float yaw = (float)around.next * 2 * kPi / DIRS;
+            float middle[3], from[3];
+            int what, open_;
+            const float got = place(feet, head, yaw, cam.pitch, want, middle, &what, &open_);
+            at(middle, yaw, cam.pitch, got, from);
+            known.empty[around.next] = v = nothing(from, yaw, cam.pitch, 0, seen_[around.next]);
+            known.has[around.next] = 1;
+        }
+        around.empty[around.next] += (v - around.empty[around.next]) * (all ? 1.0f : 0.6f);
+        if (++around.next == DIRS) {
+            int i;
+            around.next = around.busy = 0;
+            for (i = 0; i < DIRS; i++)
+                around.busy |= around.empty[i] > 0.04f;
+        }
+    }
+}
+static float empty(float yaw)
+{
+    const float d = (yaw < 0 ? yaw + 2 * kPi : yaw) * DIRS / (2 * kPi), part = d - floorf(d);
+    const int i = (int)d % DIRS;
+    return around.empty[i] * (1 - part) + around.empty[(i + 1) % DIRS] * part;
+}
+/* Not to where the room is open.  was: its direction before the player turned it */
+static void keep(float was)
+{
+    float limit = 1, turn_ = turned(cam.yaw - was);
+    int i;
+
+    for (i = 0; i < DIRS; i++)
+        if (around.empty[i] < limit)
+            limit = around.empty[i];
+    limit = clampf(limit + 0.08f, 0.14f, 1.0f);         /* under the open sky it is the same everywhere */
+    if (empty(cam.yaw) <= limit)
+        return;
+    if (empty(was) <= limit) {                          /* up to the edge */
+        for (i = 0; i < 8; i++) {
+            turn_ *= 0.5f;
+            if (empty(turned(was + turn_)) <= limit)
+                was = turned(was + turn_);
+        }
+        cam.yaw = was;
+        return;
+    }
+    for (i = 1; i <= 36; i++) {                         /* she walked, and it is there already: back to the nearest edge */
+        const float step = (float)i * kPi / 36, left = empty(turned(was + step)), right = empty(turned(was - step));
+        if (left <= limit || right <= limit) {
+            const float to = left <= right ? 1.0f : -1.0f, over = clampf((empty(was) - limit) / 0.15f, 0.15f, 1.0f);
+            if (turn_ * to < 0)
+                turn_ = 0;
+            cam.yaw = turned(was + turn_ + to * 0.055f * over);
+            return;
+        }
+    }
+}
+
+static float seen(const float *feet, float head, float want, float pitch)
+{
+    static int hint[RAYS];
+    float middle[3], from[3];
+    int what, open_;
+    at(middle, cam.yaw, pitch, place(feet, head, cam.yaw, pitch, want, middle, &what, &open_), from);
+    return nothing(from, cam.yaw, pitch, 0, hint);
+}
+/* Nor up to where a room has no ceiling.  was: how it was tilted before the player did */
+static void tilt(const float *feet, float head, float want, float was)
+{
+    cam.highest = kUp;
+    if (cam.pitch > was && !xsg_walls_open()) {
+        const float now = seen(feet, head, want, cam.pitch);
+        if (now > 0.10f && now > seen(feet, head, want, was) + 0.004f)
+            cam.pitch = cam.highest = was;
+    }
+}
+
+/* The tests: from up to 64 places all over the ground, in 16 directions, how much of the picture has nothing in it.
+   One line a room in the log */
+static void survey(float want)
+{
+    const char *ground = UnduDataGetHeader(0, 0x8000);
+    const int n = ground ? U16(ground, GROUND_COUNT) : 0;
+    int i, k, m, all = 0, some = 0, much = 0, bad_dir = 0, dirs[16] = { 0 }, places = 0;
+    float sum = 0, best_sum = 0, worst = 0;
+
+    for (i = 0; i < 64 && i < n; i++) {
+        const char *t = PTR(ground, GROUND_TRIANGLES) + TRI * (n <= 64 ? i : (int)((long long)i * n / 64));
+        const float *a = corner(ground, t, 0), *b = corner(ground, t, 1), *c = corner(ground, t, 2);
+        const float feet[3] = { (a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3 };
+        float best = 1;
+        for (k = 0; k < 16; k++) {
+            const float yaw = (float)k * kPi / 8, pitch = -0.24f, flat = cosf(pitch);
+            float middle[3], from[3], v, got;
+            int what, open_;
+            got = place(feet, 1.35f, yaw, pitch, want, middle, &what, &open_);
+            from[0] = middle[0] + sinf(yaw) * flat * got, from[1] = middle[1] - sinf(pitch) * got, from[2] = middle[2] + cosf(yaw) * flat * got;
+            v = nothing(from, yaw, pitch, 1, 0);
+            all++, sum += v, some += v > 0.02f, much += v > 0.15f;
+            if (v > 0.15f)
+                dirs[k]++;
+            if (v < best)
+                best = v;
+            if (v > worst)
+                worst = v;
+        }
+        best_sum += best, places++;
+    }
+    for (m = 0; m < 16; m++)
+        bad_dir += places && dirs[m] * 2 > places;
+    fprintf(stderr, "[freecam] survey: map %d places %d nothing %.3f some %.3f much %.3f worst %.2f best %.3f bad %d dirs",
+            *(short *)(GameLoopState + 0x50), places, all ? sum / all : 0, all ? (float)some / all : 0, all ? (float)much / all : 0, worst,
+            places ? best_sum / places : 0, bad_dir);
+    for (m = 0; m < 16; m++)
+        fprintf(stderr, " %d", dirs[m]);
+    fprintf(stderr, "\n");
+}
+
+/* For the pictures in between, which xsg-gpu makes on its own */
+static void publish(HudShared *sh, const float *feet, const float *point, float head, float want, float room)
+{
+    HudLook *l = &sh->look[sh->look_n % HUD_LOOKS];
+    const float speed = settings()->speed * 0.00001f;
+    float limit = 1;
+    int i, k;
+
+    if (!settings()->between)
+        return;
+    l->vblank = xsg_frame, l->jump = jumps;
+    memcpy(l->point, point, sizeof l->point);
+    l->size = head / 1.35f, l->yaw = cam.yaw, l->pitch = cam.pitch, l->dist = cam.far_, l->room = room, l->fov = cam.lens;
+    l->used[0] = cam.look_x, l->used[1] = cam.look_y;
+    l->per[0] = -speed, l->per[1] = -speed * settings()->up;
+    l->pitch_lo = kDown, l->pitch_hi = cam.highest;
+    for (i = 0; i < DIRS; i++)
+        if (around.empty[i] < limit)
+            limit = around.empty[i];
+    limit = clampf(limit + 0.08f, 0.14f, 1.0f);
+    l->yaw_lo = l->yaw_hi = 0;
+    if (empty(cam.yaw) <= limit) {
+        while (l->yaw_lo > -0.8f && empty(turned(cam.yaw + l->yaw_lo - 0.05f)) <= limit)
+            l->yaw_lo -= 0.05f;
+        while (l->yaw_hi < 0.8f && empty(turned(cam.yaw + l->yaw_hi + 0.05f)) <= limit)
+            l->yaw_hi += 0.05f;
+    }
+    l->step_yaw = 0.12f, l->step_pitch = 0.14f;
+    l->reach_yaw = cam.yaw - l->step_yaw * (HUD_REACH_YAW / 2), l->reach_pitch = cam.pitch - l->step_pitch * (HUD_REACH_PITCH / 2);
+    if (!known.has_reach || known.at.yaw != cam.yaw || known.at.pitch != cam.pitch)
+        for (i = 0; i < HUD_REACH_YAW; i++)
+            for (k = 0; k < HUD_REACH_PITCH; k++) {
+                float middle[3];
+                int what, open_;
+                known.reach[i][k] = place(feet, head, l->reach_yaw + l->step_yaw * i, clampf(l->reach_pitch + l->step_pitch * k, kDown, kUp), want, middle, &what, &open_);
+            }
+    known.has_reach = 1, known.at.yaw = cam.yaw, known.at.pitch = cam.pitch;
+    memcpy(l->reach, known.reach, sizeof l->reach);
+    __atomic_store_n(&sh->look_n, sh->look_n + 1, __ATOMIC_RELEASE);
+}
+
+/* Into a room: behind her, or as near to that as it has some distance and sees the room (she often comes in with a
+   closed door at her back) */
+static float enter(const char *player, const float *feet, float head, float want)
+{
+    static const float off[] = { 0, 0.4f, -0.4f, 0.8f, -0.8f, 1.2f, -1.2f, 1.6f, -1.6f };
+    const float behind = turned(F32(player, PL_FACING) + kPi);
+    float best = -10, yaw = behind, middle[3];
+    unsigned i;
+    int what, open_;
+
+    for (i = 0; i < sizeof off / sizeof off[0]; i++) {
+        const float a = turned(behind + off[i]);
+        const float got = place(feet, head, a, cam.pitch, want, middle, &what, &open_);
+        const float good = clampf(got / 2.2f, 0.0f, 1.0f) - 0.22f * (off[i] < 0 ? -off[i] : off[i]) - 1.5f * empty(a);
+        if (good > best + 0.01f)
+            best = good, yaw = a;
+    }
+    return yaw;
+}
+
+/* game.c, after the game's own camera.  fresh: a room was entered, or the camera has been set anew. */
+void xsg_freecam(int fresh)
+{
+    char *player = PTR(GameLoopState, GLS_PLAYER), *view = xglStudioGetCamera2(0);
+    HudShared *sh = xsg_hud_shared();
+    const unsigned flags = U32(GameLoopState, GLS_FLAGS);
+    const int walks = !(flags & 0x8000) && !XTK_getWindowOwner();
+    const float *feet;
+    float middle[3], world[4][4], want, got, soft, head, was, tilted, lift, room = 0;
+    int what, open_;
+
+    /* mode 0xff, flag 8: a script has the camera */
+    if (!wanted() || !player || !view || GameLoopState[GLS_CAMERA_MODE] == 0xff ||
+        (GameLoopState[GLS_CAMERA_FLAGS] & 8)) {
+        leave(view);
+        return;
+    }
+    feet = (const float *)(player + PL_POSITION);
+    head = 0.9f * tall(player);
+    want = clampf(settings()->distance + cam.zoom, 1.0f, 8.0f);
+    fresh |= !cam.on;
+    if (fresh) {
+        cam.on = 1;
+        cam.pitch = -0.24f;
+        cam.still = 0, cam.enters = 6;
+        cam.lens = settings()->lens;
+        taken(sh);
+    }
+    xsg_walls_frame(feet, want + 3.0f);
+    here.has_over = here.has_on = 0;
+    remember(feet, head, want);
+    measure(feet, head, want, fresh);
+    if (cam.enters > 0) {                   /* (the doors are known one frame later than the room) */
+        cam.enters--;
+        cam.yaw = enter(player, feet, head, want);
+        cam.far_ = 0, jumps++;
+    }
+    was = cam.yaw, tilted = cam.pitch;
+    if (xsg_freecam_probe == 5) {       /* the direction the test wants, wherever the room is open */
+        cam.yaw = was = xsg_freecam_want[0], cam.pitch = xsg_freecam_want[1];
+        cam.far_ = 0, cam.enters = 0;
+    } else if (walks) {
+        turn(sh);
+        follow(player);
+        if (sh)
+            __atomic_store_n(&sh->look_frame, xsg_frame, __ATOMIC_RELEASE);     /* the mouse is wanted */
+    }
+    taken(sh);
+    if (xsg_freecam_probe != 5)
+        keep(was), tilt(feet, head, want, tilted);
+
+    got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
+    soft = feel(feet, head, want, got);
+    if (cam.far_ == 0)
+        cam.far_ = soft, cam.room = -1;
+    cam.far_ += (soft - cam.far_) * (soft < cam.far_ ? 0.25f : 0.12f);
+    if (cam.far_ > got)
+        cam.far_ = got;                             /* at once: never on the other side of a wall */
+    if (cam.far_ < 0.05f)
+        cam.far_ = 0.05f;
+    lift = xsg_look_lift(cam.far_, head / 1.35f);
+    xsg_look_place(middle, cam.yaw, cam.pitch, cam.far_, 0, world);
+    if (cam.far_ < 2.5f * head / 1.35f) {
+        static const float above[3] = { 0, 1, 0 };
+        const float most = 0.75f * head / 1.35f, there = xsg_walls_sweep(world[3], above, most, kBall, 0, 0);
+        const float limit = xsg_walls_sweep(world[3], above, most, kBall / 3, 0, 0);
+        /* where the ball grazes a wall it comes far at one time and not at the next */
+        if (cam.room < 0)
+            cam.room = there, cam.low = 0;
+        if (there < cam.room)       /* (while she walks it has to follow: up over her head when she backs to a wall) */
+            cam.room += (there - cam.room) * 0.12f, cam.low = memcmp(cam.feet, feet, sizeof cam.feet) ? 0 : 45;
+        else if (cam.low > 0)
+            cam.low--;
+        else
+            cam.room += (there - cam.room) * 0.06f;
+        if (cam.room > limit)
+            cam.room = limit;                       /* at once: never through a ceiling */
+        room = cam.room;
+        if (lift > room)
+            lift = room;
+    } else {
+        cam.room = -1;
+    }
+    memcpy(cam.feet, feet, sizeof cam.feet);
+    if (sh)
+        publish(sh, feet, middle, head, want, room);
+    world[3][1] += lift, middle[1] += lift;
+    memcpy(&F32(view, CAM_POSITION), world[3], 12);
+    {
+        const float *at_ = &F32(view, CAM_POSITION), size = head / 1.35f;
+        const float x = at_[0] - feet[0], z = at_[2] - feet[2], high = at_[1] - feet[1];
+        const float y = high - clampf(high, 0.0f, head * 1.08f);    /* (from the line between her feet and her head) */
+        cam.shows = clampf((sqrtf(x * x + y * y + z * z) - kGone * size) / ((kWhole - kGone) * size), 0.0f, 1.0f);
+    }
+    memcpy(view + CAM_LOOK_AT, middle, sizeof middle);
+    memcpy(view + CAM_FOCUS, middle, sizeof middle);
+    F32(view, CAM_ROTATION + 0) = cam.pitch;
+    F32(view, CAM_ROTATION + 4) = cam.yaw;
+    F32(view, CAM_ROTATION + 8) = 0;
+    if (F32(view, CAM_LENS) != cam.lens)
+        cam.was = F32(view, CAM_LENS);
+    cam.lens = settings()->lens;
+    F32(view, CAM_LENS) = cam.lens;
+
+    xsg_freecam_info[0] = cam.yaw, xsg_freecam_info[1] = cam.pitch, xsg_freecam_info[2] = want, xsg_freecam_info[3] = cam.far_;
+    xsg_freecam_info[4] = (float)what, xsg_freecam_info[5] = (float)open_, xsg_freecam_info[6] = (float)xsg_walls_count();
+    if (xsg_freecam_probe)
+        xsg_freecam_info[7] = nothing(&F32(view, CAM_POSITION), cam.yaw, cam.pitch, 1, 0);
+    if (xsg_freecam_probe == 2)
+        survey(want), xsg_freecam_probe = 1;
+    if (xsg_freecam_probe == 4) {       /* the room's shape, beside [debug] freecam_patch */
+        const char *path = xsg_cfg("debug.freecam_patch"), *ground = UnduDataGetHeader(0, 0x8000);
+        char name[512];
+        FILE *f;
+        snprintf(name, sizeof name, "%s.%d", path ? path : "room", *(short *)(GameLoopState + 0x50));
+        if ((f = fopen(name, "wb")) != 0) {
+            int i, k, n = ground ? U16(ground, GROUND_COUNT) : 0;
+            xsg_walls_dump(f);
+            fwrite(&n, 4, 1, f);
+            for (i = 0; i < n; i++) {
+                const char *t = PTR(ground, GROUND_TRIANGLES) + TRI * i;
+                for (k = 0; k < 3; k++)
+                    fwrite(corner(ground, t, k), 4, 3, f);
+                fwrite(t + TRI_NEIGHBOUR, 2, 4, f);
+            }
+            fclose(f);
+        }
+        xsg_freecam_probe = 1;
+    }
+    if (xsg_freecam_probe == 3)
+        xsg_walls_again(), cam.on = 0, xsg_freecam_probe = 1;
+    xsg_walls_done();
+}

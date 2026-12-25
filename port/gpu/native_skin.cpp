@@ -34,9 +34,22 @@ const uint32_t kLate[] = {
 const uint32_t kMv[] = {
 #include "native_mv.comp.inc"
 };
+const uint32_t kMidVert[] = {
+#include "native_skin_mid.vert.inc"
+};
+const uint32_t kMidFrag[] = {
+#include "native_ppl_mid.frag.inc"
+};
+const uint32_t kMidLate[] = {
+#include "native_ppl_late_mid.frag.inc"
+};
+const uint32_t kMidPalette[] = {
+#include "native_mid_palette.comp.inc"
+};
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prog, *g_late;   // (Bind)
+Vulkan::Program *g_prog, *g_late, *g_mid, *g_mid_late;   // (Bind)
+Vulkan::Program* g_mid_palette;
 Vulkan::Program* g_mvprog;
 Vulkan::ImageHandle g_mv, g_rawmv;
 bool g_view, g_want;
@@ -275,6 +288,49 @@ bool Init(Vulkan::Device* dev) {
     return g_prog && g_mvprog;
 }
 
+void MidInit() {
+    if (g_mid) return;
+    Vulkan::ResourceLayout vl, fl, cl;
+    vl.input_mask = 0x3f;
+    vl.sets[0].storage_buffer_mask = 1 | 4 | 8 | 32 | 256 | 512;
+    vl.push_constant_size = 28;
+    fl.output_mask = 7;
+    fl.sets[0].storage_buffer_mask = 4 | 16 | 32;
+    fl.sets[0].sampled_image_mask = 2;
+    fl.push_constant_size = 28;
+    for (int i = 0; i < 10; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
+    auto* vs = g_dev->request_shader(kMidVert, sizeof kMidVert, &vl);
+    g_mid = g_dev->request_program(vs, g_dev->request_shader(kMidFrag, sizeof kMidFrag, &fl));
+    fl.sets[0].storage_image_mask = 64 | 128;
+    g_mid_late = g_dev->request_program(vs, g_dev->request_shader(kMidLate, sizeof kMidLate, &fl));
+    cl.sets[0].storage_buffer_mask = 1 | 2 | 4;
+    for (int i = 0; i < 3; ++i) cl.sets[0].meta[i].array_size = 1;
+    cl.push_constant_size = 4;
+    g_mid_palette = g_dev->request_program(g_dev->request_shader(kMidPalette, sizeof kMidPalette, &cl));
+}
+Vulkan::Program* MidProgram() { return g_mid_palette; }
+
+Vulkan::BufferHandle Palettes(Vulkan::CommandBuffer& cmd, const std::vector<std::array<uint32_t, 2>>& pairs, float t) {
+    Vulkan::BufferCreateInfo bi = {};
+    bi.domain = Vulkan::BufferDomain::Device;
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    bi.size = std::max<size_t>(1, pairs.size()) * kPalette * 16;
+    auto out = g_dev->create_buffer(bi);
+    if (pairs.empty()) return out;
+    bi.domain = xsgnative::StreamDomain(*g_dev);
+    bi.size = pairs.size() * sizeof pairs[0];
+    auto in = g_dev->create_buffer(bi, pairs.data());
+    cmd.set_program(g_mid_palette);
+    cmd.set_storage_buffer(0, 0, *g_palbuf);
+    cmd.set_storage_buffer(0, 1, *out);
+    cmd.set_storage_buffer(0, 2, *in);
+    cmd.push_constants(&t, 0, sizeof t);
+    cmd.dispatch(uint32_t(pairs.size()), 1, 1);
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    return out;
+}
+
 bool MvWanted() { return g_want; }
 
 uint8_t* Put(uint32_t n, uint32_t size, uint32_t* first) {
@@ -450,15 +506,15 @@ bool Set0Prev(const GpuNativeHead& b, const float m[4][4], const GpuNativeVertex
     return ok;
 }
 
-void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size) {
+void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size, const Vulkan::Buffer* palettes) {
     cmd.set_storage_buffer(0, 2, buf, at, size);
-    cmd.set_storage_buffer(0, 3, *g_palbuf);
+    cmd.set_storage_buffer(0, 3, palettes ? *palettes : *g_palbuf);
     cmd.set_index_buffer(*g_arenabuf, 0, VK_INDEX_TYPE_UINT16);
 }
 const Vulkan::Buffer& Arena() { return *g_arenabuf; }
 
-void Bind(Vulkan::CommandBuffer& cmd, bool late) {
-    cmd.set_program(late ? g_late : g_prog);
+void Bind(Vulkan::CommandBuffer& cmd, bool late, bool mid) {
+    cmd.set_program(mid ? late ? g_mid_late : g_mid : late ? g_late : g_prog);
     cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
     cmd.set_vertex_binding(0, *g_arenabuf, 0, VertexSize());
     cmd.set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuVertex, p));

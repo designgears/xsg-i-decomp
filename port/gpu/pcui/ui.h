@@ -72,7 +72,6 @@ enum Btn { kOk = 0, kBack, kAlt, kAlt2, kPrev, kNext, kPrevSub, kNextSub, kUp, k
 struct Nav {
     bool hit[kBtns] = {};      // pressed this frame (the directions repeat while held)
     ImVec2 mouse{-1, -1};      // units
-    bool moved = false;        // the mouse moved: hovering takes the focus only then
     bool click = false, held = false;
     float wheel = 0;
     std::string text;          // typed this frame (UTF-8), for a text field
@@ -96,10 +95,10 @@ struct Ui {
 };
 extern Ui ui;
 inline bool Hit(Btn b) { return !ui.block && ui.nav.hit[b]; }
-/* The mouse on a rectangle: Over (hovering, for a look), Took (it moved onto it: take the focus),
-   Clicked (pressed on it).  A click on something also counts as having moved there. */
+/* The mouse on a rectangle: Over (hovering: lights it up, nothing more), Clicked (pressed on it).
+   Of several things that show something when chosen, a click chooses one, and a click on the one chosen is OK.
+   A button, a tab, a setting's control or an answer to a question does its work at the first click. */
 bool Over(const R& r);
-bool Took(const R& r);
 bool Clicked(const R& r);
 /* The press (or click) has done its work: nothing drawn later in this frame gets it.  Wherever OK moves the
    focus into something that takes OK itself (a list, a question), or one press would do both. */
@@ -216,7 +215,9 @@ struct List {
     int sel = 0;
     float scroll = 0;          // units
     float target = 0;
-    bool dragging = false;
+    bool dragging = false;     // the scroll bar's slider is held,
+    float grip = 0;            // this far below its top
+    bool clicked = false;      // this frame a click chose a row (it did not activate it): the list should have the focus
     double born = -10, seen = -10;   // the rows come in one after the other
 };
 template <class F>
@@ -238,7 +239,7 @@ int ListRun(List& l, const R& area, float row_h, int n, bool focus, F draw) {
     for (int i = first; i < n; ++i) {
         R r{area.x, area.y + float(i) * row_h - l.scroll, w, row_h};
         if (r.y >= area.b()) break;
-        const Look look = i == l.sel ? (focus ? kFocus : kCurrent) : (focus && Over(r) && area.has(ui.nav.mouse) ? kHover : kPlain);
+        const Look look = i == l.sel ? (focus ? kFocus : kCurrent) : (!l.dragging && Over(r) && area.has(ui.nav.mouse) ? kHover : kPlain);
         ui.a = keep * ListIn(l, i - first, &r);
         draw(i, r, look);
         ui.a = keep;

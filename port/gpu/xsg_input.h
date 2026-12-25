@@ -44,6 +44,13 @@ void TestKey(const char* name, bool down);  // the agent's: a key by its SDL nam
 void FightMouse(int button, bool down);     // SDL_BUTTON_*
 void FightTurn(float dx);                   // the mouse moved, window units
 bool FightByMouse();                        // the mouse was used last, not the keys that do the same
+// The third-person camera is on (freecam.c): the arrow keys turn it, W A S D walk; and it has the mouse: that turns it,
+// the wheel is its distance, the buttons act.
+void SetLook(bool on, bool mouse);
+bool Looking();
+void Look(float dx, float dy, float wheel); // window units; notches
+void LookMouse(int button, bool down);      // SDL_BUTTON_*
+void LookSums(double* x, double* y);        // what it was moved in all, as HudBack look_x, look_y say it to the game
 uint32_t FightPad(uint32_t mask);           // the pad's button for a kFight target
 /* How many play: with two, one gamepad is the second player's and the rest is the first one's. */
 void SetPlayers(int n);
@@ -72,14 +79,14 @@ int TurboButton();
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);
 std::vector<std::pair<int, uint32_t>> PadBinds();
-void SetKeyBind(int scancode, uint32_t mask, bool fight = false);   // 0 unbinds
+void SetKeyBind(int scancode, uint32_t mask, bool fight = false, bool second = false);   // 0 unbinds; second: not the key to show
 void SetPadBind(int button, uint32_t mask);
 const char* PadButtonName(int button);
 /* For showing a binding: the prompt icon (xsgui::PromptButton) of a pad button, -1 none; and the name of
    the key bound to a pad mask, "" none. */
 int PromptOfPadButton(int button);
 std::string KeyNameFor(uint32_t mask);
-int KeyFor(uint32_t mask);           // that key's scancode, -1 none
+int KeyFor(uint32_t mask, bool second = false);     // that key's scancode, or the next one's, -1 none
 int PadButtonFor(uint32_t mask);     // the gamepad button bound to it, -1 none
 std::string KeyLabel(int scancode);  // what the key is called: "Enter", "Shift", "Num 8", the letter printed on it
 std::string PadLabel(int button, int make = -1);    // "A", "RB", "L-stick", by the gamepad's make (or another's: kXbox..)

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <unordered_map>
 
 namespace xsgui {
@@ -59,6 +60,41 @@ struct Seen { double born, last; };
 std::unordered_map<uint64_t, Seen> g_seen;
 double g_drawn;                // the clock of the last HudDraw
 
+/* The places in the picture that the game published, lately; and those of the picture that is shown (HudPicture). */
+struct Mark { int32_t key, x, y; };
+struct Marks_ { uint32_t frame; std::vector<Mark> v; };
+std::deque<Marks_> g_places;
+uint32_t g_older, g_newer;
+float g_between;
+constexpr int32_t kAim = 1 << 24, kSight = 1 << 25;   // above the keys of units and numbers
+
+void Remember(uint32_t frame, const HudBattle* b, const HudRg* r) {
+    if (!g_places.empty() && g_places.back().frame == frame) g_places.pop_back();
+    Marks_ m{frame, {}};
+    if (b && b->aim_seen) m.v.push_back({kAim | b->aim, b->aim_x, b->aim_y});
+    if (b) for (const HudNumber& n : b->number) if (n.key) m.v.push_back({n.key, n.x, n.y});
+    if (r) for (int i = 0; i < 2; ++i) if (r->view[i].seen) m.v.push_back({kSight | i, r->view[i].x, r->view[i].y});
+    g_places.push_back(std::move(m));
+    if (g_places.size() > 8) g_places.pop_front();
+}
+/* Where it is in the picture shown; false: it is not there yet, or the two pictures do not say. */
+bool Then(int32_t key, int32_t* x, int32_t* y) {
+    const Mark *a = nullptr, *b = nullptr;
+    for (const Marks_& p : g_places)
+        for (const Mark& m : p.v)
+            if (m.key == key) {
+                if (p.frame <= g_older) a = &m;
+                else if (p.frame <= g_newer) b = &m;
+            }
+    if (!a && !b) return false;
+    if (!a) a = b;
+    if (!b) b = a;
+    if (std::abs(a->x - b->x) + std::abs(a->y - b->y) > 160 * 16) a = b;   // it was set somewhere else
+    *x = a->x + int32_t(float(b->x - a->x) * g_between);
+    *y = a->y + int32_t(float(b->y - a->y) * g_between);
+    return true;
+}
+
 float g_skip_vis;              // the skip prompt's opacity
 R g_pic;                       // the game's picture (its 4:3 part), units
 
@@ -90,9 +126,34 @@ bool HudPoll(uint32_t vsync, bool on) {
     }
     if (hud.radar && hud.radar->alpha <= 0 && !hud.radar->alert) hud.radar = nullptr;
     if (hud.result) hud.battle = nullptr, hud.message = nullptr;
+    if (g_older && (hud.battle || hud.rg)) {
+        static HudBattle battle;
+        static HudRg rg;
+        Remember(hud.battle ? hud.battle->h.frame : hud.rg->h.frame, hud.battle, hud.rg);
+        if (hud.battle) {
+            battle = *hud.battle;
+            hud.battle = &battle;
+            if (battle.aim_seen) Then(kAim | battle.aim, &battle.aim_x, &battle.aim_y);
+            for (HudNumber& n : battle.number) if (n.key) Then(n.key, &n.x, &n.y);
+        }
+        if (hud.rg) {
+            rg = *hud.rg;
+            hud.rg = &rg;
+            for (int i = 0; i < 2; ++i) if (rg.view[i].seen) Then(kSight | i, &rg.view[i].x, &rg.view[i].y);
+        }
+    }
     return hud.text || hud.battle || hud.message || hud.result || hud.radar || hud.title || hud.pause || hud.print || hud.rg || hud.marks;
 }
+void HudPicture(uint32_t older, uint32_t newer, float t) {
+    if (!older) g_places.clear();
+    g_older = older, g_newer = newer, g_between = t;
+}
 int HudPads() { return g_shm ? int(g_shm->back.pads) : 0; }
+bool HudLooking() {
+    if (!g_shm) return false;
+    const uint32_t at = __atomic_load_n(&g_shm->look_frame, __ATOMIC_ACQUIRE), now = __atomic_load_n(&g_shm->frame, __ATOMIC_ACQUIRE);
+    return at && int32_t(now - at) <= 6;
+}
 bool HudBackdrop() { return hud.result != nullptr; }
 uint32_t HudFade() {
     if (!g_shm) return 0;
@@ -162,7 +223,15 @@ std::vector<std::string> WrapEven(Type t, const char* s, float w) {
     return best;
 }
 
-void Advance(const R& box) {
+void TurnLine(const R& box, int turn) {
+    if (turn <= 0) return;
+    static float at;           // it goes on between the game's pictures, and starts anew with a page
+    const float to = float(turn) / 1000;
+    at = to < at || !ui.motion ? to : at + (to - at) * (1 - std::exp(-14.0f * ui.dt));
+    Fill({box.x, box.b() - 3, (box.w - 22) * at, 3}, Fade(c::kGold, 0.85f));       // up to the cut corner
+}
+void Advance(const R& box, int turn) {
+    TurnLine(box, turn);
     const float w = PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 27, 0, false), bob = float(std::sin(ui.t * 4.5)) * 2.5f;
     PromptPs2(PM_GLYPH_CIRCLE, box.r() - 26 - w, box.b() - 30 + bob, 27, c::kText);
 }
@@ -216,15 +285,16 @@ void RadarDraw() {
         Tri({x + dx * s, y + dy * s}, {x - dx * s * 0.75f + dy * s * 0.72f, y - dy * s * 0.75f - dx * s * 0.72f},
             {x - dx * s * 0.75f - dy * s * 0.72f, y - dy * s * 0.75f + dx * s * 0.72f}, col);
     };
+    const float yaw = float(m.yaw) / 1000, co = std::cos(yaw), si = std::sin(yaw);
     for (int i = 0; i < std::min(m.n, HUD_BLIPS); ++i) {
         const auto& b = m.blip[i];
-        const float x = float(b.x) / 1000 * rad, y = float(b.y) / 1000 * rad;
+        const float x = (float(b.x) * co - float(b.y) * si) / 1000 * rad, y = (float(b.x) * si + float(b.y) * co) / 1000 * rad;
         if (x * x + y * y > (rad - 8) * (rad - 8)) continue;
         const ImU32 col = b.kind == HUD_BLIP_PERSON ? c::kHp : c::kDown;
         const float pulse = b.kind == HUD_BLIP_BOSS ? 1.25f + 0.25f * float(std::sin(ui.t * 9)) : 1;
-        arrow(cx + x, cy + y, float(b.angle) / 1000, 8.5f * pulse, col);
+        arrow(cx + x, cy + y, float(b.angle) / 1000 - yaw, 8.5f * pulse, col);
     }
-    arrow(cx, cy, float(m.angle) / 1000, 11, c::kText);
+    arrow(cx, cy, float(m.angle) / 1000 - yaw, 11, c::kText);
     ui.a = keep;
 }
 

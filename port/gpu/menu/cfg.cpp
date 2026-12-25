@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <sys/stat.h>
 #include <vector>
 
@@ -38,6 +39,7 @@ std::chrono::steady_clock::time_point g_dirty_at;
 std::string g_path;
 std::vector<std::string> g_ignored_env;
 std::map<std::string, std::string> g_cstr;   // CStr() storage
+std::recursive_mutex g_lock;                 // [display] frame_rate's thread reads settings too
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void Log(const char* fmt, ...) {
@@ -155,6 +157,7 @@ const Meta* Find(const char* key) {
 const Meta* At(int i) { return i >= 0 && i < kN ? &kTable[i] : nullptr; }
 
 std::string Get(const char* key) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     const Meta* m = Find(key);
     std::string sec, name;
     Split(key, &sec, &name);
@@ -163,6 +166,7 @@ std::string Get(const char* key) {
 }
 
 const char* CStr(const char* key) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     std::string v = Get(key);
     if (v.empty()) return nullptr;
     auto& slot = g_cstr[key];
@@ -188,6 +192,7 @@ bool GetBool(const char* key) {
 }
 
 void Set(const char* key, const std::string& value) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
     std::string sec, name;
     Split(key, &sec, &name);
     auto& s = Sec(sec);
@@ -201,7 +206,10 @@ void Set(const char* key, const std::string& value) {
 
 unsigned Version() { return g_version; }
 
-std::map<std::string, std::string>& Raw(const char* section) { return Sec(section); }
+std::map<std::string, std::string>& Raw(const char* section) {   // (the bindings: nobody else reads those)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    return Sec(section);
+}
 
 void RawChanged() {
     g_version++;

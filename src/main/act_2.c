@@ -850,6 +850,14 @@ static void ACT_modelDrawSub(Actor *actor)
     if ((actor->flags & 0x1008) != 0) {
         return;
     }
+#ifdef PORT_HOST
+    {   /* the third-person camera is in the leader's face (port/runtime/freecam.c) */
+        extern float xsg_freecam_shows(const void *actor, const void *parent);
+        if (xsg_freecam_shows(actor, actor->parent) <= 0.02f) {
+            return;
+        }
+    }
+#endif
     model = (unsigned int)actor->modelResource;
     matrixResource = (unsigned int)actor->matrixResource;
     move = (unsigned int)actor->move;
@@ -1035,6 +1043,17 @@ static void ACT_modelDrawSub(Actor *actor)
         const Actor *top = actor;
         while (top->parent != 0) top = top->parent;
         xsg_mouse_model_actor(top);
+    }
+    {
+        extern float xsg_freecam_shows(const void *actor, const void *parent);
+        extern void nmlModelSetZwrite(int enabled), nmlModelSetStencil(int enabled);
+        const float shows = xsg_freecam_shows(actor, parent);
+        if (shows < 1.0f) {
+            nmlModelSetToumei(1);
+            nmlModelSetZwrite(1);
+            nmlModelSetStencil(1);
+            nmlModelSetTransparency(shows);
+        }
     }
 #endif
     if ((actor->flags & 0x4000) != 0) {

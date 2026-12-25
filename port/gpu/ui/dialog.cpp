@@ -63,7 +63,7 @@ R Talk(const HudWin& w, int slot, bool top) {
     }
     const Type t = Fits(w, bw - 96);
     for (int i = 0; i < w.n; ++i) Text(t, r.x + 48, r.y + 27 + kPitch * (float(i) + 0.5f), c::kText, w.line[i]);
-    if (w.wait) Advance(r);
+    if (w.wait) Advance(r, hud.text->turn);
     TalkFoot(r);
     return r;
 }
@@ -79,7 +79,7 @@ R Found(const HudWin& w, int slot) {
     Solid(r);
     Icon(kIcoM, ic::kPackage, r.x + 50, r.cy(), c::kText2);
     for (int i = 0; i < w.n; ++i) Text(kTalk, r.x + 88, r.y + 22 + kPitch * (float(i) + 0.5f), c::kText, w.line[i]);
-    if (w.wait) Advance(r);
+    if (w.wait) Advance(r, hud.text->turn);
     return r;
 }
 
@@ -239,7 +239,7 @@ void Pages(const HudMessage& m) {
     }
     PopClip();
     ui.a = keep;
-    if (m.wait) Advance(r);
+    if (m.wait) Advance(r, m.turn);
 }
 
 /* A technique's name with its type and what it does; what somebody says in a battle; "On standby" */

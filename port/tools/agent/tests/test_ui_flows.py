@@ -2,6 +2,8 @@
 
 The other tests send commands past the UI; this one is about the UI: that a press reaches the right command, and
 that it does one thing.  Where something asks first, or opens a list, the press before the last must change nothing.
+The mouse goes by clicks: hovering changes nothing and chooses nothing, the first click on something that can be chosen
+chooses it, a click on the chosen one is OK.
 """
 import struct
 
@@ -12,7 +14,7 @@ PLC, REFRESH = 0xA8, 3
 TP, ETP, SP = 0x0C, 0x10, 0x14              # plChaData: T.Pts, E.Pts, S.Pts
 HP_NOW, SKILLS = 0x34, 0xA6                 # orgData
 PARTY = 0x10078
-PARTY_PAGE, ITEMS, ETHER, TECH, SKILL, EQUIP = 0, 1, 2, 3, 4, 5
+PARTY_PAGE, ITEMS, ETHER, TECH, SKILL, EQUIP, AGWS, SAVES, SYSTEM = 0, 1, 2, 3, 4, 5, 6, 8, 9
 PREVIEW, HEAL, MED_KIT = 102, 105, 1 << 16
 
 
@@ -22,7 +24,8 @@ def test(g):
     more = g.peek(g.addr("SaveData") + PARTY + 0x3C, 0x14C)     # tech and skill levels
     m = Mem(g)
     try:
-        for f in (points, raise_stat, improve_tech, learn_ether, learn_and_set_skill, equip, use_item, heal_party, swap, mouse):
+        for f in (points, raise_stat, improve_tech, learn_ether, learn_and_set_skill, equip, use_item, heal_party, swap,
+                  hovering, mouse):
             f(g, m)
             print("   ", f.__name__, "ok", flush=True)
     finally:
@@ -53,6 +56,20 @@ def page(g, n):
 
 def same(before, now, what):
     assert before == now, (what, before, now)
+
+
+def game(g):
+    """Everything the menu can change: the people, what they own, the party."""
+    levels = [g.peek(g.addr("SaveData") + PARTY + 0x3C + i, 0xA6) for i in (0, 0xA6)]
+    return snapshot(g), g.peek(g.addr("itmBox"), 144), g.peek(g.addr("moneyBox"), 8), levels
+
+
+def hover(g, what, *at):
+    was = game(g)
+    for x, y in at:
+        g.ui(f"mouse={x}/{y}")
+    g.step(0, n=6)
+    same(was, game(g), f"hovering {what} changed something")
 
 
 def points(g, m):
@@ -187,28 +204,54 @@ def heal_party(g, m):
 def swap(g, m):
     line = m.slots()
     page(g, PARTY_PAGE)
-    g.ui("left", "left", "left", "up", "up")        # wherever it was: the battle line
-    g.ui("mouse=960/400")                            # onto its second card
-    g.ui("ok")
+    g.ui("left", "left", "left", "up", "up")        # wherever it was: the battle line, on its first card
+    assert line[1][0] == KOSMOS, line
+    hover(g, "the cards", (960, 400), (640, 900), (1580, 840), (960, 400))
+    g.ui("click")                                    # chooses the second card
+    g.step(0, n=6)
+    same(line, m.slots(), "choosing somebody already moved him")
+    g.ui("click")                                    # picks her up
     g.step(0, n=6)
     same(line, m.slots(), "picking somebody up already moved him")
-    assert line[1][0] == KOSMOS, line
-    g.ui("mouse=640/900", "ok")                      # the second of the reserve
+    hover(g, "the cards, somebody in hand", (353, 400), (1580, 930), (640, 900))
+    g.ui("click")                                    # puts her down on the second of the reserve
     g.step(0, n=8)
     now = m.slots()
     assert now[1] == (ZIGGY, line[1][1]) and now[0] == line[0], (line, now)
 
 
+def hovering(g, m):
+    """All over the pages with the mouse, and OK still goes to what was chosen, not to what the mouse is on."""
+    for n in (PARTY_PAGE, ITEMS, ETHER, TECH, SKILL, EQUIP, AGWS, SAVES, SYSTEM):
+        page(g, n)
+        hover(g, f"page {n}", *((x, y) for y in (67, 146, 300, 500, 700, 900, 1030) for x in (160, 450, 1000, 1600)))
+    m.set_org(SHION, HP_NOW, 10)
+    refresh(g)
+    page(g, ITEMS)
+    was = count(g, 1), count(g, 2), m.org(SHION, HP_NOW)
+    g.ui("mouse=400/281", "ok")                      # over Med Kit S; the Med Kit above it is chosen
+    g.step(0, n=8)
+    g.ui("mouse=1560/470", "ok")                     # over KOS-MOS; Shion is chosen
+    g.step(0, n=8)
+    now = count(g, 1), count(g, 2), m.org(SHION, HP_NOW)
+    assert now[0] == was[0] - 1 and now[1] == was[1] and now[2] > was[2], (was, now)
+    g.ui("back")
+
+
 def mouse(g, m):
     m.set_org(SHION, HP_NOW, 10)
     refresh(g)
-    g.ui("mouse=213/67", "click")                    # the Items tab
+    page(g, PARTY_PAGE)
+    g.ui("mouse=213/67", "click")                    # the Items tab: at once
     g.step(0, n=8)
     was = count(g, 2), m.org(SHION, HP_NOW)
-    g.ui("mouse=400/281", "click")                   # Med Kit S
+    g.ui("mouse=400/281", "click")                   # Med Kit S: chosen
     g.step(0, n=8)
     same(was, (count(g, 2), m.org(SHION, HP_NOW)), "clicking the item already used it")
-    g.ui("mouse=1100/470", "click")                  # on Shion
+    g.ui("mouse=1100/470", "click")                  # Shion: what it would do for her
+    g.step(0, n=8)
+    same(was, (count(g, 2), m.org(SHION, HP_NOW)), "one click on somebody already used it on her")
+    g.ui("click")
     g.step(0, n=8)
     now = count(g, 2), m.org(SHION, HP_NOW)
     assert now[0] == was[0] - 1 and now[1] > was[1], (was, now)

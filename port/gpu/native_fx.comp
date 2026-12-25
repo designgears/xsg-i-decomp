@@ -15,7 +15,7 @@ struct Prim {
     vec4 q;             // q per vertex (STQ), w unused
     vec4 fog;           // F per vertex, w: FOGCOL bits
     uvec4 z;            // Z per vertex
-    uvec4 kind;         // x: 0 point 1 line 3 triangle 6 sprite; y: PRIM; z: source 0 none 1 texture 2 frame; w: texture slot
+    uvec4 kind;         // x: 0 point 1 line 3 triangle 6 sprite; y: PRIM; z: source 0 none 1 texture 2 frame, or another as large; w: alpha of all its texels + 1 (0: their own)
     uvec4 tex;          // x: TEX0 lo, y: TEX0 hi, z: CLAMP lo, w: CLAMP hi
     uvec4 st;           // x: TEX1 lo, y: ALPHA lo, z: ALPHA hi (FIX), w: TEST
     uvec4 fb;           // x: FRAME hi (FBMSK), y: ZBUF hi (ZMSK), z: FBA | PABE << 1 | COLCLAMP << 2, w: ZBUF psm
@@ -67,7 +67,7 @@ ivec4 Fetch(ivec2 t, Prim r) {
         t.x = clamp(t.x + p.mx * p.s, 0, (p.w + 2 * p.mx) * p.s - 1);
         t.y = clamp(t.y, 0, size.y - 1);
     } else {
-        t = clamp(t, ivec2(0), size - 1);
+        t = clamp(t, ivec2(0), (frame ? size : textureSize(src, 0)) - 1);   // (a texture can be larger than TEX0 says: native.cpp RegionTex0)
     }
     return ivec4(round(texelFetch(src, t, 0) * 255.0));
 }
@@ -235,6 +235,7 @@ void Draw(const uint pi, const ivec2 o, uint zmax) {
     // Texture function.
     if (Bits(prim, 4, 1) != 0u && prims[pi].kind.z != 0u) {
         ivec4 t = Sample(uv, prims[pi]);
+        if (prims[pi].kind.w != 0u) t.a = int(prims[pi].kind.w) - 1;
         const uint tfx = Bits(prims[pi].tex.y, 3, 2), tcc = Bits(prims[pi].tex.y, 2, 1);
         ivec4 f = c;
         if (tfx == 0u) { c.rgb = min((t.rgb * f.rgb) >> 7, ivec3(255)); c.a = tcc != 0u ? min((t.a * f.a) >> 7, 255) : f.a; }

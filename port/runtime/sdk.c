@@ -533,7 +533,10 @@ int scePadRead(int port, int slot, unsigned char *data)
             extern int xsg_agent_pad(unsigned *mask, unsigned char st[4]);
             unsigned am;
             unsigned char ast[4];
-            if (xsg_agent_pad(&am, ast)) {
+            const int agent = xsg_agent_pad(&am, ast);
+            if (agent && xsg_cfg_on("debug.agent_keys")) {
+                m |= am;                /* ... or goes along with the keyboard and the mouse */
+            } else if (agent) {
                 m = am;
                 live = taps;            /* the port's own presses, not the player's */
                 data[6] = ast[0], data[7] = ast[1], data[4] = ast[2], data[5] = ast[3];   /* RX RY LX LY */

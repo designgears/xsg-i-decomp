@@ -7,6 +7,8 @@
 #include "ui/pointer.h"
 #include "menu/cfg.h"
 #include "native_skin.h"
+#include "native_mid.h"
+#include "native_sky.h"
 #include "native_fx.h"
 #include "native_prof.h"
 #include "gs_addr.h"
@@ -23,6 +25,7 @@
 
 #include <emmintrin.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdarg>
 #include <cmath>
@@ -33,12 +36,14 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <tuple>
 #include <set>
 #include <string>
 #include <thread>
 #include <sys/stat.h>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace xsgnative {
@@ -61,6 +66,24 @@ const uint32_t kCompLate[] = {
 };
 const uint32_t kLateZ[] = {
 #include "native_late.comp.inc"
+};
+const uint32_t kMidVert[] = {
+#include "native_strip_mid.vert.inc"
+};
+const uint32_t kMidFrag[] = {
+#include "native_strip_mid.frag.inc"
+};
+const uint32_t kMidLate[] = {
+#include "native_strip_late_mid.frag.inc"
+};
+const uint32_t kMidComp[] = {
+#include "native_mid.comp.inc"
+};
+const uint32_t kMidCompLate[] = {
+#include "native_mid_late.comp.inc"
+};
+const uint32_t kMidClass[] = {
+#include "native_mid_class.comp.inc"
 };
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -754,10 +777,11 @@ struct State {
     std::shared_ptr<Tex> tex;
     std::shared_ptr<const Camera> cam;           // the scene camera they were built with (shadows), or null
     std::shared_ptr<const std::array<uint16_t, 512>> clut;   // vram_tex, indexed: the CLUT buffer when it was drawn
+    std::shared_ptr<xsgsky::Sky> sky;            // it is one (native_sky.h), or null
     bool vram_tex = false;                       // the texture is GS-rendered: decoded from the GS memory at Live
     uint64_t prim = 0, tex0 = 0, clamp = 0, tex1 = 0, xyoff = 0, texa = 0, fogcol = 0, scissor = 0, alpha = 0, test = 0, frame = 0, zbuf = 0;
     bool operator==(const State& o) const {
-        return tex == o.tex && cam == o.cam && clut == o.clut && vram_tex == o.vram_tex && !std::memcmp(&prim, &o.prim, 12 * 8);
+        return tex == o.tex && cam == o.cam && clut == o.clut && sky == o.sky && vram_tex == o.vram_tex && !std::memcmp(&prim, &o.prim, 12 * 8);
     }
 };
 /* A batch, as the shaders read it (native.vert Rows).  obj: the object id (actor + 1; GPU_NATIVE_OBJECT), 0 none, with
@@ -770,9 +794,21 @@ struct Geo { float m[4][4], scale[4], offset[4], cscale[4], uv[4], fog[4], mprev
 struct Cmd { uint32_t n, instances, a, b, c; };
 enum Kind : uint32_t { kStrip, kList, kSkin };   // set 0 as it is, as triangles; set 2 and the lit loops (native_skin.vert)
 struct Run { uint32_t state, first, n; Kind kind; };
+/* What a batch is: the same one in another picture has the same (Between).  Its draw key and occurrence, its vertices, the first one's
+   place (where that says anything: set 0). */
+struct Id { uint32_t key, occ, nvert; float p[3]; };
+/* What the draws of an in-between picture have beside a game picture's (native.vert MID). */
+struct Mid {
+    float t = 0;
+    Vulkan::BufferHandle palettes;
+    std::vector<int32_t> old;   // per row
+};
+constexpr int32_t kNoOld = INT32_MIN, kLoneA = INT32_MIN + 1, kLoneB = INT32_MIN + 2;
 struct FbFrame {
     std::vector<State> states;
     std::vector<Row> rows;      // one per batch, and its draw
+    std::vector<Id> ids;        // ... and what it is (g_keep)
+    const Mid* mid = nullptr;
     std::vector<Cmd> cmds;
     std::vector<Run> runs;      // of them
     // The batches that came after deferred effects (Late) are not in `runs`.  A place: how many effects lie before them, the
@@ -784,6 +820,7 @@ struct FbFrame {
     std::vector<Geo> geos;
     std::vector<xsgskin::Const> skins;
     uint32_t vsync = ~0u, serial = 0;
+    double when = 0;            // the game's frame (xsg_frame): how far the clouds have come
     xsgskin::Mark mark;         // where the arena was when it began
 };
 std::map<uint32_t, FbFrame> g_fb;
@@ -791,6 +828,9 @@ std::map<uint32_t, FbFrame> g_fb;
 /* ---------------------------------------------------------------- Vulkan */
 Vulkan::Program *g_prog, *g_strip_late;              // the strips; over the composite (DrawLate)
 Vulkan::Program *g_comp, *g_comp_late, *g_late_z;    // composite.comp and its LATE variant, native_late.comp
+Vulkan::Program *g_mid_strip, *g_mid_strip_late, *g_mid_comp, *g_mid_comp_late, *g_mid_class;   // of in-between pictures (MidInit)
+bool g_keep;                        // game pictures are kept, for some in between (Shown)
+Id g_id;                            // the batch arriving now
 bool g_on, g_live = true;
 int g_scale = 2;
 int g_thr = 12;
@@ -906,6 +946,7 @@ struct GpuTarget {
     Vulkan::ImageHandle id;                 // R16 UNORM object ids (the mouse), SHADER_READ_ONLY_OPTIMAL
 };
 int g_obj;   // the object id of the batches arriving now (GPU_NATIVE_OBJECT)
+uint32_t g_sky;   // ... and which sky they are (GPU_NATIVE_SKY), 0 none
 
 struct Region {
     uint32_t fbp, fbw, fpsm, zbp, zpsm, w, h;
@@ -1028,7 +1069,30 @@ bool BlendOf(uint32_t A, uint32_t B, uint32_t D, VkBlendFactor* sf, VkBlendFacto
 uint64_t g_frame_epoch = 8;
 struct PoolImage { Vulkan::ImageHandle img; uint64_t used; };
 std::map<std::tuple<uint32_t, uint32_t, VkFormat, VkImageUsageFlags>, std::vector<PoolImage>> g_rt_pool;
+/* While there are pictures between the game's, both kinds use the same ones, one picture after the other: each begins with a barrier
+   against everything before it. */
+struct OnePool {
+    struct Have { std::vector<Vulkan::ImageHandle> img; size_t used = 0; uint64_t last = 0; };
+    std::map<std::tuple<uint32_t, uint32_t, VkFormat, VkImageUsageFlags>, Have> all;
+    bool on = false;
+    void Begin(Vulkan::CommandBuffer& cmd) {
+        cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        on = true;
+        for (auto& h : all) h.second.used = 0;
+    }
+    Vulkan::ImageHandle Next(const Vulkan::ImageCreateInfo& ci) {
+        Have& h = all[{ci.width, ci.height, ci.format, ci.usage}];
+        h.last = g_frame_epoch;
+        if (h.used == h.img.size()) h.img.push_back(g_dev->create_image(ci));
+        return h.img[h.used++];
+    }
+    void Trim() {   // another size since, or no such pictures any more
+        for (auto it = all.begin(); it != all.end();) it = g_frame_epoch > it->second.last + 240 ? all.erase(it) : std::next(it);
+    }
+} g_one_pool;
 Vulkan::ImageHandle PooledTarget(const Vulkan::ImageCreateInfo& ci) {
+    if (g_one_pool.on) return g_one_pool.Next(ci);
     static const bool on = !(xsgcfg::CStr("debug.rt_pool") && *xsgcfg::CStr("debug.rt_pool") && !std::atoi(xsgcfg::CStr("debug.rt_pool")));
     if (!on) return g_dev->create_image(ci);   // [debug] rt_pool = 0: a new image every pass (the old way)
     auto& v = g_rt_pool[{ci.width, ci.height, ci.format, ci.usage}];
@@ -1039,6 +1103,7 @@ Vulkan::ImageHandle PooledTarget(const Vulkan::ImageCreateInfo& ci) {
     return v.back().img;
 }
 void TrimPool() {   // sizes not used for a while (a resolution change) give their memory back
+    g_one_pool.Trim();
     for (auto it = g_rt_pool.begin(); it != g_rt_pool.end();) {
         auto& v = it->second;
         v.erase(std::remove_if(v.begin(), v.end(), [](const PoolImage& p) { return g_frame_epoch > p.used + 240; }), v.end());
@@ -1068,6 +1133,7 @@ GpuState MakeGpuState(const State& s) {
     g.wrap[0] = int(Bits(s.clamp, 0, 2));
     g.wrap[1] = int(Bits(s.clamp, 2, 2));
     g.wrap[2] = int(Bits(s.tex1, 5, 1));
+    g.wrap[3] = int(std::min(10u, Bits(s.tex0, 26, 4)) | std::min(10u, Bits(s.tex0, 30, 4)) << 4);
     for (int k = 0; k < 4; ++k) g.region[k] = int(Bits(s.clamp, 4 + 10 * k, 10));
     return g;
 }
@@ -1079,6 +1145,7 @@ struct ShadowDraws {
     std::vector<Cmd> cmds;
     std::vector<Run> runs;
     std::vector<xsgskin::Const> skins;
+    std::vector<int32_t> old;
 };
 bool Casts(const FbFrame& f, const Run& r) {
     const State& s = f.states[r.state];
@@ -1090,6 +1157,7 @@ void MakeShadowDraws(const FbFrame& f, const Region& rg, ShadowDraws& sd) {
     sd.cmds.clear();
     sd.runs.clear();
     sd.skins.clear();
+    sd.old.clear();
     const float scale[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZs, 0.0f};
     const float offset[4] = {float(rg.w) * 0.5f, float(rg.h) * 0.5f, kShadowZo, 0.0f};
     for (const Run& r : f.runs) {
@@ -1112,6 +1180,7 @@ void MakeShadowDraws(const FbFrame& f, const Region& rg, ShadowDraws& sd) {
             q.c = uint32_t(sd.rows.size());
             sd.rows.push_back(w);
             sd.cmds.push_back(q);
+            if (f.mid) sd.old.push_back(f.mid->old[k] > kLoneB ? f.mid->old[k] : kNoOld);
         }
         if (sd.rows.size() > first) sd.runs.push_back({r.state, first, uint32_t(sd.rows.size()) - first, r.kind});
     }
@@ -1182,7 +1251,7 @@ struct FixedState {
 
 /* What the draws of a frame read, in one buffer: nothing is bound between the draws of a run, and a run is one call. */
 struct DrawData {
-    enum { Rows, States, Geos, Skins, Cmds, Parts };
+    enum { Rows, States, Geos, Skins, Cmds, Olds, Parts };
     Vulkan::BufferHandle buf;   // null: it could not be mapped
     VkDeviceSize at[Parts] = {}, size[Parts] = {};
 };
@@ -1200,37 +1269,44 @@ void DrawRuns(Vulkan::CommandBuffer& cmdr, const FbFrame& f, const Region& rg, i
     FixedState fixed(*cmd, targets);
     unsigned odd_blend = 0;
     const bool draw = data.buf && xsgskin::Live(f.mark);
+    const bool mid = f.mid != nullptr;
     auto bind = [&](int b, int part) { cmd->set_storage_buffer(0, b, *data.buf, data.at[part], data.size[part]); };
     if (draw) {
         bind(0, DrawData::Rows);
         bind(4, DrawData::States);
         bind(5, DrawData::Geos);
-        xsgskin::Begin(*cmd, *data.buf, data.at[DrawData::Skins], data.size[DrawData::Skins]);
-        const struct { float target[4], zscale, scale; } pass = {
-            {rg.ofx - float(rg.mx), rg.ofy, 1.0f / float(rg.W()), 1.0f / float(rg.h)}, rg.zscale, float(scale)};
-        cmd->push_constants(&pass, 0, sizeof pass);
+        xsgskin::Begin(*cmd, *data.buf, data.at[DrawData::Skins], data.size[DrawData::Skins], mid ? f.mid->palettes.get() : nullptr);
+        if (mid) {
+            bind(8, DrawData::Olds);
+            cmd->set_storage_buffer(0, 9, xsgskin::Arena());
+        }
+        const struct { float target[4], zscale, scale, t; } pass = {
+            {rg.ofx - float(rg.mx), rg.ofy, 1.0f / float(rg.W()), 1.0f / float(rg.h)}, rg.zscale, float(scale), mid ? f.mid->t : 0.0f};
+        cmd->push_constants(&pass, 0, mid ? sizeof pass : offsetof(decltype(pass), t));
     }
     const VkPhysicalDeviceFeatures& feat = dev.get_device_features().enabled_features;
     const bool multi = feat.multiDrawIndirect && feat.drawIndirectFirstInstance;
-    int bound = -1;                 // whose program and vertices are: 0 strips, 1 characters
+    int bound = -1;                 // whose program and vertices are: 0 strips, 1 characters, 2 a sky
     const Tex* tex = nullptr;       // the texture bound
     VkRect2D scissor = {{-1, 0}, {0, 0}};
     for (const Run* at_run = begin; at_run < end && draw; ++at_run) {
         const Run& r = *at_run;
         const State* s = &f.states[r.state];
         if (r.kind == kSkin) {   // native_skin.vert, indexed triangle lists
-            if (bound != 1) xsgskin::Bind(*cmd, late);
+            if (bound != 1) xsgskin::Bind(*cmd, late, mid);
             bound = 1;
         } else {
-            if (bound != 0) {
-                cmd->set_program(late ? g_strip_late : g_prog);
+            const bool sky = s->sky && !shadow;
+            if (sky) xsgsky::Bind(*cmd, *s->sky, s->cam ? s->cam->vp : nullptr, s->cam ? s->cam->inv : nullptr, f.when, scale, mid, late);
+            if (bound != 0 || sky) {
+                if (!sky) cmd->set_program(mid ? late ? g_mid_strip_late : g_mid_strip : late ? g_strip_late : g_prog);
                 cmd->set_vertex_binding(0, xsgskin::Arena(), 0, sizeof(GpuNativeVertex));
                 cmd->set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, p));
                 cmd->set_vertex_attrib(1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GpuNativeVertex, c));
                 cmd->set_vertex_attrib(2, 0, VK_FORMAT_R32_SFLOAT, offsetof(GpuNativeVertex, t));
                 cmd->set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(GpuNativeVertex, pad));
             }
-            bound = 0;
+            bound = sky ? 2 : 0;
             cmd->set_primitive_topology(r.kind == kList ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
         }
         // ALPHA: (A - B) * C >> 7 + D; A/B/D 0 Cs 1 Cd 2 zero, C 0 As 1 Ad 2 FIX.
@@ -1357,9 +1433,11 @@ GpuTarget RenderGpu(Vulkan::CommandBuffer& cmdr, const FbFrame& f, const Region&
     gst.clear();
     for (const State& s : f.states) gst.push_back(MakeGpuState(s));
     const VkDeviceSize align = std::max<VkDeviceSize>(256, dev.get_gpu_properties().limits.minStorageBufferOffsetAlignment);
+    static const std::vector<int32_t> none;
+    const std::vector<int32_t>& old = !f.mid ? none : shadow ? sd.old : f.mid->old;
     const struct { const void* p; VkDeviceSize n; } part[DrawData::Parts] = {{rows.data(), rows.size() * sizeof(Row)},
         {gst.data(), gst.size() * sizeof(GpuState)}, {f.geos.data(), f.geos.size() * sizeof(Geo)},
-        {skins.data(), skins.size() * sizeof(xsgskin::Const)}, {cmds.data(), cmds.size() * sizeof(Cmd)}};
+        {skins.data(), skins.size() * sizeof(xsgskin::Const)}, {cmds.data(), cmds.size() * sizeof(Cmd)}, {old.data(), old.size() * 4}};
     DrawData data;
     VkDeviceSize total = 0;
     for (int k = 0; k < DrawData::Parts; ++k) {
@@ -1536,6 +1614,13 @@ FbFrame* DisplayList(ParallelGS::GSInterface& gs, uint32_t* fbp_out) {
     // A frame more than a few vsyncs old is stale (the game stopped drawing 3D into it).
     if (it == g_fb.end() || it->second.states.empty() || g_vsyncs - it->second.vsync > 4) return nullptr;
     return &it->second;
+}
+
+/* The picture on display is the last of its scene: where one goes on, the next is drawn by the time this one is seen. */
+bool SceneEnds(ParallelGS::GSInterface& gs) {
+    uint32_t fbp;
+    const FbFrame* const list = DisplayList(gs, &fbp);
+    return list && std::none_of(g_fb.begin(), g_fb.end(), [&](const auto& f) { return !f.second.states.empty() && int32_t(f.second.vsync - list->vsync) > 0; });
 }
 
 xsgfx::Surface Surf(const Region& rg) { return {rg.fbp, rg.fbw, rg.fpsm, rg.zbp, rg.zpsm, rg.w, rg.h}; }
@@ -1746,7 +1831,8 @@ void GsTextures(Vulkan::CommandBuffer& cmd, FbFrame& f, ParallelGS::GSInterface&
     bool flushed = false;
     for (State& s : f.states) {
         if (!s.vram_tex) continue;
-        Made& m = made[{s.tex0, s.texa, s.clut.get()}];
+        const uint64_t t0 = RegionTex0(s.tex0, s.clamp);
+        Made& m = made[{t0, s.texa, s.clut.get()}];
         if (!m.t) m = {std::make_shared<Tex>(), g_vsyncs - 1};
         if (m.vsync != g_vsyncs) {
             m.vsync = g_vsyncs;
@@ -1756,7 +1842,7 @@ void GsTextures(Vulkan::CommandBuffer& cmd, FbFrame& f, ParallelGS::GSInterface&
             if (s.clut) ClutColours(s.tex0, s.texa, s.clut->data(), clut);
             auto& img = g_teximg[m.t.get()];
             img.first = m.t;
-            xsgfx::DecodeTexture(cmd, gs.get_vram_buffer(), s.tex0, s.texa, clut, img.second);
+            xsgfx::DecodeTexture(cmd, gs.get_vram_buffer(), t0, s.texa, clut, img.second);
         }
         s.tex = m.t;
     }
@@ -1764,10 +1850,217 @@ void GsTextures(Vulkan::CommandBuffer& cmd, FbFrame& f, ParallelGS::GSInterface&
 }
 
 uint64_t g_late_n[3];   // live composites with native batches after deferred effects, those batches, the places they are drawn in
+
+/* What a composite starts from beside its draws: the GS's part of the picture (xsgfx::Planes) and its effects.  A game picture's are
+   those of the frame buffer as it is now; an in-between one's come from the two pictures around it. */
+struct Source {
+    const Vulkan::Buffer* planes = nullptr;
+    bool own = true;
+    bool replay = false;                              // the frame has a post phase that can be redone
+    ParallelGS::GSInterface* gs = nullptr;
+    const Vulkan::Buffer* older = nullptr;            // in between: the older picture's part, and
+    const xsgfx::Kept* fx = nullptr;                  // the effects as they are then
+};
+struct Composite { Vulkan::ImageHandle out, z; GpuTarget scene; };
+/* [debug] gpu_prof: when the parts of a live composite were done, on the CPU and on the GPU. */
+struct Marks {
+    uint64_t rec_t = 0;
+    Vulkan::QueryPoolHandle ts[4];
+    std::array<Vulkan::QueryPoolHandle, PostParts + 1> pts;
+    void Rec(int part) {
+        const uint64_t n = xsgprof::Now();
+        g_rec_ns[part] += n - rec_t;
+        rec_t = n;
+    }
+};
+
+/* The draws at scale g_scale, with the GS's part, shadows, effects and the circuits' blend: the picture but for the mouse's outlines. */
+Composite Compose(Vulkan::CommandBuffer& cmdr, const FbFrame& f, const Region& rg, const Source& src, Marks* marks) {
+    auto* cmd = &cmdr;
+    auto& dev = *g_dev;
+    const bool own = src.own, mid = f.mid != nullptr;
+    auto rec = [&](int part) { if (marks) marks->Rec(part); };
+    auto stamp = [&](Vulkan::QueryPoolHandle& to) { to = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT); };
+    auto pmark = [&](int i) { if (marks) stamp(marks->pts[i]); };
+    // The 1x render only feeds the colour rule; with the exact ownership plane only Sx is drawn.
+    const bool overlay = src.fx ? xsgfx::Overlay(*src.fx) : xsgfx::Overlay(rg.fbp);
+    const bool late = own && !f.late.empty() && overlay;
+    DrawData draws;
+    GpuTarget ns = RenderGpu(*cmd, f, rg, g_scale, nullptr, late, &draws);
+    rec(RecSx);
+    if (marks) stamp(marks->ts[1]);
+    GpuTarget n1 = own ? ns : g_scale > 1 ? RenderGpu(*cmd, f, rg, 1, nullptr) : ns;
+    rec(Rec1x);
+    if (marks) stamp(marks->ts[2]);
+    auto oi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R8G8B8A8_UNORM);
+    oi.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    oi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    oi.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    oi.layout = Vulkan::ImageLayout::General;   // storage, copies and the present blit all use GENERAL
+    if (late) oi.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    auto out = mid ? PooledTarget(oi) : dev.create_image(oi);
+    auto zi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R32_UINT);
+    zi.usage = VK_IMAGE_USAGE_STORAGE_BIT;
+    zi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    zi.layout = Vulkan::ImageLayout::General;
+    auto zimg = g_one_pool.on ? PooledTarget(zi) : dev.create_image(zi);
+    Vulkan::ImageHandle kind;   // what a sample is to the late batches (composite.comp)
+    if (late) kind = PooledTarget(zi);
+    rec(RecImages);
+    cmd->image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    cmd->image_barrier(*zimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    if (late) {
+        cmd->image_barrier(*kind, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                           VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        cmd->set_storage_texture(0, 8, kind->get_view());
+    }
+    cmd->set_program(mid ? late ? g_mid_comp_late : g_mid_comp : late ? g_comp_late : g_comp);
+    cmd->set_texture(0, 0, ns.color->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd->set_texture(0, 1, ns.depth->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd->set_storage_buffer(0, 4, *src.planes);
+    cmd->set_storage_texture(0, 5, out->get_view());
+    cmd->set_storage_texture(0, 6, zimg->get_view());
+    if (mid) {
+        cmd->set_storage_buffer(0, 7, *src.older);
+        const struct { int32_t w, h, s, mx; float zmul, t; } pc = {int32_t(rg.w), int32_t(rg.h), g_scale, int32_t(rg.mx), 1.0f / rg.zscale, f.mid->t};
+        cmd->push_constants(&pc, 0, sizeof pc);
+    } else {
+        cmd->set_texture(0, 2, n1.color->get_view(), Vulkan::StockSampler::NearestClamp);
+        cmd->set_texture(0, 3, n1.depth->get_view(), Vulkan::StockSampler::NearestClamp);
+        const struct { int32_t w, h, s, thr; float zmul; int32_t own, mx; } pc = {int32_t(rg.w), int32_t(rg.h), g_scale, g_thr,
+                                                                                 1.0f / rg.zscale, own ? 1 : 0, int32_t(rg.mx)};
+        cmd->push_constants(&pc, 0, sizeof pc);
+    }
+    pmark(0);
+    cmd->dispatch((ns.w + 7) / 8, (ns.h + 7) / 8, 1);
+    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                 VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    rec(RecComp);
+    pmark(1);
+    // Shadows from the key light ([renderer] shadows): shadow map + receiver, before the effects.
+    if (const int strength = xsgcfg::GetInt("renderer.shadows"); strength > 0 && g_shadow)
+        ShadowPass(*cmd, f, rg, *ns.depth, *ns.id, *out, *zimg, strength);
+    rec(RecShadow);
+    pmark(2);
+    // Effects after the scenery (native_fx.cpp), then the PMODE circuit blend, at scale g_scale.
+    auto replay = [&](const xsgfx::Late* l) {
+        if (src.fx) xsgfx::Replay(*cmd, *src.fx, g_scale, rg.w, rg.h, *out, *zimg, rg.mx, l);
+        else xsgfx::Replay(*cmd, rg.fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx, l);
+    };
+    if (late) {
+        xsgfx::Late l{*kind, {}, [&](size_t k) {
+            const size_t end = k + 1 < f.places.size() ? f.places[k + 1].run : f.late.size();
+            DrawLate(*cmd, f, rg, draws, f.places[k].run, end, *out, ns, *zimg, *kind);
+        }};
+        for (const FbFrame::Place& p : f.places) l.at.push_back(p.effects);
+        if (!mid) {
+            g_late_n[0]++;
+            for (const Run& r : f.late) g_late_n[1] += r.n;
+            g_late_n[2] += l.at.size();
+        }
+        replay(&l);
+    } else if (src.replay || overlay) {
+        replay(nullptr);
+    }
+    pmark(3);
+    if (src.fx) xsgfx::Pmode(*cmd, *src.fx, g_scale, rg.W(), rg.h, *out, *zimg);
+    else xsgfx::Pmode(*cmd, *src.gs, g_scale, rg.W(), rg.h, *out, *zimg);
+    pmark(4);
+    rec(RecFx);
+    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    return {out, zimg, ns};
+}
+
+/* After a game picture's composite: which of the GS's pixels in `planes` it drew over something native (owner 2), so that they stay
+   where they are in the pictures between; under the others it may be anywhere by then. */
+void TellApart(Vulkan::CommandBuffer& cmd, const Vulkan::Image& depth, const Vulkan::Buffer& planes, const Region& rg) {
+    cmd.set_program(g_mid_class);
+    cmd.set_texture(0, 1, depth.get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_storage_buffer(0, 4, planes);
+    const struct { int32_t w, h, s, mx; float zmul, t; } pc = {int32_t(rg.w), int32_t(rg.h), g_scale, int32_t(rg.mx), 1.0f / rg.zscale, 0};
+    cmd.push_constants(&pc, 0, sizeof pc);
+    cmd.dispatch((rg.w + 7) / 8, (rg.h + 7) / 8, 1);
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+}
+
+/* The mouse on a game picture (port/docs/MOUSE.md): the objects to be outlined, and where the pointer is. */
+struct Pointed {
+    int sel = 0, hov = 0, x = 0, y = 0;
+    uint32_t hmask[8] = {};
+    bool on = false, any = false;                     // it is on the picture; there are objects it may be over
+};
+Pointed PointedNow(const Region& rg) {
+    Pointed p;
+    xsgui::PointerOutlineIds(&p.sel, &p.hov);
+    xsgui::PointerHoverable(p.hmask);
+    for (uint32_t w : p.hmask) p.any |= w != 0;
+    // the pointer may lie in the widescreen margins (rg.mx columns either side of the GS frame)
+    p.on = xsgui::PointerGame(&p.x, &p.y) && p.x >= -int(rg.mx) && p.y >= 0 && p.x < int(rg.w + rg.mx) && p.y < int(rg.h);
+    return p;
+}
+/* Outlines around the hovered and the selected object, over a finished picture. */
+void Outline(Vulkan::CommandBuffer& cmd, const Pointed& p, const Region& rg, const Vulkan::Image& id, const Vulkan::Image& out) {
+    if (!(p.sel || p.hov || (p.any && p.on)) || !g_outline) return;
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    cmd.set_program(g_outline);
+    cmd.set_texture(0, 0, id.get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_storage_texture(0, 1, out.get_view());
+    // the hovered object is found by the shader itself at the pointer's pixel (no read-back
+    // delay), among the actors the game allows; the game's own choice (hov) otherwise.
+    // Colours: the menu's kWarn (244,196,98) selected, kCyan (118,214,255) hovered; no pulse
+    struct { int32_t a[4]; float cs[4], ch[4]; int32_t ptr[4]; uint32_t hm[8]; } op = {
+        {p.sel, p.hov, std::max(2, g_scale), 0},
+        {0.957f, 0.769f, 0.384f, 0.90f},
+        {0.463f, 0.839f, 1.0f, 0.85f},
+        {p.on ? (p.x + int(rg.mx)) * g_scale + g_scale / 2 : -1, p.on ? p.y * g_scale + g_scale / 2 : -1, 0, 0}, {}};
+    std::memcpy(op.hm, p.hmask, sizeof op.hm);
+    cmd.push_constants(&op, 0, sizeof op);
+    cmd.dispatch((out.get_width() + 7) / 8, (out.get_height() + 7) / 8, 1);
+}
+Pointed g_pointed;                                    // as of the last vsync (g_keep)
+/* Held where both threads would use the same: the targets, the textures' images, what the passes keep from one time to the next. */
+std::mutex g_draw_lock;
+}  // namespace
+
+/* A game picture as it was put together, for those between it and the next. */
+struct Picture {
+    uint32_t vsync = 0;                               // the vblank it came up at
+    uint32_t made = 0;                                // xsg_frame when it was drawn
+    bool whole = false;                               // all of it could be drawn, and can be again: else only `img`
+    FbFrame f;
+    Region rg = {};
+    Vulkan::BufferHandle planes;
+    std::shared_ptr<const xsgfx::Kept> fx;
+    Vulkan::ImageHandle img;                          // as shown; null: the GS's own
+};
+namespace {
+std::shared_ptr<Picture> g_made;                      // the last one Live put together (g_keep)
+std::shared_ptr<Picture> g_last_picture;              // the one on display
+
 /* Live path: draw the displayed buffer's native batches at 1x and g_scale and
    composite them over the paraLLEl-GS frame on the GPU (composite.comp). */
 void Live(ParallelGS::GSInterface& gs) {
     uint32_t fbp;
+    static uint32_t last_fbp = ~0u, last_gen = ~0u;
+    // A picture the game has made of earlier ones, without a scene of its own (a pause, a fade-out, a battle's opening), or one
+    // that is still on display long after it was drawn.
+    uint32_t w, h, mx;
+    if (auto still = xsgfx::Still(gs, DisplayFbp(gs), g_scale, g_shape_mx, &w, &h, &mx)) {
+        if (still.get() == g_live_img.get()) return;
+        g_live_img = g_hold_img = std::move(still);
+        g_live_w = g_hold_w = w;
+        g_live_h = g_hold_h = h;
+        g_live_mx = g_hold_mx = mx;
+        g_good_vsync = g_last_vsync;
+        last_fbp = ~0u;
+        return;
+    }
     FbFrame* const list = DisplayList(gs, &fbp);
     if (!list) {
         // A field frame with no native batches whose GS frame is one flat colour (the clear
@@ -1798,7 +2091,6 @@ void Live(ParallelGS::GSInterface& gs) {
         return;
     }
     // At 30 fps the same frame is on display for two vsyncs: keep its composite.
-    static uint32_t last_fbp = ~0u, last_gen = ~0u;
     const uint32_t gen = list->vsync;
     if (g_live_img && fbp == last_fbp && gen == last_gen) return;
     last_fbp = fbp;
@@ -1838,6 +2130,7 @@ void Live(ParallelGS::GSInterface& gs) {
             g_live_w = g_hold_w;
             g_live_h = g_hold_h;
             g_live_mx = g_hold_mx;
+            xsgfx::Made(fbp, gs, g_hold_img, g_scale, g_hold_w, g_hold_h, g_hold_mx);
             return;
         }
         post = xsgfx::Post::None;
@@ -1845,101 +2138,42 @@ void Live(ParallelGS::GSInterface& gs) {
     } else {
         good_vsync = g_last_vsync;
     }
-    uint64_t prof_rec0 = xsgprof::g_on ? xsgprof::Now() : 0;
-    uint64_t rec_t = prof_rec0;
-    auto rec = [&](int part) {
-        if (!xsgprof::g_on) return;
-        const uint64_t n = xsgprof::Now();
-        g_rec_ns[part] += n - rec_t;
-        rec_t = n;
-    };
+    const uint64_t prof_rec0 = xsgprof::g_on ? xsgprof::Now() : 0;
+    Marks at;
+    Marks* const marks = xsgprof::g_on ? &at : nullptr;
+    at.rec_t = prof_rec0;
+    auto rec = [&](int part) { if (marks) marks->Rec(part); };
     auto& dev = *g_dev;
     auto cmd = dev.request_command_buffer();
-    Vulkan::QueryPoolHandle ts[4];
-    if (xsgprof::g_on) ts[0] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    if (marks) at.ts[0] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     // The GS frame (without the deferred effects, which are replayed below), and the textures a GS drew.
     Vulkan::BufferHandle gsb;
-    const bool own = xsgfx::Planes(*cmd, Surf(rg), gs, &gsb);
+    const bool own = xsgfx::Planes(*cmd, Surf(rg), gs, &gsb, g_keep);
     GsTextures(*cmd, *list, gs);
     rec(RecGs);
-    // The 1x render only feeds the colour rule; with the exact ownership plane only Sx is drawn.
-    const bool late = own && !list->late.empty() && xsgfx::Overlay(fbp);
-    g_late_n[0] += late;
-    DrawData draws;
-    GpuTarget ns = RenderGpu(*cmd, *list, rg, g_scale, nullptr, late, &draws);
-    rec(RecSx);
-    if (xsgprof::g_on) ts[1] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
-    GpuTarget n1 = own ? ns : g_scale > 1 ? RenderGpu(*cmd, *list, rg, 1, nullptr) : ns;
-    rec(Rec1x);
-    if (xsgprof::g_on) ts[2] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
-    auto oi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R8G8B8A8_UNORM);
-    oi.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    oi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    oi.usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    oi.layout = Vulkan::ImageLayout::General;   // storage, copies and the present blit all use GENERAL
-    if (late) oi.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    auto out = dev.create_image(oi);
-    auto zi = Vulkan::ImageCreateInfo::immutable_2d_image(ns.w, ns.h, VK_FORMAT_R32_UINT);
-    zi.usage = VK_IMAGE_USAGE_STORAGE_BIT;
-    zi.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    zi.layout = Vulkan::ImageLayout::General;
-    auto zimg = dev.create_image(zi);
-    Vulkan::ImageHandle kind;   // what a sample is to the late batches (composite.comp)
-    if (late) kind = PooledTarget(zi);
-    rec(RecImages);
-    cmd->image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-    cmd->image_barrier(*zimg, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-    if (late) {
-        cmd->image_barrier(*kind, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                           VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-        cmd->set_storage_texture(0, 8, kind->get_view());
+    Source src;
+    src.planes = gsb.get();
+    src.own = own;
+    src.replay = post == xsgfx::Post::Replay;
+    src.gs = &gs;
+    if (g_keep) g_one_pool.Begin(*cmd);
+    Composite done = Compose(*cmd, *list, rg, src, marks);
+    g_one_pool.on = false;
+    Vulkan::ImageHandle& out = done.out;
+    GpuTarget& ns = done.scene;
+    if (g_keep) {
+        g_made = std::make_shared<Picture>();
+        g_made->whole = own && list->ids.size() == list->rows.size();
+        g_made->made = g_last_vsync - 1 - (g_vsyncs - list->vsync);
+        g_made->img = out;
+        g_made->rg = rg;
+        if (g_made->whole) {
+            g_made->f = *list;
+            g_made->planes = gsb;
+            g_made->fx = xsgfx::Keep(fbp, gs);
+            TellApart(*cmd, *ns.depth, *gsb, rg);
+        }
     }
-    cmd->set_program(late ? g_comp_late : g_comp);
-    cmd->set_texture(0, 0, ns.color->get_view(), Vulkan::StockSampler::NearestClamp);
-    cmd->set_texture(0, 1, ns.depth->get_view(), Vulkan::StockSampler::NearestClamp);
-    cmd->set_texture(0, 2, n1.color->get_view(), Vulkan::StockSampler::NearestClamp);
-    cmd->set_texture(0, 3, n1.depth->get_view(), Vulkan::StockSampler::NearestClamp);
-    cmd->set_storage_buffer(0, 4, *gsb);
-    cmd->set_storage_texture(0, 5, out->get_view());
-    cmd->set_storage_texture(0, 6, zimg->get_view());
-    struct { int32_t w, h, s, thr; float zmul; int32_t own, mx; } pc = {int32_t(rg.w), int32_t(rg.h), g_scale, g_thr,
-                                                                         1.0f / rg.zscale, own ? 1 : 0, int32_t(rg.mx)};
-    cmd->push_constants(&pc, 0, sizeof pc);
-    std::array<Vulkan::QueryPoolHandle, PostParts + 1> pts;
-    auto pmark = [&](int i) { if (xsgprof::g_on) pts[i] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT); };
-    pmark(0);
-    cmd->dispatch((ns.w + 7) / 8, (ns.h + 7) / 8, 1);
-    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
-                 VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
-    rec(RecComp);
-    pmark(1);
-    // Shadows from the key light ([renderer] shadows): shadow map + receiver, before the effects.
-    if (const int strength = xsgcfg::GetInt("renderer.shadows"); strength > 0 && g_shadow)
-        ShadowPass(*cmd, *list, rg, *ns.depth, *ns.id, *out, *zimg, strength);
-    rec(RecShadow);
-    pmark(2);
-    // Effects after the scenery (native_fx.cpp), then the PMODE circuit blend, at scale g_scale.
-    if (late) {
-        xsgfx::Late l{*kind, {}, [&](size_t k) {
-            const size_t end = k + 1 < list->places.size() ? list->places[k + 1].run : list->late.size();
-            DrawLate(*cmd, *list, rg, draws, list->places[k].run, end, *out, ns, *zimg, *kind);
-        }};
-        for (const FbFrame::Place& p : list->places) l.at.push_back(p.effects);
-        for (const Run& r : list->late) g_late_n[1] += r.n;
-        g_late_n[2] += l.at.size();
-        xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx, &l);
-    } else if (post == xsgfx::Post::Replay || xsgfx::Overlay(fbp)) {
-        xsgfx::Replay(*cmd, fbp, g_scale, rg.w, rg.h, *out, *zimg, rg.mx);
-    }
-    pmark(3);
-    xsgfx::Pmode(*cmd, gs, g_scale, rg.W(), rg.h, *out, *zimg);
-    pmark(4);
-    rec(RecFx);
-    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     // Motion vectors last, so they see the final composite (+ XSG_GPU_MV_VIEW).
     if (ns.mv)
         xsgskin::ResolveMv(*cmd, *out, *ns.color, *ns.depth, ns.mv, *gsb, g_scale, 1.0f / rg.zscale, own, int(rg.w),
@@ -1948,38 +2182,15 @@ void Live(ParallelGS::GSInterface& gs) {
     // The mouse (port/docs/MOUSE.md): outlines around the hovered / selected objects, and the
     // object id under the pointer (read back below, a few frames later).
     {
-        int sel = 0, hov = 0, mx = 0, my = 0;
-        xsgui::PointerOutlineIds(&sel, &hov);
-        uint32_t hmask[8], hany = 0;
-        xsgui::PointerHoverable(hmask);
-        for (uint32_t w : hmask) hany |= w;
-        // the pointer may lie in the widescreen margins (rg.mx columns either side of the GS frame)
-        const bool ptr = xsgui::PointerGame(&mx, &my) && mx >= -int(rg.mx) && my >= 0 && mx < int(rg.w + rg.mx) && my < int(rg.h);
+        const Pointed at = g_pointed = PointedNow(rg);
         static const bool mlog = std::getenv("XSG_MOUSE_LOG") != nullptr;
         if (mlog) {
             static int ls = -1, lh = -1, lo = -1;
-            if (sel != ls || hov != lh || g_obj != lo)
-                ls = sel, lh = hov, lo = g_obj, Log("mouse: outline %d / %d, object now %d, pointer %d,%d", sel, hov, g_obj, mx, my);
+            if (at.sel != ls || at.hov != lh || g_obj != lo)
+                ls = at.sel, lh = at.hov, lo = g_obj, Log("mouse: outline %d / %d, object now %d, pointer %d,%d", at.sel, at.hov, g_obj, at.x, at.y);
         }
-        if ((sel || hov || (hany && ptr)) && g_outline) {
-            cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-            cmd->set_program(g_outline);
-            cmd->set_texture(0, 0, ns.id->get_view(), Vulkan::StockSampler::NearestClamp);
-            cmd->set_storage_texture(0, 1, out->get_view());
-            // the hovered object is found by the shader itself at the pointer's pixel (no read-back
-            // delay), among the actors the game allows; the game's own choice (hov) otherwise.
-            // Colours: the menu's kWarn (244,196,98) selected, kCyan (118,214,255) hovered; no pulse
-            struct { int32_t a[4]; float cs[4], ch[4]; int32_t ptr[4]; uint32_t hm[8]; } op = {
-                {sel, hov, std::max(2, g_scale), 0},
-                {0.957f, 0.769f, 0.384f, 0.90f},
-                {0.463f, 0.839f, 1.0f, 0.85f},
-                {ptr ? (mx + int(rg.mx)) * g_scale + g_scale / 2 : -1, ptr ? my * g_scale + g_scale / 2 : -1, 0, 0},
-                {hmask[0], hmask[1], hmask[2], hmask[3], hmask[4], hmask[5], hmask[6], hmask[7]}};
-            cmd->push_constants(&op, 0, sizeof op);
-            cmd->dispatch((ns.w + 7) / 8, (ns.h + 7) / 8, 1);
-        }
-        if (ptr && g_picks.size() < 8) {
+        Outline(*cmd, at, rg, *ns.id, *out);
+        if (at.on && g_picks.size() < 8) {
             PickRead pr;
             if (!g_pick_pool.empty()) {
                 pr.buf = std::move(g_pick_pool.back());
@@ -1995,7 +2206,7 @@ void Live(ParallelGS::GSInterface& gs) {
             cmd->image_barrier(*ns.id, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT, 0,
                                VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            const int32_t px = (mx + int(rg.mx)) * g_scale + g_scale / 2, py = my * g_scale + g_scale / 2;
+            const int32_t px = (at.x + int(rg.mx)) * g_scale + g_scale / 2, py = at.y * g_scale + g_scale / 2;
             cmd->copy_image_to_buffer(*pr.buf, *ns.id, 0, {px, py, 0}, {1, 1, 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
             cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
                          VK_ACCESS_2_HOST_READ_BIT);
@@ -2008,10 +2219,10 @@ void Live(ParallelGS::GSInterface& gs) {
     if (xsgprof::g_on) {
         rec(RecPick);
         g_rec_n++;
-        pmark(5);
-        g_pts.push_back(pts);
-        ts[3] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
-        g_ts.push_back({ts[0], ts[1], ts[2], ts[3]});
+        at.pts[5] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        g_pts.push_back(at.pts);
+        at.ts[3] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        g_ts.push_back({at.ts[0], at.ts[1], at.ts[2], at.ts[3]});
         xsgprof::g_ns[xsgprof::LiveRecord] += xsgprof::Now() - prof_rec0;
     }
     {
@@ -2033,6 +2244,7 @@ void Live(ParallelGS::GSInterface& gs) {
     g_live_w = rg.w;
     g_live_h = rg.h;
     g_live_mx = rg.mx;
+    xsgfx::Made(fbp, gs, out, g_scale, rg.w, rg.h, rg.mx);
     if (good) {
         g_hold_img = out;
         g_hold_w = rg.w;
@@ -2040,6 +2252,609 @@ void Live(ParallelGS::GSInterface& gs) {
         g_hold_mx = rg.mx;
     }
     g_live_frames++;
+}
+
+}  // namespace
+
+/* ---------------------------------------------------------------- in-between pictures ([display] frame_rate)
+   NATIVE_RENDERER.md §11.  Two game pictures of one shot, and what there is at a time between them, drawn like a game picture is: the
+   newer one's batches, each where it is on its way from its place in the older one, and what only the older has. */
+struct Between {
+    std::shared_ptr<const Picture> a, b;   // the older, the newer
+    std::string cut;                       // not one shot, or it cannot be told: why nothing is drawn between them
+
+    struct Cam {
+        xsgmid::View a, b;
+        xsgmid::Motion way;
+        xsgmid::Mat unseen_a, unseen_b;    // clip -> world
+        std::shared_ptr<Camera> now;
+        xsgmid::Mat vp;                    // `now`
+        const Camera *older, *newer;
+        uint32_t rows = 0;                 // batches drawn with it
+    };
+    std::vector<Cam> cams;
+    int main = -1;                         // the scene's
+    /* The constants of some of the draws: where those are. */
+    struct Part {
+        const Geo *ga = nullptr, *gb = nullptr;
+        const xsgskin::Const *sa = nullptr, *sb = nullptr;
+        uint32_t at = 0;                   // in f.geos, f.skins
+        int cam = -1;                      // -1: none known, the matrices are mixed as they are
+        bool screen = false;               // GS vertices (kScreen)
+        xsgmid::Motion way;
+    };
+    std::vector<Part> parts;
+    std::vector<std::array<uint32_t, 2>> palettes;
+    std::shared_ptr<xsgfx::Pair> fx;
+    FbFrame f;
+    Mid mid;
+    uint32_t matched = 0, lone_a = 0, lone_b = 0;
+    double turn = 0, move = 0, lens = 1;   // the scene camera's way: degrees, the world's units, how much it zooms
+    double shift = 0;                      // how far the scenery goes on the screen (the middle one of its batches), in 1x pixels
+
+    Between(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump);
+    void Set(double t, const Eye* eye = nullptr);
+    Vulkan::ImageHandle Draw(double t, const Eye* eye);
+    xsgfx::Seen From(bool older) const;
+private:
+    void Batches();
+};
+
+namespace {
+
+/* Its scene cameras, those that are the same counted once, and which each state has (-1: none). */
+void CamerasOf(const FbFrame& f, std::vector<const Camera*>& cams, std::vector<int>& of) {
+    of.assign(f.states.size(), -1);
+    for (size_t s = 0; s < f.states.size(); ++s) {
+        const Camera* const c = f.states[s].cam.get();
+        if (!c) continue;
+        size_t k = 0;
+        while (k < cams.size() && cams[k] != c && std::memcmp(cams[k]->vp, c->vp, sizeof c->vp)) ++k;
+        if (k == cams.size()) cams.push_back(c);
+        of[s] = int(k);
+    }
+}
+
+}  // namespace
+
+Between::Between(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump)
+    : a(std::move(older)), b(std::move(newer)) {
+    if (jump > 0) { cut = "the camera was set anew"; return; }
+    if (!a->whole || !b->whole) { cut = "a picture that cannot be drawn again"; return; }
+    if (a->rg.w != b->rg.w || a->rg.h != b->rg.h || a->rg.mx != b->rg.mx || a->img->get_width() != b->img->get_width()) { cut = "another size"; return; }
+    if (!xsgskin::Live(a->f.mark)) { cut = "too old"; return; }
+    Batches();
+    if (!cut.empty()) return;
+    // A cut: the camera is suddenly elsewhere.  Fast cameras are fast in the picture before as well; one that starts as
+    // fast as that shows a game picture once more, no more.
+    const double most = before < 0 ? 48 : 12 + 3 * before;
+    if (main >= 0) shift = std::max(shift, turn * 3.14159265358979 / 180 * cams[size_t(main)].b.fx / cams[size_t(main)].b.s * cams[size_t(main)].now->scale[0]);
+    if (jump < 0 && shift > most) cut = "the camera jumps";
+    if (jump < 0 && std::fabs(std::log(lens)) > 0.15) cut = "another lens";
+    if (!cut.empty()) return;
+    fx = xsgfx::Match(a->fx, b->fx, main < 0 ? xsgfx::Seen() : [&] {   // (a's pixels where b's camera has them)
+        Set(1);
+        return From(true);
+    }());
+    if (xsgfx::Apart(*fx)) cut = "an effect over all of one";
+}
+
+/* Everything that is to be drawn, but for where it is (Set). */
+void Between::Batches() {
+    const FbFrame &fa = a->f, &fb = b->f;
+    std::vector<const Camera*> ca, cb;
+    std::vector<int> cam_a, cam_b;     // per state
+    CamerasOf(fa, ca, cam_a);
+    CamerasOf(fb, cb, cam_b);
+    std::vector<uint8_t> kind_a(fa.rows.size()), kind_b(fb.rows.size());
+    auto kinds = [](const FbFrame& f, std::vector<uint8_t>& kind) {
+        for (const auto* runs : {&f.runs, &f.late})
+            for (const Run& r : *runs) std::fill_n(kind.begin() + r.first, r.n, uint8_t(r.kind));
+    };
+    kinds(fa, kind_a);
+    kinds(fb, kind_b);
+
+    // each camera's older self: the one with its number, which is the order they were set in
+    std::vector<int> as(ca.size(), -1);   // a's cameras -> ours
+    for (size_t k = 0; k < cb.size(); ++k) {
+        Cam c;
+        const size_t o = std::min(k, ca.size() - 1);
+        if (ca.empty() || !xsgmid::Split(cb[k]->vp, &c.b) || !xsgmid::Split(ca[o]->vp, &c.a) ||
+            !xsgmid::Invert(xsgmid::From(cb[k]->vp), &c.unseen_b) || !xsgmid::Invert(xsgmid::From(ca[o]->vp), &c.unseen_a)) {
+            cut = "a camera that cannot be taken apart";
+            return;
+        }
+        c.older = ca[o], c.newer = cb[k];
+        c.way = xsgmid::Motion(c.a.at, c.b.at);
+        c.now = std::make_shared<Camera>(*cb[k]);
+        if (as[o] < 0) as[o] = int(k);
+        cams.push_back(std::move(c));
+    }
+    for (const Row& r : fb.rows)
+        if (const int c = cam_b[r.state]; c >= 0) cams[size_t(c)].rows++;
+    for (size_t k = 0; k < cams.size(); ++k)
+        if (main < 0 || cams[k].rows > cams[size_t(main)].rows) main = int(k);
+    if (main >= 0) {
+        const Cam& c = cams[size_t(main)];
+        turn = c.way.Turn() * 180 / 3.14159265358979;
+        move = c.way.Way();
+        lens = c.b.fx / c.a.fx;
+    }
+
+    // where the constants' draws are, in the world (or in clip space, without a camera)
+    using xsgmid::Mat;
+    auto worlds = [&](const FbFrame& f, const std::vector<int>& cam, bool older, std::vector<Mat>& geo, std::vector<Mat>& skin, const std::vector<uint8_t>& kind) {
+        std::vector<bool> g(f.geos.size()), s(f.skins.size());
+        geo.resize(f.geos.size());
+        skin.resize(f.skins.size());
+        for (size_t k = 0; k < f.rows.size(); ++k) {
+            const Row& r = f.rows[k];
+            const bool sk = kind[k] == kSkin;
+            auto&& done = (sk ? s : g)[r.consts];
+            if (done) continue;
+            done = true;
+            const Mat m = xsgmid::From(sk ? f.skins[r.consts].m : f.geos[r.consts].m);
+            int c = cam[r.state];
+            if (c >= 0 && older) c = as[size_t(c)];
+            (sk ? skin : geo)[r.consts] = c < 0 ? m : xsgmid::Mul(m, older ? cams[size_t(c)].unseen_a : cams[size_t(c)].unseen_b);
+        }
+    };
+    std::vector<Mat> geo_a, geo_b, skin_a, skin_b;
+    worlds(fa, cam_a, true, geo_a, skin_a, kind_a);
+    worlds(fb, cam_b, false, geo_b, skin_b, kind_b);
+
+    // Which batch is which: by draw key, pass and object.  Of several with the same (a row of lamps, the rings of a spell) the ones that
+    // are drawn at one place belong together, so the places are paired first: those whose batches have the least way to go.
+    // What cannot be told is left alone rather than sent across the screen to something else.
+    struct Entry { uint64_t key; uint32_t row; };
+    auto entries = [](const FbFrame& f, const std::vector<uint8_t>& kind) {
+        std::vector<Entry> v(f.rows.size());
+        for (uint32_t k = 0; k < v.size(); ++k)
+            v[k] = {uint64_t(f.ids[k].key) << 32 | uint64_t(f.rows[k].obj & ~kCasts) << 1 | (kind[k] == kSkin), k};
+        std::sort(v.begin(), v.end(), [](const Entry& x, const Entry& y) { return x.key != y.key ? x.key < y.key : x.row < y.row; });
+        return v;
+    };
+    const std::vector<Entry> ea = entries(fa, kind_a), eb = entries(fb, kind_b);
+    // where each one's first vertex is in the world (a character's: the place of all of it)
+    auto points = [](const FbFrame& f, const std::vector<uint8_t>& kind, const std::vector<Mat>& geo, const std::vector<Mat>& skin) {
+        std::vector<std::array<float, 3>> v(f.rows.size());
+        for (size_t k = 0; k < v.size(); ++k) {
+            const Mat& w = (kind[k] == kSkin ? skin : geo)[f.rows[k].consts];
+            const float* p = f.ids[k].p;
+            for (int c = 0; c < 3; ++c) v[k][size_t(c)] = float(w.m[0][c] * p[0] + w.m[1][c] * p[1] + w.m[2][c] * p[2] + w.m[3][c]);
+        }
+        return v;
+    };
+    const auto pa = points(fa, kind_a, geo_a, skin_a), pb = points(fb, kind_b, geo_b, skin_b);
+    auto way = [&](uint32_t older, uint32_t newer) {
+        double d = 0;
+        for (size_t c = 0; c < 3; ++c) d += (double(pa[older][c]) - pb[newer][c]) * (double(pa[older][c]) - pb[newer][c]);
+        return std::isfinite(d) ? std::sqrt(d) : 1e30;
+    };
+    /* fn(first and last of ea, of eb) for every key both have */
+    auto each_key = [&](auto&& fn) {
+        for (size_t i = 0, j = 0; i < ea.size() && j < eb.size();) {
+            if (ea[i].key != eb[j].key) { ea[i].key < eb[j].key ? ++i : ++j; continue; }
+            size_t i1 = i, j1 = j;
+            while (i1 < ea.size() && ea[i1].key == ea[i].key) ++i1;
+            while (j1 < eb.size() && eb[j1].key == ea[i].key) ++j1;
+            fn(i, i1, j, j1);
+            i = i1, j = j1;
+        }
+    };
+    struct Both { double way = 0; uint32_t n = 0; };
+    std::unordered_map<uint64_t, Both> places;             // kind, constants of a and of b
+    auto place_of = [&](uint32_t older, uint32_t newer) {
+        return uint64_t(kind_b[newer] == kSkin) << 63 | uint64_t(fa.rows[older].consts) << 32 | fb.rows[newer].consts;
+    };
+    constexpr size_t kMany = 1024;                         // of one key: rather by their number
+    each_key([&](size_t i, size_t i1, size_t j, size_t j1) {
+        if ((i1 - i == 1 && j1 - j == 1) || (i1 - i) * (j1 - j) > kMany || fb.rows[eb[j].row].obj & kScreen) return;
+        for (size_t u = i; u < i1; ++u)
+            for (size_t k = j; k < j1; ++k) {
+                Both& b = places[place_of(ea[u].row, eb[k].row)];
+                b.way += way(ea[u].row, eb[k].row);
+                b.n++;
+            }
+    });
+    std::vector<std::pair<uint64_t, Both>> by_way(places.begin(), places.end());
+    for (auto& p : by_way) p.second.way /= p.second.n;
+    std::sort(by_way.begin(), by_way.end(), [](const auto& x, const auto& y) {
+        return x.second.way != y.second.way ? x.second.way < y.second.way : x.second.n != y.second.n ? x.second.n > y.second.n : x.first < y.first;
+    });
+    std::unordered_set<uint64_t> has_a, has_b, belong;
+    /* Of several alike, one that is another size, or would have turned far, is rather another one. */
+    auto likely = [&](bool skin, size_t older, size_t newer) {
+        const Mat &x = (skin ? skin_a : geo_a)[older], &y = (skin ? skin_b : geo_b)[newer];
+        for (int k = 0; k < 3; ++k) {
+            const double s = std::hypot(std::hypot(x.m[k][0], x.m[k][1]), x.m[k][2]), t = std::hypot(std::hypot(y.m[k][0], y.m[k][1]), y.m[k][2]);
+            if (!(s < 1.25 * t && t < 1.25 * s)) return false;
+        }
+        return xsgmid::Motion(x, y).Turn() < 0.7;
+    };
+    for (const auto& [place, both] : by_way) {
+        const uint64_t a = place >> 32, b = (place >> 63) << 32 | uint32_t(place);
+        const bool first = !has_a.count(a) && !has_b.count(b);
+        if (both.way > 0.001 && (!first || !likely(place >> 63, a & 0x7fffffff, uint32_t(place)))) continue;   // (the same place set twice is one)
+        has_a.insert(a), has_b.insert(b);
+        belong.insert(place);
+    }
+    std::vector<int32_t> pair(fb.rows.size(), -1);
+    std::vector<bool> taken(fa.rows.size());
+    each_key([&](size_t i, size_t i1, size_t j, size_t j1) {
+        const bool screen = fb.rows[eb[j].row].obj & kScreen;
+        if ((i1 - i == 1 && j1 - j == 1) || (screen && i1 - i == j1 - j)) {
+            const uint64_t place = place_of(ea[i].row, eb[j].row);
+            if (!screen && has_a.count(place >> 32) && has_b.count((place >> 63) << 32 | uint32_t(place)) && !belong.count(place)) return;   // of two others
+            for (size_t k = 0; k < j1 - j; ++k) pair[eb[j + k].row] = int32_t(ea[i + k].row);
+            return;
+        }
+        if (screen) return;
+        std::vector<bool> gone(i1 - i);
+        const bool many = (i1 - i) * (j1 - j) > kMany;
+        for (size_t k = j; k < j1; ++k)
+            for (size_t u = i; u < i1; ++u)
+                if (!gone[u - i] && (many ? fa.ids[ea[u].row].occ == fb.ids[eb[k].row].occ : belong.count(place_of(ea[u].row, eb[k].row)) != 0)) {
+                    gone[u - i] = true;
+                    pair[eb[k].row] = int32_t(ea[u].row);
+                    break;
+                }
+    });
+    auto world = [](const FbFrame& f, uint32_t k, const std::vector<uint8_t>& kind, const std::vector<Mat>& geo, const std::vector<Mat>& skin) -> const Mat& {
+        return (kind[k] == kSkin ? skin : geo)[f.rows[k].consts];
+    };
+
+    // the draws
+    f.states = fb.states;
+    f.rows = fb.rows;
+    f.cmds = fb.cmds;
+    f.runs = fb.runs;
+    f.late = fb.late;
+    f.places = fb.places;
+    f.mark = a->f.mark;
+    f.mid = &mid;
+    for (size_t s = 0; s < f.states.size(); ++s) if (cam_b[s] >= 0) f.states[s].cam = cams[size_t(cam_b[s])].now;
+    mid.old.assign(f.rows.size(), kNoOld);
+    std::unordered_map<uint64_t, uint32_t> have_part, have_palette;
+    auto palette = [&](uint32_t older, uint32_t newer) {
+        const auto [it, fresh] = have_palette.try_emplace(uint64_t(older) << 32 | newer, uint32_t(palettes.size()));
+        if (fresh) palettes.push_back({older, newer});
+        return int32_t(it->second * xsgskin::kPalette);
+    };
+    /* ... and their constants: from both pictures, or from the one that has them, with the other's camera (kLone) */
+    auto part = [&](bool skin, int cam, int32_t oa, int32_t ob, bool screen) {
+        const uint64_t key = uint64_t(uint32_t(oa + 1)) << 32 | uint64_t(skin) << 31 | uint32_t(ob + 1);
+        const auto [it, fresh] = have_part.try_emplace(key, uint32_t(skin ? f.skins.size() : f.geos.size()));
+        if (!fresh) return it->second;
+        Part p;
+        p.at = it->second;
+        p.cam = cam;
+        p.screen = screen;
+        const std::vector<Mat>&wa = skin ? skin_a : geo_a, &wb = skin ? skin_b : geo_b;
+        const Mat &x = oa >= 0 ? wa[size_t(oa)] : wb[size_t(ob)], &y = ob >= 0 ? wb[size_t(ob)] : wa[size_t(oa)];
+        if (cam >= 0) p.way = xsgmid::Motion(x, y);
+        const Cam* const c0 = cam >= 0 ? &cams[size_t(cam)] : nullptr;
+        const Mat other = c0 ? xsgmid::Mul(y, xsgmid::From((oa < 0 ? c0->older : c0->newer)->vp)) : y;
+        if (skin) {
+            if (oa >= 0) p.sa = &fa.skins[size_t(oa)];
+            if (ob >= 0) p.sb = &fb.skins[size_t(ob)];
+            xsgskin::Const c = p.sb ? *p.sb : *p.sa;
+            const uint32_t now = uint32_t(c.cfg2[3]);
+            if (c.cfg[0] != 4) c.cfg2[3] = palette(p.sa ? uint32_t(p.sa->cfg2[3]) : now, now);
+            xsgmid::To(other, c.pm);
+            f.skins.push_back(c);
+        } else {
+            if (oa >= 0) p.ga = &fa.geos[size_t(oa)];
+            if (ob >= 0) p.gb = &fb.geos[size_t(ob)];
+            Geo g = p.gb ? *p.gb : *p.ga;
+            xsgmid::To(other, g.mprev);
+            if (screen && c0) std::memcpy(g.scale, c0->newer->scale, 16), std::memcpy(g.offset, c0->newer->offset, 16);
+            for (int k = 0; k < 4 && screen && !c0; ++k)
+                for (int i = 0; i < 4; ++i) g.m[k][i] = g.mprev[k][i] = k == i;   // (they stay where they are on the screen)
+            f.geos.push_back(g);
+        }
+        parts.push_back(p);
+        return it->second;
+    };
+    for (uint32_t k = 0; k < fb.rows.size(); ++k) {
+        const Row& r = fb.rows[k];
+        const bool skin = kind_b[k] == kSkin, screen = r.obj & kScreen;
+        int32_t o = pair[k];
+        const int cam = cam_b[r.state];
+        if (o >= 0 && !screen && cam >= 0) {
+            // rather another thing: it would have gone most of the way to the camera, and the camera did not go with it
+            const Mat &x = world(fa, uint32_t(o), kind_a, geo_a, skin_a), &y = world(fb, k, kind_b, geo_b, skin_b);
+            const auto& eye = cams[size_t(cam)].b.at.m[3];
+            const double way = std::hypot(std::hypot(x.m[3][0] - y.m[3][0], x.m[3][1] - y.m[3][1]), x.m[3][2] - y.m[3][2]);
+            const double far = std::hypot(std::hypot(eye[0] - y.m[3][0], eye[1] - y.m[3][1]), eye[2] - y.m[3][2]);
+            if (way > 0.7 * far && way > 3 * move + 1) o = -1;
+        }
+        if (o >= 0) {
+            taken[size_t(o)] = true;
+            matched++;
+            const Row& q = fa.rows[size_t(o)];
+            // (triangles left out of a strip: its vertices are not in the same order)
+            const bool same = fa.ids[size_t(o)].nvert == fb.ids[k].nvert && kind_a[size_t(o)] == kind_b[k] && (skin || screen || kind_b[k] == kStrip);
+            if (same) mid.old[k] = int32_t(q.first) - int32_t(r.first);
+            f.rows[k].consts = part(skin, cam, screen ? -1 : int32_t(q.consts), int32_t(r.consts), screen);
+        } else {
+            lone_b++;
+            if (!screen && cam >= 0) mid.old[k] = kLoneB;
+            f.rows[k].consts = part(skin, cam, -1, int32_t(r.consts), screen);
+        }
+    }
+    // what only the older picture has goes to the end; among the late ones when it was one
+    std::vector<int> state_of(fa.states.size(), -1);
+    for (const bool late : {false, true})
+        for (const Run& run : late ? fa.late : fa.runs)
+            for (uint32_t k = run.first; k < run.first + run.n; ++k) {
+                const Row& r = fa.rows[k];
+                const int cam = cam_a[r.state] < 0 ? -1 : as[size_t(cam_a[r.state])];
+                if (taken[k] || cam < 0 || r.obj & kScreen) continue;
+                lone_a++;
+                int& s = state_of[r.state];
+                if (s < 0) {
+                    s = int(f.states.size());
+                    f.states.push_back(fa.states[r.state]);
+                    f.states.back().cam = cams[size_t(cam)].now;
+                }
+                const uint32_t n = uint32_t(f.rows.size());
+                f.rows.push_back({uint32_t(s), part(run.kind == kSkin, cam, int32_t(r.consts), -1, false), r.first, r.obj});
+                f.cmds.push_back(fa.cmds[k]);
+                (run.kind == kSkin ? f.cmds.back().c : f.cmds.back().b) = n;
+                mid.old.push_back(kLoneA);
+                std::vector<Run>& to = late && !f.places.empty() ? f.late : f.runs;
+                if (!to.empty() && to.back().state == uint32_t(s) && to.back().kind == run.kind && to.back().first + to.back().n == n) to.back().n++;
+                else to.push_back({uint32_t(s), n, 1, run.kind});
+            }
+    if (matched * 2 < std::min(fa.rows.size(), fb.rows.size())) cut = "other things";
+
+    // the scenery's way over the screen, from the first vertex of its batches
+    std::vector<float> ways;
+    const size_t step = std::max<size_t>(1, fb.rows.size() / 1000);
+    for (uint32_t k = 0; k < fb.rows.size(); k += uint32_t(step)) {
+        const int32_t o = pair[k];
+        if (o < 0 || cam_b[fb.rows[k].state] != main || main < 0 || fb.rows[k].obj & kScreen || (kind_b[k] == kSkin && fb.skins[fb.rows[k].consts].cfg[0] != 4)) continue;
+        auto on_screen = [&](const FbFrame& f, uint32_t row, const std::vector<uint8_t>& kind, const Camera& c, float* x, float* y) {
+            const auto& m = kind[row] == kSkin ? f.skins[f.rows[row].consts].m : f.geos[f.rows[row].consts].m;
+            const float* p = f.ids[row].p;
+            float v[4];
+            for (int i = 0; i < 4; ++i) v[i] = m[0][i] * p[0] + m[1][i] * p[1] + m[2][i] * p[2] + m[3][i];
+            if (!(v[3] > 1e-6f)) return false;
+            *x = v[0] / v[3] * c.scale[0], *y = v[1] / v[3] * c.scale[1];
+            return std::fabs(*x) < 512 && std::fabs(*y) < 448;
+        };
+        float x0, y0, x1, y1;
+        const Cam& c = cams[size_t(main)];
+        const bool was = on_screen(fa, uint32_t(o), kind_a, *c.older, &x0, &y0), is = on_screen(fb, k, kind_b, *c.newer, &x1, &y1);
+        if (was || is) ways.push_back(was && is ? std::hypot(x1 - x0, y1 - y0) : 512.0f);
+    }
+    if (!ways.empty()) {
+        std::nth_element(ways.begin(), ways.begin() + ptrdiff_t(ways.size() / 2), ways.end());
+        shift = ways[ways.size() / 2];
+    }
+}
+
+xsgfx::Seen Between::From(bool older) const {
+    xsgfx::Seen s;
+    if (main < 0) return s;
+    const Cam& c = cams[size_t(main)];
+    s.on = true;
+    const xsgmid::Mat m = xsgmid::Mul(older ? c.unseen_a : c.unseen_b, c.vp);
+    std::memcpy(s.m, m.m, sizeof s.m);
+    for (int k = 0; k < 3; ++k) s.scale[k] = c.now->scale[k], s.offset[k] = c.now->offset[k];
+    s.offset[0] -= b->rg.ofx;
+    s.offset[1] -= b->rg.ofy;
+    return s;
+}
+
+/* Everything where it is at t. */
+void Between::Set(double t, const Eye* eye) {
+    using xsgmid::Mix;
+    mid.t = float(t);
+    f.when = a->f.when + (b->f.when - a->f.when) * t;
+    for (Cam& c : cams) {
+        xsgmid::View v = xsgmid::Between(c.a, c.b, c.way, t);
+        xsgmid::Mat inv;
+        // (whatever lies between that camera and the one of the draws stays as it is in the newer picture)
+        if (eye && &c == &cams[size_t(main)] && xsgmid::Invert(xsgmid::From(eye->newer), &inv)) {
+            v = c.b;
+            v.at = xsgmid::Mul(xsgmid::Mul(c.b.at, inv), xsgmid::From(eye->now));
+            v.fx *= eye->zoom;
+            v.fy *= eye->zoom;
+        }
+        c.vp = xsgmid::Join(v);
+        xsgmid::To(c.vp, c.now->vp);
+        if (xsgmid::Invert(c.vp, &inv)) xsgmid::To(inv, c.now->inv);
+    }
+    auto place = [&](const Part& p, const float (&x)[4][4], const float (&y)[4][4], float (&to)[4][4]) {
+        if (p.cam >= 0) { xsgmid::To(xsgmid::Mul(p.way.At(t), cams[size_t(p.cam)].vp), to); return; }
+        for (int k = 0; k < 4; ++k)
+            for (int i = 0; i < 4; ++i) to[k][i] = Mix(x[k][i], y[k][i], t);
+    };
+    auto mix = [&](const float* x, const float* y, float* to, int n) { for (int k = 0; k < n; ++k) to[k] = Mix(x[k], y[k], t); };
+    for (const Part& p : parts) {
+        if (p.screen) {
+            Geo& g = f.geos[p.at];
+            if (p.cam < 0) continue;
+            const Cam& c = cams[size_t(p.cam)];
+            xsgmid::To(xsgmid::Mul(c.unseen_b, c.vp), g.m);
+            xsgmid::To(xsgmid::Mul(c.unseen_a, c.vp), g.mprev);
+        } else if (p.sa || p.sb) {
+            const xsgskin::Const &x = p.sa ? *p.sa : *p.sb, &y = p.sb ? *p.sb : *p.sa;
+            xsgskin::Const& c = f.skins[p.at];
+            place(p, x.m, y.m, c.m);
+            if (&x == &y) continue;
+            mix(x.lmat[0], y.lmat[0], c.lmat[0], 12);
+            mix(x.lcol[0], y.lcol[0], c.lcol[0], 16);
+            mix(x.diffuse, y.diffuse, c.diffuse, 4);
+            mix(x.env, y.env, c.env, 4);
+            mix(x.eye, y.eye, c.eye, 4);
+            mix(x.c970, y.c970, c.c970, 4);
+            for (int k = 0; k < 2; ++k) c.uvo[k] = xsgmid::MixWrap(x.uvo[k], y.uvo[k], t);
+            c.mirror[2] = Mix(x.mirror[2], y.mirror[2], t);
+            mix(x.e1004[0], y.e1004[0], c.e1004[0], 12);
+            mix(x.c1009, y.c1009, c.c1009, 4);
+            mix(x.fog, y.fog, c.fog, 4);
+        } else {
+            const Geo &x = p.ga ? *p.ga : *p.gb, &y = p.gb ? *p.gb : *p.ga;
+            Geo& g = f.geos[p.at];
+            place(p, x.m, y.m, g.m);
+            if (&x == &y) continue;
+            mix(x.cscale, y.cscale, g.cscale, 4);
+            mix(x.fog, y.fog, g.fog, 4);
+            for (int k = 0; k < 2; ++k) g.uv[k] = xsgmid::MixWrap(x.uv[k], y.uv[k], t);
+        }
+    }
+}
+
+/* [debug] gpu_prof: what they take on the GPU. */
+struct { std::deque<std::array<Vulkan::QueryPoolHandle, 2>> ts; double ms = 0; uint32_t n = 0; } g_mid_prof;
+
+Vulkan::ImageHandle Between::Draw(double t, const Eye* eye) {
+    Set(t, eye);
+    const xsgfx::Kept& effects = xsgfx::At(*fx, float(t), From(true), From(false));
+    std::lock_guard<std::mutex> lock(g_draw_lock);
+    if (b->img->get_width() != b->rg.W() * uint32_t(g_scale) || !xsgskin::Live(a->f.mark)) return {};
+    auto cmd = g_dev->request_command_buffer();
+    std::array<Vulkan::QueryPoolHandle, 2> ts;
+    if (xsgprof::g_on) ts[0] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    g_one_pool.Begin(*cmd);
+    mid.palettes = xsgskin::Palettes(*cmd, palettes, float(t));
+    Source src;
+    src.planes = b->planes.get();
+    src.older = a->planes.get();
+    src.fx = &effects;
+    src.replay = true;
+    const Composite done = Compose(*cmd, f, b->rg, src, nullptr);
+    Outline(*cmd, g_pointed, b->rg, *done.scene.id, *done.out);
+    g_one_pool.on = false;
+    cmd->image_barrier(*done.out, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                       VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    if (xsgprof::g_on) {
+        ts[1] = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+        auto& p = g_mid_prof;
+        p.ts.push_back(ts);
+        while (!p.ts.empty() && p.ts.front()[1]->is_signalled()) {
+            p.ms += double(p.ts.front()[1]->get_timestamp_ticks() - p.ts.front()[0]->get_timestamp_ticks()) *
+                    double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+            p.n++;
+            p.ts.pop_front();
+        }
+    }
+    g_dev->submit(cmd);
+    return done.out;
+}
+
+std::shared_ptr<Between> MakeBetween(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump) {
+    return std::make_shared<Between>(std::move(older), std::move(newer), before, jump);
+}
+const char* Cut(const Between& b) { return b.cut.empty() ? nullptr : b.cut.c_str(); }
+double Shift(const Between& b) { return b.shift; }
+Vulkan::ImageHandle DrawBetween(Between& b, double t, const Eye* eye) { return b.Draw(t, eye); }
+uint32_t Made(const Picture& p) { return p.made; }
+bool EyeOf(const Picture& p, float at[4][4]) {
+    std::vector<const Camera*> cams;
+    std::vector<int> of;
+    CamerasOf(p.f, cams, of);
+    std::vector<uint32_t> rows(cams.size());
+    for (const Row& r : p.f.rows) if (of[r.state] >= 0) rows[size_t(of[r.state])]++;
+    if (rows.empty()) return false;
+    xsgmid::View v;
+    if (!xsgmid::Split(cams[size_t(std::max_element(rows.begin(), rows.end()) - rows.begin())]->vp, &v)) return false;
+    xsgmid::To(v.at, at);
+    return true;
+}
+std::shared_ptr<const Picture> LastPicture() { return g_last_picture && g_last_picture->whole ? g_last_picture : nullptr; }
+
+namespace {
+
+/* [debug] mid_test = DIR: every other game picture left out, and made again from its neighbours; how far that is from the real one, beside
+   the older neighbour shown again.  mid_shots = v,..: those as pictures (the real one, ours, the older) in DIR. */
+void Leave1(const std::shared_ptr<Picture> (&p)[3]) {
+    static const std::string dir = xsgcfg::Get("debug.mid_test");
+    static const std::set<uint32_t> shots = [] {
+        std::set<uint32_t> s;
+        for (const char* q = xsgcfg::CStr("debug.mid_shots"); q && *q;) {
+            char* end;
+            s.insert(uint32_t(std::strtoul(q, &end, 0)));
+            if (end == q) break;
+            q = *end ? end + 1 : end;
+        }
+        return s;
+    }();
+    static double before = -1, half = -1;   // (twice as far apart as the pictures shown one after the other)
+    {
+        const Between next(p[1], p[2], half, -1);
+        half = next.cut.empty() ? next.shift : -1;
+        if (!next.cut.empty()) Log("pair %u..%u: %s; turn %.2f move %.2f lens %.3f shift %.1f", p[1]->vsync, p[2]->vsync, next.cut.c_str(), next.turn, next.move, next.lens, next.shift);
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    Between w(p[0], p[2], before, -1);
+    before = w.cut.empty() ? w.shift : -1;
+    const auto t1 = std::chrono::steady_clock::now();
+    char head[256];
+    std::snprintf(head, sizeof head, "%u (%u..%u) turn %.2f move %.2f lens %.3f shift %.1f, %u batches: %u matched, %u only older, %u only newer", p[1]->vsync,
+                  p[0]->vsync, p[2]->vsync, w.turn, w.move, w.lens, w.shift, unsigned(p[2]->f.rows.size()), w.matched, w.lone_a, w.lone_b);
+    if (!p[1]->img) return;
+    std::vector<uint32_t> ours;
+    const auto real = Readback<uint32_t>(*p[1]->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
+    const auto older = p[0]->img && p[0]->img->get_width() == p[1]->img->get_width() ? Readback<uint32_t>(*p[0]->img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL) : real;
+    double ms = 0;
+    if (w.cut.empty() && w.b->img->get_width() == p[1]->img->get_width()) {
+        const auto t2 = std::chrono::steady_clock::now();
+        auto img = w.Draw(double(p[1]->vsync - p[0]->vsync) / (p[2]->vsync - p[0]->vsync), nullptr);
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count();
+        if (img) ours = Readback<uint32_t>(*img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL);
+    }
+    auto off = [&](const std::vector<uint32_t>& x, double* mean, double* bad) {
+        uint64_t sum = 0, n = 0;
+        for (size_t i = 0; i < real.size(); ++i) {
+            int most = 0;
+            for (int c = 0; c < 24; c += 8) {
+                const int d = std::abs(int(x[i] >> c & 255) - int(real[i] >> c & 255));
+                sum += uint64_t(d);
+                most = std::max(most, d);
+            }
+            n += most > 24;
+        }
+        *mean = double(sum) / (3.0 * double(real.size()));
+        *bad = 100.0 * double(n) / double(real.size());
+    };
+    double m0, b0, m1 = -1, b1 = -1;
+    off(older, &m0, &b0);
+    if (!ours.empty()) off(ours, &m1, &b1);
+    Log("mid %s; %s; error %.3f (%.2f %% over 24), repeating %.3f (%.2f %%); made in %.2f + %.2f ms%s%s", head, w.fx ? xsgfx::Describe(*w.fx).c_str() : "-", m1, b1, m0, b0,
+        std::chrono::duration<double, std::milli>(t1 - t0).count(), ms, w.cut.empty() ? "" : "; CUT: ", w.cut.c_str());
+    if (shots.count(p[1]->vsync)) {
+        const std::string path = dir + "/mid_" + std::to_string(p[1]->vsync);
+        const uint32_t iw = p[1]->img->get_width(), ih = p[1]->img->get_height();
+        WritePng(path + "_real.png", iw, ih, real);
+        if (!ours.empty()) WritePng(path + "_ours.png", iw, ih, ours);
+        WritePng(path + "_older.png", iw, ih, older);
+    }
+}
+
+/* After Live: the picture on display, when it is a new one. */
+void Shown() {
+    std::shared_ptr<Picture> p;
+    if (g_made && g_made->img.get() == g_live_img.get()) p = std::move(g_made);
+    g_made.reset();
+    if (!p) {
+        if (g_last_picture && g_last_picture->img.get() == g_live_img.get()) return;
+        p = std::make_shared<Picture>();
+        p->img = g_live_img;
+    }
+    p->vsync = g_last_vsync;
+    g_last_picture = p;
+    static const bool test = !xsgcfg::Get("debug.mid_test").empty();
+    static std::shared_ptr<Picture> last[3];
+    if (!test) return;
+    last[0] = std::move(last[1]);
+    last[1] = std::move(last[2]);
+    last[2] = std::move(p);
+    if (last[0]) Leave1(last);
 }
 
 void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
@@ -2239,18 +3054,25 @@ void Shot(uint32_t vsync, ParallelGS::GSInterface& gs) {
    driver) that is 50 to 250 ms for each, and the first scene stood still for half a second.  So a thread builds them
    while the logo and the title are shown.  Which ones there are DrawRuns itself says: it is given a frame with a run of
    every kind, and hands over its pipelines instead of drawing. */
-void BuildPipelines() {
-    static std::vector<Vulkan::DeferredPipelineCompile> todo;
-    todo.clear();
+void BuildPipelines(bool in_between, std::function<void()> then = {}) {
+    auto made = std::make_shared<std::vector<Vulkan::DeferredPipelineCompile>>();
+    auto& todo = *made;
     auto cmd = g_dev->request_command_buffer();
     std::vector<Vulkan::Program*> compute = xsgfx::Programs();
-    compute.insert(compute.end(), {g_comp, g_comp_late, g_late_z, g_shadow, g_outline});
+    if (in_between) compute = {g_mid_comp, g_mid_comp_late, g_mid_class, xsgskin::MidProgram()};
+    else compute.insert(compute.end(), {g_comp, g_comp_late, g_late_z, g_shadow, g_outline});
     for (Vulkan::Program* p : compute) {
         cmd->set_program(p);
         todo.emplace_back();
         cmd->extract_pipeline_state(todo.back());
     }
     FbFrame f;
+    Mid mid;
+    if (in_between) {
+        mid.old.push_back(kNoOld);
+        mid.palettes = xsgskin::Palettes(*cmd, {}, 0);
+        f.mid = &mid;
+    }
     f.mark = xsgskin::Now();
     // (ALPHA, ZMSK: what blending there is in the game; dynamic state makes one pipeline of them all)
     const struct { uint64_t alpha; bool blend, zmsk; } kinds[] = {
@@ -2264,6 +3086,8 @@ void BuildPipelines() {
         s.zbuf = uint64_t(k.zmsk) << 32;
         f.states.push_back(std::move(s));
     }
+    f.states.push_back(f.states[0]);
+    f.states.back().sky = xsgsky::Sample();
     f.rows.push_back({});
     f.cmds.push_back({});
     for (uint32_t s = 0; s < f.states.size(); ++s)
@@ -2288,7 +3112,8 @@ void BuildPipelines() {
     g_dev->submit_discard(cmd);
     std::set<std::pair<const void*, uint64_t>> seen;   // (a program's pipelines go by their hash)
     todo.erase(std::remove_if(todo.begin(), todo.end(), [&](const auto& p) { return !seen.insert({p.program, p.hash}).second; }), todo.end());
-    std::thread([dev = g_dev] {
+    std::thread([dev = g_dev, made, then = std::move(then)] {
+        const auto& todo = *made;
         Util::register_thread_index(0);   // (it records nothing: only so that Granite does not complain)
         const auto t0 = std::chrono::steady_clock::now();
         for (const auto& p : todo) {
@@ -2297,7 +3122,49 @@ void BuildPipelines() {
             else Vulkan::CommandBuffer::build_graphics_pipeline(dev, p, how);
         }
         Log("%zu pipelines ready after %.0f ms", todo.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        if (then) then();
     }).detach();
+}
+
+/* The programs of in-between pictures, when they are first wanted. */
+std::atomic<bool> g_mid_ready{false};
+void MidInit() {
+    if (g_mid_strip) return;
+    Vulkan::ResourceLayout vl, fl, cl;
+    vl.input_mask = 15;
+    vl.sets[0].storage_buffer_mask = 1 | 4 | 8 | 32 | 256 | 512;
+    vl.push_constant_size = 28;
+    fl.output_mask = 7;
+    fl.sets[0].storage_buffer_mask = 4 | 16 | 32;
+    fl.sets[0].sampled_image_mask = 2;
+    fl.push_constant_size = 28;
+    for (int i = 0; i < 10; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = cl.sets[0].meta[i].array_size = 1;
+    auto* vs = g_dev->request_shader(kMidVert, sizeof kMidVert, &vl);
+    g_mid_strip = g_dev->request_program(vs, g_dev->request_shader(kMidFrag, sizeof kMidFrag, &fl));
+    fl.sets[0].storage_image_mask = 64 | 128;
+    g_mid_strip_late = g_dev->request_program(vs, g_dev->request_shader(kMidLate, sizeof kMidLate, &fl));
+    cl.push_constant_size = 24;
+    cl.sets[0].sampled_image_mask = 2;
+    cl.sets[0].storage_buffer_mask = 16;
+    g_mid_class = g_dev->request_program(g_dev->request_shader(kMidClass, sizeof kMidClass, &cl));
+    cl.sets[0].sampled_image_mask = 3;
+    cl.sets[0].storage_buffer_mask = 16 | 128;
+    cl.sets[0].storage_image_mask = 32 | 64;
+    g_mid_comp = g_dev->request_program(g_dev->request_shader(kMidComp, sizeof kMidComp, &cl));
+    cl.sets[0].storage_image_mask |= 256;
+    g_mid_comp_late = g_dev->request_program(g_dev->request_shader(kMidCompLate, sizeof kMidCompLate, &cl));
+    xsgskin::MidInit();
+    xsgsky::MidInit();
+    BuildPipelines(true, [] { g_mid_ready = true; });
+}
+/* Whether pictures are kept from now on. */
+bool g_keep_asked;
+void KeepWanted() {
+    static const bool test = !xsgcfg::Get("debug.mid_test").empty();
+    const bool want = g_on && (g_keep_asked || test) && !xsgskin::MvWanted();
+    if (want) MidInit();
+    g_keep = want && g_mid_ready;
+    if (!g_keep) g_last_picture.reset();
 }
 
 bool g_ready;   // pipelines, the skin and fx state and the ownership GS exist
@@ -2340,6 +3207,8 @@ int WideW() { return g_on ? 512 + 2 * int(g_shape_mx) : 512; }
    ownership GS start from the main GS's memory, its register mirror refills from
    the game's next packets (the composite can be off for a frame). */
 void Apply(ParallelGS::GSInterface& gs) {
+    std::unique_lock<std::mutex> drawing(g_draw_lock, std::defer_lock);
+    if (g_keep) drawing.lock();
     if (const int s = ScaleWanted(); s != g_scale) {   // the composites on hand are of the old one
         g_scale = s;
         g_live_img.reset();
@@ -2439,17 +3308,20 @@ bool InitResources() {
         g_outline = dev->request_program(dev->request_shader(kOutline, sizeof kOutline, &ol));
     }
     if (!xsgskin::Init(dev)) return false;
+    xsgsky::Init(dev);
     xsgprof::Mem("the native renderer's own buffers");
     xsgfx::Init(dev);
     Log("on: set-0 strip batches, scale %dx, live %s, %zu shot vsyncs -> %s", g_scale, g_live ? "on" : "off",
         g_shots.size(), g_dir.c_str());
     g_ready = g_prog != nullptr && g_comp != nullptr;
-    if (g_ready) BuildPipelines();
+    if (g_ready) BuildPipelines(false);
     return g_ready;
 }
 }  // namespace
 
 bool On() { return g_on; }
+bool Keeping() { return g_keep; }
+void KeepPictures(bool on) { g_keep_asked = on; }
 
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs) {
     PathParse& p = g_path[path & 3];
@@ -2569,7 +3441,7 @@ void Snap(State& s, const uint32_t* tagw) {
         struct Ver { uint32_t gen; uint64_t hash; };
         static std::unordered_map<K3, Ver, H3> ver;
         if (ver.size() > 4096) ver.clear();
-        const uint64_t t0 = s.tex0 & ((1ull << 61) - 1);
+        const uint64_t t0 = RegionTex0(s.tex0, s.clamp) & ((1ull << 61) - 1);
         uint32_t p0, np, gen = 0;
         PageRange(Bits(t0, 0, 14), std::max(1u, Bits(t0, 14, 6)), Bits(t0, 20, 6), 1u << std::min(10u, Bits(t0, 30, 4)), &p0, &np);
         const uint32_t cpage = Bits(t0, 37, 14) / 32;
@@ -2591,14 +3463,14 @@ void Snap(State& s, const uint32_t* tagw) {
         if (it == g_texcache.end()) {
             auto t = std::make_shared<Tex>();
             xsgprof::Scope ps(xsgprof::TexDecode);
-            TakeTexture(*t, s.tex0, s.texa);
+            TakeTexture(*t, t0, s.texa);
             it = g_texcache.emplace(key, t).first;
             g_texbytes += uint64_t(t->w) * t->h * 4;
             g_ntex++;
         }
         s.tex = it->second;
         s.tex->used = uint32_t(g_vsyncs);
-        s.vram_tex = xsgfx::GsRenderedTexture(s.tex0);
+        s.vram_tex = xsgfx::GsRenderedTexture(t0);
         if (s.vram_tex && indexed) {
             // One snapshot per CLUT content: the live pass decodes each (TEX0, snapshot) once a
             // frame, and a scene that switches palettes back and forth (A, B, A, ...) between
@@ -2614,6 +3486,8 @@ void Snap(State& s, const uint32_t* tagw) {
             }
             s.clut = c;
         }
+        if (g_sky && !s.vram_tex)
+            s.sky = xsgsky::Take(g_sky, t0, s.clamp, key.c, [&](uint32_t* w, uint32_t* h) { return DecodeMirrorTexture(t0, s.texa, w, h); });
     }
 }
 /* A content hash per 8 KB page of the mirror: of its blocks' numbers. */
@@ -2636,6 +3510,7 @@ FbFrame& FrameOf(uint64_t frame) {
     if (f.vsync == g_vsyncs) return f;
     f.states.clear();
     f.rows.clear();
+    f.ids.clear();
     f.cmds.clear();
     f.runs.clear();
     f.geos.clear();
@@ -2707,6 +3582,7 @@ void Add(FbFrame& f, Kind kind, uint32_t state, uint32_t consts, uint32_t n, uin
     const bool late = on && Late(f, state, obj);
     std::vector<Run>& runs = late ? f.late : f.runs;
     f.rows.push_back({state, consts, vertex, uint32_t(g_obj) | obj});
+    if (g_keep) f.ids.push_back(g_id);
     f.cmds.push_back(kind == kSkin ? Cmd{n, 1, first, vertex, k} : Cmd{n, 1, vertex, k, 0});
     if (runs.size() > (late ? f.places.back().run : 0) && runs.back().state == state && runs.back().kind == kind) runs.back().n++;
     else runs.push_back({state, k, 1, kind});
@@ -2922,6 +3798,12 @@ void ScrEnd() {
     uint32_t first;
     std::memcpy(xsgskin::Put(n, sizeof(GpuNativeVertex), &first), st.tri.data(), n * sizeof(GpuNativeVertex));
     const uint32_t state = Place(f, std::move(st.s));
+    if (g_keep) {   // no draw key: how many of the same state and texture came before it
+        const State& s = f.states[state];
+        const uint64_t k = (s.prim ^ s.tex0 * 0x9e3779b97f4a7c15ull ^ s.test * 0xff51afd7ed558ccdull) * 0xc4ceb9fe1a85ec53ull;
+        g_id = {uint32_t(k >> 32), 0, n, {}};
+        for (size_t i = 0; i < f.ids.size(); ++i) g_id.occ += f.ids[i].key == g_id.key && f.rows[i].obj & kScreen;
+    }
     Add(f, kList, state, uint32_t(f.geos.size() - 1), n, 0, first, kScreen);
 }
 }  // namespace
@@ -2935,6 +3817,12 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
     }
     if (kind == GPU_NATIVE_OBJECT) {   // the object (actor + 1) of the batches that follow
         g_obj = int(nvert);
+        if (g_sky) g_sky = 0, g_same = false;
+        return;
+    }
+    if (kind == GPU_NATIVE_SKY) {
+        g_sky = nvert;
+        g_same = false;
         return;
     }
     if (kind == GPU_NATIVE_CAMERA) {
@@ -2985,6 +3873,11 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
         if (kind == GPU_NATIVE_CONST_SKIN || kind == GPU_NATIVE_SET2_PALETTE) xsgskin::Message(kind, nvert, payload, len, nullptr);
         return;
     }
+    if (g_keep && len >= sizeof(GpuNativeHead)) {
+        const GpuNativeHead& h = *reinterpret_cast<const GpuNativeHead*>(payload);
+        g_id = {h.key, h.occ, nvert, {}};
+        if (kind != GPU_NATIVE_SET2 && len >= sizeof h + 12) std::memcpy(g_id.p, payload + sizeof h, 12);   // (P comes first in either vertex)
+    }
     if (kind != GPU_NATIVE_SET0_STRIP) {
         xsgskin::Draw d;
         {
@@ -3025,6 +3918,7 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
     if (!Near()) return;
     uint32_t state;
     FbFrame& f = StateFor(g_strip.b.tag, &state);
+    f.when = h.frame;
     // The GS draws no strip triangle whose last vertex has ADC set: the program sets it for
     // a vertex outside the clip guard band and the two after it (it has no clipper), so a
     // triangle crossing the camera never reaches the GS. Drawn here it can cover the whole
@@ -3053,6 +3947,8 @@ void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len) 
 void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
     g_last_vsync = frame;
     g_obj = 0;   // batches of the next frame carry no object id until a model marks one
+    g_sky = 0;
+    xsgsky::Vsync();
     {
         xsgprof::Scope ps(xsgprof::FxVsync);
         xsgfx::Vsync(frame, gs);   // first: it closes the post phase of the frame just drawn
@@ -3067,7 +3963,17 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         if (auto c = g_fb_copy.find(f); c != g_fb_copy.end() && g_vsyncs - c->second.vsync <= 4) g_shown[c->second.src] = g_vsyncs;
         if (g_shown.size() > 16) g_shown.clear();
     }
-    if (g_live && show) Live(gs);
+    std::unique_lock<std::mutex> drawing(g_draw_lock, std::defer_lock);
+    if (g_keep) drawing.lock();
+    // Under a native menu nothing is put together but the last picture of the scene, and what the game makes of that: what is there
+    // when the menu closes.
+    const bool changed = xsgfx::Covered(!show, DisplayFbp(gs));
+    if (g_live && (show || changed || SceneEnds(gs))) Live(gs);
+    if (g_keep) {
+        drawing.unlock();
+        Shown();
+        drawing.lock();
+    }
     if (g_shots.count(frame)) Shot(frame, gs);
     if (frame % 600 == 0 && xsgprof::g_on)
         Log("vsync %u: screen tags %llu: %llu not triangles, %llu blended, %llu no Z test, %llu no vertices, %llu not shown, %llu taken",
@@ -3087,6 +3993,10 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         }
         g_rec_n = 0;
         Log("%s ms", b);
+        if (g_mid_prof.n) {   // (g_draw_lock is held here)
+            Log("[prof] pictures in between (%u): %.2f ms on the GPU each", g_mid_prof.n, g_mid_prof.ms / g_mid_prof.n);
+            g_mid_prof.ms = 0, g_mid_prof.n = 0;
+        }
         if (g_post_n) {
             o = std::snprintf(b, sizeof b, "[prof] post on the GPU per frame (%llu):", (unsigned long long)g_post_n);
             for (int i = 0; i < PostParts; ++i) {
@@ -3098,6 +4008,7 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs, bool show) {
         }
     }
     TrimTextures(uint32_t(g_vsyncs));
+    KeepWanted();
     if (g_fb.size() > 8) g_fb.clear();
     g_vsyncs++;
     g_same = false;
@@ -3121,6 +4032,17 @@ std::vector<uint32_t> DecodeMirrorTexture(uint64_t tex0, uint64_t texa, uint32_t
     if ((1u << std::min(10u, Bits(tex0, 26, 4))) > tbw * 64) np = 512;   // wider than its buffer: rows run on into later pages
     Settle(p0, np);
     return DecodeTexture(g_mem.data(), tex0, texa, w, h, g_cbuf.slot);
+}
+uint64_t RegionTex0(uint64_t tex0, uint64_t clamp) {
+    for (int k = 0; k < 2; ++k) {   // U, V: their mode, MIN or MSK, MAX or FIX, and TW or TH
+        const uint32_t mode = Bits(clamp, 2 * k, 2), lo = Bits(clamp, 4 + 20 * k, 10), hi = Bits(clamp, 14 + 20 * k, 10);
+        const int at = 26 + 4 * k;
+        if (mode < 2) continue;
+        uint32_t size = Bits(tex0, at, 4);
+        while ((mode == 2 ? hi : lo | hi) >> size) ++size;
+        tex0 = (tex0 & ~(15ull << at)) | uint64_t(size) << at;
+    }
+    return tex0;
 }
 uint64_t ClutHash() { return g_cbuf.hash; }
 void ClutColours(uint64_t tex0, uint64_t texa, uint32_t out[256]) { ClutColours(tex0, texa, g_cbuf.slot, out); }
@@ -3180,6 +4102,8 @@ Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device)
 }
 
 void FrameAdvance() {
+    std::unique_lock<std::mutex> drawing(g_draw_lock, std::defer_lock);
+    if (g_keep) drawing.lock();
     if (++g_frame_epoch % 120 == 0) TrimPool();
 }
 

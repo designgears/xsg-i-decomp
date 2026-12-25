@@ -25,6 +25,8 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "buffer.hpp"
@@ -67,8 +69,9 @@ struct Surface { uint32_t fbp, fbw, psm, zbp, zpsm, w, h; };
 /* The GS frame the composite starts from, for its shaders: w*h colours (RGBA8, the GS's alpha), w*h Z and
    w*h ownership (1: native owns the pixel), one after the other, taken out of the GSes' memory on the GPU by
    the commands recorded here.  Of a frame with a post phase the one just before it; of one with deferred
-   effects (Overlay) the one without them.  False when ownership is off (XSG_GPU_NATIVE_OWNER=0). */
-bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterface& gs, Vulkan::BufferHandle* out);
+   effects (Overlay) the one without them.  False when ownership is off (XSG_GPU_NATIVE_OWNER=0).  The buffer is good until
+   the next call, or for good (keep). */
+bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterface& gs, Vulkan::BufferHandle* out, bool keep = false);
 /* The same brought to the CPU (diagnostics: it waits for the GPU). */
 std::vector<uint32_t> ReadPlanes(const Surface& sf, ParallelGS::GSInterface& gs, bool* own);
 /* A texture a GS drew into, decoded out of its memory on the GPU (RGBA8, the GS's alpha): the upload mirror does
@@ -109,6 +112,38 @@ bool GsRenderedTexture(uint64_t tex0);
 /* The PMODE circuit blend over `color`, when the read circuits ask for one. */
 bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s, uint32_t w, uint32_t h,
            const Vulkan::Image& color, const Vulkan::Image& z);
+
+/* What a buffer holds, as a picture of ours (NATIVE_RENDERER.md §13).  Made: the composite of the native batches last drawn into it.
+   Still: what the game has made of such pictures since, with copies of buffers and sprites over them, and no scene of its own: a
+   pause, a fade-out, a battle's opening.  At scale s and with side bands of mx where it is full-width; w, h, margin as
+   native.h LiveImage's.  Null: there is nothing of ours in it, or batches that have not been put together. */
+void Made(uint32_t fbp, const ParallelGS::GSInterface& gs, const Vulkan::ImageHandle& img, int s, uint32_t w, uint32_t h, uint32_t mx);
+Vulkan::ImageHandle Still(const ParallelGS::GSInterface& gs, uint32_t fbp, int s, uint32_t mx, uint32_t* w, uint32_t* h, uint32_t* margin);
+/* Once a vsync: whether (on) a native menu lies over the picture, and nobody sees it.  True: the game has changed the one on display
+   nevertheless, and it has to be put together for when the menu closes. */
+bool Covered(bool on, uint32_t fbp);
+
+/* In-between pictures (native.cpp Between).  All of the above that a game picture took, kept: its replayed effects, whose textures
+   that replay has made, and its circuit blend. */
+struct Kept;
+std::shared_ptr<const Kept> Keep(uint32_t fbp, const ParallelGS::GSInterface& gs);
+bool Overlay(const Kept& k);
+void Replay(Vulkan::CommandBuffer& cmd, const Kept& k, int s, uint32_t w, uint32_t h, const Vulkan::Image& color,
+            const Vulkan::Image& z, uint32_t mx, const Late* late = nullptr);
+bool Pmode(Vulkan::CommandBuffer& cmd, const Kept& k, int s, uint32_t w, uint32_t h, const Vulkan::Image& color, const Vulkan::Image& z);
+/* From the pixels and Z of one picture to where another camera has the same point: clip = (pixel - offset) / scale, times m. */
+struct Seen {
+    bool on = false;
+    double m[4][4];
+    double scale[3], offset[3];
+};
+/* Two of them: which effect of the older one is which of the newer.  across: from the older one's picture into the newer's. */
+struct Pair;
+std::shared_ptr<Pair> Match(std::shared_ptr<const Kept> a, std::shared_ptr<const Kept> b, const Seen& across);
+bool Apart(const Pair& p);   // one has something over all of the picture (post-processing, a dark screen) and the other not: nothing goes between them
+/* ... and what is there at t (0 the older, 1 the newer), from either picture's pixels into that of the camera then.  Until the next call. */
+const Kept& At(Pair& p, float t, const Seen& from_a, const Seen& from_b);
+std::string Describe(const Pair& p);   // for the log
 /* Validation: the effects replayed at 1x on the GS frame without them vs the
    final paraLLEl-GS frame (RGBA8).  hist: exact, <=2, <=8, >8. */
 bool Validate1x(const Surface& sf, ParallelGS::GSInterface& gs, const std::vector<uint32_t>& final, uint64_t hist[4], std::vector<uint32_t>* img);

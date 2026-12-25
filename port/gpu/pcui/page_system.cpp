@@ -185,6 +185,8 @@ std::vector<Section> Make() {
     const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : "Audio is off."; };
     const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : "The uncensored scene is off."; };
     const auto original_ui = [] { return !xsgcfg::ModernUi(); };
+    const auto walk = [mouse] { return xsgcfg::Get("game.camera") == "free" ? "The third-person camera uses the mouse to look around." : mouse(); };
+    const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : "Only used by the third-person camera."; };
     std::vector<Section> s;
 
     // ---- Display
@@ -222,6 +224,11 @@ std::vector<Section> Make() {
                {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
             .Off([] { return xsgcfg::GetBool("display.fullscreen") ? "Only used in windowed mode." : nullptr; }),
         shape,
+        Choice("display.frame_rate", "Frame rate", "Draws additional frames between the game's own for smoother motion. The speed of the game does not change.",
+               {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
+                {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
+                {"display", "Match display", "The refresh rate of your display."},
+                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).Off(native),
         Choice("display.present", "V-Sync", "Synchronizes the image with your display to prevent tearing. The game itself always runs at 60 steps per second.",
                {{"mailbox", "Fast", "No tearing and little input lag. Best for almost every display."},
                 {"fifo", "On", "No tearing. A display below 60 Hz slows the game down."},
@@ -272,6 +279,9 @@ std::vector<Section> Make() {
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").Off(native),
         Choice("renderer.lighting", "Character lighting", "How finely the game's own lights are calculated.",
                {{"ps2", "Original", "Per vertex, like on the PS2."}, {"perpixel", "Per-pixel", "Smoother shading with the same colors."}}).Off(native),
+        Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
+               {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
+                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).Off(native),
         Slide("renderer.shadow_angle", "Shadow angle", "How far the light leans from straight above, so that shadows fall beside the characters.",
               0, 85, 5, "%d\xc2\xb0").Off(native).Adv(),
         Slide("renderer.shadow_azimuth", "Shadow direction", "Which way shadows fall.", 0, 355, 5, "%d\xc2\xb0").Off(native).Adv(),
@@ -310,10 +320,22 @@ std::vector<Section> Make() {
     s.push_back({"Gameplay", ic::kSlidersHorizontal, {
         Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
-        Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. \xee\x80\x86 switches this during dialogue."),
+        Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue."),
+        Choice("game.text_auto_speed", "Auto-advance speed", "How long a page stays, depending on how much there is to read.",
+               {{"slow", "Slow", ""}, {"normal", "Normal", ""}, {"fast", "Fast", ""}})
+            .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : "Auto-advance text is off."; }),
         GameOption(PM_OPT_RADAR, "Radar", "The minimap in the corner while you explore. Stored in your save."),
         Choice("game.unfocused", "When in background", "What the game does while another window is active.",
                {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
+        Head("Camera"),
+        Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
+               {{"fixed", "Original", "The fixed camera angles of each area."},
+                {"free", "Third person", "Follows your character. Turn it with the mouse or the right stick, zoom with the mouse wheel."}}),
+        Slide("game.camera_distance", "Camera distance", "", 10, 80, 2, "%d%%").Of(32).Off(fixed),
+        Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed),
+        Slide("game.camera_speed", "Camera sensitivity", "For the mouse and the right stick.", 20, 300, 10, "%d%%").Off(fixed),
+        Toggle("game.camera_follow", "Auto-rotate camera", "Swings behind your character while you run, unless you turn it yourself.").Off(fixed),
+        Toggle("game.camera_invert", "Invert camera Y-axis", "").Off(fixed),
         Head("Fast-forward"),
         Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you use Tab. Music and voices keep their pace, so a line can be cut short.",
                {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
@@ -338,8 +360,8 @@ std::vector<Section> Make() {
         Toggle("game.memcard", "Memory card", "A memory card in slot 1 for the classic interface.").If(original_ui),
         PathRow("game.memcard_dir", "Memory card folder", "Where that card's saves are stored.", FileAsk::kFolder).If(original_ui),
         Head("Compatibility"),
-        Choice("game.fps_limit", "Game speed", "The game counts time in frames, so this changes the speed of everything except audio.",
-               {{"60", "100% (60 FPS)", ""}, {"30", "50% (30 FPS)", ""}, {"120", "200% (120 FPS)", ""}, {"uncapped", "Unlimited", ""}}).Adv(),
+        Choice("game.fps_limit", "Game speed", "How fast the game itself runs: everything except audio. For smoother motion at normal speed use Display > Frame rate.",
+               {{"60", "Normal", ""}, {"30", "Half", ""}, {"120", "Double", ""}, {"uncapped", "As fast as possible", "Far too fast to play."}}).Adv(),
         Toggle("game.modified_disc", "Allow modified discs", "Accepts a disc image that differs from the US release, such as a fan translation. Its size must be the same.").Adv(),
     }});
 
@@ -363,8 +385,8 @@ std::vector<Section> Make() {
         Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
         Choice("mouse.field", "Movement", "How you walk with the mouse.",
                {{"hold", "Hold to move", "Walks towards the cursor while the button is held, and runs when it is far."}, {"click", "Click to move", "Walks to a spot, or up to a person to talk."},
-                {"off", "Off", ""}}).Off(mouse),
-        Toggle("mouse.hover", "Hover to select", "Pointing at an entry in battle selects it and a click confirms. Off: the first click selects.").Off(mouse),
+                {"off", "Off", ""}}).Off(walk),
+        Toggle("mouse.hover", "Hover to select in battle", "Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.").Off(mouse),
         Toggle("mouse.click_advances", "Click to advance text", "A click anywhere turns the page during dialogue.").Off(mouse),
         Slide("mouse.run_radius", "Run distance", "How far from your character the cursor has to be before they run.", 16, 400, 8, "%d").Off(mouse).Adv(),
         Slide("mouse.hide_after", "Hide cursor after", "", 0, 30, 1, "%d s", "Never"),
@@ -500,11 +522,7 @@ void Step(const Row& r, int dir) {
 #ifdef XSG_GPU_SDL
 struct Cells { int code[3]; };   // two keys and a gamepad button, -1: none
 Cells CellsOf(uint32_t mask) {
-    Cells c = {{-1, -1, xsginput::PadButtonFor(mask)}};
-    c.code[0] = xsginput::KeyFor(mask);
-    for (auto& [sc, m] : xsginput::KeyBinds(mask & xsginput::kFight))
-        if (m == mask && sc != c.code[0] && c.code[1] < 0) c.code[1] = sc;
-    return c;
+    return {{xsginput::KeyFor(mask), xsginput::KeyFor(mask, true), xsginput::PadButtonFor(mask)}};
 }
 std::string CellText(int cell, int code) { return code < 0 ? "" : cell < 2 ? xsginput::KeyLabel(code) : xsginput::PadLabel(code); }
 
@@ -524,12 +542,13 @@ void Assign(int code) {
     for (auto& [c, m] : key ? xsginput::KeyBinds(fight) : xsginput::PadBinds())
         if (c == code) was = m;
     const int old = g_bind.old;
-    const auto set = [&](int c, uint32_t m) { key ? xsginput::SetKeyBind(c, m, fight) : xsginput::SetPadBind(c, m); };
+    const bool second = g_cell == 1, was_second = key && was && xsginput::KeyFor(was) != code;
+    const auto set = [&](int c, uint32_t m, bool two) { key ? xsginput::SetKeyBind(c, m, fight, two) : xsginput::SetPadBind(c, m); };
     g_bind.kind = 0;
     Sfx(PM_SFX_OK);
     if (code == old) return;
-    if (old >= 0) set(old, was && was != mask ? was : 0);
-    set(code, mask);
+    if (old >= 0) set(old, was && was != mask ? was : 0, was_second);
+    set(code, mask, second);
     xsginput::SaveBinds();
     if (was && was != mask) {
         const std::string what = CellText(key ? 0 : 2, code), other = NameOf(was);
@@ -583,7 +602,7 @@ void BindDraw() {
     Fill({r.x, r.y, r.w, 4}, c::kGold);
     Text(kHead, r.x + 44, r.y + 58, c::kText, title.c_str(), kL, r.w - 88);
     char b[64];
-    std::snprintf(b, sizeof b, "Esc cancels. %d", int(left) + 1);
+    std::snprintf(b, sizeof b, "Esc or a click cancels. %d", int(left) + 1);
     Text(kBody, r.x + 44, r.y + 112, c::kText2, b);
     Fill({r.x + 44, r.y + 146, r.w - 88, 5}, c::kWell);
     Fill({r.x + 44, r.y + 146, (r.w - 88) * float(left / kBindTime), 5}, c::kGold);
@@ -616,7 +635,7 @@ void Control(const Row& r, const R& q, Look l, bool can) {
     }
     case Row::kChoice: {
         const int i = OptOf(r, v), n = int(r.opts.size());
-        const float room = q.w - 34, tw = ChoiceW(s, room), show = Ease(Key(r.name, 2), focus || Over({q.x, q.y, q.w + kPad, q.h}) ? 1.0f : 0.0f, 26);
+        const float room = q.w - 34, tw = ChoiceW(s, room), show = Ease(Key(r.name, 2), focus || (g_drag.empty() && Over({q.x, q.y, q.w + kPad, q.h})) ? 1.0f : 0.0f, 26);
         const float in = In(Key(r.name, 3, i + 1), 0.16f), keep = ui.a;
         if (show > 0.02f) {
             const float out = 5 * (1 - show);
@@ -679,10 +698,11 @@ int BindCells(const Row& r, const R& q, Look l) {
     const float w = (q.w - 16) / 3;
     for (int i = 0; i < 3; ++i) {
         const R b{q.x + float(i) * (w + 8), q.y + 7, w, q.h - 14};
-        if (Took(b) && l == kFocus) g_cell = i;
         if (Clicked(b)) g_cell = clicked = i;
         const bool on = l == kFocus && i == g_cell;
-        Fill(b, on ? c::kInk : l == kFocus ? Fade(c::kInk, 0.18f) : c::kWell, 7);
+        const bool lit = l != kPlain && Over(b);       // a click there asks for a key at once
+        Fill(b, on ? c::kInk : l == kFocus ? Fade(c::kInk, lit ? 0.34f : 0.18f) : c::kWell, 7);
+        if (lit && l != kFocus) Stroke(b, c::kText3, 1.5f, 7);
         const std::string t = CellText(i, cells.code[i]);
         if (t.empty()) { Text(kLabel, b.cx(), b.cy(), l == kFocus && !on ? Fade(c::kInk, 0.5f) : c::kText3, "\xe2\x80\x93", kC); continue; }
         if (i == 2) {           // the pad's own button, whatever is in use now
@@ -847,9 +867,9 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
             continue;
         }
         const R hot = q.in(0, 2);
-        const bool over = area.has(ui.nav.mouse) && Over(hot);
-        if (over && Took(hot) && (!g_in_rows || sel != i) && g_drag.empty()) sel = i, g_in_rows = true;
-        const Look look = i == sel ? (g_in_rows ? kFocus : kCurrent) : over ? kHover : kPlain;
+        const bool over = area.has(ui.nav.mouse) && Over(hot), chosen = g_in_rows && i == sel;
+        if (over && ui.nav.click) sel = i, g_in_rows = true;
+        const Look look = i == sel ? (g_in_rows ? kFocus : kCurrent) : over && g_drag.empty() && !l.dragging ? kHover : kPlain;
         const bool can = !(r.off && r.off());
         Slab(hot, look);
         const R ctl{q.r() - (r.kind == Row::kBind ? 16 : kPad) - cw, q.y, cw, q.h};
@@ -873,7 +893,11 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
             const float left = ctl.r() - ChoiceW(Shown(r, Value(r)), cw - 34) - 4;      // the two arrows beside the value
             if (r.kind == Row::kChoice && can && x >= left - 36 && x < left) Step(r, -1);
             else if (r.kind == Row::kChoice && can && x >= ctl.r()) Step(r, 1);
-            else Activate(r);
+            else {             // on what it is set to: changes it; on its name: chooses the row, to read what it does
+                const float set = r.kind == Row::kChoice ? left : r.kind == Row::kToggle ? ctl.r() - 120 : r.kind == Row::kAct ? q.x : ctl.x;
+                if (chosen || x >= set) Activate(r);
+                else Sfx(PM_SFX_MOVE);
+            }
         }
     }
     ui.a = opaque;
@@ -928,7 +952,6 @@ void Column(const R& r) {
         if (x.gap) { Line(r.x + 20, y + 9, r.r() - 20, y + 9, c::kLine); y += 19; }
         const R q{r.x + 10, y, r.w - 20, 54};
         y += 58;
-        if (Took(q) && !g_in_rows && g_col != i) g_col = i;
         if (Clicked(q)) g_col = act = i, g_in_rows = false;
         const Look l = g_col == i ? (g_in_rows ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         Slab(q, l);
@@ -949,7 +972,7 @@ void Column(const R& r) {
 void PageSystem(const R& body) {
     if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear();
     if (g_bind.kind) {
-        if (Back()) g_bind.kind = 0;   // a right click; Esc is BindKey's
+        if (Back() || ui.nav.click) g_bind.kind = 0, Eat(), Sfx(PM_SFX_BACK);     // Esc is BindKey's
         else ui.block = true;
     }
     R b = body;

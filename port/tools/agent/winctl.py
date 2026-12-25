@@ -57,6 +57,7 @@ def place(g, x, y, z, angle=None):
     """The player there, now; angle: where she looks (atan2(dx, dz))."""
     me = g.u32("GameLoopState", 4)
     g.poke(me + 0x10, struct.pack("<3f", x, y, z))
+    g.poke(me + 0x4C8, bytes(8))        # the floor of her last step (Undulate.c UnduParamInit): with the old one she never walks again
     if angle is not None:
         g.poke(me + 0x54, struct.pack("<f", angle))
         g.poke(me + 0x9E4, struct.pack("<f", angle))        # what it turns to (look_at_player.c)

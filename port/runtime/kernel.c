@@ -271,6 +271,7 @@ extern int xsg_vsync_waiters_wake(void);
 static int vsync_waiters[MAX_THREADS];
 
 void xsg_gs_vblank(unsigned frame);
+void xsg_gpu_clock(unsigned frame, long long ns, unsigned period); /* gpu_client.cpp */
 void xsg_iop_poll(void);
 int xsg_pm_hold(void); /* pcmenu/pm_system.c */
 void xsg_pm_vblank(void); /* pcmenu/pm_core.c */
@@ -285,7 +286,10 @@ void xsg_vblank(void)
     xsg_pm_vblank();
     if (frame_ns && xsg_frame < fast_until) {
         clock_gettime(CLOCK_MONOTONIC, &next_vblank); /* fast-forward; real-time pacing resumes at N */
-    } else if (frame_ns) {
+        xsg_gpu_clock(xsg_frame, 0, 0);
+    } else if (!frame_ns) {
+        xsg_gpu_clock(xsg_frame, 0, 0);
+    } else {
         struct timespec now;
         next_vblank.tv_nsec += frame_ns;
         while (next_vblank.tv_nsec >= 1000000000L) {
@@ -316,7 +320,8 @@ void xsg_vblank(void)
         }
         if (behind > 4LL * frame_ns)
             next_vblank = now; /* too far behind: resync */
-        else
+        xsg_gpu_clock(xsg_frame, next_vblank.tv_sec * 1000000000LL + next_vblank.tv_nsec, (unsigned)frame_ns);
+        if (behind < 0)
             while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_vblank, NULL) != 0) {}
     }
     if ((xsg_frame % 600) == 0)

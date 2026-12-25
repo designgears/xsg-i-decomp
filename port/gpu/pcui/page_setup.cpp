@@ -102,7 +102,6 @@ void PageSetup() {
     Text(kRowB, box.x + 90, box.y + 40, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
     if (!waiting) Para(kBody, box.x + 90, box.y + 62, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
 
-    const int was = g_set.focus;
     if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
     if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));
     if (Hit(kAlt)) Choose();
@@ -112,8 +111,8 @@ void PageSetup() {
     for (int i = 0; i < 3; ++i) {
         const R b = row.left(kB[i].w, 16);
         const bool can = i == 0 ? !waiting : i == 1 ? ok : true;
-        if (can && Took(b)) g_set.focus = i;
-        if (!Button(b, kB[i].label, g_set.focus == i, can, kB[i].icon) || !can || g_set.focus != was) continue;
+        if (can && Clicked(b)) g_set.focus = i;
+        if (!Button(b, kB[i].label, g_set.focus == i, can, kB[i].icon) || !can) continue;
         if (i == 0) Choose();
         else if (i == 1) Start();
         else g_set.answer = -1;

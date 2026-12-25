@@ -261,8 +261,8 @@ void Rail(R r, const PmUmnMail& m, const std::vector<const PmUmnMail*>& chain) {
             for (int i = 0; i < o.choices && i < PM_UMN_REPLIES; ++i) {
                 if (!o.choice[i].id) continue;
                 const R b = r.top(54, 8);
-                if (Took(b)) g_answer = i;
-                const Look l = g_answer == i ? kFocus : kPlain;
+                if (Clicked(b)) g_answer = i;
+                const Look l = g_answer == i ? kFocus : Over(b) ? kHover : kPlain;
                 const bool can = o.reply == PM_UMN_REPLY_OK;
                 Fill(b, c::kRaised, 9);
                 Slab(b, l);
@@ -385,11 +385,15 @@ void Mail(R b) {
         R left = narrow ? b.left(std::floor(b.w * 0.4f), 20) : b.left(std::min(b.w * 0.31f, 560.0f), 20);
         Panel(left);
         g_box.sel = cur;
+        const bool keep = ui.block;
+        ui.block |= talking;       // nothing else before it is over
         const int act = ListRun(g_box, left.in(12, 12), 76, u.mails, !open, [&](int i, const R& r, Look l) { MailRow(u.mail[i], r, l); });
+        ui.block = keep;
+        const int go = open && g_box.clicked ? g_box.sel : act;       // from an open mail one click goes to another
         if (!open) g_mail = u.mail[cur = g_box.sel].id;
         else g_box.sel = cur;
-        if (act >= 0 && !(open && u.mail[act].id == u.open.id) && !talking) {
-            const int id = u.mail[act].id;
+        if (go >= 0 && !(open && u.mail[go].id == u.open.id)) {
+            const int id = u.mail[go].id;
             Leave([id] { Open(id); });
         }
     }
@@ -608,13 +612,12 @@ void Words(R b) {
         Text(kLabel, q.cx(), q.cy(), on ? c::kGold : some ? c::kText2 : Fade(c::kText3, 0.5f), one, kC);
         if (some && Clicked(q)) g_reading = false, jump(int(i));
     }
-    const bool ok = !g_reading && Hit(kOk);
     const int act = ListRun(g_words, in, 48, int(v.size()), !g_reading, [&](int i, const R& r, Look l) {
         const R q = r.in(0, 1);
         Slab(q, l);
         Text(kRow, q.x + 20, q.cy(), InkOf(l), v[size_t(i)]->name, kL, q.w - 50);
     });
-    if (act >= 0) g_reading = false;           // a click on another one
+    if (g_words.clicked) g_reading = false;
     const PmUmnKeyword& k = *v[size_t(g_words.sel)];
     Fetch(PM_UMN_KEYWORD, PM_UMN_DOC_KEYWORD, k.id);
 
@@ -633,7 +636,7 @@ void Words(R b) {
     }
     if (more) {
         Hint(kOk, "Read more");
-        if (ok) g_reading = true, Sfx(PM_SFX_OK);
+        if (act >= 0) g_reading = true, Sfx(PM_SFX_OK);
     }
     Hint(kRight, "Next letter");
 }
@@ -730,11 +733,14 @@ void PageUmn(const R& body) {
         if (Hit(kNextSub)) to = (g_tab + 1) % kTabs, Sfx(PM_SFX_MOVE);
     }
     float x = strip.x + Prompt(kPrevSub, strip.x, strip.cy(), 24) + 8;
+    const bool keep = ui.block;
+    ui.block |= talking;
     Tabs({x, strip.y, strip.w, strip.h}, kNames, kTabs, &to, kLabel, 20, dim);
+    ui.block = keep;
     if (u.unread) Disc(x + 20 + TextW(kLabel, kNames[kMail]) + 7, strip.cy() - 10, 4, g_tab == kMail ? c::kInk : c::kGold);
     for (const char* n : kNames) x += TextW(kLabel, n) + 44;
     Prompt(kNextSub, x + 4, strip.cy(), 24);
-    if (to != g_tab && !talking) {
+    if (to != g_tab) {
         auto turn = [to] { g_tab = to, g_reading = false, g_answer = -1; };
         if (g_tab == kMail) Leave(turn);
         else turn();

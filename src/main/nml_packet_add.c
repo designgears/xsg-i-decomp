@@ -1651,8 +1651,13 @@ int nmlPacketAddParts(u8 *parts, NmlModelRenderState *model, StudioCamera *camer
            outlines (port/docs/MOUSE.md): MARK 0xCB00 + actor index + 1, 0xCB00 none */
         extern int xsg_mouse_model_tag(int slot);
         extern int xsg_native_objects_on(void);
-        if (xsg_native_objects_on())
+        extern int xsg_sky_mark(const void *block);     /* ... and whether it is a sky (port/runtime/sky_kinds.h): 0xCD00 + which */
+        if (xsg_native_objects_on()) {
+            int sky = xsg_sky_mark(parts);
             sceVif1PkAddCode(s_pPacket, 0x07000000u | (0xCB00u + (unsigned)xsg_mouse_model_tag(*(int *)((char *)model + 0x25c))));
+            if (sky)
+                sceVif1PkAddCode(s_pPacket, 0x07000000u | (0xCD00u + (unsigned)sky));
+        }
     }
 #endif
     if (changed) {

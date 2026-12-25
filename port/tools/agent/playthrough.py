@@ -3,21 +3,29 @@
     playthrough.py NAME new                          New Game, the opening and on from there
     playthrough.py NAME CARD:N                       from the Nth save of a memory card folder (sorted by date)
     playthrough.py NAME scene:cf2450                 a test jump into a scene with everything owned
+    playthrough.py NAME save:FILE.xsgsave            from a save of this port, such as an earlier session left
       --minutes M (20)   of game time     --seed S (1)     --skip P (0.5)   how many of the events are skipped
       --native 0|1 (1)   --ui modern|original     --pace 60|uncapped (uncapped)     --movies 0|1 (1)
       --news M (8)       it is stuck when nothing new happened for this long     --set SECTION.KEY=VALUE ...
+      --via way1,way2,event0     what to use first, one after another
+      --go ev3560        into that scene first, with what the save has
+      --free             with the third-person camera, 120 pictures a second and pages that turn by themselves
 
 It reads what a player sees from the block the game publishes for the interface (hudview.py) and presses what a player
 would: text, choices (each answer in turn), events (some played, some skipped, some paused), battles by the battle
 display's own lists (attacks, techs, healing, boosts, A.G.W.S.), results, shops, save points, and now and then the menu,
-with something changed in it.  A lost battle goes on from the load screen, with help from then on (Player.help).  In a
-room it goes to what it has tried least: people, things to examine, boxes, places the script watches, then the ways out.
+with something changed in it.  A lost battle goes on from the load screen, with help from then on (Player.help).
+Where to go (Player.target): what it has not tried yet in the part of the room she can walk about in (people, things to
+examine, boxes, places the script watches, then the ways out), else the nearest place it knows where something is left,
+by the doors, lifts and trains that led there before.  When the story has moved on everything is worth another try.
 Where it cannot walk to it puts itself there and says so ("jumped").  What it cannot do: hide from the Gnosis (cf0321,
 cf0411), the minigames, riddles that want one certain thing done.
 
 Under .work/play/NAME: play.log what it did, found.jsonl what was wrong, with the frame and the scene, presses.txt every
-press (and poke) since the start, sheets of small pictures.  What it looks for (Watch): crashes, hangs, errors in the
-log, texts that are missing or damaged, parts of the interface that stay or are missing, slow frames, memory.
+press (and poke) since the start, gaps.jsonl every step that took over a quarter of a second longer than it should, sheets
+of small pictures.  What it looks for (Watch): crashes, hangs, errors in the log, texts that are missing or damaged or do
+not go on by themselves (text_auto), parts of the interface that stay or are missing, gaps, memory; the third-person
+camera too near, or looking at nothing.
 """
 import argparse
 import collections
@@ -35,9 +43,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nav
 import procstat
 import sneak
+import hudview
 from hudview import Hud, plain
 from winctl import Ctl, place
-from wingame import ROOT, RUNS, WinGame
+from wingame import ROOT, RUNS, WIN, WinGame
 from xsgagent import mask_of
 
 WORK = os.path.join(ROOT, ".work", "play")
@@ -74,8 +83,10 @@ class Watch:
         g.watch = self
         self.next_shot = self.next_look = self.next_mem = g.frame
         self.mem = []
-        self.child = None
-        self.slow = collections.deque(maxlen=2000)
+        self.child = self.cpu = None
+        self.gaps = open(os.path.join(self.dir, "gaps.jsonl"), "a", buffering=1)
+        self.moved = g.frame                    # when the scene or the mode changed last
+        self.was = None
         self.presses = open(os.path.join(self.dir, "presses.txt"), "w", buffering=1 << 16)
         self.scene_at = g.frame
         self.scene = None
@@ -87,10 +98,10 @@ class Watch:
         self.log.write(line + "\n")
         print(line, flush=True)
 
-    def wrong(self, what, text, shot=True, limit=3):
-        """A finding; the same one a few times only."""
+    def wrong(self, what, text, shot=True, limit=3, per=None):
+        """A finding; the same one a few times only.  per: what makes it the same one, else the text"""
         g = self.g
-        key = what + "|" + re.sub(r"\d+", "#", text)[:80]
+        key = what + "|" + (per or re.sub(r"\d+", "#", text)[:80])
         self.seen[key] += 1
         if self.seen[key] > limit:
             return
@@ -114,8 +125,7 @@ class Watch:
         try:
             if g.scene != self.scene:
                 self.scene, self.scene_at = g.scene, g.frame
-            if frames and seconds / frames > 0.05 and seconds > 0.1:
-                self.slow.append((g.frame, round(seconds * 1000), frames, g.scene, g.frame - self.scene_at))
+            self.gap(seconds - (frames / 60 if self.paced else 0), frames)
             if g.frame >= self.next_look:
                 self.next_look = g.frame + 60
                 self.logs()
@@ -134,6 +144,34 @@ class Watch:
                 self.inside = False
 
     every = 1500
+    paced = False
+
+    def gap(self, late, frames):
+        """A step that took longer than it should: what did it, the disc, one of the two processes, or neither (another
+        program, or a wait)?"""
+        g = self.g
+        try:
+            cpu = procstat.cpu(g.proc.pid), procstat.cpu(self.child) if self.child else 0
+        except OSError:
+            return
+        cpu += procstat.machine()
+        was, self.cpu = self.cpu, cpu
+        mode, off = g.mode(), self.off
+        if (g.scene, mode) != self.was:
+            self.was, self.moved = (g.scene, mode), g.frame
+        if late <= 0.25 or not was:
+            return
+        self.logs()
+        with open(g.log, "rb") as f:
+            f.seek(off)
+            text = f.read(self.off - off)
+        rec = {"frame": g.frame, "scene": g.scene, "mode": mode, "late": round(late, 2), "frames": frames, "since": g.frame - self.moved,
+               "cpu": round(cpu[0] - was[0], 2), "gpu": round(cpu[1] - was[1], 2), "disc": len(re.findall(rb"\[disc\]|\[file\]", text)),
+               "movie": g.u32("xsg_mpeg_active"), "screen": g.pm_screen(), "at": time.strftime("%H:%M:%S"),
+               "machine": round((cpu[2] - was[2]) / max(0.001, cpu[3] - was[3]), 2)}       # (its share that was busy)
+        self.gaps.write(json.dumps(rec) + "\n")
+        if late > 3 and not rec["disc"]:
+            self.wrong("it stood still", f"{late:.1f} s at frame {g.frame}: {rec}")
 
     def logs(self):
         try:
@@ -268,11 +306,14 @@ class Game(WinGame):
     watch = None
 
     def step(self, buttons=0, lx=128, ly=128, rx=128, ry=128, n=1):
+        while self.watch and n > 8:         # (Watch.gap: a long step would add up what is a little slow all the time)
+            self.step(buttons, lx, ly, rx, ry, 8)
+            n -= 8
         t, f = time.perf_counter(), self.frame
         super().step(buttons, lx, ly, rx, ry, n)
         w = self.watch
         if w:
-            w.presses.write(f"{f} {mask_of(buttons):x} {lx} {ly} {n}\n")
+            w.presses.write(f"{f} {mask_of(buttons):x} {lx} {ly} {n}" + (f" {rx} {ry}" if (rx, ry) != (128, 128) else "") + "\n")
             w.tick(time.perf_counter() - t, self.frame - f)
 
     def poke(self, addr, data):
@@ -302,9 +343,20 @@ class Player:
         self.g, self.w, self.o = g, watch, opt
         self.c = Ctl(g)
         self.rng = random.Random(opt.seed)
-        self.tried = collections.Counter()          # (scene, what) -> how often
+        self.ever = collections.Counter()           # (scene, what) -> how often it was used
+        self.tried = collections.Counter()          # ... since the story moved on
         self.failed = collections.Counter()         # ... could not be reached
-        self.leads = {}                             # (scene, what) -> the scene it led to
+        self.cut = collections.Counter()            # ... something came in between
+        # a place is a part of a room: (scene, Floor.name)
+        self.known = collections.defaultdict(dict)  # place -> {what: kind}
+        self.links = collections.defaultdict(dict)  # place -> {(what, what was answered on the way): the place it led to}
+        self.astray = collections.Counter()         # (place, link) -> how often it did not
+        self.used = None                            # (place, what, how many scenes before): led where?
+        self.using, self.said, self.follow, self.via = None, [], {}, None
+        self.picked = collections.Counter()         # the answers of menus, by their words
+        self.more = set()                           # (scene, what): a menu with answers nobody has heard yet
+        self.switch = {}                            # scene -> (what, the answers) that changed something in the room
+        self.rounds, self.stood = 0, None
         self.rooms = collections.Counter()
         self.scenes, self.answers = [], collections.Counter()
         self.news_at, self.flags = g.frame, set()
@@ -318,6 +370,11 @@ class Player:
         self.blocked = collections.defaultdict(list)
         self.busy_since = None
         self.mode_was = self.film = self.pause_at = None
+        self.auto = getattr(opt, "free", False)
+        self.page_key, self.page_at, self.page_press = None, 0, False
+        self.eye = random.Random(opt.seed + 1)      # (its own: the way through the rooms stays the same with and without the camera)
+        self.look_until, self.looks, self.probe_at, self.near_since = 0, None, 0, None
+        self.first = [n for n in getattr(opt, "via", "").split(",") if n]
 
     def say(self, *a): self.w.say(*a)
 
@@ -373,6 +430,8 @@ class Player:
         if new:
             self.flags.update(new)
             self.news(f"flags {new[:12]}")
+            if min(new) < 1000:                     # the story's own (the others are switches, mail, small talk)
+                self.anew()
 
     def once(self):
         g = self.g
@@ -402,10 +461,9 @@ class Player:
             return self.choice(t["choice"])
         if any(w["wait"] and w["kind"] for w in t.get("win", [])):
             self.busy_since = None
-            for w in t["win"]:
-                if w["kind"] and w["wait"]:
-                    self.count["pages of text"] += 1
-            return g.press("CIRCLE", 2, 4)
+            return self.page([s for w in t["win"] if w["kind"] for s in w["line"][:w["n"]]], t.get("turn", 0))
+        if "message" not in see:
+            self.page_key = None
         if mode == BATTLE:
             return self.battle(see)
         if mode == FIELD and self.free():
@@ -414,6 +472,20 @@ class Player:
         if mode == EVENT or "text" in see:
             return self.event(see)
         self.wait()
+
+    def page(self, lines, turn):
+        """A page waits for the button.  With text_auto it goes on by itself (hud.c turn): mostly she lets it."""
+        g = self.g
+        if lines != self.page_key:
+            self.page_key, self.page_at = lines, g.frame
+            self.page_press = not self.auto or self.rng.random() < 0.15
+            self.count["pages of text"] += 1
+        if self.page_press:
+            return g.press("CIRCLE", 2, 4)
+        if g.frame - self.page_at > 45 + 3 * sum(map(len, lines)) + 300:
+            self.w.wrong("a page that does not go on by itself", f"{lines} turn {turn}")
+            self.page_press = True
+        g.step(0, n=6)
 
     def wait(self):
         """The game is at something: a room comes up, somebody walks where the script wants her."""
@@ -459,6 +531,11 @@ class Player:
                 g.press("START", 3, 30)
                 if "pause" in g.hud.read():
                     self.w.wrong("the pause card stays", "after START")
+            else:                           # it may stand still all the same
+                self.w.wrong("no pause card", "after START in an event")
+                g.press("START", 3, 30)
+                if "pause" in g.hud.read():
+                    g.press("START", 3, 30)
         # the events of one scene are one after the other: long ones have text or a new camera now and then
         if g.frame - self.busy_since > 12 * MINUTE:
             self.w.wrong("an event without an end", "12 minutes")
@@ -487,12 +564,23 @@ class Player:
         g = self.g
         self.busy_since = None
         items = [plain(s) for s in c["item"][:c["n"]]]
-        key = (g.scene, " ".join(c["query"][:c["nquery"]])[:60], tuple(items))
+        key = (g.scene, self.using, " ".join(c["query"][:c["nquery"]])[:60], tuple(items))
         self.w.picture("choice")
-        away = re.compile(r"cancel|quit|never|nothing|leave|exit|back|stop|^no\b|not ", re.I)
-        rank = lambda i: (self.answers[key + (i,)], bool(away.search(items[i])), (i - c["sel"]) % len(items))
+        away = re.compile(r"cancel|quit|never|nothing|leave|exit|back|stop|^no\b|not |n't ", re.I)
+        # a menu with places in it is another one at each station: there the words count
+        old = self.led(tuple(items))                # (the lift she has just come with asks again)
+        no = [bool(away.search(x)) for x in items]
+        # (of two answers the one that says no is worth a third of the times)
+        often = lambda i: (i in old) + (self.picked[items[i]] if len(items) > 2 else self.answers[key + (i,)] // (1 if no[i] else 2))
+        rank = lambda i: (often(i), no[i], (i - c["sel"]) % len(items))
         want = min(range(len(items)), key=rank) if items else 0
+        want = self.follow.pop(tuple(items), want)
         self.answers[key + (want,)] += 1
+        if items:
+            self.picked[items[want]] += 1
+            self.said.append((tuple(items), want))
+            left = len(items) > 2 and any(not self.picked[x] and not n for x, n in zip(items, no))
+            (self.more.add if left else self.more.discard)(self.using)
         if self.answers[key + (want,)] == 1:
             self.news_at = g.frame
         self.say("choice", items, "->", items[want] if items else "?", "|", " ".join(c["query"][:c["nquery"]]))
@@ -553,15 +641,20 @@ class Player:
         elif s == SHOP:
             self.shop()
         elif s == MAIL:
-            for k in ("ok", "down", "alt", "ok", "ok", "ok"):
+            for k in ("ok", "down", "alt"):
                 g.ui(k)
                 g.step(0, n=20)
             self.w.picture("mail")
-            for _ in range(12):
-                if not g.pm_screen():
-                    break
-                g.ui("back", "ok")
-                g.step(0, n=20)
+            for again in range(4):
+                if again or self.rng.random() < 0.3:    # an answer, and yes, send it (some mails want one before they let go)
+                    for k in ("ok", "ok", "left", "ok"):
+                        g.ui(k)
+                        g.step(0, n=20)
+                for _ in range(6):
+                    if not g.pm_screen():
+                        return
+                    g.ui("back")
+                    g.step(0, n=20)
             self.leave("mail", 6)
         elif s == CAMP:
             self.leave("menu")
@@ -569,7 +662,7 @@ class Player:
             g.step(0, n=60)
 
     def saves(self):
-        d = os.path.join(self.g.dir, "saves")
+        d = getattr(self.g, "saved", os.path.join(self.g.dir, "saves"))
         return len([f for f in os.listdir(d) if f.endswith(".xsgsave")]) if os.path.isdir(d) else 0
 
     def money(self): return struct.unpack("<q", self.g.peek(self.g.addr("moneyBox"), 8))[0]
@@ -685,6 +778,8 @@ class Player:
         self.busy_since = None
         m, b = see.get("message"), see.get("battle")
         if m and m["kind"] in (2, 3):
+            if m["kind"] == 2 and m["wait"] and self.auto:
+                return self.page([m["title"], m["text"]], m.get("turn", 0))
             return g.press("CIRCLE", 2, 8)
         if not b:
             if g.frame - self.battle_at > 40 * MINUTE:
@@ -876,6 +971,10 @@ class Player:
         if g.frame > self.menu_at:
             return self.menu()
         self.heal_party()
+        self.settle()
+        if not self.free():
+            return
+        self.arrived()
         t = self.target()
         if t is None:
             self.count["rooms with nothing left"] += 1
@@ -885,23 +984,82 @@ class Player:
             self.wander(400)
             return
         kind, name, p = t
-        key = (g.scene, name)
-        self.tried[key] += 1
-        a, sc = g.frame, g.scene
+        key, sc = (g.scene, name), g.scene
+        self.using, self.said = key, []
+        self.used = (self.place(), name, len(self.scenes))
         ok = self.reach(kind, p)
-        if ok is None:                      # something came in between
-            self.tried[key] -= 0.5
-            return
-        if not ok:
-            self.failed[key] += 1
-            if self.failed[key] >= 2 and self.free():
-                self.jump(kind, name, p)
+        self.say("to", kind, name, "" if ok else "- something came in between" if ok is None else "- does not get there", self.via and "on the way" or "")
+        if ok is None and not self.gone_in(kind, p, sc):
+            self.cut[key] += 1                      # something else came in between
+            if self.via:
+                self.astray[self.via] += 1
+            self.using = self.used = self.via = None
+            ev = self.event_here()
+            if ev:                                  # the train takes her before she has talked to it
+                self.using, self.used = (sc, ev), (self.place(), ev, len(self.scenes))
+                self.ever[self.using] += 1
+                self.tried[self.using] += 1
+                self.more.discard(self.using)
+            if self.cut[key] <= (1 if ev else 3):
+                return
+        elif ok is False:
+            self.failed[key] += 1 if kind != "break" else 2
+            if self.failed[key] < 2 or not self.may_jump(kind, name) or not self.free():
+                self.using = self.used = self.via = None
+                return
+            self.stood = sc, g.player_pos()
+            self.jump(kind, name, p)
+            self.used = (self.place(), name, len(self.scenes))
+        self.tried[key] += 1
+        self.ever[key] += 1
+        self.more.discard(key)
         if self.free() and g.scene == sc:
             self.use(kind, name, p)
         g.step(0, n=6)
-        if g.scene != sc or g.mode() != FIELD:
-            if name not in ("enemy",) and g.mode() != BATTLE:
-                self.leads[key] = g.scene
+
+    def gone_in(self, kind, p, scene):
+        """It was the thing itself that came in between: the way out takes her, the event under her feet begins."""
+        g = self.g
+        me = g.player_pos()
+        if g.scene != scene or not me or kind == "way" and g.u32("GameLoopState", 0x10) & 0x400:
+            return True
+        return kind != "way" and self.gap(kind, p, me) <= 0
+
+    def gap(self, kind, p, me):
+        """How far she is from where it can begin"""
+        d = math.hypot(me[0] - p["x"], me[2] - p["z"])
+        if "type" not in p:
+            return d - self.tol(kind, p) - 1
+        if p["type"] < 3:                           # a line: she faces it, or steps over it
+            return nav._to_edge((me[0], me[2]), p["a"], p["b"]) - 1.3
+        return d - p["r"] * 1.5
+
+    def event_here(self):
+        """The script's place she stands at, when something of it has begun"""
+        me = self.g.player_pos()
+        at = me and "text" in self.g.hud.read() and min(((self.gap(k, p, me), n) for k, n, p in self.targets() if "type" in p), default=None)
+        return at[1] if at and at[0] <= 0 else None
+
+    def settle(self):
+        """The room's script has not begun yet, or a lift is still on its way with her."""
+        g, was, at = self.g, None, self.w.scene_at
+        while self.free() and (g.frame < at + 40 or g.frame < at + 240 and self.on_lift()):
+            g.step(0, n=4)
+        for _ in range(60):
+            now = nav.lift_heights(self.c)
+            if now == was or not self.free():
+                break
+            was = now
+            g.step(0, n=4)
+        stood, self.stood = self.stood, None
+        if stood and self.free() and g.scene == stood[0]:   # where she had put herself (jump) is no place to go on from
+            place(g, *stood[1])
+            g.step(0, n=6)
+
+    def on_lift(self):
+        f, me = nav.floor_of(self.mesh()), self.g.player_pos()
+        at = me and f.near(me[0], me[2], me[1])
+        return bool(at) and f.walk[at[1]][3] & 0xE000 == 0x4000
 
     def heal_party(self):
         """The menu's own "Heal party", when somebody is low"""
@@ -936,12 +1094,28 @@ class Player:
         return [i for i in (struct.unpack_from("<H", b, k * 4)[0] for k in range(3)) if 1 <= i <= 7]
 
     def mesh(self):
+        """The floor of the room, with its lifts where they are now"""
         g = self.g
         head = g.u32("CurrentColiHead")
         key = (g.scene, g.map, head)
         if key not in self.floors:
-            self.floors = {key: nav.floor_mesh(self.c)}
-        return self.floors[key]
+            self.floors = {key: [nav.floor_mesh(self.c), None, None]}
+        f = self.floors[key]
+        now = nav.lift_heights(self.c)
+        if now != f[1]:
+            up = nav.with_lifts(f[0], now)
+            f[1:] = now, up if f[2] is None or up != f[2] else f[2]
+        return f[2]
+
+    def part(self):
+        """(the floor, the number of its part she stands on)"""
+        f, me = nav.floor_of(self.mesh()), self.g.player_pos()
+        at = me and f.near(me[0], me[2], me[1])
+        return f, f.part[at[1]] if at else None
+
+    def place(self):
+        f, k = self.part()
+        return self.g.scene, None if k is None else f.name(k)
 
     KIND = {"talk": 0, "touch": 0, "line": 0, "spot": 0, "walk over": 0, "save": 1, "shop": 1, "box": 1, "ladder": 2, "way": 2, "exit": 2, "break": 3}
 
@@ -981,41 +1155,203 @@ class Player:
                 out.append(("shop", f"shop{i}", {"x": x, "y": y, "z": z}))
         return out
 
+    # how near she has to come for it
+    TOL = {"way": 0.3, "touch": 0.3, "walk over": 0.3, "save": 0.45, "shop": 0.45, "spot": 0.6, "box": 1.0, "exit": 1.0, "break": 1.8, "talk": 0.95, "line": 0.7}
+
+    def tol(self, kind, p):
+        if kind == "box":
+            return max(self.TOL[kind], p.get("reach", 0) + 0.7)
+        return max(self.TOL[kind], p["r"] * 0.8) if kind == "spot" else self.TOL[kind]
+
+    def within(self):
+        """What there is in the part of the room she is in: {what: (kind, {x, y, z, ...}, how far)}"""
+        f, k = self.part()
+        me, out = self.g.player_pos(), {}
+        if k is None or not me:
+            return out
+        for kind, name, p in self.targets():
+            flat = name.startswith("event")         # the script's lines know no height
+            at = f.near(p["x"], p["z"], me[1] if flat else p["y"], f.parts[k], self.tol(kind, p) + 0.3)
+            if not at or not flat and abs(f.mid[at[1]][2] - p["y"]) > 2:
+                continue
+            if flat:
+                p["y"], p["flat"] = f.mid[at[1]][2], True
+            out[name] = kind, p, math.dist(me, (p["x"], p["y"], p["z"])) + abs(p["y"] - me[1]) * 5
+        return out
+
+    def arrived(self):
+        """What she used last led to another place: that is how to get there, and mostly back again."""
+        here = self.place()
+        used, via, n = self.used, self.via, len(self.flags)
+        self.story()
+        if used and used[0] == here and self.said and len(self.flags) > n:
+            self.switch[here[0]] = used[1], tuple(self.said)
+        self.used, self.using, self.via, self.follow = None, None, None, {}
+        if via and self.links[via[0]].get(via[1]) != here:
+            self.astray[via] += 1
+        if not used or used[0] == here:
+            return
+        there, name, n = used
+        if any(x.startswith("ev") for x in self.scenes[n:]):
+            return                                  # the story took her there
+        new, said = here not in self.known, tuple(self.said)
+        self.links[there][name, said] = here
+        self.astray.pop((there, (name, said)), None)
+        if not new:
+            return
+        self.say("place", *here, "by", name, "of", *there)
+        around = sorted((d, n, kind) for n, (kind, _, d) in self.within().items())
+        if there[0] == here[0]:                     # a lift: the same question at its other end
+            back = [n for _, n, _ in around if n == name]
+        elif said:                                  # the train she has come with: later
+            back = [n for d, n, kind in around if n.startswith("event") and d < 5]
+            self.more.update((here[0], n) for n in back)
+        else:
+            back = [n for d, n, kind in around if kind == "way" and d < 5][:1]
+        for n in back:
+            self.ever[(here[0], n)] += 1
+            self.tried[(here[0], n)] += 1
+        if back and (not said or there[0] == here[0]):
+            self.links[here][back[0], said] = there
+
+    def anew(self):
+        """The story has moved on: people say something else, doors are open."""
+        self.rounds = 0
+        self.tried.clear()
+        self.failed.clear()
+        self.cut.clear()
+
+    def led(self, items):
+        """The answers to this question that took her from here to another place before"""
+        me, links = self.g.player_pos(), self.used and self.links[self.used[0]]
+        if not links or not me:
+            return ()
+        near = {n for _, n, p in self.targets() if math.hypot(me[0] - p["x"], me[2] - p["z"]) < 4}
+        return {i for n, said in links if n in near for it, i in said if it == items}
+
+    def fresh(self, scene, name, kind):
+        """Never used, or a menu with answers nobody has heard"""
+        return kind != "break" and (not self.ever[(scene, name)] or (scene, name) in self.more) and self.failed[(scene, name)] < 2
+
+    def again(self, scene, name, kind): return kind not in ("save", "shop", "break") and not self.tried[(scene, name)] and self.failed[(scene, name)] < 2
+    def crate(self, scene, name, kind): return kind == "break" and not self.ever[(scene, name)] and self.failed[(scene, name)] < 2
+
+    def way_to(self, here, worth):
+        """The first step to the nearest known place where something is worth it -> the link, or None"""
+        seen, todo = {here}, [(here, None)]
+        for at, first in todo:
+            if first and any(worth(at[0], n, kind) for n, kind in self.known.get(at, {}).items()):
+                return first
+            for link, to in self.links[at].items():
+                if to not in seen and self.failed[(at[0], link[0])] < 2 and self.astray[(at, link)] < 2:
+                    seen.add(to)
+                    todo.append((to, first or link))
+
+    def may_jump(self, kind, name):
+        """Not to a crate, not to what can be got at from another part of the room; and a way out has its door shut for a
+        reason (what is behind it may have no way back): only when nothing else has helped."""
+        scene, here = self.g.scene, self.place()
+        return kind != "break" and (kind != "way" or self.rounds > 1) and not any(
+            name in names for at, names in self.known.items() if at[0] == scene and at != here)
+
     def target(self):
         g = self.g
-        me = g.player_pos()
-        mesh = self.mesh()
-        rows = []
+        here, around = self.place(), self.within()
+        self.known[here] = {n: v[0] for n, v in around.items()}
+        self.follow = {}
+        if self.first and self.first[0] in around:
+            n = self.first.pop(0)
+            return around[n][0], n, around[n][1]
+        sw = self.switch.get(g.scene)
+        if sw and sw[0] in around and any(self.failed[(g.scene, n)] >= 2 for n in around):
+            del self.switch[g.scene]                # it has shut the way: once more
+            for n in around:
+                self.failed[(g.scene, n)] = 0
+            self.follow = dict(sw[1])
+            return around[sw[0]][0], sw[0], around[sw[0]][1]
+        for worth in (self.fresh, self.again, self.crate):
+            rows = [(self.KIND[kind] + 9 * ((g.scene, n) in self.more), d, n) for n, (kind, p, d) in around.items() if worth(g.scene, n, kind)]
+            if rows:
+                n = min(rows)[2]
+                return around[n][0], n, around[n][1]
+            link = self.way_to(here, worth)
+            if link and link[0] in around:
+                self.follow, self.via = dict(link[1]), (here, link)
+                return around[link[0]][0], link[0], around[link[0]][1]
+            if link:
+                self.astray[(here, link)] += 1
+        # what nobody could walk to: beside it (jump), once
         for kind, name, p in self.targets():
-            key = (g.scene, name)
-            n = self.tried[key]
-            to = self.leads.get(key)
-            if kind == "way" and to and to != g.scene:
-                n = 0.6 + min(n, self.rooms[to]) * 0.7       # back and forth: where it has been least
-            if kind in ("save", "shop") and n >= 1:
-                n += 3
-            if self.failed[key] > 3:
-                n += 6
-            d = math.dist(me, (p["x"], p["y"], p["z"]))
-            rows.append((round(n * 2) / 2, self.KIND[kind], d + (abs(p["y"] - me[1]) * 5), kind, name, p))
-        rows.sort(key=lambda r: r[:3])
-        return rows[0][3:] if rows else None
+            if not self.ever[(g.scene, name)] and self.may_jump(kind, name):
+                self.failed[(g.scene, name)] += 1
+                return kind, name, p
+        if around:
+            self.say("everything has been tried: once more")
+            n = self.rounds + 1
+            self.anew()
+            self.rounds = n
+            self.astray.clear()
+            ways = [n for n, v in around.items() if v[0] == "way"] or list(around)
+            n = self.rng.choice(ways)
+            return around[n][0], n, around[n][1]
 
     def interrupted(self, scene):
         g = self.g
         return g.scene != scene or g.mode() != FIELD or g.pm_screen() or g.u32("GameLoopState", 0x10) & BUSY
 
-    def camera(self): return self.g.f32("CfCameraDefine", 0x34)
+    def third(self):
+        """The third-person camera has the picture (freecam.c cam: on +4, yaw +8)."""
+        return "xsg_freecam_info" in self.g.sym.addr and self.g.u32("cam", 4)
+
+    def camera(self): return self.g.f32("cam", 8) if self.third() else self.g.f32("CfCameraDefine", 0x34)
 
     def push(self, a, n, buttons=0, slow=1.0):
         """Walk in the world's direction a (atan2(dx, dz)); look_at_player.c GameCfPlayerMove"""
-        s = a - self.camera()
-        lx, ly = 128 + 127 * slow * math.sin(s), 128 + 127 * slow * math.cos(s)
-        self.g.step(buttons, lx=max(0, min(255, round(lx))), ly=max(0, min(255, round(ly))), n=n)
+        third = self.third()
+        end = self.g.frame + n
+        while True:
+            s = a - self.camera()
+            lx, ly = 128 + 127 * slow * math.sin(s), 128 + 127 * slow * math.cos(s)
+            rx, ry = self.look() if third else (128, 128)
+            k = min(4, end - self.g.frame) if third else n          # it turns while she walks
+            self.g.step(buttons, lx=max(0, min(255, round(lx))), ly=max(0, min(255, round(ly))), rx=rx, ry=ry, n=k)
+            if self.g.frame >= end or not third:
+                return
+
+    def look(self):
+        """Now and then the camera gets a turn, as a player gives it; and is it where it should be?"""
+        g = self.g
+        if g.frame > self.look_until:
+            self.looks = None if self.looks else (self.eye.choice((0, 40, 215, 255)), self.eye.choice((128, 128, 128, 30, 225)))
+            self.look_until = g.frame + (self.eye.randint(10, 70) if self.looks else self.eye.randint(150, 900))
+        if g.frame > self.probe_at:
+            self.probe_at = g.frame + 90
+            g.poke(g.addr("xsg_freecam_probe"), struct.pack("<i", 1))
+        elif g.frame > self.probe_at - 86 and g.u32("xsg_freecam_probe"):
+            g.poke(g.addr("xsg_freecam_probe"), struct.pack("<i", 0))
+            yaw, pitch, want, far, what, open_, tris, none = struct.unpack("<8f", g.peek(g.addr("xsg_freecam_info"), 32))
+            at = [round(v, 2) for v in g.player_pos() or ()]
+            view = f"at {at} yaw {yaw:.2f} pitch {pitch:.2f} distance {far:.2f} of {want:.2f}"
+            if none > 0.25:
+                self.count["camera sees nothing"] += 1
+                self.w.wrong("the camera looks at nothing", f"{none * 100:.0f} % of the picture, {g.map} {view}", limit=1, per=g.map)
+            if far < 0.45:
+                self.near_since = self.near_since or g.frame
+                if g.frame - self.near_since > 240:
+                    self.near_since = g.frame + 1200
+                    self.w.wrong("the camera stays at her head", f"{g.map} {view}", limit=1, per=g.map)
+            else:
+                self.near_since = None
+            if not (math.isfinite(yaw) and math.isfinite(far)) or tris < 1:
+                self.w.wrong("the camera knows no room", f"{g.map} {view}, {tris:.0f} triangles", limit=1, per=g.map)
+        return self.looks or (128, 128)
 
     def walk(self, x, z, tol, scene, limit=1200):
         """Straight there -> True, False (blocked), None (something else goes on)"""
         g = self.g
+        me = g.player_pos()
+        if me:                                      # (she runs 0.126 a frame)
+            limit = min(limit, 100 + int(math.hypot(x - me[0], z - me[2]) / 0.126 * 1.6))
         still, end = 0, g.frame + limit
         while g.frame < end:
             if self.interrupted(scene):
@@ -1031,9 +1367,9 @@ class Player:
                 return None
             if math.hypot(x - q[0], z - q[2]) > d - 0.02:
                 still += 1
-                if still == 2:              # a door, something to shoot out of the way
+                if still == 2:              # a door (the Elsa's lift takes 40 to open), something to shoot out of the way
                     self.push(a, 2)
-                    g.press("CIRCLE", 2, 20)
+                    g.press("CIRCLE", 2, 45)
                     if self.interrupted(scene) or "text" in g.hud.read():
                         return None
                 elif still == 4 and self.rng.random() < 0.5:
@@ -1049,12 +1385,9 @@ class Player:
 
     def reach(self, kind, p):
         g = self.g
-        scene = g.scene
-        tol = {"way": 0.3, "touch": 0.3, "walk over": 0.3, "save": 0.45, "shop": 0.45, "spot": 0.6, "box": 1.0, "exit": 1.0, "break": 1.8, "talk": 0.95, "line": 0.7}[kind]
-        if kind == "box":
-            tol = max(tol, p.get("reach", 0) + 0.7)
-        elif kind == "spot":
-            tol = max(tol, p["r"] * 0.8)
+        scene, tol = g.scene, self.tol(kind, p)
+        high = lambda y: 0 if p.get("flat") else abs(y - p["y"])
+        off = lambda q: nav._to_edge((q[0], q[2]), p["a"], p["b"]) if kind == "line" else math.hypot(q[0] - p["x"], q[2] - p["z"])
         end = g.frame + 2400
         for again in range(4):
             me = g.player_pos()
@@ -1062,12 +1395,15 @@ class Player:
                 return None
             if g.frame > end:
                 return False
-            if math.hypot(me[0] - p["x"], me[2] - p["z"]) < tol and abs(me[1] - p["y"]) < 1.5:
+            if off(me) < tol and high(me[1]) < 1.5:
                 return True
             nav.BLOCKED[:] = self.blocked[(scene, g.map)]
             path = nav.find_path(self.mesh(), (me[0], me[2], me[1]), (p["x"], p["z"]), p["y"])
+            if not path and nav.BLOCKED:            # what was in the way may have moved
+                self.blocked[(scene, g.map)] = nav.BLOCKED[:] = []
+                path = nav.find_path(self.mesh(), (me[0], me[2], me[1]), (p["x"], p["z"]), p["y"])
             if not path:
-                return self.walk(p["x"], p["z"], tol, scene, 400) if again == 0 and abs(me[1] - p["y"]) < 1.5 else False
+                return self.walk(p["x"], p["z"], tol, scene, 400) if again == 0 and high(me[1]) < 1.5 else False
             for k, (x, z) in enumerate(path):
                 last = k == len(path) - 1
                 r = self.walk(x, z, tol if last else 0.45, scene, 1500)
@@ -1081,7 +1417,7 @@ class Player:
                     break
             else:
                 q = g.player_pos()
-                return bool(q) and math.hypot(q[0] - p["x"], q[2] - p["z"]) < tol + 0.4 and abs(q[1] - p["y"]) < 2.0
+                return bool(q) and off(q) < tol + 0.4 and high(q[1]) < 2.0
         return False
 
     def jump(self, kind, name, p):
@@ -1170,7 +1506,7 @@ def boot(g):
     for v, b in ((300, "START"), (900, "START")):
         g.run_to(v)
         g.step(b, n=4)
-    g.until(lambda g: "title" in g.hud.read(), limit=3000, n=10)
+    g.until(lambda g: "title" in g.hud.read() or g.pm_screen(), limit=3000, n=10)     # (with saves START goes on to them)
     g.step(0, n=60)
 
 
@@ -1186,23 +1522,25 @@ def begin(g, w, start):
         w.picture("title")
         g.press("CIRCLE", 3, 60)
         return
-    n = int(start.split(":")[1])
+    n = start.split(":", 1)[1]
     for _ in range(6):
         t = g.hud.read().get("title")
         if not t or t["sel"] == 1:
             break
         g.press("DOWN" if t["sel"] < 1 else "UP", 2, 10)
-    g.press("CIRCLE", 3, 60)
+    if not g.pm_screen():
+        g.press("CIRCLE", 3, 60)
     assert g.until(lambda g: g.pm_screen() == LOAD, limit=900), "no load screen"
-    g.until(lambda g: os.path.exists(os.path.join(g.dir, "saves", "imported.txt")), limit=3000)
+    if start.startswith("card:"):
+        g.until(lambda g: os.path.exists(os.path.join(g.dir, "saves", "imported.txt")), limit=3000)
     g.step(0, n=60)
     w.picture("load")
-    names = card_saves(g)
-    code, val, msg = g.pm(903, file_id(names[n]), 1)        # PM_SAVE_LOAD, where it was made
+    name = os.path.basename(n) if start.startswith("save:") else card_saves(g)[int(n)]
+    code, val, msg = g.pm(903, file_id(name), 1)            # PM_SAVE_LOAD, where it was made
     if code:
         raise Stop(f"save {n} refused: {msg}")
     g.step(0, n=120)
-    w.say("save", n, names[n])
+    w.say("save", n, name)
 
 
 def symbols(g, text):
@@ -1244,6 +1582,9 @@ def main():
     ap.add_argument("--pace", default="uncapped")
     ap.add_argument("--movies", default="1")
     ap.add_argument("--card", default=os.path.join(RUNS, "realcard_mc0"))
+    ap.add_argument("--free", action="store_true")
+    ap.add_argument("--via", default="")
+    ap.add_argument("--go", default="")
     ap.add_argument("--set", action="append", default=[])
     ap.add_argument("--every", type=int, default=1500)
     o = ap.parse_args()
@@ -1252,15 +1593,31 @@ def main():
     sec = {"display": {"ui": o.ui, "widescreen": "auto"}, "renderer": {"native": o.native},
            "game": {"fps_limit": o.pace, "movies": o.movies},
            "debug": {"ui_size": "1280x720", "timeout": "36000", "sound_log": "1", **({"fast_until": "99999999"} if o.pace == "uncapped" else {})}}
+    if o.free:
+        sec["game"].update(camera="free", text_auto="1", text_speed="instant")
+        sec["display"]["frame_rate"] = "120"
+    if o.start.startswith("save:"):
+        saves = os.path.join(RUNS, "play_" + o.name, "from")
+        shutil.rmtree(saves, ignore_errors=True)
+        os.makedirs(saves)
+        shutil.copy(o.start[5:], saves)
+        sec["game"]["save_dir"] = saves
+    w.paced = o.pace != "uncapped"
     if o.start.startswith("scene:"):
         sec["debug"].update(jump=o.start[6:], give_all="1", skip_events="jump")
     for kv in o.set:
         k, v = kv.split("=", 1)
         s, k = k.split(".", 1)
         sec.setdefault(s, {})[k] = v
-    g = Game.start("play_" + o.name, mc=o.card if ":" in o.start and not o.start.startswith("scene") else None, **sec)
+    g = Game.start("play_" + o.name, mc=o.card if o.start.startswith("card:") else None, **sec)
+    if o.start.startswith("save:"):
+        g.saved = saves
     g.hud = Hud(g)
     w.attach(g)
+    late = os.path.getmtime(os.path.join(WIN, "xsg.dll"))
+    if os.path.getmtime(hudview.BUILT) < late - 3600 if os.path.exists(hudview.BUILT) else os.path.getmtime(hudview.HEADER) > late:
+        # with another layout it sees only half of what is on the screen (a Victory it never closed, a pause card)
+        w.say("CAREFUL: is hud_shared.h, beside the build or the checkout's, the one this build was made with?")
     why, p, t0 = "?", None, time.time()
     try:
         with g:
@@ -1268,6 +1625,12 @@ def main():
                 g.enter_room(pad="")
             else:
                 begin(g, w, o.start)
+            if o.go:
+                g.until(lambda g: g.mode() == FIELD and g.player_pos() and not g.u32("GameLoopState", 0x10) & BUSY, limit=6000)
+                g.poke(g.addr("xsg_room_go_in"), struct.pack("<i", 1 if o.go.startswith("cf") else -1))
+                g.poke(g.addr("xsg_room_go"), struct.pack("<i", int(o.go[2:]) + (0x10000000 if o.go.startswith("ev") else 0)))
+                g.until(lambda g: g.scene == o.go, limit=3000)
+                w.say("went to", o.go, "is in", g.scene)
             p = Player(g, w, o)
             f0 = g.frame
             why = p.play(o.minutes)
@@ -1279,10 +1642,9 @@ def main():
     if w.pics:
         w.sheet()
     w.presses.close()
-    slow = [s for s in w.slow if s[4] > 300]
     out = {"name": o.name, "start": o.start, "end": why, "frames": g.frame, "last": g.scene, "wall_s": round(time.time() - t0),
            "scenes": list(dict.fromkeys(p.scenes)) if p else [], "count": dict(p.count) if p else {}, "memory": w.mem[:1] + w.mem[-1:],
-           "slow": sorted(slow, key=lambda s: -s[1])[:10], "found": {k: n for k, n in w.seen.items()}}
+           "found": {k: n for k, n in w.seen.items()}}
     with open(os.path.join(WORK, "sessions.jsonl"), "a") as f:
         f.write(json.dumps(out) + "\n")
     w.say("END", json.dumps(out, indent=1))

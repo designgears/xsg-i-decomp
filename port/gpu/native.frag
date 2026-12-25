@@ -4,7 +4,7 @@
 struct State {
     vec4 fogcol;        // FOGCOL 0..255, w: ALPHA.FIX
     ivec4 mode;         // x: TFX | TCC<<2 | TME<<3 | FGE<<4, y: ATE|ATST<<1|AFAIL<<4|ZTE<<6|ZTST<<7, z: AREF, w: alpha source (0 As, 2 FIX) | 4: Cs * alpha is all the blend takes of either | 8: translucent, leaves no depth | 16: blended
-    ivec4 wrap;         // x: CLAMP.WMS, y: CLAMP.WMT, z: TEX1.MMAG (1 = linear)
+    ivec4 wrap;         // x: CLAMP.WMS, y: CLAMP.WMT, z: TEX1.MMAG (1 = linear), w: TEX0.TW | TH << 4 (tex can be larger, native.cpp RegionTex0)
     ivec4 region;       // CLAMP MINU/MSKU, MAXU/FIXU, MINV/MSKV, MAXV/FIXV
 };
 layout(std430, set = 0, binding = 4) readonly buffer States { State state[]; };   // one per run of batches
@@ -14,7 +14,13 @@ layout(push_constant) uniform Pass {
     vec4 target;        // x: XYOFFSET.x/16, y: XYOFFSET.y/16, z: 1/width, w: 1/height (GS pixels)
     float zscale;       // GS Z -> depth (1/2^24)
     float scale;        // high-res pixels per GS pixel
+#ifdef MID
+    float t;            // native.vert
+#endif
 } pass;
+#ifdef MID
+layout(location = 9) in vec4 v_other;
+#endif
 layout(set = 0, binding = 1) uniform sampler2D tex;   // RGBA8, alpha = the GS byte (0x80 = 1.0)
 #ifdef LATE
 // A batch after replayed effects (native.cpp DrawLate), drawn over the composite.
@@ -105,7 +111,7 @@ vec4 Texel(ivec2 i, ivec2 size) {
 }
 // The GS texture lookup: texel space, nearest or bilinear (4-bit fraction).
 vec4 Sample(vec2 st) {
-    ivec2 size = textureSize(tex, 0);
+    const ivec2 size = ivec2(1 << (b.wrap.w & 15), 1 << (b.wrap.w >> 4));
     vec2 uv = st * vec2(size);
     if (b.wrap.z == 0) return Texel(ivec2(floor(uv)), size);
     uv -= 0.5;
@@ -116,8 +122,19 @@ vec4 Sample(vec2 st) {
     vec4 c = mix(Texel(i + ivec2(0, 1), size), Texel(i + ivec2(1, 1), size), f.x);
     return mix(a, c, f.y);
 }
+#ifdef SKY
+#include "native_sky.glsl"
+#define Whole(x) (x)
+#else
+#define Whole(x) floor(x)
+#endif
 
 void main() {
+#ifdef MID
+    // A batch that only one of the two game pictures has.  Where the other one's camera did not look it is there all the
+    // time between them; elsewhere it came or went, and does so half way.
+    if (v_other.z != 0.0 && (v_other.z > 0.0) == (pass.t < 0.5) && max(abs(v_other.x), abs(v_other.y)) < v_other.w) discard;
+#endif
 #ifdef LATE
     // kGs: the GS drew there after it.  From kEdge on nothing of ours lies there yet, and the GS's pixel shows what is
     // translucent already (but not the second strip of a character, whose first is drawn here).
@@ -144,9 +161,13 @@ void main() {
     c.a = floor(c.a + 1.0 / 64.0);
 #endif
     if (tme) {
+#ifdef SKY
+        vec4 t = SkySample(v_st, v_cur, v_col.rgb);
+#else
         vec4 t = floor(Sample(v_st) * 255.0 + 0.5);
+#endif
         if (tfx == 0) {
-            c.rgb = min(floor(t.rgb * c.rgb / 128.0), vec3(255.0));
+            c.rgb = min(Whole(t.rgb * c.rgb / 128.0), vec3(255.0));
             if (tcc) c.a = min(floor(t.a * c.a / 128.0), 255.0);
         } else if (tfx == 1) {
             c.rgb = t.rgb;
@@ -165,7 +186,10 @@ void main() {
                     (atst == 7 && c.a != aref);
         if (!pass && afail != 1) discard;   // FB_ONLY (1) is approximated as a pass
     }
-    if (fge) c.rgb = floor((v_fog * c.rgb + (255.0 - v_fog) * b.fogcol.rgb) / 256.0);
+    if (fge) c.rgb = Whole((v_fog * c.rgb + (255.0 - v_fog) * b.fogcol.rgb) / 256.0);
+#ifdef SKY
+    c.rgb += SkyDither();
+#endif
     float a = (b.mode.w & 3) == 2 ? b.fogcol.w : c.a;
     // 0x80 is 1.0 and glows go up to twice that, which a blend factor cannot: it is in the colour then.
     if (a > 128.0 && (b.mode.w & 4) != 0) c.rgb *= a / 128.0;

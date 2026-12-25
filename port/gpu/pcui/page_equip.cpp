@@ -66,10 +66,16 @@ void Equipment(R b, const PmCharsMember* m) {
         const PmCharsEquip& s = m->slot[i];
         if (!s.shown) continue;
         const R q = col.top(h, 14);
-        if (Clicked(q)) { if (g_slot != i) g_list = List(); g_slot = act = i; }
-        else if (!g_choosing && Took(q) && g_slot != i) g_slot = i, g_list = List();
+        if (Clicked(q)) {
+            if (g_slot == i && !g_choosing) act = i;
+            else {
+                if (g_slot != i) g_slot = i, g_list = List();
+                g_choosing = false;
+                Sfx(PM_SFX_MOVE);
+            }
+        }
         const bool cur = g_slot == i;
-        const Look l = cur ? (g_choosing ? kCurrent : kFocus) : kPlain;
+        const Look l = cur ? (g_choosing ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         Fill(q, l == kPlain ? c::kPanel : c::kRaised, 16);
         Edge(q, 16);
         Slab(q, l, 16);
@@ -113,12 +119,11 @@ void Equipment(R b, const PmCharsMember* m) {
     if (fit.empty()) {
         Empty(in, slot.open ? ic::kPackage : ic::kLock, slot.open ? "You have nothing for this slot." : slot.note);
     } else {
-        // hovering a row while on the slots moves the focus here, a click equips at once
         const bool focus = g_choosing;
         const int go = ListRun(g_list, in, 52, int(fit.size()), focus, [&](int i, const R& r, Look l) {
             const PmCharsItem* it = fit[size_t(i)];
             const R q = r.in(0, 2);
-            if (!focus) l = kPlain;
+            if (!focus) l = in.has(ui.nav.mouse) && Over(r) ? kHover : kPlain;
             Slab(q, l);
             if (!it) {
                 Icon(kIcoS, ic::kX, q.x + 30, q.cy(), l == kFocus ? c::kInk : c::kText3);
@@ -136,6 +141,10 @@ void Equipment(R b, const PmCharsMember* m) {
             std::snprintf(o, sizeof o, "x%d", it->owned);
             Text(kLabel, q.r() - 22, q.cy(), Ink2Of(l), o, kRt);
         });
+        if (g_list.clicked) {          // straight from the slots: shows what the piece would change, the next click equips it
+            if (slot.open) g_choosing = true;
+            else Toast(slot.note, true);
+        }
         if (g_choosing) {
             const PmCharsItem* it = fit[size_t(g_list.sel)];
             Cmd k{PM_CHARS_PREVIEW_EQUIP};

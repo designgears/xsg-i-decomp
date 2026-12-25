@@ -1,0 +1,75 @@
+# The third-person camera
+
+`[game] camera = free` (settings: Gameplay > Camera; default `fixed`, the game's own).  Behind the leader while the
+player walks in the field; cutscenes, scripts that place the camera, battles and minigames keep theirs.
+
+| | |
+|---|---|
+| mouse, right stick, arrow keys | turn it (`camera_speed`, `camera_invert`); W A S D and the left stick walk by its direction |
+| mouse wheel | nearer, further, on top of `camera_distance` |
+| left / right / middle mouse button | CIRCLE (talk, examine), SQUARE (shoot), TRIANGLE (menu) |
+| nothing | after a moment it comes round behind her while she runs (`camera_follow`) |
+
+`camera_fov` is its field of view from top to bottom (the game's cameras have 40 degrees).
+
+## Where it is (`port/runtime/freecam.c`)
+
+`game.c` calls `xsg_freecam` after the game's own camera, which runs as ever (camera areas, fog, scripts) and is then
+overruled.  It is a ball of 22 cm that is pushed from the leader's head to where the camera should be and stops at the
+first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
+comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Her head's height is that of
+her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
+metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.
+
+`look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen.
+
+## What stops it (`port/runtime/freecam_walls.cpp`)
+
+The game knows walls only as the end of the ground.  The room is one model; its triangles (the strips its blocks send to
+VU1, `freecam_model.h`) go into a tree of boxes when it is entered.  Blocks that move and the map's units (doors, lifts,
+boxes) are read every frame while they are near, but not what somebody carries (Shion's plate of curry is a map unit), nor
+what turns on the spot: the signs of save points and shops pushed the camera away with every turn of theirs.
+Things that are only blended (light, glass) do not stop it, except a window with nothing behind it.
+
+It asks some hundred times a frame how far it comes, a good part of them for the pictures in between.  SSE throws out what
+certainly is not in the way, four triangles at a time; the exact test has the last word, so the answers are the same to the
+bit as without it.  While she stands and nothing near her moves, nothing is worked out again.  For that, and so that the
+camera does not graze an edge at one time and pass it at the next, her breath does not move it (`freecam.c tall`).
+
+VU1's strip program has no clipper: it drops a triangle whole when one corner is behind the camera or far outside.  From
+the middle of a room that is the floor at her feet.  While this camera has the picture `gs_bridge.cpp` keeps such
+triangles for the native renderer (`WholeAdc`) and adds them, clipped, to the packet for the GS (`WholePacket`).
+
+## Rooms with an open side (`port/runtime/freecam_patch.cpp`, `freecam_rooms.h`)
+
+Many rooms look like a stage from the inside: nothing stands where the game's own camera does.  A survey of the walkable
+rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, about 55 of them widely.
+
+- **The game's own walls**: 86 rooms have hidden blocks, and in many these are the wall and the ceiling the original's camera
+  looks in through; the room's script hides them.  With this camera they are shown (`freecam_model.h Kept`: blocks called
+  `ten` or `kabe` and a number, and a list), only while the room is entered to be drawn (`map_1.c`).
+- **Patched**: `freecam_rooms.h` has one line per piece: a box round a stretch of the room and where to put it again, turned,
+  repeated or mirrored.  When the room is entered the pieces become a model like the room's own (same textures, painted
+  light, fog), drawn behind it by `map_1.c MapDraw` while the camera has the picture.  The file has only numbers, nothing
+  of the game's data.
+- **Drawn on upwards** (flag 16): painted woods that end in mid-air ten to fifteen metres up.  The last strip of the picture goes on
+  to `to_y` and fades away there.
+- **Kept away**: where a room stays open the camera does not turn there.  Rays measure all around her how much of the picture
+  would be empty, a few directions a frame.
+- **Not up**: nor does it tilt up to where a room has no ceiling.
+- **Open on purpose** (flag 8): under the sky or in space neither applies.
+
+To try pieces without building: `[debug] freecam_patch = FILE` with such lines.
+
+## Skies that end (`port/runtime/sky_hull.cpp`)
+
+The start's street and the ruins of cf2560 have domes with open sides, no foot or no top.  When such a room is entered the rest is made from
+the dome's own rim: a panel over each gap, a foot below the horizon, a cap.  Each goes on with the texels it starts from.  This one is
+drawn with every camera, and has no setting.  How skies are drawn: NATIVE_RENDERER.md §12.
+
+## In-between pictures
+
+With `[display] frame_rate` above the original the renderer makes pictures of its own between two of the game's.  For
+these the game publishes the camera (`hud_shared.h HudLook`: the point it turns round, direction, distance, what the mouse
+had moved by then, and how far it could go in the directions around), so that it turns with the mouse as it is now while
+the world is a picture behind.  Both sides place it with `freecam_look.h`.

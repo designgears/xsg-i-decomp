@@ -12,14 +12,16 @@
 #ifndef XSG_GPU_NATIVE_SKIN_H
 #define XSG_GPU_NATIVE_SKIN_H
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "gpu_ipc.h"
+#include "buffer.hpp"
 #include "image.hpp"
 
-namespace Vulkan { class Device; class CommandBuffer; class Image; class Buffer; }
+namespace Vulkan { class Device; class CommandBuffer; class Image; class Program; }
 
 namespace xsgskin {
 
@@ -55,11 +57,17 @@ bool Live(const Mark& m);
 /* Set 0 motion history: records this batch; when the key was drawn last frame, writes last frame's
    positions into out[i].pad and its matrix into mprev (returns true). */
 bool Set0Prev(const GpuNativeHead& h, const float m[4][4], const GpuNativeVertex* v, uint32_t n, GpuNativeVertex* out, float mprev[4][4]);
-/* Start of a render pass: the draws' constants (a frame's, in `buf`), palettes and indices for all of it. */
-void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size);
+/* Start of a render pass: the draws' constants (a frame's, in `buf`), palettes (others than those sent) and indices for all of it. */
+void Begin(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& buf, VkDeviceSize at, VkDeviceSize size, const Vulkan::Buffer* palettes = nullptr);
 /* The program and the vertices, before a run of these draws; the arena as the strips' vertices.  late: over the
-   composite (native.cpp DrawLate). */
-void Bind(Vulkan::CommandBuffer& cmd, bool late = false);
+   composite (native.cpp DrawLate).  mid: of an in-between picture. */
+void Bind(Vulkan::CommandBuffer& cmd, bool late = false, bool mid = false);
+/* In-between pictures (native.cpp Between): their programs, made when they are first wanted; the palettes on their way from one
+   to another (Const.cfg2[3], the older's first) at t, one after the other. */
+void MidInit();
+Vulkan::Program* MidProgram();
+constexpr uint32_t kPalette = GPU_SKIN_PAL_NQW;   // quadwords
+Vulkan::BufferHandle Palettes(Vulkan::CommandBuffer& cmd, const std::vector<std::array<uint32_t, 2>>& pairs, float t);
 const Vulkan::Buffer& Arena();
 /* A run's constants for the shadow map: the light's matrix and screen in place of the camera's. */
 void ShadowConst(Const& c, const float m[4][4], const float scale[4], const float offset[4]);

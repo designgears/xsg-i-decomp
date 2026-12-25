@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -88,8 +89,7 @@ double g_fps_t0;
 int g_fps_n;
 float g_fps_shown;
 
-void PerfTick() {
-    double t = Seconds();
+void PerfAdd(double t) {
     if (g_last_frame_t > 0) {
         float ms = float((t - g_last_frame_t) * 1000.0);
         if (ms < 2000) {
@@ -105,6 +105,20 @@ void PerfTick() {
         g_fps_t0 = t;
         g_fps_n = 0;
     }
+}
+
+std::mutex g_presented_lock;
+std::vector<double> g_presented;       // when, since the last Frame()
+
+void PerfTick() {
+    static std::vector<double> now;
+    now.clear();
+    {
+        std::lock_guard<std::mutex> l(g_presented_lock);
+        now.swap(g_presented);
+    }
+    if (!g_st.own_rate) PerfAdd(Seconds());
+    else for (double t : now) PerfAdd(t);
 }
 
 pcui::PerfInfo Perf() {
@@ -136,6 +150,7 @@ pcui::PerfInfo Perf() {
     row("Window", "%u x %u", g_st.target_w, g_st.target_h);
     row("Picture", "%u x %u,  console's %u x %u", g_st.image_w, g_st.image_h, g_st.scan_w, g_st.scan_h);
     row("Screen sync", "%s", g_st.present);
+    if (g_st.own_rate) row("Game", "%.0f pictures a second", g_st.game_rate);
     if (g_st.native_on) row("Renderer", "native, %u batches", g_st.native_batches);
     else row("Renderer", "%s", "PlayStation 2");
     row("Queue", "%.2f of %u MB", g_st.ring_used / 1048576.0, g_st.ring_size >> 20);
@@ -256,6 +271,11 @@ void TestRun(uint32_t vsync, const Stats& s) {
             else if (k == "SHOT" && g_host.screenshot) g_host.screenshot(v);
             else if (k == "RESTART") Restart();
             else if (k == "TURN") xsginput::FightTurn(float(std::atof(v.c_str())));   // the mouse in the A.G.W.S. Battle
+            else if (k == "LOOK") {                                                    // ... and the third-person camera's
+                float dx = 0, dy = 0, wheel = 0;
+                std::sscanf(v.c_str(), "%f/%f/%f", &dx, &dy, &wheel);
+                xsginput::Look(dx, dy, wheel);
+            } else if (k == "LOOKDOWN" || k == "LOOKUP") xsginput::LookMouse(std::atoi(v.c_str()), k == "LOOKDOWN");
             else if (k == "FIRE" || k == "CEASE") xsginput::FightMouse(std::atoi(v.c_str()), k == "FIRE");
             else if (k == "KEY" || k == "KEYUP") xsginput::TestKey(v.c_str(), k == "KEY");
             else if (k == "SETUP_DROP") { if (pcui::SetupUp()) pcui::SetupTake(v); }
@@ -574,6 +594,14 @@ bool Event(const SDL_Event& e) {
         }
         if (e.type == SDL_EVENT_MOUSE_WHEEL) return true;
     }
+    if (xsginput::Looking()) {
+        if (e.type == SDL_EVENT_MOUSE_MOTION) { xsginput::Look(e.motion.xrel, e.motion.yrel, 0); return true; }
+        if (e.type == SDL_EVENT_MOUSE_WHEEL) { xsginput::Look(0, 0, e.wheel.y); return true; }
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+            xsginput::LookMouse(e.button.button, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            return true;
+        }
+    }
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:
         if (!e.key.repeat) xsgui::PointerHide();   // playing on the keyboard: the pointer goes until it moves
@@ -647,7 +675,10 @@ void Frame(uint32_t vsync, const Stats& s) {
     xsginput::SetFight(fight);
     xsginput::SetPlayers(hud ? xsgui::HudPlayers() : 1);
 #ifdef XSG_GPU_SDL
-    Capture(fight && !g_unfocused && xsgcfg::GetBool("mouse.enabled"));
+    const bool mouse = !g_unfocused && xsgcfg::GetBool("mouse.enabled");
+    const bool look = !native_ui && !fight && xsgui::HudLooking();
+    xsginput::SetLook(look, look && mouse);
+    Capture(mouse && (fight || xsginput::Looking()));
     Cursor(native_ui);
 #endif
     xsgui::PointerBegin();
@@ -711,6 +742,45 @@ bool Visible() {
 void Draw(Vulkan::CommandBuffer& cmd, uint32_t w, uint32_t h) {
     if (!Visible()) return;
     RenderDraw(cmd, ImGui::GetDrawData(), w, h);
+}
+
+struct Drawn {
+    ImDrawData dd;                       // of `lists`
+    std::vector<ImDrawList*> lists;      // our own copies: ImGui goes on with its own
+    Held held;
+    uint64_t hash = 0;
+    uint32_t images = 0;
+};
+std::shared_ptr<const Drawn> Take() {
+    if (!Visible()) return nullptr;
+    static std::vector<std::shared_ptr<Drawn>> all;   // one is free when nobody has it any more
+    static std::shared_ptr<Drawn> last;
+    if (last && last->hash == g_ui_hash && last->images == RenderImages()) return last;
+    last.reset();
+    for (auto& d : all) if (d.use_count() == 1) { last = d; break; }
+    if (!last) all.push_back(last = std::make_shared<Drawn>());
+    Drawn& d = *last;
+    const ImDrawData& from = *ImGui::GetDrawData();
+    while (int(d.lists.size()) < from.CmdLists.Size) d.lists.push_back(IM_NEW(ImDrawList)(ImGui::GetDrawListSharedData()));
+    d.dd = from;
+    for (int i = 0; i < from.CmdLists.Size; ++i) {
+        ImDrawList& l = *d.lists[size_t(i)];
+        l.CmdBuffer = from.CmdLists[i]->CmdBuffer;
+        l.IdxBuffer = from.CmdLists[i]->IdxBuffer;
+        l.VtxBuffer = from.CmdLists[i]->VtxBuffer;
+        d.dd.CmdLists[i] = &l;
+    }
+    d.held = RenderHold(&d.dd);
+    d.hash = g_ui_hash;
+    d.images = RenderImages();
+    return last;
+}
+uint64_t UiHash(const Drawn* d) { return d ? d->hash ^ uint64_t(d->images) << 48 : 0; }
+void Draw(Vulkan::CommandBuffer& cmd, const Drawn& d, uint32_t w, uint32_t h) { RenderDraw(cmd, &d.dd, w, h, &d.held); }
+void Presented() {
+    const double t = Seconds();
+    std::lock_guard<std::mutex> l(g_presented_lock);
+    if (g_presented.size() < 4096) g_presented.push_back(t);
 }
 
 }  // namespace xsgmenu

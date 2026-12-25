@@ -1,4 +1,4 @@
-"""The automatic player (playthrough.py), and what it once found: about two minutes.
+"""The automatic player (playthrough.py), and what it once found: about three minutes.
 
     python port/tools/agent/tests/test_playthrough.py       (XSG_WIN_DIR: the build)
 """
@@ -53,6 +53,21 @@ def marks():
         raise AssertionError(got)
 
 
+def lifts():
+    """The Elsa's machine room is three floors with two lifts between them: down one, across, up the other (it once
+    stood there for good, nav.Floor)."""
+    g, w, p = start("test_lifts", "cf9051", 1)
+    with g:
+        go(g, p, "cf0621")
+        first = len(p.scenes)
+        for _ in range(20):
+            p.play(0.5)
+            floors = {at[1] for at in p.known if at[0] == "cf0621"}
+            if len(floors) == 3 or "cf0571" in p.scenes[first:]:
+                return
+        raise AssertionError((floors, p.scenes))
+
+
 def film():
     """ev3091's film unit takes over a crate's record (cf1210): its first update came before the script (unit6003.c)."""
     g, w, p = start("test_film", "cf9051", 1)
@@ -68,6 +83,6 @@ def film():
 
 
 if __name__ == "__main__":
-    for f in (marks, film, plays):
+    for f in (marks, film, lifts, plays):
         f()
         print(f.__name__, "ok", flush=True)

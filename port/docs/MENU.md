@@ -21,7 +21,7 @@ performance figures share its look.
 |---|---|---|
 | open the system screen; close it | F1 or Esc; F1, or Esc in the left column | View (Back), View + Menu, or Guide; B in the left column |
 | section | click; Q / E or Z / C | LB / RB or LT / RT (in the game's menu only LT / RT) |
-| move, change | arrows or WASD, Enter; a click, the wheel, dragging a slider | D-pad or left stick, A |
+| move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
 | fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
 | quicksave, quickload | F5, F9 | |
@@ -149,6 +149,8 @@ mode = fps
 # only differences from the default layout (STAGE10_INPUT.md §2); NONE unbinds a default
 Space = CROSS
 Escape = NONE
+# a key that is only the button's second: the prompts show the other one
+K = L2, second
 
 [debug]
 fps = 600
@@ -166,7 +168,7 @@ remapping syntax is unchanged. When a binding is edited in the menu, the
 
 ### settings.ini reference
 
-Generated from `port/runtime/xsg_settings_table.h` (72 user settings, 91 `[debug]`
+Generated from `port/runtime/xsg_settings_table.h` (82 user settings, 96 `[debug]`
 switches; plus the free-form binding entries of `[keyboard]`/`[gamepad]`). "replaces" is the
 environment variable the setting took over; it is no longer read.
 
@@ -175,6 +177,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] fullscreen` | `1` | 0, 1 | live | `XSG_GPU_FULLSCREEN` | Borderless fullscreen (F11 and Alt + Enter toggle). |
 | `[display] window_scale` | `3` | 1..5 | live | `XSG_GPU_SCALE` | The window's height when not fullscreen: 480, 720, 900, 1080 or 1440 lines. |
 | `[display] present` | `mailbox` | mailbox, fifo, immediate, auto | live | `XSG_GPU_PRESENT` | Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1). |
+| `[display] frame_rate` | `original` | original, 60, 120, 144, 165, 240, display, unlimited | live | – | Pictures a second: the game's own (30 mostly), or others drawn between them (native renderer). The game's speed stays what it is; it is seen one of its pictures later. |
 | `[display] aspect` | `4:3` | 4:3, 16:9, stretch | live | `XSG_GPU_ASPECT` | Display aspect ratio. |
 | `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window or integer scaling. |
 | `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | Blit filter. |
@@ -196,6 +199,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer: 448 lines times this. auto: what the window's height needs. |
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
 | `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
+| `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution, native renderer). |
 | `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off. |
 | `[renderer] shadow_angle` | `40` | 0..85 | live | `XSG_GPU_SHADOW_ANGLE` | Shadow light lean from the game's overhead light (degrees). |
 | `[renderer] shadow_azimuth` | `135` | 0..359 | live | `XSG_GPU_SHADOW_AZIMUTH` | Shadow light direction around the vertical (degrees, world space): one sun for the whole scene. |
@@ -208,7 +212,14 @@ environment variable the setting took over; it is no longer read.
 | `[game] modified_disc` | `0` | 0, 1 | restart | – | 1: accept program files (SLUS, overlays) that differ from the US release but keep its size, e.g. a fan translation that patches text in place. |
 | `[game] text_speed` | `normal` | normal, fast, instant | live | – | How fast dialogue text types out: normal (the original), fast (3x), instant (a line at once). |
 | `[game] agws_controls` | `pc` | pc, sticks | live | – | The A.G.W.S. Battle: pc (keys and mouse, or a stick to walk and one to turn) or sticks (the PS2's: both sticks as a tank's levers). |
-| `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue goes on by itself after the time it takes to read it (R1 while somebody talks). |
+| `[game] camera` | `fixed` | fixed, free | live | – | The camera while walking: fixed (the game's own) or free (third person: behind the leader, turned with the right stick or the mouse; port/runtime/freecam.c). |
+| `[game] camera_distance` | `32` | 10..80 | live | – | How far the third-person camera is from the leader, tenths of a metre. |
+| `[game] camera_fov` | `50` | 35..80 | live | – | The third-person camera's field of view from top to bottom, degrees (the game's own has 40). |
+| `[game] camera_speed` | `100` | 20..300 | live | – | How fast the third-person camera turns (percent). |
+| `[game] camera_follow` | `1` | 0, 1 | live | – | The third-person camera comes round behind the leader while she runs and nobody turns it. |
+| `[game] camera_invert` | `0` | 0, 1 | live | – | The third-person camera looks up when the stick or the mouse goes down. |
+| `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
+| `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
@@ -238,8 +249,8 @@ environment variable the setting took over; it is no longer read.
 | `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |
 | `[gamepad] confirm` | `pc` | pc, ps2 | live | – | Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms. |
 | `[gamepad] rumble` | `100` | 0..100 | live | – | Vibration strength (percent; 0: off). |
-| `[mouse] enabled` | `1` | 0, 1 | live | – | Play with the mouse: menus follow the pointer, clicks select. |
-| `[mouse] hover` | `1` | 0, 1 | live | – | Hovering a menu entry selects it (off: only a click does). |
+| `[mouse] enabled` | `1` | 0, 1 | live | – | Play with the mouse. |
+| `[mouse] hover` | `1` | 0, 1 | live | – | Hovering an entry in battle and in the game's own lists selects it (off: only a click does). The rebuilt menus go by clicks either way. |
 | `[mouse] field` | `hold` | off, hold, click | live | – | Walking: hold the left button to walk toward the pointer, or click a spot to walk there. |
 | `[mouse] run_radius` | `96` | 16..400 | live | – | Pointer distance from the player (game px) at which walking becomes running. |
 | `[mouse] click_advances` | `1` | 0, 1 | live | – | A left click where nothing is clickable confirms (advances text, talks). |
@@ -256,6 +267,8 @@ environment variable the setting took over; it is no longer read.
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Allow the Vulkan validation layer. |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
 | `[debug] stream` | (empty) | text | restart | `XSG_STREAM` | Raw 512x448 RGB24 live stream FIFO path. |
+| `[debug] agent_keys` | `0` | 0, 1 | restart | – | Test: the agent's buttons go along with the player's keys and pads instead of replacing them. |
+| `[debug] freecam_patch` | (empty) | text | restart | – | Test: a file with lines like those of port/runtime/freecam_rooms.h, used in place of them. |
 | `[debug] jump` | (empty) | text | restart | – | Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c). |
 | `[debug] jump2` | (empty) | text | restart | – | Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c). |
 | `[debug] pos` | (empty) | text | restart | – | Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c). |
@@ -328,6 +341,9 @@ environment variable the setting took over; it is no longer read.
 | `[debug] owner_thread` | (empty) | text | restart | `XSG_GPU_OWNER_THREAD` | Native FX owner thread. |
 | `[debug] fx_trace` | (empty) | text | restart | `XSG_GPU_FX_TRACE` | Native FX trace. |
 | `[debug] mv_view` | (empty) | text | restart | `XSG_GPU_MV_VIEW` | Motion vector view. |
+| `[debug] mid_test` | (empty) | text | restart | – | In-between pictures (display.frame_rate) measured: every game picture made again from its two neighbours, its error in the log; pictures into this folder. |
+| `[debug] mid_shots` | (empty) | text | restart | – | ... which of them as PNGs (vsyncs). |
+| `[debug] frame_rate_log` | (empty) | text | restart | – | With display.frame_rate: a line for every picture shown, into this file (xsg_gpu.cpp OutputRun). |
 | `[debug] gpu_prof` | (empty) | text | restart | `XSG_GPU_PROF` | xsg-gpu profiler. |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
 | `[debug] vu0_ref` | (empty) | text | restart | `XSG_VU0_REF` | 0: run the VU0 sin/cos program on the VU interpreter instead of its C version. |
@@ -402,7 +418,8 @@ and a movie's subtitles.
 
 While somebody talks, L1 (or the wheel) opens the log: every line of dialogue and every subtitle since the start, kept
 by xsg-gpu. The game stands still under it (`XSG_GPU_HOLD_LOG`). R1 switches `[game] text_auto`: a page that waits for
-the button goes on by itself after the time it takes to read it (`hud.c read_on`). Voiced scenes go on with their voices
+the button goes on by itself after the time it takes to read it (`hud.c turn`; when the text only moves up, what was
+there already takes none), and so do the combat tutorial's; a line along the box's foot shows how long it stays. Voiced scenes go on with their voices
 either way.
 
 Still the game's own drawing: the cards, table and windows of Xenocard, the casino's machines and tables

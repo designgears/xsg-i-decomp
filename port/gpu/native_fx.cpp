@@ -33,6 +33,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace xsgfx {
@@ -146,6 +147,13 @@ struct Tex {
     std::array<uint32_t, 256> clut;           // ... with these colours (indexed formats)
     uint32_t replay = 0;                      // ... for this ReplayList
     Vulkan::ImageHandle img;
+    std::shared_ptr<struct Held> held;        // it is a picture of ours; the rest only if that cannot be had
+};
+/* A copy the game makes of a part of the frame, x, y, w, h, into another buffer (HeldCopy): when the first `at` primitives are drawn. */
+struct Copied {
+    uint32_t at;
+    int x, y, w, h, dx, dy;
+    std::shared_ptr<struct Held> to;
 };
 
 struct PostFrame {
@@ -164,8 +172,43 @@ struct PostFrame {
     std::vector<GpuPrim> prims;
     std::vector<std::shared_ptr<Tex>> texs;   // per prim (null: none / frame)
     uint32_t loose = 0;                       // Deferred
+    bool still = false;                       // all that is drawn into a buffer without native batches (StillDraw)
+    std::shared_ptr<Held> pic;                // what the native batches and all this make (g_post)
+    std::vector<std::shared_ptr<Tex>> held;   // the textures that are pictures of ours
+    std::vector<Copied> copies;
 };
 std::map<uint32_t, PostFrame> g_post;
+
+/* What a frame buffer of the GS's holds, as a picture of ours (NATIVE_RENDERER.md §13).  The game does not draw its scene anew for
+   every picture it shows: it pauses, fades out or tears up one it has, with copies of whole buffers and sprites that
+   read them.  The GS has those pictures too, but 4:3 and at 1x. */
+struct Held {
+    uint32_t w = 512, h = 448, mx = 0;        // as native.h LiveImage's, at scale s
+    int s = 0;
+    Vulkan::ImageHandle img;                  // the colours and the GS's alpha, GENERAL; null: not put together yet, or lost
+    std::unique_ptr<PostFrame> todo;          // how it is made: what the GS drew over `from` (null: over black)
+    std::shared_ptr<Held> from;               // without `todo`: as good as this one
+    Vulkan::ImageHandle fit;                  // img for a window of another shape, or another scale
+    uint32_t fit_mx = 0;
+    int fit_s = 0;
+};
+struct Content {
+    enum How { Batches, Still, Copy } how = Batches;   // how it came to be, the last time
+    std::shared_ptr<Held> pic;                // null: not known, or nothing of ours
+    uint32_t frame = ~0u;                     // the vsync interval that was in
+    bool native = false;                      // there is something of ours to be seen in it
+    float seen = 0;                           // (not yet: how much of it was drawn from pictures of ours, in pixels)
+    std::bitset<32 * 28> other;               // the 16 x 16 pixels that something else covers
+    uint32_t of = ~0u, at = 0;                // Copy: of this buffer in the middle of its scene, after so many of its deferred effects
+};
+std::map<uint32_t, Content> g_content;        // per FBP
+std::vector<uint32_t> g_rt_want;              // render targets the snapshots of this moment lack (Record)
+bool g_covered;                               // one of the native menus lies over the picture (Covered)
+bool Known(const Held& h) { return h.img || h.todo || (h.from && Known(*h.from)); }
+bool HeldOn() {
+    static const bool on = !(xsgcfg::CStr("debug.fx_held") && std::atoi(xsgcfg::CStr("debug.fx_held")) == 0);   // 0: as before there was this
+    return on;
+}
 /* Deferred effects (the battle's sparks, barriers, glows): blended draws into a buffer that
    native batches drew into this frame, recorded and redrawn at S× over the composite instead of
    left to the 1x GS (whose pixels would take the scene behind them down to 1x).  The ownership GS
@@ -304,6 +347,128 @@ bool Overlaps(uint32_t tbp, uint32_t tsize_blocks, uint32_t fbp_blocks) {
     return tbp < fbp_blocks + fb_blocks && fbp_blocks < tbp + tsize_blocks;
 }
 
+/* ---- what the buffers hold (Held) ---- */
+/* Frames with a scene read those pictures only where the GS's own do not reach: at 4:3 they are the PS2's to the pixel. */
+bool Wide() { return xsgnative::WideW() > 512; }
+/* The deferred effects of the frame that is being drawn into a buffer. */
+PostFrame& OverlayNow(uint32_t fbp) {
+    PostFrame& ov = g_ov[fbp];
+    if (ov.nat_frame != g_frame) {
+        ov = PostFrame();
+        ov.nat_frame = g_frame;
+        g_ov_box[fbp].clear();
+    }
+    return ov;
+}
+/* The picture that a texture read by a draw into buffer `into` is, if it is another buffer's and there is something of ours in it. */
+std::shared_ptr<Held> HeldAt(uint64_t tex0, uint32_t into) {
+    const uint32_t tbp = Bits(tex0, 0, 14);
+    if (tbp % 32 || Bits(tex0, 14, 6) != 8 || Bits(tex0, 20, 6) > 1) return nullptr;
+    const auto it = g_content.find(tbp / 32);
+    if (it == g_content.end() || !it->second.native) return nullptr;
+    Content& k = it->second;
+    // A copy of the very frame that is being drawn, from the middle of its scene: characters that refract what is behind them have it
+    // made, over the picture that is being faded out.  Hardly ever is it read for more than that, so it is only taken when it is.
+    if (k.of == into && k.frame == g_frame) {
+        std::vector<Copied>& to = OverlayNow(into).copies;   // (in the order they were made)
+        to.insert(std::upper_bound(to.begin(), to.end(), k.at, [](uint32_t at, const Copied& c) { return at < c.at; }), {k.at, 0, 0, 512, 448, 0, 0, k.pic});
+        k.of = ~0u;
+    }
+    return k.pic;
+}
+/* A buffer's picture is from now on what the GS draws over `from` (null: over black). */
+void Begin(Content& k, std::shared_ptr<Held> from) {
+    auto h = std::make_shared<Held>();
+    h->from = std::move(from);
+    h->todo = std::make_unique<PostFrame>();
+    const int c = Bits(g.reg[0x00], 9, 1);
+    PostFrame& st = *h->todo;
+    st.still = true;
+    st.nat_frame = g_frame;
+    st.fbw = std::max(1u, Bits(g.reg[0x4c + c], 16, 6));
+    st.psm = Bits(g.reg[0x4c + c], 24, 6);
+    st.zbp = Bits(g.reg[0x4e + c], 0, 9);
+    st.zpsm = Bits(g.reg[0x4e + c], 24, 4);
+    st.trig_gen = xsgnative::MirrorGen();
+    k.how = Content::Still;
+    k.pic = std::move(h);
+    k.frame = g_frame;
+    k.native = k.pic->from != nullptr;
+    k.seen = 0;
+    k.other.reset();
+}
+/* Something else is written over the memory from block bp on. */
+void Overwritten(uint32_t bp, uint32_t blocks, uint32_t but = ~0u) {
+    for (auto& [d, k] : g_content)
+        if (d != but && k.pic && Overlaps(bp, blocks, d * 32)) k.pic.reset(), k.native = false;
+}
+/* The post phase of the frame that is being drawn begins, with the draw or the copy that comes now. */
+void StartPost(PostFrame& pf, uint32_t path) {
+    const uint64_t prim = g.reg[0x00];
+    const int c = Bits(prim, 9, 1);
+    const uint64_t frame = g.reg[0x4c + c], tex0 = g.reg[0x06 + c];
+    pf.active = true;
+    pf.done = false;
+    pf.bad = false;
+    pf.why.clear();
+    pf.prims.clear();
+    pf.texs.clear();
+    pf.snap_tex.clear();
+    pf.held.clear();
+    pf.copies.clear();
+    pf.fbw = std::max(1u, Bits(frame, 16, 6));
+    pf.psm = Bits(frame, 24, 6);
+    pf.zbp = Bits(g.reg[0x4e + c], 0, 9);
+    pf.zpsm = Bits(g.reg[0x4e + c], 24, 4);
+    pf.trig_gen = xsgnative::MirrorGen();
+    pf.post_drawn.clear();
+    g_snap_req = true;
+    g_npost_frames++;
+    {
+        char b[256];
+        std::snprintf(b, sizeof b, "path %u prim %#x TEX0 %#llx ALPHA %#llx TEST %#llx FRAME %#llx", path,
+                      uint32_t(prim & 0x7ff), (unsigned long long)tex0, (unsigned long long)g.reg[0x42 + c],
+                      (unsigned long long)g.reg[0x47 + c], (unsigned long long)frame);
+        pf.trigger = b;
+    }
+}
+/* A copy inside the GS's memory.  exact: between buffers of one width and format. */
+void HeldCopy(uint32_t path, uint32_t sbp, uint32_t dbp, uint32_t blocks, int sx, int sy, int dx, int dy, int w, int h, bool exact) {
+    if (!HeldOn()) return;
+    exact &= sbp % 32 == 0 && dbp % 32 == 0 && sbp != dbp;
+    const uint32_t from = sbp / 32, to = dbp / 32;
+    const bool whole = exact && !(sx | sy | dx | dy) && w >= 512 && h >= 448;
+    std::shared_ptr<Held> pic;
+    if (auto it = g_content.find(from); exact && it != g_content.end() && it->second.native) pic = it->second.pic;
+    // the effects of the frame it is taken out of, if that is being drawn: the copy is made between them
+    PostFrame* now = nullptr;
+    if (auto it = g_post.find(from); pic && it != g_post.end() && it->second.active) now = &it->second;
+    else if (pic && pic->todo && pic->todo->nat_frame == g_frame) now = pic->todo.get();
+    const auto old = g_content.find(to);
+    const std::shared_ptr<Held> under = !whole && old != g_content.end() && old->second.native ? old->second.pic : nullptr;
+    if (auto it = g_post.find(from); Wide() && pic && under && !now && it != g_post.end() && it->second.nat_frame == g_frame) {
+        StartPost(it->second, path);   // (a part of the new scene goes into the picture that hides it, a battle's opening)
+        now = &it->second;
+    }
+    Overwritten(dbp, blocks);
+    if (!whole && !under) return;
+    if (whole && !pic) { g_content[to] = {Content::Copy, nullptr, g_frame}; return; }
+    if (!whole && !(pic && now)) return;
+    const auto scene = g_post.find(from);
+    const bool mid = !now && scene != g_post.end() && scene->second.nat_frame == g_frame;
+    if (now || mid) {
+        auto made = std::make_shared<Held>();
+        made->from = !whole ? under : now && now->still ? nullptr : pic;   // (should that frame never be put together, or the copy not be taken)
+        if (now) now->copies.push_back({uint32_t(now->prims.size()), sx, sy, w, h, dx, dy, made});
+        pic = std::move(made);
+    }
+    Content& k = g_content[to];
+    if (whole) k = {Content::Copy, nullptr, g_frame};
+    if (mid) k.of = from, k.at = Deferred(from);
+    k.pic = std::move(pic);
+    k.native = true;
+}
+
 void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, bool mirror_ok = false) {
     if (pf.bad) return;
     if (pf.prims.size() >= 32768) { Bad(pf, "more than 32768 post draws"); return; }
@@ -403,28 +568,51 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
             Bad(pf, "Z buffer read as a texture");
             return;
         } else {
+            // another buffer of the game's (the picture before this one, or a copy it made): ours, at full width and size
+            const std::shared_ptr<Held> held = mirror_ok || !(pf.still || Wide()) ? nullptr : HeldAt(tex0, fbp);
+            if (Tracing() && !mirror_ok) Log("v%u: fbp %#x reads bp %#x, %s", g_frame, fbp, tbp, held ? "a picture of ours" : "the GS's");
             for (uint32_t d : pf.post_drawn)
-                if (Overlaps(tbp, tblocks, d * 32)) { Bad(pf, "texture rendered by the GS after the effect started"); return; }
+                if (!held && Overlaps(tbp, tblocks, d * 32)) { Bad(pf, "texture rendered by the GS after the effect started"); return; }
             // A render target read back (the previous frame for a motion blur): the upload
             // mirror never sees GS drawing, so take it from the GS memory at the trigger
             // (unless an upload replaced those pages since).
             bool rt = false;
             for (uint32_t d : g_rendered)
                 if (!mirror_ok && Overlaps(tbp, tblocks, d * 32)) {
-                    // Snapshots copy this target's pages from now on; this frame's was taken
-                    // already, so the first frame that reads it is not replayed.
-                    if (!g_rt_read.count(d)) { g_rt_read[d] = g_frame; Bad(pf, "render target read first time (snapshotted from now on)"); return; }
+                    // Snapshots copy this target's pages from now on; this frame's was taken already, but nobody
+                    // has drawn into them since (post_drawn): they are fetched now (Gif).
+                    if (!g_rt_read.count(d)) g_rt_want.push_back(d);
                     g_rt_read[d] = g_frame;
                     rt = true;
                 }
+            const uint64_t rtex = xsgnative::RegionTex0(tex0, g.reg[0x08 + c]);   // as much of it as can be read
+            if (pf.still && rt && !held) { Bad(pf, "a buffer of the GS's own"); return; }   // (there is no snapshot)
+            if (held) {
+                for (const auto& h : pf.held)
+                    if (h->held == held && h->tex0 == rtex && h->texa == g.reg[0x3b]) t = h;
+                if (!t) {
+                    t = std::make_shared<Tex>();
+                    t->w = 1u << std::min(10u, Bits(rtex, 26, 4));
+                    t->h = 1u << std::min(10u, Bits(rtex, 30, 4));
+                    t->tex0 = rtex;
+                    t->texa = g.reg[0x3b];
+                    t->from_snap = !pf.still && xsgnative::TextureGen(tex0) <= pf.trig_gen;
+                    t->held = held;
+                    pf.held.push_back(t);
+                }
+                p.kind[2] = 1;
+                pf.prims.push_back(p);
+                pf.texs.push_back(t);
+                return;
+            }
             if (rt && xsgnative::TextureGen(tex0) <= pf.trig_gen) {
                 const bool indexed = ((tex0 >> 20) & 63) >= 0x13;
-                auto& nt = pf.snap_tex[{tex0 & ((1ull << 61) - 1), g.reg[0x3b], indexed ? xsgnative::ClutHash() : 0}];
+                auto& nt = pf.snap_tex[{rtex & ((1ull << 61) - 1), g.reg[0x3b], indexed ? xsgnative::ClutHash() : 0}];
                 if (!nt) {
                     nt = std::make_shared<Tex>();
-                    nt->w = 1u << tw;
-                    nt->h = 1u << th;
-                    nt->tex0 = tex0;
+                    nt->w = 1u << std::min(10u, Bits(rtex, 26, 4));
+                    nt->h = 1u << std::min(10u, Bits(rtex, 30, 4));
+                    nt->tex0 = rtex;
                     nt->texa = g.reg[0x3b];
                     nt->from_snap = true;
                     if (indexed) xsgnative::ClutColours(tex0, nt->texa, nt->clut.data());
@@ -444,11 +632,11 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
             {
                 const bool idx = ((tex0 >> 20) & 63) >= 0x13;
                 const uint64_t ch = idx ? xsgnative::ClutHash() : 0;
-                if (last.t && last.tex0 == tex0 && last.texa == g.reg[0x3b] && last.up == xsgnative::UploadGen() && last.clut == ch &&
+                if (last.t && last.tex0 == rtex && last.texa == g.reg[0x3b] && last.up == xsgnative::UploadGen() && last.clut == ch &&
                     !cache.empty()) {
                     t = last.t;
                 } else {
-                    last.tex0 = tex0; last.texa = g.reg[0x3b]; last.up = xsgnative::UploadGen(); last.clut = ch; last.t.reset();
+                    last.tex0 = rtex; last.texa = g.reg[0x3b]; last.up = xsgnative::UploadGen(); last.clut = ch; last.t.reset();
                 }
             }
             if (!t) {
@@ -456,14 +644,14 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
             // textures every frame, so neither the mirror's nor the pages' upload generation
             // keeps a decode), and the CLUT buffer for indexed formats
             const bool indexed = ((tex0 >> 20) & 63) >= 0x13;
-            const auto key = std::make_tuple(tex0 & ((1ull << 61) - 1), g.reg[0x3b],
-                                             xsgnative::TextureHash(tex0) ^ (indexed ? xsgnative::ClutHash() * 31 : 0));
+            const auto key = std::make_tuple(rtex & ((1ull << 61) - 1), g.reg[0x3b],
+                                             xsgnative::TextureHash(rtex) ^ (indexed ? xsgnative::ClutHash() * 31 : 0));
             auto it = cache.find(key);
             if (it == cache.end()) {
                 pf.texels += uint64_t(1u << tw) << th;
                 if (pf.texels > (24u << 20)) { Bad(pf, "too many texture decodes"); return; }
                 auto nt = std::make_shared<Tex>();
-                nt->px = xsgnative::DecodeMirrorTexture(tex0, g.reg[0x3b], &nt->w, &nt->h);
+                nt->px = xsgnative::DecodeMirrorTexture(rtex, g.reg[0x3b], &nt->w, &nt->h);
                 it = cache.emplace(key, nt).first;
             }
             t = it->second;
@@ -474,6 +662,72 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
     }
     pf.prims.push_back(p);
     pf.texs.push_back(t);
+}
+
+/* A draw into a buffer without native batches in this vsync interval.  What the GS makes there of pictures of ours is recorded, and
+   drawn again when it is shown, or read (PictureOf). */
+void StillDraw(uint32_t fbp, const Vtx* v, int n, uint32_t type) {
+    const uint64_t prim = g.reg[0x00];
+    const int c = Bits(prim, 9, 1);
+    const uint64_t frame = g.reg[0x4c + c], test = g.reg[0x47 + c], tex0 = g.reg[0x06 + c], xyoff = g.reg[0x18 + c], sc = g.reg[0x40 + c];
+    const auto it = g_content.find(fbp);
+    const bool going = it != g_content.end() && it->second.how == Content::Still && it->second.frame == g_frame;
+    // only the depth is written (it is cleared at the start of every frame, of a pause as well): nothing new
+    const bool never = Bits(test, 0, 1) && Bits(test, 1, 3) == 0, colour = (Bits(frame, 32, 32) & 0xffffff) != 0xffffff && !(never && !(Bits(test, 12, 2) & 1));
+    if (!going && !colour) return;
+    OvBox b = {1e9f, 1e9f, -1e9f, -1e9f};
+    for (int i = 0; i < n; ++i) {
+        const float x = (float(v[i].x) - float(Bits(xyoff, 0, 16))) / 16.0f, y = (float(v[i].y) - float(Bits(xyoff, 32, 16))) / 16.0f;
+        b.x0 = std::min(b.x0, x); b.y0 = std::min(b.y0, y); b.x1 = std::max(b.x1, x); b.y1 = std::max(b.y1, y);
+    }
+    // a sprite over all of it (games draw to 511 as often as to 512) that leaves nothing of what was there
+    const uint64_t al = g.reg[0x42 + c];
+    const bool hides = colour && !(Bits(frame, 32, 32) & 0xffffff) && (never || !Bits(test, 0, 1) || Bits(test, 1, 3) == 1) && !Bits(test, 14, 1) &&
+                       (!Bits(prim, 6, 1) || (Bits(al, 0, 8) & 0xcf) == 0 || (Bits(al, 0, 8) == 0x64 && Bits(al, 32, 8) == 0x80));
+    const bool all = type == 6 && b.x0 <= 0 && b.y0 <= 0 && b.x1 >= 511 && b.y1 >= 447 && !Bits(sc, 0, 11) && Bits(sc, 16, 11) >= 511 &&
+                     !Bits(sc, 32, 11) && Bits(sc, 48, 11) >= 447;
+    const bool tex = Bits(prim, 4, 1), self = tex && Bits(tex0, 0, 14) == fbp * 32;
+    const std::shared_ptr<Held> held = tex && !self ? HeldAt(tex0, fbp) : nullptr;
+    Content& k = g_content[fbp];
+    if (all && hides && !self) {
+        if (tex && !held) { k = {Content::Still, nullptr, g_frame}; return; }   // another kind of picture: a movie, the title
+        Begin(k, nullptr);
+    } else if (!k.pic) {
+        return;
+    } else if (!going) {
+        // (batches that have not been shown: this belongs to them, and the composite takes it from the GS)
+        if (!k.native || (k.how == Content::Batches && !Known(*k.pic))) return;
+        Begin(k, k.pic);
+    }
+    if (!k.native && tex && !self) {
+        if (!held) { k.pic.reset(); return; }
+        const float dx = float(int(v[1].x) - int(v[0].x)) / 16, dy = float(int(v[1].y) - int(v[0].y)) / 16;
+        k.seen += type == 6 ? std::fabs(dx * dy)
+                            : std::fabs(dx * float(int(v[2].y) - int(v[0].y)) - dy * float(int(v[2].x) - int(v[0].x))) / 32;
+        k.native = k.seen >= 0.5f * 512 * 448;
+    }
+    if (type == 6 && hides && !held && !self && !all) {
+        for (int y = std::max(0, int(std::ceil(b.y0 / 16))); y < std::min(28, int(b.y1 / 16)); ++y)
+            for (int x = std::max(0, int(std::ceil(b.x0 / 16))); x < std::min(32, int(b.x1 / 16)); ++x) k.other.set(size_t(y * 32 + x));
+        if (k.other.count() > k.other.size() * 3 / 4) { k.pic.reset(); k.native = false; return; }
+    }
+    PostFrame& st = *k.pic->todo;
+    Record(st, fbp, v, n, type);
+    if (!st.bad) return;
+    if (g_covered) {        // (nobody sees it: the PS2's own menu, whose background would come up when ours closes)
+        st.bad = false;
+        return;
+    }
+    static std::string last;
+    if (st.why != last) Log("v%u: a picture without native batches that cannot be drawn: %s", g_frame, st.why.c_str());
+    last = st.why;
+    k.pic.reset();
+    k.native = false;
+}
+
+/* A blend that leaves the destination's colour as it is: (A - B) * 0 + Cd. */
+bool BlendsNothing(uint64_t alpha) {
+    return Bits(alpha, 6, 2) == 1 && (Bits(alpha, 0, 2) == Bits(alpha, 2, 2) || (Bits(alpha, 4, 2) == 2 && Bits(alpha, 32, 8) == 0));
 }
 
 void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
@@ -501,6 +755,7 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
             g_drawn.insert(fbp);
             g_rendered.insert(fbp);
             g_rt_gen[fbp] = last_gen;
+            Overwritten(fbp * 32, 512 * 448 * 4 / 256, fbp);
         }
         for (auto& [f, q] : g_post)
             if (q.active && f != fbp) q.post_drawn.insert(fbp);
@@ -535,7 +790,10 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
             }
         }
     }
-    if (it == g_post.end() || it->second.nat_frame != g_frame) return;
+    if (it == g_post.end() || it->second.nat_frame != g_frame) {
+        if (HeldOn()) StillDraw(fbp, v, n, type);
+        return;
+    }
     PostFrame& pf = it->second;
     // Trigger: a read of this buffer (or its Z) as a texture, or a draw over most of the screen.
     const uint64_t tex0 = g.reg[0x06 + c];
@@ -563,34 +821,10 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
     if (!trig && writes) {
         // A full-screen blended sprite (fades, flashes); opaque ones (clears) are not effects,
         // and neither is a blend that leaves the destination as it is ((A - B) * 0 + Cd).
-        const uint64_t al = g.reg[0x42 + c];
-        const uint32_t A = Bits(al, 0, 2), B = Bits(al, 2, 2), C = Bits(al, 4, 2), D = Bits(al, 6, 2);
-        const bool noop = D == 1 && (A == B || (C == 2 && Bits(al, 32, 8) == 0));
-        trig = type == 6 && Bits(prim, 6, 1) && !noop && area >= 0.9f * 512 * 448;
+        trig = type == 6 && Bits(prim, 6, 1) && !BlendsNothing(g.reg[0x42 + c]) && area >= 0.9f * 512 * 448;
     }
     if (!trig) return;
-    pf.active = true;
-    pf.done = false;
-    pf.bad = false;
-    pf.why.clear();
-    pf.prims.clear();
-    pf.texs.clear();
-    pf.snap_tex.clear();
-    pf.fbw = std::max(1u, Bits(frame, 16, 6));
-    pf.psm = Bits(frame, 24, 6);
-    pf.zbp = Bits(g.reg[0x4e + c], 0, 9);
-    pf.zpsm = Bits(g.reg[0x4e + c], 24, 4);
-    pf.trig_gen = xsgnative::MirrorGen();
-    pf.post_drawn.clear();
-    g_snap_req = true;
-    g_npost_frames++;
-    {
-        char b[256];
-        std::snprintf(b, sizeof b, "path %u prim %#x TEX0 %#llx ALPHA %#llx TEST %#llx FRAME %#llx", path,
-                      uint32_t(prim & 0x7ff), (unsigned long long)tex0, (unsigned long long)g.reg[0x42 + c],
-                      (unsigned long long)g.reg[0x47 + c], (unsigned long long)frame);
-        pf.trigger = b;
-    }
+    StartPost(pf, path);
     Record(pf, fbp, v, n, type);
 }
 
@@ -633,6 +867,16 @@ bool EdgeFx() {
         on = !(v && *v == '0');
     }
     return on;
+}
+
+/* A blended draw that sets the frame's alpha, and neither colour nor Z.  The refracting characters begin with one over the
+   whole screen: it takes the alpha bit from every pixel, the character's batches put it back on theirs, and a sprite over
+   the whole screen that tests it (DATE) then tints those alone.  The ownership GS has to see the first of them as well: with
+   the scene's 0x80 still everywhere the last one passed on every pixel, and none was the native layer's any more. */
+bool AlphaOnly(int c) {
+    const uint64_t frame = g.reg[0x4c + c], test = g.reg[0x47 + c];
+    const bool z = !Bits(g.reg[0x4e + c], 32, 1) && !(Bits(test, 0, 1) && Bits(test, 1, 3) == 0 && Bits(test, 12, 2) == 1);   // (never, FB_ONLY)
+    return Bits(g.reg[0x00], 6, 1) && !z && BlendsNothing(g.reg[0x42 + c]) && Bits(frame, 24, 6) == 0 && Bits(frame, 56, 8) != 0xff;
 }
 
 /* Defer this primitive (see g_ov)?  Records it when so. */
@@ -686,12 +930,7 @@ bool Defer(const Vtx* v, int n, uint32_t type) {
             }
         if (Overlaps(tbp, tblocks, Bits(g.reg[0x4e + c], 0, 9) * 32)) { g_nrefuse[2]++; return Veto(fbp, v, n); }
     }
-    PostFrame& ov = g_ov[fbp];
-    if (ov.nat_frame != g_frame) {
-        ov = PostFrame();
-        ov.nat_frame = g_frame;
-        g_ov_box[fbp].clear();
-    }
+    PostFrame& ov = OverlayNow(fbp);
     ov.fbw = std::max(1u, Bits(frame, 16, 6));
     ov.psm = Bits(frame, 24, 6);
     ov.zbp = Bits(g.reg[0x4e + c], 0, 9);
@@ -748,7 +987,7 @@ void Kick(uint32_t path, uint32_t x, uint32_t y, uint32_t z, bool draw) {
     if (g.nv < need) return;
     if (draw) {
         if (Defer(g.vq, need, type)) {
-            g_defer_kick = true;
+            g_defer_kick = !AlphaOnly(Bits(g.reg[0x00], 9, 1));
             g_ndraw++;
             if (Tracing()) { g_trace_def = true; TraceDraw(path, g.vq, need); g_trace_def = false; }
         } else {
@@ -803,6 +1042,14 @@ void SetReg(uint32_t path, uint32_t a, uint64_t v) {
             g_copy_off = (dbp * 256) & 0x3fffff;
             g_copy_len = std::min<uint32_t>((4u << 20) - g_copy_off, ((dbw * 64 * rows * bpp + 8191) / 8192 + 1) * 8192);
             for (auto& [fbp, pf] : g_post) g_copy_req |= pf.active && pf.snapped;
+        }
+        if ((v & 3) != 1) {
+            const uint32_t dbp = Bits(bb, 32, 14), dbw = std::max(1u, Bits(bb, 48, 6)), dpsm = Bits(bb, 56, 6), rows = Bits(pos, 48, 11) + Bits(rg, 32, 12);
+            const uint32_t bits = dpsm == 0x02 || dpsm == 0x0a ? 16 : dpsm == 0x13 ? 8 : dpsm == 0x14 ? 4 : 32;
+            const uint32_t blocks = std::max(1u, dbw * 64 * rows * bits / 8 / 256);
+            if ((v & 3) == 0) Overwritten(dbp, blocks);
+            else HeldCopy(path, Bits(bb, 0, 14), dbp, blocks, int(Bits(pos, 0, 11)), int(Bits(pos, 16, 11)), int(Bits(pos, 32, 11)), int(Bits(pos, 48, 11)),
+                          int(Bits(rg, 0, 12)), int(Bits(rg, 32, 12)), Bits(bb, 16, 6) == 8 && dbw == 8 && Bits(bb, 24, 6) == dpsm);
         }
     }
 }
@@ -1312,6 +1559,7 @@ void Quiesce() {
 
 void SeedOwn(const uint8_t* vram) {
     g_post.clear();
+    g_content.clear();
     g_drawn.clear();
     if (!g_own) return;
     OwnSync();
@@ -1377,6 +1625,13 @@ void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterfa
             start = i;
             OwnFlush(path);
             Snapshot(gs);
+            g_rt_want.clear();
+        }
+        if (!g_rt_want.empty()) {
+            for (auto& [fbp, pf] : g_post)
+                for (const uint32_t d : g_rt_want)
+                    if (pf.active && pf.snapped) CopyVram(gs, *g_snap[fbp].main, {{d * 8192, std::min(pf.fbw * 16, 512 - d) * 8192}});
+            g_rt_want.clear();
         }
         g_obuf.append(oq, 16);
         if (g_copy_req) {
@@ -1405,6 +1660,11 @@ void NativeFbp(uint32_t fbp, uint32_t zbp) {
     if (pf.nat_frame != g_frame) {
         pf = PostFrame();
         pf.nat_frame = g_frame;
+        if (HeldOn()) {
+            pf.pic = std::make_shared<Held>();
+            g_content[fbp] = {Content::Batches, pf.pic, g_frame, true};
+            Overwritten(fbp * 32, 512 * 448 * 4 / 256, fbp);
+        }
     } else if (pf.active) {
         // The "effect" was mid-scene after all: the GS keeps it (the ownership
         // plane sees what it changed); start over at the next trigger.
@@ -1412,8 +1672,13 @@ void NativeFbp(uint32_t fbp, uint32_t zbp) {
         const PostFrame old = pf;
         pf = PostFrame();
         pf.nat_frame = nf;
+        pf.pic = old.pic;
         std::memcpy(pf.nat_zbp, old.nat_zbp, sizeof pf.nat_zbp);
         pf.nzbp = old.nzbp;
+        if (!old.copies.empty()) {
+            PostFrame& ov = OverlayNow(fbp);
+            for (const Copied& c : old.copies) ov.copies.push_back(c), ov.copies.back().at = uint32_t(ov.prims.size());
+        }
         g_ncancel++;
     }
     bool seen = false;
@@ -1469,15 +1734,102 @@ std::deque<std::vector<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandl
 struct DispTs { Vulkan::QueryPoolHandle a, b; uint32_t prims, entries, bins, frame_read; };
 std::deque<std::vector<DispTs>> g_disp_ts;
 void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, uint32_t w, uint32_t h,
-                const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx, const Late* late = nullptr) {
-    if (pf.prims.empty()) return;
+                const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx, const Late* late = nullptr, Vulkan::ImageHandle* scratch = nullptr);
+
+/* What a buffer holds, at scale s and, a full-width one, with side bands of mx; put together now if it has not been.  Null: it is lost
+   (it was made from one that was never shown). */
+Vulkan::ImageHandle PictureOf(Vulkan::CommandBuffer& cmd, Held& h, int s, uint32_t mx) {
+    constexpr auto All = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    constexpr auto Write = VK_ACCESS_2_MEMORY_WRITE_BIT, Any = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    if (h.todo) {
+        const std::unique_ptr<PostFrame> todo = std::move(h.todo);   // (whatever asks for it meanwhile gets nothing)
+        const std::shared_ptr<Held> from = std::move(h.from);
+        const Held* like = from.get();
+        Vulkan::ImageHandle base;
+        if (from && !(base = PictureOf(cmd, *from, s, mx))) return {};
+        for (const auto& t : todo->held) {
+            if (std::any_of(todo->copies.begin(), todo->copies.end(), [&](const Copied& c) { return c.to == t->held; })) continue;
+            if (!PictureOf(cmd, *t->held, s, mx)) return {};
+            if (!like) like = t->held.get();
+        }
+        while (like && !like->img && like->from) like = like->from.get();
+        if (like) h.w = like->w, h.h = like->h;
+        h.s = s;
+        h.mx = h.w == 512 ? mx : 0;
+        h.img = Storage((h.w + 2 * h.mx) * s, h.h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
+        const auto z = Storage((h.w + 2 * h.mx) * s, h.h * s, VK_FORMAT_R32_UINT, nullptr);
+        cmd.barrier(All, Write, All, Any);
+        const VkImageSubresourceLayers sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        if (base) cmd.copy_image(*h.img, *base, {}, {}, {h.img->get_width(), h.img->get_height(), 1}, sub, sub);
+        else cmd.clear_image(*h.img, {});
+        cmd.clear_image(*z, {});
+        cmd.barrier(All, Write, All, Any);
+        ReplayList(cmd, 0, *todo, s, h.w, h.h, *h.img, *z, h.mx);
+        cmd.barrier(All, Write, All, Any);
+        return h.img;
+    }
+    if (!h.img) return h.from ? PictureOf(cmd, *h.from, s, mx) : Vulkan::ImageHandle{};
+    if (h.w != 512) mx = 0;
+    if (h.s == s && h.mx == mx) return h.img;
+    if (h.fit && h.fit_s == s && h.fit_mx == mx) return h.fit;
+    // the window has another shape than when it was made (a pause): what both show, black beside it
+    const int n = int(std::min(h.mx, mx)), W = int(h.w) + 2 * n;
+    h.fit = Storage((h.w + 2 * mx) * s, h.h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
+    h.fit_s = s, h.fit_mx = mx;
+    cmd.barrier(All, Write, All, Any);
+    cmd.clear_image(*h.fit, {});
+    cmd.barrier(All, Write, All, Any);
+    cmd.blit_image(*h.fit, *h.img, {(int(mx) - n) * s, 0, 0}, {W * s, int(h.h) * s, 1}, {(int(h.mx) - n) * h.s, 0, 0}, {W * h.s, int(h.h) * h.s, 1}, 0, 0, 0, 0, 1,
+                   VK_FILTER_LINEAR);
+    cmd.barrier(All, Write, All, Any);
+    return h.fit;
+}
+
+/* Widescreen: triangles that carry a whole picture of the game's across the screen (the mesh a battle tears the field up with) are as
+   wide as that is here, corners and texture alike.  first..end: those of one draw. */
+bool WholePicture(const GpuPrim* p, size_t first, size_t end, float w, float h) {
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    for (size_t i = first; i < end; ++i)
+        for (const auto& v : p[i].xy) x0 = std::min(x0, v[0]), y0 = std::min(y0, v[1]), x1 = std::max(x1, v[0]), y1 = std::max(y1, v[1]);
+    return x0 <= 1 && y0 <= 1 && x1 >= w - 1 && y1 >= h - 1;
+}
+
+/* The game's soft-focus feedback: the frame itself blended back full-screen at
+   (nearly) its own size.  At 1x it is a faint glow; at native scale it shows as a
+   doubled outline around every figure, so the native layer leaves it out. */
+bool SoftFocus(const GpuPrim& p, float w, float h) {
+    if (p.kind[0] != 6 || p.kind[2] != 2) return false;
+    const float rw = std::fabs(p.xy[1][0] - p.xy[0][0]), rh = std::fabs(p.xy[1][1] - p.xy[0][1]);
+    const float tw = std::fabs(p.xy[1][2] - p.xy[0][2]), th = std::fabs(p.xy[1][3] - p.xy[0][3]);
+    return rw >= 0.9f * w && rh >= 0.9f * h && tw > 0 && th > 0 && std::fabs(rw / tw - 1.0f) < 0.05f && std::fabs(rh / th - 1.0f) < 0.05f;
+}
+
+/* scratch: the image for frame reads, kept from one time to the next by a caller whose commands wait for all before them; null: a new one. */
+void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, uint32_t w, uint32_t h,
+                const Vulkan::Image& color, const Vulkan::Image& z, uint32_t mx, const Late* late, Vulkan::ImageHandle* scratch) {
+    if (pf.prims.empty() && pf.copies.empty()) return;
+    // The pictures of other buffers in it, before anything here is touched: some are put together only now, by this very function.
+    std::unordered_map<const Held*, Vulkan::ImageHandle> pics;   // (null: made in this list, by a copy)
+    for (const Copied& c : pf.copies) {
+        pics[c.to.get()] = {};
+        if (c.to->from && (c.w < int(w) || c.h < int(h))) pics[c.to->from.get()] = PictureOf(cmd, *c.to->from, s, mx);
+    }
+    for (const Tex* last = nullptr; const auto& t : pf.texs) {
+        if (!t || !t->held || t.get() == last) continue;
+        last = t.get();
+        if (pics.count(t->held.get())) continue;
+        if (auto img = PictureOf(cmd, *t->held, s, mx)) pics[t->held.get()] = std::move(img);
+        else if (Tracing()) Log("v%u: a picture that is read is lost", g_frame);
+    }
+    if (!pics.empty()) cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+    auto ours = [&](size_t i) { return i < pf.texs.size() && pf.texs[i] && pf.texs[i]->held && pics.count(pf.texs[i]->held.get()); };
     Vulkan::Program* const prog = late ? g_late : g_prog;
     auto& dev = *g_dev;
     static uint32_t replay;
     ++replay;
     if (pf.snapped)
         for (const auto& t : pf.texs)
-            if (t && t->from_snap && t->replay != replay) {
+            if (t && t->from_snap && t->replay != replay && !(t->held && pics.count(t->held.get()))) {
                 t->replay = replay;
                 DecodeTexture(cmd, *g_snap[fbp].main, t->tex0, t->texa, t->clut.data(), t->img);
             }
@@ -1492,14 +1844,48 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
     // has UV.  Everything else stays in the centre (its scissor).
     static std::vector<GpuPrim> wide;
     const GpuPrim* prims = pf.prims.data();
-    if (mx) {
+    if (mx || !pics.empty() || pf.still) {
         wide = pf.prims;
+        prims = wide.data();
+    }
+    // What the soft focus leaves of itself is its alpha, and the next picture may take this one in by that (a battle's opening).
+    for (size_t i = 0; i < wide.size() && pf.still; ++i)
+        if (GpuPrim& p = wide[i]; SoftFocus(p, float(w), float(h)) && !Bits(p.tex[1], 2, 1)) p.kind[1] &= ~16u, p.kind[2] = 0, p.fb[0] |= 0xffffff;
+    // A picture of ours is read as the frame itself is: at scale s, and with its bands.
+    for (size_t i = 0; i < wide.size() && !pics.empty(); ++i) {
+        if (!ours(i)) continue;
+        size_t end = i + 1;
+        while (end < wide.size() && ours(end) && pf.texs[end] == pf.texs[i] && !std::memcmp(wide[end].kind, wide[i].kind, sizeof wide[i].kind) &&
+               !std::memcmp(wide[end].st, wide[i].st, sizeof wide[i].st)) ++end;
+        const Tex& t = *pf.texs[i];
+        const bool mesh = mx && wide[i].kind[0] == 3 && WholePicture(wide.data(), i, end, float(w), float(h));
+        const bool nearest = !Bits(wide[i].st[0], 5, 1), fst = Bits(wide[i].kind[1], 8, 1);
+        for (; i < end; ++i) {
+            GpuPrim& p = wide[i];
+            p.kind[2] = 2;
+            p.kind[3] = Bits(t.tex0, 20, 6) == 1 ? 1 + Bits(t.texa, 0, 8) : 0;   // CT24: the alpha is TEXA's
+            for (int k = 0; k < (p.kind[0] == 6 ? 2 : 3); ++k) {
+                const float q = fst ? 1.0f : (p.kind[0] == 6 ? p.q[1] : p.q[k]) / float(p.tsz[0]), r = fst ? 1.0f : q * float(p.tsz[0]) / float(p.tsz[1]);
+                if (nearest) p.xy[k][2] += 0.5f / float(s) * q, p.xy[k][3] += 0.5f / float(s) * r;   // (the middle of the sample)
+                if (!mesh) continue;
+                const float mid = 0.5f * float(w), as = float(w + 2 * mx) / float(w);
+                p.xy[k][0] = mid + (p.xy[k][0] - mid) * as;
+                p.xy[k][2] = (mid + (p.xy[k][2] / q - mid) * as) * q;
+                p.sc[0] = -int(mx);
+                p.sc[2] = int(w + mx) - 1;
+            }
+        }
+        --i;
+    }
+    if (mx) {
         const float m = float(mx), fw = float(w);
-        for (GpuPrim& p : wide) {
+        for (size_t i = 0; i < wide.size(); ++i) {
+            GpuPrim& p = wide[i];
+            const float in = ours(i) ? 8 : 0;   // (the last picture is blended in a little smaller, and a little larger)
             if (p.sc[0] > 0 || p.sc[2] < int(w) - 1) continue;
             if (p.kind[0] != 3 && p.kind[0] != 6) continue;
             const int l = p.xy[0][0] <= p.xy[1][0] ? 0 : 1, r = 1 - l;
-            if (p.kind[0] == 3 || p.xy[l][0] > 0.0f || p.xy[r][0] < fw - 1.0f) {   // (games draw to 511 as often as to 512)
+            if (p.kind[0] == 3 || p.xy[l][0] > in || p.xy[r][0] < fw - 1.0f - in) {   // (games draw to 511 as often as to 512)
                 const uint32_t test = p.st[3];   // TEST: ZTE, and ZTST not ALWAYS
                 const bool st = p.kind[0] == 3 && p.kind[2] != 2 && Bits(p.kind[1], 4, 1) && !Bits(p.kind[1], 8, 1);
                 if (st || (Bits(test, 16, 1) && Bits(test, 17, 2) != 1)) {
@@ -1518,16 +1904,22 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             p.xy[r][0] = fw + m;
             p.sc[0] = -int(mx);
             p.sc[2] = int(w + mx) - 1;
+            if (!pf.still) continue;   // (and to the last line: there is nothing under it but the picture before)
+            const int u = p.xy[0][1] <= p.xy[1][1] ? 0 : 1;
+            if (p.xy[u][1] <= 0 && p.xy[1 - u][1] == float(h) - 1 && p.kind[2] != 2) p.xy[1 - u][1] = float(h);
         }
-        prims = wide.data();
     }
     Vulkan::BufferCreateInfo bi = {};
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     bi.domain = xsgnative::StreamDomain(*g_dev);
     bi.size = pf.prims.size() * sizeof(GpuPrim);
-    auto buf = dev.create_buffer(bi, prims);
+    Vulkan::BufferHandle buf;
+    if (bi.size) buf = dev.create_buffer(bi, prims);
     // The frame-read source: a copy of the surface, refreshed before each frame-reading primitive.
-    Vulkan::ImageHandle copy = Storage((w + 2 * mx) * s, h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
+    Vulkan::ImageHandle copy;
+    if (scratch && *scratch && (*scratch)->get_width() == (w + 2 * mx) * s && (*scratch)->get_height() == h * s) copy = *scratch;
+    else copy = Storage((w + 2 * mx) * s, h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
+    if (scratch) *scratch = copy;
     static Vulkan::ImageHandle white;
     if (!white) { const uint32_t px = 0xffffffffu; white = Storage(1, 1, VK_FORMAT_R8G8B8A8_UNORM, &px); }
     cmd.set_program(prog);
@@ -1760,20 +2152,44 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             last_read = nullptr;
         }
     };
+    size_t copied = 0;                    // of pf.copies
+    auto copies = [&](size_t i) {         // the game's that come before primitive i: what the frame is by now goes into another buffer
+        for (; copied < pf.copies.size() && pf.copies[copied].at <= i; ++copied) {
+            const Copied& c = pf.copies[copied];
+            Held& to = *c.to;
+            const int cw = std::min(c.w, int(w) - std::max(c.x, c.dx)), ch = std::min(c.h, int(h) - std::max(c.y, c.dy));
+            if (cw <= 0 || ch <= 0) continue;
+            const bool part = cw < int(w) || ch < int(h);
+            const Vulkan::ImageHandle under = part && to.from ? pics[to.from.get()] : Vulkan::ImageHandle{};
+            const int band = !c.x && !c.dx && cw == int(w) ? int(mx) : 0;   // all of its width: the side bands as well
+            flush_seg();
+            to.img = Storage((w + 2 * mx) * s, h * s, VK_FORMAT_R8G8B8A8_UNORM, nullptr);
+            cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                        VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            const VkImageSubresourceLayers sub = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            if (under) {
+                cmd.copy_image(*to.img, *under, {}, {}, {uint32_t(W), uint32_t(H), 1}, sub, sub);
+                cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            }
+            cmd.copy_image(*to.img, color, {(c.dx + int(mx) - band) * s, c.dy * s, 0}, {(c.x + int(mx) - band) * s, c.y * s, 0},
+                           {uint32_t((cw + 2 * band) * s), uint32_t(ch * s), 1}, sub, sub);
+            cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+            to.w = w, to.h = h, to.mx = mx, to.s = s;
+            to.from.reset();
+            pics[&to] = to.img;
+            pending.clear();
+            last_read = nullptr;
+        }
+    };
     for (size_t i = 0; i < pf.prims.size(); ++i) {
         native(i);
+        copies(i);
         const GpuPrim& p = prims[i];
         const Vulkan::Image* src = white.get();
-        // The game's soft-focus feedback: the frame itself blended back full-screen at
-        // (nearly) its own size.  At 1x it is a faint glow; at native scale it shows as a
-        // doubled outline around every figure, so the native layer leaves it out.
-        if (p.kind[2] == 2 && p.kind[0] == 6) {
-            const float rw = std::fabs(p.xy[1][0] - p.xy[0][0]), rh = std::fabs(p.xy[1][1] - p.xy[0][1]);
-            const float tw = std::fabs(p.xy[1][2] - p.xy[0][2]), th = std::fabs(p.xy[1][3] - p.xy[0][3]);
-            if (rw >= 0.9f * float(w) && rh >= 0.9f * float(h) && tw > 0 && th > 0 && std::fabs(rw / tw - 1.0f) < 0.05f &&
-                std::fabs(rh / th - 1.0f) < 0.05f)
-                continue;
-        }
+        // where its texels come from: 1 a texture, 2 the frame itself, 3 a picture of ours
+        const uint32_t source = ours(i) ? 3 : p.kind[2];
+        if (source == 2 && SoftFocus(p, float(w), float(h))) continue;
         // Bounding box in s x samples: the samples it can write lie in [bx0, bx1) x [by0, by1) (a
         // conservative box); whether two primitives whose boxes meet really overlap is decided on
         // their shapes (overlaps())
@@ -1791,8 +2207,8 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         if (bx1 <= bx0 || by1 <= by0) continue;
         const uint32_t zmax = p.fb[3] == 0 ? 0xffffffffu : (p.fb[3] == 1 ? 0xffffffu : 0xffffu);
         const SegE q = {uint32_t(i), bx0, by0, bx1, by1, zmax};
-        prof_frame += p.kind[2] == 2;
-        prof_tex += p.kind[2] == 1;
+        prof_frame += source == 2;
+        prof_tex += source == 1;
         // A frame read whose sampled area (its UV box, in s x samples, plus the filter's reach)
         // misses everything drawn since the last copy reads an up-to-date copy as it is: no
         // flush, copy or barriers.  The cutscene glows read the frame in hundreds of small
@@ -1804,7 +2220,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         // moved megabytes per read (#3: ev1080 / cf0540 post 7-18 ms a frame on an RTX 5060).
         int sb[4] = {0, 0, W, H};
         bool boxed = false;
-        if (p.kind[2] == 2) {
+        if (source == 2) {
             float u0 = 1e9f, v0 = 1e9f, u1 = -1e9f, v1 = -1e9f;
             const bool fst = Bits(p.kind[1], 8, 1) != 0u;
             boxed = true;
@@ -1834,17 +2250,17 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
         // was ~1500 copies and dispatches a frame in the cutscenes (#3).  [debug] fx_read_runs = 0
         // refreshes before every triangle instead.
         static const bool read_runs = !(xsgcfg::CStr("debug.fx_read_runs") && std::atoi(xsgcfg::CStr("debug.fx_read_runs")) == 0);
-        const bool same_run = read_runs && p.kind[2] == 2 && last_read && last_read->kind[1] == p.kind[1] &&
+        const bool same_run = read_runs && source == 2 && last_read && last_read->kind[1] == p.kind[1] &&
                               std::memcmp(last_read->tex, p.tex, sizeof p.tex) == 0 &&
                               std::memcmp(last_read->st, p.st, sizeof p.st) == 0 && std::memcmp(last_read->fb, p.fb, sizeof p.fb) == 0;
-        last_read = p.kind[2] == 2 ? &p : nullptr;
+        last_read = source == 2 ? &p : nullptr;
         bool stale = false;
-        if (p.kind[2] == 2 && !same_run)
+        if (source == 2 && !same_run)
             for (const auto& d : drects)
                 if (d[0] < sb[2] && sb[0] < d[2] && d[1] < sb[3] && sb[1] < d[3]) { stale = true; break; }
-        if (p.kind[2] == 2 && !stale) {
+        if (source == 2 && !stale) {
             src = copy.get();
-        } else if (p.kind[2] == 2) {
+        } else if (source == 2) {
             flush_seg();
             Vulkan::QueryPoolHandle cta;
             if (xsgprof::g_on) cta = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
@@ -1874,7 +2290,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             if (xsgprof::g_on) prof_cts.push_back({cta, cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT)});
             pending.clear();
             src = copy.get();
-        } else if (p.kind[2] == 1 && pf.texs[i]) {
+        } else if (source == 1 && pf.texs[i]) {
             Tex& t = *pf.texs[i];
             if (!t.img) {
                 if (t.px.empty()) { t.px.assign(1, 0); t.w = t.h = 1; }
@@ -1882,6 +2298,8 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
                 std::vector<uint32_t>().swap(t.px);   // the image has them, for as long as the texture is kept
             }
             src = t.img.get();
+        } else if (source == 3) {
+            src = pics[pf.texs[i]->held.get()].get();
         }
         if (!drects.empty()) {   // merged into the last rectangle when it meets it
             auto& l = drects.back();
@@ -1906,9 +2324,10 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
             seg_ov = a.x0 < q.x1 && q.x0 < a.x1 && a.y0 < q.y1 && q.y0 < a.y1 && overlaps(p, prims[a.prim]);
         }
         seg.push_back(q);
-        if (p.kind[2] == 2 && stale) flush_seg();   // the next frame read needs it in the copy
+        if (source == 2 && stale) flush_seg();   // the next frame read needs it in the copy
     }
     native(pf.prims.size());
+    copies(pf.prims.size());
     flush_seg();
     if (xsgprof::g_on && !prof_cts.empty()) g_copy_ts.push_back(std::move(prof_cts));
     if (xsgprof::g_on && !prof_dts.empty()) {
@@ -1957,7 +2376,7 @@ void ReplayList(Vulkan::CommandBuffer& cmd, uint32_t fbp, PostFrame& pf, int s, 
 static PostFrame* OverlayOf(uint32_t fbp) {
     auto it = g_ov.find(fbp);
     auto pt = g_post.find(fbp);
-    if (it == g_ov.end() || pt == g_post.end() || it->second.prims.empty()) return nullptr;
+    if (it == g_ov.end() || pt == g_post.end() || (it->second.prims.empty() && it->second.copies.empty())) return nullptr;
     if (it->second.nat_frame != pt->second.nat_frame) return nullptr;
     return &it->second;
 }
@@ -2047,7 +2466,7 @@ void MaskTriangles(std::vector<uint8_t>& mask, const Surface& sf, const std::vec
 }
 }  // namespace
 
-bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterface& gs, Vulkan::BufferHandle* out) {
+bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterface& gs, Vulkan::BufferHandle* out, bool keep) {
     auto it = g_post.find(sf.fbp);
     const bool snapped = it != g_post.end() && it->second.done && it->second.snapped;
     // An effect the replay could not record is drawn from the GS frame as it ended (with what the
@@ -2079,8 +2498,9 @@ bool Planes(Vulkan::CommandBuffer& cmd, const Surface& sf, ParallelGS::GSInterfa
         }
     }
     const size_t n = size_t(sf.w) * sf.h;
-    static Vulkan::BufferHandle planes;
-    if (!planes || planes->get_create_info().size < n * 12) planes = DeviceBuffer(n * 12);
+    static Vulkan::BufferHandle ours;
+    if (!keep && (!ours || ours->get_create_info().size < n * 12)) ours = DeviceBuffer(n * 12);
+    const Vulkan::BufferHandle planes = keep ? DeviceBuffer(n * 12) : ours;
     Vulkan::BufferHandle mb;
     if (!mask.empty()) {
         mask.resize((mask.size() + 3) & ~size_t(3));
@@ -2161,17 +2581,24 @@ void DecodeTexture(Vulkan::CommandBuffer& cmd, const Vulkan::Buffer& mem, uint64
                 VK_ACCESS_2_MEMORY_READ_BIT);
 }
 
-bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s, uint32_t w, uint32_t h,
-           const Vulkan::Image& color, const Vulkan::Image& z) {
+namespace {
+/* PMODE and BGCOLOR where the circuits' blend is one the native picture can take, else 0. */
+struct Circuits { uint32_t pmode = 0, bg = 0; };
+Circuits CircuitsOf(const ParallelGS::GSInterface& gs) {
     const auto& pr = gs.get_priv_register_state();
     const uint64_t pmode = pr.qwords_lo[0], bg = pr.qwords_lo[0xe0 >> 3];
     const bool en1 = pmode & 1, en2 = pmode & 2, slbg = pmode & 0x80;
     // Two circuits reading different buffers, or one circuit blended with the background.
-    if (!((en1 && en2) || (en1 && slbg))) return false;
+    if (!((en1 && en2) || (en1 && slbg))) return {};
     if (en1 && en2) {
         const uint64_t d1 = pr.qwords_lo[0x70 >> 3], d2 = pr.qwords_lo[0x90 >> 3];
-        if ((d1 & 0x1ff) != (d2 & 0x1ff) && !slbg) return false;   // circuit 2 is another buffer: not at high res
+        if ((d1 & 0x1ff) != (d2 & 0x1ff) && !slbg) return {};   // circuit 2 is another buffer: not at high res
     }
+    // Same buffer on both circuits: c1 = c2, the blend is then only with BGCOLOR (SLBG).
+    return {uint32_t(pmode) & ~(en2 && !slbg ? 2u : 0u), uint32_t(bg)};
+}
+bool Blend(Vulkan::CommandBuffer& cmd, const Circuits& c, int s, uint32_t w, uint32_t h, const Vulkan::Image& color, const Vulkan::Image& z) {
+    if (!c.pmode) return false;
     static Vulkan::ImageHandle white;
     if (!white) { const uint32_t px = 0xffffffffu; white = Storage(1, 1, VK_FORMAT_R8G8B8A8_UNORM, &px); }
     static GpuPrim dummy;
@@ -2186,15 +2613,529 @@ bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s,
     cmd.set_storage_texture(0, 1, color.get_view());
     cmd.set_storage_texture(0, 2, z.get_view());
     cmd.set_texture(0, 3, white->get_view(), Vulkan::StockSampler::NearestClamp);
-    // Same buffer on both circuits: c1 = c2, the blend is then only with BGCOLOR (SLBG).
-    const uint32_t pm = uint32_t(pmode) & ~(en2 && !slbg ? 2u : 0u);
     struct { int32_t prim, s, w, h, ox, oy, pad0, pad1; uint32_t pmode, bg, zmax, pad2; } pc = {
-        -1, s, int32_t(w), int32_t(h), 0, 0, 0, 0, pm, uint32_t(bg), 0, 0};
+        -1, s, int32_t(w), int32_t(h), 0, 0, 0, 0, c.pmode, c.bg, 0, 0};
     cmd.push_constants(&pc, 0, sizeof pc);
     cmd.dispatch((w * s + 7) / 8, (h * s + 7) / 8, 1);
     cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
     return true;
+}
+}  // namespace
+
+bool Pmode(Vulkan::CommandBuffer& cmd, const ParallelGS::GSInterface& gs, int s, uint32_t w, uint32_t h,
+           const Vulkan::Image& color, const Vulkan::Image& z) {
+    return Blend(cmd, CircuitsOf(gs), s, w, h, color, z);
+}
+
+void Made(uint32_t fbp, const ParallelGS::GSInterface& gs, const Vulkan::ImageHandle& img, int s, uint32_t w, uint32_t h, uint32_t mx) {
+    const auto it = g_post.find(fbp);
+    if (it == g_post.end() || !it->second.pic || CircuitsOf(gs).pmode) return;   // (the circuits' blend is in it: that is not what the buffer has)
+    Held& p = *it->second.pic;
+    p.img = img;
+    p.w = w, p.h = h, p.mx = mx, p.s = s;
+}
+
+Vulkan::ImageHandle Still(const ParallelGS::GSInterface& gs, uint32_t fbp, int s, uint32_t mx, uint32_t* w, uint32_t* h, uint32_t* margin) {
+    const auto it = g_content.find(fbp);
+    if (it == g_content.end() || !it->second.native || !Known(*it->second.pic) || CircuitsOf(gs).pmode) return {};
+    Content& k = it->second;
+    const Held* p = k.pic.get();
+    Vulkan::ImageHandle img = p->s == s && p->mx == mx ? p->img : Vulkan::ImageHandle{};
+    if (!img) {
+        auto cmd = g_dev->request_command_buffer();
+        img = PictureOf(*cmd, *k.pic, s, mx);
+        cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+        g_dev->submit(cmd);
+    }
+    if (!img) {
+        k.pic.reset();
+        k.native = false;
+        return {};
+    }
+    while (!p->img) p = p->from.get();
+    *w = p->w, *h = p->h;
+    *margin = (img->get_width() / uint32_t(s) - p->w) / 2;
+    return img;
+}
+
+/* It shows what the one it was drawn over shows.  A game that waits under a menu goes on drawing its soft focus over its last picture, and
+   flashes of black: in the GS's memory that comes to a dark blur in time. */
+static bool Unchanged(const Held& h) {
+    return h.from && h.todo && h.todo->copies.empty() && std::all_of(h.todo->prims.begin(), h.todo->prims.end(), [&](const GpuPrim& p) {
+        if ((p.fb[0] & 0xffffff) == 0xffffff || SoftFocus(p, float(h.w), float(h.h))) return true;
+        const uint32_t al = p.st[1] & 0xcf;   // Cs * a + Cd, Cd - Cs * a
+        return Bits(p.kind[1], 6, 1) && !Bits(p.kind[1], 4, 1) && (al == 0x48 || al == 0x42) &&
+               std::all_of(p.col, p.col + (p.kind[0] == 6 ? 2 : 3), [](const float* c) { return c[0] + c[1] + c[2] == 0; });
+    });
+}
+bool Covered(bool on, uint32_t fbp) {
+    g_covered = on;
+    if (!on) return false;
+    for (auto& [f, k] : g_content)
+        while (k.how == Content::Still && k.native && !k.pic->img && Unchanged(*k.pic) && Known(*k.pic->from)) k.pic = std::shared_ptr<Held>(k.pic->from);
+    const auto it = g_content.find(fbp);
+    // the picture before the scene's last one, in the other buffer, if it was under the menu already: nobody has put it together
+    if (it != g_content.end() && it->second.native && Known(*it->second.pic))
+        for (auto& [f, k] : g_content)
+            if (k.how == Content::Batches && k.native && !Known(*k.pic) && int32_t(k.frame - it->second.frame) < 0) k.pic = it->second.pic;
+    return it != g_content.end() && it->second.how == Content::Still && it->second.native && !it->second.pic->img && it->second.pic->todo;
+}
+
+/* ---------------------------------------------------------------- in-between pictures */
+struct Kept {
+    PostFrame ov, post;   // their primitives and textures only
+    Circuits pmode;
+    std::vector<uint32_t> ov_at;   // of an in-between picture: where the newer one's primitive n of `ov` is; empty: at n
+};
+
+std::shared_ptr<const Kept> Keep(uint32_t fbp, const ParallelGS::GSInterface& gs) {
+    auto k = std::make_shared<Kept>();
+    auto take = [](PostFrame& to, const PostFrame& from) { to.prims = from.prims, to.texs = from.texs; };   // (the copies are made)
+    if (const PostFrame* ov = OverlayOf(fbp)) take(k->ov, *ov);
+    if (auto it = g_post.find(fbp); it != g_post.end() && it->second.done && !it->second.bad) take(k->post, it->second);
+    k->pmode = CircuitsOf(gs);
+    return k;
+}
+bool Overlay(const Kept& k) { return !k.ov.prims.empty(); }
+
+void Replay(Vulkan::CommandBuffer& cmd, const Kept& k, int s, uint32_t w, uint32_t h, const Vulkan::Image& color,
+            const Vulkan::Image& z, uint32_t mx, const Late* late) {
+    Kept& m = const_cast<Kept&>(k);   // (a texture's image is made by the first replay that needs it)
+    static Vulkan::ImageHandle scratch;
+    if (late && !k.ov_at.empty()) {
+        Late l = *late;
+        for (uint32_t& n : l.at) n = k.ov_at[std::min<size_t>(n, k.ov_at.size() - 1)];
+        ReplayList(cmd, 0, m.ov, s, w, h, color, z, mx, &l, &scratch);
+    } else {
+        ReplayList(cmd, 0, m.ov, s, w, h, color, z, mx, late, &scratch);
+    }
+    if (!m.ov.prims.empty() && !m.post.prims.empty())
+        cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+    ReplayList(cmd, 0, m.post, s, w, h, color, z, mx, nullptr, &scratch);
+}
+bool Pmode(Vulkan::CommandBuffer& cmd, const Kept& k, int s, uint32_t w, uint32_t h, const Vulkan::Image& color, const Vulkan::Image& z) {
+    return Blend(cmd, k.pmode, s, w, h, color, z);
+}
+
+namespace {
+struct Point { double x, y, z, w; };   // w: how much farther away it is than it was
+/* A point of the picture for another camera; false: it is not in front of it. */
+bool Through(const Seen& s, const Point& p, Point* out) {
+    const double v[3] = {(p.x - s.offset[0]) / s.scale[0], (p.y - s.offset[1]) / s.scale[1], (p.z - s.offset[2]) / s.scale[2]};
+    double c[4];
+    for (int k = 0; k < 4; ++k) c[k] = v[0] * s.m[0][k] + v[1] * s.m[1][k] + v[2] * s.m[2][k] + s.m[3][k];
+    if (!(c[3] > 1e-3)) return false;
+    *out = {s.offset[0] + c[0] / c[3] * s.scale[0], s.offset[1] + c[1] / c[3] * s.scale[1], s.offset[2] + c[2] / c[3] * s.scale[2], c[3]};
+    return true;
+}
+bool Through(const Seen& s, const GpuPrim& p, int n, Point* out) {
+    for (int i = 0; i < n; ++i) if (!Through(s, {p.xy[i][0], p.xy[i][1], double(p.z[i]), 1}, &out[i])) return false;
+    return true;
+}
+void Flat(const GpuPrim& p, int n, Point* out) {
+    for (int i = 0; i < n; ++i) out[i] = {p.xy[i][0], p.xy[i][1], double(p.z[i]), 1};
+}
+int Corners(const GpuPrim& p) { return p.kind[0] == 6 ? 2 : 3; }
+double Apart(const Point* a, const Point* b, int n) {
+    double d = 0;
+    for (int i = 0; i < n; ++i) d = std::max(d, std::hypot(a[i].x - b[i].x, a[i].y - b[i].y));
+    return d;
+}
+/* How far it can have come in one game picture, in pixels, and still be the same one: a large one farther than a spark. */
+double Reach(const Point* p, int n) {
+    double d = 0;
+    for (int i = 0; i < n; ++i) d = std::max(d, std::hypot(p[i].x - p[(i + 1) % n].x, p[i].y - p[(i + 1) % n].y));
+    return 48 + 1.5 * d;
+}
+/* The same piece of the same texture: of two meshes in one place, or one that was clipped at the edge of the screen, the
+   triangle that belongs. */
+bool SamePiece(const GpuPrim& a, const GpuPrim& b, int n) {
+    if (!Bits(b.kind[1], 4, 1)) return true;
+    const bool st = !Bits(b.kind[1], 8, 1);
+    for (int i = 0; i < n; ++i) {
+        const float qa = st ? n == 2 ? a.q[1] : a.q[i] : float(a.tsz[0]), qb = st ? n == 2 ? b.q[1] : b.q[i] : float(b.tsz[0]);
+        for (int c = 2; c < 4; ++c) if (!(std::fabs(a.xy[i][c] / qa - b.xy[i][c] / qb) < 0.01f)) return false;
+    }
+    return true;
+}
+/* Tested against the scene's depth: it is at a place in the scene, and not flat on the screen. */
+bool InScene(const GpuPrim& p) { return Bits(p.st[3], 16, 1) && Bits(p.st[3], 17, 2) >= 2; }
+/* Reads the very pixels it draws (Record): where it goes, what it reads goes too. */
+bool ReadsItself(const GpuPrim& p) {
+    if (p.kind[2] != 2 || p.kind[0] != 3) return false;
+    const bool fst = Bits(p.kind[1], 8, 1);
+    for (int i = 0; i < 3; ++i)
+        for (int c = 0; c < 2; ++c)
+            if (std::fabs((fst ? p.xy[i][2 + c] : p.xy[i][2 + c] / p.q[i] * float(p.tsz[c])) - p.xy[i][c] - 1.0f / 16) > 0.02f) return false;
+    return true;
+}
+/* A limb's drop shadow (act_3.c DrawDropShadowSub, DrawDropCircle; EdgeFx): what lies under the limb, an eight-sided prism.  Its 14 quads
+   go to the GS sorted by the way they face, strips of four corners each: the far ones as a mark, the near ones, the mark again.  Only as
+   long as both cover the same pixels is there nothing but the shadow to be seen of it, and from one picture to the next some turn from
+   the far to the near side.  So it is the 16 corners that move, and what is far is seen from where they are. */
+struct Prism {
+    uint32_t first = 0, near_ = 0, again = 0, end = 0;   // its primitives
+    Point at[16];
+};
+constexpr uint8_t kPrism[14][4] = {{4, 0, 1, 6}, {1, 6, 7, 2}, {7, 2, 3, 5}, {12, 9, 8, 15}, {8, 15, 14, 11}, {14, 11, 10, 13}, {0, 4, 8, 12},
+                                   {4, 1, 12, 9}, {1, 7, 9, 15}, {7, 3, 15, 11}, {3, 5, 11, 13}, {5, 2, 13, 10}, {2, 6, 10, 14}, {6, 0, 14, 8}};
+bool Marks(const GpuPrim& p) { return p.kind[0] == 3 && !Bits(p.kind[1], 4, 1) && (p.fb[0] & 0xffffff) == 0xffffff; }
+
+/* Quad q of a prism and those after it, out of the far and the near ones, each in their order: those whose corners meet. */
+bool Corners(const GpuPrim* far_, const GpuPrim* far_end, const GpuPrim* near_, const GpuPrim* near_end, int q, uint32_t have, Point* at) {
+    if (q == 14) return true;
+    for (const bool f : {true, false}) {
+        const GpuPrim* const p = f ? far_ : near_;
+        if (p == (f ? far_end : near_end)) continue;
+        Point c[4];
+        for (int k = 0; k < 4; ++k) c[k] = {p[k / 3].xy[k - k / 3][0], p[k / 3].xy[k - k / 3][1], double(p[k / 3].z[k - k / 3]), 1};
+        uint32_t now = have;
+        bool fits = true;
+        for (int k = 0; k < 4 && fits; ++k) {
+            const uint32_t n = kPrism[q][k];
+            if (!(now >> n & 1)) now |= 1u << n, at[n] = c[k];
+            else fits = at[n].x == c[k].x && at[n].y == c[k].y && at[n].z == c[k].z;
+        }
+        if (fits && Corners(f ? far_ + 2 : far_, far_end, f ? near_ : near_ + 2, near_end, q + 1, now, at)) return true;
+    }
+    return false;
+}
+/* The one that begins at primitive i. */
+bool PrismAt(const std::vector<GpuPrim>& p, uint32_t i, Prism* out) {
+    auto run = [&](uint32_t from, uint32_t most, auto&& is) {
+        uint32_t n = from;
+        while (n < p.size() && n < from + most && is(p[n])) n++;
+        return n;
+    };
+    Prism r;
+    r.first = i;
+    r.near_ = run(i, 28, [](const GpuPrim& q) { return Marks(q) && q.col[0][3] == 0; });
+    if (r.near_ == i) return false;
+    r.again = run(r.near_, 28 - (r.near_ - i), [](const GpuPrim& q) { return ReadsItself(q); });
+    r.end = run(r.again, r.near_ - i, [](const GpuPrim& q) { return Marks(q) && q.col[0][3] != 0; });
+    if (r.again - i != 28 || r.end - r.again != r.near_ - i || r.near_ - i & 1) return false;
+    if (!Corners(&p[i], &p[r.near_], &p[r.near_], &p[0] + r.again, 0, 0, r.at)) return false;
+    *out = r;
+    return true;
+}
+std::vector<Prism> Prisms(const std::vector<GpuPrim>& p) {
+    std::vector<Prism> v;
+    Prism r;
+    for (uint32_t i = 0; i < p.size(); ++i) if (PrismAt(p, i, &r)) v.push_back(r), i = r.end - 1;
+    return v;
+}
+/* How far apart the corners of two are, on the whole; across: a's for b's camera. */
+double Apart(const Prism& a, const Prism& b, const Seen& across) {
+    double d = 0;
+    for (int k = 0; k < 16; ++k) {
+        Point p = a.at[k];
+        if (across.on && !Through(across, a.at[k], &p)) return 1e9;
+        d += std::hypot(p.x - b.at[k].x, p.y - b.at[k].y) / 16;
+    }
+    return d;
+}
+uint64_t Mix64(uint64_t h, uint64_t v) {
+    h = (h ^ v) * 0x9E3779B97F4A7C15ull;
+    return h ^ h >> 29;
+}
+/* What two primitives that are the same thing in two pictures have in common (an effect fades by its colour or by ALPHA.FIX). */
+uint64_t Kin(const GpuPrim& p, bool tex) {
+    uint64_t h = Mix64(p.kind[0] | uint64_t(p.kind[1]) << 8 | uint64_t(p.kind[2]) << 32, p.st[1] | uint64_t(p.st[3]) << 32);
+    h = Mix64(h, p.fb[0] | uint64_t(p.fb[1] | p.fb[2] << 1) << 32);
+    return tex && p.kind[2] == 1 ? Mix64(h, p.tex[0] | uint64_t(p.tex[1] & 0x3fff) << 32) : Mix64(h, uint32_t(p.tsz[0]) | uint64_t(uint32_t(p.tsz[1])) << 32);
+}
+}  // namespace
+
+/* A sprite over most of the picture that is nothing when its alpha is: a fade, a flash, the last picture blended in.  One that only one
+   of two pictures has comes, or goes, by that. */
+bool Fades(const GpuPrim& p) {
+    return p.kind[0] == 6 && Bits(p.kind[1], 6, 1) && Bits(p.st[1], 6, 2) == 1 &&
+           std::fabs(p.xy[1][0] - p.xy[0][0]) * std::fabs(p.xy[1][1] - p.xy[0][1]) > 0.5f * 512 * 448;
+}
+/* A sprite over most of the picture that hides it, or a good part of it: not the first or the last step of a fade. */
+bool Hides(const GpuPrim& p) {
+    if (p.kind[0] != 6 || p.kind[2] == 2 || (p.fb[0] & 0xffffff) || std::fabs(p.xy[1][0] - p.xy[0][0]) * std::fabs(p.xy[1][1] - p.xy[0][1]) <= 0.5f * 512 * 448)
+        return false;
+    if (!Bits(p.kind[1], 6, 1)) return true;
+    return Fades(p) && (Bits(p.st[1], 4, 2) == 2 ? float(p.st[2] & 0xff) : std::max(p.col[0][3], p.col[1][3])) > 0.25f * 128;
+}
+/* p at the part k of its strength. */
+void Weaken(GpuPrim& p, float k) {
+    if (Bits(p.st[1], 4, 2) == 2) p.st[2] = uint32_t(float(p.st[2] & 0xff) * k + 0.5f);
+    else for (auto& c : p.col) c[3] *= k;
+}
+
+struct Pair {
+    std::shared_ptr<const Kept> a, b;
+    Kept now;
+    struct Way {
+        int32_t old = -1;       // the same primitive in the older picture
+        bool scene = false;     // it moves with the scene, not with the screen
+        bool self = false;      // ReadsItself
+        bool fades = false;     // Fades
+        int32_t prism = -1;     // one of a Prism's, which one
+    };
+    struct Two { Prism a, b; bool both; };
+    std::vector<Two> ov_prisms, post_prisms;    // in the order drawn
+    std::vector<Way> ov, post;
+    std::vector<uint32_t> ov_gone, post_gone;   // those of the older that fade, and the newer has not: behind its own
+    uint32_t n[6] = {};         // for Describe: primitives, matched, of those in the scene, alone in the scene; prisms, matched
+    bool apart = false;
+};
+
+std::shared_ptr<Pair> Match(std::shared_ptr<const Kept> ka, std::shared_ptr<const Kept> kb, const Seen& across) {
+    auto r = std::make_shared<Pair>();
+    r->a = std::move(ka);
+    r->b = std::move(kb);
+    r->now = *r->b;
+    uint32_t alone = 0;   // in one of the two lists, and not in the other
+    auto list = [&](const PostFrame& a, const PostFrame& b, std::vector<Pair::Way>& way, std::vector<uint32_t>& gone, std::vector<Pair::Two>& prisms) {
+        alone = 0;
+        way.assign(b.prims.size(), {});
+        std::vector<bool> taken(a.prims.size());
+        constexpr double kFar = 64;
+        // the shadows: the limbs come in the same order, but not all of them every time
+        const std::vector<Prism> pa = Prisms(a.prims), pb = Prisms(b.prims);
+        std::vector<bool> had(pa.size());
+        size_t next = 0;
+        for (const Prism& y : pb) {
+            double best = 32, wide = 0;
+            for (const Point& p : y.at) wide = std::max(wide, std::hypot(p.x - y.at[0].x, p.y - y.at[0].y));
+            best = std::max(best, wide / 2);
+            size_t at = pa.size();
+            if (next < pa.size() && !had[next])
+                if (const double d = Apart(pa[next], y, across); d < best) best = d, at = next;
+            if (at == pa.size() || (pa.size() != pb.size() && best > 4))
+                for (size_t u = 0; u < pa.size(); ++u)
+                    if (!had[u])
+                        if (const double d = Apart(pa[u], y, across); d < best) best = d, at = u;
+            const bool both = at < pa.size();
+            for (uint32_t i = y.first; i < y.end; ++i) way[i].prism = int32_t(prisms.size());
+            prisms.push_back({both ? pa[at] : y, y, both});
+            if (both) had[at] = true, next = at + 1;
+            else alone++;
+            r->n[4]++, r->n[5] += both;
+        }
+        for (size_t u = 0; u < pa.size(); ++u) {
+            for (uint32_t i = pa[u].first; i < pa[u].end; ++i) taken[i] = true;
+            alone += !had[u];
+        }
+        for (const bool tex : {true, false}) {
+            // runs of the same kind, in the order drawn; the k-th of the one belongs to the k-th of the other
+            struct Run { uint32_t first, n; };
+            auto runs = [&](const std::vector<GpuPrim>& p, auto&& skip) {
+                std::unordered_map<uint64_t, std::vector<Run>> m;
+                uint64_t last = 0;
+                std::vector<Run>* to = nullptr;
+                for (uint32_t i = 0; i < p.size(); ++i) {
+                    if (skip(i)) { to = nullptr; continue; }
+                    const uint64_t k = Kin(p[i], tex);
+                    if (!to || k != last) to = &m[k], to->push_back({i, 0}), last = k;
+                    to->back().n++;
+                }
+                return m;
+            };
+            const auto ra = runs(a.prims, [&](uint32_t i) { return bool(taken[i]); });
+            const auto rb = runs(b.prims, [&](uint32_t i) { return way[i].old >= 0 || way[i].prism >= 0; });
+            for (const auto& [kin, vb] : rb) {
+                const auto it = ra.find(kin);
+                if (it == ra.end()) continue;
+                const auto& va = it->second;
+                for (size_t k = 0; k < vb.size() && k < va.size(); ++k) {
+                    const Run &x = va[k], &y = vb[k];
+                    // is it at rest on the screen, or in the scene the camera moves through?
+                    double flat = 0, scene = 0;
+                    Point pa[3], pb[3], ps[3];
+                    const uint32_t both = std::min(x.n, y.n);
+                    for (uint32_t i = 0; i < both; ++i) {
+                        const GpuPrim &p = a.prims[x.first + i], &q = b.prims[y.first + i];
+                        const int n = Corners(q);
+                        Flat(p, n, pa);
+                        Flat(q, n, pb);
+                        flat += std::min(kFar, Apart(pa, pb, n));
+                        scene += across.on && Through(across, p, n, ps) ? std::min(kFar, Apart(ps, pb, n)) : kFar;
+                    }
+                    const bool in = across.on && (scene < flat || (scene == flat && InScene(b.prims[y.first])));
+                    for (uint32_t i = 0, j = 0; i < y.n; ++i) {
+                        const GpuPrim& q = b.prims[y.first + i];
+                        const int n = Corners(q);
+                        Flat(q, n, pb);
+                        // one for one; where some have come or gone, the nearest a little further on
+                        const uint32_t reach = x.n == y.n ? 1 : 24;
+                        const double far = Reach(pb, n);
+                        double best = far;
+                        uint32_t at = ~0u;
+                        for (uint32_t u = j; u < std::min(x.n, j + reach); ++u) {
+                            const GpuPrim& p = a.prims[x.first + u];
+                            if (!in || !Through(across, p, n, ps)) Flat(p, n, ps);
+                            const double d = Apart(ps, pb, n) + (reach > 1 && !SamePiece(p, q, n) ? far / 2 : 0);
+                            if (d < best) best = d, at = u;
+                            if (best < 0.01) break;
+                        }
+                        if (at != ~0u) {
+                            way[y.first + i] = {int32_t(x.first + at), in, false};
+                            taken[x.first + at] = true;
+                            j = at + 1;
+                        } else if (x.n == y.n) {
+                            j++;
+                        }
+                    }
+                }
+            }
+        }
+        for (uint32_t i = 0; i < a.prims.size(); ++i) {
+            if (taken[i]) continue;
+            r->apart |= Hides(a.prims[i]);
+            if (Fades(a.prims[i])) gone.push_back(i);
+            else alone++;
+        }
+        for (size_t i = 0; i < way.size(); ++i) {
+            const GpuPrim& q = b.prims[i];
+            if (way[i].prism >= 0) continue;
+            if (way[i].old < 0) way[i].scene = across.on && InScene(q), way[i].fades = Fades(q), alone += !way[i].fades, r->apart |= Hides(q);
+            way[i].self = ReadsItself(q);
+            r->n[0]++;
+            r->n[1] += way[i].old >= 0;
+            r->n[2] += way[i].old >= 0 && way[i].scene;
+            r->n[3] += way[i].old < 0 && way[i].scene;
+        }
+    };
+    list(r->a->ov, r->b->ov, r->ov, r->ov_gone, r->ov_prisms);
+    list(r->a->post, r->b->post, r->post, r->post_gone, r->post_prisms);
+    // the whole picture redone in one of them (a battle's opening): it does not come bit by bit
+    r->apart |= alone && r->a->post.prims.empty() != r->b->post.prims.empty();
+    return r;
+}
+bool Apart(const Pair& p) { return p.apart; }
+
+const Kept& At(Pair& r, float t, const Seen& sa, const Seen& sb) {
+    auto mix = [t](auto a, auto b) { return a + (b - a) * t; };
+    auto itself = [](GpuPrim& o, int k) {   // ReadsItself
+        const bool fst = Bits(o.kind[1], 8, 1);
+        for (int c = 0; c < 2; ++c) o.xy[k][2 + c] = (o.xy[k][c] + 1.0f / 16) * (fst ? 1.0f : o.q[k] / float(o.tsz[c]));
+    };
+    auto prism = [&](const PostFrame& a, const PostFrame& b, const Pair::Two& two, PostFrame& out) {
+        Point c[16];
+        bool in = sa.on && sb.on;
+        for (int k = 0; k < 16 && in; ++k) {
+            Point x, y;
+            if ((in = Through(sb, two.b.at[k], &y) && (!two.both || Through(sa, two.a.at[k], &x))))
+                c[k] = two.both ? Point{mix(x.x, y.x), mix(x.y, y.y), mix(x.z, y.z), 1} : y;
+        }
+        if (!in) for (int k = 0; k < 16; ++k) c[k] = {mix(two.a.at[k].x, two.b.at[k].x), mix(two.a.at[k].y, two.b.at[k].y), mix(two.a.at[k].z, two.b.at[k].z), 1};
+        bool far_[28];                      // DrawDropShadowSubChk's, but for either triangle of a quad
+        const uint8_t* corner[28];
+        for (int i = 0; i < 28; ++i) {
+            corner[i] = &kPrism[i / 2][i & 1];
+            const Point &x = c[corner[i][0]], &y = c[corner[i][1]], &z = c[corner[i][2]];
+            const double way = x.x * (y.y - z.y) + y.x * (z.y - x.y) + z.x * (x.y - y.y);
+            far_[i] = (i & 1 ? -way : way) >= 0;
+        }
+        for (const uint32_t part : {two.b.first, two.b.near_, two.b.again}) {
+            const bool near_ = part == two.b.near_;
+            GpuPrim o = b.prims[part];
+            if (near_ && two.both) {
+                const GpuPrim& p = a.prims[two.a.near_];
+                for (int k = 0; k < 3; ++k) for (int n = 0; n < 4; ++n) o.col[k][n] = mix(p.col[k][n], o.col[k][n]);
+                o.st[2] = uint32_t(mix(float(p.st[2] & 0xff), float(o.st[2] & 0xff)) + 0.5f);
+            }
+            for (int i = 0; i < 28; ++i) {
+                if (far_[i] == near_) continue;
+                for (int k = 0; k < 3; ++k) {
+                    const Point& at = c[corner[i][k]];
+                    o.xy[k][0] = float(at.x), o.xy[k][1] = float(at.y);
+                    o.z[k] = uint32_t(std::clamp(at.z, 0.0, 4294967040.0));
+                    if (near_) itself(o, k);
+                }
+                out.prims.push_back(o);
+                out.texs.push_back(nullptr);
+            }
+        }
+    };
+    auto list = [&](const PostFrame& a, const PostFrame& b, const std::vector<Pair::Way>& way, const std::vector<uint32_t>& gone,
+                    const std::vector<Pair::Two>& prisms, PostFrame& out, std::vector<uint32_t>* place) {
+        out.prims.clear();
+        out.texs.clear();
+        if (place) place->clear();
+        for (size_t i = 0; i < way.size(); ++i) {
+            const Pair::Way& w = way[i];
+            if (place) place->push_back(uint32_t(out.prims.size()));
+            if (w.prism >= 0) {
+                if (const Pair::Two& two = prisms[size_t(w.prism)]; i == two.b.first) prism(a, b, two, out);
+                continue;
+            }
+            const GpuPrim& q = b.prims[i];
+            const GpuPrim* const p = w.old >= 0 ? &a.prims[size_t(w.old)] : nullptr;
+            out.prims.push_back(q);
+            out.texs.push_back(b.texs[i]);
+            GpuPrim& o = out.prims.back();
+            if (w.fades) { Weaken(o, t); continue; }
+            const int n = Corners(q);
+            Point at[3], from[3];
+            const bool in = w.scene && sb.on && Through(sb, q, n, at) && (!p || Through(sa, *p, n, from));
+            if (!in) {
+                Flat(q, n, at);
+                if (p) Flat(*p, n, from);
+            }
+            const bool st = Bits(q.kind[1], 4, 1) && !Bits(q.kind[1], 8, 1) && n == 3;
+            for (int k = 0; k < n; ++k) {
+                float u = q.xy[k][2], v = q.xy[k][3], far = float(at[k].w);
+                if (st && q.q[k] > 0) u /= q.q[k], v /= q.q[k], far /= q.q[k];
+                if (p) {
+                    at[k].x = mix(from[k].x, at[k].x);
+                    at[k].y = mix(from[k].y, at[k].y);
+                    at[k].z = mix(from[k].z, at[k].z);
+                    for (int c = 0; c < 4; ++c) o.col[k][c] = mix(p->col[k][c], q.col[k][c]);
+                    o.fog[k] = mix(p->fog[k], q.fog[k]);
+                    float pu = p->xy[k][2], pv = p->xy[k][3], pf = float(from[k].w);
+                    if (st && p->q[k] > 0) pu /= p->q[k], pv /= p->q[k], pf /= p->q[k];
+                    far = mix(pf, far);
+                    // a texture that runs over it, but not one that jumps to its next image
+                    const float most = Bits(q.kind[1], 8, 1) ? 0.25f * float(q.tsz[0]) : 0.25f;
+                    if (std::fabs(pu - u) < most && std::fabs(pv - v) < most) u = mix(pu, u), v = mix(pv, v);
+                }
+                o.xy[k][0] = float(at[k].x);
+                o.xy[k][1] = float(at[k].y);
+                o.z[k] = uint32_t(std::clamp(at[k].z, 0.0, 4294967040.0));
+                if (st && q.q[k] > 0) {
+                    o.q[k] = 1 / far;
+                    u *= o.q[k], v *= o.q[k];
+                }
+                o.xy[k][2] = u;
+                o.xy[k][3] = v;
+                if (w.self) o.q[k] = q.q[k], itself(o, k);
+            }
+            if (p) o.st[2] = uint32_t(mix(float(p->st[2] & 0xff), float(q.st[2] & 0xff)) + 0.5f);
+        }
+        if (place) place->push_back(uint32_t(out.prims.size()));
+        for (const uint32_t i : gone) {
+            out.prims.push_back(a.prims[i]);
+            out.texs.push_back(a.texs[i]);
+            Weaken(out.prims.back(), 1 - t);
+        }
+    };
+    list(r.a->ov, r.b->ov, r.ov, r.ov_gone, r.ov_prisms, r.now.ov, &r.now.ov_at);
+    list(r.a->post, r.b->post, r.post, r.post_gone, r.post_prisms, r.now.post, nullptr);
+    // a fade of the whole picture: ALP, or the colour it goes to
+    const Circuits &a = r.a->pmode, &b = r.b->pmode;
+    r.now.pmode = t < 0.5f ? a : b;
+    const uint32_t like = a.pmode ? a.pmode : b.pmode;
+    if ((like & 0xa0) == 0xa0 && (!a.pmode || !b.pmode || !((a.pmode ^ b.pmode) & 0xff))) {   // ALP, over BGCOLOR; none: all of circuit 1
+        const uint32_t x = a.pmode ? a.pmode >> 8 & 0xff : 255, y = b.pmode ? b.pmode >> 8 & 0xff : 255;
+        const uint32_t ga = a.pmode ? a.bg : b.bg, gb = b.pmode ? b.bg : a.bg;
+        r.now.pmode = {(like & ~0xff00u) | uint32_t(mix(float(x), float(y)) + 0.5f) << 8, 0};
+        for (int c = 0; c < 24; c += 8) r.now.pmode.bg |= uint32_t(mix(float(ga >> c & 0xff), float(gb >> c & 0xff)) + 0.5f) << c;
+    }
+    return r.now;
+}
+
+std::string Describe(const Pair& p) {
+    char b[160];
+    std::snprintf(b, sizeof b, "%u effects, %u matched (%u in the scene), %u alone in it, %u of %u shadows", p.n[0], p.n[1], p.n[2], p.n[3], p.n[5], p.n[4]);
+    return b;
 }
 
 bool Validate1x(const Surface& sf, ParallelGS::GSInterface& gs, const std::vector<uint32_t>& final, uint64_t hist[4], std::vector<uint32_t>* img) {

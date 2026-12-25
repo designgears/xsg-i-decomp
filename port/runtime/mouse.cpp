@@ -19,6 +19,7 @@ extern char actor[];   // ActRecord actor[64] (src/main/act_1.h)
 }
 
 extern "C" void* xsg_gpu_shm_base(void);   // gpu_client.cpp
+extern "C" int xsg_freecam_yaw(float* yaw); // freecam.c
 
 namespace {
 
@@ -542,6 +543,8 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
     if (!g_m.active || !g_m.field) { xsg_mouse_field_cancel(); return 0; }
     // a menu list live now or in the last frame has the pointer (a choice over the field)
     if (g_list_seen || g_list_seen_prev) { xsg_mouse_field_cancel(); return 0; }
+    // the third-person camera has the mouse to itself (xsg_input.cpp LookMouse)
+    if (float yaw; xsg_freecam_yaw(&yaw)) { xsg_mouse_field_cancel(); return 0; }
     const uint8_t* cam = static_cast<const uint8_t*>(xglStudioGetCamera2(0));
     if (!cam) return 0;
     const float yaw = *reinterpret_cast<const float*>(CfCameraDefine + 0x34);

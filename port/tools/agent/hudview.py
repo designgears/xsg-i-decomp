@@ -19,7 +19,8 @@ class Header:
 
     def __init__(self, path):
         src = re.sub(r"/\*.*?\*/", "", open(path, encoding="utf-8").read(), flags=re.S)
-        self.const, self.types = {}, {"int32_t": ("i", 4), "uint32_t": ("I", 4), "int16_t": ("h", 2), "uint16_t": ("H", 2), "uint8_t": ("B", 1)}
+        self.const, self.types = {}, {"int32_t": ("i", 4), "uint32_t": ("I", 4), "int16_t": ("h", 2), "uint16_t": ("H", 2), "uint8_t": ("B", 1),
+                                    "float": ("f", 4)}
         for n, v in re.findall(r"#define (\w+) (\d+)\s", src):
             self.const[n] = int(v)
         for body in re.findall(r"enum \{(.*?)\};", src, re.S):

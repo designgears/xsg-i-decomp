@@ -207,26 +207,74 @@ void xsg_hud_window(const void *component, int slot, int kind)
 extern unsigned char PadData[];
 /* [game] text_auto: a page that waits for the button goes on by itself, after the time it takes to read it.  (A
    voiced scene goes on with its voices anyway.) */
-static void read_on(int talking)
+typedef struct {
+    unsigned since, tap;                /* the vblank the page was whole (0: it is not), and that of the last press for it */
+    int page, letters;
+} Turn;
+/* page: which one it is, letters: how much there is to read.  Returns how far it has come, in thousandths. */
+static int turn(Turn *t, int page, int letters)
+{
+    extern const char *xsg_cfg(const char *key);
+    extern void xsg_mouse_tap(unsigned mask);
+    const char *speed = xsg_cfg("game.text_auto_speed");
+    const int kind = !speed ? 'n' : speed[0];
+    unsigned need, at;
+
+    if (!t->since || t->page != page) {
+        t->since = xsg_frame;
+        t->tap = 0;
+        t->page = page;
+        t->letters = letters;
+    }
+    /* 17, 25 or 43 letters a second, and a moment to look at who speaks */
+    need = kind == 's' ? 50 + t->letters * 7 / 2 : kind == 'f' ? 30 + t->letters * 7 / 5 : 45 + t->letters * 12 / 5;
+    at = xsg_frame - t->since;
+    if (at < need)
+        return 1 + (int)(at * 998 / need);
+    if (!t->tap || xsg_frame - t->tap > 30) {   /* (again when the press did not get there) */
+        t->tap = xsg_frame;
+        xsg_mouse_tap(0x20);                    /* circle */
+    }
+    return 1000;
+}
+static int read_on(int talking)
 {
     extern int xsg_cfg_on(const char *key);
-    extern void xsg_mouse_tap(unsigned mask);
-    static unsigned since;              /* the vblank the page was whole, 0 it is not */
-    int i, k, waits = 0, chars = 0;
+    static Turn t;
+    static char read[HUD_WINS * 3][HUD_LINE];   /* the last page: of the next one only what is new takes time, when it moves up a line */
+    static unsigned last;
+    unsigned page = 2166136261u;
+    int i, k, waits = 0, letters = 0;
 
-    for (i = 0; i < HUD_WINS; i++) {
+    if (talking) {
+        if (xsg_frame - last > 30)              /* somebody else, or later */
+            memset(read, 0, sizeof read);
+        last = xsg_frame;
+    }
+    for (i = 0; i < HUD_WINS; i++)
         waits |= text.win[i].wait;
-        for (k = 0; k < text.win[i].n; k++)
-            chars += (int)strlen(text.win[i].line[k]);
+    if (!talking || !waits || text.choice.on || !xsg_cfg_on("game.text_auto")) {
+        t.since = 0;
+        return 0;
     }
-    if (!talking || !waits || text.choice.on || !xsg_cfg_on("game.text_auto"))
-        since = 0;
-    else if (!since)
-        since = xsg_frame;
-    else if (xsg_frame - since > (unsigned)(50 + chars * 3)) {
-        since = 0;
-        xsg_mouse_tap(0x20);            /* circle */
+    for (i = 0; i < HUD_WINS; i++)
+        for (k = 0; k < text.win[i].n; k++) {
+            const char *line = text.win[i].line[k], *p;
+            int j;
+            for (p = line; *p; p++)
+                page = (page ^ (unsigned char)*p) * 16777619u;
+            for (j = 0; j < HUD_WINS * 3 && strcmp(read[j], line); j++)
+                ;
+            if (j == HUD_WINS * 3)
+                letters += (int)(p - line);
+        }
+    if (!t.since || t.page != (int)page) {
+        memset(read, 0, sizeof read);
+        for (i = 0; i < HUD_WINS; i++)
+            for (k = 0; k < text.win[i].n; k++)
+                strcpy(read[i * 3 + k], text.win[i].line[k]);
     }
+    return turn(&t, (int)page, letters);
 }
 
 void xsg_hud_windows_end(void)
@@ -244,7 +292,7 @@ void xsg_hud_windows_end(void)
     }
     text.log = log;
     text.autos = autos;
-    read_on(talking);
+    text.turn = read_on(talking);
     if (any || drawn)
         PUT(text, text);
     drawn = any;
@@ -755,6 +803,8 @@ void xsg_hud_notice(const char *title, const char *line)
 /* BW4, pages of the tutorial.  page: the current one's text; typed: how many characters of it show, -1 all */
 void xsg_hud_pages(const char *title, const char *page, int typed)
 {
+    extern int xsg_cfg_on(const char *key);
+    static Turn t;
     static const char *was;
     static unsigned seen;
     static int count, of;
@@ -778,6 +828,9 @@ void xsg_hud_pages(const char *title, const char *page, int typed)
     /* as far as the game has come with its text, in this one's length */
     message.typed = typed < 0 || !of ? -1 : typed * xsg_text_letters(message.text) / of;
     message.wait = typed < 0;
+    message.turn = message.wait && xsg_cfg_on("game.text_auto") ? turn(&t, message.page, of) : 0;
+    if (!message.turn)
+        t.since = 0;
     PUT(message, message);
 }
 /* BW3, the analysis (BattleWinAnalysisParams): read when it opens, shown until it closes */
@@ -897,6 +950,11 @@ void xsg_hud_radar(int alpha, float angle, int alert)
     radar.alpha = alpha;
     radar.alert = alert;
     radar.angle = (int)(angle * 1000.0f);
+    {
+        extern int xsg_freecam_yaw(float *yaw);
+        float yaw;
+        radar.yaw = xsg_freecam_yaw(&yaw) ? (int)(yaw * 1000.0f) : 0;
+    }
     PUT(radar, radar);
     memset(&radar, 0, sizeof radar);
 }

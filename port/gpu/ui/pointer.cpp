@@ -48,7 +48,7 @@ uint32_t g_skip;              // the game's hold-to-skip report (GpuMouse g_skip
 std::string g_caption;        // the movie caption to show (GpuMouse g_caption)
 uint32_t g_hov_mask[8];
 int g_pick = -1;
-int g_pick_age;
+double g_pick_at;
 
 bool In(ImVec2 p, ImVec2 a, ImVec2 b) { return p.x >= a.x && p.x < b.x && p.y >= a.y && p.y < b.y; }
 
@@ -134,7 +134,7 @@ void PointerHoverable(uint32_t* m) {
 }
 void PointerSetPick(int id) {
     g_pick = id;
-    g_pick_age = 0;
+    g_pick_at = Now();
 }
 bool PointerHovered(int kind, int index, bool* pressed) {
     const bool on = g_last_hit.kind == kind && g_last_hit.index == index;
@@ -236,7 +236,7 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
     g_game_on = active != 0;
     g_gx = x >> 4;
     g_gy = y >> 4;
-    if (g_pick_age++ > 20) g_pick = -1;
+    if (Now() - g_pick_at > 1 / 3.0) g_pick = -1;
     p->pick = g_over_ui ? 0 : g_pick;
     p->ui_over = g_over_ui;
     p->ui_kind = hit ? hit->kind : 0;

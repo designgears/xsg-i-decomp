@@ -188,9 +188,15 @@ void PageAgws(const R& body) {
         const Part& p = parts[size_t(i)];
         R q = in.top(rh, gap);
         if (p.kind == kAmmo) q.left(36);
-        if (Clicked(q)) { if (g_part != i) g_list = List(); g_part = act = i; }
-        else if (!g_choosing && Took(q) && g_part != i) g_part = i, g_list = List();
-        const Look l = g_part == i ? (g_choosing ? kCurrent : kFocus) : kPlain;
+        if (Clicked(q)) {
+            if (g_part == i && !g_choosing) act = i;
+            else {
+                if (g_part != i) g_part = i, g_list = List();
+                g_choosing = false;
+                Sfx(PM_SFX_MOVE);
+            }
+        }
+        const Look l = g_part == i ? (g_choosing ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         const bool fixed = p.kind >= kFrame || u->fixed;
         Fill(q, fixed ? Fade(c::kRaised, 0.4f) : c::kRaised, 9);
         Slab(q, l);
@@ -227,13 +233,14 @@ void PageAgws(const R& body) {
     // ---- what fits the part
     const Part part = parts[size_t(g_part)];
     const std::vector<Choice> v = Choices(u, part);
-    if (act >= 0 && !g_choosing) {
+    const auto choose = [&] {
         if (u->fixed) Toast("This A.G.W.S. can't be customized.", true);
         else if (part.kind >= kFrame) Toast("Frames and generators are upgraded in shops.", true);
         else if (part.kind == kAcc && a.equipment_hidden) Toast("Your equipment has been taken away.", true);
         else if (v.empty()) Toast("You have nothing for this slot.", true);
         else g_choosing = true, Eat(), Sfx(PM_SFX_OK);
-    }
+    };
+    if (act >= 0 && !g_choosing) choose();
     if (v.empty()) g_choosing = false;
     Panel(mid);
     R lin = mid.in(12, 12);
@@ -254,7 +261,7 @@ void PageAgws(const R& body) {
         const int go = ListRun(g_list, lin, 52, int(v.size()), focus, [&](int i, const R& r, Look l) {
             const Choice& k = v[size_t(i)];
             const R q = r.in(0, 2);
-            if (!focus) l = kPlain;
+            if (!focus) l = lin.has(ui.nav.mouse) && Over(r) ? kHover : kPlain;
             Slab(q, l);
             const ImU32 ico = l == kFocus ? c::kInk : k.ok ? c::kGold : c::kText3;
             Icon(kIcoS, k.icon, q.x + 30, q.cy(), ico);
@@ -263,6 +270,7 @@ void PageAgws(const R& body) {
             if (k.value) Num(kNum, q.r() - 76, q.cy(), InkOf(l, k.ok), k.value);
             if (k.stock) { char t[16]; std::snprintf(t, sizeof t, "x%d", k.stock); Text(kLabel, q.r() - 22, q.cy(), Ink2Of(l), t, kRt); }
         });
+        if (g_list.clicked && !focus) choose();
         if (g_choosing) {
             const Choice& k = v[size_t(g_list.sel)];
             pv = Ask(CmdFor(u, part, k, true, LowBit(k.positions)));

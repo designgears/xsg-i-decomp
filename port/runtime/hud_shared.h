@@ -49,6 +49,7 @@ typedef struct {
     HudWin win[HUD_WINS];
     HudChoice choice;
     int32_t log, autos;             /* count the presses of L1 (what was said) and R1 (go on by itself) while somebody talks */
+    int32_t turn;                   /* how far a page is on its way to turning by itself, in thousandths; 0 it does not */
 } HudText;
 
 /* ---- battle ------------------------------------------------------------------------------------------ */
@@ -172,6 +173,7 @@ typedef struct {
     int32_t kind;                   /* 1 a short notice, 2 pages, 3 an analysis */
     int32_t typed;                  /* pages: how many characters of `text` show, -1 all of them */
     int32_t wait;                   /* pages: the page is typed out */
+    int32_t turn;                   /* ... and on its way to turning by itself, as HudText's */
     int32_t page;                   /* counts notices and pages: a new value is a new one */
     int32_t style;                  /* a notice's: 0 plain, 1 title says it, 2 a heading of the tutorial */
     char title[64];                 /* what it is about (battle_text.c), "" nothing; an analysis: the enemy */
@@ -212,6 +214,7 @@ typedef struct {
     HudHead h;
     int32_t alpha;                  /* 0..128 */
     int32_t angle;                  /* the player's heading, milliradians, 0 down the screen's z */
+    int32_t yaw;                    /* the third-person camera's direction: what is ahead of it is up.  0 with the game's own */
     int32_t alert;                  /* an enemy has noticed her (also with no radar: alpha 0) */
     int32_t n;
     struct { int32_t kind, x, y, angle; } blip[HUD_BLIPS];   /* -1000..1000 of the radar's half width */
@@ -336,6 +339,8 @@ typedef struct {
     volatile uint32_t pad2;         /* the second player's: 1 there is one */
     volatile uint32_t buttons2;     /* ... its SCE_PAD mask */
     volatile uint32_t stick2[4];    /* ... rx, ry, lx, ly as in GpuPad */
+    volatile int32_t look_x, look_y;/* the third-person camera's mouse: how far to the right and down, sums, milliradians */
+    volatile int32_t look_wheel;    /* ... and the wheel's notches */
 } HudBack;
 
 /* ---- the buttons in a minigame's own pictures (hud_marks.c, port/gpu/ui/marks.cpp) ----
@@ -363,6 +368,28 @@ typedef struct {
     HudMark m[HUD_MARKS];
 } HudMarks;
 
+/* The third-person camera (freecam.c), one for each picture of the game's while it is on.  For the pictures in between
+   (freecam_look.h): the world is a picture behind, but it turns with the mouse as it is now.  Metres, radians; yaw and
+   pitch as in freecam_look.h */
+enum { HUD_LOOKS = 4, HUD_REACH_YAW = 13, HUD_REACH_PITCH = 5 };
+typedef struct {
+    uint32_t vblank;                /* xsg_frame when it was made */
+    uint32_t jump;                  /* another number: it was set anew, nothing leads from the last one to this */
+    float point[3];                 /* what it turns round, in her head */
+    float size;                     /* hers, 1 is Shion's */
+    float yaw, pitch;
+    float dist;                     /* from the point */
+    float room;                     /* how much higher it may go where it is (it looks over her head from near by) */
+    float fov;                      /* from top to bottom */
+    int32_t used[2];                /* the mouse's sums (HudBack look_x, look_y) that are in yaw and pitch */
+    float per[2];                   /* yaw and pitch for one of them */
+    float yaw_lo, yaw_hi;           /* it may turn from lo to hi, relative to yaw (the room is open beyond) */
+    float pitch_lo, pitch_hi;       /* from .. to */
+    float reach_yaw, reach_pitch;   /* the first cell of reach[][] */
+    float step_yaw, step_pitch;
+    float reach[HUD_REACH_YAW][HUD_REACH_PITCH];    /* how far from the point it gets there before a wall */
+} HudLook;
+
 typedef struct {
     volatile uint32_t fade;         /* the game's screen fade now: R G B, alpha << 24 (0x80 full); the UI fades with the picture */
     volatile uint32_t fade_frame;   /* the vblank it was written at (stale: no fade) */
@@ -378,6 +405,9 @@ typedef struct {
     HudRg rg;
     HudBack back;
     HudMarks marks;
+    volatile uint32_t look_frame;   /* the vblank at which the third-person camera wanted the mouse last (freecam.c) */
+    volatile uint32_t look_n;       /* how many have been written to look[]: the last is look[(look_n - 1) % HUD_LOOKS] */
+    HudLook look[HUD_LOOKS];
 } HudShared;
 
 #endif

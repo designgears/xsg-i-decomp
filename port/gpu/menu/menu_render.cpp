@@ -24,6 +24,7 @@ Vulkan::Program* g_prog;
 Vulkan::ImageHandle g_font;
 std::unordered_map<uint64_t, Vulkan::ImageHandle> g_tex;
 uint64_t g_next_tex = 2;
+uint32_t g_images;
 
 }  // namespace
 
@@ -50,6 +51,7 @@ void RenderFonts() {
     Vulkan::ImageInitialData init = {};
     init.data = px;
     g_font = g_dev->create_image(info, &init);
+    g_images++;
     io.Fonts->SetTexID(ImTextureID(1));
 }
 
@@ -60,13 +62,41 @@ uint64_t RenderTexture(uint64_t id, const uint32_t* rgba, uint32_t w, uint32_t h
     Vulkan::ImageInitialData init = {};
     init.data = rgba;
     g_tex[id] = g_dev->create_image(info, &init);
+    g_images++;
     return id;
 }
 
 void RenderTextureFree(uint64_t id) { g_tex.erase(id); }   // Granite keeps the image until the GPU is done with it
 
-void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32_t fbh) {
-    if (!dd || dd->TotalVtxCount == 0 || !g_font) return;
+uint32_t RenderImages() { return g_images; }
+Held RenderHold(const ImDrawData* dd) {
+    Held h;
+    h.font = g_font;
+    uint64_t last = 0;
+    for (const ImDrawList* l : dd->CmdLists)
+        for (const ImDrawCmd& c : l->CmdBuffer) {
+            const uint64_t id = uint64_t(c.GetTexID());
+            if (id <= 1 || id == last) continue;
+            last = id;
+            bool have = false;
+            for (const auto& t : h.of) have |= t.first == id;
+            if (const auto it = g_tex.find(id); !have && it != g_tex.end()) h.of.push_back(*it);
+        }
+    return h;
+}
+
+void RenderDraw(Vulkan::CommandBuffer& cmd, const ImDrawData* dd, uint32_t fbw, uint32_t fbh, const Held* held) {
+    const Vulkan::ImageHandle& font = held ? held->font : g_font;
+    if (!dd || dd->TotalVtxCount == 0 || !font) return;
+    auto image = [&](uint64_t id) -> const Vulkan::Image* {
+        if (id <= 1) return nullptr;
+        if (held) {
+            for (const auto& t : held->of) if (t.first == id) return t.second.get();
+            return nullptr;
+        }
+        const auto it = g_tex.find(id);
+        return it == g_tex.end() ? nullptr : it->second.get();
+    };
     cmd.set_opaque_state();
     cmd.set_program(g_prog);
     cmd.set_depth_test(false, false);
@@ -80,7 +110,7 @@ void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32
     const ImVec2 off = dd->DisplayPos, sz = dd->DisplaySize;
     float pc[4] = {2.0f / sz.x, 2.0f / sz.y, -1.0f - off.x * 2.0f / sz.x, -1.0f - off.y * 2.0f / sz.y};
     cmd.push_constants(pc, 0, sizeof pc);
-    cmd.set_texture(0, 0, g_font->get_view(), Vulkan::StockSampler::LinearClamp);
+    cmd.set_texture(0, 0, font->get_view(), Vulkan::StockSampler::LinearClamp);
 
     // One vertex / index allocation for the whole frame, as imgui_impl_vulkan does.
     const size_t vb = size_t(dd->TotalVtxCount) * sizeof(ImDrawVert), ib = size_t(dd->TotalIdxCount) * sizeof(ImDrawIdx);
@@ -97,6 +127,7 @@ void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32
     cmd.set_vertex_attrib(2, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ImDrawVert, col));
 
     int vo = 0, io = 0;
+    uint64_t bound = 1;
     for (const ImDrawList* l : dd->CmdLists) {
         for (const ImDrawCmd& c : l->CmdBuffer) {
             if (c.UserCallback) {
@@ -115,12 +146,10 @@ void RenderDraw(Vulkan::CommandBuffer& cmd, ImDrawData* dd, uint32_t fbw, uint32
             cmd.set_scissor(sc);
             {   // the font (1) or a registered texture
                 const uint64_t tid = uint64_t(c.GetTexID());
-                static uint64_t bound = 1;
-                auto it = tid > 1 ? g_tex.find(tid) : g_tex.end();
-                const Vulkan::ImageView& view = it != g_tex.end() && it->second ? it->second->get_view() : g_font->get_view();
-                const uint64_t want = it != g_tex.end() ? tid : 1;
+                const Vulkan::Image* const img = image(tid);
+                const uint64_t want = img ? tid : 1;
                 if (want != bound || &c == &l->CmdBuffer[0]) {
-                    cmd.set_texture(0, 0, view, Vulkan::StockSampler::LinearClamp);
+                    cmd.set_texture(0, 0, img ? img->get_view() : font->get_view(), Vulkan::StockSampler::LinearClamp);
                     bound = want;
                 }
             }

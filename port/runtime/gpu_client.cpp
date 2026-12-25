@@ -691,6 +691,23 @@ extern "C" void xsg_gpu_tick(unsigned frame) {
 extern "C" unsigned xsg_gpu_wide_w(void) {
     return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->wide_w, __ATOMIC_RELAXED) : 0;
 }
+/* The game's clock: vblank `frame` is over at `ns`, and one lasts `period` ns (0: they are not timed). */
+extern "C" void xsg_gpu_clock(unsigned frame, long long ns, unsigned period) {
+    if (!xsggpu::shm) return;
+    GpuShm& s = *xsggpu::shm;
+    const uint64_t at = uint64_t(ns - (long long)frame * period);
+    if (period == s.period_ns && uint32_t(at) == s.vblank0_lo && uint32_t(at >> 32) == s.vblank0_hi) return;
+    __atomic_store_n(&s.clock_seq, s.clock_seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    s.period_ns = period;
+    s.vblank0_lo = uint32_t(at);
+    s.vblank0_hi = uint32_t(at >> 32);
+    __atomic_store_n(&s.clock_seq, s.clock_seq + 1, __ATOMIC_RELEASE);
+}
+/* The renderer wants to know which batch is which (gs_bridge.cpp NativeKey). */
+extern "C" unsigned xsg_gpu_draw_keys(void) {
+    return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->draw_keys, __ATOMIC_RELAXED) : 0;
+}
 /* The pad's motors: bits 0-7 the large one's speed, bit 8 the small one on. */
 extern "C" void xsg_gpu_rumble(unsigned motors) {
     if (!xsggpu::shm) return;

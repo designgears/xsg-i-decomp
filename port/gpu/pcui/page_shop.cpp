@@ -117,20 +117,12 @@ void Kinds(const R& r, const char* const* names, int all, uint32_t have, int* cu
     *cur = of[at];
 }
 
-/* On its way from the list to the pane beside it the mouse crosses other rows: those don't take the focus. */
 constexpr float kRowH = 52;
 /* What the scrollbar leaves of a list's width */
 R Beside(R r, const R& area, int n) { if (float(n) * kRowH > area.h + 1) r.w -= 16; return r; }
 template <class F>
 int Rows(List& l, const R& area, int n, bool focus, F draw) {
-    static ImVec2 last;
-    const ImVec2 now = ui.nav.mouse, d{now.x - last.x, now.y - last.y};
-    const bool moved = ui.nav.moved, across = area.has(last) && d.x > 0 && d.x > std::fabs(d.y);
-    last = now;
-    if (across) ui.nav.moved = false;
-    const int act = ListRun(l, area, kRowH, n, focus, [&](int i, const R& r, Look look) { draw(i, r.in(0, 2), look); });
-    ui.nav.moved = moved;
-    return act;
+    return ListRun(l, area, kRowH, n, focus, [&](int i, const R& r, Look look) { draw(i, r.in(0, 2), look); });
 }
 
 /* A list's columns, from the right: price, (wide) the price without the discount, how many are in the bag. */
@@ -340,8 +332,10 @@ int Cards(R r, const Ware& w, Card* out) {
     for (int i = 0; i < n; ++i) {
         Card& k = out[i];
         const R q{r.x, r.y + float(i) * (h + gap), r.w, h};
-        if (Took(q) && g_who >= 0 && g_who != i) g_who = i, g_slot = -1;
-        if (Clicked(q)) { if (g_who != i) g_slot = -1; g_who = act = i; }
+        if (Clicked(q)) {
+            if (g_who == i) act = i;
+            else g_who = i, g_slot = -1, Sfx(PM_SFX_MOVE);
+        }
         const bool on = g_who == i;
         Cmd a{PM_SHOP_PREVIEW};
         a.arg[0] = w.id, a.arg[1] = k.who, a.arg[2] = on ? g_slot : -1;
@@ -558,7 +552,7 @@ void Buy(R b) {
         if (c.base > 0 && s.base_price > s.price) Struck(c.base, q.cy(), Ink2Of(look, false), s.base_price);
         Num(kNum, c.price, q.cy(), InkOf(look, can), s.price);
     });
-    if (l.sel != was) g_who = -1;
+    if (l.sel != was || l.clicked) g_who = -1;
     const PmShopStock& s = v[l.sel];
     if (g_who < 0) Hint(kOk, "Buy");
     if (s.state == PM_SHOP_OK) Left(s.price);
@@ -635,7 +629,7 @@ void Sell(R b) {
         if (can) Num(kNum, c.price, q.cy(), InkOf(look), s.price);
         else Text(kLabel, c.price, q.cy(), Ink2Of(look, false), "Can't be sold", kRt);
     });
-    if (l.sel != was) g_who = -1;
+    if (l.sel != was || l.clicked) g_who = -1;
     const PmShopSell& s = v[l.sel];
 
     Panel(b);

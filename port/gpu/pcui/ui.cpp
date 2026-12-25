@@ -216,7 +216,6 @@ void End() {
 
 /* ------------------------------------------------------------- input */
 bool Over(const R& r) { return !ui.block && ui.device == kMouse && r.has(ui.nav.mouse); }
-bool Took(const R& r) { return Over(r) && (ui.nav.moved || ui.nav.click); }
 bool Clicked(const R& r) { return Over(r) && ui.nav.click; }
 void Eat() {
     std::memset(ui.nav.hit, 0, sizeof ui.nav.hit);
@@ -809,6 +808,7 @@ int ListInput(List& l, const R& area, float row_h, int n, bool focus) {
     l.sel = std::clamp(l.sel, 0, std::max(0, n - 1));
     int act = -1;
     bool keep = false;   // scroll so the selection shows
+    l.clicked = false;
     if (focus && n) {
         const int was = l.sel;
         if (Hit(kUp)) l.sel = l.sel > 0 ? l.sel - 1 : n - 1, keep = true;
@@ -819,9 +819,9 @@ int ListInput(List& l, const R& area, float row_h, int n, bool focus) {
     if (n && Over(area)) {
         if (ui.nav.wheel != 0) l.target -= ui.nav.wheel * row_h * 3;
         const int i = int((ui.nav.mouse.y - area.y + l.scroll) / row_h);
-        if (i >= 0 && i < n && ui.nav.mouse.x < area.r() - (room > 0 ? 18 : 0)) {
-            if (ui.nav.moved && focus && i != l.sel) l.sel = i, Sfx(PM_SFX_MOVE);
-            if (ui.nav.click) l.sel = i, act = i;
+        if (ui.nav.click && i >= 0 && i < n && ui.nav.mouse.x < area.r() - (room > 0 ? 16 : 0)) {
+            if (focus && i == l.sel) act = i;
+            else l.sel = i, l.clicked = true, Sfx(PM_SFX_MOVE);
         }
     }
     if (keep) {
@@ -853,9 +853,12 @@ void ListScrollbar(List& l, const R& area, float row_h, int n) {
     const R track{area.r() - 7, area.y, 5, area.h};
     const float h = std::max(40.0f, area.h * area.h / content), room = content - area.h;
     const R grab{track.x - 8, track.y, 21, track.h};
-    if (Clicked(grab)) l.dragging = true;
     if (!ui.nav.held) l.dragging = false;
-    if (l.dragging) l.target = l.scroll = std::clamp((ui.nav.mouse.y - area.y - h * 0.5f) / (area.h - h), 0.0f, 1.0f) * room;
+    if (Clicked(grab)) {       // the slider stays under the mouse where it was taken; pressed beside it, it comes there
+        const float on = ui.nav.mouse.y - area.y - (area.h - h) * (l.scroll / room);
+        l.dragging = true, l.grip = on >= 0 && on < h ? on : h * 0.5f;
+    }
+    if (l.dragging) l.target = l.scroll = std::clamp((ui.nav.mouse.y - area.y - l.grip) / (area.h - h), 0.0f, 1.0f) * room;
     Fill(track, c::kWell);
     Fill({track.x, area.y + (area.h - h) * (l.scroll / room), track.w, h}, Over(grab) || l.dragging ? c::kText2 : c::kText3);
 }

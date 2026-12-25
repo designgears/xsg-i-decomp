@@ -164,6 +164,7 @@ static int RadarAlert(void)
 static void RadarPublish(void)
 {
     extern void xsg_hud_blip(int kind, float dx, float dz, float angle), xsg_hud_radar(int alpha, float angle, int alert);
+    extern int xsg_map_cross(void);
     RadarActor *player = (RadarActor *)GameLoopState[1];
     int i, kind;
 
@@ -180,7 +181,8 @@ static void RadarPublish(void)
         }
         xsg_hud_blip(kind, dx, dz, a->rotation.y);
     }
-    xsg_hud_radar(rate, player->rotation.y, RadarAlert());
+    /* it comes up with the room: the PS2's lies under the picture before, which is black behind most doors */
+    xsg_hud_radar(rate * (0x80 - xsg_map_cross()) >> 7, player->rotation.y, RadarAlert());
 }
 #endif
 

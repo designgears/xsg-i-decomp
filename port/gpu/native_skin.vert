@@ -26,7 +26,17 @@ layout(push_constant) uniform Pass {
     vec4 target;        // x: XYOFFSET.x/16, y: XYOFFSET.y/16, z: 1/width, w: 1/height (GS pixels)
     float zscale;       // GS Z -> depth (1/2^24)
     float scale;        // high-res pixels per GS pixel
+#ifdef MID
+    float t;            // between the older game picture (0) and the newer
+#endif
 } pass;
+#ifdef MID
+// An in-between picture (native.vert has the same): s.m and the palettes are for its time already.
+layout(std430, set = 0, binding = 8) readonly buffer Olds { int old[]; };
+layout(std430, set = 0, binding = 9) readonly buffer Arena { float arena[]; };
+const int kLoneA = -2147483647, kLoneB = -2147483646;
+layout(location = 9) out vec4 v_other;
+#endif
 
 struct SkinConst {
     vec4 m[4];          // vf28-31 object -> clip
@@ -118,7 +128,18 @@ vec3 C3(vec3 v) { return s.lcol[0].xyz * v.x + s.lcol[1].xyz * v.y + s.lcol[2].x
 void main() {
     v_row = row[gl_InstanceIndex];
     vec3 pos, nrm;
+#ifdef MID
+    const int o = old[gl_InstanceIndex];
+    vec3 p = a_p.xyz, n = a_n.xyz;
+    if (o > kLoneB) {   // (a face: P is what morphs)
+        const int at = (gl_VertexIndex + o) * 20;
+        p = mix(vec3(arena[at], arena[at + 1], arena[at + 2]), p, pass.t);
+        n = mix(vec3(arena[at + 4], arena[at + 5], arena[at + 6]), n, pass.t);
+    }
+    Skin(false, p, n, pos, nrm);
+#else
     Skin(false, a_p.xyz, a_n.xyz, pos, nrm);
+#endif
     if ((s.cfg.w & 2) != 0) pos.y = s.mirror.z - pos.y;
     vec4 clip = S(S(S(S(s.m[0] * pos.x) + S(s.m[1] * pos.y)) + S(s.m[2] * pos.z)) + s.m[3]);
     float q = 1.0 / clip.w;
@@ -177,10 +198,19 @@ void main() {
     // Motion vectors: the same vertex last frame (previous P, palette, matrix).
     v_cur = clip;
     v_prev = clip;
+#ifdef MID
+    v_other = vec4(0.0);
+    if (o == kLoneA || o == kLoneB) {
+        const vec4 c = S(s.pm[0] * pos.x + s.pm[1] * pos.y + s.pm[2] * pos.z + s.pm[3]);
+        const vec2 at = (s.offset.xy - pass.target.xy + 0.5) * c.w + c.xy * s.scale.xy;
+        v_other = vec4(at * pass.target.zw * 2.0 - c.w, o == kLoneB ? 1.0 : -1.0, c.w);
+    }
+#else
     if ((s.cfg.w & 4) != 0) {
         vec3 pp, pn;
         Skin(true, a_pp.xyz, a_n.xyz, pp, pn);
         if ((s.cfg.w & 8) != 0) pp.y = s.pmirror.z - pp.y;
         v_prev = s.pm[0] * pp.x + s.pm[1] * pp.y + s.pm[2] * pp.z + s.pm[3];
     }
+#endif
 }

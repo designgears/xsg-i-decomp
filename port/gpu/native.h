@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include "image.hpp"
@@ -37,6 +38,27 @@ void Apply(ParallelGS::GSInterface& gs);
 bool SetWindow(int w, int h);
 /* The picture's width now, in PS2 pixels at the 4:3 display's pixel aspect: 512 (4:3) up to 1024 (24:9). */
 int WideW();
+/* ---- Pictures between the game's ([display] frame_rate, port/docs/NATIVE_RENDERER.md §11).  While they are wanted, every game
+   picture is kept with all it was made from.  Those between two of them are for a thread of its own (xsg_gpu.cpp); all else in
+   this file stays with the main thread. */
+void KeepPictures(bool on);
+bool Keeping();                                    // it is so, and their batches have to say which they are
+struct Picture;
+std::shared_ptr<const Picture> LastPicture();      // the one LiveImage() shows; null: nothing can be drawn beside it
+/* xsg_frame when the game drew it (the interface it published then belongs to it), and where its camera was (camera -> world). */
+uint32_t Made(const Picture& p);
+bool EyeOf(const Picture& p, float at[4][4]);
+struct Between;
+/* What there is between two pictures, the older first.  before: how far the scenery went on the screen between the two before them
+   (Shift), < 0 when that is not known.  jump: 0: they are one shot however far that is, 1: they are not, -1: to be found out. */
+std::shared_ptr<Between> MakeBetween(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump = -1);
+const char* Cut(const Between& b);                 // why nothing can be drawn between them; null: it can
+double Shift(const Between& b);
+/* The camera where it is, instead of on the way between the two pictures': for a player who turns it.  Both camera -> world: where the
+   newer picture has it, and now; zoom: the lens against the newer picture's. */
+struct Eye { float newer[4][4], now[4][4], zoom; };
+/* t: 0 the older, 1 the newer.  As LiveImage(); good until the next one.  Null: not at this moment. */
+Vulkan::ImageHandle DrawBetween(Between& b, double t, const Eye* eye = nullptr);
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */
 void Gif(uint32_t path, const uint8_t* data, uint32_t len, ParallelGS::GSInterface& gs);
 void Batch(uint32_t kind, uint32_t nvert, const uint8_t* payload, uint32_t len);
@@ -51,6 +73,10 @@ const Vulkan::ImageHandle& LiveImage(uint32_t* fb_w, uint32_t* fb_h, uint32_t* m
 int Scale();
 /* A TEX0 texture decoded from the GS-memory mirror (RGBA8), and the mirror's upload generation. */
 std::vector<uint32_t> DecodeMirrorTexture(uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h);
+/* TEX0 with its size as large as what CLAMP lets a draw read: the region modes go by texels, whatever TW and TH say, and
+   the game keeps parts of its texture areas below the size it gives (the white floor of ev2561).  For decoding; S and T,
+   repeat and clamp go by the size as it is. */
+uint64_t RegionTex0(uint64_t tex0, uint64_t clamp);
 uint32_t MirrorGen();
 /* The GS CLUT buffer's content hash now (indexed textures' colours), and the up to 256 colours an indexed
    TEX0 texture has with it (RGBA8). */

@@ -100,6 +100,14 @@ static void taskMapChange(void *task)
     }
 }
 
+#ifdef PORT_HOST
+/* How much of the picture before the change still lies over the room, of 0x80 */
+int xsg_map_cross(void)
+{
+    return sRender.callback == taskMapChange ? tsk.state : 0;
+}
+#endif
+
 void MapChangeFadeSet(void)
 {
     if (GameLoopState.fade_countdown <= 0) {
@@ -251,7 +259,40 @@ void MapDraw(void)
         } else {
             nmlModelSetClip(2);
         }
+#ifdef PORT_HOST
+        {
+            extern void xsg_walls_kept(int show);
+            xsg_walls_kept(1);
+            nmlModelEntry(res->entry);
+            xsg_walls_kept(0);
+        }
+#else
         nmlModelEntry(res->entry);
+#endif
+#ifdef PORT_HOST
+        {   /* the edges of its sky (port/runtime/sky_hull.cpp), and the third-person camera's: walls where the room has
+               none (port/runtime/freecam_patch.cpp) */
+            extern const void *xsg_sky_hull(const void **place);
+            extern const void *xsg_walls_patch(const void **place);
+            const void *place;
+            const void *patch;
+            int which;
+            for (which = 0; which < 2; which++) {
+                patch = which ? xsg_walls_patch(&place) : xsg_sky_hull(&place);
+                if (patch == 0)
+                    continue;
+                nmlModelSetLight(light + 0xB0, light + 0x70);
+                if (res->texture != 0) {
+                    nmlModelSetTexture(res->texture);
+                }
+                nmlModelSetMulColor(&GameLoopState.scale_80);
+                nmlModelSetRenderLevel(GameLoopState.clear_b0);
+                nmlModelSetPlace((void *)place);
+                nmlModelSetClip(2);
+                nmlModelEntry((int)patch);
+            }
+        }
+#endif
     }
 }
 

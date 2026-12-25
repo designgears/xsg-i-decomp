@@ -48,6 +48,23 @@ def memory(pid):
     return m.WorkingSet / 1e6, m.Private / 1e6
 
 
+def cpu(pid):
+    """Seconds of CPU time so far"""
+    h = _open(pid)
+    f = [w.FILETIME() for _ in range(4)]
+    k32.GetProcessTimes(h, *[ctypes.byref(x) for x in f])
+    k32.CloseHandle(h)
+    return sum(x.dwHighDateTime << 32 | x.dwLowDateTime for x in f[2:]) / 1e7
+
+
+def machine():
+    """(seconds its processors were busy, seconds there were), all of them added up, so far"""
+    f = [w.FILETIME() for _ in range(3)]
+    k32.GetSystemTimes(*[ctypes.byref(x) for x in f])
+    idle, kernel, user = [(x.dwHighDateTime << 32 | x.dwLowDateTime) / 1e7 for x in f]
+    return kernel + user - idle, kernel + user          # (the kernel's time has the idle time in it)
+
+
 def regions(pid, top=14):
     h = _open(pid)
     addr, m = 0, MBI()

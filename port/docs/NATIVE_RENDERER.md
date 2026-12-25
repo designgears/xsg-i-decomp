@@ -89,7 +89,7 @@ FRAME, ZBUF, plus TEXA and FOGCOL. PRMODECONT/PRMODE are honoured.
 | textures | decoded on the CPU into RGBA8 (alpha = the GS byte), all PSMs (CT32/24/16/16S, T8, T4, T8H, T4HL/HH), CLUT CSM1 CT32/CT16, TEXA. Cached per (TEX0, TEXA, upload generation) |
 | texture source | **our own GS-memory mirror**: `ps2host::gs::Memory` (the software GS's swizzle), written by every host→local IMAGE transfer (BITBLTBUF/TRXPOS/TRXREG/TRXDIR). The textures are decoded when the batch arrives. The game re-uploads a few texture slots for every material (decoding from paraLLEl-GS VRAM at the end of the frame gave 5 garbage textures for 5,399 batches), so the decode must happen at batch time. paraLLEl-GS's VRAM is not usable mid-frame without a flush |
 | texture function | TFX modulate/decal/highlight/highlight2, TCC; `(t·c)>>7` with floor |
-| sampling | in the shader, the GS way: TEX1.MMAG nearest/bilinear (4-bit fraction), CLAMP WMS and WMT separately, incl. REGION_CLAMP/REGION_REPEAT. The old "WMS for both axes" sampler wrapped the floor texture in V and caused **both one-pixel seams** (x≈256, y≈339); they are gone |
+| sampling | in the shader, the GS way: TEX1.MMAG nearest/bilinear (4-bit fraction), CLAMP WMS and WMT separately, incl. REGION_CLAMP/REGION_REPEAT. The old "WMS for both axes" sampler wrapped the floor texture in V and caused **both one-pixel seams** (x≈256, y≈339); they are gone. The region modes go by texels, past TW x TH as well (the white floor of ev2561 lies in rows 768 to 895 of a texture of 512): a texture is decoded as large as its CLAMP reaches (`RegionTex0`), S and T go by the size TEX0 gives |
 | vertex snapping | X/Y truncated to 1/16 pixel like XYZF2 (ftoi4), so shared vertices of different batches coincide at high resolution |
 | alpha test | ATE/ATST/AREF; AFAIL KEEP/ZB_ONLY → discard, FB_ONLY → pass (approximation) |
 | fog | FGE: `(F·C + (255−F)·FOGCOL) >> 8`, F = floor(clamp(1007.z + 1007.w·q)) |
@@ -581,6 +581,29 @@ renderer together, % of a core and working set, before -> after): field 124-128 
 1030 -> 590 MB; battle 149 -> 95 %, 950 -> 600 MB; cutscene (ev1020) 163 -> 106 %, 1030 -> 580 MB;
 menu 13 -> 10 %, 950 -> 550 MB; title 19 -> 18 %, 700 -> 510 MB.
 
+On a quiet machine (2026-12-24, nothing else above 10 %, the mean of two runs in turns; before: the build at the start of
+round two, after: cee475f; Ryzen 7 9800X3D, RTX 5090, 2x, 60 vblanks/s, game + renderer = together, % of one core):
+
+| scene | before | after | renderer's memory |
+|---|---|---|---|
+| field | 27.8 + 31.6 = 59 | 12.8 + 15.2 = 28 | 510 -> 400 MB |
+| battle | 30.3 + 44.9 = 75 | 15.8 + 20.1 = 36 | 515 -> 370 MB |
+| cutscene (ev1020) | 36.9 + 46.9 = 84 | 17.6 + 23.1 = 41 | 565 -> 380 MB |
+
+From one picture to the next in the renderer, ms by the clock (replays at 60 Hz):
+
+| scene | median | 95 % | longest | over 20 ms |
+|---|---|---|---|---|
+| battle, before | 3.7 | 19.1 | 94 | 37 of 1200 |
+| battle, after | 2.0 | 9.9 | 27 | 1 |
+| ev1020, before | 6.1 | 18.1 | 84 | 32 of 1800 |
+| ev1020, after | 3.6 | 10.6 | 18 | 0 |
+| field, before | 3.3 | 10.3 | 58 | 4 of 790 |
+| field, after | 1.3 | 6.0 | 11 | 0 |
+
+In a window (after): 60.2 vblanks/s in the battle and in ev1020, with vsync and with mailbox, no picture late in ten
+seconds, 38 % of a core.
+
 ### Speed
 
 Headless, `XSG_FAST=1`, sequential runs, `[fps]` every 600 vblanks (RTX 5090, 16 threads):
@@ -689,7 +712,7 @@ alpha test + AFAIL, DATE, Z test/write against the S× Z (native depth in GS uni
 ALPHA (A,B,C,D with As/Ad/FIX), PABE, COLCLAMP, FBA, FBMSK. A frame read samples a copy of the
 S× surface with UVs ×S. Other textures are decoded from the GS-memory mirror. Not replayable
 (→ the frame falls back to 1×, logged): points/lines, Z read as texture, textures the GS rendered
-this frame, transfers into F, > 4096 post draws. Small frame reads (the afterimage strip) do not
+this frame, transfers into F (but a copy of a whole picture of ours, §13), > 4096 post draws. Small frame reads (the afterimage strip) do not
 trigger; the ownership plane hands their pixels to the GS (1×). PMODE: a blend pass with BGCOLOR
 (SLBG) or same-buffer circuits runs after the replay; a second circuit reading another buffer
 is not done at S× (not reached).
@@ -754,3 +777,223 @@ gives post-effect and GS-owned pixels zero motion.
   TEX0 / TEX2 per CLD (and CSA for 4-bit), as the GS does, not from palette memory at decode time.
 - **GS-rendered textures** (`GsRenderedTexture`): a native batch sampling pages the GS rendered into
   after their last upload decodes its texture from the GS memory at composite time.
+
+## 11. Pictures between the game's (`[display] frame_rate`, 2026-12-24)
+
+The game counts time in vblanks and draws a picture for every second one, mostly. `[game] fps_limit` changes how long
+a vblank is, and with it the speed of everything. `[display] frame_rate` changes only how many pictures are
+seen: `60` to `240`, `display` (the monitor's rate) or `unlimited`; `original`, the default, is the path as
+it was. The game does not know of it: its vblanks, scripts, input and sound go on as before.
+
+A picture for the time t between two of the game's, A and B, is not mixed from their pixels. It is **drawn again**, through
+the same passes as a game picture (`native.cpp` `Compose`: scene, real shadows, what comes after an effect, the replayed effects,
+PMODE, outlines), with everything where it is at t.
+
+### What is kept, and what belongs together
+
+- While the setting is on, every game picture is kept with all it was drawn from (`Picture`): the draw lists and constants,
+  the GS's planes, the effects (`xsgfx::Keep`). `gs_bridge.cpp` puts the draw's address in the game's memory into each batch
+  (`NativeKey`), also of those it leaves out.
+- **Batches** (`Between::Batches`) belong together by that key, pass and object. Of several alike (a row of lamps, the
+  rings of a spell) those that are drawn at one place stay together, and the places are paired by the way they
+  would have to go. One of another size, or that would have turned far, is taken for another one.
+- **Motion**: a scene camera is taken apart into where it is and its lens (`native_mid.cpp` `Split`). Cameras, objects and bones
+  go from A to B as a screw, a turn about one axis and a shift along it, so limbs stay in their joints. Bones are mixed on the GPU
+  (`native_mid.comp` PALETTE); vertices, normals and colours in the vertex shader, which reads A's from the arena.
+- **What only one of them has** stands in the world, seen by the camera of t. It changes over in the middle where
+  the other picture could have seen it.
+- **The PS2 GS's pixels** (`native_mid.comp`): where they were drawn over the scene they stay where they are on the
+  screen, blended from A to B; the others come from the native layer.
+- **Effects** (`native_fx.cpp` `Match`, `At`) are matched by kind and order, then by the piece of the texture, and move either with
+  the scene, by their depth, or flat on the screen, whichever fits better. A fade that only one of them has comes, or goes, by its strength.
+- **The characters' drop shadows** (`Prism`) are volumes: the game sorts the 14 quads of each limb's by the way they
+  face, and only when both halves cover the same pixels is there nothing of the volume to be seen. From A to
+  B some of them turn over. So the 16 corners are found again in the primitives, they move, and the
+  triangles are sorted for t. (One by one they left lines from her hands down to the floor.)
+
+### Cuts
+
+Nothing is drawn between two pictures that are not one shot; the older one stays until the newer one is due
+(`Between::cut`):
+
+- the scenery goes further on the screen than 48 pixels of the PS2's, or than 12 + three times as far as between the two before;
+  the camera's turn counts for as much as it would move the middle; or another lens (15 %);
+- fewer than half of the batches belong together;
+- an effect over all of the picture, post-processing or a dark screen, that only one of them has;
+- a picture that is not native, or of another size;
+- with the third-person camera only its own `jump` counts: whoever turns it fast makes no cut.
+
+### The clock (`frame_rate.cpp`)
+
+The game says in shared memory when each vblank ends (`GpuShm` `clock_seq`, `period_ns`, `vblank0`). Between A and B can only
+be shown when B is there, so the picture is behind by the way from A to B and by what the slowest of the last 40 took to come, and
+a tenth of a vblank. That distance is held still: it follows slowly, by a tenth of the time that passes at most. So a game picture is
+seen 40 ms after it came, 33 of them the picture that blending needs. Input is not delayed, and neither is the
+sound. Where nothing can be drawn between them (movies, the native menus, the PS2's 2D, `renderer.native = 0`, a game that
+runs faster than time) the newest picture is shown as soon as it is there.
+
+A thread of its own makes the pictures and presents them (`xsg_gpu.cpp` `OutputRun`); the swapchain is its while it runs.
+The GSes, the UI and the window stay with the main thread, which parks it (`Park`) for all that touches the swapchain. The UI is laid
+out 125 times a second at most, and its last draw lists are drawn into every picture.
+
+### Whoever turns the camera (`look.cpp`)
+
+40 ms would be felt with the mouse. So with the third-person camera the world comes from A and B, but the direction is the mouse's
+as it is now; `freecam.c` publishes with each picture what it needs for that (`HudLook`): the point it turns round, what of the
+mouse is in it already, how far it may turn, and how far it gets in 13 x 5 directions before a wall. The distance follows the
+same rule as the game's (`feel()`), and a wall in the way counts at once. While a picture of the game's is late, the
+camera turns on at B.
+
+The target's marker, the damage numbers and the A.G.W.S. sights are published for a picture; the UI takes them for
+the time shown (`HudPicture`).
+
+### Numbers
+
+Ryzen 7 9800X3D, RTX 5090, quiet machine, 2026-12-24. The renderer alone on recordings at 60 vblanks/s, without a window and UI:
+CPU in % of one core; card: ms of GPU time for each picture drawn between.
+
+| scene | size | original | 60 | 120 | 144 | 240 | card |
+|---|---|---|---|---|---|---|---|
+| field, walking | 1080p | 18 | 24 | 28 | 28 | 34 | 0.8 |
+| | 4K | 19 | 24 | 30 | 33 | 45 | 1.4 |
+| battle | 1080p | 28 | 29 | 33 | 34 | 36 | 0.7 |
+| | 4K | 28 | 30 | 33 | 35 | 37 | 1.0 |
+| ev1020 | 1080p | 28 | 36 | 43 | 43 | 53 | 0.8 |
+| | 4K | 28 | 39 | 43 | 47 | 53 | 1.2 |
+
+`original` costs what the renderer did before there was the setting (1080p: 19, 28 and 28 before, 17, 30 and 28 now; two runs of one build differ
+as much). Memory at 120 against original: working set 10 MB less to 26 MB more at 1080p and 40 to 46 MB more at 4K, private memory
+up to 121 MB more, on the graphics card 29 to 64 MB more.
+
+The game's speed (field, walking, a window of 1080p, mailbox, with sound, 62 s each; CPU in % of one core):
+
+| frame_rate | vblanks a second | sound against vblanks | underruns | game | renderer | pictures shown a second |
+|---|---|---|---|---|---|---|
+| original | 60.011 | -10 ms | 0 | 14 | 19 | 30 |
+| 60 | 60.012 | -20 ms | 0 | 14 | 23 | 60 |
+| 120 | 60.011 | -10 ms | 0 | 15 | 28 | 120 |
+| unlimited | 60.012 | -10 ms | 0 | 14 | 64 | 587 to 603 |
+
+(The sound is counted in steps of 10 ms.)
+
+Every second game picture left out and made again (from vblank 1470 on; its neighbours are then four vblanks apart, twice as far as in
+play): mean error of a colour, 0 to 255, beside that of showing the older one again:
+
+| recording | made again | showing the older |
+|---|---|---|
+| field, walking, the camera turns | 0.91 | 7.08 |
+| spells in a battle | 1.25 | 2.57 |
+| boss battle | 0.30 | 1.17 |
+| ev2110 | 0.20 | 1.40 |
+| ev1020 | 0.21 | 0.98 |
+
+The walk's worst are where she or the camera starts or stops: a picture in the middle of that is not halfway. Cuts, found by how suddenly
+the game's own pictures change: 21 in the recording of ev1020 with the title before it, and nothing was drawn across any of
+them, there or in the other four; nor in ev1020 and the boss battle played at 120.
+
+### Tests
+
+- `[debug] mid_test = DIR`: every other game picture is left out and made again from its neighbours; the log has its error, and beside
+  it that of showing the older neighbour again. `mid_shots = v,..` writes some as PNGs.
+- `[debug] frame_rate_log = FILE`: a line for every picture shown: when, the two vblanks and t, whether it was drawn, the third-person
+  camera and the mouse.
+- The log says every 600 vblanks how many pictures there were, how many were drawn between, the cuts, how long after it came a game
+  picture was shown, and how far they were from their spacing.
+
+Not done: a variable refresh rate and a 60 Hz monitor have not been tried. What moves without its draw address in
+common (a model swapped for another) changes over in the middle. The motion vectors (§8) are the game pictures' only.
+
+## 12. Skies (`native_sky.*`, `[renderer] sky`, 2026-12-24)
+
+The game's skies are 8-bit pictures of 32 to 256 texels on a dome or a wall: one texel is 5 to 90 pixels wide on a large screen.
+`port/runtime/sky_kinds.h` lists the blocks that are one, with what is on them. The game marks their batches (`nml_packet_add.c`,
+`sky_hull.cpp` `xsg_sky_mark`: `MARK 0xCD00 + line`), `gs_bridge.cpp` passes the mark on (`GPU_NATIVE_SKY`), and
+the renderer draws them with programs of their own (`-DSKY`: `native.vert`, `native.frag`, `native_sky.glsl`).
+
+**Repairs, with either setting.** The filter between two texels has no steps (the GS's has sixteen, 25 cm wide each on the street's
+dome), and what eight bits cannot show is dithered. Where a dome's picture ends below its top (`pole`) the upper row
+goes on and runs into one colour. The missing parts of two domes are geometry (`port/runtime/sky_hull.cpp`, CAMERA.md).
+
+**`enhanced`.** Made once of each picture, on a thread of its own when it is first seen; until then it is the original:
+
+| kind | what is made | what the shader does |
+|---|---|---|
+| CLOUDS | four times the size (cubic, sharpened, never lighter or darker than its neighbours; the palette's noise taken out), and once more without clouds | a layer of noise bent down to the horizon thins and thickens the difference of the two and shifts its outlines a little |
+| DOME | eight times, as a spline | the picture only says where it is light and dark (the street's is 32 texels for half the horizon); the clouds are the noise |
+| PICTURE | four times, along its edges | nothing: it holds still |
+| PLAIN | four times, smooth | nothing |
+| KEPT | nothing: it looks best as it is (the mountain in fog, ev1190 and ev2450) | what it does for `original` |
+| STARS | per texel where in it the star is, how bright, which colour; what is behind them | draws a point a few pixels wide. It stays inside its texel and gives no more light than that did |
+
+- Nothing depends on the time but the wind, and that on the game's own count of pictures (0.07 degrees a second), so
+  pictures in between (§11) have a place for it as for everything else.
+- A dome all around (`round`) goes with the camera: far away is far away. It is drawn at the depth's far end.
+- The noise is one tileable texture of 512 x 512, four layers by an inverse FFT, made here. Nothing is loaded and nothing stored.
+
+**What it costs at 3440x1440** (scale 4, RTX 5090, the scene's pass on the card in ms, `[debug] gpu_prof`; other games ran beside it and it went up
+and down with them, so the lowest of several averages over 300 pictures): the street 0.45 original, 0.46 enhanced (the mean of five: 0.60 and 0.70);
+the church 0.33 and 0.34; the Woglinde's bridge, half of the picture stars, 0.47 and 0.57. Making a sky takes 1 to 30 ms on its thread, the first one 60 to 90 with the noise; it is 0.2 to 0.4 MB (a view of
+256 x 256 texels 4), the noise 1.4 MB.
+
+**In between** (`mid_test`, the mouse turns the camera by three degrees in every picture; mean error of a colour, 0 to 255, beside that of the older
+picture again): the street 4.5 original, 4.4 enhanced (16.9 and 15.4), the church 1.1 and 1.3 (7.1 and 8.0), the bridge 2.7 and 2.2 (17.2 and 17.6).
+
+## 13. Pictures the game makes of earlier ones (2026-12-24)
+
+How wide the native picture is, the window says (`[display] widescreen`; `native.cpp` `SetWindow`, `WideMargin`): the GS frame in the
+middle, and columns on both sides that only the native batches fill. The PS2's own picture has nothing there. So whenever a
+picture had no native batches, the window showed the GS's: 4:3, at 1x, black beside it. The game has such pictures all the time, though. It
+does not draw its scene for each, but copies whole buffers inside the GS's memory and draws sprites that read them:
+
+| | what the game does | what was seen, at 16:9 and 21:9 alike |
+|---|---|---|
+| a cutscene is paused | copies the picture into the other buffer, darkens both once, then draws nothing | 4:3 from about the 4th vblank on, for as long as the pause lasts |
+| a cutscene is skipped | keeps a copy (FBP 336) and draws it for every picture of the fade-out, with a black sprite over it that gets stronger | 4:3 for all of the fade-out, 48 to 52 vblanks |
+| the next scene begins | fades that copy out over the new scene | the first two pictures without it at the sides: bright bands beside a dark middle, 4 vblanks; then the copy stretched from 4:3 to the window's width |
+| a fight begins | tears the copy up with a mesh of 8,192 triangles, blends the last picture in twice, and copies more and more of the new scene into its middle | 4:3 for the first 6 to 16 vblanks, then the mesh in 4:3 with the new scene beside it, some 20 more |
+
+Now the renderer knows what each of those buffers holds (`native_fx.cpp` `Held`, `Content`, `g_content`), as a picture of its own:
+
+- **Batches**: the composite of the native batches drawn into it (`Made`).
+- **Copy**: a copy of a whole buffer has the picture of the one it was made of. A copy taken out of a frame that is being drawn, or a
+  part of one, has its place among that frame's effects (`HeldCopy`, `PostFrame::copies`) and is made when they are replayed. One from
+  the middle of a scene, before its last batches, only when the scene reads it itself (`HeldAt`): characters that refract what is behind
+  them have it made in every frame, over the very picture that is being faded out. (ev2020 to cf0810: it was not known, the
+  fade took the GS's 4:3 picture, stretched, and the road's markings were there twice.)
+- **Still**: draws into a buffer without native batches in that vblank are recorded (`StillDraw`) if there is a picture of ours under them,
+  or in them, and replayed at the native scale by the code that replays every other effect (`PictureOf`, `ReplayList`), when it
+  is shown or read.
+
+`Live` asks for that first (`xsgfx::Still`), and goes on as before where there is none: while the game draws its scene, on the title, in
+movies, which are 4:3 and stay so, paused as well. An opaque sprite over all of the picture that is not ours ends it, and so does an upload.
+
+- **Textures**: an effect that reads one of those buffers reads our picture, at the native scale and with its side bands (`HeldAt`), and not
+  the 4:3 one out of the GS's memory. (Over a scene only where the picture is wide, `Wide`: at 4:3 the GS's is all there is to see, as before.) A sprite over the whole width goes on into the bands, one texel for one pixel. A mesh that covers
+  the whole picture (`WholePicture`) is as wide as the window, corners and texture alike.
+- **The first picture that reads a render target** is replayed too. The snapshot lacked those pages then, and the effect was left out of it;
+  now they are fetched when they are asked for (`g_rt_want`).
+- **The soft focus** (§10) is left out as ever, but in a picture without batches its alpha is written: the next are blended in by it.
+- **Under a native menu** nothing is put together but the scene's last picture (`native.cpp` `SceneEnds`) and what changes that
+  (`Covered`). A game that waits there goes on drawing its soft focus over its last picture, and in the GS's memory that comes to a dark
+  blur: it was seen for 2 vblanks when the menu closed. What cannot be drawn there is left out, for nobody sees it: after a fight
+  the PS2's own striped background came up when the port's results closed, and was faded out over the field.
+- **Another window during a pause**: the picture there is, is fitted (`Held::fit`). A wider window has black beside it until the game draws
+  again, for nobody has drawn what would be there.
+- **`frame_rate`** (§11): a picture without batches cannot be drawn anew for another time, and the game's are shown as they come. A fight's
+  opening has batches from about its ninth picture on, and there are pictures between those.
+
+`[debug] fx_held = 0` turns it all off.
+
+Checked by the brightness of the bands beside the middle's, picture by picture: eleven cutscenes paused, taken up again and skipped (ev1020, ev1040,
+ev1080, ev2040, ev2110, ev2130, ev2450, ev2490, ev3060, ev3300, ev3510), five fights in the test rooms (cf9002, cf9004, cf9005, cf9011, cf9021) and
+four by running into an enemy (cf2549, cf0231, cf3050, cf1429), at 1920 x 1080 or 3440 x 1440. Before, 25 to 50 of a cutscene's 184 pictures were wrong;
+now none is. A fight's opening at 4:3 looks as it does with `renderer.native = 0`. The field, ev1020, ev1080, ev2110 and two battles at 4:3, and the
+field, ev1020, ev1080, ev2110, ev2450 and a battle at 16:9, eight to ten pictures each, are byte for byte what they were. What is meant to differ
+is a wide picture into which the game blends the one before it (a spell in cf9021): its trail was the 4:3 picture stretched.
+
+The bands' brightness does not show a picture that is stretched or shifted. So 21 changes of scene (6 events skipped, 9 played, 4 doors, 2 jumps) were
+compared with `renderer.native = 0` by the place of the edges in the 4:3 part, all at 16:9 and 12 of them at 21:9 as well: from the new
+room's first picture on 0.83 or more of 1 at 16:9, where the double picture had 0.29. After two won fights the field fades in from black.
+
+Not done: in cf0810 all is a little brighter than with `renderer.native = 0` (the road's markings 224 for 170), not with `[debug] fx_defer = 0`. That
+was so before any of this.

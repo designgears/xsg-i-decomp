@@ -723,6 +723,81 @@ xsg_patch(${_wsi_cpp} "void WSI::teardown()
 	}
 ")
 
+# [display] frame_rate: a thread beside the one that owns the device's frames presents pictures of its own, several between two of
+# those frames.  begin_frame and end_frame go on to the device's next frame, for which nobody may be recording, and both GSes
+# nearly always are.  These two do not; what needs a new swapchain is left to begin_frame, on the other thread.
+xsg_patch(${_granite}/wsi.hpp "	bool end_frame();
+
+	// Signals that the next present is merely a dupe (or generated) of a previous one,
+" "	bool end_frame();
+	// xsg: 0: there is an image, 1: not within `timeout` ns, 2: the swapchain has to be made again (begin_frame)
+	int xsg_begin(uint64_t timeout);
+	// The image, whose commands the device has been given, to the window.
+	bool xsg_end();
+
+	// Signals that the next present is merely a dupe (or generated) of a previous one,
+")
+xsg_patch(${_wsi_cpp} "bool WSI::has_backbuffer_format_delta() const
+{
+" "}
+void xsg_wsi_nap(); // half a millisecond (xsg-gpu)
+namespace Vulkan
+{
+int WSI::xsg_begin(uint64_t timeout)
+{
+	if (xsg_presenter)
+	{
+		std::unique_lock<std::mutex> holder{xsg_presenter->lock};
+		if (!xsg_presenter->cond.wait_for(holder, std::chrono::nanoseconds(timeout), [&]() { return !xsg_presenter->busy; }))
+			return 1;
+	}
+	if (swapchain == VK_NULL_HANDLE || platform->should_resize() || swapchain_is_suboptimal || present_mode != current_present_mode)
+		return 2;
+	if (has_acquired_swapchain_index)
+		return 0;
+	nonblock_delete_swapchain_resources();
+	auto acquire = device->request_semaphore(VK_SEMAPHORE_TYPE_BINARY);
+	// (asked again and again: a driver may wait for an image wide awake, a whole processor for a GPU that is behind)
+	VkResult result;
+	for (const auto until = std::chrono::steady_clock::now() + std::chrono::nanoseconds(timeout);;)
+	{
+		result = table->vkAcquireNextImageKHR(context->get_device(), swapchain, 0, acquire->get_semaphore(), VK_NULL_HANDLE, &swapchain_index);
+		if (result != VK_TIMEOUT && result != VK_NOT_READY)
+			break;
+		if (std::chrono::steady_clock::now() >= until)
+			return 1;
+		xsg_wsi_nap();
+	}
+	if (result < 0)
+	{
+		swapchain_is_suboptimal = true;
+		return 2;
+	}
+	swapchain_is_suboptimal = result == VK_SUBOPTIMAL_KHR;
+	has_acquired_swapchain_index = true;
+	acquire->signal_external();
+	acquire->set_signal_is_foreign_queue();
+	wait_swapchain_latency();
+	platform->event_swapchain_index(device.get(), swapchain_index);
+	device->set_acquire_semaphore(swapchain_index, acquire);
+	if (device->get_device_features().present_id_features.presentId || device->get_device_features().present_id2_features.presentId2)
+		device->set_present_id(swapchain, next_present_id);
+	return 0;
+}
+
+bool WSI::xsg_end()
+{
+	if (!device->swapchain_touched())
+		return false;
+	has_acquired_swapchain_index = false;
+	xsg_release = device->consume_release_semaphore();
+	return xsg_present_async() || xsg_present_now();
+}
+
+bool WSI::has_backbuffer_format_delta() const
+{
+")
+
 # A character with a specular pass changes blending and write masks with every batch, 6,000 to 8,000 times a frame in ev1020,
 # and binding another pipeline each time was half of the renderer's time there.  A pipeline can leave them to the command
 # buffer (VK_EXT_extended_dynamic_state3); native.cpp RenderGpu sets them.
@@ -837,6 +912,27 @@ xsg_shader_variant(native_strip_late.frag native.frag frag -DLATE)
 xsg_shader_variant(native_ppl_late.frag native.frag frag -DSKIN_PPL -DLATE)
 xsg_shader_variant(composite_late.comp composite.comp comp -DLATE)
 xsg_shader_variant(native_fx_late.comp native_fx.comp comp -DLATE)
+# Pictures between the game's ([display] frame_rate; native.cpp Between).
+xsg_shader_variant(native_strip_mid.vert native.vert vert -DMID)
+xsg_shader_variant(native_skin_mid.vert native_skin.vert vert -DMID)
+xsg_shader_variant(native_strip_mid.frag native.frag frag -DMID)
+xsg_shader_variant(native_strip_late_mid.frag native.frag frag -DLATE -DMID)
+xsg_shader_variant(native_ppl_mid.frag native.frag frag -DSKIN_PPL -DMID)
+xsg_shader_variant(native_ppl_late_mid.frag native.frag frag -DSKIN_PPL -DLATE -DMID)
+xsg_shader_variant(native_mid.comp native_mid.comp comp)
+xsg_shader_variant(native_mid_late.comp native_mid.comp comp -DLATE)
+xsg_shader_variant(native_mid_class.comp native_mid.comp comp -DCLASS)
+xsg_shader_variant(native_mid_palette.comp native_mid.comp comp -DPALETTE)
+# The skies (native_sky.cpp).
+xsg_shader_variant(native_sky.vert native.vert vert -DSKY)
+xsg_shader_variant(native_sky.frag native.frag frag -DSKY)
+xsg_shader_variant(native_sky_late.frag native.frag frag -DSKY -DLATE)
+xsg_shader_variant(native_sky_mid.vert native.vert vert -DSKY -DMID)
+xsg_shader_variant(native_sky_mid.frag native.frag frag -DSKY -DMID)
+xsg_shader_variant(native_sky_late_mid.frag native.frag frag -DSKY -DLATE -DMID)
+foreach(v native_sky.vert native_sky.frag native_sky_late.frag native_sky_mid.vert native_sky_mid.frag native_sky_late_mid.frag)
+  add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/native_sky.glsl APPEND)
+endforeach()
 # The UI (pcui/, ui/, menu/; port/docs/MENU.md) draws with Dear ImGui's draw lists and
 # font atlas (MIT, vendored in port/third_party/imgui), through Granite.
 set(XSG_IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/imgui)
@@ -875,7 +971,7 @@ add_library(xsg_chdr STATIC ${XSG_LIBCHDR_UNITY} ${CMAKE_CURRENT_SOURCE_DIR}/../
 target_include_directories(xsg_chdr PRIVATE ${XSG_LIBCHDR_INCS} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime)
 target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
-add_executable(xsg-gpu xsg_gpu.cpp audio.cpp xsg_input.cpp glyphs.cpp native.cpp native_skin.cpp native_fx.cpp native_prof.cpp ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp look.cpp audio.cpp xsg_input.cpp glyphs.cpp native.cpp native_mid.cpp native_sky.cpp native_skin.cpp native_fx.cpp native_prof.cpp ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "-msse4.1;-w")
 target_include_directories(xsg-gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/pcmenu ${XSG_GS_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR} ${parallel_gs_SOURCE_DIR}/Granite/third_party/stb/stb ${XSG_IMGUI_DIR})

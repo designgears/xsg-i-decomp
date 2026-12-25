@@ -93,6 +93,7 @@ void Known(R b, const PmEtherChar* ch) {
         if (e.slot) Icon(kIcoS, ic::kCheckCircle, q.r() - 40, q.cy(), l == kFocus ? c::kInk : c::kGold);
         else Ring(q.r() - 40, q.cy(), 9, l == kFocus ? c::kInk : c::kText3, 1.5f);
     });
+    if (g_list.clicked) g_target = -1;
     const int id = ids[size_t(g_list.sel)];
     const PmEtherDef& d = st.ether[id];
     const PmEtherEntry& e = ch->e[id];
@@ -275,10 +276,12 @@ void Tree(R b, const PmEtherChar* ch) {
         const PmEtherDef& d = st.ether[i];
         const PmEtherEntry& e = ch->e[i];
         const R q = at(i);
-        if (Took(q) && g_node != i) g_node = i;
-        if (Clicked(q)) act = true;
+        if (Clicked(q)) {
+            if (g_node == i) act = true;
+            else g_node = i, Sfx(PM_SFX_MOVE);
+        }
         const bool on = g_node == i;
-        const Look l = on ? kFocus : kPlain;
+        const Look l = on ? kFocus : Over(q) ? kHover : kPlain;
         Fill(q, e.known ? c::kRaised : c::kWell, 10);
         Slab(q, l, 10);
         if (!on) Stroke(q, e.known ? Fade(c::kGold, 0.55f) : e.next ? c::kText3 : c::kLine, 1.5f, 10);

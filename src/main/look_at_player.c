@@ -396,6 +396,14 @@ void GameCfPlayerMove(void)
             length = __builtin_sqrtf(x * x + y * y);
             angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f
                 + *(float *)(CfCameraDefine + 0x34);
+#ifdef PORT_HOST
+            {   /* the third-person camera: by where it looks, and in every direction, not in sixteen */
+                extern int xsg_freecam_yaw(float *yaw);
+                float yaw;
+                if (xsg_freecam_yaw(&yaw))
+                    angle = atan2f(x, y) + yaw;
+            }
+#endif
         } else {
             length = -I2F(stick_y);
             angle = player->rotation_y - I2F(stick_x) * D_004D7C1C;

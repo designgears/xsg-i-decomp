@@ -348,7 +348,7 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
     for (size_t i = 0; i < act.size(); ++i) {
         const R b{col.x, col.y + float(i) * (bh + 8), col.w, bh};
         const Look l = int(i) == g_act ? kFocus : Over(b) ? kHover : kPlain;
-        if (g_act >= 0 && Took(b) && g_act != int(i)) g_act = int(i), Sfx(PM_SFX_MOVE);
+        if (g_act >= 0 && Clicked(b)) g_act = int(i);
         if (l != kFocus) Fill(b, c::kRaised, 9);
         Slab(b, l);
         Icon(kIcoS, act[i].icon, b.x + 28, b.cy(), InkOf(l, act[i].can));
@@ -467,7 +467,6 @@ void PageSave(const R& body) {
         return;
     }
 
-    const int was = g_list.sel;
     const int hit = ListRun(g_list, area, row_h, rows, g_act < 0, [&](int i, const R& r, Look l) {
         Row(r, i < first ? nullptr : &s.entries[i - first], l);
     });
@@ -475,17 +474,14 @@ void PageSave(const R& body) {
     const PmSaveEntry* e = sel < first ? nullptr : &s.entries[sel - first];
     g_id = e ? e->id : 0;
     const std::vector<Action> act = Actions(e);
-    if (g_act >= int(act.size()) || (!e && g_act >= 0)) g_act = -1;
+    if (g_act >= int(act.size()) || (!e && g_act >= 0) || g_list.clicked) g_act = -1;
 
-    // OK does the likely thing: load at the title, save at a save point; in the menu it asks which.  A click chooses,
-    // so that the mouse can go over to the buttons, and a second one is OK.
+    // OK does the likely thing: load at the title, save at a save point; in the menu it asks which
     const bool choose = e && (s.context == PM_SAVE_CTX_NONE || (act[0].id != kLoad && act[0].id != kOver));
     bool more = e && g_act < 0 && Hit(kRight);
     if (hit >= 0) {
-        const bool click = ui.nav.click, again = g_act >= 0 && was == sel;
         if (!e) Act(act[0], nullptr), g_act = -1;
-        else if (click && !again) more = true;
-        else if (choose && !click) more = true;
+        else if (choose) more = true;
         else Act(act[0], e);
         Eat();
     }

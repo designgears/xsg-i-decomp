@@ -124,6 +124,7 @@ enum {
     GPU_NATIVE_SET2_ENV = 4,       /* the env pass of the last set-2 batch starts (its A+D state is now set) */
     GPU_NATIVE_CAMERA = 5,         /* GpuNativeCamera: the world -> clip camera the following batches were built with */
     GPU_NATIVE_OBJECT = 7,         /* b = object id (actor + 1, 0 none) of the batches that follow (MARK 0xCB00 + id) */
+    GPU_NATIVE_SKY = 13,           /* b = the line of sky_kinds.h (from 1) that the batches up to the next GPU_NATIVE_OBJECT are (MARK 0xCD00 + b) */
     GPU_NATIVE_SCREEN_BEGIN = 8,   /* a VU1 program without a native form runs on the interpreter: its PATH1 output that
                                       follows (until GPU_NATIVE_SCREEN_END) may be drawn natively from its own GS vertices */
     GPU_NATIVE_SCREEN_END = 9,
@@ -141,7 +142,8 @@ typedef struct {
     float scale[4], offset[4];   /* screenScale / screenOffset (vf26 / vf27 of the batches) */
 } GpuNativeCamera;
 typedef struct {
-    uint32_t key, occ;  /* draw identity for motion vectors: VIF address of the MSCNT, occurrence in this frame */
+    uint32_t key, occ;  /* draw identity (GpuSettings.draw_keys): VIF address of the MSCNT, occurrence in this frame, those of
+                           which nothing is left (GPU_NATIVE_CULLED) counted too; 0 when nobody asks */
     uint32_t frame, pad;
 } GpuNativeHead;
 typedef struct {
@@ -203,7 +205,10 @@ typedef struct {
     volatile uint32_t wpos;
     volatile uint32_t wpos_waiting; /* consumer sleeps on wpos */
     volatile uint32_t game_vblank; /* the game's latest vblank (xsg-gpu skips presents when behind it) */
-    uint32_t pad1[13];
+    /* The game's clock (kernel.c): vblank n is over at vblank0 + n * period, ns of CLOCK_MONOTONIC, which is the same in both
+       processes.  period 0: it keeps no time (uncapped).  Seqlock as GpuPad. */
+    volatile uint32_t clock_seq, period_ns, vblank0_lo, vblank0_hi;
+    uint32_t pad1[9];
     /* consumer-owned */
     volatile uint32_t rpos;
     volatile uint32_t rpos_waiting; /* producer sleeps on rpos */
@@ -296,7 +301,8 @@ typedef struct {
     volatile uint32_t hold;        /* XSG_GPU_HOLD_*: the game stands still while any is set (pcmenu/pm_system.c); outside seq */
     volatile uint32_t wide_w;      /* the picture's width in PS2 pixels (512: 4:3, 684: 16:9, 918: 21:9): the game culls for
                                       it; 0: not known; outside seq */
-    uint32_t reserved[19];
+    volatile uint32_t draw_keys;   /* 1: native batches are to say which they are (GpuNativeHead.key); outside seq */
+    uint32_t reserved[18];
 } GpuSettings;
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */

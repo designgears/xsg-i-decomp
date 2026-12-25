@@ -16,6 +16,7 @@
 #define XSG_MENU_H
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "gpu_ipc.h"
@@ -39,6 +40,8 @@ struct Stats {
     uint32_t native_batches = 0;           // GPU_MSG_NATIVE in the last vsync
     bool native_on = false;
     bool windowed = false;
+    bool own_rate = false;                 // [display] frame_rate: Presented() counts, and Frame() is called more often than once per vsync
+    float game_rate = 0;                   // ... and then the game's pictures per second
     float game_x = 0, game_y = 0, game_w = 0, game_h = 0;   // the game image on screen (last present)
 };
 
@@ -55,7 +58,7 @@ bool Event(const SDL_Event& e);
 #else
 void Init(Vulkan::Device* dev, void* win, GpuSettings* shared, const Host& host);
 #endif
-/* Once per vsync, before presenting: input, settings, layout. */
+/* Once per vsync at least, before presenting: input, settings, layout. */
 void Frame(uint32_t vsync, const Stats& s);
 /* This frame has something to draw. */
 bool Visible();
@@ -64,6 +67,13 @@ bool Visible();
 uint64_t UiHash();
 /* Inside a render pass on the target Frame() laid out for. */
 void Draw(Vulkan::CommandBuffer& cmd, uint32_t w, uint32_t h);
+/* [display] frame_rate, where another thread presents.  Take: what Frame() laid out, to keep (null: nothing); Presented: that
+   thread got a picture to the window. */
+struct Drawn;
+std::shared_ptr<const Drawn> Take();
+uint64_t UiHash(const Drawn* d);
+void Draw(Vulkan::CommandBuffer& cmd, const Drawn& d, uint32_t w, uint32_t h);
+void Presented();
 
 /* For the system screen */
 bool RestartPending();         // a setting that is only read at the start has changed

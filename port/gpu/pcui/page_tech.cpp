@@ -66,9 +66,6 @@ void PageTech(const R& body) {
         if (Hit(kLeft)) g_zone = std::max<int>(kSlots, g_zone - 1);
         if (Hit(kRight)) g_zone = std::min<int>(kUpgrades, g_zone + 1);
         if (g_zone != was) Sfx(PM_SFX_MOVE);
-        if (Took(slots)) g_zone = kSlots;
-        else if (Took(list)) g_zone = kList;
-        else if (Took(b)) g_zone = kUpgrades;
     }
 
     // ---- the slots, three ranks: HI, then the LW ones
@@ -97,9 +94,11 @@ void PageTech(const R& body) {
         const PmTechSlot& s = ch.slot[i];
         const R q{in.x, in.y + float(i) * (sh + 10), in.w, sh};
         const bool ok = !g_placing || ((cur.fit >> i) & 1);
-        if (ok && Took(q)) g_slot = i;
-        if (ok && Clicked(q)) g_slot = act = i;
-        const Look l = sf && g_slot == i ? kFocus : kPlain;
+        if (ok && Clicked(q)) {
+            if (g_placing || (sf && g_slot == i)) g_slot = act = i;
+            else g_zone = kSlots, g_slot = i, Sfx(PM_SFX_MOVE);
+        }
+        const Look l = sf && g_slot == i ? kFocus : ok && Over(q) ? kHover : kPlain;
         const float keep = ui.a;
         if (!ok) ui.a *= 0.35f;
         Fill(q, c::kRaised, 12);
@@ -159,6 +158,7 @@ void PageTech(const R& body) {
         if (TextW(kLabel, d.c_str()) > room) d = Range(t.range);
         Text(kLabel, q.x + 18, q.y + 57, l == kFocus ? Ink2Of(l) : c::kText3, d.c_str(), kL, room);
     });
+    if (g_list.clicked) g_zone = kList, g_placing = false;
 
     // ---- the one chosen
     Panel(b);
@@ -191,9 +191,11 @@ void PageTech(const R& body) {
     for (int i = 0; i < 3; ++i) {
         const PmTechUp& u = cur.up[i];
         const R q = d.top(82, 8);
-        if (Took(q)) g_up = i;
-        if (Clicked(q)) buy = g_up = i;
-        const Look l = uf && g_up == i ? kFocus : kPlain;
+        if (!g_placing && Clicked(q)) {
+            if (uf && g_up == i) buy = i;
+            else g_zone = kUpgrades, g_up = i, Sfx(PM_SFX_MOVE);
+        }
+        const Look l = uf && g_up == i ? kFocus : !g_placing && Over(q) ? kHover : kPlain;
         Fill(q, c::kRaised, 10);
         Slab(q, l, 10);
         const bool can = u.state == PM_TECH_UP_OK;

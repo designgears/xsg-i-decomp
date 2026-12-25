@@ -67,10 +67,21 @@ def _probe(ctl, lx, ly, n=6):
     return (b[0] - a[0], b[1] - a[1]), st
 
 
+def free_map(ctl):
+    """The same as learn_map without a step, with the third-person camera: the stick goes by its direction (freecam.c cam:
+    on +4, yaw +8), which changes while she walks.  None with the game's own camera."""
+    if not ctl(op="sym", name="xsg_freecam_info").get("addr"):
+        return None
+    on, yaw = struct.unpack("<if", _peek(ctl, "cam", 4, 8))
+    return ((-math.sin(yaw), -math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))) if on else None
+
+
 def learn_map(ctl):
     """World motion per unit of stick for (up, right); None if the player cannot move.
     Each axis is probed both ways: against a wall one side does not move, the other gives
     the same axis negated."""
+    if free := free_map(ctl):
+        return free
     def axis(pos_stick, neg_stick):
         v, _ = _probe(ctl, *pos_stick)
         if math.hypot(*v) >= 1e-3:
@@ -103,6 +114,7 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0, m=None, spr
         d = math.hypot(dx, dz)
         if d < tol:
             return st
+        m = free_map(ctl) or m
         if m is None:
             m = learn_map(ctl)
             if m is None:
@@ -450,73 +462,173 @@ def _blocked_save(map_name, blocked):
     json.dump(d, open(BLOCKED_FILE, "w"))
 
 
-def find_path(mesh, start, goal, y_hint=None):
-    """A* over the floor triangles (neighbours share an edge); waypoints (x, z), shared-edge midpoints."""
-    import heapq
-    def near_block(t):
-        cx = (t[0][0] + t[1][0] + t[2][0]) / 3
-        cy = (t[0][1] + t[1][1] + t[2][1]) / 3
-        cz = (t[0][2] + t[1][2] + t[2][2]) / 3
-        return any(math.hypot(cx - bx, cz - bz) < 1.0 and abs(cy - by) < 1.5 for bx, bz, by in BLOCKED)
-    walk = [t for t in mesh if not (t[3] & 7) and not near_block(t)]   # bits 0..2: wall modes (CheckWallAttr)
-    key = lambda v: (round(v[0], 3), round(v[1], 3), round(v[2], 3))
-    edges = {}
-    for i, t in enumerate(walk):
-        ks = [key(v) for v in t[:3]]
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            edges.setdefault(frozenset((ks[a], ks[b])), []).append(i)
-    nb = [[] for _ in walk]
-    for e, ts in edges.items():
-        if len(ts) > 1:
-            pts = list(e)
-            mid = ((pts[0][0] + pts[-1][0]) / 2, (pts[0][2] + pts[-1][2]) / 2)
-            for i in ts:
-                for j in ts:
-                    if i != j:
-                        nb[i].append((j, mid))
-    cen = [((t[0][0] + t[1][0] + t[2][0]) / 3, (t[0][2] + t[1][2] + t[2][2]) / 3, (t[0][1] + t[1][1] + t[2][1]) / 3) for t in walk]
+def lift_heights(ctl):
+    """How high the lifts stand, by the number in their triangles' attribute (GameLoopState.attributeHeights, Undulate.c)."""
+    return struct.unpack("<32f", _peek(ctl, "GameLoopState", 0x5C, 128))
 
-    def locate(p, y=None):
-        c = [i for i, t in enumerate(walk) if _inside(p, t)]
-        if not c:
-            return min(range(len(walk)), key=lambda i: math.hypot(cen[i][0] - p[0], cen[i][1] - p[1])) if walk else None
-        if y is not None:
-            return min(c, key=lambda i: abs(cen[i][2] - y))
-        return c[0]
-    s = locate(start[:2], start[2] if len(start) > 2 else None)
-    g = locate(goal[:2], y_hint)
-    if s is None or g is None:
-        return None
-    dist = {s: 0.0}
-    prev = {}
-    pq = [(0.0, s)]
-    while pq:
-        _, i = heapq.heappop(pq)
-        if i == g:
-            break
-        for j, mid in nb[i]:
-            nd = dist[i] + math.hypot(cen[j][0] - cen[i][0], cen[j][1] - cen[i][1])
-            if nd < dist.get(j, 1e18):
-                dist[j] = nd
-                prev[j] = (i, mid)
-                heapq.heappush(pq, (nd + math.hypot(cen[j][0] - cen[g][0], cen[j][1] - cen[g][1]), j))
-    if g not in dist:
-        return None
-    pts = []
-    i = g
-    while i != s:
-        i, mid = prev[i]
-        pts.append(mid)
-    pts.reverse()
-    pts.append(goal[:2])
-    return pts
+
+def with_lifts(mesh, heights):
+    """The floor with its lifts where they are now: a triangle of attribute 0x4n00 is as high as lift n."""
+    out = []
+    for t in mesh:
+        if t[3] & 0xE000 == 0x4000:
+            y = heights[t[3] >> 8 & 31]
+            t = tuple((v[0], y, v[2]) for v in t[:3]) + (t[3],)
+        out.append(t)
+    return out
+
+
+def _to_edge(p, a, b):
+    """From a point to the line between two corners, seen from above"""
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    n = dx * dx + dz * dz
+    k = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[2]) * dz) / n)) if n else 0.0
+    return math.hypot(p[0] - a[0] - k * dx, p[1] - a[2] - k * dz)
+
+
+def _gap(p, t):
+    """From a point to a triangle, seen from above"""
+    return 0.0 if _inside(p, t) else min(_to_edge(p, t[0], t[1]), _to_edge(p, t[1], t[2]), _to_edge(p, t[2], t[0]))
+
+
+class Floor:
+    """A floor mesh to walk on: which triangles hang together (part), and the way over them.
+    Corners as near as WELD are the same one: a lift's platform ends 0.02 beside the floor it stops at."""
+    WELD, STEP = 0.05, 0.3
+
+    def __init__(self, mesh):
+        self.walk = walk = [t for t in mesh if not (t[3] & 7)]      # bits 0..2: wall modes (CheckWallAttr)
+        cells, edges = {}, {}
+
+        def corner(v):
+            cx, cz = math.floor(v[0] / self.WELD), math.floor(v[2] / self.WELD)
+            for i in (cx, cx - 1, cx + 1):
+                for j in (cz, cz - 1, cz + 1):
+                    for c in cells.get((i, j), ()):
+                        if math.hypot(c[0] - v[0], c[2] - v[2]) < self.WELD and abs(c[1] - v[1]) < self.STEP:
+                            return c
+            cells.setdefault((cx, cz), []).append(v)
+            return v
+        for i, t in enumerate(walk):
+            ks = [corner(v) for v in t[:3]]
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                if ks[a] != ks[b]:
+                    edges.setdefault(frozenset((ks[a], ks[b])), []).append(i)
+        self.next = [[] for _ in walk]
+        for e, ts in edges.items():
+            if len(ts) > 1:
+                p, q = e
+                mid = ((p[0] + q[0]) / 2, (p[2] + q[2]) / 2)
+                for i in ts:
+                    self.next[i] += [(j, mid) for j in ts if i != j]
+        # a platform may also end along the middle of a longer edge (cf1710)
+        rim = [(tuple(e), ts[0], walk[ts[0]][3] & 0xE000 == 0x4000) for e, ts in edges.items() if len(ts) == 1]
+        for e, i, _ in (r for r in rim if r[2]):
+            for f, j, lift in rim:
+                if lift or abs(e[0][1] - f[0][1]) > self.STEP:
+                    continue
+                for a, b in ((e, f), (f, e)):
+                    m = ((a[0][0] + a[1][0]) / 2, (a[0][2] + a[1][2]) / 2)
+                    if _to_edge(m, *b) < 2 * self.WELD:
+                        self.next[i].append((j, m))
+                        self.next[j].append((i, m))
+                        break
+        self.mid = [(sum(v[0] for v in t[:3]) / 3, sum(v[2] for v in t[:3]) / 3, sum(v[1] for v in t[:3]) / 3) for t in walk]
+        self.box = [(min(v[0] for v in t[:3]), max(v[0] for v in t[:3]), min(v[2] for v in t[:3]), max(v[2] for v in t[:3])) for t in walk]
+        self.part = [-1] * len(walk)
+        self.parts = []                     # the triangles of each
+        for i in range(len(walk)):
+            if self.part[i] < 0:
+                self.part[i], todo = len(self.parts), [i]
+                for k in todo:
+                    for j, _ in self.next[k]:
+                        if self.part[j] < 0:
+                            self.part[j] = len(self.parts)
+                            todo.append(j)
+                self.parts.append(todo)
+
+    def near(self, x, z, y=None, among=None, reach=1e9):
+        """The triangle nearest to a point (of those under it, the one nearest in height) -> (how far, its index)"""
+        best = None
+        for i in range(len(self.walk)) if among is None else among:
+            a, b, c, d = self.box[i]
+            if max(a - x, x - b, c - z, z - d) > (reach if best is None else min(reach, best[0][0] + 1e-6)):
+                continue
+            k = (round(_gap((x, z), self.walk[i]), 3), abs(self.mid[i][2] - y) if y is not None else 0)
+            if k[0] <= reach and (best is None or k < best[0]):
+                best = k, i
+        return best and (best[0][0], best[1])
+
+    def name(self, part):
+        """A name of a part that stays when a lift comes or goes: where its largest triangle is"""
+        def size(i):
+            a, b, c = self.walk[i][:3]
+            return abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) * (self.walk[i][3] & 0xE000 != 0x4000)
+        m = self.mid[max(self.parts[part], key=lambda i: (size(i), -i))]
+        return tuple(round(v, 1) for v in m)
+
+    def path(self, start, goal, y=None, blocked=()):
+        """A* over the triangles; waypoints (x, z): the middles of the edges, then the goal.  None: no way."""
+        import heapq
+        shut = {i for i, m in enumerate(self.mid) for bx, bz, by in blocked if math.hypot(m[0] - bx, m[1] - bz) < 1.0 and abs(m[2] - by) < 1.5}
+        free = [i for i in range(len(self.walk)) if i not in shut] if shut else None
+        s = self.near(start[0], start[1], start[2] if len(start) > 2 else None, free)
+        if not s:
+            return None
+        s = s[1]
+        g = self.near(goal[0], goal[1], y, free)
+        # what stands beside the floor (somebody behind a counter): the nearest of the floor she is on
+        mine = self.near(goal[0], goal[1], y, [i for i in self.parts[self.part[s]] if i not in shut])
+        if g and self.part[g[1]] != self.part[s] and mine and mine[0] < 2.0 and (y is None or abs(self.mid[mine[1]][2] - y) < 2.0):
+            g = mine
+        if not g or self.part[g[1]] != self.part[s]:
+            return None
+        g = g[1]
+        out = lambda i: 0 if self.walk[i][3] & 0xE000 else self.walk[i][3] & 0x1F00         # the way out it is (triggers)
+        cen, dist, prev, pq = self.mid, {s: 0.0}, {}, [(0.0, s)]
+        while pq:
+            _, i = heapq.heappop(pq)
+            if i == g:
+                break
+            for j, mid in self.next[i]:
+                if j in shut:
+                    continue
+                nd = dist[i] + math.hypot(cen[j][0] - cen[i][0], cen[j][1] - cen[i][1])
+                if out(j) and out(j) != out(g):
+                    nd += 50                        # rather not over a way out that is not wanted
+                if nd < dist.get(j, 1e18):
+                    dist[j] = nd
+                    prev[j] = (i, mid)
+                    heapq.heappush(pq, (nd + math.hypot(cen[j][0] - cen[g][0], cen[j][1] - cen[g][1]), j))
+        if g not in dist:
+            return None
+        pts = [tuple(goal[:2])]
+        while g != s:
+            g, mid = prev[g]
+            pts.append(mid)
+        return pts[::-1]
+
+
+_floor = None, None
+
+
+def floor_of(mesh):
+    global _floor
+    if _floor[0] is not mesh:
+        _floor = mesh, Floor(mesh)
+    return _floor[1]
+
+
+def find_path(mesh, start, goal, y_hint=None):
+    """The way over the floor's triangles, past what is BLOCKED; waypoints (x, z)."""
+    return floor_of(mesh).path(start, goal, y_hint, BLOCKED)
 
 
 def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0):
     """Path-find over the floor and walk the waypoints; when a waypoint is not reached, plan
     again from where the player is.  Returns (state, reached)."""
     global BLOCKED
-    mesh = mesh or floor_mesh(ctl)
+    mesh = mesh or with_lifts(floor_mesh(ctl), lift_heights(ctl))
     st = ctl(op="state")
     map_name = st.get("map")
     global _blocked_map

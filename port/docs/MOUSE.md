@@ -19,6 +19,7 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 | battle targets | the unit under the pointer is outlined (pointing never selects it); a click on another unit selects it, a click on the current target confirms |
 | field, `field = hold` | hold the left button: walk toward the pointer (run beyond `run_radius`); click a person: walk up and talk; click elsewhere: CIRCLE (examine, whatever `click_advances`) |
 | field, `field = click` | click a spot: walk there; click a person: walk up and talk; holding also walks |
+| field, third-person camera (`[game] camera = free`) | moving it turns the camera, the wheel is its distance; left: CIRCLE (talk, examine), right: SQUARE (shoot), middle: TRIANGLE (menu); the pointer is hidden and stays in the window |
 | field, either | a person under the pointer is outlined; the d-pad, keys or the stick end a mouse walk |
 | slot machine (minigame) | side buttons: bet up / down; a click on Spin! spins, a click on the reel that stops next (or its STOP lamp) stops it; the wheel picks the line |
 | A.G.W.S. Battle fights (minigame) | moving it turns the machine (`turn_speed`), left / right / middle button: the weapon of the left hand, the right, both; the pointer is hidden and stays in the window ([MINIGAMES.md](MINIGAMES.md)) |
@@ -32,7 +33,7 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 | system screen | a click changes a row, right click goes back, side buttons switch sections, the wheel scrolls |
 
 A click on empty space inside an open menu does nothing; it never confirms the selection.
-The field camera is the map's own and takes no input, so the mouse has no camera control.
+The game's own field camera is the map's and takes no input; only the third-person camera does (port/runtime/freecam.c).
 
 ## Settings (`[mouse]`, all live)
 

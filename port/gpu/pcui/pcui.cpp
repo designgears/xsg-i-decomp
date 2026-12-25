@@ -249,7 +249,7 @@ void QuestionDraw() {
     const float body = q.text.empty() ? 0 : Para(kBody, 0, 0, w - 88, 0, q.text.c_str(), 99, false) + 18;
     float h = 44 + 48 + 14 + body;
     if (q.kind == Question::kYes) h += 72;
-    else if (q.kind == Question::kCount) h += 190;
+    else if (q.kind == Question::kCount) h += 192;
     else if (q.kind == Question::kText) h += 156;
     else h += float(q.choices.size()) * 58 - 8;
     h += 34;
@@ -266,15 +266,13 @@ void QuestionDraw() {
 
     auto close = [&] { Question done = std::move(q); q = Question(); return done; };
     const bool back = ui.nav.hit[kBack];
+    R a, b;                    // the buttons: the one that does it, and Cancel
+    const auto two = [&] { b = in_.top(56), a = b.left((b.w - 16) * 0.5f, 16); };
     switch (q.kind) {
     case Question::kYes: {
         in_.top(8);
-        R row = in_.top(56);
-        const float bw = (row.w - 16) * 0.5f;
-        const R a = row.left(bw, 16), b = row;
+        two();
         if (ui.nav.hit[kLeft] || ui.nav.hit[kRight]) q.sel ^= 1, Sfx(PM_SFX_MOVE);
-        if (Took(a) && q.sel) q.sel = 0;
-        if (Took(b) && !q.sel) q.sel = 1;
         const bool yes = Button(a, q.yes.c_str(), q.sel == 0), no = Button(b, "Cancel", q.sel == 1);
         if (yes) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_yes) d.on_yes(); }
         else if (no || back) { Sfx(PM_SFX_BACK); close(); }
@@ -291,7 +289,7 @@ void QuestionDraw() {
         const R less{row.cx() - 150, row.y + 14, 56, 56}, more{row.cx() + 94, row.y + 14, 56, 56};
         if (Clicked(less)) q.n = std::max(1, q.n - 1);
         if (Clicked(more)) q.n = std::min(q.max, q.n + 1);
-        for (const R* b : {&less, &more}) Fill(*b, Over(*b) ? c::kRaised : c::kWell, 9), Stroke(*b, c::kLine, 1.5f, 9);
+        for (const R* k : {&less, &more}) Fill(*k, Over(*k) ? c::kRaised : c::kWell, 9), Stroke(*k, c::kLine, 1.5f, 9);
         Icon(kIcoS, ic::kMinus, less.cx(), less.cy(), c::kText2);
         Icon(kIcoS, ic::kPlus, more.cx(), more.cy(), c::kText2);
         char num[16];
@@ -305,9 +303,11 @@ void QuestionDraw() {
         Text(kLabel, row.r(), row.cy(), c::kText3, of, kRt);
         Text(kNum, in_.cx(), in_.top(40).cy(), c::kGold, q.total ? q.total(q.n).c_str() : "", kC);
         if (q.n != was) Sfx(PM_SFX_MOVE);
-        const bool ok = Button(in_.top(56), q.yes.c_str(), true);
+        in_.top(12);
+        two();
+        const bool ok = Button(a, q.yes.c_str(), true), no = Button(b, "Cancel", false);
         if (ok) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_count) d.on_count(d.n); }
-        else if (back) { Sfx(PM_SFX_BACK); close(); }
+        else if (no || back) { Sfx(PM_SFX_BACK); close(); }
         break;
     }
     case Question::kText: {
@@ -325,9 +325,10 @@ void QuestionDraw() {
         Stroke(f, c::kGold, 2, 9);
         const float w2 = Text(kRow, f.x + 20, f.cy(), c::kText, q.yes.c_str(), kL, f.w - 44);
         if (std::fmod(ui.t, 1.0) < 0.55) Fill({f.x + 22 + w2, f.y + 14, 2, f.h - 28}, c::kGold);
-        const bool ok = Button(in_.top(56), "Save", true);
+        two();
+        const bool ok = Button(a, "Save", true), no = Button(b, "Cancel", false);
         if (ok) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_text) d.on_text(d.yes); }
-        else if (back) { Sfx(PM_SFX_BACK); close(); }
+        else if (no || back) { Sfx(PM_SFX_BACK); close(); }
         break;
     }
     default: {
@@ -337,17 +338,16 @@ void QuestionDraw() {
         int act = ui.nav.hit[kOk] ? q.sel : -1;
         for (int i = 0; i < n; ++i) {
             const R row = in_.top(52, 6);
-            if (Took(row) && q.sel != i) q.sel = i;
-            if (Clicked(row)) act = i;
+            if (Clicked(row)) act = q.sel = i;
             const bool can = !((q.dim >> i) & 1);
-            const Look l = i == q.sel ? kFocus : kPlain;
+            const Look l = i == q.sel ? kFocus : Over(row) ? kHover : kPlain;
             Fill(row, c::kRaised, 9);
             Slab(row, l);
             Text(kRow, row.x + 20, row.cy(), InkOf(l, can), q.choices[size_t(i)].c_str(), kL, row.w - 40);
         }
         if (act >= 0 && !((q.dim >> act) & 1)) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_count) d.on_count(act); }
         else if (act >= 0) Sfx(PM_SFX_DENY);
-        else if (back) { Sfx(PM_SFX_BACK); close(); }
+        else if (back || (ui.nav.click && !Over(r))) { Sfx(PM_SFX_BACK); close(); }      // a click beside the list closes it
         break;
     }
     }
@@ -582,12 +582,12 @@ int TargetGrid(const R& r, const Target* t, int n, int* sel, bool all, bool agws
     for (int i = 0; i < n; ++i) {
         const Target& m = t[i];
         const R q{r.x + float(i % cols) * (w + gap), r.y + float(i / cols) * (h + gap), w, h};
-        if (clickable) {
-            if (Took(q) && focus && !all) *sel = i;
-            if (Clicked(q)) *sel = act = i;
+        if (clickable && Clicked(q)) {     // the first click shows what it would do
+            if (focus && (all || i == *sel)) act = i;
+            else *sel = i, Sfx(PM_SFX_MOVE);
         }
         const bool on = focus && (all || i == *sel);
-        Fill(q, on ? c::kRaised : Fade(c::kRaised, 0.6f), 12);
+        Fill(q, on || (clickable && Over(q)) ? c::kRaised : Fade(c::kRaised, 0.6f), 12);
         const R f{q.x, q.y, q.h * (agws ? 1.2f : 0.92f), q.h};
         if (agws) Image(AgwsPicture(m.id).tex, f, {0.06f, 0}, {0.94f, 1}, m.can ? IM_COL32_WHITE : IM_COL32(120, 120, 120, 255));
         else Face(m.id, f, 0, m.can ? 0 : 0.5f);
@@ -755,7 +755,7 @@ bool Event(const SDL_Event& e) {
         if (e.drop.data) SaveDrop(e.drop.data);
         return true;
     case SDL_EVENT_MOUSE_MOTION:
-        if (std::fabs(e.motion.x - g_mouse.x) + std::fabs(e.motion.y - g_mouse.y) >= 1.0f) g_next.moved = true, g_device = kMouse;
+        if (std::fabs(e.motion.x - g_mouse.x) + std::fabs(e.motion.y - g_mouse.y) >= 1.0f) g_device = kMouse;
         g_mouse = {e.motion.x, e.motion.y};
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -816,8 +816,11 @@ void PreviewPress(const char* s) {
         if (!std::strcmp(k.n, s)) Press(k.b, g_device == kPad ? kPad : kKeyboard);
     float x, y;
     if (!std::strcmp(s, "pad")) g_device = kPad;
-    if (std::sscanf(s, "mouse=%f/%f", &x, &y) == 2) g_mouse = {x * g_scale, y * g_scale}, g_next.moved = true, g_device = kMouse;
+    if (std::sscanf(s, "mouse=%f/%f", &x, &y) == 2) g_mouse = {x * g_scale, y * g_scale}, g_device = kMouse;
     if (!std::strcmp(s, "click")) g_next.click = true, g_device = kMouse;
+    if (!std::strcmp(s, "hold")) g_next.click = g_next.held = true, g_device = kMouse;      // "release" ends it: a drag
+    if (!std::strcmp(s, "release")) g_next.held = false;
+    if (std::sscanf(s, "wheel=%f", &x) == 1) g_next.wheel += x;
     if (!std::strncmp(s, "drop=", 5)) SaveDrop(s + 5);
     if (!std::strncmp(s, "text=", 5)) g_next.text += s + 5;
     if (!std::strcmp(s, "system")) SystemAsk(!g_sys.wanted);

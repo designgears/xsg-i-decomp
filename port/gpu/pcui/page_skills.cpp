@@ -50,8 +50,6 @@ void ViewSet(R b, const PmSkillsChar& ch) {
     if (zone != g_in_slots) Sfx(PM_SFX_MOVE);
 
     R left = b.left(std::floor(b.w * 0.42f), 24);
-    if (Took(left)) g_in_slots = true;
-    else if (Took(b) && !ids.empty()) g_in_slots = false;
     if (g_in_slots) {
         const int was = g_slot;
         if (Hit(kUp)) g_slot = (g_slot + 2) % 3;
@@ -59,15 +57,20 @@ void ViewSet(R b, const PmSkillsChar& ch) {
         if (was != g_slot) Sfx(PM_SFX_MOVE);
     }
     int act = g_in_slots && Hit(kOk) ? g_slot : -1;
+    int to = ch.set[g_slot] ? -1 : g_slot;     // where a skill goes: the empty slot chosen, else the first one
+    for (int i = 0; i < PM_SKILLS_SLOTS; ++i) if (!ch.set[i] && to < 0) to = i;
     const float h = (left.h - 2 * 16) / 3;
     for (int i = 0; i < PM_SKILLS_SLOTS; ++i) {
         const R q{left.x, left.y + float(i) * (h + 16), left.w, h};
-        if (Took(q)) g_slot = i;
-        if (Clicked(q)) act = g_slot = i;
+        if (Clicked(q)) {
+            if (g_in_slots && g_slot == i) act = i;
+            else g_in_slots = true, g_slot = i, Sfx(PM_SFX_MOVE);
+        }
         const bool on = g_in_slots && g_slot == i;
         const int id = std::clamp(ch.set[i], 0, PM_SKILLS_MAX);
-        Fill(q, on ? c::kRaised : c::kPanel, 18);
+        Fill(q, on || Over(q) ? c::kRaised : c::kPanel, 18);
         Edge(q, 18);
+        if (!g_in_slots && i == to) Fill({q.x, q.y, 5, q.h}, c::kGold);
         if (id) {
             Icon(kIcoM, ic::kStar, q.x + 48, q.y + 48, c::kGold);
             Text(kHead, q.x + 86, q.y + 46, c::kText, st.skill[id].name, kL, q.w - 120);
@@ -98,17 +101,18 @@ void ViewSet(R b, const PmSkillsChar& ch) {
         if (set) Icon(kIcoS, ic::kCheckCircle, q.r() - 40, q.cy(), l == kFocus ? c::kInk : c::kGold);
         else Ring(q.r() - 40, q.cy(), 9, l == kFocus ? c::kInk : c::kText3, 1.5f);
     });
+    if (g_known.clicked) g_in_slots = false;
     const int id = ids[size_t(g_known.sel)];
     Line(foot.x + 16, foot.y, foot.r() - 16, foot.y, c::kLine);
     Para(kBody, foot.x + 20, foot.y + 18, foot.w - 40, c::kText, st.skill[id].desc, 4);
     if (go >= 0) {
-        int at = -1, empty = -1;
-        for (int i = 0; i < 3; ++i) { if (ch.set[i] == id) at = i; if (!ch.set[i] && empty < 0) empty = i; }
+        int at = -1;
+        for (int i = 0; i < PM_SKILLS_SLOTS; ++i) if (ch.set[i] == id) at = i;
         if (at >= 0) {
             Cmd k{PM_SKILLS_REMOVE};
             k.arg[0] = g_member, k.arg[1] = at;
             Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
-        } else if (empty >= 0) Set(id, empty);
+        } else if (to >= 0) Set(id, to);
         else {
             std::vector<std::string> o;
             for (int s : ch.set) o.push_back(st.skill[std::clamp(s, 0, PM_SKILLS_MAX)].name);

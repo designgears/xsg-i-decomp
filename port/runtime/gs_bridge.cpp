@@ -25,7 +25,6 @@
 #include <array>
 #include <map>
 #include <mutex>
-#include <unordered_map>
 #include <set>
 #include <string>
 #include <sys/stat.h>
@@ -35,9 +34,11 @@
 #include "vu1.h"
 #include "gpu_client.h"
 #include "gpu_ipc.h"
+#include "freecam.h"
 #include "vu1_capture.h"
 #include <smmintrin.h>
 extern "C" {
+unsigned xsg_gpu_draw_keys(void);   /* gpu_client.cpp */
 #include "../render/vu1_ref/vu1_ref.h"
 #include "../render/vu1_ref/vu_float.h"
 }
@@ -295,25 +296,38 @@ void Path1Kick(const u8* data, u32 q) {
    comes first, so xsg-gpu knows the PATH1 packet that follows is the native
    batch's own output.  XSG_GPU_NATIVE unset or 0: this is never reached and
    RunVu1 is unchanged.  XSG_GPU_NATIVE_VU1=1 keeps the interpreter (A/B). */
-/* Motion-vector draw identity: the host address of the VIF code being run (the
-   MSCNT inside the model's prebuilt geometry REF, stable per material batch),
-   plus its occurrence count within the frame (instances sharing geometry). */
+/* Draw identity: the host address of the VIF code being run (the MSCNT inside
+   the model's prebuilt geometry REF, stable per material batch), plus its
+   occurrence count within the frame (instances sharing geometry).  A batch of
+   which nothing is left counts as well: an instance keeps its number whichever
+   parts of it are in the picture. */
 u32 g_vif_code_at;
 u32 g_micro_gen = 1;
 void NativeKey(u32* key, u32* occ) {
-    /* only for the motion vectors, which xsg-gpu makes on request (native_skin.cpp) */
-    static const bool on = xsg_cfg_on("debug.mv_view") || (xsg_cfg("debug.native_shot") && *xsg_cfg("debug.native_shot"));
-    if (!on) { *key = *occ = 0; return; }
-    static std::unordered_map<u32, u32> seen;
+    /* only for the pictures between two of ours ([display] frame_rate) and motion vectors */
+    static const bool wanted = xsg_cfg_on("debug.mv_view") || (xsg_cfg("debug.native_shot") && *xsg_cfg("debug.native_shot"));
+    static bool on;
     static u32 frame = ~0u;
-    if (frame != xsg_frame) { frame = xsg_frame; seen.clear(); }
+    if (frame != xsg_frame) { frame = xsg_frame; on = wanted || xsg_gpu_draw_keys(); }
+    *key = *occ = 0;
+    if (!on) return;
+    /* (up to 50,000 a frame, four of five of them culled: a table of its own, whose entries go stale by themselves) */
+    struct Seen { u32 key, frame, n; };
+    constexpr u32 kSlots = 1u << 16;
+    static std::vector<Seen> seen(kSlots, Seen{0, ~0u, 0});
     *key = g_vif_code_at;
-    *occ = seen[g_vif_code_at]++;
+    u32 at = (g_vif_code_at * 2654435761u) >> 16;
+    for (u32 k = 0; k < 256; ++k, at = (at + 1) & (kSlots - 1)) {
+        Seen& s = seen[at];
+        if (s.frame != frame) s = {g_vif_code_at, frame, 0};
+        if (s.key != g_vif_code_at) continue;
+        *occ = s.n++;
+        return;
+    }
 }
 
 /* The reference's kick k, fed to the GS as Path1Kick would. */
-void KickRef(const Vu1Ref* R, u32 k) {
-    const Vu1RefKick& kk = R->kick[k];
+void Kick(const Vu1RefKick& kk) {
     st.p1_packets++;
     if (!g_soft) {   // gpu: one ring append for the packet, as Path1Kick does
         if (kk.nqw) xsggpu::GifPacket(1, kk.qw, kk.nqw);
@@ -328,6 +342,7 @@ void KickRef(const Vu1Ref* R, u32 k) {
     }
     st.p1_qw += kk.nqw;
 }
+void KickRef(const Vu1Ref* R, u32 k) { Kick(R->kick[k]); }
 
 /* The C references (render/vu1_ref, bit-exact with the interpreter) run the VU1
    programs they cover whatever the renderer; the native renderer's messages go
@@ -397,6 +412,95 @@ bool BatchAdc(u32 out, u32 n, std::vector<u32>& adc) {
     }
     return drawn;
 }
+/* The same for the third-person camera (freecam.c): it stands in the middle of the rooms, and the program has no clipper.
+   A triangle with one corner behind the camera or far to the side is dropped whole, the floor at her feet and the wall
+   beside her.  Here only what lies wholly outside is left out; xsg-gpu's card cuts the others, and for the GS WholePacket
+   does.  (Not for the game's own cameras, which never come that near: its close-ups count on the triangles that are
+   missing, #3.) */
+bool WholeAdc(const u8* m962, const u8* at, u32 n, std::vector<u32>& adc) {
+    float m[4][4];
+    std::memcpy(m, m962, sizeof m);
+    adc.assign((n + 31) / 32, 0);
+    unsigned was[2] = {63, 63};         /* the planes the last two corners are beyond */
+    bool drawn = false;
+    for (u32 i = 0; i < n; ++i) {
+        float p[3], c[4];
+        std::memcpy(p, at + 16 * i, sizeof p);
+        for (int k = 0; k < 4; ++k) c[k] = m[0][k] * p[0] + m[1][k] * p[1] + m[2][k] * p[2] + m[3][k];
+        const unsigned now = (c[0] > c[3] ? 1u : 0) | (c[0] < -c[3] ? 2u : 0) | (c[1] > c[3] ? 4u : 0) | (c[1] < -c[3] ? 8u : 0) |
+                             (c[2] > c[3] ? 16u : 0) | (c[2] < -c[3] ? 32u : 0);
+        if (i < 2 || was[0] & was[1] & now) adc[i >> 5] |= 1u << (i & 31);
+        else drawn = true;
+        was[0] = was[1], was[1] = now;
+    }
+    return drawn;
+}
+/* The GS's packet of a set-0 strip (loop 0x0c18) with the triangles the program left out and `whole` has, cut at the edges
+   of what it can draw, behind the program's own vertices.  The arithmetic is the program's (VU1_PROGRAMS.md).
+   False: none is missing */
+bool WholePacket(u32 top, u32 n, u32 out, const std::vector<u32>& whole, std::vector<u8>& pk) {
+    struct Vtx { float c[4], s, t, rgba[4]; };
+    const u8* const d = Vu1Data();
+    auto Q = [&](u32 q) { return d + (q & 0x3ff) * 16; };
+    auto F = [&](u32 q, int l) { float v; std::memcpy(&v, Q(q) + 4 * l, 4); return v; };
+    bool any = false;
+    for (u32 i = 2; i < n && !any; ++i) {
+        u32 xw;
+        std::memcpy(&xw, Q(out + 1 + 3 * i + 2) + 12, 4);
+        any = xw & 0x8000 && !(whole[i >> 5] >> (i & 31) & 1);
+    }
+    if (!any) return false;
+    pk.assign(Q(1011), Q(1011) + 16);
+    for (u32 i = 0; i < 3 * n; ++i) pk.insert(pk.end(), Q(out + 1 + i), Q(out + 1 + i) + 16);
+    auto put = [&](const void* p) { pk.insert(pk.end(), static_cast<const u8*>(p), static_cast<const u8*>(p) + 16); };
+    u32 total = n;
+    for (u32 i = 2; i < n; ++i) {
+        u32 xw;
+        std::memcpy(&xw, Q(out + 1 + 3 * i + 2) + 12, 4);
+        if (!(xw & 0x8000) || whole[i >> 5] >> (i & 31) & 1) continue;
+        Vtx v[12], w[12];
+        int k = 3;
+        for (u32 j = 0; j < 3; ++j) {
+            const u32 at = i - 2 + j, p = top + 1 + at;
+            for (int l = 0; l < 4; ++l) v[j].c[l] = F(962, l) * F(p, 0) + F(963, l) * F(p, 1) + F(964, l) * F(p, 2) + F(965, l);
+            v[j].s = F(p, 3) + F(972, 0), v[j].t = F(p + n, 3) + F(972, 1);
+            for (int l = 0; l < 4; ++l) v[j].rgba[l] = F(p + 2 * n, l) * F(971, l);
+        }
+        for (int plane = 0; plane < 6 && k >= 3; ++plane) {
+            auto in = [&](const Vtx& a) { return a.c[3] * 0.9999f + (plane & 1 ? a.c[plane >> 1] : -a.c[plane >> 1]) - 1e-5f; };
+            int m = 0;
+            for (int a = 0; a < k; ++a) {
+                const Vtx &x = v[a], &y = v[(a + 1) % k];
+                const float dx = in(x), dy = in(y);
+                if (dx >= 0) w[m++] = x;
+                if ((dx > 0 && dy < 0) || (dx < 0 && dy > 0)) {
+                    const float r = dx / (dx - dy);
+                    Vtx& z = w[m++];
+                    for (int l = 0; l < 4; ++l) z.c[l] = x.c[l] + (y.c[l] - x.c[l]) * r, z.rgba[l] = x.rgba[l] + (y.rgba[l] - x.rgba[l]) * r;
+                    z.s = x.s + (y.s - x.s) * r, z.t = x.t + (y.t - x.t) * r;
+                }
+            }
+            k = m;
+            std::copy(w, w + m, v);
+        }
+        if (k < 3) continue;
+        for (int a = 0; a < k; ++a) {       /* 0 1 k-1 2 k-2 ...: a strip over the convex rest */
+            const Vtx& x = v[a == 0 ? 0 : a & 1 ? (a + 1) / 2 : k - a / 2];
+            const float q = 1 / x.c[3];
+            const float st4[4] = {x.s * q, x.t * q, q, 0};
+            int32_t col[4], xyz[4];
+            for (int l = 0; l < 4; ++l) col[l] = int32_t(std::clamp(x.rgba[l], 0.0f, 255.0f));
+            for (int l = 0; l < 3; ++l) xyz[l] = int32_t((F(967, l) + x.c[l] * q * F(966, l)) * 16);
+            const float fog = std::max(F(1007, 0), std::min(F(1007, 1), F(1007, 2) + F(1007, 3) * q));
+            xyz[3] = (int32_t(fog * 16) & 0xff0) | (a < 2 ? 0x8000 : 0);
+            put(st4), put(col), put(xyz);
+        }
+        total += u32(k);
+    }
+    const u32 loops = total | 0x8000;       /* NLOOP, EOP */
+    std::memcpy(pk.data(), &loops, 4);
+    return true;
+}
 /* n bytes (a multiple of 32) are equal.  (Windows' 32-bit memcmp goes four bytes at a time.) */
 bool Same(const u8* a, const u8* b, size_t n) {
     for (size_t i = 0; i < n; i += 32) {
@@ -427,6 +531,8 @@ V* NativeHead(u32 n, u32 words, u32* len) {
     return reinterpret_cast<V*>(h + 1);
 }
 void NativeCulled(const u8* tag1011, const u8* tag1012) {
+    u32 key, occ;
+    NativeKey(&key, &occ);
     u8 tags[32];
     std::memcpy(tags, tag1011, 16);
     std::memcpy(tags + 16, tag1012, 16);
@@ -484,16 +590,19 @@ bool NativeStrip(u32 pc, u32 top, u32 itop) {
         g_pal_new = true;   /* (its output may lie where set 2 has the palette) */
     }
 
-    if (!g_native_msgs) {
-        for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
-        return true;
-    }
     static std::vector<u32> adc;   /* (clipped vertices and the two after them, facing) */
+    static std::vector<u8> whole;
     u32 out;
     std::memcpy(&out, Q(1017), 4);
-    if (!BatchAdc(out & 0xffff, n, adc)) {
-        NativeCulled(Q(1011), Q(1011));
-        for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+    const bool freecam = xsg_freecam_on(), drawn = freecam ? WholeAdc(Q(962), Q(top + 1), n, adc) : BatchAdc(out & 0xffff, n, adc);
+    const bool more = freecam && drawn && WholePacket(top, n, out & 0xffff, adc, whole);
+    const auto kick = [&] {
+        if (more) Kick({0, u32(whole.size() / 16), whole.data()});
+        else for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+    };
+    if (!g_native_msgs || !drawn) {
+        if (g_native_msgs) NativeCulled(Q(1011), Q(1011));
+        kick();
         return true;
     }
     static GpuNativeBatch b, last;
@@ -520,8 +629,7 @@ bool NativeStrip(u32 pc, u32 top, u32 itop) {
     }
     std::memcpy(v + n, adc.data(), adc.size() * 4);   /* the GS draws no strip triangle a set bit ends */
     xsggpu::NativeEnd(GPU_NATIVE_SET0_STRIP, n, len);
-    /* XGKICK of the packet(s), as Path1Kick feeds them. */
-    for (u32 k = 0; k < R->nkick; ++k) KickRef(R, k);
+    kick();     /* XGKICK of the packet(s), as Path1Kick feeds them. */
     return true;
 }
 
@@ -1026,6 +1134,8 @@ void VifCode(u32 w) {
     case 0x07:                                              // MARK
         if (imm >= 0xCB00 && imm <= 0xCBFF) {   // the object of the following batches (xsg_native_objects_on): actor + 1, or a hook's 65..255
             if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_OBJECT, imm - 0xCB00, nullptr, 0);
+        } else if (imm > 0xCD00 && imm <= 0xCDFF) {   // ... and they are a sky (sky_hull.cpp xsg_sky_mark)
+            if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_SKY, imm - 0xCD00, nullptr, 0);
         } else if (imm == 0xCA4E && g_cam_tail != g_cam_head) {   // the scene camera (xsg_native_camera_mark)
             const GpuNativeCamera c = g_cam_q[g_cam_tail++ & 63];
             if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_CAMERA, 0, &c, sizeof c);

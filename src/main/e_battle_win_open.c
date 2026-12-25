@@ -12,6 +12,7 @@ extern int xsg_ui_modern(void), xsg_print_quiet;
 extern void xsg_hud_list(const void *win, const void *items, int sel, int cols);
 extern void xsg_hud_notice(const char *title, const char *line);
 extern void xsg_hud_pages(const char *title, const char *page, int typed);
+extern int xsg_text_speed(void);
 extern void xsg_hud_analysis_open(const void *params), xsg_hud_analysis(void);
 #endif
 
@@ -820,10 +821,14 @@ extern char *eMessageNextWaitKeySearch(char *text);
 static int eBattleWinMain4Run(void);
 int eBattleWinMain4(void)
 {
-    const char *m = (const char *)BW4 + 0x19C;   /* its message: flags, +0x16 characters so far, +0x18 text, +0x1D page */
+    char *const m = (char *)BW4 + 0x19C;    /* its message: flags, mode, +0x16 characters so far, +0x18 text, +0x1D page */
     char *page;
     int i, r;
 
+    if (*(int *)BW4 && m[1] == 35 && !(m[0] & 0x80)) {   /* [game] text_speed: it types one a frame, instant: all of the page */
+        const int n = xsg_text_speed();
+        *(short *)(m + 0x16) = n < 0 ? 0x1000 : *(short *)(m + 0x16) + n / 2 - 1;
+    }
     if (!xsg_ui_modern())
         return eBattleWinMain4Run();
     xsg_print_quiet = 1;

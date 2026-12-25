@@ -384,6 +384,13 @@ void MAP_drawUnitAt(MapUnitSlot *unit)
                 nmlModelSetShadowMapEntry();
             }
             nmlModelEntry(model);
+#ifdef PORT_HOST
+            if (unit->parent == 0) {    /* the third-person camera stops at it (port/runtime/freecam_walls.cpp), unless it
+                                           is what somebody carries */
+                extern void xsg_walls_unit(const void *model, const float (*place)[4]);
+                xsg_walls_unit((const void *)model, (const float (*)[4])place);
+            }
+#endif
             nmlModelGetGblPosition(&unit->globalPosition);
         }
         draw = unit->draw;
