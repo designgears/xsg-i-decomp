@@ -20,6 +20,7 @@ namespace pcui {
 namespace {
 
 constexpr float kTop = 92, kW = 560;   // the card; beside a top-left minimap it moves right (GoalDraw)
+constexpr int kTextLines = 6;          // the longest goal texts (158 letters) take five at text size 150
 constexpr float kIn = 0.3f, kOut = 0.4f;        // seconds
 
 PmLogHud g_h;
@@ -45,7 +46,7 @@ float Shown(double t0, float life) {
 /* The full card: what to do, and where */
 float Card(float y, float k) {
     const float x = g_x - (ui.motion ? (1 - Out(k)) * 24 : 0), tw = kW - 56 - 26;
-    const float ph = Para(kBody, 0, 0, tw, 0, g_h.text, 3, false);
+    const float ph = Para(kBody, 0, 0, tw, 0, g_h.text, kTextLines, false);
     const R r{x, y, kW, 98 + ph + 20};
     const float keep = ui.a;
     ui.a *= k;
@@ -61,7 +62,7 @@ float Card(float y, float k) {
         Icon(kIcoS, ic::kMapPin, r.r() - 22 - aw - 18, r.y + 30, c::kText3);
     }
     Text(kRowB, r.x + 56, r.y + 68, c::kText, g_h.title, kL, tw);
-    Para(kBody, r.x + 56, r.y + 92, tw, c::kText2, g_h.text, 3);
+    Para(kBody, r.x + 56, r.y + 92, tw, c::kText2, g_h.text, kTextLines);
     ui.a = keep;
     return r.h * k;
 }
@@ -147,8 +148,8 @@ void GoalDraw() {
     const float card = Shown(g_goal_t, GoalLife()), note = Shown(g_note_t, NoteLife());
     // the whole column at its fullest, also while it waits to come in, so that it does not meet text as it grows
     const bool card_on = g_goal_t > -50 && ui.t - g_goal_t <= GoalLife(), note_on = g_note_t > -50 && ui.t - g_note_t <= NoteLife();
-    const float card_h = card_on ? 98 + Para(kBody, 0, 0, kW - 56 - 26, 0, g_h.text, 3, false) + 20 : g_h.mode == 2 && g_h.title[0] ? 46 : 0;
-    const float note_h = note_on ? Para(kBody, 0, 0, kW - 60 - 24, 0, g_note.c_str(), 3, false) + 30 + 12 : 0;
+    const float card_h = card_on ? 98 + Para(kBody, 0, 0, kW - 56 - 26, 0, g_h.text, kTextLines, false) + 20 : g_h.mode == 2 && g_h.title[0] ? 46 : 0;
+    const float note_h = note_on ? Para(kBody, 0, 0, kW - 60 - 24, 0, g_note.c_str(), 8, false) + 30 + 12 : 0;
     const R spot{g_x - 24, kTop, kW + 24, card_h + note_h};
     const Place p = Clear(Key("clear goal"), &spot);
     if (p.held) {               // waiting for the text: it shows its whole time once the text is gone

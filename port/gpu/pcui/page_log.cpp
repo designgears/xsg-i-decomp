@@ -49,6 +49,9 @@ std::string SideWhere(const PmLogSide& s) {
 /* From the panel's head to the goal's text: label, title and place one under another, spaced by their sizes
    ([display] text_size, a small screen's least size). */
 float NowText() { return 38 + Step(kLabel, kTitle, 54) + Step(kTitle, kRow, 42) + Step(kRow, kRow, 40); }
+constexpr int kNowLines = 4;     // the goal's longest text takes four at the largest text size on the smallest screen
+/* The panel's width less the flag's well and the side on its right, as Now lays them out */
+float NowTextW(float w) { return w - 28 - 76 - 28 - 28 - std::min(520.0f, std::floor(w * 0.36f)) - 30; }
 
 void Now(const R& r) {
     const PmLog& g = L();
@@ -58,7 +61,7 @@ void Now(const R& r) {
     Fill(w, c::kWell, 10);
     Icon(kIcoM, ic::kFlag, w.cx(), w.cy(), g.has_goal ? c::kGold : c::kText3);
     const float side = std::min(520.0f, std::floor(r.w * 0.36f));
-    const float x = w.r() + 28, tw = r.r() - 28 - side - 30 - x;
+    const float x = w.r() + 28, tw = NowTextW(r.w);
     Text(kLabel, x, r.y + 38, c::kText2, "What to do now");
     if (!g.has_goal) {
         Text(kTitle, x, title, c::kText2, "Nothing to do but go on", kL, tw);
@@ -71,7 +74,7 @@ void Now(const R& r) {
         Text(kRow, x + 36, y + 14, c::kText, at, kL, tw - 36);
         y += Step(kRow, kRow, 40);
     }
-    Para(kRow, x, y, tw, c::kText2, g.goal.text, std::clamp(int((r.b() - 12 - y) / LineH(kRow)), 1, 2));   // larger text: what fits
+    Para(kRow, x, y, tw, c::kText2, g.goal.text, std::clamp(int((r.b() - 12 - y) / LineH(kRow)), 1, kNowLines));
 
     const float sx = r.r() - 28 - side;
     Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
@@ -252,7 +255,9 @@ void PageLog(const R& body) {
     if (!g.ready) { Empty(body, ic::kBookOpen, "The Log is not ready yet. Open the menu again."); return; }
 
     R b = body;
-    Now(b.top(std::max(250.0f, NowText() + 2 * LineH(kRow) + 14), 16));   // the goal's two lines at their size ([display] text_size)
+    // the goal's text whole, two lines at the least so that the panel does not jump between goals ([display] text_size)
+    const float text = g.has_goal ? Para(kRow, 0, 0, NowTextW(b.w), 0, g.goal.text, kNowLines, false) : 0;
+    Now(b.top(std::max(250.0f, NowText() + std::max(text, 2 * LineH(kRow)) + 14), 16));
     static const char* const kViewName[] = {"Story", "Side goals", "Places"};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
     const R left = b.left(std::floor(b.w * 0.44f), 24);
