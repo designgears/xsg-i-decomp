@@ -193,7 +193,10 @@ the chosen one again asks "Is this deck okay?"), 1460 + a row of its cards. 1500
 goes there; the wheel scrolls). 1700 + a pack kind of the shelf (another kind chooses it, the chosen one opens), 1720 the
 pack to open, 1722 + the arrows (left, right), 1730 + a card of the pack opened (looks at it). 1800 + a help category,
 1810 + a topic (opens its page). 1900 + a row of the main menu, 1910 + a row of its open submenu. Card pictures (224 x 160, from the disc's card textures) are UI images `HUD_XC_PICTURES` + id, sent while
-xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen.
+xsg-gpu asks for them (`HudShared.xeno_want`), dropped after 12 s unseen. A picture dropped is not asked for again for
+0.3 s, and not until it is drawn again: the game forgets it sent one only when it sees the bit clear, and a bit cleared
+and set again within one of its frames was never seen so. It then never sent that picture again (Lv 1 Shion, card 0,
+stayed blank in the hand: the cursor's card is 0 on the screens before a match, where it was asked for and dropped).
 
 ## Pictures with buttons in them: `HudMarks`
 

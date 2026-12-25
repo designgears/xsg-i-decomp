@@ -710,10 +710,16 @@ void XenoDraw() {
 }
 
 /* The pictures the table shows, wanted from the game; those not on it for a few seconds let go.  The card under the
-   pointer: its text asked for. */
+   pointer: its text asked for.
+   A picture let go is not wanted again for a moment, and not at all until it is drawn again: the game forgets it sent one
+   only when it sees its bit clear (hud_xenocard.c xsg_xeno_wants), and a bit cleared and set again within one of its
+   frames was never seen so.  It then never sent the picture again: a card with no picture for the rest of the match
+   (card 0, Lv 1 Shion, most often: the cursor's card is 0 on the screens before a match, wanted and let go there). */
 void XenoPoll(HudShared* shm, const HudXenocard* up) {
+    constexpr double kClear = 0.3;      // seconds: several of the game's frames
     static double gone_at = -1;
     static bool held[HUD_XC_CARDS];
+    static double let_go[HUD_XC_CARDS];
     __atomic_store_n(&shm->xeno_read, up ? g_hover_card : -1, __ATOMIC_RELEASE);
     if (!up) {
         if (gone_at < 0) gone_at = ui.t;
@@ -722,7 +728,7 @@ void XenoPoll(HudShared* shm, const HudXenocard* up) {
         gone_at = -1;
     }
     auto want = [&](int id) {
-        if (id >= 0 && id < HUD_XC_CARDS && !held[id]) held[id] = true, g_seen[id] = ui.t;
+        if (id >= 0 && id < HUD_XC_CARDS && !held[id] && (!let_go[id] || g_seen[id] > let_go[id] + kClear)) held[id] = true, g_seen[id] = ui.t;
     };
     if (up)
         for (const HudXcSide& s : up->side) {
@@ -734,11 +740,12 @@ void XenoPoll(HudShared* shm, const HudXenocard* up) {
         }
     if (up) want(up->cursor_card);
     for (int i = 0; i < HUD_XC_CARDS; ++i)   // and what the other screens drew (the deck builder's rows)
-        if (up && g_seen[i] > 0 && ui.t - g_seen[i] < 1) held[i] = true;
+        if (up && g_seen[i] > 0 && ui.t - g_seen[i] < 1 && g_seen[i] > let_go[i] + kClear) held[i] = true;
     uint32_t bits[(HUD_XC_CARDS + 31) / 32] = {};
     for (int i = 0; i < HUD_XC_CARDS; ++i) {
         if (held[i] && (!up || ui.t - g_seen[i] > 12)) {
             held[i] = false;
+            let_go[i] = ui.t;
             ArtImageDrop(HUD_XC_PICTURES + uint32_t(i));
         }
         if (held[i]) bits[i >> 5] |= 1u << (i & 31);
