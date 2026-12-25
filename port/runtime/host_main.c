@@ -178,7 +178,9 @@ static void *dmac_thread(void *arg)
     static const uint32_t chcr[] = {0x10008000, 0x10009000, 0x1000A000, 0x1000B000, 0x1000B400,
                                     0x1000C000, 0x1000C400, 0x1000C800, 0x1000D000, 0x1000D400};
     /* every channel the game starts is served where it starts it: this is for one we do not know of */
+    extern volatile unsigned xsg_held_ticks; /* pcmenu/pm_system.c */
     struct timespec ts = {0, 10000000};
+    unsigned held = xsg_held_ticks;
     (void)arg;
     for (;;) {
         for (unsigned i = 0; i < sizeof chcr / sizeof chcr[0]; i++) {
@@ -188,6 +190,9 @@ static void *dmac_thread(void *arg)
             if (*r & 0x100)
                 __atomic_fetch_and(r, ~0x100u, __ATOMIC_SEQ_CST);
         }
+        /* the game held (the system screen, the background) starts nothing: fewer wakeups meanwhile */
+        ts.tv_nsec = xsg_held_ticks != held ? 100000000 : 10000000;
+        held = xsg_held_ticks;
         nanosleep(&ts, NULL);
     }
     return NULL;

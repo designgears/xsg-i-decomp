@@ -94,8 +94,8 @@ R2 (Shift) walks. The attack keys need none either: the battle's command list sh
 vblank (`kernel.c xsg_vblank` -> `pm_system.c xsg_pm_hold`) and stays in that vblank while it is set. No game thread
 runs there: each waits for something, and nothing is half done, so this is safe at any moment. Meanwhile it
 
-* sends the renderer a vsync marked `GPU_VSYNC_HELD` 60 times a second: input, UI and present go on, the last
-  picture is kept (`xsg_gpu.cpp Vsync`);
+* sends the renderer a vsync marked `GPU_VSYNC_HELD` 60 times a second, 15 in the background with no screen up (only
+  the "Paused" box is drawn then; the battery): input, UI and present go on, the last picture is kept (`xsg_gpu.cpp Vsync`);
 * publishes `PM_SCREEN_SYSTEM` and answers the UI's commands: the menu sounds, the game's own options
   (`pm_options.c`), "Quit to title". A shop or the save screen below stays as it was;
 * holds the sound (`iop_sound.c xsg_sound_hold`): a stream (a cutscene's voices, a movie) stops with its picture,

@@ -237,7 +237,9 @@ int xsg_pm_hold(void)
         xsg_settings_poll();
         xsg_ach_held();                 /* a login goes on while the game stands still */
         xsg_agent_pad(&mask, sticks);   /* the test controller drives the screen too */
-        next.tv_nsec += 16666667;
+        /* In the background with no screen up only the "Paused" box is drawn: 15 ticks a second spare the battery,
+           and the window coming back is seen within one of them. */
+        next.tv_nsec += (hold & XSG_GPU_HOLD_AWAY) && !screen ? 66666667 : 16666667;
         if (next.tv_nsec >= 1000000000L) {
             next.tv_nsec -= 1000000000L;
             next.tv_sec++;
