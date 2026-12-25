@@ -546,6 +546,9 @@ in it and its line asks to go down again). No fault of the game on the way.
   cf2790, cf2820 and the hall on Linux, the 64-bit game and once the 32-bit one; not on Windows.  Not met in play: a lift left
   elsewhere than the room puts it (cf2820's goes back where 8053 says), so "a floor of another storey" is reasoned, not seen.
   Not done: a tool over every room with units that come back.
+- The area map's lifts and doors and the walk-mesh parts (`MENU.md`, The area map; 2026-12-26): seen in cf2130 (doors), cf3050
+  (a lift) and cf2180 (the strip behind the crates, the minimap) on Linux, 64-bit game; not on Windows or in the 32-bit game. The other
+  rooms that changed (16 with more than one part, 19 kick lines now doors) are reasoned from their scripts, not looked at.
 - Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing

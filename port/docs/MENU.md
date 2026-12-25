@@ -574,7 +574,8 @@ interface keeps both as they were.
 
 `minimap.c` runs where the game draws its radar (`game_radar.c GameRadarDraw`, every field frame) and publishes
 `map_shared.h` at `XSG_GPU_MAP_OFF` (128 KB into the shared header, after the HUD). The floor plan is the player's walk
-mesh, direct header 0 of `CurrentColiHead`: its triangles and their attributes are copied once when the room's
+mesh: the direct header of `CurrentColiHead` she stands on (`player + 0x4E0`, set by `Chr.setID`), not always the first;
+cf2180's crates stand on the second, which reaches 9 units further back. Its triangles and their attributes are copied once when the room's
 collision changes (at most 2048 triangles, a few hundred in most rooms, so the door has no hitch). Each frame follows the
 player, the camera's yaw (as the stick uses it: `CfCameraDefine + 0x34`, or the third-person camera's), the room's
 fade and the map units that are save points, shops, containers, the EVS's seat and its way back (`MapUnit` flags and
@@ -605,7 +606,13 @@ still under the large map (`XSG_GPU_HOLD_MAP`).
 A floor plan of the place the party is in, one sheet per level, with the rooms' real outlines joined at their doors.
 Which rooms make a place, where each lies and which door leads where comes from
 `port/runtime/areamap_table.h` (indices and offsets only), made by `.work/tools/map3/gen_map.py` from the scene
-scripts (`entered()` triggers and their `jumpCF`, ladders, lifts) and the rooms' entrances: a room is put where the two
+scripts (`entered()` triggers and their `jumpCF`, ladders, lifts, kick lines) and the rooms' entrances. A kick line (an
+exit taken at a button) is a lift only where the script rides one on the way to its `jumpCF` (a unit set up by
+`initElevator`, or named `ele`/`elv`, moved; the player set to a height read from the scene; a floor chosen from three or
+more): cf2130's street entrances ("Enter / Don't enter") are doors, cf3050's car is a lift. Such a door has no trigger
+strip and is placed by its landings. The room's outline is the walk-mesh part with the most floor (the area map and
+`gen_map.py` alike): 17 rooms have more than one, and in cf2180 the bigger is the second, with the strip behind the
+crates. A room is put where the two
 sides of a door meet, turned by quarter turns; one that would lie over another goes to a new level, and rooms reached
 only by a lift or a ladder start one, the two landings over each other. A small table in the tool moves a room by hand.
 Story variants of a map (`ELS02B`) are a place of their own.
