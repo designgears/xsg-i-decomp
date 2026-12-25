@@ -253,30 +253,39 @@ void FetchBadge(const std::string& url) {
 }
 
 /* ------------------------------------------------------------- the worker */
+std::atomic<bool> g_working{false};
+std::once_flag g_started;
+
+/* Runs only while achievements are on: with them off, nothing here wakes up, let alone connects */
 void Work() {
+    std::call_once(g_started, [] {
 #ifndef _WIN32
-    curl_global_init(CURL_GLOBAL_DEFAULT);
+        curl_global_init(CURL_GLOBAL_DEFAULT);
 #endif
-    std::thread([] {           // the badges, one after the other
-        for (;;) {
-            std::string url;
-            {
-                std::unique_lock<std::mutex> l(g_mu);
-                g_wake.wait(l, [] { return !g_wanted.empty(); });
-                url = std::move(g_wanted.front());
-                g_wanted.pop_front();
+        std::thread([] {       // the badges, one after the other; it only waits until one is wanted
+            for (;;) {
+                std::string url;
+                {
+                    std::unique_lock<std::mutex> l(g_mu);
+                    g_wake.wait(l, [] { return !g_wanted.empty(); });
+                    url = std::move(g_wanted.front());
+                    g_wanted.pop_front();
+                }
+                FetchBadge(url);
             }
-            FetchBadge(url);
-        }
-    }).detach();
+        }).detach();
+    });
     for (;;) {
         for (int i = 0; i < ACH_SLOTS; ++i) {
             uint32_t asked = ACH_SLOT_ASKED;
             if (__atomic_compare_exchange_n(&g_sh->slot[i].state, &asked, uint32_t(ACH_SLOT_BUSY), false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
                 std::thread(Serve, i).detach();   // one slow answer does not hold up the others
         }
-        const bool off = __atomic_load_n(&g_sh->state.status, __ATOMIC_RELAXED) == ACH_ST_OFF;
-        std::this_thread::sleep_for(std::chrono::milliseconds(off ? 250 : 15));   // while it is off, hardly a look
+        if (__atomic_load_n(&g_sh->state.status, __ATOMIC_RELAXED) == ACH_ST_OFF) {
+            g_working = false;   // AchNetPoll starts it again when they are switched on
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(15));
     }
 }
 
@@ -286,7 +295,12 @@ void AchNetInit(void* shm_base) {
     if (!shm_base || g_sh) return;
     if (static_cast<const GpuShm*>(shm_base)->version < XSG_GPU_VERSION) return;   // a recording made before the block
     g_sh = reinterpret_cast<AchShared*>(static_cast<uint8_t*>(shm_base) + XSG_GPU_ACH_OFF);
-    std::thread(Work).detach();
+}
+
+void AchNetPoll() {
+    if (g_sh && !g_working.load(std::memory_order_relaxed) && __atomic_load_n(&g_sh->state.status, __ATOMIC_RELAXED) != ACH_ST_OFF &&
+        !g_working.exchange(true))
+        std::thread(Work).detach();
 }
 
 AchShared* AchShm() { return g_sh; }

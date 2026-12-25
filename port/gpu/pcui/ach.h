@@ -12,7 +12,8 @@
 namespace pcui {
 
 /* ach_net.cpp */
-void AchNetInit(void* shm_base);               // the worker that sends the requests; nothing without the shared block
+void AchNetInit(void* shm_base);               // the shared block; nothing without it (or in a recording of 12)
+void AchNetPoll();                             // once per frame: the worker that sends the requests, while they are on
 AchShared* AchShm();                           // null: no game
 /* A badge by its address: tex 0 until it has been fetched (or read from the cache) and made a texture. */
 Picture AchBadge(const char* url);

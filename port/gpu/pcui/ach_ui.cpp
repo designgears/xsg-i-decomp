@@ -33,6 +33,7 @@ float Life(const AchNotice& n) { return n.kind == ACH_NOTE_MASTERY ? 7.0f : n.ki
 void Take(double now) {
     AchShared* sh = AchShm();
     if (!sh) return;
+    AchNetPoll();
     const uint32_t w = __atomic_load_n(&sh->notice_w, __ATOMIC_ACQUIRE);
     if (!g_seen_set) g_seen = w, g_seen_set = true;     // a renderer started anew does not show the old ones again
     if (w - g_seen > ACH_NOTICES) g_seen = w - ACH_NOTICES;
