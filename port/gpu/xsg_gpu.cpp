@@ -40,6 +40,7 @@
 #include "ui/hud.h"
 #include "ui/pointer.h"
 #include "gpu_prof.h"
+#include "still_sides.h"
 #include "audio.h"
 #include "pcui/art.h"
 #include "pcui/pcui.h"
@@ -855,9 +856,11 @@ struct Renderer {
     ScanoutResult last_so;                        // the last vsync's (thumbnails and backdrops are taken between vsyncs)
     void TakeBackdrop() {
         int sx, sy, sw, sh, src_h;
-        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h);
+        bool wide = false;
+        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h, &wide);
         if (!src || !sw || !sh) return;
         if (gs_on) gs.flush();
+        StillMiddle(*src, &sx, sy, &sw, sh, &wide, true);
         auto cmd = dev->request_command_buffer();
         std::vector<Vulkan::ImageHandle> chain;
         const int w = 64, h = std::max(8, 64 * sh * 3 / (sw * 4) * 4 / 3);
@@ -866,6 +869,15 @@ struct Renderer {
         for (int k = 2; k <= 8; k *= 2) chain.push_back(Scaled(*cmd, *chain.back(), 0, 0, w * k / 2, h * k / 2, w * k, h * k));
         backdrop = chain.back();
         dev->submit(cmd);
+    }
+    /* A picture black beside 4:3 (a still in the frame alone, still_sides.h): its middle, which is the 4:3 frame's picture.  Read back
+       (look) for a menu's backdrop and a thumbnail somebody waits for; the ones taken under a menu that wait for nothing go by that answer. */
+    bool backdrop_still = false;
+    void StillMiddle(const Vulkan::Image& src, int* sx, int sy, int* sw, int sh, bool* wide, bool look) {
+        const int mid = *sw * kNarrowW / xsgshape::WideW();
+        if (look) backdrop_still = *wide && Widescreen() && xsgstill::BareSides(*dev, src, *sx, sy, *sw, sh, mid);
+        if (!*wide || !backdrop_still || !(look || pcui::Active() || xsgui::HudBackdrop())) return;
+        *sx += (*sw - mid) / 2, *sw = mid, *wide = false;
     }
     /* Over the whole target, cropped to its shape; the picture's own proportions are the display's. */
     void BlitBackdrop(Vulkan::CommandBuffer& cmd, const Vulkan::Image& bb) { BlitBackdrop(cmd, bb, backdrop.get()); }
@@ -912,17 +924,20 @@ struct Renderer {
             std::memset(reply, 0, size_t(w) * h * 3);
         }
         int sx, sy, sw, sh, src_h;
-        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h);
+        bool wide = false;
+        const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h, &wide);
         if (!src || !sw || !sh) {
             if (later) __atomic_store_n(&Pic()->seq, later, __ATOMIC_RELEASE);
             return;
         }
         if (gs_on) gs.flush();
+        StillMiddle(*src, &sx, sy, &sw, sh, &wide, !later);
         int dw, dh;
         Fit(1 << 14, int(h), 0, &dw, &dh);
         if (aspect == "stretch" && !Widescreen()) dw = int(h) * 4 / 3;
-        if (dw < int(w)) { const int keep = std::max(1, int(int64_t(sh) * dw / int(w))); sy += (sh - keep) / 2; sh = keep; }
-        else { const int keep = std::max(1, int(int64_t(sw) * int(w) / dw)); sx += (sw - keep) / 2; sw = keep; }
+        const bool still = Widescreen() && !wide;      // the 4:3 frame alone: undistorted, its blur beside it
+        if (!still && dw < int(w)) { const int keep = std::max(1, int(int64_t(sh) * dw / int(w))); sy += (sh - keep) / 2; sh = keep; }
+        else if (!still) { const int keep = std::max(1, int(int64_t(sw) * int(w) / dw)); sx += (sw - keep) / 2; sw = keep; }
         Vulkan::BufferCreateInfo bi = {};
         bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         bi.domain = Vulkan::BufferDomain::CachedHost;
@@ -930,8 +945,9 @@ struct Renderer {
         auto buf = dev->create_buffer(bi);
         auto cmd = dev->request_command_buffer();
         std::vector<Vulkan::ImageHandle> chain;
-        src = Halve(*cmd, src, &sx, &sy, &sw, &sh, int(w), int(h), chain);
-        auto img = Scaled(*cmd, *src, sx, sy, sw, sh, int(w), int(h));
+        Vulkan::ImageHandle img;
+        if (still) img = xsgstill::Thumb(*dev, *cmd, *src, sx, sy, sw, sh, int(w), int(h), dw, dw * kNarrowW / xsgshape::WideW(), chain);
+        else src = Halve(*cmd, src, &sx, &sy, &sw, &sh, int(w), int(h), chain), img = Scaled(*cmd, *src, sx, sy, sw, sh, int(w), int(h));
         cmd->copy_image_to_buffer(*buf, *img, 0, {}, {w, h, 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
         cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
         Vulkan::Fence fence;

@@ -56,13 +56,32 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
   room's (alpha 3 of 128 almost everywhere). Such a part now takes what lies there when it comes (`Uploaded` in `eg_scene.cpp`);
   `.work/shots/missing/ev2640_fixed_pair.jpg`, classic above.
 - Left out by the new engine (`debug.engine_drops`, ENGINE.md "Tests"): nothing, in 181 cutscenes run uncapped, the 186 field rooms walked
-  and six test fights. ev1410, ev2000, ev2310, ev3000 and ev3583 do not start from the test jump; ev1400, ev1990 and ev2640 were cut at 110 s.
+  and six test fights. ev1410, ev2000, ev2310, ev3000 and ev3583 did not start from the test jump (see the sixth round); ev1400, ev1990 and ev2640 were cut at 110 s.
 - Picture pairs, classic and new, of 107 scenes at 30, 50 and 70 % of their length (`p1`, the new ones again with the engine as handed in:
   `p2`, `diffs.txt` and `worst_*.jpg`): the pairs that differ most differ in time (ev2131, ev3380, ev2160, ev3180, ev1141, ev1100: another
   cut or another step of a walk; ev2370's soldiers run a step apart) or are ev1400's save screen (classic stretches the save's picture over a
   blurred backdrop, the new engine shows it at 4:3 with black bars). Only ev2640 changed between p1 and p2 (8.3 to 2.8).
 - ev2500 and ev2520 at six moments each (`g5_ev2500.jpg`, `g5_ev2520.jpg`): alike; at ev2500 1008 the new engine has wall beside 4:3
   where classic is black.
+
+**Sixth round (scenes, 2026-12-25, new engine, `.work/shots/scenes/`, from the Theater: `.work/tools/scenes/theater.py`)**:
+- The save screen at a story break (`Intermission`, `save N` in the scene's file: ev1410, ev2000, ev2310, ev3000) is drawn over a still the game
+  puts into the 4:3 frame alone. The menu's backdrop and the save's thumbnail now take that middle (`ENGINE.md`, `still_sides.h`): the backdrop
+  blurred over the whole window as with the classic renderer, the thumbnail undistorted with its blur beside it (`ev1400_save_before_after.jpg`,
+  before above).
+- ev1410, ev2000, ev2310 and ev3000 open that save screen before they load, and the test jump waited for them behind it (`evshots.py` now
+  goes on without saving). In the story they come after it; the Theater leaves it out. ev1410, ev2000 and ev2310 played from the Theater
+  (`t1/`). ev3000 (`mpeg2 3000`) and ev3583 (`mpeg2 3058D`, the end: on to cf9998 after 64 vblanks) are films, which the engine does not draw;
+  with films off they start and go on.
+- ev1310's black parts 15 s in: not seen in eight runs from the Theater at 1920 x 1080 (`b1` to `b9`): with the test settings and the game's own,
+  at 60 pictures and uncapped, on all cores, on two (`--cpus 0-1`) and on one. The wide shot of the hangar (1358 to 2006) whole each time.
+- Watched to the end from the Theater, alternately 1720 x 720 and 1920 x 1080, display frame rate on, a picture every 30 vblanks
+  (`.work/tools/scenes/watch.sh`; sheets `w1/`, `w2/`): ev1200, 2141, 2430, 2540, 3040, 3130, 3210, 3230, 3240, 3250, 3270, 3290, 3300, 3310,
+  3320, 3380, 3410, 3470, 3503, 3510, 3550; ev3220, 3260, 3281, 3350, 3370, 3390, 3400, 3420, 3450, 3460, 3480, 3520, 3543 and 3560 are short
+  links or films. No popping, no jumps at cuts, no missing effects, no wrong faces, no black edges; subtitles with their lines. As made:
+  ev3250's white picture at 3068 (a white fade into the flashback, its shot faint under the white), ev3470's black middle at 3500 (a deep
+  shaft), ev3210's dark 2300 to 2434 and ev3300's grey 868 to 1000 (fades). Headless runs show no pictures in between, so the display frame
+  rate itself is not in these.
 
 **Field rooms, sides a flat colour (sides, 2026-12-25, `.work/shots/sides/`)**: in cf0351 (Virgil's talk) and cf0390 (at the hangar's desk) the
 sides beyond 4:3 were a pale flat colour or a grey veil, cut straight at 4:3. It was the room's own wall the game's camera looks in through: the VU

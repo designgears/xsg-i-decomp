@@ -186,6 +186,7 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad
   was read there, 4 to 5 ms walking. The display's own queue (fifo, a fixed rate on a display a little slower than it) not measured: headless runs only.
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
+  Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round); the cause is not known.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
 - `display.ui = original`: a save made at a save point in the test room (`debug.room = save`) shows a black picture in the PS2 file list.
@@ -224,7 +225,7 @@ Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
-- ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s. The new engine's framing
+- ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint. Fights at 21:9: an ether cast from the menu, a story boss or summon.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play.
