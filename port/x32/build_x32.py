@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""build_x32.py: the game as a 64-bit program (port/docs/X32.md).
+
+Compiles every file the normal build compiles, with the same flags, to i386
+LLVM IR, then lets the x32 tool lay out the data and turn each file into
+native 64-bit code, and links that with the host layer.
+
+    build_x32.py [--build port/build] [--out port/build-x32] [--target x86_64-pc-linux-gnu] [-j 7]
+
+The file list and flags come from the normal build's compile database
+(ninja -t compdb in --build), so the two builds always compile the same
+sources.  Steps, each skipped when its inputs did not change:
+  ir      clang --target=i386-pc-linux-gnu -emit-llvm, per file
+  data    llvm-mc: port/data/<unit>/*.s, the IOP driver's data
+  tool    the x32 tool itself (port/x32/*.cpp, against llvm-config)
+  scan    x32 scan: every function's fixed argument count (for calls through
+          prototypes that do not say)
+  link    x32 link: symbols, data image, generated tables
+  lower   x32 lower, per file -> native objects
+  native  the host layer (port/x32/host) and the final link
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = os.path.dirname(HERE)
+ROOT = os.path.dirname(PORT)
+UNITS = ["main", "ov01", "ov02", "ov10", "ov11", "ov12"]
+
+# target in the normal build -> (unit, group, prefix)
+TARGETS = {
+    "xsg_main": ("main", "game", ""),
+    "xsg_ov01": ("ov01", "game", ""), "xsg_ov02": ("ov02", "game", ""), "xsg_ov10": ("ov10", "game", ""),
+    "xsg_ov11": ("ov11", "game", ""), "xsg_ov12": ("ov12", "game", ""),
+    "xsg_runtime": ("main", "rt", ""), "xsg_chdr": ("main", "rt", ""), "xsg_gs": ("main", "rt", ""),
+    "xsg_ssd": ("main", "iop", "ssdiop_"), "xsg_rssd": ("main", "iop", "ssdiop_"),
+}
+
+# flags of the normal build that do not apply to IR for x32
+DROP = {"-m32", "-g", "-MD", "-c", "-pipe"}
+DROP_ARG = {"-MT", "-MF", "-o"}
+# what clang needs in addition to compile what GCC accepts
+CLANG_C = ["-Wno-error", "-w", "-Wno-implicit-function-declaration", "-Wno-int-conversion",
+           "-Wno-incompatible-pointer-types", "-Wno-incompatible-function-pointer-types",
+           "-Wno-return-type", "-Wno-implicit-int", "-Wno-unknown-warning-option"]
+CLANG_CXX = ["-fno-exceptions", "-fno-threadsafe-statics", "-fno-rtti"]
+
+
+def log(*a):
+    print("build_x32:", *a, flush=True)
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, **kw)
+    if r.returncode:
+        raise RuntimeError("%s\n%s" % (" ".join(shlex.quote(c) for c in cmd), r.stdout[-6000:]))
+    return r.stdout
+
+
+def stale(out, deps):
+    if not os.path.exists(out):
+        return True
+    t = os.path.getmtime(out)
+    return any(not os.path.exists(d) or os.path.getmtime(d) > t for d in deps)
+
+
+def depfile_deps(d):
+    if not os.path.exists(d):
+        return None
+    txt = open(d).read().replace("\\\n", " ")
+    txt = txt.split(":", 1)[1] if ":" in txt else ""
+    return [p for p in txt.split() if p != "\\"]
+
+
+def write_if_changed(path, text):
+    if os.path.exists(path) and open(path).read() == text:
+        return
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def tuid_of(path):
+    base = re.sub(r"[^A-Za-z0-9_]", "_", os.path.basename(path))
+    return "%s_%s" % (base, hashlib.sha1(path.encode()).hexdigest()[:6])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build", default=os.path.join(PORT, "build"))
+    ap.add_argument("--out", default=os.path.join(PORT, "build-x32"))
+    ap.add_argument("--target", default="x86_64-pc-linux-gnu")
+    ap.add_argument("-j", type=int, default=7)
+    ap.add_argument("--only", default="", help="stop after this step")
+    a = ap.parse_args()
+    out = os.path.abspath(a.out)
+    os.makedirs(os.path.join(out, "bc"), exist_ok=True)
+    os.makedirs(os.path.join(out, "obj"), exist_ok=True)
+    os.makedirs(os.path.join(out, "data"), exist_ok=True)
+    pool = ThreadPoolExecutor(a.j)
+    macho = "apple" in a.target
+
+    # ---- tool --------------------------------------------------------------
+    tool = os.path.join(out, "x32")
+    srcs = [os.path.join(HERE, f) for f in ("x32.cpp", "lower.cpp", "link.cpp")]
+    if stale(tool, srcs + [os.path.join(HERE, "x32.h")]):
+        cxxflags = run(["llvm-config", "--cxxflags"]).split()
+        ldflags = run(["llvm-config", "--ldflags", "--libs"]).split()
+        objs = []
+        for s in srcs:
+            o = os.path.join(out, "obj", "tool_" + os.path.basename(s) + ".o")
+            objs.append(o)
+        list(pool.map(lambda so: run(["nice", "clang++", "-std=c++17", "-O1", "-fexceptions"] + cxxflags +
+                                     ["-Wno-deprecated-declarations", "-c", so[0], "-o", so[1]]), zip(srcs, objs)))
+        run(["clang++"] + objs + ldflags + ["-o", tool])
+        log("tool: built")
+
+    # ---- ir ----------------------------------------------------------------
+    db = json.loads(run(["ninja", "-C", a.build, "-t", "compdb"]))
+    inputs = []  # (kind, unit, group, tuid, prefix, path, rename)
+    jobs = []
+    for e in db:
+        o = e.get("output", "")
+        m = re.match(r"CMakeFiles/([^/]+)\.dir/", o)
+        if not m or m.group(1) not in TARGETS or not o.endswith(".o"):
+            continue
+        unit, group, prefix = TARGETS[m.group(1)]
+        src = e["file"]
+        argv = shlex.split(e["command"])
+        while argv and (argv[0].endswith("ccache")):
+            argv.pop(0)
+        cxx = argv[0].endswith("++") or src.endswith((".cpp", ".cc"))
+        args, i = [], 1
+        while i < len(argv):
+            x = argv[i]
+            if x in DROP_ARG:
+                i += 2
+                continue
+            if x in DROP or x == src or x.startswith("-Wno-error=") or x.startswith("-Wl,"):
+                i += 1
+                continue
+            args.append(x)
+            i += 1
+        tuid = tuid_of(src if not src.startswith(a.build) else o)
+        bc = os.path.join(out, "bc", tuid + ".bc")
+        keep = "-fkeep-static-functions" in args
+        args = [x for x in args if x != "-fkeep-static-functions"]
+        # GCC's -fkeep-static-functions: clang emits every static unoptimized, x32 opt keeps them
+        raw = bc + ".raw" if keep else bc
+        cmd = (["clang++" if cxx else "clang", "--target=i386-pc-linux-gnu"] + args + CLANG_C +
+               (CLANG_CXX if cxx else []) +
+               (["-Xclang", "-disable-llvm-passes", "-Xclang", "-femit-all-decls"] if keep else []) +
+               ["-emit-llvm", "-c", src, "-o", raw, "-MD", "-MF", bc + ".d"])
+        if keep:
+            cmd = [cmd, [tool, "opt", "--keep", raw, "-o", bc]]
+        rename = ["main=xsg_game_main"] if unit == "main" and group == "game" else []
+        inputs.append(("bc", unit, group, tuid, prefix, bc, rename))
+        deps = depfile_deps(bc + ".d")
+        if deps is None or stale(bc, deps + [src]):
+            jobs.append((cmd, e["directory"]))
+    # our own libc pieces (port/x32/libc), in the x32 world like the runtime
+    libc = os.path.join(HERE, "libc")
+    for f in sorted(os.listdir(libc)) if os.path.isdir(libc) else []:
+        if not f.endswith((".c", ".cpp")):
+            continue
+        src = os.path.join(libc, f)
+        cxx = f.endswith(".cpp")
+        tuid = "libc_" + re.sub(r"\W", "_", f)
+        bc = os.path.join(out, "bc", tuid + ".bc")
+        cmd = (["clang++" if cxx else "clang", "--target=i386-pc-linux-gnu", "-O2", "-fno-pic", "-fno-stack-protector",
+                "-I" + os.path.join(PORT, "runtime")] +
+               (["-std=c++17"] + CLANG_CXX if cxx else ["-std=gnu11", "-fno-builtin"]) +
+               ["-emit-llvm", "-c", src, "-o", bc, "-MD", "-MF", bc + ".d"])
+        inputs.append(("bc", "main", "libc", tuid, "", bc, []))
+        deps = depfile_deps(bc + ".d")
+        if deps is None or stale(bc, deps + [src]):
+            jobs.append((cmd, out))
+    log("ir: %d files, %d to compile" % (len(inputs), len(jobs)))
+    errs = []
+
+    def comp(j):
+        cmds, cwd = j
+        try:
+            for cmd in (cmds if isinstance(cmds[0], list) else [cmds]):
+                run(["nice", "-n", "10"] + cmd, cwd=cwd)
+        except RuntimeError as ex:
+            errs.append(str(ex))
+    list(pool.map(comp, jobs))
+    if errs:
+        for x in errs[:20]:
+            print(x[:3000])
+        log("ir: %d files failed" % len(errs))
+        sys.exit(1)
+    if a.only == "ir":
+        return
+
+    # ---- data --------------------------------------------------------------
+    djobs = []
+    for u in UNITS:
+        d = os.path.join(PORT, "data", u)
+        for f in sorted(os.listdir(d)):
+            if not f.endswith(".s"):
+                continue
+            src = os.path.join(d, f)
+            obj = os.path.join(out, "data", u + "__" + f[:-2] + ".o")
+            inputs.append(("obj", u, "game", "d_" + u + "_" + re.sub(r"\W", "_", f[:-2]), "", obj, []))
+            if stale(obj, [src]):
+                djobs.append(["llvm-mc", "-triple=i386-pc-linux-gnu", "-filetype=obj", src, "-o", obj])
+    iop_s = os.path.join(PORT, "data", "iop_sound_data.S")
+    iop_o = os.path.join(out, "data", "iop_sound_data.o")
+    inputs.append(("obj", "main", "iop", "d_iop_sound_data", "ssdiop_", iop_o, []))
+    if stale(iop_o, [iop_s]):
+        djobs.append(["clang", "--target=i386-pc-linux-gnu", "-c", iop_s, "-o", iop_o])
+
+    def asm(cmd):
+        try:
+            run(cmd)
+        except RuntimeError as ex:
+            errs.append(str(ex))
+    list(pool.map(asm, djobs))
+    if errs:
+        for x in errs[:10]:
+            print(x[:3000])
+        sys.exit(1)
+    log("data: %d files, %d assembled" % (sum(1 for i in inputs if i[0] == "obj"), len(djobs)))
+
+    lst = os.path.join(out, "inputs.txt")
+    write_if_changed(lst, "".join("\t".join([k, u, g, t, p or "-", path] + r) + "\n" for k, u, g, t, p, path, r in inputs))
+
+    # ---- scan / link ---------------------------------------------------------
+    sigs = os.path.join(out, "sigs.txt")
+    run([tool, "scan", "--list", lst, "-o", sigs])
+    gdir = os.path.join(out, "gen")
+    bcs = [i[5] for i in inputs] + [lst, tool]
+    if stale(os.path.join(gdir, "gen.s"), bcs) or a.only == "link":
+        print(run(["nice", tool, "link", "--target", a.target, "--list", lst, "--root", ROOT,
+                   "--syms", os.path.join(PORT, "data", "syms"), "--out", gdir]), end="")
+    if a.only == "link":
+        return
+
+    # ---- lower -----------------------------------------------------------------
+    lst2 = os.path.join(out, "inputs_gen.txt")
+    allin = [i for i in inputs if i[0] == "bc"] + [("bc", "main", "gen", "gen", "", os.path.join(gdir, "gen.bc"), [])]
+    write_if_changed(lst2, "".join("\t".join([k, u, g, t, p or "-", path] + r) + "\n" for k, u, g, t, p, path, r in allin))
+    ljobs, nobjs = [], []
+    for idx, i in enumerate(allin):
+        o = os.path.join(out, "obj", i[3] + ".o")
+        nobjs.append(o)
+        if stale(o, [i[5], tool, sigs]):
+            ljobs.append([tool, "lower", "--target", a.target, "--list", lst2, "--index", str(idx), "--sigs", sigs, "-o", o])
+
+    def low(cmd):
+        try:
+            run(["nice", "-n", "10"] + cmd)
+        except RuntimeError as ex:
+            errs.append(str(ex))
+    list(pool.map(low, ljobs))
+    if errs:
+        for x in errs[:20]:
+            print(x[:2000])
+        log("lower: %d files failed" % len(errs))
+        sys.exit(1)
+    log("lower: %d files, %d lowered" % (len(allin), len(ljobs)))
+    if a.only == "lower":
+        return
+
+    # ---- native ----------------------------------------------------------------
+    host = os.path.join(HERE, "host")
+    hobjs = []
+    for f in sorted(os.listdir(host)):
+        if not f.endswith((".c", ".S", ".cpp")):
+            continue
+        s = os.path.join(host, f)
+        o = os.path.join(out, "obj", "host_" + f + ".o")
+        hobjs.append(o)
+        if stale(o, [s] + [os.path.join(host, h) for h in os.listdir(host) if h.endswith(".h")]):
+            run(["clang", "--target=" + a.target, "-O2", "-g", "-std=gnu11", "-Wall", "-Wno-unused-function",
+                 "-I" + host, "-c", s, "-o", o])
+    gs = os.path.join(out, "obj", "gen_s.o")
+    run(["clang", "--target=" + a.target, "-c", os.path.join(gdir, "gen.s"), "-o", gs])
+    exe = os.path.join(out, "xsg")
+    if macho:
+        cmd = ["clang", "--target=" + a.target] + hobjs + nobjs + [gs, "-Wl,-alias_list," + os.path.join(gdir, "aliases.txt"),
+                                                                  "-lm", "-o", exe]
+    else:
+        cmd = ["clang", "--target=" + a.target, "-fuse-ld=lld", "-no-pie", "-Wl,--export-dynamic"] + hobjs + nobjs + \
+              [gs, os.path.join(gdir, "aliases.ld"), "-lm", "-lpthread", "-ldl", "-o", exe]
+    run(cmd)
+    log("native: %s" % exe)
+
+
+if __name__ == "__main__":
+    main()

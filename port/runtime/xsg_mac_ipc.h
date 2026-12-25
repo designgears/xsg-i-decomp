@@ -1,5 +1,5 @@
 /*
- * macOS port (port/docs/MACOS.md): the cross-process wait/wake that the Linux
+ * macOS port (port/docs/X32.md): the cross-process wait/wake that the Linux
  * build does with shared futexes on the GpuShm words (gpu_ipc.h), and the
  * shared memory that Linux makes with memfd_create.
  *

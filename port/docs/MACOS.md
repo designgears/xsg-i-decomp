@@ -1,7 +1,7 @@
 # macOS port
 
 Native on Apple Silicon (arm64), no Wine, no Rosetta. Two halves, as on Linux and Windows: the game process (`xsg`,
-written by mac-game) and the renderer process (`xsg-gpu`, these sections). The renderer plays recordings of the
+64-bit by x32 lowering, `X32.md`) and the renderer process (`xsg-gpu`, these sections). The renderer plays recordings of the
 game's stream, so it was built and checked before the game runs on the Mac.
 
 ## The renderer: status (2026-12-25)

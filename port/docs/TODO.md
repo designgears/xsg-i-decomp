@@ -38,6 +38,16 @@ As of 2026-12-25. Take a line out when it is done.
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
+## The 64-bit game process: x32 lowering (X32.md)
+
+- Linux x86-64 boots headless with the software GS and plays the opening like the 32-bit build. Next: the agent socket with
+  `wingame.py` (symbols from `port/build-x32/gen/x32.map`), xsg-gpu over shared memory, longer scripted runs against `.work/original`.
+- The GS-sync log counts frames from 0 where the 32-bit build counts from 1: find out why.
+- 44 game files the 32-bit build compiles at -O0 (`-fkeep-static-functions`) are optimized here: check them first if behaviour differs.
+- The Mac: lower for `arm64-apple-macos`, the host layer's macOS paths (files in Application Support, CoreAudio), the `.app` with both processes.
+- Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress).
+- `x32 lower`: InitialExec TLS on ELF; no unwinder, so `backtrace()` in the x32 world is empty (the host's fault report prints the native stack).
+
 ## Bugs
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
