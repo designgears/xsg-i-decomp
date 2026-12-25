@@ -327,7 +327,9 @@ swims, peels off or pops.
 
 **A first start** (no settings file; `xsg_gpu.cpp`, `eg::card::Look`): a card of its own with 4 GB or more gets Ultra, everything else (a graphics
 chip in the processor, a smaller card, one that cannot run the engine) Standard; the Steam Deck keeps its own preset (`deck.cpp`). Tried with an empty
-settings folder on both cards here: Ultra on the RTX 5090, Standard on the Raphael. The choice is written to the file, so the game reads it as with the Deck's.
+settings folder on both cards here: Ultra on the RTX 5090, Standard on the Raphael. The Mac mini's M1 would get Standard too (KosmicKrisp calls it a chip in the
+processor; the first start itself not run there, as without a settings file it opens a window), which suits it: there
+High and Ultra keep half the pixels at 1080p (MACOS.md, "Speed as a player has it"). The choice is written to the file, so the game reads it as with the Deck's.
 
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.

@@ -1150,7 +1150,7 @@ struct Renderer {
         double draw_ms = 0, after_ms = 0, after_max = 0;  // a picture of the game's: from there to be shown to shown
         double off_ms = 0, off_max = 0;                   // how far one follows the other from the period
         double pad_ms = 0;                                // the new renderer's: from a pad being read to its step being shown
-        uint32_t pads = 0;
+        uint32_t pads = 0, between = 0;                   // ... and of those, the ones it drew between the game's steps
         int64_t last = 0;
     } out;
     static constexpr int64_t kUiPeriod = 1000000000 / 125;   // at least as long from one layout of the UI to the next
@@ -1369,7 +1369,7 @@ struct Renderer {
             }
             out.last = gone;
             last.img = img, last.t = t, last.ui = hash, last.w = w, last.h = h, last.menu = menu;
-            if (own) eg::Presented(), out.pad_ms += double(gone - seen.moment) * 1e-6, out.pads++;
+            if (own) eg::Presented(), out.pad_ms += double(gone - seen.moment) * 1e-6, out.pads++, out.between += seen.between;
             xsgmenu::Presented();
             // [debug] frame_rate_log: when it went (ms), what it shows of the game (the vblanks before and after it, and how far between), and the
             // third-person camera: where, its direction, the mouse it follows
@@ -1401,8 +1401,8 @@ struct Renderer {
             "spacing off by %.2f ms (at most %.1f), %u without an image of the window's, %u late",
             o.shown / s, o.game / s, o.shown ? o.draw_ms / o.shown : 0, o.game ? o.after_ms / o.game : 0, o.after_max,
             o.shown ? o.off_ms / o.shown : 0, o.off_max, o.missed, o.late);
-        if (o.pads) Log("engine: a step is shown %.1f ms after its pad was read", o.pad_ms / o.pads);
-        o.pad_ms = 0, o.pads = 0;
+        if (o.pads) Log("engine: a step is shown %.1f ms after its pad was read; %u pictures drawn between the game's steps", o.pad_ms / o.pads, o.between);
+        o.pad_ms = 0, o.pads = o.between = 0;
         o.shown = o.missed = o.late = o.game = 0;
         o.draw_ms = o.after_ms = o.after_max = o.off_ms = o.off_max = 0;
     }

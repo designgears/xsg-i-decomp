@@ -38,6 +38,7 @@ struct Seen {
     double t = 0, faster = 0;           /* between them, and how much that grows in a ns */
     double sign = 0;                    /* the same number: the same picture */
     int64_t moment = 0;                 /* the time in the game it shows: that of the pad it answers, CLOCK_MONOTONIC ns */
+    bool between = false;               /* made between the steps, not one of the steps as it came */
 };
 /* The picture for the time `ns`; mouse: the third-person camera's, as it is now.  Null: not one of ours. */
 Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen);

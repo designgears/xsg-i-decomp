@@ -1044,7 +1044,7 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     const xsgrate::GameClock clock = xsgrate::ReadGameClock(*g_shm);
     const Moment m = g_time.At(ns, clock, mouse);
     if (!m.frame) return {};
-    *seen = {m.older, m.newer, m.t, m.faster, m.sign, clock.period ? int64_t(ns - g_time.Delay() * clock.period) : ns};
+    *seen = {m.older, m.newer, m.t, m.faster, m.sign, clock.period ? int64_t(ns - g_time.Delay() * clock.period) : ns, m.between};
     if (m.frame->large && g_show) return g_show;       /* (Complete: what was shown last stays) */
     static int64_t last;
     static unsigned version;
@@ -1070,7 +1070,7 @@ Vulkan::ImageHandle ShowAt(double t, Seen* seen) {
     std::lock_guard<std::mutex> l(g_busy);
     const Moment m = g_time.Pinned(t);
     if (!m.frame) return {};
-    *seen = {m.older, m.newer, m.t, 0, 0, 0};
+    *seen = {m.older, m.newer, m.t, 0, 0, 0, m.between};
     if (m.frame->large && (g_show || g_picture)) return g_show ? g_show : g_picture;       // (what the window has then)
     g_show.reset();             // (Show draws its own again)
     return Render(*m.frame, 0, nullptr, nullptr);
