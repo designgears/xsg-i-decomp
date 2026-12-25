@@ -391,6 +391,10 @@ std::vector<Section> Make() {
                 {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
         Toggle("game.auto_battle", "Auto battle button", "In fights, the left stick's click, 1 on the keyboard or a click on the button lets the party fight by "
                "itself: it heals when someone is low, aims at weaknesses and otherwise attacks. Any other button takes over again."),
+        Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in scenes and films. Long lines wrap.",
+              80, 150, 10, "%d%%").If([] { return xsgcfg::ModernUi(); }),
+        Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.")
+            .If([] { return xsgcfg::ModernUi(); }),
         Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
         Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue."),

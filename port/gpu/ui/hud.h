@@ -72,6 +72,8 @@ bool Hovered(int kind, int index, bool* pressed = nullptr);
 void Solid(const R& r);
 /* Whole lines for a width; the text's own breaks stay. */
 std::vector<std::string> Wrap(pcui::Type t, const char* s, float w);
+/* [display] text_size: what people say and subtitles, times the size of pcui::kTalk */
+float TextK();
 /* The same in as few lines, but these about as long as each other: no word alone in the last one. */
 std::vector<std::string> WrapEven(pcui::Type t, const char* s, float w);
 /* The confirm button at the bottom right of a box that waits for it.  turn: how far it is on its way to turning by

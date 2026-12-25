@@ -201,6 +201,8 @@ void Hot(const R& r, int kind, int index) {
 bool Hovered(int kind, int index, bool* pressed) { return PointerHovered(kind, index, pressed); }
 void Solid(const R& r) { PointerBlock({r.x * ui.s, r.y * ui.s}, {r.r() * ui.s, r.b() * ui.s}); }
 
+float TextK() { return float(std::clamp(xsgcfg::GetInt("display.text_size"), 80, 150)) / 100.0f; }
+
 std::vector<std::string> Wrap(Type t, const char* s, float w) {
     std::vector<std::string> out;
     for (const char* p = s ? s : ""; *p;) {
@@ -349,8 +351,13 @@ void SkipDraw() {
 }
 
 void MovieCaption() {
-    const auto lines = Wrap(kTalk, PointerCaption().c_str(), ui.W - 160);
-    for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, 74 + float(i) * 48, c::kText, lines[i].c_str(), kC);
+    const float k = TextK();
+    const auto lines = Wrap(kTalk, PointerCaption().c_str(), (ui.W - 160) / k);
+    float tw = 0;
+    for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
+    if (xsgcfg::GetBool("display.subtitle_backing") && !lines.empty())
+        Round({(ui.W - tw) * 0.5f - 36, 74 - 24 * k - 10, tw + 72, 48 * k * float(lines.size()) + 20}, IM_COL32(4, 7, 13, 170), 14);
+    for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, 74 + float(i) * 48 * k, c::kText, lines[i].c_str(), kC, k);
 }
 }  // namespace
 

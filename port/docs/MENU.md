@@ -186,6 +186,8 @@ environment variable the setting took over; it is no longer read.
 | `[display] ui` | `modern` | modern, original | live | `XSG_GPU_UI` | The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D). |
 | `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, deck, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard; on a Steam Deck its own). |
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
+| `[display] text_size` | `100` | 80..150 | live | – | The size of dialogue text and of the subtitles of scenes and films (modern UI), in percent of the original's; long lines wrap. |
+| `[display] subtitle_backing` | `0` | 0, 1 | live | – | 1: a dark band behind the subtitles of scenes and films (modern UI). |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
 | `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |

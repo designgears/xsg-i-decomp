@@ -37,6 +37,19 @@ Type Fits(const HudWin& w, float room) {
     return kTalk;
 }
 
+/* The game's lines, each wrapped where it is wider than `room` at k times the size of kTalk */
+std::vector<std::string> Lines(const HudWin& w, float k, float room) {
+    std::vector<std::string> out;
+    for (int i = 0; i < w.n; ++i)
+        for (std::string& s : Wrap(kTalk, w.line[i], room / k)) out.push_back(std::move(s));
+    return out;
+}
+
+/* A dark band behind subtitles ([display] subtitle_backing): the text block with a margin */
+void Backing(float tw, float y, float h) {
+    if (xsgcfg::GetBool("display.subtitle_backing")) Round({(ui.W - tw) * 0.5f - 36, y - 10, tw + 72, h + 20}, IM_COL32(4, 7, 13, 170), 14);
+}
+
 /* What was said before, and whether pages turn by themselves: small, under the box. */
 void TalkFoot(const R& r) {
     const bool on = xsgcfg::GetBool("game.text_auto");
@@ -48,7 +61,9 @@ void TalkFoot(const R& r) {
 /* top: at the window's head instead of its foot.  Returns the box. */
 R Talk(const HudWin& w, int slot, bool top) {
     const Enter in(Key("talk", slot), top ? -12.0f : 12.0f);
-    const float bw = std::min(1180.0f, ui.W - 120), bh = kPitch * 3 + 50;
+    const float k = TextK(), bw = std::min(1180.0f, ui.W - 120);
+    const std::vector<std::string> lines = k == 1 ? std::vector<std::string>() : Lines(w, k, bw - 96);
+    const float bh = kPitch * k * float(std::max<size_t>(3, lines.size())) + 50;
     const R r{(ui.W - bw) * 0.5f, (top ? 70 : 1080 - 66 - bh) + in.d, bw, bh};
     Panel(r);
     Solid(r);
@@ -61,8 +76,11 @@ R Talk(const HudWin& w, int slot, bool top) {
         Fill({n.x, n.y, 5, n.h}, id ? Tint(id) : c::kGold);
         Text(kRowB, n.x + 20, n.cy(), c::kText, w.name);
     }
-    const Type t = Fits(w, bw - 96);
-    for (int i = 0; i < w.n; ++i) Text(t, r.x + 48, r.y + 27 + kPitch * (float(i) + 0.5f), c::kText, w.line[i]);
+    if (k == 1) {               // the original's size: lines the game made too long for it in a smaller one
+        const Type t = Fits(w, bw - 96);
+        for (int i = 0; i < w.n; ++i) Text(t, r.x + 48, r.y + 27 + kPitch * (float(i) + 0.5f), c::kText, w.line[i]);
+    }
+    for (size_t i = 0; i < lines.size(); ++i) TextAt(kTalk, k, r.x + 48, r.y + 27 + kPitch * k * (float(i) + 0.5f), c::kText, lines[i].c_str());
     if (w.wait) Advance(r, hud.text->turn);
     TalkFoot(r);
     return r;
@@ -71,14 +89,16 @@ R Talk(const HudWin& w, int slot, bool top) {
 /* "Obtained Med Kit.": a card of the line's own width. */
 R Found(const HudWin& w, int slot) {
     const Enter in(Key("found", slot), 12);
+    const float k = TextK();
+    const std::vector<std::string> lines = Lines(w, k, ui.W - 120 - 190);
     float tw = 0;
-    for (int i = 0; i < w.n; ++i) tw = std::max(tw, TextW(kTalk, w.line[i]));
-    const float bw = std::max(tw + 190, 460.0f), bh = 44 + kPitch * float(w.n);
+    for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
+    const float bw = std::max(tw + 190, 460.0f), bh = 44 + kPitch * k * float(lines.size());
     const R r{(ui.W - bw) * 0.5f, 1080 - 96 - bh + in.d, bw, bh};
     Panel(r);
     Solid(r);
     Icon(kIcoM, ic::kPackage, r.x + 50, r.cy(), c::kText2);
-    for (int i = 0; i < w.n; ++i) Text(kTalk, r.x + 88, r.y + 22 + kPitch * (float(i) + 0.5f), c::kText, w.line[i]);
+    for (size_t i = 0; i < lines.size(); ++i) TextAt(kTalk, k, r.x + 88, r.y + 22 + kPitch * k * (float(i) + 0.5f), c::kText, lines[i].c_str());
     if (w.wait) Advance(r, hud.text->turn);
     return r;
 }
@@ -86,15 +106,19 @@ R Found(const HudWin& w, int slot) {
 /* Subtitles: on the scene itself, against its foot (or its head, where the scene has them there). */
 void Caption(const HudWin& w) {
     const bool top = w.y + w.h / 2 < 200;
-    const float h = kPitch * float(w.n), y0 = top ? 60 : 1080 - 62 - h;
+    const float k = TextK();
+    const std::vector<std::string> lines = Lines(w, k, ui.W - 160);
+    const float pitch = kPitch * k, h = pitch * float(lines.size()), y0 = top ? 60 : 1080 - 62 - h;
+    float tw = 0;
+    for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);
     if (w.framed) {
-        float tw = 0;
-        for (int i = 0; i < w.n; ++i) tw = std::max(tw, TextW(kTalk, w.line[i]));
         const R r{(ui.W - tw) * 0.5f - 48, y0 - 20, tw + 96, h + 40};
         Panel(r);
         Solid(r);
+    } else {
+        Backing(tw, y0, h);
     }
-    for (int i = 0; i < w.n; ++i) Lit(kTalk, ui.W * 0.5f, y0 + kPitch * (float(i) + 0.5f), c::kText, w.line[i], kC);
+    for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, y0 + pitch * (float(i) + 0.5f), c::kText, lines[i].c_str(), kC, k);
 }
 
 /* talk: the box somebody is speaking in, if there is one: the choice belongs to it. */
