@@ -15,6 +15,7 @@
 #include "../xsg_rt.h"
 #include "../xsg_settings.h"
 #include "pm_common.h"
+#include "pm_resume.h"
 #include "pm_shared.h"
 
 /* the game's */
@@ -366,6 +367,8 @@ void xsg_pm_field_tick(void)
     pm_theater_tick();
     pm_newgame_tick();
     field_saved();
+    if (pm_resume_tick(r.msg, sizeof r.msg))
+        notice(PM_OK, r.msg);
     if (pm_save_tick()) {
         const PmSavePicture p = field_picture();
         if (pm_save_auto(&r, &p) != PM_OK)

@@ -539,6 +539,10 @@ in it and its line asks to go down again). No fault of the game on the way.
   Towers 2 and 3 were played on Linux only, 64-bit build.
   The wait for an effect's script before its buffer is refilled (PLAY8 0c, `albedo`): not run on Windows.
   The camera guards for a part with no area (0c) not on Windows.
+- An exact load into a room that changed since the save (`spec/save.md` §7, `pm_resume.c`; 2026-12-26): seen in cf2180, cf2830,
+  cf2790, cf2820 and the hall on Linux, the 64-bit game and once the 32-bit one; not on Windows.  Not met in play: a lift left
+  elsewhere than the room puts it (cf2820's goes back where 8053 says), so "a floor of another storey" is reasoned, not seen.
+  Not done: a tool over every room with units that come back.
 - Albedo and Sophie Peithos without `one_hit` (0c): neither fight ends within a run's 120 s (Albedo at 3269 of 7400, Sophie at
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing

@@ -17,6 +17,7 @@
 
 #include "pm_save.h"
 #include "pm_visit.h"
+#include "pm_resume.h"
 #include "pm_newgame.h"
 #include "pm_common.h"
 #include "../areamap.h"
@@ -1664,6 +1665,12 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     g_face.set = mode == PM_RESUME_EXACT;
     memcpy(g_face.pos, img + SV_POS, 16);
     memcpy(g_face.rot, img + SV_ROT, 16);
+    if (mode == PM_RESUME_EXACT && (h->flags & PM_SAVEF_FIELD)) {   /* away from a save point: the room may have changed */
+        float entry_pos[4], entry_rot[4];
+        memcpy(entry_pos, h->entry_pos, 16);
+        memcpy(entry_rot, h->entry_rot, 16);
+        pm_resume_arm(rdu32(img + SV_SCENE), g_face.pos, h->entry_valid, entry_pos, entry_rot);
+    }
     PartyTimePauseEnd();    /* the time spent on the load screen is not play time */
     g_carry = *h;
     g_carry_set = 1;

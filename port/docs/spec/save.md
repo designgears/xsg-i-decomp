@@ -61,8 +61,9 @@ On load the room is set up from scratch from the flags.
     does not reach. Such saves default to the entrance.
   - Rooms that differ by entrance (ST1450, ST2500, ST2510, ST2790, ST2870 and their ..9 twins). ST2790 with entrance 5
     clears flag 8050, which moves a platform: hence an exact load must **not** restore the entrance number.
-  - Destroyed objects and shutters return; the player could stand in one. Nothing detects this: offer "Load at the room's
-    entrance" on every entry with `can_entrance`.
+  - Destroyed objects and shutters return; the player could stand in one, and her walk step takes back every step that
+    ends in a map unit (`look_at_player.c`), so she would never get out. Checked on every exact load of a save made away
+    from a save point (next paragraph).
   - **Figures made only on a first visit.** A room's setup can make people only while a flag is clear that an event of the
     same visit sets; loaded after it, the room has no such figures and a later event of the visit still calls them. The PS2
     read and wrote its low memory there unseen; here the VM has a net (`init_vm.c`, PORT_HOST): a field read on no object
@@ -169,6 +170,21 @@ drawing. Mini-games do not know the chord: there F9 is refused. A load that is n
 
 **An exact load** puts back the direction too. The PS2 saves it but only restores the position; the player looked the way
 the room's script sets for entrance 0.
+
+**Where an exact load puts her when the room has changed** (`pm_resume.c`, saves with `PM_SAVEF_FIELD`: save points
+stay exact as on the PS2). Once the room is quiet (free walking, `SCRIPT_getCfTime` 10 or more, no event: its script has
+set its units, lifts and her walk-mesh part), the saved place is looked at once with the game's own tests: in a solid map
+unit with her radius (`HitCheckMapUnit`), and a floor of her walk-mesh part within half a metre of the saved height
+(`Get_Height`; a lift's floor or a door's or a script's trigger counts as none). If both are fine nothing is done. If not,
+she is put at the nearest free spot within 3 m (rings of 0.25 m) that has floor all the way from the saved place, no step
+over 0.3 m (not through a wall or across a gap), and free floor of the same height on three sides at least; "The room has
+changed since the save: you were moved a step." Else at the entrance the room was entered by (`entry_pos`, `entry_rot`):
+"... you are at its entrance."; with none recorded she is left as she is. A room the save keeps nothing of (boxes that
+stay down only while she is in it, cf2830) is not put back: she can go on, and the puzzle is played again. Seen on the
+64-bit and the 32-bit game (`.work/tools/ending/stuck.py`): cf2180 where a crate stack stood (moved 2 m clear of it),
+cf2830 on the plank where shot boxes stood (no floor near but over the drop: the entrance), and unchanged: beside
+cf2830's boxes, on cf2790's lowered ring and by its button, on cf2820's lift at the top (the room puts it back up from
+8053), the hall at y 18, a quicksave loaded from the pause page, an autosave either way.
 
 **"Current game"** in the list is the save that was loaded, or written by hand, last (`last_id`).
 
