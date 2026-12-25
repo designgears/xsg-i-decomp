@@ -172,8 +172,9 @@ const Look_ kLooks[] = {
               {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}}},
     {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
                {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}}},
-    {"ps2", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "off"}}},
-    {"tv", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "consumer"}}},
+    /* The PS2 chip draws 4:3 and no shadows whatever widescreen and shadows say: not asked, so that the card check's fallback to it (xsg_gpu.cpp) shows as Original */
+    {"ps2", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "off"}}},
+    {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
 };
 std::string LookNow() {
     for (const Look_& l : kLooks) {
@@ -331,7 +332,8 @@ std::vector<Section> Make() {
         Choice("renderer.resolution", "Resolution", "How finely the 3D scene is drawn. Text and menus are always sharp.",
                {{"auto", "Automatic", "As fine as your graphics card has time and memory for."}, {"50", "50%", ""}, {"67", "67%", ""}, {"75", "75%", ""},
                 {"100", "100%", "Your display's resolution."}, {"141", "141%", ""}, {"200", "200%", "The cleanest edges."},
-                {"exact", "As on the PS2", "The console's lines, multiplied."}}).If(next),
+                {"exact", "As on the PS2", "The console's lines, multiplied."}}).If(next)
+            .Off([] { return eg::picture::Exact() && xsgcfg::Get("renderer.resolution") != "exact" ? "This graphics card draws the scene only at the PS2's lines." : nullptr; }),
         Toggle("renderer.antialiasing", "Smooth edges", "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed.").If(next),
         Choice("renderer.textures", "Textures", "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready.",
                {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
@@ -862,6 +864,7 @@ void Control(const Row& r, const R& q, Look l, bool can) {
         }
         break;
     }
+    case Row::kInfo: Text(kRow, q.r(), q.cy(), ink2, s.c_str(), kRt, q.w); break;   // in the face of the other rows' values
     default: {
         std::string p = s;
         for (size_t cut = 0; TextW(kLabel, p.c_str()) > q.w && (cut = p.find_first_of("/\\", 4)) != std::string::npos;)

@@ -646,15 +646,18 @@ background, interface animations, vibration and fast-forward's mode are repeated
 
 ## Graphics presets
 
-Settings > Graphics > Graphics preset sets several rows at once (`kLooks`, `page_system.cpp`); it shows Custom when they match none.
+Settings > Graphics > Graphics preset sets several rows at once (`kLooks`, `page_system.cpp`); it shows Custom when they match none.  The two Original
+presets do not ask for shadows or widescreen, which the PS2 chip leaves out anyway, so the card check's fallback to it
+(`xsg_gpu.cpp`) shows as Original and a fresh install as Standard (seen 2026-12-25).  Rows that do nothing with the engine in use
+are hidden (Upscaling and Integer scaling with the new engine, which draws at the window's size) or greyed with the reason (Resolution where the card draws only the PS2's lines).
 
 | Preset | engine | resolution | shadows | ao | textures | sky | other |
 |---|---|---|---|---|---|---|---|
 | Standard | new | auto | 0 | 0 | original | (kept) | crt off |
 | High | new | auto | 60 | 0 | original | (kept) | crt off |
 | Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off |
-| Original | ps2 | | 0 | | | | 4:3, crt off |
-| Original with CRT filter | ps2 | | 0 | | | | 4:3, crt consumer |
+| Original | ps2 | | | | | | 4:3, crt off |
+| Original with CRT filter | ps2 | | | | | | 4:3, crt consumer |
 | Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |
 
 `auto` goes up to 200 % where the card has time for it (ENGINE.md), so Ultra on a strong card is drawn at twice the window: on the RTX 5090 it began and
