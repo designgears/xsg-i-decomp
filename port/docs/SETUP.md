@@ -14,7 +14,7 @@ always agree):
 
 | check | message |
 |---|---|
-| no `[game] iso` and no `*.iso` / `*.chd` in `<game_dir>/iso` | No disc image found |
+| no `[game] iso` and no `*.iso` / `*.chd` in `<game_dir>/iso` (a packaged build: in the folder holding the AppImage or `xsg.exe`) | No disc image found |
 | the configured path is gone | The disc image set before is gone (`<path>` was moved or deleted) |
 | not a regular file / cannot open | `<file>` is not a file / Cannot read `<file>`: errno |
 | no ISO9660 PVD at sector 16 (2048-byte sectors) | not a disc image (no ISO9660 volume) |

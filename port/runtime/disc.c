@@ -51,9 +51,27 @@ static int read_pvd(uint32_t base, int layer)
     return (int)le32(s + 80); /* volume space size */
 }
 
-/* The disc image in use: [game] iso, else the first *.iso or *.chd in <game_dir>/iso
- * ("" when there is none).  search_dir gets <game_dir>/iso. */
+/* The disc image in use: [game] iso, else the first *.iso or *.chd in <game_dir>/iso, in a packaged
+ * build the folder holding the AppImage or xsg.exe ("" when there is none).  search_dir gets that folder. */
 static char setup_iso[4096];   /* picked on the setup screen (also saved as [game] iso) */
+
+static void exe_dir(char *out, size_t len);
+
+/* An image copied beside the package is found with no file dialog (a Steam Deck in Gaming Mode, SETUP.md). */
+static void package_dir(char *out, size_t len)
+{
+    const char *app = getenv("APPIMAGE");   /* the AppImage's own path; exe_dir is inside its mount */
+    if (!(app && *app)) {
+        exe_dir(out, len);
+        return;
+    }
+    snprintf(out, len, "%s", app);
+    char *slash = strrchr(out, '/');
+    if (slash)
+        *slash = 0;
+    else
+        out[0] = 0;
+}
 
 static void resolve_iso(char *out, size_t len, char *search_dir, size_t dlen)
 {
@@ -61,8 +79,10 @@ static void resolve_iso(char *out, size_t len, char *search_dir, size_t dlen)
     if (!gd || !*gd)
         gd = XSG_DEFAULT_GAME_DIR;
     char dir[1024] = "";
-    if (*gd)   /* a packaged build has no default game dir: nothing to search, only [game] iso */
+    if (*gd)
         snprintf(dir, sizeof dir, "%s/iso", gd);
+    else   /* a packaged build has no default game dir */
+        package_dir(dir, sizeof dir);
     if (search_dir)
         snprintf(search_dir, dlen, "%s", dir);
     if (setup_iso[0]) {
