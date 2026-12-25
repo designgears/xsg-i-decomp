@@ -58,7 +58,8 @@ CLANG_C = ["-gline-tables-only", "-Wno-error", "-w", "-Wno-implicit-function-dec
            "-Wno-return-type", "-Wno-implicit-int", "-Wno-unknown-warning-option",
            # __FILE__ (assert's messages) relative to the checkout: the 32-bit build gets it relative to its build
            # folder from Ninja, so neither program carries the build machine's paths (XSG_PACKAGED, PACKAGING.md)
-           "-fmacro-prefix-map=" + ROOT + "/="]
+           "-fmacro-prefix-map=" + ROOT + "/=",
+           "-DX32_WORLD=1"]   # (x32abi.h; prof.c samples through the host)
 CLANG_CXX = ["-fno-exceptions", "-fno-threadsafe-statics", "-fno-rtti"]
 
 

@@ -1,5 +1,6 @@
 /* host_core.c: the start of the process, the window, memory, errno and
  * processes (port/docs/X32.md). */
+#define _GNU_SOURCE   /* the sampler's REG_RIP and SIGEV_THREAD_ID */
 #include "host.h"
 
 #include <errno.h>
@@ -15,6 +16,8 @@
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
+#include <time.h>
+#include <ucontext.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -322,6 +325,81 @@ void x32h_backtrace_fd(int fd)
     void *bt[64];
     backtrace_symbols_fd(bt, backtrace(bt, 64), fd);
 }
+
+#if defined(__linux__) && defined(__x86_64__)
+/* The x32 world has neither a timer nor an unwinder: the lowered functions' unwind tables are native, and so are
+ * their names (F.<unit>.<name>: prof_report.py port/build/x32/xsg FILE). */
+#define PROF_DEPTH 12
+#define PROF_MAX (1u << 20)
+extern char __executable_start, etext;
+static void **prof_buf;
+static volatile uint32_t prof_n;
+static uint32_t prof_frame, prof_from;
+static char *prof_path;
+
+static void on_prof(int sig, siginfo_t *si, void *uc)
+{
+    (void)sig;
+    (void)si;
+    if (*(volatile uint32_t *)P(prof_frame) < prof_from || prof_n >= PROF_MAX) return;
+    const uintptr_t pc = (uintptr_t)((ucontext_t *)uc)->uc_mcontext.gregs[REG_RIP];
+    void **s = prof_buf + (size_t)prof_n++ * PROF_DEPTH;
+    s[0] = (void *)pc;
+    /* only from our own code: libgcc's unwinder faults in libc's hand-written routines (memcpy) */
+    if (pc < (uintptr_t)&__executable_start || pc >= (uintptr_t)&etext) return;
+    void *bt[PROF_DEPTH + 3];
+    const int n = backtrace(bt, PROF_DEPTH + 3);
+    /* bt[0] this handler, bt[1] the sigreturn trampoline, bt[2] the interrupted pc again */
+    for (int i = 3, j = 1; i < n && j < PROF_DEPTH; i++, j++) s[j] = bt[i];
+}
+
+int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from)
+{
+    if (prof_buf || hz <= 0) return -1;
+    prof_buf = calloc((size_t)PROF_MAX * PROF_DEPTH, sizeof *prof_buf);
+    if (!prof_buf) return -1;
+    prof_path = strdup(S(path)), prof_frame = frame, prof_from = from;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_prof;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGPROF, &sa, NULL);
+    struct sigevent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_THREAD_ID;
+    ev.sigev_signo = SIGPROF;
+    ev._sigev_un._tid = gettid();
+    timer_t t;
+    const struct itimerspec its = {{0, 1000000000L / hz}, {0, 1000000000L / hz}};
+    return timer_create(CLOCK_MONOTONIC, &ev, &t) == 0 && timer_settime(t, 0, &its, NULL) == 0 ? 0 : -1;
+}
+
+int x32h_prof_dump(void)
+{
+    if (!prof_path) return -1;
+    const uint32_t n = prof_n;
+    prof_n = PROF_MAX;   /* no more samples */
+    FILE *f = fopen(prof_path, "w");
+    free(prof_path);
+    prof_path = NULL;
+    if (!f) return -1;
+    for (uint32_t i = 0; i < n; i++) {
+        void **s = prof_buf + (size_t)i * PROF_DEPTH;
+        for (int j = 0; j < PROF_DEPTH && s[j]; j++) fprintf(f, j ? " %lx" : "%lx", (unsigned long)(uintptr_t)s[j]);
+        fputc('\n', f);
+    }
+    fclose(f);
+    return (int)n;
+}
+#else
+int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from)
+{
+    (void)path, (void)hz, (void)frame, (void)from;
+    return -1;
+}
+int x32h_prof_dump(void) { return -1; }
+#endif
 
 /* a fault: where, in native code and in the window; then the game's own report (host_main.c on_fault: the
  * frame, the overlay, into the log file) if it set one, else the native stack here; then the default action */

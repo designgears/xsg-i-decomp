@@ -66,6 +66,11 @@ int x32h_signal(int sig, x32p handler, int siginfo);
 void x32h_backtrace_fd(int fd);          /* the native stack, with names, to fd */
 int x32h_raise(int sig);
 unsigned x32h_alarm(unsigned seconds);
+/* [debug] prof (port/runtime/prof.c): the calling thread's native pc and stack, hz times a second, from
+ * when the uint32 at frame reaches from; dump writes them to path (hex, innermost first) and says how
+ * many.  -1: not on this host. */
+int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from);
+int x32h_prof_dump(void);
 
 /* ---- memory ----------------------------------------------------------------- */
 x32p x32h_mmap(x32p addr, uint32_t len, int prot, int flags, int fd, int64_t off);

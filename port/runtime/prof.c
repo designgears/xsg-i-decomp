@@ -16,6 +16,34 @@ void xsg_prof_init(void)
     if (xsg_cfg("debug.prof"))
         xsg_logf("[prof] the sampling profiler is not available on Windows\n");
 }
+#elif defined(X32_WORLD)
+/* The 64-bit game (X32.md): its libc has no timer and no unwinder, so the host samples the native stack. */
+#include "xsg_settings.h"
+#include <stdlib.h>
+#include "xsg_rt.h"
+#include "../x32/host/x32abi.h"
+
+void xsg_prof_dump(void)
+{
+    const int n = x32h_prof_dump();
+    if (n >= 0)
+        xsg_logf("[prof] %d samples -> %s\n", n, xsg_cfg("debug.prof"));
+}
+
+void xsg_prof_init(void)
+{
+    const char *path = xsg_cfg("debug.prof");
+    if (!path || !*path)
+        return;
+    const char *from = xsg_cfg("debug.prof_start"), *hz = xsg_cfg("debug.prof_hz");
+    const int rate = hz ? atoi(hz) : 1000;
+    if (x32h_prof_start((void *)path, rate, (void *)&xsg_frame, from ? (unsigned)atoi(from) : 0) < 0) {
+        xsg_logf("[prof] the sampling profiler is not available here\n");
+        return;
+    }
+    atexit(xsg_prof_dump);
+    xsg_logf("[prof] sampling the game thread at %d Hz -> %s\n", rate, path);
+}
 #else
 #define _GNU_SOURCE
 #include <execinfo.h>
@@ -114,4 +142,4 @@ void xsg_prof_init(void)
     atexit(xsg_prof_dump);
     xsg_logf("[prof] sampling the game thread at %d Hz -> %s\n", hz, prof_path);
 }
-#endif /* !_WIN32 */
+#endif

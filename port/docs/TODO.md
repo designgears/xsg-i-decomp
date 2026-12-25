@@ -121,8 +121,8 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
 - The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
   misaligned Vector4s. A fight compares only from a seed set at the room's start; a test run that starts in lockstep from
   the first vblank would not need that.
-- The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
-  The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
+- The 64-bit game's crash report has its eip, esp and stack scan at zero: the x32 world's `backtrace()` returns nothing and
+  its fault handler gets no ucontext; the native stack below them is complete. (`[debug] prof` samples through the host now.)
 - Windows x64 (the zip's `xsg.exe`, X32.md, On Windows): ran on t3box1's Intel card on 2026-12-25
   (`.work/tools/builds/t3box1-steps.md`); not yet: its frame times against the 32-bit build's and the graphics
   presets on a quiet machine, an NVIDIA or AMD card under Windows, a first start from the release job's own zip.

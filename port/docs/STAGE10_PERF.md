@@ -112,7 +112,10 @@ The alias-view check runs at configure time. Re-run cmake after adding such a de
 `XSG_PROF=<file>` (port/runtime/prof.c) samples the game thread through a CLOCK_MONOTONIC
 timer (`XSG_PROF_HZ`, default 1000; `XSG_PROF_START=<vblank>`). Each sample stores the pc
 and a backtrace(). Unwinding is skipped when the pc is outside our binary, because libgcc
-faults in libc's memcpy. The sample file is written at exit or at XSG_TIMEOUT:
+faults in libc's memcpy. The sample file is written at exit or at XSG_TIMEOUT (a test run that is killed writes none).
+In the 64-bit game (X32.md), whose own libc has no timer and no unwinder, the host layer takes the samples of the native
+stack (`x32h_prof_start`, `port/x32/host/host_core.c`, Linux only); give `prof_report.py` `port/build/x32/xsg`, whose functions
+are `F.<file>.<name>`:
 
 ```
 XSG_PROF=/tmp/p.txt XSG_PROF_START=1400 XSG_TIMEOUT=70 <field recipe> port/build/xsg

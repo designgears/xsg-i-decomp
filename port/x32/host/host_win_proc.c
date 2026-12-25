@@ -206,6 +206,14 @@ unsigned x32h_alarm(unsigned s)
     return left;
 }
 
+/* [debug] prof: Linux's (host_core.c) */
+int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from)
+{
+    (void)path, (void)hz, (void)frame, (void)from;
+    return -1;
+}
+int x32h_prof_dump(void) { return -1; }
+
 /* ---- faults ------------------------------------------------------------------------------ */
 static int fault_sig(DWORD code)
 {
