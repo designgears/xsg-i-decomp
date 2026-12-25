@@ -540,25 +540,26 @@ void Gnosis(R b) {
     Text(kHead, in.x + 80, in.y + 17, c::kText, g.name, kL, in.w - 80);
     Text(kLabel, in.x + 80, in.y + 50, c::kText2, g.analysed ? "Analyzed" : "Defeated, not analyzed");
     in.top(92);
-    if (!g.analysed) {
-        Note(in, ic::kInfo, c::kText3, "Use Analyze in battle to reveal its stats, weaknesses and drops.");
-        return;
-    }
+    // not analyzed: the same figures, weaknesses and drops, each a "?", under how to learn them (the note alone left the
+    // panel empty, and the Progress page's enemy book shows what is not known the same way)
+    const bool known = g.analysed;
+    if (!known) in.top(Note(in, ic::kInfo, c::kText3, "Use Analyze in battle to reveal its stats, weaknesses and drops.") + 18);
     const struct { const char* n; int v; const char* unit; } f[6] = {{"HP", g.hp, ""}, {"T.Pts", g.tpts, ""}, {"Experience", g.exp, ""},
                                                                     {"E.Pts", g.epts, ""}, {"Money", g.money, "G"}, {"S.Pts", g.spts, ""}};
     const float cw = (in.w - 32) / 2;
     for (int i = 0; i < 6; ++i) {
         const R q{in.x + float(i % 2) * (cw + 32), in.y + float(i / 2) * 46, cw, 46};
-        if (i == 4 && !g.money) continue;      // the Gnosis carry none
+        if (i == 4 && known && !g.money) continue;      // the Gnosis carry none
         Text(kLabel, q.x, q.cy(), c::kText2, f[i].n);
-        Num(kNum, q.r(), q.cy(), c::kText, f[i].v, f[i].unit);
+        if (known) Num(kNum, q.r(), q.cy(), c::kText, f[i].v, f[i].unit);
+        else Text(kNum, q.r(), q.cy(), c::kText3, "?", kRt);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     in.top(3 * 46 + 30);
     Heading(in.x, in.y + 12, "Weak to", in.w);
     in.top(36);
     float x = in.x;
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 8 && known; ++i) {
         if (!(g.weak >> i & 1)) continue;
         const float w = TextW(kRowB, kElements[i]) + 36;
         if (x + w > in.r()) x = in.x, in.top(54);
@@ -566,7 +567,7 @@ void Gnosis(R b) {
         Text(kRowB, x + 18, in.y + 22, c::kText, kElements[i]);
         x += w + 8;
     }
-    if (!g.weak) Text(kRow, in.x, in.y + 20, c::kText3, "Nothing");
+    if (!g.weak || !known) Text(kRow, in.x, in.y + 20, c::kText3, known ? "Nothing" : "?");
     in.top(74);
     Heading(in.x, in.y + 12, "Drops", in.w);
     in.top(30);
@@ -574,7 +575,7 @@ void Gnosis(R b) {
     for (const auto& k : d) {
         const R q = in.top(46);
         Text(kLabel, q.x, q.cy(), c::kText2, k.n);
-        Text(kRow, q.x + 120, q.cy(), k.v[0] ? c::kText : c::kText3, k.v[0] ? k.v : "Nothing", kL, q.w - 120);
+        Text(kRow, q.x + 120, q.cy(), known && k.v[0] ? c::kText : c::kText3, !known ? "?" : k.v[0] ? k.v : "Nothing", kL, q.w - 120);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
 }

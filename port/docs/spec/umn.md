@@ -111,6 +111,8 @@ From the disc:
   Manticore and Sky Fish each have two units, and only Manticore's can both be listed.
 - **Analysis**: only with the "analysed" bit, which the Analyze ability sets in battle (`battle_init.c:4346`). HP, T/E/S.Pts, Exp,
   money, item, rare item, weaknesses: `UmnInterface()` 813-855 copies them for overlay 2; here they are read directly.
+  Before it the PC page keeps the same layout with "?" in every place (figures, weaknesses, drops) under a note on Analyze, so
+  the player sees what an analysis will tell, as a bestiary does.
 - The PS2 lists no text about a Gnosis: just the name, the turning model and the analysis.
 - **Keywords**: 245, in the file's order under 25 index letters. One is found when its story bit is set
   (`tya_uml.c:481-499`); otherwise the PS2 list has an empty line in its place.
