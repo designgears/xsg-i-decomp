@@ -867,6 +867,10 @@ int32_t BufferNamed(uint64_t tex0) { return names::BufferIn(Bits(tex0, 0, 14)); 
 const Vulkan::Image* BufferImage(int32_t buffer) { return buffer < 0 ? nullptr : g_buffers[size_t(buffer)].img.get(); }
 
 void AlphaWritten(Stage& st) { DepthOf(st).alpha = -1; }
+void DateReady(Stage& st, uint64_t frame) {
+    st.Use(frame, Stage::kPrims);
+    if (DepthOf(st).alpha != st.target) Sync(st);
+}
 
 const Vulkan::Image* Shown(const Frame& f) {
     static int32_t last = -1;

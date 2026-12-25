@@ -46,6 +46,8 @@ void EndBuffers(const Frame& f);
 void DrawPrim(Stage& st, const Prim& p, uint32_t index);
 /* A part has written alpha that nobody knows (for the stencil) */
 void AlphaWritten(Stage& st);
+/* A part with DATE is next, into the buffer that FRAME names: the stencil holds the top bit of its alpha */
+void DateReady(Stage& st, uint64_t frame);
 /* The buffer a TEX0 names at this place in the stream (-1: none), and its picture while a Frame is drawn */
 int32_t BufferNamed(uint64_t tex0);
 int32_t FrameBuffer(uint64_t frame);     /* ... and that a FRAME names */
