@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../xsg_mix.h"
 #include "../xsg_rt.h"
 #include "pm_book.h"
 #include "pm_common.h"
@@ -123,6 +124,10 @@ int xsg_newgame_left(void)
 /* Title(): the screen, until the game is to start (1) or it is left (0) */
 int xsg_newgame(void)
 {
+    if (xsg_mix_test()) {
+        difficulty = 2;
+        return 1;
+    }
     xsg_in_game = 0;
     start = 0;
     xsg_pm_run(PM_SCREEN_NEWGAME, 0);

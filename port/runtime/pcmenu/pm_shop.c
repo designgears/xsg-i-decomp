@@ -2,6 +2,7 @@
 #include "pm_shop.h"
 
 #include "pm_common.h"
+#include "../xsg_mix.h"
 #include "../xsg_rt.h"
 
 /* the game's */
@@ -599,6 +600,7 @@ int pm_shop_open(int shop_type)
         return 0;
     }
     memcpy(ShopData, shop_file + (shop_type - 1) * sizeof ShopData, sizeof ShopData);
+    xsg_mix_shop_open(ShopData, shop_type, shop_file);  /* a randomized game's stock (xsg_mix.h) */
     no_buy = shop_type == 20 || (shop_type == 6 && MenuEquipStealMaskCheck() == 1);
     MenuShopAgwsListChange();
     MenuScenarioNo = MenuScenarioNoGet();

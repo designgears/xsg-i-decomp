@@ -68,7 +68,7 @@ static int page_used(int page)
     case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE || (open_screen == PM_SCREEN_LOAD && page == PM_PAGE_NEWGAME);
     case PM_SCREEN_MAIL: return page == PM_PAGE_UMN;
     case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER;
-    case PM_SCREEN_NEWGAME: return page == PM_PAGE_NEWGAME;
+    case PM_SCREEN_NEWGAME: return page == PM_PAGE_NEWGAME || page == PM_PAGE_MIX;
     default: return 0;
     }
 }

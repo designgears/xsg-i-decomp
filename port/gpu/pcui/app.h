@@ -27,6 +27,16 @@ void PageSave(const R& body);
 void PageSystem(const R& body);
 void PageShop(const R& body);
 void PageTheater(const R& body);
+/* The randomizer's rows on the new game's screen (page_random.cpp): the switch alone, or with it on the seed and what is mixed too.
+   RandomSend tells the game what was chosen, before that screen starts the game; RandomSays: in words, "" with it off. */
+int RandomRows();
+void RandomRow(int i, const R& r, bool focus, bool over);
+void RandomAct(int i);          // OK or a click on it
+bool RandomSeed(int i);         // the seed's row: kAlt is a new one (RandomNew)
+void RandomNew();
+const char* RandomHelp(int i);
+std::string RandomSays();
+void RandomSend();
 void PageNewGame(const R& body);
 /* System's Mods section (page_mods.cpp): its list and its detail; focus: the list has it (Back gives it up). */
 void ModsPane(const R& list, const R& detail, bool& focus);

@@ -330,6 +330,12 @@ void Row(const R& r, const PmSaveEntry* e, Look l) {
         const float w = Text(kLabel, at, y2, ink2, r.c_str(), kRt);
         Icon(kIcoS, ic::kArrowsClockwise, at - w - 18, y2, ink2);
         room -= w + 44;
+        at -= w + 44;
+    }
+    if (e->mix) {      // a randomized game (xsg_mix.h): its seed is in the detail
+        const float w = Text(kLabel, at, y2, ink2, "Randomized", kRt);
+        Icon(kIcoS, ic::kSparkle, at - w - 18, y2, ink2);
+        room -= w + 44;
     }
     std::string kind = e->flags & PM_SAVEF_NEWER ? "Newer version" : e->flags & PM_SAVEF_DAMAGED ? "Damaged" : Kind(*e);
     if (e->flags & PM_SAVEF_BACKUP) kind += ", its previous version is shown";
@@ -383,6 +389,7 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
     std::string sub = e ? Kind(*e) : "New save";
     if (e && e->round > 1) sub += ", New Game+ " + std::to_string(e->round);
     if (e && e->flags & PM_SAVEF_CHEATS) sub += ", played with cheats";
+    if (e && e->mix) sub += ", randomized";
     if (e && e->card_slot) sub += ", file " + std::to_string(e->card_slot);
     if (e && !When(*e).empty()) sub += (sub.empty() ? "" : ". ") + When(*e);
     Text(kLabel, in.x, in.y + 50, c::kText2, sub.c_str(), kL, in.w);
@@ -409,6 +416,14 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
     if (!e || e->kind) {
         Fact(in, ic::kClock, "Play time", Played(e ? e->play_seconds : s.here_play_seconds));
         Fact(in, ic::kCoins, "Money", Group(e ? e->money : s.here_money) + " G");
+        if (e && e->mix) {
+            char seed[16];
+            std::snprintf(seed, sizeof seed, "%04X-%04X", unsigned(e->mix_seed >> 16), unsigned(e->mix_seed & 0xffff));
+            std::string what;
+            for (const auto& [bit, name] : {std::pair{1, "containers"}, {2, "shops"}, {4, "drops"}})
+                if (e->mix & bit) what += (what.empty() ? "" : ", ") + std::string(name);
+            Fact(in, ic::kSparkle, ("Seed, " + what).c_str(), seed);
+        }
         in.top(12);
     }
     const int lines = int(in.h / LineH(kLabel));

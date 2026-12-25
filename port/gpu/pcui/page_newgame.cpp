@@ -38,7 +38,7 @@ constexpr const char* kPresets[3] = {"Everything", "Only records", "Own choice"}
 constexpr unsigned kPresetMask[2] = {PM_NG_ALL, PM_NG_ONLY_RECORDS};
 constexpr const char* kNever = "Never kept: key items, Segment Address decoders, emails, the story's flags, and the casino's and the drill's prizes.";
 
-enum RowId { kDiff, kPlus, kFrom, kPreset, kPart0, kGo = kPart0 + 7, kLeave };
+enum RowId { kDiff, kRand0, kPlus = kRand0 + 5, kFrom, kPreset, kPart0, kGo = kPart0 + 7, kLeave };     // kRand0..: page_random.cpp
 int g_focus = kGo, g_last = kDiff;      // the focus; the last row of the options it was on
 int g_diff = 2;
 bool g_plus;
@@ -47,9 +47,12 @@ int g_preset;
 unsigned g_mask = PM_NG_ALL;
 float g_scroll;
 
+bool Rand(int row) { return row >= kRand0 && row < kPlus; }
+bool Headed(int row) { return row == kDiff || row == kRand0 || row == kPlus || row == kPreset; }
 bool Plus() { return g_plus && Ng().n > 0; }
 std::vector<int> Rows() {
     std::vector<int> v{kDiff};
+    for (int i = 0; i < RandomRows(); ++i) v.push_back(kRand0 + i);
     if (Ng().n) v.push_back(kPlus);
     if (Plus()) {
         v.push_back(kFrom);
@@ -78,6 +81,7 @@ std::string Saved(const PmSaveEntry& e) {
 /* ------------------------------------------------------------- what can be done */
 void Change(int row, int dir) {
     const int n = Ng().n;
+    if (Rand(row)) { RandomAct(row - kRand0); return; }
     switch (row) {
     case kDiff: {
         const int to = std::clamp(g_diff + dir, 0, 4);
@@ -108,7 +112,7 @@ void Start() {
     k.arg[0] = g_diff;
     k.arg[1] = From() ? From()->id : 0;
     k.arg[2] = int(Mask());
-    // The randomizer's choice goes with it here (page_random.cpp RandomChosen).
+    RandomSend();
     Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
 }
 
@@ -161,6 +165,7 @@ const char* RowName(int row) {
     }
 }
 const char* RowHelp(int row) {
+    if (Rand(row)) return RandomHelp(row - kRand0);
     switch (row) {
     case kDiff: return kLevels[g_diff].help;
     case kPlus: return "Start again from the clear data of a finished game, keeping what you choose. That save is never written over.";
@@ -174,6 +179,11 @@ const char* RowHelp(int row) {
 void OptionRow(int row, const R& r, const R& area) {
     const R q = r.in(0, 3);
     const bool over = area.has(ui.nav.mouse) && Over(q);
+    if (Rand(row)) {
+        RandomRow(row - kRand0, q, g_focus == row, over);
+        if (over && ui.nav.click) g_focus = g_last = row, RandomAct(row - kRand0);
+        return;
+    }
     const Look l = g_focus == row ? kFocus : over ? kHover : kPlain;
     Slab(q, l);
     const bool part = row >= kPart0 && row < kGo;
@@ -247,12 +257,15 @@ void Summary(R r) {
             Icon(kIcoS, kept ? ic::kCheck : ic::kMinus, q.x + 13, q.cy(), kept ? c::kUp : c::kText3);
             Text(kLabel, q.x + 38, q.cy(), kept ? c::kText : c::kText3, kParts[i].name, kL, half * 2 - 40);
         }
+        if (const std::string rnd = RandomSays(); !rnd.empty() && in.h > 2 * LineH(kLabel))
+            in.top(8 + Para(kLabel, in.x, in.y + 8, in.w, c::kGold, rnd.c_str(), 2));
         if (in.h > LineH(kLabel)) Para(kLabel, in.x, in.y + 8, in.w, c::kText3, kNever, int(in.h / LineH(kLabel)));
     } else {
         const float tw = Text(kHead, in.x, in.y + 18, c::kText, "Episode I");
         Chip(in.x + tw + 16, in.y + 6, kLevels[g_diff].label, c::kGold, c::kInk);
         in.top(52);
-        Para(kBody, in.x, in.y, in.w, c::kText2, "The story from its first scene, with the game's own start: levels, items and money as on the disc.");
+        const float h = Para(kBody, in.x, in.y, in.w, c::kText2, "The story from its first scene, with the game's own start: levels, items and money as on the disc.");
+        if (const std::string rnd = RandomSays(); !rnd.empty()) Para(kBody, in.x, in.y + h + 16, in.w, c::kGold, rnd.c_str());
     }
     if (Button(foot.top(52, 12), "Start", g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }
     if (Button(foot.top(52), "Back", g_focus == kLeave, true, ic::kSignOut)) { Eat(); CloseMenu(); }
@@ -284,7 +297,8 @@ void PageNewGame(const R& body) {
     if (Hit(kUp) && at > 0) g_focus = rows[size_t(at - 1)], Sfx(PM_SFX_MOVE);
     else if (Hit(kDown) && at + 1 < long(rows.size())) g_focus = rows[size_t(at + 1)], Sfx(PM_SFX_MOVE);
     else if (on_button && Hit(kLeft)) g_focus = g_last, Sfx(PM_SFX_MOVE);
-    else if (!on_button && (Hit(kLeft) || Hit(kRight))) Change(g_focus, Hit(kLeft) ? -1 : 1);
+    else if (Rand(g_focus) && RandomSeed(g_focus - kRand0) && Hit(kAlt)) RandomNew();
+    else if (!on_button && !(Rand(g_focus) && RandomSeed(g_focus - kRand0)) && (Hit(kLeft) || Hit(kRight))) Change(g_focus, Hit(kLeft) ? -1 : 1);
     else if (!on_button && Hit(kOk)) { Change(g_focus, 1); Eat(); }
     if (g_focus != kGo && g_focus != kLeave) g_last = g_focus;
     rows = Rows();
@@ -306,15 +320,14 @@ void PageNewGame(const R& body) {
 
     float content = 0;          // the rows' heights, headings included, to scroll by
     for (int row : rows)
-        if (row != kGo && row != kLeave) content += kRowH + (row == kDiff || row == kPlus || row == kPreset ? kHeadH : 0);
-    // The randomizer's block comes after the rows (page_random.cpp RandomOptions, which returns its height): add it here.
+        if (row != kGo && row != kLeave) content += kRowH + (Headed(row) ? kHeadH : 0);
     float want = g_scroll;
     {
         float y = 0;
         for (int row : rows) {
             if (row == kGo || row == kLeave) continue;
-            y += row == kDiff || row == kPlus || row == kPreset ? kHeadH : 0;
-            if (row == g_focus) want = std::clamp(want, y + kRowH - area.h, y - (row == kDiff || row == kPlus || row == kPreset ? kHeadH : 0));
+            y += Headed(row) ? kHeadH : 0;
+            if (row == g_focus) want = std::clamp(want, y + kRowH - area.h, y - (Headed(row) ? kHeadH : 0));
             y += kRowH;
         }
     }
@@ -326,20 +339,20 @@ void PageNewGame(const R& body) {
     float y = area.y - scroll;
     for (int row : rows) {
         if (row == kGo || row == kLeave) continue;
-        if (row == kDiff || row == kPlus || row == kPreset) {
-            Heading(area.x + 16, y + 26, row == kDiff ? "Fights" : row == kPlus ? "New Game+" : "What is kept", area.w - 32);
+        if (Headed(row)) {
+            Heading(area.x + 16, y + 26, row == kDiff ? "Fights" : row == kRand0 ? "Randomizer" : row == kPlus ? "New Game+" : "What is kept", area.w - 32);
             y += kHeadH;
         }
         OptionRow(row, {area.x, y, area.w, kRowH}, area);
         y += kRowH;
     }
-    // ---- the randomizer (page_random.cpp): y += RandomOptions({area.x, y, area.w, 0}); goes here.
     PopClip();
 
     // ---- what it will be
     Summary(b);
 
-    Hint(kOk, g_focus == kGo ? "Start" : g_focus == kLeave ? "Back" : "Change");
+    Hint(kOk, g_focus == kGo ? "Start" : g_focus == kLeave ? "Back" : Rand(g_focus) && RandomSeed(g_focus - kRand0) ? "Type a seed" : "Change");
+    if (Rand(g_focus) && RandomSeed(g_focus - kRand0)) Hint(kAlt, "New seed");
 }
 
 }  // namespace pcui

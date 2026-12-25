@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+#include "../xsg_mix.h"
 #include "../xsg_rt.h"
 #include "../xsg_play.h"
 #include "../xsg_settings.h"
@@ -877,6 +878,7 @@ static void entry_fill(Slot *s)
     e->play_seconds = h->play_seconds;
     e->scenario = h->scenario, e->part = h->part, e->disc = h->disc, e->map = h->map, e->scene = h->scene;
     e->money = h->money, e->saves = h->saves, e->card_slot = h->card_slot, e->round = h->round;
+    e->mix = xsg_mix_of(h->mix, (int)sizeof h->mix, &e->mix_seed);
     e->can_entrance = h->entry_valid != 0;
     e->resume = h->resume == PM_RESUME_ENTRANCE && h->entry_valid ? PM_RESUME_ENTRANCE : PM_RESUME_EXACT;
     e->party_n = h->party_n;
@@ -1449,6 +1451,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     header_of(h, img);
     xsg_areamap_store(h->trail, (int)sizeof h->trail);
     xsg_book_store(h->book, (int)sizeof h->book);
+    xsg_mix_store(h->mix, (int)sizeof h->mix);
     set_time(h, time(NULL));
     memcpy(h->name, name, PM_NAME);
     h->resume = PM_RESUME_EXACT;
@@ -1620,6 +1623,7 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     memcpy(SaveData, img, IMG);
     xsg_areamap_restore(h->trail, (int)sizeof h->trail, h->scenario);
     xsg_book_restore(h->book, (int)sizeof h->book);
+    xsg_mix_restore(h->mix, (int)sizeof h->mix);
     if (mode == PM_RESUME_ENTRANCE) {
         const short door = (short)h->entrance;
         memcpy(SaveData + SV_POS, h->entry_pos, 16);

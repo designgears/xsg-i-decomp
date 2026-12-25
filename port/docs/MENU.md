@@ -607,6 +607,14 @@ player had open is closed. With `battle_speed` the fight stays fast while it pla
 themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
 one) goes on without it. It is off again in the next fight.
 
+## Randomizer
+
+New game on the title opens the new game's options (`pcui/page_random.cpp`, screen `PM_SCREEN_NEWGAME`): the randomizer
+(off by default), its seed (OK to type one, a word works too; R or the dice for a new one) and what it mixes: containers and
+finds, shop stock, drops and steals. Start (Tab, or the button) begins the game; Back returns to the title. The rules, why
+the game stays finishable and what the save keeps: `spec/randomizer.md`. The save list marks such a game "Randomized" and
+shows its seed in the details.
+
 ## A lost fight
 
 With the modern interface the defeat screen comes up where the fight ended (`pcmenu/pm_fight.c`): "Try again" starts the same fight from
@@ -642,7 +650,8 @@ scene plus pad steps. Pad entries written `+N:BUTTON` count N vblanks from the m
 jumped-to scene starts, so they don't depend on how long the title screen took. The title
 still needs its own presses (`300:START,1100:START,1200:CROSS` with an empty memory card).
 The log shows every scene change as `[room] vblank V scene cfNNNN map NAME`.
-`scene_list = 1` lists the 568 scenes on the disc.
+`scene_list = 1` lists the 568 scenes on the disc. With `room` or `jump` set, New game skips the new game's options;
+`mix = SEED[:options]` (hex) starts a randomized game instead.
 
 | room | scene | shows |
 |---|---|---|

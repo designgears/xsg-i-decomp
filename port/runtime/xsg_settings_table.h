@@ -192,6 +192,7 @@ XSG_SETTING("debug.pos", 0, "", 0, 0, "Test: place the player, X,Z@V;X,Z@V;... (
 XSG_SETTING("debug.pos_log", 0, "", 0, 0, "Test: log the player position every N vblanks.")
 XSG_SETTING("debug.room", 0, "", 0, 0, "Test room by name: a scene plus pad steps (battle, battle_kosmos, menu, menu_skills, ...; port/runtime/rooms.c).")
 XSG_SETTING("debug.give_all", 0, "0", "0|1", 0, "At the first field: whole party, A.G.W.S., money and every item, weapon, ammo and accessory (rooms.c).")
+XSG_SETTING("debug.mix", 0, "", 0, 0, "Test: a new game is a randomized one, SEED[:options] in hex (options 1 containers, 2 shops, 4 drops; port/runtime/xsg_mix.c).")
 XSG_SETTING("debug.scene_list", 0, "0", "0|1", 0, "Log every scene file on the disc at the first field.")
 XSG_SETTING("debug.skip_events", "XSG_SKIP_EVENTS", "0", "0|1|jump", 0, "Skip story events (test runs; jump: until the debug.jump / room jump).")
 XSG_SETTING("debug.frame_us", "XSG_FRAME_US", "", 0, 0, "Fixed vblank period in us (overrides game.fps_limit; 0 = unthrottled).")

@@ -82,7 +82,8 @@ typedef struct {
     unsigned char trail[192];   /* what the area map knows (areamap.c); [0] 0: a save from before it */
     int32_t round;              /* 0: the first game; 2, 3, ...: a New Game+ (pm_newgame.h) */
     unsigned char book[312];    /* the enemy book (pm_book.c); [0] 0: a save from before it */
-    char reserved[120];
+    unsigned char mix[16];      /* the randomizer's seed and options (xsg_mix.h); [0] 0: an ordinary game */
+    char reserved[104];
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */
@@ -116,6 +117,8 @@ typedef struct {
     char file[PM_SAVE_FILE];
     char name[PM_NAME], area[PM_NAME], place[PM_NAME];
     char note[128];             /* "This save is damaged. ..." or "" */
+    int32_t mix;                /* a randomized game's options (xsg_mix.h XSG_MIX_*), 0: an ordinary one */
+    uint32_t mix_seed;
 } PmSaveEntry;
 
 /* What the UI is open for.  The lead sets it (pm_save_context). */

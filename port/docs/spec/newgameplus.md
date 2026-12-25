@@ -20,7 +20,7 @@ count. Such saves come from the PS2 (imported) or from this port's own end of th
   from (the newest first), a preset (Everything / Only records / Own choice) and the seven things that can be kept.
 - The save list (Continue) gives a clear data the action **New Game+** (`PM_NEWGAME_OFFER`): the title then opens the
   screen at once, with that clear data chosen.
-- The randomizer's block (`pcui/page_random.cpp` `RandomOptions`, `RandomChosen`) goes below the options; its places are
+- The randomizer's rows (`pcui/page_random.cpp` `RandomRow`, `RandomSend`) stand between the difficulty and New Game+; its places are
   marked in `page_newgame.cpp`.
 
 ## 3. What is kept, and from where

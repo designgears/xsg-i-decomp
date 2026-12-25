@@ -394,10 +394,12 @@ int *Title(void)
     extern void xsg_cheats_title(void);     /* port/runtime/cheats.c: no game runs here, the next one is new or loaded */
     extern void xsg_newgame_begin(void);    /* pcmenu/pm_newgame.c: the new game's screen */
     extern int xsg_newgame(void), xsg_newgame_asked(void), xsg_newgame_left(void);
+    extern void xsg_mix_title(void);        /* port/runtime/xsg_mix.c: the same for the randomizer */
     int have_save = 0;
     const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Theater, Settings, Quit */
     const int in_theater = xsg_theater_back();  /* a scene of it has ended: its list again */
     xsg_cheats_title();
+    xsg_mix_title();
     if (native_saves && xsg_newgame_asked() && xsg_newgame()) {     /* the save list's New Game+ */
         TitleGameInit();
         xsg_newgame_begin();

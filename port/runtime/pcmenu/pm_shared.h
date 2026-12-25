@@ -22,6 +22,7 @@
 #include "pm_items.h"
 #include "pm_log.h"
 #include "pm_newgame.h"
+#include "pm_mix.h"
 #include "pm_options.h"
 #include "pm_progress.h"
 #include "pm_save.h"
@@ -68,6 +69,7 @@ typedef struct {
     PmCheats cheats;
     PmNewGame newgame;
     PmBook book;                /* shown in the Progress page */
+    PmMix mix;
 } PmShared;
 
 /* The pages' game side, in PM_PAGE_* order: X(page, member, publish, cmd) */
@@ -87,6 +89,7 @@ typedef struct {
     X(PM_PAGE_LOG, log, pm_log_publish, pm_log_cmd) \
     X(PM_PAGE_CHEATS, cheats, pm_cheats_publish, pm_cheats_cmd) \
     X(PM_PAGE_NEWGAME, newgame, pm_newgame_publish, pm_newgame_cmd) \
-    X(PM_PAGE_BOOK, book, pm_book_publish, pm_book_cmd)
+    X(PM_PAGE_BOOK, book, pm_book_publish, pm_book_cmd) \
+    X(PM_PAGE_MIX, mix, pm_mix_publish, pm_mix_cmd)
 
 #endif

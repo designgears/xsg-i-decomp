@@ -2698,6 +2698,10 @@ void Game(void)
         extern void xsg_newgame_records(void);  /* pcmenu/pm_newgame.c: a New Game+'s kept records, over the disc's */
         xsg_newgame_records();
     }
+    {   /* the randomizer's mix, in the item boxes and the battle data just read (xsg_mix.h); an ordinary game: nothing */
+        extern void xsg_mix_game(int loaded);
+        xsg_mix_game(gameLoopCG.kindDetail != 0);
+    }
 #endif
     sefInitEffectCf();
     gameLoopCG.scheduler = (XglTaskScheduler *)WorkEnd;
