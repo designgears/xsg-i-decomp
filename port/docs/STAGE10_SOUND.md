@@ -199,6 +199,12 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
 * *The start.* A PS2 takes the first refill about 2 ms after "play", before a scene's first block
   arrives (it comes at the end of that frame), so the sound begins 149 ms after "play". Here the
   block is always there already; the sound waits those 75 ms. (A movie sends its first block at once.)
+  A movie's first sound still comes after both halves of the SPU's buffer, 75 ms after "play" and its
+  first picture, on a PS2 too, while its PTS have them at once (`pss.py`: audio − video 0.0 ms). So a
+  movie's stream is heard 2 blocks earlier than a PS2's (`st.lead`); the holds above keep the PS2's
+  time, and the ring has about 300 ms. ev3370's film (3037) went from 74 ms after its pictures to
+  within 13 ms (`.work/tools/films/avsync.py`, `.work/tools/wide2/lag.py`; 2026-12-26). A scene's
+  voices keep the PS2's time: it has no PTS, and they were matched to the animation as heard there.
 * *Sound.* Within 12 ms of the picture the stream plays as it is, with its pitch trimmed by at most
   0.4 % (7 cents). Further off, a few milliseconds are repeated or left out where the waveform
   matches (crossfades of 10 ms: a time stretch between 0.5 and 2.5 times, at the right pitch), or

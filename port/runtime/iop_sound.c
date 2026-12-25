@@ -393,6 +393,7 @@ int xsg_eg_earlier(void);       /* eg_next.cpp: by how many ms the new renderer 
 #define FOLLOW_PACE 2.1         /* faster than this nobody could follow the voices: silence, in step */
 static struct {
     double start;   /* the game's time its beginning belongs to */
+    double lead;    /* heard this much earlier than on a PS2 (stream time) */
     double at;      /* stream time read so far */
     int first;      /* its first refill is still to come */
     int held, left; /* an IRQ is held: samples the voices may still read */
@@ -517,6 +518,10 @@ static void stream_begin(void)
     st.first = 1;
     /* on a PS2 the voices start about 3 ms after "play" */
     st.start = now - play_time < RATE / 10 ? play_time + 3 * RATE / 1000 : now;
+    /* A movie's first sound comes after both halves of the SPU's stream buffer, 75 ms after "play" and its
+     * first picture, on a PS2 as well; its PTS have them at once.  So it is heard that much earlier.  (A
+     * scene's voices keep the PS2's time: they were matched to its animation as they were heard there.) */
+    st.lead = xsg_mpeg_playing() ? 2 * KIB * 4096.0 / (spu2_get_param(0x0200 | 20 << 1 | 1) + 1e-9) : 0;
     stream_sync_start(stream_read);
     spu2_stream_feed(NULL);
     SLOG("[snd] stream start t=%.3f f=%u pitch=%04x %s\n", snd_time(), xsg_frame, spu2_get_param(0x0200 | 20 << 1 | 1),
@@ -964,7 +969,7 @@ static void stream_mix(int frames, long queued)
     int quick, quiet = stopped || paused ? STREAM_HOLD : STREAM_HEARD;
     if (!spu2_stream_on())
         return;
-    const double game = game_time(&pace, &quick) - st.start;
+    const double game = game_time(&pace, &quick) - st.start + st.lead;   /* (the IRQs' holds keep the PS2's time) */
     if (sound_clock == CLOCK_AUTO) {
         speed = pace;
         want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG + RATE * xsg_eg_earlier() / 1000) * pace;
