@@ -68,9 +68,13 @@ then "The Proto Merkabah").
   or inside a box that is back (the room keeps its boxes only while she is in it; only save-anywhere can make such a save),
   so those rooms are played door to door in one leg.  Segment Address 12 (cf2790 y 20, leg `end_tw_sa12`, hand-in `end1`):
   its door (event 1) is found (3212), then with Decoder 12 held (3232, from earlier in the game) decoded (3292), opens to
-  CIRCLE, and trigger 7 leads into cf2810, whose own door is sealed.  Not played (optional, the time limit): cf2830's rest
-  (the upper bridge, its second barrel, the drop to the hidden room with box 14 and event 0, the sealed door, box 13's enemy,
-  8100, Decoder 17), cf2810 past its entrance; the Field Ring from cf2830's barrel was not looked for in the items.
+  CIRCLE, and trigger 7 leads into cf2810.  cf2810 (leg `end_tw_sa12b`, hand-in `end2`) is one small room: its box at
+  (0, 0, -5) holds the W Hammer Rod (3252); out by trigger 1.  cf2830's hidden room (leg `end_tw_3h`, `end2`, door to door
+  from `end_tw_3b`'s end): tw_3c's way to the third section, up ladder 0 to the west bridge at y 18, its barrel (126) and
+  box 14 (unit 109, sets `rakka`, a variable for this visit only); then the hole beside it (event 0, needs y >= 15 and
+  `rakka`) asks "Jump down?", and Yes drops her into the room at y 12; its chest (unit 28677) is Decoder 17 (3237); box 13
+  (unit 108) opens ladder 1's top (8100; before it "something above" stops her going up) and calls box 13's enemy; down
+  ladder 1, out by the stairs.  No game fault on the way.  Not looked for: the Field Ring from cf2830's barrel in the items.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
   mesh's answer for a missing area; both keep what they have now.  The other callers of `UnduDataGetHeader` (camera, map, sound,
   fog, event lines, light, enemies, free camera) test the header or hand it to `UnduCheck`, which takes NULL.  Of the ~200 rooms

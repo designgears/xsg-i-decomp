@@ -528,9 +528,10 @@ the part's end, a save that plays ev3000 (197) when loaded: route_middle's `m_du
 play, no black picture past a fade, no error in the log, no fault of the game. With the films off (test runs) ev2561 lasts 24 frames
 and shows its map's floor from too close: the clips are that scene.
 
-The end, from the Dock Colony (373) to the ending's clear save (`tools/agent/route_end.py`, 41 legs with towers 2 and 3 and
-Segment Address 12, saves `.work/route/end_<leg>.xsgsave`; `python3 port/tools/agent/route_end.py LEG`): helped with
-`cheat.one_hit` from the Song of Nephilim's hall on but for the Elsa and the Merkabah's boarding (written in each leg's checks),
+The end, from the Dock Colony (373) to the ending's clear save (`tools/agent/route_end.py`, 43 legs with towers 2 and 3,
+Segment Address 12 and cf2830's hidden room, saves `.work/route/end_<leg>.xsgsave`;
+`python3 port/tools/agent/route_end.py LEG`): helped with `cheat.one_hit` from the Song of Nephilim's hall on but for the
+Elsa and the Merkabah's boarding (written in each leg's checks),
 played with the owner's settings (third-person camera, films on). Each leg played once from the stored saves (2026-12-25):
 all pass, on Linux, 64-bit build.
 
@@ -645,8 +646,8 @@ picture), the legs that passed the second time, the disc races and the log fault
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
   ending's save screen played in legs (0c, with tower 1's weight lift; towers 2 and 3 as a walkthrough has them, `towers3`).
-  Not played: in the Song of Nephilim cf2830's optional half (its hidden room, Decoder 17) and cf2810 past its entrance
-  (Segment Address 12 into it was, `end_tw_sa12`).
+  The Song of Nephilim's optional finds too: Segment Address 12 into cf2810 and its W Hammer Rod (`end_tw_sa12`,
+  `end_tw_sa12b`), cf2830's hidden room with Decoder 17 (`end_tw_3h`).
   Towers 2 and 3 were played on Linux only, 64-bit build.
   The wait for an effect's script before its buffer is refilled (PLAY8 0c, `albedo`): not run on Windows.
   The camera guards for a part with no area (0c) not on Windows.

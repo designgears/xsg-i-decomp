@@ -1049,6 +1049,26 @@ def segment_12():
     walk_in(7, "cf2810")
     on_to_field()
 
+def sa12_box():
+    # cf2810, behind Segment Address 12: the room's box (map unit 28680, at (0, 0, -5)), the W Hammer Rod (3252), walked
+    # up to as tw_3h's chest; back out by trigger 1 (entered(0)) to cf2790 at the door
+    g = route.c.g
+    box = [u for u in nav.units(route.c) if u["id"] == 28680]
+    expect(box, "the box (unit 28680)")
+    b = box[0]
+    say("  box", b)
+    for _ in range(3):
+        if flags.get(route.c, 3252):
+            break
+        nav.interact(route.c, b["x"], b["z"], y=b["y"], reach=b["reach"] + 0.3)
+        on_to_field()   # (its pages read)
+        say("  box from", [round(v, 2) for v in g.player_pos()], "3252", flags.get(route.c, 3252))
+    expect(flags.get(route.c, 3252), "the W Hammer Rod (3252)")
+    g.shot(os.path.join(route.SHOTS, "end_tw_sa12b_box.png"))
+    walk_in(1, "cf2790")
+    on_to_field()
+
+
 def tw_2t():
     walk_in(6, "cf2800")
     on_to_field()
@@ -1162,6 +1182,61 @@ def tw_3c():
     ladder_from(0, 6.0)
     expect(route.c.g.player_pos()[1] < 1.0, "the bottom by ladder 0")
     walk_in(2, "cf2840")
+    on_to_field()
+
+
+def tw_3h():
+    # the hidden room (y 12, between the middle's ladder 1 and the west's bridge at y 18): ladder 1's top is shut ("something
+    # above") until box 13 (unit 108, 8100) is broken from inside.  The way in is from above: tw_3c's way to the third
+    # section, up its ladder (0) to the bridge at y 18 (its barrel, 126); box 14 (unit 109) there sets rakka (this visit
+    # only), and with it the hole beside it (event 0) asks "Jump down?": Yes drops her to (-9.15, 12, 1.1).  Its chest
+    # (item1, unit 28677 at (-1, 12, -5.01)): Decoder 17 (3237); box 13, then down ladder 1 and out by the stairs
+    # (trigger 3).  Chests open to CIRCLE after a walk up to them (turned by nav.face alone, CIRCLE missed now and then)
+    g = route.c.g
+    walk_in(11, "cf2830")
+    on_to_field()
+    ladder_mid(1, 6.0, left=True)
+    on_to_field()
+    shoot([91, 90, 89])
+    on_to_field()
+    nav.walk_to(route.c, -17.5, -1.0, tol=0.5, max_steps=60)
+    ladder_from(0, 6.0, down=False)
+    expect(g.player_pos()[1] > 17.0, "the west bridge (y 18) by ladder 0")
+    nav.go_to(route.c, -13.0, 0.2, y=18.0, tol=0.5)
+    shoot([126, 109])   # (126: the bridge's barrel at its east end)
+    loc = {k: (a, b) for k, a, b in sneak.locators(route.c)}
+    a, b = loc[0]
+    x, z = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
+    for _ in range(3):
+        nav.go_to(route.c, x - 1.5, z, y=18.0, tol=0.4)
+        nav.walk_to(route.c, x + 1.0, z, tol=0.3, max_steps=60,
+                    stop=lambda s: bool(g.hud.read().get("text", {}).get("win")))
+        if answer("Yes", limit=300, must=False) is not False:
+            break
+    for _ in range(20):
+        g.step(0, n=10)
+        if abs(g.player_pos()[1] - 12.0) < 0.3 and walkall_free():
+            break
+    say("  the hole ->", [round(v, 2) for v in g.player_pos()])
+    expect(abs(g.player_pos()[1] - 12.0) < 0.5, "down the hole into the room at y 12")
+    chest = [u for u in nav.units(route.c) if u["id"] == 28677]
+    expect(chest, "the chest (unit 28677)")
+    b = chest[0]
+    for _ in range(3):
+        if flags.get(route.c, 3237):
+            break
+        # south of ladder 1's top strip (x -4.8 to -3.2, z -1.3): a straight path takes hold of it
+        for x, z in ((-7.0, -3.5), (-2.5, -3.8)):
+            nav.walk_to(route.c, x, z, tol=0.3, max_steps=60)
+        nav.interact(route.c, b["x"], b["z"], y=b["y"], reach=b["reach"] + 0.3)
+        on_to_field()   # (its pages read)
+    expect(flags.get(route.c, 3237), "Decoder 17 (3237)")
+    g.shot(os.path.join(route.SHOTS, "end_tw_3h_room.png"))   # (the leg's own picture is taken outside, in the hall)
+    shoot([108])
+    expect(flags.get(route.c, 8100), "box 13 broken (8100)")
+    ladder_from(1, 12.0)
+    expect(g.player_pos()[1] < 1.0, "the bottom by ladder 1")
+    walk_in(3, "cf2870")
     on_to_field()
 
 
@@ -1301,6 +1376,9 @@ LEGS = [
     ("end_tw_3g", [tw_3g], {"scene": "cf2710", "cheats": ONE_HIT}),
     # Segment Address 12 (Decoder 12 came earlier in the game) into cf2810, from tw_2s's end
     ("end_tw_sa12", [segment_12], {"from": "end_tw_2s", "scene": "cf2810", "flags": {3292: 1}, "cheats": ONE_HIT}),
+    ("end_tw_sa12b", [sa12_box], {"scene": "cf2790", "flags": {3252: 1}, "cheats": ONE_HIT}),
+    # cf2830's hidden room (Decoder 17), from tw_3b's end
+    ("end_tw_3h", [tw_3h], {"from": "end_tw_3b", "scene": "cf2870", "flags": {3237: 1, 8100: 1}, "cheats": ONE_HIT}),
 ]
 
 
