@@ -1,16 +1,16 @@
-"""The lockstep controller (xsgagent.py) for the Windows build: launch, drive and photograph the game.
+"""The lockstep controller (xsgagent.py) without a window, on Windows and Linux: launch, drive and photograph the game.
 
     from wingame import WinGame
     with WinGame.room("menu_items", ui="modern") as g:    # headless, own settings and memory card
         g.shot("items.png")                                # the finished picture, UI included
         g.press("DOWN")
 
-Every run writes its own settings.ini and log under .work/runs/<name>, so the player's settings and
+Every run writes its own settings.ini and log under .work/runs/<name> (Linux: runs/ in the build folder), so the player's settings and
 memory card are never touched.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
+On Linux it names the build folder (default port/build), and nm reads xsg itself.
 """
 import ctypes
-import msvcrt
 import os
 import re
 import shutil
@@ -24,8 +24,9 @@ import time
 import xsgagent
 from xsgagent import ROOT, mask_of
 
-WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out"))
-RUNS = os.path.join(ROOT, ".work", "runs")
+WINDOWS = os.name == "nt"
+WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else os.path.join(ROOT, "port", "build"))
+RUNS = os.path.join(ROOT, ".work", "runs") if WINDOWS else os.path.join(WIN, "runs")   # of this checkout: several share .work
 ISO = os.environ.get("XSG_ISO_PATH", "")
 if not ISO and os.path.exists(os.path.join(ROOT, ".work", "iso.txt")):
     ISO = open(os.path.join(ROOT, ".work", "iso.txt"), encoding="utf-8").read().strip()
@@ -51,12 +52,23 @@ def _cap_memory(gb):
                 and k.AssignProcessToJobObject(job, ctypes.c_void_p(k.GetCurrentProcess())))
 
 
-_cap_memory(float(os.environ.get("XSG_TEST_GB", "8")))
+TEST_GB = float(os.environ.get("XSG_TEST_GB", "8"))
+if WINDOWS:
+    _cap_memory(TEST_GB)
+
+
+def _die_with_parent():
+    """Linux: the game ends with the script that started it, however that ends."""
+    ctypes.CDLL(None).prctl(1, 9)       # PR_SET_PDEATHSIG, SIGKILL
 
 
 def _slots():
     """How many games may run at once: one while something is full screen (somebody plays), or while memory is
     short; a run needs about 1.3 GB."""
+    slots = int(os.environ.get("XSG_TEST_SLOTS", str(RUN_SLOTS)))
+    if not WINDOWS:
+        free = next(int(l.split()[1]) for l in open("/proc/meminfo") if l.startswith("MemAvailable"))
+        return 1 if free < 4 << 20 else slots
     state = ctypes.c_int(0)
     ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
     m = (ctypes.c_ulonglong * 8)()          # MEMORYSTATUSEX: length + load, total, available, ...
@@ -64,7 +76,7 @@ def _slots():
     ctypes.windll.kernel32.GlobalMemoryStatusEx(m)
     if state.value in (2, 3, 4) or m[2] < 4 << 30:
         return 1
-    return int(os.environ.get("XSG_TEST_SLOTS", str(RUN_SLOTS)))
+    return slots
 
 
 def machine_lock(limit=3600):
@@ -107,10 +119,12 @@ BASE = {
 class WinSymbols:
     def __init__(self):
         self.addr = {}
-        for line in open(os.path.join(WIN, "xsg.sym")):
+        lines = open(os.path.join(WIN, "xsg.sym")) if WINDOWS else subprocess.run(
+            ["nm", "--defined-only", os.path.join(WIN, "xsg")], capture_output=True, text=True, check=True).stdout.splitlines()
+        for line in lines:
             p = line.split()
             if len(p) == 3:
-                name = p[2][1:] if p[2].startswith("_") else p[2]
+                name = p[2][1:] if WINDOWS and p[2].startswith("_") else p[2]
                 self.addr.setdefault(name, int(p[0], 16))
 
     def __getitem__(self, name):
@@ -124,6 +138,10 @@ class WinGame(xsgagent.Game):
         with the saves an earlier run of this name left (else the title has nothing to continue)."""
         lock, slot = machine_lock()
         port += slot
+        if not WINDOWS:                   # the game listens on a socket file there
+            port = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), f"xsg-agent-{port}.sock")
+            if os.path.exists(port):
+                os.remove(port)
         d = os.path.join(RUNS, name)
         os.makedirs(d, exist_ok=True)
         ini = {k: dict(v) for k, v in BASE.items()}
@@ -142,16 +160,25 @@ class WinGame(xsgagent.Game):
         # the game writes xsg.log, next to its settings, itself; what it prints besides would land in the middle of it
         log = open(os.path.join(d, "stdout.txt"), "wb")
         flags = 0x08000000 | 0x00000040   # no console window, idle priority (xsg-gpu inherits it)
-        proc = subprocess.Popen([os.path.join(WIN, "xsg.exe")], cwd=WIN, env={**os.environ, "XSG_CONFIG": cfg},
-                                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
+        cmd, how = [os.path.join(WIN, "xsg.exe")], {"creationflags": flags}
+        if not WINDOWS:                   # a scope of its own caps the memory; systemd-run becomes the game, so the pid is its
+            cmd = ["systemd-run", "--user", "--scope", "--quiet", "-p", f"MemoryMax={TEST_GB:g}G", "-p", "MemorySwapMax=0",
+                   "nice", "-n", "19", os.path.join(WIN, "xsg")]
+            how = {"preexec_fn": _die_with_parent}
+        proc = subprocess.Popen(cmd, cwd=WIN, env={**os.environ, "XSG_CONFIG": cfg},
+                                stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **how)
         # a test run stays out of the way of whatever else the machine is doing: the last XSG_TEST_CPUS
         # (4) logical processors only; the renderer inherits the mask (0: all of them)
         cpus = int(os.environ.get("XSG_TEST_CPUS", "4"))
         if cpus:
             n = os.cpu_count() or 4
             cpus = min(cpus, n)
-            mask = ((1 << cpus) - 1) << max(0, n - cpus * (slot + 1))
-            ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(int(proc._handle)), ctypes.c_size_t(mask))
+            first = max(0, n - cpus * (slot + 1))
+            if WINDOWS:
+                mask = ((1 << cpus) - 1) << first
+                ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.c_void_p(int(proc._handle)), ctypes.c_size_t(mask))
+            else:
+                os.sched_setaffinity(proc.pid, range(first, first + cpus))
         g = cls(port, proc, os.path.join(d, "xsg.log"), d)
         g.lock = lock
         return g
@@ -174,7 +201,12 @@ class WinGame(xsgagent.Game):
             if proc.poll() is not None:
                 raise RuntimeError(f"the game exited with {proc.returncode}; log {log}\n" + self.tail())
             try:
-                self.s = socket.create_connection(("127.0.0.1", port), timeout=1)
+                if WINDOWS:
+                    self.s = socket.create_connection(("127.0.0.1", port), timeout=1)
+                else:
+                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    s.connect(port)
+                    self.s = s
                 break
             except OSError:
                 time.sleep(0.1)
