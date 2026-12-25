@@ -790,7 +790,7 @@ int SetupResult(std::string* path) {
     return r;
 }
 
-uint64_t UiHash() { return Visible() ? g_ui_hash : 0; }
+uint64_t UiHash() { return Visible() ? g_ui_hash ^ uint64_t(RenderImages()) << 48 : 0; }   // (an image made anew under its old id too)
 
 bool Visible() {
     if (!g_ok) return false;
