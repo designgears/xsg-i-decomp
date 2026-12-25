@@ -96,7 +96,7 @@ void MatchMenu(float cx, float cy) {
         Hot(r, GPU_MOUSE_UI_XENOCARD, index);
         Slab(r, cur && m.option < 0 ? kFocus : cur ? kCurrent : over ? kHover : kPlain, 9);
         const Look look = cur && m.option < 0 ? kFocus : kPlain;
-        IconAt(RowIcon(i), r.x + 32, r.cy(), 28, cur ? c::kGold : c::kText3);
+        IconAt(RowIcon(i), r.x + 32, r.cy(), 28, look == kFocus ? InkOf(look) : cur ? c::kGold : c::kText3);
         Text(kRow, r.x + 60, r.cy(), InkOf(look), m.row[i], kL, r.w - 72);
     }
     if (m.option < 0 && m.item >= 0 && m.item < 4) Frame("xc menu cursor", {box.x + kPad, top + m.item * kRowH, kRowsW, kRowH - 10}, 9);
