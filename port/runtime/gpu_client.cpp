@@ -789,7 +789,7 @@ bool Relaunch() {
     GpuSettings* const st = reinterpret_cast<GpuSettings*>(reinterpret_cast<u8*>(shm) + XSG_GPU_SETTINGS_OFF);
     if (st->seq & 1) __atomic_store_n(&st->seq, st->seq + 1, __ATOMIC_RELEASE);   // (it ended within a write of its own)
     __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
-    ++life;
+    shm->life = ++life;
 #ifdef _WIN32
     CloseHandle(child_h), child_h = nullptr;
     const bool ok = SpawnGpu(bin_path, map_h, stream_arg) && WaitReady() == 1;

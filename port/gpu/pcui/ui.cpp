@@ -60,6 +60,8 @@ Lit_ g_lit[6];
 unsigned g_frame;
 double g_ok = -10;      // the last press of OK, or click
 double g_last_t;
+double g_settled = -1;  // what came in before this (ui.t) is there at once (Resumed)
+bool g_resumed;
 float g_fb = 1;         // the fonts are rasterised for the framebuffer
 float g_k = 1;          // TextAt's size
 
@@ -213,6 +215,7 @@ void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav,
     ui.motion = xsgcfg::GetBool("display.ui_motion");
     if (nav.hit[kOk] || nav.click) g_ok = t;
     g_last_t = ui.t = t;
+    if (g_resumed) g_resumed = false, g_settled = t + 1.0;
     ui.a = 1;
     ui.nav = nav;
     ui.device = dev;
@@ -631,9 +634,10 @@ double Since(uint64_t key) {
 }
 float In(uint64_t key, float dur, float delay) {
     const double t = Since(key);
-    return ui.motion ? Out(float(t - delay) / dur) : 1;
+    return ui.motion && ui.t - t >= g_settled ? Out(float(t - delay) / dur) : 1;
 }
 void Again(uint64_t key) { g_born.erase(key); }
+void Resumed() { g_resumed = true; }
 
 /* ------------------------------------------------------------- prompts */
 namespace {

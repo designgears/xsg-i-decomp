@@ -104,7 +104,10 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   showed 903 of them, 3.2 MB) and the whole pictures (`xsg_ui_image`). `xsggpu::Life()`
   counts the renderers: the new engine's meshes and sets are sent again on a change
   (`eg_game.cpp Renewed`), the native menu its portraits and documents (`pm_core.c
-  renderer_new`). A request the game waits on gets an empty reply. The menu says the card
+  renderer_new`). The shared memory's header says how many came before (`life`): the
+  native menus then show what is open as it stood, without the way it comes in, for the
+  new one's first second (`pcui::Resumed`). A request the game waits on gets an empty
+  reply. The menu says the card
   stopped working and the game goes on; at the third loss in a minute it quicksaves at the
   first moment a quicksave may be made, and says so. A loss while it starts again ends the
   game as before. `[debug] gpu_lost = V,V,..` makes xsg-gpu act as if lost at those game

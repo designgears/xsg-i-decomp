@@ -3,6 +3,7 @@
 
 #include "gpu_ipc.h"
 #include "menu/cfg.h"
+#include "pcui/ui.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,12 @@
 extern "C" volatile int xsg_vulkan_lost;   // Granite's BreadcrumbsTracker::notify_device_hung (the patch in CMakeLists.txt)
 
 namespace xsglost {
+
+/* The game goes on where it was: its menu or notice is shown as it stood, not brought in as if it had just opened (the title's panel
+   was an empty grey box for a moment, its rows still to fly in) */
+void Started(std::uint32_t life) {
+    if (life) pcui::Resumed();
+}
 
 void Check(std::uint32_t vblank) {
     static std::uint32_t born = ~0u;

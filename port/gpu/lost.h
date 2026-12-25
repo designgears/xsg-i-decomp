@@ -6,6 +6,8 @@
 
 namespace xsglost {
 
+/* Once, from the shared memory's header: how many xsg-gpus the game has started again before this one */
+void Started(std::uint32_t life);
 /* At each vsync, with the game's vblank: does not come back when the card was lost. */
 void Check(std::uint32_t vblank);
 

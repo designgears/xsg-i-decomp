@@ -197,6 +197,7 @@ float Out(float t);      // 0..1 -> fast, then settling
 double Since(uint64_t key);
 float In(uint64_t key, float dur, float delay = 0);
 void Again(uint64_t key);   // it comes in once more
+void Resumed();             // xsg-gpu was started again (lost.cpp): what is asked for in its first second is there at once
 
 /* ------------------------------------------------------------- widgets */
 /* A bar: value/max, eased; ghost: where it would be after an action (drawn lighter, or as a red loss). */

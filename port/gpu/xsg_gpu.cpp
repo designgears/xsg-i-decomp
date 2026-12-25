@@ -2112,6 +2112,7 @@ int main(int argc, char** argv) {
     ring = static_cast<uint8_t*>(m) + XSG_GPU_HDR;
     reply = ring + XSG_GPU_RING;
     xsgaudio::Init(m);
+    xsglost::Started(shm->life);
 
     if (const char* s = stream; s && *s) {
         g_stream = new ::Stream;
