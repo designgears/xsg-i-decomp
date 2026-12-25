@@ -125,6 +125,19 @@ measured by the side targets rather than by colour (`.work/tools/edges/scan.py`:
 sky or nothing; `all/scan.txt`, `worst.py`). Of 352 rooms 11 show sky inside 4:3 (open rooms); 45 (23 sets) have uncovered sides, 26 of them at
 16:9 too: mostly black nothing (cf2550's house, the forest cf2500/2510/2410, cf0100, cf0260, cf0860), in the Woglinde's corridors (cf0060,
 cf0110) the cabins' stars. Since then that is black and the set's cut edge fades into it (CAMERA.md, "Where a field room's set ends").
+The other nine of the 361 the scan could not stay in: each is a stage for a scene, whose script plays on arrival and goes on to another
+room (cf0322 to cf0324, cf0681 to cf0680, cf0682 to cf0720, cf0691 to cf0690, cf0701 to cf0700, cf0831 to cf0840, cf0852 to cf0860,
+cf1891 to cf0541, cf3121 to cf3080). The story brings the player there only inside a scene (an event or a neighbour's `KickEvent` or
+`entered()`, several behind flags), never on foot. Jumped into from the test room at 3440x1440 (wide2, 2026-12-26,
+`.work/shots/wide2/stage1_*.jpg`, `stage2_a.jpg`; `.work/tools/wide2/stage.py`), 60, 250 and 500 vblanks after: the set covers both sides
+in all nine, no edge at 4:3, nothing stretched. Out of the story's state, so the scene's own moment there was not seen.
+
+**What is not a field room, at 3440x1440 (wide2, 2026-12-26, `.work/shots/wide2/`)**: the sides only, one look each. A fight's opening,
+the field encounter and the story's cf1030 (`c3_open2.jpg`): the picture breaking into bands and the fight's first shots fill the width,
+no edge at 4:3. The results screen: centred, over the blurred fight to both edges. A film (ev1000, `.work/shots/films/w2film/`) and the
+credits (ev3583, `.work/shots/films/w2cred/`): 4:3 at x 760 to 2680 between black, no line at their edges (the one PLAY8 had is gone).
+Game Over (`over3_sheet.jpg`, `.work/tools/wide2/gameover.py --hp 0`, the test fight): its picture is 4:3, RGB 1,0,2 against the
+sides' 0,0,0, so an edge at 4:3 that a dark room on a bright screen may show; left as it is.
 
 **The Elsa at her berth (sides3, 2026-12-25, `.work/shots/sides3/`)**: in the dock colony (cf1210, cf1211 and the test room cf9051, map 1600
 MC_KOU01) a blue-and-white hull with bright floor-like panels shows at the right beside 4:3, at 16:9 and more at 21:9. It is not a piece of

@@ -550,6 +550,11 @@ in it and its line asks to go down again). No fault of the game on the way.
   12 365 of 16 000, the party up); the auto battle defends and heals more than it attacks.
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
+- What is not a field room at 3440x1440 (spec/WIDEEV.md, wide2): one look each at a fight's opening, the results screen, a film, the
+  credits and Game Over; motion not looked at. Game Over's 4:3 picture is RGB 1,0,2 beside black sides: not seen on a real screen.
+  The nine stage rooms the edge scan could not enter were jumped into out of the story, so not at their scene's moment.
+- cf1030's A.G.W.S. command list as a new player meets it (`.work/shots/wide2/c5_sheet2.jpg`): two rows under R and F have the same
+  weapon name (LG24VX, "Line, Beam") and nothing says how they differ, nor of what "10 left" is; not changed, a question of wording.
 - The films (`STAGE8_MOVIES.md`, 2026-12-25) at 120 and 144 Hz on a real display: headless runs show one picture per game step, so how their
   pictures fall on those refreshes (2 each at 120, 2 and 3 in turn at 144) is reasoned, not seen; nor sound on a real device.
 - A film's start held 8 vblanks for its sound (STAGE8_MOVIES.md, The start; 2026-12-26) was recorded with SDL's disk driver for ev2100
@@ -561,7 +566,8 @@ in it and its line asks to go down again). No fault of the game on the way.
 - Disc races (`DISC_RACES.md`, `[debug] disc_race`, on in every agent run since 2026-12-26): no third one found in the fights,
   rooms and menus it was run over, leaving an A.G.W.S. or a transformation (forced in a test build: no fight at hand has one).
   At a PS2's pace only, a fight's map lands while the room's textures are drawn for 2 more vblanks; not looked at on a
-  picture. Not run over the story's A.G.W.S. fight (cf1030) or on Windows; its script check has not been seen to hit. The
+  picture. Run over the story's A.G.W.S. fight (cf1030, route leg `ship_door3`, `.work/tools/wide2/cf1030.py`; 2026-12-26) five
+  times, by the auto battle and by the menus, fastest and normal pace: no race. Not on Windows; its script check has not been seen to hit. The
   read queue no longer loses files past 31 (seen with the ring cut to 3 in a test build, not with a real 32nd).
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play. 141 to 158 seen in the route's saves; 175 to 197 and 334 to 373 have no route save yet. Not seen: goal 141's
