@@ -9,6 +9,8 @@
 #include "app.h"
 
 #include "file_dialog.h"
+#include "pause.h"
+#include "pcui.h"
 #include "../menu/cfg.h"
 #include "../menu/menu.h"
 #include "../deck.h"
@@ -26,6 +28,7 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,7 +64,13 @@ struct Row {
     Row& If(std::function<bool()> f) { shown = std::move(f); return *this; }
     Row& Adv() { advanced = true; return *this; }
 };
-struct Section { const char* name; const char* icon; std::vector<Row> rows; void (*pane)(const R&, const R&, bool&) = nullptr; };   // pane: draws it all itself
+struct Section {
+    const char* name;
+    const char* icon;
+    std::vector<Row> rows;
+    void (*pane)(const R&, const R&, bool&) = nullptr;   // draws it all itself
+    bool more = false;                                    // its advanced rows show (its last row opens them)
+};
 
 /* ------------------------------------------------------------- state */
 int g_section;
@@ -74,6 +83,10 @@ std::string g_drag;         // the slider the mouse holds
 int g_way = 1;              // the last step's direction: a new value comes from there
 struct { int kind = 0; uint32_t mask = 0; int old = -1; double t = 0; const char* name = ""; } g_bind;   // kind 1: a key, 2: a gamepad button
 constexpr double kBindTime = 6;
+const Row* g_follow;        // the focus goes to this row when its section shows next (it moved, or a link leads to it)
+bool g_paused;              // the pause page shows (page_pause.cpp), not the settings
+double g_view_t = -10;      // when the settings came in from it
+constexpr char kMore[] = "Advanced settings";   // each section's last row, while it has hidden ones
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
 bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
@@ -212,6 +225,10 @@ Row PathRow(const char* key, const char* name, const char* help, FileAsk what) {
     return r;
 }
 
+std::vector<Section>& Sections();
+void Find();
+void Jump(const char* section, const char* head);
+
 std::vector<Section> Make() {
     const auto chip = [] { return !Native(); };
     const auto lines = [] { return !Native() || eg::picture::Exact(); };    // a picture of the PS2's lines, enlarged to the window
@@ -264,17 +281,21 @@ std::vector<Section> Make() {
         Choice("display.window_scale", "Window size", "You can also drag the window's edges.",
                {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
             .Off([] { return xsgcfg::GetBool("display.fullscreen") ? "Only used in windowed mode." : nullptr; }),
+        Choice("game.unfocused", "When in background", "What the game does while another window is active.",
+               {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
         shape,
         Choice("display.frame_rate", "Frame rate", "Draws additional frames between the game's own for smoother motion. The speed of the game does not change.",
                {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
                 {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
                 {"display", "Match display", "The refresh rate of your display."},
                 {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).If(Native),
-        Choice("display.present", "V-Sync", "Synchronizes the image with your display to prevent tearing. The game itself always runs at 60 steps per second.",
-               {{"mailbox", "Fast", "No tearing and little input lag. Best for almost every display."},
-                {"fifo", "On", "No tearing. A display below 60 Hz slows the game down."},
-                {"auto", "Adaptive", "Like On, but a late frame is shown right away."},
-                {"immediate", "Off", "The least input lag, with tearing."}}),
+        Choice("display.present", "V-Sync", "Waits for your display before showing a new picture, so that it never tears into strips when the camera "
+               "moves. The game itself always runs at 60 steps per second.",
+               {{"mailbox", "On, low lag", "No tearing, and always the newest picture, so the controls feel quick. The best choice for almost every display."},
+                {"fifo", "On", "No tearing. Each picture waits its turn, which adds a little lag. Choose it if \"On, low lag\" stutters. "
+                               "A display below 60 Hz slows the game down."},
+                {"auto", "Adaptive", "Like On, but a late picture is shown at once: a moment of tearing instead of a stutter."},
+                {"immediate", "Off", "The least lag, but the picture tears when the camera moves."}}),
         Toggle("display.hdr", "HDR", "Uses the brightness of your HDR display: with the new graphics engine lamps, spells and the sun shine brighter than white. "
                "Text and menus stay at paper white.").Off([] { return eg::hdr::Why(); }).If(hdr_screen),
         Choice("display.hdr_white", "Paper white", "How bright white is, in the picture and in the menus.",
@@ -286,19 +307,11 @@ std::vector<Section> Make() {
         Choice("display.hdr_format", "HDR signal", "How the image goes to your display.",
                {{"auto", "Auto", ""}, {"scrgb", "scRGB", "16-bit floating point, as Windows composes the desktop."}, {"hdr10", "HDR10", "10 bits, as HDR video."}})
             .Off(hdr_on).If(hdr_screen).Adv(),
-        Head("Interface"),
-        Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
-               {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
-                {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
-        Slide("display.hud_inset", "HUD position", "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
-              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }),
-        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
-        Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
-               {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
         Head("Image filter"),
         tv,
         Slide("display.crt_strength", "Filter strength", "How strongly the filter is applied.", 0, 100, 5, "%d%%").Off(crt),
-        Toggle("display.crt_interlace", "Interlace blending", "Blends odd and even lines like an interlaced TV, so striped lettering reads solid.").Off(crt),
+        Toggle("display.crt_interlace", "Blend TV lines", "Mixes each pair of lines as an old television does, so thin striped letters and fences look "
+               "solid instead of flickering. Off: the sharpest lines.").Off(crt),
         Slide("display.crt_scanlines", "Scanline intensity", "How dark the gaps between lines are.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
         Slide("display.crt_mask", "Mask intensity", "How visible the stripe or dot pattern is.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
         Slide("display.crt_halation", "Halation", "The wide glow of light scattered in the glass.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
@@ -319,8 +332,9 @@ std::vector<Section> Make() {
     look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
     const auto next = [] { return xsgdraw::Engine(); };
     Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
-                        {{"new", "PC", "Drawn by your graphics card at your display's resolution, with the options below."},
-                         {"ps2", "PS2 graphics chip", "The console's graphics chip, reproduced exactly at 512 x 448."}});
+                        {{"new", "PC", "Drawn by your graphics card at your display's resolution, in widescreen, with the options below. The best choice."},
+                         {"ps2", "Original (PS2)", "Draws exactly what the console drew, 512 x 448 in 4:3, without the options below. Choose it to see "
+                                                   "the game as it was, or if something looks wrong with PC."}});
     engine.set = [](const std::string& v) {
         xsgcfg::Set("renderer.engine", v);
     };
@@ -339,7 +353,7 @@ std::vector<Section> Make() {
                {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
         Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
                {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
-        Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next),
+        Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next).Adv(),
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(Native),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
@@ -351,7 +365,7 @@ std::vector<Section> Make() {
                {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}).If(lines),
         Choice("display.scale_mode", "Integer scaling", "Scales by whole numbers only: every pixel has the same size, with bars around the image.",
                {{"fit", "Off", ""}, {"integer", "On", ""}}).If(lines).Adv(),
-        Head("PS2 graphics chip").If(chip),
+        Head("Original (PS2) engine").If(chip),
         Choice("renderer.ssaa", "Anti-aliasing", "Supersampling (SSAA): several samples for every pixel, for smoother edges.",
                {{"1", "Off", ""}, {"2", "SSAA 2x", ""}, {"4", "SSAA 4x", ""}, {"8", "SSAA 8x", ""}, {"16", "SSAA 16x", ""}})
             .Cost("Each step doubles the video memory the chip uses.").If(chip).Adv(),
@@ -362,7 +376,7 @@ std::vector<Section> Make() {
         Head("Hardware"),
         Info("Graphics card", "To use another one, set [renderer] gpu in the settings file.", xsgmenu::GpuName),
         Toggle("renderer.vulkan_overlays", "Third-party overlays", "Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them "
-               "does not see the game.").Cost("Overlays make every draw call slower."),
+               "does not see the game.").Cost("Overlays make every draw call slower.").Adv(),
     }});
 
     // ---- Audio
@@ -374,10 +388,11 @@ std::vector<Section> Make() {
         Slide("audio.voice", "Voice volume", "Voices in cutscenes, and the movies. A cutscene's music is mixed into the same recording, so it follows this volume.",
               0, 100, 5, "%d%%", "Muted").Off(sound),
         GameOption(PM_OPT_SOUND, "Audio output", "Stereo, or mono for a single speaker. Stored in your save."),
-        Toggle("audio.sound_driver", "PS2 sound driver", "Runs the console's sound program. Off is for testing only: no music, effects or voices.").Adv(),
+        Toggle("audio.sound_driver", "Sound engine", "The console's own sound program, which plays all music, effects and voices. Off is for testing only: "
+               "the game is silent without it.").Adv(),
     }});
 
-    // ---- Gameplay
+    // ---- Gameplay: what most change first, the finer rows behind its Advanced settings
     s.push_back({"Gameplay", ic::kSlidersHorizontal, {
         Choice("game.difficulty", "Difficulty", "Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast "
                "the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time.",
@@ -386,6 +401,8 @@ std::vector<Section> Make() {
                 {"original", "Original", "The game's own numbers."},
                 {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
                 {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
+        Choice("game.battle_speed", "Battle speed", "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace.",
+               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Up to twice as fast."}, {"fastest", "Fastest", "Up to three times as fast."}}),
         Toggle("game.auto_battle", "Auto battle button", "In fights, L3 (the left stick's click, the key bound to it) or a click on the button lets the party fight by "
                "itself: it heals and revives, boards an A.G.W.S. against a strong machine, hits weaknesses it knows and otherwise "
                "attacks. Any other button takes over again."),
@@ -393,46 +410,17 @@ std::vector<Section> Make() {
                {{"basic", "Basic", "The ones the shops sell: Med Kits up to DX, Ether Packs up to S, Revive."},
                 {"all", "All", "Any item that heals, revives or gives back EP, the smallest that does the job."}})
             .Off([] { return xsgcfg::GetBool("game.auto_battle") ? nullptr : "Auto battle button is off."; }),
+        Head("Text"),
+        Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
+               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
         Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in scenes and films. Long lines wrap.",
               80, 150, 10, "%d%%").If([] { return xsgcfg::ModernUi(); }),
         Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.")
             .If([] { return xsgcfg::ModernUi(); }),
-        Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
-               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
         Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue."),
         Choice("game.text_auto_speed", "Auto-advance speed", "How long a page stays, depending on how much there is to read.",
                {{"slow", "Slow", ""}, {"normal", "Normal", ""}, {"fast", "Fast", ""}})
             .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : "Auto-advance text is off."; }),
-        Choice("game.battle_speed", "Battle speed", "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace.",
-               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Up to twice as fast."}, {"fastest", "Fastest", "Up to three times as fast."}}),
-        GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
-        Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
-        Choice("game.unfocused", "When in background", "What the game does while another window is active.",
-               {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
-        Head("Log"),
-        Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. J shows it at any time.",
-               {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},
-                {"off", "Off", "Only when you press J."}}),
-        Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
-        Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."),
-        Choice("game.log_button", "Goal button", "The controller button that shows the current goal. The game no longer sees it. If it is the large map's button too, it shows the goal and the map keeps M.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
-        Head("Map"),
-        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. M or the large map button opens the large map."),
-        Choice("display.minimap_turn", "Minimap orientation", "",
-               {{"camera", "With the camera", "Up is where the camera looks."}, {"north", "North up", "The room keeps its direction."}}).Off(nomap),
-        Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
-        Choice("display.minimap_corner", "Minimap position", "",
-               {{"top_left", "Top left", ""}, {"top_right", "Top right", ""}, {"bottom_left", "Bottom left", ""}, {"bottom_right", "Bottom right", ""}}).Off(nomap),
-        Slide("display.minimap_opacity", "Minimap opacity", "", 30, 100, 5, "%d%%").Off(nomap),
-        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not. A spoiler for the explorer."),
-        Toggle("display.map_doors", "Show doors", "Doors and exits on the maps. A shut one has a lock, and a clock or a hexagon when the story or a Segment Address keeps it shut."),
-        Toggle("display.map_ladders", "Show ladders and lifts", "Where a ladder or a lift takes you to another room, on the maps."),
-        Toggle("display.map_saves", "Show save points", "Save points on the maps."),
-        Toggle("display.map_shops", "Show shops", "Shops on the maps."),
-        Toggle("display.map_machines", "Show the EVS", "The EVS seat and the way back out of it, on the maps."),
-        Choice("display.map_button", "Large map button", "The controller button that opens the large map. The game no longer sees it while you explore. Fast-forward and the goal button win a button they share with it.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
         Head("Camera"),
         Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
                {{"fixed", "Original", "The fixed camera angles of each area."},
@@ -440,23 +428,23 @@ std::vector<Section> Make() {
         Slide("game.camera_distance", "Camera distance", "How far behind your character the camera stays. The mouse wheel changes it too.", 10, 80, 2, "%d%%").Of(32).Off(fixed),
         Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed),
         Slide("game.camera_speed", "Stick sensitivity", "How fast the right stick turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
+        Slide("game.camera_mouse", "Mouse sensitivity", "How fast the mouse turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
+        Toggle("game.camera_invert", "Invert camera Y-axis", "").Off(fixed),
         Choice("game.camera_curve", "Stick response", "How the right stick's push becomes turning speed.",
                {{"linear", "Linear", "As far as you push, as fast it turns."}, {"standard", "Standard", "Slower near the middle, for small corrections."},
-                {"precise", "Precise", "Slower still near the middle; full speed only at the edge."}}).Off(fixed),
-        Slide("game.camera_mouse", "Mouse sensitivity", "How fast the mouse turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
-        Toggle("game.camera_follow", "Auto-rotate camera", "Swings behind your character while you run, unless you turn it yourself.").Off(fixed),
+                {"precise", "Precise", "Slower still near the middle; full speed only at the edge."}}).Off(fixed).Adv(),
+        Toggle("game.camera_follow", "Auto-rotate camera", "Swings behind your character while you run, unless you turn it yourself.").Off(fixed).Adv(),
         Choice("game.camera_center_button", "Center camera button", "Turns the camera behind your character. On the keyboard: the key bound to R3 (3).",
                {{"none", "None", ""}, {"r3", "Right stick click", "If it is photo mode's button too, photo mode opens with its key or from the pause screen."},
-                {"l3", "Left stick click", "Unless the large map, the goal or fast-forward has it."}}).Off(fixed),
-        Toggle("game.camera_invert_x", "Invert camera X-axis", "").Off(fixed),
-        Toggle("game.camera_invert", "Invert camera Y-axis", "").Off(fixed),
+                {"l3", "Left stick click", "Unless the large map, the goal or fast-forward has it."}}).Off(fixed).Adv(),
+        Toggle("game.camera_invert_x", "Invert camera X-axis", "").Off(fixed).Adv(),
         Head("Fast-forward"),
         Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you use Tab. Music and voices keep their pace, so a line can be cut short.",
                {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
         Choice("game.turbo_toggle", "Fast-forward mode", "",
                {{"0", "Hold", "Runs while the key is held."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
         Choice("game.turbo_button", "Controller button", "The button that fast-forwards. The game no longer sees it.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
         Head("Cutscenes"),
         Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
         Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
@@ -465,12 +453,12 @@ std::vector<Section> Make() {
         PathRow("game.uncensored_dir", "Uncensored files", "The folder with the uncensored movie. Default: \"uncensored\" next to the game.", FileAsk::kFolder).Off(uncut).Adv(),
         Head("Saves"),
         Toggle("game.autosave", "Autosave", "Saves when you enter a room, at most once a minute.").If([] { return xsgcfg::ModernUi(); }),
-        Slide("game.autosave_keep", "Autosave slots", "A new autosave replaces the oldest one. Your own saves are never touched.", 1, 20, 1, "%d")
-            .Off([] { return xsgcfg::GetBool("game.autosave") ? nullptr : "Autosave is off."; }).If([] { return xsgcfg::ModernUi(); }),
         Toggle("game.save_anywhere", "Save anywhere", "Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2.")
             .If([] { return xsgcfg::ModernUi(); }),
+        Slide("game.autosave_keep", "Autosave slots", "A new autosave replaces the oldest one. Your own saves are never touched.", 1, 20, 1, "%d")
+            .Off([] { return xsgcfg::GetBool("game.autosave") ? nullptr : "Autosave is off."; }).If([] { return xsgcfg::ModernUi(); }).Adv(),
         PathRow("game.save_dir", "Save folder", "Default: Saved Games, Xenosaga Episode I. Saves in the old folder stay there.", FileAsk::kFolder)
-            .If([] { return xsgcfg::ModernUi(); }),
+            .If([] { return xsgcfg::ModernUi(); }).Adv(),
         Toggle("game.memcard", "Memory card", "A memory card in slot 1 for the classic interface.").If(original_ui),
         PathRow("game.memcard_dir", "Memory card folder", "Where that card's saves are stored.", FileAsk::kFolder).If(original_ui),
         Head("Compatibility"),
@@ -479,20 +467,50 @@ std::vector<Section> Make() {
         Toggle("game.modified_disc", "Allow modified discs", "Accepts a disc image that differs from the US release, such as a fan translation. Its size must be the same.").Adv(),
     }});
 
-    // ---- Cheats
-    s.push_back({"Cheats", ic::kMagicWand, {
-        Head("Once"),
-        Cheat(PM_CHEATS_MONEY, "Add 100,000 G", "Money stops at 999,999,999 G, as in the game."),
-        Cheat(PM_CHEATS_ITEMS, "Stock up on items", "99 of every item you have and of every item sold in shops. Equipment and key items are not included."),
-        Cheat(PM_CHEATS_POINTS, "Add 1,000 points", "T.Pts, E.Pts and S.Pts for every character."),
-        Cheat(PM_CHEATS_LEVEL, "Level up everyone", "Every character gains one level, with the stats and Skills it brings."),
-        Cheat(PM_CHEATS_HEAL, "Restore HP and EP", "Everyone, also in the middle of a fight. Fallen characters stay down in a fight."),
-        Head("While on"),
-        CheatToggle("cheat.one_hit", "One-hit kills", "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."),
-        CheatToggle("cheat.no_encounters", "No enemy encounters", "Walking into an enemy starts no fight. Fights the story starts still happen."),
-        CheatToggle("cheat.party_haste", "Party haste", "The party gets its turns about twice as often, as under Haste."),
-        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
-             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
+    // ---- Interface: what is drawn over the game, and its helpers
+    s.push_back({"Interface", ic::kListBullets, {
+        Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
+               {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
+                {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
+        Slide("display.hud_inset", "HUD position", "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
+              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }),
+        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
+        Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
+               {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
+        Head("Hints"),
+        Toggle("game.hints", "Control hints", "A short hint at the foot of the screen the first time a control is of use: moving, talking, the menu, the map, "
+               "pause, the free camera and choosing a target in a fight. Each one goes for good once you have done what it says.")
+            .If([] { return xsgcfg::ModernUi(); }),
+        Act("Show the hints again", "Every control hint comes once more, as for a new player.", [] {
+            HintsAgain();
+            Toast("The control hints will show again.", false);
+        }).Off([] { return xsgcfg::GetBool("game.hints") ? nullptr : "Control hints are off."; }).If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
+        Head("Goal and log"),
+        Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. J shows it at any time.",
+               {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},
+                {"off", "Off", "Only when you press J."}}),
+        Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
+        Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."),
+        Choice("game.log_button", "Goal button", "The controller button that shows the current goal. The game no longer sees it. If it is the large map's button too, it shows the goal and the map keeps M.",
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
+        Head("Map"),
+        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. M or the large map button opens the large map."),
+        Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
+        GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
+        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not. A spoiler for the explorer."),
+        Choice("display.minimap_turn", "Minimap orientation", "",
+               {{"camera", "With the camera", "Up is where the camera looks."}, {"north", "North up", "The room keeps its direction."}}).Off(nomap).Adv(),
+        Choice("display.minimap_corner", "Minimap position", "",
+               {{"top_left", "Top left", ""}, {"top_right", "Top right", ""}, {"bottom_left", "Bottom left", ""}, {"bottom_right", "Bottom right", ""}}).Off(nomap).Adv(),
+        Slide("display.minimap_opacity", "Minimap opacity", "", 30, 100, 5, "%d%%").Off(nomap).Adv(),
+        Toggle("display.map_doors", "Show doors", "Doors and exits on the maps. A shut one has a lock, and a clock or a hexagon when the story or a Segment Address keeps it shut.").Adv(),
+        Toggle("display.map_ladders", "Show ladders and lifts", "Where a ladder or a lift takes you to another room, on the maps.").Adv(),
+        Toggle("display.map_saves", "Show save points", "Save points on the maps.").Adv(),
+        Toggle("display.map_shops", "Show shops", "Shops on the maps.").Adv(),
+        Toggle("display.map_machines", "Show the EVS", "The EVS seat and the way back out of it, on the maps.").Adv(),
+        Choice("display.map_button", "Large map button", "The controller button that opens the large map. The game no longer sees it while you explore. Fast-forward and the goal button win a button they share with it.",
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
     }});
 
     // ---- Controls
@@ -510,7 +528,7 @@ std::vector<Section> Make() {
         Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
                {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
                 {"nintendo", "Nintendo", ""}, {"deck", "Steam Deck", ""}, {"keyboard", "Keyboard", ""}}),
-        Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}),
+        Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}).Adv(),
         Head("Mouse"),
         Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
         Choice("mouse.field", "Movement", "How you walk with the mouse.",
@@ -538,24 +556,24 @@ std::vector<Section> Make() {
         Bind("Move down", "DOWN", ""),
         Bind("Move left", "LEFT", ""),
         Bind("Move right", "RIGHT", ""),
-        Bind("Camera left", "RS_LEFT", "Turns the third-person camera, as the right stick does. The arrow keys do it too."),
-        Bind("Camera right", "RS_RIGHT", "Turns the third-person camera, as the right stick does. The arrow keys do it too."),
-        Bind("Camera up", "RS_UP", "Tilts the third-person camera, as the right stick does. The arrow keys do it too."),
-        Bind("Camera down", "RS_DOWN", "Tilts the third-person camera, as the right stick does. The arrow keys do it too."),
-        Bind("L2", "L2", "Hardly used by the game."),
+        Bind("Camera left", "RS_LEFT", "Turns the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
+        Bind("Camera right", "RS_RIGHT", "Turns the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
+        Bind("Camera up", "RS_UP", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
+        Bind("Camera down", "RS_DOWN", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
+        Bind("L2", "L2", "Hardly used by the game.").Adv(),
         Bind("L3", "L3", "Auto battle in fights. While you explore, the large map, unless Gameplay gives that to another button."),
         Bind("R3", "R3", "Turns the third-person camera behind your character, or opens photo mode (Gameplay, Camera)."),
-        Bind("Select", "SELECT", "Not used by itself."),
+        Bind("Select", "SELECT", "Not used by itself.").Adv(),
         Head("Key bindings: A.G.W.S. Battle"),
-        Bind("Left weapon", "WEAPON_LEFT", "Also the left mouse button."),
-        Bind("Right weapon", "WEAPON_RIGHT", "Also the right mouse button."),
-        Bind("Combined weapon", "WEAPON_BOTH", "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button."),
-        Bind("Boost", "BOOST", "Tap to dash. Hold to keep boosting while the booster lasts."),
-        Bind("Jump", "JUMP", "Jumps and turns towards the opponent."),
-        Bind("Brake", "BRAKE", "Stops at once."),
-        Bind("Drop weapon", "THROW", "Hold it and press a weapon's button to throw that weapon away."),
-        Bind("Turn left", "TURN_LEFT", "For playing without a mouse."),
-        Bind("Turn right", "TURN_RIGHT", "For playing without a mouse."),
+        Bind("Left weapon", "WEAPON_LEFT", "Also the left mouse button.").Adv(),
+        Bind("Right weapon", "WEAPON_RIGHT", "Also the right mouse button.").Adv(),
+        Bind("Combined weapon", "WEAPON_BOTH", "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button.").Adv(),
+        Bind("Boost", "BOOST", "Tap to dash. Hold to keep boosting while the booster lasts.").Adv(),
+        Bind("Jump", "JUMP", "Jumps and turns towards the opponent.").Adv(),
+        Bind("Brake", "BRAKE", "Stops at once.").Adv(),
+        Bind("Drop weapon", "THROW", "Hold it and press a weapon's button to throw that weapon away.").Adv(),
+        Bind("Turn left", "TURN_LEFT", "For playing without a mouse.").Adv(),
+        Bind("Turn right", "TURN_RIGHT", "For playing without a mouse.").Adv(),
         Head("Reset"),
         Act("Reset keyboard bindings", "Restores the default keys.", [] {
             AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
@@ -578,7 +596,7 @@ std::vector<Section> Make() {
                 {"p", "P", "Unless the game has P."}, {"home", "Home", ""}, {"insert", "Insert", ""}}).Off(nophoto),
         Choice("display.photo_button", "Photo mode button", "A button the large map, the goal or fast-forward has stays theirs.",
                {{"none", "None", ""}, {"r3", "Right stick click", ""}, {"l3", "Left stick click", ""}, {"l3+r3", "Both stick clicks", "Pressed together."}}).Off(nophoto),
-        Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto),
+        Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto).Adv(),
     }});
 
     // ---- Accessibility: each is as the game is until it is changed.  The rows from other sections are repeated here, to have them together.
@@ -610,6 +628,22 @@ std::vector<Section> Make() {
                                                          {"larger", "Extra large", "Three times the size."}}).Off(mouse),
     }});
 
+    // ---- Cheats
+    s.push_back({"Cheats", ic::kMagicWand, {
+        Head("Once"),
+        Cheat(PM_CHEATS_MONEY, "Add 100,000 G", "Money stops at 999,999,999 G, as in the game."),
+        Cheat(PM_CHEATS_ITEMS, "Stock up on items", "99 of every item you have and of every item sold in shops. Equipment and key items are not included."),
+        Cheat(PM_CHEATS_POINTS, "Add 1,000 points", "T.Pts, E.Pts and S.Pts for every character."),
+        Cheat(PM_CHEATS_LEVEL, "Level up everyone", "Every character gains one level, with the stats and Skills it brings."),
+        Cheat(PM_CHEATS_HEAL, "Restore HP and EP", "Everyone, also in the middle of a fight. Fallen characters stay down in a fight."),
+        Head("While on"),
+        CheatToggle("cheat.one_hit", "One-hit kills", "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."),
+        CheatToggle("cheat.no_encounters", "No enemy encounters", "Walking into an enemy starts no fight. Fights the story starts still happen."),
+        CheatToggle("cheat.party_haste", "Party haste", "The party gets its turns about twice as often, as under Haste."),
+        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
+             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
+    }});
+
     // ---- Achievements (ach_ui.cpp)
     const auto ach_user = [] { return AchOn() && AchNow().user[0]; };
     s.push_back({"Achievements", ic::kStar, {
@@ -638,11 +672,117 @@ std::vector<Section> Make() {
             AskYes("Restart the game?", InGame() ? "Unsaved progress will be lost." : "", "Restart", [] { xsgmenu::Restart(); }, InGame());
         }),
     }});
+
+    // ---- Essentials: what most players change, from the sections above, in one place
+    const auto from = [&s](const char* section, const char* name) {
+        for (const Section& x : s)
+            if (!std::strcmp(x.name, section))
+                for (const Row& r : x.rows)
+                    if (!std::strcmp(r.name, name)) return r;
+        std::fprintf(stderr, "page_system: no row %s > %s\n", section, name);
+        return Head(name);
+    };
+    std::vector<Row> first = {
+        Act("Find a setting", "Type a word from its name or from what it does, such as \"tearing\", \"subtitles\" or \"camera\".", Find),
+        Head("Picture"),
+        from("Graphics", "Graphics preset"), from("Display", "Display mode"), from("Display", "Window size"), from("Graphics", "Resolution"),
+        from("Display", "Frame rate"), from("Display", "V-Sync"),
+        Head("Sound"),
+        from("Audio", "Master volume"), from("Audio", "Music volume"), from("Audio", "Voice volume"),
+        Head("Play"),
+        from("Gameplay", "Difficulty"), from("Gameplay", "Battle speed"), from("Gameplay", "Text speed"), from("Gameplay", "Text size"),
+        from("Gameplay", "Camera mode"),
+        Head("Controls"),
+        from("Controls", "Confirm button"), from("Interface", "Control hints"),
+        Act("Key bindings", "Every key and button, in Controls.", [] { Jump("Controls", "Key bindings"); }),
+    };
+    s.insert(s.begin(), Section{"Essentials", ic::kSparkle, std::move(first)});
+    s.insert(s.begin() + 1, Section{"Search results", ic::kMagnifyingGlass, {}, nullptr, true});   // Find's; not in the column while empty
+
+    // ---- the finer rows of a section behind its last one
+    for (size_t i = 0; i < s.size(); ++i) {
+        bool any = false;
+        for (const Row& r : s[i].rows) any = any || r.advanced;
+        if (!any) continue;
+        Row more = Choice("", kMore, "Finer and more technical settings of this section. \"Show advanced settings\" in About shows them in every section.",
+                          {{"0", "Hidden", ""}, {"1", "Shown", ""}});
+        more.get = [i] { return std::string(Sections()[i].more ? "1" : "0"); };
+        more.set = [i](const std::string& v) {
+            Sections()[i].more = v == "1";
+            g_follow = &Sections()[i].rows.back();
+        };
+        more.If([] { return !Advanced(); });
+        s[i].rows.push_back(std::move(more));
+    }
     return s;
 }
 std::vector<Section>& Sections() {
     static std::vector<Section> s = Make();
     return s;
+}
+bool Listed(const Section& s) { return s.pane || !s.rows.empty(); }
+
+/* The section, and in it the first row under the heading `head` */
+void Jump(const char* section, const char* head) {
+    std::vector<Section>& all = Sections();
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (std::strcmp(all[i].name, section)) continue;
+        g_section = int(i), g_in_rows = true;
+        for (size_t j = 0; j + 1 < all[i].rows.size(); ++j)
+            if (all[i].rows[j].kind == Row::kHead && !std::strcmp(all[i].rows[j].name, head)) g_follow = &all[i].rows[j + 1];
+        Sfx(PM_SFX_OK);
+        return;
+    }
+}
+
+/* Letters and digits alone, small: "V-Sync" is "vsync" */
+std::string Plain(const std::string& t) {
+    std::string o;
+    for (const unsigned char ch : t)
+        if (std::isalnum(ch)) o += char(std::tolower(ch));
+    return o;
+}
+/* The rows that have every word of `q` in their name, what they do or their choices, under their sections' names */
+void Seek(const std::string& q) {
+    std::vector<std::string> words;
+    for (size_t at = 0; at < q.size();) {
+        const size_t end = std::min(q.find(' ', at), q.size());
+        std::string w = Plain(q.substr(at, end - at));
+        if (w.size() > 3 && w.back() == 's') w.pop_back();     // "subtitles" finds "Subtitle background"
+        if (!w.empty()) words.push_back(w);
+        at = end + 1;
+    }
+    if (words.empty()) return;
+    std::vector<Section>& all = Sections();
+    std::vector<Row> found;
+    std::vector<std::string> had;
+    for (size_t i = 2; i < all.size(); ++i) {   // past Essentials and the results: each row where it lives
+        bool named = false;
+        for (const Row& r : all[i].rows) {
+            if (r.kind == Row::kHead || r.name == kMore || (r.shown && !r.shown())) continue;
+            std::string hay = r.key + " " + r.name + " " + r.help + " " + r.cost;
+            for (const Opt& o : r.opts) hay += std::string(" ") + o.label + " " + o.help;
+            hay = Plain(hay);
+            bool all_ = true;
+            for (const std::string& w : words) all_ = all_ && hay.find(w) != std::string::npos;
+            const std::string id = r.key + "/" + r.name;
+            if (!all_ || std::find(had.begin(), had.end(), id) != had.end()) continue;   // Accessibility repeats some
+            had.push_back(id);
+            if (!named) found.push_back(Head(all[i].name)), named = true;
+            found.push_back(r);
+        }
+    }
+    if (found.empty()) {
+        Toast(("No setting has \"" + q + "\" in it.").c_str(), true);
+        return;
+    }
+    all[1].rows = std::move(found);
+    g_section = 1, g_sel[1] = 0, g_list[1] = List(), g_in_rows = true;
+}
+void Find() {
+    AskField("Find a setting", "A word from its name or from what it does.", "Find", false, 40, [](const std::string& q) {
+        Seek(q);
+    });
 }
 
 /* ------------------------------------------------------------- values */
@@ -677,13 +817,13 @@ std::string Shown(const Row& r, const std::string& v) {
     default: return v;
     }
 }
-bool Shows(const Row& r) { return (!r.advanced || Advanced()) && (!r.shown || r.shown()); }
+bool Shows(const Row& r, bool more) { return (!r.advanced || more || Advanced()) && (!r.shown || r.shown()); }
 
 /* The section's rows as they show now: no heading without rows under it. */
 std::vector<const Row*> Visible(const Section& s) {
     std::vector<const Row*> v;
     for (const Row& r : s.rows) {
-        if (!Shows(r)) continue;
+        if (!Shows(r, s.more)) continue;
         if (r.kind == Row::kHead && !v.empty() && v.back()->kind == Row::kHead) v.back() = &r;
         else v.push_back(&r);
     }
@@ -1001,6 +1141,11 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
     sel = std::clamp(sel, 0, std::max(0, n - 1));
     if (!pick(sel)) for (sel = 0; sel < n - 1 && !pick(sel); ++sel) {}
     bool keep = false;
+    if (g_follow) {
+        for (int i = 0; i < n; ++i)
+            if (rows[size_t(i)] == g_follow) sel = i, keep = true;
+        g_follow = nullptr;
+    }
     if (g_in_rows) {
         const int was = sel;
         for (int d : {Hit(kUp) ? -1 : 0, Hit(kDown) ? 1 : 0})
@@ -1108,38 +1253,40 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
 
 /* ------------------------------------------------------------- the left column */
 /* A scene of the Theater plays (pm_theater.h): there is nothing to lose. */
-bool InTheater() { return S().core.screen == PM_SCREEN_SYSTEM && S().core.arg == 2; }
 void ToTitle() {
     Send(Cmd{PM_CORE_TITLE}, [](const PmReply& r) { if (r.code == PM_OK) CloseMenu(); });
 }
 void QuitTitle() { AskYes("Quit to title?", "Unsaved progress will be lost.", "Quit", ToTitle, true); }
-void QuitDesktop() {
-    const bool loses = InGame() && !InTheater();
-    AskYes("Quit to desktop?", loses ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, loses);
-}
 
 struct Entry { const char* name; const char* icon; int section; void (*act)(); bool gap; };
 void Column(const R& r) {
     std::vector<Entry> e;
-    const bool alone = S().core.screen == PM_SCREEN_SYSTEM;
-    if (alone) e.push_back({InGame() ? "Resume" : "Back", ic::kPlay, -1, CloseMenu, false});
-    if (alone && InGame() && xsgui::PhotoReady()) e.push_back({"Photo mode", ic::kImage, -1, [] { CloseMenu(); xsgui::PhotoOpen(true); }, false});
+    const bool alone = S().core.screen == PM_SCREEN_SYSTEM, paused = alone && InGame();   // paused: the pause page has the ways out
+    if (alone && !paused) e.push_back({"Back", ic::kPlay, -1, CloseMenu, false});
     const std::vector<Section>& s = Sections();
-    for (size_t i = 0; i < s.size(); ++i) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !i});
+    for (size_t i = 0; i < s.size(); ++i)
+        if (Listed(s[i])) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !paused && e.size() == 1});
     bool gap = true;
     if (!alone && InGame() && xsgui::PhotoReady(true)) e.push_back({"Photo mode", ic::kImage, -1, xsgui::PhotoLater, gap}), gap = false;
     if (xsgmenu::RestartPending()) e.push_back({"Restart now", ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
-    if (InTheater()) e.push_back({"Back to the Theater", ic::kHouse, -1, ToTitle, gap}), gap = false;
-    else if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
-    e.push_back({"Quit to desktop", ic::kSignOut, -1, QuitDesktop, gap});
+    if (!paused) {
+        if (InTheater()) e.push_back({"Back to the Theater", ic::kHouse, -1, ToTitle, gap}), gap = false;
+        else if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
+        e.push_back({"Quit to desktop", ic::kSignOut, -1, QuitDesktop, gap});
+    }
 
     const int n = int(e.size());
-    if (Entered()) g_col = alone ? 0 : g_section;
+    if (Entered()) {
+        g_col = 0;
+        for (int i = 0; i < n && !alone; ++i) if (e[size_t(i)].section == g_section) g_col = i;
+    }
     g_col = std::clamp(g_col, 0, n - 1);
     const int was = g_section;
     // the shoulder buttons go through the sections from anywhere; without the menu's tabs both pairs do
     const int turn = (Hit(kNextSub) || (alone && Hit(kNext)) ? 1 : 0) - (Hit(kPrevSub) || (alone && Hit(kPrev)) ? 1 : 0);
-    if (turn) g_section = (g_section + turn + int(s.size())) % int(s.size());
+    if (turn)
+        do g_section = (g_section + turn + int(s.size())) % int(s.size());
+        while (!Listed(s[size_t(g_section)]));
     if (turn || g_in_rows)
         for (int i = 0; i < n; ++i) if (e[size_t(i)].section == g_section) g_col = i;
     if (turn) Sfx(PM_SFX_MOVE);
@@ -1175,6 +1322,16 @@ void Column(const R& r) {
 
 }  // namespace
 
+bool InTheater() { return S().core.screen == PM_SCREEN_SYSTEM && S().core.arg == 2; }
+void QuitToTitle() { InTheater() ? ToTitle() : QuitTitle(); }
+void QuitDesktop() {
+    const bool loses = InGame() && !InTheater();
+    AskYes("Quit to desktop?", loses ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, loses);
+}
+bool RestartPending() { return xsgmenu::RestartPending(); }
+void RestartNow() { Sections().back().rows.back().act(); }
+const char* SysTitle() { return g_paused ? PauseTitle() : "Settings"; }
+
 void ApplyLook(const char* value) {
     for (const Look_& l : kLooks)
         if (!std::strcmp(value, l.value))
@@ -1183,12 +1340,24 @@ void ApplyLook(const char* value) {
 }
 
 void PageSystem(const R& body) {
-    if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear();
+    const bool pause = S().core.screen == PM_SCREEN_SYSTEM && InGame();     // over a running game: the pause page first
+    if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear(), g_paused = pause;
+    if (g_paused) {
+        const PauseGo go = PausePage(body);
+        if (go == PauseGo::kStay) return;
+        g_paused = false, g_view_t = ui.t, g_in_rows = false, g_col = 0, g_section = 0;
+        if (go == PauseGo::kBindings) Jump("Controls", "Key bindings");
+        return;
+    }
+    const float come = Smooth(float(ui.t - g_view_t) / 0.16f), keep = ui.a;
+    struct Back_ { float a; ~Back_() { ui.a = a; } } back_{keep};
+    ui.a *= come;
     if (g_bind.kind) {
         if (Back() || ui.nav.click) g_bind.kind = 0, Eat(), Sfx(PM_SFX_BACK);     // Esc is BindKey's
         else ui.block = true;
     }
     R b = body;
+    b.x += (1 - come) * 18;
     const R left = b.left(std::clamp(b.w * 0.165f, 238.0f, 290.0f), 20);
     Column(left);
     const std::vector<const Row*> rows = Visible(Sections()[size_t(g_section)]);
@@ -1200,6 +1369,13 @@ void PageSystem(const R& body) {
     if (g_in_rows) {
         Hint(kBack, "Back");
         if (Back()) g_in_rows = false;
+    } else {
+        if (pause) {                // to the pause page, not out
+            Hint(kBack, "Back");
+            if (Back()) g_paused = true, PauseBack();
+        }
+        Hint(kAlt, "Find a setting");
+        if (Hit(kAlt) && !ui.block) Find();
     }
     Hint(kNextSub, "Next section");
     BindDraw();

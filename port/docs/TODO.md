@@ -141,12 +141,14 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
 
 Played from the AppImage with an empty profile (setup screen in a real window), then headless at 1920x1080: New Game, the opening,
 the simulator's tutorial fight, the ruins' fights, every menu tab, the first save, the hangar's shop, a mail, the pause menu, Continue,
-keyboard and pad hints. The setup screen's messages, New Game's two texts and both READMEs were reworded; what stays:
-- Nothing in the field says how to open the menu (F, or Y / Triangle) or pause (Esc); the game's own tutorial does not either.
-- The pause menu opens with Resume focused but Display's settings beside it, which reads as Resume's page.
-- New Game: two settings in two large, mostly empty panels.
-- The setup card's body text and the fight's event-slot label ("Points x2", "Critical up") are about 15 to 18 px at 1080p.
-- Not checked: the Windows README on Windows, a real pad, the mouse on these screens, Continue's "Load at room entrance".
+keyboard and pad hints. The setup screen's messages, New Game's two texts and both READMEs were reworded. Since then the first-time
+control hints, the pause page, Essentials and Find a setting, New Game's controls and figures and larger setup and event-slot text
+(`MENU.md`) took the four weak points found; what stays:
+- Load is not on the pause page: the system screen holds the game, and no load command runs from it (Saves in the menu, or F9).
+- The control hints are drawn in the modern UI only; with the classic UI the game's own screens are all there is.
+- Not checked: the Windows README on Windows, a real pad (the headless pad prompts were forced to the pad's layout), the mouse on
+  these screens, Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
+  event slot's name while an event is up.
 
 ## Bugs
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost

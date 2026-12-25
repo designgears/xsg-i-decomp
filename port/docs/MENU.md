@@ -9,6 +9,8 @@ performance figures share its look.
 | file | what |
 |---|---|
 | `port/gpu/pcui/page_system.cpp` | the page: its sections are tables of rows (setting, name, help, choices), the bindings, quitting |
+| `port/gpu/pcui/page_pause.cpp`, `pause.h` | the pause page over a running game, and the controls at a glance |
+| `port/gpu/pcui/hud_hint.cpp` | the first-time control hints over the field and in fights |
 | `port/gpu/pcui/page_setup.cpp`, `overlay.cpp`, `file_dialog.cpp` | the setup screen, the figures and the fast-forward badge, the system's file dialogs (also for other pages) |
 | `port/gpu/pcui/pcui.cpp` | the shell: `SystemAsk`, the frame around the page, input |
 | `port/gpu/menu/menu.cpp` | the host: ImGui's frame and fonts, who gets the window's input, the port's own keys, what the game is told |
@@ -19,7 +21,8 @@ performance figures share its look.
 
 | action | keyboard / mouse | gamepad |
 |---|---|---|
-| open the system screen; close it | F1 or Esc; F1, or Esc in the left column | View (Back), View + Menu, or Guide; B in the left column |
+| open the system screen (over a running game: the pause page); close it | F1 or Esc; F1, or Esc on the pause page or in the left column | View (Back), View + Menu, or Guide; B on the pause page or in the left column |
+| find a setting | R in the left column, or Essentials > Find a setting | X in the left column |
 | section | click; Q / E or Z / C | LB / RB or LT / RT (in the game's menu only LT / RT) |
 | move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
@@ -34,6 +37,42 @@ performance figures share its look.
 
 Esc and Tab are the game's instead when `[keyboard]` binds them. View is the game's when `[gamepad] back` is bound to
 something other than SELECT (which the game has no use for by itself).
+
+## The pause page, the sections, finding a setting
+
+Over a running game (or a scene of the Theater) the system screen first shows the pause page (`page_pause.cpp`): a
+short list, Resume, Settings, Controls, Photo mode (new engine), Restart now (when a setting waits for it), Quit to
+title (Back to the Theater) and Quit to desktop, with the story's current goal beside it and the play time and place
+in the header. Back there resumes. Settings opens the settings below; Back in their left column comes back to the
+list. Controls shows every key and button as they are bound now, in three panels (exploring, in battle, anywhere), the
+keyboard's and the gamepad's side by side, with "Change keys and buttons" leading to Controls > Key bindings. Loading is
+not on it: the screen holds the game where it is; the menu's Saves page and F9 load. At the title, and in the game's
+camp menu (its System page), the settings come at once, with their ways out in the left column as before.
+
+The sections, in this order: **Essentials** (what most players change, repeated from their sections: the graphics
+preset, display mode, window size, resolution, frame rate, V-Sync, the volumes, difficulty, battle and text speed, text
+size, the camera, the confirm button and the control hints, with Find a setting first and a link to the key bindings),
+Display, Graphics, Audio, Gameplay, Interface (the interface style, the HUD, the hints, the goal and log, the maps),
+Controls, Accessibility, Cheats, Achievements, Mods, About; and Search results, which shows only after a search.
+
+Each section shows what most players change first; its finer rows are behind its last row, **Advanced settings**
+(Hidden / Shown, for this run; `[menu] advanced = 1`, "Show advanced settings" in About, shows them all everywhere and
+hides those rows). **Find a setting** asks for a word and lists every row whose name, help, choices or settings.ini key
+has every word of it (case, spaces and dashes aside, a plural's s too: "vsync", "tearing", "subtitles"), under the
+names of their sections, advanced ones included. No key in settings.ini changed with this arrangement.
+
+## First-time control hints
+
+`[game] hints` (on; Settings > Interface > Control hints, and Essentials) shows a small card at the foot of the screen
+the first time a control is of use (`hud_hint.cpp`): moving, then looking around (the third-person camera only), talking
+and looking at things, the menu, the large map, pause and settings, and in a fight, while an attack is being chosen
+among two or more enemies, choosing another target. One at a time, each after some seconds of the field being the
+player's (`PmLogHud.field`: no event, talk, fight, minigame or window) with no dialog and no page of the game's own
+tutorial up; never over a menu or the map. Its key or button follows the device in use and the bindings. Done is done
+whether the hint showed or not: whoever finds a control alone never reads its hint. A done hint turns into a check and
+goes; one left alone goes after 12 seconds and comes back later, three times at most. Done ones are kept in
+`[game] hints_done` (a bit each); "Show the hints again" sets it to 0. Running needs no hint: it is the default, and
+R2 (Shift) walks. The attack keys need none either: the battle's command list shows them on every move.
 
 ## The game stands still
 
@@ -56,11 +95,12 @@ them has taken it. **Quit to desktop** is the window's close button.
 
 ## Restart
 
-A setting that is only read at the start says so. "Restart now" then appears in the left column (always in About):
+A setting that is only read at the start says so. "Restart now" then appears in the left column and on the pause page (always in About):
 the settings are saved, and the game ends xsg-gpu and runs itself again with the same command line
 (`gpu_client.cpp Restart`).
 
-`[menu] advanced = 1` ("Advanced settings" in About) adds the finer rows. The `[debug]` switches are for development
+`[menu] advanced = 1` ("Show advanced settings" in About) adds the finer rows in every section; each section's own
+"Advanced settings" row does it for that one. The `[debug]` switches are for development
 and only in settings.ini.
 
 **Start-up settings.** Both processes read the same file at start: the game

@@ -1,0 +1,272 @@
+/* The native PC UI: the pause page.  Esc (F1, the pad's View) over a running game shows a short list first, as PC games
+ * do: Resume, Settings, Controls, photo mode and the ways out, with the story's current goal beside it.  Settings opens the
+ * settings (page_system.cpp) and Back there comes back here.  Controls shows every key and button at a glance, as they
+ * are bound now, with the way to change them.
+ *
+ * Load is not here: the system screen holds the game where it is, and loading is the menu's Saves page (or F9's quick
+ * save). */
+#include "pause.h"
+
+#include "app.h"
+#include "pcui.h"
+
+#include "../menu/cfg.h"
+#include "../ui/photo.h"
+#include "../ui/prompts.h"
+#include "../xsg_input.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+namespace pcui {
+namespace {
+
+enum View { kList, kControls };
+View g_view;
+int g_at;                       // the list's focus
+double g_t = -10;               // when the view came in
+PauseGo g_go;
+
+struct Way { const char* name; const char* icon; void (*act)(); bool gap; };
+
+std::vector<Way> Ways() {
+    std::vector<Way> w = {
+        {"Resume", ic::kPlay, CloseMenu, false},
+        {"Settings", ic::kGearSix, [] { g_go = PauseGo::kSettings; }, false},
+        {"Controls", ic::kGameController, [] { g_view = kControls, g_t = ui.t; }, false},
+    };
+    if (xsgui::PhotoReady()) w.push_back({"Photo mode", ic::kImage, [] { CloseMenu(); xsgui::PhotoOpen(true); }, false});
+    if (RestartPending()) w.push_back({"Restart now", ic::kArrowsClockwise, RestartNow, false});
+    w.push_back({InTheater() ? "Back to the Theater" : "Quit to title", ic::kHouse, QuitToTitle, true});
+    w.push_back({"Quit to desktop", ic::kSignOut, QuitDesktop, false});
+    return w;
+}
+
+/* The story's goal, quiet, beside the list: what to go back to */
+void Goal(const R& r) {
+    PmLogHud h{};
+    if (!LinkGoal(&h) || !h.title[0]) return;
+    const float tw = r.w - 56 - 28, ph = Para(kBody, 0, 0, tw, 0, h.text, 6, false);
+    const R c{r.x, r.y, r.w, 104 + ph + 22};
+    Fill(c, IM_COL32(20, 28, 46, 200), 12);
+    Edge(c, 12);
+    Fill({c.x, c.y, 4, c.h}, c::kGold);
+    Icon(kIcoS, ic::kFlag, c.x + 30, c.y + 32, c::kGold);
+    Text(kMicro, c.x + 56, c.y + 32, c::kText2, "Current goal");
+    Text(kRowB, c.x + 56, c.y + 72, c::kText, h.title, kL, tw);
+    Para(kBody, c.x + 56, c.y + 98, tw, c::kText2, h.text, 6);
+}
+
+PauseGo Menu(const R& body) {
+    const std::vector<Way> w = Ways();
+    const int n = int(w.size());
+    if (Entered()) g_at = 0;
+    g_at = std::clamp(g_at, 0, n - 1);
+    const int was = g_at;
+    if (Hit(kUp)) g_at = (g_at + n - 1) % n;
+    if (Hit(kDown)) g_at = (g_at + 1) % n;
+    if (g_at != was) Sfx(PM_SFX_MOVE);
+    int act = Hit(kOk) ? g_at : -1;
+
+    constexpr float kW = 440, kRowH = 66, kGap = 8;
+    float y = body.y + 48;
+    for (int i = 0; i < n; ++i) {
+        if (w[size_t(i)].gap) { Line(body.x + 20, y + 12, body.x + kW - 20, y + 12, c::kLine); y += 26; }
+        const float in = In(Key("pause way", i), 0.2f, 0.03f * float(i)), keep = ui.a;
+        ui.a *= in;
+        const R q{body.x + (1 - in) * 16, y, kW, kRowH};
+        y += kRowH + kGap;
+        if (Clicked(q)) g_at = act = i;
+        const Look l = g_at == i ? kFocus : Over(q) ? kHover : kPlain;
+        Slab(q, l);
+        Icon(kIcoS, w[size_t(i)].icon, q.x + 32, q.cy(), InkOf(l));
+        Text(kRowB, q.x + 64, q.cy(), InkOf(l), w[size_t(i)].name, kL, q.w - 80);
+        ui.a = keep;
+    }
+    const float gx = body.x + kW + 80;
+    if (body.r() - gx >= 420) Goal({gx, body.y + 48, std::min(680.0f, body.r() - gx), 0});
+    Hint(kOk, "Choose");
+    Hint(kBack, "Resume");
+    g_go = PauseGo::kStay;
+    if (act >= 0) Sfx(PM_SFX_OK), w[size_t(act)].act();
+    return g_go;
+}
+
+/* ------------------------------------------------------------- the controls at a glance */
+constexpr uint32_t kSceUp = 0x1000, kSceRight = 0x2000, kSceDown = 0x4000, kSceLeft = 0x8000;   // SCE_PAD
+
+struct Ctl {
+    const char* name;
+    std::vector<uint32_t> masks;        // the game's buttons, as bound now; empty: keys and pad below
+    const char* keys = "";              // the port's own keys, tabs between them
+    int pad = -1;                       // ... and its pad button (xsgui::PromptButton), -1 none
+};
+
+float Cap(const std::string& k, float x, float cy, bool draw) { return KeyCap(k.c_str(), x, cy, 32, c::kText, draw); }
+
+/* The keys of a row, right-aligned at x; returns their width */
+float KeysOf(const Ctl& c, float x, float cy) {
+    std::vector<std::string> k;
+    for (const uint32_t m : c.masks)
+        if (const std::string n = xsginput::KeyNameFor(m); !n.empty()) k.push_back(n);
+    for (const char* s = c.keys; *s;) {
+        const char* e = s;
+        while (*e && *e != '\t') ++e;
+        k.emplace_back(s, size_t(e - s));
+        s = *e ? e + 1 : e;
+    }
+    float w = 0;
+    for (size_t i = 0; i < k.size(); ++i) w += Cap(k[i], 0, 0, false) + (i ? 6 : 0);
+    float at = x - w;
+    for (size_t i = 0; i < k.size(); ++i) at += Cap(k[i], at, cy, true) + 6;
+    return w;
+}
+/* Its gamepad buttons, centred on cx; returns their width. A row's own pad picture (the stick, the whole
+   d-pad) stands for all its masks: four d-pad arms side by side would not fit the column. */
+float PadOf(const Ctl& c, float cx, float cy, bool draw = true) {
+    std::vector<int> b;
+    if (c.pad < 0)
+        for (const uint32_t m : c.masks)
+            if (const int p = xsginput::PadButtonFor(m); p >= 0) b.push_back(xsginput::PromptOfPadButton(p));
+    if (c.pad >= 0) b.push_back(c.pad);
+    if (b.empty()) {
+        if (draw) Text(kLabel, cx, cy, c::kText3, "\xe2\x80\x93", kC);
+        return 0;
+    }
+    const int was = xsgui::PromptFamily();     // the pad's pictures also while the keyboard is in use
+    if (was == 3) xsgui::PromptForce(xsginput::Layout());
+    float w = 0;
+    for (const int p : b) w += PadButton(p, 0, 0, 32, false) + 4;
+    float at = cx - (w - 4) * 0.5f;
+    if (draw)
+        for (const int p : b) at += PadButton(p, at, cy, 32) + 4;
+    if (was == 3) xsgui::PromptForce(-1);
+    return w - 4;
+}
+int PadFor(int sdl) { return sdl >= 0 ? xsginput::PromptOfPadButton(sdl) : -1; }
+
+void Block(const R& r, const char* title, const std::vector<Ctl>& rows, int index) {
+    const float in = In(Key("pause block", index), 0.2f, 0.05f * float(index)), keep = ui.a;
+    ui.a *= in;
+    const R p{r.x, r.y + (1 - in) * 14, r.w, r.h};
+    Panel(p);
+    const float kx = p.r() - 128, px = p.r() - 58;
+    Text(kHead, p.x + 26, p.y + 40, c::kText, title, kL, kx - p.x - 160);
+    Text(kMicro, kx, p.y + 42, c::kText3, "Keyboard", kRt);
+    Text(kMicro, px, p.y + 42, c::kText3, "Controller", kC);
+    float y = p.y + 82;
+    for (const Ctl& c : rows) {
+        Line(p.x + 22, y, p.r() - 22, y, Fade(c::kLine, 0.6f), 1);
+        const float cy = y + 27;
+        // Three pad pictures (Attack) are wider than their column: they keep to the panel, the keys move left
+        const float pw = PadOf(c, px, cy, false), pc = std::min(px, p.r() - 24 - pw * 0.5f);
+        const float kw = KeysOf(c, std::min(kx, pc - pw * 0.5f - 16), cy);
+        Text(kRow, p.x + 26, cy, c::kText, c.name, kL, std::min(kx, pc - pw * 0.5f - 16) - kw - p.x - 44);
+        PadOf(c, pc, cy);
+        y += 54;
+    }
+    ui.a = keep;
+}
+
+PauseGo Controls(const R& body) {
+    const uint32_t circle = xsginput::TargetMask("CIRCLE"), cross = xsginput::TargetMask("CROSS"), square = xsginput::TargetMask("SQUARE"),
+                   triangle = xsginput::TargetMask("TRIANGLE");
+    std::vector<Ctl> field = {
+        {"Move", {kSceUp, kSceLeft, kSceDown, kSceRight}, "", xsgui::kStickL},
+        {"Talk, look, confirm", {circle}},
+        {"Cancel", {cross}},
+        {"Menu", {triangle}},
+        {"Skip a cutscene (hold)", {triangle}},
+        {"Walk slowly (hold)", {xsginput::TargetMask("R2")}},
+        {"Shoot", {square}},
+        {"Large map", {}, "M", PadFor(xsginput::MapButton())},
+        {"Current goal", {}, "J", PadFor(xsginput::GoalButton())},
+    };
+    if (xsgcfg::Get("game.camera") == "free") field.push_back({"Turn the camera", {}, "\xe2\x86\x90\t\xe2\x86\x92", xsgui::kStickR});
+    std::vector<Ctl> fight = {
+        {"Attack", {circle, triangle, square}},
+        {"Choose a target", {kSceLeft, kSceRight}, "", xsgui::kPadAll},
+        {"Battle menu, end turn", {cross}},
+        {"Boost (hold)", {xsginput::TargetMask("R1")}},
+        {"Show attack names", {xsginput::TargetMask("L1")}},
+    };
+    if (xsgcfg::GetBool("game.auto_battle")) fight.push_back({"Auto battle", {xsginput::TargetMask("L3")}});
+    const std::vector<Ctl> any = {
+        {"Pause, settings", {}, "Esc", xsgui::kBack},
+        {"Fast-forward", {}, "Tab", PadFor(xsginput::TurboButton())},
+        {"Quick save", {}, "F5"},
+        {"Quick load", {}, "F9"},
+        {"Screenshot", {}, "F12"},
+        {"Fullscreen", {}, "F11"},
+    };
+    const float gap = 20, w = (body.w - 2 * gap) / 3, h = 82 + 54 * float(std::max({field.size(), fight.size(), any.size()})) + 18;
+    Block({body.x, body.y + 12, w, h}, "Exploring", field, 0);
+    Block({body.x + w + gap, body.y + 12, w, h}, "In battle", fight, 1);
+    Block({body.x + 2 * (w + gap), body.y + 12, w, h}, "Anywhere", any, 2);
+
+    const char* label = "Change keys and buttons";
+    const R b{body.x, std::min(body.b() - 66, body.y + 12 + h + 28), std::max(420.0f, TextW(kRow, label) + 120), 62};
+    g_go = PauseGo::kStay;
+    if (Button(b, label, true, true, ic::kKeyboard)) g_go = PauseGo::kBindings;
+    Hint(kOk, "Change bindings");
+    Hint(kBack, "Back");
+    if (Back()) g_view = kList, g_t = ui.t;
+    return g_go;
+}
+
+}  // namespace
+
+PauseGo PausePage(const R& body) {
+    if (Entered()) g_view = kList, g_t = ui.t;
+    const float come = Smooth(float(ui.t - g_t) / 0.16f), keep = ui.a;
+    ui.a *= come;
+    const R b{body.x + (1 - come) * (g_view == kList ? -18.0f : 18.0f), body.y, body.w, body.h};
+    const PauseGo go = g_view == kList ? Menu(b) : Controls(b);
+    ui.a = keep;
+    if (go != PauseGo::kStay) g_view = kList;
+    return go;
+}
+
+void PauseBack() {
+    g_view = kList, g_t = ui.t, g_at = 1;
+}
+
+/* The first controls, by the device in use: what a new game needs before its hints */
+float FirstControls(const R& r) {
+    const bool pad = ui.device == kPad;
+    struct One { const char* name; int glyph; const char* key; int button; };
+    const int turbo = xsginput::TurboButton();
+    std::vector<One> rows = {
+        {"Move", pad ? PM_GLYPH_LSTICK : PM_GLYPH_DPAD, nullptr, -1},
+        {"Talk, look, confirm", PM_GLYPH_CIRCLE, nullptr, -1},
+        {"Menu", PM_GLYPH_TRIANGLE, nullptr, -1},
+        {"Pause and settings", 0, "Esc", xsgui::kBack},
+    };
+    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, "Tab", turbo >= 0 ? xsginput::PromptOfPadButton(turbo) : -1});
+    // a pad picture can be missing (no pad's pictures yet): then the key, or the PS2 glyph's own key
+    auto glyph = [&](const One& o, float cy, bool draw) {
+        float w = 0;
+        if (o.glyph) w = PromptPs2(o.glyph, r.x, cy, 38, c::kText, draw);
+        else if (pad && o.button >= 0) w = PadButton(o.button, r.x, cy, 38, draw);
+        return w > 0 || !o.key ? w : KeyCap(o.key, r.x, cy, 38, c::kText, draw);
+    };
+    const bool force = pad && xsgui::PromptFamily() == 3;     // a pad in use whose kind is not known yet
+    if (force) xsgui::PromptForce(xsginput::Layout());
+    float col = 48;     // the names start in one column after the widest glyph (four keys for Move)
+    for (const One& o : rows) col = std::max(col, glyph(o, r.y, false));
+    float y = r.y;
+    for (const One& o : rows) {
+        const float cy = y + 26;
+        glyph(o, cy, true);
+        Text(kRow, r.x + col + 24, cy, c::kText, o.name, kL, r.w - col - 24);
+        y += 58;
+    }
+    if (force) xsgui::PromptForce(-1);
+    return y - r.y;
+}
+
+const char* PauseTitle() { return g_view == kControls ? "Controls" : "Paused"; }
+
+}  // namespace pcui

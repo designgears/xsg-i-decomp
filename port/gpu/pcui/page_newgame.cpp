@@ -2,6 +2,7 @@
  * clear data is there, and what the new game will be.  Start has the focus first: an ordinary new game is one press.
  * What can be kept, and how, is the game's (port/runtime/pcmenu/pm_newgame.c). */
 #include "app.h"
+#include "pause.h"
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +25,9 @@ constexpr Level kLevels[5] = {
     {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
     {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."},
 };
+/* What each level does, as port/runtime/difficulty.c has it, percent: damage dealt, damage taken, rewards, the Boost gauge's speed */
+constexpr int kFigures[5][4] = {{200, 40, 150, 200}, {140, 70, 125, 150}, {100, 100, 100, 100}, {80, 140, 100, 75}, {60, 180, 100, 50}};
+constexpr const char* kFigureNames[4] = {"Damage dealt", "Damage taken", "Rewards", "Boost gauge"};
 struct Part { unsigned bit; const char *name, *icon, *help; };
 constexpr Part kParts[7] = {
     {PM_NG_LEVELS, "Levels and stats", ic::kArrowUp, "Everyone's level, experience and stats, from the levels and from T.Pts."},
@@ -214,6 +218,22 @@ void OptionRow(int row, const R& r, const R& area) {
     }
 }
 
+/* The chosen level's four numbers, large: what it changes, readable from the couch */
+void Figures(const R& r) {
+    const float gap = 12, w = (r.w - 3 * gap) / 4;
+    for (int i = 0; i < 4; ++i) {
+        const int v = kFigures[g_diff][i];
+        const R q{r.x + float(i) * (w + gap), r.y, w, r.h};
+        Fill(q, c::kWell, 10);
+        const bool good = i == 1 ? v < 100 : v > 100;
+        const ImU32 col = v == 100 ? c::kText : good ? c::kUp : c::kDown;
+        char b[16];
+        std::snprintf(b, sizeof b, "%d%%", int(std::lround(Ease(Key("ng.figure", i), float(v), 16))));
+        Text(kTitle, q.cx(), q.cy() - 14, Mix(c::kText, col, Ease(Key("ng.figure col", i), v == 100 ? 0.0f : 1.0f, 16)), b, kC);
+        Text(kLabel, q.cx(), q.b() - 24, c::kText2, kFigureNames[i], kC, q.w - 16);
+    }
+}
+
 /* The picture of a save, filling r */
 void Shot(const PmSaveEntry& e, const R& r) {
     Fill(r, c::kWell);
@@ -265,8 +285,15 @@ void Summary(R r) {
         const float tw = Text(kHead, in.x, in.y + 18, c::kText, "Episode I");
         Chip(in.x + tw + 16, in.y + 6, kLevels[g_diff].label, c::kGold, c::kInk);
         in.top(52);
-        const float h = Para(kBody, in.x, in.y, in.w, c::kText2, "The story from the beginning, with the original start: levels, items and money as on the disc.");
-        if (const std::string rnd = RandomSays(); !rnd.empty()) Para(kBody, in.x, in.y + h + 16, in.w, c::kGold, rnd.c_str());
+        in.top(Para(kRow, in.x, in.y, in.w, c::kText2, "The story from the beginning, with the original start: levels, items and money as on the disc.") + 16);
+        if (const std::string rnd = RandomSays(); !rnd.empty()) in.top(Para(kRow, in.x, in.y, in.w, c::kGold, rnd.c_str()) + 16);
+        if (in.h > 5 * 58 + 120) {     // the controls a first game needs, until its hints take over
+            Heading(in.x, in.y + 34, "Controls", in.w);
+            in.top(58);
+            in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);
+            if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi())
+                Para(kBody, in.x, in.y, in.w, c::kText3, "The rest is shown the first time it is of use. All of it: Esc, Controls.", 2);
+        }
     }
     if (Button(foot.top(52, 12), "Start", g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }
     if (Button(foot.top(52), "Back", g_focus == kLeave, true, ic::kSignOut)) { Eat(); CloseMenu(); }
@@ -316,9 +343,9 @@ void PageNewGame(const R& body) {
     const R left = b.left(std::floor(std::clamp(b.w * 0.56f, 760.0f, 1040.0f)), 20);
     Panel(left);
     R area = left.in(16, 14);
-    const R help = area.bottom(LineH(kBody) * 2 + 20, 10);
+    const R help = area.bottom(LineH(kRow) * 2 + 20, 10);
     Line(help.x, help.y - 4, help.r(), help.y - 4, c::kLine);
-    Para(kBody, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button ? (Plus() ? kNever : kLevels[g_diff].help) : RowHelp(g_focus), 2);
+    Para(kRow, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button ? (Plus() ? kNever : kLevels[g_diff].help) : RowHelp(g_focus), 2);
 
     float content = 0;          // the rows' heights, headings included, to scroll by
     for (int row : rows)
@@ -349,6 +376,12 @@ void PageNewGame(const R& body) {
         y += kRowH;
     }
     PopClip();
+    constexpr float kFigH = 150;
+    if (area.h - content >= kFigH + 70) {      // room under the options: the difficulty's numbers fill it
+        const R f{area.x + 8, area.b() - kFigH - 8, area.w - 16, kFigH};
+        Heading(area.x + 16, f.y - 22, ("What " + std::string(kLevels[g_diff].label) + " changes").c_str(), area.w - 32);
+        Figures(f);
+    }
 
     // ---- what it will be
     Summary(b);

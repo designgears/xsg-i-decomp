@@ -3,6 +3,7 @@
 
 #include "ach.h"
 #include "app.h"
+#include "pause.h"
 
 #include "../menu/cfg.h"
 #include "../xsg_input.h"
@@ -208,7 +209,7 @@ void Header() {
 /* Over the game: what stands still, where, and since when it is played */
 void SysHeader() {
     const bool game = S().core.arg != 0;
-    Text(kHead, ui.page.x, 66, c::kText, game ? "Paused" : "Settings");
+    Text(kHead, ui.page.x, 66, c::kText, SysTitle());
     Line(ui.page.x, 98, ui.page.r(), 98, c::kLine, 1.5f);
     if (!game) return;
     const PmOptions& o = S().options;
