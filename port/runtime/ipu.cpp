@@ -17,6 +17,7 @@
 // dry mid-macroblock the decoder rewinds to the macroblock start and waits for more DMA.
 
 #include <cmath>
+#include <csetjmp>
 #include "xsg_settings.h"
 #include <cstdint>
 #include <cstdio>
@@ -136,7 +137,12 @@ void drain() {
 }
 
 // ---- input FIFO / bit reader ------------------------------------------------------------
-struct Starved {};
+// Running out of input, or a bitstream error, unwinds to the command that
+// started decoding.  setjmp rather than C++ exceptions, which the x32 build
+// (port/docs/X32.md) has none of; no frame in between owns anything.
+enum { Unwind_Starved = 100 };  // else 1..3: bitstream errors
+jmp_buf* unwind_to;
+[[noreturn]] void unwind(int code) { longjmp(*unwind_to, code); }
 
 std::vector<u8> fifo;  // bytes of whole qwords pulled from ch4, fifo[0] is the oldest
 u32 bitpos = 0;        // bit offset into fifo (the first qword holds BP)
@@ -147,7 +153,7 @@ void refill();
 void ensure(u32 nbits) {
     while (bitpos + nbits > fifo.size() * 8) {
         u8 q[16];
-        if (!ch4.pull(q)) throw Starved();
+        if (!ch4.pull(q)) unwind(Unwind_Starved);
         fifo.insert(fifo.end(), q, q + 16);
     }
 }
@@ -359,7 +365,7 @@ void intra_block(int comp, int qscale, int out[64]) {
     int i = 0;
     for (;;) {
         u32 e = t.lut[peek(16)];
-        if (!e) throw 1;   // bitstream error
+        if (!e) unwind(1);   // bitstream error
         u32 len = e >> 16, run = (e >> 8) & 0xff, lvl = e & 0xff;
         int level;
         if (lvl == 0) { skip(len); break; }   // EOB
@@ -381,7 +387,7 @@ void intra_block(int comp, int qscale, int out[64]) {
             level = get(1) ? -int(lvl) : int(lvl);
         }
         i += int(run) + 1;
-        if (i > 63) throw 2;
+        if (i > 63) unwind(2);
         int pos = scan[i];
         int f = (level * qscale * int(iq_intra[pos]) * 2) / 32;
         if (f > 2047) f = 2047;
@@ -433,7 +439,7 @@ bool idec_mb() {
     bool quant;
     if (peek(1)) { skip(1); quant = false; }
     else if (peek(2) == 1) { skip(2); quant = true; }
-    else throw 3;
+    else unwind(3);
     bool field = false;
     if (idec.dtd) field = get(1);
     if (quant) idec.qsc = int(get(5));
@@ -512,7 +518,11 @@ void idec_run() {
         int save_pred[3] = {idec.dc_pred[0], idec.dc_pred[1], idec.dc_pred[2]};
         int save_q = idec.qsc;
         size_t save_out = outq.size();
-        try {
+        jmp_buf jb;
+        jmp_buf* outer = unwind_to;
+        unwind_to = &jb;
+        int e = setjmp(jb);
+        if (e == 0) {
             idec_mb();
             if (!idec_next()) {
                 // The picture ends at a start code: the IPU stops byte aligned on it
@@ -522,16 +532,18 @@ void idec_run() {
                 idec.running = false;
                 if (log_on()) xsg_logf("[ipu] frame %u: IDEC done, %u MBs\n", xsg_frame, idec.mbs);
             }
-        } catch (Starved&) {
+        } else if (e == Unwind_Starved) {
+            unwind_to = outer;
             bitpos = save_bits;
             idec.dc_pred[0] = save_pred[0]; idec.dc_pred[1] = save_pred[1]; idec.dc_pred[2] = save_pred[2];
             idec.qsc = save_q;
             outq.resize(save_out);
             break;
-        } catch (int e) {
+        } else {
             xsg_logf("[ipu] frame %u: IDEC bitstream error %d after %u MBs\n", xsg_frame, e, idec.mbs);
             idec.running = false;
         }
+        unwind_to = outer;
         compact();
     }
     update_bp();
@@ -544,7 +556,10 @@ struct PendingCmd { int kind = Pending_None; u32 cmd = 0; } pending;
 // Commands other than IDEC can also wait for input (FDEC/SETIQ). Retry them on more DMA.
 bool run_simple(u32 cmd) {
     u32 op = cmd >> 28;
-    try {
+    jmp_buf jb;
+    jmp_buf* outer = unwind_to;
+    unwind_to = &jb;
+    if (setjmp(jb) == 0) {
         switch (op) {
         case 0x4: {  // FDEC
             skip(cmd & 0x3f);
@@ -563,9 +578,11 @@ bool run_simple(u32 cmd) {
             break;
         }
         }
-    } catch (Starved&) {
+    } else {
+        unwind_to = outer;  // starved (bitstream errors do not happen here)
         return false;
     }
+    unwind_to = outer;
     update_bp();
     return true;
 }
@@ -580,7 +597,13 @@ void cmd_write(u32 cmd) {
         update_bp();
         break;
     case 0x1:  // IDEC
-        try { skip(cmd & 0x3f); } catch (Starved&) {}
+        {
+            jmp_buf jb;
+            jmp_buf* outer = unwind_to;
+            unwind_to = &jb;
+            if (setjmp(jb) == 0) skip(cmd & 0x3f);
+            unwind_to = outer;
+        }
         idec.running = true;
         idec.dtd = (cmd >> 24) & 1;
         idec.sgn = (cmd >> 25) & 1;
