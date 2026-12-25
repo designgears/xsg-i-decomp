@@ -356,6 +356,13 @@ int x32h_bind(int fd, x32p addr, uint32_t len)
     struct sockaddr_storage s;
     socklen_t l;
     if (sa_native(addr, len, &s, &l)) { host_set_errno(22); return -1; }
+    /* the guest's C library has no setsockopt; a game started again by exec (Restart) binds the
+       agent's port while the old connection still waits in TIME_WAIT, which only this allows.  On
+       POSIX it never lets two sockets listen on one port. */
+    if (s.ss_family == AF_INET || s.ss_family == AF_INET6) {
+        int one = 1;
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    }
     return host_ret(bind(fd, (struct sockaddr *)&s, l));
 }
 
