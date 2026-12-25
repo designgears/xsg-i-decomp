@@ -126,39 +126,61 @@ void Caption(const HudWin& w) {
     for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, y0 + pitch * (float(i) + 0.5f), c::kText, lines[i].c_str(), kC, k);
 }
 
-/* talk: the box somebody is speaking in, if there is one: the choice belongs to it. */
+/* talk: the box somebody is speaking in, if there is one: the choice belongs to it.  At [display] text_size: a line too long
+   for the screen wraps, and as many rows show as fit beside the talk (the rest scroll, after the cursor). */
 void Choice(const HudChoice& m, const R* talk) {
     const Enter in(Key("choice", m.id), 12);
-    constexpr float row_h = 56;
-    const int seen = std::min(m.n, 9), first = std::clamp(m.sel - seen / 2, 0, m.n - seen);
+    const TextScale big(TextK());
+    const float pad = 56 - LineH(kRow) / TextK(), pitch = LineH(kRow), ask = 40 * TextK();
     float w = 380;
     for (int i = 0; i < m.n; ++i) w = std::max(w, TextW(kRow, m.item[i]) + 76);
     for (int i = 0; i < m.nquery; ++i) w = std::max(w, TextW(kRow, m.query[i]) + 72);
     w = std::min(w, ui.W - 120);
-    const float head = m.nquery ? float(m.nquery) * 40 + 22 : 0, h = head + float(seen) * row_h + 24;
+    std::vector<std::string> query;
+    for (int i = 0; i < m.nquery; ++i)
+        for (std::string& l : Wrap(kRow, m.query[i], w - 72)) query.push_back(std::move(l));
+    std::vector<std::vector<std::string>> item(size_t(std::max(m.n, 0)));
+    std::vector<float> row(item.size());
+    for (size_t i = 0; i < item.size(); ++i) item[i] = Wrap(kRow, m.item[i], w - 72), row[i] = pitch * float(item[i].size()) + pad;
+    const float head = query.empty() ? 0 : float(query.size()) * ask + 22;
+    const float room = (!talk ? 1080 - 96 : talk->y > 540 ? talk->y - 18 : 1080 - talk->b() - 18) - 60 - head - 24;
+    // the rows round the cursor, as many as fit: nine at most, as before
+    int first = std::clamp(m.sel, 0, std::max(0, m.n - 1)), end = std::min(first + 1, m.n);
+    float used = m.n ? row[size_t(first)] : 0;
+    for (bool down = true; end - first < std::min(m.n, 9); down = !down) {
+        const bool can_down = end < m.n && used + row[size_t(end)] <= room, can_up = first > 0 && used + row[size_t(first - 1)] <= room;
+        if (!can_down && !can_up) break;
+        if ((down && can_down) || !can_up) used += row[size_t(end++)];
+        else used += row[size_t(--first)];
+    }
+    const float h = head + used + 24;
     R r{(ui.W - w) * 0.5f, 1080 - 96 - h, w, h};     // at the foot: who is asked, and what about, stands in the middle
     if (talk) {
-        r.x = talk->r() - w;
+        r.x = std::clamp(talk->r() - w, 60.0f, ui.W - 60 - w);
         r.y = talk->y > 540 ? talk->y - h - 18 : talk->b() + 18;
     }
     r.y += in.d;
     Said(r);
     Panel(r);
     Solid(r);
-    for (int i = 0; i < m.nquery; ++i) Text(kRow, r.x + 36, r.y + 32 + float(i) * 40, c::kText2, m.query[i], kL, w - 72);
-    for (int i = 0; i < seen; ++i) {
-        const int item = first + i;
+    for (size_t i = 0; i < query.size(); ++i) Text(kRow, r.x + 36, r.y + 32 + float(i) * ask, c::kText2, query[i].c_str(), kL, w - 72);
+    float y = r.y + 12 + head;
+    for (int item_i = first; item_i < end; ++item_i) {
+        const int i = item_i - first;
         const float come = In(Key("choice row", m.id, i), 0.15f, 0.03f * float(i)), keep = ui.a;
         ui.a *= come;
-        const R q{r.x + 12 + (1 - come) * 24, r.y + 12 + head + float(i) * row_h, w - 24, row_h - 4};
-        const Look l = item == m.sel ? kFocus : Hovered(GPU_MOUSE_UI_CHOICE, item) ? kHover : kPlain;
+        const R q{r.x + 12 + (1 - come) * 24, y, w - 24, row[size_t(item_i)] - 4};
+        const Look l = item_i == m.sel ? kFocus : Hovered(GPU_MOUSE_UI_CHOICE, item_i) ? kHover : kPlain;
         Slab(q, l);
-        Text(kRow, q.x + 24, q.cy(), InkOf(l), m.item[item], kL, q.w - 48);
-        Hot(q, GPU_MOUSE_UI_CHOICE, item);
+        const std::vector<std::string>& lines = item[size_t(item_i)];
+        for (size_t k = 0; k < lines.size(); ++k)
+            Text(kRow, q.x + 24, q.cy() + (float(k) - float(lines.size() - 1) * 0.5f) * pitch, InkOf(l), lines[k].c_str(), kL, q.w - 48);
+        Hot(q, GPU_MOUSE_UI_CHOICE, item_i);
         ui.a = keep;
+        y += row[size_t(item_i)];
     }
     if (first > 0) Icon(kIcoS, ic::kCaretUp, r.r() - 24, r.y + 14, c::kText2);
-    if (first + seen < m.n) Icon(kIcoS, ic::kCaretDown, r.r() - 24, r.b() - 14, c::kText2);
+    if (end < m.n) Icon(kIcoS, ic::kCaretDown, r.r() - 24, r.b() - 14, c::kText2);
 }
 
 constexpr float kNoticeY = 184, kPagesY = 280;     // under the party, and under the target's plate too (battle.cpp)

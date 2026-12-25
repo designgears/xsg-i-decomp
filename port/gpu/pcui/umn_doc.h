@@ -22,6 +22,7 @@ struct Sheet {
     std::vector<float> mark;   // PmUmnDoc.mark[] as places down the text
     Type type = kRow;
     float w = 0, h = 0, line = 0;
+    float k = 1;               // drawn at k times the size it was set at (SheetScale)
 };
 
 /* A mail, line by line as the PS2 broke it, in columns of kUmnCell units per 10 PS2 pixels.  Words are set as type and only
@@ -31,6 +32,8 @@ Sheet SetColumns(const PmUmnDoc& d);
 /* Prose to fill a width: a keyword, a line of a talk.  rejoin: every line break is only the PS2 window's edge.
    span / spans / base: the colours, by offsets into the pool `s` is `base` bytes into. */
 Sheet SetProse(const char* s, const PmUmnSpan* span, int spans, int base, float w, Type t, bool rejoin);
+/* The whole of it k times as large, type and all: [display] text_size.  Prose is set for the width divided by k first. */
+void SheetScale(Sheet& s, float k);
 /* Draws what shows of it in the clip rectangle; dim: 0 as it is .. 1 nothing. */
 void SheetDraw(const Sheet& s, float x, float y, const R& clip, float dim = 0);
 

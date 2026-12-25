@@ -241,7 +241,10 @@ void Eat() {
 void Sfx(int id) { Send(PM_CORE_SFX, id); }
 
 /* ------------------------------------------------------------- type */
-float LineH(Type t) { return kFaces[t].units * 1.16f; }
+float LineH(Type t) { return kFaces[t].units * 1.16f * g_k; }
+float ReadK() { return float(std::clamp(xsgcfg::GetInt("display.text_size"), 80, 150)) / 100.0f; }
+TextScale::TextScale(float k) : keep(g_k) { g_k = k; }
+TextScale::~TextScale() { g_k = keep; }
 
 float TextW(Type t, const char* s) { return HasGlyph(s) ? Run(t, 0, 0, 0, s, nullptr, false) : RawW(t, s); }
 
@@ -339,21 +342,24 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
     if (tag.size() > 1 && tag[1] == "ally") tag[0] += " or ally", tag.erase(tag.begin() + 1);
     constexpr float h = 32;
     float at = x, top = y;
-    for (std::string& one : tag) {
-        if (!one.compare(0, 9, "W (Press ")) {      // two of them on everybody, for a turn's six points
-            const size_t g = one.find("\xee\x80");
-            one = "W-Item: " + (g == std::string::npos ? std::string() : one.substr(g, 3) + " ") + "at 6 AP";
-        } else if (one == "S") one = "Status";
-        ImU32 ink = c::kText2;
-        for (auto& e : kElement) if (!one.compare(0, std::strlen(e.is), e.is)) ink = e.col;
-        const float tw = TextW(kLabel, one.c_str()) + 24;
-        if (at > x && at + tw > x + w) at = x, top += h + 7;
-        if (draw) {
-            const R r{at, top, tw, h};
-            Round(r, Fade(ink, ink == c::kText2 ? 0.13f : 0.17f), 7);
-            Text(kLabel, r.cx(), r.cy(), ink, one.c_str(), kC);
+    {   // the tags are labels: [display] text_size is for the sentences under them
+        const TextScale label(1);
+        for (std::string& one : tag) {
+            if (!one.compare(0, 9, "W (Press ")) {      // two of them on everybody, for a turn's six points
+                const size_t g = one.find("\xee\x80");
+                one = "W-Item: " + (g == std::string::npos ? std::string() : one.substr(g, 3) + " ") + "at 6 AP";
+            } else if (one == "S") one = "Status";
+            ImU32 ink = c::kText2;
+            for (auto& e : kElement) if (!one.compare(0, std::strlen(e.is), e.is)) ink = e.col;
+            const float tw = TextW(kLabel, one.c_str()) + 24;
+            if (at > x && at + tw > x + w) at = x, top += h + 7;
+            if (draw) {
+                const R r{at, top, tw, h};
+                Round(r, Fade(ink, ink == c::kText2 ? 0.13f : 0.17f), 7);
+                Text(kLabel, r.cx(), r.cy(), ink, one.c_str(), kC);
+            }
+            at += tw + 7;
         }
-        at += tw + 7;
     }
     top += h + 12;
     return top - y + (end ? Para(t, x, top, w, col, end + 1, max_lines, draw) : -12);

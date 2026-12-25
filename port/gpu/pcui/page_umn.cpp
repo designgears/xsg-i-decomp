@@ -33,16 +33,24 @@ const PmUmn& U() { return S().umn; }
 struct {
     Sheet sheet;
     int serial = -1, device = -1;
-    float w = 0, scale = 0;
+    float w = 0, scale = 0, k = 0;
 } g_set;
 
-/* The open text, set for this width: again only when something about it has changed. */
+/* The open text, set for this width at [display] text_size: again only when something about it has changed.  A mail laid out
+   in the PS2's columns grows only as far as the width lets it: its frames and tables do not wrap. */
 const Sheet& Page(float w) {
     const PmUmnDoc& d = U().doc;
-    if (d.serial != g_set.serial || g_set.device != int(ui.device == kPad) || g_set.w != w || g_set.scale != ui.s) {
+    const float k = ReadK();
+    if (d.serial != g_set.serial || g_set.device != int(ui.device == kPad) || g_set.w != w || g_set.scale != ui.s || g_set.k != k) {
         if (d.serial != g_set.serial) g_page = List();
-        g_set.serial = d.serial, g_set.device = ui.device == kPad, g_set.w = w, g_set.scale = ui.s;
-        g_set.sheet = d.fixed ? SetColumns(d) : SetProse(d.text, d.span, d.spans, 0, w, kRow, false);
+        g_set.serial = d.serial, g_set.device = ui.device == kPad, g_set.w = w, g_set.scale = ui.s, g_set.k = k;
+        if (d.fixed) {
+            g_set.sheet = SetColumns(d);
+            SheetScale(g_set.sheet, k > 1 ? std::min(k, std::max(1.0f, w / g_set.sheet.w)) : k);
+        } else {
+            g_set.sheet = SetProse(d.text, d.span, d.spans, 0, w / k, kRow, false);
+            SheetScale(g_set.sheet, k);
+        }
     }
     return g_set.sheet;
 }
@@ -301,7 +309,7 @@ bool Letter(const R& area, bool focus) {
     PushClip(area);
     const float y = area.y - g_page.scroll, x = area.x;
     // the pictures keep the lines the PS2 left free for them, and their own shape
-    const float sx = kUmnCell / 10, sy = kUmnLine / 24, k = std::min(sx, sy);
+    const float sx = kUmnCell / 10 * s.k, sy = kUmnLine / 24 * s.k, k = std::min(sx, sy);
     for (int i = 0; i < d.images && i < PM_UMN_IMAGES - 1; ++i) {
         const PmUmnImage& im = d.image[i];
         const uint64_t tex = UmnPicture(d.serial, i + 1);
@@ -319,20 +327,21 @@ bool Letter(const R& area, bool focus) {
 
 /* The conversation so far, down the page; once that is full the newest line stays at the foot. */
 void Talk(const R& r) {
-    static struct { std::vector<Sheet> line; std::vector<float> top; int event; float w, scale; } set;     // each line in type, once
+    static struct { std::vector<Sheet> line; std::vector<float> top; int event; float w, scale, k; } set;     // each line in type, once
     const PmUmnTalk& t = U().talk;
     const int n = std::clamp(int(g_line), 1, t.lines);
-    const float w = std::min(r.w - 110, 900.0f), x = r.x + 92;
+    const float w = std::min(r.w - 110, 900.0f), x = r.x + 92, k = ReadK();
     auto head = [&](int i) { return i == 0 || t.line[i - 1].speaker != t.line[i].speaker; };
-    if (set.event != t.event || set.w != w || set.scale != ui.s || int(set.line.size()) != t.lines) {
-        set.event = t.event, set.w = w, set.scale = ui.s;
+    if (set.event != t.event || set.w != w || set.scale != ui.s || set.k != k || int(set.line.size()) != t.lines) {
+        set.event = t.event, set.w = w, set.scale = ui.s, set.k = k;
         set.line.clear();
         set.top.clear();
         float y = 0;
         for (int i = 0; i < t.lines; ++i) {
             y += head(i) ? (i ? 56.0f : 34.0f) : 10.0f;
             set.top.push_back(y);
-            set.line.push_back(SetProse(t.pool + t.line[i].text, t.span, t.spans, t.line[i].text, w, kRow, true));
+            set.line.push_back(SetProse(t.pool + t.line[i].text, t.span, t.spans, t.line[i].text, w / k, kRow, true));
+            SheetScale(set.line.back(), k);
             y += std::max(set.line.back().h, head(i) ? 36.0f : 0.0f);
         }
     }

@@ -127,6 +127,16 @@ float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al = kL, 
 float TextW(Type t, const char* s);
 /* The same at k times its size, for text on the scene. */
 float TextAt(Type t, float k, float x, float mid, ImU32 col, const char* s, Align al = kL);
+/* [display] text_size, 0.8 .. 1.5: what is there to be read (what people say, subtitles, a shop's wares, mail, choices). */
+float ReadK();
+/* While one lives, all text (Text, TextW, Para, LineH) is k times its size. */
+struct TextScale {
+    explicit TextScale(float k);
+    ~TextScale();
+    TextScale(const TextScale&) = delete;
+    TextScale& operator=(const TextScale&) = delete;
+    float keep;
+};
 /* Wrapped text from the top `y`; returns its height.  draw = false only measures. */
 float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines = 99, bool draw = true);
 float LineH(Type t);

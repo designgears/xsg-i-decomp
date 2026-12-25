@@ -209,7 +209,7 @@ void Hot(const R& r, int kind, int index) {
 bool Hovered(int kind, int index, bool* pressed) { return PointerHovered(kind, index, pressed); }
 void Solid(const R& r) { PointerBlock({r.x * ui.s, r.y * ui.s}, {r.r() * ui.s, r.b() * ui.s}); }
 
-float TextK() { return float(std::clamp(xsgcfg::GetInt("display.text_size"), 80, 150)) / 100.0f; }
+float TextK() { return ReadK(); }
 
 std::vector<std::string> Wrap(Type t, const char* s, float w) {
     std::vector<std::string> out;

@@ -106,8 +106,8 @@ void Pointed(float cx, float cy, float r, int n, ImU32 col) {
 }
 
 /* One bullet, or n cells of a frame, in a box two columns wide */
-void Sign(unsigned u, int n, float x, float top, float line, ImU32 col) {
-    const float w = kUmnCell * 2, cx = x + w * 0.5f, cy = top + line * 0.5f, s = 7;
+void Sign(unsigned u, int n, float x, float top, float line, ImU32 col, float k) {
+    const float w = kUmnCell * 2 * k, cx = x + w * 0.5f, cy = top + line * 0.5f, s = 7 * k;
     if (const char* arm = Arms(u)) {
         const ImU32 ink = Mix(IM_COL32(12, 18, 31, 255), col | 0xff000000u, 0.62f);
         auto th = [](char a) { return a == '2' ? 2.6f : 1.4f; };
@@ -398,20 +398,26 @@ Sheet SetProse(const char* text, const PmUmnSpan* span, int spans, int base, flo
     return s;
 }
 
+void SheetScale(Sheet& s, float k) {
+    for (Sheet::Piece& p : s.piece) p.x *= k, p.top *= k;
+    for (float& m : s.mark) m *= k;
+    s.w *= k, s.h *= k, s.line *= k, s.k *= k;
+}
+
 void SheetDraw(const Sheet& s, float x, float y, const R& clip, float dim) {
     for (size_t k = 0; k < s.piece.size(); ++k) {
         const Sheet::Piece& p = s.piece[k];
         const float top = y + p.top, mid = top + s.line * 0.5f;
         if (top + s.line < clip.y || top > clip.b()) continue;
         const ImU32 col = dim > 0 ? Fade(p.col, 1 - dim) : p.col;
-        if (!p.sym) { Text(s.type, x + p.x, mid, col, p.s.c_str()); continue; }
-        if (p.sym != PM_UMN_CIPHER) { Sign(p.sym, p.n, x + p.x, top, s.line, col); continue; }
+        if (!p.sym) { TextAt(s.type, s.k, x + p.x, mid, col, p.s.c_str()); continue; }
+        if (p.sym != PM_UMN_CIPHER) { Sign(p.sym, p.n, x + p.x, top, s.line, col, s.k); continue; }
         for (int i = 0; i < p.n; ++i) {            // each at its own moment, about once a second
             static const char kSet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
             const uint64_t own = Key("cipher", int(k), i);
             const uint64_t now = Key("cipher", int(own & 0xffff), int(ui.t * 0.9 + double(own >> 16 & 1023) / 1024));
             const char one[2] = {kSet[now % (sizeof kSet - 1)], 0};
-            Text(kLabel, x + p.x + (float(i) + 0.5f) * kUmnCell, mid, Fade(col, 0.7f), one, kC);
+            TextAt(kLabel, s.k, x + p.x + (float(i) + 0.5f) * kUmnCell * s.k, mid, Fade(col, 0.7f), one, kC);
         }
     }
 }

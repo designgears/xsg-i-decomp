@@ -117,12 +117,21 @@ void Kinds(const R& r, const char* const* names, int all, uint32_t have, int* cu
     *cur = of[at];
 }
 
-constexpr float kRowH = 52;
+/* A ware's row: as tall as its name at [display] text_size needs (Name) */
+float RowH() {
+    constexpr float kRowH = 52;
+    return std::max(kRowH, std::round(kRowH + LineH(kRow) * (ReadK() - 1)));
+}
 /* What the scrollbar leaves of a list's width */
-R Beside(R r, const R& area, int n) { if (float(n) * kRowH > area.h + 1) r.w -= 16; return r; }
+R Beside(R r, const R& area, int n) { if (float(n) * RowH() > area.h + 1) r.w -= 16; return r; }
 template <class F>
 int Rows(List& l, const R& area, int n, bool focus, F draw) {
-    return ListRun(l, area, kRowH, n, focus, [&](int i, const R& r, Look look) { draw(i, r.in(0, 2), look); });
+    return ListRun(l, area, RowH(), n, focus, [&](int i, const R& r, Look look) { draw(i, r.in(0, 2), look); });
+}
+/* A ware's name in its row, at [display] text_size: what is read in a shop follows it, the figures beside it keep their columns */
+void Name(float x, float mid, ImU32 col, const char* s, float maxw) {
+    const TextScale big(ReadK());
+    Text(kRow, x, mid, col, s, kL, maxw);
 }
 
 /* A list's columns, from the right: price, (wide) the price without the discount, how many are in the bag. */
@@ -159,7 +168,10 @@ void Title(R& in, const char* icon, const char* name, const std::string& sub, in
     Text(kHead, in.x + 80, in.y + 17, c::kText, name, kL, in.w - 80 - right);
     Text(kLabel, in.x + 80, in.y + 51, c::kText2, sub.c_str(), kL, in.w - 80 - right);
     in.top(78);
-    if (*desc) in.top(Describe(kBody, in.x, in.y, in.w, c::kText, desc, 3) + 16);
+    if (*desc) {               // at [display] text_size, in as many more lines as that needs
+        const TextScale big(ReadK());
+        in.top(Describe(kBody, in.x, in.y, in.w, c::kText, desc, int(std::ceil(3 * ReadK()))) + 16);
+    }
 }
 
 std::string InBag(int owned, int worn) {
@@ -546,7 +558,7 @@ void Buy(R b) {
         const bool can = s.state == PM_SHOP_OK;
         Slab(q, look);
         Icon(kIcoS, WareIcon(s.look, s.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
-        Text(kRow, q.x + 60, q.cy(), InkOf(look, can), s.name, kL, c.name);
+        Name(q.x + 60, q.cy(), InkOf(look, can), s.name, c.name);
         if (s.better) Icon(kIcoS, ic::kArrowUp, c.count - 60, q.cy(), look == kFocus ? c::kInk : c::kUp);
         if (kind != PM_SHOP_AGWS_UNITS && s.owned) Num(kLabel, c.count, q.cy(), Ink2Of(look), s.owned);
         if (c.base > 0 && s.base_price > s.price) Struck(c.base, q.cy(), Ink2Of(look, false), s.base_price);
@@ -624,7 +636,7 @@ void Sell(R b) {
         const bool can = s.state == PM_SHOP_OK;
         Slab(q, look);
         Icon(kIcoS, WareIcon(s.look, s.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
-        Text(kRow, q.x + 60, q.cy(), InkOf(look, can), s.name, kL, c.name);
+        Name(q.x + 60, q.cy(), InkOf(look, can), s.name, c.name);
         Num(kLabel, c.count, q.cy(), Ink2Of(look, can), s.owned);
         if (can) Num(kNum, c.price, q.cy(), InkOf(look), s.price);
         else Text(kLabel, c.price, q.cy(), Ink2Of(look, false), "Can't be sold", kRt);
@@ -685,7 +697,8 @@ void MachineHead(R& in, int id, const char* name, const char* sub) {
     Shot(id, pic);
     const float x = pic.r() + 26, w = r.r() - x;
     Text(kHead, x, r.y + 22, c::kText, name, kL, w);
-    Para(kBody, x, r.y + 48, w, c::kText2, sub, 5);
+    const TextScale big(ReadK());      // what fits beside the picture
+    Para(kBody, x, r.y + 48, w, c::kText2, sub, std::max(1, std::min(int(std::ceil(5 * ReadK())), int((h - 48) / LineH(kBody)))));
 }
 
 void Parts(const R& left, const R& b, int kind) {
@@ -709,7 +722,7 @@ void Parts(const R& left, const R& b, int kind) {
         const bool can = p.state == PM_SHOP_OK && p.unit_owned && !p.installed;
         Slab(q, look);
         Icon(kIcoS, CatIcon(p.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
-        Text(kRow, q.x + 60, q.cy(), InkOf(look, can), p.name, kL, at - q.x - 72);
+        Name(q.x + 60, q.cy(), InkOf(look, can), p.name, at - q.x - 72);
         Text(kLabel, at, q.cy(), Ink2Of(look, p.unit_owned != 0), p.unit_name, kL, q.r() - 24 - 110 - at);
         if (p.installed) Text(kLabel, q.r() - 24, q.cy(), look == kFocus ? c::kInk : c::kGold, "Installed", kRt);
         else Num(kNum, q.r() - 24, q.cy(), InkOf(look, can), p.price);
