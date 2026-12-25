@@ -2586,6 +2586,24 @@ talk:
     }
 }
 
+/* What CIRCLE in the field would use now, as checkTalkPoint decides: -1 a symbol she stands on
+   (save point, shop, exit), 1 + i actor i (a talk), 65 + i map unit i (a box, a switch), 0 nothing.
+   The mouse (port/runtime/field_use.cpp) presses CIRCLE only when this names what was clicked. */
+int GameFieldUseNow(void)
+{
+    ActorHead *me = ((TalkGLView *)&GameLoopState)->actor, *who;
+    ItemBoxView *box;
+
+    if (GameLoopState.status == 0 && xglCdSync() == 0 &&
+        ((((TalkGLView *)&GameLoopState)->flags64 & 0x20400000) || (GameLoopState.flags & 0x40800000)))
+        return -1;
+    who = checkTalk(me);
+    if (who != 0)
+        return 1 + (int)(who - actor);
+    box = checkItemBox((u8 *)me);
+    return box != 0 ? 65 + (int)(((u8 *)box - MapUnit) / 0x300) : 0;
+}
+
 
 void actSequenceClear(u8 *actor) {
     u32 *seq;

@@ -112,6 +112,10 @@ int xsg_mouse_model_tag(int slot);
 enum { XSG_OBJ_FIRST = 65, XSG_OBJ_LAST = 255 };
 void xsg_mouse_object_begin(int id);
 void xsg_mouse_object_end(void);
+/* The field's map units (save points, shops, boxes; map_2.c MAP_drawUnitAt) take the top 64 ids: unit i is
+   XSG_OBJ_UNIT + i.  They share them with the Xenocard table's cards, which never draw in the field. */
+enum { XSG_OBJ_UNIT = XSG_OBJ_LAST - 63 };
+void xsg_mouse_unit_begin(int index);
 /* Choices drawn as tagged objects (ids[i], 0: not shown): as battle units.  The object under the
    pointer is outlined (cyan), the current one gold; pointing selects (hover, once the pointer
    moves), a click selects, a click on the current one confirms (taps CIRCLE).  Returns the new

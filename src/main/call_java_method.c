@@ -397,3 +397,47 @@ const char D_004CBB18[16] = "\013\xCB\xA7\xC0\xEE\xA5\xC6\xA5\xB9\xA5\xC8";
 const char D_004CBB28[16] = "\013HairTest";
 const char D_004CBB38[16] = "\013WindTest";
 const char D_004CBB48[16] = "\013ColliTest";
+
+/* The mouse (port/runtime/field_use.cpp) uses the button locators (a terminal, a desk, a switch: the floor's
+   regions that answer CIRCLE) as Check_Locater does.  GameLocator: locator k's two points and its type (1 line,
+   3 circle, 4 and 5 square: the button ones), 0 past the room's last.  GameLocatorUseNow: 1 + the locator
+   CIRCLE would fire now, if a button one, else 0. */
+int GameLocator(int k, float *a, float *b)
+{
+    LayoutHeader *first, *second;
+
+    if (k < 0 || k >= 50)
+        return 0;
+    first = UnduDataGetHeader(519, k * 2);
+    second = UnduDataGetHeader(519, k * 2 + 1);
+    if (first == 0 || second == 0)
+        return 0;
+    __builtin_memcpy(a, first->components, 3 * sizeof(float));
+    __builtin_memcpy(b, second->components, 3 * sizeof(float));
+    return Get_LocaterType_Angle(first->components[3]);
+}
+
+int GameLocatorUseNow(void)
+{
+    CallJavaGameLoopStatePrefix *state = (CallJavaGameLoopStatePrefix *)GameLoopState;
+    EventLocatorFunctionActor *me = (EventLocatorFunctionActor *)state->active_actor;
+    LayoutHeader *first, *second;
+    int k, type;
+
+    if (me == 0 || (state->flags & 0x400) || !(me->event_data.locator_flags & 0x40000))
+        return 0;
+    for (k = 0; k < 100; k += 2) {
+        first = UnduDataGetHeader(519, k);
+        second = UnduDataGetHeader(519, k + 1);
+        if (first == 0 || second == 0)
+            return 0;
+        if (Check_InsideID(me, first, second) != 1)
+            continue;
+        type = Get_LocaterType((short)(k / 2));
+        if (type == 4)
+            return Check_InsideFan(&me->position, first, -1, me->rotation.y, 50.0f, 60.0f, me->interaction_radius)
+                       ? k / 2 + 1 : 0;
+        return type == 1 || type == 3 || type == 5 ? k / 2 + 1 : 0;
+    }
+    return 0;
+}

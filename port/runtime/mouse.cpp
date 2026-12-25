@@ -1,5 +1,6 @@
 /* Native mouse, the game's side: xsg_mouse.h, port/docs/MOUSE.md. */
 #include "xsg_mouse.h"
+#include "field_use.h"
 #include "gpu_ipc.h"
 
 #include <cmath>
@@ -27,9 +28,6 @@ namespace {
 // ActRecord (src/main/act_1.h)
 constexpr int kActors = 64;
 constexpr size_t kActStride = 0xa70;
-constexpr size_t kActLive = 0x86;     // int16, nonzero: in use
-constexpr size_t kActPos = 0x10;      // float x, y, z
-constexpr size_t kActTalk = 0x9f4;    // its talk hook (game.c checkTalk)
 
 constexpr uint32_t kHoverFrames = 20;   // "moved" lasts a third of a second
 constexpr int kCarryFrames = 2;         // an unclaimed press stays offered this many more frames
@@ -78,14 +76,6 @@ void Tap(unsigned m) {
     if (Log()) std::fprintf(stderr, "[mouse] tap %04x (frame %u)\n", m, unsigned(xsg_frame));
 }
 
-const uint8_t* Actor(int i) { return reinterpret_cast<const uint8_t*>(actor) + size_t(i) * kActStride; }
-const float* ActorPos(int i) { return reinterpret_cast<const float*>(Actor(i) + kActPos); }
-// a person the player can talk to, on the player's floor
-bool Talkable(int i, const float* player) {
-    const uint8_t* a = Actor(i);
-    return *reinterpret_cast<const int16_t*>(a + kActLive) && *reinterpret_cast<const int32_t*>(a + kActTalk) &&
-           std::fabs(ActorPos(i)[1] - player[1]) <= 2.0f;
-}
 
 // The frame that just ended: a rebuilt prompt under a new left press presses its button (even
 // over a list); presses nobody claimed are offered again for kCarryFrames frames (the game's
@@ -240,56 +230,35 @@ V2 Project(const uint8_t* cam, float x, float y, float z) {
     return {gx, gy, std::isfinite(gx) && std::isfinite(gy)};
 }
 
-// click-to-walk / walk-and-talk state
+// click-to-walk / walk-and-use state
 struct Walk {
     bool on = false;
     float tx = 0, tz = 0;    // world target
-    bool talk = false;       // tap CIRCLE on arrival
-    uint32_t start = 0, best_t = 0;
+    FieldUse use;            // what to use there (field_use.h; kind 0: a spot)
+    uint32_t start = 0, best_t = 0, face = 0;   // face: when she arrived and turned to it (0: still walking)
     float best = 1e9f;
 } g_walk;
 uint32_t g_press_frame;
 bool g_pressing;
 bool g_dragged;
 
-// the talkable actor under the pointer (game.c checkTalk's tests, loosely): each one's
-// feet-to-head column on screen, 14 px either side; the nearest to the camera wins.  -1: none.
-int TalkableAt(const uint8_t* cam, const float* player, float px, float py, float* out) {
-    int best = -1;
-    float best_d = 1e9f;
-    for (int i = 0; i < kActors; ++i) {
-        if (!Talkable(i, player)) continue;
-        const float* q = ActorPos(i);
-        const V2 f = Project(cam, q[0], q[1], q[2]), h = Project(cam, q[0], q[1] + 1.7f, q[2]);
-        if (!f.ok || !h.ok) continue;
-        const float top = std::fmin(f.y, h.y) - 4, bot = std::fmax(f.y, h.y) + 6;
-        if (py < top || py > bot) continue;
-        const float t = (bot - top) > 1 ? (py - top) / (bot - top) : 0;
-        const float cx = h.x + (f.x - h.x) * t;
-        if (std::fabs(px - cx) > 14) continue;
-        const float dx = q[0] - player[0], dz = q[2] - player[2], d = dx * dx + dz * dz;
-        if (d < best_d) best_d = d, best = i, out[0] = q[0], out[1] = q[2];
-    }
-    return best;
-}
-
-// the talkable actor under the pointer: by the engine's object ids (the model's own
-// pixels), or without them by its column on screen
-int TalkablePick(const uint8_t* cam, const float* player, float* out) {
-    if (g_m.over_ui) return -1;
-    if (g_m.pick >= 0) {
-        const int i = g_m.pick - 1;
-        if (i < 0 || i >= kActors || !Talkable(i, player)) return -1;
-        out[0] = ActorPos(i)[0], out[1] = ActorPos(i)[2];
-        return i;
-    }
-    return TalkableAt(cam, player, float(g_m.x), float(g_m.y), out);
+// the usable thing under the pointer (field_use.cpp), none over the HUD
+FieldUse UseAt(const uint8_t* cam, const float* player) {
+    return g_m.over_ui ? FieldUse() : FieldUseAt(cam, player, g_m.pick, float(g_m.x), float(g_m.y));
 }
 
 int g_cur_tag;                    // object ids: the actor (+ 1) whose models are entered now
 unsigned char g_slot_tag[512];    // ... and of each model slot this frame (act_2.c, nml_model_set.c)
+uint32_t g_id_frame[256];         // ... and the frame each id last drew (field_use.cpp: an invisible one has no pixels)
 
 }  // namespace
+
+bool FieldProject(const uint8_t* cam, float x, float y, float z, float* sx, float* sy) {
+    const V2 p = Project(cam, x, y, z);
+    *sx = p.x, *sy = p.y;
+    return p.ok;
+}
+bool FieldIdDrawn(int id) { return id > 0 && id < 256 && xsg_frame - g_id_frame[id] <= 4; }
 
 extern "C" {
 
@@ -304,6 +273,7 @@ int xsg_mouse_actor_index(const void* a) {
 void xsg_mouse_model_actor(const void* a) { g_cur_tag = xsg_mouse_actor_index(a) + 1; }
 void xsg_mouse_object_begin(int id) { g_cur_tag = id >= XSG_OBJ_FIRST && id <= XSG_OBJ_LAST ? id : 0; }
 void xsg_mouse_object_end(void) { g_cur_tag = 0; }
+void xsg_mouse_unit_begin(int index) { g_cur_tag = index >= 0 && index < 64 ? XSG_OBJ_UNIT + index : 0; }
 
 int xsg_mouse_object_pick(const int* ids, int n, int sel) {
     Update();
@@ -328,6 +298,7 @@ int xsg_mouse_object_pick(const int* ids, int n, int sel) {
 }
 void xsg_mouse_model_slot(int slot) {
     if (slot >= 0 && slot < 512) g_slot_tag[slot] = static_cast<unsigned char>(g_cur_tag);
+    if (g_cur_tag > 0 && g_cur_tag < 256) g_id_frame[g_cur_tag] = xsg_frame;
 }
 int xsg_mouse_model_tag(int slot) { return slot >= 0 && slot < 512 ? g_slot_tag[slot] : 0; }
 
@@ -574,18 +545,16 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
     const float mx = float(g_m.x) - p0.x, my = float(g_m.y) - p0.y;
     const float wx = (d * mx - b * my) / det, wz = (-c * mx + a * my) / det;
     const float sdist = std::sqrt(mx * mx + my * my);
-    for (int i = 0; i < kActors; ++i)   // people the renderer outlines at once under the pointer
-        if (Talkable(i, pos)) g_hoverable[i >> 5] |= 1u << (i & 31);
-    {   // a person under the pointer: the hand cursor and an outline around the model
-        float who[2];
-        const int t = TalkablePick(cam, pos, who);
-        if (t >= 0) {
+    FieldUseIds(pos, g_hoverable);   // what the renderer outlines at once under the pointer
+    {   // a usable thing under the pointer: the hand cursor and an outline around its model
+        const FieldUse u = UseAt(cam, pos);
+        if (u.kind) {
             g_hot = true;
-            g_outline[1] = t + 1;
+            g_outline[1] = u.id;
         }
     }
 
-    // press / release: a short click goes somewhere (or talks), holding walks
+    // press / release: a short click goes somewhere (or uses what it is on), holding walks
     if ((g_m.pressed & XSG_MB_LEFT) && !g_m.over_ui && !(g_claimed & XSG_MB_LEFT)) {
         g_claimed |= XSG_MB_LEFT;
         g_pressing = true;
@@ -596,20 +565,16 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
     if (g_pressing && (g_m.held & XSG_MB_LEFT) && (xsg_frame - g_press_frame > 10)) g_dragged = true;
     if (g_pressing && (g_m.released & XSG_MB_LEFT)) {
         g_pressing = false;
-        if (!g_dragged) {
-            float tx = pos[0] + wx, tz = pos[2] + wz, who[2];
-            const bool npc = TalkablePick(cam, pos, who) >= 0;
-            if (npc) tx = who[0], tz = who[1];
-            if (g_m.field == 1 && !npc) {
-                Tap(XSG_PAD_CIRCLE);   // hold mode: a click examines / talks in front
-            } else {
-                g_walk.on = true;
-                g_walk.tx = tx, g_walk.tz = tz;
-                g_walk.talk = npc;
-                g_walk.start = g_walk.best_t = xsg_frame;
-                g_walk.best = 1e9f;
-                if (Log()) std::fprintf(stderr, "[mouse] walk to %.2f,%.2f%s\n", tx, tz, npc ? " (talk)" : "");
-            }
+        const FieldUse u = g_dragged ? FieldUse() : UseAt(cam, pos);
+        // hold mode: a click on nothing usable does nothing (never CIRCLE: that would use whatever she faces)
+        if (!g_dragged && (u.kind || g_m.field != 1)) {
+            g_walk.on = true;
+            g_walk.use = u;
+            g_walk.tx = u.kind ? u.x : pos[0] + wx, g_walk.tz = u.kind ? u.z : pos[2] + wz;
+            g_walk.start = g_walk.best_t = xsg_frame;
+            g_walk.face = 0;
+            g_walk.best = 1e9f;
+            if (Log()) std::fprintf(stderr, "[mouse] walk to %.2f,%.2f (use kind %d #%d)\n", g_walk.tx, g_walk.tz, u.kind, u.index);
         }
     }
     float dx, dz, mag;
@@ -618,17 +583,39 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
         dx = wx, dz = wz;
         mag = sdist < float(g_m.run_radius) ? 72.0f : 127.0f;
     } else if (g_walk.on) {
-        dx = g_walk.tx - pos[0], dz = g_walk.tz - pos[2];
-        const float dist = std::sqrt(dx * dx + dz * dz);
-        if (dist < g_walk.best - 0.05f) g_walk.best = dist, g_walk.best_t = xsg_frame;
-        const float arrive = g_walk.talk ? 0.95f : 0.35f;
-        if (dist < arrive || xsg_frame - g_walk.best_t > 40 || xsg_frame - g_walk.start > 600) {
-            if (Log()) std::fprintf(stderr, "[mouse] walk ends: %.2f away after %u frames\n", dist, unsigned(xsg_frame - g_walk.start));
-            if (g_walk.talk && dist < 1.6f) Tap(XSG_PAD_CIRCLE);
+        const FieldUse& u = g_walk.use;
+        if (u.kind && (!FieldUseStill(u, pos) || FieldUseReady(u, pos))) {   // gone, or CIRCLE now uses just it
+            const bool use = FieldUseStill(u, pos);
+            if (use) Tap(XSG_PAD_CIRCLE);
+            if (Log()) std::fprintf(stderr, "[mouse] walk ends: %s after %u frames\n", use ? "used" : "gone", unsigned(xsg_frame - g_walk.start));
             g_walk.on = false;
             return 0;
         }
-        mag = dist > 2.5f ? 127.0f : 72.0f;
+        if (g_walk.face) {   // arrived: turn to it (a step into it; a symbol is stood on), then give up quietly
+            if (xsg_frame - g_walk.face > 24) {
+                if (Log()) std::fprintf(stderr, "[mouse] walk ends: not usable from here\n");
+                g_walk.on = false;
+                return 0;
+            }
+            if (u.kind == kUseSymbol) { *sx = 0, *sy = 0; return 1; }
+            dx = u.fx - pos[0], dz = u.fz - pos[2];
+            mag = 72.0f;
+        } else {
+            dx = g_walk.tx - pos[0], dz = g_walk.tz - pos[2];
+            const float dist = std::sqrt(dx * dx + dz * dz);
+            if (dist < g_walk.best - 0.05f) g_walk.best = dist, g_walk.best_t = xsg_frame;
+            if (dist < (u.kind ? u.arrive : 0.35f) || xsg_frame - g_walk.best_t > 40 || xsg_frame - g_walk.start > 600) {
+                if (Log()) std::fprintf(stderr, "[mouse] walk arrives: %.2f away after %u frames\n", dist, unsigned(xsg_frame - g_walk.start));
+                if (!u.kind) {
+                    g_walk.on = false;
+                    return 0;
+                }
+                g_walk.face = xsg_frame;
+                *sx = 0, *sy = 0;
+                return 1;
+            }
+            mag = dist > 2.5f ? 127.0f : 72.0f;
+        }
     } else {
         return 0;
     }

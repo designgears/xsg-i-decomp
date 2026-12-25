@@ -383,7 +383,12 @@ void MAP_drawUnitAt(MapUnitSlot *unit)
             if (unit->flags & 0x20) {
                 nmlModelSetShadowMapEntry();
             }
-            nmlModelEntry(model);
+            {   /* the mouse picks a save point, a shop, a box by its pixels (port/docs/MOUSE.md) */
+                extern void xsg_mouse_unit_begin(int index), xsg_mouse_object_end(void);
+                xsg_mouse_unit_begin((int)(unit - MapUnit));
+                nmlModelEntry(model);
+                xsg_mouse_object_end();
+            }
 #ifdef PORT_HOST
             if (unit->parent == 0) {    /* the third-person camera stops at it (port/runtime/freecam_walls.cpp), unless it
                                            is what somebody carries */
