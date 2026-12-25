@@ -38,11 +38,26 @@ Type Fits(const HudWin& w, float room) {
     return kTalk;
 }
 
-/* The game's lines, each wrapped where it is wider than `room` at k times the size of kTalk */
+/* Whether the game broke before `next` on purpose: a list's item, a quote or a dash opens a line, a colon announces one */
+bool Meant(const std::string& before, const char* next) {
+    const unsigned char c = static_cast<unsigned char>(*next);
+    if (before.empty() || !c || before.back() == ':') return true;
+    if (c == '-' || c == '*' || c == '(' || c == '[' || c == '"' || c == '\'' || (c >= '0' && c <= '9')) return true;
+    return c >= 0xe2 && std::strncmp(next, "\xe2\x80\x94", 3) && std::strncmp(next, "\xe2\x80\xa6", 3);    // other marks: a bullet, a quote; not a dash or an ellipsis that goes on
+}
+
+/* The game's lines at k times the size of kTalk in `room`.  As the game broke them while each fits; once one does not, the
+   page is set anew: the game broke its lines for its own font, and kept, they leave a word or two alone on a line. */
 std::vector<std::string> Lines(const HudWin& w, float k, float room) {
-    std::vector<std::string> out;
-    for (int i = 0; i < w.n; ++i)
-        for (std::string& s : Wrap(kTalk, w.line[i], room / k)) out.push_back(std::move(s));
+    std::vector<std::string> out, para;
+    bool fits = true;
+    for (int i = 0; i < w.n; ++i) fits = fits && TextW(kTalk, w.line[i]) * k <= room;
+    for (int i = 0; i < w.n; ++i) {
+        if (fits || para.empty() || Meant(para.back(), w.line[i])) para.emplace_back(w.line[i]);
+        else if (*w.line[i]) para.back() += (para.back().back() == ' ' ? "" : " ") + std::string(w.line[i]);
+    }
+    for (const std::string& p : para)
+        for (std::string& s : Wrap(kTalk, p.c_str(), room / k)) out.push_back(std::move(s));
     return out;
 }
 
