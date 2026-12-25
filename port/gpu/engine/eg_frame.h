@@ -114,7 +114,7 @@ struct Prim {
     uint8_t low;                        /* sprites: 1 for x, 2 for y: the texture goes 1:1 with pixels it is not aligned to */
     int8_t bit;                         /* the top bit of the alpha it writes: 0, 1, -1: not one for all */
     bool copy, own, over, wide, full;   /* own: reads each pixel's own place; over: alpha may pass 0x80; wide, full: sprites over the whole width, picture */
-    bool fill;                          /* triangles from a flat image, over all of 4:3 and past it */
+    bool fill;                          /* textured triangles over all of 4:3 and past it */
     int32_t rect[6];                    /* copy: x, y from and to, w, h */
 };
 /* The buffers a picture reads before it has drawn them, as they were when it was drawn first (eg_prim.cpp) */

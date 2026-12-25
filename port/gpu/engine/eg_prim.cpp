@@ -92,7 +92,7 @@ struct Collector final : Sink {
         if (Bits(s.prim, 7, 1)) p.s.prim |= 1u << 6;            // (smoothed edges are blended, ABE or not)
         p.bit = s.fba ? 1 : bit, p.over = over, p.wide = wide, p.full = full, p.low = low;
         const bool found = !Bits(s.prim, 4, 1) || Texture(p);
-        p.fill = fill && p.image && p.image->flat;
+        p.fill = fill && p.image;
         const int32_t sx = int32_t(Bits(s.scissor, 0, 11)), sy = int32_t(Bits(s.scissor, 32, 11));
         const names::Rect drawn = {std::max(sx, int32_t(std::floor(bx0))), std::max(sy, int32_t(std::floor(by0))), std::min(int32_t(Bits(s.scissor, 16, 11)) + 1, int32_t(std::ceil(bx1))),
                                    std::min(int32_t(Bits(s.scissor, 48, 11)) + 1, int32_t(std::ceil(by1)))};
@@ -731,7 +731,22 @@ bool BeginPrims(Stage& st, const Frame& f) {
                 }
             }
         }
-        if (p.fill && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
+        if (p.fill && !p.image->flat && Bits(p.s.clamp, 0, 2) - 1u < 2u && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
+            /* An effect over all of 4:3 and a little past it (a flash in the fights, 632 pixels wide): its corners beside 4:3 go out
+               to our edge, its texture on along the same line, so that the clamp gives the texels of its edge there.  The middle stays. */
+            const float off = (st.wide - 512.0f) / 2.0f;
+            for (uint32_t i = 0; i + 3 <= p.n; i += 3) {
+                PrimVertex* const v = &g_v[p.first + i];
+                const float d = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
+                if (d == 0) continue;
+                auto along = [&](float a0, float a1, float a2) { return ((a1 - a0) * (v[2].y - v[0].y) - (a2 - a0) * (v[1].y - v[0].y)) / d; };
+                const float ds = along(v[0].s / v[0].q, v[1].s / v[1].q, v[2].s / v[2].q), dt = along(v[0].t / v[0].q, v[1].t / v[1].q, v[2].t / v[2].q);
+                for (int k = 0; k < 3; ++k) {
+                    const float by = v[k].x < 0.0f ? -off : v[k].x > 512.0f ? off : 0.0f;
+                    v[k].x += by, v[k].s += by * ds * v[k].q, v[k].t += by * dt * v[k].q;
+                }
+            }
+        } else if (p.fill && p.image->flat && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
             // a flat fill past all of 4:3 (ev2042's alarm): as far past ours, stretched, which leaves the middle as it was
             float half = 1e9f;
             for (uint32_t i = 0; i < p.n; ++i) half = std::min(half, std::fabs(g_v[p.first + i].x - 256.0f));
