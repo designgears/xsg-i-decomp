@@ -620,6 +620,27 @@ background, interface animations, vibration and fast-forward's mode are repeated
 | Skip cutscenes | `[game] skip` | hold, or press while the prompt shows (the first press shows it); the prompt says which (`mouse.cpp xsg_skip_hold`) |
 | Pointer size | `[mouse] pointer_size` | the system's pointer, or an arrow and a hand drawn at 2 or 3 times its size (`pcui/pointer_art.cpp`) |
 
+## Graphics presets
+
+Settings > Graphics > Graphics preset sets several rows at once (`kLooks`, `page_system.cpp`); it shows Custom when they match none.
+
+| Preset | engine | resolution | shadows | ao | textures | sky | other |
+|---|---|---|---|---|---|---|---|
+| Standard | new | auto | 0 | 0 | original | (kept) | crt off |
+| High | new | auto | 60 | 0 | original | (kept) | crt off |
+| Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off |
+| Original | ps2 | | 0 | | | | 4:3, crt off |
+| Original with CRT filter | ps2 | | 0 | | | | 4:3, crt consumer |
+| Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |
+
+`auto` goes up to 200 % where the card has time for it (ENGINE.md), so Ultra on a strong card is drawn at twice the window. Standard, High and Ultra
+were compared in the square (cf2560), the tutorial fight and a cutscene's faces (ev1020) on 2026-12-25 (`.work/tools/scene/presets.py`): High grounds the
+figures with their own shadows, Ultra adds sharper hair, clothes and floors and a little shade in corners; no halos, smears on faces or shadow acne were seen.
+
+The rows that do nothing with the engine in use are not shown: frame rate, dynamic shadows and sky with the PS2 chip, its anti-aliasing rows with the new
+engine, and Upscaling and Integer scaling unless the picture is of the PS2's lines (the chip, or `resolution = exact`; the new engine draws any other size at
+the window's size itself).
+
 ## Photo mode
 
 Only with `[renderer] engine = new` (with `ps2` or `[debug] classic` the entry and the key are not there). It opens from the

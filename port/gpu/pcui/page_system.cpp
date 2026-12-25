@@ -167,9 +167,11 @@ const Look_ kLooks[] = {
               {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
               {"display.frame_rate", "original"}, {"display.crt", "off"}}},
     {"pc", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "0"},
-            {"display.crt", "off"}}},
+            {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}}},
     {"plus", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
-              {"display.crt", "off"}}},
+              {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}}},
+    {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
+               {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}}},
     {"ps2", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "off"}}},
     {"tv", {{"renderer.engine", "ps2"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"}, {"display.crt", "consumer"}}},
 };
@@ -307,6 +309,8 @@ std::vector<Section> Make() {
     Row look = Choice("", "Graphics preset", "Sets the options below in one step.",
                       {{"pc", "Standard", "The game's own look, sharp and in widescreen."},
                        {"plus", "High", "Adds dynamic shadows."},
+                       {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures and the enhanced sky, "
+                                          "drawn at up to twice your resolution when the card has time."},
                        {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
                        {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
                        {"deck", "Steam Deck", "Light on the battery: no shadows, occlusion or enhanced textures."}});
