@@ -520,7 +520,9 @@ void HpEp(const R& r, int key, int hp, int hp_max, int ep, int ep_max, float ghp
     const int rows = ep_max ? 2 : 1;
     const float row = r.h / float(rows);
     const Type big = compact ? kLabel : kNum;
-    const TextRoom fit(compact ? 1.25f : 1.5f);   // a small card's figure, larger, would reach its bar
+    // A small card's figure, larger, would reach its bar, and the second row's the first's bar: its capitals (17.5 units at
+    // size 1) and 12 units of bar and gaps fit a row
+    const TextRoom fit(compact ? std::clamp((row - 12) / 17.5f, 1.0f, 1.25f) : 1.5f);
     for (int i = 0; i < rows; ++i) {
         const float y = r.y + float(i) * row, mid = y + (compact ? 20.75f - Step(kLabel, kLabel, 8.75f) : 17);   // its foot over the bar
         const int v = i ? ep : hp, mx = i ? ep_max : hp_max;

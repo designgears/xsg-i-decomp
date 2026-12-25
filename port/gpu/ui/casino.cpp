@@ -596,6 +596,24 @@ void PayTable(const R& box) {
     const float top = box.y + 74, cw = (box.w - 36 - float(cols - 1) * 24) / float(cols);
     const float rh = std::min(62.0f, (box.b() - 14 - top) / float(per));
     const float ph = std::min(rh * 0.7f, 36.0f), pw = ph * kSymAspect;
+    auto rate = [&](const Pay& p, char (&m)[16]) {
+        std::snprintf(m, sizeof m, "\xc3\x97%d", k.double_score ? k.double_rates[p.rate] : k.rates[p.rate]);
+    };
+    // one size for the whole table ([display] text_size), the largest at which every rate and its name keep off the pictures
+    auto fits = [&] {
+        for (const Pay& p : kPays) {
+            char m[16];
+            rate(p, m);
+            if (TextW(kNum, m) + (p.starts ? 14 + TextW(kMicro, p.starts) : 0) > cw - 4 - 3 * (pw + 3) - 18) return false;
+        }
+        return true;
+    };
+    float most = ReadK();
+    for (; most > 1; most -= 0.05f) {
+        const TextRoom at(most);
+        if (fits()) break;
+    }
+    const TextRoom size(most);
     for (int n = 0; n < 8; ++n) {
         const R r{box.x + 18 + float(n / per) * (cw + 24), top + float(n % per) * rh, cw, rh - 4};
         if (n % per) Line(r.x, r.y - 2, r.r(), r.y - 2, c::kLine);
@@ -608,7 +626,7 @@ void PayTable(const R& box) {
         for (int j = 0; j < 3; ++j)
             if (const ImTextureID t = ArtImage(kSym + uint32_t(p.pic))) Image(t, {r.x + 4 + float(j) * (pw + 3), r.cy() - ph * 0.5f, pw, ph});
         char m[16];
-        std::snprintf(m, sizeof m, "\xc3\x97%d", k.double_score ? k.double_rates[p.rate] : k.rates[p.rate]);
+        rate(p, m);
         const float right = r.r() - 6, tw = p.starts ? TextW(kMicro, p.starts) : 0;
         if (p.starts) Text(kMicro, right, r.cy(), c::kText3, p.starts, kRt);
         Text(kNum, p.starts ? right - tw - 14 : right, r.cy(), c::kGold, m, kRt);
@@ -818,7 +836,7 @@ void NineReel(const NineLay& l, int i) {
 void NineLadder(const R& box) {
     const HudCasino& k = C();
     Panel(box);
-    Text(kLabel, box.x + 24, box.y + 36, c::kText3, "MULTIPLIER");
+    Text(kLabel, box.x + 24, box.y + 36, c::kText3, "MULTIPLIER", kL, box.w - 40);
     const float top = box.y + 66, h = (box.b() - 18 - top) / 9;
     const float beat = ui.motion ? 0.5f + 0.5f * std::sin(float(ui.t) * 6) : 1;
     for (int n = 0; n < 9; ++n) {      // from x2 at the foot to x512 at the top, as the PS2's lamps
@@ -884,24 +902,38 @@ void NineHelp(const NineLay& l) {
                                 {0, 0, "Stop on the O to multiply your winnings."},
                                 {0, 0, "Stop on the X and the game will end."},
                                 {PM_GLYPH_CROSS, 0, "Use this to cash out: Gets down."}};
-    const float w = std::min(l.grid.w + 60, 860.0f), h = 96 + 4 * 74 + 20;
+    const float w = std::min(l.grid.w + 60, 860.0f);
+    float lead[4], tall[4], h = 96 + 20;
+    for (int i = 0; i < 4; ++i) {   // where each row's text starts, and the row as tall as that text ([display] text_size) or a picture
+        float x = 36;
+        if (i == 1 || i == 2) x += 70;
+        else {
+            if (kSay[i].g1) x += PromptPs2(kSay[i].g1, 0, 0, 30, 0, false) + 8;
+            if (kSay[i].g2) x += PromptPs2(kSay[i].g2, 0, 0, 30, 0, false) + 8;
+            x = std::max(x, 106.0f);
+        }
+        lead[i] = x + 10;
+        tall[i] = std::max(74.0f, Para(kBody, 0, 0, w - 36 - lead[i], 0, kSay[i].text, 2, false) + 30);
+        h += tall[i];
+    }
     const R box{l.grid.cx() - w * 0.5f, l.grid.cy() - h * 0.5f, w, h};
     Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 120));
     Panel(box);
     Icon(kIcoS, ic::kInfo, box.x + 40, box.y + 44, c::kGold);
     Text(kHead, box.x + 66, box.y + 44, c::kText, "How to play");
+    float top = box.y + 112 - 37;
     for (int i = 0; i < 4; ++i) {
-        const float mid = box.y + 112 + float(i) * 74;
+        const float mid = top + tall[i] * 0.5f;
+        top += tall[i];
         float x = box.x + 36;
         if (i == 1 || i == 2) {     // the reels' own pictures
             if (const ImTextureID t = ArtImage(kNgPic + (i == 1 ? 1u : 0u))) Image(t, {x, mid - 26, 52 * 0.6f * kPx, 52});
-            x += 70;
         } else {
             if (kSay[i].g1) x += PromptPs2(kSay[i].g1, x, mid, 30, c::kText) + 8;
-            if (kSay[i].g2) x += PromptPs2(kSay[i].g2, x, mid, 30, c::kText) + 8;
-            x = std::max(x, box.x + 106);
+            if (kSay[i].g2) PromptPs2(kSay[i].g2, x, mid, 30, c::kText);
         }
-        Para(kBody, x + 10, mid - 16, box.r() - 36 - x, c::kText2, kSay[i].text, 2);
+        const float tw = w - 36 - lead[i], th = Para(kBody, 0, 0, tw, 0, kSay[i].text, 2, false);
+        Para(kBody, box.x + lead[i], mid - th * 0.5f, tw, c::kText2, kSay[i].text, 2);
     }
     ui.a = keep;
 }

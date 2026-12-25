@@ -186,6 +186,7 @@ void Words(Tok& t, const std::vector<Ch>& ch, size_t a, size_t b, Type type) {
 }  // namespace
 
 Sheet SetColumns(const PmUmnDoc& d) {
+    const TextScale one(1);    // set at the type's own size: SheetScale grows it ([display] text_size), not the menus' size too
     Sheet s;
     s.type = kRow;
     s.line = kUmnLine;
@@ -306,6 +307,7 @@ static bool KeepsHyphen(const std::string& before, unsigned next) {
 }
 
 Sheet SetProse(const char* text, const PmUmnSpan* span, int spans, int base, float w, Type type, bool rejoin) {
+    const TextScale one(1);    // as SetColumns
     Sheet s;
     s.type = type;
     s.line = LineH(type);

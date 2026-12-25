@@ -134,14 +134,16 @@ void PageTech(const R& body) {
     const float pw = std::max(40.0f, TextW(kHead, Group(ch.points).c_str()));
     Num(kHead, lh.r() - 14, lh.cy(), c::kGold, ch.points);
     Text(kLabel, lh.r() - 26 - pw, lh.cy() + 2, c::kText2, "T.Pts", kRt);
-    const int go = ListRun(g_list, lin, 86, ch.count, g_zone == kList && !g_placing, [&](int i, const R& r, Look l) {
+    // name over range and slot keys, spaced by their sizes ([display] text_size, a small screen's least size)
+    const float y1 = Step(kRow, kRow, 26), y2 = y1 + Step(kRow, kLabel, 31);
+    const int go = ListRun(g_list, lin, 29 + y2, ch.count, g_zone == kList && !g_placing, [&](int i, const R& r, Look l) {
         const PmTechRow& t = ch.tech[i];
         const R q = r.in(0, 3);
         Slab(q, l);
-        Text(kRow, q.x + 18, q.y + 26, InkOf(l), t.name, kL, q.w - 110);
+        Text(kRow, q.x + 18, q.y + y1, InkOf(l), t.name, kL, q.w - 110);
         char lv[24];
         std::snprintf(lv, sizeof lv, "Lv %d", t.up[PM_TECH_LEVEL].now);
-        Text(kLabel, q.r() - 18, q.y + 26, Ink2Of(l), lv, kRt);
+        Text(kLabel, q.r() - 18, q.y + y1, Ink2Of(l), lv, kRt);
         std::string d = std::string(Range(t.range)) + (t.all ? ", all enemies" : ", one enemy") + (t.up[PM_TECH_SPEED].now ? ", high speed" : "");
         float x = q.r() - 18;      // the slots it is in, as their buttons
         for (int s = PM_TECH_SLOTS - 1; s >= 0; --s)
@@ -150,12 +152,12 @@ void PageTech(const R& body) {
                 for (int g : ch.slot[s].button) if (g) w += PromptPs2(g, 0, 0, 22, 0, false) + 4;
                 x -= w;
                 float at = x;
-                for (int g : ch.slot[s].button) if (g) at += PromptPs2(g, at, q.y + 57, 22, l == kFocus ? c::kInk : c::kText2) + 4;
+                for (int g : ch.slot[s].button) if (g) at += PromptPs2(g, at, q.y + y2, 22, l == kFocus ? c::kInk : c::kText2) + 4;
                 x -= 10;
             }
         const float room = x - q.x - 26;      // up to the buttons
         if (TextW(kLabel, d.c_str()) > room) d = Range(t.range);
-        Text(kLabel, q.x + 18, q.y + 57, l == kFocus ? Ink2Of(l) : c::kText3, d.c_str(), kL, room);
+        Text(kLabel, q.x + 18, q.y + y2, l == kFocus ? Ink2Of(l) : c::kText3, d.c_str(), kL, room);
     });
     if (g_list.clicked) g_zone = kList, g_placing = false;
 
@@ -189,7 +191,8 @@ void PageTech(const R& body) {
     int buy = uf && Hit(kOk) ? g_up : -1;
     for (int i = 0; i < 3; ++i) {
         const PmTechUp& u = cur.up[i];
-        const R q = d.top(82, 8);
+        const float u1 = Step(kRow, kRow, 27), u2 = u1 + Step(kRow, kLabel, 30);
+        const R q = d.top(25 + u2, 8);
         if (!g_placing && Clicked(q)) {
             g_zone = kUpgrades, g_up = buy = i;    // the row shows now, next and the cost: one click goes on, as OK does
         }
@@ -197,16 +200,16 @@ void PageTech(const R& body) {
         Fill(q, c::kRaised, 10);
         Slab(q, l, 10);
         const bool can = u.state == PM_TECH_UP_OK;
-        Text(kRow, q.x + 18, q.y + 27, InkOf(l, can), kUp3[i]);
+        Text(kRow, q.x + 18, q.y + u1, InkOf(l, can), kUp3[i]);
         std::string v = UpText(i, u.now);
         if (u.state != PM_TECH_UP_MAX) v += "  \xe2\x86\x92  " + UpText(i, u.next);
-        Text(kNum, q.r() - 18, q.y + 27, l == kFocus ? c::kInk : c::kText, v.c_str(), kRt);
-        if (u.state == PM_TECH_UP_MAX) Text(kLabel, q.x + 18, q.y + 57, Ink2Of(l, false), "Maxed out");
+        Text(kNum, q.r() - 18, q.y + u1, l == kFocus ? c::kInk : c::kText, v.c_str(), kRt);
+        if (u.state == PM_TECH_UP_MAX) Text(kLabel, q.x + 18, q.y + u2, Ink2Of(l, false), "Maxed out");
         else {
             char p[32];
             std::snprintf(p, sizeof p, "%s T.Pts", Group(u.cost).c_str());
-            const float w = Text(kLabel, q.r() - 18, q.y + 57, l == kFocus ? c::kInk : can ? c::kGold : c::kWarn, p, kRt);
-            Text(kLabel, q.x + 18, q.y + 57, l == kFocus ? Ink2Of(l) : c::kText3, kUpHelp[i], kL, q.w - w - 50);
+            const float w = Text(kLabel, q.r() - 18, q.y + u2, l == kFocus ? c::kInk : can ? c::kGold : c::kWarn, p, kRt);
+            Text(kLabel, q.x + 18, q.y + u2, l == kFocus ? Ink2Of(l) : c::kText3, kUpHelp[i], kL, q.w - w - 50);
         }
     }
     if (buy >= 0) {

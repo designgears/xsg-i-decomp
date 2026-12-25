@@ -190,6 +190,14 @@ void Payouts(const R& box) {
     Text(kLabel, box.r() - 28, box.y + 42, c::kText2, b, kRt);
     static const int kCol[2][5] = {{9, 8, 7, 6, 5}, {4, 3, 2, 1, 0}};      // as the game's table has them
     const float top = box.y + 84, row = (box.b() - 18 - top) / 5, cw = (box.w - 48 - 24) * 0.5f;
+    // one size for the whole table, the largest its longest name fits ([display] text_size), not each name its own
+    float fit = 1;
+    for (int rank = 1; rank < 10; ++rank) {
+        char m[16];
+        std::snprintf(m, sizeof m, "\xc3\x97%d", p.rates[rank]);
+        fit = std::min(fit, (cw - 40 - TextW(kNum, m)) / TextW(kRow, kHand[rank]));
+    }
+    const TextRoom room(ReadK() * fit);
     for (int c = 0; c < 2; ++c)
         for (int j = 0; j < 5; ++j) {
             const int rank = kCol[c][j];

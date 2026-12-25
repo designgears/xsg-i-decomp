@@ -389,6 +389,8 @@ int Cards(R r, const Ware& w, Card* out) {
             }
             R rows{x - 14, q.y + over, room + 14, q.h - over - 10};
             const float cw = (rows.w - 20 * float(cols - 1)) / float(cols), ch = std::min(rows.h / float(down), 42.0f);
+            // the stats only as large ([display] text_size) as a row keeps them off its lines: capitals 17.5 units at size 1, 12 free
+            const TextRoom fit(std::max(1.0f, (ch - 12) / 17.5f));
             for (int s = 0; k.pv && s < stats; ++s) {
                 const R e{rows.x + float(s / down) * (cw + 20), rows.y + float(s % down) * ch, cw, ch};
                 StatRow(e, k.who < 17 ? S().chars.stat_name[s] : kAgwsStat[s], k.pv->val[PM_SHOP_PV_NOW + s], k.pv->val[(plain ? PM_SHOP_PV_NOW : PM_SHOP_PV_WITH) + s]);
