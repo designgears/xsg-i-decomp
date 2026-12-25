@@ -31,6 +31,7 @@ static const Entry kTable[] = {
 #define N_ENTRIES ((int)(sizeof kTable / sizeof kTable[0]))
 
 static char *g_val[N_ENTRIES];   /* from the file, NULL: not in it */
+static const char *g_hold[N_ENTRIES];   /* xsg_cfg_hold: over the file for this run, never written to it */
 static char g_path[1024];
 static int g_read = -1;          /* entries read, -1: no file */
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
@@ -169,8 +170,18 @@ const char *xsg_cfg(const char *key)
         xsg_logf("[settings] unknown key %s (not in xsg_settings_table.h)\n", key);
         return NULL;
     }
-    const char *v = g_val[i] ? g_val[i] : kTable[i].def;
+    const char *v = g_hold[i] ? g_hold[i] : g_val[i] ? g_val[i] : kTable[i].def;
     return v && *v ? v : NULL;
+}
+
+void xsg_cfg_hold(const char *key, const char *value)
+{
+    pthread_once(&g_once, load);
+    const int i = find(key);
+    if (i < 0)
+        return;
+    g_hold[i] = value;
+    __atomic_add_fetch(&xsg_cfg_gen, 1, __ATOMIC_RELEASE);
 }
 
 long xsg_cfg_int(const char *key, long def)

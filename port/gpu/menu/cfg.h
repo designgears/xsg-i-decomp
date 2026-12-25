@@ -50,6 +50,9 @@ bool ModernUi();
 const char* CStr(const char* key);
 /* Sets the ini value; marks it for saving. */
 void Set(const char* key, const std::string& value);
+/* A value for this run alone, over the ini's, never saved; Set() does not undo it (the PS2 graphics chip after the new engine
+   crashed xsg-gpu three times at its start: gpu_client.cpp, GpuShm::engine_off). */
+void Hold(const char* key, const std::string& value);
 /* Legacy XSG_* environment variables present at start (ignored; for Info). */
 const std::vector<std::string>& IgnoredEnv();
 /* Bumped by every change. */

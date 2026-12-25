@@ -19,6 +19,9 @@ extern "C" {
 /* The value in effect (settings.ini, else the table default), or NULL when
    that is empty -- like getenv() of an unset variable. */
 const char *xsg_cfg(const char *key);
+/* A value for this run alone, over settings.ini's, never written to it (value: a string that stays); counts as a reload.
+ * gpu_client.cpp holds the PS2 graphics chip when the new engine crashed xsg-gpu three times at its start. */
+void xsg_cfg_hold(const char *key, const char *value);
 /* Re-read settings.ini if it changed since (xsg-gpu's menu saves it); 1 if it did.
  * xsg_cfg_gen counts the reloads, for code that caches a setting. */
 int xsg_cfg_poll(void);

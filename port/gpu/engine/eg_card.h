@@ -9,6 +9,8 @@ namespace eg::card {
 void Check(Vulkan::Device& dev);
 /* nullptr, or why the new engine cannot run on this card (it then is not started, and the PS2 graphics chip draws). */
 const char* Why();
+/* xsg-gpu was started with GpuShm::engine_off: Why() says so from now on */
+void Stopped();
 /* [debug] card_basic: no 16 bit targets either (the others go by the device's features, which Check has cleared). */
 bool Basic();
 /* The largest side of an image the card can make. */

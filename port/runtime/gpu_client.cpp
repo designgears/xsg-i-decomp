@@ -49,7 +49,7 @@ extern "C" const char* xsg_w32_exe_path(void);   /* win32/platform_win32.c */
 extern "C" void pm_save_finish(void);   // pcmenu/pm_save.c
 
 namespace xsggpu {
-bool Relaunch();
+bool Relaunch(bool crashed);
 namespace {
 
 using u8 = std::uint8_t;
@@ -84,7 +84,8 @@ void CheckChild() {
     DWORD code = 0;
     if (child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0) {
         GetExitCodeProcess(child_h, &code);
-        if (code == XSG_GPU_LOST && Relaunch()) return;
+        const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3;   // an exception (the crash report), or abort()
+        if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
         pm_save_finish();
         std::_Exit(int(code));
@@ -113,7 +114,9 @@ void CheckChild() {
     }
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
-        if (code == XSG_GPU_LOST && Relaunch()) return;
+        const int sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+        const bool crashed = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP;
+        if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
         pm_save_finish();
         std::_Exit(code);
@@ -315,6 +318,8 @@ std::string DefaultBin() {
 
 std::string bin_path, stream_path;
 const char* stream_arg;
+std::chrono::steady_clock::time_point started;   /* when the xsg-gpu now running was started */
+bool start_died;                                  /* it ended (lost, crashed) while Relaunch waited for it */
 
 /* Up to 20 s for xsg-gpu's Vulkan device: 1 up, 2 it could not make one, 0 it did not come up */
 u32 WaitReady() {
@@ -324,6 +329,7 @@ u32 WaitReady() {
         timespec ts = {0, 50 * 1000 * 1000};
         Futex(&shm->ready, FUTEX_WAIT, r, &ts);
         CheckChild();
+        if (start_died) return 0;
     }
     return __atomic_load_n(&shm->ready, __ATOMIC_ACQUIRE);
 }
@@ -370,6 +376,7 @@ bool Start(const char* stream) {
     const char* bin_cfg = xsg_cfg("debug.gpu_bin");
     bin_path = bin_cfg ? bin_cfg : DefaultBin();
     if (stream) stream_path = stream, stream_arg = stream_path.c_str();
+    started = std::chrono::steady_clock::now();
 #ifdef _WIN32
     if (!SpawnGpu(bin_path, map, stream_arg)) return false;
     map_h = map;
@@ -767,18 +774,30 @@ int Setup(unsigned reason, const char* tried, const char* search_dir, char* out,
    The game stands still here, as while paused (kernel.c takes up its pace again after), and goes on with a new xsg-gpu on the
    same shared memory.  What was queued for the old one is left out, and what goes only once goes again, for Life() changed: the
    models and textures (eg_game.cpp), the GS registers, the uploads into the GS's memory and the whole pictures (SendKept), the
-   menu's pictures (pm_core.c).  What the GS drew into its memory itself comes back as the game draws it again. */
+   menu's pictures (pm_core.c).  What the GS drew into its memory itself comes back as the game draws it again.
+   A crash (an exception or a fatal signal, not an end it asked for) is met the same way.  Three in a row, each within a minute of
+   its start, are taken for the new engine on this card (Intel's driver 101.8991 and Granite's descriptor buffers, 2026-12-25): the
+   next xsg-gpu draws with the PS2 graphics chip for this run (GpuShm::engine_off, xsg_cfg_hold; settings.ini keeps the player's
+   choice).  Three more with that: the game ends, as it did at the first before. */
 int lost_minute;
-bool Relaunch() {
+const char* note;   /* what the menu says of the last new xsg-gpu (pm_core.c), or null: a lost card */
+bool Relaunch(bool crashed) {
     static bool busy;
+    static int in_row;      /* crashes in a row, each within a minute of its start */
     static std::chrono::steady_clock::time_point when[3];
-    if (busy) return false;     // (lost again while starting)
+    if (busy) return start_died = true;     // it ended again while starting: the loop below starts another
     busy = true;
     const auto now = std::chrono::steady_clock::now();
-    when[0] = when[1], when[1] = when[2], when[2] = now;
-    lost_minute = 0;
-    for (const auto& t : when) lost_minute += t.time_since_epoch().count() != 0 && now - t < std::chrono::minutes(1);
-    xsg_logf("[gpu] the graphics card was lost (%d in the last minute): the game waits for a new xsg-gpu\n", lost_minute);
+    note = crashed ? "The graphics renderer crashed. The game started it again and goes on." : nullptr;
+    if (crashed) {
+        in_row = now - started < std::chrono::minutes(1) ? in_row + 1 : 0;
+        xsg_logf("[gpu] xsg-gpu crashed (%d in a row at its start): the game waits for a new one\n", in_row);
+    } else {
+        when[0] = when[1], when[1] = when[2], when[2] = now;
+        lost_minute = 0;
+        for (const auto& t : when) lost_minute += t.time_since_epoch().count() != 0 && now - t < std::chrono::minutes(1);
+        xsg_logf("[gpu] the graphics card was lost (%d in the last minute): the game waits for a new xsg-gpu\n", lost_minute);
+    }
     open_msg = false;
     published = wpos;
     __atomic_store_n(&shm->wpos, wpos, __ATOMIC_SEQ_CST);
@@ -788,15 +807,31 @@ bool Relaunch() {
     std::fill(std::begin(priv_valid), std::end(priv_valid), false);
     GpuSettings* const st = reinterpret_cast<GpuSettings*>(reinterpret_cast<u8*>(shm) + XSG_GPU_SETTINGS_OFF);
     if (st->seq & 1) __atomic_store_n(&st->seq, st->seq + 1, __ATOMIC_RELEASE);   // (it ended within a write of its own)
-    __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
-    shm->life = ++life;
+    bool ok = false;
+    for (;;) {
+        if (in_row >= 3) {
+            if (shm->engine_off) break;     // the PS2 graphics chip crashed as often
+            shm->engine_off = 1, in_row = 0;
+            xsg_cfg_hold("renderer.engine", "ps2");
+            note = "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the "
+                   "game again.";
+            xsg_logf("[gpu] %s\n", note);
+        }
+        __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
+        shm->life = ++life;
+        start_died = false;
+        started = std::chrono::steady_clock::now();
 #ifdef _WIN32
-    CloseHandle(child_h), child_h = nullptr;
-    const bool ok = SpawnGpu(bin_path, map_h, stream_arg) && WaitReady() == 1;
+        CloseHandle(child_h), child_h = nullptr;
+        ok = SpawnGpu(bin_path, map_h, stream_arg) && WaitReady() == 1;
 #else
-    child = -1;
-    const bool ok = SpawnGpu(bin_path, fd_shm, stream_arg) && WaitReady() == 1;
+        child = -1;
+        ok = SpawnGpu(bin_path, fd_shm, stream_arg) && WaitReady() == 1;
 #endif
+        if (!start_died) break;
+        ++in_row;       // (it ended before it was up: at its start, whatever ended it)
+    }
+    start_died = false;
     busy = false;
     if (ok) xsg_logf("[gpu] xsg-gpu pid %d up again\n", ChildPid());
     return ok;
@@ -808,6 +843,8 @@ u32 Life() { return life; }
 /* After a lost graphics card (gpu_client.cpp Relaunch): the xsg-gpus started since, and how many were lost in the minute up to the last */
 extern "C" unsigned xsg_gpu_life(void) { return xsggpu::life; }
 extern "C" int xsg_gpu_lost_minute(void) { return xsggpu::lost_minute; }
+/* What to say of the last new xsg-gpu when it was not a lost card (a crash), or null */
+extern "C" const char* xsg_gpu_restart_note(void) { return xsggpu::note; }
 
 /* C entry for disc.c: 1 = a path in out, 0 = the user quit, -1 = no xsg-gpu (soft GS), -2 = xsg-gpu has no window. */
 extern "C" int xsg_gpu_setup(unsigned reason, const char* tried, const char* search_dir, char* out, unsigned len) {

@@ -62,6 +62,7 @@ void Check(Vulkan::Device& dev) {
 }
 
 const char* Why() { return g_why.empty() ? nullptr : g_why.c_str(); }
+void Stopped() { g_why = "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again."; }
 bool Basic() { return g_basic; }
 uint32_t Most() { return g_most; }
 

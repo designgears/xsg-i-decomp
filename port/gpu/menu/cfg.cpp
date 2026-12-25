@@ -39,6 +39,7 @@ std::chrono::steady_clock::time_point g_dirty_at;
 std::string g_path;
 std::vector<std::string> g_ignored_env;
 std::map<std::string, std::string> g_cstr;   // CStr() storage
+std::map<std::string, std::string> g_held;   // Hold(): over the ini, never written
 std::recursive_mutex g_lock;                 // [display] frame_rate's thread reads settings too
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -177,6 +178,7 @@ const Meta* At(int i) { return i >= 0 && i < kN ? &kTable[i] : nullptr; }
 
 std::string Get(const char* key) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (const auto h = g_held.find(key); h != g_held.end()) return h->second;
     const Meta* m = Find(key);
     std::string sec, name;
     Split(key, &sec, &name);
@@ -221,6 +223,12 @@ void Set(const char* key, const std::string& value) {
     g_version++;
     g_dirty = true;
     g_dirty_at = std::chrono::steady_clock::now();
+}
+
+void Hold(const char* key, const std::string& value) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_held[key] = value;
+    g_version++;
 }
 
 unsigned Version() { return g_version; }

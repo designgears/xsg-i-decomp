@@ -43,6 +43,7 @@ extern int xsg_gpu_thumb_take(unsigned seq, void *rgb, int w, int h);
 extern void xsg_gpu_backdrop(void); /* the picture on screen now becomes the menu's backdrop */
 extern unsigned xsg_gpu_life(void);  /* xsg-gpus started after a lost graphics card (gpu_client.cpp Relaunch) */
 extern int xsg_gpu_lost_minute(void);
+extern const char *xsg_gpu_restart_note(void);   /* a crash rather than a lost card (gpu_client.cpp Relaunch) */
 /* pm_system.c */
 extern int xsg_pm_ask_title(void), xsg_pm_title_asked(void);
 extern int xsg_in_game;
@@ -397,7 +398,9 @@ static void renderer_new(void)
     if (portraits_size > 0)
         xsg_gpu_ui_file(portraits, (unsigned)portraits_size);
     umn_sent = -1;
-    if (xsg_gpu_lost_minute() >= 3 && xsg_in_game) {
+    if (xsg_gpu_restart_note()) {
+        notice(PM_DENIED, xsg_gpu_restart_note());
+    } else if (xsg_gpu_lost_minute() >= 3 && xsg_in_game) {
         lost_save = 1;
         notice(PM_DENIED, "The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can.");
     } else {

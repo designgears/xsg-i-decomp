@@ -207,7 +207,8 @@ typedef struct {
 typedef struct {
     uint32_t magic, version, ring_size, reply_size;
     uint32_t life;                  /* xsg-gpus the game started again after a lost card (gpu_client.cpp Relaunch); 0: the first */
-    uint32_t pad0[11];
+    uint32_t engine_off;            /* 1: the new engine crashed xsg-gpu three times at its start; the PS2 graphics chip draws for this run */
+    uint32_t pad0[10];
     /* producer-owned */
     volatile uint32_t wpos;
     volatile uint32_t wpos_waiting; /* consumer sleeps on wpos */

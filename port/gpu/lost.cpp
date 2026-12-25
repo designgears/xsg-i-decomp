@@ -1,6 +1,7 @@
 /* A lost graphics card.  See lost.h. */
 #include "lost.h"
 
+#include "drawn_by.h"
 #include "gpu_ipc.h"
 #include "menu/cfg.h"
 #include "pcui/ui.h"
@@ -23,8 +24,15 @@ void Check(std::uint32_t vblank) {
     static std::uint32_t born = ~0u;
     static unsigned version = ~0u;
     static std::string at;
+    static int crash;
     if (born == ~0u) born = vblank;
-    if (version != xsgcfg::Version()) version = xsgcfg::Version(), at = xsgcfg::Get("debug.gpu_lost");
+    if (version != xsgcfg::Version())
+        version = xsgcfg::Version(), at = xsgcfg::Get("debug.gpu_lost"), crash = xsgdraw::Engine() ? xsgcfg::GetInt("debug.gpu_crash") : 0;
+    if (crash > 0 && vblank - born >= unsigned(crash)) {    // a crash as a driver's would be: the crash report, and the game's answer to it
+        std::fprintf(stderr, "[gpu] debug.gpu_crash: xsg-gpu crashes at vblank %u\n", vblank);
+        std::fflush(nullptr);
+        __builtin_trap();
+    }
     bool pretend = false;
     for (const char* p = at.c_str(); *p;) {     // (a vblank this one has seen begin: the next xsg-gpu is not lost at it again)
         char* end;

@@ -615,6 +615,7 @@ struct Renderer {
             if (std::sscanf(z, "%ux%u", &zw, &zh) == 2 && zw >= 320 && zh >= 240 && zw <= 7680 && zh <= 4320) ui_w = zw, ui_h = zh;
         }
         eg::card::Check(*dev);
+        if (shm->engine_off) eg::card::Stopped();
         if (eg::card::Why() && xsgdraw::Engine()) xsgcfg::Set("renderer.engine", "ps2");   // (the game hears of it as of the menu)
         eg::Init(dev, shm);
         xsgnative::Init(dev, eg::Alone());   // also reads gpu_prof (xsgprof::Init)
@@ -2122,6 +2123,7 @@ int main(int argc, char** argv) {
     }
 
     xsgcfg::Load();   // settings.ini (and the legacy input.ini) before anything reads a setting
+    if (shm->engine_off) xsgcfg::Hold("renderer.engine", "ps2");   // (gpu_client.cpp Relaunch; the file keeps the player's choice)
     xsgdeck::Start();
     // [renderer] gpu = N: the Nth Vulkan device (Granite reads GRANITE_VULKAN_DEVICE_INDEX), e.g. a
     // laptop's integrated GPU, or a weak one to test against

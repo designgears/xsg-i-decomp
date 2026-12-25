@@ -114,6 +114,19 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   vblanks (`.work/tools/scene/losttest.py`: tried in a field, a fight, a cutscene and the
   title, and three times in a minute; the PS2 chip's memory is not rebuilt beyond those
   uploads, so with `engine = ps2` what the GS drew itself comes back as it is drawn again).
+- **A crashed renderer** (an exception on Windows, the crash report in the log; SIGSEGV, SIGBUS,
+  SIGILL, SIGFPE, SIGABRT or SIGTRAP elsewhere) is started again the same way, and the menu says
+  "The graphics renderer crashed. The game started it again and goes on." One that ends while it
+  starts is started again too. Three crashes in a row, each within a minute of its start, are taken
+  for the new engine on that card: the next xsg-gpu draws with the PS2 graphics chip for this run,
+  and the menu and the log say "The new graphics engine crashed three times as the game started, so
+  the PS2 graphics chip draws it until you start the game again." The game holds `engine = ps2`
+  for the run (`xsg_cfg_hold`, and `GpuShm::engine_off` for xsg-gpu's `xsgcfg::Hold`); settings.ini
+  keeps the player's choice, and the Graphics engine row gives the reason and cannot be changed.
+  Three more crashes with the PS2 chip end the game, as the first one did before. `[debug]
+  gpu_crash = N` crashes every xsg-gpu that draws with the new engine N vblanks after it began
+  (`.work/tools/builds/intel/fallback.py`; the t3box1 plan's `xsg64-fallback`). Seen first on an
+  Intel card under Windows (ENGINE.md, Other graphics cards), where every xsg-gpu died at its first draw.
 
 ## 3. Output paths in gpu mode
 
