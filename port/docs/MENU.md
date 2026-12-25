@@ -925,7 +925,11 @@ and macOS's own crash logs show it (the 32-bit Windows build has none).
 xsg-gpu, then waits until xsg-gpu ends (or 5 s pass without the screen coming up). xsg-gpu stops drawing the game and
 shows "The game stopped": whether the newest save is safe and which it is ("Start the game again and choose
 Continue"), or that there is no save yet; where the report is, with "Open the report's folder"; signal, vblank, map,
-scene and build in small print; Close (the default). Close, Escape or the window's close button end xsg-gpu as Quit
+scene and build in small print; Close (the default). Each box is as tall as its text (a long path, a larger
+`[display] text_size`), the panel as tall as the boxes make it and the buttons as wide as their labels; where the panel
+would reach the hints at the screen's foot, the path loses its middle ("…", its start and the file's name kept) to two
+lines, then one. On Linux and macOS the home folder shows as `~`, so a picture of the screen does not name the account;
+the report and "Open the report's folder" keep the whole path. Close, Escape or the window's close button end xsg-gpu as Quit
 does (settings and pipeline cache saved), and with it the game. Headless it stands 90 frames, then ends, and "Open the
 report's folder" (`[debug] menu_test_set` `CRASH=folder`) only logs that it opened nothing: a test's press opened a
 file manager on the desktop (2026-12-25). The system's file dialogs (`pcui/file_dialog.cpp AskFile`) open none

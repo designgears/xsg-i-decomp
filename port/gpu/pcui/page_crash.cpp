@@ -6,7 +6,9 @@
 #include "../menu/cfg.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -20,7 +22,7 @@ namespace {
 struct {
     bool up = false, closed = false;
     GpuCrash c{};
-    std::string save_head, save_text, report_head, report_text, small;
+    std::string save_head, save_text, report_head, report_path, report_text, small;
     int focus = 1;             // 0 the report's folder, 1 close
 } g_cr;
 
@@ -37,6 +39,35 @@ std::string Folder() {
     std::string p = g_cr.c.report;
     const size_t s = p.find_last_of("/\\");
     return s == std::string::npos ? p : p.substr(0, s);
+}
+
+/* the report's path as the screen shows it: the home folder as ~ (Linux, macOS), so that a picture of the screen does not
+   name the account; the report itself and its folder's button keep the whole path */
+std::string Shown(const std::string& p) {
+#ifndef _WIN32
+    const char* h = std::getenv("HOME");
+    size_t n = h ? std::strlen(h) : 0;
+    while (n > 1 && h[n - 1] == '/') --n;
+    if (n > 1 && p.size() > n && p[n] == '/' && p.compare(0, n, h, n) == 0) return "~" + p.substr(n);
+#endif
+    return p;
+}
+
+/* p in at most `lines` lines of w: the middle cut out ("…") where it is longer, its start and its file's name kept */
+std::string Fit(const std::string& p, float w, int lines) {
+    const float most = float(lines) * LineH(kRow) + 0.5f;
+    if (Para(kRow, 0, 0, w, 0, p.c_str(), 99, false) <= most) return p;
+    const size_t name = p.find_last_of("/\\");
+    const std::string tail = "\u2026" + (name == std::string::npos ? std::string() : p.substr(name));
+    size_t lo = 0, hi = name == std::string::npos ? 0 : name;   // how much of the start is kept: the most that fits
+    while (lo < hi) {
+        size_t mid = (lo + hi + 1) / 2;
+        while (mid > lo && (static_cast<unsigned char>(p[mid]) & 0xC0) == 0x80) --mid;   // whole UTF-8 characters
+        if (mid == lo) break;
+        if (Para(kRow, 0, 0, w, 0, (p.substr(0, mid) + tail).c_str(), 99, false) <= most) lo = mid;
+        else hi = mid - 1;
+    }
+    return p.substr(0, lo) + tail;
 }
 
 void OpenFolder() {
@@ -79,7 +110,8 @@ void CrashOpen(const GpuCrash& c) {
     }
     if (k.report[0]) {
         g_cr.report_head = "A report was written";
-        g_cr.report_text = std::string(k.report) + "\nTo tell the developers about this, send this file with a few words on what you did.";
+        g_cr.report_path = Shown(k.report);
+        g_cr.report_text = "To tell the developers about this, send this file with a few words on what you did.";
     } else {
         g_cr.report_head = "No report could be written";
         g_cr.report_text = "Its folder could not be written to. The log has the same lines.";
@@ -102,23 +134,35 @@ void PageCrash() {
     Ambient();
     const bool report = g_cr.c.report[0] != 0;
     const float w = std::min(ui.page.w, 1200.0f);     // as the setup screen: read from the couch too
-    const R r{(ui.W - w) * 0.5f, 150, w, 760};
+    const char* intro = g_cr.c.save_kind
+                            ? "Something went wrong, and Xenosaga Episode I had to stop. What happened since your newest save is lost."
+                            : "Something went wrong, and Xenosaga Episode I had to stop.";
+    // each well as tall as its text (a path over two lines, a long one on Windows, a larger text size), the panel as tall
+    // as they make it; where that is more than the screen has above its hints, the path's middle is left out
+    const float tw = w - 96 - 110, text_y = std::round(44 + LineH(kHead) * 0.5f + 10);   // the text under the head, at its size
+    auto well_h = [&](const std::string& t) { return std::max(150.0f, text_y + Para(kRow, 0, 0, tw, 0, t.c_str(), 99, false) + 40); };
+    const float room = 1008 - 16 - 20;   // from the screen's top to the hints (Footer)
+    const float rest = 44 + 80 + Para(kRow, 0, 0, w - 96, 0, intro, 99, false) + 30 + well_h(g_cr.save_text) + 20 + 20 + 4 +
+                       Para(kLabel, 0, 0, w - 96, 0, g_cr.small.c_str(), 2, false) + 24 + 58 + 44;
+    std::string report_text = g_cr.report_path.empty() ? g_cr.report_text : g_cr.report_path + "\n" + g_cr.report_text;
+    for (int lines = 2; lines > 0 && !g_cr.report_path.empty() && rest + well_h(report_text) > room; --lines)
+        report_text = Fit(g_cr.report_path, tw, lines) + "\n" + g_cr.report_text;
+    const float report_h = well_h(report_text), h = std::max(760.0f, rest + report_h);
+    const R r{(ui.W - w) * 0.5f, std::max(20.0f, std::min(150.0f, (room - h) * 0.5f + 20)), w, h};
     Panel(r);
     R in = r.in(48, 44);
     Text(kTitle, in.x, in.y + 28, c::kText, "The game stopped");
     in.top(80);
-    in.top(Para(kRow, in.x, in.y, in.w, c::kText2,
-                g_cr.c.save_kind ? "Something went wrong, and Xenosaga Episode I had to stop. What happened since your newest save is lost."
-                                 : "Something went wrong, and Xenosaga Episode I had to stop.") + 30);
+    in.top(Para(kRow, in.x, in.y, in.w, c::kText2, intro) + 30);
     auto well = [&](const R& box, ImU32 col, const char* icon, const std::string& head, const std::string& text) {
         Fill(box, c::kWell, 12);
         Fill({box.x, box.y, 4, box.h}, col);
         Icon(kIcoM, icon, box.x + 48, box.y + 44, col);
         Text(kHead, box.x + 90, box.y + 44, c::kText, head.c_str(), kL, box.w - 110);
-        Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, text.c_str(), 3);
+        Para(kRow, box.x + 90, box.y + text_y, box.w - 110, c::kText2, text.c_str());
     };
-    well(in.top(150, 20), g_cr.c.save_kind ? c::kUp : c::kText3, ic::kFloppyDisk, g_cr.save_head, g_cr.save_text);
-    well(in.top(180, 20), report ? c::kText3 : c::kWarn, report ? ic::kInfo : ic::kWarning, g_cr.report_head, g_cr.report_text);
+    well(in.top(well_h(g_cr.save_text), 20), g_cr.c.save_kind ? c::kUp : c::kText3, ic::kFloppyDisk, g_cr.save_head, g_cr.save_text);
+    well(in.top(report_h, 20), report ? c::kText3 : c::kWarn, report ? ic::kInfo : ic::kWarning, g_cr.report_head, report_text);
     Para(kLabel, in.x, in.y + 4, in.w, c::kText3, g_cr.small.c_str(), 2);
 
     if (Hit(kLeft) && report) g_cr.focus = 0;
@@ -129,7 +173,7 @@ void PageCrash() {
     static const struct { const char* label; const char* icon; float w; } kB[] = {
         {"Open the report's folder", ic::kFolderOpen, 380}, {"Close", ic::kSignOut, 180}};
     for (int i = 0; i < 2; ++i) {
-        const R b = row.left(kB[i].w, 16);
+        const R b = row.left(std::max(kB[i].w, TextW(kRowB, kB[i].label) + 38 + 64), 16);   // its label at any text size
         const bool can = i == 1 || report;
         if (can && Clicked(b)) g_cr.focus = i;
         if (!Button(b, kB[i].label, g_cr.focus == i, can, kB[i].icon) || !can) continue;
