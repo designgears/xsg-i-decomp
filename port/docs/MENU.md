@@ -734,8 +734,9 @@ open: that press turns it). It plays through the game's own input
 third of its HP, or under three quarters when the enemies' next blows could fell it (the hardest blow an ally took in
 this fight, else each standing enemy's plain attack). It heals with an Ether the unit can use, else, for a unit with no
 healing Ether, with a Med Kit or Med Kit S from the bag (the rarer kits stay the player's). Else it keeps on the enemy
-that falls soonest and presses the buttons that take the most off it within the turn's AP; else it ends the turn and
-keeps the AP. What a button does is known before it is first pressed: the game's damage formula (calc.c calcDmg) on the
+that falls soonest and presses the buttons that take the most off it within the turn's AP. When no button is foreseen to
+hurt any enemy (a level far too low, Albedo or Simeon at level 1), it still presses the cheapest one the game takes, since a
+critical hit or the one-hit cheat can; it ends the turn and keeps the AP only when there is none. What a button does is known before it is first pressed: the game's damage formula (calc.c calcDmg) on the
 unit's and the enemy's numbers, with the chance to miss or graze, criticals and weaknesses, the enemy's guard and
 resistances, on the average of the dice. A Boost in stock is used (R1 and the member's button, as a player does) as soon as the
 game takes one, since the boosted member keeps its own place in the round as well: on a member who can heal an ally in

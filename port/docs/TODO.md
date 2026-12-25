@@ -166,6 +166,13 @@ ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev
   upscaler's). The way into New game and Load is the 0.16 s fade every page opens with: looked at, nothing jumps, but not changed.
 - `[display] text_size` at 150 in a shop's Sell list and A.G.W.S. parts (only Buy was looked at; the repairs' rows keep their size), and in mail
   set as prose and the U.M.N. talk (only a mail in the PS2's columns was).
+- The fights (2026-12-25): the developers' 17 battle tests (cf9001 to cf9026, `.work/tools/play/bosses.sh`) seen to their end
+  with the level-1 pair they bring, on `story` with one-hit and haste; Tiamat (cf9021), which only Shion and Jr. can end,
+  with the late party of a level-40 save (`.work/tools/play/boss.py`). Every Ether of the six, their tech attacks and
+  the A.G.W.S. weapons of the four who can board (KOS-MOS and Ziggy see Board greyed) in the Simeon test fight
+  (`.work/tools/play/techs.py`), at 16:9 and a row at 21:9, 3440x1440 and 1440x1080. Not yet: the bosses on the story's
+  own maps (cf0740, cf0850, cf1440 to cf1460, cf2170, cf2790, cf3021, cf3130), which need a save from just before each;
+  whether a result screen comes before the scene after Tiamat.
 
 ## Features
 

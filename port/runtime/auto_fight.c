@@ -305,6 +305,28 @@ static int plan(ObjectTask *u, ObjectTask *target, int phase, int ap, int depth,
     return best;
 }
 
+/* The cheapest button the game takes from this phase on, an ICON_*; 0 none.  For when no button is foreseen to hurt: a
+   blow still may (a critical hit, the one-hit cheat), and ending every turn would never end the fight. */
+static int any_button(ObjectTask *u, ObjectTask *target, int phase, int ap)
+{
+    const KeyGuide *g = guide(u, phase);
+    const int least = u16at(calcUPGet(u), UP_FLAGS) & UPF_AGWS ? 3 : 2;
+    int icon = 0, cheapest = ap + 1;
+
+    if (ap < least || !g->rows)
+        return 0;
+    for (int i = 0; g->rows[i][0]; i++) {
+        const int next = g->rows[i][1];
+        if (g->rows[i][0] == ICON_CROSS || next == 0 || next == CMD_MENU || keyCmdChk(u, target, next) != 0)
+            continue;
+        if (keyCmdApGet(u, next) < cheapest) {
+            cheapest = keyCmdApGet(u, next);
+            icon = g->rows[i][0];
+        }
+    }
+    return icon;
+}
+
 static int ap_of(ObjectTask *u) { return ((const signed char *)calcUPGet(u))[UP_AP]; }
 static int hp_of(ObjectTask *u) { return s16at(calcUPGet(u), UP_HP); }
 static int next_ap(ObjectTask *u) { return ap_of(u) + TURN_AP < 6 ? ap_of(u) + TURN_AP : 6; }   /* calcAp: at most 6 */
@@ -322,11 +344,11 @@ static int falls(ObjectTask *u, ObjectTask *enemy, int ap)
     return dealt >= left ? 1000000 + left : (int)((long long)dealt * 1000 / left);
 }
 
-/* At the turn's start: the enemy that falls soonest, the weaker one of two */
+/* At the turn's start: the enemy that falls soonest, the weaker one of two; one it cannot hurt (-1) still beats none */
 static void aim(ObjectTask *u, ObjectTask **target)
 {
     ObjectTask **tbl, *best = 0;
-    int best_worth = -1;
+    int best_worth = -2;
     const int n = unitTblGet(1, &tbl);
 
     for (int i = 0; i < n; i++) {
@@ -535,6 +557,8 @@ unsigned short xsg_auto_key(ObjectTask *u, unsigned short key)
     again = u == last_unit && phase == last_phase && ap_of(u) == last_ap ? again + 1 : 0;
     last_unit = u, last_phase = phase, last_ap = ap_of(u);
     plan(u, target, phase, ap_of(u), 1, target ? hp_of(target) * 16 : 0, &first, &dealt);
+    if (!first && target)
+        first = any_button(u, target, phase, ap_of(u));
     if (!first || again >= 3)
         return CROSS;                   /* it ends the turn (keyCmdGet) */
     return mask[first];
