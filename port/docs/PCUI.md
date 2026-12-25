@@ -75,8 +75,10 @@ picture of the game's is in the repository or in a package.
 ## Progress (`page_progress.cpp`, `pm_progress.*`)
 
 What was found and what is left, from the flags the game keeps itself: items by place, Segment Addresses with their decoders, prizes of the drill and the casino, cards, Gnosis,
-keywords, Ether, techs, A.G.W.S., the story. "Within reach" is what lies in a room that can be entered at this point of the story; "lost for good" what no longer can. Places and things
-not seen yet are "?" and a count, until "Show everything". `pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
+keywords, Ether, techs, A.G.W.S., the story. "Within reach" is what lies in a room that can be entered at this point of the story; "lost for good" what no longer can. Kinds and places
+not seen yet are left out and counted in one dim line at the list's foot ("5 more lists later in the story"), until "Show everything"; each row says
+under its name what it counts ("Boxes opened and things picked up"), and the strip says "of the whole game done. Each list below counts for an equal
+share." `pm_progress_table.h` has numbers of flags and places only; names are read from the player's disc. What is counted, and how each
 total was found, is in `spec/progress.md`; skills, mails and records are left out because their totals could not be proven.
 
 Seen on 2026-12-25 (Linux, KWin): in a new game (3.8 %, Story 1/226, the kinds not met yet as "?") and in the player's save in the

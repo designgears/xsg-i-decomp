@@ -94,6 +94,10 @@ game loop stands still (`xsg_pm_vblank`) it says the field is not. A show that i
 J (unless the game has it bound) or the button shows it at any time; again, it goes. `[game] log_warnings` and `[game] log_sides` switch the
 warnings and the side goals. The minimap shares a corner only if it is set to the top left; then the two should be stacked (the goal under the map).
 
+The page's top panel says what to do now: the goal's title large, a pin with its place, its text. Beside it, when something would be lost
+(`closing`), "Can be missed soon" with each place and how many; otherwise, with `log_warnings` on, "You can go on" and "Nothing here can be
+missed by going on with the story."
+
 ## Checked
 
 Played from the New Game screen down the Monitoring Room's ladder on the Pleroma (point 109) by `tools/agent/route.py` (`TODO.md`, "The story, played"); each

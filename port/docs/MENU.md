@@ -574,9 +574,13 @@ Address); ladders and lifts have their own; save points, shops and the story's g
 holds the prize of a Segment Address has a hexagon with the address's number: green once opened, grey with a lock until
 then; the room's card says "Opened", "Decoder found" or "Shut" (flags 3201+, 3221+, 3241+, `pm_progress_room_segment`).
 The EVS's seat has a screen mark. Choosing a room shows its card: its name, the finds there, its Segment Address,
-what stands in it (save point, shop, EVS) and each way out: where to (a name once entered), used, not tried, or shut and
-why ("Shut for now: the story", "Shut: needs its decoder", "Shut: open it with the decoder", "Shut when last seen"); as
-many as fit, with "and N more" beside the heading for the rest. The card has a fixed size, so nothing below it moves when the choice does.
+what stands in it (save point, shop, E.V.S. point) and each way out in two lines: which side and what it leads to ("Left door
+to Lab", "Bottom ladder to a new room", "... to a room you know"; the side of a door comes from the way through it, so an
+L-shaped corridor does not call its left door the top one), then its state ("Used", "Not used yet", "Opens later in the
+story", "Needs its decoder", "Open it with the decoder", "Locked when you saw it"); as many as fit, with "and N more"
+beside the heading for the rest. The card has a fixed size, so nothing below it moves when the choice does. With the
+mouse, pointing at a room names it (once seen) and says what is left there. The legend under the map lists only the
+signs the shown level has, in plain words and at row size (`AreaLegend`, `AreaLegendHeight`).
 People with something new to say are not marked: a talk's counters (`talkFlagN`, fields such as `peep`) belong to the
 room's script object and start again with every entry, and no flag records a talk as heard, so the scripts cannot tell
 honestly. Names are the game's
@@ -584,9 +588,10 @@ honestly. Names are the game's
 
 Input: d-pad and stick from room to room, LT/RT (Z/C) and the wheel zoom, a drag pans, a click chooses, A (Enter) goes
 back to the player, Y (F) or the tabs change the level, X (R) shows the containers of the current room (the same
-setting as the minimap's). The Map page adds the places of the whole game, as Progress counts them: reached or not (no
-name), found, left within reach, lost. A click on a place, or Menu (Tab) from one place to the next, shows its card
-(found, left, within reach, lost, left in this room) instead of the room's; choosing a room brings the room's back.
+setting as the minimap's). The Map page adds the places of the whole game, as Progress counts them: the reached ones with
+found, left within reach, lost, and one dim line for the rest ("10 more places later in the story"). A click on a place,
+or Menu (Tab) from one reached place to the next, shows its card (found, left, within reach, lost, left in this room)
+instead of the room's; choosing a room brings the room's back.
 
 The goal card moves right of the minimap when that is in the top left corner.
 
