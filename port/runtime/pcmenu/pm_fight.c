@@ -62,6 +62,14 @@ void xsg_fight_change(void)
         went_in = leader;
 }
 
+/* The leader's model, motions and textures still lie where the field left them (the heads look_at_player.c
+   GameCfPlayerLoadResource looks at).  A leader who boarded an A.G.W.S. had the A.G.W.S.'s loaded over them, and the
+   fight fought again takes them for the leader's (Shion in cf1450: a crash in ACT_setHumanHand as she was created). */
+static int leader_whole(void)
+{
+    return *(int *)0x01000000 == 0x78656c && *(int *)0x01070800 == 0x585458 && *(int *)0x010B1000 == 0x544e4a;
+}
+
 /* The party has lost.  0: the game goes the way it always did, 1: the same fight again, 2: to the title, which may have
    a save to start */
 int xsg_fight_lost(void)
@@ -83,7 +91,7 @@ int xsg_fight_lost(void)
         return 2;
     if (next == HUD_OVER_RETRY)
         pm_save_put_back();
-    if (LEADER != model) {
+    if (LEADER != model || !leader_whole()) {
         GameCfPlayerLoadResource(1);
         model = LEADER;
     }

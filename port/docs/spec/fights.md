@@ -50,7 +50,9 @@ The E.V.S. copies (cf1449 Svarozic, cf1459 Stribog, cf1469 Perun, chaos in his E
 
 - **The defeat screen**: Try again, Change equipment, Load game and Quit to title leave no fight, HUD or battle music behind, by pad,
   by the HUD pointer's test set and by the real pointer (SDL events). Change equipment opens the camp menu and starts the fight again
-  when it closes. A click on a row acts at once, as in the title menu.
+  when it closes. A click on a row acts at once, as in the title menu. Try again after a fight lost with the leader in an
+  A.G.W.S. (Shion in cf1450) crashed as the leader was made again: the A.G.W.S.'s model lay over the leader's. pm_fight.c
+  loads the leader's again when its heads are not whole; seen in cf1450 in both builds (six tries 64-bit, one 32-bit).
 - **21:9** (3440x1440): cf3130 won by the auto battle (3400 EXP each), MOMO's Miracle Star, Shion's Dominion Tank and Ziggy's
   Bodyguard cast from the battle menu, the combos Floral Tempest, Gravity Well and Cyber Kick; the HUD stays in the corners, nothing
   is stretched (`.work/shots/play/fights5/f5w3130_*`, `.work/shots/play/techs/f5e_*`). The pictures of Dominion Tank are of its
