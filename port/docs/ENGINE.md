@@ -406,6 +406,29 @@ once a step) and up to 8 ms until the input is taken from the window (the UI's t
 What only the classic renderer needed, in the test room `field` with the engine alone (2026-12-25, before it went, `.work/tools/scene/cost.py`): the VU1 programs that
 still run took 0.04 % of the game thread's time (it was busy 6 %), the classic renderer's 4 MB copy of video memory was never touched, the GS's 150 MB were not made.
 
+With the classic renderer gone (`.work/tools/scene/lean/`, 2026-12-25, headless at 1920 x 1080, the default settings, one run of 20 s each in the test
+rooms, the machine shared; ms of CPU a second, and MB on the card), before and after Granite kept its spare memory (`port/gpu/CMakeLists.txt`):
+
+| | field, 60 | field, 120 | fight, 60 | fight, 120 | ev1140, 60 | ev1140, 120 | menu, 60 | menu, 120 |
+|---|---|---|---|---|---|---|---|---|
+| xsg-gpu, before | 127 | 166 | 130 | 171 | 112 | 145 | 43 | 43 |
+| xsg-gpu, after | 78 | 101 | 58 | 82 | 64 | 86 | 31 | 31 |
+| its main thread, before | 60 | 62 | 63 | 69 | 51 | 57 | 39 | 37 |
+| its main thread, after | 30 | 31 | 27 | 28 | 25 | 28 | 26 | 24 |
+| the card, before | 814 | 910 | 815 | 895 | 830 | 910 | 629 | 662 |
+| the card, after | 814 | 878 | 831 | 879 | 798 | 846 | 614 | 630 |
+
+A third of the main thread was the driver: each step's picture and the frame rate's needed a 16 MB piece each, and Granite kept one spare of a size,
+so pieces were made and freed anew at every step (in the field 90 a second); in the menu a 17.7 MB copy of a buffer, which Granite never reused at all.
+Now 14 calls at most in 8 s, from 2,400 to 2,500. The spares are kept on the card only; of the computer's own memory one of a size, as before (four put 14 to 20 MB more
+into the process). The game's own CPU (7 in the menu, 50 to 80 elsewhere, from run to run) is not touched by this. What is left: in xsg-gpu, the
+step's own picture, reading the GS stream for the texture names (`Collector`, `names::Look`) and the menu's frame on the main thread; on the frame
+rate's thread its drawing and the way between two steps (`Way`, once a step pair). In the game, the game; of the port's, `eg_game.cpp`'s look-ups
+(6 %), `gs_bridge.cpp` (6 %) and VU1 (3 %); its DMA thread wakes 100 times a second for nothing measurable (it serves a channel nobody started), the
+sound driver's 200 (2 ms a second, with sound off too: the game's sound timers run on it). Memory: the game 80 to 100 MB; xsg-gpu 350 to 380 MB,
+of it the driver's mappings 55 to 75, the heap 57 and the 32 MB ring, which both processes count but which is there once; it carries files and
+interface pictures of several MB and the fights' GS stream, and stays.
+
 Against the GS (`engine = ps2`) at 512 x 448, 0.00 to 0.07 % of the pixels off polygon edges differ by more than 8 in cf0230, cf0520, ev1020 and ev2110. In one picture of ev2450 it was 0.80 %,
 by a dark strip that was looked into afterwards. Other rooms were not compared.
 

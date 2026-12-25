@@ -202,13 +202,18 @@ xsg_patch(${_pgs_r} "							cmd->set_specialization_constant(2, format.color_psm
 ")
 
 # Granite takes memory from the driver 64 MB at a time for each kind and use of it, and never gives a piece back that it
-# once needed: a dozen of them, mostly empty.  16 MB pieces, and only one spare of each kind.  Its table of a million
-# descriptors is 32 MB, all of it touched; a quarter is plenty.
+# once needed: a dozen of them, mostly empty.  16 MB pieces, and at most four spares of a size on the card (one of the
+# computer's own memory, as each is in the process's), eight and 64 MB in all, the oldest given back first.  One spare of a
+# size was too few: a step's picture and the frame rate's, alike in size and each a piece of its own, were allocated and
+# freed anew at every step, 90 trips into the driver a second (ENGINE.md, Measured).
+# Its table of a million descriptors is 32 MB, all of it touched; a quarter is plenty.
 set(_granite ${parallel_gs_SOURCE_DIR}/Granite/vulkan)
 xsg_patch(${_granite}/memory_allocator.cpp "			64 * Util::LegionAllocator::NumSubBlocks * Util::LegionAllocator::NumSubBlocks *"
   "			16 * Util::LegionAllocator::NumSubBlocks * Util::LegionAllocator::NumSubBlocks *")
-xsg_patch(${_granite}/memory_allocator.cpp "	heap.blocks.push_back({ memory, size, memory_type, mode });
-" "	for (auto &block : heap.blocks)
+set(_mem_cpp ${_granite}/memory_allocator.cpp)
+file(READ ${_mem_cpp} _mem_src)
+if(NOT _mem_src MATCHES "card \\? 4u : 1u")
+  string(REPLACE "	for (auto &block : heap.blocks)
 	{
 		if (block.size == size && block.type == memory_type && block.mode == mode)
 		{
@@ -217,6 +222,59 @@ xsg_patch(${_granite}/memory_allocator.cpp "	heap.blocks.push_back({ memory, siz
 		}
 	}
 	heap.blocks.push_back({ memory, size, memory_type, mode });
+" "	heap.blocks.push_back({ memory, size, memory_type, mode });
+" _mem_src "${_mem_src}")   # (as an older build patched it)
+  string(REPLACE "	heap.blocks.push_back({ memory, size, memory_type, mode });
+" "	const bool card = (mem_props.memoryTypes[memory_type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0;
+	size_t same = 0;
+	for (auto &block : heap.blocks)
+		same += block.size == size && block.type == memory_type && block.mode == mode;
+	if (same >= (card ? 4u : 1u))
+	{
+		internal_free_no_recycle(size, memory_type, memory);
+		return;
+	}
+	heap.blocks.push_back({memory, size, memory_type, mode});
+	VkDeviceSize spare = 0;
+	for (auto &block : heap.blocks)
+		spare += block.size;
+	while (!heap.blocks.empty() && (heap.blocks.size() > 8 || spare > (64u << 20)))
+	{
+		spare -= heap.blocks.front().size;
+		internal_free_no_recycle(heap.blocks.front().size, heap.blocks.front().type, heap.blocks.front().memory);
+		heap.blocks.erase(heap.blocks.begin());
+	}
+" _mem_src "${_mem_src}")
+  if(NOT _mem_src MATCHES "card \\? 4u : 1u")
+    message(FATAL_ERROR "Granite memory_allocator.cpp: the spare-blocks patch no longer applies")
+  endif()
+  file(WRITE ${_mem_cpp} "${_mem_src}")
+endif()
+# A piece over 16 MB (not one made for a single image) goes to the spares as well; upstream gave it back at once.  The menu's
+# copy of a buffer, 1920x1152 and 17.7 MB, lasts a step, so it was made anew 60 times a second.
+xsg_patch(${_granite}/memory_allocator.hpp "	uint8_t memory_type = 0;
+" "	uint8_t memory_type = 0;
+	bool recycle = false;
+")
+xsg_patch(${_mem_cpp} "		VK_OBJECT_TYPE_DEVICE, 0, nullptr))
+	{
+		return false;
+	}
+
+	alloc->mode = mode;
+" "		VK_OBJECT_TYPE_DEVICE, 0, nullptr))
+	{
+		return false;
+	}
+
+	alloc->recycle = true;
+	alloc->mode = mode;
+")
+xsg_patch(${_mem_cpp} "		allocator.internal_free_no_recycle(size, memory_type, base);
+" "		if (recycle)
+			allocator.internal_free(size, memory_type, mode, base, host_base != nullptr);
+		else
+			allocator.internal_free_no_recycle(size, memory_type, base);
 ")
 xsg_patch(${_granite}/memory_allocator.cpp "1024ull * 1024ull * max_descriptor_size" "256ull * 1024ull * max_descriptor_size")
 xsg_patch(${_pgs_r} "BindlessResourceType::Image, 4096, 64 * 1024)" "BindlessResourceType::Image, 4096, 16 * 1024)")
