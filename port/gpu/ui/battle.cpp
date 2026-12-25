@@ -481,7 +481,9 @@ void Turns() {
     else std::snprintf(name, sizeof name, "%s", u.name);
     const float come = In(Key("whose", u.key), 0.2f), a = ui.a;
     ui.a *= come;
-    Lit(kRowB, x0 + kNow * 0.16f - (1 - come) * 16, kBase - kNow - 24, u.enemy ? IM_COL32(255, 168, 154, 255) : c::kText, name);
+    // over its tile, but within the screen: with one tile left a long name (Sophie Peithos) would run past the edge
+    const float at = std::min(x0 + kNow * 0.16f, right - TextW(kRowB, name) - 4);
+    Lit(kRowB, at - (1 - come) * 16, kBase - kNow - 24, u.enemy ? IM_COL32(255, 168, 154, 255) : c::kText, name);
     ui.a = a;
     Dial(dial, kBase - kDial - 4);
     Solid({dial - kDial, kBase - 2 * kDial - 4, 2 * kDial, 2 * kDial});
