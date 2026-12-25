@@ -12,6 +12,7 @@
 #include "gpu_ipc.h"
 #include "hud_shared.h"
 #include "pcmenu/pm_common.h"
+#include "xsg_play.h"
 #include "xsg_rt.h"
 
 extern void *xsg_gpu_shm_base(void);    /* gpu_client.cpp */
@@ -768,6 +769,8 @@ void xsg_hud_battle(void)
     menu();
     entries();
     trap_notice();
+    battle.auto_can = xsg_auto_fight_can();
+    battle.auto_on = xsg_auto_fight_on();
     PUT(battle, battle);
     memset(&battle, 0, sizeof battle);
 }
@@ -832,7 +835,7 @@ void xsg_hud_pages(const char *title, const char *page, int typed)
     /* as far as the game has come with its text, in this one's length */
     message.typed = typed < 0 || !of ? -1 : typed * xsg_text_letters(message.text) / of;
     message.wait = typed < 0;
-    message.turn = message.wait && xsg_cfg_on("game.text_auto") ? turn(&t, message.page, of) : 0;
+    message.turn = message.wait && (xsg_cfg_on("game.text_auto") || xsg_auto_fight_on()) ? turn(&t, message.page, of) : 0;   /* the auto battle reads on too */
     if (!message.turn)
         t.since = 0;
     said = xsg_frame;

@@ -10,8 +10,10 @@
 #include "../pcui/app.h"
 #include "../pcui/art.h"
 #include "../pcui/icons.h"
+#include "../xsg_input.h"
 #include "gpu_ipc.h"
 #include "pm.h"
+#include "prompts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -563,6 +565,29 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
     ui.a = keep;
 }
 
+/* [game] auto_battle's button, L3: no text of the game names it, so it has no PM_GLYPH_ */
+constexpr int kAutoMask = 0x0200;
+float AutoGlyph(float x, float cy, float h, bool draw) {
+    if (ui.device == kPad && PromptFamily() != 3)
+        for (auto& [btn, m] : xsginput::PadBinds())
+            if (m == kAutoMask)
+                if (const float w = PadButton(xsginput::PromptOfPadButton(btn), x, cy, h, draw)) return w;
+    const std::string key = xsginput::KeyNameFor(kAutoMask);
+    return KeyCap(key.empty() ? "\xe2\x80\x93" : key.c_str(), x, cy, h, c::kText, draw);
+}
+/* As PromptLabel; while it plays, lit, with what takes the fight back */
+void AutoPrompt(float x) {
+    const bool on = B().auto_on != 0;
+    const char* label = "Auto battle";
+    const R r{x, kPrompts - 17, AutoGlyph(0, 0, 25, false) + TextW(kLabel, label) + 30, 34};
+    const bool over = Hovered(GPU_MOUSE_UI_PROMPT, kAutoMask);
+    Fill(r, over ? IM_COL32(36, 50, 78, 235) : c::kPanel, 8);
+    const float w = AutoGlyph(x + 10, kPrompts, 25, true);
+    Text(kLabel, x + 19 + w, kPrompts, on ? c::kGold : over ? c::kText : c::kText2, label);
+    Hot(r, GPU_MOUSE_UI_PROMPT, kAutoMask);
+    if (on) Text(kLabel, r.r() + 16, kPrompts, c::kText2, "Press any button to take over");
+}
+
 void Moves() {
     const HudBattle& b = B();
     static const int kOrder[4] = {PM_GLYPH_SQUARE, PM_GLYPH_TRIANGLE, PM_GLYPH_CIRCLE, PM_GLYPH_CROSS};
@@ -578,8 +603,9 @@ void Moves() {
             }
     if (Tells("Button Display Panel")) Point({ui.side, top, w, float(i) * (kRow_ + kRowGap) - kRowGap});
     // the shoulder buttons
-    const float at = kEdge + PromptLabel(PM_GLYPH_L1, kEdge, kPrompts, b.details ? "Hide names" : "Show names", 0x0004) + 12;
-    PromptLabel(PM_GLYPH_R1, at, kPrompts, "Boost", 0x0008, b.boosting != 0);
+    const float at = ui.side + PromptLabel(PM_GLYPH_L1, ui.side, kPrompts, b.details ? "Hide names" : "Show names", 0x0004) + 12;
+    const float at2 = at + PromptLabel(PM_GLYPH_R1, at, kPrompts, "Boost", 0x0008, b.boosting != 0) + 12;
+    if (b.auto_can) AutoPrompt(at2);
 
     // over them: the combination so far, and the techs that this turn's points still reach with what to press for them
     float y = top - 16;
@@ -756,6 +782,7 @@ void BattleDraw() {
     if (B().list) Entries(under);
     else if (B().menu) Menu();
     else if (B().moves >= 0) Moves();
+    else if (B().auto_on) AutoPrompt(ui.side);
     ui.a = keep;
 }
 

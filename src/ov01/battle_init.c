@@ -988,6 +988,8 @@ int convKey2unit(ObjectTask *arg0, void *arg1, void *arg2, int arg3);
 int calcWpnUse(ObjectTask *unit, int idx);
 int calcAp(ObjectTask *unit, int delta);
 
+extern int xsg_auto_input(BattleUnit *unit, int *inp, BattleUnit **tgt);   /* [game] auto_battle (port/runtime/auto_fight.c) */
+
 int battleCtrlMan(BattleUnit *unit, int *inp)
 {
   int bit;
@@ -1018,7 +1020,9 @@ int battleCtrlMan(BattleUnit *unit, int *inp)
       ((Actor *) pTaskEnCur->work)->flags &= ~4;
     }
   }
-  ap = manInput(unit, inp);
+  ap = xsg_auto_input(unit, inp, &tgt);
+  if (ap < 0)
+    ap = manInput(unit, inp);
   if (inp[1] == 0x1a)
   {
     cmd[0] = 8;
@@ -2273,6 +2277,8 @@ int keyBuffSet(ObjectTask *unit, int key);
 int keyBuffChk(ObjectTask *unit, int *out);
 int keyCmdChk(ObjectTask *unit, BattleUnit *tgt, int cmd);
 
+extern unsigned short xsg_auto_key(ObjectTask *unit, unsigned short key);   /* [game] auto_battle */
+
 int keyCmdGet(ObjectTask *unit)
 {
     int buf[4];
@@ -2314,7 +2320,7 @@ int keyCmdGet(ObjectTask *unit)
     if (dataPadRead(0) & 0xA) {
         return 0;
     }
-    key = dataPadRead(1);
+    key = xsg_auto_key(unit, dataPadRead(1));
     if (key == 0) {
         return key;
     }

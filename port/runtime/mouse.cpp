@@ -527,6 +527,8 @@ unsigned xsg_mouse_pad_buttons(void) {
     return g_tap_left-- > 2 ? g_tap_mask : 0;
 }
 
+unsigned xsg_mouse_tapping(void) { return g_tap_left ? g_tap_mask : 0; }
+
 void xsg_mouse_pad_used(void) {
     Update();
     g_last_move = xsg_frame - 1000;   // the keyboard / pad moved the cursor: hover waits for motion

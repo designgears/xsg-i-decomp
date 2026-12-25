@@ -165,6 +165,8 @@ typedef struct {
     char help[HUD_LINE];            /* the chosen one's */
 
     HudNumber number[HUD_NUMBERS];
+    int32_t auto_can;               /* [game] auto_battle: its button (L3) works now */
+    int32_t auto_on;                /* the party fights by itself (port/runtime/auto_fight.c) */
 } HudBattle;
 
 /* The battle's messages: a technique's name, a line of the tutorial, the analysis of an enemy */

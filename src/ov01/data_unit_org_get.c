@@ -2652,6 +2652,8 @@ extern void thinkNoSet(int);
 extern u16 padConvTbl[];
 extern unsigned short PadData[];
 
+extern unsigned short xsg_auto_pad(int which, unsigned short r);   /* [game] auto_battle (port/runtime/auto_fight.c) */
+
 unsigned short dataPadRead(int arg0) {
     unsigned short r = 0;
     if (padMode == 0) {
@@ -2663,5 +2665,5 @@ unsigned short dataPadRead(int arg0) {
     } else {
         r = padData;
     }
-    return r;
+    return xsg_auto_pad(arg0, r);
 }

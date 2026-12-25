@@ -125,6 +125,8 @@ void xsg_caption_set(const char *utf8);
 
 /* sdk.c scePadRead: buttons (SCE_PAD mask, active high) the mouse presses this read. */
 unsigned xsg_mouse_pad_buttons(void);
+/* The buttons a tap holds down now (xsg_mouse_tap): not the player's own press */
+unsigned xsg_mouse_tapping(void);
 /* sdk.c: the keyboard / gamepad moved a cursor: hover waits for the pointer to move again. */
 void xsg_mouse_pad_used(void);
 /* Field walking (look_at_player.c GameCfPlayerMove): the left stick the mouse asks for,

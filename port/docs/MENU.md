@@ -554,6 +554,49 @@ the results. In his own turn the attack he has pressed goes faster too; the next
 their pitch and volume and start with the picture; one can end early when the next of its kind begins. Fast-forward wins
 where it is faster. The A.G.W.S. Battle and the other minigames are not affected.
 
+## Difficulty, cheats, auto battle
+
+`[game] difficulty` scales what a fight is decided by where the game computes it (`port/runtime/difficulty.c`, hooks in
+`src/ov01/calc.c`): the damage of every hit the party deals or takes (calcHitDmg, after the game has found it; heals are
+not scaled, at most 9999), the experience, T.Pts, E.Pts, S.Pts and money of the results (calcResult, so the results
+screen shows the scaled numbers), and how fast the party's Boost gauge fills (calcBp, at most one Boost a time).
+
+| Level | Damage dealt | Damage taken | Rewards | Boost gauge |
+| --- | --- | --- | --- | --- |
+| story | 200% | 40% | 150% | 200% |
+| easy | 140% | 70% | 125% | 150% |
+| original | 100% | 100% | 100% | 100% |
+| hard | 80% | 140% | 100% | 75% |
+| expert | 60% | 180% | 100% | 50% |
+
+The enemies keep their HP: the scripts of bosses read HP as a share of the whole (`cmd.c cmdHpPerGet`), so what happens
+at half HP still happens there. The fights in which the party cannot hurt the enemy (`cfEventGet() & 1`) stay so, and the
+two that must be lost still end that way. `original` multiplies by nothing. A change applies from the next hit.
+
+The section Cheats of the System page (`pcmenu/pm_cheats.c`) does things once: 100,000 G, 99 of every item the party
+has or a shop sells, 1,000 T.Pts, E.Pts and S.Pts each, a level for everyone (as a fight's experience gives it, Skills
+included), HP and EP full (in a fight only this, for those still standing). Three switches are settings: `[cheat]
+one_hit` (calcHitDmg, as the debug menu's one-hit switch), `no_encounters` (src/main/set_motion.c Check_Encount: a contact
+on the map; the story's fights come with its other call) and `party_haste` (calcWct: half the wait, as Haste). There is no
+invincibility: a fight that must be lost would never end.
+
+A game that has used a cheat, or runs with a switch on, is marked (`port/runtime/cheats.c`, `xsg_cheats_used()` for
+the achievements). The mark is in the PC save's header (`PM_SAVEF_CHEATS`), not in the game's data, and a game loaded
+from a marked save is marked from its start; the save list shows the mark beside the play time. Before the first cheat of
+a game the page asks once. The switches are settings, not the save's: a game started or loaded while one is on says so
+once, so that a clean game is not marked unawares.
+
+The auto battle (`port/runtime/auto_fight.c`): L3, keyboard 1, or a click on "Auto battle" at the foot of the fight switches
+it on; any other button, key or click switches it off and is kept from the game (unless a page of the battle's messages is
+open: that press turns it). It plays through the game's own input
+(battleCtrlMan, keyCmdGet), a button at a time once nothing is under way: an ally under a third of its HP is healed with an
+Ether the unit can use, else it picks the enemy and the buttons that do the most within the turn's AP, else it ends the
+turn and keeps the AP. What a button does is what it took off an enemy's HP the last time in this fight; one not tried yet
+is guessed above the best so far (a Tech Attack and a blow the enemy is weak to more), so each gets its try once. A menu the
+player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
+themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
+one) goes on without it. It is off again in the next fight.
+
 ## A lost fight
 
 With the modern interface the defeat screen comes up where the fight ended (`pcmenu/pm_fight.c`): "Try again" starts the same fight from

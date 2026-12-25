@@ -62,7 +62,9 @@ As of 2026-12-25. Take a line out when it is done.
 - Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
   data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
   U.M.N.'s mails and lists with a translation have not been seen on screen yet.
-- Difficulty, cheats, automatic battle.
+- Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle heals only with Ether, never
+  with items, and does not boost, guard or use the A.G.W.S. menu (Boost, guard, items, A.G.W.S. are for later). Not yet
+  seen running: `no_encounters` on a map with enemies; the auto battle with a member in an A.G.W.S.
 - The Log: errands, optional bosses and the minigames' prizes by name as side goals (their flags are not known yet).
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: Segment Address doors are not marked; a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); people worth talking to are not marked; most rooms have no name of their own (only the save rooms are named in `savemap.bin`); the goal waits for the log's `pmLogGoalScene` (a stub gives none); only the Elsa's layout has been looked at, the other places are as `gen_map.py` lays them out; not tried on Windows.

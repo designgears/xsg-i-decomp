@@ -51,7 +51,7 @@ static int operated(void)
         return 1;
     if (u)
         memcpy(&flags, *(void *const *)((const char *)u + 0x10), sizeof flags);
-    if (batCtrl[0] != 1 || (flags & UNIT_BY_ITSELF))
+    if (batCtrl[0] != 1 || (flags & UNIT_BY_ITSELF) || xsg_auto_fight_on())
         return 0;
     /* his turn: he chooses, or the attack he has pressed is under way and the next one can wait */
     return manWk[0] != 1 || (batCtrl[1] == 1 && !fifoNumGet(&fifoCmd) && !busyUnitChk(2));
