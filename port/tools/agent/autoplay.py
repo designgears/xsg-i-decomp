@@ -96,9 +96,16 @@ def main():
     st = _loop(Ctl(), a, False)
 
 
+def fights_lost(ctl):
+    """How many fights the party has lost (pm_fight.c xsg_fights_lost); None in a build without the count."""
+    a = ctl(op="sym", name="xsg_fights_lost")["addr"]
+    return int.from_bytes(bytes.fromhex(ctl(op="peek", addr=a, n=4)["hex"]), "little") if a else None
+
+
 def _loop(ctl, a, quiet):
     st = ctl(op="state")
     start = st["frame"]
+    lost = fights_lost(ctl)
     last_scene = None
     idle = 0
     battle_tick = 0
@@ -128,6 +135,12 @@ def _loop(ctl, a, quiet):
             st = ctl(op="idle", n=10)
             idle = 0
         elif mode == 5:
+            if lost is not None and fights_lost(ctl) != lost:
+                # the defeat screen: its first choice fights again, and a fight the party cannot win (a Gnosis that
+                # caught Shion in Mission 3) would come back for ever; the caller decides
+                st["fight_lost"] = True
+                print(time.strftime("%H:%M:%S"), "fight lost", flush=True)
+                break
             battle_tick += 1
             import battle
             try:

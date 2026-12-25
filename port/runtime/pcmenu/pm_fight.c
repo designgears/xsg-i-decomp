@@ -35,6 +35,7 @@ static int kept;                /* there is a state to go back to */
 static int went_in;             /* the leader in the field, when the menu before the fight named another; else 0 */
 static int model;               /* whose model is loaded */
 static unsigned times;          /* how often this one was lost */
+unsigned xsg_fights_lost;       /* every fight lost: the test tools (autoplay.py) stop at one rather than take its retry */
 int xsg_fight_again;            /* the room's own models are gone: every one comes from the disc (data_unit_org_get.c) */
 
 /* Each time a fight is about to start.  again: it was lost */
@@ -68,6 +69,7 @@ int xsg_fight_lost(void)
     int size, next;
     void *under;
 
+    xsg_fights_lost++;
     if (!kept || !xsg_pm_on())
         return 0;
     size = PICTURE_SIZE + ((xglCdGetFileSize(GameOverImagePath) + 0x7ff) & ~0x7ff);
