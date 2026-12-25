@@ -689,7 +689,9 @@ void Menu() {
         Slab(r, l);
         Icon(kIcoS, cmd.icon, r.x + 28, r.cy(), sel ? InkOf(l, can) : can ? kCommand : c::kText3);
         Text(kRow, r.x + 56, r.cy(), InkOf(l, can), cmd.name);
-        if (cmd.ap) {
+        if (!can && B().menu_why[i][0])   // a greyed one (the cursor passes it by) says why, where its cost was
+            Text(kLabel, r.r() - 18, r.cy(), Fade(c::kWarn, 0.8f), B().menu_why[i], kRt);
+        else if (cmd.ap) {
             const float uw = Text(kMicro, r.r() - 18, r.cy() + 2, Ink2Of(l, can), "AP", kRt);
             char b[8];
             std::snprintf(b, sizeof b, "%d", cmd.ap);
@@ -750,7 +752,9 @@ void Entries(float y) {
         const R r{ui.side, kFoot - 48 - h, hw, h};
         Panel(r);
         Fill({r.x, r.y, 5, r.h - 18}, c::kGold);
-        Text(kRowB, r.x + 26, r.y + 29, c::kText, b.entry[b.list_sel].name, kL, hw - 52);
+        // a greyed one says why, as the menus' items do
+        const float ww = b.list_why[0] ? Text(kLabel, r.r() - 26, r.y + 29, c::kWarn, b.list_why, kRt) + 14 : 0;
+        Text(kRowB, r.x + 26, r.y + 29, c::kText, b.entry[b.list_sel].name, kL, hw - 52 - ww);
         Describe(kBody, r.x + 26, r.y + 52, hw - 52, c::kText2, b.help, 3);
     }
     Foot("Use");

@@ -169,6 +169,8 @@ typedef struct {
     HudNumber number[HUD_NUMBERS];
     int32_t auto_can;               /* [game] auto_battle: its button (L3) works now */
     int32_t auto_on;                /* the party fights by itself (port/runtime/auto_fight.c) */
+    char list_why[HUD_NAME];        /* why the chosen one of the list can't be used, "" when it can */
+    char menu_why[5][24];           /* why each of menu_row can't be used, "" when it can */
 } HudBattle;
 
 /* The battle's messages: a technique's name, a line of the tutorial, the analysis of an enemy */

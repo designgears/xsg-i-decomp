@@ -6,6 +6,8 @@
  * Only their drawing is left out (the PORT_HOST blocks in src/ that call in here), and what they were about to
  * draw is read from the same records instead.  Nothing here changes any state of the game.
  */
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "battle_text.h"
@@ -625,6 +627,32 @@ static void moves(void)
     }
 }
 
+extern unsigned char *dataEthGet(int index), *dataItmGet(int index), cfEventGet(void);
+extern int dataItmBoxChk(int id), calcTgtUnitTbl(int unit, int flag, int out);
+
+/* ov01 menu.c menuCmdExecChk, by the row's label (the GPU side's names): why a row is off */
+extern int calcStatGet(ObjectTask *unit, int category, int flag);
+static const char *menu_off(ObjectTask *u, int label)
+{
+    const unsigned char *up = calcUPGet(u);
+    int i, n = 0;
+
+    switch (label) {
+    case 0:
+        return calcStatGet(u, 1, 0x1000) ? "Sealed" : "No Ether set";
+    case 1:
+        for (i = 1; i < 0x23; i++)
+            n += dataItmBoxChk(i);
+        return n ? "Not from an A.G.W.S." : "No items";
+    case 2:
+        return "Nowhere to move";
+    case 3:
+        return cfEventGet() & 4 ? "Not in this fight" : !(u16at(up, UP_FLAGS) & UPF_AGWS) && !s16at(up, 0x54) ? "No A.G.W.S. set" : "Can't board now";
+    default:
+        return "Can't be used now";
+    }
+}
+
 static void menu(void)
 {
     ObjectTask *u;
@@ -640,6 +668,7 @@ static void menu(void)
     for (i = 0; i < 5; i++) {
         battle.menu_row[i].label = row[i][0];
         battle.menu_row[i].can = menuCmdExecChk(u, row[i][1]) != 0;
+        snprintf(battle.menu_why[i], sizeof battle.menu_why[i], "%s", battle.menu_row[i].can ? "" : menu_off(u, row[i][0]));
     }
 }
 
@@ -652,6 +681,40 @@ void xsg_hud_list(const void *win, const void *items, int sel, int cols)
     list.cols = cols;
     list.frame = xsg_frame;
 }
+/* ov01 calc.c calcEthEnableChk / calcItmEnableChk: why the k-th row (menu.c menuOpenEth / menuOpenItm's order) is off */
+static const char *why_off(int which, int k, int cost)
+{
+    ObjectTask *u = actUnitGet();
+    const unsigned char *up = u ? calcUPGet(u) : 0;
+    static char s[HUD_NAME];
+    int id = 0, i;
+
+    if (!up)
+        return "";
+    if (which == 1) {
+        for (i = 0; i < 12 && !id; i++)
+            if (s16at(up, 0x8E + 2 * i) && k-- == 0)
+                id = s16at(up, 0x8E + 2 * i);
+        if (!id)
+            return "";
+        if (s16at(up, UP_EP) < cost)
+            return snprintf(s, sizeof s, "%d EP short", cost - s16at(up, UP_EP)), s;
+        if (id == 3 && (cfEventGet() & 8))
+            return "Can't be used in this fight";
+        if (!calcTgtUnitTbl((int)(intptr_t)u, *dataTecGet(s16at(dataEthGet(id), 6)), 0))
+            return "No one to use it on";
+        return "Can't be used now";
+    }
+    for (i = 1; i < 0x24 && !id; i++)
+        if (dataItmBoxChk(i) > 0 && k-- == 0)
+            id = i;
+    if (!id)
+        return "";
+    if (id == 0x10 && (cfEventGet() & 8))
+        return "Can't be used in this fight";
+    return calcTgtUnitTbl((int)(intptr_t)u, dataItmGet(id)[8], 0) ? "Can't be used now" : "No one to use it on";
+}
+
 static void entries(void)
 {
     typedef struct { const char *name, *help; signed char off; unsigned char count; short id; } Entry;
@@ -671,6 +734,8 @@ static void entries(void)
     battle.list_n = i;
     if (list.sel >= 0 && list.sel < i)
         pm_text(battle.help, sizeof battle.help, e[list.sel].help), pm_words(battle.help, sizeof battle.help);
+    snprintf(battle.list_why, sizeof battle.list_why, "%s",
+             list.sel >= 0 && list.sel < i && e[list.sel].off ? why_off(list.which, list.sel, e[list.sel].count) : "");
 }
 
 /* battle_init.c objDispEnCur: the cursor over the target */
