@@ -226,15 +226,19 @@ XSG_GAME_DIR=$PWD/game port/packaging/make_windows_zip.sh --build   # configure+
 port/packaging/make_windows_zip.sh --out /tmp/x.zip --keep-dir      # pack an existing build
 ```
 
-`--game64 <x32-win>/xsg64.exe` also packs the 64-bit game (X32.md, On Windows) beside `xsg.exe`, stripped, with a
-README paragraph saying it is a preview, that it shares `xsg.exe`'s folders, and that `xsg64.exe --selftest` checks
-it. `.work/linux/winbuild.sh` packs it so by default (2026-12-25: the zip 14 MB instead of 11; `xsg64.exe` imports
+`--game64 <x32-win>/xsg64.exe` packs the 64-bit game (X32.md, On Windows) as `xsg.exe`, the one a player starts,
+and the 32-bit game as `xsg32.exe` beside it (with `xsg.dll`), each stripped by its own kind of PE, with a README
+paragraph saying both share their folders and that `xsg.exe --selftest` checks the 64-bit one. An install whose
+`xsg.exe` was the 32-bit game goes on with the new one: nothing is found by the program's name. The release job and
+`.work/linux/winbuild.sh` pack it so (2026-12-25: the zip 14 MB instead of 11; the 64-bit game imports
 only the UCRT, `KERNEL32`, `SHELL32`, `ole32`, `WINMM`, `WS2_32` and `api-ms-win-core-synch`; `licenses/` has
 `MinGW-w64-runtime.txt` for its winpthread; no path of the build machine in it).
 
 ```
 Xenosaga_Episode_I/
-  xsg.exe                 stub at image base 0x10000 (reserves PS2 RAM; icon + version resource)
+  xsg.exe                 the 64-bit game (--game64; static, icon + version resource)
+  xsg32.exe               with --game64 (else xsg.exe): stub at image base 0x10000 (reserves PS2 RAM;
+                          icon + version resource) that loads xsg.dll
   xsg.dll                 the game and runtime (32-bit)
   gpu/xsg-gpu.exe         the renderer (64-bit; icon + version resource)
   gpu/SDL3.dll            SDL 3.4.20 (official MinGW release)

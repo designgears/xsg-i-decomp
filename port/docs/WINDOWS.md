@@ -1,13 +1,15 @@
 # Windows port: cross-built with MinGW, run on Windows
 
 Branch `pc-port`, from 2026-11-12. Both processes cross-compile on Linux with MinGW-w64 (gcc 16.2) into
-native Windows programs: the game is 32-bit (`xsg.exe` + `xsg.dll`), the renderer is 64-bit
-(`gpu\xsg-gpu.exe` + `SDL3.dll`). With `X32=ON` (the default) it then builds the 64-bit game
-`xsg64.exe` on this machine (X32.md, On Windows; it needs `port/build` configured, and takes the MinGW headers and
-libraries out of the image into `.work/tools/builds/mingw64`) and packs it beside `xsg.exe`. Windows builds are run
-on Windows only, not under Wine or Proton.
-A 64-bit game, `xsg64.exe`, is built by the x32 lowering instead (X32.md, On Windows); it has not run yet. It uses
-`xsg.exe`'s folders for settings, saves, the memory card and mods.
+native Windows programs: the 32-bit game (`xsg.dll` and the small `xsg.exe` that loads it) and the 64-bit
+renderer (`gpu\xsg-gpu.exe` + `SDL3.dll`). The 64-bit game is built from the same sources by the x32 lowering
+(X32.md, On Windows): with `X32=ON` (the default) `.work/linux/winbuild.sh` builds it on this machine (it needs
+`port/build` configured, and takes the MinGW headers and libraries out of the image into
+`.work/tools/builds/mingw64`), as the release job does. The zip has the 64-bit game as `xsg.exe`, the one a player
+starts, and the 32-bit one beside it as `xsg32.exe` (with `xsg.dll`), kept to compare with (2026-12-25; before, the
+32-bit game was `xsg.exe` and the 64-bit one `xsg64.exe`). Both use the same folders for settings, saves, the memory
+card and mods, whatever their names, so an install whose `xsg.exe` is replaced goes on as it was. Windows builds
+are run on Windows only, not under Wine or Proton.
 
 Seen on real Windows: on Windows 11 with an RTX 5090, 2026-12-23 and 24, the same cross build (made in
 Docker on that PC) played windowed and headless through walking, battles, cutscenes, shops, menus and

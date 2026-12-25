@@ -8,8 +8,9 @@
 #               paths compiled in), under the build lock
 #   --out FILE  output path (default: <repo>/Xenosaga_Episode_I-Windows.zip)
 #   --keep-dir  leave the staging folder in <build>/zip/Xenosaga_Episode_I afterwards
-#   --game64 EXE  also pack the 64-bit game (port/x32/build_x32.py --target x86_64-w64-windows-gnu)
-#               as xsg64.exe beside xsg.exe, with the same gpu\ and share\ (port/docs/X32.md)
+#   --game64 EXE  pack the 64-bit game (port/x32/build_x32.py --target x86_64-w64-windows-gnu) as
+#               xsg.exe, the one a player starts, and the 32-bit one beside it as xsg32.exe (with its
+#               xsg.dll), both with the same gpu\ and share\ (port/docs/X32.md)
 #
 # Env: XSG_WIN_BUILD (default port/build-win32-pkg), XSG_GAME_DIR (build time only: where
 # the build reads the IOP modules; default <repo>/game), XSG_PGS_SOURCE_DIR (optional).
@@ -74,11 +75,15 @@ rm -rf "$stage"
 mkdir -p "$stage/gpu" "$stage/share/xsg"
 
 put() { install -m 644 "$1" "$2"; }
-put "$exe" "$stage/xsg.exe"
+# with the 64-bit game, xsg.exe is it (what a player starts, and what an install's old xsg.exe is replaced by:
+# the settings and saves do not depend on the name) and the 32-bit one is xsg32.exe, kept to compare with
+exe32=$stage/xsg.exe
+[ -z "$game64" ] || exe32=$stage/xsg32.exe
+put "$exe" "$exe32"
 put "$dll" "$stage/xsg.dll"
 put "$gpu" "$stage/gpu/xsg-gpu.exe"
 put "$sdl" "$stage/gpu/SDL3.dll"
-[ -z "$game64" ] || put "$game64" "$stage/xsg64.exe"
+[ -z "$game64" ] || put "$game64" "$stage/xsg.exe"
 
 # ---- MinGW runtime DLLs each binary imports (the default build links them statically,
 #      so normally none; a build that links them dynamically gets the right 32/64-bit copies) ----
@@ -108,8 +113,8 @@ bundle_deps() {   # prefix binary destdir
     done
 }
 bundle_deps $P32 "$stage/xsg.dll" "$stage"
-bundle_deps $P32 "$stage/xsg.exe" "$stage"
-[ -z "$game64" ] || bundle_deps $P64 "$stage/xsg64.exe" "$stage"
+bundle_deps $P32 "$exe32" "$stage"
+[ -z "$game64" ] || bundle_deps $P64 "$stage/xsg.exe" "$stage"
 bundle_deps $P64 "$stage/gpu/xsg-gpu.exe" "$stage/gpu"
 bundle_deps $P64 "$stage/gpu/SDL3.dll" "$stage/gpu"
 
@@ -138,7 +143,7 @@ fi
 # ---- strip (the build tree keeps -g); keep the symbol tables for crash addresses ----
 before=$(du -sb "$stage" | cut -f1)
 for f in "$stage"/*.exe "$stage"/*.dll; do
-    case $f in */xsg64.exe) "$P64-strip" --strip-debug "$f" ;; *) "$P32-strip" --strip-debug "$f" ;; esac
+    if file -L "$f" | grep -q 'PE32+'; then "$P64-strip" --strip-debug "$f"; else "$P32-strip" --strip-debug "$f"; fi
 done
 for f in "$stage"/gpu/*.exe "$stage"/gpu/*.dll; do "$P64-strip" --strip-debug "$f"; done
 after=$(du -sb "$stage" | cut -f1)
@@ -206,10 +211,11 @@ fi
 if [ -n "$game64" ]; then
     cat >> "$stage/README.txt" <<'EOF'
 
-xsg64.exe is the same game built as a 64-bit program (a preview).  It uses
-the same gpu\ folder, settings, saves, memory card and mods as xsg.exe, so
-either can load what the other saved; start it instead of xsg.exe to try it.
-"xsg64.exe --selftest" checks what it needs from Windows, without the disc.
+xsg.exe is the game built as a 64-bit program; xsg32.exe (with xsg.dll) is
+the 32-bit build of the same game, kept to compare with.  Both use the same
+gpu\ folder, settings, saves, memory card and mods, so either loads what the
+other saved.  An xsg64.exe left from an older package can be deleted.
+"xsg.exe --selftest" checks what it needs from Windows, without the disc.
 EOF
 fi
 sed -i 's/$/\r/' "$stage/README.txt"   # CRLF for Notepad

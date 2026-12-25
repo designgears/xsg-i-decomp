@@ -149,6 +149,13 @@ def main():
 
     # ---- ir ----------------------------------------------------------------
     db = json.loads(run(["ninja", "-C", a.build, "-t", "compdb"]))
+    # the sources the normal build generates (vu0gen/) and has not made yet, as in a tree that was only configured
+    # (the release job's, which builds the 64-bit game for Windows): made first, by that build's own rules
+    made = {l.split(":")[0] for l in run(["ninja", "-C", a.build, "-t", "targets", "all"]).splitlines()}
+    gen = sorted({e["file"] for e in db if e["file"].endswith((".c", ".cpp", ".s", ".S")) and e["file"] in made
+                  and not os.path.exists(os.path.join(e["directory"], e["file"]))})
+    if gen:
+        run(["ninja", "-C", a.build] + gen)
     inputs = []  # (kind, unit, group, tuid, prefix, path, rename)
     jobs = []
     levels = {}  # bc -> the -O the normal build gives the file: lower optimizes it the same

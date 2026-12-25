@@ -38,7 +38,7 @@ static void fd_printf(int fd, const char *fmt, ...)
     if (n > 0) fd_write(fd, b, (size_t)n < sizeof b ? (size_t)n : sizeof b - 1);
 }
 
-/* "xsg64.exe+0x1234": the module an address lies in, and its offset there */
+/* "xsg.exe+0x1234": the module an address lies in, and its offset there */
 static void where(uintptr_t a, char *out, size_t n)
 {
     HMODULE m = NULL;
@@ -75,7 +75,7 @@ static void walk(CONTEXT c, int fd)
             c.Rsp += 8;
         }
     }
-    fd_printf(fd, "  (names: llvm-symbolizer --obj=xsg64.exe --relative-address 0x<offset>)\n");
+    fd_printf(fd, "  (names: llvm-symbolizer --obj=<that module> --relative-address 0x<offset>)\n");
 }
 
 void x32h_backtrace_fd(int fd)

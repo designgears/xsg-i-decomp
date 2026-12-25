@@ -53,9 +53,13 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
+      # MinGW for the 32-bit game and the renderer; the Linux job's toolchain too for the 64-bit game, whose sources
+      # and flags are the Linux build's, lowered to x86-64 Windows (port/docs/X32.md, On Windows)
       - name: Install toolchain
         run: |
-          pacman -Syu --noconfirm --needed git cmake ninja python mingw-w64-gcc shaderc file curl zip unzip
+          printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git cmake ninja python mingw-w64-gcc shaderc file curl zip unzip \
+            lib32-glibc lib32-gcc-libs sdl3 vulkan-headers clang lld llvm
       - uses: actions/checkout@v4
       - name: Mark the checkout safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -65,17 +69,35 @@ jobs:
           curl -fL --retry 3 -o /tmp/sdl3.tar.gz "$SDL3_MINGW_URL"
           echo "$SDL3_MINGW_SHA256  /tmp/sdl3.tar.gz" | sha256sum -c -
           tar -xzf /tmp/sdl3.tar.gz -C .work/tools
-      - name: Build and package
+      - name: Build the 32-bit game and the renderer
         run: |
-          XSG_WIN_BUILD=$PWD/port/build-win32-pkg XSG_GAME_DIR=/nonexistent \
-            port/packaging/make_windows_zip.sh --build --out "$PWD/Xenosaga_Episode_I-windows.zip"
+          cmake -S port -B port/build-win32-pkg -G Ninja -DCMAKE_TOOLCHAIN_FILE="$PWD/port/cmake/mingw-i686.cmake" \
+            -DXSG_PACKAGED=ON -DXSG_GAME_DIR=/nonexistent
+          cmake --build port/build-win32-pkg -j"$(nproc)"
+      - name: Build the 64-bit game
+        run: |
+          cmake -S port -B port/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXSG_PACKAGED=ON -DXSG_GAME_DIR=/nonexistent \
+            -DXSG_X32=OFF
+          python3 port/x32/build_x32.py --build port/build --packaged --target x86_64-w64-windows-gnu --sysroot /usr \
+            --rc port/build-win32-pkg/xsg.rc --out port/build-win64 -j"$(nproc)"
+      # xsg.exe the 64-bit game, xsg32.exe (and xsg.dll) the 32-bit one beside it
+      - name: Package
+        run: |
+          XSG_WIN_BUILD=$PWD/port/build-win32-pkg XSG_GAME_DIR=/nonexistent port/packaging/make_windows_zip.sh \
+            --game64 port/build-win64/xsg64.exe --out "$PWD/Xenosaga_Episode_I-windows.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-zip
           path: Xenosaga_Episode_I-windows.zip
           if-no-files-found: error
-      - name: Debug symbols (unstripped xsg.dll and xsg-gpu.exe, for addr2line on crash/hang logs)
-        run: cd port/build-win32-pkg && zip -9 "$GITHUB_WORKSPACE/xsg-windows-symbols.zip" xsg.dll xsg.exe gpu/xsg-gpu.exe
+      - name: Debug symbols (the unstripped binaries under the zip's names, for addr2line on crash/hang logs)
+        run: |
+          mkdir -p symbols/gpu
+          cp port/build-win64/xsg64.exe symbols/xsg.exe
+          cp port/build-win32-pkg/xsg.exe symbols/xsg32.exe
+          cp port/build-win32-pkg/xsg.dll symbols/
+          cp port/build-win32-pkg/gpu/xsg-gpu.exe symbols/gpu/
+          cd symbols && zip -9 -r "$GITHUB_WORKSPACE/xsg-windows-symbols.zip" .
       - uses: actions/upload-artifact@v4
         with:
           name: windows-symbols
