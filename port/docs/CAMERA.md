@@ -17,7 +17,8 @@ player walks in the field; cutscenes, scripts that place the camera, battles and
 `game.c` calls `xsg_freecam` after the game's own camera, which runs as ever (camera areas, fog, scripts) and is then
 overruled.  It is a ball of 22 cm that is pushed from the leader's head to where the camera should be and stops at the
 first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
-comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Her head's height is that of
+comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one; on a ladder above and below too, or going
+down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
 metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
 within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her

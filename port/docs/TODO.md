@@ -90,7 +90,6 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
 - The defeat screen with the mouse, "Load game" and "Quit to title" on it.
-- Climbing down a ladder with the third-person camera.
 
 ## Features
 

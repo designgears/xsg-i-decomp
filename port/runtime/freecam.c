@@ -400,17 +400,20 @@ static float tall(const char *player)
 }
 
 /* It feels to both sides, and glides nearer before something is in its way, the more the nearer that is: otherwise it
-   would jump where it grazes an edge */
+   would jump where it grazes an edge.  On a ladder, where she goes up and down, it feels above and below as well: going
+   down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it */
 static float feel(const float *feet, float head, float want, float got)
 {
     static const float off[] = { 0.10f, -0.10f, 0.20f, -0.20f, 0.32f, -0.32f };
+    const unsigned n = sizeof off / sizeof off[0];
     float middle[3];
     unsigned i;
     int what, open_;
 
-    for (i = 0; i < sizeof off / sizeof off[0]; i++) {
-        const float side_ = place(feet, head, cam.yaw + off[i], cam.pitch, want, middle, &what, &open_);
-        const float k = (off[i] < 0 ? -off[i] : off[i]) / 0.42f, limit = side_ + (want - side_) * k * k * (3 - 2 * k);
+    for (i = 0; i < (cam.hangs > 0 ? 2 * n : n); i++) {
+        const float o = off[i % n], up = i < n ? 0 : o;
+        const float side_ = place(feet, head, cam.yaw + o - up, cam.pitch + up, want, middle, &what, &open_);
+        const float k = (o < 0 ? -o : o) / 0.42f, limit = side_ + (want - side_) * k * k * (3 - 2 * k);
         if (limit < got)
             got = limit;
     }
