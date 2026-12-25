@@ -29,16 +29,15 @@ As of 2026-12-25. Take a line out when it is done.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
-- Then: one check of all rooms, scenes and fights with the engine alone, `XSG_CLASSIC` off by default, and the classic renderer's files taken out
-  (ENGINE.md, "Before the classic renderer's files go"). `XSG_CLASSIC` off was built and run on Linux only, not on Windows or macOS.
+- The classic renderer is gone (ENGINE.md, "What the classic renderer left behind"): built and run without it on Linux, built for Windows, not run
+  there or on macOS; the game still fills its batches with what only it read.
 - Other cards (ENGINE.md, Other graphics cards): NVIDIA, AMD's Raphael graphics (RADV) and lavapipe on Linux, Intel on Windows (t3box1). Not a Steam
   Deck, macOS (MoltenVK, KosmicKrisp), AMD or NVIDIA under Windows; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`,
   not on a card that lacks a format.
 - lavapipe: the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200. The white
   corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
-- A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; with the new engine only,
-  not the classic renderer (its caches in `gs_bridge` are not sent again); the PS2 chip goes on after one in a room (seen once), with what the GS drew
-  itself gone until drawn again.
+- A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; the PS2 chip goes on
+  after one in a room (seen once), with what the GS drew itself gone until drawn again.
 - The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
   the PC's sleep (rather than the process stopped) were not.
 
@@ -73,10 +72,10 @@ Left over:
 
 ## Windows (WINDOWS.md)
 
-What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and off) compiles, links and packs, but
+What only Windows can show. The cross builds of 2026-12-25 (with the classic renderer and after it went) compile, link and pack, but
 `t3box1` was in use at each look that day, so nothing merged since 2026-12-24 has run on Windows:
 
-- The new engine as the default renderer, and the build without the classic one (`XSG_CLASSIC` off): a boot, a room,
+- The new engine as the renderer, with the classic one gone: a boot, a room,
   a fight, a cutscene; its pipeline list (`eg_warm.cpp`) and its HDR rows on a Windows HDR screen.
 - New Game+, the randomizer, the enemy book (its sheets written to `%LOCALAPPDATA%\xsg\cache\book` while a fight
   goes on, replaced over an existing sheet), the music player, photo mode (its picture in `Pictures\xsg`), the title
@@ -154,9 +153,6 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
   Not done: ladders, lifts, a cutscene starting mid-turn, the way back from a fight (the tool keeps fights off).
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
-- Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
-  The Gnosis is as made; ev2500 and ev2520 are alike in both renderers, the new engine has more wall beside 4:3 (`spec/WIDEEV.md`).
-- Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
   room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
   see when, so they stay), the start of a fight (the encounter's effect, drawn by the game: `grPutFT4`, `encEffObj`; 12 and 16 ms late in two steps at
@@ -263,7 +259,7 @@ Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
   database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not
-  the live model): none with the classic renderer or the classic battle display, no idle motion, an enemy's effect parts
+  the live model): none with the classic battle display, no idle motion, an enemy's effect parts
   left out; sheets taken of the battle tests' sets (`.work/tools/enemybook/all.py`, 71 sets that hold all 110 enemies, in the battle
   test room with KOS-MOS and Shion, not in the enemies' own arenas): no sheet of Mintia (effect parts only), nor of the enemies of
   sets the test party loses before its first turn (Jaldabaoth and Sophie, Gigas, Schutz, DOMO-β, often the Byproducts); Steal seen with

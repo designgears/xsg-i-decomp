@@ -5,12 +5,12 @@ reproduced (paraLLEl-GS) at 512 x 448, the exact reference, which the looks "Ori
 game runs. It is not finished: TODO.md has what is missing.
 
 This engine has no emulation under it: neither the GS nor a VU1 program of a model runs. Older settings files are read so (`settings.c`, `menu/cfg.cpp`,
-which writes the file back): `engine = classic` or no `engine` becomes `new`, and `ps2` where they had `renderer.native = 0`; `native` is dropped.
+which writes the file back): `engine = classic`, any other value or no `engine` becomes `new`, and `ps2` where they had `renderer.native = 0`; `native`
+is dropped.
 
-The classic renderer (NATIVE_RENDERER.md: the GS's emulation with its own picture painted over it) is still built, for comparing, while the cmake option
-`XSG_CLASSIC` is on (the default for now). With it off, `native.cpp`, `native_skin.cpp`, `native_sky.cpp`, `native_fx.cpp` and their shaders are not compiled, and
-`native.h` and `native_fx.h` are empty stand-ins. With it on, `[debug] classic = 1` puts the classic renderer in the engine's place (`drawn_by.h` decides
-for xsg-gpu, `xsg_eg_on` for the game).
+The classic renderer (NATIVE_RENDERER.md: the GS's emulation with its own picture painted over it) was taken out on 2026-12-25, with the cmake option
+`XSG_CLASSIC` and `[debug] classic` ("What the classic renderer left behind", below). `drawn_by.h` says which of the two draws for xsg-gpu, `xsg_eg_on`
+for the game.
 
 The design, its reasons and measurements are in `spec/RENDER2.md` and, for its parts, `spec/RENDER2_LIGHT.md`, `RENDER2_PICTURE.md` and `RENDER2_SURFACE.md`. They were
 written before and during the building; where they differ from the code, the code is right.
@@ -60,9 +60,9 @@ films: -0.5 to 511.5) is moved to whole pixels before it is drawn, as the GS fil
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.
 
-## What still needs the GS or the classic renderer
+## What still needs the GS
 
-With `engine = new` the engine is alone: the GS's emulation and the classic renderer are not even made (`StartGs`, `xsgnative::Wake`).
+With `engine = new` the engine is alone: the GS's emulation is not even made (`StartGs`).
 What is left of them, from the code paths on 2026-12-25:
 
 | what | with `engine = new` today | what it needs |
@@ -75,7 +75,7 @@ What is left of them, from the code paths on 2026-12-25:
 | defocus type 9 (`game_defocus.c`: EXTWRITE writes circuit 2's picture back and circuit 1 shows that copy; Shion's dream, ev1190; test: `debug.defocus9`), PMODE's mix of the two circuits | the engine shows the picture it drew, whatever circuit 1 points at (`Shown` in `eg_prim.cpp`); EXTWRITE is still a copy in its own memory (`eg_display.cpp`). The circuits are mixed by neither renderer: `Priv` in `xsg_gpu.cpp` shows circuit 1 opaque | nothing; see below |
 | `debug.shot` | the engine's finished picture at those vblanks (`EngineShot` in `gs_bridge.cpp`); `shot_fbp` and `shot_vram` only with the GS | nothing |
 | `GPU_MSG_READ_VRAM` (all 4 MB: `gs_compare`, `.work`'s engine comparisons), `debug.stream`, `debug.glyph_log`, `gpu_prof`'s GS times | the GS (`engine = ps2`, or `debug.engine_alone = 0` beside the engine), else nothing | they stay with the GS look |
-| the picture's width and scale, the window's shape (`picture_shape.*`), `StreamDomain` (`stream_domain.*`), `Eye` (`eye.h`), the GS's texture formats (`gs_texture.*`: the menus' portraits, the glyphs), the skies' pictures (`sky.*`, `sky.glsl`), the pictures between steps (`between.*`), the timers (`gpu_prof.*`) | files of their own, built without `XSG_CLASSIC` too | nothing |
+| the picture's width and scale, the window's shape (`picture_shape.*`), `StreamDomain` (`stream_domain.*`), `Eye` (`eye.h`), the GS's texture formats (`gs_texture.*`: the menus' portraits, the glyphs), the skies' pictures (`sky.*`, `sky.glsl`), the pictures between steps (`between.*`), the timers (`gpu_prof.*`) | files of their own | nothing |
 | the looks "Original" and "Original with CRT filter" | `engine = ps2`: the GS's own picture | the GS, which stays |
 
 The GS stays for those two looks: the engine could draw the 4:3 picture at 512 x 448, but it lacks what makes the GS's picture the PS2's: its blending,
@@ -86,26 +86,29 @@ her quarters, cf0050, where CIRCLE at her bed started nothing after a jump): the
 as the GS does. With the copy left out (`debug.engine_extwrite = 0`) the pictures 60 and 180 vblanks in were the same to the bit: the copy is what circuit 1
 shows on the PS2, and the GS needs it (without it the dream was gray, issue 3), but the engine does not show circuit 1's memory and nothing drew from the copy.
 
-### Before the classic renderer's files go
+### What the classic renderer left behind
 
-`XSG_CLASSIC` off builds and runs (2026-12-25, Linux: no `xsgnative`, `xsgfx` or `xsgskin` code in `xsg-gpu`, old settings read as above). To take the files
-out for good:
+Its files went on 2026-12-25: `native.cpp`, `native_fx.cpp`, `native_skin.cpp`, `native_sky.cpp`, their headers and shaders, `composite`, `gs_planes`,
+`outline` and `shadow` (9,800 lines), with `XSG_CLASSIC` in both CMake files and `eg_game.cpp`, `[debug] classic`, and what only it used:
 
-- `native.cpp`, `native_skin.cpp`, `native_sky.cpp`, `native_fx.cpp` (8,000 lines), their headers' stand-ins, and the shaders of the `if(XSG_CLASSIC)` block
-  in `port/gpu/CMakeLists.txt` (`native*`, `composite*`, `gs_planes`, `gs_texture`, `outline`, `shadow`).
-- Their 45 calls in `xsg_gpu.cpp` and one in `picture_shape.cpp` (`WideW`), then `drawn_by.h`'s `Classic` and `[debug] classic`, and `XSG_CLASSIC` in
-  `eg_game.cpp` and both CMake files.
-- The game's side: what `gs_bridge.cpp` sends only for the classic renderer (`xsggpu::Native`, the set-0 and set-2 batches, `GPU_MSG_NATIVE` and
-  `GPU_NATIVE_*` in `gpu_ipc.h`), and what of the VU1 programs runs only to feed it.
-- The second paraLLEl-GS (the ownership GS of `native_fx.cpp`) and what was patched for two of them on one device (`xsg_pgs_manual_frames`, the staging
-  buffer, three thread indices; `port/gpu/CMakeLists.txt`).
-- Settings only the classic renderer reads: `lighting`, `shadow_angle`, `shadow_azimuth`, `native_edge_fx`, `debug.native_*`, `debug.classic`; their
-  descriptions that say "native renderer" (`sky`, `shadows`, `native_scale`). `native_scale` itself stays while `resolution = exact` is chosen (the test runs do: the same size in every run),
-  is 448 lines times it.
-- NATIVE_RENDERER.md and the docs that point there (STAGE9_GPU.md, MENU.md).
-- One check of all rooms, scenes and fights with the engine alone (TODO.md).
+- the settings `lighting`, `shadow_angle`, `shadow_azimuth`, `native_edge_fx` and `[debug]` `rt_pool`, `native_adc`, `native_live`, `native_thr`,
+  `native_shot`, `dump_tex`, `native_mv_dump`, `native_owner`, `shadow_bias`, `shadow_margin`, `owner_thread`, `fx_trace`, `mv_view`, `mid_test`,
+  `mid_shots` (an older file that has them keeps them, unread);
+- in `xsg_gpu.cpp` the frame-rate thread's own pictures between the game's (the engine draws its own) and with them `look.cpp`'s `Find` and
+  `frame_rate.h`'s `Timeline`; the per-stage timers of `gpu_prof`; the menu overlay's batch count; `gs_addr.h`, `xsgsky::Sample`,
+  `xsgshape::Margin` (`xsgtex::ClutColours` is `gs_texture.cpp`'s own now);
+- the draw identities the game worked out for it (`NativeKey` in `gs_bridge.cpp`, `GpuSettings.draw_keys`; `GpuNativeHead.key` and `occ` are 0);
+- the paraLLEl-GS patches for its composite (`get_vram_buffer`) and its textures (`xsg_pgs_gpu_copy`), and Granite's `drawIndirectFirstInstance`.
 
-### Settled differences from the PS2 chip
+What stays:
+
+- The batches the game marks (`GPU_MSG_NATIVE`, `GPU_NATIVE_*`, `gs_bridge.cpp`; `debug.native_*` choose which VU1 programs make them): the engine reads
+  only their kind, to tell a model's kicks from a screen program's (`eg::Native`). The vertices, skins and constants in them are made and sent for
+  nothing, at a cost found too small to matter (below); taking them out is the game's side and wants a run of its own.
+- The patches for a GS beside other threads on one device (`xsg_pgs_manual_frames`, the staging buffer): the engine's threads are such.
+- NATIVE_RENDERER.md, as the record of what it did; the docs still point there for the batches, the skies and the frame rate.
+
+## Settled differences from the PS2 chip
 
 What TODO.md had of the engine drawing otherwise, looked at again on 2026-12-25:
 
@@ -144,7 +147,7 @@ is the newest step's, as headless runs always lay the HUD out.
 ## Light
 
 - **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
-  those figures. Figures receive none. `shadow_angle` and `shadow_azimuth` belong to the classic renderer.
+  those figures. Figures receive none.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
 - **Beside 4:3 alone** (`EG_KIND_BESIDE`, mode bit 16384): pieces the runtime adds only for the width beyond 4:3 (`CAMERA.md`, flag 32) are dropped inside 4:3, in the colour and beside it, and cast no shadow (`DrawParts` leaves them out), so the 4:3 picture stays as it was.
@@ -224,7 +227,7 @@ and the picture's last pass (31 to 79 ms together), and with `ps2` seven of para
 room and the fight, but for one of paraLLEl-GS's compute pipelines in ev1010 on the way to the fight with `ps2` (142 ms, in one run of three; the
 recording runs did not meet it). `[pipelines]` took about 1 s in the new engine (43) and 0.6 to 1.3 s with `ps2` (13). No pipeline had two hashes in
 eleven first starts with the same settings (the field room twice with each engine): the one met once in a room with a hash of its own (58 ms; "a native
-pipeline" in the notes) was, as far as can be told, one of `native.cpp`'s, which goes with the classic renderer. The list was recorded so on 2026-12-25 (16 runs, `resolution = exact` and `auto`); what the older list had beyond that (the enemy
+pipeline" in the notes) was, as far as can be told, one of `native.cpp`'s, which went with the classic renderer. The list was recorded so on 2026-12-25 (16 runs, `resolution = exact` and `auto`); what the older list had beyond that (the enemy
 book's, the picture's scaling passes, one of paraLLEl-GS's) stays after it.
 
 ## Other graphics cards
@@ -361,13 +364,13 @@ noise (45 to 50 s). Over 330 s: 417 to 480 MB; what grows is the driver's memory
 
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 
-What only the classic renderer needs, in the test room `field` with the engine alone (2026-12-25, `.work/tools/scene/cost.py`): the VU1 programs that still run took 0.04 %
-of the game thread's time (it was busy 6 %), the classic renderer's 4 MB copy of video memory is never touched, the GS's 150 MB are not made. Nothing was worth taking out.
+What only the classic renderer needed, in the test room `field` with the engine alone (2026-12-25, before it went, `.work/tools/scene/cost.py`): the VU1 programs that
+still run took 0.04 % of the game thread's time (it was busy 6 %), the classic renderer's 4 MB copy of video memory was never touched, the GS's 150 MB were not made.
 
 Against the GS (`engine = ps2`) at 512 x 448, 0.00 to 0.07 % of the pixels off polygon edges differ by more than 8 in cf0230, cf0520, ev1020 and ev2110. In one picture of ev2450 it was 0.80 %,
 by a dark strip that was looked into afterwards. Other rooms were not compared.
 
 ## Tests
 
-`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `[debug] classic = 1` puts the classic renderer in its place (builds with `XSG_CLASSIC`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
+`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
 error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

@@ -142,7 +142,7 @@ stays as it was: the flash in the fights, a 632-pixel square of a 64-texel image
 
 The swirl into a fight is one mesh of some 7,600 triangles over exactly the 4:3 picture, reading a copy of the screen.  Screens and
 their copies are as wide as the picture, so the engine widens such a mesh about the middle, its texture with it, and the swirl takes
-the sides along, as the classic renderer does (`BeginPrims` in `eg_prim.cpp`).  Before, it was a 4:3 swirl between black bands.
+the sides along, as the classic renderer did (`BeginPrims` in `eg_prim.cpp`).  Before, it was a 4:3 swirl between black bands.
 
 Where a shot's room simply ends and nothing was made there to be seen, the shot is framed narrower, black beside it, rather than given
 scenery that was never there: `port/runtime/wide_frame.c`, a line each (the scene, the box the camera is in, the width in the GS's

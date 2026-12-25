@@ -1,8 +1,8 @@
 # Native renderer: design and live slice
 
-> **Since 2026-12-25 the classic renderer** is no longer chosen by settings: the new engine (ENGINE.md) draws the game, or the GS alone
-> (`[renderer] engine = ps2`, what `renderer.native = 0` was). It is built only with the cmake option `XSG_CLASSIC` and drawn only with
-> `[debug] classic = 1`, for comparing; `[renderer] native` below is that switch. ENGINE.md says what is left before its files go.
+> **Taken out on 2026-12-25.** The classic renderer this describes is gone, with its files, its settings and the cmake option `XSG_CLASSIC`
+> (ENGINE.md, "What the classic renderer left behind"); the new engine (ENGINE.md) draws the game, or the GS alone (`[renderer] engine = ps2`,
+> what `renderer.native = 0` was). This stays as the record of what it did, and of the batches the game still marks for the new engine.
 
 > **Settings (2026-11-07):** the port no longer reads `XSG_*` environment variables. Every
 > `XSG_FOO=v` in this document is now `[section] key = v` in settings.ini (the mapping is the

@@ -108,7 +108,7 @@ Differences from Linux in the code, all under `__APPLE__` or for 64-bit ARM:
 `gpustream.Player`) and writes the new engine's picture at the vblanks asked for:
 
 ```sh
-python3 gpuplay.py build/xsg-gpu cf0230.gpu out 2794 [renderer.ao=60] [engine=classic debug.native_shot=2794] [wait=S]
+python3 gpuplay.py build/xsg-gpu cf0230.gpu out 2794 [renderer.ao=60] [wait=S]
 ```
 
 It opens no window, plays no sound and keeps its caches in its own folder (`XDG_CACHE_HOME`). `cmp.py` puts two

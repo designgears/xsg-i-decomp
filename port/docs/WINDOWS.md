@@ -2,7 +2,7 @@
 
 Branch `pc-port`, from 2026-11-12. Both processes cross-compile on Linux with MinGW-w64 (gcc 16.2) into
 native Windows programs: the game is 32-bit (`xsg.exe` + `xsg.dll`), the renderer is 64-bit
-(`gpu\xsg-gpu.exe` + `SDL3.dll`). With `X32=ON` (the default with `CLASSIC=ON`) it then builds the 64-bit game
+(`gpu\xsg-gpu.exe` + `SDL3.dll`). With `X32=ON` (the default) it then builds the 64-bit game
 `xsg64.exe` on this machine (X32.md, On Windows; it needs `port/build` configured, and takes the MinGW headers and
 libraries out of the image into `.work/tools/builds/mingw64`) and packs it beside `xsg.exe`. Windows builds are run
 on Windows only, not under Wine or Proton.
@@ -41,10 +41,9 @@ The release zip is made the same way in an Arch Linux container with `mingw-w64-
 checkout into the zip in such a container (image `xsg-win`, no network while building), through the same
 build queue and compiler cache as the Linux build: 53 s from scratch on 2026-12-25. rcheevos, which CMake
 would fetch while configuring, is fetched by the script beforehand at the commit `port/rcheevos.cmake` pins
-(`port/build-win/deps/rcheevos`) and handed in as `FETCHCONTENT_SOURCE_DIR_RCHEEVOS`. `CLASSIC=OFF` builds
-without the classic renderer (`-DXSG_CLASSIC=OFF`) into `port/build-win-noclassic`. Both built and linked with
+(`port/build-win/deps/rcheevos`) and handed in as `FETCHCONTENT_SOURCE_DIR_RCHEEVOS`. It built and linked with
 no change on 2026-12-25 (after New Game+, the randomizer, the enemy book, the music player, photo mode and the
-new engine as default were merged): 11 MB and 9.6 MB zips with the same files.
+new engine as default were merged), with the classic renderer and, before it went, without it.
 
 `<windows.h>` defines `near` and `far` as empty macros: a struct field or variable of that name in a header
 the renderer's Windows sources include breaks their build (a HUD field was renamed `nearness` for it).
