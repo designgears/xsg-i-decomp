@@ -121,11 +121,19 @@ bool Frame(const SceneState& s, uint32_t slot, const float lo[3], const float hi
     View& v = *out;
     v.mid = {(lo[0] + hi[0]) * 0.5f, (lo[1] + hi[1]) * 0.5f, (lo[2] + hi[2]) * 0.5f};
     const float half[3] = {(hi[0] - lo[0]) * 0.5f, (hi[1] - lo[1]) * 0.5f, (hi[2] - lo[2]) * 0.5f};
-    const float step = std::max({half[0], half[1], half[2], 0.01f});
+    const V3 eye = {cam->pos[0] - v.mid.x, cam->pos[1] - v.mid.y, cam->pos[2] - v.mid.z};
+    /* How the world's axes run on the game's screen, a short step from the middle (a step of the box's size reached behind the camera
+       from a large enemy near it); from a point straight ahead of the camera if the middle is behind it (the camera saw one arm of a
+       Gremlin of think000's set 89) */
+    const float far = std::sqrt(Dot(eye, eye)), step = far * 0.01f + 0.001f;
+    V3 at = v.mid;
     float x0, y0, dx[3] = {}, dy[3] = {};
-    if (!Screen(*cam, v.mid, &x0, &y0)) return false;
+    if (!Screen(*cam, at, &x0, &y0)) {
+        at = V3{cam->pos[0], cam->pos[1], cam->pos[2]} + Normal(V3{cam->vp[0][3], cam->vp[1][3], cam->vp[2][3]}) * far;
+        if (!Screen(*cam, at, &x0, &y0)) return false;
+    }
     for (int a = 0; a < 3; ++a) {
-        V3 p = v.mid;
+        V3 p = at;
         (a == 0 ? p.x : a == 1 ? p.y : p.z) += step;
         float x, y;
         if (!Screen(*cam, p, &x, &y)) return false;
@@ -134,7 +142,6 @@ bool Frame(const SceneState& s, uint32_t slot, const float lo[3], const float hi
     const int u = int(std::max_element(dy, dy + 3, [](float a, float b) { return std::fabs(a) < std::fabs(b); }) - dy);
     v.up = {0, 0, 0};
     (u == 0 ? v.up.x : u == 1 ? v.up.y : v.up.z) = dy[u] < 0 ? 1.0f : -1.0f;        /* (the GS's y goes down) */
-    const V3 eye = {cam->pos[0] - v.mid.x, cam->pos[1] - v.mid.y, cam->pos[2] - v.mid.z};
     v.front = eye + v.up * -Dot(eye, v.up);
     if (Dot(v.front, v.front) < 1e-8f) v.front = u == 2 ? V3{1, 0, 0} : V3{0, 0, 1};
     v.front = Normal(v.front);

@@ -58,8 +58,9 @@ player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
   stood so for 0.4 s, so that the picture is not of a fall or an attack; a flyer's hovering counts as standing.
 - **How.** The enemy's parts are those `FigurePart` (eg_light.cpp) gives: drawn with its slot, no floor mirror, and its see-through
   parts (`Class::kBlended` on the screen) over the solid ones with their alpha kept. Both faces are drawn, as the game draws them (a
-  wing is often one sheet). Up is the world's axis that goes most up the game's screen; the first side is the one the game's camera
-  saw. 36 sides, 10 degrees apart, seen from 12 degrees above, orthographic. In two steps, each all 36 sides in one picture of the
+  wing is often one sheet). Up is the world's axis that goes most up the game's screen (measured a short step around the enemy's middle, or
+  ahead of the camera when the middle is behind it: a Gremlin of which the fight's camera saw one arm had no sheet); the first side
+  is the one the game's camera saw. 36 sides, 10 degrees apart, seen from 12 degrees above, orthographic. In two steps, each all 36 sides in one picture of the
   fight, so that every side has the same pose:
   1. **Probe**: every side at 64 x 64 from `FigureBox` (from the bones as the shadows fit it: too large, never too small), read back;
   2. **Measure**: the union of what they covered, 4 % more, is the view; a side's cell gets its proportions (between 1:4 and 4:1)
