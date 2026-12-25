@@ -7,6 +7,7 @@
  * banners whole, the lobby's and the exchanges' paintings in parts, as the tiles' and panels' art. */
 #include "hud.h"
 
+#include "../pcui/color_safe.h"
 #include "../pcui/icons.h"
 #include "art.h"
 #include "gpu_ipc.h"
@@ -346,6 +347,11 @@ void Prizes() {
         const float cost_r = r.r() - KeyRoom();
         Text(kRow, r.x + 20, r.cy(), can ? InkOf(l) : Ink2Of(l), k.name[p], kL, cost_r - 130 - r.x);
         Num(kNum, cost_r, r.cy(), l == kFocus ? c::kInk : can ? c::kGold : c::kWarn, k.cost[p]);
+        if (!can && safe::On()) {   // too dear: the red price, as a sign
+            char v[16];
+            std::snprintf(v, sizeof v, "%d", k.cost[p]);
+            Icon(kIcoS, ic::kLock, cost_r - TextW(kNum, v) - 30, r.cy(), l == kFocus ? c::kInk : c::kWarn);
+        }
         if (i == cur) RowKey(r, c::kInk);
     }
     if (shown > 0) Frame("ca prize", R{list.x + 18, list.y + 76 + float(cur) * row, list.w - 36 - (bar ? 22 : 0), row - 8}.in(-4), 12);

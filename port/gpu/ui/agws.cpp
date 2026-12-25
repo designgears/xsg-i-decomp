@@ -445,7 +445,9 @@ void Gun(const HudRgGun& g, const R& r, int act, bool pad) {
     char v[24] = "";
     if (g.full > 0) std::snprintf(v, sizeof v, "%d", int(float(g.left) * float(g.full) / 1000 + 0.5f));
     else if (g.full < 0) std::snprintf(v, sizeof v, "%d%%", (g.left + 5) / 10);
-    const float vw = empty ? 0 : Text(kNum, r.r() - 14, mid, g.left < 250 && g.full ? c::kWarn : c::kText, v, kRt);
+    const bool low = g.left < 250 && g.full;
+    float vw = empty ? 0 : Text(kNum, r.r() - 14, mid, low ? c::kWarn : c::kText, v, kRt);
+    if (low && !empty && safe::On()) Icon(kIcoS, ic::kWarning, r.r() - 30 - vw, mid, c::kWarn), vw += 32;   // the red, as a sign (as the armour's)
     Text(kLabel, r.x + 24 + pw, mid, !g.have ? c::kText3 : empty ? c::kWarn : g.ready ? c::kText : c::kText2, !g.have ? "Empty" : empty ? "Empty" : g.model, kL,
          r.w - 44 - pw - vw);
     const R bar{r.x + 14, r.y + 52, r.w - 28, 7};
