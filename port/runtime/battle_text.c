@@ -48,11 +48,11 @@ int xsg_text_letters(const char *s)
 }
 
 /* One space where there were several, none before a comma, one on each side of an arrow; "the [picture] Button" is the
-   picture.  In place: the arrows' spaces come out of what the line lost, or are left out. */
-static void tidy(char *s)
+   picture.  In place, in `size` bytes: the arrows' spaces may make it longer, and what does not fit is left out. */
+static void tidy(char *s, size_t size)
 {
     char out[320], *d = out;
-    const char *p = past(s), *const end = out + sizeof out - 8;
+    const char *p = past(s), *const end = out + (size < sizeof out ? size : sizeof out) - 8;   /* (one pass writes up to 5) */
 
     while (*p && d < end) {
         if (*p == ' ') {
@@ -129,7 +129,8 @@ static int listed(char *s)
         if (*q != '"')
             *d++ = *q;
     *d = 0;
-    tidy(strchr(out, '\t') + 1);
+    char *const name = strchr(out, '\t') + 1;
+    tidy(name, sizeof out - (size_t)(name - out));
     strcpy(s, out);
     return 1;
 }
@@ -195,7 +196,7 @@ static int technique(BattleText *t, const char *raw)
         n = (int)strlen(t->note);
         snprintf(t->note + n, sizeof t->note - (unsigned)n, said++ ? ", %s" : "%s", kind[i].means);
     }
-    tidy(line);
+    tidy(line, sizeof line);
     snprintf(t->title, sizeof t->title, "%.60s", line);
     return 1;
 }
@@ -247,12 +248,12 @@ void xsg_battle_text(BattleText *t, const char *game, int page)
         if (!n && !t->title[0]) {
             if (page && (*first == '<' || *first == '[' || (first - p >= 8 && !glyph(first)) ||
                          (first[strlen(first) - 1] == '!' && !strchr(first, ' ') && next && *past(next)))) {
-                tidy(line);
+                tidy(line, sizeof line);
                 titled(t, line);
                 continue;
             }
             if (!page && !(next && *past(next)) && (first - p >= 8 || (*first == '<' && strchr(first, '>')))) {
-                tidy(line);                                 /* centred with spaces, between empty lines */
+                tidy(line, sizeof line);                    /* centred with spaces, between empty lines */
                 titled(t, line);
                 t->kind = BT_CHAPTER;
                 continue;
@@ -260,13 +261,13 @@ void xsg_battle_text(BattleText *t, const char *game, int page)
             if (!page && technique(t, line))
                 continue;
             if (!page && next && (*past(next) == '"' || (strchr(next, '"') && strchr(next, '"') == strrchr(next, '"') && *first != '"'))) {
-                tidy(line);                                 /* somebody speaks */
+                tidy(line, sizeof line);                    /* somebody speaks */
                 snprintf(t->title, sizeof t->title, "%.60s", line);
                 t->kind = BT_SPEECH;
                 continue;
             }
             if (!page && next && heads(line, next)) {
-                tidy(line);
+                tidy(line, sizeof line);
                 if (*line == '[' && (p = strchr(line, ']')) != 0)
                     *p = 0;
                 snprintf(t->title, sizeof t->title, "%.60s", line + (*line == '['));
@@ -275,7 +276,7 @@ void xsg_battle_text(BattleText *t, const char *game, int page)
         }
         is_row = page && listed(line);
         if (!is_row)
-            tidy(line);
+            tidy(line, sizeof line);
         if (is_row && !n && !t->title[0] && strchr(first, '"') && !(next && strstr(next, "\""))) {
             *strchr(line, '\t') = ' ';                      /* one picture, and then what it does */
             snprintf(t->title, sizeof t->title, "%.60s", line);

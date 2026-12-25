@@ -62,12 +62,14 @@ static int card_present(int port, int slot)
             else {
                 snprintf(root, sizeof root, "%s/.local", h ? h : "/tmp");
                 mkdir(root, 0755);
-                strcat(root, "/share");
+                snprintf(root, sizeof root, "%s/.local/share", h ? h : "/tmp");
             }
             mkdir(root, 0755);
 #endif
-            strcat(root, "/xsg"); mkdir(root, 0755);
-            strcat(root, "/mc0");
+            const size_t n = strlen(root);
+            snprintf(root + n, sizeof root - n, "/xsg");
+            mkdir(root, 0755);
+            snprintf(root + n, sizeof root - n, "/xsg/mc0");
         }
         if (enabled)
             mkdir(root, 0755);
