@@ -182,11 +182,16 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Third-person camera, played as a player (`.work/tools/feel/play.py`, 2026-12-25: pad in cf0060, cf0241, cf1490, cf1850, cf2030, cf2210,
   cf3010, cf0510; keys and mouse in cf0241, cf1490, cf1850 and cf2210; enemies on, fights won): about two minutes in each, not longer (the
   run limit). The harness walks into glass (cf0060's people are behind it) and stops at railings and crates, so not every person or door
-  was reached.
+  was reached. A second round (`round.sh`, 2026-12-25), pad and keys with the mouse in each: cf0120, cf0520, cf0610, cf0830, cf1060,
+  cf1210, cf1751, cf2450, cf2560, cf2760, cf3110 (corridors, Durandal's ring, a cabin, a night walkway, a station dock, a church hall,
+  a street, a 2 m wide container); no wall in the picture, no jolt. Open: right after the player has turned it, it stays where it
+  was put for 0.8 s (`behind`) or 1.5 s (`clear`) even when a wall holds it within 1 m: along cf0520's ring it looked over her head at
+  1 m for about a second, at cf2760's start 0.6 to 1 m and 33 degrees down for a second, and in cf3110's container, she walking at it
+  to its end door, 0.3 to 0.5 m (she faded) for one to two seconds while the harness turned it round slowly. Shortening those waits
+  would also move it under a player who turned it there on purpose; not changed.
 - Third-person camera, walking toward it where it backs onto a wall (`toward.py`, 2026-12-25; CAMERA.md): seen in cf0241's hangar
   against its shelves and in cf0510's small room, not again on the walkway at the top of cf0241's stairs (the harness now lands her on the
-  floor below). Held into the security robot in cf0241 it stays looking down at 60 degrees and the robot hides her until the stick is let
-  go or turned. Through doors with the stick held (`door.py`): three doors (cf0811, cf0870, cf0030), not a fourth in one leg (the third
+  floor below). Through doors with the stick held (`door.py`): three doors (cf0811, cf0870, cf0030), not a fourth in one leg (the third
   door of the way out comes after a fight). Not on Windows.
 - Third-person camera, Kukai's night sky (`sky_night.cpp`, 2026-12-25): seen in cf2030, cf2070, cf2160, cf2210, at 16:9, 21:9 and 4:3,
   and with `engine = ps2`; not on Windows, not in a fight in those streets (the fight's own camera has no ball).

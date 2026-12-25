@@ -51,6 +51,7 @@ enum { CAM_LENS = 0x94, CAM_ROTATION = 0xA0, CAM_POSITION = 0xD0, CAM_FOCUS = 0x
 enum { GROUND_COUNT = 0x00, GROUND_VERTICES = 0x04, GROUND_TRIANGLES = 0x0C, TRI = 0x18, TRI_CORNER = 0x08, TRI_NEIGHBOUR = 0x10 };
 
 static const float kPi = 3.1415927f, kDown = -1.05f, kUp = 0.55f;      /* how far it tilts: from above, from below */
+static const float kBowed = -0.70f;     /* ... and of itself at her when she walks at it (`toward`), outside a dead end: 40 degrees */
 static const float kLevel = -0.24f;         /* ... and how it starts */
 static const float kBeyond = 0.30f;         /* over the edge of the ground */
 static const float kBall = 0.22f;           /* its own size */
@@ -91,9 +92,12 @@ static struct {
     unsigned held;              /* the pad's buttons the last time */
     float toward;               /* she faces it, a wall holding it near: 0 not, 1 all; it looks at her rather than over her */
     int side;                   /* the way it comes round to more room: 1 or -1, 0 not */
+    int boxed;                  /* ... and she faces it with no room to either side either (a dead end) */
+    int bowed;                  /* the look down is `toward`'s: up and down again in about a second, not held as `rise`'s */
     int steers;                 /* into a room: 1 the stick not yet seen there, 2 she walks by `steer` while it is held so */
     float steer, steer_at;      /* ... the direction the stick goes by then, and the stick's own as it was held coming in */
     int loose;                  /* ... so many frames it has not been held */
+    float swung, held_at;       /* how far `clear` has come round by itself while the stick is held about at held_at */
 } cam;
 
 /* The settings, read again only when the file has changed: the renderer's bridge asks for every batch whether this camera
@@ -273,7 +277,8 @@ int xsg_freecam_yaw(float *yaw)
    room with the stick held she walks on as she came in, until it is let go or turned: the camera there is behind her or to the
    side, and with the stick held to the right as she went through the door (it was at her right) she turned right after it and
    walked along the wall (cf0030 to cf0040).  Let go for a moment is not let go: the game has no stick for a frame of the room's
-   first ones */
+   first ones.  Nor does she turn as it comes round by itself (`clear`) while the stick is held as it was: walking at it, a wall
+   behind it, she turned with it and went on round along the wall with it at her head (cf0241's hangar) */
 int xsg_freecam_walk(float x, float y, float *yaw)
 {
     const char *player = PTR(GameLoopState, GLS_PLAYER);
@@ -289,7 +294,9 @@ int xsg_freecam_walk(float x, float y, float *yaw)
         cam.steers = 0;
     else if (cam.steers == 1 && cam.loose > 8)
         cam.steers = 0;             /* (she came in standing) */
-    *yaw = cam.steers == 2 ? cam.steer : cam.yaw;
+    if (cam.loose > 8 || (held && fabsf(turned(a - cam.held_at)) > 0.6f))
+        cam.swung = 0, cam.held_at = a;
+    *yaw = cam.steers == 2 ? cam.steer : turned(cam.yaw - cam.swung);
     return 1;
 }
 /* act_2.c: the leader and what she carries fade when it comes near her head; anybody else and what they carry when it is in them
@@ -330,22 +337,31 @@ static float place(const float *feet, float head, float yaw, float pitch, float 
    walked on until it was a third of a metre from her, over her head and she out of the picture (the Woglinde's walkway,
    cf0241).  Once going it keeps its way until the other side has clearly more room: the room each
    side changes as it turns, and she with it, and by the nearer of the two it went to and fro a quarter turn every few
-   frames, her face and the top of her head in turn (against the wall in cf0241's hangar) */
+   frames, her face and the top of her head in turn (against the wall in cf0241's hangar).  She walking at it, it goes by the
+   room at the player's own tilt: its look down at her takes it out, and by that it stopped coming round and looked at her
+   from 60 degrees above, the ground filling the picture and her way not in it */
 static void clear(const char *player, const float *feet, float head, float want)
 {
     float middle[3];
     int what, open_;
-    const float k = clampf((0.5f * want - cam.far_) / (0.25f * want), 0.0f, 1.0f);
+    const float own = cam.pitch + (cam.bowed ? cam.over : 0);
+    const float near_ = own != cam.pitch ? place(feet, head, cam.yaw, own, want, middle, &what, &open_) : cam.far_;
+    const float k = clampf((0.5f * want - near_) / (0.25f * want), 0.0f, 1.0f);
 
-    if (k > 0 && cam.far_ > 0 && cam.still > (cam.toward > 0.5f ? 15 : 45) && settings()->follow) {
-        const float left = place(feet, head, turned(cam.yaw + 0.35f), cam.pitch, want, middle, &what, &open_);
-        const float right = place(feet, head, turned(cam.yaw - 0.35f), cam.pitch, want, middle, &what, &open_);
+    cam.boxed = 0;
+    if (k > 0 && cam.far_ > 0 && cam.still > (cam.toward > 0.3f ? 6 : 45) && settings()->follow) {
+        const float left = place(feet, head, turned(cam.yaw + 0.35f), own, want, middle, &what, &open_);
+        const float right = place(feet, head, turned(cam.yaw - 0.35f), own, want, middle, &what, &open_);
         const float back = sinf(turned(F32(player, PL_FACING) + kPi - cam.yaw));
         const float more = cam.side > 0 ? left - right : right - left;
         const float to = cam.side && more > -0.3f ? (float)cam.side
                          : left - right > 0.05f ? 1.0f : right - left > 0.05f ? -1.0f : fabsf(back) > 0.3f ? back : 1.0f;
         cam.side = fabsf(to) < 1 ? 0 : to > 0 ? 1 : -1;   /* (to behind her it eases as it nears it) */
-        cam.yaw = turned(cam.yaw + to * k * 0.028f);
+        if (cam.toward > 0)
+            cam.boxed = place(feet, head, turned(cam.yaw + 1.2f), own, want, middle, &what, &open_) < 0.5f * want &&
+                        place(feet, head, turned(cam.yaw - 1.2f), own, want, middle, &what, &open_) < 0.5f * want;
+        cam.yaw = turned(cam.yaw + to * k * (cam.toward > 0.3f ? 0.04f : 0.028f));
+        cam.swung = turned(cam.swung + to * k * (cam.toward > 0.3f ? 0.04f : 0.028f));
     } else
         cam.side = 0;
 }
@@ -745,27 +761,31 @@ static void rise(const float *feet, float head, float want, float was)
     int what, open_;
 
     if (cam.pitch != was || cam.hangs > 0) {
-        cam.over = 0, cam.over_stays = 0;
+        cam.over = 0, cam.over_stays = 0, cam.bowed = 0;
         return;
     }
+    if (cam.over <= 0)
+        cam.bowed = 0;
     to = rise_to(feet, head, want, own);
     /* she faces it, near: down at her, where that does not bring it nearer (lift goes down with it, xsg_freecam), and
        steeper as long as each step takes it 0.2 m further out, to 1.2 m: with the wall right behind it only a steep look
-       gets it out of her hair (cf0241's hangar: 0.45 m at 0.3, her head the whole picture) */
+       gets it out of her hair (cf0241's hangar: 0.45 m at 0.3, her head the whole picture).  To 40 degrees down, and steeper
+       only in a dead end: from 60 degrees the ground filled the picture and her way was not in it; `clear` comes round to the
+       freer side meanwhile */
     if (cam.toward > 0) {
-        static const float deeper[] = { 0.3f, 0.45f, 0.6f, 0.8f };
+        static const float deeper[] = { 0.15f, 0.3f, 0.45f, 0.6f, 0.8f };
+        const float lowest = cam.boxed ? kDown : kBowed, room_ = own > lowest ? own - lowest : 0;
         float most = cam.far_ - 0.02f, best = 0;
         unsigned i;
-        for (i = 0; i < sizeof deeper / sizeof deeper[0] && own - deeper[i] * cam.toward >= kDown && most < 1.2f * head / 1.35f;
-             i++) {
+        for (i = 0; i < sizeof deeper / sizeof deeper[0] && deeper[i] * cam.toward <= room_ && most < 1.2f * head / 1.35f; i++) {
             const float got = place(feet, head, cam.yaw, own - deeper[i] * cam.toward, want, middle, &what, &open_);
             if (got >= most + (best > 0 ? 0.2f : 0))
                 best = deeper[i] * cam.toward, most = got;
         }
         if (best > to)
-            to = best;
-        if (to < cam.over)          /* held as long as she does: let down, the room it got by it went again (cf0510) */
-            to = fminf(cam.over, 0.8f * cam.toward);
+            to = best, cam.bowed = 1;
+        if (to < cam.over && cam.bowed)     /* held as long as she does: let down, the room it got by it went again (cf0510) */
+            to = fminf(cam.over, room_ * cam.toward);
     }
     if (step > 0.001f) {
         const float way[3] = { cam.go[0] / step, 0, cam.go[2] / step }, low[3] = { feet[0], feet[1] + head * 0.5f, feet[2] };
@@ -777,13 +797,13 @@ static void rise(const float *feet, float head, float want, float was)
     }
     if (to >= cam.over) {
         if (to > 0)
-            cam.over_stays = 30;
-        cam.over += clampf(to - cam.over, 0.0f, 0.02f);
+            cam.over_stays = cam.bowed ? 0 : 30;
+        cam.over += clampf(to - cam.over, 0.0f, cam.bowed ? 0.015f : 0.02f);
     } else if (cam.over_stays > 0) {
         cam.over_stays--;
     } else {
-        const float lower = cam.over - clampf(cam.over - to, 0.0f, 0.006f);
-        if (place(feet, head, cam.yaw, own - lower, want, middle, &what, &open_) >= cam.far_ - 0.02f)
+        const float lower = cam.over - clampf(cam.over - to, 0.0f, cam.bowed ? 0.015f : 0.006f);
+        if (place(feet, head, cam.yaw, own - lower, want, middle, &what, &open_) >= cam.far_ - (cam.bowed ? 0.15f : 0.02f))
             cam.over = lower;
     }
     cam.pitch = own - cam.over;
@@ -1094,7 +1114,7 @@ void xsg_freecam(int fresh)
         const int faces = walks && fabsf(turned(F32(player, PL_FACING) - cam.yaw)) < 1.05f &&
                           (cam.far_ < 0.5f * want ||
                            (cam.over > 0 && place(feet, head, cam.yaw, cam.pitch + cam.over, want, at, &hit, &gap) < 0.5f * want));
-        cam.toward = fresh ? 0 : clampf(cam.toward + (faces && cam.hangs <= 0 ? 0.05f : -0.02f), 0.0f, 1.0f);
+        cam.toward = fresh ? 0 : clampf(cam.toward + (faces && cam.hangs <= 0 ? 0.1f : -0.04f), 0.0f, 1.0f);
     }
     lift = xsg_look_lift(cam.far_, head / 1.35f) * (1 - 0.7f * cam.toward);
     xsg_look_place(middle, cam.yaw, cam.pitch, cam.far_, 0, world);

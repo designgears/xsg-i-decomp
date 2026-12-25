@@ -50,19 +50,24 @@ fight where she was (within a metre, the same room) it goes on from where it was
 within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her
 where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).  Once
 going it keeps its way until the other side has clearly more room (0.3 m): by the nearer of the two it went to and fro a quarter turn
-every few frames against cf0241's shelves, her face and her hair in turn.
+every few frames against cf0241's shelves, her face and her hair in turn.  Where the player has just turned it, both wait as they
+are (0.8 s to come round behind her, 1.5 s to clear a wall), near or not: a player turning it there may mean it, so a metre from
+her over her head along cf0520's ring lasted about a second (TODO.md).
 
 She faces it, walking, and a wall holds it within half its distance (`toward`, measured as it would be without its own look down):
 the player walks back toward it, and it backs onto the wall.  Then it looks at her rather than over her head (the lift goes down to a
-third), comes round half a second after the stick stops turning it instead of 1.5 s (with the stick held toward it she turns as
-it turns, the stick going by the camera), and looks down at her, steeper as long as each step takes it 0.2 m further out, up to 0.8
-more and to 1.2 m: with the wall right behind it only a steep look gets it out of her hair.  That look is held as long as she walks at
-it: let down at once, the room it got by it went again, and it went out and in by 1.5 m every second or two (cf0510).  Nearer than
-1.2 m she fades too, to less than half at 0.5 m.  Seen with `.work/tools/feel/toward.py` (she walks at it for 150 frames, nobody turns
-it, 2026-12-25): against cf0241's shelves it is 0.45 m from her for about half a second and then above her, seeing her whole, and in
-cf0510's small room it goes out to 3.2 m looking down 37 degrees and stays.  Before, at the top of cf0241's walkway stairs it stood
-still where both sides were alike and she walked on until it was a third of a metre from her, over her head and she out of the
-picture.
+third), and comes round to the freer side a fifth of a second after the stick stops turning it instead of 1.5 s, and faster,
+going by the room at the player's own tilt.  While it comes round by itself she keeps her way as long as the stick is held as it was
+(`xsg_freecam_walk`): going by the camera, she turned as it turned and went round along the wall with it at her head.  Meanwhile it
+looks down at her a little, steeper as long as each step takes it 0.2 m further out, to 1.2 m and to 40 degrees at most, 0.015 a frame
+(about a second for that); only in a dead end (no room a right angle to either side either) further, to 60.  The look is held while
+she walks at it (let down at once, the room it got by it went again, and it went out and in by 1.5 m every second or two, cf0510), and
+goes back to the player's tilt in about a second once she does not, or the room is there again.  Nearer than 1.2 m she fades too, to
+less than half at 0.5 m.  Seen with `.work/tools/feel/toward.py` (she walks at it for 150 frames, nobody turns it, 2026-12-25):
+against cf0241's shelves it is 0.45 to 0.6 m from her for about a second, at most 25 degrees down, and then 2.6 m behind her at the
+player's tilt, she walking into the wall; in cf0510's small room it goes out to 2.4 m and is back at the player's tilt within a second.
+Before, it looked at her from 60 degrees above for seconds, the ground filling the picture, and at the top of cf0241's walkway stairs
+it once stood still where both sides were alike while she walked on until it was a third of a metre from her, over her head.
 
 `look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen (`xsg_freecam_walk`).  Into a room
 with the stick held she walks on as she came in, until it is let go (for more than 8 frames: the game has no stick for a frame of the
