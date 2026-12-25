@@ -224,10 +224,11 @@ int CardEnemyOperationPlay(int side, CardGameWork *work) {
 }
 
 /* AI command-play handler; defined in ov10/tu010 (still assembler). */
-extern void CC_Kara_CommPlay(int side, CardGameWork *work);
+extern int CC_Kara_CommPlay(int side, CardGameWork *work);
 
-void CardEnemyCommandPlay(int side, CardGameWork *work) {
-    CC_Kara_CommPlay(side, work);
+/* The caller (cgp.c) pays the card's cost when this is not 0: on the PS2 the tail call left the result in v0. */
+int CardEnemyCommandPlay(int side, CardGameWork *work) {
+    return CC_Kara_CommPlay(side, work);
 }
 
 /* AI first-answer handler; defined in ov10/tu010 (still assembler). */

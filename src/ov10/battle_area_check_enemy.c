@@ -1524,7 +1524,7 @@ s32 CC_Kara_SetGuno(s32 side, CardGameWork *work, s32 index)
     return 0;
 }
 
-void CC_Kara_CommPlay(s32 side, CardGameWork *work);
+s32 CC_Kara_CommPlay(s32 side, CardGameWork *work);
 extern s32 CGPEnemyLv10SetSub(s32 side, CardGameWork *work, s32 index);
 extern s32 CGPChkCardPlayCost(CardGameWork *work, CardHand *hand, s32 cardId);
 
@@ -3043,14 +3043,14 @@ s32 CheckSensiCommand(s32 side, CardGameWork *work)
   return found;
 }
 
-extern void CGPEnemyExecCommand(s32 side, CardGameWork *work, s16 *command, s32 flag);
+extern s32 CGPEnemyExecCommand(s32 side, CardGameWork *work, s16 *command, s32 flag);
 typedef struct SensiCmd {
     s16 kind;
     s16 slot;
     s16 pad[2];
 } SensiCmd;
 
-void SensiEvent(s32 side, CardGameWork *work)
+s32 SensiEvent(s32 side, CardGameWork *work)
 {
     s32 slotA[4];
     s32 slotB[4];
@@ -3155,7 +3155,7 @@ void SensiEvent(s32 side, CardGameWork *work)
             i--;
         } while (i != 0);
     }
-    CGPEnemyExecCommand(side, work, &cmds[0].kind, cnt);
+    return CGPEnemyExecCommand(side, work, &cmds[0].kind, cnt);
 }
 
 void CCU063ExecSub(CardGameWork *work, s32 context);
@@ -3549,10 +3549,12 @@ s32 CC_Kara_CommRequest(s32 arg0, CardGameWork *arg1)
 
 extern s32 commplay;
 extern s32 playteppeki;
-extern void SensiEvent(s32 side, CardGameWork *work);
-extern void CGPEnemyExecCommand(s32 side, CardGameWork *work, s16 *command, s32 flag);
+extern s32 SensiEvent(s32 side, CardGameWork *work);
+extern s32 CGPEnemyExecCommand(s32 side, CardGameWork *work, s16 *command, s32 flag);
 
-void CC_Kara_CommPlay(s32 side, CardGameWork *work)
+/* Whether the command was played (CGPEnemyExecCommand), for CardEnemyCommandPlay's caller: on the PS2 the
+ * tail calls leave it in v0 although the original declares nothing; returned here. */
+s32 CC_Kara_CommPlay(s32 side, CardGameWork *work)
 {
     CardPlaySide *ownSide;
     s16 command[2];
@@ -3603,10 +3605,9 @@ void CC_Kara_CommPlay(s32 side, CardGameWork *work)
         play413 = 1;
         break;
     case 0x6D:
-        SensiEvent(side, work);
-        return;
+        return SensiEvent(side, work);
     }
-    CGPEnemyExecCommand(side, work, command, 0);
+    return CGPEnemyExecCommand(side, work, command, 0);
 }
 
 extern int timer_2[];
