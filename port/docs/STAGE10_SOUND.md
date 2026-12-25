@@ -129,6 +129,15 @@ EE threads are cooperative coroutines:
   if `sceGsSyncV` returns on the first even field. It now waits for a vblank inside the loop.
   This was a latent issue; the driver's different boot timing exposed it.
 
+A wave bank goes over in 64 KiB pieces, each read from the game's memory when the last is in
+(`SsdNextWaveData`, from the IOP's 0x25). The game goes on meanwhile and may load the next files
+behind the bank: a fight loads its music's wave data (BATTLE2.SWD at 0x190b800, about 400 KiB) and
+then the characters' effect banks (so.bin at 0x1914000, km.bin at 0x1964000) over its later part.
+On a PS2 the bank was long over before its slow disc got there; the host's reads land at once, so
+the last pieces went with effect data in them and notes that reached it ended at once (about 20
+clicks in the battle_win fight's music, in about half the runs of either build, 2026-12-26). So
+under `PORT_HOST` `SsdAddWaveData` waits until the whole bank is over (within the same vblank).
+
 ## 4. Software SPU2 (`port/runtime/spu2.c`)
 
 Clean-room C, GPL-3.0 like the rest of the port. The hardware tables (Gaussian interpolation table, reverb presets) are
@@ -315,7 +324,7 @@ sound sent to SDL's disk driver (`SDL_AUDIO_DRIVER=disk`, `SDL_AUDIO_DEVICE_SAMP
 blocks in it. Field walking, the PC menu opened over it (the music goes on), the window in the background and back (6 s of
 silence, as `game.unfocused = pause` has it, then the music again without a click), a room change, the battle_win fight into
 ev1030's voices (25.9 s, ended by itself) and back to the field: no holes, no repeated blocks, no late or doubled music, 0
-underruns; the fight's clicks are in TODO.md, Bugs. The sliders (`--plan volume`): master at 0 gives exact zeros, field and film,
+underruns; the fight's clicks were the wave bank overwritten (§3). The sliders (`--plan volume`): master at 0 gives exact zeros, field and film,
 within 50 ms; music at 0 leaves the footsteps; effects at 0 takes the footsteps' beat out and leaves the music; voice at 0 changes
 nothing in the field and silences ev2100's scene voices and film. Music and effects leave the film and the scene's voices alone.
 

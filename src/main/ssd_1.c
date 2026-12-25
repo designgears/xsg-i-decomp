@@ -350,6 +350,14 @@ int SsdAddWaveData(SsdWaveHeader *data, int size, int wave)
         printf("Raad add wave data !\n");
         return -1;
     }
+#ifdef PORT_HOST
+    /* The rest of the bank goes over in 64 KiB pieces, each read from data when the last is in (SsdNextWaveData).
+     * On the PS2 nothing was written into data meanwhile, its disc being slow; the host's reads land at once, and a
+     * fight's effect banks, loaded behind its music's wave data, went over the pieces not yet sent (clicks in the
+     * fight's music).  So the whole bank goes over before the game goes on. */
+    while (SsdSpuDmaCompleted(0) != 0) {
+    }
+#endif
     return id;
 }
 
