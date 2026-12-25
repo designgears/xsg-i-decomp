@@ -234,8 +234,14 @@ before the interface. The picture is not made narrower: its width moving as she 
 
 The game says which pictures are a field room by its own camera (`EgStep.field`: the room's name begins with `cf`, not third person), so
 not cutscenes and not the third-person camera; nothing with `engine = ps2`. It has no setting: it comes with the wide picture.
-`[debug] engine_edges = 0` leaves it out, to compare. It needs the side targets, which High and Ultra draw anyway; with Standard it brings
-them in field rooms. It costs 0.07 ms a picture at 3440 x 1440, High (drawn at 200 %; RTX 5090, `[debug] gpu_prof`'s `[prof] edges`).
+`[debug] engine_edges = 0` leaves it out, to compare. It reads the side targets' depth and class. Where they are drawn anyway (High and
+Ultra: the light; soft effects) it is laid in every field room, for 0.07 ms a picture more at 3440 x 1440, High, drawn at 200 %, RTX 5090
+(`[debug] gpu_prof`'s `[prof] edges`). Where nothing else wants them (Standard), it is laid only in the 63 rooms whose set ends beside 4:3
+where she comes in (`SetEnds` in `port/runtime/eg_next.cpp`, `EgStep.field` 2, from `.work/tools/edges/scan.py`), and the side targets are
+drawn for it alone: only depth and class, only in the strips beside 4:3 (`eg_side.cpp DrawSides`). On the processor's own chip (Ryzen 7
+9800X3D's, `[renderer] gpu = 1`, Standard, 1920 x 1080) that is nothing in the other rooms (cf0840), and about 0.45 ms a picture in cf0100
+and in the forest's cf2410 (the strips 0.29 to 0.35, the black 0.10), where all the side targets cost 1.00 and 1.44. The picture is the same
+to the bit. A room the scan did not see an end from, where one shows elsewhere, keeps what it showed before at Standard.
 
 ## In-between pictures
 

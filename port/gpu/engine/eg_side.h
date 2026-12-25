@@ -39,7 +39,8 @@ struct SceneState {
 };
 
 void InitSides(Vulkan::Device& dev);
-/* Who needs them says so, once for all: each its own bit.  (Light 1, Picture 2, picking 4, tests 8, the enemy book 16.) */
+/* Who needs them says so, once for all: each its own bit.  (Light 1, Picture 2, picking 4, tests 8, the enemy book 16, soft
+   particles 32, the edges 64: when they are alone, only what they read is drawn.) */
 void WantSides(uint32_t who, bool on);
 bool SidesWanted();
 /* Occlusion looks beyond the picture's edge: the targets get a margin, so that it does not change when something comes into view */

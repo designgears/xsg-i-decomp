@@ -54,18 +54,20 @@ void Init(Vulkan::Device& dev) {
     g_prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
 }
 
-bool Wanted(const Frame& f, float wide) {
+bool Wanted(const Frame& f, float wide, bool sides) {
     static uint32_t version = ~0u;
     static bool off;                        // [debug] engine_edges = 0: as before it, to compare
     if (version != xsgcfg::Version()) version = xsgcfg::Version(), off = xsgcfg::Get("debug.engine_edges") == "0";
-    return f.field && wide > 513.0f && !off;
+    return (f.field == 2 || (f.field && sides)) && wide > 513.0f && !off;
 }
+
+uint32_t Beside(uint32_t w, float wide) { return uint32_t(std::lround(float(w) * (1.0f - 512.0f / wide) * 0.5f)); }
 
 void Lay(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     if (!s.sides || !s.color) return;
     const uint32_t m = s.sides->margin, w = s.w, h = s.h;
     if (s.color->get_width() != w || s.color->get_height() != h || s.sides->depth->get_width() != w + 2 * m) return;
-    const uint32_t beside = uint32_t(std::lround(float(w) * (1.0f - 512.0f / s.wide) * 0.5f));
+    const uint32_t beside = Beside(w, s.wide);
     if (beside < 2) return;
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = Vulkan::BufferDomain::Device;

@@ -1,6 +1,8 @@
 #include "eg_side.h"
+#include "eg_edges.h"
 #include "eg_warm.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -114,17 +116,22 @@ void DrawSides(Stage& st, SceneState& scene) {
     auto& cmd = *st.cmd;
     const uint32_t m = g_margin ? (st.h + 8) / 16 : 0, w = st.w + 2 * m, h = st.h + 2 * m;      /* (a sixteenth: most of what occlusion reaches) */
     g_sides.margin = m;
+    /* Only the soft effects and the edges ask (SoftUnder, eg_edges.cpp): depth and class are all they read, the edges alone only in the strips
+       beside 4:3.  On a chip in the processor the whole pass is a millisecond and more a picture (cf0100, cf2410 at Standard, 1920x1080),
+       the strips' depth and class a third of one */
+    const bool lean = !(g_who & ~(32u | 64u)), strips = g_who == 64;
+    const uint32_t targets = lean ? 1 : 5, beside = strips ? edges::Beside(st.w, scene.wide) + 1 : 0;
     Sized(g_sides.depth, w, h, VK_FORMAT_D32_SFLOAT);
     Vulkan::RenderPassInfo rp;
-    rp.num_color_attachments = 5;
-    for (int i = 0; i < 5; ++i) {
+    rp.num_color_attachments = targets;
+    for (uint32_t i = 0; i < targets; ++i) {
         Sized(g_sides.*kTargets[i], w, h, kFormats[i]);
         rp.color_attachments[i] = &(g_sides.*kTargets[i])->get_view();
         rp.clear_color[i] = {};
     }
     rp.clear_color[2].float32[0] = rp.clear_color[2].float32[1] = NAN;
     rp.depth_stencil = &g_sides.depth->get_view();
-    rp.clear_attachments = rp.store_attachments = 31;
+    rp.clear_attachments = rp.store_attachments = (1u << targets) - 1;
     rp.op_flags = Vulkan::RENDER_PASS_OP_CLEAR_DEPTH_STENCIL_BIT | Vulkan::RENDER_PASS_OP_STORE_DEPTH_STENCIL_BIT;
     rp.clear_depth_stencil = {0.0f, 0};
     cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
@@ -149,8 +156,17 @@ void DrawSides(Stage& st, SceneState& scene) {
         cut.offset.x += int32_t(m), cut.offset.y += int32_t(m);
         if (cut.offset.x == int32_t(m) && cut.extent.width >= st.w) cut.offset.x = 0, cut.extent.width = w;        // (the whole scene: the margin too)
         if (cut.offset.y == int32_t(m) && cut.extent.height >= st.h) cut.offset.y = 0, cut.extent.height = h;
-        cmd.set_scissor(cut);
-        Issue(cmd, scene.parts, d, i);
+        if (!strips) {
+            cmd.set_scissor(cut);
+            Issue(cmd, scene.parts, d, i);
+            continue;
+        }
+        for (const int32_t x0 : {0, int32_t(w - m - beside)}) {
+            const int32_t x1 = x0 + int32_t(beside + m), a = std::max(cut.offset.x, x0), b = std::min(cut.offset.x + int32_t(cut.extent.width), x1);
+            if (a >= b) continue;
+            cmd.set_scissor({{a, cut.offset.y}, {uint32_t(b - a), cut.extent.height}});
+            Issue(cmd, scene.parts, d, i);
+        }
     }
     cmd.end_render_pass();
     cmd.barrier(VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);

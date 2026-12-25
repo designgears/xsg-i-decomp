@@ -706,7 +706,8 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     g_plan = picture::Next(period);
     if (g_plan.wide > 512.0f && !Beside(f)) Narrow(g_plan);
     else if (g_plan.w == g_narrow) g_narrow = 0;
-    const bool lay_edges = edges::Wanted(f, g_plan.wide);
+    WantSides(64, false);
+    const bool lay_edges = edges::Wanted(f, g_plan.wide, SidesWanted());
     WantSides(64, lay_edges);                     // (before the parts are built: what the sides draw is worked out with them)
     surface::Tick(*g_dev);
     LightSettings();
@@ -899,7 +900,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->came = xsgrate::Ns();
     n->f.vsync = s.frame;
     n->f.show = s.show;
-    n->f.field = s.field != 0;
+    n->f.field = uint8_t(s.field);
     ++g_done;
     Bury();
     /* With nothing drawn between the steps (frame_rate = original) a step's picture stays for the whole step: the time resolution =

@@ -10,8 +10,11 @@
 namespace eg::edges {
 
 void Init(Vulkan::Device& dev);
-/* This picture wants it: a field room by the game's camera, wider than 4:3 */
-bool Wanted(const Frame& f, float wide);
+/* This picture wants it: a field room by the game's camera, wider than 4:3, whose set ends there, or any when the side targets are drawn
+   anyway (sides: others want them) */
+bool Wanted(const Frame& f, float wide, bool sides);
+/* How many pixels of a picture w wide lie beside 4:3 on each side; the side targets there are all it reads, up to that column */
+uint32_t Beside(uint32_t w, float wide);
 /* After the last opaque surface (what is seen through it, smoke, glass, comes over the black), with no pass open */
 void Lay(Vulkan::CommandBuffer& cmd, const SceneState& s);
 

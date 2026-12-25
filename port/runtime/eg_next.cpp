@@ -70,6 +70,19 @@ u32 Matrices(const u8* model) { return 2 * (Get<u32>(model, kParts) + Get<u32>(m
 u32 g_pad;
 long long g_pad_ns;
 u32 g_looks;        /* HudShared.look_n at the last step */
+
+/* The field rooms whose set ends beside 4:3 somewhere, by the game's camera where she comes in, at 16:9 or 21:9 (.work/tools/edges/scan.py,
+   2026-12-26): only there are the side targets drawn for the edges alone (eg_edges.cpp), which on a chip in the processor cost a third of a
+   millisecond a picture */
+bool SetEnds(const char* scene) {
+    static const char kRooms[] =
+        "0010 0060 0100 0110 0160 0260 0261 0269 0330 0339 0349 0360 0369 0370 0379 0520 0521 0530 0531 0536 0580 0581 0670 0860 0869 "
+        "1040 1049 1430 1439 1440 1449 1500 1509 1520 1529 1770 1800 1801 1802 1803 1805 2050 2051 2130 2160 2190 2410 2419 2420 2429 "
+        "2500 2509 2510 2519 2550 2559 2720 2729 2840 2849 2860 2869 3140 ";
+    for (const char* r = kRooms; *r; r += 5)
+        if (!std::strncmp(r, scene + 2, 4) && !scene[6]) return true;
+    return false;
+}
 u32 g_steps_at;     /* xsg_frame then */
 u32 g_ahead_at;     /* xsg_frame at the last step that said what comes next (EG_LOOK, EG_VIEW) */
 std::vector<EgView> g_views;
@@ -282,7 +295,7 @@ extern "C" void xsg_eg_step(void) {
     xsg_eg_cameras = 0, xsg_eg_steered = 0;
     const long long t1 = Ns();
     const EgStep s = {xsg_frame, g_pad ? g_pad : xsg_frame, u32((t1 - g_pad_ns) / 1000), u32((t1 - t0) / 1000), looks, xsg_wide_show(),
-                     !looks && !std::strncmp(xsg_room_scene, "cf", 2), 0};
+                     !looks && !xsg_freecam_on() && !std::strncmp(xsg_room_scene, "cf", 2) ? 1u + SetEnds(xsg_room_scene) : 0u, 0};
     const u32 len = u32(sizeof s + (looks ? sizeof(HudLook) : 0));
     auto* const o = static_cast<u8*>(xsggpu::EngineBegin(len));
     std::memcpy(o, &s, sizeof s);
