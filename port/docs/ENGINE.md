@@ -270,6 +270,12 @@ the RTX 5090 with heaps and buffers left out of xsg-gpu's context, under the val
 checks then found one read after a write (40 times in the field): the game's shadow darkening (`Marked`, eg_prim.cpp) reads its mark through the
 stencil and never samples, but had the picture it draws into bound as its texture. It gets none now, and the checks report nothing. Should the
 engine still crash a card at the start, the game goes on with the PS2 chip (STAGE9_GPU.md, A crashed renderer).
+With that fixed, the new engine ran there without a crash. With the PS2 chip (the fall-back), xsg-gpu died twice in a run in `igvk64.dll`
+(a read of 0x350) inside `vkGetPipelineCacheData`: the cache save (`xsg_gpu.cpp PipelineCacheSave`, every 10 s while it grows) read the cache
+while paraLLEl-GS compiled a pipeline into it on a thread of its own. Vulkan allows that; this driver did not take it. A Granite patch
+(`port/gpu/CMakeLists.txt`) has compiles hold a lock together and the read take it alone, only when it is free at once; the read is made on
+the save's own thread, which tries again every 5 ms for up to 5 s, so neither the renderer nor a compile waits for a save. The last save,
+when the game ends xsg-gpu as asked, waits up to 2 s for compiles to end. Seen again on t3box1 (2026-12-25): the fall-back without a crash.
 
 lavapipe's white triangles in the corners of the tutorial fight are Mesa's: its clipper (`draw_pipe_clip.c`, the factor for `noperspective` values) picks
 the axis by the corners' clip-space x and then divides by w, so an edge running straight up the screen across its top or bottom edge gives 0 / 0, and the

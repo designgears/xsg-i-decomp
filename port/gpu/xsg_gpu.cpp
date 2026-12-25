@@ -296,7 +296,7 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
 
 /* The Vulkan pipeline cache, kept across runs in $XDG_CACHE_HOME/xsg (~/.cache/xsg): a pipeline's
    first use compiled synchronously (a 30+ ms hitch at an effect's first appearance, every run).
-   xsg-gpu is usually ended by a signal, so it is saved whenever it grew (at the 600-vsync tick). */
+   xsg-gpu is usually ended by a signal, so it is saved whenever it grew (every 10 s, Renderer::After). */
 std::string PipelineCachePath(const std::string& name) {
 #ifdef _WIN32
     // %LOCALAPPDATA%\xsg\cache
@@ -340,26 +340,49 @@ void PipelineCacheLoad(Vulkan::Device& dev) {
     if (g_pcache) Log("pipeline cache: %zu KB from %s", data.size() >> 10, path.c_str());
 }
 void PipelineCacheWrite(const std::vector<uint8_t>& data, size_t n);
-void PipelineCacheSave(Vulkan::Device& dev) {
-    static size_t saved;
-    if (!g_pcache) return;
-    // paraLLEl-GS compiles on background threads, so the cache can grow between the size query
-    // and the copy (vkGetPipelineCacheData: VK_INCOMPLETE); try again with the new size.
-    size_t n = 0;
-    std::vector<uint8_t> data;
-    for (int tries = 0;; tries++) {
+/* The cache as it is now, unless it is what was saved last: read on the saving thread, never the
+   renderer's.  The read gives nothing while a pipeline is being compiled (a Granite patch,
+   port/gpu/CMakeLists.txt: Intel's driver crashed reading a cache that a compile was adding to),
+   and paraLLEl-GS compiles on threads of its own, so it tries again until one ends or `until`. */
+std::atomic<size_t> g_pcache_saved{0};
+bool PipelineCacheRead(Vulkan::Device& dev, std::vector<uint8_t>& data, size_t& n,
+                       std::chrono::steady_clock::time_point until) {
+    for (;;) {
         n = dev.get_pipeline_cache_size();
-        if (!n || n == saved) return;
-        data.resize(n);
-        if (dev.get_pipeline_cache_data(data.data(), n)) break;
-        if (tries == 3) return;
+        if (n && n == g_pcache_saved) return false;
+        // (VK_INCOMPLETE when it grew between the size and the copy: the next try has the new size)
+        if (n) {
+            data.resize(n);
+            if (dev.get_pipeline_cache_data(data.data(), n)) return true;
+        }
+        if (std::chrono::steady_clock::now() > until) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    static std::atomic<bool> writing{false};
-    if (writing.exchange(true)) return;   // the last save is still being written
-    saved = n;
-    std::thread([data = std::move(data), n] {
-        PipelineCacheWrite(data, n);
-        writing = false;
+}
+/* At the 10-second tick, on a thread of its own.  last: xsg-gpu ends as the game asked
+   (GPU_MSG_QUIT), and _Exit follows: wait (at most 2 s) for a save still being made and for the
+   pipelines being compiled, then write here, so that a run that compiled until its end keeps its
+   cache too.  (The device outlives the thread: xsg-gpu ends only by _Exit or a signal.) */
+void PipelineCacheSave(Vulkan::Device& dev, bool last = false) {
+    static std::atomic<bool> busy{false};
+    if (!g_pcache) return;
+    if (last) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (busy && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        std::vector<uint8_t> data;
+        size_t n;
+        if (PipelineCacheRead(dev, data, n, until)) PipelineCacheWrite(data, n);
+        return;
+    }
+    if (busy.exchange(true)) return;   // the last save is still being made
+    std::thread([&dev] {
+        std::vector<uint8_t> data;
+        size_t n;
+        if (PipelineCacheRead(dev, data, n, std::chrono::steady_clock::now() + std::chrono::seconds(5))) {
+            PipelineCacheWrite(data, n);
+            g_pcache_saved = n;
+        }
+        busy = false;
     }).detach();
 }
 void PipelineCacheWrite(const std::vector<uint8_t>& data, size_t n) {
@@ -2177,6 +2200,7 @@ int main(int argc, char** argv) {
             Log("quit after %llu vsyncs", (unsigned long long)r.vsyncs);
             r.Park();
             r.dev->wait_idle();
+            PipelineCacheSave(*r.dev, true);
             std::_Exit(0);
         default:
             Log("bad message type %u at %u", h.type, rpos);

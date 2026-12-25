@@ -904,6 +904,38 @@ xsg_patch(${_granite}/context.cpp "				ext.descriptor_buffer_properties.combined
 	}
 ")
 
+# Reading the pipeline cache out (xsg_gpu.cpp PipelineCacheSave, every 10 s while it grows) while another thread compiles
+# a pipeline into it: Vulkan allows it, but Intel's driver on Windows (101.8991) crashed in vkGetPipelineCacheData then,
+# twice in a run with the PS2 graphics chip, whose paraLLEl-GS compiles on threads of its own.  Compiles hold this lock
+# together; the read takes it alone and only when it is free at once (else it gives nothing, and the save's own thread
+# tries again), so no compile waits for a save.
+xsg_patch(${_granite}/pipeline_cache.hpp "#include <utility>
+" "#include <utility>
+#include <shared_mutex>
+")
+xsg_patch(${_granite}/pipeline_cache.hpp "	VkResult create_pipeline(void *info, VkPipelineCache cache, VkPipeline *pipe);
+" "	VkResult create_pipeline(void *info, VkPipelineCache cache, VkPipeline *pipe);
+	std::shared_timed_mutex legacy_cache_lock;   // (xsg: port/gpu/CMakeLists.txt)
+")
+xsg_patch(${_granite}/pipeline_cache.cpp "	if (!device.get_device_features().pipeline_binary_features.pipelineBinaries)
+	{
+		if (compute_info)" "	if (!device.get_device_features().pipeline_binary_features.pipelineBinaries)
+	{
+		std::shared_lock<std::shared_timed_mutex> hold(legacy_cache_lock);
+		if (compute_info)")
+xsg_patch(${_granite}/device.cpp "		return pipeline_binary_cache.get_serialized_size();
+" "		return pipeline_binary_cache.get_serialized_size();
+	std::unique_lock<std::shared_timed_mutex> hold(pipeline_binary_cache.legacy_cache_lock, std::try_to_lock);
+	if (!hold.owns_lock())
+		return 0;
+")
+xsg_patch(${_granite}/device.cpp "		return pipeline_binary_cache.serialize(data, size);
+" "		return pipeline_binary_cache.serialize(data, size);
+	std::unique_lock<std::shared_timed_mutex> hold(pipeline_binary_cache.legacy_cache_lock, std::try_to_lock);
+	if (!hold.owns_lock())
+		return false;
+")
+
 # Standalone mode (what upstream's PCSX2 integration uses): prebuilt shaders, no
 # runtime shader compiler, no Granite application framework, GRANITE_PLATFORM=null.
 # Window system integration is done here with SDL3.
