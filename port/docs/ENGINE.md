@@ -29,7 +29,9 @@ written before and during the building; where they differ from the code, the cod
    The engine no longer hands the picture to the classic renderer. The only such texture in any log was a 32 x 32 read of a buffer as 8 bits in ev1010, near vsync 1190,
    on Windows; it was not missed any more on 2026-12-25.
 3. **The parts and prims are drawn in the game's order** (`eg_scene.cpp`, `eg_part.*`, `eg_prim.*`), at the size `resolution` asks for. What comes after the scene, the interface, is
-   drawn at the window's size.
+   drawn at the window's size. The GS's destination alpha test is the stencil's top bit; a part that also writes that
+   bit as 1 (FBA) flips it as it darkens, so the pieces of a projected shadow over each other (the A.G.W.S.' machines)
+   darken a pixel once, as on the GS.
 4. **The scene is brought to the window** (`eg_picture.cpp`) with a wide filter, and dithered at the very end.
 
 | file (`port/gpu/engine/`) | what it does |

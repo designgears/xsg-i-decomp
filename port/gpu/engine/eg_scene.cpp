@@ -496,10 +496,13 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     fx.zcmp = !Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;
     // DATE: only where the top bit of the alpha there is DATM.  The game lays a projected shadow over the room so, inside marks it drew; a
     // room widened beside 4:3 would be darkened all over.  What such a part writes in the alpha is taken to keep the bit: a stencil made
-    // anew for each part would copy the whole picture each time.
-    cmd->set_stencil_test(date);
-    if (date) cmd->set_stencil_ops(VK_COMPARE_OP_EQUAL, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP), cmd->set_stencil_reference(0x80, 0, uint8_t(Bits(s.test, 15, 1) << 7));
+    // anew for each part would copy the whole picture each time.  But FBA writes the top bit as 1: where DATM is 0 the first triangle
+    // to darken a pixel shuts it to the rest, so the pieces of a shadow over each other (the A.G.W.S.' machines) darken it once.
     const uint32_t no = Bits(s.frame, 32, 32);
+    const bool shut = date && Bits(s.fba, 0, 1) && !Bits(s.test, 15, 1) && !(no >> 31);
+    cmd->set_stencil_test(date);
+    if (date) cmd->set_stencil_ops(VK_COMPARE_OP_EQUAL, shut ? VK_STENCIL_OP_INVERT : VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP),
+              cmd->set_stencil_reference(0x80, shut ? 0x80 : 0, uint8_t(Bits(s.test, 15, 1) << 7));
     uint32_t mask = 0;
     for (uint32_t k = 0; k < 3; ++k) mask |= (no >> 8 * k & 0xff) != 0xff ? 1u << k : 0;
     if (!(no >> 31)) mask |= 8, date ? void() : AlphaWritten(st);
