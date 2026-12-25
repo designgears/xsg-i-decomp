@@ -17,7 +17,7 @@
 
 #define PM_BOOK_FIRST 0x21      /* the enemies' ids: 0x21..0xBA (data_unit_org_get.c dataUnitInitSet) */
 #define PM_BOOK_N 154
-#define PM_BOOK_BEATEN_MAX 2047
+#define PM_BOOK_BEATEN_MAX 511
 #define PM_BOOK_ELSEWHERE PM_PROGRESS_AREAS     /* where: none of the Progress page's areas (a test room, the drill) */
 
 /* What the enemy is, as the battle's cursor shows it (menu.c: flags 0x4000 one picture, 0x2000 another, else the third) */
@@ -32,6 +32,7 @@ typedef struct {
     int32_t where;              /* PmProgress.area[] it was first fought in, PM_BOOK_ELSEWHERE, -1 not met */
     int32_t beaten;             /* times, up to PM_BOOK_BEATEN_MAX */
     int32_t analysed;           /* Analyze was used on it (or the U.M.N. database has it analysed) */
+    int32_t stolen_item, stolen_rare;   /* that drop was stolen from it: Steal's message named it */
     int32_t kind;               /* PM_BOOK_BIO.. */
     int32_t level, hp, ep;
     int32_t str, vit, eatk, edef, dex, eva, agl;
@@ -64,6 +65,8 @@ int pm_book_cmd(const PmCmd *c, PmReply *r);    /* nothing to do: every op is ba
 void xsg_book_met(int id);
 void xsg_book_beaten(int id);
 void xsg_book_analysed(int id);
+/* Steal took the item grp/item from one (specNusumuProc) */
+void xsg_book_stolen(int id, int grp, int item);
 /* Every frame of the game loop: the area the party is in, for enemies met in an event */
 void xsg_book_tick(void);
 /* TitleGameInit: a new game, or the one a load is about to fill */

@@ -75,16 +75,21 @@ float Elements(float x, float y, float right, int bits, ImU32 ground, ImU32 ink,
 
 std::string Pct(int p) { return std::to_string(p) + " %"; }
 
-void Drop(R& d, const char* tag, const char* name, int look, int pct, bool known) {
+void Drop(R& d, const char* tag, const char* name, int look, int pct, bool known, bool stolen) {
     const R q = d.top(44);
     Text(kLabel, q.x, q.cy(), c::kText2, tag);
-    if (!known) {
+    if (!known && stolen && name[0]) {         // what was stolen is known by its name: Steal said it
+        Icon(kIcoS, LookIcon(look, 0), q.x + 134, q.cy(), c::kGold);
+        const float w = Chip(q.r() - TextW(kMicro, "Stolen") - 18, q.cy() - 13, "Stolen", Fade(c::kGold, 0.25f), c::kText);
+        Text(kRow, q.x + 160, q.cy(), c::kText, name, kL, q.w - 160 - w - 20);
+    } else if (!known) {
         Text(kRow, q.x + 120, q.cy(), c::kText3, "?");
     } else if (!name[0]) {
         Text(kRow, q.x + 120, q.cy(), c::kText3, "Nothing");
     } else {
         Icon(kIcoS, LookIcon(look, 0), q.x + 134, q.cy(), c::kGold);
-        const float w = Text(kNum, q.r(), q.cy(), c::kText, Pct(pct).c_str(), kRt);
+        float w = Text(kNum, q.r(), q.cy(), c::kText, Pct(pct).c_str(), kRt);
+        if (stolen) w += Chip(q.r() - w - 14 - TextW(kMicro, "Stolen") - 18, q.cy() - 13, "Stolen", Fade(c::kGold, 0.25f), c::kText) + 14;
         Text(kRow, q.x + 160, q.cy(), c::kText, name, kL, q.w - 160 - w - 20);
     }
     Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
@@ -154,8 +159,8 @@ void Detail(R d, const PmBookEntry& e) {
 
     Heading(d.x, d.y + 12, "Drops", d.w);
     d.top(26);
-    Drop(d, "Often", e.item, e.item_look, e.item_pct, seen);
-    Drop(d, "Rarely", e.rare, e.rare_look, e.rare_pct, seen);
+    Drop(d, "Often", e.item, e.item_look, e.item_pct, seen, e.stolen_item);
+    Drop(d, "Rarely", e.rare, e.rare_look, e.rare_pct, seen, e.stolen_rare);
     if (seen && (e.item[0] || e.rare[0])) {
         const std::string steal = e.item[0] && e.rare[0] ? std::string("Steal takes ") + e.rare + " first, then " + e.item + "."
                                                          : std::string("Steal takes ") + (e.rare[0] ? e.rare : e.item) + ".";

@@ -15,7 +15,7 @@ void unitWpnMotSet();
 void sefHitEffect();
 #ifdef PORT_HOST
 #include "port/runtime/xsg_mouse.h"
-extern void xsg_book_beaten(int id), xsg_book_analysed(int id);
+extern void xsg_book_beaten(int id), xsg_book_analysed(int id), xsg_book_stolen(int id, int grp, int item);
 #endif
 void unitFaceMotSet();
 void sefGetNullPosition();
@@ -4469,6 +4469,9 @@ int specNusumuProc(void *arg0, ObjectTask **arg1)
             strcat((char *)msgWork.text, name);
             strcat((char *)msgWork.text, D_00A43ED0);
             dataBoxInc(grp, id);
+#ifdef PORT_HOST
+            xsg_book_stolen(calcUPGet(*arg1)->charaId, grp, id);
+#endif
             return 1;
         }
         return (int)name;

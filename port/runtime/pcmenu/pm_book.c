@@ -17,15 +17,18 @@ extern const short D_004C32F8[11];      /* a drop's kind -> PM_CAT_* (UmnInterfa
 
 #define GL_SCENE (*(const unsigned *)(GameLoopState + 0x18))
 #define EVENT 0xF0000000u               /* in GL_SCENE: a scene of the story, not a room */
-#define VERSION 1
+#define VERSION 2                       /* 1: bits 5..15 times beaten, nothing stolen */
 
-/* Per enemy, as in the save: bits 0..3 where + 1 (0: not met), bit 4 analysed, bits 5..15 times beaten */
+/* Per enemy, as in the save: bits 0..3 where + 1 (0: not met), bit 4 analysed, 5 and 6 its item and its rare item stolen, bits 7..15 times
+   beaten */
 static unsigned short enemy_book[PM_BOOK_N], book_kept[PM_BOOK_N];
 static int here = PM_BOOK_ELSEWHERE;    /* the area of the last room the party was in */
 
 #define WHERE(v) ((v) & 15)
 #define ANALYSED 0x10
-#define BEATEN(v) ((v) >> 5)
+#define STOLE_ITEM 0x20
+#define STOLE_RARE 0x40
+#define BEATEN(v) ((v) >> 7)
 
 static int slot(int id) { return id >= PM_BOOK_FIRST && id < PM_BOOK_FIRST + PM_BOOK_N ? id - PM_BOOK_FIRST : -1; }
 static int u16at(const unsigned char *p, int at) { unsigned short v; memcpy(&v, p + at, 2); return v; }
@@ -70,7 +73,7 @@ void xsg_book_beaten(int id)
     if (!WHERE(enemy_book[i]))        /* set up some other way than dataUnitInitSet: it was fought all the same */
         xsg_book_met(id);
     if (BEATEN(enemy_book[i]) < PM_BOOK_BEATEN_MAX)
-        enemy_book[i] += 1 << 5;
+        enemy_book[i] += 1 << 7;
     xsg_logf("[book] beaten %#x, %d times\n", id, BEATEN(enemy_book[i]));
 }
 
@@ -84,6 +87,22 @@ void xsg_book_analysed(int id)
         xsg_book_met(id);
     enemy_book[i] |= ANALYSED;
     xsg_logf("[book] analysed %#x\n", id);
+}
+
+void xsg_book_stolen(int id, int grp, int item)
+{
+    const int i = slot(id);
+    const unsigned char *gain = dataGainGet(id);
+
+    if (i < 0)
+        return;
+    if (!WHERE(enemy_book[i]))
+        xsg_book_met(id);
+    if (grp == gain[0x0d] && item == gain[0x10])
+        enemy_book[i] |= STOLE_ITEM;
+    if (grp == gain[0x0e] && item == gain[0x11])
+        enemy_book[i] |= STOLE_RARE;
+    xsg_logf("[book] stolen from %#x: %d/%d\n", id, grp, item);
 }
 
 void xsg_book_clear(void)
@@ -107,12 +126,17 @@ void xsg_book_restore(const unsigned char *at, int size)
     int met = 0;
 
     xsg_book_clear();
-    if (at[0] != VERSION || size < 1 + (int)sizeof enemy_book) {
+    if (!at[0] || at[0] > VERSION || size < 1 + (int)sizeof enemy_book) {
         xsg_logf("[book] the save has no enemy book: it starts empty\n");
         return;
     }
     for (int i = 0; i < PM_BOOK_N; i++) {
-        enemy_book[i] = (unsigned short)(at[1 + i * 2] | at[2 + i * 2] << 8);
+        unsigned v = (unsigned)(at[1 + i * 2] | at[2 + i * 2] << 8);
+        if (at[0] == 1) {
+            const unsigned beaten = v >> 5;
+            v = (v & 0x1f) | (beaten < PM_BOOK_BEATEN_MAX ? beaten : PM_BOOK_BEATEN_MAX) << 7;
+        }
+        enemy_book[i] = (unsigned short)v;
         met += WHERE(enemy_book[i]) != 0;
     }
     xsg_logf("[book] from the save: %d enemies met\n", met);
@@ -144,6 +168,8 @@ static void entry(PmBookEntry *e, int id)
     e->where = WHERE(v) - 1;
     e->beaten = BEATEN(v);
     e->analysed = e->met && (v & ANALYSED || UmnDataBaseAnalisisCheck(id));
+    e->stolen_item = (v & STOLE_ITEM) != 0;
+    e->stolen_rare = (v & STOLE_RARE) != 0;
     /* the record is laid out as a character's (dataUnitInitSet copies it to the same place; pm_chars.c CharRec) */
     e->kind = flags & 0x4000 ? PM_BOOK_BIO : flags & 0x2000 ? PM_BOOK_GNOSIS : PM_BOOK_MECH;
     e->hp = u16at(init, 0);
