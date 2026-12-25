@@ -594,6 +594,11 @@ static void GetNearestCenter(float *center, CameraArea *area, float *pos)
     float dist;
     int i;
 
+    /* A room part with no camera area of its own (cf2740's drop): the PS2 read its kernel's low memory here; the
+     * port keeps the centre it has */
+    if (area == 0) {
+        return;
+    }
     vertices = area->vertices;
     nearest = 0;
     nearestDist = 1000000.0f;
