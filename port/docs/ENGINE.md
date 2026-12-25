@@ -179,7 +179,8 @@ Measured on 2026-12-25 with both caches off, RTX 5090 (one run each; longest sta
 What is left all comes in the first second, on the black screen before the first logo: the new engine's first 2D pipeline, and in the classic one paraLLEl-GS's
 compute pipelines and two of `native.cpp`'s, met before the thread (and paraLLEl-GS's own, which makes its list at the same time) has them. In the classic one that is 0.6 to 2.8 s of making on
 the draw threads, as before (with or without the list: from run to run it varies that much). After it: none, in the opening, the room and the fight.
-`[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15).
+`[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15). Two were added on 2026-12-25 (the enemy book's, 106 ms
+on a fresh start in a fight, and one of the parts'); in the new engine's first picture, on the black before the first logo, one is still made on the draw thread (33 and 121 ms, before the thread has it).
 
 ## Other graphics cards
 
