@@ -38,7 +38,8 @@ struct Steer {
 };
 
 /* ---- the interface's (ui/photo.cpp), main thread */
-bool Ready();               /* there is a scene to be photographed: the new renderer draws it, and nothing large is missing */
+bool Ready(bool before = false);   /* there is a scene to be photographed: the new renderer draws it, and nothing large is missing;
+                                     * `before`: there was one, the camp is over it now */
 void Open(bool on);
 bool Up();
 bool Free();                /* the camera can be moved (false: one the scene's camera cannot be taken apart into) */

@@ -35,7 +35,7 @@
 
 namespace xsgui {
 bool MapReady();   // ui/minimap.cpp
-bool PhotoReady();   // ui/photo.cpp
+bool PhotoReady(bool before = false);   // ui/photo.cpp
 }
 
 namespace xsginput {

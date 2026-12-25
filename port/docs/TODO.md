@@ -120,5 +120,5 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - Music player (Theater, Music): what played before coming back when the tab or the Theater is left cannot be reached (the Theater opens only from the title, where nothing plays) and was only read; nobody has listened to it, it was checked by the samples in the mixer.
 - Nothing covers what is said (`pcui/clear.h`): the performance figures (F10) are left out on purpose; the achievement notice was not seen waiting in a run; Windows not run.
 - Photo mode (MENU.md, ENGINE.md "Photo mode"): the free camera goes through walls (no collision away from the player); the sound plays on during Step one
-  frame; the game's own camp menu has no entry; in the field only the leader and those who follow her count as the party for Hide party; real mouse and pad
-  input and the shadows of a hidden party not checked by hand (only the test hooks were used); not tried on Windows.
+  frame; in the field only the leader and those who follow her count as the party for Hide party; mouse and pad were checked with synthetic SDL events
+  (STAGE10_INPUT.md), not with a real mouse or pad; the shadows of a hidden party not checked by hand; not tried on Windows.

@@ -677,6 +677,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
     ApplyCfg();
     xsgcfg::SaveTick(false);
+    xsgui::PhotoTick(g_now);
     const bool menu = pcui::Poll(), log = xsgui::LogUp(), map = xsgui::MapUp(), photo = xsgui::PhotoUp() && !menu;
     const bool native_ui = menu || log || map || photo;
     {

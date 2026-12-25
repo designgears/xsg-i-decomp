@@ -57,6 +57,8 @@ R g_panel_r, g_hint_r;         // where the interface was, last frame: the mouse
 int g_take;
 double g_take_t, g_flash_t = -10, g_said_t = -10;
 std::string g_said;
+bool g_later;                  // PhotoLater: open once the camp has closed ...
+double g_later_t;              // ... if that is before then
 
 constexpr double kZoomLo = 0.3, kZoomHi = 6;
 constexpr float kRollMax = 45;      // degrees
@@ -362,7 +364,7 @@ void Notice() {
 
 /* ------------------------------------------------------------- menu.cpp's */
 void PhotoInit(void* settings) { g_set = static_cast<GpuSettings*>(settings); }
-bool PhotoReady() { return eg::On() && photo::Ready(); }
+bool PhotoReady(bool before) { return eg::On() && photo::Ready(before); }
 bool PhotoUp() { return g_up; }
 void PhotoOpen(bool open) {
     if (open == g_up || (open && !PhotoReady())) return;
@@ -373,6 +375,16 @@ void PhotoOpen(bool open) {
     if (!open) return;
     g_up_t = -1, g_panel = true, g_sel = 1, g_speed = 1, g_hide = false;
     ViewOpen();
+}
+void PhotoLater() {
+    pcui::CloseMenu();
+    g_later = true, g_later_t = -1;   // the game closes its camp itself, and it can't while photo mode holds it
+}
+void PhotoTick(double now) {
+    if (!g_later) return;
+    if (g_later_t < 0) g_later_t = now + 3;
+    if (now > g_later_t) g_later = false;
+    else if (!pcui::Active() && PhotoReady()) g_later = false, PhotoOpen(true);
 }
 bool PhotoTurning() { return g_up && g_turn != 0; }
 

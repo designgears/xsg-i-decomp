@@ -569,8 +569,9 @@ messages go first.
 ## Photo mode
 
 Only with `[renderer] engine = new` (with `ps2` or `[debug] classic` the entry and the key are not there). It opens from the
-system screen (Photo mode, under Resume), with `photo_key` or with `photo_button`, in the field, in a fight and in a
-cutscene, and closes with Esc, B or a right click on the panel. The game stands still as on the system screen
+system screen (Photo mode, under Resume; in the field also from the game's camp menu's System page, where it opens once
+the camp has closed), with `photo_key` or with `photo_button`, in the field, in a fight and in a cutscene, and closes
+with Esc, B or a right click on the panel. The game stands still as on the system screen
 (`XSG_GPU_HOLD_PHOTO`, "The game stands still"): nothing in it moves on, so it goes on exactly where it was. The
 picture is the engine's last step drawn again from a free camera (ENGINE.md "Photo mode").
 

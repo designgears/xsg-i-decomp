@@ -1063,6 +1063,7 @@ void Column(const R& r) {
     const std::vector<Section>& s = Sections();
     for (size_t i = 0; i < s.size(); ++i) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !i});
     bool gap = true;
+    if (!alone && InGame() && xsgui::PhotoReady(true)) e.push_back({"Photo mode", ic::kImage, -1, xsgui::PhotoLater, gap}), gap = false;
     if (xsgmenu::RestartPending()) e.push_back({"Restart now", ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
     if (InTheater()) e.push_back({"Back to the Theater", ic::kHouse, -1, ToTitle, gap}), gap = false;
     else if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;

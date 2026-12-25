@@ -11,9 +11,11 @@ union SDL_Event;
 namespace xsgui {
 
 void PhotoInit(void* settings);         // the GpuSettings (gpu_ipc.h): the step, the party
-bool PhotoReady();                      // it can open: the new renderer has a scene
+bool PhotoReady(bool before = false);   // it can open: the new renderer has a scene (`before`: had one, the camp is over it)
 bool PhotoUp();
 void PhotoOpen(bool open);
+void PhotoLater();                      // the camp's System page: close the camp, open when the game has closed it
+void PhotoTick(double now);             // menu.cpp's, every frame: ... then
 void PhotoDraw(const HudFrame& f);      // while PhotoUp and no menu is open: over everything
 bool PhotoEvent(const SDL_Event& e);    // ... with the window's input
 void PhotoPad(uint32_t buttons);        // ... and the gamepad's (pcui::PadInput's bits)

@@ -165,9 +165,9 @@ Vulkan::ImageHandle Post(Vulkan::ImageHandle img, const Grade& g, const Way* way
 }  // namespace
 
 /* ---- the interface's */
-bool Ready() {
+bool Ready(bool before) {
     std::lock_guard<std::mutex> l(g_lock);
-    return g_ready && g_newest;
+    return g_ready && (g_newest || before);
 }
 void Open(bool on) {
     std::lock_guard<std::mutex> l(g_lock);
