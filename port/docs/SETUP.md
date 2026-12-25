@@ -82,6 +82,9 @@ Test hooks in `[debug] menu_test_set` (MENU.md): `SETUP_DROP=<path>` as a droppe
 file, `SETUP=continue|quit|choose` as the buttons; vsyncs count from the screen's
 open.  A fresh profile: `env HOME=/tmp/h XDG_CONFIG_HOME= ...` with
 `[game] game_dir = <empty folder>` in `/tmp/h/.config/xsg/settings.ini`.
+The picture at the top was made so (2026-12-25): a 1280 x 800 window, the image dropped by
+`SETUP_DROP` from an empty home mounted as `/home/player`, xsg-gpu's own `SHOT`, then `SETUP=quit`.
+`python3 port/tools/doc_links.py` lists links in README.md and port/docs that point to no file.
 
 Verified 2026-11-12 (Hyprland, workspace 9): setup shown, a wrong ISO (SLES boot)
 rejected, the real image (via a symlink `My Games/Xenosaga ü disc.img`) found,

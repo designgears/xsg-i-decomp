@@ -1,3 +1,5 @@
 build/
-docs/screenshots/
+# local screenshots stay out of git (they show the game); the setup screen's, which shows only the port, is SETUP.md's
+docs/screenshots/*
+!docs/screenshots/setup_found.png
 build-*/
