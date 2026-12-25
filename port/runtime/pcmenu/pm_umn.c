@@ -729,6 +729,8 @@ int pm_umn_closing(int later, int *cost)
     int n = 0;
 
     *cost = 0;
+    if (!ready && !xglCdSync()) /* the field's warning may come before the menu was ever opened: the lists are the disc's, not the save's */
+        lists_load();
     for (int i = ready ? box_count() : 0; --i >= 0;) {
         const int id = SaveData[SAVE_MAIL_BOX + i];
         int missing;

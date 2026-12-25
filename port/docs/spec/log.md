@@ -67,8 +67,9 @@ the next point; the deadlines are in `umn.md`). `.work/tools/guide/closing_gifts
 close and are not in the simulator: the others are the story's own (the M.W.S. package, the drill passport, keys, Decoder 7, which is
 counted with its Segment Address). `.work/tools/guide/errand_rooms.py` shows when the errands' rooms can be entered: Tom's doll is also in
 cf2240 and cf2241, the ring's woman in cf2041, Mintia in cf2041 and Great Joe in cf1883, so none of them is lost. The page names the side goal
-and the emails over the finds; the note over the field adds them as sentences of their own. The emails count only once the menu has read
-the mail lists (it does at its first opening): before that a warning in the field leaves them out.
+and the emails over the finds, or, where those sentences do not fit its box (larger text), one short sentence that lists all three; the
+note over the field adds them as sentences of their own and grows to eight lines. The mail lists are the disc's: `pm_umn_closing` reads
+them itself when the menu has not yet and the disc is free, so a warning in the field counts the emails before the menu was ever opened.
 `.work/tools/log/missable.py` lists them, and finds none that can still be had later.
 
 ## Side goals

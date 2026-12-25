@@ -83,7 +83,8 @@ float Line1(float y, float k) {
 void Note(float y, float k) {
     const char* icon = g_note_kind == PM_HUD_NOTE_WARN ? ic::kWarning : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? ic::kCheckCircle : ic::kTarget;
     const ImU32 col = g_note_kind == PM_HUD_NOTE_WARN ? c::kWarn : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? c::kUp : c::kText2;
-    const float tw = kW - 60 - 24, ph = Para(kBody, 0, 0, tw, 0, g_note.c_str(), 3, false);
+    // up to eight lines: a warning that names finds in two places and an email takes seven at the largest text size
+    const float tw = kW - 60 - 24, ph = Para(kBody, 0, 0, tw, 0, g_note.c_str(), 8, false);
     const R r{g_x - (ui.motion ? (1 - Out(k)) * 24 : 0), y, kW, ph + 30};
     const float keep = ui.a;
     ui.a *= k;
@@ -91,7 +92,7 @@ void Note(float y, float k) {
     Edge(r, 10);
     Fill({r.x, r.y, 4, r.h}, col);
     Icon(kIcoS, icon, r.x + 30, r.y + 15 + LineH(kBody) * 0.5f, col);
-    Para(kBody, r.x + 56, r.y + 15, tw, c::kText, g_note.c_str(), 3);
+    Para(kBody, r.x + 56, r.y + 15, tw, c::kText, g_note.c_str(), 8);
     ui.a = keep;
 }
 

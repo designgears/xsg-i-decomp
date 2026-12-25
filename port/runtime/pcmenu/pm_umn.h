@@ -242,7 +242,7 @@ int pm_umn_cmd(const PmCmd *c, PmReply *r);
    scenario number).  keywords: also without the Database Plug-in. */
 int pm_umn_waiting(int *mails, int *unread, int *until);
 /* For the Log: of the mails pm_umn_waiting counts, how many can no longer be answered from the point `later` on; *cost: what
-   answering all of them costs.  0 until the menu has read the mail lists once. */
+   answering all of them costs.  Reads the mail lists if the menu has not yet, when the disc is free; 0 while it is busy. */
 int pm_umn_closing(int later, int *cost);
 void pm_umn_keywords(int *found, int *total);
 int pm_umn_must_stay(PmReply *r);   /* 1, with r denied: a mail is open that cannot be left; the menu may not close */

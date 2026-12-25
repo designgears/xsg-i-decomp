@@ -80,16 +80,30 @@ void Now(const R& r) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
         Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
         y += 36;
-        // the side goal and the emails first: a line each, then the finds and their places
-        std::string more;
+        // the side goal and the emails first, a sentence each, then the finds and their places; where that does not fit
+        // (larger text, all three at once) one short sentence says it all and the places follow as far as there is room
+        std::string more, t;
         if (g.closing_errand[0]) more = std::string("The side goal ") + g.closing_errand + " can no longer be finished once this goal is done.";
         if (g.closing_mails > 0)
             more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string("An email can no longer be answered once this goal is done.")
                                                                       : std::to_string(g.closing_mails) + " emails can no longer be answered once this goal is done.");
-        if (!more.empty()) y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, more.c_str(), 3) + 10;
-        const std::string t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
-                                              : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
-        if (g.closing > 0) y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, t.c_str(), 2) + 10;
+        if (g.closing > 0)
+            t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
+                               : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
+        const float room = r.b() - 12 - y, row = 38;
+        auto height = [&](const std::string& s) { return s.empty() ? 0.0f : Para(kBody, sx, 0, side, 0, s.c_str(), 99, false) + 10; };
+        if (!more.empty() && height(more) + height(t) + (g.closing > 0 ? row : 0) > room) {
+            std::string what;
+            auto add = [&](const std::string& s) { what += (what.empty() ? "" : ", ") + s; };
+            if (g.closing_errand[0]) add(std::string("the side goal ") + g.closing_errand);
+            if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string("an email's answer") : std::to_string(g.closing_mails) + " emails' answers");
+            if (g.closing > 0) add(std::to_string(g.closing) + (g.closing == 1 ? " thing not found" : " things not found"));
+            more = "Lost for good once this goal is done: " + what + (g.closing > 0 ? ":" : ".");
+            t.clear();
+        }
+        for (const std::string* s : {&more, &t})
+            if (!s->empty())
+                y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, s->c_str(), std::max(1, int((r.b() - 12 - y) / LineH(kBody)))) + 10;
         for (int i = 0; i < g.n_places && y < r.b() - 30; ++i) {
             const PmLogPlace& p = g.place[i];
             if (p.closing <= 0) continue;
