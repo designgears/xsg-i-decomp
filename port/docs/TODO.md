@@ -136,13 +136,17 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Films: a light column 1 pixel wide at the right edge of the picture (x 1118 in a 1280 x 720 window; grey in the credits, cyan in
   cf9024), in both builds: believed to be the film's picture sampled past its edge.
 - New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
-- New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change took 24 to 42 ms more than
-  its two vblanks (loading on the game thread; in play on the fade's black, here by a test jump), the start of a fight 11, loading a large effect 27, opening
-  the main menu 11 (6 ms reading its pages' tables and 6.6 ms its first snapshot, `pcmenu/pm_core.c open_pages` and `publish`). A picture's image made on the card
-  took 32 ms once (a new block of memory). Entering cf1210 the picture waited 4 to 25 ms for the skies its parts had named just before (the 256 x 256 star
-  sky, 24 to 29 ms to make then); that one is made four times as fast since, not measured in the game again.
-- xsg-gpu's memory grew from 470 to 620 MB over six rounds of eight rooms, less each round (2 MB the last one), the same before the textures came ahead; the
-  engine's meshes, sets and images and the skies stay the same, so it is elsewhere (the heap?). Not found.
+- New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
+  room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
+  see when, so they stay), the start of a fight (the encounter's effect, drawn by the game: `grPutFT4`, `encEffObj`; 12 and 16 ms late in two steps at
+  3440 x 1440, the card under 0.7 ms a picture), loading a large effect. The camp menu's first snapshot with 544 items is 4 to 6 ms, most of it the game's own
+  checks per item (who may equip it). Entering cf1210 the picture waited 2.5 and 7.5 ms for the 256 x 256 star sky (20 to 23 ms to make on its thread,
+  with a second game running).
+- xsg-gpu's memory (`ENGINE.md`, textures ahead): 412 to 432 MB through the eight rooms (110 s), 417 to 480 over 330 s.
+  What still grows (about 10 MB a minute uncapped, less each round) is the card driver's memory behind Granite's command pools on the four threads of
+  "Textures ahead": every texture uploaded takes a command buffer of its thread, and a pool keeps as many as its thread ever used in one frame, with their
+  memory (`.work/tools/smooth/eg_livetrace_tmp.cpp.txt` found it). Several uploads to one command buffer, or Granite giving pools back, would bound it lower.
+  `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's

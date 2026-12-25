@@ -313,6 +313,13 @@ What is left over 4 ms is the game's own work in one step: a room change (loadin
 (`.work/tools/smooth/mem.py`, 100 s): the game stayed at 80 to 82 MB and the card at 278 MB (326 in the film); xsg-gpu grew from 470 to 620 MB, less each round
 (2 MB the last), the same before.
 
+Since then (`.work/tools/smooth/`, 2026-12-25, one run each): a room change's lookups of files in the disc's archives took 8 ms of it and are gone from the
+profile (an index, `port/runtime/cd_index.c`); what is left of a room change and of a fight's start is the game's own setting up and drawing, reading and
+unpacking under 1 %. The camp menu's first snapshot with 544 items: 3.8 and 5.8 ms in two runs, 6.1 to 6.4 before (the items' descriptions 0.25 ms instead of
+1.2: `pm_words` compares a letter first), the tables 0.35 ms (read once since). Through the eight rooms uncapped (`mem2.py`, 110 s), xsg-gpu: 458 to 550 MB before, 412 to 432 MB with the heap as above
+(`eg_heap.cpp`, `eg_frames.cpp`), minor page faults 71 000 before, 6.6 million with the fixed limit alone, 480 000 with both, the CPU the same within the
+noise (45 to 50 s). Over 330 s: 417 to 480 MB; what grows is the driver's memory behind the command pools of the four threads (TODO.md).
+
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 
 What only the classic renderer needs, in the test room `field` with the engine alone (2026-12-25, `.work/tools/scene/cost.py`): the VU1 programs that still run took 0.04 %
