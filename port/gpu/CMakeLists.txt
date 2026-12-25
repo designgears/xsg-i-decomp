@@ -931,6 +931,19 @@ xsg_patch(${_granite}/command_buffer.cpp "bool CommandBuffer::flush_graphics_pip
 bool CommandBuffer::flush_graphics_pipeline(bool synchronous)
 ")
 
+# A card that has descriptor buffers, but not as Granite wants them (Intel's on Windows, 101.8991): Granite takes the
+# descriptor sets of old for its command buffers then, but its pipeline layouts still leave out their update templates,
+# and every image view still writes its descriptors into the heap that was never made, because those two look at the
+# feature and not at whether Granite uses it.  The renderer died at its first draw (a null template in the driver) or
+# with its heap overwritten.  Off when unused, so that every part of Granite goes by the same answer.
+xsg_patch(${_granite}/context.cpp "				ext.descriptor_buffer_properties.combinedImageSamplerDescriptorSingleArray;
+	}
+" "				ext.descriptor_buffer_properties.combinedImageSamplerDescriptorSingleArray;
+		if (!ext.supports_descriptor_buffer)
+			ext.descriptor_buffer_features.descriptorBuffer = VK_FALSE;
+	}
+")
+
 # Standalone mode (what upstream's PCSX2 integration uses): prebuilt shaders, no
 # runtime shader compiler, no Granite application framework, GRANITE_PLATFORM=null.
 # Window system integration is done here with SDL3.

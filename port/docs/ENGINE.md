@@ -244,8 +244,18 @@ processor, `VK_DRIVER_FILES`), a field and a fight each, against the NVIDIA pict
 validation layers, synchronization checks on, over the title, the opening film, a field, the Graphics page, photo mode, a fight and a cutscene, with both
 engines: nothing left on NVIDIA and AMD. Three faults of Granite's they found are patched (`port/gpu/CMakeLists.txt`): a new image's first layout change
 waited for nothing; mipmaps made of a texture the driver copied in itself (RADV, lavapipe: they stay in the GENERAL layout) were made from the wrong layout;
-and the swapchain's compression extension was asked for without a swapchain. Not tried: Intel, a Steam Deck (RADV as here, a GPU between these two), macOS
-(MoltenVK, KosmicKrisp), Windows drivers. TODO.md has what lavapipe showed.
+and the swapchain's compression extension was asked for without a swapchain. Not tried: a Steam Deck (RADV as here, a GPU between these two), macOS
+(MoltenVK, KosmicKrisp). TODO.md has what lavapipe showed.
+
+**Intel, Windows** (t3box1: Core Ultra 7 155U, Intel Graphics, driver 101.8991, 2026-12-25): every xsg-gpu died about 70 vblanks in, at its first
+draw (`igvk64.dll`, a read of address 0x68 in `CommandBuffer::flush_descriptor_set`), once with the heap found broken (0xC0000374). That driver
+has `VK_EXT_descriptor_buffer`, but not as Granite wants it (`supports_descriptor_buffer` false), and Granite then mixed its two ways: its
+command buffers took descriptor sets, but its pipeline layouts left out the update templates those need (a null template reached the driver),
+and every image view wrote its descriptors with `vkGetDescriptorEXT` into a descriptor heap that was never made (the broken heap). Both looked
+at the feature, not at whether Granite uses it. `port/gpu/CMakeLists.txt` turns the feature off when Granite does not use it, so every part
+goes by one answer, on any card. NVIDIA and RADV take descriptor heaps and never met it; descriptor sets (the way Intel takes now) were tried on
+the RTX 5090 with heaps and buffers left out of xsg-gpu's context, under the validation layers: the field and its menu drew alike. Should the
+engine still crash a card at the start, the game goes on with the PS2 chip (STAGE9_GPU.md, A crashed renderer).
 
 lavapipe's white triangles in the corners of the tutorial fight are Mesa's: its clipper (`draw_pipe_clip.c`, the factor for `noperspective` values) picks
 the axis by the corners' clip-space x and then divides by w, so an edge running straight up the screen across its top or bottom edge gives 0 / 0, and the
