@@ -522,6 +522,10 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
     if (pr.group < 4) {                         // only programs with bones read them (eg_part.vert Skin)
         b.quads.insert(b.quads.end(), j, j + size_t(p.joints) * 16);
         b.quads.resize(b.quads.size() + (57 - std::min(57u, p.joints)) * 16 + 16);      // (a bone beyond them is zero)
+    } else if (pr.style & kProjected) {         // a room a light's texture is thrown on: its model -> world (eg_part.vert)
+        static const float kOne[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const float* const m = p.joints ? j : kOne;
+        b.quads.insert(b.quads.end(), m, m + 16);
     }
 
     auto word = [&](uint32_t qw, int l) { uint32_t v; std::memcpy(&v, &p.q[qw - EG_CONST_QW0][l], 4); return v; };
