@@ -149,7 +149,7 @@ void Way::Cameras(std::vector<int>& of_a, std::vector<int>& of_b) {
 /* Which part is which: the same actor's, the same block; of several the nearest. */
 void Way::Match(const std::vector<int>& of_a, const std::vector<int>& of_b) {
     const auto &pa = a->f.parts, &pb = b->f.parts;
-    auto key = [](const EgPart& p) { return uint64_t(p.slot) << 40 ^ uint64_t(p.gen) << 32 ^ p.mesh; };
+    auto key = [](const EgPart& p) { return uint64_t(p.slot) << 32 ^ p.mesh; };
     std::unordered_map<uint64_t, std::vector<uint32_t>> have;
     std::vector<Mat> wa(pa.size());
     for (uint32_t i = 0; i < pa.size(); ++i) {

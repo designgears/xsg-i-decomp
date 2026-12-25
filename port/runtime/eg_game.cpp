@@ -257,7 +257,7 @@ bool EgMark(std::uint32_t k, const std::uint8_t* data, std::uint32_t entry, cons
     while (joints < 48 && Get<u16>(p.block, 0x30 + 2 * joints)) ++joints;
     const u32 len = u32(sizeof(EgPart)) + joints * 64;
     static EgPart e;
-    e.slot = p.slot, e.gen = 0, e.kind = u32(p.slot ? EG_KIND_ACTOR : EG_KIND_MODEL) | u32(xsg_sky_mark(p.block)) << 8 | p.shadow << 16, e.block = Get<u32>(p.block, 0x2c);
+    e.slot = p.slot, e.kind = u32(p.slot ? EG_KIND_ACTOR : EG_KIND_MODEL) | u32(xsg_sky_mark(p.block)) << 8 | p.shadow << 16, e.block = Get<u32>(p.block, 0x2c);
     e.mesh = mesh, e.set = set, e.camera = p.camera & 63, e.joints = joints;
     e.family = p.family, e.entry = entry, e.status = p.status, e.level = p.level;
     std::memcpy(e.place, p.place, 64);
