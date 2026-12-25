@@ -109,13 +109,12 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
 - The default AppImage (`beside`) played headless with its own folders (title, New Game, the Drone SPX fight, saves and loads), and
   release.yml's Linux steps run by hand in a fresh folder (clang, lld and llvm 23 from the host, not its container): it packs since
   `licenses.sh` finds the licences of fetched trees. Not tried: the release job itself, the 64-bit game on the Steam Deck.
-- Not checked in the 64-bit build: achievements with a real login, an A.G.W.S. fight of the story (only the minigame's), Xenocard
+- Not checked in the 64-bit build: achievements with a real login, Xenocard
   against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played). The story route
   (`route.py`) played 21 legs on it, the simulator to D4's crane, without a fault in the log and with the memory flat (the game 70 to
   95 MB, the renderer 335 to 590 MB); it stopped at `vaporizer` on the route's own climb down the crane's ladder (`nav.py`).
 - Functions that end without a value their callers read (`gcc -flto -Wlto-type-mismatch -Wreturn-type` over the 32-bit build, X32.md):
-  five fixed, the rest checked unused. Not seen played: an A.G.W.S. hit while dashing (`_DamageExecCmd`), a fight with all object
-  tasks taken (`objDmgNumCreate`).
+  five fixed, the rest checked unused.
 - Test runs write only into their run folder (`wingame.py`: XDG folders and HOME of their own, pictures there too); its Windows
   counterpart (APPDATA, LOCALAPPDATA) not run.
 - The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
@@ -293,6 +292,25 @@ takes the pad (state 14 in `twsys_init.c`, not while it fades in).
   cf2790 boss) and cf1881 (Great Joe, Jr. leading); with cf1030 (story 152) each ran once, with no crash, hang or
   wrong HUD: the auto battle won cf1030 and cf2799, held Mintia 112 s without an end and lost to Great Joe at 326's
   levels; with one-hit both give their scene. The hit list of an A.G.W.S. fight has no enemies in both builds.
+  With the saves nearest their point (story 361 and 374, no cheats) neither Mintia nor Great Joe ends within a test's
+  120 s on the original difficulty: the party holds Mintia (cf2180 and cf2041, 5817 and 2589 of 7777 left, the latter
+  on easy), and Great Joe wipes it with his all-party blow after his strengthening Ether (516, 804, 529 at once). On
+  the story difficulty the auto battle won both (cf2041 in 86 s, cf1881 in 44 s): the result counted to 11000 and
+  9000 EXP each and 18000 and 300 G, and each boss's talk followed. The auto battle's faults seen in those fights are
+  fixed (MENU.md): Mintia's blow that leaves 1 HP counted as a usual blow (it then let Jr. stay at 1 HP), the smallest
+  item when no heal clears the next blows (50 HP to KOS-MOS at 280 of 951), a second Boost for an emergency the acting
+  member handles, revives into a fight nearly won. Seen won as well: the E.V.S. copies (cf1449 Svarozic, cf1459
+  Stribog, cf1469 Perun, chaos in his E.S.; 18 EXP each and an item), the ordinary fights of cf1040 (53 EXP), cf1050,
+  cf1060 and cf1090 (66 EXP; its soldier stands at the way in, the fight begins on entering) on the U-TIC ship, and
+  cf0230, cf0231, cf0240, cf0241 on the Woglinde. The Woglinde's Gnosis before the Hilbert Effect take no damage:
+  cf0320's and cf0321's Goblins end in the game's own escape with no result, cf0381's Manticore and cf0411's Goblin
+  deal Shion 9999 (Mission 3: a Gnosis that catches her ends the game). Not seen: cf0210's enemy (none placed from the
+  point-1 save, with 1019 cleared too), cf0382, cf0412, cf0413. By reading, not played: `_DamageExecCmd` returns its
+  command's result on every path and `_BodyExecCmd` ORs it into the robot's accepted commands (rg_robot.c); a 0 from
+  `objDmgNumCreate` (no object task free) is checked by the HUD (`xsg_hud_weak`) and ignored by the PS2 path. The
+  story's A.G.W.S. fight (cf1030) was won in the 64-bit build. Clicks in a running game (story 373, 1920x1080): a skill
+  slot, a U.M.N. area and a row of the Theater's music act on one click; hovering only lights the row (+17 brightness,
+  nothing else changes).
 
 ## Features
 

@@ -806,10 +806,13 @@ open: that press turns it). It plays through the game's own input
 (battleCtrlMan, keyCmdGet), a button at a time once nothing is under way, and knows only what a player sees: the party's
 numbers, the enemies' HP, the blows dealt so far, and an enemy's weaknesses once a hit has shown one or Analyze has put
 it in the U.M.N. database. An ally in danger is healed first: under a third of its HP, or under three quarters when the
-enemies' usual blows (the mean of those it took in this fight, else each standing enemy's plain attack) could fell it.
+enemies' usual blows (the mean of those it took in this fight, else each standing enemy's plain attack; a blow that
+leaves exactly 1 HP, as Mintia's, is not counted, as its size is the ally's HP) could fell it.
 The lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
-next turn, else above the next one; else a fallen ally
-is revived. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
+next turn, else the largest that lifts it out of the lowest third (left there it falls to the next blow, and a revive
+brings it back with less and costs a turn too); else a fallen ally
+is revived, unless the members standing take the enemies' HP within two rounds (one brought back low falls again
+before it acts). Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
 and DX, Ether Pack and S, Revive; `.work/tools/mods/tables/shops.csv`), or all. A member boards its A.G.W.S. when on foot the enemies would take it a dozen turns or more and the
 machine can take a blow, and leaves it for good in that fight when it does less than half as much there, or is about
 to fall with more HP left to the pilot; one
@@ -822,8 +825,8 @@ one-hit cheat can; it ends the turn and keeps the AP only when there is none. Wh
 first pressed: the game's damage formula (calc.c calcDmg) on the unit's and the enemy's numbers, with the chance to miss
 or graze, criticals and known weaknesses, the enemy's guard and resistances, on the average of the dice. A Boost in
 stock is used (R1 and the member's button, as a player does) as soon as the game takes one, since the boosted member
-keeps its own place in the round as well: on a member who can save an ally, else on the one whose turn brings an enemy
-nearest its fall. It does not guard. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
+keeps its own place in the round as well: on a member who can save an ally (not while a member is acting, which does
+that itself), else on the one whose turn brings an enemy nearest its fall. It does not guard. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
 themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
 one) goes on without it. It is off again in the next fight.
 

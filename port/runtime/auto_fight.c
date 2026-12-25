@@ -550,8 +550,10 @@ static int item_ok(int id)
 typedef struct { int cmd, sel, amount; ObjectTask *ally; } Rescue;
 
 /* The unit's Ethers and the bag's items with this effect (job: calc.c calcHit, 1 a heal, 2 a revive; does: the item's
-   ITM_DOES bit), the smallest that does it, Ether before item: on the ally, if it reaches and `good` says so */
-static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, int (*good)(ObjectTask *, int), Rescue *r)
+   ITM_DOES bit), the smallest that does it (with `most`, the largest), Ether before item: on the ally, if it reaches and
+   `good` says so */
+static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, int (*good)(ObjectTask *, int), int most,
+                    Rescue *r)
 {
     const unsigned char *up = calcUPGet(u);
 
@@ -571,7 +573,7 @@ static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, 
                 continue;
             amount = job == 1 ? s16at(up, UP_MAG) * calcPowLevGet(u, tid)               /* calcDmg */
                               : s16at(calcUPGet(ally), UP_HP_MAX) * calcPowLevGet(u, tid) / 10;
-            if (good(ally, amount) && (!r->cmd || amount < r->amount))
+            if (good(ally, amount) && (!r->cmd || (most ? amount > r->amount : amount < r->amount)))
                 *r = (Rescue){CMD_ETHER, eth, amount, ally};
         }
     if (r->cmd || ap < keyCmdApGet(u, CMD_ITEM) || !menuCmdExecChk(u, 2))
@@ -583,7 +585,7 @@ static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, 
         if (!(u16at(itm, ITM_DOES) & does) || !item_ok(id) || !calcItmEnableChk((int)(intptr_t)u, id) ||
             !reaches(u, itm[ITM_TARGETS], ally) || !good(ally, amount))
             continue;
-        if (!r->cmd || amount < r->amount)
+        if (!r->cmd || (most ? amount > r->amount : amount < r->amount))
             *r = (Rescue){CMD_ITEM, id, amount, ally};
     }
     return r->cmd;
@@ -599,8 +601,33 @@ static int clears(ObjectTask *ally, int heal)
     return saves(ally, heal) && (after > threat(ally) || after == max);
 }
 
+/* Else: a heal that at least lifts the ally out of LOW_HP.  Left low it falls to the next blow, and a revive brings it
+   back with less and costs a turn too. */
+static int lifts(ObjectTask *ally, int heal)
+{
+    const int max = s16at(calcUPGet(ally), UP_HP_MAX), after = hp_of(ally) + heal < max ? hp_of(ally) + heal : max;
+
+    return after * 100 >= max * LOW_HP;
+}
+
+static int turn_dealt(ObjectTask *u, int *total);
+
+/* The members standing take all the enemies' HP within two rounds: a revive then only feeds the enemies' next blows
+   (one brought back low falls again before it acts), and the turn is better spent on the end */
+static int finishing(void)
+{
+    ObjectTask **tbl;
+    const int n = unitTblGet(0, &tbl);
+    int dealt = 0, total = 0;
+
+    for (int i = 0; i < n && i < 4; i++)
+        if (tbl[i] && standing(tbl[i]) && !(flags_of(tbl[i]) & UNIT_ENEMY))
+            dealt += turn_dealt(tbl[i], &total);
+    return total > 0 && 2 * dealt >= total;
+}
+
 /* What the unit does for the party first: a heal that saves the ally in danger lowest in HP, else a revive for one
-   that has fallen.  0: nothing it can do. */
+   that has fallen (not when the fight is as good as won).  0: nothing it can do. */
 static int rescue(ObjectTask *u, int ap, Rescue *r)
 {
     ObjectTask **tbl, *order[4];
@@ -616,11 +643,11 @@ static int rescue(ObjectTask *u, int ap, Rescue *r)
             order[k] = tbl[i];
         }
     for (int k = 0; k < m; k++)
-        if (smallest(u, ap, 1, ITM_HP, order[k], clears, r) || smallest(u, ap, 1, ITM_HP, order[k], saves, r))
+        if (smallest(u, ap, 1, ITM_HP, order[k], clears, 0, r) || smallest(u, ap, 1, ITM_HP, order[k], lifts, 1, r))
             return 1;
     for (int i = 0; i < n && i < 4; i++)
-        if (tbl[i] && !standing(tbl[i]) && !(flags_of(tbl[i]) & UNIT_ENEMY) &&
-            (smallest(u, ap, 2, ITM_REVIVE, tbl[i], saves, r) || smallest(u, ap, 2, ITM_REVIVE, tbl[i], any, r)))
+        if (tbl[i] && !standing(tbl[i]) && !(flags_of(tbl[i]) & UNIT_ENEMY) && !finishing() &&
+            (smallest(u, ap, 2, ITM_REVIVE, tbl[i], saves, 0, r) || smallest(u, ap, 2, ITM_REVIVE, tbl[i], any, 0, r)))
             return 1;
     return 0;
 }
@@ -634,8 +661,9 @@ static void watch(void)
     const int n = unitTblGet(0, &tbl);
 
     for (int i = 0; i < n && i < 4; i++) {
+        /* (not a blow that leaves 1 HP, as Mintia's: its size is the ally's HP, not the enemy's strength) */
         if (tbl[i] && tbl[i] == watched[i] && now != actor && enemy &&
-            watched_hp[i] > hp_of(tbl[i])) {
+            watched_hp[i] > hp_of(tbl[i]) && hp_of(tbl[i]) != 1) {
             const int who = s16at(calcUPGet(tbl[i]), UP_CHARA) & 31;
             blow_sum[who] += watched_hp[i] - hp_of(tbl[i]);
             blow_n[who]++;
@@ -654,7 +682,7 @@ static void boost(void)
 {
     static const unsigned short button[3] = {SQUARE, TRIANGLE, CIRCLE};
     const int *st = actStockGet();      /* the round's four, then the two boosted in */
-    ObjectTask **tbl, **foes, *pick = 0;
+    ObjectTask **tbl, **foes, *pick = 0, *act = actUnitGet();
     Rescue help;
     int n, nfoes, best = -1, slot = -1;
 
@@ -666,8 +694,8 @@ static void boost(void)
         int worth = -1;
         if (!tbl[i] || !standing(tbl[i]) || !calcBoostChk(tbl[i], 1))
             continue;
-        if (rescue(tbl[i], next_ap(tbl[i]), &help))
-            worth = 3000000;
+        if (!(act && !(flags_of(act) & UNIT_ENEMY)) && rescue(tbl[i], next_ap(tbl[i]), &help))
+            worth = 3000000;    /* (a member acting now does the rescue itself: a boost for it is lost to the next) */
         else
             for (int k = 0; k < nfoes; k++)
                 if (standing(foes[k])) {
