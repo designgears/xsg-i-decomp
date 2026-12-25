@@ -212,7 +212,8 @@ typedef struct {
     char g_caption[256];
     volatile uint32_t marks[8];    /* the engine, outside the seqlocks: object ids (bit = id) it saw in its last picture and cast no shadow
                                       for (eg_light.cpp): their game marks stay (eg_marks.cpp) */
-    uint32_t reserved[18];
+    volatile uint32_t g_use;       /* under the hand, a thing with no outline (g_seq): 1 a door ("Open"), 2 a terminal, desk or switch ("Use") */
+    uint32_t reserved[17];
 } GpuMouse;
 
 /* In-game menu (port/docs/MENU.md): the settings the game process applies
@@ -250,7 +251,7 @@ typedef struct {
 #define GPU_VSYNC_HELD 0x100u
 
 #ifdef __cplusplus
-static_assert(sizeof(GpuMouse) % 4 == 0 && sizeof(((GpuMouse*)0)->reserved) == 72, "GpuMouse: the caption came out of reserved (89 words before), the engine's marks (8)");
+static_assert(sizeof(GpuMouse) % 4 == 0 && sizeof(((GpuMouse*)0)->reserved) == 68, "GpuMouse: the caption came out of reserved (89 words before), the engine's marks (8), g_use (1)");
 static_assert(sizeof(GpuAudio) == 64 + XSG_GPU_AUDIO_FRAMES * 4 && sizeof(GpuAudio) <= XSG_GPU_AUDIO, "audio ring layout");
 static_assert(sizeof(GpuSetupReq) == 16 + 2 * XSG_GPU_SETUP_PATH && sizeof(GpuSetupReply) == 16 + XSG_GPU_SETUP_PATH &&
               sizeof(GpuSetupReply) <= XSG_GPU_REPLY, "setup layout (32 / 64-bit)");

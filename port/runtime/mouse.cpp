@@ -47,6 +47,7 @@ bool g_wheel_claimed;        // ... and the wheel (xsg_mouse_claim_wheel): no UP
 int g_log = -1;
 bool g_hot;                  // this frame: over something clickable
 int g_outline[2];
+uint32_t g_use;              // GpuMouse g_use: a door or a terminal under the pointer, for the tag beside it
 uint32_t g_hoverable[8];   // ids (bit = id - 1): actors, then hooks' objects
 uint32_t g_skip;           // GpuMouse g_skip (xsg_skip_hold), as of g_skip_frame
 uint32_t g_skip_frame = ~0u - 100;
@@ -116,6 +117,7 @@ void Publish() {
     p->g_hot = g_hot;
     p->g_outline[0] = g_outline[0];
     p->g_outline[1] = g_outline[1];
+    p->g_use = g_use;
     for (int i = 0; i < 8; ++i) p->g_hoverable[i] = g_hoverable[i];
     p->g_skip = xsg_frame - g_skip_frame <= 3 ? g_skip : 0;   // a cutscene at 30 fps calls every other vblank
     const uint32_t cl = xsg_frame - g_caption_frame <= 3 ? g_caption_len : 0;   // stale (paused, skipped, over): none
@@ -152,6 +154,7 @@ void Update() {
     }
     g_hot = false;
     g_outline[0] = g_outline[1] = 0;
+    g_use = 0;
     std::memset(g_hoverable, 0, sizeof g_hoverable);
     g_list_seen_prev = g_list_seen;
     g_list_seen = false;
@@ -551,6 +554,7 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
         if (u.kind) {
             g_hot = true;
             g_outline[1] = u.id;
+            g_use = u.kind == kUseDoor ? 1 : u.kind == kUseSpot ? 2 : 0;
         }
     }
 

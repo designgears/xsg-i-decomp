@@ -43,6 +43,8 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked);
 bool PointerVisible();
 /* The pointer is over something clickable (the hand cursor). */
 bool PointerHot();
+/* Under the hand, a door (1) or a terminal, desk or switch (2), which have no outline (GpuMouse g_use), else 0; *at: the pointer, window px. */
+uint32_t PointerUse(ImVec2* at);
 /* Hold to skip (gpu_ipc.h GpuMouse g_skip): bits 0-7 progress, bit 8 a skippable scene, bit 9 show. */
 uint32_t PointerSkip();
 /* The movie caption the game asks for now (GpuMouse g_caption; UTF-8, '\n' between lines), "" none. */

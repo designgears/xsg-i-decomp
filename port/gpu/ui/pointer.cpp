@@ -47,6 +47,7 @@ bool g_last_pressed;          // ... with the left button held
 bool g_game_on;               // the pointer is in the game picture with the mouse on
 int g_gx, g_gy;               // the pointer, game px (centre anchor; negative / past 512 in the wide margins)
 int g_out_sel, g_out_hov;
+uint32_t g_use;               // GpuMouse g_use: what the tag beside the hand says
 uint32_t g_skip;              // the game's hold-to-skip report (GpuMouse g_skip)
 std::string g_caption;        // the movie caption to show (GpuMouse g_caption)
 uint32_t g_hov_mask[8];
@@ -128,6 +129,7 @@ void PointerMap(ImVec2 a, ImVec2 b) {
 bool PointerMapClicked() { return std::exchange(g_map_clicked, false); }
 
 bool PointerHot() { return g_hot; }
+uint32_t PointerUse(ImVec2* at) { *at = g_pos; return g_use; }
 uint32_t PointerSkip() { return g_skip; }
 const std::string& PointerCaption() { return g_caption; }
 bool PointerGame(int* x, int* y) {
@@ -204,7 +206,7 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
         for (int tries = 0; tries < 100 && !ok; ++tries) {
             const uint32_t s0 = __atomic_load_n(&g_shm->g_seq, __ATOMIC_ACQUIRE);
             if (s0 & 1) continue;
-            const uint32_t hot = g_shm->g_hot, o0 = g_shm->g_outline[0], o1 = g_shm->g_outline[1], sk = g_shm->g_skip;
+            const uint32_t hot = g_shm->g_hot, o0 = g_shm->g_outline[0], o1 = g_shm->g_outline[1], sk = g_shm->g_skip, use = g_shm->g_use;
             uint32_t hm[8];
             for (int i = 0; i < 8; ++i) hm[i] = g_shm->g_hoverable[i];
             char cap[sizeof g_shm->g_caption];
@@ -214,7 +216,7 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
             __atomic_thread_fence(__ATOMIC_ACQUIRE);
             ok = __atomic_load_n(&g_shm->g_seq, __ATOMIC_RELAXED) == s0;
             if (!ok) continue;
-            snap.g_hot = hot, snap.g_outline[0] = int32_t(o0), snap.g_outline[1] = int32_t(o1), snap.g_skip = sk;
+            snap.g_hot = hot, snap.g_outline[0] = int32_t(o0), snap.g_outline[1] = int32_t(o1), snap.g_skip = sk, snap.g_use = use;
             snap_caption.assign(cap, cl);
             for (int i = 0; i < 8; ++i) snap.g_hoverable[i] = hm[i];
             if (s0 != last_seq) last_seq = s0, last_t = Now();
@@ -224,6 +226,7 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
         if (fresh && snap.g_hot) g_hot = true;
         g_out_sel = fresh ? snap.g_outline[0] : 0;
         g_out_hov = fresh ? snap.g_outline[1] : 0;
+        g_use = fresh && PointerVisible() ? snap.g_use : 0;
         for (int i = 0; i < 8; ++i) g_hov_mask[i] = fresh ? snap.g_hoverable[i] : 0;
         g_skip = Now() - last_t < 0.25 ? snap.g_skip : 0;   // hold to skip: pad players too, mouse or not
         if (Now() - last_t < 0.25) g_caption = snap_caption; else g_caption.clear();

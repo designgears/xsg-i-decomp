@@ -402,6 +402,26 @@ void SkipDraw() {
     ui.a = 1;
 }
 
+// a door or a terminal under the hand has no outline: a small tag beside the pointer says what a click does
+void UseTag() {
+    ImVec2 at;
+    const uint32_t use = PointerUse(&at);
+    static float in;
+    static uint32_t last;
+    if (use) last = use;
+    in = ui.motion ? std::clamp(in + (use ? 8.0f : -10.0f) * ui.dt, 0.0f, 1.0f) : use ? 1.0f : 0.0f;
+    if (!last || in <= 0) return;
+    const char* word = last == 1 ? "Open" : "Use";
+    const float w = TextW(kLabel, word) + 26, x = at.x / ui.s + 22, y = at.y / ui.s + 30;
+    const float keep = ui.a;
+    ui.a *= in;
+    const R r{std::min(x, ui.W - w - 8), std::min(y, ui.H - 40.0f), w, 30};
+    Round(r, IM_COL32(8, 13, 24, 214), 8);
+    Fill({r.x, r.y + 7, 3, r.h - 14}, c::kGold);
+    Text(kLabel, r.x + 14, r.cy(), c::kText, word);
+    ui.a = keep;
+}
+
 void MovieCaption() {
     const float k = TextK();
     const auto lines = Wrap(kTalk, PointerCaption().c_str(), (ui.W - 160) / k);
@@ -441,6 +461,7 @@ void HudDraw(const HudFrame& f) {
     if (hud.marks) MarksDraw();
     if (hud.print && !hud.casino && !hud.xeno) PrintDraw();     // the casino's and card table's screens write what the game prints in their own places
     MinimapDraw();
+    UseTag();
     if (hud.radar) RadarDraw();
     if (hud.battle) BattleDraw();
     if (hud.message) MessageDraw();
