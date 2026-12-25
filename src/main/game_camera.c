@@ -837,7 +837,8 @@ static void CameraType0(void)
         edge_probe.header = UnduDataGetHeader(0x100, GLS.camera_id);
         edge_probe.limit = 1000.0f;
         UnduCheck((float *)&scratchpad->look_at, 0, (struct CamLookAtQuery *)&edge_probe);
-        if (edge_probe.query_cursor != 0) {
+        /* (no camera area: UnduCheck answered from the walk mesh, and the PS2 walked its kernel's low memory here) */
+        if (edge_probe.query_cursor != 0 && edge_probe.header != 0) {
             triangle = (const CamFloorTriN *)edge_probe.query_cursor;
             goal_x = scratchpad->look_at_delta.x;
             crossed_edge = 0;
