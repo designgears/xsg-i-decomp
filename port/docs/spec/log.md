@@ -20,13 +20,27 @@ words. No goal names a place, a person or a thing before the player has met it, 
 
 `pmLogGoalScene()` gives the map the room the current goal leads to (-1: none); the map marks that room (`AREA_GOAL`).
 
+A goal whose way leads through a room the story point does not show has a step (`steps[]`: its point, the flag that ends it, the room, the
+words): while the flag is 0 the card, the page and the map give the step's room and words, and the card shows again when the flag is set. Point 158
+sends Shion to fetch Ziggy (cf0580, Talk_npc7_2 sets 7015) before the colony; point 326 to the weapons' box (cf1881, 3076) before the Elsa.
+
+A goal's `hint` is ours, for where the game itself never says how on: it is shown on the page only, after the goal's text, never over the
+field. 146: cf1040's trapped corridor starts a fight each time it is crossed, and no line says that shooting its box stops it. 171: cf1430's lift
+is jammed and cf1440's floor held up by things the Vaporizer breaks (ST1430 `broken(1)`, ST1440 Uwamono 82). Where the game's own talk gives the
+clue (cf1050's soldiers on Door No. 3, Jr.'s words at the bodies) it is already in the talk log, and the Log adds nothing.
+
 From the Elsa on, the goals were read again against the room scripts at the copied saves' points (`.work/progress/saves`):
 
 | Goal | From |
 |---|---|
+| 141 Enemies aboard | cf0516: the Captain reads something huge in Hangar 2 ("Hurry up and go fight them!"); cf0670 shows the Auto-Techs. |
 | 143 A tour of the Elsa | cf0510: the Captain asks Shion to show MOMO and Ziggy around; the tour's last stop is Shion's cabin (cf0600). |
+| 146 The battleship | from SCE02037 Jr. is aboard; the objective is the mainframe on the bridge, whose place nobody knows yet. |
 | 155 The Dock Colony | the Elsa puts in for repairs; the colony's rooms (cf1210 on) are open. |
+| 158 Find the commander | SCE02040C "I'll go get Ziggy"; the airlock (ST0520 KickEvent 2) holds Shion back without him: step, below. |
 | 162 Leave the colony | the Captain's choice on the bridge, "Want to depart soon?" (cf0510), sets flag 164. |
+| 311 The Foundation | the Elsa is boarded only after the hotel night (ST1800, flag 7123); the party says so at her gangway. |
+| 326 The Durandal | soldiers aboard (cf1751); the party's weapons are in the box in cf1881 (flag 3076): step, below. |
 | 346 Back to the Foundation | after the dive the way over is the shuttle at the Durandal's Dock Area Station (cf1805). |
 | 360 The Gnosis attack | the rescue counter (flag 7092, 13 residents) brings on the attack's boss: part of the story, not a side goal. |
 | 362 Where is MOMO? | the evacuees are taken in at the Residential Area Station (cf1845). |
@@ -41,6 +55,8 @@ too. Things that the simulator keeps are never counted as lost.
 
 The warning comes once per goal, when the party comes into the goal's room or a room one door from it (`nears[]`, from the doors the minimap reads:
 `.work/tools/log/near.py`), the field is the player's, and something would be lost. It names the two places with the most.
+Goal 141's room is cf0740 (Hangar 2); one door from it is cf0730, whose ways back (to cf0710 and cf0720) are at the top of its lifts, so
+`nears[]` adds cf0680 for it: the first of the decks whose 24 finds close there, where the way back is still a plain walk.
 
 By the tables, goals 25 (1: the Woglinde's cf0120), 50 (1: Segment Address 7's prize while Decoder 7 is not taken), 106 (1), 141 (24: the
 Elsa's cf0680, 0690, 0700 while the Gnosis are aboard), 326 (1), 346 (3), 362 (3) and 391 (69: the end) close something; the others close nothing
@@ -113,6 +129,14 @@ came after point 42 and the scenes after ev1310's fight set 37 to 49 at once, so
 
 Seen running, from copies of saves (`.work/tools/log/look_log.py`, `.work/progress/saves`): points 10, 25 (Woglinde), 110 (Pleroma), 115 and 162
 (Elsa), 174 (Cathedral Ship), 373, and 391 with its warning. The goals of the other stretches follow from the scripts only.
+
+From the route's saves (`.work/tools/log/log_round.py`: the card, the Log and the Map pages): 141 in Hangar 2 with its warning (24 on the Elsa;
+the card said "Repairs" before), 143, 151 on the battleship (the card still said to get inside it), 158 (the card had nothing of Ziggy; now the
+step, and the map's way-to-go circle leads off the bridge). The goals from 158 to 334 were read against the routes that play them
+(`route.py`, w1-play's `route_hunt.py`, w1-bugs' `route_middle.py`); 311 and 326 were changed. cf1050's talks (`.work/tools/log/talk_probe.py`)
+come into the talk log (the leader's, the sitting soldier's, Jr.'s at the bodies). The soldier lying behind them (npc3: his talks end with
+"It looks like he passed out.", flag 6020) was not reached: CIRCLE takes the nearest talker in a 60-degree cone within 1.12 (`checkTalk`),
+and every way in tried stopped at (-0.63, 2.59), where the leader is nearer.
 
 `.work/tools/log/look_log2.py` (point 326, 1440x1080) goes through the real input paths: J as an SDL key event, the mouse as SDL motion and button
 events (`[debug] input_test` move / click; the renderer's `menu_test_set` MOVE / CLICK drives only the game's own UI, not this menu), the gamepad

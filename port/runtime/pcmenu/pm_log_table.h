@@ -49,19 +49,29 @@ static const Goal goals[] = {
     {124, 560, "The catapult deck", "Something is wrong with the hatch on the catapult deck. Go down and take a look."},
     {125, 520, "Report back", "There was nothing wrong on the catapult deck. Go back and report."},
     {126, -1, NULL, NULL},
-    {141, 740, "Repairs", "The Elsa has come out of the fight badly damaged. Find the crew working on the repairs."},
+    /* the Captain on the bridge (ST0516): "There's a huge reading coming from Hangar 2. It might be an enemy boss", "Hurry up and
+       go fight them!"; cf0670: "The enemies are Autonomous Combat Terminals, known as Auto-Techs!" */
+    {141, 740, "Enemies aboard", "Enemies have come aboard the Elsa, and the Captain reads something huge in Hangar 2, maybe their boss. Go down and fight them off."},
     {143, 600, "A tour of the Elsa", "The Captain has asked Shion to show MOMO and Ziggy around the ship. The tour ends at Shion's cabin."},
-    {146, 1030, "The battleship", "Get inside the battleship and find a way into its mainframe."},
+    /* the first say is at 151, already aboard (cf1780): "Our objective is the enemy mainframe" (SCE02037); cf1040: "your goal is
+       the ship's bridge ... its location is currently unknown", "some areas are booby-trapped".  The traps (ST1040 KickEvent 0,
+       1) start a fight at each crossing until the boxes that set them off (its broken(1), (2)) are shot, which nothing says;
+       the doors' cards and switches the game's own lines point out */
+    {146, 1030, "The battleship", "Jr. is aboard the U-TIC battleship. The objective is its mainframe, on the ship's bridge, and where that is nobody knows yet.",
+     "A trapped corridor starts a fight each time it is crossed, until the box that sets the trap off is shot."},
     {152, -1, NULL, NULL},
     /* the Dock Colony */
     {155, 1210, "The Dock Colony", "The Elsa has put in at a dock colony for repairs. Look around the colony."},
-    {158, 1210, "Find the commander", "The commander has gone off alone, in uniform, and the colony is no place for a soldier. Go and find him."},
+    {158, 1210, "Find the commander", "The commander has gone off alone into the colony, in uniform, and it is no place for a soldier. Go and find him."},
     {159, 1210, "Find the commander", "Look around the docks for the commander."},
     {162, 510, "Leave the colony", "The commander is back with the others. When you are done in the colony, tell the Captain on the Elsa's bridge that you are ready to leave."},
     {163, -1, NULL, NULL},
     /* the Cathedral Ship */
     {170, 1420, "The Cathedral Ship", "Explore the strange ship the Elsa followed through the gate."},
-    {171, 1450, "Toward the center", "Go deeper into the ship, toward its center."},
+    /* the way on is what the Vaporizer breaks: the box under cf1430's lift ("Something seems to be stuck underneath"), from the
+       floor below, and the stone in cf1440 that holds its bridge up (ST1430 broken(1), ST1440 Uwamono 82) */
+    {171, 1450, "Toward the center", "Go deeper into the ship, toward its center.",
+     "Where the way is blocked, look for something the Vaporizer can break: what jams a lift, a stone that holds up a floor."},
     {173, 1510, "The heart of the ship", "Go on to the device at the center."},
     {175, -1, NULL, NULL},
     /* the Durandal, the Kukai Foundation */
@@ -69,9 +79,10 @@ static const Goal goals[] = {
     {304, 1870, "Aboard the Durandal", "Have a look at your room. The rooms here are said to be very comfortable."},
     {305, 1870, "Aboard the Durandal", "Go on exploring the Durandal."},
     {310, 1800, "MOMO is waiting", "MOMO wants to go out. She is waiting at the shuttle launch."},
-    {311, 521, "The Kukai Foundation", "Spend some time at the Foundation. When you are done, go back to the Elsa."},
+    /* the Elsa is boarded only after a night at the hotel (ST1800, flag 7123): the party says so at her gangway */
+    {311, 521, "The Kukai Foundation", "Spend some time at the Foundation and stay the night at its hotel. Then go back to the Elsa."},
     {315, -1, NULL, NULL},
-    {326, 621, "The dive", "Go to the Elsa, where the dive is being prepared."},
+    {326, 621, "The dive", "Federation soldiers are all over the Durandal. Get to the Elsa, where the dive is being prepared."},
     {327, -1, NULL, NULL},
     /* the Encephalon */
     {330, 2420, "Where are we?", "Look around this place and find out where you are."},
@@ -102,13 +113,23 @@ static const Goal goals[] = {
 };
 
 /* Rooms one door from each goal's room (.work/tools/log/near.py): many goal rooms start their event the moment they are
-   entered, so the warning before a point of no return is given next door as well. */
+   entered, so the warning before a point of no return is given next door as well.  cf0680 for Hangar 2 (cf0740): the
+   decks whose finds goal 141 closes begin there, and from cf0730 the way back is up a lift. */
+/* A goal's first part, while its flag is clear: where the game's own talk sends the party before the goal's room */
+static const Step steps[] = {
+    /* SCE02040C: "I'll go get Ziggy"; the airlock (ST0520 KickEvent 2): "we have to go get Ziggy first, right?"; he is on the
+       bed in cf0580, and his talk there (Talk_npc7_2) sets 7015 */
+    {158, 7015, 580, "The commander has gone off alone into the colony, in uniform, and it is no place for a soldier. Shion is taking Ziggy along: get him first."},
+    /* cf1751: "Looks like our priority is to find our weapons", "too dangerous going unarmed!"; the box in cf1881 sets 3076 */
+    {326, 3076, 1881, "Federation soldiers are all over the Durandal, and it is too dangerous to go unarmed. Get the weapons back first, then go to the Elsa, where the dive is being prepared."},
+};
+
 static const struct { short scene, room[6]; } nears[] = {
     {10, {20}}, {20, {10, 30}}, {30, {20, 40}}, {40, {30, 50, 60, 120}}, {50, {40}}, {60, {40, 140, 160}}, {110, {120}},
     {250, {240, 241}}, {260, {240, 241}}, {320, {330, 410}}, {324, {322}}, {325, {180, 330, 411, 412, 413}},
     {351, {360, 370, 381, 382, 400}}, {381, {200, 390, 411, 412, 413}}, {411, {190, 320, 321}}, {510, {520}},
     {520, {510, 530, 540, 590, 600, 610}}, {521, {511, 531, 541, 591, 601, 611}}, {560, {550, 650}}, {600, {520}},
-    {620, {570, 580, 630}}, {621, {571, 581, 631}}, {740, {730}}, {810, {820}}, {820, {810, 811, 830, 831, 870, 890}},
+    {620, {570, 580, 630}}, {621, {571, 581, 631}}, {740, {730, 680}}, {810, {820}}, {820, {810, 811, 830, 831, 870, 890}},
     {840, {830, 831, 850, 851, 852}}, {851, {840, 860}}, {860, {811, 830, 831, 850, 851, 852}}, {1030, {1050}},
     {1210, {520, 521, 1211, 1220, 1240}}, {1420, {1410, 1430}}, {1450, {1440, 1460, 1480}}, {1510, {1490, 1520}},
     {1800, {521, 2160}}, {1845, {1805}}, {1850, {1770}}, {1870, {1750}}, {2040, {2030, 2060}},

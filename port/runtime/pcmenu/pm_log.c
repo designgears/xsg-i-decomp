@@ -41,7 +41,14 @@ typedef struct {
     short from;                 /* the story's point (MenuScenarioNoGet) from which it is the goal */
     short scene;                /* the room whose script starts the event that ends it; -1: none */
     const char *title, *text;   /* NULL: the player has no say here (a chain of scenes); the last goal stays */
+    const char *hint;           /* what the game itself never says, for the page only (not over the field); NULL */
 } Goal;
+typedef struct {
+    short from;                 /* the goal's point */
+    short flag;                 /* set once the step is done */
+    short scene;                /* where the step leads */
+    const char *text;           /* the goal's text until then */
+} Step;
 #include "pm_log_table.h"
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
@@ -129,10 +136,32 @@ static int next_point(int i)
     return 999;
 }
 
+/* The step of goal i that is still to be done (an index in steps[]), or -1 */
+static int step_of(int i)
+{
+    for (int k = 0; i >= 0 && k < COUNT(steps); k++)
+        if (steps[k].from == goals[i].from && !xglFlagsGet(steps[k].flag, 1))
+            return k;
+    return -1;
+}
+
+/* Where the current goal i leads, and what it says: its step's while that is to be done */
+static int goal_scene(int i)
+{
+    const int s = step_of(i);
+    return s >= 0 ? steps[s].scene : goals[i].scene;
+}
+
+static const char *goal_text(int i)
+{
+    const int s = step_of(i);
+    return s >= 0 ? steps[s].text : goals[i].text;
+}
+
 int pmLogGoalScene(void)
 {
     const int i = xsg_in_game ? current(log_point()) : -1;
-    return i < 0 ? -1 : goals[i].scene;
+    return i < 0 ? -1 : goal_scene(i);
 }
 
 const char *pmLogGoalTitle(int *point)
@@ -155,12 +184,14 @@ static int close_to(int i, int scene)
     return 0;
 }
 
-static void goal_out(PmLogGoal *d, int i)
+/* now: goal i is the current one (its step and hint), else one done */
+static void goal_out(PmLogGoal *d, int i, int now)
 {
-    d->scene = goals[i].scene;
-    d->area = pm_progress_area_of(goals[i].scene);
+    d->scene = now ? goal_scene(i) : goals[i].scene;
+    d->area = pm_progress_area_of(d->scene);
     snprintf(d->title, sizeof d->title, "%s", goals[i].title);
-    snprintf(d->text, sizeof d->text, "%s", goals[i].text);
+    snprintf(d->text, sizeof d->text, "%s%s%s", now ? goal_text(i) : goals[i].text, now && goals[i].hint ? " " : "",
+             now && goals[i].hint ? goals[i].hint : "");
 }
 
 /* ---- the page ----------------------------------------------------------------------------------- */
@@ -310,12 +341,12 @@ void pm_log_publish(PmLog *out)
     out->ready = 1;
     if (i >= 0) {
         out->has_goal = 1;
-        goal_out(&out->goal, i);
+        goal_out(&out->goal, i, 1);
     }
     for (int k = i - 1, last = i; k >= 0 && out->n_done < PM_LOG_DONE; k--) {
         if (!goals[k].title || (last >= 0 && !strcmp(goals[k].title, goals[last].title)))
             continue;           /* a stretch of the same goal: the newest one stands for it */
-        goal_out(&out->done[out->n_done++], k);
+        goal_out(&out->done[out->n_done++], k, 0);
         last = k;
     }
     out->closing = i >= 0 ? pm_progress_closing(next_point(i), left, sim, closing, lost) : 0;
@@ -446,26 +477,27 @@ void pm_log_still(PmLogHud *hud)
 
 void pm_log_tick(PmLogHud *hud, int fresh)
 {
-    static int goal = -2, warned = -1;
+    static int goal = -2, step = -1, warned = -1;
     static unsigned sides_at;
-    const int point = log_point(), i = current(point), scene = GL_SCENE & EVENT ? -1 : (int)(GL_SCENE & 0xffff);
+    const int point = log_point(), i = current(point), s = step_of(i), scene = GL_SCENE & EVENT ? -1 : (int)(GL_SCENE & 0xffff);
     const char *mode = xsg_cfg("game.log_goal");
 
     /* the field is the player's for half a second: nothing else is about to take the screen */
     calm = pm_save_safe(0, NULL, 0, NULL) ? calm + 1 : 0;
     now.field = calm >= 30;
     now.mode = !strcmp(mode, "off") ? 0 : !strcmp(mode, "always") ? 2 : 1;
-    if (i != goal || fresh) {
+    if (i != goal || s != step || fresh) {     /* a step done is news as well: the goal's words change */
         if (i >= 0 && (goal != -2 || fresh))
             now.goal_serial++;
         if (i != goal)
             warned = -1;
         goal = i;
+        step = s;
         now.title[0] = now.text[0] = now.where[0] = 0;
         if (i >= 0) {
-            const int a = pm_progress_area_of(goals[i].scene);
+            const int a = pm_progress_area_of(goal_scene(i));
             snprintf(now.title, sizeof now.title, "%s", goals[i].title);
-            snprintf(now.text, sizeof now.text, "%s", goals[i].text);
+            snprintf(now.text, sizeof now.text, "%s", goal_text(i));
             if (a >= 0)
                 snprintf(now.where, sizeof now.where, "%s", area_word[a]);
         }
