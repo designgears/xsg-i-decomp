@@ -72,7 +72,8 @@ rule. Point `-DXSG_GAME_DIR` at the real folder.
 Unpack the zip anywhere and start `xsg.exe`.
 
 * Default locations: settings in `%APPDATA%\xsg\settings.ini`, mods in `%APPDATA%\xsg\mods` (and `mods\`
-  beside `xsg.exe`), memory cards and the PC saves in `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache, the
+  beside `xsg.exe`), the PC saves in `Xenosaga Episode I` in the user's Saved Games folder (`[game] save_dir`),
+  the memory card in `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache, the
   engine's surfaces, the art and the enemy book's sheets (`book\`) in `%LOCALAPPDATA%\xsg\cache`,
   screenshots and photo-mode pictures in `xsg` in the user's Pictures folder (`[game] screenshot_dir`): the one
   the shell names (`SHGetKnownFolderPath`), so a folder OneDrive or the user moved, else `%USERPROFILE%\Pictures`.
