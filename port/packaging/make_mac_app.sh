@@ -58,6 +58,8 @@ ln -s Versions/Current/Resources "$fw/Resources"
 for p in $(otool -l "$r/xsg-gpu" | awk '/LC_RPATH/ {f=1} f && $1 == "path" {print $2; f=0}'); do
     [ "$p" = "@executable_path" ] || install_name_tool -delete_rpath "$p" "$r/xsg-gpu"
 done
+# no debug entries: the linker lists its object files by the build machine's folders (the symbols stay, for crash reports)
+strip -S "$out/Contents/MacOS/xsg" "$r/xsg-gpu"
 
 cat > "$out/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>

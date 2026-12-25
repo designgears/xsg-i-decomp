@@ -302,6 +302,12 @@ folder holding a clean checkout (`git ls-files`, nothing of `.work`) and the `ma
 55 s, the renderer 192 s (its libraries fetched by CMake), the app and disk image 6 s; the app in that disk image
 passes `codesign --verify --deep --strict` and its first start as a new owner (below) reaches the title. Not run:
 Actions itself, and `macos-game` in a fresh container (its steps are the `linux` job's and the two commands above).
+Again on 2026-12-26, from base ce7f2e44, with `macos-game` in a fresh local container (`run_job.sh macos-game`) and the `macos`
+job's commands on the Mac mini with its pinned tools (`.work/tools/mac-game/mac-release.sh`): the renderer 164 s, the disk image
+18.8 MB, the app 46 MB in 225 files, no disc file, the licence texts with THIRD_PARTY.md and SOURCES.txt, the signature intact, and a
+headless start of the program inside the opened image reaches the title. Both programs carried the build machine's folders until then,
+in ld64's list of the object files it linked (debug entries): `make_mac_app.sh` strips those (`strip -S`; the symbols stay for crash
+reports). The one home folder left is LunarG's own, in the Vulkan SDK's `libvulkan.1.dylib` as it ships.
 
 It makes `Xenosaga Episode I.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I.dmg` (the app and a
 link to Applications, made with `hdiutil` without mounting anything). The same rules apply: your copy only, no
