@@ -227,18 +227,31 @@ void Ground(const View& v, int i, ImU32 col) {
     }
 }
 
-void Ladder(ImVec2 c, float s, ImU32 col) {
+}  // namespace
+
+void MapLadder(ImVec2 c, float s, ImU32 col) {
     const float w = s * 0.32f, th = std::max(1.0f, s * 0.12f);
     ui.dl->AddLine({c.x - w, c.y - s * 0.5f}, {c.x - w, c.y + s * 0.5f}, col, th);
     ui.dl->AddLine({c.x + w, c.y - s * 0.5f}, {c.x + w, c.y + s * 0.5f}, col, th);
     for (int i = -1; i <= 1; ++i) ui.dl->AddLine({c.x - w, c.y + float(i) * s * 0.28f}, {c.x + w, c.y + float(i) * s * 0.28f}, col, th);
 }
-void Lift(ImVec2 c, float s, ImU32 col) {
+void MapLift(ImVec2 c, float s, ImU32 col) {
     const float h = s * 0.5f;
     ui.dl->AddRect({c.x - h, c.y - h}, {c.x + h, c.y + h}, col, 0, 0, std::max(1.0f, s * 0.1f));
     ui.dl->AddTriangleFilled({c.x, c.y - h * 0.75f}, {c.x - h * 0.45f, c.y - h * 0.1f}, {c.x + h * 0.45f, c.y - h * 0.1f}, col);
     ui.dl->AddTriangleFilled({c.x, c.y + h * 0.75f}, {c.x + h * 0.45f, c.y + h * 0.1f}, {c.x - h * 0.45f, c.y + h * 0.1f}, col);
 }
+
+const char* AreaWhyIcon(int why) { return why == AREA_WHY_STORY ? ic::kClock : why == AREA_WHY_SEGMENT ? ic::kHexagon : ic::kLock; }
+
+namespace {
+
+/* The kinds the player keeps on the maps ([display] map_*) */
+bool Shown(const AreaDoor& o) { return xsgcfg::GetBool(o.kind == AREA_KIND_DOOR ? "display.map_doors" : "display.map_ladders"); }
+bool Shown(const AreaMark& k) {
+    return xsgcfg::GetBool(k.kind == AREA_MARK_SAVE ? "display.map_saves" : k.kind == AREA_MARK_SHOP ? "display.map_shops" : "display.map_machines");
+}
+const char* MarkIcon(int kind) { return kind == AREA_MARK_SAVE ? ic::kFloppyDisk : kind == AREA_MARK_SHOP ? ic::kStorefront : ic::kMonitor; }
 void Pointer(ImVec2 c, ImVec2 dir, float s) {
     const ImVec2 tip{c.x + dir.x * s, c.y + dir.y * s}, side{-dir.y * s * 0.72f, dir.x * s * 0.72f};
     const ImVec2 back{c.x - dir.x * s * 0.75f, c.y - dir.y * s * 0.75f}, notch{c.x - dir.x * s * 0.35f, c.y - dir.y * s * 0.35f};
@@ -322,11 +335,11 @@ void Sheet(const View& v, const R& box) {
     const float dw = std::clamp(unit * 0.7f, 6 * ui.s, 22 * ui.s), dh = std::max(3.0f * ui.s, dw * 0.32f);
     for (int d = 0; d < std::min(g_area.doors, int32_t(AREA_DOORS)); ++d) {
         const AreaDoor& o = g_area.door[d];
-        if (Room(o.room).sheet != g_cam.sheet || !(Room(o.room).state & AREA_SEEN)) continue;
+        if (Room(o.room).sheet != g_cam.sheet || !(Room(o.room).state & AREA_SEEN) || !Shown(o)) continue;
         const ImVec2 c = v.Of({float(o.at.x), float(o.at.z)}), dir{float(o.dx) / 1024, float(o.dz) / 1024};
         const ImU32 col = o.state & AREA_DOOR_LOCKED ? c::kDown : c::kText2;
-        if (o.kind == AREA_KIND_LADDER) Ladder(c, dw, A(col));
-        else if (o.kind == AREA_KIND_LIFT) Lift(c, dw, A(col));
+        if (o.kind == AREA_KIND_LADDER) MapLadder(c, dw, A(col));
+        else if (o.kind == AREA_KIND_LIFT) MapLift(c, dw, A(col));
         else {
             const ImVec2 a{-dir.y * dw * 0.5f, dir.x * dw * 0.5f}, b{dir.x * dh * 0.5f, dir.y * dh * 0.5f};
             const ImVec2 q[4] = {{c.x + a.x + b.x, c.y + a.y + b.y}, {c.x - a.x + b.x, c.y - a.y + b.y},
@@ -334,18 +347,18 @@ void Sheet(const View& v, const R& box) {
             ui.dl->AddConvexPolyFilled(q, 4, A(o.state & AREA_DOOR_USED || o.state & AREA_DOOR_LOCKED ? col : IM_COL32(8, 13, 23, 255)));
             ui.dl->AddPolyline(q, 4, A(col), ImDrawFlags_Closed, std::max(1.0f, 1.5f * ui.s));
         }
-        if (o.state & AREA_DOOR_LOCKED) IconAt(ic::kLock, (c.x + dir.x * dw) / ui.s, (c.y + dir.y * dw) / ui.s, dw / ui.s, A(c::kDown));
+        if (o.state & AREA_DOOR_LOCKED) IconAt(AreaWhyIcon(o.why), (c.x + dir.x * dw) / ui.s, (c.y + dir.y * dw) / ui.s, dw / ui.s, A(c::kDown));
         if (d == g_area.goal_door) ui.dl->AddCircle(c, dw * (0.8f + 0.25f * pulse), A(mapc::kGoal), 0, th);
     }
     // what the game marks, in the rooms entered
     const float ms = std::clamp(unit * 1.1f, 20 * ui.s, 34 * ui.s);
     for (int m = 0; m < std::min(g_area.marks, int32_t(AREA_MARKS)); ++m) {
         const AreaMark& k = g_area.mark[m];
-        if (!Drawn(k.room) || !(Room(k.room).state & AREA_SEEN)) continue;
+        if (!Drawn(k.room) || !(Room(k.room).state & AREA_SEEN) || !Shown(k)) continue;
         const ImVec2 c = v.Of({float(k.at.x), float(k.at.z)});
         const ImU32 col = k.kind == AREA_MARK_SAVE ? c::kPoints : c::kText2;
         ui.dl->AddCircleFilled(c, ms * 0.55f, A(c::kInk, 0.9f), 0);
-        IconAt(k.kind == AREA_MARK_SAVE ? ic::kFloppyDisk : ic::kStorefront, c.x / ui.s, c.y / ui.s, ms * 0.62f / ui.s, A(col));
+        IconAt(MarkIcon(k.kind), c.x / ui.s, c.y / ui.s, ms * 0.62f / ui.s, A(col));
     }
     for (int i = 0; i < n; ++i)
         if (Drawn(i)) Mark(v, i, ms * 0.9f);
@@ -495,23 +508,60 @@ int AreaSheets() { return g_have ? std::max(1, int(g_area.sheets)) : 0; }
 int* AreaSheet() { return &g_cam.sheet; }
 void AreaSheetChanged() { Reset(); }
 
-/* The chosen room, and what is left in it */
+/* The ways out of the player's room, back from the sheet into the room's own units */
+int AreaHereWays(AreaWay* out, int max) {
+    if (!g_have || g_area.here < 0 || g_area.here >= g_area.ready) return -1;
+    int n = 0;
+    for (int d = 0; d < std::min(g_area.doors, int32_t(AREA_DOORS)) && n < max; ++d) {
+        const AreaDoor& o = g_area.door[d];
+        if (o.room != g_area.here) continue;
+        float px = float(o.at.x - g_area.here_x) / 8, pz = float(o.at.z - g_area.here_z) / 8, dx = float(o.dx) / 1024, dz = float(o.dz) / 1024;
+        for (int t = 0; t < g_area.here_turn; ++t) {
+            const float e = px, f = dx;
+            px = pz, pz = -e, dx = dz, dz = -f;
+        }
+        out[n++] = {px, pz, dx, dz, o.kind, o.state, o.why, o.trigger};
+    }
+    return n;
+}
+
+/* The chosen room: its name, what is left in it, what stands there and where each of its ways leads, as many as fit */
 void AreaRoomCard(const R& box) {
-    R d = box;
     Panel(box);
-    d = d.in(28, 22);
     if (!g_have || g_cam.sel < 0) return;
     const AreaRoom& r = Room(g_cam.sel);
     const bool seen = r.state & AREA_SEEN;
+    struct Way { int to, kind, state, why; };
+    Way way[AREA_DOORS];
+    int ways = 0;
+    bool has[4] = {};
+    if (seen) {
+        for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i) {
+            const AreaDoor& o = g_area.door[i];
+            if (o.room != g_cam.sel || !Shown(o)) continue;
+            const Way w{o.to, o.kind, o.state & (AREA_DOOR_USED | AREA_DOOR_LOCKED), o.why};
+            bool twin = false;      // two strips of one doorway
+            for (int k = 0; k < ways; ++k)
+                twin |= way[k].to == w.to && way[k].kind == w.kind && way[k].state == w.state && way[k].why == w.why;
+            if (twin) continue;
+            way[ways++] = w;
+        }
+        for (int m = 0; m < std::min(g_area.marks, int32_t(AREA_MARKS)); ++m)
+            if (g_area.mark[m].room == g_cam.sel && Shown(g_area.mark[m])) has[std::clamp(int(g_area.mark[m].kind), 0, 3)] = true;
+    }
+    const bool chips = (r.state & (AREA_HERE | AREA_GOAL)) != 0, stands = has[1] || has[2] || has[3];
+    const int total = r.found + r.left + r.lost;
+    const R d = box.in(28, 22);
+    PushClip(box.in(2));
     const char* name = !seen ? "Not entered yet" : r.name[0] ? r.name : g_area.area[0] ? g_area.area : "A room";
     Text(kHead, d.x, d.y + 20, seen ? c::kText : c::kText3, name, kL, d.w);
-    float y = d.y + 62;
-    float x = d.x;
+    float y = d.y + 62, x = d.x;
     if (r.state & AREA_HERE) x += Chip(x, y, "You are here", c::kText, c::kInk) + 10;
     if (r.state & AREA_GOAL) x += Chip(x, y, "Your goal", mapc::kGoal, c::kInk) + 10;
-    if (x > d.x) y += 58;
+    if (chips) y += 58;
     if (!seen) {
         Para(kBody, d.x, y - 14, d.w, c::kText2, "A door you have seen leads here.");
+        PopClip();
         return;
     }
     auto row = [&](const char* label, int n, ImU32 col) {
@@ -519,7 +569,6 @@ void AreaRoomCard(const R& box) {
         Num(kNum, d.r(), y, col, n);
         y += 40;
     };
-    const int total = r.found + r.left + r.lost;
     if (!total) {
         Text(kRow, d.x, y, c::kText2, "Nothing to find here.");
         y += 40;
@@ -529,34 +578,65 @@ void AreaRoomCard(const R& box) {
         if (r.lost) row("Lost for good", r.lost, c::kDown);
     }
     if (r.segment > 0) {
-        char s[64];
-        std::snprintf(s, sizeof s, "Segment Address %d", int(r.segment));
-        Text(kRow, d.x, y, c::kText2, s);
+        char t[64];
+        std::snprintf(t, sizeof t, "Segment Address %d", int(r.segment));
+        Text(kRow, d.x, y, c::kText2, t);
         const int st = r.segment_state;
         Text(kRow, d.r(), y, st & AREA_SEG_OPENED ? c::kHp : c::kText3,
              st & AREA_SEG_OPENED ? "Opened" : st & AREA_SEG_DECODER ? "Decoder found" : "Shut", kRt);
         y += 40;
     }
-    int doors = 0, used = 0, shut = 0;
-    for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i)
-        if (g_area.door[i].room == g_cam.sel) {
-            ++doors;
-            used += (g_area.door[i].state & AREA_DOOR_USED) != 0;
-            shut += (g_area.door[i].state & AREA_DOOR_LOCKED) != 0;
+    if (stands) {      // what stands in it
+        float cx = d.x;
+        static const char* const kStand[4] = {"", "Save point", "Shop", "EVS"};
+        for (int k = 1; k < 4; ++k) {
+            if (!has[k]) continue;
+            IconAt(MarkIcon(k), cx + 12, y, 24, A(k == AREA_MARK_SAVE ? c::kPoints : c::kText2));
+            cx += 32 + Text(kLabel, cx + 30, y, c::kText, kStand[k]) + 24;
         }
-    char t[64];
-    std::snprintf(t, sizeof t, shut ? "%d of %d ways used, %d shut" : "%d of %d ways used", used, doors, shut);
-    if (doors) Text(kRow, d.x, y, c::kText2, t);
+        y += 44;
+    }
+    // the count of the ways that do not fit sits on the heading's line, so it takes no row from them
+    const int fit = std::max(0, int((d.b() - y - 40 + 18) / 36)), shown = std::min(ways, fit), more = ways - shown;
+    if (ways) {
+        Text(kLabel, d.x, y, c::kText3, "Ways out");
+        if (more) {
+            char t[32];
+            std::snprintf(t, sizeof t, "and %d more", more);
+            Text(kLabel, d.r(), y, c::kText3, t, kRt);
+        }
+        y += 40;
+    }
+    for (int k = 0; k < shown; ++k) {
+        const Way& w = way[k];
+        const AreaRoom& to = Room(w.to);
+        const ImU32 col = w.state & AREA_DOOR_LOCKED ? c::kDown : w.state & AREA_DOOR_USED ? c::kText3 : c::kText;
+        if (w.kind == AREA_KIND_LADDER) MapLadder({(d.x + 12) * ui.s, y * ui.s}, 22 * ui.s, A(col));
+        else if (w.kind == AREA_KIND_LIFT) MapLift({(d.x + 12) * ui.s, y * ui.s}, 22 * ui.s, A(col));
+        else if (w.state & AREA_DOOR_LOCKED) IconAt(AreaWhyIcon(w.why), d.x + 12, y, 24, A(col));
+        else Fill({d.x + 2, y - 4, 20, 8}, A(col));
+        const char* place = !(to.state & AREA_SEEN) ? "A room not entered" : to.name[0] ? to.name : "A room";
+        const char* state = !(w.state & AREA_DOOR_LOCKED) ? (w.state & AREA_DOOR_USED ? "Used" : "Not tried")
+                            : w.why == AREA_WHY_STORY ? "Shut for now: the story"
+                            : w.why == AREA_WHY_SEGMENT ? (to.segment_state & AREA_SEG_DECODER ? "Shut: open it with the decoder" : "Shut: needs its decoder")
+                                                        : "Shut when last seen";
+        const float sw = TextW(kLabel, state);
+        Text(kLabel, d.r(), y, col, state, kRt);
+        Text(kLabel, d.x + 36, y, w.state & AREA_DOOR_USED ? c::kText2 : c::kText, place, kL, std::max(40.0f, d.w - 36 - sw - 20));
+        y += 36;
+    }
+    PopClip();
 }
 
 /* What the colours and marks are: side by side, as many as fit in a line */
-void AreaLegend(const R& box) {
+namespace {
+/* lines `step` apart; drawn or only measured: its last line's middle */
+float Legend(const R& box, float step, bool drawn) {
     float x = box.x, y = box.y + 16;
     auto item = [&](const char* label, auto&& draw) {
         const float w = 56 + TextW(kLabel, label) + 28;
-        if (x > box.x && x + w > box.r()) x = box.x, y += 36;
-        draw(x + 20, y);
-        Text(kLabel, x + 48, y, c::kText2, label);
+        if (x > box.x && x + w > box.r()) x = box.x, y += step;
+        if (drawn) draw(x + 20, y), Text(kLabel, x + 48, y, c::kText2, label);
         x += w;
     };
     auto kind = [&](Kind k, const char* label) {
@@ -574,15 +654,30 @@ void AreaLegend(const R& box) {
     kind(kRoomDone, "All found, every way tried");
     kind(kRoomMore, "More to look at");
     kind(kRoomDoor, "Not entered yet");
-    item("Door used (hollow: not yet)", [&](float cx, float cy) { Fill({cx - 11, cy - 4, 22, 8}, A(c::kText)); });
-    item("Shut, as far as seen", [&](float cx, float cy) { IconAt(ic::kLock, cx, cy, 24, A(c::kDown)); });
-    item("Ladder", [&](float cx, float cy) { Ladder({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
-    item("Lift", [&](float cx, float cy) { Lift({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
-    item("Save point", [&](float cx, float cy) { IconAt(ic::kFloppyDisk, cx, cy, 24, A(c::kPoints)); });
-    item("Shop", [&](float cx, float cy) { IconAt(ic::kStorefront, cx, cy, 24, A(c::kText)); });
+    if (xsgcfg::GetBool("display.map_doors")) {
+        item("Door used (hollow: not yet)", [&](float cx, float cy) { Fill({cx - 11, cy - 4, 22, 8}, A(c::kText)); });
+        item("Shut, as far as seen", [&](float cx, float cy) { IconAt(ic::kLock, cx, cy, 24, A(c::kDown)); });
+        item("Shut until the story opens it", [&](float cx, float cy) { IconAt(ic::kClock, cx, cy, 24, A(c::kDown)); });
+        item("Shut until its Segment Address opens", [&](float cx, float cy) { IconAt(ic::kHexagon, cx, cy, 24, A(c::kDown)); });
+    }
+    if (xsgcfg::GetBool("display.map_ladders")) {
+        item("Ladder", [&](float cx, float cy) { MapLadder({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
+        item("Lift", [&](float cx, float cy) { MapLift({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
+    }
+    if (xsgcfg::GetBool("display.map_saves")) item("Save point", [&](float cx, float cy) { IconAt(ic::kFloppyDisk, cx, cy, 24, A(c::kPoints)); });
+    if (xsgcfg::GetBool("display.map_shops")) item("Shop", [&](float cx, float cy) { IconAt(ic::kStorefront, cx, cy, 24, A(c::kText)); });
+    if (xsgcfg::GetBool("display.map_machines")) item("EVS", [&](float cx, float cy) { IconAt(ic::kMonitor, cx, cy, 24, A(c::kText2)); });
     item("Your goal", [&](float cx, float cy) { IconAt(ic::kFlag, cx, cy, 24, A(mapc::kGoal)); });
     item("Segment Address (shut: lock)", [&](float cx, float cy) { IconAt(ic::kHexagon, cx, cy, 26, A(c::kText2)); });
     item("Lost for good", [&](float cx, float cy) { IconAt(ic::kX, cx, cy, 22, A(c::kDown)); });
+    return y;
+}
+}  // namespace
+
+void AreaLegend(const R& box) {
+    // closer lines where the column is short (a narrow window: more of them)
+    const float first = box.y + 16, lines = (Legend(box, 36, false) - first) / 36;
+    Legend(box, lines > 0 ? std::clamp((box.b() - 16 - first) / lines, 28.0f, 36.0f) : 36, true);
 }
 
 }  // namespace xsgui

@@ -119,12 +119,18 @@ void AreaInit(void* shm_base);
 void AreaPoll();
 bool AreaReady();
 bool AreaGoal(float* x, float* z);      // the first door on the way to the story's goal, in the player's room's units
+/* The ways out of the player's room, in its own units (dx, dz: the way through); -1: the area map has not read the room */
+struct AreaWay { float x, z, dx, dz; int kind, state, why, trigger; };
+int AreaHereWays(AreaWay* out, int max);
+const char* AreaWhyIcon(int why);       // a shut door's mark: a lock, a clock (the story), a hexagon (a Segment Address)
+void MapLadder(ImVec2 c, float s, ImU32 col);   // pixels
+void MapLift(ImVec2 c, float s, ImU32 col);
 void AreaView(const pcui::R& r, bool input, bool fresh);
 int AreaSheets();
 int* AreaSheet();                       // the level shown, for a row of tabs; AreaSheetChanged after it changed
 void AreaSheetChanged();
 int AreaChosen();    // the room chosen on the area map, -1: none
-void AreaRoomCard(const pcui::R& r);    // the room chosen: its name, what is left, its doors
+void AreaRoomCard(const pcui::R& r);    // the room chosen: its name, what is left, what stands there, its ways
 void AreaLegend(const pcui::R& r);
 const char* AreaName();                 // the place's name as the game has it, "" none
 bool MapLevels(const pcui::R& r);      // tabs for the levels; false: there is one

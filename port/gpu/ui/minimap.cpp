@@ -2,7 +2,8 @@
  * areamap.cpp).  See hud.h.
  *
  * The game sends the room's ground, the triangles of its collision (port/runtime/map_shared.h); here they become a floor
- * plan once a room: walls are the edges only one triangle has, exits are the script triggers at the ends of the ground.
+ * plan once a room: walls are the edges only one triangle has, exits are the script triggers the room's scripts lead out by
+ * (the area map's doors; where it has not read the room, the triggers at the ends of the ground).
  * Storeys: what is near the player's height is drawn whole, what is above or below faintly.  People and enemies are the radar's
  * (hud.radar): where it shows none, the map has none either. */
 #include "hud.h"
@@ -29,9 +30,9 @@ namespace {
 const MapShared* g_shm;
 
 /* ------------------------------------------------------------- the plan */
-struct Tri { ImVec2 p[3]; float y; bool exit; };
-struct Wall { ImVec2 a, b; float y; };
-struct Exit { ImVec2 at, dir; float y; };
+struct Tri { ImVec2 p[3]; float y; int trig; };      // trig: its script trigger (attr 0x1f00), 0 none
+struct Wall { ImVec2 a, b; float y; int trig; };
+struct Exit { ImVec2 at, dir; float y; int trig; bool guess; };   // a trigger's strip: where it meets the ground, the way out
 struct Plan {
     int32_t room = -1;
     std::vector<Tri> tri;
@@ -41,16 +42,17 @@ struct Plan {
 } g_plan;
 uint32_t g_plan_seq = 1;           // the seq of the plan read (odd: none yet)
 
-/* Trigger n (attr 0x1f00) whose ground is a dead end: what is left without it still hangs together.  A strip across a
-   corridor (an event) cuts it in two. */
+/* Each trigger's strip: where it meets the rest of the ground and the way into it.  guess: a dead end (what is left without it
+   still hangs together; a strip across a corridor, an event, cuts it in two), for a room the area map has not read. */
 void Exits(const std::vector<MapTri>& t, const std::vector<std::vector<int>>& next) {
     const int n = int(t.size());
     for (int trig = 1; trig < 32; ++trig) {
         std::vector<char> in(size_t(n), 0);
         int count = 0;
+        bool off = false;
         for (int i = 0; i < n; ++i)
-            if (((t[size_t(i)].attr >> 8) & 0x1f) == trig && !(t[size_t(i)].attr & 0xe000)) in[size_t(i)] = 1, ++count;
-        if (!count || count * 5 > n * 2) continue;
+            if (((t[size_t(i)].attr >> 8) & 0x1f) == trig) in[size_t(i)] = 1, ++count, off |= (t[size_t(i)].attr & 0xe000) != 0;
+        if (!count) continue;
         std::vector<int> rim;              // its neighbours
         ImVec2 door{0, 0};                 // where they meet it
         int doors = 0;
@@ -75,7 +77,7 @@ void Exits(const std::vector<MapTri>& t, const std::vector<std::vector<int>>& ne
             for (int j : next[size_t(i)])
                 if (j >= 0 && !in[size_t(j)] && !seen[size_t(j)]) seen[size_t(j)] = 1, todo.push_back(j);
         }
-        if (!std::all_of(rim.begin(), rim.end(), [&](int j) { return seen[size_t(j)] != 0; })) continue;
+        const bool dead_end = std::all_of(rim.begin(), rim.end(), [&](int j) { return seen[size_t(j)] != 0; });
         door.x /= float(doors), door.y /= float(doors);
         ImVec2 mid{0, 0};
         float y = 0;
@@ -83,13 +85,12 @@ void Exits(const std::vector<MapTri>& t, const std::vector<std::vector<int>>& ne
             if (in[size_t(i)]) {
                 const MapTri& a = t[size_t(i)];
                 mid.x += (a.x[0] + a.x[1] + a.x[2]) / 3, mid.y += (a.z[0] + a.z[1] + a.z[2]) / 3, y += (a.y[0] + a.y[1] + a.y[2]) / 3;
-                g_plan.tri[size_t(i)].exit = true;
             }
         mid.x /= float(count), mid.y /= float(count), y /= float(count);
         ImVec2 dir{mid.x - door.x, mid.y - door.y};
         const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
         dir = len > 1e-4f ? ImVec2{dir.x / len, dir.y / len} : ImVec2{0, 1};
-        g_plan.exit.push_back({door, dir, y});
+        g_plan.exit.push_back({door, dir, y, trig, dead_end && !off && count * 5 <= n * 2});
     }
 }
 
@@ -98,7 +99,7 @@ void Build(const std::vector<MapTri>& t, int32_t room) {
     g_plan.room = room;
     const int n = int(t.size());
     for (const MapTri& a : t)
-        g_plan.tri.push_back({{{a.x[0], a.z[0]}, {a.x[1], a.z[1]}, {a.x[2], a.z[2]}}, (a.y[0] + a.y[1] + a.y[2]) / 3, false});
+        g_plan.tri.push_back({{{a.x[0], a.z[0]}, {a.x[1], a.z[1]}, {a.x[2], a.z[2]}}, (a.y[0] + a.y[1] + a.y[2]) / 3, int((a.attr >> 8) & 0x1f)});
     // corners are the same where their positions are, to a sixty-fourth
     auto key = [](float x, float y, float z) {
         auto q = [](float v) { return uint64_t(int64_t(std::lround(v * 64)) & 0x1fffff); };
@@ -118,10 +119,10 @@ void Build(const std::vector<MapTri>& t, int32_t room) {
         }
     Exits(t, next);
     for (const auto& [e, u] : edges) {
-        if (u.count != 1 || g_plan.tri[size_t(u.tri)].exit) continue;   // an exit's ground runs on: no wall round it
+        if (u.count != 1) continue;
         const MapTri& a = t[size_t(u.tri)];
         const int k = u.side, k1 = (k + 1) % 3;
-        g_plan.wall.push_back({{a.x[k], a.z[k]}, {a.x[k1], a.z[k1]}, (a.y[k] + a.y[k1]) * 0.5f});
+        g_plan.wall.push_back({{a.x[k], a.z[k]}, {a.x[k1], a.z[k1]}, (a.y[k] + a.y[k1]) * 0.5f, g_plan.tri[size_t(u.tri)].trig});
     }
     ImVec2 lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
     for (const Tri& a : g_plan.tri)
@@ -247,6 +248,20 @@ void Chevron(ImVec2 c, ImVec2 dir, float s, ImU32 col) {
 /* The plan, the player and what the game marks and the radar shows, in a view; mark: the marks' size in units */
 void Scene(const View& v, float mark) {
     ImDrawList* dl = ui.dl;
+    // the exits: the area map's ways out of the room (by their triggers), or the dead ends while it has not read the room
+    static AreaWay way[AREA_DOORS];
+    const int ways = AreaHereWays(way, AREA_DOORS);
+    uint32_t exits = 0, shut = 0;
+    int why[32] = {};
+    if (ways < 0)
+        for (const Exit& e : g_plan.exit) exits |= e.guess ? 1u << e.trig : 0;
+    for (int i = 0; i < ways; ++i)
+        if (way[i].trigger >= 0 && way[i].trigger < 31) {
+            const int t = way[i].trigger + 1;
+            exits |= 1u << t;
+            if (way[i].state & AREA_DOOR_LOCKED) shut |= 1u << t, why[t] = std::max(why[t], way[i].why);
+        }
+    const bool doors = xsgcfg::GetBool("display.map_doors"), ladders = xsgcfg::GetBool("display.map_ladders");
     const ImDrawListFlags flags = dl->Flags;
     dl->Flags &= ~ImDrawListFlags_AntiAliasedFill;          // neighbours meet without a seam
     const ImU32 floor = IM_COL32(118, 140, 182, 92), exit_floor = IM_COL32(118, 140, 182, 46);
@@ -255,14 +270,14 @@ void Scene(const View& v, float mark) {
             const float a = Storey(t.y);
             if ((a >= 1) != (pass == 1)) continue;
             const ImVec2 p[3] = {v.Of(t.p[0]), v.Of(t.p[1]), v.Of(t.p[2])};
-            Polygon(v, p, 3, Alpha(t.exit ? exit_floor : floor, a));
+            Polygon(v, p, 3, Alpha(exits >> t.trig & 1 ? exit_floor : floor, a));
         }
     dl->Flags = flags;
     const float th = std::max(1.0f, 2.0f * ui.s);
     for (int pass = 0; pass < 2; ++pass)
         for (const Wall& e : g_plan.wall) {
             const float a = Storey(e.y);
-            if ((a >= 1) != (pass == 1)) continue;
+            if ((a >= 1) != (pass == 1) || (exits >> e.trig & 1)) continue;   // an exit's ground runs on: no wall round it
             Segment(v, v.Of(e.a), v.Of(e.b), Alpha(IM_COL32(214, 224, 242, 230), a), th);
         }
     const float m = mark * ui.s;
@@ -270,19 +285,48 @@ void Scene(const View& v, float mark) {
         for (const Half& h : v.edge) if (h.nx * p.x + h.ny * p.y > h.d - pad) return false;
         return true;
     };
-    for (const Exit& e : g_plan.exit) {
-        const ImVec2 dir = v.Turn(e.dir), p = v.Of({e.at.x + e.dir.x * 0.6f, e.at.y + e.dir.y * 0.6f});
-        if (inside(p, m * 0.6f)) Chevron(p, dir, m * 0.3f, Alpha(c::kText2, Storey(e.y)));
+    // the doors' leaves: across the way, faint while open; a door only a script opens, shut, in red
+    for (int i = 0; i < std::min(g_now.n, int32_t(MAP_MARKS)) && doors; ++i) {
+        const auto& k = g_now.mark[i];
+        if (k.kind != MAP_MARK_DOOR) continue;
+        const ImVec2 half{std::cos(k.turn) * k.size, std::sin(k.turn) * k.size}, p = v.Of({k.x, k.z});
+        if (!inside(p, m * 0.3f)) continue;
+        const bool open = k.state & MAP_DOOR_OPEN, held = !open && (k.state & MAP_DOOR_TYPE) == 2;
+        const ImU32 col = held ? c::kDown : open ? c::kText3 : c::kText2;
+        Segment(v, v.Of({k.x - half.x, k.z - half.y}), v.Of({k.x + half.x, k.z + half.y}), Alpha(col, Storey(k.y) * (open ? 0.6f : 1)),
+                open ? th : th * 2.2f);
     }
-    const bool chests = xsgcfg::GetBool("display.minimap_chests");
+    for (const Exit& e : g_plan.exit) {
+        if (!(exits >> e.trig & 1) || !doors) continue;
+        const ImVec2 dir = v.Turn(e.dir), p = v.Of({e.at.x + e.dir.x * 0.6f, e.at.y + e.dir.y * 0.6f});
+        if (!inside(p, m * 0.6f)) continue;
+        if (shut >> e.trig & 1) {
+            dl->AddCircleFilled(p, m * 0.38f, Alpha(c::kInk, Storey(e.y) * 0.85f), 0);
+            IconAt(AreaWhyIcon(why[e.trig]), p.x / ui.s, p.y / ui.s, mark * 0.5f, Alpha(c::kDown, Storey(e.y)));
+        } else {
+            Chevron(p, dir, m * 0.3f, Alpha(c::kText2, Storey(e.y)));
+        }
+    }
+    for (int i = 0; i < ways && ladders; ++i) {    // ladders and lifts at their landings
+        if (way[i].kind == AREA_KIND_DOOR) continue;
+        const ImVec2 p = v.Of({way[i].x, way[i].z});
+        if (!inside(p, m * 0.5f)) continue;
+        const ImU32 col = way[i].state & AREA_DOOR_LOCKED ? c::kDown : c::kText;
+        dl->AddCircleFilled(p, m * 0.5f, Alpha(c::kInk, 0.85f), 0);
+        if (way[i].kind == AREA_KIND_LADDER) MapLadder(p, m * 0.6f, Alpha(col, 1));
+        else MapLift(p, m * 0.6f, Alpha(col, 1));
+    }
     for (int i = 0; i < std::min(g_now.n, int32_t(MAP_MARKS)); ++i) {
         const auto& k = g_now.mark[i];
-        if (k.kind == MAP_MARK_CHEST && !chests) continue;
+        static const char* const kOn[] = {"", "display.map_saves", "display.map_shops", "display.minimap_chests", "",
+                                          "display.map_machines", "display.map_machines"};
+        if (k.kind == MAP_MARK_DOOR || k.kind < 1 || k.kind > MAP_MARK_RETURN || !xsgcfg::GetBool(kOn[k.kind])) continue;
         const ImVec2 p = v.Of({k.x, k.z});
         if (!inside(p, m * 0.5f)) continue;
         const float a = Storey(k.y);
-        const char* icon = k.kind == MAP_MARK_SAVE ? ic::kFloppyDisk : k.kind == MAP_MARK_SHOP ? ic::kStorefront : ic::kPackage;
-        const ImU32 col = k.kind == MAP_MARK_SAVE ? c::kPoints : k.kind == MAP_MARK_SHOP ? c::kText : mapc::kFind;
+        const char* icon = k.kind == MAP_MARK_SAVE ? ic::kFloppyDisk : k.kind == MAP_MARK_SHOP ? ic::kStorefront : k.kind == MAP_MARK_EVS ? ic::kMonitor
+                         : k.kind == MAP_MARK_RETURN ? ic::kSignOut : ic::kPackage;
+        const ImU32 col = k.kind == MAP_MARK_SAVE ? c::kPoints : k.kind == MAP_MARK_SHOP ? c::kText : k.kind == MAP_MARK_CHEST ? mapc::kFind : c::kText2;
         dl->AddCircleFilled(p, m * 0.55f, Alpha(c::kInk, a * 0.85f), 0);
         dl->AddCircle(p, m * 0.55f, Alpha(col, a * 0.7f), 0, std::max(1.0f, 1.5f * ui.s));
         IconAt(icon, p.x / ui.s, p.y / ui.s, mark * 0.62f, Fade(col, a));
@@ -458,7 +502,7 @@ void MapDraw(const HudFrame& f) {
     R body{x, 124, w, 846};
     R side = body.right(std::clamp(w * 0.3f, 380.0f, 520.0f), 24);
     AreaView(body, true, fresh);
-    AreaRoomCard(side.top(330, 18));
+    AreaRoomCard(side.top(440, 18));
     AreaLegend(side.in(8, 0));
     Hint(kOk, "Back to you");
     Hint(kPrevSub, "Zoom out");

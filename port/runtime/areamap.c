@@ -26,6 +26,7 @@ extern int xglCdReadFile(const char *name, void *buffer, int mode, int flags);
 extern char *MapGetName(int map_id);
 extern int MenuScenarioNoGet(void);
 extern int pmLogGoalScene(void);           /* the story log's next step: its scene, -1 none */
+extern int xglFlagsGet(int bit, int count);
 extern unsigned char GameLoopState[];
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof(a)[0]))
@@ -38,12 +39,13 @@ extern unsigned char GameLoopState[];
 enum { GL_SCENE = 0x18, GL_ENTRANCE = 0x52 };
 enum { TRAIL_VERSION = 1 };
 
-/* what the player knows, by area_rooms[] / area_doors[] index */
-static unsigned char seen[(ROOMS + 7) / 8], used[(DOORS + 7) / 8], shut[(DOORS + 7) / 8];
+/* what the player knows, by area_rooms[] / area_doors[] index; story: shut by a script for now (AREA_WHY_STORY) */
+static unsigned char seen[(ROOMS + 7) / 8], used[(DOORS + 7) / 8], shut[(DOORS + 7) / 8], story[(DOORS + 7) / 8];
 static int last_room = -1, last_point = -1;
 
 static MapArea area;
 static int place = -1, index_of[AREA_ROOMS], doors_of[AREA_DOORS];   /* room[] -> area_rooms[], door[] -> area_doors[] */
+static float strip_x[AREA_DOORS], strip_z[AREA_DOORS];                 /* door[]'s exit strip, in its room's own units */
 static int dirty, counted;
 
 static MapArea *shared(void)
@@ -319,6 +321,8 @@ static void doors_from(int k, const unsigned char *f, int size)
         o->room = (int16_t)k, o->to = (int16_t)to, o->at = pt16(a);
         o->dx = (int16_t)(len > 0 ? dx / len * 1024 : 0), o->dz = (int16_t)(len > 0 ? dz / len * 1024 : 0);
         o->kind = (int16_t)area_doors[d].kind;
+        o->trigger = area_doors[d].trigger;
+        strip_x[area.doors] = sx, strip_z[area.doors] = sz;
         doors_of[area.doors++] = d;
     }
     (void)size;
@@ -387,6 +391,17 @@ static void begin(int p)
 
 /* ---- what the player knows ---------------------------------------------------------------------------------------- */
 
+/* a room holding a Segment Address's prize not yet opened, with no other way in: the door to it is the sealed one */
+static int sealed(int k)
+{
+    int ways = 0;
+    if (area.room[k].segment <= 0 || (area.room[k].segment_state & AREA_SEG_OPENED))
+        return 0;
+    for (int i = 0; i < area.doors; i++)
+        ways += area.door[i].room == k;
+    return ways == 1;
+}
+
 static void know(void)
 {
     for (int k = 0; k < area.n; k++) {
@@ -395,9 +410,13 @@ static void know(void)
     }
     for (int i = 0; i < area.doors; i++) {
         const int d = doors_of[i];
-        area.door[i].state = (int16_t)((BIT(used, d) ? AREA_DOOR_USED : 0) | (BIT(shut, d) ? AREA_DOOR_LOCKED : 0));
-        if (area.room[area.door[i].room].state & AREA_SEEN)
-            area.room[area.door[i].to].state |= AREA_KNOWN;
+        AreaDoor *o = &area.door[i];
+        o->state = (int16_t)((BIT(used, d) ? AREA_DOOR_USED : 0) | (BIT(shut, d) || BIT(story, d) ? AREA_DOOR_LOCKED : 0));
+        o->why = BIT(story, d) ? AREA_WHY_STORY : 0;
+        if (!(o->state & AREA_DOOR_USED) && sealed(o->to))
+            o->state |= AREA_DOOR_LOCKED, o->why = AREA_WHY_SEGMENT;
+        if (area.room[o->room].state & AREA_SEEN)
+            area.room[o->to].state |= AREA_KNOWN;
     }
     if (area.here >= 0)
         area.room[area.here].state |= AREA_HERE;
@@ -450,7 +469,7 @@ void xsg_areamap_frame(unsigned active, unsigned present)
     int changed = 0;
 
     if (point < last_point) {   /* a new game: what was known is the old one's (a load sets the point first) */
-        memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut);
+        memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut), memset(story, 0, sizeof story);
         last_room = -1;
         changed = 1;
     }
@@ -475,6 +494,21 @@ void xsg_areamap_frame(unsigned active, unsigned present)
             if (off != BIT(shut, d))
                 off ? SET(shut, d) : CLEAR(shut, d), changed = 1;
         }
+    /* shut by a script for now: a door only scripts open stands shut on the exit, or the exit's flag test fails here */
+    for (int i = 0; i < area.doors && area.here >= 0 && index_of[area.here] == r; i++) {
+        const int d = doors_of[i], t = area_doors[d].trigger;
+        int held;
+        if (area_doors[d].room != r || t < 0 || t >= 32 || !(present >> t & 1))
+            continue;
+        held = BIT(shut, d) && xsg_minimap_held_door(strip_x[i], strip_z[i], 3.0f);
+        for (int c = 0; c < COUNT(area_conds); c++)
+            if (area_conds[c].scene == (int)(scene & 0xffff) && area_conds[c].trigger == t) {
+                const int v = xglFlagsGet(area_conds[c].flag, area_conds[c].width);
+                held |= area_conds[c].eq ? v != area_conds[c].value : v == area_conds[c].value;
+            }
+        if (held != BIT(story, d))
+            held ? SET(story, d) : CLEAR(story, d), changed = 1;
+    }
     changed |= read_next();
     area.here = local(r);
     area.here_x = (int16_t)area_rooms[r].x, area.here_z = (int16_t)area_rooms[r].z, area.here_turn = area_rooms[r].turn;
@@ -507,7 +541,7 @@ void xsg_areamap_store(unsigned char *trail, int size)
 /* a save without a trail (older, or from a PS2 card): the rooms whose finds were taken were seen */
 void xsg_areamap_restore(const unsigned char *trail, int size, int point)
 {
-    memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut);
+    memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut), memset(story, 0, sizeof story);
     if (trail[0] == TRAIL_VERSION && size >= 1 + (int)(sizeof seen + sizeof used + sizeof shut)) {
         memcpy(seen, trail + 1, sizeof seen);
         memcpy(used, trail + 1 + sizeof seen, sizeof used);
@@ -527,4 +561,18 @@ void xsg_areamap_restore(const unsigned char *trail, int size, int point)
     last_point = point;
     last_room = -1;
     place = -1;
+}
+
+void xsg_areamap_store_story(unsigned char *bits, int size)
+{
+    memset(bits, 0, (size_t)size);
+    if (size >= (int)sizeof story)
+        memcpy(bits, story, sizeof story);
+}
+
+void xsg_areamap_restore_story(const unsigned char *bits, int size)
+{
+    memset(story, 0, sizeof story);
+    if (size >= (int)sizeof story)
+        memcpy(story, bits, sizeof story);
 }

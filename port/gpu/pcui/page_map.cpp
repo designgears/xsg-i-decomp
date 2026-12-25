@@ -71,10 +71,10 @@ void PageMap(const R& body) {
     if (fresh || room != g_room) g_place = -1, g_room = room;
     if (p.ready && g_place >= 0) {
         Hint(kMenu, "Next place");
-        PlaceCard(p.area[g_place], side.top(300, 18));
+        PlaceCard(p.area[g_place], side.top(380, 18));
     } else {
         if (p.ready) Hint(kMenu, "Places");
-        xsgui::AreaRoomCard(side.top(300, 18));
+        xsgui::AreaRoomCard(side.top(380, 18));
     }
     // the places' cards in turn by pad and keys, as a click on a place does; after the last, the room's again
     if (p.ready && Hit(kMenu)) g_place = g_place + 1 < PM_PROGRESS_AREAS ? g_place + 1 : -1, Sfx(PM_SFX_MOVE);

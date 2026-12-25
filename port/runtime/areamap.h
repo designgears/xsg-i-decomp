@@ -7,5 +7,10 @@ void xsg_areamap_frame(unsigned active, unsigned present);
 void xsg_areamap_store(unsigned char *trail, int size);
 /* point: the loaded game's story counter */
 void xsg_areamap_restore(const unsigned char *trail, int size, int point);
+/* the doors a script keeps shut for now (AREA_WHY_STORY), in a field of their own (PmSaveFile.trail_story); after restore */
+void xsg_areamap_store_story(unsigned char *bits, int size);
+void xsg_areamap_restore_story(const unsigned char *bits, int size);
+/* minimap.c: a door that only scripts open stands shut within reach of x, z (the room's own units) */
+int xsg_minimap_held_door(float x, float z, float reach);
 
 #endif

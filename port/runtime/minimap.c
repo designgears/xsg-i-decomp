@@ -5,6 +5,7 @@
  * collision the leader walks on (Undulate.c: CurrentColiHead's first direct header), which ends where the walls are; it is
  * copied when a room is entered and when a script turns one of its triggers on or off.  Nothing here changes the game.
  */
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -20,6 +21,7 @@ extern int xsg_freecam_yaw(float *yaw);     /* freecam.c */
 extern int WIN_checkActiveWindow(void);
 extern int XTK_getWindowOwner(void);
 extern unsigned char GameLoopState[], MapUnit[], *CurrentColiHead;
+extern void MAP_updateUnitDoor();           /* init_map_door.c: a door's unit is updated by it */
 extern char CfCameraDefine[];
 
 /* GameLoopState (game.c): the leader, the field's flags, the camera's (game_camera.c) */
@@ -28,9 +30,11 @@ enum { GLS_PLAYER = 0x04, GLS_FLAGS = 0x10, GLS_CAMERA_MODE = 0xC0, GLS_CAMERA_F
 enum { NOT_HERS = 0x38000 };
 /* the leader (look_at_player.c GCPlayer) */
 enum { PL_POSITION = 0x10, PL_FACING = 0x54 };
-/* the map's units (game.c MapUnitSlot, checkItemBox) */
-enum { UNIT = 0x300, UNIT_POSITION = 0x10, UNIT_USED = 0xA2, UNIT_SERIAL = 0xA4 };
-enum { UNIT_SYMBOL = 0x10000, UNIT_CAN_OPEN = 0x08000000, UNIT_SAVE = 0x20000000, UNIT_SHOP = 0x40000000 };
+/* the map's units (game.c MapUnitSlot, checkItemBox; init_map_door.h DoorUnit) */
+enum { UNIT = 0x300, UNIT_UPDATE = 0x04, UNIT_POSITION = 0x10, UNIT_MODEL = 0x80, UNIT_USED = 0xA2, UNIT_SERIAL = 0xA4,
+       UNIT_EXTENT = 0xB0, UNIT_REST = 0xC0, UNIT_SYMBOL_KIND = 0x1A0, DOOR_LINKED = 0x1A5, DOOR_TYPE = 0x1A7 };
+enum { UNIT_SYMBOL = 0x10000, UNIT_CAN_OPEN = 0x08000000, UNIT_SAVE = 0x20000000, UNIT_SHOP = 0x40000000, UNIT_DOOR = 0x80000000u };
+enum { SYMBOL_EVS = 8, SYMBOL_RETURN = 9 };
 /* the ground (Undulate.c UnduColiHead, UnduDataHeader, UnduTriangle) */
 enum { HEAD_DIRECT = 4, GROUND_COUNT = 0, GROUND_VERTICES = 4, GROUND_TRIANGLES = 12, GROUND_ATTRS = 16, TRI = 0x18, TRI_CORNER = 8 };
 
@@ -131,6 +135,39 @@ static void publish_plan(MapShared *sh, const unsigned char *g, unsigned print)
     put(&sh->plan.h, &plan.h, (unsigned)(offsetof(MapPlan, tri) + n * sizeof(MapTri)));
 }
 
+static int is_door(const unsigned char *u)
+{
+    return (u32at(u, 0) & UNIT_DOOR) && ptrat(u, UNIT_UPDATE) == (unsigned char *)MAP_updateUnitDoor && ptrat(u, UNIT_MODEL);
+}
+
+/* A door's leaf: where it rests, which way it spans, and its door's type and state.  The second leaf of a pair (type 3) moves
+   with the first (whose DOOR_LINKED it is), which says how the pair opens. */
+static void door(const unsigned char *u, int i, int at)
+{
+    const unsigned char *model = ptrat(u, UNIT_MODEL), *lead = u;
+    for (int k = 0; k < 64 && u[DOOR_TYPE] == 3; k++)
+        if (is_door(MapUnit + k * UNIT) && MapUnit[k * UNIT + DOOR_LINKED] == i)
+            lead = MapUnit + k * UNIT;
+    now.mark[at].x = f32at(u, UNIT_REST), now.mark[at].y = f32at(u, UNIT_REST + 4), now.mark[at].z = f32at(u, UNIT_REST + 8);
+    now.mark[at].turn = atan2f(f32at(model, 8), f32at(model, 0));     /* the leaf's own x, across the way through */
+    now.mark[at].size = f32at(u, UNIT_EXTENT);
+    now.mark[at].state = lead[DOOR_TYPE] | (lead[UNIT_USED] ? MAP_DOOR_OPEN : 0);
+}
+
+/* areamap.c: a door only a script opens (type 2) stands closed within reach of (x, z), so the exit there waits on the story */
+int xsg_minimap_held_door(float x, float z, float reach)
+{
+    for (int i = 0; i < 64; i++) {
+        const unsigned char *u = MapUnit + i * UNIT;
+        if ((short)u16at(u, UNIT_SERIAL) == -1 || !is_door(u) || u[DOOR_TYPE] != 2 || u[UNIT_USED])
+            continue;
+        const float dx = f32at(u, UNIT_REST) - x, dz = f32at(u, UNIT_REST + 8) - z;
+        if (dx * dx + dz * dz <= reach * reach)
+            return 1;
+    }
+    return 0;
+}
+
 static void marks(void)
 {
     int i;
@@ -138,6 +175,7 @@ static void marks(void)
     for (i = 0; i < 64 && now.n < MAP_MARKS; i++) {
         const unsigned char *u = MapUnit + i * UNIT;
         const unsigned flags = u32at(u, 0);
+        const short symbol = (short)u16at(u, UNIT_SYMBOL_KIND);
         int kind = 0;
         if ((short)u16at(u, UNIT_SERIAL) == -1)
             continue;
@@ -145,14 +183,22 @@ static void marks(void)
             kind = MAP_MARK_SAVE;
         else if ((flags & UNIT_SYMBOL) && (flags & UNIT_SHOP))
             kind = MAP_MARK_SHOP;
+        else if ((flags & UNIT_SYMBOL) && (symbol == SYMBOL_EVS || symbol == SYMBOL_RETURN))
+            kind = symbol == SYMBOL_EVS ? MAP_MARK_EVS : MAP_MARK_RETURN;
         else if ((flags & UNIT_CAN_OPEN) && !u[UNIT_USED])
-            kind = MAP_MARK_CHEST;      /* (xsg-gpu shows them only when asked to: [display] minimap_secrets) */
+            kind = MAP_MARK_CHEST;      /* (xsg-gpu shows them only when asked to: [display] minimap_chests) */
+        else if (is_door(u))
+            kind = MAP_MARK_DOOR;
         if (!kind)
             continue;
         now.mark[now.n].kind = kind;
         now.mark[now.n].x = f32at(u, UNIT_POSITION);
         now.mark[now.n].y = f32at(u, UNIT_POSITION + 4);
         now.mark[now.n].z = f32at(u, UNIT_POSITION + 8);
+        now.mark[now.n].turn = now.mark[now.n].size = 0;
+        now.mark[now.n].state = 0;
+        if (kind == MAP_MARK_DOOR)
+            door(u, i, now.n);
         now.n++;
     }
 }

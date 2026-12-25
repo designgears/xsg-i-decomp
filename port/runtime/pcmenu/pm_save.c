@@ -1450,6 +1450,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
     xsg_areamap_store(h->trail, (int)sizeof h->trail);
+    xsg_areamap_store_story(h->trail_story, (int)sizeof h->trail_story);
     xsg_book_store(h->book, (int)sizeof h->book);
     xsg_mix_store(h->mix, (int)sizeof h->mix);
     set_time(h, time(NULL));
@@ -1622,6 +1623,7 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
 {
     memcpy(SaveData, img, IMG);
     xsg_areamap_restore(h->trail, (int)sizeof h->trail, h->scenario);
+    xsg_areamap_restore_story(h->trail_story, (int)sizeof h->trail_story);
     xsg_book_restore(h->book, (int)sizeof h->book);
     xsg_mix_restore(h->mix, (int)sizeof h->mix);
     if (mode == PM_RESUME_ENTRANCE) {

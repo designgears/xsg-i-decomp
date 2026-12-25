@@ -83,7 +83,8 @@ typedef struct {
     int32_t round;              /* 0: the first game; 2, 3, ...: a New Game+ (pm_newgame.h) */
     unsigned char book[312];    /* the enemy book (pm_book.c); [0] 0: a save from before it */
     unsigned char mix[16];      /* the randomizer's seed and options (xsg_mix.h); [0] 0: an ordinary game */
-    char reserved[104];
+    unsigned char trail_story[72];  /* the area map's doors a script keeps shut for now (areamap.c); 0 in older saves */
+    char reserved[32];
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */

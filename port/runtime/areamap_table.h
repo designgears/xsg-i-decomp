@@ -1,4 +1,4 @@
-/* The area map's rooms (port/runtime/areamap.c): made by .work/tools/minimap/gen_map.py from the disc's scene scripts and
+/* The area map's rooms (port/runtime/areamap.c): made by .work/tools/map3/gen_map.py from the disc's scene scripts and
    rooms.  Indices and offsets only.  Do not edit; change the tool and run it again. */
 
 /* name: of map\mc_<name>.id; place: the rooms one can walk between; sheet: a deck of the place; x, z: where the room's own
@@ -326,9 +326,15 @@ static const struct { short room, to; signed char trigger, entrance, kind; } are
     {185, 184, 0, 2, 0}, {185, 184, 1, 3, 0}, {185, 184, 2, 4, 0}, {186, 184, 0, 1, 0},
 };
 
-/* save points (1) and shops (2), in the room's own eighths of a unit */
+/* exits a story flag keeps shut: in that scene the trigger leads out only while xglFlagsGet(flag, width) is value
+   (eq 1) or is not (eq 0) */
+static const struct { short scene, flag; signed char trigger, width, value, eq; } area_conds[] = {
+    {40, 23, 0, 1, 1, 1}, {120, 23, 3, 1, 1, 1}, {680, 3024, 0, 1, 0, 1},
+};
+
+/* save points (1), shops (2) and EVS machines (3), in the room's own eighths of a unit */
 static const struct { short room; signed char kind; short x, z; } area_marks[] = {
     {3, 1, -100, -24}, {7, 1, -8, 4}, {15, 2, 0, 0}, {17, 1, 64, -198}, {17, 2, 84, -198}, {18, 1, 64, -198},
-    {18, 2, 84, -198}, {41, 1, 72, -24}, {48, 1, -28, -124}, {61, 2, 282, -13}, {89, 1, 60, -33}, {171, 1, 116, -192},
-    {172, 1, 116, -192},
+    {18, 2, 84, -198}, {41, 1, 72, -24}, {48, 1, -28, -124}, {61, 2, 282, -13}, {89, 1, 60, -33}, {157, 3, 64, 696},
+    {171, 1, 116, -192}, {172, 1, 116, -192}, {172, 3, 116, -192}, {176, 3, -32, -64},
 };

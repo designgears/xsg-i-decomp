@@ -201,6 +201,11 @@ environment variable the setting took over; it is no longer read.
 | `[display] minimap_corner` | `bottom_right` | top_left, top_right, bottom_left, bottom_right | live | – | The minimap's corner. |
 | `[display] minimap_opacity` | `85` | 30..100 | live | – | How solid the minimap is (percent). |
 | `[display] minimap_chests` | `0` | 0, 1 | live | – | Containers on the minimap and the large map (spoilers). |
+| `[display] map_doors` | `1` | 0, 1 | live | – | Doors and exits on the minimap and the large map, and why a shut one is shut. |
+| `[display] map_ladders` | `1` | 0, 1 | live | – | Ladders and lifts on the minimap and the large map. |
+| `[display] map_saves` | `1` | 0, 1 | live | – | Save points on the minimap and the large map. |
+| `[display] map_shops` | `1` | 0, 1 | live | – | Shops on the minimap and the large map. |
+| `[display] map_machines` | `1` | 0, 1 | live | – | The EVS and its way back on the minimap and the large map. |
 | `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. Fast-forward's and the goal's button win over it. |
 | `[display] photo_key` | `f8` | none, f2, f3, f4, f6, f7, f8, p, home, insert | live | – | The key that opens photo mode (new engine only); a key `[keyboard]` binds stays the game's. |
 | `[display] photo_button` | `r3` | none, r3, l3, l3+r3 | live | – | The gamepad button for photo mode; l3+r3 both together. A button `[game] turbo_button`, `log_button` or `map_button` has stays theirs. |
@@ -529,18 +534,25 @@ interface keeps both as they were.
 mesh, direct header 0 of `CurrentColiHead`: its triangles and their attributes are copied once when the room's
 collision changes (at most 2048 triangles, a few hundred in most rooms, so the door has no hitch). Each frame follows the
 player, the camera's yaw (as the stick uses it: `CfCameraDefine + 0x34`, or the third-person camera's), the room's
-fade and the map units that are save points, shops and containers (`MapUnit` flags as `game.c CheckGameSymbol`).
+fade and the map units that are save points, shops, containers, the EVS's seat and its way back (`MapUnit` flags and
+symbol kinds 8 and 9 as `game.c CheckGameSymbol`) and doors (`init_map_door.c`: units whose update is
+`MAP_updateUnitDoor`, with their resting place, the way the leaf spans, its type and whether it stands open).
 
 xsg-gpu builds the outline from the mesh: an edge only one triangle has is a wall. Exits are the script triggers
-(attribute bits 0x1f00) that lie at a dead end: without the trigger's triangles the rest still hangs together, so a
-trigger in the middle of a room is not an exit. Storeys are the triangles' heights: within 1.2 units of the player
+(attribute bits 0x1f00) the room's scripts lead out by: the area map's doors of the room (below), so a trigger that only
+starts an event is not one. Each has an arrow, or the reason it is shut (a lock, a clock, a hexagon) in red; ladders and
+lifts are drawn at their landings. Only while the area map has not read the room yet are exits guessed as before: the
+triggers at a dead end. Door leaves lie across their doorways, faint while open, red while shut when only a script
+opens them (type 2); the others open as the player comes or at the button. Storeys are the triangles' heights: within 1.2 units of the player
 in full, beyond 2.8 faint. The view fits the room (8 to 17 units from the middle to the side).
 
 The game's radar (save option "Radar") is no longer a disc of its own when the minimap is on: its people and enemies
 are drawn on the minimap, exactly as far as the radar sees them (14 units), and "Enemies alerted" moves with it. With
 the minimap off the disc is as before. Hidden during talk, scripts, windows, cutscenes, fights and minigames (all
 of which either stop `GameRadarDraw` or hold the player), and while the room fades. Containers only with
-`[display] minimap_chests`, off: they give away what a room holds.
+`[display] minimap_chests`, off: they give away what a room holds. Doors, ladders and lifts, save points, shops and
+the EVS each have a switch (`[display] map_doors`, `map_ladders`, `map_saves`, `map_shops`, `map_machines`, on), which
+both maps follow.
 
 The large map (M, the map button, a click on the minimap) and the menu's Map page are the area map; the game stands
 still under the large map (`XSG_GPU_HOLD_MAP`).
@@ -549,7 +561,7 @@ still under the large map (`XSG_GPU_HOLD_MAP`).
 
 A floor plan of the place the party is in, one sheet per level, with the rooms' real outlines joined at their doors.
 Which rooms make a place, where each lies and which door leads where comes from
-`port/runtime/areamap_table.h` (indices and offsets only), made by `.work/tools/minimap/gen_map.py` from the scene
+`port/runtime/areamap_table.h` (indices and offsets only), made by `.work/tools/map3/gen_map.py` from the scene
 scripts (`entered()` triggers and their `jumpCF`, ladders, lifts) and the rooms' entrances: a room is put where the two
 sides of a door meet, turned by quarter turns; one that would lie over another goes to a new level, and rooms reached
 only by a lift or a ladder start one, the two landings over each other. A small table in the tool moves a room by hand.
@@ -559,7 +571,11 @@ Story variants of a map (`ELS02B`) are a place of their own.
 frame after the place changes, outlines the walk mesh (edges one triangle has, without the exits' strips), simplifies it
 to a fifth of a unit and sends it laid out (`MapArea` in `map_shared.h`). It keeps what the player knows: rooms entered,
 doors used (the one whose entrance the party came in by), doors shut (a door trigger the room's scripts have turned
-off, `0xe000`, while the party is there). That is stored in the PC save (`PmSaveFile.trail`); a save from before it, or
+off, `0xe000`, while the party is there) and why where the scripts say: the story (a door only scripts open stands
+shut on the exit, or one of the three exits a story flag keeps shut, `area_conds` in the table, tests false), or a
+Segment Address (the only door into the room of a prize not opened yet: its decoder opens it). No exit in the scripts
+waits on a key item (`checkItem(10, n)` only starts events), so there is no key reason. That is stored in the PC save
+(`PmSaveFile.trail`, the story's reasons in `trail_story`); a save from before it, or
 an imported PS2 save, counts the rooms whose finds were taken as entered. The finds per room are the Progress page's
 (`pm_progress_room`), so nothing is counted twice.
 
@@ -570,11 +586,18 @@ way tried; blue with a glass, more to look at; a dim outline with a question mar
 Rooms no seen door leads to are not drawn. Each colour means one thing on the minimap and the large map: white is the
 player (the arrow, a "You" tag over the current room, whose outline breathes white), rose what is still to find (finds
 left, containers), violet the story's goal, gold only the room chosen on the map. Doors are marks on the outline (solid:
-used, hollow: not yet, red with a lock: shut); ladders and lifts have their own; save points, shops and the story's goal
+used, hollow: not yet, red with a lock: shut as last seen, a clock: the story opens it later, a hexagon: its Segment
+Address); ladders and lifts have their own; save points, shops and the story's goal
 (`pmLogGoalScene`) are marked; the minimap points at the rim toward the first door on the way to that goal. A room that
 holds the prize of a Segment Address has a hexagon with the address's number: green once opened, grey with a lock until
 then; the room's card says "Opened", "Decoder found" or "Shut" (flags 3201+, 3221+, 3241+, `pm_progress_room_segment`).
-People worth talking to are not marked: the scripts do not say which talk gives something new. Names are the game's
+The EVS's seat has a screen mark. Choosing a room shows its card: its name, the finds there, its Segment Address,
+what stands in it (save point, shop, EVS) and each way out: where to (a name once entered), used, not tried, or shut and
+why ("Shut for now: the story", "Shut: needs its decoder", "Shut: open it with the decoder", "Shut when last seen"); as
+many as fit, with "and N more" beside the heading for the rest. The card has a fixed size, so nothing below it moves when the choice does.
+People with something new to say are not marked: a talk's counters (`talkFlagN`, fields such as `peep`) belong to the
+room's script object and start again with every entry, and no flag records a talk as heard, so the scripts cannot tell
+honestly. Names are the game's
 (`savemap.bin` via `pm_save_place`), which names the rooms with a save point; the others go by the place's name.
 
 Input: d-pad and stick from room to room, LT/RT (Z/C) and the wheel zoom, a drag pans, a click chooses, A (Enter) goes

@@ -29,7 +29,13 @@ typedef struct {
 } MapPlan;
 
 #define MAP_MARKS 64
-enum { MAP_MARK_SAVE = 1, MAP_MARK_SHOP, MAP_MARK_CHEST };
+enum { MAP_MARK_SAVE = 1, MAP_MARK_SHOP, MAP_MARK_CHEST,
+       MAP_MARK_DOOR,                       /* a door of the map (init_map_door.c): turn, size, state */
+       MAP_MARK_EVS,                        /* the EVS's seat (game.c CheckGameSymbol, symbol 8) */
+       MAP_MARK_RETURN };                   /* the way back out of the EVS (symbol 9) */
+/* MapNow.mark[].state of a door: its type (init_map_door.c MAP_updateUnitDoor: 1 opens as she comes, 2 only when a script opens
+   it, 4 at the button, 5 half way), and whether it stands open */
+enum { MAP_DOOR_TYPE = 0xff, MAP_DOOR_OPEN = 0x100 };
 typedef struct {
     HudHead h;
     int32_t shown;                          /* 0..128: the room comes up with the picture after a door */
@@ -38,7 +44,7 @@ typedef struct {
     float facing;                           /* radians, as HudRadar's angle: 0 down the world's z */
     float yaw;                              /* the camera's, as HudRadar's yaw: what is ahead of it is up */
     int32_t n;
-    struct { int32_t kind; float x, y, z; } mark[MAP_MARKS];
+    struct { int32_t kind; float x, y, z, turn, size; int32_t state; } mark[MAP_MARKS];   /* a door: across it, half its width */
 } MapNow;
 
 /* The place the leader is in: its rooms, laid out (areamap.c, areamap_table.h), in eighths of a unit on their sheet.  Written a
@@ -53,8 +59,8 @@ enum { AREA_SEEN = 1,                       /* been there */
        AREA_KNOWN = 2,                      /* a door to it has been seen: its outline, no name */
        AREA_HERE = 4,
        AREA_GOAL = 8 };                     /* where the story goes on (pm_log.h pmLogGoalScene) */
-enum { AREA_DOOR_USED = 1, AREA_DOOR_LOCKED = 2 };
-enum { AREA_SEG_ADDRESS = 1, AREA_SEG_DECODER = 2, AREA_SEG_OPENED = 4 };   /* AreaRoom.segment_state */   /* LOCKED: its trigger was off when last seen */
+enum { AREA_DOOR_USED = 1, AREA_DOOR_LOCKED = 2 };    /* LOCKED: its trigger was off when last seen, or `why` says */
+enum { AREA_SEG_ADDRESS = 1, AREA_SEG_DECODER = 2, AREA_SEG_OPENED = 4 };   /* AreaRoom.segment_state */
 typedef struct { int16_t x, z; } AreaPt;
 typedef struct {
     int32_t sheet;
@@ -68,13 +74,16 @@ typedef struct {
 } AreaRoom;
 typedef struct { int32_t pt, n; } AreaLoop;
 enum { AREA_KIND_DOOR = 0, AREA_KIND_LADDER, AREA_KIND_LIFT };
+enum { AREA_WHY_STORY = 1,                  /* a script opens it later: a door only scripts open, or a flag the exit tests */
+       AREA_WHY_SEGMENT };                  /* it leads to a Segment Address's prize not yet opened */
 typedef struct {
     int16_t room, to;                       /* indices in room[] */
     AreaPt at;                              /* the exit's strip, or the landing */
     int16_t dx, dz;                         /* the way through, in 1/1024 */
     int16_t kind, state;                    /* AREA_KIND_*, AREA_DOOR_* */
+    int16_t trigger, why;                   /* the exit's trigger in the room's ground (-1: a ladder or lift); AREA_WHY_* when shut */
 } AreaDoor;
-enum { AREA_MARK_SAVE = 1, AREA_MARK_SHOP };
+enum { AREA_MARK_SAVE = 1, AREA_MARK_SHOP, AREA_MARK_EVS };
 typedef struct { int16_t room, kind; AreaPt at; } AreaMark;
 typedef struct {
     HudHead h;
