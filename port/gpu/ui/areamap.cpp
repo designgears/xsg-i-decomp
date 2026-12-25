@@ -99,7 +99,10 @@ struct Cam {
     int sel = -1;                  // the room chosen (index of g_area.room)
     bool drag = false, moved = false;  // held on the view; it went further than a click does
     ImVec2 last{0, 0}, press{0, 0};
+    double stepped = -10;          // when the d-pad or the keys last went to another room: its name shows for a while
 } g_cam;
+
+int g_lit = -1;    // the door of the way under the pointer on the room's card: lit on the map the next picture
 
 enum Kind { kRoomLeft, kRoomDone, kRoomMore, kRoomDoor, kRoomHidden };
 
@@ -263,6 +266,55 @@ void Pointer(ImVec2 c, ImVec2 dir, float s) {
 
 float ArrowSize(const View& v) { return std::clamp(v.k * 8 * 0.7f, 10 * ui.s, 18 * ui.s); }
 
+/* A room's ways out as its card lists them: one per doorway */
+struct Way { int door, to, kind, state, why; float x, z, dx, dz; };
+int Ways(int room, Way* way) {
+    int ways = 0;
+    for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i) {
+        const AreaDoor& o = g_area.door[i];
+        if (o.room != room || !Shown(o)) continue;
+        const Way w{i, o.to, o.kind, o.state & (AREA_DOOR_USED | AREA_DOOR_LOCKED), o.why, float(o.at.x), float(o.at.z), float(o.dx), float(o.dz)};
+        bool twin = false;      // two strips of one doorway
+        for (int k = 0; k < ways; ++k)
+            twin |= way[k].to == w.to && way[k].kind == w.kind && way[k].state == w.state && way[k].why == w.why;
+        if (twin) continue;
+        way[ways++] = w;
+    }
+    return ways;
+}
+
+/* Where a way leads: which side of the room it is on, as the map shows it (the way through it says left or right against
+   top or bottom: the middle of an L-shaped room says nothing), and where to as far as the player knows */
+std::string WayLine(int room, const Way& w) {
+    const AreaRoom& to = Room(w.to);
+    const ImVec2 mid = Middle(room);
+    const float ox = w.x - mid.x, oz = w.z - mid.y;
+    const bool across = w.kind == AREA_KIND_DOOR ? std::fabs(w.dx) > std::fabs(w.dz) : std::fabs(ox) > std::fabs(oz);
+    const char* side = across ? (ox < 0 ? "Left" : "Right") : (oz < 0 ? "Top" : "Bottom");
+    const char* what = w.kind == AREA_KIND_LADDER ? "ladder" : w.kind == AREA_KIND_LIFT ? "lift" : "door";
+    return std::string(side) + " " + what + " to " + (!(to.state & AREA_SEEN) ? "a new room" : to.name[0] ? to.name : "a room you know");
+}
+
+/* Ways whose lines read alike get numbers, the same on the card and beside their signs on the map; 0: the line says enough */
+void Numbers(int room, const Way* way, int ways, int* num) {
+    std::string line[AREA_DOORS];
+    for (int k = 0; k < ways; ++k) line[k] = WayLine(room, way[k]);
+    int n = 0;
+    for (int k = 0; k < ways; ++k) {
+        num[k] = 0;
+        for (int j = 0; j < ways && !num[k]; ++j)
+            if (j != k && line[j] == line[k]) num[k] = ++n;
+    }
+}
+
+/* A way's number on a gold disc, centred on (x, y) */
+void WayNumber(float x, float y, int n) {
+    char t[8];
+    std::snprintf(t, sizeof t, "%d", n);
+    ui.dl->AddCircleFilled({x * ui.s, y * ui.s}, 13 * ui.s, A(c::kGold), 0);
+    TextAt(kLabel, 0.8f, x, y, A(c::kInk), t, kC);
+}
+
 /* A room's mark beside its middle: what its colour says once more; around it its Segment Address, losses, the goal */
 void Mark(const View& v, int i, float s) {
     const AreaRoom& r = Room(i);
@@ -349,6 +401,21 @@ void Sheet(const View& v, const R& box) {
         }
         if (o.state & AREA_DOOR_LOCKED) IconAt(AreaWhyIcon(o.why), (c.x + dir.x * dw) / ui.s, (c.y + dir.y * dw) / ui.s, dw / ui.s, A(c::kDown));
         if (d == g_area.goal_door) ui.dl->AddCircle(c, dw * (0.8f + 0.25f * pulse), A(mapc::kGoal), 0, th);
+        if (d == g_lit) ui.dl->AddCircle(c, dw * (1.1f + 0.3f * pulse), A(c::kGold), 0, th * 1.3f);
+    }
+    // the chosen room's ways that read alike on its card: their numbers beside them, on the room's side
+    if (g_cam.sel >= 0 && Drawn(g_cam.sel) && (Room(g_cam.sel).state & AREA_SEEN)) {
+        Way way[AREA_DOORS];
+        int num[AREA_DOORS];
+        const int ways = Ways(g_cam.sel, way);
+        Numbers(g_cam.sel, way, ways, num);
+        const ImVec2 mid = v.Of(Middle(g_cam.sel));
+        for (int k = 0; k < ways; ++k) {
+            if (!num[k]) continue;
+            const ImVec2 c = v.Of({way[k].x, way[k].z});
+            const float dx = mid.x - c.x, dy = mid.y - c.y, l = std::max(1.0f, std::sqrt(dx * dx + dy * dy)), off = dw * 0.6f + 20 * ui.s;
+            WayNumber((c.x + dx / l * off) / ui.s, (c.y + dy / l * off) / ui.s, num[k]);
+        }
     }
     // what the game marks, in the rooms entered
     const float ms = std::clamp(unit * 1.1f, 20 * ui.s, 34 * ui.s);
@@ -411,6 +478,7 @@ void Input(const R& r, const View& v, float fit) {
             const int n = Neighbour(d.d);
             Chosen(n);
             if (n >= 0) {
+                g_cam.stepped = ui.t;
                 const ImVec2 m = Middle(n), s = v.Of(m);
                 if (!r.in(r.w * 0.2f, r.h * 0.2f).has({s.x / ui.s, s.y / ui.s})) g_cam.want = m;
             }
@@ -442,11 +510,8 @@ void Input(const R& r, const View& v, float fit) {
     }
 }
 
-/* The room under the pointer: its name and what is left in it, beside the pointer */
-void Pointed(const R& box, const View& v) {
-    if (ui.device != kMouse || g_cam.drag || ui.block || !box.has(ui.nav.mouse)) return;
-    const int i = RoomAt(v.Back({ui.nav.mouse.x * ui.s, ui.nav.mouse.y * ui.s}));
-    if (i < 0) return;
+/* A room's name and what is left in it, beside the point `at` */
+void Tip(const R& box, int i, ImVec2 at) {
     const AreaRoom& r = Room(i);
     const bool seen = r.state & AREA_SEEN;
     const char* name = !seen ? "" : r.name[0] ? r.name : "";
@@ -454,13 +519,26 @@ void Pointed(const R& box, const View& v) {
     const std::string say = k == kRoomLeft ? (r.left == 1 ? std::string("1 thing to find") : std::to_string(r.left) + " things to find")
                             : k == kRoomMore ? "Doors not used yet" : k == kRoomDone ? "Fully explored" : "Not entered yet";
     const float w = std::max(TextW(kRowB, name), TextW(kLabel, say.c_str())) + 32, h = *name ? 78 : 48;
-    R t{ui.nav.mouse.x + 22, ui.nav.mouse.y + 18, w, h};
-    if (t.r() > box.r() - 8) t.x = ui.nav.mouse.x - 22 - w;
-    if (t.b() > box.b() - 8) t.y = ui.nav.mouse.y - 18 - h;
+    R t{at.x + 22, at.y + 18, w, h};
+    if (t.r() > box.r() - 8) t.x = at.x - 22 - w;
+    if (t.b() > box.b() - 8) t.y = at.y - 18 - h;
     Round(t, A(IM_COL32(8, 13, 23, 240)), 8);
     Stroke(t, A(c::kLine), 1.5f);
     if (*name) Text(kRowB, t.x + 16, t.y + 26, c::kText, name);
     Text(kLabel, t.x + 16, *name ? t.y + 58 : t.cy(), k == kRoomLeft ? mapc::kFind : c::kText2, say.c_str());
+}
+
+/* The room under the pointer; with the d-pad or the keys, for a few seconds, the room gone to: told beside it */
+void Pointed(const R& box, const View& v) {
+    if (g_cam.drag || ui.block) return;
+    if (ui.device == kMouse) {
+        if (!box.has(ui.nav.mouse)) return;
+        const int i = RoomAt(v.Back({ui.nav.mouse.x * ui.s, ui.nav.mouse.y * ui.s}));
+        if (i >= 0) Tip(box, i, ui.nav.mouse);
+    } else if (g_cam.sel >= 0 && Drawn(g_cam.sel) && ui.t - g_cam.stepped < 4) {
+        const ImVec2 m = v.Of(Middle(g_cam.sel));
+        if (box.has({m.x / ui.s, m.y / ui.s})) Tip(box, g_cam.sel, {m.x / ui.s, m.y / ui.s});
+    }
 }
 }  // namespace
 
@@ -517,6 +595,7 @@ void AreaView(const R& box, bool input, bool fresh) {
     Sheet(v, box);
     if (input) Pointed(box, v);
     PopClip();
+    g_lit = -1;    // the card lights it again while the pointer stays on the way
     ImVec2 lo, hi;
     if (!Bounds(&lo, &hi)) Text(kBody, box.cx(), box.cy(), c::kText3, "Nothing seen on this level yet.", kC);
 }
@@ -552,21 +631,13 @@ void AreaRoomCard(const R& box) {
     if (!g_have || g_cam.sel < 0) return;
     const AreaRoom& r = Room(g_cam.sel);
     const bool seen = r.state & AREA_SEEN;
-    struct Way { int to, kind, state, why; float x, z, dx, dz; };
     Way way[AREA_DOORS];
+    int num[AREA_DOORS];
     int ways = 0;
     bool has[4] = {};
     if (seen) {
-        for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i) {
-            const AreaDoor& o = g_area.door[i];
-            if (o.room != g_cam.sel || !Shown(o)) continue;
-            const Way w{o.to, o.kind, o.state & (AREA_DOOR_USED | AREA_DOOR_LOCKED), o.why, float(o.at.x), float(o.at.z), float(o.dx), float(o.dz)};
-            bool twin = false;      // two strips of one doorway
-            for (int k = 0; k < ways; ++k)
-                twin |= way[k].to == w.to && way[k].kind == w.kind && way[k].state == w.state && way[k].why == w.why;
-            if (twin) continue;
-            way[ways++] = w;
-        }
+        ways = Ways(g_cam.sel, way);
+        Numbers(g_cam.sel, way, ways, num);
         for (int m = 0; m < std::min(g_area.marks, int32_t(AREA_MARKS)); ++m)
             if (g_area.mark[m].room == g_cam.sel && Shown(g_area.mark[m])) has[std::clamp(int(g_area.mark[m].kind), 0, 3)] = true;
     }
@@ -635,21 +706,17 @@ void AreaRoomCard(const R& box) {
         if (w.kind == AREA_KIND_LADDER) MapLadder({(d.x + 12) * ui.s, y * ui.s}, 22 * ui.s, A(col));
         else if (w.kind == AREA_KIND_LIFT) MapLift({(d.x + 12) * ui.s, y * ui.s}, 22 * ui.s, A(col));
         else if (w.state & AREA_DOOR_LOCKED) IconAt(AreaWhyIcon(w.why), d.x + 12, y, 24, A(col));
-        else Fill({d.x + 2, y - 4, 20, 8}, A(col));
-        // which side of the room it is on, as the map shows it (the way through it says left or right against top or
-        // bottom: the middle of an L-shaped room says nothing), and where it leads as far as the player knows
-        const ImVec2 mid = Middle(g_cam.sel);
-        const float ox = w.x - mid.x, oz = w.z - mid.y;
-        const bool across = w.kind == AREA_KIND_DOOR ? std::fabs(w.dx) > std::fabs(w.dz) : std::fabs(ox) > std::fabs(oz);
-        const char* side = across ? (ox < 0 ? "Left" : "Right") : (oz < 0 ? "Top" : "Bottom");
-        const char* what = w.kind == AREA_KIND_LADDER ? "ladder" : w.kind == AREA_KIND_LIFT ? "lift" : "door";
-        const std::string place = std::string(side) + " " + what + " to " +
-                                  (!(to.state & AREA_SEEN) ? "a new room" : to.name[0] ? to.name : "a room you know");
+        else if (w.state & AREA_DOOR_USED) Fill({d.x + 2, y - 4, 20, 8}, A(col));
+        else Stroke({d.x + 2, y - 4, 20, 8}, A(col), 2);     // as the legend has it: hollow until used
+        if (ui.device == kMouse && R{d.x, y - 22, d.w, 60}.has(ui.nav.mouse)) g_lit = w.door;
+        const float nw = num[k] ? 40 : 0;
+        if (num[k]) WayNumber(d.r() - 14, y, num[k]);
+        const std::string place = WayLine(g_cam.sel, w);
         const char* state = !(w.state & AREA_DOOR_LOCKED) ? (w.state & AREA_DOOR_USED ? "Used" : "Not used yet")
                             : w.why == AREA_WHY_STORY ? "Opens later in the story"
                             : w.why == AREA_WHY_SEGMENT ? (to.segment_state & AREA_SEG_DECODER ? "Open it with the decoder" : "Needs its decoder")
                                                         : "Locked when you saw it";
-        Text(kRow, d.x + 36, y, w.state & AREA_DOOR_USED ? c::kText2 : c::kText, place.c_str(), kL, d.w - 36);
+        Text(kRow, d.x + 36, y, w.state & AREA_DOOR_USED ? c::kText2 : c::kText, place.c_str(), kL, d.w - 36 - nw);
         Text(kLabel, d.x + 36, y + 27, col, state, kL, d.w - 36);
         y += 64;
     }
