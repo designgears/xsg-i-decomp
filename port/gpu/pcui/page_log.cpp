@@ -1,5 +1,5 @@
-/* The native PC UI: the Log.  What to do now in the story on top; under it the goals done, the side goals and the places
- * with something left to find, the chosen one in full.  Nothing of what comes later: the game publishes only what the
+/* The native PC UI: the Log.  What to do now in the story on top, and what can be missed soon; under it the goals done, the
+ * side goals and the places with something left to find, the chosen one in full.  Nothing of what comes later: the game publishes only what the
  * player has met (port/runtime/pcmenu/pm_log.c). */
 #include "app.h"
 
@@ -45,38 +45,51 @@ std::string SideWhere(const PmLogSide& s) {
 }
 
 /* ------------------------------------------------------------- the goal now */
+/* What to do now, large, and where; beside it what will be gone once it is done, and where that is */
 void Now(const R& r) {
     const PmLog& g = L();
     Panel(r);
-    const R w{r.x + 28, r.y + 26, 64, 64};
+    const R w{r.x + 28, r.y + 28, 76, 76};
     Fill(w, c::kWell, 10);
     Icon(kIcoM, ic::kFlag, w.cx(), w.cy(), g.has_goal ? c::kGold : c::kText3);
-    const float side = std::min(460.0f, std::floor(r.w * 0.32f));
-    const float x = w.r() + 26, tw = r.r() - 28 - side - 30 - x;
-    Text(kLabel, x, r.y + 36, c::kText2, "Current goal");
+    const float side = std::min(520.0f, std::floor(r.w * 0.36f));
+    const float x = w.r() + 28, tw = r.r() - 28 - side - 30 - x;
+    Text(kLabel, x, r.y + 38, c::kText2, "What to do now");
     if (!g.has_goal) {
-        Text(kHead, x, r.y + 78, c::kText2, "Nothing to do but go on", kL, tw);
+        Text(kTitle, x, r.y + 92, c::kText2, "Nothing to do but go on", kL, tw);
         return;
     }
-    Text(kHead, x, r.y + 78, c::kText, g.goal.title, kL, tw);
-    Para(kBody, x, r.y + 104, tw, c::kText2, g.goal.text, 2);
+    Text(kTitle, x, r.y + 92, c::kText, g.goal.title, kL, tw);
+    float y = r.y + 134;
+    if (const char* at = AreaName(g.goal.area); *at) {
+        Icon(kIcoS, ic::kMapPin, x + 12, y + 14, c::kGold);
+        Text(kRow, x + 36, y + 14, c::kText, at, kL, tw - 36);
+        y += 40;
+    }
+    Para(kRow, x, y, tw, c::kText2, g.goal.text, 2);
 
     const float sx = r.r() - 28 - side;
     Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
-    float y = r.y + 36;
-    if (const char* at = AreaName(g.goal.area); *at) {
-        Icon(kIcoS, ic::kMapPin, sx + 12, y, c::kText3);
-        Text(kLabel, sx + 34, y, c::kText, at, kL, side - 34);
-        y += 40;
-    }
+    y = r.y + 38;
     if (g.closing > 0) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
-        const std::string t = g.closing == 1 ? "1 thing you have not found is gone for good once this is done."
-                                              : std::to_string(g.closing) + " things you have not found are gone for good once this is done.";
-        Para(kLabel, sx + 34, y - LineH(kLabel) * 0.5f, side - 34, c::kText, t.c_str(), 3);
+        Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
+        y += 36;
+        const std::string t = g.closing == 1 ? "1 thing you have not found is gone for good once this goal is done:"
+                                              : std::to_string(g.closing) + " things you have not found are gone for good once this goal is done:";
+        y += Para(kBody, sx, y - LineH(kBody) * 0.5f, side, c::kText, t.c_str(), 2) + 10;
+        for (int i = 0; i < g.n_places && y < r.b() - 30; ++i) {
+            const PmLogPlace& p = g.place[i];
+            if (p.closing <= 0) continue;
+            Icon(kIcoS, ic::kMapPin, sx + 12, y, p.here ? c::kGold : c::kText2);
+            const float n = Text(kRow, sx + side, y, c::kWarn, std::to_string(p.closing).c_str(), kRt);
+            Text(kRow, sx + 36, y, c::kText, AreaName(p.area), kL, side - 36 - n - 16);
+            y += 38;
+        }
     } else if (xsgcfg::GetBool("game.log_warnings")) {
-        Icon(kIcoS, ic::kCheck, sx + 12, y, c::kText3);
-        Para(kLabel, sx + 34, y - LineH(kLabel) * 0.5f, side - 34, c::kText2, "Nothing you have not found is lost by going on.", 3);
+        Icon(kIcoS, ic::kCheckCircle, sx + 12, y, c::kHp);
+        Text(kRowB, sx + 36, y, c::kText, "You can go on", kL, side - 36);
+        Para(kBody, sx, y + 26, side, c::kText2, "Nothing here can be missed by going on with the story.", 3);
     }
 }
 
@@ -190,7 +203,7 @@ void Detail(R d, int i) {
     Fact(d, "Lost for good already", p.lost, c::kText3);
     d.top(20);
     const char* say = p.closing ? "The rest stays within reach, here or in the simulator. The Progress page names what is left."
-                    : p.left ? "Nothing here is lost by going on with the story. The Progress page names what is left."
+                    : p.left ? "You can go on: nothing here can be missed. The Progress page names what is left."
                              : "Nothing is left here. The Progress page lists what was lost.";
     Para(kBody, d.x, d.y, d.w, c::kText2, say, 3);
 }
@@ -212,7 +225,7 @@ void PageLog(const R& body) {
     if (!g.ready) { Empty(body, ic::kBookOpen, "The Log is not ready yet. Open the menu again."); return; }
 
     R b = body;
-    Now(b.top(170, 16));
+    Now(b.top(250, 16));
     static const char* const kViewName[] = {"Story", "Side goals", "Places"};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
     const R left = b.left(std::floor(b.w * 0.44f), 24);
