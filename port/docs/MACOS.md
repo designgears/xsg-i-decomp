@@ -41,10 +41,18 @@ next to the executable with the Vulkan loader (`libvulkan.1.dylib`) and their ma
 Both show the M1 as a GPU, so `[renderer] gpu` chooses: `0` (or blank) KosmicKrisp, `1` MoltenVK. `mac.cpp`
 lists the manifests in `VK_DRIVER_FILES` with KosmicKrisp last, since the bundled loader goes through the list from
 its end and Granite takes the first of equal GPUs. `GRANITE_VULKAN_LIBRARY` or `VK_DRIVER_FILES` set by the player
-win over the bundled ones. The log names the loader and drivers (`[xsg-gpu] Vulkan: ...`). It does not say which of
-them runs: seen (2026-12-25, test room `field`, the new engine at its defaults) is that `gpu = 1` is another driver
-than the default, with 2.1 ms a picture of compute after the scene where the default has none, as KosmicKrisp's faster
-compute would give; the whole picture took 6.5 ms on the card with `1`, 7.6 ms by default.
+win over the bundled ones. The log names the loader and drivers (`[xsg-gpu] Vulkan: ...`), and the one that runs as
+the driver names itself, on every system (`[engine] driver: KosmicKrisp vulkan-sdk-1.4.370`; on Linux, say,
+`NVIDIA 620.85.02`); Settings > Graphics > Graphics card shows it after the GPU (`Apple M1 (KosmicKrisp)`).
+
+Why KosmicKrisp stays the default (2026-12-25, M1, the new engine at its defaults, 1920 x 1080), correctness first:
+the two draw the same, pixel for pixel, in test room `field`, a cutscene close-up and `battle_fx`'s effect, and both
+match Linux there; but only KosmicKrisp makes the texture network (`renderer.textures`) usable. Speed is even:
+unthrottled, MoltenVK ran cf0230 at 157 game frames/s against 148 (6.2 ms on the card a picture against 6.7), and
+the fight at 478 against 510 (2.05 ms against 1.47); `xsg-gpu` took about a fifth more CPU time a vblank with
+MoltenVK (1.39 ms against 1.12 in cf0230). At the game's own pace both hold 60 vblanks/s. The profile's "of them
+from the scene's end on" reads 0.00 with KosmicKrisp in every room (believed: its two timestamps there come back
+equal; not looked into), so only the whole picture's time compares across the two.
 
 Neither driver has the extended dynamic state 3 blend and write-mask features; `native.cpp` binds pipelines instead,
 as on other cards without them. MoltenVK has no geometry shaders or logic op either (the renderer uses neither), and

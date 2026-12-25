@@ -294,7 +294,11 @@ Xenosaga Episode I.app/Contents/
   own path, an empty environment), it shows the setup screen with no disc image chosen, takes the disc image dropped
   on it, starts the game to the title and writes `[game] iso` into `Application Support/xsg/settings.ini`; the second start finds
   the disc through it, and a start with the image beside the app finds that one. The app is 48 MB, the disk image
-  20 MB. The game and `xsg-gpu` in it hold no folder of the build machines.
+  20 MB. The game and `xsg-gpu` in it hold no folder of the build machines. The title it reaches is the modern one
+  filling the window, the same as Linux's at the same vblank (pictures with the interface, `[debug] shot`: a
+  picture taken with `menu_test_set` `SHOT=` leaves the interface out, as F12 does, and shows only the game's 4:3
+  frame behind it). Its `Resources/share/xsg` holds the same 183 files as `port/assets` (the texture network, the
+  prompts, the licences), byte for byte; the fonts are compiled in.
 
 ### Opening it from the Finder (not yet done: it needs a window on the Mac's screen)
 
