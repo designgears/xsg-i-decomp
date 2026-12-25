@@ -652,11 +652,17 @@ once, so that a clean game is not marked unawares.
 The auto battle (`port/runtime/auto_fight.c`): L3, keyboard 1, or a click on "Auto battle" at the foot of the fight switches
 it on; any other button, key or click switches it off and is kept from the game (unless a page of the battle's messages is
 open: that press turns it). It plays through the game's own input
-(battleCtrlMan, keyCmdGet), a button at a time once nothing is under way: an ally under a third of its HP is healed with an
-Ether the unit can use, else it picks the enemy and the buttons that do the most within the turn's AP, else it ends the
-turn and keeps the AP. What a button does is what it took off an enemy's HP the last time in this fight; one not tried yet
-is guessed above the best so far (a Tech Attack and a blow the enemy is weak to more), so each gets its try once. A menu the
-player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
+(battleCtrlMan, keyCmdGet), a button at a time once nothing is under way. An ally in danger is healed first: under a
+third of its HP, or under three quarters when the enemies' next blows could fell it (the hardest blow an ally took in
+this fight, else each standing enemy's plain attack). It heals with an Ether the unit can use, else, for a unit with no
+healing Ether, with a Med Kit or Med Kit S from the bag (the rarer kits stay the player's). Else it keeps on the enemy
+that falls soonest and presses the buttons that take the most off it within the turn's AP; else it ends the turn and
+keeps the AP. What a button does is known before it is first pressed: the game's damage formula (calc.c calcDmg) on the
+unit's and the enemy's numbers, with the chance to miss or graze, criticals and weaknesses, the enemy's guard and
+resistances, on the average of the dice. A Boost in stock is used (R1 and the member's button, as a player does) as soon as the
+game takes one, since the boosted member keeps its own place in the round as well: on a member who can heal an ally in
+danger, else on the one whose turn brings an enemy nearest its fall. It does not guard or use the A.G.W.S. menu (to board or leave one), and fights on in one a member is
+already in. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
 themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
 one) goes on without it. It is off again in the next fight.
 

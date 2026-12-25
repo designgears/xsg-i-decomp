@@ -96,10 +96,9 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
-- Auto battle loses the "battle" test fight on original difficulty (2 of 2 runs), which plain TRIANGLE won: it spends turns trying weak attacks.
-- Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle heals only with Ether, never
-  with items, and does not boost, guard or use the A.G.W.S. menu (Boost, guard, items, A.G.W.S. are for later). Not yet
-  seen running: `no_encounters` on a map with enemies; the auto battle with a member in an A.G.W.S.
+- Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle does not guard, does not
+  board or leave an A.G.W.S. by itself, and heals with no item but the Med Kit and Med Kit S. Its Boost has been seen
+  only in the test rooms' short fights. Not seen: `no_encounters` on a map with enemies (cf0381 is no use, a barrier is in the way).
 - The Log: Hammer's trades and flag 8108 are not in the room scripts (`spec/log.md`); the new errands (Tom's doll, the Professor's junk, robot parts) seen in the Log on a save with their flags set by hand, not played.
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); a Segment Address is marked on the room that holds its prize, not on its door; people worth talking to are not marked (the scripts do not say which talk is new); most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
