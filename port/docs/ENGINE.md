@@ -360,6 +360,19 @@ or a room loading, black: 1.9 ms) and the 60 pictures after one (what is used fo
 while the fight loaded, and its first pictures there to 33 ms. Since, in the same fight: 100 %, 50 % at its opening effects, then 67 and 75 % (4.6 ms).
 The card's times are read within the bits its counter has (`timestampValidBits`, 36 on many Intel cards): across a wrap a picture would have taken years.
 
+What a player there gets on a first start: a card in the processor gets the Standard look (`eg_card.cpp Look`: `resolution = auto`, no shadows or occlusion,
+`frame_rate = original`; the Deck its own, at 100 %), and `auto` begins at 100 %. A fight on the Raphael at 1920 x 1080 so (`.work/tools/scene/amdfight/`,
+2026-12-26, the card's timestamps, one run each, no sampler; `gpu_prof`'s passes): the field (cf0820) 6.6 ms a picture at 100 % (the parts 1.0, the prims
+0.8, those over all of the picture 4.3, the scene's end 0.2, the finish 0.4); the fight 19.2 at 100 % (4.2, 7.0, 6.4, 1.3), at 50 % 4.6 to 7.6 (0.6 to 1.9,
+0 to 1.5, 1.6, 2.0, 0.4). What is over all of it there: the depth cleared, the colour where nothing stands, the alpha marked and set again twice (the black
+layers that leave the colour as it is write the alpha the game reads after them), all seen or read; nothing that costs is left unseen. At 50 % the
+scene's end (made the window's size, smoothed) and those layers are three quarters of it. With only the step's own picture drawn (`frame_rate = original`)
+it is shown for a whole step, 33 ms, and `auto` measured it against 8: since 2026-12-26 a step's picture has half of its step's vblanks, up to 11 ms (a fight
+costs three times the room before it, and its first pictures come at the room's size); between the steps (`frame_rate` 60 and up) nothing changed. Before,
+the fight went to 50 % in 15 s; now to 67 %, and to 75 % where there is time, with 6 to 7 ms a picture, the longest 18, the game's late vblanks and the
+renderer's long vsyncs as many as at 50 % (`.work/shots/scene/amdfight/raphael_auto_after.png`). What the Raphael does with two compute units is a floor,
+not the Deck's speed (eight). The RTX 5090 stays at 200 %, the most there is, so its picture is the same.
+
 **Presets** (Settings > Graphics, `page_system.cpp kLooks`), in the square (cf2560) at `resolution = 100`, the typical picture by the card's timestamps,
 one run each on 2026-12-25 (`.work/tools/looks/costs.sh`):
 
@@ -461,7 +474,8 @@ What only the classic renderer needed, in the test room `field` with the engine 
 still run took 0.04 % of the game thread's time (it was busy 6 %), the classic renderer's 4 MB copy of video memory was never touched, the GS's 150 MB were not made.
 
 With the classic renderer gone (`.work/tools/scene/lean/`, 2026-12-25, headless at 1920 x 1080, the default settings, one run of 20 s each in the test
-rooms, the machine shared; ms of CPU a second, and MB on the card), before and after Granite kept its spare memory (`port/gpu/CMakeLists.txt`):
+rooms, the machine shared; ms of CPU a second, and MB on the card; `spy64.so` sampled 8 s of each, at 1 kHz of the process's CPU, and was not left out
+again), before and after Granite kept its spare memory (`port/gpu/CMakeLists.txt`):
 
 | | field, 60 | field, 120 | fight, 60 | fight, 120 | ev1140, 60 | ev1140, 120 | menu, 60 | menu, 120 |
 |---|---|---|---|---|---|---|---|---|
@@ -494,7 +508,9 @@ on the RTX 5090 and on the Raphael, at each room change, the menu's way back and
 the new one stays for its whole step (the cut branch of `Time::At`; such a picture is the same as the one before and is not presented again). The
 menu's opening has none. The 100 to 215 ms measured before were the sampler's own: `hitchspy.so` sends a signal to every thread every 2 ms, and
 `nanosleep` comes back early from each (Linux never restarts it), so it changes the pacing it measures. It is for where the time goes, not for how
-long a picture stays. In a fight on the Raphael, the gaps are 36 to 67 ms: steps came 4 to 7 vblanks after their pad, and over 20 ms went by on 200 to
+long a picture stays. So was the 68 ms at ev1140's start on the Raphael (the frame rate's thread on Granite's device lock): without it (`amd7_rooms`),
+no picture there took over 18.5 ms in the first 3.4 s, the film's longest are its two camera cuts (34 and 33 ms). In a fight on the Raphael (at `gaps.py`'s settings then: `resolution = exact` with `native_scale = 2`, 896 lines, and `frame_rate = 60`, 90 scene
+pictures a second; not what a player there gets, see "A weak card"), the gaps are 36 to 67 ms: steps came 4 to 7 vblanks after their pad, and over 20 ms went by on 200 to
 244 of 600 vsyncs (its main thread drawing each step; the game was not held: no full-ring stalls then). The Game Over screen comes 30 a second ("no
 camera": nothing to be drawn between).
 
@@ -508,7 +524,7 @@ Waiting: from starting the program to the game's first vblank 0.6 s on the RTX 5
 logos and its film, in real time (START skips them). The game's CD thread took one queued file per step of the game (two vblanks),
 which only the PS2's drive made necessary: a read here is done when asked for. It now takes the next one in the same turn, for up to 4 ms a vblank
 (`xgl_cd.c`, `disc.c xsg_cd_more`). From walking into an enemy to the first command: 98 vblanks before, 62 after (same build, one run each, the same
-picture then), its 28 reads at the fight's start in 28 vblanks instead of 62. Fades and sounds are timed by vblanks and are untouched.
+picture then; with the sampler, which does not move it: 72 from the touch to the first command with and without it), its 28 reads at the fight's start in 28 vblanks instead of 62. Fades and sounds are timed by vblanks and are untouched.
 
 Doing nothing (`idle.py`, 10 s each, ms of CPU a second and wakeups a second, game and renderer, RTX 5090; the Raphael the same within 3 ms): the title 38
 and 60 (its film: the game decoding it, the renderer taking each picture in), walking 58 and 36, the game's pause 43 and 35, its menu 9 and 21 (the game
@@ -522,4 +538,4 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 ## Tests
 
 `debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
-error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
+error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

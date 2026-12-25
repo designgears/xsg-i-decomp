@@ -94,6 +94,7 @@ uint64_t g_done;                        /* steps drawn */
 Vulkan::ImageHandle g_show;
 double g_show_sign;
 uint32_t g_show_newer;
+int64_t g_shown;                        /* when Show last drew a picture of its own */
 
 /* A part's program, or false and a line in the log */
 bool Known(const EgPart& p, Program* o) {
@@ -746,10 +747,16 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
         }
         if (g_before) g_before(*cmd, scene);
         DrawSides(st, scene);
+        picture::Lap(*cmd, picture::kSidesPass);
     }
     uint32_t next = 0;
+    int run = -1;                               // (gpu_prof: the pass the items since the last lap were)
     for (size_t k = 0; k < f.items.size(); ++k) {
-        if (k == end && k) EndScene(st, f, end);
+        const Item& it = f.items[k];
+        const int pass = it.kind == Item::kPart ? picture::kPartsPass : f.prims[it.index].full ? picture::kFullPass : picture::kPrimsPass;
+        if (run >= 0 && (pass != run || k == end)) picture::Lap(*cmd, run);
+        run = pass;
+        if (k == end && k) EndScene(st, f, end), picture::Lap(*cmd, picture::kEndPass);
         for (; next < ends[k]; ++next) {
             DrawPart(st, f, pb, b.draws[next], next);
             if (next != opaque || !g_after_opaque) continue;
@@ -760,16 +767,20 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
         }
         if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
     }
+    if (run >= 0) picture::Lap(*cmd, run);
     if (end && end == f.items.size()) EndScene(st, f, end);
     if (g_plan.exact) st.Leave();
     else Settle(st);
+    picture::Lap(*cmd, picture::kEndPass);
     if (g_after) g_after(*cmd, scene);
+    picture::Lap(*cmd, picture::kAfterPass);
     /* The buffer goes on being drawn into; what is shown is a copy */
     Vulkan::ImageHandle out;
     if (const Vulkan::Image* const from = Shown(f)) out = picture::Finish(*cmd, *from, g_plan);
     if (out && f.show) Framed(*cmd, *out, st.wide, float(f.show));
     if (out) mouse::Draw(*cmd, f, scene.sides, *out, st.wide);
     if (g_read) g_read(st);
+    picture::Lap(*cmd, picture::kFinishPass);
     picture::Ended(*cmd);
     mouse::Submit(cmd);
     EndBuffers(f);
@@ -849,7 +860,14 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->f.show = s.show;
     ++g_done;
     Bury();
-    const Vulkan::ImageHandle p = Render(n->f, 0, nullptr, nullptr);
+    /* With nothing drawn between the steps (frame_rate = original) a step's picture stays for the whole step: the time resolution =
+       auto has for it is half of that, not half of a 60th.  The step's length is the game's vblanks, not the time between two steps
+       coming, which come two at once after a wait. */
+    static uint32_t stepped;
+    const uint32_t vblanks = s.frame - stepped, period = xsgrate::ReadGameClock(*g_shm).period;
+    const int64_t alone = stepped && vblanks <= 6 && n->came - g_shown > 100000000 ? int64_t(vblanks) * period : 0;
+    stepped = s.frame;
+    const Vulkan::ImageHandle p = Render(n->f, alone, nullptr, nullptr);
     n->f.unnamed += g_left_out;
     /* Something large is missing: the last picture stays a moment (a fade, a screen copied in a way we do not know), then what is there is
        drawn, with its hole, rather than nothing */
@@ -1146,7 +1164,8 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     last = ns;
     if (!g_show || g_show_newer != m.newer || g_show_sign != m.sign || version != picture::Version()) {
         version = picture::Version();
-        g_show = Render(*m.frame, period, m.was, m.was_joints);
+        g_show = Render(*m.frame, std::min<int64_t>(period, 16000000), m.was, m.was_joints);     // (the step's own is drawn beside these)
+        g_shown = xsgrate::Ns();
         g_show_newer = m.newer, g_show_sign = m.sign;
         // [debug] engine_sides: the first picture shown after a step of engine_shot, and its motion (a step's own picture has none)
         static uint32_t shot;

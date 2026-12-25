@@ -54,6 +54,9 @@ Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from
 void Began(Vulkan::CommandBuffer& cmd, const Plan& p, uint32_t parts);
 void SceneEnded(Vulkan::CommandBuffer& cmd);
 void Ended(Vulkan::CommandBuffer& cmd);
+/* [debug] gpu_prof: the card's time since the last lap (or Began) was this pass's */
+enum Pass { kSidesPass, kPartsPass, kPrimsPass, kFullPass, kEndPass, kAfterPass, kFinishPass, kPasses };
+void Lap(Vulkan::CommandBuffer& cmd, int pass);
 
 }  // namespace eg::picture
 

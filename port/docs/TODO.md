@@ -285,8 +285,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Longest pictures, waits, doing nothing on other cards (`ENGINE.md`, Measured, 2026-12-25): not run were the same Ether cast twice (the second
   cast was another one: KOS-MOS has no Medica), a fight won (the route's at cf0820 is lost), a fight on the RTX 5090 without the sampler, a film's
   second visit. On Windows (t3box1, 2026-12-25, `tour-fightback`, `tour-away-quit`) the CD thread's files in one turn (into a fight and back),
-  the window in the background and back, and the pause screen's Quit to desktop were seen working, with no times (a busy machine). On the Raphael a fight's own pictures take over 20 ms at 200 to 240 vsyncs in 600, up to 119 ms (the card's
-  work, not looked into). A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
+  the window in the background and back, and the pause screen's Quit to desktop were seen working, with no times (a busy machine). On the Raphael a fight
+  holds 30 on the first start's settings (`ENGINE.md`, A weak card); not run: the same with a window (headless only), on Windows or the Deck, with
+  `frame_rate` 60 there (`auto` keeps 8 ms then), and the Standard look's other rooms with the 11 ms. At `resolution = exact`, `native_scale = 2` and 60 a
+  second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
 - xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad

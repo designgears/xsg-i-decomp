@@ -71,7 +71,8 @@ bool Fits(double r, double now) {
 }
 double Automatic(int64_t period) {
     auto& a = g_auto;
-    const double have = std::clamp(double(period ? period : 16666667) * 0.5e-6, 1.0, 8.0);
+    /* (at most a third of a step at 30 a second: a fight costs three times the room before it, and its first pictures come at the room's size) */
+    const double have = std::clamp(double(period ? period : 16000000) * 0.5e-6, 1.0, 11.0);
     auto go = [&](int to, const char* why) {
         std::fprintf(stderr, "[engine] resolution: %.2f of the window (%s; %.2f ms of %.1f)\n", kSizes[to], why, a.n ? a.ms / a.n : 0.0, have);
         a.at = to, a.n = 0, a.ms = 0;
@@ -106,10 +107,12 @@ double Automatic(int64_t period) {
 
 /* ---- The card's time --------------------------------------------------------------------------------- */
 
-struct Times { Vulkan::QueryPoolHandle t[3]; double size; uint32_t parts; };   /* parts: drawn in it */
+struct Lapped { Vulkan::QueryPoolHandle at; int pass; };
+struct Times { Vulkan::QueryPoolHandle t[3]; double size; uint32_t parts; std::vector<Lapped> laps; };   /* parts: drawn in it */
 std::deque<Times> g_times;
 Times g_now;
-struct { double all = 0, last = 0, most = 0; uint32_t n = 0; } g_log;
+struct { double all = 0, last = 0, most = 0, pass[kPasses] = {}; uint32_t n = 0; } g_log;
+bool g_prof;                            /* [debug] gpu_prof */
 void Poll() {
     const double ms = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
     // a counter of fewer bits than 64 (36 on many Intel cards) wraps, and across that a plain difference is years
@@ -126,12 +129,16 @@ void Poll() {
         else if (g_auto.at >= 0 && t.size == kSizes[g_auto.at]) g_auto.ms += all, g_auto.n++;
         g_log.all += all, g_log.most = std::max(g_log.most, all), g_log.n++;
         if (t.t[1]) g_log.last += took(t.t[1], t.t[2]);
+        const Vulkan::QueryPoolHandle* from = &t.t[0];
+        for (const Lapped& l : t.laps) g_log.pass[l.pass] += took(*from, l.at), from = &l.at;
         g_times.pop_front();
     }
-    static const bool prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
-    if (!prof || g_log.n < 60) return;
+    if (!g_prof || g_log.n < 60) return;
     std::fprintf(stderr, "[prof] engine: %.2f ms on the card a picture (the longest %.2f), %.2f of them from the scene's end on (%u pictures, %.2f of the window)\n",
                  g_log.all / g_log.n, g_log.most, g_log.last / g_log.n, g_log.n, g_set.exact ? 0.0 : g_set.automatic && g_auto.at >= 0 ? kSizes[g_auto.at] : g_set.percent / 100);
+    std::fprintf(stderr, "[prof] engine passes: sides %.2f, parts %.2f, prims %.2f, prims over all of it %.2f, the scene's end %.2f, after it %.2f, finish %.2f ms\n",
+                 g_log.pass[kSidesPass] / g_log.n, g_log.pass[kPartsPass] / g_log.n, g_log.pass[kPrimsPass] / g_log.n, g_log.pass[kFullPass] / g_log.n,
+                 g_log.pass[kEndPass] / g_log.n, g_log.pass[kAfterPass] / g_log.n, g_log.pass[kFinishPass] / g_log.n);
     g_log = {};
 }
 
@@ -160,6 +167,7 @@ void Run(Vulkan::CommandBuffer& cmd, Vulkan::Program* prog, const Vulkan::Image&
 
 void Init(Vulkan::Device& dev) {
     g_dev = &dev;
+    g_prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
     Vulkan::ResourceLayout l;
     l.sets[0].sampled_image_mask = 1;
     l.sets[0].storage_image_mask = 4;
@@ -344,5 +352,6 @@ void Ended(Vulkan::CommandBuffer& cmd) {
     if (g_times.size() > 64) g_times.pop_front();
 }
 void SceneEnded(Vulkan::CommandBuffer& cmd) { if (g_now.t[0]) g_now.t[1] = cmd.write_timestamp(kAll); }
+void Lap(Vulkan::CommandBuffer& cmd, int pass) { if (g_prof && g_now.t[0]) g_now.laps.push_back({cmd.write_timestamp(kAll), pass}); }
 
 }  // namespace eg::picture
