@@ -127,6 +127,10 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   gpu_crash = N` crashes every xsg-gpu that draws with the new engine N vblanks after it began
   (`.work/tools/builds/intel/fallback.py`; the t3box1 plan's `xsg64-fallback`). Seen first on an
   Intel card under Windows (ENGINE.md, Other graphics cards), where every xsg-gpu died at its first draw.
+  A test run (`port/tools/agent/wingame.py`) that falls back so stops at its next step with an error: the
+  reason, the log's lines before the first crash, and on Linux `coredumpctl info xsg-gpu` for where it was.
+  Its pictures would come from the PS2 chip and pass for the engine's (35 cutscenes of a sweep did, films,
+  2026-12-25). `WinGame.start(..., fallback_ok=True)` lets it go on; a run with `gpu_crash` does by itself.
 
 ## 3. Output paths in gpu mode
 

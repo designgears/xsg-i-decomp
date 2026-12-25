@@ -63,6 +63,9 @@ As of 2026-12-25. Take a line out when it is done.
   after one in a room (seen once), with what the GS drew itself gone until drawn again.
 - The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
   the PC's sleep (rather than the process stopped) were not.
+- 32:9 (5120 x 1440, 2026-12-26, `.work/shots/wide2/`, `.work/tools/wide2/ultra.py`): the scene goes to 24:9 (`widescreen = auto`), black
+  beside it; the title, main menu, ten rooms (cf0010 to cf3060), two test fights and ev3020 looked at once each, no scenery ending or popping
+  in at 24:9's sides. Scenes wider than 24:9 were not tried; nor the minigames, the save screen, shops or a film there.
 
 ## The minigames (MINIGAMES.md)
 

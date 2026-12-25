@@ -154,9 +154,10 @@ class WinSymbols:
 
 class WinGame(xsgagent.Game):
     @classmethod
-    def start(cls, name, port=47010, mc=None, keep_saves=False, **sections):
+    def start(cls, name, port=47010, mc=None, keep_saves=False, fallback_ok=False, **sections):
         """sections: display={...}, game={...}, ... over BASE.  mc: the memory card folder.  keep_saves: go on
-        with the saves an earlier run of this name left (else the title has nothing to continue)."""
+        with the saves an earlier run of this name left (else the title has nothing to continue).  fallback_ok: the run
+        may go on when the new engine gives way to the PS2 graphics chip (else that is an error at the next step)."""
         lock, slot = machine_lock()
         port += slot
         if not WINDOWS:                   # the game listens on a socket file there
@@ -221,6 +222,7 @@ class WinGame(xsgagent.Game):
         # (Linux: no xsg.log, the game logs to stderr, which is stdout.txt)
         g = cls(port, proc, os.path.join(d, "xsg.log" if WINDOWS else "stdout.txt"), d)
         g.lock = lock
+        g.fallback_ok = fallback_ok or ini.get("debug", {}).get("gpu_crash", "0") not in ("", "0")   # (crashes on purpose)
         return g
 
     @classmethod
@@ -291,6 +293,37 @@ class WinGame(xsgagent.Game):
             lock.close()
 
     # ---- driving -------------------------------------------------------------------
+    FALLBACK = re.compile(r"PS2 graphics chip draws")      # gpu_client.cpp Relaunch, eg_card.cpp Check
+    fallback_ok, _read, _next_look = True, None, 0.0      # (start() sets fallback_ok)
+
+    def step(self, buttons=0, lx=128, ly=128, rx=128, ry=128, n=1):
+        super().step(buttons, lx, ly, rx, ry, n)
+        if not self.fallback_ok and time.time() >= self._next_look:
+            self._next_look = time.time() + 0.5
+            self._engine_check()
+
+    def _engine_check(self):
+        """The new engine crashed three times at its start, or cannot run on this card: the PS2 graphics chip then draws
+        the rest of the run, and a test of the engine's picture would pass on pictures it never drew (films, 2026-12-25)."""
+        self._read = self._read or {}
+        for f in dict.fromkeys((self.log, os.path.join(self.dir, "stdout.txt"))):
+            try:
+                with open(f, "rb") as h:
+                    h.seek(self._read.get(f, 0))
+                    new = h.read()
+            except OSError:
+                continue
+            self._read[f] = self._read.get(f, 0) + len(new)
+            if not self.FALLBACK.search(new.decode(errors="replace")):
+                continue
+            lines = open(f, errors="replace").read().splitlines()
+            why = next(l for l in lines if self.FALLBACK.search(l))
+            first = next((i for i, l in enumerate(lines) if "xsg-gpu crashed" in l), None)
+            crash = "\n".join(lines[max(0, first - 3):first + 1]) if first is not None else "(no crash: the card)"
+            where = "" if WINDOWS or MAC else "\n(where it crashed: coredumpctl info xsg-gpu)"
+            raise RuntimeError(f"the new engine gave way to the PS2 graphics chip, so this run tests nothing of it "
+                               f"(start(..., fallback_ok=True) if that is meant); log {f}\n{why}\n{crash}{where}")
+
     def run_to(self, vblank, buttons=0):
         while self.frame < vblank:
             self.step(buttons, n=max(1, min(30, (vblank - self.frame) // 2)))
