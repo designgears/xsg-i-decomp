@@ -4,6 +4,7 @@
     playthrough.py NAME CARD:N                       from the Nth save of a memory card folder (sorted by date)
     playthrough.py NAME scene:cf2450                 a test jump into a scene with everything owned
     playthrough.py NAME save:FILE.xsgsave            from a save of this port, such as an earlier session left
+    playthrough.py NAME newplus:FILE.xsgsave         New Game+ from a clear data, everything kept
       --minutes M (20)   of game time     --seed S (1)     --skip P (0.5)   how many of the events are skipped
       --native 0|1 (1)   --ui modern|original     --pace 60|uncapped (uncapped)     --movies 0|1 (1)
       --news M (8)       it is stuck when nothing new happened for this long     --set SECTION.KEY=VALUE ...
@@ -51,7 +52,7 @@ from wingame import ROOT, RUNS, WIN, WinGame
 from xsgagent import mask_of
 
 WORK = os.path.join(ROOT, ".work", "play")
-CAMP, SHOP, SAVE, LOAD, MAIL = 1, 2, 3, 4, 5
+CAMP, SHOP, SAVE, LOAD, MAIL, NEWGAME = 1, 2, 3, 4, 5, 8
 FIELD, EVENT, BATTLE = 2, 3, 5
 MINUTE = 3600                                   # vblanks
 BUSY = 0x1000 | 0x8000 | 0x400                  # GameLoopState.flags: a talk, the pad is not hers, caught
@@ -1514,7 +1515,7 @@ def boot(g):
 def begin(g, w, start):
     """To where the play begins."""
     boot(g)
-    if start == "new":
+    if start == "new" or start.startswith("newplus:"):
         for _ in range(6):                  # onto New Game
             t = g.hud.read().get("title")
             if not t or t["sel"] == 0:
@@ -1522,6 +1523,11 @@ def begin(g, w, start):
             g.press("UP", 2, 10)
         w.picture("title")
         g.press("CIRCLE", 3, 60)
+        if g.until(lambda g: g.pm_screen() == NEWGAME, limit=300):    # the new game's screen: Start, as it is
+            plus = file_id(os.path.basename(start[8:])) if start != "new" else 0
+            code, val, msg = g.pm(1501, 2, plus, 127 if plus else 0)    # PM_NEWGAME_START, all kept (pm_newgame.h)
+            if code:
+                raise Stop(f"New Game+ refused: {msg}")
         return
     n = start.split(":", 1)[1]
     for _ in range(6):
@@ -1598,11 +1604,11 @@ def main():
     if o.free:
         sec["game"].update(camera="free", text_auto="1", text_speed="instant")
         sec["display"]["frame_rate"] = "120"
-    if o.start.startswith("save:"):
+    if o.start.startswith(("save:", "newplus:")):
         saves = os.path.join(RUNS, "play_" + o.name, "from")
         shutil.rmtree(saves, ignore_errors=True)
         os.makedirs(saves)
-        shutil.copy(o.start[5:], saves)
+        shutil.copy(o.start.split(":", 1)[1], saves)
         sec["game"]["save_dir"] = saves
     w.paced = o.pace != "uncapped"
     if o.start.startswith("scene:"):
@@ -1612,7 +1618,7 @@ def main():
         s, k = k.split(".", 1)
         sec.setdefault(s, {})[k] = v
     g = Game.start("play_" + o.name, mc=o.card if o.start.startswith("card:") else None, **sec)
-    if o.start.startswith("save:"):
+    if o.start.startswith(("save:", "newplus:")):
         g.saved = saves
     g.hud = Hud(g)
     w.attach(g)
