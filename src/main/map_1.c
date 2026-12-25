@@ -271,14 +271,15 @@ void MapDraw(void)
 #endif
 #ifdef PORT_HOST
         {   /* the edges of its sky (port/runtime/sky_hull.cpp), and the third-person camera's: walls where the room has
-               none (port/runtime/freecam_patch.cpp) */
+               none (port/runtime/freecam_patch.cpp), a sky where it has none (port/runtime/sky_night.cpp) */
             extern const void *xsg_sky_hull(const void **place);
             extern const void *xsg_walls_patch(const void **place);
+            extern const void *xsg_sky_night(const void **place);
             const void *place;
             const void *patch;
             int which;
-            for (which = 0; which < 2; which++) {
-                patch = which ? xsg_walls_patch(&place) : xsg_sky_hull(&place);
+            for (which = 0; which < 3; which++) {
+                patch = which == 2 ? xsg_sky_night(&place) : which ? xsg_walls_patch(&place) : xsg_sky_hull(&place);
                 if (patch == 0)
                     continue;
                 nmlModelSetLight(light + 0xB0, light + 0x70);

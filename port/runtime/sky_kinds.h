@@ -9,6 +9,7 @@
  *           PICTURE  a painted view with a horizon and things on it; it holds still
  *           PLAIN    colours that run into one another
  *           KEPT     as in the original with either setting: enlarging it only brings out its single texels
+ *           NIGHT    not the game's: a dark sky with stars, made in the picture whatever the texture (sky_night.cpp), with either setting
  *   round   1: a dome all around, drawn round the camera like something far away; x, z: where its middle is in the room
  *   pole    0, or how high up the picture ends (the cap of sky_hull.cpp, or the model's own coordinates are wrong from there on): its
  *           upper edge goes on, and runs into one colour towards the zenith
@@ -62,4 +63,5 @@ XSG_SKY("mobj170_space",   "mobj_170",       STARS,   0, 0,      0,      0,     
 XSG_SKY("mobj171_space",   "mobj_171",       STARS,   0, 0,      0,      0,     0,     0,    0)
 XSG_SKY("mobj175_space01", "space1",         STARS,   0, 0,      0,      0,     0,     0,    0)
 XSG_SKY("mobj175_space02", "space2",         STARS,   0, 0,      0,      0,     0,     0,    0)
+XSG_SKY("",                "xsg_night",      NIGHT,   1, 0,      0,      0,     0,     0,    0)       /* Kukai's streets, third person (sky_night.cpp): any texture */
 /* clang-format on */

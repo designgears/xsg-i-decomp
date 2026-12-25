@@ -30,7 +30,7 @@
 namespace xsgsky {
 namespace {
 
-enum Kind : int { KEPT, STARS, CLOUDS, DOME, PICTURE, PLAIN };    // sky.glsl
+enum Kind : int { KEPT, STARS, CLOUDS, DOME, PICTURE, PLAIN, NIGHT };     // sky.glsl
 struct Line { Kind kind; bool round; float x, z, pole, detail, wide, tall; };
 const Line kLines[] = {
 #define XSG_SKY(texture, block, kind, round, x, z, pole, detail, wide, tall) {kind, round != 0, x, z, pole, detail, wide, tall},
@@ -460,8 +460,12 @@ void Work(Kind kind, const Pic& p, Sky::Made& made, double t0) {
 }
 }  // namespace
 
+bool Drawn(uint32_t mark) { return Enhanced() || (mark && mark <= std::size(kLines) && kLines[mark - 1].kind == NIGHT); }
+
 std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, const std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)>& decode) {
     std::shared_ptr<Sky> s = Find(mark, tex0, clamp, content);
+    if (s && !s->made && s->line.kind == NIGHT)         // (nothing of the texture: all of it is made in the picture)
+        s->made = std::make_shared<Sky::Made>(), s->made->ready = true;
     if (s && !s->made && s->line.kind != KEPT && Enhanced()) {
         uint32_t w, h;
         const std::vector<uint32_t> px = decode(&w, &h);
@@ -482,7 +486,7 @@ std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t
 
 void Ahead(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, std::function<std::vector<uint32_t>(uint32_t*, uint32_t*)> decode) {
     std::shared_ptr<Sky> s = Find(mark, tex0, clamp, content);
-    if (!s || s->made || s->line.kind == KEPT || !Enhanced()) return;
+    if (!s || s->made || s->line.kind == KEPT || s->line.kind == NIGHT || !Enhanced()) return;
     NoiseAhead();
     s->made = std::make_shared<Sky::Made>();
     s->made->job = eg::ahead::Run(content, [decode = std::move(decode), sky = *s, made = s->made.get()] {
@@ -500,8 +504,8 @@ void Ahead(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, std::
 
 void Give(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const float (*inv)[4], double frame, float scale) {
     if (s.made && s.made->job) eg::ahead::Finish(s.made->job), eg::ahead::Finish(g_noise_job);     // (never the original for a picture first)
-    const bool on = Enhanced() && s.made && s.made->ready;
-    if (on && !s.img[0]) {
+    const bool on = (Enhanced() || s.line.kind == NIGHT) && s.made && s.made->ready;
+    if (on && s.line.kind != NIGHT && !s.img[0]) {
         for (int i = 0; i < 3; ++i)
             if (s.made->up[i]) s.img[i] = s.made->up[i];
             else if (Image& m = s.made->img[i]; m.w) s.img[i] = Upload(m, false), m = {};
@@ -510,7 +514,7 @@ void Give(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const 
     }
     for (unsigned i = 0; i < 3; ++i)
         cmd.set_texture(1, i, (on && s.img[i] ? s.img[i] : g_none)->get_view(), Vulkan::StockSampler::LinearWrap);
-    cmd.set_texture(1, 4, (on ? g_noise : g_none)->get_view(), Vulkan::StockSampler::TrilinearWrap);
+    cmd.set_texture(1, 4, (on && g_noise ? g_noise : g_none)->get_view(), Vulkan::StockSampler::TrilinearWrap);
     Const& c = *cmd.allocate_typed_constant_data<Const>(1, 3, 1);
     c = {};
     c.region[0] = float(s.x), c.region[1] = float(s.y), c.region[2] = float(s.w), c.region[3] = float(s.h);

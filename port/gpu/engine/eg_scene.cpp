@@ -235,7 +235,7 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     g.wrap[2] = 1 << std::min(10u, Bits(s.tex0, 26, 4)), g.wrap[3] = 1 << std::min(10u, Bits(s.tex0, 30, 4));
     for (uint32_t k = 0; k < 4; ++k) g.region[k] = int32_t(Bits(s.clamp, 4 + 10 * k, 10));
     if (d.image) g.window[0] = d.image->x, g.window[1] = d.image->y;
-    if (const uint32_t mark = c.p.kind >> 8 & 0xff; mark && d.image && strip == 0 && xsgsky::Enhanced())
+    if (const uint32_t mark = c.p.kind >> 8 & 0xff; mark && d.image && strip == 0 && xsgsky::Drawn(mark))
         d.sky = xsgsky::Take(mark, s.tex0, s.clamp, c.p.set, [&](uint32_t* w, uint32_t* h) { return Whole(c.p.set, g_sets[c.p.set], s.tex0, w, h); });
     if (d.image && !d.sky) d.look = surface::Get(d.image->pic, s, &g.mode[0], g.pic, reinterpret_cast<const char*>(m.head.block + 0x150));
     for (uint32_t k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));

@@ -308,15 +308,19 @@ extern "C" int xsg_sky_mark(const void* block) {
 #undef XSG_SKY
     };
     static bool may[256];       // (thousands of blocks a frame are none: by the first letters of their texture)
+    static int night;           // the line of any texture (sky_night.cpp): known by its name alone
     static bool ready;
     const auto first = [](const char* s) { return uint8_t(s[0] * 31 + s[1] * 7 + (s[1] ? s[2] : 0)); };
     if (!ready)
-        for (const auto& k : kSkies) may[first(k.texture)] = true;
+        for (size_t i = 0; i < std::size(kSkies); ++i)
+            if (*kSkies[i].texture) may[first(kSkies[i].texture)] = true;
+            else night = int(i) + 1;
     ready = true;
     const char* const name = static_cast<const char*>(block);
+    if (!std::strncmp(name, "xsg_night", 32)) return night;
     if (!may[first(name + kTexture)]) return 0;
     for (size_t i = 0; i < std::size(kSkies); ++i)
-        if (!std::strncmp(name + kTexture, kSkies[i].texture, 32) && !std::strncmp(name, kSkies[i].name, 32)) return int(i) + 1;
+        if (*kSkies[i].texture && !std::strncmp(name + kTexture, kSkies[i].texture, 32) && !std::strncmp(name, kSkies[i].name, 32)) return int(i) + 1;
     return 0;
 }
 

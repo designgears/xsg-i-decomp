@@ -105,6 +105,14 @@ than in the original when one is not in the middle of the place.
 Checked: 21:9, 16:9, 4:3 and with the CRT filter (`d_sizes.jpg`), a whole fight in the street, switching live in the menu and while playing.
 In-between pictures with the camera turned by the mouse at 90 degrees a second, and the costs: `port/docs/NATIVE_RENDERER.md` section 12.
 
+## Kukai's streets, third person: a sky of our own (2026-12-25)
+
+cf2030, cf2070, cf2160, cf2210 have no sky in the data, and only the third-person camera looks above their roofs. There it gets a
+ball of night with stars (`port/runtime/sky_night.cpp`, kind NIGHT in `sky_kinds.h`, `SkyNight` in `port/gpu/sky.glsl`): space as cf2020
+shows it, made in the picture, nothing taken from the disc. Seen in cf2030, cf2160 and cf2210 looking up eight ways round
+(`.work/tools/feel/night.py`, `.work/shots/feel/night_d/`, before and after: `.work/shots/feel/feel5_kukai_sky_before_after.png`), and
+with `engine = ps2` (dark, no stars, `night_e/`). cf2070 not looked at (the set of cf2210).
+
 ## Not done, or not seen
 
 - ev2310 and cf2020 are not broken, it was my test. ev2310's scene file begins with `save 3`, a story break: the save screen comes before the scene and

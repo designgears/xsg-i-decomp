@@ -27,6 +27,7 @@ void Ahead(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, std::
 void Give(Vulkan::CommandBuffer& cmd, const Sky& sky, const float (*vp)[4], const float (*inv)[4], double frame, float scale);
 void InitPictures(Vulkan::Device* dev);     // all that needs
 bool Enhanced();                            // [renderer] sky
+bool Drawn(uint32_t mark);                  // whether a batch with this mark is drawn as a sky: enhanced, or a NIGHT (sky_kinds.h) always
 void Vsync();
 
 }  // namespace xsgsky

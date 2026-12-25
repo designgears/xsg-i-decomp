@@ -16,7 +16,7 @@ layout(set = 1, binding = 0) uniform sampler2D sky_a;       // CLOUDS, PICTURE, 
 layout(set = 1, binding = 1) uniform sampler2D sky_b;       // CLOUDS: the same without its clouds; STARS: per texel where the star in it is, and how bright
 layout(set = 1, binding = 2) uniform sampler2D sky_c;       // STARS: its colour; a: a bit for each of the eight texels around that has one
 layout(set = 1, binding = 4) uniform sampler2D sky_noise;   // four of them, tileable, 0.5 +- 1/6
-const int kStars = 1, kClouds = 2, kDome = 3, kPicture = 4, kPlain = 5;
+const int kStars = 1, kClouds = 2, kDome = 3, kPicture = 4, kPlain = 5, kNight = 6;
 
 // GS texels of the region -> its images' coordinates.  Where it does not repeat it ends in the middle of the last texel.
 vec2 SkyAt(vec2 p) {
@@ -71,6 +71,42 @@ vec3 SkyStars(vec2 p) {
     }
     return c;
 }
+// A random number of a cell, 0..1
+vec3 SkyHash(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.xxy + p.yxx) * p.zyx);
+}
+// Stars in cells of a cube round the camera, n to a side of it: one in some, somewhere in it, white to a warm or a cool tint.
+// pixel: how wide one is, in radians
+vec3 SkyStarsAt(vec3 way, float n, float many, float pixel) {
+    const vec3 a = abs(way);
+    const int axis = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+    const vec2 uv = (axis == 0 ? way.yz : axis == 1 ? way.xz : way.xy) / a[axis];
+    const vec2 cell = floor((uv * 0.5 + 0.5) * n);
+    vec3 light = vec3(0.0);
+    for (int k = 0; k < 9; ++k) {           // (a star near the edge of its cell lights the next one's pixels too)
+        const vec2 c = cell + vec2(k % 3 - 1, k / 3 - 1);
+        const vec3 h = SkyHash(vec3(c, float(axis) * 157.0 + sign(way[axis]) * 31.0 + n));
+        if (h.x > many) continue;
+        const vec2 at = ((c + 0.2 + 0.6 * h.yz) / n) * 2.0 - 1.0;
+        const vec3 p = normalize(axis == 0 ? vec3(sign(way.x), at) : axis == 1 ? vec3(at.x, sign(way.y), at.y) : vec3(at, sign(way.z)));
+        const float far = acos(clamp(dot(p, way), -1.0, 1.0)) / max(pixel, 1e-6);       // in pixels
+        const float bright = pow(h.y * h.z, 2.2) * 2.2 + 0.08, r = 0.55 + 0.35 * min(bright, 1.0);
+        const vec3 tint = h.z > 0.5 ? mix(vec3(1.0), vec3(1.0, 0.9, 0.78), h.x / many) : mix(vec3(1.0), vec3(0.78, 0.86, 1.0), h.x / many);
+        light += exp(-far * far / (2.0 * r * r)) * bright * tint;
+    }
+    return light;
+}
+// sky_night.cpp: space over Kukai, as cf2020 shows it (MC_KUK02 utyuu): black, many faint stars and few bright ones, a little
+// light from the colony along the horizon.  0..1
+vec3 SkyNight(vec3 way) {
+    const float up = way.y, pixel = length(fwidth(way));
+    vec3 c = mix(vec3(0.030, 0.032, 0.052), vec3(0.004, 0.005, 0.012), smoothstep(-0.02, 0.45, up));
+    if (up < 0.0) return c * smoothstep(-0.25, 0.0, up);
+    const vec3 stars = SkyStarsAt(way, 90.0, 0.22, pixel) + SkyStarsAt(way, 260.0, 0.14, pixel) * 0.35;
+    return c + stars * 0.75 * smoothstep(0.0, 0.12, up);
+}
 // The picture's upper edge, all of it: a dome's top has no picture, only that row of texels running together in one point
 vec3 SkyTop(ivec2 size) {
     vec3 c = vec3(0.0);
@@ -96,6 +132,8 @@ vec4 SkySample(vec2 st, vec4 clip, vec3 light) {
     if (kind == 0) return vec4((top > 0.0 ? mix(SkyPlain(st), SkyTop(size), top) : SkyPlain(st)) * 255.0, a);
     const vec2 p = st * vec2(size) - sky.region.xy;
     if (kind == kStars) return vec4(SkyStars(p) * 255.0, a);
+    if (kind == kNight)         // (the dim light on the ball, sky_night.cpp: taken out again)
+        return vec4((sky.eye.w != 0.0 ? SkyNight(normalize(w - sky.eye.xyz)) : vec3(0.0)) * 255.0 * 128.0 / max(light, vec3(1.0)), a);
     if (kind == kPicture || kind == kPlain || sky.amount.x == 0.0 || sky.eye.w == 0.0) return vec4(textureLod(sky_a, SkyAt(p), 0.0).rgb * 255.0, a);
 
     const vec3 way = normalize(w - sky.eye.xyz);
