@@ -52,6 +52,16 @@ bool Offset(const Mat& from, const Mat& to, Mat* off) {
     *off = xsgmid::Mul(from, inv);
     return true;
 }
+/* by how much y is turned against x: the axis that turns most, their sizes aside */
+double Turned(const float (&x)[4][4], const float (&y)[4][4]) {
+    double most = 0;
+    for (int r = 0; r < 3; ++r) {
+        double d = 0, lx = 0, ly = 0;
+        for (int c = 0; c < 3; ++c) d += double(x[r][c]) * y[r][c], lx += double(x[r][c]) * x[r][c], ly += double(y[r][c]) * y[r][c];
+        most = std::max(most, std::acos(std::clamp(d / std::sqrt(lx * ly + 1e-30), -1.0, 1.0)));
+    }
+    return most;
+}
 double Apart(const double* a, const double* b) { return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
 
 /* How far what is seen goes on the screen from `older` to `newer` (world -> clip): points before the camera `v`, near and far, in pixels of 448 lines */
@@ -235,7 +245,7 @@ void Way::Known() {
         const EgPart& p = pb[i].p;
         Track& k = tracks_[i];
         if (!p.slot) { k.on = k.old >= 0 && k.cam >= 0 ? 2 : 0; continue; }
-        const Mesh* const mesh = k.cam >= 0 ? MeshOf(p.mesh) : nullptr;
+        const Mesh* const mesh = k.cam >= 0 && !Doubted(p.slot) ? MeshOf(p.mesh) : nullptr;
         if (!mesh || !p.joints) continue;
         const Next* n = nullptr;            // the model its block lies in: the nearest before it
         for (const Next& x : b->next)
@@ -263,6 +273,19 @@ void Way::Known() {
     }
 }
 
+/* The figures whose forecast is not to be believed: it was wrong (Step.doubted), or it turns them at once by far more than they turned in the
+   step before (the player's when the stick turns her aside, as it may) */
+void Way::Doubt() {
+    doubted_ = b->doubted;
+    for (const Next& n : b->next) {
+        if (n.h.slot - 1 >= 64 || n.h.leader == 2) continue;
+        double last = 0;
+        for (const Next& o : a->next) if (o.h.slot == n.h.slot && o.h.model == n.h.model) last = Turned(o.h.now, n.h.now);
+        const double turn = Turned(n.h.now, n.h.next);
+        if (turn > 0.35 && turn > 2 * last + 0.15) doubted_ |= 1ull << (n.h.slot - 1);
+    }
+}
+
 /* The figures by their first part that has a place */
 void Way::Figures() {
     for (uint32_t i = 0; i < b->f.parts.size(); ++i) {
@@ -279,7 +302,7 @@ void Way::Figures() {
             if (n.h.slot != p.slot) continue;
             if (n.h.leader) g.ms = float(kLeaderMs);
             Mat inv;
-            if (!xsgmid::Invert(Matrix(n.h.now[0]), &inv)) break;
+            if (Doubted(p.slot) || !xsgmid::Invert(Matrix(n.h.now[0]), &inv)) break;
             g.onward = Motion(g.b, xsgmid::Mul(g.b, xsgmid::Mul(inv, Matrix(n.h.next[0]))));
             g.on = true;
             break;
@@ -462,6 +485,7 @@ Way::Way(StepRef older, StepRef newer, double before) : a(std::move(older)), b(s
     now_ = b->f;
     Alone(of_a);
     now_.items = items_[0];
+    Doubt();
     Figures();
     for (const Next& n : b->next) if (n.h.leader) leader_ = n.h.slot;
     Prims(*cam_a_, *cam_b_);
@@ -672,6 +696,19 @@ void Time::Came(StepRef s, const xsgrate::GameClock& c) {
         }
     }
     if (distrust_ > 0) --distrust_;
+    // The same of each figure's: where it said it would be against where it is, turned by far more or less than it turned (something turns it
+    // after its pose: a script, its own look-at).  Twice in a row: its forecast is not shown for half a second.
+    uint64_t wrong = 0;
+    if (!steps_.empty())
+        for (const Next& o : steps_.back()->next)
+            for (const Next& x : s->next)
+                if (x.h.slot == o.h.slot && x.h.model == o.h.model && x.h.slot - 1 < 64 && Turned(o.h.next, x.h.now) > 0.15 + 0.5 * Turned(o.h.now, x.h.now))
+                    wrong |= 1ull << (x.h.slot - 1);
+    for (uint32_t k = 0; k < 64; ++k) {
+        figure_missed_[k] = wrong >> k & 1 ? uint8_t(std::min(figure_missed_[k] + 1, 9)) : 0;
+        if (figure_missed_[k] >= 2) doubt_[k] = 15;
+        if (doubt_[k] > 0) s->doubted |= 1ull << k, --doubt_[k];
+    }
     s->knows = s->s.looks ? knows_ : !s->views.empty() && !distrust_;
     knows_ = false;
     if (!steps_.empty() && s->s.pad <= steps_.back()->s.pad) steps_.clear();        // (the game began anew)

@@ -39,6 +39,7 @@ struct Step {
     bool knows = false;             /* where the camera will be in the step after: `look_next` or `views`, and the figures: `next` */
     HudLook look_next;
     std::vector<Next> next;
+    uint64_t doubted = 0;           /* the figures (bit slot - 1) whose `next` is not shown: it was wrong (Time::Came) */
     std::vector<EgView> views;      /* without the third-person camera: the game's own */
     int64_t came;
     std::vector<float> went;        /* how far each part came since the step before; < 0: not known */
@@ -99,6 +100,8 @@ private:
     };
     void Known();
     void Figures();
+    void Doubt();
+    bool Doubted(uint32_t slot) const { return slot - 1 < 64 && doubted_ >> (slot - 1) & 1; }
     const Frame& Put(double t, const xsglook::Eye* eye, int64_t ns);
     void Cameras(std::vector<int>& of_a, std::vector<int>& of_b);
     void Match(const std::vector<int>& of_a, const std::vector<int>& of_b);
@@ -123,6 +126,7 @@ private:
     bool was_on_ = false, stops_ = false;      /* stops: a cut comes in the step after b, nothing goes on beyond b */
     double held_ = -1, last_u_ = 0;            /* Hold: where they stay past b, -1 not held; how far past b the last picture was */
     uint32_t leader_ = 0;                       /* the leader's slot, 0 none */
+    uint64_t doubted_ = 0;                      /* the figures that stay at b: Step.doubted, and those whose forecast is unlikely */
     const char* cut_ = nullptr;
     double shift_ = 0;
     Frame now_;
@@ -166,6 +170,7 @@ private:
     std::vector<EgView> views_;
     int distrust_ = 0;              /* steps until the game's forecast of its cameras is taken again: it was wrong */
     int missed_ = 0;                /* steps in a row it was wrong in */
+    uint8_t doubt_[64] = {}, figure_missed_[64] = {};     /* the same of each figure's (Step.doubted) */
     HudLook look_next_;
     bool knows_ = false;
     xsglook::Eye eye_ = {};       /* of the last moment, */
