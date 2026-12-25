@@ -7,6 +7,8 @@
 
 enum {
     PM_MIX_SET = PM_OP(PM_PAGE_MIX, 1),     /* arg0: the seed, arg1: XSG_MIX_* (0: an ordinary game), for the new game */
+    PM_MIX_LIST = PM_OP(PM_PAGE_MIX, 2),    /* arg0: a save's seed, arg1: its XSG_MIX_*: the list of what is where, as a file
+                                               beside the saves (xsg_mix_list.c); msg: where.  Only while a game runs */
 };
 
 typedef struct {
@@ -17,5 +19,6 @@ typedef struct {
 
 void pm_mix_publish(PmMix *out);
 int pm_mix_cmd(const PmCmd *c, PmReply *r);
+int xsg_mix_list(uint32_t seed, int what, PmReply *r);     /* PM_MIX_LIST (xsg_mix_list.c) */
 
 #endif

@@ -105,6 +105,7 @@ int pm_progress_hint(char *msg, int size);
    (*closing), and how many are gone already (*lost).  Arrays of PM_PROGRESS_AREAS.  Returns the sum of *closing. */
 int pm_progress_closing(int later, int *left, int *sim, int *closing, int *lost);
 int pm_progress_area_of(int scene);     /* the area a room is in (PmProgress.area[]), -1: none (the drill, the tests) */
+int pm_progress_find_area(int no, char *name, int size);  /* the area a find (ItemBoxTbl's index) lies in, and its name; -1 */
 void pm_progress_room(const short *scenes, int n, int *found, int *left, int *lost);
 /* For the area map: the finds of one area (PmProgress.area[]) not had yet, lost ones included, each with the rooms it can lie
    in (one room's scenes: its copy in the simulator, the same room at other points of the story; 0 ends them).  Names are always

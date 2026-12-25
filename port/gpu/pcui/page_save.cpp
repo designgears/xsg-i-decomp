@@ -19,7 +19,7 @@
 namespace pcui {
 namespace {
 
-enum Do { kNew, kLoad, kLoadDoor, kOver, kRename, kDelete, kExport, kNewPlus };
+enum Do { kNew, kLoad, kLoadDoor, kOver, kRename, kDelete, kExport, kNewPlus, kMixList };
 struct Action { Do id; const char* label; const char* icon; bool can; };
 
 List g_list;
@@ -194,6 +194,8 @@ std::vector<Action> Actions(const PmSaveEntry* e) {
     if (can_over && s.context == PM_SAVE_CTX_NONE) a.push_back(over);
     a.push_back({kRename, "Rename", ic::kPencilSimple, sound && !(e->flags & PM_SAVEF_DAMAGED)});
     a.push_back({kExport, "Export for PS2", ic::kUploadSimple, sound});
+    // the camp menu's only: the names are the running game's, and only that menu takes the randomizer page's commands (pm_core.c)
+    if (e->mix && Sv().context == PM_SAVE_CTX_NONE) a.push_back({kMixList, "Write the randomizer's list", ic::kListBullets, true});
     a.push_back({kDelete, "Delete", ic::kTrash, true});
     return a;
 }
@@ -239,6 +241,15 @@ void Act(const Action& a, const PmSaveEntry* e) {
             const int i = g_list.sel - (Title() ? 0 : 1);    // the one that took its place
             g_id = i >= 0 && i < Sv().n ? Sv().entries[i].id : Sv().n && i > 0 ? Sv().entries[Sv().n - 1].id : 0;
             g_gen = -1;
+        });
+        break;
+    }
+    case kMixList: {
+        AskYes("Write the randomizer's list?", "A text file beside the saves says what every container, shop and enemy has in this seed's game, "
+               "the ones not found yet too.", "Write it", [seed = e->mix_seed, what = e->mix] {
+            Cmd k{PM_MIX_LIST};
+            k.arg[0] = int(seed), k.arg[1] = what;
+            Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), Toast(r.msg, false); });
         });
         break;
     }

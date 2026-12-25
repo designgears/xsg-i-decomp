@@ -489,6 +489,19 @@ int pm_progress_area_of(int scene)
     return scene < 0 ? -1 : area_of(scene);
 }
 
+int pm_progress_find_area(int no, char *name, int size)
+{
+    char n[PM_NAME];
+
+    for (int i = 0; i < COUNT(finds); i++)
+        if (finds[i].no == no) {
+            area_name(n, spells[finds[i].spell].area);
+            snprintf(name, (size_t)size, "%s", n);
+            return spells[finds[i].spell].area;
+        }
+    return -1;
+}
+
 /* ---- for the area map --------------------------------------------------------------------------- */
 
 int pm_progress_missing(int area, PmProgressMissing *out, int max)

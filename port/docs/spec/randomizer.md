@@ -1,8 +1,10 @@
 # The randomizer
 
 Files: `port/runtime/xsg_mix_rules.c` (the mix itself, no game state), `xsg_mix_table.h` (which boxes take part and when each
-shop opens, made by `.work/tools/randomizer/gen_table.py` from the scripts), `xsg_mix.c` (when a game is mixed, the save,
-the menu's page), `pcmenu/pm_mix.h`, `port/gpu/pcui/page_random.cpp` (the options).
+shop opens, made by `.work/tools/randomizer/gen_table.py` from the scripts), `xsg_mix_fights.h` (which enemy groups may
+swap, made by `.work/tools/randomizer/fights.py` from the battle files and the scripts), `xsg_mix.c` (when a game is mixed,
+the save, the menu's page, the fight's swap), `xsg_mix_list.c` (the list for the player), `pcmenu/pm_mix.h`,
+`port/gpu/pcui/page_random.cpp` (the options).
 
 An option of a new game, off by default. It mixes, each on its own: what the containers and finds hold, what the shops
 sell, what enemies drop and can be stolen, and (off until chosen) which enemies an ordinary fight brings (section 7).
@@ -60,7 +62,11 @@ the seed.
 A load sets the mix before `Game()` mixes; a new game takes what the page chose and the next new game is ordinary again unless
 chosen again. A save without it (all saves from before, a PS2 card's) is an ordinary game. A game exported to a PS2 card loses it.
 
-The save list shows "Randomized" on the row and the seed with the options in the details.
+The save list shows "Randomized" on the row and the seed with the options in the details. In the camp menu's Saves a mixed
+save also has "Write the randomizer's list" (`PM_MIX_LIST`): `Randomizer/Seed XXXX-XXXX, N.txt` in the save folder, every
+mixed container by place (now, and what it held), the shops, the changed drops and steals, and which group comes for which.
+It is made from the disc's tables and the save's seed, so it names what is not found yet too: it is for whoever asks for it.
+Only the camp menu offers it, as only that menu takes the randomizer page's commands (`pm_core.c page_used`).
 
 ## 5. What else knows
 

@@ -175,6 +175,8 @@ int pm_mix_cmd(const PmCmd *c, PmReply *r)
         last = chosen;
         last_set = 1;
         return PM_OK;
+    case PM_MIX_LIST:
+        return xsg_mix_list((uint32_t)c->arg[0], c->arg[1], r);
     }
     return pm_bad(r, "mix op");
 }

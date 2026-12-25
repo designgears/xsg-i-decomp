@@ -673,9 +673,10 @@ one) goes on without it. It is off again in the next fight.
 
 New game on the title opens the new game's options (`pcui/page_random.cpp`, screen `PM_SCREEN_NEWGAME`): the randomizer
 (off by default), its seed (OK to type one, a word works too; R or the dice for a new one) and what it mixes: containers and
-finds, shop stock, drops and steals. Start (Tab, or the button) begins the game; Back returns to the title. The rules, why
-the game stays finishable and what the save keeps: `spec/randomizer.md`. The save list marks such a game "Randomized" and
-shows its seed in the details.
+finds, shop stock, drops and steals, and enemies in ordinary fights (off until chosen). Start (Tab, or the button) begins the
+game; Back returns to the title. The rules, why the game stays finishable and what the save keeps: `spec/randomizer.md`. The
+save list marks such a game "Randomized" and shows its seed in the details; in the camp menu's Saves, "Write the
+randomizer's list" puts a text file of what is where (the unfound too) in the save folder's `Randomizer` folder.
 
 ## A lost fight
 
