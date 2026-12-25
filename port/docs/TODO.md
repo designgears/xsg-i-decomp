@@ -24,11 +24,8 @@ As of 2026-12-25. Take a line out when it is done.
 
 - After a trap in the field the PS2's lettering "FIELD / SLOW, BATTLE / CRITICAL" stands over the new battle display.
 - Widescreen: scenery ends at the side in some cutscenes (`spec/WIDEEV.md`). The beach and the council hall are done.
-- The Theater: about 0.26 MB more memory for each scene started, cause not found.
-- The menu can open late while an autosave is written: once by a second in 119 saves.
-- ev2561 once did not start; the same command worked the next time.
-- Third-person camera: cf3070 and the hall of cf1751 have no ceiling in the game's data. It no longer tilts up into the black, but above
-  their low walls some stays (up to 14 % of the picture in cf3070). A roof piece in `freecam_rooms.h` would close it.
+- Third-person camera: the hall of cf1751 has no ceiling in the game's data. It no longer tilts up into the black, but above its walls
+  some stays (up to 10 % of the picture). A piece in `freecam_rooms.h` as in cf3070 would close it.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.

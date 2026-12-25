@@ -294,7 +294,9 @@ void xsg_room_tick(int kind, unsigned event_id)
         return;
     }
 
-    if (started || kind != 2)
+    /* the first jump waits for the same: a script running when the field begins (a room's own on entering it, which the
+       disc's pace decides) would otherwise end by going where it wanted, and the scene asked for never starts */
+    if (started || kind != 2 || (*(unsigned *)(GameLoopState + 0x10) & 0x100400u))
         return;
     started = 1;
 
