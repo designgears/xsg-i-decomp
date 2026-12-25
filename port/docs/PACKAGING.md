@@ -308,6 +308,11 @@ job's commands on the Mac mini with its pinned tools (`.work/tools/mac-game/mac-
 headless start of the program inside the opened image reaches the title. Both programs carried the build machine's folders until then,
 in ld64's list of the object files it linked (debug entries): `make_mac_app.sh` strips those (`strip -S`; the symbols stay for crash
 reports). The one home folder left is LunarG's own, in the Vulkan SDK's `libvulkan.1.dylib` as it ships.
+The stripped app stopped by the planted fault (`[debug] room = shop`, `game_crash = 1500`, headless and silent) writes
+its report to `~/Library/Application Support/xsg/crashes` and shows the crash screen, as on Linux, with the game's
+function names in the native stack (X32.md, Crash addresses). The AppImage's and the zip's programs have no ld64-style list: `strings` on
+`xsg`, `xsg64`, `xsg-gpu`, `xsg.exe`, `xsg.dll`, `xsg32.exe` and `xsg-gpu.exe` finds no `/Users/` and no home folder but the
+game's own, only the container's `/w/port/...` assert paths above and MinGW's own `/build/mingw-w64-...` ones.
 
 It makes `Xenosaga Episode I.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I.dmg` (the app and a
 link to Applications, made with `hdiutil` without mounting anything). The same rules apply: your copy only, no

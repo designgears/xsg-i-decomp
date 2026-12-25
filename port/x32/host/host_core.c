@@ -29,6 +29,7 @@
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #define XSYM(n) "_" n
 #else
 #define XSYM(n) n
@@ -459,6 +460,20 @@ static int note_of(struct dl_phdr_info *i, size_t n, void *arg)
     }
     return 1;
 }
+#elif defined(__APPLE__)
+/* the program's LC_UUID, written as `dwarfdump --uuid` and macOS's own crash logs write it */
+static void uuid_of(void)
+{
+    const struct mach_header_64 *h = (const struct mach_header_64 *)_dyld_get_image_header(0);
+    const struct load_command *c = (const struct load_command *)(h + 1);
+    for (uint32_t k = 0; k < h->ncmds; ++k, c = (const struct load_command *)((const char *)c + c->cmdsize)) {
+        if (c->cmd != LC_UUID) continue;
+        const uint8_t *u = ((const struct uuid_command *)c)->uuid;
+        snprintf(build_hex, sizeof build_hex, "%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+                 u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]);
+        return;
+    }
+}
 #endif
 
 /* what the fault was, the registers that matter, the stack from the faulting function out */
@@ -545,6 +560,15 @@ void x32h_build_id(x32p buf, uint32_t size)
     if (size) snprintf(P(buf), size, "%s", build_hex);
 }
 
+void x32h_system_name(x32p buf, uint32_t size)
+{
+#ifdef __APPLE__
+    if (size) snprintf(P(buf), size, "macOS");
+#else
+    if (size) snprintf(P(buf), size, "Linux");
+#endif
+}
+
 /* a fault: where, in native code and in the window; then the game's own report (host_main.c on_fault: the
  * frame, the overlay, the native part from x32h_crash_text, into the log and a report file) if it set one, else
  * the native part here; then the default action */
@@ -591,6 +615,8 @@ static void fault_init(void)
     backtrace(prime, 2);   /* loads the unwinder now, not in the handler */
 #ifdef __linux__
     dl_iterate_phdr(note_of, NULL);
+#elif defined(__APPLE__)
+    uuid_of();
 #endif
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);

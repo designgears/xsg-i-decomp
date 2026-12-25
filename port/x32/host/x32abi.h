@@ -66,9 +66,11 @@ int x32h_signal(int sig, x32p handler, int siginfo);
 void x32h_backtrace_fd(int fd);          /* the native stack, with names, to fd */
 /* For the crash report (port/runtime/crash.c), from the game's fault handler: the fault as the host saw it, the
  * native registers and stack, with names where the program has them, as text into buf (NUL-terminated); its
- * length, 0 when there was no fault.  build_id: the program's (ELF build id, the PE's CodeView GUID and age), "". */
+ * length, 0 when there was no fault.  build_id: the program's (ELF build id, the PE's CodeView GUID and age, the
+ * Mach-O LC_UUID), "".  system_name: the host's system, "Linux", "Windows" or "macOS" (one game for all three). */
 int x32h_crash_text(x32p buf, uint32_t size);
 void x32h_build_id(x32p buf, uint32_t size);
+void x32h_system_name(x32p buf, uint32_t size);
 int x32h_raise(int sig);
 unsigned x32h_alarm(unsigned seconds);
 /* [debug] prof (port/runtime/prof.c): the calling thread's native pc and stack, hz times a second, from

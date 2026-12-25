@@ -129,6 +129,11 @@ void x32h_build_id(x32p buf, uint32_t size)
     if (size) snprintf(P(buf), size, "%s", build_hex);
 }
 
+void x32h_system_name(x32p buf, uint32_t size)
+{
+    if (size) snprintf(P(buf), size, "Windows");
+}
+
 void x32h_backtrace_fd(int fd)
 {
     CONTEXT c;

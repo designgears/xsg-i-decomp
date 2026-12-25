@@ -898,12 +898,13 @@ signal.
 |---|---|
 | Linux, both games | `$XDG_DATA_HOME/xsg/crashes`, else `~/.local/share/xsg/crashes` |
 | Windows, `xsg.exe` (64-bit) | `%APPDATA%\xsg\crashes` (the host's `XSG_WIN_DATA`, as the mods) |
+| macOS | `~/Library/Application Support/xsg/crashes` (the host sets `XDG_DATA_HOME` there) |
 | Windows, `xsg32.exe` | `crashes` beside `settings.ini` and `xsg.log` |
 
 Its head goes to the log as well, as `[fatal]` lines; the first is the line it always was (tools look for it):
 
 * the signal, the address, the vblank and the overlay, then the time and the seconds since the start;
-* the build id and which game it is (`64-bit, Linux|Windows`, `32-bit, Linux|Windows`);
+* the build id and which game it is (`64-bit, Linux|Windows|macOS`, as the host names its system; `32-bit, Linux|Windows`);
 * the scene, the map, the story's point and its goal (the Log's title), and the last eight scenes and maps;
 * the newest save as the save list last saw it (quicksave, autosave or a slot, how long before, the place), or "no
   save yet";
@@ -916,7 +917,8 @@ Its head goes to the log as well, as `[fatal]` lines; the first is the line it a
 * the log's last 16 KB.
 
 The build id finds the build the addresses belong to: on Linux the ELF one (`readelf -n`), on Windows the CodeView
-GUID and age as `llvm-readobj --coff-debug-directory xsg.exe` shows them (the 32-bit Windows build has none).
+GUID and age as `llvm-readobj --coff-debug-directory xsg.exe` shows them, on macOS the LC_UUID as `dwarfdump --uuid`
+and macOS's own crash logs show it (the 32-bit Windows build has none).
 
 **The screen** (`gpu/pcui/page_crash.cpp`, the setup screen's look): the game fills `GpuCrash`
 (`runtime/crash_shared.h`, 2 KB below the renderer's header in the shared memory), marks it stopped and wakes

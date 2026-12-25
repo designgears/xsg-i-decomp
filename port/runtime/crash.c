@@ -255,10 +255,13 @@ static int report_head(int sig, unsigned long addr, const char *why, int fds[2])
              xsg_active_overlay, what(sig));
     putf(both, "[fatal] at %04d-%02d-%02d %02d:%02d:%02d UTC, %lld s after the start\n", t[0], t[1], t[2], t[3], t[4], t[5],
          (long long)(now - g_started));
+#if defined(X32_WORLD)
+    char sys[24] = "64-bit, ";   /* one game for three systems: the host says which */
+    x32h_system_name(sys + 8, sizeof sys - 8);
+#endif
     putf(both, "[fatal] build %s, %s\n", g_build[0] ? g_build : "(no id)",
 #if defined(X32_WORLD)
-         /* one game for both systems; the Windows host sets XSG_WIN_DATA (achievements.c tells them apart so too) */
-         getenv("XSG_WIN_DATA") ? "64-bit, Windows" : "64-bit, Linux"
+         sys
 #elif defined(_WIN32)
          "32-bit, Windows"
 #else
