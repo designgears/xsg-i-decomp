@@ -1,6 +1,6 @@
 # Playing the whole game with the owner's settings
 
-## 0c. The end in one piece (2026-12-25, hand-ins `ending`, `ending2` and `towers`)
+## 0c. The end in one piece (2026-12-25, hand-ins `ending`, `ending2`, `towers` and `towers3`)
 
 Played in legs, each going on from the save the one before made (`.work/tools/ending/route_ending.py LEG`; saves, log and
 pictures in `.work/ending`; free walks with the explorer: `.work/tools/ending/legs.py`).  Events skipped, fights by the auto
@@ -40,8 +40,29 @@ then "The Proto Merkabah").
   cf2830 at y 18, a ledge with only its way back; the room is a puzzle of box stacks (units 10, 27 to 31 right, 86 to 91 left:
   three or six gone move the walls tA to tD and her walk-mesh part) and a drop (box 14, unit 109 on another ledge, then
   event 0's "Yes").  cf2820's trigger 3 -> the hall's entry 12, an island with only that door (the hall's lifts not tried).
-  Not played: tower 2's boss, button 8056, Segment Address 12 (cf2790 y 20), cf2810, cf2830's puzzle, cf2840, 8057.  How a
-  player reaches cf2790's bottom with the ring down (the hall's trigger 6, y 18) was not found.
+  Both towers were then played through (next item).
+- **Towers 2 and 3 played as a published walkthrough has them (hand-in `towers3`, legs `tw_2t` to `tw_3g` in
+  `.work/tools/ending/side.py`, `one_hit` on, events skipped):** cf2800's ladders 2 and 4 down, cf2790's bottom by its middle
+  door, the bottom's button (locator 0): the ring down (8050).  There the button's spoke is a piece of its own; the two cells
+  are reached through cf2800's lower-right door (unit 248, joined to the middle's right half) and lower-left door (unit 81, the
+  left half): both gone, the boss film; crossing event 3 (a line at z 8) starts the fight, won (8092).  cf2790's trigger 11
+  -> the hall's floor 18 south: button 8056 (bridge h2), then the lift pad (event 2, a square: it asks "Operate the elevator?"
+  as she steps on it, no button) to y 40 (8058) -> door 8 -> cf2820 -> cf2830.  cf2830: one shot takes a stack's lowest box,
+  the rest falls one down, so three gone put the plank on top at y 6 and six at y 0, the walkthrough's bridges.  Ladder 2 to
+  y 6, the right stack's top three (the barrel by them broken), ladder 2 down, its other three (plank at y 0, joined to the
+  middle) -> the south stairs out and back in (the boxes are back) -> ladder 1 to y 6, the left stack's top three, across,
+  ladder 0 down -> trigger 2 -> cf2840.  cf2840 (the music room): again a shot takes a pillar's lowest segment; 1 of the
+  right pillar (x 4, green), 3 of the left (x -4, blue), 4 of the back (z -9, red) open the door (`hantei`'s counts, 8054)
+  -> trigger 2 -> the hall's west path (y 18): button 8057 (bridge h3) -> trigger 9 -> cf2820's foot, its lift (8053) to y 30
+  -> trigger 3 -> the hall at y 40 by h3 -> the middle elevator (event 4, a square that asks) down -> event 10 (CIRCLE: from
+  0.7 off its line it works, from 1.0 not) with MOMO not in the line -> 376 -> a film, ev3471, the fight in cf9022, ev3480
+  -> cf2710 (point 382).  Seen: every room, both fights, each lift and door the walkthrough names.  No game fault on the way;
+  what went wrong was the harness's: the walker presses CIRCLE when held up, which takes a pad's "Yes" (the lift rode twice);
+  a shooter that counted by unit id broke too many segments; a save on a lift or in cf2830 loads with her at the lift's foot
+  or inside a box that is back (the room keeps its boxes only while she is in it; only save-anywhere can make such a save),
+  so those rooms are played door to door in one leg.  Not played (optional, the time limit): cf2830's rest (the upper bridge,
+  its second barrel, the drop to the hidden room with box 14 and event 0, the sealed door, box 13's enemy, 8100), Segment
+  Address 12 (cf2790 y 20), cf2810; the Field Ring from cf2830's barrel was not looked for in the items.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
   mesh's answer for a missing area; both keep what they have now.  The other callers of `UnduDataGetHeader` (camera, map, sound,
   fog, event lines, light, enemies, free camera) test the header or hand it to `UnduCheck`, which takes NULL.  Of the ~200 rooms
