@@ -75,9 +75,9 @@ struct Read {
     std::vector<std::vector<uint8_t>> levels;
     std::string problem;
 };
-/* PNG or DDS, as large as it likes but of the shape w x h; all mipmaps.  bc: the card reads BC; alpha, cut: as Levels, cut on the
-   file's scale. */
-Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut);
+/* PNG or DDS, as large as it likes but of the shape w x h; all mipmaps, from the largest that fits in `max` bytes.  bc: the card reads BC;
+   alpha, cut: as Levels, cut on the file's scale. */
+Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max);
 /* Writes the texture out once, under its key and name, for people who paint (renderer.texture_dump).  alpha: it is seen; over: it goes above 1.0. */
 void Dump(uint64_t key, const char* name, const std::vector<uint32_t>& px, int w, int h, bool alpha, bool over);
 

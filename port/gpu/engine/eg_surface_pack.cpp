@@ -93,11 +93,11 @@ uint64_t Stamp(const std::string& path) {       /* 0: not there */
 #ifdef _WIN32
     struct _stat64 st;
     if (_wstat64(Wide(path).c_str(), &st)) return 0;
-    return uint64_t(st.st_mtime) * 1000003u ^ uint64_t(st.st_size) << 1 | 1;
+    return (uint64_t(st.st_mtime) * 1000003u ^ uint64_t(st.st_size) << 1) | 1;
 #else
     struct stat st;
     if (stat(path.c_str(), &st)) return 0;
-    return (uint64_t(st.st_mtim.tv_sec) * 1000000007u + uint64_t(st.st_mtim.tv_nsec)) * 1000003u ^ uint64_t(st.st_size) << 1 | 1;
+    return ((uint64_t(st.st_mtim.tv_sec) * 1000000007u + uint64_t(st.st_mtim.tv_nsec)) * 1000003u ^ uint64_t(st.st_size) << 1) | 1;
 #endif
 }
 
@@ -304,7 +304,7 @@ File PackFind(uint64_t key) {
     return it->second.file;
 }
 
-Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut) {
+Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max) {
     Read r;
     const auto d = Whole(path);
     if (d.size() >= 4 && !std::memcmp(d.data(), "DDS ", 4)) {
@@ -329,6 +329,10 @@ Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cu
         r.problem = b;
     }
     if (!r.problem.empty()) r.levels.clear(), Log("%s: %s", path.c_str(), r.problem.c_str());
+    size_t bytes = 0;
+    for (const auto& l : r.levels) bytes += l.size();
+    while (bytes > max && r.levels.size() > 1)      /* (a size smaller: a quarter) */
+        bytes -= r.levels.front().size(), r.levels.erase(r.levels.begin()), r.w = std::max(1u, r.w / 2), r.h = std::max(1u, r.h / 2);
     return r;
 }
 

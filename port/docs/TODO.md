@@ -7,9 +7,8 @@ As of 2026-12-25. Take a line out when it is done.
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
 - Cutscenes and the game's own cameras are shown one step late, about 48 ms from the pad to the picture. Third person: 6 to 7.
 - Name tags and markers follow the last step, not the picture's moment.
-- Textures: the network's three programs compile on a PC's very first start (about 50 ms each, a stutter); the first two pooled buffers cost about 5 ms.
-- Texture packs (`MODS_TEXTURES.md`): their images are not counted in the memory limit nor dropped when unseen; no addressing by the artists' file names
-  (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered; never run on Windows.
+- Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
+  never run on Windows. Enlarged textures in sight are never made smaller, so with packs and `textures = enhanced` both, the limit can be passed by those.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps.
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.

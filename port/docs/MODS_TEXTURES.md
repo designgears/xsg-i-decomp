@@ -47,3 +47,10 @@ Save a file again and the game shows the new one within about a second, without 
 seen as soon as the mods are looked through again (see `MODS.md`). If a file cannot be read, the game's own texture is shown and the log says why.
 
 Textures from packs come before `[renderer] textures = enhanced`: a texture a pack has is never enlarged by the network.
+
+## Large packs
+
+A pack cannot fill the graphics card. Textures from packs share one budget with the enlarged ones: an eighth of the card's memory, at most 1 GB. One texture may
+take a 64th of that (16 MB with a card of 8 GB or more); a larger file is shown from the largest of its mipmaps that fits. Textures not drawn for a few seconds are let go when
+the budget is full, and read again when they come into sight. If what is on screen alone is too much, the largest are shown a size smaller for as long as the
+game keeps them loaded. Very large files cost loading time and memory while they are read, so 4 times the original size is a good upper end.

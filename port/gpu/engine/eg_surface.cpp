@@ -88,6 +88,9 @@ struct Picture {
     uint32_t file_gen = 0;                      /* of PackGen when `file` was looked for */
     File file;                                  /* a mod's that stands for it */
     Vulkan::ImageHandle filed;                  /* read from it */
+    size_t filed_bytes = 0, file_max = 0;       /* file_max: what it may take on the card, 0: its share of Limit */
+    bool reading = false, shrinking = false;    /* a read of the file is on its way; one to make it smaller */
+    bool listed = false;                        /* in g_on_card */
 };
 
 namespace {
@@ -287,7 +290,7 @@ void Work(bool packed) {
 
 /* The mipmaps of the originals and the mods' files, on threads of their own and not behind the network's work: a new room has hundreds,
    and made while drawing the mipmaps took 4 to 8 ms of a picture.  Until they are there the original is drawn as it is. */
-struct Side { std::weak_ptr<Picture> picture; File file; };     /* file.path "": the mipmaps */
+struct Side { std::weak_ptr<Picture> picture; File file; size_t max = 0; };     /* file.path "": the mipmaps */
 std::condition_variable& g_more_side = *new std::condition_variable;
 std::deque<Side>& g_side = *new std::deque<Side>;
 
@@ -312,7 +315,7 @@ void SideWork(bool bc) {
             }
         } else {
             /* the file's alpha is 255 = 1.0, the cut the game's (0x80 = 1.0) */
-            auto r = PackRead(job.file.path, p->w, p->h, bc, p->source.alpha, p->over ? p->cut : std::min(255, (p->cut * 255 + 64) / 128));
+            auto r = PackRead(job.file.path, p->w, p->h, bc, p->source.alpha, p->over ? p->cut : std::min(255, (p->cut * 255 + 64) / 128), job.max);
             m->w = r.w, m->h = r.h, m->format = r.format, m->levels = std::move(r.levels), m->file = std::move(job.file);
         }
         std::lock_guard<std::mutex> l(g_lock);
@@ -320,6 +323,7 @@ void SideWork(bool bc) {
     }
 }
 
+size_t Limit();
 void AskSide(const std::shared_ptr<Picture>& p, const File& file) {
     static bool started = false;
     if (!started) {
@@ -327,9 +331,10 @@ void AskSide(const std::shared_ptr<Picture>& p, const File& file) {
         const bool bc = g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE;
         for (int n = std::clamp(int(std::thread::hardware_concurrency()) / 4, 1, 3); n > 0; --n) std::thread(SideWork, bc).detach();
     }
+    if (!file.path.empty()) p->reading = true;
     std::lock_guard<std::mutex> l(g_lock);
     if (file.path.empty()) g_side.push_front({p, file});     /* (mipmaps are quick: they go first) */
-    else g_side.push_back({p, file});
+    else g_side.push_back({p, file, p->file_max ? p->file_max : Limit() / 64});       /* (at most 16 MB a texture with 8 GB on the card) */
     g_more_side.notify_one();
 }
 
@@ -342,7 +347,7 @@ void Files(const std::shared_ptr<Picture>& p, const char* name) {
     const File f = PackFind(p->key);
     if (f.path == p->file.path && f.stamp == p->file.stamp) return;
     p->file = f;
-    if (f.path.empty()) p->filed.reset();
+    if (f.path.empty()) p->filed.reset(), p->reading = false;
     else AskSide(p, f);
 }
 
@@ -367,8 +372,9 @@ void Ask(const std::shared_ptr<Picture>& p) {
 
 /* ---- What is on the card ------------------------------------------------------------------------------- */
 
-std::vector<std::weak_ptr<Picture>> g_on_card;
+std::vector<std::weak_ptr<Picture>> g_on_card;      /* what has `better` or `filed` */
 size_t g_bytes;
+int g_shrinking;                                    /* files being read again smaller */
 
 size_t Limit() {
     static size_t limit = 0;
@@ -381,20 +387,44 @@ size_t Limit() {
     }
     return limit;
 }
+void List(const std::shared_ptr<Picture>& p) {
+    if (!p->listed) p->listed = true, g_on_card.push_back(p);
+}
 void Trim() {
     g_bytes = 0;
     std::vector<std::shared_ptr<Picture>> have;
     for (const auto& w : g_on_card)
-        if (auto p = w.lock(); p && p->better) g_bytes += p->bytes, have.push_back(std::move(p));
+        if (auto p = w.lock()) {
+            if (p->better || p->filed) g_bytes += (p->better ? p->bytes : 0) + (p->filed ? p->filed_bytes : 0), have.push_back(std::move(p));
+            else p->listed = false;
+        }
     std::sort(have.begin(), have.end(), [](const auto& a, const auto& b) { return a->used < b->used; });
     g_on_card.clear();
     for (auto& p : have) {
-        if ((g_bytes > Limit() || !g_enhanced) && g_tick - p->used > 300) {
+        const bool unseen = g_tick - p->used > 300;
+        if (unseen && p->better && (g_bytes > Limit() || !g_enhanced)) {
             g_bytes -= p->bytes;
             p->better.reset(), p->asked = false;        // (when it is drawn again it comes from the cache)
-            continue;
         }
-        g_on_card.push_back(p);
+        if (unseen && p->filed && g_bytes > Limit()) {
+            g_bytes -= p->filed_bytes;
+            p->filed.reset(), p->filed_bytes = 0;
+            p->file = {}, p->file_gen = 0;              // (when it is drawn again it is read again)
+        }
+        if (p->better || p->filed) g_on_card.push_back(p);
+        else p->listed = false;
+    }
+    /* Still above it with only what is in sight: the largest files are read again a size smaller, and stay so */
+    if (g_bytes <= Limit() || g_shrinking) return;
+    std::vector<std::shared_ptr<Picture>> files;
+    for (const auto& w : g_on_card)
+        if (auto p = w.lock(); p && p->filed && !p->reading && p->filed_bytes > 64 * 1024) files.push_back(std::move(p));
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a->filed_bytes > b->filed_bytes; });
+    for (size_t over = g_bytes - Limit(), i = 0; over && i < files.size(); ++i) {
+        auto& p = files[i];
+        p->file_max = p->filed_bytes / 2, p->shrinking = true, ++g_shrinking;
+        AskSide(p, p->file);
+        over -= std::min(over, p->filed_bytes * 3 / 4);
     }
 }
 
@@ -491,19 +521,31 @@ void Tick(Vulkan::Device& dev) {
         }
         if (m->smooth || !m->file.path.empty()) {
             const bool current = m->file.path == p->file.path && m->file.stamp == p->file.stamp;    /* (not a file the mods have changed meanwhile) */
-            if (m->smooth) p->smooth = Upload(m->w, m->h, m->format, m->levels);
-            else if (current) p->filed = m->levels.empty() ? Vulkan::ImageHandle() : Upload(m->w, m->h, m->format, m->levels);     /* (one that cannot be read: the original) */
-            for (const auto& l : m->levels) left -= std::min(left, l.size());
+            size_t bytes = 0;
+            for (const auto& l : m->levels) bytes += l.size();
+            left -= std::min(left, bytes);
+            if (m->smooth) {
+                p->smooth = Upload(m->w, m->h, m->format, m->levels);
+                continue;
+            }
+            if (p->shrinking) p->shrinking = false, --g_shrinking;
+            if (!current) continue;
+            p->reading = false;
+            g_bytes -= std::min(g_bytes, p->filed ? p->filed_bytes : 0);
+            p->filed = m->levels.empty() ? Vulkan::ImageHandle() : Upload(m->w, m->h, m->format, m->levels);     /* (one that cannot be read: the original) */
+            p->filed_bytes = p->filed ? bytes : 0;
+            g_bytes += p->filed_bytes;
+            if (p->filed) List(p);
             continue;
         }
         p->better = Upload(m->w, m->h, m->format, m->levels);
         p->bytes = 0;
         for (const auto& l : m->levels) p->bytes += l.size();
         g_bytes += p->bytes;
-        g_on_card.push_back(p);
+        List(p);
         left -= std::min(left, p->bytes);
     }
-    if (g_tick % 128 == 0) Trim();
+    if (g_tick % 128 == 0 || (g_bytes > Limit() && g_tick % 8 == 0)) Trim();
 }
 
 }  // namespace eg::surface

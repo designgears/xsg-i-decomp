@@ -72,6 +72,9 @@ stall the picture.
 
 **Texture packs** (`eg_surface_pack.cpp`, `MODS_TEXTURES.md`): a file in a mod's `textures/` whose name begins with a texture's key replaces it, PNG or DDS, any size of the
 same shape. A thread watches the files in use and the mods once a second, files are read on threads, and the new image is swapped in between two pictures.
+Pack images count in the same limit as the enlarged ones, `min(1 GB, an eighth of the card)`: one may take a 64th of it (larger files are read from a smaller mipmap),
+what has not been drawn for 300 pictures goes when the limit is passed and is read again when drawn, and if what is in sight alone passes it, the largest files
+are read again a mipmap smaller.
 `texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under.
 
 ## Measured
