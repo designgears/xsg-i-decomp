@@ -184,6 +184,8 @@ void pm_words(char *s, int size)
 
     for (p = s; *p; p++)
         for (i = 0; i < sizeof word / sizeof word[0]; i++) {
+            if (*p != *word[i].is) /* most letters start no word: every item's text goes through here each time a menu opens */
+                continue;
             const int n = (int)strlen(word[i].is), m = (int)strlen(word[i].means), rest = (int)strlen(p);
             if (strncmp(p, word[i].is, (unsigned)n) || (p > s && letter(p[-1])) || letter(p[n]) || (p - s) + rest - n + m + 1 > size)
                 continue;
