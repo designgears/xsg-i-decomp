@@ -167,16 +167,16 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
     case XSG_ISO_GONE: snprintf(out, len, "The disc image is no longer there: %s", path ? path : ""); break;
     case XSG_ISO_UNREADABLE: snprintf(out, len, "Cannot read %s: %s", base, strerror(info ? info->err : EIO)); break;
     case XSG_ISO_NOT_FILE: snprintf(out, len, "%s is not a file", base); break;
-    case XSG_ISO_NOT_ISO: snprintf(out, len, "%s is not a disc image (no ISO9660 volume)", base); break;
+    case XSG_ISO_NOT_ISO: snprintf(out, len, "%s is not a disc image", base); break;
     case XSG_ISO_RAW:
         snprintf(out, len, "%s has raw 2352-byte sectors (.bin/.cue): convert it to an .iso with 2048-byte sectors", base);
         break;
-    case XSG_ISO_NOT_PS2: snprintf(out, len, "%s is not a PlayStation 2 disc (no SYSTEM.CNF)", base); break;
+    case XSG_ISO_NOT_PS2: snprintf(out, len, "%s is not a PlayStation 2 disc", base); break;
     case XSG_ISO_WRONG_GAME:
-        snprintf(out, len, "This is not Xenosaga Episode I (SLUS-20469): it boots %s", info && info->boot[0] ? info->boot : "something else");
+        snprintf(out, len, "%s is another game, or another release of it (%s)", base, info && info->boot[0] ? info->boot : "no game code");
         break;
     case XSG_ISO_INCOMPLETE:
-        snprintf(out, len, "%s is Xenosaga Episode I but incomplete (truncated, or a bad dump)", base);
+        snprintf(out, len, "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again", base);
         break;
     case XSG_ISO_CHD_CD:
         snprintf(out, len, "%s is a CD-mode CHD: this game is a DVD; make it with chdman createdvd", base);

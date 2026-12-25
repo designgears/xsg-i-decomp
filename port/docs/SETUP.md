@@ -17,12 +17,12 @@ always agree):
 | no `[game] iso` and no `*.iso` / `*.chd` in `<game_dir>/iso` (a packaged build: in the folder holding the AppImage or `xsg.exe`) | No disc image found |
 | the configured path is gone | The disc image set before is gone (`<path>` was moved or deleted) |
 | not a regular file / cannot open | `<file>` is not a file / Cannot read `<file>`: errno |
-| no ISO9660 PVD at sector 16 (2048-byte sectors) | not a disc image (no ISO9660 volume) |
+| no ISO9660 PVD at sector 16 (2048-byte sectors) | not a disc image (below it: an .iso or .chd made from the disc) |
 | PVD at 16 x 2352 (+16 / +24) | raw 2352-byte sectors (.bin/.cue): convert it to an .iso |
 | a CHD with CD units (`chdman createcd`) | a CD-mode CHD: make it with `chdman createdvd` |
 | no `SYSTEM.CNF` in the root | not a PlayStation 2 disc |
-| `BOOT2` names another executable | This is not Xenosaga Episode I (SLUS-20469): it boots `SLES_...` |
-| layer 0 longer than the file, or no `SLUS_204.69` | Xenosaga Episode I but incomplete (truncated, or a bad dump) |
+| `BOOT2` names another executable | `<file>` is another game, or another release of it (`SLES_...`); below it: the North American release (SLUS-20469) is needed |
+| layer 0 longer than the file, or no `SLUS_204.69` | Xenosaga Episode I, but part of it is missing: make the image from the disc again |
 | all good | Found: `<file>` (`7.9 GB`) |
 
 The extension does not matter: a `.bin` / `.img` with 2048-byte sectors is accepted.

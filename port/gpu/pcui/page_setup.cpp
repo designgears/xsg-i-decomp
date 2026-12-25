@@ -56,7 +56,9 @@ void SetupTake(const std::string& path, bool initial) {
         g_set.status = initial ? "The disc image can't be found" : "There is no such file";
         g_set.detail = path + (initial ? " was moved or deleted. Choose it again." : "");
     } else if (g_set.code == XSG_ISO_NOT_ISO) {
-        g_set.detail = "A disc image is an .iso, a .bin or .img with 2048-byte sectors, or a .chd made with chdman createdvd.";
+        g_set.detail = "Choose the .iso or .chd made from your Xenosaga Episode I disc (a .bin or .img with 2048-byte sectors works too).";
+    } else if (g_set.code == XSG_ISO_WRONG_GAME) {
+        g_set.detail = "This port needs Xenosaga Episode I as sold in North America (SLUS-20469).";
     }
     g_set.focus = g_set.code == XSG_ISO_OK ? 1 : 0;
     std::fprintf(stderr, "[xsg-gpu] setup: %s -> %s\n", path.c_str(), g_set.status.c_str());
@@ -67,7 +69,7 @@ void SetupOpen(int reason, const std::string& tried, const std::string& search_d
     g_set.up = true;
     if (reason != XSG_ISO_NONE && !tried.empty()) { SetupTake(tried, true); return; }
     g_set.status = "No disc image selected";
-    if (!search_dir.empty()) g_set.detail = "None was found in " + search_dir + ".";
+    if (!search_dir.empty()) g_set.detail = "None was found next to the game, in " + search_dir + ".";
 }
 void SetupClose() { g_set.up = false; }
 bool SetupUp() { return g_set.up; }
