@@ -92,22 +92,28 @@ Left over:
 
 ## Windows (WINDOWS.md)
 
-What only Windows can show. The cross builds of 2026-12-25 (with the classic renderer and after it went) compile, link and pack, but
-`t3box1` was in use at each look that day, so nothing merged since 2026-12-24 has run on Windows:
+What only Windows can show. On 2026-12-25 the release job's own zip (release.yml's Windows job run in a local
+container, the 64-bit `xsg.exe`) ran on `t3box1` (Windows 11, Intel graphics; the screen locked, so no window was
+seen and no frame time counts; `.work/tools/builds/t3box1-steps.md`, the tour). Seen there: a first start (the setup
+screen, the disc dropped on it, the title), a room, a fight, a cutscene, a save and its load, the title's Quit (both
+processes gone in 0.2 s, `settings.ini` and the pipeline cache written), New Game+, the randomizer, the enemy book (a
+sheet in the cache's `book` while a fight is won), the music player, photo mode (its picture in `[game]
+screenshot_dir`), text size 150, the modern title, Xenocard's new table, mods; settings, saves, mods and the cache
+under a folder named `山田 Ünïcödé`; the quicksave and `settings.ini` held open by another process while they are
+replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the old one kept). Not yet:
 
-- The new engine as the renderer, with the classic one gone: a boot, a room,
-  a fight, a cutscene; its pipeline list (`eg_warm.cpp`) and its HDR rows on a Windows HDR screen.
-- New Game+, the randomizer, the enemy book (its sheets written to `%LOCALAPPDATA%\xsg\cache\book` while a fight
-  goes on, replaced over an existing sheet), the music player, photo mode (its picture in `Pictures\xsg`), the title
-  and text sizes: one look each, and a save and its load, all from the zip.
-- The UTF-8 manifest (`port/packaging/windows/xsg.manifest`): an account whose name is outside the system code page
-  (`山田` on a Western Windows), its settings, saves, mods, cache and enemy book found; that a `settings.ini` with a
-  non-ASCII disc path from a build without the manifest only asks for the disc once more.
-- `Pictures` moved by OneDrive or by hand: screenshots now go to the folder the shell names (`gpu/win_files.cpp`),
-  built but not run on Windows.
-- A virus scanner holding a sheet, a cache file or `settings.ini` while it is replaced: both sides now try again
-  for up to 200 ms; not seen on Windows.
-- Achievements (WinHTTP, DPAPI) and mods: built, never run on Windows.
+- Its pipeline list (`eg_warm.cpp`) and its HDR rows on a Windows HDR screen; the window seen at all (a run with
+  the screen unlocked), closing it by its button, frame times on a quiet machine.
+- The UTF-8 manifest (`port/packaging/windows/xsg.manifest`) under a real account whose name is outside the system
+  code page (the test gave the game such folders, not such an account); that a `settings.ini` with a non-ASCII disc
+  path from a build without the manifest only asks for the disc once more.
+- Photo mode's and the screenshots' default folder, `Pictures\xsg`, and `Pictures` moved by OneDrive or by hand
+  (`gpu/win_files.cpp`): not tried, as the test may not write into the owner's Pictures.
+- A cache file or an enemy sheet held while it is replaced (only the save and `settings.ini` were).
+- The 32-bit `xsg32.exe` beyond its title and Quit.
+- Achievements (ACHIEVEMENTS.md): the login, the set and an unlock ran against the stand-in, never a real login. The 64-bit
+  `xsg.exe` keeps the token in plain text, as its `achievements.c` is built for Linux, so `xsg32.exe`'s DPAPI file and its
+  are not each other's; whether it should be protected there too (by xsg-gpu, which is native) is open.
 
 ## The 64-bit game process: x32 lowering (X32.md)
 
@@ -122,8 +128,9 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
   95 MB, the renderer 335 to 590 MB); it stopped at `vaporizer` on the route's own climb down the crane's ladder (`nav.py`).
 - Functions that end without a value their callers read (`gcc -flto -Wlto-type-mismatch -Wreturn-type` over the 32-bit build, X32.md):
   five fixed, the rest checked unused.
-- Test runs write only into their run folder (`wingame.py`: XDG folders and HOME of their own, pictures there too); its Windows
-  counterpart (APPDATA, LOCALAPPDATA) not run.
+- Test runs write only into their run folder (`wingame.py`: XDG folders and HOME of their own, pictures there too); on Windows
+  `.work/tools/builds/t3box1/run.ps1` does the same (APPDATA, LOCALAPPDATA, TEMP, `XSG_WIN_SAVES` and `XSG_WIN_DATA` of
+  each run's own; run on 2026-12-25).
 - The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
   misaligned Vector4s. A fight compares only from a seed set at the room's start; a test run that starts in lockstep from
   the first vblank would not need that.
@@ -131,7 +138,8 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
   its fault handler gets no ucontext; the native stack below them is complete. (`[debug] prof` samples through the host now.)
 - Windows x64 (the zip's `xsg.exe`, X32.md, On Windows): ran on t3box1's Intel card on 2026-12-25
   (`.work/tools/builds/t3box1-steps.md`); not yet: its frame times against the 32-bit build's and the graphics
-  presets on a quiet machine, an NVIDIA or AMD card under Windows, a first start from the release job's own zip.
+  presets on a quiet machine, an NVIDIA or AMD card under Windows. A first start from the release job's own zip:
+  seen (the Windows section above).
   Placeholders are merged two at a time, as Microsoft documents; more at once is untried.
 - `x32 lower`: InitialExec TLS on ELF.
 
