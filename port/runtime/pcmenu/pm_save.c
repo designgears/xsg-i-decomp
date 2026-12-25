@@ -1788,6 +1788,10 @@ static int delete_save(const PmCmd *c, PmReply *r)
     snprintf(b, sizeof b, "%.1100s/%s.bak", dir, to);
     if (fs_is(a, 0) && fs_move(a, b) != 0 && gone)
         return pm_deny(r, "The save could not be deleted. Is it open in another program?");
+    snprintf(a, sizeof a, "%s/%s.rach", g_save_dir, file);   /* what the achievements counted goes along */
+    snprintf(b, sizeof b, "%.1100s/%s.rach", dir, to);
+    if (fs_is(a, 0) && fs_move(a, b) != 0)
+        fs_remove(a);   /* a later save of that name must not take it over */
     g_deleted_id = r->val[0] = id_of(to);
     if (g_last_id == c->arg[0])
         g_last_id = 0;
@@ -1821,10 +1825,11 @@ static int undelete_save(const PmCmd *c, PmReply *r)
     snprintf(stem, sizeof stem, "%s", from);
     stem[strlen(stem) - strlen(PM_SAVE_EXT)] = 0;
     unique_name(to, sizeof to, g_save_dir, stem, PM_SAVE_EXT);
-    for (int bak = 0; bak < 2; ++bak) {
-        snprintf(a, sizeof a, "%.1100s/%s%s", dir, from, bak ? ".bak" : "");
-        snprintf(b, sizeof b, "%s/%s%s", g_save_dir, to, bak ? ".bak" : "");
-        if (fs_is(a, 0) && fs_move(a, b) != 0)
+    static const char *const with[] = {"", ".bak", ".rach"};   /* .rach: the achievements' progress, not needed */
+    for (int i = 0; i < 3; ++i) {
+        snprintf(a, sizeof a, "%.1100s/%s%s", dir, from, with[i]);
+        snprintf(b, sizeof b, "%s/%s%s", g_save_dir, to, with[i]);
+        if (fs_is(a, 0) && fs_move(a, b) != 0 && i < 2)
             return pm_deny(r, "The save could not be brought back.");
     }
     if (id == g_deleted_id)
