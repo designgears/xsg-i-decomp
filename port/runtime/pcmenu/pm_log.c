@@ -71,6 +71,15 @@ static const struct {
      NULL, "Beaten. MOMO learned the Tech Attack Dark Scepter."},
     {PM_SIDE_GAME, A_KUKAI, 0, 0, 0, 0, 7166, 999, PM_PACK(PM_CAT_KEY, 38), "Destroy Runner",     /* cf2120: the quiz machine */
      NULL, "Every question answered. It gave you %s."},
+    {PM_SIDE_ERRAND, A_KUKAI, 7127, 1, 1, 0, 7137, 999, 0, "Tom's doll",   /* cf1240 Tom; cf2100 the doll, its photo mail cf2030 */
+     "Tom's pink ghost doll went missing from his shop in the Dock Colony. Be kind to it if you find it.",
+     "You found Tom's doll on the Foundation. It sends you a photo by email."},
+    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3399, 999, 0, "The Professor's junk",                /* cf2110: a counter of his talks */
+     "The Professor at the Robot Academy will not work in a mess. Destroy the junk around his lab.",
+     "The junk is cleared. The Professor is back at work."},
+    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3305, 999, 0, "Robot parts",  /* cf2110 robo(): 3301..3305 each handed in */
+     "The Professor is building a giant robot. Bring him the robot parts the Segment Addresses hold.",
+     "The Professor has every robot part. Shion learned the Ethers he built from them."},
 };
 #define ERRANDS ((int)(sizeof errands / sizeof *errands))
 

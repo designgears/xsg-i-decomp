@@ -64,13 +64,18 @@ script that sets a flag and hands out an item, Ether, Tech or money):
 | Great Joe | (no flag: he waits for Jr. as leader) | 3135 | | cf1880..1883; Soul Rhapsody, Magnum Joe |
 | Mintia | (no flag: she is there while 8095 is 0) | 8095 | | cf2041, cf2180; Dark Scepter |
 | Destroy Runner | | 7166 | | cf2120, the quiz; key 38 |
+| Tom's doll | 7127 (Tom tells of it, cf1240) | 7137 | | cf2100, the Pink Bug; 7156 then 7157: its photo by email (mail 76, cf2030) |
+| The Professor's junk | 3400 >= 1 (4 bits: his talks, counted) | 3399 | | cf2110 TalkHak2, the junk destroyed |
+| Robot parts | 3400 >= 1 | 3305 | | cf2110 `robo()`: keys 57+58 (arms, 3302: the Throni Blade), 60+61 (legs, 3304), 56 (head, 3301), 59 (3303), all (3305); 3155 the giant robot's scene |
 
 A fight is listed only once won (nothing records that one was met). Casino prizes are `data\tanaka\CASINO.res` (51, the name at 4 in each
 124-byte entry) against the bought bytes at SaveData + 0x15190; 0, 1 and 36..38 can be bought again and are left out; 39..49 come at point 389, 50
 at 391 (`init_shpmenu`). The drill's prizes are the Progress page's finds of the drill with no area.
 
-Not named, because no flag for them was found in the scripts or the code: the Robot Academy's junk and quiz (PM Card C), the Fish Detector, the
-trades with Hammer, Tom's doll, the robot parts and the Throni Blade, and what flag 8108 (cf1440/1449, an Ether Tech) records. Mercurio-A guards
+Not named: the Fish Detector is key 71, taken at the cleaners (cf2090/2091/2230) and asked for by the fishing in cf2020;
+no script hands it back, so it is the start of the Engagement Ring and shows as that. The wife who tells of it (cf1210
+Talk_npc17_1) only counts her talks. No room script of Hammer's gives or takes an item or sets a flag of its own, so his
+trades, if there are any, are not in the scripts. Flag 8108 (cf1440/1449, an Ether Tech) is still unknown. Mercurio-A guards
 a Segment Address and shows as that.
 
 ## Over the field

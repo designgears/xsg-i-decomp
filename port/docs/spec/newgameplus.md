@@ -81,10 +81,36 @@ growth, and gets nothing twice. The kept people come in with full HP and EP at t
 - A normal new game runs the original's numbers: `xsg_newgame_begin` only logs the difficulty, and nothing is copied.
 - The difficulty is the setting `game.difficulty`, set by the screen before the start.
 
-## 7. State of checking
+## 7. What the story hands a strong party
+
+Read in the room scripts (`.work/progress/src`, `.work/tools/log/errands.txt`, `who_says.py`):
+- Items the story takes or checks for (`checkItem`, `removeItem`) are all key items, which are never kept. Money is taken
+  only by the drill (cf0160, 200 G), which checks the purse first.
+- A.G.W.S. given again: `setTakeAgws` / `resetTakeAgws` touch only the story's A.G.W.S. 17 and 18 (cf0322, cf0510, cf0516,
+  cf0691, cf0701, cf1800, cf9005, cf9012, cf9013). Their taken bits are not kept; their records (fitted parts) are, so
+  being given one again only sets its bit.
+- Joining (`setFriend`) sets one bit and `setPartyData` only the battle line and the leader, so the parts without Shion
+  (ST0701: Ziggy and MOMO) run with their kept records.
+- The fights the party cannot win (battle event bit 1, the party cannot hurt the enemy: cf0320/0321 with 29, cf0381,
+  cf0382, cf0411..0413 with 13) end by fleeing (cf0320 `EOB_Escape` sets 3031) or, with bit 0x10, by a loss the story goes
+  on from; strength does not change either. Other no-result fights: 24 (cf9025), 40 (cf9014), 104 (cf9012).
+- Fights that turn at a share of HP are the enemies' own scripts (`cmdHpPerGet`); a strong party may kill an enemy before
+  the turn. The room scripts never read a fight's result (their EOB methods go on), so the story goes on as after a win.
+
+## 8. State of checking
 
 Seen running (Linux, 2026-12-25): the screen at 1440x1080, 1920x1080 and 3440x1440; the offer from the save list; a
 round 2 from a clear data with everything kept, through the first fights with the kept levels and HP (Shion 42, 959 HP),
 the autosaves marked round 2 and loaded (camp menu); chaos joining in cf0510 (flag 141 set, `npcset_4`) at level 44 with
 full HP; a plain new game with the disc's numbers (Shion level 1, 80 HP). Tools: `.work/tools/log/look_ng.py`,
 `join_ng.py`, `watch_org.py`, `save_levels.py`; `port/tools/agent/playthrough.py NAME newplus:FILE`.
+
+Seen running (Linux, 2026-12-25, `ng_starts.py`, `ng_round3.py`, `ng_look2.py`): each thing kept alone, from one run of nine
+starts: only its part differs from a plain start (A.G.W.S. records equal the clear data's but for the current HP, which the
+first field frame fills; the taken mask keeps 22 and 26, not the story's 17, 18 and 24); "Only records" keeps the cards
+and the enemy records only; a round 3 on Hard from a clear data marked round 2, through the screen, saved by hand in
+cf0510 (header round 3) and loaded with the kept levels; the title's Continue with only a clear data, and its party
+picture in the list and on the screen.
+
+Not checked: Windows; the PS2's own clear data of a later round (the round 2 one is a copy with its header's round set);
+a New Game+ played to the end; the fights of section 7 played with a strong party (read only).
