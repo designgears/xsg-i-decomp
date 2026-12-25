@@ -41,6 +41,7 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
   A.G.W.S., the win pose and the result screen were clean (`f2fx_*`, `f7boss_1`, `f7win_2`, `f4t_1`).
 - Rooms (`r1.jpg`, `r2.jpg`): cf2020, cf2210, cf2130, cf0810, cf1040, cf1490, cf3010, cf3070, cf3100, cf3150, cf0520, cf2160 fill the width. Only at the right
   end of cf2210's street the model ends inside 16:9 (`.work/shots/wide/r1/cf2210_1.jpg`); not framed, the camera follows the player there.
+  Filled since (sides2): the free camera's walls over the gates are drawn there beside 4:3 alone (`CAMERA.md`, flag 32).
 - The Gnosis (ev2470): dark on dark, with black void inside 4:3 too; the ground goes to the edges. As made. ev2500 and ev2520 not looked at.
 - ev2020's see-through figure (2700 to 2810) is whole with the classic renderer at 21:9; the new engine draws none of it (`ev2020_pair.jpg`,
   new left). Not a widescreen matter: it is missing in the middle too. Not the drop beside 4:3; cause not found.
@@ -52,7 +53,28 @@ and after: `d4walk/walk_05.png` and `d4fix/walk_03.png` (16:9), `d4fix_uw/walk_0
 `.work/route/shots/fail_1798201091.png` and `v390l/cf0390_w01.png`. ev2160's tunnel and ev3391's close-up stay as they were (`ev/fix/`).
 All 361 field rooms that can be walked into, one picture each at 16:9 from where she comes in (`fix/scan.txt`, `fix_low_sheet.png`): none
 with a flat side; the plainest are dark rooms with plain walls. The Command Center's teal veil (`fail_1798200694.png`, in the event after the
-`lure` leg) looks the same but was not seen again.
+`lure` leg) is the same fault: seen again with the old rule and gone with the new one (`cc_before_after.png`, `leg_old`, `leg_fix`).
+
+**cf2210's black end (sides2, 2026-12-25, `.work/shots/sides/tour/`)**: cf2210 is map 1319, so the free camera's pieces of cf2070 (map 1306,
+the same set) never came to it. It has them now, and those marked 32 (the walls over the gates, the gates' far side) are also drawn with the
+game's camera, beside 4:3 alone, while the picture is wider and the new engine draws. At 16:9 and 21:9 the right end is a brick wall instead
+of black (`cf2210_169_before_after.png`, `cf2210_219_before_after.png`; before above). The 4:3 part of the arrival picture is the same to
+the pixel at both widths (`b169`/`f169`, `b219`/`f219`); the pictures after walking differ inside 4:3 only where a monster and its minimap
+mark had moved (the arrival frame differs by one between runs). Beside 4:3 the wall now also covers a lit strip of pavement that floated in
+the black at 21:9. The free camera in cf2210 shows the canal's other bank as in cf2070 (`free_cf2210_1.png`, without the pieces left).
+
+**Field rooms from all over their ground (sides2, 2026-12-25, `.work/shots/sides/scan2/`)**: every field room at 21:9 from 3 to 6 places spread
+over the ground the minimap reads (triggers left out), 1506 pictures (`all/`, `all/scan.txt`; tools `.work/tools/sides/roomscan.py`,
+`scan2.sh`, `triage.py`). Sorted by how much the side steps in colour at the 4:3 edge against just inside (`edgestep.py`: the Command Center's
+veil and cf0351's flat colour 1.07 and 1.22, repaired 0.00), by black, flat and straight cuts beside 4:3 (`triage_*.jpg`). No picture steps
+above 0.13 and those are ordinary rooms. Black beside 4:3 is where the room ends or is open (cf0381, cf0840, cf0850, cf0860, cf1410, cf1450,
+cf2440, cf2520, cf2530, cf2860, cf3030, cf3120 and their copies), dark inside 4:3 too and not cut at the edge: as made. Not scanned: cf0322,
+cf0681, cf0682, cf0691, cf0701, cf0831, cf0852, cf1891, cf3121 (not walking on arrival), cf2720, cf2729, cf2810, cf2819 (no ground of the
+usual kind).
+
+**Cutscenes (sides2)**: w1-wide's pictures (`.work/shots/wide/`) cover 72 cutscenes at 21:9 and five at 16:9; with the picture growing
+sideways 16:9 is the middle of 21:9. Flagged the same way, the worst again with this build (`.work/shots/sides/ev/re/`): ev2090 is whole now;
+ev2401 (framed narrower, the room ends), ev2520 (dark on dark), ev2041 and ev2060 (dark walls going on) are as listed above.
 
 ## How far it got
 

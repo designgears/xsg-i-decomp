@@ -129,9 +129,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Films: a light column 1 pixel wide at the right edge of the picture (x 1118 in a 1280 x 720 window; grey in the credits, cyan in
   cf9024), in both builds: believed to be the film's picture sampled past its edge.
 - New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
-- Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player. The model
-  ends there: not the VU's drop beside 4:3 (`CAMERA.md`). The free camera's canal pieces (`freecam_rooms.h`, map 1306) might fill it if drawn
-  with the game's camera while the picture is wider than 4:3; not tried.
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change took 24 to 42 ms more than
   its two vblanks (loading on the game thread; in play on the fade's black, here by a test jump), the start of a fight 11, loading a large effect 27, opening
   the main menu 11 (6 ms reading its pages' tables and 6.6 ms its first snapshot, `pcmenu/pm_core.c open_pages` and `publish`). A picture's image made on the card
@@ -146,8 +143,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
   some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 
-- New engine, widescreen: the flat colour beside 4:3 in cf0351 and cf0390 is repaired (`spec/WIDEEV.md`). The teal veil in the Command
-  Center while Shion speaks (the `lure` leg; `.work/route/shots/fail_1798200694.png`) looks the same but was not seen again.
 
 ## The story, played (`tools/agent/route.py`)
 
