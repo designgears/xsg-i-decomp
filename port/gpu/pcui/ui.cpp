@@ -278,6 +278,16 @@ float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_
             best = q = word;
         }
         if (!best) best = p;
+        if (best > p && Run(t, 0, 0, 0, p, best, false) > w) {   // one word wider than the line (a file's path): cut it where it fills it
+            const char* end = best;
+            best = p;
+            for (const char* c = p; c < end;) {
+                const char* n = c + 1;
+                while (n < end && (static_cast<unsigned char>(*n) & 0xC0) == 0x80) ++n;   // whole UTF-8 characters
+                if (best > p && Run(t, 0, 0, 0, p, n, false) > w) break;
+                best = c = n;
+            }
+        }
         if (draw) Run(t, x, y + float(lines) * lh, col, p, best, true);
         ++lines;
         p = best;

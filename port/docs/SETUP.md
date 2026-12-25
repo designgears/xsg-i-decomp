@@ -87,3 +87,12 @@ Continue boots the game; the next start skips setup; with an empty `game_dir` (n
 extracted-iso) SLUS comes from the ISO and the game reaches the first field scene
 (cf0210, MC_VOK21), as with extracted-iso; a moved image shows "set before is gone";
 Quit exits both processes; headless runs unchanged.
+
+Verified 2026-12-25 (CachyOS, a hidden KWin Wayland session, NVIDIA): the AppImage of a packaged
+tree, copied to a folder of its own, with an empty home: the setup screen appears ("No disc image
+selected"); R opens the KDE file dialog through the portal; a random 3 MB `wrong.iso` typed into it is
+refused ("not a disc image"); the real image is found, a mouse click on Start the game saves it as
+`[game] iso` in `~/.config/xsg/settings.ini` and boots. With a gamepad, on the "can't be found" screen of
+a long path: X opens the dialog, Right skips the greyed Start to Quit, A quits both processes; the hints
+show the pad's buttons. A path with no space in it used to run past the card's edge; it now breaks
+where it fills the line (`ui.cpp Para`).
