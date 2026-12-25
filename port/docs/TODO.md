@@ -159,11 +159,10 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
   3440 x 1440, the card under 0.7 ms a picture), loading a large effect. The camp menu's first snapshot with 544 items is 4 to 6 ms, most of it the game's own
   checks per item (who may equip it). Entering cf1210 the picture waited 2.5 and 7.5 ms for the 256 x 256 star sky (20 to 23 ms to make on its thread,
   with a second game running).
-- xsg-gpu's memory (`ENGINE.md`, textures ahead): 412 to 432 MB through the eight rooms (110 s), 417 to 480 over 330 s.
-  What still grows (about 10 MB a minute uncapped, less each round) is the card driver's memory behind Granite's command pools on the four threads of
-  "Textures ahead": every texture uploaded takes a command buffer of its thread, and a pool keeps as many as its thread ever used in one frame, with their
-  memory (`.work/tools/smooth/eg_livetrace_tmp.cpp.txt` found it). Several uploads to one command buffer, or Granite giving pools back, would bound it lower.
-  `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
+- xsg-gpu's memory (`ENGINE.md`, Measured): 340 to 346 MB over 600 s uncapped through the eight rooms; its own memory still grows 1 to 2 MB a minute
+  uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
+- Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad
+  was read there, 4 to 5 ms walking. The display's own queue (fifo, a fixed rate on a display a little slower than it) not measured: headless runs only.
 - Test fights `battle_boss` and `battle_fx` (fightshots) with `game.auto_battle = 1`: the game ends with signal 11 in `auto_fight.c` (a null read at 0x10
   under `calcUPGet`); they run with it off (2026-12-25).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.

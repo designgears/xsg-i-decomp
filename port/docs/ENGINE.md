@@ -41,6 +41,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_frame.h` | what a picture consists of: registers, assets, the list of draws |
 | `eg_mesh.cpp`, `eg_image.cpp`, `eg_program.h` | meshes from the game's VIF codes, textures, the VU1 programs by number |
 | `eg_ahead.*` | threads that decode textures and make skies before the picture that needs them ("Textures ahead") |
+| `eg_upload.*` | their images onto the card in batches ("Textures ahead") |
 | `eg_scene.cpp`, `eg_part.*` | the models |
 | `eg_regs.cpp`, `eg_names.*`, `eg_prim.*` | the packets: registers, names, prims, copies and captures |
 | `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
@@ -136,7 +137,8 @@ length) changed after the newest step read the pad (`xsg_input.cpp Steered`), sh
 picture had them, at that step or as far past it as that picture was, never back (`Way::Hold`; the third-person eye too): the next step already has the
 new input, and a forecast past it would go on as she went and come back by up to 14 px (1080 lines) within 50 ms when she starts or stops.  Snapping
 back to the step itself was a jump of up to 3 cm when the input changed in the middle of a forecast (turning on the spot, 2026-12-25). Nothing is waited for: that step is the newest one. A game camera whose forecast misses by half of its way three steps in a row (a script moves it) is
-drawn between the last two steps for a second, one step later. At a cut the newest step is shown at once. What marks a place in it goes with the picture's
+drawn between the last two steps for a second, one step later. That change costs one picture shown twice: the wait at the newest step goes into the delay at once
+(`Time::At`); grown a tenth of a vblank at a time, it held every other picture for a third of a second (cf2130 and cf2240 entered on foot, 2026-12-25). At a cut the newest step is shown at once. What marks a place in it goes with the picture's
 moment (`hud.cpp` Then, from the last two steps that say: the target cursor, the A.G.W.S. sight, the damage numbers, which the game puts a step late; the
 minimap's arrow and its view, and with them the goal's ring). Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
 
@@ -185,9 +187,12 @@ alone passes it, the largest enlarged ones go back to the original (and stay so)
 A part names its textures when it comes on the ring, before its step is complete and drawn, and the game sends a texture set before the parts that use
 it. So `Want` (`eg_scene.cpp`, the walk of `BuildPart`) asks for them then, and four threads of their own (`eg_ahead.*`) do the work while the game goes on:
 textures decoded out of their set (`eg_image.cpp Ahead`), what `textures = enhanced` makes of a sky (`sky.cpp Ahead`), the mipmaps and sharper textures of
-`texture_filter = smooth` (`eg_surface.cpp Tick`), and each of them onto the card (Granite takes the transfer queue for that where the card has one). The
+`texture_filter = smooth` (`eg_surface.cpp Tick`), and each of them onto the card. The
 picture that draws one takes it if it is done, and otherwise waits for that one alone (`ahead::Finish`; one no thread has begun yet it does itself): nothing is drawn
-late, grey or with another texture, and the pictures are the same as before. What a texture's first draw says of its alpha (TCC, the alpha test) is still decided
+late, grey or with another texture, and the pictures are the same as before. The threads' images go to the card in batches (`eg_upload.cpp`): copied into a
+buffer of their own when made, and copied onto the card by one command buffer for all of them, sent when a thread has no more work, the batch holds 32 images or
+16 MB or its first is 2 ms old, and by whoever takes a finished job (`ahead::Finish`, `ahead::Done`) before it draws with it, so nothing waits longer than
+before. Made one at a time, each image took a command buffer out of its thread's pool, and the driver kept the memory of every one a pool ever had at once. What a texture's first draw says of its alpha (TCC, the alpha test) is still decided
 on the drawing thread (`surface::Fit`). A set that changes or goes waits for its jobs first (`ahead::Settle`).
 
 The images made during play (the picture brought to the window, the buffers' copies, the pool of the passes' targets) come out of larger blocks of the card's memory
@@ -360,7 +365,17 @@ profile (an index, `port/runtime/cd_index.c`); what is left of a room change and
 unpacking under 1 %. The camp menu's first snapshot with 544 items: 3.8 and 5.8 ms in two runs, 6.1 to 6.4 before (the items' descriptions 0.25 ms instead of
 1.2: `pm_words` compares a letter first), the tables 0.35 ms (read once since). Through the eight rooms uncapped (`mem2.py`, 110 s), xsg-gpu: 458 to 550 MB before, 412 to 432 MB with the heap as above
 (`eg_heap.cpp`, `eg_frames.cpp`), minor page faults 71 000 before, 6.6 million with the fixed limit alone, 480 000 with both, the CPU the same within the
-noise (45 to 50 s). Over 330 s: 417 to 480 MB; what grows is the driver's memory behind the command pools of the four threads (TODO.md).
+noise (45 to 50 s). Over 330 s: 417 to 480 MB, the driver's memory behind the command pools of the four threads growing; with the uploads in batches
+(`eg_upload.cpp`) 366 to 396 MB, and over 600 s 340 to 346 MB: the device's mappings stay at 112 MB (165 before), the rest of the process's own memory
+goes from 100 to 113 MB, 111 to 113 in the last three minutes (it grew 7 MB a minute before). The game process (`game2.py`, 330 s, 123 rounds of two
+room changes, F5, the camp menu, a fight and F9, a film and F9): 101 to 105 MB, 5 threads, 8 open files, 4 shared mappings, the same from round 13 on.
+
+Pacing in play (`pace.py`, 2026-12-25, game at 60, three rooms walked through and a fight, 60, 120 and 144 pictures a second and free running): all
+pictures on time but one at each room change (a cut: nothing lies between) and one where a game camera's forecast stops being trusted (above); before,
+that change held every other picture for a third of a second. The fight: none late at any rate. The opening of a fight is the game's own 30 a second.
+From the pad being read to the picture: 4 to 5 ms (median) walking, where the game says what comes next; 37 ms in a fight, which does not (one step and
+its lateness: between two steps), the same at 60, 120 and 144. Before the pad is read: up to one step (33 ms, 17 on average: the game reads the pad
+once a step) and up to 8 ms until the input is taken from the window (the UI's tick, 125 a second). Not measured: the display's own queue (headless).
 
 `resolution = 200` adds 0.6 to 0.7 GB on the card. From the pad being read to the finished picture, third person, walking, 165 to 175 pictures a second: 6 to 7 ms, with the classic one 82 to 85.
 
