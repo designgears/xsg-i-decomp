@@ -406,7 +406,7 @@ std::vector<Section> Make() {
                {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},
                 {"off", "Off", "Only when you press J."}}),
         Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
-        Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails and minigame prizes, and a note says when one begins or ends."),
+        Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."),
         Choice("game.log_button", "Goal button", "The controller button that shows the current goal. The game no longer sees it.",
                {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}),
         Head("Map"),

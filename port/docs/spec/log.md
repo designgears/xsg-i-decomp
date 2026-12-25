@@ -49,9 +49,29 @@ simulator.
 ## Side goals
 
 Shown only once the player could know of them: Segment Addresses found and not opened (with the Segment File; whether the decoder is had, or lost),
-emails that can still be answered (the Progress page's count), the drill, the casino and Xenocard with prizes left (once seen), and finds that only
-the simulator still has. A note over the field when a Segment Address is found or opened. Errands, optional bosses and the prizes by name are not in
-it yet: their flags are not known.
+emails that can still be answered (the Progress page's count), the errands and optional fights below, the drill, the casino and Xenocard with prizes
+left (once seen; the drill's and the casino's by name, and how many come later in the story), and finds that only the simulator still has. A note
+over the field when a Segment Address is found or opened and when an errand begins or ends ("New side goal: ...", "Side goal done: ...").
+
+Errands and fights by the flags their room scripts set (`.work/progress/src/scene_stNNNN.evt.java`; `.work/tools/log/errands.py` lists every
+script that sets a flag and hands out an item, Ether, Tech or money):
+
+| Side goal | Begun | Done | Until | From |
+|---|---|---|---|---|
+| Tony's map | 7005 = 1 or key 9 (Hazardous Area Map) held | 7038 | 170 | cf0620 Tony; the Captain hands the map (cf0510/0516); item 3 |
+| Luty's flower | 7131 >= 1 (2 bits, counted up by trips on the Elsa) | 7136 | | cf1220, cf0511, cf1210; item 44 |
+| The Engagement Ring | 7165 (fished up, cf2020) | 3228 | | cf2040/2041, the woman in the Iron Man; key 23 |
+| Great Joe | (no flag: he waits for Jr. as leader) | 3135 | | cf1880..1883; Soul Rhapsody, Magnum Joe |
+| Mintia | (no flag: she is there while 8095 is 0) | 8095 | | cf2041, cf2180; Dark Scepter |
+| Destroy Runner | | 7166 | | cf2120, the quiz; key 38 |
+
+A fight is listed only once won (nothing records that one was met). Casino prizes are `data\tanaka\CASINO.res` (51, the name at 4 in each
+124-byte entry) against the bought bytes at SaveData + 0x15190; 0, 1 and 36..38 can be bought again and are left out; 39..49 come at point 389, 50
+at 391 (`init_shpmenu`). The drill's prizes are the Progress page's finds of the drill with no area.
+
+Not named, because no flag for them was found in the scripts or the code: the Robot Academy's junk and quiz (PM Card C), the Fish Detector, the
+trades with Hammer, Tom's doll, the robot parts and the Throni Blade, and what flag 8108 (cf1440/1449, an Ether Tech) records. Mercurio-A guards
+a Segment Address and shows as that.
 
 ## Over the field
 
@@ -72,3 +92,10 @@ warnings and the side goals. The minimap shares a corner only if it is set to th
 
 Seen running, from copies of saves (`.work/tools/log/look_log.py`, `.work/progress/saves`): points 10, 25 (Woglinde), 110 (Pleroma), 115 and 162
 (Elsa), 174 (Cathedral Ship), 373, and 391 with its warning. The goals of the other stretches follow from the scripts only.
+
+`.work/tools/log/look_log2.py` (point 326, 1440x1080) goes through the real input paths: J as an SDL key event, the mouse as SDL motion and button
+events (`[debug] input_test` move / click; the renderer's `menu_test_set` MOVE / CLICK drives only the game's own UI, not this menu), the gamepad
+as a virtual pad's buttons; and the errand notes, Luty's flags set by hand. Seen: J brings the card back; the Log tab, the Side goals view and a
+row take clicks; the shoulders change the page, north the view, the d-pad the row; "New side goal: Luty's flower." and "Side goal done: Luty's
+flower." over the field; the Log's rows in System > Gameplay. The side goals' check counts frames since the last one: the game loop does not run
+on every vblank, and a check on `xsg_frame % 30` never came.

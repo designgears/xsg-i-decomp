@@ -11,10 +11,13 @@
 #include "../xsg_settings.h"
 
 /* the game's */
-extern unsigned char GameLoopState[];
+extern unsigned char SaveData[], GameLoopState[];
 extern int MenuScenarioNoGet(void);
 extern int xglFlagsGet(int bit_offset, int bit_count);
 extern int dataEvtBoxChk(int event_id);
+extern int xglCdSync(void);
+extern int xglCdGetFileSize(const char *path);
+extern int xglCdReadFile(const char *name, void *buffer, int mode, int flags);
 extern int xsg_in_game;
 
 #define GL_SCENE (*(const unsigned *)(GameLoopState + 0x18))
@@ -44,6 +47,43 @@ static const char *const area_at[PM_PROGRESS_AREAS] = {
 #define KEY_SEGMENT_FILE 11
 
 static int flag(int bit) { return xglFlagsGet(bit, 1) != 0; }
+
+/* Errands and fights the story does not need, by the flags their room scripts keep (.work/tools/log/errands.py; spec/log.md).
+   begun: the flag that says the player has taken it on, and the value it has then at least (a counter); 0: the scripts keep
+   none, so it shows only once done, the player may never have met it.  key: a key item that also says it is under way.
+   until: the point from which it can no longer be done (999: never).  gift: what it gives (PM_PACK), named in the text. */
+enum { A_ELSA = 2, A_DOCK = 4, A_DURANDAL = 7, A_KUKAI = 8 };     /* pm_progress_table.h's areas */
+static const struct {
+    signed char kind, area;
+    short begun, bits, at_least, key, done, until;
+    int gift;
+    const char *title, *open, *closed;
+} errands[] = {
+    {PM_SIDE_ERRAND, A_ELSA, 7005, 1, 1, 9, 7038, 170, PM_PACK(PM_CAT_ITEM, 3), "Tony's map",      /* cf0620: the talk, cf0510: the map */
+     "Tony is looking for the Hazardous Area Map. Find it and bring it to him on the Elsa.", "Tony has his map back. He gave you %s."},
+    {PM_SIDE_ERRAND, A_DOCK, 7131, 2, 1, 0, 7136, 999, PM_PACK(PM_CAT_ITEM, 44), "Luty's flower",  /* cf1220; trips count it up */
+     "Luty is growing the seed you gave her. Look in on her in the Dock Colony after some time away.", "Luty's flower bloomed. She gave you %s."},
+    {PM_SIDE_ERRAND, A_KUKAI, 7165, 1, 1, 0, 3228, 999, PM_PACK(PM_CAT_KEY, 23), "The Engagement Ring",   /* cf2020, cf2040 */
+     "You fished up the ring the woman in the Iron Man lost. Take it back to her.", "The ring is back with its owner. She gave you %s."},
+    {PM_SIDE_FIGHT, A_DURANDAL, 0, 0, 0, 0, 3135, 999, 0, "Great Joe",                            /* cf1880..1883 EOB */
+     NULL, "Beaten in a gunfight. Jr. learned the Tech Attack Soul Rhapsody and the Ether Magnum Joe."},
+    {PM_SIDE_FIGHT, A_KUKAI, 0, 0, 0, 0, 8095, 999, 0, "Mintia",                                  /* cf2041, cf2180 EOB */
+     NULL, "Beaten. MOMO learned the Tech Attack Dark Scepter."},
+    {PM_SIDE_GAME, A_KUKAI, 0, 0, 0, 0, 7166, 999, PM_PACK(PM_CAT_KEY, 38), "Destroy Runner",     /* cf2120: the quiz machine */
+     NULL, "Every question answered. It gave you %s."},
+};
+#define ERRANDS ((int)(sizeof errands / sizeof *errands))
+
+/* 0: not met (or no longer to be done), 1: under way, 2: done */
+static int errand_state(int i, int point)
+{
+    if (flag(errands[i].done))
+        return 2;
+    if (point >= errands[i].until || !errands[i].begun)
+        return 0;
+    return xglFlagsGet(errands[i].begun, errands[i].bits) >= errands[i].at_least
+        || (errands[i].key && dataEvtBoxChk(errands[i].key));
+}
 
 /* The goal of the story now: an index in goals[] whose title is set, or -1 */
 static int current(int point)
@@ -138,6 +178,19 @@ static void sides_out(PmLog *out, int done)
                  : g->lost_decoder ? "Its decoder can no longer be had."
                  : "Find its decoder. The Segment File lists the ones you have.");
     }
+    for (int i = 0; i < ERRANDS; i++) {
+        char gift[PM_NAME] = "";
+        if (errand_state(i, MenuScenarioNoGet()) != (done ? 2 : 1) || !(s = side_add(out, errands[i].kind, done, errands[i].area)))
+            continue;
+        s->ref = -1;
+        if (errands[i].gift) {
+            pm_name(gift, sizeof gift, errands[i].gift);
+            if (PM_CAT_OF(errands[i].gift) == PM_CAT_KEY)
+                pm_key_text(gift);
+        }
+        snprintf(s->title, sizeof s->title, "%s", errands[i].title);
+        snprintf(s->text, sizeof s->text, done ? errands[i].closed : errands[i].open, gift);
+    }
     if (!done && progress.ready) {
         static const struct { int kind; const char *title, *what; } game[] = {
             {PM_PROG_DRILL, "The drill", "prizes it gives only once are still to be won"},
@@ -161,6 +214,60 @@ static void sides_out(PmLog *out, int done)
             snprintf(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An E.V.S. point takes you in.", sim);
         }
     }
+}
+
+/* The casino's prizes by name: data\tanaka\CASINO.res (src/ov11/res.h CasinoResourcePrefix), read once */
+#define CASINO_FILE "data\\tanaka\\CASINO.res"
+#define CASINO_PRIZES 51
+#define SAVE_CASINO 0x15190     /* mini_g.c SaveWork: a byte a prize, 1: bought */
+#define KEY_CASINO_PASSPORT 14
+static char casino[CASINO_PRIZES][PM_NAME];
+
+static int casino_names(void)
+{
+    static int have;
+    unsigned char *f;
+    int size;
+
+    if (have || xglCdSync() || (size = xglCdGetFileSize(CASINO_FILE)) < 8 + CASINO_PRIZES * 124)
+        return have;
+    if (!(f = malloc(((unsigned)size + 2047u) & ~2047u)))
+        return 0;
+    if (xglCdReadFile(CASINO_FILE, f, 0, 1) > 0) {
+        for (int i = 0; i < CASINO_PRIZES; i++)         /* CasinoPrize: coin_cost, name[40], description[80] */
+            pm_text(casino[i], sizeof casino[i], (const char *)f + 8 + i * 124 + 4);
+        have = 1;
+    }
+    free(f);
+    return have;
+}
+
+static void prize_add(PmLog *out, int game, int later, const char *name)
+{
+    PmLogPrize *p;
+
+    if (out->n_prizes >= PM_LOG_PRIZES || !*name)
+        return;
+    p = &out->prize[out->n_prizes++];
+    p->game = game;
+    p->later = later;
+    snprintf(p->name, sizeof p->name, "%s", name);
+}
+
+/* The prizes of the games whose side goals are shown: what the Progress page counts, by name */
+static void prizes_out(PmLog *out, int point)
+{
+    for (int i = 0; i < progress.finds; i++) {
+        const PmProgressFind *f = &progress.find[i];
+        if (f->area < 0 && f->state != PM_FIND_FOUND && progress.kind[PM_PROG_DRILL].seen)
+            prize_add(out, PM_PROG_DRILL, f->state == PM_FIND_LATER, f->name);
+    }
+    if (!progress.kind[PM_PROG_CASINO].seen || !casino_names())
+        return;
+    /* mini_g.c init_shpmenu: 0, 1 and 36..38 are sold again and again; 39..49 from the point 389 on, 50 from 391 */
+    for (int i = 2; i < CASINO_PRIZES; i++)
+        if ((i < 36 || i > 38) && !SaveData[SAVE_CASINO + i])
+            prize_add(out, PM_PROG_CASINO, (i >= 39 && point < 389) || (i == 50 && point < 391), casino[i]);
 }
 
 void pm_log_publish(PmLog *out)
@@ -202,6 +309,7 @@ void pm_log_publish(PmLog *out)
     if (xsg_cfg_on("game.log_sides")) {
         sides_out(out, 0);
         sides_out(out, 1);
+        prizes_out(out, point);
     }
 }
 
@@ -271,8 +379,18 @@ static unsigned segments_now(int opened)
 static void sides_tick(PmLogHud *h, int fresh)
 {
     static unsigned found, opened;
+    static signed char was[ERRANDS];
     const unsigned f = segments_now(0), o = segments_now(1);
     char msg[PM_MSG];
+
+    for (int i = 0; i < ERRANDS; i++) {
+        const int st = errand_state(i, MenuScenarioNoGet());
+        if (!fresh && st > was[i] && xsg_cfg_on("game.log_sides")) {
+            snprintf(msg, sizeof msg, st == 2 ? "Side goal done: %s." : "New side goal: %s.", errands[i].title);
+            note(h, st == 2 ? PM_HUD_NOTE_SIDE_DONE : PM_HUD_NOTE_SIDE_NEW, msg);
+        }
+        was[i] = (signed char)st;
+    }
 
     for (int i = 0; !fresh && i < SEGMENTS && xsg_cfg_on("game.log_sides") && dataEvtBoxChk(KEY_SEGMENT_FILE); i++)
         if ((o & ~opened) >> i & 1) {

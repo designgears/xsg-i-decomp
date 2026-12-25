@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace pcui {
 namespace {
@@ -28,8 +29,10 @@ const char* SideIcon(const PmLogSide& s) {
     switch (s.kind) {
     case PM_SIDE_SEGMENT: return ic::kLock;
     case PM_SIDE_MAIL: return ic::kEnvelope;
-    case PM_SIDE_GAME: return s.ref == PM_PROG_DRILL ? ic::kWrench : s.ref == PM_PROG_CASINO ? ic::kPokerChip : ic::kCards;
+    case PM_SIDE_GAME: return s.ref == PM_PROG_DRILL ? ic::kWrench : s.ref == PM_PROG_CASINO ? ic::kPokerChip : s.ref == PM_PROG_CARDS ? ic::kCards : ic::kGameController;
     case PM_SIDE_SIM: return ic::kMonitor;
+    case PM_SIDE_ERRAND: return ic::kUser;
+    case PM_SIDE_FIGHT: return ic::kSword;
     default: return ic::kTarget;
     }
 }
@@ -133,6 +136,32 @@ void Fact(R& d, const char* name, int n, ImU32 ink) {
     Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
 }
 
+/* A game's prizes still to be had, by name (one of a name with its count); those the story has not let in yet only counted */
+void Prizes(R& d, int game) {
+    const PmLog& g = L();
+    std::vector<std::pair<std::string, int>> names;
+    int later = 0;
+    for (int i = 0; i < g.n_prizes; ++i) {
+        const PmLogPrize& p = g.prize[i];
+        if (p.game != game) continue;
+        if (p.later) { ++later; continue; }
+        auto same = std::find_if(names.begin(), names.end(), [&](const auto& n) { return n.first == p.name; });
+        if (same != names.end()) ++same->second;
+        else names.push_back({p.name, 1});
+    }
+    std::string now;
+    for (const auto& [name, n] : names)
+        now += (now.empty() ? "" : ",  ") + name + (n > 1 ? " x" + std::to_string(n) : "");
+    if (!now.empty()) {
+        Text(kLabel, d.x, d.top(34).cy(), c::kText3, "Still to be had", kL, d.w);
+        d.top(Para(kBody, d.x, d.y + 2, d.w, c::kText, now.c_str(), 9) + 16);
+    }
+    if (later > 0) {
+        const std::string more = std::to_string(later) + (later == 1 ? " more comes" : " more come") + " later in the story.";
+        Text(kLabel, d.x, d.top(34).cy(), c::kText3, more.c_str(), kL, d.w);
+    }
+}
+
 void Detail(R d, int i) {
     const PmLog& g = L();
     if (g_view == kStory) {
@@ -147,7 +176,8 @@ void Detail(R d, int i) {
         Head(d, SideIcon(s), s.done ? c::kText2 : c::kText, s.title);
         Where(d, s.area);
         d.top(Para(kBody, d.x, d.y + 6, d.w, c::kText2, s.text) + 24);
-        if (s.kind == PM_SIDE_SEGMENT || s.kind == PM_SIDE_GAME || s.kind == PM_SIDE_SIM)
+        if (s.kind == PM_SIDE_GAME && (s.ref == PM_PROG_DRILL || s.ref == PM_PROG_CASINO)) Prizes(d, s.ref);
+        else if (s.kind == PM_SIDE_SEGMENT || (s.kind == PM_SIDE_GAME && s.ref >= 0) || s.kind == PM_SIDE_SIM)
             Text(kLabel, d.x, d.top(34).cy(), c::kText3, "The Progress page lists these one by one.", kL, d.w);
         return;
     }

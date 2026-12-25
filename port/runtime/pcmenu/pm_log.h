@@ -30,6 +30,7 @@ int pmLogGoalScene(void);
 #define PM_LOG_DONE 128
 #define PM_LOG_SIDES 40
 #define PM_LOG_PLACES 12
+#define PM_LOG_PRIZES 64
 
 typedef struct {
     int32_t area;               /* pm_progress's area (PmProgress.area[]), -1: none */
@@ -42,12 +43,13 @@ enum { PM_SIDE_SEGMENT = 0,     /* a Segment Address found and not opened yet */
        PM_SIDE_MAIL,            /* emails that can still be answered */
        PM_SIDE_ERRAND,          /* someone wants something */
        PM_SIDE_GAME,            /* a minigame with prizes left */
-       PM_SIDE_SIM };           /* finds left that only the simulator still has */
+       PM_SIDE_SIM,             /* finds left that only the simulator still has */
+       PM_SIDE_FIGHT };         /* a fight the story does not need */
 typedef struct {
     int32_t kind;               /* PM_SIDE_* */
     int32_t done;
     int32_t area;               /* -1 */
-    int32_t ref;                /* PM_SIDE_SEGMENT: 1..18 (its place: PmItems.segment[]); PM_SIDE_GAME: PM_PROG_DRILL.. */
+    int32_t ref;                /* PM_SIDE_SEGMENT: 1..18 (its place: PmItems.segment[]); PM_SIDE_GAME: PM_PROG_DRILL.., -1 */
     int32_t count;              /* emails waiting, prizes or finds left; 0 */
     char title[PM_NAME];
     char text[PM_DESC];
@@ -62,6 +64,13 @@ typedef struct {
     int32_t lost;               /* gone for good already */
 } PmLogPlace;
 
+/* A minigame's prize that is had only once and is not had yet: the page lists them under their game's side goal */
+typedef struct {
+    int32_t game;               /* PM_PROG_DRILL or PM_PROG_CASINO */
+    int32_t later;              /* not to be had yet at this point of the story */
+    char name[PM_NAME];
+} PmLogPrize;
+
 typedef struct {
     int32_t ready;
     int32_t has_goal;           /* 0: nothing to say (the story's end, or a stretch the table does not know) */
@@ -73,6 +82,8 @@ typedef struct {
     PmLogSide side[PM_LOG_SIDES];       /* open ones first */
     int32_t n_places;
     PmLogPlace place[PM_LOG_PLACES];    /* places seen with something left, the one the party is in first */
+    int32_t n_prizes;
+    PmLogPrize prize[PM_LOG_PRIZES];    /* of the games the player has the passports of */
 } PmLog;
 
 /* What is over the field.  Every change counts up a serial: pcui shows the new thing for a few seconds. */
