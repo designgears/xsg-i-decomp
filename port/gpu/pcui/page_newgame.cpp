@@ -146,15 +146,20 @@ int Choice(const R& q, const char* s, Look l, bool can_left, bool can_right) {
     return x >= q.r() - tw - 34 ? 1 : 0;
 }
 
-/* The five levels side by side; a click chooses one */
+/* The five levels on one track, the chosen one's mark sliding along it; a click chooses one */
 void Levels(const R& q, Look l) {
     const float w = std::min(140.0f, (q.w - 260) / 5), x0 = q.r() - 5 * w;
+    const bool focus = l == kFocus;
+    Round({x0, q.y + 7, 5 * w, q.h - 14}, focus ? Fade(c::kInk, 0.22f) : c::kWell, 8);      // the track: the five read as one choice
+    const float at = ui.motion ? Ease(Key("ng.level"), float(g_diff), 22) : float(g_diff);
+    Round({x0 + at * w + 3, q.y + 10, w - 6, q.h - 20}, focus ? c::kInk : c::kGold, 6);
     for (int i = 0; i < 5; ++i) {
-        const R b{x0 + float(i) * w + 3, q.y + 9, w - 6, q.h - 18};
-        const bool on = i == g_diff, focus = l == kFocus;
-        if (on) Fill(b, focus ? c::kInk : c::kGold, 6);
-        else if (Over(b)) Fill(b, focus ? Fade(c::kInk, 0.25f) : IM_COL32(255, 255, 255, 30), 6);
-        Text(kLabel, b.cx(), b.cy(), on ? (focus ? c::kGold : c::kInk) : InkOf(l == kCurrent ? kPlain : l), kLevels[i].label, kC, b.w - 8);
+        const R b{x0 + float(i) * w + 3, q.y + 10, w - 6, q.h - 20};
+        const bool on = i == g_diff;
+        if (!on && Over(b)) Round(b, focus ? Fade(c::kInk, 0.16f) : IM_COL32(255, 255, 255, 24), 6);
+        // the label takes the mark's ink as the mark comes under it, not at once
+        const float under = std::clamp(1 - std::fabs(at - float(i)), 0.0f, 1.0f);
+        Text(kLabel, b.cx(), b.cy(), Mix(InkOf(l == kCurrent ? kPlain : l), focus ? c::kGold : c::kInk, under), kLevels[i].label, kC, b.w - 8);
         if (Clicked(b) && !on) g_diff = i, g_focus = kDiff, Sfx(PM_SFX_MOVE);
     }
 }
@@ -384,8 +389,8 @@ void PageNewGame(const R& body) {
     }
     PopClip();
     constexpr float kFigH = 150;
-    if (area.h - content >= kFigH + 70) {      // room under the options: the difficulty's numbers fill it
-        const R f{area.x + 8, area.b() - kFigH - 8, area.w - 16, kFigH};
+    if (area.h - content >= kFigH + 70) {      // room under the options: the difficulty's numbers, right under them (at the foot they left a hole)
+        const R f{area.x + 8, area.y + content + 48, area.w - 16, kFigH};
         Heading(area.x + 16, f.y - 22, ("What " + std::string(kLevels[g_diff].label) + " changes").c_str(), area.w - 32);
         Figures(f);
     }
