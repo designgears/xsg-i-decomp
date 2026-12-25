@@ -68,6 +68,8 @@ def title():
             break
     c(op="press", buttons="START", hold=2, gap=120)
     c(op="press", buttons="CIRCLE", hold=2, gap=60)   # New Game
+    c(op="idle", n=60)
+    c(op="press", buttons="CIRCLE", hold=2, gap=60)   # the new game's screen: Start has the focus, a plain new game
     st = auto(8000)
     expect(st["scene"] == "cf0210", "the tutorial room after the opening")
 

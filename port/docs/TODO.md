@@ -103,7 +103,7 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - The Log: Hammer's trades and flag 8108 are not in the room scripts (`spec/log.md`); the new errands (Tom's doll, the Professor's junk, robot parts) seen in the Log on a save with their flags set by hand, not played.
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); a Segment Address is marked on the room that holds its prize, not on its door; people worth talking to are not marked (the scripts do not say which talk is new); most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
-- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` still presses the title's New game as before and stops on the new screen; only the enemy
+- New Game+ (`spec/newgameplus.md`): `tools/agent/route.py` presses Start on the new screen but was not run (its agent daemon is the old Linux one); the fights of its section 7 were read, not played with a strong party; only the enemy
   database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): no turning 3D model of the enemy (the native menus have no model
