@@ -856,7 +856,10 @@ static int stream_check(int stream_flags, SoundRingStatus *ring)
                     (ring->write_position + 4096) % ring->capacity;
                 ring->state++;
             } else if (ring->read_position == ring->write_position) {
-                return request == 3 ? -1 : 0;
+                /* The IOP's ring holds 4 blocks; the original stops at 3 free, which it always sees on
+                 * the way to 4 when frames come faster than blocks.  Under fast-forward two refills can
+                 * fall between two frames, and a stream that waited for 3 would stay open for ever. */
+                return request >= 3 ? -1 : 0;
             }
         }
         result = 1;
