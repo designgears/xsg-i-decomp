@@ -42,6 +42,15 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
   presses while the game stood still are not played back. The menus take the pad once a frame
   (`MenuPad`): a button that came and went since the last one is down for that frame. Keys, clicks and
   the wheel reach the menus as events and the game's mouse as counters already.
+* **A press just after a menu** (2026-12-26): a pad button held as a native menu closes (the press that closed it) is
+  not the game's until it is let go (`PadState.stale`); one pressed after the close is, at once (it used to wait until
+  every button was up). A key held through a menu stays up for the game until pressed again. The game itself kept
+  START, TRIANGLE and CROSS unseen for 16 to 32 frames after the menu, a shop or the pause (`gameLoopCG.status`), and
+  START and TRIANGLE also in the fade after a load or a room change (25 to 62 frames): now such a press ends that wait,
+  and one in the fade is kept for up to 64 frames (src/main/game.c `WaitFirst`, `GameModeCfMain`, `GameModePause`).
+  START 0, 1, 2 or 5 frames after "Load this save?" (or after cancelling it) paused in each of 33 tries by keys and by pad
+  (`.work/tools/hours/loadstart.py`), where it was lost in 10 to 12 of 12 before; in 3 more the field was not the
+  player's for a long while after the load (TODO.md).
 * **Merge with `XSG_PAD`**: buttons are OR'ed with the script. Pressure bytes come from the
   live pad, and are 0xff for scripted buttons. `XSG_PAD_LIVE=0` ignores live input (a pure
   scripted run on a desktop). `XSG_PAD_STICK=FROM-TO:LX,LY[:RX,RY],...` scripts the analog

@@ -115,7 +115,6 @@ bool g_sdl;
 bool g_menu_open;
 int g_deadzone = 8000;
 int g_trigger = 8000;
-bool g_release;             // a menu just closed: see Publish
 bool g_using_pad;           // the gamepad was used last, not the keyboard or the mouse
 
 #ifdef XSG_GPU_SDL
@@ -133,6 +132,7 @@ struct PadState {
     int axis[SDL_GAMEPAD_AXIS_COUNT] = {};
     uint8_t downs[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};   // ... per button, the triggers last (kLT, kRT)
     uint32_t menu_taps = 0;    // pressed since the last MenuPad, as its bits
+    bool stale[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};   // held as a menu closed (the press was the menu's): not the game's until let go
 };
 std::map<SDL_JoystickID, PadState> g_pads;
 
@@ -290,7 +290,7 @@ void Rumble() {
    button name: south, east, dpup...), axis (leftx, lefty, rightx, righty,
    lefttrigger, righttrigger; VALUE -32768..32767), move (NAME = X/Y, window
    pixels: the pointer goes there), click (the same, and the left button is held
-   for HOLD vblanks there), drag / rdrag (from NAME = X/Y with the left / right
+   for HOLD vblanks there; mclick, rclick the middle, the right one), drag / rdrag (from NAME = X/Y with the left / right
    button held, VALUE = DX/DY pixels moved evenly over HOLD vblanks), wheel
    (at NAME = X/Y, VALUE notches, HOLD 0), pad (NAME on, HOLD 0: from then on button and axis entries go to a
    gamepad of SDL's own, a virtual one, which comes in as a real pad does and logs the rumble it is given). */
@@ -333,8 +333,9 @@ void ParseTest(const char* s, uint32_t base = 0) {
                 t.code = SDL_GetGamepadAxisFromString(f[2].c_str());
                 t.value = std::atoi(f[3].c_str());
                 ok = t.code != SDL_GAMEPAD_AXIS_INVALID;
-            } else if (kind == "MOVE" || kind == "CLICK") {
+            } else if (kind == "MOVE" || kind == "CLICK" || kind == "MCLICK" || kind == "RCLICK") {   // (middle, right)
                 t.kind = kind == "MOVE" ? 3 : 4;
+                t.code = kind == "MCLICK" ? SDL_BUTTON_MIDDLE : kind == "RCLICK" ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT;
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
             } else if ((kind == "DRAG" || kind == "RDRAG") && f.size() >= 5) {
                 t.kind = 5, t.code = kind == "DRAG" ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
@@ -428,7 +429,7 @@ void Push(const TestEv& t, bool down) {
         if (t.kind == 3) return;
         SDL_zero(e);
         e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-        e.button.button = SDL_BUTTON_LEFT;
+        e.button.button = Uint8(t.code);
         e.button.down = down;
         e.button.clicks = 1;
         e.button.x = t.x;
@@ -635,6 +636,7 @@ bool Event(const SDL_Event& e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
+        if (e.key.repeat) return true;   // (a key held through a menu, whose g_keys were cleared, stays up until pressed again)
         if (e.key.scancode < SDL_SCANCODE_COUNT) {
             if (e.type == SDL_EVENT_KEY_DOWN && !g_keys[e.key.scancode]) ++g_key_downs[e.key.scancode];
             g_keys[e.key.scancode] = e.type == SDL_EVENT_KEY_DOWN;
@@ -826,9 +828,12 @@ void Publish() {
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
     for (auto& [id, p] : g_pads) {
         uint8_t* t = &p == second ? taps2 : taps;
+        for (int b = 0; b < kRT + 1; ++b)   // let go of, or pressed again
+            if (p.stale[b] && (p.downs[b] || !(b < kLT ? p.btn[b] : p.axis[b == kLT ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger)))
+                p.stale[b] = false;
         for (auto& [b, mask] : g_padmap)
             if (&p == second || (b != turbo && b != goal && b != map && !(photo >> b & 1))) {
-                if (p.btn[b] && &p != second) m |= mask;
+                if (p.btn[b] && !p.stale[b] && &p != second) m |= mask;
                 tap(t, mask, p.downs[b]);
             }
         tap(t, g_lt, p.downs[kLT]);
@@ -836,7 +841,8 @@ void Publish() {
         std::memset(p.downs, 0, sizeof p.downs);
         if (&p == second) continue;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
-            if (std::abs(p.axis[a]) > std::abs(ax[a])) ax[a] = p.axis[a];
+            if (std::abs(p.axis[a]) > std::abs(ax[a]) && !(a == SDL_GAMEPAD_AXIS_LEFT_TRIGGER && p.stale[kLT]) &&
+                !(a == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER && p.stale[kRT])) ax[a] = p.axis[a];
     }
     Second(second, doing, taps_do, taps2);
     if (ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger) m |= g_lt;
@@ -852,9 +858,6 @@ void Publish() {
     if (m & RS_RIGHT) st[0] = 0xff;
     if (m & RS_UP) st[1] = 0x00;
     if (m & RS_DOWN) st[1] = 0xff;
-    // a button that closed a menu is not a press for the game: nothing until all are up
-    if (g_release && !(m & 0xffff)) g_release = false;
-    if (g_release) m &= ~0xffffu, std::memset(taps, 0, sizeof taps);
     const uint32_t buttons = m & 0xffff;
     uint8_t pr[12];
     for (int i = 0; i < 12; ++i) pr[i] = (buttons & kPressBit[i]) ? 0xff : 0;
@@ -883,7 +886,16 @@ void Publish() {
 
 /* ---------------------------------------------------------------- in-game menu */
 void SetMenuOpen(bool open) {
-    if (g_menu_open && !open) g_release = true;
+#ifdef XSG_GPU_SDL
+    // a button that closed a menu is not a press for the game, until it is let go; one pressed after the close is
+    // (holding back every button until all were up lost a START pressed at once after closing the camp menu)
+    if (g_menu_open && !open)
+        for (auto& [id, p] : g_pads) {
+            for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) p.stale[b] = p.btn[b];
+            p.stale[kLT] = p.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger;
+            p.stale[kRT] = p.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger;
+        }
+#endif
     g_menu_open = open;
 #ifdef XSG_GPU_SDL
     std::memset(g_keys, 0, sizeof g_keys);   // no key held across the menu

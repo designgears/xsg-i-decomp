@@ -174,6 +174,18 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   stalled picture, nor the A.G.W.S. fight's keys tapped (built the same way, not seen).
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
+- A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26). Open: after "Load this save?"
+  on a save that starts at its room's entrance (cf0670's, by the Elsa's lift, with the goal card up) the field was not the player's for
+  about 3000 vblanks in 3 of 36 tries, and START then went unseen; a second START 60 frames on paused. Why it stays busy so long is not
+  known (the lift's arrival or `encount_lock` are guesses); not tried on other room entrances.
+- The mouse alone (2026-12-26, headless, `.work/tools/hours/mouse.py`: cf0130, cf0670): talking by a click on a person, a shop (buy with
+  + and the wheel, sell, a right click leaves), the camp menu by a middle click, each tab by a click, an item used, an accessory taken
+  off and put on, a Tech raised, a mail read, a save made, a right click out: all work. What a new player trips on:
+  - With `[mouse] field = hold` (the default) a click on what is not a person (a save point, a shop terminal) does not walk there or
+    use it: it is CIRCLE where she stands, so a click on cf0670's save point across the room opened again the shop she faced. Nor are
+    those outlined under the pointer. Picking save points and terminals as people are picked would be the fix; not small.
+  - A Med Kit used on someone at full HP does nothing and says nothing (the original only buzzes).
+  - The hints at a screen's foot show keys (Enter, Esc) while the mouse is in use.
 
 ## The first hour, as a new player sees it (2026-12-25)
 
@@ -187,6 +199,13 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   these screens in a real window (headless by `input=` at 1920x1080 only: title, New Game, pause page, its Load, setup card), Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
   event slot's name while an event is up.
 - Played again from New Game with the keyboard and mouse and with a pad (2026-12-25, headless): the opening, the simulator's tutorial fight.
+- Played in one line from New Game (2026-12-26, headless, `.work/tools/hours/first.py`, its own saves): the title and New Game by the
+  mouse, the tutorial fight and the ruins' three fights by keys (both at level 2, a Med Kit found), Drone SPX, the first save at
+  cf0251's save point by the pad, the hangar's fight and Drone GX by the pad, the lab; then a Tech raised with T.Pts by the pad
+  (right to Upgrades, A, Upgrade). The walking and the A.G.W.S. turns were the route's, not a player's. Nothing found wrong. The
+  first shop is later (cf0390, Mission 3). On the Techs page nothing says that right goes to the Upgrades (A there is Assign).
+- Since a START or TRIANGLE pressed in the fade into a room is kept (STAGE10_INPUT.md), one mashed to skip a scene that lands in
+  that fade opens the pause or the camp menu, where it used to be dropped; a held TRIANGLE (the skip) does not. Not seen in play.
 
 ## Bugs
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost

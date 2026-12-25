@@ -2006,6 +2006,18 @@ void GameDrawSync(void)
     }
 }
 
+/* The wait the field keeps after the menu, a shop or the pause (status counts 32 or 16 frames down, over a second at
+   times): START, TRIANGLE and CROSS went unseen in it, and a player who pressed at once after closing the menu lost the
+   press.  Now a press ends it (GameModePause, GameModeCfMain), but not one in its first frame: the original menu's own
+   closing press can still be in that.  Called once a frame. */
+static int WaitFirst(void)
+{
+    static int was;
+    const int st = gameLoopCG.status, first = st != 0 && (was == 0 || st >= was);
+    was = st;
+    return first;
+}
+
 static int GameModeEvtTools(void)
 {
     if (game_mode_status == 0) {
@@ -2039,6 +2051,8 @@ static int GameModeEvtTools(void)
 
 static int GameModePause(void)
 {
+    if (!WaitFirst() && (PadData.pressed & 0x840))
+        game_mode_status = 0;
     if (game_mode_status == 0) {
         /* START ends the pause, and on the PC CROSS too: the card reads like a menu, and a menu closes with its back button */
         if (((u16)PadData.pressed & 0x840) != 0) {
@@ -2206,6 +2220,22 @@ int GameModeCfMain(void)
 
     gameLoopCG.flags &= ~1;
     SCRIPT_incCfTime();
+    {   /* START and TRIANGLE (the pause, the menu) are seen only while the field is free for them: one pressed in the wait
+           above, or in the fade after a load or a scene change (SCRIPT_sceneChangeTimeGet: 25 frames, up to 62), was lost.
+           It is kept for up to 64 frames now, and ends the wait. */
+        static u16 kept;
+        static int age;
+        if (WaitFirst())
+            kept = 0;
+        else if (PadDataCG.pressed & 0x810)
+            kept = PadDataCG.pressed & 0x810, age = 0;
+        else if (kept && ++age <= 64)
+            PadDataCG.pressed |= kept;
+        else
+            kept = 0;
+        if (kept)
+            gameLoopCG.status = 0;
+    }
     if (PadDataCG.pressed & 0x810) {
         const u64 *button_words;
         u64 held_buttons;

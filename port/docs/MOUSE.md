@@ -115,7 +115,7 @@ Xenocard game only player 1 (pad 1) is driven by the mouse.
 coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and field walking.
 
 A test that drives the game over the agent link (`wingame.py`) moves the real pointer with `g.ui("input=0:MOVE:x/y:1")`
-and clicks with `g.ui("input=0:CLICK:x/y:3")` (window pixels; `xsginput::TestInput` makes SDL events, which reach the
+and clicks with `g.ui("input=0:CLICK:x/y:3")` (`MCLICK`, `RCLICK`: the middle and right buttons; window pixels; `xsginput::TestInput` makes SDL events, which reach the
 HUD pointer, the title and the game's menus as a real mouse would). `g.ui("mouse=x/y")` and `g.ui("click")` move only
 the system screen's own pointer. The setup card runs before the link is up: `[debug] input_test` (same specs, frame =
 setup frame) reaches it, since its loop reads the queued events headless too.
