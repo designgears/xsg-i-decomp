@@ -1,0 +1,13 @@
+# A translation or new wording: one entry per text.  Fill this file with all of your disc's texts:
+#   python port/tools/mods/xsg_text.py export game.iso text
+# then write each msgstr.  An empty msgstr leaves the text as it is.  Keep every {..} code.
+#
+# One entry, as it looks (the # in front of each line keeps it out of use):
+#
+# msgctxt "scene\\SCE01001.evt"
+# msgid "The text as the game has it."
+# msgstr "What it becomes."
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"

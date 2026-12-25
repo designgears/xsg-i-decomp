@@ -271,6 +271,11 @@ environment variable the setting took over; it is no longer read.
 | `[achievements] notices` | `1` | 0, 1 | live | – | A notice at the top of the screen when one is unlocked. |
 | `[achievements] presence` | `1` | 0, 1 | live | – | 0: the site is not told what the player is doing. |
 | `[achievements] host` | (empty) | URL | at the next start of achievements | – | Another server than retroachievements.org, for tests: `http://127.0.0.1:PORT`. |
+| `[mods] enabled` | `1` | 0, 1 | live | – | Use the mods in the mods folders (0: the game as on the disc). MODS.md. |
+| `[mods] order` | – | – | live | – | Mod folder names, comma-separated: the first wins where two have the same file. Others come after, by name. |
+| `[mods] off` | – | – | live | – | Mod folder names, comma-separated, that are switched off. |
+| `[mods] dir` | – | – | live | – | Another folder with mods in it, after the data folder's mods and the one beside the program. |
+| `[mods] scan` | – | – | live | – | Changed by the Mods page's Look for new mods: both processes look at the mod folders again. |
 | `[overlay] mode` | `off` | off, fps, full | live | `XSG_GPU_OVERLAY` | Performance overlay (F10 cycles). |
 | `[debug] log` | (empty) | text | restart | `XSG_LOG` | Log level (number; empty: default). |
 | `[debug] log_file` | (empty) | text | restart | `XSG_LOG_FILE` | Write the game log to this file instead of stderr. |

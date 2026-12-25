@@ -1008,20 +1008,22 @@ add_library(xsg_chdr STATIC ${XSG_LIBCHDR_UNITY} ${CMAKE_CURRENT_SOURCE_DIR}/../
 target_include_directories(xsg_chdr PRIVATE ${XSG_LIBCHDR_INCS} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime)
 target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
+# mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
+add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
 add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp look.cpp audio.cpp xsg_input.cpp glyphs.cpp native.cpp native_mid.cpp native_sky.cpp native_skin.cpp native_fx.cpp native_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "-msse4.1;-w")
 target_include_directories(xsg-gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtime ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/pcmenu ${XSG_GS_DIR}/include
   ${CMAKE_CURRENT_BINARY_DIR} ${parallel_gs_SOURCE_DIR}/Granite/third_party/stb/stb ${XSG_IMGUI_DIR})
 if(WIN32)
   # Only SDL3.dll (copied next to the exe) besides system DLLs: the MinGW runtime is static.
-  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr winhttp)   # winhttp: achievements (pcui/ach_net.cpp)
+  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods winhttp)   # winhttp: achievements (pcui/ach_net.cpp)
   target_link_options(xsg-gpu PRIVATE -static -static-libgcc -static-libstdc++)
   # POSIX stand-ins (mkdir, pread, setenv) and 64-bit file offsets for xsg-gpu's own sources.
   target_compile_options(xsg-gpu PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/xsg_win_compat.h)
   target_compile_definitions(xsg-gpu PRIVATE _FILE_OFFSET_BITS=64 NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
   find_package(CURL REQUIRED)   # achievements (pcui/ach_net.cpp)
-  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr pthread CURL::libcurl)
+  target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods pthread CURL::libcurl)
 endif()
 if(WIN32)
   # icon + version resource (port/packaging/windows)

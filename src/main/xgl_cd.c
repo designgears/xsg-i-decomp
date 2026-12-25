@@ -625,6 +625,10 @@ static int xglCdGetFilePos(CdFilePosition *file_position, const char *name,
     int size;
     int source;
     CdPosView *position = (CdPosView *)file_position;
+#ifdef PORT_HOST
+    extern int xsg_mod_open(const char *path);
+    int mod_descriptor;
+#endif
 
     /* p4 */
     position->source = 0;
@@ -634,6 +638,15 @@ static int xglCdGetFilePos(CdFilePosition *file_position, const char *name,
                 *scan = 92;
         }
     }
+#ifdef PORT_HOST
+    /* A mod's file (port/runtime/mods_game.c): read as a host file is, without an archive entry. */
+    mod_descriptor = xsg_mod_open(path);
+    if (mod_descriptor >= 0) {
+        entry = 0;
+        position->source = 1;
+        goto modded;
+    }
+#endif
     for (;;) {
         entry = (CdArcView *)&ArcHeader[0];
         if (ARC_USABLE(entry) && xglCdGetFilePosSub((CdPathPos *)entry, (signed char *)name) != 0) {
@@ -713,6 +726,9 @@ resolved:
         }
         }
     }
+#ifdef PORT_HOST
+modded:
+#endif
     callback(0, (int)path);
     switch (position->source) {
     case 0:
@@ -734,7 +750,11 @@ resolved:
         if (xglHddCheck() < 0)
             return xglCdGetFilePos(file_position, path, callback);
     case 1:
+#ifdef PORT_HOST
+        descriptor = mod_descriptor >= 0 ? mod_descriptor : sceOpen(buffer, 1);
+#else
         descriptor = sceOpen(buffer, 1);
+#endif
         if (descriptor < 0)
             return 0;
         if (entry != 0) {

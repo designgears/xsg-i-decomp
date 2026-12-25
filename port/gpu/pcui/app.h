@@ -25,6 +25,8 @@ void PageSave(const R& body);
 void PageSystem(const R& body);
 void PageShop(const R& body);
 void PageTheater(const R& body);
+/* System's Mods section (page_mods.cpp): its list and its detail; focus: the list has it (Back gives it up). */
+void ModsPane(const R& list, const R& detail, bool& focus);
 void PageSetup();                 // the whole window (setup.h)
 
 /* A page is told once when it becomes the current one (it was another one's turn, or the menu just opened). */

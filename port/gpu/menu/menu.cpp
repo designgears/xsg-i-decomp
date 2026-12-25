@@ -21,6 +21,7 @@
 #include "../ui/hud.h"
 #include "../ui/pointer.h"
 #include "../ui/prompts.h"
+#include "xsg_mods.h"
 #ifdef XSG_GPU_SDL
 #include <SDL3/SDL.h>
 #endif
@@ -225,6 +226,7 @@ void ApplyCfg() {
     xsginput::SettingsChanged();
     Publish();
     if (g_host.apply_video) g_host.apply_video();
+    xsg_mods_refresh();   // textures and fonts follow [mods] at once, the Mods page or not
 }
 
 /* ------------------------------------------------------------- test hook: [debug] menu_test_set */
@@ -302,7 +304,8 @@ void Fonts(float fb) {
     static float made;
     ImGuiIO& io = ImGui::GetIO();
     const float h = io.DisplaySize.y * fb;
-    if (made == h) return;
+    const bool mod_fonts = pcui::ModFontsChanged();
+    if (made == h && !mod_fonts) return;
     made = h;
     io.Fonts->Clear();
     ImFontConfig cfg;
@@ -505,6 +508,7 @@ void Init(Vulkan::Device* dev, void*, GpuSettings* shared, const Host& host) {
         if (!m->live) g_boot_values.push_back({m->key, xsgcfg::Get(m->key)});
     g_overlay = OverlayMode();
     g_seen_ver = xsgcfg::Version();
+    xsg_mods_refresh();
     Publish();
     Log("ready; settings %s", xsgcfg::Path().c_str());
 }

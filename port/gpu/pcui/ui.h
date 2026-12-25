@@ -254,6 +254,10 @@ bool Tabs(const R& r, const char* const* names, int n, int* cur, Type t = kLabel
 
 /* ------------------------------------------------------------- set-up */
 void AddFonts(ImFontAtlas* atlas, float px_per_unit, const ImFontConfig& cfg);   // menu.cpp FontsUp
+/* The fonts/ of the mods in use (page_mods.cpp): merged into a face for the letters it lacks; and whether they changed
+   since the atlas was made (then it is made again). */
+void AddModFonts(ImFontAtlas* atlas, float size, const ImFontConfig& cfg);
+bool ModFontsChanged();
 /* Once per frame, before anything draws: the window in ImGui's pixels. */
 void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav, Device dev);   // fb: framebuffer pixels per ImGui pixel
 void End();   // after everything: forgets motion that nobody asked for this frame

@@ -144,6 +144,13 @@ XSG_SETTING("achievements.host", 0, "", 0, 0, "The server (empty: retroachieveme
 /* ---- the system screen */
 XSG_SETTING("menu.advanced", 0, "0", "0|1", 1, "The system screen shows the finer and riskier settings too.")
 
+/* ---- mods (port/runtime/xsg_mods.h, port/docs/MODS.md; the Mods page) */
+XSG_SETTING("mods.enabled", 0, "1", "0|1", 1, "Use the mods in the mods folders (0: the game as on the disc).")
+XSG_SETTING("mods.order", 0, "", 0, 1, "Mod folder names, comma-separated: the first wins where two have the same file. Others come after, by name.")
+XSG_SETTING("mods.off", 0, "", 0, 1, "Mod folder names, comma-separated, that are switched off.")
+XSG_SETTING("mods.dir", 0, "", 0, 1, "Another folder with mods in it, after the data folder's mods and the one beside the program.")
+XSG_SETTING("mods.scan", 0, "", 0, 1, "Changed by the Mods page's Look for new mods: both processes look at the mod folders again.")
+
 /* ---- overlay */
 XSG_SETTING("overlay.mode", "XSG_GPU_OVERLAY", "off", "off|fps|full", 1, "Performance overlay (F10 cycles).")
 

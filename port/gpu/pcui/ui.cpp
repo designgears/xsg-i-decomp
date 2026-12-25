@@ -175,6 +175,7 @@ void AddFonts(ImFontAtlas* atlas, float px, const ImFontConfig& base) {
         g_font[i] = atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFaces[i].data), kFaces[i].size, size, &cfg, kText);
         cfg.MergeMode = true;
         atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kGreek), int(sizeof kGreek), size, &cfg, kGreekText);
+        AddModFonts(atlas, size, cfg);
     }
     for (int i = 0; i < kIcoSizes; ++i) {
         ImFontConfig cfg = base;

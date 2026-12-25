@@ -4,6 +4,7 @@
 #include <stdarg.h>
 
 #include "../xsg_rt.h"
+#include "../xsg_mods_game.h"
 
 /* the game's (menu_1.c, xgl_font.c, e_message.c) */
 typedef struct {
@@ -123,7 +124,8 @@ void pm_text(char *dst, int size, const char *game)
         } else {
             if (!p[1])
                 break;
-            u = c >= 0xd0 ? pm_font_glyph(((int)c - 0xd0) * 94 + p[1] - 0xc1) : jis((int)c, p[1]);
+            u = c >= 0xd8 ? xsg_text_glyph((int)c, p[1]) /* a translation's own letters (mods_text.c) */
+              : c >= 0xd0 ? pm_font_glyph(((int)c - 0xd0) * 94 + p[1] - 0xc1) : jis((int)c, p[1]);
             p += 2;
         }
         c = (unsigned)put_utf8(dst + n, size - 1 - n, u);

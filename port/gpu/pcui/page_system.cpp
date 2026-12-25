@@ -57,7 +57,7 @@ struct Row {
     Row& If(std::function<bool()> f) { shown = std::move(f); return *this; }
     Row& Adv() { advanced = true; return *this; }
 };
-struct Section { const char* name; const char* icon; std::vector<Row> rows; };
+struct Section { const char* name; const char* icon; std::vector<Row> rows; void (*pane)(const R&, const R&, bool&) = nullptr; };   // pane: draws it all itself
 
 /* ------------------------------------------------------------- state */
 int g_section;
@@ -491,6 +491,7 @@ std::vector<Section> Make() {
         Toggle("achievements.notices", "Unlock notices", "A notice with the badge at the top of the screen when you unlock one.").If(AchOn),
         Toggle("achievements.presence", "Share what you are doing", "Your profile on the site shows where you are in the game.").If(AchOn),
     }});
+    s.push_back({"Mods", ic::kPackage, {}, ModsPane});
 
     // ---- About
     s.push_back({"About", ic::kInfo, {
@@ -1037,7 +1038,8 @@ void PageSystem(const R& body) {
     const std::vector<const Row*> rows = Visible(Sections()[size_t(g_section)]);
     const R detail = b.right(std::clamp(b.w * 0.33f, 330.0f, 480.0f), 20);
     Panel(b);
-    Rows(b.in(12, 12), rows);
+    if (Sections()[size_t(g_section)].pane) Sections()[size_t(g_section)].pane(b.in(12, 12), detail, g_in_rows);
+    else Rows(b.in(12, 12), rows);
     if (!rows.empty()) Detail(detail, *rows[size_t(std::clamp(g_sel[g_section], 0, int(rows.size()) - 1))]);
     if (g_in_rows) {
         Hint(kBack, "Back");

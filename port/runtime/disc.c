@@ -553,7 +553,12 @@ int sceCdStRead(uint32_t sectors, void *buf, uint32_t mode, uint32_t *err)
     return r ? 0 : (int)sectors;
 }
 
+/* Sectors of the disc image, for the mods' texts (mods_text.c reads the files it patches); 0 on success. */
+int xsg_disc_read(uint32_t lsn, uint32_t sectors, void *buf) { return read_sectors(lsn, sectors, buf); }
+
 /* ---- sce file I/O (cdrom0:, host0:) --------------------------------- */
+/* Descriptors from XSG_MOD_FD0 on are a mod's files (mods_game.c xsg_mod_open). */
+#include "xsg_mods_game.h"
 #define MAX_FD 32
 static struct { int used; uint32_t lsn, size, pos; int host_fd; } fds[MAX_FD];
 
@@ -586,9 +591,11 @@ int sceOpen(const char *name, int flags, ...)
     }
     return -1;
 }
-int sceClose(int fd) { if (fd > 0 && fd < MAX_FD) fds[fd].used = 0; return 0; }
+int sceClose(int fd) { if (fd >= XSG_MOD_FD0) return xsg_mod_close(fd); if (fd > 0 && fd < MAX_FD) fds[fd].used = 0; return 0; }
 int sceRead(int fd, void *buf, int n)
 {
+    if (fd >= XSG_MOD_FD0)
+        return xsg_mod_read(fd, buf, n);
     if (fd <= 0 || fd >= MAX_FD || !fds[fd].used)
         return -1;
     if (fds[fd].pos + n > fds[fd].size)
@@ -601,6 +608,8 @@ int sceRead(int fd, void *buf, int n)
 }
 int sceLseek(int fd, int off, int whence)
 {
+    if (fd >= XSG_MOD_FD0)
+        return xsg_mod_seek(fd, off, whence);
     if (fd <= 0 || fd >= MAX_FD || !fds[fd].used)
         return -1;
     int base = whence == 0 ? 0 : whence == 1 ? (int)fds[fd].pos : (int)fds[fd].size;
