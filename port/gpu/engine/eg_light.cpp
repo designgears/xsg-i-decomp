@@ -240,7 +240,7 @@ struct Timed { Vulkan::QueryPoolHandle at[4]; };
 Timed g_timed;
 std::deque<Timed> g_waiting;
 void Stamp(Vulkan::CommandBuffer& cmd, int k) {
-    if (!xsgprof::g_on) return;
+    if (!xsgprof::g_on || !g_dev->get_gpu_properties().limits.timestampComputeAndGraphics) return;     // (a card without timestamps gives none)
     g_timed.at[k] = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     if (k < 3) return;
     static double maps, over;

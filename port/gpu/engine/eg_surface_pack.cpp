@@ -164,11 +164,12 @@ void Write(Out& o) {
         for (uint32_t& c : o.px)
             c = (c & 0xffffff) | (!o.alpha ? 255u : o.over ? c >> 24 : std::min(255u, ((c >> 24) * 255 + 64) / 128)) << 24;
         const std::string path = g_out_dir + "/" + key + (name.empty() ? "" : "-" + name) + (o.over ? "-a2" : "") + ".png";
-        std::FILE* f = xsg_mods_fopen(path.c_str(), "wb");
+        const std::string part = path + ".part";     // (a quit or a lost card while it is written leaves no half picture under the name)
+        std::FILE* f = xsg_mods_fopen(part.c_str(), "wb");
         if (!f) return;
         const bool ok = stbi_write_png_to_func([](void* ctx, void* data, int size) { std::fwrite(data, 1, size_t(size), static_cast<std::FILE*>(ctx)); },
                                                f, o.w, o.h, 4, o.px.data(), o.w * 4) != 0;
-        if (std::fclose(f) != 0 || !ok) return;
+        if (std::fclose(f) != 0 || !ok || std::rename(part.c_str(), path.c_str()) != 0) { std::remove(part.c_str()); return; }
         g_written.insert(o.key);
     }
     if (g_named.insert(line).second)

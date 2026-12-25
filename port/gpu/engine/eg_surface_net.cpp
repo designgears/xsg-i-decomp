@@ -348,7 +348,10 @@ void Leave() {
 }
 
 std::vector<uint32_t> Upscale(const std::vector<uint32_t>& px, int w, int h) {
-    if (!g_on) return pcui::SrUpscale4(px, w, h);
+    /* 128 bytes a pixel between the layers, in one binding: 1024 x 1024 with its border is past the 2^27 some cards allow, and buffers
+       that cannot be made would hold the queue's first forever */
+    const VkDeviceSize between = VkDeviceSize(w + 2 * kBorder) * VkDeviceSize(h + 2 * kBorder) * 128;
+    if (!g_on || between > g_dev->get_gpu_properties().limits.maxStorageBufferRange) return pcui::SrUpscale4(px, w, h);
     auto r = std::make_shared<Request>();
     r->w = w + 2 * kBorder, r->h = h + 2 * kBorder;
     r->px.resize(size_t(r->w) * size_t(r->h));

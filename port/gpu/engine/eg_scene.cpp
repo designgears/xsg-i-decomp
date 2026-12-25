@@ -363,6 +363,7 @@ bool Gather() {
     }
     auto* const to_v = static_cast<Vertex*>(g_dev->map_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT));
     auto* const to_i = static_cast<uint32_t*>(g_dev->map_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT));
+    if (!to_v || !to_i) return g_arena.vb = g_arena.ib = {}, false;      // (grown where the CPU cannot write: Granite's fallback when that memory is full)
     for (const Mesh* m : fresh) Write(*m, to_v, to_i);
     g_dev->unmap_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT), g_dev->unmap_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT);
     g_arena.waiting = 0;

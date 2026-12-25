@@ -2285,7 +2285,7 @@ int main(int argc, char** argv) {
             std::_Exit(0);
         default:
             Log("bad message type %u at %u", h.type, rpos);
-            return 1;
+            std::fflush(nullptr), std::_Exit(1);     // (as every other end: the threads ahead still use the device)
         }
         if (xsgprof::g_on) {   // [debug] gpu_prof: one message that stalls the loop
             const double ms = double(xsgprof::Now() - prof_t0) * 1e-6;

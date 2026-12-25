@@ -96,6 +96,7 @@ void Took(Vulkan::QueryPoolHandle from, Vulkan::QueryPoolHandle to) {
     static std::deque<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandle>> waiting;
     static double sum;
     static uint32_t n;
+    if (!from || !to) return;       // (a card without timestamps)
     waiting.emplace_back(std::move(from), std::move(to));
     while (!waiting.empty() && waiting.front().second->is_signalled()) {
         sum += double(waiting.front().second->get_timestamp_ticks() - waiting.front().first->get_timestamp_ticks()) * double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
