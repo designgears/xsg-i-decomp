@@ -132,10 +132,11 @@ bool HudPoll(uint32_t vsync, bool on) {
     if (hud.radar && hud.radar->alpha <= 0 && !hud.radar->alert) hud.radar = nullptr;
     const bool map = MinimapPoll(vsync);
     if (hud.result) hud.battle = nullptr, hud.message = nullptr;
+    // remembered while nothing is between two steps too: a test's shot between them (HudPicture) needs the steps before it
+    if (hud.battle || hud.rg) Remember(hud.battle ? hud.battle->h.frame : hud.rg->h.frame, hud.battle, hud.rg);
     if (g_older && (hud.battle || hud.rg)) {
         static HudBattle battle;
         static HudRg rg;
-        Remember(hud.battle ? hud.battle->h.frame : hud.rg->h.frame, hud.battle, hud.rg);
         if (hud.battle) {
             battle = *hud.battle;
             hud.battle = &battle;

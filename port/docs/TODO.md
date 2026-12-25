@@ -10,9 +10,9 @@ As of 2026-12-25. Take a line out when it is done.
   (`HitCheckMapUnitWithNyuru`, `UnduCheck`) came out unchanged in every step of that walk, so it was left out; the stick is read after the forecast is made.
   Voices 45 ms earlier while the picture is ahead: not checked by ear.
 - Watched between two steps with the test link's shot at quarter steps (`s PATH|t`, 2026-12-25): the minimap's arrow turns smoothly and stays in the middle
-  while the view slides; effects, figures and the camera of a fight move on evenly. Not seen: the goal's ring (no goal in sight in the field room), a damage
-  number over a figure that moves (in fights they stand where they came up), the target cursor on an enemy that moves, the A.G.W.S. sight (the minigame
-  stayed on its title), the third-person camera (the shot does not set its eye: it shows the game's camera).
+  while the view slides; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; effects, figures and the camera of a
+  fight move on evenly. Not seen: the goal's ring (no goal in sight in the field room), a damage number over a figure that moves (in fights they stand
+  where they came up), the target cursor on an enemy that moves, the third-person camera (the shot does not set its eye: it shows the game's camera).
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new

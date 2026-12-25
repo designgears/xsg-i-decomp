@@ -322,7 +322,12 @@ class WinGame(xsgagent.Game):
             assert self._line() == "k"
         end = time.time() + wait
         while not all(os.path.exists(p) for p in paths):
+            # one step brings them to xsg-gpu; then the game waits while they are made, as its HUD is read as it is then, not from the ring
             self.step(0, n=1)
+            begun = time.time() + 1
+            while not all(os.path.exists(p) for p in paths) and (time.time() < begun or any(
+                    os.path.exists(p) or os.path.exists(p + ".part") for p in paths)) and time.time() < end:
+                time.sleep(0.02)
             if time.time() > end:
                 raise RuntimeError("no shot: " + path + "\n" + self.tail())
         return paths if at else path
