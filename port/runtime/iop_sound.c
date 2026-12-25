@@ -492,12 +492,20 @@ static void stream_service(void)
     for (int i = 0; i < 8 && dma_interrupt(1); i++) {}
 }
 
+/* A new stream's voices were keyed on while the old one was being read (the DMA that keys them is
+ * taken in stream_service): stream_begin would empty the buffer stream_sync.c is filling under it,
+ * so it waits until that read is over (stream_mix). */
+static int reading, begin_owed;
+
 /* stream_sync.c reads the voices through this. */
 static int stream_read(int16_t (*dst)[4], int n, uint32_t rate)
 {
     int done = 0;
+    reading = 1;
     while (done < n) {
         stream_service();
+        if (begin_owed)
+            break;
         int k = n - done < 56 ? n - done : 56; /* IRQs and DMAs in time for the next block */
         if (st.held && st.left < k)
             k = st.left;
@@ -509,13 +517,21 @@ static int stream_read(int16_t (*dst)[4], int n, uint32_t rate)
             st.left -= k;
         done += k;
     }
+    reading = 0;
     return done;
 }
 
 static void stream_begin(void)
 {
     const double now = game_passed();
+    /* The driver arms the new stream's IRQ before it keys its voices on, and the old ones, still
+     * releasing, may have read over it already: that IRQ, if held, is the new stream's, and goes to
+     * the driver at the next stream_service (held_at 0), as a PS2 would take it.  Lost, the driver
+     * would never arm it again and the stream would stand still. */
+    const int held = st.held, left = st.left;
     memset(&st, 0, __builtin_offsetof(typeof(st), irqs));
+    st.held = held;
+    st.left = left;
     st.first = 1;
     /* on a PS2 the voices start about 3 ms after "play" */
     st.start = now - play_time < RATE / 10 ? play_time + 3 * RATE / 1000 : now;
@@ -611,7 +627,9 @@ static void on_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
     keyed[core][voice].game = game_time(NULL, NULL);
     keyed[core][voice].out = (double)rendered;
     if (core == 1 && voice >= 20 && ssa >= 0x6000 && ssa < 0x8000) { /* SsdInitVagStreamVoice */
-        if (voice == 20)
+        if (voice == 20 && reading)
+            begin_owed = 1;
+        else if (voice == 20)
             stream_begin();
         spu2_voice_outside(voice);
     } else {
@@ -988,8 +1006,17 @@ static void stream_mix(int frames, long queued)
                  s->silent, s->splices, s->repeated, s->left_out);
     }
     stream_sync_render(src, frames, want, speed, quiet);
+    if (begin_owed) { /* what was read belongs to the stream that ended */
+        begin_owed = 0;
+        stream_begin();
+        return;
+    }
     spu2_stream_feed(src);
 }
+
+/* [debug] sound_nap: a sound thread late at every turn, as on a busy PC, so that what that does to
+ * the stream can be seen at once (.work/tools/middle/stream_l1.sh) */
+static long nap_more;
 
 static void *audio_thread(void *p)
 {
@@ -1009,7 +1036,8 @@ static void *audio_thread(void *p)
     for (;;) {
         /* The queue holds 40 ms; a turn every 5 is plenty.  A stream under fast-forward has to be
          * read more often than that, and with everything stopped there is nothing to do. */
-        const struct timespec nap = {0, stopped == 2 ? 20000000 : was_quick && spu2_stream_on() ? 2000000 : 5000000};
+        const long ns = (stopped == 2 ? 20000000 : was_quick && spu2_stream_on() ? 2000000 : 5000000) + nap_more;
+        const struct timespec nap = {ns / 1000000000, ns % 1000000000};
         nanosleep(&nap, NULL);
         const double now = seconds();
         budget += (now - last) * RATE;
@@ -1173,6 +1201,8 @@ void xsg_sound_start(void)
     log_on = e ? atoi(e) : 0;
     snd_log_init(log_on);
     trace_dir = xsg_cfg("debug.spu_trace");
+    const char *nm = xsg_cfg("debug.sound_nap");
+    nap_more = nm ? atol(nm) * 1000000 : 0;
     const char *ck = xsg_cfg("debug.sound_clock");
     sound_clock = ck && !strcmp(ck, "game") ? CLOCK_GAME : ck && !strcmp(ck, "real") ? CLOCK_REAL : CLOCK_AUTO;
     const char *w = xsg_cfg("debug.wav");

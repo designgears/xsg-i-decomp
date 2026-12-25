@@ -269,6 +269,7 @@ XSG_SETTING("debug.spu_trace", "XSG_SPU_TRACE", "", 0, 0, "SPU2 trace folder.")
 XSG_SETTING("debug.sound_clock", "XSG_SOUND_CLOCK", "auto", "auto|game|real", 0,
             "IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock.")
 XSG_SETTING("debug.wav", "XSG_WAV", "", 0, 0, "Record the mix to this WAV file.")
+XSG_SETTING("debug.sound_nap", "XSG_SOUND_NAP", "", 0, 0, "Milliseconds the sound thread sleeps more each turn (tests).")
 /* ---- debug: the models' VU1 programs (gs_bridge.cpp) */
 XSG_SETTING("debug.native_vu1", "XSG_GPU_NATIVE_VU1", "0", "0|1", 0, "1: the models' batches run on the VU1 interpreter, not their C references (set 2 and the lit loops then go as programs), for A/B tests.")
 XSG_SETTING("debug.native_miss", "XSG_NATIVE_MISS", "", 0, 0, "1: log the VU1 programs (pc, loop) that are left to the interpreter, every 600 frames.")

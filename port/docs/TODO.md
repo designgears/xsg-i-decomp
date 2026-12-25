@@ -627,13 +627,14 @@ no disc read is going on (`xglCdSync`, as in the original's `GameModeCfMain`, wh
 ride plays a scene's sound stream (about 10 s of sound) whose disc stream stays open until the sound driver has played it. At 60 fps
 (6 runs in 6) and at 240 fps (9 in 9) it closes at the same frame, 60 frames before she is free. Unthrottled with two more games
 running it sometimes stops (1 run in 4 to 12): the stream is no longer read and stays open, and with it the menu, until the scene
-changes. Two ways were seen (`[debug] sound_log`): the second stream's first refill never comes and its IRQs stop (probably
-`iop_sound.c`: `stream_begin` runs inside `stream_read` when the DMA that keys the stream's voices on is taken in `stream_service`,
-and `stream_sync_start` empties the buffer that read is filling); or its IRQs go on but are held (6045 times) while the EE sends no
-more blocks. Deferring `stream_begin` to after the read removed the first way in 12 runs but not the second, so it is not in. A player
-would meet it, if at all, only with fast-forward at Unlimited (`game.turbo_speed`) or `fps_limit` as fast as possible. Open, for the
-sound: both ways. A kept press that is not taken now says why in the log (`[menu] … not taken in 64 frames: a disc read`),
-`route.end_leg` waits up to 10 s for the disc (`route.disc_free`), and `route_all.py` plays a failed leg again.
+changes. Fixed 2026-12-25 (STAGE10_SOUND.md §4, The end): the EE waited for exactly 3 free blocks in RSSD's ring, which two refills in
+one turn of the sound thread skip (now 3 or more), and a following stream's first IRQ could be lost (a held IRQ wiped by
+`stream_begin`, or `stream_begin` emptying the buffer `stream_read` was filling). With the sound thread 40 ms late at every turn
+(`[debug] sound_nap = 40`) the ride stuck 3 runs in 3 before, closes 21 in 21 now (some 2000 frames later than at full speed, as the
+late thread reads behind); unthrottled 6 in 6 and at 60 fps 3 in 3 close at frame 2829 as before, with the same blocks and IRQs.
+Fights were not played for it: their music is sequenced, not streamed; a voice played as a stream there goes the same way and has the
+same fixes. A kept press that is not taken now says why in the log (`[menu] … not taken in 64 frames: a disc read`), `route.end_leg`
+waits up to 10 s for the disc (`route.disc_free`), and `route_all.py` plays a failed leg again.
 
 The last pass over the whole story: `python3 port/tools/agent/route_all.py --all` plays every leg of route.py, route_hunt.py,
 route_ship.py, route_middle.py and route_end.py (once they are in; until then `.work/tools/ending/route_ending.py`), each from the

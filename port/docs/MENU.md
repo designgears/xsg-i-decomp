@@ -440,6 +440,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] sound_log` | (empty) | text | restart | `XSG_SOUND_LOG` | Sound driver log level. |
 | `[debug] spu_trace` | (empty) | text | restart | `XSG_SPU_TRACE` | SPU2 trace folder. |
 | `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock. |
+| `[debug] sound_nap` | (empty) | text | restart | `XSG_SOUND_NAP` | Milliseconds the sound thread sleeps more each turn (tests). |
 | `[debug] wav` | (empty) | text | restart | `XSG_WAV` | Record the mix to this WAV file. |
 | `[debug] native_vu1` | `0` | 0, 1 | restart | `XSG_GPU_NATIVE_VU1` | 1: the models' batches run on the VU1 interpreter, not their C references (set 2 and the lit loops then go as programs), for A/B tests. |
 | `[debug] native_miss` | (empty) | text | restart | `XSG_NATIVE_MISS` | 1: log the VU1 programs (pc, loop) that are left to the interpreter, every 600 frames. |

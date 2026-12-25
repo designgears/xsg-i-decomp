@@ -28,6 +28,7 @@ and is checked in §7; a reverb work-area bug that put a stuck tone over it was 
 | `XSG_SOUND_LOG=1` | log every EE → IOP command with what came of it, the notes of effects and streams with their loudness (`iop_sound_log.c`; read it with `port/tools/agent/soundlog.py`), a stream's distance from the picture, the driver's own printf, and a status line every 5 s |
 | `XSG_SOUND_LOG=2` | also status queries, stops that stop nothing, the notes of music, and every active voice (phase, envelope, pitch, ADSR, volume, addresses, NOISE/PMOD/wet) every 5 s |
 | `XSG_SOUND_CLOCK=auto\|game\|real` | the IOP clock (see §4): `auto` (default) real time, streams in step with the picture; `game` everything paced by the EE's vblanks; `real` everything in real time |
+| `XSG_SOUND_NAP=ms` | the sound thread sleeps that much longer at every turn, as on a busy PC (tests: the stream's end under fast-forward, §4) |
 | `XSG_SPU_TRACE=dir` | at each key-on (first 256), dump the sample being played to `dir/kNNN_cC_vVV_pPITCH_aADDR.adpcm` and log the time |
 
 ## 1. The sound driver
@@ -233,6 +234,19 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
   are heard, faster, in step; above that the stream is silent but read on, so that it is right the
   moment it is heard again, some 60 ms after the last fast vblank. Effects that began meanwhile and
   whose sample would have ended by now are faded out.
+* *The end.* The EE closes a stream (and with it the disc stream that keeps the field's menu shut)
+  when its own ring is empty and RSSD's ring of 4 blocks has 3 free. Its game loop asks once a
+  frame; at 60 fps a block lasts 4.5 frames, so it always sees the 3. Under fast-forward one turn of
+  the sound thread can read two blocks between two frames: the EE then saw 4, never 3, and the stream
+  stayed open until the next scene. `xglSoundStreamMain` now closes at 3 or more free (the same frame
+  as before wherever 3 is seen). Two ways a following stream never got its first refill, so that its
+  IRQs stopped: its voices keyed on while the old ones were being read (the DMA that keys them is
+  taken inside `stream_read`), and `stream_sync_start` emptied the buffer under that read; it now
+  begins after the read (`begin_owed`). And the driver arms its IRQ before it keys its voices on, so
+  the old voices, still releasing, can read over it; held then (the ring is empty), the hold was
+  wiped by `stream_begin` and the driver never armed the IRQ again. The hold is now kept and goes to
+  the driver at once. `[debug] sound_nap = 40` (the sound thread 40 ms late at every turn) shows all
+  three on the shuttle ride to the spaceport (`.work/tools/middle/stream_l1.sh`).
 * *The game standing still* (`xsg_sound_hold`, the system screen): the stream pauses, the rest plays on.
   The same behind the scene's or movie's own pause screen (`xsg_sound_pause`). A PS2 lets the queued
   0.3 s run out there and puts blocks of silence in afterwards (`xglSoundStreamMute`), which leaves the
