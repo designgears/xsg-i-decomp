@@ -103,6 +103,22 @@ out for good:
 - NATIVE_RENDERER.md and the docs that point there (STAGE9_GPU.md, MENU.md).
 - One check of all rooms, scenes and fights with the engine alone (TODO.md).
 
+### Settled differences from the PS2 chip
+
+What TODO.md had of the engine drawing otherwise, looked at again on 2026-12-25:
+
+- The circuits' mix (PMODE): the game mixes them only for the TV's line blend (`xglRenderDispEnvMove`, off: `en2` stays 0) and in defocus type 9 at
+  `alp` 255, circuit 1 opaque, which is what `Priv` shows. Not a fault.
+- EXTWRITE's copy changes no pixel in Shion's dream: it lands in the texture area circuit 2 shows (`tex0_state_14`), as on the PS2, and nothing draws
+  from it there. Kept, as it is what the GS does and costs a copy only while type 9 runs.
+- Read-backs in 8 or 4 bits or of Z come back zero: only the original's debug code asks (table above). Not a fault.
+- ev1310's black parts 15 s in: the room whole 16 s in once more (`.work/shots/scene/cost/ev1310.png`), after 15 clean runs. Not seen since the shadow's
+  read left of 0 was repaired (`CAMERA.md`).
+- The weaker lamp glow at the upper edge (cf2560) and thin lines at her feet with `shadows = 0` at a high frame rate: not seen again at 1920 x 1080,
+  3440 x 1440 or in cf9051 with both cameras. Above the edge there is nothing for the PS2's glow either.
+- ev2020's see-through figure: repaired by w1-wide (`.work/patches/missing.patch`, `.work/shots/missing/ev2020_fixed_pair.jpg`).
+- Still open: FBA where the blend reads the alpha (TODO.md), the teal veil in the Command Center (not seen again; a route leg would rewrite the saves).
+
 ## Time
 
 The game computes 30 steps a second. With `[display] frame_rate` above that, a picture is made for its own moment. Nothing waits for the next
@@ -146,14 +162,16 @@ is the newest step's, as headless runs always lay the HUD out.
 The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
 reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Mipmaps are made on threads, and a thread of the network's own makes its
 three programs (on a PC's first start about 50 ms each) while the title stands, and the buffers its groups need, which are used again; so entering a room does not
-stall the picture.
+stall the picture. A texture whose buffers between the layers would pass the card's `maxStorageBufferRange` (1024 x 1024 with its border on a card of 2^27)
+is enlarged by the processor's network instead.
 
 **Texture packs** (`eg_surface_pack.cpp`, `MODS_TEXTURES.md`): a file in a mod's `textures/` whose name begins with a texture's key replaces it, PNG or DDS, any size of the
 same shape. A thread watches the files in use and the mods once a second, files are read on threads, and the new image is swapped in between two pictures.
 Pack images count in the same limit as the enlarged ones, `min(1 GB, an eighth of the card)`: one may take a 64th of it (larger files are read from a smaller mipmap),
 what has not been drawn for 300 pictures goes when the limit is passed and is read again when drawn. At the limit nothing more is enlarged; if what is in sight
 alone passes it, the largest enlarged ones go back to the original (and stay so), then the largest files are read again a mipmap smaller.
-`texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under.
+`texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under (each PNG under a
+`.part` name first, so an end while it is written leaves no broken one).
 
 ## Textures ahead
 
@@ -234,8 +252,10 @@ were at scene changes and loading. Two faults of `auto` it showed are repaired (
 memory (40 ms a picture on this one, two seconds of stutter at each start; a card in the processor, or the processor, now begins at 100 %, and a size far over
 its time is left after 30 pictures, not 120), and a size that failed once at an effect's moment was not tried again for a minute (now 16 s, then 32, 64
 and 128 for one that keeps failing). After it, in the street at 1920 x 1080: 100 %, then 50 % after 30 pictures in one step, and there (6.0 ms);
-in the effects fight at 1280 x 800 between 67 and 75 %, 75 % failing at the effects and tried again after 16 s, then 32. Still so: the cheap pictures while
-a fight loads take it up to 141 % for a moment, and its first pictures there then take 33 ms.
+in the effects fight at 1280 x 800 between 67 and 75 %, 75 % failing at the effects and tried again after 16 s, then 32. A picture without parts (a fight
+or a room loading, black: 1.9 ms) and the 60 pictures after one (what is used for the first time, up to 60 ms) no longer count: they took it up to 141 %
+while the fight loaded, and its first pictures there to 33 ms. Since, in the same fight: 100 %, 50 % at its opening effects, then 67 and 75 % (4.6 ms).
+The card's times are read within the bits its counter has (`timestampValidBits`, 36 on many Intel cards): across a wrap a picture would have taken years.
 
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.

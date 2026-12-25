@@ -19,13 +19,11 @@ As of 2026-12-25. Take a line out when it is done.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
   engine's first 2D one, paraLLEl-GS's compute ones in the classic one); a native pipeline whose hash differs from run to run was met once in a room (58 ms);
   the list was made on one NVIDIA card, never on AMD, Intel or Windows. A classic shader changed means recording the list again.
-- `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps. Not seen again in the field (cf9051, both cameras, 2026-12-25): where?
-- The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
-  with the room's first view: perhaps it needs another view or frame rate.
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
-- FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`).
+- FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`). The GS blends with the alpha and writes
+  it with the top bit; one output does not do both, two would need dual-source blending, which not every card has. No part was seen to do it.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
@@ -37,11 +35,9 @@ As of 2026-12-25. Take a line out when it is done.
 - lavapipe: the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200. The white
   corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
 - A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; with the new engine only,
-  not the classic renderer (its caches in `gs_bridge` are not sent again) or the PS2 chip (what the GS drew itself is gone until drawn again). Right after
-  the restart on the title the menu's panel was drawn empty for a moment.
+  not the classic renderer (its caches in `gs_bridge` are not sent again) or the PS2 chip (what the GS drew itself is gone until drawn again).
 - The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
   the PC's sleep (rather than the process stopped) were not.
-- EXTWRITE's copy (`eg_display.cpp`) changed no pixel in Shion's dream (ev1190), the one place known to use it: whether anything draws from it, or it can go.
 
 ## The minigames (MINIGAMES.md)
 
@@ -136,8 +132,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player. The model
   ends there: not the VU's drop beside 4:3 (`CAMERA.md`). The free camera's canal pieces (`freecam_rooms.h`, map 1306) might fill it if drawn
   with the game's camera while the picture is wider than 4:3; not tried.
-- New engine, ev1310 from the Theater: parts of the room black 15 s in, seen in two runs on 2026-12-25, not in 15 since (normal speed and uncapped, one CPU,
-  under a profiler). The black was the shadow's darkening, not missing parts; it is believed to be the shadow's read left of 0 fixed since (`CAMERA.md`), not proven.
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change took 24 to 42 ms more than
   its two vblanks (loading on the game thread; in play on the fade's black, here by a test jump), the start of a fight 11, loading a large effect 27, opening
   the main menu 11 (6 ms reading its pages' tables and 6.6 ms its first snapshot, `pcmenu/pm_core.c open_pages` and `publish`). A picture's image made on the card
