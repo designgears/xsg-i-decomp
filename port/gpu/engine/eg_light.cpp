@@ -350,7 +350,7 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     struct { float world[16]; int32_t n[4]; Gpu caster[kMost]; } u = {};
     if (!FromPixels(s, u.world)) return;
     const V3 eye = {s.cam->pos[0], s.cam->pos[1], s.cam->pos[2]};
-    u.n[0] = int32_t(g_casters.size());
+    u.n[0] = int32_t(g_casters.size()), u.n[1] = int32_t(s.sides->margin);
     for (size_t i = 0; i < g_casters.size(); ++i) {
         const Caster& c = g_casters[i];
         const V3 r = c.right * (1 / c.span), v = c.up * (1 / c.span);

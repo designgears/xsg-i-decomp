@@ -45,7 +45,7 @@ int g_strength;                         /* renderer.ao */
 bool g_small;                           /* renderer.light_quality */
 Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
 
-struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; };
+struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; int32_t edge[4]; };
 
 Vulkan::Program* Compute(const uint32_t* code, size_t bytes, uint32_t sampled, uint32_t storage, uint32_t push, uint32_t buffers = 0) {
     Vulkan::ResourceLayout l;
@@ -124,14 +124,18 @@ void InitOcclusion(Vulkan::Device& dev) {
 bool OcclusionSettings() {
     g_strength = std::clamp(xsgcfg::GetInt("renderer.ao"), 0, 100);
     g_small = xsgcfg::Get("renderer.light_quality") == "small";
+    WantMargin(g_strength > 0);
     return g_strength > 0;
 }
 
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     Uniform u = {};
     if (!g_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
-    const uint32_t h = std::min(s.h / 2, kHigh), w = std::max(1u, uint32_t(uint64_t(s.w) * h / s.h));
-    const int32_t size[4] = {int32_t(s.w), int32_t(s.h), int32_t(w), int32_t(h)};
+    /* in the side targets' pixels, their margin included, at as many of ours a pixel as without it */
+    const uint32_t m = s.sides->margin, sw = s.w + 2 * m, sh = s.h + 2 * m;
+    const uint32_t h = std::max(1u, uint32_t(uint64_t(std::min(s.h / 2, kHigh)) * sh / s.h)), w = std::max(1u, uint32_t(uint64_t(sw) * h / sh));
+    const int32_t size[4] = {int32_t(sw), int32_t(sh), int32_t(w), int32_t(h)};
+    u.ray[2] -= u.ray[0] * float(m), u.ray[3] -= u.ray[1] * float(m), u.edge[0] = int32_t(m);
     const float how[4] = {float(g_strength) * 0.01f, 1.5f, 0.4f, 0.12f};
     std::memcpy(u.size, size, sizeof size), std::memcpy(u.how, how, sizeof how);
     /* whose each part is: an actor's by its slot; models without one are one figure together */

@@ -9,13 +9,13 @@ layout(push_constant) uniform P {
     ivec4 a;        // x: selected id, y: hovered id, z: radius (pixels), w: how many parts there are
     vec4 c_sel;     // rgb, a: strength
     vec4 c_hov;
-    ivec4 ptr;      // xy: the pointer's pixel (-1 none)
+    ivec4 ptr;      // xy: the pointer's pixel (-1 none); z: the margin of the side targets
     uvec4 hm[2];    // the hoverable ids (bit = id - 1, ids 1..256)
 } p;
 
 int Id(ivec2 q) {
-    const ivec2 size = textureSize(parts, 0);
-    const uint n = texelFetch(parts, clamp(ivec2((vec2(q) + 0.5) * vec2(size) / vec2(imageSize(img))), ivec2(0), size - 1), 0).r;
+    const ivec2 size = textureSize(parts, 0), inner = size - 2 * p.ptr.z;
+    const uint n = texelFetch(parts, clamp(ivec2((vec2(q) + 0.5) * vec2(inner) / vec2(imageSize(img))) + p.ptr.z, ivec2(0), size - 1), 0).r;
     return n == 0u || n > uint(p.a.w) ? 0 : int(slot[n - 1u]);
 }
 // How close (0..1) an object's pixels come to q, on three rings of 24 directions: a soft edge instead of a stepped band

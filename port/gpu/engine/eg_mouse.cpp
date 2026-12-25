@@ -78,7 +78,7 @@ void Draw(Vulkan::CommandBuffer& cmd, const Frame& f, const Sides* sides, const 
 
     /* The menu's colours: gold for what is selected, cyan for what is hovered */
     struct { int32_t a[4]; float cs[4], ch[4]; int32_t ptr[4]; uint32_t allowed[8]; } push = {
-        {g_at.sel, g_at.hov, std::max(2, int32_t(std::ceil(kh))), int32_t(slots.size())}, {0.957f, 0.769f, 0.384f, 0.90f}, {0.463f, 0.839f, 1.0f, 0.85f}, {on ? x : -1, on ? y : -1, 0, 0}, {}};
+        {g_at.sel, g_at.hov, std::max(2, int32_t(std::ceil(kh))), int32_t(slots.size())}, {0.957f, 0.769f, 0.384f, 0.90f}, {0.463f, 0.839f, 1.0f, 0.85f}, {on ? x : -1, on ? y : -1, int32_t(sides->margin), 0}, {}};
     std::memcpy(push.allowed, g_at.allowed, sizeof push.allowed);
     cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
     cmd.set_program(g_prog);
@@ -102,8 +102,9 @@ void Draw(Vulkan::CommandBuffer& cmd, const Frame& f, const Sides* sides, const 
         r.buf = g_dev->create_buffer(ri);
     }
     const Vulkan::Image& from = *sides->object;
-    const VkOffset3D at = {std::min(int32_t(float(x) * float(from.get_width()) / float(out.get_width())), int32_t(from.get_width()) - 1),
-                           std::min(int32_t(float(y) * float(from.get_height()) / float(out.get_height())), int32_t(from.get_height()) - 1), 0};
+    const int32_t m = int32_t(sides->margin);
+    const VkOffset3D at = {std::min(int32_t(float(x) * float(int32_t(from.get_width()) - 2 * m) / float(out.get_width())), int32_t(from.get_width()) - 2 * m - 1) + m,
+                           std::min(int32_t(float(y) * float(int32_t(from.get_height()) - 2 * m) / float(out.get_height())), int32_t(from.get_height()) - 2 * m - 1) + m, 0};
     cmd.copy_image_to_buffer(*r.buf, from, 0, at, {1, 1, 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
     cmd.barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
     r.slots = std::move(slots);

@@ -25,6 +25,7 @@ Vulkan::Program *g_side, *g_depth;
 Vulkan::ImageHandle g_none;
 Sides g_sides;
 uint32_t g_who;
+bool g_margin;
 
 constexpr VkFormat kFormats[] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16_UINT, VK_FORMAT_R8G8_UNORM};
 Vulkan::ImageHandle Sides::* const kTargets[] = {&Sides::base, &Sides::normal, &Sides::motion, &Sides::object, &Sides::share};
@@ -70,6 +71,7 @@ void InitSides(Vulkan::Device& dev) {
 }
 void WantSides(uint32_t who, bool on) { g_who = on ? g_who | who : g_who & ~who; }
 bool SidesWanted() { return g_who != 0; }
+void WantMargin(bool on) { g_margin = on; }
 const Sides* LastSides() { return g_sides.depth ? &g_sides : nullptr; }
 
 Class ClassOf(const State& s, bool shadow, bool sky) {
@@ -108,11 +110,13 @@ bool ToWorld(const EgPart& p, const EgCamera& cam, float world[16]) {
 void DrawSides(Stage& st, SceneState& scene) {
     if (!g_who) return;
     auto& cmd = *st.cmd;
-    Sized(g_sides.depth, st.w, st.h, VK_FORMAT_D32_SFLOAT);
+    const uint32_t m = g_margin ? (st.h + 8) / 16 : 0, w = st.w + 2 * m, h = st.h + 2 * m;      /* (a sixteenth: most of what occlusion reaches) */
+    g_sides.margin = m;
+    Sized(g_sides.depth, w, h, VK_FORMAT_D32_SFLOAT);
     Vulkan::RenderPassInfo rp;
     rp.num_color_attachments = 5;
     for (int i = 0; i < 5; ++i) {
-        Sized(g_sides.*kTargets[i], st.w, st.h, kFormats[i]);
+        Sized(g_sides.*kTargets[i], w, h, kFormats[i]);
         rp.color_attachments[i] = &(g_sides.*kTargets[i])->get_view();
         rp.clear_color[i] = {};
     }
@@ -131,7 +135,8 @@ void DrawSides(Stage& st, SceneState& scene) {
         const Draw& d = draws[i];
         if (!Covers(d) && !(d.screen && d.strip == 0 && d.cls == Class::kSky)) continue;
         float push[8] = {};
-        Place(st, d.s, st.w, st.h, push);
+        Place(st, d.s, w, h, push);
+        push[0] -= float(m) / st.sx, push[1] -= float(m) / st.sy;
         push[4] = st.sx, push[5] = st.sy;
         cmd.push_constants(push, 0, sizeof push);
         const uint32_t ztst = Bits(d.s.test, 17, 2);
@@ -139,6 +144,9 @@ void DrawSides(Stage& st, SceneState& scene) {
         cmd.set_depth_test(true, !Bits(d.s.zbuf, 32, 1));
         VkRect2D cut;
         if (!Scissor(st, FrameBuffer(d.s.frame), d.s, &cut)) continue;
+        cut.offset.x += int32_t(m), cut.offset.y += int32_t(m);
+        if (cut.offset.x == int32_t(m) && cut.extent.width >= st.w) cut.offset.x = 0, cut.extent.width = w;        // (the whole scene: the margin too)
+        if (cut.offset.y == int32_t(m) && cut.extent.height >= st.h) cut.offset.y = 0, cut.extent.height = h;
         cmd.set_scissor(cut);
         Issue(cmd, scene.parts, d, i);
     }

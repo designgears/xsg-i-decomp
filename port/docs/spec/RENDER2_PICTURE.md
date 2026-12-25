@@ -37,6 +37,8 @@ of the prototype): 4 pixels up to r = 1.41, 5 at r = 2, 6 at r = 3.  So the 8 of
   its clear colour would get into the outermost line or two of the picture as a dark rim.
 - Views beside each other in one picture (the game's sub views, margin 0) are filtered each for itself, with their own rectangle and no reading across, or one bleeds into the other.
 
+*As built (2026-12-25):* only the targets beside the colour (`eg_side.*`) get a margin, (h + 8) / 16 pixels on each side, and only while occlusion is on. The colour is drawn as shown; occlusion takes the colour in the margin from `base`. Every reader of the side targets (light, shadows, the mouse, HDR) adds the margin to its coordinates.
+
 ## P4. Anti-aliasing
 
 **The choice: more samples and a wide filter, without a history.**

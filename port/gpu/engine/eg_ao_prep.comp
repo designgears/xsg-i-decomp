@@ -26,5 +26,8 @@ void main() {
     n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
     const uint part = texelFetch(object, f, 0).x;
     imageStore(o_normal, o, vec4(normalize(mat3(l.turn) * n), part == 0u ? 0.0 : float(whose[part - 1u]) / 127.0));
-    imageStore(o_color, o, vec4(texelFetch(scene, f, 0).rgb, 1.0));
+    // the picture has no margin: there the texture as it is stands for it
+    const ivec2 at = f - l.edge.x;
+    const bool in_ = all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, textureSize(scene, 0)));
+    imageStore(o_color, o, vec4(in_ ? texelFetch(scene, at, 0).rgb : texelFetch(base, f, 0).rgb, 1.0));
 }

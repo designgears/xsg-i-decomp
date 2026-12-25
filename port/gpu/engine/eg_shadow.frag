@@ -7,7 +7,7 @@ struct Caster {
 };
 layout(std140, set = 0, binding = 0) uniform Light {
     mat4 world;             // pixel, depth -> place, seen from the camera
-    ivec4 n;
+    ivec4 n;                // x: casters, y: the side targets' margin
     Caster caster[32];
 } l;
 layout(std430, set = 0, binding = 1) readonly buffer Parts { uint casts[]; };       // by Frame::parts: not 0: a figure's, which takes no shadow
@@ -59,7 +59,7 @@ float Taken(const Caster c, vec2 at, float h) {
 }
 
 void main() {
-    const ivec2 o = ivec2(gl_FragCoord.xy);
+    const ivec2 o = ivec2(gl_FragCoord.xy) + l.n.y;
     const float z = texelFetch(depth, o, 0).x;
     const uint part = texelFetch(object, o, 0).x;
     if (z == 0.0 || part == 0u || casts[part - 1u] != 0u) discard;

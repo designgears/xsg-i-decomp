@@ -14,7 +14,8 @@
 
 namespace eg {
 
-/* All of the picture's size, in GENERAL layout, to be read by every stage */
+/* All of the scene's size and `margin` more on each side, in GENERAL layout, to be read by every stage: a pixel of the scene is at
+   (x + margin, y + margin) in them */
 struct Sides {
     Vulkan::ImageHandle depth;          /* D32F, Z / 2^24, larger is nearer; 0: nothing there.  Of the opaque and cut-out surfaces only */
     Vulkan::ImageHandle base;           /* RGBA8: the texture before any light; a = Class | flags << 4 */
@@ -22,6 +23,7 @@ struct Sides {
     Vulkan::ImageHandle motion;         /* RG16F: where this point was in the picture presented last, less where it is; pixels; NaN: not known */
     Vulkan::ImageHandle object;         /* R16_UINT: number in Frame::parts + 1 (its slot, block and flags stand there); 0: none */
     Vulkan::ImageHandle share;          /* RG8: the part of the pixel's light that is ambient, and that of light 0, both without the fog's part; what glows: 0 */
+    uint32_t margin = 0;
 };
 
 /* A picture that is being drawn, for whoever takes part in it */
@@ -40,6 +42,8 @@ void InitSides(Vulkan::Device& dev);
 /* Who needs them says so, once for all: each its own bit.  (Light 1, Picture 2, picking 4, tests 8.) */
 void WantSides(uint32_t who, bool on);
 bool SidesWanted();
+/* Occlusion looks beyond the picture's edge: the targets get a margin, so that it does not change when something comes into view */
+void WantMargin(bool on);
 
 /* The class of a draw, by its registers */
 Class ClassOf(const State& s, bool shadow, bool sky);

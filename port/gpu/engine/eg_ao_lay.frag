@@ -12,7 +12,7 @@ layout(set = 0, binding = 7) uniform sampler2D share;
 layout(location = 0) out vec4 o_col;
 
 void main() {
-    const ivec2 o = ivec2(gl_FragCoord.xy);
+    const ivec2 o = ivec2(gl_FragCoord.xy) + l.edge.x;
     const float z = Z(texelFetch(depth, o, 0).x), ambient = texelFetch(share, o, 0).x;
     if (z == 0.0 || ambient == 0.0) discard;                // what glows, the sky; the fog has taken its part already
     const int what = int(texelFetch(base, o, 0).a * 255.0 + 0.5);
