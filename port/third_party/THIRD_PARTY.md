@@ -11,10 +11,19 @@
 | Dear ImGui 1.91.9 (Omar Cornut and contributors) | MIT | vendored unmodified in `imgui/` (the core), built only into `xsg-gpu`: draw lists and font atlas of its UI (port/docs/MENU.md). The draw data is rendered through Granite by our `port/gpu/menu/menu_render.cpp` (same vertex layout and shader as `imgui_impl_vulkan`, which is not used: Granite owns the device, queue and swapchain) | https://github.com/ocornut/imgui, `imgui/LICENSE.txt` |
 | TotK Recomp (Valiantsin Dzerakh) | MIT | the first in-game menu was adapted from its `runtime/ui/`; what is left of that is the F10 figures (`port/gpu/menu/menu.cpp`), the settings table with defaults and a debounced save after `runtime/cfg.h` (`port/gpu/menu/cfg.cpp`), and the stick-to-D-pad hysteresis. Attribution in the headers of those files | https://github.com/valentderah/totk-pc-recomp (MIT, Copyright (c) 2026 Valiantsin Dzerakh) |
 | Barlow, Barlow Condensed (Jeremy Tribby) | SIL Open Font License 1.1 | the native UI's type: `port/gpu/pcui/fonts/Barlow*.ttf`, embedded into `xsg-gpu`; licence in `port/gpu/pcui/fonts/OFL-Barlow.txt` | https://github.com/jpt/barlow |
+| Fira Sans Condensed (The Mozilla Foundation, Telefonica S.A.) | SIL Open Font License 1.1 | two Greek letters (α, β) the item names use, subset by `port/tools/make_greek_font.py` into `port/gpu/pcui/fonts/greek.ttf` under another name ("Fira" is reserved), embedded into `xsg-gpu`; licence in `port/gpu/pcui/fonts/OFL-Fira.txt` | https://github.com/google/fonts (ofl/firasanscondensed) |
 | rcheevos v12.5.0 (RetroAchievements.org) | MIT | **not vendored.** Fetched at configure time by `port/rcheevos.cmake` (FetchContent, pinned to commit `1433173220a7eaede6a9ed7a18e94117be1821e0`); `rc_client`, `rapi`, the runtime and rhash's `md5.c` are built into the game (`xsg`) for achievements (`port/docs/ACHIEVEMENTS.md`). Its `LICENSE` is in the fetched tree | https://github.com/RetroAchievements/rcheevos |
-| libcurl | curl (MIT-like) | system library (`find_package(CURL)`), linked only into `xsg-gpu` on Linux, for the achievements' requests and badges. Windows uses the system's WinHTTP | system |
+| libcurl | curl (MIT-like) | system library, for the achievements' requests and badges: on Linux `xsg-gpu` opens the system's `libcurl.so.4` at run time (not linked, not bundled), on macOS it is linked. Windows uses the system's WinHTTP | system |
 | stb_image (Sean Barrett) | MIT / public domain | from Granite's `third_party/stb`, compiled file-local into `xsg-gpu` (`port/gpu/pcui/ach_net.cpp`) to decode the badges | Granite's `third_party/stb` |
 | Phosphor Icons | MIT | the native UI's icons: a subset of the fill weight, `port/gpu/pcui/fonts/icons.ttf` (`port/tools/make_icon_font.py`), embedded into `xsg-gpu`; licence in `port/gpu/pcui/fonts/LICENSE-Phosphor.txt` | https://github.com/phosphor-icons/web |
+
+## In the packages
+
+The AppImage (`usr/share/licenses/xsg/`) and the Windows zip (`licenses\`) carry the licence texts of everything they
+hold, this file, and `SOURCES.txt` (where the LGPL sources are): `port/packaging/licenses.sh`, run by both packagers,
+which stops when a text is missing. Besides the table above: the bundled runtime libraries (the AppImage: glibc,
+LGPL-2.1, and libstdc++/libgcc_s, GPL with the GCC Runtime Library Exception; the zip: the MinGW-w64 runtime and
+winpthreads, linked statically), libchdr's decoders (LZMA SDK, public domain; zstd, BSD-3-Clause) and volk (MIT).
 
 ## The LGPL boundary (Stage 9)
 

@@ -97,6 +97,7 @@ usr/lib64/cxx/                  libstdc++, libgcc_s (+ VERSION: highest GLIBCXX_
 usr/lib64/glibc/                64-bit loader + libc set (+ VERSION)
 usr/share/xsg/                  port/assets: prompts/ (input prompt icons, CC0) and sr/ (the
                                 upscaler's weights for [renderer] textures = enhanced)
+usr/share/licenses/xsg/         the licences of all that is inside (see Licences below)
 uncensored/                     3039C_un.pss + 3039C_un.cap when game/uncensored has them (see above), else empty
 xsg.desktop, xsg.png, .DirIcon  original icon (port/packaging/xsg.svg), no game art
 ```
@@ -156,10 +157,25 @@ The binaries are built on the packaging host (here Arch, glibc 2.44). They need
 * `debian:bookworm-slim` container (glibc 2.36, no lib32, no Vulkan): the game boots
   from the ISO to `main()`, and xsg-gpu starts on the bundled glibc 2.44, then stops
   at "no Vulkan loader" as expected.
+* 2026-12-25, after New Game+, the randomizer, the enemy book, the music player, photo mode and the new
+  engine as default were merged: the AppImage (16 MB, 238 files) holds no debug info and no build path, and,
+  started in a hidden KWin, reaches the field in full screen and opens the game's menu.
 * 2026-12-25, CachyOS, a packaged tree (`port/build-pkg`), the AppImage copied to a folder of its own
   and started with an empty home in a KDE (KWin) Wayland session: the setup screen comes up, "Select
   disc image" opens the KDE file dialog through the portal, a wrong file is refused, the right one is
   saved as `[game] iso` and the game boots; prompt icons show ([SETUP.md](SETUP.md)).
+
+## Licences
+
+`port/packaging/licenses.sh OUT BUILD SDL_LICENSE linux|windows` writes the licences of everything a package
+holds into `usr/share/licenses/xsg/` (AppImage) or `licenses\` (zip), and both packers call it; it stops the
+packing when a text is missing. Inside: `THIRD_PARTY.md` (the list, `port/third_party/THIRD_PARTY.md`), the full
+LGPL-3.0 and GPL-3.0 for paraLLEl-GS, the MIT, BSD, zlib and OFL texts of Granite, volk, Dear ImGui, the fonts
+and icons, SDL3, rcheevos, libchdr, LZMA SDK, zstd and the code taken from other ports; on Linux also glibc's
+LGPL-2.1 and GCC's runtime exception, on Windows the MinGW-w64 runtime's. `SOURCES.txt` says where the sources
+of the LGPL parts are: paraLLEl-GS at the commit `port/gpu/CMakeLists.txt` pins, with the changes it applies
+(`-DXSG_PGS_SOURCE_DIR` builds with a changed copy), glibc's version and its place in the AppImage, the
+AppImage runtime.
 
 ## Known gaps
 
@@ -192,6 +208,7 @@ Xenosaga_Episode_I/
   share/xsg/              port/assets, found relative to xsg-gpu.exe: prompts/ (input prompt icons,
                           CC0) and sr/ (the upscaler's weights)
   uncensored/             3039C_un.pss + 3039C_un.cap when game/uncensored has them, else empty
+  licenses/               the licences (see Licences above), SOURCES.txt with CRLF
   README.txt
 ```
 

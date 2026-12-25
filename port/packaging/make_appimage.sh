@@ -137,6 +137,13 @@ missing=$(readelf -d "$game" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while re
 # [renderer] textures = enhanced).  A packaged build finds them in $APPDIR/usr/share/xsg; see PACKAGING.md.
 cp -r "$repo/port/assets/." "$appdir/usr/share/xsg/"
 
+# The licences of all that is in the AppImage (licenses.sh); SDL3's from the system package bundled above.
+sdl_license=
+for f in /usr/share/licenses/sdl3/LICENSE* /usr/share/licenses/SDL3/LICENSE* /usr/share/doc/libsdl3-0/copyright; do
+    [ -f "$f" ] && { sdl_license=$f; break; }
+done
+bash "$here/licenses.sh" "$appdir/usr/share/licenses/xsg" "$build" "$sdl_license" linux
+
 # The uncensored 3039C scene ([game] uncensored, MENU.md): <game dir>/uncensored/3039C_un.pss,
 # when you have it, goes to uncensored/ at the AppImage root, where the game looks for it
 # (disc.c xsg_cd_stream_override: two up from the loader in usr/bin).

@@ -36,7 +36,10 @@ The release zip is made the same way in an Arch Linux container with `mingw-w64-
 checkout into the zip in such a container (image `xsg-win`, no network while building), through the same
 build queue and compiler cache as the Linux build: 53 s from scratch on 2026-12-25. rcheevos, which CMake
 would fetch while configuring, is fetched by the script beforehand at the commit `port/rcheevos.cmake` pins
-(`port/build-win/deps/rcheevos`) and handed in as `FETCHCONTENT_SOURCE_DIR_RCHEEVOS`.
+(`port/build-win/deps/rcheevos`) and handed in as `FETCHCONTENT_SOURCE_DIR_RCHEEVOS`. `CLASSIC=OFF` builds
+without the classic renderer (`-DXSG_CLASSIC=OFF`) into `port/build-win-noclassic`. Both built and linked with
+no change on 2026-12-25 (after New Game+, the randomizer, the enemy book, the music player, photo mode and the
+new engine as default were merged): 11 MB and 9.6 MB zips with the same files.
 
 `<windows.h>` defines `near` and `far` as empty macros: a struct field or variable of that name in a header
 the renderer's Windows sources include breaks their build (a HUD field was renamed `nearness` for it).
@@ -62,9 +65,11 @@ rule. Point `-DXSG_GAME_DIR` at the real folder.
 
 Unpack the zip anywhere and start `xsg.exe`.
 
-* Default locations: settings in `%APPDATA%\xsg\settings.ini`, memory cards in
-  `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache in `%LOCALAPPDATA%\xsg\cache`, screenshots in
-  `%USERPROFILE%\Pictures\xsg`. `XSG_CONFIG` overrides the settings file.
+* Default locations: settings in `%APPDATA%\xsg\settings.ini`, mods in `%APPDATA%\xsg\mods` (and `mods\`
+  beside `xsg.exe`), memory cards and the PC saves in `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache, the
+  engine's surfaces, the art and the enemy book's sheets (`book\`) in `%LOCALAPPDATA%\xsg\cache`,
+  screenshots and photo-mode pictures in `%USERPROFILE%\Pictures\xsg` (`[game] screenshot_dir`).
+  `XSG_CONFIG` overrides the settings file.
 * Windows paths in settings.ini, e.g. `iso = D:\Games\xenosaga.iso`.
 * With no `[debug] log_file`, the log goes to `xsg.log` next to settings.ini (the console closes with the
   game); xsg-gpu writes into it too.
@@ -228,8 +233,8 @@ checked on Linux on 2026-12-25, [SETUP.md](SETUP.md)):
   native file dialog (above).
 * **Real Windows:**
   * the zip's first start on a clean Windows (no settings, the setup screen, the file dialog): the
-    check on `t3box1` was left out twice on 2026-12-25, that machine was busy (CPU at 99 %, its desktop
-    in use);
+    check on `t3box1` was left out four times on 2026-12-25, its desktop was in use each time (see
+    [TODO.md](TODO.md#windows));
   * achievements (WinHTTP, DPAPI) and mods: they compile since 2026-12-25, but have not run on Windows;
   * Defender may scan the 21 MB DLL;
   * code-signing.

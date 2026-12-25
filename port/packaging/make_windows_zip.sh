@@ -108,6 +108,10 @@ bundle_deps $P64 "$stage/gpu/SDL3.dll" "$stage/gpu"
 #      relative to xsg-gpu.exe (ui/prompts.cpp, pcui/art.cpp) ----
 cp -r "$repo/port/assets/." "$stage/share/xsg/"
 
+# ---- the licences of all that is in the zip (licenses.sh); SDL3's from the SDL3 the build used ----
+sdl_dir=$(sed -n 's/^XSG_SDL3_DIR:[A-Z]*=//p' "$build/gpu/CMakeCache.txt" 2>/dev/null)
+bash "$here/licenses.sh" "$stage/licenses" "$build" "$(dirname "${sdl_dir:-/nonexistent/x}")/LICENSE.txt" windows
+
 # ---- the uncensored 3039C scene ([game] uncensored, MENU.md): uncensored\ next to xsg.exe,
 # with <game dir>/uncensored/3039C_un.pss in it when you have it ----
 gamedir=${XSG_GAME_DIR:-$repo/game}
@@ -153,6 +157,10 @@ Files
 
 The game prints its log to the console window; [debug] log_file in
 settings.ini writes it to a file instead.
+
+Licences
+  The licences of the libraries and fonts in this package are in licenses\
+  (THIRD_PARTY.md there says what each one is; SOURCES.txt where the sources are).
 EOF
 if [ -f "$stage/uncensored/3039C_un.pss" ]; then
     cat >> "$stage/README.txt" <<'EOF'

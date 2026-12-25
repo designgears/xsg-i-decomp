@@ -52,6 +52,25 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
+## Windows (WINDOWS.md)
+
+What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and off) compiles, links and packs, but
+`t3box1` was in use at each look that day, so nothing merged since 2026-12-24 has run on Windows:
+
+- The new engine as the default renderer, and the build without the classic one (`XSG_CLASSIC` off): a boot, a room,
+  a fight, a cutscene; its pipeline list (`eg_warm.cpp`) and its HDR rows on a Windows HDR screen.
+- New Game+, the randomizer, the enemy book (its sheets written to `%LOCALAPPDATA%\xsg\cache\book` while a fight
+  goes on, replaced over an existing sheet), the music player, photo mode (its picture in `Pictures\xsg`), the title
+  and text sizes: one look each, and a save and its load, all from the zip.
+- The UTF-8 manifest (`port/packaging/windows/xsg.manifest`): an account whose name is outside the system code page
+  (`山田` on a Western Windows), its settings, saves, mods, cache and enemy book found; that a `settings.ini` with a
+  non-ASCII disc path from a build without the manifest only asks for the disc once more.
+- `Pictures` moved by OneDrive or by hand: screenshots go to `%USERPROFILE%\Pictures\xsg`, not to the moved folder
+  (the known folder would need `SHGetKnownFolderPath`).
+- A virus scanner holding a sheet, a cache file or `settings.ini` while it is replaced: `pm_save.c` tries again,
+  `MoveFileEx` in `gpu/xsg_win_compat.h` does not.
+- Achievements (WinHTTP, DPAPI) and mods: built, never run on Windows.
+
 ## The 64-bit game process: x32 lowering (X32.md)
 
 - Linux x86-64 plays like the 32-bit build (X32.md, Status), built beside it with `-DXSG_X32=ON`. To make it the game:
