@@ -600,7 +600,7 @@ void Framed(Vulkan::CommandBuffer& cmd, const Vulkan::Image& out, float wide, fl
 
 /* The width of the last pictures of the 4:3 frame alone, 0: none.  Nothing is drawn beside the frame (a film, a screen of plain sprites):
    what is there is an older picture's, and the filters would lay it over the frame's edges as a line.  So such a picture is the frame,
-   shown between the window's black bars as the classic renderer's is.  (Read by the threads that show pictures) */
+   shown between the window's black bars as the GS's is.  (Read by the threads that show pictures) */
 std::atomic<uint32_t> g_narrow;
 void Narrow(picture::Plan& p) {
     const float k = 512.0f / p.wide;

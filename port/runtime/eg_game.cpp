@@ -200,7 +200,7 @@ extern "C" int xsg_eg_on(void) {
     if (g != gen) {
         gen = g;
         const char* v = xsg_cfg("renderer.engine");
-        on = !(v && !std::strcmp(v, "ps2")) && !(XSG_CLASSIC && xsg_cfg_on("debug.classic"));   // (xsg-gpu's drawn_by.h)
+        on = !(v && !std::strcmp(v, "ps2"));   // (xsg-gpu's drawn_by.h)
     }
     return on && xsggpu::Active();
 }

@@ -7,11 +7,12 @@
 
 #include "engine/eg.h"
 #include "menu/cfg.h"
-#include "native.h"
 
 namespace xsgshape {
 namespace {
-uint32_t g_mx;              // Margin
+// the margin that widens a 512-wide frame to the window's shape, 1x pixels on each side (the game's culling is widened by as much,
+// runtime/settings.c xsg_widescreen_cull)
+uint32_t g_mx;
 int g_auto = 3;             // the scale of native_scale = auto
 }  // namespace
 
@@ -31,8 +32,7 @@ bool SetWindow(int w, int h) {
     g_auto = s;
     return changed;
 }
-uint32_t Margin() { return g_mx; }
-int WideW() { return xsgnative::On() || eg::On() ? 512 + 2 * int(g_mx) : 512; }
+int WideW() { return eg::On() ? 512 + 2 * int(g_mx) : 512; }
 int ScaleWanted() {
     const int s = xsgcfg::GetInt("renderer.native_scale");
     return s > 0 ? std::min(8, s) : g_auto;   // auto: 0

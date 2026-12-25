@@ -1,6 +1,6 @@
 /*
  * The game's skies: which blocks of its models are one, and what is on them.  The game marks their batches (sky_hull.cpp
- * xsg_sky_mark: MARK 0xCD00 + the line's number, from 1), xsg-gpu draws them (port/gpu/native_sky.cpp).
+ * xsg_sky_mark: MARK 0xCD00 + the line's number, from 1), xsg-gpu draws them (port/gpu/sky.cpp).
  *
  * XSG_SKY(texture, block, kind, round, x, z, pole, detail, wide, tall)     both names as the model has them
  *   kind    STARS    bright dots on a dark ground: points of light in the same places

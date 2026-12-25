@@ -33,15 +33,13 @@
 #include "engine/eg_hdr.h"
 #include "engine/eg_picture.h"
 #include "engine/eg_warm.h"
-#include "native.h"
-#include "native_fx.h"
 #include "drawn_by.h"
+#include "picture_shape.h"
 #include "glyphs.h"
 #include "ui/art.h"
 #include "ui/hud.h"
 #include "ui/pointer.h"
 #include "gpu_prof.h"
-#include "look.h"
 #include "audio.h"
 #include "pcui/art.h"
 #include "pcui/pcui.h"
@@ -393,7 +391,6 @@ struct Renderer {
     bool windowed = false;
     uint64_t vsyncs = 0, gif_bytes = 0, presents = 0, native_presents = 0;
     uint64_t gs_changes = 0;   // messages other than the vsync tick ever (a new image is possible)
-    uint32_t native_msgs = 0, native_last = 0;   // GPU_MSG_NATIVE this / last vsync (menu overlay)
     std::string shot_path;                        // the menu's screenshot request
     std::vector<std::string> ui_shots;            // GPU_MSG_UI_SHOT: shots of the finished picture, UI included
     Vulkan::ImageHandle pinned;                   // one's picture at a moment of its own (PATH|t: After)
@@ -623,7 +620,6 @@ struct Renderer {
             Log("first start: the \"%s\" graphics preset for this card", eg::card::Look());
         }
         eg::Init(dev, shm);
-        xsgnative::Init(dev, eg::Alone());   // also reads gpu_prof (xsgprof::Init)
         if (!eg::Alone() && !StartGs()) return false;
         if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)
             DebugMode dm = {};
@@ -638,7 +634,7 @@ struct Renderer {
         xsgui::HudInit(shm);
         xsgui::PointerInit(shm);
         pcui::Init(shm);
-        xsgprof::Mem("the native renderer and the UI");
+        xsgprof::Mem("the UI");
         const auto& p = dev->get_gpu_properties();
         Log("paraLLEl-GS on \"%s\" (Vulkan %u.%u), %s, SSAA %dx%s%s", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion),
             VK_API_VERSION_MINOR(p.apiVersion), windowed ? "windowed" : "headless", ss,
@@ -656,7 +652,6 @@ struct Renderer {
         const_cast<PrivRegisterState&>(gs.get_priv_register_state()) = was;
         if (gs_debug_mode) gs.set_debug_mode(gs_debug);
         xsgprof::Mem("the GS");
-        xsgnative::Wake();
         xsgglyph::SetGs(&gs);       // (glyph_log reads its memory: not before it is there)
         return gs_on = true;
     }
@@ -687,13 +682,13 @@ struct Renderer {
     /* Destination size in a bw x bh backbuffer: the display aspect (4:3 unless
        "stretch"), and with integer scaling the largest whole multiple of the
        scanout height that fits (fit scaling if even 1x does not). */
-    /* [display] widescreen (native renderer): the picture is the native layer, as wide as the window's
-       shape asks for (xsgnative::WideW() x 448 at the 4:3 display's pixel aspect), never stretched. */
+    /* [display] widescreen (the new engine): the picture is as wide as the window's
+       shape asks for (xsgshape::WideW() x 448 at the 4:3 display's pixel aspect), never stretched. */
     static constexpr int kNarrowW = 512;
-    static bool Widescreen() { return (xsgnative::On() || eg::On()) && xsgcfg::GetBool("display.widescreen"); }
+    static bool Widescreen() { return eg::On() && xsgcfg::GetBool("display.widescreen"); }
     void Fit(int bw, int bh, int src_h, int* dw, int* dh) const {
         int an = 4, ad = 3;
-        if (Widescreen()) { an = 4 * xsgnative::WideW(); ad = 3 * kNarrowW; }
+        if (Widescreen()) { an = 4 * xsgshape::WideW(); ad = 3 * kNarrowW; }
         else if (aspect == "stretch") { *dw = bw; *dh = bh; return; }
         else if (aspect == "16:9") { an = 16; ad = 9; }
         int h = bh, w = bh * an / ad;
@@ -711,15 +706,11 @@ struct Renderer {
 
     void InitMenu();
 
-    /* The game image a present shows: the native composite (cropped to the
-       scanned-out rectangle) when this vsync has one, else the scanout. */
-    /* Widescreen: *wide is set when the image has the native side bands (the crop then
-       spans them); without them the image is the 4:3 frame, shown pillarboxed. */
+    /* The game image a present shows: the new engine's picture when there is one, else the scanout. */
+    /* Widescreen: *wide is set when the image has the side bands; without them it is the 4:3 frame, shown pillarboxed. */
     const Vulkan::Image* Source(const ScanoutResult& so, int* sx0, int* sy0, int* sw, int* sh, int* src_h,
                                 bool* wide = nullptr) {
-        uint32_t nfw = 0, nfh = 0, margin = 0;
         if (wide) *wide = false;
-        const Vulkan::ImageHandle* live = xsgnative::On() ? &xsgnative::LiveImage(&nfw, &nfh, &margin) : nullptr;
         const Vulkan::Image* src = so.image.get();
         *sx0 = 0;
         *sy0 = 0;
@@ -728,25 +719,8 @@ struct Renderer {
         *src_h = *sh;
         if (const Vulkan::Image* own = pinned ? pinned.get() : eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
             *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = eg::picture::Exact() ? 448 : 0;   // (integer scaling: of the PS2's lines only)
-            if (wide) *wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
+            if (wide) *wide = xsgshape::WideW() > kNarrowW && !eg::Narrow(*own);
             return own;
-        }
-        if (live && *live && so.image) {
-            const int s = xsgnative::Scale();
-            const auto& priv = gs.get_priv_register_state();
-            const uint64_t pmode = priv.qwords_lo[0];
-            const uint64_t dispfb = priv.qwords_lo[((pmode & 1) || !(pmode & 2) ? 0x70 : 0x90) >> 4 << 1];
-            const int dbx = int(dispfb >> 32) & 0x7ff, dby = int(dispfb >> 43) & 0x7ff;
-            const int w = std::min(int(so.internal_width), int(nfw) - dbx), h = std::min(int(so.internal_height), int(nfh) - dby);
-            if (w > 0 && h > 0) {
-                src = live->get();
-                *sx0 = dbx * s;   // with side bands: the GS frame's x = 0 is at margin, so the crop starts margin earlier
-                *sy0 = dby * s;
-                *sw = (w + 2 * int(margin)) * s;
-                *sh = h * s;
-                *src_h = h;
-                if (wide) *wide = margin > 0;
-            }
         }
         return src;
     }
@@ -959,7 +933,7 @@ struct Renderer {
         // Widescreen: the 16:9 picture's centre 4:3 is the GS frame (and the UI's game area);
         // a frame without side bands is pillarboxed into it.
         const bool ws = fit && Widescreen();
-        const int cw = ws ? dw * kNarrowW / xsgnative::WideW() : dw, cx0 = x0 + (dw - cw) / 2;
+        const int cw = ws ? dw * kNarrowW / xsgshape::WideW() : dw, cx0 = x0 + (dw - cw) / 2;
         if (ws && !wide) { x0 = cx0; dw = cw; }
         cmd.barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -1031,8 +1005,6 @@ struct Renderer {
     bool advanced = false;
     void AdvanceFrame() {
         if (advanced) return;
-        xsgfx::Quiesce();
-        xsgnative::FrameAdvance();
         dev->next_frame_context();
     }
 
@@ -1071,8 +1043,6 @@ struct Renderer {
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return false;
         const auto c0 = std::chrono::steady_clock::now();
         const uint64_t t0 = xsgprof::g_on ? xsgprof::Now() : 0;
-        xsgfx::Quiesce();
-        xsgnative::FrameAdvance();   // begin_frame advances the frame context first, whatever it returns
         advanced = true;
         if (!wsi->begin_frame()) { acquire_skips++; return false; }
         const uint64_t t1 = xsgprof::g_on ? xsgprof::Now() : 0;
@@ -1125,8 +1095,8 @@ struct Renderer {
     }
 
     /* ---------------------------------------------------------------- [display] frame_rate
-       A thread shows pictures at a rate of its own (frame_rate.h): the game's, others drawn between them (native.h Between), and
-       over them the UI as it was laid out last.  The swapchain is its while it runs, and nothing else: the GSes, the UI, the window
+       A thread shows pictures at a rate of its own: the new engine's (it draws its own between the game's, engine/eg_time.h) or the
+       newest of the game's, and over them the UI as it was laid out last.  The swapchain is its while it runs, and nothing else: the GSes, the UI, the window
        with its events and the device's frames (AdvanceFrame) stay with the main thread, and so do presents of the old kind,
        which it makes when the swapchain has to be made again.  `lock` covers what both use; Park keeps the thread out of
        the way. */
@@ -1136,9 +1106,6 @@ struct Renderer {
         Vulkan::ImageHandle img;
         int x = 0, y = 0, w = 0, h = 0, lines = 0;       // the part of it to be seen
         bool wide = false;
-        std::shared_ptr<const xsgnative::Picture> kept;  // null: nothing can be drawn beside it
-        bool looks = false;                              // the third-person camera's: `look`
-        HudLook look;
     };
     struct Output {
         bool on = false;                                 // (the main thread's)
@@ -1148,7 +1115,6 @@ struct Renderer {
         bool parked = true, busy = false, remake = false, hidden = false;
         int64_t period = 0;
         std::deque<Shown> pictures;
-        xsgrate::Timeline time;
         std::shared_ptr<const xsgmenu::Drawn> ui;
         bool menu = false;                               // a native menu: the UI over `backdrop`
         Vulkan::ImageHandle backdrop;
@@ -1158,7 +1124,7 @@ struct Renderer {
         double t = 0, faster = 0;                        // t at `at`, and how much it grows in a ns
         int64_t at = 0;
         // since the last line in the log
-        uint32_t shown = 0, between = 0, cuts = 0, missed = 0, late = 0, game = 0;
+        uint32_t shown = 0, missed = 0, late = 0, game = 0;
         double draw_ms = 0, after_ms = 0, after_max = 0;  // a picture of the game's: from there to be shown to shown
         double off_ms = 0, off_max = 0;                   // how far one follows the other from the period
         double pad_ms = 0;                                // the new renderer's: from a pad being read to its step being shown
@@ -1208,12 +1174,10 @@ struct Renderer {
         if (want == out.on) return;
         out.on = want;
         Log("frame rate: %s", rate.c_str());
-        xsgnative::KeepPictures(want);
         if (!want) {
             Park();
             xsgui::HudPicture(0, 0, 0);
             out.pictures.clear();
-            out.time = {};
             out.ui.reset();
             unshown = true;                              // whatever comes next has to be shown here
         } else if (!out.thread.joinable()) {
@@ -1226,13 +1190,9 @@ struct Renderer {
         CheckAlive();
         Shown s;
         const Vulkan::Image* const src = Source(so, &s.x, &s.y, &s.w, &s.h, &s.lines, &s.wide);
-        uint32_t w_, h_;
-        if (src) s.img = src == so.image.get() ? so.image : src == eg::Picture().get() ? eg::Picture() : xsgnative::LiveImage(&w_, &h_);
+        if (src) s.img = src == so.image.get() ? so.image : src == pinned.get() ? pinned : eg::Picture();
         static uint64_t gs_seen = ~0ull;
         const bool native = src && src != so.image.get(), menu_up = pcui::Active() || xsgui::HudBackdrop();
-        if (native) s.kept = xsgnative::LastPicture();
-        if (float eye[4][4]; s.kept && xsgui::HudLooking() && xsgnative::EyeOf(*s.kept, eye))
-            s.looks = xsglook::Find(*reinterpret_cast<HudShared*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_HUD_OFF), eye, &s.look);
         s.vsync = frame;
         s.came = xsgrate::Ns();
         native_presents += native;
@@ -1247,7 +1207,6 @@ struct Renderer {
             const Vulkan::Image* const last = out.pictures.empty() ? nullptr : out.pictures.back().img.get();
             if (src && !held && (native ? src != last : gs_seen != gs_changes)) {
                 last_image_w = uint32_t(s.w), last_image_h = uint32_t(s.h);
-                out.time.Came(frame, s.came, s.kept != nullptr, xsgrate::ReadGameClock(*shm));
                 out.pictures.push_back(std::move(s));
                 while (out.pictures.size() > 8) out.pictures.pop_front();
                 out.game++;
@@ -1281,11 +1240,6 @@ struct Renderer {
 #ifdef _WIN32
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
 #endif
-        std::shared_ptr<xsgnative::Between> pair;
-        const xsgnative::Picture *pair_a = nullptr, *pair_b = nullptr;
-        Shown looks[2];                                  // the pair's
-        double distance = -1;                            // the third-person camera's from her, at `looked`
-        int64_t looked = 0;
         struct { Vulkan::ImageHandle img; double t = 0; uint64_t ui = 0; uint32_t w = 0, h = 0; bool menu = false; } last;
         Vulkan::ImageHandle away;                        // without a window: where they go
         uint32_t last_older = 0;
@@ -1294,10 +1248,7 @@ struct Renderer {
             int64_t period;
             {
                 std::unique_lock<std::mutex> l(out.lock);
-                if (out.parked) {                        // (perhaps for good: it holds no picture then)
-                    pair.reset(), pair_a = pair_b = nullptr;
-                    looks[0] = looks[1] = {}, last = {};
-                }
+                if (out.parked) last = {};               // (perhaps for good: it holds no picture then)
                 out.busy = false;
                 out.idle.notify_all();
                 out.wake.wait(l, [&] { return !(out.parked || out.hidden || out.remake); });
@@ -1313,64 +1264,32 @@ struct Renderer {
             xsgrate::SleepFor(next - lead - Ns());       // (the margin in `cost` is for its lateness)
 
             const int64_t began = Ns();
-            Shown a, b;
-            xsgrate::Moment m;
+            Shown a;
             std::shared_ptr<const xsgmenu::Drawn> ui;
             Vulkan::ImageHandle back;
             double mouse[2];
             bool menu;
             {
                 std::lock_guard<std::mutex> l(out.lock);
-                const xsgrate::GameClock clock = xsgrate::ReadGameClock(*shm);
-                m = out.time.At(next, clock);
-                while (out.pictures.size() > 1 && out.pictures.front().vsync < m.older) out.pictures.pop_front();
+                while (out.pictures.size() > 1) out.pictures.pop_front();   // the newest, as soon as it is there
                 if (!out.pictures.empty()) a = out.pictures.front();
-                if (m.newer != m.older)
-                    for (const Shown& s : out.pictures) if (s.vsync == m.newer) b = s;
                 ui = out.ui;
                 menu = out.menu;
                 back = out.backdrop;
                 mouse[0] = out.mouse[0], mouse[1] = out.mouse[1];
-                out.older = a.kept && !out.time.Direct() ? xsgnative::Made(*a.kept) : 0;
-                out.newer = b.kept ? xsgnative::Made(*b.kept) : out.older;
-                out.t = m.t, out.at = next;
-                out.faster = b.kept && clock.period ? 1.0 / (double(b.vsync - a.vsync) * clock.period) : 0;
+                out.older = out.newer = 0, out.t = 0, out.at = next, out.faster = 0;
             }
             // the new renderer knows the game's steps itself (engine/eg_time.h)
             eg::Seen seen;
             eg::Steered(xsginput::Steered());
             const Vulkan::ImageHandle own = menu ? Vulkan::ImageHandle() : eg::Show(next, mouse, &seen);
             if (own) {
-                a.kept.reset(), b.kept.reset();
-                a.x = a.y = 0, a.w = int(own->get_width()), a.h = int(own->get_height()), a.lines = 448, a.wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
+                a.x = a.y = 0, a.w = int(own->get_width()), a.h = int(own->get_height()), a.lines = 448, a.wide = xsgshape::WideW() > kNarrowW && !eg::Narrow(*own);
                 std::lock_guard<std::mutex> l(out.lock);
                 out.older = seen.older, out.newer = seen.newer, out.t = seen.t, out.faster = seen.faster;
             }
             Vulkan::ImageHandle img = own ? own : a.img;
             double t = own ? seen.sign : 0;
-            // The player's own camera turns on while the game's next picture is awaited, too: at the end of the last pair, or of
-            // one with a picture that came too late to have anything shown before it.
-            const bool on_way = b.kept && a.kept, waits = !on_way && a.kept && a.looks && looks[1].looks;
-            const Shown from = on_way ? a : pair_b == a.kept.get() ? looks[0] : looks[1], &then = on_way ? b : a;
-            if ((on_way || waits) && !menu && (pair_a != from.kept.get() || pair_b != then.kept.get())) {
-                const double before = pair && pair_b == from.kept.get() && !xsgnative::Cut(*pair) ? xsgnative::Shift(*pair) : -1;
-                pair = xsgnative::MakeBetween(from.kept, then.kept, before, from.looks && then.looks ? from.look.jump != then.look.jump : -1);
-                pair_a = from.kept.get(), pair_b = then.kept.get();
-                looks[0] = from, looks[1] = then;
-                if (xsgnative::Cut(*pair)) out.cuts++, distance = -1;
-            }
-            xsgnative::Eye eye = {};
-            if ((on_way || waits) && !menu && !xsgnative::Cut(*pair)) {
-                const double at = on_way ? m.t : 1;
-                const bool turned = looks[0].looks && looks[1].looks;
-                if (turned) eye = xsglook::Between(looks[0].look, looks[1].look, at, mouse, &distance, double(next - looked) * 1e-6);
-                looked = next;
-                if (auto drawn = xsgnative::DrawBetween(*pair, at, turned ? &eye : nullptr)) {
-                    img = drawn;
-                    t = at + (turned ? eye.now[3][0] + 3.7 * eye.now[2][0] + 7.3 * eye.now[2][1] : 0);   // (what tells it from the last)
-                    out.between++;
-                }
-            }
 
             // the same again?
             uint32_t w = ui_w, h = ui_h;
@@ -1434,10 +1353,8 @@ struct Renderer {
             // third-person camera: where, its direction, the mouse it follows
             static FILE* const trace = xsgcfg::CStr("debug.frame_rate_log") ? std::fopen(xsgcfg::CStr("debug.frame_rate_log"), "w") : nullptr;
             if (trace) {
-                const bool drawn = img.get() != a.img.get();
                 if (own) std::fprintf(trace, "%.3f %u %u %.3f 2 %.3f %.1f %.1f\n", double(gone) * 1e-6, seen.older, seen.newer, seen.t, double(gone - seen.moment) * 1e-6, mouse[0], mouse[1]);
-                else std::fprintf(trace, "%.3f %u %u %.3f %d %.4f %.4f %.4f %.5f %.5f %.1f %.1f %.1f\n", double(gone) * 1e-6, a.vsync, b.kept ? b.vsync : a.vsync, m.t, drawn,
-                             eye.now[3][0], eye.now[3][1], eye.now[3][2], std::atan2(eye.now[2][0], eye.now[2][2]), std::asin(-eye.now[2][1]), mouse[0], mouse[1], out.newer ? xsgrate::ReadGameClock(*shm).Vblank(gone) - out.older - (double(out.newer) - out.older) * m.t : 0);
+                else std::fprintf(trace, "%.3f %u %u 0 0\n", double(gone) * 1e-6, a.vsync, a.vsync);
                 if (presents % 64 == 0) std::fflush(trace);
             }
             presents++;
@@ -1458,13 +1375,13 @@ struct Renderer {
         then = now;
         std::lock_guard<std::mutex> l(out.lock);
         Output& o = out;
-        Log("frame rate: %.1f pictures/s, %.1f of them drawn between the game's %.1f (%.2f ms of CPU each), %u cuts; the game's shown %.1f ms after "
-            "they came (at most %.1f), delay %.2f vblanks%s; spacing off by %.2f ms (at most %.1f), %u without an image of the window's, %u late",
-            o.shown / s, o.between / s, o.game / s, o.shown ? o.draw_ms / o.shown : 0, o.cuts, o.game ? o.after_ms / o.game : 0, o.after_max,
-            o.time.Delay(), o.time.Direct() ? " (direct)" : "", o.shown ? o.off_ms / o.shown : 0, o.off_max, o.missed, o.late);
+        Log("frame rate: %.1f pictures/s, the game's %.1f (%.2f ms of CPU each); the game's shown %.1f ms after they came (at most %.1f); "
+            "spacing off by %.2f ms (at most %.1f), %u without an image of the window's, %u late",
+            o.shown / s, o.game / s, o.shown ? o.draw_ms / o.shown : 0, o.game ? o.after_ms / o.game : 0, o.after_max,
+            o.shown ? o.off_ms / o.shown : 0, o.off_max, o.missed, o.late);
         if (o.pads) Log("engine: a step is shown %.1f ms after its pad was read", o.pad_ms / o.pads);
         o.pad_ms = 0, o.pads = 0;
-        o.shown = o.between = o.cuts = o.missed = o.late = o.game = 0;
+        o.shown = o.missed = o.late = o.game = 0;
         o.draw_ms = o.after_ms = o.after_max = o.off_ms = o.off_max = 0;
     }
 
@@ -1565,25 +1482,22 @@ struct Renderer {
         g_stream->cv.notify_one();
     }
 
-    /* Settings the menu changes take effect here, with no restart: hi-res scanout and
-       the native renderer. */
+    /* Settings the menu changes take effect here, with no restart: hi-res scanout. */
     unsigned live_version = 0;
-    /* The window's shape: how wide the native picture is, which the game has to know (it culls what is off it). */
+    /* The window's shape: how wide the engine's picture is, which the game has to know (it culls what is off it). */
     void SetShape() {
         int w = int(ui_w), h = int(ui_h);
 #ifdef XSG_GPU_SDL
         if (windowed) { w = int(platform->w); h = int(platform->h); }
 #endif
-        if (xsgnative::SetWindow(w, h)) live_version = 0;
+        xsgshape::SetWindow(w, h);
         auto* s = reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_SETTINGS_OFF);
-        __atomic_store_n(&s->wide_w, uint32_t(xsgnative::WideW()), __ATOMIC_RELAXED);
-        __atomic_store_n(&s->draw_keys, uint32_t(xsgnative::Keeping()), __ATOMIC_RELAXED);
+        __atomic_store_n(&s->wide_w, uint32_t(xsgshape::WideW()), __ATOMIC_RELAXED);
     }
     void ApplyLive() {
         if (xsgcfg::Version() == live_version) return;
         live_version = xsgcfg::Version();
         hires = boot_ssaa >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
-        xsgnative::Apply(gs);
     }
 
 
@@ -1612,8 +1526,7 @@ struct Renderer {
             sx | sy << 16, 0x51,                                                 // TRXPOS
             w | h << 32, 0x52,                                                   // TRXREG
             2, 0x53};                                                            // TRXDIR local->local
-        if (xsgnative::On()) xsgnative::Gif(2, reinterpret_cast<const uint8_t*>(q), sizeof q, gs);
-        else gs.gif_transfer(2, q, sizeof q);
+        gs.gif_transfer(2, q, sizeof q);
     }
 
     /* field | GPU_VSYNC_HELD: the game stands still under the system screen or in the background.  There is
@@ -1622,8 +1535,6 @@ struct Renderer {
         const bool held = (field & GPU_VSYNC_HELD) != 0;
         field &= 1;
         uint64_t pt[8] = {xsgprof::g_on ? xsgprof::Now() : 0};
-        uint64_t ns0[xsgprof::kStages];
-        if (xsgprof::g_on) std::memcpy(ns0, xsgprof::g_ns, sizeof ns0);
         auto mark = [&](int i) { if (xsgprof::g_on) pt[i] = xsgprof::Now(); };
         advanced = false;
         ThumbPoll();
@@ -1631,16 +1542,14 @@ struct Renderer {
         SetOutput();
         if (!held) ApplyLive();
         xsgaudio::Poll();
-        // (a native menu covers all of the picture: it is not put together under it)
         const bool alone = eg::Alone() || !gs_on;
-        if (xsgnative::On() && !held && !alone) xsgnative::Vsync(frame, gs, !pcui::Active() && !xsgui::HudBackdrop());
         if (!held) {
             int tw = int(ui_w), th = int(ui_h), pw, ph;
 #ifdef XSG_GPU_SDL
             if (windowed) tw = int(platform->w), th = int(platform->h);
 #endif
             Fit(tw, th, 448, &pw, &ph);
-            eg::Vsync(frame, uint32_t(xsgnative::WideW()), xsgshape::ScaleWanted(), uint32_t(pw), uint32_t(ph));
+            eg::Vsync(frame, uint32_t(xsgshape::WideW()), xsgshape::ScaleWanted(), uint32_t(pw), uint32_t(ph));
         }
         mark(1);
         VSyncInfo info = {};
@@ -1663,8 +1572,6 @@ struct Renderer {
         }
         mark(2);
         xsginput::BeginFrame(uint32_t(vsyncs));   // not the game's: it may stand still
-        native_last = native_msgs;
-        native_msgs = 0;
         const xsgmenu::Stats st = Input(so);
         mark(3);
         if (out.on) FollowPicture(xsgrate::Ns());
@@ -1680,20 +1587,10 @@ struct Renderer {
         if (xsgprof::g_on) {
             const double tot = double(pt[5] - pt[0]) * 1e-6;
             if (tot > 12.0)
-                Log("[prof] slow vsync %u: %.1f ms = native %.1f, gs %.1f (flush %.1f), input %.1f, menu/ui %.1f, present %.1f"
+                Log("[prof] slow vsync %u: %.1f ms = engine %.1f, gs %.1f (flush %.1f), input %.1f, menu/ui %.1f, present %.1f"
                     " (begin-frame %.1f, record %.1f, end-frame %.1f)", frame, tot,
                     double(pt[1] - pt[0]) * 1e-6, double(pt[2] - pt[1]) * 1e-6, double(pt[6] - pt[1]) * 1e-6, double(pt[3] - pt[2]) * 1e-6,
                     double(pt[4] - pt[3]) * 1e-6, double(pt[5] - pt[4]) * 1e-6, present_ms[0], present_ms[1], present_ms[2]);
-            // which native stages, when native took most of it
-            if (tot > 12.0 && double(pt[1] - pt[0]) * 1e-6 > 6.0) {
-                char buf[512];
-                int n = 0;
-                for (int k = 0; k < xsgprof::kStages && n < int(sizeof buf) - 32; ++k)
-                    if (const double ms = double(xsgprof::g_ns[k] - ns0[k]) * 1e-6; ms >= 0.3)
-                        n += std::snprintf(buf + n, sizeof buf - n, " %s %.1f", xsgprof::kName[k], ms);
-                buf[n] = 0;
-                Log("[prof]   native stages this vsync:%s", buf);
-            }
         }
         After(frame, so, st);
     }
@@ -1730,7 +1627,7 @@ struct Renderer {
             const int tw = int(st.target_w), th = int(st.target_h);
             int dw, dh;
             Fit(tw, th, 448, &dw, &dh);
-            const int cw = Widescreen() ? dw * kNarrowW / xsgnative::WideW() : dw;
+            const int cw = Widescreen() ? dw * kNarrowW / xsgshape::WideW() : dw;
             game_rect[0] = float((tw - cw) / 2); game_rect[1] = float((th - dh) / 2);
             game_rect[2] = float(cw); game_rect[3] = float(dh);
         }
@@ -1744,9 +1641,8 @@ struct Renderer {
         st.vsyncs = vsyncs;
         st.presents = windowed ? presents : vsyncs;
         st.native_presents = native_presents;
-        st.native_batches = native_last;
-        st.native_on = xsgnative::On();
         st.game_x = game_rect[0]; st.game_y = game_rect[1]; st.game_w = game_rect[2]; st.game_h = game_rect[3];
+        st.engine_on = eg::On();
         st.own_rate = out.on;
         st.game_rate = game_rate;
         return st;
@@ -1795,23 +1691,20 @@ struct Renderer {
         const bool ui_same = ui == last_ui;
         last_ui = ui;
         bool repeat = false;
-        if (xsgnative::On() || eg::On()) {
-            uint32_t nw, nh;
-            const Vulkan::Image* live = eg::Picture() ? eg::Picture().get() : xsgnative::LiveImage(&nw, &nh).get();
+        if (eg::On()) {
+            const Vulkan::Image* live = eg::Picture().get();
             repeat = live && live == last_live && ui_same;
             last_live = live;
         } else {
             last_live = nullptr;
         }
-        // The same for a frame the GS alone draws (no native composite): no message but the vsync
+        // The same for a frame the GS alone draws: no message but the vsync
         // tick since the last present (no GIF data, no display registers, no UI) is the same image.  Presenting it again
         // can cost a whole refresh (a throttled mailbox on Windows): with the GS work that ran
         // past 16.7 ms a vsync, the game fell to 45 vblanks/s in GS-only cutscene shots and the
         // voices, which keep real time, drifted 1-2 s ahead (#3, ev2130).
         static uint64_t last_gs_changes = ~0ull;
-        uint32_t lw_, lh_;
-        if (!repeat && !(xsgnative::On() && xsgnative::LiveImage(&lw_, &lh_)))
-            repeat = gs_changes == last_gs_changes && ui_same;
+        if (!repeat) repeat = gs_changes == last_gs_changes && ui_same;
         last_gs_changes = gs_changes;
         // Behind the game by more than a vblank: process the ring instead of presenting.  A
         // present can cost a whole display refresh (FIFO, or a compositor that throttles
@@ -2205,23 +2098,20 @@ int main(int argc, char** argv) {
         case GPU_MSG_PAD: adv = XSG_GPU_RING - (rpos & mask); break;
         case GPU_MSG_GIF: {
             eg::Gif(h.a, payload, h.len);
-            const bool classic = !eg::Alone() && r.StartGs();
-            if (classic && r.stood_still) {     // what it knows is what was set meanwhile
+            const bool fed = !eg::Alone() && r.StartGs();
+            if (fed && r.stood_still) {     // what it knows is what was set meanwhile
                 const std::vector<uint64_t>& q = eg::Registers();
-                if (xsgnative::On()) xsgnative::Gif(2, reinterpret_cast<const uint8_t*>(q.data()), uint32_t(q.size() * 8), r.gs);
-                else r.gs.gif_transfer(2, q.data(), q.size() * 8);
+                r.gs.gif_transfer(2, q.data(), q.size() * 8);
             }
-            r.stood_still = !classic;
-            if (classic && xsgnative::On()) xsgnative::Gif(h.a, payload, h.len, r.gs);   // transfers too (native_fx.cpp)
-            else if (classic) r.gs.gif_transfer(h.a, payload, h.len);
+            r.stood_still = !fed;
+            if (fed) r.gs.gif_transfer(h.a, payload, h.len);
             // button glyphs: replacement uploads right after the icon they replace (glyphs.cpp)
             static std::vector<uint8_t> inj;
             inj.clear();
             xsgglyph::Feed(h.a, payload, h.len, inj);
             if (!inj.empty()) {
                 eg::Gif(2, inj.data(), uint32_t(inj.size()));
-                if (classic && xsgnative::On()) xsgnative::Gif(2, inj.data(), uint32_t(inj.size()), r.gs);
-                else if (classic) r.gs.gif_transfer(2, inj.data(), inj.size());
+                if (fed) r.gs.gif_transfer(2, inj.data(), inj.size());
             }
             r.gif_bytes += h.len;
             break;
@@ -2235,8 +2125,6 @@ int main(int argc, char** argv) {
         case GPU_MSG_VSYNC: r.Vsync(h.a, h.b), xsglost::Check(h.a); break;
         case GPU_MSG_NATIVE:
             eg::Native(h.a);
-            if (!eg::Alone() && r.StartGs()) xsgnative::Batch(h.a, h.b, payload, h.len);
-            r.native_msgs++;
             break;
         case GPU_MSG_EG: eg::Message(h.a, h.b, payload, h.len); break;
         case GPU_MSG_UI_IMAGE: xsgui::ArtImageSet(h.a, h.b & 0xffff, h.b >> 16, payload, h.len); break;

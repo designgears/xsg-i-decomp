@@ -2,8 +2,7 @@
  * The skies, drawn better (sky.h).
  *
  * The game's skies are 8-bit pictures of 32 to 256 texels on a dome: one texel is 5 to 90 pixels wide on the screen.  What is made of
- * them, a few megabytes in up to some 20 ms, on threads of their own: in the new engine as soon as the batch is known (engine/eg_ahead.h),
- * in the classic renderer when a sky is first drawn:
+ * them, a few megabytes in up to some 20 ms, on threads of their own as soon as the batch is known (engine/eg_ahead.h):
  *   painted skies   four times the size by a cubic, without the steps and the noise of their palette, and once more without the
  *                   clouds; the shader lets wisps of cloud work on the difference of the two
  *   star fields     every bright texel is a star: where it is, how bright, which colour; the shader draws points
@@ -431,7 +430,7 @@ std::shared_ptr<Sky> Find(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t
         s = std::make_shared<Sky>();
         s->line = kLines[mark - 1];
         const int tw = 1 << std::min(10u, Bits(tex0, 26, 4)), th = 1 << std::min(10u, Bits(tex0, 30, 4));
-        const auto part = [&](int mode, int lo, int hi, int size, int* at, int* n, bool* rep) {      // native.frag Wrap
+        const auto part = [&](int mode, int lo, int hi, int size, int* at, int* n, bool* rep) {      // (the GS's wrap modes, CLAMP_1)
             *rep = mode == 0 || mode == 3;
             *at = mode == 2 ? lo : mode == 3 ? hi : 0;
             *n = std::max(1, mode == 2 ? hi - lo + 1 : mode == 3 ? lo + 1 : size);
@@ -496,12 +495,6 @@ void Ahead(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t content, std::
             if (Image& m = made->img[i]; m.w) made->up[i] = Upload(m, false), m = {};
         made->ready = true;
     });
-}
-
-std::shared_ptr<Sky> Sample() {
-    auto s = std::make_shared<Sky>();
-    s->line = kLines[0];
-    return s;
 }
 
 void Give(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const float (*inv)[4], double frame, float scale) {

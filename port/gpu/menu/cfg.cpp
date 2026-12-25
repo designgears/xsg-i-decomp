@@ -143,15 +143,17 @@ void Load() {
         g_dirty = true;
         g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     }
-    // [renderer] engine = classic and native = 0|1 of older files: the classic renderer is the engine's now, the GS alone is ps2
-    // (the game reads them so too, settings.c).
+    // [renderer] engine = classic and native = 0|1 of older files, and the classic renderer is gone: any engine but new and ps2 is
+    // new, the GS alone (native = 0) ps2 (the game reads them so too, settings.c).
     if (auto it = g_ini.find("renderer"); it != g_ini.end()) {
         auto& r = it->second;
         std::string native;
         for (auto k = r.begin(); k != r.end();)
             k = Lower(k->first) == "native" ? (native = k->second, r.erase(k)) : std::next(k);
         const std::string* e = Lookup("renderer", "engine");
-        const std::string was = e ? *e : "", now = (!e || was == "classic") && native == "0" ? "ps2" : was == "classic" ? "new" : was;
+        const std::string was = e ? *e : "";
+        const bool known = was == "new" || was == "ps2";
+        const std::string now = (!e || !known) && native == "0" ? "ps2" : e && !known ? "new" : was;
         if (!native.empty() || now != was) {
             if (now != was) Set("renderer.engine", now);
             if (const std::string* size = Lookup("renderer", "resolution"); size && *size == "exact" && was != "new") Set("renderer.resolution", "auto");   // (the default then)

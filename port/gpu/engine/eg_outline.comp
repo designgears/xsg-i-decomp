@@ -1,5 +1,5 @@
 #version 450
-// The mouse's outlines (port/docs/MOUSE.md) over a finished picture: as outline.comp of the classic renderer, but the objects come from the
+// The mouse's outlines (port/docs/MOUSE.md) over a finished picture: the objects come from the
 // side target `object` (eg_side.h), which has the scene's size and not the picture's.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform usampler2D parts;          // number of the part + 1

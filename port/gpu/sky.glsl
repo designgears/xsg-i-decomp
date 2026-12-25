@@ -1,4 +1,4 @@
-// What a sky's shaders have beside (-DSKY: engine/eg_part.*, and native.vert and native.frag for native_sky.cpp): its picture without the
+// What a sky's shaders have beside (-DSKY: engine/eg_part.*): its picture without the
 // GS's coarse steps, and with [renderer] sky = enhanced what lies between the texels as well.  SKY_SIZE is the texture's size,
 // Texel(i, size) one texel of it.
 layout(std140, set = 1, binding = 3) uniform SkyConst {

@@ -1,7 +1,7 @@
 /*
  * The PCRTC's registers (GS_PRIV) as the game writes them, and what of them the picture needs without the GS: EXTWRITE.
  * The two circuits are not mixed: the game's default flicker filter (circuit 2 one line lower, half see-through) would only blur a picture
- * as fine as ours, and the classic renderer shows circuit 1 alone as well (xsg_gpu.cpp Priv).
+ * as fine as ours, and the classic renderer showed circuit 1 alone as well.
  */
 #include <cstdio>
 #include <cstring>

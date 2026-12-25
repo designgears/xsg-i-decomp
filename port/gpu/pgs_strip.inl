@@ -1,5 +1,5 @@
 // Included into paraLLEl-GS's gs_interface.cpp (CMakeLists.txt): the vertices of a PACKED triangle strip of
-// ST, RGBAQ, XYZF2 -- every native batch, twice (the frame's GS and the ownership GS) -- without asking about
+// ST, RGBAQ, XYZF2 -- every batch of the game's set-0 models -- without asking about
 // each triangle what only a register write can change.  It starts when the triangle before left nothing dirty,
 // and does what vertex_kick_xyzf, drawing_kick_append and shift_vertex_queue do for a plain triangle.  A triangle
 // that is anything else (a possible half of a sprite, one that grows the pass's bounding box, the last one a flush

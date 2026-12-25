@@ -43,7 +43,7 @@ ImVec2 g_map_a, g_map_b;
 bool g_hot;                   // over something clickable (this frame)
 Hit g_last_hit{{}, {}, 0, 0}; // last frame's hit under the pointer (kind 0: none)
 bool g_last_pressed;          // ... with the left button held
-// for the native renderer (native.cpp Live, on this same thread)
+// for the new engine (engine/eg_mouse.cpp, on this same thread)
 bool g_game_on;               // the pointer is in the game picture with the mouse on
 int g_gx, g_gy;               // the pointer, game px (centre anchor; negative / past 512 in the wide margins)
 int g_out_sel, g_out_hov;

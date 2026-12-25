@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 namespace xsglook {
 namespace {
@@ -37,24 +36,6 @@ double Feel(const HudLook& l, double yaw, double pitch, double* wall) {
 }
 
 }  // namespace
-
-bool Find(const HudShared& hud, const float at[4][4], HudLook* out) {
-    double best = 0.02;   // metres: the picture's comes out of its matrices
-    bool found = false;
-    const uint32_t n = __atomic_load_n(&hud.look_n, __ATOMIC_ACQUIRE);
-    for (uint32_t k = 0; k < std::min<uint32_t>(n, HUD_LOOKS - 1); ++k) {
-        HudLook l;
-        std::memcpy(&l, &hud.look[(n - 1 - k) % HUD_LOOKS], sizeof l);
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&hud.look_n, __ATOMIC_RELAXED) - (n - 1 - k) >= HUD_LOOKS) break;   // written over meanwhile
-        float w[4][4];
-        Place(l, l.point, l.yaw, l.pitch, l.dist, l.size, l.room, w);
-        double d = 0;
-        for (int c = 0; c < 3; ++c) d += std::fabs(w[3][c] - at[3][c]) + std::fabs(std::fabs(w[2][c]) - std::fabs(at[2][c]));
-        if (d < best) best = d, *out = l, found = true;
-    }
-    return found;
-}
 
 xsglook::Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms) {
     xsglook::Eye e;

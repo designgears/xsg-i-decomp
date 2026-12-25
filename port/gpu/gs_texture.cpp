@@ -24,8 +24,6 @@ uint32_t Rgb16(uint32_t c, bool aem, uint32_t ta0, uint32_t ta1) {
     return rgb | ((c & 0x8000) ? ta1 : ((aem && !(c & 0x7fff)) ? 0u : ta0)) << 24;
 }
 
-}  // namespace
-
 /* The colours of an indexed TEX0 texture: from the CLUT buffer as loaded (ClutLoad), CSA for 4-bit. */
 void ClutColours(uint64_t tex0, uint64_t texa, const uint16_t* cbuf, uint32_t* clut) {
     using namespace ps2host::gs;
@@ -39,6 +37,8 @@ void ClutColours(uint64_t tex0, uint64_t texa, const uint16_t* cbuf, uint32_t* c
         clut[i] = fmt == PSMCT32 ? raw : fmt == PSMCT24 ? Rgb24(raw, aem, ta0) : Rgb16(raw & 0xffff, aem, ta0, ta1);
     }
 }
+
+}  // namespace
 
 /* A TEX0 texture as RGBA8 (alpha = the GS byte), decoded from local memory. */
 std::vector<uint32_t> DecodeTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h, const uint16_t* cbuf) {

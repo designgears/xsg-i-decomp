@@ -142,10 +142,10 @@ static void read_file(void)
         g_read++;
     }
     fclose(f);
-    /* Older files chose with engine = classic and native = 0|1: the classic renderer is the engine's now, the GS alone is ps2
-       (as menu/cfg.cpp writes them back). */
+    /* Older files chose with engine = classic and native = 0|1, and the classic renderer is gone: any engine but new and ps2 is
+       new, the GS alone (native = 0) ps2 (as menu/cfg.cpp writes them back). */
     const int e = find("renderer.engine");
-    if (!g_val[e] || !strcmp(g_val[e], "classic"))
+    if (!g_val[e] || (strcmp(g_val[e], "new") && strcmp(g_val[e], "ps2")))
         g_val[e] = !native ? strdup("ps2") : g_val[e] ? strdup("new") : NULL;
 }
 

@@ -39,7 +39,6 @@
 #include "vu1_capture.h"
 #include <smmintrin.h>
 extern "C" {
-unsigned xsg_gpu_draw_keys(void);   /* gpu_client.cpp */
 void xsg_gpu_ui_shot(const char* path);   /* gpu_client.cpp */
 #include "../render/vu1_ref/vu1_ref.h"
 #include "../render/vu1_ref/vu_float.h"
@@ -298,35 +297,7 @@ void Path1Kick(const u8* data, u32 q) {
    comes first, so xsg-gpu knows the PATH1 packet that follows is the native
    batch's own output.  XSG_GPU_NATIVE unset or 0: this is never reached and
    RunVu1 is unchanged.  XSG_GPU_NATIVE_VU1=1 keeps the interpreter (A/B). */
-/* Draw identity: the host address of the VIF code being run (the MSCNT inside
-   the model's prebuilt geometry REF, stable per material batch), plus its
-   occurrence count within the frame (instances sharing geometry).  A batch of
-   which nothing is left counts as well: an instance keeps its number whichever
-   parts of it are in the picture. */
-u32 g_vif_code_at;
 u32 g_micro_gen = 1;
-void NativeKey(u32* key, u32* occ) {
-    /* only for the pictures between two of ours ([display] frame_rate) and motion vectors */
-    static const bool wanted = xsg_cfg_on("debug.mv_view") || (xsg_cfg("debug.native_shot") && *xsg_cfg("debug.native_shot"));
-    static bool on;
-    static u32 frame = ~0u;
-    if (frame != xsg_frame) { frame = xsg_frame; on = wanted || xsg_gpu_draw_keys(); }
-    *key = *occ = 0;
-    if (!on) return;
-    /* (up to 50,000 a frame, four of five of them culled: a table of its own, whose entries go stale by themselves) */
-    struct Seen { u32 key, frame, n; };
-    constexpr u32 kSlots = 1u << 16;
-    static std::vector<Seen> seen(kSlots, Seen{0, ~0u, 0});
-    *key = g_vif_code_at;
-    u32 at = (g_vif_code_at * 2654435761u) >> 16;
-    for (u32 k = 0; k < 256; ++k, at = (at + 1) & (kSlots - 1)) {
-        Seen& s = seen[at];
-        if (s.frame != frame) s = {g_vif_code_at, frame, 0};
-        if (s.key != g_vif_code_at) continue;
-        *occ = s.n++;
-        return;
-    }
-}
 
 /* The reference's kick k, fed to the GS as Path1Kick would. */
 void Kick(const Vu1RefKick& kk) {
@@ -357,7 +328,7 @@ int NativeOn() {   /* live: re-read after each settings.ini reload */
     const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
     if (g != gen) {
         gen = g;
-        const char* e = xsg_cfg("renderer.engine");     // (all but the GS alone: the engine, or the classic renderer in its place)
+        const char* e = xsg_cfg("renderer.engine");     // (all but the GS alone: the engine)
         on = !(e && !std::strcmp(e, "ps2"));
     }
     return on;
@@ -528,14 +499,12 @@ template <typename V>
 V* NativeHead(u32 n, u32 words, u32* len) {
     *len = u32(sizeof(GpuNativeHead) + n * sizeof(V) + words * 4);
     GpuNativeHead* h = static_cast<GpuNativeHead*>(xsggpu::NativeBegin(*len));
-    NativeKey(&h->key, &h->occ);
+    h->key = h->occ = 0;
     h->frame = xsg_frame;
     h->pad = 0;
     return reinterpret_cast<V*>(h + 1);
 }
 void NativeCulled(const u8* tag1011, const u8* tag1012) {
-    u32 key, occ;
-    NativeKey(&key, &occ);
     u8 tags[32];
     std::memcpy(tags, tag1011, 16);
     std::memcpy(tags + 16, tag1012, 16);
@@ -1327,7 +1296,6 @@ void VifWords(const u8* p, u32 words) {
         } else {
             u32 w;
             std::memcpy(&w, p + i * 4, 4);
-            g_vif_code_at = u32(uintptr_t(p + i * 4));
             VifCode(w);
         }
         ++i;

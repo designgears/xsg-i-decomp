@@ -37,8 +37,7 @@ struct Stats {
     const char* present = "";              // present mode in use
     uint32_t ring_used = 0, ring_size = 0;
     uint64_t vsyncs = 0, presents = 0, native_presents = 0;
-    uint32_t native_batches = 0;           // GPU_MSG_NATIVE in the last vsync
-    bool native_on = false;
+    bool engine_on = false;                // the new engine draws (else paraLLEl-GS alone)
     bool windowed = false;
     bool own_rate = false;                 // [display] frame_rate: Presented() counts, and Frame() is called more often than once per vsync
     float game_rate = 0;                   // ... and then the game's pictures per second

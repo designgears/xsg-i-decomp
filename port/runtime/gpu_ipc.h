@@ -148,8 +148,7 @@ typedef struct {
     float scale[4], offset[4];   /* screenScale / screenOffset (vf26 / vf27 of the batches) */
 } GpuNativeCamera;
 typedef struct {
-    uint32_t key, occ;  /* draw identity (GpuSettings.draw_keys): VIF address of the MSCNT, occurrence in this frame, those of
-                           which nothing is left (GPU_NATIVE_CULLED) counted too; 0 when nobody asks */
+    uint32_t key, occ;  /* 0: the classic renderer's draw identity, which nothing reads now */
     uint32_t frame, pad;
 } GpuNativeHead;
 typedef struct {
@@ -309,11 +308,10 @@ typedef struct {
     volatile uint32_t hold;        /* XSG_GPU_HOLD_*: the game stands still while any is set (pcmenu/pm_system.c); outside seq */
     volatile uint32_t wide_w;      /* the picture's width in PS2 pixels (512: 4:3, 684: 16:9, 918: 21:9): the game culls for
                                       it; 0: not known; outside seq */
-    volatile uint32_t draw_keys;   /* 1: native batches are to say which they are (GpuNativeHead.key); outside seq */
     volatile uint32_t photo_step;  /* photo mode (HOLD_PHOTO): bumped, the game goes on by one step and stands still again; outside seq */
     volatile uint32_t photo_party[2];  /* ... and the game's answer while it stands: the actors of the party and what they hold, bit slot - 1 */
     volatile uint32_t photo_leader;    /* ... the slot of the party's leader (actor + 1), 0 none */
-    uint32_t reserved[14];
+    uint32_t reserved[15];
 } GpuSettings;
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */

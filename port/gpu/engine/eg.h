@@ -21,7 +21,7 @@ void Native(uint32_t kind);
 void Priv(uint32_t off, uint64_t v);
 /* The end of a vblank, and how large pictures are from now on: the width in GS pixels and native_scale, and the place in the window.  (A step is drawn when it is complete, EG_STEP; in a recording without those: here.) */
 void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h);
-/* The game sends only what is needed here (EG_ALONE): the classic renderer and the GS stand still. */
+/* The game sends only what is needed here (EG_ALONE): the GS stands still. */
 bool Alone();
 /* The GS's registers as they are now, as a packet: for a GS that has stood still */
 const std::vector<uint64_t>& Registers();

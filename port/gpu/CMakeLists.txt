@@ -34,9 +34,9 @@ endif()
 # Fix at the pinned commit: gif_transfer's batched-vertex path sizes its run from
 # the whole buffer (size / nreg) instead of what is left after i, so a transfer
 # that ends mid-packet runs past its end and the next transfer draws those
-# vertices again.  The native renderer splits transfers at its effect snapshots;
+# vertices again.  The classic renderer split transfers at its effect snapshots;
 # the battle help page's frame-feedback blend was drawn twice (washed-out,
-# flickering frames).
+# flickering frames).  Any transfer that ends mid-packet still would.
 set(_pgs_if ${parallel_gs_SOURCE_DIR}/gs/gs_interface.cpp)
 file(READ ${_pgs_if} _pgs_src)
 string(REPLACE "std::min<uint32_t>(size / nreg, path.tag.NLOOP - path.loop)"
@@ -115,11 +115,10 @@ xsg_patch(${_pgs_r} "max_image_slab_size, budgets[i].budget_size / 3)"
 xsg_patch(${_pgs_r} "max_allocated_image_memory_per_flush, budgets[i].budget_size / 20)"
   "max_allocated_image_memory_per_flush, std::min<VkDeviceSize>(budgets[i].budget_size / 20, 128ull << 20))")
 
-# Both GS instances (the frame's and the ownership GS, native_fx.cpp) share one Vulkan device: a second
-# one cost ~330 MB of memory and compiled every pipeline again.  Granite recycles a frame's objects in
+# The GS shares its Vulkan device with the new engine's threads.  Granite recycles a frame's objects in
 # next_frame_context, which waits until no command buffer is open anywhere on the device; paraLLEl-GS
-# calls it at every flush, so two instances waited for each other forever.  With
-# xsg_pgs_manual_frames the renderer advances the frame itself, once a vsync, when both are flushed.
+# calls it at every flush, so it waited for the others' (two GS instances, as the classic renderer had,
+# waited for each other forever).  With xsg_pgs_manual_frames the renderer advances the frame itself, once a vsync.
 xsg_patch(${_pgs_r} "static constexpr uint32_t MaxPendingPaletteUploads"
   "extern \"C\" int xsg_pgs_manual_frames;
 static constexpr uint32_t MaxPendingPaletteUploads")
@@ -128,9 +127,9 @@ xsg_patch(${_pgs_r} "	if (!device->get_system_handles().timeline_trace_file)
   "	if (!device->get_system_handles().timeline_trace_file && !xsg_pgs_manual_frames)
 		device->next_frame_context();")
 
-# With two threads on the device: the staging buffer of a large upload (over a pool block) belongs to Granite,
+# With other threads on the device: the staging buffer of a large upload (over a pool block) belongs to Granite,
 # which frees it without taking the device's lock because it only ever lets go of it while holding it.  A pending
-# copy held one more reference and dropped it outside, so the other GS's thread and this one wrote the frame's
+# copy held one more reference and dropped it outside, so another thread and this one wrote the frame's
 # free lists at once: heap corruption, or two buffers in one piece of memory, now and then at a scene's start.  The
 # copy needs no more than the address: the buffer lives until the frame's work is done.
 xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_renderer.hpp "		Vulkan::BufferBlockAllocation alloc;
@@ -151,21 +150,8 @@ xsg_patch(${_pgs_r} "		alloc = direct_cmd->request_scratch_buffer_memory(desc.ho
 xsg_patch(${_pgs_r} "ubo->source_bda = copy.alloc.buffer->get_device_address() + copy.alloc.offset;"
   "ubo->source_bda = copy.source;")
 
-# The GPU's GS memory, for the composite to read where it is (native_fx.cpp Planes) instead of a copy brought to the
-# CPU, taken apart there and sent back, with the renderer waiting for the GPU twice a frame.
-xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_renderer.hpp "	void end_host_write_vram_access();
-" "	void end_host_write_vram_access();
-	const Vulkan::Buffer &get_vram_buffer() const { return *buffers.gpu; }
-")
-xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_interface.hpp "	void flush();
-" "	void flush();
-	// xsg: up to date for what is submitted after a flush().
-	const Vulkan::Buffer &get_vram_buffer() const { return renderer.get_vram_buffer(); }
-")
-
 # At every submit the GS copied each page written since back to the CPU, in case somebody would read it: the frame
-# and its Z and all that was uploaded, 3-5 times a frame and over PCIe.  Hardly anybody does, now that the composite
-# reads it on the GPU: the pages wait, and go when they are asked for (map_vram_read, a local -> host transfer).  Until
+# and its Z and all that was uploaded, 3-5 times a frame and over PCIe.  Hardly anybody does: the pages wait, and go when they are asked for (map_vram_read, a local -> host transfer).  Until
 # then the CPU's copy of a page is old: an upload must not be written into it instead of the GPU's.
 set(_pgs_pt ${parallel_gs_SOURCE_DIR}/gs/page_tracker.cpp)
 xsg_patch(${_pgs_pt} "		if (page.need_host_read_timeline_mask != 0)
@@ -332,15 +318,8 @@ xsg_patch(${_pgs_r} "	std::unique_lock<std::mutex> holder{timeline_lock};
 	}
 ")
 
-# The native renderer draws a run of batches with one indirect call; each finds its own data by its first instance.
-xsg_patch(${_granite}/context.cpp "		if (pdf2.features.multiDrawIndirect)
-" "		if (pdf2.features.drawIndirectFirstInstance)
-			enabled_features.drawIndirectFirstInstance = VK_TRUE;
-		if (pdf2.features.multiDrawIndirect)
-")
-
-# Every native batch is a short triangle strip, and both GSes asked the whole list of questions about each triangle of it
-# (a third of the ownership GS's thread, a tenth of the renderer's).
+# Every batch of the game's is a short triangle strip, and the GS asked the whole list of questions about each triangle of it
+# (a tenth of the renderer's thread, with the classic renderer).
 xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_interface.hpp "	void drawing_kick_invalid(bool);
 " "	void drawing_kick_invalid(bool);
 	uint32_t packed_strip_fast(const uint8_t *words, uint32_t num_vertices); // xsg: pgs_strip.inl
@@ -373,27 +352,8 @@ namespace ParallelGS
 void GSInterface::drawing_kick_invalid(bool)
 ")
 
-# A texture that is in GPU memory already (native.cpp Known) is copied from there.
-xsg_patch(${_pgs_r} "void GSRenderer::copy_vram(const CopyDescriptor &desc, const PageRect &damage_rect)
-" "extern \"C\" uint64_t xsg_pgs_gpu_copy(const void *data, size_t size);
-void GSRenderer::copy_vram(const CopyDescriptor &desc, const PageRect &damage_rect)
-")
-xsg_patch(${_pgs_r} "	if (desc.trxdir.desc.XDIR == HOST_TO_LOCAL)
-	{
-		ensure_command_buffer(direct_cmd, Vulkan::CommandBuffer::Type::Generic);
-" "	if (desc.trxdir.desc.XDIR == HOST_TO_LOCAL && (source = xsg_pgs_gpu_copy(desc.host_data, desc.host_data_size)) == 0)
-	{
-		ensure_command_buffer(direct_cmd, Vulkan::CommandBuffer::Type::Generic);
-")
-
-# (The build folders keep the patched library: it has to link with an older native_fx.cpp too.)
-xsg_patch(${_pgs_r} "extern \"C\" uint64_t xsg_pgs_gpu_copy(const void *data, size_t size);
-" "extern \"C\" __attribute__((weak)) uint64_t xsg_pgs_gpu_copy(const void *, size_t) { return 0; }
-extern \"C\" uint64_t xsg_pgs_gpu_copy(const void *data, size_t size);
-")
-
 # A flush with nothing to submit told the GPU twice that nothing had been submitted; one with something, a second time for
-# the descriptors alone, and the vertices went by a queue of their own that the rest then waited for.  Two GSes flush
+# the descriptors alone, and the vertices went by a queue of their own that the rest then waited for.  The GS flushes
 # several times a frame, and each submission is a trip into the kernel: 30 a vsync were half of what the driver cost.
 xsg_patch(${parallel_gs_SOURCE_DIR}/gs/gs_renderer.hpp "	uint64_t next_descriptor_timeline_signal = 1;
 " "	uint64_t next_descriptor_timeline_signal = 1;
@@ -837,7 +797,7 @@ bool WSI::has_backbuffer_format_delta() const
 
 # A character with a specular pass changes blending and write masks with every batch, 6,000 to 8,000 times a frame in ev1020,
 # and binding another pipeline each time was half of the renderer's time there.  A pipeline can leave them to the command
-# buffer (VK_EXT_extended_dynamic_state3); native.cpp RenderGpu sets them.
+# buffer (VK_EXT_extended_dynamic_state3); the engine sets them (engine/eg_fixed.h).
 xsg_patch(${_granite}/context.hpp "	VkPhysicalDeviceAntiLagFeaturesAMD anti_lag_features = {};
 " "	VkPhysicalDeviceAntiLagFeaturesAMD anti_lag_features = {};
 	VkPhysicalDeviceExtendedDynamicState3FeaturesEXT xsg_dynamic3_features = {};
@@ -1014,46 +974,6 @@ function(xsg_shader_variant out src stage)
 endfunction()
 xsg_shader(crt.vert crt.vert)
 xsg_shader(crt.frag crt.frag)
-# The classic native renderer (port/docs/NATIVE_RENDERER.md), in the new engine's place with [debug] classic for comparing them.
-# Off: none of it is built (native.h and native_fx.h then say only that it is off).
-option(XSG_CLASSIC "Build the classic native renderer beside the new engine" ON)
-set(XSG_CLASSIC_SRCS)
-if(XSG_CLASSIC)
-  set(XSG_CLASSIC_SRCS native.cpp native_sky.cpp native_skin.cpp native_fx.cpp)
-  foreach(src native.vert native.frag composite.comp native_skin.vert native_mv.comp native_fx.comp gs_planes.comp shadow.comp outline.comp native_late.comp)
-    xsg_shader(${src} ${src})
-  endforeach()
-  # gs_planes.comp again as the decoder of textures a GS drew into (TEXTURE), for native_fx.cpp.
-  xsg_shader_variant(gs_texture.comp gs_planes.comp comp -DTEXTURE)
-  # native.frag again with per-pixel character lighting (SKIN_PPL), for native_skin.cpp.
-  xsg_shader_variant(native_ppl.frag native.frag frag -DSKIN_PPL)
-  # ... and what frames need in which native batches follow replayed effects (native.cpp Late).
-  xsg_shader_variant(native_strip_late.frag native.frag frag -DLATE)
-  xsg_shader_variant(native_ppl_late.frag native.frag frag -DSKIN_PPL -DLATE)
-  xsg_shader_variant(composite_late.comp composite.comp comp -DLATE)
-  xsg_shader_variant(native_fx_late.comp native_fx.comp comp -DLATE)
-  # Pictures between the game's ([display] frame_rate; native.cpp Between).
-  xsg_shader_variant(native_strip_mid.vert native.vert vert -DMID)
-  xsg_shader_variant(native_skin_mid.vert native_skin.vert vert -DMID)
-  xsg_shader_variant(native_strip_mid.frag native.frag frag -DMID)
-  xsg_shader_variant(native_strip_late_mid.frag native.frag frag -DLATE -DMID)
-  xsg_shader_variant(native_ppl_mid.frag native.frag frag -DSKIN_PPL -DMID)
-  xsg_shader_variant(native_ppl_late_mid.frag native.frag frag -DSKIN_PPL -DLATE -DMID)
-  xsg_shader_variant(native_mid.comp native_mid.comp comp)
-  xsg_shader_variant(native_mid_late.comp native_mid.comp comp -DLATE)
-  xsg_shader_variant(native_mid_class.comp native_mid.comp comp -DCLASS)
-  xsg_shader_variant(native_mid_palette.comp native_mid.comp comp -DPALETTE)
-  # The skies (native_sky.cpp).
-  xsg_shader_variant(native_sky.vert native.vert vert -DSKY)
-  xsg_shader_variant(native_sky.frag native.frag frag -DSKY)
-  xsg_shader_variant(native_sky_late.frag native.frag frag -DSKY -DLATE)
-  xsg_shader_variant(native_sky_mid.vert native.vert vert -DSKY -DMID)
-  xsg_shader_variant(native_sky_mid.frag native.frag frag -DSKY -DMID)
-  xsg_shader_variant(native_sky_late_mid.frag native.frag frag -DSKY -DLATE -DMID)
-  foreach(v native_sky.vert native_sky.frag native_sky_late.frag native_sky_mid.vert native_sky_mid.frag native_sky_late_mid.frag)
-    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sky.glsl APPEND)
-  endforeach()
-endif()
 # The new renderer (engine/).
 xsg_shader_variant(eg_part.vert engine/eg_part.vert vert)
 xsg_shader_variant(eg_part.frag engine/eg_part.frag frag)
@@ -1134,7 +1054,7 @@ target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
-add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_CLASSIC_SRCS} ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_NATIVE_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
   # (and char signed, as on x86, where this code was written)
@@ -1193,7 +1113,6 @@ else()
   message(WARNING "xsg-gpu: SDL3 not found (pkg-config sdl3); headless only")
 endif()
 target_compile_options(xsg-gpu PRIVATE -O2 -g -Wall -Wno-unused-parameter)
-target_compile_definitions(xsg-gpu PRIVATE XSG_CLASSIC=$<BOOL:${XSG_CLASSIC}>)
 set_source_files_properties(${XSG_IMGUI_DIR}/imgui.cpp ${XSG_IMGUI_DIR}/imgui_draw.cpp ${XSG_IMGUI_DIR}/imgui_tables.cpp
   ${XSG_IMGUI_DIR}/imgui_widgets.cpp PROPERTIES COMPILE_OPTIONS "-w")
 

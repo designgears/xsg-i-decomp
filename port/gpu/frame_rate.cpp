@@ -1,9 +1,7 @@
-/* Which moment of the game a picture of ours shows.  See frame_rate.h. */
+/* The clocks of [display] frame_rate.  See frame_rate.h. */
 #include "frame_rate.h"
 
-#include <algorithm>
 #include <cerrno>
-#include <cmath>
 #include <ctime>
 #ifdef _WIN32
 #include <windows.h>
@@ -59,54 +57,6 @@ GameClock ReadGameClock(const GpuShm& s) {
         if (__atomic_load_n(&s.clock_seq, __ATOMIC_RELAXED) == seq) return c;
     }
     return {};
-}
-
-void Timeline::Came(uint32_t vblank, int64_t ns, bool between, const GameClock& c) {
-    if (!pictures_.empty() && vblank <= pictures_.back()) pictures_.clear();   // (the game began anew)
-    last_.push_back({c.period ? c.Vblank(ns) - vblank : 0, pictures_.empty() ? 0 : vblank - pictures_.back(), between});
-    if (last_.size() > 40) last_.pop_front();
-    pictures_.push_back(vblank);
-    if (pictures_.size() > 8) pictures_.pop_front();
-}
-
-Moment Timeline::At(int64_t ns, const GameClock& c) {
-    Moment m;
-    if (pictures_.empty()) return m;
-    const double went = at_ && c.period ? double(ns - at_) / c.period : 0;   // vblanks since the last one
-    at_ = ns;
-
-    // Pictures nothing can be drawn between (movies, the 2D screens, the console's own renderer), or a game that runs faster than
-    // time: the newest, as soon as it is there.  A few of them inside a scene change nothing.
-    int with = 0, n = 0;
-    double late = -4;
-    uint32_t apart = 1;
-    for (auto it = last_.rbegin(); it != last_.rend(); ++it) {
-        if (n++ < 8) with += it->between;
-        late = std::max(late, std::min(it->late, 1.5));
-        if (it->apart <= 4) apart = std::max(apart, it->apart);              // (more: it was loading, or stood still)
-    }
-    if (c.period < 12000000 || !with) {
-        direct_ = true;
-        shown_ = pictures_.back();
-        m.older = m.newer = pictures_.back();
-        return m;
-    }
-    const double want = apart + late + 0.1;
-    if (direct_ || delay_ < 0) delay_ = want;
-    // (nobody sees time go a tenth slower for a moment, or a fiftieth faster)
-    else delay_ += std::clamp(want - delay_, -0.02 * went, 0.1 * went);
-    direct_ = false;
-    shown_ = std::min(std::max(c.Vblank(ns) - delay_, shown_), double(pictures_.back()));
-
-    while (pictures_.size() > 1 && pictures_[1] <= shown_) pictures_.pop_front();
-    m.older = m.newer = pictures_.front();
-    if (pictures_.size() < 2 || shown_ <= pictures_[0]) return m;
-    // after a pause the older one stays up until as long before the newer one as they usually are apart
-    const double from = std::max<double>(pictures_[0], double(pictures_[1]) - apart);
-    if (shown_ <= from) return m;
-    m.newer = pictures_[1];
-    m.t = (shown_ - from) / (pictures_[1] - from);
-    return m;
 }
 
 }  // namespace xsgrate

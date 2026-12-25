@@ -1,6 +1,6 @@
 #pragma once
 /* Blending, the depth test and the write masks of the parts and the prims, set in the command buffer
- * (VK_EXT_extended_dynamic_state3, as native.cpp's FixedState) where the card can: as part of a pipeline, each mix of
+ * (VK_EXT_extended_dynamic_state3) where the card can: as part of a pipeline, each mix of
  * them the game uses was a pipeline of its own, made on the draw thread when first met, 40 to 230 ms each on a first start. */
 #include "command_buffer.hpp"
 #include "device.hpp"
