@@ -707,6 +707,19 @@ int main(int argc, char **argv)
     uint32_t av = x32h_malloc(4 * (argc + 1));
     for (int i = 0; i < argc; i++) ((uint32_t *)P(av))[i] = copy_str(argv[i]);
     ((uint32_t *)P(av))[argc] = 0;
+#ifdef __APPLE__
+    /* the game and xsg-gpu find their folders through the XDG names: settings and saves go to
+     * Application Support/xsg, caches to Caches/xsg, as Mac programs keep them */
+    const char *home = getenv("HOME");
+    if (home && *home) {
+        char d[4096];
+        snprintf(d, sizeof d, "%s/Library/Application Support", home);
+        setenv("XDG_CONFIG_HOME", d, 0);
+        setenv("XDG_DATA_HOME", d, 0);
+        snprintf(d, sizeof d, "%s/Library/Caches", home);
+        setenv("XDG_CACHE_HOME", d, 0);
+    }
+#endif
     int ne = 0;
     while (environ[ne]) ne++;
     env_off = x32h_malloc(4 * (ne + 1));

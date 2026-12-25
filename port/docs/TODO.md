@@ -48,7 +48,9 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 ## macOS (MACOS.md)
 
 - The renderer on the Mac in a real window: full screen, Retina, a ProMotion display, the pointer in the menus, input through SDL, sound.
-- The renderer started by the game (mac-game) through `xsg_mac_ipc.h`: so far only recordings played into it.
+- The game on the Mac (X32.md, "On the Mac"): seen to the title; not yet the field, a fight, saves, the sound's
+  loudness against Linux, the speed with loop strength reduction off (LLVM 23 hangs on it for arm64).
+- The `.app` (PACKAGING.md): not yet opened from the Finder, no icon, built from the development build (not `XSG_PACKAGED`).
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
@@ -80,8 +82,6 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Not checked in the 64-bit build: achievements (need a login), mods, texture packs, a long play past the first hours.
 - The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
   The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
-- The Mac: lower for `arm64-apple-macos`, the host layer's macOS paths (files in Application Support, CoreAudio,
-  `xsg-gpu` over POSIX shared memory instead of memfd), the `.app` with both processes.
 - Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress, a file mapping for `xsg-gpu`), PE/COFF link.
 - `x32 lower`: InitialExec TLS on ELF.
 

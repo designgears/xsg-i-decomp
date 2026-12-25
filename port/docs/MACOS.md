@@ -19,7 +19,10 @@ recording played on Linux (RTX 5090):
 | ambient occlusion (`renderer.ao`) | runs; the picture as Linux's with it (mean 0.02) |
 | texture network (`renderer.textures = enhanced`) | runs on the card; the same textures as on Linux (the same dB per texture) |
 
-Not checked yet (they need a window on somebody's screen, or the game): the window, full screen, Retina scale, a
+The game itself, the 64-bit one lowered for arm64 (X32.md, "On the Mac"), starts `xsg-gpu` and plays through it
+headless: the opening and the title as on Linux. The `.app`: PACKAGING.md.
+
+Not checked yet (they need a window on somebody's screen): the window, full screen, Retina scale, a
 ProMotion display, input through SDL, sound, the menus with a real pointer. The code already takes the window's size in
 pixels (`SDL_WINDOW_HIGH_PIXEL_DENSITY`) and the pointer in the window's own units, as on Windows with scaling.
 

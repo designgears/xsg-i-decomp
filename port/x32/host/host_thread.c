@@ -389,3 +389,32 @@ void x32h_longjmp(x32p env, int v)
     x32_sp = e[2];
     _longjmp(nb, v ? v : 1);
 }
+
+#ifdef __aarch64__
+/* ---- MXCSR ------------------------------------------------------------------------- */
+/* x32 lower turns the source's ldmxcsr / stmxcsr into these (VU1 runs its programs toward zero with
+ * flush-to-zero).  arm64 has the same controls in FPCR (rounding, FZ for both FTZ and DAZ) and the
+ * same sticky flags in FPSR; the masks have no counterpart and are kept as they were set. */
+static _Thread_local uint32_t mxcsr_masks = 0x1f80;
+
+void x32h_ldmxcsr(uint32_t v)
+{
+    static const uint64_t rmode[4] = {0, 2, 1, 3};   /* MXCSR RC nearest, down, up, zero -> FPCR RN, RM, RP, RZ */
+    uint64_t cr = __builtin_arm_rsr64("fpcr") & ~((3ull << 22) | (1ull << 24));
+    cr |= rmode[(v >> 13) & 3] << 22;
+    if (v & 0x8040)
+        cr |= 1ull << 24;
+    __builtin_arm_wsr64("fpcr", cr);
+    uint64_t sr = __builtin_arm_rsr64("fpsr") & ~0x9full;
+    sr |= (v & 1) | (v >> 2 & 1) << 1 | (v >> 3 & 1) << 2 | (v >> 4 & 1) << 3 | (v >> 5 & 1) << 4 | (v >> 1 & 1) << 7;
+    __builtin_arm_wsr64("fpsr", sr);
+    mxcsr_masks = v & ~0x3fu;
+}
+
+uint32_t x32h_stmxcsr(void)
+{
+    uint64_t sr = __builtin_arm_rsr64("fpsr");
+    return mxcsr_masks | (uint32_t)((sr & 1) | (sr >> 7 & 1) << 1 | (sr >> 1 & 1) << 2 | (sr >> 2 & 1) << 3 |
+                                    (sr >> 3 & 1) << 4 | (sr >> 4 & 1) << 5);
+}
+#endif

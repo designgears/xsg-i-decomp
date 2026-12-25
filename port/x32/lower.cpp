@@ -29,6 +29,7 @@
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsX86.h"
@@ -477,6 +478,16 @@ struct Lower {
   Value *vaArg = nullptr;
   bool lines = false;  // carry the source's line tables
 
+  // The source was written for x86, whose stores are seen in order by every thread: a volatile flag between
+  // threads (sound, disc, the game) then publishes what was written before it. arm64 keeps that only with
+  // acquire loads and release stores, so a volatile access becomes one where it can be a plain atomic.
+  template <class I> bool weakVolatile(I *i, Type *t) {
+    if (x86 || !i->isVolatile()) return false;
+    if (!t->isIntegerTy() && !t->isFloatingPointTy() && !t->isPointerTy()) return false;
+    uint64_t n = SDL.getTypeStoreSize(t);
+    return (n == 1 || n == 2 || n == 4) && i->getAlign().value() >= n;
+  }
+
   // ---- instructions --------------------------------------------------------
   Value *lowerInst(Instruction *i) {
     IRBuilder<> &b = *B;
@@ -492,6 +503,7 @@ struct Lower {
       auto *n = b.CreateAlignedLoad(tm(l->getType()), ptr, l->isAtomic() ? l->getAlign() : winAlign(l->getAlign()),
                                     l->isVolatile(), l->getName());
       if (l->isAtomic()) n->setAtomic(l->getOrdering(), l->getSyncScopeID());
+      else if (weakVolatile(l, l->getType())) n->setAtomic(AtomicOrdering::Acquire);
       return n;
     }
     if (auto *s = dyn_cast<StoreInst>(i)) {
@@ -499,6 +511,7 @@ struct Lower {
       Value *ptr = addrOf(s->getPointerOperand());
       auto *n = b.CreateAlignedStore(val, ptr, s->isAtomic() ? s->getAlign() : winAlign(s->getAlign()), s->isVolatile());
       if (s->isAtomic()) n->setAtomic(s->getOrdering(), s->getSyncScopeID());
+      else if (weakVolatile(s, s->getValueOperand()->getType())) n->setAtomic(AtomicOrdering::Release);
       return nullptr;
     }
     if (auto *g = dyn_cast<GEPOperator>(i)) return lowerGEP(g);
@@ -786,7 +799,13 @@ struct Lower {
         size_t p;
         while ((p = cons.find(k)) != std::string::npos) cons.erase(p, strlen(k));
       }
-      if (!ia->getAsmString().empty()) die("inline asm '" + ia->getAsmString() + "' in " + SF->getName());
+      // dr_flac's two x86 instructions: cpuid finds no features (so it never takes its lzcnt path),
+      // and lzcnt (written "rep; bsr") counts the leading zeros
+      std::string s = ia->getAsmString().str();
+      if (s == "cpuid") return Constant::getNullValue(nativeFT(cb->getFunctionType())->getReturnType());
+      if (s.rfind("rep; bsr", 0) == 0)
+        return b.CreateBinaryIntrinsic(Intrinsic::ctlz, v(cb->getArgOperand(0)), b.getFalse());
+      if (!s.empty()) die("inline asm '" + s + "' in " + SF->getName());
     }
     FunctionType *ft = nativeFT(cb->getFunctionType());
     InlineAsm *n = InlineAsm::get(ft, ia->getAsmString(), cons, ia->hasSideEffects(), ia->isAlignStack(), ia->getDialect());
@@ -796,10 +815,78 @@ struct Lower {
     return ft->getReturnType()->isVoidTy() ? nullptr : r;
   }
 
+  // The SSE intrinsics the source uses (VU0/VU1, the GS bridge, IPU), for targets without them: plain IR with
+  // the x86 results, NaNs, saturation and out-of-range conversions included.  MXCSR is the host's
+  // (x32h_ldmxcsr / x32h_stmxcsr: rounding and flush-to-zero in the target's own register).
+  Value *lowerX86(CallBase *cb, StringRef n) {
+    IRBuilder<> &b = *B;
+    auto arg = [&](unsigned k) { return v(cb->getArgOperand(k)); };
+    auto minmax = [&](Value *x, Value *y, bool mx) {  // x86: the second operand unless x is strictly less (more)
+      return b.CreateSelect(mx ? b.CreateFCmpOGT(x, y) : b.CreateFCmpOLT(x, y), x, y);
+    };
+    auto pack = [&](Type *to, int64_t lo, int64_t hi) {  // both halves, saturated, narrowed
+      Value *x = arg(0), *y = arg(1);
+      unsigned k = cast<FixedVectorType>(x->getType())->getNumElements();
+      SmallVector<int, 16> idx;
+      for (unsigned i = 0; i < 2 * k; i++) idx.push_back(i);
+      Value *c = b.CreateShuffleVector(x, y, idx);
+      Type *t = c->getType();
+      c = b.CreateBinaryIntrinsic(Intrinsic::smax, c, ConstantInt::getSigned(t, lo));
+      c = b.CreateBinaryIntrinsic(Intrinsic::smin, c, ConstantInt::getSigned(t, hi));
+      return b.CreateTrunc(c, to);
+    };
+    auto cvt = [&](Value *x) {  // cvt(t)ps2dq: NaN and out of range give 0x80000000
+      Type *it = cb->getType();
+      Value *r = b.CreateIntrinsic(Intrinsic::fptosi_sat, {it, x->getType()}, {x});
+      Value *bad = b.CreateFCmpUGE(x, ConstantFP::get(x->getType(), 2147483648.0));
+      return b.CreateSelect(bad, ConstantInt::get(it, 0x80000000u), r);
+    };
+    if (n == "llvm.x86.sse.min.ps" || n == "llvm.x86.sse.max.ps") return minmax(arg(0), arg(1), n.ends_with("max.ps"));
+    if (n == "llvm.x86.sse.min.ss" || n == "llvm.x86.sse.max.ss") {
+      Value *x = arg(0), *y = arg(1);
+      Value *r = minmax(b.CreateExtractElement(x, uint64_t(0)), b.CreateExtractElement(y, uint64_t(0)), n.ends_with("max.ss"));
+      return b.CreateInsertElement(x, r, uint64_t(0));
+    }
+    if (n == "llvm.x86.sse41.blendvps" || n == "llvm.x86.sse41.pblendvb") {  // the mask's sign bits choose the second
+      Value *m = arg(2);
+      Type *mt = m->getType();
+      if (!mt->isIntOrIntVectorTy())
+        m = b.CreateBitCast(m, VectorType::getInteger(cast<VectorType>(mt)));
+      return b.CreateSelect(b.CreateICmpSLT(m, Constant::getNullValue(m->getType())), arg(1), arg(0));
+    }
+    if (n == "llvm.x86.sse41.ptestz") {
+      Type *w = IntegerType::get(C, 128);
+      Value *a = b.CreateAnd(b.CreateBitCast(arg(0), w), b.CreateBitCast(arg(1), w));
+      return b.CreateZExt(b.CreateICmpEQ(a, ConstantInt::get(w, 0)), I32);
+    }
+    if (n == "llvm.x86.sse2.pslli.d") {  // counts past 31 clear the lanes
+      Value *x = arg(0), *c = arg(1);
+      Value *s = b.CreateShl(x, b.CreateVectorSplat(4, c));
+      return b.CreateSelect(b.CreateICmpULT(c, ConstantInt::get(I32, 32)), s, Constant::getNullValue(x->getType()));
+    }
+    if (n == "llvm.x86.sse2.cvttps2dq") return cvt(arg(0));
+    if (n == "llvm.x86.sse2.cvtps2dq") return cvt(b.CreateUnaryIntrinsic(Intrinsic::rint, arg(0)));
+    if (n == "llvm.x86.sse2.packssdw.128") return pack(cb->getType(), -32768, 32767);
+    if (n == "llvm.x86.sse2.packsswb.128") return pack(cb->getType(), -128, 127);
+    if (n == "llvm.x86.sse41.packusdw") return pack(cb->getType(), 0, 65535);
+    if (n == "llvm.x86.sse.ldmxcsr") {
+      Value *x = b.CreateAlignedLoad(I32, addrOf(cb->getArgOperand(0)), Align(4));
+      b.CreateCall(D.getOrInsertFunction("x32h_ldmxcsr", FunctionType::get(Void, {I32}, false)), {x});
+      return nullptr;
+    }
+    if (n == "llvm.x86.sse.stmxcsr") {
+      Value *x = b.CreateCall(D.getOrInsertFunction("x32h_stmxcsr", FunctionType::get(I32, {}, false)));
+      b.CreateAlignedStore(x, addrOf(cb->getArgOperand(0)), Align(4));
+      return nullptr;
+    }
+    die("x86 intrinsic " + n.str() + " in " + SF->getName() + ": no translation for this target");
+  }
+
   Value *lowerIntrinsic(CallBase *cb, Function *f) {
     IRBuilder<> &b = *B;
     Intrinsic::ID id = f->getIntrinsicID();
     auto arg = [&](unsigned k) { return v(cb->getArgOperand(k)); };
+    if (!x86 && f->getName().starts_with("llvm.x86.")) return lowerX86(cb, f->getName());
     switch (id) {
       case Intrinsic::lifetime_start:
       case Intrinsic::lifetime_end:
@@ -966,7 +1053,12 @@ std::unique_ptr<TargetMachine> makeTM(const std::string &triple) {
   const Target *t = TargetRegistry::lookupTarget(tt, err);
   if (!t) die(err);
   TargetOptions opt;
+  opt.AllowFPOpFusion = FPOpFusion::Strict;  // a*b+c rounds twice, as on the x86 builds (arm64 would fuse it)
   bool arm = tt.isAArch64();
+  if (arm) {  // LLVM 23's loop strength reduction never ends on a loop of ov02's UmnMailFolderSet for arm64
+    const char *av[] = {"x32", "-disable-lsr"};
+    cl::ParseCommandLineOptions(2, av);
+  }
   std::unique_ptr<TargetMachine> tm(t->createTargetMachine(tt, arm ? "apple-m1" : "x86-64-v2", "", opt,
                                                            Reloc::PIC_, std::nullopt, CodeGenOptLevel::Default));
   return tm;
