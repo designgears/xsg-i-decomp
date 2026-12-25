@@ -78,6 +78,14 @@ Down Force, Ether Limit). Since then it casts support Ethers in long fights (see
 Ether Flare), counts a raised attack double, heals only by at least a usual blow and not in a fight that ends this round. Against
 Great Joe that cut a run's items from 51 to 29, without a win.
 
+A tutorial page that stops typing holds the fight: cf9002 on Windows (t3box1, 2026-12-25, two runs of three) froze in the
+A.G.W.S. turn's "Guard" page at 70 letters with the auto battle on and `text_auto = 1`, the game going on behind it; a page that
+is not whole turns neither by a button nor by text_auto, and the auto battle waits for the window to close (auto_fight.c `calm`).
+Linux on the same plan and the same path types it out. Why it stops there is not known; `runtime/fight_page.c` shows such a page
+whole after two seconds with no new letter, as a press of Circle would, and writes a `[fight] a page of the tutorial stood still`
+line (seen on Linux with the page's mode poked to its end mid-word: the page finished, text_auto turned it, the next pages typed).
+The pictures `lose-stall-N` of windows4's w4-retry were no stall: run.ps1 took one every 1800 vblanks without a defeat.
+
 The items page's Heal casts the healing Ethers first (Pleroma save: 4 x Life Shot, no item, EP 15 to 7; its plan changes nothing).
 The route's Med Kits had run out through that page, which used items only.
 
