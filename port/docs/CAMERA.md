@@ -26,7 +26,9 @@ now (every second frame while it turns: at full speed a pillar passes between tw
 ahead it comes in evenly to be where that will put it in time (`need`): easing in as on the sides it came too late and jumped the rest,
 0.6 to 1.1 m in a frame (cf0239, cf3010).  Turned by the player into a wall faster than that, it turns only as far as brings it
 0.2 m nearer in the frame and the rest in the next ones as it comes in: it jumped 0.2 to 0.4 m in one frame turning at full speed at a
-pillar's edge (cf1850, cf3010; none in `brk.py` there now).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet, and
+pillar's edge (cf1850, cf3010; none in `brk.py` there now).  It feels above and below as well as to the sides (`feel`): looking
+down on her from 3 m, the top of a post beside her came into its way for two frames as she walked past, 1 m nearer and out again
+(cf1850).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet, and
 where the ground does, and goes at the ground's height: taken straight on, turning onto cf1850's stairs at a slant went into their side
 wall, and climbing the Woglinde's stairs (cf0241) went on over their head into the ceiling; it came in to 1 to 1.4 m for walls she
 never came to.  What it counts as tipped ahead is only what the player (or the button) did, not `rise`'s own 0.02 a frame: taken to go

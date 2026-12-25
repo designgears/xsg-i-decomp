@@ -512,10 +512,11 @@ static float tall(const char *player)
     return high != 0 ? high : *(short *)(player + ACT_TYPE) >= 1618 ? 3.3f : 1.5f;
 }
 
-/* It feels to both sides, and glides nearer before something is in its way, the more the nearer that is: otherwise it
-   would jump where it grazes an edge.  On a ladder, where she goes up and down, it feels above and below as well: going
-   down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  *need: how fast it has to
-   come nearer to be in time for what is ahead */
+/* It feels to both sides, and above and below, and glides nearer before something is in its way, the more the nearer that
+   is: otherwise it would jump where it grazes an edge.  Going down a ladder past a ledge it sat just over it, the ledge
+   filling the picture, and then jumped under it; looking down on her from 3 m, the top of a post beside her came into its
+   way for two frames as she walked past, 1 m nearer and out again (cf1850).  *need: how fast it has to come nearer to be in
+   time for what is ahead */
 static float feel(const float *feet, float head, float want, float got, float *need)
 {
     static const float off[] = { 0.10f, -0.10f, 0.20f, -0.20f, 0.32f, -0.32f };
@@ -524,9 +525,9 @@ static float feel(const float *feet, float head, float want, float got, float *n
     unsigned i;
     int what, open_;
 
-    for (i = 0; i < (cam.hangs > 0 ? 2 * n : n); i++) {
+    for (i = 0; i < 2 * n; i++) {
         const float o = off[i % n], up = i < n ? 0 : o;
-        const float side_ = place(feet, head, cam.yaw + o - up, cam.pitch + up, want, middle, &what, &open_);
+        const float side_ = place(feet, head, cam.yaw + o - up, clampf(cam.pitch + up, kDown, kUp), want, middle, &what, &open_);
         const float k = (o < 0 ? -o : o) / 0.42f, limit = side_ + (want - side_) * k * k * (3 - 2 * k);
         if (limit < got)
             got = limit;

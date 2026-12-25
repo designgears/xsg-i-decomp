@@ -172,9 +172,9 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 ## Bugs
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
-  cf0239 not run again). Jolts left: 0.59 m once in cf1850 (`brk.py`'s walls, frame 317), looking straight down from 3 m up as she
-  starts to walk under something over her (the look ahead sees it two frames before), and 1.08 m once on cf0621's lift platform with the
-  stick reversed while tilting up. Back from a fight and after the menu it goes on from where it was; walking against a chest-high crate after a
+  cf0239 not run again), nor walking past a post with it high over her (cf1850). Jolts left: 1.08 m once on cf0621's lift platform with
+  the stick reversed while tilting up; `brk.py`'s 0.35 m in cf1850 as the system screen closes is several frames of its easing out
+  between two of its looks, not one. Back from a fight and after the menu it goes on from where it was; walking against a chest-high crate after a
   fight (cf0239) it no longer drops (0). Black left as depth or night: cf1800 looking down beside the walkway (the pit below), cf0541 down
   past a railing, cf1040 up into a burning night. A lift that she rides in the field with this camera was not found in the game:
   cf0621's platforms stand still in the test room (nothing near them to press), and the story's lifts found from saves (cf0120's up to
