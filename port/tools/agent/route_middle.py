@@ -45,9 +45,12 @@ def kick(n, over=0.0):
         p = route.state()["player"]
         d = math.hypot(x - p[0], z - p[2]) or 1.0
         x, z = x + (x - p[0]) / d * over, z + (z - p[2]) / d * over
-    for _ in range(4):   # another line on the way (a mail arriving: its window, then the mail reader): read on, then on
+    for _ in range(6):   # another line on the way (a mail arriving: its window, then the mail reader): read on, then on
         st, there = nav.go_to(route.c, x, z, tol=0.3,   # (a line's height is not always its floor's: cf1800's 3)
                               stop=lambda s: s.get("mode") != 2 or autoplay.windows(route.c) or route.c.g.pm_screen())
+        if st.get("mode") == 5:   # soldiers on the way (the Durandal under attack): fight, then on to the line
+            fight_on()
+            continue
         p = st.get("player") or (x, 0, z)
         if there or st.get("mode") != 2 or math.hypot(p[0] - x, p[2] - z) < 1.5 and autoplay.windows(route.c):
             return
@@ -83,6 +86,59 @@ def choose(item, limit=40):
     c(op="press", buttons="CIRCLE", hold=2, gap=30)
 
 
+def walk(points, tol=0.3, steps=80):
+    """Straight walks through the points (where the planner cuts a corner), reading on whatever someone says on the way
+    (people who speak as she passes stop her).  Ends early where the walk leaves the room or the story takes over."""
+    here = route.state()["scene"]
+    left = lambda s: s.get("mode") != 2 or s["scene"] != here
+    for x, z in points:
+        for _ in range(6):
+            st = nav.walk_to(route.c, x, z, tol=tol, max_steps=steps, stop=left)
+            if left(st):
+                return st
+            p = st["player"]
+            if math.hypot(p[0] - x, p[2] - z) < tol + 0.2 or not autoplay.windows(route.c):
+                break
+            read_until(lambda: not autoplay.windows(route.c) or left(route.state()), "the words on the way read")
+    return route.state()
+
+
+def fight_on():
+    """A battle that has started (mode 5): the game's automatic battle to its end."""
+    st = route.state()
+    while st.get("mode") == 5:
+        st = auto(40000)
+    expect(st.get("mode") == 2 and not st.get("fight_lost"), "the battle won")
+    return st
+
+
+def go(x, z, y=None, tol=0.3):
+    """nav.go_to, fighting the soldiers met on the way (the Durandal under attack) and going on after."""
+    for _ in range(6):
+        st, there = nav.go_to(route.c, x, z, y=y, tol=tol)
+        if st.get("mode") != 5:
+            return st, there
+        fight_on()
+    return st, there
+
+
+def ladder(on, climb, off=None):
+    """Onto the ladder she stands by (the stick towards it, on), along it (climb) to its end, and off to the side there
+    when it ends at a wall (off).  Sticks as in ladders.py: the room's own, not hers."""
+    import ladders
+    g = route.c.g
+    for _ in range(10):
+        g.step(0, lx=on[0], ly=on[1], n=4)
+        if ladders.state(g):
+            break
+    expect(ladders.state(g), "onto the ladder")
+    g.until(lambda g: ladders.state(g) not in (1, 3), limit=300)
+    r = ladders.climb(g, climb, 900)
+    if r == "stands still" and off:
+        r = ladders.climb(g, off, 300)
+    expect(r == "off", f"along the ladder and off it ({r})")
+
+
 def read_until(done, what, limit=60):
     """Step on, reading text windows on as they wait for a press (autoplay's way, without its other moves), until done()."""
     for _ in range(limit):
@@ -94,13 +150,17 @@ def read_until(done, what, limit=60):
     expect(done(), what)
 
 
-def ride(item=0):
-    """A shuttle's "Yes" (the menu's entry item), and on until it has left the room.  Its rise counts frames (Evt3, the
-    spaceport's kick): with the sleeps cut short it stops halfway and leaves her on the stairs, so it runs at the game's pace."""
+def ride(item=0, arrive=True):
+    """A shuttle's "Yes" (the menu's entry item), and on until it has left the room, and with arrive until she is off it
+    at the other end.  Its rise and its landing count frames (Evt3, the spaceport's kick, the Dock's entrance 4): with the
+    sleeps cut short they stop halfway and leave her on the stairs or out of sight, so they run at the game's pace."""
+    import walkall
     here = route.state()["scene"]
     autoplay.skip_events(route.c, False)
     choose(item)
     read_until(lambda: route.state()["scene"] != here, f"the shuttle off from {here}")
+    if arrive:
+        read_until(lambda: walkall.free(route.c.g) and route.state()["player"][1] < 50, "off the shuttle")
     autoplay.skip_events(route.c, True)
 
 
@@ -218,7 +278,7 @@ def to_the_shuttle():
     for x, z in ((0.5, -16.0), (5.0, -16.0), (6.0, -17.0)):   # the platform's way out is at z -16 (the planner cuts the
         nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)     # railing's corner), then the shuttle's stairs
     kick(3)
-    ride()
+    ride(arrive=False)   # (it lands in a cutscene, ev3060)
     auto(20000)
     at()
     expect(flags.get(route.c, 311), "ev3060 (flag 311)")
@@ -229,18 +289,134 @@ def to_the_shuttle():
     auto(4000)
     expect(flags.get(route.c, 7153), "Ziggy's scene at the café's door (flag 7153)")
 
+def to_the_hotel():
+    # 314: "Spend some time at the Foundation": the night at its hotel.  Until then (flag 7123 is 1 from the café) the
+    # party will not board the Elsa (cf1800's line before her gangway, kick 6, turns her back towards the hotel).  From
+    # the square (cf2130) its line into the hotel's street (kick 1, "Enter"; cf2030), that street's door 3 to the hotel
+    # (cf2050); the clerk at its desk (npc2) gives the room: the party rests and Shion's scene there sets 7123 to 2.
+    # Then back to the square (the hotel's door 1, the street's door 2).
+    kick(1)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf2030", "into the hotel's street (cf2030)")
+    goto_trigger(3, "cf2050")
+    talk_to(0.8, 0.63, "the hotel's clerk")
+    route.c.g.until(lambda g: flags.get(route.c, 7123, 2) == 2, limit=1200)
+    auto(4000)
+    expect(flags.get(route.c, 7123, 2) == 2, "a night at the hotel (flag 7123 is 2)")
+    goto_trigger(1, "cf2030")
+    goto_trigger(2, "cf2130")
+    at()
+
+
 def to_the_elsa():
-    # 314: "Spend some time at the Foundation. When you are done, go back to the Elsa": the Elsa is moored at the Durandal's
-    # Dock.  From the square (cf2130, m_kukai left her there) its line to the spaceport (kick 0, "Enter"), the shuttle
-    # there (cf2160, kick 0 at the top of its stairs, "Yes") to the Dock (cf1800, entrance 4), the Elsa's gangway (trigger 1);
-    # aboard, the bridge's line (kick 10) while 314 is set and 315 not: ev3080 (flag 315)
+    # 314, "... When you are done, go back to the Elsa": she is moored at the Durandal's Dock.  From the square
+    # (cf2130) its line to the spaceport (kick 0, "Enter"), the shuttle there (cf2160, kick 0 at the top of its stairs,
+    # "Yes") to the Dock (cf1800), the Elsa's gangway (trigger 1); aboard (cf0521), its line (kick 10) while 314 is set and
+    # 315 not: ev3080 (flag 315).  (Matthews by the gangway asks about a run to the Dock Colony only before the hotel.)
     kick(0)
     choose(0)
     read_until(lambda: route.state()["scene"] == "cf2160", "into the spaceport (cf2160)")
+    nav.go_to(route.c, -1.6, 10.6, tol=0.4)              # the foot of the shuttle's steps (z 10 to 6, up to y 3);
+    nav.walk_to(route.c, -1.6, 5.6, tol=0.3, max_steps=60)   # its line (z 6) takes her only from the top (y > 2.9)
+    expect(route.state()["player"][1] > 2.9 or any(w[3] == 3 for w in autoplay.windows(route.c)), "up the shuttle's steps")
     kick(0)
     ride()
-    auto(4000)
+    # down the shuttle's stairs, along the platform (y 2.55) through its way out at z -16, past the escalator going up
+    # (x -1) to the top of the one going down (x -3.3, it carries her to x -1.6), down it, then along the gangway (z 3.5
+    # to 6.5) on its far side: Matthews stands at its foot (8.5, 4.5) and a press near him (reading chaos's and MOMO's
+    # words as she passes) would ask him for the run to the Dock Colony
+    walk(((6.0, -17.0), (5.0, -16.0), (0.5, -16.0), (-1.0, -14.6), (-3.3, -13.8)))
+    nav.walk_to(route.c, -3.3, -6.0, tol=0.4, max_steps=200)
+    expect(route.state()["player"][1] < 0.6, "down from the waiting platform")
+    nav.go_to(route.c, 6.5, 3.0, tol=0.4)
+    st = walk(((7.0, 6.0), (10.0, 6.0), (15.0, 5.5)))
+    expect(not any(w[3] == 1 for w in autoplay.windows(route.c)), "past Matthews (his question is not up)")
+    if st["scene"] == "cf1800" and st.get("mode") == 2:
+        goto_trigger(1, "cf0521")
+    kick(10, over=0.5)
+    auto(20000)
     at()
+    expect(flags.get(route.c, 315), "the Elsa's scene, ev3080 (flag 315)")
+
+
+def to_the_dock():
+    # 326, "The dive": after the soldiers in the Residential Area (cf1751) back to the Elsa.  "Too dangerous going
+    # unarmed": the corridor's door to the station (5) opens once Shion has her gun, in the box (1, -3) of the room
+    # behind door 1 (cf1881; it sets 3076).  Then the station (cf1841; soldiers on its platform) and the train to the Dock
+    # (cf1801)
+    goto_trigger(1, "cf1881")
+    nav.go_to(route.c, 1.0, -1.6, tol=0.2)   # the box opens only from its front (+z): up to it, against it, CIRCLE
+    nav.walk_to(route.c, 1.0, -3.0, tol=0.3, max_steps=20)
+    c(op="press", buttons="CIRCLE", hold=2, gap=20)
+    auto(4000)
+    expect(flags.get(route.c, 3076), "Shion's gun from the box (flag 3076)")
+    goto_trigger(1, "cf1751")
+    down_to_the_train(5)
+    fight_on()   # the soldiers on the platform
+    train(1800)
+    at()
+
+
+def aboard():
+    # The Elsa's gangway is shut in the attack: from the Dock's ledge (y 0.95, its line kick 1: "Jump over?" "Yes") onto
+    # her roof (cf1891), whose lift takes her down inside in timed steps (cut short with skip_events on) to cf0541;
+    # through cf0581 to cf0621, whose door 1 while 326 is set plays ev3160 (flag 327).  The ledge is reached from below:
+    # the stairs down to the landing at y -1.95 (0, 16.7), ladder 0 down to the walkway at y -5.6, along it, ladder 1 up
+    # (x 3.1, z -8) to the ledge's west end.  (The planner finds neither the landing's last steps nor the ladders.)
+    import walkall
+    go(-0.3, 16.7, y=-1.95)
+    for x, z in ((-5.0, 16.3), (-2.0, 16.6), (-0.3, 16.7)):
+        nav.walk_to(route.c, x, z, tol=0.25, max_steps=60)
+    ladder((255, 128), (128, 255))
+    for x, z in ((1.8, 16.0), (2.0, 10.0), (2.0, 0.0), (2.0, -7.0), (2.8, -8.04)):
+        nav.walk_to(route.c, x, z, tol=0.3 if z != -8.04 else 0.15, max_steps=200)
+    ladder((255, 128), (128, 0), off=(255, 128))
+    expect(route.state()["player"][1] > 0.9, "up on the ledge")
+    walk(((5.0, -7.8), (8.0, -8.3), (11.6, -9.0), (15.0, -9.4), (18.0, -9.3)))
+    nav.walk_to(route.c, 21.4, -9.4, tol=0.3, max_steps=100, stop=lambda s: autoplay.windows(route.c))
+    expect(autoplay.windows(route.c), "at the ledge's end: \"Jump over?\"")
+    autoplay.skip_events(route.c, False)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf0541" and walkall.free(route.c.g), "over the roof, down its lift",
+               limit=100)
+    autoplay.skip_events(route.c, True)
+    goto_trigger(3, "cf0581")
+    goto_trigger(3, "cf0621")
+    at()
+
+
+def hold(lx, ly, frames, until=None):
+    """The stick held (no steering): near a lift's line, where the walker's first probing steps cross it again and
+    again and each second crossing asks "Use the lift?" anew."""
+    for _ in range(frames // 5):
+        st = c(op="step", lx=lx, ly=ly, n=5)
+        if until and until(st):
+            break
+    return route.state()
+
+
+def into_the_dive():
+    # cf0621 has two balconies (y 2.5) over a lower floor (y -1): she comes in on the east one, door 1 (on to cf0571;
+    # ev3160 while 326 is set) is on the west one.  The east lift (its line kick 3, at the balcony's edge, z -12.9)
+    # down, off it towards the camera (+z), across, the west lift (kick 0) up, off it back onto the balcony.  The fixed
+    # camera: stick down is +z, up is -z.
+    windows = lambda st: autoplay.windows(route.c)
+    for x, up in ((6.0, False), (-6.0, True)):
+        if up:
+            nav.walk_to(route.c, x, -10.4, tol=0.3, max_steps=200)
+            hold(128, 0, 120, until=windows)      # onto the lift from below, over its line
+        else:
+            nav.walk_to(route.c, x, -14.0, tol=0.3, max_steps=80)
+            hold(128, 255, 60, until=windows)     # onto the lift from the balcony, over its line
+        expect(windows(None), f"\"Use the lift?\" at x {x}")
+        choose(0)
+        route.c.g.step(0, n=120)
+        hold(128, 0 if up else 255, 40)           # off it
+    expect(route.state()["player"][1] > 2, "up on the west balcony")
+    goto_trigger(1)
+    auto(20000)
+    at()
+    expect(flags.get(route.c, 327), "ev3160 (flag 327)")
 
 
 SLOW = set()
@@ -250,6 +426,11 @@ LEGS = [
     ("m_park", [to_the_park], {"scene": "cf1770", "flags": {304: 1}, "goal": "Aboard the Durandal"}),
     ("m_room", [to_your_room], {"scene": "cf1750", "flags": {305: 1, 310: 1}, "goal": "MOMO is waiting"}),
     ("m_kukai", [to_the_shuttle], {"scene": "cf2130", "flags": {311: 1, 7153: 1}, "goal": "The Kukai Foundation"}),
+    ("m_hotel", [to_the_hotel], {"scene": "cf2130", "flags": {314: 1}, "goal": "The Kukai Foundation"}),
+    ("m_elsa", [to_the_elsa], {"scene": "cf1751", "flags": {315: 1, 326: 1}, "goal": "The dive"}),
+    ("m_dock", [to_the_dock], {"scene": "cf1801", "flags": {3076: 1}, "goal": "The dive"}),
+    ("m_aboard", [aboard], {"scene": "cf0621", "goal": "The dive"}),
+    ("m_dive", [into_the_dive], {"scene": "cf2420", "flags": {327: 1, 330: 1}, "goal": "Where are we?"}),
 ]
 
 

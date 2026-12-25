@@ -261,6 +261,15 @@ the train and the shuttle ride with `skip_events` off (their scripts count frame
 the shuttle's stairs); the escalators steered by hand (the planner takes the one going the other way); a menu answered only once it
 takes the pad (state 14 in `twsys_init.c`, not while it fades in).
 
+Then the second chapter, played and checked the same way: the night at the Foundation's hotel (`m_hotel`, cf2050, flag 7123 to 2;
+before it the party will not board the Elsa), back to the Elsa at the Durandal's Dock and aboard (`m_elsa`, ev3080 to ev3140, the
+soldiers' fight, cf1751, 326, "The dive"), Shion's gun from cf1881 and the train through the soldiers to the Dock (`m_dock`), over
+the ledge onto the Elsa's roof and down inside (`m_aboard`, cf0621), her two lifts to the dive (`m_dive`, ev3160 to ev3190, the
+Encephalon cf2420, 330, "Where are we?"). No fault of the game on the way. What the script needs: Matthews by the gangway asks about
+the Dock Colony to whoever presses near him (passed on the gangway's far side); the attacked Dock's ledge is reached by two ladders the
+planner does not know; a lift's line in cf0621 asks again at every second crossing, so she leaves a lift with the stick held, not
+with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of it in its fights.
+
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
