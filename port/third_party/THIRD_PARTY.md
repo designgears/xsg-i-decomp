@@ -25,7 +25,8 @@ carry the licence texts of everything they hold, this file, and `SOURCES.txt` (w
 `port/packaging/licenses.sh`, run by the packagers,
 which stops when a text is missing. Besides the table above: the bundled runtime libraries (the AppImage: glibc,
 LGPL-2.1, and libstdc++/libgcc_s, GPL with the GCC Runtime Library Exception; the zip: the MinGW-w64 runtime and
-winpthreads, linked statically), libchdr's decoders (LZMA SDK, public domain; zstd, BSD-3-Clause) and volk (MIT).
+winpthreads, linked statically), libchdr's decoders (LZMA SDK, public domain; zstd, BSD-3-Clause; miniz, MIT;
+dr_flac, public domain or MIT-0, which asks for no notice) and volk (MIT).
 
 ## The LGPL boundary (Stage 9)
 

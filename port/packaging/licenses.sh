@@ -49,6 +49,7 @@ notice "$repo/port/runtime/spu2_libsd_tables.c" ps2-port-engine.MIT.txt
 need "$(found '*rcheevos*/LICENSE')" rcheevos.MIT.txt
 need "$(found '*libchdr*/LICENSE.txt')" libchdr.BSD-3-Clause.txt
 need "$(found '*libchdr*/deps/lzma*/LICENSE')" lzma-sdk.txt
+notice "$(found '*libchdr*/deps/miniz*/miniz.c')" miniz.MIT.txt   # libchdr's deflate (CHD's zlib hunks); its notice is in the source
 need /usr/share/licenses/zstd/LICENSE zstd.BSD-3-Clause.txt             # libchdr's zstd decoder (zstd: BSD-3-Clause or GPL-2.0)
 # Each platform's runtime libraries in the package
 if [ "$os" = windows ]; then
