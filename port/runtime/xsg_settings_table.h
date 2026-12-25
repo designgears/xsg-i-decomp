@@ -254,7 +254,7 @@ XSG_SETTING("debug.native_live", "XSG_GPU_NATIVE_LIVE", "", 0, 0, "0: native ren
 XSG_SETTING("debug.native_thr", "XSG_GPU_NATIVE_THR", "", 0, 0, "Native renderer threshold.")
 XSG_SETTING("debug.native_dir", "XSG_GPU_NATIVE_DIR", "", 0, 0, "Native renderer shot folder.")
 XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer everything goes on being sent as for the classic one, for comparing them.")
-XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones it cannot draw, and asks for the classic one.")
+XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture.")
 XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps of models and textures, in the log every 300 vblanks.")
 XSG_SETTING("debug.engine_shot", 0, "", 0, 0, "The new renderer's pictures made at these vblanks, raw, into native_dir.")
 XSG_SETTING("debug.engine_mid", 0, "", 0, 0, "The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir.")

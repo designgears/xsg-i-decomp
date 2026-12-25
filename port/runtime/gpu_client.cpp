@@ -722,9 +722,6 @@ extern "C" void xsg_gpu_clock(unsigned frame, long long ns, unsigned period) {
     __atomic_store_n(&s.clock_seq, s.clock_seq + 1, __ATOMIC_RELEASE);
 }
 /* The renderer wants to know which batch is which (gs_bridge.cpp NativeKey). */
-extern "C" unsigned xsg_gpu_classic(void) {
-    return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->classic, __ATOMIC_RELAXED) : 0;
-}
 extern "C" unsigned xsg_gpu_draw_keys(void) {
     return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->draw_keys, __ATOMIC_RELAXED) : 0;
 }

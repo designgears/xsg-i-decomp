@@ -1550,7 +1550,6 @@ struct Renderer {
         auto* s = reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_SETTINGS_OFF);
         __atomic_store_n(&s->wide_w, uint32_t(xsgnative::WideW()), __ATOMIC_RELAXED);
         __atomic_store_n(&s->draw_keys, uint32_t(xsgnative::Keeping()), __ATOMIC_RELAXED);
-        __atomic_store_n(&s->classic, uint32_t(eg::WantsClassic()), __ATOMIC_RELAXED);
     }
     void ApplyLive() {
         if (xsgcfg::Version() == live_version) return;

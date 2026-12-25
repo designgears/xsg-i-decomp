@@ -21,8 +21,6 @@ void Native(uint32_t kind);
 void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h);
 /* The game sends only what is needed here (EG_ALONE): the classic renderer and the GS stand still. */
 bool Alone();
-/* There is something here nobody can draw: everything is to come again, for the classic renderer. */
-bool WantsClassic();
 /* The GS's registers as they are now, as a packet: for a GS that has stood still */
 const std::vector<uint64_t>& Registers();
 /* GPU_MSG_READ_FIFO while the GS stands still: the transfer TRXDIR asked for, out of our buffers.  false: not ours */

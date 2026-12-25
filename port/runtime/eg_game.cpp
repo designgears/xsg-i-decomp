@@ -19,7 +19,6 @@ extern "C" {
 extern int xsg_mouse_model_tag(int slot);
 extern std::uint8_t s_aNormalTbl[];
 extern int xsg_freecam_on(void);
-extern unsigned xsg_gpu_classic(void);
 extern int xsg_sky_mark(const void* block);
 extern char actor[];        /* act_1.h, 64 of 0xa70 bytes */
 }
@@ -288,7 +287,7 @@ void EgVsync(bool can) {
                 Forget(it->second.id);
                 it = m->erase(it);
             }
-    const bool on = can && allowed && xsg_eg_on() && !xsg_gpu_classic();
+    const bool on = can && allowed && xsg_eg_on();
     if (on == g_alone) return;
     g_alone = on;
     std::memset(xsggpu::EngineBegin(16), 0, 16);

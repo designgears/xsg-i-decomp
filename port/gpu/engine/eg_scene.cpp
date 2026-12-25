@@ -79,8 +79,7 @@ Time g_time;
 const GpuShm* g_shm;
 picture::Plan g_plan;                   /* how the picture that is drawn is drawn */
 bool g_alone;                           /* EG_ALONE */
-uint32_t g_hold;                        /* so many pictures more the classic renderer is asked for */
-int g_stay;                             /* vblanks for which ours stays up until its first one is there */
+uint32_t g_lacking;                     /* steps in a row with something large missing */
 bool g_steps, g_fresh;                  /* the stream says when a step is complete; one has been drawn since the last vblank */
 uint64_t g_done;                        /* steps drawn */
 Vulkan::ImageHandle g_show;
@@ -567,15 +566,18 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->f.show = s.show;
     ++g_done;
     Bury();
-    if (auto p = Render(n->f, 0, nullptr, nullptr)) g_picture = p;
+    const Vulkan::ImageHandle p = Render(n->f, 0, nullptr, nullptr);
     n->f.unnamed += g_left_out;
-    /* Something large is missing: the classic renderer's is shown, and for a while after, for nothing is worse than going to and fro */
+    /* Something large is missing: the last picture stays a moment (a fade, a screen copied in a way we do not know), then what is there is
+       drawn, with its hole, rather than nothing */
     static const char* const force = xsgcfg::CStr("debug.engine_large");         /* from,to: as if these steps had something large missing */
     static const uint32_t from = force ? uint32_t(std::strtoul(force, nullptr, 0)) : 0, to = force && std::strchr(force, ',') ? uint32_t(std::strtoul(std::strchr(force, ',') + 1, nullptr, 0)) : 0;
+    constexpr uint32_t kKeep = 30;
     if (to && s.frame >= from && s.frame <= to) n->f.large = 1;
-    if (n->f.large) g_hold = 60;
-    else if (g_hold) --g_hold, n->f.large = 1;
-    if (n->f.large && !g_alone && !g_stay) g_picture.reset();     // (else what is there is still ours, with a hole in it)
+    if (!n->f.large) g_lacking = 0;
+    else if (!g_lacking++) Log("vsync %u: something large is drawn from a texture nobody can name (%u draws left out): the last picture stays for %u steps at most", s.frame, n->f.unnamed, kKeep);
+    n->f.large = g_lacking && g_lacking <= kKeep && g_picture;
+    if (p && !n->f.large) g_picture = p;
     g_fresh = true;
     static const bool test = xsgcfg::CStr("debug.engine_mid") != nullptr;
     if (test) MidTest(*g_dev, n, g_picture);
@@ -627,7 +629,6 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
 
 bool On() { return g_on; }
 bool Alone() { return g_on && g_alone; }
-bool WantsClassic() { return g_on && g_hold; }
 const std::vector<uint64_t>& Registers() {
     static std::vector<uint64_t> q;
     q.assign(2, 0);
@@ -643,7 +644,6 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
     if (kind == EG_ALONE) {
         std::lock_guard<std::mutex> l(g_busy);
         g_alone = id != 0, g_kicks = kOthers;
-        if (!g_alone) g_stay = 6;
         return;
     }
     if (!g_on) return;
@@ -722,7 +722,6 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
     }
     if (!g_on) return;
     picture::Window(wide, scale, w, h);
-    if (g_stay) --g_stay;
     if (g_alone) xsgsky::Vsync();
     static const bool kept = xsgcfg::CStr("debug.engine_kept") != nullptr;
     if (kept && frame % 300 == 0) {
@@ -838,8 +837,8 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     const xsgrate::GameClock clock = xsgrate::ReadGameClock(*g_shm);
     const Moment m = g_time.At(ns, clock, mouse);
     if (!m.frame) return {};
-    if (m.frame->large && !g_alone && !g_stay) return {};
     *seen = {m.older, m.newer, m.t, m.faster, m.sign, clock.period ? int64_t(ns - g_time.Delay() * clock.period) : ns};
+    if (m.frame->large && g_show) return g_show;       /* (Complete: what was shown last stays) */
     static int64_t last;
     static unsigned version;
     const int64_t period = last && ns > last && ns - last < 100000000 ? ns - last : 0;

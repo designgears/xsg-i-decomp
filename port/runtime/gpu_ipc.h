@@ -307,8 +307,7 @@ typedef struct {
     volatile uint32_t wide_w;      /* the picture's width in PS2 pixels (512: 4:3, 684: 16:9, 918: 21:9): the game culls for
                                       it; 0: not known; outside seq */
     volatile uint32_t draw_keys;   /* 1: native batches are to say which they are (GpuNativeHead.key); outside seq */
-    volatile uint32_t classic;     /* 1: the new renderer cannot draw this: the game is to send everything (EG_ALONE); outside seq */
-    uint32_t reserved[17];
+    uint32_t reserved[18];
 } GpuSettings;
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */

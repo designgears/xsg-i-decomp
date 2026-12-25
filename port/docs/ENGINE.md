@@ -14,8 +14,10 @@ written before and during the building; where they differ from the code, the cod
 1. **The game says what it draws.** Every part of a model is taken at the model library (`src/main/nml_packet_add.c`, `port/runtime/eg_game.cpp`): its mesh, its texture set, its
    matrices, which VU1 program would have drawn it. Meshes and textures are sent once. Everything else (effects, 2D, fades, films) stays the
    packets it always was, in the same ring and the same order (`port/runtime/eg_ipc.h`).
-2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. If much
-   of a picture is missing, the classic renderer takes over for a while.
+2. **Video memory is a directory of names** (`eg_names.cpp`): which upload, or which picture of ours, lies at an address. A texture without a name leaves out that one draw. If one over
+   a quarter of the picture is missing, the last picture stays for 30 steps at most, then what there is is drawn; the log has one line for it (`Complete` in `eg_scene.cpp`).
+   The engine no longer hands the picture to the classic renderer. The only such texture in any log was a 32 x 32 read of a buffer as 8 bits in ev1010, near vsync 1190,
+   on Windows; it was not missed any more on 2026-12-25.
 3. **The parts and prims are drawn in the game's order** (`eg_scene.cpp`, `eg_part.*`, `eg_prim.*`), at the size `resolution` asks for. What comes after the scene, the interface, is
    drawn at the window's size.
 4. **The scene is brought to the window** (`eg_picture.cpp`) with a wide filter, and dithered at the very end.
@@ -135,4 +137,4 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 ## Tests
 
 `debug.engine_alone = 0` keeps the classic renderer fed beside the new one, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
-error, `engine_kept` logs what is kept of models and textures. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
+error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
