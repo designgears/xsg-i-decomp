@@ -14,6 +14,7 @@
 #ifndef XSG_EG_TIME_H
 #define XSG_EG_TIME_H
 
+#include <algorithm>
 #include <deque>
 #include <memory>
 #include <vector>
@@ -59,8 +60,10 @@ public:
     const EgCamera& MainCamera() const { return *cams_[size_t(main_)].eb; }
     bool Corrects() const { return !offs_.empty(); }
     /* The walking input changed after b read the pad: what b says comes next is wrong for the leader, and the step after finds her nearest
-       where b has her.  Past b she and the cameras that go with the main one stay there (everything else goes on). */
-    void Hold(bool on) { hold_ = on; }
+       where b has her.  Past b she and the cameras that go with the main one stay where the last picture had them (everything else goes on):
+       at b, or as far on as that picture was when it changed, never back. */
+    void Hold(bool on) { held_ = on ? held_ < 0 ? last_u_ : held_ : -1; }
+    double Held() const { return std::max(held_, 0.0); }   /* how far past b they stay, steps */
     double Shift() const { return shift_; }         /* how far what is seen goes on the screen, pixels of 512 x 448 */
     /* What is to be drawn at t, 0 the older, 1 the newer, up to 2 what is next (b->knows).  eye: the camera is there instead.  ns: when that is
        seen.  Good until the next call. */
@@ -117,7 +120,7 @@ private:
     std::vector<Item> items_[3];    /* without what only the older one has, with the scenery of it, with all */
     int main_ = -1, shown_ = 0;
     bool was_on_ = false, stops_ = false;      /* stops: a cut comes in the step after b, nothing goes on beyond b */
-    bool hold_ = false;
+    double held_ = -1, last_u_ = 0;            /* Hold: where they stay past b, -1 not held; how far past b the last picture was */
     uint32_t leader_ = 0;                       /* the leader's slot, 0 none */
     const char* cut_ = nullptr;
     double shift_ = 0;

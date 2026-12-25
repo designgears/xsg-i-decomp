@@ -6,9 +6,10 @@ As of 2026-12-25. Take a line out when it is done.
 
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The minigames were played
   to an end each on 2026-12-25 (MINIGAMES.md, Testing); what was left of them is under The minigames below.
-- Game cameras that follow her: where the stick changes, the picture now stays at the newest step until the next (ENGINE.md "Time"; a walk with four
-  stops at 120 pictures a second came back 0 times, 2026-12-25). Seen only starting and stopping along a walkway, not turning on the spot or a stick
-  swung around while she runs. Voices 45 ms earlier while the picture is ahead: not checked by ear.
+- Game cameras that follow her: where the stick changes, the picture now stays where it was until the next step (ENGINE.md "Time"). At 120 pictures a
+  second (2026-12-25, `.work/tools/feel/turn.py`): starts and stops, turning on the spot and a stick swung round while she runs came back 0 times with the
+  game's camera; the third-person one went back twice by under 1 cm, where the swung stick itself reversed. Voices 45 ms earlier while the picture is
+  ahead: not checked by ear.
 - Watched between two steps with the test link's shot at quarter steps (`s PATH|t`, 2026-12-25): the minimap's arrow turns smoothly and stays in the middle
   while the view slides; effects, figures and the camera of a fight move on evenly; the third-person camera (the shot sets its eye) walks, turns and
   stops without a jerk; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; the target cursor stays on a drone that sways (battle_kosmos). Not seen: the goal's ring (no goal in sight in the field room), a
