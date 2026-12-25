@@ -1,6 +1,6 @@
 /*
- * [debug] agent = PATH: a lockstep controller on a Unix socket (Windows: agent = PORT, a TCP
- * port on 127.0.0.1), for automated play
+ * [debug] agent = PATH: a lockstep controller on a Unix socket (agent = PORT, always so on
+ * Windows: a TCP port on 127.0.0.1), for automated play
  * (port/tools/agent/).  The game listens on PATH; once a controller connects, every pad read
  * of port 0 (once a game frame) sends a header and waits for the controller's commands:
  *
@@ -52,6 +52,7 @@ static int agent_write(unsigned long at, const void *from, unsigned long n)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
 #include <sys/un.h>
@@ -220,6 +221,30 @@ static void agent_listen(void)
         return;
     }
 #else
+    /* a port number: TCP on 127.0.0.1 as on Windows, where the 64-bit game (port/x32) runs this code.  The
+       port and address are put in byte by byte: its C library has no htons */
+    char *end;
+    long port = strtol(path, &end, 10);
+    if (!*end && port > 0 && port < 65536) {
+        struct sockaddr_in in;
+        memset(&in, 0, sizeof in);
+        in.sin_family = AF_INET;
+        unsigned char *pb = (unsigned char *)&in.sin_port, *ab = (unsigned char *)&in.sin_addr;
+        pb[0] = (unsigned char)(port >> 8);
+        pb[1] = (unsigned char)port;
+        ab[0] = 127;
+        ab[3] = 1;   /* never off this machine */
+        lfd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+        if (lfd < 0 || bind(lfd, (struct sockaddr *)&in, sizeof in) < 0 || listen(lfd, 1) < 0) {
+            xsg_logf("[agent] cannot listen on 127.0.0.1:%s (%d)\n", path, errno);
+            if (lfd >= 0)
+                AGENT_CLOSE(lfd);
+            lfd = -1;
+            return;
+        }
+        xsg_logf("[agent] listening on 127.0.0.1:%s\n", path);
+        return;
+    }
     struct sockaddr_un a;
     memset(&a, 0, sizeof a);
     a.sun_family = AF_UNIX;
