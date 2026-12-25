@@ -74,6 +74,10 @@ over 15 % 33 -> 34, flicker the same in sum.
 in cf1210: it decodes the room's blocks anew for every piece and every repeat of it.  Everything else about reading a room: 12 to 21 ms.  Cure: decode
 a block once, leave out pieces whose box it does not touch.  Not begun, not my file.
 
+**Done 2026-12-25.**  It is so now, with the same bytes as before in 75 of the 79 patched rooms compared (the other four not reached): cf1430 1.7 ms instead of 80,
+cf1800 11 instead of 330.  The rest of reading a room is spread over the next two frames, 7 and 3 ms at most; those three frames are under the cross-fade
+from the last room, with the game's camera.  Climbing down a ladder tried too (cf0230, cf2480): goes, and the camera stays at her back.
+
 **Changed:** `port/runtime/freecam.c`, `freecam.h`, `freecam_walls.cpp`, two paragraphs in `port/docs/CAMERA.md`; for the player `port/tools/agent/{playthrough,nav,procstat}.py`
 (tests/test_playthrough.py passes).  `src/` untouched, ps2same.py: 0 differ.
 

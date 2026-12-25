@@ -101,7 +101,11 @@ struct Room {
     std::vector<int> fours_at;
     std::vector<float> mats;            // as they were when it was read
     std::vector<uint8_t> state;         // of each block: kGone out of the tree now (hidden, or its matrix has moved)
+    int step = 0;                       // how far it has been read
+    unsigned at = 0;                    // the vblank of the last step
+    bool used = false;                  // the camera has had it
 } g_room;
+enum { kTriangles = 1, kLeaves, kReady };
 enum : uint8_t { kGone = 1, kClear = 2 };
 constexpr unsigned kPause = 8;          // vblanks
 std::vector<int> g_shown, g_left_out;   // blocks MapDraw has made visible, or not, for the moment
@@ -118,6 +122,16 @@ float g_reach;                          // this far
 void Build(std::vector<Tri>& t, std::vector<Node>& nodes) {
     nodes.clear();
     if (t.empty()) return;
+    // what it splits by, and each triangle's box, worked out once; the sums are those of the corners, as ever
+    struct Key { float at[3]; int i; };
+    std::vector<Key> keys(t.size());
+    std::vector<V3> lo_(t.size()), hi_(t.size());
+    for (size_t i = 0; i < t.size(); ++i) {
+        const Tri& r = t[i];
+        keys[i] = {{r.a.x + r.b.x + r.c.x, r.a.y + r.b.y + r.c.y, r.a.z + r.b.z + r.c.z}, int(i)};
+        lo_[i] = {std::min({r.a.x, r.b.x, r.c.x}), std::min({r.a.y, r.b.y, r.c.y}), std::min({r.a.z, r.b.z, r.c.z})};
+        hi_[i] = {std::max({r.a.x, r.b.x, r.c.x}), std::max({r.a.y, r.b.y, r.c.y}), std::max({r.a.z, r.b.z, r.c.z})};
+    }
     struct Job { int node, first, count; };
     std::vector<Job> jobs{{0, 0, int(t.size())}};
     nodes.push_back({});
@@ -125,24 +139,27 @@ void Build(std::vector<Tri>& t, std::vector<Node>& nodes) {
         const Job j = jobs.back();
         jobs.pop_back();
         V3 lo = {1e9f, 1e9f, 1e9f}, hi = {-1e9f, -1e9f, -1e9f};
-        for (int i = j.first; i < j.first + j.count; ++i)
-            for (const V3& p : {t[size_t(i)].a, t[size_t(i)].b, t[size_t(i)].c}) {
-                lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
-                hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
-            }
+        for (int i = j.first; i < j.first + j.count; ++i) {
+            const V3 &a = lo_[size_t(keys[size_t(i)].i)], &b = hi_[size_t(keys[size_t(i)].i)];
+            lo = {std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)};
+            hi = {std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z)};
+        }
         Node& n = nodes[size_t(j.node)];
         n.lo = lo, n.hi = hi, n.first = j.first, n.count = j.count;
         if (j.count <= 6) continue;
         const V3 d = hi - lo;
         const int axis = d.x > d.y && d.x > d.z ? 0 : d.y > d.z ? 1 : 2, half = j.count / 2;
-        std::nth_element(t.begin() + j.first, t.begin() + j.first + half, t.begin() + j.first + j.count,
-                         [axis](const Tri& a, const Tri& b) { return At(a.a, axis) + At(a.b, axis) + At(a.c, axis) < At(b.a, axis) + At(b.b, axis) + At(b.c, axis); });
+        std::nth_element(keys.begin() + j.first, keys.begin() + j.first + half, keys.begin() + j.first + j.count,
+                         [axis](const Key& a, const Key& b) { return a.at[axis] < b.at[axis]; });
         n.first = int(nodes.size()), n.count = 0;
         jobs.push_back({n.first, j.first, half});
         jobs.push_back({n.first + 1, j.first + half, j.count - half});
         nodes.push_back({});
         nodes.push_back({});
     }
+    std::vector<Tri> in_order(t.size());
+    for (size_t i = 0; i < t.size(); ++i) in_order[i] = t[size_t(keys[i].i)];
+    t.swap(in_order);
 }
 void Prepare(Room& m) {
     m.up.assign(m.nodes.size(), -1), m.fours_at.assign(m.nodes.size(), 0), m.leaf.assign(m.tris.size(), 0);
@@ -414,27 +431,9 @@ void xsg_walls_frame(const float* around, float reach) {
     const float (*const place)[4] = Get<const float (*)[4]>(res, 0);
     const Mat* const mats = reinterpret_cast<const Mat*>(model + Get<int>(model, kMatrices));
     const int blocks = Get<int>(model, kBlocks), nmat = Get<int>(model, kParts) + Get<int>(model, kSamples);
-    if (model != g_room.model || map != g_room.map || blocks != g_room.blocks) {
-        g_room = {};
-        g_room.model = model, g_room.map = map, g_room.blocks = blocks;
-        g_room.state.assign(size_t(std::max(blocks, 0)), 0);
-        g_room.patch = xsg_patch_build(map, model, mats, place, &g_room.open);
-        for (int i = 0; i < blocks; ++i)
-            Triangles(Block(model, i), mats, place, [&](V3 a, V3 b, V3 c) { g_room.tris.push_back({a, b, c, i}); });
-        for (const char* m : {g_room.patch, xsg_sky_hull_of(map, model, mats, place)})      // (the rest of its sky: sky_hull.cpp)
-            for (int i = 0; m && i < Get<int>(m, kBlocks); ++i) {
-                const char* const b = Block(m, i);
-                const int as = int(g_room.state.size());
-                Triangles(b, reinterpret_cast<const Mat*>(m + Get<int>(m, kMatrices)), nullptr, [&](V3 p, V3 q, V3 r) { g_room.tris.push_back({p, q, r, as}); });
-                g_room.state.push_back(Solid(b) ? 0 : kClear);
-            }
-        g_room.tris.shrink_to_fit();
-        Build(g_room.tris, g_room.nodes);
-        Prepare(g_room);
-        g_room.mats.assign(&mats[0][0][0], &mats[0][0][0] + 16 * size_t(std::max(nmat, 0)));
-        g_units.clear();
-        g_same = false;
-    }
+    if (g_room.step != kReady || model != g_room.model) return;
+    g_same &= g_room.used;
+    g_room.used = true;
     for (int i = 0; i < blocks; ++i) {
         const char* b = Block(model, i);
         const uint16_t id = Get<uint16_t>(b, kIds);
@@ -451,6 +450,48 @@ void xsg_walls_frame(const float* around, float reach) {
             Triangles(b, mats, place, [&](V3 p, V3 q, V3 r) { g_moving.push_back({p, q, r, i}); });
     }
     g_same &= Same(g_moving, g_moving_was);
+}
+/* Every frame while the camera is wanted, also while a script has it, the walls of the room are read a part at a time, a
+   step a vblank: at once it would take longer than one, at a door.  The game cross-fades from the last room there and
+   has the picture meanwhile.  1: they are there */
+int xsg_walls_ready(void) {
+    const char* res = Get<const char*>(GameLoopState, 0x54);
+    const char* const model = res ? Get<const char*>(res, 4) : nullptr;
+    const int map = Get<short>(GameLoopState, 0x50);
+    if (!model) { g_room = {}; return 0; }
+    const float (*const place)[4] = Get<const float (*)[4]>(res, 0);
+    const Mat* const mats = reinterpret_cast<const Mat*>(model + Get<int>(model, kMatrices));
+    const int blocks = Get<int>(model, kBlocks), nmat = Get<int>(model, kParts) + Get<int>(model, kSamples);
+    const bool again = model != g_room.model || map != g_room.map || blocks != g_room.blocks;
+    if (!again && (g_room.step == kReady || g_room.at == xsg_frame)) return g_room.step == kReady;
+    g_room.at = xsg_frame;
+    if (again) {
+        g_room = {};
+        g_room.at = xsg_frame;
+        g_room.model = model, g_room.map = map, g_room.blocks = blocks;
+        g_room.state.assign(size_t(std::max(blocks, 0)), 0);
+        g_room.patch = xsg_patch_build(map, model, mats, place, &g_room.open);
+        g_room.step = kTriangles;
+    } else if (g_room.step == kTriangles) {
+        for (int i = 0; i < blocks; ++i)
+            Triangles(Block(model, i), mats, place, [&](V3 a, V3 b, V3 c) { g_room.tris.push_back({a, b, c, i}); });
+        for (const char* m : {g_room.patch, xsg_sky_hull_of(map, model, mats, place)})      // (the rest of its sky: sky_hull.cpp)
+            for (int i = 0; m && i < Get<int>(m, kBlocks); ++i) {
+                const char* const b = Block(m, i);
+                const int as = int(g_room.state.size());
+                Triangles(b, reinterpret_cast<const Mat*>(m + Get<int>(m, kMatrices)), nullptr, [&](V3 p, V3 q, V3 r) { g_room.tris.push_back({p, q, r, as}); });
+                g_room.state.push_back(Solid(b) ? 0 : kClear);
+            }
+        g_room.tris.shrink_to_fit();
+        g_room.mats.assign(&mats[0][0][0], &mats[0][0][0] + 16 * size_t(std::max(nmat, 0)));
+        Build(g_room.tris, g_room.nodes);
+        g_room.step = kLeaves;
+    } else if (g_room.step == kLeaves) {
+        Prepare(g_room);
+        g_units.clear();
+        g_room.step = kReady;
+    }
+    return g_room.step == kReady;
 }
 /* ... and when it has */
 void xsg_walls_done(void) {

@@ -2440,6 +2440,12 @@ int GameModeCfMain(void)
     TWSYS_update();
     JTHREAD_cntl();
     TCAMERA_update();
+#ifdef PORT_HOST
+    {
+        extern void xsg_freecam_read(void);       /* port/runtime/freecam.c */
+        xsg_freecam_read();
+    }
+#endif
     if (xglStudioGetCamera2(0)->state == 4 && gameLoopCG.camera_callback != 0) {
 #ifdef PORT_HOST
         extern void GameCamera(void), xsg_freecam(int fresh);       /* port/runtime/freecam.c */

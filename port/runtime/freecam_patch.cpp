@@ -90,6 +90,47 @@ bool Test(int map, std::vector<Piece>& own) {    // [debug] freecam_patch: a fil
     return true;
 }
 
+/* A block's triangles as it has them, in the room: read once, for all pieces and their repeats */
+struct Read {
+    struct Tri { Vtx v[3]; int state; bool normals; };
+    std::vector<Tri> tris;
+    std::vector<const uint32_t*> states{nullptr};       // its texture is an atlas in many rooms, and batches between the others say which
+    std::vector<int> first, last;                       // part of it to repeat; of each: where it is first, whether its last batch had normals
+    void Of(const char* b, const Mat* mats, const float (*place)[4]) {
+        tris.clear(), states.assign(1, nullptr), first.assign(1, 0), last.assign(1, 0);
+        Batches(b, [&](const Batch& t) {
+            if (t.state != states.back())
+                first.push_back(int(std::find(states.begin(), states.end(), t.state) - states.begin())), states.push_back(t.state), last.push_back(0);
+            if (t.skin || !t.t || !t.rgba) return;
+            const int at = first.back();
+            last[size_t(at)] = t.normal != nullptr;
+            Vtx was[2] = {};
+            for (uint32_t j = 0; j < t.n; ++j) {
+                Vtx v = {Corner(b, mats, place, t, j), t.at[j][3], t.t[j], {}, {}};
+                for (int c = 0; c < 4; ++c) v.c[c] = t.rgba[4 * j + size_t(c)];
+                if (t.normal) {
+                    v.n = Turn(mats[Get<uint16_t>(b, kIds) - 1], {t.normal[3 * j], t.normal[3 * j + 1], t.normal[3 * j + 2]});
+                    if (place) v.n = Turn(place, v.n);
+                }
+                if (j >= 2) tris.push_back({{was[0], was[1], v}, at, t.normal != nullptr});
+                was[0] = was[1], was[1] = v;
+            }
+        });
+    }
+};
+
+float Size(const float m[4][4]) {          // how much a matrix makes things larger, at most
+    float most = 0;
+    for (int i = 0; i < 3; ++i) most = std::max(most, std::sqrt(m[i][0] * m[i][0] + m[i][1] * m[i][1] + m[i][2] * m[i][2]));
+    return most;
+}
+/* Can the block's bounding sphere (in the room) touch the piece's box at all */
+bool Touches(const Piece& p, V3 c, float r) {
+    const V3 q = Frame(p.x, p.z, p.angle).In(c);
+    r = r * 1.01f + 0.05f;
+    return q.x > p.s0 - r && q.x < p.s1 + r && q.y > p.h0 - r && q.y < p.h1 + r && q.z > p.d0 - r && q.z < p.d1 + r;
+}
+
 }  // namespace
 
 /* The model of the pieces for this room, or null.  *open: the camera may look and stand where there is nothing */
@@ -108,60 +149,65 @@ const char* xsg_patch_build(int map, const char* model, const Mat* mats, const f
     Build build(g_store[g_turn], kRoom, model, blocks);
     Writer& w = build.w;
     int tris = 0;
+    static Read read;
+    std::vector<const Piece*> near;
+    struct Cut { Vtx v[12]; int n; bool normals; };
+    std::vector<Cut> cuts;
 
     for (int i = 0; i < blocks && !w.full; ++i) {
         const char* b = Block(model, i);
         if (!Get<uint16_t>(b, kIds) || (Get<uint32_t>(b, kFlags) & kHidden && !Kept(map, b))) continue;
-        if (!build.Begin(b)) continue;
+        const float (*const m)[4] = mats[Get<uint16_t>(b, kIds) - 1];
+        V3 c = Apply(m, {Get<float>(b, kSphere), Get<float>(b, kSphere + 4), Get<float>(b, kSphere + 8)});
+        float r = Get<float>(b, kSphere + 12) * Size(m);
+        if (place) c = Apply(place, c), r *= Size(place);
+        near.clear();
+        for (const Piece& p : own)
+            if (!(p.flags & 4 && !Solid(b)) && !(p.flags & 16 && Get<uint32_t>(b, kMaterial) & 6) &&      // (what has holes would be in stripes)
+                Touches(p, c, r))
+                near.push_back(&p);
+        if (near.empty() || !build.Begin(b)) continue;
+        read.Of(b, mats, place);
         Bounds in;
         int here = 0;
-        // its texture is an atlas in many rooms, and batches between the others say which part of it to repeat
-        std::vector<const uint32_t*> states{nullptr};
-        Batches(b, [&](const Batch& t) { if (t.state != states.back()) states.push_back(t.state); });
-        for (const uint32_t* const state : states) {
-            bool set = !state;
-            for (const Piece& p : own) {
-                if (p.flags & 4 && !Solid(b)) continue;
-                if (p.flags & 16 && Get<uint32_t>(b, kMaterial) & 6) continue;      // (what has holes would be in stripes)
+        for (size_t state = 0; state < read.states.size(); ++state) {
+            bool set = !read.states[state];
+            for (const Piece* const pp : near) {
+                const Piece& p = *pp;
                 const Frame src(p.x, p.z, p.angle), dst(p.to_x, p.to_z, p.to_angle);
                 const float step = p.step > 0 ? p.step : p.s1 - p.s0, mid = (p.s0 + p.s1) / 2;
+                cuts.clear();
+                for (const Read::Tri& t : read.tris) {
+                    if (t.state != read.first[state]) continue;
+                    Cut cut;
+                    for (int k = 0; k < 3; ++k) {
+                        cut.v[k] = t.v[k], cut.v[k].p = src.In(t.v[k].p);
+                        if (t.normals) cut.v[k].n = src.InDir(t.v[k].n);
+                    }
+                    if ((cut.n = Clip(cut.v, p))) cut.normals = t.normals, cuts.push_back(cut);
+                }
+                if (!cuts.empty() && !set) w.Word(0x01000101), w.Word(0x6c098000), w.Put(read.states[state], 144), w.Word(0x17000000), set = true;
                 for (int k = p.from; k <= p.to; ++k) {
                     const bool mirror = (p.flags & 1) != ((p.flags & 2) && (k & 1));
                     Strips out = {w, false, p.dim, {}};
-                    Batches(b, [&](const Batch& t) {
-                        if (t.state != state || t.skin || !t.t || !t.rgba) return;
-                        out.normals = t.normal != nullptr;
-                        Vtx last[2] = {};
-                        for (uint32_t j = 0; j < t.n; ++j) {
-                            Vtx v = {src.In(Corner(b, mats, place, t, j)), t.at[j][3], t.t[j], {}, {}};
-                            for (int c = 0; c < 4; ++c) v.c[c] = t.rgba[4 * j + size_t(c)];
-                            if (t.normal) {
-                                V3 n = Turn(mats[Get<uint16_t>(b, kIds) - 1], {t.normal[3 * j], t.normal[3 * j + 1], t.normal[3 * j + 2]});
-                                if (place) n = Turn(place, n);
-                                v.n = src.InDir(n);
+                    for (Cut c : cuts) {
+                        for (int m = 0; m < c.n; ++m) {
+                            float s = c.v[m].p.x;
+                            if (mirror) s = 2 * mid - s, c.v[m].n.x = -c.v[m].n.x;
+                            float y = c.v[m].p.y + p.to_y;
+                            if (p.flags & 16) {
+                                const float up = (c.v[m].p.y - p.h0) / (p.h1 - p.h0);
+                                y = p.h0 + up * p.to_y;
+                                for (int q = 0; q < 3; ++q) c.v[m].c[q] *= 1 - up;
                             }
-                            if (j >= 2) {
-                                Vtx c[12] = {last[0], last[1], v};
-                                const int n = Clip(c, p);
-                                if (n && !set) w.Word(0x01000101), w.Word(0x6c098000), w.Put(state, 144), w.Word(0x17000000), set = true;
-                                for (int m = 0; m < n; ++m) {
-                                    float s = c[m].p.x;
-                                    if (mirror) s = 2 * mid - s, c[m].n.x = -c[m].n.x;
-                                    float y = c[m].p.y + p.to_y;
-                                    if (p.flags & 16) {
-                                        const float up = (c[m].p.y - p.h0) / (p.h1 - p.h0);
-                                        y = p.h0 + up * p.to_y;
-                                        for (int q = 0; q < 3; ++q) c[m].c[q] *= 1 - up;
-                                    }
-                                    c[m].p = dst.Out({s + float(k) * step, y, c[m].p.z});
-                                    c[m].n = dst.OutDir(c[m].n);
-                                    in.Add(c[m].p);
-                                }
-                                for (int m = 2; m < n; ++m) out.Add(c[0], c[m - 1], c[m]);
-                            }
-                            last[0] = last[1], last[1] = v;
+                            c.v[m].p = dst.Out({s + float(k) * step, y, c.v[m].p.z});
+                            c.v[m].n = dst.OutDir(c.v[m].n);
+                            in.Add(c.v[m].p);
                         }
-                    });
+                        out.normals = c.normals;
+                        for (int m = 2; m < c.n; ++m) out.Add(c.v[0], c.v[m - 1], c.v[m]);
+                    }
+                    out.normals = read.last[size_t(read.first[state])] != 0;
                     out.Flush();
                     here += out.tris;
                 }

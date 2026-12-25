@@ -22,8 +22,6 @@ As of 2026-12-25. Take a line out when it is done.
 
 ## Bugs
 
-- Third-person camera: a hitch of up to 0.1 s at some doors (`freecam_patch.cpp`, `xsg_patch_build`).
-- Third-person camera: black instead of a ceiling when it looks up as far as it goes, in cf0820, cf1751, cf3070 and perhaps cf2210.
 - After a trap in the field the PS2's lettering "FIELD / SLOW, BATTLE / CRITICAL" stands over the new battle display.
 - Widescreen: scenery ends at the side in some cutscenes (`spec/WIDEEV.md`). The beach and the council hall are done.
 - The Theater: about 0.26 MB more memory for each scene started, cause not found.
@@ -43,7 +41,6 @@ As of 2026-12-25. Take a line out when it is done.
 - The setup screen of the first start; a real window with G-Sync; the Linux build of what is new since 2026-12-24.
 - The defeat screen with the mouse, "Load game" and "Quit to title" on it.
 - The Progress page with the mouse and a gamepad, in a new game, and in a save at the very end.
-- Climbing down a ladder with the third-person camera.
 
 ## Features
 

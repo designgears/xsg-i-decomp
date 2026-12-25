@@ -712,6 +712,13 @@ static float enter(const char *player, const float *feet, float head, float want
     return yaw;
 }
 
+/* game.c, every frame of the field: its walls are read while a script has the camera too */
+void xsg_freecam_read(void)
+{
+    if (wanted())
+        xsg_walls_ready();
+}
+
 /* game.c, after the game's own camera.  fresh: a room was entered, or the camera has been set anew. */
 void xsg_freecam(int fresh)
 {
@@ -724,7 +731,7 @@ void xsg_freecam(int fresh)
     int what, open_;
 
     /* mode 0xff, flag 8: a script has the camera */
-    if (!wanted() || !player || !view || GameLoopState[GLS_CAMERA_MODE] == 0xff ||
+    if (!wanted() || !player || !view || !xsg_walls_ready() || GameLoopState[GLS_CAMERA_MODE] == 0xff ||
         (GameLoopState[GLS_CAMERA_FLAGS] & 8)) {
         leave(view);
         return;

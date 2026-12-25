@@ -26,11 +26,15 @@ metre she fades.  In a new room it starts behind her, or to the side when a clos
 On a ladder she hangs so near to the wall that the camera would be pushed into her head whatever its direction.  It turns round the place half a metre before
 the ladder then, and comes round to her back until the player turns it (`ladder`).  `get_ladder.c` takes up as up and the sides as her own on every ladder; the
 game's stick goes by the room, where the way up a ladder at a side wall is to that side.
+Down is down the same way, from the top as well as after turning round half-way (tried in cf0230 and cf2480, 2026-12-25).
 
 ## What stops it (`port/runtime/freecam_walls.cpp`)
 
 The game knows walls only as the end of the ground.  The room is one model; its triangles (the strips its blocks send to
-VU1, `freecam_model.h`) go into a tree of boxes when it is entered.  Blocks that move and the map's units (doors, lifts,
+VU1, `freecam_model.h`) go into a tree of boxes when it is entered.  That is read a part a frame, so no frame takes more than
+about 11 ms (cf1800, the largest): the patch (below), then the triangles and the tree, then their groups of four
+(`xsg_walls_ready`).  `game.c` starts it every frame of the field, also while a script has the camera; the game's camera
+has the first two frames of a room, which are still under the cross-fade from the last one (`map_1.c MapChangeFadeSet`).  Blocks that move and the map's units (doors, lifts,
 boxes) are read every frame while they are near, but not what somebody carries (Shion's plate of curry is a map unit), nor
 what turns on the spot: the signs of save points and shops pushed the camera away with every turn of theirs.
 Things that are only blended (light, glass) do not stop it, except a window with nothing behind it.
@@ -55,7 +59,8 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
 - **Patched**: `freecam_rooms.h` has one line per piece: a box round a stretch of the room and where to put it again, turned,
   repeated or mirrored.  When the room is entered the pieces become a model like the room's own (same textures, painted
   light, fog), drawn behind it by `map_1.c MapDraw` while the camera has the picture.  The file has only numbers, nothing
-  of the game's data.
+  of the game's data.  Each block is read once and cut by each piece near it once; a repeat only moves the cut triangles
+  (cf1800: 11 ms instead of 330).
 - **Drawn on upwards** (flag 16): painted woods that end in mid-air ten to fifteen metres up.  The last strip of the picture goes on
   to `to_y` and fades away there.
 - **Kept away**: where a room stays open the camera does not turn there.  Rays measure all around her how much of the picture

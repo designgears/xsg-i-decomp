@@ -9,6 +9,7 @@ extern "C" {
 int xsg_freecam_on(void);               /* it has the picture */
 int xsg_freecam_yaw(float *yaw);        /* ... and its direction */
 
+int xsg_walls_ready(void);
 void xsg_walls_frame(const float *around, float reach);
 void xsg_walls_done(void);
 int xsg_walls_same(void);
