@@ -38,15 +38,19 @@ std::vector<uint32_t> Read(const ps2host::gs::Memory& m, unsigned long long tex0
     using namespace ps2host::gs;
     const uint32_t tbp = tex0 & 0x3fff, tbw = tex0 >> 14 & 63, psm = tex0 >> 20 & 63, cbp = tex0 >> 37 & 0x3fff;
     uint32_t clut[256];
-    for (uint32_t i = 0; i < 256; ++i) {   // CSM1's order
-        const uint32_t p = (i & 0xe7) | (i & 8) << 1 | (i & 16) >> 1;
-        clut[i] = m.Read(cbp, 1, p % 16, p / 16, PSMCT32);
+    if (psm == PSMT4) {     // CSM1's 16 colours: two rows of eight, in order (the data viewer's pictures)
+        for (uint32_t i = 0; i < 16; ++i) clut[i] = m.Read(cbp, 1, i % 8, i / 8, PSMCT32);
+    } else {
+        for (uint32_t i = 0; i < 256; ++i) {   // CSM1's order
+            const uint32_t p = (i & 0xe7) | (i & 8) << 1 | (i & 16) >> 1;
+            clut[i] = m.Read(cbp, 1, p % 16, p / 16, PSMCT32);
+        }
     }
     std::vector<uint32_t> out(size_t(w) * h);
     for (int j = 0; j < h; ++j)
         for (int i = 0; i < w; ++i) {
             const uint32_t v = m.Read(tbp, tbw, uint32_t(x + i), uint32_t(y + j), psm);
-            out[size_t(j) * w + i] = (psm == PSMT8 ? clut[v & 255] : v) | 0xff000000u;
+            out[size_t(j) * w + i] = (psm == PSMT8 ? clut[v & 255] : psm == PSMT4 ? clut[v & 15] : v) | 0xff000000u;
         }
     return out;
 }
