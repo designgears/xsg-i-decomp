@@ -336,6 +336,34 @@ typedef struct {
     int mode;
 } TitleLoopView;
 
+#ifdef PORT_HOST
+/* A save loaded on the native load screen: the room cross-fades in from the frame kept before it (map_1.c taskMapChange),
+   which is the title's own picture here, not the PS2 file menu's last one; it would lie over the room for a second.  Both
+   draw buffers in black first, as the global fade draws it at full (xgl_render.c xglRenderGlobalFade): the room fades
+   in from black. */
+static void title_black(void)
+{
+    u64 *q = (u64 *)0x70000000;
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        q[0] = ((u64)0x10000000 << 32) | 0x8007, q[1] = 14;    /* GIFtag: 7 A+D */
+        q[2] = ((u64)0x80 << 32) | 100, q[3] = 66;             /* ALPHA_1: the colour drawn, at full */
+        q[4] = 0x30000, q[5] = 71;                             /* TEST_1 */
+        q[6] = (u64)0x3F800000 << 32, q[7] = 1;                /* RGBAQ: black */
+        q[8] = 70, q[9] = 0;                                   /* PRIM: a sprite */
+        q[10] = 0x72007000, q[11] = 4;                         /* XYZ2, the frame's corners */
+        q[12] = 0x8E009000, q[13] = 4;
+        q[14] = 0x50000, q[15] = 71;                           /* TEST_1 as it was */
+        sceVif1PkCnt(xglPacketGetCurrent(), 0);
+        sceVif1PkOpenDirectHLCode(xglPacketGetCurrent(), 0);
+        sceVif1PkAddDirectDataN(xglPacketGetCurrent(), q, 8);
+        sceVif1PkCloseDirectHLCode(xglPacketGetCurrent());
+        xglSleep();
+    }
+}
+#endif
+
 int *Title(void)
 {
     struct {
@@ -726,6 +754,10 @@ sel_done:
         if (r != sel) {
             break;
         }
+#ifdef PORT_HOST
+        if (native_saves)
+            title_black();
+#endif
         ((TitleLoopView *)&GameLoopState)->skip = r;
         return &D_1245C58;
     case 2:
