@@ -3,6 +3,7 @@
  * the draws say (TEX0, CLAMP).  To take one out, the set is laid into a memory of the GS's layout, which is forgotten afterwards.
  */
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <tuple>
@@ -123,7 +124,11 @@ std::shared_ptr<Image> MakeImage(Vulkan::Device& dev, uint64_t set_id, const Set
     auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(uint32_t(n[0]), uint32_t(n[1]), VK_FORMAT_R8G8B8A8_UNORM);
     const Vulkan::ImageInitialData init = {px.data(), 0, 0};
     const bool over = std::any_of(px.begin(), px.end(), [](uint32_t c) { return c >> 24 > 0x80; });
-    auto image = std::make_shared<Image>(Image{dev.create_image(ci, &init), lo[0], lo[1], n[0], n[1], over, nullptr});
+    bool flat = n[0] >= 4 && n[1] >= 4;     // (the border may differ: the alarm of ev2042 has a dark last column that 4:3 never showed)
+    for (int y = 1; flat && y < n[1] - 1; ++y)
+        for (int x = 1; flat && x < n[0] - 1; ++x)
+            for (int k = 0; k < 32; k += 8) flat = flat && std::abs(int(px[size_t(y * n[0] + x)] >> k & 255) - int(px[size_t(n[0] + 1)] >> k & 255)) <= 8;
+    auto image = std::make_shared<Image>(Image{dev.create_image(ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
     image->pic = surface::Take(dev, px, *image, s, !(set_id >> 63));      // (the uploads' sets have the top bit, eg_names.cpp)
     return image;
 }

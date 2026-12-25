@@ -67,7 +67,7 @@ struct Collector final : Sink {
     /* the batch that is open */
     uint32_t first = 0;
     float u0, v0, u1, v1;               /* the texels it reads */
-    bool own, over, wide, full;
+    bool own, over, wide, full, fill;
     int8_t bit;
     uint8_t low;
     float bx0, by0, bx1, by1;           /* the pixels it covers */
@@ -89,6 +89,7 @@ struct Collector final : Sink {
         if (Bits(s.prim, 7, 1)) p.s.prim |= 1u << 6;            // (smoothed edges are blended, ABE or not)
         p.bit = s.fba ? 1 : bit, p.over = over, p.wide = wide, p.full = full, p.low = low;
         const bool found = !Bits(s.prim, 4, 1) || Texture(p);
+        p.fill = fill && p.image && p.image->flat;
         const int32_t sx = int32_t(Bits(s.scissor, 0, 11)), sy = int32_t(Bits(s.scissor, 32, 11));
         const names::Rect drawn = {std::max(sx, int32_t(std::floor(bx0))), std::max(sy, int32_t(std::floor(by0))), std::min(int32_t(Bits(s.scissor, 16, 11)) + 1, int32_t(std::ceil(bx1))),
                                    std::min(int32_t(Bits(s.scissor, 48, 11)) + 1, int32_t(std::ceil(by1)))};
@@ -234,17 +235,18 @@ struct Collector final : Sink {
         const bool smooth = n == 3 && Bits(s.prim, 7, 1);
         if (smooth || (tme && Bits(s.tex0, 34, 1))) top = -1;
         const bool all = kind == 6 && x0 <= 1 && x1 >= 511;
+        const bool cover = n == 3 && tme && !self && x0 < 0 && x1 > 512 && y0 < 0 && y1 > 448;
         uint8_t less = 0;
         if (kind == 6 && tme) {
             auto falls = [](float a, float b, float s, float t, float size) { return b != a && std::fabs((t - s) * size - (b - a)) < 0.01f && std::min(a, b) != std::floor(std::min(a, b)); };
             less = uint8_t(falls(v[0].x, v[1].x, v[0].s / v[0].q, v[1].s / v[1].q, tw)) | uint8_t(falls(v[0].y, v[1].y, v[0].t / v[0].q, v[1].t / v[1].q, th)) << 1;
         }
-        if (open && ((self && kind == 6) || top != bit || all != wide || less != low)) Close();
+        if (open && ((self && kind == 6) || top != bit || all != wide || cover != fill || less != low)) Close();
         if (!open) {
             open = true;
             first = uint32_t(f->prim_vertices.size());
             u0 = v0 = bx0 = by0 = 1e9f, u1 = v1 = bx1 = by1 = -1e9f;
-            own = self, over = false, bit = top, wide = all, full = false, low = less;
+            own = self, over = false, bit = top, wide = all, fill = cover, full = false, low = less;
         }
         for (uint32_t i = 0; i < n; ++i) {
             if (flat) v[i].rgba = v[n - 1].rgba;
@@ -676,6 +678,13 @@ bool BeginPrims(Stage& st, const Frame& f) {
                     v[k].x += by, v[k].s += by * ds;
                 }
             }
+        }
+        if (p.fill && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
+            // a flat fill past all of 4:3 (ev2042's alarm): as far past ours, stretched, which leaves the middle as it was
+            float half = 1e9f;
+            for (uint32_t i = 0; i < p.n; ++i) half = std::min(half, std::fabs(g_v[p.first + i].x - 256.0f));
+            const float k = (st.wide / 2.0f - 256.0f + half) / half;
+            for (uint32_t i = 0; i < p.n; ++i) g_v[p.first + i].x = 256.0f + (g_v[p.first + i].x - 256.0f) * k;
         }
         Built b = {uint32_t(g_gpu.size()), {}, false};
         if (!p.copy) {
