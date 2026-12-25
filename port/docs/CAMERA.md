@@ -80,9 +80,15 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   When she walks on under the open part with it tilted up, it comes down by itself.  The right hall of cf0820 has no ceiling,
   nor any hidden one.  cf3070 had none either: it has a piece now, a square of its own floor, darker, at 5 m where all its
   walls end.  Nor had the corridors of cf1751 but the part on the right: its ceiling, 8 m up where all the walls end, goes over
-  the rest now.  Kukai's streets (cf2030, cf2160, cf2210) have no sky in the data, hidden or not; the game's own camera never
-  looks up there, so the black above them is as the original has it.
+  the rest now.  cf2210 had none of cf2070's pieces (its map is 1319, not 1306): it has them now.  Kukai's streets (cf2030,
+  cf2160, cf2210) have no sky in the data, hidden or not; the game's own camera never looks up there, so the black above them
+  is as the original has it.
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
+- **Beside 4:3 with the game's camera too** (flag 32): where a room's model ends inside 16:9 under the game's own camera, as at the
+  right end of cf2210's street (map 1319; cf2070 is map 1306, the same set).  While the picture is wider than 4:3 and the new
+  engine draws, these pieces alone become a second model (`freecam_walls.cpp Beside`, its own store), drawn the same way.  The
+  engine is told by `EG_KIND_BESIDE`: such a triangle is dropped inside 4:3 (`eg_part.frag`, mode bit 16384) and casts no
+  shadow, so the 4:3 picture stays as it was.  cf2070 and cf2210 have the walls over the gates and the gates' far side so.
 
 To try pieces without building: `[debug] freecam_patch = FILE` with such lines.
 

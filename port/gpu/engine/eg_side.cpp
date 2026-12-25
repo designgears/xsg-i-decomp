@@ -168,7 +168,7 @@ void DrawParts(Vulkan::CommandBuffer& cmd, const SceneState& scene, const float 
     cmd.push_constants(&push, 0, sizeof push);
     cmd.set_texture(0, 3, other ? *other : g_none->get_view(), Vulkan::StockSampler::NearestClamp);
     for (uint32_t i = 0; i < draws.size(); ++i)
-        if (Covers(draws[i]) && scene.built->gpu[i].side[1] >= 0 && which(i)) Issue(cmd, scene.parts, draws[i], i);
+        if (Covers(draws[i]) && !(draws[i].flags & kBeside) && scene.built->gpu[i].side[1] >= 0 && which(i)) Issue(cmd, scene.parts, draws[i], i);   // (kBeside: no shadow into 4:3)
 }
 
 }  // namespace eg

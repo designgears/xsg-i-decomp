@@ -56,6 +56,6 @@ typedef struct {
     float place[4][4];                      /* model -> world (status & 1), else nothing */
     float q[EG_CONST_NQW][4];               /* as the program finds them */
 } EgPart;
-enum { EG_KIND_MODEL = 0, EG_KIND_ACTOR = 1 };
+enum { EG_KIND_MODEL = 0, EG_KIND_ACTOR = 1, EG_KIND_BESIDE = 2 };   /* BESIDE (with either): drawn beside the 4:3 picture alone (freecam_patch.cpp) */
 
 #endif

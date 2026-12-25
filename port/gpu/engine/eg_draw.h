@@ -21,7 +21,7 @@ enum class Class : uint8_t {
     kCover = 2,         /* blended, but with depth: the figures' hair */
     kBlended = 3, kAdditive = 4, kSubtractive = 5, kShadow = 6, kSky = 7,
 };
-enum : uint8_t { kGlows = 1, kGlass = 2, kFigure = 4, kFace = 8 };     /* flags beside it */
+enum : uint8_t { kGlows = 1, kGlass = 2, kFigure = 4, kFace = 8, kBeside = 16 };     /* flags beside it; kBeside: EG_KIND_BESIDE */
 
 struct GpuDraw { int32_t at[4], mode[4], wrap[4], region[4], window[4]; float fogcol[4], pic[4]; int32_t side[4]; };       /* eg_texture.glsl */
 struct Draw {

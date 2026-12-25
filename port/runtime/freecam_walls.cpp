@@ -29,7 +29,9 @@ using namespace freecam;
 extern "C" unsigned char GameLoopState[];
 extern "C" int xsg_freecam_on(void);
 extern "C" volatile unsigned xsg_frame;
-const char* xsg_patch_build(int map, const char* model, const freecam::Mat* mats, const float (*place)[4], bool* open);
+const char* xsg_patch_build(int map, const char* model, const freecam::Mat* mats, const float (*place)[4], bool* open, bool beside);
+extern "C" float xsg_widescreen_cull(void);
+extern "C" int xsg_eg_on(void);
 const char* xsg_sky_hull_of(int map, const char* model, const freecam::Mat* mats, const float (*place)[4]);
 
 namespace {
@@ -470,7 +472,7 @@ int xsg_walls_ready(void) {
         g_room.at = xsg_frame;
         g_room.model = model, g_room.map = map, g_room.blocks = blocks;
         g_room.state.assign(size_t(std::max(blocks, 0)), 0);
-        g_room.patch = xsg_patch_build(map, model, mats, place, &g_room.open);
+        g_room.patch = xsg_patch_build(map, model, mats, place, &g_room.open, false);
         g_room.step = kTriangles;
     } else if (g_room.step == kTriangles) {
         for (int i = 0; i < blocks; ++i)
@@ -544,9 +546,32 @@ int xsg_walls_any(const float* from, const float* dir, float len, int clear, int
     return s.block != -2;
 }
 
+/* With the game's camera the pieces of flag 32 (freecam_patch.cpp), while the picture is wider than 4:3 and the new engine draws: it
+   leaves them out of the 4:3 part.  Made once a room */
+static const char* Beside() {
+    static const char *model_at, *made;
+    static int map_at = -1, blocks_at;
+    if (xsg_widescreen_cull() <= 1.0f || !xsg_eg_on()) return nullptr;
+    const char* res = Get<const char*>(GameLoopState, 0x54);
+    const char* const model = res ? Get<const char*>(res, 4) : nullptr;
+    if (!model) return nullptr;
+    const int map = Get<short>(GameLoopState, 0x50), blocks = Get<int>(model, kBlocks);
+    if (model != model_at || map != map_at || blocks != blocks_at) {
+        bool open;
+        model_at = model, map_at = map, blocks_at = blocks;
+        made = xsg_patch_build(map, model, reinterpret_cast<const Mat*>(model + Get<int>(model, kMatrices)), Get<const float (*)[4]>(res, 0), &open, true);
+    }
+    return made;
+}
+
 /* map_1.c: to be drawn with the room, or null */
 const void* xsg_walls_patch(const void** place) {
-    if (!g_room.patch || !xsg_freecam_on()) return nullptr;
+    if (!xsg_freecam_on()) {
+        const char* const beside = Beside();
+        if (beside) *place = beside + Get<int>(beside, kMatrices);
+        return beside;
+    }
+    if (!g_room.patch) return nullptr;
     *place = g_room.patch + Get<int>(g_room.patch, kMatrices);
     return g_room.patch;
 }

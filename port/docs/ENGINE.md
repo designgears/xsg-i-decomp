@@ -144,6 +144,7 @@ is the newest step's, as headless runs always lay the HUD out.
   those figures. Figures receive none. `shadow_angle` and `shadow_azimuth` belong to the classic renderer.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
+- **Beside 4:3 alone** (`EG_KIND_BESIDE`, mode bit 16384): pieces the runtime adds only for the width beyond 4:3 (`CAMERA.md`, flag 32) are dropped inside 4:3, in the colour and beside it, and cast no shadow (`DrawParts` leaves them out), so the 4:3 picture stays as it was.
 
 ## HDR
 

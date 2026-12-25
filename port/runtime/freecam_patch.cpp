@@ -29,7 +29,9 @@ struct Piece {
     int flags;                                  // 1: mirrored along s, 2: every other one mirrored, 4: only solid blocks;
                                                 // 8: nothing to copy, the place is under the open sky (or in space) and stays so;
                                                 // 16: a slice from the upper edge of a painted wall, pulled up to be to_y high, where it
-                                                // has faded away
+                                                // has faded away;
+                                                // 32: also with the game's camera, beside the 4:3 picture alone, while it is wider
+                                                // and the new engine draws (where the room ends inside 16:9: cf2210's street)
 };
 const Piece kPieces[] = {
 #include "freecam_rooms.h"
@@ -40,6 +42,10 @@ const Piece kPieces[] = {
 constexpr size_t kRoom = 1536 * 1024;
 alignas(16) uint8_t g_store[2][kRoom];
 int g_turn;
+/* ... and those of flag 32 for the game's camera, apart: the third-person one may build its own meanwhile */
+constexpr size_t kBeside = 512 * 1024;
+alignas(16) uint8_t g_beside[2][kBeside];
+int g_beside_turn;
 
 struct Frame {
     float x, z, sn, cs;
@@ -133,20 +139,23 @@ bool Touches(const Piece& p, V3 c, float r) {
 
 }  // namespace
 
-/* The model of the pieces for this room, or null.  *open: the camera may look and stand where there is nothing */
-const char* xsg_patch_build(int map, const char* model, const Mat* mats, const float (*place)[4], bool* open) {
+/* The model of the pieces for this room, or null.  *open: the camera may look and stand where there is nothing.  beside: only
+   those of flag 32, for the game's camera */
+const char* xsg_patch_build(int map, const char* model, const Mat* mats, const float (*place)[4], bool* open, bool beside) {
     std::vector<Piece> own;
     if (!Test(map, own))
         for (const Piece& p : kPieces)
             if (p.map == map) own.push_back(p);
+    if (beside) own.erase(std::remove_if(own.begin(), own.end(), [](const Piece& p) { return !(p.flags & 32); }), own.end());
     const auto sky = std::remove_if(own.begin(), own.end(), [](const Piece& p) { return p.flags & 8; });
     *open = sky != own.end();
     own.erase(sky, own.end());
     if (own.empty()) return nullptr;
 
-    g_turn ^= 1;
+    int& turn = beside ? g_beside_turn : g_turn;
+    turn ^= 1;
     const int blocks = Get<int>(model, kBlocks);
-    Build build(g_store[g_turn], kRoom, model, blocks);
+    Build build(beside ? g_beside[turn] : g_store[turn], beside ? kBeside : kRoom, model, blocks);
     Writer& w = build.w;
     int tris = 0;
     static Read read;
@@ -217,7 +226,13 @@ const char* xsg_patch_build(int map, const char* model, const Mat* mats, const f
         if (w.full) break;
         tris += here;
     }
-    std::fprintf(stderr, "[freecam] room %d: %d pieces, %d blocks, %d triangles, %u KB%s\n", map, int(own.size()), build.made, tris, unsigned((w.at - w.base) / 1024),
-                 w.full ? ", FULL" : "");
+    std::fprintf(stderr, "[freecam] room %d: %d pieces%s, %d blocks, %d triangles, %u KB%s\n", map, int(own.size()), beside ? " beside 4:3" : "", build.made, tris,
+                 unsigned((w.at - w.base) / 1024), w.full ? ", FULL" : "");
     return build.Finish();
+}
+
+/* eg_game.cpp: whether a block is one of those pieces, to be drawn beside the 4:3 picture alone */
+extern "C" int xsg_patch_beside(const void* block) {
+    const uint8_t* const b = static_cast<const uint8_t*>(block);
+    return b >= g_beside[0] && b < g_beside[0] + sizeof g_beside;
 }
