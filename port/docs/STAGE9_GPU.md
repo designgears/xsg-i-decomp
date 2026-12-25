@@ -92,6 +92,25 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
 * **Synchronous requests:** `READ_VRAM(seq)` (4 MB `map_vram_read` copy) and
   `READ_FIFO(seq, n)`. The renderer writes the reply area, stores `reply_seq = seq`, and
   wakes the game.
+* **A lost graphics card** (a driver reset, `VK_ERROR_DEVICE_LOST`): Granite's
+  `notify_device_hung` (patched in `port/gpu/CMakeLists.txt`) marks it, and xsg-gpu ends
+  at its next vsync with status `XSG_GPU_LOST` (75, `lost.cpp`). The game's `CheckChild`
+  sees that status and calls `Relaunch` (`gpu_client.cpp`) where it would otherwise end:
+  it drops what the ring still held (`wpos = rpos`), lets each path's packet that was
+  begun run out unsent (the new renderer begins at a tag), clears `ready` and the PRIV
+  registers sent, and starts xsg-gpu again on the same shared memory, waiting as at the
+  start. At the next vsync it sends again what the game sent only once: the uploads into
+  the GS's memory it keeps (each place's last, in their order, 16 MB at most; the title
+  showed 903 of them, 3.2 MB) and the whole pictures (`xsg_ui_image`). `xsggpu::Life()`
+  counts the renderers: the new engine's meshes and sets are sent again on a change
+  (`eg_game.cpp Renewed`), the native menu its portraits and documents (`pm_core.c
+  renderer_new`). A request the game waits on gets an empty reply. The menu says the card
+  stopped working and the game goes on; at the third loss in a minute it quicksaves at the
+  first moment a quicksave may be made, and says so. A loss while it starts again ends the
+  game as before. `[debug] gpu_lost = V,V,..` makes xsg-gpu act as if lost at those game
+  vblanks (`.work/tools/scene/losttest.py`: tried in a field, a fight, a cutscene and the
+  title, and three times in a minute; the PS2 chip's memory is not rebuilt beyond those
+  uploads, so with `engine = ps2` what the GS drew itself comes back as it is drawn again).
 
 ## 3. Output paths in gpu mode
 

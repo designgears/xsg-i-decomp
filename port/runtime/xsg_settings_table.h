@@ -303,6 +303,7 @@ XSG_SETTING("debug.mid_test", 0, "", 0, 0, "In-between pictures (display.frame_r
 XSG_SETTING("debug.mid_shots", 0, "", 0, 0, "... which of them as PNGs (vsyncs).")
 XSG_SETTING("debug.frame_rate_log", 0, "", 0, 0, "With display.frame_rate: a line for every picture shown, into this file (xsg_gpu.cpp OutputRun).")
 XSG_SETTING("debug.gpu_prof", "XSG_GPU_PROF", "", 0, 0, "xsg-gpu profiler.")
+XSG_SETTING("debug.gpu_lost", 0, "", 0, 1, "Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again.")
 XSG_SETTING("debug.sample", "XSG_SAMPLE", "", 0, 0, "Windows: log where the game thread spends its time.")
 XSG_SETTING("debug.vu0_ref", "XSG_VU0_REF", "", 0, 0, "0: run the VU0 sin/cos program on the VU interpreter instead of its C version.")
 XSG_SETTING("debug.vu0_ref_check", "XSG_VU0_REF_CHECK", "", 0, 0, "1: run the VU0 C program and the interpreter, log differences.")

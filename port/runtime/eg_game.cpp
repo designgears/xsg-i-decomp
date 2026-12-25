@@ -76,6 +76,16 @@ struct Asset { u32 id; u64 some; Sums all, at; u32 slice, used; };     /* at: th
 std::map<u64, Asset> g_mesh, g_sets;    /* by address and size */
 u32 g_next_id = 1;
 u32 g_time;                             /* vblanks */
+u32 g_cam_sent = ~0u;                   /* the camera sent last */
+bool g_normals;                         /* s_aNormalTbl is there */
+
+/* A new xsg-gpu (gpu_client.cpp Relaunch, after a lost graphics card) has been sent nothing: all goes again.  (Where no asset is held) */
+void Renewed() {
+    static u32 life;
+    if (xsggpu::Life() == life) return;
+    life = xsggpu::Life();
+    g_mesh.clear(), g_sets.clear(), g_cam_sent = ~0u, g_normals = false;
+}
 
 void Forget(u32 id) {
     std::memset(xsggpu::EngineBegin(16), 0, 16);
@@ -212,6 +222,7 @@ extern "C" unsigned xsg_eg_lay(const void* set, int own) {
 }
 void EgLay(std::uint32_t k, void (*gif)(const void* qwords, std::uint32_t n)) {
     const Lay& l = g_lay[k & 1023];
+    Renewed();
     if (EgAlone()) {
         if (const u32 id = Set(l.set, l.own)) {
             std::memset(xsggpu::EngineBegin(16), 0, 16);
@@ -265,16 +276,15 @@ extern "C" unsigned xsg_eg_part(const void* block, const void* model, int type) 
 bool EgMark(std::uint32_t k, const std::uint8_t* data, std::uint32_t entry, const std::uint8_t** geometry, std::uint32_t* qwords) {
     const Pending& p = g_q[k & (kQueue - 1)];
     *geometry = p.block + Get<int>(p.block, 0x24), *qwords = Get<u32>(p.block, 0x28) / 16;
-    static u32 cam_sent = ~0u;
-    static bool normals = false;
-    if (!normals) {
-        normals = true;
+    Renewed();
+    if (!g_normals) {
+        g_normals = true;
         std::memcpy(xsggpu::EngineBegin(114 * 16), s_aNormalTbl, 114 * 16);
         xsggpu::EngineEnd(EG_NORMALS, 0, 114 * 16);
     }
     const u32 mesh = Mesh(p.block), set = Set(p.set, p.own);
-    if (p.camera != cam_sent) {
-        cam_sent = p.camera;
+    if (p.camera != g_cam_sent) {
+        g_cam_sent = p.camera;
         std::memcpy(xsggpu::EngineBegin(sizeof(EgCamera)), &g_cams[p.camera & 63], sizeof(EgCamera));
         xsggpu::EngineEnd(EG_CAMERA, p.camera & 63, sizeof(EgCamera));
     }

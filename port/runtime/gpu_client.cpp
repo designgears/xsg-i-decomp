@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <csignal>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <strings.h>
 #include <ctime>
@@ -48,6 +49,7 @@ extern "C" const char* xsg_w32_exe_path(void);   /* win32/platform_win32.c */
 extern "C" void pm_save_finish(void);   // pcmenu/pm_save.c
 
 namespace xsggpu {
+bool Relaunch();
 namespace {
 
 using u8 = std::uint8_t;
@@ -82,6 +84,7 @@ void CheckChild() {
     DWORD code = 0;
     if (child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0) {
         GetExitCodeProcess(child_h, &code);
+        if (code == XSG_GPU_LOST && Relaunch()) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
         pm_save_finish();
         std::_Exit(int(code));
@@ -110,6 +113,7 @@ void CheckChild() {
     }
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        if (code == XSG_GPU_LOST && Relaunch()) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
         pm_save_finish();
         std::_Exit(code);
@@ -178,13 +182,21 @@ void Send(u32 type, u32 a, u32 b, const void* payload, u32 len) {
     Publish(type != GPU_MSG_NATIVE);
 }
 
-void WaitReply(u32 s) {
+u32 life;   /* xsg-gpus started after a lost graphics card */
+
+/* False: the request went with a renderer that lost its graphics card, and the reply area holds zeros */
+bool WaitReply(u32 s) {
+    const u32 was = life;
     for (;;) {
         u32 r = __atomic_load_n(&shm->reply_seq, __ATOMIC_ACQUIRE);
-        if (r == s) return;
+        if (r == s) return true;
         timespec ts = {0, 50 * 1000 * 1000};
         Futex(&shm->reply_seq, FUTEX_WAIT, r, &ts);
         CheckChild();
+        if (life != was) {
+            std::memset(reply, 0, XSG_GPU_REPLY);
+            return false;
+        }
     }
 }
 
@@ -211,6 +223,7 @@ void* MapShm(HANDLE* out) {
     return m;
 }
 
+HANDLE map_h;   /* kept: another xsg-gpu gets it after a lost graphics card */
 bool SpawnGpu(const std::string& bin, HANDLE map, const char* stream) {
     std::string cmd = "\"" + bin + "\" " + std::to_string((unsigned long long)(uintptr_t)map) +
                       " --parent=" + std::to_string(GetCurrentProcessId());
@@ -255,6 +268,41 @@ bool SpawnGpu(const std::string& bin, HANDLE map, const char* stream) {
     return true;
 }
 #else
+int fd_shm = -1;   /* kept: another xsg-gpu gets it after a lost graphics card */
+bool SpawnGpu(const std::string& bin, int fd, const char* stream) {
+    std::string fd_arg = std::to_string(XSG_GPU_FD), stream_arg = std::string("--stream=") + (stream ? stream : "");
+    std::string path = bin;
+    char* argv[] = {&path[0], &fd_arg[0], stream ? &stream_arg[0] : nullptr, nullptr};
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, fd, XSG_GPU_FD);
+    /* The log goes through a copy above XSG_GPU_FD: the log file itself is often fd 3, which the
+       ring has just replaced in the child, and xsg-gpu then wrote its messages into the ring's
+       header and crashed at start (seen on Linux, at random, on 2026-12-25). */
+    int log_fd = -1;
+    if (xsg_log_fp && xsg_log_fp != stderr) {   // xsg-gpu's messages go to the game's log file too
+        std::fflush(xsg_log_fp);
+        log_fd = fcntl(fileno(xsg_log_fp), F_DUPFD_CLOEXEC, XSG_GPU_FD + 1);
+        if (log_fd >= 0) {
+            posix_spawn_file_actions_adddup2(&fa, log_fd, 1);
+            posix_spawn_file_actions_adddup2(&fa, log_fd, 2);
+        }
+    }
+    pid_t pid;
+    std::vector<char*> env;
+    for (char** e = environ; *e; ++e) env.push_back(*e);
+    env.push_back(nullptr);
+    int rc = posix_spawn(&pid, bin.c_str(), &fa, nullptr, argv, env.data());
+    posix_spawn_file_actions_destroy(&fa);
+    if (log_fd >= 0) close(log_fd);
+    if (rc != 0) {
+        xsg_logf("[gpu] cannot start %s: %s ([debug] gpu_bin in settings.ini overrides the path)\n", bin.c_str(), std::strerror(rc));
+        return false;
+    }
+    child = pid;
+    return true;
+}
+
 std::string DefaultBin() {
     char buf[4096];
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
@@ -264,6 +312,29 @@ std::string DefaultBin() {
     return s.substr(0, s.rfind('/')) + "/gpu/xsg-gpu";
 }
 #endif
+
+std::string bin_path, stream_path;
+const char* stream_arg;
+
+/* Up to 20 s for xsg-gpu's Vulkan device: 1 up, 2 it could not make one, 0 it did not come up */
+u32 WaitReady() {
+    for (int i = 0; i < 400; ++i) {
+        const u32 r = __atomic_load_n(&shm->ready, __ATOMIC_ACQUIRE);
+        if (r) return r;
+        timespec ts = {0, 50 * 1000 * 1000};
+        Futex(&shm->ready, FUTEX_WAIT, r, &ts);
+        CheckChild();
+    }
+    return __atomic_load_n(&shm->ready, __ATOMIC_ACQUIRE);
+}
+
+int ChildPid() {
+#ifdef _WIN32
+    return int(GetProcessId(child_h));
+#else
+    return int(child);
+#endif
+}
 
 }  // namespace
 
@@ -297,58 +368,24 @@ bool Start(const char* stream) {
     // xsg-gpu reads the same settings.ini (XSG_CONFIG is inherited); the
     // live-stream FIFO, which only one process may feed, goes on its command line.
     const char* bin_cfg = xsg_cfg("debug.gpu_bin");
-    std::string bin = bin_cfg ? bin_cfg : DefaultBin();
+    bin_path = bin_cfg ? bin_cfg : DefaultBin();
+    if (stream) stream_path = stream, stream_arg = stream_path.c_str();
 #ifdef _WIN32
-    if (!SpawnGpu(bin, map, stream)) return false;
-    CloseHandle(map);   /* the child has its own copy; the view keeps the section alive here */
-    const int pid = int(GetProcessId(child_h));
+    if (!SpawnGpu(bin_path, map, stream_arg)) return false;
+    map_h = map;
 #else
-    std::string fd_arg = std::to_string(XSG_GPU_FD), stream_arg = std::string("--stream=") + (stream ? stream : "");
-    char* argv[] = {&bin[0], &fd_arg[0], stream ? &stream_arg[0] : nullptr, nullptr};
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_adddup2(&fa, fd, XSG_GPU_FD);
-    /* The log goes through a copy above XSG_GPU_FD: the log file itself is often fd 3, which the
-       ring has just replaced in the child, and xsg-gpu then wrote its messages into the ring's
-       header and crashed at start (seen on Linux, at random, on 2026-12-25). */
-    int log_fd = -1;
-    if (xsg_log_fp && xsg_log_fp != stderr) {   // xsg-gpu's messages go to the game's log file too
-        std::fflush(xsg_log_fp);
-        log_fd = fcntl(fileno(xsg_log_fp), F_DUPFD_CLOEXEC, XSG_GPU_FD + 1);
-        if (log_fd >= 0) {
-            posix_spawn_file_actions_adddup2(&fa, log_fd, 1);
-            posix_spawn_file_actions_adddup2(&fa, log_fd, 2);
-        }
-    }
-    pid_t pid;
-    std::vector<char*> env;
-    for (char** e = environ; *e; ++e) env.push_back(*e);
-    env.push_back(nullptr);
-    int rc = posix_spawn(&pid, bin.c_str(), &fa, nullptr, argv, env.data());
-    posix_spawn_file_actions_destroy(&fa);
-    close(fd);
-    if (log_fd >= 0) close(log_fd);
-    if (rc != 0) {
-        xsg_logf("[gpu] cannot start %s: %s ([debug] gpu_bin in settings.ini overrides the path)\n", bin.c_str(), std::strerror(rc));
-        return false;
-    }
-    child = pid;
+    if (!SpawnGpu(bin_path, fd, stream_arg)) return false;
+    fd_shm = fd;
     std::signal(SIGTERM, OnTerm);
     std::signal(SIGHUP, OnTerm);
 #endif
     shm = s;
     ring = static_cast<u8*>(m) + XSG_GPU_HDR;
     reply = ring + XSG_GPU_RING;
-    for (int i = 0; i < 400; ++i) {    // up to 20 s for the Vulkan device
-        u32 r = __atomic_load_n(&s->ready, __ATOMIC_ACQUIRE);
-        if (r == 1) break;
-        if (r == 2) { xsg_logf("[gpu] xsg-gpu failed to start its renderer\n"); std::_Exit(1); }
-        timespec ts = {0, 50 * 1000 * 1000};
-        Futex(&s->ready, FUTEX_WAIT, r, &ts);
-        CheckChild();
-    }
-    if (s->ready != 1) { xsg_logf("[gpu] xsg-gpu did not come up\n"); std::_Exit(1); }
-    xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", int(pid), bin.c_str(), XSG_GPU_RING >> 20);
+    const u32 up = WaitReady();
+    if (up == 2) { xsg_logf("[gpu] xsg-gpu failed to start its renderer\n"); std::_Exit(1); }
+    if (up != 1) { xsg_logf("[gpu] xsg-gpu did not come up\n"); std::_Exit(1); }
+    xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", ChildPid(), bin_path.c_str(), XSG_GPU_RING >> 20);
     return true;
 }
 
@@ -356,7 +393,7 @@ bool Start(const char* stream) {
    copes with it: on a tag boundary or inside IMAGE data.  (Its PACKED fast
    path sizes a batch from the whole call, `size / nreg`, not what is left of
    it, so a call that ends inside a PACKED packet overruns.) */
-struct PathState { u32 left = 0; bool image = false; };
+struct PathState { u32 left = 0; bool image = false, cut = false; };   /* cut: the rest of a packet a lost renderer had begun */
 PathState pstate[4];
 
 void Track(PathState& ps, u64 lo) {
@@ -398,16 +435,85 @@ void Append(const u8* b, u32 k) {
     open_len += k * 16;
 }
 
+/* Uploads into the GS's memory, kept to be sent again to a new renderer (Relaunch): what the game sent once (the title's picture)
+   would be gone.  One for each place, the newest last; 16 MB at most.  (What the GS drew is not kept: it is drawn again.) */
+struct Upload { u64 blt, pos, trx; size_t want; std::vector<u8> data; };
+struct Uploads {
+    std::vector<Upload> list;
+    size_t bytes = 0;
+    u64 blt = 0, pos = 0, trx = 0;      // the GS's transfer registers as last written
+    int open = -1;                      // filling list[open]
+    size_t want = 0;
+    struct Tag { u64 regs = 0; u32 nreg = 1, at = 0; bool ad = false; } tag[4];
+    bool due = false;                   // send them at the next vsync
+    bool again = false;                 // being sent again: not kept twice
+} up;
+
+/* The whole pictures (xsg_ui_image), for a new renderer too */
+struct Picture { u32 id, wh; std::vector<u8> rgba; };
+std::vector<Picture> pictures;
+
+void Write(u32 reg, u64 v) {
+    if (reg == 0x50) up.blt = v;
+    else if (reg == 0x51) up.pos = v;
+    else if (reg == 0x52) up.trx = v;
+    if (reg != 0x53 || (v & 3) != 0) return;
+    up.open = -1;
+    const u32 psm = u32(up.blt >> 56) & 0x3f;
+    const u32 bits = psm == 0x14 || psm == 0x24 || psm == 0x2c ? 4 : psm == 0x13 || psm == 0x1b ? 8 : psm == 0x01 || psm == 0x31 ? 24
+                   : psm == 0x02 || psm == 0x0a || psm == 0x32 || psm == 0x3a ? 16 : 32;
+    up.want = (size_t(up.trx & 0xfff) * size_t(up.trx >> 32 & 0xfff) * bits / 8 + 15) & ~size_t(15);
+    if (!up.want || up.want > 4u << 20) return;
+    const u64 blt = up.blt >> 32, pos = up.pos >> 32, trx = up.trx;
+    const auto same = std::find_if(up.list.begin(), up.list.end(), [&](const Upload& u) { return u.blt >> 32 == blt && u.pos >> 32 == pos && u.trx == trx; });
+    Upload u;
+    if (same != up.list.end()) up.bytes -= same->data.size(), u = std::move(*same), up.list.erase(same);
+    while (!up.list.empty() && up.bytes + up.want > 16u << 20) up.bytes -= up.list.front().data.size(), up.list.erase(up.list.begin());
+    u.blt = up.blt, u.pos = up.pos, u.trx = up.trx, u.want = up.want, u.data.clear();
+    up.list.push_back(std::move(u));
+    up.open = int(up.list.size()) - 1;
+}
+
+/* qwords k of a packet's body on `path`, as they go to xsg-gpu */
+void Watch(const PathState& ps, int path, const u8* b, u32 k) {
+    Uploads::Tag& t = up.tag[path & 3];
+    if (up.again) return;
+    if (t.ad)
+        for (u32 i = 0; i < k; ++i, ++t.at)
+            if ((t.regs >> 4 * (t.at % t.nreg) & 15) == 0xe) {
+                u64 q[2];
+                std::memcpy(q, b + size_t(i) * 16, 16);
+                Write(u32(q[1] & 0xff), q[0]);
+            }
+    if (ps.image && up.open >= 0) {
+        std::vector<u8>& d = up.list[size_t(up.open)].data;
+        const size_t n = std::min(size_t(k) * 16, up.want - d.size());
+        d.insert(d.end(), b, b + n);
+        up.bytes += n;
+        if (d.size() >= up.want) up.open = -1;
+    }
+}
+
 void GifBlock(int path, const void* p, u32 n) {
     const u8* b = static_cast<const u8*>(p);
     PathState& ps = pstate[path & 3];
     while (n) {
         u32 room = Room(path);
+        if (ps.cut) {                       // left out: the new renderer (Relaunch) begins at a tag
+            const u32 k = std::min(n, ps.left);
+            ps.left -= k, ps.cut = ps.left != 0;
+            b += size_t(k) * 16, n -= k;
+            continue;
+        }
         if (ps.left == 0) {                 // a tag
             u64 lo;
             std::memcpy(&lo, b, 8);
             Append(b, 1);
             Track(ps, lo);
+            Uploads::Tag& t = up.tag[path & 3];
+            std::memcpy(&t.regs, b + 8, 8);
+            t.nreg = u32(lo >> 60) & 15 ? u32(lo >> 60) & 15 : 16, t.at = 0, t.ad = false;
+            for (u32 i = 0; i < t.nreg && (lo >> 58 & 3) == 0; ++i) t.ad |= (t.regs >> 4 * i & 15) == 0xe;
             b += 16; n--;
             continue;
         }
@@ -418,6 +524,7 @@ void GifBlock(int path, const void* p, u32 n) {
             k = std::max(k, std::min(all, (kChunk + kSlack - open_len) / 16));
         }
         Append(b, k);
+        Watch(ps, path, b, k);
         ps.left -= k;
         b += size_t(k) * 16;
         n -= k;
@@ -462,7 +569,33 @@ void SyncPriv() {
     }
 }
 
+/* To a new xsg-gpu (Relaunch), at a tag on path 3: the uploads kept, in their order, and the whole pictures */
+void SendKept() {
+    if (pstate[3].left) return;
+    up.due = false, up.again = true;
+    std::vector<u8> q;
+    size_t sent = 0, bytes = 0;
+    const auto tag = [&](u64 lo, u64 hi) { q.insert(q.end(), reinterpret_cast<u8*>(&lo), reinterpret_cast<u8*>(&lo) + 8), q.insert(q.end(), reinterpret_cast<u8*>(&hi), reinterpret_cast<u8*>(&hi) + 8); };
+    for (const Upload& u : up.list) {
+        if (u.data.size() != u.want) continue;
+        q.clear();
+        tag(4 | 1ull << 60, 0xe);       // A+D: BITBLTBUF, TRXPOS, TRXREG, TRXDIR (host to the GS)
+        tag(u.blt, 0x50), tag(u.pos, 0x51), tag(u.trx, 0x52), tag(0, 0x53);
+        for (size_t at = 0; at < u.want; at += 0x7fff * 16) {
+            const u64 k = std::min<size_t>(0x7fff, (u.want - at) / 16);
+            tag(k | 2ull << 58 | (at + k * 16 >= u.want ? 1ull << 15 : 0), 0);
+            q.insert(q.end(), u.data.begin() + ptrdiff_t(at), u.data.begin() + ptrdiff_t(at + k * 16));
+        }
+        GifBlock(3, q.data(), u32(q.size() / 16));
+        ++sent, bytes += u.want;
+    }
+    up.again = false;
+    for (const Picture& p : pictures) Send(GPU_MSG_UI_IMAGE, p.id, p.wh, p.rgba.data(), u32(p.rgba.size()));
+    xsg_logf("[gpu] %zu uploads (%zu KB) and %zu whole pictures sent again to the new xsg-gpu\n", sent, bytes >> 10, pictures.size());
+}
+
 void Vsync(u32 frame, u32 field) {
+    if (up.due) SendKept();
     SyncPriv();
     __atomic_store_n(&shm->game_vblank, frame, __ATOMIC_RELEASE);
     Send(GPU_MSG_VSYNC, frame, field, nullptr, 0);
@@ -620,16 +753,61 @@ int Setup(unsigned reason, const char* tried, const char* search_dir, char* out,
     req.reason = reason;
     std::snprintf(req.path, sizeof req.path, "%s", tried ? tried : "");
     std::snprintf(req.search_dir, sizeof req.search_dir, "%s", search_dir ? search_dir : "");
-    const u32 s = ++seq;
-    Send(GPU_MSG_SETUP, s, 0, &req, sizeof req);
-    WaitReply(s);   // the window closed: xsg-gpu exits and CheckChild ends the game with it
+    for (u32 s = ++seq;; s = ++seq) {   // (asked again of a renderer started after a lost graphics card)
+        Send(GPU_MSG_SETUP, s, 0, &req, sizeof req);
+        if (WaitReply(s)) break;   // the window closed: xsg-gpu exits and CheckChild ends the game with it
+    }
     const GpuSetupReply* r = reinterpret_cast<const GpuSetupReply*>(reply);
     if (r->ok != 1) return r->ok == 2 ? -2 : 0;   // 2: no window to show it in (headless)
     std::snprintf(out, len, "%.*s", int(sizeof r->path), r->path);
     return 1;
 }
 
+/* The graphics card was lost (a driver reset, a card that went away; debug.gpu_lost pretends it): xsg-gpu ended with XSG_GPU_LOST.
+   The game stands still here, as while paused (kernel.c takes up its pace again after), and goes on with a new xsg-gpu on the
+   same shared memory.  What was queued for the old one is left out, and what goes only once goes again, for Life() changed: the
+   models and textures (eg_game.cpp), the GS registers, the uploads into the GS's memory and the whole pictures (SendKept), the
+   menu's pictures (pm_core.c).  What the GS drew into its memory itself comes back as the game draws it again. */
+int lost_minute;
+bool Relaunch() {
+    static bool busy;
+    static std::chrono::steady_clock::time_point when[3];
+    if (busy) return false;     // (lost again while starting)
+    busy = true;
+    const auto now = std::chrono::steady_clock::now();
+    when[0] = when[1], when[1] = when[2], when[2] = now;
+    lost_minute = 0;
+    for (const auto& t : when) lost_minute += t.time_since_epoch().count() != 0 && now - t < std::chrono::minutes(1);
+    xsg_logf("[gpu] the graphics card was lost (%d in the last minute): the game waits for a new xsg-gpu\n", lost_minute);
+    open_msg = false;
+    published = wpos;
+    __atomic_store_n(&shm->wpos, wpos, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&shm->rpos, wpos, __ATOMIC_SEQ_CST);
+    for (PathState& ps : pstate) ps.cut = ps.left != 0;
+    up.open = -1, up.due = true;
+    std::fill(std::begin(priv_valid), std::end(priv_valid), false);
+    GpuSettings* const st = reinterpret_cast<GpuSettings*>(reinterpret_cast<u8*>(shm) + XSG_GPU_SETTINGS_OFF);
+    if (st->seq & 1) __atomic_store_n(&st->seq, st->seq + 1, __ATOMIC_RELEASE);   // (it ended within a write of its own)
+    __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
+    ++life;
+#ifdef _WIN32
+    CloseHandle(child_h), child_h = nullptr;
+    const bool ok = SpawnGpu(bin_path, map_h, stream_arg) && WaitReady() == 1;
+#else
+    child = -1;
+    const bool ok = SpawnGpu(bin_path, fd_shm, stream_arg) && WaitReady() == 1;
+#endif
+    busy = false;
+    if (ok) xsg_logf("[gpu] xsg-gpu pid %d up again\n", ChildPid());
+    return ok;
+}
+u32 Life() { return life; }
+
 }  // namespace xsggpu
+
+/* After a lost graphics card (gpu_client.cpp Relaunch): the xsg-gpus started since, and how many were lost in the minute up to the last */
+extern "C" unsigned xsg_gpu_life(void) { return xsggpu::life; }
+extern "C" int xsg_gpu_lost_minute(void) { return xsggpu::lost_minute; }
 
 /* C entry for disc.c: 1 = a path in out, 0 = the user quit, -1 = no xsg-gpu (soft GS), -2 = xsg-gpu has no window. */
 extern "C" int xsg_gpu_setup(unsigned reason, const char* tried, const char* search_dir, char* out, unsigned len) {
@@ -805,6 +983,11 @@ extern "C" int xsg_ui_modern(void) {
 /* A whole picture (the title screen's): sent once, upscaled by xsg-gpu. */
 extern "C" void xsg_ui_image(int id, const void* rgba, int w, int h) {
     if (!xsggpu::shm || !rgba || w <= 0 || h <= 0) return;
+    const uint32_t wh = uint32_t(w) | uint32_t(h) << 16;
+    auto& kept = xsggpu::pictures;
+    auto p = std::find_if(kept.begin(), kept.end(), [&](const xsggpu::Picture& k) { return k.id == uint32_t(id); });
+    if (p == kept.end()) p = kept.insert(kept.end(), {uint32_t(id), 0, {}});
+    p->wh = wh, p->rgba.assign(static_cast<const uint8_t*>(rgba), static_cast<const uint8_t*>(rgba) + size_t(w) * size_t(h) * 4);
     xsggpu::Send(GPU_MSG_UI_IMAGE, uint32_t(id), uint32_t(w) | uint32_t(h) << 16, rgba, uint32_t(w * h * 4));
 }
 

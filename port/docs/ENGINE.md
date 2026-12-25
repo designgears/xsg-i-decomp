@@ -241,8 +241,8 @@ a fight loads take it up to 141 % for a moment, and its first pictures there the
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.
 
 **The window**: minimised, made 64 x 48 and 1 x 1, made large and moved, and the whole game stopped for 10 s and woken, in a window on a virtual X screen
-(`.work/tools/scene/window.py`): the swapchain is made again each time and the game goes on. A graphics card that is lost (a driver reset) is not
-handled: Granite logs it, xsg-gpu ends, and the game with it.
+(`.work/tools/scene/window.py`): the swapchain is made again each time and the game goes on. A graphics card that is lost (a driver reset) ends
+xsg-gpu, and the game starts another and goes on (STAGE9_GPU.md, "A lost graphics card").
 
 ## Photo mode
 

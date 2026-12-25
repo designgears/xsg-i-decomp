@@ -34,6 +34,7 @@
 #define XSG_GPU_VERSION 13u
 #define XSG_GPU_VERSION_NO_ACH 12u /* the same blocks without the ACH one: recordings (tools/agent/gpustream.py) still play */
 #define XSG_GPU_FD 3
+#define XSG_GPU_LOST 75 /* xsg-gpu's exit status when the graphics card was lost: the game starts another (gpu_client.cpp Relaunch) */
 #define XSG_GPU_HDR (256u << 10)
 #define XSG_GPU_RING (32u << 20)    /* 3 vsyncs of the busiest battle; all of it is in RAM, for both processes */
 #define XSG_GPU_REPLY (4u << 20)

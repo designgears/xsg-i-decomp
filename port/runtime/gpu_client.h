@@ -11,6 +11,8 @@ namespace xsggpu {
    XSG_STREAM FIFO the renderer should feed itself (nullptr: none). */
 bool Start(const char* stream);
 bool Active();
+/* xsg-gpus started after a lost graphics card (Relaunch): a new one has been sent nothing yet */
+std::uint32_t Life();
 
 void Gif(int path, std::uint64_t lo, std::uint64_t hi);
 void GifBlock(int path, const void* qwords, std::uint32_t n);

@@ -411,6 +411,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] mid_shots` | (empty) | text | restart | – | ... which of them as PNGs (vsyncs). |
 | `[debug] frame_rate_log` | (empty) | text | restart | – | With display.frame_rate: a line for every picture shown, into this file (xsg_gpu.cpp OutputRun). |
 | `[debug] gpu_prof` | (empty) | text | restart | `XSG_GPU_PROF` | xsg-gpu profiler. |
+| `[debug] gpu_lost` | (empty) | text | live | – | Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again (STAGE9_GPU.md). |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
 | `[debug] vu0_ref` | (empty) | text | restart | `XSG_VU0_REF` | 0: run the VU0 sin/cos program on the VU interpreter instead of its C version. |
 | `[debug] vu0_ref_check` | (empty) | text | restart | `XSG_VU0_REF_CHECK` | 1: run the VU0 C program and the interpreter, log differences. |

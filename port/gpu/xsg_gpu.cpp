@@ -24,6 +24,7 @@
  */
 #include "gpu_ipc.h"
 #include "deck.h"
+#include "lost.h"
 #include "frame_rate.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
@@ -2223,7 +2224,7 @@ int main(int argc, char** argv) {
             r.Priv(h.a, v);
             break;
         }
-        case GPU_MSG_VSYNC: r.Vsync(h.a, h.b); break;
+        case GPU_MSG_VSYNC: r.Vsync(h.a, h.b), xsglost::Check(h.a); break;
         case GPU_MSG_NATIVE:
             eg::Native(h.a);
             if (!eg::Alone() && r.StartGs()) xsgnative::Batch(h.a, h.b, payload, h.len);

@@ -41,6 +41,8 @@ extern int xsg_gpu_thumb(void *rgb, int w, int h);
 extern unsigned xsg_gpu_thumb_ask(int w, int h);
 extern int xsg_gpu_thumb_take(unsigned seq, void *rgb, int w, int h);
 extern void xsg_gpu_backdrop(void); /* the picture on screen now becomes the menu's backdrop */
+extern unsigned xsg_gpu_life(void);  /* xsg-gpus started after a lost graphics card (gpu_client.cpp Relaunch) */
+extern int xsg_gpu_lost_minute(void);
 /* pm_system.c */
 extern int xsg_pm_ask_title(void), xsg_pm_title_asked(void);
 extern int xsg_in_game;
@@ -95,19 +97,19 @@ static union {
 } scratch;
 
 /* The pictures of the U.M.N. text being read, whenever that is another one: the background's tile first */
+static int umn_sent;
 static void send_pictures(void)
 {
-    static int sent;
     const PmUmnDoc *d = &sh->umn.doc;
     const void *file[PM_UMN_IMAGES];
     int size[PM_UMN_IMAGES], n = 0;
 
-    if (d->serial == sent)
+    if (d->serial == umn_sent)
         return;
-    sent = d->serial;
+    umn_sent = d->serial;
     for (int i = -1; d->kind && i < d->images; i++, n++)
         file[n] = pm_umn_image(i, &size[n]);
-    xsg_gpu_ui_doc((uint32_t)sent, n, file, size);
+    xsg_gpu_ui_doc((uint32_t)umn_sent, n, file, size);
 }
 
 static void publish(int only) /* a page, or -1: every one the screen shows */
@@ -260,6 +262,7 @@ static void notice(int code, const char *text)
 static unsigned field_frame; /* the vblank of the game loop's last turn */
 static int quick_begun;      /* the command at cmd_r is a quicksave that is being written */
 static int cheats_on;        /* a game started with a cheat switched on: say so once */
+static int lost_save;        /* the graphics card was lost three times in a minute: 1 a quicksave is due, 2 it is being written */
 
 static void answer(PmReply *r)
 {
@@ -280,7 +283,10 @@ static int field_saved(void)
     if (!kind)
         return 0;
     if (r.code == PM_OK)
-        snprintf(r.msg, sizeof r.msg, kind == PM_SAVE_AUTO ? "Autosaved." : "Quicksaved.");
+        snprintf(r.msg, sizeof r.msg, "%s", kind == PM_SAVE_AUTO ? "Autosaved."
+                 : lost_save == 2 ? "Quicksaved, because the graphics card stopped working three times. F9 loads it." : "Quicksaved.");
+    if (kind == PM_SAVE_QUICKSAVE)
+        lost_save = 0;
     if (kind == PM_SAVE_QUICKSAVE && quick_begun)
         answer(&r);
     else
@@ -366,13 +372,45 @@ void xsg_pm_field_tick(void)
     }
     if (pm_progress_hint(r.msg, sizeof r.msg))
         notice(PM_OK, r.msg);
+    if (lost_save == 1 && !quick_begun && !pm_save_busy() && pm_save_safe(0, NULL, 0, NULL)) {
+        const PmSavePicture p = field_picture();
+        if (pm_save_quick(&r, &p) == PM_OK)
+            lost_save = 2;
+        else
+            lost_save = 0, notice(r.code, r.msg);
+    }
     quick_keys(1);
+}
+
+/* The portraits' texture page as it was sent (xsg_pm_portraits) */
+static unsigned char portraits[0x40800] __attribute__((aligned(64)));
+static int portraits_size;
+
+/* A new xsg-gpu, after a lost graphics card (gpu_client.cpp Relaunch): it is sent again what goes once, and the player is told */
+static void renderer_new(void)
+{
+    static unsigned life;
+
+    if (xsg_gpu_life() == life)
+        return;
+    life = xsg_gpu_life();
+    if (portraits_size > 0)
+        xsg_gpu_ui_file(portraits, (unsigned)portraits_size);
+    umn_sent = -1;
+    if (xsg_gpu_lost_minute() >= 3 && xsg_in_game) {
+        lost_save = 1;
+        notice(PM_DENIED, "The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can.");
+    } else {
+        notice(PM_DENIED, "The graphics card stopped working. The game started it again and goes on.");
+    }
 }
 
 /* Every vblank (kernel.c): the same where the game loop does not come round.  Nothing is half done then: every
    thread of the game waits. */
 void xsg_pm_vblank(void)
 {
+    if (sh)
+        renderer_new();
     if (!sh || open_screen || xsg_frame - field_frame < 6)
         return;
     pm_log_still(&sh->loghud);
@@ -383,7 +421,7 @@ void xsg_pm_vblank(void)
 /* The portraits' texture page, once per run: the HUD's too, so the title asks for it (ov02/title.c) */
 void xsg_pm_portraits(void)
 {
-    static unsigned char xtx[0x40800] __attribute__((aligned(64)));
+    unsigned char *const xtx = portraits;
     static int page_sent;
     int n;
 
@@ -393,8 +431,8 @@ void xsg_pm_portraits(void)
     while (xglCdSync())
         xglSleep();
     n = xglCdGetFileSize("data\\endou\\menu01.xtx");
-    if (n > 0 && n <= (int)sizeof xtx && xglCdReadFile("data\\endou\\menu01.xtx", xtx, 0, 1) > 0)
-        xsg_gpu_ui_file(xtx, (unsigned)n);
+    if (n > 0 && n <= (int)sizeof portraits && xglCdReadFile("data\\endou\\menu01.xtx", xtx, 0, 1) > 0)
+        xsg_gpu_ui_file(xtx, (unsigned)(portraits_size = n));
     else
         xsg_logf("[pm] no portraits: data\\endou\\menu01.xtx, %d bytes\n", n);
 }

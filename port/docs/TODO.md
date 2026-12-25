@@ -34,10 +34,11 @@ As of 2026-12-25. Take a line out when it is done.
 - Other cards (ENGINE.md, Other graphics cards): only NVIDIA, AMD's Raphael graphics (RADV) and lavapipe were tried, on Linux. Not Intel, a Steam
   Deck, macOS (MoltenVK, KosmicKrisp) or any Windows driver; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`, not on
   a card that lacks a format.
-- lavapipe: in the tutorial fight two white triangles in the picture's upper left and lower right corners (`.work/shots/scene/cards/corner_nv_lvp.png`),
-  not on NVIDIA or AMD; and the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200.
-- A lost graphics card (a driver reset, `VK_ERROR_DEVICE_LOST`) ends xsg-gpu and the game with it. To keep playing, xsg-gpu would make the device anew and
-  the engine send its meshes and textures again.
+- lavapipe: the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200. The white
+  corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
+- A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; with the new engine only,
+  not the classic renderer (its caches in `gs_bridge` are not sent again) or the PS2 chip (what the GS drew itself is gone until drawn again). Right after
+  the restart on the title the menu's panel was drawn empty for a moment.
 - The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
   the PC's sleep (rather than the process stopped) were not.
 - EXTWRITE's copy (`eg_display.cpp`) changed no pixel in Shion's dream (ev1190), the one place known to use it: whether anything draws from it, or it can go.
