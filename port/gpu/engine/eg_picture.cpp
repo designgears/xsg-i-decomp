@@ -37,7 +37,8 @@ unsigned g_version;
 struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = false; double percent = 100; } g_set;
 
 /* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
-   kPictures of them took too long, and up again when the next size would fit; one that has failed is not tried for a while. */
+   kPictures of them took too long (as far as their time says), and up again when the next size would fit; one that has failed is not
+   tried for a while. */
 constexpr double kSizes[] = {2.0, 1.41, 1.0, 0.75, 0.67, 0.5};
 constexpr int kCount = 6, kPictures = 120;
 struct {
@@ -78,7 +79,12 @@ double Automatic(int64_t period) {
     if (a.n < kPictures) return kSizes[a.at];
     const double took = a.ms / a.n;
     for (uint32_t& w : a.wait) w -= w > 0;
-    if (a.at + 1 < kCount && took > have) a.wait[a.at] = 30, go(a.at + 1, "the time");
+    if (a.at + 1 < kCount && took > have) {
+        /* straight to the size the time says fits: a step each kPictures would stutter for seconds from 2.0 down */
+        int to = a.at + 1;
+        while (to + 1 < kCount && took * std::pow(kSizes[to] / kSizes[a.at], 2) > have) ++to;
+        a.wait[a.at] = 30, go(to, "the time");
+    }
     else if (a.at + 1 < kCount && !Fits(kSizes[a.at], kSizes[a.at])) a.wait[a.at] = 30, go(a.at + 1, "the card's memory");
     else if (a.at > 0 && !a.wait[a.at - 1] && took * std::pow(kSizes[a.at - 1] / kSizes[a.at], 2) < have * 0.8 && Fits(kSizes[a.at - 1], kSizes[a.at])) go(a.at - 1, "there is time");
     else a.n = 0, a.ms = 0;
