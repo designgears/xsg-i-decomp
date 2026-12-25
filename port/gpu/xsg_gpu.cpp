@@ -1179,7 +1179,7 @@ struct Renderer {
         // the other way: what the thread shows, for what the UI puts into the picture (HudPicture)
         uint32_t older = 0, newer = 0;
         double t = 0, faster = 0;                        // t at `at`, and how much it grows in a ns
-        int64_t at = 0;
+        int64_t at = 0, take = 0;                        // take: when the picture after it takes the UI
         // since the last line in the log
         uint32_t shown = 0, missed = 0, late = 0, game = 0;
         double draw_ms = 0, after_ms = 0, after_max = 0;  // a picture of the game's: from there to be shown to shown
@@ -1188,7 +1188,12 @@ struct Renderer {
         uint32_t pads = 0, between = 0;                   // ... and of those, the ones it drew between the game's steps
         int64_t last = 0;
     } out;
-    static constexpr int64_t kUiPeriod = 1000000000 / 125;   // at least as long from one layout of the UI to the next
+    static constexpr int64_t kUiPeriod = 1000000000 / 125;   // at least as long from one layout of the UI to the next, while nothing in it moves
+    static constexpr int64_t kUiFastest = 1000000000 / 240;  // ... while something does: once a picture, up to this
+    static constexpr int64_t kUiBefore = 1500000;            // as long before a picture takes it
+    static constexpr int64_t kUiStill = 100000000;           // nothing moves when it was laid out the same for as long
+    uint64_t ui_hash = 0;
+    int64_t ui_moved = 0;
     static constexpr int64_t kUnlimited = 1000000;           // as fast as they can be shown, but no more than a thousand a second
     int64_t ui_next = 0, layout_next = 0;
 
@@ -1348,7 +1353,7 @@ struct Renderer {
                 menu = out.menu;
                 back = out.backdrop;
                 mouse[0] = out.mouse[0], mouse[1] = out.mouse[1];
-                out.older = out.newer = 0, out.t = 0, out.at = next, out.faster = 0;
+                out.older = out.newer = 0, out.t = 0, out.at = next, out.faster = 0, out.take = next + period - lead;
             }
             // the new renderer knows the game's steps itself (engine/eg_time.h)
             eg::Seen seen;
@@ -1649,7 +1654,7 @@ struct Renderer {
         xsgmenu::Frame(frame, st);
         mark(4);
         if (out.on) {
-            ui_next = layout_next = xsgrate::Ns() + kUiPeriod;
+            ui_next = layout_next = LayoutNext(xsgrate::Ns());
             Give(frame, so, held);
         } else {
             Decide(frame, so);
@@ -1738,10 +1743,10 @@ struct Renderer {
         const bool lay_out = now >= layout_next - 500000;
         std::shared_ptr<const xsgmenu::Drawn> ui;
         if (lay_out) {
-            layout_next = now + kUiPeriod;
             FollowPicture(now);
             xsgmenu::Frame(last_frame, st);
             ui = xsgmenu::Take();
+            layout_next = LayoutNext(now);
         }
         ui_next = looking ? std::min(layout_next, now + std::max<int64_t>(out.period, 2000000)) : layout_next;
         std::lock_guard<std::mutex> l(out.lock);
@@ -1750,6 +1755,17 @@ struct Renderer {
         out.ui = std::move(ui);
         out.menu = pcui::Active() || xsgui::HudBackdrop();
         out.backdrop = backdrop;
+    }
+    /* When the UI is laid out next, after it was now.  While something in it moves (an animation, the pointer), for each picture shown,
+       just before that takes it (the thread's times, which are regular), up to kUiFastest a second; otherwise kUiPeriod on. */
+    int64_t LayoutNext(int64_t now) {
+        if (const uint64_t h = xsgmenu::UiHash(); h != ui_hash) ui_hash = h, ui_moved = now;
+        std::lock_guard<std::mutex> l(out.lock);
+        if (now - ui_moved >= kUiStill || out.period <= 0) return now + kUiPeriod;
+        if (out.period < kUiFastest) return now + kUiFastest;
+        int64_t take = out.take;                         // the picture that takes what was laid out now
+        if (take <= now) take += ((now - take) / out.period + 1) * out.period;
+        return std::max(take + out.period - kUiBefore, now + kUiFastest);
     }
     /* What is laid out now is shown with the next pictures. */
     void FollowPicture(int64_t now) {
