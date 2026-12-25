@@ -119,7 +119,7 @@ int States(const HudUnit& u, float x, float y, float w) {
         const float in = In(Key("stat", u.key, s.kind * 100 + s.name[0]), 0.18f), keep = ui.a;
         ui.a *= in;
         const R r{x + at, y - (1 - in) * 8, cw, 27};
-        const ImU32 col = s.good ? c::kUp : c::kDown;
+        const ImU32 col = s.good ? safe::Up() : safe::Down();
         Fill(r, IM_COL32(12, 18, 31, 232), 7);
         Fill({r.x, r.y, 3, r.h}, col);
         Icon(kIcoS, StatIcon(s.kind), r.x + 17, r.cy(), col);
@@ -183,7 +183,8 @@ void Card(const HudUnit& u, int i, R r, bool acts) {
     const float mw = Text(kMicro, x + w, r.y + 54, c::kText3, m, kRt) + 7;
     const int hp = int(std::lround(Ease(Key("hpn", u.key), float(u.hp), 14)));
     const bool few = u.low || u.hp * 4 < u.hp_max;
-    Text(kMicro, x, r.y + 54, u.dead ? c::kDown : c::kText2, u.dead ? "Down" : "HP");
+    const float hw = Text(kMicro, x, r.y + 54, u.dead ? c::kDown : c::kText2, u.dead ? "Down" : "HP");
+    if (u.low && !u.dead && safe::On()) Icon(kIcoS, ic::kWarning, x + hw + 16, r.y + 54, c::kWarn);    // the red wash's sign
     Num(kNum, x + w - mw, r.y + 51, few ? c::kWarn : c::kText, hp);
     Drain({x, r.y + 67, w, 9}, Key("hp", u.key), float(u.hp), float(u.hp_max), few ? c::kWarn : c::kHp);
     // EP and the points of this turn share the last line
@@ -255,7 +256,7 @@ float Party() {
 /* Faster or slower than usual: an arrow up or down */
 void Pace(int speed, float x, float y, float r, float in) {
     const float k = speed > 0 ? -1.0f : 1.0f, a = r * 0.5f * in, run = ui.motion ? 1.6f * k * float(std::sin(ui.t * (speed > 0 ? 7 : 2.4))) : 0;
-    const ImU32 col = speed > 0 ? c::kUp : c::kDown;
+    const ImU32 col = speed > 0 ? safe::Up() : safe::Down();
     Disc(x, y, (r + 2) * in, IM_COL32(4, 7, 13, 230));
     Ring(x, y, r * in, col, 1.5f);
     Tri({x - a, y + run - k * a * 0.62f}, {x + a, y + run - k * a * 0.62f}, {x, y + run + k * a}, col);

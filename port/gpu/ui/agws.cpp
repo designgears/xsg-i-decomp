@@ -6,6 +6,7 @@
 
 #include "../menu/cfg.h"
 #include "../pcui/app.h"
+#include "../pcui/color_safe.h"
 #include "../pcui/icons.h"
 #include "../xsg_input.h"
 #include "art.h"
@@ -410,7 +411,7 @@ void Drain(const R& r, uint64_t key, float v, bool right, ImU32 col) {   // what
     Fill(r, IM_COL32(4, 7, 13, 190));
     const float now = std::clamp(Ease(key, v, 18), 0.0f, 1.0f), was = std::clamp(Ease(key ^ 1, v, 2.6f), 0.0f, 1.0f);
     auto part = [&](float a, float b, ImU32 cc) { if (b > a) Fill({right ? r.r() - r.w * b : r.x + r.w * a, r.y, r.w * (b - a), r.h}, cc); };
-    part(now, was, Fade(c::kDown, 0.85f));
+    part(now, was, safe::Lost());
     part(0, now, col);
 }
 
@@ -418,14 +419,15 @@ void Drain(const R& r, uint64_t key, float v, bool right, ImU32 col) {   // what
 void Side(int i, const R& r, bool right) {
     const HudRgSide& s = G().side[i];
     Fill(r, IM_COL32(12, 18, 31, 200), right ? 0 : 14);
-    Fill({right ? r.r() - 5 : r.x, r.y, 5, r.h}, i ? c::kDown : c::kHp);
+    Fill({right ? r.r() - 5 : r.x, r.y, 5, r.h}, i ? safe::Foe() : safe::Friend());
     const float part = s.armor_max > 0 ? float(s.armor) / float(s.armor_max) : 0, pad = 20;
     const bool low = part < 0.25f;
     const float edge = right ? r.r() - pad : r.x + pad, in = right ? r.x + pad : r.r() - pad;
     Text(kRowB, edge, r.y + 27, c::kText, s.name, right ? kRt : kL, r.w - 150);
     char v[16];
     std::snprintf(v, sizeof v, "%d", (s.armor + 9) / 10);
-    Text(kNum, in, r.y + 26, low ? c::kWarn : c::kText, v, right ? kL : kRt);
+    const float vw = Text(kNum, in, r.y + 26, low ? c::kWarn : c::kText, v, right ? kL : kRt);
+    if (low && safe::On()) Icon(kIcoS, ic::kWarning, right ? in + vw + 16 : in - vw - 16, r.y + 26, c::kWarn);   // the bar's red, as a sign
     Drain({r.x + pad, r.y + 50, r.w - 2 * pad, 14}, Key("rg armor", i), part, right, low ? c::kWarn : i ? IM_COL32(236, 214, 170, 255) : c::kHp);
     for (int k = 0; k < 2; ++k) {                   // two rounds win
         const float x = right ? r.r() - pad - float(k) * 34 - 28 : r.x + pad + float(k) * 34;
