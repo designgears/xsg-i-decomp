@@ -132,7 +132,9 @@ BASE = {
     "game": {"movies": "0", "fps_limit": "60"},
     "audio": {"enabled": "0"},
     "gamepad": {"layout": "xbox"},
-    "debug": {"headless": "1", "timeout": "600"},
+    # disc_race: every run also looks for disc reads landing over memory in use (port/docs/DISC_RACES.md; its [race]
+    # lines are reported at the end, _log_check); about 0.3 % of a core in a fight
+    "debug": {"headless": "1", "timeout": "600", "disc_race": "1"},
 }
 
 
@@ -291,21 +293,29 @@ class WinGame(xsgagent.Game):
         lock, self.lock = getattr(self, "lock", None), None
         if lock:
             lock.close()
+        said, self._said = getattr(self, "_said", False), True
+        self._log_check(final=True)
+        if self.races and not said:
+            sys.stderr.write(f"\n*** DISC RACE: {len(self.races)} [race] line(s) in {self.dir} (port/docs/DISC_RACES.md), "
+                             f"the first:\n*** {self.races[0]}\n\n")
 
     # ---- driving -------------------------------------------------------------------
     FALLBACK = re.compile(r"PS2 graphics chip draws")      # gpu_client.cpp Relaunch, eg_card.cpp Check
-    fallback_ok, _read, _next_look = True, None, 0.0      # (start() sets fallback_ok)
+    RACE = re.compile(r"^\[race\] (?!disc race check on).*", re.M)   # disc_race.c
+    fallback_ok, _read, _next_look, races = True, None, 0.0, ()      # (start() sets fallback_ok)
 
     def step(self, buttons=0, lx=128, ly=128, rx=128, ry=128, n=1):
         super().step(buttons, lx, ly, rx, ry, n)
-        if not self.fallback_ok and time.time() >= self._next_look:
+        if time.time() >= self._next_look:
             self._next_look = time.time() + 0.5
-            self._engine_check()
+            self._log_check()
 
-    def _engine_check(self):
+    def _log_check(self, final=False):
         """The new engine crashed three times at its start, or cannot run on this card: the PS2 graphics chip then draws
-        the rest of the run, and a test of the engine's picture would pass on pictures it never drew (films, 2026-12-25)."""
-        self._read = self._read or {}
+        the rest of the run, and a test of the engine's picture would pass on pictures it never drew (films, 2026-12-25).
+        A disc race (DISC_RACES.md) is said at once and again when the run ends (kill), but does not end the run: it is a
+        finding to look into, and a long leg is not thrown away for it."""
+        self._read, self.races = self._read or {}, self.races or []
         for f in dict.fromkeys((self.log, os.path.join(self.dir, "stdout.txt"))):
             try:
                 with open(f, "rb") as h:
@@ -313,8 +323,14 @@ class WinGame(xsgagent.Game):
                     new = h.read()
             except OSError:
                 continue
+            new = new[:new.rfind(b"\n") + 1]         # whole lines only: the rest is read again next time
             self._read[f] = self._read.get(f, 0) + len(new)
-            if not self.FALLBACK.search(new.decode(errors="replace")):
+            text = new.decode(errors="replace")
+            for m in self.RACE.finditer(text):
+                if m.group(0) not in self.races:
+                    self.races.append(m.group(0))
+                    sys.stderr.write(f"*** DISC RACE ({os.path.basename(self.dir)}): {m.group(0)}\n")
+            if final or self.fallback_ok or not self.FALLBACK.search(text):
                 continue
             lines = open(f, errors="replace").read().splitlines()
             why = next(l for l in lines if self.FALLBACK.search(l))
