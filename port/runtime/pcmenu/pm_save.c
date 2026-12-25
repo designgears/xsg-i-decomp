@@ -493,9 +493,10 @@ static void map_text(int map, char *area, char *place, char *map_name)
 static unsigned char *g_thumb;          /* of the saves made in the menu that is open: RGB, g_thumb_w x g_thumb_h */
 static int g_thumb_w, g_thumb_h;
 
+/* A save of the field's that is still being written has a picture of its own (PmSavePicture): it is not waited for.
+   The menu's own saves have ended when their command is answered (save_to). */
 unsigned char *pm_save_thumb(int w, int h)
 {
-    pm_save_finish();
     free(g_thumb);
     g_thumb = NULL;
     g_thumb_w = g_thumb_h = 0;
@@ -2334,7 +2335,7 @@ void pm_save_open(void)
         xsg_logf("[save] %s\n", g_problem);
         return;
     }
-    if (!imported) {            /* what the memory card folder has and was never imported */
+    if (!imported && !g_job.busy) { /* what the memory card folder has and was never imported; with the writer at work, the next time */
         Import im = {0, 0, 0, 0, 0, 0};
         char p[PATH_MAX_];
         imported = 1;

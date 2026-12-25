@@ -426,7 +426,7 @@ void xsg_pm_run(int screen, int arg)
     unsigned last;
 
     field_saved();   /* one still being written is not waited for: the loop takes it in */
-    quick_begun = 0; /* its key's command goes with the rest below; its result comes as a notice */
+    quick_begun = 0; /* its key's command is dropped with the rest below; its result comes as a notice */
     xsg_gpu_backdrop();
     open_screen = screen;
     close_asked = load_done = 0;
