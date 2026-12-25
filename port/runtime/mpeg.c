@@ -71,6 +71,7 @@ static struct {
     uint32_t sc;             /* last 4 ES bytes: finds sequence_end_code */
     unsigned frames_out;
     unsigned first_vblank;
+    unsigned shown, repeats; /* the first picture: when it came, how often it was given again (xsg_mpeg_first_held) */
     unsigned long long bytes_in;
 } M;
 
@@ -95,6 +96,12 @@ static void movie_close(void)
 
 /* iop_sound.c: a stream started now is a movie's sound */
 int xsg_mpeg_playing(void) { return M.dec != NULL; }
+
+/* A movie's sound reaches the sound device some 160 ms after its first picture at the earliest: its voices start 2
+   vblanks after "play", its first block comes with the first refill 2 later, and the device's own lag comes on top; and
+   the game sends a block of it per picture.  Its first picture stays this long, the game's loop giving it again (the
+   blocks go on), so that the sound's first 100 ms are not left out to be in step. */
+const unsigned xsg_mpeg_first_held = 8;
 
 /* One nodata round: the game programs D4 with the next slice of its ring. */
 static void feed_once(void)
@@ -178,7 +185,7 @@ int sceMpegCreate(sceMpeg *mp, void *work, int size)
     memset(M.str_cb, 0, sizeof M.str_cb);
     memset(M.cb, 0, sizeof M.cb);
     M.sc = 0xffffffffu;
-    M.frames_out = 0;
+    M.frames_out = M.repeats = 0;
     M.ended = M.over = M.have_pic = 0;
     M.empty_feeds = 0;
     M.bytes_in = 0;
@@ -295,6 +302,16 @@ int sceMpegGetPicture(sceMpeg *mp, void *rgb, int mbcount)
         STUB_LOG("-> end of stream");
         return -1;
     }
+    /* the first picture again while it is held: frameCount 1, as the game "plays" the sound at 0 (xglMpeg2Play) */
+    unsigned again = M.shown + 2 * (M.repeats + 1);
+    if (M.frames_out == 1 && (int)(M.first_vblank - again) >= 0) {
+        while ((int)(again - xsg_frame) > 0)
+            sceGsSyncV(0);
+        M.repeats++;
+        mp->frameCount = 1;
+        mp->flags = 0;
+        return 0;
+    }
     if (!next_picture()) {
         xsg_logf("[mpeg] GetPicture: no more pictures\n");
         return -1;
@@ -320,14 +337,17 @@ int sceMpegGetPicture(sceMpeg *mp, void *rgb, int mbcount)
     mp->flags = (unsigned)type;
     mp->pts = mp->dts = 0;
 
-    /* presentation time: picture n at first + n * 60 * den / num vblanks */
-    if (M.frames_out == 0)
-        M.first_vblank = xsg_frame;
+    /* presentation time: picture n at first + n * 60 * den / num vblanks.  The first is shown at once and stays for
+       xsg_mpeg_first_held vblanks more, which the sound waits as well (iop_sound.c stream_begin). */
+    if (M.frames_out == 0) {
+        M.shown = xsg_frame;
+        M.first_vblank = xsg_frame + xsg_mpeg_first_held;
+        xsg_logf("[mpeg] first picture %dx%d at vblank %u (shown from %u), %d/%d fps\n", w, h, M.first_vblank, xsg_frame,
+                 num, den);
+    }
     unsigned due = M.first_vblank + (unsigned)((unsigned long long)M.frames_out * 60 * den / num);
-    while ((int)(due - xsg_frame) > 0)
+    while (M.frames_out && (int)(due - xsg_frame) > 0)
         sceGsSyncV(0);
-    if (M.frames_out == 0)
-        xsg_logf("[mpeg] first picture %dx%d at vblank %u, %d/%d fps\n", w, h, xsg_frame, num, den);
     M.frames_out++;
     return 0;
 }

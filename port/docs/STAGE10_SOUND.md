@@ -205,9 +205,15 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
   time. ev3370's film (3037) went from 85 to 89 ms after its pictures to within 15 ms, 21 and 32 ms
   after a pause; 2010 (66 s) and 1011_2 (in ev1110, which goes on as it ends) are within 17 ms from
   their first quarter second to their ends (`.work/tools/films/avsync.py`, `.work/tools/wide2/lag.py`,
-  `edges.py`; 2026-12-26). Nothing is cut off at the end. The ring is not full yet at the start: when
-  the game stood still 75 ms as a film began (the test driver), some 40 ms of its first 0.3 s were
-  left out, which those 2 blocks used to cover. A scene's
+  `edges.py`; 2026-12-26). Nothing is cut off at the end. The ring is not full yet at the start, and
+  with a sound device the first sound reaches it some 160 ms after "play" (the voices start 2 vblanks
+  later, the first refill 2 after that, then the device's lag): to be in step, the first 100 ms of
+  2010 were left out (a free run, no stepping by the driver; the game did not stand still at the
+  start there, as it had under the test driver). So a movie's first picture now stays 8 vblanks
+  longer, the game's loop sending its blocks meanwhile (STAGE8_MOVIES.md, The start), and the sound's
+  clock starts as late: 7 ms of the leading silence are left out, nothing of the sound.
+  (`.work/tools/sound2/freefilm.py`: a film from the Theater, run free, with SDL's disk driver as the
+  device; at its 512 frames it runs 6.7 % fast, which looks like a slow game: 480.) A scene's
   voices keep the PS2's time: it has no PTS, and they were matched to the animation as heard there.
 * *Sound.* Within 12 ms of the picture the stream plays as it is, with its pitch trimmed by at most
   0.4 % (7 cents). Further off, a few milliseconds are repeated or left out where the waveform
@@ -302,6 +308,16 @@ choice, not a driver gap: no command arrives.
 **ALSA:** with `XSG_AUDIO=1` the device opens (48 kHz, 100 ms). In a 40 s movie run, 800
 frames were dropped once at start-up and there were no stalls. The game's frame rate with the
 driver equals that without it (1937 vs 1868 vblanks in 60 s).
+
+**What reaches the device, free runs (2026-12-26, `.work/tools/sound2/`):** `stretch.py` plays a stretch with the game's own
+sound sent to SDL's disk driver (`SDL_AUDIO_DRIVER=disk`, `SDL_AUDIO_DEVICE_SAMPLE_FRAMES=480`: at 512 frames the driver waits
+10 ms for 10.7 ms and runs 6.7 % fast), with nobody stepping it after the start; `devcheck.py` looks for holes, clicks and repeated
+blocks in it. Field walking, the PC menu opened over it (the music goes on), the window in the background and back (6 s of
+silence, as `game.unfocused = pause` has it, then the music again without a click), a room change, the battle_win fight into
+ev1030's voices (25.9 s, ended by itself) and back to the field: no holes, no repeated blocks, no late or doubled music, 0
+underruns; the fight's clicks are in TODO.md, Bugs. The sliders (`--plan volume`): master at 0 gives exact zeros, field and film,
+within 50 ms; music at 0 leaves the footsteps; effects at 0 takes the footsteps' beat out and leaves the music; voice at 0 changes
+nothing in the field and silences ev2100's scene voices and film. Music and effects leave the film and the scene's voices alone.
 
 ## 6. Gaps
 

@@ -83,6 +83,7 @@ As of 2026-12-25. Take a line out when it is done.
   cf1450's dark surroundings, already beside it at 24:9, take more of it, and the sides are stretched more by the perspective.
   Against it: the cutscenes were staged for 4:3 and some are already held back by walls and waiting actors at 21:9 (WIDEEV.md), and none
   were tried wider than 24:9. The limit stays.
+  The drill once more on 2026-12-26 (`.work/tools/sound2/drill32.py`): the run at 24:9 in the middle, its hints centred, nothing wrong.
 
 ## The minigames (MINIGAMES.md)
 
@@ -269,6 +270,13 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   that fade opens the pause or the camp menu, where it used to be dropped; a held TRIANGLE (the skip) does not. Not seen in play.
 
 ## Bugs
+- Clicks in the fight music (2026-12-26, `.work/tools/sound2/stretch.py --plan fight`, `devcheck.py`; `.work/shots/sound2/fi1`, `fi2`,
+  `fi3`, `fo1`, `fight_port_orig.png`): the battle_win test fight, played free with its own presses, has about 20 jumps between two
+  samples (3500 to 7700) from 8 s to 21 s in, on the music's beat, in the same places each run; they are in the mix itself (debug.wav).
+  The build in `.work/original` has none with the same fight. With the music or the effects at 0 there are none, so a note and an
+  effect meet. Not the cause: iop.c's request buffers, iop_sound.c's changes, xgl_sound.c's return values, the sound tables (spu2.c
+  is unchanged). Left to look at: what the fight plays that it did not (src/ov01, auto_fight.c, fight_pace.c), then the voices' key
+  on and off in spu2.c at those moments. The field, the menu over it, a room change and ev1030's voices had none.
 - `battle_speed = fastest`, Albedo (cf9024): 2 of 4 runs end with "call through a bad function pointer 0x3f800000" in
   `scParseScript` (`src/main/sc_get.c`, `_scFuncHandler[cmd]`, from `sefExecEffect`), at his attack ATK tid 538 while
   `boss0335.bin` loads (`spec/PLAY8.md` 0c).  Its cause is not found: a script pointer at 0 or script data the load writes over.
@@ -423,6 +431,8 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
 - The films (`STAGE8_MOVIES.md`, 2026-12-25) at 120 and 144 Hz on a real display: headless runs show one picture per game step, so how their
   pictures fall on those refreshes (2 each at 120, 2 and 3 in turn at 144) is reasoned, not seen; nor sound on a real device.
+- A film's start held 8 vblanks for its sound (STAGE8_MOVIES.md, The start; 2026-12-26) was recorded with SDL's disk driver for ev2100
+  only, not ev3370 or another film, and not heard on a real device or on Windows.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play. 141 to 158 seen in the route's saves; 175 to 197 and 334 to 373 have no route save yet. Not seen: goal 141's
   warning in cf0680 (only in cf0730/0740), 146's and 171's page hints, 326's step, the goal flag of 158's step on the Elsa's map.

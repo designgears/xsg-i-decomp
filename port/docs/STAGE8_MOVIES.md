@@ -8,6 +8,7 @@
 > 1.5 levels, nothing beside 4:3 but black; the sound heard 85 to 90 ms after its picture from start to end (a 30 s film at
 > 60 fps; the same after a pause and after the window lost the focus, which hold the film where it was). That was the SPU's
 > empty stream buffer at the start, a PS2's too; the sound now comes 75 ms earlier, within 17 ms of its picture (STAGE10_SOUND.md).
+> The first picture stays 8 vblanks longer, so that the sound's first 100 ms are heard as well (section 2, Pacing).
 > Pausing (START) shows the pause menu over the held picture; holding TRIANGLE skips: the last picture fades out into what comes next. Not
 > checked: the pace on a 120 or 144 Hz screen (a film's picture follows the game's vblanks there, two or 2.4 of the
 > screen's pictures each; only a real window shows how even that is).
@@ -83,6 +84,12 @@ also keeps the game's own player (`xglMpeg2Open/Play`, its callbacks and rings) 
 * **Pacing:** picture *n* is held until `first_vblank + n*60*den/num`, using `sceGsSyncV`.
   This gives 2.002 vblanks per picture at 29.97 fps, measured as 8104 pictures in 16226
   vblanks.
+* **The start:** `first_vblank` is 8 vblanks (`xsg_mpeg_first_held`) after the first picture,
+  which is shown at once and given again every 2 vblanks until then (frameCount 1, flags 0:
+  the game starts the sound at 0). The game sends a block of the film's sound per picture, and
+  the sound reaches the device some 160 ms after "play" at the earliest; the sound's clock
+  starts as late (`iop_sound.c stream_begin`). Without it the first 100 ms of the sound were
+  left out to be in step (2010 in ev2100, a free run with a sound device; 2026-12-26).
 
 ## 3. Audio (port/runtime/audio.c, the RSSD VAG stream in iop.c)
 

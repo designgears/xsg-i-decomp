@@ -329,6 +329,7 @@ static void *spu2_handler_arg;
  * (stream_sync.h): samples of a PS2's sound, 800.8 to a vblank of its 59.94 Hz; 800 in a
  * movie, whose pictures mpeg.c times by 60. */
 int xsg_mpeg_playing(void); /* mpeg.c */
+extern const unsigned xsg_mpeg_first_held; /* mpeg.c: vblanks a movie's first picture stays */
 int xsg_fight_fast(void);   /* fight_pace.c */
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static picture_clock_t picture = {.pace = 1};
@@ -518,6 +519,9 @@ static void stream_begin(void)
     st.first = 1;
     /* on a PS2 the voices start about 3 ms after "play" */
     st.start = now - play_time < RATE / 10 ? play_time + 3 * RATE / 1000 : now;
+    /* a movie's pictures begin that much later than "play" (mpeg.c) */
+    if (xsg_mpeg_playing())
+        st.start += xsg_mpeg_first_held * 800;
     /* A movie's first sound comes after both halves of the SPU's stream buffer, 75 ms after "play" and its
      * first picture, on a PS2 as well; its PTS have them at once.  So it is heard that much earlier.  (A
      * scene's voices keep the PS2's time: they were matched to its animation as they were heard there.) */
