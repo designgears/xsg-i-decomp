@@ -14,7 +14,8 @@ As of 2026-12-25. Take a line out when it is done.
   with the room's first view: perhaps it needs another view or frame rate.
 - The credits film (ev3581): a bright line the whole height of the picture at the film's right edge (x 1118 of 1280, grey 206 where the
   film is black), a fainter one at its left; the classic renderer has neither (`spec/PLAY8.md` 0b).
-- Written but never seen working: the motion target; the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
+- The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
+- Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found); the FBA bit of parts (Ziggy's, so that drop shadows leave him out).
 - FBA of a part whose blend reads its own alpha: the alpha written stays the pixel's own (`Add` in `eg_scene.cpp`).
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.

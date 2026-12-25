@@ -806,6 +806,10 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
         version = picture::Version();
         g_show = Render(*m.frame, period, m.was, m.was_joints);
         g_show_newer = m.newer, g_show_sign = m.sign;
+        // [debug] engine_sides: the first picture shown after a step of engine_shot, and its motion (a step's own picture has none)
+        static uint32_t shot;
+        if (g_show && m.newer != shot && g_shots.count(m.newer) && xsgcfg::CStr("debug.engine_sides"))
+            if (const Sides* const q = LastSides()) shot = m.newer, Shot(m.newer, *g_show, "shown", 4), Shot(m.newer, *q->motion, "shown-motion", 4);
     }
     return g_show;
 }
