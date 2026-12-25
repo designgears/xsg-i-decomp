@@ -9,7 +9,8 @@
  *
  * Login: the password goes into one request and is wiped from the shared block and from here once it is sent; only
  * the name and the token are kept, in achievements.token beside settings.ini (Linux: readable by the user only;
- * Windows: encrypted for the Windows user, DPAPI).
+ * Windows: encrypted for the Windows user, DPAPI, in the 32-bit game; the 64-bit one runs this file built for Linux
+ * and keeps it as Linux does, in plain text in the user's %APPDATA%\xsg, which the 32-bit one cannot read).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,11 +36,17 @@
 
 /* The name the server knows this client by (registered with RetroAchievements by the owner), one slash, no spaces */
 #define CLIENT_NAME "XenosagaPC/0.1"
+
+/* Windows: also the 64-bit game there, which runs this file built for Linux (X32.md, On Windows); its host sets
+   XSG_WIN_DATA, as mods.c finds it.  Its settings path has backslashes, and the server is told Windows. */
+static int on_windows(void)
+{
 #ifdef _WIN32
-#define CLIENT_OS "Windows"
+    return 1;
 #else
-#define CLIENT_OS "Linux"
+    return getenv("XSG_WIN_DATA") != NULL;
 #endif
+}
 
 extern void *xsg_gpu_shm_base(void);                        /* gpu_client.cpp */
 extern int xsg_disc_read_file(const char *name, void **buf, uint32_t *size);   /* disc.c */
@@ -91,11 +98,9 @@ static void beside_settings(char *out, size_t n, const char *name)
 {
     const char *cfg = xsg_cfg_path();
     const char *slash = cfg ? strrchr(cfg, '/') : NULL;
-#ifdef _WIN32
-    const char *bs = cfg ? strrchr(cfg, '\\') : NULL;
+    const char *bs = cfg && on_windows() ? strrchr(cfg, '\\') : NULL;
     if (bs && (!slash || bs > slash))
         slash = bs;
-#endif
     if (slash)
         snprintf(out, n, "%.*s/%s", (int)(slash - cfg), cfg, name);
     else
@@ -694,7 +699,7 @@ static void start(void)
     snprintf(sh->host, sizeof sh->host, "%s", host ? host : "");
     char clause[64] = "";
     rc_client_get_user_agent_clause(client, clause, sizeof clause);
-    snprintf(sh->agent, sizeof sh->agent, "%s (%s) %s", CLIENT_NAME, CLIENT_OS, clause);
+    snprintf(sh->agent, sizeof sh->agent, "%s (%s) %s", CLIENT_NAME, on_windows() ? "Windows" : "Linux", clause);
     xsg_logf("[ach] on: casual mode, server %s, User-Agent \"%s\"\n", host && host[0] ? host : "retroachievements.org", sh->agent);
     message[0] = 0;
     net_bad = net_told = 0;

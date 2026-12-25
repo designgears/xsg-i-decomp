@@ -64,7 +64,9 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
   so `tools/agent/gpustream.py` recordings made with 12 still play (`Player(..., version=12)`), without achievements.
 - **Off** (`enabled = 0`): xsg-gpu's network thread is not started (it starts once the client reports in, and ends when it is switched off).
 - **Login.** The password goes into one request (`login2`) and is wiped from the shared block, from the request copy in xsg-gpu and from the
-  question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the user (DPAPI).
+  question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the user (DPAPI)
+  by the 32-bit `xsg32.exe`; the 64-bit `xsg.exe` runs `achievements.c` built for Linux (X32.md, On Windows) and keeps it in plain text,
+  which `xsg32.exe` cannot read (a login there is typed again).
   Logging out deletes it; a token the server refuses is deleted too.
 - **Which hosts.** Without `host`: only `https://retroachievements.org` and `https://media.retroachievements.org` on port 443. With it: only that
   scheme, host and port. Anything else is refused before a connection; redirects are not followed.
@@ -124,8 +126,11 @@ again. Not run: the randomizer and New Game+ pauses (the same path, `idle_reason
 - **The real set's addresses** are unknown until the owner logs in: the work list is the to-do list. Likely trouble: pointers (they hold the
   port's addresses; nothing turns them back yet), battle structures, the 48 refused main variables.
 - **Compared with PCSX2:** not done. A save in the same room in both, the 32 MB read through `xsg_ach_read` against PCSX2's.
-- **The Windows build** (WinHTTP, DPAPI, `crypt32`, `winhttp`) compiles and links since 2026-12-25 (`.work/linux/winbuild.sh`), but has not run on
-  Windows yet.
+- **On Windows** (the release job's zip, its 64-bit `xsg.exe`, on t3box1 on 2026-12-25, against the stand-in): the login typed in Settings,
+  the set, the session and an unlock (`AWARD 101`) through xsg-gpu's WinHTTP. Its token was first written to the program's own folder and its
+  User-Agent said Linux (the Linux-built `achievements.c` took the backslashed `settings.ini` path for a bare name); both fixed by
+  `on_windows()`, seen there after (the token beside `settings.ini`, "Windows" to the server). Not run: DPAPI (only `xsg32.exe` uses
+  it), a login kept from one start to the next.
 - Not run: a version 12 recording played into the new xsg-gpu (`gpustream.Player` is Windows-only).
 - Not seen running: a test room's own trip to the title (its script skips the title, so the client goes on counting; the real title idles).
 - The client's name for the User-Agent and its registration with RAdmin: the owner's.
