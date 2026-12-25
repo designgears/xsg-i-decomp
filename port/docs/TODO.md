@@ -180,9 +180,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 ## Bugs
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
-  cf0239 not run again), nor walking past a post with it high over her (cf1850). Jolts left: 1.08 m once on cf0621's lift platform with
-  the stick reversed while tilting up; `brk.py`'s 0.35 m in cf1850 as the system screen closes is several frames of its easing out
-  between two of its looks, not one. Back from a fight and after the menu it goes on from where it was; walking against a chest-high crate after a
+  cf0239 not run again), nor walking past a post with it high over her (cf1850), nor turned back while tilting up on cf0621's lift
+  platform (`lift_ride.py`: 1.08 m before, now it comes in 0.2 m a frame and the turn waits for it). No jolt is left: `brk.py`'s
+  0.35 m in cf1850 as the system screen closes is several frames of its easing out between two of its looks, and `lift_ride.py`'s
+  0.28 m two game frames of its 0.15 m easing out between two looks (the frame counter went on by two frames there). Back from a fight and after the menu it goes on from where it was; walking against a chest-high crate after a
   fight (cf0239) it no longer drops (0). Black left as depth or night: cf1800 looking down beside the walkway (the pit below), cf0541 down
   past a railing, cf1040 up into a burning night. A lift that she rides in the field with this camera was not found in the game:
   cf0621's platforms stand still in the test room (nothing near them to press), and the story's lifts found from saves (cf0120's up to
@@ -196,7 +197,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   was put for 0.8 s (`behind`) or 1.5 s (`clear`) even when a wall holds it within 1 m: along cf0520's ring it looked over her head at
   1 m for about a second, at cf2760's start 0.6 to 1 m and 33 degrees down for a second, and in cf3110's container, she walking at it
   to its end door, 0.3 to 0.5 m (she faded) for one to two seconds while the harness turned it round slowly. Shortening those waits
-  would also move it under a player who turned it there on purpose; not changed.
+  would also move it under a player who turned it there on purpose; not changed. cf3110 again turned as fast as a player does
+  (`PLAY_FAST=1`: the stick all the way, the mouse 0.15 rad a frame): 0.5 m only while it turns round, under half a second with
+  the mouse and about a second with the stick, then 1 to 1.7 m over her shoulder at the door, she in the picture; nearer than
+  wanted all the time in a room 2.5 m wide, nothing to fix.
 - Third-person camera, walking toward it where it backs onto a wall (`toward.py`, 2026-12-25; CAMERA.md): seen in cf0241's hangar
   against its shelves and in cf0510's small room, not again on the walkway at the top of cf0241's stairs (the harness now lands her on the
   floor below). Through doors with the stick held (`door.py`): three doors (cf0811, cf0870, cf0030), not a fourth in one leg (the third

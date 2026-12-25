@@ -135,8 +135,10 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   (the simulator, map 1401) has no ceiling and walls of 6 m: the shaft's floor again, darker, over all of it.  To find
   such holes: `.work/tools/lead/tiltwalk.py NAME ROOM` in the game, `.work/tools/feel/upscan.py` (rays on the dumped rooms, list in
   `.work/shots/feel/upscan.txt`) without it.  A player trying to break the camera: `.work/tools/feel/brk.py NAME ROOM...`; on ladders, lifts, out of a fight, after a
-  load, through a door while tilted and into a cutscene: `brk2.py`; a lift and a cutscene from the story's saves: `ride.py`; a player walking about, talking and opening:
-  `play.py`.
+  load, through a door while tilted and into a cutscene: `brk2.py` (`BRK_ALL=FILE` writes every frame with the game's frame counter;
+  where it went on by two, a step twice as big is no jolt); a lift ridden with the camera turning: `lift_ride.py`; a lift and a
+  cutscene from the story's saves: `ride.py`; a player walking about, talking and opening: `play.py` (`PLAY_FAST=1`: turned as fast
+  as a player turns it).
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
 - **Beside 4:3 with the game's camera too** (flag 32): where a room's model ends inside 16:9 under the game's own camera, as at the
   right end of cf2210's street (map 1319; cf2070 is map 1306, the same set).  While the picture is wider than 4:3 and the new
