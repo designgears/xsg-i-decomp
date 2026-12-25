@@ -25,8 +25,8 @@
  *     than the turn's buttons is cast on it (one that would do twice as much but wants more EP: an Ether Pack first),
  *     else the buttons that take the most off it within the turn's AP are pressed, no more than it has left: what
  *     each attack does is reckoned from the game's own data and formula (calc.c calcDmg, calcHitRate, calcCrit,
- *     calcSpec: weapon, power, defence, the chance to miss or graze, a known weakness's critical hit, resistance), on
- *     the average of the dice;
+ *     calcSpec: weapon, power, defence, the chance to miss or graze, a known weakness's critical hit, resistance;
+ *     nothing on one its hits heal), on the average of the dice;
  *   - with nothing to do, the turn ends, and its AP stays for the next one.
  * A Boost in stock is used as soon as the game takes one: the member acts after the one acting now and keeps its own place
  * in the round (actStockPick; only the fallen leave it, actStockRemove), so it is a turn more.  It goes to a member who
@@ -107,6 +107,7 @@ extern int calcStatSetChk(ObjectTask *unit, unsigned int group, int mask, int fo
 #define ORG_HP 0x34                     /* dataUnitOrgGet: the HP now (+0 the most) */
 #define UP_PILOT 0x50                   /* in an A.G.W.S.: the pilot's own parameters (calc.h linkedUnit) */
 #define UPF_AGWS 0x40
+#define UPF_REVERSED 0x200              /* calcSpec: its hits heal and its heals hurt */
 #define UNIT_ENEMY 0x40
 #define UNIT_OUT 0x80
 #define UNIT_GUARD 0x800                /* calcHitRate: every blow grazes it */
@@ -479,13 +480,19 @@ static unsigned known_weak(ObjectTask *t)
    out; an attack the target drinks counts as nothing. */
 static int expect(ObjectTask *u, ObjectTask *t, int tid, int wno)
 {
+    if (tid <= 0)   /* an enemy with no plain attack (UP_NORMAL 0, the Encephalon's cf2480): dataTecGet has no technique 0 */
+        return 0;
     const unsigned char *tec = (const unsigned char *)dataTecGet(tid), *a = calcUPGet(u), *d = calcUPGet(t);
     const unsigned flags = u16at(tec, TEC_FLAGS), tflags = u16at(d, UP_FLAGS), attr = calcAtrChg(u, (int)u16at(tec, TEC_ATTR));
     const unsigned weak = u16at(d, UP_WEAK) & attr & known_weak(t), guard = u16at(d, UP_GUARD);
     int base, cut, miss = 0, graze = 0, crit = 10, mul = 3, rate;
     long long full, grazed;
 
-    if (tid <= 0 || tec[TEC_JOB] != 0 || (flags & TECF_EP) || (tflags & 0x80) || s16at(d, UP_HP) <= 0)
+    if (tec[TEC_JOB] != 0 || (flags & TECF_EP) || (tflags & 0x80) || s16at(d, UP_HP) <= 0)
+        return 0;
+    /* a target that every hit heals (calcSpec, calcStat: calcRevHit), as the cf2480 sewer's GUNO008 does; a player who
+       has seen the green numbers once stops hitting it */
+    if ((tflags & UPF_REVERSED) || calcStatGetNorm(t, 0, 0x10))
         return 0;
     if (tec[TEC_MAGIC] == 0) {
         const int at = (flags & TECF_BY_HIT ? calcHitParaGet(u) : s16at(a, UP_ATK)) + calcWpnAtkGet(u, wno);
