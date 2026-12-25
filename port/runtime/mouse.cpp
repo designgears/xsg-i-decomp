@@ -279,7 +279,7 @@ struct Walk {
     uint32_t start = 0, best_t = 0, face = 0;   // face: when she arrived and turned to it (0: still walking)
     uint32_t leg = 0;             // when she set out for the point she walks to now
     float best = 1e9f;
-    float way[XSG_PATH_MAX][2];   // the points to walk through (field_path.c), the last where she stops
+    float way[XSG_PATH_MAX][3];   // the points to walk through (field_path.c: x, z, how near she turns to the next), the last where she stops
     int ways = 0, at = 0;         // how many, and the one she walks to now
     bool again = false;           // planned again once, after she got stuck
 } g_walk;
@@ -697,11 +697,17 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
             for (;;) {   // past a corner of the way (near enough: she cuts it short): on to the next point
                 dx = g_walk.way[g_walk.at][0] - pos[0], dz = g_walk.way[g_walk.at][1] - pos[2];
                 dist = std::sqrt(dx * dx + dz * dz);
-                if (g_walk.at >= g_walk.ways - 1 || dist >= 0.45f) break;
+                if (g_walk.at >= g_walk.ways - 1 || dist >= g_walk.way[g_walk.at][2]) break;
                 ++g_walk.at;
                 g_walk.best = 1e9f, g_walk.best_t = g_walk.leg = xsg_frame;
             }
             const bool last = g_walk.at >= g_walk.ways - 1;
+            // the end of a way longer than the table holds (field_path.c keeps its first points): the rest from here
+            if (last && g_walk.ways == XSG_PATH_MAX && dist < 0.35f) {
+                Plan(pos, false);
+                *sx = 0, *sy = 0;
+                return 1;
+            }
             if (dist < g_walk.best - 0.05f) g_walk.best = dist, g_walk.best_t = xsg_frame;
             const bool stuck = xsg_frame - g_walk.best_t > 40 || xsg_frame - g_walk.leg > 600;
             // stopped by something the plan did not know of (not just short of what she walks up to): once more, round it

@@ -8,12 +8,14 @@ extern "C" {
 
 enum { XSG_PATH_MAX = 32 };
 
-/* From the leader to (x, z), y the height of what was clicked (her own for a spot): the points to walk through, the last
-   one where she stops, nearest to (x, z) she can come.  0: she is there already, or nothing nearer is reachable.
+/* From the leader to (x, z), y the height of what was clicked (her own for a spot): the points to walk through (x, z, and how
+   near she turns to the next one: as far as the floor lets her cut the corner short), the last one where she stops, nearest
+   to (x, z) she can come; of a longer way its first XSG_PATH_MAX (plan again from there).  0: she is there already, or nothing
+   nearer is reachable.
    skip_actor / skip_unit: what was clicked (-1 none), not in her way.  blocked: something not known to the game's data
    stopped her ahead (the plan again after she got stuck), kept clear of. */
 int xsg_path_plan(const void *player, float x, float y, float z, int skip_actor, int skip_unit, int blocked,
-                  float (*pts)[2], int *straight);
+                  float (*pts)[3], int *straight);
 
 /* Where the segment a -> b (from the camera's side) first meets the floor she walks on: 1 and *out, else 0 */
 int xsg_path_hit(const void *player, const float *a, const float *b, float *out);

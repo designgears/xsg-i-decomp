@@ -106,11 +106,18 @@ The game's own field camera is the map's and takes no input; only the third-pers
 - The way a click walks (port/runtime/field_path.c), planned once per click: over the floor she stands on (minimap.c
   `ground()`, her part of the room's walk mesh, Undulate.c), past what the game stops her with (look_at_player.c
   `HitCheckActor`'s people, init_uwamono_sys.c `HitCheckMapUnit`'s circles and boxes: bodies, crates, closed doors; not
-  the one clicked). Where the straight line is clear (on the floor all the way, 0.1 m off its rim or as near as the nearer
-  end is, and clear of all that) it is the way, as before. Otherwise the shortest way between the floor's inner corners
-  and round what stands there, 0.3 m off the rim (0.12 where that leaves none), never over a walk-in trigger other than
-  the one she or the goal stands on (a door she would go through). She turns for the next point once within 0.45 m of
-  one, which cuts the corner short. The spot clicked is where the pointer's ray
+  the one clicked, nor a door that opens by itself as she comes, init_map_door.c type 1, like the gate in cf2160's
+  railing), each only at the heights where it stops her (a way up stairs passes under or over it). Where the straight
+  line is clear (on the floor all the way, 0.1 m off its rim or as near as the nearer end is, and clear of all that) it
+  is the way, as before. Otherwise the shortest way between the floor's inner corners and round what stands there, 0.3 m
+  off the rim (0.12 where that leaves none; where that leaves none either, 0.04 and along the middle of the narrow
+  parts down to 4 cm wide: cf2120's steps, cf2160's gate, MC_DYU04's 7 cm stairs, each such place counted 1 m further so
+  only the narrow stretch is taken so), never over a walk-in trigger other than the one she or the goal stands on (a
+  door she would go through). She turns for the next point within 0.45 m of one where the line on from there is as
+  free as a straight way (else 0.3, else 0.15 m), which cuts the corner short where that does not take her into a
+  wall. A way of more than 32 points is planned on from its 32nd. A floor over the tables' limits (2048 triangles, 4096
+  rim edges, 16384 grid entries) or with more than 512 places to go by walks straight, as before, never not at all.
+  The spot clicked is where the pointer's ray
   first meets that floor (on a floor under a gallery or below stairs it lands there, not at her own height); a spot off
   it (a wall, a railing, a floor not linked to hers) or inside what stands there moves to the nearest place she can
   stand. Nothing reachable: as far as she gets toward it, or nothing when that is where she is. She moves only by the
@@ -157,7 +164,10 @@ Xenocard game only player 1 (pad 1) is driven by the mouse.
 coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and field walking (each way planned: its
 points, what is in the way, the time it took). `xsg_path_last` holds the last way (count, then x, z);
 `.work/tools/path/path.py` clicks world spots in a room and draws her way and trail on the picture, `plan_view.py` the
-room's walk mesh from above.
+room's walk mesh from above. Without the game, `rooms.py` takes every room's walk mesh and its doors, people and units
+off the disc and `allrooms.c` (field_path.c built for the host, `gcc -m32`) plans between every two of them in each, in
+a few minutes, and lists the ways not found: apart in the mesh (another storey, a lift, a part of its own), only
+through another door, or the planner's own fault.
 
 A test that drives the game over the agent link (`wingame.py`) moves the real pointer with `g.ui("input=0:MOVE:x/y:1")`
 and clicks with `g.ui("input=0:CLICK:x/y:3")` (`MCLICK`, `RCLICK`: the middle and right buttons; window pixels; `xsginput::TestInput` makes SDL events, which reach the
