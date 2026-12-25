@@ -11,6 +11,50 @@ for the PlayStation 2.
 The goal is readable C source that reproduces the original machine code.
 The Sony SDK and public libraries do not need to be recovered.
 
+## Playing it on a PC
+
+The same source also builds as a native PC game for Linux, Windows and macOS. It is not an emulator: the
+game's code, rebuilt from this source, runs on your computer, and a new renderer draws it with Vulkan. The releases hold no game
+data. **You need your own copy of the game**: the North American PlayStation 2 disc (SLUS-20469), made
+into an `.iso` or `.chd` image. Other regions and raw `.bin`/`.cue` images are refused.
+
+- **Linux** (64-bit, Vulkan 1.1): make the AppImage executable and run it. It also runs on a Steam Deck
+  as a non-Steam game, without Proton.
+- **Windows** (10 or 11, 64-bit, Vulkan 1.1): unzip it and run `xsg.exe`. Its README.txt has the keys
+  and the folders.
+- **macOS** (Apple silicon, 14.4 or later): drag the app to Applications. It is not signed, so the first
+  start needs System Settings > Privacy & Security > Open Anyway.
+
+Put the disc image next to the game and it starts by itself; otherwise a setup screen asks for it once.
+F1 or Esc opens the system screen (settings, saves, mods, quit). A gamepad, the keyboard and the mouse
+all work; every key can be changed.
+
+What is new compared to the PlayStation 2 (the story, the rules and the numbers are the disc's own):
+
+- **Menus:** new PC menus for the camp menu, shops, save points and the minigames, run with the mouse,
+  the keyboard or a gamepad. The original menus are one setting away.
+- **Map and log:** a minimap and a large map of each area (M), and a log of the current goal (J). Earlier
+  lines of a conversation can be read again.
+- **Text:** text size from 80 to 150 %, faster or instant text, and auto-advance.
+- **Picture:** wide screens up to 24:9, frame rates up to your display's while the game keeps its own
+  speed, higher resolutions, shadows, ambient occlusion, sharper textures and skies, a photo mode, and an
+  optional free camera behind the party. The new renderer is a preview; "Original" draws it as the
+  PlayStation 2 did.
+- **Saves:** save from the menu almost anywhere, autosave, quicksave (F5) and quickload (F9). Saves from a
+  PlayStation 2 memory card or from PCSX2 can be imported.
+- **Fights:** auto battle (L3), faster battle animations, a choice of difficulty, and Try again after a
+  lost fight.
+- **Extras:** a Theater for the scenes and the music, an enemy book, a randomizer and New Game+.
+- **Mods:** folders of replaced files, text and textures, switched on and off in the game.
+- **Accessibility:** less screen shake and dimmer flashes, rumble strength, color-blind-safe marks, a
+  larger pointer, subtitle backgrounds and calmer menus.
+
+If the game stops, it says why and writes a crash report; please send that file with a few words on what
+you did. Achievements (RetroAchievements) are off by default and have not been tried against the real
+server yet. The details are in [port/docs](port/docs): [SETUP.md](port/docs/SETUP.md) for the disc
+image and the Steam Deck, [MENU.md](port/docs/MENU.md) for every setting, [MODS.md](port/docs/MODS.md) for
+mods.
+
 ## Progress
 
 <!-- coverage-report:begin -->
