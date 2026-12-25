@@ -504,6 +504,20 @@ and its fight (UTRO005). Its end (152) plays ev2380 to ev2402 to the Elsa at the
 chaos 13, KOS-MOS 12, Shion 12, Ziggy 13, MOMO 11, Jr. 12; 22 Med Kits, 6 Med Kit S, 10 Revives, no Ether Pack, 4,770 G). No fault of the
 game on the way. Open: the scenes from 152 to 158 have no field moment, so the save for the next part is `ship_door3` at 158.
 
+From the battleship to the Durandal has its own legs too (`tools/agent/route_hunt.py`, the same machinery, from a card save at point
+151 in cf1100, `hunt_start`; `python3 port/tools/agent/route_hunt.py LEG`, or `--from LEG`). Played and checked with the auto battle,
+no cheats: cf1030's A.G.W.S. fight (`hunt_agws`, 152), the Dock Colony (`hunt_colony`, 159 to 162), the departure (`hunt_depart`, 164),
+into the Cathedral Ship (`hunt_cathedral`, 171), its lift down to cf1440 and the bridge into cf1450 (`hunt_down`, `hunt_bridge`), a
+training leg (`hunt_train1`), the store's way to ev2520 (`hunt_center`, 173), cf1490's six safeties shot and its lift (`hunt_unlock`),
+and cf1510 (`hunt_lift`): the corridor, the ring's three fights, the inner lift down and the button that turns the door's wheel (8019).
+After each fight the route heals (Ethers, then items, again while EP is left) and spends the points the fights gave
+(`tools/agent/grow.py`: E.Pts on the cheapest Ether a member can learn next, healing ones first, T.Pts on a level of each Tech set and
+on the cheapest stat). The Cathedral Ship's Gnosis win about one fight in three against the auto battle's party of 12 to 15, so its legs take a lost
+fight again up to six times. Open: `hunt_boss`, the door to ev2540 (175) and cf9014's fight (the Gargoyle and two Oudogogue), is lost
+every time (7 of 7 with Shion, chaos and Ziggy at 14 to 16, 7 of 7 with KOS-MOS for Shion): the party arrives with 10,380 G never
+spent (the Dock Colony's shops not visited) and two Ether Packs; a player there is at about 18. The route does not
+shop yet.
+
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
 (`m_park`, ev3020, 304), Shion's room and the Kukai family (`m_room`, ev3030 to ev3050, 310), the Dock's shuttle to the Kukai

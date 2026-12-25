@@ -108,8 +108,9 @@ PM_SCREEN_CAMP = 1
 
 def heal_after_fight(ctl):
     """After a fight, as a player does before walking on: the menu (TRIANGLE), the Ethers that heal while there is EP,
-    then the items page's Heal (Med Kits) for whoever is still under 90 % (fieldheal.py), back to the game.  The menu
-    takes it only while open.  Only on the Linux and Windows game (winctl.Ctl), whose pm commands reach the menu."""
+    then the items page's Heal (Med Kits) for whoever is still under 90 %, then Ether Packs for whoever is under half EP
+    (fieldheal.py), back to the game.  The menu takes it only while open.  Only on the Linux and Windows game
+    (winctl.Ctl), whose pm commands reach the menu."""
     g = getattr(ctl, "g", None)
     if g is None or not hasattr(g, "pm") or g.pm_screen():
         return
@@ -120,9 +121,15 @@ def heal_after_fight(ctl):
     else:
         return
     import fieldheal
-    fieldheal.ethers(g, log=lambda m: print(time.strftime("%H:%M:%S"), m, flush=True))
-    code, msg = fieldheal.items(g)
-    print(time.strftime("%H:%M:%S"), "healed:" if code == 0 else "no heal:", msg, flush=True)
+    log = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)
+    # again after Ether Packs: with the Med Kits gone (the Cathedral Ship's run of fights) the EP they give back is
+    # what heals, and cf1510's third fight was lost four times by a party that went in with it unspent
+    for _ in range(3):
+        fieldheal.ethers(g, log=log)
+        code, msg = fieldheal.items(g)
+        log(("healed: " if code == 0 else "no heal: ") + msg)
+        if not fieldheal.ep(g, log=log):
+            break
     g.pm(PM_CORE_CLOSE)
     for _ in range(60):
         if not g.pm_screen():

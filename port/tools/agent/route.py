@@ -48,8 +48,18 @@ def state():
     return c(op="state")
 
 
-def auto(frames=20000):
-    st = autoplay.run(c, max_frames=frames, quiet=True, idle_stop=60)   # (no pictures: each costs a moment)
+RETRIES = 0   # fights lost that a route takes again (the defeat screen's first row, Try again), as a player would
+
+
+def auto(frames=20000, shots=None):
+    st = autoplay.run(c, max_frames=frames, shots=shots, quiet=True, idle_stop=60)   # (no pictures unless asked: each costs a moment)
+    for _ in range(RETRIES):
+        if not st.get("fight_lost"):
+            break
+        say("  fight lost: Try again")
+        c.g.step(0, n=90)   # the defeat screen's rows come up
+        c(op="press", buttons="CIRCLE", hold=3, gap=20)
+        st = autoplay.run(c, max_frames=frames, shots=shots, quiet=True, idle_stop=60)
     expect(not st.get("fight_lost"), "no fight lost (the defeat screen is up)")
     return st
 
