@@ -98,3 +98,29 @@ refused ("not a disc image"); the real image is found, a mouse click on Start th
 a long path: X opens the dialog, Right skips the greyed Start to Quit, A quits both processes; the hints
 show the pad's buttons. A path with no space in it used to run past the card's edge; it now breaks
 where it fills the line (`ui.cpp Para`).
+
+## On a Steam Deck
+
+The Linux AppImage runs on the Deck as it is; it needs no Proton.
+
+1. In Desktop Mode, make a folder for the game (for example `Games/Xenosaga` in your home folder),
+   and put the AppImage and your disc image (`.iso` or `.chd`) in it.  The game finds an image
+   next to it by itself, so no file dialog is needed.  Right-click the AppImage, Properties,
+   Permissions, and tick "Is executable".
+2. Open Steam, Games, "Add a Non-Steam Game to My Library", Browse, and pick the AppImage.  Leave its
+   compatibility setting off.
+3. Go back to Gaming Mode and start it from your library.
+
+On its first start the game knows it is on a Deck (from the maker and model the Deck reports, with
+no network), so it starts full screen with the "Steam Deck" graphics preset and the Deck's own button
+pictures.  The preset is the new engine at the screen's resolution without dynamic shadows, ambient
+occlusion or enhanced textures, to hold 60 fps on the battery.  It has not been tried on a real Deck
+yet, so its choice is an estimate; System, Graphics changes it.  Text fields (a save's name, the
+achievements login) bring up Steam's on-screen keyboard.  Quit with System, Quit to desktop,
+or with the Steam button's Exit game: a save being written and the last settings change are kept.
+
+`port/gpu/deck.cpp` tells the Deck from `/sys/class/dmi/id` (`Valve`, `Jupiter` or `Galileo`) or
+`SteamDeck=1`, and on Windows from the BIOS keys in the registry.  It takes the preset only on the first
+start (no `settings.ini` yet).  It asks for Steam's keyboard only when Steam started the game
+(`SteamGameId`/`SteamAppId`).  The game ends cleanly on SIGTERM or SIGHUP, which Steam and a logout
+send (`gpu_client.cpp OnTerm`).

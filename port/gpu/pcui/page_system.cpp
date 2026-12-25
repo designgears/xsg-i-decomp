@@ -11,6 +11,7 @@
 #include "file_dialog.h"
 #include "../menu/cfg.h"
 #include "../menu/menu.h"
+#include "../deck.h"
 #include "../engine/eg_hdr.h"
 #include "../native.h"
 #include "../ui/prompts.h"
@@ -157,6 +158,10 @@ Row CheatToggle(const char* key, const char* name, const char* help) {
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
 struct Look_ { const char* value; const char* kv[10][2]; };
 const Look_ kLooks[] = {
+    /* First: Standard's keys are among its own.  native_scale differs from Standard's, so that choosing Standard after it says so. */
+    {"deck", {{"renderer.native", "1"}, {"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
+              {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
+              {"display.frame_rate", "original"}, {"display.crt", "off"}}},
     {"pc", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "ps2"},
             {"renderer.shadows", "0"}, {"display.crt", "off"}}},
     {"plus", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "perpixel"},
@@ -298,13 +303,10 @@ std::vector<Section> Make() {
                       {{"pc", "Standard", "The game's own look, sharp and in widescreen."},
                        {"plus", "High", "Adds dynamic shadows and per-pixel lighting."},
                        {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
-                       {"tv", "Original with CRT filter", "The same, as seen on a tube television."}});
+                       {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
+                       {"deck", "Steam Deck", "Light on the battery: no shadows, occlusion or enhanced textures."}});
     look.get = LookNow;
-    look.set = [](const std::string& v) {
-        for (const Look_& l : kLooks)
-            if (v == l.value)
-                for (auto& kv : l.kv) if (kv[0]) xsgcfg::Set(kv[0], kv[1]);
-    };
+    look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
     const auto next = [] { return xsgcfg::GetBool("renderer.native") && xsgcfg::Get("renderer.engine") == "new"; };
     const auto classic = [next] { return !next(); };
     Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
@@ -488,7 +490,7 @@ std::vector<Section> Make() {
                {{"auto", "Auto-detect", ""}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""}, {"nintendo", "Nintendo", ""}}),
         Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
                {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
-                {"nintendo", "Nintendo", ""}, {"keyboard", "Keyboard", ""}}),
+                {"nintendo", "Nintendo", ""}, {"deck", "Steam Deck", ""}, {"keyboard", "Keyboard", ""}}),
         Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}),
         Head("Mouse"),
         Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
@@ -1105,6 +1107,12 @@ void Column(const R& r) {
 }
 
 }  // namespace
+
+void ApplyLook(const char* value) {
+    for (const Look_& l : kLooks)
+        if (!std::strcmp(value, l.value))
+            for (auto& kv : l.kv) if (kv[0]) xsgcfg::Set(kv[0], kv[1]);
+}
 
 void PageSystem(const R& body) {
     if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear();

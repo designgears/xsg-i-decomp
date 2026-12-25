@@ -184,7 +184,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window or integer scaling. |
 | `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | Blit filter. |
 | `[display] ui` | `modern` | modern, original | live | `XSG_GPU_UI` | The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D). |
-| `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard). |
+| `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, deck, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard; on a Steam Deck its own). |
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
@@ -527,8 +527,9 @@ The goal card moves right of the minimap when that is in the top left corner.
 Still the game's own drawing: the cards, table and windows of Xenocard, the casino's machines and tables
 ([MINIGAMES.md](MINIGAMES.md) has all of the minigames), and the HDD install screen.
 
-Button prompts: `[display] prompts` (auto, xbox, playstation, nintendo, keyboard; auto follows what is used, the
-gamepad or the keyboard) and `[display] prompt_style` (default, white, outline) pick the pictures of a gamepad's and the
+Button prompts: `[display] prompts` (auto, xbox, playstation, nintendo, deck, keyboard; auto follows what is used, the
+gamepad or the keyboard; deck, which auto takes on a Steam Deck, is the Xbox pad's A B X Y, View and Menu with the
+PlayStation's L1 to R3, as the Deck labels them, in the white style) and `[display] prompt_style` (default, white, outline) pick the pictures of a gamepad's and the
 mouse's buttons from Kenney's "Input Prompts" (CC0), vendored as a 96 px subset in `port/assets/prompts` by
 `port/tools/vendor_prompts.py`. `ui/prompts.cpp` makes a texture for each size a picture is shown at, so it is as sharp as
 the text beside it. Keys are drawn (`pcui/ui.cpp KeyCap`): whatever a player binds looks the same.

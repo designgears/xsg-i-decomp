@@ -1,6 +1,7 @@
 /* Pictures of buttons.  See prompts.h. */
 #include "prompts.h"
 
+#include "../deck.h"
 #include "../menu/cfg.h"
 #include "../menu/menu_render.h"
 #include "../xsg_input.h"
@@ -29,7 +30,7 @@
 
 namespace xsgui {
 namespace {
-const char* const kFamily[] = {"xbox", "playstation", "nintendo", "keyboard"};
+const char* const kFamily[] = {"xbox", "playstation", "nintendo", "keyboard", "deck"};
 const char* const kButton[] = {"south", "east", "west", "north", "lb", "rb", "lt", "rt", "back", "start", "l3", "r3", "ls", "rs",
                                "dpad", "up", "down", "left", "right", "left", "right", "middle", "move", "wheel"};
 bool g_have_pad;
@@ -137,7 +138,12 @@ Pic* Find(int button) {
     const int f = PromptFamily();
     const bool mouse = button >= kMouseLeft;
     if (!mouse && f == 3) return nullptr;
-    const std::string style = xsgcfg::Get("display.prompt_style"), fam = mouse ? "mouse" : kFamily[f];
+    std::string style = xsgcfg::Get("display.prompt_style"), fam = mouse ? "mouse" : kFamily[f];
+    if (f == 4 && !mouse) {   // the Deck: an Xbox pad's A B X Y, View and Menu, a PlayStation's L1 to R3, as grey as its own
+        const bool ps = button == kLB || button == kRB || button == kLT || button == kRT || button == kPressL || button == kPressR;
+        fam = ps ? "playstation" : "xbox";
+        if (style == "default") style = "white";
+    }
     if (style == "white" || style == "outline")
         if (Pic& p = Load(fam + "/" + style + "/" + kButton[button]); p.h) return &p;
     Pic& p = Load(fam + "/default/" + kButton[button]);
@@ -152,9 +158,11 @@ void PromptForce(int family) { g_force = family; }
 int PromptFamily() {
     if (g_force >= 0) return g_force;
     const std::string p = xsgcfg::Get("display.prompts");
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
         if (p == kFamily[i]) return i;
-    return g_have_pad ? xsginput::Layout() : 3;
+    if (!g_have_pad) return 3;
+    const int l = xsginput::Layout();
+    return l == xsginput::kXbox && xsgdeck::IsDeck() ? 4 : l;   // its own controls come as an Xbox pad
 }
 
 bool PromptIcon(int button) { return Find(button) != nullptr; }

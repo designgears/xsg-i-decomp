@@ -34,6 +34,8 @@ struct Meta {
 
 /* Loads input.ini (legacy, STAGE10_INPUT.md) and then settings.ini over it. */
 void Load();
+/* There was no settings.ini (nor an input.ini) to load: the game's first start here. */
+bool FirstStart();
 const Meta* Find(const char* key);
 const Meta* At(int i);   // table order; nullptr past the end
 

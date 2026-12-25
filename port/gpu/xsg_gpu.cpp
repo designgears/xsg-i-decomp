@@ -23,6 +23,7 @@
  * stream ([debug] stream) when the game does not run the soft GS itself.
  */
 #include "gpu_ipc.h"
+#include "deck.h"
 #include "frame_rate.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
@@ -2100,6 +2101,7 @@ int main(int argc, char** argv) {
     }
 
     xsgcfg::Load();   // settings.ini (and the legacy input.ini) before anything reads a setting
+    xsgdeck::Start();
     // [renderer] gpu = N: the Nth Vulkan device (Granite reads GRANITE_VULKAN_DEVICE_INDEX), e.g. a
     // laptop's integrated GPU, or a weak one to test against
     if (const char* g = xsgcfg::CStr("renderer.gpu"); g && *g) {

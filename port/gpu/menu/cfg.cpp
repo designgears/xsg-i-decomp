@@ -34,7 +34,7 @@ constexpr int kN = int(sizeof kTable / sizeof kTable[0]);
 std::map<std::string, std::map<std::string, std::string>> g_ini;
 std::vector<std::string> g_order;   // section order for writing
 unsigned g_version = 1;
-bool g_dirty, g_save_ok = true;
+bool g_dirty, g_save_ok = true, g_first;
 std::chrono::steady_clock::time_point g_dirty_at;
 std::string g_path;
 std::vector<std::string> g_ignored_env;
@@ -123,6 +123,7 @@ void Load() {
     } else {
         // First run with the menu: migrate input.ini (kept as it is) into settings.ini.
         int m = ReadFile(legacy);
+        g_first = m < 0;
         if (m >= 0) {
             Log("migrating %s (%d entries) into %s", legacy.c_str(), m, g_path.c_str());
             g_dirty = true;
@@ -148,6 +149,7 @@ void Load() {
 }
 
 const std::vector<std::string>& IgnoredEnv() { return g_ignored_env; }
+bool FirstStart() { return g_first; }
 
 const Meta* Find(const char* key) {
     for (auto& m : kTable)
