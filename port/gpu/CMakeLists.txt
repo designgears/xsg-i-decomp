@@ -1096,6 +1096,8 @@ target_include_directories(xsg-gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../runtim
 if(WIN32)
   # Only SDL3.dll (copied next to the exe) besides system DLLs: the MinGW runtime is static.
   target_link_libraries(xsg-gpu PRIVATE parallel-gs granite-vulkan xsg_chdr xsg_mods winhttp)   # winhttp: achievements (pcui/ach_net.cpp)
+  target_sources(xsg-gpu PRIVATE win_files.cpp)            # rename with tries, the Pictures folder (xsg_win_compat.h)
+  target_link_libraries(xsg-gpu PRIVATE shell32 ole32)     # SHGetKnownFolderPath, CoTaskMemFree (win_files.cpp)
   target_link_options(xsg-gpu PRIVATE -static -static-libgcc -static-libstdc++)
   # POSIX stand-ins (mkdir, pread, setenv) and 64-bit file offsets for xsg-gpu's own sources.
   target_compile_options(xsg-gpu PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/xsg_win_compat.h)

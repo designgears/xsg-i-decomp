@@ -65,10 +65,10 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - The UTF-8 manifest (`port/packaging/windows/xsg.manifest`): an account whose name is outside the system code page
   (`山田` on a Western Windows), its settings, saves, mods, cache and enemy book found; that a `settings.ini` with a
   non-ASCII disc path from a build without the manifest only asks for the disc once more.
-- `Pictures` moved by OneDrive or by hand: screenshots go to `%USERPROFILE%\Pictures\xsg`, not to the moved folder
-  (the known folder would need `SHGetKnownFolderPath`).
-- A virus scanner holding a sheet, a cache file or `settings.ini` while it is replaced: `pm_save.c` tries again,
-  `MoveFileEx` in `gpu/xsg_win_compat.h` does not.
+- `Pictures` moved by OneDrive or by hand: screenshots now go to the folder the shell names (`gpu/win_files.cpp`),
+  built but not run on Windows.
+- A virus scanner holding a sheet, a cache file or `settings.ini` while it is replaced: both sides now try again
+  for up to 200 ms; not seen on Windows.
 - Achievements (WinHTTP, DPAPI) and mods: built, never run on Windows.
 
 ## The 64-bit game process: x32 lowering (X32.md)

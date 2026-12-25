@@ -37,12 +37,10 @@ static inline int setenv(const char* n, const char* v, int overwrite) {
 }
 
 /* rename(tmp, existing): the CRT's fails when the target exists (settings.ini and the
-   pipeline cache are saved through a temporary file); replace it as POSIX does. */
+   pipeline cache are saved through a temporary file); replace it as POSIX does, and try
+   again for a moment while a virus scanner holds the file (win_files.cpp). */
 #include <cstdio>
-extern "C" __declspec(dllimport) int __stdcall MoveFileExA(const char*, const char*, unsigned long);
-static inline int xsg_w32_rename(const char* from, const char* to) {
-    return MoveFileExA(from, to, 0x1 | 0x2) ? 0 : -1;   /* REPLACE_EXISTING | COPY_ALLOWED */
-}
+int xsg_w32_rename(const char* from, const char* to);
 namespace std { using ::xsg_w32_rename; }
 #define rename xsg_w32_rename
 
@@ -54,6 +52,9 @@ static inline std::string XsgWinDir(const char* var) {
         if (c == '\\') c = '/';
     return s;
 }
+
+/* The user's Pictures folder, '/' separators, "" if not even %USERPROFILE% is set (win_files.cpp). */
+std::string XsgWinPictures();
 
 #endif
 #endif /* XSG_WIN_COMPAT_H */

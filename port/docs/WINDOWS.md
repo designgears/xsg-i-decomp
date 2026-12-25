@@ -68,7 +68,8 @@ Unpack the zip anywhere and start `xsg.exe`.
 * Default locations: settings in `%APPDATA%\xsg\settings.ini`, mods in `%APPDATA%\xsg\mods` (and `mods\`
   beside `xsg.exe`), memory cards and the PC saves in `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache, the
   engine's surfaces, the art and the enemy book's sheets (`book\`) in `%LOCALAPPDATA%\xsg\cache`,
-  screenshots and photo-mode pictures in `%USERPROFILE%\Pictures\xsg` (`[game] screenshot_dir`).
+  screenshots and photo-mode pictures in `xsg` in the user's Pictures folder (`[game] screenshot_dir`): the one
+  the shell names (`SHGetKnownFolderPath`), so a folder OneDrive or the user moved, else `%USERPROFILE%\Pictures`.
   `XSG_CONFIG` overrides the settings file.
 * Windows paths in settings.ini, e.g. `iso = D:\Games\xenosaga.iso`.
 * With no `[debug] log_file`, the log goes to `xsg.log` next to settings.ini (the console closes with the
@@ -168,8 +169,8 @@ the same counts as the Linux link.
 * **Paths:** `settings.c`, `memcard.c`, `mods.c`, `pcmenu/pm_save.c`, `menu/cfg.cpp`, `pcui/art.cpp`,
   `engine/eg_surface.cpp`, `engine/eg_book.cpp`, `menu/menu.cpp` and the pipeline cache use the folders
   listed under Running. `rename()` over an existing file goes through `MoveFileEx` with
-  `MOVEFILE_REPLACE_EXISTING` on the xsg-gpu side (`gpu/xsg_win_compat.h`); `pm_save.c` calls `MoveFileExW`
-  itself and tries again while a virus scanner holds the new file.
+  `MOVEFILE_REPLACE_EXISTING` on the xsg-gpu side (`gpu/xsg_win_compat.h`, `gpu/win_files.cpp`); `pm_save.c` calls
+  `MoveFileExW` itself. Both try again for up to 200 ms while a virus scanner or the indexer holds the file.
 * **UTF-8 as the code page.** The paths are UTF-8 strings everywhere: `pm_save.c`, `mods.c` and the enemy
   book (`std::filesystem::u8path`) turn them into wide strings as UTF-8, the rest hand them to `fopen`,
   `getenv` and `mkdir`, which use the ANSI code page. Both exes carry a manifest

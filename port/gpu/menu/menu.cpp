@@ -563,12 +563,12 @@ std::string Screenshot() {
     std::string dir = xsgcfg::Get("game.screenshot_dir");
     if (dir.empty()) {
 #ifdef _WIN32
-        dir = XsgWinDir("USERPROFILE");
+        dir = XsgWinPictures();   // where OneDrive or the user put it, not always under %USERPROFILE%
 #else
         const char* h = std::getenv("HOME");
-        dir = h ? h : "";
+        dir = h && *h ? std::string(h) + "/Pictures" : "";
 #endif
-        dir = dir.empty() ? "." : dir + "/Pictures/xsg";
+        dir = dir.empty() ? "." : dir + "/xsg";
     }
     for (char& c : dir) if (c == '\\') c = '/';
     char name[64];
