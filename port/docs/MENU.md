@@ -809,10 +809,21 @@ it in the U.M.N. database. An ally in danger is healed first: under a third of i
 enemies' usual blows (the mean of those it took in this fight, else each standing enemy's plain attack; a blow that
 leaves exactly 1 HP, as Mintia's, is not counted, as its size is the ally's HP) could fell it.
 The lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
-next turn, else the largest that lifts it out of the lowest third (left there it falls to the next blow, and a revive
+next turn and gives back at least one usual blow (less is a turn spent for less than an enemy's turn takes), else the
+largest that lifts it out of the lowest third (left there it falls to the next blow, and a revive
 brings it back with less and costs a turn too); else a fallen ally
 is revived, unless the members standing take the enemies' HP within two rounds (one brought back low falls again
-before it acts). Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
+before it acts). Within two rounds an ally that is only low, whom the next blows do not fell, is not healed either,
+and when the members standing take the enemies' HP within this round nobody is healed or revived: the turn goes to
+the end (a heal then only puts the last blow off by a turn, and gives the enemy one more). An enemy that raises its
+attack (Great Joe's Focus Ether Atk, before his blow on the whole party) or whose last action took no HP off anybody
+counts as charged: its next blow is taken as twice its usual one, or as its blow on the whole party if that was
+harder; with its attack raised, an ally short of full HP whom that blow fells is healed before it, and a Boost goes
+to a member who can, even while another acts. In a long fight (four rounds or more for the enemies' HP) a member
+casts an Ether that only sets a status, where the status is not yet and can be: a bad one on the enemy with the most
+HP (not one it is proof against: KOS-MOS's Down Force and Down Dex on Great Joe), else a good one on an ally (Jr.'s Psycho
+Arm, KOS-MOS's Mode A7 and Ether Limit); each at most three times a fight, and with the EP for two of the member's
+heals kept. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
 and DX, Ether Pack and S, Revive; `.work/tools/mods/tables/shops.csv`), or all. A member boards its A.G.W.S. when on foot the enemies would take it a dozen turns or more and the
 machine can take a blow, and leaves it for good in that fight when it does less than half as much there, or is about
 to fall with more HP left to the pilot; one
@@ -829,6 +840,10 @@ keeps its own place in the round as well: on a member who can save an ally (not 
 that itself), else on the one whose turn brings an enemy nearest its fall. It does not guard. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
 themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
 one) goes on without it. It is off again in the next fight.
+
+The items page's Heal (`PM_ITEMS_HEAL`, `pm_items.c heal_party`) heals whoever is under 90 % of HP: first with the
+healing Ethers the party has set while there is EP (the most HP for the EP, on the most hurt; a save point gives EP
+back), then with the weakest item that is enough. Its question says what it will use ("4 × Life Shot, 1 × Med Kit").
 
 ## Randomizer
 

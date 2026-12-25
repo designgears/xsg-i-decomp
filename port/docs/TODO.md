@@ -319,6 +319,29 @@ takes the pad (state 14 in `twsys_init.c`, not while it fades in).
   story's A.G.W.S. fight (cf1030) was won in the 64-bit build. Clicks in a running game (story 373, 1920x1080): a skill
   slot, a U.M.N. area and a row of the Theater's music act on one click; hovering only lights the row (+17 brightness,
   nothing else changes).
+- Great Joe (cf1881, story 374, Jr., KOS-MOS, Shion) is not beaten by the auto battle on the original difficulty: four
+  runs of up to 5 minutes on the 64-bit build, all lost (at 106, 148, 241 and 159 s), with him at 1121, 1892, 1988 and
+  1812 of 9999 HP at the auto battle's last look (once he got HP back, 1391 to 1812). His blow on the whole party (517)
+  came five to eight times a fight, mostly without his Focus Ether Atk (629) before it; after 629 it did 538, 786 and 810 at once, which
+  fells Jr. and Shion from full HP on a critical hit. Down Force and Down Dex do not take on him (the game's own status
+  check says no). The auto battle's answers (MENU.md: no heal when the fight ends this round, an attack raised counts
+  double, a heal worth at least a usual blow, support Ethers in long fights) made the fights longer and, with a quiet
+  action of his no longer taken for a sure charge, cut the items of a run from 51 to 29, but did not win. Whether a player at that point has a fair
+  chance on the original difficulty, or the fight wants the story difficulty (won in 44 s), is not settled. Mintia
+  (cf2180, story 361, original): lost once at 199 s with her at 4393 of 7777 (76 items); on the next build held 290 s
+  with the party standing and her at 3315 (74 items: her drain and her blow that leaves 1 HP keep it healing). KOS-MOS
+  never casts an Ether because those she has set at 374 are all support (Mode A7, Down Dex, Down Force, Ether Limit) and
+  the auto battle chose only heals, revives and attacks; now it casts them in long fights (Mode A7 and Ether Limit seen,
+  with Jr.'s Psycho Arm, Dandyism and Ether Flare). Shion's Analyze (another job) is not cast; MOMO's Sheep Beam was not
+  seen, as Mintia's second run was on the build before. The items page's Heal
+  casts the healing Ethers first (Pleroma save: 4 × Life Shot, no item, EP 15 to 7; its plan changes nothing); the
+  route runs' Med Kits ran out through that page, which used items only. Not run: a Pleroma fight with the auto log,
+  so whether the auto battle healed near full HP there is not seen (by its rules it does not: under 75 % only).
+  Woglinde (story 35, Shion alone, 64-bit build): cf0382 and cf0413's Manticore and cf0412's Goblin take 0 from her,
+  criticals too, and deal 9999 at their first action: the game is over (Mission 3). cf0320 on the frozen original build
+  (`.work/original`, played by buttons: it has no auto battle): her first blow does 0 (the formula's 4), and the fight is
+  over and the map back with no result screen 1200 frames later, as the 64-bit build's escape. cf0210 has no enemy at
+  story 35 either (the white test hall, an event room).
 
 ## Features
 
