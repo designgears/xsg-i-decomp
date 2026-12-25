@@ -53,6 +53,10 @@ drawn between the last two steps for a second, one step later. At a cut the newe
 moment (`hud.cpp` Then, from the last two steps that say: the target cursor, the A.G.W.S. sight, the damage numbers, which the game puts a step late; the
 minimap's arrow and its view, and with them the goal's ring). Sounds go out with their step, voices 19 ms earlier than with the classic renderer, 45 ms while the picture is ahead.
 
+A test can see such a moment: the test link's shot `s PATH|t` (`wingame.py` `shot(path, at=(0, 0.25, ...))`) draws the picture, the HUD and the
+minimap at t between the game's last two steps (past 1: on to what is next), as a screen faster than the game shows them then; without `|t` a shot
+is the newest step's, as headless runs always lay the HUD out.
+
 ## Light
 
 - **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for

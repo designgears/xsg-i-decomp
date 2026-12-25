@@ -788,6 +788,15 @@ void Time::Remember(Moment& m, const Way* way, const StepRef& of) {
     m.was_joints = &drawn_.joints;
 }
 void Time::Presented() { std::swap(drawn_, asked_); }
+Moment Time::Pinned(double t) {
+    Moment m;
+    if (steps_.size() < 2) return m;
+    pinned_ = std::make_shared<Way>(steps_[steps_.size() - 2], steps_.back(), -1);
+    if (pinned_->Cut()) return m;
+    m.older = pinned_->a->s.frame, m.newer = pinned_->b->s.frame, m.t = std::clamp(t, 0.0, pinned_->b->knows ? 2.0 : 1.0);
+    m.frame = &pinned_->At(m.t);
+    return m;
+}
 
 /* ---- [debug] engine_mid -------------------------------------------------------------------------------- */
 

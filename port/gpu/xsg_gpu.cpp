@@ -389,6 +389,7 @@ struct Renderer {
     uint32_t native_msgs = 0, native_last = 0;   // GPU_MSG_NATIVE this / last vsync (menu overlay)
     std::string shot_path;                        // the menu's screenshot request
     std::vector<std::string> ui_shots;            // GPU_MSG_UI_SHOT: shots of the finished picture, UI included
+    Vulkan::ImageHandle pinned;                   // one's picture at a moment of its own (PATH|t: After)
     uint32_t ui_w = 1920, ui_h = 1080;            // headless: [debug] ui_size
     int window_scale = 2;
     bool pmode_raw = xsgcfg::GetBool("debug.pmode_raw"), pmode_logged = false;
@@ -704,7 +705,7 @@ struct Renderer {
         *sw = src ? int(src->get_width()) : 0;
         *sh = src ? int(src->get_height()) : 0;
         *src_h = *sh;
-        if (const Vulkan::Image* own = eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
+        if (const Vulkan::Image* own = pinned ? pinned.get() : eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
             *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = 448;
             if (wide) *wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
             return own;
@@ -1813,13 +1814,22 @@ struct Renderer {
             WritePngOf(so, shot_path, 0, 0, false);
             shot_path.clear();
         }
-        for (const std::string& p : ui_shots) {
-            const std::string part = p + ".part";
+        bool moved = false;
+        for (const std::string& line : ui_shots) {
+            // PATH|t: the picture and the UI at t between the game's last two steps, as a screen faster than the game shows them then
+            const size_t bar = line.rfind('|');
+            const std::string p = line.substr(0, bar), part = p + ".part";
+            eg::Seen seen;
+            if (bar != std::string::npos && (pinned = eg::ShowAt(std::atof(line.c_str() + bar + 1), &seen)))
+                xsgui::HudPicture(seen.older, seen.newer, float(seen.t)), xsgmenu::Frame(frame, st);
             WritePngOf(so, part, st.target_w, st.target_h, true);
+            moved |= bool(pinned);
+            pinned.reset();
             std::remove(p.c_str());
             std::rename(part.c_str(), p.c_str());   // whole when it appears
         }
         ui_shots.clear();
+        if (moved) out.on ? FollowPicture(xsgrate::Ns()) : xsgui::HudPicture(0, 0, 0);     // (the UI follows the pictures again)
         if (shots && out.on) Unpark();
         last_so = so;
         last_frame = frame;

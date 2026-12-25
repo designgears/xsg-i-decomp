@@ -133,6 +133,9 @@ public:
     void Came(StepRef s, const xsgrate::GameClock& c);
     /* What is seen at `ns` (CLOCK_MONOTONIC), asked in order; mouse: the third-person camera's, as it is now (xsg_input.h LookSums). */
     Moment At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]);
+    /* The test link's shot at t between the last two steps (past 1: on to what is next), as a fast screen would show it then; the time goes
+       on as it was.  frame null: they are not two of one way. */
+    Moment Pinned(double t);
     /* The last Moment has reached the screen: it is what `was` says from now on. */
     void Presented();
     const StepRef& Last() const { return last_; }
@@ -143,6 +146,7 @@ private:
     std::deque<StepRef> steps_;
     StepRef last_;
     std::shared_ptr<Way> way_;
+    std::shared_ptr<Way> pinned_;   /* Pinned's */
     struct Late { double late; uint32_t apart; };
     std::deque<Late> lates_;
     std::vector<Next> next_;

@@ -92,7 +92,7 @@ enum {
                               the pictures of the U.M.N. text being read (page_umn.cpp).  b = 0: there is none any more */
     GPU_MSG_UI_PRESS = 14, /* payload: a button of the native menu's UI, as text ("ok", "down", "mouse=960/540"): the test controller */
     GPU_MSG_UI_SHOT = 11,  /* payload: a path (NUL-terminated): the next vsync's finished picture, UI included, as a PNG
-                              (agent.c `s PATH`) */
+                              (agent.c `s PATH`); PATH|t: at t between the game's last two steps (xsg_gpu.cpp After) */
 };
 
 #define GPU_THUMB_LATER 0x80000000u

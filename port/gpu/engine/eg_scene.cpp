@@ -850,6 +850,15 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     }
     return g_show;
 }
+Vulkan::ImageHandle ShowAt(double t, Seen* seen) {
+    if (!g_on) return {};
+    std::lock_guard<std::mutex> l(g_busy);
+    const Moment m = g_time.Pinned(t);
+    if (!m.frame) return {};
+    *seen = {m.older, m.newer, m.t, 0, 0, 0};
+    g_show.reset();             // (Show draws its own again)
+    return Render(*m.frame, 0, nullptr, nullptr);
+}
 void Presented() {
     if (!g_on) return;
     std::lock_guard<std::mutex> l(g_busy);

@@ -306,19 +306,23 @@ class WinGame(xsgagent.Game):
             out += [(v + i * every, b) for i in range(n)]
         return sorted(out, key=lambda x: x[0])
 
-    def shot(self, path, wait=30):
+    def shot(self, path, wait=30, at=()):
+        """at: moments between the game's last two steps (0 the older, 1 the newer, up to 2 on to the next): one shot each, PATH_t.png,
+        all of the same two steps, laid out as a screen faster than the game shows them then (the new renderer)."""
         path = os.path.abspath(path).replace("\\", "/")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        if os.path.exists(path):
-            os.remove(path)
-        self.f.write(f"s {path}\n".encode())
-        assert self._line() == "k"
+        paths = [f"{path[:-4]}_{t:g}.png" for t in at] or [path]
+        for p, t in zip(paths, list(at) or [None]):
+            if os.path.exists(p):
+                os.remove(p)
+            self.f.write((f"s {p}|{t:g}\n" if t is not None else f"s {p}\n").encode())
+            assert self._line() == "k"
         end = time.time() + wait
-        while not os.path.exists(path):
+        while not all(os.path.exists(p) for p in paths):
             self.step(0, n=1)
             if time.time() > end:
                 raise RuntimeError("no shot: " + path + "\n" + self.tail())
-        return path
+        return paths if at else path
 
     # ---- the native PC menu (port/runtime/pcmenu/pm_shared.h) ------------------------
     CMD, CMD_SIZE, REP_SIZE, RING = 4 * (2 + 11), 4 * 10 + 48, 4 * 26 + 256, 32
