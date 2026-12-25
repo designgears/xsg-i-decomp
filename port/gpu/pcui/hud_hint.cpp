@@ -115,7 +115,7 @@ const char* Says(int t) {
     case kLook: return ui.device == kPad ? "Look around" : "Look around. The wheel zooms";
     case kTalk: return "Talk to people, look at things";
     case kMenu: return "Menu: party, equipment, items, saves";
-    case kMap: return "Map of the area";
+    case kMap: return MouseWay() ? "Map of the area: click the small map" : "Map of the area";   // pointer.cpp: the minimap takes a click
     case kPause: return "Pause and settings";
     case kTarget: return "Choose another target";
     default: return "";
@@ -149,7 +149,8 @@ float Keys(int t, float x, float cy, float h, bool draw) {
         break;
     case kMap: {
         const int b = xsginput::MapButton();
-        const float k = pad && b >= 0 ? PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw) : 0;
+        const float k = pad && b >= 0 ? PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw)
+                        : MouseWay() ? PadButton(xsgui::kMouseLeft, x, cy, h, draw) : 0;
         w += (k > 0 ? k : KeyCap("M", x, cy, h, col, draw)) + h * 0.18f;
         break;
     }

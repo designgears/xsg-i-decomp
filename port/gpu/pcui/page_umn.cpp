@@ -505,7 +505,7 @@ void Mail(R b) {
             }
         }
         if (m.attach && !m.saved) Hint(kAlt, "Save attachment");
-        if (!u.open.must_reply) Hint(kBack, u.open.talk ? "Talk" : "Back to inbox");
+        if (!u.open.must_reply) Hint(kBack, u.open.talk ? "Talk about it" : "Back to inbox");   // Back starts Shion's talk then
         else Hint(kOk, "Reply");      // the only way out: Back says so
         if (Back()) Leave(nullptr);
     } else {
