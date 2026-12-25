@@ -617,6 +617,11 @@ struct Renderer {
         eg::card::Check(*dev);
         if (shm->engine_off) eg::card::Stopped();
         if (eg::card::Why() && xsgdraw::Engine()) xsgcfg::Set("renderer.engine", "ps2");   // (the game hears of it as of the menu)
+        if (xsgcfg::FirstStart() && !xsgdeck::IsDeck()) {   // a new player's preset goes by the card (the Deck's: xsgdeck::Start)
+            pcui::ApplyLook(eg::card::Look());
+            xsgcfg::SaveNow();
+            Log("first start: the \"%s\" graphics preset for this card", eg::card::Look());
+        }
         eg::Init(dev, shm);
         xsgnative::Init(dev, eg::Alone());   // also reads gpu_prof (xsgprof::Init)
         if (!eg::Alone() && !StartGs()) return false;

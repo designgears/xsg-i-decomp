@@ -15,5 +15,7 @@ void Stopped();
 bool Basic();
 /* The largest side of an image the card can make. */
 uint32_t Most();
+/* The graphics preset a first start takes on this card (page_system.cpp kLooks): "ultra" or "pc". */
+const char* Look();
 
 }  // namespace eg::card

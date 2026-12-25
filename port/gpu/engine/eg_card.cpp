@@ -1,6 +1,7 @@
 /* What the new engine needs of the graphics card.  See eg_card.h. */
 #include "eg_card.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -12,6 +13,7 @@ namespace {
 std::string g_why;
 bool g_basic;
 uint32_t g_most = 4096;
+Vulkan::Device* g_dev;
 
 /* The formats the engine draws into or reads in a way the Vulkan specification does not promise on every card (the rest it does
    promise).  A card without one gets a message and the PS2 graphics chip's look instead of a crash. */
@@ -26,6 +28,7 @@ const Need kNeeds[] = {
 }  // namespace
 
 void Check(Vulkan::Device& dev) {
+    g_dev = &dev;
     const VkPhysicalDeviceProperties& p = dev.get_gpu_properties();
     g_most = p.limits.maxImageDimension2D;
     for (const Need& n : kNeeds)
@@ -59,6 +62,18 @@ void Check(Vulkan::Device& dev) {
                  f.enabled_features.textureCompressionBC ? "yes" : "no (enhanced textures stay uncompressed)",
                  f.enabled_features.samplerAnisotropy ? "yes" : "no", f.vk14_features.hostImageCopy ? "yes" : "no",
                  g_basic ? " (debug.card_basic: the optional features are off, 16 bit targets too)" : "");
+}
+
+/* Measured in the square (cf2560, ENGINE.md "Presets"): a card of its own draws Ultra in 0.7 ms at 1920 x 1080 (RTX 5090), and one with less
+   than 4 GB is too small for it; on a chip that shares the processor's memory Ultra took three times Standard (Raphael, 2 CUs, 25 ms at
+   1280 x 800), so there Standard, which resolution = auto holds near 60 pictures a second. */
+const char* Look() {
+    if (!g_dev || Why() || g_basic || g_dev->get_gpu_properties().deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) return "pc";
+    const VkPhysicalDeviceMemoryProperties& mem = g_dev->get_memory_properties();
+    VkDeviceSize own = 0;
+    for (uint32_t i = 0; i < mem.memoryHeapCount; ++i)
+        if (mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) own = std::max(own, mem.memoryHeaps[i].size);
+    return own >= (VkDeviceSize(4) << 30) - (VkDeviceSize(256) << 20) ? "ultra" : "pc";     // (a 4 GB card reports a little less)
 }
 
 const char* Why() { return g_why.empty() ? nullptr : g_why.c_str(); }

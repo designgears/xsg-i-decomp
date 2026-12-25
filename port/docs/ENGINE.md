@@ -275,6 +275,27 @@ or a room loading, black: 1.9 ms) and the 60 pictures after one (what is used fo
 while the fight loaded, and its first pictures there to 33 ms. Since, in the same fight: 100 %, 50 % at its opening effects, then 67 and 75 % (4.6 ms).
 The card's times are read within the bits its counter has (`timestampValidBits`, 36 on many Intel cards): across a wrap a picture would have taken years.
 
+**Presets** (Settings > Graphics, `page_system.cpp kLooks`), in the square (cf2560) at `resolution = 100`, the typical picture by the card's timestamps,
+one run each on 2026-12-25 (`.work/tools/looks/costs.sh`):
+
+| | RTX 5090, 1280 x 800 | 1920 x 1080 | Raphael (2 CUs), 1280 x 800 | 1920 x 1080 |
+|---|---|---|---|---|
+| Standard | 0.13 ms | 0.21 ms | 7.3 ms | 13.5 ms |
+| High (shadows 60) | 0.25 ms | 0.35 ms | 10.0 ms | 17.7 ms |
+| Ultra (and occlusion 50, enhanced textures) | 0.43 ms | 0.67 ms | 25.6 ms | 49.3 ms |
+
+Ultra with `resolution = auto` on the Raphael went to 50 % and still took 9.2 and 16.2 ms. What each step shows, in 22 places (`.work/shots/looks/`,
+`run.sh`, the sheet `looks_sheet.png`): High takes the game's own marks from under the figures and lays a shadow along the light instead, which is weaker
+than the mark where the light falls from above (Kukai's street: little more than at the soles) and cleaner where the marks were broken (Durandal's hangar,
+four grey blots; ev3391, a black wedge on a box with Standard); in most places High and Standard differ in under 0.2 % of the picture. Ultra grounds what stands on a
+floor (the Woglinde's drones, the square's railings) and sharpens cloth and stone a little; faces, hair, glass and lettering stay as they were (no
+occlusion on them was seen, and the pictures with writing keep their original). No fault of the shadows, the occlusion or the enlarged textures was seen
+in the stills; the blocky treetops of Shion's dream and the soft signs of the square and the Durandal are the same in Standard.
+
+**A first start** (no settings file; `xsg_gpu.cpp`, `eg::card::Look`): a card of its own with 4 GB or more gets Ultra, everything else (a graphics
+chip in the processor, a smaller card, one that cannot run the engine) Standard; the Steam Deck keeps its own preset (`deck.cpp`). Tried with an empty
+settings folder on both cards here: Ultra on the RTX 5090, Standard on the Raphael. The choice is written to the file, so the game reads it as with the Deck's.
+
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.
 
