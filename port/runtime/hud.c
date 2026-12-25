@@ -690,12 +690,16 @@ void xsg_hud_weak(ObjectTask *from, ObjectTask *to, int tech, void *number)
     extern int calcAtrChg(ObjectTask *unit, int attribute);
     static int at;
     int i;
+    unsigned weak;
 
     for (i = 0; i < 8; i++)             /* a task's place is used again */
         if (weak_hit[i] == number)
             weak_hit[i] = 0;
-    if (number && u16at(calcUPGet(to), 0x18) & calcAtrChg(from, u16at(dataTecGet(tech), 0x12)))
+    weak = u16at(calcUPGet(to), 0x18) & calcAtrChg(from, u16at(dataTecGet(tech), 0x12));
+    if (number && weak) {
         weak_hit[at++ & 7] = number;
+        xsg_auto_weak(to, weak);        /* the player has seen it now */
+    }
 }
 
 /* menu.c objDmgNumDraw */

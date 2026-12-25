@@ -65,6 +65,8 @@ int pm_book_cmd(const PmCmd *c, PmReply *r);    /* nothing to do: every op is ba
 void xsg_book_met(int id);
 void xsg_book_beaten(int id);
 void xsg_book_analysed(int id);
+/* Analyze, or the U.M.N. database, has told the player this enemy's weaknesses (auto_fight.c) */
+int xsg_book_knows(int id);
 /* Steal took the item grp/item from one (specNusumuProc) */
 void xsg_book_stolen(int id, int grp, int item);
 /* Every frame of the game loop: the area the party is in, for enemies met in an event */

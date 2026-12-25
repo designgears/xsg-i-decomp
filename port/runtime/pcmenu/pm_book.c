@@ -89,6 +89,13 @@ void xsg_book_analysed(int id)
     xsg_logf("[book] analysed %#x\n", id);
 }
 
+int xsg_book_knows(int id)
+{
+    const int i = slot(id);
+
+    return i >= 0 && (enemy_book[i] & ANALYSED || UmnDataBaseAnalisisCheck(id));
+}
+
 void xsg_book_stolen(int id, int grp, int item)
 {
     const int i = slot(id);

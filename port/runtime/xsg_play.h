@@ -23,6 +23,7 @@ int xsg_cheats_game(void);                      /* the field runs (pm_core.c xsg
 /* auto_fight.c */
 int xsg_auto_fight_on(void);                    /* the party fights by itself */
 int xsg_auto_fight_can(void);                   /* the button is there: a fight, the player's turn to come */
+void xsg_auto_weak(void *enemy, unsigned bits);  /* a hit showed these weaknesses (hud.c xsg_hud_weak) */
 
 /* fight_pace.c: a fight runs (or is held by the system screen in the middle of one) */
 int xsg_fight_on(void);
