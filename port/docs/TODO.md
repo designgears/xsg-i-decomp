@@ -315,6 +315,8 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
   cf2840, off the way to the door) nor the Proto Merkabah's optional rooms (cf3070's data, cf3090, cf3140's Segment Address).
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
+- The films (`STAGE8_MOVIES.md`, 2026-12-25) at 120 and 144 Hz on a real display: headless runs show one picture per game step, so how their
+  pictures fall on those refreshes (2 each at 120, 2 and 3 in turn at 144) is reasoned, not seen; nor sound on a real device.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the

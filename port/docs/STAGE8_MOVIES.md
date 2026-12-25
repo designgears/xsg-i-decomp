@@ -1,5 +1,16 @@
 # PC port, Stage 8: the .pss movies (libmpeg)
 
+> **Today (2026-12-25), on the new engine:** the disc has 103 films (45 in `XENOSAGA.10`, 58 on layer 1; 5 more under
+> `yamamoto\mv` that the game's code never names), all 512x448 MPEG-2 at 30000/1001, progressive, full 4:3, English subtitles burned in. A
+> picture goes up as an image and is drawn as one sprite; the engine enlarges it with Catmull-Rom ([ENGINE.md](ENGINE.md)).
+> Its sound goes through the sound driver, held to the picture's clock (`stream_sync.c`, `[debug] sound_log`); section 3's
+> ALSA path is gone. Checked against ffmpeg's decode (`.work/tools/films`): the right picture at each vblank, colour within
+> 1.5 levels, nothing beside 4:3 but black; the sound heard 55 to 90 ms after its picture from start to end (a 30 s film at
+> 60 fps; the same after a pause and after the window lost the focus, which hold the film where it was). Pausing (START)
+> shows the pause menu over the held picture; holding TRIANGLE skips: the last picture fades out into what comes next. Not
+> checked: the pace on a 120 or 144 Hz screen (a film's picture follows the game's vblanks there, two or 2.4 of the
+> screen's pictures each; only a real window shows how even that is).
+
 > **Decoder (2026-11-19):** the movies are now decoded in the game's process by
 > `runtime/mpeg2dec.c`, new code written from ISO/IEC 13818-2 (I/P/B frame pictures, frame and
 > field motion, frame and field DCT; everything on the disc). ffmpeg is no longer used or

@@ -83,6 +83,14 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
   shaft), ev3210's dark 2300 to 2434 and ev3300's grey 868 to 1000 (fades). Headless runs show no pictures in between, so the display frame
   rate itself is not in these.
 
+**Seventh round (films, 2026-12-25, new engine, `.work/shots/films/`, from the Theater with films on: `.work/tools/films/sweep.sh`)**: all
+115 scenes of the Theater's list (`sweep_all.txt`), alternately 1720 x 720 and 1920 x 1080, a picture every 30 vblanks (sheets `sw1/` to `sw4/`,
+`sw7/`; `sw5/` and `sw6/` ran on the PS2 chip and do not count); ev1010, 1070, 1150, 1440, 2290 and 3020 went on past 105 s in `sw8/`. The
+decoder complained nowhere; the films stand 4:3 between black bars, subtitles with their lines (`STAGE8_MOVIES.md`). Wrong and repaired:
+- ev2072's two films (290 to 754, 1922 to 2486) are laid over the cockpit, which the game goes on drawing; beside 4:3 the cockpit showed.
+  Black there now (`ENGINE.md`; `fc1/ev2072/00604.jpg`). `.work/tools/films/sides.py` finds no other scene showing beside a film.
+- ev2561's and ev2420's memories: see section 2.
+
 **Field rooms, sides a flat colour (sides, 2026-12-25, `.work/shots/sides/`)**: in cf0351 (Virgil's talk) and cf0390 (at the hangar's desk) the
 sides beyond 4:3 were a pale flat colour or a grey veil, cut straight at 4:3. It was the room's own wall the game's camera looks in through: the VU
 drops its triangles, the new engine kept them beside 4:3. Now a triangle that is also seen in 4:3 is dropped beside it too (`CAMERA.md`). Before
@@ -166,7 +174,8 @@ Seconds with a gap beside something lit. The full list with frames: `wideev/gaps
   seen in one picture each, so at most about a second.
 - **The red alarm light** of ev2042 (1006 on, about 19 s): stops just outside 16:9, so it is a 21:9 matter.
 - **The see-through figure** of ev2020 / ev2021 and the engine's glow behind it, and a tint in ev2131 (11984): cut off at the 4:3 edge.
-- ev2561 and ev2420 (1652) show memories as a 4:3 picture in the middle of the scene. That is meant so.
+- ev2561 and ev2420 (1652) show memories as a 4:3 picture in the middle of the scene; beside it the bare scene showed. Its edge darkens
+  into black there now (films, 2026-12-25, `CAMERA.md`; `.work/shots/films/fb10/ev2561/03166.jpg`, `fb11/ev2420/01646.jpg`).
 
 ## 3. Figures
 
