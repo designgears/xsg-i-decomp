@@ -244,6 +244,8 @@ environment variable the setting took over; it is no longer read.
 | `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
+| `[game] difficulty` | `original` | story, easy, original, hard, expert | live | – | Fights: the damage the party deals and takes, the experience, points and money it wins, how fast its Boost gauge fills (see "Difficulty, cheats, auto battle"). |
+| `[game] auto_battle` | `1` | 0, 1 | live | – | The fights have a button (L3) with which the party fights by itself until any other button is pressed. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |

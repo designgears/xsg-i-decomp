@@ -357,6 +357,15 @@ std::vector<Section> Make() {
 
     // ---- Gameplay
     s.push_back({"Gameplay", ic::kSlidersHorizontal, {
+        Choice("game.difficulty", "Difficulty", "Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast "
+               "the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time.",
+               {{"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast."},
+                {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster."},
+                {"original", "Original", "The game's own numbers."},
+                {"hard", "Hard", "80% damage dealt, 140% taken, Boost slower."},
+                {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
+        Toggle("game.auto_battle", "Auto battle button", "In fights, the left stick's click, 1 on the keyboard or a click on the button lets the party fight by "
+               "itself: it heals when someone is low, aims at weaknesses and otherwise attacks. Any other button takes over again."),
         Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
         Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue."),

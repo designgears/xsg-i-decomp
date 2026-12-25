@@ -91,6 +91,8 @@ XSG_SETTING("game.agws_controls", 0, "pc", "pc|sticks", 1, "The A.G.W.S. Battle:
 XSG_SETTING("game.text_speed", 0, "normal", "normal|fast|instant", 1, "How fast dialogue text types out: normal (the original), fast (3x), instant (a line at once).")
 XSG_SETTING("game.text_auto", 0, "0", "0|1", 1, "1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks).")
 XSG_SETTING("game.text_auto_speed", 0, "normal", "slow|normal|fast", 1, "How long text_auto leaves a page: 17 (slow), 25 or 43 (fast) letters a second.")
+XSG_SETTING("game.difficulty", 0, "original", "story|easy|original|hard|expert", 1, "Fights: the damage the party deals and takes, the experience, points and money it wins, how fast its Boost gauge fills (port/runtime/difficulty.c). original: the game's own numbers.")
+XSG_SETTING("game.auto_battle", 0, "1", "0|1", 1, "The fights have a button (L3) with which the party fights by itself until any other button is pressed.")
 XSG_SETTING("game.battle_speed", 0, "normal", "normal|fast|fastest", 1, "Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (fast) or three times it (fastest). Menus, choosing a move and texts keep theirs.")
 XSG_SETTING("game.turbo_speed", 0, "3", "2|3|4|8|uncapped", 1, "Fast-forward speed while Tab is held (or toggled).")
 XSG_SETTING("game.turbo_button", 0, "none", "none|l3|r3", 1, "A gamepad button that fast-forwards like Tab (it is taken from the game).")

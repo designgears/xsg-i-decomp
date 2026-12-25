@@ -1079,6 +1079,8 @@ int calcEp(ObjectTask *unit, int delta)
     return 1;
 }
 
+extern int xsg_boost_scaled(int delta);        /* [game] difficulty */
+
 int calcBp(ObjectTask *unit, int delta)
 {
     CalcUnitParam *up;
@@ -1089,6 +1091,8 @@ int calcBp(ObjectTask *unit, int delta)
     int temp;
 
     up = calcUPGet(unit);
+    if (!(*(unsigned *)unit->work & 0x40))
+        delta = xsg_boost_scaled(delta);
     level = up->unmodeled_3a[2];
     max = up->unmodeled_3a[1];
     lv = up->unmodeled_3a[2];
@@ -1403,6 +1407,8 @@ int calcHitMotChk(ObjectTask *unit)
 extern int calcHit(ObjectTask *attacker, CalcHitDmgArg *arg, CalcHitDmgOut *out);
 extern int calcDmg(ObjectTask *attacker, CalcHitDmgArg *arg, CalcHitDmgOut *out);
 extern int plIchigekiGet(void);
+extern int xsg_hit_scaled(int dmg, int hit, int from_enemy, int to_enemy);     /* [game] difficulty (port/runtime/difficulty.c) */
+extern int xsg_cheat_one_hit(void);                                             /* port/runtime/cheats.c */
 #ifdef PORT_HOST  /* the callee returns unsigned char; on i386 the upper bits of eax are undefined */
 extern unsigned char cfEventGet(void);
 #else
@@ -1432,6 +1438,8 @@ int calcHitDmg(ObjectTask *attacker, CalcHitDmgArg *arg, CalcHitDmgOut *out)
         out->dmg = 0;
         return 1;
     }
+    out->dmg = xsg_hit_scaled(out->dmg, out->hit, (*(unsigned *)attacker->work & 0x40) != 0,
+                              (*(unsigned *)arg->unit->work & 0x40) != 0);
     hit = out->hit;
     if (!(*(unsigned *)attacker->work & 0x40) && plIchigekiGet() != 0) {
         if (hit < 2) {
@@ -3603,6 +3611,7 @@ extern int calcLvUp(int cid, int exp, char *res);
 extern int dataBoxInc(int category, int id);
 extern int dataMoneyBoxInc(int amount);
 void calcResultSub(ObjectTask *unit, int *gain, int div, int *out);
+extern void xsg_rewards_scaled(int *gain);      /* [game] difficulty */
 
 int calcResult(int *out)
 {
@@ -3630,6 +3639,7 @@ int calcResult(int *out)
   short hp;
   short ep;
   g = monsGainPtrGet();
+  xsg_rewards_scaled(&g->exp);    /* the results screen shows the same record */
   count = unitTblGet(0, &table);
   alive = 0;
   for (i = 0; i < count; i++)
