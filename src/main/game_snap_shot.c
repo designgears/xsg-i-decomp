@@ -176,34 +176,78 @@ extern void SyncDCache(void *start, void *end);
 extern int sceGsSyncPath(int mode, int timeout);
 extern void xglDmaDirectNormal(unsigned int channel, unsigned int address, unsigned int count);
 
+extern int xsg_gpu_thumb(void *rgb, int w, int h);
+extern const unsigned char *xglJpegPixels;
+
+/* The scene on screen, as the PS2's blit gives it: the whole 4:3 picture squeezed into 128 x 112 (its frame of
+   512 x 448, a quarter each way).  0: no picture from the PC's renderer. */
+static int GameSnapShotScene(unsigned char *out) {
+    enum { SW = 256, SH = 192, DW = 128, DH = 112 };
+    static unsigned char scene[SW * SH * 3];
+    int x, y, sx, sy, c;
+
+    if (!xsg_gpu_thumb(scene, SW, SH)) {
+        return 0;
+    }
+    for (y = 0; y < DH; y++) {
+        const int y0 = y * SH / DH, y1 = (y + 1) * SH / DH;
+        for (x = 0; x < DW; x++) {
+            const int x0 = x * SW / DW, x1 = (x + 1) * SW / DW;
+            for (c = 0; c < 3; c++) {
+                int sum = 0;
+                for (sy = y0; sy < y1; sy++)
+                    for (sx = x0; sx < x1; sx++)
+                        sum += scene[(sy * SW + sx) * 3 + c];
+                out[(y * DW + x) * 3 + c] = sum / ((y1 - y0) * (x1 - x0));
+            }
+        }
+    }
+    return 1;
+}
+
 unsigned int GameSnapShotSaveThumbnail(int quality, unsigned int buffer) {
+    static unsigned char scene[128 * 112 * 3], jpeg[0x8000];
     GameSnapShotJpegParams params;
 
-    TestPrim_0_00366EA0[8] = 0x801C0;
-    TestPrim_0_00366EA0[10] = 0x24020000 | (sRender.framebuffer_page << 5) |
-                              ((unsigned long long)0xc800 << 0x13);
-    SyncDCache(TestPrim_0_00366EA0, TestPrim_0_00366EA0 + 24);
-    sceGsSyncPath(0, 0);
-    xglDmaDirectNormal(2, (unsigned int) TestPrim_0_00366EA0, 12);
-    sceGsSyncPath(0, 0);
+    /* the PC engine draws the scene outside the GS's memory, where the blit below finds only black */
+    if (GameSnapShotScene(scene)) {
+        xglJpegPixels = scene;
+    } else {
+        TestPrim_0_00366EA0[8] = 0x801C0;
+        TestPrim_0_00366EA0[10] = 0x24020000 | (sRender.framebuffer_page << 5) |
+                                  ((unsigned long long)0xc800 << 0x13);
+        SyncDCache(TestPrim_0_00366EA0, TestPrim_0_00366EA0 + 24);
+        sceGsSyncPath(0, 0);
+        xglDmaDirectNormal(2, (unsigned int) TestPrim_0_00366EA0, 12);
+        sceGsSyncPath(0, 0);
+    }
     memset(&params, 0, 0x20);
-    params.output_buffer = buffer;
+    params.output_buffer = (unsigned int) jpeg;
     params.source_x = 0x3800;
     params.source_y = 8;
     params.width = 0x80;
     params.height = 0x70;
     params.destination_x = 0;
     params.destination_y = 0;
-    if (quality < 0) {
-        params.quality.luma_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_LUMA].quality;
-        params.quality.cb_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_CB].quality;
-        params.quality.cr_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_CR].quality;
-    } else {
-        params.quality.luma_quality = quality;
-        params.quality.cb_quality = quality;
-        params.quality.cr_quality = 0;
+    for (;;) {
+        if (quality < 0) {
+            params.quality.luma_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_LUMA].quality;
+            params.quality.cb_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_CB].quality;
+            params.quality.cr_quality = quality_table[~quality].channel[SNAPSHOT_CHANNEL_CR].quality;
+        } else {
+            params.quality.luma_quality = quality;
+            params.quality.cb_quality = quality;
+            params.quality.cr_quality = 0;
+        }
+        xglJpegEncode(&params);
+        /* a save keeps 4 KB for it (file.c quits beyond): a picture sharper than the PS2's blit is made coarser until it fits */
+        if (params.output_size <= 0x1000 || quality <= 5) {
+            break;
+        }
+        quality -= 5;
     }
-    xglJpegEncode(&params);
+    xglJpegPixels = 0;
+    memcpy((void *) buffer, jpeg, params.output_size);
     return params.output_size;
 }
 

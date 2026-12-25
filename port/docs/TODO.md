@@ -383,8 +383,8 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round); the cause is not known.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
-- `display.ui = original`: a save made at a save point in the test room (`debug.room = save`) shows a black picture in the PS2 file list.
-  `.work/shots/log/orig_load/sheet_p.png`; card `.work/tools/log/mc_orig`.
+- `display.ui = original`, `[renderer] engine = ps2`: the save point's file menu quits the game a moment after it opens, just after
+  "[gpu] a PACKED GIF packet over 1024 KB was cut" (no core; 2026-12-26, `.work/tools/hours/classic_card.py`). The new engine's is fine.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's

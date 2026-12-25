@@ -461,6 +461,10 @@ typedef struct JpegEncodeRequest {
 } JpegEncodeRequest;
 extern u8 headerALL[0x26F];
 
+/* When set: the picture to encode, width x height RGB rows, read in place of the GS's memory (the PC engine draws the
+   scene outside it; game_snap_shot.c) */
+const u8 *xglJpegPixels;
+
 int xglJpegEncode(JpegEncodeRequest *request)
 {
     u8 *header;
@@ -548,10 +552,16 @@ int xglJpegEncode(JpegEncodeRequest *request)
 
     for (y = 0; y < request->height; y += mcuHeight) {
         for (x = 0; x < request->width; x += mcuWidth) {
-            sceGsSetDefStoreImage(&sw->unmodeled_0000[0x60], request->sourceX, request->sourceY, 1,
-                                  request->destinationX + x, request->destinationY + y,
-                                  ((unsigned) mcuWidth << 16) >> 16, ((unsigned) mcuHeight << 16) >> 16);
-            sceGsExecStoreImage(&sw->unmodeled_0000[0x60], (void *) 0x70003000);
+            if (xglJpegPixels) {
+                for (row = 0; row < mcuHeight; row++)
+                    __builtin_memcpy((u8 *) 0x70003000 + row * mcuWidth * 3,
+                                     xglJpegPixels + ((y + row) * request->width + x) * 3, mcuWidth * 3);
+            } else {
+                sceGsSetDefStoreImage(&sw->unmodeled_0000[0x60], request->sourceX, request->sourceY, 1,
+                                      request->destinationX + x, request->destinationY + y,
+                                      ((unsigned) mcuWidth << 16) >> 16, ((unsigned) mcuHeight << 16) >> 16);
+                sceGsExecStoreImage(&sw->unmodeled_0000[0x60], (void *) 0x70003000);
+            }
 
             for (row = 0; row < mcuHeight; row++) {
                 u8 *rgb = (u8 *) 0x70003000 + row * mcuWidth * 3;

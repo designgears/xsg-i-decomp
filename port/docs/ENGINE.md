@@ -86,7 +86,7 @@ What is left of them, from the code paths on 2026-12-25:
 | what | with `engine = new` today | what it needs |
 |---|---|---|
 | fields, events, fights, the menus' 3D, films, the title, minigames, fades | the engine: models by name, everything else from its packets, films and the title as uploads into the screens | nothing |
-| read-backs in 32, 24 or 16 bits (`GameSnapShotSaveThumbnail`, `xgl_jpeg.c`) | the engine (`eg::ReadFifo`) | nothing |
+| read-backs in 32, 24 or 16 bits (`xgl_jpeg.c`) | the engine (`eg::ReadFifo`); the classic UI's save picture (`GameSnapShotSaveThumbnail`) is not read back: the engine leaves out the game's blit of the frame into it, so it takes the scene from `xsg_gpu_thumb` (as the native saves do) and hands it to `xgl_jpeg.c` (`xglJpegPixels`), made coarser until it fits the save's 4 KB | nothing |
 | read-backs in 8 or 4 bits or of Z (`tya.c` capture with depth, `yajima_test.c` texture to BMP) | zeros | the GS's layout over our buffers; only the original's debug code asks |
 | save thumbnails (`GPU_MSG_THUMB`), screenshots of every kind, the menu's blurred background, the frame-rate repeat check | the engine's picture (`Source`, `TakeBackdrop`, `Thumb` in `xsg_gpu.cpp`); one black beside 4:3 (a still the game draws into the frame alone, as at a story break's save) gives its 4:3 middle, stretched under a menu as the classic renderer's was, with its blur beside it in a thumbnail (`still_sides.h`) | nothing |
 | pictures between steps, the third-person view, the object under the pointer | the engine's own (`eg_time`, `eg_mouse`) | nothing |
