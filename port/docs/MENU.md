@@ -26,7 +26,7 @@ performance figures share its look.
 | section | click; Q / E or Z / C | LB / RB or LT / RT (in the game's menu only LT / RT) |
 | move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
-| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
+| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | by default an extra button the game has no use for (a PlayStation touchpad's click, a back paddle, or Share / Capture except on Windows, whose Game Bar holds Share); L3 or R3 when `[game] turbo_button` names it. A pad with none of them has no button for it: every usual one is the game's somewhere |
 | the large map, while you explore; close it | M (unless `[keyboard]` binds it), a click on the minimap; M, Esc or a click | `[display] map_button` (L3, unless fast-forward's or the goal's button is the same: one press does one thing); B |
 | quicksave, quickload | F5, F9 | |
 | the story's current goal (the Log, `spec/log.md`) | J | L3 or R3 when `[game] log_button` names it |
@@ -316,7 +316,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] auto_battle` | `1` | 0, 1 | live | – | The fights have a button (L3) with which the party fights by itself until any other button is pressed. |
 | `[game] auto_battle_items` | `basic` | basic, all | live | – | The items the auto battle may use: those the shops sell (Med Kit, S and DX, Ether Pack and S, Revive), or any that heals, revives or gives back EP. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
-| `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
+| `[game] turbo_button` | `extra` | none, l3, r3, extra | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). `extra`: the first the pad has of the touchpad, the right then left back paddle, and Share / Mic / Capture (not on Windows); the Controls pages name it in a key cap, having no picture for it. |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] skip` | `hold` | hold, press | live | – | How a cutscene is skipped: hold Triangle (the Menu key) for a second, or press it while the prompt shows. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |

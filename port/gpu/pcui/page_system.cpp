@@ -450,8 +450,11 @@ std::vector<Section> Make() {
                {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
         Choice("game.turbo_toggle", "Fast-forward mode", "",
                {{"0", "Hold", "Runs while you hold it."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
-        Choice("game.turbo_button", "Controller button", "The button that fast-forwards. It then does nothing else in the game.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
+        Choice("game.turbo_button", "Controller button", "The button that fast-forwards. The usual buttons all have a use somewhere (the stick "
+               "clicks: the large map, auto battle, the camera), so a stick click does nothing else in the game once it is chosen.",
+               {{"extra", "Extra button", "A PlayStation touchpad's click, a back paddle, or an Xbox Share or Switch Capture button, where the controller has one. "
+                 "Without one, fast-forward has no button."},
+                {"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
         Head("Cutscenes"),
         Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
         Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "

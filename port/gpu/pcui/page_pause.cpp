@@ -113,6 +113,7 @@ struct Ctl {
     std::vector<uint32_t> masks;        // the game's buttons, as bound now; empty: keys and pad below
     const char* keys = "";              // the port's own keys, tabs between them
     int pad = -1;                       // ... and its pad button (xsgui::PromptButton), -1 none
+    int word = -1;                      // a pad button with no picture (a touchpad, a paddle): its name (SDL_GamepadButton)
 };
 
 float Cap(const std::string& k, float x, float cy, bool draw) { return KeyCap(k.c_str(), x, cy, 32, c::kText, draw); }
@@ -142,6 +143,11 @@ float PadOf(const Ctl& c, float cx, float cy, bool draw = true) {
         for (const uint32_t m : c.masks)
             if (const int p = xsginput::PadButtonFor(m); p >= 0) b.push_back(xsginput::PromptOfPadButton(p));
     if (c.pad >= 0) b.push_back(c.pad);
+    if (b.empty() && c.word >= 0) {
+        const std::string n = xsginput::PadLabel(c.word);
+        const float w = Cap(n, 0, 0, false);
+        return draw ? Cap(n, cx - w * 0.5f, cy, true) : w;
+    }
     if (b.empty()) {
         if (draw) Text(kLabel, cx, cy, c::kText3, "\xe2\x80\x93", kC);
         return 0;
@@ -206,7 +212,7 @@ PauseGo Controls(const R& body) {
     if (xsgcfg::GetBool("game.auto_battle")) fight.push_back({"Auto battle", {xsginput::TargetMask("L3")}});
     const std::vector<Ctl> any = {
         {"Pause, settings", {}, "Esc", xsgui::kBack},
-        {"Fast-forward", {}, "Tab", PadFor(xsginput::TurboButton())},
+        {"Fast-forward", {}, "Tab", PadFor(xsginput::TurboButton()), xsginput::TurboButton()},
         {"Quick save", {}, "F5"},
         {"Quick load", {}, "F9"},
         {"Screenshot", {}, "F12"},
@@ -270,7 +276,8 @@ float FirstControls(const R& r) {
         rows[2] = {"Menu", 0, nullptr, xsgui::kMouseMiddle};
         rows.insert(rows.begin() + 3, {"Back", 0, nullptr, xsgui::kMouseRight});
     }
-    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, "Tab", turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
+    const std::string turbo_word = pad && turbo >= 0 ? xsginput::PadLabel(turbo) : "Tab";   // a button with no picture: its name
+    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, turbo_word.c_str(), turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
     // a pad picture can be missing (no pad's pictures yet): then the key, or the PS2 glyph's own key
     auto glyph = [&](const One& o, float cy, bool draw) {
         float w = 0;

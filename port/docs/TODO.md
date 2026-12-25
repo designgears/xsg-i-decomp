@@ -290,7 +290,8 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
     or bottom edge it goes to the hand's other side (not seen: no door came near an edge, at 21:9 the field is pillarboxed).
 - The same stretch (New Game to the first save, a load, quit to title) by the pad alone and by the keyboard alone (2026-12-26, headless,
   SDL's virtual pad, `.work/tools/hours/solo.py`): nothing needed another device; the pad has no fast-forward unless one is bound
-  (Settings, Controls). Devices changed in the middle (pad, mouse, keyboard; `solo.py`, `mix_fight.py`) in the field, the camp menu, a fight
+  (Settings, Controls; since `hours7` an extra button by default where the pad has one, MENU.md). Devices changed in the middle (pad,
+  mouse, keyboard; `solo.py`, `mix_fight.py`) in the field, the camp menu, a fight
   and a talk: every press did one step, none twice, and the prompts followed at once, but a mouse moved after the pad kept the pad's
   prompts in the HUD until a click (fixed: a motion counts, menu.cpp `Event`) and the camp menu's tabs moved 3 px between the pad's
   shoulder and the Q cap (fixed, pcui.cpp `Header`). That the pointer goes at a pad press is in the code (menu.cpp `PadFrame`), not seen:

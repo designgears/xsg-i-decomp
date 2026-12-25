@@ -366,7 +366,7 @@ bool VirtualPad() {
     SDL_INIT_INTERFACE(&d);
     d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     d.vendor_id = 0x7e57, d.product_id = 0x0001;
-    d.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1, d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_TOUCHPAD + 1, d.naxes = SDL_GAMEPAD_AXIS_COUNT;
     d.button_mask = (1u << d.nbuttons) - 1, d.axis_mask = (1u << d.naxes) - 1;
     d.name = "xsg test pad";
     d.Rumble = [](void*, Uint16 low, Uint16 high) {
@@ -575,6 +575,17 @@ void SetPlayers(int n) { g_players = n; }
 #ifdef XSG_GPU_SDL
 int TurboButton() {
     const std::string t = xsgcfg::Get("game.turbo_button");
+    if (t == "extra") {   // every usual button is the game's somewhere: one it has no use for, where the controller has one
+        static const SDL_GamepadButton kExtra[] = {SDL_GAMEPAD_BUTTON_TOUCHPAD, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1,
+#ifndef _WIN32   // Windows' Game Bar has Share: held, it records a clip
+                                                   SDL_GAMEPAD_BUTTON_MISC1,
+#endif
+        };
+        for (const SDL_GamepadButton b : kExtra)
+            for (auto& [id, p] : g_pads)
+                if (p.gp && SDL_GamepadHasButton(p.gp, b)) return int(b);
+        return -1;
+    }
     return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
 }
 int GoalButton() {
@@ -1056,6 +1067,8 @@ std::string PadLabel(int b, int make) {
         {SDL_GAMEPAD_BUTTON_LEFT_STICK, {"Left stick", "L3", "Left stick"}}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, {"Right stick", "R3", "Right stick"}},
         {SDL_GAMEPAD_BUTTON_DPAD_UP, {"Pad up", "Pad up", "Pad up"}}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, {"Pad down", "Pad down", "Pad down"}},
         {SDL_GAMEPAD_BUTTON_DPAD_LEFT, {"Pad left", "Pad left", "Pad left"}}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, {"Pad right", "Pad right", "Pad right"}},
+        {SDL_GAMEPAD_BUTTON_MISC1, {"Share", "Mic", "Capture"}}, {SDL_GAMEPAD_BUTTON_TOUCHPAD, {"Touchpad", "Touchpad", "Touchpad"}},
+        {SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, {"P1", "P1", "P1"}}, {SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, {"P3", "P3", "P3"}},
     };
     const int l = make >= 0 && make < 3 ? make : Layout();
     if (b >= 0 && b < 4) return kFace[l][b];
