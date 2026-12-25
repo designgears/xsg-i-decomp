@@ -443,6 +443,20 @@ def _u32(ctl, addr):
     return struct.unpack("<I", bytes.fromhex(ctl(op="peek", addr=addr, n=4)["hex"]))[0]
 
 
+def _player_parts(ctl, direct, count):
+    """Which of the direct floor headers the player walks on: only the one her actor's data_header
+    names (Chr.setID, chr.c; get.c Get_Height), or the first when none is set (UnduCheck).  Rooms
+    whose script switches parts (cf2790's ring: part 1 has the ring at the top, part 2 at the
+    bottom) would otherwise plan over floors that are not there for her."""
+    actor = _u32(ctl, ctl(op="sym", name="GameLoopState")["addr"] + 4)
+    header = _u32(ctl, actor + 0x4E0) if actor else 0
+    if not header:
+        return [0] if count else []
+    if direct <= header < direct + 20 * count and (header - direct) % 20 == 0:
+        return [(header - direct) // 20]
+    return list(range(count))
+
+
 def triggers(ctl):
     """Walk-in triggers of the current map: {trigger: {"x", "z", "y", "tris"}}.
 
@@ -458,7 +472,7 @@ def triggers(ctl):
     count = h[1]
     direct = struct.unpack_from("<I", h, 4)[0]
     found = {}
-    for k in range(count):
+    for k in _player_parts(ctl, direct, count):
         dh = bytes.fromhex(ctl(op="peek", addr=direct + 20 * k, n=20)["hex"])
         n, _ident, vd, nd, sl, table = struct.unpack("<HHIIII", dh)
         if not n:
@@ -500,7 +514,7 @@ def triggers(ctl):
 
 
 def floor_mesh(ctl):
-    """The player's floor (CurrentColiHead direct headers): [(a, b, c, attr)] with a/b/c = (x, y, z)."""
+    """The player's floor (her part of CurrentColiHead's direct headers): [(a, b, c, attr)] with a/b/c = (x, y, z)."""
     head = _u32(ctl, ctl(op="sym", name="CurrentColiHead")["addr"])
     if not head:
         return []
@@ -509,7 +523,7 @@ def floor_mesh(ctl):
         return []
     out = []
     direct = struct.unpack_from("<I", h, 4)[0]
-    for k in range(h[1]):
+    for k in _player_parts(ctl, direct, h[1]):
         n, _ident, vd, nd, sl, table = struct.unpack("<HHIIII", bytes.fromhex(ctl(op="peek", addr=direct + 20 * k, n=20)["hex"]))
         if not n:
             continue

@@ -23,11 +23,14 @@ then "The Proto Merkabah").
   are not on the way to the door; tower 2 was entered, tower 3 not (below).
 - **Tower 2, entered (`.work/tools/ending/side.py`, save `tw_2a`):** the hall's floors are islands joined only by rooms: from
   the middle bridge cf2770's trigger 2 -> the hall at y 40 east (entry 4) -> trigger 5 -> cf2790's top (y 30), the ring with a
-  save point and a console.  The console's button ("Yes") runs the ring's 360 ticks and sets 8050, but the ring and she stay at
-  the top (y 29), boxed in on it, and the question comes back (save `tw_2a_ring`).  The frozen original (`.work/original`) does
-  the same with the same save and steps (`.work/tools/ending/ring_check.py`): not from the port's changes.  Its script moves the
-  ring (`wa`, map unit 143) every tick of the 360 and puts her on the bottom's floor (`player.setID(2)`); whether the PS2 does is
-  not known.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
+  save point and a console.  The console's button ("Yes") lowers the ring around the console (`wa`, map unit 143) from y 30 to
+  y 0 in 360 ticks and sets 8050; asked again, it raises it.  She stays on the console's platform (y 29), which is not part of
+  the ring: `player.setID(2)` gives her the room's walk-mesh part 2, where the ring joins the bottom's floor and the top keeps
+  only the spoke from the console to door 4 (trigger 4, to cf2870).  Seen on both builds (`.work/tools/ending/ring_check.py`,
+  `.work/shots/ending/ring_descent_ours7.png`): the ring goes down, and she walks the spoke out to cf2870.  An earlier "boxed
+  in" was the harness': `nav` planned over all of a room's walk-mesh parts merged; it now takes only hers (`data_header`, as
+  `Get_Height` does).  Every function on the way (the unit's peer, `setTranslate`, `MAP_updateUnitPartsSequence`, `setID`,
+  `UnduCheck`) is C that builds the PS2's own bytes.  cf2790's trigger 1 -> cf2800, the stairs round the shaft: its floors
   (y 30, 20, 10, 0) join only by ladders, and the harness' `nav.ladder` did not take hold of ladder 0.  Not played: the boss at
   the shaft's bottom, button 8056, Segment Address 12 (cf2790 y 20), cf2810, tower 3, 8057.
 - **A room part with no camera area:** besides `GetNearestCenter`, `CameraType0` (`src/main/game_camera.c`) walked the walk
