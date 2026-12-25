@@ -112,7 +112,8 @@ The mouse (`GPU_MOUSE_UI_CASINO`, `mini_g.c xsgCasinoHit`): 20 + a place and 30 
 (44 Back), 50 + a prize row and 58 Take, 70 + a line, 85 / 90 + a line its - / +, 77 Spin, 80 + the reel that stops next,
 100 + a reel of the nine (a turning one stops), 109 Spin / Take all, 110 Gets down, 120 + a row of the data viewer.
 A click on a place or a row chooses it and confirms; on a prize row or a viewer row it chooses, on the chosen one it
-takes or views.
+takes or views. With the mouse the slot's Spin / Stop button carries its word alone, centred; "Bet on a line" shows under it
+only while no line is bet.
 
 ## Xenocard's screens
 

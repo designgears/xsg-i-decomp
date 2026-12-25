@@ -696,9 +696,9 @@ void Deck(const SlotLay& l) {
     Slab(b, look, 16);
     if (over) Stroke(b.in(-3), IM_COL32(255, 255, 255, 170), 2, 16);
     const char* say = k.state == 1 ? "Stop" : k.state == 2 ? (k.payout > 0 ? "Take all" : "Go on") : "Spin";
-    TextAt(kTitle, 1, b.cx(), b.cy() - 18, InkOf(look, can), say, kC);
+    TextAt(kTitle, 1, b.cx(), b.cy() - (can && ui.device == kMouse ? 0 : 18), InkOf(look, can), say, kC);   // alone: centred
     if (can && ui.device != kMouse) PromptPs2(PM_GLYPH_CIRCLE, b.cx() - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 32, 0, false) * 0.5f, b.cy() + 46, 32, InkOf(look));
-    else Text(kLabel, b.cx(), b.cy() + 46, InkOf(look, false), k.event ? "" : "Bet on a line", kC);
+    else if (!can) Text(kLabel, b.cx(), b.cy() + 46, InkOf(look, false), k.event ? "" : "Bet on a line", kC);
     if (can) Hot(b, GPU_MOUSE_UI_CASINO, kSpin);
 }
 
