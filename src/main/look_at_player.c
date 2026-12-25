@@ -398,9 +398,9 @@ void GameCfPlayerMove(void)
                 + *(float *)(CfCameraDefine + 0x34);
 #ifdef PORT_HOST
             {   /* the third-person camera: by where it looks, and in every direction, not in sixteen */
-                extern int xsg_freecam_yaw(float *yaw);
+                extern int xsg_freecam_walk(float x, float y, float *yaw);
                 float yaw;
-                if (xsg_freecam_yaw(&yaw))
+                if (xsg_freecam_walk(x, y, &yaw))
                     angle = atan2f(x, y) + yaw;
             }
 #endif

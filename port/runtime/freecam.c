@@ -89,6 +89,11 @@ static struct {
     int turns;                  /* ... it comes round behind her there, until the player turns it */
     int centres;                /* the button that puts it behind her was pressed: so many frames more it goes there */
     unsigned held;              /* the pad's buttons the last time */
+    float toward;               /* she faces it, a wall holding it near: 0 not, 1 all; it looks at her rather than over her */
+    int side;                   /* the way it comes round to more room: 1 or -1, 0 not */
+    int steers;                 /* into a room: 1 the stick not yet seen there, 2 she walks by `steer` while it is held so */
+    float steer, steer_at;      /* ... the direction the stick goes by then, and the stick's own as it was held coming in */
+    int loose;                  /* ... so many frames it has not been held */
 } cam;
 
 /* The settings, read again only when the file has changed: the renderer's bridge asks for every batch whether this camera
@@ -256,12 +261,35 @@ int xsg_freecam_on(void)
 {
     return cam.on && wanted();
 }
-/* Walking goes by its direction */
+/* Its direction */
 int xsg_freecam_yaw(float *yaw)
 {
     if (!xsg_freecam_on())
         return 0;
     *yaw = cam.yaw;
+    return 1;
+}
+/* look_at_player.c: the direction the stick (x, y: -128..127, down positive) goes by.  Walking goes by the camera's, but into a
+   room with the stick held she walks on as she came in, until it is let go or turned: the camera there is behind her or to the
+   side, and with the stick held to the right as she went through the door (it was at her right) she turned right after it and
+   walked along the wall (cf0030 to cf0040).  Let go for a moment is not let go: the game has no stick for a frame of the room's
+   first ones */
+int xsg_freecam_walk(float x, float y, float *yaw)
+{
+    const char *player = PTR(GameLoopState, GLS_PLAYER);
+    const float a = atan2f(x, y);
+    const int held = x * x + y * y > 48.0f * 48.0f;
+
+    if (!xsg_freecam_on())
+        return 0;
+    cam.loose = held ? 0 : cam.loose + 1;
+    if (cam.steers == 1 && held && player)
+        cam.steer = turned(F32(player, PL_FACING) - a), cam.steer_at = a, cam.steers = 2;
+    else if (cam.steers == 2 && (cam.loose > 8 || (held && fabsf(turned(a - cam.steer_at)) > 0.6f)))
+        cam.steers = 0;
+    else if (cam.steers == 1 && cam.loose > 8)
+        cam.steers = 0;             /* (she came in standing) */
+    *yaw = cam.steers == 2 ? cam.steer : cam.yaw;
     return 1;
 }
 /* act_2.c: the leader and what she carries fade when it comes near her head; anybody else and what they carry when it is in them
@@ -945,6 +973,8 @@ void xsg_freecam(int fresh)
            menu where a wall had held it nearer (cf0239).  Not while it is still finding its way into the room: set anew again,
            the room's first frames begin again */
         fresh = !(cam.far_ > 0 && cam.enters == 0 && map == cam.map && dx * dx + dy * dy + dz * dz < 1.0f);
+        if (fresh && map != cam.map)
+            cam.steers = 1;     /* (and not again in the room's first frames, set anew there) */
         cam.on = 1, cam.map = map, jumps++;
         taken(sh);
         if (fresh) {

@@ -8,6 +8,7 @@ extern "C" {
 
 int xsg_freecam_on(void);               /* it has the picture */
 int xsg_freecam_yaw(float *yaw);        /* ... and its direction */
+int xsg_freecam_walk(float x, float y, float *yaw);     /* look_at_player.c: the direction the stick goes by */
 
 int xsg_walls_ready(void);
 void xsg_walls_frame(const float *around, float reach);
