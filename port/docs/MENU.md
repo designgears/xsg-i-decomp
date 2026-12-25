@@ -80,7 +80,8 @@ the first time a control is of use (`hud_hint.cpp`): moving, then looking around
 and looking at things, the menu, the large map, pause and settings, and in a fight, while an attack is being chosen
 among two or more enemies, choosing another target. One at a time, each after some seconds of the field being the
 player's (`PmLogHud.field`: no event, talk, fight, minigame or window) with no dialog and no page of the game's own
-tutorial up; never over a menu or the map. Its key or button follows the device in use and the bindings. Done is done
+tutorial up; never over a menu or the map. Its key or button follows the device in use and the bindings, at
+once when the pad is taken up in the field (`menu.cpp PadFrame`, not only at the next menu). Done is done
 whether the hint showed or not: whoever finds a control alone never reads its hint. A done hint turns into a check and
 goes; one left alone goes after 12 seconds and comes back later, three times at most. Done ones are kept in
 `[game] hints_done` (a bit each); "Show the hints again" sets it to 0. Running needs no hint: it is the default, and

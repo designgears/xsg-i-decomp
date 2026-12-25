@@ -392,6 +392,9 @@ void PadFrame() {
     int lx = 0, ly = 0;
     xsginput::MenuPad(&b, &lx, &ly);
     xsgui::PromptsFrame(xsginput::UsingPad());
+    static bool pad_was;     // the gamepad taken up in the field: the hints over it change at once, not at the next menu
+    if (xsginput::UsingPad() && !pad_was) pcui::PadUsed();
+    pad_was = xsginput::UsingPad();
     const uint32_t hit = b & ~prev;
     prev = b;
     if (pcui::SetupUp()) { pcui::PadInput(b, lx, ly); return; }

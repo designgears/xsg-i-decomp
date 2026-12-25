@@ -850,6 +850,7 @@ bool NoticeUp(double now) {
 }
 bool MouseInUse() { return g_device == kMouse; }
 void KeyboardUsed() { if (g_device == kPad) g_device = kKeyboard; }
+void PadUsed() { g_device = kPad; }
 void Away(bool away) { g_away = away; }
 bool TextWanted() { return Active() && TextOpen(); }
 void Say(const char* msg, bool bad, double now) {

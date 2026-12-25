@@ -143,8 +143,9 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
   spectacle leaves the pointer out of that KWin's pictures.
 - Skip by press, the centring button and rumble per motor were run through SDL's own virtual gamepad (`[debug] input_test` kind `pad`), not a
   real pad; rumble's effect on a motor was read from what SDL hands the pad, not felt.
-- The native menus follow the bindings (MENU.md, Keys) since 2026-12-25; checked headless with odd bindings at the title's settings only, not in
-  the camp menu's pages, the shops or the minigames' screens, nor with a real pad.
+- The native menus follow the bindings (MENU.md, Keys) since 2026-12-25; checked headless with odd bindings (confirm, back, the tabs and the
+  extra actions all moved, keys and SDL's virtual pad) at the title's settings, the camp menu's Party, Items and Ether pages, a shop's Buy
+  dialog, the battle screen's commands and the field's hints. Not in a minigame's screens (the drill was not reached), nor with a real pad.
 
 ## The first hour, as a new player sees it (2026-12-25)
 
@@ -157,8 +158,12 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Not checked: the Windows README on Windows, a real pad (the headless pad prompts were forced to the pad's layout), the mouse on
   these screens in a real window (headless by `input=` at 1920x1080 only: title, New Game, pause page, its Load, setup card), Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
   event slot's name while an event is up.
+- Played again from New Game with the keyboard and mouse and with a pad (2026-12-25, headless): the opening, the simulator's tutorial fight.
+  Left as it is: in a shop's quantity, Down at 1 goes round to the most the money buys (54 Med Kits at once); the dialog shows the total.
 
 ## Bugs
+- The test rooms (`[debug] room` = shop, casino, field) stayed on the title in headless runs on 2026-12-25 (with and without `input_test` and
+  `agent_keys`): the title's own menu or the opening came up instead. Not looked into; saves from `route.py` stood in for them.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves it 0.2 to 0.4 m in one
   frame (cf1850, cf0621). Back from a fight and after the menu it goes on from where it was (cf0239 0). Looking down under a beam, out of a
