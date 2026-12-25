@@ -309,7 +309,8 @@ void Arms() {
     std::snprintf(b, sizeof b, "%s", me.name);
     if (G().players > 1) std::snprintf(b, sizeof b, "Player %d: %s", G().player + 1, me.name);
     Text(kTitle, ui.page.x, kTop, c::kText, b);
-    const float x = std::max(InPicture(204 * 16, 0).x, ui.page.r() - 1080), w = ui.page.r() - x;
+    // the machine stands at about x 121 of the game's 512, its hands and what they hold out to about 205: the panel begins past them
+    const float x = std::max(InPicture(240 * 16, 0).x, ui.page.r() - 1080), w = ui.page.r() - x;
     // the three places, each with what it has: the shoulder buttons go through them
     const float tw = (w - 20) / 3;
     for (int i = 0; i < 3; ++i) {
