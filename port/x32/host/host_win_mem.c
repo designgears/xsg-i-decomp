@@ -129,11 +129,11 @@ static int carve(int64_t off, uint64_t len)
         }
     for (int k = i; k <= j; k++)
         if (pc[k].kind != HOLE && to_hole(k)) return -1;
-    if (j > i) {   /* neighbouring placeholders into one */
-        int64_t s = pc[i].off, e = pc[j].off + (int64_t)pc[j].len;
+    for (; j > i; j--) {   /* neighbouring placeholders into one, two at a time: what VirtualFree documents */
+        int64_t s = pc[i].off, e = pc[i + 1].off + (int64_t)pc[i + 1].len;
         if (!VirtualFree(at(s), (SIZE_T)(e - s), MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) return hw_fail();
         pc[i].len = (uint64_t)(e - s);
-        pc_remove(i + 1, j - i);
+        pc_remove(i + 1, 1);
     }
     if (pc[i].off < off) {   /* split off what lies before, then what lies after */
         int64_t s = pc[i].off;
@@ -224,9 +224,20 @@ void host_decommit(uint32_t off, uint32_t len)
     ReleaseSRWLockExclusive(&wmu);
 }
 
+/* Still committed; the contents may go.  MEM_RESET takes every page it touches, so only the pages wholly inside
+ * [off, off+len) (the heap's blocks start and end mid-page, beside live ones), and one call per piece of private
+ * memory, as one call cannot cross two of VirtualAlloc's allocations. */
 void host_discard(uint32_t off, uint32_t len)
 {
-    VirtualAlloc(x32_base + off, len, MEM_RESET, PAGE_READWRITE);   /* still committed; the contents may go */
+    int64_t s = ((int64_t)off + 4095) & ~(int64_t)4095, e = ((int64_t)off + len) & ~(int64_t)4095;
+    if (s >= e) return;
+    AcquireSRWLockShared(&wmu);
+    for (int k = pc_find(s); k < npc && pc[k].off < e; k++) {
+        struct piece *p = &pc[k];
+        int64_t pe = p->off + (int64_t)p->len, a = p->off > s ? p->off : s, b = pe < e ? pe : e;
+        if (p->kind == PRIV && a < b) VirtualAlloc(at(a), (SIZE_T)(b - a), MEM_RESET, PAGE_READWRITE);
+    }
+    ReleaseSRWLockShared(&wmu);
 }
 
 /* ---- mmap ------------------------------------------------------------------------------------ */

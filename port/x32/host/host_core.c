@@ -244,7 +244,15 @@ int x32h_mem_write(x32p dst, x32p src, uint32_t n)
 }
 
 /* the pages' contents may go: big free blocks of the heap (host_heap.c) */
-void host_discard(uint32_t off, uint32_t len) { madvise(x32_base + off, len, MADV_DONTNEED); }
+/* only the pages wholly inside [off, off+len): the heap's blocks start and end mid-page, beside live ones, and
+   MADV_DONTNEED zeroes the whole of every page it is given */
+void host_discard(uint32_t off, uint32_t len)
+{
+    static uint64_t page;
+    if (!page) page = (uint64_t)sysconf(_SC_PAGESIZE);
+    uint64_t s = ((uint64_t)off + page - 1) & ~(page - 1), e = ((uint64_t)off + len) & ~(page - 1);
+    if (s < e) madvise(x32_base + s, e - s, MADV_DONTNEED);
+}
 
 /* ---- processes ------------------------------------------------------------------------- */
 void x32h_exit(int code) { exit(code); }
