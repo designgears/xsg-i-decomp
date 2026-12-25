@@ -393,6 +393,20 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     if (d.sky) cmd->set_program(g_prog);
 }
 
+/* A shot whose room ends beside a narrower picture (wide_frame.c): black beside that */
+void Framed(Vulkan::CommandBuffer& cmd, const Vulkan::Image& out, float wide, float show) {
+    const uint32_t w = out.get_width(), side = uint32_t(std::max(0.0f, float(w) * (1.0f - show / wide) * 0.5f));
+    if (!side) return;
+    cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = 1;
+    rp.color_attachments[0] = &out.get_view();
+    rp.clear_attachments = rp.store_attachments = 1;
+    rp.render_area = {{0, 0}, {side, out.get_height()}};
+    for (int k = 0; k < 2; ++k, rp.render_area.offset.x = int32_t(w - side)) cmd.begin_render_pass(rp), cmd.end_render_pass();
+    cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+}
+
 Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
     g_plan = picture::Next(period);
     surface::Tick(*g_dev);
@@ -457,6 +471,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     /* The buffer goes on being drawn into; what is shown is a copy */
     Vulkan::ImageHandle out;
     if (const Vulkan::Image* const from = Shown(f)) out = picture::Finish(*cmd, *from, g_plan);
+    if (out && f.show) Framed(*cmd, *out, st.wide, float(f.show));
     if (out) mouse::Draw(*cmd, f, scene.sides, *out, st.wide);
     if (g_read) g_read(st);
     picture::Ended(*cmd);
@@ -533,6 +548,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     if (look) n->look = *look;
     n->came = xsgrate::Ns();
     n->f.vsync = s.frame;
+    n->f.show = s.show;
     ++g_done;
     Bury();
     if (auto p = Render(n->f, 0, nullptr, nullptr)) g_picture = p;

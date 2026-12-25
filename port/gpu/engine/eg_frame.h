@@ -132,8 +132,9 @@ struct Frame {
     std::vector<PrimVertex> prim_vertices;
     uint32_t unnamed = 0;               /* textures nobody can say the origin of: those draws are left out */
     uint32_t large = 0;                 /* ... that cover a good part of the picture: it is not to be shown */
+    uint32_t show = 0;                  /* framed at this width in the GS's pixels, black beside it; 0: all of it (EgStep.show) */
     std::shared_ptr<Before> before = std::make_shared<Before>();
-    void Clear() { items.clear(), parts.clear(), joints.clear(), cams.clear(), prims.clear(), prim_vertices.clear(), unnamed = large = 0, before = std::make_shared<Before>(); }
+    void Clear() { items.clear(), parts.clear(), joints.clear(), cams.clear(), prims.clear(), prim_vertices.clear(), unnamed = large = show = 0, before = std::make_shared<Before>(); }
 };
 
 }  // namespace eg

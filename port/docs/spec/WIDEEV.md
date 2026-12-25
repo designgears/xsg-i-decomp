@@ -14,6 +14,14 @@ Still open:
 - The council's hall (ev2021 3502, 3554, 5236; ev2101 11828) and ev3391 (4262-4282) show a black wedge that only the new engine draws, ev3391's well into
   the 4:3 picture. In the hall, hiding the pillar `hashira_original09` clears it. What was ruled out: `.work/tools/wide/NOTES.md`.
 - The red alarm of ev2042 ends at 16:9 (a 21:9 matter). The ends of ev2041 and ev3140, ev2020's see-through figure and ev2131's tint were not caught.
+
+**Second round with `renderer.engine = new` (2026-12-25, `.work/shots/wide/`, how in `CAMERA.md`)**:
+- The black wedge is gone: the game's projected shadow is now kept inside its marks (DATE). `date1_sheet.jpg`, `date1_b.jpg`.
+- ev2401 (from the start to about 720) and ev2090 (5768 to 6310) are framed at about 3:2, black beside them: their rooms end there. ev2450 (1082 to 4384),
+  ev3090 682 and ev1430 3604 looked clean in the pictures taken. `wide2_sheet.jpg` (before left, after right; with ev2042).
+- The red alarm of ev2042 covers the whole width. The closing fades of ev2041 and ev3140 cover the whole width at 21:9.
+- ev2160 around 610: the brown see-through pane at the top ends in a straight edge at 4:3 and with the classic renderer too; it is the window as made (`b2_2160.jpg`).
+- Not looked at again: the Gnosis, ev2020's see-through figure (the pictures taken missed it), ev2131's tint.
 - The 44 late scenes: about 25 of them are short links that go on within one or two seconds. ev3000 does not start from the test jump. ev3503,
   ev3250, ev3470 and ev3230, picked out by the gap finder, are dark scenery. On the sheets (a picture every 2 s) nothing is missing and no picture is black that should not be.
 

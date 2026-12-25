@@ -96,6 +96,20 @@ The new engine drops such triangles as the VU does only inside the 4:3 picture. 
 or behind the camera is drawn (`eg_part.frag`, `eg_side.frag`: draws into the screen, mode bit 8192).  That closes the end of ev2160's warp
 tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.
 
+The new engine also keeps DATE (draw only where the top bit of the alpha says so) for model parts (`eg_scene.cpp`, `DateReady` in
+`eg_prim.cpp`).  The game lays its projected shadow by drawing parts of the room once more, darkened, inside marks it put in the alpha.
+The widened culling brings more of the room into that pass (the pillar `hashira_original09` in the council's hall, ev3391's floor), and
+without the mask all of it went dark: the black wedge of ev2021, ev2101 and ev3391.
+
+A flat fill drawn over all of 4:3 and past it is stretched to reach as far past the wide picture (`Prim::fill`, `Image::flat`).  ev2042's
+red alarm is a 700-pixel square from a 32-texel image whose last column is dark; it ended short of 16:9 at the right.  Being flat, the
+middle is the same.
+
+Where a shot's room simply ends and nothing was made there to be seen, the shot is framed narrower, black beside it, rather than given
+scenery that was never there: `port/runtime/wide_frame.c`, a line each (the scene, the box the camera is in, the width in the GS's
+pixels), carried by `EgStep.show`, so with `renderer.engine = new` only.  ev2401 (the hangar's back wall, which ends at 16:9 too) and
+ev2090 (the galley's open door) are framed at 588, about 3:2.
+
 ## In-between pictures
 
 With `[display] frame_rate` above the original the renderer makes pictures of its own between two of the game's.  For

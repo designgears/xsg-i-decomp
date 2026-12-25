@@ -36,9 +36,9 @@ As of 2026-12-25. Take a line out when it is done.
 ## Bugs
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
-- Widescreen: scenery ends at the side in ev2401, ev2090, ev2450, ev3090, ev1430 and perhaps the Gnosis (`spec/WIDEEV.md`).
-- New engine, widescreen: a black wedge in the council's hall (ev2021, ev2101) and in ev3391 (`spec/WIDEEV.md`).
-- Widescreen 21:9: the red alarm of ev2042 ends at 16:9.
+- Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
+  The Gnosis is not judged yet (`spec/WIDEEV.md`).
+- Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
   one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.
@@ -48,7 +48,8 @@ As of 2026-12-25. Take a line out when it is done.
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
-- ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s.
+- ev3000 in widescreen (it does not start from the test jump); the late cutscenes only at a picture every 2 s. The new engine's framing
+  and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2020's see-through figure, ev2131's tint.
 - The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
