@@ -65,8 +65,8 @@ struct Section { const char* name; const char* icon; std::vector<Row> rows; void
 int g_section;
 bool g_in_rows;             // the focus is on the rows; else on the left column
 int g_col;                  // the left column's entry
-int g_sel[8];               // the row, per section
-List g_list[8];
+int g_sel[16];              // the row, per section
+List g_list[16];
 int g_cell;                 // a binding row's cell: two keys, the gamepad
 std::string g_drag;         // the slider the mouse holds
 int g_way = 1;              // the last step's direction: a new value comes from there
