@@ -92,20 +92,20 @@ vec3 SkyStarsAt(vec3 way, float n, float many, float pixel) {
         const vec2 at = ((c + 0.2 + 0.6 * h.yz) / n) * 2.0 - 1.0;
         const vec3 p = normalize(axis == 0 ? vec3(sign(way.x), at) : axis == 1 ? vec3(at.x, sign(way.y), at.y) : vec3(at, sign(way.z)));
         const float far = acos(clamp(dot(p, way), -1.0, 1.0)) / max(pixel, 1e-6);       // in pixels
-        const float bright = pow(h.y * h.z, 2.2) * 2.2 + 0.08, r = 0.55 + 0.35 * min(bright, 1.0);
+        const float bright = pow(h.y * h.z, 2.2) * 0.9 + 0.12, r = 0.45 + 0.2 * min(bright, 1.0);
         const vec3 tint = h.z > 0.5 ? mix(vec3(1.0), vec3(1.0, 0.9, 0.78), h.x / many) : mix(vec3(1.0), vec3(0.78, 0.86, 1.0), h.x / many);
         light += exp(-far * far / (2.0 * r * r)) * bright * tint;
     }
     return light;
 }
-// sky_night.cpp: space over Kukai, as cf2020 shows it (MC_KUK02 utyuu): black, many faint stars and few bright ones, a little
-// light from the colony along the horizon.  0..1
+// sky_night.cpp: space over Kukai, as cf2020 shows it (MC_KUK02 utyuu): a dark navy, lighter toward the colony along the
+// horizon, and sparse stars of a pixel, none of them near white (there the brightest is about half).  0..1
 vec3 SkyNight(vec3 way) {
     const float up = way.y, pixel = length(fwidth(way));
-    vec3 c = mix(vec3(0.030, 0.032, 0.052), vec3(0.004, 0.005, 0.012), smoothstep(-0.02, 0.45, up));
+    vec3 c = mix(vec3(0.17, 0.21, 0.25), vec3(0.12, 0.13, 0.18), smoothstep(-0.02, 0.45, up));
     if (up < 0.0) return c * smoothstep(-0.25, 0.0, up);
-    const vec3 stars = SkyStarsAt(way, 90.0, 0.22, pixel) + SkyStarsAt(way, 260.0, 0.14, pixel) * 0.35;
-    return c + stars * 0.75 * smoothstep(0.0, 0.12, up);
+    const vec3 stars = SkyStarsAt(way, 90.0, 0.035, pixel) + SkyStarsAt(way, 200.0, 0.02, pixel) * 0.45;
+    return c + stars * 0.5 * smoothstep(0.0, 0.12, up);
 }
 // The picture's upper edge, all of it: a dome's top has no picture, only that row of texels running together in one point
 vec3 SkyTop(ivec2 size) {
