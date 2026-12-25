@@ -107,7 +107,9 @@ void Title() {
     const float in = float(G().fade) / 1000;
     if (const ImTextureID pic = ArtImage(2)) {      // the machine on the left, fading out to the right by itself
         const float w = 1440;
-        Image(pic, {0, 0, w, ui.H}, {0, 0}, {1, 1}, IM_COL32(int(230 * in), int(230 * in), int(230 * in), 255));
+        Image(pic, {ui.scene, 0, w, ui.H}, {0, 0}, {1, 1}, IM_COL32(int(230 * in), int(230 * in), int(230 * in), 255));
+        // (its picture is cut off at its left side: hidden by the window's edge, or else faded out)
+        if (ui.scene > 1) GradH({ui.scene - 1, 0, 260, ui.H}, IM_COL32(0, 0, 0, 255), IM_COL32(0, 0, 0, 0));
     }
     const float keep = ui.a, x = std::max(ui.W * 0.5f, 690.0f), w = 460, h = 58;
     ui.a *= in * Smooth(float(Age(Key("rg title")) / 0.15));

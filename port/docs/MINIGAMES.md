@@ -18,7 +18,8 @@ Two ways, chosen per minigame:
 
 `src/ov12` runs as ever and publishes `HudRg` (`port/runtime/hud_shared.h`) through `port/runtime/hud_agws.c`;
 `port/gpu/ui/agws.cpp` draws it. The machine being chosen is the game's own model. The title's picture is decoded from
-the disc's texture by `hud_picture.cpp` and freed when the minigame is left.
+the disc's texture by `hud_picture.cpp` and freed when the minigame is left; it stands at the scene's left side (`ui.scene`), which in a
+window wider than widescreen draws (32:9) is not the window's.
 
 **Controls.** The PS2 steers with two sticks like a tank's levers. `[game] agws_controls = pc` (the standard) walks with
 one stick or the keys and turns with the other stick or the mouse; `sticks` is the PS2's. The controls page of the
