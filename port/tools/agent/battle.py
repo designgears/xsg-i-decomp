@@ -9,13 +9,14 @@ A turn: when someone is below HEAL_AT of their HP and the acting member has Medi
 caster, RIGHT steps to the next member); otherwise attack (TRIANGLE: the far attack, which
 also reaches flying enemies; SQUARE the near one, CIRCLE the finisher).
 """
+import os
 import struct
 
 UP_SIZE = 0x180
 SHION = 3
 HEAL_AT = 0.4
 _healed = set()   # members who healed since the enemy last hit (one healer at a time)
-LOG = "/srv/projects/xsg-i-decomp/.work/agent/battle.log"
+LOG = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), ".work", "agent", "battle.log")   # this checkout's
 _last = None
 
 
@@ -103,6 +104,7 @@ def turn(ctl, tick):
     if unit != _turn_unit:
         _turn_unit = unit
         ctl(op="idle", n=20)   # the command panel comes up
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a") as f:
             f.write(f"turn {me['chara']}: " + " ".join(f"{m['chara']}:{m['hp']}/{m['max_hp']} ep{m['ep']}" for m in ms) + "\n")
         live = [m for m in ms if m["hp"] > 0]

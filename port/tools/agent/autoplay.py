@@ -76,9 +76,11 @@ def unstick(ctl, tries=6):
     return can_move(ctl)
 
 
-def run(ctl, max_frames=20000, shots="/srv/projects/xsg-i-decomp/.work/agent/shots", idle_stop=90, quiet=False):
-    """Autoplay until the field needs moving; returns the last state."""
-    os.makedirs(shots, exist_ok=True)
+def run(ctl, max_frames=20000, shots=None, idle_stop=90, quiet=False):
+    """Autoplay until the field needs moving; returns the last state.  shots: a folder for a picture at every scene change
+    (None: none, each costs a moment)."""
+    if shots:
+        os.makedirs(shots, exist_ok=True)
     class A: pass
     a = A(); a.max_frames = max_frames; a.shots = shots; a.idle_stop = idle_stop
     return _loop(ctl, a, quiet)
@@ -103,9 +105,9 @@ def _loop(ctl, a, quiet):
     while st["frame"] - start < a.max_frames:
         if st["scene"] != last_scene:
             last_scene = st["scene"]
-            p = os.path.join(a.shots, f"{st['frame']:07d}_{st['scene']}_{st['map']}.png")
-            ctl(op="idle", n=20)
-            ctl(op="shot", path=p)
+            if a.shots:
+                ctl(op="idle", n=20)
+                ctl(op="shot", path=os.path.join(a.shots, f"{st['frame']:07d}_{st['scene']}_{st['map']}.png"))
             print(time.strftime("%H:%M:%S"), "scene", st["scene"], st["map"], "mode", st.get("mode"), flush=True)
         w = windows(ctl)
         waiting = [x for x in w if x[3] in (0, 3, 4) and x[2] in (8, 0x11)]
@@ -116,8 +118,9 @@ def _loop(ctl, a, quiet):
             idle = 0
         elif menu:
             print("menu at", st["frame"], st["scene"], "- default choice", flush=True)
-            ctl(op="idle", n=10)
-            ctl(op="shot", path=os.path.join(a.shots, f"{st['frame']:07d}_menu.png"))
+            if a.shots:
+                ctl(op="idle", n=10)
+                ctl(op="shot", path=os.path.join(a.shots, f"{st['frame']:07d}_menu.png"))
             st = ctl(op="press", buttons="CIRCLE", hold=2, gap=10)
             idle = 0
         elif mode == 3:
@@ -140,8 +143,9 @@ def _loop(ctl, a, quiet):
                 break
         else:
             st = ctl(op="idle", n=2)
-    p = os.path.join(a.shots, f"{st['frame']:07d}_handback.png")
-    ctl(op="shot", path=p)
+    p = os.path.join(a.shots, f"{st['frame']:07d}_handback.png") if a.shots else None
+    if p:
+        ctl(op="shot", path=p)
     if not quiet:
         print("HANDBACK", json.dumps(st), p, flush=True)
     return st

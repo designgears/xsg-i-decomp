@@ -10,6 +10,7 @@ turns the wanted world direction into a stick.  It re-probes when the motion sto
 (the camera turned, or the player is stuck).
 """
 import math
+import os
 import struct
 
 ACTOR_SIZE = 0xA70     # game_radar.c RadarActor
@@ -228,7 +229,8 @@ def climb(ctl, top, bottom, down=True):
     return st
 
 
-WEDGE_LOG = "/srv/projects/xsg-i-decomp/.work/agent/wedges.log"
+AGENT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), ".work", "agent")   # this checkout's
+WEDGE_LOG = os.path.join(AGENT, "wedges.log")
 
 
 def unwedge(ctl):
@@ -262,6 +264,7 @@ def unwedge(ctl):
             ctl(op="poke", addr=pp + 0x10, hex=struct.pack("<3f", nx, p[1], nz).hex())
             ctl(op="step", n=2)
             if autoplay.can_move(ctl):
+                os.makedirs(AGENT, exist_ok=True)
                 with open(WEDGE_LOG, "a") as f:
                     f.write(f"{time.strftime('%F %T')} {st['scene']} {st['map']} frame {st['frame']} at {p!r} -> {nx:.3f},{nz:.3f} (r {r})\n")
                 return True
@@ -440,7 +443,7 @@ def _inside(p, t):
 
 
 BLOCKED = []   # (x, z, y): places the player could not pass (locked doors...); triangles near them are skipped
-BLOCKED_FILE = "/srv/projects/xsg-i-decomp/.work/agent/blocked.json"   # per map, kept across runs
+BLOCKED_FILE = os.path.join(AGENT, "blocked.json")   # per map, kept across runs
 _blocked_map = None
 
 
@@ -459,6 +462,7 @@ def _blocked_save(map_name, blocked):
     except (OSError, ValueError):
         d = {}
     d[map_name] = [list(b) for b in blocked]
+    os.makedirs(AGENT, exist_ok=True)
     json.dump(d, open(BLOCKED_FILE, "w"))
 
 
