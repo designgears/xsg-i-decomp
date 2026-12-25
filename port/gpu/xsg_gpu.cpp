@@ -617,7 +617,6 @@ struct Renderer {
         InitCrt();
         eg::warm::Start(*dev, eg::On());
         xsgglyph::Init();
-        xsgglyph::SetGs(&gs);
         xsgui::HudInit(shm);
         xsgui::PointerInit(shm);
         pcui::Init(shm);
@@ -640,6 +639,7 @@ struct Renderer {
         if (gs_debug_mode) gs.set_debug_mode(gs_debug);
         xsgprof::Mem("the GS");
         xsgnative::Wake();
+        xsgglyph::SetGs(&gs);       // (glyph_log reads its memory: not before it is there)
         return gs_on = true;
     }
     DebugMode gs_debug = {};
