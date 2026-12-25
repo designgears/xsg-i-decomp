@@ -290,8 +290,9 @@ void QuestionDraw() {
     }
     case Question::kCount: {
         const int was = q.n;
-        if (ui.nav.hit[kUp] || ui.nav.hit[kRight]) q.n = q.n < q.max ? q.n + 1 : (was == q.max && q.max > 1 ? 1 : q.max);
-        if (ui.nav.hit[kDown] || ui.nav.hit[kLeft]) q.n = q.n > 1 ? q.n - 1 : q.max;
+        // the ends hold, no going round: one press too many at 1 must not buy the most the money allows
+        if (ui.nav.hit[kUp] || ui.nav.hit[kRight]) q.n = std::min(q.max, q.n + 1);
+        if (ui.nav.hit[kDown] || ui.nav.hit[kLeft]) q.n = std::max(1, q.n - 1);
         if (ui.nav.hit[kNext]) q.n = std::min(q.max, q.n + 10);
         if (ui.nav.hit[kPrev]) q.n = std::max(1, q.n - 10);
         if (ui.nav.wheel != 0) q.n = std::clamp(q.n + (ui.nav.wheel > 0 ? 1 : -1), 1, q.max);

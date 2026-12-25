@@ -145,7 +145,10 @@ What only Windows can show. The cross builds of 2026-12-25 (with the classic ren
   real pad; rumble's effect on a motor was read from what SDL hands the pad, not felt.
 - The native menus follow the bindings (MENU.md, Keys) since 2026-12-25; checked headless with odd bindings (confirm, back, the tabs and the
   extra actions all moved, keys and SDL's virtual pad) at the title's settings, the camp menu's Party, Items and Ether pages, a shop's Buy
-  dialog, the battle screen's commands and the field's hints. Not in a minigame's screens (the drill was not reached), nor with a real pad.
+  dialog, the battle screen's commands, the field's hints, and the minigames (2026-12-25, `.work/tools/hours/mini_odd.py`): the casino's menu,
+  exchange, slot machine and poker, the A.G.W.S. Battle's title, choosing and fight, the drill, Xenocard's main menu (not its table). Not
+  with a real pad. Headless, presses held under about 6 frames are sometimes lost (the renderer behind the game takes the press and its
+  release at once); 8 frames always arrive. Not known whether a real tap is ever lost when the renderer stalls.
 
 ## The first hour, as a new player sees it (2026-12-25)
 
@@ -159,11 +162,8 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   these screens in a real window (headless by `input=` at 1920x1080 only: title, New Game, pause page, its Load, setup card), Continue's "Load at room entrance", the setup card's larger text (it shows only in a real window), the
   event slot's name while an event is up.
 - Played again from New Game with the keyboard and mouse and with a pad (2026-12-25, headless): the opening, the simulator's tutorial fight.
-  Left as it is: in a shop's quantity, Down at 1 goes round to the most the money buys (54 Med Kits at once); the dialog shows the total.
 
 ## Bugs
-- The test rooms (`[debug] room` = shop, casino, field) stayed on the title in headless runs on 2026-12-25 (with and without `input_test` and
-  `agent_keys`): the title's own menu or the opening came up instead. Not looked into; saves from `route.py` stood in for them.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Jolts left: turning at full speed toward a wall or a pillar's edge, faster than the 0.2 m a frame it may come
   in, moves it 0.2 to 0.4 m in one frame (cf1850, cf3010, a doorway in cf0239), and 1.08 m once on cf0621's lift platform with the stick

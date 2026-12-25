@@ -872,7 +872,8 @@ These jump straight to a screen for UI work. Once the first field scene runs, `d
 jumps to a scene the way the developers' debug menu does. `debug.room` picks a named
 scene plus pad steps. Pad entries written `+N:BUTTON` count N vblanks from the moment the
 jumped-to scene starts, so they don't depend on how long the title screen took. The title
-still needs its own presses (`300:START,1100:START,1200:CROSS` with an empty memory card).
+still needs its own presses (`300:START,1100:START,1200:CROSS` with an empty memory card;
+`WinGame.enter_room` in `tools/agent/wingame.py` makes them; without them the room never starts).
 The log shows every scene change as `[room] vblank V scene cfNNNN map NAME`.
 `scene_list = 1` lists the 568 scenes on the disc. With `room` or `jump` set, New game skips the new game's options;
 `mix = SEED[:options]` (hex) starts a randomized game instead.

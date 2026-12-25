@@ -46,6 +46,8 @@ them.
   `kCurrent`.
 - **One press does one thing.** `Hit(kOk)` is true for the whole frame. Where OK moves the focus into something drawn later that
   takes OK as well, call `Eat()`, or the same press also activates its first row. The `Ask...` questions do it themselves.
+- A count (`AskCount`: Buy, Sell, an upgrade) stops at 1 and at its most, by keys, pad, wheel and clicks alike: going round from 1
+  to the most bought 54 Med Kits at one press too many.
 - A click on a row that shows something when chosen chooses it, a second click is OK; a row that shows nothing new (an
   area to go to, a Tech's slot or upgrade, a filled skill slot, a piece while another plays) does its work at the first.
 - Things that spend or cannot be undone ask first. What would change is shown before it is done (`Ask`, `StatRow`, a bar's ghost).
