@@ -953,7 +953,7 @@ void xsg_freecam(int fresh)
     const unsigned flags = U32(GameLoopState, GLS_FLAGS);
     const int walks = !(flags & 0x8000) && !XTK_getWindowOwner();
     const float *her;
-    float feet[3], middle[3], world[4][4], want, got, soft, need, head, was, tilted, lift, room = 0;
+    float feet[3], middle[3], world[4][4], want, got, soft, need, head, was, tilted, lift, room = 0, before;
     int what, open_;
 
     /* mode 0xff, flag 8: a script has the camera */
@@ -1032,7 +1032,26 @@ void xsg_freecam(int fresh)
     soft = feel(feet, head, want, got, &need);
     if (cam.far_ == 0)
         cam.far_ = soft, cam.room = -1, cam.out = cam.in = 0, cam.stays = 0, need = 0;
+    before = cam.far_;
     away(soft, need);
+    /* Turned into a wall faster than it may come in (a pillar's edge a few frames off when the player turns at full speed, too
+       late for feel()): it turns only as far as brings it 0.2 m nearer this frame, and the rest in the next ones as it comes
+       in.  It jumped 0.2 to 0.4 m in one frame there (cf1850, cf3010); left on the other side of the wall it would look
+       through it */
+    if (before - got > 0.2f && !fresh && xsg_freecam_probe != 5 && (cam.yaw != was || cam.pitch != tilted)) {
+        const float turn_ = turned(cam.yaw - was), tip = cam.pitch - tilted;
+        float lo = 0, hi = 1;
+        int k;
+        for (k = 0; k < 6; k++) {
+            const float f = (lo + hi) / 2;
+            if (place(feet, head, turned(was + turn_ * f), tilted + tip * f, want, middle, &what, &open_) >= before - 0.2f)
+                lo = f;
+            else
+                hi = f;
+        }
+        cam.yaw = turned(was + turn_ * lo), cam.pitch = tilted + tip * lo, cam.spin = turned(cam.yaw - was);
+        got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
+    }
     if (cam.far_ > got)
         cam.far_ = got, cam.out = cam.in = 0, cam.stays = 20;     /* at once: never on the other side of a wall */
     if (cam.far_ < 0.05f)
