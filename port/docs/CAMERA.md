@@ -66,8 +66,9 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
 - **Kept away**: where a room stays open the camera does not turn there.  Rays measure all around her how much of the picture
   would be empty, a few directions a frame.
 - **Not up**: nor does it tilt up to where more of the picture would be empty than when it looks straight on, as it starts.
-  When she walks on under the open part with it tilted up, it comes down by itself.  cf3070 and the hall of cf1751 have no
-  ceiling at all, nor any hidden one; the right hall of cf0820 neither.  The black in cf2210 is the night sky.
+  When she walks on under the open part with it tilted up, it comes down by itself.  The hall of cf1751 has no ceiling at all,
+  nor any hidden one; the right hall of cf0820 neither.  The black in cf2210 is the night sky.  cf3070 had none either: it
+  has a piece now, a square of its own floor, darker, at 5 m where all its walls end.
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
 
 To try pieces without building: `[debug] freecam_patch = FILE` with such lines.
