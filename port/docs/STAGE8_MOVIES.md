@@ -90,6 +90,15 @@ also keeps the game's own player (`xglMpeg2Open/Play`, its callbacks and rings) 
   the sound reaches the device some 160 ms after "play" at the earliest; the sound's clock
   starts as late (`iop_sound.c stream_begin`). Without it the first 100 ms of the sound were
   left out to be in step (2010 in ev2100, a free run with a sound device; 2026-12-26).
+* **References:** `mpeg2dec.c` shows no P picture before an I picture and no B picture before two anchors; a P
+  picture skipped for want of its reference does not count as one (until 2026-12-26 it did, and a stream entered in
+  the middle of a GOP came out as blocks of residuals). Every film starts clean: each one has a decoder of its own
+  (`sceMpegCreate`), the game streams it from its first sector, and all 108 films on the disc open with a sequence
+  header, a closed GOP and an I picture; their first three pictures are ffmpeg's within 43 dB
+  (`.work/tools/mac-game/film/film_sheet.py`, `.work/shots/mac-game/film/start_*.png`).
+* **1001_1's hangar** (ev1010, after the opening): pictures 56 to 89 (about 1.1 s, from 1.9 s in, up to a cut to black)
+  look embossed and grainy, the I picture at 72 too. That is the film as encoded (a fast pan over the hangar at about
+  3.2 Mbit/s, progressive): ffmpeg decodes the same pictures (45 dB, `film_dump.c`), skipped into or not.
 
 ## 3. Audio (port/runtime/audio.c, the RSSD VAG stream in iop.c)
 

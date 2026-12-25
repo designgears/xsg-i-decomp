@@ -882,7 +882,8 @@ static void picture_header(mpeg2dec *d, const uint8_t *p, size_t n)
         d->a_old = d->a_new;
         d->a_new = t;
         d->cur = t;
-        if (d->anchors < 2)
+        if (d->anchors < 2 && !d->skip_pic)   /* a P skipped for want of its reference is none: entered in the middle of
+                                                 a GOP, nothing shows before the next I */
             d->anchors++;
     }
     d->in_pic = 1;
