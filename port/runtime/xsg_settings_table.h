@@ -195,6 +195,7 @@ XSG_SETTING("debug.stream", "XSG_STREAM", "", 0, 0, "Raw 512x448 RGB24 live stre
 XSG_SETTING("debug.agent_keys", 0, "0", "0|1", 0, "Test: the agent's buttons go along with the player's keys and pads instead of replacing them.")
 XSG_SETTING("debug.freecam_patch", 0, "", 0, 0, "Test: a file with lines like those of port/runtime/freecam_rooms.h, used in place of them.")
 XSG_SETTING("debug.jump", 0, "", 0, 0, "Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c).")
+XSG_SETTING("debug.defocus9", 0, "", 0, 0, "Test: FROM,TO: the dream's field interpolation (defocus type 9, EXTWRITE) between these vblanks in the field (port/runtime/rooms.c).")
 XSG_SETTING("debug.jump2", 0, "", 0, 0, "Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c).")
 XSG_SETTING("debug.pos", 0, "", 0, 0, "Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c).")
 XSG_SETTING("debug.pos_log", 0, "", 0, 0, "Test: log the player position every N vblanks.")

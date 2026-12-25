@@ -17,6 +17,8 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len);
 void Gif(uint32_t path, const uint8_t* data, uint32_t len);
 /* GPU_MSG_NATIVE's kind: it says whose the PATH1 packets after it are. */
 void Native(uint32_t kind);
+/* GPU_MSG_PRIV: a register of the PCRTC as the game wrote it (eg_display.cpp) */
+void Priv(uint32_t off, uint64_t v);
 /* The end of a vblank, and how large pictures are from now on: the width in GS pixels and native_scale, and the place in the window.  (A step is drawn when it is complete, EG_STEP; in a recording without those: here.) */
 void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h);
 /* The game sends only what is needed here (EG_ALONE): the classic renderer and the GS stand still. */

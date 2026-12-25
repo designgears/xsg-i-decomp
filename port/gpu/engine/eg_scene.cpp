@@ -19,6 +19,7 @@
 #include "command_buffer.hpp"
 #include "device.hpp"
 #include "eg.h"
+#include "eg_display.h"
 #include "eg_draw.h"
 #include "eg_fixed.h"
 #include "eg_frame.h"
@@ -555,6 +556,7 @@ const Mesh* MeshOf(uint32_t id) {
 
 /* A step is complete.  It is drawn once as it is, which carries on the buffers that last, and kept for the moments beside it. */
 static void Complete(const EgStep& s, const HudLook* look) {
+    WriteBack(g_frame, g_regs);
     EndPrims(g_frame, nullptr);
     if (g_frame.items.empty()) return;
     auto n = std::make_shared<Step>();

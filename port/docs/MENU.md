@@ -317,6 +317,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] agent_keys` | `0` | 0, 1 | restart | – | Test: the agent's buttons go along with the player's keys and pads instead of replacing them. |
 | `[debug] freecam_patch` | (empty) | text | restart | – | Test: a file with lines like those of port/runtime/freecam_rooms.h, used in place of them. |
 | `[debug] jump` | (empty) | text | restart | – | Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c). |
+| `[debug] defocus9` | (empty) | text | restart | – | Test: FROM,TO: the dream's field interpolation (defocus type 9, EXTWRITE) between these vblanks in the field (port/runtime/rooms.c). |
 | `[debug] jump2` | (empty) | text | restart | – | Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c). |
 | `[debug] pos` | (empty) | text | restart | – | Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c). |
 | `[debug] pos_log` | (empty) | text | restart | – | Test: log the player position every N vblanks. |

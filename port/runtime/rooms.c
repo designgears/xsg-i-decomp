@@ -282,6 +282,24 @@ void xsg_room_tick(int kind, unsigned event_id)
         }
     }
 
+    {   /* debug.defocus9 = FROM,TO: the dream's field interpolation (defocus type 9, the PCRTC's EXTWRITE) from vblank FROM to TO,
+           for a look at it without the story's way to Shion's bed in cf0120 */
+        static int state;
+        const char *d9 = xsg_cfg("debug.defocus9");
+        const char *to = d9 ? strchr(d9, ',') : 0;
+        extern void GameDefocusSet(int index, int type, const int *settings);
+        static const int none[16];
+        if (to && kind == 2 && state == 0 && xsg_frame >= (unsigned)strtoul(d9, 0, 10)) {
+            state = 1;
+            xsg_logf("[room] vblank %u: defocus type 9\n", xsg_frame);
+            GameDefocusSet(15, 9, none);
+        } else if (to && state == 1 && xsg_frame >= (unsigned)strtoul(to + 1, 0, 10)) {
+            state = 2;
+            xsg_logf("[room] vblank %u: defocus type 9 ends\n", xsg_frame);
+            GameDefocusSet(15, 0, 0);
+        }
+    }
+
     /* Not while a script runs that a trigger under her feet has called (script.c attrObserver, flags 0x100000 and 0x400): its
        task would go on in the old scene's objects.  The game itself changes the scene only at the end of a script. */
     extern char GameLoopState[];

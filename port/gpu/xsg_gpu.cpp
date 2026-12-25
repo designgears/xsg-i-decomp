@@ -649,6 +649,7 @@ struct Renderer {
     void Priv(uint32_t off, uint64_t v) {
         auto& priv = const_cast<PrivRegisterState&>(gs.get_priv_register_state());
         off &= 0x1ff0;
+        eg::Priv(off, v);
         // PMODE as the software GS and the screenshots read it (gs_bridge.cpp):
         // circuit 1 (or 2 when only EN2 is set), opaque.  The game's PMODE
         // (from the libgraph stubs in sdk.c, e.g. 0x8004: EN1/EN2 off, MMOD 0)
