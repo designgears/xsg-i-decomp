@@ -56,6 +56,11 @@ player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
   renderer draws no models of its own.
 - **When.** Only an enemy in its standing motion (`HudUnit.stand`: the actor's motion is `unitMotStandSet`'s, unit_cmd.c) that has
   stood so for 0.4 s, so that the picture is not of a fall or an attack; a flyer's hovering counts as standing.
+- **Whole.** The game leaves out every block of a model that the camera does not see (`nmlModelEntry`, the clip masks), and a fight's
+  camera often has half of a large enemy out of the picture: Din Gareth came without his waist and the arm that holds his rifle, the
+  Sky Fish in pieces. So in a fight, with the new renderer alone (`EgAlone`), the enemies' models keep all their blocks
+  (`xsg_eg_whole`, eg_game.cpp; the enemies' actors from hud.c `xsg_hud_enemy_actor`). What the camera does not see costs the
+  renderer a few more parts; the picture is the same, but for shadows of those parts that now fall into it.
 - **How.** The enemy's parts are those `FigurePart` (eg_light.cpp) gives: drawn with its slot, no floor mirror, and its see-through
   parts (`Class::kBlended` on the screen) over the solid ones with their alpha kept. Both faces are drawn, as the game draws them (a
   wing is often one sheet). Up is the world's axis that goes most up the game's screen (measured a short step around the enemy's middle, or

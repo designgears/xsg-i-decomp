@@ -368,6 +368,8 @@ enum { UPF_AGWS = 0x40, UPF_BIO = 0x4000, UPF_GNOSIS = 0x2000 };
 enum { SKILL_SEE_HP = 0x41 };
 
 static HudBattle battle;                /* being collected */
+static unsigned battle_at;              /* the frame it was collected last ... */
+static unsigned long long enemy_actors; /* ... and the actors of its enemies still up, a bit each */
 static struct { ObjectTask *unit; int can, x, y, seen; unsigned frame; } aim;
 static struct { int which, n, sel, cols; const void *items; unsigned frame; } list;
 
@@ -722,6 +724,12 @@ void xsg_hud_number(void *task, int value, int flags, int left)
             n->tag = HUD_TAG_WEAK;
 }
 
+/* Whether the models of actor (0..63) are an enemy's in the fight that runs now */
+int xsg_hud_enemy_actor(int actor)
+{
+    return actor >= 0 && actor < 64 && xsg_frame - battle_at <= 30 && (enemy_actors >> actor & 1);
+}
+
 /* The first of the HUD's tasks (menu.c menuStatPreObjDraw), once a frame while the HUD is up.  The numbers collected
    are the last frame's: their tasks draw later. */
 static void trap_notice(void);
@@ -736,6 +744,7 @@ void xsg_hud_battle(void)
     if (xsg_frame - last > 30)
         count++;
     last = xsg_frame;
+    battle_at = xsg_frame;
     battle.battle = count;
     see_hp = calcSkillEquChkAll(SKILL_SEE_HP);
     n = unitTblGet(0, &tbl);
@@ -746,6 +755,10 @@ void xsg_hud_battle(void)
     for (i = 0; i < n && i < HUD_ENEMIES; i++)
         if (tbl[i])
             unit(&battle.enemy[i], tbl[i], 1, i + 1, see_hp);
+    enemy_actors = 0;
+    for (i = 0; i < HUD_ENEMIES; i++)
+        if (battle.enemy[i].key && !battle.enemy[i].dead && battle.enemy[i].actor >= 0 && battle.enemy[i].actor < 64)
+            enemy_actors |= 1ull << battle.enemy[i].actor;
     {   /* the results are drawn over the field as the last enemy falls: when they open, it has faded to black */
         extern void xsg_gpu_backdrop(void);
         static int stood;

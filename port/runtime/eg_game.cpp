@@ -193,6 +193,14 @@ extern "C" int xsg_eg_on(void) {
     return on && xsggpu::Active();
 }
 
+/* nmlModelEntry: whether the model in slot keeps all its blocks, also those the camera does not see.  An enemy in a fight does,
+   for the new renderer alone: its book picture (eg_book.cpp) is drawn from what the game sends, and a fight's camera often has
+   half of a large one out of the picture (Din Gareth's waist and gun arm).  What the camera does not see costs a few parts. */
+extern "C" int xsg_eg_whole(int slot) {
+    extern int xsg_hud_enemy_actor(int actor);
+    return EgAlone() && xsg_hud_enemy_actor(xsg_mouse_model_tag(slot) - 1);
+}
+
 /* ... and to put in place of its uploads: the VIF code, or 0 (then they are to be sent) */
 namespace { struct Lay { const u8* set; int own; } g_lay[1024]; u32 g_lay_head; }
 extern "C" unsigned xsg_eg_lay(const void* set, int own) {

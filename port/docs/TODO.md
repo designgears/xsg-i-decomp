@@ -196,8 +196,9 @@ ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev
   another round have not been played; not tried on Windows.
 - Enemy book (`spec/book.md`, Progress, view Enemies): the turning model is a sheet the new renderer takes in a fight (not
   the live model): none with the classic renderer or the classic battle display, no idle motion, an enemy's effect parts
-  left out; sheets seen of a dozen enemies of the battle tests' sets (think000, in the battle test room), not of every enemy
-  nor in their own arenas (the Sky Fish is drawn torn there, in the fight as on its sheet); Steal seen with
+  left out; sheets taken of the battle tests' sets (`.work/tools/enemybook/all.py`, 71 sets that hold all 110 enemies, in the battle
+  test room with KOS-MOS and Shion, not in the enemies' own arenas): no sheet of Mintia (effect parts only), nor of the enemies of
+  sets the test party loses before its first turn (Jaldabaoth and Sophie, Gigas, Schutz, DOMO-β, often the Byproducts); Steal seen with
   Psycho Pocket only, not MOMO's tech 90; the right stick and triggers on a real pad not tried (the large view); no way to open
   the targeted enemy's entry in a fight; the weak bits 8 and 9 (on no enemy known),
   the critical bit 0x4000 and the record past +0x1C are left out until their meaning is proven; not tried on Windows.

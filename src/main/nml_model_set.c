@@ -4708,6 +4708,7 @@ void nmlModelEntry(U_NmlModel *model)
     int alphaGroupDelta;
     int nonAlphaGroupDelta;
     unsigned int clipBits;
+    int whole = 0;
     U_NmlModelBlock *first;
     U_Vector4 sortPos;
     U_NmlBlockGroup *alphaGroup;
@@ -4935,9 +4936,15 @@ void nmlModelEntry(U_NmlModel *model)
                     parentAlphaCount = parent->alphaCount;
                     parentNonAlphaCount = parent->nonAlphaCount;
                 }
+#ifdef PORT_HOST
+                {   /* a fight's enemy keeps the blocks out of the picture: the enemy book's is taken from them (port/docs/spec/book.md) */
+                    extern int xsg_eg_whole(int slot);
+                    whole = xsg_eg_whole(U_s_nModel);
+                }
+#endif
                 for (index = 0; index < model->blockCount; index++) {
                     block = (U_NmlModelBlock *)((char *)model + blockOffsets[index]);
-                    if (U_s_nClip != 1) {
+                    if (U_s_nClip != 1 && !whole) {
                         if ((block->materialFlags & 0x10u) != 0 || U_s_nMapClip != 0) {
                             clipBits = U_nmlModelCalcClipMat2AllCam(&block->clipBounds, &layout->fields.place,
                                                                   layout->fields.weightedMatrices + block->matrixIndices[0] - 1);
