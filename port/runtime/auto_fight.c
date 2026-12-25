@@ -144,6 +144,7 @@ enum { ICON_SQUARE = 1, ICON_TRIANGLE = 2, ICON_CROSS = 3, ICON_CIRCLE = 4 };
 #define HELPER 2500                     /* a helper is aimed at before an enemy that falls up to 2.5 turns sooner */
 #define LONG_FIGHT 12                   /* turns: a member this slow on foot against the enemies standing boards */
 #define ITM_TARGETS 0x08                /* an item's targets (dataItmGet: calcItmEnableChk) */
+#define TGT_ALL 0x10                    /* targets: all of them at once (calc.c calcTgtChk, battle_init.c) */
 #define ITM_DOES 0x0c                   /* what it does (calcUseItem): */
 #define ITM_HP 0x01                     /* ... HP back */
 #define ITM_REVIVE 0x08                 /* ... a fallen one up again */
@@ -659,8 +660,9 @@ static int usual(ObjectTask *ally)
 
 /* What the enemies standing may do to an ally before its next turn: the two hardest of their blows (two of them may
    pick it, all of them seldom), each the usual blow seen in this fight, or its plain attack by the formula with the
-   dice's highest and a critical hit, the harder; one charged (charged) twice that, or its blow on the whole party if
-   that was harder.  (The sum of them all made everybody seem about to fall against three GUNO005 at 300 a blow: the
+   dice's highest and a critical hit, the harder, or its blow on the whole party once one was seen (cf9014's
+   Oudogogue: Hell's Flash took about 250 off each, after the allies at 300 had been left as out of reach); one charged
+   (charged) twice that, or its blow on the whole party if that was harder.  (The sum of them all made everybody seem about to fall against three GUNO005 at 300 a blow: the
    whole party healed, round after round.) */
 static int threat(ObjectTask *ally)
 {
@@ -677,6 +679,8 @@ static int threat(ObjectTask *ally)
         blow = blow > usual(ally) ? blow : usual(ally);
         if (charged(tbl[i]) && (f = foe_of(tbl[i], 1)))
             blow = f->wide > 2 * blow ? f->wide : 2 * blow;
+        else if ((f = foe_of(tbl[i], 0)) && f->wide > blow)
+            blow = f->wide;             /* its blow on the whole party, once seen, may come for anybody */
         if (blow > top)
             second = top, top = blow;
         else if (blow > second)
@@ -714,14 +718,17 @@ static int hardest(ObjectTask *ally)
    usual one (one whose full HP is less than the hardest blow is still kept up), and only when the ally then takes
    one usual blow more before it falls: a few HP more for one the same blows fell anyway is a turn lost to the fight
    (cf1450's two GUNO005, about 300 a blow on 478 to 597 HP: Med Kits and Recharge on allies at 72 to 89 %, nobody
-   attacking after the first round, the party lost) */
+   attacking after the first round, the party lost).  One the next usual blow fells may stay in LOW_HP: lifted above
+   that blow it lives a turn more (cf9014, about 92 a blow: chaos's Healing Dew of 108 on allies at 1 HP lifted nobody
+   out of LOW_HP, and the party fell with 20 EP and more unspent). */
 static int saves(ObjectTask *ally, int heal)
 {
     const unsigned char *p = calcUPGet(ally);
     const int max = s16at(p, UP_HP_MAX), hp = s16at(p, UP_HP), after = hp + heal < max ? hp + heal : max;
     const int blow = usual(ally);
 
-    return after * 100 >= max * LOW_HP && after > blow && (blow <= 0 || hp <= 0 || (after - 1) / blow > (hp - 1) / blow);
+    return (after * 100 >= max * LOW_HP || (hp > 0 && hp <= blow)) && after > blow &&
+           (blow <= 0 || hp <= 0 || (after - 1) / blow > (hp - 1) / blow);
 }
 
 /* The unit's heal or revive reaches the ally (calcTgtUnitTbl with the technique's or item's target flags) */
@@ -755,9 +762,10 @@ static int item_ok(int id)
 typedef struct { int cmd, sel, amount; ObjectTask *ally; } Rescue;
 
 /* The unit's Ethers and the bag's items with this effect (job: calc.c calcHit, 1 a heal, 2 a revive; does: the item's
-   ITM_DOES bit), the smallest that does it (with `most`, the largest), Ether before item: on the ally, if it reaches and
-   `good` says so */
-static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, int (*good)(ObjectTask *, int), int most,
+   ITM_DOES bit), the smallest that does it (how MOST: the largest; FOR_ALL: only one on all the allies), Ether before
+   item: on the ally, if it reaches and `good` says so */
+enum { MOST = 1, FOR_ALL = 2 };
+static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, int (*good)(ObjectTask *, int), int how,
                     Rescue *r)
 {
     const unsigned char *up = calcUPGet(u);
@@ -774,11 +782,12 @@ static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, 
                 continue;
             tid = s16at(dataEthGet(eth), 6);
             tec = (const unsigned char *)dataTecGet(tid);
-            if (tec[TEC_JOB] != job || (u16at(tec, TEC_FLAGS) & TECF_EP) || !reaches(u, tec[0], ally))
+            if (tec[TEC_JOB] != job || (u16at(tec, TEC_FLAGS) & TECF_EP) || !reaches(u, tec[0], ally) ||
+                ((how & FOR_ALL) && !(tec[0] & TGT_ALL)))
                 continue;
             amount = job == 1 ? s16at(up, UP_MAG) * calcPowLevGet(u, tid)               /* calcDmg */
                               : s16at(calcUPGet(ally), UP_HP_MAX) * calcPowLevGet(u, tid) / 10;
-            if (good(ally, amount) && (!r->cmd || (most ? amount > r->amount : amount < r->amount)))
+            if (good(ally, amount) && (!r->cmd || (how & MOST ? amount > r->amount : amount < r->amount)))
                 *r = (Rescue){CMD_ETHER, eth, amount, ally};
         }
     if (r->cmd || ap < keyCmdApGet(u, CMD_ITEM) || !menuCmdExecChk(u, 2))
@@ -788,15 +797,28 @@ static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, 
         const int amount = does & ITM_REVIVE ? s16at(calcUPGet(ally), UP_HP_MAX) * itm[0xA] / 20    /* calcDmgItem */
                                              : itm[0xA] * 50;
         if (!(u16at(itm, ITM_DOES) & does) || !item_ok(id) || !calcItmEnableChk((int)(intptr_t)u, id) ||
-            !reaches(u, itm[ITM_TARGETS], ally) || !good(ally, amount))
+            !reaches(u, itm[ITM_TARGETS], ally) || ((how & FOR_ALL) && !(itm[ITM_TARGETS] & TGT_ALL)) || !good(ally, amount))
             continue;
-        if (!r->cmd || (most ? amount > r->amount : amount < r->amount))
+        if (!r->cmd || (how & MOST ? amount > r->amount : amount < r->amount))
             *r = (Rescue){CMD_ITEM, id, amount, ally};
     }
     return r->cmd;
 }
 
 static int any(ObjectTask *ally, int amount) { (void)ally; (void)amount; return 1; }
+
+/* A heal on all the allies that saves (saves) two of those in danger or more */
+static int for_all(ObjectTask *ally, int amount)
+{
+    ObjectTask **tbl;
+    const int n = unitTblGet(0, &tbl);
+    int saved = 0;
+
+    (void)ally;
+    for (int i = 0; i < n && i < 4; i++)
+        saved += tbl[i] && in_danger(tbl[i]) && saves(tbl[i], amount);
+    return saved >= 2;
+}
 
 /* Better: a heal that lifts the ally above all the blows the enemies standing may deal before its next turn, or to full,
    and gives back at least one usual blow (less is a turn spent for less than an enemy's turn takes) */
@@ -849,6 +871,8 @@ static int rescue(ObjectTask *u, int ap, Rescue *r)
                 order[k] = order[k - 1];
             order[k] = tbl[i];
         }
+    if (m >= 2 && smallest(u, ap, 1, ITM_HP, order[0], for_all, FOR_ALL, r))
+        return 1;                       /* several low: one heal for them all, not one of them a turn */
     for (int k = 0; k < m; k++) {
         /* the largest heal that saves it: left low it falls to the next blow (a revive brings it back with less
            and costs a turn too), but one that leaves it under the usual blow is lost with it (cf0740's boss, about
@@ -1261,6 +1285,7 @@ choose:
         heals_row++;
         return command(u, &help, target, wk);
     }
+    heals_row = 0;                      /* this turn goes to the fight (a status Ether too): the heals' row is broken */
     if (xsg_cfg_on("debug.auto_log")) {
         ObjectTask **tbl;
         const int n = unitTblGet(0, &tbl);

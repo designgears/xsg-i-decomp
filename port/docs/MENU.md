@@ -849,17 +849,17 @@ open: that press turns it). It plays through the game's own input
 numbers, the enemies' HP, the blows dealt so far, and an enemy's weaknesses once a hit has shown one or Analyze has put
 it in the U.M.N. database. An ally in danger is healed first: one short of full HP whom the two hardest of the enemies'
 blows could fell before its next turn (each enemy's the usual blow, the mean of those the ally took in this fight, or
-that enemy's plain attack with a critical hit, the harder; a blow that leaves exactly 1 HP, as Mintia's, is not
+that enemy's plain attack with a critical hit, or its blow on the whole party once one was seen, the harder; a blow that leaves exactly 1 HP, as Mintia's, is not
 counted, as its size is the ally's HP). One only low, out of their reach, is not healed: the turn goes to the fight.
-The lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
+Two or more in danger: a heal on all the allies that saves two of them goes first. Else the lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
 next turn and gives back at least one usual blow (less is a turn spent for less than an enemy's turn takes), else the
-largest that lifts it out of the lowest third and makes it take one usual blow more before it falls (left there it
+largest that lifts it out of the lowest third (one the next usual blow fells: above that blow) and makes it take one usual blow more before it falls (left there it
 falls to the next blow, and a revive brings it back with less and costs a turn too; a heal that leaves it to the same
 blows is lost with it); else a fallen ally
 is revived, unless the members standing take the enemies' HP within two rounds (one brought back low falls again
 before it acts). When the members standing take the enemies' HP within this round nobody is healed or revived: the
 turn goes to the end (a heal then only puts the last blow off by a turn, and gives the enemy one more). Once all the
-members standing but one have healed or revived in a row, the next one attacks (cf1450's GUNO005: seven heals running,
+members standing but one have healed or revived in a row (a turn on anything else, a status Ether too, breaks the row), the next one attacks (cf1450's GUNO005: seven heals running,
 the enemies untouched, the party lost). An enemy that raises its
 attack (Great Joe's Focus Ether Atk, before his blow on the whole party) or whose last action took no HP off anybody
 counts as charged: its next blow is taken as twice its usual one, or as its blow on the whole party if that was
