@@ -47,6 +47,7 @@ void Check(Vulkan::Device& dev) {
         f.xsg_dynamic3_features.extendedDynamicState3ColorBlendEnable = VK_FALSE;
         f.enabled_features.textureCompressionBC = VK_FALSE;
         f.enabled_features.samplerAnisotropy = VK_FALSE;
+        f.enabled_features.dualSrcBlend = VK_FALSE;
         f.vk14_features.hostImageCopy = VK_FALSE;
     }
     const auto& d3 = f.xsg_dynamic3_features;
@@ -56,11 +57,12 @@ void Check(Vulkan::Device& dev) {
                                                : "number " + std::to_string(int(f.driver_id));
     std::fprintf(stderr, "[engine] driver: %s\n", driver.c_str());
     std::fprintf(stderr, "[engine] card: %s, Vulkan %u.%u, images up to %u; blending set while drawing %s, BC textures %s, anisotropic filtering %s, "
-                 "copies from the CPU %s%s\n", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), g_most,
+                 "copies from the CPU %s, dual-source blending %s%s\n", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), g_most,
                  d3.extendedDynamicState3ColorBlendEnable && d3.extendedDynamicState3ColorBlendEquation && d3.extendedDynamicState3ColorWriteMask
                      ? "yes" : "no (a pipeline for each mix)",
                  f.enabled_features.textureCompressionBC ? "yes" : "no (enhanced textures stay uncompressed)",
                  f.enabled_features.samplerAnisotropy ? "yes" : "no", f.vk14_features.hostImageCopy ? "yes" : "no",
+                 f.enabled_features.dualSrcBlend ? "yes" : "no (some prims are two draws)",
                  g_basic ? " (debug.card_basic: the optional features are off, 16 bit targets too)" : "");
 }
 

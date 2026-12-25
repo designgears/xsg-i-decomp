@@ -76,8 +76,8 @@ the logs and pictures in `.work/shots/mac-game/cost`):
 | the church, cf2450 | 7.8, 28 (67 %) | 8.3, 45 (50 %) | 7.9, 28 (50 %) | 10.7, 46 (50 %) | 10.4, 39 (50 %) | 13.7, 67 (50 %) |
 | the effects fight, `battle_fx` | 4.6, 28 (100 %, 50 % from its opening effect on) | 7.5, 45 (50 %) | 8.2, 28 (50 %) | 10.1, 46 (50 %) | 10.7, 39 (50 %) | 13.7, 67 (50 %) |
 
-The longest pictures are the first ones after the room's start, still at 100 % (what is used for the first time, and
-the fight's opening effect); after them a picture's time varies little (the field at Ultra 1440p: 14.2 to 14.6 ms). Automatic resolution aims at half a 60 Hz vblank (8 ms), so on the M1 it
+The longest pictures are not the room's: the runs pass through the opening film (ev1010) on the way in, and its soft focus,
+eleven layers over the screen, took 25.8 ms a picture at 1080p and 100 % (and the fight's opening effect); after them a picture's time varies little (the field at Ultra 1440p: 14.2 to 14.6 ms). Automatic resolution aims at half a 60 Hz vblank (8 ms), so on the M1 it
 goes down to 67 or 50 % at 1080p and to its floor of 50 % at 1440p with every preset; at the game's 30 pictures a
 second even Ultra at 1440p (14 ms) leaves time, but it draws a quarter of the pixels. At 100 % the field takes 8.4 ms at
 1080p (4.3 to 12.5 by stretch), about 6 ms for each million of the scene's pixels and 0.7 for each million of the
@@ -92,9 +92,11 @@ That is right for Apple's chips up to the M1's class, by the table: High and Ult
 1080p. A larger chip (Pro, Max) would afford more; it reports the same type, and none was tried.
 
 Where the time goes, so far: the parts' fragment shader (`eg_part.frag`) may discard (alpha test, a triangle the VU
-would drop, a side not drawn) in every draw, which keeps Apple's GPUs from leaving hidden surfaces unshaded. Without
-that `discard` (an experiment, the pictures wrong) the field at 100 % took 6.9 ms instead of 8.4. A variant without it
-for the draws that cannot need it would win that much; which draws those are is the engine's to tell (TODO.md).
+would drop, a side not drawn), which keeps Apple's GPUs from leaving hidden surfaces unshaded. Without any `discard` (an
+experiment, the pictures wrong) the field at 100 % took 6.9 ms instead of 8.4. Since 2026-12-25 the draws that cannot need
+it go without (ENGINE.md, "Less work for the card"): the field 8.31 to 7.49 ms at 1080p and 100 %. The soft focus is one draw
+a layer instead of two (dual-source blending, which KosmicKrisp has): 36.2 to 31.4 ms, in runs while the Mac's desktop played
+an animated wallpaper (25.8 ms in the morning's, without the change). The table above is from before both.
 
 ## The renderer: building
 

@@ -23,6 +23,9 @@ const uint32_t kVert[] = {
 const uint32_t kFrag[] = {
 #include "eg_prim.frag.inc"
 };
+const uint32_t kDualFrag[] = {
+#include "eg_prim_dual.frag.inc"
+};
 
 void LogOnce(const std::string& s) {
     static std::set<std::string> told;
@@ -46,7 +49,8 @@ std::vector<Buffer> g_buffers;
 struct Depth { Vulkan::ImageHandle img; int32_t alpha = -1; bool fresh = true; };       /* alpha: the buffer whose alpha's top bit is in the stencil, -1: nobody's */
 Depth g_depths[2][2];                   /* of each phase: the screens' (they share one, as the game's do), the work buffers' */
 Vulkan::Device* g_dev;
-Vulkan::Program* g_prog;
+Vulkan::Program *g_prog, *g_prog_dual;  /* dual: with the blend factor as a second output, where the card has it (Blends) */
+bool g_on_dual;                         /* that one is bound */
 FixedState g_fixed;
 Vulkan::ImageHandle g_scratch[2], g_none;
 bool g_again;                           /* the Frame that is drawn was drawn before */
@@ -354,6 +358,7 @@ struct Pass {
     VkBlendFactor sf, df;
     VkBlendOp op;
     int side;                           /* of the alpha test: 0 no test, 1 where it passes, 2 where it fails */
+    bool dual = false;                  /* drawn with g_prog_dual */
 };
 struct Passes { Pass p[8]; int n = 0; void Add(const Pass& q) { if (n < 8 && (q.mask || q.zwrite)) p[n++] = q; } };
 
@@ -367,8 +372,14 @@ void Blends(Passes& o, const Prim& p, Pass q) {
     if (A == B) return D == 0 ? o.Add(q) : D == 1 ? set(kPlain, Z, O, ADD) : set(kPlain, Z, Z, ADD);
     const bool dest = C == 1, over = C == 2 ? fix > 0x80 : C == 0 && p.over;
     const VkBlendFactor f = dest ? DA : SA, f1 = dest ? IDA : ISA;
-    /* The blend's factor goes out as alpha: if that is not the pixel's own, its own is written before, by itself */
+    /* The blend's factor goes out as alpha: if that is not the pixel's own, its own goes out beside it (dual-source blending), or is
+       written before, by itself.  (Not under kUnder, which leaves out the colour where the alpha is still written.) */
     auto factor = [&](VkBlendFactor sf, VkBlendFactor df, VkBlendOp op, How how = kPlain) {
+        if ((C == 2 || s.fba) && (q.mask & 8) && g_prog_dual && !dest && !over) {
+            auto second = [](VkBlendFactor x) { return x == SA ? VK_BLEND_FACTOR_SRC1_ALPHA : x == ISA ? VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA : x; };
+            q.dual = true;
+            return set(how != kPlain ? how : kLerp, second(sf), second(df), op);
+        }
         if ((C == 2 || s.fba) && (q.mask & 8)) {
             Pass a = q;
             a.mask = 8, a.zwrite = false;
@@ -534,6 +545,7 @@ GpuDraw Describe(const Stage& st, const Prim& p) {
 void Common(Stage& st) {
     st.cmd->set_opaque_state();
     st.cmd->set_program(g_prog);
+    g_on_dual = false;
     st.cmd->set_cull_mode(VK_CULL_MODE_NONE);
     st.cmd->set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
     st.cmd->set_storage_buffer(0, 0, *g_draws);
@@ -704,9 +716,12 @@ void InitPrims(Vulkan::Device& dev) {
     fl.sets[0].storage_buffer_mask = 1;
     fl.sets[0].sampled_image_mask = 2;
     for (int i = 0; i < 2; ++i) fl.sets[0].meta[i].array_size = 1;
-    g_prog = dev.request_program(dev.request_shader(kVert, sizeof kVert, &vl), dev.request_shader(kFrag, sizeof kFrag, &fl));
+    Vulkan::Shader* const vert = dev.request_shader(kVert, sizeof kVert, &vl);
+    g_prog = dev.request_program(vert, dev.request_shader(kFrag, sizeof kFrag, &fl));
+    g_prog_dual = dev.get_device_features().enabled_features.dualSrcBlend ? dev.request_program(vert, dev.request_shader(kDualFrag, sizeof kDualFrag, &fl)) : nullptr;
     g_fixed.Enable(FixedState::Can(dev));
     warm::Name(g_prog, "eg.prim");
+    if (g_prog_dual) warm::Name(g_prog_dual, "eg.prim_dual");
     const uint32_t none = 0;
     const Vulkan::ImageInitialData init = {&none, 0, 0};
     g_none = dev.create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
@@ -870,6 +885,7 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
         const Pass& q = b.passes.p[i];
         fx.zwrite = q.zwrite, fx.mask = q.mask, fx.blend = q.sf != O || q.df != Z, fx.sf = q.sf, fx.df = q.df, fx.op = q.op;
         g_fixed.Set(*cmd, fx);
+        if (q.dual != g_on_dual) cmd->set_program(q.dual ? g_prog_dual : g_prog), g_on_dual = q.dual;
         /* The stencil follows the top bit of the alpha that is written, where one bit holds for the whole prim */
         const int bit = b.marked ? 0 : p.bit;
         const bool writes = q.mask & 8, known = writes && bit >= 0 && (z.alpha == p.target || !date);

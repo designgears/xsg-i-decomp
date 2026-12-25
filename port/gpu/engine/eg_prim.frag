@@ -17,6 +17,9 @@ layout(location = 1) in vec3 v_st;
 layout(location = 2) in float v_fog;
 layout(location = 3) flat in int v_draw;
 layout(location = 0) out vec4 o_col;
+#ifdef DUAL
+layout(location = 0, index = 1) out vec4 o_fac;     // the blend's factor, where it is not the alpha written (eg_prim.cpp Blends)
+#endif
 
 // mode.w >> 4
 const int kPlain = 0, kProduct = 1, kLerp = 2, kUnder = 3, kOver = 4, kOverDest = 5, kFactor = 6, kMarked = 7, kSync = 8, kMark = 9, kWhole = 10, kFade = 11, kRest = 12;
@@ -82,6 +85,9 @@ void main() {
     if ((d.mode.x & 16) != 0) c.rgb = floor((v_fog * c.rgb + (255.0 - v_fog) * d.fogcol.rgb) / 256.0);
     const float a = (d.fogcol.w < 0.0 ? c.a : d.fogcol.w) / 128.0;
     o_col = vec4(c.rgb / 255.0, (d.mode.x & 256) != 0 ? 1.0 : c.a / 128.0);
+#ifdef DUAL
+    const float own = o_col.a;
+#endif
     // Where the card rounds the GS rounds the whole down: what is added is cut off, what is subtracted goes up (many thin layers show it)
     if (how == kProduct) {
         o_col.rgb = (less ? ceil(c.rgb * a) : floor(c.rgb * a)) / 255.0;
@@ -106,4 +112,8 @@ void main() {
     } else if (how == kMark) {
         o_col.a = o_col.a >= 1.0 ? 1.0 : 0.0;
     }
+#ifdef DUAL
+    o_fac = vec4(o_col.a);
+    o_col.a = own;
+#endif
 }

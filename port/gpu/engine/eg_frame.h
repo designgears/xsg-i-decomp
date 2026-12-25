@@ -58,6 +58,16 @@ struct Vertex {             /* one layout for all programs */
 struct MeshRun {            /* strips with one state */
     uint32_t first, n;      /* indices */
     int32_t change;         /* into Mesh::changes: registers and constants that are set before it, -1: none */
+    uint32_t box, boxes;    /* its batches in Mesh::boxes */
+};
+struct MeshBox {            /* a batch: its triangles' indices, the box of its places (eg_scene.cpp Pieces) */
+    uint32_t first, n;
+    float lo[3], hi[3];
+    /* kSkin: the bones its vertices name (quadwords from 732; those of the first two slots first: bones01 of them), 0xff: too many;
+       the largest sum of their weights as group 0 and as groups 2 and 3 read them (eg_part.vert Skin), not a number: one is below 0 */
+    int16_t bone[8];
+    uint8_t bones, bones01;
+    float most[2];
 };
 struct MeshChange { uint64_t ad[3][2]; float q[4][4]; bool consts; };   /* ad[2] in place of ad[1] with another texture area */
 struct MeshMorph { uint32_t vertex, n, keys, at; };     /* a batch whose places (and second stream) lie between keys */
@@ -67,6 +77,7 @@ struct Mesh {
     std::vector<Vertex> v;
     std::vector<uint32_t> index;
     std::vector<MeshRun> runs;
+    std::vector<MeshBox> boxes;
     std::vector<MeshChange> changes;
     std::vector<MeshMorph> morphs;
     std::vector<float> keys;

@@ -106,11 +106,45 @@ bool Glows(const Mesh& m) {
     return !m.v.empty() && least >= 120.0f && most - least <= 8.0f;
 }
 
+/* MeshBox's bones and weights of a batch's vertices */
+void Bones(const Vertex* v, uint32_t n, MeshBox* box) {
+    box->bones = box->bones01 = 0, box->most[0] = box->most[1] = 0.0f;
+    auto add = [&](uint32_t a) {
+        const int i = int(a & 0x3ffu) - 732;
+        if (i < 0 || i > 226 || box->bones == 0xff) return;        // (one beyond them is not read)
+        for (uint8_t k = 0; k < box->bones; ++k) if (box->bone[k] == i) return;
+        if (box->bones == 8) box->bones = 0xff;
+        else box->bone[box->bones++] = int16_t(i);
+    };
+    auto weight = [](float w) { return std::isfinite(w) && w >= 0.0f ? w : NAN; };
+    auto most = [](float& m, float x) { m = std::isnan(m) || std::isnan(x) ? NAN : std::max(m, x); };      // (a NaN stays)
+    for (int pass = 0; pass < 2; ++pass) {
+        for (uint32_t k = 0; k < n; ++k) {
+            const uint32_t* b = v[k].b;
+            if (pass == 0) {
+                add(b[0] & 0xffff), add(b[1] & 0xffff);
+                float z, w;
+                std::memcpy(&z, &b[2], 4), std::memcpy(&w, &b[3], 4);
+                most(box->most[1], weight(z) + weight(w));
+                float sum = 0.0f;
+                for (int s = 0; s < 4; ++s) {
+                    sum += weight(v[k].w[s]);
+                    if (s < 3 && !(b[s + 1] & 0xffff)) break;
+                }
+                most(box->most[0], sum);
+            } else {
+                for (int s = 1; s < 4 && (b[s] & 0xffff); ++s) add(b[s] & 0xffff);
+            }
+        }
+        if (pass == 0) box->bones01 = box->bones;
+    }
+}
+
 }  // namespace
 
 void ParseMesh(Mesh& m, int layout) {
     m.layout = layout;
-    m.v.clear(), m.index.clear(), m.runs.clear(), m.changes.clear(), m.morphs.clear(), m.keys.clear();
+    m.v.clear(), m.index.clear(), m.runs.clear(), m.boxes.clear(), m.changes.clear(), m.morphs.clear(), m.keys.clear();
     static Vif vif;
     vif = Vif();
     int32_t change = -1;
@@ -170,7 +204,8 @@ void ParseMesh(Mesh& m, int layout) {
             const uint32_t from = 1 + 6 * n, all = 2 * n * (keys + 1);
             for (uint32_t k = 0; k < all; ++k) for (int l = 0; l < 4; ++l) m.keys.push_back(F(vif.mem[(from + k) & 1023][l]));
         }
-        if (m.runs.empty() || m.runs.back().change != change) m.runs.push_back({uint32_t(m.index.size()), 0, change});
+        if (m.runs.empty() || m.runs.back().change != change) m.runs.push_back({uint32_t(m.index.size()), 0, change, uint32_t(m.boxes.size()), 0});
+        MeshBox box = {uint32_t(m.index.size()), 3 * (n - 2), {INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
         /* The strip's triangles turn the same way; the vertex that ends one in the strip comes first (it says whether the triangle
            is there where a program tests that by vertex). */
         for (uint32_t k = 2; k < n; ++k) {
@@ -178,6 +213,13 @@ void ParseMesh(Mesh& m, int layout) {
             m.index.insert(m.index.end(), {a, k & 1 ? c : b, k & 1 ? b : c});
         }
         m.runs.back().n = uint32_t(m.index.size()) - m.runs.back().first;
+        for (uint32_t k = 0; k < n; ++k)
+            for (int l = 0; l < 3; ++l) {      // (a place that is not a number makes the box none, which stays so)
+                const float x = m.v[base + k].p[l];
+                box.lo[l] = std::isfinite(x) ? std::min(box.lo[l], x) : NAN, box.hi[l] = std::isfinite(x) ? std::max(box.hi[l], x) : NAN;
+            }
+        if (layout == kSkin) Bones(m.v.data() + base, n, &box);
+        m.boxes.push_back(box), m.runs.back().boxes++;
     }
     if (layout == kStrip) Normals(m), m.glows = Glows(m);
 }

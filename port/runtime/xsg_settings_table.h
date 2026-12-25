@@ -274,6 +274,7 @@ XSG_SETTING("debug.native_dir", "XSG_GPU_NATIVE_DIR", "", 0, 0, "Where the new e
 XSG_SETTING("debug.card_basic", 0, "0", "0|1", 0, "1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them.")
 XSG_SETTING("debug.engine_alone", 0, "1", "0|1", 1, "0: with the new renderer the PS2 chip is fed as well (the GS picture to compare with).")
 XSG_SETTING("debug.engine_extwrite", 0, "1", "0|1", 0, "0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does.")
+XSG_SETTING("debug.engine_solid", 0, "1", "0|1", 0, "0: the new renderer draws every part with its shader's discard, as before 2026-12-25: the same picture, slower (to compare).")
 XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture.")
 XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps of models and textures, in the log every 300 vblanks.")
 XSG_SETTING("debug.engine_drops", 0, "0", "0|1", 0, "The new renderer: what it leaves out of its pictures (no model, no texture), by reason and name, in the log.")

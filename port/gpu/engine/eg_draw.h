@@ -39,6 +39,9 @@ struct Draw {
     uint8_t flags;
     int8_t strip;                       /* 0 the surface; 1, 2: what is laid over it a second time */
     bool screen;                        /* into the picture, not a work buffer */
+    struct Piece { uint32_t n; bool solid; };
+    Piece pieces[4] = {};               /* its indices in turn, each drawn with or without discard (eg_scene.cpp Pieces); none: all with */
+    uint8_t npieces = 0;
 };
 struct Built {
     std::vector<float> quads;
@@ -53,6 +56,8 @@ struct PartBuffers { Vulkan::BufferHandle quads, gpu, own; };
 void Bind(Vulkan::CommandBuffer& cmd, const PartBuffers& pb);
 /* ... and the draw: its texture, its vertices */
 void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index);
+/* ... of n of its indices from first on */
+void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index, uint32_t first, uint32_t n);
 /* Where the vertices of a draw go in a picture w x h pixels large (eg_part.vert, Pass::target); wide: how much it shows of the GS's */
 void Place(const Stage& st, const State& s, uint32_t w, uint32_t h, float target[4]);
 

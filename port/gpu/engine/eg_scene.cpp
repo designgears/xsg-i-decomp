@@ -46,6 +46,9 @@ const uint32_t kPartVert[] = {
 const uint32_t kPartFrag[] = {
 #include "eg_part.frag.inc"
 };
+const uint32_t kSolidFrag[] = {
+#include "eg_solid.frag.inc"
+};
 const uint32_t kSkyVert[] = {
 #include "eg_sky.vert.inc"
 };
@@ -63,7 +66,8 @@ void Log(const char* f, ...) {
 }
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prog, *g_prog_sky;
+Vulkan::Program *g_prog, *g_prog_solid, *g_prog_sky;
+bool g_solid;                           /* [debug] engine_solid */
 FixedState g_fixed;
 bool g_on;
 Regs g_regs;
@@ -198,6 +202,79 @@ std::function<void(Stage&)> g_read;     // at the end of the picture that is dra
 /* What all draws of a part have in common */
 struct Common { const EgPart& p; const Program& pr; int32_t base; bool own; uint32_t consts, joints, cut, part; int32_t was, was_joints, world; };
 
+/* Whether none of some places is beyond the VU's clip box (|x|, |y|, |z| <= |w|, w of one sign: the game's cameras look along
+   its positive side): then nothing inside what they span is, since the clip runs straight with the place.  The margin is far more
+   than a card's rounding of the same sums. */
+bool Inside(const float (*k)[4], const double (*at)[3], int n) {
+    int sign = 0;
+    for (int i = 0; i < n; ++i) {
+        const double* v = at[i];
+        double clip[4], size[4];
+        for (int l = 0; l < 4; ++l) {
+            clip[l] = double(k[0][l]) * v[0] + double(k[1][l]) * v[1] + double(k[2][l]) * v[2] + double(k[3][l]);
+            size[l] = std::fabs(double(k[0][l]) * v[0]) + std::fabs(double(k[1][l]) * v[1]) + std::fabs(double(k[2][l]) * v[2]) + std::fabs(double(k[3][l]));
+        }
+        const double w = std::fabs(clip[3]);
+        if (!(w > 1e-4 * size[3]) || (sign && (clip[3] > 0) != (sign > 0))) return false;      // (also: across the camera's plane, not a number)
+        sign = clip[3] > 0 ? 1 : -1;
+        for (int l = 0; l < 3; ++l)
+            if (!(std::fabs(clip[l]) + 1e-4 * (size[l] + size[3]) <= w)) return false;
+    }
+    return true;
+}
+
+/* Where a batch's places can be, as points that span them: its box's corners; with bones (eg_part.vert Skin) the place is a sum of
+   bones times their weights, none below 0 and all together at most `most`, so it lies within what the model's middle and each bone's
+   box, times the most, span (a matrix beyond the part's is zero).  0: not known. */
+int Span(const Common& c, const Built& b, const MeshBox& box, double (*at)[3]) {
+    double corner[8][3];
+    for (int i = 0; i < 8; ++i)
+        for (int l = 0; l < 3; ++l) corner[i][l] = (i >> l & 1) ? box.hi[l] : box.lo[l];
+    if (c.pr.group >= 4) return std::memcpy(at, corner, sizeof corner), 8;
+    const int nb = c.pr.group == 0 ? box.bones : box.bones01;
+    const double most = std::max(1.0, double(box.most[c.pr.group == 0 ? 0 : 1]));
+    if (nb == 0xff || !std::isfinite(most) || !std::isfinite(box.lo[0] + box.lo[1] + box.lo[2] + box.hi[0] + box.hi[1] + box.hi[2])) return 0;
+    int n = 0;
+    at[n][0] = at[n][1] = at[n][2] = 0.0, ++n;
+    const float* const J = b.quads.data() + size_t(c.joints) * 4;
+    for (int k = 0; k < nb; ++k) {
+        const float* const m = J + box.bone[k] * 4;     // its four quadwords: x, y, z, place
+        for (int i = 0; i < 8; ++i, ++n)
+            for (int l = 0; l < 3; ++l) at[n][l] = most * (double(m[l]) * corner[i][0] + double(m[4 + l]) * corner[i][1] + double(m[8 + l]) * corner[i][2] + double(m[12 + l]));
+    }
+    float mirror;
+    std::memcpy(&mirror, &c.p.q[1017 - EG_CONST_QW0][2], 4);
+    uint32_t bits;
+    std::memcpy(&bits, &mirror, 4);
+    if (!(c.pr.style & (kProjected | kScreen | kFlat)) && (bits & 0xffff))
+        for (int i = 0; i < n; ++i) at[i][1] = double(mirror) - at[i][1];
+    return n;
+}
+
+/* Which of a draw's triangles eg_part.frag can leave none of the pixels of, so that they are drawn without discard (g_prog_solid): the card
+   then tests depth before the shader, 6.9 against 8.4 ms a picture on an M1 in the field.  In doubt, not.  By batches in the run, in
+   their order, as up to four pieces (Draw::pieces): a room's run lies partly behind the camera, where the VU drops its triangles. */
+void Pieces(const Common& c, const Built& b, const Mesh& m, const MeshRun& run, const State& s, Draw& d) {
+    const Program& pr = c.pr;
+    if (pr.face || Bits(s.test, 14, 1) || (c.p.kind & EG_KIND_BESIDE)) return;          // the facing tests, DATE, a piece for beside 4:3 alone
+    if (Bits(s.test, 0, 1) && Bits(s.test, 1, 3) != 1 && Bits(s.test, 12, 2) != 1) return;     // an alpha test that can fail (Passes)
+    if ((pr.style & kScreen) || c.cut) {                    // nothing the VU drops, or the cut leaves that to the card
+        d.pieces[0] = {run.n, true}, d.npieces = 1;
+        return;
+    }
+    if (c.own) return;                                      // places made for this picture
+    const float(*k)[4] = &c.p.q[962 - EG_CONST_QW0];
+    double at[1 + 8 * 8][3];
+    for (uint32_t i = run.box; i < run.box + run.boxes; ++i) {
+        const MeshBox& box = m.boxes[i];
+        const int n = Span(c, b, box, at);
+        const bool in = n && Inside(k, at, n);
+        if (d.npieces && (d.pieces[d.npieces - 1].solid == in || d.npieces == 4)) d.pieces[d.npieces - 1].n += box.n, d.pieces[d.npieces - 1].solid &= in;
+        else d.pieces[d.npieces++] = {box.n, in};
+    }
+    if (d.npieces == 1 && !d.pieces[0].solid) d.npieces = 0;
+}
+
 void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, const std::shared_ptr<Image>& made, int32_t changed) {
     if (Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) return;
     const Program& pr = c.pr;
@@ -241,6 +318,7 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     for (uint32_t k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));
     g.fogcol[3] = float(Bits(s.alpha, 32, 8));
     g.side[0] = c.was, g.side[1] = c.world, g.side[2] = c.was_joints;
+    if (g_solid && !d.sky) Pieces(c, b, m, run, s, d);
     /* FBA where the card's blend reads the source's alpha: it cannot write another, so the alpha with its top bit goes first by itself,
        on the same pixels (no depth written), then the colour without it.  ev2020's see-through Ziggy is laid into such a mark. */
     if (Bits(s.fba, 0, 1) && !(g.mode[3] & 16) && !(Bits(s.frame, 32, 32) >> 31) && !d.sky) {
@@ -579,9 +657,18 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
         const bool known = ToWorld(still, cam, inv[0]);
         cmd->set_program(g_prog_sky);
         xsgsky::Give(*cmd, *d.sky, known ? cam.vp : nullptr, known ? inv : nullptr, f.vsync, st.sy);
+        Issue(*cmd, pb, d, index);
+        return;
     }
-    Issue(*cmd, pb, d, index);
-    if (d.sky) cmd->set_program(g_prog);
+    if (!d.npieces) {
+        cmd->set_program(g_prog);
+        Issue(*cmd, pb, d, index);
+        return;
+    }
+    for (uint32_t k = 0, first = d.first; k < d.npieces; first += d.pieces[k++].n) {
+        cmd->set_program(d.pieces[k].solid ? g_prog_solid : g_prog);
+        Issue(*cmd, pb, d, index, first, d.pieces[k].n);
+    }
 }
 
 /* A shot whose room ends beside a narrower picture (wide_frame.c): black beside that */
@@ -721,11 +808,12 @@ void Bind(Vulkan::CommandBuffer& cmd, const PartBuffers& pb) {
     cmd.set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32A32_UINT, offsetof(Vertex, b));
     cmd.set_vertex_attrib(4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, w));
 }
-void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index) {
+void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index) { Issue(cmd, pb, d, index, d.first, d.n); }
+void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index, uint32_t first, uint32_t n) {
     if (d.look.img) cmd.set_texture(0, 2, d.look.img->get_view(), *d.look.sampler);
     else cmd.set_texture(0, 2, (d.source >= 0 ? *BufferImage(d.source) : d.image ? *d.image->img : *g_white).get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
-    cmd.draw_indexed(d.n, 1, d.first, d.base, index);
+    cmd.draw_indexed(n, 1, first, d.base, index);
 }
 void Place(const Stage& st, const State& s, uint32_t w, uint32_t h, float target[4]) {
     const float off = Bits(s.frame, 16, 6) == 8 ? (st.wide - 512.0f) / 2.0f : 0.0f;        // only a screen is wider than the GS's
@@ -803,13 +891,15 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     fl.sets[0].sampled_image_mask = 4;
     for (int i = 0; i < 3; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
     g_prog = dev->request_program(dev->request_shader(kPartVert, sizeof kPartVert, &vl), dev->request_shader(kPartFrag, sizeof kPartFrag, &fl));
+    g_prog_solid = dev->request_program(dev->request_shader(kPartVert, sizeof kPartVert, &vl), dev->request_shader(kSolidFrag, sizeof kSolidFrag, &fl));
     vl.output_mask |= 1u << 8, fl.input_mask |= 1u << 8;
     vl.sets[1].uniform_buffer_mask = fl.sets[1].uniform_buffer_mask = 8;
     fl.sets[1].sampled_image_mask = 1 | 2 | 4 | 16;
     for (int i = 0; i < 5; ++i) vl.sets[1].meta[i].array_size = fl.sets[1].meta[i].array_size = 1;
     g_prog_sky = dev->request_program(dev->request_shader(kSkyVert, sizeof kSkyVert, &vl), dev->request_shader(kSkyFrag, sizeof kSkyFrag, &fl));
     g_fixed.Enable(FixedState::Can(*dev));
-    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_sky, "eg.sky");
+    g_solid = xsgcfg::GetBool("debug.engine_solid");
+    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_solid, "eg.parts_solid"), warm::Name(g_prog_sky, "eg.sky");
     xsgsky::InitPictures(dev);
     const uint32_t white = 0x80808080u;
     const Vulkan::ImageInitialData init = {&white, 0, 0};

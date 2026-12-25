@@ -901,6 +901,16 @@ xsg_patch(${_granite}/command_buffer.cpp "	// Blend state
 	VkPipelineColorBlendAttachmentState blend_attachments[VULKAN_NUM_ATTACHMENTS];
 ")
 
+# A prim whose blend factor is not the alpha it writes (ALPHA.C = FIX, or FBA) is one draw with the factor as a second output
+# (engine/eg_prim.cpp Blends) instead of two, its alpha first: half the work of the opening film's soft focus (eleven layers).
+xsg_patch(${_granite}/context.cpp "		if (pdf2.features.independentBlend)
+			enabled_features.independentBlend = VK_TRUE;
+" "		if (pdf2.features.independentBlend)
+			enabled_features.independentBlend = VK_TRUE;
+		if (pdf2.features.dualSrcBlend)
+			enabled_features.dualSrcBlend = VK_TRUE;
+")
+
 if(APPLE)
   # macOS has no clock_nanosleep: relative sleeps up to the time.
   xsg_patch(${parallel_gs_SOURCE_DIR}/Granite/util/timer.cpp "	while ((ret = clock_nanosleep(timebase, TIMER_ABSTIME, &ts, nullptr)) == EINTR) {}
@@ -1065,6 +1075,7 @@ xsg_shader(crt.frag crt.frag)
 # The new renderer (engine/).
 xsg_shader_variant(eg_part.vert engine/eg_part.vert vert)
 xsg_shader_variant(eg_part.frag engine/eg_part.frag frag)
+xsg_shader_variant(eg_solid.frag engine/eg_part.frag frag -DSOLID)
 xsg_shader_variant(eg_sky.vert engine/eg_part.vert vert -DSKY)
 xsg_shader_variant(eg_sky.frag engine/eg_part.frag frag -DSKY)
 xsg_shader_variant(eg_side.vert engine/eg_part.vert vert -DSIDE)
@@ -1074,7 +1085,7 @@ xsg_shader_variant(eg_depth.frag engine/eg_depth.frag frag)
 xsg_shader_variant(eg_book.frag engine/eg_book.frag frag)
 xsg_shader_variant(eg_outline.comp engine/eg_outline.comp comp)
 xsg_shader_variant(eg_outline_hdr.comp engine/eg_outline.comp comp -DHDR)
-foreach(v eg_part.frag eg_sky.vert eg_sky.frag eg_side.frag eg_depth.frag eg_book.frag)
+foreach(v eg_part.frag eg_solid.frag eg_sky.vert eg_sky.frag eg_side.frag eg_depth.frag eg_book.frag)
   add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${v}.inc DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_texture.glsl ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_beside.glsl ${CMAKE_CURRENT_SOURCE_DIR}/engine/eg_surface.glsl ${CMAKE_CURRENT_SOURCE_DIR}/sky.glsl APPEND)
 endforeach()
 xsg_shader_variant(eg_light.vert engine/eg_light.vert vert)
@@ -1090,6 +1101,7 @@ foreach(v eg_ao_prep.comp eg_ao_trace.comp eg_ao_trace_small.comp eg_ao_blur.com
 endforeach()
 xsg_shader_variant(eg_prim.vert engine/eg_prim.vert vert)
 xsg_shader_variant(eg_prim.frag engine/eg_prim.frag frag)
+xsg_shader_variant(eg_prim_dual.frag engine/eg_prim.frag frag -DDUAL)
 xsg_shader_variant(eg_picture_x.comp engine/eg_picture.comp comp -DALONG_X)
 xsg_shader_variant(eg_picture_y.comp engine/eg_picture.comp comp -DALONG_Y)
 xsg_shader_variant(eg_picture_smooth.comp engine/eg_picture.comp comp -DSMOOTH)

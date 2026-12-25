@@ -214,6 +214,34 @@ the size of a block that is freed, and from then on keep the decoded textures an
 stays in the process: xsg-gpu grew by 60 to 150 MB over rooms. A picture's lists of parts, joints and vertices (a megabyte or two) go on to the next
 picture when its step goes (`eg_frames.cpp`) instead of growing from nothing each time, which with the fixed limit cost 60 000 page faults a second.
 
+## Less work for the card
+
+- **Parts without `discard`** (`Pieces` in `eg_scene.cpp`, `eg_solid.frag`: `eg_part.frag` built with `SOLID`). A shader that may discard keeps a card from
+  testing depth before it runs, and Apple's GPUs from leaving hidden surfaces unshaded. A draw is drawn without it, with early depth, where nothing of it can be
+  left out: no alpha test that can fail (ATE with ATST other than always, and AFAIL other than keeping the frame buffer), no facing test (faces, groups 4 and 5),
+  no destination alpha test, nothing made for beside 4:3 alone, and no triangle the VU would drop. For that last one each batch of a mesh has a box
+  (`MeshBox`, `eg_mesh.cpp`); a room's must be inside the clip volume with all eight corners, a figure's box as each bone it uses would carry it, at the
+  largest sum of weights the batch has. A screen program, or a cut one, has nothing dropped. A draw is up to four pieces in turn, with and without
+  (the same order of triangles, so the same picture); when in doubt a piece keeps the `discard`. In test room `field`, 56 % of the triangles were drawn
+  without it. `[debug] engine_solid = 0` draws everything with it, to compare.
+- **One draw for a prim whose blend factor is not its alpha** (`Blends` in `eg_prim.cpp`, `eg_prim_dual.frag`: ALPHA.C = FIX, or FBA): its own alpha goes
+  out as the colour's and the factor beside it (dual-source blending), where it took an alpha-only draw first and so ran the shader twice. The opening film's
+  soft focus is eleven such layers over the screen. A card without `dualSrcBlend` (and `debug.card_basic`) draws two, as before.
+
+Measured on 2026-12-25 at 100 % (`renderer.resolution = 100`, one run each, the card's time a picture; `.work/tools/mac-game/lcost.py`, `maccost.py`):
+
+| | test room `field`, discard always / pieces | the opening's soft focus (ev1010), two draws / one | the opening, typical |
+|---|---|---|---|
+| Raphael, 1280 x 800 | 6.45 / 5.84 ms | 29.9 / 20.5 ms | 5.77 / 5.56 ms |
+| RTX 5090, 1280 x 800 | 0.12 / 0.13 ms | under 0.5 ms both | 0.13 / 0.12 ms |
+| M1 (KosmicKrisp), 1920 x 1080 | 8.31 / 7.49 ms | 36.2 / 31.4 ms | 11.40 / 11.15 ms |
+
+The M1's opening ran while its desktop played an animated wallpaper (its morning run: 25.8 ms the soft focus, 5.7 typical). Lockstep, the pictures with and without
+the pieces were the same to the bit (Linux, RTX 5090: fifteen rooms, a fight and three films; M1: the beach and Momo films, ev2561 and ev3391). With one draw instead of two the opening's three pictures were the same
+to the bit on the M1; on the RTX 5090 two of them had 13 and 17 pixels one step apart in one channel, at the edge of a bright pole (the factor reaches the
+blend as a second output, not as the colour's alpha; which of the two is nearer the GS was not found out). On the 5090 the difference is lost in the noise
+(one picture of 2.75 ms at the film's start in the run with one draw).
+
 ## Pipelines ahead
 
 On a first start (no pipeline cache, none of the driver's) every pipeline a draw meets is made on the draw thread, 30 to 300 ms each: a stutter in the first
@@ -228,6 +256,8 @@ room, fight or film. Two things keep that from the player:
   changed since. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
   through the opening, a room, a fight, the menu and a room with shadows and occlusion on, with `engine = new` and `ps2`, then
   `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there). A changed paraLLEl-GS shader needs it, since those entries go by its hash.
+`eg.parts_solid` and `eg.prim_dual` are twins of `eg.parts` and `eg.prim` (the same vertex shader and states): the list has each state of those for
+them too (`.work/tools/mac-game/warm_copies.py`).
 
 Measured on 2026-12-25 with both caches off, RTX 5090, a build without the classic renderer and `resolution = auto` (one run each; longest stall and
 count, from Granite's `Stalled compile` lines; "before": the recording runs, which make nothing ahead):
@@ -434,5 +464,5 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 
 ## Tests
 
-`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
+`debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks, `engine_mid` makes every step from its neighbours and logs the
 error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

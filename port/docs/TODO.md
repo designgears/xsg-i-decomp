@@ -78,10 +78,14 @@ Left over:
   title; not yet opened from the Finder in a window, so Gatekeeper's dialogs are written from Apple's documented
   behaviour, not seen.
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
-- Speed on Apple's GPUs (MACOS.md, "Speed as a player has it"): `eg_part.frag` may discard in every draw, which costs the M1 about
-  18 % of a picture (8.4 ms against 6.9 in test room `field` at 1080p); a variant without the discard for the draws that cannot
-  need it (no alpha test, no side left out, no triangle the VU would drop, nothing for beside 4:3 alone). A Pro or Max chip, which
-  would afford High, gets Standard at a first start as the M1 does: not tried.
+- Speed on Apple's GPUs (MACOS.md, "Speed as a player has it"; ENGINE.md, "Less work for the card"): the parts that cannot need it
+  are drawn without `discard` (the field 8.3 to 7.5 ms at 1080p, against 6.9 with none at all). Still with it: textures with an alpha
+  test that never fails on their pixels (14 % of the field's triangles; the engine would have to know the texture has no holes), the
+  figures whose bones may carry a batch out of view (12 %), batches that reach out of the clip volume (12 %); the side and depth
+  shaders (`eg_side.frag`, `eg_depth.frag`) were not looked at. The opening's soft focus ping-pongs between two buffers, each switch
+  a render pass that stores and loads colour, depth and stencil: on a tiled GPU likely most of its 31 ms on the M1 (not measured).
+  Parts with FBA still draw their alpha first by itself (`eg_scene.cpp` Add), as prims did before dual-source blending. A Pro or Max
+  chip, which would afford High, gets Standard at a first start as the M1 does: not tried.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
 ## Windows (WINDOWS.md)
