@@ -227,6 +227,14 @@ wins the soldiers' fights, the crane's switch, down the ladder (`nav.ladder`), t
 MOMO's door, the Monitoring Room's terminal. Outside a fight it also casts the Ethers that heal while there is EP (`fieldheal.py`).
 Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
 
+The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
+a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
+(`m_park`, ev3020, 304), Shion's room and the Kukai family (`m_room`, ev3030 to ev3050, 310), the Dock's shuttle to the Kukai
+Foundation (`m_kukai`, ev3060 to ev3062, cf2020, 314, "The Kukai Foundation"). No fault of the game on the way. What the script needs:
+the train and the shuttle ride with `skip_events` off (their scripts count frames, cut short they leave Shion in the train's door or on
+the shuttle's stairs); the escalators steered by hand (the planner takes the one going the other way); a menu answered only once it
+takes the pad (state 14 in `twsys_init.c`, not while it fades in).
+
 ## Never tested
 
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
