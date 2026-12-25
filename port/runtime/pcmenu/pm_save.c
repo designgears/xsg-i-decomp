@@ -2187,8 +2187,11 @@ static void card_dir(char *out)
     narrow(base, sizeof base, w ? w : L".");
     snprintf(out, PATH_MAX_, "%s/xsg/mc0", base);
 #else
-    const char *h = getenv("HOME");
-    snprintf(out, PATH_MAX_, "%s/.local/share/xsg/mc0", h ? h : "/tmp");
+    const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");   /* as memcard.c */
+    if (x && *x)
+        snprintf(out, PATH_MAX_, "%s/xsg/mc0", x);
+    else
+        snprintf(out, PATH_MAX_, "%s/.local/share/xsg/mc0", h ? h : "/tmp");
 #endif
 }
 

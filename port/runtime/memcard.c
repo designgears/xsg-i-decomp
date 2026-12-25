@@ -56,10 +56,15 @@ static int card_present(int port, int slot)
             char d[1024];
             snprintf(root, sizeof root, "%s", *xsg_w32_dir("LOCALAPPDATA", d, sizeof d) ? d : ".");
 #else
-            const char *h = getenv("HOME");
-            snprintf(root, sizeof root, "%s/.local", h ? h : "/tmp");
+            const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");   /* the Mac host sets it */
+            if (x && *x)
+                snprintf(root, sizeof root, "%s", x);
+            else {
+                snprintf(root, sizeof root, "%s/.local", h ? h : "/tmp");
+                mkdir(root, 0755);
+                strcat(root, "/share");
+            }
             mkdir(root, 0755);
-            strcat(root, "/share"); mkdir(root, 0755);
 #endif
             strcat(root, "/xsg"); mkdir(root, 0755);
             strcat(root, "/mc0");
