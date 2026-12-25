@@ -93,7 +93,11 @@ void CardViewProc(void *work, CVList *list, short *exiting)
   }
   else
   {
+#ifdef PORT_HOST
+    btn = PadData[0].rpt;   /* the PS2's 0x490DBC, PadData + 0x2C: on the PC that address is not the pad */
+#else
     btn = *((unsigned short *) 0x490DBC);
+#endif
     rest = btn & 0x4000;
     if (btn & 0x1000)
     {
@@ -542,7 +546,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting)
     int i;
     int j;
     int packModel;
-    u8 packDigits[4];
+    u8 packDigits[5];
     u8 digits[5];
     int rareLeft;
     int uncommonLeft;
@@ -676,6 +680,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting)
         packDigits[1] = ZenkakuListA[(D_00A57848[D_00A578B0] / 10) * ZENKAKU_GLYPH_SIZE + 1];
         packDigits[2] = ZenkakuListB[(D_00A57848[D_00A578B0] % 10) * ZENKAKU_GLYPH_SIZE];
         packDigits[3] = ZenkakuListB[(D_00A57848[D_00A578B0] % 10) * ZENKAKU_GLYPH_SIZE + 1];
+        packDigits[4] = 0;   /* the PS2's string ran on into the stack after the two digits */
         xglFontPrint(146, 336, CARD_TEXT_COLOR, packDigits);
         xglFontPrint(130, 336, CARD_TEXT_COLOR, ""); /* the original prints an empty string here too (0x00a1d154, string at 0x00a4dca8) */
         xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
