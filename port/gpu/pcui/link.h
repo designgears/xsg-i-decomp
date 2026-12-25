@@ -14,6 +14,8 @@ bool LinkFrame();
 const PmShared& S();                    // the copy
 /* A message the game posted since the last call, whatever is open; false: none. */
 bool LinkNotice(std::string* text, bool* bad);
+/* What the Log puts over the field (pm_log.h), whatever is open; false: no game. */
+bool LinkGoal(PmLogHud* out);
 
 /* A command.  `done` is called on the first frame whose snapshot shows the result, with the reply; a denial
    shows as a toast by itself unless `quiet`. */

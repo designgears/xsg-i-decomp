@@ -28,7 +28,7 @@ const PageDef kPageDef[kPages] = {
     {"Party", PageParty, -1},         {"Items", PageItems, PM_TOP_ITEMS},   {"Ether", PageEther, PM_TOP_ETHER},
     {"Techs", PageTech, PM_TOP_TECH}, {"Skills", PageSkills, PM_TOP_SKILLS}, {"Equip", PageEquip, PM_TOP_CHARS},
     {"A.G.W.S.", PageAgws, PM_TOP_AGWS}, {"U.M.N.", PageUmn, PM_TOP_UMN},   {"Progress", PageProgress, -1},
-    {"Saves", PageSave, -1},          {"System", PageSystem, -1},
+    {"Log", PageLog, -1},             {"Saves", PageSave, -1},          {"System", PageSystem, -1},
 };
 
 struct {
@@ -841,6 +841,7 @@ void PreviewPress(const char* s) {
     if (!std::strncmp(s, "drop=", 5)) SaveDrop(s + 5);
     if (!std::strncmp(s, "text=", 5)) g_next.text += s + 5;
     if (!std::strcmp(s, "system")) SystemAsk(!g_sys.wanted);
+    if (!std::strcmp(s, "goal")) GoalShow();
 #ifdef XSG_GPU_SDL
     if (!std::strncmp(s, "key=", 4)) BindKey(int(SDL_GetScancodeFromName(s + 4)));
 #endif
@@ -851,8 +852,8 @@ bool NoticeUp(double now) {
     std::string msg;
     bool bad;
     if (LinkNotice(&msg, &bad)) Say(msg.c_str(), bad, now);
-    const bool ach = AchNoticeUp(now);
-    return ToastUp(now) || g_away || ach;
+    const bool ach = AchNoticeUp(now), goal = GoalUp(now);
+    return ToastUp(now) || g_away || ach || goal;
 }
 bool MouseInUse() { return g_device == kMouse; }
 void KeyboardUsed() { if (g_device == kPad) g_device = kKeyboard; }
@@ -909,6 +910,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
     if (st.core.screen == PM_SCREEN_NONE) {   // only a notice, over the game
         Begin(dl, w, h, fb, now, Nav(), g_device);
         if (g_away) AwayDraw();
+        GoalDraw();
         ToastDraw();
         AchNoticeDraw();
         End();

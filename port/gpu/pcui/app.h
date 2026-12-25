@@ -21,6 +21,7 @@ void PageEquip(const R& body);
 void PageAgws(const R& body);
 void PageUmn(const R& body);
 void PageProgress(const R& body);
+void PageLog(const R& body);
 void PageSave(const R& body);
 void PageSystem(const R& body);
 void PageShop(const R& body);
@@ -35,7 +36,7 @@ bool Entered();
 bool Back();                       // a page asks: true once when back was pressed; it is then taken
 void CloseMenu();
 /* Goes to another page (System from a hint, Equip from Party...). */
-enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgProgress, kPgSave, kPgSystem, kPages };
+enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgProgress, kPgLog, kPgSave, kPgSystem, kPages };
 void GoPage(PageId id);
 /* A file dropped on the window: PS2 saves to import (page_save.cpp). */
 void SaveDrop(const std::string& path);

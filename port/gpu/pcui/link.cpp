@@ -72,6 +72,19 @@ bool LinkNotice(std::string* text, bool* bad) {
     return true;
 }
 
+bool LinkGoal(PmLogHud* out) {
+    if (!g_shm) return false;
+    const PmLogHud& h = g_shm->loghud;
+    for (int tries = 0; tries < 8; ++tries) {
+        const uint32_t s0 = __atomic_load_n(&h.seq, __ATOMIC_ACQUIRE);
+        if (s0 & 1) continue;
+        std::memcpy(static_cast<void*>(out), const_cast<const PmLogHud*>(&h), sizeof *out);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (__atomic_load_n(&h.seq, __ATOMIC_RELAXED) == s0) return true;
+    }
+    return false;   // being written all along: the last copy stays
+}
+
 bool LinkFrame() {
     if (!g_shm) return false;
     const bool open = __atomic_load_n(&g_shm->core.screen, __ATOMIC_ACQUIRE) != PM_SCREEN_NONE;

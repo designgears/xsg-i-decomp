@@ -43,6 +43,8 @@ As of 2026-12-25. Take a line out when it is done.
 - The setup screen of the first start; a real window with G-Sync; the Linux build of what is new since 2026-12-24.
 - The defeat screen with a real pointer in a window (tested by the renderer's MOVE / CLICK hook only).
 - The Progress page with the mouse and a gamepad, in a new game, and in a save at the very end.
+- The Log (`spec/log.md`): the goals from the Elsa on, seen only in a few saves; its words checked against the scenes in play.
+- Climbing down a ladder with the third-person camera.
 
 ## Features
 
@@ -53,4 +55,5 @@ As of 2026-12-25. Take a line out when it is done.
   data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
   U.M.N.'s mails and lists with a translation have not been seen on screen yet.
 - Difficulty, cheats, automatic battle; a minimap.
+- The Log: errands, optional bosses and the minigames' prizes by name as side goals (their flags are not known yet).
 - Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.

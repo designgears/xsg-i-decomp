@@ -1,0 +1,116 @@
+/* The story's goals (pm_log.c), in the story's order.  from: the point (MenuScenarioNoGet) the party is given its say at, worked
+ * out from the scripts (.work/tools/log/goals.py: the room whose script starts the event that sets the next story flag); scene:
+ * that room.  A goal without a title is a stretch of scenes and fights the player only watches: the one before it stays.
+ * Stretches in a row with the same title are one goal on the page.  The words are ours, written for the Log from what is said in
+ * the scenes before and after (.work/tools/log/ends.txt); they name nothing the player has not met by then. */
+static const Goal goals[] = {
+    /* the simulator, the test of KOS-MOS */
+    {1, 210, "The test run", "The team is testing KOS-MOS in the simulator. Lead her through it and destroy the target drones."},
+    {2, 250, "The combat test", "The program is running. Take KOS-MOS on through the simulator and clear the drones on the way."},
+    {3, 260, "The checkpoint", "Bring KOS-MOS to the test's next checkpoint."},
+    {4, -1, NULL, NULL},
+    /* the Woglinde */
+    {10, 10, "Back to work", "The test is over. Talk to the team in the lab, then head out."},
+    {12, 20, "Through the ship", "Go on along the corridor outside the lab."},
+    {13, 30, "Through the ship", "Keep going through the ship."},
+    {15, 40, "Through the ship", "Go on to the hall ahead."},
+    {19, 40, "The lieutenant's Realians", "A lieutenant has asked for Shion's help with his Realian unit. Talk to him."},
+    {20, 60, "The lieutenant's Realians", "The Realians are rejecting their new battle data. Go to them and see what can be done."},
+    {21, 60, "The lieutenant's Realians", "Talk to the lieutenant again before you go."},
+    {22, 110, "Report to the bridge", "Shion is late for her report on the bridge. Take the elevator up."},
+    {23, 40, "The rest of the day off", "The report is done, and Shion has the rest of the day off. Head back through the ship."},
+    {25, 50, "Get some rest", "Go back to Shion's room and turn in for the night."},
+    {26, -1, NULL, NULL},
+    /* the Woglinde under attack */
+    {35, 351, "Escape the Gnosis", "Gnosis are aboard, and Shion cannot fight them. Keep clear of them and get away from the crew deck."},
+    {36, 411, "Escape the Gnosis", "Keep moving through the ship and stay out of the Gnosis' reach."},
+    {40, 381, "A way through", "Look for a way on through the wrecked ship."},
+    {41, 325, "A way through", "Find the way into the next part of the ship."},
+    {43, 325, "Find a way off", "Make your way through the ship toward a way off it."},
+    {49, 324, "Find a way off", "Keep going. Gnosis still stand between you and the way out."},
+    {50, 320, "Get to safety", "The way off the ship is close. Go on."},
+    {51, -1, NULL, NULL},
+    /* the Pleroma */
+    {103, 810, "Into the facility", "Ziggy is on his own among U-TIC's guards. Get past them unseen and find the 100-Series Realian."},
+    {104, 840, "The 100-Series Realian", "Search the cell blocks for the Realian U-TIC is holding."},
+    {105, 851, "The 100-Series Realian", "Look for the Realian further into the cell block."},
+    {106, 840, "The master key", "A master key is kept somewhere in this block. Find it and open the cell."},
+    {107, 851, "Out with MOMO", "Get MOMO out of the cell block."},
+    {108, 851, "Out with MOMO", "U-TIC is closing in on D Block from both sides. Keep moving."},
+    {109, 860, "The way out", "Get through the lower passages toward a way out."},
+    {110, 820, "The way out", "Head back up and get MOMO out of the facility."},
+    {111, -1, NULL, NULL},
+    /* the Elsa */
+    {115, 520, "Aboard the Elsa", "Shion's group is aboard the Elsa now. Look around the ship and get to know the crew."},
+    {122, 620, "Aboard the Elsa", "Look around the ship and talk to the people on board."},
+    {123, 520, "Aboard the Elsa", "Look around the ship and talk to the crew."},
+    {124, 560, "The catapult deck", "Something is wrong with the hatch on the catapult deck. Go down and take a look."},
+    {125, 520, "Report back", "There was nothing wrong on the catapult deck. Go back and report."},
+    {126, -1, NULL, NULL},
+    {141, 740, "Repairs", "The Elsa has come out of the fight badly damaged. Find the crew working on the repairs."},
+    {143, 600, "Ready to set out", "Head to the bridge with MOMO and Ziggy."},
+    {146, 1030, "The battleship", "Get inside the battleship and find a way into its mainframe."},
+    {152, -1, NULL, NULL},
+    /* the Dock Colony */
+    {155, 1210, "The Dock Colony", "Look around the colony."},
+    {158, 1210, "Find the commander", "The commander has gone off alone, in uniform, and the colony is no place for a soldier. Go and find him."},
+    {159, 1210, "Find the commander", "Look around the docks for the commander."},
+    {162, 510, "Back to the Elsa", "Return to the Elsa."},
+    {163, -1, NULL, NULL},
+    /* the Cathedral Ship */
+    {170, 1420, "The Cathedral Ship", "Explore the strange ship the Elsa followed through the gate."},
+    {171, 1450, "Toward the center", "Go deeper into the ship, toward its center."},
+    {173, 1510, "The heart of the ship", "Go on to the device at the center."},
+    {175, -1, NULL, NULL},
+    /* the Durandal, the Kukai Foundation */
+    {303, 1850, "Aboard the Durandal", "Look around the Durandal and meet the others."},
+    {304, 1870, "Aboard the Durandal", "Have a look at your room. The rooms here are said to be very comfortable."},
+    {305, 1870, "Aboard the Durandal", "Go on exploring the Durandal."},
+    {310, 1800, "MOMO is waiting", "MOMO wants to go out. She is waiting at the shuttle launch."},
+    {311, 521, "The Kukai Foundation", "Spend some time at the Foundation. When you are done, go back to the Elsa."},
+    {315, -1, NULL, NULL},
+    {326, 621, "The dive", "Go to the Elsa, where the dive is being prepared."},
+    {327, -1, NULL, NULL},
+    /* the Encephalon */
+    {330, 2420, "Where are we?", "Look around this place and find out where you are."},
+    {331, -1, NULL, NULL},
+    {333, 2480, "Memories", "Go on through the memories."},
+    {334, 2510, "Memories", "Keep going and find Jr."},
+    {335, 2410, "Deeper in", "Go on through this place."},
+    {337, 2450, "The door", "Follow her to the door."},
+    {338, -1, NULL, NULL},
+    /* the Kukai Foundation again */
+    {346, 2040, "Back to the Foundation", "Leave the Durandal for the Foundation."},
+    {347, -1, NULL, NULL},
+    {360, 2130, "Through the Foundation", "Go on through the Foundation."},
+    {361, -1, NULL, NULL},
+    {362, 1845, "Back to the Durandal", "Head back to the Durandal."},
+    {363, -1, NULL, NULL},
+    {373, 1210, "Set out", "Go to the Elsa and set out."},
+    {374, 2860, "The Song of Nephilim", "Board the Song of Nephilim."},
+    {375, 2870, "The Song of Nephilim", "Make your way through the ship."},
+    {376, 2710, "The Song of Nephilim", "Go on through the ship to its heart."},
+    {383, -1, NULL, NULL},
+    {384, 2711, "The Song of Nephilim", "Go on to the end of the ship."},
+    {385, -1, NULL, NULL},
+    {389, 1210, "Set out once more", "Go to the Elsa when you are ready to leave."},
+    {390, 3150, "The Proto Merkabah", "Get inside the Proto Merkabah."},
+    {391, 3170, "The Proto Merkabah", "Fight your way to the top."},
+    {392, -1, NULL, NULL},
+};
+
+/* Rooms one door from each goal's room (.work/tools/log/near.py): many goal rooms start their event the moment they are
+   entered, so the warning before a point of no return is given next door as well. */
+static const struct { short scene, room[6]; } nears[] = {
+    {10, {20}}, {20, {10, 30}}, {30, {20, 40}}, {40, {30, 50, 60, 120}}, {50, {40}}, {60, {40, 140, 160}}, {110, {120}},
+    {250, {240, 241}}, {260, {240, 241}}, {320, {330, 410}}, {324, {322}}, {325, {180, 330, 411, 412, 413}},
+    {351, {360, 370, 381, 382, 400}}, {381, {200, 390, 411, 412, 413}}, {411, {190, 320, 321}}, {510, {520}},
+    {520, {510, 530, 540, 590, 600, 610}}, {521, {511, 531, 541, 591, 601, 611}}, {560, {550, 650}}, {600, {520}},
+    {620, {570, 580, 630}}, {621, {571, 581, 631}}, {740, {730}}, {810, {820}}, {820, {810, 811, 830, 831, 870, 890}},
+    {840, {830, 831, 850, 851, 852}}, {851, {840, 860}}, {860, {811, 830, 831, 850, 851, 852}}, {1030, {1050}},
+    {1210, {520, 521, 1211, 1220, 1240}}, {1420, {1410, 1430}}, {1450, {1440, 1460, 1480}}, {1510, {1490, 1520}},
+    {1800, {521, 2160}}, {1845, {1805}}, {1850, {1770}}, {1870, {1750}}, {2040, {2030, 2060}},
+    {2130, {2020, 2030, 2070, 2120, 2160, 2170}}, {2410, {2440, 2450, 2510}}, {2420, {2430}}, {2450, {2410, 2550}},
+    {2480, {2440, 2470, 2490, 2540, 2560}}, {2510, {2410, 2500}}, {2710, {2870}}, {2860, {521, 2870}},
+    {2870, {2710, 2711, 2720, 2740, 2770, 2790}}, {3150, {3010}}, {3170, {3160}},
+};

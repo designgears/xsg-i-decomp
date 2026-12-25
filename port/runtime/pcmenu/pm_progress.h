@@ -100,6 +100,11 @@ int pm_progress_cmd(const PmCmd *c, PmReply *r);        /* there is nothing to d
 /* Every frame of the game loop.  1: a sentence for the player, once on coming into an area where something is left
    ([game] progress_hints). */
 int pm_progress_hint(char *msg, int size);
+/* For the Log (pm_log.c), from the scripts' tables and the flags alone (no disc): by area, finds not had yet that are within
+   reach at the story's point now (*left, the simulator's in *sim), how many of those are gone for good at point `later`
+   (*closing), and how many are gone already (*lost).  Arrays of PM_PROGRESS_AREAS.  Returns the sum of *closing. */
+int pm_progress_closing(int later, int *left, int *sim, int *closing, int *lost);
+int pm_progress_area_of(int scene);     /* the area a room is in (PmProgress.area[]), -1: none (the drill, the tests) */
 #endif
 
 #endif

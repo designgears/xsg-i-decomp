@@ -446,6 +446,10 @@ int TurboButton() {
     const std::string t = xsgcfg::Get("game.turbo_button");
     return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
 }
+int GoalButton() {
+    const std::string t = xsgcfg::Get("game.log_button");
+    return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+}
 #endif
 
 std::string Option(const char* key, const char* env, const char* def) {
@@ -610,13 +614,13 @@ void Publish() {
             if (it != g_keymap.end()) m |= g_fight ? it->second & (0x00ff0000u | UP | DOWN | LEFT | RIGHT | STA | SEL) : it->second;
         }
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
-    const int turbo = TurboButton();   // fast-forward's button (menu.cpp) is not the game's
+    const int turbo = TurboButton(), goal = GoalButton();   // fast-forward's and the goal's buttons (menu.cpp) are not the game's
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
     Second(second, doing);
     for (auto& [id, p] : g_pads) {
         if (&p == second) continue;
         for (auto& [b, mask] : g_padmap)
-            if (p.btn[b] && b != turbo) m |= mask;
+            if (p.btn[b] && b != turbo && b != goal) m |= mask;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
             if (std::abs(p.axis[a]) > std::abs(ax[a])) ax[a] = p.axis[a];
     }

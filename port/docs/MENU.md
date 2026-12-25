@@ -25,6 +25,7 @@ performance figures share its look.
 | back to the standard value; clear a binding | R | X |
 | fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | L3 or R3 when `[game] turbo_button` names it |
 | quicksave, quickload | F5, F9 | |
+| the story's current goal (the Log, `spec/log.md`) | J | L3 or R3 when `[game] log_button` names it |
 | performance figures: off, pictures per second, everything | F10 | |
 | fullscreen | F11, Alt + Enter | |
 | screenshot (the scene without any UI, to `[game] screenshot_dir`) | F12 | |
@@ -228,6 +229,10 @@ environment variable the setting took over; it is no longer read.
 | `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
 | `[game] progress_hints` | `0` | 0, 1 | live | – | On coming into an area, says when something is still to be found there. |
 | `[game] progress_show_all` | `0` | 0, 1 | live | – | The Progress page also names what the party has not seen yet (switched on the page). |
+| `[game] log_goal` | `change` | off, change, always | live | – | The story's current goal top left over the field: for a few seconds when it changes and after loading, small all the time, or only on J. |
+| `[game] log_warnings` | `1` | 0, 1 | live | – | Once, shortly before the story leaves places behind for good, a note says how many things there have not been found. |
+| `[game] log_sides` | `1` | 0, 1 | live | – | The Log lists side goals, and a note says when a Segment Address is found or opened. |
+| `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |

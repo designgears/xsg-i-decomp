@@ -1,0 +1,202 @@
+/* The native PC UI: the Log.  What to do now in the story on top; under it the goals done, the side goals and the places
+ * with something left to find, the chosen one in full.  Nothing of what comes later: the game publishes only what the
+ * player has met (port/runtime/pcmenu/pm_log.c). */
+#include "app.h"
+
+#include "../menu/cfg.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+
+namespace pcui {
+namespace {
+
+enum View { kStory, kSides, kPlaces, kViews };
+int g_view;
+List g_list[kViews];
+
+const PmLog& L() { return S().log; }
+
+const char* AreaName(int a) {
+    const PmProgress& p = S().progress;
+    return p.ready && a >= 0 && a < PM_PROGRESS_AREAS ? p.area[a].name : "";
+}
+
+const char* SideIcon(const PmLogSide& s) {
+    if (s.done) return ic::kCheckCircle;
+    switch (s.kind) {
+    case PM_SIDE_SEGMENT: return ic::kLock;
+    case PM_SIDE_MAIL: return ic::kEnvelope;
+    case PM_SIDE_GAME: return s.ref == PM_PROG_DRILL ? ic::kWrench : s.ref == PM_PROG_CASINO ? ic::kPokerChip : ic::kCards;
+    case PM_SIDE_SIM: return ic::kMonitor;
+    default: return ic::kTarget;
+    }
+}
+
+/* "Done", how many are left, or the place */
+std::string SideWhere(const PmLogSide& s) {
+    if (s.done) return "Done";
+    if (s.count > 0) return std::to_string(s.count) + (s.kind == PM_SIDE_MAIL ? " waiting" : " left");
+    return AreaName(s.area);
+}
+
+/* ------------------------------------------------------------- the goal now */
+void Now(const R& r) {
+    const PmLog& g = L();
+    Panel(r);
+    const R w{r.x + 28, r.y + 26, 64, 64};
+    Fill(w, c::kWell, 10);
+    Icon(kIcoM, ic::kFlag, w.cx(), w.cy(), g.has_goal ? c::kGold : c::kText3);
+    const float side = std::min(460.0f, std::floor(r.w * 0.32f));
+    const float x = w.r() + 26, tw = r.r() - 28 - side - 30 - x;
+    Text(kLabel, x, r.y + 36, c::kText2, "Current goal");
+    if (!g.has_goal) {
+        Text(kHead, x, r.y + 78, c::kText2, "Nothing to do but go on", kL, tw);
+        return;
+    }
+    Text(kHead, x, r.y + 78, c::kText, g.goal.title, kL, tw);
+    Para(kBody, x, r.y + 104, tw, c::kText2, g.goal.text, 2);
+
+    const float sx = r.r() - 28 - side;
+    Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
+    float y = r.y + 36;
+    if (const char* at = AreaName(g.goal.area); *at) {
+        Icon(kIcoS, ic::kMapPin, sx + 12, y, c::kText3);
+        Text(kLabel, sx + 34, y, c::kText, at, kL, side - 34);
+        y += 40;
+    }
+    if (g.closing > 0) {
+        Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
+        const std::string t = g.closing == 1 ? "1 thing you have not found is gone for good once this is done."
+                                              : std::to_string(g.closing) + " things you have not found are gone for good once this is done.";
+        Para(kLabel, sx + 34, y - LineH(kLabel) * 0.5f, side - 34, c::kText, t.c_str(), 3);
+    } else if (xsgcfg::GetBool("game.log_warnings")) {
+        Icon(kIcoS, ic::kCheck, sx + 12, y, c::kText3);
+        Para(kLabel, sx + 34, y - LineH(kLabel) * 0.5f, side - 34, c::kText2, "Nothing you have not found is lost by going on.", 3);
+    }
+}
+
+/* ------------------------------------------------------------- the lists */
+void Row(const R& r, Look l, const char* icon, ImU32 icol, const char* name, const std::string& right, ImU32 rcol, bool here = false) {
+    const R q = r.in(0, 2);
+    Slab(q, l);
+    Icon(kIcoS, icon, q.x + 28, q.cy(), l == kFocus ? c::kInk : icol);
+    const float w = right.empty() ? 0 : Text(kLabel, q.r() - 18, q.cy(), l == kFocus ? c::kInk : rcol, right.c_str(), kRt, q.w * 0.4f);
+    const float nw = Text(kRow, q.x + 56, q.cy(), InkOf(l), name, kL, q.w - 56 - w - (here ? 70 : 40));
+    if (here) Icon(kIcoS, ic::kMapPin, q.x + 56 + nw + 22, q.cy(), l == kFocus ? c::kInk : c::kGold);
+}
+
+int Count() {
+    const PmLog& g = L();
+    return g_view == kStory ? g.n_done : g_view == kSides ? g.n_sides : g.n_places;
+}
+
+void DrawRow(int i, const R& r, Look l) {
+    const PmLog& g = L();
+    if (g_view == kStory) {
+        const PmLogGoal& d = g.done[i];
+        Row(r, l, ic::kCheck, c::kText3, d.title, AreaName(d.area), c::kText3);
+    } else if (g_view == kSides) {
+        const PmLogSide& s = g.side[i];
+        Row(r, l, SideIcon(s), s.done ? c::kText3 : c::kText2, s.title, SideWhere(s), c::kText3);
+    } else {
+        const PmLogPlace& p = g.place[i];
+        std::string t = p.left ? std::to_string(p.left) + " left" : "";
+        if (p.closing) t += (t.empty() ? "" : ", ") + std::to_string(p.closing) + " soon gone";
+        Row(r, l, ic::kPlanet, p.closing ? c::kWarn : c::kText2, AreaName(p.area), t, p.closing ? c::kWarn : c::kText3, p.here != 0);
+    }
+}
+
+/* ------------------------------------------------------------- the detail */
+R Head(R& d, const char* icon, ImU32 col, const char* name) {
+    const R h = d.top(62, 18);
+    Fill({h.x, h.y, 60, 60}, c::kWell, 10);
+    Icon(kIcoM, icon, h.x + 30, h.y + 30, col);
+    Text(kHead, h.x + 80, h.cy() - 1, c::kText, name, kL, h.w - 80);
+    return h;
+}
+
+void Where(R& d, int area) {
+    const char* at = AreaName(area);
+    if (!*at) return;
+    const R q = d.top(40, 6);
+    Icon(kIcoS, ic::kMapPin, q.x + 12, q.cy(), c::kText3);
+    Text(kLabel, q.x + 34, q.cy(), c::kText2, at, kL, q.w - 34);
+}
+
+void Fact(R& d, const char* name, int n, ImU32 ink) {
+    if (n <= 0) return;
+    const R q = d.top(44);
+    Text(kLabel, q.x, q.cy(), c::kText2, name, kL, q.w - 70);
+    Num(kNum, q.r(), q.cy(), ink, n);
+    Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
+}
+
+void Detail(R d, int i) {
+    const PmLog& g = L();
+    if (g_view == kStory) {
+        const PmLogGoal& x = g.done[i];
+        Head(d, ic::kCheck, c::kText2, x.title);
+        Where(d, x.area);
+        Para(kBody, d.x, d.y + 6, d.w, c::kText2, x.text);
+        return;
+    }
+    if (g_view == kSides) {
+        const PmLogSide& s = g.side[i];
+        Head(d, SideIcon(s), s.done ? c::kText2 : c::kText, s.title);
+        Where(d, s.area);
+        d.top(Para(kBody, d.x, d.y + 6, d.w, c::kText2, s.text) + 24);
+        if (s.kind == PM_SIDE_SEGMENT || s.kind == PM_SIDE_GAME || s.kind == PM_SIDE_SIM)
+            Text(kLabel, d.x, d.top(34).cy(), c::kText3, "The Progress page lists these one by one.", kL, d.w);
+        return;
+    }
+    const PmLogPlace& p = g.place[i];
+    Head(d, ic::kPlanet, p.here ? c::kGold : c::kText2, AreaName(p.area));
+    if (p.here) Text(kLabel, d.x, d.top(34, 10).cy(), c::kText2, "The party is here.");
+    Fact(d, "Not found yet, within reach now", p.left - p.sim, c::kText);
+    Fact(d, "Not found yet, in the simulator", p.sim, c::kText);
+    Fact(d, "Gone for good once the current goal is reached", p.closing, c::kWarn);
+    Fact(d, "Lost for good already", p.lost, c::kText3);
+    d.top(20);
+    const char* say = p.closing ? "The rest stays within reach, here or in the simulator. The Progress page names what is left."
+                    : p.left ? "Nothing here is lost by going on with the story. The Progress page names what is left."
+                             : "Nothing is left here. The Progress page lists what was lost.";
+    Para(kBody, d.x, d.y, d.w, c::kText2, say, 3);
+}
+
+const char* EmptyText() {
+    if (g_view == kStory) return "No goal is done yet.";
+    if (g_view == kSides) return xsgcfg::GetBool("game.log_sides") ? "No side goals right now." : "Side goals are off (System, Gameplay).";
+    return "Nothing is left to find in the places you have seen.";
+}
+
+}  // namespace
+
+void PageLog(const R& body) {
+    const PmLog& g = L();
+    if (Entered()) {
+        for (List& l : g_list) l.sel = 0;
+        for (int i = 0; i < g.n_places; ++i) if (g.place[i].here) g_list[kPlaces].sel = i;
+    }
+    if (!g.ready) { Empty(body, ic::kBookOpen, "The Log is not ready yet. Open the menu again."); return; }
+
+    R b = body;
+    Now(b.top(170, 16));
+    static const char* const kViewName[] = {"Story", "Side goals", "Places"};
+    Views(b.top(48, 10), kViewName, kViews, &g_view);
+    const R left = b.left(std::floor(b.w * 0.44f), 24);
+    Panel(left);
+    Panel(b);
+    const int n = Count();
+    List& l = g_list[g_view];
+    l.sel = std::clamp(l.sel, 0, std::max(0, n - 1));
+    if (!n) {
+        Empty(left, g_view == kStory ? ic::kBookOpen : g_view == kSides ? ic::kTarget : ic::kPlanet, EmptyText());
+        return;
+    }
+    ListRun(l, left.in(12, 10), 58, n, true, DrawRow);
+    Detail(b.in(36, 26), l.sel);
+}
+
+}  // namespace pcui

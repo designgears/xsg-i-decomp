@@ -412,6 +412,7 @@ void PadFrame() {
         }
         was = on;
     }
+    if (const int gb = xsginput::GoalButton(); gb >= 0 && down(hit, gb)) pcui::GoalShow();
 #endif
 }
 
@@ -471,6 +472,10 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
     case SDL_SCANCODE_ESCAPE:
         if (KeyBound(k.scancode)) return false;
         pcui::SystemAsk(true);
+        return true;
+    case SDL_SCANCODE_J:
+        if (!xsgcfg::ModernUi() || KeyBound(k.scancode)) return false;
+        pcui::GoalShow();
         return true;
     case SDL_SCANCODE_TAB:
         if (KeyBound(k.scancode)) return false;

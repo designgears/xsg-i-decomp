@@ -336,10 +336,12 @@ static void quick_keys(int in_field)
 void xsg_pm_field_tick(void)
 {
     PmReply r;
+    const int fresh = !xsg_in_game;
 
     xsg_in_game = 1;
     if (!xsg_pm_on())
         return;
+    pm_log_tick(&sh->loghud, fresh);
     field_frame = xsg_frame;
     pm_theater_tick();
     field_saved();
@@ -359,6 +361,7 @@ void xsg_pm_vblank(void)
 {
     if (!sh || open_screen || xsg_frame - field_frame < 6)
         return;
+    pm_log_still(&sh->loghud);
     field_saved();
     quick_keys(0);
 }

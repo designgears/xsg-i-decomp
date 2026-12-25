@@ -413,3 +413,39 @@ int pm_progress_hint(char *msg, int size)
     snprintf(msg, (unsigned)size, left == 1 ? "There is still something to find in this area." : "There are still %d things to find in this area.", left);
     return 1;
 }
+
+/* ---- for the Log -------------------------------------------------------------------------------- */
+
+int pm_progress_closing(int later, int *left, int *sim, int *closing, int *lost)
+{
+    const int point = MenuScenarioNoGet(), scene = here();
+    int sum = 0, segment, room;
+
+    memset(left, 0, sizeof *left * AREAS);
+    memset(sim, 0, sizeof *sim * AREAS);
+    memset(closing, 0, sizeof *closing * AREAS);
+    memset(lost, 0, sizeof *lost * AREAS);
+    for (int i = 0; i < COUNT(finds); i++) {
+        const int a = spells[finds[i].spell].area, now = find_state(i, point, scene, &segment, &room);
+        int then;
+        if (now == PM_FIND_LOST)
+            lost[a]++;
+        if (now != PM_FIND_OPEN && now != PM_FIND_SIM)
+            continue;
+        left[a]++;
+        sim[a] += now == PM_FIND_SIM;
+        then = spell_state(finds[i].spell, later);
+        if (segment && !flag(3221 + segment - 1) && spell_state(segments[segment - 1].spell[1], later) == PM_FIND_LOST)
+            then = PM_FIND_LOST;    /* its decoder goes */
+        if (then == PM_FIND_LOST) {
+            closing[a]++;
+            sum++;
+        }
+    }
+    return sum;
+}
+
+int pm_progress_area_of(int scene)
+{
+    return scene < 0 ? -1 : area_of(scene);
+}
