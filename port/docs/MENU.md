@@ -860,7 +860,10 @@ is revived, unless the members standing take the enemies' HP within two rounds (
 before it acts). When the members standing take the enemies' HP within this round nobody is healed or revived: the
 turn goes to the end (a heal then only puts the last blow off by a turn, and gives the enemy one more). Once all the
 members standing but one have healed or revived in a row (a turn on anything else, a status Ether too, breaks the row), the next one attacks (cf1450's GUNO005: seven heals running,
-the enemies untouched, the party lost). An enemy that raises its
+the enemies untouched, the party lost), unless it is in danger itself and its own Ether saves it (it would fall with all its
+turns; its EP does not come back, so it cannot go on and on). A member with no heal to give that turn, whose cheapest
+Ether that heals a hurt ally (itself too) wants more EP than it has, takes the smallest item that gives back enough (an Ether Pack) in a
+long fight (four rounds or more for the enemies' HP); in a short one the items are kept. An enemy that raises its
 attack (Great Joe's Focus Ether Atk, before his blow on the whole party) or whose last action took no HP off anybody
 counts as charged: its next blow is taken as twice its usual one, or as its blow on the whole party if that was
 harder; with its attack raised, an ally short of full HP whom that blow fells is healed before it, and a Boost goes
@@ -871,7 +874,8 @@ Arm, KOS-MOS's Mode A7 and Ether Limit); a bad one at most three times a fight, 
 Wear and My Guard again on each ally as they wore off, a hurt enemy left standing), not when the turn's attack fells
 the enemy it is aimed at, and with the EP for two of the member's heals kept. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
 and DX, Ether Pack and S, Revive; `.work/tools/mods/tables/shops.csv`), or all. A member boards its A.G.W.S. when on foot the enemies would take it a dozen turns or more and the
-machine can take a blow, and leaves it for good in that fight when it does less than half as much there, or is about
+machine can take two rounds of the enemies' hardest blows, unless it is the only one whose Ethers heal the others (there
+are none in an A.G.W.S.), and leaves it for good in that fight when it does less than half as much there, or is about
 to fall with more HP left to the pilot; one
 whose attacks reach no enemy from where it stands moves first. Else it keeps on the enemy that falls soonest: one that
 falls to this turn, else the one that needs the fewest turns, of two alike the one with less HP (a hurt one is finished

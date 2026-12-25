@@ -762,9 +762,9 @@ static int item_ok(int id)
 typedef struct { int cmd, sel, amount; ObjectTask *ally; } Rescue;
 
 /* The unit's Ethers and the bag's items with this effect (job: calc.c calcHit, 1 a heal, 2 a revive; does: the item's
-   ITM_DOES bit), the smallest that does it (how MOST: the largest; FOR_ALL: only one on all the allies), Ether before
-   item: on the ally, if it reaches and `good` says so */
-enum { MOST = 1, FOR_ALL = 2 };
+   ITM_DOES bit), the smallest that does it (how MOST: the largest; FOR_ALL: only one on all the allies; OWN_EP: no
+   item), Ether before item: on the ally, if it reaches and `good` says so */
+enum { MOST = 1, FOR_ALL = 2, OWN_EP = 4 };
 static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, int (*good)(ObjectTask *, int), int how,
                     Rescue *r)
 {
@@ -790,7 +790,7 @@ static int smallest(ObjectTask *u, int ap, int job, int does, ObjectTask *ally, 
             if (good(ally, amount) && (!r->cmd || (how & MOST ? amount > r->amount : amount < r->amount)))
                 *r = (Rescue){CMD_ETHER, eth, amount, ally};
         }
-    if (r->cmd || ap < keyCmdApGet(u, CMD_ITEM) || !menuCmdExecChk(u, 2))
+    if (r->cmd || (how & OWN_EP) || ap < keyCmdApGet(u, CMD_ITEM) || !menuCmdExecChk(u, 2))
         return r->cmd;
     for (int id = 1; id < 0x23; id++) {     /* the bag's battle items (menuCmdExecChk) */
         const unsigned char *itm = dataItmGet(id);
@@ -850,7 +850,9 @@ static int finishing(void) { const int h = halves(); return h > 0 && h <= 4; }
 /* What the unit does for the party first: a heal that saves the ally in danger lowest in HP, else a revive for one
    that has fallen (not when the fight is as good as won).  Never the whole party in a row: once all the members
    standing but one have healed or revived, the next attacks (cf1450: seven heals running, the enemies untouched, the
-   party lost).  0: nothing it can do. */
+   party lost), unless it is in danger itself and its own Ether saves it: it falls with all its turns else, and its EP
+   does not come back, so it cannot heal on and on (cf9014: Ziggy at 86 to 138 HP attacked after an ally's revive and
+   fell with Recharge and 12 to 16 EP).  0: nothing it can do. */
 static int rescue(ObjectTask *u, int ap, Rescue *r)
 {
     ObjectTask **tbl, *order[4];
@@ -862,7 +864,8 @@ static int rescue(ObjectTask *u, int ap, Rescue *r)
     for (int i = 0; i < n && i < 4; i++)
         up += tbl[i] && standing(tbl[i]) && !(flags_of(tbl[i]) & UNIT_ENEMY);
     if (up > 1 && heals_row >= up - 1)
-        return 0;
+        return in_danger(u) && (smallest(u, ap, 1, ITM_HP, u, clears, OWN_EP, r) ||
+                                smallest(u, ap, 1, ITM_HP, u, saves, MOST | OWN_EP, r));
     for (int i = 0; i < n && i < 4; i++)    /* in danger, the lowest share of HP first */
         if (tbl[i] && in_danger(tbl[i])) {
             int k = m++;
@@ -1035,10 +1038,28 @@ static int pilot_of(ObjectTask *u)
     return s16at(p, UP_CHARA) & 15;
 }
 
+/* The member is the only one standing whose Ethers heal the others (none can in an A.G.W.S.: smallest) */
+static int only_healer(ObjectTask *u)
+{
+    ObjectTask **tbl;
+    const int n = unitTblGet(0, &tbl);
+    int mine = 0, others = 0;
+    Rescue r;
+
+    for (int i = 0; i < n && i < 4; i++)
+        for (int k = 0; k < n && k < 4; k++)
+            if (k != i && standing(tbl[i]) && standing(tbl[k]) && smallest(tbl[i], 6, 1, ITM_HP, tbl[k], any, OWN_EP, &r))
+                *(tbl[i] == u ? &mine : &others) = 1;
+    return mine && !others;
+}
+
 /* Board the member's A.G.W.S. when on foot the enemies standing would take it LONG_FIGHT turns or more, as a player
-   does against a machine; leave it again, for good in this fight, when its turns do less than half of what the member's
-   on foot did (its HP shield the pilot, which is worth some damage), or it is about to fall and the pilot has more HP
-   of its own.  What an A.G.W.S. does is only known once it is boarded (unit_cmd.c makes it then). */
+   does against a machine, but not the party's only healer (no Ethers in there), nor a machine the enemies' hardest
+   blows (threat) fell within two rounds (cf9014: chaos, the one with a heal for all, boarded with 18 EP, his machine
+   was at 7 of 700 by his next turn; Shion's lasted two rounds); leave it again, for good in this fight, when its turns
+   do less than half of what the member's on foot did (its HP shield the pilot, which is worth some damage), or it is
+   about to fall and the pilot has more HP of its own.  What an A.G.W.S. does is only known once it is boarded
+   (unit_cmd.c makes it then). */
 static int agws_wanted(ObjectTask *u)
 {
     const int in = u16at(calcUPGet(u), UP_FLAGS) & UPF_AGWS, who = pilot_of(u);
@@ -1053,7 +1074,8 @@ static int agws_wanted(ObjectTask *u)
         const unsigned char *org = dataUnitOrgGet(s16at(calcUPGet(u), UP_AGWS_ID));
         const int frame = s16at(org, ORG_HP) < s16at(org, 0) ? s16at(org, ORG_HP) : s16at(org, 0);
         on_foot[who] = dealt;
-        return !stay_out[who] && total > 0 && dealt * LONG_FIGHT < total && frame >= hp_of(u) && frame > hardest(u);
+        return !stay_out[who] && total > 0 && dealt * LONG_FIGHT < total && frame >= hp_of(u) && frame > 2 * threat(u) &&
+               !only_healer(u);
     }
     /* (the pilot falls with the machine, but on foot keeps its own HP) */
     if ((on_foot[who] && dealt * 2 < on_foot[who]) || (in_danger(u) && pilot_hp(u) > hp_of(u))) {
@@ -1135,6 +1157,19 @@ static int strike(ObjectTask *u, ObjectTask *target, Rescue *r)
     return r->cmd;
 }
 
+/* The smallest item that gives the unit EP up to need, on itself */
+static int ep_item(ObjectTask *u, int ep, int need, Rescue *r)
+{
+    for (int id = 1; id < 0x23; id++) {
+        const unsigned char *itm = dataItmGet(id);
+        const int amount = itm[0xA] * 10;   /* calcDmgItem */
+        if ((u16at(itm, ITM_DOES) & ITM_EP) && ep + amount >= need && item_ok(id) &&
+            calcItmEnableChk((int)(intptr_t)u, id) && reaches(u, itm[ITM_TARGETS], u) && (!r->cmd || amount < r->amount))
+            *r = (Rescue){CMD_ITEM, id, amount, u};
+    }
+    return r->cmd;
+}
+
 /* An attack Ether that would do twice what the turn's buttons do, but wants more EP than the unit has: the smallest item
    that gives back enough, on the unit itself, for the Ether to follow on its next turn.  Whether the game would take the
    Ether is asked with the EP full for a moment. */
@@ -1161,16 +1196,46 @@ static int recharge(ObjectTask *u, ObjectTask *target, Rescue *r)
             need = cost;
     }
     memcpy(up + UP_EP, &ep, 2);
-    if (!need)
+    return need ? ep_item(u, ep, need, r) : 0;
+}
+
+/* A healer out of EP: when it has no heal to give now (rescue), in a long fight (the members standing need four rounds
+   or more for the enemies' HP; a short one a player ends without), and its cheapest Ether that heals a hurt ally (itself
+   too: Ziggy's Recharge) wants more EP than it has, the smallest item that gives back enough, on itself.  Not only
+   while nobody is in danger: where the enemies hit the whole party, somebody always is (cf9014: Shion, the one with
+   Medica All, fell with 0 EP and 38 Ether Packs in the bag; Ziggy at 137 HP with 4 EP attacked).  It cannot come round
+   after round: the EP lasts until a heal spends it. */
+static int refill(ObjectTask *u, Rescue *r)
+{
+    ObjectTask **tbl;
+    unsigned char *up = calcUPGet(u);
+    const short ep = (short)s16at(up, UP_EP), full = (short)s16at(up, UP_EP_MAX);
+    const int n = unitTblGet(0, &tbl);
+    int need = 0;
+
+    r->cmd = 0;
+    if (u16at(up, UP_FLAGS) & UPF_AGWS || ap_of(u) < keyCmdApGet(u, CMD_ITEM) || !menuCmdExecChk(u, 2) || halves() < 8)
         return 0;
-    for (int id = 1; id < 0x23; id++) {
-        const unsigned char *itm = dataItmGet(id);
-        const int amount = itm[0xA] * 10;   /* calcDmgItem */
-        if ((u16at(itm, ITM_DOES) & ITM_EP) && ep + amount >= need && item_ok(id) &&
-            calcItmEnableChk((int)(intptr_t)u, id) && reaches(u, itm[ITM_TARGETS], u) && (!r->cmd || amount < r->amount))
-            *r = (Rescue){CMD_ITEM, id, amount, u};
+    memcpy(up + UP_EP, &full, 2);
+    for (int i = 0; i < 12; i++) {
+        const int eth = s16at(up, UP_ETHERS + 2 * i);
+        const unsigned char *tec;
+        int tid, cost;
+        if (eth <= 0 || !calcEthEnableChk(u, eth))
+            continue;
+        tid = s16at(dataEthGet(eth), 6);
+        tec = (const unsigned char *)dataTecGet(tid);
+        cost = calcTakeEpGet(u, tid);
+        if (tec[TEC_JOB] != 1 || (u16at(tec, TEC_FLAGS) & TECF_EP) || cost > full || (need && cost >= need))
+            continue;
+        for (int k = 0; k < n && k < 4; k++)
+            if (standing(tbl[k]) && hp_of(tbl[k]) < s16at(calcUPGet(tbl[k]), UP_HP_MAX) && reaches(u, tec[0], tbl[k])) {
+                need = cost;
+                break;
+            }
     }
-    return r->cmd;
+    memcpy(up + UP_EP, &ep, 2);
+    return need > ep ? ep_item(u, ep, need, r) : 0;
 }
 
 /* In a long fight (the members standing need four rounds or more for the enemies' HP), an Ether that only sets a status
@@ -1293,6 +1358,8 @@ choose:
             if (tbl[i] && in_danger(tbl[i]))
                 trace("no heal saves", u, tbl[i], hardest(tbl[i]), usual(tbl[i]));
     }
+    if (refill(u, &help))
+        return command(u, &help, target, wk);
     agws = agws_wanted(u);
     if (agws || (place_wanted = new_place(u)) != 0) {   /* as the battle menu leaves it (manInput) */
         const int move = !agws;
