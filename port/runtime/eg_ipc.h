@@ -48,7 +48,7 @@ typedef struct {
 #define EG_CONST_QW0 962u
 #define EG_CONST_NQW 62u            /* 962..1023: all constants of the programs (VU1_PROGRAMS.md, section 2) */
 typedef struct {
-    uint32_t slot, kind, block;             /* whose it is: the actor (1..64) or 0, EG_KIND_* | line of sky_kinds.h << 8 | its shadow, kind << 16, alpha << 24
+    uint32_t slot, spare, kind, block;      /* whose it is: the actor (1..64) or 0, nothing (recordings have it), EG_KIND_* | line of sky_kinds.h << 8 | its shadow, kind << 16, alpha << 24
                                                (act_2.h shadow_kind: 0 none), the block in its model */
     uint32_t mesh, set, camera, joints;     /* ids; set 0: none was ever uploaded; joints: matrices that follow */
     uint32_t family, entry;                 /* the microcode set (0..6, VU1_PROGRAMS.md) and the program's address in it */
