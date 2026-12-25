@@ -89,9 +89,22 @@ static void note(const char *fmt, unsigned sum, int value)
     }
 }
 
-/* the heard pieces' checksums, also those of no piece here: the disc is read later than a game notes them */
-static unsigned heard_sums[64];
-static int n_heard_sums;
+/* the heard pieces' checksums, also those of no piece here (every room's sounds): the disc is read later than a game
+   notes them, so the list grows with whatever the game plays */
+static unsigned *heard_sums;
+static int n_heard_sums, heard_room;
+
+static void keep_heard(unsigned sum)
+{
+    if (n_heard_sums == heard_room) {
+        unsigned *more = realloc(heard_sums, sizeof *more * (size_t)(heard_room ? heard_room * 2 : 64));
+        if (!more)
+            return;
+        heard_sums = more;
+        heard_room = heard_room ? heard_room * 2 : 64;
+    }
+    heard_sums[n_heard_sums++] = sum;
+}
 
 static int was_heard(unsigned sum)
 {
@@ -113,8 +126,8 @@ static void notes_read(void)
     while (f && fgets(line, sizeof line, f)) {
         if (sscanf(line, "all %d", &value) == 1)
             all = value != 0;
-        else if (sscanf(line, "heard %x", &sum) == 1 && !was_heard(sum) && n_heard_sums < 64)
-            heard_sums[n_heard_sums++] = sum;
+        else if (sscanf(line, "heard %x", &sum) == 1 && !was_heard(sum))
+            keep_heard(sum);
         else if (sscanf(line, "length %x %d", &sum, &value) == 2)
             for (int i = 0; i < N; i++)
                 if (info[i].smd && info[i].sum == sum)
@@ -133,9 +146,9 @@ void xsg_music_heard(const void *smd)
         return;
     if (!notes_in)
         notes_read();
-    if (was_heard(sum) || n_heard_sums >= 64)
+    if (was_heard(sum))
         return;
-    heard_sums[n_heard_sums++] = sum;
+    keep_heard(sum);
     note("heard %08x", sum, 0);
 }
 
