@@ -97,14 +97,28 @@ bool HasGlyph(const char* s) {
     return false;
 }
 
+/* What draws t at g_k times its size: past 1, the same face's smallest size that is as large, else its largest (a glyph drawn
+   larger than the atlas holds it is soft) */
+ImFont* FontAt(Type t) {
+    if (g_k <= 1.02f) return g_font[t];
+    const float want = kFaces[t].units * g_k;
+    int pick = t;
+    for (int i = 0; i < kTypes; ++i) {
+        if (kFaces[i].data != kFaces[t].data || !g_font[i]) continue;
+        const bool fits = kFaces[i].units >= want, have = kFaces[pick].units >= want;
+        if (fits ? !have || kFaces[i].units < kFaces[pick].units : !have && kFaces[i].units > kFaces[pick].units) pick = i;
+    }
+    return g_font[pick];
+}
 float RawW(Type t, const char* s, const char* e = nullptr) {
-    return g_font[t] ? g_font[t]->CalcTextSizeA(g_font[t]->FontSize * g_k / g_fb, 1e9f, 0, s, e).x / ui.s : 0;
+    ImFont* f = FontAt(t);
+    return f ? f->CalcTextSizeA(g_font[t]->FontSize * g_k / g_fb, 1e9f, 0, s, e).x / ui.s : 0;
 }
 /* A run without button glyphs at (x, the origin's y), both units; returns its width. */
 float RawDraw(Type t, float x, float y, ImU32 col, const char* s, const char* e = nullptr) {
-    ImFont* f = g_font[t];
+    ImFont* f = FontAt(t);
     if (!f) return 0;
-    if (ui.dl && (col >> 24)) ui.dl->AddText(f, f->FontSize * g_k / g_fb, P(x, y), A(col), s, e);
+    if (ui.dl && (col >> 24)) ui.dl->AddText(f, g_font[t]->FontSize * g_k / g_fb, P(x, y), A(col), s, e);
     return RawW(t, s, e);
 }
 /* An arrow as wide as it is high, for a text and for the arrow keys; way: as U+2190.. (left, up, right, down) */
