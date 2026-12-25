@@ -56,13 +56,31 @@ static void where(uintptr_t a, char *out, size_t n)
     }
 }
 
+/* the crash report's native part (x32h_crash_text) */
+static char crash_text[12288], build_hex[48];
+static int crash_len;
+
+static void ct(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void ct(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int left = (int)sizeof crash_text - crash_len, n = vsnprintf(crash_text + crash_len, (size_t)left, fmt, ap);
+    va_end(ap);
+    if (n > 0) crash_len += n < left ? n : left - 1;
+}
+
+static void line_to_fd(void *fd, const char *s) { fd_write(*(int *)fd, s, strlen(s)); }
+static void line_to_text(void *unused, const char *s) { (void)unused, ct("%s", s); }
+
 /* the native stack from a context, by the unwind tables every Win64 function has */
-static void walk(CONTEXT c, int fd)
+static void walk_into(CONTEXT c, void (*out)(void *, const char *), void *arg)
 {
     for (int i = 0; i < 48 && c.Rip; i++) {
-        char w[MAX_PATH + 32];
+        char w[MAX_PATH + 32], l[MAX_PATH + 48];
         where((uintptr_t)c.Rip, w, sizeof w);
-        fd_printf(fd, "  #%-2d %s\n", i, w);
+        snprintf(l, sizeof l, "  #%-2d %s\n", i, w);
+        out(arg, l);
         DWORD64 base;
         PRUNTIME_FUNCTION fe = RtlLookupFunctionEntry(c.Rip, &base, NULL);
         if (fe) {
@@ -75,7 +93,40 @@ static void walk(CONTEXT c, int fd)
             c.Rsp += 8;
         }
     }
-    fd_printf(fd, "  (names: llvm-symbolizer --obj=<that module> --relative-address 0x<offset>)\n");
+    out(arg, "  (names: llvm-symbolizer --obj=<that module> --relative-address 0x<offset>)\n");
+}
+
+static void walk(CONTEXT c, int fd) { walk_into(c, line_to_fd, &fd); }
+
+/* what the fault was, the registers that matter, the stack from the faulting function out */
+static void crash_note(const char *line, const char *where_line, const CONTEXT *c)
+{
+    crash_len = 0;
+    ct("[fatal] %s[fatal] %s", line, where_line);
+    ct("[fatal] rsp %016llx rbp %016llx, the game's stack pointer (window) %08x\n", (unsigned long long)c->Rsp,
+       (unsigned long long)c->Rbp, x32_sp);
+    ct("[fatal] rax %016llx rbx %016llx rcx %016llx rdx %016llx\n", (unsigned long long)c->Rax, (unsigned long long)c->Rbx,
+       (unsigned long long)c->Rcx, (unsigned long long)c->Rdx);
+    ct("[fatal] rsi %016llx rdi %016llx r8  %016llx r9  %016llx\n", (unsigned long long)c->Rsi, (unsigned long long)c->Rdi,
+       (unsigned long long)c->R8, (unsigned long long)c->R9);
+    ct("[fatal] r12 %016llx r13 %016llx r14 %016llx r15 %016llx (window base %p)\n", (unsigned long long)c->R12,
+       (unsigned long long)c->R13, (unsigned long long)c->R14, (unsigned long long)c->R15, (void *)x32_base);
+    ct("[fatal] native stack, innermost first (build id %s):\n", build_hex[0] ? build_hex : "-");
+    walk_into(*c, line_to_text, NULL);
+}
+
+int x32h_crash_text(x32p buf, uint32_t size)
+{
+    if (!size) return 0;
+    const int n = crash_len < (int)size ? crash_len : (int)size - 1;
+    memcpy(P(buf), crash_text, (size_t)n);
+    ((char *)P(buf))[n] = 0;
+    return n;
+}
+
+void x32h_build_id(x32p buf, uint32_t size)
+{
+    if (size) snprintf(P(buf), size, "%s", build_hex);
 }
 
 void x32h_backtrace_fd(int fd)
@@ -244,17 +295,21 @@ static LONG fault_report(EXCEPTION_POINTERS *ep)
     uintptr_t a = data && er->NumberParameters >= 2 ? (uintptr_t)er->ExceptionInformation[1] : (uintptr_t)er->ExceptionAddress;
     uintptr_t base = (uintptr_t)x32_base;
     int in_window = base && a >= base - (2ull << 30) && a < base + (8ull << 30);
+    char line[256], wl[MAX_PATH + 96];
     if (in_window)
-        fd_printf(2, "xsg (x32): signal %d at window offset %+lld (last indirect call 0x%08x)\n", sig,
-                  (long long)(a - base), x32_lasttok);
+        snprintf(line, sizeof line, "signal %d at window offset %+lld (last indirect call 0x%08x)\n", sig,
+                 (long long)(a - base), x32_lasttok);
     else
-        fd_printf(2, "xsg (x32): signal %d at native address %p (last indirect call 0x%08x)\n", sig, (void *)a,
-                  x32_lasttok);
+        snprintf(line, sizeof line, "signal %d at native address %p (last indirect call 0x%08x)\n", sig, (void *)a,
+                 x32_lasttok);
+    fd_printf(2, "xsg (x32): %s", line);
     char w[MAX_PATH + 32];
     where((uintptr_t)ep->ContextRecord->Rip, w, sizeof w);
     static const char *const how[] = {"reading", "writing", "?", "?", "?", "?", "?", "?", "executing"};
-    fd_printf(2, "xsg (x32): exception 0x%08lx in %s%s%s\n", er->ExceptionCode, w, data ? ", " : "",
-              data && er->ExceptionInformation[0] < 9 ? how[er->ExceptionInformation[0]] : "");
+    snprintf(wl, sizeof wl, "exception 0x%08lx in %s%s%s\n", er->ExceptionCode, w, data ? ", " : "",
+             data && er->ExceptionInformation[0] < 9 ? how[er->ExceptionInformation[0]] : "");
+    fd_printf(2, "xsg (x32): %s", wl);
+    if (!in_report) crash_note(line, wl, ep->ContextRecord);
     uint32_t sp = x32_sp;
     if (sig_handler[sig] > 1 && sp && !InterlockedExchange(&in_report, 1)) {
         /* i386 siginfo_t (128 bytes, si_addr at 12, 0 outside the window), a zero ucontext_t, below the frame */
@@ -267,7 +322,7 @@ static LONG fault_report(EXCEPTION_POINTERS *ep)
         ((void (*)(uint32_t, uint32_t, uint32_t))x32_fn(sig_handler[sig]))((uint32_t)sig, info, info + 128);
         x32_sp = sp;
     } else {
-        walk(*ep->ContextRecord, 2);
+        fd_write(2, crash_text, (size_t)crash_len);
     }
     hw_die(128 + sig);
 }
@@ -305,6 +360,20 @@ void hw_faults_init(void)
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((char *)self + ((IMAGE_DOS_HEADER *)self)->e_lfanew);
     image_lo = (uintptr_t)self;
     image_hi = image_lo + nt->OptionalHeader.SizeOfImage;
+    /* the build id: the CodeView record's GUID and age (lld --build-id), written as llvm-readobj
+     * --coff-debug-directory shows them, so a report finds its build by that */
+    const IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DEBUG];
+    const IMAGE_DEBUG_DIRECTORY *d = (const IMAGE_DEBUG_DIRECTORY *)((char *)self + dd.VirtualAddress);
+    for (DWORD i = 0; dd.VirtualAddress && i < dd.Size / sizeof *d; i++) {
+        const unsigned char *cv = (const unsigned char *)self + d[i].AddressOfRawData;
+        if (d[i].Type != IMAGE_DEBUG_TYPE_CODEVIEW || !d[i].AddressOfRawData || memcmp(cv, "RSDS", 4)) continue;
+        GUID g;
+        memcpy(&g, cv + 4, sizeof g);
+        snprintf(build_hex, sizeof build_hex, "%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X-%lu",
+                 (unsigned long)g.Data1, g.Data2, g.Data3, g.Data4[0], g.Data4[1], g.Data4[2], g.Data4[3], g.Data4[4],
+                 g.Data4[5], g.Data4[6], g.Data4[7], (unsigned long)*(const DWORD *)(cv + 20));
+        break;
+    }
     AddVectoredExceptionHandler(1, on_vectored);
     SetUnhandledExceptionFilter(on_unhandled);
     _set_invalid_parameter_handler(on_bad_parameter);

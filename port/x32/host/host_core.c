@@ -3,6 +3,7 @@
 #define _GNU_SOURCE   /* the sampler's REG_RIP and SIGEV_THREAD_ID */
 #include "host.h"
 
+#include <dlfcn.h>
 #include <errno.h>
 #include <execinfo.h>
 #include <fcntl.h>
@@ -18,6 +19,9 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <link.h>
+#endif
 #if defined(__linux__) && defined(__x86_64__)
 #include <ucontext.h>   /* (the sampler's; macOS has it only with _XOPEN_SOURCE) */
 #endif
@@ -403,11 +407,119 @@ int x32h_prof_start(x32p path, int hz, x32p frame, uint32_t from)
 int x32h_prof_dump(void) { return -1; }
 #endif
 
+/* ---- the crash report's native part (x32h_crash_text) ------------------------------------------------------ */
+static char crash_text[12288], build_hex[48];
+static int crash_len;
+
+static void ct(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void ct(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int left = (int)sizeof crash_text - crash_len, n = vsnprintf(crash_text + crash_len, (size_t)left, fmt, ap);
+    va_end(ap);
+    if (n > 0) crash_len += n < left ? n : left - 1;
+}
+
+/* an address by the function it is in: the lowered game's are F.<unit>.<name>, exported (build_x32.py) */
+static void ct_name(uintptr_t a)
+{
+    Dl_info d;
+    if (dladdr((void *)a, &d) && d.dli_fname) {
+        const char *m = strrchr(d.dli_fname, '/');
+        m = m ? m + 1 : d.dli_fname;
+        if (d.dli_sname)
+            ct("0x%lx %s+0x%lx (%s)\n", (unsigned long)a, d.dli_sname, (unsigned long)(a - (uintptr_t)d.dli_saddr), m);
+        else
+            ct("0x%lx %s+0x%lx\n", (unsigned long)a, m, (unsigned long)(a - (uintptr_t)d.dli_fbase));
+    } else {
+        ct("0x%lx\n", (unsigned long)a);
+    }
+}
+
+#ifdef __linux__
+/* the program's own NT_GNU_BUILD_ID: the first object dl_iterate_phdr gives */
+static int note_of(struct dl_phdr_info *i, size_t n, void *arg)
+{
+    (void)n, (void)arg;
+    for (int k = 0; k < i->dlpi_phnum; ++k) {
+        if (i->dlpi_phdr[k].p_type != PT_NOTE) continue;
+        const unsigned char *p = (const unsigned char *)(i->dlpi_addr + i->dlpi_phdr[k].p_vaddr),
+                            *end = p + i->dlpi_phdr[k].p_memsz;
+        while (p + 12 <= end) {
+            const ElfW(Nhdr) *h = (const ElfW(Nhdr) *)p;
+            const unsigned char *desc = p + 12 + ((h->n_namesz + 3) & ~3u);
+            if (h->n_type == NT_GNU_BUILD_ID && h->n_namesz == 4 && !memcmp(p + 12, "GNU", 4)) {
+                for (unsigned b = 0, o = 0; b < h->n_descsz && o + 3 <= sizeof build_hex; ++b, o += 2)
+                    snprintf(build_hex + o, 3, "%02x", desc[b]);
+                return 1;
+            }
+            p = desc + ((h->n_descsz + 3) & ~3u);
+        }
+    }
+    return 1;
+}
+#endif
+
+/* what the fault was, the registers that matter, the stack from the faulting function out */
+static void crash_note(const char *line, siginfo_t *si, void *uc)
+{
+    (void)si, (void)uc;
+    crash_len = 0;
+    ct("[fatal] %s", line);
+    uintptr_t pc = 0;
+#if defined(__linux__) && defined(__x86_64__)
+    extern char __executable_start, etext;
+    const greg_t *g = ((const ucontext_t *)uc)->uc_mcontext.gregs;
+    pc = (uintptr_t)g[REG_RIP];
+    const uintptr_t sp = (uintptr_t)g[REG_RSP];
+    const int in_text = pc >= (uintptr_t)&__executable_start && pc < (uintptr_t)&etext;
+    ct("[fatal] rip ");
+    ct_name(pc);
+    ct("[fatal] rsp %016lx rbp %016lx, the game's stack pointer (window) %08x\n", (unsigned long)sp,
+       (unsigned long)g[REG_RBP], x32_sp);
+    ct("[fatal] rax %016lx rbx %016lx rcx %016lx rdx %016lx\n", (unsigned long)g[REG_RAX], (unsigned long)g[REG_RBX],
+       (unsigned long)g[REG_RCX], (unsigned long)g[REG_RDX]);
+    ct("[fatal] rsi %016lx rdi %016lx r8  %016lx r9  %016lx\n", (unsigned long)g[REG_RSI], (unsigned long)g[REG_RDI],
+       (unsigned long)g[REG_R8], (unsigned long)g[REG_R9]);
+    ct("[fatal] r12 %016lx r13 %016lx r14 %016lx r15 %016lx (window base %p)\n", (unsigned long)g[REG_R12],
+       (unsigned long)g[REG_R13], (unsigned long)g[REG_R14], (unsigned long)g[REG_R15], (void *)x32_base);
+    if (!in_text && sp) {   /* a call through a bad pointer: the caller's return address is on top */
+        ct("[fatal] [rsp] (the return address if rip is a bad call target) ");
+        ct_name(*(const uintptr_t *)sp);
+    }
+#endif
+    ct("[fatal] native stack, innermost first (addr2line -f -e <xsg> ADDR; build id %s):\n", build_hex[0] ? build_hex : "-");
+    void *bt[64];
+    const int n = backtrace(bt, 64);
+    int from = 0;   /* bt[0] this handler, then the signal's trampoline, then the faulting function */
+    for (int i = 0; i < n; i++)
+        if ((uintptr_t)bt[i] == pc) { from = i; break; }
+    for (int i = from; i < n; i++) {
+        ct("  #%-2d ", i - from);
+        ct_name((uintptr_t)bt[i]);
+    }
+}
+
+int x32h_crash_text(x32p buf, uint32_t size)
+{
+    if (!size) return 0;
+    const int n = crash_len < (int)size ? crash_len : (int)size - 1;
+    memcpy(P(buf), crash_text, (size_t)n);
+    ((char *)P(buf))[n] = 0;
+    return n;
+}
+
+void x32h_build_id(x32p buf, uint32_t size)
+{
+    if (size) snprintf(P(buf), size, "%s", build_hex);
+}
+
 /* a fault: where, in native code and in the window; then the game's own report (host_main.c on_fault: the
- * frame, the overlay, into the log file) if it set one, else the native stack here; then the default action */
+ * frame, the overlay, the native part from x32h_crash_text, into the log and a report file) if it set one, else
+ * the native part here; then the default action */
 static void fault_report(int sig, siginfo_t *si, void *uc)
 {
-    (void)uc;
     static volatile sig_atomic_t in_report;
     char b[256];
     uintptr_t a = (uintptr_t)si->si_addr, base = (uintptr_t)x32_base;
@@ -419,6 +531,7 @@ static void fault_report(int sig, siginfo_t *si, void *uc)
         n = snprintf(b, sizeof b, "xsg (x32): signal %d at native address %p (last indirect call 0x%08x)\n",
                      sig, si->si_addr, x32_lasttok);
     (void)!write(2, b, (size_t)n);
+    if (!in_report) crash_note(b + 11, si, uc);   /* (past "xsg (x32): ") */
     int s = 1;
     while (s < 65 && (sig_native(s) != sig || !is_fault(s))) s++;
     uint32_t sp = x32_sp;
@@ -433,7 +546,7 @@ static void fault_report(int sig, siginfo_t *si, void *uc)
         ((void (*)(uint32_t, uint32_t, uint32_t))x32_fn(sig_handler[s]))((uint32_t)s, info, info + 128);
         x32_sp = sp;
     } else {
-        x32h_backtrace_fd(2);
+        (void)!write(2, crash_text, (size_t)crash_len);
     }
     signal(sig, SIG_DFL);
     raise(sig);
@@ -446,6 +559,9 @@ static void fault_init(void)
     sigaltstack(&ss, NULL);
     void *prime[2];
     backtrace(prime, 2);   /* loads the unwinder now, not in the handler */
+#ifdef __linux__
+    dl_iterate_phdr(note_of, NULL);
+#endif
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = fault_report;

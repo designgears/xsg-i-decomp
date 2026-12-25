@@ -340,15 +340,16 @@ def main():
             run(["llvm-windres", "--target=pe-x86-64", "-I" + os.path.join(os.path.abspath(a.sysroot), "x86_64-w64-mingw32",
                  "include"), "-I" + os.path.dirname(os.path.abspath(a.rc)), a.rc, "-o", res[0]])
         # a console program as the 32-bit xsg.exe; 32 MB for the main thread's native stack, as Linux gives it;
-        # static, so it needs no MinGW DLLs beside it.  The aliases are in gen.s (-alternatename)
-        cmd = ["clang", "--target=" + a.target] + sysroot + ["-fuse-ld=lld", "-static", "-Wl,--stack,33554432"] + \
+        # static, so it needs no MinGW DLLs beside it.  The aliases are in gen.s (-alternatename).  --build-id: the
+        # CodeView record a crash report names the build by (host_win_proc.c)
+        cmd = ["clang", "--target=" + a.target] + sysroot + ["-fuse-ld=lld", "-static", "-Wl,--stack,33554432", "-Wl,--build-id"] + \
               hobjs + nobjs + [gs] + res + ["-lsynchronization", "-lws2_32", "-lwinmm", "-lshell32", "-lole32", "-lwinpthread",
                                            "-o", exe]
     elif macho:
         cmd = ["clang", "--target=" + a.target] + hobjs + nobjs + [gs, "-Wl,-alias_list," + os.path.join(gdir, "aliases.txt"),
                                                                   "-lm", "-o", exe]
     else:
-        cmd = ["clang", "--target=" + a.target, "-fuse-ld=lld", "-no-pie", "-Wl,--export-dynamic"] + hobjs + nobjs + \
+        cmd = ["clang", "--target=" + a.target, "-fuse-ld=lld", "-no-pie", "-Wl,--export-dynamic", "-Wl,--build-id"] + hobjs + nobjs + \
               [gs, os.path.join(gdir, "aliases.ld"), "-lm", "-lpthread", "-ldl", "-o", exe]
     run(cmd)
     # the game starts the renderer from <its folder>/gpu/xsg-gpu: the same 64-bit renderer the 32-bit build has
