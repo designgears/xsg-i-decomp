@@ -1051,6 +1051,6 @@ option(XSG_PACKAGED "Build for a package: no source/build-tree paths compiled in
 if(XSG_PACKAGED)
   set_source_files_properties(ui/prompts.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_PROMPTS_DIR=\"\"")
 else()
-  set_source_files_properties(pcui/art.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_ASSETS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../assets\"")
+  set_source_files_properties(pcui/art.cpp engine/eg_surface.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_ASSETS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../assets\"")
   set_source_files_properties(ui/prompts.cpp PROPERTIES COMPILE_DEFINITIONS "XSG_PROMPTS_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/../assets/prompts\"")
 endif()
