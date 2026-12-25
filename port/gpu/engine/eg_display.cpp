@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../menu/cfg.h"
 #include "eg.h"
 #include "eg_display.h"
 #include "eg_prim.h"
@@ -24,18 +25,20 @@ void Priv(uint32_t off, uint64_t v) {
 }
 
 /* EXTWRITE: the PCRTC writes the picture of the circuit EXTBUF.FBIN names back into memory at EXTBUF.  The game's field interpolation
-   (defocus type 9, Shion's dream in cf0120) draws that buffer over the next picture, which gives the dream its haze.  As a copy at the end of the
+   (defocus type 9, Shion's dream, ev1190) shows that buffer on circuit 1; we show the picture drawn (Shown in eg_prim.cpp), so there the copy
+   changed no pixel (2026-12-25, debug.engine_extwrite = 0).  It is made for whatever draws or reads that buffer.  As a copy at the end of the
    step, as the GS would make it at the vsync after it, of the whole frame (the PS2 writes it field by field). */
 void WriteBack(Frame& f, Regs& g) {
     const uint64_t extbuf = g_priv[0xb], extdata = g_priv[0xc], dispfb = g_priv[Bits(extbuf, 20, 2) == 1 ? 9 : 7];
     const uint64_t sbp = Bits(dispfb, 0, 9) << 5, sbw = Bits(dispfb, 9, 6), psm = Bits(dispfb, 15, 5), dbp = Bits(extbuf, 0, 14), dbw = Bits(extbuf, 14, 6);
     const uint64_t w = Bits(extdata, 32, 12) + 1, h = (Bits(extdata, 44, 11) + 1) * (Bits(extbuf, 22, 1) ? 1 : 2);      // (WFFMD 0: a field a vsync, both together)
+    static const bool wanted = xsgcfg::GetBool("debug.engine_extwrite");
     const bool on = (g_priv[0xd] & 1) && sbp != dbp && sbw && dbw;
     if (on != g_writing)
-        std::fprintf(stderr, "[engine] %s writes circuit %u (bp %u, bw %u) back into bp %u, bw %u\n", on ? "EXTWRITE" : "EXTWRITE no longer", Bits(extbuf, 20, 2) + 1, unsigned(sbp), unsigned(sbw),
-                     unsigned(dbp), unsigned(dbw));
+        std::fprintf(stderr, "[engine] %s writes circuit %u (bp %u, bw %u) back into bp %u, bw %u%s\n", on ? "EXTWRITE" : "EXTWRITE no longer", Bits(extbuf, 20, 2) + 1, unsigned(sbp), unsigned(sbw),
+                     unsigned(dbp), unsigned(dbw), wanted ? "" : " (left out: debug.engine_extwrite = 0)");
     g_writing = on;
-    if (!on) return;
+    if (!on || !wanted) return;
     const uint64_t q[10] = {
         4 | 1ull << 15 | 1ull << 60, 0xe,                                                   // GIFtag A+D x4, EOP
         sbp | sbw << 16 | psm << 24 | dbp << 32 | dbw << 48 | psm << 56, 0x50,               // BITBLTBUF

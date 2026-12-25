@@ -283,7 +283,7 @@ void xsg_room_tick(int kind, unsigned event_id)
     }
 
     {   /* debug.defocus9 = FROM,TO: the dream's field interpolation (defocus type 9, the PCRTC's EXTWRITE) from vblank FROM to TO,
-           for a look at it without the story's way to Shion's bed in cf0120 */
+           for a look at it without the story's way to Shion's dream (ev1180 in her quarters, cf0050, then ev1181 and ev1190) */
         static int state;
         const char *d9 = xsg_cfg("debug.defocus9");
         const char *to = d9 ? strchr(d9, ',') : 0;
