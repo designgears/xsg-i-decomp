@@ -5,7 +5,7 @@
 #include <cstring>
 #include <deque>
 
-#include "../native.h"
+#include "../stream_domain.h"
 #include "../ui/pointer.h"
 #include "eg_warm.h"
 
@@ -73,7 +73,7 @@ void Draw(Vulkan::CommandBuffer& cmd, const Frame& f, const Sides* sides, const 
     if (slots.empty()) return;
 
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev, true);
     bi.size = std::max<VkDeviceSize>(slots.size() * 4, 16);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     auto table = g_dev->create_buffer(bi);

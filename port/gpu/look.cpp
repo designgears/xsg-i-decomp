@@ -56,8 +56,8 @@ bool Find(const HudShared& hud, const float at[4][4], HudLook* out) {
     return found;
 }
 
-xsgnative::Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms) {
-    xsgnative::Eye e;
+xsglook::Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms) {
+    xsglook::Eye e;
     Place(b, b.point, b.yaw, b.pitch, b.dist, b.size, b.room, e.newer);
     auto mix = [t](double x, double y) { return x + (y - x) * t; };
     float point[3];

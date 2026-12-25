@@ -7,7 +7,7 @@
 #include <set>
 #include <string>
 
-#include "../native.h"
+#include "../stream_domain.h"
 #include "eg_fixed.h"
 #include "eg_names.h"
 #include "eg_warm.h"
@@ -497,7 +497,7 @@ void Blank(const Stage& st, Buffer& b) {
 
 template <class T> Vulkan::BufferHandle Memory(const std::vector<T>& v, VkBufferUsageFlags usage) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev, true);
     bi.size = std::max<VkDeviceSize>(v.size() * sizeof(T), 256);
     bi.usage = usage;
     auto b = g_dev->create_buffer(bi);

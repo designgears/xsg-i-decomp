@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "../menu/cfg.h"
-#include "../native.h"
+#include "../stream_domain.h"
 #include "../native_mid.h"
 #include "../native_prof.h"
 #include "eg_program.h"
@@ -359,7 +359,7 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
                        {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach}};
     }
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev, true);
     bi.size = std::max<size_t>(g_casts.size() * 4, 16);
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
     const auto casts = g_dev->create_buffer(bi);

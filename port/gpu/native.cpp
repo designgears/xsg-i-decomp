@@ -12,6 +12,7 @@
 #include "native_fx.h"
 #include "native_prof.h"
 #include "gs_addr.h"
+#include "gs_texture.h"
 
 #include "gpu_ipc.h"
 #include "device.hpp"
@@ -855,85 +856,9 @@ struct GpuState {
     int32_t mode[4], wrap[4], region[4];
 };
 
-uint32_t ReadU32(const uint8_t* vram, uint32_t a) {
-    uint32_t v;
-    std::memcpy(&v, vram + (a & 0x3fffff), 4);
-    return v;
-}
-
-/* 24 and 16-bit texels and CLUT entries as RGBA8, their alpha from TEXA. */
-uint32_t Rgb24(uint32_t c, bool aem, uint32_t ta0) { c &= 0xffffff; return c | ((aem && !c) ? 0u : ta0 << 24); }
-uint32_t Rgb16(uint32_t c, bool aem, uint32_t ta0, uint32_t ta1) {
-    const uint32_t rgb = ((c & 31) << 3) | (((c >> 5) & 31) << 11) | (((c >> 10) & 31) << 19);
-    return rgb | ((c & 0x8000) ? ta1 : ((aem && !(c & 0x7fff)) ? 0u : ta0)) << 24;
-}
-
-/* The colours of an indexed TEX0 texture: from the CLUT buffer as loaded (ClutLoad), CSA for 4-bit. */
-void ClutColours(uint64_t tex0, uint64_t texa, const uint16_t* cbuf, uint32_t* clut) {
-    using namespace ps2host::gs;
-    const uint32_t psm = Bits(tex0, 20, 6), cpsm = Bits(tex0, 51, 4), fmt = cpsm == 0 ? PSMCT32 : cpsm;
-    const bool aem = Bits(texa, 15, 1), eight = psm == PSMT8 || psm == PSMT8H, w32 = fmt == PSMCT32 || fmt == PSMCT24;
-    const uint32_t ta0 = Bits(texa, 0, 8), ta1 = Bits(texa, 32, 8), csa = Bits(tex0, 56, 5);
-    const uint32_t count = eight ? 256 : 16, base = eight ? 0 : (w32 ? (csa & 15) : csa) * 16;
-    for (uint32_t i = 0; i < count; ++i) {
-        const uint32_t b = (base + i) & 511;
-        const uint32_t raw = w32 ? uint32_t(cbuf[b & 255]) | uint32_t(cbuf[(b & 255) + 256]) << 16 : cbuf[b];
-        clut[i] = fmt == PSMCT32 ? raw : fmt == PSMCT24 ? Rgb24(raw, aem, ta0) : Rgb16(raw & 0xffff, aem, ta0, ta1);
-    }
-}
-
-/* A TEX0 texture as RGBA8 (alpha = the GS byte), decoded from local memory. */
-std::vector<uint32_t> DecodeTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h,
-                                    const uint16_t* cbuf = nullptr) {
-    using namespace ps2host::gs;
-    const uint32_t tbp = Bits(tex0, 0, 14), tbw = std::max(1u, Bits(tex0, 14, 6)), psm = Bits(tex0, 20, 6);
-    const uint32_t tw = std::min(10u, Bits(tex0, 26, 4)), th = std::min(10u, Bits(tex0, 30, 4));
-    const uint32_t cbp = Bits(tex0, 37, 14), cpsm = Bits(tex0, 51, 4);
-    const bool aem = Bits(texa, 15, 1);
-    const uint32_t ta0 = Bits(texa, 0, 8), ta1 = Bits(texa, 32, 8);
-    *w = 1u << tw;
-    *h = 1u << th;
-    auto c24 = [&](uint32_t c) { return Rgb24(c, aem, ta0); };
-    auto c16 = [&](uint32_t c) { return Rgb16(c, aem, ta0, ta1); };
-    // CLUT (CSM1): entries at their swizzled spots in the CLUT's buffer.
-    uint32_t clut[256] = {};
-    const bool eight = psm == PSMT8 || psm == PSMT8H, four = psm == PSMT4 || psm == PSMT4HL || psm == PSMT4HH;
-    if ((eight || four) && cbuf) {
-        ClutColours(tex0, texa, cbuf, clut);
-    } else if (eight || four) {
-        const uint32_t fmt = cpsm == 0 ? PSMCT32 : cpsm;
-        const uint32_t count = eight ? 256 : 16;
-        for (uint32_t i = 0; i < count; ++i) {
-            uint32_t x, y, nib = 0;
-            if (eight) { uint32_t p = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1); x = p % 16; y = p / 16; }
-            else { x = i % 8; y = i / 8; }
-            const uint32_t a = Memory::Address(cbp, 1, x, y, fmt, &nib);
-            const uint32_t raw = ReadU32(vram, a);
-            clut[i] = fmt == PSMCT32 ? raw : fmt == PSMCT24 ? c24(raw) : c16(raw & 0xffff);
-        }
-    }
-    std::vector<uint32_t> out(size_t(*w) * *h);
-    for (uint32_t y = 0; y < *h; ++y)
-        for (uint32_t x = 0; x < *w; ++x) {
-            uint32_t nib = 0;
-            const uint32_t a = Memory::Address(tbp, tbw, x, y, psm, &nib) & 0x3fffff;
-            const uint8_t* p = vram + a;
-            uint32_t c;
-            switch (psm) {
-            case PSMCT32: c = ReadU32(vram, a); break;
-            case PSMCT24: c = c24(ReadU32(vram, a)); break;
-            case PSMCT16: case PSMCT16S: c = c16(uint32_t(p[0]) | uint32_t(p[1]) << 8); break;
-            case PSMT8: c = clut[p[0]]; break;
-            case PSMT4: c = clut[nib ? p[0] >> 4 : p[0] & 15]; break;
-            case PSMT8H: c = clut[p[3]]; break;
-            case PSMT4HL: c = clut[p[3] & 15]; break;
-            case PSMT4HH: c = clut[p[3] >> 4]; break;
-            default: c = 0xff00ff80u; break;
-            }
-            out[size_t(y) * *w + x] = c;
-        }
-    return out;
-}
+/* The texels of GS memory as RGBA8 (gs_texture.h) */
+using xsgtex::ClutColours;
+using xsgtex::DecodeTexture;
 
 struct Target {
     uint32_t w, h;                  // pixels at this scale
@@ -955,19 +880,13 @@ struct Region {
     uint32_t W() const { return w + 2 * mx; }   // the native target's width (1x pixels)
 };
 
-/* [display] widescreen: the margin that widens a 512-wide frame to the window's shape (SetWindow; the game's
-   culling is widened by as much, runtime/settings.c xsg_widescreen_cull).  0 for anything but a full-width
-   frame scissor (split views, other resolutions keep 4:3). */
-uint32_t g_shape_mx;
-int g_auto_scale = 3;
+/* [display] widescreen: the margin that widens a 512-wide frame to the window's shape (picture_shape.h).  0 for
+   anything but a full-width frame scissor (split views, other resolutions keep 4:3). */
 uint32_t WideMargin(const State& f, const Region& rg) {
     if (rg.w != 512 || Bits(f.scissor, 0, 11) != 0) return 0;
-    return g_shape_mx;
+    return xsgshape::Margin();
 }
-int ScaleWanted() {
-    const int s = xsgcfg::GetInt("renderer.native_scale");
-    return s > 0 ? std::min(8, s) : g_auto_scale;   // auto: 0
-}
+using xsgshape::ScaleWanted;
 
 Region MakeRegion(const State& f) {
     Region rg;
@@ -2051,7 +1970,7 @@ void Live(ParallelGS::GSInterface& gs) {
     // A picture the game has made of earlier ones, without a scene of its own (a pause, a fade-out, a battle's opening), or one
     // that is still on display long after it was drawn.
     uint32_t w, h, mx;
-    if (auto still = xsgfx::Still(gs, DisplayFbp(gs), g_scale, g_shape_mx, &w, &h, &mx)) {
+    if (auto still = xsgfx::Still(gs, DisplayFbp(gs), g_scale, xsgshape::Margin(), &w, &h, &mx)) {
         if (still.get() == g_live_img.get()) return;
         g_live_img = g_hold_img = std::move(still);
         g_live_w = g_hold_w = w;
@@ -3186,23 +3105,7 @@ bool Init(Vulkan::Device* dev, bool later) {
 }
 bool Wake() { return !g_on || g_ready || InitResources(); }
 
-bool SetWindow(int w, int h) {
-    static unsigned ver = ~0u;
-    static int limit;   // side bands at most this wide, 1x pixels: 86 is 16:9, 256 24:9 (the scenes were staged for 4:3)
-    if (ver != xsgcfg::Version()) {
-        ver = xsgcfg::Version();
-        const std::string v = xsgcfg::Get("display.widescreen");
-        limit = !xsgcfg::GetBool("display.widescreen") ? 0 : v == "auto" ? 256 : 86;
-    }
-    if (w <= 0 || h <= 0) return false;
-    const int mx = int(std::ceil((double(w) / h * 384.0 - 512.0) * 0.5 - 0.01));   // 384: 512 at 4:3
-    g_shape_mx = uint32_t(std::clamp(mx, 0, limit));
-    const int s = std::clamp(int(std::ceil(h / 448.0 - 0.15)), 1, 8);
-    const bool changed = s != g_auto_scale;
-    g_auto_scale = s;
-    return changed && ScaleWanted() != g_scale;
-}
-int WideW() { return g_on ? 512 + 2 * int(g_shape_mx) : 512; }
+bool SetWindow(int w, int h) { return xsgshape::SetWindow(w, h) && ScaleWanted() != g_scale; }
 
 /* Live settings ([renderer] native, native_scale) after a menu change.  Turned on
    mid-game, the renderer has not followed the GS stream: its upload mirror and the
@@ -4080,29 +3983,6 @@ bool KnownImage(const uint8_t** data, uint64_t* gpu) {
     *gpu = k->gpu->get_device_address();
     return true;
 }
-std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h) {
-    return DecodeTexture(vram, tex0, texa, w, h);
-}
-
-Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device) {
-    static int bar = -1;   // 1: a large host-visible VRAM heap
-    if (bar < 0) {
-        const VkPhysicalDeviceMemoryProperties& mp = dev.get_memory_properties();
-        VkDeviceSize best = 0;
-        for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
-            const VkMemoryPropertyFlags f = mp.memoryTypes[i].propertyFlags;
-            if ((f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
-                best = std::max(best, mp.memoryHeaps[mp.memoryTypes[i].heapIndex].size);
-        }
-        bar = best > (1ull << 30) ? 1 : 0;
-        if (const char* s = xsgcfg::CStr("debug.rebar"); s && *s) bar = std::atoi(s) != 0;
-        Log("host-visible VRAM heap %llu MiB: streamed buffers in %s", (unsigned long long)(best >> 20),
-            bar ? "VRAM (Resizable BAR)" : "host memory (no Resizable BAR)");
-    }
-    if (!bar) return Vulkan::BufferDomain::Host;
-    return prefer_device ? Vulkan::BufferDomain::LinkedDeviceHostPreferDevice : Vulkan::BufferDomain::LinkedDeviceHost;
-}
-
 void FrameAdvance() {
     std::unique_lock<std::mutex> drawing(g_draw_lock, std::defer_lock);
     if (g_keep) drawing.lock();

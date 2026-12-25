@@ -2,7 +2,7 @@
 #include "art.h"
 
 #include "../menu/menu_render.h"
-#include "../native.h"
+#include "../gs_texture.h"
 #include "ps2host/gs.h"
 #include "pcui.h"
 #include "sr.h"
@@ -130,7 +130,7 @@ void Work(std::vector<uint8_t> file) {
     for (int i = 0; i < kN; ++i) {
         const Src& s = kSrc[i];
         if (s.clut != page_clut) {   // end_print.c endPrintInfoSet's TEX0: PSMT8 at 0x3C00, 1024 x 256, this palette
-            page = xsgnative::DecodeVramTexture(mem->data(), 0x2000000629343C00ull | uint64_t(s.clut >> 6) << 37, 0, &pw, &ph);
+            page = xsgtex::DecodeTexture(mem->data(), 0x2000000629343C00ull | uint64_t(s.clut >> 6) << 37, 0, &pw, &ph);
             page_clut = s.clut;
         }
         if (pw < 1024 || ph < 256) return;

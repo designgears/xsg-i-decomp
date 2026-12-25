@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "../../runtime/gpu_ipc.h"
+#include "../eye.h"
 #include "../native_mid.h"
 #include "device.hpp"
 #include "eg_picture.h"
@@ -317,7 +318,7 @@ const Vulkan::ImageHandle& Image() {
     const uint64_t change = g_change;
     const int big = g_big;
     const Grade grade = g_grade;
-    xsgnative::Eye e = {};
+    xsglook::Eye e = {};
     xsgmid::To(g_main, e.newer), xsgmid::To(g_cam, e.now), e.zoom = float(g_zoom);
     uint32_t hide[2] = {0, 0};
     if (g_hide && g_set) hide[0] = __atomic_load_n(&g_set->photo_party[0], __ATOMIC_ACQUIRE), hide[1] = __atomic_load_n(&g_set->photo_party[1], __ATOMIC_ACQUIRE);

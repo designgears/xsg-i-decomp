@@ -7,7 +7,7 @@
 #define XSG_LOOK_H
 
 #include "hud_shared.h"
-#include "native.h"
+#include "eye.h"
 
 namespace xsglook {
 
@@ -15,7 +15,7 @@ namespace xsglook {
 bool Find(const HudShared& hud, const float at[4][4], HudLook* out);
 /* Where it is at t between two of them, with the mouse's sums (xsg_input.h LookSums) as they are now.  dist: how far from her it was in
    the picture before, `ms` ago, and is now; < 0: there was none. */
-xsgnative::Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms);
+Eye Between(const HudLook& a, const HudLook& b, double t, const double mouse[2], double* dist, double ms);
 
 }  // namespace xsglook
 

@@ -20,7 +20,7 @@
 
 #include "../../runtime/eg_next.h"
 #include "../frame_rate.h"
-#include "../native.h"
+#include "../eye.h"
 #include "../native_mid.h"
 #include "eg_frame.h"
 
@@ -61,7 +61,7 @@ public:
     double Shift() const { return shift_; }         /* how far what is seen goes on the screen, pixels of 512 x 448 */
     /* What is to be drawn at t, 0 the older, 1 the newer, up to 2 what is next (b->knows).  eye: the camera is there instead.  ns: when that is
        seen.  Good until the next call. */
-    const Frame& At(double t, const xsgnative::Eye* eye = nullptr, int64_t ns = 0);
+    const Frame& At(double t, const xsglook::Eye* eye = nullptr, int64_t ns = 0);
     /* The way before this one had everything at the places it was last asked for, which are not quite ours at t: from there it goes over to ours. */
     void Carry(const Way& before, double t, int64_t ns);
     int32_t Older(uint32_t part) const { return part < tracks_.size() ? tracks_[part].old : -1; }
@@ -92,7 +92,7 @@ private:
     };
     void Known();
     void Figures();
-    const Frame& Put(double t, const xsgnative::Eye* eye, int64_t ns);
+    const Frame& Put(double t, const xsglook::Eye* eye, int64_t ns);
     void Cameras(std::vector<int>& of_a, std::vector<int>& of_b);
     void Match(const std::vector<int>& of_a, const std::vector<int>& of_b);
     void Alone(const std::vector<int>& of_a);
@@ -158,7 +158,7 @@ private:
     int missed_ = 0;                /* steps in a row it was wrong in */
     HudLook look_next_;
     bool knows_ = false;
-    xsgnative::Eye eye_ = {};       /* of the last moment, */
+    xsglook::Eye eye_ = {};       /* of the last moment, */
     bool eyed_ = false;
     xsgmid::Motion eye_off_;        /* and what is still to be let go of it */
     int64_t eye_off_at_ = 0;

@@ -1,7 +1,7 @@
 /* Controller button glyphs: see glyphs.h. */
 #include "glyphs.h"
 #include "menu/cfg.h"
-#include "native.h"
+#include "gs_texture.h"
 #include "gs_interface.hpp"
 #include <map>
 
@@ -127,7 +127,7 @@ void Sprite() {
     g_gs->flush();
     const uint8_t* vram = static_cast<const uint8_t*>(g_gs->map_vram_read(0, 4u << 20));
     uint32_t tw, th;
-    std::vector<uint32_t> px = xsgnative::DecodeVramTexture(vram, tex0, g_texa, &tw, &th);
+    std::vector<uint32_t> px = xsgtex::DecodeTexture(vram, tex0, g_texa, &tw, &th);
     {   // the whole sheet, once per texture + palette
         static std::set<std::string> sheets;
         char sk[64];

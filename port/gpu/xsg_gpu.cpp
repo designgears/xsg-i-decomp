@@ -1614,7 +1614,7 @@ struct Renderer {
             if (windowed) tw = int(platform->w), th = int(platform->h);
 #endif
             Fit(tw, th, 448, &pw, &ph);
-            eg::Vsync(frame, uint32_t(xsgnative::WideW()), xsgnative::Scale(), uint32_t(pw), uint32_t(ph));
+            eg::Vsync(frame, uint32_t(xsgnative::WideW()), xsgshape::ScaleWanted(), uint32_t(pw), uint32_t(ph));
         }
         mark(1);
         VSyncInfo info = {};

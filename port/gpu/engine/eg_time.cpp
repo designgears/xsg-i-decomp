@@ -458,7 +458,7 @@ Way::Way(StepRef older, StepRef newer, double before) : a(std::move(older)), b(s
     if (b->knows) Known();
 }
 
-const Frame& Way::At(double t, const xsgnative::Eye* eye, int64_t ns) {
+const Frame& Way::At(double t, const xsglook::Eye* eye, int64_t ns) {
     if (!offs_.empty() && double(ns - off_at_) * 1e-6 >= kOtherMs) {
         offs_.clear();
         for (Track& k : tracks_) k.off = -1;
@@ -472,7 +472,7 @@ const Frame& Way::At(double t, const xsgnative::Eye* eye, int64_t ns) {
     return Put(t, eye, ns);
 }
 
-const Frame& Way::Put(double t, const xsgnative::Eye* eye, int64_t ns) {
+const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
     if (stops_) t = std::min(t, 1.0);
     const bool on = t > 1;
     const double u = on ? t - 1 : 0, far_ = t;
@@ -723,7 +723,7 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
     auto look = [&](double s, const double* mouse, double* distance, double ms) {
         if (s <= 1) return xsglook::Between(a->look, b->look, s, mouse, distance, ms);
         double same = b->look.dist;
-        xsgnative::Eye e = xsglook::Between(b->look, b->look_next, s - 1, mouse, distance, ms);
+        xsglook::Eye e = xsglook::Between(b->look, b->look_next, s - 1, mouse, distance, ms);
         std::memcpy(e.newer, xsglook::Between(b->look, b->look, 1, mouse, &same, 0).newer, sizeof e.newer);
         return e;
     };
@@ -733,12 +733,12 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
         if (turned && eyed_) {
             double same = distance_;
             Mat off;
-            const xsgnative::Eye e = look(then, mouse_was_, &same, 0);
+            const xsglook::Eye e = look(then, mouse_was_, &same, 0);
             eye_off_at_ = Offset(xsgmid::From(eye_.now), xsgmid::From(e.now), &off) ? before : 0;
             if (eye_off_at_) eye_off_ = Motion(off, kNothing);
         }
     }
-    xsgnative::Eye eye;
+    xsglook::Eye eye;
     if (turned) {
         eye = look(t, mouse, &distance_, double(ns - before) * 1e-6);
         if (const double left = double(ns - eye_off_at_) * 1e-6 / kLeaderMs; left < 1)
@@ -926,7 +926,7 @@ void MidTest(Vulkan::Device& dev, const StepRef& s, const Vulkan::ImageHandle& p
             std::fprintf(stderr, "[engine] next %u: %s\n", s->s.frame, w.Cut() ? w.Cut() : "the camera is set anew");
         } else {
             double distance = x.dist, same = x.dist;
-            xsgnative::Eye eye = xsglook::Between(x, y, 1, mouse, &distance, 33.3);
+            xsglook::Eye eye = xsglook::Between(x, y, 1, mouse, &distance, 33.3);
             std::memcpy(eye.newer, xsglook::Between(x, x, 1, mouse, &same, 0).newer, sizeof eye.newer);
             double at = 0;
             float real[4][4];

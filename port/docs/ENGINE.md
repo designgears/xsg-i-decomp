@@ -59,8 +59,14 @@ What is left of them, from the code paths on 2026-12-25:
 | pictures between steps, the third-person view, the object under the pointer | the engine's own (`eg_time`, `eg_mouse`) | nothing |
 | defocus type 9 (`game_defocus.c`: EXTWRITE writes the shown picture back, DISPFB then shows that buffer), PMODE's mix of the two circuits | only the GS (`ExtWrite`); the engine sees no PCRTC register and shows the screen buffer it drew last | the PCRTC registers sent to it, EXTWRITE as a copy, DISPFB choosing the buffer shown. In which scene the game uses it was not looked for |
 | `GPU_MSG_READ_VRAM` (all 4 MB: `debug.shot` and `gs_compare` with `gs = gpu`), `debug.stream`, `debug.glyph_log`, `gpu_prof`'s GS times, `debug.native_*` | the GS or the classic renderer, else nothing | they go with them |
-| `renderer.native = 1` | the engine is alone only then (`EgVsync`'s `can`); with `native = 0` the GS runs beside it, and every VU1 program | that condition goes with the classic renderer |
-| the picture's width and scale, the window's shape (`xsgnative::WideW`, `Scale`, `SetWindow`), `StreamDomain`, `Eye`, `DecodeVramTexture` (the menus' portraits), the skies (`xsgsky`) | code in the classic renderer's files that the engine and the UI call | files of their own before those go |
+| the picture's width and scale, the window's shape (`picture_shape.*`), `StreamDomain` (`stream_domain.*`), `Eye` (`eye.h`), the GS's texture formats (`gs_texture.*`: the menus' portraits, the glyphs), the skies' pictures (`sky.*`) | files of their own, which both renderers use; `native_mid.h` and `native_prof.h` are already theirs, only their names say native | nothing |
+| the looks "Original" and "Original with CRT filter" | `engine = classic`, `renderer.native = 0`: the GS's own picture | see below |
+
+The engine draws the 4:3 picture, `resolution = exact` (448 lines times `native_scale`) and the CRT filter (`display.crt` acts on whichever picture is
+shown). For those two looks it lacks what makes the GS's picture the PS2's: its blending, rounding and dithering per pixel, 16-bit buffers, the GS's
+texture sampling, and the circuits' mix. Without the GS they would be "the engine at 4:3", not "exactly the image the PS2 produced".
+Seen 2026-12-25 (`.work/tools/scene/dream.py`, `renderer.native = 0`, `native_scale = 1`, `resolution = exact`): the engine alone in 4:3 at 512 x 448; the CRT
+filter on it was not seen, the test link's shots are taken before it.
 
 ## Time
 

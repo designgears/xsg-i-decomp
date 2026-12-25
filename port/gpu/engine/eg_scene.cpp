@@ -14,8 +14,8 @@
 
 #include "../../runtime/gpu_ipc.h"
 #include "../menu/cfg.h"
-#include "../native.h"
-#include "../native_sky.h"
+#include "../stream_domain.h"
+#include "../sky.h"
 #include "command_buffer.hpp"
 #include "device.hpp"
 #include "eg.h"
@@ -125,7 +125,7 @@ bool Blend(uint64_t alpha, VkBlendFactor* sf, VkBlendFactor* df, VkBlendOp* op) 
 
 template <class T> Vulkan::BufferHandle Buffer(const std::vector<T>& v, VkBufferUsageFlags usage) {
     Vulkan::BufferCreateInfo bi = {};
-    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.domain = xsgmem::StreamDomain(*g_dev, true);
     bi.size = std::max<VkDeviceSize>(v.size() * sizeof(T), 256);
     bi.usage = usage;
     auto b = g_dev->create_buffer(bi);
@@ -229,7 +229,7 @@ bool Gather() {
     for (const auto& [id, m] : g_meshes) v += m.v.size(), i += m.index.size();
     auto make = [](size_t bytes, VkBufferUsageFlags usage) {
         Vulkan::BufferCreateInfo bi = {};
-        bi.domain = xsgnative::StreamDomain(*g_dev, true);
+        bi.domain = xsgmem::StreamDomain(*g_dev, true);
         bi.size = std::max<VkDeviceSize>(bytes, 256);
         bi.usage = usage;
         return g_dev->create_buffer(bi);

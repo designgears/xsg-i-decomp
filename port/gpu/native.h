@@ -20,6 +20,9 @@
 
 #include "image.hpp"
 #include "buffer.hpp"
+#include "eye.h"
+#include "picture_shape.h"
+#include "stream_domain.h"
 
 namespace Vulkan { class Device; }
 namespace ParallelGS { class GSInterface; }
@@ -34,11 +37,9 @@ bool On();
 void FrameAdvance();
 /* Live [renderer] native / native_scale (after a settings change). */
 void Apply(ParallelGS::GSInterface& gs);
-/* The window, in pixels: the shape a [display] widescreen picture takes and the height native_scale = auto
-   goes by.  Once per vsync; true when the scale has to be applied again. */
+/* xsgshape::SetWindow (picture_shape.h); true when the scale has to be applied again. */
 bool SetWindow(int w, int h);
-/* The picture's width now, in PS2 pixels at the 4:3 display's pixel aspect: 512 (4:3) up to 1024 (24:9). */
-int WideW();
+using xsgshape::WideW;
 /* ---- Pictures between the game's ([display] frame_rate, port/docs/NATIVE_RENDERER.md §11).  While they are wanted, every game
    picture is kept with all it was made from.  Those between two of them are for a thread of its own (xsg_gpu.cpp); all else in
    this file stays with the main thread. */
@@ -55,9 +56,7 @@ struct Between;
 std::shared_ptr<Between> MakeBetween(std::shared_ptr<const Picture> older, std::shared_ptr<const Picture> newer, double before, int jump = -1);
 const char* Cut(const Between& b);                 // why nothing can be drawn between them; null: it can
 double Shift(const Between& b);
-/* The camera where it is, instead of on the way between the two pictures': for a player who turns it.  Both camera -> world: where the
-   newer picture has it, and now; zoom: the lens against the newer picture's. */
-struct Eye { float newer[4][4], now[4][4], zoom; };
+using xsglook::Eye;     // (eye.h)
 /* t: 0 the older, 1 the newer.  As LiveImage(); good until the next one.  Null: not at this moment. */
 Vulkan::ImageHandle DrawBetween(Between& b, double t, const Eye* eye = nullptr);
 /* One GPU_MSG_GIF: tracked here, then handed to paraLLEl-GS (gs) by native_fx. */
@@ -95,13 +94,7 @@ uint32_t UploadGen();   // bumped by every host->local transfer (any page may ha
 /* A content hash of a texture's pages (its CLUT not included; per-page hashes are cached until an
    upload touches the page). */
 uint64_t TextureHash(uint64_t tex0);
-/* A TEX0 texture decoded from a 4 MB GS-memory image (RGBA8). */
-std::vector<uint32_t> DecodeVramTexture(const uint8_t* vram, uint64_t tex0, uint64_t texa, uint32_t* w, uint32_t* h);
-/* The domain for buffers the CPU fills each frame and the GPU reads (uniforms, vertices, the
-   skin arena, the composite's GS planes): VRAM mapped over PCIe where the BAR window is large
-   (Resizable BAR), plain host memory where it is the 256 MiB window -- those buffers alone
-   filled it, Granite fell back to unmappable VRAM, and the first write crashed (#4). */
-Vulkan::BufferDomain StreamDomain(const Vulkan::Device& dev, bool prefer_device = false);
+using xsgmem::StreamDomain;     // (stream_domain.h)
 
 }  // namespace xsgnative
 
