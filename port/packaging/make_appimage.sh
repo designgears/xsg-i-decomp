@@ -2,11 +2,14 @@
 # Package the PC port as one AppImage: Xenosaga_Episode_I-x86_64.AppImage.
 # See port/docs/PACKAGING.md.
 #
-#   port/packaging/make_appimage.sh [--build] [--out FILE] [--keep-appdir]
+#   port/packaging/make_appimage.sh [--build] [--out FILE] [--keep-appdir] [--game64 beside|only]
 #
 #   --build        build port/build first (cmake --build, under the build lock)
 #   --out FILE     output path (default: <repo>/Xenosaga_Episode_I-x86_64.AppImage)
 #   --keep-appdir  leave the AppDir in <build>/appimage/AppDir afterwards
+#   --game64 beside  also pack the 64-bit game (<build>/x32/xsg, -DXSG_X32=ON, X32.md) as usr/bin/xsg64:
+#                    AppRun starts it with XSGPKG_GAME64=1, or when this system cannot run 32-bit programs
+#   --game64 only    the 64-bit game alone: no 32-bit loader or libraries in the AppImage
 #
 # Env: XSG_BUILD (default port/build), APPIMAGETOOL (default: pinned download
 # in .work/tools/appimage), XSG_GAME_DIR (default <repo>/game: its uncensored/
@@ -29,13 +32,15 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 build=${XSG_BUILD:-$repo/port/build}
 out=$repo/Xenosaga_Episode_I-x86_64.AppImage
-keep=0 do_build=0
+keep=0 do_build=0 game64=
 while [ $# -gt 0 ]; do
     case $1 in
         --build) do_build=1 ;;
         --out) out=$(realpath -m "$2"); shift ;;
         --keep-appdir) keep=1 ;;
-        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+        --game64) game64=$2; shift
+                  case $game64 in beside|only) ;; *) echo "--game64 takes beside or only" >&2; exit 2 ;; esac ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -68,15 +73,19 @@ if [ "$do_build" = 1 ]; then
     (cd "$repo" && flock /tmp/xsg-build.lock cmake --build "$build" -j"$(nproc)")
 fi
 
-game=$build/xsg gpu=$build/gpu/xsg-gpu
-for f in "$game" "$gpu"; do [ -x "$f" ] || { echo "missing $f (build the port first)" >&2; exit 1; }; done
-file -L "$game" | grep -q 'ELF 32-bit.*Intel 80386\|ELF 32-bit.*i386' || { echo "$game is not an i386 ELF" >&2; exit 1; }
-file -L "$gpu" | grep -q 'ELF 64-bit.*x86-64' || { echo "$gpu is not an x86-64 ELF" >&2; exit 1; }
+game=$build/xsg gpu=$build/gpu/xsg-gpu game64_bin=$build/x32/xsg
+want32=1; [ "$game64" = only ] && want32=0
+need=("$gpu"); [ "$want32" = 1 ] && need+=("$game"); [ -n "$game64" ] && need+=("$game64_bin")
+for f in "${need[@]}"; do [ -x "$f" ] || { echo "missing $f (build the port first; the 64-bit game: -DXSG_X32=ON)" >&2; exit 1; }; done
+[ "$want32" = 0 ] || file -L "$game" | grep -q 'ELF 32-bit.*Intel 80386\|ELF 32-bit.*i386' || { echo "$game is not an i386 ELF" >&2; exit 1; }
+for f in "$gpu" ${game64:+"$game64_bin"}; do
+    file -L "$f" | grep -q 'ELF 64-bit.*x86-64' || { echo "$f is not an x86-64 ELF" >&2; exit 1; }
+done
 
 # Host library locations (Arch: /usr/lib32 + /usr/lib; Debian: multiarch dirs).
-lib32=$(dirname "$(readlink -f /lib/ld-linux.so.2)")
+lib32=$(dirname "$(readlink -f /lib/ld-linux.so.2 2>/dev/null || echo /nonexistent/x)")
 lib64=$(dirname "$(readlink -f /lib64/ld-linux-x86-64.so.2)")
-[ -f "$lib32/libc.so.6" ] || { echo "no 32-bit glibc next to /lib/ld-linux.so.2 (install lib32-glibc to package)" >&2; exit 1; }
+[ "$want32" = 0 ] || [ -f "$lib32/libc.so.6" ] || { echo "no 32-bit glibc next to /lib/ld-linux.so.2 (install lib32-glibc to package)" >&2; exit 1; }
 find64() {   # soname -> path, from the 64-bit ld cache
     local p
     p=$(ldconfig -p | sed -n "s/^[[:space:]]*$1 (libc6,x86-64[^)]*) => //p" | head -n1)
@@ -94,7 +103,7 @@ find32() {
 work=$build/appimage    # (beside its build: two checkouts may package at once)
 appdir=$work/AppDir
 rm -rf "$appdir"
-mkdir -p "$appdir"/usr/{bin/gpu,lib32,lib64/glibc,lib64/cxx,libexec/xsg,share/xsg,share/applications}
+mkdir -p "$appdir"/usr/{bin/gpu,lib64/glibc,lib64/cxx,libexec/xsg,share/xsg,share/applications}
 mkdir -p "$appdir"/usr/share/icons/hicolor/{scalable,256x256}/apps
 
 # The glibc set: libc and the libraries split out of it before 2.34, so a host
@@ -104,12 +113,15 @@ GLIBC_LIBS="libc.so.6 libm.so.6 libmvec.so.1 libpthread.so.0 libdl.so.2 librt.so
 put() { install -m "${3:-755}" "$(readlink -f "$1")" "$2"; }
 
 # ---- 32-bit game: usr/bin/xsg, run by usr/bin/ld-linux.so.2 (AppRun) ----
-put "$game" "$appdir/usr/bin/xsg"
-put "$lib32/ld-linux.so.2" "$appdir/usr/bin/ld-linux.so.2"
-for l in $GLIBC_LIBS libstdc++.so.6 libgcc_s.so.1; do
-    case $l in libmvec.so.1) [ -f "$lib32/$l" ] || continue ;; esac
-    put "$(find32 "$l")" "$appdir/usr/lib32/$l"
-done
+if [ "$want32" = 1 ]; then
+    mkdir -p "$appdir/usr/lib32"
+    put "$game" "$appdir/usr/bin/xsg"
+    put "$lib32/ld-linux.so.2" "$appdir/usr/bin/ld-linux.so.2"
+    for l in $GLIBC_LIBS libstdc++.so.6 libgcc_s.so.1; do
+        case $l in libmvec.so.1) [ -f "$lib32/$l" ] || continue ;; esac
+        put "$(find32 "$l")" "$appdir/usr/lib32/$l"
+    done
+fi
 
 # ---- 64-bit renderer: usr/libexec/xsg/xsg-gpu, run by usr/bin/gpu/xsg-gpu ----
 put "$gpu" "$appdir/usr/libexec/xsg/xsg-gpu"
@@ -121,7 +133,16 @@ put "$(find64 libSDL3.so.0)" "$appdir/usr/lib64/libSDL3.so.0"
 getconf GNU_LIBC_VERSION | sed 's/^glibc //' > "$appdir/usr/lib64/glibc/VERSION"
 grep -aoE 'GLIBCXX_3\.4\.[0-9]+' "$appdir/usr/lib64/cxx/libstdc++.so.6" | sort -Vu | tail -n1 > "$appdir/usr/lib64/cxx/VERSION"
 # The 32-bit side always uses its bundled glibc; record its version too.
-"$appdir/usr/bin/ld-linux.so.2" --version 2>/dev/null | head -n1 > "$appdir/usr/lib32/VERSION" || true
+[ "$want32" = 0 ] || "$appdir/usr/bin/ld-linux.so.2" --version 2>/dev/null | head -n1 > "$appdir/usr/lib32/VERSION" || true
+
+# ---- 64-bit game: usr/bin/xsg64, run as the 32-bit one is: by a loader in usr/bin (a copy of the bundled
+# 64-bit one) on the bundled glibc, so /proc/self/exe is in usr/bin and the renderer is found as gpu/xsg-gpu;
+# it needs no library of the host and no glibc as new as this build's.  The x32 world brings its own C library
+# and C++ members (port/x32/libc): only the glibc set is NEEDED, which the check below holds it to.
+if [ -n "$game64" ]; then
+    put "$game64_bin" "$appdir/usr/bin/xsg64"
+    put "$lib64/ld-linux-x86-64.so.2" "$appdir/usr/bin/ld-linux-x86-64.so.2"
+fi
 
 # xsg-gpu's own dependencies must all be bundled or be host-only on purpose.
 missing=$(readelf -d "$gpu" "$(find64 libSDL3.so.0)" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u |
@@ -129,9 +150,16 @@ missing=$(readelf -d "$gpu" "$(find64 libSDL3.so.0)" | sed -n 's/.*(NEEDED).*\[\
         case " $GLIBC_LIBS libstdc++.so.6 libgcc_s.so.1 libSDL3.so.0 ld-linux-x86-64.so.2 " in *" $so "*) ;; *) echo "$so" ;; esac
     done)
 [ -z "$missing" ] || { echo "xsg-gpu needs unbundled libraries: $missing" >&2; exit 1; }
-missing=$(readelf -d "$game" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while read -r so; do
-    [ -f "$appdir/usr/lib32/$so" ] || echo "$so"; done)
-[ -z "$missing" ] || { echo "xsg needs unbundled libraries: $missing" >&2; exit 1; }
+if [ "$want32" = 1 ]; then
+    missing=$(readelf -d "$game" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while read -r so; do
+        [ -f "$appdir/usr/lib32/$so" ] || echo "$so"; done)
+    [ -z "$missing" ] || { echo "xsg needs unbundled libraries: $missing" >&2; exit 1; }
+fi
+if [ -n "$game64" ]; then
+    missing=$(readelf -d "$game64_bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | while read -r so; do
+        [ -f "$appdir/usr/lib64/glibc/$so" ] || echo "$so"; done)
+    [ -z "$missing" ] || { echo "xsg64 needs libraries outside the bundled glibc: $missing" >&2; exit 1; }
+fi
 
 # Runtime data (port/assets): the input prompt icons (CC0) and the upscaler's weights (sr/, for
 # [renderer] textures = enhanced).  A packaged build finds them in $APPDIR/usr/share/xsg; see PACKAGING.md.
@@ -175,7 +203,7 @@ fi
 
 # ---- strip debug info from the bundled copies (port/build keeps -g) ----
 before=$(du -sb "$appdir" | cut -f1)
-find "$appdir/usr" -type f \( -name '*.so*' -o -name xsg -o -name xsg-gpu -o -name 'ld-linux*' \) -print0 |
+find "$appdir/usr" -type f \( -name '*.so*' -o -name xsg -o -name xsg64 -o -name xsg-gpu -o -name 'ld-linux*' \) -print0 |
     while IFS= read -r -d '' f; do
         file -b "$f" | grep -q '^ELF' || continue
         chmod u+w "$f"
@@ -192,7 +220,7 @@ bad=$(find "$appdir" -path "$appdir/uncensored/3039C_un.pss" -prune -o \( -type 
 
 echo >&2
 echo "AppDir: $(numfmt --to=iec "$before") with debug info, $(numfmt --to=iec "$after") stripped" >&2
-du -sh "$appdir"/usr/bin/xsg "$appdir"/usr/libexec/xsg/xsg-gpu "$appdir"/usr/lib32 "$appdir"/usr/lib64 >&2
+du -sh "$appdir"/usr/bin/xsg* "$appdir"/usr/libexec/xsg/xsg-gpu "$appdir"/usr/lib* >&2
 
 rm -f "$out"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream --runtime-file "$runtime" \

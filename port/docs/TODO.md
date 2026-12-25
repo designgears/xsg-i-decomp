@@ -74,7 +74,9 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 ## The 64-bit game process: x32 lowering (X32.md)
 
 - Linux x86-64 plays like the 32-bit build (X32.md, Status), built beside it with `-DXSG_X32=ON`. To make it the game:
-  the owner's play-through, then the package (`port/linux`, the AppImage) with `x32/xsg` in place of `xsg`.
+  the owner's play-through, then the AppImage with `--game64 only` (PACKAGING.md), or `beside` until then.
+- The AppImage's 64-bit game on a kernel without IA-32 emulation and on the Steam Deck: AppRun's choice of it was
+  seen only when forced (`XSGPKG_GAME64=1`) and in the `only` package.
 - Not checked in the 64-bit build: achievements (need a login), mods, texture packs, a long play past the first hours.
 - The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
   The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.

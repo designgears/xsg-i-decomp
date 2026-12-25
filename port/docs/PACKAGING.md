@@ -83,6 +83,25 @@ the libraries are copied from there. Running the AppImage doesn't need them.
 
 Without FUSE, run it with `--appimage-extract-and-run` or `APPIMAGE_EXTRACT_AND_RUN=1`.
 
+### The 64-bit game in the AppImage (`--game64`)
+
+A tree configured with `-DXSG_X32=ON` also has the 64-bit game ([X32.md](X32.md)), `<build>/x32/xsg`.
+`make_appimage.sh --game64 beside` packs it as `usr/bin/xsg64` next to the 32-bit game; `--game64 only` packs it
+alone, with no 32-bit loader or libraries (and then the host needs no 32-bit glibc to package either).
+`.work/linux/appimage.sh` does either with `X32=beside` or `X32=only`.
+
+The 64-bit game runs as the 32-bit one does: through a copy of the bundled 64-bit loader in `usr/bin`
+(`ld-linux-x86-64.so.2 --library-path usr/lib64/glibc`), so `/proc/self/exe` is in `usr/bin`, the renderer is
+found as `gpu/xsg-gpu`, and it needs neither a library of the host nor a glibc as new as the build machine's.
+It needs only the glibc set: it brings its own C library (`port/x32/libc`), and the packer refuses any other
+`NEEDED`. AppRun starts it:
+
+* with `XSGPKG_GAME64=1` (`XSGPKG_`, not `XSG_`: the game reports every `XSG_` variable it does not read as ignored);
+* when the AppImage has no 32-bit game (`--game64 only`);
+* when the 32-bit loader cannot run: a kernel without IA-32 emulation (`ia32_emulation=0`).
+
+`XSGPKG_GAME64=0` keeps the 32-bit one.
+
 ## What's inside
 
 ```
@@ -157,6 +176,13 @@ The binaries are built on the packaging host (here Arch, glibc 2.44). They need
 * `debian:bookworm-slim` container (glibc 2.36, no lib32, no Vulkan): the game boots
   from the ISO to `main()`, and xsg-gpu starts on the bundled glibc 2.44, then stops
   at "no Vulkan loader" as expected.
+* 2026-12-25, `--game64`: in an `ubuntu:24.04` container (glibc 2.39, no `/lib/ld-linux.so.2`, no lib32, no
+  Vulkan), the `only` AppImage (15 MB) and the `beside` one (20 MB) with `XSGPKG_GAME64=1` boot the 64-bit game
+  from the disc to `main()` (its function addresses are tokens, `0x0400xxxx`); `beside` without it starts the
+  32-bit game, which needs no lib32 there either. Both stop at "no Vulkan loader", as a container must. On
+  CachyOS in a hidden KWin, the `only` AppImage reaches the field in full screen and opens the menu, the same
+  picture as the 32-bit game. A kernel without IA-32 emulation (the case for which AppRun picks it alone) was
+  not at hand.
 * 2026-12-25, after New Game+, the randomizer, the enemy book, the music player, photo mode and the new
   engine as default were merged: the AppImage (16 MB, 238 files) holds no debug info and no build path, and,
   started in a hidden KWin, reaches the field in full screen and opens the game's menu.

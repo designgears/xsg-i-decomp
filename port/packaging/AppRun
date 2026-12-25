@@ -10,6 +10,19 @@
 # /proc/self/exe is the loader, and the game finds its renderer as
 # "<dir of /proc/self/exe>/gpu/xsg-gpu" (gpu_client.cpp DefaultBin), which is
 # usr/bin/gpu/xsg-gpu, the 64-bit side's wrapper.
+#
+# An AppImage packed with --game64 also holds the 64-bit game (usr/bin/xsg64,
+# port/docs/X32.md), run the same way by a 64-bit loader in usr/bin.  It is
+# started when XSGPKG_GAME64=1, when there is no 32-bit game, or when this system
+# cannot run 32-bit programs (a kernel without IA-32 emulation); XSGPKG_GAME64=0
+# keeps the 32-bit one.
 HERE=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+if [ -x "$HERE/usr/bin/xsg64" ] && [ "${XSGPKG_GAME64:-}" != 0 ]; then
+    if [ "${XSGPKG_GAME64:-}" = 1 ] || [ ! -x "$HERE/usr/bin/xsg" ] ||
+        ! "$HERE/usr/bin/ld-linux.so.2" --version >/dev/null 2>&1; then
+        exec "$HERE/usr/bin/ld-linux-x86-64.so.2" --library-path "$HERE/usr/lib64/glibc" --argv0 xsg \
+            "$HERE/usr/bin/xsg64" "$@"
+    fi
+fi
 exec "$HERE/usr/bin/ld-linux.so.2" --library-path "$HERE/usr/lib32" --argv0 xsg \
     "$HERE/usr/bin/xsg" "$@"
