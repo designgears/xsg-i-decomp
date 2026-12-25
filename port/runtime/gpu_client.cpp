@@ -101,15 +101,23 @@ long Futex(volatile u32* a, int op, u32 v, const timespec* ts) {
 volatile sig_atomic_t g_term;
 void OnTerm(int) { g_term = 1; }
 
+/* End xsg-gpu: SIGTERM (it saves a settings change it holds), 2 s at most, then SIGKILL. */
+void StopChild() {
+    if (child <= 0) return;
+    kill(child, SIGTERM);
+    for (int i = 0; i < 40; ++i, usleep(50 * 1000))
+        if (waitpid(child, nullptr, WNOHANG) == child) { child = -1; return; }
+    kill(child, SIGKILL);
+    for (int i = 0; i < 20 && waitpid(child, nullptr, WNOHANG) != child; ++i) usleep(50 * 1000);
+    child = -1;
+}
+
 void CheckChild() {
     int status = 0;
     if (g_term) {
         xsg_logf("[gpu] asked to stop: the game ends\n");
         pm_save_finish();
-        if (child > 0) {
-            kill(child, SIGTERM);
-            for (int i = 0; i < 40 && waitpid(child, &status, WNOHANG) != child; ++i) usleep(50 * 1000);   // 2 s at most
-        }
+        StopChild();
         std::_Exit(0);
     }
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
@@ -390,8 +398,13 @@ bool Start(const char* stream) {
     ring = static_cast<u8*>(m) + XSG_GPU_HDR;
     reply = ring + XSG_GPU_RING;
     const u32 up = WaitReady();
-    if (up == 2) { xsg_logf("[gpu] xsg-gpu failed to start its renderer\n"); std::_Exit(1); }
-    if (up != 1) { xsg_logf("[gpu] xsg-gpu did not come up\n"); std::_Exit(1); }
+    if (up != 1) {
+        xsg_logf(up == 2 ? "[gpu] xsg-gpu failed to start its renderer\n" : "[gpu] xsg-gpu did not come up\n");
+#ifndef _WIN32
+        StopChild();   // (on Windows its job ends it with the game)
+#endif
+        std::_Exit(1);
+    }
     xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", ChildPid(), bin_path.c_str(), XSG_GPU_RING >> 20);
     return true;
 }
@@ -727,10 +740,7 @@ int SettingsRead(GpuSettings* out) {
     xsg_logf("[settings] restart failed: error %lu\n", GetLastError());
     std::_Exit(1);
 #else
-    if (child > 0) {
-        kill(child, SIGTERM);
-        waitpid(child, nullptr, 0);
-    }
+    StopChild();
     std::vector<std::string> args;
     if (FILE* f = std::fopen("/proc/self/cmdline", "rb")) {
         std::string cur;
@@ -834,6 +844,9 @@ bool Relaunch(bool crashed) {
     start_died = false;
     busy = false;
     if (ok) xsg_logf("[gpu] xsg-gpu pid %d up again\n", ChildPid());
+#ifndef _WIN32
+    else StopChild();   // the game ends: not a new one that never came up left behind (on Windows its job ends it)
+#endif
     return ok;
 }
 u32 Life() { return life; }
