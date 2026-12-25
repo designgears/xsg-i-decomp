@@ -463,10 +463,34 @@ Now 14 calls at most in 8 s, from 2,400 to 2,500. The spares are kept on the car
 into the process). The game's own CPU (7 in the menu, 50 to 80 elsewhere, from run to run) is not touched by this. What is left: in xsg-gpu, the
 step's own picture, reading the GS stream for the texture names (`Collector`, `names::Look`) and the menu's frame on the main thread; on the frame
 rate's thread its drawing and the way between two steps (`Way`, once a step pair). In the game, the game; of the port's, `eg_game.cpp`'s look-ups
-(6 %), `gs_bridge.cpp` (6 %) and VU1 (3 %); its DMA thread wakes 100 times a second for nothing measurable (it serves a channel nobody started), the
-sound driver's 200 (2 ms a second, with sound off too: the game's sound timers run on it). Memory: the game 80 to 100 MB; xsg-gpu 350 to 380 MB,
+(6 %), `gs_bridge.cpp` (6 %) and VU1 (3 %); its DMA thread wakes 100 times a second for nothing measurable (it serves a channel nobody started; 10 while the
+game is held), the sound driver's 200 (2 ms a second, with sound off too: the game's sound timers run on it). Memory: the game 80 to 100 MB; xsg-gpu 350 to 380 MB,
 of it the driver's mappings 55 to 75, the heap 57 and the 32 MB ring, which both processes count but which is there once; it carries files and
 interface pictures of several MB and the fights' GS stream, and stays.
+
+On the other cards (`.work/tools/scene/lean2/`, 2026-12-25, one run each, headless): on the Raphael (`renderer.gpu = 1`, RADV, the Deck's driver)
+the spares took the driver's buffer calls in 8 s in the menu from 240 creations, 480 mappings and 240 frees to none, Granite's allocations over a run
+from 1428 to 694 in the field and 2335 to 571 in the menu, the card's memory from 604 to 571 MB (field) and 572 to 558 (menu), xsg-gpu's own from 205
+to 153 MB; the field and ev1140 came out the same to the pixel, and nothing hung. On lavapipe (resolution 50) the allocations at boot went from 675 to
+71 and the field looks right.
+
+The longest pictures a player sees (`gaps.py`, `gapreport.py`: the frame rate's log and both processes' threads sampled every 2 ms; through two rooms and
+back, the menu twice, ev1140, a fight with an Ether): on the RTX 5090 200 to 215 ms at a room change, 150 at the menu's opening, 116 at the film's start;
+on the Raphael 67 to 83 ms. In all of them the game was in its own step and the renderer waited for it. A room's files are read in the vblank of
+its change, all of them, so there is no wait for a drive there. Of the renderer's: once, on the Raphael at ev1140's start (68 ms), the frame rate's thread
+waited on Granite's device lock while the main thread waited for the card.
+
+Waiting: from starting the program to the game's first vblank 0.6 s on the RTX 5090 and 0.8 on the Raphael; what follows up to the title is the game's
+logos and its film, in real time (START skips them). The game's CD thread took one queued file per step of the game (two vblanks),
+which only the PS2's drive made necessary: a read here is done when asked for. It now takes the next one in the same turn, for up to 4 ms a vblank
+(`xgl_cd.c`, `disc.c xsg_cd_more`). From walking into an enemy to the first command: 98 vblanks before, 62 after (same build, one run each, the same
+picture then), its 28 reads at the fight's start in 28 vblanks instead of 62. Fades and sounds are timed by vblanks and are untouched.
+
+Doing nothing (`idle.py`, 10 s each, ms of CPU a second and wakeups a second, game and renderer, RTX 5090; the Raphael the same within 3 ms): the title 38
+and 60 (its film: the game decoding it, the renderer taking each picture in), walking 58 and 36, the game's pause 43 and 35, its menu 9 and 21 (the game
+still draws its scene behind them, 30 times a second), the system screen 4 and 6 (wakeups 357 and 67, now 268 and 67), the window in the background 2
+and 9 (219 and 67 wakeups), now 0 and 1 (75 and 20): there the game is held and only the "Paused" box is drawn, so the held vsyncs come 15 times a second,
+not 60 (`pm_system.c`), and the DMA thread naps longer while held. What is left in the background: the sound driver's thread, 50 a second (sound is held then).
 
 Against the GS (`engine = ps2`) at 512 x 448, 0.00 to 0.07 % of the pixels off polygon edges differ by more than 8 in cf0230, cf0520, ev1020 and ev2110. In one picture of ev2450 it was 0.80 %,
 by a dark strip that was looked into afterwards. Other rooms were not compared.
