@@ -1,7 +1,7 @@
 #version 450
 // The GS's texture function, alpha test and fog for the prims of the packets; eg_prim.cpp takes a prim apart into the draws a card can blend.
 struct Draw {
-    ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | FBA << 8 | Prim::low << 9; ATST; AREF; how << 4 | it is subtracted << 2 | side
+    ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | FBA << 8 | Prim::low << 9 | a film's picture, enlarged (Sharp) << 11 | beside 4:3 into black (pic: its edges, the fade's width) << 12; ATST; AREF; how << 4 | it is subtracted << 2 | side
     ivec4 wrap;         // CLAMP's modes for S and T, the texture's size as TEX0 has it
     ivec4 region;       // MINU / MSKU, MAXU / FIXU, MINV / MSKV, MAXV / FIXV
     ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last
@@ -35,9 +35,25 @@ vec4 Texel(ivec2 i) {
     i = ivec2(Wrap(i.x, d.wrap.z, d.wrap.x, d.region.x, d.region.y), Wrap(i.y, d.wrap.w, d.wrap.y, d.region.z, d.region.w)) - d.window.xy;
     return floor(texelFetch(tex, i, 0) * 255.0 + 0.5);
 }
+// A film's picture enlarged to our pixels (Catmull-Rom; eg_prim.cpp clamps it to the film): nearest left uneven steps that crawl as it moves,
+// linear is soft
+vec4 Sharp(vec2 uv) {
+    uv -= 0.5;
+    const ivec2 i = ivec2(floor(uv));
+    const vec2 f = fract(uv), f2 = f * f, f3 = f2 * f;
+    const vec2 w[4] = vec2[4](0.5 * (-f3 + 2.0 * f2 - f), 0.5 * (3.0 * f3 - 5.0 * f2) + 1.0, 0.5 * (-3.0 * f3 + 4.0 * f2 + f), 0.5 * (f3 - f2));
+    vec4 c = vec4(0.0);
+    for (int y = 0; y < 4; ++y) {
+        vec4 row = vec4(0.0);
+        for (int x = 0; x < 4; ++x) row += Texel(i + ivec2(x - 1, y - 1)) * w[x].x;
+        c += row * w[y].y;
+    }
+    return floor(clamp(c, 0.0, 255.0) + 0.5);
+}
 vec4 Sample() {         // nearest, or linear in sixteenths
     vec2 uv = v_st.xy / v_st.z * vec2(d.wrap.zw) + 1.0 / 256.0;     // (a hair, so that a texel's edge does not fall to the one before)
     if ((d.mode.x & 64) != 0) uv = (uv - 0.5 + vec2(d.pic.y, 0.0)) * d.pic.xz + 0.5;
+    if ((d.mode.x & 2048) != 0) return Sharp(uv);
     if ((d.mode.x & 32) == 0) return Texel(ivec2(floor(uv)));
     uv -= 0.5;
     const ivec2 i = ivec2(floor(uv));
@@ -74,6 +90,10 @@ void main() {
             c.rgb = min(floor(t.rgb * c.rgb / 128.0) + c.a, vec3(255.0));
             if (tcc) c.a = tfx == 2 ? min(t.a + c.a, 255.0) : t.a;
         }
+    }
+    if ((d.mode.x & 4096) != 0) {     // a picture with no more beside 4:3 (eg_prim.cpp, dark): its edge's texels fade into black there
+        const float past = max(d.pic.x - gl_FragCoord.x, gl_FragCoord.x - d.pic.y);
+        c.rgb = floor(c.rgb * (1.0 - smoothstep(0.0, d.pic.z, past)));
     }
     if (side != 0) {
         const int atst = d.mode.y;

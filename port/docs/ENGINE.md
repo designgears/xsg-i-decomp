@@ -57,6 +57,12 @@ A picture with nothing drawn beside the 4:3 frame (a film, a screen of plain spr
 drawn as that frame alone and shown between the window's black bars (`Beside` in `eg_prim.cpp`, `Narrow` in `eg_scene.cpp`): beside it is only what an older
 picture left, and the filters laid that over the frame's edges as a line. A sprite that goes 1:1 with its image at half pixels and is sampled nearest (the
 films: -0.5 to 511.5) is moved to whole pixels before it is drawn, as the GS fills it; else its last half pixel at the right and bottom stayed empty.
+Such a sprite over the whole frame with a large image (a film's picture), where we have more pixels than the GS, is enlarged with Catmull-Rom
+(`Sharp` in `eg_prim.frag`), its taps clamped to the texels it shows: nearest left steps of uneven width (2 and 3 pixels at 1080) that crawled as
+the picture moved, and linear is soft.
+A film's picture laid unblended over a scene the game goes on drawing (ev2072's two films over the cockpit) hides it at 4:3; beside it
+the scene went on, and what the game lays over the film (a pass over the whole screen, glows) keeps the frame wide.  Such a picture goes
+over our width, black beside 4:3 (`film` in `BeginPrims`, mode bit 4096 with no fade).
 
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.

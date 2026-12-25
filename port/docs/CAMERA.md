@@ -203,6 +203,10 @@ red alarm is a 700-pixel square from a 32-texel image whose last column is dark;
 middle is the same.  Any other image drawn so, with CLAMP or REGION_CLAMP across, has the corners beside 4:3 moved out to the wide
 picture's edge and its texture carried on along the same line, so that the clamp repeats the texels at its edge there and the middle
 stays as it was: the flash in the fights, a 632-pixel square of a 64-texel image, ended in hard edges at 21:9 (battle_kosmos 1560).
+A picture drawn so with its texture repeated but shown once, whole (a small film laid over a scene as a memory: ev2561's soldiers over the
+white beach, ev2420 at 1646, tilted), has no more of it: its corners go out the same way, all of them, also those just inside 4:3, and
+past 4:3 its edge's texels darken into black over 48 of the GS's pixels (`eg_prim.frag`, flag 4096).  The bare scene showed beside it,
+white and grey at the beach.  ev3250's flashback covers the width by itself and is not touched.
 An untextured sprite over the whole width (x 1 or less to 511 or more: a clear, a fade) goes out to the wide picture's edges at least,
 and to the top and bottom rows where it ends within a line of them.  Moved out only by the sides' width, the clear ended a column short
 at the right and a row short at the bottom; beside 4:3, where the room has nothing, those kept an older picture's pixels, and ev2042's

@@ -769,10 +769,26 @@ bool BeginPrims(Stage& st, const Frame& f) {
                 }
             }
         }
-        if (p.fill && !p.image->flat && Bits(p.s.clamp, 0, 2) - 1u < 2u && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
+        /* A picture over all of 4:3 that repeats its texture but shows it once, whole (ev2561's flashbacks, a film on two triangles
+           laid over the beach): there is no more of it, so it goes on beside 4:3 with the texels of its edge, darkening into black */
+        bool dark = false;
+        if (p.fill && !p.image->flat && !Bits(p.s.clamp, 0, 4) && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f) {
+            dark = true;
+            for (uint32_t i = 0; i < p.n && dark; ++i) {
+                const PrimVertex& v = g_v[p.first + i];
+                dark = v.s / v.q > -0.01f && v.s / v.q < 1.01f && v.t / v.q > -0.01f && v.t / v.q < 1.01f;
+            }
+        }
+        /* A film's picture laid unblended over all of 4:3 hides all that is there at 4:3; beside it the scene drawn before it went on
+           (ev2072's films over the cockpit, the game drawing on under them).  So it goes over our width as well, black beside 4:3 */
+        const bool film = p.full && p.image && p.image->w * p.image->h > 256 * 256 && Bits(p.s.prim, 4, 1) && !Bits(p.s.prim, 6, 1) && p.target >= 0 &&
+                          Screen(g_buffers[size_t(p.target)]) && st.wide > 512.0f;
+        dark = dark || film;
+        if (((p.fill && !p.image->flat && (Bits(p.s.clamp, 0, 2) - 1u < 2u || dark)) || film) && p.target >= 0 && Screen(g_buffers[size_t(p.target)]) &&
+            st.wide > 512.0f) {
             /* An effect over all of 4:3 and a little past it (a flash in the fights, 632 pixels wide): its corners beside 4:3 go out
                to our edge, its texture on along the same line, so that the clamp gives the texels of its edge there.  The middle stays. */
-            const float off = (st.wide - 512.0f) / 2.0f;
+            const float off = (st.wide - 512.0f) / 2.0f + (dark ? 16.0f : 0.0f);      // a tilted picture's corners a little past ours
             for (uint32_t i = 0; i + 3 <= p.n; i += 3) {
                 PrimVertex* const v = &g_v[p.first + i];
                 const float d = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[2].x - v[0].x) * (v[1].y - v[0].y);
@@ -780,7 +796,8 @@ bool BeginPrims(Stage& st, const Frame& f) {
                 auto along = [&](float a0, float a1, float a2) { return ((a1 - a0) * (v[2].y - v[0].y) - (a2 - a0) * (v[1].y - v[0].y)) / d; };
                 const float ds = along(v[0].s / v[0].q, v[1].s / v[1].q, v[2].s / v[2].q), dt = along(v[0].t / v[0].q, v[1].t / v[1].q, v[2].t / v[2].q);
                 for (int k = 0; k < 3; ++k) {
-                    const float by = v[k].x < 0.0f ? -off : v[k].x > 512.0f ? off : 0.0f;
+                    // the corners of a picture shown whole may lie inside 4:3 (ev2420's memory, tilted): all go out to their side
+                    const float by = v[k].x < (dark ? 256.0f : 0.0f) ? -off : v[k].x > (dark ? 256.0f : 512.0f) ? off : 0.0f;
                     v[k].x += by, v[k].s += by * ds * v[k].q, v[k].t += by * dt * v[k].q;
                 }
             }
@@ -812,6 +829,23 @@ bool BeginPrims(Stage& st, const Frame& f) {
         if (!p.copy) {
             GpuDraw g = Describe(st, p);
             if (texels) g.mode[0] &= ~32;       // nearest
+            if (dark) {
+                const float left = g_buffers[size_t(p.target)].off * st.sx;
+                g.mode[0] |= 4096, g.wrap[0] = g.wrap[1] = 1;
+                g.pic[0] = left, g.pic[1] = left + 512.0f * st.sx, g.pic[2] = film ? 0.5f : 48.0f * st.sx;
+            }
+            if (texels && p.full && p.image->w * p.image->h > 256 * 256 && (st.sx > 1.0f || st.sy > 1.0f)) {
+                /* A film's picture over all of it, enlarged sharp (eg_prim.frag Sharp): its taps clamped to the texels the sprite shows,
+                   as past them the texture has what is not the film's (a line at its top and bottom) */
+                const PrimVertex* const v = &g_v[p.first];
+                float u0 = 1e9f, u1 = -1e9f, t0 = 1e9f, t1 = -1e9f;
+                for (uint32_t i = 0; i < p.n; ++i)
+                    u0 = std::min(u0, v[i].s), u1 = std::max(u1, v[i].s), t0 = std::min(t0, v[i].t), t1 = std::max(t1, v[i].t);
+                u0 = std::max(u0, 0.0f), u1 = std::min(u1, 1.0f), t0 = std::max(t0, 0.0f), t1 = std::min(t1, 1.0f);     // (widened above: black there)
+                g.mode[0] |= 2048, g.wrap[0] = g.wrap[1] = 2;
+                g.region[0] = int32_t(u0 * float(g.wrap[2]) + 0.5f), g.region[1] = std::max(g.region[0], int32_t(u1 * float(g.wrap[2]) + 0.5f) - 1);
+                g.region[2] = int32_t(t0 * float(g.wrap[3]) + 0.5f), g.region[3] = std::max(g.region[2], int32_t(t1 * float(g.wrap[3]) + 0.5f) - 1);
+            }
             b.marked = Marked(p, g_v[p.first].rgba);
             if (b.marked) b.passes.Add({15, false, kMarked, Z, SC, ADD, 0});
             else b.passes = Split(p);
