@@ -63,8 +63,10 @@ Where the source code of the libraries in this package is
 =========================================================
 
 paraLLEl-GS (LGPL-3.0-or-later), in gpu/xsg-gpu: https://github.com/Arntzen-Software/parallel-gs at the commit
-  port/gpu/CMakeLists.txt pins (XSG_PGS_COMMIT), with the changes that CMakeLists.txt applies to it.  xsg-gpu can be
-  rebuilt against a changed paraLLEl-GS: -DXSG_PGS_SOURCE_DIR=<checkout> (port/third_party/THIRD_PARTY.md).
+  port/gpu/CMakeLists.txt pins (XSG_PGS_COMMIT).  All changes to it are the patches in port/gpu/CMakeLists.txt
+  (its string(REPLACE) and xsg_patch lines, applied to the fetched tree while configuring), published with the
+  port's source; there are none besides.  xsg-gpu can be rebuilt against a changed paraLLEl-GS:
+  -DXSG_PGS_SOURCE_DIR=<checkout> (port/third_party/THIRD_PARTY.md).
 EOF
 if [ "$os" != windows ]; then
     cat >> "$out/SOURCES.txt" <<EOF

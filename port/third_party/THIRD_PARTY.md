@@ -34,7 +34,10 @@ winpthreads, linked statically), libchdr's decoders (LZMA SDK, public domain; zs
 * `xsg-gpu` (64-bit) is the only binary that links paraLLEl-GS. Its own source
   (`port/gpu/xsg_gpu.cpp`) is GPL-3.0; the combined executable is distributed under
   it, with the LGPL's terms for the library part: the paraLLEl-GS source is the public
-  upstream at the pinned commit, and anyone can rebuild `xsg-gpu` against a
+  upstream at the pinned commit, and all changes to it (in paraLLEl-GS and in
+  Granite) are the patches in `port/gpu/CMakeLists.txt` (its `string(REPLACE)`
+  and `xsg_patch` lines, applied in place to the fetched tree while
+  configuring); a clean checkout configured that way is the tree that is built. Anyone can rebuild `xsg-gpu` against a
   modified paraLLEl-GS with `-DXSG_PGS_SOURCE_DIR=/path/to/checkout`
   (or `-DFETCHCONTENT_SOURCE_DIR_PARALLEL_GS=` when building `port/gpu` alone).
 * Nothing from paraLLEl-GS is committed to this repository. The fetched tree
