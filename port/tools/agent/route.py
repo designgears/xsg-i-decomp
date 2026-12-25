@@ -1356,12 +1356,144 @@ def elsa_hold():
     goto_trigger(3, "cf0740")
 
 
+def elsa_train(seconds=55):
+    """Levels before cf0740's boss, as a player gets them: the Gnosis of cf0730 (placed again each time it is
+    entered), fought by the auto battle and healed after, back and forth between cf0740 and cf0730.  The door back
+    from cf0740 is the trigger nearest where she came in (the leg before saved there)."""
+    import party
+    import sneak
+    t0 = time.time()
+    p = state()["player"]
+    tr = nav.triggers(c)
+    back = min(tr, key=lambda k: math.hypot(tr[k]["x"] - p[0], tr[k]["z"] - p[2]))
+    while time.time() - t0 < seconds:
+        goto_trigger(back, "cf0730")
+        for _ in range(4):
+            p = state()["player"]
+            es = [e for e in sneak.senses(c) if e["active"] and e["state"] != 0 and abs(e["y"] - p[1]) < 1.0]
+            if not es:
+                break
+            e = min(es, key=lambda e: math.hypot(e["x"] - p[0], e["z"] - p[2]))
+            if nav.walk_to(c, e["x"], e["z"], tol=0.3, max_steps=200, stop=lambda s: s.get("mode") != 2).get("mode") != 5:
+                break
+            auto(40000)
+        say("  levels", {n: v["lv"] for n, v in party.stats(c).items()}, f"{time.time() - t0:.0f} s")
+        goto_trigger(3, "cf0740")
+
+
 def elsa_gnosis():
     # in cf0740 the Gnosis in the middle (ST0740 enemy1, at 0, -1.75) starts the fight when touched; its end (ST0740 EOB)
     # sets 142 and plays ev2290
     walk_on(0.0, -1.0, tries=3, tol=0.5, m=ELSA_STICK)
     play_out(142, "cf0740's fight and ev2290")
 
+
+def elsa_tour():
+    # after ev2290 SCE02030 (flag 143) leaves her in cf0530 with MOMO and Ziggy; the tour ends in Shion's cabin cf0600:
+    # cf0530 trigger 1 (with 143) to cf0520, its trigger 5 (ST0520 entered 4) to cf0600, where the guide (ST0600
+    # NPC_NORMAL ANNAI) asks whether she is sleepy: yes, the first answer, sets 144 and plays ev2310.  Trigger 1 is
+    # behind the revolving door, which turns on CIRCLE in front of its glass (KickEvent 100 0; walking into it does not)
+    walk_on(-0.6, -5.0)
+    door(-0.6, -5.9, -0.6, -10.0)
+    goto_trigger(1, "cf0520")
+    goto_trigger(5, "cf0600")
+    play_out(144, "the tour's end in Shion's cabin (ev2310)")
+    # the scenes go on by themselves: ev2320 .. ev2370 (flags 145 .. 150; SCE02033A's fight in cf9013, fought by the auto
+    # battle) and SCE02037 (151), which leaves Jr. in the U-TIC battleship, cf1780
+    play_out(151, "the scenes to the U-TIC battleship (ev2370)")
+
+
+def ship_rooms(*steps):
+    """Through the battleship's rooms by their triggers ((trigger, the room it leads to), ...); in each, its triggers and
+    kick lines are logged (the legs after are written from them)"""
+    import sneak
+    for k, sc in steps:
+        goto_trigger(k, sc)
+        say("  triggers", {n: (round(t["x"], 1), round(t["z"], 1)) for n, t in nav.triggers(c).items()},
+            "lines", [(n, [round(v, 1) for v in a[:3:2]], [round(v, 1) for v in b[:3:2]]) for n, a, b in sneak.locators(c)])
+
+
+def ship_in():
+    # Door No. 3 of the battleship's hub cf1050 wants Card No. 3, which lies in cf1010: cf1780 trigger 2 (ST1780 entered
+    # 1) to cf1040, its trigger 2 to the hub cf1050.  cf1040's lines 0 and 1 (x 9; ST1040 KickEvent 100 0 and 1) are
+    # traps: each crossing brings two soldiers into a fight, until Jr. shoots their boxes, map units 37 and 38 (ST1040
+    # broken(1) and (2), flags 6003 and 6004).  Trigger 2 is behind Door No. 4, whose switch (line 3, z 6.7; flag 6001)
+    # is behind a shutter (line 8 says it is closed) that the switch at line 2 (z -24.9; flag 6002) opens.  Each switch:
+    # CIRCLE facing north (ST1040 turns Jr. to 160 .. 180 degrees there), yes to its question
+    ship_rooms((2, "cf1040"))
+    # (37 is in the west half; 38 in a spur of the east room, reached through the middle corridor once its trap is
+    # broken, not the north one: .work/shots/log/floor_elsa_tour.png)
+    for unit, bit in ((37, 6003), (38, 6004)):
+        if unit == 38:
+            walk_on(14.0, -7.5, tol=0.6)
+        for _ in range(3):   # a fight on the way (a soldier saw him): to its end, then at the box again
+            st = auto(3000) if nav.shoot(c, unit).get("mode") == 2 else auto(40000)   # its scene, or the fight
+            while st.get("mode") == 5:
+                st = auto(40000)
+            expect(st.get("mode") != 0, "the battle on the way won (mode 0: game over)")
+            if flags.get(c, bit):
+                break
+        expect(flags.get(c, bit), f"cf1040's trap box {unit} shot (flag {bit})")
+    # the shutter's switch is in the north-east room, behind the closed doors north of the east room (line 9 there only
+    # shows it, and its talk keeps the planner from marking the doors blocked): round by the west room and the north
+    # corridor
+    nav.BLOCKED.append((20.5, -18.3, 0.0))
+    walk_on(2.5, -14.0, tol=0.6)
+    walk_on(5.0, -21.5, tol=0.6)
+    for x, z, bit, what in ((20.3, -24.4, 6002, "shutter"), (15.15, 7.4, 6001, "Door No. 4")):
+        walk_on(x, z + 0.6, tries=3, tol=0.3)
+        nav.walk_to(c, x, z, tol=0.15, max_steps=20)   # up against the console: from a metre off CIRCLE does nothing
+        door(x, z, x, z - 3.0)
+        auto(3000)
+        expect(flags.get(c, bit), f"cf1040's {what} opened (flag {bit})")
+    ship_rooms((2, "cf1050"))
+
+
+def press_line(n, off=0.5):
+    """CIRCLE at the middle of the room's kick line n (sneak.locators), from off metres on the side she is on, facing
+    it: the switches and things to pick up that ask first."""
+    import sneak
+    _, a, b = [k for k in sneak.locators(c) if k[0] == n][0]
+    mx, mz = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    ln = math.hypot(dx, dz)
+    nx, nz = -dz / ln, dx / ln
+    p = state()["player"]
+    side = 1 if (p[0] - mx) * nx + (p[2] - mz) * nz > 0 else -1
+    walk_on(mx + side * nx * (off + 0.6), mz + side * nz * (off + 0.6), tries=3, tol=0.3)
+    nav.walk_to(c, mx + side * nx * off, mz + side * nz * off, tol=0.15, max_steps=20)
+    door(mx + side * nx * off, mz + side * nz * off, mx, mz)
+    return auto(3000)
+
+
+def ship_card():
+    # the hub's trigger 2 to cf1060, its trigger 4 to cf1010, whose line 0 (KickEvent 100 0) asks to pick the card up
+    # (yes, the first answer); back by cf1010 trigger 1 and cf1060 trigger 2
+    ship_rooms((2, "cf1060"), (4, "cf1010"))
+    press_line(0)
+    ship_rooms((1, "cf1060"), (2, "cf1050"))
+
+
+def ship_door3():
+    # Door No. 3 of the hub cf1050: the card reader (line 1, ST1050 KickEvent 100 1) takes Card No. 3 (yes; flag 6014),
+    # then its switch (line 2) opens the door (yes; flag 6010); trigger 7 behind it to cf1030, whose flashing terminal
+    # (line 0, yes) brings the U-TIC soldiers: the fight's end sets 152 and plays ev2380 (SCE02038)
+    press_line(1)
+    expect(flags.get(c, 6014), "Card No. 3 in Door No. 3's reader (flag 6014; the card was picked up in cf1010)")
+    press_line(2)
+    for _ in range(10):   # the flag comes after the door's scene, which stands still long enough for auto to stop
+        if flags.get(c, 6010):
+            break
+        c(op="step", n=30)
+    expect(flags.get(c, 6010), "Door No. 3 opened (flag 6010)")
+    ship_rooms((7, "cf1030"))
+    press_line(0)
+    for _ in range(40):   # the terminal's scene talks on a clock (ST1030 CF_EVENT) with Jr. free to move: on to the fight
+        if flags.get(c, 152):
+            break
+        auto(40000)
+        c(op="step", n=60)
+    play_out(152, "cf1030's fight won (ev2380)")
 
 def elsa_lift(z0, z1):
     """The Elsa's lift between cf0520 and cf0540 (at x -13.4 in both; the line at z 0 asks, ST0520 kick 3 and
@@ -1526,7 +1658,16 @@ LEGS = [
     ("elsa_ladder", [elsa_ladder], {"flags": {3021: 1, 3023: 1}, "auto_battle": True}),
     ("elsa_deck", [elsa_deck], {"scene": "cf0720", "auto_battle": True}),
     ("elsa_hold", [elsa_hold], {"scene": "cf0740", "auto_battle": True}),
-    ("elsa_gnosis", [elsa_gnosis], {"flags": {142: 1}, "auto_battle": True}),
+    # five runs of cf0730's fights (a level each, about): then .work/tools/log/spend_save.py elsa_train5 spends the
+    # points and fills HP and EP, as a player does before the boss
+    *[(f"elsa_train{n}", [elsa_train], {"scene": "cf0740", "auto_battle": True}) for n in ("", 2, 3, 4, 5)],
+    # (a long fight: at the original pace the run's 120 s end it before the boss is down)
+    ("elsa_gnosis", [elsa_gnosis], {"flags": {142: 1}, "auto_battle": True, "battle_speed": "fastest"}),
+    ("elsa_tour", [elsa_tour], {"scene": "cf1780", "flags": {144: 1, 151: 1}, "auto_battle": True}),
+    # (the battleship's legs run at the fastest battle pace to stay inside a run's 120 s)
+    ("ship_in", [ship_in], {"scene": "cf1050", "auto_battle": True, "battle_speed": "fastest"}),
+    ("ship_card", [ship_card], {"scene": "cf1050", "auto_battle": True, "battle_speed": "fastest"}),
+    ("ship_door3", [ship_door3], {"flags": {152: 1}, "auto_battle": True, "battle_speed": "fastest"}),
 ]
 
 
@@ -1585,7 +1726,8 @@ def start_leg(i):
     cheats = {k: "1" for k in LEGS[i][2].get("cheats", ())}   # help where a script cannot play it (written down in the leg)
     g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
                       game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1",
-                            **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {})},
+                            **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {}),
+                            **({"battle_speed": LEGS[i][2]["battle_speed"]} if "battle_speed" in LEGS[i][2] else {})},
                       debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {}),
                              **({"auto_log": "1"} if AUTO_LOG else {})}, **({"cheat": cheats} if cheats else {}))
     if src:

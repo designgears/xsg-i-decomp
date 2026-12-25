@@ -355,10 +355,19 @@ step back over the line that asks, or out of cf0580's east door where she comes 
 The damaged Elsa (legs `elsa_shop` to `elsa_hold`): 20 Med Kits and 10 Revives from cf0670's shop (1,000 of 4,330 G), its lift down to
 cf0680, where the Gnosis come in (cf0681) and shut the bulkheads; the ladder in its NE corner down to cf0690 (Ziggy and MOMO's cf0701
 on the way, to cf0700, and back), cf0720, cf0730 and their Gnosis (about a dozen fights, all won, nobody needing a heal after), to
-cf0740. **Open: cf0740's fight (BOSS005, 1,800 HP; leg `elsa_gnosis`) is lost by the auto battle**, three times of three, from
-`elsa_hold`'s save: its blow on all three does 230 to 390 (often critical), the party's turns take 50 to 75 off it, and on its first
-turns the auto battle used 50-HP Med Kits and had Shion board the VX-01 (handed to the auto battle's owner). The party is a level
-or two under the owner's save just after this fight (point 143). Then: ev2290, point 143's tour, 146 and cf1030 (point 152).
+cf0740. Its fight (BOSS005, 1,800 HP) hits the same in the port and the frozen original from `elsa_hold`'s save (blow to all 249 against
+250 on average, crits 3 of 13 and 4 of 37) and is lost in both at those levels. A player levels first: five legs `elsa_train` to
+`elsa_train5` fight cf0730's Gnosis (placed again each time it is entered), then `.work/tools/log/spend_save.py elsa_train5` spends the
+points and fills HP and EP as a player does. The auto battle then won it at `battle_speed = fastest`, which keeps the leg inside a
+run's 120 s. `elsa_tour`: cf0530's revolving door turns on CIRCLE in
+front of its glass (walking into it does not, in the original either), the tour to Shion's cabin (ev2310), and the scenes play on through
+cf9013's fight to the U-TIC battleship (cf1780, point 151). At 143 the Progress page counts 25 finds lost for good (the Elsa's 24 and the
+Woglinde's n 1). The battleship (`ship_in`, `ship_card`, `ship_door3`, all at the fastest pace): cf1040's two traps cross Jr. into a fight
+on every crossing until their boxes are shot (map units 37 and 38; 38 reached by the middle corridor), the shutter's switch and Door No. 4's
+console; Card No. 3 in cf1010; Door No. 3's reader and switch in the hub cf1050; cf1030's terminal
+and its fight (UTRO005). Its end (152) plays ev2380 to ev2402 to the Elsa at the Dock Colony (cf0510, point 158, "Find the commander";
+chaos 13, KOS-MOS 12, Shion 12, Ziggy 13, MOMO 11, Jr. 12; 22 Med Kits, 6 Med Kit S, 10 Revives, no Ether Pack, 4,770 G). No fault of the
+game on the way. Open: the scenes from 152 to 158 have no field moment, so the save for the next part is `ship_door3` at 158.
 
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
