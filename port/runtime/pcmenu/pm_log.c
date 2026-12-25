@@ -299,6 +299,7 @@ void pm_log_still(PmLogHud *hud)
 void pm_log_tick(PmLogHud *hud, int fresh)
 {
     static int goal = -2, warned = -1;
+    static unsigned sides_at;
     const int point = MenuScenarioNoGet(), i = current(point), scene = GL_SCENE & EVENT ? -1 : (int)(GL_SCENE & 0xffff);
     const char *mode = xsg_cfg("game.log_goal");
 
@@ -326,7 +327,9 @@ void pm_log_tick(PmLogHud *hud, int fresh)
         if (xsg_cfg_on("game.log_warnings"))
             warn(&now, i);
     }
-    if (fresh || xsg_frame % 30 == 0)
+    if (fresh || xsg_frame - sides_at >= 30) {   /* the loop does not run every vblank: a modulo can miss for good */
+        sides_at = xsg_frame;
         sides_tick(&now, fresh);
+    }
     hud_write(hud, &now);
 }
