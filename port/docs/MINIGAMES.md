@@ -97,3 +97,16 @@ The drill is a field scene, which looks for the chord itself.
 no room: `field`, then `xsg_room_go = 140`, and `save.hit` of the drill's map unit set to 1 (`MapUnit + 0x7a4`) starts it
 without the talk before it; the drill hall is scene 160. `.work/tools/miniquit.py` leaves for the title. The agent's buttons stand for the gamepad; `ui:KEY=Q`, `ui:KEYUP=Q`,
 `ui:TURN=300`, `ui:FIRE=1` and `ui:CEASE=1` are the keyboard and the mouse in the fight.
+
+Keys sent that way reach the game only with `debug.input_test=1:KEY:Pause:1` (SDL's input on, headless) and
+`debug.agent_keys=1`: while the agent is connected its pad replaces the player's (`sdk.c scePadRead`), so without it
+every key is dropped and a title looks stuck. The mouse's clicks are kept either way. `g.ui("ok")` is the PC menu's
+button, not the game's: the minigames' own screens take CIRCLE (Space, Return).
+
+What a test can set: the A.G.W.S. HUD's `rg` (`hud_agws.c`) holds each side's armor as life x 10 at `rg + 0xF1C + 40 *
+side`; the machine's body has life and its maximum as floats at `RgBody + 0x10`, which a scan for that pair finds (the
+machine tables hold the armor x 10 as well, so 115 is not a life). Xenocard's match is ov10's `D_00A4FA10` (a bss
+symbol; ov01 has a data symbol of the same name), phase at `+0x59B4` (11 while playing), the sides at `+0x45C` and
+`+0x2F08` with their decks (40 s16, -1 empty) at `+0x58`: an empty deck loses at its next draw, SQUARE ends a phase.
+Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`.
+`.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these.

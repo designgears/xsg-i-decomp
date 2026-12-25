@@ -4,7 +4,8 @@ As of 2026-12-25. Take a line out when it is done.
 
 ## The new graphics engine (ENGINE.md)
 
-- Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
+- Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The minigames were played
+  to an end each on 2026-12-25 (MINIGAMES.md, Testing); what was left of them is under The minigames below.
 - Game cameras that follow her: where she starts, stops or the stick changes, the forecast goes on as she went, and the camera comes back by up to 14 px
   (1080 lines) within 50 ms (a walk in the field room, 2026-12-25). These were not walls: her step put through the game's own wall tests ahead of time
   (`HitCheckMapUnitWithNyuru`, `UnduCheck`) came out unchanged in every step of that walk, so it was left out; the stick is read after the forecast is made.
@@ -31,6 +32,16 @@ As of 2026-12-25. Take a line out when it is done.
 - Then: one check of all rooms, scenes and fights, `engine = new` as the default, and the classic renderer taken out. Before that: the looks "Original" and
   "Original with CRT filter" need the GS or a decision to show the engine at 4:3 there; the GS-only debug read-backs (`debug.shot`, `gs_compare`, `glyph_log`)
   go or move; Shion's own dream (cf0120) seen once on the engine, it was only forced (ENGINE.md, "What still needs the GS").
+
+## The minigames (MINIGAMES.md)
+
+Played to an end each on 2026-12-25 with the new engine and the modern UI, keyboard, pad and mouse: the A.G.W.S. Battle (won, lost, back to
+its title; also at 3440 x 1440 with `hud_inset = 60`), Xenocard (won, a card pack given, left), the casino (coins bought, a prize taken, slot,
+poker, nine reels, left), the drill (run, stopped, left). Left over:
+
+- The drill's payout: a round ends with all its boxes drilled; the tests drilled none, and Mr. Holgar said targets were left.
+- Xenocard's menu: cancel only closes a list; the way out is Exit (the casino's cancel goes to its way out). Its mouse was not tried, nor the poker's.
+- A.G.W.S. weapons: the machine's model, its arms out, reaches under the weapons' panel at its left edge (at 1920 x 1080 and 3440 x 1440 alike).
 
 ## macOS (MACOS.md)
 
