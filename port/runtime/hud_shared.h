@@ -368,9 +368,10 @@ typedef struct {
 
 /* ---- the casino's menu, exchange and slot machine (ov11 mini_g.c xsgCasinoHud; hud_casino.c, port/gpu/ui/casino.cpp) --
    As HudPoker: the game runs every step and every chance, this says what is on the screen. */
-enum { HUD_CA_NONE = 0, HUD_CA_MENU, HUD_CA_COINS, HUD_CA_PRIZES, HUD_CA_SLOT };
-/* xsg_ui_image ids: the slot's nine pictures at + 0..8, its four banners (Time Bonus, New Reel, Nine Reel, Double Score)
-   at + 16..19, the lobby at + 24, the exchange's two pictures at + 25 (coins) and + 26 (prizes) */
+enum { HUD_CA_NONE = 0, HUD_CA_MENU, HUD_CA_COINS, HUD_CA_PRIZES, HUD_CA_SLOT, HUD_CA_NINE, HUD_CA_VIEWER };
+/* xsg_ui_image ids: the slot's nine pictures at + 0..8, the nine reels' two (X, O) at + 9, 10, its four banners (Time
+   Bonus, New Reel, Nine Reel, Double Score) at + 16..19, the lobby at + 24, the exchange's two pictures at + 25 (coins)
+   and + 26 (prizes), the data viewer's picture under the cursor at + 27 */
 enum { HUD_CA_PICTURES = 0x180, HUD_CA_BANNERS = HUD_CA_PICTURES + 16, HUD_CA_LOBBY = HUD_CA_PICTURES + 24 };
 #define HUD_CA_PRIZES_MAX 51
 typedef struct {
@@ -402,6 +403,19 @@ typedef struct {
     int32_t event;                  /* a prize's show (SlEvent): 1 New Reel, 2 Double Score, 3 Nine Reel, 4 Time Bonus, 6, 7 the reels change */
     int32_t help;
     int32_t rates[6], double_rates[6];
+    /* the nine reels (mini_g.c NineGameMain) */
+    int32_t ng_mode;                /* 0 choosing Spin or Gets down, 1 the reels run, 2 paying out */
+    int32_t ng_cur;                 /* the cursor: 0..8 a reel, 9 Spin, 10 Gets down */
+    int32_t ng_time;                /* frames left of the 900 */
+    int32_t ng_streak;              /* O's stopped on so far: the pay is doubled that often; -1 after an X */
+    int32_t ng_pay;                 /* coins Gets down pays now */
+    int32_t ng_state[9];            /* each reel: 0 turns, 1 stands, 2 stopping, 3 stopped by an X */
+    int32_t ng_shift[9];            /* how far its middle picture stands off the window's middle, -23..24 game px */
+    int32_t ng_pic[9][3];           /* the pictures in its window from the left (DrawNgPanel's q + 1, q, q - 1): 0 X, 1 O */
+    /* the data viewer's list (VW_SamMode): the illustrations the player has, eight rows at a time */
+    int32_t vw_n, vw_top, vw_cur;   /* how many, the first in view, the cursor's row in view */
+    char vw_title[30][32];
+    char vw_info[256];              /* what the one under the cursor is */
 } HudCasino;
 
 /* ---- the card game, Xenocard (ov10; src/ov10/xsg_card_hud.c, hud_xenocard.c, port/gpu/ui/xenocard.cpp) ----------------

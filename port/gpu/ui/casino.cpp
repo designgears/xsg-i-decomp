@@ -1,5 +1,5 @@
-/* The casino's own screens in the modern UI: the menu with its stakes, the coin and prize exchanges and the slot machine
- * (poker is poker.cpp).  See hud_shared.h HudCasino: the game runs these as it always does and says what is on them;
+/* The casino's own screens in the modern UI: the menu with its stakes, the coin and prize exchanges, the slot machine,
+ * its nine reels and the data viewer's list (poker is poker.cpp).  See hud_shared.h HudCasino: the game runs these as it always does and says what is on them;
  * this draws them over the whole window and reports what the pointer is on (GPU_MOUSE_UI_CASINO 20.., mini_g.c
  * xsgCasinoHit), the game acts on a click.
  *
@@ -34,6 +34,9 @@ constexpr float kTop = 196;                         // where the screens' conten
    the slot's lines, its Spin, its reels, its - and + (mini_g.c xsgCasinoHit) */
 constexpr int kTile = 20, kListRow = 30, kOffer = 40, kPrize = 50, kTake = 58, kLine = 70, kSpin = 77, kReel = 80, kLess = 85,
               kMore = 90;
+/* ... the nine reels' reels, Spin (also Take all) and Gets down; the data viewer's rows in view */
+constexpr int kNgReel = 100, kNgSpin = 109, kNgDown = 110, kVwRow = 120;
+constexpr uint32_t kNgPic = HUD_CA_PICTURES + 9, kVwPic = HUD_CA_LOBBY + 3;
 
 /* ------------------------------------------------------------- pieces */
 /* Part of a picture, its edges fading out over `soft` units: the paintings have their own grounds, which this lets go
@@ -737,6 +740,250 @@ void Slot() {
     }
 }
 
+
+/* ------------------------------------------------------------- the nine reels */
+/* Nine reels of O and X, three by three; each one stopped on an O doubles the pay, an X ends the round (mini_g.c
+   NineGameMain). The multiplier at the left as the PS2's lamps, the pay, the time and the two buttons at the right. */
+struct NineLay {
+    R ladder, grid, side;
+    float cw, ch, gap = 20;
+    R Window(int i) const { return {grid.x + float(i % 3) * (cw + gap), grid.y + float(i / 3) * (ch + gap), cw, ch}; }
+};
+NineLay NineLayout() {
+    const R pg = ui.page;
+    NineLay l;
+    const float ladder_w = 150, side_w = std::clamp(pg.w * 0.24f, 360.0f, 440.0f);
+    const float room_w = pg.w - ladder_w - side_w - 2 * 36, room_h = kFoot - 50 - kTop;
+    const float aspect = 96 * kPx / 64;     // a window: two pictures wide (DrawNgPanel)
+    l.cw = std::min((room_w - 2 * l.gap) / 3, (room_h - 2 * l.gap) / 3 * aspect);
+    l.ch = l.cw / aspect;
+    const float gw = 3 * l.cw + 2 * l.gap, gh = 3 * l.ch + 2 * l.gap;
+    const float x = pg.x + (pg.w - (ladder_w + 36 + gw + 36 + side_w)) * 0.5f;
+    l.ladder = {x, kTop, ladder_w, gh};
+    l.grid = {x + ladder_w + 36, kTop, gw, gh};
+    l.side = {l.grid.r() + 36, kTop, side_w, gh};
+    return l;
+}
+
+void NineReel(const NineLay& l, int i) {
+    const HudCasino& k = C();
+    const R w = l.Window(i);
+    const int st = k.ng_state[i];
+    const bool turning = st == 0 && k.ng_mode == 1, out = st == 3;
+    // the reel's result, once it stands in a round: its middle picture
+    const bool stood = k.ng_mode >= 1 && (st == 1 || st == 2) && k.ng_shift[i] == 0;
+    const bool hit = stood && st == 1 && k.ng_pic[i][1] == 1, miss = stood && st == 1 && k.ng_pic[i][1] == 0;
+    Fill(w.in(-5), IM_COL32(60, 44, 30, 255), 12);      // the slot's brass about black glass
+    Fill(w, IM_COL32(6, 7, 10, 255), 8);
+    if (!out) {
+        PushClip(w);
+        Fill(w, IM_COL32(214, 214, 224, 255));
+        const float px = w.w / 96;
+        for (int j = 0; j < 3; ++j) {
+            const ImTextureID t = ArtImage(kNgPic + uint32_t(k.ng_pic[i][j] ? 1 : 0));
+            if (!t) continue;
+            const R c{w.x + float(k.ng_shift[i] - 24 + 48 * j) * px, w.y, 48 * px, w.h};
+            if (turning) {      // a turning reel is a blur: its pictures trail over each other
+                Image(t, c, {0, 0}, {1, 1}, IM_COL32(230, 230, 236, 255));
+                Image(t, {c.x - c.w * 0.22f, c.y, c.w, c.h}, {0, 0}, {1, 1}, IM_COL32(255, 255, 255, 110));
+            } else {
+                Image(t, c);
+            }
+        }
+        // the drum turns sideways: darker towards its ends
+        GradH({w.x, w.y, w.w * 0.22f, w.h}, IM_COL32(0, 0, 0, 170), IM_COL32(0, 0, 0, 0));
+        GradH({w.r() - w.w * 0.22f, w.y, w.w * 0.22f, w.h}, IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 170));
+        Fill({w.x, w.y + w.h * 0.38f, w.w, w.h * 0.06f}, IM_COL32(255, 255, 255, 14));
+        PopClip();
+    }
+    if (hit) {
+        const float in = Out(In(Key("ng hit", i), 0.3f));
+        Glow(w.cx(), w.cy(), w.w * 0.55f, w.h * 0.6f, IM_COL32(243, 188, 74, int(70 * in)));
+        Stroke(w.in(-3), Fade(c::kGold, in), 3, 8);
+    } else if (miss) {
+        Stroke(w.in(-3), c::kWarn, 3, 8);
+    }
+    // the lamp under it: lit while it turns and can be stopped
+    const ImVec2 lamp{w.cx(), w.b() + 11};
+    Disc(lamp.x, lamp.y, 6, turning ? c::kGold : hit ? IM_COL32(243, 188, 74, 120) : c::kWell);
+    if (turning) {
+        const bool over = Hovered(GPU_MOUSE_UI_CASINO, kNgReel + i);
+        if (over && k.ng_cur != i) Stroke(w.in(-3), IM_COL32(255, 255, 255, 140), 2, 8);
+        Hot(w.in(-5), GPU_MOUSE_UI_CASINO, kNgReel + i);
+    }
+}
+
+void NineLadder(const R& box) {
+    const HudCasino& k = C();
+    Panel(box);
+    Text(kLabel, box.x + 24, box.y + 36, c::kText3, "MULTIPLIER");
+    const float top = box.y + 66, h = (box.b() - 18 - top) / 9;
+    const float beat = ui.motion ? 0.5f + 0.5f * std::sin(float(ui.t) * 6) : 1;
+    for (int n = 0; n < 9; ++n) {      // from x2 at the foot to x512 at the top, as the PS2's lamps
+        const R r{box.x + 16, top + float(8 - n) * h + 3, box.w - 32, h - 6};
+        const bool lit = n < k.ng_streak, next = k.ng_mode == 1 && n == k.ng_streak;
+        Fill(r, lit ? c::kGold : next ? IM_COL32(243, 188, 74, int(30 + 50 * beat)) : c::kWell, 6);
+        char s[16];
+        std::snprintf(s, sizeof s, "\xc3\x97%d", 2 << n);
+        Text(kNum, r.cx(), r.cy(), lit ? c::kInk : next ? c::kGold : c::kText3, s, kC);
+    }
+}
+
+void NineSide(const NineLay& l) {
+    const HudCasino& k = C();
+    const R box = l.side;
+    Panel(box);
+    static Change pay;
+    pay.See(k.ng_pay, true);
+    Text(kLabel, box.x + 28, box.y + 40, c::kText3, "PAYOUT");
+    Num(kTitle, box.r() - 28, box.y + 110, k.ng_pay ? c::kGold : c::kText3, k.ng_pay);
+    pay.Draw(box.r() - 28, box.y + 110, "");
+    if (k.ng_streak > 0) {
+        char s[32];
+        std::snprintf(s, sizeof s, "\xc3\x97%d", 1 << k.ng_streak);
+        Text(kLabel, box.r() - 28, box.y + 158, c::kText2, s, kRt);
+    }
+    // the time: it runs while the reels turn
+    Line(box.x + 24, box.y + 196, box.r() - 24, box.y + 196, c::kLine);
+    Icon(kIcoS, ic::kClock, box.x + 40, box.y + 236, c::kText2);
+    Text(kLabel, box.x + 64, box.y + 236, c::kText3, "TIME LIMIT");
+    const R bar{box.x + 28, box.y + 268, box.w - 56, 10};
+    const float left = std::clamp(float(k.ng_time) / 900, 0.0f, 1.0f);
+    Fill(bar, c::kWell, 5);
+    Fill({bar.x, bar.y, bar.w * left, bar.h}, left < 0.2f ? c::kWarn : c::kGold, 5);
+    // the two buttons: Spin (Take all while paying out) and Gets down
+    const float bh = std::min(96.0f, (box.b() - 24 - (box.y + 310)) / 2 - 10);
+    for (int b = 0; b < 2; ++b) {
+        const R r{box.x + 20, box.b() - 20 - float(2 - b) * (bh + 14) + 14, box.w - 40, bh};
+        const int id = b ? kNgDown : kNgSpin;
+        const bool can = k.ng_mode == 0 || (b ? k.ng_mode == 1 : k.ng_mode == 2);
+        const bool cur = (k.ng_mode == 0 && k.ng_cur == 9 + b) || (k.ng_mode == 1 && b && k.ng_cur == 10) || (k.ng_mode == 2 && !b);
+        const bool over = can && Hovered(GPU_MOUSE_UI_CASINO, id);
+        const Look look = !can ? kOff : cur ? kFocus : over ? kHover : kPlain;
+        Slab(r, look, 12);
+        const char* say = b ? "Gets down" : k.ng_mode == 2 ? "Take all" : "Spin";
+        Icon(kIcoS, b ? ic::kSignOut : ic::kPlay, r.x + 36, r.cy(), InkOf(look, can));
+        Text(kHead, r.x + 66, r.cy(), InkOf(look, can), say);
+        if (cur && can) RowKey(r, c::kInk);
+        if (can) Hot(r, GPU_MOUSE_UI_CASINO, id);
+    }
+}
+
+void NineHelp(const NineLay& l) {
+    const float keep = ui.a;
+    ui.a *= In(Key("ng help"), 0.2f);
+    struct Say {
+        int g1, g2;
+        const char* text;
+    };
+    // the PS2's help page for the nine reels, line by line
+    static const Say kSay[4] = {{PM_GLYPH_DPAD, PM_GLYPH_CIRCLE, "Use these to select a reel, and use this to stop it."},
+                                {0, 0, "Stop on the O to multiply your winnings."},
+                                {0, 0, "Stop on the X and the game will end."},
+                                {PM_GLYPH_CROSS, 0, "Use this to cash out: Gets down."}};
+    const float w = std::min(l.grid.w + 60, 860.0f), h = 96 + 4 * 74 + 20;
+    const R box{l.grid.cx() - w * 0.5f, l.grid.cy() - h * 0.5f, w, h};
+    Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 120));
+    Panel(box);
+    Icon(kIcoS, ic::kInfo, box.x + 40, box.y + 44, c::kGold);
+    Text(kHead, box.x + 66, box.y + 44, c::kText, "How to play");
+    for (int i = 0; i < 4; ++i) {
+        const float mid = box.y + 112 + float(i) * 74;
+        float x = box.x + 36;
+        if (i == 1 || i == 2) {     // the reels' own pictures
+            if (const ImTextureID t = ArtImage(kNgPic + (i == 1 ? 1u : 0u))) Image(t, {x, mid - 26, 52 * 0.6f * kPx, 52});
+            x += 70;
+        } else {
+            if (kSay[i].g1) x += PromptPs2(kSay[i].g1, x, mid, 30, c::kText) + 8;
+            if (kSay[i].g2) x += PromptPs2(kSay[i].g2, x, mid, 30, c::kText) + 8;
+            x = std::max(x, box.x + 106);
+        }
+        Para(kBody, x + 10, mid - 16, box.r() - 36 - x, c::kText2, kSay[i].text, 2);
+    }
+    ui.a = keep;
+}
+
+void Nine() {
+    const HudCasino& k = C();
+    Header("Nine Reel", "Stop on the O to multiply your winnings. Stop on the X and the game will end.");
+    Wallet(k.ng_mode == 2);
+    const NineLay l = NineLayout();
+    NineLadder(l.ladder);
+    for (int i = 0; i < 9; ++i) NineReel(l, i);
+    if (k.ng_mode == 1 && k.ng_cur >= 0 && k.ng_cur < 9) Frame("ng cursor", l.Window(k.ng_cur).in(-8), 12);
+    NineSide(l);
+    if (k.help) NineHelp(l);
+    Foot f;
+    if (k.help) {
+        f(PM_GLYPH_TRIANGLE, "Close", 0x10);
+    } else if (k.ng_mode == 0) {
+        f(PM_GLYPH_TRIANGLE, "Help", 0x10);
+        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? "Gets down" : "Spin", 0x20);
+        f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+    } else if (k.ng_mode == 1) {
+        if (k.ng_cur != 10) f(PM_GLYPH_CROSS, "Go to Gets down", 0x40);
+        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? "Gets down" : "Stop it", 0x20);
+        f(PM_GLYPH_DPAD, "Reel", 0);
+    } else {
+        f(PM_GLYPH_CIRCLE, "Take all", 0x20);
+    }
+}
+
+/* ------------------------------------------------------------- the data viewer */
+/* The illustrations the player has (VW_SamMode): their titles, and the one under the cursor with its picture and what
+   it is. Viewing one is the game's own picture, whole. */
+void Viewer() {
+    const HudCasino& k = C();
+    Header("Data Viewer", "Choose an illustration to view it.");
+    Wallet(false);
+    const R pg = ui.page;
+    const float row = 66;
+    const int n = std::clamp(k.vw_n, 0, 30), shown = std::clamp(n - k.vw_top, 0, 8);
+    const R list{pg.x, kTop, std::clamp(pg.w * 0.4f, 520.0f, 700.0f), 76 + 8 * row + 20};
+    Panel(list);
+    Icon(kIcoS, ic::kImage, list.x + 40, list.y + 42, c::kGold);
+    Text(kHead, list.x + 66, list.y + 42, c::kText, "Illustrations");
+    char s[32];
+    std::snprintf(s, sizeof s, "%d", n);
+    Text(kLabel, list.r() - 28, list.y + 42, c::kText3, s, kRt);
+    const bool bar = n > 8;
+    const int cur = std::clamp(k.vw_cur, 0, std::max(shown - 1, 0));
+    for (int i = 0; i < shown; ++i) {
+        const R r{list.x + 18, list.y + 76 + float(i) * row, list.w - 36 - (bar ? 22 : 0), row - 8};
+        const Look l = RowLook(r, kVwRow + i, i == cur);
+        Text(kRow, r.x + 20, r.cy(), InkOf(l), k.vw_title[k.vw_top + i], kL, r.w - KeyRoom() - 20);
+        if (i == cur) PromptPs2(PM_GLYPH_TRIANGLE, r.r() - 16 - PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 30, 0, false), r.cy(), 30, c::kInk);
+    }
+    if (shown > 0) Frame("vw row", R{list.x + 18, list.y + 76 + float(cur) * row, list.w - 36 - (bar ? 22 : 0), row - 8}.in(-4), 12);
+    else Text(kBody, list.x + 40, list.y + 110, c::kText3, "None yet.");
+    if (bar) {      // where the eight are in the whole list
+        const R track{list.r() - 30, list.y + 80, 6, 8 * row - 16};
+        Fill(track, c::kWell, 3);
+        const float h = track.h * 8 / float(n), y = track.y + (track.h - h) * float(k.vw_top) / float(n - 8);
+        Fill({track.x, Ease(Key("vw bar"), y, 18), track.w, h}, c::kText3, 3);
+    }
+    // the one under the cursor
+    const R d{list.r() + 36, kTop, pg.r() - list.r() - 36, list.h};
+    Panel(d);
+    const int at = k.vw_top + cur;
+    if (shown > 0 && at < n) {
+        const float keep = ui.a;
+        ui.a *= In(Key("vw info", at), 0.2f);
+        const float aspect = 256 * kPx / 168;       // the picture as VW_SamMode shows it (sam_rect)
+        const float pw = std::min(d.w - 56, 300 * aspect), ph = pw / aspect;
+        const R pic{d.x + 28, d.y + 28, pw, ph};
+        Fill(pic, c::kWell, 6);
+        if (const ImTextureID t = ArtImage(kVwPic)) Image(t, pic);
+        Text(kHead, d.x + 28, pic.b() + 44, c::kText, k.vw_title[at], kL, d.w - 56);
+        Para(kBody, d.x + 28, pic.b() + 80, d.w - 56, c::kText2, k.vw_info, 5);
+        ui.a = keep;
+    }
+    Foot f;
+    f(PM_GLYPH_CROSS, "Back", 0x40);
+    if (shown > 0) f(PM_GLYPH_TRIANGLE, "View", 0x10);
+    f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+}
+
 }  // namespace
 
 void CasinoDraw() {
@@ -749,6 +996,8 @@ void CasinoDraw() {
     case HUD_CA_COINS: Coins(); break;
     case HUD_CA_PRIZES: Prizes(); break;
     case HUD_CA_SLOT: Slot(); break;
+    case HUD_CA_NINE: Nine(); break;
+    case HUD_CA_VIEWER: Viewer(); break;
     default: break;
     }
     ui.a = keep;
@@ -761,9 +1010,9 @@ bool CasinoWants(const HudCasino* k) {
     if (!k) {
         if (gone_at < 0) gone_at = ui.t;
         else if (gone_at > 0 && ui.t - gone_at > 5) {
-            for (uint32_t i = 0; i < 9; ++i) ArtImageDrop(kSym + i);
+            for (uint32_t i = 0; i < 11; ++i) ArtImageDrop(kSym + i);
             for (uint32_t i = 0; i < 4; ++i) ArtImageDrop(kBanner + i);
-            for (uint32_t i = 0; i < 3; ++i) ArtImageDrop(kLobby + i);
+            for (uint32_t i = 0; i < 4; ++i) ArtImageDrop(kLobby + i);
             gone_at = 0;
         }
         return false;
@@ -778,6 +1027,8 @@ bool CasinoWants(const HudCasino* k) {
         for (uint32_t i = 0; i < 9; ++i) all = all && ArtImageHas(kSym + i);
         for (uint32_t i = 0; i < 4; ++i) all = all && ArtImageHas(kBanner + i);
         break;
+    case HUD_CA_NINE: all = ArtImageHas(kNgPic) && ArtImageHas(kNgPic + 1); break;
+    case HUD_CA_VIEWER: all = k->vw_n == 0 || ArtImageHas(kVwPic); break;
     default: break;
     }
     if (all || ui.t - asked_at < 1) return false;

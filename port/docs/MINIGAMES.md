@@ -11,7 +11,7 @@ Two ways, chosen per minigame:
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
 | Xenocard | the main menu's background art and logo; the turning pack and the tutorial's pages show through windows | the main menu, the table, its START menu, the choice of the match, a match's end, deck building, the saved decks, the card viewer, card packs and the help whole; the tutorial's frame; elsewhere the player's button in each place the art has one, pages and sentences that name a button |
-| casino | stays in the nine reels and the data viewer | the menu, the exchanges, the slot machine and poker whole; the nine reels' help and buttons |
+| casino | the pictures of the cards, reels, banners and illustrations; an illustration viewed whole | the menu, the exchanges, the slot machine, poker, the nine reels and the data viewer whole |
 | drill | the scene | what each button does now |
 
 ## The A.G.W.S. Battle
@@ -94,15 +94,24 @@ With `display.ui = modern` these are PC screens too (`port/gpu/ui/casino.cpp`), 
   ones framed, the pay table from the game's rates (doubled under Double Score), the bet, the win, the mode with the
   bonus time left, the Spin / Stop / Take all button, the prize banners (New Reel, Double Score, Nine Reel, Time Bonus),
   and the help (triangle).
+- the nine reels (`NineGameMain`, mode 6): the nine windows of O and X three by three as `DrawNgPanel` turns them (three
+  pictures of each at its offset), a gold frame on a reel stopped on an O and a red one on an X, the lamp under each
+  that can still be stopped, the multiplier from x2 to x512 lit up to the streak, the pay (the slot's win times 2 to the
+  streak), the time left, Spin / Take all and Gets down, and the PS2's help page with the O and X pictures.
+- the data viewer (`VW_SamMode`, mode 5): the illustrations owned in a list of eight with a scroll bar, and the one under
+  the cursor with its picture (`ViewSamTex`, the disc's 4-bit picture with its own 16 colours), title and what it is.
+  Viewing one (triangle) is the game's own picture, whole, with the port's keys at the foot.
 
 The game's own text on them (`xglFontPrint`, HudPrint) is not drawn while one is up, nor its foot or the slot's help
-(`xsgCasinoFoot`, `SlHelpMode`). The pictures come as poker's do (`xsgCasinoPictures`): the reels' nine and the four
-banners from the slot's textures, the lobby and the two exchange paintings, as UI images `HUD_CA_PICTURES` on.
+(`xsgCasinoFoot`, `SlHelpMode`, `NgHelpMode`). The pictures come as poker's do (`xsgCasinoPictures`): the reels' nine,
+the four banners and the nine reels' X and O from the slot's textures, the lobby and the two exchange paintings, as UI
+images `HUD_CA_PICTURES` on; the data viewer's picture (`xsgViewerPicture`) each time the cursor moves to another.
 
 The mouse (`GPU_MOUSE_UI_CASINO`, `mini_g.c xsgCasinoHit`): 20 + a place and 30 + a row of the menu, 40 + an offer
-(44 Back), 50 + a prize row and 58 Take, 70 + a line, 85 / 90 + a line its - / +, 77 Spin, 80 + the reel that stops next.
-A click on a place or a row chooses it and confirms; on a prize row it chooses, on the chosen one it takes. The nine
-reels and the data viewer still show the PS2's screens.
+(44 Back), 50 + a prize row and 58 Take, 70 + a line, 85 / 90 + a line its - / +, 77 Spin, 80 + the reel that stops next,
+100 + a reel of the nine (a turning one stops), 109 Spin / Take all, 110 Gets down, 120 + a row of the data viewer.
+A click on a place or a row chooses it and confirms; on a prize row or a viewer row it chooses, on the chosen one it
+takes or views.
 
 ## Xenocard's screens
 

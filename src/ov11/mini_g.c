@@ -2192,12 +2192,25 @@ static void xsgNgPick(int key)   /* select: spin / gets down; key: the panels / 
         RES_SoundEffect(0x2E);
     }
 }
+/* casino.cpp: a reel (100 + reel), Spin (109), Gets down (110); a click puts the cursor there and is CIRCLE */
+static void xsgNgHit(void)
+{
+    const int n = xsgCasinoHit(100, 111);
+
+    if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+        ((NgFwdWork *)Gwork)->cur = n - 100;
+        xsg_mouse_tap(XSG_PAD_CIRCLE);
+    }
+}
 #endif
 static void NgGame_Select(void)
 {
     int i;
 #ifdef PORT_HOST
-    xsgNgPick(0);
+    if (xsg_ui_modern())
+        xsgNgHit();
+    else
+        xsgNgPick(0);
 #endif
 
     if (PadData[0x2A / 2] & 0x5000) {
@@ -2245,7 +2258,10 @@ static void NgGame_Key(void)
 {
     struct NgFwdEnt *e;
 #ifdef PORT_HOST
-    xsgNgPick(1);
+    if (xsg_ui_modern())
+        xsgNgHit();
+    else
+        xsgNgPick(1);
 #endif
 
     if (PadData[0x2C / 2] & 0x8000) {
@@ -2310,6 +2326,10 @@ static void NgGame_Paid(void)
         RES_SoundEffect(0x34);
         se_51 = 1;
     }
+#ifdef PORT_HOST
+    if (xsg_ui_modern() && xsgCasinoHit(109, 110) >= 0 && xsg_mouse_click(XSG_MB_LEFT))
+        xsg_mouse_tap(XSG_PAD_CIRCLE);      /* casino.cpp's "Take all": all at once, as the button held */
+#endif
     if (PadData[0x2A / 2] & 0x20) {
         AddCoin(g[42]);
         g[42] = 0;
@@ -2332,15 +2352,8 @@ static void NgHelpMode(void)
     SlHelpRect rect1 = D_00A0BEF0;
 
 #ifdef PORT_HOST
-    if (xsg_ui_modern()) {
-        xsg_mark_panel(170, 90, 1100, 610, "Nine Reel");
-        xsg_mark_line(206, 230, 1030, 230, XSG_K_CIRCLE "\tSpin, or take what you have won.");
-        xsg_mark_line(206, 300, 1030, 230, XSG_K_DPAD "\tWhile they turn, choose a reel.");
-        xsg_mark_line(206, 370, 1030, 230, XSG_K_CIRCLE "\tStop the chosen reel.");
-        xsg_mark_line(206, 440, 1030, 230, XSG_K_CROSS "\tGo to \"Gets down\": it ends the game with what you have won so far. So does the end of the time.");
-        xsg_mark_line(206, 540, 1030, 230, XSG_K_TRIANGLE "\tShow this again, or put it away.");
-        return;
-    }
+    if (xsg_ui_modern())
+        return;     /* casino.cpp's nine reels have their own */
 #endif
     SetDrawStatus(1, 0);
     xglPacketTextureTrans((void *)0x0110A000);
@@ -3900,13 +3913,21 @@ extern PoCardRectS D_00A0DCA8[5];
 extern PoCardRectS D_00A0DD00;
 extern unsigned char tex_68[0x1C];
 
-/* A sprite's picture as MakeSprite reads it (its default mode: PSMT8 at block 0x3800, a palette of its own) */
+/* A sprite's picture as MakeSprite reads it: its mode (spr[6]) picks the TEX0 (PSMT8 or PSMT4, a palette of its own at
+   spr[5]); modes 1 and 3 start on the doubled row, as MakeSprite does. The data viewer's pictures are such a mode. */
 static void xsgSpritePicture(const void *sprite, unsigned long long *tex0, short *rect)
 {
     const int *spr = sprite;
+    const unsigned long long clut = (unsigned long long)(spr[5] + 0x3800) << 37;
+    int y = spr[1] + 1;
 
-    *tex0 = ((unsigned long long)(spr[5] + 0x3800) << 37) | 0x4000000E65323800ull;
-    rect[0] = spr[0] + 1, rect[1] = spr[1] + 1, rect[2] = spr[2] - 1, rect[3] = spr[3] - 1;
+    switch (spr[6]) {
+    case 1: *tex0 = (unsigned long long)(spr[4] + 0x3800) | 0x25440000ull | clut | 0x2000000E40000000ull, y = y * 2 - 1; break;
+    case 2: *tex0 = clut | 0x4000000E21343800ull; break;
+    case 3: *tex0 = clut | 0x4000000EA9443800ull, y = y * 2 - 1; break;
+    default: *tex0 = clut | 0x4000000E65323800ull; break;
+    }
+    rect[0] = spr[0] + 1, rect[1] = y, rect[2] = spr[2] - 1, rect[3] = spr[3] - 1;
 }
 
 /* The cards of the four suits' textures (PoCardDraw: value c of suit i is CardTex[c - 13 i]), the joker and the back
@@ -5141,6 +5162,10 @@ static int VW_ViewMode(int arg)
 }
 
 
+#ifdef PORT_HOST
+static int xsgVwTop, xsgVwCur;      /* where VW_SamMode's list is, for casino.cpp */
+#endif
+
 static int VW_SamMode(int enable)
 {
     int i;
@@ -5189,7 +5214,18 @@ static int VW_SamMode(int enable)
             xglFontPrint(0x140, (cur * 0x18) + 0x2E, 0xFF00, D_00A0C638);
         }
 #ifdef PORT_HOST
-        {   /* the titles: rows of 24 from y 40 (the mark at x 320); a click views (TRIANGLE) */
+        if (xsg_ui_modern()) {  /* casino.cpp's rows in view (120 + a row): a click chooses one, on the chosen one views
+                                   it, as TRIANGLE does */
+            const int n = xsgCasinoHit(120, 128);
+            if (n >= 0 && xsg_mouse_click(XSG_MB_LEFT)) {
+                if (n - 120 == cur) {
+                    xsg_mouse_tap(XSG_PAD_TRIANGLE);
+                } else if (ofs + n - 120 < D_00A0DD14) {
+                    cur = n - 120;
+                    RES_SoundEffect(0x18);
+                }
+            }
+        } else {    /* the titles: rows of 24 from y 40 (the mark at x 320); a click views (TRIANGLE) */
             const int n = xsgMiniList(320, 40, 180, 24, ofs, D_00A0DD14 - ofs < 8 ? D_00A0DD14 - ofs : 8, D_00A0DD14,
                                       ofs + cur, XSG_PAD_TRIANGLE);
             if (n != ofs + cur) {
@@ -5218,6 +5254,9 @@ static int VW_SamMode(int enable)
         }
     }
     var = -1;
+#ifdef PORT_HOST
+    xsgVwTop = ofs, xsgVwCur = cur;
+#endif
     if (D_00A0DD14 > 0) {
         var = D_00A0DEE8[ofs + cur];
         xglFontPrint(0, 0, 0, D_00A0C4A0);
@@ -5410,6 +5449,9 @@ static void xsgCasinoPictures(void)
         for (i = 0; i < 9; i++)
             xsgSpritePicture(Real_2[i], &tex0[i], rect[i]);
         xsg_xtx_pictures(HUD_CA_PICTURES, (void *)0x01089000, tex0, rect, 9);
+        for (i = 0; i < 2; i++)         /* the nine reels' X and O, from the same texture (NineGameMain) */
+            xsgSpritePicture(&NgReal_Tex_48[i], &tex0[i], rect[i]);
+        xsg_xtx_pictures(HUD_CA_PICTURES + 9, (void *)0x01089000, tex0, rect, 2);
         for (i = 0; i < 4; i++) {
             xsgSpritePicture(&D_00A0BD68, &tex0[i], rect[i]);
             rect[i][1] += i * 64;
@@ -5427,17 +5469,33 @@ static void xsgCasinoPictures(void)
         xsg_xtx_pictures(HUD_CA_LOBBY + 2, (void *)0x0120C000, tex0, rect, 1);
 }
 
+/* The data viewer's picture under the cursor (VW_SamMode's, from its sheet), when it changes or is asked for again */
+static void xsgViewerPicture(int var, int again)
+{
+    static int sent = -1;
+    unsigned long long tex0;
+    short rect[1][4];
+
+    if (var < 0 || (var == sent && !again))
+        return;
+    xsgSpritePicture(&ViewSamTex[var * 28], &tex0, rect[0]);
+    xsg_xtx_pictures(HUD_CA_LOBBY + 3, (void *)VW_SAM_TEX_BUFFER, &tex0, rect, 1);
+    sent = var;
+}
+
 static void xsgCasinoHud(int mode)
 {
     static HudCasino c;
     const SlCoinTbl tbl = D_00A0BCE8;
     const short *h = (const short *)Gwork;
+    const int again = xsg_casino_art_asked();
     int i, j;
 
-    if (xsg_casino_art_asked())
+    if (again)
         xsgCasinoPictures();
-    c.screen = mode == 0 ? HUD_CA_MENU : mode == 1 ? HUD_CA_SLOT : mode == 3 ? HUD_CA_COINS : mode == 4 ? HUD_CA_PRIZES : HUD_CA_NONE;
-    if (c.screen == HUD_CA_NONE)
+    c.screen = mode == 0 ? HUD_CA_MENU : mode == 1 ? HUD_CA_SLOT : mode == 3 ? HUD_CA_COINS : mode == 4 ? HUD_CA_PRIZES
+             : mode == 6 ? HUD_CA_NINE : mode == 5 && mode_123 != 1 ? HUD_CA_VIEWER : HUD_CA_NONE;
+    if (c.screen == HUD_CA_NONE)    /* poker's is poker.cpp; the viewer's picture itself is the game's own, whole */
         return;
     c.coins = ((struct CasinoSaveWork *)SaveWork)->coin_balance;
     c.money = dataMoneyBoxChk();
@@ -5500,6 +5558,45 @@ static void xsgCasinoHud(int mode)
         for (i = 0; i < 6; i++)
             c.rates[i] = rate_11[i], c.double_rates[i] = double_rate_12[i];
         break;
+    case HUD_CA_NINE: {
+        const NgFwdWork *n = (const NgFwdWork *)Gwork;
+        c.ng_mode = n->mode;
+        c.ng_cur = n->cur;
+        c.ng_time = n->time;
+        c.ng_streak = Gwork[46];
+        c.ng_pay = Gwork[42] << (Gwork[46] > 0 && Gwork[46] < 16 ? Gwork[46] : 0);    /* NgPaidPrint: times 2 ^ streak */
+        c.help = Gwork[0xB4 / 4];
+        for (i = 0; i < 9; i++) {
+            const struct NgFwdEnt *e = &n->e[i];
+            int q = e->b / 48, r = e->b % 48;
+            if (r > 24)         /* DrawNgPanel: the picture nearest the window's middle */
+                r -= 48, q++;
+            c.ng_state[i] = e->c;
+            c.ng_shift[i] = r;
+            for (j = 0; j < 3; j++) {
+                const int at = (q + 1 - j + 42) % 21;
+                c.ng_pic[i][j] = e->a >= 0 && e->a < 20 ? ng_realtbl[e->a][at] : 0;
+            }
+        }
+        break;
+    }
+    case HUD_CA_VIEWER:
+        c.vw_n = D_00A0DD14 < 0 ? 0 : D_00A0DD14 > 30 ? 30 : D_00A0DD14;
+        c.vw_top = xsgVwTop;
+        c.vw_cur = xsgVwCur;
+        for (i = 0; i < c.vw_n; i++)
+            pm_text(c.vw_title[i], sizeof c.vw_title[i], Cajino_GetTitle(D_00A0DEE8[i]));
+        c.vw_info[0] = 0;
+        if (c.vw_n > 0 && c.vw_top + c.vw_cur < c.vw_n) {
+            const int var = D_00A0DEE8[c.vw_top + c.vw_cur];
+            char *t;
+            pm_text(c.vw_info, sizeof c.vw_info, Cajino_GetInfo(var));
+            for (t = c.vw_info; *t; t++)     /* its lines were cut for the PS2's box; casino.cpp sets them anew */
+                if (*t == '\n')
+                    *t = ' ';
+            xsgViewerPicture(var, again);
+        }
+        break;
     }
     xsg_casino_put(&c);
 }
@@ -5540,6 +5637,8 @@ static void xsgCasinoFoot(int part)
         xsg_mark_foot(XSG_K_CROSS " Back", 0x40);
         break;
     case 5:
+        if (xsg_ui_modern() && mode_123 != 1)   /* casino.cpp's list has its own */
+            break;
         if (mode_123 != 1) {                    /* the three buttons along the picture's foot */
             xsg_marks_ground(76);
             xsg_mark_key(210, 1000, 38, 16, 0, HUD_GROW_NONE);
@@ -5552,6 +5651,8 @@ static void xsgCasinoFoot(int part)
         }
         break;
     case 6:
+        if (xsg_ui_modern())                    /* casino.cpp's nine reels have their own */
+            break;
         if (((NgFwdWork *)Gwork)->mode == 0) {
             xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
             xsg_mark_foot(XSG_K_TRIANGLE " Help", 0x10);

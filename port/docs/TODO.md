@@ -73,14 +73,20 @@ Played to an end each on 2026-12-25 with the new engine and the modern UI, keybo
 its title; also at 3440 x 1440 with `hud_inset = 60`), Xenocard (won, a card pack given, left), the casino (coins bought, a prize taken, slot,
 poker, nine reels, left), the drill (run, stopped, left; all five boxes drilled, the Drill Passport given). Fixed since: the
 A.G.W.S. machines' blotchy shadows (new engine), the arms under the weapons' panel, Xenocard's menu back (to Exit, then out).
+Looked through again on 2026-12-25 for a PS2 screen, a dead click or a PS2 key name left in the drill and the A.G.W.S. Battle: none
+(the drill's run, stop and Yes/No at 1920 x 1080, the A.G.W.S. title, choice, arms, fight and pause).
 Left over:
 
 - The modern look of the casino and Xenocard: poker has its own screen (MINIGAMES.md, The casino's poker; a round played by keys at 1440 x 1080, 1920 x
-  1080 and 3440 x 1440, one by clicks alone and one by pad, with a lost double-up and the coins running out, at 1920 x 1080). The hidden
-  royal flush was not seen on it. The menu, both exchanges and the slot machine have theirs too (MINIGAMES.md, The casino's menu,
-  exchanges and slot machine; by clicks at 1920 x 1080 and 3440 x 1440, by pad at 1440 x 1080 with the largest text size, won spins by a
-  debug poke of the reels). Not seen on them: Double Score, Nine Reel and Time Bonus banners, a spin that cannot be paid in full
-  (linepay_check), the last prize of a kind taken. The nine reels and the data viewer still show the PS2's 4:3 screens.
+  1080 and 3440 x 1440, one by clicks alone and one by pad, with a lost double-up and the coins running out, at 1920 x 1080; the
+  hidden royal flush, of the first suit only as `PoChk9` has it, by a debug poke of the hand, paid out). The menu, both exchanges,
+  the slot machine, the nine reels and the data viewer have theirs too (MINIGAMES.md, The casino's menu, exchanges and slot
+  machine; by clicks at 1920 x 1080 and 3440 x 1440, by pad at 1440 x 1080 with the largest text size, won spins by a debug poke of
+  the reels; 2026-12-25: the Double Score, Nine Reel and Time Bonus banners, the nine reels entered from a won Super 7 with its pay,
+  stopped by pad and by clicks and left by Gets down, at 1920 x 1080 and 3440 x 1440, the data viewer at 1440 x 1080 and 1920 x
+  1080 with an illustration viewed, a one-time prize taken off the list, a spin won with every coin bet, which `linepay_check`
+  takes the line's mark and bet from while the pay still comes). Time Bonus (slot event 4) is set by nothing in `mini_g.c`, so it
+  was shown by a poke only.
 - Xenocard's table and deck building have their own screens (MINIGAMES.md, Xenocard's screens; an exhibition match
   and the deck editor at 1920 x 1080, the editor at 1440 x 1080 with the largest text size, the table at 3440 x 1440;
   the START menu, a won and a lost match's end, a 2P match's end, loading and saving a deck at 1920 x 1080). So have the
@@ -91,7 +97,9 @@ Left over:
   and clicks at 1920 x 1080, 3440 x 1440); the help opened inside a match (3440 x 1440); a 2P match past 1P's exchange
   into 2P's turn, answered by the second gamepad (1920 x 1080). Still the PS2's frames between screens (the fades and
   loads, a few frames each). Not seen: a hand strip of the opponent's cards, a card's HP after real damage (a poked
-  one only), a whole 2P match to its end by two gamepads.
+  one only). A 2P Battle played to its end on 2026-12-25 (decks of both picked, the second player's deck poked short, 1P on
+  the keyboard and 2P on the second pad, "Player 1 wins", Continue, back to the menu and into a new 2P match, 1920 x 1080);
+  not seen with two real pads in hand.
 
 ## macOS (MACOS.md)
 
