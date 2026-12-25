@@ -22,6 +22,8 @@ As of 2026-12-25. Take a line out when it is done.
 - Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at; the contact patch
   also up cf1850's ramp and cf2210's stairs and under a flying Wyrm in a fight (not a jump of the leader's);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
+- In the distance (ENGINE.md "Textures"): only the square and Kukai's street measured; hair edges and thin lines crawl in every preset at
+  `resolution = 100` (only `resolution` over 100 smooths them; nothing else was tried).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.

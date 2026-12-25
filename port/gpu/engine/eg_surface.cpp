@@ -100,7 +100,7 @@ struct Picture {
 namespace {
 
 Vulkan::Device* g_dev;
-Vulkan::SamplerHandle g_sampler[2][2][2];       /* repeats in S, in T; with mipmaps */
+Vulkan::SamplerHandle g_sampler[2][2][2][2];    /* repeats in S, in T; with mipmaps; enlarged */
 uint32_t g_tick = 1;
 bool g_smooth, g_enhanced, g_dump;
 
@@ -113,8 +113,8 @@ void Settings() {
     g_dump = xsgcfg::Get("renderer.texture_dump") == "1";
 }
 
-const Vulkan::Sampler& Sampler(bool s, bool t, bool levels) {
-    auto& have = g_sampler[s][t][levels];
+const Vulkan::Sampler& Sampler(bool s, bool t, bool levels, bool enlarged = false) {
+    auto& have = g_sampler[s][t][levels][enlarged];
     if (!have) {
         Vulkan::SamplerCreateInfo i = {};
         i.mag_filter = i.min_filter = VK_FILTER_LINEAR;
@@ -123,6 +123,9 @@ const Vulkan::Sampler& Sampler(bool s, bool t, bool levels) {
         i.address_mode_v = t ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         i.address_mode_w = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         i.max_lod = levels ? VK_LOD_CLAMP_NONE : 0.0f;
+        /* an enlarged texture half a mipmap softer: drawn as fine as the screen's pixels its sharper lines and see-through bars crawled in motion
+           (railings, trees: 10 to 20 % more than the original's, ENGINE.md "Textures"), and close by it is still four times as fine */
+        i.mip_lod_bias = enlarged ? 0.5f : 0.0f;
         if (levels && g_dev->get_device_features().enabled_features.samplerAnisotropy) {
             i.anisotropy_enable = VK_TRUE;
             i.max_anisotropy = std::min(16.0f, g_dev->get_gpu_properties().limits.maxSamplerAnisotropy);
@@ -515,7 +518,7 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
         }
         look.img = p->smooth;
     }
-    look.sampler = &Sampler(p->wrap[0], p->wrap[1], g_smooth);
+    look.sampler = &Sampler(p->wrap[0], p->wrap[1], g_smooth, look.img == p->better);
     *mode |= 1 << 11;
     pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h), pic[2] = 1, pic[3] = 0;
     return look;

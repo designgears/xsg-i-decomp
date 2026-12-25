@@ -178,6 +178,15 @@ is the newest step's, as headless runs always lay the HUD out.
 (`port/assets/sr`), on the graphics card, in the background, and keeps them in the cache folder. Pictures with small writing keep the original, whole or in part
 (`eg_surface_keep.inc`), because the network would draw other letters.
 
+In the distance and in motion (`.work/tools/faraway/`, 2026-12-25, `resolution = 100`, `frame_rate = 120`, one run each): with the camera still nothing
+flickers in any preset; moving, High draws the room exactly as Standard and occlusion adds nothing, but the enlarged textures crawled 10 to 20 % more
+than the originals on the square's railings, the trees and the balustrades, where their sharper lines and see-through bars come as fine as the pixels.
+They are drawn half a mipmap softer (`eg_surface.cpp Sampler`): the railings and trees then crawl a little less than Standard's, and Shion's face in
+ev1020's close-up and the cloth and stone near by are as they were (close by the enlargement is still four times as fine). On Kukai's street the
+enlarged bricks and floor still change more than the originals from picture to picture, but there they are larger than the pixels: that is their
+detail moving, not a crawl, and the half mipmap leaves it as it was. What remains, in every
+preset, is the picture's own: thin lines and edges at one sample a pixel; `resolution` over 100 is what smooths them.
+
 The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
 reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Mipmaps are made on threads, and a thread of the network's own makes its
 three programs (on a PC's first start about 50 ms each) while the title stands, and the buffers its groups need, which are used again; so entering a room does not
