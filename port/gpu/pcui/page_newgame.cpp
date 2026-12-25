@@ -287,7 +287,7 @@ void Summary(R r) {
         in.top(52);
         in.top(Para(kRow, in.x, in.y, in.w, c::kText2, "The story from the beginning, with the original start: levels, items and money as on the disc.") + 16);
         if (const std::string rnd = RandomSays(); !rnd.empty()) in.top(Para(kRow, in.x, in.y, in.w, c::kGold, rnd.c_str()) + 16);
-        if (in.h > 5 * 58 + 120) {     // the controls a first game needs, until its hints take over
+        if (in.h > (ui.device == kMouse ? 6 : 5) * 58 + 120) {     // the controls a first game needs, until its hints take over
             Heading(in.x, in.y + 34, "Controls", in.w);
             in.top(58);
             in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);

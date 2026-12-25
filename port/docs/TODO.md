@@ -245,9 +245,14 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   - Done since (2026-12-26, `hours4`): a click on a save point, a shop, an exit, a box, a door or a terminal walks there and
     uses it, a click on nothing does nothing (MOUSE.md); the hints at a page's foot are buttons with the mouse, the
     dialogue's marks the mouse's own; the Techs page names the way to Upgrades. A Med Kit on full HP did say so already
-    ("Shion's HP is full."); items that only buzzed say why now. Open: doors and terminals get no outline (doors are
-    nodes of the room's one model, terminals are floor regions); a box opened by a click was not tried live; the tab
-    bar's Q / E and Z / Shift keys still show with the mouse; the battle menu's greyed rows still only buzz.
+    ("Shion's HP is full."); items that only buzzed say why now.
+  - Done since (2026-12-26, `hours5`): a box opened by a click (cf0740), a person talked to and click mode tried live;
+    doors and terminals say "Open" / "Use" by the hand; the tab bars' keys are gone with the mouse; greyed battle rows
+    say why. New Game to the first save by the mouse alone (the opening skipped by holding, the tutorial, the
+    simulator fight, a save, a load, quit to title): the hand went to the keyboard for the battle tutorial's messages
+    (now a click turns them) only; the skip prompt, Auto battle and New Game's controls named keys (now the mouse's).
+    Open: the pause card and fast-forward have no mouse way (Esc, Tab; a paused cutscene goes on only with START);
+    the battle move cards still show key caps beside the clickable rows; doors and terminals still get no outline.
 
 ## The first hour, as a new player sees it (2026-12-25)
 

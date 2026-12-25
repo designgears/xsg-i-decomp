@@ -762,6 +762,8 @@ float PadButton(int button, float x, float cy, float h, bool draw, ImU32 col) {
 
 float Prompt(int btn, float x, float cy, float h, bool draw) {
 #ifdef XSG_GPU_SDL
+    // the tabs are clicked with the mouse: the keys beside them keep their room (nothing moves) but are not drawn
+    if (ui.device == kMouse && (btn == kPrev || btn == kNext || btn == kPrevSub || btn == kNextSub || btn == kAlt2)) draw = false;
     if (ui.device == kPad) {   // the buttons PadInput (pcui.cpp) reads, as the bindings make them (menu_keys.cpp)
         const int b = MenuPadShown(btn);
         if (b < 0) return 0;

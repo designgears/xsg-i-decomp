@@ -95,7 +95,18 @@ The game's own field camera is the map's and takes no input; only the third-pers
   call_java_method.c `Check_Locater`'s button locators, read by `GameLocator`), the pointer matched by object id
   (map units: map_2.c `MAP_drawUnitAt` tags unit i as `XSG_OBJ_UNIT + i`) or by an upright column on screen (doors,
   locators, and everything with `engine = ps2`). A walk ends with CIRCLE only when `GameFieldUseNow` /
-  `GameLocatorUseNow` name the clicked thing, so a click never uses what she happens to face.
+  `GameLocatorUseNow` name the clicked thing, so a click never uses what she happens to face. A box (not drawn
+  through `MAP_drawUnitAt`, so no id) is matched by the screen rectangle around its eight corners: the near,
+  top-down cameras of some rooms put the pointer above its column.
+- What the pointer says: over a door the hand gets a small "Open" tag, over a terminal, desk or switch "Use"
+  (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline. Greyed battle commands and Ethers / items say why
+  beside the row (hud.c `menu_off`, `why_off`: "Sealed", "No items", "1 EP short", "No one to use it on"...). With the
+  mouse in use the tab bars' side keys (Q / E, Z / Shift) are not drawn (their room is kept, nothing moves), the skip
+  prompt shows the left button, Auto battle is a word to click, and New Game's Controls box names the mouse's buttons.
+  A click on a message box turns it even where a click elsewhere picks (a fight's targets).
+- The pause card and fast-forward have no mouse button (all five are the game's): Esc and Tab. In the field the
+  middle click's menu has System (settings, saves, quitting). A headless run's "Open folder" shows the path instead
+  of opening a file manager.
 - Tagging your own 3D objects (a card, a part, a reel): ids `XSG_OBJ_FIRST`..`XSG_OBJ_LAST`
   (65..255, above the actors).  Bracket
   the object's nml model entries (`nmlModelEntry`, `nmlModelEntryCard`) with

@@ -574,6 +574,7 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
 /* [game] auto_battle's button, L3: no text of the game names it, so it has no PM_GLYPH_ */
 constexpr int kAutoMask = 0x0200;
 float AutoGlyph(float x, float cy, float h, bool draw) {
+    if (ui.device == kMouse) return 0;   // a word to click, as the prompts beside it
     if (ui.device == kPad && PromptFamily() != 3)
         for (auto& [btn, m] : xsginput::PadBinds())
             if (m == kAutoMask)
@@ -585,11 +586,12 @@ float AutoGlyph(float x, float cy, float h, bool draw) {
 void AutoPrompt(float x) {
     const bool on = B().auto_on != 0;
     const char* label = "Auto battle";
-    const R r{x, kPrompts - 17, AutoGlyph(0, 0, 25, false) + TextW(kLabel, label) + 30, 34};
+    const float gw = AutoGlyph(0, 0, 25, false);
+    const R r{x, kPrompts - 17, gw + (gw > 0 ? 9 : 0) + TextW(kLabel, label) + 21, 34};
     const bool over = Hovered(GPU_MOUSE_UI_PROMPT, kAutoMask);
     Fill(r, over ? IM_COL32(36, 50, 78, 235) : c::kPanel, 8);
     const float w = AutoGlyph(x + 10, kPrompts, 25, true);
-    Text(kLabel, x + 19 + w, kPrompts, on ? c::kGold : over ? c::kText : c::kText2, label);
+    Text(kLabel, x + 10 + w + (w > 0 ? 9 : 0), kPrompts, on ? c::kGold : over ? c::kText : c::kText2, label);
     Hot(r, GPU_MOUSE_UI_PROMPT, kAutoMask);
     if (on) Text(kLabel, r.r() + 16, kPrompts, c::kText2, "Press any button to take over");
 }

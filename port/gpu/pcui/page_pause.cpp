@@ -254,7 +254,7 @@ void PauseBack() {
 
 /* The first controls, by the device in use: what a new game needs before its hints */
 float FirstControls(const R& r) {
-    const bool pad = ui.device == kPad;
+    const bool pad = ui.device == kPad, mouse = ui.device == kMouse;
     struct One { const char* name; int glyph; const char* key; int button; };
     const int turbo = xsginput::TurboButton();
     std::vector<One> rows = {
@@ -263,12 +263,19 @@ float FirstControls(const R& r) {
         {"Menu", PM_GLYPH_TRIANGLE, nullptr, -1},
         {"Pause and settings", 0, "Esc", xsgui::kBack},
     };
-    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, "Tab", turbo >= 0 ? xsginput::PromptOfPadButton(turbo) : -1});
+    if (mouse) {   // the mouse's own ways, as the field's hints show them; the keys stay for what it has no button for
+        const std::string walk = xsgcfg::Get("mouse.field");
+        if (walk != "off") rows[0] = {walk == "click" ? "Move: click the floor" : "Move: hold the button", 0, nullptr, xsgui::kMouseLeft};
+        rows[1] = {"Talk, look, confirm", 0, nullptr, xsgui::kMouseLeft};
+        rows[2] = {"Menu", 0, nullptr, xsgui::kMouseMiddle};
+        rows.insert(rows.begin() + 3, {"Back", 0, nullptr, xsgui::kMouseRight});
+    }
+    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, "Tab", turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
     // a pad picture can be missing (no pad's pictures yet): then the key, or the PS2 glyph's own key
     auto glyph = [&](const One& o, float cy, bool draw) {
         float w = 0;
         if (o.glyph) w = PromptPs2(o.glyph, r.x, cy, 38, c::kText, draw);
-        else if (pad && o.button >= 0) w = PadButton(o.button, r.x, cy, 38, draw);
+        else if ((pad || (mouse && o.button >= xsgui::kMouseLeft)) && o.button >= 0) w = PadButton(o.button, r.x, cy, 38, draw);
         return w > 0 || !o.key ? w : KeyCap(o.key, r.x, cy, 38, c::kText, draw);
     };
     const bool force = pad && xsgui::PromptFamily() == 3;     // a pad in use whose kind is not known yet

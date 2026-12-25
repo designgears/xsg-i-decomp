@@ -276,6 +276,7 @@ static float PromptGlyph(int glyph, float x, float cy, float h, ImU32 col, bool 
 }
 void Advance(const R& box, int turn) {
     TurnLine(box, turn);
+    Hot(box, GPU_MOUSE_UI_PROMPT, 0x0020);   // a click on the box turns it, even where a click elsewhere picks (a fight's targets)
     const float w = PromptGlyph(PM_GLYPH_CIRCLE, 0, 0, 27, 0, false, false), bob = float(std::sin(ui.t * 4.5)) * 2.5f;
     PromptGlyph(PM_GLYPH_CIRCLE, box.r() - 26 - w, box.b() - 30 + bob, 27, c::kText, false);
 }
@@ -378,7 +379,10 @@ void SkipDraw() {
     g_skip_vis += std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f);
     if (g_skip_vis <= 0) return;
     const char* const say = xsgcfg::Get("game.skip") == "press" ? "Press to skip" : "Hold to skip";   // [game] skip
-    const float held = float(st & 0xff) / 255, pw = PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 27, 0, false), tw = TextW(kLabel, say);
+    auto glyph = [](float x, float cy, ImU32 col, bool draw) {   // the mouse holds the left button on it
+        return ui.device == kMouse ? PadButton(xsgui::kMouseLeft, x, cy, 27, draw, col) : PromptPs2(PM_GLYPH_TRIANGLE, x, cy, 27, col, draw);
+    };
+    const float held = float(st & 0xff) / 255, pw = glyph(0, 0, 0, false), tw = TextW(kLabel, say);
     const float w = pw + tw + 58;
     const R spots[2] = {{ui.W - ui.side - w, kEdge, w, 50}, {ui.W - ui.side - w, 1080 - kEdge - 50, w, 50}};   // the top corner: subtitles are mostly at the foot
     const Place clear = pcui::Clear(Key("clear skip"), spots, 2);
@@ -388,7 +392,7 @@ void SkipDraw() {
     Fill(r, c::kPanel, 12);
     if (Hovered(GPU_MOUSE_UI_SKIP, 0)) Fill(r, IM_COL32(255, 255, 255, 20), 12);
     auto label = [&](ImU32 col) {
-        PromptPs2(PM_GLYPH_TRIANGLE, r.x + 18, r.cy(), 27, col);
+        glyph(r.x + 18, r.cy(), col, true);
         Text(kLabel, r.x + 28 + pw, r.cy(), col, say);
     };
     label(c::kText);
