@@ -349,15 +349,27 @@ struct Lower {
   std::string resolveName(Function *f) {  // the name the definition is known by everywhere
     return f->hasLocalLinkage() ? key(f) : symName(f, in);
   }
+  // A call with no prototype in scope (C's `f()`: `(...)` with no fixed parameter) to a function scan did not
+  // see (an overlay trampoline, a function pointer) is a plain call: C calls a variadic function only through
+  // its prototype.  menu_1.c's func_A1A548(itemId) got a pointer to its arguments as the item.
+  bool unprototyped(CallBase *cb) {
+    if (sigOf(cb)) return false;
+    auto *f = dyn_cast<Function>(cb->getCalledOperand());
+    if (f && f->isIntrinsic()) return false;
+    FunctionType *ft = f ? f->getFunctionType() : cb->getFunctionType();
+    return ft->isVarArg() && ft->getNumParams() == 0;
+  }
   unsigned fixedParams(CallBase *cb) {
     FunctionType *ft = cb->getFunctionType();
     if (auto *s = sigOf(cb)) return s->second ? std::min<unsigned>(s->first, cb->arg_size()) : cb->arg_size();
+    if (unprototyped(cb)) return cb->arg_size();
     if (auto *f = dyn_cast<Function>(cb->getCalledOperand()))
       if (!f->isIntrinsic() && f->isVarArg() != ft->isVarArg()) return f->getFunctionType()->getNumParams();
     return ft->isVarArg() ? ft->getNumParams() : cb->arg_size();
   }
   bool isVarCall(CallBase *cb) {
     if (auto *s = sigOf(cb)) return s->second;
+    if (unprototyped(cb)) return false;
     if (auto *f = dyn_cast<Function>(cb->getCalledOperand()))
       if (!f->isIntrinsic()) return f->isVarArg();
     return cb->getFunctionType()->isVarArg();
