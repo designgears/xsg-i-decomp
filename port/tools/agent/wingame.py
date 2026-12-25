@@ -8,7 +8,8 @@
 Every run writes its own settings.ini and log under .work/runs/<name> (Linux: runs/ in the build folder), so the player's settings and
 memory card are never touched.  XSG_WIN_DIR names the folder with xsg.exe (default .work/out), which
 also holds xsg.sym (nm of the unstripped xsg.dll: the DLL's base is fixed, so its addresses are final).
-On Linux it names the build folder (default port/build), and nm reads xsg itself.
+On Linux it names the build folder (default port/build, or port/build/x32 with XSG_X32=1 for the 64-bit game), and nm reads
+xsg itself (the 64-bit game: gen/x32.map).
 """
 import ctypes
 import os
@@ -25,7 +26,10 @@ import xsgagent
 from xsgagent import ROOT, mask_of
 
 WINDOWS = os.name == "nt"
-WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else os.path.join(ROOT, "port", "build"))
+# XSG_X32=1: the 64-bit game (port/docs/X32.md) in port/build/x32 instead of the 32-bit one; its symbols are in gen/x32.map
+X32 = os.environ.get("XSG_X32", "0") not in ("", "0")
+WIN = os.environ.get("XSG_WIN_DIR", os.path.join(ROOT, ".work", "out") if WINDOWS else
+                     os.path.join(ROOT, "port", "build", "x32") if X32 else os.path.join(ROOT, "port", "build"))
 RUNS = os.path.join(ROOT, ".work", "runs") if WINDOWS else os.path.join(WIN, "runs")   # of this checkout: several share .work
 ISO = os.environ.get("XSG_ISO_PATH", "")
 if not ISO and os.path.exists(os.path.join(ROOT, ".work", "iso.txt")):
@@ -119,7 +123,8 @@ BASE = {
 class WinSymbols:
     def __init__(self):
         self.addr = {}
-        lines = open(os.path.join(WIN, "xsg.sym")) if WINDOWS else subprocess.run(
+        x32 = os.path.join(WIN, "gen", "x32.map")   # the 64-bit game: offsets in its 4 GB window, which the agent reads
+        lines = open(os.path.join(WIN, "xsg.sym")) if WINDOWS else open(x32) if os.path.exists(x32) else subprocess.run(
             ["nm", "--defined-only", os.path.join(WIN, "xsg")], capture_output=True, text=True, check=True).stdout.splitlines()
         for line in lines:
             p = line.split()

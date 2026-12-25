@@ -417,6 +417,12 @@ struct Lower {
     BasicBlock *pro = BasicBlock::Create(C, "x32.pro", DF);
     for (BasicBlock &bb : sf) bbm[&bb] = BasicBlock::Create(C, bb.getName(), DF);
     IRBuilder<> pb(pro);
+    // line tables (gdb, crash reports): the source's locations go onto what each instruction becomes
+    DISubprogram *dsp = lines ? sf.getSubprogram() : nullptr;
+    if (dsp) {
+      DF->setSubprogram(dsp);
+      pb.SetCurrentDebugLocation(DILocation::get(C, dsp->getScopeLine(), 0, dsp));
+    }
     auto *ld = pb.CreateLoad(P, gBase, "base");
     ld->setMetadata(LLVMContext::MD_invariant_load, MDNode::get(C, {}));
     base = ld;
@@ -447,6 +453,7 @@ struct Lower {
       IRBuilder<> b(bbm[sbb]);
       B = &b;
       for (Instruction &i : *sbb) {
+        if (dsp) b.SetCurrentDebugLocation(i.getDebugLoc() ? i.getDebugLoc() : pb.getCurrentDebugLocation());
         Value *r = lowerInst(&i);
         if (r) vm[&i] = r;
       }
@@ -468,6 +475,7 @@ struct Lower {
     B = nullptr;
   }
   Value *vaArg = nullptr;
+  bool lines = false;  // carry the source's line tables
 
   // ---- instructions --------------------------------------------------------
   Value *lowerInst(Instruction *i) {
@@ -964,7 +972,16 @@ std::unique_ptr<TargetMachine> makeTM(const std::string &triple) {
   return tm;
 }
 
-void optimizeAndEmit(Module &m, TargetMachine &tm, const std::string &out, const std::string &ll) {
+// -O0..-O3, as the normal build compiles the file (its compile database), so both builds are optimized alike
+OptimizationLevel optLevel(const std::string &a) {
+  static const OptimizationLevel lv[] = {OptimizationLevel::O0, OptimizationLevel::O1, OptimizationLevel::O2,
+                                         OptimizationLevel::O3};
+  if (a.size() != 3 || a[2] < '0' || a[2] > '3') die("bad level " + a);
+  return lv[a[2] - '0'];
+}
+
+void optimizeAndEmit(Module &m, TargetMachine &tm, const std::string &out, const std::string &ll,
+                     OptimizationLevel level) {
   if (verifyModule(m, &errs())) die("invalid native module " + m.getName());
   LoopAnalysisManager lam;
   FunctionAnalysisManager fam;
@@ -976,7 +993,8 @@ void optimizeAndEmit(Module &m, TargetMachine &tm, const std::string &out, const
   pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cam, mam);
-  ModulePassManager mpm = pb.buildPerModuleDefaultPipeline(OptimizationLevel::O2);
+  ModulePassManager mpm = level == OptimizationLevel::O0 ? pb.buildO0DefaultPipeline(level)
+                                                         : pb.buildPerModuleDefaultPipeline(level);
   mpm.run(m, mam);
   if (!ll.empty()) {
     std::error_code ec;
@@ -991,17 +1009,19 @@ void optimizeAndEmit(Module &m, TargetMachine &tm, const std::string &out, const
   pm.run(m);
 }
 
-// x32 opt <in.bc> -o <out.bc> [--keep]: clang's IR (emitted with -femit-all-decls and
+// x32 opt <in.bc> -o <out.bc> [--keep] [-O<n>]: clang's IR (emitted with -femit-all-decls and
 // no optimization) optimized as for the 32-bit build.  --keep keeps every
 // file-local definition, as GCC's -fkeep-static-functions does: the data
 // tables and config/symbols name statics the C itself never uses.
 int optMain(int argc, char **argv) {
   std::string in, out;
   bool keep = false;
+  OptimizationLevel level = OptimizationLevel::O2;
   for (int i = 2; i < argc; i++) {
     std::string a = argv[i];
     if (a == "-o") out = argv[++i];
     else if (a == "--keep") keep = true;
+    else if (a.rfind("-O", 0) == 0) level = optLevel(a);
     else in = a;
   }
   LLVMContext ctx;
@@ -1035,7 +1055,8 @@ int optMain(int argc, char **argv) {
   pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam);
   pb.crossRegisterProxies(lam, fam, cam, mam);
-  ModulePassManager mpm = pb.buildPerModuleDefaultPipeline(OptimizationLevel::O2);
+  ModulePassManager mpm = level == OptimizationLevel::O0 ? pb.buildO0DefaultPipeline(level)
+                                                         : pb.buildPerModuleDefaultPipeline(level);
   mpm.run(*m, mam);
   if (verifyModule(*m, &errs())) die("invalid module after optimizing " + in);
   std::error_code ec;
@@ -1048,6 +1069,7 @@ int optMain(int argc, char **argv) {
 int lowerMain(int argc, char **argv) {
   std::string triple, list, out, ll, sigsFile;
   int index = -1;
+  OptimizationLevel level = OptimizationLevel::O2;
   for (int i = 2; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--target") triple = argv[++i];
@@ -1056,6 +1078,7 @@ int lowerMain(int argc, char **argv) {
     else if (a == "-o") out = argv[++i];
     else if (a == "--ll") ll = argv[++i];
     else if (a == "--sigs") sigsFile = argv[++i];
+    else if (a.rfind("-O", 0) == 0) level = optLevel(a);
     else die("unknown option " + a);
   }
   std::vector<Input> ins = readInputs(list);
@@ -1065,12 +1088,23 @@ int lowerMain(int argc, char **argv) {
   SMDiagnostic diag;
   std::unique_ptr<Module> src = parseIRFile(in.path, diag, ctx);
   if (!src) die("cannot read " + in.path + ": " + diag.getMessage());
-  StripDebugInfo(*src);
+  // only line tables go on (build_x32 compiles with -gline-tables-only): metadata is the context's, so the
+  // locations and subprograms move to the native module as they are
+  NamedMDNode *cus = src->getNamedMetadata("llvm.dbg.cu");
+  bool lines = cus && cus->getNumOperands();
+  if (!lines) StripDebugInfo(*src);
   std::unique_ptr<TargetMachine> tm = makeTM(triple);
   Module dst(in.path, ctx);
   dst.setTargetTriple(tm->getTargetTriple());
   dst.setDataLayout(tm->createDataLayout());
   Lower L(*src, dst, in, Triple(triple).isX86());
+  if (lines) {
+    L.lines = true;
+    NamedMDNode *d = dst.getOrInsertNamedMetadata("llvm.dbg.cu");
+    for (MDNode *cu : cus->operands()) d->addOperand(cu);
+    dst.addModuleFlag(Module::Warning, "Debug Info Version", DEBUG_METADATA_VERSION);
+    if (unsigned v = src->getDwarfVersion()) dst.addModuleFlag(Module::Max, "Dwarf Version", v);
+  }
   if (!sigsFile.empty()) {
     FILE *sf = fopen(sigsFile.c_str(), "r");
     if (!sf) die("cannot read " + sigsFile);
@@ -1100,6 +1134,7 @@ int lowerMain(int argc, char **argv) {
     if (f.hasFnAttribute(Attribute::NoInline)) df->addFnAttr(Attribute::NoInline);
     if (f.hasFnAttribute(Attribute::Cold)) df->addFnAttr(Attribute::Cold);
     df->addFnAttr(Attribute::NoUnwind);
+    df->setUWTableKind(UWTableKind::Async);  // unwind tables: crash reports and gdb walk the native stack
     if (f.hasComdat() && Triple(triple).isOSBinFormatELF()) {
       Comdat *c = dst.getOrInsertComdat(df->getName());
       df->setComdat(c);
@@ -1110,7 +1145,7 @@ int lowerMain(int argc, char **argv) {
   // thread-locals defined here
   for (GlobalVariable &g : src->globals())
     if (g.isThreadLocal() && !g.isDeclaration()) L.tlsVar(&g);
-  optimizeAndEmit(dst, *tm, out, ll);
+  optimizeAndEmit(dst, *tm, out, ll, level);
   return 0;
 }
 

@@ -342,6 +342,21 @@ add_custom_command(
 add_custom_target(xsg_exe ALL DEPENDS ${CMAKE_BINARY_DIR}/xsg)
 endif()
 
+# The game as a 64-bit program (port/docs/X32.md): the files the 32-bit game compiles, as i386 LLVM IR, lowered to
+# native code by port/x32; it starts the same xsg-gpu.  Output: ${CMAKE_BINARY_DIR}/x32/xsg.  Needs clang, lld and
+# LLVM's llvm-config (23), and the Ninja generator (its compile database gives the files and flags).
+option(XSG_X32 "Also build the game as a 64-bit program (port/x32, Linux)" OFF)
+if(XSG_X32)
+  if(WIN32 OR NOT CMAKE_GENERATOR MATCHES "Ninja")
+    message(FATAL_ERROR "XSG_X32 builds on Linux with the Ninja generator for now (port/docs/X32.md)")
+  endif()
+  add_custom_target(xsg_x32 ALL
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/x32/build_x32.py --build ${CMAKE_BINARY_DIR} --out ${CMAKE_BINARY_DIR}/x32
+    DEPENDS xsg_exe
+    USES_TERMINAL
+    COMMENT "The 64-bit game (port/x32)")
+endif()
+
 # Stage 9: xsg-gpu, the 64-bit paraLLEl-GS renderer process (port/gpu/, own
 # CMake project because it is not -m32; paraLLEl-GS is fetched and linked only
 # there).  Output: ${CMAKE_BINARY_DIR}/gpu/xsg-gpu, found by the game for XSG_GS=gpu|both.

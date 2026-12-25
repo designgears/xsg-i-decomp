@@ -59,8 +59,11 @@ x32p x32h_environ(void);                 /* the environment, copied into the win
 int x32h_hardware_concurrency(void);
 void x32h_write_stderr(x32p s, uint32_t n);  /* for messages before stdio works */
 /* signals (Linux numbers): handler 0 default, 1 ignore, else a function
- * called as handler(sig, 0, 0).  Faults keep the host's own report. */
+ * called as handler(sig, 0, 0).  A fault's handler is called after the host's
+ * own report line, as handler(sig, siginfo, ucontext): si_addr the window
+ * offset, the ucontext zero. */
 int x32h_signal(int sig, x32p handler, int siginfo);
+void x32h_backtrace_fd(int fd);          /* the native stack, with names, to fd */
 int x32h_raise(int sig);
 unsigned x32h_alarm(unsigned seconds);
 
@@ -89,6 +92,7 @@ int64_t x32h_lseek(int fd, int64_t off, int whence);
 int x32h_fstat(int fd, x32p st);          /* struct x32h_stat */
 int x32h_stat(x32p path, x32p st);
 int x32h_fsync(int fd);
+int x32h_fchmod(int fd, unsigned mode);
 int x32h_ftruncate(int fd, int64_t len);
 int x32h_fcntl(int fd, int cmd, int arg);
 int x32h_mkdir(x32p path, int mode);

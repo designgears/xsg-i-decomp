@@ -5,7 +5,8 @@ Compiles every file the normal build compiles, with the same flags, to i386
 LLVM IR, then lets the x32 tool lay out the data and turn each file into
 native 64-bit code, and links that with the host layer.
 
-    build_x32.py [--build port/build] [--out port/build-x32] [--target x86_64-pc-linux-gnu] [-j 7]
+    build_x32.py [--build port/build] [--out <build>/x32] [--target x86_64-pc-linux-gnu] [-j 7]
+(the CMake option XSG_X32=ON runs it as the target xsg_x32)
 
 The file list and flags come from the normal build's compile database
 (ninja -t compdb in --build), so the two builds always compile the same
@@ -40,6 +41,7 @@ TARGETS = {
     "xsg_ov01": ("ov01", "game", ""), "xsg_ov02": ("ov02", "game", ""), "xsg_ov10": ("ov10", "game", ""),
     "xsg_ov11": ("ov11", "game", ""), "xsg_ov12": ("ov12", "game", ""),
     "xsg_runtime": ("main", "rt", ""), "xsg_chdr": ("main", "rt", ""), "xsg_gs": ("main", "rt", ""),
+    "xsg_rcheevos": ("main", "rt", ""),
     "xsg_ssd": ("main", "iop", "ssdiop_"), "xsg_rssd": ("main", "iop", "ssdiop_"),
 }
 
@@ -47,7 +49,7 @@ TARGETS = {
 DROP = {"-m32", "-g", "-MD", "-c", "-pipe"}
 DROP_ARG = {"-MT", "-MF", "-o"}
 # what clang needs in addition to compile what GCC accepts
-CLANG_C = ["-Wno-error", "-w", "-Wno-implicit-function-declaration", "-Wno-int-conversion",
+CLANG_C = ["-gline-tables-only", "-Wno-error", "-w", "-Wno-implicit-function-declaration", "-Wno-int-conversion",
            "-Wno-incompatible-pointer-types", "-Wno-incompatible-function-pointer-types",
            "-Wno-return-type", "-Wno-implicit-int", "-Wno-unknown-warning-option"]
 CLANG_CXX = ["-fno-exceptions", "-fno-threadsafe-statics", "-fno-rtti"]
@@ -86,6 +88,14 @@ def write_if_changed(path, text):
         f.write(text)
 
 
+def new_flags(bc, cmd):
+    """the file was compiled with another command (the flags changed): compile it again"""
+    try:
+        return open(bc + ".cmd").read() != json.dumps(cmd)
+    except OSError:
+        return True
+
+
 def tuid_of(path):
     base = re.sub(r"[^A-Za-z0-9_]", "_", os.path.basename(path))
     return "%s_%s" % (base, hashlib.sha1(path.encode()).hexdigest()[:6])
@@ -94,12 +104,12 @@ def tuid_of(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", default=os.path.join(PORT, "build"))
-    ap.add_argument("--out", default=os.path.join(PORT, "build-x32"))
+    ap.add_argument("--out", default="")
     ap.add_argument("--target", default="x86_64-pc-linux-gnu")
     ap.add_argument("-j", type=int, default=7)
     ap.add_argument("--only", default="", help="stop after this step")
     a = ap.parse_args()
-    out = os.path.abspath(a.out)
+    out = os.path.abspath(a.out or os.path.join(a.build, "x32"))
     os.makedirs(os.path.join(out, "bc"), exist_ok=True)
     os.makedirs(os.path.join(out, "obj"), exist_ok=True)
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
@@ -125,6 +135,7 @@ def main():
     db = json.loads(run(["ninja", "-C", a.build, "-t", "compdb"]))
     inputs = []  # (kind, unit, group, tuid, prefix, path, rename)
     jobs = []
+    levels = {}  # bc -> the -O the normal build gives the file: lower optimizes it the same
     for e in db:
         o = e.get("output", "")
         m = re.match(r"CMakeFiles/([^/]+)\.dir/", o)
@@ -149,6 +160,7 @@ def main():
             i += 1
         tuid = tuid_of(src if not src.startswith(a.build) else o)
         bc = os.path.join(out, "bc", tuid + ".bc")
+        levels[bc] = ([x for x in args if re.fullmatch(r"-O[0-3]", x)] or ["-O0"])[-1]
         keep = "-fkeep-static-functions" in args
         args = [x for x in args if x != "-fkeep-static-functions"]
         # GCC's -fkeep-static-functions: clang emits every static unoptimized, x32 opt keeps them
@@ -158,12 +170,12 @@ def main():
                (["-Xclang", "-disable-llvm-passes", "-Xclang", "-femit-all-decls"] if keep else []) +
                ["-emit-llvm", "-c", src, "-o", raw, "-MD", "-MF", bc + ".d"])
         if keep:
-            cmd = [cmd, [tool, "opt", "--keep", raw, "-o", bc]]
+            cmd = [cmd, [tool, "opt", "--keep", levels[bc], raw, "-o", bc]]
         rename = ["main=xsg_game_main"] if unit == "main" and group == "game" else []
         inputs.append(("bc", unit, group, tuid, prefix, bc, rename))
         deps = depfile_deps(bc + ".d")
-        if deps is None or stale(bc, deps + [src]):
-            jobs.append((cmd, e["directory"]))
+        if deps is None or stale(bc, deps + [src]) or new_flags(bc, cmd):
+            jobs.append((cmd, e["directory"], bc))
     # our own libc pieces (port/x32/libc), in the x32 world like the runtime
     libc = os.path.join(HERE, "libc")
     for f in sorted(os.listdir(libc)) if os.path.isdir(libc) else []:
@@ -179,16 +191,17 @@ def main():
                ["-emit-llvm", "-c", src, "-o", bc, "-MD", "-MF", bc + ".d"])
         inputs.append(("bc", "main", "libc", tuid, "", bc, []))
         deps = depfile_deps(bc + ".d")
-        if deps is None or stale(bc, deps + [src]):
-            jobs.append((cmd, out))
+        if deps is None or stale(bc, deps + [src]) or new_flags(bc, cmd):
+            jobs.append((cmd, out, bc))
     log("ir: %d files, %d to compile" % (len(inputs), len(jobs)))
     errs = []
 
     def comp(j):
-        cmds, cwd = j
+        cmds, cwd, bc = j
         try:
             for cmd in (cmds if isinstance(cmds[0], list) else [cmds]):
                 run(["nice", "-n", "10"] + cmd, cwd=cwd)
+            write_if_changed(bc + ".cmd", json.dumps(cmds))
         except RuntimeError as ex:
             errs.append(str(ex))
     list(pool.map(comp, jobs))
@@ -252,12 +265,16 @@ def main():
     for idx, i in enumerate(allin):
         o = os.path.join(out, "obj", i[3] + ".o")
         nobjs.append(o)
-        if stale(o, [i[5], tool, sigs]):
-            ljobs.append([tool, "lower", "--target", a.target, "--list", lst2, "--index", str(idx), "--sigs", sigs, "-o", o])
+        cmd = [tool, "lower", "--target", a.target, "--list", lst2, "--index", str(idx), "--sigs", sigs,
+               levels.get(i[5], "-O2"), "-o", o]
+        if stale(o, [i[5], tool, sigs]) or new_flags(o, [a.target, cmd[-3]]):
+            ljobs.append(cmd)
 
     def low(cmd):
         try:
             run(["nice", "-n", "10"] + cmd)
+            with open(cmd[-1] + ".cmd", "w") as f:
+                f.write(json.dumps([a.target, cmd[-3]]))
         except RuntimeError as ex:
             errs.append(str(ex))
     list(pool.map(low, ljobs))
@@ -292,6 +309,10 @@ def main():
         cmd = ["clang", "--target=" + a.target, "-fuse-ld=lld", "-no-pie", "-Wl,--export-dynamic"] + hobjs + nobjs + \
               [gs, os.path.join(gdir, "aliases.ld"), "-lm", "-lpthread", "-ldl", "-o", exe]
     run(cmd)
+    # the game starts the renderer from <its folder>/gpu/xsg-gpu: the same 64-bit renderer the 32-bit build has
+    gpu = os.path.join(out, "gpu")
+    if not os.path.lexists(gpu):
+        os.symlink(os.path.relpath(os.path.join(os.path.abspath(a.build), "gpu"), out), gpu)
     log("native: %s" % exe)
 
 

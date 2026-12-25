@@ -52,13 +52,15 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 
 ## The 64-bit game process: x32 lowering (X32.md)
 
-- Linux x86-64 boots headless with the software GS and plays the opening like the 32-bit build. Next: the agent socket with
-  `wingame.py` (symbols from `port/build-x32/gen/x32.map`), xsg-gpu over shared memory, longer scripted runs against `.work/original`.
-- The GS-sync log counts frames from 0 where the 32-bit build counts from 1: find out why.
-- 44 game files the 32-bit build compiles at -O0 (`-fkeep-static-functions`) are optimized here: check them first if behaviour differs.
-- The Mac: lower for `arm64-apple-macos`, the host layer's macOS paths (files in Application Support, CoreAudio), the `.app` with both processes.
-- Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress).
-- `x32 lower`: InitialExec TLS on ELF; no unwinder, so `backtrace()` in the x32 world is empty (the host's fault report prints the native stack).
+- Linux x86-64 plays like the 32-bit build (X32.md, Status), built beside it with `-DXSG_X32=ON`. To make it the game:
+  the owner's play-through, then the package (`port/linux`, the AppImage) with `x32/xsg` in place of `xsg`.
+- Not checked in the 64-bit build: achievements (need a login), mods, texture packs, a long play past the first hours.
+- The sampling profiler (`[debug] sample`, `prof.c`) finds no stack: the x32 world's `backtrace()` returns nothing.
+  The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
+- The Mac: lower for `arm64-apple-macos`, the host layer's macOS paths (files in Application Support, CoreAudio,
+  `xsg-gpu` over POSIX shared memory instead of memfd), the `.app` with both processes.
+- Windows x64: a host layer for it (VirtualAlloc window, fibers, WaitOnAddress, a file mapping for `xsg-gpu`), PE/COFF link.
+- `x32 lower`: InitialExec TLS on ELF.
 
 ## Bugs
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black

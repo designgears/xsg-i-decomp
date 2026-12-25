@@ -139,6 +139,7 @@ int access(const char *path, int mode)
 }
 
 int fsync(int fd) { return x32h_fsync(fd); }
+int fchmod(int fd, mode_t mode) { return x32h_fchmod(fd, mode); }
 int ftruncate(int fd, off_t len) { return x32h_ftruncate(fd, len); }
 int ftruncate64(int fd, __off64_t len) { return x32h_ftruncate(fd, len); }
 
@@ -482,7 +483,8 @@ int timer_settime(timer_t t, int f, const struct itimerspec *restrict v, struct 
 
 /* no unwinder for the lowered code: the host's fault report shows the native stack */
 int backtrace(void **b, int n) { (void)b; (void)n; return 0; }
-void backtrace_symbols_fd(void *const *b, int n, int fd) { (void)b; (void)n; (void)fd; }
+/* the x32 world has no unwinder of its own: the native stack names the lowered functions (F.<unit>.<name>) */
+void backtrace_symbols_fd(void *const *b, int n, int fd) { (void)b; (void)n; x32h_backtrace_fd(fd); }
 
 /* ---- dlopen: libasound.so.2 only, a stand-in over the host's sound -------------------------------- */
 struct pcm { int h; unsigned rate, channels; };

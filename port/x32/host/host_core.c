@@ -509,7 +509,7 @@ static int sig_native(int s)
 int x32h_kill(int pid, int sig) { return host_ret(kill(pid, sig_native(sig))); }
 
 /* signals: x32 handlers for the ones the runtime asks for (SIGALRM, the
- * [debug] timeout); faults stay with the host's own report (fault_report) */
+ * [debug] timeout); a fault's handler is only noted, fault_report calls it */
 static uint32_t sig_handler[65];
 
 static void on_signal(int nsig)
@@ -532,8 +532,8 @@ int x32h_signal(int sig, x32p handler, int siginfo)
 {
     (void)siginfo;
     if (sig < 1 || sig > 64) { host_set_errno(22); return -1; }
-    if (is_fault(sig)) return 0;
     sig_handler[sig] = handler;
+    if (is_fault(sig)) return 0;
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = handler == 0 ? SIG_DFL : handler == 1 ? SIG_IGN : on_signal;
@@ -550,23 +550,44 @@ int x32h_raise(int sig)
 
 unsigned x32h_alarm(unsigned s) { return alarm(s); }
 
-/* a fault: where, in native code and in the window, then the default action */
+void x32h_backtrace_fd(int fd)
+{
+    void *bt[64];
+    backtrace_symbols_fd(bt, backtrace(bt, 64), fd);
+}
+
+/* a fault: where, in native code and in the window; then the game's own report (host_main.c on_fault: the
+ * frame, the overlay, into the log file) if it set one, else the native stack here; then the default action */
 static void fault_report(int sig, siginfo_t *si, void *uc)
 {
     (void)uc;
+    static volatile sig_atomic_t in_report;
     char b[256];
     uintptr_t a = (uintptr_t)si->si_addr, base = (uintptr_t)x32_base;
-    int n;
-    if (a >= base - (2ull << 30) && a < base + (8ull << 30))
+    int n, in_window = a >= base - (2ull << 30) && a < base + (8ull << 30);
+    if (in_window)
         n = snprintf(b, sizeof b, "xsg (x32): signal %d at window offset %+lld (last indirect call 0x%08x)\n",
                      sig, (long long)(a - base), x32_lasttok);
     else
         n = snprintf(b, sizeof b, "xsg (x32): signal %d at native address %p (last indirect call 0x%08x)\n",
                      sig, si->si_addr, x32_lasttok);
     (void)!write(2, b, (size_t)n);
-    void *bt[64];
-    int k = backtrace(bt, 64);
-    backtrace_symbols_fd(bt, k, 2);
+    int s = 1;
+    while (s < 65 && (sig_native(s) != sig || !is_fault(s))) s++;
+    uint32_t sp = x32_sp;
+    if (s < 65 && sig_handler[s] > 1 && sp && !in_report) {
+        in_report = 1;
+        /* i386 siginfo_t (128 bytes, si_addr at 12, 0 outside the window), a zero ucontext_t, below the frame */
+        uint32_t info = ((sp - 0x10000) & ~15u) - 1024;
+        memset(P(info), 0, 1024);
+        *(int32_t *)P(info) = s;
+        *(uint32_t *)P(info + 12) = in_window ? (uint32_t)(a - base) : 0;
+        x32_sp = info;
+        ((void (*)(uint32_t, uint32_t, uint32_t))x32_fn(sig_handler[s]))((uint32_t)s, info, info + 128);
+        x32_sp = sp;
+    } else {
+        x32h_backtrace_fd(2);
+    }
     signal(sig, SIG_DFL);
     raise(sig);
 }

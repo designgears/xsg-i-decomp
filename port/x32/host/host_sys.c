@@ -109,6 +109,7 @@ int x32h_stat(x32p path, x32p st)
 }
 
 int x32h_fsync(int fd) { return host_ret(fsync(fd)); }
+int x32h_fchmod(int fd, unsigned mode) { return host_ret(fchmod(fd, (mode_t)mode)); }
 int x32h_ftruncate(int fd, int64_t len) { return host_ret(ftruncate(fd, len)); }
 
 int x32h_fcntl(int fd, int cmd, int arg)

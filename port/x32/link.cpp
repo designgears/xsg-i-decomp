@@ -74,6 +74,7 @@ struct Sym {  // a definition
   int chunk = -1;
   uint64_t off = 0;
   uint32_t value = 0;  // address or token
+  uint64_t size = 0;   // data: the object's size (0: not known)
   GlobalAlias *alias = nullptr;
 };
 
@@ -177,6 +178,7 @@ struct Linker {
       s.weak = g.hasWeakLinkage() || g.hasLinkOnceLinkage() || g.hasCommonLinkage();
       s.linkonce = g.hasLinkOnceLinkage();
       s.chunk = ci;
+      s.size = dl.getTypeAllocSize(g.getValueType());
       addSym(s);
     }
     // top-level asm: only constants (.set name, value) are understood
@@ -284,6 +286,7 @@ struct Linker {
       s.weak = weak;
       s.chunk = secChunk[(*si)->getIndex()];
       s.off = cantFail(sym.getValue());
+      s.size = object::ELFSymbolRef(sym).getSize();
       s.key = (s.local ? in.tuid : in.unit) + "." + name;
       addSym(s);
     }
@@ -597,6 +600,49 @@ struct Linker {
       auto *at = ArrayType::get(ent, els.size());
       new GlobalVariable(*m, at, true, GlobalValue::ExternalLinkage, ConstantArray::get(at, els), std::string("xsg_ovtab_") + u);
     }
+    // per unit: the achievements' address table (link_xsg.py's ram_table, runtime/ach_map.c): PS2 address, size,
+    // object and name of every variable of the unit that the port defines by the same name, at the same size
+    StructType *rent = StructType::get(ctx, {I32, I32, P, P});
+    for (const char *u : {"main", "ov01", "ov02", "ov10", "ov11", "ov12"}) {
+      struct PS2Sym { uint32_t addr, size; std::string name; bool func; };
+      std::vector<PS2Sym> mine;
+      std::ifstream in(root + "/config/symbols/" + u + ".txt");
+      std::string line;
+      std::regex re(R"(\s*(\S+)\s*=\s*0x([0-9A-Fa-f]+);(.*))"), sz(R"(size:0x([0-9A-Fa-f]+))");
+      bool ov = std::string(u) != "main";
+      while (std::getline(in, line)) {
+        std::smatch mm, zm;
+        if (!std::regex_match(line, mm, re)) continue;
+        uint32_t addr = std::stoul(mm[2].str(), nullptr, 16);
+        std::string rest = mm[3].str();
+        uint32_t size = std::regex_search(rest, zm, sz) ? std::stoul(zm[1].str(), nullptr, 16) : 0;
+        if ((addr >= 0xA00000) == ov) mine.push_back({addr, size, mm[1].str(), rest.find("type:func") != std::string::npos});
+      }
+      std::stable_sort(mine.begin(), mine.end(), [](auto &a, auto &b) { return a.addr < b.addr; });
+      std::vector<Constant *> rows;
+      for (size_t i = 0; i < mine.size(); i++) {
+        const PS2Sym &x = mine[i];
+        if (x.func) continue;
+        uint32_t gap = i + 1 < mine.size() ? mine[i + 1].addr - x.addr : x.size;
+        int si = ownDef(u, x.name);
+        if (si < 0 || syms_[si].func || syms_[si].chunk < 0) continue;
+        uint64_t host = syms_[si].size;  // 0: unknown, as a symbol of the data skeleton's .bss
+        if (x.size && host && !(x.size <= host && host <= std::max(gap, x.size))) continue;
+        uint32_t n = x.size ? x.size : (!host || host <= gap) ? gap : 0;
+        if (!n) continue;
+        Constant *obj = m->getOrInsertGlobal("x32key:" + syms_[si].key, Type::getInt8Ty(ctx));
+        Constant *nm = ConstantExpr::getPointerCast(
+            IRBuilder<>(ctx).CreateGlobalString(x.name, "x32.ramname", 0, m.get()), P);
+        rows.push_back(ConstantStruct::get(rent, {ConstantInt::get(I32, x.addr), ConstantInt::get(I32, n), obj, nm}));
+      }
+      uint32_t lo = mine.empty() ? 0 : mine.front().addr, hi = 0;
+      for (auto &x : mine) hi = std::max(hi, x.addr + x.size);
+      auto *at = ArrayType::get(rent, rows.size());
+      Constant *tab = ConstantStruct::getAnon(ctx, {ConstantInt::get(I32, lo), ConstantInt::get(I32, hi),
+                                                    ConstantInt::get(I32, rows.size()), ConstantArray::get(at, rows)});
+      new GlobalVariable(*m, tab->getType(), true, GlobalValue::ExternalLinkage, tab, std::string("xsg_ramtab_") + u);
+      ramReport.push_back(std::string(u) + ": " + std::to_string(rows.size()) + " variables mapped");
+    }
     // the static constructors, in order
     std::stable_sort(ctors.begin(), ctors.end(), [](auto &a, auto &b) { return a.first < b.first; });
     Function *cf = Function::Create(FunctionType::get(V, false), GlobalValue::ExternalLinkage, "x32_ctors", *m);
@@ -607,6 +653,7 @@ struct Linker {
     return m;
   }
   std::map<std::string, std::string> absFnStub;  // name -> key of its stub
+  std::vector<std::string> ramReport;              // per unit: variables in the achievements' table
   int firstBC() {
     for (size_t i = 0; i < ins.size(); i++)
       if (mods[i]) return i;
@@ -951,6 +998,8 @@ struct Linker {
     std::ofstream rep(outDir + "/x32_link.txt");
     rep << "# trampolines\n";
     for (auto &[n, a] : tramps) rep << n << " 0x" << std::hex << a << std::dec << "\n";
+    rep << "# achievements' address table\n";
+    for (auto &l : ramReport) rep << l << "\n";
     rep << "# function stubs\n";
     for (auto &n : fstubs) rep << n << "\n";
     rep << "# data stubs\n";
