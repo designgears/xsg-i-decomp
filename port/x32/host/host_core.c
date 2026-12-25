@@ -641,8 +641,12 @@ int x32h_spawn(x32p pid, x32p path, x32p actions, int nactions, x32p argv, x32p 
     posix_spawn_file_actions_destroy(&fa);
     free(av);
     if (envp) free(ev);
-    if (r == 0 && pid) *(int32_t *)P(pid) = child;
-    return r ? host_errno_from_native(r) : 0;
+    if (r) {   /* posix_spawn (port/x32/libc) reads -1 and errno, as from every other call */
+        host_set_errno(host_errno_from_native(r));
+        return -1;
+    }
+    if (pid) *(int32_t *)P(pid) = child;
+    return 0;
 }
 
 int x32h_execv(x32p path, x32p argv)
