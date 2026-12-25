@@ -248,6 +248,8 @@ void Pointer(ImVec2 c, ImVec2 dir, float s) {
     ui.dl->AddTriangleFilled(pts[0], pts[2], pts[3], A(c::kText));
 }
 
+float ArrowSize(const View& v) { return std::clamp(v.k * 8 * 0.7f, 10 * ui.s, 18 * ui.s); }
+
 /* A room's mark beside its middle: what its colour says once more; around it its Segment Address, losses, the goal */
 void Mark(const View& v, int i, float s) {
     const AreaRoom& r = Room(i);
@@ -280,9 +282,15 @@ void Mark(const View& v, int i, float s) {
         TextAt(kMicro, u / 34, sx, sy, A(c::kInk), t, kC);
         if (!open) IconAt(ic::kLock, sx + u * 0.7f, sy + u * 0.5f, u * 0.7f, A(c::kDown));
     }
-    if (r.state & AREA_HERE) {    // where the player is: a white tag over the room's mark
+    if (r.state & AREA_HERE) {    // where the player is: a white tag over their arrow, over the room's mark without one
+        float tx = cx, tb = cy - u * 1.15f;
+        ImVec2 me, dir;
+        if (Player(&me, &dir)) {
+            const ImVec2 p = v.Of(me);
+            tx = p.x / ui.s, tb = p.y / ui.s - ArrowSize(v) / ui.s - u * 0.45f;
+        }
         const float w = TextW(kMicro, "You") * u / 22 + u * 0.8f;
-        const R tag{cx - w * 0.5f, cy - u * 2.1f, w, u * 0.95f};
+        const R tag{tx - w * 0.5f, tb - u * 0.95f, w, u * 0.95f};
         Round(tag, A(mapc::kYou), u * 0.2f);
         TextAt(kMicro, u / 24, tag.cx(), tag.cy(), A(c::kInk), "You", kC);
         Tri({tag.cx() - u * 0.22f, tag.b()}, {tag.cx() + u * 0.22f, tag.b()}, {tag.cx(), tag.b() + u * 0.3f}, A(mapc::kYou));
@@ -354,7 +362,7 @@ void Sheet(const View& v, const R& box) {
                 IconAt(ic::kPackage, c.x / ui.s, c.y / ui.s, ms * 0.6f / ui.s, A(mapc::kFind));
             }
         const ImVec2 c = v.Of(me);
-        if (box.has({c.x / ui.s, c.y / ui.s})) Pointer(c, dir, std::clamp(unit * 0.7f, 10 * ui.s, 18 * ui.s));
+        if (box.has({c.x / ui.s, c.y / ui.s})) Pointer(c, dir, ArrowSize(v));
     }
 }
 
