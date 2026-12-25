@@ -29,6 +29,7 @@
 #include "engine/eg.h"
 #include "engine/eg_card.h"
 #include "engine/eg_hdr.h"
+#include "engine/eg_picture.h"
 #include "engine/eg_warm.h"
 #include "native.h"
 #include "native_fx.h"
@@ -718,7 +719,7 @@ struct Renderer {
         *sh = src ? int(src->get_height()) : 0;
         *src_h = *sh;
         if (const Vulkan::Image* own = pinned ? pinned.get() : eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
-            *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = 448;
+            *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = eg::picture::Exact() ? 448 : 0;   // (integer scaling: of the PS2's lines only)
             if (wide) *wide = xsgnative::WideW() > kNarrowW && !eg::Narrow(*own);
             return own;
         }

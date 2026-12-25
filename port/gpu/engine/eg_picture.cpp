@@ -206,6 +206,7 @@ Plan Next(int64_t period) {
 }
 
 unsigned Version() { return g_version; }
+bool Exact() { return g_set.exact; }
 void Enlarge(int k) {
     if (k != g_enlarge) g_enlarge = k, ++g_version;
 }

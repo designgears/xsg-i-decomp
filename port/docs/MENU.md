@@ -180,10 +180,10 @@ environment variable the setting took over; it is no longer read.
 | `[display] fullscreen` | `1` | 0, 1 | live | `XSG_GPU_FULLSCREEN` | Borderless fullscreen (F11 and Alt + Enter toggle). |
 | `[display] window_scale` | `3` | 1..5 | live | `XSG_GPU_SCALE` | The window's height when not fullscreen: 480, 720, 900, 1080 or 1440 lines. |
 | `[display] present` | `mailbox` | mailbox, fifo, immediate, auto | live | `XSG_GPU_PRESENT` | Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1). |
-| `[display] frame_rate` | `original` | original, 60, 120, 144, 165, 240, display, unlimited | live | – | Pictures a second: the game's own (30 mostly), or others drawn between them (native renderer). The game's speed stays what it is; it is seen one of its pictures later. |
+| `[display] frame_rate` | `original` | original, 60, 120, 144, 165, 240, display, unlimited | live | – | Pictures a second: the game's own (30 mostly), or others drawn between them (new engine). The game's speed stays what it is; it is seen one of its pictures later. |
 | `[display] aspect` | `4:3` | 4:3, 16:9, stretch | live | `XSG_GPU_ASPECT` | Display aspect ratio. |
-| `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window or integer scaling. |
-| `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | Blit filter. |
+| `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window, or integer scaling: whole multiples of 448 lines. Only for a picture of the PS2's lines (engine = ps2, or resolution = exact). |
+| `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | How a picture of the PS2's lines (engine = ps2, or resolution = exact) is enlarged to the window. The new engine draws others at the window's size. |
 | `[display] ui` | `modern` | modern, original | live | `XSG_GPU_UI` | The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D). |
 | `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, deck, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard; on a Steam Deck its own). |
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
@@ -193,7 +193,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] screen_shake` | `100` | 0..100 | live | – | How much of the fights' camera shake is left (percent; 0: none). Scenes keep theirs. |
 | `[display] flashes` | `100` | 20..100 | live | – | How much light full-screen flashes add, in fights and scenes (percent; the new graphics engine). |
 | `[display] color_safe` | `0` | 0, 1 | live | – | 1: color-blind-safe colors for marks told apart by color alone, and a ring around enemies on the maps. |
-| `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
+| `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
 | `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
 | `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
@@ -214,10 +214,10 @@ environment variable the setting took over; it is no longer read.
 | `[display] crt_bloom` | `-1` | -1..100 | live | `XSG_GPU_CRT_BLOOM` | CRT bloom, bright areas spreading (percent; -1: the style's). |
 | `[display] crt_curvature` | `-1` | -1..100 | live | `XSG_GPU_CRT_CURVATURE` | CRT screen curvature (percent; -1: the style's). |
 | `[renderer] gs` | `gpu` | gpu, soft, both | restart | `XSG_GS` | GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare). |
-| `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer: 448 lines times this. auto: what the window's height needs. |
-| `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
-| `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
-| `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution, native renderer). |
+| `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | With resolution = exact (and the classic renderer): 448 lines times this. auto: what the window's height needs. |
+| `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Classic renderer (debug.classic): the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
+| `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (classic renderer, debug.classic). |
+| `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution; not with engine = ps2). |
 | `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Older files: engine = classic is read as new, or as ps2 with native = 0. |
 | `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
 | `[renderer] antialiasing` | `1` | 0, 1 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less. |
@@ -225,12 +225,12 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
 | `[renderer] light_quality` | `full` | small, full | live | – | New renderer: how finely `ao` is worked out. small: for graphics cards that are short of time. |
-| `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off. |
+| `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off. |
 | `[renderer] shadow_angle` | `40` | 0..85 | live | `XSG_GPU_SHADOW_ANGLE` | Shadow light lean from the game's overhead light (degrees). |
 | `[renderer] shadow_azimuth` | `135` | 0..359 | live | `XSG_GPU_SHADOW_AZIMUTH` | Shadow light direction around the vertical (degrees, world space): one sun for the whole scene. |
 | `[renderer] vulkan_overlays` | `0` | 0, 1 | restart | – | 1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw. |
 | `[renderer] gpu` | (empty) | text | restart | `XSG_GPU_DEVICE` | Vulkan GPU index (blank: the discrete one); the log lists them. |
-| `[renderer] ssaa` | `1` | 1, 2, 4, 8, 16 | restart | `XSG_GPU_SSAA` | Super-sampling of the PS2 graphics emulation (what the native renderer does not draw). Costs memory; 1 is right with the native renderer. |
+| `[renderer] ssaa` | `1` | 1, 2, 4, 8, 16 | restart | `XSG_GPU_SSAA` | Super-sampling of the PS2 graphics chip reproduced (engine = ps2). Costs memory. |
 | `[renderer] ssaa_textures` | `0` | 0, 1 | restart | `XSG_GPU_SSAA_TEX` | Super-sampled textures (SSAA >= 2). |
 | `[renderer] hires_scanout` | `0` | 0, 1 | live | `XSG_GPU_HIRES` | High-resolution scanout (SSAA >= 4). |
 | `[game] fps_limit` | `60` | 60, 30, 120, uncapped | live | `XSG_FAST` | Vblank rate = game speed; uncapped replaces XSG_FAST=1. |

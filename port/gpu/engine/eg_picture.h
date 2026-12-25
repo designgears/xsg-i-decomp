@@ -28,6 +28,8 @@ void Window(uint32_t wide, int scale, uint32_t w, uint32_t h);
 /* For a picture shown for so long (ns; 0: not known): `auto` goes by the time it has */
 Plan Next(int64_t period = 0);
 unsigned Version();                     /* another number when the next picture would come out otherwise */
+/* The pictures are 448 lines times native_scale: only such a one is enlarged to the window afterwards (the others come at its size) */
+bool Exact();
 /* Photo mode (eg_photo.cpp): k > 0: the pictures are the window's size times k, whatever [renderer] resolution says (exact: native_scale
    times k); 0: as it says */
 void Enlarge(int k);

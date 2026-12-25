@@ -14,6 +14,7 @@
 #include "../deck.h"
 #include "../engine/eg_card.h"
 #include "../engine/eg_hdr.h"
+#include "../engine/eg_picture.h"
 #include "../drawn_by.h"
 #include "../ui/photo.h"
 #include "../ui/prompts.h"
@@ -209,8 +210,8 @@ Row PathRow(const char* key, const char* name, const char* help, FileAsk what) {
 }
 
 std::vector<Section> Make() {
-    const auto native = [] { return Native() ? nullptr : "Only used by the HD renderer."; };
-    const auto exact = [] { return Native() ? "Only used by the PS2-accurate renderer." : nullptr; };
+    const auto chip = [] { return !Native(); };
+    const auto lines = [] { return !Native() || eg::picture::Exact(); };    // a picture of the PS2's lines, enlarged to the window
     const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? "The CRT filter is off." : nullptr; };
     const auto hdr_screen = [] { return eg::hdr::ScreenOn(); };
     const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : "HDR is off."; };
@@ -265,7 +266,7 @@ std::vector<Section> Make() {
                {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
                 {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
                 {"display", "Match display", "The refresh rate of your display."},
-                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).Off(native),
+                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).If(Native),
         Choice("display.present", "V-Sync", "Synchronizes the image with your display to prevent tearing. The game itself always runs at 60 steps per second.",
                {{"mailbox", "Fast", "No tearing and little input lag. Best for almost every display."},
                 {"fifo", "On", "No tearing. A display below 60 Hz slows the game down."},
@@ -334,23 +335,24 @@ std::vector<Section> Make() {
                {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
         Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next),
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
-              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").Off(native),
+              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(Native),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
                {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
-                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).Off(native),
-        Head("PS2-accurate renderer"),
-        Choice("display.filter", "Upscaling", "How the image is scaled to your display.",
-               {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}),
+                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).If(Native),
+        Head("Scaling").If(lines),
+        Choice("display.filter", "Upscaling", "How the picture, drawn at the PS2's lines, is enlarged to your display.",
+               {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}).If(lines),
         Choice("display.scale_mode", "Integer scaling", "Scales by whole numbers only: every pixel has the same size, with bars around the image.",
-               {{"fit", "Off", ""}, {"integer", "On", ""}}).Adv(),
+               {{"fit", "Off", ""}, {"integer", "On", ""}}).If(lines).Adv(),
+        Head("PS2 graphics chip").If(chip),
         Choice("renderer.ssaa", "Anti-aliasing", "Supersampling (SSAA): several samples for every pixel, for smoother edges.",
                {{"1", "Off", ""}, {"2", "SSAA 2x", ""}, {"4", "SSAA 4x", ""}, {"8", "SSAA 8x", ""}, {"16", "SSAA 16x", ""}})
-            .Cost("Each step doubles the video memory this renderer uses.").Off(exact).Adv(),
+            .Cost("Each step doubles the video memory the chip uses.").If(chip).Adv(),
         Toggle("renderer.ssaa_textures", "Texture supersampling", "Samples textures as finely as edges.")
-            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 2 ? "Requires anti-aliasing." : nullptr; }).Adv(),
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 2 ? "Requires anti-aliasing." : nullptr; }).If(chip).Adv(),
         Toggle("renderer.hires_scanout", "High-res output", "Uses the extra samples for a higher resolution instead of smoother edges.")
-            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 4 ? "Requires SSAA 4x or higher." : nullptr; }).Adv(),
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 4 ? "Requires SSAA 4x or higher." : nullptr; }).If(chip).Adv(),
         Head("Hardware"),
         Info("Graphics card", "To use another one, set [renderer] gpu in the settings file.", xsgmenu::GpuName),
         Toggle("renderer.vulkan_overlays", "Third-party overlays", "Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them "
