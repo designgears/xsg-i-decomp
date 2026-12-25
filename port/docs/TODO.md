@@ -54,6 +54,18 @@ As of 2026-12-25. Take a line out when it is done.
   effect missing or drawn otherwise; where pictures differ, the fight took another turn (the two renderers start a fight a few vblanks apart).
   Sophie Peithos in the story's fight (from `.work/ending`'s pm_3170, `sophiefx.py`): the dark world with the pale party and the black ball
   with hard corners is drawn so by `ps2` too (`p4_sophie_sphere_pair.jpg`). Not seen: cf9014's fight (it did not start), KOS-MOS's A.G.W.S.
+- What a strong card gets on a first start (`ultra`: 200 %, shadows 60, occlusion 50, enhanced skies and textures, the display's frame rate),
+  where there is no `ps2` picture to hold it against (2026-12-26, `.work/tools/picture5/`, sheets `.work/shots/picture5/p5_*`): 45 rooms over
+  the whole game each with everything on and with shadows, occlusion and the enhanced sky off in turn (`look5.py`; where a picture changed,
+  three rounds of it, `ROUNDS=3`), 12 scenes with close faces at Ultra, the fights cf9003 9005 9012 9015 9021 9022 9024 9025 at Ultra against
+  picture4's at the defaults, and the third-person camera in cf0060 0230 0560 0621 1210 1430 1720 2030 2420 3120 turned four ways and walked
+  into walls (`cam5.py`). No shadow floats, stripes or is cut off, no halo round people or over fog, glow or text, effects as bright as
+  without the additions, faces lit. What looked dimmed (cf0560's hologram, cf2860's wall, cf2410's trees) changes from round to round with
+  each addition on or off: the game's own animation. Fixed: the sides pass (occlusion), the shadows' and the book's drew a part that reads a
+  buffer the picture had not made yet, and xsg-gpu fell over (ev2021 where it goes to the U-TIC hall, ev3300 twice; `Issue` leaves such a
+  draw out). Camera: pushed in to 0.8 to 1 m in corners of cf0560, cf0621, cf1720 and cf3120, her head large but no wall in the lens;
+  cf3120's room has no ceiling and looking up over its walls shows black (`c2/cf3120.jpg`), the only one of the ten; not worth keeping the
+  camera further off for. Not seen: Windows, other cards, rooms looked at from more than one spot.
 - cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
   Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
   pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).

@@ -843,6 +843,9 @@ void Bind(Vulkan::CommandBuffer& cmd, const PartBuffers& pb) {
 }
 void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index) { Issue(cmd, pb, d, index, d.first, d.n); }
 void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index, uint32_t first, uint32_t n) {
+    /* A buffer the game reads before anything made it: the drawing makes it (Stage::Read), but the passes before it (sides, shadows,
+       the book) come first, and there is nothing to read yet (ev2021, ev3300: the renderer fell over) */
+    if (!d.look.img && d.source >= 0 && !BufferImage(d.source)) return;
     if (d.look.img) cmd.set_texture(0, 2, d.look.img->get_view(), *d.look.sampler);
     else cmd.set_texture(0, 2, (d.source >= 0 ? *BufferImage(d.source) : d.image ? *d.image->img : *g_white).get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
