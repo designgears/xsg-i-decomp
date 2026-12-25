@@ -13,6 +13,7 @@
 #include "pcmenu/pm_common.h"
 #include "xsg_mouse.h"
 #include "xsg_rt.h"
+#include "xsg_taps.h"
 
 extern HudShared *xsg_hud_shared(void);     /* hud.c */
 extern void xsg_hud_put(HudHead *dst, const HudHead *src, unsigned size);
@@ -45,11 +46,12 @@ int xsg_rg_pads(void) { return back() ? (int)back()->pads : 0; }
 int xsg_pad2_read(unsigned *buttons, unsigned char stick[4])
 {
     const HudBack *b = back();
+    static XsgTaps taps;
     int i;
 
     if (!b || !b->pad2)
         return 0;
-    *buttons = b->buttons2;
+    *buttons = xsg_taps(&taps, b->buttons2, b->downs2, 16);
     for (i = 0; i < 4; i++)
         stick[i] = (unsigned char)b->stick2[i];
     return 1;
@@ -327,13 +329,14 @@ static unsigned doing(int pad)
         {0x0020, HUD_DO_JUMP}, {0x0040, HUD_DO_BRAKE}, {0x0010, HUD_DO_THROW}, {0x0080, HUD_DO_BOTH}};
     const unsigned char *p = PadData + 0x68 * pad;
     const unsigned held = p[0x28] | p[0x29] << 8;
+    static XsgTaps taps;
     unsigned act = 0, i;
 
     for (i = 0; i < sizeof map / sizeof map[0]; i++)
         if (held & map[i].button)
             act |= map[i].act;
     if (pad == 0 && back())
-        act |= back()->doing;
+        act |= xsg_taps(&taps, back()->doing, back()->doing_downs, 9);
     return act;
 }
 

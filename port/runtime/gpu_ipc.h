@@ -171,7 +171,9 @@ typedef struct {
     volatile uint32_t updates;     /* bumped on every publish (diagnostics) */
     volatile uint32_t rumble;      /* written by the game (scePadSetActDirect), outside seq: bits 0-7 the large motor's
                                       speed, bit 8 the small one on */
-    uint32_t reserved[10];
+    volatile uint8_t downs[16];    /* presses per SCE_PAD bit (counters): a press and its release between two reads still
+                                      count (xsg_taps.h) */
+    uint32_t reserved[6];
 } GpuPad;
 
 /* Native mouse (port/docs/MOUSE.md): the pointer, written by xsg-gpu every frame and read

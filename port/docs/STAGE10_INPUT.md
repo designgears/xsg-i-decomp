@@ -22,7 +22,7 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
 * `GpuPad` (port/runtime/gpu_ipc.h, protocol version 2): `buttons` (SCE_PAD mask, active
   high), `stick[4]` in DS2 byte order (right x, right y, left x, left y; 0x80 = centre,
   0 = up/left), `press[12]` (DS2 pressure order R L U D △ ○ ✕ □ L1 R1 L2 R2), `active`,
-  `gamepads`, `updates`. Only 32-bit fields, so the i386 and x86-64 layouts agree. The
+  `gamepads`, `updates`, `downs[16]` (bytes). Only 32-bit fields and bytes, so the i386 and x86-64 layouts agree. The
   writer bumps `seq` to odd, writes, then to even; the reader retries on odd/changed `seq`.
 * State comes from SDL events only (key down/up, gamepad button/axis), never from
   `SDL_GetKeyboardState`, so injected events follow exactly the real path. Key state is
@@ -32,6 +32,16 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
 * The state is published after the event pump of each vsync, so input reaches the game's
   next `scePadRead`. Latency is one vblank plus however far the game runs ahead of the
   renderer in the ring (normally under a frame).
+* **Short presses** (2026-12-25): a tap of a key or a pad button is 2 to 4 frames, and under a stalled
+  picture its press and release come in the same look; as a level only, it was often never seen (the
+  publish or the game's read fell before the press and after the release). So xsg-gpu also counts the
+  presses of each button (`GpuPad.downs`, per SCE_PAD bit; `HudBack.doing_downs` for the A.G.W.S. keys,
+  `downs2` for the second player), counted at the event, and the game's read turns them back into a
+  level (`port/runtime/xsg_taps.h`): each press is down for one read at least, two between the same
+  reads are down, up, down, a held button is exactly as long as it is held. At most two are kept, so
+  presses while the game stood still are not played back. The menus take the pad once a frame
+  (`MenuPad`): a button that came and went since the last one is down for that frame. Keys, clicks and
+  the wheel reach the menus as events and the game's mouse as counters already.
 * **Merge with `XSG_PAD`**: buttons are OR'ed with the script. Pressure bytes come from the
   live pad, and are 0xff for scripted buttons. `XSG_PAD_LIVE=0` ignores live input (a pure
   scripted run on a desktop). `XSG_PAD_STICK=FROM-TO:LX,LY[:RX,RY],...` scripts the analog
@@ -167,6 +177,11 @@ Through `pad`: the centring button and rumble per motor (`.work/tools/feel/vpad.
 The hook also works headless: with `XSG_GPU_HEADLESS=1` and `XSG_GPU_INPUT_TEST` set,
 xsg-gpu starts only SDL's event subsystem (no window, no real devices) to carry the
 synthetic events. Without the hook, headless stays neutral.
+
+A hold of 0 pushes the press and the release in the same vblank: a tap the renderer sees in one look
+(`.work/tools/hours/taps.py` counts taps that way and of 1 to 3 vblanks at the game's reads and in a
+menu's count, keys and pad, at the frame rates `original`, 60 and 120: all arrived once, two taps a
+frame apart stayed two; before the counters, 10 of 20 one-vblank taps and none of the same-look ones).
 
 `XSG_PAD_LOG=1` (game) logs each change of the live mask and sticks
 (`[pad] vblank N: live 0x1000 sticks R 80,80 L 80,80`), and every 60 vblanks the player

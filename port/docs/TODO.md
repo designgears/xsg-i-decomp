@@ -161,8 +161,8 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   extra actions all moved, keys and SDL's virtual pad) at the title's settings, the camp menu's Party, Items and Ether pages, a shop's Buy
   dialog, the battle screen's commands, the field's hints, and the minigames (2026-12-25, `.work/tools/hours/mini_odd.py`): the casino's menu,
   exchange, slot machine and poker, the A.G.W.S. Battle's title, choosing and fight, the drill, Xenocard's main menu (not its table). Not
-  with a real pad. Headless, presses held under about 6 frames are sometimes lost (the renderer behind the game takes the press and its
-  release at once); 8 frames always arrive. Not known whether a real tap is ever lost when the renderer stalls.
+  with a real pad. Short taps no longer get lost (STAGE10_INPUT.md, Short presses); not yet tried with a real pad and keyboard under a
+  stalled picture, nor the A.G.W.S. fight's keys tapped (built the same way, not seen).
 
 ## The first hour, as a new player sees it (2026-12-25)
 

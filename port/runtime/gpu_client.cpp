@@ -11,6 +11,7 @@
 #include "gpu_client.h"
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
+#include "xsg_taps.h"
 
 #include <emmintrin.h>
 #include <cerrno>
@@ -662,20 +663,28 @@ void EngineEnd(u32 kind, u32 id, u32 len) {
     Publish();
 }
 
-/* Stage 10: a consistent copy of the live pad block (seqlock read). */
+/* Stage 10: a consistent copy of the live pad block (seqlock read), once a game frame: the presses counted since the
+   last one are down in it even when they are up again already (xsg_taps.h). */
 int PadRead(unsigned* buttons, unsigned char stick[4], unsigned char press[12]) {
+    static const uint16_t kPressBit[12] = {0x2000, 0x8000, 0x1000, 0x4000, 0x0010, 0x0020, 0x0040, 0x0080, 0x0004, 0x0008, 0x0001, 0x0002};
+    static XsgTaps taps;
     if (!shm) return 0;
     const GpuPad* p = reinterpret_cast<const GpuPad*>(reinterpret_cast<const u8*>(shm) + XSG_GPU_PAD_OFF);
     for (int tries = 0; tries < 1000; ++tries) {
         const u32 s0 = __atomic_load_n(&p->seq, __ATOMIC_ACQUIRE);
         if (s0 & 1) continue;
         if (!p->active) return 0;
-        const u32 b = p->buttons;
-        u8 st[4], pr[12];
+        const u32 level = p->buttons;
+        u8 st[4], pr[12], downs[16];
         for (int i = 0; i < 4; ++i) st[i] = u8(p->stick[i]);
         for (int i = 0; i < 12; ++i) pr[i] = u8(p->press[i]);
+        for (int i = 0; i < 16; ++i) downs[i] = p->downs[i];
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (__atomic_load_n(&p->seq, __ATOMIC_RELAXED) != s0) continue;
+        const u32 b = xsg_taps(&taps, level, downs, 16);
+        for (int i = 0; i < 12; ++i)
+            if (!(b & kPressBit[i])) pr[i] = 0;
+            else if (!(level & kPressBit[i])) pr[i] = 0xff;
         *buttons = b;
         std::memcpy(stick, st, 4);
         std::memcpy(press, pr, 12);

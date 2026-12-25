@@ -532,6 +532,8 @@ typedef struct {
     volatile uint32_t stick2[4];    /* ... rx, ry, lx, ly as in GpuPad */
     volatile int32_t look_x, look_y;/* the third-person camera's mouse: how far to the right and down, sums, milliradians */
     volatile int32_t look_wheel;    /* ... and the wheel's notches */
+    volatile uint8_t doing_downs[12];   /* presses per HUD_DO_* bit (counters, xsg_taps.h) */
+    volatile uint8_t downs2[16];    /* ... and per SCE_PAD bit of the second player's */
 } HudBack;
 
 /* ---- the buttons in a minigame's own pictures (hud_marks.c, port/gpu/ui/marks.cpp) ----
