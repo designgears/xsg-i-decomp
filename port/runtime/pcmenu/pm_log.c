@@ -100,7 +100,8 @@ static const struct {
      "Tom's pink ghost doll went missing from his shop in the Dock Colony. Be kind to it if you find it.",
      "You found Tom's doll on the Foundation. It sends you a photo by email."},
     {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3399, 999, 0, "The Professor's junk",                /* cf2110: a counter of his talks */
-     "The Professor at the Robot Academy will not work in a mess. Destroy the junk around his lab.",
+     /* the junk takes shots only on the visit a part is brought (3400 1 to 2), and his line 7 keeps Shion in until it is gone */
+     "The Professor at the Robot Academy will not work in a mess. Bring him a robot part, and he will have you destroy the junk around his lab.",
      "The junk is cleared. The Professor is back at work."},
     {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3305, 999, 0, "Robot parts",  /* cf2110 robo(): 3301..3305 each handed in */
      "The Professor is building a giant robot. Bring him the robot parts the Segment Addresses hold.",

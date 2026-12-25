@@ -111,8 +111,26 @@ Played by walking and talking (`.work/tools/side/side.py`, legs `tony`, `tom`, `
 Log's warning before and "Done" after), Tom's doll at 314 (the crates, the doll, the note, mail 76 on cf2030's line 3), the robot's head,
 the Professor's sigh, Scott and the last scene at 391 (3305, the note), Segment Addresses 7 (point 42), 1 (391), 6 and 17 (Proto
 Merkabah, 390; decoder 17 set by hand, it is the Song of Nephilim's), cf3070's data and cf3090's switch and monitoring room. Each closed
-on the Log and gave its note at the moment its flag was set. Not played: Luty's flower, the Engagement Ring, Great Joe, Mintia, the
-Destroy Runner quiz, the Professor's junk, Hammer, and the emails' answers (mail 2 is not yet in the box at point 22).
+on the Log and gave its note at the moment its flag was set.
+
+Played after them (legs `luty1`, `luty2`, `ring`, `joe`, `mintia`, `quiz`, `junk1`, `junk2`, `hammer`, `mails`, `mails_answer`,
+`mail6`, `mail6_later`), each with its note on the field and the Log's list before and after:
+- Luty's flower: at 304 her talk takes the seed (7131 1, "New side goal"); from 314 the trips count: a ride with the Captain
+  (cf1210 npc20) first only sets 7086 (Talk_npc1_1), the next "Yes, please" (Talk_npc1_DOCK) counts one and clears it, so two counted
+  trips are four rides; her middle talk at 2 (7135), her last at 3 (7136, "Side goal done"). The handing over at 314 was set by hand.
+  Her seed (cf1460, 8117) is in a room open from 170 to 303, but the same pickup is in cf1469, the Cathedral Ship's rooms in the
+  simulator from 301 (`spells[]`), so it is no more lost at 303 than the finds there; not walked to (its lift was not ridden).
+- The Engagement Ring, the Destroy Runner quiz and the Professor's junk at 314; Great Joe at 303 and Mintia at 360 with Jr. and
+  MOMO made the leader by hand (the party's leader id, SaveData + 0x10078 + 0x2C), each fight won with the one-hit cheat.
+- The Professor's junk takes shots only on the visit a robot part is brought (his counter 1 to 2 as the room starts, the units
+  given their call numbers only then); his line 7 by the exit turns Shion back until the tenth is broken, so it cannot be left
+  half done; the robot's arms were given by hand (keys 57, 58).
+- Hammer: at 314 the helm's talker (cf0511 npc2) is Tony; his talk changed no flag and no key item.
+- The emails: mail 2 (Miyuki's "Secret Email") comes on crossing cf0070's line 4, mail 6 (Vector's "Tracking Cooperation
+  Request") on cf0060's line 2, from the drill save (22). The answer is kept in bits 4 and 5 of the mail's first byte (SaveData +
+  0x10304 + 2n), as the answer + 1: "I Read Your Secret Email" stored 0x13, "I Will Help You" 0x17; Shion's reply goes into the box.
+  Mail 11 ("Here's a Sprinkle", the Sprinkle) came on cf0110's line 2 with 23 set by hand, and mail 21 ("I Would Appreciate Your
+  Help", Vector) on cf0540's line 5 at 122 with mail 6's answer put in by hand. The second answers were not tried.
 
 ## Over the field
 
