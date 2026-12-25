@@ -349,7 +349,10 @@ void PageNewGame(const R& body) {
     R area = left.in(16, 14);
     const R help = area.bottom(LineH(kRow) * 2 + 20, 10);
     Line(help.x, help.y - 4, help.r(), help.y - 4, c::kLine);
-    Para(kRow, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button ? (Plus() ? kNever : kLevels[g_diff].help) : RowHelp(g_focus), 2);
+    // (the focus as the keys above left it, not on_button: down from the last row onto Start would take Start for a
+    // part of New Game+ and read past kParts; xsg-gpu crashed so on Windows)
+    const bool on_button_now = g_focus == kGo || g_focus == kLeave;
+    Para(kRow, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button_now ? (Plus() ? kNever : kLevels[g_diff].help) : RowHelp(g_focus), 2);
 
     float content = 0;          // the rows' heights, headings included, to scroll by
     for (int row : rows)
