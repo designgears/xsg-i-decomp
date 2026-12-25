@@ -1469,6 +1469,8 @@ static void xsgCardMarks(CardGameWork *work)
     const int deck = work->models[2].visible, make = work->models[3].visible;
 
     xsg_marks_begin(work->fadeOutColor[3] / 128.0f);
+    if (work->fase == 9 && work->faseStep == 4)
+        xsg_marks_two();   /* in either look: a 2P match's second gamepad is the second player's */
     if (work->helpState && xsgCardHudUp()) {
         /* the modern help says its keys and words itself */
     } else if (work->helpState) {
@@ -1529,8 +1531,6 @@ static void xsgCardMarks(CardGameWork *work)
         /* the modern table (xsg_card_hud.c) says its keys itself */
     } else if (work->fase == 6 || (work->fase == 9 && work->faseStep == 4) ||
                ((work->fase == 10 || work->fase == 11) && work->faseStep == 6)) {   /* a match: the table names none */
-        if (work->fase == 9)
-            xsg_marks_two();
         if (work->command.flowRequest == 6) {
             xsg_mark_foot(XSG_K_CIRCLE " Choose", 0x20);
             xsg_mark_foot(XSG_K_CROSS " Back", 0x40);

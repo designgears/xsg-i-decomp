@@ -82,6 +82,7 @@ void xsg_marks_end(void)
 {
     HudShared *sh = xsg_hud_shared();
 
-    if (sh && marks.n && xsg_ui_modern())
+    /* with no marks it still goes out for a 2P match: the renderer gives the second pad to player 2 from it */
+    if (sh && (marks.n || marks.players > 1) && xsg_ui_modern())
         xsg_hud_put(&sh->marks.h, &marks.h, sizeof marks);
 }
