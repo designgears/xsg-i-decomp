@@ -659,6 +659,21 @@ int pm_shop_stock_names(int shop_type, char (*name)[PM_NAME], int max, int *thin
     return k->ok;
 }
 
+int pm_shop_held(int packed)
+{
+    const int cat = PM_CAT_OF(packed), id = PM_ID_OF(packed);
+
+    if (pm_owned(packed))
+        return 1;
+    for (int unit = 1; unit < 33 && (cat == PM_CAT_WEAPON || cat == PM_CAT_ACC); ++unit) {
+        const Unit *u = dataUnitOrgGet(unit);
+        for (int s = 0; s < 3; ++s)   /* (a weapon on an A.G.W.S.'s right mount has a second id, as in users_of) */
+            if (cat == PM_CAT_ACC ? u->acc[s] == id : u->weapon[s] && MenuRWeaponCheck2(u->weapon[s]) == id)
+                return 1;
+    }
+    return 0;
+}
+
 /* All MenuShopMain does after its loop is to reload what its models and textures overwrote. */
 void pm_shop_close(void)
 {

@@ -33,6 +33,7 @@ const char* SideIcon(const PmLogSide& s) {
     case PM_SIDE_SIM: return ic::kMonitor;
     case PM_SIDE_ERRAND: return ic::kUser;
     case PM_SIDE_FIGHT: return ic::kSword;
+    case PM_SIDE_SHOP: return ic::kStorefront;
     default: return ic::kTarget;
     }
 }

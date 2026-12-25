@@ -195,6 +195,8 @@ int pm_shop_cmd(const PmCmd *c, PmReply *r);
    the first max things go to name[], their number to *things.  1; 0: its "Buy" is locked now; -1: not to be told now (a shop is
    open, or the disc is busy and the shops' file not read yet). */
 int pm_shop_stock_names(int shop_type, char (*name)[PM_NAME], int max, int *things);
+/* For the Log (pm_log.c): 1 if the party has a weapon or accessory (packed), in the bag or worn by anybody, A.G.W.S. included */
+int pm_shop_held(int packed);
 #endif
 
 #endif

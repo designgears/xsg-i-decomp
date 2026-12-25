@@ -74,6 +74,14 @@ note over the field adds them as sentences of their own and grows to eight lines
 them itself when the menu has not yet and the disc is free, so a warning in the field counts the emails before the menu was ever opened.
 `.work/tools/log/missable.py` lists them, and finds none that can still be had later.
 
+The U-TIC battleship's finds are not lost after the Ambix (point 152), though walkthroughs count them so: by the scripts' doors and
+flags (`.work/progress/windows.py`) its rooms can be entered again from the Durandal's cf1780 (entrance 1 leads to cf1040) at
+151 to 170, 303 to 326 and 346 to 360, and the simulator has them from 162. The U-TIC Card is a find of its own (cf1020's box,
+or cf1029's), and Decoder 16 behind its door in cf1050 can be had after the Ambix: played from point 158 (the card taken from
+cf1020, soldier 2 still about) and 303, the card opens the door (flag 6015) and cf1110's box gives Decoder 16 (flag 3236), with
+no hang (`.work/tools/log/plan/d16_test.py`, pictures in `.work/shots/log/`). Players of the PS2 game report a hang there; the
+scripts show no cause and the original was not run, so the Log warns of nothing.
+
 ## Side goals
 
 Shown only once the player could know of them: Segment Addresses found and not opened (with the Segment File; whether the decoder is had, or lost; where it is hidden, by place, once the party has been there: `PmProgressSegment.decoder_area`, and the area map marks its room),
@@ -95,6 +103,20 @@ script that sets a flag and hands out an item, Ether, Tech or money):
 | Tom's doll | 7127 (Tom tells of it, cf1240) | 7137 | | cf2100: an unseen spot (npc20) behind crate id 36; breaking 36 puts up the doll (id 17), and breaking that clears the spot's talk, so it is searched first; the Pink Bug; 7156 then 7157: its photo by email (mail 76, cf2030's line 3) |
 | The Professor's junk | 3400 >= 1 (4 bits: his talks, counted) | 3399 | | cf2110 TalkHak2, the junk destroyed |
 | Robot parts | 3400 >= 1 | 3305 | | cf2110 `robo()`: keys 57+58 (arms, 3302: the Throni Blade), 60+61 (legs, 3304), 56 (head, 3301), 59 (3303), all (3305); with the counter at 5 the Professor sighs for his assistant on cf2110's line 7 (3155), which puts Scott in the Iron Man (cf2040 npc21, until 3156); Scott's talk runs on into the giant robot's scene |
+
+Shop gear: one line for each shop that sells weapons or accessories no other shop sells and nothing else gives (no box, drill
+or casino prize, enemy drop, or a script's `addItem` / `addItemWin`), naming the pieces the party has neither in the bag nor
+worn (`pm_shop_held`, A.G.W.S. included), by the game's names. It shows from the point the shop can first be reached, with how
+many goals are left while it can ("Only until the next goal is done."), and for good once it no longer can ("No longer sold").
+Not before, which would tell of places to come, and not in a game whose boxes, shops or drops are mixed. The table is
+`pm_shop_only.h`, made by `.work/tools/guide/shop_only.py` from the exported tables, the scene scripts, `pm_shop_where.h` and
+`.work/progress/windows.py`: a shop can be reached at a point when a room that opens it then is reached by that flood and open
+by the Progress page's stretches for the room (the flood alone has the Dock reachable from the Elsa at 115; the stretches alone
+the Elsa open to the end of the Song). Eight shops have such gear: 1 on the Woglinde (20 to 103: the Uniform), 2 and 3 on the
+Elsa (115 to 392), 4 in the Dock Colony (158 to 170: six pieces), 12 on the Elsa and the Foundation (362 to 383), 13, 14 and 18
+(389 to 392); every other shop's gear is sold by another shop too or had another way. A title naming two places does not fit a row of the list at text
+size 150: those say "Sold only in two places" and name them in the text. Seen at text size 150 with the Dock's six pieces
+(point 158): `.work/shots/guide/ship_door3_10_shops_t150.png`.
 
 A fight is listed only once won (nothing records that one was met). Casino prizes are `data\tanaka\CASINO.res` (51, the name at 4 in each
 124-byte entry) against the bought bytes at SaveData + 0x15190; 0, 1 and 36..38 can be bought again and are left out; 39..49 come at point 389, 50

@@ -7,7 +7,9 @@
 #include "pm_common.h"
 #include "pm_progress.h"
 #include "pm_save.h"
+#include "pm_shop.h"
 #include "pm_umn.h"
+#include "../xsg_mix.h"
 #include "../xsg_rt.h"
 #include "../xsg_settings.h"
 
@@ -51,6 +53,7 @@ typedef struct {
     const char *text;           /* the goal's text until then */
 } Step;
 #include "pm_log_table.h"
+#include "pm_shop_only.h"
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
 /* The places' names for the field, in pm_progress_table.h's order of areas: as the Log's Places and the save list have them
@@ -235,21 +238,74 @@ static PmLogSide *side_add(PmLog *out, int kind, int done, int area)
     return s;
 }
 
+/* How many goals of the story are still to come before the point `until`: by number, not by title (a goal's title would tell
+   what has not happened yet) */
+static int goals_before(int until)
+{
+    const int now = current(log_point()), last = current(until - 1);
+    int n = 0;
+
+    for (int k = now + 1, at = now; now >= 0 && k <= last; k++)
+        if (goals[k].title && strcmp(goals[k].title, goals[at].title) != 0)
+            n++, at = k;
+    return n;
+}
+
+/* One line for each shop that sells gear no other shop sells and nothing else gives (pm_shop_only.h), with the pieces the party
+   does not have: while that shop can be reached, or once it no longer can.  Not before: that would tell of places still to come.
+   Not in a game whose boxes, shops or drops are mixed (xsg_mix.c), which the table does not know. */
+static void shops_out(PmLog *out)
+{
+    const int point = log_point();
+    PmLogSide *s;
+
+    if (xsg_mix_on(NULL) & (XSG_MIX_BOXES | XSG_MIX_SHOPS | XSG_MIX_DROPS))
+        return;
+    for (int p = 0; p < COUNT(shop_phases); p++) {
+        const int gone = point >= shop_phases[p].until, a = shop_phases[p].area[0], b = shop_phases[p].area[1];
+        char list[PM_DESC] = "", name[PM_NAME], when[96] = "", where[96] = "";
+        int n = 0;
+        if (point < shop_phases[p].first)
+            continue;
+        for (int k = 0; k < COUNT(shop_only); k++) {
+            const int packed = PM_PACK(shop_only[k].cat, shop_only[k].id);
+            if (shop_only[k].shop != shop_phases[p].shop || pm_shop_held(packed))
+                continue;
+            pm_name(name, sizeof name, packed);
+            snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", n++ ? ", " : "", name);
+        }
+        if (!n || !(s = side_add(out, PM_SIDE_SHOP, 0, a)))
+            continue;
+        s->ref = shop_phases[p].shop;
+        s->count = gone ? 0 : n;
+        /* (a title of two places would not fit a row of the list at the largest text size: the text names them) */
+        if (b >= 0)
+            snprintf(where, sizeof where, "Sold %s and %s. ", area_at[a], area_at[b]);
+        snprintf(s->title, sizeof s->title, b >= 0 ? "Sold only in two places" : "Sold only %s", area_at[a]);
+        if (!gone && shop_phases[p].until <= goals[COUNT(goals) - 1].from) {
+            const int left = goals_before(shop_phases[p].until);
+            snprintf(when, sizeof when, left > 1 ? " Only for %d more goals of the story."
+                                        : left ? " Only until the next goal is done." : " Only until this goal is done.", left);
+        }
+        if (gone)
+            snprintf(s->text, sizeof s->text, "%sNo longer sold, and nothing else gives %s: %s.", where, n > 1 ? "them" : "it", list);
+        else
+            snprintf(s->text, sizeof s->text, "%sNo other shop sells %s, and nothing else gives %s: %s.%s", where,
+                     n > 1 ? "these" : "this", n > 1 ? "them" : "it", list, when);
+    }
+}
+
 static void sides_out(PmLog *out, int done)
 {
     const PmProgressKind *k = progress.kind;
     PmLogSide *s;
 
     if (!done && progress.mails_waiting && (s = side_add(out, PM_SIDE_MAIL, 0, -1)) != NULL) {
-        int mails, unread, until, cost, n = 0;
+        int mails, unread, until, cost, n;
         char when[96] = "", price[64] = "";
         pm_umn_waiting(&mails, &unread, &until);
         pm_umn_closing(0, &cost);
-        /* the goals still to come while one can be answered: a goal's title would tell what has not happened yet */
-        const int now = current(log_point()), last = current(until - 1);
-        for (int k = now + 1, at = now; now >= 0 && k <= last; k++)
-            if (goals[k].title && strcmp(goals[k].title, goals[at].title) != 0)
-                n++, at = k;
+        n = goals_before(until);
         if (until <= goals[COUNT(goals) - 1].from)
             snprintf(when, sizeof when, n > 1 ? " One of them only for %d more goals of the story."
                                         : n ? " One of them only until the next goal is done." : " One of them only until this goal is done.", n);
@@ -289,6 +345,8 @@ static void sides_out(PmLog *out, int done)
         snprintf(s->title, sizeof s->title, "%s", errands[i].title);
         snprintf(s->text, sizeof s->text, done ? errands[i].closed : errands[i].open, gift);
     }
+    if (!done)
+        shops_out(out);
     if (!done && progress.ready) {
         static const struct { int kind; const char *title, *what; } game[] = {
             {PM_PROG_DRILL, "The drill", "prizes it gives only once are still to be won"},

@@ -46,13 +46,14 @@ enum { PM_SIDE_SEGMENT = 0,     /* a Segment Address found and not opened yet */
        PM_SIDE_ERRAND,          /* someone wants something */
        PM_SIDE_GAME,            /* a minigame with prizes left */
        PM_SIDE_SIM,             /* finds left that only the simulator still has */
-       PM_SIDE_FIGHT };         /* a fight the story does not need */
+       PM_SIDE_FIGHT,           /* a fight the story does not need */
+       PM_SIDE_SHOP };          /* gear only one shop sells, while it does or once that is over */
 typedef struct {
     int32_t kind;               /* PM_SIDE_* */
     int32_t done;
     int32_t area;               /* -1 */
     int32_t ref;                /* PM_SIDE_SEGMENT: 1..18 (its place: PmItems.segment[]); PM_SIDE_GAME: PM_PROG_DRILL.., -1 */
-    int32_t count;              /* emails waiting, prizes or finds left; 0 */
+    int32_t count;              /* emails waiting, prizes, finds or shop gear left; 0 */
     char title[PM_NAME];
     char text[PM_DESC];
 } PmLogSide;
