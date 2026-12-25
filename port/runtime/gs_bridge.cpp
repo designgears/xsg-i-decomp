@@ -357,6 +357,8 @@ int NativeOn() {   /* live: re-read after each settings.ini reload */
     if (g != gen) {
         gen = g;
         on = xsg_cfg("renderer.native") ? std::atoi(xsg_cfg("renderer.native")) : 0;
+        // (renderer.engine = new is enough by itself: renderer.native counts only for the classic renderer)
+        if (const char* e = xsg_cfg("renderer.engine"); e && !std::strcmp(e, "new")) on = 1;
     }
     return on;
 }

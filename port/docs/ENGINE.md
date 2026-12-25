@@ -4,7 +4,8 @@
 game runs. It is not finished: TODO.md has what is missing.
 
 The classic renderer emulates the PS2's graphics chip and paints its own picture over it. This one has no emulation under it: neither the GS nor a VU1
-program of a model runs. `renderer.native = 0` stays the exact reference.
+program of a model runs. `engine = new` is enough by itself; `renderer.native` counts only for the classic renderer, and `engine = classic` with
+`renderer.native = 0` stays the exact reference (the looks "Original" and "Original with CRT filter" choose it).
 
 The design, its reasons and measurements are in `spec/RENDER2.md` and, for its parts, `spec/RENDER2_LIGHT.md`, `RENDER2_PICTURE.md` and `RENDER2_SURFACE.md`. They were
 written before and during the building; where they differ from the code, the code is right.
@@ -47,7 +48,7 @@ the scene is drawn once more without a trace, and each pixel of the GS is the me
 
 ## What still needs the GS or the classic renderer
 
-With `engine = new` and `renderer.native = 1` the engine is alone: the GS's emulation and the classic renderer are not even made (`StartGs`, `xsgnative::Wake`).
+With `engine = new` the engine is alone, whatever `renderer.native` says: the GS's emulation and the classic renderer are not even made (`StartGs`, `xsgnative::Wake`).
 What is left of them, from the code paths on 2026-12-25:
 
 | what | with `engine = new` today | what it needs |

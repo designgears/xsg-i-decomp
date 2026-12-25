@@ -627,7 +627,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     g_white = dev->create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
     const char* const alone = xsgcfg::CStr("debug.engine_alone");
     g_on = xsgcfg::Get("renderer.engine") == "new";
-    g_alone = g_on && xsgcfg::GetBool("renderer.native") && !(alone && !std::strcmp(alone, "0"));       // (the game says so with its first vblank)
+    g_alone = g_on && !(alone && !std::strcmp(alone, "0"));       // (the game says so with its first vblank)
     if (const char* s = xsgcfg::CStr("debug.native_dir"); s && *s) g_dir = s;
     if (const char* s = xsgcfg::CStr("debug.engine_shot"))
         for (char* end; *s; s = *end ? end + 1 : end) {

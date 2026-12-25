@@ -477,7 +477,7 @@ struct Renderer {
     static void WindowSize(int scale, int* w, int* h) {
         static const int kH[] = {480, 720, 900, 1080, 1440};
         *h = kH[std::clamp(scale, 1, 5) - 1];
-        *w = xsgcfg::GetBool("display.widescreen") && xsgcfg::GetBool("renderer.native") ? (*h * 16 + 8) / 9 : *h * 4 / 3;
+        *w = xsgcfg::GetBool("display.widescreen") && (xsgcfg::GetBool("renderer.native") || xsgcfg::Get("renderer.engine") == "new") ? (*h * 16 + 8) / 9 : *h * 4 / 3;
         *w &= ~1;
     }
 
@@ -672,7 +672,7 @@ struct Renderer {
     /* [display] widescreen (native renderer): the picture is the native layer, as wide as the window's
        shape asks for (xsgnative::WideW() x 448 at the 4:3 display's pixel aspect), never stretched. */
     static constexpr int kNarrowW = 512;
-    static bool Widescreen() { return xsgnative::On() && xsgcfg::GetBool("display.widescreen"); }
+    static bool Widescreen() { return (xsgnative::On() || eg::On()) && xsgcfg::GetBool("display.widescreen"); }
     void Fit(int bw, int bh, int src_h, int* dw, int* dh) const {
         int an = 4, ad = 3;
         if (Widescreen()) { an = 4 * xsgnative::WideW(); ad = 3 * kNarrowW; }
@@ -1769,7 +1769,7 @@ struct Renderer {
         const bool ui_same = ui == last_ui;
         last_ui = ui;
         bool repeat = false;
-        if (xsgnative::On()) {
+        if (xsgnative::On() || eg::On()) {
             uint32_t nw, nh;
             const Vulkan::Image* live = eg::Picture() ? eg::Picture().get() : xsgnative::LiveImage(&nw, &nh).get();
             repeat = live && live == last_live && ui_same;

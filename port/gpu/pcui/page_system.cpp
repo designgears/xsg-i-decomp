@@ -75,7 +75,8 @@ constexpr double kBindTime = 6;
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
 bool Advanced() { return xsgcfg::GetBool("menu.advanced"); }
-bool Native() { return xsgcfg::GetBool("renderer.native"); }
+/* The HD path: the new engine, or the classic renderer's own (renderer.native counts only for the classic one) */
+bool Native() { return xsgcfg::GetBool("renderer.native") || xsgcfg::Get("renderer.engine") == "new"; }
 
 /* ------------------------------------------------------------- the rows */
 Row Head(const char* name) { Row r; r.name = name; return r; }
@@ -167,9 +168,9 @@ const Look_ kLooks[] = {
             {"renderer.shadows", "0"}, {"display.crt", "off"}}},
     {"plus", {{"renderer.native", "1"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.lighting", "perpixel"},
               {"renderer.shadows", "60"}, {"display.crt", "off"}}},
-    {"ps2", {{"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
+    {"ps2", {{"renderer.engine", "classic"}, {"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
              {"display.crt", "off"}}},
-    {"tv", {{"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
+    {"tv", {{"renderer.engine", "classic"}, {"renderer.native", "0"}, {"display.widescreen", "0"}, {"display.aspect", "4:3"}, {"renderer.shadows", "0"},
             {"display.crt", "consumer"}}},
 };
 std::string LookNow() {
@@ -311,7 +312,7 @@ std::vector<Section> Make() {
                        {"deck", "Steam Deck", "Light on the battery: no shadows, occlusion or enhanced textures."}});
     look.get = LookNow;
     look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
-    const auto next = [] { return xsgcfg::GetBool("renderer.native") && xsgcfg::Get("renderer.engine") == "new"; };
+    const auto next = [] { return xsgcfg::Get("renderer.engine") == "new"; };
     const auto classic = [next] { return !next(); };
     Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
                         {{"classic", "Classic", "The finished one."},
@@ -325,8 +326,8 @@ std::vector<Section> Make() {
         Head("Quality"),
         Choice("renderer.native", "Renderer", "What draws the scenes and characters.",
                {{"1", "HD", "Drawn by your graphics card at the resolution below."},
-                {"0", "PS2-accurate", "The console's graphics chip, reproduced exactly at 512 x 448."}}),
-        engine.Off(native),
+                {"0", "PS2-accurate", "The console's graphics chip, reproduced exactly at 512 x 448."}}).If(classic),
+        engine,
         Choice("renderer.resolution", "Resolution", "How finely the 3D scene is drawn. Text and menus are always sharp.",
                {{"auto", "Automatic", "As fine as your graphics card has time and memory for."}, {"50", "50%", ""}, {"67", "67%", ""}, {"75", "75%", ""},
                 {"100", "100%", "Your display's resolution."}, {"141", "141%", ""}, {"200", "200%", "The cleanest edges."},

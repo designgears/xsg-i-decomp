@@ -66,7 +66,7 @@ XSG_SETTING("display.crt_curvature", "XSG_GPU_CRT_CURVATURE", "-1", "-1..100", 1
 /* ---- renderer (both processes, at start) */
 XSG_SETTING("renderer.gs", "XSG_GS", "gpu", "gpu|soft|both", 0,
             "GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare).")
-XSG_SETTING("renderer.native", "XSG_GPU_NATIVE", "1", "0|1", 1, "Native Vulkan renderer (NATIVE_RENDERER.md).")
+XSG_SETTING("renderer.native", "XSG_GPU_NATIVE", "1", "0|1", 1, "Native Vulkan renderer (NATIVE_RENDERER.md); only for engine = classic.")
 XSG_SETTING("renderer.engine", 0, "classic", "classic|new", 1, "classic: the native renderer over the PS2 graphics emulation; new: being built, it does not draw everything yet.")
 XSG_SETTING("renderer.resolution", 0, "exact", "exact|auto|50|67|75|100|141|200", 1, "New renderer: the scene's size in percent of the window's height and width. auto: up to 200, as much as the graphics card has time and memory for; exact: 448 lines times native_scale, as the PS2 rounds.")
 XSG_SETTING("renderer.antialiasing", 0, "1", "0|1", 1, "New renderer: edges smoothed in the finished picture where the resolution is 100 or less (above that the samples do it).")

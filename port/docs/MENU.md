@@ -211,7 +211,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] crt_bloom` | `-1` | -1..100 | live | `XSG_GPU_CRT_BLOOM` | CRT bloom, bright areas spreading (percent; -1: the style's). |
 | `[display] crt_curvature` | `-1` | -1..100 | live | `XSG_GPU_CRT_CURVATURE` | CRT screen curvature (percent; -1: the style's). |
 | `[renderer] gs` | `gpu` | gpu, soft, both | restart | `XSG_GS` | GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare). |
-| `[renderer] native` | `1` | 0, 1 | live | `XSG_GPU_NATIVE` | Native Vulkan renderer (NATIVE_RENDERER.md). |
+| `[renderer] native` | `1` | 0, 1 | live | `XSG_GPU_NATIVE` | Native Vulkan renderer (NATIVE_RENDERER.md); only for engine = classic. |
 | `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | Native renderer: 448 lines times this. auto: what the window's height needs. |
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
 | `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
