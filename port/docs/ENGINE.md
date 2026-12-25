@@ -315,6 +315,10 @@ room, fight or film. Two things keep that from the player:
   are no longer there. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
   through the opening, a room, a fight, the menu and a room with shadows and occlusion on, with `engine = new` and `ps2`, then
   `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there); `.work/tools/scene/rec7.sh` makes those runs, two at a time.
+  A card without blending set while drawing or without dual-source blending meets other pipelines: a run on one (or with `[debug] card_basic = 1`)
+  marks its entries with what the card lacks (`k=`, `eg_warm.cpp` `Kind`), made ahead only on a card that lacks it too, and such a card leaves out the
+  entries that set blending while drawing, which it may not make (Vulkan's validation said so on the Mac, 2026-12-25). The list has those of fight cf9012,
+  jumped to, from the Mac (M1) and from `card_basic` on Linux.
 - **When it has to be made again**: a named entry takes the program as it is, so a changed shader of ours needs nothing (the state in the list is all the
   C++'s: the layouts, attributes and constants it gives Granite). The runs' files carry each pipeline's hash (`h=`), which the list leaves out, since it
   changes with every shader. What does need new runs: a paraLLEl-GS shader that changed (a new `XSG_PGS_COMMIT`; those entries go by their hashes), a

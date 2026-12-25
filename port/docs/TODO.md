@@ -156,6 +156,9 @@ Left over:
 - The renderer on the Mac in a real window, once (PACKAGING.md, "Mac app", step 5): the menu bar's name, Cmd-Q, Cmd-comma, full screen by
   the green button, Control-Command-F, Option-Return and F11, Retina sharpness, a Bluetooth pad, the key hints, how many Dock icons, the
   wheel's direction with natural scrolling; a ProMotion display, the pointer in the menus, sound.
+- Pipelines made ahead on the Mac (ENGINE.md, "Pipelines ahead"): the list has what a card without blending set while drawing meets only from fight
+  cf9012, jumped to (the M1 and `card_basic`); the opening, rooms, the menu, films, shadows and occlusion (`rec7.sh`'s runs) and `engine = ps2`
+  were not recorded on such a card, so they still make their pipelines as they meet them there.
 - The release workflow's macOS jobs (`macos-game`, `macos`): `macos-game` ran in a fresh container (`.work/tools/mac-game/ci/arch_job.sh`,
   2026-12-25) and its package went through the `macos` job's link and packaging steps on the Mac mini; neither ran on Actions.
 - The game on the Mac (X32.md, "On the Mac"): seen in the field, played as the packaged app from New Game to cf0240 with

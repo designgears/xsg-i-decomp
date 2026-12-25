@@ -15,6 +15,7 @@
 
 #include "../menu/cfg.h"
 #include "command_buffer.hpp"
+#include "eg_fixed.h"
 #include "thread_id.hpp"
 
 namespace eg::warm {
@@ -27,7 +28,8 @@ namespace {
  * constants).  rp: the render pass (Granite's hash); col, ds: the formats of the colour and depth attachments, each
  * with 1 when it was transient and (col) its swapchain layout; st: the static state's four words; sc: the
  * specialisation constants' masks and values; bc: the blend constants' bits; in: the vertex attributes
- * (location, binding, format, offset), vb: their bindings (binding, stride, rate). */
+ * (location, binding, format, offset), vb: their bindings (binding, stride, rate).  k: what the cards it was met on lacked
+ * (Kind's bits, all of them lacked these), when not nothing; such an entry is made ahead only on a card that lacks them too. */
 const char* const kList[] = {
 #include "eg_warm_list.inc"
     nullptr};
@@ -36,6 +38,13 @@ std::mutex g_lock;
 std::unordered_map<const Vulkan::Program*, std::string> g_names;
 FILE* g_seen;
 std::set<Util::Hash> g_written;
+uint32_t g_kind;
+
+/* What of the optional features that change pipelines a card lacks: 1, blending set while drawing (eg_fixed.h), so the parts and
+ * prims have a pipeline for each mix; 2, dual-source blending (eg_prim.cpp), so some prims are two draws. */
+uint32_t Kind(Vulkan::Device& dev) {
+    return (FixedState::Can(dev) ? 0u : 1u) | (dev.get_device_features().enabled_features.dualSrcBlend ? 0u : 2u);
+}
 
 std::string Hex(uint64_t v) {
     char b[24];
@@ -64,7 +73,8 @@ std::string Describe(const Vulkan::DeferredPipelineCompile& c, const Vulkan::Ima
     for (uint32_t v : p.spec_constants) sc.push_back(v);
     const uint32_t* w = c.static_state.words;
     const std::string st = Join({w[0], w[1], w[2], w[3]});
-    if (!att) return "C " + name + " h=" + Hex(c.hash) + " st=" + st + " sc=" + Join(sc);
+    const std::string kind = g_kind ? " k=" + Hex(g_kind) : "";
+    if (!att) return "C " + name + " h=" + Hex(c.hash) + " st=" + st + " sc=" + Join(sc) + kind;
     const Vulkan::RenderPass& rp = *c.compatible_render_pass;
     if (rp.get_num_subpasses() != 1) return "# " + name + ": a render pass of several subpasses, not in the list";
     const unsigned n = rp.get_num_color_attachments(0);
@@ -89,7 +99,7 @@ std::string Describe(const Vulkan::DeferredPipelineCompile& c, const Vulkan::Ima
     return "G " + name + " h=" + Hex(c.hash) + " rp=" + Hex(rp.get_hash()) + " col=" + cols + " ds=" + ds +
            " st=" + st + " sc=" + Join(sc) +
            " bc=" + Join({Bits(p.blend_constants[0]), Bits(p.blend_constants[1]), Bits(p.blend_constants[2]), Bits(p.blend_constants[3])}) +
-           " in=" + in + " vb=" + vb;
+           " in=" + in + " vb=" + vb + kind;
 }
 
 void Seen(const Vulkan::DeferredPipelineCompile& c, const Vulkan::ImageView* const* att) {
@@ -163,6 +173,7 @@ void Name(const Vulkan::Program* p, const char* name) {
 }
 
 void Start(Vulkan::Device& dev, bool engine, bool gs) {
+    g_kind = Kind(dev);
     if (const char* f = xsgcfg::CStr("debug.pipelines_seen")) {     // (nothing is made ahead then: what play meets is written down)
         if ((g_seen = std::fopen(f, "a"))) Vulkan::xsg_pipeline_made = Seen;
         return;
@@ -199,6 +210,14 @@ void Start(Vulkan::Device& dev, bool engine, bool gs) {
             prog = it->second;
         }
         if (!prog) continue;
+        /* An entry met only on cards without a feature this card has is not one it meets.  Most of the list was met on a card with every
+           feature: of those, a pipeline that leaves blending to the command buffer is not even allowed on a card without that feature. */
+        Vulkan::PipelineState st = {};
+        st.words[2] = uint32_t(e.One("st", 0, 2));
+        if ((g_kind & e.One("k")) != e.One("k") || (st.state.xsg_dynamic && (g_kind & 1))) {
+            ++other;
+            continue;
+        }
         Vulkan::DeferredPipelineCompile c;
         if (!e.draw) {
             cmd->set_program(prog);
