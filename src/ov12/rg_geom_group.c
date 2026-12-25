@@ -278,19 +278,23 @@ RgGeom *RgGeomGroupCreateBall(RgGeomGroup *pGroup, RgGeom *parent)
 }
 
 /*
- * Unlike its siblings this creator has no return statement and ends in a tail
- * jump to RgGeomSetParent. Its caller _InitRgPlayer still passes the result
- * register to RgRobotSetGeom: RgGeomSetParent leaves that register untouched
- * unless its assert fires, so the caller receives the geometry
- * _CreateRobotWithGroup returned. The value is used, but the function never
- * returns it explicitly.
+ * Unlike its siblings this creator has no return statement in the original and
+ * ends in a tail jump to RgGeomSetParent. Its caller _InitRgPlayer still passes
+ * the result register to RgRobotSetGeom: RgGeomSetParent leaves that register
+ * untouched unless its assert fires, so the caller receives the geometry
+ * _CreateRobotWithGroup returned. Returned here: on the PC nothing keeps that
+ * register (the 64-bit game crashed creating the A.G.W.S. player).
  */
-void RgGeomGroupCreateRobot(RgGeomGroup *pGroup, RgGeom *parent)
+RgGeom *RgGeomGroupCreateRobot(RgGeomGroup *pGroup, RgGeom *parent)
 {
+    RgGeom *geom;
+
     if (pGroup == 0) {
         assert_prog(D_00A55338, D_00A55348, 281);
     }
-    RgGeomSetParent(_CreateRobotWithGroup(pGroup), parent);
+    geom = _CreateRobotWithGroup(pGroup);
+    RgGeomSetParent(geom, parent);
+    return geom;
 }
 
 RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, RgGeom *parent,
