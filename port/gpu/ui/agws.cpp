@@ -461,7 +461,7 @@ ImVec2 Polar(ImVec2 o, float a, float r) { return {o.x + std::cos(a) * r, o.y + 
 /* The sights: on the target, or at the edge of what can be aimed at, pointing to where it is */
 void Sights(const HudRgView& v, int who, const R& on) {
     constexpr float kPi = 3.14159265f;
-    const float near = float(v.near) / 1000, show = Ease(Key("rg sights", who), v.seen || v.dazed ? 1.0f : 0.0f, 12);
+    const float nearness = float(v.nearness) / 1000, show = Ease(Key("rg sights", who), v.seen || v.dazed ? 1.0f : 0.0f, 12);
     if (show < 0.01f) return;
     const ImVec2 mid(on.cx(), on.cy());
     ImVec2 at = InPicture(float(v.x), float(v.y));
@@ -477,7 +477,7 @@ void Sights(const HudRgView& v, int who, const R& on) {
     const float keep = ui.a, k = 1.25f - 0.25f * show;   // they close in on it
     ui.a *= show;
     const ImU32 dark = IM_COL32(2, 8, 4, 120), green = IM_COL32(86, 240, 128, 235), dim = IM_COL32(86, 240, 160, 130);
-    const float tilt = (near - 0.5f) * kPi * 0.5f, big = 104 * k, ring = big * (0.52f + 0.30f * near);
+    const float tilt = (nearness - 0.5f) * kPi * 0.5f, big = 104 * k, ring = big * (0.52f + 0.30f * nearness);
     for (int pass = 0; pass < 2; ++pass) {
         const ImU32 g = pass ? green : dark, d = pass ? dim : dark;
         const float th = pass ? 3.0f : 7.0f;

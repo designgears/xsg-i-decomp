@@ -57,7 +57,7 @@ As of 2026-12-25. Take a line out when it is done.
 ## Features
 
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the owner's first login and its work list
-  (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (not compiled yet); the client's
+  (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
 - Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
   data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The

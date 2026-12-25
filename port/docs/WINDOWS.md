@@ -34,7 +34,12 @@ ninja -C port/build-win32
 The release zip is made the same way in an Arch Linux container with `mingw-w64-gcc`
 (`.github/workflows/release.yml`). Locally, `.work/linux/winbuild.sh [OUT.zip]` (outside git) builds a
 checkout into the zip in such a container (image `xsg-win`, no network while building), through the same
-build queue and compiler cache as the Linux build: 53 s from scratch on 2026-12-25.
+build queue and compiler cache as the Linux build: 53 s from scratch on 2026-12-25. rcheevos, which CMake
+would fetch while configuring, is fetched by the script beforehand at the commit `port/rcheevos.cmake` pins
+(`port/build-win/deps/rcheevos`) and handed in as `FETCHCONTENT_SOURCE_DIR_RCHEEVOS`.
+
+`<windows.h>` defines `near` and `far` as empty macros: a struct field or variable of that name in a header
+the renderer's Windows sources include breaks their build (a HUD field was renamed `nearness` for it).
 
 * The top-level project builds the game with `mingw-i686.cmake`. Its ExternalProject builds
   `port/build-win32/gpu/xsg-gpu.exe` with `mingw-x86_64.cmake`, and copies `SDL3.dll` next to it.
@@ -213,7 +218,9 @@ checked on Linux on 2026-12-25, [SETUP.md](SETUP.md)):
   native file dialog (above).
 * **Real Windows:**
   * the zip's first start on a clean Windows (no settings, the setup screen, the file dialog): the
-    check on `t3box1` was left out on 2026-12-25, that machine was busy;
+    check on `t3box1` was left out twice on 2026-12-25, that machine was busy (CPU at 99 %, its desktop
+    in use);
+  * achievements (WinHTTP, DPAPI) and mods: they compile since 2026-12-25, but have not run on Windows;
   * Defender may scan the 21 MB DLL;
   * code-signing.
 * **Open:** audit the other `UnduParamInit` callers' local query sizes, and mixed-layout structs

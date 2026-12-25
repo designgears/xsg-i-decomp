@@ -302,7 +302,7 @@ typedef struct {
     HudRgGun gun[3];                /* left, right, both hands */
     int32_t seen, x, y;             /* the target's place in the picture, x16; seen: 0 behind something, 1 in sight */
     int32_t behind;                 /* it is behind the camera */
-    int32_t near;                   /* per mille: 1000 next to it, 0 far away */
+    int32_t nearness;               /* per mille: 1000 next to it, 0 far away ("near" is a macro on Windows) */
     int32_t dazed;                  /* the sights are disturbed */
 } HudRgView;
 typedef struct {

@@ -252,7 +252,7 @@ static void view(HudRgView *v, RgStatus *me, RgStatus *foe, int studio)
     __RgGeomPointGetPos(RgRobotGetGeom(me), at, __FILE__, __LINE__);
     __RgGeomPointGetPos(RgRobotGetGeom(foe), to, __FILE__, __LINE__);
     d = sqrtf((at[0] - to[0]) * (at[0] - to[0]) + (at[1] - to[1]) * (at[1] - to[1]) + (at[2] - to[2]) * (at[2] - to[2]));
-    v->near = d < 50.0f ? (int)((1.0f - d / 50.0f) * 1000.0f) : 0;
+    v->nearness = d < 50.0f ? (int)((1.0f - d / 50.0f) * 1000.0f) : 0;
     v->dazed = RgRobotIsConfused(me);
     v->seen = RgRobotGetStatusFlags(me) & 1;
     for (i = 0; i < 4; i++)

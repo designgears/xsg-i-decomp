@@ -105,7 +105,8 @@ Theater: idle, nothing sent; the pictures at 1440x1080 and 3440x1440.
 - **The real set's addresses** are unknown until the owner logs in: the work list is the to-do list. Likely trouble: pointers (they hold the
   port's addresses; nothing turns them back yet), battle structures, the 48 refused main variables.
 - **Compared with PCSX2:** not done. A save in the same room in both, the 32 MB read through `xsg_ach_read` against PCSX2's.
-- **The Windows build** (WinHTTP, DPAPI, `crypt32`, `winhttp`) is written but was not compiled: no MinGW on the Linux PC.
+- **The Windows build** (WinHTTP, DPAPI, `crypt32`, `winhttp`) compiles and links since 2026-12-25 (`.work/linux/winbuild.sh`), but has not run on
+  Windows yet.
 - Not run: a version 12 recording played into the new xsg-gpu (`gpustream.Player` is Windows-only).
 - Not seen running: a test room's own trip to the title (its script skips the title, so the client goes on counting; the real title idles).
 - The client's name for the User-Agent and its registration with RAdmin: the owner's.
