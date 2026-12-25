@@ -36,5 +36,5 @@ void main() {
 #ifdef SKY
     if ((d.mode.x & 4096) == 0) c.rgb += SkyDither();      // (into eight bits)
 #endif
-    o_col = vec4(c.rgb / 255.0, min(a / 128.0, 1.0));
+    o_col = vec4(c.rgb / 255.0, (d.mode.w & 16) != 0 ? 1.0 : min(a / 128.0, 1.0));
 }

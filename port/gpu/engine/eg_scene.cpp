@@ -186,6 +186,9 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
         g.mode[3] = int32_t(Bits(s.alpha, 4, 2));
         if (Blend(s.alpha, &sf, &df, &op) && sf == VK_BLEND_FACTOR_SRC_ALPHA && (df == VK_BLEND_FACTOR_ONE || df == VK_BLEND_FACTOR_ZERO)) g.mode[3] |= op == VK_BLEND_OP_REVERSE_SUBTRACT ? 12 : 4;
     }
+    // FBA: the alpha written has its top bit, the drop shadows' test leaves such pixels out.  Not where the card's blend reads that alpha.
+    auto reads = [](VkBlendFactor f) { return f == VK_BLEND_FACTOR_SRC_ALPHA || f == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; };
+    if (Bits(s.fba, 0, 1) && !(Bits(s.prim, 6, 1) && Bits(s.alpha, 4, 2) != 1 && !(g.mode[3] & 4) && Blend(s.alpha, &sf, &df, &op) && (reads(sf) || reads(df)))) g.mode[3] |= 16;
     g.wrap[0] = int32_t(Bits(s.clamp, 0, 2)), g.wrap[1] = int32_t(Bits(s.clamp, 2, 2));
     g.wrap[2] = 1 << std::min(10u, Bits(s.tex0, 26, 4)), g.wrap[3] = 1 << std::min(10u, Bits(s.tex0, 30, 4));
     for (uint32_t k = 0; k < 4; ++k) g.region[k] = int32_t(Bits(s.clamp, 4 + 10 * k, 10));
