@@ -1086,6 +1086,113 @@ def down_from_monitoring():
     say("  at", state(), "point", point())
     expect(flags.get(c, 109), "ev2050 (flag 109)")
 
+def to_the_ledge():
+    # cf0860 from the ladder's foot (x 52.5, z -2.5; the ladder's strip is on the -z side, so a path that way climbs it
+    # again).  ev2060 (flag 110) starts at the top of ladder 1, at the room's west end (x -52.7, z -9.2; HashigoTop 1);
+    # its kicks only bring out enemies.  The way (.work/shots/log/floor_ladder_down.png): down the diagonal corridor to
+    # the junction (x 22, z -20), west to the railing at x -2.25 (the stick held left: the camera turns at the junction,
+    # and both the planner and walk_to then steer into the corner by its railing at x 22.5, z -20.5 and stay), through
+    # the trench below (y -3) by its ladders, up ladder 5 at its west end (x -19), and on to ladder 1.
+    # walk_to's own probe pushes the stick up first, onto the strip: the stick's ways here (right +x, down +z) given
+    nav.walk_to(c, 46.0, -1.5, tol=0.5, stop=lambda s: s.get("mode") != 2, m=CF0860_STICK)
+    auto(40000)
+    for x, z in ((36.0, -4.0), (24.0, -18.0)):
+        walk_on(x, z, tries=4)
+    for _ in range(6):
+        last = None
+        for _ in range(120):
+            st = c(op="step", lx=0, ly=128, n=6)
+            if st.get("mode") != 2 or st["player"] == last:
+                break
+            last = st["player"]
+        if st.get("mode") == 2:
+            break
+        auto(40000)
+    say("  at the railing", state())
+    # the trench is two pits with a ledge between them (y 0, x -6.6 to -7.9): down ladder 2 into the first, up 3 onto
+    # the ledge, down 4 into the second, along its south side (a step on a ladder's foot climbs it)
+    for n, down, what in ((2, True, "down ladder 2 into the first pit"), (3, False, "up ladder 3 onto the ledge")):
+        if n == 3:      # below ladder 3 by the pit's south side: the way along its north wall crosses ladder 2's foot
+            nav.walk_to(c, -5.8, -20.6, tol=0.3)
+        # off ladder 3 she is a hair from its top strip, and walk_to's probe of the stick would step back onto it: to
+        # the ledge's middle first by the stick's known ways
+        st = climb(n, down)
+        say("  ", what, st and st["player"])
+        expect(st, what)
+    # the ledge's enemies come at the first step on it (no save while they are near): fought before the leg's save
+    nav.walk_to(c, -7.3, -23.17, tol=0.2, m=CF0860_STICK)
+    auto(40000)
+
+
+def lower_passages():
+    # on the ledge she is a step from ladder 3's top strip, and walk_to's probe of the stick would step back onto it:
+    # the stick's known ways
+    st = climb(4, True, m=CF0860_STICK)
+    say("   down ladder 4 into the second pit", st and st["player"])
+    expect(st, "down ladder 4 into the second pit")
+    # the second pit is a maze of walls (.work/shots/log/floor_ledge_trench.png): south along its east side, west along
+    # its south side, north up its west side to ladder 5's foot
+    for x, z in ((-10.0, -20.6), (-12.0, -19.5), (-15.5, -19.0), (-17.1, -19.5), (-17.1, -21.1), (-18.4, -21.3)):
+        walk_on(x, z, tries=3, tol=0.3, line=True)
+    expect(climb(5, False), "up ladder 5 out of the trench")
+    # the corridor south-west to the room's west end, round the west side of its ring (floor_ledge_west.png): the
+    # planner stops at its north-east corner
+    for x, z in ((-25.5, -18.3), (-27.3, -16.3), (-27.3, -14.0), (-28.8, -12.0), (-30.5, -10.3), (-32.0, -8.5),
+                 (-34.5, -8.0)):
+        walk_on(x, z, tries=3, tol=0.4, line=True)
+    walk_on(-50.5, -9.2, tries=6)
+    st = nav.ladder(c, 1, down=False)
+    say("  up ladder 1", st)
+    auto(40000)
+    say("  at", state(), "point", point())
+    expect(flags.get(c, 110), "ev2060 (flag 110)")
+
+
+def way_out():
+    # ev2060 leaves her in cf0811's dock, whose floor has only the east door (trigger 2, ST0811 entered 1) to cf0870;
+    # its trigger 1 to cf0820, whose trigger 1 (ST0820 entered 0, the way back to cf0810) with flag 110 starts ev2070
+    # (flag 111), the scenes that take the party to the Elsa.  (A trigger n runs the script's entered(n - 1).)
+    goto_trigger(2, "cf0870")
+    goto_trigger(1, "cf0820")
+    goto_trigger(1)
+    for _ in range(8):
+        st = auto(40000)
+        say("  at", st, "point", point())
+        if st.get("mode") == 2 and point() >= 115:
+            break
+    expect(flags.get(c, 111), "ev2070 (flag 111)")
+
+
+CF0860_STICK = ((0.0, -0.75), (0.7, 0.0))   # the stick's ways in cf0860 (up -z, right +x), for walk_to without its probe
+
+
+def climb(n, down, tries=3, m=None):
+    """nav.ladder, again after a fight that came on the way to it."""
+    for _ in range(tries):
+        st = nav.ladder(c, n, down=down, m=m)
+        if st and st.get("mode") == 2:
+            return st
+        auto(40000)
+    return None
+
+
+def walk_on(x, z, tries=8, tol=0.5, line=False):
+    """To (x, z) on foot, through the fights and scenes on the way (each played out, the fights by the game's automatic
+    battle where the leg has it on); True once there.  line: straight there, not by the planner's path"""
+    for _ in range(tries):
+        if line:
+            st = nav.walk_to(c, x, z, tol=tol, stop=lambda s: s.get("mode") != 2)
+            there = st.get("mode") == 2 and math.hypot(st["player"][0] - x, st["player"][2] - z) < tol
+        else:
+            st, there = nav.go_to(c, x, z, tol=tol, stop=lambda s: s.get("mode") != 2)
+        auto(40000)
+        if there:
+            say("  at", (x, z), state())
+            return True
+    say("  not at", (x, z), state())
+    return False
+
+
 def grind(level=7, room_trigger=1, home="cf0330", rounds=20):
     """Fight the field enemies next door, then rest and save at home's save point; until every
     party member has the level.  Mission 3: Shion's room <-> D1."""
@@ -1171,6 +1278,10 @@ LEGS = [
     ("momo", [master_key, momo_cell], {"flags": {107: 1}}),
     ("monitoring", [monitoring_room], {"scene": "cf0851", "flags": {108: 1}}),
     ("ladder_down", [down_from_monitoring], {"flags": {109: 1}}),
+    # from here the fights are the game's automatic battle ([game] auto_battle), as a player may have them
+    ("ledge", [to_the_ledge], {"auto_battle": True}),
+    ("lower", [lower_passages], {"flags": {110: 1}, "auto_battle": True}),
+    ("way_out", [way_out], {"flags": {111: 1}, "auto_battle": True}),
 ]
 
 
@@ -1226,7 +1337,8 @@ def start_leg(i):
         shutil.copy(src, saves)
     cheats = {k: "1" for k in LEGS[i][2].get("cheats", ())}   # help where a script cannot play it (written down in the leg)
     g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
-                      game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1"},
+                      game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1",
+                            **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {})},
                       debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {})}, **({"cheat": cheats} if cheats else {}))
     if src:
         from playthrough import file_id

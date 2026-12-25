@@ -207,8 +207,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 `python3 port/tools/agent/route.py --from simulator` plays it leg by leg on Linux, headless, new engine, modern interface; every leg is under
 120 s and leaves its save in `.work/route/`. Played and checked (scene, flags, the Log's goal, no crash, no black picture, no errors in the log)
 from the New Game screen through the simulator, Mission 2 and 3 on the Woglinde, the Elsa's rescue ("Rescue, Elsa", the story's own save
-screens at both parts' ends) and the Pleroma from MOMO's cell (ev2042, point 107) through the Monitoring Room (ev2043) and down its
-ladder (ev2050, point 109, leg `ladder_down`, cf0860).
+screens at both parts' ends) and the Pleroma from MOMO's cell (ev2042, point 107) through the Monitoring Room (ev2043), down its
+ladder (ev2050, point 109, leg `ladder_down`), through cf0860's trench of ladders to the top of its ladder 1 (ev2060 and its fight,
+cf9015, point 110, legs `ledge` and `lower`) and by the dock (cf0811), cf0870 and cf0820 to ev2070 (its fight cf9012, the Elsa's
+cf0610 at point 115, leg `way_out`).
 Not really played, helped:
 - `soldier` (the chase in the A.G.W.S. hangar): `cheat.no_encounters`, walked straight past the chasers (`tag_helped`), not dodged. The
   other D4 legs (`crane`, `vaporizer`, `fences`, `d4_exit`) play without it. A Gnosis that catches Shion is a fight she cannot win: a
@@ -223,7 +225,10 @@ Since 2026-12-25 the script lets the party fight with the game's auto battle (`[
 menu's Heal (Med Kits) after each fight (`autoplay.py`); with that the Pleroma (`facility` to `momo`) plays without cheats: Ziggy alone
 wins the soldiers' fights, the crane's switch, down the ladder (`nav.ladder`), the master key from the Monitoring Room's box (cf0850),
 MOMO's door, the Monitoring Room's terminal. Outside a fight it also casts the Ethers that heal while there is EP (`fieldheal.py`).
-Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
+From `lower` on the legs turn the auto battle on themselves (`"auto_battle": True`); it won cf0860's fights and the two scripted ones
+(cf9015, cf9012) on the base of 2026-12-25 08:00, after losing cf9015 on the base before. cf0860's ladders on a wall in front of her
+are left at the top by a step to the side (`nav.ladder`, `get_ladder.c On_Ladder`), and its second pit and the corridor after it are
+walked by points (the planner sticks there). No fault of the game on the way. Next: the Elsa from point 115 (cf0610).
 
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
