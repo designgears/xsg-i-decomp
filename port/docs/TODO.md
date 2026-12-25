@@ -7,7 +7,9 @@ As of 2026-12-25. Take a line out when it is done.
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The A.G.W.S. minigame was seen only to its title.
 - Cutscenes and the game's own cameras are shown one step late, about 48 ms from the pad to the picture. Third person: 6 to 7.
 - Name tags and markers follow the last step, not the picture's moment.
-- `textures = enhanced`: about one slice of work in a hundred took 36 to 73 ms instead of 1. Look for stutters on entering a room.
+- Textures: the network's three programs compile on a PC's very first start (about 50 ms each, a stutter); the first two pooled buffers cost about 5 ms.
+- Texture packs (`MODS_TEXTURES.md`): their images are not counted in the memory limit nor dropped when unseen; no addressing by the artists' file names
+  (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered; never run on Windows.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps.
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.
@@ -44,9 +46,11 @@ As of 2026-12-25. Take a line out when it is done.
 
 ## Features
 
-- Mods: textures from files (`spec/RENDER2_SURFACE.md` S7), later models; translations.
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (not compiled yet); the client's
   name and its registration with RAdmin.
+- Mods (MODS.md): the names of items, techs, enemies and the menus' words for translators (they are in the program's
+  data, not in a file); tables/ (items, enemies, shops as CSV); new models (a glTF to `.lex` converter). The
+  U.M.N.'s mails and lists with a translation have not been seen on screen yet.
 - Difficulty, cheats, automatic battle; a minimap.
 - Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.

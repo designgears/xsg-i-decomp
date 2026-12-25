@@ -3,13 +3,14 @@
  * mipmaps with anisotropic filtering, and the game's textures at four times their size.
  *
  * eg_image.cpp decodes a texture once and gives its texels to Take; a draw asks Get what to bind in place of the plain image.  The better
- * pictures are made, or read from the cache, on a thread of their own; until one is there the original is drawn.
+ * pictures are made, or read from the cache or a mod's file, on threads of their own; until one is there the original is drawn.
  */
 #ifndef XSG_EG_SURFACE_H
 #define XSG_EG_SURFACE_H
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "image.hpp"
@@ -29,8 +30,9 @@ struct Picture;
 std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& px, const Image& image, const State& s, bool model);
 
 struct Look { Vulkan::ImageHandle img; const Vulkan::Sampler* sampler = nullptr; };
-/* What to bind for a draw, and what eg_surface.glsl has to know: bit 11 of mode, and pic.  Empty, and nothing is set: the image as it is. */
-Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4]);
+/* What to bind for a draw, and what eg_surface.glsl has to know: bit 11 of mode, and pic.  Empty, and nothing is set: the image as it is.
+   name: the artist's name of the texture (the block's header at 0x150), for the files written out. */
+Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name);
 
 /* Before a picture is drawn: what has become ready is taken over, a little at a time. */
 void Tick();
@@ -60,6 +62,24 @@ std::vector<uint32_t> Enlarge(const Source& s, const std::vector<Rect>& keep);
 std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h, bool alpha, int cut);
 /* BC7 of an RGBA8 picture; *error: the sum of the squared errors of its colours */
 std::vector<uint8_t> Pack(const std::vector<uint32_t>& px, int w, int h, double* error);
+
+/* eg_surface_pack.cpp: textures from files, in the mods' folders textures/ (port/docs/MODS_TEXTURES.md).  A file stands for the texture
+   whose key its name begins with.  A thread of its own watches the mods and the files in use. */
+struct File { std::string path; uint64_t stamp = 0; };     /* stamp: its time and size, so that a file saved again is read again */
+void PackStart();
+uint32_t PackGen();                                 /* rises whenever a file may stand for another texture than before */
+File PackFind(uint64_t key);                        /* path "": none */
+struct Read {
+    uint32_t w = 0, h = 0;
+    VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
+    std::vector<std::vector<uint8_t>> levels;
+    std::string problem;
+};
+/* PNG or DDS, as large as it likes but of the shape w x h; all mipmaps.  bc: the card reads BC; alpha, cut: as Levels, cut on the
+   file's scale. */
+Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut);
+/* Writes the texture out once, under its key and name, for people who paint (renderer.texture_dump).  alpha: it is seen; over: it goes above 1.0. */
+void Dump(uint64_t key, const char* name, const std::vector<uint32_t>& px, int w, int h, bool alpha, bool over);
 
 }  // namespace surface
 }  // namespace eg

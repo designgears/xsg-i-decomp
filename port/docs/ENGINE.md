@@ -30,7 +30,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_light*.*` | shadows and ambient occlusion |
 | `eg_picture.*` | size, edges, dither |
 | `eg_hdr.*` | HDR: the screen, the formats, the encoding |
-| `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache |
+| `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache, texture packs |
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
 
@@ -64,6 +64,14 @@ lies between the last two steps, one step later. Sounds go out with their step, 
 `texture_filter = smooth` has mipmaps and 16x filtering. `textures = enhanced` enlarges the models' textures four times with the network the menus' portraits use
 (`port/assets/sr`), on the graphics card, in the background, and keeps them in the cache folder. Pictures with small writing keep the original, whole or in part
 (`eg_surface_keep.inc`), because the network would draw other letters.
+
+The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
+reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Buffers come from a pool, mipmaps are made on threads, so entering a room does not
+stall the picture; the first start on a PC still compiles the network's three programs, about 50 ms each, until the pipeline cache has them.
+
+**Texture packs** (`eg_surface_pack.cpp`, `MODS_TEXTURES.md`): a file in a mod's `textures/` whose name begins with a texture's key replaces it, PNG or DDS, any size of the
+same shape. A thread watches the files in use and the mods once a second, files are read on threads, and the new image is swapped in between two pictures.
+`texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under.
 
 ## Measured
 

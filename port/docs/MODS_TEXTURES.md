@@ -1,0 +1,49 @@
+# Texture packs
+
+A mod can replace the textures of the models: figures, rooms, enemies. Where mods live and how one is switched on is in `MODS.md`; this page is about the
+folder `textures/` in a mod. Packs need the new graphics engine (`[renderer] engine = new`). Effects, the 2D of menus and the films are not covered.
+
+## Getting the game's textures to paint on
+
+1. Turn on **System > Write out textures** (`[renderer] texture_dump = 1`).
+2. Play through the places whose textures you want. Each texture is written once, the first time it is drawn.
+3. They are in the folder `textures_written` beside `mods/`:
+   - Windows: `%APPDATA%\xsg\textures_written`
+   - Linux: `~/.local/share/xsg/textures_written` (or under `$XDG_DATA_HOME`)
+
+Each file is a PNG named `<key>-<name>.png`, for example `3f0c19a2b4d5e6f7-shion_face.png`. `index.txt` lists every key with the names it was seen under.
+
+- **The key** (16 hex digits) is what finds the texture: it is made from the texture's pixels, so it is the same in every room, fight and file of the disc
+  that uses this picture.
+- **The name** after it only tells you where the texture was seen. One picture can be used by several models, so it can have several names in `index.txt`.
+
+Turn the setting off again when you have what you need.
+
+## Making a pack
+
+Put your files in `mods/<your mod>/textures/`, in any subfolders you like:
+
+```
+mods/Sharper Shion/mod.ini
+mods/Sharper Shion/textures/shion/3f0c19a2b4d5e6f7-face.png
+mods/Sharper Shion/textures/shion/8a01d2c3b4a59687.dds
+```
+
+The file name must **begin with the key**. After the key comes the end of the name, or `.`, `-`, `_` or a space, and then anything you like. A file whose name
+does not begin with a key is skipped, and the log says so (`.txt` and `.ini` files are left alone).
+
+- **Any size, the same shape.** A texture of 64 x 32 can be replaced by 256 x 128 or 1024 x 512, but not by 256 x 256. A file of the wrong shape is not used,
+  and the log says why. Sizes need not be powers of two.
+- **PNG**: 8 bits, with or without alpha. Mipmaps are made for it.
+- **DDS**: BC1 (DXT1), BC2 (DXT3), BC3 (DXT5), BC7, RGBA8 and BGRA8, also with a DX10 header. Include the mipmaps in a BC file: what it has is used as it is.
+  An RGBA8 or BGRA8 file without all mipmaps gets them made. A graphics card without BC (rare) needs PNG.
+- **Alpha**: 255 means as opaque as the game draws it. A few textures go above that in the game; they are written as `<key>-<name>-a2.png` and marked
+  `a2` in `index.txt`. In those, 255 means twice that, as in the written file; keep it that way when you paint.
+- **Two mods with the same key**: the one earlier in the order of mods wins.
+
+## While the game runs
+
+Save a file again and the game shows the new one within about a second, without a restart. A new file, a file removed, or a mod switched on or off is
+seen as soon as the mods are looked through again (see `MODS.md`). If a file cannot be read, the game's own texture is shown and the log says why.
+
+Textures from packs come before `[renderer] textures = enhanced`: a texture a pack has is never enlarged by the network.

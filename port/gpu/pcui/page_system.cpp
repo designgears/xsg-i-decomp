@@ -304,6 +304,7 @@ std::vector<Section> Make() {
                {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
         Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
                {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
+        Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next),
         Choice("renderer.native_scale", "Render resolution", "The resolution scenes are drawn at before they are scaled to your display.",
                {{"auto", "Auto", "Slightly above your display's resolution, which also smooths edges."},
                 {"1", "448p (1x)", ""}, {"2", "896p (2x)", ""}, {"3", "1344p (3x)", ""}, {"4", "1792p (4x)", ""}, {"5", "2240p (5x)", ""},

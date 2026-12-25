@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -60,7 +61,13 @@ uint64_t Key(const std::vector<uint32_t>& px, int w, int h) {
     return x;
 }
 
-struct Made { uint32_t w = 0, h = 0; VkFormat format = VK_FORMAT_R8G8B8A8_UNORM; std::vector<std::vector<uint8_t>> levels; };
+struct Made {
+    uint32_t w = 0, h = 0;
+    VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
+    std::vector<std::vector<uint8_t>> levels;
+    bool smooth = false;                        /* the original's mipmaps */
+    File file;                                  /* read from it */
+};
 
 }  // namespace
 
@@ -74,9 +81,13 @@ struct Picture {
     Source source;
     Vulkan::ImageHandle smooth, better;
     std::atomic<uint32_t> used{0};
-    std::atomic<bool> asked{false};
+    std::atomic<bool> asked{false}, asked_smooth{false};
     size_t bytes = 0;                           /* of `better` */
-    std::unique_ptr<Made> made;                 /* from the thread, until Tick takes it */
+    bool over = false;                          /* some alpha is above 1.0 */
+    bool dumped = false;
+    uint32_t file_gen = 0;                      /* of PackGen when `file` was looked for */
+    File file;                                  /* a mod's that stands for it */
+    Vulkan::ImageHandle filed;                  /* read from it */
 };
 
 namespace {
@@ -84,8 +95,7 @@ namespace {
 Vulkan::Device* g_dev;
 Vulkan::SamplerHandle g_sampler[2][2][2];       /* repeats in S, in T; with mipmaps */
 uint32_t g_tick = 1;
-bool g_smooth, g_enhanced;
-double g_spent;                                 /* on mipmaps in this picture, ms: a new room has hundreds, they come over a few pictures */
+bool g_smooth, g_enhanced, g_dump;
 
 void Settings() {
     static unsigned version = ~0u;
@@ -93,6 +103,7 @@ void Settings() {
     version = xsgcfg::Version();
     g_smooth = xsgcfg::Get("renderer.texture_filter") != "original";
     g_enhanced = xsgcfg::Get("renderer.textures") == "enhanced";
+    g_dump = xsgcfg::Get("renderer.texture_dump") == "1";
 }
 
 const Vulkan::Sampler& Sampler(bool s, bool t, bool levels) {
@@ -128,7 +139,7 @@ struct Job { std::weak_ptr<Picture> picture; bool looked = false; };    /* looke
 std::mutex& g_lock = *new std::mutex;            /* (the thread may still wait on them when the program ends) */
 std::condition_variable& g_more = *new std::condition_variable;
 std::vector<Job>& g_jobs = *new std::vector<Job>;
-std::vector<std::shared_ptr<Picture>> g_ready;
+std::vector<std::pair<std::shared_ptr<Picture>, std::unique_ptr<Made>>> g_ready;     /* from the threads, until Tick takes them */
 
 constexpr uint32_t kMagic = 0x31534745;         /* "EGS1": another way of making them needs another number */
 std::string Folder() {
@@ -148,7 +159,7 @@ std::string Folder() {
     mkdir(d.c_str(), 0755);
     return d;
 }
-std::string File(const Picture& p) {            /* its texels, and what else it is made by */
+std::string CacheFile(const Picture& p) {       /* its texels, and what else it is made by */
     static const std::string dir = Folder();
     const Source& s = p.source;
     char name[40];
@@ -159,7 +170,7 @@ std::string File(const Picture& p) {            /* its texels, and what else it 
 size_t LevelBytes(uint32_t w, uint32_t h, int level) { return size_t((std::max(1u, w >> level) + 3) / 4) * ((std::max(1u, h >> level) + 3) / 4) * 16; }
 
 bool Load(const Picture& p, Made* m) {
-    std::FILE* f = std::fopen(File(p).c_str(), "rb");
+    std::FILE* f = std::fopen(CacheFile(p).c_str(), "rb");
     if (!f) return false;
     uint32_t head[4];                           /* kMagic, width, height, levels: BC7 */
     bool ok = std::fread(head, 4, 4, f) == 4 && head[0] == kMagic && head[1] == uint32_t(4 * p.w) && head[2] == uint32_t(4 * p.h) && head[3] <= 13;
@@ -174,7 +185,7 @@ bool Load(const Picture& p, Made* m) {
     return ok && !m->levels.empty();
 }
 void Store(const Picture& p, const Made& m) {
-    const std::string path = File(p), part = path + ".part";
+    const std::string path = CacheFile(p), part = path + ".part";
     if (path.empty()) return;
     std::FILE* f = std::fopen(part.c_str(), "wb");
     if (!f) return;
@@ -270,9 +281,69 @@ void Work(bool packed) {
             if (packed) Store(*p, *m);
         }
         std::lock_guard<std::mutex> l(g_lock);
-        p->made = std::move(m);
-        g_ready.push_back(std::move(p));
+        g_ready.emplace_back(std::move(p), std::move(m));
     }
+}
+
+/* The mipmaps of the originals and the mods' files, on threads of their own and not behind the network's work: a new room has hundreds,
+   and made while drawing the mipmaps took 4 to 8 ms of a picture.  Until they are there the original is drawn as it is. */
+struct Side { std::weak_ptr<Picture> picture; File file; };     /* file.path "": the mipmaps */
+std::condition_variable& g_more_side = *new std::condition_variable;
+std::deque<Side>& g_side = *new std::deque<Side>;
+
+void SideWork(bool bc) {
+    for (;;) {
+        Side job;
+        std::shared_ptr<Picture> p;
+        {
+            std::unique_lock<std::mutex> l(g_lock);
+            g_more_side.wait(l, [] { return !g_side.empty(); });
+            job = std::move(g_side.front());
+            g_side.pop_front();
+            p = job.picture.lock();
+        }
+        if (!p) continue;
+        auto m = std::make_unique<Made>();
+        if (job.file.path.empty()) {
+            m->w = uint32_t(p->w), m->h = uint32_t(p->h), m->smooth = true;
+            for (auto& l : Levels(p->source.px, p->w, p->h, p->source.alpha, p->cut)) {
+                m->levels.emplace_back(l.size() * 4);
+                std::memcpy(m->levels.back().data(), l.data(), l.size() * 4);
+            }
+        } else {
+            /* the file's alpha is 255 = 1.0, the cut the game's (0x80 = 1.0) */
+            auto r = PackRead(job.file.path, p->w, p->h, bc, p->source.alpha, p->over ? p->cut : std::min(255, (p->cut * 255 + 64) / 128));
+            m->w = r.w, m->h = r.h, m->format = r.format, m->levels = std::move(r.levels), m->file = std::move(job.file);
+        }
+        std::lock_guard<std::mutex> l(g_lock);
+        g_ready.emplace_back(std::move(p), std::move(m));
+    }
+}
+
+void AskSide(const std::shared_ptr<Picture>& p, const File& file) {
+    static bool started = false;
+    if (!started) {
+        started = true;
+        const bool bc = g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE;
+        for (int n = std::clamp(int(std::thread::hardware_concurrency()) / 4, 1, 3); n > 0; --n) std::thread(SideWork, bc).detach();
+    }
+    std::lock_guard<std::mutex> l(g_lock);
+    if (file.path.empty()) g_side.push_front({p, file});     /* (mipmaps are quick: they go first) */
+    else g_side.push_back({p, file});
+    g_more_side.notify_one();
+}
+
+/* What files have to do with it: written out, or one of a mod's in its place */
+void Files(const std::shared_ptr<Picture>& p, const char* name) {
+    if (g_dump && !p->dumped) p->dumped = true, Dump(p->key, name, p->source.px, p->w, p->h, p->source.alpha, p->over);
+    const uint32_t gen = PackGen();
+    if (p->file_gen == gen) return;
+    p->file_gen = gen;
+    const File f = PackFind(p->key);
+    if (f.path == p->file.path && f.stamp == p->file.stamp) return;
+    p->file = f;
+    if (f.path.empty()) p->filed.reset();
+    else AskSide(p, f);
 }
 
 void Ask(const std::shared_ptr<Picture>& p) {
@@ -330,6 +401,7 @@ std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& 
     auto p = std::make_shared<Picture>();
     p->w = image.w, p->h = image.h;
     p->key = Key(px, image.w, image.h);
+    p->over = image.over;
     p->plain = true;
     for (uint32_t k = 0; k < 2; ++k) {
         const uint32_t mode = Bits(s.clamp, 2 * k, 2), mask = Bits(s.clamp, 4 + 20 * k, 10), first = Bits(s.clamp, 14 + 20 * k, 10);
@@ -363,22 +435,30 @@ std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& 
     return p;
 }
 
-Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4]) {
+Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name) {
     Settings();
-    if ((!g_smooth && !g_enhanced) || !p || !p->plain || !Bits(s.tex1, 5, 1)) return {};
-    p->used.store(g_tick, std::memory_order_relaxed);
+    if (!p || !p->plain) return {};
+    if (!p->source.px.empty()) Files(p, name);
     Look look;
-    if (g_enhanced && p->larger) {
+    if (p->filed) {
+        p->used.store(g_tick, std::memory_order_relaxed);
+        look.img = p->filed;
+        look.sampler = &Sampler(p->wrap[0], p->wrap[1], true);
+        *mode |= 1 << 11;
+        pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h), pic[2] = p->over ? 1.0f : 128.0f / 255.0f, pic[3] = 0;     /* (255 = 1.0, or 2.0) */
+        return look;
+    }
+    if ((!g_smooth && !g_enhanced) || !Bits(s.tex1, 5, 1)) return {};
+    p->used.store(g_tick, std::memory_order_relaxed);
+    if (g_enhanced && p->larger && p->file.path.empty()) {     /* (a mod's file is on its way: not enlarged for nothing) */
         if (p->better) look.img = p->better;
         else if (!p->asked.exchange(true)) Ask(p);
     }
     if (!look.img) {
         if (!g_smooth || p->source.px.empty()) return {};
         if (!p->smooth) {
-            if (g_spent > 3) return {};
-            const auto t0 = std::chrono::steady_clock::now();
-            p->smooth = Upload(uint32_t(p->w), uint32_t(p->h), VK_FORMAT_R8G8B8A8_UNORM, Levels(p->source.px, p->w, p->h, p->source.alpha, p->cut));
-            g_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (!p->asked_smooth.exchange(true)) AskSide(p, {});
+            return {};
         }
         look.img = p->smooth;
     }
@@ -389,8 +469,9 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
 }
 
 void Tick() {
-    ++g_tick, g_spent = 0;
+    ++g_tick;
     if (!g_dev) return;
+    PackStart();
     NetTick();
     size_t left = 4u << 20;                     /* bytes a picture may bring to the card */
     while (left) {
@@ -399,9 +480,15 @@ void Tick() {
         {
             std::lock_guard<std::mutex> l(g_lock);
             if (g_ready.empty()) break;
-            p = std::move(g_ready.back());
+            p = std::move(g_ready.back().first), m = std::move(g_ready.back().second);
             g_ready.pop_back();
-            m = std::move(p->made);
+        }
+        if (m->smooth || !m->file.path.empty()) {
+            const bool current = m->file.path == p->file.path && m->file.stamp == p->file.stamp;    /* (not a file the mods have changed meanwhile) */
+            if (m->smooth) p->smooth = Upload(m->w, m->h, m->format, m->levels);
+            else if (current) p->filed = m->levels.empty() ? Vulkan::ImageHandle() : Upload(m->w, m->h, m->format, m->levels);     /* (one that cannot be read: the original) */
+            for (const auto& l : m->levels) left -= std::min(left, l.size());
+            continue;
         }
         p->better = Upload(m->w, m->h, m->format, m->levels);
         p->bytes = 0;

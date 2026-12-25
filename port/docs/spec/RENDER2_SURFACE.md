@@ -176,6 +176,9 @@ camera close to walls the answer is packs (S7), not a stronger filter.
 
 ## S7. Files of the player's: packs
 
+Built (2026-12-25), differently in three points: packs are mods (`mods/<name>/textures/`, order and on/off by the mods' own settings, `MODS_TEXTURES.md`); only the key
+addresses a picture, there is no name table yet; written-out pictures go to `textures_written` beside `mods/`. The rest of this section is the design.
+
 Folder: `textures` in the folder of the saves (`game.save_dir`, else Saved Games\Xenosaga Episode I). Each folder in it is a pack.
 
 ```
