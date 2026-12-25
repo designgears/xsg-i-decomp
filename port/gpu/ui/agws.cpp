@@ -515,11 +515,11 @@ void Pilot(int who, const R& on, bool pad) {
     const HudRgView& v = G().view[who];
     const bool two = G().players > 1;
     const float gw = two ? (on.w - 2 * 16 - 16) / 3 : ui.W < 1700 ? 236.0f : 270.0f, gh = 72, y = 1080 - 40 - gh;
-    const float x1 = on.r() - (two ? 16 : kEdge), x0 = x1 - 3 * gw - 16;
+    const float x1 = on.r() - (two ? 16 : ui.side), x0 = x1 - 3 * gw - 16;
     // in the order of the hands: left, both, right
     static const int kOrder[3] = {0, 2, 1}, kAct[3] = {HUD_DO_LEFT, HUD_DO_RIGHT, HUD_DO_BOTH};
     for (int i = 0; i < 3; ++i) Gun(v.gun[kOrder[i]], {x0 + float(i) * (gw + 8), y, gw, gh}, kAct[kOrder[i]], pad);
-    const R b{on.x + (two ? 16 : kEdge), two ? y - 84 : y, two ? 300.0f : ui.W < 1700 ? 320.0f : 380.0f, gh};
+    const R b{on.x + (two ? 16 : ui.side), two ? y - 84 : y, two ? 300.0f : ui.W < 1700 ? 320.0f : 380.0f, gh};
     Fill(b, IM_COL32(12, 18, 31, 200), 12);
     const float mid = b.y + 27, pw = DoesIt(HUD_DO_BOOST, pad, b.x + 14, mid, 25, c::kText);
     Text(kLabel, b.x + (pw > 0 ? 24 : 14) + pw, mid, c::kText, "Boost");
@@ -638,7 +638,7 @@ void Fight() {
         if (two) ui.dl->PopClipRect();
         Pilot(i, on, two && i ? true : ui.device == kPad);
     }
-    const float edge = two ? half[0].x + 16 : kEdge;
+    const float edge = two ? half[0].x + 16 : ui.side;
     Side(0, {edge, y, sw, 80}, false);
     Side(1, {ui.W - edge - sw, y, sw, 80}, true);
     const bool late = g.time <= 1000;

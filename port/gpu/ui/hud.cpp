@@ -265,7 +265,7 @@ bool HudTalking() {
 /* ------------------------------------------------------------- the field's radar */
 void RadarDraw() {
     const HudRadar& m = *hud.radar;
-    const float keep = ui.a, rad = 98, cx = ui.W - kEdge - rad, cy = 1080 - kEdge - rad;
+    const float keep = ui.a, rad = 98, cx = ui.W - ui.side - rad, cy = 1080 - kEdge - rad;
     const float beat = 0.5f + 0.5f * float(std::sin(ui.t * 7));
     R map;
     const bool minimap = MinimapShown(&map);    // it has the radar's people and enemies in it
@@ -273,7 +273,7 @@ void RadarDraw() {
         const char* const text = "Enemies alerted";
         const float w = TextW(kLabel, text) + 68;
         const bool below = minimap && map.y < 540;
-        const R r{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - kEdge - w,
+        const R r{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - ui.side - w,
                   minimap ? (below ? map.b() + 16 : map.y - 62) : cy - rad - 62, w, 46};
         Fill(r, c::kPanel, 12);
         Fill({r.x, r.y, 4, r.h}, c::kDown);
@@ -322,7 +322,7 @@ void SkipDraw() {
     ui.a = g_skip_vis;
     const float held = float(st & 0xff) / 255, pw = PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 27, 0, false), tw = TextW(kLabel, "Hold to skip");
     const float w = pw + tw + 58;
-    const R r{ui.W - kEdge - w, kEdge, w, 50};      // the top corner: subtitles are at the foot
+    const R r{ui.W - ui.side - w, kEdge, w, 50};      // the top corner: subtitles are at the foot
     Fill(r, c::kPanel, 12);
     if (Hovered(GPU_MOUSE_UI_SKIP, 0)) Fill(r, IM_COL32(255, 255, 255, 20), 12);
     auto label = [&](ImU32 col) {

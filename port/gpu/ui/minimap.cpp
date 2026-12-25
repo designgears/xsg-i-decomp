@@ -322,7 +322,7 @@ R Corner() {
     const std::string size = xsgcfg::Get("display.minimap_size"), at = xsgcfg::Get("display.minimap_corner");
     const float s = size == "small" ? 230.0f : size == "large" ? 350.0f : 286.0f;
     const bool left = at == "top_left" || at == "bottom_left", top = at == "top_left" || at == "top_right";
-    return {left ? kEdge : ui.W - kEdge - s, top ? kEdge : 1080 - kEdge - s, s, s};
+    return {left ? ui.side : ui.W - ui.side - s, top ? kEdge : 1080 - kEdge - s, s, s};
 }
 
 }  // namespace

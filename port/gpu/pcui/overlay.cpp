@@ -49,7 +49,7 @@ void Figures(const PerfInfo& p) {
 
 void Speed(const std::string& s) {
     const float w = TextW(kNum, s.c_str()) + 74;
-    const R r{20, 18, w, 46};
+    const R r{ui.side - 20, 18, w, 46};      // with the HUD
     Fill(r, kGround, 9);
     for (int i = 0; i < 2; ++i) {
         const float x = r.x + 16 + float(i) * 13;

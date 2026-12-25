@@ -254,6 +254,8 @@ std::vector<Section> Make() {
         Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
                {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
                 {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
+        Slide("display.hud_inset", "HUD position", "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
+              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }),
         Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
         Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
                {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
@@ -815,6 +817,14 @@ void Detail(R r, const Row& row) {
         in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, why, 3)) + 14);
     }
     if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, row.help, 10) + 20);
+    if (row.key == "display.hud_inset") {   // the window, small, with the HUD's parts where they stand now
+        const float k = in.w / ui.W, x0 = in.x + ui.side * k, x1 = in.x + in.w - ui.side * k;
+        const R w = in.top(ui.H * k, 24);
+        Fill(w, c::kWell);
+        Fill({x0, w.y + 8, 330 * k, 126 * k}, c::kGold), Fill({x0, w.b() - 8 - 220 * k, 420 * k, 200 * k}, c::kGold);
+        Fill({x1 - 286 * k, w.b() - 8 - 286 * k, 286 * k, 286 * k}, c::kGold);
+        Edge(w, 0);
+    }
     const std::string v = Value(row);
     bool told = false;
     for (const Opt& o : row.opts) told = told || *o.help;

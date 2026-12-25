@@ -17,7 +17,7 @@
 namespace pcui {
 namespace {
 
-constexpr float kX = 40, kTop = 92, kW = 560;   // the card; 560 leaves room for the minimap at 4:3
+constexpr float kTop = 92, kW = 560;   // the card; 560 leaves room for the minimap at 4:3
 constexpr float kIn = 0.3f, kOut = 0.4f;        // seconds
 
 PmLogHud g_h;
@@ -41,7 +41,7 @@ float Shown(double t0, float life) {
 
 /* The full card: what to do, and where */
 float Card(float y, float k) {
-    const float x = kX - (ui.motion ? (1 - Out(k)) * 24 : 0), tw = kW - 56 - 26;
+    const float x = ui.side - (ui.motion ? (1 - Out(k)) * 24 : 0), tw = kW - 56 - 26;
     const float ph = Para(kBody, 0, 0, tw, 0, g_h.text, 3, false);
     const R r{x, y, kW, 98 + ph + 20};
     const float keep = ui.a;
@@ -66,7 +66,7 @@ float Card(float y, float k) {
 /* [game] log_goal "always": the title alone, quiet */
 float Line1(float y, float k) {
     const float w = std::min(kW, TextW(kLabel, g_h.title) + 80);
-    const R r{kX, y, w, 46};
+    const R r{ui.side, y, w, 46};
     const float keep = ui.a;
     ui.a *= k * 0.92f;
     Fill(r, IM_COL32(12, 18, 31, 200), 9);
@@ -81,7 +81,7 @@ void Note(float y, float k) {
     const char* icon = g_note_kind == PM_HUD_NOTE_WARN ? ic::kWarning : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? ic::kCheckCircle : ic::kTarget;
     const ImU32 col = g_note_kind == PM_HUD_NOTE_WARN ? c::kWarn : g_note_kind == PM_HUD_NOTE_SIDE_DONE ? c::kUp : c::kText2;
     const float tw = kW - 60 - 24, ph = Para(kBody, 0, 0, tw, 0, g_note.c_str(), 3, false);
-    const R r{kX - (ui.motion ? (1 - Out(k)) * 24 : 0), y, kW, ph + 30};
+    const R r{ui.side - (ui.motion ? (1 - Out(k)) * 24 : 0), y, kW, ph + 30};
     const float keep = ui.a;
     ui.a *= k;
     Fill(r, IM_COL32(20, 28, 46, 236), 10);

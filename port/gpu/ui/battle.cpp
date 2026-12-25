@@ -228,12 +228,12 @@ float Party() {
     int n = 0, at = 0, rows = 0;
     for (const HudUnit& u : B().party) n += u.key != 0;
     if (!n) return kTop;
-    const float w = std::min(kCardW, (ui.W - 2 * kEdge - kCardGap * float(n - 1)) / float(n));
+    const float w = std::min(kCardW, (ui.W - 2 * ui.side - kCardGap * float(n - 1)) / float(n));
     bool gauge = false;
     for (int i = 0; i < HUD_PARTY; ++i) {
         const HudUnit& u = B().party[i];
         if (!u.key) continue;
-        const R r{kEdge + float(at) * (w + kCardGap), kTop, w, kCardH};
+        const R r{ui.side + float(at) * (w + kCardGap), kTop, w, kCardH};
         const bool acts = B().nturn > 0 && B().turn[0].key == u.key;
         Card(u, i, r, acts);
         if (!B().boosting) {
@@ -245,7 +245,7 @@ float Party() {
         gauge = gauge || u.boost_max > 0;
         ++at;
     }
-    if (gauge && (Tells("Boost Gauge") || Tells("Boost Count"))) Point({kEdge, kTop, float(n) * (w + kCardGap) - kCardGap, kCardH + 8});
+    if (gauge && (Tells("Boost Gauge") || Tells("Boost Count"))) Point({ui.side, kTop, float(n) * (w + kCardGap) - kCardGap, kCardH + 8});
     return kTop + kCardH + 22 + Ease(Key("under"), float(rows) * 31, 20);
 }
 
@@ -270,7 +270,7 @@ void Target(float a, float y) {
     const HudUnit& t = last;
     const bool hp = t.hp >= 0;
     const float w = 474, in = In(Key("target", t.key), 0.14f);
-    const R r{kEdge - (1 - in) * 14, y, w, hp ? 82.0f : 52.0f};
+    const R r{ui.side - (1 - in) * 14, y, w, hp ? 82.0f : 52.0f};
     const ImU32 side = t.enemy ? c::kDown : c::kHp;
     Fill(r, IM_COL32(12, 18, 31, 226), 14);
     GradH({r.x, r.y, r.w * 0.6f, r.h}, Fade(side, 0.22f), Fade(side, 0));
@@ -423,7 +423,7 @@ void Dial(float cx, float cy) {
 void Turns() {
     const int n = std::min(B().nturn, HUD_TURNS);
     if (n <= 0) return;
-    const float wide = kNow + (n > 1 ? kGap - kTile : 0) + float(n - 1) * (kNext_ + kTile) + kNow * 0.16f, right = ui.W - kEdge;
+    const float wide = kNow + (n > 1 ? kGap - kTile : 0) + float(n - 1) * (kNext_ + kTile) + kNow * 0.16f, right = ui.W - ui.side;
     const float x0 = Ease(Key("turns x"), right - wide, 16), in = In(Key("turns", B().battle), 0.4f, 0.12f), keep = ui.a;
     ui.a *= in;
     const float dial = x0 - 30 - kDial;
@@ -573,10 +573,10 @@ void Moves() {
     for (int g : kOrder)
         for (int k = 0; k < b.moves && k < HUD_MOVES; ++k)
             if (b.move[k].glyph == g) {
-                Move(b.move[k], {kEdge, top + float(i) * (kRow_ + kRowGap), w, kRow_}, caps, i, true);
+                Move(b.move[k], {ui.side, top + float(i) * (kRow_ + kRowGap), w, kRow_}, caps, i, true);
                 ++i;
             }
-    if (Tells("Button Display Panel")) Point({kEdge, top, w, float(i) * (kRow_ + kRowGap) - kRowGap});
+    if (Tells("Button Display Panel")) Point({ui.side, top, w, float(i) * (kRow_ + kRowGap) - kRowGap});
     // the shoulder buttons
     const float at = kEdge + PromptLabel(PM_GLYPH_L1, kEdge, kPrompts, b.details ? "Hide names" : "Show names", 0x0004) + 12;
     PromptLabel(PM_GLYPH_R1, at, kPrompts, "Boost", 0x0008, b.boosting != 0);
@@ -586,7 +586,7 @@ void Moves() {
     if (b.npressed) {
         const float cell = 46;
         for (int k = 0; k < 3; ++k) {
-            const R q{kEdge + float(k) * (cell + 8), y - cell, cell, cell};
+            const R q{ui.side + float(k) * (cell + 8), y - cell, cell, cell};
             Fill(q, IM_COL32(12, 18, 31, 226), 8);
             if (k >= b.npressed) { Stroke(q, k == b.npressed ? Fade(c::kGold, 0.55f) : c::kLine, 2, 8); continue; }
             Stroke(q, c::kGold, 2, 8);
@@ -614,7 +614,7 @@ void Moves() {
         keys = std::max(keys, kw);
     }
     const float line = 38, h = float(n) * line + 40;
-    const R r{kEdge, y - h, w, h};
+    const R r{ui.side, y - h, w, h};
     GradH({r.x, r.y, r.w, r.h}, IM_COL32(12, 18, 31, 226), IM_COL32(12, 18, 31, 0));
     Fill({r.x, r.y, 5, r.h}, c::kGold);
     Text(kMicro, r.x + 20, r.y + 20, c::kGold, "Tech attacks");
@@ -631,7 +631,7 @@ void Moves() {
 
 /* The two prompts under a list, at the left like the buttons it stands for. */
 void Foot(const char* ok) {
-    const float at = kEdge + PromptLabel(PM_GLYPH_CIRCLE, kEdge, kPrompts, ok, 0x0020) + 12;
+    const float at = ui.side + PromptLabel(PM_GLYPH_CIRCLE, ui.side, kPrompts, ok, 0x0020) + 12;
     PromptLabel(PM_GLYPH_CROSS, at, kPrompts, "Back", 0x0040);
 }
 
@@ -641,7 +641,7 @@ void Menu() {
         {"Ether", ic::kSparkle, 4}, {"Items", ic::kFirstAidKit, 3}, {"Move", ic::kSwap, 2}, {"Board the A.G.W.S.", ic::kRobot, 4},
         {"Leave the A.G.W.S.", ic::kSignOut, 0}, {"Guard", ic::kShield, 2}, {"Act twice", ic::kLightning, 6}};
     const float row_h = 58, h = 5 * row_h + 16;
-    const R box{kEdge, kFoot - 48 - h, 420, h};
+    const R box{ui.side, kFoot - 48 - h, 420, h};
     Panel(box);
     Solid(box);
     for (int i = 0; i < 5; ++i) {
@@ -676,7 +676,7 @@ void Entries(float y) {
     const int shown = std::clamp(rows, 1, seen);
     const float body = float(shown) * row_h, in = In(Key("entries", b.list), 0.16f), keep = ui.a;
     ui.a *= in;
-    const R box{kEdge, y - (1 - in) * 18, w, body + 72};
+    const R box{ui.side, y - (1 - in) * 18, w, body + 72};
     Panel(box);
     Solid(box);
     Icon(kIcoS, b.list == 1 ? ic::kSparkle : ic::kFirstAidKit, box.x + 32, box.y + 31, c::kGold);
@@ -713,7 +713,7 @@ void Entries(float y) {
     }
     if (b.list_sel >= 0 && b.list_sel < b.list_n && b.list_sel < HUD_LIST) {
         const float hw = std::min(w, 760.0f), text = Describe(kBody, 0, 0, hw - 52, 0, b.help, 3, false), h = 66 + text;
-        const R r{kEdge, kFoot - 48 - h, hw, h};
+        const R r{ui.side, kFoot - 48 - h, hw, h};
         Panel(r);
         Fill({r.x, r.y, 5, r.h - 18}, c::kGold);
         Text(kRowB, r.x + 26, r.y + 29, c::kText, b.entry[b.list_sel].name, kL, hw - 52);

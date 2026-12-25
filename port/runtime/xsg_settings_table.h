@@ -41,6 +41,7 @@ XSG_SETTING("display.prompts", 0, "auto", "auto|xbox|playstation|nintendo|keyboa
 XSG_SETTING("display.prompt_style", 0, "default", "default|white|outline", 1, "How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines.")
 XSG_SETTING("display.ui_motion", 0, "1", "0|1", 1, "Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still).")
 XSG_SETTING("display.widescreen", 0, "auto", "auto|0|1", 1, "Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect).")
+XSG_SETTING("display.hud_inset", 0, "0", "0..100", 1, "How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3).")
 XSG_SETTING("display.minimap", 0, "1", "0|1", 1, "The room's map in a corner while you explore (modern UI).")
 XSG_SETTING("display.minimap_turn", 0, "camera", "camera|north", 1, "The minimap turns with the camera, or keeps north up.")
 XSG_SETTING("display.minimap_size", 0, "medium", "small|medium|large", 1, "The minimap's size.")

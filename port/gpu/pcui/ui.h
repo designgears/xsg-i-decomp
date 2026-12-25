@@ -84,6 +84,7 @@ struct Ui {
     ImDrawList* dl = nullptr;
     float s = 1;               // pixels per unit
     float W = 1920, H = 1080;
+    float side = 40;           // how far from the left and right edges the HUD's parts stand ([display] hud_inset)
     R page;                    // the content column
     double t = 0;              // seconds
     float dt = 1 / 60.0f;

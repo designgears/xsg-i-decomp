@@ -188,6 +188,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (native renderer): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
+| `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
 | `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
 | `[display] minimap_size` | `medium` | small, medium, large | live | – | The minimap's size. |

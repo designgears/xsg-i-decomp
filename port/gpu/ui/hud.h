@@ -52,7 +52,7 @@ extern HudNow hud;
 /* ------------------------------------------------------------- pieces its parts share (hud.cpp) */
 using pcui::R;
 using pcui::ui;
-constexpr float kEdge = 40;    // from the window's edges, units
+constexpr float kEdge = 40;    // from the window's top and foot, units; from its sides: ui.side
 /* A place in the game's picture (512 x 448, sixteenths) in units. */
 ImVec2 InPicture(float x16, float y16);
 /* [display] frame_rate: what is on the screen lies between two pictures of the game's, drawn at these vblanks (older 0: the game's last one

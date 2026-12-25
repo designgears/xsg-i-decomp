@@ -193,6 +193,7 @@ void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav,
     ui.W = w / ui.s;
     const float cw = std::min(ui.W - 112, 1800.0f);
     ui.page = {(ui.W - cw) * 0.5f, 0, cw, ui.H};
+    ui.side = 40 + std::max(0.0f, (ui.W - 1440) * 0.5f) * float(std::clamp(xsgcfg::GetInt("display.hud_inset"), 0, 100)) / 100;   // 1440: 4:3, which every part fits
     if (t != g_last_t) ui.dt = g_last_t > 0 ? float(std::clamp(t - g_last_t, 0.0, 0.1)) : 1 / 60.0f, ++g_frame;   // the HUD and a notice share a frame
     ui.motion = xsgcfg::GetBool("display.ui_motion");
     if (nav.hit[kOk] || nav.click) g_ok = t;
