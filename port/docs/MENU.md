@@ -259,6 +259,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] difficulty` | `original` | story, easy, original, hard, expert | live | – | Fights: the damage the party deals and takes, the experience, points and money it wins, how fast its Boost gauge fills (see "Difficulty, cheats, auto battle"). |
 | `[game] auto_battle` | `1` | 0, 1 | live | – | The fights have a button (L3) with which the party fights by itself until any other button is pressed. |
+| `[game] auto_battle_items` | `basic` | basic, all | live | – | The items the auto battle may use: those the shops sell (Med Kit, S and DX, Ether Pack and S, Revive), or any that heals, revives or gives back EP. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
@@ -344,6 +345,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] dma_thread` | `0` | 0, 1 | restart | `XSG_DMA_THREAD` | Run VIF1/GIF DMA on the DMAC thread. |
 | `[debug] pad` | (empty) | text | restart | `XSG_PAD` | Scripted pad input, e.g. 300:START,1100:START. |
 | `[debug] pad_log` | (empty) | text | restart | `XSG_PAD_LOG` | Log pad reads. |
+| `[debug] auto_log` | `0` | 0, 1 | live | – | Test: log the auto battle's choices (`auto_fight.c`). |
 | `[debug] pad_live` | (empty) | text | restart | `XSG_PAD_LIVE` | Live pad command file. |
 | `[debug] pad_stick` | (empty) | text | restart | `XSG_PAD_STICK` | Scripted analog stick input. |
 | `[debug] remote_pad` | (empty) | text | restart | – | Remote pad state file (32-byte record, STATUS_SITE.md), read each vblank. |
@@ -746,18 +748,27 @@ once, so that a clean game is not marked unawares.
 The auto battle (`port/runtime/auto_fight.c`): L3, keyboard 1, or a click on "Auto battle" at the foot of the fight switches
 it on; any other button, key or click switches it off and is kept from the game (unless a page of the battle's messages is
 open: that press turns it). It plays through the game's own input
-(battleCtrlMan, keyCmdGet), a button at a time once nothing is under way. An ally in danger is healed first: under a
-third of its HP, or under three quarters when the enemies' next blows could fell it (the hardest blow an ally took in
-this fight, else each standing enemy's plain attack). It heals with an Ether the unit can use, else, for a unit with no
-healing Ether, with a Med Kit or Med Kit S from the bag (the rarer kits stay the player's). Else it keeps on the enemy
-that falls soonest and presses the buttons that take the most off it within the turn's AP. When no button is foreseen to
-hurt any enemy (a level far too low, Albedo or Simeon at level 1), it still presses the cheapest one the game takes, since a
-critical hit or the one-hit cheat can; it ends the turn and keeps the AP only when there is none. What a button does is known before it is first pressed: the game's damage formula (calc.c calcDmg) on the
-unit's and the enemy's numbers, with the chance to miss or graze, criticals and weaknesses, the enemy's guard and
-resistances, on the average of the dice. A Boost in stock is used (R1 and the member's button, as a player does) as soon as the
-game takes one, since the boosted member keeps its own place in the round as well: on a member who can heal an ally in
-danger, else on the one whose turn brings an enemy nearest its fall. It does not guard or use the A.G.W.S. menu (to board or leave one), and fights on in one a member is
-already in. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
+(battleCtrlMan, keyCmdGet), a button at a time once nothing is under way, and knows only what a player sees: the party's
+numbers, the enemies' HP, the blows dealt so far, and an enemy's weaknesses once a hit has shown one or Analyze has put
+it in the U.M.N. database. An ally in danger is healed first: under a third of its HP, or under three quarters when the
+enemies' usual blows (the mean of those it took in this fight, else each standing enemy's plain attack) could fell it.
+The lowest share of HP goes first, with the smallest Ether or item that lifts it above the blows to come before its
+next turn, else above the next one; else a fallen ally
+is revived. Which items it may take is `[game] auto_battle_items`: basic, those the shops sell (Med Kit, S
+and DX, Ether Pack and S, Revive; `.work/tools/mods/tables/shops.csv`), or all. A member boards its A.G.W.S. when on foot the enemies would take it a dozen turns or more and the
+machine can take a blow, and leaves it for good in that fight when it does less than half as much there, or is about
+to fall with more HP left to the pilot; one
+whose attacks reach no enemy from where it stands moves first. Else it keeps on the enemy that falls soonest: an attack Ether that does a
+quarter more than the turn's buttons is cast on it (one that would do twice as much but wants more EP than the unit
+has: an Ether Pack on itself first), else it presses the buttons that take the most off it within the
+turn's AP. When no button is foreseen to hurt any enemy (a level far
+too low, Albedo or Simeon at level 1), it still presses the cheapest one the game takes, since a critical hit or the
+one-hit cheat can; it ends the turn and keeps the AP only when there is none. What a button does is known before it is
+first pressed: the game's damage formula (calc.c calcDmg) on the unit's and the enemy's numbers, with the chance to miss
+or graze, criticals and known weaknesses, the enemy's guard and resistances, on the average of the dice. A Boost in
+stock is used (R1 and the member's button, as a player does) as soon as the game takes one, since the boosted member
+keeps its own place in the round as well: on a member who can save an ally, else on the one whose turn brings an enemy
+nearest its fall. It does not guard. A menu the player had open is closed. With `battle_speed` the fight stays fast while it plays. The pages of the tutorials turn by
 themselves after the time to read them, as with `[game] text_auto`; a tutorial that asks for one command (the A.G.W.S.
 one) goes on without it. It is off again in the next fight.
 

@@ -163,8 +163,6 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
   uncapped, less each round. Eight hours of play not run. `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad
   was read there, 4 to 5 ms walking. The display's own queue (fifo, a fixed rate on a display a little slower than it) not measured: headless runs only.
-- Test fights `battle_boss` and `battle_fx` (fightshots) with `game.auto_battle = 1`: the game ends with signal 11 in `auto_fight.c` (a null read at 0x10
-  under `calcUPGet`); they run with it off (2026-12-25).
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
@@ -224,12 +222,16 @@ Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
   fight (`.work/tools/play/techs.py`), at 16:9 and a row at 21:9, 3440x1440 and 1440x1080. The story's own bosses,
   started by their own map events from the nearest save with the room's flags (`.work/tools/play/story_boss.py`):
   cf0740, cf0850, cf1440 to cf1460, cf2170, cf3021's four rounds and cf3130 seen from their start to the map after the
-  result screen, with a save there; cf0740, cf2170 and cf3130 needed one-hit (the auto battle loses them). Tiamat's
+  result screen, with a save there; the auto battle wins cf2170 and cf3130 without one-hit, cf0740 from save 110's low
+  levels about one fight in two (the boss's blow to all is near the party's HP, and it heals itself). Tiamat's
   result screen comes before its scene. The defeat screen's Try again, Load game and Quit to title leave no fight, HUD
   or battle music behind; an Escape Pack ends a fight, its results say "Escaped". A fight touched from the enemy's back
   or with it at hers starts as one face to face: the battle reads no side (`encounter_side` is written in set_motion.c
-  only). Not yet: cf2790 (the boss does not come after the two breakables the script waits for are shot and the lift is
-  ridden); in cf3130 the map refuses a save right after the fight; Change equipment first.
+  only). cf2790's boss comes from map trigger 3, the line at the shaft's bottom (y 15 and below), after the breakables
+  and the lift; the auto battle won it. In cf3130 the first save after the fight is refused ("You cannot save right
+  now.") in the original build too, the next one is taken; no scene waits there. cf3020 after cf3021's last round is
+  dark in both builds (the player stands at the shaft's bottom). Change equipment first opens the camp menu and starts
+  the fight again when it closes, by pad and by mouse (the first click on a defeat row chooses it, a second confirms).
 
 ## Features
 
@@ -240,9 +242,9 @@ Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
 - Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
-- Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle does not guard, does not
-  board or leave an A.G.W.S. by itself, and heals with no item but the Med Kit and Med Kit S. Its Boost has been seen
-  only in the test rooms' short fights. Not seen: `no_encounters` on a map with enemies (cf0381 is no use, a barrier is in the way).
+- Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle does not guard, steal or
+  analyse, and does not hold its Boosts back for a burst before an enemy heals; its A.G.W.S., move and Ether rules are
+  seen only in cf0740, cf2170, cf3130 and the test rooms. A Revive on an ally the next blow fells again is still cast. Not seen: `no_encounters` on a map with enemies (cf0381 is no use, a barrier is in the way).
 - The Log: Hammer's trades and flag 8108 are not in the room scripts (`spec/log.md`); the new errands (Tom's doll, the Professor's junk, robot parts) seen in the Log on a save with their flags set by hand, not played.
 - Minimap: where a room has no area door of its own the exits are still guessed from the scripts' triggers at dead ends; people with something new to say are left out (their talk counters live in the script objects and are reset on every entry, so nothing says which talk is new); not tried on Windows.
 - Area map: a shut door gives only three reasons: the story (known only after the party stood in that room, and only for the three exits whose scripts test a story flag), its Segment Address, or "shut when last seen"; no exit tests a key item, so no door says it needs a key; a Segment Address is still marked on the room that holds its prize as well; most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; the large map's legend (only the signs on the shown level now) not looked at in its side column; not tried on Windows.
