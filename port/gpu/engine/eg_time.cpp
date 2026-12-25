@@ -709,6 +709,9 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
         // (a step that is late: a little on; one that no longer says what comes next: it waits where the picture is, never back, unless the game began anew)
         const double most = newest + (ahead ? 0.8 * apart + 0.8 : 0.0);
         shown_ = shown_ > most && shown_ < newest + 2.0 * apart + 2 ? shown_ : std::min(std::max(c.Vblank(ns) - delay_, shown_), most);
+        // Waiting at the newest step with nothing known past it (the forecast stopped): the wait is taken into the delay at once, up to what
+        // it has to be, so that the time goes on evenly from here instead of standing still at every step until the delay has grown.
+        if (!ahead && !cut) delay_ = std::max(delay_, std::min(want, c.Vblank(ns) - shown_));
     }
     while (steps_.size() > 2 && steps_[1]->s.pad <= shown_) steps_.pop_front();     // (the newest and the one before it stay)
 
