@@ -973,6 +973,11 @@ movies, which are 4:3 and stay so, paused as well. An opaque sprite over all of 
 - **The first picture that reads a render target** is replayed too. The snapshot lacked those pages then, and the effect was left out of it;
   now they are fetched when they are asked for (`g_rt_want`).
 - **The soft focus** (§10) is left out as ever, but in a picture without batches its alpha is written: the next are blended in by it.
+- **Its near half and its tint** (2026-12-25). For what is nearer than the focus the game copies the frame into another buffer, blackens there what
+  is behind, and blends the rest back. We have no such copy, and the GS's, 4:3, lay stretched over the wide picture: everything near was there twice
+  (ev2043, ev2060, ev2402). It is recognised by its steps (`NearStep`, `NearFocus`) and left out like the far half. Both are blended back in a colour,
+  though, and where that is not 0x80 the game dims the scene with it (ev2120) or puts out a light on what is near (ev1181): that is drawn, without the
+  blur (`TintOnly`, `NearTint`).
 - **Under a native menu** nothing is put together but the scene's last picture (`native.cpp` `SceneEnds`) and what changes that
   (`Covered`). A game that waits there goes on drawing its soft focus over its last picture, and in the GS's memory that comes to a dark
   blur: it was seen for 2 vblanks when the menu closed. What cannot be drawn there is left out, for nobody sees it: after a fight
@@ -995,5 +1000,6 @@ The bands' brightness does not show a picture that is stretched or shifted. So 2
 compared with `renderer.native = 0` by the place of the edges in the 4:3 part, all at 16:9 and 12 of them at 21:9 as well: from the new
 room's first picture on 0.83 or more of 1 at 16:9, where the double picture had 0.29. After two won fights the field fades in from black.
 
-Not done: in cf0810 all is a little brighter than with `renderer.native = 0` (the road's markings 224 for 170), not with `[debug] fx_defer = 0`. That
-was so before any of this.
+In cf0810 and ev2021 the ownership GS did not see the sprite that resets the frame's alpha, and the deferred effects were drawn
+twice: too bright. It gets such sprites now (`AlphaOnly`). What still differs from `renderer.native = 0`: colour and fog go over large
+polygons with perspective here, on the GS in a straight line across the screen, which shows on big floors near the camera.

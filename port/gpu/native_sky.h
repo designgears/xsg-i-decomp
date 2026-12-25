@@ -25,6 +25,10 @@ std::shared_ptr<Sky> Take(uint32_t mark, uint64_t tex0, uint64_t clamp, uint64_t
 /* The program for its batches and what that reads.  vp, inv: the scene camera, or null; frame: the game's, for the wind; scale:
    high-res pixels per GS pixel. */
 void Bind(Vulkan::CommandBuffer& cmd, const Sky& sky, const float (*vp)[4], const float (*inv)[4], double frame, int scale, bool mid, bool late);
+/* The same without the program: for the new renderer, which has its own (set 1 of engine/eg_part.*). */
+void Give(Vulkan::CommandBuffer& cmd, const Sky& sky, const float (*vp)[4], const float (*inv)[4], double frame, float scale);
+void InitPictures(Vulkan::Device* dev);     // all that needs
+bool Enhanced();                            // [renderer] sky
 /* One of a kind, for building its pipelines ahead. */
 std::shared_ptr<Sky> Sample();
 void Vsync();

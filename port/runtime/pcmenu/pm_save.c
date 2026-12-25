@@ -46,7 +46,7 @@ extern GameClock _CountTime;
 extern void *jthreadResetFunc;          /* a scene change waits for the script VM (runtime.c) */
 extern char *char_name_6[], *char_name2_7[];
 
-extern void GamePushSaveDataUser(void);
+extern void GamePushSaveDataUser(void), GamePopSaveDataUser(void);
 extern void FileCheckSumGet(void *source, long long *checksum);
 extern int MenuScenarioNoGet(void);
 extern int MapGetNo(void);
@@ -67,6 +67,7 @@ extern int SCRIPT_sceneChangeTimeGet(void);
 extern int SCRIPT_talkIgnoreGet(void);
 extern int SCRIPT_getEventActiveFlag(void);
 extern int SCRIPT_getCfTime(void);
+extern int xsg_theater_on(void);        /* pm_theater.c: what runs is no game of the player's */
 extern int xsg_pm_ask_title(void);      /* pm_system.c: the game's own soft reset, from wherever it is */
 extern int xsg_in_game;
 extern void tyaElevatorTask(void *peer, int field_offset);
@@ -79,7 +80,8 @@ enum { GL_ACTOR = 0x04, GL_KIND = 0x0C, GL_FLAGS = 0x10, GL_SCENE = 0x18, GL_BAT
 /* SaveData (file.c FileSaveDataPush, game.c GamePushSaveDataUser: its block starts at 0x50) */
 enum { SV_VERSION = 0, SV_CHECKSUM = 8, SV_SAVES = 0x10, SV_CLEARS = 0x14, SV_CLOCK = 0x60, SV_PLAY = 0x68, SV_FLAGS = 0x74,
        SV_PARTY = 0x10078, SV_SCENE = 0x10200, SV_POS = 0x10230, SV_ROT = 0x10240, SV_MAP = 0x10250, SV_PART = 0x10252,
-       SV_ORG = 0x10404, SV_MONEY = 0x15088, SV_THUMB = 0x15390, SV_THUMB_SIZE = 0x1000 };
+       SV_ORG = 0x10404, SV_MONEY = 0x15088, SV_THUMB = 0x15390, SV_THUMB_SIZE = 0x1000,
+       SV_OPTIONS = 0x28, SV_OPTIONS_END = 0x48, SV_RADAR = 0x100a6 /* pm_options.c */ };
 #define ORG_STRIDE 0x180
 #define ORG_LEVEL 0x14
 #define IMG PM_SAVE_IMAGE_SIZE
@@ -451,6 +453,7 @@ static void place_text(char *out, const unsigned char *s)
     pm_text(out, PM_NAME, raw);
     for (char *p = out; (p = strstr(p, "##")) != NULL; ++p)     /* the font's escape for one '#' */
         memmove(p, p + 1, strlen(p));
+    pm_place(out);
 }
 
 /* The area and the place of a map.  Rooms without a save point are not in the PS2's list: they get the
@@ -882,6 +885,8 @@ static void entry_fill(Slot *s)
     snprintf(e->name, sizeof e->name, "%.47s", h->name);
     snprintf(e->area, sizeof e->area, "%.47s", h->area);
     snprintf(e->place, sizeof e->place, "%.47s", h->place);
+    pm_place(e->area);          /* (saves from before these were written out) */
+    pm_place(e->place);
     e->loadable = 1;
     if (e->flags & PM_SAVEF_CLEAR) {
         e->loadable = 0;
@@ -1268,6 +1273,8 @@ int pm_save_safe(int in_menu, char *why, int size, int *exact)
         memcpy(pos, a + 0x10, sizeof pos);
     if (g_ctx == PM_SAVE_CTX_TITLE)
         no = "There is no game in progress to save.";
+    else if (xsg_theater_on())
+        no = "Nothing is saved in the Theater.";
     else if (gl_kind() == 5 || rdu32(GameLoopState + GL_BATTLE))
         no = "You cannot save during a battle.";
     else if (gl_kind() != 2 || SCRIPT_getEventActiveFlag() || !field_scene(scene))
@@ -1304,7 +1311,7 @@ int pm_save_tick(void)
     unsigned char *a = gl_actor();
 
     g_ctx = PM_SAVE_CTX_NONE;   /* the field runs: whatever menu was open is closed */
-    if (gl_kind() != 2 || !a)
+    if (gl_kind() != 2 || !a || xsg_theater_on())
         return 0;
     if (!g_room.valid || g_room.scene != scene || t < last_time) {  /* the scripts' room clock restarts with the room */
         memset(&g_room, 0, sizeof g_room);
@@ -1548,6 +1555,35 @@ int pm_save_auto(PmReply *r, const PmSavePicture *p)
     return save_to(r, PM_SAVE_AUTO, best, none, exact, p);
 }
 
+/* ---- a fight that may be lost (pm_fight.c) -------------------------------------------------------- */
+
+/* What a save holds, kept in memory: a fight changes nothing else of the game's.  The position is the one that
+   Game_Data_Push has just stored. */
+static unsigned char *g_fight;
+
+int pm_save_keep(void)
+{
+    if (!g_fight && !(g_fight = malloc(IMG)))
+        return 0;
+    GamePushSaveDataUser();
+    PartyTimeUpDate();
+    memcpy(g_fight, SaveData, IMG);
+    return 1;
+}
+
+void pm_save_put_back(void)
+{
+    unsigned char options[SV_OPTIONS_END - SV_OPTIONS];
+    const unsigned char radar = SaveData[SV_RADAR];
+
+    memcpy(options, SaveData + SV_OPTIONS, sizeof options);     /* set during the fight: they stay */
+    memcpy(SaveData, g_fight, IMG);
+    memcpy(SaveData + SV_OPTIONS, options, sizeof options);
+    SaveData[SV_RADAR] = radar;
+    GamePopSaveDataUser();
+    PartyTimePauseEnd();        /* the lost fight is not play time, as after a load */
+}
+
 /* ---- loading ------------------------------------------------------------------------------------ */
 
 static unsigned char *g_pending;
@@ -1607,6 +1643,8 @@ static int load(const PmCmd *c, PmReply *r)
     unsigned char *img;
     int state, mode = c->arg[1], from_bak = 0;
 
+    if (xsg_theater_on())
+        return pm_deny(r, "Leave the Theater to load a save.");
     if (scan() != 0)
         return pm_deny(r, "%s", g_problem);
     if (c->arg[0] > 0) {
@@ -2227,6 +2265,52 @@ static int export_save(const PmCmd *c, PmReply *r)
 /* ---- the page ------------------------------------------------------------------------------------ */
 
 void pm_save_context(int context) { g_ctx = context; }
+
+/* ---- beside the saves (pm_theater.c) ------------------------------------------------------------ */
+
+void pm_save_side_dir(const char *folder, char *out, int size)
+{
+    dir_name();
+    snprintf(out, (size_t)size, "%s/%s", g_save_dir, folder);
+}
+
+FILE *pm_save_side_file(const char *folder, const char *file, const char *mode)
+{
+    char dir[PATH_MAX_], path[PATH_MAX_];
+
+    pm_save_side_dir(folder, dir, PM_SAVE_DIR);
+    if (mode[0] != 'r' && (dir_ready() != 0 || fs_mkdirs(dir) != 0))
+        return NULL;
+    path_join(path, dir, file);
+    return fs_open(path, mode);
+}
+
+void pm_save_story(unsigned char *bits, int size)
+{
+    if (scan() != 0)
+        return;
+    for (int i = 0; i < g_n; ++i) {
+        PmSaveFile h;
+        int state;
+        unsigned char *img = read_save(g_slots[i].e.file, g_slots[i].e.flags & PM_SAVEF_BACKUP ? ".bak" : "", &h, &state);
+        for (int k = 0; img && k < size * 8; ++k)
+            bits[k >> 3] |= (unsigned char)(image_flag(img, k) << (k & 7));
+        free(img);
+    }
+}
+
+void pm_save_place(const char *map_name, int map, char *area, char *place)
+{
+    char name[16];
+
+    places_load();
+    for (int i = 0; map_name && map < 0 && i < 0x71E; ++i) {
+        const char *n = MapGetName(i);
+        if (n && !strcmp(n, map_name))
+            map = i;
+    }
+    map_text(map, area, place, name);
+}
 
 void pm_save_open(void)
 {

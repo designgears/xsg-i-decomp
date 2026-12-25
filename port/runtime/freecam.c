@@ -30,7 +30,7 @@ extern HudShared *xsg_hud_shared(void);         /* hud.c */
 extern int XTK_getWindowOwner(void);
 extern void *xglStudioGetCamera2(int index);
 extern void *UnduDataGetHeader(int map_index, int unit_index);
-extern unsigned char GameLoopState[], PadData[];
+extern unsigned char GameLoopState[], PadData[], enepc[];
 
 #define F32(p, off) (*(float *)((char *)(p) + (off)))
 #define U32(p, off) (*(unsigned *)((char *)(p) + (off)))
@@ -40,7 +40,9 @@ extern unsigned char GameLoopState[], PadData[];
 /* GameLoopState (game_camera.c GameLoopCameraView) */
 enum { GLS_PLAYER = 0x04, GLS_FLAGS = 0x10, GLS_CAMERA_MODE = 0xC0, GLS_CAMERA_FLAGS = 0xC1 };
 /* the leader (look_at_player.c GCPlayer) */
-enum { PL_POSITION = 0x10, PL_FACING = 0x54 };
+enum { PL_POSITION = 0x10, PL_FACING = 0x54, PL_NUMBER = 0x80 };
+/* ... and what she does on a ladder (get_ladder.c LadderWork): 1 to 6 from the jump to the last rung */
+enum { WORK = 0x38B0, WORK_STATE = 0x3830, WORK_FACING = 0x3850 };
 /* ... and any actor (act_2.h) */
 enum { ACT_TYPE = 0x86, ACT_JOINTS = 0x824, ACT_MODEL = 0x840, ACT_CHILDREN = 0x900 };
 /* the camera (game_camera.c CameraView, from +0x90 on) */
@@ -74,6 +76,8 @@ static struct {
     float shows;                /* how much of the leader: 1 all, 0 nothing */
     int enters;                 /* the first frames in a room */
     int look_x, look_y, wheel;  /* the mouse's sums as they were taken last */
+    float hangs, back[2];       /* on a ladder: 0 not, 1 all; and the way from its wall */
+    int turns;                  /* ... it comes round behind her there, until the player turns it */
 } cam;
 
 /* The settings, read again only when the file has changed: the renderer's bridge asks for every batch whether this camera
@@ -249,17 +253,51 @@ float xsg_freecam_shows(const void *actor, const void *parent)
     return xsg_freecam_on() && player && (actor == player || parent == player) ? cam.shows : 1.0f;
 }
 
-/* She runs to one side, and nobody turns it: it comes round behind her, slowly */
-static void follow(const char *player)
+/* She runs to one side, by dx, dz, and nobody turns it: it comes round behind her, slowly */
+static void behind(float dx, float dz)
 {
-    static float x, z;
-    const float dx = F32(player, PL_POSITION) - x, dz = F32(player, PL_POSITION + 8) - z, go = sqrtf(dx * dx + dz * dz);
-
-    x = F32(player, PL_POSITION), z = F32(player, PL_POSITION + 8);
+    const float go = sqrtf(dx * dx + dz * dz);
     if (go > 0.02f && go < 1.0f && cam.still > 24 && settings()->follow) {
         const float off = turned(atan2f(dx, dz) + kPi - cam.yaw);       /* behind her: the other way */
         cam.yaw = turned(cam.yaw + sinf(off) * clampf(go / 0.12f, 0.0f, 1.0f) * 0.028f);
     }
+}
+static void follow(const char *player)
+{
+    static float x, z;
+    const float dx = F32(player, PL_POSITION) - x, dz = F32(player, PL_POSITION + 8) - z;
+
+    x = F32(player, PL_POSITION), z = F32(player, PL_POSITION + 8);
+    behind(dx, dz);
+}
+
+/* A ladder.  She hangs so near to the wall that the point it turns round would be in the wall, and it at her head whatever
+   its direction: it turns round the place before the ladder then, at her height, and looks at her back. */
+static int ladder(const char *player, int fresh)
+{
+    const unsigned char *work = enepc + (unsigned char)player[PL_NUMBER] * WORK;
+    const int state = *(const short *)(work + WORK_STATE), on = state >= 1 && state <= 6;
+
+    if (on) {
+        const float back = turned(F32(work, WORK_FACING) + kPi);
+        if (cam.hangs <= 0)
+            cam.turns = 1;
+        if (cam.still == 0)
+            cam.turns = 0;
+        else if (cam.still > 45 && settings()->follow)
+            cam.turns = 1;
+        cam.back[0] = sinf(back), cam.back[1] = cosf(back);
+        if (cam.turns)
+            cam.yaw = turned(cam.yaw + clampf(turned(back - cam.yaw) * 0.14f, -0.16f, 0.16f));
+    }
+    cam.hangs = fresh ? (float)on : clampf(cam.hangs + (on ? 0.15f : -0.15f), 0.0f, 1.0f);
+    return on;
+}
+static void stands(const float *feet, float *to)
+{
+    to[0] = feet[0] + cam.back[0] * cam.hangs * 0.5f;
+    to[1] = feet[1];
+    to[2] = feet[2] + cam.back[1] * cam.hangs * 0.5f;
 }
 
 static float stick(int axis)            /* -1..1; the dead zone is xsg-gpu's and the pad's already */
@@ -590,6 +628,53 @@ static void publish(HudShared *sh, const float *feet, const float *point, float 
     __atomic_store_n(&sh->look_n, sh->look_n + 1, __ATOMIC_RELEASE);
 }
 
+/* What publish() will say of the next step if she goes to `feet` and nobody touches the mouse or the stick: for the new renderer, which shows
+   that step before it is there (eg_next.cpp).  Nothing here is changed by it.  0: it is not known */
+int xsg_freecam_next(const float *her, HudLook *to)
+{
+    const HudShared *sh = xsg_hud_shared();
+    const char *player = PTR(GameLoopState, GLS_PLAYER);
+    float feet[3];
+    char was[sizeof cam];
+    const HudLook *last;
+    float middle[3], got, soft, head, want, turn_;
+    int i, k, what, open_;
+
+    if (!xsg_freecam_on() || !player || !sh || !sh->look_n || !settings()->between || cam.enters > 0 || xsg_freecam_probe == 5)
+        return 0;
+    last = &sh->look[(sh->look_n - 1) % HUD_LOOKS];
+    memcpy(was, &cam, sizeof cam);
+    here.has_over = here.has_on = 0;
+    *to = *last;
+    head = last->size * 1.35f, want = clampf(settings()->distance + cam.zoom, 1.0f, 8.0f);
+    cam.still++;
+    if (ladder(player, 0) | (cam.hangs > 0)) {
+        stands(her, feet);
+    } else {
+        memcpy(feet, her, sizeof feet);
+        behind(feet[0] - cam.feet[0], feet[2] - cam.feet[2]);
+    }
+    turn_ = turned(cam.yaw - last->yaw);
+    if (turn_ < last->yaw_lo || turn_ > last->yaw_hi)
+        cam.yaw = last->yaw, turn_ = 0;
+    got = place(feet, head, cam.yaw, cam.pitch, want, middle, &what, &open_);
+    soft = feel(feet, head, want, got);
+    cam.far_ += (soft - cam.far_) * (soft < cam.far_ ? 0.25f : 0.12f);
+    memcpy(to->point, middle, sizeof to->point);
+    to->yaw = cam.yaw, to->yaw_lo -= turn_, to->yaw_hi -= turn_;
+    to->dist = clampf(cam.far_, 0.05f, got > 0.05f ? got : 0.05f);
+    to->reach_yaw = cam.yaw - to->step_yaw * (HUD_REACH_YAW / 2);
+    if (memcmp(feet, cam.feet, sizeof cam.feet) || turn_ != 0)
+        for (i = 0; i < HUD_REACH_YAW; i++)
+            for (k = 0; k < HUD_REACH_PITCH; k++) {
+                float at_[3];
+                to->reach[i][k] = place(feet, head, to->reach_yaw + to->step_yaw * i, clampf(to->reach_pitch + to->step_pitch * k, kDown, kUp), want, at_, &what, &open_);
+            }
+    memcpy(&cam, was, sizeof cam);
+    here.has_over = here.has_on = 0;
+    return 1;
+}
+
 /* Into a room: behind her, or as near to that as it has some distance and sees the room (she often comes in with a
    closed door at her back) */
 static float enter(const char *player, const float *feet, float head, float want)
@@ -617,8 +702,8 @@ void xsg_freecam(int fresh)
     HudShared *sh = xsg_hud_shared();
     const unsigned flags = U32(GameLoopState, GLS_FLAGS);
     const int walks = !(flags & 0x8000) && !XTK_getWindowOwner();
-    const float *feet;
-    float middle[3], world[4][4], want, got, soft, head, was, tilted, lift, room = 0;
+    const float *her;
+    float feet[3], middle[3], world[4][4], want, got, soft, head, was, tilted, lift, room = 0;
     int what, open_;
 
     /* mode 0xff, flag 8: a script has the camera */
@@ -627,7 +712,7 @@ void xsg_freecam(int fresh)
         leave(view);
         return;
     }
-    feet = (const float *)(player + PL_POSITION);
+    her = (const float *)(player + PL_POSITION);
     head = 0.9f * tall(player);
     want = clampf(settings()->distance + cam.zoom, 1.0f, 8.0f);
     fresh |= !cam.on;
@@ -638,6 +723,8 @@ void xsg_freecam(int fresh)
         cam.lens = settings()->lens;
         taken(sh);
     }
+    was = cam.yaw, tilted = cam.pitch;
+    ladder(player, fresh), stands(her, feet);
     xsg_walls_frame(feet, want + 3.0f);
     here.has_over = here.has_on = 0;
     remember(feet, head, want);
@@ -646,14 +733,15 @@ void xsg_freecam(int fresh)
         cam.enters--;
         cam.yaw = enter(player, feet, head, want);
         cam.far_ = 0, jumps++;
+        was = cam.yaw;
     }
-    was = cam.yaw, tilted = cam.pitch;
     if (xsg_freecam_probe == 5) {       /* the direction the test wants, wherever the room is open */
         cam.yaw = was = xsg_freecam_want[0], cam.pitch = xsg_freecam_want[1];
         cam.far_ = 0, cam.enters = 0;
     } else if (walks) {
         turn(sh);
-        follow(player);
+        if (cam.hangs <= 0)
+            follow(player);
         if (sh)
             __atomic_store_n(&sh->look_frame, xsg_frame, __ATOMIC_RELEASE);     /* the mouse is wanted */
     }
@@ -700,7 +788,7 @@ void xsg_freecam(int fresh)
     memcpy(&F32(view, CAM_POSITION), world[3], 12);
     {
         const float *at_ = &F32(view, CAM_POSITION), size = head / 1.35f;
-        const float x = at_[0] - feet[0], z = at_[2] - feet[2], high = at_[1] - feet[1];
+        const float x = at_[0] - her[0], z = at_[2] - her[2], high = at_[1] - her[1];
         const float y = high - clampf(high, 0.0f, head * 1.08f);    /* (from the line between her feet and her head) */
         cam.shows = clampf((sqrtf(x * x + y * y + z * z) - kGone * size) / ((kWhole - kGone) * size), 0.0f, 1.0f);
     }

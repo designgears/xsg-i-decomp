@@ -67,6 +67,15 @@ The start's street and the ruins of cf2560 have domes with open sides, no foot o
 the dome's own rim: a panel over each gap, a foot below the horizon, a cap.  Each goes on with the texels it starts from.  This one is
 drawn with every camera, and has no setting.  How skies are drawn: NATIVE_RENDERER.md §12.
 
+## Cutscenes beside the 4:3 picture
+
+Two backdrops end there.  They get what is missing in the same way, only while the picture is wider than 4:3 (`Dome::wide`): the beach
+(ev2561) a panel over its open east side and a deeper foot; the council's hall (ev2010, ev2021, ev2101) its stars and planet once more in small
+pieces, since the VU program drops a large triangle with a corner behind the camera.  Do not cut a panel between horizon and top:
+scenes multiply the painted light up to its limit at each corner, and new corners show as a band.
+
+Figures that a script switches on or off just outside 4:3, in the middle of a shot: `port/runtime/aside.c`, a line each (ev2300, ev1080).
+
 ## In-between pictures
 
 With `[display] frame_rate` above the original the renderer makes pictures of its own between two of the game's.  For

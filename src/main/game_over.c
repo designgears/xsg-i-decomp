@@ -271,36 +271,57 @@ static void GameEnd(void)
 }
 
 #ifdef PORT_HOST
+#include "port/runtime/hud_shared.h"
 #include "port/runtime/xsg_mouse.h"
 #define PAD_REPEAT (*(u16 *)((u8 *)&PadData + 0x34))
 
-/* The modern UI, over the picture: load a save, or the title.  Once per frame; 1: chosen. */
+static int sFightLost;          /* the screen stands in the field loop: the fight can be had again (pm_fight.c) */
+static int sChosen;             /* what was chosen there, HUD_OVER_* */
+
+/* The modern UI, over the picture: the fight again, load a save, or the title.  *sel: HUD_OVER_*.  Once per frame; 1:
+ * chosen. */
 static int GameOverAsk(int *sel, int have_save)
 {
-    extern void xsg_hud_over(int sel, int have_save);
-    extern int xsg_pm_file(int mode);
+    extern void xsg_hud_over(int sel, int have_save, int again);
+    extern int xsg_pm_file(int mode), xsg_pm_title_asked(void);
+    extern void xsg_fight_change(void);
     extern void xglSoundEffectNormalID(int, int);
-    const int step = PAD_REPEAT & 0x1000 ? -1 : PAD_REPEAT & 0x4000 ? 1 : 0;
+    const int first = sFightLost ? HUD_OVER_RETRY : HUD_OVER_LOAD;
+    int step = PAD_REPEAT & 0x1000 ? -1 : PAD_REPEAT & 0x4000 ? 1 : 0;
+    int ok = (PadData.half_2a & (PAD_DECIDE | 0x800)) != 0;
+    int click, row;
 
-    *sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 2, *sel, 0);
+    if (sFightLost && xsg_pm_title_asked()) {   /* F9, or "Quit to title" on the system screen */
+        *sel = HUD_OVER_TITLE;
+        return 1;
+    }
+    row = first + xsg_mouse_ui_pick(XSG_UI_TITLE, HUD_OVER_ROWS - first, *sel - first, &click);
     xsg_mouse_capture();
-    if (step && *sel + step >= 0 && *sel + step < 2) {
+    if (click) {                /* the first one chooses, one on what is chosen is OK */
+        ok |= row == *sel;
+        step = row - *sel;
+    }
+    if (step && *sel + step >= first && *sel + step < HUD_OVER_ROWS) {
         *sel += step;
         xglSoundEffectNormalID(3, 0);
     }
-    xsg_hud_over(*sel, have_save);
-    if (!(PadData.half_2a & (PAD_DECIDE | 0x800))) {
+    xsg_hud_over(*sel, have_save, sFightLost);
+    if (!ok) {
         return 0;
     }
-    xglSoundEffectNormalID(*sel == 0 && !have_save ? 5 : 1, 0);
-    if (*sel == 1) {
+    xglSoundEffectNormalID(*sel == HUD_OVER_LOAD && !have_save ? 5 : 1, 0);
+    if (*sel == HUD_OVER_RETRY || *sel == HUD_OVER_TITLE) {
         return 1;
     }
-    if (!have_save) {
+    if (*sel == HUD_OVER_LOAD && !have_save) {
         return 0;
     }
     xglSoundStreamStop(0);      /* the save screen waits for the disc, which the music would keep busy */
-    return xsg_pm_file(3);
+    if (*sel == HUD_OVER_LOAD) {
+        return xsg_pm_file(3);
+    }
+    xsg_fight_change();
+    return 1;
 }
 #endif
 
@@ -314,7 +335,7 @@ void GameOver(void)
     int frame_count;
 #ifdef PORT_HOST
     extern int xsg_pm_on(void), xsg_pm_have_save(void);
-    int have_save = 0, sel = 1;
+    int have_save = 0, sel = HUD_OVER_TITLE;
 #endif
 
     if (GameLoopState.scene_id == GAME_END_SCENE_ID) {
@@ -324,7 +345,7 @@ void GameOver(void)
 #ifdef PORT_HOST
     if (xsg_pm_on()) {
         have_save = xsg_pm_have_save();
-        sel = !have_save;
+        sel = sFightLost ? HUD_OVER_RETRY : have_save ? HUD_OVER_LOAD : HUD_OVER_TITLE;
     }
 #endif
 
@@ -378,6 +399,12 @@ void GameOver(void)
     /* Fade the picture to black through the TestEnv.5 ALPHA_1 packet while
      * the stream volume falls with it. */
     alpha = 4;
+#ifdef PORT_HOST
+    sChosen = sel;
+    if (sFightLost && sel == HUD_OVER_EQUIP) {
+        alpha = 255;            /* from the menu straight into the fight */
+    }
+#endif
     for (;;) {
         DrawImage((void *)framebuffer);
         TestEnv5[4] = GS_ALPHA(2, 0, 2, 1, alpha);
@@ -388,6 +415,11 @@ void GameOver(void)
         xglSleep();
         if (alpha < 255) {
             alpha += 4;
+#ifdef PORT_HOST
+            if (sFightLost && sChosen == HUD_OVER_RETRY) {
+                alpha += 12;    /* who wants it again does not wait two seconds for it */
+            }
+#endif
             if (alpha > 255) {
                 alpha = 255;
             }
@@ -400,6 +432,17 @@ void GameOver(void)
     xglSleep();
     xglSleep();
 }
+
+#ifdef PORT_HOST
+/* The same screen where the fight was lost (pm_fight.c); returns HUD_OVER_*. */
+int GameOverFight(void)
+{
+    sFightLost = 1;
+    GameOver();
+    sFightLost = 0;
+    return sChosen;
+}
+#endif
 
 extern char name_6[];
 extern const char D_004C0738[];
@@ -417,6 +460,14 @@ void Intermission(int number)
     if (GameLoopState.intermission_skip == 1) {
         return;
     }
+#ifdef PORT_HOST
+    {   /* nothing is saved in the Theater */
+        extern int xsg_theater_on(void);
+        if (xsg_theater_on()) {
+            return;
+        }
+    }
+#endif
     GameLoopState.frame_status = number + 1;
     alpha = 128;
     copyframe();

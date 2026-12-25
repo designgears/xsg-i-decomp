@@ -17,6 +17,8 @@
 #ifndef XSG_PM_SAVE_H
 #define XSG_PM_SAVE_H
 
+#include <stdio.h>
+
 #include "pm.h"
 
 /* ---- the file ---------------------------------------------------------------------------------- */
@@ -214,6 +216,19 @@ void pm_save_finish(void);                  /* waits for it (the process is abou
 /* Can a save made now be loaded?  in_menu: asked from the camp menu, which only opened because the field
    loop allowed it.  why: a sentence for the player.  *exact 0: only from the room's entrance. */
 int pm_save_safe(int in_menu, char *why, int size, int *exact);
+
+/* The state a fight begins with, kept in memory and never in a file; 0: there is no room for it.  Put back, it is as
+   before the fight, but for the game's options. */
+int pm_save_keep(void);
+void pm_save_put_back(void);
+
+/* For what is kept beside the saves (pm_theater.c): a file of a folder in the save folder, made if need be; its path. */
+FILE *pm_save_side_file(const char *folder, const char *file, const char *mode);
+void pm_save_side_dir(const char *folder, char *out, int size);
+/* The story flags 0..size * 8 - 1 that are set in any of the saves, ORed into bits */
+void pm_save_story(unsigned char *bits, int size);
+/* What the saves call a map, by its name (MC_VOK01) or its number: "Woglinde", "Lab" (PM_NAME each, or "") */
+void pm_save_place(const char *map_name, int map, char *area, char *place);
 
 /* A load asked for during the game: Title() starts it, after TitleGameInit(). */
 int pm_save_pending(void);

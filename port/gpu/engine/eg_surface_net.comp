@@ -1,0 +1,84 @@
+#version 450
+// Some rows of one layer of the network that enlarges textures (eg_surface_net.cpp): a 3 x 3 convolution, as pcui/sr.cpp does it.
+// FIRST: out of the picture's three colours.  LAST: into 4 x 4 pixels a pixel, added to the pixel itself.  Else 64 channels into 64.
+layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef FIRST
+const int kIn = 3;
+#else
+const int kIn = 64;
+#endif
+#ifdef LAST
+const int kOut = 12;        // in fours
+const int kPart = 3, kStep = 4;
+#else
+const int kOut = 16;
+const int kPart = 4, kStep = 1;
+#endif
+layout(std430, set = 0, binding = 0) readonly buffer Source { uint source[]; };     // RGBA8
+layout(std430, set = 0, binding = 1) readonly buffer From { uvec2 from[]; };        // halves, 16 fours a pixel
+#ifdef LAST
+layout(std430, set = 0, binding = 2) writeonly buffer To { uint to[]; };            // RGBA8, four times as wide and high
+#else
+layout(std430, set = 0, binding = 2) writeonly buffer To { uvec2 to[]; };
+#endif
+// The weights of the row above, this one and the one below.  Uniforms, and no branch on the way to them: all pixels of a group then take them
+// from one fetch, which is most of the speed.
+layout(std140, set = 0, binding = 3) uniform W0 { vec4 above[3 * kIn * kOut]; };
+layout(std140, set = 0, binding = 4) uniform W1 { vec4 middle[3 * kIn * kOut]; };
+layout(std140, set = 0, binding = 5) uniform W2 { vec4 below[3 * kIn * kOut]; };
+layout(std140, set = 0, binding = 6) uniform W3 { vec4 added[kOut], slope[kOut]; };
+layout(push_constant) uniform P {
+    ivec2 size;
+    int first, rows;        // which rows
+} p;
+
+// The channels are shared out among four invocations: one alone has so much to do that a small slice would take as long as a large one.
+vec4 sum[kPart];
+#ifdef LAST
+#define PART (int(gl_WorkGroupID.z))
+#else
+#define PART (int(gl_WorkGroupID.z) * 4)
+#endif
+
+#ifdef FIRST
+#define ROW(weight, dy)                                                                                 \
+    for (int x = 0; x < 3; ++x) {                                                                       \
+        const ivec2 q = o + ivec2(x - 1, dy);                                                           \
+        const bool there = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, p.size));              \
+        const vec4 v = there ? unpackUnorm4x8(source[q.y * p.size.x + q.x]) : vec4(0.0);                \
+        const int w = x * 3 * kOut + PART;                                                                     \
+        for (int i = 0; i < kPart; ++i) sum[i] += v.x * weight[w + kStep * i] + v.y * weight[w + kOut + kStep * i] + v.z * weight[w + 2 * kOut + kStep * i]; \
+    }
+#else
+#define ROW(weight, dy)                                                                                 \
+    for (int x = 0; x < 3; ++x) {                                                                       \
+        const ivec2 q = o + ivec2(x - 1, dy);                                                           \
+        const bool there = all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, p.size));              \
+        const int n = there ? (q.y * p.size.x + q.x) * 16 : 0;                                          \
+        for (int g = 0; g < 16; ++g) {                                                                  \
+            const uvec2 h = there ? from[n + g] : uvec2(0);                                             \
+            const vec4 v = vec4(unpackHalf2x16(h.x), unpackHalf2x16(h.y));                              \
+            const int w = (x * 16 + g) * 4 * kOut + PART;                                                      \
+            for (int i = 0; i < kPart; ++i) sum[i] += v.x * weight[w + kStep * i] + v.y * weight[w + kOut + kStep * i] + v.z * weight[w + 2 * kOut + kStep * i] + v.w * weight[w + 3 * kOut + kStep * i]; \
+        }                                                                                               \
+    }
+#endif
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, p.first);
+    if (o.x >= p.size.x || o.y >= min(p.size.y, p.first + p.rows)) return;
+    for (int i = 0; i < kPart; ++i) sum[i] = added[PART + kStep * i];
+    ROW(above, -1)
+    ROW(middle, 0)
+    ROW(below, 1)
+#ifdef LAST
+    const vec3 here = unpackUnorm4x8(source[o.y * p.size.x + o.x]).rgb;
+    for (int j = 0; j < 4; ++j)         // one row of the four
+        to[(o.y * 4 + PART) * p.size.x * 4 + o.x * 4 + j] = packUnorm4x8(vec4(vec3(sum[0][j], sum[1][j], sum[2][j]) + here, 1.0));
+#else
+    for (int i = 0; i < kPart; ++i) {
+        const vec4 v = mix(sum[i], sum[i] * slope[PART + i], lessThan(sum[i], vec4(0.0)));
+        to[(o.y * p.size.x + o.x) * 16 + PART + i] = uvec2(packHalf2x16(v.xy), packHalf2x16(v.zw));
+    }
+#endif
+}

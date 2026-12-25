@@ -1439,6 +1439,21 @@ static inline int packet_is_full(XglPacket *packet)
         > 0x200000U;
 }
 
+#ifdef PORT_HOST
+/* With the new renderer a set goes to the texture area as a MARK, not as its data (port/runtime/eg_game.cpp).  0: it does not */
+static int packet_lay_texture(const void *texture, int own)
+{
+    extern unsigned xsg_eg_lay(const void *set, int own);
+    const unsigned mark = xsg_eg_lay(texture, own);
+
+    if (!mark)
+        return 0;
+    sceVif1PkCnt(s_pPacket, 0);
+    sceVif1PkAddCode(s_pPacket, mark);
+    return 1;
+}
+#endif
+
 int nmlPacketAddTexture(NmlModelRenderState *model)
 {
     NmlProRealParam *proreal;
@@ -1451,16 +1466,34 @@ int nmlPacketAddTexture(NmlModelRenderState *model)
     s_pPacket = xglPacketGetCurrent();
     if (packet_is_full(s_pPacket))
         return 1;
+#ifdef PORT_HOST
+    {   /* the texture set the new renderer's parts have from here on (eg_game.cpp) */
+        extern void xsg_eg_set(const void *set, int own);
+        const u32 at = *(u32 *)(*(u8 **)((u8 *)model + 0x254) + 0x6C);
+        if (model->render_status & 0x800)
+            xsg_eg_set(*(void **)((u8 *)proreal + 0x1C0), 0);
+        else if (at - 1 < 0x7FFFFF)
+            xsg_eg_set(*(u8 **)((u8 *)model + 0x254) + at, 1);
+        else
+            xsg_eg_set(*(void **)((u8 *)model + 0x240), 0);
+    }
+#endif
     if (model->render_status & 0x800) {
         texture = *(void **)((u8 *)proreal + 0x1C0);
         if (texture != 0 && s_pCacheTexture != texture) {
             s_pCacheTexture = texture;
+#ifdef PORT_HOST
+            if (!packet_lay_texture(texture, 0))
+#endif
             xglPacketTextureTrans(texture);
         }
     } else {
         offset = *(u32 *)(*(u8 **)((u8 *)model + 0x254) + 0x6C);
         if (offset - 1 < 0x7FFFFF) {
             if (s_pCacheTexture != (void *)offset) {
+#ifdef PORT_HOST
+                if (!packet_lay_texture(*(u8 **)((u8 *)model + 0x254) + offset, 1))
+#endif
                 nmlPacketTextureTrans(model);
                 s_pCacheTexture = *(void **)(*(u8 **)((u8 *)model + 0x254) + 0x6C);
             }
@@ -1468,6 +1501,9 @@ int nmlPacketAddTexture(NmlModelRenderState *model)
             texture = *(void **)((u8 *)model + 0x240);
             if (texture != 0 && s_pCacheTexture != texture) {
                 s_pCacheTexture = texture;
+#ifdef PORT_HOST
+                if (!packet_lay_texture(texture, 0))
+#endif
                 xglPacketTextureTrans(*(void **)((u8 *)model + 0x240));
             }
         }
@@ -1666,6 +1702,10 @@ int nmlPacketAddParts(u8 *parts, NmlModelRenderState *model, StudioCamera *camer
         } else {
             _CurMatrixSet((const float (*)[4])camera->viewMatrix);
 #ifdef PORT_HOST
+            {
+                extern void xsg_eg_camera(const float *vp, const float *scale, const float *offset, const float *pos);
+                xsg_eg_camera((const float *)camera->viewMatrix, &camera->screenScale.x, &camera->screenOffset.x, &camera->position.x);
+            }
             {   /* the scene camera for the native renderer (port/runtime/gpu_ipc.h GpuNativeCamera) */
                 extern int xsg_native_camera_mark(const float *vp, const float *scale, const float *offset);
                 if (xsg_native_camera_mark((const float *)camera->viewMatrix, &camera->screenScale.x,
@@ -2013,6 +2053,14 @@ void nmlPacketAddExecProg(NmlMaterialRenderState *material,
 void nmlPacketAddTransData(NmlMaterialRenderState *material)
 {
     s_pPacket = xglPacketGetCurrent();
+#ifdef PORT_HOST
+    {   /* the new renderer's part, at its place in the stream (port/runtime/eg_game.cpp) */
+        extern unsigned xsg_eg_part(const void *block, const void *model, int type);
+        const unsigned mark = xsg_eg_part(material, s_pModelLayout, s_nProgType);
+        if (mark)
+            sceVif1PkAddCode(s_pPacket, mark);
+    }
+#endif
     sceVif1PkRef(s_pPacket, (void *)(*(int *)((u8 *)material + 0x24) + (int)material),
                  *(int *)((u8 *)material + 0x28) / 16, 0, 0, 0);
     nmlPacketAddWaitMicrocode();

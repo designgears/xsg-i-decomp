@@ -2287,6 +2287,14 @@ int GameModeCfMain(void)
 
         Game_Data_Push();
         gameLoopCG.kind = 5;
+#ifdef PORT_HOST
+        /* a lost fight can be fought again from here (port/runtime/pcmenu/pm_fight.c) */
+        extern void xsg_fight_begins(int again), xsg_fight_pop(void);
+        extern int xsg_fight_lost(void);
+        int again = 0;
+    fight:
+        xsg_fight_begins(again);
+#endif
         nmlModelSendSignalStartBattle();
         xglSoundStreamStop(0);
         Vibration_Stop();
@@ -2306,10 +2314,24 @@ int GameModeCfMain(void)
         if (battle_result == 2 && !(gameLoopCG.battle_flags & 0x40)) {
             xglFontLoad(1, 0);
             WindowTexLoad(0, 0);
+#ifdef PORT_HOST
+            switch (xsg_fight_lost()) {
+            case 1:
+                again = 1;
+                goto fight;
+            case 2:     /* the defeat screen has been: on to the title */
+                gameLoopCG.flags |= 0x80000000;
+                return 1;
+            }
+#endif
             gameLoopCG.flags |= 0x88000000;
             return 1;
         }
+#ifdef PORT_HOST
+        xsg_fight_pop();
+#else
         Game_Data_Pop();
+#endif
         xglFontLoad(1, 0);
         WindowTexLoad(0, 0);
         always_method = D_004BE2C0;

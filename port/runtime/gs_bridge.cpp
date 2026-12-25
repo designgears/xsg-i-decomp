@@ -32,6 +32,7 @@
 
 #include "ps2host/gs.h"
 #include "vu1.h"
+#include "eg_game.h"
 #include "gpu_client.h"
 #include "gpu_ipc.h"
 #include "freecam.h"
@@ -1118,6 +1119,12 @@ void VifData(u32 w) {
    (xsg_native_camera_mark), sent when the VIF stream reaches its MARK. */
 GpuNativeCamera g_cam_q[64];
 u32 g_cam_head, g_cam_tail;
+u32 g_entry;    /* the VU1 program started last, not counting those that only kick registers */
+/* The new renderer alone (EgAlone): what a model's programs would do is done by it.  They are not run, nor their geometry unpacked, but
+   for those it does not know; the constants, and the small programs that kick registers, go on as ever. */
+bool g_vu_off;
+const u8* g_leave_out;      /* a part's VIF codes, which come next, */
+u32 g_leave_out_qw;         /* and how many there are */
 
 void VifCode(u32 w) {
     const u32 cmd = (w >> 24) & 0x7f, num = (w >> 16) & 0xff, imm = w & 0xffff;
@@ -1133,17 +1140,28 @@ void VifCode(u32 w) {
     case 0x06: break;                                       // MSKPATH3
     case 0x07:                                              // MARK
         if (imm >= 0xCB00 && imm <= 0xCBFF) {   // the object of the following batches (xsg_native_objects_on): actor + 1, or a hook's 65..255
-            if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_OBJECT, imm - 0xCB00, nullptr, 0);
+            if (g_mode == Mode::Gpu && NativeOn() && !EgAlone()) xsggpu::Native(GPU_NATIVE_OBJECT, imm - 0xCB00, nullptr, 0);
         } else if (imm > 0xCD00 && imm <= 0xCDFF) {   // ... and they are a sky (sky_hull.cpp xsg_sky_mark)
-            if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_SKY, imm - 0xCD00, nullptr, 0);
+            if (g_mode == Mode::Gpu && NativeOn() && !EgAlone()) xsggpu::Native(GPU_NATIVE_SKY, imm - 0xCD00, nullptr, 0);
+        } else if (imm >= 0xE000 && imm <= 0xEFFF) {   // a part for the new renderer (eg_game.cpp)
+            const bool known = EgMark(imm - 0xE000, Vu1Data(), g_entry, &g_leave_out, &g_leave_out_qw);
+            if (!g_vu_off || !known) g_leave_out = nullptr;
+            if (g_vu_off && !known) g_vu_off = false, RunVu1(g_entry);
+        } else if (imm >= 0xF000 && imm < 0xF400) {     // a texture set in place of its uploads (eg_game.cpp)
+            EgLay(imm - 0xF000, [](const void* q, u32 n) { GifSend(2, static_cast<const u8*>(q), n); });
         } else if (imm == 0xCA4E && g_cam_tail != g_cam_head) {   // the scene camera (xsg_native_camera_mark)
             const GpuNativeCamera c = g_cam_q[g_cam_tail++ & 63];
-            if (g_mode == Mode::Gpu && NativeOn()) xsggpu::Native(GPU_NATIVE_CAMERA, 0, &c, sizeof c);
+            if (g_mode == Mode::Gpu && NativeOn() && !EgAlone()) xsggpu::Native(GPU_NATIVE_CAMERA, 0, &c, sizeof c);
         }
         break;
     case 0x10: case 0x11: case 0x13: break;                 // FLUSHE/FLUSH/FLUSHA
-    case 0x14: case 0x15: st.mscal++; RunVu1(imm * 8); break;   // MSCAL/MSCALF
-    case 0x17: st.mscnt++; RunVu1(xsgvu::Resume()); break;     // MSCNT
+    case 0x14: case 0x15:
+        st.mscal++;
+        if (imm * 8 > 0x40) g_entry = imm * 8;
+        g_vu_off = EgAlone() && imm * 8 > 0x40;
+        if (!g_vu_off) RunVu1(imm * 8);
+        break;   // MSCAL/MSCALF
+    case 0x17: st.mscnt++; if (!g_vu_off) RunVu1(xsgvu::Resume()); break;     // MSCNT
     case 0x20: vif.st_kind = 3; vif.st_n = 0; vif.want = 1; break;  // STMASK
     case 0x30: vif.st_kind = 1; vif.st_n = 0; vif.want = 4; break;  // STROW
     case 0x31: vif.st_kind = 2; vif.st_n = 0; vif.want = 4; break;  // STCOL
@@ -1320,7 +1338,11 @@ Chan ChanRegs(u32 base) {
 void Deliver(int ch, const u8* p, u32 qwords) {
     if (!qwords) return;
     if (ch == 2) { st.gif_qw += qwords; GifSend(3, p, qwords); }
-    else { st.vif_qw += qwords; VifWords(p, qwords * 4); }
+    else {
+        st.vif_qw += qwords;
+        if (g_leave_out && p == g_leave_out && qwords == g_leave_out_qw && !vif.want) { g_leave_out = nullptr; return; }
+        VifWords(p, qwords * 4);
+    }
 }
 
 void RunChannel(int ch, u32 base) {
@@ -1838,6 +1860,7 @@ void xsg_gs_vblank(unsigned frame) {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         xsg_dma_poll();
         xsggpu::Vsync(frame, frame & 1);
+        EgVsync(g_mode == Mode::Gpu && NativeOn());
         // XSG_GS_COMPARE=N: compare every N vblanks in both mode (default 60, 0 = only at shots).
         static const long every = xsg_cfg("debug.gs_compare") ? std::atol(xsg_cfg("debug.gs_compare")) : 60;
         if (g_soft && every > 0 && frame % u32(every) == 0) Compare(frame);

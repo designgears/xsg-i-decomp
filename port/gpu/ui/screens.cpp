@@ -41,10 +41,12 @@ void Rows(const TitleRow* row, int n, int sel, float y) {
 void TitleDraw() {
     const HudTitle& m = *hud.title;
     if (m.over) {   // over the game's own picture
-        const TitleRow over[HUD_OVER_ROWS] = {{"Load game", ic::kFolderOpen, m.have_save != 0}, {"Quit to title", ic::kSignOut, true}};
+        const TitleRow over[HUD_OVER_ROWS] = {{"Try again", ic::kArrowsClockwise, true}, {"Change equipment first", ic::kSword, true},
+                                              {"Load game", ic::kFolderOpen, m.have_save != 0}, {"Quit to title", ic::kSignOut, true}};
+        const int first = m.over == 2 ? HUD_OVER_RETRY : HUD_OVER_LOAD, n = HUD_OVER_ROWS - first;
         const float keep = ui.a;
         ui.a *= Smooth(float(Age(Key("over")) / 0.4));
-        Rows(over, HUD_OVER_ROWS, m.sel, 820);
+        Rows(over + first, n, m.sel - first, 944 - (54 * float(n) + 16));
         ui.a = keep;
         return;
     }
@@ -61,9 +63,10 @@ void TitleDraw() {
     const TitleRow rows[HUD_TITLE_ROWS] = {
         {"New game", ic::kPlay, true},
         m.have_save ? TitleRow{"Continue", ic::kFolderOpen, true} : TitleRow{"Import save", ic::kDownloadSimple, true},
+        {"Theater", ic::kMonitor, true},
         {"Settings", ic::kGearSix, true},
         {"Quit", ic::kSignOut, true}};
-    Rows(rows, HUD_TITLE_ROWS, m.sel, 668);
+    Rows(rows, HUD_TITLE_ROWS, m.sel, 612);
     if (black > 0) Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, int(255 * black)));
 }
 

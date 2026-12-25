@@ -698,8 +698,10 @@ void eNumberMain(void *number);
 static int eBattleWinMain3Run(void);
 int eBattleWinMain3(void)
 {
+    extern void xsg_fight_analysis(void);       /* port/runtime/fight_pace.c */
     int r;
 
+    xsg_fight_analysis();
     if (!xsg_ui_modern())
         return eBattleWinMain3Run();
     xsg_print_quiet = 1;

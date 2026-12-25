@@ -1,0 +1,733 @@
+/*
+ * The scene of the new renderer: collects what the game sends for a picture (eg_ipc.h, the GIF data) and draws it in its order.
+ */
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+
+#include "../../runtime/gpu_ipc.h"
+#include "../menu/cfg.h"
+#include "../native.h"
+#include "../native_sky.h"
+#include "command_buffer.hpp"
+#include "device.hpp"
+#include "eg.h"
+#include "eg_draw.h"
+#include "eg_frame.h"
+#include "eg_light.h"
+#include "eg_time.h"
+#include "eg_picture.h"
+#include "eg_mouse.h"
+#include "eg_names.h"
+#include "eg_prim.h"
+#include "eg_program.h"
+#include "eg_side.h"
+
+namespace eg {
+namespace {
+
+const uint32_t kPartVert[] = {
+#include "eg_part.vert.inc"
+};
+const uint32_t kPartFrag[] = {
+#include "eg_part.frag.inc"
+};
+const uint32_t kSkyVert[] = {
+#include "eg_sky.vert.inc"
+};
+const uint32_t kSkyFrag[] = {
+#include "eg_sky.frag.inc"
+};
+
+void Log(const char* f, ...) {
+    va_list a;
+    va_start(a, f);
+    std::fputs("[engine] ", stderr);
+    std::vfprintf(stderr, f, a);
+    std::fputc('\n', stderr);
+    va_end(a);
+}
+
+Vulkan::Device* g_dev;
+Vulkan::Program *g_prog, *g_prog_sky;
+bool g_on;
+Regs g_regs;
+GifParser g_path[4];
+Frame g_frame;
+std::map<uint32_t, Mesh> g_meshes;
+std::map<uint32_t, Set> g_sets;
+EgCamera g_cams[64];
+Vulkan::ImageHandle g_picture, g_white;
+std::set<uint32_t> g_shots;
+enum { kOthers, kBatch, kProgram } g_kicks;     // whose the next PATH1 packets are: nobody's part, one batch of a part, a program's of a part
+bool g_drawn;                                   // that part is drawn from its model
+std::string g_dir = ".";
+
+/* Time (eg_time.h).  g_busy: the ring's thread and that of the pictures in between (Show) take turns with all of this. */
+std::mutex g_busy;
+Time g_time;
+const GpuShm* g_shm;
+picture::Plan g_plan;                   /* how the picture that is drawn is drawn */
+bool g_alone;                           /* EG_ALONE */
+uint32_t g_hold;                        /* so many pictures more the classic renderer is asked for */
+int g_stay;                             /* vblanks for which ours stays up until its first one is there */
+bool g_steps, g_fresh;                  /* the stream says when a step is complete; one has been drawn since the last vblank */
+Vulkan::ImageHandle g_show;
+double g_show_sign;
+uint32_t g_show_newer;
+
+/* A part's program, or false and a line in the log */
+bool Known(const EgPart& p, Program* o) {
+    if (Find(p.family, p.entry, o)) return true;
+    static std::set<uint32_t> told;
+    if (told.insert(p.family << 16 | p.entry).second) Log("no program for set %u entry %#x", p.family, p.entry);
+    return false;
+}
+
+/* Whether the part is drawn from its model; if not, what its program kicks to the GS is drawn, as prims */
+bool Draws(const EgPart& p) { Program pr; return Known(p, &pr); }
+
+/* ---- Drawing ----------------------------------------------------------------------------------------- */
+
+/* (A - B) * C + D as blend factors; the source's alpha is C (As or FIX) */
+bool Blend(uint64_t alpha, VkBlendFactor* sf, VkBlendFactor* df, VkBlendOp* op) {
+    constexpr VkBlendFactor Z = VK_BLEND_FACTOR_ZERO, O = VK_BLEND_FACTOR_ONE, SA = VK_BLEND_FACTOR_SRC_ALPHA, ISA = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    constexpr VkBlendOp ADD = VK_BLEND_OP_ADD, SUB = VK_BLEND_OP_SUBTRACT, RSUB = VK_BLEND_OP_REVERSE_SUBTRACT;
+    auto set = [&](VkBlendFactor s, VkBlendFactor d, VkBlendOp o) { *sf = s, *df = d, *op = o; return true; };
+    const uint32_t A = Bits(alpha, 0, 2), B = Bits(alpha, 2, 2), D = Bits(alpha, 6, 2);
+    if (A == B) return D == 0 ? set(O, Z, ADD) : D == 1 ? set(Z, O, ADD) : set(Z, Z, ADD);
+    switch (A << 4 | B << 2 | D) {
+    case 0 << 4 | 1 << 2 | 1: return set(SA, ISA, ADD);
+    case 0 << 4 | 1 << 2 | 2: return set(SA, SA, SUB);
+    case 0 << 4 | 2 << 2 | 1: return set(SA, O, ADD);
+    case 0 << 4 | 2 << 2 | 2: return set(SA, Z, ADD);
+    case 1 << 4 | 0 << 2 | 0: return set(ISA, SA, ADD);
+    case 1 << 4 | 0 << 2 | 1: return set(SA, O, RSUB);
+    case 1 << 4 | 0 << 2 | 2: return set(SA, SA, RSUB);
+    case 1 << 4 | 2 << 2 | 0: return set(O, SA, ADD);
+    case 1 << 4 | 2 << 2 | 2: return set(Z, SA, ADD);
+    case 2 << 4 | 0 << 2 | 1: return set(SA, O, RSUB);
+    case 2 << 4 | 1 << 2 | 1: return set(Z, ISA, ADD);
+    }
+    return false;
+}
+
+template <class T> Vulkan::BufferHandle Buffer(const std::vector<T>& v, VkBufferUsageFlags usage) {
+    Vulkan::BufferCreateInfo bi = {};
+    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.size = std::max<VkDeviceSize>(v.size() * sizeof(T), 256);
+    bi.usage = usage;
+    auto b = g_dev->create_buffer(bi);
+    if (void* p = b ? g_dev->map_host_buffer(*b, Vulkan::MEMORY_ACCESS_WRITE_BIT) : nullptr) {
+        if (!v.empty()) std::memcpy(p, v.data(), v.size() * sizeof(T));
+        g_dev->unmap_host_buffer(*b, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+        return b;
+    }
+    return {};
+}
+
+/* All meshes' vertices and indices, put together anew when there are new ones (a scene's come at once) */
+struct Arena { Vulkan::BufferHandle vb, ib; bool stale = false; } g_arena;
+std::vector<float> g_normals(128 * 4);     /* EG_NORMALS */
+
+/* A batch between two of its keys (the headers of VU1_PROGRAMS.md): places and normals, or the colours */
+void Morph(const Mesh& m, float weight, bool colours, std::vector<Vertex>& out) {
+    const size_t base = out.size();
+    out.insert(out.end(), m.v.begin(), m.v.end());
+    for (const MeshMorph& k : m.morphs) {
+        const float w = std::clamp(weight, 0.0f, float(k.keys));
+        const uint32_t i0 = std::min(uint32_t(w), k.keys - 1);
+        const float f = w - float(i0);
+        for (uint32_t i = 0; i < (colours ? k.n : 2 * k.n); ++i) {
+            const float *const a = &m.keys[k.at + 4 * (size_t(i) * (k.keys + 1) + i0)], *const b = a + 4;
+            Vertex& v = out[base + k.vertex + i % k.n];
+            float* const o = colours ? v.c : i < k.n ? v.p : v.n;
+            if (m.layout == kStrip && i >= k.n) continue;
+            for (int l = 0; l < (m.layout == kStrip ? 3 : 4); ++l) o[l] = a[l] * (1 - f) + b[l] * f;
+        }
+    }
+}
+
+uint32_t g_left_out;                    // draws of parts whose texture has no name, in the picture drawn last
+
+/* What all draws of a part have in common */
+struct Common { const EgPart& p; const Program& pr; int32_t base; bool own; uint32_t consts, joints, cut, part; int32_t was, was_joints, world; };
+
+void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, int32_t changed) {
+    if (Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) return;
+    const Program& pr = c.pr;
+    Draw d = {run.first + m.base_index, run.n, c.base, c.own, nullptr, {}, nullptr, source, s, c.part, ClassOf(s, c.p.family == 1 || c.p.family == 3 || c.p.family == 6, c.p.kind >> 8 & 0xff), 0, int8_t(strip),
+              Bits(s.frame, 16, 6) == 8 && (Bits(s.frame, 0, 9) == 112 || Bits(s.frame, 0, 9) == 224)};
+    if (pr.layout == kSkin || c.p.slot) d.flags |= kFigure;
+    if (m.glows) d.flags |= kGlows;
+    const bool tme = Bits(s.prim, 4, 1);
+    if (!tme) d.source = -1;
+    if (tme && source < 0) {
+        const auto it = g_sets.find(c.p.set);
+        if (it != g_sets.end()) d.image = GetImage(*g_dev, c.p.set, it->second, s);
+        if (!d.image) { ++b.unnamed; return; }
+    }
+    GpuDraw g = {};
+    g.at[0] = int32_t(c.consts), g.at[1] = int32_t(c.joints), g.at[3] = changed;
+    g.at[2] = pr.group | pr.variant << 4 | strip << 8 | pr.face << 12 | pr.style << 16;
+    g.mode[0] = int32_t(Bits(s.tex0, 35, 2) | Bits(s.tex0, 34, 1) << 2 | uint32_t(tme && (d.image || source >= 0)) << 3 | Bits(s.prim, 5, 1) << 4 | Bits(s.tex1, 5, 1) << 5 | uint32_t(!g_plan.exact && !Bits(s.prim, 6, 1)) << 12 |
+                        uint32_t(d.source >= 0) << 6 | uint32_t(d.source >= 0 && Bits(s.tex0, 20, 6) == 1) << 7 | uint32_t(pr.group < 4 ? pr.face : 0) << 8 | c.cut << 10);
+    g.mode[1] = int32_t(Bits(s.test, 0, 4) | Bits(s.test, 12, 2) << 4);
+    g.mode[2] = int32_t(Bits(s.test, 4, 8));
+    VkBlendFactor sf, df;
+    VkBlendOp op;
+    if (Bits(s.prim, 6, 1) && Bits(s.alpha, 4, 2) != 1) {
+        g.mode[3] = int32_t(Bits(s.alpha, 4, 2));
+        if (Blend(s.alpha, &sf, &df, &op) && sf == VK_BLEND_FACTOR_SRC_ALPHA && (df == VK_BLEND_FACTOR_ONE || df == VK_BLEND_FACTOR_ZERO)) g.mode[3] |= op == VK_BLEND_OP_REVERSE_SUBTRACT ? 12 : 4;
+    }
+    g.wrap[0] = int32_t(Bits(s.clamp, 0, 2)), g.wrap[1] = int32_t(Bits(s.clamp, 2, 2));
+    g.wrap[2] = 1 << std::min(10u, Bits(s.tex0, 26, 4)), g.wrap[3] = 1 << std::min(10u, Bits(s.tex0, 30, 4));
+    for (uint32_t k = 0; k < 4; ++k) g.region[k] = int32_t(Bits(s.clamp, 4 + 10 * k, 10));
+    if (d.image) g.window[0] = d.image->x, g.window[1] = d.image->y;
+    if (const uint32_t mark = c.p.kind >> 8 & 0xff; mark && d.image && strip == 0 && xsgsky::Enhanced())
+        d.sky = xsgsky::Take(mark, s.tex0, s.clamp, c.p.set, [&](uint32_t* w, uint32_t* h) { return Whole(c.p.set, g_sets[c.p.set], s.tex0, w, h); });
+    if (d.image && !d.sky) d.look = surface::Get(d.image->pic, s, &g.mode[0], g.pic);
+    for (uint32_t k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));
+    g.fogcol[3] = float(Bits(s.alpha, 32, 8));
+    g.side[0] = c.was, g.side[1] = c.world, g.side[2] = c.was_joints;
+    g.side[3] = int32_t(uint32_t(d.cls) | uint32_t(d.flags) << 4 | (c.part + 1) << 16);
+    b.gpu.push_back(g);
+    b.draws.push_back(std::move(d));
+}
+
+/* What the program of variant 3 kicks before its second strip */
+void Environment(Regs& r, const EgPart& p) {
+    r.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3fa - EG_CONST_QW0]), 3);
+    r.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3da - EG_CONST_QW0]), 11);
+}
+
+/* The mesh made for its program, the first time it is used.  (All programs that can draw a block read it in the same way.) */
+void Ready(Mesh& m, const Program& pr) {
+    if (m.layout >= 0) return;
+    ParseMesh(m, pr.layout);
+    std::vector<uint8_t>().swap(m.codes);
+    g_arena.stale = true;
+}
+bool Gather() {
+    if (!g_arena.stale) return g_arena.vb && g_arena.ib;
+    size_t v = 0, i = 0;
+    for (const auto& [id, m] : g_meshes) v += m.v.size(), i += m.index.size();
+    auto make = [](size_t bytes, VkBufferUsageFlags usage) {
+        Vulkan::BufferCreateInfo bi = {};
+        bi.domain = xsgnative::StreamDomain(*g_dev, true);
+        bi.size = std::max<VkDeviceSize>(bytes, 256);
+        bi.usage = usage;
+        return g_dev->create_buffer(bi);
+    };
+    g_arena.vb = make(v * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), g_arena.ib = make(i * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    auto* const to_v = g_arena.vb ? static_cast<Vertex*>(g_dev->map_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
+    auto* const to_i = g_arena.ib ? static_cast<uint32_t*>(g_dev->map_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
+    if (!to_v || !to_i) return false;
+    v = i = 0;
+    for (auto& [id, m] : g_meshes) {
+        m.base_vertex = uint32_t(v), m.base_index = uint32_t(i);
+        if (!m.v.empty()) std::memcpy(to_v + v, m.v.data(), m.v.size() * sizeof(Vertex));
+        if (!m.index.empty()) std::memcpy(to_i + i, m.index.data(), m.index.size() * 4);
+        v += m.v.size(), i += m.index.size();
+    }
+    g_dev->unmap_host_buffer(*g_arena.vb, Vulkan::MEMORY_ACCESS_WRITE_BIT), g_dev->unmap_host_buffer(*g_arena.ib, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    g_arena.stale = false;
+    return true;
+}
+/* What the game has no more use for (EG_FORGET), once no step that is still shown can have it */
+struct Dead { uint32_t id; int steps; };
+std::vector<Dead> g_dead;
+void Bury() {
+    for (Dead& d : g_dead) {
+        if (--d.steps) continue;
+        if (g_meshes.erase(d.id)) g_arena.stale = true;
+        if (g_sets.count(d.id)) names::Forget(d.id), ForgetImages(d.id), g_sets.erase(d.id);
+    }
+    g_dead.erase(std::remove_if(g_dead.begin(), g_dead.end(), [](const Dead& d) { return d.steps <= 0; }), g_dead.end());
+}
+/* The registers a run of strips sets before it */
+void Change(Regs& regs, const MeshChange& to, bool other) {     // other: the texture area is elsewhere, the second form of them
+    uint64_t q[4] = {2, 0, to.ad[0][0], to.ad[0][1]};
+    regs.Packet(q, 2);
+    q[2] = to.ad[other ? 2 : 1][0], q[3] = to.ad[other ? 2 : 1][1];
+    regs.Packet(q, 2);
+}
+/* What a part's programs leave in the registers, when they are not run any more (EG_ALONE) */
+void Follow(Regs& regs, const EgPart& p, const Program& pr) {
+    const auto it = g_meshes.find(p.mesh);
+    if (it == g_meshes.end()) return;
+    Ready(it->second, pr);
+    if ((pr.style & (kProjected | kPalette)) == (kProjected | kPalette)) return;       // (these pass over the runs' registers)
+    uint32_t w967;
+    std::memcpy(&w967, &p.q[967 - EG_CONST_QW0][3], 4);
+    for (const MeshChange& c : it->second.changes) Change(regs, c, w967 != 0);
+    if (pr.variant != 3 || it->second.runs.empty()) return;
+    Environment(regs, p);
+    regs.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3d5 - EG_CONST_QW0]), 5);
+    regs.Packet(reinterpret_cast<const uint64_t*>(p.q[0x3fd - EG_CONST_QW0]), 3);
+}
+
+void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>* was, const std::vector<float>* was_joints) {
+    const Part& part = f.parts[number];
+    const EgPart& p = part.p;
+    Program pr;
+    if (!Known(p, &pr)) return;
+    const auto it = g_meshes.find(p.mesh);
+    if (it == g_meshes.end()) return;
+    Mesh& m = it->second;
+    if (m.layout != pr.layout) return;          // (nothing can read it: Ready)
+    const uint32_t consts = uint32_t(b.quads.size() / 4), joints = consts + EG_CONST_NQW;
+    b.quads.insert(b.quads.end(), &p.q[0][0], &p.q[0][0] + EG_CONST_NQW * 4);
+    const float* const j = f.joints.data() + size_t(part.joint_at) * 16;
+    b.quads.insert(b.quads.end(), j, j + size_t(p.joints) * 16);
+    b.quads.resize(b.quads.size() + (57 - std::min(57u, p.joints)) * 16 + 16);      // (a bone beyond them is zero)
+
+    auto word = [&](uint32_t qw, int l) { uint32_t v; std::memcpy(&v, &p.q[qw - EG_CONST_QW0][l], 4); return v; };
+    int32_t base = int32_t(m.base_vertex);
+    const bool own = !m.morphs.empty();
+    if (own) {
+        base = int32_t(b.own.size());
+        Morph(m, p.joints ? j[11] : 0.0f, (word(1008, 3) & 0xffff) == 2 && !(pr.style & kSet4), b.own);
+    }
+    /* The player's camera cuts the polygons of rooms at its plane; figures lose them as with the game's cameras, or one that stands in the
+       way would fill the picture (gs_bridge.cpp WholeAdc and BatchAdc) */
+    Common c = {p, pr, base, own, consts, joints, uint32_t(f.cams[p.camera & 63].free && p.family == 0 && pr.group == 5), number, -1, 0, -1};
+    if (SidesWanted()) {
+        float world[16];
+        if (ToWorld(p, f.cams[p.camera & 63], world)) c.world = int32_t(b.quads.size() / 4), b.quads.insert(b.quads.end(), world, world + 16);
+        if (was && (*was)[number].seen) {
+            const Was& w = (*was)[number];
+            c.was = int32_t(b.quads.size() / 4), c.was_joints = int32_t(p.joints);
+            b.quads.insert(b.quads.end(), &w.clip[0][0], &w.clip[0][0] + 16);
+            const float* const from = was_joints->data() + size_t(w.joint_at) * 16;
+            b.quads.insert(b.quads.end(), from, from + size_t(p.joints) * 16);
+        }
+    }
+    const uint32_t named = Bits(part.regs.Of(0).tex0, 0, 14);
+    Regs regs = part.regs;
+    int32_t changed = -1;
+    auto prim = [&](uint32_t qw) { return word(qw, 1) >> 15 & 0x7ff; };
+    for (const MeshRun& run : m.runs) {
+        /* A shadow on a figure keeps the shadow's picture.  The GS takes each run's own texture, which is not there any more: the picture of
+           the shadow lies over it, and is read as numbers of colours. */
+        if (run.change >= 0 && !(pr.style & kProjected)) {
+            const MeshChange& to = m.changes[size_t(run.change)];
+            Change(regs, to, word(967, 3) != 0);
+            if (to.consts) {
+                changed = int32_t(b.quads.size() / 4);
+                b.quads.insert(b.quads.end(), &to.q[0][0], &to.q[0][0] + 16);
+            }
+        }
+        for (int strip = 0; strip < (pr.variant == 2 ? 2 : 1); ++strip) {
+            const State s = regs.Of(prim(1011 + uint32_t(strip)));
+            Add(b, c, m, run, strip, s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, changed);
+        }
+        if (pr.variant == 3) {
+            Regs env = regs;
+            Environment(env, p);
+            Add(b, c, m, run, 2, env.Of(prim(1010)), part.source[1], changed);
+        }
+    }
+}
+
+void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, uint32_t index) {
+    const State& s = d.s;
+    auto* const cmd = st.cmd;
+    if (d.source >= 0) st.Read(d.source);
+    if (st.Use(s.frame, Stage::kParts)) cmd->set_opaque_state(), cmd->set_program(g_prog), Bind(*cmd, pb);
+    const Vulkan::Image& to = *BufferImage(st.target);
+    float target[4];
+    Place(st, s, to.get_width(), to.get_height(), target);
+    cmd->push_constants(target, 0, sizeof target);
+    VkRect2D cut;
+    if (!Scissor(st, st.target, s, &cut)) return;
+    cmd->set_scissor(cut);
+    VkBlendFactor sf = VK_BLEND_FACTOR_ONE, df = VK_BLEND_FACTOR_ZERO;
+    VkBlendOp op = VK_BLEND_OP_ADD;
+    const bool blend = Bits(s.prim, 6, 1) && Blend(s.alpha, &sf, &df, &op);
+    cmd->set_blend_enable(blend);
+    if (blend) {
+        if (Bits(s.alpha, 4, 2) == 1) {         // by the alpha that lies there
+            for (VkBlendFactor* f : {&sf, &df}) *f = *f == VK_BLEND_FACTOR_SRC_ALPHA ? VK_BLEND_FACTOR_DST_ALPHA : *f == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ? VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA : *f;
+        } else if (sf == VK_BLEND_FACTOR_SRC_ALPHA && (df == VK_BLEND_FACTOR_ONE || df == VK_BLEND_FACTOR_ZERO)) {
+            sf = VK_BLEND_FACTOR_ONE;           // (eg_part.frag has multiplied)
+        }
+        cmd->set_blend_factors(sf, VK_BLEND_FACTOR_ONE, df, VK_BLEND_FACTOR_ZERO), cmd->set_blend_op(op, VK_BLEND_OP_ADD);
+    }
+    const uint32_t ztst = Bits(s.test, 17, 2);
+    cmd->set_depth_test(true, !Bits(s.zbuf, 32, 1));
+    cmd->set_depth_compare(!Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER);
+    const uint32_t no = Bits(s.frame, 32, 32);
+    uint32_t mask = 0;
+    for (uint32_t k = 0; k < 3; ++k) mask |= (no >> 8 * k & 0xff) != 0xff ? 1u << k : 0;
+    if (!(no >> 31)) mask |= 8, AlphaWritten(st);
+    cmd->set_color_write_mask(mask);
+    if (d.sky) {
+        const EgCamera& cam = f.cams[f.parts[d.part].p.camera & 63];
+        EgPart still = {};
+        for (int k = 0; k < 4; ++k) still.q[k][k] = 1;
+        float inv[4][4];
+        const bool known = ToWorld(still, cam, inv[0]);
+        cmd->set_program(g_prog_sky);
+        xsgsky::Give(*cmd, *d.sky, known ? cam.vp : nullptr, known ? inv : nullptr, f.vsync, st.sy);
+    }
+    Issue(*cmd, pb, d, index);
+    if (d.sky) cmd->set_program(g_prog);
+}
+
+Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
+    g_plan = picture::Next(period);
+    surface::Tick();
+    LightSettings();
+    mouse::Ask();
+    static Built b;
+    static std::vector<uint32_t> ends;          // of each item's draws
+    b.quads = g_normals, b.gpu.clear(), b.draws.clear(), b.own.clear(), ends.clear(), b.unnamed = 0;
+    for (const Part& p : f.parts)
+        if (Program pr; Known(p.p, &pr))
+            if (const auto it = g_meshes.find(p.p.mesh); it != g_meshes.end()) Ready(it->second, pr);
+    const bool meshes = Gather();
+    for (const Item& i : f.items) {
+        if (meshes && i.kind == Item::kPart) BuildPart(b, f, i.index, was, was_joints);
+        ends.push_back(uint32_t(b.draws.size()));
+    }
+    g_left_out = b.unnamed;
+    Stage st = {nullptr, &g_plan};
+    const size_t end = g_plan.exact ? f.items.size() + 1 : picture::SceneEnds(f);         // (exact has one phase)
+    for (size_t k = 0; k < std::min(end, f.items.size()); ++k) st.late_prim += f.items[k].kind == Item::kPrim;
+    st.Phase(!end);
+    if (!BeginPrims(st, f)) return {};
+    for (size_t i = 0; i < b.draws.size(); ++i)
+        if (const int32_t from = b.draws[i].source; from >= 0) ReadBuffer(st, from, b.draws[i].s, b.gpu[i].window, b.gpu[i].pic);
+    const PartBuffers pb = {Buffer(b.quads, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Buffer(b.gpu, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Buffer(b.own, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)};
+    if (!pb.quads || !pb.gpu || !pb.own) return {};
+
+    auto cmd = g_dev->request_command_buffer();
+    st.cmd = cmd.get();
+    picture::Began(*cmd, g_plan);
+    BeginBuffers(st, f);
+    SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, pb};
+    uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it
+    if (SidesWanted()) {
+        uint32_t seen[64] = {}, most = 0;
+        for (uint32_t i = 0; i < b.draws.size(); ++i) {
+            const Draw& d = b.draws[i];
+            if (!d.screen) continue;
+            if (d.cls <= Class::kCover && d.strip == 0) opaque = i;
+            const uint32_t cam = f.parts[d.part].p.camera & 63;
+            if (++seen[cam] > most) most = seen[cam], scene.cam = &f.cams[cam];
+        }
+        if (g_before) g_before(*cmd, scene);
+        DrawSides(st, scene);
+    }
+    uint32_t next = 0;
+    for (size_t k = 0; k < f.items.size(); ++k) {
+        if (k == end && k) EndScene(st, f, end);
+        for (; next < ends[k]; ++next) {
+            DrawPart(st, f, pb, b.draws[next], next);
+            if (next != opaque || !g_after_opaque) continue;
+            const int32_t into = st.target;
+            st.Leave();
+            scene.color = BufferImage(into);
+            g_after_opaque(*cmd, scene);
+        }
+        if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
+    }
+    if (end && end == f.items.size()) EndScene(st, f, end);
+    if (g_plan.exact) st.Leave();
+    else Settle(st);
+    /* The buffer goes on being drawn into; what is shown is a copy */
+    Vulkan::ImageHandle out;
+    if (const Vulkan::Image* const from = Shown(f)) out = picture::Finish(*cmd, *from, g_plan);
+    if (out) mouse::Draw(*cmd, f, scene.sides, *out, st.wide);
+    picture::Ended(*cmd);
+    mouse::Submit(cmd);
+    EndBuffers(f);
+    return out;
+}
+
+/* [debug] engine_shot = v,..: the picture made at these vblanks, raw RGBA, into native_dir (engine_sides = 1: and what stands beside it) */
+void Shot(uint32_t frame, const Vulkan::Image& img, const char* what, uint32_t bytes) {
+    const uint32_t w = img.get_width(), h = img.get_height();
+    Vulkan::BufferCreateInfo bi = {};
+    bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.domain = Vulkan::BufferDomain::CachedHost;
+    bi.size = VkDeviceSize(w) * h * bytes;
+    auto buf = g_dev->create_buffer(bi);
+    auto cmd = g_dev->request_command_buffer();
+    cmd->copy_image_to_buffer(*buf, img, 0, {}, {w, h, 1}, 0, 0, {VkImageAspectFlags(img.get_format() == VK_FORMAT_D32_SFLOAT ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 0, 1});
+    cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
+    Vulkan::Fence fence;
+    g_dev->submit(cmd, &fence);
+    fence->wait();
+    char name[64];
+    std::snprintf(name, sizeof name, "/%s_%06u_%ux%u.%s", what, frame, w, h, bytes == 4 && *what == 'e' ? "rgba" : "raw");
+    if (std::FILE* f = std::fopen((g_dir + name).c_str(), "wb")) {
+        std::fwrite(g_dev->map_host_buffer(*buf, Vulkan::MEMORY_ACCESS_READ_BIT), bytes, size_t(w) * h, f);
+        std::fclose(f);
+    }
+}
+
+}  // namespace
+
+void Bind(Vulkan::CommandBuffer& cmd, const PartBuffers& pb) {
+    cmd.set_cull_mode(VK_CULL_MODE_NONE);
+    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+    cmd.set_storage_buffer(0, 0, *pb.quads);
+    cmd.set_storage_buffer(0, 1, *pb.gpu);
+    cmd.set_index_buffer(*g_arena.ib, 0, VK_INDEX_TYPE_UINT32);
+    cmd.set_vertex_attrib(0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, p));
+    cmd.set_vertex_attrib(1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, n));
+    cmd.set_vertex_attrib(2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, c));
+    cmd.set_vertex_attrib(3, 0, VK_FORMAT_R32G32B32A32_UINT, offsetof(Vertex, b));
+    cmd.set_vertex_attrib(4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(Vertex, w));
+}
+void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index) {
+    if (d.look.img) cmd.set_texture(0, 2, d.look.img->get_view(), *d.look.sampler);
+    else cmd.set_texture(0, 2, (d.source >= 0 ? *BufferImage(d.source) : d.image ? *d.image->img : *g_white).get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
+    cmd.draw_indexed(d.n, 1, d.first, d.base, index);
+}
+void Place(const Stage& st, const State& s, uint32_t w, uint32_t h, float target[4]) {
+    const float off = Bits(s.frame, 16, 6) == 8 ? (st.wide - 512.0f) / 2.0f : 0.0f;        // only a screen is wider than the GS's
+    target[0] = float(Bits(s.xyoffset, 0, 16)) / 16.0f - off - 0.5f / st.sx, target[1] = float(Bits(s.xyoffset, 32, 16)) / 16.0f - 0.5f / st.sy;      // (the GS samples a pixel at its corner)
+    target[2] = st.sx / float(w), target[3] = st.sy / float(h);
+}
+
+/* (as large as eg_picture.h says) */
+Vulkan::ImageHandle DrawFrame(const Frame& f, uint32_t, uint32_t, const std::vector<Was>* was, const std::vector<float>* was_joints) { return Render(f, 0, was, was_joints); }
+const Mesh* MeshOf(uint32_t id) {
+    const auto it = g_meshes.find(id);
+    return it == g_meshes.end() ? nullptr : &it->second;
+}
+
+/* A step is complete.  It is drawn once as it is, which carries on the buffers that last, and kept for the moments beside it. */
+static void Complete(const EgStep& s, const HudLook* look) {
+    EndPrims(g_frame, nullptr);
+    if (g_frame.items.empty()) return;
+    auto n = std::make_shared<Step>();
+    n->f = std::move(g_frame);
+    g_frame = {};
+    std::copy_n(g_cams, 64, n->cams);
+    n->f.cams.assign(g_cams, g_cams + 64);
+    n->s = s;
+    if (look) n->look = *look;
+    n->came = xsgrate::Ns();
+    n->f.vsync = s.frame;
+    Bury();
+    if (auto p = Render(n->f, 0, nullptr, nullptr)) g_picture = p;
+    n->f.unnamed += g_left_out;
+    /* Something large is missing: the classic renderer's is shown, and for a while after, for nothing is worse than going to and fro */
+    static const char* const force = xsgcfg::CStr("debug.engine_large");         /* from,to: as if these steps had something large missing */
+    static const uint32_t from = force ? uint32_t(std::strtoul(force, nullptr, 0)) : 0, to = force && std::strchr(force, ',') ? uint32_t(std::strtoul(std::strchr(force, ',') + 1, nullptr, 0)) : 0;
+    if (to && s.frame >= from && s.frame <= to) n->f.large = 1;
+    if (n->f.large) g_hold = 60;
+    else if (g_hold) --g_hold, n->f.large = 1;
+    if (n->f.large && !g_alone && !g_stay) g_picture.reset();     // (else what is there is still ours, with a hole in it)
+    g_fresh = true;
+    static const bool test = xsgcfg::CStr("debug.engine_mid") != nullptr;
+    if (test) MidTest(*g_dev, n, g_picture);
+    g_time.Came(std::move(n), xsgrate::ReadGameClock(*g_shm));
+}
+
+void Init(Vulkan::Device* dev, const GpuShm* shm) {
+    g_dev = dev;
+    g_shm = shm;
+    InitPrims(*dev);
+    picture::Init(*dev);
+    InitSides(*dev);
+    mouse::Init(*dev);
+    InitLight(*dev);
+    if (xsgcfg::CStr("debug.engine_sides")) WantSides(8, true);
+    Vulkan::ResourceLayout vl, fl;
+    vl.input_mask = 31;
+    vl.output_mask = 31;
+    vl.sets[0].storage_buffer_mask = 3;
+    vl.push_constant_size = 16;
+    fl.input_mask = 31;
+    fl.output_mask = 1;
+    fl.sets[0].storage_buffer_mask = 2;
+    fl.sets[0].sampled_image_mask = 4;
+    for (int i = 0; i < 3; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
+    g_prog = dev->request_program(dev->request_shader(kPartVert, sizeof kPartVert, &vl), dev->request_shader(kPartFrag, sizeof kPartFrag, &fl));
+    vl.output_mask |= 1u << 8, fl.input_mask |= 1u << 8;
+    vl.sets[1].uniform_buffer_mask = fl.sets[1].uniform_buffer_mask = 8;
+    fl.sets[1].sampled_image_mask = 1 | 2 | 4 | 16;
+    for (int i = 0; i < 5; ++i) vl.sets[1].meta[i].array_size = fl.sets[1].meta[i].array_size = 1;
+    g_prog_sky = dev->request_program(dev->request_shader(kSkyVert, sizeof kSkyVert, &vl), dev->request_shader(kSkyFrag, sizeof kSkyFrag, &fl));
+    xsgsky::InitPictures(dev);
+    const uint32_t white = 0x80808080u;
+    const Vulkan::ImageInitialData init = {&white, 0, 0};
+    g_white = dev->create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
+    const char* const alone = xsgcfg::CStr("debug.engine_alone");
+    g_on = xsgcfg::Get("renderer.engine") == "new";
+    g_alone = g_on && xsgcfg::GetBool("renderer.native") && !(alone && !std::strcmp(alone, "0"));       // (the game says so with its first vblank)
+    if (const char* s = xsgcfg::CStr("debug.native_dir"); s && *s) g_dir = s;
+    if (const char* s = xsgcfg::CStr("debug.engine_shot"))
+        for (char* end; *s; s = *end ? end + 1 : end) {
+            const unsigned long v = std::strtoul(s, &end, 0);
+            if (end == s) break;
+            g_shots.insert(uint32_t(v));
+        }
+}
+
+bool On() { return g_on; }
+bool Alone() { return g_on && g_alone; }
+bool WantsClassic() { return g_on && g_hold; }
+const std::vector<uint64_t>& Registers() {
+    static std::vector<uint64_t> q;
+    q.assign(2, 0);
+    for (uint32_t a = 0; a < 0x54; ++a) {
+        const bool draws = a == 4 || a == 5 || (a >= 0xa && a <= 0x13) || a == 0x3f || (a >= 0x50 && a <= 0x53);      // (vertices, nothing, transfers)
+        if (!draws && g_regs.r[a]) q.push_back(g_regs.r[a]), q.push_back(a);
+    }
+    q[0] = (q.size() / 2 - 1) | 1ull << 15 | 1ull << 60, q[1] = 0xe;       // A+D, the last
+    return q;
+}
+
+void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
+    if (kind == EG_ALONE) {
+        std::lock_guard<std::mutex> l(g_busy);
+        g_alone = id != 0, g_kicks = kOthers;
+        if (!g_alone) g_stay = 6;
+        return;
+    }
+    if (!g_on) return;
+    std::lock_guard<std::mutex> l(g_busy);
+    switch (kind) {
+    case EG_MESH: {
+        Mesh& m = g_meshes[id];
+        m = Mesh();
+        std::memcpy(&m.head, payload, sizeof m.head);
+        m.codes.assign(payload + sizeof m.head, payload + sizeof m.head + m.head.bytes);
+        break;
+    }
+    case EG_SET: g_sets[id].bytes.assign(payload, payload + len); break;
+    case EG_NEXT: case EG_LOOK: g_time.Message(kind, payload, len); break;
+    case EG_STEP: {
+        const EgStep& s = *reinterpret_cast<const EgStep*>(payload);
+        g_steps = true;
+        Complete(s, s.looks ? reinterpret_cast<const HudLook*>(payload + sizeof s) : nullptr);
+        break;
+    }
+    case EG_LAY:
+        if (const auto it = g_sets.find(id); it != g_sets.end()) EndPrims(g_frame, nullptr), names::Laid(id, it->second);
+        break;
+    case EG_FORGET: g_dead.push_back({id, 30}); break;
+    case EG_NORMALS: std::memcpy(g_normals.data(), payload, std::min<size_t>(len, g_normals.size() * 4)); break;
+    case EG_CAMERA: g_cams[id & 63] = {}, std::memcpy(&g_cams[id & 63], payload, std::min<size_t>(len, sizeof(EgCamera))); break;
+    case EG_PART: {
+        const State s = g_regs.Of(0);
+        EndPrims(g_frame, &s);
+        g_frame.parts.emplace_back();
+        Part& p = g_frame.parts.back();
+        std::memcpy(&p.p, payload, sizeof p.p);
+        p.joint_at = uint32_t(g_frame.joints.size() / 16);
+        const size_t at = g_frame.joints.size();
+        g_frame.joints.resize(at + size_t(p.p.joints) * 16);
+        std::memcpy(g_frame.joints.data() + at, payload + sizeof p.p, size_t(p.p.joints) * 64);
+        p.regs = g_regs, p.source[0] = BufferNamed(s.tex0), p.source[1] = -1;
+        if (Program pr; Known(p.p, &pr) && pr.variant == 3) {
+            Regs env = g_regs;
+            Environment(env, p.p);
+            p.source[1] = BufferNamed(env.Of(0).tex0);
+        }
+        g_drawn = Draws(p.p);
+        if (Program pr; g_alone && Known(p.p, &pr)) Follow(g_regs, p.p, pr);
+        g_frame.items.push_back({Item::kPart, uint32_t(g_frame.parts.size() - 1)});
+        break;
+    }
+    }
+}
+
+void Gif(uint32_t path, const uint8_t* data, uint32_t len) {
+    if (!g_on) return;
+    std::lock_guard<std::mutex> l(g_busy);
+    const bool parts = path == 1 && g_kicks != kOthers;
+    g_path[path & 3].Feed(g_regs, data, len, parts && g_drawn ? nullptr : Prims(g_frame, g_regs));
+    if (path == 1 && g_kicks == kBatch) g_kicks = kOthers;
+}
+
+void Native(uint32_t kind) {
+    if (!g_on) return;
+    std::lock_guard<std::mutex> l(g_busy);
+    switch (kind) {
+    case GPU_NATIVE_SET0_STRIP: case GPU_NATIVE_SET2: case GPU_NATIVE_SET0_LIT: case GPU_NATIVE_SET2_ENV: case GPU_NATIVE_CULLED: g_kicks = kBatch; break;
+    case GPU_NATIVE_SCREEN_BEGIN: g_kicks = kProgram; break;
+    case GPU_NATIVE_SCREEN_END: g_kicks = kOthers; break;
+    }
+}
+
+void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
+    std::lock_guard<std::mutex> l(g_busy);
+    static uint32_t version = ~0u;
+    if (version != xsgcfg::Version()) {
+        version = xsgcfg::Version();
+        g_on = xsgcfg::Get("renderer.engine") == "new";
+        if (!g_on) g_picture.reset(), g_show.reset(), g_frame.Clear(), g_time = {};
+    }
+    if (!g_on) return;
+    picture::Window(wide, scale, w, h);
+    if (g_stay) --g_stay;
+    if (g_alone) xsgsky::Vsync();
+    static const bool kept = xsgcfg::CStr("debug.engine_kept") != nullptr;
+    if (kept && frame % 300 == 0) {
+        size_t meshes = 0, sets = 0;
+        for (const auto& [id, m] : g_meshes) meshes += m.codes.size() + m.v.size() * sizeof(Vertex) + m.index.size() * 4 + m.keys.size() * 4;
+        for (const auto& [id, t] : g_sets) sets += t.bytes.size();
+        const names::Count c = names::Kept();
+        Log("kept: %zu meshes %.1f MB, %zu sets %.1f MB, %zu images of sets, %zu uploads %.1f MB, %zu images of uploads", g_meshes.size(), double(meshes) / 1e6, g_sets.size(), double(sets) / 1e6, ImagesKept(),
+            c.uploads, double(c.bytes) / 1e6, c.images);
+    }
+    if (!g_steps) Complete({frame, frame, 0, 0}, nullptr);
+    if (!g_fresh) return;
+    g_fresh = false;
+    if (g_picture && g_shots.count(frame)) {
+        Shot(frame, *g_picture, "engine", 4);
+        if (const Sides* const q = LastSides(); q && xsgcfg::CStr("debug.engine_sides")) {
+            const struct { const Vulkan::ImageHandle& img; const char* name; uint32_t bytes; } all[] = {{q->depth, "depth", 4}, {q->base, "base", 4}, {q->normal, "normal", 4}, {q->motion, "motion", 4},
+                {q->object, "object", 2}, {q->share, "share", 2}};
+            for (const auto& o : all) Shot(frame, *o.img, o.name, o.bytes);
+        }
+    }
+    if (g_shots.count(frame))
+        Log("vsync %u: %zu parts, %zu prims, %u unnamed, %zu meshes, %zu sets", frame, g_frame.parts.size(), g_frame.prims.size(), g_frame.unnamed, g_meshes.size(), g_sets.size());
+}
+
+const Vulkan::ImageHandle& Picture() {
+    static const Vulkan::ImageHandle none;
+    return g_on ? g_picture : none;
+}
+
+Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
+    if (!g_on) return {};
+    std::lock_guard<std::mutex> l(g_busy);
+    const xsgrate::GameClock clock = xsgrate::ReadGameClock(*g_shm);
+    const Moment m = g_time.At(ns, clock, mouse);
+    if (!m.frame) return {};
+    if (m.frame->large && !g_alone && !g_stay) return {};
+    *seen = {m.older, m.newer, m.t, m.faster, m.sign, clock.period ? int64_t(ns - g_time.Delay() * clock.period) : ns};
+    static int64_t last;
+    static unsigned version;
+    const int64_t period = last && ns > last && ns - last < 100000000 ? ns - last : 0;
+    last = ns;
+    if (!g_show || g_show_newer != m.newer || g_show_sign != m.sign || version != picture::Version()) {
+        version = picture::Version();
+        g_show = Render(*m.frame, period, m.was, m.was_joints);
+        g_show_newer = m.newer, g_show_sign = m.sign;
+    }
+    return g_show;
+}
+void Presented() {
+    if (!g_on) return;
+    std::lock_guard<std::mutex> l(g_busy);
+    g_time.Presented();
+}
+
+}  // namespace eg

@@ -1,0 +1,46 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The occlusion onto the picture, at its full size (it is multiplied by this): from our pixels around that lie on this one's surface.
+#include "eg_ao.glsl"
+layout(set = 0, binding = 1) uniform sampler2D zs;
+layout(set = 0, binding = 2) uniform sampler2D normals;
+layout(set = 0, binding = 3) uniform sampler2D light;
+layout(set = 0, binding = 4) uniform sampler2D colors;
+layout(set = 0, binding = 5) uniform sampler2D depth;
+layout(set = 0, binding = 6) uniform sampler2D base;
+layout(set = 0, binding = 7) uniform sampler2D share;
+layout(location = 0) out vec4 o_col;
+
+void main() {
+    const ivec2 o = ivec2(gl_FragCoord.xy);
+    const float z = Z(texelFetch(depth, o, 0).x), ambient = texelFetch(share, o, 0).x;
+    if (z == 0.0 || ambient == 0.0) discard;                // what glows, the sky; the fog has taken its part already
+    const int what = int(texelFetch(base, o, 0).a * 255.0 + 0.5);
+    const bool figure = (what & 0x40) != 0, cutout = (what & 15) == 1;
+    const vec3 P = At(vec2(o) + 0.5, z);
+    const vec2 at = (vec2(o) + 0.5) * vec2(l.size.zw) / vec2(l.size.xy) - 0.5;
+    const ivec2 h = ivec2(floor(at));
+    const float near_ = 1.0 / (0.006 * z + 0.015);
+    vec4 sum = vec4(0.0), closest = vec4(0.0, 0.0, 0.0, 1.0);
+    vec3 col = vec3(0.0), closest_col = vec3(0.0);
+    float all = 0.0, best = 1e9;
+    for (int k = 0; k < 4; ++k) {
+        const ivec2 q = clamp(h + ivec2(k & 1, k >> 1), ivec2(0), l.size.zw - 1);
+        const float there = texelFetch(zs, q, 0).x;
+        if (there == 0.0 || (there < 0.0) != figure) continue;
+        const vec2 off = 1.0 - abs(at - vec2(h + ivec2(k & 1, k >> 1)));
+        const float apart = abs(dot(texelFetch(normals, q, 0).xyz, At(Middle(q), abs(there)) - P));
+        const vec4 v = texelFetch(light, q, 0);
+        const vec3 c = texelFetch(colors, q, 0).rgb;
+        if (apart < best) best = apart, closest = v, closest_col = c;
+        const float w = (off.x * off.y + 0.001) * max(0.0, 1.0 - apart * near_);
+        sum += w * v, col += w * c, all += w;
+    }
+    const vec4 v = all > 1e-4 ? sum / all : closest;
+    const vec3 c = all > 1e-4 ? col / all : closest_col;
+    // Less in the dark, by a little, that it stays readable; leaves are single sheets, and their normals say little
+    float take = l.how.x * ambient * mix(1.0, smoothstep(0.02, 0.30, dot(c, vec3(0.299, 0.587, 0.114))), 0.4);
+    if (cutout) take *= 0.5;
+    // what hides gives back light of its own colour, a white wall much, a black boot nothing: never more than was there
+    o_col = vec4(mix(vec3(1.0), min(vec3(v.a) + 0.8 * v.rgb, vec3(1.0)), take), 1.0);
+}

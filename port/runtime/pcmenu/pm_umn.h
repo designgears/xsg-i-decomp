@@ -238,6 +238,10 @@ void pm_umn_open_event(int newest); /* instead, for the story's UmnMailMain(newe
 void pm_umn_close(void);
 void pm_umn_publish(PmUmn *out);
 int pm_umn_cmd(const PmCmd *c, PmReply *r);
+/* For the Progress page.  waiting: how many received mails can still be answered; *until: the first of their deadlines (a
+   scenario number).  keywords: also without the Database Plug-in. */
+int pm_umn_waiting(int *mails, int *unread, int *until);
+void pm_umn_keywords(int *found, int *total);
 int pm_umn_must_stay(PmReply *r);   /* 1, with r denied: a mail is open that cannot be left; the menu may not close */
 /* The JPEG (baseline JFIF) of doc.back (n = -1) or doc.image[n]; 0: none.  Valid until the next op. */
 const unsigned char *pm_umn_image(int n, int *size);

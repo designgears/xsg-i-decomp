@@ -275,6 +275,7 @@ void xsg_gpu_clock(unsigned frame, long long ns, unsigned period); /* gpu_client
 void xsg_iop_poll(void);
 int xsg_pm_hold(void); /* pcmenu/pm_system.c */
 void xsg_pm_vblank(void); /* pcmenu/pm_core.c */
+long xsg_fight_period(long ns); /* fight_pace.c */
 
 void xsg_vblank(void)
 {
@@ -291,7 +292,8 @@ void xsg_vblank(void)
         xsg_gpu_clock(xsg_frame, 0, 0);
     } else {
         struct timespec now;
-        next_vblank.tv_nsec += frame_ns;
+        const long ns = xsg_fight_period(frame_ns);
+        next_vblank.tv_nsec += ns;
         while (next_vblank.tv_nsec >= 1000000000L) {
             next_vblank.tv_nsec -= 1000000000L;
             next_vblank.tv_sec++;
@@ -318,9 +320,9 @@ void xsg_vblank(void)
                 }
             }
         }
-        if (behind > 4LL * frame_ns)
+        if (behind > 4LL * ns)
             next_vblank = now; /* too far behind: resync */
-        xsg_gpu_clock(xsg_frame, next_vblank.tv_sec * 1000000000LL + next_vblank.tv_nsec, (unsigned)frame_ns);
+        xsg_gpu_clock(xsg_frame, next_vblank.tv_sec * 1000000000LL + next_vblank.tv_nsec, (unsigned)ns);
         if (behind < 0)
             while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_vblank, NULL) != 0) {}
     }

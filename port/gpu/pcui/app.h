@@ -20,9 +20,11 @@ void PageSkills(const R& body);
 void PageEquip(const R& body);
 void PageAgws(const R& body);
 void PageUmn(const R& body);
+void PageProgress(const R& body);
 void PageSave(const R& body);
 void PageSystem(const R& body);
 void PageShop(const R& body);
+void PageTheater(const R& body);
 void PageSetup();                 // the whole window (setup.h)
 
 /* A page is told once when it becomes the current one (it was another one's turn, or the menu just opened). */
@@ -31,7 +33,7 @@ bool Entered();
 bool Back();                       // a page asks: true once when back was pressed; it is then taken
 void CloseMenu();
 /* Goes to another page (System from a hint, Equip from Party...). */
-enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgSave, kPgSystem, kPages };
+enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgProgress, kPgSave, kPgSystem, kPages };
 void GoPage(PageId id);
 /* A file dropped on the window: PS2 saves to import (page_save.cpp). */
 void SaveDrop(const std::string& path);

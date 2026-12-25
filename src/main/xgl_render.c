@@ -394,6 +394,11 @@ extern void xglRenderInit(void);
 
 static void xglRenderMove(void);
 
+#ifdef PORT_HOST
+extern int xsg_eg_on(void);     /* [renderer] engine = new (port/runtime/eg_game.cpp) */
+extern void xsg_eg_pad(void), xsg_eg_step(void);    /* its time (port/runtime/eg_next.cpp) */
+#endif
+
 extern void xglPadRead(void);
 
 extern void xglSendSePacket(void);
@@ -1124,6 +1129,24 @@ static void xglRenderMove(void)
         xglPacketInterpolate();
     }
     xglPacketMove();
+#ifdef PORT_HOST
+    if (xsg_eg_on()) {  /* the new renderer takes a step when it is built, and has no second buffer that would have to be shown first */
+        sceGsSyncPath(0, 0);
+        sceGsResetGraph(1, 0, 0, 0);
+        xglRenderSwapBase();
+        xglRenderDrawEnvMove();
+        xglRenderDispEnvMove();
+        xglRenderClearEnvMove();
+        xglPacketSend();
+        nmlModelSendPacketChangeSignal();
+        xsg_eg_step();
+        xglSendSePacket();      /* what is to be heard with it: not a step later than it is seen */
+        xglRenderSyncMove();
+        FrameCount++;
+        LoopCount++;
+        return;
+    }
+#endif
     xglRenderSyncMove();
     FrameCount++;
     LoopCount++;
@@ -1145,6 +1168,9 @@ void xglRenderEntry(void)
         xglRenderMove();
         xglSendSePacket();
         xglPadRead();
+#ifdef PORT_HOST
+        xsg_eg_pad();
+#endif
         xglSleep();
     }
 }

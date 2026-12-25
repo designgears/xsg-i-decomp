@@ -780,6 +780,13 @@ void ACT_modelDraw(Actor *actor)
     int childIndex;
 
     if (actor->parent == 0) {
+#ifdef PORT_HOST
+        extern int xsg_aside(Actor *actor);     /* who stands beside the 4:3 picture (port/runtime/aside.c) */
+        extern void xsg_aside_end(Actor *actor);
+        if (xsg_aside(actor)) {
+            return;
+        }
+#endif
         ACT_modelDrawSub(actor);
         if ((actor->flags & 0x1008) == 0) {
             if (actor->childCount > 0) {
@@ -789,6 +796,9 @@ void ACT_modelDraw(Actor *actor)
                 }
             }
         }
+#ifdef PORT_HOST
+        xsg_aside_end(actor);
+#endif
     }
 }
 
@@ -986,6 +996,11 @@ static void ACT_modelDrawSub(Actor *actor)
             nmlModelSetMapShadowParts(actor->mapShadowPartIds[i]);
         }
         texMode = 0;
+#ifdef PORT_HOST
+        {   /* the native renderer's real shadows replace the projected ones, too */
+            extern int xsg_native_real_shadows(void);
+            if (!xsg_native_real_shadows())
+#endif
         switch (actor->shadow_kind) {
         case 5:
             nmlModelSetTexMap(1, actor->shadowSize, actor->shadowClipScale);
@@ -1011,6 +1026,9 @@ static void ACT_modelDrawSub(Actor *actor)
         default:
             break;
         }
+#ifdef PORT_HOST
+        }
+#endif
         nmlModelSetWindow(actor->windowId);
         nmlModelSetRenderLevel(actor->drawEnv.renderLevel);
         if ((actor->drawEnv.flags & 0x10) != 0) {

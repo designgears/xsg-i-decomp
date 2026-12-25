@@ -1,0 +1,57 @@
+#version 450
+// The mouse's outlines (port/docs/MOUSE.md) over a finished picture: as outline.comp of the classic renderer, but the objects come from the
+// side target `object` (eg_side.h), which has the scene's size and not the picture's.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform usampler2D parts;          // number of the part + 1
+layout(set = 0, binding = 1, rgba8) uniform image2D img;
+layout(std430, set = 0, binding = 2) readonly buffer Slots { uint slot[]; };       // whose each part is: actor + 1, or a hook's object; 0 nobody's
+layout(push_constant) uniform P {
+    ivec4 a;        // x: selected id, y: hovered id, z: radius (pixels), w: how many parts there are
+    vec4 c_sel;     // rgb, a: strength
+    vec4 c_hov;
+    ivec4 ptr;      // xy: the pointer's pixel (-1 none)
+    uvec4 hm[2];    // the hoverable ids (bit = id - 1, ids 1..256)
+} p;
+
+int Id(ivec2 q) {
+    const ivec2 size = textureSize(parts, 0);
+    const uint n = texelFetch(parts, clamp(ivec2((vec2(q) + 0.5) * vec2(size) / vec2(imageSize(img))), ivec2(0), size - 1), 0).r;
+    return n == 0u || n > uint(p.a.w) ? 0 : int(slot[n - 1u]);
+}
+// How close (0..1) an object's pixels come to q, on three rings of 24 directions: a soft edge instead of a stepped band
+float Near(ivec2 q, int id, float r) {
+    float best = 0.0;
+    for (int k = 0; k < 24; ++k) {
+        const float an = float(k) * 0.26179939;
+        const vec2 d = vec2(cos(an), sin(an));
+        if (Id(q + ivec2(round(d * r / 3.0))) == id) best = max(best, 1.0);
+        else if (Id(q + ivec2(round(d * r * 2.0 / 3.0))) == id) best = max(best, 0.7);
+        else if (Id(q + ivec2(round(d * r))) == id) best = max(best, 0.35);
+    }
+    return best;
+}
+
+void main() {
+    const ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(q, imageSize(img)))) return;
+    const int me = Id(q);
+    int hov = p.a.y;                // what is under the pointer when the game allows it, else the game's own choice
+    if (p.ptr.x >= 0) {
+        const int u = Id(p.ptr.xy) - 1;
+        if (u >= 0 && u < 256 && ((p.hm[u >> 7][(u >> 5) & 3] >> uint(u & 31)) & 1u) != 0u) hov = u + 1;
+    }
+    if (hov == p.a.x) hov = 0;
+    if (hov == 0 && p.a.x == 0) return;
+    vec4 c = imageLoad(img, q);
+    if (hov != 0 && me == hov) c.rgb = min(c.rgb * 1.12 + 0.03, vec3(1.0));
+    for (int k = 0; k < 2; ++k) {
+        const int id = k == 0 ? p.a.x : hov;
+        if (id == 0 || me == id) continue;
+        const float n = Near(q, id, float(p.a.z));
+        if (n == 0.0) continue;
+        const vec4 oc = k == 0 ? p.c_sel : p.c_hov;
+        c.rgb = mix(c.rgb, oc.rgb, n * oc.a);
+        break;
+    }
+    imageStore(img, q, c);
+}

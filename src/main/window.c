@@ -298,6 +298,23 @@ typedef struct WindowStringArrayCall {
     JavaStringArray *array;
 } WindowStringArrayCall;
 
+#ifdef PORT_HOST
+/* cf1059, the U-TIC battleship through the E.V.S.: its script leaves the end off "Use the U-TIC Card?" and waits for that
+   window to close, which it never does: no Yes or No, and no way on.  So it was on the PS2.  It ends as on the first visit
+   (cf1050); of all the scenes' scripts this is the only text without an end that is waited for. */
+static void EndCardQuestion(UtilWindow *window, const JavaStringArray *array)
+{
+    extern char GameLoopState[];
+    const StringStorage *last;
+
+    if (*(int *)(GameLoopState + 0x18) != 1059 || array->length == 0)
+        return;
+    last = array->elements[array->length - 1]->value;
+    if (last->length > 0 && last->bytes[last->length - 1] != ']')
+        MSG_print2(window, "/[waitkey(64)]/[close()]", -1);
+}
+#endif
+
 void Java_xeno_util_Window_print__aLjava_lang_String_I(JThread *thread,
                                                         WindowStringArrayCall *arguments,
                                                         void *result)
@@ -322,6 +339,9 @@ void Java_xeno_util_Window_print__aLjava_lang_String_I(JThread *thread,
                     MSG_print2(window, storage->bytes, storage->length);
                     length = array->length;
                 } while (index < length);
+#ifdef PORT_HOST
+                EndCardQuestion(window, array);
+#endif
             }
         }
     }

@@ -26,7 +26,8 @@ namespace ParallelGS { class GSInterface; }
 
 namespace xsgnative {
 
-bool Init(Vulkan::Device* dev);   // false: XSG_GPU_NATIVE is off
+bool Init(Vulkan::Device* dev, bool later = false);   // false: XSG_GPU_NATIVE is off; later: what it needs is made by Wake
+bool Wake();                                          // false: that failed
 bool On();
 /* xsg_gpu.cpp: the device's frame context is about to advance (begin_frame / next_frame_context).
    Images RenderGpu reuses wait for 4 of these: their frame's fence has been waited for then. */

@@ -1,0 +1,55 @@
+/*
+ * From the scene to the screen (.work/spec/RENDER2_PICTURE.md): how large a picture's scene is drawn, how it comes to the window's
+ * size with clean edges, and the last step to eight bits.
+ *
+ * A picture has two phases.  The scene, up to the last draw that needs its depth, is drawn at `sw` x `sh`; what comes after it (the
+ * interface, fades) at the window's size, and is never scaled.  A buffer that is touched in the other phase is brought over first.
+ */
+#ifndef XSG_EG_PICTURE_H
+#define XSG_EG_PICTURE_H
+
+#include "command_buffer.hpp"
+#include "device.hpp"
+#include "eg_frame.h"
+
+namespace eg::picture {
+
+struct Plan {
+    uint32_t w = 512, h = 448;          /* the picture, as it lies in the window */
+    uint32_t sw = 512, sh = 448;        /* its scene */
+    float wide = 512;                   /* its width in the GS's pixels */
+    bool exact = true;                  /* [renderer] resolution = exact: 448 lines times native_scale, eight bits, one phase */
+    bool smooth = false;                /* morphological: the scene has no more samples than the window has pixels */
+    VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;         /* of the buffers.  16 bits stop at 1.0 after every draw as the GS does; a float would not */
+};
+void Init(Vulkan::Device& dev);
+/* Once a vblank: the picture's width in GS pixels, native_scale, and its place in the window */
+void Window(uint32_t wide, int scale, uint32_t w, uint32_t h);
+/* For a picture shown for so long (ns; 0: not known): `auto` goes by the time it has */
+Plan Next(int64_t period = 0);
+unsigned Version();                     /* another number when the next picture would come out otherwise */
+
+/* The first item of the second phase; 0: the picture has no scene */
+size_t SceneEnds(const Frame& f);
+
+/* The game's soft focus lays the picture over itself, a few of the PS2's pixels aside: at our size a second outline around everything.
+   Its blur is left out (not in exact), its tint is not: the prim's vertices read each pixel's own place.  True: nothing is left of it */
+bool Unblurred(const Prim& p, PrimVertex* v);
+
+/* Buffers' images, GENERAL; one that is given back may be taken again by the commands that follow */
+Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format);
+void Give(Vulkan::ImageHandle&& img);
+/* One into the other, whatever their sizes and formats (outside of a pass; the barriers are in it).  scene: it is the finished scene,
+   and gets its filter */
+void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, bool smooth);
+/* What is shown: eight bits, dithered */
+Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p);
+
+/* Around a picture's commands: the card's time for it */
+void Began(Vulkan::CommandBuffer& cmd, const Plan& p);
+void SceneEnded(Vulkan::CommandBuffer& cmd);
+void Ended(Vulkan::CommandBuffer& cmd);
+
+}  // namespace eg::picture
+
+#endif

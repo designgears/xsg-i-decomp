@@ -347,6 +347,15 @@ void Java_xeno_util_Runtime_jump_sub(int destination, int argument)
 {
     int i;
 
+#ifdef PORT_HOST
+    {   /* the Theater (port/runtime/pcmenu/pm_theater.c): a scene that is over leads to the next one, or out */
+        extern int xsg_theater_jump(int *destination);
+        if (xsg_theater_jump(&destination)) {
+            GameLoopState.flags |= 0x80000000;
+            return;
+        }
+    }
+#endif
     tyaCaptureEnd();
     xglSoundStreamStop(0);
     GameMovieStop();

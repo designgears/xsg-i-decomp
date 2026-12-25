@@ -1183,6 +1183,13 @@ void dataEnemyMdlChk(EnemyMdlEnt *tbl)
   unsigned char *n;
   unsigned char **p;
   int id;
+#ifdef PORT_HOST
+  {   /* fought again (port/runtime/pcmenu/pm_fight.c): the first time has written over the room's enemies */
+      extern int xsg_fight_again;
+      if (xsg_fight_again)
+          return;
+  }
+#endif
   for (i = 0; (tbl[i].id != 0) && (i < 3); i++)
   {
     id = dataCidGet(tbl[i].id);

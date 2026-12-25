@@ -104,6 +104,8 @@ static const char *top_locked(int row, int scenario)
             return "The party has no A.G.W.S.";
     }
     if (command == 6) {
+        if (pm_before_fight)
+            return "The U.M.N. cannot be used right before a fight.";
         if (scenario == 1)
             return "The U.M.N. is not available yet.";
         if (!PartyFriendLockCheck(3, 1)) /* Shion */
@@ -234,6 +236,8 @@ void pm_options_publish(PmOptions *out)
     if (m) {
         pm_text(out->place, sizeof out->place, m->place);
         pm_text(out->area, sizeof out->area, m->area);
+        pm_place(out->place);
+        pm_place(out->area);
     }
     out->play_seconds = play_seconds();
     out->money = dataMoneyBoxChk();

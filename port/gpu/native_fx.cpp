@@ -228,6 +228,11 @@ bool OverlapsCopy(uint64_t tex0);   // below
 std::map<uint32_t, std::vector<OvBox>> g_ov_box;
 bool g_kick_rw;      // the vertex kick being parsed can be rewritten for the ownership GS
 bool g_defer_kick;   // ... and it was deferred: rewrite it so the ownership GS does not draw
+/* The near half of the game's soft focus (DefocusMainType02 and 03): the frame is copied into another buffer, there all that lies behind
+   the focus is blackened by its depth, and the rest is blended back over the frame, some times over.  Per FBP that has such a copy in this
+   vsync interval: whose it is, the depth it is left from on, and the number of post draws with the last of the blends (NearTint). */
+struct NearCopy { uint32_t of; uint32_t z = 0; size_t at = 0; };
+std::map<uint32_t, NearCopy> g_near;
 uint64_t g_ndefer;
 uint64_t g_nrefuse[8];   // blended draws over native content not deferred: 0 not rewritable, 1 point/line, 2 texture, 3 record
 /* The memory of both GSes at the post-phase trigger, per FBP: 4 MB buffers on the GPU of which only
@@ -469,6 +474,29 @@ void HeldCopy(uint32_t path, uint32_t sbp, uint32_t dbp, uint32_t blocks, int sx
     k.native = true;
 }
 
+/* A sprite over most of the screen that reads a buffer at nearly its own size, pixel for pixel. */
+bool OwnSize(const Vtx* v, uint32_t type) {
+    if (type != 6 || (g.reg[0x00] & 0x110) != 0x110) return false;   // (TME, FST)
+    const float rw = std::fabs(float(v[1].x) - float(v[0].x)), rh = std::fabs(float(v[1].y) - float(v[0].y));
+    const float tw = std::fabs(float(v[1].u) - float(v[0].u)), th = std::fabs(float(v[1].v) - float(v[0].v));
+    return rw >= 0.9f * 512 * 16 && rh >= 0.9f * 448 * 16 && tw > 0 && th > 0 && std::fabs(rw / tw - 1.0f) < 0.05f && std::fabs(rh / th - 1.0f) < 0.05f;
+}
+// Bits of a primitive's TEST that the GS does not have.
+constexpr uint32_t kFromZ = 1u << 19;   // only what is as near as its Z or nearer (native_fx.comp)
+constexpr uint32_t kTint = 1u << 20;    // a soft focus that is not left out (SoftFocus)
+/* The soft focus is blended back in a colour of its own, too: scenes are dimmed by it, or a light goes out on what is near.  Such a
+   sprite is drawn, but without the blur: every sample reads itself.  (Not over a still picture: that has it already, and a game that
+   waits there draws it again and again.) */
+bool Tinted(const Vtx& v) { return v.r != 0x80 || v.g != 0x80 || v.b != 0x80; }
+void TintOnly(GpuPrim& p) {
+    for (int k = 0; k < 2; ++k) {
+        p.xy[k][0] = k * 512.0f, p.xy[k][1] = k * 448.0f;
+        p.xy[k][2] = p.xy[k][0] + 1.0f / 16, p.xy[k][3] = p.xy[k][1] + 1.0f / 16;   // (a little inside the sample)
+    }
+    p.st[0] &= ~(1u << 5);  // (nearest)
+    p.st[3] |= kTint;
+}
+
 void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, bool mirror_ok = false) {
     if (pf.bad) return;
     if (pf.prims.size() >= 32768) { Bad(pf, "more than 32768 post draws"); return; }
@@ -564,6 +592,7 @@ void Record(PostFrame& pf, uint32_t fbp, const Vtx* v, int n, uint32_t type, boo
                     p.q[i] = 1.0f;
                 }
             }
+            if (!pf.still && OwnSize(v, type) && Tinted(v[1])) TintOnly(p);
         } else if (Overlaps(tbp, tblocks, pf.zbp * 32)) {
             Bad(pf, "Z buffer read as a texture");
             return;
@@ -725,6 +754,54 @@ void StillDraw(uint32_t fbp, const Vtx* v, int n, uint32_t type) {
     k.native = false;
 }
 
+/* A draw into this buffer: the first or the second step of the near half of the soft focus (g_near), or something else in the place of that. */
+void NearStep(uint32_t fbp, const Vtx* v, uint32_t type) {
+    const uint64_t prim = g.reg[0x00];
+    const int c = Bits(prim, 9, 1);
+    if (const auto it = g_near.empty() ? g_near.end() : g_near.find(fbp); it != g_near.end()) {
+        const uint64_t test = g.reg[0x47 + c];
+        if (type == 6 && !(prim & 0x50) && !(v[1].r | v[1].g | v[1].b | v[1].a) && !Bits(test, 0, 1) && Bits(test, 16, 1) && Bits(test, 17, 2) >= 2) {
+            it->second.z = v[1].z + (Bits(test, 17, 2) == 2);
+            return;
+        }
+        g_near.erase(it);
+    }
+    if (type != 6 || (prim & 0x50) != 0x10) return;   // (TME, not ABE)
+    const uint64_t tex0 = g.reg[0x06 + c];
+    const uint32_t tbp = Bits(tex0, 0, 14);
+    if (tbp % 32 || tbp == fbp * 32 || Bits(tex0, 14, 6) != 8 || Bits(tex0, 20, 6) > 1 || !OwnSize(v, type)) return;
+    if (const auto it = g_post.find(tbp / 32); it != g_post.end() && it->second.nat_frame == g_frame) g_near[fbp] = {tbp / 32};
+}
+/* The copy that this draw blends back over the frame it was made of, its last step. */
+NearCopy* NearFocus(uint32_t fbp, const Vtx* v, uint32_t type) {
+    if (g_near.empty() || type != 6 || (g.reg[0x00] & 0x50) != 0x50) return nullptr;   // (TME, ABE)
+    const uint32_t tbp = Bits(g.reg[0x06 + Bits(g.reg[0x00], 9, 1)], 0, 14);
+    const auto it = g_near.find(tbp / 32);
+    return tbp % 32 == 0 && it != g_near.end() && it->second.of == fbp && OwnSize(v, type) ? &it->second : nullptr;
+}
+/* The near half of the soft focus as the native layer draws it.  There is no copy of ours to read, and the GS's, 4:3 and at 1x, lay
+   stretched over the wide picture as a second one.  The blur is left out as the far half's is (SoftFocus); the tint, blended over what
+   does not change meanwhile, comes to one sprite that reads the frame itself (TintOnly). */
+void NearTint(PostFrame& pf, uint32_t fbp, NearCopy& near_copy, const Vtx* v) {
+    if (!Tinted(v[1]) || pf.bad) return;
+    const int c = Bits(g.reg[0x00], 9, 1);
+    if (near_copy.at && near_copy.at == pf.prims.size() && (pf.prims.back().st[1] & 0xff) == 0x64) {   // (Cs - Cd) * FIX + Cd, once more
+        uint32_t& fix = pf.prims.back().st[2];
+        fix = 128 - (128 - std::min(128u, fix & 0xff)) * (128 - std::min(128u, Bits(g.reg[0x42 + c], 32, 8))) / 128;
+        return;
+    }
+    const uint64_t tex0 = g.reg[0x06 + c];
+    g.reg[0x06 + c] = (tex0 & ~0xfffffull) | fbp * 32 | pf.fbw << 14;
+    Record(pf, fbp, v, 2, 6);
+    g.reg[0x06 + c] = tex0;
+    if (pf.bad) return;
+    GpuPrim& p = pf.prims.back();
+    p.kind[3] = 1 + 0x80;   // (the copy is made with FBA)
+    p.z[0] = p.z[1] = near_copy.z;
+    p.st[3] = kFromZ | kTint;
+    near_copy.at = pf.prims.size();
+}
+
 /* A blend that leaves the destination's colour as it is: (A - B) * 0 + Cd. */
 bool BlendsNothing(uint64_t alpha) {
     return Bits(alpha, 6, 2) == 1 && (Bits(alpha, 0, 2) == Bits(alpha, 2, 2) || (Bits(alpha, 4, 2) == 2 && Bits(alpha, 32, 8) == 0));
@@ -741,10 +818,13 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
     const bool writes = Bits(frame, 32, 32) != 0xffffffffu || !Bits(g.reg[0x4e + c], 32, 1);
     // The post frame of this FBP, if active.
     auto it = g_post.find(fbp);
+    NearCopy* const near_copy = NearFocus(fbp, v, type);
     if (it != g_post.end() && it->second.active) {
-        Record(it->second, fbp, v, n, type);
+        if (near_copy) NearTint(it->second, fbp, *near_copy, v);
+        else Record(it->second, fbp, v, n, type);
         return;
     }
+    if (writes) NearStep(fbp, v, type);
     if (writes) {
         // once per run of draws into one buffer (three tree look-ups per primitive otherwise)
         static uint32_t last_fbp = ~0u, last_gen, last_frame;
@@ -825,7 +905,8 @@ void Draw(uint32_t path, const Vtx* v, int n, uint32_t type) {
     }
     if (!trig) return;
     StartPost(pf, path);
-    Record(pf, fbp, v, n, type);
+    if (near_copy) NearTint(pf, fbp, *near_copy, v);
+    else Record(pf, fbp, v, n, type);
 }
 
 /* A blended draw over native content that stays on the GS: inside its box the composite keeps
@@ -1697,6 +1778,7 @@ void Vsync(uint32_t frame, ParallelGS::GSInterface& gs) {
     for (auto& [fbp, pf] : g_post)
         if (pf.active) { pf.active = false; pf.done = true; }
     g_drawn.clear();
+    g_near.clear();
     if (g_own) {
         if (g_worker) { OwnHandOff(); Bytes none; g_worker->Push(kOwnFlush, none); }
         else g_own->flush();
@@ -1796,9 +1878,9 @@ bool WholePicture(const GpuPrim* p, size_t first, size_t end, float w, float h) 
 
 /* The game's soft-focus feedback: the frame itself blended back full-screen at
    (nearly) its own size.  At 1x it is a faint glow; at native scale it shows as a
-   doubled outline around every figure, so the native layer leaves it out. */
+   doubled outline around every figure, so the native layer leaves it out (but for its tint: TintOnly). */
 bool SoftFocus(const GpuPrim& p, float w, float h) {
-    if (p.kind[0] != 6 || p.kind[2] != 2) return false;
+    if (p.kind[0] != 6 || p.kind[2] != 2 || (p.st[3] & kTint)) return false;
     const float rw = std::fabs(p.xy[1][0] - p.xy[0][0]), rh = std::fabs(p.xy[1][1] - p.xy[0][1]);
     const float tw = std::fabs(p.xy[1][2] - p.xy[0][2]), th = std::fabs(p.xy[1][3] - p.xy[0][3]);
     return rw >= 0.9f * w && rh >= 0.9f * h && tw > 0 && th > 0 && std::fabs(rw / tw - 1.0f) < 0.05f && std::fabs(rh / th - 1.0f) < 0.05f;

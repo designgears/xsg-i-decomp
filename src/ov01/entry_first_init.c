@@ -612,6 +612,10 @@ int entryPhase50(void)
 {
     int unit;
 
+#ifdef PORT_HOST
+    extern void xsg_fight_step(void);   /* [game] battle_speed (port/runtime/fight_pace.c) */
+    xsg_fight_step();
+#endif
     if (battleMain() == 0) {
         D_00A5A214 = dataCdSync();
         if (battleRetCodeGet() == 1) {

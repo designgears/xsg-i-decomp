@@ -1,0 +1,63 @@
+/*
+ * What the game sends as GIF packets: prims between the parts, uploads, copies (eg_prim.cpp); and the buffers all of a picture is
+ * drawn into.  A buffer is a picture of ours of the window's size for each place the GS draws at; it stays from picture to picture.
+ */
+#ifndef XSG_EG_PRIM_H
+#define XSG_EG_PRIM_H
+
+#include "command_buffer.hpp"
+#include "device.hpp"
+#include "eg_frame.h"
+#include "eg_picture.h"
+
+namespace eg {
+
+/* Collecting: the sink of the packets that are not a part's own */
+Sink* Prims(Frame& f, Regs& g);
+/* The prims so far are one item: before a part (its registers follow: its buffer is named too), and at a picture's end */
+void EndPrims(Frame& f, const State* part);
+
+/* Drawing: the pass that is open, and who draws in it */
+struct Stage {
+    Vulkan::CommandBuffer* cmd;
+    const picture::Plan* plan;
+    size_t late_prim = 0;               /* the first of the phase after the scene (eg_picture.h) */
+    bool late = false;
+    uint32_t w = 0, h = 0;              /* a screen's size in this phase */
+    float sx = 1, sy = 1, wide = 512;   /* pixels of ours for one of the GS's; the picture's width in the GS's */
+    int32_t target = -1;
+    enum Who { kNobody, kParts, kPrims } who = kNobody;
+
+    /* The pass into the buffer a FRAME names; true: the commands' state is to be set anew */
+    bool Use(uint64_t frame, Who by);
+    bool Use(int32_t buffer, Who by);
+    void Leave();                       /* no pass, and what was drawn can be read */
+    void Read(int32_t buffer);          /* it is a texture now: it has something in it, and this phase's size */
+    void Phase(bool after);
+};
+/* The scene is finished: the screen it is in gets the window's size, by its filter */
+void EndScene(Stage& st, const Frame& f, size_t end);
+/* At a picture's end: what a later one may go on from is kept at the window's size, not the scene's */
+void Settle(Stage& st);
+void InitPrims(Vulkan::Device& dev);
+bool BeginPrims(Stage& st, const Frame& f);   /* their buffers; false: no memory */
+void BeginBuffers(Stage& st, const Frame& f);   /* before the first draw and after the last: whose buffers these are (Frame::before) */
+void EndBuffers(const Frame& f);
+void DrawPrim(Stage& st, const Prim& p, uint32_t index);
+/* A part has written alpha that nobody knows (for the stencil) */
+void AlphaWritten(Stage& st);
+/* The buffer a TEX0 names at this place in the stream (-1: none), and its picture while a Frame is drawn */
+int32_t BufferNamed(uint64_t tex0);
+int32_t FrameBuffer(uint64_t frame);     /* ... and that a FRAME names */
+const Vulkan::Image* BufferImage(int32_t buffer);
+/* A buffer as a texture: a place of the GS's (u, v in its pixels) is at (uv - 0.5 + (pic.y, 0)) * pic.xz + 0.5 in its picture;
+   window: the pixels of it that CLAMP allows, first and last.  Its alpha is 1 where the GS has 0x80. */
+void ReadBuffer(const Stage& st, int32_t buffer, const State& s, int32_t window[4], float pic[4]);
+/* SCISSOR in a buffer's pixels; one that takes the whole width takes ours.  false: nothing is left */
+bool Scissor(const Stage& st, int32_t buffer, const State& s, VkRect2D* o);
+/* The buffer the picture is in (the last of the two screens that was drawn into), or null */
+const Vulkan::Image* Shown(const Frame& f);
+
+}  // namespace eg
+
+#endif

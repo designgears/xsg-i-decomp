@@ -30,6 +30,7 @@ extern void xsg_gpu_backdrop(void);
 extern void xsg_gpu_rumble(unsigned motors);
 extern void xsg_settings_poll(void);    /* kernel.c */
 extern int xsg_sound_hold(int what);    /* iop_sound.c */
+extern int xsg_theater_on(void);        /* pm_theater.c */
 extern int xsg_agent_pad(unsigned *mask, unsigned char st[4]);  /* agent.c */
 
 int xsg_in_game;                        /* Game() runs: there is a party and SaveData is its own (0: the title) */
@@ -168,7 +169,7 @@ int xsg_pm_hold(void)
             if (under == PM_SCREEN_NONE)
                 xsg_gpu_backdrop();     /* else the menu below has its own already */
             publish_options();
-            publish_screen(PM_SCREEN_SYSTEM, xsg_in_game);
+            publish_screen(PM_SCREEN_SYSTEM, xsg_in_game ? 1 + xsg_theater_on() : 0);
         } else if (!screen && shown) {
             publish_screen(under, under_arg);
         }

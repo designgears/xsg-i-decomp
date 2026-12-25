@@ -83,6 +83,7 @@ enum {
     GPU_MSG_THUMB = 13,    /* a = seq, b = w | h << 16: the picture shown now, without any UI, scaled to w x h RGB in the reply
                               area (a save's picture);
                               b | GPU_THUMB_LATER: into GpuPic, some vsyncs later, and nobody waits. a = b = 0: the menu's backdrop */
+    GPU_MSG_EG = 16,       /* the new renderer's (eg_ipc.h): a = EG_*, b = id */
     GPU_MSG_UI_DOC = 15,   /* a = PmUmnDoc.serial, b = files; payload: uint32_t size[b], then the JPEGs, each padded to 4 bytes:
                               the pictures of the U.M.N. text being read (page_umn.cpp).  b = 0: there is none any more */
     GPU_MSG_UI_PRESS = 14, /* payload: a button of the native menu's UI, as text ("ok", "down", "mouse=960/540"): the test controller */
@@ -302,7 +303,8 @@ typedef struct {
     volatile uint32_t wide_w;      /* the picture's width in PS2 pixels (512: 4:3, 684: 16:9, 918: 21:9): the game culls for
                                       it; 0: not known; outside seq */
     volatile uint32_t draw_keys;   /* 1: native batches are to say which they are (GpuNativeHead.key); outside seq */
-    uint32_t reserved[18];
+    volatile uint32_t classic;     /* 1: the new renderer cannot draw this: the game is to send everything (EG_ALONE); outside seq */
+    uint32_t reserved[17];
 } GpuSettings;
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */

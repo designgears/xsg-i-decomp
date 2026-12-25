@@ -1,0 +1,32 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// One whole square of the trace's 4 x 4 places around each pixel, of the same surface: the pattern cancels, so nothing is left to boil.
+#include "eg_ao.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Pass { int apart; } pass;     // the second time its places lie wider
+layout(set = 0, binding = 1) uniform sampler2D zs;
+layout(set = 0, binding = 2) uniform sampler2D normals;
+layout(set = 0, binding = 3) uniform sampler2D from;
+layout(rgba16f, set = 0, binding = 4) writeonly uniform image2D o_light;
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, l.size.zw))) return;
+    const float own = texelFetch(zs, o, 0).x, z = abs(own);
+    if (z == 0.0) { imageStore(o_light, o, vec4(0.0, 0.0, 0.0, 1.0)); return; }
+    const vec3 N = normalize(texelFetch(normals, o, 0).xyz), P = At(Middle(o), z);
+    const float near_ = 1.0 / (0.004 * z + 0.01);
+    vec4 sum = vec4(0.0);
+    float all = 0.0;
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x) {
+            const ivec2 q = clamp(o + ivec2(x, y) * pass.apart, ivec2(0), l.size.zw - 1);
+            const float there = texelFetch(zs, q, 0).x;
+            if (there == 0.0 || (there < 0.0) != (own < 0.0)) continue;
+            float w = (abs(x) == 2 ? 0.5 : 1.0) * (abs(y) == 2 ? 0.5 : 1.0);        // each of the 16 counts once
+            w *= max(0.0, 1.0 - abs(dot(N, At(Middle(q), abs(there)) - P)) * near_) * max(0.0, dot(N, texelFetch(normals, q, 0).xyz));
+            sum += w * texelFetch(from, q, 0);
+            all += w;
+        }
+    imageStore(o_light, o, all > 0.0 ? sum / all : texelFetch(from, o, 0));
+}

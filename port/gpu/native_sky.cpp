@@ -392,6 +392,7 @@ struct Sky {
 namespace {
 std::unordered_map<uint64_t, std::shared_ptr<Sky>> g_skies;
 uint32_t g_now;
+}  // namespace
 
 bool Enhanced() {
     static unsigned ver = ~0u;
@@ -399,6 +400,8 @@ bool Enhanced() {
     if (ver != xsgcfg::Version()) ver = xsgcfg::Version(), on = xsgcfg::Get("renderer.sky") != "original";
     return on;
 }
+
+namespace {
 uint32_t Bits(uint64_t v, int at, int n) { return uint32_t(v >> at) & ((1u << n) - 1); }
 
 Vulkan::Program* Program(const uint32_t* vert, size_t vn, const uint32_t* frag, size_t fn, bool mid, bool late) {
@@ -420,12 +423,15 @@ Vulkan::Program* Program(const uint32_t* vert, size_t vn, const uint32_t* frag, 
 }
 }  // namespace
 
+void InitPictures(Vulkan::Device* dev) {
+    g_dev = dev;
+    if (!g_none) g_none = Upload({1, 1, VK_FORMAT_R8G8B8A8_UNORM, {0xff808080u}}, false);
+}
 void Init(Vulkan::Device* dev) {
     if (g_prog[0][0]) return;
-    g_dev = dev;
+    InitPictures(dev);
     g_prog[0][0] = Program(kVert, sizeof kVert, kFrag, sizeof kFrag, false, false);
     g_prog[0][1] = Program(kVert, sizeof kVert, kFragLate, sizeof kFragLate, false, true);
-    g_none = Upload({1, 1, VK_FORMAT_R8G8B8A8_UNORM, {0xff808080u}}, false);
 }
 void MidInit() {
     if (g_prog[1][0]) return;
@@ -485,6 +491,10 @@ std::shared_ptr<Sky> Sample() {
 }
 
 void Bind(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const float (*inv)[4], double frame, int scale, bool mid, bool late) {
+    cmd.set_program(g_prog[mid][late]);
+    Give(cmd, s, vp, inv, frame, float(scale));
+}
+void Give(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const float (*inv)[4], double frame, float scale) {
     const bool on = Enhanced() && s.made && s.made->ready;
     if (on && !s.img[0]) {
         for (int i = 0; i < 3; ++i)
@@ -492,7 +502,6 @@ void Bind(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const 
         std::lock_guard<std::mutex> lock(g_noise_lock);
         if (!g_noise) g_noise = Upload({kNoise, kNoise, VK_FORMAT_R8G8B8A8_UNORM, std::move(g_noise_px)}, true);
     }
-    cmd.set_program(g_prog[mid][late]);
     for (unsigned i = 0; i < 3; ++i)
         cmd.set_texture(1, i, (on && s.img[i] ? s.img[i] : g_none)->get_view(), Vulkan::StockSampler::LinearWrap);
     cmd.set_texture(1, 4, (on ? g_noise : g_none)->get_view(), Vulkan::StockSampler::TrilinearWrap);
@@ -501,7 +510,7 @@ void Bind(Vulkan::CommandBuffer& cmd, const Sky& s, const float (*vp)[4], const 
     c.region[0] = float(s.x), c.region[1] = float(s.y), c.region[2] = float(s.w), c.region[3] = float(s.h);
     c.look[0] = on ? float(s.line.kind) : 0;
     c.look[1] = float(int(s.rs) | int(s.rt) << 1);
-    c.amount[0] = s.line.detail, c.amount[1] = s.line.wide, c.amount[2] = s.line.tall, c.amount[3] = float(scale);
+    c.amount[0] = s.line.detail, c.amount[1] = s.line.wide, c.amount[2] = s.line.tall, c.amount[3] = scale;
     // the wind: two texels of the noise in three seconds where it is seen best, about 0.2 degrees
     c.drift[0] = float(std::fmod(frame * (0.6 / 60), double(kNoise)));
     c.drift[1] = float(std::fmod(frame * (0.25 / 60), double(kNoise)));

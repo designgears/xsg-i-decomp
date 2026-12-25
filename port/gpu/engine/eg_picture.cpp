@@ -1,0 +1,286 @@
+/* The size of the scene, its way to the window and the picture's last step.  See eg_picture.h. */
+#include "eg_picture.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "../menu/cfg.h"
+
+namespace eg::picture {
+namespace {
+
+const uint32_t kAlongX[] = {
+#include "eg_picture_x.comp.inc"
+};
+const uint32_t kAlongY[] = {
+#include "eg_picture_y.comp.inc"
+};
+const uint32_t kSmooth[] = {
+#include "eg_picture_smooth.comp.inc"
+};
+const uint32_t kFinish[] = {
+#include "eg_picture_finish.comp.inc"
+};
+
+Vulkan::Device* g_dev;
+Vulkan::Program *g_x, *g_y, *g_smooth, *g_finish;
+bool g_fine;                            /* the card draws into 16 bit integers, and blends there */
+
+/* ---- The size ---------------------------------------------------------------------------------------- */
+
+struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; } g_window;
+unsigned g_version;
+struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = false; double percent = 100; } g_set;
+
+/* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
+   kPictures of them took too long, and up again when the next size would fit; one that has failed is not tried for a while. */
+constexpr double kSizes[] = {2.0, 1.41, 1.0, 0.75, 0.67, 0.5};
+constexpr int kCount = 6, kPictures = 120;
+struct {
+    int at = -1;
+    uint32_t w = 0, h = 0, n = 0;
+    double ms = 0;                      /* the card's, all of the last pictures */
+    uint32_t wait[kCount] = {};
+} g_auto;
+
+/* Counted in the street and in ev2450: the picture, two buffers beside it and the scratch, depth and stencil, the filter's half */
+uint64_t Bytes(double r) { return uint64_t(double(g_window.w) * double(g_window.h) * (r * r * (4 * 8 + 8) + r * 8)); }
+/* Whether the scene's targets fit: into half of what is free now, theirs included */
+bool Fits(double r, double now) {
+    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS] = {};
+    g_dev->get_memory_budget(heaps);
+    const auto& mem = g_dev->get_memory_properties();
+    uint64_t free = 0;
+    for (uint32_t i = 0; i < mem.memoryHeapCount; ++i)
+        if (mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) free = std::max<uint64_t>(free, heaps[i].budget_size - std::min(heaps[i].budget_size, heaps[i].device_usage));
+    return Bytes(r) * 2 <= free + (now > 0 ? Bytes(now) : 0);
+}
+double Automatic(int64_t period) {
+    auto& a = g_auto;
+    const double have = std::clamp(double(period ? period : 16666667) * 0.5e-6, 1.0, 8.0);
+    auto go = [&](int to, const char* why) {
+        std::fprintf(stderr, "[engine] resolution: %.2f of the window (%s; %.2f ms of %.1f)\n", kSizes[to], why, a.n ? a.ms / a.n : 0.0, have);
+        a.at = to, a.n = 0, a.ms = 0;
+        ++g_version;
+    };
+    if (a.at < 0 || a.w != g_window.w || a.h != g_window.h) {
+        a.w = g_window.w, a.h = g_window.h;
+        int to = 0;
+        while (to + 1 < kCount && !Fits(kSizes[to], a.at < 0 ? 0 : kSizes[a.at])) ++to;
+        go(to, "the window, and the card's memory");
+        std::fill(std::begin(a.wait), std::end(a.wait), 0u);
+        return kSizes[a.at];
+    }
+    if (a.n < kPictures) return kSizes[a.at];
+    const double took = a.ms / a.n;
+    for (uint32_t& w : a.wait) w -= w > 0;
+    if (a.at + 1 < kCount && took > have) a.wait[a.at] = 30, go(a.at + 1, "the time");
+    else if (a.at + 1 < kCount && !Fits(kSizes[a.at], kSizes[a.at])) a.wait[a.at] = 30, go(a.at + 1, "the card's memory");
+    else if (a.at > 0 && !a.wait[a.at - 1] && took * std::pow(kSizes[a.at - 1] / kSizes[a.at], 2) < have * 0.8 && Fits(kSizes[a.at - 1], kSizes[a.at])) go(a.at - 1, "there is time");
+    else a.n = 0, a.ms = 0;
+    return kSizes[a.at];
+}
+
+/* ---- The card's time --------------------------------------------------------------------------------- */
+
+struct Times { Vulkan::QueryPoolHandle t[3]; double size; };
+std::deque<Times> g_times;
+Times g_now;
+struct { double all = 0, last = 0; uint32_t n = 0; } g_log;
+void Poll() {
+    const double ms = double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+    while (!g_times.empty() && g_times.front().t[2]->is_signalled()) {
+        const Times& t = g_times.front();
+        const double all = double(t.t[2]->get_timestamp_ticks() - t.t[0]->get_timestamp_ticks()) * ms;
+        if (g_auto.at >= 0 && t.size == kSizes[g_auto.at]) g_auto.ms += all, g_auto.n++;
+        g_log.all += all, g_log.n++;
+        if (t.t[1]) g_log.last += double(t.t[2]->get_timestamp_ticks() - t.t[1]->get_timestamp_ticks()) * ms;
+        g_times.pop_front();
+    }
+    static const bool prof = xsgcfg::CStr("debug.gpu_prof") != nullptr;
+    if (!prof || g_log.n < 60) return;
+    std::fprintf(stderr, "[prof] engine: %.2f ms on the card a picture, %.2f of them from the scene's end on (%u pictures)\n", g_log.all / g_log.n, g_log.last / g_log.n, g_log.n);
+    g_log = {};
+}
+
+/* ---- Images ------------------------------------------------------------------------------------------ */
+
+struct Free { Vulkan::ImageHandle img; uint32_t since; };
+std::vector<Free> g_free;
+uint32_t g_pictures;
+
+constexpr VkPipelineStageFlags2 kAll = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+constexpr VkAccessFlags2 kWrite = VK_ACCESS_2_MEMORY_WRITE_BIT, kRead = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+void Barrier(Vulkan::CommandBuffer& cmd) { cmd.barrier(kAll, kWrite, kAll, kRead); }
+
+void Run(Vulkan::CommandBuffer& cmd, Vulkan::Program* prog, const Vulkan::Image& to, const Vulkan::Image& from, const Vulkan::Image& scene) {
+    cmd.set_program(prog);
+    cmd.set_texture(0, 0, from.get_view(), Vulkan::StockSampler::NearestClamp);
+    if (prog == g_y) cmd.set_texture(0, 1, scene.get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_storage_texture(0, 2, to.get_view());
+    const int32_t pc[4] = {int32_t(to.get_width()), int32_t(to.get_height()), int32_t(scene.get_width()), int32_t(scene.get_height())};
+    cmd.push_constants(pc, 0, sizeof pc);
+    cmd.dispatch((to.get_width() + 7) / 8, (to.get_height() + 7) / 8, 1);
+    Barrier(cmd);
+}
+
+}  // namespace
+
+void Init(Vulkan::Device& dev) {
+    g_dev = &dev;
+    Vulkan::ResourceLayout l;
+    l.sets[0].sampled_image_mask = 1;
+    l.sets[0].storage_image_mask = 4;
+    for (int i = 0; i < 3; ++i) l.sets[0].meta[i].array_size = 1;
+    l.push_constant_size = 16;
+    g_x = dev.request_program(dev.request_shader(kAlongX, sizeof kAlongX, &l));
+    g_smooth = dev.request_program(dev.request_shader(kSmooth, sizeof kSmooth, &l));
+    g_finish = dev.request_program(dev.request_shader(kFinish, sizeof kFinish, &l));
+    l.sets[0].sampled_image_mask = 3;
+    g_y = dev.request_program(dev.request_shader(kAlongY, sizeof kAlongY, &l));
+    g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
+                                                                             VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
+    if (!g_fine) std::fprintf(stderr, "[engine] no 16 bit targets on this card: resolution = exact\n");
+}
+
+void Window(uint32_t wide, int scale, uint32_t w, uint32_t h) {
+    w = std::max(w, 16u), h = std::max(h, 16u);
+    if (g_window.wide != wide || g_window.scale != scale || g_window.w != w || g_window.h != h) ++g_version;
+    g_window.wide = wide, g_window.scale = scale, g_window.w = w, g_window.h = h;
+    if (g_set.version == xsgcfg::Version()) return;
+    g_set.version = xsgcfg::Version();
+    ++g_version;
+    const std::string r = xsgcfg::Get("renderer.resolution");
+    g_set.exact = !g_fine || r == "exact";
+    g_set.automatic = r == "auto";
+    g_set.percent = std::clamp(std::atof(r.c_str()), 25.0, 400.0);
+    g_set.smooth = xsgcfg::GetBool("renderer.antialiasing");
+    if (!g_set.automatic) g_auto = {};
+}
+
+Plan Next(int64_t period) {
+    Plan p;
+    p.wide = float(g_window.wide);
+    p.exact = g_set.exact;
+    if (p.exact) {
+        p.w = p.sw = g_window.wide * uint32_t(g_window.scale), p.h = p.sh = 448 * uint32_t(g_window.scale);
+        return p;
+    }
+    Poll();
+    const double r = g_set.automatic ? Automatic(period) : g_set.percent / 100;
+    p.w = g_window.w, p.h = g_window.h;
+    p.sw = uint32_t(std::lround(p.w * r)), p.sh = uint32_t(std::lround(p.h * r));
+    p.smooth = g_set.smooth && r <= 1;
+    p.format = VK_FORMAT_R16G16B16A16_UNORM;
+    return p;
+}
+
+unsigned Version() { return g_version; }
+
+size_t SceneEnds(const Frame& f) {
+    struct Box { float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; };
+    size_t end = 0;
+    Box own;                                    // where prims have laid a depth of their own since: the radar tests against that
+    for (size_t i = 0; i < f.items.size(); ++i) {
+        if (f.items[i].kind == Item::kPart) { end = i + 1, own = {}; continue; }
+        const Prim& p = f.prims[f.items[i].index];
+        // (before a part nothing is a scene: a clear, or a picture of flat things that has no depth to speak of)
+        if (!end || p.copy) continue;
+        const bool tested = Bits(p.s.test, 16, 1) && Bits(p.s.test, 17, 2) >= 2, writes = !Bits(p.s.zbuf, 32, 1);
+        if (!tested && !writes) continue;
+        Box b;
+        for (uint32_t k = p.first; k < p.first + p.n; ++k) {
+            const PrimVertex& v = f.prim_vertices[k];
+            b.x0 = std::min(b.x0, v.x), b.x1 = std::max(b.x1, v.x), b.y0 = std::min(b.y0, v.y), b.y1 = std::max(b.y1, v.y);
+        }
+        if (!tested) own = {std::min(own.x0, b.x0), std::min(own.y0, b.y0), std::max(own.x1, b.x1), std::max(own.y1, b.y1)};
+        else if (b.x0 < own.x0 || b.y0 < own.y0 || b.x1 > own.x1 || b.y1 > own.y1) end = i + 1, own = {};
+    }
+    return end;
+}
+
+bool Unblurred(const Prim& p, PrimVertex* v) {
+    if (p.copy || !p.full || p.source < 0 || p.source != p.target || !Bits(p.s.prim, 6, 1)) return false;
+    const float tw = float(1u << std::min(10u, Bits(p.s.tex0, 26, 4))), th = float(1u << std::min(10u, Bits(p.s.tex0, 30, 4)));
+    bool plain = Bits(p.s.frame, 32, 32) == 0 && Bits(p.s.tex0, 35, 2) == 0 && (p.s.alpha & 0xcf) == 0x44;        // (Cs - Cd) * As or FIX + Cd, whole
+    for (uint32_t k = 0; k < p.n; ++k)
+        if (std::fabs(v[k].s / v[k].q * tw - v[k].x) > 16 || std::fabs(v[k].t / v[k].q * th - v[k].y) > 16) return false;     // (a zoom, a mosaic: meant to be seen)
+    for (uint32_t k = 0; k < p.n; ++k) {
+        v[k].s = (v[k].x + 0.5f) / tw, v[k].t = (v[k].y + 0.5f) / th, v[k].q = 1;
+        plain = plain && (v[k].rgba & 0xffffff) == 0x808080;
+    }
+    return plain;
+}
+
+Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format) {
+    for (size_t i = 0; i < g_free.size(); ++i) {
+        if (g_free[i].img->get_width() != w || g_free[i].img->get_height() != h || g_free[i].img->get_format() != format) continue;
+        auto img = std::move(g_free[i].img);
+        g_free.erase(g_free.begin() + long(i));
+        return img;
+    }
+    auto ci = Vulkan::ImageCreateInfo::render_target(w, h, format);
+    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (w <= g_window.w ? VK_IMAGE_USAGE_STORAGE_BIT : 0);        // (what a filter writes)
+    ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+    ci.layout = Vulkan::ImageLayout::General;
+    return g_dev->create_image(ci);
+}
+void Give(Vulkan::ImageHandle&& img) {
+    if (img) g_free.push_back({std::move(img), g_pictures});
+}
+
+void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, bool smooth) {
+    const bool same = to.get_width() == from.get_width() && to.get_height() == from.get_height();
+    Barrier(cmd);
+    if (!scene || (same && !smooth)) {
+        if (same && to.get_format() == from.get_format()) cmd.copy_image(to, from);
+        else cmd.blit_image(to, from, {0, 0, 0}, {int(to.get_width()), int(to.get_height()), 1}, {0, 0, 0}, {int(from.get_width()), int(from.get_height()), 1}, 0, 0);
+        Barrier(cmd);
+        return;
+    }
+    Vulkan::ImageHandle clean;
+    if (smooth) {
+        if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format());
+        Run(cmd, g_smooth, same ? to : *clean, from, from);
+        if (same) return;
+    }
+    auto half = Take(to.get_width(), from.get_height(), VK_FORMAT_R16G16B16A16_SFLOAT);
+    Run(cmd, g_x, *half, clean ? *clean : from, from);
+    Run(cmd, g_y, to, *half, from);
+    Give(std::move(half));
+    Give(std::move(clean));
+}
+
+Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p) {
+    auto ci = Vulkan::ImageCreateInfo::render_target(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
+    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;      // (eg_mouse.cpp writes into it)
+    ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    ci.layout = Vulkan::ImageLayout::General;
+    auto out = g_dev->create_image(ci);
+    cmd.image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, kAll, kRead);
+    if (p.exact) cmd.copy_image(*out, from), Barrier(cmd);
+    else Run(cmd, g_finish, *out, from, from);
+    return out;
+}
+
+void Began(Vulkan::CommandBuffer& cmd, const Plan& p) {
+    ++g_pictures;
+    g_free.erase(std::remove_if(g_free.begin(), g_free.end(), [](const Free& f) { return g_pictures - f.since > 240; }), g_free.end());
+    g_now = {};
+    if (p.exact) return;
+    g_now.size = g_set.automatic && g_auto.at >= 0 ? kSizes[g_auto.at] : 0;
+    g_now.t[0] = cmd.write_timestamp(kAll);
+}
+void Ended(Vulkan::CommandBuffer& cmd) {
+    if (!g_now.t[0]) return;
+    g_now.t[2] = cmd.write_timestamp(kAll);
+    g_times.push_back(std::move(g_now));
+    if (g_times.size() > 64) g_times.pop_front();
+}
+void SceneEnded(Vulkan::CommandBuffer& cmd) { if (g_now.t[0]) g_now.t[1] = cmd.write_timestamp(kAll); }
+
+}  // namespace eg::picture

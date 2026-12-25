@@ -1,0 +1,416 @@
+#include "eg_surface.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#endif
+
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+
+#include "../menu/cfg.h"
+#include "../pcui/sr.h"
+#ifdef XSG_GPU_SDL
+#include <SDL3/SDL.h>
+#endif
+#include "device.hpp"
+#include "eg_frame.h"
+
+namespace eg::surface {
+namespace {
+
+void Log(const char* f, ...) __attribute__((format(printf, 1, 2)));
+void Log(const char* f, ...) {
+    char b[512];
+    va_list a;
+    va_start(a, f);
+    std::vsnprintf(b, sizeof b, f, a);
+    va_end(a);
+    std::fprintf(stderr, "[surface] %s\n", b);
+}
+
+/* Pictures, or rectangles of them, with writing in them that the network would change (.work/proto/surface/keeptable.py) */
+struct Keep { uint64_t key; int16_t x, y, w, h; };      /* w = 0: all of it */
+const Keep kKeep[] = {
+#include "eg_surface_keep.inc"
+};
+
+/* What the texels are, whatever file or address they came from */
+uint64_t Key(const std::vector<uint32_t>& px, int w, int h) {
+    constexpr uint64_t K = 0x9e3779b97f4a7c15ull;
+    uint64_t x = (uint64_t(uint32_t(w)) << 32 | uint32_t(h)) ^ K;
+    for (size_t i = 0; i < px.size(); i += 2) {
+        const uint64_t v = px[i] | (i + 1 < px.size() ? uint64_t(px[i + 1]) << 32 : 0);
+        x = (x ^ v) * K, x ^= x >> 32;
+    }
+    return x;
+}
+
+struct Made { uint32_t w = 0, h = 0; VkFormat format = VK_FORMAT_R8G8B8A8_UNORM; std::vector<std::vector<uint8_t>> levels; };
+
+}  // namespace
+
+struct Picture {
+    uint64_t key = 0;
+    int w = 0, h = 0;
+    bool plain = false;                         /* repeats and clamps as a card does it */
+    bool wrap[2] = {};
+    bool larger = false;                        /* it may be enlarged */
+    int cut = 0;                                /* the alpha the first draw with it tested against, 0: none that matters */
+    Source source;
+    Vulkan::ImageHandle smooth, better;
+    std::atomic<uint32_t> used{0};
+    std::atomic<bool> asked{false};
+    size_t bytes = 0;                           /* of `better` */
+    std::unique_ptr<Made> made;                 /* from the thread, until Tick takes it */
+};
+
+namespace {
+
+Vulkan::Device* g_dev;
+Vulkan::SamplerHandle g_sampler[2][2][2];       /* repeats in S, in T; with mipmaps */
+uint32_t g_tick = 1;
+bool g_smooth, g_enhanced;
+double g_spent;                                 /* on mipmaps in this picture, ms: a new room has hundreds, they come over a few pictures */
+
+void Settings() {
+    static unsigned version = ~0u;
+    if (version == xsgcfg::Version()) return;
+    version = xsgcfg::Version();
+    g_smooth = xsgcfg::Get("renderer.texture_filter") != "original";
+    g_enhanced = xsgcfg::Get("renderer.textures") == "enhanced";
+}
+
+const Vulkan::Sampler& Sampler(bool s, bool t, bool levels) {
+    auto& have = g_sampler[s][t][levels];
+    if (!have) {
+        Vulkan::SamplerCreateInfo i = {};
+        i.mag_filter = i.min_filter = VK_FILTER_LINEAR;
+        i.mipmap_mode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        i.address_mode_u = s ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        i.address_mode_v = t ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        i.address_mode_w = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        i.max_lod = levels ? VK_LOD_CLAMP_NONE : 0.0f;
+        if (levels && g_dev->get_device_features().enabled_features.samplerAnisotropy) {
+            i.anisotropy_enable = VK_TRUE;
+            i.max_anisotropy = std::min(16.0f, g_dev->get_gpu_properties().limits.maxSamplerAnisotropy);
+        }
+        have = g_dev->create_sampler(i);
+    }
+    return *have;
+}
+
+template <class T> Vulkan::ImageHandle Upload(uint32_t w, uint32_t h, VkFormat format, const std::vector<std::vector<T>>& levels) {
+    auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(w, h, format);
+    ci.levels = uint32_t(levels.size());
+    std::vector<Vulkan::ImageInitialData> data;
+    for (const auto& l : levels) data.push_back({l.data(), 0, 0});
+    return g_dev->create_image(ci, data.data());
+}
+
+/* ---- The thread ---------------------------------------------------------------------------------------- */
+
+struct Job { std::weak_ptr<Picture> picture; bool looked = false; };    /* looked: it is not in the cache */
+std::mutex& g_lock = *new std::mutex;            /* (the thread may still wait on them when the program ends) */
+std::condition_variable& g_more = *new std::condition_variable;
+std::vector<Job>& g_jobs = *new std::vector<Job>;
+std::vector<std::shared_ptr<Picture>> g_ready;
+
+constexpr uint32_t kMagic = 0x31534745;         /* "EGS1": another way of making them needs another number */
+std::string Folder() {
+#ifdef _WIN32
+    std::string d = XsgWinDir("LOCALAPPDATA");
+    if (d.empty()) return d;
+    d += "/xsg";
+    mkdir(d.c_str(), 0755);
+    d += "/cache";
+#else
+    const char *x = std::getenv("XDG_CACHE_HOME"), *home = std::getenv("HOME");
+    std::string d = x && *x ? std::string(x) + "/xsg" : home ? std::string(home) + "/.cache/xsg" : std::string();
+    if (d.empty()) return d;
+#endif
+    mkdir(d.c_str(), 0755);
+    d += "/textures";
+    mkdir(d.c_str(), 0755);
+    return d;
+}
+std::string File(const Picture& p) {            /* its texels, and what else it is made by */
+    static const std::string dir = Folder();
+    const Source& s = p.source;
+    char name[40];
+    std::snprintf(name, sizeof name, "/%016llx-%03x.egs", static_cast<unsigned long long>(p.key),
+                  unsigned(s.wrap_s) | unsigned(s.wrap_t) << 1 | unsigned(s.palette) << 2 | unsigned(s.alpha) << 3 | unsigned(p.cut) << 4);
+    return dir.empty() ? dir : dir + name;
+}
+size_t LevelBytes(uint32_t w, uint32_t h, int level) { return size_t((std::max(1u, w >> level) + 3) / 4) * ((std::max(1u, h >> level) + 3) / 4) * 16; }
+
+bool Load(const Picture& p, Made* m) {
+    std::FILE* f = std::fopen(File(p).c_str(), "rb");
+    if (!f) return false;
+    uint32_t head[4];                           /* kMagic, width, height, levels: BC7 */
+    bool ok = std::fread(head, 4, 4, f) == 4 && head[0] == kMagic && head[1] == uint32_t(4 * p.w) && head[2] == uint32_t(4 * p.h) && head[3] <= 13;
+    if (ok) {
+        m->w = head[1], m->h = head[2], m->format = VK_FORMAT_BC7_UNORM_BLOCK;
+        for (uint32_t i = 0; i < head[3] && ok; ++i) {
+            m->levels.emplace_back(LevelBytes(m->w, m->h, int(i)));
+            ok = std::fread(m->levels.back().data(), 1, m->levels.back().size(), f) == m->levels.back().size();
+        }
+    }
+    std::fclose(f);
+    return ok && !m->levels.empty();
+}
+void Store(const Picture& p, const Made& m) {
+    const std::string path = File(p), part = path + ".part";
+    if (path.empty()) return;
+    std::FILE* f = std::fopen(part.c_str(), "wb");
+    if (!f) return;
+    const uint32_t head[4] = {kMagic, m.w, m.h, uint32_t(m.levels.size())};
+    bool ok = std::fwrite(head, 4, 4, f) == 4;
+    for (const auto& l : m.levels) ok = ok && std::fwrite(l.data(), 1, l.size(), f) == l.size();
+    ok = std::fclose(f) == 0 && ok;
+    if (ok) std::remove(path.c_str());          /* (Windows does not rename onto a file) */
+    if (!ok || std::rename(part.c_str(), path.c_str())) std::remove(part.c_str());
+}
+
+std::string Weights() {                         /* as pcui/art.cpp AssetPath */
+    const std::string rel = "sr/animevideov3-x4.f16";
+    std::vector<std::string> dirs;
+#ifdef XSG_ASSETS_DIR
+    if (*XSG_ASSETS_DIR) dirs.push_back(XSG_ASSETS_DIR "/");
+#endif
+    if (const char* a = std::getenv("APPDIR"); a && *a) dirs.push_back(std::string(a) + "/usr/share/xsg/");
+#ifdef XSG_GPU_SDL
+    if (const char* b = SDL_GetBasePath(); b && *b) dirs.push_back(std::string(b) + "../share/xsg/"), dirs.push_back(std::string(b) + "share/xsg/");
+#endif
+    struct stat st;
+    for (const auto& d : dirs)
+        if (stat((d + rel).c_str(), &st) == 0) return d + rel;
+    return rel;
+}
+
+bool Make(const Picture& p, bool packed, Made* m) {
+    std::vector<Rect> keep;
+    for (auto k = std::lower_bound(std::begin(kKeep), std::end(kKeep), p.key, [](const Keep& a, uint64_t b) { return a.key < b; }); k != std::end(kKeep) && k->key == p.key; ++k)
+        keep.push_back({k->x, k->y, k->w, k->h});
+    const auto t0 = std::chrono::steady_clock::now();
+    auto big = Enlarge(p.source, keep);
+    if (big.empty()) {
+        static bool said = false;
+        if (!said) Log("nothing is enlarged: %s cannot be read", Weights().c_str());
+        said = true;
+        return false;
+    }
+    m->w = uint32_t(4 * p.w), m->h = uint32_t(4 * p.h);
+    double error = 0, rest = 0;
+    int w = 4 * p.w, h = 4 * p.h;
+    for (const auto& l : Levels(std::move(big), w, h, p.source.alpha, p.cut)) {
+        if (packed) {
+            m->levels.push_back(Pack(l, w, h, m->levels.empty() ? &error : &rest));
+        } else {
+            m->levels.emplace_back(l.size() * 4);
+            std::memcpy(m->levels.back().data(), l.data(), l.size() * 4);
+        }
+        w = std::max(1, w / 2), h = std::max(1, h / 2);
+    }
+    if (packed) m->format = VK_FORMAT_BC7_UNORM_BLOCK;
+    Log("%016llx: %d x %d made in %.0f ms, packed to %.1f dB", static_cast<unsigned long long>(p.key), p.w, p.h,
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(), 10 * std::log10(65025.0 / std::max(1e-3, error / (64.0 * p.w * p.h))));
+    return true;
+}
+
+void Work(bool packed) {
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
+#else
+    setpriority(PRIO_PROCESS, 0, 19);
+#endif
+    for (;;) {
+        Job job;
+        std::shared_ptr<Picture> p;
+        {
+            std::unique_lock<std::mutex> l(g_lock);
+            g_more.wait(l, [] { return !g_jobs.empty(); });
+            /* what the cache may have first, then what is in the picture, the largest first */
+            size_t best = 0;
+            uint64_t order = 0;
+            for (size_t i = 0; i < g_jobs.size(); ++i)
+                if (const auto q = g_jobs[i].picture.lock())
+                    if (const uint64_t o = uint64_t(!g_jobs[i].looked) << 62 | uint64_t(q->used.load(std::memory_order_relaxed) / 16) << 24 | uint64_t(q->w * q->h); o > order) order = o, best = i, p = q;
+            if (!p) { g_jobs.clear(); continue; }
+            job = g_jobs[best];
+            g_jobs[best] = std::move(g_jobs.back());
+            g_jobs.pop_back();
+        }
+        Enter();
+        struct Out { ~Out() { Leave(); } } out;
+        auto m = std::make_unique<Made>();
+        if (!job.looked && !(packed && Load(*p, m.get()))) {
+            job.looked = true;
+            std::lock_guard<std::mutex> l(g_lock);
+            g_jobs.push_back(std::move(job));
+            continue;
+        }
+        if (job.looked && !(packed && Load(*p, m.get()))) {     /* (it may have been made for another draw meanwhile) */
+            *m = {};
+            if (!Make(*p, packed, m.get())) continue;
+            if (packed) Store(*p, *m);
+        }
+        std::lock_guard<std::mutex> l(g_lock);
+        p->made = std::move(m);
+        g_ready.push_back(std::move(p));
+    }
+}
+
+void Ask(const std::shared_ptr<Picture>& p) {
+    static bool started = false;
+    if (!started) {
+        started = true;
+        const std::string weights = Weights();
+        pcui::SrInit(weights);
+        if (!NetStart(*g_dev, weights.c_str())) Log("the card does not enlarge, the processor does");
+        for (int n = 0; n < 32; ++n)
+            std::thread(Work, g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE).detach();
+    }
+    std::lock_guard<std::mutex> l(g_lock);
+    g_jobs.push_back({p, false});
+    g_more.notify_one();
+}
+
+/* ---- What is on the card ------------------------------------------------------------------------------- */
+
+std::vector<std::weak_ptr<Picture>> g_on_card;
+size_t g_bytes;
+
+size_t Limit() {
+    static size_t limit = 0;
+    if (!limit) {
+        VkDeviceSize card = 0;
+        const auto& mem = g_dev->get_memory_properties();
+        for (uint32_t i = 0; i < mem.memoryHeapCount; ++i)
+            if (mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) card = std::max(card, mem.memoryHeaps[i].size);
+        limit = size_t(std::min<VkDeviceSize>(1ull << 30, card / 8));
+    }
+    return limit;
+}
+void Trim() {
+    g_bytes = 0;
+    std::vector<std::shared_ptr<Picture>> have;
+    for (const auto& w : g_on_card)
+        if (auto p = w.lock(); p && p->better) g_bytes += p->bytes, have.push_back(std::move(p));
+    std::sort(have.begin(), have.end(), [](const auto& a, const auto& b) { return a->used < b->used; });
+    g_on_card.clear();
+    for (auto& p : have) {
+        if ((g_bytes > Limit() || !g_enhanced) && g_tick - p->used > 300) {
+            g_bytes -= p->bytes;
+            p->better.reset(), p->asked = false;        // (when it is drawn again it comes from the cache)
+            continue;
+        }
+        g_on_card.push_back(p);
+    }
+}
+
+}  // namespace
+
+std::shared_ptr<Picture> Take(Vulkan::Device& dev, const std::vector<uint32_t>& px, const Image& image, const State& s, bool model) {
+    g_dev = &dev;
+    auto p = std::make_shared<Picture>();
+    p->w = image.w, p->h = image.h;
+    p->key = Key(px, image.w, image.h);
+    p->plain = true;
+    for (uint32_t k = 0; k < 2; ++k) {
+        const uint32_t mode = Bits(s.clamp, 2 * k, 2), mask = Bits(s.clamp, 4 + 20 * k, 10), first = Bits(s.clamp, 14 + 20 * k, 10);
+        const uint32_t size = 1u << std::min(10u, Bits(s.tex0, 26 + 4 * k, 4));
+        p->wrap[k] = mode == 0 || mode == 3;
+        /* (S & MSK) | FIX is a repeat when the mask is whole and FIX lies on a multiple of it */
+        if (mode == 3 && ((mask & (mask + 1)) || (first & mask))) p->plain = false;
+        /* a texture that says it has one texel: whatever CLAMP names, the GS does not come further */
+        if (size == 1) p->plain = false;
+    }
+    const bool tests = Bits(s.test, 0, 1) && Bits(s.test, 1, 3) >= 4, tcc = Bits(s.tex0, 34, 1);
+    const uint32_t ref = Bits(s.test, 4, 8);
+    const auto [low, high] = std::minmax_element(px.begin(), px.end(), [](uint32_t a, uint32_t b) { return a >> 24 < b >> 24; });
+    const bool varies = (*low >> 24) != (*high >> 24);
+    p->source.alpha = tcc && varies && (Bits(s.prim, 6, 1) || tests);
+    if (p->source.alpha && tests && !Bits(s.prim, 6, 1) && ref >= 16) p->cut = int(ref);
+    if (!model) return p;
+    p->source.w = p->w, p->source.h = p->h;
+    p->source.wrap_s = p->wrap[0], p->source.wrap_t = p->wrap[1];
+    p->source.palette = Bits(s.tex0, 20, 6) >= 0x13;
+    p->source.px = px;
+    if (std::max(p->w, p->h) <= 16 || (*high >> 24) > 0x80 || !p->plain) return p;
+    uint32_t seen[2] = {px[0], px[0]};
+    for (const uint32_t c : px) {
+        if (c == seen[0] || c == seen[1]) continue;
+        if (seen[1] != seen[0]) { p->larger = true; break; }
+        seen[1] = c;
+    }
+    const auto k = std::lower_bound(std::begin(kKeep), std::end(kKeep), p->key, [](const Keep& a, uint64_t b) { return a.key < b; });
+    if (k != std::end(kKeep) && k->key == p->key && !k->w) p->larger = false;
+    return p;
+}
+
+Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4]) {
+    Settings();
+    if ((!g_smooth && !g_enhanced) || !p || !p->plain || !Bits(s.tex1, 5, 1)) return {};
+    p->used.store(g_tick, std::memory_order_relaxed);
+    Look look;
+    if (g_enhanced && p->larger) {
+        if (p->better) look.img = p->better;
+        else if (!p->asked.exchange(true)) Ask(p);
+    }
+    if (!look.img) {
+        if (!g_smooth || p->source.px.empty()) return {};
+        if (!p->smooth) {
+            if (g_spent > 3) return {};
+            const auto t0 = std::chrono::steady_clock::now();
+            p->smooth = Upload(uint32_t(p->w), uint32_t(p->h), VK_FORMAT_R8G8B8A8_UNORM, Levels(p->source.px, p->w, p->h, p->source.alpha, p->cut));
+            g_spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        }
+        look.img = p->smooth;
+    }
+    look.sampler = &Sampler(p->wrap[0], p->wrap[1], g_smooth);
+    *mode |= 1 << 11;
+    pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h), pic[2] = 1, pic[3] = 0;
+    return look;
+}
+
+void Tick() {
+    ++g_tick, g_spent = 0;
+    if (!g_dev) return;
+    NetTick();
+    size_t left = 4u << 20;                     /* bytes a picture may bring to the card */
+    while (left) {
+        std::shared_ptr<Picture> p;
+        std::unique_ptr<Made> m;
+        {
+            std::lock_guard<std::mutex> l(g_lock);
+            if (g_ready.empty()) break;
+            p = std::move(g_ready.back());
+            g_ready.pop_back();
+            m = std::move(p->made);
+        }
+        p->better = Upload(m->w, m->h, m->format, m->levels);
+        p->bytes = 0;
+        for (const auto& l : m->levels) p->bytes += l.size();
+        g_bytes += p->bytes;
+        g_on_card.push_back(p);
+        left -= std::min(left, p->bytes);
+    }
+    if (g_tick % 128 == 0) Trim();
+}
+
+}  // namespace eg::surface

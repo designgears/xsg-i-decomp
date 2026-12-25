@@ -1,0 +1,108 @@
+#version 450
+// From the scene's samples to the window's pixels (eg_picture.cpp).  ALONG_X, ALONG_Y: a separable filter as wide as the step from
+// one to the other, so that every sample counts.  SMOOTH: edges of one picture smoothed along their run.  FINISH: to eight bits.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src;
+#ifdef ALONG_Y
+layout(set = 0, binding = 1) uniform sampler2D scene;       // its alpha is a mark, not a colour: the nearest sample's
+#endif
+#ifdef ALONG_X
+layout(rgba16f, set = 0, binding = 2) writeonly uniform image2D dst;
+#elif defined(FINISH)
+layout(rgba8, set = 0, binding = 2) writeonly uniform image2D dst;
+#else
+layout(rgba16, set = 0, binding = 2) writeonly uniform image2D dst;
+#endif
+layout(push_constant) uniform P {
+    ivec2 size;     // of dst
+    ivec2 from;     // of the scene
+} p;
+
+#if defined(ALONG_X) || defined(ALONG_Y)
+// Mitchell and Netravali, "Reconstruction Filters in Computer Graphics", 1988: B = C = 1/3
+float Cubic(float x) {
+    x = abs(x);
+    return x < 1.0 ? (7.0 * x * x * x - 12.0 * x * x + 16.0 / 3.0) / 6.0 : x < 2.0 ? (-7.0 / 3.0 * x * x * x + 12.0 * x * x - 20.0 * x + 32.0 / 3.0) / 6.0 : 0.0;
+}
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+#ifdef ALONG_X
+    const int along = o.x, n = p.from.x;
+    const float ratio = float(n) / float(p.size.x);
+#else
+    const int along = o.y, n = p.from.y;
+    const float ratio = float(n) / float(p.size.y);
+#endif
+    const float wide = max(ratio, 1.0), at = (float(along) + 0.5) * ratio - 0.5;
+    vec3 sum = vec3(0.0);
+    float all = 0.0;
+    for (int i = int(ceil(at - 2.0 * wide)); i <= int(floor(at + 2.0 * wide)); ++i) {
+        const float w = Cubic((float(i) - at) / wide);
+        const int k = clamp(i, 0, n - 1);
+#ifdef ALONG_X
+        sum += w * texelFetch(src, ivec2(k, o.y), 0).rgb;
+#else
+        sum += w * texelFetch(src, ivec2(o.x, k), 0).rgb;
+#endif
+        all += w;
+    }
+#ifdef ALONG_X
+    imageStore(dst, o, vec4(sum / all, 1.0));
+#else
+    const ivec2 nearest = min(ivec2((vec2(o) + 0.5) * vec2(p.from) / vec2(p.size)), p.from - 1);
+    imageStore(dst, o, vec4(clamp(sum / all, 0.0, 1.0), texelFetch(scene, nearest, 0).a));
+#endif
+}
+#endif
+
+#ifdef SMOOTH
+// The idea of Reshetov, "Morphological Antialiasing", 2009, on brightness, with the search and the blend of Lottes' FXAA whitepaper, 2009:
+// at an edge between two rows (or columns) look along it for its two ends; the nearer one says how far the true line has gone into this pixel.
+const int kSteps = 12;
+vec4 At(ivec2 i) { return texelFetch(src, clamp(i, ivec2(0), p.size - 1), 0); }
+float Bright(ivec2 i) { return dot(At(i).rgb, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec4 own = At(o);
+    const float l = Bright(o), n = Bright(o + ivec2(0, -1)), s = Bright(o + ivec2(0, 1)), e = Bright(o + ivec2(1, 0)), w = Bright(o + ivec2(-1, 0));
+    const float hi = max(l, max(max(n, s), max(e, w))), lo = min(l, min(min(n, s), min(e, w)));
+    vec3 c = own.rgb;
+    if (hi - lo > max(8.0 / 255.0, 0.125 * hi)) {
+        const float ne = Bright(o + ivec2(1, -1)), nw = Bright(o + ivec2(-1, -1)), se = Bright(o + ivec2(1, 1)), sw = Bright(o + ivec2(-1, 1));
+        const float across = abs(nw + ne - 2.0 * n) + 2.0 * abs(w + e - 2.0 * l) + abs(sw + se - 2.0 * s);
+        const float down = abs(nw + sw - 2.0 * w) + 2.0 * abs(n + s - 2.0 * l) + abs(ne + se - 2.0 * e);
+        const bool lies = down >= across;           // the edge runs along x
+        const float a = lies ? n : w, b = lies ? s : e;
+        const int side = abs(a - l) >= abs(b - l) ? -1 : 1;
+        const ivec2 to = lies ? ivec2(0, side) : ivec2(side, 0), run = lies ? ivec2(1, 0) : ivec2(0, 1);
+        const float other = side < 0 ? a : b, mid = (l + other) * 0.5, least = abs(l - other) * 0.25;
+        float far[2] = float[2](float(kSteps), float(kSteps)), end[2] = float[2](0.0, 0.0);
+        for (int way = 0; way < 2; ++way)
+            for (int k = 1; k <= kSteps; ++k) {
+                const ivec2 i = o + run * (way == 0 ? -k : k);
+                const float m = (Bright(i) + Bright(i + to)) * 0.5 - mid;
+                if (abs(m) < least) continue;
+                far[way] = float(k), end[way] = m;
+                break;
+            }
+        const int near = far[0] < far[1] ? 0 : 1;
+        if (end[near] != 0.0 && (end[near] < 0.0) != (l - mid < 0.0)) c = mix(c, At(o + to).rgb, 0.5 - far[near] / (far[0] + far[1]));
+    }
+    imageStore(dst, o, vec4(c, own.a));
+}
+#endif
+
+#ifdef FINISH
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    // What lies between two of the 256 steps goes to the one or the other by a pattern (Jimenez, "Next Generation Post Processing in Call of
+    // Duty: Advanced Warfare", 2014: interleaved gradient noise), instead of a line where it changes over.  It holds still, and a colour
+    // that is one of the steps stays that.
+    const float noise = fract(52.9829189 * fract(dot(vec2(o), vec2(0.06711056, 0.00583715))));
+    const vec4 c = texelFetch(src, o, 0);
+    imageStore(dst, o, vec4(floor(c.rgb * 255.0 + clamp(noise, 0.02, 0.98)) / 255.0, c.a));
+}
+#endif

@@ -966,9 +966,9 @@ void xsg_hud_title(int sel, int fade, int have_save)
     HudTitle t = {{0, 0}, sel, fade, have_save, 0};
     PUT(title, t);
 }
-void xsg_hud_over(int sel, int have_save)
+void xsg_hud_over(int sel, int have_save, int again)
 {
-    HudTitle t = {{0, 0}, sel, 0, have_save, 1};
+    HudTitle t = {{0, 0}, sel, 0, have_save, again ? 2 : 1};
     PUT(title, t);
 }
 void xsg_hud_pause(int scene)

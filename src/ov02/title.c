@@ -390,13 +390,23 @@ int *Title(void)
     extern int xsg_pm_on(void), xsg_pm_have_save(void), xsg_pm_pending_load(int take);
     extern void xsg_hud_title(int sel, int fade, int have_save), xsg_ui_open_settings(void), xsg_ui_quit(void);
     extern void xsg_pm_portraits(void);
+    extern int xsg_theater(void), xsg_theater_back(void), xsg_theater_left(void);
     int have_save = 0;
-    const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Settings, Quit */
+    const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Theater, Settings, Quit */
+    const int in_theater = xsg_theater_back();  /* a scene of it has ended: its list again */
     if (native_saves && xsg_pm_pending_load(0)) {   /* a load asked for during the game */
         TitleGameInit();
         xsg_pm_pending_load(1);
         ((TitleLoopView *)&GameLoopState)->skip = 1;
         return &D_1245C58;
+    }
+    if (native_saves && in_theater) {
+        TitleGameInit();
+        if ((r = xsg_theater()) != 0) {
+            ((TitleLoopView *)&GameLoopState)->mode = r;
+            ((TitleLoopView *)&GameLoopState)->skip = 0;
+            return &D_1245C58;
+        }
     }
 #endif
     copyframe();
@@ -410,9 +420,7 @@ int *Title(void)
             xglSleep();
         xsg_pm_portraits();
         have_save = xsg_pm_have_save();
-        if (have_save)
-            goto sel_one;
-        sel = 0;
+        sel = xsg_theater_left() ? 2 : have_save != 0;
         goto sel_done;
     }
 #endif
@@ -500,7 +508,7 @@ sel_done:
             int item = -1;
             if (m->moved || m->pressed) timer = 600;   /* using the mouse holds off the demo */
             if (native_saves) {
-                if (fade == 0) sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 4, sel, 0);
+                if (fade == 0) sel = xsg_mouse_ui_pick(XSG_UI_TITLE, 5, sel, 0);
             } else if (m->active && m->x >= 166 && m->x < 346 && m->y >= 0x120) {
                 item = (m->y - 0x120) / 18;
                 if (item > ((hdd < 0) ? 1 : 2)) item = -1;
@@ -523,12 +531,12 @@ sel_done:
         } else if (fade == 0 && (((TitlePadView *)&PadData)->trigger & 0x820)) {
 #ifdef PORT_HOST
             if (native_saves && sel >= 1) {
-                if (sel == 1)   /* without a save too: one can be imported there */
+                if (sel <= 2)   /* Continue, without a save too: one can be imported there; the Theater */
                     break;
                 xglSoundEffectNormalID(1, 0);
-                if (sel == 2)
+                if (sel == 3)
                     xsg_ui_open_settings();
-                else if (sel == 3)
+                else if (sel == 4)
                     xsg_ui_quit();
                 timer = 600;
                 wait = 8;
@@ -547,7 +555,7 @@ sel_done:
         lim = (hdd < 0) ? 1 : 2;
 #ifdef PORT_HOST
         if (native_saves)
-            lim = 3;
+            lim = 4;
 #endif
         dir = 0;
         if (((TitlePadView *)&PadData)->repeat & 0x1000) {
@@ -676,6 +684,15 @@ sel_done:
     xglSoundEffectNormalID(1, 0);
     copyframe();
     xglSleep();
+#ifdef PORT_HOST
+    if (native_saves && sel == 2) {
+        TitleGameInit();
+        r = xsg_theater();
+        ((TitleLoopView *)&GameLoopState)->mode = r;
+        ((TitleLoopView *)&GameLoopState)->skip = 0;
+        return r != 0 ? &D_1245C58 : 0;
+    }
+#endif
     switch (sel) {
     case 0:
         TitleGameInit();

@@ -170,6 +170,20 @@ void pm_words(char *s, int size)
         }
 }
 
+void pm_place(char *s)
+{
+    /* All of these are in endou\mapex.bin, the places of the Segment Addresses.  CrewQtr, ComCtr and CmdCtr are written
+       out nowhere on the disc. */
+    static const struct { const char *is, *means; } place[] = {
+        {"Enc.", "Encephalon"}, {"P.M.", "Proto Merkabah"}, {"U-TIC BS", "U-TIC Battleship"},
+        {"ShionRm.", "Shion's Quarters"}, {"Control Rm.", "Control Room"}};
+    for (unsigned i = 0; i < sizeof place / sizeof place[0]; i++)
+        if (!strcmp(s, place[i].is))
+            snprintf(s, PM_NAME, "%s", place[i].means);
+    for (char *p = s; (p = strstr(p, "##")) != 0; ++p)      /* the font's escape for one '#': "Lab ##1" */
+        memmove(p, p + 1, strlen(p));
+}
+
 void pm_desc(char *dst, int size, int packed)
 {
     const PmGameText *t = PM_ID_OF(packed) ? MenuTextGet(packed) : 0;

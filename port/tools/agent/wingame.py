@@ -18,6 +18,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 import xsgagent
@@ -68,7 +69,29 @@ def _slots():
 
 def machine_lock(limit=3600):
     """A slot to run a game in, shared by every test on this PC -> (the lock, its number)."""
-    return _hold("run", [f"run{n or ''}" for n in range(RUN_SLOTS)], _slots, limit)
+    held = _hold("run", [f"run{n or ''}" for n in range(RUN_SLOTS)], _slots, limit)
+    _end_in_time()
+    return held
+
+
+_timer = None
+
+
+def _end_in_time():
+    """Tests stay short: with a number of seconds in .work/test_seconds.txt a script ends, and its games with it, that long
+    after its first game may start.  XSG_TEST_SECONDS says otherwise for one script (0: no limit)."""
+    global _timer
+    f = os.path.join(ROOT, ".work", "test_seconds.txt")
+    n = os.environ.get("XSG_TEST_SECONDS") or (open(f).read().strip() if os.path.exists(f) else "0")
+    if _timer or not float(n):
+        return
+
+    def end():
+        print(f"ended: over the {n} seconds a test may take (.work/test_seconds.txt)", flush=True)
+        os._exit(3)
+    _timer = threading.Timer(float(n), end)
+    _timer.daemon = True
+    _timer.start()
 
 
 BASE = {
@@ -162,6 +185,8 @@ class WinGame(xsgagent.Game):
         self.f = self.s.makefile("rwb", buffering=0)
         self.frame, self.scene, self.map = 0, "-", "-"
         self._header()
+        if "xsg_pm_pages" in self.sym.addr:       # (a build from before it has 11)
+            self.CMD = 4 * (2 + self.u32("xsg_pm_pages"))
 
     def __enter__(self):
         return self

@@ -1,0 +1,40 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// A part of a model as the GS draws it.
+layout(location = 0) noperspective in vec4 v_col;
+layout(location = 1) in vec2 v_st;
+layout(location = 2) noperspective in float v_fog;
+layout(location = 3) flat in int v_draw;
+layout(location = 4) flat in int v_gone;
+layout(location = 5) in float v_out;
+layout(location = 6) in vec4 v_flat;
+layout(location = 0) out vec4 o_col;
+#ifdef SKY
+layout(location = 8) in vec4 v_clip;
+#endif
+#include "eg_texture.glsl"
+#ifdef SKY
+#define SKY_SIZE d.wrap.zw
+vec4 Texel(ivec2 i, ivec2 size) { return Texel(i); }
+#include "../native_sky.glsl"
+#endif
+
+void main() {
+    const int side = d.mode.x >> 8 & 3;
+    // The VU drops a triangle with a corner far outside or behind the camera.  The game's own cameras count on it (close-ups through
+    // a wall), the free one must not lose the floor at her feet.
+    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));
+    const vec4 at = v_out > 0.0 ? v_flat : v_col;
+    vec4 c = floor(at + 1.0 / 256.0);
+    if (FINE) c.rgb = at.rgb;
+    vec4 t;
+    c = Textured(c, v_st, t);
+    if (gone || !Passes(c.a)) discard;
+    if ((d.mode.x & 16) != 0) c.rgb = FINE ? mix(d.fogcol.rgb, c.rgb, v_fog / 256.0) : floor(d.fogcol.rgb + (c.rgb - d.fogcol.rgb) * roundEven(v_fog) / 256.0 + 0.5);
+    const float a = (d.mode.w & 3) == 2 ? d.fogcol.w : c.a;
+    if ((d.mode.w & 4) != 0) c.rgb = (d.mode.w & 8) != 0 ? ceil(c.rgb * a / 128.0) : floor(c.rgb * a / 128.0);     // (the GS rounds the sum down, a card to the nearest: seen where many thin layers lie)
+#ifdef SKY
+    if ((d.mode.x & 4096) == 0) c.rgb += SkyDither();      // (into eight bits)
+#endif
+    o_col = vec4(c.rgb / 255.0, min(a / 128.0, 1.0));
+}

@@ -1,0 +1,44 @@
+/* The new renderer ([renderer] engine = new; .work/spec/RENDER2.md): what xsg_gpu.cpp calls. */
+#ifndef XSG_EG_H
+#define XSG_EG_H
+
+#include <cstdint>
+#include <vector>
+
+#include "../../runtime/gpu_ipc.h"
+#include "image.hpp"
+
+namespace eg {
+
+void Init(Vulkan::Device* dev, const GpuShm* shm);
+bool On();
+/* GPU_MSG_EG (eg_ipc.h), and every GPU_MSG_GIF as well, in the order of the ring. */
+void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len);
+void Gif(uint32_t path, const uint8_t* data, uint32_t len);
+/* GPU_MSG_NATIVE's kind: it says whose the PATH1 packets after it are. */
+void Native(uint32_t kind);
+/* The end of a vblank, and how large pictures are from now on: the width in GS pixels and native_scale, and the place in the window.  (A step is drawn when it is complete, EG_STEP; in a recording without those: here.) */
+void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h);
+/* The game sends only what is needed here (EG_ALONE): the classic renderer and the GS stand still. */
+bool Alone();
+/* There is something here nobody can draw: everything is to come again, for the classic renderer. */
+bool WantsClassic();
+/* The GS's registers as they are now, as a packet: for a GS that has stood still */
+const std::vector<uint64_t>& Registers();
+/* The last step's picture (GENERAL layout), or null. */
+const Vulkan::ImageHandle& Picture();
+
+/* What is seen at a moment (eg_time.h), for [display] frame_rate's thread. */
+struct Seen {
+    uint32_t older = 0, newer = 0;      /* xsg_frame of the game's steps around it */
+    double t = 0, faster = 0;           /* between them, and how much that grows in a ns */
+    double sign = 0;                    /* the same number: the same picture */
+    int64_t moment = 0;                 /* the time in the game it shows: that of the pad it answers, CLOCK_MONOTONIC ns */
+};
+/* The picture for the time `ns`; mouse: the third-person camera's, as it is now.  Null: not one of ours. */
+Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen);
+void Presented();                       /* ... and it has reached the screen */
+
+}  // namespace eg
+
+#endif

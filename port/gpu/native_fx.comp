@@ -272,6 +272,7 @@ void Draw(const uint pi, const ivec2 o, uint zmax) {
         if (zt == 2u && z < zb) return;
         if (zt == 3u && z <= zb) return;
     }
+    if (Bits(test, 19, 1) != 0u && zb < z) return;   // (not the GS's: native_fx.cpp kFromZ)
     // Blend.
     const bool colclamp = (prims[pi].fb.z & 4u) != 0u;
     ivec3 res = c.rgb;

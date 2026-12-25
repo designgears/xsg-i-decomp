@@ -487,6 +487,15 @@ void NativeEnd(u32 kind, u32 nvert, u32 len) {
     Publish();
 }
 
+void* EngineBegin(u32 len) { return NativeBegin(len); }
+void EngineEnd(u32 kind, u32 id, u32 len) {
+    const u32 padded = (len + 15) & ~15u;
+    const GpuMsg h = {GPU_MSG_EG, padded, kind, id};
+    std::memcpy(ring + (wpos & kMask), &h, sizeof h);
+    wpos += 16 + padded;
+    Publish();
+}
+
 /* Stage 10: a consistent copy of the live pad block (seqlock read). */
 int PadRead(unsigned* buttons, unsigned char stick[4], unsigned char press[12]) {
     if (!shm) return 0;
@@ -705,6 +714,9 @@ extern "C" void xsg_gpu_clock(unsigned frame, long long ns, unsigned period) {
     __atomic_store_n(&s.clock_seq, s.clock_seq + 1, __ATOMIC_RELEASE);
 }
 /* The renderer wants to know which batch is which (gs_bridge.cpp NativeKey). */
+extern "C" unsigned xsg_gpu_classic(void) {
+    return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->classic, __ATOMIC_RELAXED) : 0;
+}
 extern "C" unsigned xsg_gpu_draw_keys(void) {
     return xsggpu::shm ? __atomic_load_n(&SettingsBlock()->draw_keys, __ATOMIC_RELAXED) : 0;
 }

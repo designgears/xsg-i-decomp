@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// What the occlusion is worked out from, at its size: the depth in metres (below 0: a figure's, 0: nothing there), the normal, the colour.
+#include "eg_ao.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1) uniform sampler2D depth;
+layout(set = 0, binding = 2) uniform sampler2D normal;
+layout(set = 0, binding = 3) uniform sampler2D base;
+layout(set = 0, binding = 4) uniform sampler2D scene;
+layout(r32f, set = 0, binding = 5) writeonly uniform image2D o_z;
+layout(rgba8_snorm, set = 0, binding = 6) writeonly uniform image2D o_normal;
+layout(rgba8, set = 0, binding = 7) writeonly uniform image2D o_color;
+layout(set = 0, binding = 8) uniform usampler2D object;
+layout(std430, set = 0, binding = 9) readonly buffer Whose { uint whose[]; };       // by Frame::parts: which figure's, 0 to 127
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, l.size.zw))) return;
+    const ivec2 f = Full(o);
+    const float z = Z(texelFetch(depth, f, 0).x);
+    const int what = int(texelFetch(base, f, 0).a * 255.0 + 0.5);       // eg_draw.h: Class | flags << 4
+    imageStore(o_z, o, vec4((what & 0x40) != 0 ? -z : z));
+    const vec2 e = texelFetch(normal, f, 0).xy;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    const float t = max(-n.z, 0.0);
+    n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
+    const uint part = texelFetch(object, f, 0).x;
+    imageStore(o_normal, o, vec4(normalize(mat3(l.turn) * n), part == 0u ? 0.0 : float(whose[part - 1u]) / 127.0));
+    imageStore(o_color, o, vec4(texelFetch(scene, f, 0).rgb, 1.0));
+}

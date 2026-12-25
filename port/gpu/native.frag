@@ -123,6 +123,7 @@ vec4 Sample(vec2 st) {
     return mix(a, c, f.y);
 }
 #ifdef SKY
+#define SKY_SIZE ivec2(1 << (b.wrap.w & 15), 1 << (b.wrap.w >> 4))
 #include "native_sky.glsl"
 #define Whole(x) (x)
 #else

@@ -583,6 +583,22 @@ void On_Ladder(register LadderActor * const actor)
         }
     }
 
+#ifdef PORT_HOST
+    {   /* the third-person camera is behind her on every ladder: up is up there, and to the side her own side.  The game's stick goes by
+           the room, where the way up a ladder at a side wall is to that side */
+        extern int xsg_freecam_yaw(float *yaw);
+        float yaw;
+        if (direction != 0 && xsg_freecam_yaw(&yaw) && !(GameLoopState.ladder_flags & 0x8000)) {
+            const int sticks = speed_x != 0.0f || speed_y != 0.0f, pad = PadData[0].buttons;
+            const float up = sticks ? -speed_y : pad & 0x1000 ? 0.05f : pad & 0x4000 ? -0.05f : 0.0f;
+            const float right = sticks ? speed_x : pad & 0x2000 ? 0.025f : pad & 0x8000 ? -0.025f : 0.0f;
+            move_x = 0.0f;
+            move_y = up;
+            move_z = direction == 1 ? right : -right;
+        }
+    }
+#endif
+
     xglFontDebugPrintf(4, 2, "NUM = %3d,%3d,%8f", ladder_id, direction,
                        height);
     xglFontDebugPrintf(4, 10, "XYZ = %4f,%4f,%4f", move_x,

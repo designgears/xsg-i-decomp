@@ -703,6 +703,35 @@ static int reply_get(int id, int *missing)
     return PM_UMN_REPLY_OK;
 }
 
+int pm_umn_waiting(int *mails, int *unread, int *until)
+{
+    int n = 0;
+
+    *mails = *unread = *until = 0;
+    for (int i = ready ? box_count() : 0; --i >= 0;) {
+        const int id = SaveData[SAVE_MAIL_BOX + i], data = UmnMailDataGet(id)[0];
+        int missing;
+        if (data & MAIL_MINE)
+            continue;
+        ++*mails;
+        *unread += !(data & MAIL_READ);
+        const int reply = reply_get(id, &missing);
+        if (reply != PM_UMN_REPLY_OK && reply != PM_UMN_REPLY_TALK && reply != PM_UMN_REPLY_MONEY)
+            continue;
+        if (!n++ || head[id].deadline < *until)
+            *until = head[id].deadline;
+    }
+    return n;
+}
+
+void pm_umn_keywords(int *found, int *total)
+{
+    *found = 0;
+    *total = keywords;
+    for (int i = 0; i < keywords; i++)
+        *found += keyword[i].flag >= 0 && xglFlagsGet(keyword[i].flag, 1) != 0;
+}
+
 static int must_reply(int id)
 {
     return id == MUST_REPLY_MAIL && !(UmnMailDataGet(id)[0] & MAIL_CHOICE);

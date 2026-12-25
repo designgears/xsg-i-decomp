@@ -32,6 +32,9 @@ void Native(std::uint32_t kind, std::uint32_t nvert, const void* payload, std::u
    else is sent in between. */
 void* NativeBegin(std::uint32_t len);
 void NativeEnd(std::uint32_t kind, std::uint32_t nvert, std::uint32_t len);
+/* The same for GPU_MSG_EG (eg_ipc.h). */
+void* EngineBegin(std::uint32_t len);
+void EngineEnd(std::uint32_t kind, std::uint32_t id, std::uint32_t len);
 
 }  // namespace xsggpu
 

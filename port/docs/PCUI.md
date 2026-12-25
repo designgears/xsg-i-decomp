@@ -72,6 +72,29 @@ small network (`port/assets/sr`, Real-ESRGAN's animevideov3, BSD-3-Clause; `sr.c
 `%LOCALAPPDATA%\xsg\cache` (Linux: `~/.cache/xsg`), so it does this once per PC. Until a picture is ready its place shows an icon. No
 picture of the game's is in the repository or in a package.
 
+## The Theater
+
+The title's "Theater" (`pcui/page_theater.cpp`, `runtime/pcmenu/pm_theater.c`) plays the story's 181 scenes and films
+again. The game has nothing of the kind for players: the developers' script and stage pickers (`SCRIPT_debugMenu`) have
+no names and need a running field, and the casino's data viewer shows drawings. What it does have makes it easy:
+
+- An event (`data\scene\evNNNN.txt` and its script) brings its own place, people, clothes and lights, and reads no story
+  flag, party or item. So it can start at the title just as "New game" starts `ev1000`: `Title()` clears the game's state
+  and names the scene, `Game()` runs it.
+- When it is over it sets its own story flag and jumps on. The order of the list is the order of those jumps; a scene
+  counts as seen when its flag is set in any save, or when it has been played since (`theater/seen.txt` beside the saves).
+- Every jump goes through `jump_sub` (`src/main/runtime.c`). There `xsg_theater_jump` ends the scene, or puts the next
+  one of the list in place of where the script wanted to go: a fight or a room is never entered.
+
+Nothing seen there reaches a game, because there is none: the state is cleared before the first scene and again when the
+title comes back, saving and loading are refused (`pm_save_safe`), and the question to save at the story's breaks is left
+out (`Intermission`).
+
+Names come off the player's disc while the list is open, a little every vblank: the chapters from the names the game gives
+its own saves (`endou\savemap.bin`), a scene's from the first sentence its script loads, else its place, else who is in
+it. Films have none. Pictures are files in `theater/`: an acted scene's is kept while it plays (in the story too), a
+film's is decoded out of its middle.
+
 ## Tests
 
 `port/tools/agent/wingame.py` runs the real game without a window and drives it. `g.pm(op, args...)` sends a command past the UI,

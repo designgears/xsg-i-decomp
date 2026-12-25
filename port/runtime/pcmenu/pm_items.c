@@ -706,7 +706,7 @@ static int use_key(const PmCmd *c, PmReply *r)
     }
     if (id < KEY_PASSPORT_FIRST || id > KEY_PASSPORT_LAST)
         return deny_text(r, D_004DAAC8[0]);
-    if (!(game_flags() & GAME_FLAG_EVS_POINT))
+    if (!(game_flags() & GAME_FLAG_EVS_POINT) || pm_before_fight)
         return pm_deny(r, "This item can only be used at EVS points.");
     mini_game_no = id; /* MainMenu starts it once the menu is closed */
     r->val[0] = PM_KEY_MINIGAME;

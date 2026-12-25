@@ -18,6 +18,8 @@ void pm_name(char *dst, int size, int packed);
 void pm_desc(char *dst, int size, int packed);
 /* The abbreviations the game's small windows needed, written out: "Phys Def" is "Physical defense", "F-type" "Fire-type" */
 void pm_words(char *s, int size);
+/* A place of savemap.bin, "ShionRm.", as the game writes it out elsewhere; s is PM_NAME long.  Others stay as they are. */
+void pm_place(char *s);
 /* The escapes of a key item's name or description, in place (pm_items.c) */
 void pm_key_text(char *s);
 int pm_look(int packed);                    /* PM_LOOK_* */
@@ -28,5 +30,7 @@ int pm_owned(int packed);
 /* return pm_deny(r, "No one needs healing."); */
 int pm_deny(PmReply *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 int pm_bad(PmReply *r, const char *what);   /* logged; the UI has a bug */
+
+extern int pm_before_fight;     /* the menu is open before a lost fight starts again (pm_core.c) */
 
 #endif

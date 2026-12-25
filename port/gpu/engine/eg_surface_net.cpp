@@ -1,0 +1,282 @@
+/*
+ * The network that enlarges textures, on the graphics card (eg_surface_net.comp): the weights and the sums are those of pcui/sr.cpp, which
+ * does it where the card cannot.  A picture of the game's carries a slice of about a millisecond along; what one is worth is measured.
+ */
+#include <algorithm>
+#include <condition_variable>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <thread>
+
+#include "../pcui/sr.h"
+#include "device.hpp"
+#include "eg_surface.h"
+
+namespace eg::surface {
+namespace {
+
+const uint32_t kFirst[] = {
+#include "eg_surface_net_first.comp.inc"
+};
+const uint32_t kMiddle[] = {
+#include "eg_surface_net.comp.inc"
+};
+const uint32_t kLast[] = {
+#include "eg_surface_net_last.comp.inc"
+};
+
+constexpr int kBorder = 6;              /* pixels repeated around a picture, as SrUpscale4 */
+constexpr double kSlice = 1.0;          /* ms */
+
+struct Layer { int32_t in, out; uint32_t at[4]; };      /* channels; where its weights lie, a row of the 3 x 3 each, and what is added with the slopes: bytes */
+struct Request {
+    int w = 0, h = 0;                   /* with the border */
+    std::vector<uint32_t> px;
+    Vulkan::BufferHandle source, result;
+    Vulkan::Fence fence;
+    VkDeviceSize at = 0;                /* where its channels lie in g_between */
+    const uint32_t* mapped = nullptr;   /* it is done, and lies here */
+    bool taken = false;
+};
+/* What is worked on side by side, layer by layer: a small picture alone would leave the card waiting for each layer */
+struct Group { std::vector<std::shared_ptr<Request>> all; size_t layer = 0, next = 0; int row = 0; };
+constexpr VkDeviceSize kTogether = 512 * 512;       /* pixels; a larger picture goes alone */
+struct Push { int32_t w, h, first, rows; };
+
+Vulkan::Device* g_dev;
+Vulkan::Program* g_program[3];
+std::vector<Layer> g_layers;
+Vulkan::BufferHandle g_weights, g_between[2];
+std::deque<std::shared_ptr<Request>> g_sent;    /* all their slices are; the last ones may still be at work */
+struct Timed { Vulkan::QueryPoolHandle from, to; double sums; };
+std::deque<Timed> g_timed;
+double g_slice = 1e8;                   /* multiplications in one: few enough for a slow card, until the first are measured */
+uint32_t g_idle;
+bool g_on;
+
+std::mutex& g_lock = *new std::mutex;
+std::condition_variable& g_done = *new std::condition_variable;
+std::deque<std::shared_ptr<Request>>& g_asked = *new std::deque<std::shared_ptr<Request>>;
+
+int g_places = std::clamp(int(std::thread::hardware_concurrency()) / 2, 1, 8);
+std::condition_variable& g_place = *new std::condition_variable;
+
+float Half(uint16_t h) {
+    const uint32_t s = uint32_t(h & 0x8000) << 16, e = h >> 10 & 31, m = h & 1023;
+    if (!e) return (s ? -1.0f : 1.0f) * float(m) / 16777216.0f;
+    const uint32_t u = s | (e + 112) << 23 | m << 13;
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
+/* The file of pcui/sr.cpp: "XSR1", the layers, then for each its weights, what is added, the slopes */
+std::vector<float> Weights(const char* path) {
+    std::vector<uint8_t> d;
+    if (std::FILE* f = std::fopen(path, "rb")) {
+        uint8_t b[65536];
+        for (size_t n; (n = std::fread(b, 1, sizeof b, f)) > 0;) d.insert(d.end(), b, b + n);
+        std::fclose(f);
+    }
+    int32_t n;
+    if (d.size() < 8 || std::memcmp(d.data(), "XSR1", 4)) return {};
+    std::memcpy(&n, &d[4], 4);
+    if (n < 3 || n > 64 || d.size() < 8 + 12 * size_t(n)) return {};
+    size_t from = 8 + 12 * size_t(n);
+    std::vector<float> w;
+    for (int i = 0; i < n; ++i) {
+        int32_t h[3];
+        std::memcpy(h, &d[8 + 12 * size_t(i)], 12);
+        if (h[0] != (i ? 64 : 3) || h[1] != (i < n - 1 ? 64 : 48) || !h[2] != (i == n - 1)) return {};      /* the shader knows only these */
+        const size_t count = size_t(h[1]) * size_t(9 * h[0] + (h[2] ? 2 : 1));
+        if (from + 2 * count > d.size()) return {};
+        Layer l = {h[0], h[1], {}};
+        const size_t row = size_t(3 * h[0]) * size_t(h[1]);
+        for (size_t k = 0; k < count; ++k, from += 2) {
+            if (k % row == 0) w.resize((w.size() + 63) & ~size_t(63)), l.at[k / row] = uint32_t(w.size() * 4);      /* (uniforms begin at 256 bytes) */
+            w.push_back(Half(uint16_t(d[from] | d[from + 1] << 8)));
+        }
+        if (!h[2]) w.resize(w.size() + size_t(h[1]));
+        g_layers.push_back(l);
+    }
+    return w;
+}
+
+Vulkan::BufferHandle Buffer(VkDeviceSize size, Vulkan::BufferDomain domain, const void* data) {
+    Vulkan::BufferCreateInfo bi = {};
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bi.domain = domain;
+    bi.size = size;
+    return g_dev->create_buffer(bi, data);
+}
+
+void Measure() {
+    while (!g_timed.empty() && g_timed.front().to->is_signalled()) {
+        const Timed& t = g_timed.front();
+        const double ms = double(t.to->get_timestamp_ticks() - t.from->get_timestamp_ticks()) * double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+        static bool late = false;
+        if (ms > 4 * kSlice && !late) {     /* once: somebody else had the card */
+            late = true;
+            g_timed.pop_front();
+            continue;
+        }
+        late = false;
+        const double next = t.sums * std::clamp(kSlice / std::max(ms, 0.01), 0.25, 1.5);    /* (one that had less to do says nothing against more) */
+        g_slice = std::max(1e7, ms > kSlice ? std::min(g_slice, next) : std::max(g_slice, next));
+        g_timed.pop_front();
+    }
+}
+
+void Barrier(Vulkan::CommandBuffer& cmd) {
+    cmd.barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+}
+
+/* Some rows of the layer it has come to; how many multiplications that is */
+double Slice(Vulkan::CommandBuffer& cmd, Group& g, double left) {
+    const Request& r = *g.all[g.next];
+    const Layer& l = g_layers[g.layer];
+    const bool first = !g.layer, last = g.layer + 1 == g_layers.size();
+    const VkDeviceSize bytes = VkDeviceSize(r.w) * VkDeviceSize(r.h) * 128;
+    const double row = double(r.w) * 9 * l.in * l.out;
+    const int rows = std::min(r.h - g.row, std::max(1, int(left / row / 8)) * 8);
+    cmd.set_program(g_program[first ? 0 : last ? 2 : 1]);
+    cmd.set_storage_buffer(0, 0, *r.source);
+    cmd.set_storage_buffer(0, 1, *g_between[g.layer & 1], r.at, bytes);
+    if (last) cmd.set_storage_buffer(0, 2, *r.result);
+    else cmd.set_storage_buffer(0, 2, *g_between[~g.layer & 1], r.at, bytes);
+    for (uint32_t k = 0; k < 4; ++k) cmd.set_uniform_buffer(0, 3 + k, *g_weights, l.at[k], VkDeviceSize(k < 3 ? 3 * l.in : 2) * VkDeviceSize(l.out) * 4);
+    const Push p = {r.w, r.h, g.row, rows};
+    cmd.push_constants(&p, 0, sizeof p);
+    cmd.dispatch(uint32_t(r.w + 7) / 8, uint32_t(rows + 7) / 8, 4);
+    g.row += rows;
+    if (g.row >= r.h) {
+        g.row = 0;
+        if (++g.next == g.all.size()) g.next = 0, ++g.layer, Barrier(cmd);
+    }
+    return row * rows;
+}
+
+}  // namespace
+
+bool NetStart(Vulkan::Device& dev, const char* weights) {
+    g_dev = &dev;
+    if (dev.get_gpu_properties().deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU || dev.get_gpu_properties().limits.maxUniformBufferRange < 3 * 64 * 64 * 4) return false;
+    const auto w = Weights(weights);
+    if (w.empty()) return false;
+    g_weights = Buffer(w.size() * 4, Vulkan::BufferDomain::Device, w.data());
+    Vulkan::ResourceLayout l;
+    l.sets[0].storage_buffer_mask = 7;
+    l.sets[0].uniform_buffer_mask = 0x78;
+    l.push_constant_size = sizeof(Push);
+    for (int i = 0; i < 7; ++i) l.sets[0].meta[i].array_size = 1;
+    g_program[0] = dev.request_program(dev.request_shader(kFirst, sizeof kFirst, &l));
+    g_program[1] = dev.request_program(dev.request_shader(kMiddle, sizeof kMiddle, &l));
+    g_program[2] = dev.request_program(dev.request_shader(kLast, sizeof kLast, &l));
+    return g_on = g_weights && g_program[0] && g_program[1] && g_program[2];
+}
+
+void NetTick() {
+    if (!g_on) return;
+    Measure();
+    for (size_t i = 0; i < g_sent.size();) {
+        Request& r = *g_sent[i];
+        const uint32_t* p = r.mapped;
+        if (!p) {
+            if (!r.fence->wait_timeout(0)) break;
+            p = static_cast<const uint32_t*>(g_dev->map_host_buffer(*r.result, Vulkan::MEMORY_ACCESS_READ_BIT));
+        }
+        std::lock_guard<std::mutex> l(g_lock);
+        if (!r.mapped) r.mapped = p, g_done.notify_all();
+        if (r.taken) g_sent.erase(g_sent.begin() + ptrdiff_t(i));
+        else ++i;
+    }
+    static Group now;
+    Vulkan::CommandBufferHandle cmd;
+    std::vector<std::shared_ptr<Request>> ended;
+    Vulkan::QueryPoolHandle from;
+    double left = g_slice, sums = 0;
+    while (left > 0) {
+        if (now.all.empty()) {
+            VkDeviceSize sum = 0;
+            {
+                std::lock_guard<std::mutex> l(g_lock);
+                while (!g_asked.empty()) {
+                    Request& r = *g_asked.front();
+                    const VkDeviceSize n = (VkDeviceSize(r.w) * VkDeviceSize(r.h) + 7) & ~VkDeviceSize(7);
+                    if (sum && sum + n > kTogether) break;
+                    r.at = sum * 128, sum += n;
+                    now.all.push_back(std::move(g_asked.front()));
+                    g_asked.pop_front();
+                }
+            }
+            if (now.all.empty()) break;
+            for (auto& r : now.all) {
+                const VkDeviceSize n = VkDeviceSize(r->w) * VkDeviceSize(r->h);
+                r->source = Buffer(n * 4, Vulkan::BufferDomain::Host, r->px.data());
+                r->result = Buffer(n * 64, Vulkan::BufferDomain::CachedHost, nullptr);
+            }
+            for (auto& b : g_between)
+                if (!b || b->get_create_info().size < sum * 128) b = Buffer(std::max(sum, kTogether) * 128, Vulkan::BufferDomain::Device, nullptr);
+        }
+        if (!cmd) {
+            cmd = g_dev->request_command_buffer();
+            from = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+            Barrier(*cmd);              /* (the slice before may still be writing) */
+        }
+        const double did = Slice(*cmd, now, left);
+        left -= did, sums += did;
+        if (now.layer == g_layers.size()) {
+            for (auto& r : now.all) ended.push_back(std::move(r));
+            now = {};
+        }
+    }
+    if (!cmd) {
+        if (++g_idle == 600) g_between[0].reset(), g_between[1].reset();
+        return;
+    }
+    g_idle = 0;
+    cmd->barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_HOST_READ_BIT);     /* (without it the second time stamp does not wait either) */
+    auto to = cmd->write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    if (from && to) g_timed.push_back({std::move(from), std::move(to), sums});
+    Vulkan::Fence fence;
+    g_dev->submit(cmd, ended.empty() ? nullptr : &fence);
+    for (auto& r : ended) r->fence = fence, g_sent.push_back(std::move(r));
+}
+
+void Enter() {
+    std::unique_lock<std::mutex> l(g_lock);
+    g_place.wait(l, [] { return g_places > 0; });
+    --g_places;
+}
+void Leave() {
+    std::lock_guard<std::mutex> l(g_lock);
+    ++g_places;
+    g_place.notify_one();
+}
+
+std::vector<uint32_t> Upscale(const std::vector<uint32_t>& px, int w, int h) {
+    if (!g_on) return pcui::SrUpscale4(px, w, h);
+    auto r = std::make_shared<Request>();
+    r->w = w + 2 * kBorder, r->h = h + 2 * kBorder;
+    r->px.resize(size_t(r->w) * size_t(r->h));
+    for (int y = 0; y < r->h; ++y)
+        for (int x = 0; x < r->w; ++x) r->px[size_t(y) * size_t(r->w) + size_t(x)] = px[size_t(std::clamp(y - kBorder, 0, h - 1)) * size_t(w) + size_t(std::clamp(x - kBorder, 0, w - 1))];
+    Leave();
+    {
+        std::unique_lock<std::mutex> l(g_lock);
+        g_asked.push_back(r);
+        g_done.wait(l, [&] { return r->mapped != nullptr; });
+    }
+    Enter();
+    std::vector<uint32_t> out(size_t(w) * size_t(h) * 16);
+    for (int y = 0; y < 4 * h; ++y) std::memcpy(&out[size_t(y) * size_t(4 * w)], r->mapped + size_t(y + 4 * kBorder) * size_t(4 * r->w) + 4 * kBorder, size_t(4 * w) * 4);
+    std::lock_guard<std::mutex> l(g_lock);
+    r->taken = true;                    /* its buffers go back where they were made */
+    return out;
+}
+
+}  // namespace eg::surface

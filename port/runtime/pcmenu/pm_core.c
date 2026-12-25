@@ -51,6 +51,7 @@ _Static_assert(sizeof(PmShared) <= XSG_GPU_PM - sizeof(GpuPic), "the shared bloc
 
 PmShared *xsg_pm_shared; /* also read by the test controller (port/tools/agent/wingame.py pm()) */
 #define sh xsg_pm_shared
+const int xsg_pm_pages = PM_PAGE_COUNT; /* ... which finds its commands by it */
 static int open_screen; /* PM_SCREEN_* while pm_run is in its loop */
 static int close_asked;
 static int load_done; /* PM_SAVE_LOAD put a save in place: the title starts it */
@@ -65,6 +66,7 @@ static int page_used(int page)
     case PM_SCREEN_SAVE:
     case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE;
     case PM_SCREEN_MAIL: return page == PM_PAGE_UMN;
+    case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER;
     default: return 0;
     }
 }
@@ -217,6 +219,8 @@ static void run_cmds(void)
             load_done = close_asked = 1;
             snprintf(last_words, sizeof last_words, "%s", r->msg);
         }
+        if (c.op == PM_THEATER_PLAY && r->code == PM_OK)
+            close_asked = 1;
         if (!load_done && !reads_only(&c) && r->code != PM_BAD)
             publish(-1); /* before the answer: the UI that sees the reply sees the new state */
         __atomic_store_n(&sh->cmd_r, seq, __ATOMIC_RELEASE);
@@ -334,12 +338,15 @@ void xsg_pm_field_tick(void)
     if (!xsg_pm_on())
         return;
     field_frame = xsg_frame;
+    pm_theater_tick();
     field_saved();
     if (pm_save_tick()) {
         const PmSavePicture p = field_picture();
         if (pm_save_auto(&r, &p) != PM_OK)
             xsg_logf("[save] autosave: %s\n", r.msg);
     }
+    if (pm_progress_hint(r.msg, sizeof r.msg))
+        notice(PM_OK, r.msg);
     quick_keys(1);
 }
 
@@ -387,8 +394,11 @@ static int open_pages(int screen, int arg)
         pm_chars_open();
         pm_options_open();
         pm_umn_open();
+        pm_progress_open();
     } else if (screen == PM_SCREEN_MAIL) {
         pm_umn_open_event(arg);
+    } else if (screen == PM_SCREEN_THEATER) {
+        pm_theater_open();
     } else if (screen == PM_SCREEN_SHOP) {
         pm_items_open();
         pm_chars_open();
@@ -436,6 +446,8 @@ void xsg_pm_run(int screen, int arg)
             publish(PM_PAGE_OPTIONS);
             last = xsg_frame;
         }
+        if (screen == PM_SCREEN_THEATER && pm_theater_work())
+            publish(PM_PAGE_THEATER);
         sh->core.vblank = xsg_frame;
         xglSleep();
     }
@@ -450,6 +462,30 @@ void xsg_pm_run(int screen, int arg)
     publish_core(PM_SCREEN_NONE, 0, 0);
     open_screen = PM_SCREEN_NONE;
     xsg_logf("[pm] vblank %u: screen %d closed (mini-game %d, area %#x)\n", xsg_frame, screen, mini_game_no, UmnSimulationNo);
+}
+
+/* Another character walks the field now */
+void xsg_pm_new_leader(void)
+{
+    LOOP_FLAGS |= 0x40;
+    GameCfPlayerLoadResource(1);
+    MenuGameDataPop();
+    LOOP_FLAGS &= ~0x40u;
+}
+
+/* The main menu between a lost fight and the same one again (pm_fight.c): nothing in it can lead somewhere else. */
+int pm_before_fight;
+void xsg_pm_fight_menu(void)
+{
+    LOOP_FLAGS |= 0x04000000;
+    mini_game_no = 0;
+    UmnSimulationNo = 0;
+    MenuDrillCall = 0;
+    pm_before_fight = 1;
+    notice(PM_OK, "The fight starts when you close the menu.");
+    xsg_pm_run(PM_SCREEN_CAMP, 0);
+    pm_before_fight = 0;
+    LOOP_FLAGS &= 0xfbffffffu;
 }
 
 /* MainMenu() (window_tex_load.c) while the native menu is on.  Returns 1 when the caller has to go on
@@ -469,12 +505,8 @@ int xsg_pm_main_menu(void)
         MenuDrillCall = 1;
     else if (mini_game_no)
         return 1;
-    if (LEADER != leader && !UmnSimulationNo) { /* another character walks the field now */
-        LOOP_FLAGS |= 0x40;
-        GameCfPlayerLoadResource(1);
-        MenuGameDataPop();
-        LOOP_FLAGS &= ~0x40u;
-    }
+    if (LEADER != leader && !UmnSimulationNo)
+        xsg_pm_new_leader();
     LOOP_FLAGS &= 0xfbffffffu;
     return 0;
 }

@@ -1,0 +1,71 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// How much of the open each pixel sees, and the light of what hides the rest.  Slices of the hemisphere as in Jimenez et al., "Practical
+// Realtime Strategies for Accurate Indirect Occlusion" (2016); in each a mask of 32 sectors instead of two horizons, as in Therrien et al.,
+// "Screen Space Indirect Lighting with Visibility Bitmask" (2023), so that something thin hides only what is behind it.
+#include "eg_ao.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 1) uniform sampler2D zs;
+layout(set = 0, binding = 2) uniform sampler2D normals;
+layout(set = 0, binding = 3) uniform sampler2D colors;
+layout(rgba16f, set = 0, binding = 4) writeonly uniform image2D o_light;    // the light of what hides, how much is open
+
+const float PI = 3.14159265;
+// two orders of the 16 places in a square of 4 x 4; eg_ao_blur.comp takes exactly one such square
+const float kTurn[16] = float[](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+const float kStep[16] = float[](5., 12., 9., 0., 14., 3., 6., 11., 8., 1., 15., 4., 2., 13., 7., 10.);
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, l.size.zw))) return;
+    const float own = texelFetch(zs, o, 0).x, z = abs(own);
+    if (z == 0.0) { imageStore(o_light, o, vec4(0.0, 0.0, 0.0, 1.0)); return; }
+    const bool figure = own < 0.0;
+    const vec4 mine = texelFetch(normals, o, 0);        // w: which figure's
+    const vec3 N = normalize(mine.xyz);
+    vec3 P = At(Middle(o), z);
+    P += N * z * 0.001;
+    const vec3 V = -normalize(P);
+    const int at = (o.y & 3) * 4 + (o.x & 3);
+    const float turn = (kTurn[at] + 0.5) / 16.0, first = (kStep[at] + 0.5) / 16.0;
+    const float R = l.how.y;
+    const float reach = min(R * l.lens.w / z * float(l.size.w) / float(l.size.y), 0.35 * float(l.size.w));
+    float open_ = 0.0, whole = 0.0;
+    vec3 light = vec3(0.0);
+    for (int i = 0; i < SLICES; ++i) {
+        const float phi = (float(i) + turn) * PI / float(SLICES), start = fract(first + float(i) * 0.618034);
+        const vec2 dir = vec2(cos(phi), sin(phi));
+        const vec3 T = vec3(dir * sign(l.ray.xy), 0.0), along = T - V * dot(T, V), axis = normalize(cross(along, V)), pn = N - axis * dot(N, axis);
+        const float ln = length(pn);
+        if (ln < 1e-4) continue;
+        const float n = sign(dot(along, pn)) * acos(clamp(dot(pn, V) / ln, -1.0, 1.0));
+        uint mask = 0u;
+        float hid = 0.0;
+        vec3 lit = vec3(0.0);
+        for (int j = 0; j < STEPS; ++j) {
+            const float t = (float(j) + start) / float(STEPS), r = max(reach * t * t, float(j) + 1.0);
+            for (int side = -1; side <= 1; side += 2) {
+                const ivec2 q = o + ivec2(round(dir * r * float(side)));
+                if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, l.size.zw)) || q == o) continue;
+                const float there = texelFetch(zs, q, 0).x;
+                if (there == 0.0 || (figure && there < 0.0 && texelFetch(normals, q, 0).w == mine.w)) continue;    // (a figure leaves itself alone: painted face, coarse mesh)
+                const vec3 D = At(Middle(q), abs(there)) - P;
+                const float d2 = dot(D, D), near_ = 1.0 - d2 / (R * R);
+                if (near_ <= 0.0) continue;
+                const vec3 B = D - V * (there < 0.0 ? l.how.w : l.how.z);
+                vec2 a = vec2(acos(clamp(dot(D, V) * inversesqrt(d2), -1.0, 1.0)), acos(clamp(dot(B, V) * inversesqrt(dot(B, B)), -1.0, 1.0)));
+                a = 0.5 + 0.5 * sin(clamp(a * float(side) - n, -0.5 * PI, 0.5 * PI));       // the share of the hemisphere, by its cosine
+                const uint from = uint(clamp(floor(min(a.x, a.y) * 32.0 + start), 0.0, 32.0)), to = uint(clamp(floor(max(a.x, a.y) * 32.0 + start), 0.0, 32.0));
+                if (to <= from) continue;
+                const uint bits = (to - from >= 32u ? 0xffffffffu : ((1u << (to - from)) - 1u) << from) & ~mask;
+                if (bits == 0u) continue;
+                mask |= bits;
+                const float part = float(bitCount(bits)) / 32.0 * near_;
+                hid += part;
+                lit += part * texelFetch(colors, q, 0).rgb;
+            }
+        }
+        open_ += ln * (1.0 - hid), light += ln * lit, whole += ln;
+    }
+    imageStore(o_light, o, whole > 0.0 ? vec4(light, open_) / whole : vec4(0.0, 0.0, 0.0, 1.0));
+}

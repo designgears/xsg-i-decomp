@@ -3173,16 +3173,18 @@ bool InitResources();
 }  // namespace
 
 /* The device; the resources are made when the renderer is first turned on
-   (here or from the menu, Apply). */
-bool Init(Vulkan::Device* dev) {
+   (here or from the menu, Apply), or with `later` when it first has something to draw (Wake). */
+bool Init(Vulkan::Device* dev, bool later) {
     g_dev = dev;
     g_scale = ScaleWanted();
     const char* e = xsgcfg::CStr("renderer.native");
     if (!(e && *e && std::strcmp(e, "0") != 0)) return false;
-    if (!InitResources()) return false;
+    xsgprof::Init();
+    if (!later && !InitResources()) return false;
     g_on = true;
     return true;
 }
+bool Wake() { return !g_on || g_ready || InitResources(); }
 
 bool SetWindow(int w, int h) {
     static unsigned ver = ~0u;

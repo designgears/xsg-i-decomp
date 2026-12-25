@@ -264,27 +264,47 @@ std::vector<Section> Make() {
             if (v == l.value)
                 for (auto& kv : l.kv) if (kv[0]) xsgcfg::Set(kv[0], kv[1]);
     };
+    const auto next = [] { return xsgcfg::GetBool("renderer.native") && xsgcfg::Get("renderer.engine") == "new"; };
+    const auto classic = [next] { return !next(); };
+    Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
+                        {{"classic", "Classic", "The finished one."},
+                         {"new", "New (preview)", "Lighter, with less delay, softer shadows and cleaner edges. Not finished: some things may look wrong."}});
+    engine.set = [](const std::string& v) {
+        xsgcfg::Set("renderer.engine", v);
+        if (v == "new" && xsgcfg::Get("renderer.resolution") == "exact") xsgcfg::Set("renderer.resolution", "auto");
+    };
     s.push_back({"Graphics", ic::kImage, {
         look,
         Head("Quality"),
         Choice("renderer.native", "Renderer", "What draws the scenes and characters.",
                {{"1", "HD", "Drawn by your graphics card at the resolution below."},
                 {"0", "PS2-accurate", "The console's graphics chip, reproduced exactly at 512 x 448."}}),
+        engine.Off(native),
+        Choice("renderer.resolution", "Resolution", "How finely the 3D scene is drawn. Text and menus are always sharp.",
+               {{"auto", "Automatic", "As fine as your graphics card has time and memory for."}, {"50", "50%", ""}, {"67", "67%", ""}, {"75", "75%", ""},
+                {"100", "100%", "Your display's resolution."}, {"141", "141%", ""}, {"200", "200%", "The cleanest edges."},
+                {"exact", "As on the PS2", "The console's lines, multiplied."}}).If(next),
+        Toggle("renderer.antialiasing", "Smooth edges", "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed.").If(next),
+        Choice("renderer.textures", "Textures", "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready.",
+               {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
+        Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
+               {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
         Choice("renderer.native_scale", "Render resolution", "The resolution scenes are drawn at before they are scaled to your display.",
                {{"auto", "Auto", "Slightly above your display's resolution, which also smooths edges."},
                 {"1", "448p (1x)", ""}, {"2", "896p (2x)", ""}, {"3", "1344p (3x)", ""}, {"4", "1792p (4x)", ""}, {"5", "2240p (5x)", ""},
                 {"6", "2688p (6x)", ""}, {"7", "3136p (7x)", ""}, {"8", "3584p (8x)", ""}})
-            .Cost("Doubling the resolution takes about four times the GPU power and video memory.").Off(native),
+            .Cost("Doubling the resolution takes about four times the GPU power and video memory.").Off(native).If(classic),
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").Off(native),
+        Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
         Choice("renderer.lighting", "Character lighting", "How finely the game's own lights are calculated.",
                {{"ps2", "Original", "Per vertex, like on the PS2."}, {"perpixel", "Per-pixel", "Smoother shading with the same colors."}}).Off(native),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
                {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
                 {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).Off(native),
         Slide("renderer.shadow_angle", "Shadow angle", "How far the light leans from straight above, so that shadows fall beside the characters.",
-              0, 85, 5, "%d\xc2\xb0").Off(native).Adv(),
-        Slide("renderer.shadow_azimuth", "Shadow direction", "Which way shadows fall.", 0, 355, 5, "%d\xc2\xb0").Off(native).Adv(),
+              0, 85, 5, "%d\xc2\xb0").Off(native).Adv().If(classic),
+        Slide("renderer.shadow_azimuth", "Shadow direction", "Which way shadows fall.", 0, 355, 5, "%d\xc2\xb0").Off(native).Adv().If(classic),
         Toggle("renderer.native_edge_fx", "High-res blob shadows", "Draws the original blob shadows at full resolution. Off leaves coarse pixels in them.").Off(native).Adv(),
         Head("PS2-accurate renderer"),
         Choice("display.filter", "Upscaling", "How the image is scaled to your display.",
@@ -324,7 +344,10 @@ std::vector<Section> Make() {
         Choice("game.text_auto_speed", "Auto-advance speed", "How long a page stays, depending on how much there is to read.",
                {{"slow", "Slow", ""}, {"normal", "Normal", ""}, {"fast", "Fast", ""}})
             .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : "Auto-advance text is off."; }),
+        Choice("game.battle_speed", "Battle speed", "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace.",
+               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Up to twice as fast."}, {"fastest", "Fastest", "Up to three times as fast."}}),
         GameOption(PM_OPT_RADAR, "Radar", "The minimap in the corner while you explore. Stored in your save."),
+        Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
         Choice("game.unfocused", "When in background", "What the game does while another window is active.",
                {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
         Head("Camera"),
@@ -906,13 +929,15 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
 }
 
 /* ------------------------------------------------------------- the left column */
-void QuitTitle() {
-    AskYes("Quit to title?", "Unsaved progress will be lost.", "Quit", [] {
-        Send(Cmd{PM_CORE_TITLE}, [](const PmReply& r) { if (r.code == PM_OK) CloseMenu(); });
-    }, true);
+/* A scene of the Theater plays (pm_theater.h): there is nothing to lose. */
+bool InTheater() { return S().core.screen == PM_SCREEN_SYSTEM && S().core.arg == 2; }
+void ToTitle() {
+    Send(Cmd{PM_CORE_TITLE}, [](const PmReply& r) { if (r.code == PM_OK) CloseMenu(); });
 }
+void QuitTitle() { AskYes("Quit to title?", "Unsaved progress will be lost.", "Quit", ToTitle, true); }
 void QuitDesktop() {
-    AskYes("Quit to desktop?", InGame() ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, InGame());
+    const bool loses = InGame() && !InTheater();
+    AskYes("Quit to desktop?", loses ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, loses);
 }
 
 struct Entry { const char* name; const char* icon; int section; void (*act)(); bool gap; };
@@ -924,7 +949,8 @@ void Column(const R& r) {
     for (size_t i = 0; i < s.size(); ++i) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !i});
     bool gap = true;
     if (xsgmenu::RestartPending()) e.push_back({"Restart now", ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
-    if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
+    if (InTheater()) e.push_back({"Back to the Theater", ic::kHouse, -1, ToTitle, gap}), gap = false;
+    else if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
     e.push_back({"Quit to desktop", ic::kSignOut, -1, QuitDesktop, gap});
 
     const int n = int(e.size());

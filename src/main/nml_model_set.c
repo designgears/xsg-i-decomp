@@ -6079,6 +6079,13 @@ static void *nmlModelRenderTexture(void *arg0, int arg1, int arg2)
     void *camera;
     u16 w;
     u16 h;
+#ifdef PORT_HOST
+    {   /* ... and the silhouettes thrown on the room, where the new renderer draws them (eg_light.cpp) */
+        extern int xsg_native_real_shadows(void), xsg_eg_on(void);
+        if (xsg_native_real_shadows() && xsg_eg_on())
+            return 0;
+    }
+#endif
 
     var_22 = 0;
     temp_16 = *(unsigned short *)((char *)&sRender + 0x1A);

@@ -1,0 +1,109 @@
+#version 450
+// The GS's texture function, alpha test and fog for the prims of the packets; eg_prim.cpp takes a prim apart into the draws a card can blend.
+struct Draw {
+    ivec4 mode;         // TFX | TCC << 2 | TME << 3 | FGE << 4 | linear << 5 | a buffer of ours << 6 | without alpha (CT24) << 7 | FBA << 8 | Prim::low << 9; ATST; AREF; how << 4 | it is subtracted << 2 | side
+    ivec4 wrap;         // CLAMP's modes for S and T, the texture's size as TEX0 has it
+    ivec4 region;       // MINU / MSKU, MAXU / FIXU, MINV / MSKV, MAXV / FIXV
+    ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last
+    vec4 fogcol;        // w: ALPHA.FIX, or -1: the pixel's alpha counts
+    vec4 pic;           // a buffer: pixels of ours for one of the GS's, the GS's pixels left of its picture
+};
+layout(std430, set = 0, binding = 0) readonly buffer Draws { Draw draw[]; };
+#define d draw[v_draw]
+layout(set = 0, binding = 1) uniform sampler2D tex;     // RGBA8; an image: alpha = the GS's byte (0x80 = 1.0); a buffer: 1 = 0x80
+
+layout(location = 0) in vec4 v_col;
+layout(location = 1) in vec3 v_st;
+layout(location = 2) in float v_fog;
+layout(location = 3) flat in int v_draw;
+layout(location = 0) out vec4 o_col;
+
+// mode.w >> 4
+const int kPlain = 0, kProduct = 1, kLerp = 2, kUnder = 3, kOver = 4, kOverDest = 5, kFactor = 6, kMarked = 7, kSync = 8, kMark = 9, kWhole = 10, kFade = 11, kRest = 12;
+
+int Wrap(int i, int size, int mode, int lo, int hi) {
+    if (mode == 0) return i & (size - 1);
+    if (mode == 1) return clamp(i, 0, size - 1);
+    if (mode == 2) return clamp(i, lo, hi);
+    return (i & lo) | hi;
+}
+vec4 Texel(ivec2 i) {
+    if ((d.mode.x & 64) != 0) return floor(texelFetch(tex, clamp(i, d.window.xy, d.window.zw), 0) * vec4(255.0, 255.0, 255.0, 128.0) + 0.5);
+    i = ivec2(Wrap(i.x, d.wrap.z, d.wrap.x, d.region.x, d.region.y), Wrap(i.y, d.wrap.w, d.wrap.y, d.region.z, d.region.w)) - d.window.xy;
+    return floor(texelFetch(tex, i, 0) * 255.0 + 0.5);
+}
+vec4 Sample() {         // nearest, or linear in sixteenths
+    vec2 uv = v_st.xy / v_st.z * vec2(d.wrap.zw) + 1.0 / 256.0;     // (a hair, so that a texel's edge does not fall to the one before)
+    if ((d.mode.x & 64) != 0) uv = (uv - 0.5 + vec2(d.pic.y, 0.0)) * d.pic.xz + 0.5;
+    if ((d.mode.x & 32) == 0) return Texel(ivec2(floor(uv)));
+    uv -= 0.5;
+    const ivec2 i = ivec2(floor(uv));
+    vec2 f = floor(fract(uv) * 16.0);
+    // Where a sprite goes 1:1 with its texture and is not aligned to the pixels, the GS comes out below: 9/16 are 8/16 there, and the
+    // next texel has no part in it (the layers of the defocus had dark rims)
+    f = mix(f, vec2(0.0), bvec2((d.mode.x & 512) != 0 && f.x == 1.0, (d.mode.x & 1024) != 0 && f.y == 1.0)) / 16.0;
+    return floor(mix(mix(Texel(i), Texel(i + ivec2(1, 0)), f.x), mix(Texel(i + ivec2(0, 1)), Texel(i + ivec2(1, 1)), f.x), f.y));
+}
+
+void main() {
+    const int how = d.mode.w >> 4, side = d.mode.w & 3, tfx = d.mode.x & 3;
+    const bool tcc = (d.mode.x & 4) != 0, less = (d.mode.w & 4) != 0;
+    if (how == kSync) {
+        if (texelFetch(tex, ivec2(gl_FragCoord.xy), 0).a < 0.998) discard;
+        o_col = vec4(0.0);
+        return;
+    }
+    vec4 c = floor(v_col + 1.0 / 64.0);
+    if (how == kMarked) {       // the picture times the colour, laid over the picture: a factor for it
+        o_col = vec4(1.0 + (c.rgb / 128.0 - 1.0) * (d.fogcol.w / 128.0), float(d.mode.z) / 128.0);
+        return;
+    }
+    if ((d.mode.x & 8) != 0) {
+        vec4 t = Sample();
+        if ((d.mode.x & 128) != 0) t.a = 128.0;
+        if (tfx == 0) {
+            c.rgb = min(floor(t.rgb * c.rgb / 128.0), vec3(255.0));
+            if (tcc) c.a = min(floor(t.a * c.a / 128.0), 255.0);
+        } else if (tfx == 1) {
+            c.rgb = t.rgb;
+            if (tcc) c.a = t.a;
+        } else {
+            c.rgb = min(floor(t.rgb * c.rgb / 128.0) + c.a, vec3(255.0));
+            if (tcc) c.a = tfx == 2 ? min(t.a + c.a, 255.0) : t.a;
+        }
+    }
+    if (side != 0) {
+        const int atst = d.mode.y;
+        const float ref = float(d.mode.z);
+        const bool passes = atst == 1 || (atst == 2 && c.a < ref) || (atst == 3 && c.a <= ref) || (atst == 4 && c.a == ref) ||
+                            (atst == 5 && c.a >= ref) || (atst == 6 && c.a > ref) || (atst == 7 && c.a != ref);
+        if (passes != (side == 1)) discard;
+    }
+    if ((d.mode.x & 16) != 0) c.rgb = floor((v_fog * c.rgb + (255.0 - v_fog) * d.fogcol.rgb) / 256.0);
+    const float a = (d.fogcol.w < 0.0 ? c.a : d.fogcol.w) / 128.0;
+    o_col = vec4(c.rgb / 255.0, (d.mode.x & 256) != 0 ? 1.0 : c.a / 128.0);
+    // Where the card rounds the GS rounds the whole down: what is added is cut off, what is subtracted goes up (many thin layers show it)
+    if (how == kProduct) {
+        o_col.rgb = (less ? ceil(c.rgb * a) : floor(c.rgb * a)) / 255.0;
+    } else if (how == kLerp || how == kUnder) {
+        if (how == kUnder && a > 1.0) discard;
+        o_col = vec4(max(c.rgb + (less ? 0.498 : -0.498) / max(a, 0.004), vec3(0.0)) / 255.0, a);
+    } else if (how == kWhole) {         // Cd * a + Cs
+        o_col.a = a;
+    } else if (how == kFade) {          // Cd * a, or Cd - Cd * a, of a copy: the card would round, half a step too bright in every picture of a fade
+        const vec3 was = floor(texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb * 255.0 + 0.5);
+        o_col.rgb = (less ? was - ceil(was * a) : min(floor(was * a), vec3(255.0))) / 255.0;
+    } else if (how == kRest) {          // Cd * a + Cs * (1 - a)
+        o_col = vec4(max(c.rgb - 0.498 / max(1.0 - a, 0.004), vec3(0.0)) / 255.0, a);
+    } else if (how == kOver) {
+        if (a <= 1.0) discard;
+        o_col = vec4(o_col.rgb * a, a - 1.0);
+    } else if (how == kOverDest) {
+        if (a <= 1.0) discard;
+        o_col.rgb = vec3(a - 1.0);
+    } else if (how == kFactor) {
+        o_col.rgb = vec3(a);
+    } else if (how == kMark) {
+        o_col.a = o_col.a >= 1.0 ? 1.0 : 0.0;
+    }
+}

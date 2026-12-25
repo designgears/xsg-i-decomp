@@ -25,6 +25,7 @@
 #include "gpu_ipc.h"
 #include "frame_rate.h"
 #include "xsg_input.h"
+#include "engine/eg.h"
 #include "native.h"
 #include "native_fx.h"
 #include "glyphs.h"
@@ -565,17 +566,19 @@ struct Renderer {
         o.super_sampled_textures = ss > 1 && xsgcfg::GetBool("renderer.ssaa_textures");
         boot_ssaa = ss;
         hires = ss >= 4 && xsgcfg::GetBool("renderer.hires_scanout");
-        if (!gs.init(dev, o)) { Log("GSInterface::init failed"); return false; }
-        xsgprof::Mem("the GS");
+        gs_options = o;
         if (const char* z = xsgcfg::CStr("debug.ui_size"); z && *z) {
             unsigned zw = 0, zh = 0;
             if (std::sscanf(z, "%ux%u", &zw, &zh) == 2 && zw >= 320 && zh >= 240 && zw <= 7680 && zh <= 4320) ui_w = zw, ui_h = zh;
         }
-        xsgnative::Init(dev);   // also reads gpu_prof (xsgprof::Init)
+        eg::Init(dev, shm);
+        xsgnative::Init(dev, eg::Alone());   // also reads gpu_prof (xsgprof::Init)
+        if (!eg::Alone() && !StartGs()) return false;
         if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)
             DebugMode dm = {};
             dm.timestamps = true;
-            gs.set_debug_mode(dm);
+            gs_debug = dm, gs_debug_mode = true;
+            if (gs_on) gs.set_debug_mode(dm);
         }
         InitMenu();
         InitCrt();
@@ -591,6 +594,22 @@ struct Renderer {
             o.super_sampled_textures ? " +textures" : "", hires ? " +hires scanout" : "");
         return true;
     }
+
+    /* The GS's emulation takes 150 MB of memory and more on the card: it is there from when somebody needs it (eg::Alone: nobody does). */
+    GSOptions gs_options = {};
+    bool gs_on = false, stood_still = false;
+    bool StartGs() {
+        if (gs_on) return true;
+        const PrivRegisterState was = gs.get_priv_register_state();
+        if (!gs.init(dev, gs_options)) { Log("GSInterface::init failed"); return false; }
+        const_cast<PrivRegisterState&>(gs.get_priv_register_state()) = was;
+        if (gs_debug_mode) gs.set_debug_mode(gs_debug);
+        xsgprof::Mem("the GS");
+        xsgnative::Wake();
+        return gs_on = true;
+    }
+    DebugMode gs_debug = {};
+    bool gs_debug_mode = false;
 
     void Priv(uint32_t off, uint64_t v) {
         auto& priv = const_cast<PrivRegisterState&>(gs.get_priv_register_state());
@@ -654,6 +673,11 @@ struct Renderer {
         *sw = src ? int(src->get_width()) : 0;
         *sh = src ? int(src->get_height()) : 0;
         *src_h = *sh;
+        if (const Vulkan::Image* own = eg::Picture().get()) {     // the new renderer's: nothing of the others' beside it
+            *sw = int(own->get_width()), *sh = int(own->get_height()), *src_h = 448;
+            if (wide) *wide = xsgnative::WideW() > kNarrowW;
+            return own;
+        }
         if (live && *live && so.image) {
             const int s = xsgnative::Scale();
             const auto& priv = gs.get_priv_register_state();
@@ -772,7 +796,7 @@ struct Renderer {
         int sx, sy, sw, sh, src_h;
         const Vulkan::Image* src = Source(last_so, &sx, &sy, &sw, &sh, &src_h);
         if (!src || !sw || !sh) return;
-        gs.flush();
+        if (gs_on) gs.flush();
         auto cmd = dev->request_command_buffer();
         std::vector<Vulkan::ImageHandle> chain;
         const int w = 64, h = std::max(8, 64 * sh * 3 / (sw * 4) * 4 / 3);
@@ -832,7 +856,7 @@ struct Renderer {
             if (later) __atomic_store_n(&Pic()->seq, later, __ATOMIC_RELEASE);
             return;
         }
-        gs.flush();
+        if (gs_on) gs.flush();
         int dw, dh;
         Fit(1 << 14, int(h), 0, &dw, &dh);
         if (aspect == "stretch" && !Widescreen()) dw = int(h) * 4 / 3;
@@ -1072,6 +1096,8 @@ struct Renderer {
         uint32_t shown = 0, between = 0, cuts = 0, missed = 0, late = 0, game = 0;
         double draw_ms = 0, after_ms = 0, after_max = 0;  // a picture of the game's: from there to be shown to shown
         double off_ms = 0, off_max = 0;                   // how far one follows the other from the period
+        double pad_ms = 0;                                // the new renderer's: from a pad being read to its step being shown
+        uint32_t pads = 0;
         int64_t last = 0;
     } out;
     static constexpr int64_t kUiPeriod = 1000000000 / 125;   // at least as long from one layout of the UI to the next
@@ -1136,7 +1162,7 @@ struct Renderer {
         Shown s;
         const Vulkan::Image* const src = Source(so, &s.x, &s.y, &s.w, &s.h, &s.lines, &s.wide);
         uint32_t w_, h_;
-        if (src) s.img = src == so.image.get() ? so.image : xsgnative::LiveImage(&w_, &h_);
+        if (src) s.img = src == so.image.get() ? so.image : src == eg::Picture().get() ? eg::Picture() : xsgnative::LiveImage(&w_, &h_);
         static uint64_t gs_seen = ~0ull;
         const bool native = src && src != so.image.get(), menu_up = pcui::Active() || xsgui::HudBackdrop();
         if (native) s.kept = xsgnative::LastPicture();
@@ -1245,8 +1271,17 @@ struct Renderer {
                 out.t = m.t, out.at = next;
                 out.faster = b.kept && clock.period ? 1.0 / (double(b.vsync - a.vsync) * clock.period) : 0;
             }
-            Vulkan::ImageHandle img = a.img;
-            double t = 0;
+            // the new renderer knows the game's steps itself (engine/eg_time.h)
+            eg::Seen seen;
+            const Vulkan::ImageHandle own = menu ? Vulkan::ImageHandle() : eg::Show(next, mouse, &seen);
+            if (own) {
+                a.kept.reset(), b.kept.reset();
+                a.x = a.y = 0, a.w = int(own->get_width()), a.h = int(own->get_height()), a.lines = 448, a.wide = xsgnative::WideW() > kNarrowW;
+                std::lock_guard<std::mutex> l(out.lock);
+                out.older = seen.older, out.newer = seen.newer, out.t = seen.t, out.faster = seen.faster;
+            }
+            Vulkan::ImageHandle img = own ? own : a.img;
+            double t = own ? seen.sign : 0;
             // The player's own camera turns on while the game's next picture is awaited, too: at the end of the last pair, or of
             // one with a picture that came too late to have anything shown before it.
             const bool on_way = b.kept && a.kept, waits = !on_way && a.kept && a.looks && looks[1].looks;
@@ -1323,14 +1358,16 @@ struct Renderer {
             }
             out.last = gone;
             last.img = img, last.t = t, last.ui = hash, last.w = w, last.h = h, last.menu = menu;
+            if (own) eg::Presented(), out.pad_ms += double(gone - seen.moment) * 1e-6, out.pads++;
             xsgmenu::Presented();
             // [debug] frame_rate_log: when it went (ms), what it shows of the game (the vblanks before and after it, and how far between), and the
             // third-person camera: where, its direction, the mouse it follows
             static FILE* const trace = xsgcfg::CStr("debug.frame_rate_log") ? std::fopen(xsgcfg::CStr("debug.frame_rate_log"), "w") : nullptr;
             if (trace) {
                 const bool drawn = img.get() != a.img.get();
-                std::fprintf(trace, "%.3f %u %u %.3f %d %.4f %.4f %.4f %.5f %.5f %.1f %.1f\n", double(gone) * 1e-6, a.vsync, b.kept ? b.vsync : a.vsync, m.t, drawn,
-                             eye.now[3][0], eye.now[3][1], eye.now[3][2], std::atan2(eye.now[2][0], eye.now[2][2]), std::asin(-eye.now[2][1]), mouse[0], mouse[1]);
+                if (own) std::fprintf(trace, "%.3f %u %u %.3f 2 %.3f %.1f %.1f\n", double(gone) * 1e-6, seen.older, seen.newer, seen.t, double(gone - seen.moment) * 1e-6, mouse[0], mouse[1]);
+                else std::fprintf(trace, "%.3f %u %u %.3f %d %.4f %.4f %.4f %.5f %.5f %.1f %.1f %.1f\n", double(gone) * 1e-6, a.vsync, b.kept ? b.vsync : a.vsync, m.t, drawn,
+                             eye.now[3][0], eye.now[3][1], eye.now[3][2], std::atan2(eye.now[2][0], eye.now[2][2]), std::asin(-eye.now[2][1]), mouse[0], mouse[1], out.newer ? xsgrate::ReadGameClock(*shm).Vblank(gone) - out.older - (double(out.newer) - out.older) * m.t : 0);
                 if (presents % 64 == 0) std::fflush(trace);
             }
             presents++;
@@ -1355,6 +1392,8 @@ struct Renderer {
             "they came (at most %.1f), delay %.2f vblanks%s; spacing off by %.2f ms (at most %.1f), %u without an image of the window's, %u late",
             o.shown / s, o.between / s, o.game / s, o.shown ? o.draw_ms / o.shown : 0, o.cuts, o.game ? o.after_ms / o.game : 0, o.after_max,
             o.time.Delay(), o.time.Direct() ? " (direct)" : "", o.shown ? o.off_ms / o.shown : 0, o.off_max, o.missed, o.late);
+        if (o.pads) Log("engine: a step is shown %.1f ms after its pad was read", o.pad_ms / o.pads);
+        o.pad_ms = 0, o.pads = 0;
         o.shown = o.between = o.cuts = o.missed = o.late = o.game = 0;
         o.draw_ms = o.after_ms = o.after_max = o.off_ms = o.off_max = 0;
     }
@@ -1362,7 +1401,7 @@ struct Renderer {
     /* The game image (fitted into w x h, or at its own size when w = 0),
        optionally with the menu over it, as a PNG.  Waits for the GPU. */
     void WritePngOf(const ScanoutResult& so, const std::string& path, uint32_t w, uint32_t h, bool menu) {
-        gs.flush();   // submits paraLLEl-GS's vsync command buffer (the scanout) before ours reads it
+        if (gs_on) gs.flush();   // submits paraLLEl-GS's vsync command buffer (the scanout) before ours reads it
         int sx0, sy0, sw, sh, src_h;
         if (!Source(so, &sx0, &sy0, &sw, &sh, &src_h) && !(menu && w && h)) { Log("screenshot: no image yet"); return; }
         if (!w || !h) {   // the game image at the window's display aspect, at least its own size
@@ -1441,6 +1480,7 @@ struct Renderer {
         uint32_t fbp = uint32_t(dispfb & 0x1ff), fbw = uint32_t(dispfb >> 9) & 63, psm = uint32_t(dispfb >> 15) & 31;
         uint32_t dbx = uint32_t(dispfb >> 32) & 0x7ff, dby = uint32_t(dispfb >> 43) & 0x7ff;
         if (!fbw) fbw = 8;
+        if (!gs_on) return;
         const uint8_t* vram = static_cast<const uint8_t*>(gs.map_vram_read(0, 4u << 20));
         std::vector<uint8_t> v(512 * 448 * 3);
         for (uint32_t y = 0; y < 448; ++y)
@@ -1468,6 +1508,7 @@ struct Renderer {
         auto* s = reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_SETTINGS_OFF);
         __atomic_store_n(&s->wide_w, uint32_t(xsgnative::WideW()), __ATOMIC_RELAXED);
         __atomic_store_n(&s->draw_keys, uint32_t(xsgnative::Keeping()), __ATOMIC_RELAXED);
+        __atomic_store_n(&s->classic, uint32_t(eg::WantsClassic()), __ATOMIC_RELAXED);
     }
     void ApplyLive() {
         if (xsgcfg::Version() == live_version) return;
@@ -1522,7 +1563,16 @@ struct Renderer {
         if (!held) ApplyLive();
         xsgaudio::Poll();
         // (a native menu covers all of the picture: it is not put together under it)
-        if (xsgnative::On() && !held) xsgnative::Vsync(frame, gs, !pcui::Active() && !xsgui::HudBackdrop());
+        const bool alone = eg::Alone() || !gs_on;
+        if (xsgnative::On() && !held && !alone) xsgnative::Vsync(frame, gs, !pcui::Active() && !xsgui::HudBackdrop());
+        if (!held) {
+            int tw = int(ui_w), th = int(ui_h), pw, ph;
+#ifdef XSG_GPU_SDL
+            if (windowed) tw = int(platform->w), th = int(platform->h);
+#endif
+            Fit(tw, th, 448, &pw, &ph);
+            eg::Vsync(frame, uint32_t(xsgnative::WideW()), xsgnative::Scale(), uint32_t(pw), uint32_t(ph));
+        }
         mark(1);
         VSyncInfo info = {};
         info.phase = field;
@@ -1534,7 +1584,7 @@ struct Renderer {
         info.anti_blur = true;
         info.high_resolution_scanout = hires != 0;
         ScanoutResult so = last_so;
-        if (!held) {
+        if (!held && !alone) {
             ExtWrite();
             gs.flush();
             mark(6);
@@ -1672,7 +1722,7 @@ struct Renderer {
         bool repeat = false;
         if (xsgnative::On()) {
             uint32_t nw, nh;
-            const Vulkan::Image* live = xsgnative::LiveImage(&nw, &nh).get();
+            const Vulkan::Image* live = eg::Picture() ? eg::Picture().get() : xsgnative::LiveImage(&nw, &nh).get();
             repeat = live && live == last_live && ui_same;
             last_live = live;
         } else {
@@ -1761,7 +1811,7 @@ struct Renderer {
                 600.0 / s, gif_bytes / s / 1e6, (unsigned long long)presents, (unsigned long long)native_presents, worst_ms,
                 worst_at, slow_frames, (unsigned long long)repeats, (unsigned long long)behind_skips,
                 (unsigned long long)acquire_skips, (unsigned long long)slow_present_skips, xsgaudio::Underruns());
-            if (xsgprof::g_on) {   // GPU time of the GS emulation (paraLLEl-GS) per vsync, by stage
+            if (xsgprof::g_on && gs_on) {   // GPU time of the GS emulation (paraLLEl-GS) per vsync, by stage
                 static const char* names[] = {"sync-host-vram", "copy-vram", "palette", "tex-upload", "setup",
                                               "binning", "shading", "readback", "vsync"};
                 static double prev[int(TimestampType::Count)];
@@ -2063,15 +2113,24 @@ int main(int argc, char** argv) {
         switch (h.type) {
         case GPU_MSG_PAD: adv = XSG_GPU_RING - (rpos & mask); break;
         case GPU_MSG_GIF: {
-            if (xsgnative::On()) xsgnative::Gif(h.a, payload, h.len, r.gs);   // transfers too (native_fx.cpp)
-            else r.gs.gif_transfer(h.a, payload, h.len);
+            eg::Gif(h.a, payload, h.len);
+            const bool classic = !eg::Alone() && r.StartGs();
+            if (classic && r.stood_still) {     // what it knows is what was set meanwhile
+                const std::vector<uint64_t>& q = eg::Registers();
+                if (xsgnative::On()) xsgnative::Gif(2, reinterpret_cast<const uint8_t*>(q.data()), uint32_t(q.size() * 8), r.gs);
+                else r.gs.gif_transfer(2, q.data(), q.size() * 8);
+            }
+            r.stood_still = !classic;
+            if (classic && xsgnative::On()) xsgnative::Gif(h.a, payload, h.len, r.gs);   // transfers too (native_fx.cpp)
+            else if (classic) r.gs.gif_transfer(h.a, payload, h.len);
             // button glyphs: replacement uploads right after the icon they replace (glyphs.cpp)
             static std::vector<uint8_t> inj;
             inj.clear();
             xsgglyph::Feed(h.a, payload, h.len, inj);
             if (!inj.empty()) {
-                if (xsgnative::On()) xsgnative::Gif(2, inj.data(), uint32_t(inj.size()), r.gs);
-                else r.gs.gif_transfer(2, inj.data(), inj.size());
+                eg::Gif(2, inj.data(), uint32_t(inj.size()));
+                if (classic && xsgnative::On()) xsgnative::Gif(2, inj.data(), uint32_t(inj.size()), r.gs);
+                else if (classic) r.gs.gif_transfer(2, inj.data(), inj.size());
             }
             r.gif_bytes += h.len;
             break;
@@ -2083,7 +2142,12 @@ int main(int argc, char** argv) {
             break;
         }
         case GPU_MSG_VSYNC: r.Vsync(h.a, h.b); break;
-        case GPU_MSG_NATIVE: xsgnative::Batch(h.a, h.b, payload, h.len); r.native_msgs++; break;
+        case GPU_MSG_NATIVE:
+            eg::Native(h.a);
+            if (!eg::Alone() && r.StartGs()) xsgnative::Batch(h.a, h.b, payload, h.len);
+            r.native_msgs++;
+            break;
+        case GPU_MSG_EG: eg::Message(h.a, h.b, payload, h.len); break;
         case GPU_MSG_UI_IMAGE: xsgui::ArtImageSet(h.a, h.b & 0xffff, h.b >> 16, payload, h.len); break;
         case GPU_MSG_UI_FILE: pcui::ArtPage(payload, h.len); break;
         case GPU_MSG_UI_DOC: pcui::UmnPictures(h.a, h.b, payload, h.len); break;
@@ -2106,16 +2170,20 @@ int main(int argc, char** argv) {
             r.ui_shots.emplace_back(reinterpret_cast<const char*>(payload), strnlen(reinterpret_cast<const char*>(payload), h.len));
             break;
         case GPU_MSG_READ_VRAM: {
-            r.gs.flush();
-            const void* v = r.gs.map_vram_read(0, 4u << 20);
-            std::memcpy(reply, v, 4u << 20);
+            if (r.gs_on) {
+                r.gs.flush();
+                std::memcpy(reply, r.gs.map_vram_read(0, 4u << 20), 4u << 20);
+            } else {
+                std::memset(reply, 0, 4u << 20);
+            }
             r.Reply(h.a);
             break;
         }
         case GPU_MSG_READ_FIFO: {
             uint32_t n = h.b;
             if (n > XSG_GPU_REPLY / 16) n = XSG_GPU_REPLY / 16;
-            r.gs.read_transfer_fifo(reply, n);
+            if (r.gs_on) r.gs.read_transfer_fifo(reply, n);
+            else std::memset(reply, 0, size_t(n) * 16);
             r.Reply(h.a);
             break;
         }

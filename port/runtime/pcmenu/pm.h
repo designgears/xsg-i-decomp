@@ -43,12 +43,13 @@ enum { PM_OK = 0, PM_DENIED = 1, PM_BAD = 2 };
 enum { PM_SCREEN_NONE = 0, PM_SCREEN_CAMP = 1, PM_SCREEN_SHOP = 2, PM_SCREEN_SAVE = 3, PM_SCREEN_LOAD = 4,
        PM_SCREEN_MAIL = 5 /* the story opens the U.M.N. mail (UmnMailMain) */,
        PM_SCREEN_SYSTEM = 6 /* none of the PS2's: settings and quitting over the game, held still (pm_system.c); PmCore.arg:
-                               1 while a game runs, 0 at the title.  Only the core and the options page's ops work */ };
+                               1 while a game runs, 2 a scene of the Theater, 0 at the title.  Only the core and the options page's ops work */,
+       PM_SCREEN_THEATER = 7 /* none of the PS2's: the story's scenes once more, from the title (pm_theater.h) */ };
 
 /* A command's op: PM_OP(page, n).  Each page owns its range and declares its ops in its own header. */
 #define PM_OP(page, n) ((page) * 100 + (n))
 enum { PM_PAGE_CORE = 0, PM_PAGE_ITEMS, PM_PAGE_ETHER, PM_PAGE_TECH, PM_PAGE_SKILLS, PM_PAGE_CHARS, PM_PAGE_AGWS,
-       PM_PAGE_OPTIONS, PM_PAGE_SHOP, PM_PAGE_SAVE, PM_PAGE_UMN, PM_PAGE_COUNT };
+       PM_PAGE_OPTIONS, PM_PAGE_SHOP, PM_PAGE_SAVE, PM_PAGE_UMN, PM_PAGE_THEATER, PM_PAGE_PROGRESS, PM_PAGE_COUNT };
 enum {
     PM_CORE_CLOSE = PM_OP(PM_PAGE_CORE, 1),     /* leave the menu, back to the game */
     PM_CORE_SFX = PM_OP(PM_PAGE_CORE, 2),       /* arg0: a sound (PM_SFX_*); no snapshot is republished */

@@ -327,6 +327,7 @@ static void *spu2_handler_arg;
  * (stream_sync.h): samples of a PS2's sound, 800.8 to a vblank of its 59.94 Hz; 800 in a
  * movie, whose pictures mpeg.c times by 60. */
 int xsg_mpeg_playing(void); /* mpeg.c */
+int xsg_fight_fast(void);   /* fight_pace.c */
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static picture_clock_t picture = {.pace = 1};
 
@@ -385,6 +386,7 @@ static double game_passed(void)
  * read on, up to the block the IRQ is to fill. */
 #define DEVICE_LAG (RATE / 50)  /* 20 ms from the ring to the ear */
 #define PICTURE_LAG (RATE / 30) /* 33 ms from a vblank to its picture on the screen */
+int xsg_eg_earlier(void);       /* eg_next.cpp: by how many ms the new renderer shows it earlier than that */
 #define KIB (1024 / 16 * 28)    /* samples in a block's 1 KiB */
 #define FOLLOW_PACE 2.1         /* faster than this nobody could follow the voices: silence, in step */
 static struct {
@@ -933,7 +935,7 @@ static void stream_mix(int frames, long queued)
     const double game = game_time(&pace, &quick) - st.start;
     if (sound_clock == CLOCK_AUTO) {
         speed = pace;
-        want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG) * pace;
+        want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG + RATE * xsg_eg_earlier() / 1000) * pace;
         if (!quiet && quick && pace > FOLLOW_PACE)
             quiet = STREAM_FOLLOW;
     }
@@ -1021,6 +1023,7 @@ static void *audio_thread(void *p)
             frames = CHUNK;
         int quick;
         game_time(NULL, &quick);
+        quick = quick && !xsg_fight_fast();     /* game.battle_speed: its effects stay as they are */
         pthread_mutex_lock(&L);
         dma_interrupt(0);
         dma_interrupt(1);

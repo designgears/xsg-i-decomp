@@ -26,8 +26,8 @@ struct PageDef { const char* name; void (*draw)(const R&); int top; };   // top:
 const PageDef kPageDef[kPages] = {
     {"Party", PageParty, -1},         {"Items", PageItems, PM_TOP_ITEMS},   {"Ether", PageEther, PM_TOP_ETHER},
     {"Techs", PageTech, PM_TOP_TECH}, {"Skills", PageSkills, PM_TOP_SKILLS}, {"Equip", PageEquip, PM_TOP_CHARS},
-    {"A.G.W.S.", PageAgws, PM_TOP_AGWS}, {"U.M.N.", PageUmn, PM_TOP_UMN},   {"Saves", PageSave, -1},
-    {"System", PageSystem, -1},
+    {"A.G.W.S.", PageAgws, PM_TOP_AGWS}, {"U.M.N.", PageUmn, PM_TOP_UMN},   {"Progress", PageProgress, -1},
+    {"Saves", PageSave, -1},          {"System", PageSystem, -1},
 };
 
 struct {
@@ -931,7 +931,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         PageSystem({ui.page.x, 122, ui.page.w, 870});
         g_app.entered = false;
     } else {
-        void (*draw)(const R&) = screen == PM_SCREEN_SHOP ? PageShop : screen == PM_SCREEN_MAIL ? PageUmn : PageSave;
+        void (*draw)(const R&) = screen == PM_SCREEN_SHOP ? PageShop : screen == PM_SCREEN_MAIL ? PageUmn : screen == PM_SCREEN_THEATER ? PageTheater : PageSave;
         draw({ui.page.x, 60, ui.page.w, 932});
         g_app.entered = false;
     }
@@ -941,7 +941,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         CloseMenu();
     }
     Hint(kBack, "Close");
-    Footer(screen == PM_SCREEN_LOAD || g_sys.on);
+    Footer(screen == PM_SCREEN_LOAD || screen == PM_SCREEN_THEATER || g_sys.on);
     ToastDraw();
     QuestionDraw();
     End();

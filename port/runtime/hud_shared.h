@@ -221,14 +221,15 @@ typedef struct {
 } HudRadar;
 
 /* ---- whole screens ----------------------------------------------------------------------------------- */
-enum { HUD_TITLE_NEW = 0, HUD_TITLE_CONTINUE, HUD_TITLE_SETTINGS, HUD_TITLE_QUIT, HUD_TITLE_ROWS };
-enum { HUD_OVER_LOAD = 0, HUD_OVER_TITLE, HUD_OVER_ROWS };
+enum { HUD_TITLE_NEW = 0, HUD_TITLE_CONTINUE, HUD_TITLE_THEATER, HUD_TITLE_SETTINGS, HUD_TITLE_QUIT, HUD_TITLE_ROWS };
+enum { HUD_OVER_RETRY = 0, HUD_OVER_EQUIP, HUD_OVER_LOAD, HUD_OVER_TITLE, HUD_OVER_ROWS };
 typedef struct {
     HudHead h;
     int32_t sel;
     int32_t fade;                   /* 128 black .. 0 */
     int32_t have_save;
-    int32_t over;                   /* 1: not the title but the end of a lost game (HUD_OVER_*) */
+    int32_t over;                   /* not the title but the end of a lost game (HUD_OVER_*): 1 from HUD_OVER_LOAD on,
+                                       2 all of it, a fight that can be had again */
 } HudTitle;
 typedef struct {
     HudHead h;

@@ -1,0 +1,206 @@
+/*
+ * Occlusion: corners, furniture and feet, out of the depth and the normals of the picture (.work/spec/RENDER2_LIGHT.md L4).  It takes only
+ * from the part of the light that comes from all around (Sides::share), and remembers nothing from one picture to the next.
+ */
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+
+#include "../menu/cfg.h"
+#include "../native.h"
+#include "../native_mid.h"
+#include "../native_prof.h"
+#include "eg_light.h"
+#include "eg_side.h"
+
+namespace eg {
+namespace {
+
+const uint32_t kPrep[] = {
+#include "eg_ao_prep.comp.inc"
+};
+const uint32_t kTrace[] = {
+#include "eg_ao_trace.comp.inc"
+};
+const uint32_t kTraceSmall[] = {
+#include "eg_ao_trace_small.comp.inc"
+};
+const uint32_t kBlur[] = {
+#include "eg_ao_blur.comp.inc"
+};
+const uint32_t kLayVert[] = {
+#include "eg_light.vert.inc"
+};
+const uint32_t kLay[] = {
+#include "eg_ao_lay.frag.inc"
+};
+
+constexpr uint32_t kHigh = 800;         /* lines it is worked out in at most, however large the picture */
+
+Vulkan::Device* g_dev;
+Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay;
+int g_strength;                         /* renderer.ao */
+bool g_small;                           /* renderer.light_quality */
+Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
+
+struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; };
+
+Vulkan::Program* Compute(const uint32_t* code, size_t bytes, uint32_t sampled, uint32_t storage, uint32_t push, uint32_t buffers = 0) {
+    Vulkan::ResourceLayout l;
+    l.sets[0].uniform_buffer_mask = 1;
+    l.sets[0].sampled_image_mask = sampled;
+    l.sets[0].storage_image_mask = storage;
+    l.push_constant_size = push;
+    l.sets[0].storage_buffer_mask = buffers;
+    for (int i = 0; i < 10; ++i) l.sets[0].meta[i].array_size = 1;
+    return g_dev->request_program(g_dev->request_shader(code, bytes, &l));
+}
+
+void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
+    if (img && img->get_width() == w && img->get_height() == h) return;
+    auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(w, h, format);
+    ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+    ci.layout = Vulkan::ImageLayout::General;
+    img = g_dev->create_image(ci);
+}
+
+/* Where a pixel looks, how deep its depth is, and how the camera stands */
+bool Lens(const SceneState& s, Uniform* u) {
+    const Draw* any = nullptr;
+    for (const Draw& d : s.built->draws)
+        if (d.screen && d.strip == 0 && d.cls <= Class::kCover && &s.frame->cams[s.frame->parts[d.part].p.camera & 63] == s.cam) { any = &d; break; }
+    xsgmid::View v;
+    if (!any || !xsgmid::Split(s.cam->vp, &v)) return false;
+    float target[4];
+    Stage st = {};
+    st.sx = s.sx, st.sy = s.sy, st.wide = s.wide;
+    Place(st, any->s, s.w, s.h, target);
+    const EgCamera& c = *s.cam;
+    u->ray[0] = float(1.0 / s.sx / c.scale[0] * v.s / v.fx), u->ray[2] = float(((double(target[0]) - c.offset[0]) / c.scale[0] * v.s - v.cx) / v.fx);
+    u->ray[1] = float(1.0 / s.sy / c.scale[1] * v.s / v.fy), u->ray[3] = float(((double(target[1]) - c.offset[1]) / c.scale[1] * v.s - v.cy) / v.fy);
+    // depth * 2^24 = offset.z + (za + zb / z) / s * scale.z
+    u->lens[0] = float(v.zb), u->lens[1] = float(v.s / c.scale[2] * 16777216.0), u->lens[2] = float(-c.offset[2] / c.scale[2] * v.s - v.za);
+    u->lens[3] = 1.0f / std::fabs(u->ray[1]);
+    for (int k = 0; k < 3; ++k)
+        for (int i = 0; i < 3; ++i) u->turn[k][i] = float(v.at.m[i][k]);      // by columns: the camera's axes are the rows
+    u->turn[3][3] = 1;
+    return true;
+}
+
+/* [debug] gpu_prof: the mean of 100 pictures */
+void Took(Vulkan::QueryPoolHandle from, Vulkan::QueryPoolHandle to) {
+    static std::deque<std::pair<Vulkan::QueryPoolHandle, Vulkan::QueryPoolHandle>> waiting;
+    static double sum;
+    static uint32_t n;
+    waiting.emplace_back(std::move(from), std::move(to));
+    while (!waiting.empty() && waiting.front().second->is_signalled()) {
+        sum += double(waiting.front().second->get_timestamp_ticks() - waiting.front().first->get_timestamp_ticks()) * double(g_dev->get_gpu_properties().limits.timestampPeriod) * 1e-6;
+        waiting.pop_front();
+        if (++n % 100) continue;
+        std::fprintf(stderr, "[engine] light: occlusion %.3f ms\n", sum / 100);
+        sum = 0;
+    }
+}
+
+}  // namespace
+
+void InitOcclusion(Vulkan::Device& dev) {
+    g_dev = &dev;
+    g_prep = Compute(kPrep, sizeof kPrep, 2 | 4 | 8 | 16 | 256, 32 | 64 | 128, 0, 512);
+    g_trace = Compute(kTrace, sizeof kTrace, 2 | 4 | 8, 16, 0);
+    g_trace_small = Compute(kTraceSmall, sizeof kTraceSmall, 2 | 4 | 8, 16, 0);
+    g_blur = Compute(kBlur, sizeof kBlur, 2 | 4 | 8, 16, 4);
+    Vulkan::ResourceLayout vl, fl;
+    fl.output_mask = 1;
+    fl.sets[0].uniform_buffer_mask = 1;
+    fl.sets[0].sampled_image_mask = 0xfe;
+    for (int i = 0; i < 8; ++i) fl.sets[0].meta[i].array_size = 1;
+    g_lay = dev.request_program(dev.request_shader(kLayVert, sizeof kLayVert, &vl), dev.request_shader(kLay, sizeof kLay, &fl));
+}
+
+bool OcclusionSettings() {
+    g_strength = std::clamp(xsgcfg::GetInt("renderer.ao"), 0, 100);
+    g_small = xsgcfg::Get("renderer.light_quality") == "small";
+    return g_strength > 0;
+}
+
+void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
+    Uniform u = {};
+    if (!g_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
+    const uint32_t h = std::min(s.h / 2, kHigh), w = std::max(1u, uint32_t(uint64_t(s.w) * h / s.h));
+    const int32_t size[4] = {int32_t(s.w), int32_t(s.h), int32_t(w), int32_t(h)};
+    const float how[4] = {float(g_strength) * 0.01f, 1.5f, 0.4f, 0.12f};
+    std::memcpy(u.size, size, sizeof size), std::memcpy(u.how, how, sizeof how);
+    /* whose each part is: an actor's by its slot; models without one are one figure together */
+    Vulkan::BufferCreateInfo bi = {};
+    bi.domain = xsgnative::StreamDomain(*g_dev, true);
+    bi.size = std::max<size_t>(s.frame->parts.size() * 4, 16);
+    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    const auto whose = g_dev->create_buffer(bi);
+    auto* const p = whose ? static_cast<uint32_t*>(g_dev->map_host_buffer(*whose, Vulkan::MEMORY_ACCESS_WRITE_BIT)) : nullptr;
+    if (!p) return;
+    for (size_t i = 0; i < s.frame->parts.size(); ++i) p[i] = std::min(s.frame->parts[i].p.slot, 127u);
+    g_dev->unmap_host_buffer(*whose, Vulkan::MEMORY_ACCESS_WRITE_BIT);
+    Sized(g_z, w, h, VK_FORMAT_R32_SFLOAT), Sized(g_normal, w, h, VK_FORMAT_R8G8B8A8_SNORM), Sized(g_color, w, h, VK_FORMAT_R8G8B8A8_UNORM);
+    for (auto& i : g_light) Sized(i, w, h, VK_FORMAT_R16G16B16A16_SFLOAT);
+    const auto Near = Vulkan::StockSampler::NearestClamp;
+    auto wait = [&] {
+        cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    };
+    auto begin = [&](Vulkan::Program* p) {
+        wait();
+        cmd.set_program(p);
+        std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+    };
+    auto read = [&](unsigned at, const Vulkan::ImageHandle& i) { cmd.set_texture(0, at, i->get_view(), Near); };
+    auto go = [&] { cmd.dispatch((w + 7) / 8, (h + 7) / 8, 1); };
+    Vulkan::QueryPoolHandle from;
+    if (xsgprof::g_on) from = cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+
+    begin(g_prep);
+    read(1, s.sides->depth), read(2, s.sides->normal), read(3, s.sides->base);
+    cmd.set_texture(0, 4, s.color->get_view(), Near);
+    read(8, s.sides->object);
+    cmd.set_storage_buffer(0, 9, *whose);
+    cmd.set_storage_texture(0, 5, g_z->get_view()), cmd.set_storage_texture(0, 6, g_normal->get_view()), cmd.set_storage_texture(0, 7, g_color->get_view());
+    go();
+    begin(g_small ? g_trace_small : g_trace);
+    read(1, g_z), read(2, g_normal), read(3, g_color);
+    cmd.set_storage_texture(0, 4, g_light[0]->get_view());
+    go();
+    const int32_t passes = g_small ? 1 : 2;
+    for (int32_t k = 0; k < passes; ++k) {
+        begin(g_blur);
+        const int32_t apart = k ? 3 : 1;
+        cmd.push_constants(&apart, 0, sizeof apart);
+        read(1, g_z), read(2, g_normal), read(3, g_light[k]);
+        cmd.set_storage_texture(0, 4, g_light[k ^ 1]->get_view());
+        go();
+    }
+    wait();
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = 1;
+    rp.color_attachments[0] = &s.color->get_view();
+    rp.load_attachments = rp.store_attachments = 1;
+    cmd.begin_render_pass(rp);
+    cmd.set_opaque_state();
+    cmd.set_depth_test(false, false);
+    cmd.set_cull_mode(VK_CULL_MODE_NONE);
+    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+    cmd.set_blend_enable(true);
+    cmd.set_blend_factors(VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_SRC_COLOR);
+    cmd.set_blend_op(VK_BLEND_OP_ADD);
+    cmd.set_color_write_mask(7);
+    cmd.set_program(g_lay);
+    std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+    read(1, g_z), read(2, g_normal), read(3, g_light[passes & 1]), read(4, g_color), read(5, s.sides->depth), read(6, s.sides->base), read(7, s.sides->share);
+    cmd.draw(3);
+    cmd.end_render_pass();
+    if (xsgprof::g_on) Took(std::move(from), cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT));
+    wait();
+}
+
+}  // namespace eg

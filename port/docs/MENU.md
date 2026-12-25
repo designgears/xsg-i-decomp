@@ -200,6 +200,8 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] native_edge_fx` | `1` | 0, 1 | live | `XSG_GPU_NATIVE_EDGE_FX` | Native renderer: the characters' own drop shadows at native resolution (0: on the PS2 GS, coarse, also on the characters where the shadow's volume crosses them). |
 | `[renderer] lighting` | `ps2` | ps2, perpixel | live | `XSG_GPU_LIGHTING` | Character lighting: the PS2's per-vertex, or the same lights per pixel (native renderer). |
 | `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution, native renderer). |
+| `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
+| `[renderer] light_quality` | `full` | small, full | live | – | New renderer: how finely `ao` is worked out. small: for graphics cards that are short of time. |
 | `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (native renderer, shadow map): strength in percent, 0 = off. |
 | `[renderer] shadow_angle` | `40` | 0..85 | live | `XSG_GPU_SHADOW_ANGLE` | Shadow light lean from the game's overhead light (degrees). |
 | `[renderer] shadow_azimuth` | `135` | 0..359 | live | `XSG_GPU_SHADOW_AZIMUTH` | Shadow light direction around the vertical (degrees, world space): one sun for the whole scene. |
@@ -220,6 +222,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] camera_invert` | `0` | 0, 1 | live | – | The third-person camera looks up when the stick or the mouse goes down. |
 | `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
+| `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_button` | `none` | none, l3, r3 | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
@@ -445,6 +448,23 @@ corner. Music plays on at normal speed and effects at half volume. The voices of
 movie's sound go by the picture (STAGE10_SOUND.md §4): at 2x they are heard, faster; above that they
 are silent, and in step again as soon as it ends. With `turbo_toggle = 1` a press switches it on and
 off; otherwise it lasts while Tab is held. Binding Tab in `[keyboard]` gives the key to the game instead.
+
+## Battle speed
+
+`[game] battle_speed` makes the vblanks of a fight follow each other two or three times as fast while the player has nothing
+to operate (`port/runtime/fight_pace.c`): attacks and Ether, the enemies' turns, the camera, numbers and pauses. The fight
+takes the same steps with the same random numbers. It goes at its own pace while he chooses (a move, a target, any
+menu), holds a boost button, or has a message, the tutorial or an analysis to read, and in the opening, the victory and
+the results. In his own turn the attack he has pressed goes faster too; the next press has no time limit. Sounds keep
+their pitch and volume and start with the picture; one can end early when the next of its kind begins. Fast-forward wins
+where it is faster. The A.G.W.S. Battle and the other minigames are not affected.
+
+## A lost fight
+
+With the modern interface the defeat screen comes up where the fight ended (`pcmenu/pm_fight.c`): "Try again" starts the same fight from
+the state just before it, "Change equipment first" opens the main menu in that state and starts the fight when it closes.
+The state is kept in memory only. Every defeat in the game follows a fight; the two that the story lets the party lose
+(`cf9006`, `cf9012`) go on without this screen, as on the PS2.
 
 ## Performance overlay (F10)
 
