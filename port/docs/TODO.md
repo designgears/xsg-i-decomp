@@ -191,8 +191,6 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
 - The two builds part on floats (X32.md, Status): to compare them, the 32-bit build would need SSE floats, which it gave up for
   misaligned Vector4s. A fight compares only from a seed set at the room's start; a test run that starts in lockstep from
   the first vblank would not need that.
-- The 64-bit game's crash report has its eip, esp and stack scan at zero: the x32 world's `backtrace()` returns nothing and
-  its fault handler gets no ucontext; the native stack below them is complete. (`[debug] prof` samples through the host now.)
 - Windows x64 (the zip's `xsg.exe`, X32.md, On Windows): ran on t3box1's Intel card on 2026-12-25
   (`.work/tools/builds/t3box1-steps.md`); not yet: its frame times against the 32-bit build's and the graphics
   presets on a quiet machine, an NVIDIA or AMD card under Windows. A first start from the release job's own zip:
@@ -416,6 +414,12 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
 - The fights (`spec/fights.md` has what was played and how it ended): Mintia (cf2180, cf2041, story 361) on the original
   difficulty is held by the auto battle but not beaten (290 s, her at 3315 of 7777); whether a player there has a fair chance
   is not settled. Not seen in a fight: MOMO's Sheep Beam cast by the auto battle.
+- The crash screen (MENU.md, When the game stops): seen headless only; its buttons, Escape and "Open the report's folder" not
+  clicked in a window. A fault of `xsg32.exe` (32-bit Windows) not planted: its report and screen are reasoned from the
+  shared code.
+- gamescope (the Steam Deck's Gaming Mode, 1280x800): not on cachy; in a container of its own (3.17.4) its headless backend
+  stops at "physical device has no primary node": it wants the iGPU's card node too, which the desktop's KWin uses, so
+  it was not passed in. A Deck or a machine without a desktop session is needed.
 
 ## Features
 

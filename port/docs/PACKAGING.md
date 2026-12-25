@@ -191,6 +191,12 @@ The binaries are built on the packaging host (here Arch, glibc 2.44). They need
   and started with an empty home in a KDE (KWin) Wayland session: the setup screen comes up, "Select
   disc image" opens the KDE file dialog through the portal, a wrong file is refused, the right one is
   saved as `[game] iso` and the game boots; prompt icons show ([SETUP.md](SETUP.md)).
+* 2026-12-25, the AppImage of a packaged tree (20 MB, both games, the 64-bit one started) in three clean containers,
+  each with only Mesa's Vulkan driver installed and the Raphael iGPU's render node passed in (`--device
+  /dev/dri/renderD128`), `APPIMAGE_EXTRACT_AND_RUN=1`, `[debug] headless = 1`: `debian:12-slim` (glibc 2.36, Mesa
+  22.3.6), `ubuntu:24.04` (2.39, Mesa 25.2.8) and `fedora:latest` (Fedora 45, 2.44, Mesa 26.3.2) each reach the title by vblank 1300
+  (the picture the same in all three) and run on to the logos again, until `[debug] timeout` ends them. Lavapipe
+  was listed in each but not used.
 
 ## Licences
 
