@@ -80,7 +80,8 @@ typedef struct {
     char area[PM_NAME], place[PM_NAME]; /* "Woglinde", "Lab"; place is "" where the game has no name for the room */
     char map_name[16];          /* "MC_VOK01" */
     unsigned char trail[192];   /* what the area map knows (areamap.c); [0] 0: a save from before it */
-    char reserved[436];
+    int32_t round;              /* 0: the first game; 2, 3, ...: a New Game+ (pm_newgame.h) */
+    char reserved[432];
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */
@@ -105,6 +106,7 @@ typedef struct {
     int32_t play_seconds;
     int32_t scenario, part, disc, map, scene;
     int32_t money, saves, card_slot;
+    int32_t round;              /* 0, or the New Game+ round it belongs to: 2, 3, ... */
     int32_t party_n;            /* the attack line first, then the reserve */
     PmSaveMember party[6];
     /* The picture: thumb_size bytes at thumb_offset of PmSave.dir "/" thumb_file, PM_THUMB_* */
@@ -231,6 +233,11 @@ void pm_save_side_dir(const char *folder, char *out, int size);
 void pm_save_story(unsigned char *bits, int size);
 /* What the saves call a map, by its name (MC_VOK01) or its number: "Woglinde", "Lab" (PM_NAME each, or "") */
 void pm_save_place(const char *map_name, int map, char *area, char *place);
+
+/* For the new game's screen (pm_newgame.c): the clear data in the list, newest first, up to max of them (how many);
+   and a save's image, malloc'd (its .bak's where it is damaged), *h its header; NULL: it cannot be read. */
+int pm_save_clears(PmSaveEntry *out, int max);
+unsigned char *pm_save_image(int id, PmSaveFile *h);
 
 /* A load asked for during the game: Title() starts it, after TitleGameInit(). */
 int pm_save_pending(void);

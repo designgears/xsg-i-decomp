@@ -959,7 +959,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         PageSystem({ui.page.x, 122, ui.page.w, 870});
         g_app.entered = false;
     } else {
-        void (*draw)(const R&) = screen == PM_SCREEN_SHOP ? PageShop : screen == PM_SCREEN_MAIL ? PageUmn : screen == PM_SCREEN_THEATER ? PageTheater : PageSave;
+        void (*draw)(const R&) = screen == PM_SCREEN_SHOP ? PageShop : screen == PM_SCREEN_MAIL ? PageUmn : screen == PM_SCREEN_THEATER ? PageTheater : screen == PM_SCREEN_NEWGAME ? PageNewGame : PageSave;
         draw({ui.page.x, 60, ui.page.w, 932});
         g_app.entered = false;
     }
@@ -969,7 +969,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         CloseMenu();
     }
     Hint(kBack, "Close");
-    Footer(screen == PM_SCREEN_LOAD || screen == PM_SCREEN_THEATER || g_sys.on);
+    Footer(screen == PM_SCREEN_LOAD || screen == PM_SCREEN_THEATER || screen == PM_SCREEN_NEWGAME || g_sys.on);
     ToastDraw();
     AchNoticeDraw();
     QuestionDraw();

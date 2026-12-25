@@ -2693,6 +2693,12 @@ void Game(void)
     GameDefocusSet(-1, 0, 0);
     GameBgDrawType0();
     func_A22628();
+#ifdef PORT_HOST
+    {
+        extern void xsg_newgame_records(void);  /* pcmenu/pm_newgame.c: a New Game+'s kept records, over the disc's */
+        xsg_newgame_records();
+    }
+#endif
     sefInitEffectCf();
     gameLoopCG.scheduler = (XglTaskScheduler *)WorkEnd;
     WorkEnd = xglTaskInitial(WorkEnd, 64, 0);

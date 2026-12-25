@@ -20,6 +20,7 @@
 #include "pm_ether.h"
 #include "pm_items.h"
 #include "pm_log.h"
+#include "pm_newgame.h"
 #include "pm_options.h"
 #include "pm_progress.h"
 #include "pm_save.h"
@@ -64,6 +65,7 @@ typedef struct {
     PmLog log;
     PmLogHud loghud;            /* over the field, not a page: pm_log.h */
     PmCheats cheats;
+    PmNewGame newgame;
 } PmShared;
 
 /* The pages' game side, in PM_PAGE_* order: X(page, member, publish, cmd) */
@@ -81,6 +83,7 @@ typedef struct {
     X(PM_PAGE_THEATER, theater, pm_theater_publish, pm_theater_cmd)                                                            \
     X(PM_PAGE_PROGRESS, progress, pm_progress_publish, pm_progress_cmd)                                                    \
     X(PM_PAGE_LOG, log, pm_log_publish, pm_log_cmd) \
-    X(PM_PAGE_CHEATS, cheats, pm_cheats_publish, pm_cheats_cmd)
+    X(PM_PAGE_CHEATS, cheats, pm_cheats_publish, pm_cheats_cmd) \
+    X(PM_PAGE_NEWGAME, newgame, pm_newgame_publish, pm_newgame_cmd)
 
 #endif

@@ -107,6 +107,14 @@ its own saves (`endou\savemap.bin`), a scene's from the first sentence its scrip
 it. Films have none. Pictures are files in `theater/`: an acted scene's is kept while it plays (in the story too), a
 film's is decoded out of its middle.
 
+## The new game's screen and New Game+
+
+The title's "New game" opens `pcui/page_newgame.cpp` (`runtime/pcmenu/pm_newgame.c`, page `PM_PAGE_NEWGAME`) before
+ev1000: the difficulty; New Game+, only once a clear data exists; the randomizer's block below them (`page_random.cpp`,
+its places marked). "Start" has the focus, so an ordinary new game is one press more. The save list gives a clear data
+the action "New Game+", which opens the same screen with it chosen. What is kept, what never is and why, and where it is
+written into the new game: `spec/newgameplus.md`.
+
 ## Tests
 
 `port/tools/agent/wingame.py` runs the real game without a window and drives it. `g.pm(op, args...)` sends a command past the UI,

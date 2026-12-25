@@ -16,6 +16,7 @@
 #endif
 
 #include "pm_save.h"
+#include "pm_newgame.h"
 #include "pm_common.h"
 #include "../areamap.h"
 
@@ -874,7 +875,7 @@ static void entry_fill(Slot *s)
     e->hour = h->clock[3], e->minute = h->clock[4], e->second = h->clock[5];
     e->play_seconds = h->play_seconds;
     e->scenario = h->scenario, e->part = h->part, e->disc = h->disc, e->map = h->map, e->scene = h->scene;
-    e->money = h->money, e->saves = h->saves, e->card_slot = h->card_slot;
+    e->money = h->money, e->saves = h->saves, e->card_slot = h->card_slot, e->round = h->round;
     e->can_entrance = h->entry_valid != 0;
     e->resume = h->resume == PM_RESUME_ENTRANCE && h->entry_valid ? PM_RESUME_ENTRANCE : PM_RESUME_EXACT;
     e->party_n = h->party_n;
@@ -1442,6 +1443,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     memset(h, 0, sizeof *h);
     h->kind = kind;
     h->flags = (field ? PM_SAVEF_FIELD : 0) | (xsg_cheats_used() ? PM_SAVEF_CHEATS : 0);
+    h->round = pm_newgame_round();
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
     xsg_areamap_store(h->trail, (int)sizeof h->trail);
@@ -1494,6 +1496,8 @@ static int write_manual(const PmCmd *c, PmReply *r)
             return pm_deny(r, "That save was made by a newer version of the game and is left alone.");
         if (s->h.kind == PM_SAVE_AUTO || s->h.kind == PM_SAVE_QUICKSAVE)
             return pm_deny(r, "Autosaves and the quicksave are written by the game. Choose another save.");
+        if (s->e.flags & PM_SAVEF_CLEAR && pm_newgame_round())     /* what a New Game+ starts from stays as it is */
+            return pm_deny(r, "This is the clear data of a finished game. Make a new save instead.");
         snprintf(file, sizeof file, "%s", s->e.file);
         if (!name[0])
             memcpy(name, s->h.name, PM_NAME);
@@ -1624,6 +1628,7 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     g_carry = *h;
     g_carry_set = 1;
     xsg_cheats_loaded((h->flags & PM_SAVEF_CHEATS) != 0);
+    pm_newgame_round_set(h->round);
     g_auto_time = time(NULL);
     g_auto_scenario = h->scenario;
     xsg_logf("[save] loaded: scene %#x, map %s, %s\n", (unsigned)h->scene, h->map_name,
@@ -1651,6 +1656,28 @@ int pm_save_take_pending(void)
     g_pending = NULL;
     xsg_ach_progress_begin(1);     /* it skips the title's choices: play goes on without a stop at the title */
     return 1;
+}
+
+int pm_save_clears(PmSaveEntry *out, int max)
+{
+    int n = 0;
+    if (scan() != 0)
+        return 0;
+    for (int i = 0; i < g_n && n < max; ++i)
+        if (g_slots[i].e.flags & PM_SAVEF_CLEAR && g_slots[i].e.kind)
+            out[n++] = g_slots[i].e;
+    return n;
+}
+
+unsigned char *pm_save_image(int id, PmSaveFile *h)
+{
+    const Slot *s = slot_of(id);
+    unsigned char *img;
+    int state;
+    if (!s)
+        return NULL;
+    img = read_save(s->e.file, "", h, &state);
+    return img ? img : read_save(s->e.file, ".bak", h, &state);
 }
 
 static int load(const PmCmd *c, PmReply *r)

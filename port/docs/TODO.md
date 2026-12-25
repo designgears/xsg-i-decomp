@@ -88,5 +88,12 @@ As of 2026-12-25. Take a line out when it is done.
 - The Log: the errands whose flags are not known yet (`spec/log.md`: Robot Academy, Fish Detector, Hammer, Tom's doll, robot parts).
 - Minimap: doors are not drawn as such (exits are guessed from the scripts' triggers at dead ends); events' symbols and people worth talking to are not on it; not tried on Windows.
 - Area map: a door counts as shut only once the party has stood by it with its trigger off (scripts say nothing more); a Segment Address is marked on the room that holds its prize, not on its door; people worth talking to are not marked (the scripts do not say which talk is new); most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor; not tried on Windows.
-- ev2021 at 21:9 in the new engine: black pieces behind the seated woman in her close shots (4:3 and the classic renderer are clean).
-- Ideas: music player, enemy book, photo mode, New Game+, randomizer, subtitle size, a preset for the Steam Deck.
+- New Game+ (`spec/newgameplus.md`): the randomizer's block and choice are to be joined in `page_newgame.cpp` (marked);
+  `tools/agent/route.py` still presses the title's New game as before and stops on the new screen; only the enemy
+  database is kept of the progress records; a whole New Game+ to the end and the PS2's own clear data from a card in
+  another round have not been played; not tried on Windows.
+- Enemy book (`spec/book.md`, Progress, view Enemies): no turning 3D model of the enemy (the native menus have no model
+  view; what one would need is in the spec); no way to open the targeted enemy's entry in a fight; which item was stolen
+  is not kept; the weak bits 8 and 9 (on no enemy known), the critical bit 0x4000 and the record past +0x1C are left out
+  until their meaning is proven; not tried on Windows; an Analyze in a real fight not seen yet.
+- Ideas: music player, photo mode, randomizer, subtitle size, a preset for the Steam Deck.

@@ -19,7 +19,7 @@
 namespace pcui {
 namespace {
 
-enum Do { kNew, kLoad, kLoadDoor, kOver, kRename, kDelete, kExport };
+enum Do { kNew, kLoad, kLoadDoor, kOver, kRename, kDelete, kExport, kNewPlus };
 struct Action { Do id; const char* label; const char* icon; bool can; };
 
 List g_list;
@@ -185,6 +185,7 @@ std::vector<Action> Actions(const PmSaveEntry* e) {
     const Action over{kOver, "Overwrite", ic::kFloppyDisk, s.can_write != 0};
     const bool can_over = !Title() && Ours(*e);
     if (can_over && s.context != PM_SAVE_CTX_NONE) a.push_back(over);
+    if (Title() && e->flags & PM_SAVEF_CLEAR && e->kind) a.push_back({kNewPlus, "New Game+", ic::kArrowsClockwise, true});
     if (!Break()) {
         a.push_back({kLoad, "Load", ic::kPlay, e->loadable != 0});
         if (e->can_entrance && e->resume == PM_RESUME_EXACT && e->loadable)
@@ -205,6 +206,12 @@ void Act(const Action& a, const PmSaveEntry* e) {
     switch (a.id) {
     case kNew: Write(0); break;
     case kLoad: Load(*e, PM_RESUME_DEFAULT); break;
+    case kNewPlus: {           // the list closes, the new game's screen opens
+        Cmd k{PM_NEWGAME_OFFER};
+        k.arg[0] = e->id;
+        Send(k);
+        break;
+    }
     case kLoadDoor: Load(*e, PM_RESUME_ENTRANCE); break;
     case kOver: {
         const int id = e->id;
@@ -316,6 +323,13 @@ void Row(const R& r, const PmSaveEntry* e, Look l) {
         const float w = Text(kLabel, at, y2, ink2, "Cheats", kRt);
         Icon(kIcoS, ic::kMagicWand, at - w - 18, y2, ink2);
         room -= w + 44;
+        at -= w + 44;
+    }
+    if (e->round > 1) {
+        const std::string r = "New Game+ " + std::to_string(e->round);
+        const float w = Text(kLabel, at, y2, ink2, r.c_str(), kRt);
+        Icon(kIcoS, ic::kArrowsClockwise, at - w - 18, y2, ink2);
+        room -= w + 44;
     }
     std::string kind = e->flags & PM_SAVEF_NEWER ? "Newer version" : e->flags & PM_SAVEF_DAMAGED ? "Damaged" : Kind(*e);
     if (e->flags & PM_SAVEF_BACKUP) kind += ", its previous version is shown";
@@ -367,6 +381,7 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
     const std::string head = e ? Name(*e) : Where(s.here_area, s.here_place);
     Text(kHead, in.x, in.y + 16, c::kText, head.c_str(), kL, in.w);
     std::string sub = e ? Kind(*e) : "New save";
+    if (e && e->round > 1) sub += ", New Game+ " + std::to_string(e->round);
     if (e && e->flags & PM_SAVEF_CHEATS) sub += ", played with cheats";
     if (e && e->card_slot) sub += ", file " + std::to_string(e->card_slot);
     if (e && !When(*e).empty()) sub += (sub.empty() ? "" : ". ") + When(*e);

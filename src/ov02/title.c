@@ -392,10 +392,19 @@ int *Title(void)
     extern void xsg_pm_portraits(void);
     extern int xsg_theater(void), xsg_theater_back(void), xsg_theater_left(void);
     extern void xsg_cheats_title(void);     /* port/runtime/cheats.c: no game runs here, the next one is new or loaded */
+    extern void xsg_newgame_begin(void);    /* pcmenu/pm_newgame.c: the new game's screen */
+    extern int xsg_newgame(void), xsg_newgame_asked(void), xsg_newgame_left(void);
     int have_save = 0;
     const int native_saves = xsg_pm_on();   /* the modern UI: its rows are New game, Continue, Theater, Settings, Quit */
     const int in_theater = xsg_theater_back();  /* a scene of it has ended: its list again */
     xsg_cheats_title();
+    if (native_saves && xsg_newgame_asked() && xsg_newgame()) {     /* the save list's New Game+ */
+        TitleGameInit();
+        xsg_newgame_begin();
+        ((TitleLoopView *)&GameLoopState)->mode = 0x100003E8;
+        ((TitleLoopView *)&GameLoopState)->skip = 0;
+        return &D_1245C58;
+    }
     if (native_saves && xsg_pm_pending_load(0)) {   /* a load asked for during the game */
         TitleGameInit();
         xsg_pm_pending_load(1);
@@ -422,7 +431,7 @@ int *Title(void)
             xglSleep();
         xsg_pm_portraits();
         have_save = xsg_pm_have_save();
-        sel = xsg_theater_left() ? 2 : have_save != 0;
+        sel = xsg_theater_left() ? 2 : xsg_newgame_left() ? 0 : have_save != 0;
         goto sel_done;
     }
 #endif
@@ -694,10 +703,16 @@ sel_done:
         ((TitleLoopView *)&GameLoopState)->skip = 0;
         return r != 0 ? &D_1245C58 : 0;
     }
+    if (native_saves && sel == 0 && !xsg_newgame())
+        return 0;
 #endif
     switch (sel) {
     case 0:
         TitleGameInit();
+#ifdef PORT_HOST
+        if (native_saves)
+            xsg_newgame_begin();
+#endif
         ((TitleLoopView *)&GameLoopState)->mode = 0x100003E8;
         ((TitleLoopView *)&GameLoopState)->skip = 0;
         return &D_1245C58;

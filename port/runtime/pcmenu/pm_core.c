@@ -65,9 +65,10 @@ static int page_used(int page)
     case PM_SCREEN_CAMP: return page != PM_PAGE_SHOP;
     case PM_SCREEN_SHOP: return page == PM_PAGE_SHOP || page == PM_PAGE_ITEMS || page == PM_PAGE_CHARS || page == PM_PAGE_AGWS;
     case PM_SCREEN_SAVE:
-    case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE;
+    case PM_SCREEN_LOAD: return page == PM_PAGE_SAVE || (open_screen == PM_SCREEN_LOAD && page == PM_PAGE_NEWGAME);
     case PM_SCREEN_MAIL: return page == PM_PAGE_UMN;
     case PM_SCREEN_THEATER: return page == PM_PAGE_THEATER;
+    case PM_SCREEN_NEWGAME: return page == PM_PAGE_NEWGAME;
     default: return 0;
     }
 }
@@ -222,7 +223,7 @@ static void run_cmds(void)
             load_done = close_asked = 1;
             snprintf(last_words, sizeof last_words, "%s", r->msg);
         }
-        if (c.op == PM_THEATER_PLAY && r->code == PM_OK)
+        if ((c.op == PM_THEATER_PLAY || c.op == PM_NEWGAME_START || c.op == PM_NEWGAME_OFFER) && r->code == PM_OK)
             close_asked = 1;
         if (!load_done && !reads_only(&c) && r->code != PM_BAD)
             publish(-1); /* before the answer: the UI that sees the reply sees the new state */
@@ -352,6 +353,7 @@ void xsg_pm_field_tick(void)
     }
     field_frame = xsg_frame;
     pm_theater_tick();
+    pm_newgame_tick();
     field_saved();
     if (pm_save_tick()) {
         const PmSavePicture p = field_picture();
@@ -413,6 +415,8 @@ static int open_pages(int screen, int arg)
         pm_umn_open_event(arg);
     } else if (screen == PM_SCREEN_THEATER) {
         pm_theater_open();
+    } else if (screen == PM_SCREEN_NEWGAME) {
+        pm_newgame_open();
     } else if (screen == PM_SCREEN_SHOP) {
         pm_items_open();
         pm_chars_open();

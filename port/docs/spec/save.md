@@ -88,6 +88,8 @@ Layout, names and header: top of `pm_save.h`. The header and image have CRC-32s;
 - Damaged: reported in the list and the log, its `.bak` is shown and loaded, the file is not touched. Written over, it is
   kept as `X.damaged` and does not replace the good `.bak`.
 - Autosaves (`auto-1..N`) have no `.bak`: the others are the backups. A rename leaves the `.bak` alone.
+- `round` in the header: 0 for a first game, 2, 3, ... for a New Game+ (`spec/newgameplus.md`); the list shows
+  "New Game+ N". While a New Game+ is played, writing over a clear data is refused.
 - Deleting moves to `deleted/`. Nothing in this code erases a save; only its own `.tmp` files are removed.
 - A save is made in two steps. The game's thread copies its state (`image_make`); a thread of its own (`write_job`) makes the
   PS2 picture and the checksums, writes the file, flushes it and renames it. An autosave or a quicksave does not wait: the game
