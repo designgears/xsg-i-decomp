@@ -63,7 +63,7 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
 | L2 / R2 | R2 held: walk slowly | left / right trigger (analog pressure) | Z / left Shift, C |
 | L3 / R3 | L3: the help in Xenocard, for SELECT | left / right stick click | 1 / 3 |
 | SELECT | the help in Xenocard | back (opens the system screen) | V |
-| START | the game's pause | start | P |
+| START | the game's pause (in the field CROSS ends it too: src/main/game.c `GameModePause`) | start | P |
 | d-pad | move | d-pad | W A S D, arrows |
 | left stick | move | left stick (dead zone 8000/32768) | (none; bind `LS_*`) |
 | right stick | | right stick | keypad 8 / 5 / 4 / 6 |

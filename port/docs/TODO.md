@@ -166,6 +166,8 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   exchange, slot machine and poker, the A.G.W.S. Battle's title, choosing and fight, the drill, Xenocard's main menu (not its table). Not
   with a real pad. Short taps no longer get lost (STAGE10_INPUT.md, Short presses); not yet tried with a real pad and keyboard under a
   stalled picture, nor the A.G.W.S. fight's keys tapped (built the same way, not seen).
+- The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
+  goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
 
 ## The first hour, as a new player sees it (2026-12-25)
 

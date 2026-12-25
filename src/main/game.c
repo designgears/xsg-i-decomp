@@ -2040,11 +2040,12 @@ static int GameModeEvtTools(void)
 static int GameModePause(void)
 {
     if (game_mode_status == 0) {
-        if (((u16)PadData.pressed & 0x800) != 0) {
+        /* START ends the pause, and on the PC CROSS too: the card reads like a menu, and a menu closes with its back button */
+        if (((u16)PadData.pressed & 0x840) != 0) {
             u16 buttons = PadData.held;
             game_mode_status = 16;
 
-            if ((buttons & 0x10c) == 0x10c) {
+            if ((buttons & 0x10c) == 0x10c && ((u16)PadData.pressed & 0x800)) {
                 u32 flag_next = game_mode_flags | 0x80000000u;
                 game_mode_flags = flag_next;
                 return 1;
