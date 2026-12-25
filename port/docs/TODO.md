@@ -427,13 +427,18 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   other way to aim with the mouse (crates, Tom's doll in cf2100, the Gnosis attack's rescues); the first field tip says so.
   A door behind the camera (cf1751) took every click; the hotel's and the parts seller's people behind counters answer a
   click; the casino draws no key names for the mouse; an A.G.W.S. offered a second part reads "Has one, replaces X".
+- Fixed (`path`), the mouse: a click finds her way (MOUSE.md, field_path.c) round cf1751's soldiers, out of cf2120's door
+  and along the Foundation map's roads (cf2130), and it lands where the pointer meets the floor (it was metres off at the
+  far end of a room, and at her own height above another floor). Open: with the camera over the spaceport's shuttle
+  (cf2160, save `m_c2160`) her floor is the shuttle and its stairs, not linked to the ground in the walk mesh, so a click
+  below does nothing (the pad did not move her there either; not looked into). cf2120's steps down to the line below the
+  walkway (0.17 m and 0.1 m wide in the walk mesh) are not found: a click there walks her to the top of the steps. Not
+  checked: Windows, third person (clicks do not walk there), the 1440x1080 and 3440x1440 windows.
 - Checked (`ps2addr`): the game's data words and the C's constants that are PS2 addresses ([DATA.md](DATA.md), "PS2 addresses
   kept as numbers", `port/tools/ps2addr_scan.py`). 16 string pointers in main now point at the port's own strings; with
   `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program. Not run with it: the end of the game
   and its clear-data save, cutscenes, the A.G.W.S. minigame. Coins after going back into the casino from a load: right in
   memory (bought 100, set 7, loaded: 100); the casino screen itself after the load not reached in test room `casino`.
-- The mouse walks in straight lines: a body on the floor (cf1751's soldiers), a door frame (cf2120 from its door) or the
-  spaceport marker stop her, and she does not go round. Holding the button and steering works.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's

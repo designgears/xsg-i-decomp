@@ -1,0 +1,599 @@
+/*
+ * The mouse's way to a clicked spot, person or door (port/docs/MOUSE.md, mouse.cpp): planned once per click, over the floor
+ * the leader walks on (minimap.c ground(): her own part of the room's collision, Undulate.c), past what the game stops her
+ * with (look_at_player.c HitCheckActor's pillars of people, init_uwamono_sys.c HitCheckMapUnit's circles and boxes: bodies,
+ * crates, closed doors).  Where the straight line is free it is the way, as before; otherwise the shortest way between the
+ * floor's inner corners and round what stands on it, kept off the walls by more than her width.  Nothing here moves her:
+ * mouse.cpp steers the stick through these points.
+ */
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "field_path.h"
+#include "xsg_rt.h"
+
+extern unsigned char MapUnit[], *xsg_ground(const unsigned char *player);   /* minimap.c */
+extern char actor[];
+extern int CheckActorExist(void *actor);
+extern float D_004D7C34, D_004D7C38;    /* HitCheckActor: the least radius that counts, the most height apart */
+extern float D_004D7ED0, D_004D7ED4;    /* HitCheckMapUnitAt: a unit's height counts so much over it, and this far under */
+
+#define F32(p, off) (*(const float *)((const unsigned char *)(p) + (off)))
+#define U16(p, off) (*(const unsigned short *)((const unsigned char *)(p) + (off)))
+#define S16(p, off) (*(const short *)((const unsigned char *)(p) + (off)))
+#define U32(p, off) (*(const unsigned *)((const unsigned char *)(p) + (off)))
+#define PTR(p, off) (*(const unsigned char *const *)((const unsigned char *)(p) + (off)))
+
+/* the ground (Undulate.c UnduDataHeader, UnduTriangle), the actors (act_1.h), the map's units (init_uwamono_sys.c) */
+enum { GROUND_COUNT = 0x00, GROUND_VERTICES = 0x04, GROUND_TRIANGLES = 0x0C, GROUND_ATTRS = 0x10, TRI = 0x18, TRI_CORNER = 0x08,
+       TRI_NEIGHBOUR = 0x10 };
+enum { ACTORS = 64, ACTOR = 0xA70, ACT_POSITION = 0x10, ACT_RADIUS = 0x9E8, PL_FACING = 0x54 };
+enum { UNITS = 64, UNIT = 0x300, UNIT_POSITION = 0x10, UNIT_BASIS = 0x80, UNIT_SIZE = 0xB0, UNIT_HEIGHT = 0xB4, UNIT_DEPTH = 0xB8,
+       UNIT_SERIAL = 0xA4, UNIT_SHAPE = 0x1CD };
+enum { UNIT_STOPS = 0x10000, UNIT_PASSED = 0x100000 };
+
+enum { MAXT = 2048, MAXE = 4096, MAXCELLS = 16384, MAXENT = 16384, MAXN = 512, MAXO = 96 };
+
+static const float kWall = 0.30f;       /* off the walls on the way (her centre: the floor ends where she can stand) */
+static const float kTight = 0.12f;      /* ... where that leaves no way (a narrow door) */
+static const float kStraight = 0.10f;   /* the straight line: clear of the walls by this */
+static const float kClear = 0.10f;      /* ... and of what stands there, beyond where it stops her */
+static const float kSlope = 0.25f;      /* a way off a wall leaves it so steeply at least (1 in 4) */
+static const float kSample = 0.15f;     /* the line looked at so often */
+static const float kLayer = 1.2f;       /* walls further over or under are another floor's (a gallery) */
+
+float xsg_path_last[1 + 2 * XSG_PATH_MAX];
+
+static const unsigned char *g_tris, *g_verts, *g_attrs;
+static int g_n;
+static short g_next[MAXT][3];           /* the neighbour across each edge, -1 none or not walked on */
+
+static struct { float x0, z0, x1, z1, y, nx, nz; int t; } g_edge[MAXE];      /* the floor's rim, inside on the left */
+static int g_edges;
+static float g_minx, g_minz, g_cell;
+static int g_gw, g_gh, g_head[MAXCELLS];
+static struct { int edge, next; } g_ent[MAXENT];
+static int g_ents;
+
+static struct { int round; float x, z, r, dx, dz, sx, sz; } g_ob[MAXO];      /* a pillar (round) or a box */
+static int g_obs;
+
+static struct { float x, z, y, g, f; int t, from, state; } g_node[MAXN];
+static int g_nodes;
+
+static int logging(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("XSG_MOUSE_LOG") != 0;
+    return on;
+}
+
+static const unsigned char *tri(int i) { return g_tris + i * TRI; }
+static const float *corner(int t, int k) { return (const float *)(g_verts + U16(tri(t), TRI_CORNER + 2 * (k % 3))); }
+static unsigned attr(int t)
+{
+    const unsigned i = U16(tri(t), 0);
+    return g_attrs ? U32(g_attrs, 8 * i) : i;
+}
+static int walkable(int t) { return !(attr(t) & 7); }        /* bits 0..2: walls by the room's mode (CheckWallAttr) */
+static int trigger(int t)                                    /* a walk-in trigger that is on (game.c checkAttr): its number */
+{
+    const unsigned a = attr(t);
+    return (a >> 8 & 0x1f) && !(a & 0xe000) ? (int)(a >> 8 & 0x1f) : 0;
+}
+
+static float side(const float *a, const float *b, float x, float z) { return (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]); }
+static int over(int t, float x, float z)
+{
+    const float s0 = side(corner(t, 0), corner(t, 1), x, z), s1 = side(corner(t, 1), corner(t, 2), x, z),
+                s2 = side(corner(t, 2), corner(t, 0), x, z);
+    return (s0 >= -1e-6f && s1 >= -1e-6f && s2 >= -1e-6f) || (s0 <= 1e-6f && s1 <= 1e-6f && s2 <= 1e-6f);
+}
+static float height(int t, float x, float z)
+{
+    const float *a = corner(t, 0), *b = corner(t, 1), *c = corner(t, 2), area = side(a, b, c[0], c[2]);
+    if (fabsf(area) < 1e-6f)
+        return a[1];
+    return a[1] + (b[1] - a[1]) * side(c, a, x, z) / area + (c[1] - a[1]) * side(a, b, x, z) / area;
+}
+static int same(const float *a, const float *b) { return fabsf(a[0] - b[0]) < 0.01f && fabsf(a[1] - b[1]) < 0.05f && fabsf(a[2] - b[2]) < 0.01f; }
+
+/* The floor walked on under (x, z): of those one over the other the one nearest to y.  -1 none */
+static int locate(float x, float y, float z)
+{
+    int t, best = -1;
+    float off = 1e9f;
+    for (t = 0; t < g_n; t++)
+        if (walkable(t) && over(t, x, z) && fabsf(height(t, x, z) - y) < off)
+            off = fabsf(height(t, x, z) - y), best = t;
+    return best;
+}
+
+/* The rim of the floor, and a grid over it to find what of it is near */
+static void rim(void)
+{
+    float maxx = -1e9f, maxz = -1e9f;
+    int t, k, e;
+
+    g_edges = g_ents = 0;
+    g_minx = g_minz = 1e9f;
+    for (t = 0; t < g_n; t++)
+        for (k = 0; k < 3; k++) {
+            const short o = S16(tri(t), TRI_NEIGHBOUR + 2 * k);
+            const float *a = corner(t, k), *b = corner(t, k + 1);
+            int n = o >= 0 && o % TRI == 0 && o / TRI < g_n ? o / TRI : -1;
+            /* a neighbour shares the edge, and is walked on */
+            if (n >= 0 && !(walkable(n) && ((same(corner(n, 0), a) || same(corner(n, 1), a) || same(corner(n, 2), a)) &&
+                                            (same(corner(n, 0), b) || same(corner(n, 1), b) || same(corner(n, 2), b)))))
+                n = -1;
+            g_next[t][k] = (short)n;
+            if (!walkable(t))
+                continue;
+            g_minx = fminf(g_minx, a[0]), g_minz = fminf(g_minz, a[2]), maxx = fmaxf(maxx, a[0]), maxz = fmaxf(maxz, a[2]);
+            if (n < 0 && g_edges < MAXE) {
+                const float *c = corner(t, k + 2), *p = a, *q = b;
+                float dx, dz, len;
+                if (side(a, b, c[0], c[2]) < 0)
+                    p = b, q = a;
+                dx = q[0] - p[0], dz = q[2] - p[2], len = sqrtf(dx * dx + dz * dz);
+                if (len < 1e-4f)
+                    continue;
+                g_edge[g_edges].x0 = p[0], g_edge[g_edges].z0 = p[2], g_edge[g_edges].x1 = q[0], g_edge[g_edges].z1 = q[2];
+                g_edge[g_edges].y = (p[1] + q[1]) / 2, g_edge[g_edges].nx = -dz / len, g_edge[g_edges].nz = dx / len;
+                g_edge[g_edges].t = t;
+                g_edges++;
+            }
+        }
+    g_cell = 2.0f;
+    while ((int)((maxx - g_minx) / g_cell + 1) * (int)((maxz - g_minz) / g_cell + 1) > MAXCELLS)
+        g_cell *= 1.5f;
+    g_gw = (int)((maxx - g_minx) / g_cell) + 1, g_gh = (int)((maxz - g_minz) / g_cell) + 1;
+    for (k = 0; k < g_gw * g_gh; k++)
+        g_head[k] = -1;
+    for (e = 0; e < g_edges; e++) {
+        const int x0 = (int)((fminf(g_edge[e].x0, g_edge[e].x1) - g_minx) / g_cell), x1 = (int)((fmaxf(g_edge[e].x0, g_edge[e].x1) - g_minx) / g_cell);
+        const int z0 = (int)((fminf(g_edge[e].z0, g_edge[e].z1) - g_minz) / g_cell), z1 = (int)((fmaxf(g_edge[e].z0, g_edge[e].z1) - g_minz) / g_cell);
+        int i, j;
+        for (i = x0; i <= x1; i++)
+            for (j = z0; j <= z1 && g_ents < MAXENT; j++) {
+                g_ent[g_ents].edge = e, g_ent[g_ents].next = g_head[j * g_gw + i];
+                g_head[j * g_gw + i] = g_ents++;
+            }
+    }
+}
+
+static float to_segment(float px, float pz, float x0, float z0, float x1, float z1)
+{
+    const float dx = x1 - x0, dz = z1 - z0, n = dx * dx + dz * dz;
+    const float k = n > 0 ? fmaxf(0.0f, fminf(1.0f, ((px - x0) * dx + (pz - z0) * dz) / n)) : 0;
+    return hypotf(px - x0 - k * dx, pz - z0 - k * dz);
+}
+
+/* How far (x, z) at height y is from the rim of its floor, looked for up to `most` */
+static float room(float x, float y, float z, float most)
+{
+    const int i0 = (int)floorf((x - most - g_minx) / g_cell), i1 = (int)floorf((x + most - g_minx) / g_cell);
+    const int j0 = (int)floorf((z - most - g_minz) / g_cell), j1 = (int)floorf((z + most - g_minz) / g_cell);
+    float best = most;
+    int i, j, k;
+    for (i = i0 < 0 ? 0 : i0; i <= i1 && i < g_gw; i++)
+        for (j = j0 < 0 ? 0 : j0; j <= j1 && j < g_gh; j++)
+            for (k = g_head[j * g_gw + i]; k >= 0; k = g_ent[k].next) {
+                const int e = g_ent[k].edge;
+                if (fabsf(g_edge[e].y - y) < kLayer)
+                    best = fminf(best, to_segment(x, z, g_edge[e].x0, g_edge[e].z0, g_edge[e].x1, g_edge[e].z1));
+            }
+    return best;
+}
+
+/* How far (x, z) is outside what stands there (negative: in it) */
+static float apart(int o, float x, float z)
+{
+    if (g_ob[o].round)
+        return hypotf(x - g_ob[o].x, z - g_ob[o].z) - g_ob[o].r;
+    {
+        const float u = (x - g_ob[o].x) * g_ob[o].dx + (z - g_ob[o].z) * g_ob[o].dz;
+        const float v = (z - g_ob[o].z) * g_ob[o].dx - (x - g_ob[o].x) * g_ob[o].dz;
+        const float qx = fabsf(u) - g_ob[o].sx, qz = fabsf(v) - g_ob[o].sz;
+        return hypotf(fmaxf(qx, 0.0f), fmaxf(qz, 0.0f)) + fminf(fmaxf(qx, qz), 0.0f);
+    }
+}
+static float clearance(float x, float z)
+{
+    float best = 1e9f;
+    int o;
+    for (o = 0; o < g_obs; o++)
+        best = fminf(best, apart(o, x, z));
+    return best;
+}
+
+/* Along the floor from (ax, az) in triangle t straight to (bx, bz): 1 if it gets there (*end: the triangle there), 0 where the
+   floor ends, a wall or (when `trig` is not -1) a walk-in trigger other than trig and trig2 is in the way (*got: how far of
+   the way it came) */
+static int walk(int t, float ax, float az, float bx, float bz, int trig, int trig2, int *end, float *got)
+{
+    const float dx = bx - ax, dz = bz - az;
+    float at = 0;
+    int from = -1, n;
+
+    *got = 0;
+    for (n = 0; n < 1024; n++) {
+        float out = 2;
+        int k, edge = -1, next;
+        if (over(t, bx, bz)) {
+            *end = t, *got = 1;
+            return 1;
+        }
+        for (k = 0; k < 3; k++) {
+            const float *a = corner(t, k), *b = corner(t, k + 1);
+            const float ex = b[0] - a[0], ez = b[2] - a[2], den = dx * ez - dz * ex;
+            float along, on;
+            if (fabsf(den) < 1e-9f || (from >= 0 && g_next[t][k] == from))
+                continue;
+            along = ((a[0] - ax) * ez - (a[2] - az) * ex) / den;
+            on = ((a[0] - ax) * dz - (a[2] - az) * dx) / den;
+            if (on < -1e-4f || on > 1.0001f || along < at - 1e-5f)
+                continue;
+            if (along < out)
+                out = along, edge = k;
+        }
+        if (edge < 0 || out >= 1) {
+            *end = t, *got = edge < 0 ? at : 1;
+            return edge >= 0;
+        }
+        at = out, *got = at, *end = t;
+        next = g_next[t][edge];
+        if (next < 0 || (trig != -1 && trigger(next) && trigger(next) != trig && trigger(next) != trig2))
+            return 0;
+        from = t, t = next;
+    }
+    return 0;
+}
+
+/* From node a to node b: along the floor to b's own (not a floor over or under it), `wall` off the rim and clear of what
+   stands there.  Near a node off the rim by less (where she stands, what was clicked) as near as that, growing away from it
+   by `slope` a metre (a way that leaves a wall slantwise; 0: never nearer than the nearer end, the straight line along a wall) */
+static int clear_way(int a, int b, float wall, float wa, float wb, float slope, int trig, int trig2)
+{
+    const float ax = g_node[a].x, az = g_node[a].z, bx = g_node[b].x, bz = g_node[b].z, len = hypotf(bx - ax, bz - az);
+    const int steps = (int)(len / kSample) + 1;
+    float got, ca, cb;
+    int end, i;
+
+    if (!walk(g_node[a].t, ax, az, bx, bz, trig, trig2, &end, &got))
+        return 0;
+    if (end != g_node[b].t && fabsf(height(end, bx, bz) - g_node[b].y) > 0.6f)
+        return 0;
+    ca = clearance(ax, az), cb = clearance(bx, bz);
+    for (i = 0; i <= steps; i++) {
+        const float k = (float)i / (float)steps, x = ax + (bx - ax) * k, z = az + (bz - az) * k, y = g_node[a].y + (g_node[b].y - g_node[a].y) * k;
+        const float need = fminf(wall, fminf(wa + slope * k * len, wb + slope * (1 - k) * len));
+        const float free_ = fminf(kClear, fminf(ca + slope * k * len, cb + slope * (1 - k) * len));
+        if (room(x, y, z, need) < need - 1e-3f || clearance(x, z) < free_ - 1e-3f)
+            return 0;
+    }
+    return 1;
+}
+
+static int add_node(float x, float z, float y, int t)
+{
+    if (g_nodes >= MAXN || t < 0)
+        return -1;
+    g_node[g_nodes].x = x, g_node[g_nodes].z = z, g_node[g_nodes].y = y, g_node[g_nodes].t = t;
+    g_node[g_nodes].g = 1e9f, g_node[g_nodes].from = -1, g_node[g_nodes].state = 0;
+    return g_nodes++;
+}
+
+/* A place `wall` off the rim near (x, z), reached from triangle t, kept if it is that far off it and clear */
+static void place(int t, float sx, float sz, float x, float z, float wall)
+{
+    float got;
+    int end;
+    if (walk(t, sx, sz, x, z, -1, 0, &end, &got) && room(x, height(end, x, z), z, wall) >= wall * 0.9f && clearance(x, z) >= kClear)
+        add_node(x, z, height(end, x, z), end);
+}
+
+/* The places to go round by: the floor's inner corners (where the rim turns away from the inside), and round what stands
+   there */
+static void corners(float wall, float y)
+{
+    int e, f, o, k;
+    for (e = 0; e < g_edges; e++) {
+        const float bx = g_edge[e].x1, bz = g_edge[e].z1;
+        for (f = 0; f < g_edges; f++) {
+            float ex, ez, fx, fz, nx, nz, n, c, cx, cz;
+            if (f == e || fabsf(g_edge[f].x0 - bx) > 0.01f || fabsf(g_edge[f].z0 - bz) > 0.01f || fabsf(g_edge[f].y - g_edge[e].y) > kLayer)
+                continue;
+            ex = bx - g_edge[e].x0, ez = bz - g_edge[e].z0, fx = g_edge[f].x1 - bx, fz = g_edge[f].z1 - bz;
+            if (ex * fz - ez * fx >= -1e-6f)
+                break;                  /* it turns toward the inside: a corner of the room, not one to go round */
+            nx = g_edge[e].nx + g_edge[f].nx, nz = g_edge[e].nz + g_edge[f].nz, n = hypotf(nx, nz);
+            if (n < 1e-4f)
+                break;
+            nx /= n, nz /= n;
+            c = fmaxf(0.35f, nx * g_edge[e].nx + nz * g_edge[e].nz);
+            {
+                const float *a = corner(g_edge[e].t, 0), *b = corner(g_edge[e].t, 1), *d = corner(g_edge[e].t, 2);
+                cx = (a[0] + b[0] + d[0]) / 3, cz = (a[2] + b[2] + d[2]) / 3;
+            }
+            place(g_edge[e].t, bx + (cx - bx) * 0.001f, bz + (cz - bz) * 0.001f, bx + nx * wall * 1.15f / c, bz + nz * wall * 1.15f / c, wall);
+            break;
+        }
+    }
+    for (o = 0; o < g_obs; o++)
+        for (k = 0; k < (g_ob[o].round ? 8 : 4); k++) {
+            float x, z;
+            int t;
+            if (g_ob[o].round) {
+                const float r = (g_ob[o].r + kClear + 0.05f) / cosf(3.1415927f / 8), a = (float)k * 3.1415927f / 4;
+                x = g_ob[o].x + r * sinf(a), z = g_ob[o].z + r * cosf(a);
+            } else {
+                const float u = (k & 1 ? 1 : -1) * (g_ob[o].sx + kClear + 0.07f), v = (k & 2 ? 1 : -1) * (g_ob[o].sz + kClear + 0.07f);
+                x = g_ob[o].x + u * g_ob[o].dx - v * g_ob[o].dz, z = g_ob[o].z + u * g_ob[o].dz + v * g_ob[o].dx;
+            }
+            t = locate(x, y, z);
+            if (t >= 0 && room(x, height(t, x, z), z, wall) >= wall * 0.9f && clearance(x, z) >= kClear)
+                add_node(x, z, height(t, x, z), t);
+        }
+}
+
+/* What stops her where she is: people (HitCheckActor), and the map's units that stop her (HitCheckMapUnit), not what was
+   clicked nor what she is in already; `blocked`: something ahead of her the game's data does not show */
+static void standing(const unsigned char *player, const float *at, int skip_actor, int skip_unit, int blocked)
+{
+    const float mine = F32(player, ACT_RADIUS) > 0.05f ? F32(player, ACT_RADIUS) : 0.3f;
+    int i;
+
+    g_obs = 0;
+    for (i = 0; i < ACTORS && g_obs < MAXO; i++) {
+        char *a = actor + i * ACTOR;
+        if ((const unsigned char *)a == player || i == skip_actor || !CheckActorExist(a) || F32(a, ACT_RADIUS) < D_004D7C34 ||
+            fabsf(at[1] - F32(a, ACT_POSITION + 4)) > D_004D7C38)
+            continue;
+        g_ob[g_obs].round = 1, g_ob[g_obs].x = F32(a, ACT_POSITION), g_ob[g_obs].z = F32(a, ACT_POSITION + 8);
+        g_ob[g_obs].r = mine + F32(a, ACT_RADIUS);
+        if (apart(g_obs, at[0], at[2]) > 0)
+            g_obs++;
+    }
+    for (i = 0; i < UNITS && g_obs < MAXO; i++) {
+        const unsigned char *u = MapUnit + i * UNIT;
+        const int shape = (signed char)u[UNIT_SHAPE];
+        if (S16(u, UNIT_SERIAL) == -1 || i == skip_unit || !(U32(u, 0) & UNIT_STOPS) || (U32(u, 0) & UNIT_PASSED) ||
+            (shape != 1 && shape != 2) || F32(u, UNIT_POSITION + 4) + F32(u, UNIT_HEIGHT) * D_004D7ED0 < at[1] ||
+            at[1] < F32(u, UNIT_POSITION + 4) - D_004D7ED4)
+            continue;
+        g_ob[g_obs].x = F32(u, UNIT_POSITION), g_ob[g_obs].z = F32(u, UNIT_POSITION + 8);
+        if (shape == 1) {
+            g_ob[g_obs].round = 1, g_ob[g_obs].r = mine + F32(u, UNIT_SIZE);
+        } else {        /* HitCheckBox: along its basis' x by size x, across by size z, both widened by 1.5 times her radius */
+            const float *dir = (const float *)PTR(u, UNIT_BASIS);
+            const float n = dir ? hypotf(dir[0], dir[2]) : 0;
+            if (n < 1e-4f)
+                continue;
+            g_ob[g_obs].round = 0, g_ob[g_obs].dx = dir[0] / n, g_ob[g_obs].dz = dir[2] / n;
+            g_ob[g_obs].sx = F32(u, UNIT_SIZE) + 1.5f * mine, g_ob[g_obs].sz = F32(u, UNIT_DEPTH) + 1.5f * mine;
+        }
+        if (apart(g_obs, at[0], at[2]) > 0)
+            g_obs++;
+    }
+    if (blocked && g_obs < MAXO) {
+        const float f = F32(player, PL_FACING);
+        g_ob[g_obs].round = 1, g_ob[g_obs].r = mine + 0.3f;
+        g_ob[g_obs].x = at[0] + sinf(f) * (mine + 0.4f), g_ob[g_obs].z = at[2] + cosf(f) * (mine + 0.4f);
+        g_obs++;
+    }
+}
+
+/* A* over the nodes (0 where she is, 1 the goal), the ways between them looked at only when they could be shorter */
+static int search(float wall, float wa, float wb, int trig, int trig2)
+{
+    int i;
+    for (i = 0; i < g_nodes; i++)
+        g_node[i].g = 1e9f, g_node[i].from = -1, g_node[i].state = 0;
+    g_node[0].g = 0, g_node[0].f = hypotf(g_node[1].x - g_node[0].x, g_node[1].z - g_node[0].z), g_node[0].state = 1;
+    for (;;) {
+        int u = -1, v;
+        for (i = 0; i < g_nodes; i++)
+            if (g_node[i].state == 1 && (u < 0 || g_node[i].f < g_node[u].f))
+                u = i;
+        if (u < 0)
+            return 0;
+        if (u == 1)
+            return 1;
+        g_node[u].state = 2;
+        for (v = 1; v < g_nodes; v++) {
+            const float d = hypotf(g_node[v].x - g_node[u].x, g_node[v].z - g_node[u].z);
+            if (g_node[v].state == 2 || d > 40 || g_node[u].g + d >= g_node[v].g ||
+                !clear_way(u, v, wall, u == 0 ? wa : wall, v == 1 ? wb : wall, kSlope, trig, trig2))
+                continue;
+            g_node[v].g = g_node[u].g + d, g_node[v].from = u, g_node[v].state = 1;
+            g_node[v].f = g_node[v].g + hypotf(g_node[1].x - g_node[v].x, g_node[1].z - g_node[v].z);
+        }
+    }
+}
+
+static int emit(int to, float (*pts)[2])
+{
+    int chain[MAXN], n = 0, i, k;
+    for (i = to; i > 0 && n < MAXN; i = g_node[i].from)
+        chain[n++] = i;
+    for (k = 0; k < n && k < XSG_PATH_MAX; k++)
+        pts[k][0] = g_node[chain[n - 1 - k]].x, pts[k][1] = g_node[chain[n - 1 - k]].z;
+    return k;
+}
+
+/* The nearest place of her floor to (x, z), pushed off its rim toward the middle of its triangle */
+static int nearest(float x, float z, float y, float wall, float *ox, float *oz)
+{
+    float best = 1e9f;
+    int t, k, at = -1;
+    for (t = 0; t < g_n; t++) {
+        float d = 0, px = x, pz = z;
+        if (!walkable(t))
+            continue;
+        if (!over(t, x, z)) {
+            d = 1e9f;
+            for (k = 0; k < 3; k++) {
+                const float *a = corner(t, k), *b = corner(t, k + 1), ex = b[0] - a[0], ez = b[2] - a[2], n = ex * ex + ez * ez;
+                const float s = n > 0 ? fmaxf(0.0f, fminf(1.0f, ((x - a[0]) * ex + (z - a[2]) * ez) / n)) : 0;
+                const float qx = a[0] + s * ex, qz = a[2] + s * ez;
+                if (hypotf(x - qx, z - qz) < d)
+                    d = hypotf(x - qx, z - qz), px = qx, pz = qz;
+            }
+        }
+        d += 0.01f * fabsf(height(t, px, pz) - y);
+        if (d < best) {
+            const float *a = corner(t, 0), *b = corner(t, 1), *c = corner(t, 2);
+            const float cx = (a[0] + b[0] + c[0]) / 3, cz = (a[2] + b[2] + c[2]) / 3, m = hypotf(cx - px, cz - pz);
+            const float s = m > 1e-4f ? fminf(wall, m * 0.9f) / m : 0;
+            best = d, at = t, *ox = px + (cx - px) * s, *oz = pz + (cz - pz) * s;
+        }
+    }
+    return at >= 0 ? locate(*ox, height(at, *ox, *oz), *oz) : -1;
+}
+
+/* Her floor (minimap.c ground()) for the functions here; 0 none known */
+static int floor_of(const unsigned char *player)
+{
+    const unsigned char *ground = xsg_ground(player);
+    if (!ground || U16(ground, GROUND_COUNT) > MAXT || !PTR(ground, GROUND_TRIANGLES) || !PTR(ground, GROUND_VERTICES))
+        return 0;
+    g_n = U16(ground, GROUND_COUNT), g_tris = PTR(ground, GROUND_TRIANGLES), g_verts = PTR(ground, GROUND_VERTICES);
+    g_attrs = PTR(ground, GROUND_ATTRS);
+    return 1;
+}
+
+int xsg_path_hit(const void *player, const float *a, const float *b, float *out)
+{
+    const float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    float best = 2;
+    int t;
+    if (!floor_of((const unsigned char *)player))
+        return 0;
+    for (t = 0; t < g_n; t++) {     /* Moeller-Trumbore, the segment's nearest crossing of a floor walked on */
+        const float *p = corner(t, 0), *q = corner(t, 1), *r = corner(t, 2);
+        const float e1[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]}, e2[3] = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
+        const float h[3] = {d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
+        const float det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+        float s[3], qv[3], u, v, k;
+        if (!walkable(t) || fabsf(det) < 1e-9f)
+            continue;
+        s[0] = a[0] - p[0], s[1] = a[1] - p[1], s[2] = a[2] - p[2];
+        u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / det;
+        if (u < 0 || u > 1)
+            continue;
+        qv[0] = s[1] * e1[2] - s[2] * e1[1], qv[1] = s[2] * e1[0] - s[0] * e1[2], qv[2] = s[0] * e1[1] - s[1] * e1[0];
+        v = (d[0] * qv[0] + d[1] * qv[1] + d[2] * qv[2]) / det;
+        k = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det;
+        if (v >= 0 && u + v <= 1 && k >= 0 && k < best)
+            best = k;
+    }
+    if (best > 1)
+        return 0;
+    out[0] = a[0] + d[0] * best, out[1] = a[1] + d[1] * best, out[2] = a[2] + d[2] * best;
+    return 1;
+}
+
+int xsg_path_plan(const void *player_, float x, float y, float z, int skip_actor, int skip_unit, int blocked, float (*pts)[2], int *straight)
+{
+    const unsigned char *player = (const unsigned char *)player_;
+    const float *at = (const float *)(player + ACT_POSITION);
+    float gx = x, gz = z, wa, wb, got;
+    int from, goal, trig, trig2, pass, end, n = 0, o;
+    struct timespec t0, t1;
+
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    *straight = 1;
+    pts[0][0] = x, pts[0][1] = z;
+    xsg_path_last[0] = 1, xsg_path_last[1] = x, xsg_path_last[2] = z;
+    if (!floor_of(player))
+        return 1;               /* no floor known: straight, as before */
+    rim();
+    from = locate(at[0], at[1], at[2]);
+    if (from < 0)
+        return 1;
+    standing(player, at, skip_actor, skip_unit, blocked);
+    for (o = 0; o < g_obs; o++)         /* clicked into something that stands there: to its edge */
+        if (apart(o, gx, gz) < kClear) {
+            if (g_ob[o].round) {
+                const float d = hypotf(gx - g_ob[o].x, gz - g_ob[o].z), r = g_ob[o].r + kClear + 0.05f;
+                if (d > 1e-3f)
+                    gx = g_ob[o].x + (gx - g_ob[o].x) * r / d, gz = g_ob[o].z + (gz - g_ob[o].z) * r / d;
+            } else {
+                const float u = (gx - g_ob[o].x) * g_ob[o].dx + (gz - g_ob[o].z) * g_ob[o].dz;
+                const float v = (gz - g_ob[o].z) * g_ob[o].dx - (gx - g_ob[o].x) * g_ob[o].dz;
+                const float pu = g_ob[o].sx - fabsf(u), pv = g_ob[o].sz - fabsf(v);
+                const float nu = pu < pv ? (u < 0 ? -1 : 1) * (g_ob[o].sx + kClear + 0.05f) : u;
+                const float nv = pu < pv ? v : (v < 0 ? -1 : 1) * (g_ob[o].sz + kClear + 0.05f);
+                gx = g_ob[o].x + nu * g_ob[o].dx - nv * g_ob[o].dz, gz = g_ob[o].z + nu * g_ob[o].dz + nv * g_ob[o].dx;
+            }
+        }
+    goal = locate(gx, y, gz);
+    g_nodes = 0;
+    add_node(at[0], at[2], at[1], from);
+    wa = room(at[0], at[1], at[2], kWall);
+    if (goal >= 0) {
+        add_node(gx, gz, height(goal, gx, gz), goal);
+        wb = room(gx, g_node[1].y, gz, kWall);
+        /* the straight line, where it is free: as before */
+        if (gx == x && gz == z && clear_way(0, 1, kStraight, fminf(wa, kStraight), fminf(wb, kStraight), 0, -1, 0)) {
+            if (logging())
+                xsg_logf("[mouse] way: straight to %.2f,%.2f\n", x, z);
+            return 1;
+        }
+    }
+    *straight = 0;
+    trig = trigger(from);
+    trig2 = goal >= 0 ? trigger(goal) : 0;
+    if (goal < 0) {     /* not on her floor (over a railing, on another floor): the nearest place of hers */
+        float nx, nz;
+        goal = nearest(gx, gz, y, kWall, &nx, &nz);
+        gx = nx, gz = nz, trig2 = goal >= 0 ? trigger(goal) : 0;
+    }
+    for (pass = 0; pass < 2 && goal >= 0 && !n; pass++) {
+        const float wall = pass ? kTight : kWall;
+        g_nodes = 0;
+        add_node(at[0], at[2], at[1], from);
+        add_node(gx, gz, height(goal, gx, gz), goal);
+        wb = room(gx, g_node[1].y, gz, wall);
+        corners(wall, at[1]);
+        if (search(wall, fminf(wa, wall), fminf(wb, wall), trig, trig2))
+            n = emit(1, pts);
+    }
+    if (!n) {   /* nowhere near: as far as she gets toward it, of the places reached */
+        int best = 0, i;
+        for (i = 1; i < g_nodes; i++)
+            if (g_node[i].from >= 0 && hypotf(g_node[i].x - x, g_node[i].z - z) < hypotf(g_node[best].x - x, g_node[best].z - z))
+                best = i;
+        /* ... or straight on until the floor ends */
+        if (walk(from, at[0], at[2], x, z, trig, trig, &end, &got) || got > 0) {
+            const float sx = at[0] + (x - at[0]) * got * 0.95f, sz = at[2] + (z - at[2]) * got * 0.95f;
+            if (hypotf(sx - x, sz - z) < hypotf(g_node[best].x - x, g_node[best].z - z) - 0.3f) {
+                pts[0][0] = sx, pts[0][1] = sz, n = 1, best = -1;
+            }
+        }
+        if (best > 0)
+            n = emit(best, pts);
+        if (n && hypotf(pts[n - 1][0] - at[0], pts[n - 1][1] - at[2]) < 0.35f)
+            n = 0;
+    }
+    xsg_path_last[0] = (float)n;
+    for (o = 0; o < n; o++)
+        xsg_path_last[1 + 2 * o] = pts[o][0], xsg_path_last[2 + 2 * o] = pts[o][1];
+    if (logging()) {
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        xsg_logf("[mouse] way to %.2f,%.2f: %d points, %d nodes, %d things in the way, %d rim edges, %.2f ms:", x, z, n, g_nodes, g_obs,
+                 g_edges, (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6);
+        for (o = 0; o < n; o++)
+            xsg_logf(" %.2f,%.2f", pts[o][0], pts[o][1]);
+        xsg_logf("\n");
+        for (o = 0; o < g_obs; o++)
+            xsg_logf("[mouse]   in the way: %s at %.2f,%.2f size %.2f,%.2f\n", g_ob[o].round ? "round" : "box", g_ob[o].x, g_ob[o].z,
+                     g_ob[o].round ? g_ob[o].r : g_ob[o].sx, g_ob[o].sz);
+        xsg_logf("[mouse]   triggers: hers %d, the goal's %d\n", trig, trig2);
+    }
+    return n;
+}

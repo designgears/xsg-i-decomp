@@ -79,6 +79,8 @@ static unsigned char *ground(const unsigned char *player)
         g = mine;
     return g && u16at(g, GROUND_COUNT) && ptrat(g, GROUND_VERTICES) && ptrat(g, GROUND_TRIANGLES) ? g : 0;
 }
+/* field_path.c: the mouse's way goes over the same */
+unsigned char *xsg_ground(const unsigned char *player) { return ground(player); }
 
 static unsigned attr_of(const unsigned char *g, const unsigned char *t)
 {

@@ -103,6 +103,20 @@ The game's own field camera is the map's and takes no input; only the third-pers
   A.G.W.S. parts seller in cf2120) talks through an unseen stand-in at the counter's front edge: a click on the one drawn
   walks her to the nearer stand-in, since she can never come within `checkTalk`'s reach of the other. A point behind the
   camera (w <= 0) counts as off screen: projected, it lands mirrored, and a door behind cf1751's camera took every click.
+- The way a click walks (port/runtime/field_path.c), planned once per click: over the floor she stands on (minimap.c
+  `ground()`, her part of the room's walk mesh, Undulate.c), past what the game stops her with (look_at_player.c
+  `HitCheckActor`'s people, init_uwamono_sys.c `HitCheckMapUnit`'s circles and boxes: bodies, crates, closed doors; not
+  the one clicked). Where the straight line is clear (on the floor all the way, 0.1 m off its rim or as near as the nearer
+  end is, and clear of all that) it is the way, as before. Otherwise the shortest way between the floor's inner corners
+  and round what stands there, 0.3 m off the rim (0.12 where that leaves none), never over a walk-in trigger other than
+  the one she or the goal stands on (a door she would go through). She turns for the next point once within 0.45 m of
+  one, which cuts the corner short. The spot clicked is where the pointer's ray
+  first meets that floor (on a floor under a gallery or below stairs it lands there, not at her own height); a spot off
+  it (a wall, a railing, a floor not linked to hers) or inside what stands there moves to the nearest place she can
+  stand. Nothing reachable: as far as she gets toward it, or nothing when that is where she is. She moves only by the
+  stick (the pad's), so events, traps and enemies see a pad. Stopped for 40 frames (someone stepped in), the way is
+  planned once more with the spot ahead of her kept clear; stopped again, she stops as before. A plan takes 0.1 to 7 ms
+  (cf2180: 500 triangles, 160 places). Holding the button steers as before, toward the pointer, without a plan.
 - What the pointer says: over a door the hand gets a small "Open" tag, over a terminal, desk or switch "Use"
   (`GpuMouse.g_use`, hud.cpp `UseTag`), since those have no outline; at the screen's right or bottom edge the tag goes to
   the hand's other side. Greyed battle commands and Ethers / items say why
@@ -140,7 +154,10 @@ Xenocard game only player 1 (pad 1) is driven by the mouse.
 ## Testing
 
 `[debug] menu_test_set` takes `MOVE=x/y`, `CLICK=x/y[/button]`, `PRESS` / `RELEASE` (same form) and `WHEEL=n` (game
-coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and field walking.
+coordinates) at a vsync; `XSG_MOUSE_LOG=1` logs presses, taps, list clicks and field walking (each way planned: its
+points, what is in the way, the time it took). `xsg_path_last` holds the last way (count, then x, z);
+`.work/tools/path/path.py` clicks world spots in a room and draws her way and trail on the picture, `plan_view.py` the
+room's walk mesh from above.
 
 A test that drives the game over the agent link (`wingame.py`) moves the real pointer with `g.ui("input=0:MOVE:x/y:1")`
 and clicks with `g.ui("input=0:CLICK:x/y:3")` (`MCLICK`, `RCLICK`: the middle and right buttons; window pixels; `xsginput::TestInput` makes SDL events, which reach the

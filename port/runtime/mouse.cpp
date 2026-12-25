@@ -1,5 +1,6 @@
 /* Native mouse, the game's side: xsg_mouse.h, port/docs/MOUSE.md. */
 #include "xsg_mouse.h"
+#include "field_path.h"
 #include "field_use.h"
 #include "gpu_ipc.h"
 
@@ -18,6 +19,7 @@ extern void* xglStudioGetCamera2(int camera_id);
 extern void xglSoundEffectNormalID(int sound_id, int variant);
 extern char CfCameraDefine[];
 extern char actor[];   // ActRecord actor[64] (src/main/act_1.h)
+extern char MapUnit[]; // MapUnitSlot MapUnit[64] (src/main/map_2.h)
 }
 
 extern "C" void* xsg_gpu_shm_base(void);   // gpu_client.cpp
@@ -235,13 +237,51 @@ V2 Project(const uint8_t* cam, float x, float y, float z) {
     return {gx, gy, std::isfinite(gx) && std::isfinite(gy)};
 }
 
+// Project's inverse onto the level y: where on her floor the pointer (gx, gy) points.  The click's spot by it: the ground's
+// screen Jacobian at her (what holding steers by) is off by metres at the far end of a room under the game's perspective
+bool Unproject(const uint8_t* cam, float gx, float gy, float y, float* x, float* z) {
+    const float* m = reinterpret_cast<const float*>(cam + 0x470);
+    const float* off = reinterpret_cast<const float*>(cam + 0x70);
+    const float* sc = reinterpret_cast<const float*>(cam + 0x80);
+    if (sc[0] == 0 || sc[1] == 0) return false;
+    const float X = (gx - off[0] + 2048.0f - 256.0f) / sc[0], Y = (gy - off[1] + 2048.0f - 224.0f) / sc[1];
+    // r[c] - X r[3] = 0 and r[1] - Y r[3] = 0, linear in x and z
+    const float a = m[0] - X * m[3], b = m[8] - X * m[11], e = -(y * (m[4] - X * m[7]) + m[12] - X * m[15]);
+    const float c = m[1] - Y * m[3], d = m[9] - Y * m[11], f = -(y * (m[5] - Y * m[7]) + m[13] - Y * m[15]);
+    const float det = a * d - b * c;
+    if (std::fabs(det) < 1e-9f) return false;
+    *x = (e * d - b * f) / det, *z = (a * f - e * c) / det;
+    return *x * m[3] + y * m[7] + *z * m[11] + m[15] > 1e-5f && std::isfinite(*x) && std::isfinite(*z);   // ahead of the camera
+}
+
+// The pointer's ray, from just ahead of the camera to `below` metres under the level y: where a click lands on a floor over or
+// under hers (a gallery, the stairs down from the spaceport's ship) is its first crossing of the walk mesh
+bool Ray(const uint8_t* cam, float gx, float gy, float y, float below, float* a, float* b) {
+    const float* m = reinterpret_cast<const float*>(cam + 0x470);
+    float x0, z0, x1, z1;
+    if (!Unproject(cam, gx, gy, y, &x0, &z0) || !Unproject(cam, gx, gy, y - 1.0f, &x1, &z1)) return false;
+    // w (the depth) along the ray, from the first point by the metre downward: start where it is just ahead of the camera
+    const float w0 = x0 * m[3] + y * m[7] + z0 * m[11] + m[15];
+    const float w1 = x1 * m[3] + (y - 1.0f) * m[7] + z1 * m[11] + m[15];
+    if (!(w1 > w0)) return false;
+    const float from = std::max(-below, (1e-3f - w0) / (w1 - w0));
+    a[0] = x0 + (x1 - x0) * from, a[1] = y - from, a[2] = z0 + (z1 - z0) * from;
+    b[0] = x0 + (x1 - x0) * below, b[1] = y - below, b[2] = z0 + (z1 - z0) * below;
+    return true;
+}
+
 // click-to-walk / walk-and-use state
 struct Walk {
     bool on = false;
     float tx = 0, tz = 0;    // world target
+    float ty = 0;            // ... its height (a person on a gallery over her floor)
     FieldUse use;            // what to use there (field_use.h; kind 0: a spot)
     uint32_t start = 0, best_t = 0, face = 0;   // face: when she arrived and turned to it (0: still walking)
+    uint32_t leg = 0;             // when she set out for the point she walks to now
     float best = 1e9f;
+    float way[XSG_PATH_MAX][2];   // the points to walk through (field_path.c), the last where she stops
+    int ways = 0, at = 0;         // how many, and the one she walks to now
+    bool again = false;           // planned again once, after she got stuck
 } g_walk;
 uint32_t g_press_frame;
 bool g_pressing;
@@ -533,6 +573,18 @@ void xsg_mouse_field_cancel(void) {
     g_shot = 0;
 }
 
+// The way to the walk's target (field_path.c): once per click, and once more when something stops her on it
+static void Plan(const float* pos, bool blocked) {
+    const FieldUse& u = g_walk.use;
+    const bool unit = u.kind == kUseSymbol || u.kind == kUseBox || u.kind == kUseDoor;
+    int straight = 1;
+    g_walk.ways = xsg_path_plan(reinterpret_cast<const char*>(pos) - 0x10, g_walk.tx, g_walk.ty, g_walk.tz,   // the leader's actor
+                                u.kind == kUsePerson ? u.index : -1, unit ? u.index : -1, blocked, g_walk.way, &straight);
+    g_walk.at = 0;
+    g_walk.best = 1e9f, g_walk.best_t = g_walk.leg = xsg_frame;
+    if (!g_walk.ways && u.kind) g_walk.face = xsg_frame;   // as near as she gets already: turn to it
+}
+
 int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
     Update();
     if (!g_m.active || !g_m.field) { xsg_mouse_field_cancel(); return 0; }
@@ -582,10 +634,22 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
             g_walk.on = true;
             g_walk.use = u;
             g_walk.tx = u.kind ? u.x : pos[0] + wx, g_walk.tz = u.kind ? u.z : pos[2] + wz;
+            g_walk.ty = u.kind == kUsePerson ? *reinterpret_cast<const float*>(actor + u.index * 0xA70 + 0x14)
+                      : u.kind == kUseSymbol || u.kind == kUseBox || u.kind == kUseDoor
+                          ? *reinterpret_cast<const float*>(MapUnit + u.index * 0x300 + 0x14)
+                          : pos[1];
+            if (float a[3], b[3], hit[3]; !u.kind && Ray(cam, float(g_m.x), float(g_m.y), pos[1], 20.0f, a, b) &&
+                                          xsg_path_hit(reinterpret_cast<const char*>(pos) - 0x10, a, b, hit))
+                g_walk.tx = hit[0], g_walk.ty = hit[1], g_walk.tz = hit[2];
+            else if (!u.kind)
+                Unproject(cam, float(g_m.x), float(g_m.y), pos[1], &g_walk.tx, &g_walk.tz);
             g_walk.start = g_walk.best_t = xsg_frame;
             g_walk.face = 0;
             g_walk.best = 1e9f;
+            g_walk.again = false;
             if (Log()) std::fprintf(stderr, "[mouse] walk to %.2f,%.2f (use kind %d #%d)\n", g_walk.tx, g_walk.tz, u.kind, u.index);
+            Plan(pos, false);
+            if (!g_walk.ways && !u.kind) g_walk.on = false;   // nowhere nearer to go
         }
     }
     // right press: turn to the pointer and shoot (crates, statues, the Gnosis attack's rescues); the overhead camera
@@ -629,11 +693,31 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
             dx = u.fx - pos[0], dz = u.fz - pos[2];
             mag = 72.0f;
         } else {
-            dx = g_walk.tx - pos[0], dz = g_walk.tz - pos[2];
-            const float dist = std::sqrt(dx * dx + dz * dz);
+            float dist, left = 0;
+            for (;;) {   // past a corner of the way (near enough: she cuts it short): on to the next point
+                dx = g_walk.way[g_walk.at][0] - pos[0], dz = g_walk.way[g_walk.at][1] - pos[2];
+                dist = std::sqrt(dx * dx + dz * dz);
+                if (g_walk.at >= g_walk.ways - 1 || dist >= 0.45f) break;
+                ++g_walk.at;
+                g_walk.best = 1e9f, g_walk.best_t = g_walk.leg = xsg_frame;
+            }
+            const bool last = g_walk.at >= g_walk.ways - 1;
             if (dist < g_walk.best - 0.05f) g_walk.best = dist, g_walk.best_t = xsg_frame;
-            if (dist < (u.kind ? u.arrive : 0.35f) || xsg_frame - g_walk.best_t > 40 || xsg_frame - g_walk.start > 600) {
-                if (Log()) std::fprintf(stderr, "[mouse] walk arrives: %.2f away after %u frames\n", dist, unsigned(xsg_frame - g_walk.start));
+            const bool stuck = xsg_frame - g_walk.best_t > 40 || xsg_frame - g_walk.leg > 600;
+            // stopped by something the plan did not know of (not just short of what she walks up to): once more, round it
+            if (stuck && !g_walk.again && (!last || dist > 1.0f)) {
+                if (Log()) std::fprintf(stderr, "[mouse] walk blocked at point %d of %d, %.2f away: once more\n", g_walk.at + 1, g_walk.ways, dist);
+                g_walk.again = true;
+                Plan(pos, true);
+                if (!g_walk.ways && !u.kind) {
+                    g_walk.on = false;
+                    return 0;
+                }
+                *sx = 0, *sy = 0;
+                return 1;
+            }
+            if ((last && dist < (u.kind ? u.arrive : 0.35f)) || stuck) {
+                if (Log()) std::fprintf(stderr, "[mouse] walk arrives: %.2f away from point %d of %d after %u frames\n", dist, g_walk.at + 1, g_walk.ways, unsigned(xsg_frame - g_walk.start));
                 if (!u.kind) {
                     g_walk.on = false;
                     return 0;
@@ -642,7 +726,9 @@ int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
                 *sx = 0, *sy = 0;
                 return 1;
             }
-            mag = dist > 2.5f ? 127.0f : 72.0f;
+            for (int k = g_walk.at + 1; k < g_walk.ways; ++k)
+                left += std::hypot(g_walk.way[k][0] - g_walk.way[k - 1][0], g_walk.way[k][1] - g_walk.way[k - 1][1]);
+            mag = dist + left > 2.5f ? 127.0f : 72.0f;
         }
     } else {
         return 0;
