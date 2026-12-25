@@ -99,13 +99,16 @@ static int ignored_by_default(int s) { return s == 17 || s == 18 || s == 23 || s
 /* the x32 handler, on this thread, below whatever the interrupted code was building */
 static void call_handler(int s)
 {
-    hw_adopt_thread();
+    /* a thread Windows starts for the console's events, one per event: its x32 state (a 1 MB shadow stack) goes
+     * again when the handler returns */
+    int adopted = hw_adopt_thread();
     int32_t *e = P(host_self->errno_off), saved = *e;
     uint32_t sp = x32_sp;
     x32_sp = (sp - 0x10000) & ~15u;
     ((void (*)(uint32_t, uint32_t, uint32_t))x32_fn(sig_handler[s]))((uint32_t)s, 0, 0);
     x32_sp = sp;
     *e = saved;
+    if (adopted) hw_unadopt_thread();
 }
 
 /* what Linux does with a signal that comes: the handler, nothing, or the end of the process */

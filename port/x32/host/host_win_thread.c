@@ -135,6 +135,15 @@ void host_threads_init(void)
     hw_thread_guarantee();
 }
 
+void hw_unadopt_thread(void)
+{
+    struct host_thread *t = host_self;
+    if (!t) return;
+    host_self = NULL;
+    x32_sp = 0;
+    thread_release(t);
+}
+
 int hw_adopt_thread(void)
 {
     if (host_self) return 0;

@@ -113,9 +113,9 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   The crash report's eip, esp and stack scan are zero for the same reason; its native stack below them is complete.
 - Windows x64 (`xsg64.exe`, X32.md, On Windows): built by `.work/linux/winbuild.sh` and packed beside `xsg.exe`,
   has never run. Its folders are `xsg.exe`'s now. First run on t3box1 (`.work/tools/builds/t3box1-steps.md`): the
-  self-test, a field room, a fight, a save loaded by the other build, frame times of both. Not done after that: a
-  console event thread's shadow stack is not freed when it ends (one per Ctrl+C or closing); merging more than two
-  placeholders at once is done two at a time, which is what Microsoft documents, untried with more.
+  self-test, a field room, a fight, a save loaded by the other build, frame times of both. Not done after that:
+  merging more than two placeholders at once is done two at a time, which is what Microsoft documents, untried with
+  more.
 - `x32 lower`: InitialExec TLS on ELF.
 
 ## Accessibility and controls (MENU.md, Accessibility)

@@ -44,7 +44,8 @@ void hw_fds_init(void);
 /* ---- threads (host_win_thread.c) -------------------------------------------------------- */
 /* gives a thread Windows started (a console control handler, a timer) an x32 errno and shadow
  * stack, so it may call into the x32 world; 0 when it has them already */
-int hw_adopt_thread(void);
+int hw_adopt_thread(void);       /* 1 when this Windows thread got its x32 state now */
+void hw_unadopt_thread(void);    /* and gives it back (its shadow stack, errno) */
 /* the renderer's shared mapping, [off, off+len) of the window: its words wake by named event */
 void hw_ipc_init(uint32_t off, uint32_t len);
 void hw_thread_guarantee(void);  /* stack the fault handler keeps for itself on this thread */
