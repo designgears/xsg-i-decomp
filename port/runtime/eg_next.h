@@ -18,7 +18,9 @@ typedef struct {
     uint32_t pad;               /* xsg_frame when its pad was read: its time is the end of that vblank (GpuShm vblank0, period) */
     uint32_t built_us, next_us; /* from the pad being read to here; how much of that went into what is next */
     uint32_t looks;             /* 1: the third-person camera's, a HudLook, follows */
-    uint32_t show, pad_[2];     /* show: the width in the GS's pixels this picture is framed at, black beside it; 0: all (wide_frame.c) */
+    uint32_t show;              /* the width in the GS's pixels this picture is framed at, black beside it; 0: all (wide_frame.c) */
+    uint32_t field;             /* 1: a field room by the game's camera: where its set ends beside 4:3 is black (eg_edges.cpp) */
+    uint32_t pad_;
 } EgStep;
 
 /* EG_NEXT, then the model's matrices, n of 4 x 4: those that a block's list names (EgMesh.block at 0x30, from 1) */

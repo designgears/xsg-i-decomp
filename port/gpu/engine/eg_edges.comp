@@ -1,0 +1,37 @@
+#version 450
+// Where a field room's set ends beside 4:3 (eg_edges.cpp): for each row of the scene, how far in from the picture's left and right edge
+// nothing of the set covers it (the sky, or nothing: eg_side.h), when that stops beside 4:3.  0 where it goes on into the 4:3 picture:
+// a sky the original shows there too.
+layout(local_size_x = 64) in;          // a row each
+layout(set = 0, binding = 0) uniform sampler2D depth;
+layout(set = 0, binding = 1) uniform sampler2D base;
+layout(std430, set = 0, binding = 2) writeonly buffer Runs { ivec2 run[]; };
+layout(std430, set = 0, binding = 3) buffer Most { int most[]; };      // the longest of each 32 rows, left and right (0 before)
+layout(push_constant) uniform P {
+    ivec4 a;        // x: the side targets' margin, y: the width beside 4:3 at each side, z, w: the scene's size
+    vec4 b;
+} p;
+shared int first[2];
+
+bool Open(int x, int y) {
+    const ivec2 q = ivec2(x, y) + p.a.x;
+    return texelFetch(depth, q, 0).r <= 0.0 || (uint(texelFetch(base, q, 0).a * 255.0 + 0.5) & 15u) == 7u;     // (eg_draw.h Class::kSky)
+}
+
+void main() {
+    const int y = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationID.x), beside = p.a.y;
+    if (t == 0) first[0] = first[1] = beside + 1;
+    barrier();
+    // the first pixel of the set from each edge, up to the first of 4:3
+    int l = beside + 1, r = beside + 1;
+    for (int x = t; x <= beside; x += 64) {
+        if (x < l && !Open(x, y)) l = x;
+        if (x < r && !Open(p.a.z - 1 - x, y)) r = x;
+    }
+    atomicMin(first[0], l), atomicMin(first[1], r);
+    barrier();
+    if (t != 0) return;
+    const ivec2 o = ivec2(first[0] > beside ? 0 : first[0], first[1] > beside ? 0 : first[1]);
+    run[y] = o;
+    atomicMax(most[(y >> 5) * 2], o.x), atomicMax(most[(y >> 5) * 2 + 1], o.y);
+}

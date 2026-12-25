@@ -24,6 +24,7 @@
 #include "eg_book.h"
 #include "eg_draw.h"
 #include "eg_drops.h"
+#include "eg_edges.h"
 #include "eg_fixed.h"
 #include "eg_frame.h"
 #include "eg_light.h"
@@ -705,6 +706,8 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     g_plan = picture::Next(period);
     if (g_plan.wide > 512.0f && !Beside(f)) Narrow(g_plan);
     else if (g_plan.w == g_narrow) g_narrow = 0;
+    const bool lay_edges = edges::Wanted(f, g_plan.wide);
+    WantSides(64, lay_edges);                     // (before the parts are built: what the sides draw is worked out with them)
     surface::Tick(*g_dev);
     LightSettings();
     mouse::Ask();
@@ -737,12 +740,14 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     BeginBuffers(st, f);
     SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, pb};
     uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it
+    uint32_t edged = ~0u;                       // ... or of the sky, which may come after them: where the set ends is laid black after that
     if (SidesWanted()) {
         uint32_t seen[64] = {}, most = 0;
         for (uint32_t i = 0; i < b.draws.size(); ++i) {
             const Draw& d = b.draws[i];
             if (!d.screen) continue;
-            if (d.cls <= Class::kCover && d.strip == 0) opaque = i;
+            if (d.cls <= Class::kCover && d.strip == 0) opaque = edged = i;
+            else if (d.cls == Class::kSky) edged = i;
             const uint32_t cam = f.parts[d.part].p.camera & 63;
             if (++seen[cam] > most) most = seen[cam], scene.cam = &f.cams[cam];
         }
@@ -762,11 +767,13 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
         if (k == end && k) EndScene(st, f, end), picture::Lap(*cmd, picture::kEndPass);
         for (; next < ends[k]; ++next) {
             DrawPart(st, f, pb, b.draws[next], next);
-            if (next != opaque || !g_after_opaque) continue;
+            const bool after = next == opaque && g_after_opaque, edge = next == edged && lay_edges;
+            if (!after && !edge) continue;
             const int32_t into = st.target;
             st.Leave();
             scene.color = BufferImage(into);
-            g_after_opaque(*cmd, scene);
+            if (after) g_after_opaque(*cmd, scene);
+            if (edge) edges::Lay(*cmd, scene);
         }
         if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
     }
@@ -791,6 +798,16 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
 }
 
 /* [debug] engine_shot = v,..: the picture made at these vblanks, raw RGBA, into native_dir (engine_sides = 1: and what stands beside it) */
+void Shots() {
+    g_shots.clear();
+    if (const std::string v = xsgcfg::Get("debug.engine_shot"); !v.empty())
+        for (const char *s = v.c_str(), *e = s; *s; s = *e ? e + 1 : e) {
+            char* end;
+            const unsigned long at = std::strtoul(s, &end, 0);
+            if ((e = end) == s) break;
+            g_shots.insert(uint32_t(at));
+        }
+}
 void Shot(uint32_t frame, const Vulkan::Image& img, const char* what, uint32_t bytes) {
     const uint32_t w = img.get_width(), h = img.get_height();
     Vulkan::BufferCreateInfo bi = {};
@@ -882,6 +899,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->came = xsgrate::Ns();
     n->f.vsync = s.frame;
     n->f.show = s.show;
+    n->f.field = s.field != 0;
     ++g_done;
     Bury();
     /* With nothing drawn between the steps (frame_rate = original) a step's picture stays for the whole step: the time resolution =
@@ -922,6 +940,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     picture::Init(*dev);
     InitSides(*dev);
     mouse::Init(*dev);
+    edges::Init(*dev);
     InitLight(*dev);
     photo::Init(*dev, shm);
     InitBook(*dev);
@@ -954,12 +973,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     g_on = xsgdraw::Engine();
     g_alone = g_on && !(alone && !std::strcmp(alone, "0"));       // (the game says so with its first vblank)
     if (const char* s = xsgcfg::CStr("debug.native_dir"); s && *s) g_dir = s;
-    if (const char* s = xsgcfg::CStr("debug.engine_shot"))
-        for (char* end; *s; s = *end ? end + 1 : end) {
-            const unsigned long v = std::strtoul(s, &end, 0);
-            if (end == s) break;
-            g_shots.insert(uint32_t(v));
-        }
+    Shots();
     if (const char* s = xsgcfg::CStr("debug.engine_seq"); s && std::strchr(s, ','))
         g_seq[0] = uint32_t(std::strtoul(s, nullptr, 0)), g_seq[1] = uint32_t(std::strtoul(std::strchr(s, ',') + 1, nullptr, 0));
 }
@@ -1058,7 +1072,7 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
     std::lock_guard<std::mutex> l(g_busy);
     static uint32_t version = ~0u;
     static bool wanted;
-    if (version != xsgcfg::Version()) version = xsgcfg::Version(), wanted = xsgdraw::Engine();
+    if (version != xsgcfg::Version()) version = xsgcfg::Version(), wanted = xsgdraw::Engine(), Shots();   // (a test asks for shots as it goes)
     /* Off when the game is too: it hears of the switch only once settings.ini is saved (600 ms later), and until then it draws for
        this engine alone, which leaves the GS nothing to show (a black picture for that long) */
     if (const bool on = wanted || g_alone; on != g_on) {

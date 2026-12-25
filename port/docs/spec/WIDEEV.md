@@ -120,6 +120,12 @@ usual kind). Seen since by their own arrival (looks, 2026-12-25, `.work/tools/lo
 the next room (`.work/shots/sides/ev/r13/`, 143 pictures), the four on arrival and after walking (`.work/shots/sides/tour/r13/`). All whole beside 4:3;
 what `sideflags.py` flags there is a plain white wall (cf0322) or a dark room (cf0681), the same inside 4:3.
 
+**Where the set ends (edges, 2026-12-26, `.work/shots/edges/`)**: every field room once where she comes in, at 21:9 by the game's camera,
+measured by the side targets rather than by colour (`.work/tools/edges/scan.py`: the share beside 4:3 that no surface of the set covers, the
+sky or nothing; `all/scan.txt`, `worst.py`). Of 352 rooms 11 show sky inside 4:3 (open rooms); 45 (23 sets) have uncovered sides, 26 of them at
+16:9 too: mostly black nothing (cf2550's house, the forest cf2500/2510/2410, cf0100, cf0260, cf0860), in the Woglinde's corridors (cf0060,
+cf0110) the cabins' stars. Since then that is black and the set's cut edge fades into it (CAMERA.md, "Where a field room's set ends").
+
 **The Elsa at her berth (sides3, 2026-12-25, `.work/shots/sides3/`)**: in the dock colony (cf1210, cf1211 and the test room cf9051, map 1600
 MC_KOU01) a blue-and-white hull with bright floor-like panels shows at the right beside 4:3, at 16:9 and more at 21:9. It is not a piece of
 another set: hiding every block of the room leaves it, hiding the figures takes it away. It is the Elsa, docked: cf1210's script places

@@ -221,6 +221,22 @@ scenery that was never there: `port/runtime/wide_frame.c`, a line each (the scen
 pixels), carried by `EgStep.show`, so with `renderer.engine = new` only.  ev2401 (the hangar's back wall, which ends at 16:9 too) and
 ev2090 (the galley's open door) are framed at 588, about 3:2.
 
+## Where a field room's set ends beside 4:3 (`port/gpu/engine/eg_edges.cpp`)
+
+By the game's own camera 45 field rooms (23 sets) end inside the wide picture, 26 of them at 16:9 too (every room once where she
+comes in, 2026-12-26: spec/WIDEEV.md, "Where the set ends"). Mostly black nothing beyond them; in the Woglinde's corridors (cf0060,
+cf0110) the stars of the cabins' sky, which nobody inside sees at 4:3. Beside 4:3, in each row, what no surface of the set covers from
+the picture's edge inward (the sky, or nothing: the side targets, `eg_side.h`) is black, and the set darkens into it over a 30th of the
+picture's height: the share of what has ended in a box round each pixel, so the soft edge follows the set's shape and moves with it.
+A row whose open part goes on into 4:3 is left as it is: that sky is the original's (cf2130's windows). Inside 4:3 nothing changes, and
+the darkening goes to nothing toward its edge. The black is laid after the last opaque surface or sky, so smoke and glass come over it, and
+before the interface. The picture is not made narrower: its width moving as she walks was judged worse than a black corner.
+
+The game says which pictures are a field room by its own camera (`EgStep.field`: the room's name begins with `cf`, not third person), so
+not cutscenes and not the third-person camera; nothing with `engine = ps2`. It has no setting: it comes with the wide picture.
+`[debug] engine_edges = 0` leaves it out, to compare. It needs the side targets, which High and Ultra draw anyway; with Standard it brings
+them in field rooms. It costs 0.07 ms a picture at 3440 x 1440, High (drawn at 200 %; RTX 5090, `[debug] gpu_prof`'s `[prof] edges`).
+
 ## In-between pictures
 
 With `[display] frame_rate` above the original the renderer makes pictures of its own between two of the game's.  For

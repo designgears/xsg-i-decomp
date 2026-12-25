@@ -72,6 +72,12 @@ As of 2026-12-25. Take a line out when it is done.
   size, an image without its picture). Crash-only pass at Ultra over the Theater's 169 scenes not run at Ultra before, fast-forwarded (`crash6.sh`,
   `.work/shots/picture6/crash/done.txt`): all to their ends, xsg-gpu never fell over, no error line.
   Not seen: Windows, other cards, the Vulkan validation layer (not installed on cachy).
+- Where a field room's set ends beside 4:3 (2026-12-26, `.work/tools/edges/`, `.work/shots/edges/`): black there and the set's cut edge
+  fading into it (CAMERA.md). Before/after of the worst dozen and cf0060 `after2/before_after.jpg`; walks at 3440x1440, High, through cf0060
+  and cf0100 (`walk/*.mp4`, `walk/*_strip.jpg`): the black and the fade stay on the set's edges, no shimmer. Not done: the stars behind
+  a closed set's gaps in third person (cf0060, cf0110: "no sky in a room that is closed"), which wants a table of such rooms made from several
+  places in each (`scan.py` sees one), keeping the sky where in doubt. Not seen: Windows, other cards, cutscenes in field rooms by their
+  own cameras (it is on there too, `EgStep.field` is the room's name).
 - cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
   Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
   pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).
