@@ -23,6 +23,7 @@ layout(location = 2) out vec2 o_motion;
 layout(location = 3) out uint o_object;
 layout(location = 4) out vec2 o_share;
 #include "eg_texture.glsl"
+#include "eg_beside.glsl"
 
 vec2 Octahedron(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
@@ -31,7 +32,7 @@ vec2 Octahedron(vec3 n) {
 
 void main() {
     const int side = d.mode.x >> 8 & 3, kind = d.side.w & 15, flags = d.side.w >> 4 & 15;
-    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y) || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));   // (eg_part.frag)
+    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y || SeenIn43()) || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));   // (eg_part.frag)
     const vec3 flat_ = cross(dFdx(v_eye), dFdy(v_eye));
     vec4 t;
     const vec4 c = Textured(floor(v_col + 1.0 / 256.0), v_st, t);

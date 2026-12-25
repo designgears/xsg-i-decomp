@@ -45,6 +45,15 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
 - ev2020's see-through figure (2700 to 2810) is whole with the classic renderer at 21:9; the new engine draws none of it (`ev2020_pair.jpg`,
   new left). Not a widescreen matter: it is missing in the middle too. Not the drop beside 4:3; cause not found.
 
+**Field rooms, sides a flat colour (sides, 2026-12-25, `.work/shots/sides/`)**: in cf0351 (Virgil's talk) and cf0390 (at the hangar's desk) the
+sides beyond 4:3 were a pale flat colour or a grey veil, cut straight at 4:3. It was the room's own wall the game's camera looks in through: the VU
+drops its triangles, the new engine kept them beside 4:3. Now a triangle that is also seen in 4:3 is dropped beside it too (`CAMERA.md`). Before
+and after: `d4walk/walk_05.png` and `d4fix/walk_03.png` (16:9), `d4fix_uw/walk_03.png` (21:9), `d4fix_43/walk_03.png` (4:3, as before);
+`.work/route/shots/fail_1798201091.png` and `v390l/cf0390_w01.png`. ev2160's tunnel and ev3391's close-up stay as they were (`ev/fix/`).
+All 361 field rooms that can be walked into, one picture each at 16:9 from where she comes in (`fix/scan.txt`, `fix_low_sheet.png`): none
+with a flat side; the plainest are dark rooms with plain walls. The Command Center's teal veil (`fail_1798200694.png`, in the event after the
+`lure` leg) looks the same but was not seen again.
+
 ## How far it got
 
 137 of 181 scenes, a picture every second, at 21:9 (1720x720, half of 3440x1440); 16:9 is worked out from the same pictures, not played.

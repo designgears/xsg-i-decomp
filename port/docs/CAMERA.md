@@ -103,7 +103,11 @@ Figures that a script switches on or off just outside 4:3, in the middle of a sh
 
 The new engine drops such triangles as the VU does only inside the 4:3 picture.  Beside it a triangle with a corner outside the guard band
 or behind the camera is drawn (`eg_part.frag`, `eg_side.frag`: draws into the screen, mode bit 8192).  That closes the end of ev2160's warp
-tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it.  A sky the game marks (`kind` bits 8 to 15,
+tunnel without a dome.  Inside 4:3 the rule stays, since close-ups through a wall count on it, and so does it beside 4:3 for a triangle
+that is also seen in the 4:3 picture (`eg_beside.glsl`): there the game counts on the drop too.  Kept, the room's own wall that the camera looks
+in through covered the sides up to a hard edge at 4:3, a flat pale colour or a veil (cf0351 Virgil's talk, cf0390 at the hangar's desk).  To
+tell, each fragment gets its triangle's three corners (`eg_part.vert v_corner`: in a strip any three in a row have different vertex numbers
+mod 3) and cuts the triangle to what lies in front of the camera inside the middle 512 pixels.  A sky the game marks (`kind` bits 8 to 15,
 `sky_kinds.h`) keeps the rule beside 4:3 too: it is a few huge pieces over one another, and the drop picks the one to be seen.  Kept,
 another piece of ev2020's space covered its star field beside 4:3 (200 to 400).  Such a triangle's corners keep their
 depth unclamped (`eg_part.vert`): it runs straight in clip space, so what the GPU cuts off at the camera lies at the right depth.  Clamped,

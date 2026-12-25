@@ -14,6 +14,7 @@ layout(location = 0) out vec4 o_col;
 layout(location = 8) in vec4 v_clip;
 #endif
 #include "eg_texture.glsl"
+#include "eg_beside.glsl"
 #ifdef SKY
 #define SKY_SIZE d.wrap.zw
 vec4 Texel(ivec2 i, ivec2 size) { return Texel(i); }
@@ -23,10 +24,10 @@ vec4 Texel(ivec2 i, ivec2 size) { return Texel(i); }
 void main() {
     const int side = d.mode.x >> 8 & 3;
     // The VU drops a triangle with a corner far outside or behind the camera.  The game's own cameras count on it (close-ups through
-    // a wall), the free one must not lose the floor at her feet.  Beside the 4:3 picture it is kept: nothing there was made to be
-    // seen without it, and the room would end there (bit 8192: into the screen, whose 4:3 part is the middle 512 pixels).  Not a
+    // a wall), the free one must not lose the floor at her feet.  Beside the 4:3 picture one not seen in 4:3 is kept: nothing there was
+    // made to be seen without it, and the room would end there (bit 8192: into the screen, whose 4:3 part is the middle 512 pixels).  Not a
     // sky's: a few huge pieces of it overlap, and the drop picks the one seen (ev2020's star field, under another piece beside 4:3).
-    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y) || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));
+    const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y || SeenIn43()) || v_gone != 0 || (side != 0 && gl_FrontFacing == (side == 1));
     const vec4 at = v_out > 0.0 ? v_flat : v_col;
     vec4 c = floor(at + 1.0 / 256.0);
     if (FINE) c.rgb = at.rgb;

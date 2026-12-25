@@ -133,7 +133,9 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Films: a light column 1 pixel wide at the right edge of the picture (x 1118 in a 1280 x 720 window; grey in the credits, cyan in
   cf9024), in both builds: believed to be the film's picture sampled past its edge.
 - New engine: ev2020 2700 to 2810, the see-through figure in front of the ship is not drawn; the classic renderer draws it (`spec/WIDEEV.md`).
-- Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player.
+- Widescreen: cf2210's street ends inside 16:9 at its right end (black under the ledge); not framed, the camera follows the player. The model
+  ends there: not the VU's drop beside 4:3 (`CAMERA.md`). The free camera's canal pieces (`freecam_rooms.h`, map 1306) might fill it if drawn
+  with the game's camera while the picture is wider than 4:3; not tried.
 - New engine, ev1310 from the Theater: parts of the room black 15 s in, seen in two runs on 2026-12-25, not in 15 since (normal speed and uncapped, one CPU,
   under a profiler). The black was the shadow's darkening, not missing parts; it is believed to be the shadow's read left of 0 fixed since (`CAMERA.md`), not proven.
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change took 24 to 42 ms more than
@@ -152,9 +154,8 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 
 - After loading a save from the title, the title's picture stays over the field for some 80 vblanks before the room shows (seen with
   every save of `.work/route/`, e.g. `route.py ruins` loading `simulator.xsgsave`; `.work/shots/log/load_0.png`, `load_2.png`).
-- New engine, widescreen: in some rooms the sides beyond 4:3 are a flat colour, not the room: cyan in cf0351 (load `.work/route/d4_exit.xsgsave`;
-  `.work/route/shots/fail_1798201294.png`), grey in the A.G.W.S. hangar cf0390 (the `vaporizer` leg; `fail_1798201091.png`), teal in the
-  Command Center while Shion speaks (the `lure` leg; `fail_1798200694.png`).
+- New engine, widescreen: the flat colour beside 4:3 in cf0351 and cf0390 is repaired (`spec/WIDEEV.md`). The teal veil in the Command
+  Center while Shion speaks (the `lure` leg; `.work/route/shots/fail_1798200694.png`) looks the same but was not seen again.
 
 ## The story, played (`tools/agent/route.py`)
 

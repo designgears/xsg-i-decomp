@@ -46,6 +46,7 @@ layout(location = 3) flat out int v_draw;
 layout(location = 5) out float v_out;       // above 0: a corner of the triangle is beyond what the VU lets through (its CLIP)
 layout(location = 6) out vec4 v_flat;       // the colour straight across the surface, for a triangle that is cut
 layout(location = 12) out vec2 v_mid;       // GS pixels from the middle of the picture, times w; and w (eg_part.frag)
+layout(location = 13) out vec4 v_corner[3];  // the triangle's corners, for eg_beside.glsl
 #ifdef SIDE
 layout(location = 7) out vec3 v_normal;
 layout(location = 8) out vec3 v_eye;
@@ -206,6 +207,8 @@ void main() {
     gl_Position = vec4(ndc * w, depth * w, w);
     v_mid = vec2((K(967).x - pass.target.x - 0.5 / pass.target.z) * w + clip.x * K(966).x, w);
 #endif
+    const int slot = gl_VertexIndex % 3;
+    for (int k = 0; k < 3; ++k) v_corner[k] = k == slot ? vec4(v_mid.x, gl_Position.y, v_mid.y, 1.0) : vec4(0.0);
 #ifdef SIDE
     const int W = d.side.y;
     const mat3 turn = mat3(quad[W].xyz, quad[W + 1].xyz, quad[W + 2].xyz);
