@@ -17,11 +17,13 @@
 #include "ui/prompts.h"
 #include "xsg_input.h"
 #include "menu/cfg.h"
+#include "frame_rate.h"
 
 #ifdef XSG_GPU_SDL
 #include <SDL3/SDL.h>
 #endif
 
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
@@ -674,6 +676,24 @@ void PumpHeadless() {
 #endif
 }
 
+namespace {
+/* Steered's: the stick (LX, LY) and the d-pad as the game is given them */
+std::atomic<int64_t> g_steered{0};
+void Steer(const uint8_t* st, uint32_t buttons) {
+    static float was_x, was_y;
+    static uint32_t was_pad;
+    const float x = st[2] - 128.0f, y = st[3] - 128.0f, n = std::hypot(x, y), was = std::hypot(was_x, was_y);
+    const uint32_t pad = buttons & (UP | RIGHT | DOWN | LEFT);
+    // (the stick is 0x80 inside the dead zone: a thumb that rests on it changes nothing; 25 degrees, a third of the way)
+    const bool changed = pad != was_pad || (n > 0) != (was > 0) ||
+                         (n > 0 && (x * was_x + y * was_y < 0.906f * n * was || std::fabs(n - was) > 0.33f * std::max(n, was)));
+    if (!changed) return;
+    was_x = x, was_y = y, was_pad = pad;
+    g_steered.store(xsgrate::Ns(), std::memory_order_relaxed);
+}
+}  // namespace
+int64_t Steered() { return g_steered.load(std::memory_order_relaxed); }
+
 void Publish() {
     if (!g_pad) return;
 #ifdef XSG_GPU_SDL
@@ -751,6 +771,7 @@ void Publish() {
     const uint32_t s = p->seq;
     __atomic_store_n(&p->seq, s + 1, __ATOMIC_RELAXED);
     __atomic_thread_fence(__ATOMIC_RELEASE);
+    Steer(st, buttons);
     p->buttons = buttons;
     for (int i = 0; i < 4; ++i) p->stick[i] = st[i];
     for (int i = 0; i < 12; ++i) p->press[i] = pr[i];

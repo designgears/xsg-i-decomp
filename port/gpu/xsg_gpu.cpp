@@ -1315,6 +1315,7 @@ struct Renderer {
             }
             // the new renderer knows the game's steps itself (engine/eg_time.h)
             eg::Seen seen;
+            eg::Steered(xsginput::Steered());
             const Vulkan::ImageHandle own = menu ? Vulkan::ImageHandle() : eg::Show(next, mouse, &seen);
             if (own) {
                 a.kept.reset(), b.kept.reset();

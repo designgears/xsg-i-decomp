@@ -6,14 +6,13 @@ As of 2026-12-25. Take a line out when it is done.
 
 - Play it: a dozen fights, minigames, films and cutscenes were each looked at once beside the classic renderer, and were alike. The minigames were played
   to an end each on 2026-12-25 (MINIGAMES.md, Testing); what was left of them is under The minigames below.
-- Game cameras that follow her: where she starts, stops or the stick changes, the forecast goes on as she went, and the camera comes back by up to 14 px
-  (1080 lines) within 50 ms (a walk in the field room, 2026-12-25). These were not walls: her step put through the game's own wall tests ahead of time
-  (`HitCheckMapUnitWithNyuru`, `UnduCheck`) came out unchanged in every step of that walk, so it was left out; the stick is read after the forecast is made.
-  Voices 45 ms earlier while the picture is ahead: not checked by ear.
+- Game cameras that follow her: where the stick changes, the picture now stays at the newest step until the next (ENGINE.md "Time"; a walk with four
+  stops at 120 pictures a second came back 0 times, 2026-12-25). Seen only starting and stopping along a walkway, not turning on the spot or a stick
+  swung around while she runs. Voices 45 ms earlier while the picture is ahead: not checked by ear.
 - Watched between two steps with the test link's shot at quarter steps (`s PATH|t`, 2026-12-25): the minimap's arrow turns smoothly and stays in the middle
-  while the view slides; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; effects, figures and the camera of a
-  fight move on evenly. Not seen: the goal's ring (no goal in sight in the field room), a damage number over a figure that moves (in fights they stand
-  where they came up), the target cursor on an enemy that moves, the third-person camera (the shot does not set its eye: it shows the game's camera).
+  while the view slides; effects, figures and the camera of a fight move on evenly; the third-person camera (the shot sets its eye) walks, turns and
+  stops without a jerk; the A.G.W.S. sight keeps its place, and the clock its second, in all of one step pair; the target cursor stays on a drone that sways (battle_kosmos). Not seen: the goal's ring (no goal in sight in the field room), a
+  damage number over a figure that moves (in fights they stand where they came up), the target cursor on an enemy that walks.
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
   never run on Windows.
 - A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
@@ -75,8 +74,9 @@ poker, nine reels, left), the drill (run, stopped, left). Left over:
 - New engine, entering a room: the first pictures take 12 to 30 ms to build, mostly decoding textures (`eg_image.cpp MakeImage`) and skies (`xsgsky::Take`), all in
   the picture that first needs them (`ENGINE.md`, Measured).
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
-  cf1891 (goes on to cf0541 by itself). Ten views see nothing at all; all are at places on the ground beyond the room's model (past a door), and
-  one in cf3020 at 10 m in the dark. Whether a player can stand there was not checked.
+  cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
+  cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
+  view 9 at 10 m, is on two plain floor triangles not joined to the floor she arrives on (-76 m): whether a lift or an event takes her there is open.
   Its flicker figures mean nothing with `engine = new` and `fps_limit = uncapped`: a shot takes 84 vblanks there, so its three pictures are
   some 1.5 s apart (at 60 they are 4 vblanks apart and nothing flickers).
 

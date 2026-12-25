@@ -58,6 +58,9 @@ public:
     const xsgmid::View& Main() const { return cams_[size_t(main_)].b; }
     const EgCamera& MainCamera() const { return *cams_[size_t(main_)].eb; }
     bool Corrects() const { return !offs_.empty(); }
+    /* The walking input changed after b read the pad: what b says comes next is wrong for the leader, and the step after finds her nearest
+       where b has her.  Past b she and the cameras that go with the main one stay there (everything else goes on). */
+    void Hold(bool on) { hold_ = on; }
     double Shift() const { return shift_; }         /* how far what is seen goes on the screen, pixels of 512 x 448 */
     /* What is to be drawn at t, 0 the older, 1 the newer, up to 2 what is next (b->knows).  eye: the camera is there instead.  ns: when that is
        seen.  Good until the next call. */
@@ -70,7 +73,7 @@ private:
     /* on: it goes on to `next` after b (EgView) */
     struct Cam { xsgmid::View a, b, next; xsgmid::Motion way, onward; xsgmid::Mat vp, unseen_a, unseen_b, now; double at[3]; uint32_t parts = 0; bool follows = false, on = false; const EgCamera* eb; };
     struct Joint { uint32_t at; bool wild; const float *a, *b; xsgmid::Motion way; };
-    struct Onward { uint32_t at; bool wild; const float *b, *next; xsgmid::Motion way; };      /* from b to what is next */
+    struct Onward { uint32_t at; bool wild; const float *b, *next; xsgmid::Motion way; uint32_t slot; };      /* from b to what is next */
     /* A difference that is let go: from it to none, before the place itself */
     struct Off { uint32_t at; bool joint; float ms; xsgmid::Motion way; };
     /* A vertex of a prim that lies in the world: where, in both steps, and the depth it had for its texture */
@@ -114,6 +117,8 @@ private:
     std::vector<Item> items_[3];    /* without what only the older one has, with the scenery of it, with all */
     int main_ = -1, shown_ = 0;
     bool was_on_ = false, stops_ = false;      /* stops: a cut comes in the step after b, nothing goes on beyond b */
+    bool hold_ = false;
+    uint32_t leader_ = 0;                       /* the leader's slot, 0 none */
     const char* cut_ = nullptr;
     double shift_ = 0;
     Frame now_;
@@ -136,6 +141,7 @@ public:
     void Came(StepRef s, const xsgrate::GameClock& c);
     /* What is seen at `ns` (CLOCK_MONOTONIC), asked in order; mouse: the third-person camera's, as it is now (xsg_input.h LookSums). */
     Moment At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]);
+    void Steered(int64_t ns) { steered_ = ns; }     /* when the walking input last changed (xsg_input.h Steered) */
     /* The test link's shot at t between the last two steps (past 1: on to what is next), as a fast screen would show it then; the time goes
        on as it was.  frame null: they are not two of one way. */
     Moment Pinned(double t);
@@ -164,7 +170,7 @@ private:
     int64_t eye_off_at_ = 0;
     double t_ = 0, shown_was_ = 0, mouse_was_[2] = {0, 0};
     double delay_ = -1, shown_ = 0, distance_ = -1;
-    int64_t at_ = 0;
+    int64_t at_ = 0, steered_ = 0;
     /* as drawn: of the picture presented last, and of the one asked for last */
     struct Drawn { StepRef of; const Way* way = nullptr; std::vector<Was> parts; std::vector<float> joints; } drawn_, asked_;
     std::vector<Was> was_;

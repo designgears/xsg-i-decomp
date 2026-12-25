@@ -992,6 +992,10 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     }
     return g_show;
 }
+void Steered(int64_t ns) {
+    std::lock_guard<std::mutex> l(g_busy);
+    g_time.Steered(ns);
+}
 Vulkan::ImageHandle ShowAt(double t, Seen* seen) {
     if (!g_on) return {};
     std::lock_guard<std::mutex> l(g_busy);

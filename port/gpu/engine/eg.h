@@ -41,6 +41,7 @@ struct Seen {
 };
 /* The picture for the time `ns`; mouse: the third-person camera's, as it is now.  Null: not one of ours. */
 Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen);
+void Steered(int64_t ns);               /* before it: when the walking input last changed (xsg_input.h Steered) */
 void Presented();                       /* ... and it has reached the screen */
 /* The test link's shot: the picture at t between the last two steps, as Show would give it then.  Null: there are not two. */
 Vulkan::ImageHandle ShowAt(double t, Seen* seen);

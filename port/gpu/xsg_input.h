@@ -33,6 +33,9 @@ void BeginFrame(uint32_t frame);
 void TestInput(const char* spec);
 /* After the event pump: publishes the DS2 state to the shared block. */
 void Publish();
+/* When the walking input (the left stick, the d-pad, the keys for them) last changed by much: let go, pushed, turned, or pushed
+   much more or less (xsgrate::Ns).  The new renderer stops her forecast there (engine/eg_time.h Way::Hold). */
+int64_t Steered();
 /* SDL_PollEvent loop for runs without a window (test hook only). */
 void PumpHeadless();
 

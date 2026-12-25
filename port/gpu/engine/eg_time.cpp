@@ -111,6 +111,15 @@ void Constants(const EgPart& a, const EgPart& b, double t, EgPart& o) {
     }
 }
 
+/* The third-person camera at `s` between steps a and b, or from b on */
+xsglook::Eye EyeAt(const StepRef& a, const StepRef& b, double s, const double* mouse, double* distance, double ms) {
+    if (s <= 1) return xsglook::Between(a->look, b->look, s, mouse, distance, ms);
+    double same = b->look.dist;
+    xsglook::Eye e = xsglook::Between(b->look, b->look_next, s - 1, mouse, distance, ms);
+    std::memcpy(e.newer, xsglook::Between(b->look, b->look, 1, mouse, &same, 0).newer, sizeof e.newer);
+    return e;
+}
+
 }  // namespace
 
 /* ---- The way from one step to the next ----------------------------------------------------------------- */
@@ -247,7 +256,7 @@ void Way::Known() {
         for (uint32_t j = 0; j < p.joints; ++j) {
             const float *const x = now + 16 * j, *const y = &n->matrices[id(j) * 16];
             if (!std::memcmp(x, y, 64)) continue;
-            Onward g = {(pb[i].joint_at + j) * 16, Wild(x) || Wild(y), x, y, {}};
+            Onward g = {(pb[i].joint_at + j) * 16, Wild(x) || Wild(y), x, y, {}, p.slot};
             if (!g.wild) g.way = Motion(Matrix(x), Matrix(y));
             onward_.push_back(g);
         }
@@ -454,6 +463,7 @@ Way::Way(StepRef older, StepRef newer, double before) : a(std::move(older)), b(s
     Alone(of_a);
     now_.items = items_[0];
     Figures();
+    for (const Next& n : b->next) if (n.h.leader) leader_ = n.h.slot;
     Prims(*cam_a_, *cam_b_);
     if (b->knows) Known();
 }
@@ -478,9 +488,11 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
     const double u = on ? t - 1 : 0, far_ = t;
     t = std::min(t, 1.0);
     const double cam_left = cam_offs_ && !eye ? Left(double(ns - off_at_) * 1e-6 / kLeaderMs) : 0;
+    const bool hold = on && hold_;
     for (size_t k = 0; k < cams_.size(); ++k) {
         Cam& c = cams_[k];
-        xsgmid::View v = on && c.on ? xsgmid::Between(c.b, c.next, c.onward, u) : xsgmid::Between(c.a, c.b, c.way, t);
+        const bool still = hold && (c.follows || int(k) == main_);
+        xsgmid::View v = on && c.on && !still ? xsgmid::Between(c.b, c.next, c.onward, u) : xsgmid::Between(c.a, c.b, c.way, t);
         if (cam_left > 0 && (c.follows || int(k) == main_)) v.at = xsgmid::Mul(cam_off_.At(1 - cam_left), v.at);
         Mat inv;
         // (whatever lies between that camera and the one of the draws stays as it is in the newer step)
@@ -494,7 +506,7 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
         std::copy_n(v.at.m[3], 3, c.at);
     }
     for (Figure& g : figures_) {
-        g.now = on ? g.on ? g.onward.At(u) : g.b : g.way.At(t);
+        g.now = on ? g.on && !(hold && g.slot == leader_) ? g.onward.At(u) : g.b : g.way.At(t);
         if (g.offs) g.now = xsgmid::Mul(g.off.At(1 - Left(double(ns - off_at_) * 1e-6 / g.ms)), g.now);
         Mat inv;
         g.moved = xsgmid::Invert(g.b, &inv) ? xsgmid::Mul(inv, g.now) : kNothing;
@@ -514,7 +526,8 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
             continue;
         }
         const Cam& c = cams_[size_t(k.cam)];
-        Mat w = on && k.on == 1 ? k.onward.At(u) : k.way.At(on && k.on == 2 ? far_ : t);
+        const bool onward = on && k.on == 1 && !(hold && p.slot == leader_);
+        Mat w = onward ? k.onward.At(u) : k.way.At(on && k.on == 2 ? far_ : t);
         if (k.off >= 0) w = xsgmid::Mul(offs_[size_t(k.off)].way.At(1 - Left(double(ns - off_at_) * 1e-6 / offs_[size_t(k.off)].ms)), w);
         k.now = w;
         xsgmid::To(xsgmid::Mul(w, c.vp), reinterpret_cast<float (&)[4][4]>(p.q[kM]));
@@ -524,7 +537,7 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
         }
         if (k.figure >= 0) xsgmid::To(figures_[size_t(k.figure)].now, p.place);
         Mat inv;
-        if (on && k.on == 1 && xsgmid::Invert(k.onward.At(0), &inv)) {
+        if (onward && xsgmid::Invert(k.onward.At(0), &inv)) {
             // the light stays where it is while the figure turns: its directions are the model's (973 to 975)
             const Mat turn = xsgmid::Mul(w, inv);
             const EgPart& was = b->f.parts[i].p;
@@ -551,8 +564,10 @@ const Frame& Way::Put(double t, const xsglook::Eye* eye, int64_t ns) {
         }
     };
     for (const Joint& j : joints_) joint(j.at, j.wild, j.a, j.b, j.way, t);
-    if (on) for (const Onward& j : onward_) joint(j.at, j.wild, j.b, j.next, j.way, u);
-    else if (was_on_) for (const Onward& j : onward_) std::memcpy(now_.joints.data() + j.at, j.b, 64);
+    for (const Onward& j : onward_) {
+        if (on && !(hold && j.slot == leader_)) joint(j.at, j.wild, j.b, j.next, j.way, u);
+        else if (was_on_) std::memcpy(now_.joints.data() + j.at, j.b, 64);
+    }
     was_on_ = on;
     for (const Off& o : offs_) {
         if (!o.joint) continue;
@@ -719,14 +734,10 @@ Moment Time::At(int64_t ns, const xsgrate::GameClock& c, const double mouse[2]) 
         return m;
     }
     const bool turned = a->s.looks && b->s.looks && c.period >= 12000000;
-    // the camera at `s` between a and b, or from b on
-    auto look = [&](double s, const double* mouse, double* distance, double ms) {
-        if (s <= 1) return xsglook::Between(a->look, b->look, s, mouse, distance, ms);
-        double same = b->look.dist;
-        xsglook::Eye e = xsglook::Between(b->look, b->look_next, s - 1, mouse, distance, ms);
-        std::memcpy(e.newer, xsglook::Between(b->look, b->look, 1, mouse, &same, 0).newer, sizeof e.newer);
-        return e;
-    };
+    // (the stick changed after b read it: Way::Hold; the third-person camera goes with her)
+    const bool steered = c.period >= 12000000 && c.Vblank(steered_) > b->s.pad;
+    way_->Hold(steered);
+    auto look = [&](double s, const double* mouse, double* distance, double ms) { return EyeAt(a, b, steered ? std::min(s, 1.0) : s, mouse, distance, ms); };
     if (carry) {
         const double from = std::max<double>(a->s.pad, double(b->s.pad) - apart), then = std::max((shown_was_ - from) / (b->s.pad - from), 0.0);
         way_->Carry(*carry, then, before);
@@ -793,8 +804,16 @@ Moment Time::Pinned(double t) {
     if (steps_.size() < 2) return m;
     pinned_ = std::make_shared<Way>(steps_[steps_.size() - 2], steps_.back(), -1);
     if (pinned_->Cut()) return m;
-    m.older = pinned_->a->s.frame, m.newer = pinned_->b->s.frame, m.t = std::clamp(t, 0.0, pinned_->b->knows ? 2.0 : 1.0);
-    m.frame = &pinned_->At(m.t);
+    const StepRef &a = pinned_->a, &b = pinned_->b;
+    m.older = a->s.frame, m.newer = b->s.frame, m.t = std::clamp(t, 0.0, b->knows ? 2.0 : 1.0);
+    if (a->s.looks && b->s.looks) {     // the third-person camera's eye as At places it, the mouse where the newer step had it
+        const double mouse[2] = {double(b->look.used[0]), double(b->look.used[1])};
+        double distance = -1;
+        const xsglook::Eye eye = EyeAt(a, b, m.t, mouse, &distance, 0);
+        m.frame = &pinned_->At(m.t, &eye, 0);
+    } else {
+        m.frame = &pinned_->At(m.t);
+    }
     return m;
 }
 
