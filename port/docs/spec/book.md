@@ -72,7 +72,10 @@ player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
      and about 320 x 320 pixels, a multiple of 8 each way;
   3. **Shoot**: every side at twice that with its own depth, halved into its cell of a 6 x 6 sheet, read back under a fence; a
      thread un-premultiplies the edges, lifts a dark enemy's light toward a mean of 80 of 255 (never darker, at most 1.35 times:
-     Tiamat's red came out at 49, hard to see on the page's dark ground) and writes a PNG.
+     Tiamat's red came out at 49, hard to see on the page's dark ground) and writes a PNG;
+  4. **Again**: before that, if anything of the sheet lies on a cell's edge (alpha over 64), it is shot again the next frame 20 %
+     wider, or taller, on the axis it touched, at most twice (`kWider`, `kAgain`). A part thinner than a probe's pixel is not in
+     the measure: the Fairy's wing tips were cut on 10 of its 36 sides, and came whole drawn once wider. The log line says how often.
 
   The program is `eg_view.vert` with `eg_book.frag`: the game's own lighting of the moment (the vertex colours), its textures, no
   fog, no shadows. Its pipeline is in the list made ahead (`eg_warm_list.inc`, `eg.book`); without it the first capture of a run

@@ -49,6 +49,8 @@ constexpr float kPitch = 0.21f;         /* the view looks down this much (radian
 constexpr int kProbe = 64;              /* the first, small pictures, that find where the enemy really reaches */
 constexpr float kMargin = 1.04f;        /* around what they found: the pose moves on a little before the large ones are drawn */
 constexpr float kLight = 80, kGain = 1.35f;     /* the mean light a sheet is brought toward (of 255), and by at most how much */
+constexpr float kWider = 1.2f;          /* a sheet with something on a cell's edge is drawn again this much wider (or taller), ... */
+constexpr int kAgain = 2;               /* ... at most so often: a part thinner than the small pictures' pixels (the Fairy's wing tips) */
 
 Vulkan::Device* g_dev;
 Vulkan::Program* g_program;
@@ -82,6 +84,7 @@ struct Job {
     Vulkan::Fence fence;
     Clock::time_point sent, stood;      /* the sheet's copy was asked for; the enemy last stood */
     double probe_ms = 0, shoot_ms = 0;  /* of the frame's time, on the render thread */
+    int again = 0;                      /* times drawn again, wider */
     std::shared_ptr<std::atomic<bool>> read;    /* the thread has its copy: the buffer can go */
 };
 Job g_job;
@@ -237,6 +240,14 @@ bool Probe(const SceneState& s) {
     return true;
 }
 
+/* How far the view reaches (hw across, hh up), its proportions kept between 1:4 and 4:1, and the cells of about kArea pixels that fit it */
+void Cells(float hw, float hh) {
+    const float a = std::clamp(hw / hh, 0.25f, 4.0f);
+    g_job.v.hw = std::max(hw, hh * a), g_job.v.hh = std::max(hh, hw / a);
+    g_job.cw = std::max(8, int(std::lround(std::sqrt(float(kArea) * a) / 8)) * 8);
+    g_job.ch = std::max(8, int(std::lround(std::sqrt(float(kArea) / a) / 8)) * 8);
+}
+
 /* The small pictures are back: the view is narrowed to what they covered, the large pictures given its proportions */
 bool Measure() {
     const int w = kRow * kProbe;
@@ -257,12 +268,24 @@ bool Measure() {
     View& v = g_job.v;
     const float cx = (l + r) * 0.5f * v.hw, cy = -(t + b) * 0.5f * v.hh;
     float hw = (r - l) * 0.5f * v.hw * kMargin, hh = (b - t) * 0.5f * v.hh * kMargin;
-    const float a = std::clamp(hw / hh, 0.25f, 4.0f);
-    hw = std::max(hw, hh * a), hh = std::max(hh, hw / a);
-    v.cx += cx, v.cy += cy, v.hw = hw, v.hh = hh;
-    g_job.cw = std::max(8, int(std::lround(std::sqrt(float(kArea) * a) / 8)) * 8);
-    g_job.ch = std::max(8, int(std::lround(std::sqrt(float(kArea) / a) / 8)) * 8);
+    v.cx += cx, v.cy += cy;
+    Cells(hw, hh);
     return true;
+}
+
+/* Whether something of the sheet lies on a cell's edge: across (1), up or down (2), or both */
+int Edges(const uint8_t* px) {
+    const int cw = g_job.cw, ch = g_job.ch, w = kRow * cw;
+    const auto on = [&](int x, int y) { return px[(size_t(y) * w + x) * 4 + 3] > 64; };
+    int out = 0;
+    for (int k = 0; px && k < kSides; ++k) {
+        const int x0 = k % kRow * cw, y0 = k / kRow * ch;
+        for (int y = 0; y < ch; ++y)
+            if (on(x0, y0 + y) || on(x0 + cw - 1, y0 + y)) out |= 1;
+        for (int x = 0; x < cw; ++x)
+            if (on(x0 + x, y0) || on(x0 + x, y0 + ch - 1)) out |= 2;
+    }
+    return out;
 }
 
 /* Every side large, each drawn twice as large and halved (smooth edges), into a sheet that is read back */
@@ -307,9 +330,10 @@ void Write() {
     const int w = kRow * g_job.cw, h = kRows * g_job.ch;
     const std::string path = book::Path(g_job.id);
     const uint32_t id = g_job.id;
+    const int again = g_job.again;
     const double probe = g_job.probe_ms, shoot = g_job.shoot_ms, gpu = std::chrono::duration<double, std::milli>(Clock::now() - g_job.sent).count();
     g_job.read = std::make_shared<std::atomic<bool>>(false);
-    std::thread([at, w, h, path, id, probe, shoot, gpu, read = g_job.read]() {
+    std::thread([at, w, h, path, id, again, probe, shoot, gpu, read = g_job.read]() {
         std::vector<uint8_t> px(size_t(w) * h * 4);
         if (at) std::memcpy(px.data(), at, px.size());
         read->store(true);
@@ -338,8 +362,8 @@ void Write() {
         } else {
             ok = false;
         }
-        std::fprintf(stderr, "[book] enemy %#x seen from %d sides of %dx%d (%.1f and %.1f ms of two frames to draw; back in %.0f ms), %zu KB: %s%s\n",
-                     id, kSides, w / kRow, h / kRows, probe, shoot, gpu, png.size() / 1024, ok ? "" : "not written, ", path.c_str());
+        std::fprintf(stderr, "[book] enemy %#x seen from %d sides of %dx%d, drawn wider %d times (%.1f and %.1f ms of two frames to draw; back in %.0f ms), %zu KB: %s%s\n",
+                     id, kSides, w / kRow, h / kRows, again, probe, shoot, gpu, png.size() / 1024, ok ? "" : "not written, ", path.c_str());
     }).detach();
 }
 
@@ -373,10 +397,23 @@ void Take(Vulkan::CommandBuffer&, const SceneState& s) {
         if (Measure()) j.stage = Job::kMeasured;
         else j = {};
         break;
-    case Job::kShot:
+    case Job::kShot: {
+        int cut = 0;
+        if (j.again < kAgain) {
+            cut = Edges(static_cast<const uint8_t*>(g_dev->map_host_buffer(*j.buf, Vulkan::MEMORY_ACCESS_READ_BIT)));
+            g_dev->unmap_host_buffer(*j.buf, Vulkan::MEMORY_ACCESS_READ_BIT);
+        }
+        if (cut) {                      /* the next frame, while it still stands: wider where it touched */
+            j.buf.reset();
+            Cells(j.v.hw * (cut & 1 ? kWider : 1.0f), j.v.hh * (cut & 2 ? kWider : 1.0f));
+            ++j.again;
+            j.stage = Job::kMeasured;
+            return;
+        }
         Write();
         j.stage = Job::kWriting;
         return;
+    }
     case Job::kWriting:
         if (!j.read->load()) return;
         g_dev->unmap_host_buffer(*j.buf, Vulkan::MEMORY_ACCESS_READ_BIT);
