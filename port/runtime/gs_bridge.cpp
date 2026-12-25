@@ -40,6 +40,7 @@
 #include <smmintrin.h>
 extern "C" {
 unsigned xsg_gpu_draw_keys(void);   /* gpu_client.cpp */
+void xsg_gpu_ui_shot(const char* path);   /* gpu_client.cpp */
 #include "../render/vu1_ref/vu1_ref.h"
 #include "../render/vu1_ref/vu_float.h"
 }
@@ -1657,6 +1658,15 @@ void Shot(u32 frame, const PixelSource& px, const char* tag) {
     }
 }
 
+/* The new engine alone: no GS memory to read, so the finished picture as the window shows it (xsg-gpu writes it at its next
+   vsync; shot_fbp and shot_vram have nothing to show). */
+void EngineShot(u32 frame) {
+    char name[512];
+    std::snprintf(name, sizeof name, "%s/frame%06u.png", shot_dir.c_str(), frame);
+    xsg_gpu_ui_shot(name);
+    xsg_logf("[shot] %s: the new engine's picture\n", name);
+}
+
 /* XSG_GS=both: the displayed frame of the two renderers, compared. */
 u64 cmp_n = 0, cmp_bad = 0;
 void Compare(u32 frame) {
@@ -1871,7 +1881,8 @@ void xsg_gs_vblank(unsigned frame) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     xsg_dma_poll();
     if (g_soft) Shot(frame, SoftSource(), "");
-    if (g_gpu) Shot(frame, GpuSource(), g_soft ? "_gpu" : "");
+    if (g_gpu && EgAlone()) EngineShot(frame);
+    else if (g_gpu) Shot(frame, GpuSource(), g_soft ? "_gpu" : "");
     if (g_soft && g_gpu) Compare(frame);
     xsg_logf("[gs] frame %u: GIF kicks %llu (%llu qw), VIF1 kicks %llu (%llu qw), tags %llu, DIRECT %llu qw, "
              "MSCAL %llu, MSCNT %llu, MPG %llu, UNPACK %llu\n",
