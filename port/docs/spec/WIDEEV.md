@@ -21,7 +21,7 @@ Still open:
   ev3090 682 and ev1430 3604 looked clean in the pictures taken. `wide2_sheet.jpg` (before left, after right; with ev2042).
 - The red alarm of ev2042 covers the whole width. The closing fades of ev2041 and ev3140 cover the whole width at 21:9.
 - ev2160 around 610: the brown see-through pane at the top ends in a straight edge at 4:3 and with the classic renderer too; it is the window as made (`b2_2160.jpg`).
-- Not looked at again: the Gnosis, ev2020's see-through figure (the pictures taken missed it), ev2131's tint.
+- Not looked at again: the Gnosis, ev2131's tint. ev2020's see-through figure: see the fifth round.
 
 **Third round (2026-12-25, `.work/shots/wide/`)**: the wedge was still in most of the hall's close shots (ev2021 3800 on, ev2042 1630 and 2040):
 the shadow without DATE read past its work buffer's clamp (`CAMERA.md`). `w3_fix.jpg`. Scenes with that shadow (found by a test build): ev2020,
@@ -42,9 +42,26 @@ ev2021, ev2042, ev2043, ev2101, ev2131, ev3391; all of them looked at, a picture
 - Rooms (`r1.jpg`, `r2.jpg`): cf2020, cf2210, cf2130, cf0810, cf1040, cf1490, cf3010, cf3070, cf3100, cf3150, cf0520, cf2160 fill the width. Only at the right
   end of cf2210's street the model ends inside 16:9 (`.work/shots/wide/r1/cf2210_1.jpg`); not framed, the camera follows the player there.
   Filled since (sides2): the free camera's walls over the gates are drawn there beside 4:3 alone (`CAMERA.md`, flag 32).
-- The Gnosis (ev2470): dark on dark, with black void inside 4:3 too; the ground goes to the edges. As made. ev2500 and ev2520 not looked at.
-- ev2020's see-through figure (2700 to 2810) is whole with the classic renderer at 21:9; the new engine draws none of it (`ev2020_pair.jpg`,
-  new left). Not a widescreen matter: it is missing in the middle too. Not the drop beside 4:3; cause not found.
+- The Gnosis (ev2470): dark on dark, with black void inside 4:3 too; the ground goes to the edges. As made. ev2500 and ev2520: see the fifth round.
+
+**Fifth round (missing, 2026-12-25, new engine against classic, `.work/shots/missing/`)**:
+- ev2020's see-through figure (2444 to 2810) is drawn by the new engine too since 2026-12-25 (`.work/shots/missing/ev2020_fixed_pair.jpg`,
+  classic above). Ziggy is drawn only into the alpha: a pass that writes alpha alone, then one blended by its own alpha 0 with FBA,
+  whose top bit keeps the mark. A screen copy, warped, and a green tint are laid over it with DATE. The engine dropped FBA where the
+  card's blend reads that alpha, so the mark was gone (now a draw of the alpha alone goes first: `Add` in `eg_scene.cpp`). And a DATE
+  prim whose alpha goes by itself turned the stencil bit over before its colour was drawn (`DrawPrim` in `eg_prim.cpp`).
+- ev2640 (the bridge, 1036 to 1370): the near floor was black in the new engine. Set 3's projected shadow (program 0x14d8, the picture
+  times its alpha) reads a 64 x 64 texture at 0x3800 that the game uploads anew in each picture over the room's own; the engine took the
+  room's (alpha 3 of 128 almost everywhere). Such a part now takes what lies there when it comes (`Uploaded` in `eg_scene.cpp`);
+  `.work/shots/missing/ev2640_fixed_pair.jpg`, classic above.
+- Left out by the new engine (`debug.engine_drops`, ENGINE.md "Tests"): nothing, in 181 cutscenes run uncapped, the 186 field rooms walked
+  and six test fights. ev1410, ev2000, ev2310, ev3000 and ev3583 do not start from the test jump; ev1400, ev1990 and ev2640 were cut at 110 s.
+- Picture pairs, classic and new, of 107 scenes at 30, 50 and 70 % of their length (`p1`, the new ones again with the engine as handed in:
+  `p2`, `diffs.txt` and `worst_*.jpg`): the pairs that differ most differ in time (ev2131, ev3380, ev2160, ev3180, ev1141, ev1100: another
+  cut or another step of a walk; ev2370's soldiers run a step apart) or are ev1400's save screen (classic stretches the save's picture over a
+  blurred backdrop, the new engine shows it at 4:3 with black bars). Only ev2640 changed between p1 and p2 (8.3 to 2.8).
+- ev2500 and ev2520 at six moments each (`g5_ev2500.jpg`, `g5_ev2520.jpg`): alike; at ev2500 1008 the new engine has wall beside 4:3
+  where classic is black.
 
 **Field rooms, sides a flat colour (sides, 2026-12-25, `.work/shots/sides/`)**: in cf0351 (Virgil's talk) and cf0390 (at the hangar's desk) the
 sides beyond 4:3 were a pale flat colour or a grey veil, cut straight at 4:3. It was the room's own wall the game's camera looks in through: the VU

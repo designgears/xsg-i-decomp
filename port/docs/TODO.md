@@ -136,7 +136,7 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
-  The Gnosis is as made; ev2500 and ev2520 not looked at (`spec/WIDEEV.md`).
+  The Gnosis is as made; ev2500 and ev2520 are alike in both renderers, the new engine has more wall beside 4:3 (`spec/WIDEEV.md`).
 - Widescreen, classic renderer: the red alarm of ev2042 ends at 16:9 (the new engine stretches it).
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
   room up on its thread: scripts, models, motions; reading and unpacking are under 1 % of it, and moving them to another thread would change what the scripts
@@ -149,6 +149,9 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   "Textures ahead": every texture uploaded takes a command buffer of its thread, and a pool keeps as many as its thread ever used in one frame, with their
   memory (`.work/tools/smooth/eg_livetrace_tmp.cpp.txt` found it). Several uploads to one command buffer, or Granite giving pools back, would bound it lower.
   `malloc_trim` after a while gave back 10 MB for 0.2 to 0.9 ms: not done.
+- Test fights `battle_boss` and `battle_fx` (fightshots) with `game.auto_battle = 1`: the game ends with signal 11 in `auto_fight.c` (a null read at 0x10
+  under `calcUPGet`); they run with it off (2026-12-25).
+- New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
