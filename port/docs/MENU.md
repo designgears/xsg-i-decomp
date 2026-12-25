@@ -190,10 +190,10 @@ environment variable the setting took over; it is no longer read.
 | `[display] text_size` | `100` | 80..150 | live | – | The size of what is there to be read (modern UI), in percent of the original's: dialogue, the subtitles of scenes and films, choices, a shop's wares and their descriptions, mail and the U.M.N. talk. Long lines wrap, long lists and mail scroll; a mail set in the PS2's columns grows only as far as its pane is wide. Headings, labels and figures keep their size. |
 | `[display] subtitle_backing` | `0` | 0, 1 | live | – | 1: a dark band behind the subtitles of scenes and films (modern UI). |
 | `[display] ui_motion` | `1` | 0, 1 | live | – | Motion in the modern UI: lists that come in, the focus' trail, bars that fill (0: everything stands still). |
-| `[display] screen_shake` | `100` | 0..100 | live | – | How much of the fights' camera shake is left (percent; 0: none). Scenes keep theirs. |
-| `[display] flashes` | `100` | 20..100 | live | – | How much light full-screen flashes add, in fights and scenes (percent; the new graphics engine). |
-| `[display] color_safe` | `0` | 0, 1 | live | – | 1: color-blind-safe colors for marks told apart by color alone, and a ring around enemies on the maps. |
-| `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the centre. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
+| `[display] screen_shake` | `100` | 0..100 | live | – | How much camera shake is left, in fights and scenes (percent; 0: none). |
+| `[display] flashes` | `100` | 20..100 | live | – | How bright full-screen flashes are, in fights and scenes (percent; a flash still shows at the lowest, and a fade to white between two scenes stays whole; the new graphics engine). |
+| `[display] color_safe` | `0` | 0, 1 | live | – | 1: marks told apart by color alone take colors every kind of color blindness keeps apart; a ring marks enemies on the maps, a warning sign a party member low on HP. |
+| `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the center. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
 | `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
 | `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
@@ -636,10 +636,10 @@ background, interface animations, vibration and fast-forward's mode are repeated
 
 | row | key | what it does |
 |---|---|---|
-| Screen shake | `[display] screen_shake` | scales the fights' camera shake (`MCamShake`, `src/ov01/m_cam.c`); cutscenes shake in their scripts and keep it |
-| Flash brightness | `[display] flashes` | a draw over all of the screen that adds light or mixes a light colour in, plain or flat or the fights' triangles past 4:3, adds less (`engine/eg_flash.cpp`); new engine only |
+| Screen shake | `[display] screen_shake` | scales the fights' camera shake (`MCamShake`, `src/ov01/m_cam.c`) and the cutscenes' (the scene library's `Shake` and `VIBCamera_on`, which Earthquake, Shock, HDCamera and STCamera call: `sceneShake` in `src/main/init_vm.c`); a script that moves its camera to and fro by itself keeps its shake |
+| Flash brightness | `[display] flashes` | a draw over all of the screen that adds light or mixes a light colour in, plain or flat or the fights' triangles past 4:3, adds less (`engine/eg_flash.cpp`); a flash mixed in by its alpha loses less the stronger it is, so one that whites the screen out to hide a change of place still covers it; the game's own fades (`HudOwnFade`) are left alone; new engine only |
 | Heavy / light rumble | `[gamepad] rumble_heavy`, `rumble_light` | the large and the small motor each, on top of `rumble` |
-| Color-blind-safe marks | `[display] color_safe` | people sky blue and enemies orange with a ring on the minimap and the radar, the target bar's side, the HP a bar just lost in white, Ether orange and commands gray (`pcui/color_safe.cpp`) |
+| Color-blind-safe marks | `[display] color_safe` | people sky blue and enemies orange with a ring on the minimap and the radar, the target bar's side, the HP a bar just lost in white, Ether orange and commands gray, states and pace sky blue up and orange down, a warning sign beside a party member's HP in the red and an A.G.W.S.'s low armour (`pcui/color_safe.cpp`) |
 | Skip cutscenes | `[game] skip` | hold, or press while the prompt shows (the first press shows it); the prompt says which (`mouse.cpp xsg_skip_hold`) |
 | Pointer size | `[mouse] pointer_size` | the system's pointer, or an arrow and a hand drawn at 2 or 3 times its size (`pcui/pointer_art.cpp`) |
 

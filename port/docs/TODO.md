@@ -111,15 +111,17 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 
 ## Accessibility and controls (MENU.md, Accessibility)
 
-- Cutscenes shake in their scripts (`ShakeRoutine_main` in the `.evt` files moves the script's camera): `screen_shake` does not reach them.
-- `flashes` only in the new engine; the PS2 graphics chip draws them as they are. A flash drawn as a textured picture faded in (not flat, not
-  the fights' triangles) stays as bright; seen at 100% only, no flash was looked at softened.
-- Color-blind-safe marks: a party card in the red is still told by a red wash (and its beat), the HP bar by red when low (its length says it too);
-  the minigames' and the Xenocard's colours were not looked at. The ring round enemies on the maps was not seen (the field room has none).
-- The large pointer was drawn and looked at alone (`.work/tools/feel/pointer`), not seen on a screen; it follows the display's scale when a setting
-  changes, not when the window goes to another display.
-- Skip by press, the centring button and rumble per motor were not played with a real pad, keyboard or mouse; the centring was driven through
-  xsg-gpu's own input once (`.work/tools/feel/centre.py`).
+- `screen_shake` in cutscenes reaches the scene library's `Shake` and `VIBCamera_on` (what Earthquake, Shock, HDCamera and STCamera call);
+  a script that moves its camera to and fro by itself keeps its shake. Seen at 0% in ev1120 only.
+- `flashes` only in the new engine; the PS2 graphics chip draws them as they are. Seen softened in a cutscene (ev2450's white-out); no fight's
+  attack was found with a full-screen flash, so none was looked at softened in a fight.
+- Color-blind-safe marks: seen through simulated red-, green- and blue-weak eyes (`.work/tools/feel/cvd.py`) on the minimap's enemies in cf0381
+  and on a fight's cards and turns, not on the A.G.W.S. fight (its side stripes and the low armour's sign are not seen), the radar, the
+  minigames or the Xenocard. Two enemies close together draw rings that overlap.
+- The large pointer was made in a real window of a hidden KWin and swapped when the setting changed (its log line), but never seen on a screen:
+  spectacle leaves the pointer out of that KWin's pictures.
+- Skip by press, the centring button and rumble per motor were run through SDL's own virtual gamepad (`[debug] input_test` kind `pad`), not a
+  real pad; rumble's effect on a motor was read from what SDL hands the pad, not felt.
 - The native menus' keys and buttons are fixed (Enter, Esc, Q / E, Z / C, R, F, Tab; the pad's shoulders and faces): rebinding does not move them.
 
 ## Bugs

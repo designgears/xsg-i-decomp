@@ -371,7 +371,7 @@ std::vector<Section> Make() {
         Slide("audio.effects", "Effects volume", "Footsteps, doors, weapons and menus.", 0, 100, 5, "%d%%", "Muted").Off(sound),
         Slide("audio.voice", "Voice volume", "Voices in cutscenes, and the movies. A cutscene's music is mixed into the same recording, so it follows this volume.",
               0, 100, 5, "%d%%", "Muted").Off(sound),
-        GameOption(PM_OPT_SOUND, "Audio output", "Stored in your save."),
+        GameOption(PM_OPT_SOUND, "Audio output", "Stereo, or mono for a single speaker. Stored in your save."),
         Toggle("audio.sound_driver", "PS2 sound driver", "Runs the console's sound program. Off is for testing only: no music, effects or voices.").Adv(),
     }});
 
@@ -430,7 +430,7 @@ std::vector<Section> Make() {
         Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
                {{"fixed", "Original", "The fixed camera angles of each area."},
                 {"free", "Third person", "Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel."}}),
-        Slide("game.camera_distance", "Camera distance", "", 10, 80, 2, "%d%%").Of(32).Off(fixed),
+        Slide("game.camera_distance", "Camera distance", "How far behind your character the camera stays. The mouse wheel changes it too.", 10, 80, 2, "%d%%").Of(32).Off(fixed),
         Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed),
         Slide("game.camera_speed", "Stick sensitivity", "How fast the right stick turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
         Choice("game.camera_curve", "Stick response", "How the right stick's push becomes turning speed.",
@@ -494,11 +494,11 @@ std::vector<Section> Make() {
         Choice("gamepad.confirm", "Confirm button", "The PS2 version confirms with the right button and cancels with the bottom one.",
                {{"pc", "Bottom", "A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right."},
                 {"ps2", "Right", "Like on the PS2: B on an Xbox controller, Circle on a PlayStation one."}}),
-        Slide("gamepad.rumble", "Vibration", "", 0, 100, 10, "%d%%", "Off"),
+        Slide("gamepad.rumble", "Vibration", "How strongly the controller vibrates.", 0, 100, 10, "%d%%", "Off"),
         Slide("gamepad.deadzone", "Stick deadzone", "Raise this if a character moves without you touching the stick.",
               0, 16000, 500, "%d%%").Of(32767),
         Slide("gamepad.trigger_threshold", "Trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
-        Choice("gamepad.layout", "Controller type", "",
+        Choice("gamepad.layout", "Controller type", "The kind of controller you play with. It names the buttons, and on a Nintendo controller A, on the right, confirms.",
                {{"auto", "Auto-detect", ""}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""}, {"nintendo", "Nintendo", ""}}),
         Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
                {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
@@ -512,7 +512,7 @@ std::vector<Section> Make() {
         Toggle("mouse.hover", "Hover to select in battle", "Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.").Off(mouse),
         Toggle("mouse.click_advances", "Click to advance text", "A click anywhere turns the page during dialogue.").Off(mouse),
         Slide("mouse.run_radius", "Run distance", "How far from your character the cursor has to be before they run.", 16, 400, 8, "%d").Off(mouse).Adv(),
-        Slide("mouse.hide_after", "Hide cursor after", "", 0, 30, 1, "%d s", "Never"),
+        Slide("mouse.hide_after", "Hide cursor after", "Hides the mouse pointer when it has not moved for this long.", 0, 30, 1, "%d s", "Never"),
         Head("A.G.W.S. Battle"),
         Choice("game.agws_controls", "Control scheme", "",
                {{"pc", "Modern", "One stick or the keys move, the other stick or the mouse turns."},
@@ -579,21 +579,23 @@ std::vector<Section> Make() {
     const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : "Vibration is off."; };
     s.push_back({"Accessibility", ic::kEye, {
         Head("Motion and light"),
-        Slide("display.screen_shake", "Screen shake", "How much the camera shakes when a blow lands in a fight. Cutscenes keep their own.", 0, 100, 10, "%d%%", "Off"),
-        Slide("display.flashes", "Flash brightness", "How much light full-screen flashes add, in fights and cutscenes. The flash still shows, dimmer.", 20, 100, 10, "%d%%")
+        Slide("display.screen_shake", "Screen shake", "How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions.", 0, 100, 10, "%d%%", "Off"),
+        Slide("display.flashes", "Flash brightness", "How bright full-screen flashes are in fights and cutscenes. Even at the lowest setting a flash still shows, "
+              "only dimmer. A fade to white between two scenes stays as it is.", 20, 100, 10, "%d%%")
             .Off([] { return xsgdraw::Engine() ? nullptr : "Needs the new graphics engine."; }),
         Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If(modern),
         Head("Vibration"),
-        Slide("gamepad.rumble", "Vibration", "", 0, 100, 10, "%d%%", "Off"),
+        Slide("gamepad.rumble", "Vibration", "How strongly the controller vibrates.", 0, 100, 10, "%d%%", "Off"),
         Slide("gamepad.rumble_heavy", "Heavy rumble", "The controller's strong motor: blows, falls, explosions.", 0, 100, 10, "%d%%", "Off").Off(shakes),
         Slide("gamepad.rumble_light", "Light rumble", "The controller's fine motor: a short buzz.", 0, 100, 10, "%d%%", "Off").Off(shakes),
         Head("Color and text"),
-        Toggle("display.color_safe", "Color-blind-safe marks", "People and enemies on the maps, the target's side, the HP a bar just lost and the kinds of moves in fights "
-               "take colors that every kind of color blindness keeps apart. A ring marks enemies on the maps.").If(modern),
+        Toggle("display.color_safe", "Color-blind-safe marks", "Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and "
+               "enemies on the maps, sides and states in fights, the HP a bar just lost, the kinds of moves. A ring marks enemies on the maps, a warning sign "
+               "a party member low on HP.").If(modern),
         Slide("display.text_size", "Text size", "The size of what people say and of the subtitles in scenes and films. Long lines wrap.", 80, 150, 10, "%d%%").If(modern),
         Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.").If(modern),
         Head("Controls"),
-        Choice("game.skip", "Skip cutscenes", "With Menu / Skip cutscene, or a click on the prompt.",
+        Choice("game.skip", "Skip cutscenes", "How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too.",
                {{"hold", "Hold", "Hold the button for a second."}, {"press", "Press", "Press it while the prompt shows. The first press shows it."}}),
         Choice("game.turbo_toggle", "Fast-forward mode", "",
                {{"0", "Hold", "Runs while the key is held."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
@@ -897,8 +899,10 @@ int BindCells(const Row& r, const R& q, Look l) {
             KeyCap(word.c_str(), b.cx() - KeyCap(word.c_str(), 0, 0, 30, 0, false) * 0.5f, b.cy(), 30, l == kFocus && !on ? c::kInk : c::kText);
             continue;
         }
-        const float kw = KeyCap(t.c_str(), 0, 0, 30, 0, false);
-        if (kw <= b.w - 10) KeyCap(t.c_str(), b.cx() - kw * 0.5f, b.cy(), 30, l == kFocus && !on ? c::kInk : c::kText);
+        const float k30 = KeyCap(t.c_str(), 0, 0, 30, 0, false);
+        const float kh = k30 <= b.w - 10 ? 30 : std::max(22.0f, 30 * (b.w - 10) / k30);   // a long name (Backspace) on a smaller key, as a key
+        const float kw = KeyCap(t.c_str(), 0, 0, kh, 0, false);
+        if (kw <= b.w - 10) KeyCap(t.c_str(), b.cx() - kw * 0.5f, b.cy(), kh, l == kFocus && !on ? c::kInk : c::kText);
         else Text(kLabel, b.cx(), b.cy(), on ? c::kGold : l == kFocus ? c::kInk : c::kText, t.c_str(), kC, b.w - 14);
     }
 #else
