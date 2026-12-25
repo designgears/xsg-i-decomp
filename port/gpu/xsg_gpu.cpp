@@ -1037,6 +1037,7 @@ struct Renderer {
         if (!windowed) return true;
         if (!platform->is_alive) {
             Log("window closed");
+            xsgcfg::SaveTick(true);   // a change of the last moments (Steam ends a game by SIGTERM, which SDL turns into this)
             std::_Exit(0);   // the game sees the process go and exits too
         }
         // Minimized: no present.  Granite's WSI blocks inside begin_frame until the window

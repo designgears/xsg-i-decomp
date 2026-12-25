@@ -92,8 +92,22 @@ long Futex(volatile u32* a, int op, u32 v, const timespec* ts) {
     return syscall(SYS_futex, (u32*)a, op, v, ts, nullptr, 0);
 }
 
+/* Steam, and a desktop that logs out, end a game with SIGTERM (or SIGHUP): it goes when a save being written is on the disk,
+   and xsg-gpu first writes a settings change it still holds (SDL makes the signal its window's closing). */
+volatile sig_atomic_t g_term;
+void OnTerm(int) { g_term = 1; }
+
 void CheckChild() {
     int status = 0;
+    if (g_term) {
+        xsg_logf("[gpu] asked to stop: the game ends\n");
+        pm_save_finish();
+        if (child > 0) {
+            kill(child, SIGTERM);
+            for (int i = 0; i < 40 && waitpid(child, &status, WNOHANG) != child; ++i) usleep(50 * 1000);   // 2 s at most
+        }
+        std::_Exit(0);
+    }
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
@@ -319,6 +333,8 @@ bool Start(const char* stream) {
         return false;
     }
     child = pid;
+    std::signal(SIGTERM, OnTerm);
+    std::signal(SIGHUP, OnTerm);
 #endif
     shm = s;
     ring = static_cast<u8*>(m) + XSG_GPU_HDR;
