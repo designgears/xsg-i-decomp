@@ -126,7 +126,7 @@ bool GoalUp(double now) {
         if (g_goal_due) g_goal_t = now, g_goal_due = false;
         if (g_note_due) g_note_t = now, g_note_due = false;
     }
-    g_vis = field ? 1 : std::max(0.0f, g_vis - ui.dt / 0.15f);
+    g_vis = field ? 1 : ui.motion ? std::max(0.0f, g_vis - ui.dt / 0.15f) : 0;
     const bool card = Shown(g_goal_t, GoalLife()) > 0, note = Shown(g_note_t, NoteLife()) > 0;
     g_have = g_vis > 0 && (card || note || (g_h.mode == 2 && g_h.title[0]));
     return g_have;

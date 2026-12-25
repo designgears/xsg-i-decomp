@@ -63,7 +63,7 @@ void Scroll(const R& area, float content, bool focus) {
     if (focus && Hit(kDown)) l.target += step;
     if (Over(area)) l.target -= ui.nav.wheel * step;
     l.target = std::clamp(l.target, 0.0f, room);
-    l.scroll += (l.target - l.scroll) * (1 - std::exp(-20.0f * ui.dt));
+    l.scroll += (l.target - l.scroll) * Follow(20);
     if (std::fabs(l.target - l.scroll) < 0.5f) l.scroll = l.target;
     l.scroll = std::clamp(l.scroll, 0.0f, room);
 }

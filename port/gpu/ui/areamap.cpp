@@ -603,7 +603,7 @@ void AreaView(const R& box, bool input, bool fresh) {
     Edge(box, 14);
     float fit;
     Fit(box, &fit);
-    const float ease = 1 - std::exp(-ui.dt * 10);
+    const float ease = Follow(10);
     g_cam.zoom += (g_cam.zoom_want - g_cam.zoom) * ease;
     if (!g_cam.drag) g_cam.at = {g_cam.at.x + (g_cam.want.x - g_cam.at.x) * ease, g_cam.at.y + (g_cam.want.y - g_cam.at.y) * ease};
     View v;

@@ -434,7 +434,7 @@ void ModsPane(const R& area, const R& detail, bool& focus) {
     }
     const float room = std::max(0.0f, total - area.h);
     l.target = std::clamp(l.target, 0.0f, room);
-    l.scroll += (l.target - l.scroll) * (1 - std::exp(-26.0f * ui.dt));
+    l.scroll += (l.target - l.scroll) * Follow(26);
     if (std::fabs(l.target - l.scroll) < 0.5f) l.scroll = l.target;
     l.scroll = std::clamp(l.scroll, 0.0f, room);
 

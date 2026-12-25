@@ -376,7 +376,7 @@ void SkipDraw() {
     // for 3 s after any input, or while held: the scene is not covered while it plays (#8)
     const uint32_t st = PointerSkip();
     const float target = (st & 0x2ff) ? 1.0f : 0.0f;
-    g_skip_vis += std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f);
+    g_skip_vis = ui.motion ? g_skip_vis + std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f) : target;
     if (g_skip_vis <= 0) return;
     const char* const say = xsgcfg::Get("game.skip") == "press" ? "Press to skip" : "Hold to skip";   // [game] skip
     auto glyph = [](float x, float cy, ImU32 col, bool draw) {   // the mouse holds the left button on it

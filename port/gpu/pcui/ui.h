@@ -209,6 +209,9 @@ ImU32 Ink2Of(Look l, bool enabled = true);
 /* ------------------------------------------------------------- motion */
 /* `v` follows `target` (exponential); a new key starts at the target.  key: any stable number. */
 float Ease(uint64_t key, float target, float rate = 16.0f);
+/* The share of the way a value that follows its target (a list's scroll, a map's view) goes this frame: the same at any
+   frame rate, and all of it with `ui_motion` off, which nothing that follows may ignore. */
+float Follow(float rate);
 uint64_t Key(const char* name, int i = 0, int j = 0);
 float Smooth(float t);   // 0..1 -> ease in-out
 float Out(float t);      // 0..1 -> fast, then settling

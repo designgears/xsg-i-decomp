@@ -133,7 +133,7 @@ void LogDraw(const HudFrame& f) {
     g_to += ui.nav.wheel * 110;
     const bool past = g_to < -1 && ui.nav.wheel < 0;   // the wheel past the end: back to the game
     g_to = std::clamp(g_to, 0.0f, room);
-    g_scroll += (g_to - g_scroll) * (1 - std::exp(-ui.dt * 20));
+    g_scroll += (g_to - g_scroll) * Follow(20);
     if (std::fabs(g_to - g_scroll) < 0.5f) g_scroll = g_to;
 
     PushClip(area);

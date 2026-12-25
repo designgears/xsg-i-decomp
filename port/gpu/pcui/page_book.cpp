@@ -234,10 +234,10 @@ void ViewDraw(const PmBookEntry& e, const std::string& tell, bool won) {
     const float ylast = v.drag.last.y;
     if (v.out < 0) Turn(v.drag, stage, stage.w * 0.5f);
     if (v.drag.on && v.zoom_to > 1) v.pan.y += (v.drag.last.y - ylast) / (stage.h * 0.5f);
-    v.zoom = ui.motion ? v.zoom + (v.zoom_to - v.zoom) * std::min(1.0f, ui.dt * 14) : v.zoom_to;
+    v.zoom += (v.zoom_to - v.zoom) * Follow(14);
     const float room = v.zoom - 1;      // a picture zoomed in may move as far as its edge
     v.pan.x = std::clamp(v.pan.x, -room, room), v.pan.y = std::clamp(v.pan.y, -room, room);
-    if (v.zoom_to <= 1) v.pan.x *= 0.8f, v.pan.y *= 0.8f;
+    if (v.zoom_to <= 1) v.pan.x *= 1 - Follow(13), v.pan.y *= 1 - Follow(13);   // back to the middle, as 0.8 a frame did at 60
 
     bool missing = false;
     const Picture p = BookModel(e.id, &missing);

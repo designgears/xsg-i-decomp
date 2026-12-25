@@ -665,6 +665,7 @@ float Ease(uint64_t key, float target, float rate) {
     m.used = ui.t;
     return m.v;
 }
+float Follow(float rate) { return ui.motion ? 1 - std::exp(-rate * ui.dt) : 1; }
 float Smooth(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 float Out(float t) { t = 1 - std::clamp(t, 0.0f, 1.0f); return 1 - t * t * t; }
 double Since(uint64_t key) {
@@ -936,7 +937,7 @@ int ListInput(List& l, const R& area, float row_h, int n, bool focus) {
         if (y + row_h + pad > l.target + area.h) l.target = y + row_h + pad - area.h;
     }
     l.target = std::clamp(l.target, 0.0f, room);
-    l.scroll += (l.target - l.scroll) * (1 - std::exp(-26.0f * ui.dt));
+    l.scroll += (l.target - l.scroll) * Follow(26);
     if (std::fabs(l.target - l.scroll) < 0.5f) l.scroll = l.target;
     l.scroll = std::clamp(l.scroll, 0.0f, room);
     return act;

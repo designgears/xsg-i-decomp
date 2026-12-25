@@ -71,8 +71,17 @@ them.
 - `ListRun` lets its rows come in one after the other; `In(key, seconds, delay)` does it for anything else, `Again(key)` once
   more. Bars fill as they come up, figures run to their new value (`Ease`).
 - A value does not move when its row gets the focus: what the focus adds stands around it.
-- `[display] ui_motion = 0` ends all of it: `In` is 1, `Ease` is at its target. Anything that swings by itself (`std::sin(ui.t)`)
+- By time, never by frames: what follows a target (a list's scroll, a map's view) goes `Follow(rate)` of the way each frame,
+  which is the same at 30, 60 and 144 frames a second; a step like `v *= 0.8f` a frame is twice as fast at 120.
+- `[display] ui_motion = 0` ends all of it: `In` is 1, `Ease` is at its target, `Follow` is 1, so nothing slides, scrolls or
+  eases, and what comes or goes on its own (the goal card, the skip hint, the minimap) does so at once. Only the menu's and the
+  large map's fade as they open (under 0.15 s) stay, as they move nothing. Anything that swings by itself (`std::sin(ui.t)`)
   asks `ui.motion`.
+- A view's first frame is drawn as it will stay: what it shows (the map's level and its tabs' mark) is set before anything is
+  drawn, and the large map, which xsg-gpu opens itself, takes its own backdrop of the picture before it (`Vsync`), as the
+  game's menus ask for theirs.
+- To judge motion, record it: `.work/tools/time/motion_runs.sh` takes a picture a frame headless (the interface's clock is
+  the game's vblanks there, so 1/60 s apart) and `motion_sheet.py` makes a strip, a video and each frame's change of them.
 
 A new page of the game's: a header and a source `pm_x`, a line in `PM_PAGES` (pm_shared.h), a page number in `pm.h`; then
 `page_x.cpp`, declared in `app.h` and listed in `kPageDef` (pcui.cpp).
@@ -91,7 +100,10 @@ picture of the game's is in the repository or in a package.
 
 The foot of the parts list shows, while the pilot row is chosen, a card of the pilot (or of the one the focus is on while
 choosing): face, level, and Active or Reserve. A weapon's row shows its attack, labeled, as the figures show it: for a gun
-with ammo it is the ammo's, and a beam gun, whose power is its generator's, shows none rather than 0.
+with ammo it is the ammo's, and a beam gun shows none rather than 0. The original interface's equip page (seen on
+2026-12-26 with the VX-10000) shows no figure beside any weapon, only the machine's (FHP, DPOW, PARM, EARM, AGL, WAGL); the
+LG100VX's description there says "Single/Line/Beam EA300%": a beam gun strikes with the machine's Ether attack, so it has no
+attack of its own to show.
 
 ## Progress (`page_progress.cpp`, `pm_progress.*`)
 

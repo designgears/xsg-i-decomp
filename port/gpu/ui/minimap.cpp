@@ -427,9 +427,9 @@ bool MinimapShown(R* r) {
 
 void MinimapDraw() {
     const bool want = g_fresh && xsgcfg::GetBool("display.minimap");
-    g_vis = std::clamp(g_vis + (want ? ui.dt / 0.2f : -ui.dt / 0.15f), 0.0f, 1.0f);
+    g_vis = !ui.motion ? float(want) : std::clamp(g_vis + (want ? ui.dt / 0.2f : -ui.dt / 0.15f), 0.0f, 1.0f);
     if (g_now.room != g_turned_room) g_yaw = Want(), g_turned_room = g_now.room;      // a new room: no turning in from the last one
-    g_yaw += Wrap(Want() - g_yaw) * (1 - std::exp(-ui.dt * 5));
+    g_yaw += Wrap(Want() - g_yaw) * Follow(5);
     if (g_vis <= 0 || g_plan.tri.empty()) return;
     const R r = g_rect = Corner();
     const pcui::Place clear = pcui::Clear(Key("clear minimap"), &r);     // a box of talk at its corner (4:3): it steps aside
