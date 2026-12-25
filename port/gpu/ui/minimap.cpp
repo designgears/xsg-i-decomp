@@ -446,6 +446,13 @@ void MinimapDraw() {
     const float x0 = (r.x + 2) * ui.s, y0 = (r.y + 2) * ui.s, x1 = (r.r() - 2) * ui.s, y1 = (r.b() - 2) * ui.s, cut = kCut * ui.s;
     v.edge = {{-1, 0, -x0}, {1, 0, x1}, {0, -1, -y0}, {0, 1, y1}, {1, 1, x1 + y1 - cut}};
     Scene(v, 30);
+    {   // north, on the rim: the map turns with the camera, and with nothing else on it a room's shape alone does not say which way is which
+        const ImVec2 dir = v.Turn({0, -1});
+        const float reach = r.w * 0.5f - 17, t = reach / std::max(std::max(std::fabs(dir.x), std::fabs(dir.y)), 0.001f);
+        const float nx = r.cx() + dir.x * t, ny = r.cy() + dir.y * t;
+        Disc(nx, ny, 12, IM_COL32(8, 13, 23, 230));      // (Disc and Text fade by ui.a themselves)
+        Text(kMicro, nx, ny, c::kGold, "N", kC);
+    }
     Edge(r, kCut);
     // a click on it opens the large map; the scene under it is not walked to
     PointerMap({r.x * ui.s, r.y * ui.s}, {r.r() * ui.s, r.b() * ui.s});

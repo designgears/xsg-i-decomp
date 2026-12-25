@@ -249,7 +249,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] widescreen` | `auto` | auto, 0, 1 | live | – | Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the center. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect). |
 | `[display] hud_inset` | `0` | 0..100 | live | – | How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3). The edges are the scene's: in a window wider than widescreen draws (past 24:9, or past 16:9 with `widescreen = 1`) the HUD stays beside the scene, not out in the black (`ui.cpp` `Begin`; 32:9, 2026-12-26). |
 | `[display] minimap` | `1` | 0, 1 | live | – | The room's map in a corner while you explore (modern UI). |
-| `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. |
+| `[display] minimap_turn` | `camera` | camera, north | live | – | The minimap turns with the camera, or keeps north up. Either way an N on its rim marks north. |
 | `[display] minimap_size` | `medium` | small, medium, large | live | – | The minimap's size. |
 | `[display] minimap_corner` | `bottom_right` | top_left, top_right, bottom_left, bottom_right | live | – | The minimap's corner. |
 | `[display] minimap_opacity` | `85` | 30..100 | live | – | How solid the minimap is (percent). |
