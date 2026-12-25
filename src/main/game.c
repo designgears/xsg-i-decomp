@@ -2202,6 +2202,37 @@ extern void xglCullingIgnoreOff();
 extern void xglSoundStreamStop();
 extern void actSequenceClear();
 
+#ifdef PORT_HOST
+/* A START or TRIANGLE kept its 64 frames and the field never took it: which of the conditions below held it, so that a
+   menu that "did not open" can be told from the test player's press (xsg.log) */
+static void press_lost(unsigned kept)
+{
+    extern void xsg_logf(const char *fmt, ...);
+    char why[200];
+    int n = 0;
+
+    why[0] = 0;
+    if (gameLoopCG.flags_wide & 0x238000)
+        n += snprintf(why + n, sizeof why - n, " loop flags %#x;", (unsigned)(gameLoopCG.flags_wide & 0x238000));
+    if (WIN_checkActiveWindow())
+        n += snprintf(why + n, sizeof why - n, " a window;");
+    if (SCRIPT_sceneChangeTimeGet())
+        n += snprintf(why + n, sizeof why - n, " a scene change;");
+    if (gameLoopCG.flags & 0x100000)
+        n += snprintf(why + n, sizeof why - n, " loop flag 0x100000;");
+    if (!gameLoopCG.controlled_actor)
+        n += snprintf(why + n, sizeof why - n, " nobody controlled;");
+    else if (enepc[gameLoopCG.controlled_actor->number].encount_lock)
+        n += snprintf(why + n, sizeof why - n, " an enemy or a ladder has her;");
+    if (xglCdSync())
+        n += snprintf(why + n, sizeof why - n, " a disc read;");
+    if (SCRIPT_talkIgnoreGet())
+        n += snprintf(why + n, sizeof why - n, " talk ignored;");
+    if (n)
+        xsg_logf("[menu] %s pressed and not taken in 64 frames:%s\n", kept & 0x10 ? "TRIANGLE" : "START", why);
+}
+#endif
+
 int GameModeCfMain(void)
 {
     VMSlot_CG2 umn_arguments[2];
@@ -2231,8 +2262,13 @@ int GameModeCfMain(void)
             kept = PadDataCG.pressed & 0x810, age = 0;                               /* loads a save by it (pm_system.c) */
         else if (kept && ++age <= 64)
             PadDataCG.pressed |= kept;
-        else
+        else {
+#ifdef PORT_HOST
+            if (kept)
+                press_lost(kept);
+#endif
             kept = 0;
+        }
         if (kept)
             gameLoopCG.status = 0;
     }
