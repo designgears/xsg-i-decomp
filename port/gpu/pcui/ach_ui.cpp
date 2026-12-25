@@ -190,6 +190,7 @@ std::string AchSummary() {
     case ACH_ST_NO_SET: return "No set for this disc";
     case ACH_ST_ACTIVE: {
         std::string s = Group(a.unlocked) + " of " + Group(a.total) + " unlocked, " + Group(a.points_unlocked) + " of " + Points(a.points);
+        if (a.pending) s += ", " + Group(a.pending) + (a.pending == 1 ? " unlock" : " unlocks") + " not sent yet";
         if (a.idle == ACH_IDLE_TEST) s += " (waiting: a test room)";
         else if (a.idle == ACH_IDLE_THEATER) s += " (waiting: the Theater)";
         return s;

@@ -58,6 +58,13 @@ static char message[256], hash[36];
 static unsigned cmd_seen;
 static int dirty, rows_dirty;
 static unsigned serial;
+/* The connection: the last answer was none (the server away, a timeout, a 5xx); the player has been told once, since
+ * achievements were switched on; a login or a set that failed for it is asked for again at retry_at (seconds) */
+static int net_bad, net_told;
+static time_t retry_at, retry_wait;
+/* the unlocks rc_client has not had through to the server yet (it tries again until the game is closed) */
+static uint32_t unsent[32];
+static int unsent_n;
 
 /* the requests in flight: one per slot, and those waiting for a free one */
 struct req {
@@ -328,13 +335,26 @@ static void pump_net(void)
     for (int i = 0; i < ACH_SLOTS; i++) {
         AchSlot *s = &sh->slot[i];
         struct req *q = inflight[i];
-        if (!q || __atomic_load_n(&s->state, __ATOMIC_ACQUIRE) != ACH_SLOT_DONE)
+        if (__atomic_load_n(&s->state, __ATOMIC_ACQUIRE) != ACH_SLOT_DONE)
             continue;
+        if (!q) {   /* asked for before achievements were switched off and on again: nobody waits for it */
+            wipe(s->post, ACH_POST);
+            __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
+            continue;
+        }
         inflight[i] = NULL;
         wipe(s->post, ACH_POST);
         const size_t n = s->len <= ACH_BODY ? s->len : 0;
         char *body = dup_n(s->body, n);
         const int code = s->len <= ACH_BODY ? s->status : 0;
+        net_bad = code <= 0 || code == 429 || code >= 500;
+        const char *a = !net_bad && q->post && !strncmp(q->post, "r=awardachievement&", 19) ? strstr(q->post, "&a=") : NULL;
+        for (int k = 0; a && k < unsent_n; k++)
+            if (unsent[k] == (uint32_t)strtoul(a + 3, NULL, 10)) {
+                unsent[k] = unsent[--unsent_n];   /* answered: it has arrived, refused or not */
+                rows_dirty = 1;
+                break;
+            }
         __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
         answer(q, code, body ? body : "", body ? n : 0);
         free(body);
@@ -377,6 +397,22 @@ static void notice(int kind, const char *title, const char *text, const char *ba
     __atomic_store_n(&sh->notice_w, w + 1, __ATOMIC_RELEASE);
 }
 
+/* One quiet notice while the connection is away, however often rc_client finds it away: the rest is in "Last message" */
+static void net_lost(const char *what)
+{
+    say("%s", what);
+    if (!net_told)
+        notice(ACH_NOTE_ERROR, "No connection to RetroAchievements", "Unlocks are kept and sent once it is back.", NULL, 0);
+    net_told = 1;
+}
+
+/* What failed for the connection is asked for again after 30 s, then less often, up to every 5 minutes */
+static void retry_later(void)
+{
+    retry_wait = retry_wait ? (retry_wait * 2 < 300 ? retry_wait * 2 : 300) : 30;
+    retry_at = time(NULL) + retry_wait;
+}
+
 static void badge_of(const rc_client_achievement_t *a, int locked, char *out, size_t n)
 {
     const char *u = locked ? a->badge_locked_url : a->badge_url;
@@ -390,6 +426,7 @@ static void badge_of(const rc_client_achievement_t *a, int locked, char *out, si
 static void fill_rows(AchState *st)
 {
     st->rows = 0;
+    st->pending = (uint32_t)unsent_n;
     if (!client || !rc_client_is_game_loaded(client))
         return;
     rc_client_achievement_list_t *l = rc_client_create_achievement_list(client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
@@ -468,6 +505,10 @@ static void RC_CCONV log_line(const char *m, const rc_client_t *c)
     xsg_logf("[ach] rc_client: %s\n", m);
 }
 
+static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, void *ud);
+static int idle_reason(void);
+static void resume(void);
+
 static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, void *ud)
 {
     (void)c;
@@ -487,13 +528,31 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
         if (sum.num_unsupported_achievements)
             xsg_logf("[ach] %u achievements read memory the port cannot map: achievements_addresses.txt has the list\n",
                      sum.num_unsupported_achievements);
+        retry_wait = 0;
+        if (pending_set && !idle_reason())
+            resume();   /* the set came after play began (a retry): the loaded save's progress is still to go in */
     } else if (result == RC_NO_GAME_LOADED) {
         status = ACH_ST_NO_SET;
         say("%s", "This disc has no achievements on the server. A changed or patched program has another hash.");
+    } else if (net_bad) {
+        status = ACH_ST_OFFLINE;
+        net_lost("No connection to the server: the set is asked for again in a while.");
+        retry_later();
     } else {
         status = ACH_ST_OFFLINE;
         say("The set could not be loaded: %s", error);
     }
+}
+
+static int login_token(void)
+{
+    char user[128], token[256];
+    if (!token_read(user, sizeof user, token, sizeof token))
+        return 0;
+    status = ACH_ST_LOGGING_IN;
+    rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
+    wipe(token, sizeof token);
+    return 1;
 }
 
 static void load_game(void)
@@ -520,6 +579,11 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
         if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN || result == RC_ACCESS_DENIED) {
             token_forget();
             status = ACH_ST_LOGIN;
+        } else if (net_bad) {
+            status = ACH_ST_OFFLINE;
+            net_lost("No connection to the server: logging in again in a while.");
+            retry_later();   /* with the token kept; a password typed in is gone, so that one is typed again */
+            return;
         } else {
             status = ACH_ST_OFFLINE;
         }
@@ -528,6 +592,7 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
         return;
     }
     token_write(u->username, u->token);
+    retry_wait = 0;
     status = ACH_ST_READY;
     say("Logged in as %s.", u->display_name);
     load_game();
@@ -542,6 +607,8 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
     case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
         badge_of(e->achievement, 0, badge, sizeof badge);
         xsg_logf("[ach] unlocked %u \"%s\" (%u points)\n", e->achievement->id, e->achievement->title, e->achievement->points);
+        if (unsent_n < (int)(sizeof unsent / sizeof *unsent))
+            unsent[unsent_n++] = e->achievement->id;
         notice(ACH_NOTE_UNLOCK, e->achievement->title, e->achievement->description, badge, e->achievement->points);
         break;
     case RC_CLIENT_EVENT_GAME_COMPLETED: {
@@ -553,12 +620,10 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
         say("The server refused: %s", e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
         break;
     case RC_CLIENT_EVENT_DISCONNECTED:
-        say("%s", "No connection to the server. Unlocks are sent when it is back, until the game is closed.");
-        notice(ACH_NOTE_ERROR, "No connection", message, NULL, 0);
+        net_lost("No connection to the server. Unlocks are sent when it is back, until the game is closed.");
         break;
     case RC_CLIENT_EVENT_RECONNECTED:
         say("%s", "Connected again; the waiting unlocks were sent.");
-        notice(ACH_NOTE_INFO, "Connected again", message, NULL, 0);
         break;
     }
 }
@@ -569,11 +634,15 @@ static void stop(void)
         return;
     rc_client_destroy(client);   /* answers what is in flight with aborts: their callbacks see the client gone */
     client = NULL;
-    for (int i = 0; i < ACH_SLOTS; i++)
+    for (int i = 0; i < ACH_SLOTS; i++) {
         if (inflight[i]) {
             req_free(inflight[i]);
             inflight[i] = NULL;
         }
+        uint32_t asked = ACH_SLOT_ASKED;   /* not taken by xsg-gpu yet, and its thread stops now: given back */
+        if (sh && __atomic_compare_exchange_n(&sh->slot[i].state, &asked, ACH_SLOT_FREE, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            wipe(sh->slot[i].post, ACH_POST);
+    }
     while (waiting) {
         struct req *q = waiting;
         waiting = q->next;
@@ -581,6 +650,8 @@ static void stop(void)
     }
     xsg_ach_map_end();
     status = ACH_ST_OFF;
+    retry_at = 0;
+    unsent_n = 0;
     message[0] = 0;
     rows_dirty = dirty = 1;
     xsg_logf("[ach] off\n");
@@ -588,7 +659,6 @@ static void stop(void)
 
 static void start(void)
 {
-    char user[128], token[256];
     const char *host = xsg_cfg("achievements.host");
 
     if (!sh) {
@@ -612,13 +682,10 @@ static void start(void)
     snprintf(sh->agent, sizeof sh->agent, "%s (%s) %s", CLIENT_NAME, CLIENT_OS, clause);
     xsg_logf("[ach] on: casual mode, server %s, User-Agent \"%s\"\n", host && host[0] ? host : "retroachievements.org", sh->agent);
     message[0] = 0;
-    if (token_read(user, sizeof user, token, sizeof token)) {
-        status = ACH_ST_LOGGING_IN;
-        rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
-        wipe(token, sizeof token);
-    } else {
+    net_bad = net_told = 0;
+    retry_at = retry_wait = 0;
+    if (!login_token())
         status = ACH_ST_LOGIN;
-    }
     rows_dirty = dirty = 1;
 }
 
@@ -641,17 +708,32 @@ static void commands(void)
     }
     if (k->op == ACH_CMD_LOGIN && user[0] && pass[0]) {
         rc_client_logout(client);   /* also unloads the game */
+        retry_at = 0;
         status = ACH_ST_LOGGING_IN;
         message[0] = 0;
         rc_client_begin_login_with_password(client, user, pass, logged_in, NULL);
     } else if (k->op == ACH_CMD_LOGOUT) {
         rc_client_logout(client);
         token_forget();
+        retry_at = 0;
         status = ACH_ST_LOGIN;
         say("%s", "Logged out. The token on this PC is deleted.");
         rows_dirty = 1;
     }
     wipe(pass, sizeof pass);
+}
+
+/* The login or the set that failed for the connection, once its time has come */
+static void retry(void)
+{
+    if (!retry_at || time(NULL) < retry_at || status != ACH_ST_OFFLINE)
+        return;
+    retry_at = 0;
+    if (rc_client_get_user_info(client))
+        load_game();
+    else if (!login_token())
+        status = ACH_ST_LOGIN;
+    dirty = 1;
 }
 
 /* Why the client only idles now, 0: the game runs */
@@ -693,6 +775,7 @@ static void resume(void)
     if (pending_set) {
         rc_client_deserialize_progress_sized(client, pending, pending_n);
         xsg_logf("[ach] the save's progress put back (%zu bytes)\n", pending_n);
+        rows_dirty = dirty = 1;
         free(pending);
         pending = NULL;
         pending_n = 0;
@@ -709,6 +792,7 @@ void xsg_ach_vblank(void)
         return;
     commands();
     pump_net();
+    retry();
     idle = idle_reason();
     if (idle != was_idle) {
         if (!idle && (was_idle == ACH_IDLE_TITLE || was_idle == ACH_IDLE_THEATER) && rc_client_is_game_loaded(client))
@@ -721,7 +805,7 @@ void xsg_ach_vblank(void)
     else
         rc_client_do_frame(client);
     if (xsg_frame % 60 == 0)
-        dirty = 1;   /* the presence line, measured progress */
+        dirty = rows_dirty = 1;   /* the presence line, measured progress */
     publish();
 }
 
@@ -733,6 +817,7 @@ void xsg_ach_held(void)
         return;
     commands();
     pump_net();
+    retry();
     rc_client_idle(client);
     publish();
 }
@@ -809,10 +894,15 @@ void xsg_ach_progress_keep(void)
         free(kept);
         kept = NULL;
     }
+    if (kept)
+        xsg_logf("[ach] the progress before the fight kept (%zu bytes)\n", kept_n);
 }
 
 void xsg_ach_progress_back(void)
 {
-    if (client && kept && rc_client_is_game_loaded(client))
+    if (client && kept && rc_client_is_game_loaded(client)) {
         rc_client_deserialize_progress_sized(client, kept, kept_n);
+        rows_dirty = dirty = 1;
+        xsg_logf("[ach] the progress before the fight put back\n");
+    }
 }

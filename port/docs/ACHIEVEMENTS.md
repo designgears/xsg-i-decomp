@@ -38,7 +38,17 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 - **Idle, never counting:** at the title (`xsg_in_game` 0), in the Theater, in test runs (`debug.room`, `jump`, `scene_list`) unless `host` is
   `http://127.0.0.1` or `http://localhost`. From the title or the Theater into play the client is reset, or given the progress of the save just loaded.
 - **Saves.** Each save writes the client's progress beside it (`<save>.rach`, `rc_client_serialize_progress`); loading puts it back when play
-  starts, and a save without one resets it. The retry of a lost fight puts back what it was before the fight.
+  starts (from the title, or when a load asked for during play is taken: `xsg_ach_progress_begin`), and a save without one resets it. The retry
+  of a lost fight puts back what it was before the fight. Deleting and undeleting a save move its `.rach` along; renaming changes only the name
+  inside the file, so the `.rach` stays where it is.
+- **The connection.** The game never waits for it: requests are slots in the shared block, answered whenever xsg-gpu has them. The player gets
+  one notice ("No connection to RetroAchievements") per time achievements are switched on, however often the connection comes and goes; the
+  rest is in "Last message". A login or a set that failed for the connection (no answer, 429, 5xx) is asked for again after 30 s, then less
+  often, up to every 5 minutes (with the kept token; a typed password is not kept, so that login is typed again). rc_client sends an unlock
+  made while the server is away again until it gets through; the Achievements view counts them ("1 unlock not sent yet").
+- **Recordings.** `gpu_ipc.h` version 13 adds the 2 MB block after all the others. xsg-gpu also takes 12, mapping what the file mapping has,
+  so `tools/agent/gpustream.py` recordings made with 12 still play (`Player(..., version=12)`), without achievements.
+- **Off** (`enabled = 0`): xsg-gpu's network thread is not started (it starts once the client reports in, and ends when it is switched off).
 - **Login.** The password goes into one request (`login2`) and is wiped from the shared block, from the request copy in xsg-gpu and from the
   question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the user (DPAPI).
   Logging out deletes it; a token the server refuses is deleted too.
@@ -83,12 +93,19 @@ serves generated badges; `.work/tools/achievements/run.py password|token` runs t
 Progress view, two achievements switched off for refused addresses, the token kept at 0600 and the next start logging in with it, the password
 in no log. retroachievements.org was never contacted.
 
+`.work/tools/achievements/run2.py saves|fight|away|lost|off|idle|shots` (LOG.mode of the stub: `slow` answers in 10 s, `drop`, `502`). Seen on
+2026-12-25: a quicksave at 472 counts of the measured "Patience", 1072 later, 544 after loading it; a lost fight at 171 / 656, 233 after "Try
+again"; delete, undelete and rename with the `.rach`; the server away at the start (one notice, the login again 30 s later, then 10 s answers:
+no step of the game slower); lost in play with "First steps" unlocked meanwhile (one notice, sent at the 7th attempt once back, the count back
+to 0); `enabled = 0`: no request and no thread (12 threads in xsg-gpu, 14 once on); presence off: the ping without `m=`; the title and the
+Theater: idle, nothing sent; the pictures at 1440x1080 and 3440x1440.
+
 ## Open
 
 - **The real set's addresses** are unknown until the owner logs in: the work list is the to-do list. Likely trouble: pointers (they hold the
   port's addresses; nothing turns them back yet), battle structures, the 48 refused main variables.
 - **Compared with PCSX2:** not done. A save in the same room in both, the 32 MB read through `xsg_ach_read` against PCSX2's.
 - **The Windows build** (WinHTTP, DPAPI, `crypt32`, `winhttp`) is written but was not compiled: no MinGW on the Linux PC.
-- Not seen running: presence off (`m=` left out), the idle rules at the title and in the Theater, a `.rach` read back on loading (writing one beside
-  an autosave was seen), the retry of a lost fight, a lost connection, 1440x1080 and 3440x1440.
+- Not run: a version 12 recording played into the new xsg-gpu (`gpustream.Player` is Windows-only).
+- Not seen running: a test room's own trip to the title (its script skips the title, so the client goes on counting; the real title idles).
 - The client's name for the User-Agent and its registration with RAdmin: the owner's.
