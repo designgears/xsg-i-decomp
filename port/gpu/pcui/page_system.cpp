@@ -761,6 +761,11 @@ constexpr float kPad = 44;      // from there to the row's end: the right arrow'
 
 float ChoiceW(const std::string& s, float room) { return std::min(TextW(kRow, s.c_str()), room); }
 
+/* What a slider's bar leaves free for its value: the same whatever the value is, so the bar never moves */
+float SlideRoom(const Row& r) {
+    return std::max(92.0f, r.zero ? TextW(kRow, r.zero) + 24 : 0.0f);
+}
+
 void Control(const Row& r, const R& q, Look l, bool can) {
     const std::string v = Value(r);
     const ImU32 ink = InkOf(l == kCurrent ? kPlain : l, can), ink2 = Ink2Of(l, can);
@@ -799,7 +804,7 @@ void Control(const Row& r, const R& q, Look l, bool can) {
     case Row::kSlide: {
         const int n = std::atoi(v.c_str());
         const float t = Ease(Key(r.name, 4), float(n - r.lo) / float(std::max(1, r.hi - r.lo)), 30);
-        const R bar{q.x + 14, q.cy() - 3, q.w - 14 - 92, 6};
+        const R bar{q.x + 14, q.cy() - 3, q.w - 14 - SlideRoom(r), 6};
         Text(kRow, q.r(), q.cy(), ink, s.c_str(), kRt);
         if (bar.w > 40) {
             const float grown = Ease(Key(r.name, 5), focus ? 1.0f : 0.0f, 22), rad = 8 + 3 * grown;
@@ -1034,7 +1039,7 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         Control(r, ctl, look, can);
         if (!over && g_drag != r.name) continue;
         if (r.kind == Row::kSlide && can) {   // press or drag on the bar
-            const R bar{ctl.x + 14, q.y, ctl.w - 14 - 92, q.h};
+            const R bar{ctl.x + 14, q.y, ctl.w - 14 - SlideRoom(r), q.h};
             if (Clicked(bar.in(-10, 0))) g_drag = r.name;
             if (g_drag == r.name) {
                 const float t = std::clamp((ui.nav.mouse.x - bar.x) / bar.w, 0.0f, 1.0f);
