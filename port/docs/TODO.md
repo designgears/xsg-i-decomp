@@ -414,7 +414,9 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   packet over 1024 KB was cut". `endPrintDirectFrameCopy`'s DMA template (end_print.c) sat 8 bytes off a quadword in the PC build;
   DMA reads by the quadword, so the VIF stream went out of step (unknown VIF codes at both file menus, with either engine) and its
   data reached paraLLEl-GS as one huge packet. Aligned to 16 now; the save then completes with its picture. Every other buffer the
-  game hands to DMA by reference was checked against the link map: all aligned.
+  game hands to DMA by reference was checked against the link map: all aligned. On Windows (t3box1, 2026-12-25, the 64-bit
+  `xsg.exe`, headless): the test room's save point onto an empty card ("Save complete!") and its load from the title ("Load
+  complete!", back in cf1210), no such line.
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
@@ -550,7 +552,8 @@ in it and its line asks to go down again). No fault of the game on the way.
   The wait for an effect's script before its buffer is refilled (PLAY8 0c, `albedo`): not run on Windows.
   The camera guards for a part with no area (0c) not on Windows.
 - An exact load into a room that changed since the save (`spec/save.md` §7, `pm_resume.c`; 2026-12-26): seen in cf2180, cf2830,
-  cf2790, cf2820 and the hall on Linux, the 64-bit game and once the 32-bit one; not on Windows.  Not met in play: a lift left
+  cf2790, cf2820 and the hall on Linux, the 64-bit game and once the 32-bit one; on Windows (t3box1, 2026-12-25) only cf2180: the
+  32-bit game's quicksave there, loaded by `xsg.exe`, moved her 2.00 m clear of the crates with its line.  Not met in play: a lift left
   elsewhere than the room puts it (cf2820's goes back where 8053 says), so "a floor of another storey" is reasoned, not seen.
   Not done: a tool over every room with units that come back.
 - The area map's lifts and doors and the walk-mesh parts (`MENU.md`, The area map; 2026-12-26): the Map page of each of the 13
@@ -579,7 +582,8 @@ in it and its line asks to go down again). No fault of the game on the way.
   rooms and menus it was run over, leaving an A.G.W.S. or a transformation (forced in a test build: no fight at hand has one).
   At a PS2's pace only, a fight's map lands while the room's textures are drawn for 2 more vblanks; not looked at on a
   picture. Run over the story's A.G.W.S. fight (cf1030, route leg `ship_door3`, `.work/tools/wide2/cf1030.py`; 2026-12-26) five
-  times, by the auto battle and by the menus, fastest and normal pace: no race. Not on Windows; its script check has not been seen to hit. The
+  times, by the auto battle and by the menus, fastest and normal pace: no race. On Windows (t3box1, 2026-12-25) only once, at
+  `disc_race = 1` through a room change (cf1210 to the test fight cf9011, another map) and that fight: no race. Its script check has not been seen to hit. The
   read queue no longer loses files past 31 (seen with the ring cut to 3 in a test build, not with a real 32nd).
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play. 141 to 158 seen in the route's saves; 175 to 197 and 334 to 373 have no route save yet. Not seen: goal 141's
@@ -597,7 +601,9 @@ in it and its line asks to go down again). No fault of the game on the way.
   is not settled. Not seen in a fight: MOMO's Sheep Beam cast by the auto battle.
 - The crash screen (MENU.md, When the game stops): seen headless only; its buttons, Escape and "Open the report's folder" not
   clicked in a window. A fault of `xsg32.exe` (32-bit Windows) not planted: its report and screen are reasoned from the
-  shared code.
+  shared code. On Windows (t3box1, 2026-12-25, `xsg.exe`, headless) at `text_size = 150` under a home folder of 65 letters,
+  some outside the code page: the report names "64-bit, Windows" and the build, and the screen cuts the path in the middle,
+  its start and file name kept.
 - gamescope (the Steam Deck's Gaming Mode, 1280x800): not on cachy; in a container of its own (3.17.4) its headless backend
   stops at "physical device has no primary node": it wants the iGPU's card node too, which the desktop's KWin uses, so
   it was not passed in. A Deck or a machine without a desktop session is needed.
