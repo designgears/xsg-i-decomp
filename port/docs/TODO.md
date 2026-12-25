@@ -64,6 +64,14 @@ As of 2026-12-25. Take a line out when it is done.
   draw out). Camera: pushed in to 0.8 to 1 m in corners of cf0560, cf0621, cf1720 and cf3120, her head large but no wall in the lens;
   cf3120's room has no ceiling and looking up over its walls shows black (`c2/cf3120.jpg`), the only one of the ten; not worth keeping the
   camera further off for. Not seen: Windows, other cards, rooms looked at from more than one spot.
+- Settings changed while the game runs, at Ultra (2026-12-26, `.work/tools/picture6/`, sheets `.work/shots/picture6/p6_*`): in cf0060
+  (`live6.py`) and in ev2021 (`scene6.sh`), render scale 50 -> 200, shadows and occlusion off and on, the window 1280x800 -> 3440x1440, the
+  engine new -> ps2 -> new. No crash, nothing stale. Fixed: switched to `ps2`, the picture was black until the game heard of it (settings.ini
+  is saved 600 ms after a change; ENGINE.md, first lines), and what the game sent meanwhile was dropped, so meshes and textures could be
+  missing after switching back. `Issue` now takes every texture it reads through one test (a buffer not yet made or dropped by a new
+  size, an image without its picture). Crash-only pass at Ultra over the Theater's 169 scenes not run at Ultra before, fast-forwarded (`crash6.sh`,
+  `.work/shots/picture6/crash/done.txt`): all to their ends, xsg-gpu never fell over, no error line.
+  Not seen: Windows, other cards, the Vulkan validation layer (not installed on cachy).
 - cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
   Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
   pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).

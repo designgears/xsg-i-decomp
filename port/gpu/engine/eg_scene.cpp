@@ -845,11 +845,12 @@ void Bind(Vulkan::CommandBuffer& cmd, const PartBuffers& pb) {
 }
 void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index) { Issue(cmd, pb, d, index, d.first, d.n); }
 void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uint32_t index, uint32_t first, uint32_t n) {
-    /* A buffer the game reads before anything made it: the drawing makes it (Stage::Read), but the passes before it (sides, shadows,
-       the book) come first, and there is nothing to read yet (ev2021, ev3300: the renderer fell over) */
-    if (!d.look.img && d.source >= 0 && !BufferImage(d.source)) return;
-    if (d.look.img) cmd.set_texture(0, 2, d.look.img->get_view(), *d.look.sampler);
-    else cmd.set_texture(0, 2, (d.source >= 0 ? *BufferImage(d.source) : d.image ? *d.image->img : *g_white).get_view(), Vulkan::StockSampler::NearestClamp);
+    /* What it reads may not be there yet: a buffer the game reads before anything made it, or one a new size dropped (Settle).  The
+       drawing makes it (Stage::Read), but the passes before it (sides, shadows) come first (ev2021, ev3300: the renderer fell over) */
+    const Vulkan::Image* const from = d.look.img ? d.look.img.get() : d.source >= 0 ? BufferImage(d.source) : d.image ? d.image->img.get() : g_white.get();
+    if (!from) return;
+    if (d.look.img) cmd.set_texture(0, 2, from->get_view(), *d.look.sampler);
+    else cmd.set_texture(0, 2, from->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
     cmd.draw_indexed(n, 1, first, d.base, index);
 }
@@ -982,7 +983,9 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
         g_alone = id != 0, g_kicks = kOthers;
         return;
     }
-    if (!g_on) return;
+    /* What the game sends once is kept while this engine is off: it may still send it (it hears of the switch later) and counts on it
+       being here when it is switched on again */
+    if (!g_on && kind != EG_MESH && kind != EG_SET && kind != EG_FORGET) return;
     std::lock_guard<std::mutex> l(g_busy);
     switch (kind) {
     case EG_MESH: {
@@ -1054,9 +1057,12 @@ void Kicks(uint32_t kind) {
 void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h) {
     std::lock_guard<std::mutex> l(g_busy);
     static uint32_t version = ~0u;
-    if (version != xsgcfg::Version()) {
-        version = xsgcfg::Version();
-        g_on = xsgdraw::Engine();
+    static bool wanted;
+    if (version != xsgcfg::Version()) version = xsgcfg::Version(), wanted = xsgdraw::Engine();
+    /* Off when the game is too: it hears of the switch only once settings.ini is saved (600 ms later), and until then it draws for
+       this engine alone, which leaves the GS nothing to show (a black picture for that long) */
+    if (const bool on = wanted || g_alone; on != g_on) {
+        g_on = on;
         if (!g_on) g_picture.reset(), g_show.reset(), g_frame.Clear(), g_time = {};
     }
     if (!g_on) return;

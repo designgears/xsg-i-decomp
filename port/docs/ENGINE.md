@@ -2,7 +2,10 @@
 
 `[renderer] engine` (settings: Graphics > Graphics engine) says what draws the game: `new`, this engine, the default; or `ps2`, the PS2's graphics chip
 reproduced (paraLLEl-GS) at 512 x 448, the exact reference, which the looks "Original" and "Original with CRT filter" choose. It can be switched while the
-game runs. It is not finished: TODO.md has what is missing.
+game runs. The game hears of a switch only when settings.ini is saved, 600 ms after the change, so xsg-gpu's engine goes off only when the game
+stops drawing for it alone too (`EG_ALONE` 0; `Vsync` in `eg_scene.cpp`): until then the GS has nothing to show, and the picture was black for that
+long. What the game sends once (meshes, sets, what to forget) is kept while the engine is off, as the game may still send it then and counts on it
+when the engine is on again (`Message`). It is not finished: TODO.md has what is missing.
 
 This engine has no emulation under it: neither the GS nor a VU1 program of a model runs. Older settings files are read so (`settings.c`, `menu/cfg.cpp`,
 which writes the file back): `engine = classic`, any other value or no `engine` becomes `new`, and `ps2` where they had `renderer.native = 0`; `native`
