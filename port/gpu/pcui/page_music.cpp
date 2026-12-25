@@ -402,8 +402,9 @@ void PageMusic(const R& body, const R& head) {
     const float row_h = 84;
     if (g_reveal) Reveal(g_list, list, row_h);
     g_reveal = false;
-    const int hit = ListRun(g_list, list, row_h, m.n, g_col == kPieces, [](int i, const R& r, Look l) { PieceRow(i, r, l); });
+    int hit = ListRun(g_list, list, row_h, m.n, g_col == kPieces, [](int i, const R& r, Look l) { PieceRow(i, r, l); });
     if (g_list.clicked) g_col = kPieces;
+    if (g_list.clicked && m.current >= 0 && g_list.sel != m.current) hit = g_list.sel;   // the player shows what plays, not the row: a click plays it
     if (hit >= 0) {
         Eat();
         if (hit == m.current) PlayPause();

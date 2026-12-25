@@ -297,8 +297,8 @@ static int GameOverAsk(int *sel, int have_save)
     }
     row = first + xsg_mouse_ui_pick(XSG_UI_TITLE, HUD_OVER_ROWS - first, *sel - first, &click);
     xsg_mouse_capture();
-    if (click) {                /* the first one chooses, one on what is chosen is OK */
-        ok |= row == *sel;
+    if (click) {                /* a row does its work at the first click, as in the title menu (the rows show nothing before) */
+        ok = 1;
         step = row - *sel;
     }
     if (step && *sel + step >= first && *sel + step < HUD_OVER_ROWS) {

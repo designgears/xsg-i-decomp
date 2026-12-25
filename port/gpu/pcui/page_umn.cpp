@@ -655,12 +655,13 @@ void Areas(R b) {
     if (!u.areas) { Panel(b); Empty(b, ic::kPlanet, "No areas available yet."); return; }
     R left = b.left(std::floor(b.w * 0.42f), 24);
     Panel(left);
-    const int act = ListRun(g_areas, left.in(12, 12), 64, u.areas, true, [&](int i, const R& r, Look l) {
+    int act = ListRun(g_areas, left.in(12, 12), 64, u.areas, true, [&](int i, const R& r, Look l) {
         const R q = r.in(0, 2);
         Slab(q, l);
         Icon(kIcoS, ic::kPlanet, q.x + 32, q.cy(), l == kFocus ? c::kInk : u.at_evs ? c::kGold : c::kText3);
         Text(kRow, q.x + 64, q.cy(), InkOf(l), u.area[i].name, kL, q.w - 84);
     });
+    if (g_areas.clicked) act = g_areas.sel;     // choosing an area shows nothing new: a click asks at once
     const PmUmnArea& a = u.area[g_areas.sel];
     Panel(b);
     R in = b.in(36, 30);

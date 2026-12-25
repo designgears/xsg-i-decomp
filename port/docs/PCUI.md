@@ -46,6 +46,8 @@ them.
   `kCurrent`.
 - **One press does one thing.** `Hit(kOk)` is true for the whole frame. Where OK moves the focus into something drawn later that
   takes OK as well, call `Eat()`, or the same press also activates its first row. The `Ask...` questions do it themselves.
+- A click on a row that shows something when chosen chooses it, a second click is OK; a row that shows nothing new (an
+  area to go to, a Tech's slot or upgrade, a filled skill slot, a piece while another plays) does its work at the first.
 - Things that spend or cannot be undone ask first. What would change is shown before it is done (`Ask`, `StatRow`, a bar's ghost).
 - `Hint(button, "Verb")` for every action: the line at the foot is also what a mouse clicks.
 - Give `Text` a width and `Para` a number of lines: the game's names are of any length.

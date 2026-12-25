@@ -254,7 +254,14 @@ Next: cf0860 (ev2060) and cf0820 (ev2070), then the Elsa from point 115.
   and the lift; the auto battle won it. In cf3130 the first save after the fight is refused ("You cannot save right
   now.") in the original build too, the next one is taken; no scene waits there. cf3020 after cf3021's last round is
   dark in both builds (the player stands at the shaft's bottom). Change equipment first opens the camp menu and starts
-  the fight again when it closes, by pad and by mouse (the first click on a defeat row chooses it, a second confirms).
+  the fight again when it closes, by pad and by mouse; a click on a defeat row acts at once, as in the title menu. In
+  cf0740 the party record is the fight's in both builds (Jr.'s A.G.W.S., 18, alone at place 8): the menu shows its
+  pilot (MenuMaryIdChange named every A.G.W.S. but 17 Shion) and "Set by this fight" over the empty places. The +20 /
+  +26 EXP of one win were two moments of the result screen's count; both logs say 4500 EXP and Jr. 12 to 14. After
+  cf2170 no script starts a fight that was not played but cf2180/cf2041 (Mintia, MOMO leading), cf2799 (the E.V.S.'s
+  cf2790 boss) and cf1881 (Great Joe, Jr. leading); with cf1030 (story 152) each ran once, with no crash, hang or
+  wrong HUD: the auto battle won cf1030 and cf2799, held Mintia 112 s without an end and lost to Great Joe at 326's
+  levels; with one-hit both give their scene. The hit list of an A.G.W.S. fight has no enemies in both builds.
 
 ## Features
 

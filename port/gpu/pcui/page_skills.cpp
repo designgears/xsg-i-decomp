@@ -63,8 +63,10 @@ void ViewSet(R b, const PmSkillsChar& ch) {
     for (int i = 0; i < PM_SKILLS_SLOTS; ++i) {
         const R q{left.x, left.y + float(i) * (h + 16), left.w, h};
         if (Clicked(q)) {
-            if (g_in_slots && g_slot == i) act = i;
-            else g_in_slots = true, g_slot = i, Sfx(PM_SFX_MOVE);
+            const bool now = (g_in_slots && g_slot == i) || ch.set[i];     // a filled slot shows its skill: one click takes it off
+            g_in_slots = true, g_slot = i;
+            if (now) act = i;
+            else Sfx(PM_SFX_MOVE);
         }
         const bool on = g_in_slots && g_slot == i;
         const int id = std::clamp(ch.set[i], 0, PM_SKILLS_MAX);

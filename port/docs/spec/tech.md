@@ -71,7 +71,7 @@ The PS2 played sound 12 when a tech was set (also when it was already there), 1 
 ## Left out
 
 `MenuTecCharTLevUpCheck` / `SpeedUpCheck` / `WaitUpCheck` read `MenuWork`; their logic is in `upgrade_of()`.
-The confirmation question is the UI's: the op buys at once.
+The confirmation question is the UI's (`page_tech.cpp` asks with the cost and what is left): the op buys at once.
 
 ## Needs from the lead
 

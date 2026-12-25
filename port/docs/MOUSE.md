@@ -7,7 +7,7 @@ the pointer.  Settings: Esc > Controls > Mouse (`[mouse]` in settings.ini).
 
 | Where | Mouse |
 |---|---|
-| any menu list (camp menu and its pages, shops, file screen, choice boxes, battle Ether / Item lists, title), Tech roster, A.G.W.S. list and its segment windows (weapon / ammo / accessory lines), item segments, Ether party / target windows, file slot panels | pointing selects (`hover`), a left click selects and confirms |
+| any menu list (camp menu and its pages, shops, file screen, choice boxes, battle Ether / Item lists, title, defeat screen), Tech roster, A.G.W.S. list and its segment windows (weapon / ammo / accessory lines), item segments, Ether party / target windows, file slot panels | pointing selects (`hover`), a left click selects and confirms |
 | Ether tree (camp menu Ether: Set and Use E.Pts lists, Evolve's slots) | pointing at a node that is an entry of the list beside it (or one of the slots) selects that entry, a click confirms; once the tree pans to it, hover waits for the pointer to move |
 | casino (minigame): menu and its submenus, coin exchange, prize shop, data viewer, poker (dialogs, cards to hold, Draw), Nine Reel (reels, Spin, Gets down) | pointing selects, a left click selects and confirms (a held card toggles, a reel stops); with `display.ui = modern` the menu, exchanges, slot machine and poker are the port's screens, where pointing only lights up (MINIGAMES.md) |
 | Xenocard title menu and its submenus, the menu in a match and its options; deck / card list windows (load, save, make deck, view cards); A.G.W.S. Battle title, machines, weapons (slots and list) and pause (minigames) | pointing selects, a left click selects and confirms; a click on the inactive deck-screen list switches to it |

@@ -95,8 +95,7 @@ void PageTech(const R& body) {
         const R q{in.x, in.y + float(i) * (sh + 10), in.w, sh};
         const bool ok = !g_placing || ((cur.fit >> i) & 1);
         if (ok && Clicked(q)) {
-            if (g_placing || (sf && g_slot == i)) g_slot = act = i;
-            else g_zone = kSlots, g_slot = i, Sfx(PM_SFX_MOVE);
+            g_zone = kSlots, g_slot = act = i;     // a slot shows all it has: one click does its work
         }
         const Look l = sf && g_slot == i ? kFocus : ok && Over(q) ? kHover : kPlain;
         const float keep = ui.a;
@@ -192,8 +191,7 @@ void PageTech(const R& body) {
         const PmTechUp& u = cur.up[i];
         const R q = d.top(82, 8);
         if (!g_placing && Clicked(q)) {
-            if (uf && g_up == i) buy = i;
-            else g_zone = kUpgrades, g_up = i, Sfx(PM_SFX_MOVE);
+            g_zone = kUpgrades, g_up = buy = i;    // the row shows now, next and the cost: one click goes on, as OK does
         }
         const Look l = uf && g_up == i ? kFocus : !g_placing && Over(q) ? kHover : kPlain;
         Fill(q, c::kRaised, 10);
@@ -214,7 +212,12 @@ void PageTech(const R& body) {
     if (buy >= 0) {
         Cmd k{PM_TECH_UPGRADE};
         k.arg[0] = g_member, k.arg[1] = cur.id, k.arg[2] = buy;
-        Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
+        const auto send = [k] { Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); }); };
+        const PmTechUp& u = cur.up[buy];
+        if (u.state != PM_TECH_UP_OK) send();      // the game says why not
+        else                                        // T.Pts spent stay spent: ask first (PCUI.md)
+            AskYes(std::string(kUp3[buy]) + " of " + cur.name + ": " + UpText(buy, u.now) + " \xe2\x86\x92 " + UpText(buy, u.next) + "?",
+                   Group(u.cost) + " T.Pts, " + Group(ch.points - u.cost) + " left.", "Upgrade", send);
     }
 
     if (g_placing) {
