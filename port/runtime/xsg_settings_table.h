@@ -135,6 +135,12 @@ XSG_SETTING("mouse.click_advances", 0, "1", "0|1", 1, "A left click where nothin
 XSG_SETTING("mouse.turn_speed", 0, "100", "20..300", 1, "How far the mouse turns the A.G.W.S. in the A.G.W.S. Battle (percent).")
 XSG_SETTING("mouse.hide_after", 0, "3", "0..30", 1, "Hide the pointer after this many idle seconds (0: never).")
 
+/* ---- RetroAchievements (port/docs/ACHIEVEMENTS.md; casual mode only) */
+XSG_SETTING("achievements.enabled", 0, "0", "0|1", 1, "RetroAchievements: the game's set, unlocked as you play (an account at retroachievements.org; a connection while it is on).")
+XSG_SETTING("achievements.notices", 0, "1", "0|1", 1, "A notice with the badge when an achievement is unlocked.")
+XSG_SETTING("achievements.presence", 0, "1", "0|1", 1, "Show others on the site what you are doing in the game (its line for where you are).")
+XSG_SETTING("achievements.host", 0, "", 0, 0, "The server (empty: retroachievements.org). For tests against a local stand-in, e.g. http://127.0.0.1:8765.")
+
 /* ---- the system screen */
 XSG_SETTING("menu.advanced", 0, "0", "0|1", 1, "The system screen shows the finer and riskier settings too.")
 

@@ -31,7 +31,7 @@
 #include <stdint.h>
 
 #define XSG_GPU_MAGIC 0x55504758u /* "XGPU" */
-#define XSG_GPU_VERSION 12u
+#define XSG_GPU_VERSION 13u
 #define XSG_GPU_FD 3
 #define XSG_GPU_HDR (256u << 10)
 #define XSG_GPU_RING (32u << 20)    /* 3 vsyncs of the busiest battle; all of it is in RAM, for both processes */
@@ -41,7 +41,10 @@
 /* The native PC menu's state and commands (port/runtime/pcmenu/pm_shared.h PmShared) */
 #define XSG_GPU_PM (2u << 20)
 #define XSG_GPU_PM_OFF (XSG_GPU_AUDIO_OFF + XSG_GPU_AUDIO)
-#define XSG_GPU_SHM_SIZE (XSG_GPU_HDR + XSG_GPU_RING + XSG_GPU_REPLY + XSG_GPU_AUDIO + XSG_GPU_PM)
+/* RetroAchievements: the client's state, its notices and its HTTP requests (port/runtime/ach_shared.h AchShared) */
+#define XSG_GPU_ACH (2u << 20)
+#define XSG_GPU_ACH_OFF (XSG_GPU_PM_OFF + XSG_GPU_PM)
+#define XSG_GPU_SHM_SIZE (XSG_GPU_HDR + XSG_GPU_RING + XSG_GPU_REPLY + XSG_GPU_AUDIO + XSG_GPU_PM + XSG_GPU_ACH)
 /* The picture of a save made while the game goes on (GPU_THUMB_LATER), at the end of that block */
 #define XSG_GPU_PIC_MAX (480u * 270u * 3u)
 typedef struct {

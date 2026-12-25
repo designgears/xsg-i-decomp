@@ -1,6 +1,7 @@
 /* The native PC UI: Progress.  One figure for the whole game, then what there is by kind or by place, and the chosen
  * one in full.  What the player has not seen is a question mark and a count, unless everything is shown.  The counting is
  * the game's (port/runtime/pcmenu/pm_progress.c). */
+#include "ach.h"
 #include "app.h"
 
 #include "../menu/cfg.h"
@@ -16,7 +17,7 @@ namespace {
 
 const char* const kShowAll = "game.progress_show_all";
 
-enum View { kKinds, kPlaces, kViews };
+enum View { kKinds, kPlaces, kAch, kViews };   // kAch only while achievements are on
 int g_view;
 List g_left[kViews], g_right;
 bool g_in_right;                // the focus is on the detail's list
@@ -316,6 +317,15 @@ void Strip(const R& r) {
     Text(kMicro, mx, r.y + 62, c::kText3, until.c_str(), kRt);
 }
 
+void ShowAll() {
+    Hint(kAlt, All() ? "Hide what you have not seen" : "Show everything");
+    if (Hit(kAlt)) {
+        if (All()) xsgcfg::Set(kShowAll, "0"), Sfx(PM_SFX_OK);
+        else AskYes("Show everything?", "Names places you have not been to and things you have not found. You can hide them again at any time.", "Show",
+                    [] { xsgcfg::Set(kShowAll, "1"); });
+    }
+}
+
 }  // namespace
 
 void PageProgress(const R& body) {
@@ -328,8 +338,15 @@ void PageProgress(const R& body) {
 
     R b = body;
     Strip(b.top(92, 14));
-    static const char* const kViewName[] = {"By kind", "By place"};
-    if (Views(b.top(48, 10), kViewName, kViews, &g_view)) g_right = List(), g_in_right = false;
+    static const char* const kViewName[] = {"By kind", "By place", "Achievements"};
+    const int views = AchOn() ? kViews : kAch;
+    if (g_view >= views) g_view = kKinds;
+    if (Views(b.top(48, 10), kViewName, views, &g_view)) g_right = List(), g_in_right = false;
+    if (g_view == kAch) {
+        AchProgress(b);
+        ShowAll();
+        return;
+    }
     const R left = b.left(std::floor(b.w * 0.44f), 24);
     Panel(left);
     Panel(b);
@@ -351,12 +368,7 @@ void PageProgress(const R& body) {
     if (g_in_right && (Hit(kLeft) || Back())) g_in_right = false, Sfx(PM_SFX_MOVE);
 
     if (g_in_right) Hint(kBack, "Back");
-    Hint(kAlt, All() ? "Hide what you have not seen" : "Show everything");
-    if (Hit(kAlt)) {
-        if (All()) xsgcfg::Set(kShowAll, "0"), Sfx(PM_SFX_OK);
-        else AskYes("Show everything?", "Names places you have not been to and things you have not found. You can hide them again at any time.", "Show",
-                    [] { xsgcfg::Set(kShowAll, "1"); });
-    }
+    ShowAll();
 }
 
 }  // namespace pcui

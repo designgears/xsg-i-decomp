@@ -1,4 +1,8 @@
-# RetroAchievements: a design (nothing built, nothing downloaded, nobody contacted)
+# RetroAchievements: a design
+
+Built on 2026-12-25 after this design, see `../ACHIEVEMENTS.md`; tested only against a local stand-in, nobody at the site contacted. What differs
+from below: rcheevos is fetched at a pinned commit (`port/rcheevos.cmake`), not vendored; the page is a third view of Progress; a variable of an
+overlay that is not loaded reads as zeros rather than being refused, as `rc_client` switches off an achievement for good at its first refused read.
 
 Read on 2026-12-24 at the source: docs.retroachievements.org (`general/recomps-and-decomps`, `developer-docs/game-identification`,
 `general/faq`), the rcheevos wiki (`rc_client-integration`), `consoleinfo.c` and `LICENSE` of rcheevos (MIT). The game's own page answers

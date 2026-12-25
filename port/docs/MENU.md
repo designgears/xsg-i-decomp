@@ -267,6 +267,10 @@ environment variable the setting took over; it is no longer read.
 | `[mouse] turn_speed` | `100` | 20..300 | live | – | How far the mouse turns the A.G.W.S. in the A.G.W.S. Battle (percent). |
 | `[mouse] hide_after` | `3` | 0..30 | live | – | Hide the pointer after this many idle seconds (0: never). |
 | `[menu] advanced` | `0` | 0, 1 | live | – | The system screen shows the finer and riskier settings too. |
+| `[achievements] enabled` | `0` | 0, 1 | live | – | RetroAchievements, casual mode (`ACHIEVEMENTS.md`): logs in with the kept token, loads the disc's set. |
+| `[achievements] notices` | `1` | 0, 1 | live | – | A notice at the top of the screen when one is unlocked. |
+| `[achievements] presence` | `1` | 0, 1 | live | – | 0: the site is not told what the player is doing. |
+| `[achievements] host` | (empty) | URL | at the next start of achievements | – | Another server than retroachievements.org, for tests: `http://127.0.0.1:PORT`. |
 | `[overlay] mode` | `off` | off, fps, full | live | `XSG_GPU_OVERLAY` | Performance overlay (F10 cycles). |
 | `[debug] log` | (empty) | text | restart | `XSG_LOG` | Log level (number; empty: default). |
 | `[debug] log_file` | (empty) | text | restart | `XSG_LOG_FILE` | Write the game log to this file instead of stderr. |

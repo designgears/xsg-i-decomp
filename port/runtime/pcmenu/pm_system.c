@@ -29,6 +29,7 @@ extern void xsg_gpu_tick(unsigned frame);
 extern void xsg_gpu_backdrop(void);
 extern void xsg_gpu_rumble(unsigned motors);
 extern void xsg_settings_poll(void);    /* kernel.c */
+extern void xsg_ach_held(void);         /* achievements.c */
 extern int xsg_sound_hold(int what);    /* iop_sound.c */
 extern int xsg_theater_on(void);        /* pm_theater.c */
 extern int xsg_agent_pad(unsigned *mask, unsigned char st[4]);  /* agent.c */
@@ -179,6 +180,7 @@ int xsg_pm_hold(void)
         xsg_gpu_tick(xsg_frame);
         xsg_held_ticks++;
         xsg_settings_poll();
+        xsg_ach_held();                 /* a login goes on while the game stands still */
         xsg_agent_pad(&mask, sticks);   /* the test controller drives the screen too */
         next.tv_nsec += 16666667;
         if (next.tv_nsec >= 1000000000L) {

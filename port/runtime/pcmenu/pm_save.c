@@ -50,6 +50,8 @@ extern void GamePushSaveDataUser(void), GamePopSaveDataUser(void);
 extern void FileCheckSumGet(void *source, long long *checksum);
 extern int MenuScenarioNoGet(void);
 extern int MapGetNo(void);
+extern void xsg_ach_progress_save(const char *save), xsg_ach_progress_load(const char *save);   /* achievements.c */
+extern void xsg_ach_progress_keep(void), xsg_ach_progress_back(void);
 extern char *MapGetName(int map_id);
 extern GameClock *PartyTimeUpDate(void);
 extern void PartyTimePauseEnd(void);
@@ -1457,6 +1459,9 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     g_job.img = img;
     g_job.keep = kind == PM_SAVE_AUTO ? KEEP_NONE : KEEP_BAK;
     snprintf(g_job.file, sizeof g_job.file, "%s", file);
+    char ach[PATH_MAX_];
+    path_join(ach, g_save_dir, file);
+    xsg_ach_progress_save(ach);     /* what the achievements counted belongs to this save */
     g_job.held = now_ms() - t0;
     job_start();
     r->val[0] = id_of(file);
@@ -1569,6 +1574,7 @@ int pm_save_keep(void)
     GamePushSaveDataUser();
     PartyTimeUpDate();
     memcpy(g_fight, SaveData, IMG);
+    xsg_ach_progress_keep();
     return 1;
 }
 
@@ -1583,6 +1589,7 @@ void pm_save_put_back(void)
     SaveData[SV_RADAR] = radar;
     GamePopSaveDataUser();
     PartyTimePauseEnd();        /* the lost fight is not play time, as after a load */
+    xsg_ach_progress_back();
 }
 
 /* ---- loading ------------------------------------------------------------------------------------ */
@@ -1693,9 +1700,12 @@ static int load(const PmCmd *c, PmReply *r)
     r->val[1] = from_bak;
     r->val[2] = mode;
     const int id = s->e.id;
+    char ach[PATH_MAX_];
+    path_join(ach, g_save_dir, s->e.file);
     if (g_ctx == PM_SAVE_CTX_TITLE && !xsg_in_game) {    /* a lost game (game_over.c) only looks like the title's */
         apply(img, &h, mode);
         free(img);
+        xsg_ach_progress_load(ach);
         g_last_id = id;
         r->val[0] = 1;
     } else {
@@ -1709,6 +1719,7 @@ static int load(const PmCmd *c, PmReply *r)
         g_pending_h = h;
         g_pending_mode = mode;
         g_pending_at = xsg_frame;
+        xsg_ach_progress_load(ach);
         g_last_id = id;
         r->val[0] = 2;
     }

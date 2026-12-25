@@ -1,0 +1,805 @@
+/*
+ * RetroAchievements in the game process (port/docs/ACHIEVEMENTS.md): rcheevos' rc_client, in casual mode only.
+ *
+ * The client reads the game's memory where it is (ach_map.c) and runs once a vblank, fast-forward included.  It
+ * never touches the network itself: every request goes through the shared block (ach_shared.h) to xsg-gpu, which
+ * sends it and puts the answer back.  The set's conditions and the game's number come from the server; none are in
+ * the port.  Where no real game runs (the title, the Theater, a test room) the client only idles, or the story
+ * flags those set would unlock the story.
+ *
+ * Login: the password goes into one request and is wiped from the shared block and from here once it is sent; only
+ * the name and the token are kept, in achievements.token beside settings.ini (Linux: readable by the user only;
+ * Windows: encrypted for the Windows user, DPAPI).
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <wincrypt.h>
+#else
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include "ach_shared.h"
+#include "gpu_ipc.h"
+#include "md5.h"
+#include "rc_client.h"
+#include "rc_consoles.h"
+#include "xsg_rt.h"
+#include "xsg_settings.h"
+
+/* The name the server knows this client by (registered with RetroAchievements by the owner), one slash, no spaces */
+#define CLIENT_NAME "XenosagaPC/0.1"
+#ifdef _WIN32
+#define CLIENT_OS "Windows"
+#else
+#define CLIENT_OS "Linux"
+#endif
+
+extern void *xsg_gpu_shm_base(void);                        /* gpu_client.cpp */
+extern int xsg_disc_read_file(const char *name, void **buf, uint32_t *size);   /* disc.c */
+extern int xsg_in_game;                                     /* pcmenu/pm_system.c */
+extern int xsg_theater_on(void);                            /* pcmenu/pm_theater.c */
+extern uint32_t xsg_ach_read(uint32_t address, uint8_t *buffer, uint32_t n);   /* ach_map.c */
+extern void xsg_ach_map_begin(const char *path, const char *game, const char *hash);
+extern void xsg_ach_map_end(void);
+
+static rc_client_t *client;
+static AchShared *sh;
+static int on;                  /* achievements.enabled, as last seen */
+static unsigned cfg_seen = ~0u;
+static int status, idle = ACH_IDLE_TITLE, was_idle = ACH_IDLE_TITLE;
+static char message[256], hash[36];
+static unsigned cmd_seen;
+static int dirty, rows_dirty;
+static unsigned serial;
+
+/* the requests in flight: one per slot, and those waiting for a free one */
+struct req {
+    char *url, *post, *type;
+    rc_client_server_callback_t cb;
+    void *data;
+    struct req *next;
+};
+static struct req *inflight[ACH_SLOTS], *waiting;
+
+/* the progress to put back at the next start of play: from a save (or none in it), or from before a fight */
+static uint8_t *pending;
+static size_t pending_n;
+static int pending_set;
+static uint8_t *kept;
+static size_t kept_n;
+
+/* ---- files ------------------------------------------------------------------------------------------------------ */
+
+static void beside_settings(char *out, size_t n, const char *name)
+{
+    const char *cfg = xsg_cfg_path();
+    const char *slash = cfg ? strrchr(cfg, '/') : NULL;
+#ifdef _WIN32
+    const char *bs = cfg ? strrchr(cfg, '\\') : NULL;
+    if (bs && (!slash || bs > slash))
+        slash = bs;
+#endif
+    if (slash)
+        snprintf(out, n, "%.*s/%s", (int)(slash - cfg), cfg, name);
+    else
+        snprintf(out, n, "%s", name);
+}
+
+static void wipe(void *p, size_t n)
+{
+    volatile unsigned char *b = p;
+    while (n--)
+        *b++ = 0;
+}
+
+/* name and token, "name\ntoken\n" */
+static int token_write(const char *user, const char *token)
+{
+    char path[1024], text[512];
+    const int n = snprintf(text, sizeof text, "%s\n%s\n", user, token);
+    int ok = 0;
+
+    beside_settings(path, sizeof path, "achievements.token");
+#ifdef _WIN32
+    DATA_BLOB in = {(DWORD)n, (BYTE *)text}, out = {0, NULL};
+    if (CryptProtectData(&in, L"Xenosaga PC RetroAchievements", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        FILE *f = fopen(path, "wb");
+        ok = f && fwrite(out.pbData, 1, out.cbData, f) == out.cbData;
+        if (f)
+            fclose(f);
+        LocalFree(out.pbData);
+    }
+#else
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) {
+        ok = fchmod(fd, 0600) == 0 && write(fd, text, (size_t)n) == n;
+        close(fd);
+    }
+#endif
+    wipe(text, sizeof text);
+    xsg_logf("[ach] %s the token for %s in %s\n", ok ? "kept" : "could not keep", user, path);
+    return ok;
+}
+
+static int token_read(char *user, size_t un, char *token, size_t tn)
+{
+    char path[1024], text[512] = "";
+    size_t n = 0;
+
+    beside_settings(path, sizeof path, "achievements.token");
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return 0;
+#ifdef _WIN32
+    unsigned char blob[2048];
+    const size_t got = fread(blob, 1, sizeof blob, f);
+    DATA_BLOB in = {(DWORD)got, blob}, out = {0, NULL};
+    if (got && CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        n = out.cbData < sizeof text - 1 ? out.cbData : sizeof text - 1;
+        memcpy(text, out.pbData, n);
+        wipe(out.pbData, out.cbData);
+        LocalFree(out.pbData);
+    }
+#else
+    n = fread(text, 1, sizeof text - 1, f);
+#endif
+    fclose(f);
+    text[n] = 0;
+    char *nl = strchr(text, '\n'), *end = nl ? strchr(nl + 1, '\n') : NULL;
+    if (!nl || !end || nl == text || end == nl + 1) {
+        wipe(text, sizeof text);
+        return 0;
+    }
+    *nl = *end = 0;
+    const size_t a = strlen(text) < un ? strlen(text) : un - 1, t = strlen(nl + 1) < tn ? strlen(nl + 1) : tn - 1;
+    memcpy(user, text, a);
+    user[a] = 0;
+    memcpy(token, nl + 1, t);
+    token[t] = 0;
+    wipe(text, sizeof text);
+    return 1;
+}
+
+static void token_forget(void)
+{
+    char path[1024];
+    beside_settings(path, sizeof path, "achievements.token");
+    remove(path);
+}
+
+/* ---- the disc's hash, as rcheevos' rc_hash_ps2 makes it: the boot program's name, then its contents ------------- */
+
+static int disc_hash(char out[33])
+{
+    void *cnf = NULL, *exe = NULL;
+    uint32_t cn = 0, en = 0;
+    char name[64] = "", path[80];
+
+    if (xsg_disc_read_file("\\SYSTEM.CNF;1", &cnf, &cn) != 0)
+        return 0;
+    const char *p = cnf, *e = p + (cn < 2047 ? cn : 2047);
+    for (; p < e; p++) {
+        if ((p == cnf || p[-1] == '\n') && !strncmp(p, "BOOT2", 5)) {
+            p += 5;
+            while (p < e && (*p == ' ' || *p == '\t'))
+                p++;
+            if (p >= e || *p != '=')
+                continue;
+            p++;
+            while (p < e && (*p == ' ' || *p == '\t'))
+                p++;
+            if (e - p >= 7 && !strncmp(p, "cdrom0:", 7))
+                p += 7;
+            while (p < e && *p == '\\')
+                p++;
+            size_t k = 0;
+            while (p + k < e && p[k] != ';' && p[k] != ' ' && p[k] != '\r' && p[k] != '\n' && p[k] != '\t' && k < sizeof name - 1)
+                k++;
+            memcpy(name, p, k);
+            name[k] = 0;
+            break;
+        }
+    }
+    free(cnf);
+    snprintf(path, sizeof path, "\\%s;1", name);
+    if (!name[0] || xsg_disc_read_file(path, &exe, &en) != 0)
+        return 0;
+    md5_state_t md5;
+    md5_byte_t d[16];
+    md5_init(&md5);
+    md5_append(&md5, (const md5_byte_t *)name, (int)strlen(name));
+    md5_append(&md5, exe, (int)en);
+    md5_finish(&md5, d);
+    free(exe);
+    for (int i = 0; i < 16; i++)
+        snprintf(out + 2 * i, 3, "%02x", d[i]);
+    xsg_logf("[ach] the disc: %s, %u bytes, hash %s\n", name, en, out);
+    return 1;
+}
+
+/* ---- the network, through xsg-gpu ---------------------------------------------------------------------------------- */
+
+static char *dup_n(const char *s, size_t n)
+{
+    char *d = malloc(n + 1);
+    if (d) {
+        memcpy(d, s, n);
+        d[n] = 0;
+    }
+    return d;
+}
+
+static void req_free(struct req *q)
+{
+    if (q->post)
+        wipe(q->post, strlen(q->post));
+    free(q->url);
+    free(q->post);
+    free(q->type);
+    free(q);
+}
+
+/* "&m=..." of a ping is the line about what the player does: left out when achievements.presence is off */
+static void strip_presence(char *post)
+{
+    if (strncmp(post, "r=ping&", 7) && !strstr(post, "&r=ping"))
+        return;
+    char *m = strstr(post, "&m=");
+    if (!m)
+        return;
+    char *end = strchr(m + 1, '&');
+    memmove(m, end ? end : m + strlen(m), strlen(end ? end : m + strlen(m)) + 1);
+}
+
+static int slot_give(struct req *q)
+{
+    for (int i = 0; i < ACH_SLOTS; i++) {
+        AchSlot *s = &sh->slot[i];
+        if (inflight[i] || __atomic_load_n(&s->state, __ATOMIC_ACQUIRE) != ACH_SLOT_FREE)
+            continue;
+        const size_t pn = q->post ? strlen(q->post) : 0;
+        if (strlen(q->url) >= ACH_URL || pn >= ACH_POST)
+            return -1;
+        snprintf(s->url, ACH_URL, "%s", q->url);
+        snprintf(s->type, sizeof s->type, "%s", q->type ? q->type : "");
+        memcpy(s->post, q->post ? q->post : "", pn + 1);
+        s->post_len = (uint32_t)pn;
+        s->serial = ++serial;
+        s->status = 0;
+        s->len = 0;
+        inflight[i] = q;
+        __atomic_store_n(&s->state, ACH_SLOT_ASKED, __ATOMIC_RELEASE);
+        return 1;
+    }
+    return 0;
+}
+
+static void answer(struct req *q, int status_code, const char *body, size_t n)
+{
+    rc_api_server_response_t r;
+    memset(&r, 0, sizeof r);
+    r.body = body;
+    r.body_length = n;
+    r.http_status_code = status_code ? status_code : RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+    q->cb(&r, q->data);
+}
+
+static void RC_CCONV server_call(const rc_api_request_t *request, rc_client_server_callback_t cb, void *data, rc_client_t *c)
+{
+    (void)c;
+    struct req *q = calloc(1, sizeof *q);
+    if (!q) {
+        rc_api_server_response_t r = {0};
+        r.http_status_code = RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR;
+        cb(&r, data);
+        return;
+    }
+    q->url = dup_n(request->url, strlen(request->url));
+    q->post = request->post_data ? dup_n(request->post_data, strlen(request->post_data)) : NULL;
+    q->type = request->content_type ? dup_n(request->content_type, strlen(request->content_type)) : NULL;
+    q->cb = cb;
+    q->data = data;
+    if (q->post && !xsg_cfg_on("achievements.presence"))
+        strip_presence(q->post);
+    const int k = sh ? slot_give(q) : -1;
+    if (k < 0) {
+        req_free(q);
+        rc_api_server_response_t r = {0};
+        r.http_status_code = RC_API_SERVER_RESPONSE_CLIENT_ERROR;
+        cb(&r, data);
+    } else if (k == 0) {
+        struct req **t = &waiting;
+        while (*t)
+            t = &(*t)->next;
+        *t = q;
+    }
+}
+
+/* The answers xsg-gpu has put back, and the requests that wait for a slot */
+static void pump_net(void)
+{
+    for (int i = 0; i < ACH_SLOTS; i++) {
+        AchSlot *s = &sh->slot[i];
+        struct req *q = inflight[i];
+        if (!q || __atomic_load_n(&s->state, __ATOMIC_ACQUIRE) != ACH_SLOT_DONE)
+            continue;
+        inflight[i] = NULL;
+        wipe(s->post, ACH_POST);
+        const size_t n = s->len <= ACH_BODY ? s->len : 0;
+        char *body = dup_n(s->body, n);
+        const int code = s->len <= ACH_BODY ? s->status : 0;
+        __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
+        answer(q, code, body ? body : "", body ? n : 0);
+        free(body);
+        req_free(q);
+        dirty = 1;
+    }
+    while (waiting) {
+        struct req *q = waiting;
+        const int k = slot_give(q);
+        if (k == 0)
+            break;
+        waiting = q->next;
+        if (k < 0) {
+            answer(q, RC_API_SERVER_RESPONSE_CLIENT_ERROR, "", 0);
+            req_free(q);
+        }
+    }
+}
+
+/* ---- what the pages and notices show ------------------------------------------------------------------------------ */
+
+static void say(const char *fmt, const char *what)
+{
+    snprintf(message, sizeof message, fmt, what ? what : "");
+    xsg_logf("[ach] %s\n", message);
+    dirty = 1;
+}
+
+static void notice(int kind, const char *title, const char *text, const char *badge, unsigned points)
+{
+    if (!sh || (kind != ACH_NOTE_ERROR && !xsg_cfg_on("achievements.notices")))
+        return;
+    const unsigned w = sh->notice_w;
+    AchNotice *n = &sh->notice[w % ACH_NOTICES];
+    n->kind = (uint32_t)kind;
+    n->points = points;
+    snprintf(n->title, sizeof n->title, "%s", title ? title : "");
+    snprintf(n->text, sizeof n->text, "%s", text ? text : "");
+    snprintf(n->badge, sizeof n->badge, "%s", badge ? badge : "");
+    __atomic_store_n(&sh->notice_w, w + 1, __ATOMIC_RELEASE);
+}
+
+static void badge_of(const rc_client_achievement_t *a, int locked, char *out, size_t n)
+{
+    const char *u = locked ? a->badge_locked_url : a->badge_url;
+    if (u && u[0])
+        snprintf(out, n, "%s", u);
+    else if (rc_client_achievement_get_image_url(a, locked ? RC_CLIENT_ACHIEVEMENT_STATE_ACTIVE : RC_CLIENT_ACHIEVEMENT_STATE_UNLOCKED,
+                                                 out, n) != RC_OK)
+        out[0] = 0;
+}
+
+static void fill_rows(AchState *st)
+{
+    st->rows = 0;
+    if (!client || !rc_client_is_game_loaded(client))
+        return;
+    rc_client_achievement_list_t *l = rc_client_create_achievement_list(client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
+                                                                       RC_CLIENT_ACHIEVEMENT_LIST_GROUPING_LOCK_STATE);
+    for (uint32_t b = 0; l && b < l->num_buckets; b++)
+        for (uint32_t i = 0; i < l->buckets[b].num_achievements && st->rows < ACH_ROWS; i++) {
+            const rc_client_achievement_t *a = l->buckets[b].achievements[i];
+            AchRow *r = &st->row[st->rows++];
+            const int got = (a->unlocked & RC_CLIENT_ACHIEVEMENT_UNLOCKED_SOFTCORE) != 0;
+            r->id = a->id;
+            r->points = a->points;
+            r->state = got ? ACH_ROW_UNLOCKED : l->buckets[b].bucket_type == RC_CLIENT_ACHIEVEMENT_BUCKET_UNSUPPORTED ||
+                                                        a->state == RC_CLIENT_ACHIEVEMENT_STATE_DISABLED
+                                                    ? ACH_ROW_UNSUPPORTED
+                                                    : ACH_ROW_LOCKED;
+            r->type = a->type;
+            r->unlocked_at = got ? (uint32_t)a->unlock_time : 0;
+            r->permille = a->measured_progress[0] ? (int32_t)(a->measured_percent * 10.0f) : -1;
+            snprintf(r->title, sizeof r->title, "%s", a->title ? a->title : "");
+            snprintf(r->text, sizeof r->text, "%s", a->description ? a->description : "");
+            snprintf(r->progress, sizeof r->progress, "%s", a->measured_progress);
+            badge_of(a, 0, r->badge, sizeof r->badge);
+            badge_of(a, 1, r->badge_locked, sizeof r->badge_locked);
+        }
+    if (l)
+        rc_client_destroy_achievement_list(l);
+}
+
+static void publish(void)
+{
+    if (!sh || (!dirty && !rows_dirty))
+        return;
+    AchState *st = &sh->state;
+    __atomic_store_n(&st->seq, st->seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    st->status = (uint32_t)status;
+    st->idle = (uint32_t)idle;
+    st->cmd_done = cmd_seen;
+    const rc_client_user_t *u = client ? rc_client_get_user_info(client) : NULL;
+    snprintf(st->user, sizeof st->user, "%s", u ? u->display_name : "");
+    st->score = u ? u->score_softcore : 0;
+    const rc_client_game_t *g = client && rc_client_is_game_loaded(client) ? rc_client_get_game_info(client) : NULL;
+    snprintf(st->game, sizeof st->game, "%s", g && g->title ? g->title : "");
+    snprintf(st->hash, sizeof st->hash, "%s", hash);
+    snprintf(st->message, sizeof st->message, "%s", message);
+    rc_client_user_game_summary_t sum;
+    memset(&sum, 0, sizeof sum);
+    if (g)
+        rc_client_get_user_game_summary(client, &sum);
+    st->total = sum.num_core_achievements;
+    st->unlocked = sum.num_unlocked_achievements;
+    st->unsupported = sum.num_unsupported_achievements;
+    st->points = sum.points_core;
+    st->points_unlocked = sum.points_unlocked;
+    st->presence[0] = 0;
+    if (g && client && rc_client_has_rich_presence(client))
+        rc_client_get_rich_presence_message(client, st->presence, sizeof st->presence);
+    if (rows_dirty)
+        fill_rows(st);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&st->seq, st->seq + 1, __ATOMIC_RELEASE);
+    dirty = rows_dirty = 0;
+}
+
+/* ---- the client ---------------------------------------------------------------------------------------------------- */
+
+static uint32_t RC_CCONV read_memory(uint32_t address, uint8_t *buffer, uint32_t n, rc_client_t *c)
+{
+    (void)c;
+    return xsg_ach_read(address, buffer, n);
+}
+
+static void RC_CCONV log_line(const char *m, const rc_client_t *c)
+{
+    (void)c;
+    xsg_logf("[ach] rc_client: %s\n", m);
+}
+
+static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, void *ud)
+{
+    (void)c;
+    (void)ud;
+    xsg_ach_map_end();
+    rows_dirty = dirty = 1;
+    if (result == RC_OK) {
+        rc_client_user_game_summary_t sum;
+        const rc_client_game_t *g = rc_client_get_game_info(client);
+        char line[160];
+        rc_client_get_user_game_summary(client, &sum);
+        status = ACH_ST_ACTIVE;
+        snprintf(line, sizeof line, "%u of %u unlocked%s", sum.num_unlocked_achievements, sum.num_core_achievements,
+                 sum.num_unsupported_achievements ? ", some cannot be unlocked in this version" : "");
+        say("%s", line);
+        notice(ACH_NOTE_INFO, g && g->title ? g->title : "Achievements", line, NULL, 0);
+        if (sum.num_unsupported_achievements)
+            xsg_logf("[ach] %u achievements read memory the port cannot map: achievements_addresses.txt has the list\n",
+                     sum.num_unsupported_achievements);
+    } else if (result == RC_NO_GAME_LOADED) {
+        status = ACH_ST_NO_SET;
+        say("%s", "This disc has no achievements on the server. A changed or patched program has another hash.");
+    } else {
+        status = ACH_ST_OFFLINE;
+        say("The set could not be loaded: %s", error);
+    }
+}
+
+static void load_game(void)
+{
+    char path[1024];
+    if (!hash[0] && !disc_hash(hash)) {
+        status = ACH_ST_NO_SET;
+        say("%s", "The disc's program could not be read for its hash.");
+        return;
+    }
+    status = ACH_ST_LOADING;
+    dirty = 1;
+    beside_settings(path, sizeof path, "achievements_addresses.txt");
+    xsg_ach_map_begin(path, "Xenosaga Episode I", hash);
+    rc_client_begin_load_game(client, hash, game_loaded, NULL);
+}
+
+static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, void *ud)
+{
+    (void)ud;
+    const rc_client_user_t *u = rc_client_get_user_info(c);
+    dirty = 1;
+    if (result != RC_OK || !u) {
+        if (result == RC_INVALID_CREDENTIALS || result == RC_EXPIRED_TOKEN || result == RC_ACCESS_DENIED) {
+            token_forget();
+            status = ACH_ST_LOGIN;
+        } else {
+            status = ACH_ST_OFFLINE;
+        }
+        say("Login failed: %s", error);
+        notice(ACH_NOTE_ERROR, "Login failed", error, NULL, 0);
+        return;
+    }
+    token_write(u->username, u->token);
+    status = ACH_ST_READY;
+    say("Logged in as %s.", u->display_name);
+    load_game();
+}
+
+static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
+{
+    (void)c;
+    char badge[ACH_PIC];
+    rows_dirty = dirty = 1;
+    switch (e->type) {
+    case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
+        badge_of(e->achievement, 0, badge, sizeof badge);
+        xsg_logf("[ach] unlocked %u \"%s\" (%u points)\n", e->achievement->id, e->achievement->title, e->achievement->points);
+        notice(ACH_NOTE_UNLOCK, e->achievement->title, e->achievement->description, badge, e->achievement->points);
+        break;
+    case RC_CLIENT_EVENT_GAME_COMPLETED: {
+        const rc_client_game_t *g = rc_client_get_game_info(client);
+        notice(ACH_NOTE_MASTERY, g && g->title ? g->title : "", "Every achievement of the set is unlocked.", NULL, 0);
+        break;
+    }
+    case RC_CLIENT_EVENT_SERVER_ERROR:
+        say("The server refused: %s", e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
+        break;
+    case RC_CLIENT_EVENT_DISCONNECTED:
+        say("%s", "No connection to the server. Unlocks are sent when it is back, until the game is closed.");
+        notice(ACH_NOTE_ERROR, "No connection", message, NULL, 0);
+        break;
+    case RC_CLIENT_EVENT_RECONNECTED:
+        say("%s", "Connected again; the waiting unlocks were sent.");
+        notice(ACH_NOTE_INFO, "Connected again", message, NULL, 0);
+        break;
+    }
+}
+
+static void stop(void)
+{
+    if (!client)
+        return;
+    rc_client_destroy(client);   /* answers what is in flight with aborts: their callbacks see the client gone */
+    client = NULL;
+    for (int i = 0; i < ACH_SLOTS; i++)
+        if (inflight[i]) {
+            req_free(inflight[i]);
+            inflight[i] = NULL;
+        }
+    while (waiting) {
+        struct req *q = waiting;
+        waiting = q->next;
+        req_free(q);
+    }
+    xsg_ach_map_end();
+    status = ACH_ST_OFF;
+    message[0] = 0;
+    rows_dirty = dirty = 1;
+    xsg_logf("[ach] off\n");
+}
+
+static void start(void)
+{
+    char user[128], token[256];
+    const char *host = xsg_cfg("achievements.host");
+
+    if (!sh) {
+        status = ACH_ST_OFFLINE;
+        say("%s", "Achievements need the renderer process (renderer.gs = gpu).");
+        return;
+    }
+    client = rc_client_create(read_memory, server_call);
+    if (!client)
+        return;
+    rc_client_set_hardcore_enabled(client, 0);   /* casual only: hardcore and leaderboards are not for ports */
+    rc_client_set_unofficial_enabled(client, 0);
+    rc_client_set_encore_mode_enabled(client, 0);
+    rc_client_enable_logging(client, RC_CLIENT_LOG_LEVEL_INFO, log_line);
+    rc_client_set_event_handler(client, event);
+    if (host && host[0])
+        rc_client_set_host(client, host);
+    snprintf(sh->host, sizeof sh->host, "%s", host ? host : "");
+    char clause[64] = "";
+    rc_client_get_user_agent_clause(client, clause, sizeof clause);
+    snprintf(sh->agent, sizeof sh->agent, "%s (%s) %s", CLIENT_NAME, CLIENT_OS, clause);
+    xsg_logf("[ach] on: casual mode, server %s, User-Agent \"%s\"\n", host && host[0] ? host : "retroachievements.org", sh->agent);
+    message[0] = 0;
+    if (token_read(user, sizeof user, token, sizeof token)) {
+        status = ACH_ST_LOGGING_IN;
+        rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
+        wipe(token, sizeof token);
+    } else {
+        status = ACH_ST_LOGIN;
+    }
+    rows_dirty = dirty = 1;
+}
+
+static void commands(void)
+{
+    AchCmd *k = &sh->cmd;
+    const unsigned seq = __atomic_load_n(&k->seq, __ATOMIC_ACQUIRE);
+    if (seq == cmd_seen)
+        return;
+    char user[64], pass[256];
+    memcpy(user, k->user, sizeof user);
+    memcpy(pass, k->pass, sizeof pass);
+    wipe(k->pass, sizeof k->pass);
+    user[sizeof user - 1] = pass[sizeof pass - 1] = 0;
+    cmd_seen = seq;
+    dirty = 1;
+    if (!client) {
+        wipe(pass, sizeof pass);
+        return;
+    }
+    if (k->op == ACH_CMD_LOGIN && user[0] && pass[0]) {
+        rc_client_logout(client);   /* also unloads the game */
+        status = ACH_ST_LOGGING_IN;
+        message[0] = 0;
+        rc_client_begin_login_with_password(client, user, pass, logged_in, NULL);
+    } else if (k->op == ACH_CMD_LOGOUT) {
+        rc_client_logout(client);
+        token_forget();
+        status = ACH_ST_LOGIN;
+        say("%s", "Logged out. The token on this PC is deleted.");
+        rows_dirty = 1;
+    }
+    wipe(pass, sizeof pass);
+}
+
+/* Why the client only idles now, 0: the game runs */
+static int idle_reason(void)
+{
+    if (!xsg_in_game)
+        return ACH_IDLE_TITLE;
+    if (xsg_theater_on())
+        return ACH_IDLE_THEATER;
+    /* a test room: only against a stand-in for the server, never on an account */
+    if (xsg_cfg("debug.room") || xsg_cfg("debug.jump") || xsg_cfg("debug.scene_list")) {
+        const char *h = xsg_cfg("achievements.host");
+        if (!h || (strncmp(h, "http://127.0.0.1", 16) && strncmp(h, "http://localhost", 16)))
+            return ACH_IDLE_TEST;
+    }
+    return ACH_IDLE_RUNS;
+}
+
+static void settings(void)
+{
+    if (cfg_seen == xsg_cfg_gen)
+        return;
+    cfg_seen = xsg_cfg_gen;
+    const int want = xsg_cfg_on("achievements.enabled");
+    if (want == on)
+        return;
+    on = want;
+    sh = xsg_gpu_shm_base() ? (AchShared *)((char *)xsg_gpu_shm_base() + XSG_GPU_ACH_OFF) : NULL;
+    if (on)
+        start();
+    else
+        stop();
+    publish();
+}
+
+/* Play starts again after the title or the Theater: what the client counted belongs to another game */
+static void resume(void)
+{
+    if (pending_set) {
+        rc_client_deserialize_progress_sized(client, pending, pending_n);
+        xsg_logf("[ach] the save's progress put back (%zu bytes)\n", pending_n);
+        free(pending);
+        pending = NULL;
+        pending_n = 0;
+        pending_set = 0;
+    } else {
+        rc_client_reset(client);
+    }
+}
+
+void xsg_ach_vblank(void)
+{
+    settings();
+    if (!client)
+        return;
+    commands();
+    pump_net();
+    idle = idle_reason();
+    if (idle != was_idle) {
+        if (!idle && (was_idle == ACH_IDLE_TITLE || was_idle == ACH_IDLE_THEATER) && rc_client_is_game_loaded(client))
+            resume();
+        was_idle = idle;
+        dirty = 1;
+    }
+    if (idle)
+        rc_client_idle(client);
+    else
+        rc_client_do_frame(client);
+    if (xsg_frame % 60 == 0)
+        dirty = 1;   /* the presence line, measured progress */
+    publish();
+}
+
+/* The game stands still (the system screen, the window away; pcmenu/pm_system.c): the login goes on */
+void xsg_ach_held(void)
+{
+    settings();
+    if (!client)
+        return;
+    commands();
+    pump_net();
+    rc_client_idle(client);
+    publish();
+}
+
+/* ---- the port's saves and retries (pcmenu/pm_save.c) ------------------------------------------------------------- */
+
+void xsg_ach_progress_save(const char *save_path)
+{
+    char path[1100];
+    snprintf(path, sizeof path, "%s.rach", save_path);
+    if (!client || !rc_client_is_game_loaded(client)) {
+        remove(path);
+        return;
+    }
+    const size_t n = rc_client_progress_size(client);
+    uint8_t *b = n ? malloc(n) : NULL;
+    if (b && rc_client_serialize_progress_sized(client, b, n) == RC_OK) {
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            fwrite(b, 1, n, f);
+            fclose(f);
+        }
+    }
+    free(b);
+}
+
+/* A save is loaded: its progress (or none, for a save without it) is put back when play starts */
+void xsg_ach_progress_load(const char *save_path)
+{
+    char path[1100];
+    free(pending);
+    pending = NULL;
+    pending_n = 0;
+    pending_set = client != NULL;
+    snprintf(path, sizeof path, "%s.rach", save_path);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    fseek(f, 0, SEEK_END);
+    const long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n > 0 && n < (16 << 20) && (pending = malloc((size_t)n)) && fread(pending, 1, (size_t)n, f) == (size_t)n)
+        pending_n = (size_t)n;
+    else {
+        free(pending);
+        pending = NULL;
+    }
+    fclose(f);
+}
+
+/* A fight is about to begin that can be retried; and it is retried */
+void xsg_ach_progress_keep(void)
+{
+    free(kept);
+    kept = NULL;
+    kept_n = 0;
+    if (!client || !rc_client_is_game_loaded(client))
+        return;
+    kept_n = rc_client_progress_size(client);
+    if (kept_n && (kept = malloc(kept_n)) && rc_client_serialize_progress_sized(client, kept, kept_n) != RC_OK) {
+        free(kept);
+        kept = NULL;
+    }
+}
+
+void xsg_ach_progress_back(void)
+{
+    if (client && kept && rc_client_is_game_loaded(client))
+        rc_client_deserialize_progress_sized(client, kept, kept_n);
+}

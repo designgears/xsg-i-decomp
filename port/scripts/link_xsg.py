@@ -178,6 +178,65 @@ def containing_symbol(table, defined, addr):
     return best
 
 
+def nm_sizes(obj):
+    """ELF: the defined data objects' sizes, by C name (COFF symbols have none: {})"""
+    out = {}
+    if PE:
+        return out
+    for line in run([TOOL["nm"], "-S", obj]).stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[2] in "DdBbRrVv":
+            out[parts[3]] = int(parts[1], 16)
+    return out
+
+
+def ram_table(u, root, obj, defined, work):
+    """The achievements' address table (runtime/ach_map.c): PS2 address, size and host object of every variable of
+    the unit that the host defines by the same name, at the same size; the rest is refused.  -> (asm file, report)."""
+    path = os.path.join(root, "config/symbols/%s.txt" % u)
+    syms = []
+    for line in open(path):
+        m = re.match(r"\s*(\S+)\s*=\s*0x([0-9A-Fa-f]+);(.*)", line)
+        if m:
+            z = re.search(r"size:0x([0-9A-Fa-f]+)", m.group(3))
+            syms.append((int(m.group(2), 16), int(z.group(1), 16) if z else 0, m.group(1), "type:func" in m.group(3)))
+    syms.sort()
+    ov = u != "main"
+    mine = [x for x in syms if (x[0] >= 0xA00000) == ov]
+    sizes = nm_sizes(obj)
+    rows, report = [], []
+    for i, (addr, size, name, func) in enumerate(mine):
+        if func:
+            continue
+        gap = mine[i + 1][0] - addr if i + 1 < len(mine) else size
+        if name not in defined:
+            report.append("%s 0x%08x %s refused: not a global of the port's" % (u, addr, name))
+            continue
+        # The data skeleton's objects (gen_host_data.py) have the PS2 layout: their .size runs on over the padding
+        # to the next label, and its .bss ones have none.  A C definition of another size is a different type.
+        host = sizes.get(name)
+        if size and host is not None and not size <= host <= max(gap, size):
+            report.append("%s 0x%08x %s refused: %d bytes on the PS2, %d in the port" % (u, addr, name, size, host))
+            continue
+        n = size or (gap if host is None or host <= gap else 0)
+        if not n:
+            report.append("%s 0x%08x %s refused: no size" % (u, addr, name))
+            continue
+        rows.append((addr, n, name))
+    lo = min(x[0] for x in mine) if mine else 0
+    hi = max(x[0] + x[1] for x in mine) if mine else 0
+    s = os.path.join(work, u + "_ramtab.s")
+    with open(s, "w") as fh:
+        fh.write("\t.section %s\n\t.globl %s\n\t.balign 4\n%s:\n\t.long 0x%08x, 0x%08x, %d\n" % (
+            '.rdata,"dr"' if PE else ".rodata", sym("xsg_ramtab_" + u), sym("xsg_ramtab_" + u), lo, hi, len(rows)))
+        for i, (addr, n, name) in enumerate(rows):
+            fh.write("\t.long 0x%08x, %d, %s, xsg_ramname_%s_%d\n" % (addr, n, sym(name), u, i))
+        for i, (addr, n, name) in enumerate(rows):
+            fh.write("xsg_ramname_%s_%d:\t.asciz \"%s\"\n" % (u, i, name))
+    report.append("%s: %d variables mapped, %d refused; PS2 range 0x%08x..0x%08x" % (u, len(rows), len(report), lo, hi))
+    return s, report
+
+
 def read_alias_scripts(syms_dir):
     """name -> expression from the PS2 link's alias/undefined-symbol scripts
     (copied to port/data/syms/<unit> by gen_host_data.py --skeleton)."""
@@ -261,6 +320,7 @@ def main():
     unit_obj = {}
     gl = {}
     report = []
+    ram_report = []
     labels = asm_labels(root) if PE else set()
     for u in UNITS:
         p = os.path.join(work, u + ".r.o")
@@ -275,6 +335,9 @@ def main():
                 if name in g or loc.get(name) == 1:
                     tab.append((addr, name))
                     want.add(name)
+        # the C files' own static variables, for the achievements' address table
+        want |= {name for addr, size, name in read_data_symbols(os.path.join(root, "config/symbols/%s.txt" % u))
+                 if loc.get(name) == 1}
         glob = sorted(n for n in want if loc.get(n) == 1 and n not in g)
         dup = sorted(n for n in und if loc.get(n, 0) > 1)
         report += ["%s globalized %s" % (u, n) for n in glob]
@@ -294,6 +357,10 @@ def main():
             open(lst, "w").write("\n".join(sym(n) for n in glob) + "\n")
             args.append("--globalize-symbols=" + lst)
         run([TOOL["objcopy"]] + args[1:] + [p, q])
+        extra = []
+        rs, rrep = ram_table(u, root, p, g | set(glob), work)
+        ram_report += rrep
+        extra.append(rs)
         if tab:
             s = os.path.join(work, u + "_ovtab.s")
             with open(s, "w") as fh:
@@ -306,11 +373,15 @@ def main():
                         name = "xsg_host_main"
                     fh.write("\t.long 0x%08x, %s\n" % (addr, sym(name)))
                 fh.write("\t.long 0, 0\n")
+            extra.append(s)
+        objs_extra = []
+        for s in extra:
             so = s[:-2] + ".o"
             run([TOOL["as"], "--32", "-o", so, s])
-            q2 = os.path.join(work, u + ".t.o")
-            run([TOOL["ld"]] + ([] if PE else ["-m", "elf_i386"]) + ["-r", "-o", q2, q, so])
-            q = q2
+            objs_extra.append(so)
+        q2 = os.path.join(work, u + ".t.o")
+        run([TOOL["ld"]] + ([] if PE else ["-m", "elf_i386"]) + ["-r", "-o", q2, q] + objs_extra)
+        q = q2
         unit_obj[u] = q
         gl[u] = nm(q)[0]
 
@@ -332,6 +403,7 @@ def main():
         final[u] = f
     open(os.path.join(b, "overlay_clashes.txt"), "w").write("\n".join(clash_log) + "\n")
     open(os.path.join(b, "globalized.txt"), "w").write("\n".join(report) + "\n")
+    open(os.path.join(b, "ram_map.txt"), "w").write("\n".join(ram_report) + "\n")
 
     # 5./6. link, resolve leftovers, relink
     objs = a.runtime + [final[u] for u in UNITS]

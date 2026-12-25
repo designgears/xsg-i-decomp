@@ -55,6 +55,8 @@ std::mutex g_mu;                    // g_slot[].px
 std::atomic<int> g_ready{0};
 bool g_started;
 
+}  // namespace
+
 std::string CacheDir() {
 #ifdef _WIN32
     std::string d = XsgWinDir("LOCALAPPDATA");
@@ -70,6 +72,8 @@ std::string CacheDir() {
     mkdir(d.c_str(), 0755);
     return d;
 }
+
+namespace {
 
 std::string AssetPath(const char* rel) {   // as ui/prompts.cpp finds the prompt icons
     struct stat st;

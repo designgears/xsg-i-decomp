@@ -1,6 +1,7 @@
 /* The native PC UI's shell: input, the pages' frame, questions, and the pieces every page uses. */
 #include "pcui.h"
 
+#include "ach.h"
 #include "app.h"
 
 #include "../menu/cfg.h"
@@ -52,8 +53,8 @@ bool g_away;
 /* A question over the page */
 struct Question {
     enum Kind { kNone, kYes, kCount, kText, kChoice } kind = kNone;
-    std::string title, text, yes;
-    bool danger = false;
+    std::string title, text, yes, verb = "Save";
+    bool danger = false, secret = false;   // secret: a password, shown as dots and wiped when the question closes
     int sel = 0, n = 1, max = 1, max_bytes = 0;
     uint32_t dim = 0;
     std::vector<std::string> choices;
@@ -323,12 +324,17 @@ void QuestionDraw() {
         const R f = in_.top(60, 18);
         Fill(f, c::kWell, 9);
         Stroke(f, c::kGold, 2, 9);
-        const float w2 = Text(kRow, f.x + 20, f.cy(), c::kText, q.yes.c_str(), kL, f.w - 44);
+        std::string dots;
+        if (q.secret)
+            for (char ch : q.yes)
+                if ((static_cast<unsigned char>(ch) & 0xc0) != 0x80) dots += "\xe2\x80\xa2";
+        const float w2 = Text(kRow, f.x + 20, f.cy(), c::kText, q.secret ? dots.c_str() : q.yes.c_str(), kL, f.w - 44);
         if (std::fmod(ui.t, 1.0) < 0.55) Fill({f.x + 22 + w2, f.y + 14, 2, f.h - 28}, c::kGold);
         two();
-        const bool ok = Button(a, "Save", true), no = Button(b, "Cancel", false);
-        if (ok) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_text) d.on_text(d.yes); }
-        else if (no || back) { Sfx(PM_SFX_BACK); close(); }
+        const bool ok = Button(a, q.verb.c_str(), true), no = Button(b, "Cancel", false);
+        const auto forget = [](Question& d) { if (d.secret) std::fill(d.yes.begin(), d.yes.end(), '\0'); };
+        if (ok) { Sfx(PM_SFX_OK); Question d = close(); if (d.on_text) d.on_text(d.yes); forget(d); }
+        else if (no || back) { Sfx(PM_SFX_BACK); Question d = close(); forget(d); }
         break;
     }
     default: {
@@ -702,6 +708,17 @@ void AskText(const std::string& title, const std::string& text, int max_bytes, s
     q.on_text = std::move(fn);
     g_q = std::move(q);
 }
+void AskField(const std::string& title, const std::string& text, const std::string& verb, bool secret, int max_bytes,
+              std::function<void(const std::string&)> fn) {
+    Question q = NewQuestion(Question::kText, title);
+    q.text = text;
+    q.verb = verb;
+    q.secret = secret;
+    q.max_bytes = max_bytes;
+    q.yes.reserve(size_t(max_bytes) + 1);   // typing never moves a password to another place in memory
+    q.on_text = std::move(fn);
+    g_q = std::move(q);
+}
 void AskChoice(const std::string& title, const std::vector<std::string>& choices, std::function<void(int)> fn, int first, uint32_t dim) {
     if (choices.empty()) return;
     Question q = NewQuestion(Question::kChoice, title);
@@ -713,7 +730,7 @@ void AskChoice(const std::string& title, const std::vector<std::string>& choices
 }
 
 /* ------------------------------------------------------------- from the window */
-void Init(void* shm_base) { LinkInit(shm_base); }
+void Init(void* shm_base) { LinkInit(shm_base); AchNetInit(shm_base); }
 
 bool Poll() {
     const bool open = LinkFrame();
@@ -834,7 +851,8 @@ bool NoticeUp(double now) {
     std::string msg;
     bool bad;
     if (LinkNotice(&msg, &bad)) Say(msg.c_str(), bad, now);
-    return ToastUp(now) || g_away;
+    const bool ach = AchNoticeUp(now);
+    return ToastUp(now) || g_away || ach;
 }
 bool MouseInUse() { return g_device == kMouse; }
 void KeyboardUsed() { if (g_device == kPad) g_device = kKeyboard; }
@@ -892,6 +910,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         Begin(dl, w, h, fb, now, Nav(), g_device);
         if (g_away) AwayDraw();
         ToastDraw();
+        AchNoticeDraw();
         End();
         return;
     }
@@ -943,6 +962,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
     Hint(kBack, "Close");
     Footer(screen == PM_SCREEN_LOAD || screen == PM_SCREEN_THEATER || g_sys.on);
     ToastDraw();
+    AchNoticeDraw();
     QuestionDraw();
     End();
 }

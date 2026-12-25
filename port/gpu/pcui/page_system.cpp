@@ -5,6 +5,7 @@
  * The settings are rows in tables below; settings.ini holds them (menu/cfg.h), except for the game's, which are in
  * the save (pm_options.h).  The left column has the focus first when the screen opens by itself: the sections, and
  * under them quitting. */
+#include "ach.h"
 #include "app.h"
 
 #include "file_dialog.h"
@@ -474,6 +475,21 @@ std::vector<Section> Make() {
         Keys("Performance overlay", "", "F10"),
         Keys("Fullscreen", "Alt + Enter does the same.", "F11"),
         Keys("Screenshot", "", "F12"),
+    }});
+
+    // ---- Achievements (ach_ui.cpp)
+    const auto ach_user = [] { return AchOn() && AchNow().user[0]; };
+    s.push_back({"Achievements", ic::kStar, {
+        Toggle("achievements.enabled", "RetroAchievements", "Unlocks the achievements of the set at retroachievements.org as you play. Needs an account there and "
+               "a connection. Casual mode only; nothing changes in the game."),
+        Info("Account", "", AchAccount).If(AchOn),
+        Act("Log in", "Your name and password at retroachievements.org. The password is sent there once and stored nowhere.", AchLogin)
+            .If([ach_user] { return AchOn() && !ach_user() && AchNow().status != ACH_ST_LOGGING_IN; }),
+        Act("Log out", "Deletes the login token on this PC.", AchLogout).If(ach_user),
+        Info("This game", "Shown in full on the Progress page.", AchSummary).If([] { return AchOn() && !AchSummary().empty(); }),
+        Info("Last message", "", [] { return std::string(AchNow().message); }).If([] { return AchOn() && AchNow().message[0] && AchNow().status != ACH_ST_ACTIVE; }),
+        Toggle("achievements.notices", "Unlock notices", "A notice with the badge at the top of the screen when you unlock one.").If(AchOn),
+        Toggle("achievements.presence", "Share what you are doing", "Your profile on the site shows where you are in the game.").If(AchOn),
     }});
 
     // ---- About

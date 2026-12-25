@@ -29,5 +29,7 @@ Picture SavePicture(uint64_t key, const std::string& path, int offset, int w, in
 Picture Scene();
 /* The menu has closed: these are let go. */
 void ArtClosed();
+/* The folder for what the UI keeps between runs (redrawn portraits, achievement badges); empty: none. */
+std::string CacheDir();
 
 }  // namespace pcui

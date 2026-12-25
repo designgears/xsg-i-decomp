@@ -1,0 +1,94 @@
+# RetroAchievements
+
+The game's set at retroachievements.org, unlocked while you play, in casual mode only. Off by default. The design and what the site
+allows: `spec/achievements.md`. Built on 2026-12-25 and tested only against a local stand-in for the server: the first real login is the owner's.
+
+## Settings
+
+| key | default | |
+|---|---|---|
+| `[achievements] enabled` | `0` | the client runs, logs in with the kept token, loads the set. Live: off stops it, on starts it |
+| `[achievements] notices` | `1` | the notice at the top of the screen (unlocks, the set loaded, mastery). Errors show anyway |
+| `[achievements] presence` | `1` | 0: the pings leave out the set's line on what the player is doing (`m=`) |
+| `[achievements] host` | empty | another server, for tests: `http://127.0.0.1:PORT`. Then only that host is ever asked, and test rooms count |
+
+The system screen has a section "Achievements": on/off, the account, **Log in** (name, then the password in a masked field), **Log out**, the set's
+count, the two toggles. The Progress page gets a third view, "Achievements" (F / alt2 switches views), only while it is on: the list with badges,
+points, the measured progress, the chosen one in full. Locked ones keep their name and description hidden until "Show everything".
+
+Typing the name and password needs a keyboard (or the system's on-screen keyboard); the rest works with the gamepad and the mouse too.
+
+## How it works
+
+| part | where | what |
+|---|---|---|
+| `rc_client` (rcheevos v12.5.0, MIT) | game process, `port/runtime/achievements.c` | reads the game's memory, runs every vblank (fast-forward included), `rc_client_idle` while the game stands still |
+| the address table | build, `port/scripts/link_xsg.py` `ram_table` | per unit `xsg_ramtab_<unit>`: PS2 address, size, the port's object, the name. Refusals in `port/build/ram_map.txt` |
+| reading memory | `port/runtime/ach_map.c` | PS2 addresses to the port's places, the work list |
+| network, badges | xsg-gpu, `port/gpu/pcui/ach_net.cpp` | libcurl (Linux), WinHTTP (Windows). The game process opens no connection |
+| notice, settings, page | xsg-gpu, `port/gpu/pcui/ach_ui.cpp` | |
+| shared block | `port/runtime/ach_shared.h`, at `XSG_GPU_ACH_OFF` (2 MB after the menu's block) | state (seqlock), commands, a notice ring, four request slots |
+
+- **Casual only.** `rc_client_set_hardcore_enabled(client, 0)` right after creating it; unofficial and encore off. Leaderboards are never submitted
+  (hardcore only).
+- **No conditions and no game number in our code.** The set comes from the server; the game is found by the disc's hash.
+- **The hash** is rcheevos' PS2 hash, made in `disc_hash`: the name of the program SYSTEM.CNF boots, then md5 over that name and the program
+  (rhash's `md5.c`). The US disc: `SLUS_204.69`, `ec63a5dd23ee76bc5e270d5af5840a2b` (checked with `.work/tools/achievements/hash_check.py` straight
+  from the ISO). Whether the site lists this hash is not known yet.
+- **Idle, never counting:** at the title (`xsg_in_game` 0), in the Theater, in test runs (`debug.room`, `jump`, `scene_list`) unless `host` is
+  `http://127.0.0.1` or `http://localhost`. From the title or the Theater into play the client is reset, or given the progress of the save just loaded.
+- **Saves.** Each save writes the client's progress beside it (`<save>.rach`, `rc_client_serialize_progress`); loading puts it back when play
+  starts, and a save without one resets it. The retry of a lost fight puts back what it was before the fight.
+- **Login.** The password goes into one request (`login2`) and is wiped from the shared block, from the request copy in xsg-gpu and from the
+  question's field. Kept: name and token in `achievements.token` beside `settings.ini`, Linux `0600`, Windows encrypted for the user (DPAPI).
+  Logging out deletes it; a token the server refuses is deleted too.
+- **Which hosts.** Without `host`: only `https://retroachievements.org` and `https://media.retroachievements.org` on port 443. With it: only that
+  scheme, host and port. Anything else is refused before a connection; redirects are not followed.
+- **User-Agent:** `XenosagaPC/0.1 (Linux) rcheevos/12.5` (Windows on Windows), `CLIENT_NAME` in `achievements.c`. A placeholder: the name is the
+  owner's to choose and to register with RAdmin.
+- **Badges** go into `~/.cache/xsg/achievements/` (Windows `%LOCALAPPDATA%/xsg/cache/achievements`), one file per address.
+- **Without xsg-gpu** (`renderer.gs` not `gpu`) the client does not start; the settings say why.
+
+## Memory: PS2 addresses in the port
+
+`rc_client` asks `read_memory(address, n)` in PS2 addresses: 0..0x1FFFFFF RAM, 0x2000000..0x2003FFF the scratchpad. In the port the program's
+variables are elsewhere, and the 32 MB also hold a dead copy of the PS2 program that would read as if it were right.
+
+| PS2 address | read from |
+|---|---|
+| main program's range (below its table's end, about 0x99D910) | the table only. Not in it: refused |
+| 0xA00000.., the active overlay's range | that overlay's table. Not in it: refused |
+| a variable of an overlay that is not loaded | zeros until it is (refusing would switch the achievement off for good) |
+| work memory above main's and the overlays' variables | the same address (the game's allocator hands out the PS2's places) |
+| scratchpad | `PS2_SPR_BASE` |
+| below `xsg_ram_low`, outside RAM | refused |
+
+`rc_client` switches an achievement off at the first refused read (it then shows as "Cannot be unlocked in this version").
+
+**The table** (link time): every data symbol of `config/symbols/<unit>.txt` that the port defines as a global of the same name, taken if its size
+in the port lies between the PS2 size and the gap to the next PS2 symbol (the skeleton's sizes run on over padding). Statics of the C files are
+made global for it. On Windows (COFF has no symbol sizes) the size check is skipped. On the build of 2026-12-25: main 2047 mapped, 48 refused;
+ov01 492/1, ov02 91/1, ov10 468/1, ov11 185/6, ov12 101/15.
+
+**The work list.** `achievements_addresses.txt` beside `settings.ini`, written anew whenever the set loads (and `[ach] read` lines in the log):
+each address the set reads, the first time it goes a way, with the variable and offset it landed in, or why it was refused. At load `rc_client`
+reads every address once, so the owner's first login writes the whole list. A 4-byte read whose value lies among the port's own addresses is
+marked "a pointer?".
+
+## Tests (local stand-in only)
+
+`.work/tools/achievements/stub.py` answers `login2`, `achievementsets`, `startsession`, `awardachievement`, `ping` with a made-up set of six and
+serves generated badges; `.work/tools/achievements/run.py password|token` runs the game headless in the room `menu` against it. Seen on
+2026-12-25: login through the settings, the set loaded, "First steps" (300 frame changes of `FrameCount`) unlocked with `h=0`, the notice, the
+Progress view, two achievements switched off for refused addresses, the token kept at 0600 and the next start logging in with it, the password
+in no log. retroachievements.org was never contacted.
+
+## Open
+
+- **The real set's addresses** are unknown until the owner logs in: the work list is the to-do list. Likely trouble: pointers (they hold the
+  port's addresses; nothing turns them back yet), battle structures, the 48 refused main variables.
+- **Compared with PCSX2:** not done. A save in the same room in both, the 32 MB read through `xsg_ach_read` against PCSX2's.
+- **The Windows build** (WinHTTP, DPAPI, `crypt32`, `winhttp`) is written but was not compiled: no MinGW on the Linux PC.
+- Not seen running: presence off (`m=` left out), the idle rules at the title and in the Theater, a `.rach` read back on loading (writing one beside
+  an autosave was seen), the retry of a lost fight, a lost connection, 1440x1080 and 3440x1440.
+- The client's name for the User-Agent and its registration with RAdmin: the owner's.

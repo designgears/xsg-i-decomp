@@ -177,8 +177,12 @@ add_library(xsg_chdr OBJECT ${XSG_LIBCHDR_UNITY})
 target_include_directories(xsg_chdr PRIVATE ${XSG_LIBCHDR_INCS})
 target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 target_compile_options(xsg_chdr PRIVATE -m32 -O2 -g -w -fno-pic -fno-stack-protector)
+include(${CMAKE_CURRENT_SOURCE_DIR}/rcheevos.cmake)
+add_library(xsg_rcheevos OBJECT ${XSG_RCHEEVOS_SRCS})
+target_include_directories(xsg_rcheevos PRIVATE ${XSG_RCHEEVOS_INCS})
+target_compile_options(xsg_rcheevos PRIVATE -m32 -std=gnu11 -O2 -g -w -fno-pic -fno-stack-protector $<$<BOOL:${WIN32}>:-mno-ms-bitfields>)
 add_library(xsg_runtime OBJECT ${XSG_RUNTIME_SRCS} ${XSG_DATA_DIR}/vu0_microcode.c ${XSG_VU1REF_FAST} ${XSG_VU0_RUNS_C})
-target_include_directories(xsg_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime" ${XSG_LIBCHDR_INCS})
+target_include_directories(xsg_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime" ${XSG_LIBCHDR_INCS} ${XSG_RCHEEVOS_INCS})
 set_source_files_properties(${XSG_VU1REF_FAST} PROPERTIES COMPILE_OPTIONS "-O3;-msse2;-mfpmath=sse;-ffp-contract=off")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/vu0.c" PROPERTIES COMPILE_OPTIONS "-O2;-msse2;-mfpmath=sse")
 # Movie and IPU decoders: SSE float math with -fno-math-errno makes lrintf one cvtss2si.
@@ -295,10 +299,10 @@ if(WIN32)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/link_xsg.py
             --target pe --tool-prefix ${XSG_MINGW_PREFIX}-
             --build ${CMAKE_BINARY_DIR} --data ${XSG_DATA_DIR} --out ${CMAKE_BINARY_DIR}/xsg.dll --cc ${CMAKE_C_COMPILER}
-            --runtime $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs> ${CMAKE_BINARY_DIR}/iop_sound_driver.o
+            --runtime $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_rcheevos> $<TARGET_OBJECTS:xsg_gs> ${CMAKE_BINARY_DIR}/iop_sound_driver.o
             --libs=-static --libs=-static-libgcc --libs=-static-libstdc++ --libs=-lstdc++ --libs=-lwinpthread
-            --libs=-lwinmm --libs=-lws2_32 --libs=-lm
-    DEPENDS xsg_game xsg_runtime xsg_chdr xsg_gs $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs>
+            --libs=-lwinmm --libs=-lws2_32 --libs=-lcrypt32 --libs=-lm
+    DEPENDS xsg_game xsg_runtime xsg_chdr xsg_rcheevos xsg_gs $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_rcheevos> $<TARGET_OBJECTS:xsg_gs>
             ${CMAKE_BINARY_DIR}/iop_sound_driver.o
             ${XSG_DATA_SKELETON}
             ${CMAKE_CURRENT_SOURCE_DIR}/scripts/link_xsg.py
@@ -326,8 +330,8 @@ add_custom_command(
   COMMAND ${XSG_OVERLAP_CHECK}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/link_xsg.py
           --build ${CMAKE_BINARY_DIR} --data ${XSG_DATA_DIR} --out ${CMAKE_BINARY_DIR}/xsg --cc ${CMAKE_C_COMPILER}
-          --runtime $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs> ${CMAKE_BINARY_DIR}/iop_sound_driver.o --libs=-lm --libs=-lstdc++ --libs=-pthread ${XSG_SANITIZE_LIBS}
-  DEPENDS xsg_game xsg_runtime xsg_chdr xsg_gs $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_gs>
+          --runtime $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_rcheevos> $<TARGET_OBJECTS:xsg_gs> ${CMAKE_BINARY_DIR}/iop_sound_driver.o --libs=-lm --libs=-lstdc++ --libs=-pthread ${XSG_SANITIZE_LIBS}
+  DEPENDS xsg_game xsg_runtime xsg_chdr xsg_rcheevos xsg_gs $<TARGET_OBJECTS:xsg_runtime> $<TARGET_OBJECTS:xsg_chdr> $<TARGET_OBJECTS:xsg_rcheevos> $<TARGET_OBJECTS:xsg_gs>
           ${CMAKE_BINARY_DIR}/iop_sound_driver.o
           ${XSG_DATA_SKELETON}
           ${CMAKE_CURRENT_SOURCE_DIR}/scripts/link_xsg.py
