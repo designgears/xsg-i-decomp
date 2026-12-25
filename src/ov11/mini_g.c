@@ -2470,6 +2470,10 @@ static void PoWindowMessage(const char *message, int width)
 {
     PoWinRect rect;
 
+#ifdef PORT_HOST
+    if (xsg_ui_modern())        /* poker.cpp asks it in its own panel (xsgPokerHud) */
+        return;
+#endif
     rect = D_00A0BF20;
     SetDrawStatus(3, 0);
     SetTest(0x5000D);
@@ -2513,7 +2517,17 @@ static int PoDialog(int type)
         max = 3;
     }
 #ifdef PORT_HOST
-    {   /* the choices: rows of 32 from y 270 (the cursor at x 379, type0_pos / type1_pos) */
+    if (xsg_ui_modern()) {      /* the modern UI's choices (poker.cpp): a click chooses and confirms */
+        const XsgMouse *m = xsg_mouse();
+        xsg_mouse_capture();
+        if (m->ui_kind == XSG_UI_CASINO && m->ui_index >= 10 && m->ui_index < 10 + max) {
+            xsg_mouse_hot();
+            if (xsg_mouse_click(XSG_MB_LEFT)) {
+                dialog_cur_67 = m->ui_index - 10 + 1;
+                xsg_mouse_tap(XSG_PAD_CIRCLE);
+            }
+        }
+    } else {    /* the choices: rows of 32 from y 270 (the cursor at x 379, type0_pos / type1_pos) */
         const int n = xsgMiniList(379, 266, 124, 32, 0, max, max, dialog_cur_67 - 1, XSG_PAD_CIRCLE) + 1;
         if (n != dialog_cur_67) {
             dialog_cur_67 = n;
@@ -2865,7 +2879,19 @@ static int PoKey(void)
 {
     short *flag;
 #ifdef PORT_HOST
-    {   /* the five cards with their HOLD marks (CardPos, PoSelecterPos) and the change button */
+    if (xsg_ui_modern()) {      /* the modern UI's cards and Draw button (poker.cpp): a click on a card holds or frees it */
+        const XsgMouse *m = xsg_mouse();
+        xsg_mouse_capture();
+        if (m->ui_kind == XSG_UI_CASINO && m->ui_index >= 0 && m->ui_index <= 5) {
+            xsg_mouse_hot();
+            if (xsg_mouse_click(XSG_MB_LEFT)) {
+                mode_93 = m->ui_index == 5;
+                if (m->ui_index < 5)
+                    cur_92 = m->ui_index;
+                xsg_mouse_tap(XSG_PAD_CIRCLE);
+            }
+        }
+    } else {    /* the five cards with their HOLD marks (CardPos, PoSelecterPos) and the change button */
         static const short r[6][4] = {{32, 37, 80, 155}, {124, 37, 80, 155}, {216, 37, 80, 155}, {308, 37, 80, 155},
                                       {400, 37, 80, 155}, {220, 210, 80, 28}};
         const int sel = mode_93 == 1 ? 5 : cur_92;
@@ -3555,6 +3581,9 @@ extern const char D_00A0C1D8[];
 extern const char D_00A0C1F8[];
 extern const char D_00A0C208[];
 #define POKER_TABLE2_TEX_BUFFER 0x013CF800
+#ifdef PORT_HOST
+static void xsgPokerHud(void);
+#endif
 
 static void PokerMain(void)
 {
@@ -3834,7 +3863,102 @@ static void PokerMain(void)
     } else {
         PoMoneyPrint(1, GworkU.poker_deal.pot);
     }
+#ifdef PORT_HOST
+    xsgPokerHud();
+#endif
 }
+
+#ifdef PORT_HOST
+/* The table for the modern UI (hud_casino.c, port/gpu/ui/poker.cpp): what PokerMain shows, as data */
+extern void xsg_poker_put(HudPoker *p);
+extern int xsg_casino_art_asked(void);
+extern void xsg_xtx_pictures(int id0, const void *xtx, const unsigned long long *tex0, const short (*rect)[4], int n);
+extern void pm_text(char *dst, int size, const char *game);
+extern PoCardRectS D_00A0DCA8[5];
+extern PoCardRectS D_00A0DD00;
+extern unsigned char tex_68[0x1C];
+
+/* A sprite's picture as MakeSprite reads it (its default mode: PSMT8 at block 0x3800, a palette of its own) */
+static void xsgSpritePicture(const void *sprite, unsigned long long *tex0, short *rect)
+{
+    const int *spr = sprite;
+
+    *tex0 = ((unsigned long long)(spr[5] + 0x3800) << 37) | 0x4000000E65323800ull;
+    rect[0] = spr[0] + 1, rect[1] = spr[1] + 1, rect[2] = spr[2] - 1, rect[3] = spr[3] - 1;
+}
+
+/* The cards of the four suits' textures (PoCardDraw: value c of suit i is CardTex[c - 13 i]), the joker and the back
+   with the diamonds; the table (PoBgDraw) */
+static void xsgPokerPictures(void)
+{
+    unsigned long long tex0[15];
+    short rect[15][4];
+    int i, c, n;
+
+    for (i = 0; i < 4; i++) {
+        n = 0;
+        for (c = range_71[i].lo; c <= range_71[i].hi && n < 15; c++, n++)
+            xsgSpritePicture(CardTex[c - 13 * i], &tex0[n], rect[n]);
+        xsg_xtx_pictures(HUD_PK_PICTURES + range_71[i].lo, CardBuf_70[i], tex0, rect, n);
+    }
+    xsgSpritePicture(tex_68, &tex0[0], rect[0]);
+    xsg_xtx_pictures(HUD_PK_PICTURES + 64, (void *)0x0138F000, tex0, rect, 1);     /* PokerInit's POKER_TABLE1_TEX_BUFFER */
+}
+
+static void xsgPokerHud(void)
+{
+    static HudPoker p;
+    const struct PokerDealWorkU *w = &GworkU.poker_deal;
+    const PokerReadyMessageTable ready = D_00A0C1B8;
+    const char *ask = 0;
+    const int seq = w->seq;
+    int i;
+
+    if (xsg_casino_art_asked())
+        xsgPokerPictures();
+    p.seq = seq;
+    p.coins = ((struct CasinoSaveWork *)SaveWork)->coin_balance;
+    p.pot = w->pot;
+    p.in_round = w->in_round;
+    p.bet = PokerCoinRate[w->level];
+    for (i = 0; i < 5; i++) {
+        const int c = w->cards.hand[i];
+        const int at = ((int *)CardPos[i])[1];
+        p.card[i] = (seq == POKER_SEQ_READY || seq == POKER_SEQ_NO_COINS) && !init_99 ? HUD_PK_CARD_NONE
+                  : c >= 0 && c <= HUD_PK_CARD_BACK ? c : HUD_PK_CARD_NONE;
+        p.draw[i] = w->replace_selected[i];
+        p.drop[i] = 0;
+        if (seq == POKER_SEQ_DEAL && status_73 != 0)            /* PoCardDrawAnime: the backs fall into their places */
+            p.drop[i] = at - D_00A0DCA8[i].y > 0 ? at - D_00A0DCA8[i].y : 0;
+        if (seq == POKER_SEQ_BONUS_DEAL && i == w->bonus_round && status_77 != 0) {     /* PoBonusCardAnime */
+            p.card[i] = HUD_PK_CARD_BACK;
+            p.drop[i] = at - D_00A0DD00.y > 0 ? at - D_00A0DD00.y : 0;
+        }
+    }
+    p.cur = cur_92;
+    p.on_draw = mode_93 == 1;
+    switch (seq) {
+    case POKER_SEQ_READY: p.ask = HUD_PK_ASK_PLAY, ask = ready.text[D_00A0DD2C]; break;
+    case POKER_SEQ_NO_COINS: p.ask = HUD_PK_ASK_NO_COINS, ask = D_00A0C1D8; break;
+    case POKER_SEQ_CONTINUE: p.ask = HUD_PK_ASK_MORE, ask = D_00A0C1F8; break;
+    case POKER_SEQ_WIN:
+    case POKER_SEQ_DOUBLE_UP: p.ask = HUD_PK_ASK_DOUBLE, ask = D_00A0C208; break;
+    case POKER_SEQ_BONUS_GUESS: p.ask = HUD_PK_ASK_GUESS; break;
+    default: p.ask = HUD_PK_ASK_NONE; break;
+    }
+    p.ask_sel = dialog_cur_67 - 1;
+    p.ask_text[0] = 0;
+    if (ask)
+        pm_text(p.ask_text, sizeof p.ask_text, ask);
+    p.bonus_on = (seq >= POKER_SEQ_BONUS_START && seq <= POKER_SEQ_BONUS_GUESS) || (seq == POKER_SEQ_PAYOUT && w->bonus_round != 0);
+    p.bonus_lost = seq == POKER_SEQ_BONUS_LOST;
+    p.bonus = w->bonus_round;
+    p.rank = !p.bonus_on && (seq == POKER_SEQ_WIN || seq == POKER_SEQ_DOUBLE_UP || seq == POKER_SEQ_PAYOUT) ? w->hand_rank : 0;
+    for (i = 0; i < 10; i++)
+        p.rates[i] = PokerRate[i];
+    xsg_poker_put(&p);
+}
+#endif
 
 /* ov11:0x00a06c08. Resets five Gwork work-state words used by the poker
  * minigame: its only caller, GameModeChange, uses it to clear the main
@@ -5222,6 +5346,8 @@ static void xsgCasinoFoot(int part)
         }
         break;
     case 2:
+        if (xsg_ui_modern())                    /* poker.cpp has its own */
+            break;
         if (GworkU.poker_deal.seq == POKER_SEQ_SELECT) {
             xsg_mark_foot(XSG_K_LEFT XSG_K_RIGHT " Card", 0);
             xsg_mark_foot(XSG_K_CIRCLE " Hold, draw", 0x20);

@@ -22,7 +22,8 @@ enum {
 };
 /* XsgMouse.ui_kind: what the modern UI reports under the pointer (gpu_ipc.h GPU_MOUSE_UI_*) */
 enum { XSG_UI_TITLE = 1, XSG_UI_BATTLE_CMD = 2, XSG_UI_PROMPT = 3, XSG_UI_SKIP = 5, XSG_UI_CHOICE = 6, XSG_UI_BATTLE_LIST = 7,
-       XSG_UI_RG = 8 /* the A.G.W.S. Battle: a row, or 100 + a slot */ };
+       XSG_UI_RG = 8 /* the A.G.W.S. Battle: a row, or 100 + a slot */,
+       XSG_UI_CASINO = 9 /* the casino's poker: a card 0..4, 5 the Draw button, 10 + a choice */ };
 
 typedef struct XsgMouse {
     int active;      /* mouse play on and the pointer in the window */

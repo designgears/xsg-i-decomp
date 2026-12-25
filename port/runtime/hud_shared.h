@@ -332,6 +332,30 @@ typedef struct {
     int32_t paused, pause_sel;
 } HudRg;
 
+/* ---- the casino's poker (ov11 mini_g.c; hud_casino.c, port/gpu/ui/poker.cpp) --------------------------------------
+   Its rules and pictures are the game's: this says what is on the table, xsg-gpu lays it out anew.  Places are in the
+   game's 512 x 448. */
+enum { HUD_PK_CARD_BACK = 53, HUD_PK_CARD_NONE = 54 };     /* card values beside 0..51 (13 a suit) and 52, the joker */
+enum { HUD_PK_ASK_NONE = 0, HUD_PK_ASK_PLAY /* the stake, yes / no */, HUD_PK_ASK_MORE /* "Continue game?" */,
+       HUD_PK_ASK_DOUBLE /* "Double or nothing?" */, HUD_PK_ASK_GUESS /* higher, lower, stop */, HUD_PK_ASK_NO_COINS };
+enum { HUD_PK_PICTURES = 0x100 };   /* xsg_ui_image ids: the card of value v at + v, the table at + 64 */
+typedef struct {
+    HudHead h;
+    int32_t seq;                    /* PokerMain's sequence (mini_g.c enum PokerSeq) */
+    int32_t coins, pot, in_round;   /* in_round: the pot is the stake, then the winnings */
+    int32_t bet;                    /* coins a round */
+    int32_t card[5];
+    int32_t draw[5];                /* 1: the card is replaced at the draw, 0: held */
+    int32_t drop[5];                /* dealt: how far above its place it still is, game px */
+    int32_t cur, on_draw;           /* the card the cursor is on; the cursor is on the Draw button instead */
+    int32_t ask, ask_sel;           /* HUD_PK_ASK_*, the choice the cursor is on */
+    int32_t rank;                   /* the hand that won, 1..9 (PokerRate's index), 0: none to show */
+    int32_t rates[10];              /* PokerRate: the pot is multiplied by it */
+    int32_t bonus;                  /* double up: how many guesses have been won (the pot doubles with each) */
+    int32_t bonus_on, bonus_lost;
+    char ask_text[64];
+} HudPoker;
+
 /* ---- written by xsg-gpu ------------------------------------------------------------------------------- */
 /* What the keys and the mouse do in the A.G.W.S. Battle (xsg_input.cpp); a gamepad does it with the pad's buttons */
 enum { HUD_DO_TURN_LEFT = 1, HUD_DO_TURN_RIGHT = 2, HUD_DO_LEFT = 4, HUD_DO_RIGHT = 8, HUD_DO_BOTH = 16, HUD_DO_BOOST = 32, HUD_DO_JUMP = 64,
@@ -412,6 +436,8 @@ typedef struct {
     volatile uint32_t look_frame;   /* the vblank at which the third-person camera wanted the mouse last (freecam.c) */
     volatile uint32_t look_n;       /* how many have been written to look[]: the last is look[(look_n - 1) % HUD_LOOKS] */
     HudLook look[HUD_LOOKS];
+    HudPoker poker;
+    volatile uint32_t casino_art;   /* xsg-gpu: send the pictures of HudPoker again (it has none of them, or let them go), a count */
 } HudShared;
 
 #endif

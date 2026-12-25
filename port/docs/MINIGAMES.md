@@ -11,7 +11,7 @@ Two ways, chosen per minigame:
 |---|---|---|
 | A.G.W.S. Battle | menus and gauges are gone, the machines and the town stay | all of it: title, controls, machines, weapons, the fight's display, pause, results |
 | Xenocard | stays: cards, table and windows are one design | the player's button in each place the art has one; pages and sentences that name a button |
-| casino | stays | the slot machine's and the nine reels' help; what each button does now |
+| casino | stays, except poker | the slot machine's and the nine reels' help; what each button does now; poker's whole table |
 | drill | the scene | what each button does now |
 
 ## The A.G.W.S. Battle
@@ -55,6 +55,26 @@ before it takes the picture's width.
 **Two players** need a gamepad: with one, it is the second player's, and the first has the keyboard and mouse. With two
 gamepads the one connected last is the second player's. A match of Xenocard's "2P Battle" shares them out the same way
 (`xsg_marks_two`); the decks before it are chosen by the first player.
+
+## The casino's poker
+
+With `display.ui = modern` poker is a PC screen (`port/gpu/ui/poker.cpp`) over the whole window: the five cards large in a
+row, the payouts, the coins and the bet or prize, the question of the moment with its choices, and the keys at the
+bottom. The game still plays every step (`mini_g.c PokerMain`); at the end of each frame `xsgPokerHud` copies what the
+screen needs into `HudPoker` (`hud_shared.h`): the cards (53 the back, 54 none), how far each falls in while dealt, the
+held ones, the cursor, the question (`ask`, from the step) and its choice, the hand won, the rates and the double-up.
+The game's text window and its foot are off then (`PoWindowMessage`, `xsgCasinoFoot`), so nothing is drawn twice.
+
+The pictures are the disc's: the 54 cards and the table are read from the game's memory (`xsg_xtx_pictures`,
+`hud_picture.cpp`, from each sprite's TEX0 and rectangle) and sent as UI images `HUD_PK_PICTURES + card`, table at `+ 64`.
+Images from `0x100` up go through the picture network (`ui/art.cpp`): shown at once as they are, then replaced by the
+network's four-times picture, worked in one thread and kept in the cache folder (`art2_<hash>.rgba`). The renderer asks
+for the pictures again by counting up `HudShared.casino_art` when one is missing (after a renderer restart), and lets
+them go five seconds after the table is gone.
+
+The mouse: a card is held or let go by clicking it, the Draw button draws, the question's rows answer
+(`GPU_MOUSE_UI_CASINO`: cards 0..4, 5 Draw, 10 + a choice); "Back to the casino" when the coins are out. Hover only
+lights things up. Rules, odds, payouts, sounds and the hidden royal flush are the game's own.
 
 ## Pictures with buttons in them: `HudMarks`
 
@@ -109,4 +129,5 @@ machine tables hold the armor x 10 as well, so 115 is not a life). Xenocard's ma
 symbol; ov01 has a data symbol of the same name), phase at `+0x59B4` (11 while playing), the sides at `+0x45C` and
 `+0x2F08` with their decks (40 s16, -1 empty) at `+0x58`: an empty deck loses at its next draw, SQUARE ends a phase.
 Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`.
-`.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these.
+`.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these; `poker.py NAME
+[mouse] [size=WxH]` plays a round of poker by keys or by clicks alone.

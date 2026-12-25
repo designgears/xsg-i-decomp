@@ -39,8 +39,11 @@ its title; also at 3440 x 1440 with `hud_inset = 60`), Xenocard (won, a card pac
 poker, nine reels, left), the drill (run, stopped, left). Left over:
 
 - The drill's payout: a round ends with all its boxes drilled; the tests drilled none, and Mr. Holgar said targets were left.
-- Xenocard's menu: cancel only closes a list; the way out is Exit (the casino's cancel goes to its way out). Its mouse was not tried, nor the poker's.
+- Xenocard's menu: cancel only closes a list; the way out is Exit (the casino's cancel goes to its way out). Its mouse was not tried.
 - A.G.W.S. weapons: the machine's model, its arms out, reaches under the weapons' panel at its left edge (at 1920 x 1080 and 3440 x 1440 alike).
+- The modern look of the casino and Xenocard: poker has its own screen (MINIGAMES.md, The casino's poker; a round played by keys at 1440 x 1080, 1920 x
+  1080 and 3440 x 1440, and one by clicks alone at 1920 x 1080). Its double-up, the hidden royal flush, the coins running out and a pad were not
+  seen on it. The start screen, exchange, slots, nine reels and all of Xenocard still show the PS2's 4:3 screens.
 
 ## macOS (MACOS.md)
 

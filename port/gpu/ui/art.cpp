@@ -2,11 +2,17 @@
 #include "art.h"
 
 #include "../menu/menu_render.h"
+#include "../pcui/art.h"
+#include "../pcui/sr.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <deque>
 #include <future>
+#include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -69,6 +75,57 @@ std::unordered_map<uint32_t, Pending> g_pending;
 std::unordered_map<uint32_t, uint64_t> g_hash;
 std::unordered_map<uint32_t, ImTextureID> g_images;
 
+/* The minigames' small drawings (cards, a table; ids from kNetFirst on) are enlarged by the art network (pcui/sr.h)
+   instead: shown as the disc has them at once, the network's when it is done.  One worker does them one after the
+   other, and the results are kept in the cache folder, so the next time they are there at once. */
+constexpr uint32_t kNetFirst = 0x100;
+struct Pic { uint32_t id = 0, w = 0, h = 0; uint64_t hash = 0; std::vector<uint32_t> px; };
+std::unordered_map<uint32_t, Pic> g_raw;            // the disc's, for the next ArtImage
+std::mutex g_net_mu;
+std::deque<Pic> g_net_todo, g_net_done;
+bool g_net_working;
+
+void NetWork() {
+    const std::string dir = pcui::CacheDir();
+    pcui::SrInit(pcui::SrWeights());
+    for (;;) {
+        Pic p;
+        {
+            std::lock_guard<std::mutex> l(g_net_mu);
+            if (g_net_todo.empty()) { g_net_working = false; break; }
+            p = std::move(g_net_todo.front());
+            g_net_todo.pop_front();
+        }
+        char name[64];
+        std::snprintf(name, sizeof name, "/art2_%016llx.rgba", static_cast<unsigned long long>(p.hash));
+        const std::string path = dir.empty() ? std::string() : dir + name;
+        std::vector<uint32_t> hi(size_t(p.w) * p.h * 16);
+        FILE* f = path.empty() ? nullptr : std::fopen(path.c_str(), "rb");
+        const bool cached = f && std::fread(hi.data(), 4, hi.size(), f) == hi.size();
+        if (f) std::fclose(f);
+        if (!cached) {
+            hi = pcui::SrUpscale4(p.px, int(p.w), int(p.h));
+            if (hi.empty()) continue;           // no weights: the disc's picture stays
+            const std::string tmp = path + ".tmp";
+            if (!path.empty())
+                if (FILE* o = std::fopen(tmp.c_str(), "wb")) {
+                    const bool ok = std::fwrite(hi.data(), 4, hi.size(), o) == hi.size();
+                    if (std::fclose(o) == 0 && ok) std::rename(tmp.c_str(), path.c_str());
+                    else std::remove(tmp.c_str());
+                }
+        }
+        p.px = std::move(hi);
+        p.w *= 4, p.h *= 4;
+        std::lock_guard<std::mutex> l(g_net_mu);
+        g_net_done.push_back(std::move(p));
+    }
+    pcui::SrFree();
+}
+
+void Show(uint32_t id, const uint32_t* px, uint32_t w, uint32_t h) {
+    g_images[id] = ImTextureID(xsgmenu::RenderTexture(uint64_t(g_images[id]), px, w, h));
+}
+
 }  // namespace
 
 /* The 4x upscale takes ~240 ms: it runs on a worker, and the picture already shown stays until it is done.  The game
@@ -81,12 +138,37 @@ void ArtImageSet(uint32_t id, uint32_t w, uint32_t h, const void* rgba, uint32_t
     auto old = g_hash.find(id);
     if (old != g_hash.end() && old->second == hash) return;
     g_hash[id] = hash;
+    if (id >= kNetFirst) {
+        Pic p{id, w, h, hash, std::vector<uint32_t>(static_cast<const uint32_t*>(rgba), static_cast<const uint32_t*>(rgba) + size_t(w) * h)};
+        for (uint32_t& c : p.px) c |= 0xff000000u;  // opaque, as the bicubic path makes them
+        g_raw[id] = p;
+        std::lock_guard<std::mutex> l(g_net_mu);
+        g_net_todo.push_back(std::move(p));
+        if (!g_net_working) {
+            g_net_working = true;
+            std::thread(NetWork).detach();
+        }
+        return;
+    }
     constexpr uint32_t S = 4;
     std::vector<uint32_t> src(static_cast<const uint32_t*>(rgba), static_cast<const uint32_t*>(rgba) + size_t(w) * h);
     g_pending[id] = Pending{w * S, h * S, std::async(std::launch::async, [src = std::move(src), w, h] { return Upscale(src.data(), w, h, S); })};
 }
 
 ImTextureID ArtImage(uint32_t id) {
+    if (id >= kNetFirst) {
+        std::deque<Pic> done;
+        {
+            std::lock_guard<std::mutex> l(g_net_mu);
+            done.swap(g_net_done);
+        }
+        for (const Pic& d : done) {
+            auto h = g_hash.find(d.id);
+            if (h != g_hash.end() && h->second == d.hash) Show(d.id, d.px.data(), d.w, d.h), g_raw.erase(d.id);
+        }
+        auto r = g_raw.find(id);
+        if (r != g_raw.end() && !g_images.count(id)) Show(id, r->second.px.data(), r->second.w, r->second.h);
+    }
     auto p = g_pending.find(id);
     if (p != g_pending.end() && p->second.px.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         const std::vector<uint32_t> out = p->second.px.get();
@@ -97,12 +179,15 @@ ImTextureID ArtImage(uint32_t id) {
     return it == g_images.end() ? ImTextureID(0) : it->second;
 }
 
+bool ArtImageHas(uint32_t id) { return g_hash.count(id) != 0; }
+
 void ArtImageDrop(uint32_t id) {
+    g_raw.erase(id);
+    g_hash.erase(id);
     auto it = g_images.find(id);
     if (it == g_images.end()) return;
     xsgmenu::RenderTextureFree(uint64_t(it->second));
     g_images.erase(it);
-    g_hash.erase(id);
 }
 
 }  // namespace xsgui

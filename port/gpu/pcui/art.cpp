@@ -279,6 +279,8 @@ void SavesPump() {
 
 }  // namespace
 
+std::string SrWeights() { return AssetPath("sr/animevideov3-x4.f16"); }
+
 Picture SavePicture(uint64_t key, const std::string& path, int offset, int w, int h, bool small) {
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || offset < 0) return {};
     auto it = g_shown.find(key);

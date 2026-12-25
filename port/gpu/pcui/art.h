@@ -36,5 +36,7 @@ void BookClosed();
 void ArtClosed();
 /* The folder for what the UI keeps between runs (redrawn portraits, achievement badges); empty: none. */
 std::string CacheDir();
+/* The upscaler's weights (sr.h SrInit) */
+std::string SrWeights();
 
 }  // namespace pcui
