@@ -389,8 +389,7 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   2026-12-26); not run: the same with a window (headless only), on Windows or the Deck, and the Standard look's other rooms with the 11 ms. At `resolution = exact`, `native_scale = 2` and 60
   a second its fight still misses its pace. A mod's file is still read 64 KB a turn (`xgl_cd.c`, the sceRead way).
 - A weak chip (`ENGINE.md`, Where a picture's time goes on a weak chip; the Raphael, 2026-12-25): the next costs that may do nothing for the
-  picture, not cut: the moments between the steps of a world standing still with `frame_rate` above `original` (`Show` draws one for each
-  new step; the steps themselves are no longer drawn), and in a film the game's other buffers made the window's size at each picture's end and back to the scene's at the
+  picture, not cut: in a film the game's other buffers made the window's size at each picture's end and back to the scene's at the
   next (`Settle`, eg_prim.cpp; 4.6 million pixels through the filter a picture in ev2021 at 1080p, about 1.7 ms of its 12.6): leaving them at the
   scene's size until a later phase needs them would also leave out the blur of that round trip, so the picture would change where the game reads
   them again. Not measured: the window's present and the menu drawn over it (headless only; a private X server offers no Vulkan present on the

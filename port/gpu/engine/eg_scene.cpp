@@ -99,11 +99,13 @@ std::vector<Unseen> g_unseen;           /* steps it covered, not drawn, oldest f
 std::vector<int32_t> g_covered_wrote;   /* the buffers the last step drawn under it draws into */
 std::shared_ptr<Step> g_two[2];         /* the last two steps, the older first (Same) */
 uint32_t g_still;                       /* steps in a row that draw what the one two before drew */
+uint32_t g_settled;                     /* EgStep.frame of the first step of a world that has settled (Complete), 0: it moves */
 unsigned g_drawn_version;               /* picture::Version() as the last step was drawn */
 Vulkan::ImageHandle g_show;
 double g_show_sign;
 uint32_t g_show_newer;
-int64_t g_shown;                        /* when Show last drew a picture of its own */
+double g_show_mouse[2];
+int64_t g_shown;                        /* when Show last drew a picture of its own, or kept one of a world that has settled */
 
 /* A part's program, or false and a line in the log */
 bool Known(const EgPart& p, Program* o) {
@@ -959,6 +961,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     const std::shared_ptr<Step> two = g_two[0];
     g_still = two && Same(*two, *n) ? g_still + 1 : 0;
     g_two[0] = g_two[1], g_two[1] = n;
+    g_settled = g_still < kSettled ? 0 : g_settled ? g_settled : s.frame;
     if (g_still >= kSettled && g_picture && !g_lacking && g_drawn_version == picture::Version()) {
         n->f.before = two->f.before;
         photo::Came(n);
@@ -1169,7 +1172,7 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h, boo
        this engine alone, which leaves the GS nothing to show (a black picture for that long) */
     if (const bool on = wanted || g_alone; on != g_on) {
         g_on = on;
-        if (!g_on) g_picture.reset(), g_show.reset(), g_unseen.clear(), g_covered_wrote.clear(), g_two[0].reset(), g_two[1].reset(), g_still = 0, g_frame.Clear(), g_time = {};
+        if (!g_on) g_picture.reset(), g_show.reset(), g_unseen.clear(), g_covered_wrote.clear(), g_two[0].reset(), g_two[1].reset(), g_still = 0, g_settled = 0, g_frame.Clear(), g_time = {};
     }
     if (!g_on) return;
     picture::Window(wide, scale, w, h);
@@ -1303,12 +1306,17 @@ Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     static unsigned version;
     const int64_t period = last && ns > last && ns - last < 100000000 ? ns - last : 0;
     last = ns;
-    const bool again = g_show && g_show_newer == m.newer && g_show_sign == m.sign && version == picture::Version();
+    /* In a world that has settled every moment between its steps is the same picture: the one drawn there last stays, unless the mouse
+       turned the third-person camera */
+    const bool settled = g_settled && g_show_newer >= g_settled && g_show_mouse[0] == mouse[0] && g_show_mouse[1] == mouse[1];
+    const bool again = g_show && version == picture::Version() && (settled || (g_show_newer == m.newer && g_show_sign == m.sign));
+    /* The window has it then: only a menu that moves is drawn over it again.  It is still a picture of Show's own for the step after (alone) */
+    if (again && settled) seen->sign = g_show_sign, g_shown = xsgrate::Ns();
     if (!again) {
         version = picture::Version();
         g_show = Render(*m.frame, std::min<int64_t>(period, 16000000), m.was, m.was_joints);     // (the step's own is drawn beside these)
         g_shown = xsgrate::Ns();
-        g_show_newer = m.newer, g_show_sign = m.sign;
+        g_show_newer = m.newer, g_show_sign = m.sign, g_show_mouse[0] = mouse[0], g_show_mouse[1] = mouse[1];
         // [debug] engine_sides: the first picture shown after a step of engine_shot, and its motion (a step's own picture has none)
         static uint32_t shot;
         if (g_show && m.newer != shot && g_shots.count(m.newer) && xsgcfg::CStr("debug.engine_sides"))

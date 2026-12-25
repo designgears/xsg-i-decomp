@@ -306,7 +306,11 @@ picture when its step goes (`eg_frames.cpp`) instead of growing from nothing eac
   kept and not drawn: both screens and the window have its picture. It shares the buffers its twin went on from
   (`Frame::before`). A setting that changes the picture (`picture::Version`) has the next step drawn. What moves by itself in our own
   drawing stands still with the game then (the mouse's outline of what it points at). With `frame_rate` above `original` the moments
-  between the steps are still drawn (`Show`).
+  between the steps are not drawn then either (`Show`, `g_settled`): the last one drawn, of a step that had settled, stays, and the window
+  is drawn again only for a menu over it that moves. A mouse that turns the third-person camera has it drawn. At 120 a second in the
+  field room the pause took the card 505 ms a second before and 0 after, the renderer's CPU 100 and 30 ms a second; the pictures as the
+  pause settles and after it goes, walking, are the old way's to the pixel, the first after it at once the room's again
+  (`.work/tools/scene/slim/pause2.py`, `pause2diff.py`, 2026-12-26).
 
 Measured on 2026-12-25 at 100 % (`renderer.resolution = 100`, one run each, the card's time a picture; `.work/tools/mac-game/lcost.py`, `maccost.py`):
 
