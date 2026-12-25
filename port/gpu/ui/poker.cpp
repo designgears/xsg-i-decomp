@@ -59,10 +59,46 @@ void Table(float tiles) {
 }
 
 /* ------------------------------------------------------------- the cards */
+/* The card's picture with its corners rounded: the disc's cards are square pictures whose corners (about 3.5 of
+   their 79 pixels) are the sheet's dark grey, which the PS2's grey window hid and the felt does not.  The rounded
+   outline is drawn opaque, with a ring a pixel and a half wide around it fading out, so the edge is soft. */
+void CardImage(ImTextureID t, const R& r, ImU32 tint) {
+    constexpr int kSeg = 6, kN = 4 * (kSeg + 1);
+    const float rad = std::min(r.w * 3.6f / 79, r.w * 0.5f), soft = 1.5f / ui.s;   // soft: in units, 1.5 pixels
+    ImVec2 in[kN], out[kN], uv[kN];
+    static const float kCx[4] = {1, 0, 0, 1}, kCy[4] = {1, 1, 0, 0};    // the corners: bottom right, bottom left, top left, top right
+    for (int c = 0, k = 0; c < 4; ++c)
+        for (int j = 0; j <= kSeg; ++j, ++k) {
+            const float a = (float(c) + float(j) / kSeg) * 1.5707963f;
+            const float ox = r.x + (kCx[c] ? r.w - rad : rad), oy = r.y + (kCy[c] ? r.h - rad : rad);
+            const float dx = std::cos(a), dy = std::sin(a);
+            const float x = ox + dx * rad, y = oy + dy * rad;
+            in[k] = {(x - dx * soft * 0.5f) * ui.s, (y - dy * soft * 0.5f) * ui.s};
+            out[k] = {(x + dx * soft * 0.5f) * ui.s, (y + dy * soft * 0.5f) * ui.s};
+            uv[k] = {(x - r.x) / r.w, (y - r.y) / r.h};
+        }
+    const ImU32 col = Fade(tint, ui.a), edge = col & 0x00ffffffu;
+    ui.dl->PushTextureID(t);
+    ui.dl->PrimReserve((kN - 2) * 3 + kN * 6, 2 * kN);
+    const unsigned base = ui.dl->_VtxCurrentIdx;
+    for (int i = 0; i < kN; ++i) ui.dl->PrimWriteVtx(in[i], uv[i], col);
+    for (int i = 0; i < kN; ++i) ui.dl->PrimWriteVtx(out[i], uv[i], edge);
+    for (int i = 1; i < kN - 1; ++i) {
+        ui.dl->PrimWriteIdx(ImDrawIdx(base));
+        ui.dl->PrimWriteIdx(ImDrawIdx(base + unsigned(i)));
+        ui.dl->PrimWriteIdx(ImDrawIdx(base + unsigned(i) + 1));
+    }
+    for (int i = 0; i < kN; ++i) {
+        const unsigned a = base + unsigned(i), b = base + unsigned((i + 1) % kN);
+        for (unsigned q : {a, b, b + kN, a, b + kN, a + kN}) ui.dl->PrimWriteIdx(ImDrawIdx(q));
+    }
+    ui.dl->PopTextureID();
+}
+
 void CardFace(int v, const R& r, ImU32 tint) {
     const ImTextureID t = v >= 0 && v <= HUD_PK_CARD_BACK ? ArtImage(kCard0 + uint32_t(v)) : ImTextureID(0);
-    Round({r.x + 4, r.y + 10, r.w, r.h}, IM_COL32(0, 0, 0, 110), 9);          // its shadow on the felt
-    if (t) Image(t, r, {0, 0}, {1, 1}, tint);
+    Round({r.x + 4, r.y + 10, r.w, r.h}, IM_COL32(0, 0, 0, 110), std::min(9.0f, r.w * 0.5f));   // its shadow on the felt
+    if (t) CardImage(t, r, tint);
     else Round(r, IM_COL32(232, 228, 220, 255), 8);                           // the drawing is on its way
 }
 
@@ -87,6 +123,12 @@ void Cards() {
     for (int i = 0; i < 5; ++i) {       // a light over each place, as the tiles have theirs
         const R r = Place(i);
         Glow(r.cx(), r.y + r.h * 0.3f, r.w * 0.95f, r.h * 0.75f, IM_COL32(150, 255, 190, int(26 * ui.a)));
+        if (p.bonus_on && p.card[i] == HUD_PK_CARD_NONE) {     // double or nothing: where the next guesses' cards will fall
+            const float rad = r.w * 3.6f / 79;
+            Round(r, IM_COL32(0, 0, 0, 70), rad);
+            ui.dl->AddRect({r.x * ui.s, r.y * ui.s}, {r.r() * ui.s, r.b() * ui.s}, Fade(IM_COL32(190, 230, 200, 255), 0.22f * ui.a),
+                           rad * ui.s, 0, 2 * ui.s);
+        }
     }
     for (int i = 0; i < 5; ++i) {
         const int v = p.card[i];
@@ -189,7 +231,10 @@ void Ladder(const R& box) {
         char m[8];
         std::snprintf(m, sizeof m, "\xc3\x97%d", 2 << i);
         Text(kHead, r.cx(), r.cy(), got ? c::kInk : next ? c::kGold : c::kText3, m, kC);
-        if (i < 3) Text(kLabel, r.r() + 13, r.cy(), c::kText3, "\xe2\x80\xba", kC);
+        if (i < 3) {    // a small arrow to the next step (the type has no chevron)
+            const float ax = r.r() + 9;
+            Tri({ax, r.cy() - 7}, {ax + 8, r.cy()}, {ax, r.cy() + 7}, c::kText3);
+        }
     }
 }
 
@@ -288,6 +333,18 @@ struct Foot {
         PromptLabel(glyph, right, kFoot - 12, label, mask);
         right -= 16;
     }
+    // two keys for one thing: left and right go from card to card (up and down are the Draw button's)
+    void operator()(int g1, int g2, const char* label) {
+        const float k1 = PromptPs2(g1, 0, 0, 25, 0, false), k2 = PromptPs2(g2, 0, 0, 25, 0, false);
+        const float w = k1 + 5 + k2 + TextW(kLabel, label) + 30;
+        right -= w;
+        const float mid = kFoot - 12;
+        Fill({right, mid - 17, w, 34}, c::kPanel, 8);
+        PromptPs2(g1, right + 10, mid, 25, c::kText);
+        PromptPs2(g2, right + 15 + k1, mid, 25, c::kText);
+        Text(kLabel, right + 24 + k1 + k2, mid, c::kText2, label);
+        right -= 16;
+    }
 };
 
 }  // namespace
@@ -317,7 +374,7 @@ void PokerDraw() {
         f(PM_GLYPH_CIRCLE, p.on_draw ? "Draw" : p.draw[std::clamp(p.cur, 0, 4)] ? "Hold" : "Let go", 0x20);
         if (p.on_draw) f(PM_GLYPH_UP, "To the cards", 0x1000);
         else f(PM_GLYPH_DOWN, "To Draw", 0x4000);
-        f(PM_GLYPH_DPAD, "Card", 0);
+        f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, "Card");
     } else if (p.seq == kSeqPayout) {
         f(PM_GLYPH_CIRCLE, "Take it all now", 0x20);
     } else if (p.bonus_lost) {

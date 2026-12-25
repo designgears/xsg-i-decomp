@@ -130,4 +130,6 @@ symbol; ov01 has a data symbol of the same name), phase at `+0x59B4` (11 while p
 `+0x2F08` with their decks (40 s16, -1 empty) at `+0x58`: an empty deck loses at its next draw, SQUARE ends a phase.
 Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`.
 `.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these; `poker.py NAME
-[mouse] [size=WxH]` plays a round of poker by keys or by clicks alone.
+[mouse|pad] [size=WxH]` plays a round of poker by keys, by clicks alone or by the pad (pad also loses a double-up and
+runs out of coins). `drillall.py NAME` drills each of the drill's five boxes (map units 3..7, fixed in the scene) and
+takes the round's prize, the Drill Passport. `xenomenu.py NAME pad|mouse` tries Xenocard's main menu, its back and mouse.

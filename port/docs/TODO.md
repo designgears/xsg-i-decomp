@@ -46,14 +46,13 @@ As of 2026-12-25. Take a line out when it is done.
 
 Played to an end each on 2026-12-25 with the new engine and the modern UI, keyboard, pad and mouse: the A.G.W.S. Battle (won, lost, back to
 its title; also at 3440 x 1440 with `hud_inset = 60`), Xenocard (won, a card pack given, left), the casino (coins bought, a prize taken, slot,
-poker, nine reels, left), the drill (run, stopped, left). Left over:
+poker, nine reels, left), the drill (run, stopped, left; all five boxes drilled, the Drill Passport given). Fixed since: the
+A.G.W.S. machines' blotchy shadows (new engine), the arms under the weapons' panel, Xenocard's menu back (to Exit, then out).
+Left over:
 
-- The drill's payout: a round ends with all its boxes drilled; the tests drilled none, and Mr. Holgar said targets were left.
-- Xenocard's menu: cancel only closes a list; the way out is Exit (the casino's cancel goes to its way out). Its mouse was not tried.
-- A.G.W.S. weapons: the machine's model, its arms out, reaches under the weapons' panel at its left edge (at 1920 x 1080 and 3440 x 1440 alike).
 - The modern look of the casino and Xenocard: poker has its own screen (MINIGAMES.md, The casino's poker; a round played by keys at 1440 x 1080, 1920 x
-  1080 and 3440 x 1440, and one by clicks alone at 1920 x 1080). Its double-up, the hidden royal flush, the coins running out and a pad were not
-  seen on it. The start screen, exchange, slots, nine reels and all of Xenocard still show the PS2's 4:3 screens.
+  1080 and 3440 x 1440, one by clicks alone and one by pad, with a lost double-up and the coins running out, at 1920 x 1080). The hidden
+  royal flush and a won guess were not seen on it. The start screen, exchange, slots, nine reels and all of Xenocard still show the PS2's 4:3 screens.
 
 ## macOS (MACOS.md)
 
