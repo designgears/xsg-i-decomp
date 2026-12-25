@@ -112,6 +112,8 @@ XSG_SETTING("game.unfocused", 0, "pause", "pause|mute|run", 1, "While the window
 XSG_SETTING("game.uncensored", 0, "0", "0|1", 1, "Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss.")
 XSG_SETTING("game.uncensored_subs", 0, "1", "0|1", 1, "English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles).")
 XSG_SETTING("game.uncensored_dir", 0, "", 0, 1, "Folder holding 3039C_un.pss (empty: the uncensored folder in the install root, else <game_dir>/uncensored).")
+XSG_SETTING("game.hints", 0, "1", "0|1", 1, "Short control hints the first time a control is of use (moving, talking, the menu, the map, pause, the free camera, choosing a target), each until it has been done (port/gpu/pcui/hud_hint.cpp).")
+XSG_SETTING("game.hints_done", 0, "0", 0, 1, "The control hints already done, one bit each (hud_hint.cpp); 0 shows them all again.")
 XSG_SETTING("game.progress_hints", 0, "0", "0|1", 1, "On coming into an area, say when something is still to be found there.")
 XSG_SETTING("game.progress_show_all", 0, "0", "0|1", 1, "The Progress page also names places and things the party has not seen yet (0: they are a question mark and a count).")
 XSG_SETTING("game.log_goal", 0, "change", "off|change|always", 1, "The story's current goal over the field: for a few seconds when it changes, after loading and on the Log key (J), or always, small.")

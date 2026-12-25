@@ -174,6 +174,7 @@ class WinGame(xsgagent.Game):
             shutil.rmtree(os.path.join(d, "saves"), ignore_errors=True)
         ini["game"].setdefault("save_dir", os.path.join(d, "saves"))
         ini["game"].setdefault("screenshot_dir", os.path.join(d, "pictures"))   # screenshots and photo mode
+        ini["game"].setdefault("hints", "0")      # the first-time control hints would lie over a test's pictures
         ini["debug"]["agent"] = str(port)
         cfg = os.path.join(d, "settings.ini")
         with open(cfg, "w", encoding="utf-8") as f:

@@ -250,6 +250,8 @@ environment variable the setting took over; it is no longer read.
 | `[game] camera_center_button` | `r3` | none, l3, r3 | live | – | The game's button that turns the third-person camera behind the leader (R3: the right stick's click, the key 3). The large map's, the goal's and fast-forward's buttons stay theirs; it wins over photo mode's. |
 | `[game] text_auto` | `0` | 0, 1 | live | – | 1: a page of dialogue or of the combat tutorial goes on by itself after the time it takes to read it (R1 while somebody talks). |
 | `[game] progress_hints` | `0` | 0, 1 | live | – | On coming into an area, says when something is still to be found there. |
+| `[game] hints` | `1` | 0, 1 | live | – | Short control hints the first time a control is of use (First-time control hints). |
+| `[game] hints_done` | `0` | a number | live | – | The control hints already done, a bit each; 0 shows them all again. |
 | `[game] progress_show_all` | `0` | 0, 1 | live | – | The Progress page also names what the party has not seen yet (switched on the page). |
 | `[game] log_goal` | `change` | off, change, always | live | – | The story's current goal top left over the field: for a few seconds when it changes and after loading, small all the time, or only on J. |
 | `[game] log_warnings` | `1` | 0, 1 | live | – | Once, shortly before the story leaves places behind for good, a note says how many things there have not been found. |

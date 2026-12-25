@@ -532,6 +532,10 @@ void LookSums(double* x, double* y) {
     *x = *y = 0;
 #endif
 }
+uint32_t Given(uint8_t stick[4]) {
+    for (int i = 0; i < 4; ++i) stick[i] = g_pad ? g_pad->stick[i] : 0x80;
+    return g_pad ? g_pad->buttons : 0;
+}
 bool FightByMouse() { return g_fight_by_mouse && xsgcfg::GetBool("mouse.enabled"); }
 uint32_t FightPad(uint32_t mask) {   // hud_agws.c doing()
     switch (mask & ~kFight) {

@@ -54,6 +54,11 @@ void QuickKey(bool load);      // F5 / F9 in the field: the quicksave
 bool GoalUp(double now);
 void GoalShow();
 void GoalDraw();
+/* The first-time control hints (hud_hint.cpp): HintUp is part of NoticeUp, HintDraw is Draw's with no menu open,
+   HintsAgain is Settings' "Show the hints again". */
+bool HintUp(double now);
+void HintDraw();
+void HintsAgain();
 
 /* The pictures of the U.M.N. text being read (GPU_MSG_UI_DOC; page_umn.cpp). */
 void UmnPictures(uint32_t serial, uint32_t files, const uint8_t* payload, uint32_t len);

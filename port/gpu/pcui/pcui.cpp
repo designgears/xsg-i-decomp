@@ -862,8 +862,8 @@ bool NoticeUp(double now) {
     std::string msg;
     bool bad;
     if (LinkNotice(&msg, &bad)) Say(msg.c_str(), bad, now);
-    const bool ach = AchNoticeUp(now), goal = GoalUp(now);
-    return ToastUp(now) || g_away || ach || goal;
+    const bool ach = AchNoticeUp(now), goal = GoalUp(now), hint = HintUp(now);
+    return ToastUp(now) || g_away || ach || goal || hint;
 }
 bool MouseInUse() { return g_device == kMouse; }
 void KeyboardUsed() { if (g_device == kPad) g_device = kKeyboard; }
@@ -921,6 +921,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         Begin(dl, w, h, fb, now, Nav(), g_device);
         if (g_away) AwayDraw();
         GoalDraw();
+        HintDraw();
         ToastDraw();
         AchNoticeDraw();
         End();

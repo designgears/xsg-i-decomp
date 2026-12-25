@@ -57,6 +57,9 @@ void Look(float dx, float dy, float wheel); // window units; notches
 void LookMouse(int button, bool down);      // SDL_BUTTON_*
 void LookSums(double* x, double* y);        // what it was moved in all, as HudBack look_x, look_y say it to the game
 uint32_t FightPad(uint32_t mask);           // the pad's button for a kFight target
+/* What the game was given last: its buttons (SCE_PAD mask) and sticks rx, ry, lx, ly (0x80 the middle).  The first-time
+   hints (pcui/hud_hint.cpp) see by it what the player has done. */
+uint32_t Given(uint8_t stick[4]);
 /* How many play: with two, one gamepad is the second player's and the rest is the first one's. */
 void SetPlayers(int n);
 
