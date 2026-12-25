@@ -218,8 +218,24 @@ processor, `VK_DRIVER_FILES`), a field and a fight each, against the NVIDIA pict
 validation layers, synchronization checks on, over the title, the opening film, a field, the Graphics page, photo mode, a fight and a cutscene, with both
 engines: nothing left on NVIDIA and AMD. Three faults of Granite's they found are patched (`port/gpu/CMakeLists.txt`): a new image's first layout change
 waited for nothing; mipmaps made of a texture the driver copied in itself (RADV, lavapipe: they stay in the GENERAL layout) were made from the wrong layout;
-and the swapchain's compression extension was asked for without a swapchain. Not tried: Intel, a Steam Deck (RADV as here, a smaller GPU), macOS
+and the swapchain's compression extension was asked for without a swapchain. Not tried: Intel, a Steam Deck (RADV as here, a GPU between these two), macOS
 (MoltenVK, KosmicKrisp), Windows drivers. TODO.md has what lavapipe showed.
+
+lavapipe's white triangles in the corners of the tutorial fight are Mesa's: its clipper (`draw_pipe_clip.c`, the factor for `noperspective` values) picks
+the axis by the corners' clip-space x and then divides by w, so an edge running straight up the screen across its top or bottom edge gives 0 / 0, and the
+triangle's colour and fog are NaN. The 12.4 positions (as the GS has them) make such edges common. Seen with a constant `noperspective` value that came out
+NaN where the triangle's corners had no infinity or NaN in them; `.work/tools/scene/mesa-clip-nopersp.patch` compares the divided values instead (not
+built here). Nothing of ours: the cards that clip in hardware were not lucky, they do not take that path.
+
+**A weak card**: the Raphael graphics (2 compute units) at 1280 x 800 and 1920 x 1080, `resolution = auto`, `.work/tools/scene/cardcost.py`, twice each
+(by the card's own timestamps, as test games of others share the processor). At 1280 x 800 it settled at 75 % with 4.1 to 5.3 ms a picture in the street,
+the square (cf2560), the effects fight (cf9021) and a cutscene's faces (ev1020); at 1920 x 1080 at 50 % with 5.2 to 6.8 ms. The longest pictures, 12 to 31 ms,
+were at scene changes and loading. Two faults of `auto` it showed are repaired (`eg_picture.cpp Automatic`): it began at 200 % on every card that had the
+memory (40 ms a picture on this one, two seconds of stutter at each start; a card in the processor, or the processor, now begins at 100 %, and a size far over
+its time is left after 30 pictures, not 120), and a size that failed once at an effect's moment was not tried again for a minute (now 16 s, then 32, 64
+and 128 for one that keeps failing). After it, in the street at 1920 x 1080: 100 %, then 50 % after 30 pictures in one step, and there (6.0 ms);
+in the effects fight at 1280 x 800 between 67 and 75 %, 75 % failing at the effects and tried again after 16 s, then 32. Still so: the cheap pictures while
+a fight loads take it up to 141 % for a moment, and its first pictures there then take 33 ms.
 
 `[debug] vulkan_validation = 1` turns the layers on (`VK_LAYER_KHRONOS_validation`, with synchronization checks; the layers must be installed, or
 `VK_ADD_LAYER_PATH` point at them). `.work/tools/scene/vval.py` runs a scene so and counts the messages.

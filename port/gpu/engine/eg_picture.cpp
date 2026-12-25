@@ -46,14 +46,15 @@ struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = 
 
 /* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
    kPictures of them took too long (as far as their time says), and up again when the next size would fit; one that has failed is not
-   tried for a while. */
+   tried for a while, longer each time.  A card in the processor (or the processor itself) begins at the window's size: at twice it
+   the built-in Radeon of a Ryzen 9800X3D took 40 ms a picture, two seconds of stutter at each start. */
 constexpr double kSizes[] = {2.0, 1.41, 1.0, 0.75, 0.67, 0.5};
-constexpr int kCount = 6, kPictures = 120;
+constexpr int kCount = 6, kPictures = 120, kSoon = 30;
 struct {
     int at = -1;
     uint32_t w = 0, h = 0, n = 0;
     double ms = 0;                      /* the card's, all of the last pictures */
-    uint32_t wait[kCount] = {};
+    uint32_t wait[kCount] = {}, failed[kCount] = {};
 } g_auto;
 
 /* Counted in the street and in ev2450: the picture, two buffers beside it and the scratch, depth and stencil, the filter's half */
@@ -78,22 +79,26 @@ double Automatic(int64_t period) {
     };
     if (a.at < 0 || a.w != g_window.w || a.h != g_window.h) {
         a.w = g_window.w, a.h = g_window.h;
-        int to = 0;
+        const VkPhysicalDeviceType type = g_dev->get_gpu_properties().deviceType;
+        int to = type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || type == VK_PHYSICAL_DEVICE_TYPE_CPU ? 2 : 0;
         while (to + 1 < kCount && !Fits(kSizes[to], a.at < 0 ? 0 : kSizes[a.at])) ++to;
         go(to, "the window, and the card's memory");
-        std::fill(std::begin(a.wait), std::end(a.wait), 0u);
+        std::fill(std::begin(a.wait), std::end(a.wait), 0u), std::fill(std::begin(a.failed), std::end(a.failed), 0u);
         return kSizes[a.at];
     }
-    if (a.n < kPictures) return kSizes[a.at];
+    if (a.n < kPictures && (a.n < kSoon || a.ms / a.n < have * 1.5)) return kSizes[a.at];     // (far over: no need to wait for all)
+    /* Rounds of kPictures: 16 s at 60 pictures a second after a size's first failure, then 32, 64, 128.  An effect's moment cost a
+       minute of blur (30 rounds) when all waited as long; a size that keeps failing is soon left alone. */
+    const auto failed = [&](int at) { a.wait[at] = 8u << std::min(a.failed[at]++, 3u); };
     const double took = a.ms / a.n;
     for (uint32_t& w : a.wait) w -= w > 0;
     if (a.at + 1 < kCount && took > have) {
         /* straight to the size the time says fits: a step each kPictures would stutter for seconds from 2.0 down */
         int to = a.at + 1;
         while (to + 1 < kCount && took * std::pow(kSizes[to] / kSizes[a.at], 2) > have) ++to;
-        a.wait[a.at] = 30, go(to, "the time");
+        failed(a.at), go(to, "the time");
     }
-    else if (a.at + 1 < kCount && !Fits(kSizes[a.at], kSizes[a.at])) a.wait[a.at] = 30, go(a.at + 1, "the card's memory");
+    else if (a.at + 1 < kCount && !Fits(kSizes[a.at], kSizes[a.at])) failed(a.at), go(a.at + 1, "the card's memory");
     else if (a.at > 0 && !a.wait[a.at - 1] && took * std::pow(kSizes[a.at - 1] / kSizes[a.at], 2) < have * 0.8 && Fits(kSizes[a.at - 1], kSizes[a.at])) go(a.at - 1, "there is time");
     else a.n = 0, a.ms = 0;
     return kSizes[a.at];

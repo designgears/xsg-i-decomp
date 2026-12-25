@@ -221,7 +221,7 @@ ev2042 (MOMO, flag 107), cf0851 (ev2043, ev2050), cf0860 (ev2060) and cf0820 (ev
   Psycho Pocket only, not MOMO's tech 90; the right stick and triggers on a real pad not tried (the large view); no way to open
   the targeted enemy's entry in a fight; the weak bits 8 and 9 (on no enemy known),
   the critical bit 0x4000 and the record past +0x1C are left out until their meaning is proven; not tried on Windows.
-- Steam Deck (SETUP.md "On a Steam Deck"): never run on one. Its graphics preset is an estimate from the engine's costs on an RTX 5090; Gaming Mode
+- Steam Deck (SETUP.md "On a Steam Deck"): never run on one. Its graphics preset is chosen by the costs on a weaker AMD card (the Ryzen's built-in one); Gaming Mode
   (gamescope), Steam's on-screen keyboard and Steam's Exit game were not seen; the registry check on Windows was never run. The menus were seen at
   1280 x 800 only in headless pictures (smallest letters about 11 px high, no interface scale added).
 - Randomizer (`spec/randomizer.md`): not run on Windows; no steal and no box opened by walking seen in a mixed game (believed from the code).

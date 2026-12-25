@@ -656,9 +656,12 @@ Settings > Graphics > Graphics preset sets several rows at once (`kLooks`, `page
 | Original with CRT filter | ps2 | | 0 | | | | 4:3, crt consumer |
 | Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |
 
-`auto` goes up to 200 % where the card has time for it (ENGINE.md), so Ultra on a strong card is drawn at twice the window. Standard, High and Ultra
+`auto` goes up to 200 % where the card has time for it (ENGINE.md), so Ultra on a strong card is drawn at twice the window: on the RTX 5090 it began and
+stayed there, 0.8 ms a picture in the square at 1920 x 1080, 2.5 ms in the square and 2.0 ms in the effects fight at 3440 x 1440 (2026-12-25, of 8 ms it may take). Standard, High and Ultra
 were compared in the square (cf2560), the tutorial fight and a cutscene's faces (ev1020) on 2026-12-25 (`.work/tools/scene/presets.py`): High grounds the
 figures with their own shadows, Ultra adds sharper hair, clothes and floors and a little shade in corners; no halos, smears on faces or shadow acne were seen.
+Steam Deck keeps 100 %: at 1280 x 800 the Ryzen 9800X3D's built-in Radeon, a quarter of a Deck's compute units, took 4.8 to 7.1 ms a picture with it in
+those places and the street (effects up to 23 ms; ENGINE.md, "A weak card"), and `auto` would spend the Deck's spare time, and its battery, on 141 or 200 %.
 
 The rows that do nothing with the engine in use are not shown: frame rate, dynamic shadows and sky with the PS2 chip, its anti-aliasing rows with the new
 engine, and Upscaling and Integer scaling unless the picture is of the PS2's lines (the chip, or `resolution = exact`; the new engine draws any other size at
