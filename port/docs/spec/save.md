@@ -93,7 +93,9 @@ Layout, names and header: top of `pm_save.h`. The header and image have CRC-32s;
   PS2 picture and the checksums, writes the file, flushes it and renames it. An autosave or a quicksave does not wait: the game
   runs on, and `pm_save_ended` tells the field loop when the file is on the disk (that is when "Quicksaved." shows). A save
   from a menu waits, the game stands still there anyway. One save at a time; `job_end` is the only place where the writer's
-  result enters the list, and everything else that touches the folder calls it first.
+  result enters the list, and everything else that writes to the folder calls it first. A menu does not wait for a save of
+  the field's to open: the list is read as the folder is (`scan`), the menu's loop takes the save in when it is written and
+  shows the list again, and the save page's commands wait a vblank at a time until it is (`run_cmds`).
 - The picture of a field save comes later too: xsg-gpu copies it on the GPU and hands it over at a vsync that finds it done
   (`GPU_THUMB_LATER`, `GpuPic` at the end of the menu's shared block); the writer waits for it, up to a second.
 - The list reads each file's header and save image, not its picture; the UI reads the pictures it shows (`art.cpp`

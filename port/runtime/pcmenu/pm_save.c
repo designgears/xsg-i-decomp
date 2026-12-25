@@ -789,10 +789,11 @@ static void dir_name(void)
     }
 }
 
-/* The save folder, made if need be; 0 when it can be used. */
-static int dir_ready(void)
+/* The save folder, made if need be; 0 when it can be used.  wait: for the writer first (it writes there). */
+static int dir_ready(int wait)
 {
-    job_end(1);
+    if (wait)
+        job_end(1);
     dir_name();
     g_problem[0] = 0;
     if (fs_mkdirs(g_save_dir) != 0) {
@@ -940,7 +941,7 @@ static int scan(void)
     Slot *slots;
     int n = 0, changed = 0;
 
-    if (dir_ready() != 0)
+    if (dir_ready(0) != 0)   /* a menu opens while an autosave is written: what is there now, its own comes by slot_put */
         return -1;
     const int nv = fs_list(g_save_dir, &v);
     if (nv < 0) {
@@ -1472,7 +1473,7 @@ static int write_manual(const PmCmd *c, PmReply *r)
 
     if (!can_write(why, sizeof why))
         return pm_deny(r, "%s", why);
-    if (dir_ready() != 0)
+    if (dir_ready(1) != 0)
         return pm_deny(r, "%s", g_problem);
     clean_name(name, c->text);
     if (c->arg[0]) {
@@ -1783,7 +1784,7 @@ static int undelete_save(const PmCmd *c, PmReply *r)
     char dir[PATH_MAX_], from[PM_SAVE_FILE] = "", stem[PM_SAVE_FILE], to[PM_SAVE_FILE], a[PATH_MAX_], b[PATH_MAX_];
     FsEntry *v;
 
-    if (dir_ready() != 0)
+    if (dir_ready(1) != 0)
         return pm_deny(r, "%s", g_problem);
     path_join(dir, g_save_dir, "deleted");
     const int n = fs_list(dir, &v);
@@ -2279,7 +2280,7 @@ FILE *pm_save_side_file(const char *folder, const char *file, const char *mode)
     char dir[PATH_MAX_], path[PATH_MAX_];
 
     pm_save_side_dir(folder, dir, PM_SAVE_DIR);
-    if (mode[0] != 'r' && (dir_ready() != 0 || fs_mkdirs(dir) != 0))
+    if (mode[0] != 'r' && (dir_ready(1) != 0 || fs_mkdirs(dir) != 0))
         return NULL;
     path_join(path, dir, file);
     return fs_open(path, mode);

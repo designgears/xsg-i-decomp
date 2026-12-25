@@ -210,6 +210,8 @@ static void run_cmds(void)
     while (!close_asked && (seq = sh->cmd_r + 1) - 1 != __atomic_load_n(&sh->cmd_w, __ATOMIC_ACQUIRE)) {
         PmCmd c = sh->cmd[(seq - 1) % PM_RING];
         PmReply *r = &sh->rep[(seq - 1) % PM_RING];
+        if (c.op / 100 == PM_PAGE_SAVE && pm_save_busy()) /* a save of the field's is being written: next vblank */
+            break;
         memset(r, 0, sizeof *r);
         r->seq = seq;
         r->code = run_cmd(&c, r);
@@ -263,14 +265,14 @@ static void answer(PmReply *r)
     __atomic_store_n(&sh->cmd_r, seq, __ATOMIC_RELEASE);
 }
 
-/* The save that was being written while the game went on is done */
-static void field_saved(void)
+/* The save that was being written while the game went on is done: its kind */
+static int field_saved(void)
 {
     PmReply r;
     const int kind = pm_save_ended(&r);
 
     if (!kind)
-        return;
+        return 0;
     if (r.code == PM_OK)
         snprintf(r.msg, sizeof r.msg, kind == PM_SAVE_AUTO ? "Autosaved." : "Quicksaved.");
     if (kind == PM_SAVE_QUICKSAVE && quick_begun)
@@ -278,6 +280,7 @@ static void field_saved(void)
     else
         notice(r.code, r.msg);
     quick_begun = 0;
+    return kind;
 }
 
 static PmSavePicture field_picture(void)
@@ -422,8 +425,8 @@ void xsg_pm_run(int screen, int arg)
     struct timespec t0, t1;
     unsigned last;
 
-    pm_save_finish(); /* the field's */
-    field_saved();
+    field_saved();   /* one still being written is not waited for: the loop takes it in */
+    quick_begun = 0; /* its key's command goes with the rest below; its result comes as a notice */
     xsg_gpu_backdrop();
     open_screen = screen;
     close_asked = load_done = 0;
@@ -441,6 +444,8 @@ void xsg_pm_run(int screen, int arg)
              (long)(t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000);
     last = xsg_frame;
     while (!close_asked && !mini_game_no && !UmnSimulationNo && !xsg_pm_title_asked()) {
+        if (field_saved() && page_used(PM_PAGE_SAVE))
+            publish(PM_PAGE_SAVE);
         run_cmds();
         if (xsg_frame - last >= CLOCK_EVERY) {
             publish(PM_PAGE_OPTIONS);
