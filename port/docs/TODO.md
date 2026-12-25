@@ -238,7 +238,8 @@ takes the pad (state 14 in `twsys_init.c`, not while it fades in).
 
 ## Never tested
 
-- Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.
+- Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
+  Song of Nephilim's end (389) played in one piece (0c), but not its three towers' weight lifts (cf2720 to cf2840, points 376 and 377).
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
   and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint. Fights at 21:9: an ether cast from the menu, a story boss or summon.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against

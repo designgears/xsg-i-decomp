@@ -1,5 +1,23 @@
 # Playing the whole game with the owner's settings
 
+## 0c. The end in one piece (2026-12-25, hand-in `ending`)
+
+Played in legs, each going on from the save the one before made (`.work/tools/ending/route_ending.py LEG`; saves, log and
+pictures in `.work/ending`; free walks with the explorer: `.work/tools/ending/legs.py`).  Events skipped, fights by the auto
+battle, `one_hit` from the hall on (written down per leg).
+
+**The Song of Nephilim (points 373 to 389): plays through**, except the three towers.  Card save 9 in the Dock Colony port
+(cf1210) -> Matthews' "back to the Durandal?" Yes -> the Durandal's dock (cf1802) -> the Elsa (cf0521, bridge cf0511) -> the
+Captain, "Go to the Song of Nephilim" (374) -> the hangar cf2860 (ev3470, 375) -> the hall cf2870 -> [jump] -> the middle door
+with MOMO out of the line (event 10, 376, ev3472) -> the fight in cf9022 -> ev3480 -> cf2710 -> the talk (383, ev3503) -> cf9023
+-> ev3504 -> cf2711 -> ev3510 -> the Durandal (cf1713, 389).  The Log's goal is right at each point ("The Song of Nephilim",
+then "The Proto Merkabah").
+- **Not played:** the three towers (cf2720 to cf2840, each a lift that only moves with a weight of 3, 6, ... on it; their tops
+  build the bridges to the hall's middle).  `hall` jumps to the middle floor (cf2870 by entrance 14).
+- **Crash, cured:** in the hangar with the third-person camera, signal 11 at vblank ~1400.  The x32 heap gave every block of
+  59 441 to 65 520 bytes from its largest class (59 456): the minimap's read of `MC_UTA09.id` (61 456 bytes) ran over the
+  camera's wall table (64 236) next to it.  Cured in `port/x32/host/host_heap.c` (such blocks are page runs now).
+
 ## 0b. The ending, the defeat screen, hours 6 to 40 (2026-12-25, on Linux with the owner's settings: engine new, camera free, frame rate display)
 
 **The ending: works.**  Save 13 of the card, then `--go ev3560 --strong` (every fight helped through memory), with every event and film played:
