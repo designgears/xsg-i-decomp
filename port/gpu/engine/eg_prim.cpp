@@ -668,6 +668,17 @@ bool BeginPrims(Stage& st, const Frame& f) {
     for (const Prim& p : f.prims) {
         if (!late && !st.plan->exact) st.Phase(size_t(&p - f.prims.data()) >= st.late_prim);
         if (!st.plan->exact && picture::Unblurred(p, &g_v[p.first])) { g_built.push_back({uint32_t(g_gpu.size()), {}, false}); continue; }
+        /* A sprite 1:1 with an image, at half pixels and sampled nearest (a film: -0.5 to 511.5): the GS fills the pixels from the edge's
+           next whole one on, each with one texel.  Ours would lose the last half pixel, and read the next texel in the right half of each;
+           at whole pixels both come out as the GS's.  (A buffer is read at our pixels already) */
+        if (p.low && p.image && p.source < 0 && !Bits(p.s.tex1, 5, 1)) {
+            const float tw = float(1u << std::min(10u, Bits(p.s.tex0, 26, 4))), th = float(1u << std::min(10u, Bits(p.s.tex0, 30, 4)));
+            for (uint32_t i = 0; i < p.n; ++i) {
+                PrimVertex& v = g_v[p.first + i];
+                if (p.low & 1) v.s = std::floor(v.s * tw + std::ceil(v.x) - v.x + 1.0f / 256.0f) / tw, v.x = std::ceil(v.x);
+                if (p.low & 2) v.t = std::floor(v.t * th + std::ceil(v.y) - v.y + 1.0f / 256.0f) / th, v.y = std::ceil(v.y);
+            }
+        }
         if (p.wide && !p.image) {               // over the whole width: over ours as well
             const float off = (st.wide - 512.0f) / 2.0f;
             for (uint32_t i = 0; i < p.n; i += 6) {
