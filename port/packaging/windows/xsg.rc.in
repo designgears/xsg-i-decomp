@@ -1,8 +1,10 @@
-// Windows resources (port/packaging/windows, port/docs/WINDOWS.md): icon and version.
+// Windows resources (port/packaging/windows, port/docs/WINDOWS.md): icon, version and manifest.
 // Configured by port/CMakeLists.txt / port/gpu/CMakeLists.txt; @XSG_RC_ICON_LINE@ is empty
 // when ImageMagick (magick) was not found to render port/packaging/xsg.svg.
 #include <winver.h>
 @XSG_RC_ICON_LINE@
+// 1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST: xsg.manifest, UTF-8 as the process code page
+1 24 "@XSG_PKG_WIN_DIR@/xsg.manifest"
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION @XSG_RC_VERSION_COMMAS@
 PRODUCTVERSION @XSG_RC_VERSION_COMMAS@

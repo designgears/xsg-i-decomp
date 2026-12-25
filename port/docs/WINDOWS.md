@@ -160,9 +160,19 @@ the same counts as the Linux link.
     the parent process handle, which replaces `getppid()`.
   * The `gpu_ipc.h` layout is unchanged: only 32-bit fields, so the static_asserts still hold
     on Win64.
-* **Paths:** `settings.c`, `memcard.c`, `menu/cfg.cpp`, `ui/art.cpp`, `menu/menu.cpp` and the
-  pipeline cache use the folders listed under Running. `rename()` over an existing file goes
-  through `MoveFileEx` on the xsg-gpu side.
+* **Paths:** `settings.c`, `memcard.c`, `mods.c`, `pcmenu/pm_save.c`, `menu/cfg.cpp`, `pcui/art.cpp`,
+  `engine/eg_surface.cpp`, `engine/eg_book.cpp`, `menu/menu.cpp` and the pipeline cache use the folders
+  listed under Running. `rename()` over an existing file goes through `MoveFileEx` with
+  `MOVEFILE_REPLACE_EXISTING` on the xsg-gpu side (`gpu/xsg_win_compat.h`); `pm_save.c` calls `MoveFileExW`
+  itself and tries again while a virus scanner holds the new file.
+* **UTF-8 as the code page.** The paths are UTF-8 strings everywhere: `pm_save.c`, `mods.c` and the enemy
+  book (`std::filesystem::u8path`) turn them into wide strings as UTF-8, the rest hand them to `fopen`,
+  `getenv` and `mkdir`, which use the ANSI code page. Both exes carry a manifest
+  (`port/packaging/windows/xsg.manifest`, through `xsg.rc.in`) with `activeCodePage` UTF-8, so on Windows 10
+  1903 and later the two are the same and a user name such as `José` or `山田` gives one folder on both
+  sides. Before that manifest, a name outside the system code page turned `%APPDATA%` into `?` and nothing
+  was found. A `settings.ini` written by an older build with a non-ASCII path in the system code page is
+  not read as UTF-8: that disc has to be chosen once more.
 
 ### The processor
 
@@ -197,8 +207,8 @@ into the binaries:
 
 `XSG_GAME_DIR` then only tells the build where to read the IOP modules.
 
-The stub and xsg-gpu.exe carry an icon (`port/packaging/xsg.svg` rendered with ImageMagick) and a
-version resource (`port/packaging/windows/xsg.rc.in`, `resources.cmake`). The `.rsrc` section sits
+The stub and xsg-gpu.exe carry an icon (`port/packaging/xsg.svg` rendered with ImageMagick), a
+version resource and the manifest above (`port/packaging/windows/xsg.rc.in`, `resources.cmake`). The `.rsrc` section sits
 after the stub's reservation (0x2001000).
 
 What the zip does on a first start (found in the early tests of 2026-11; the setup screen itself was

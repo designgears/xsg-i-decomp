@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Built into xsg.exe and xsg-gpu.exe by xsg.rc.in (port/docs/WINDOWS.md).  UTF-8 as the ANSI code page
+     (Windows 10 1903 and later): the port's paths are UTF-8 strings handed to fopen, getenv and the like,
+     and without this a user name outside the system code page (José on a Russian system, any CJK name on
+     a Western one) turns %APPDATA% into '?' and the settings, saves, mods and cache are not found. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

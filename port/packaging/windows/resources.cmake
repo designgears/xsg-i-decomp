@@ -30,5 +30,7 @@ function(xsg_windows_rc out_rc name description)
   set(XSG_RC_NAME ${name})
   set(XSG_RC_DESCRIPTION ${description})
   configure_file(${XSG_PKG_WIN_DIR}/xsg.rc.in ${CMAKE_CURRENT_BINARY_DIR}/${name}.rc @ONLY)
+  # the .rc includes the manifest by path: a change to it builds the resource again
+  set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}.rc PROPERTIES OBJECT_DEPENDS ${XSG_PKG_WIN_DIR}/xsg.manifest)
   set(${out_rc} ${CMAKE_CURRENT_BINARY_DIR}/${name}.rc PARENT_SCOPE)
 endfunction()
