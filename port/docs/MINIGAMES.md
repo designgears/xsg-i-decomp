@@ -251,7 +251,9 @@ side`; the machine's body has life and its maximum as floats at `RgBody + 0x10`,
 machine tables hold the armor x 10 as well, so 115 is not a life). Xenocard's match is ov10's `D_00A4FA10` (a bss
 symbol; ov01 has a data symbol of the same name), phase at `+0x59B4` (11 while playing), the sides at `+0x45C` and
 `+0x2F08` with their decks (40 s16, -1 empty) at `+0x58`: an empty deck loses at its next draw, SQUARE ends a phase.
-Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`.
+Its prize packs count in `evtBox` items 0x35 and 0x36; the casino's coins are at `SaveWork + 0x50`. `SaveWork` is SaveData + 0x15190, set in `MiniG_Init`
+(mini_g.c): the disc's data held the PS2's address, which the host's data kept as a plain number, so coins and prizes
+went to memory outside SaveData and no save kept them (fixed in `hours9`).
 `.work/tools/time/` (agws.py, xenocard.py, casino.py, drill.py) are runs to an end of each, with these; `poker.py NAME
 [mouse|pad] [size=WxH]` plays a round of poker by keys, by clicks alone or by the pad (pad also loses a double-up and
 runs out of coins). `casino2.py NAME menu|slot|pad [size=WxH]` goes through the modern menu, exchanges and slot machine by

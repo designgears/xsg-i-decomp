@@ -5420,6 +5420,9 @@ extern const char D_00A0C6D0[]; /* "work size = %x\n" */
 
 void MiniG_Init(void)
 {
+    /* The disc holds the PS2's address of this block (SaveData + 0x15190: the prizes bought, the coins at 0x50), which
+       the host's data kept as a plain number: coins and prizes went to memory outside SaveData and no save held them */
+    SaveWork = (char *)SaveData + 0x15190;
     dprintf(D_00A0C6D0, 0x7CF000);
     InitWork();
 }
