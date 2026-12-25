@@ -53,10 +53,11 @@ typedef struct {
 #include "pm_log_table.h"
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
-/* Short names for the field, in pm_progress_table.h's order of areas (the page has the disc's own), and the same as places */
+/* The places' names for the field, in pm_progress_table.h's order of areas: as the Log's Places and the save list have them
+   (pm_progress.c area_name, pm_place), so the player meets one name for each */
 static const char *const area_word[PM_PROGRESS_AREAS] = {
-    "the Woglinde", "the simulator", "the Elsa", "the Pleroma", "the Dock Colony", "the U-TIC battleship", "the Cathedral Ship",
-    "the Durandal", "the Kukai Foundation", "the Encephalon", "the Song of Nephilim", "the Proto Merkabah"};
+    "Woglinde", "KOS-MOS Simulator", "Elsa", "Pleroma", "Dock Colony", "U-TIC Battleship", "Cathedral Ship", "Durandal",
+    "Kukai Foundation", "Encephalon", "Song of Nephilim", "Proto Merkabah"};
 static const char *const area_at[PM_PROGRESS_AREAS] = {
     "on the Woglinde", "in the simulator", "on the Elsa", "on the Pleroma", "in the Dock Colony", "on the U-TIC battleship",
     "on the Cathedral Ship", "on the Durandal", "at the Kukai Foundation", "in the Encephalon", "on the Song of Nephilim",

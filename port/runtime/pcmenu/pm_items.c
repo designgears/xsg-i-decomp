@@ -438,8 +438,15 @@ static void publish_segments(PmItems *out)
         const char *name = 0;
         int text = i + 1;
 
-        if (s->address)
-            pm_text(s->location, sizeof s->location, MenuSegmentMapNameGet(i + 1));
+        if (s->address) {   /* "Foundation\nRoof of the Inn": its first line named as everywhere else (pm_place) */
+            char place[PM_NAME * 2], *line;
+            pm_text(place, sizeof place, MenuSegmentMapNameGet(i + 1));
+            line = strchr(place, '\n');
+            if (line)
+                *line++ = 0;
+            pm_place(place);
+            snprintf(s->location, sizeof s->location, line ? "%s\n%s" : "%s", place, line);
+        }
         if (!s->opened)
             continue;
         for (int k = 0; k < 6; ++k) {

@@ -199,10 +199,13 @@ void pm_words(char *s, int size)
 void pm_place(char *s)
 {
     /* All of these are in endou\mapex.bin, the places of the Segment Addresses.  CrewQtr, ComCtr and CmdCtr are written
-       out nowhere on the disc. */
+       out nowhere on the disc.  The save list (savemap.bin) says "Kukai", "Nephilim" and "Gnosis" where mapex.bin says
+       "Foundation", "Song of Nephilim" and "Cathedral Ship": one name each for the player, the Kukai Foundation's as the
+       story's own words have it. */
     static const struct { const char *is, *means; } place[] = {
         {"Enc.", "Encephalon"}, {"P.M.", "Proto Merkabah"}, {"U-TIC BS", "U-TIC Battleship"},
-        {"ShionRm.", "Shion's Quarters"}, {"Control Rm.", "Control Room"}};
+        {"ShionRm.", "Shion's Quarters"}, {"Control Rm.", "Control Room"}, {"Kukai", "Kukai Foundation"},
+        {"Foundation", "Kukai Foundation"}, {"Nephilim", "Song of Nephilim"}, {"Gnosis", "Cathedral Ship"}};
     for (unsigned i = 0; i < sizeof place / sizeof place[0]; i++)
         if (!strcmp(s, place[i].is))
             snprintf(s, PM_NAME, "%s", place[i].means);

@@ -221,6 +221,7 @@ static void area_name(char *dst, int area)
     else if (map_ex_text)
         pm_text(place, sizeof place, MenuSegmentMapNameGet(name_from[area]));
     snprintf(dst, PM_NAME, "%.*s", (int)strcspn(place, "\n"), place);
+    pm_place(dst);              /* the save list's names and these the same */
 }
 
 /* ---- the page ----------------------------------------------------------------------------------- */
