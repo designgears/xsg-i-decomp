@@ -17,6 +17,7 @@
 
 /* the game's */
 extern unsigned char GameLoopState[];
+extern int xsg_pm_on(void); /* pm_core.c */
 extern int xglSoundEffectNormalID(int id, int channel);
 extern void xglSendSePacket(void);
 extern void *PartyTimePauseStart(void);
@@ -134,6 +135,8 @@ static int save_cmd(const PmCmd *c, PmReply *r)
 {
     if (!xsg_in_game)
         return pm_bad(r, "not on the system screen");
+    if (!xsg_pm_on()) /* the classic UI's title starts no load of these (title.c) */
+        return pm_deny(r, "The classic interface loads from its memory cards, at the title.");
     if (under_screen != PM_SCREEN_NONE)
         return pm_deny(r, "Close this screen first to load a save.");
     if (pm_save_busy())

@@ -4,7 +4,8 @@
  * are bound now, with the way to change them.
  *
  * Load shows the saves with only loading (page_save.cpp, PM_SAVE_CTX_PAUSE): the game, held still under the system screen,
- * lists them when asked and goes back to the title to start one, as the menu's Saves page and F9 do (pm_system.c). */
+ * lists them when asked and goes back to the title to start one, as the menu's Saves page and F9 do (pm_system.c).  Not
+ * with the classic UI: its title starts no such load. */
 #include "pause.h"
 
 #include "app.h"
@@ -38,7 +39,7 @@ std::vector<Way> Ways() {
         {"Settings", ic::kGearSix, [] { g_go = PauseGo::kSettings; }, false},
         {"Controls", ic::kGameController, [] { g_view = kControls, g_t = ui.t; }, false},
     };
-    if (!InTheater())
+    if (!InTheater() && xsgcfg::ModernUi())     // the classic UI loads from its memory cards, at the title
         w.push_back({"Load", ic::kFolderOpen, [] {
                          g_view = kLoad, g_t = ui.t, g_listed = false;
                          Send(Cmd{PM_SAVE_REFRESH}, [](const PmReply& r) {

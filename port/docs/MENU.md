@@ -55,7 +55,7 @@ title (Back to the Theater) and Quit to desktop, with the story's current goal b
 in the header. Back there resumes. Settings opens the settings below; Back in their left column comes back to the
 list. Controls shows every key and button as they are bound now, in three panels (exploring, in battle, anywhere), the
 keyboard's and the gamepad's side by side, with "Change keys and buttons" leading to Controls > Key bindings. Load
-(not in the Theater) shows the Saves page in a loading-only form (`PM_SAVE_CTX_PAUSE`, pm_system.c `save_cmd`): the
+(not in the Theater, nor with the classic UI, whose title loads only from its memory cards) shows the Saves page in a loading-only form (`PM_SAVE_CTX_PAUSE`, pm_system.c `save_cmd`): the
 newest save is chosen, a load asks first that the progress since the last save is lost, as F9 does, and then goes
 through the title like any load from the game. It is refused in a minigame, while a save is written and over another
 screen (a shop, the camp menu). New Game's note names the device's own pause button (`PauseButton`). At the title, and in the game's
