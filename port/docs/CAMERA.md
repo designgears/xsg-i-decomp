@@ -19,9 +19,13 @@ player walks in the field; cutscenes, scripts that place the camera, battles and
 overruled.  It is a ball of 22 cm that is pushed from the leader's head to where the camera should be and stops at the
 first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
 comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Going out again it eases in and
-out (`away`): a little faster each step up to a speed that shrinks as it nears its distance, so a wall it passes lets it go without a
-jolt.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 4, 8 and 12 frames ahead as she turns, tilts and walks
-now, so a beam or a pillar is met early (2026-12-25); only a wall nearer than that takes it at once; on a ladder above and below too, or going
+out (`away`): a little faster each step up to a speed that shrinks as it nears its distance, at most 15 cm a frame, so a wall it passes lets it go without a
+jolt, and only after a third of a second without coming nearer: down stairs between walls it went in and out four times in
+40 frames (cf1850); not within a metre, where she fades.  Nearer it goes the same way, at most 20 cm a frame, and `feel` looks 2 to 20 frames ahead as she turns, tilts and walks
+now (every second frame while it turns: at full speed a pillar passes between two looks 5 frames apart), and from a third of a second
+ahead it comes in evenly to be where that will put it in time (`need`): easing in as on the sides it came too late and jumped the rest,
+0.6 to 1.1 m in a frame (cf0239, cf3010).  Her way ahead ends at a wall, not at a lintel over her head nor a step at her feet.  Only a
+wall nearer than that takes it at once; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head, and how high it may go
 there looks 10 frames ahead too: a beam she walked under brought it down 0.4 m at once (cf0239).  Within half a metre she fades,
@@ -89,7 +93,8 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   its great wall again there.  cf1850's ceiling ends 16 m in over 8 m walls: the ceiling again four times further on.  cf3010's gallery
   (the simulator, map 1401) has no ceiling and walls of 6 m: the shaft's floor again, darker, over all of it.  To find
   such holes: `.work/tools/lead/tiltwalk.py NAME ROOM` in the game, `.work/tools/feel/upscan.py` (rays on the dumped rooms, list in
-  `.work/shots/feel/upscan.txt`) without it.  A player trying to break the camera: `.work/tools/feel/brk.py NAME ROOM...`.
+  `.work/shots/feel/upscan.txt`) without it.  A player trying to break the camera: `.work/tools/feel/brk.py NAME ROOM...`; on ladders, lifts, out of a fight, after a
+  load, through a door while tilted and into a cutscene: `brk2.py`; a player walking about, talking and opening: `play.py`.
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
 - **Beside 4:3 with the game's camera too** (flag 32): where a room's model ends inside 16:9 under the game's own camera, as at the
   right end of cf2210's street (map 1319; cf2070 is map 1306, the same set).  While the picture is wider than 4:3 and the new

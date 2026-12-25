@@ -150,12 +150,18 @@ keyboard and pad hints. The setup screen's messages, New Game's two texts and bo
 - Not checked: the Windows README on Windows, a real pad, the mouse on these screens, Continue's "Load at room entrance".
 
 ## Bugs
-- Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, 27 rooms the story spends most time in, 2026-12-25): no wall
-  in the lens, no lost sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves the
-  camera 0.2 to 0.4 m in one frame (0.6 m in a room's first frames, cf1850, cf0621); looking steeply down from above, walking under a lintel
-  or a beam brings it 0.6 to 1.1 m nearer at once (cf0239, cf0249, cf3010, cf1040), and over a doorway open behind her it follows the ground's
-  edge (cf0561, 1.1 m). Black seen: cf1800 looking down beside the walkway (the pit below), cf0541 down past a railing, cf1040, cf3010.
-  Not done: ladders, lifts, a cutscene starting mid-turn, the way back from a fight (the tool keeps fights off).
+- Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
+  sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves it 0.2 to 0.4 m in one
+  frame (0.6 m in a room's first frames, cf1850, cf0621); the first frames back from a fight 0.25 m. Looking down under a beam, out of a
+  doorway and over one open behind her it is calm now (cf0239, cf0561, cf3010 0; cf0249 and cf1040 not measured again). Black left as
+  depth or night: cf1800 looking down beside the walkway (the pit below), cf0541 down past a railing, cf1040 up into a burning night.
+  Ladders (cf0251; stepping off at the top it slides out 0.27 m a frame, smoothly), a fight and back (cf0239), a save loaded (cf0241), a
+  door level and tilted down (cf0239 to cf0249) measured; a lift only with its height poked, which leaves its platform behind (the jolt
+  there is the test's), not ridden; a cutscene starting mid-turn not tried (with events on the test's start never reaches a room).
+- Third-person camera, played as a player (`.work/tools/feel/play.py`, 2026-12-25: pad in cf0060, cf0241, cf1850, cf2210, cf3010, keys
+  and mouse in cf1850 and cf2210, enemies on, fights won): at the head of cf1850's stairs, between their low side walls, it is pushed
+  into her and she fades for a moment; a camera that rises over a low wall instead is a design of its own. The harness walks into glass
+  (cf0060's people are behind it) and stops at railings, so not every person or box there was reached.
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
 - New engine, longest pictures (`ENGINE.md`, Measured, 2026-12-25): what is left is the game's own work in one step. A room change (the game setting the
