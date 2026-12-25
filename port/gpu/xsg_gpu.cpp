@@ -44,6 +44,7 @@
 #include "audio.h"
 #include "pcui/art.h"
 #include "pcui/crash.h"
+#include "message.h"
 #include "pcui/pcui.h"
 #include "menu/cfg.h"
 #include "menu/menu.h"
@@ -156,6 +157,7 @@ pid_t g_parent;
 #endif
 uint8_t* ring;
 uint8_t* reply;
+const char* g_why;   // why Init failed, in the player's words: the game shows it (GpuCrash::why, gpu_stop.cpp)
 
 void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void Log(const char* fmt, ...) {
@@ -609,7 +611,12 @@ struct Renderer {
 #ifdef __APPLE__
         xsgmac::UseBundledVulkan();
 #endif
-        if (!Vulkan::Context::init_loader(nullptr)) { Log("no Vulkan loader"); return false; }
+        if (!Vulkan::Context::init_loader(nullptr)) {
+            Log("no Vulkan loader");
+            g_why = "No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver "
+                    "for your graphics card, then start the game again.";
+            return false;
+        }
         if (!xsgcfg::GetBool("debug.headless") && !InitWindow()) Log("no window; running headless");
         bool sdl_input = windowed;
 #ifdef XSG_GPU_SDL
@@ -619,7 +626,12 @@ struct Renderer {
 #endif
         xsginput::Init(reinterpret_cast<GpuPad*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_PAD_OFF),
                        &reinterpret_cast<HudShared*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_HUD_OFF)->back, sdl_input);
-        if (!dev && !InitHeadless()) { Log("no Vulkan device"); return false; }
+        if (!dev && !InitHeadless()) {
+            Log("no Vulkan device");
+            g_why = "No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the "
+                    "card is. Install the newest driver for your graphics card, then start the game again.";
+            return false;
+        }
         xsgprof::Mem("the Vulkan device");
         PipelineCacheLoad(*dev);
         xsgprof::Mem("the pipeline cache");
@@ -652,7 +664,11 @@ struct Renderer {
             Log("first start: the \"%s\" graphics preset for this card", eg::card::Look());
         }
         eg::Init(dev, shm);
-        if (!eg::Alone() && !StartGs()) return false;
+        if (!eg::Alone() && !StartGs()) {
+            g_why = "The graphics card's driver could not start the game's renderer. Install the newest driver for your "
+                    "graphics card, then start the game again.";
+            return false;
+        }
         if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)
             DebugMode dm = {};
             dm.timestamps = true;
@@ -2073,6 +2089,7 @@ static LONG CALLBACK OnCrash(EXCEPTION_POINTERS* ep) {
 #endif
 
 int main(int argc, char** argv) {
+    if (const int m = xsgmsg::Run(argc, argv); m >= 0) return m;   // the game's words in a box, no renderer
 #ifdef _WIN32
     SetUnhandledExceptionFilter(OnCrash);   /* real crashes only, not first-chance exceptions a driver handles */
     /* Bandicam installs an implicit Vulkan layer, VK_LAYER_bandicam_helper (bdcamvk64.dll), that
@@ -2165,6 +2182,8 @@ int main(int argc, char** argv) {
     }
     static Renderer r;
     if (!r.Init()) {
+        GpuCrash* c = reinterpret_cast<GpuCrash*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_CRASH_OFF);
+        if (g_why) snprintf(c->why, sizeof c->why, "%s", g_why);
         __atomic_store_n(&shm->ready, 2u, __ATOMIC_RELEASE);
         Futex(&shm->ready, FUTEX_WAKE, INT32_MAX, nullptr);
         return 1;

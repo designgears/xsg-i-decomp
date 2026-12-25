@@ -905,10 +905,41 @@ xsg-gpu, then waits until xsg-gpu ends (or 5 s pass without the screen coming up
 shows "The game stopped": whether the newest save is safe and which it is ("Start the game again and choose
 Continue"), or that there is no save yet; where the report is, with "Open the report's folder"; signal, vblank, map,
 scene and build in small print; Close (the default). Close, Escape or the window's close button end xsg-gpu as Quit
-does (settings and pipeline cache saved), and with it the game. Headless it stands 90 frames, then ends.
+does (settings and pipeline cache saved), and with it the game. Headless it stands 90 frames, then ends, and "Open the
+report's folder" (`[debug] menu_test_set` `CRASH=folder`) only logs that it opened nothing: a test's press opened a
+file manager on the desktop (2026-12-25). The system's file dialogs (`pcui/file_dialog.cpp AskFile`) open none
+headless either.
 
-Not shown: a fault before xsg-gpu runs, or after it has gone (then only the report and the log), and a crash of
-xsg-gpu itself, which the game answers by starting a new one ([STAGE9_GPU.md](STAGE9_GPU.md)).
+Not shown: a fault of the game before xsg-gpu runs, or after it has gone (then only the report and the log: a signal
+handler may not start a program), and a crash of xsg-gpu itself, which the game answers by starting a new one
+([STAGE9_GPU.md](STAGE9_GPU.md)).
+
+**When the renderer cannot start or come back** there is no window to say it in, and a game started from the desktop
+or Steam has no console. The game then stops through `xsggpu::Stop` (`runtime/gpu_client.cpp`, `runtime/gpu_stop.cpp`):
+
+| What happened | What the player reads |
+|---|---|
+| No Vulkan driver (xsg-gpu found no loader) | No Vulkan driver was found on this computer ... Install the newest driver ... |
+| No card that Vulkan can use (no driver for it, too old a driver or card) | No graphics card on this computer could be used with Vulkan ... |
+| The driver could not start paraLLEl-GS | The graphics card's driver could not start the game's renderer ... |
+| xsg-gpu missing or not runnable (`[debug] gpu_bin` overrides the path) | The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or install the game again. |
+| xsg-gpu did not come up in 20 s | The game's renderer did not start within 20 seconds. |
+| Its restarts used up (crashes or lost cards, [STAGE9_GPU.md](STAGE9_GPU.md)) | The game's renderer stopped, and starting it again did not help ... What happened since your last save is lost. |
+| It ended with an error status | The game's renderer stopped with an error ... |
+
+xsg-gpu writes its own reason into `GpuCrash::why` before it says it failed (`ready = 2`); that wins over what the game
+saw. The game finishes a save being written, writes a report as for a crash (`xsg_crash_stop`: the first `[fatal]`
+line says "the game stopped ...: " and the words), prints the words and the report's path to stderr when the log is a
+file, then shows them in the system's message box: it starts xsg-gpu as `xsg-gpu --message TITLE TEXT`
+(`gpu/message.cpp`), which shows SDL's box without a window, Vulkan or the shared memory (Windows' MessageBox; on
+Linux X11's, or Wayland's through zenity), and waits until the player closes it. The text is broken into lines of
+about 80 letters (SDL's X11 box breaks none). When xsg-gpu itself is what is missing, or no box can be shown, the
+stderr text and the log are all there is. Headless runs get no box. An xsg-gpu that ends with status 0 (its window
+closed) ends the game quietly as before.
+
+**Trying it** (Linux, 2026-12-25): `VK_DRIVER_FILES=/nonexistent.json` (no card), `[debug] gpu_bin = /nonexistent`
+(missing), and a `gpu_bin` script that runs the real xsg-gpu once with `[debug] gpu_crash = 400` and crashes every
+later start (restarts used up): each gave the words, the report and, windowed in a KWin, the box.
 
 **Trying it:** `[debug] game_crash = V` faults the game in its loop at vblank V (`[fatal] debug.game_crash` in the log
 just before), e.g. 1900 in the test room `field`, after its autosave.

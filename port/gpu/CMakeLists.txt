@@ -1156,7 +1156,7 @@ target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
-add_executable(xsg-gpu xsg_gpu.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp still_sides.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp message.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp picture_shape.cpp still_sides.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
   # (and char signed, as on x86, where this code was written)

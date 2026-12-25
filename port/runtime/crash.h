@@ -24,6 +24,9 @@ int xsg_crash_begin(int sig, unsigned long addr, int fds[2]);
 void xsg_crash_end(int sig, int fds[2]);
 /* write(2) to each fd */
 void xsg_crash_put(const int fds[2], const char *s, int n);
+/* The game stops without a fault (its renderer cannot start or come back, gpu_client.cpp Stop): the same report, its
+   first line WHY.  Its path, or null when none could be written (or a fault's report was already begun). */
+const char *xsg_crash_stop(const char *why);
 
 /* Notes, outside the handler */
 void xsg_crash_room(unsigned vblank, const char *scene, const char *map);   /* rooms.c: a new scene or map */

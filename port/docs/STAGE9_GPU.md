@@ -123,7 +123,8 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   the PS2 graphics chip draws it until you start the game again." The game holds `engine = ps2`
   for the run (`xsg_cfg_hold`, and `GpuShm::engine_off` for xsg-gpu's `xsgcfg::Hold`); settings.ini
   keeps the player's choice, and the Graphics engine row gives the reason and cannot be changed.
-  Three more crashes with the PS2 chip end the game, as the first one did before. `[debug]
+  Three more crashes with the PS2 chip end the game, with a message box that says so (MENU.md, When the game
+  stops; so do a failed start and an end with an error). `[debug]
   gpu_crash = N` crashes every xsg-gpu that draws with the new engine N vblanks after it began
   (`.work/tools/builds/intel/fallback.py`; the t3box1 plan's `xsg64-fallback`). Seen first on an
   Intel card under Windows (ENGINE.md, Other graphics cards), where every xsg-gpu died at its first draw.

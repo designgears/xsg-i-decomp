@@ -221,7 +221,8 @@ static const char *kind_name(int kind)
     return kind == PM_SAVE_QUICKSAVE ? "the quicksave" : kind == PM_SAVE_AUTO ? "an autosave" : kind ? "a save" : "none";
 }
 
-int xsg_crash_begin(int sig, unsigned long addr, int fds[2])
+/* The report's head, to the log and the report file: a fault (sig) or a stop the game chose (why) */
+static int report_head(int sig, unsigned long addr, const char *why, int fds[2])
 {
     static volatile int once;
     const time_t now = time(NULL);
@@ -247,8 +248,11 @@ int xsg_crash_begin(int sig, unsigned long addr, int fds[2])
     const int rep[2] = {fds[1], -1}, both[2] = {fds[0], fds[1]};
     putf(rep, "Xenosaga Episode I, PC port: crash report\n\n");
     /* the first line as it always was (tools look for it), then in words */
-    putf(both, "[fatal] signal %d at address 0x%08lx (frame %u, overlay %d): %s\n", sig, addr, xsg_frame, xsg_active_overlay,
-         what(sig));
+    if (why)
+        putf(both, "[fatal] the game stopped (frame %u, overlay %d): %s\n", xsg_frame, xsg_active_overlay, why);
+    else
+        putf(both, "[fatal] signal %d at address 0x%08lx (frame %u, overlay %d): %s\n", sig, addr, xsg_frame,
+             xsg_active_overlay, what(sig));
     putf(both, "[fatal] at %04d-%02d-%02d %02d:%02d:%02d UTC, %lld s after the start\n", t[0], t[1], t[2], t[3], t[4], t[5],
          (long long)(now - g_started));
     putf(both, "[fatal] build %s, %s\n", g_build[0] ? g_build : "(no id)",
@@ -286,7 +290,10 @@ int xsg_crash_begin(int sig, unsigned long addr, int fds[2])
     return fds[1] >= 0 ? 2 : 1;
 }
 
-void xsg_crash_end(int sig, int fds[2])
+int xsg_crash_begin(int sig, unsigned long addr, int fds[2]) { return report_head(sig, addr, NULL, fds); }
+
+/* The report's end: the log's last lines, and the file closed */
+static void report_tail(int fds[2])
 {
     if (fds[1] >= 0) {
         const int rep[2] = {fds[1], -1};
@@ -304,6 +311,20 @@ void xsg_crash_end(int sig, int fds[2])
         close(fds[1]);
         fds[1] = -1;
     }
+}
+
+const char *xsg_crash_stop(const char *why)
+{
+    int fds[2];
+    if (report_head(0, 0, why, fds) < 2)
+        return NULL;
+    report_tail(fds);
+    return g_path;
+}
+
+void xsg_crash_end(int sig, int fds[2])
+{
+    report_tail(fds);
     char *base = xsg_gpu_shm_base();
     if (!base)
         return;

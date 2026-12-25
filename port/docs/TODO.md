@@ -469,6 +469,11 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
 - gamescope (the Steam Deck's Gaming Mode, 1280x800): not on cachy; in a container of its own (3.17.4) its headless backend
   stops at "physical device has no primary node": it wants the iGPU's card node too, which the desktop's KWin uses, so
   it was not passed in. A Deck or a machine without a desktop session is needed.
+- The message box when the renderer cannot start or come back (MENU.md, When the game stops): seen on Linux in a hidden
+  KWin through Xwayland (SDL's X11 box) only. Not seen on Windows (MessageBox: the test PC is used only while locked,
+  and a box there would wait on its desktop), on a Wayland session without Xwayland (SDL then needs zenity), in
+  gamescope, or on a Mac. The no-Vulkan case was made with `VK_DRIVER_FILES` pointing nowhere, not on a PC without a
+  driver or with too old a card.
 
 ## Features
 

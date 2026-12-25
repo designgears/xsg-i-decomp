@@ -12,6 +12,7 @@
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
 #include "crash_shared.h"
+#include "gpu_stop.h"
 #include "xsg_taps.h"
 
 #include <emmintrin.h>
@@ -52,6 +53,7 @@ extern "C" void pm_save_finish(void);   // pcmenu/pm_save.c
 
 namespace xsggpu {
 bool Relaunch(bool crashed);
+[[noreturn]] void Stop(const char* why, int code);
 namespace {
 
 using u8 = std::uint8_t;
@@ -79,6 +81,10 @@ u64 priv_sent[0x20];
 bool priv_valid[0x20];
 u64 stalls;
 
+/* What the player is told when the renderer ends and does not come back (Stop) */
+const char kAgain[] = "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost.";
+const char kError[] = "The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost.";
+
 #ifdef _WIN32
 long Futex(volatile u32* a, int op, u32 v, const timespec* ts) { return xsg_w32_futex(a, op, v, ts); }
 
@@ -89,8 +95,9 @@ void CheckChild() {
         const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3;   // an exception (the crash report), or abort()
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
+        if (code) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, int(code));
         pm_save_finish();
-        std::_Exit(int(code));
+        std::_Exit(0);
     }
 }
 #else
@@ -128,8 +135,9 @@ void CheckChild() {
         const bool crashed = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP;
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
+        if (code) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, code);
         pm_save_finish();
-        std::_Exit(code);
+        std::_Exit(0);
     }
 }
 #endif
@@ -352,7 +360,28 @@ int ChildPid() {
 #endif
 }
 
+/* xsg-gpu could not be started: the game was installed without it, or something keeps it from running */
+const char kMissing[] = "The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or "
+                        "install the game again.";
+
 }  // namespace
+
+/* The renderer cannot start or come back: the player is told (gpu_stop.cpp), a save being written is finished, the game ends.
+   What xsg-gpu wrote of its own failure (GpuCrash::why: no Vulkan driver, a card that cannot do it) says it better than what
+   the game saw of it, an exit with an error. */
+void Stop(const char* why, int code) {
+    char own[sizeof(GpuCrash::why) + 1];
+    if (shm) {
+        const GpuCrash* c = reinterpret_cast<const GpuCrash*>(reinterpret_cast<const u8*>(shm) + XSG_GPU_CRASH_OFF);
+        if (c->why[0]) std::snprintf(own, sizeof own, "%.*s", int(sizeof c->why), c->why), why = own;
+    }
+#ifndef _WIN32
+    StopChild();   // not left behind while the box waits for the player (on Windows its job ends it with the game)
+#endif
+    pm_save_finish();   // (before the box: a player who ends the game there loses no save)
+    Tell(why, bin_path.empty() ? DefaultBin() : bin_path);
+    std::_Exit(code);
+}
 
 bool Active() { return shm != nullptr; }
 
@@ -388,10 +417,10 @@ bool Start(const char* stream) {
     if (stream) stream_path = stream, stream_arg = stream_path.c_str();
     started = std::chrono::steady_clock::now();
 #ifdef _WIN32
-    if (!SpawnGpu(bin_path, map, stream_arg)) return false;
+    if (!SpawnGpu(bin_path, map, stream_arg)) Stop(kMissing, 1);
     map_h = map;
 #else
-    if (!SpawnGpu(bin_path, fd, stream_arg)) return false;
+    if (!SpawnGpu(bin_path, fd, stream_arg)) Stop(kMissing, 1);
     fd_shm = fd;
     std::signal(SIGTERM, OnTerm);
     std::signal(SIGHUP, OnTerm);
@@ -402,10 +431,8 @@ bool Start(const char* stream) {
     const u32 up = WaitReady();
     if (up != 1) {
         xsg_logf(up == 2 ? "[gpu] xsg-gpu failed to start its renderer\n" : "[gpu] xsg-gpu did not come up\n");
-#ifndef _WIN32
-        StopChild();   // (on Windows its job ends it with the game)
-#endif
-        std::_Exit(1);
+        Stop(up == 2 ? "The game's renderer could not start on this computer's graphics card." :
+                       "The game's renderer did not start within 20 seconds.", 1);
     }
     xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", ChildPid(), bin_path.c_str(), XSG_GPU_RING >> 20);
     return true;
