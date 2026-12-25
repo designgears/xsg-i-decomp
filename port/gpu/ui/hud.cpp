@@ -69,10 +69,12 @@ float g_between;
 constexpr int32_t kAim = 1 << 24, kSight = 1 << 25;   // above the keys of units and numbers
 
 void Remember(uint32_t frame, const HudBattle* b, const HudRg* r) {
-    if (!g_places.empty() && g_places.back().frame == frame) g_places.pop_back();
+    const bool fresh = g_places.empty() || g_places.back().frame != frame;
+    if (!fresh) g_places.pop_back();
+    // hud.c projects the numbers after it has published, so they stand where their figures were a step before
+    if (b && fresh && !g_places.empty()) for (const HudNumber& n : b->number) if (n.key) g_places.back().v.push_back({n.key, n.x, n.y});
     Marks_ m{frame, {}};
     if (b && b->aim_seen) m.v.push_back({kAim | b->aim, b->aim_x, b->aim_y});
-    if (b) for (const HudNumber& n : b->number) if (n.key) m.v.push_back({n.key, n.x, n.y});
     if (r) for (int i = 0; i < 2; ++i) if (r->view[i].seen) m.v.push_back({kSight | i, r->view[i].x, r->view[i].y});
     g_places.push_back(std::move(m));
     if (g_places.size() > 8) g_places.pop_front();
