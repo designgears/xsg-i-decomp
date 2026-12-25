@@ -346,10 +346,6 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   a real pad, a real window, the Mac.
 
 ## Bugs
-- cf9002's "Guard" tutorial page stopped typing at 70 letters on Windows (t3box1, 2026-12-25, in the A.G.W.S. turn, two runs of
-  three), a still fight with the auto battle on (spec/fights.md). Not seen on Linux on that path. The cause is not found;
-  `runtime/fight_page.c` now shows such a page whole after two seconds and logs `[fight] a page of the tutorial stood still`
-  with the message's mode and flags, the line to look for when it comes again.
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
   cf0239 not run again), nor walking past a post with it high over her (cf1850), nor turned back while tilting up on cf0621's lift

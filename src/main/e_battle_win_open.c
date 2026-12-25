@@ -13,7 +13,6 @@ extern void xsg_hud_list(const void *win, const void *items, int sel, int cols);
 extern void xsg_hud_notice(const char *title, const char *line);
 extern void xsg_hud_pages(const char *title, const char *page, int typed);
 extern int xsg_text_speed(void);
-extern void xsg_fight_page_watch(unsigned char *message, int open);   /* port/runtime/fight_page.c */
 extern void xsg_hud_analysis_open(const void *params), xsg_hud_analysis(void);
 #endif
 
@@ -832,7 +831,6 @@ int eBattleWinMain4(void)
         const int n = xsg_text_speed();
         *(short *)(m + 0x16) = n < 0 ? 0x1000 : *(short *)(m + 0x16) + n / 2 - 1;
     }
-    xsg_fight_page_watch((unsigned char *)m, *(int *)BW4 && (signed char)BW4->window.state == 3);   /* a page whose typing stands still */
     if (!xsg_ui_modern())
         return eBattleWinMain4Run();
     xsg_print_quiet = 1;
