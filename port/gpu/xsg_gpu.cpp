@@ -367,15 +367,15 @@ bool PipelineCacheRead(Vulkan::Device& dev, std::vector<uint8_t>& data, size_t& 
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
-/* At the 10-second tick, on a thread of its own.  last: xsg-gpu ends as the game asked
-   (GPU_MSG_QUIT), and _Exit follows: wait (at most 2 s) for a save still being made and for the
-   pipelines being compiled, then write here, so that a run that compiled until its end keeps its
-   cache too.  (The device outlives the thread: xsg-gpu ends only by _Exit or a signal.) */
+/* At the 10-second tick, on a thread of its own.  last: xsg-gpu ends (Renderer::SaveAndEnd), and
+   _Exit follows: wait (at most 1.5 s, so that a quit never seems to hang) for a
+   save still being made and for the pipelines being compiled, then write here, so that a run that
+   compiled until its end keeps its cache too.  (The device outlives the thread: xsg-gpu ends only by _Exit or a signal.) */
 void PipelineCacheSave(Vulkan::Device& dev, bool last = false) {
     static std::atomic<bool> busy{false};
     if (!g_pcache) return;
     if (last) {
-        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
         while (busy && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         std::vector<uint8_t> data;
         size_t n;
@@ -401,13 +401,9 @@ void PipelineCacheWrite(const std::vector<uint8_t>& data, size_t n) {
     if (!f) return;
     const bool ok = std::fwrite(data.data(), 1, n, f) == n;
     if (std::fclose(f) != 0 || !ok) return;
-#ifdef _WIN32
-    // rename() does not replace an existing file on Windows: the cache stayed at its first,
-    // partial save, and every start compiled the rest again (issue #3).
-    MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
-#else
+    // (Windows: xsg_win_compat.h's xsg_w32_rename, which replaces the old file, as rename() there does not
+    // (issue #3: every start compiled again), and tries again while a virus scanner holds it)
     std::rename(tmp.c_str(), path.c_str());
-#endif
 }
 
 struct Renderer {
@@ -1083,11 +1079,7 @@ struct Renderer {
     bool Present(const ScanoutResult& so, bool menu) {
 #ifdef XSG_GPU_SDL
         if (!windowed) return true;
-        if (!platform->is_alive) {
-            Log("window closed");
-            xsgcfg::SaveTick(true);   // a change of the last moments (Steam ends a game by SIGTERM, which SDL turns into this)
-            std::_Exit(0);   // the game sees the process go and exits too
-        }
+        if (!platform->is_alive) SaveAndEnd("window closed");   // (also SIGTERM, which SDL turns into this)
         // Minimized: no present.  Granite's WSI blocks inside begin_frame until the window
         // comes back, and with it the ring stopped draining and the game froze (#3).
         if (platform->minimized || (SDL_GetWindowFlags(platform->win) & SDL_WINDOW_MINIMIZED)) return false;
@@ -1276,9 +1268,23 @@ struct Renderer {
     void CheckAlive() {
 #ifdef XSG_GPU_SDL
         if (!windowed || platform->is_alive) return;
-        Log("window closed");
-        std::_Exit(0);   // the game sees the process go and exits too
+        SaveAndEnd("window closed");
 #endif
+    }
+    /* Every end of xsg-gpu but a lost card's (lost.cpp) and a crash: the window closed (or SIGTERM, as Steam
+       and the game's own end send it), the title's or the menu's Quit, the game gone.  A change of the last
+       moments to settings.ini and the pipelines compiled since the last save written first (PipelineCacheSave
+       waits at most 1.5 s for those being compiled, inside the 2 s the game gives before SIGKILL), then _Exit,
+       as the threads still use the device; the game sees the process go and exits too.  Once: two threads
+       can get here. */
+    [[noreturn]] void SaveAndEnd(const char* why) {
+        static std::atomic<bool> ending{false};
+        if (ending.exchange(true))
+            for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));   // the first one exits
+        Log("%s: saving and ending", why);
+        xsgcfg::SaveTick(true);
+        if (dev) PipelineCacheSave(*dev, true);
+        std::_Exit(0);
     }
 
     void OutputRun() {
@@ -1693,6 +1699,16 @@ struct Renderer {
         st.game_rate = game_rate;
         return st;
     }
+    /* No message from the game for 100 ms (frame_rate off; with it UiTick does this): the window's events,
+       so that its closing, and SIGTERM, which SDL makes one, are seen while the game sends nothing, as
+       when it ends (gpu_client.cpp StopChild) or hangs. */
+    void Idle() {
+#ifdef XSG_GPU_SDL
+        if (!windowed) return;
+        platform->poll_input();
+        CheckAlive();
+#endif
+    }
     /* Between two vsyncs ([display] frame_rate): the UI, more often than the game's pictures; and the mouse for each picture of ours
        while it turns the camera. */
     void UiTick() {
@@ -1886,11 +1902,8 @@ struct Renderer {
                 SDL_Event e;
                 while (SDL_PollEvent(&e)) xsgmenu::Event(e);
             }
-            if (windowed && !platform->is_alive) {
-                Log("setup: window closed");
-                std::_Exit(0);   // the game sees the process go and exits too
-            }
-            if (getppid() != g_parent) { Log("game went away"); std::_Exit(0); }
+            if (windowed && !platform->is_alive) SaveAndEnd("setup: window closed");
+            if (getppid() != g_parent) SaveAndEnd("setup: game went away");
             xsgmenu::Stats st;
             st.windowed = windowed;
             st.target_w = windowed ? platform->w : ui_w;
@@ -1936,9 +1949,9 @@ void Renderer::InitMenu() {
     host.quit = [] {
 #ifdef XSG_GPU_SDL
         if (g_r->platform) g_r->platform->is_alive = false;   // as the window's close button
-        else std::_Exit(0);
+        else g_r->SaveAndEnd("quit");
 #else
-        std::_Exit(0);
+        g_r->SaveAndEnd("quit");
 #endif
     };
     auto* settings = reinterpret_cast<GpuSettings*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_SETTINGS_OFF);
@@ -2131,8 +2144,9 @@ int main(int argc, char** argv) {
                 if (r.out.on) ts.tv_nsec = long(std::clamp<int64_t>(r.ui_next - xsgrate::Ns(), 0, 100 * 1000 * 1000));
                 Futex(&shm->wpos, FUTEX_WAIT, wpos, &ts);
                 __atomic_store_n(&shm->wpos_waiting, 0u, __ATOMIC_SEQ_CST);
-                if (getppid() != g_parent) { Log("game went away"); std::_Exit(0); }
+                if (getppid() != g_parent) r.SaveAndEnd("game went away");
                 if (r.out.on && xsgrate::Ns() >= r.ui_next) r.UiTick();
+                else if (!r.out.on) r.Idle();
                 continue;
             }
             __atomic_store_n(&shm->wpos_waiting, 0u, __ATOMIC_SEQ_CST);
@@ -2218,8 +2232,7 @@ int main(int argc, char** argv) {
             Log("quit after %llu vsyncs", (unsigned long long)r.vsyncs);
             r.Park();
             r.dev->wait_idle();
-            PipelineCacheSave(*r.dev, true);
-            std::_Exit(0);
+            r.SaveAndEnd("asked by the game");
         default:
             Log("bad message type %u at %u", h.type, rpos);
             std::fflush(nullptr), std::_Exit(1);     // (as every other end: the threads ahead still use the device)
