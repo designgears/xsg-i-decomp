@@ -260,16 +260,17 @@ void PageLog(const R& body) {
     Now(b.top(std::max(250.0f, NowText() + std::max(text, 2 * LineH(kRow)) + 14), 16));
     static const char* const kViewName[] = {"Story", "Side goals", "Places"};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
-    const R left = b.left(std::floor(b.w * 0.44f), 24);
-    Panel(left);
-    Panel(b);
     const int n = Count();
     List& l = g_list[g_view];
     l.sel = std::clamp(l.sel, 0, std::max(0, n - 1));
-    if (!n) {
-        Empty(left, g_view == kStory ? ic::kBookOpen : g_view == kSides ? ic::kTarget : ic::kPlanet, EmptyText());
+    if (!n) {       // nothing to list, nothing to tell of it: one panel, not a list beside a blank half
+        Panel(b);
+        Empty(b, g_view == kStory ? ic::kBookOpen : g_view == kSides ? ic::kTarget : ic::kPlanet, EmptyText());
         return;
     }
+    const R left = b.left(std::floor(b.w * 0.44f), 24);
+    Panel(left);
+    Panel(b);
     ListRun(l, left.in(12, 10), 58, n, true, DrawRow);
     Detail(b.in(36, 26), l.sel);
 }

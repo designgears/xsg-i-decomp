@@ -45,13 +45,35 @@ void Drop(int target) {     // g_held onto member `target`
     g_held = 0;
 }
 
+/* A place in the line nobody stands in: a recess with a dashed rim, so that it reads as room for one more and not as a card
+   that failed to load */
+void FreePlace(const R& r) {
+    Fill(r, Fade(c::kWell, 0.55f), 22);
+    const R q = r.in(10);
+    const ImU32 rim = IM_COL32(150, 186, 255, 46);
+    constexpr float dash = 14, gap = 10;
+    for (float x = q.x; x < q.r(); x += dash + gap) {
+        const float e = std::min(x + dash, q.r());
+        Line(x, q.y, e, q.y, rim);
+        Line(x, q.b(), e, q.b(), rim);
+    }
+    for (float y = q.y; y < q.b(); y += dash + gap) {
+        const float e = std::min(y + dash, q.b());
+        Line(q.x, y, q.x, e, rim);
+        Line(q.r(), y, q.r(), e, rim);
+    }
+    Icon(kIcoL, ic::kUser, r.cx(), r.cy() - 40, IM_COL32(112, 127, 155, 90));
+    Text(kRow, r.cx(), r.cy() + 28, c::kText3, "Free place", kC, r.w - 40);
+    Text(kLabel, r.cx(), r.cy() + 28 + LineH(kRow), Fade(c::kText3, 0.75f), "Up to three fight at once.", kC, r.w - 40);
+}
+
 /* One of the battle line */
 void Card(const R& r, const PmCharsBattle& b, Look l, bool lifted) {
     const PmCharsMember* m = Member(b.id);
+    if (!m->id) { FreePlace(r); return; }
     Fill(r, l == kPlain ? c::kPanel : c::kRaised, 22);
-    if (m->id) GradH({r.x, r.y, r.w * 0.6f, r.h}, Fade(Tint(b.id), l == kPlain ? 0.16f : 0.26f), Fade(Tint(b.id), 0));     // in his own colour
+    GradH({r.x, r.y, r.w * 0.6f, r.h}, Fade(Tint(b.id), l == kPlain ? 0.16f : 0.26f), Fade(Tint(b.id), 0));     // in his own colour
     Edge(r, 22);
-    if (!m->id) { Empty(r, ic::kUser, "Empty"); return; }
     const R block{r.x + r.w * 0.42f, r.y, r.w * 0.58f, r.h};
     FigureBlock(b.id, block, 68, 22, block.h, lifted ? 0 : 1);
 

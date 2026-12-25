@@ -60,7 +60,8 @@ void Equipment(R b, const PmCharsMember* m) {
     if (!m->slot[g_slot].shown) g_slot = PM_CHARS_SLOT_WEAPON;
     int n = 0;
     for (const PmCharsEquip& s : m->slot) n += s.shown != 0;
-    const float h = std::min((left.h - float(n - 1) * 14) / float(n), 150.0f);
+    // the slots share the column's height, so that it ends where the panels beside it do (it stopped 165 units short at four slots)
+    const float h = std::min((left.h - float(n - 1) * 14) / float(n), 210.0f);
     R col = left;
     for (int i = 0; i < PM_CHARS_SLOTS; ++i) {
         const PmCharsEquip& s = m->slot[i];
