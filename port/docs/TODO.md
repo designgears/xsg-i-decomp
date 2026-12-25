@@ -521,6 +521,13 @@ every time (7 of 7 with Shion, chaos and Ziggy at 14 to 16, 7 of 7 with KOS-MOS 
 spent (the Dock Colony's shops not visited) and two Ether Packs; a player there is at about 18. The route does not
 shop yet.
 
+The Gargoyle to ev3000 (`tools/agent/route_ship.py`, from `hunt_lift`'s save; `python3 port/tools/agent/route_ship.py ship_boss`):
+helped with `cheat.one_hit` for cf9014, then ev2560 to ev2640 (176 to 196) with no field between them, to the story's save screen at
+the part's end, a save that plays ev3000 (197) when loaded: route_middle's `m_durandal` passes from it (`.work/route/ship_197.xsgsave`,
+2026-12-25). Watched whole as well, the films on (`.work/tools/ending/ship_watch.py`): 2055, 2056A, 2057, 2058A and ev2561's clips
+play, no black picture past a fade, no error in the log, no fault of the game. With the films off (test runs) ev2561 lasts 24 frames
+and shows its map's floor from too close: the clips are that scene.
+
 The middle has its own legs (`tools/agent/route_middle.py`, the same machinery; `python3 port/tools/agent/route_middle.py LEG`), from
 a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (`m_durandal`, point 303), its train to the Park
 (`m_park`, ev3020, 304), Shion's room and the Kukai family (`m_room`, ev3030 to ev3050, 310), the Dock's shuttle to the Kukai
