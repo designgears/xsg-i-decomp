@@ -102,8 +102,8 @@ static int loop_thread = -1;
 #define QDATA 0x10040
 struct iop_req {
     unsigned rpc, command;
-    int size;
-    unsigned char *data; /* malloc'ed, QDATA bytes */
+    int size, cap;
+    unsigned char *data; /* malloc'ed, cap bytes (at least 64) */
 };
 static struct iop_req queue[QMAX];
 static int qhead, qtail;
@@ -120,11 +120,22 @@ void xsg_iop_call_ee(unsigned rpc, unsigned command, const void *data, int size)
         return;
     }
     struct iop_req *r = &queue[qtail];
-    if (!r->data)
-        r->data = aligned_alloc(16, QDATA);
+    int n = size > QDATA ? QDATA : size < 0 ? 0 : size, cap = n > 64 ? n : 64;
+    if (r->cap < cap) {
+        /* as big as the request: most are small, and QDATA for every slot of the ring came to 16 MB, a quarter
+           of a MB more for each scene started until all of them had been used once */
+        free(r->data);
+        if (!(r->data = malloc((size_t)cap))) {
+            r->cap = 0;
+            pthread_mutex_unlock(&qlock);
+            xsg_logf("[iop] out of memory, dropped 0x%x/%u\n", rpc, command);
+            return;
+        }
+        r->cap = cap;
+    }
     r->rpc = rpc;
     r->command = command;
-    r->size = size > QDATA ? QDATA : size < 0 ? 0 : size;
+    r->size = n;
     memset(r->data, 0, 64);
     if (data)
         memcpy(r->data, data, r->size);
@@ -191,8 +202,10 @@ static int dequeue(struct iop_req *out)
         return 0;
     }
     struct iop_req *r = &queue[qhead];
-    if (!out->data)
-        out->data = aligned_alloc(16, QDATA);
+    if (!out->data && !(out->data = malloc(QDATA))) {
+        pthread_mutex_unlock(&qlock);
+        return 0;
+    }
     out->rpc = r->rpc;
     out->command = r->command;
     out->size = r->size;

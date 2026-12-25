@@ -67,9 +67,6 @@ static inline int pipe2(int fds[2], int flags)
     return _pipe(fds, 1 << 20, _O_BINARY | _O_NOINHERIT);
 }
 
-/* aligned_alloc: the IOP request buffers are never freed. */
-#define aligned_alloc(a, n) _aligned_malloc((n), (a))
-
 #ifndef SIGPIPE
 #define SIGPIPE 13
 #endif
