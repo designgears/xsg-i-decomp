@@ -202,8 +202,12 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
   A movie's first sound still comes after both halves of the SPU's buffer, 75 ms after "play" and its
   first picture, on a PS2 too, while its PTS have them at once (`pss.py`: audio − video 0.0 ms). So a
   movie's stream is heard 2 blocks earlier than a PS2's (`st.lead`); the holds above keep the PS2's
-  time, and the ring has about 300 ms. ev3370's film (3037) went from 74 ms after its pictures to
-  within 13 ms (`.work/tools/films/avsync.py`, `.work/tools/wide2/lag.py`; 2026-12-26). A scene's
+  time. ev3370's film (3037) went from 85 to 89 ms after its pictures to within 15 ms, 21 and 32 ms
+  after a pause; 2010 (66 s) and 1011_2 (in ev1110, which goes on as it ends) are within 17 ms from
+  their first quarter second to their ends (`.work/tools/films/avsync.py`, `.work/tools/wide2/lag.py`,
+  `edges.py`; 2026-12-26). Nothing is cut off at the end. The ring is not full yet at the start: when
+  the game stood still 75 ms as a film began (the test driver), some 40 ms of its first 0.3 s were
+  left out, which those 2 blocks used to cover. A scene's
   voices keep the PS2's time: it has no PTS, and they were matched to the animation as heard there.
 * *Sound.* Within 12 ms of the picture the stream plays as it is, with its pitch trimmed by at most
   0.4 % (7 cents). Further off, a few milliseconds are repeated or left out where the waveform

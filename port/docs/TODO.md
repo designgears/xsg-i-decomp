@@ -69,7 +69,12 @@ As of 2026-12-25. Take a line out when it is done.
   the PC's sleep (rather than the process stopped) were not.
 - 32:9 (5120 x 1440, 2026-12-26, `.work/shots/wide2/`, `.work/tools/wide2/ultra.py`): the scene goes to 24:9 (`widescreen = auto`), black
   beside it; the title, main menu, ten rooms (cf0010 to cf3060), two test fights and ev3020 looked at once each, no scenery ending or popping
-  in at 24:9's sides. Scenes wider than 24:9 were not tried; nor the minigames, the save screen, shops or a film there.
+  in at 24:9's sides. Also once each: the three minigames, a save point's files, a shop and a film (4:3 in the middle), right after the
+  A.G.W.S. title's machine was moved to the scene's side (`ui.scene`). The scene at the full 32:9 (a trial build, `auto`'s limit raised;
+  `.work/shots/wide2/f_rooms/`, `f_fight/`): cf0010, cf0610, cf1450, cf2070, cf3060 and the boss test fight hold, nothing ends or pops in;
+  cf1450's dark surroundings, already beside it at 24:9, take more of it, and the sides are stretched more by the perspective.
+  Against it: the cutscenes were staged for 4:3 and some are already held back by walls and waiting actors at 21:9 (WIDEEV.md), and none
+  were tried wider than 24:9. The limit stays.
 
 ## The minigames (MINIGAMES.md)
 

@@ -5,9 +5,9 @@
 > picture goes up as an image and is drawn as one sprite; the engine enlarges it with Catmull-Rom ([ENGINE.md](ENGINE.md)).
 > Its sound goes through the sound driver, held to the picture's clock (`stream_sync.c`, `[debug] sound_log`); section 3's
 > ALSA path is gone. Checked against ffmpeg's decode (`.work/tools/films`): the right picture at each vblank, colour within
-> 1.5 levels, nothing beside 4:3 but black; the sound heard 55 to 90 ms after its picture from start to end (a 30 s film at
+> 1.5 levels, nothing beside 4:3 but black; the sound heard 85 to 90 ms after its picture from start to end (a 30 s film at
 > 60 fps; the same after a pause and after the window lost the focus, which hold the film where it was). That was the SPU's
-> empty stream buffer at the start, a PS2's too; the sound now comes 75 ms earlier, within 13 ms of its picture (STAGE10_SOUND.md).
+> empty stream buffer at the start, a PS2's too; the sound now comes 75 ms earlier, within 17 ms of its picture (STAGE10_SOUND.md).
 > Pausing (START) shows the pause menu over the held picture; holding TRIANGLE skips: the last picture fades out into what comes next. Not
 > checked: the pace on a 120 or 144 Hz screen (a film's picture follows the game's vblanks there, two or 2.4 of the
 > screen's pictures each; only a real window shows how even that is).
