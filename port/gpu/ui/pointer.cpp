@@ -146,6 +146,10 @@ void PointerSetPick(int id) {
     g_pick = id;
     g_pick_at = Now();
 }
+void PointerSetMarks(const uint32_t* m) {
+    if (g_shm)
+        for (int i = 0; i < 8; ++i) __atomic_store_n(&g_shm->marks[i], m[i], __ATOMIC_RELAXED);
+}
 bool PointerHovered(int kind, int index, bool* pressed) {
     const bool on = g_last_hit.kind == kind && g_last_hit.index == index;
     if (pressed) *pressed = on && g_last_pressed;

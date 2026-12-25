@@ -997,9 +997,9 @@ static void ACT_modelDrawSub(Actor *actor)
         }
         texMode = 0;
 #ifdef PORT_HOST
-        {   /* the native renderer's real shadows replace the projected ones, too */
-            extern int xsg_native_real_shadows(void);
-            if (!xsg_native_real_shadows())
+        {   /* the native renderer's real shadows replace the projected ones, too, where it casts one (eg_marks.cpp) */
+            extern int xsg_eg_mark_actor(const void *actor);
+            if (xsg_eg_mark_actor(actor))
 #endif
         switch (actor->shadow_kind) {
         case 5:

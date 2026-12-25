@@ -152,7 +152,9 @@ is the newest step's, as headless runs always lay the HUD out.
 ## Light
 
 - **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
-  those figures. Figures receive none. With it, a soft dark patch lies on the floor round each figure's feet whichever way the light falls (`eg_shadow.frag
+  those figures, and only for those: whom the engine saw and cast none for (drawn glowing, as the see-through Gnosis on the Woglinde, cf0381, or
+  past the 32 it casts) keeps the game's mark as in the original. The engine tells the game in `GpuMouse.marks` (`eg_light.cpp FindCasters`); the
+  game holds that for 30 vblanks, so a mark does not blink (`eg_marks.cpp`; models of nobody's lose theirs as before). Figures receive none. With it, a soft dark patch lies on the floor round each figure's feet whichever way the light falls (`eg_shadow.frag
   Contact`: the box of what is within 35 cm of its soles, widened by 15 cm, on floors facing up that lie up to 60 cm under the soles): it stands in for the mark,
   which a lamp straight above or far to one side left the cast shadow little to give for. Of the two, the darker counts.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.

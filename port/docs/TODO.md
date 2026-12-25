@@ -21,8 +21,6 @@ As of 2026-12-25. Take a line out when it is done.
   on one NVIDIA card, never on AMD, Intel or Windows.
 - Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at (not stairs, not a jump);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
-- With shadows on, a figure drawn only glowing (additive: the see-through Gnosis on the Woglinde, cf0381) loses the game's mark and casts nothing,
-  as `FindCasters` takes only what covers (`.work/shots/shadows2/f_wog.png`). Whether such a ghost should have one is a question of taste.
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.

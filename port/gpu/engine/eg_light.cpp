@@ -20,6 +20,7 @@
 #include "../stream_domain.h"
 #include "../between.h"
 #include "../gpu_prof.h"
+#include "../ui/pointer.h"
 #include "eg_program.h"
 #include "eg_side.h"
 #include "eg_warm.h"
@@ -193,6 +194,13 @@ void FindCasters(const SceneState& s) {
     for (uint32_t& v : g_casts) if (v != ~0u && v > kMost) v = ~0u;
     if (g_casters.size() > kMost) g_casters.resize(kMost);
     for (size_t i = 0; i < g_casters.size(); ++i) Feet(g_casters[i], points[i]);
+    // whom it saw and casts nothing for keeps the game's mark (eg_marks.cpp): the see-through, those past the most
+    uint32_t marks[8] = {};
+    for (const Draw& d : b.draws)
+        if (const uint32_t slot = d.screen && d.part < f.parts.size() ? f.parts[d.part].p.slot : 0; slot && slot < 256) marks[slot >> 5] |= 1u << (slot & 31);
+    for (const auto& [key, at] : by)
+        if (key < 256 && at < kMost) marks[key >> 5] &= ~(1u << (key & 31));
+    xsgui::PointerSetMarks(marks);
 }
 
 /* Their maps: a size that changes by steps, on whole texels, or the edges would swim */
@@ -328,7 +336,11 @@ void Layers(Vulkan::CommandBuffer& cmd) {
 
 void DrawMaps(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     g_casters.clear();
-    if (!g_strength || !s.cam) return;
+    if (!g_strength || !s.cam) {
+        const uint32_t none[8] = {};
+        xsgui::PointerSetMarks(none);
+        return;
+    }
     FindCasters(s);
     if (g_casters.empty()) return;
     Fit();

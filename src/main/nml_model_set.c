@@ -6094,9 +6094,9 @@ static void *nmlModelRenderTexture(void *arg0, int arg1, int arg2)
     u16 w;
     u16 h;
 #ifdef PORT_HOST
-    {   /* ... and the silhouettes thrown on the room, where the new renderer draws them (eg_light.cpp) */
-        extern int xsg_native_real_shadows(void), xsg_eg_on(void);
-        if (xsg_native_real_shadows() && xsg_eg_on())
+    {   /* ... and the silhouettes thrown on the room, where the new renderer draws them (eg_light.cpp, eg_marks.cpp) */
+        extern int xsg_eg_mark_model(const void *layout), xsg_eg_on(void);
+        if (xsg_eg_on() && !xsg_eg_mark_model((const void *)*(int *)((char *)arg0 + 0xC)))
             return 0;
     }
 #endif
@@ -6181,9 +6181,9 @@ static int nmlModelRenderCircle(void *arg0, int arg1, int arg2)
     int var_6;
     int var_9;
 #ifdef PORT_HOST
-    {   /* the native renderer's real shadows replace the game's circle shadow */
-        extern int xsg_native_real_shadows(void);
-        if (xsg_native_real_shadows())
+    {   /* the native renderer's real shadows replace the game's circle shadow where it casts one (eg_marks.cpp) */
+        extern int xsg_eg_mark_model(const void *layout);
+        if (!xsg_eg_mark_model((const void *)*(int *)((char *)arg0 + 0xC)))
             return 0;
     }
 #endif
@@ -6221,9 +6221,9 @@ static int nmlModelRenderDropCircle(short *arg0, int arg1, void *arg2)
     LayoutStore *layout;
     int i;
 #ifdef PORT_HOST
-    {   /* the native renderer's real shadows replace the game's drop / circle shadows */
-        extern int xsg_native_real_shadows(void);
-        if (xsg_native_real_shadows())
+    {   /* the native renderer's real shadows replace the game's drop / circle shadows where it casts one (eg_marks.cpp) */
+        extern int xsg_eg_mark_model(const void *layout);
+        if (!xsg_eg_mark_model((const void *)*(int *)((char *)arg0 + 0xC)))
             return 0;
     }
 #endif
@@ -6263,9 +6263,9 @@ static int nmlModelRenderDrop(DropRect *rect, int step, StudioCamera *camera, in
     int result;
     int index;
 #ifdef PORT_HOST
-    {   /* the native renderer's real shadows replace the game's drop / circle shadows */
-        extern int xsg_native_real_shadows(void);
-        if (xsg_native_real_shadows())
+    {   /* the native renderer's real shadows replace the game's drop / circle shadows where it casts one (eg_marks.cpp) */
+        extern int xsg_eg_mark_model(const void *layout);
+        if (!xsg_eg_mark_model((const void *)*(int *)((char *)rect + 0xC)))
             return 0;
     }
 #endif

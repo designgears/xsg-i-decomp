@@ -53,6 +53,8 @@ const std::string& PointerCaption();
 bool PointerGame(int* x, int* y);
 void PointerOutlineIds(int* selected, int* hovered);
 void PointerSetPick(int id);
+/* The engine's shadows (engine/eg_light.cpp): the object ids (bit = id) it saw and cast no shadow for, to the game (GpuMouse.marks) */
+void PointerSetMarks(const uint32_t* mask8);
 /* Actors (bit = index) the renderer outlines when they are under the pointer, without waiting for the game. */
 void PointerHoverable(uint32_t* mask8);
 /* Last frame's report: the pointer was over the hit (kind, index); *pressed: with the left

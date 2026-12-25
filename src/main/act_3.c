@@ -1786,10 +1786,10 @@ void ACT_DrawShadow(ActDrawShadowActor *actor)
     if (actor->shadow_matrices == 0) return;
 
 #ifdef PORT_HOST
-    {   /* the native renderer's real shadows replace the blob shadow ([renderer] shadows), and only
-           that: the actor's light direction and the footstep sounds below still come from here */
-        extern int xsg_native_real_shadows(void);
-        if (!xsg_native_real_shadows())
+    {   /* the native renderer's real shadows replace the blob shadow ([renderer] shadows) where it casts one (eg_marks.cpp), and
+           only that: the actor's light direction and the footstep sounds below still come from here */
+        extern int xsg_eg_mark_actor(const void *actor);
+        if (xsg_eg_mark_actor(actor))
 #endif
     switch (actor->shadow_type) {
     case 0:
