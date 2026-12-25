@@ -80,17 +80,20 @@ void Now(const R& r) {
     const float sx = r.r() - 28 - side;
     Line(sx - 30, r.y + 24, sx - 30, r.b() - 24, c::kLine, 1);
     y = r.y + 38;
-    if (g.closing > 0 || g.closing_mails > 0 || g.closing_errand[0]) {
+    if (g.closing > 0 || g.closing_mails > 0 || g.closing_gear > 0 || g.closing_errand[0]) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
         Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
-        y += 36;
-        // the side goal and the emails first, a sentence each, then the finds and their places; where that does not fit
-        // (larger text, all three at once) one short sentence says it all and the places follow as far as there is room
+        y += 25 + LineH(kBody) * 0.5f;     // (larger text keeps clear of the heading)
+        // the side goal, the emails and the shops' gear first, a sentence each, then the finds and their places; where that does
+        // not fit (larger text, several at once) one short sentence says it all and the places follow as far as there is room
         std::string more, t;
         if (g.closing_errand[0]) more = std::string("The side goal ") + g.closing_errand + " can no longer be finished once this goal is done.";
         if (g.closing_mails > 0)
             more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string("An email can no longer be answered once this goal is done.")
                                                                       : std::to_string(g.closing_mails) + " emails can no longer be answered once this goal is done.");
+        if (g.closing_gear > 0)
+            more += (more.empty() ? "" : " ") + (g.closing_gear == 1 ? std::string("1 piece of gear is no longer sold anywhere once this goal is done.")
+                                                                     : std::to_string(g.closing_gear) + " pieces of gear are no longer sold anywhere once this goal is done.");
         if (g.closing > 0)
             t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
                                : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
@@ -101,6 +104,7 @@ void Now(const R& r) {
             auto add = [&](const std::string& s) { what += (what.empty() ? "" : ", ") + s; };
             if (g.closing_errand[0]) add(std::string("the side goal ") + g.closing_errand);
             if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string("an email's answer") : std::to_string(g.closing_mails) + " emails' answers");
+            if (g.closing_gear > 0) add(std::to_string(g.closing_gear) + (g.closing_gear == 1 ? " piece of shop gear" : " pieces of shop gear"));
             if (g.closing > 0) add(std::to_string(g.closing) + (g.closing == 1 ? " thing not found" : " things not found"));
             more = "Lost for good once this goal is done: " + what + (g.closing > 0 ? ":" : ".");
             t.clear();

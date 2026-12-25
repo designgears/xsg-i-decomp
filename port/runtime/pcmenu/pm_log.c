@@ -54,6 +54,7 @@ typedef struct {
 } Step;
 #include "pm_log_table.h"
 #include "pm_shop_only.h"
+#define SHOPS_MIXED (XSG_MIX_BOXES | XSG_MIX_SHOPS | XSG_MIX_DROPS)     /* a game the table does not know */
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
 /* The places' names for the field, in pm_progress_table.h's order of areas: as the Log's Places and the save list have them
@@ -123,11 +124,26 @@ static int errand_state(int i, int point)
         || (errands[i].key && dataEvtBoxChk(errands[i].key));
 }
 
+/* The gear of the shop lines (shops_out) the party does not have and can no longer buy at the point `later` */
+static int gear_closing(int later)
+{
+    const int point = log_point();
+    int n = 0;
+
+    if (xsg_mix_on(NULL) & SHOPS_MIXED)
+        return 0;
+    for (int p = 0; p < COUNT(shop_phases); p++)
+        if (point >= shop_phases[p].first && point < shop_phases[p].until && shop_phases[p].until <= later)
+            for (int k = 0; k < COUNT(shop_only); k++)
+                n += shop_only[k].shop == shop_phases[p].shop && !pm_shop_held(PM_PACK(shop_only[k].cat, shop_only[k].id));
+    return n;
+}
+
 /* What is lost for good at the point `later` besides the finds pm_progress_closing counts, which it adds to: the prize of the crew's
    game of tag on the Woglinde (cf0100 Touch_npc23, flag 7040: given by talk, not from a box, so not in the Progress page's table;
    .work/tools/guide/closing_gifts.py finds no other gift of a closing room that is not the story's), the errands that end then
-   (*errand: the first one's title), and the emails whose answer runs out (*mails) */
-static int closing_more(int later, int *n, int *left, int *closing, int *mails, const char **errand)
+   (*errand: the first one's title), the emails whose answer runs out (*mails), and the gear no shop sells any more (*gear) */
+static int closing_more(int later, int *n, int *left, int *closing, int *mails, int *gear, const char **errand)
 {
     const int point = log_point();
     int errands_ending = 0, cost;
@@ -139,7 +155,8 @@ static int closing_more(int later, int *n, int *left, int *closing, int *mails, 
         if (errand_state(i, point) == 1 && errands[i].until <= later && errands_ending++ == 0)
             *errand = errands[i].title;
     *mails = pm_umn_closing(later, &cost);
-    return *n + errands_ending + *mails;
+    *gear = gear_closing(later);
+    return *n + errands_ending + *mails + *gear;
 }
 
 /* The goal of the story now: an index in goals[] whose title is set, or -1 */
@@ -259,7 +276,7 @@ static void shops_out(PmLog *out)
     const int point = log_point();
     PmLogSide *s;
 
-    if (xsg_mix_on(NULL) & (XSG_MIX_BOXES | XSG_MIX_SHOPS | XSG_MIX_DROPS))
+    if (xsg_mix_on(NULL) & SHOPS_MIXED)
         return;
     for (int p = 0; p < COUNT(shop_phases); p++) {
         const int gone = point >= shop_phases[p].until, a = shop_phases[p].area[0], b = shop_phases[p].area[1];
@@ -449,11 +466,11 @@ void pm_log_publish(PmLog *out)
         pm_progress_closing(point, left, sim, closing, lost);
     else {
         const char *errand;
-        closing_more(next_point(i), &out->closing, left, closing, &out->closing_mails, &errand);
+        closing_more(next_point(i), &out->closing, left, closing, &out->closing_mails, &out->closing_gear, &errand);
         snprintf(out->closing_errand, sizeof out->closing_errand, "%s", errand ? errand : "");
     }
     if (!xsg_cfg_on("game.log_warnings"))
-        out->closing = out->closing_mails = 0, out->closing_errand[0] = 0;
+        out->closing = out->closing_mails = out->closing_gear = 0, out->closing_errand[0] = 0;
     for (int pass = 0; pass < 2; pass++)        /* where the party is first */
         for (int a = 0; a < PM_PROGRESS_AREAS && out->n_places < PM_LOG_PLACES; a++) {
             PmLogPlace *d = &out->place[out->n_places];
@@ -503,12 +520,12 @@ static void note(PmLogHud *h, int kind, const char *text)
    places with things left.  The places with the most are named, two at most. */
 static void warn(PmLogHud *h, int i)
 {
-    int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS], a = -1, b = -1, mails;
+    int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS], a = -1, b = -1, mails, gear;
     int n = pm_progress_closing(next_point(i), left, sim, closing, lost);
     const char *errand;
-    char msg[PM_MSG] = "", side[PM_NAME + 48] = "", mail[48] = "";
+    char msg[PM_MSG] = "", side[PM_NAME + 48] = "", mail[48] = "", shop[64] = "";
 
-    if (!closing_more(next_point(i), &n, left, closing, &mails, &errand))
+    if (!closing_more(next_point(i), &n, left, closing, &mails, &gear, &errand))
         return;
     for (int k = 0; k < PM_PROGRESS_AREAS; k++)
         if (closing[k] && (a < 0 || closing[k] > closing[a]))
@@ -527,16 +544,19 @@ static void warn(PmLogHud *h, int i)
     else
         snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
                  n, closing[a], area_at[a], closing[b], area_at[b], n - closing[a] - closing[b]);
-    /* the side goal and the emails: sentences of their own after the finds, else the warning's only words */
+    /* the side goal, the emails and the shops' gear: sentences of their own after the finds, else the warning's only words */
     if (errand)
         snprintf(side, sizeof side, "the side goal %s can no longer be finished", errand);
     if (mails)
         snprintf(mail, sizeof mail, mails == 1 ? "an email can no longer be answered" : "%d emails can no longer be answered", mails);
+    if (gear)
+        snprintf(shop, sizeof shop, gear == 1 ? "1 piece of gear is no longer sold anywhere" : "%d pieces of gear are no longer sold anywhere", gear);
     if (!n)
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %s%s%s.", side, *side && *mail ? ", and " : "", mail);
+        snprintf(msg, sizeof msg, "Once the story moves on from here, %s%s%s%s%s.", side, *side && *mail ? *shop ? ", " : ", and " : "", mail,
+                 (*side || *mail) && *shop ? ", and " : "", shop);
     else
-        for (int k = 0; k < 2; k++) {
-            const char *t = k ? mail : side;
+        for (int k = 0; k < 3; k++) {
+            const char *t = k == 2 ? shop : k ? mail : side;
             const size_t at = strlen(msg);
             if (*t)
                 snprintf(msg + at, sizeof msg - at, " %c%s.", *t >= 'a' && *t <= 'z' ? *t - 'a' + 'A' : *t, t + 1);

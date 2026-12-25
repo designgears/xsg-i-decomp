@@ -117,6 +117,8 @@ Elsa (115 to 392), 4 in the Dock Colony (158 to 170: six pieces), 12 on the Elsa
 (389 to 392); every other shop's gear is sold by another shop too or had another way. A title naming two places does not fit a row of the list at text
 size 150: those say "Sold only in two places" and name them in the text. Seen at text size 150 with the Dock's six pieces
 (point 158): `.work/shots/guide/ship_door3_10_shops_t150.png`.
+The goal at whose end such a shop closes counts its missing pieces in "Can be missed soon", in the note before a point of no
+return and never says "You can go on" (`gear_closing`; seen at point 162, "Leave the colony", text sizes 100 and 150).
 
 A fight is listed only once won (nothing records that one was met). Casino prizes are `data\tanaka\CASINO.res` (51, the name at 4 in each
 124-byte entry) against the bought bytes at SaveData + 0x15190; 0, 1 and 36..38 can be bought again and are left out; 39..49 come at point 389, 50
