@@ -11,6 +11,7 @@
 #include "../menu/cfg.h"
 #include "eg_hdr.h"
 #include "eg_side.h"
+#include "eg_warm.h"
 
 namespace eg::picture {
 namespace {
@@ -157,6 +158,7 @@ void Init(Vulkan::Device& dev) {
     l.sets[0].meta[3].array_size = 1;
     l.push_constant_size = 24;
     g_finish_hdr = dev.request_program(dev.request_shader(kFinishHdr, sizeof kFinishHdr, &l));
+    warm::Name(g_x, "eg.picture_x"), warm::Name(g_y, "eg.picture_y"), warm::Name(g_smooth, "eg.picture_smooth"), warm::Name(g_finish, "eg.picture_finish"), warm::Name(g_finish_hdr, "eg.picture_finish_hdr");
     hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);

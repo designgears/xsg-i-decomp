@@ -258,6 +258,7 @@ XSG_SETTING("debug.engine_large", 0, "", 0, 0, "from,to: the new renderer takes 
 XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps of models and textures, in the log every 300 vblanks.")
 XSG_SETTING("debug.engine_shot", 0, "", 0, 0, "The new renderer's pictures made at these vblanks, raw, into native_dir.")
 XSG_SETTING("debug.engine_mid", 0, "", 0, 0, "The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir.")
+XSG_SETTING("debug.pipelines_seen", 0, "", 0, 0, "A file: the pipelines a draw had to make itself are added to it, as they are met, and none are made ahead (port/tools/pipelines_list.py makes the list of those from it).")
 XSG_SETTING("debug.hdr_test", 0, "", 0, 0, "HDR without a screen: a folder. The encoder's self test goes there at the start, and with display.hdr = 1 and a frame rate, the window's picture is encoded as for a screen of 200 and 1000 nits and written there, tone-mapped, every 120 pictures.")
 XSG_SETTING("debug.native_shot", "XSG_GPU_NATIVE_SHOT", "", 0, 0, "Native renderer shot vsyncs (list).")
 XSG_SETTING("debug.dump_tex", "XSG_GPU_DUMP_TEX", "", 0, 0, "Native shots: also decode these TEX0 values (hex list) to PNGs.")

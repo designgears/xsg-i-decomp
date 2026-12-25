@@ -8,6 +8,7 @@
 #include <string>
 
 #include "../menu/cfg.h"
+#include "eg_warm.h"
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -185,6 +186,7 @@ void Init(Vulkan::Device& dev) {
     fl.sets[0].meta[0].array_size = 1;
     fl.push_constant_size = 12;
     g_prog = dev.request_program(dev.request_shader(kVert, sizeof kVert, &vl), dev.request_shader(kFrag, sizeof kFrag, &fl));
+    warm::Name(g_prog, "eg.hdr");
     if (const char* t = xsgcfg::CStr("debug.hdr_test"); t && *t) {
         g_test = t;
         g_screen = {true, 2.5f, 5.0f};          /* a screen of 200 and 1000 nits, as SDL would say it */

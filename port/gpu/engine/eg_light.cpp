@@ -22,6 +22,7 @@
 #include "../native_prof.h"
 #include "eg_program.h"
 #include "eg_side.h"
+#include "eg_warm.h"
 
 namespace eg {
 namespace {
@@ -409,6 +410,7 @@ void InitLight(Vulkan::Device& dev) {
     auto* const all = dev.request_shader(kVert, sizeof kVert, &vl);
     g_layers = dev.request_program(all, dev.request_shader(kLayersFrag, sizeof kLayersFrag, &ll));
     g_shadow = dev.request_program(all, dev.request_shader(kShadowFrag, sizeof kShadowFrag, &fl));
+    warm::Name(g_layers, "eg.layers"), warm::Name(g_shadow, "eg.shadow");
     g_before = DrawMaps;
     g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { Occlusion(cmd, s), LayOver(cmd, s); };
     InitOcclusion(dev);

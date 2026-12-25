@@ -90,6 +90,33 @@ what has not been drawn for 300 pictures goes when the limit is passed and is re
 alone passes it, the largest enlarged ones go back to the original (and stay so), then the largest files are read again a mipmap smaller.
 `texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under.
 
+## Pipelines ahead
+
+On a first start (no pipeline cache, none of the driver's) every pipeline a draw meets is made on the draw thread, 30 to 300 ms each: a stutter in the first
+room, fight or film. Two things keep that from the player:
+
+- **Fewer pipelines** (`eg_fixed.h`, new engine): parts and 2D set blending, depth and the colour mask as dynamic state (`VK_EXT_extended_dynamic_state3`, as `native.cpp`'s
+  `Fixed`), so one pipeline serves every mix; without the extension they stay static, as before.
+- **Made before they are needed** (`eg_warm.cpp`, both engines): the pipelines play meets are in a list that ships with the program (`eg_warm_list.inc`, states only: formats,
+  static state words, constants, vertex layout). A thread makes them right after the programs, while the logos are shown, with nothing waiting for it; a draw
+  that comes first makes its own, as before. The new engine's programs are in it by name (`eg::warm::Name`), paraLLEl-GS's and `native.cpp`'s by the hashes of
+  their shaders; an entry whose render pass this card or these settings do not have is left out, and the log line `[pipelines] N made ahead` counts it, and those whose shaders
+  changed since. To make the list again: runs with `[debug] pipelines_seen = FILE` (nothing is made ahead then; each pipeline a draw had to make is added to FILE)
+  through the opening, a room, a fight, the menu and a room with shadows and occlusion on, in both engines, then
+  `python3 port/tools/pipelines_list.py FILE...` (`--add` keeps what is there). A changed classic shader needs it, since those entries go by its hash.
+
+Measured on 2026-12-25 with both caches off, RTX 5090 (one run each; longest stall and count, from Granite's `Stalled compile` lines):
+
+| | opening, new | room (cf9051), new | fight (cf9011), new | opening, classic | room, classic | fight, classic |
+|---|---|---|---|---|---|---|
+| before | 205 ms, 14 | 231 ms, 15 | 204 ms, 15 | 89 ms, 12 | 187 ms, 16 | 261 ms, 15 |
+| after | 87 ms, 1 | 34 ms, 1 | 141 ms, 1 | 104 ms, 11 | 713 ms, 12 | 234 ms, 10 |
+
+What is left all comes in the first second, on the black screen before the first logo: the new engine's first 2D pipeline, and in the classic one paraLLEl-GS's
+compute pipelines and two of `native.cpp`'s, met before the thread (and paraLLEl-GS's own, which makes its list at the same time) has them. In the classic one that is 0.6 to 2.8 s of making on
+the draw threads, as before (with or without the list: from run to run it varies that much). After it: none, in the opening, the room and the fight.
+`[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15).
+
 ## Measured
 
 One run each on 2026-12-25, 3440 x 1440, 60 vblanks a second, RTX 5090 and Ryzen 7 9800X3D, at the classic size and without shadows, occlusion or larger textures:

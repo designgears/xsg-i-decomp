@@ -14,7 +14,10 @@ As of 2026-12-25. Take a line out when it is done.
   number over a figure that moves (in fights they stand where they came up), the target cursor on an enemy that moves, the A.G.W.S. sight (the minigame
   stayed on its title), the third-person camera (the shot does not set its eye: it shows the game's camera).
 - Texture packs (`MODS_TEXTURES.md`): no addressing by the artists' file names (`spec/RENDER2_SURFACE.md` S7), only by key; effects and 2D are not covered;
-  never run on Windows. Enlarged textures in sight are never made smaller, so with packs and `textures = enhanced` both, the limit can be passed by those.
+  never run on Windows.
+- A first start (ENGINE.md, Pipelines ahead): pipelines still made on the draw thread in the first second, on the black screen before the first logo (the new
+  engine's first 2D one, paraLLEl-GS's compute ones in the classic one); a native pipeline whose hash differs from run to run was met once in a room (58 ms);
+  the list was made on one NVIDIA card, never on AMD, Intel or Windows. A classic shader changed means recording the list again.
 - `shadows = 0` with a high frame rate: thin lines at her feet, from the game's own shadow volumes in the pictures between two steps. Not seen again in the field (cf9051, both cameras, 2026-12-25): where?
 - The glow of a lamp at the picture's upper edge is weaker than in the classic renderer (cf2560). Not seen again on 2026-12-25, at 1920 x 1080 and 3440 x 1440
   with the room's first view: perhaps it needs another view or frame rate.

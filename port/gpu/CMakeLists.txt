@@ -861,6 +861,39 @@ if(APPLE)
 ")
 endif()
 
+# The pipelines a draw or dispatch has to make itself, as they are met, for [debug] pipelines_seen (engine/eg_warm.cpp).
+xsg_patch(${_granite}/command_buffer.hpp "	uint32_t subgroup_size_tag;
+};
+" "	uint32_t subgroup_size_tag;
+};
+
+// xsg: told of each pipeline a draw or dispatch had to make; attachments: the render pass's (none for a dispatch)
+extern void (*xsg_pipeline_made)(const DeferredPipelineCompile &compile, const ImageView *const *attachments);
+")
+xsg_patch(${_granite}/command_buffer.cpp "	if (current_pipeline.pipeline == VK_NULL_HANDLE)
+		current_pipeline = build_graphics_pipeline(device, pipeline_state, mode);
+	return current_pipeline.pipeline != VK_NULL_HANDLE;
+" "	if (current_pipeline.pipeline == VK_NULL_HANDLE)
+	{
+		current_pipeline = build_graphics_pipeline(device, pipeline_state, mode);
+		if (xsg_pipeline_made && current_pipeline.pipeline != VK_NULL_HANDLE)
+			xsg_pipeline_made(pipeline_state, framebuffer_attachments);
+	}
+	return current_pipeline.pipeline != VK_NULL_HANDLE;
+")
+xsg_patch(${_granite}/command_buffer.cpp "			synchronous ? CompileMode::Sync : CompileMode::FailOnCompileRequired);
+	}
+" "			synchronous ? CompileMode::Sync : CompileMode::FailOnCompileRequired);
+		if (xsg_pipeline_made && current_pipeline.pipeline != VK_NULL_HANDLE)
+			xsg_pipeline_made(pipeline_state, nullptr);
+	}
+")
+xsg_patch(${_granite}/command_buffer.cpp "bool CommandBuffer::flush_graphics_pipeline(bool synchronous)
+" "void (*xsg_pipeline_made)(const DeferredPipelineCompile &, const ImageView *const *);
+
+bool CommandBuffer::flush_graphics_pipeline(bool synchronous)
+")
+
 # Standalone mode (what upstream's PCSX2 integration uses): prebuilt shaders, no
 # runtime shader compiler, no Granite application framework, GRANITE_PLATFORM=null.
 # Window system integration is done here with SDL3.

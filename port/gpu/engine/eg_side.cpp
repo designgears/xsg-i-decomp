@@ -1,4 +1,5 @@
 #include "eg_side.h"
+#include "eg_warm.h"
 
 #include <cmath>
 #include <cstring>
@@ -65,6 +66,7 @@ void InitSides(Vulkan::Device& dev) {
     g_dev = &dev;
     g_side = Make(kSideVert, sizeof kSideVert, kSideFrag, sizeof kSideFrag, 31, 32, false);
     g_depth = Make(kViewVert, sizeof kViewVert, kDepthFrag, sizeof kDepthFrag, 0, 80, true);
+    warm::Name(g_side, "eg.side"), warm::Name(g_depth, "eg.depth");
     const float zero = 0;
     const Vulkan::ImageInitialData init = {&zero, 0, 0};
     g_none = dev.create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R32_SFLOAT), &init);

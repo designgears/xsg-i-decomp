@@ -7,6 +7,7 @@
 
 #include "../native.h"
 #include "../ui/pointer.h"
+#include "eg_warm.h"
 
 namespace eg::mouse {
 namespace {
@@ -40,6 +41,7 @@ void Init(Vulkan::Device& dev) {
     l.push_constant_size = 96;
     g_prog = dev.request_program(dev.request_shader(kOutline, sizeof kOutline, &l));
     g_prog_hdr = dev.request_program(dev.request_shader(kOutlineHdr, sizeof kOutlineHdr, &l));
+    warm::Name(g_prog, "eg.outline"), warm::Name(g_prog_hdr, "eg.outline_hdr");
 }
 
 void Ask() {

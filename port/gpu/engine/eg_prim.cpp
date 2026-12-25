@@ -8,7 +8,9 @@
 #include <string>
 
 #include "../native.h"
+#include "eg_fixed.h"
 #include "eg_names.h"
+#include "eg_warm.h"
 
 namespace eg {
 namespace {
@@ -43,6 +45,7 @@ struct Depth { Vulkan::ImageHandle img; int32_t alpha = -1; bool fresh = true; }
 Depth g_depths[2][2];                   /* of each phase: the screens' (they share one, as the game's do), the work buffers' */
 Vulkan::Device* g_dev;
 Vulkan::Program* g_prog;
+FixedState g_fixed;
 Vulkan::ImageHandle g_scratch[2], g_none;
 bool g_again;                           /* the Frame that is drawn was drawn before */
 Vulkan::BufferHandle g_vertices, g_draws;
@@ -690,6 +693,8 @@ void InitPrims(Vulkan::Device& dev) {
     fl.sets[0].sampled_image_mask = 2;
     for (int i = 0; i < 2; ++i) fl.sets[0].meta[i].array_size = 1;
     g_prog = dev.request_program(dev.request_shader(kVert, sizeof kVert, &vl), dev.request_shader(kFrag, sizeof kFrag, &fl));
+    g_fixed.Enable(FixedState::Can(dev));
+    warm::Name(g_prog, "eg.prim");
     const uint32_t none = 0;
     const Vulkan::ImageInitialData init = {&none, 0, 0};
     g_none = dev.create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R8G8B8A8_UNORM), &init);
@@ -792,7 +797,7 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
         const bool stale = DepthOf(st).alpha != p.target;
         if (stale) Sync(st), set = true;
     }
-    if (set) Common(st);
+    if (set) Common(st), g_fixed.Begin(*cmd);
     Depth& z = DepthOf(st);
 
     VkRect2D cut;
@@ -800,14 +805,12 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
     cmd->set_scissor(cut);
     cmd->set_texture(0, 1, tex->get_view(), Vulkan::StockSampler::NearestClamp);
     const uint32_t ztst = Bits(s.test, 17, 2);
-    cmd->set_depth_compare(!Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER);
+    Fixed fx;
+    fx.zcmp = !Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;
     for (int i = 0; i < b.passes.n; ++i) {
         const Pass& q = b.passes.p[i];
-        cmd->set_depth_test(true, q.zwrite);
-        cmd->set_color_write_mask(q.mask);
-        cmd->set_blend_enable(q.sf != O || q.df != Z);
-        cmd->set_blend_factors(q.sf, O, q.df, Z);
-        cmd->set_blend_op(q.op, ADD);
+        fx.zwrite = q.zwrite, fx.mask = q.mask, fx.blend = q.sf != O || q.df != Z, fx.sf = q.sf, fx.df = q.df, fx.op = q.op;
+        g_fixed.Set(*cmd, fx);
         /* The stencil follows the top bit of the alpha that is written, where one bit holds for the whole prim */
         const int bit = b.marked ? 0 : p.bit;
         const bool writes = q.mask & 8, known = writes && bit >= 0 && (z.alpha == p.target || !date);

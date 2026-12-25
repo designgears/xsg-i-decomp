@@ -5,6 +5,7 @@
 
 #include "command_buffer.hpp"
 #include "device.hpp"
+#include "../engine/eg_warm.h"
 
 #include <cstring>
 #include <unordered_map>
@@ -39,6 +40,7 @@ bool RenderInit(Vulkan::Device* dev) {
     auto* vs = dev->request_shader(kVert, sizeof kVert, &vl);
     auto* fs = dev->request_shader(kFrag, sizeof kFrag, &fl);
     g_prog = dev->request_program(vs, fs);
+    eg::warm::Name(g_prog, "menu");
     return g_prog != nullptr;
 }
 

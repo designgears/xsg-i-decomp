@@ -27,6 +27,7 @@
 #include "xsg_input.h"
 #include "engine/eg.h"
 #include "engine/eg_hdr.h"
+#include "engine/eg_warm.h"
 #include "native.h"
 #include "native_fx.h"
 #include "glyphs.h"
@@ -614,6 +615,7 @@ struct Renderer {
         }
         InitMenu();
         InitCrt();
+        eg::warm::Start(*dev, eg::On());
         xsgglyph::Init();
         xsgglyph::SetGs(&gs);
         xsgui::HudInit(shm);

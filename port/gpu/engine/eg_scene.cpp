@@ -20,9 +20,11 @@
 #include "device.hpp"
 #include "eg.h"
 #include "eg_draw.h"
+#include "eg_fixed.h"
 #include "eg_frame.h"
 #include "eg_light.h"
 #include "eg_time.h"
+#include "eg_warm.h"
 #include "eg_picture.h"
 #include "eg_mouse.h"
 #include "eg_names.h"
@@ -57,6 +59,7 @@ void Log(const char* f, ...) {
 
 Vulkan::Device* g_dev;
 Vulkan::Program *g_prog, *g_prog_sky;
+FixedState g_fixed;
 bool g_on;
 Regs g_regs;
 GifParser g_path[4];
@@ -348,7 +351,7 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     if (d.source >= 0) st.Read(d.source);
     const bool date = Bits(s.test, 14, 1);
     if (date) DateReady(st, s.frame);
-    if (st.Use(s.frame, Stage::kParts)) cmd->set_opaque_state(), cmd->set_program(g_prog), Bind(*cmd, pb);
+    if (st.Use(s.frame, Stage::kParts)) cmd->set_opaque_state(), g_fixed.Begin(*cmd), cmd->set_program(g_prog), Bind(*cmd, pb);
     const Vulkan::Image& to = *BufferImage(st.target);
     float target[4];
     Place(st, s, to.get_width(), to.get_height(), target);
@@ -356,21 +359,20 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     VkRect2D cut;
     if (!Scissor(st, st.target, s, &cut)) return;
     cmd->set_scissor(cut);
-    VkBlendFactor sf = VK_BLEND_FACTOR_ONE, df = VK_BLEND_FACTOR_ZERO;
-    VkBlendOp op = VK_BLEND_OP_ADD;
-    const bool blend = Bits(s.prim, 6, 1) && Blend(s.alpha, &sf, &df, &op);
-    cmd->set_blend_enable(blend);
+    Fixed fx;
+    VkBlendFactor &sf = fx.sf, &df = fx.df;
+    VkBlendOp& op = fx.op;
+    const bool blend = fx.blend = Bits(s.prim, 6, 1) && Blend(s.alpha, &sf, &df, &op);
     if (blend) {
         if (Bits(s.alpha, 4, 2) == 1) {         // by the alpha that lies there
             for (VkBlendFactor* f : {&sf, &df}) *f = *f == VK_BLEND_FACTOR_SRC_ALPHA ? VK_BLEND_FACTOR_DST_ALPHA : *f == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ? VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA : *f;
         } else if (sf == VK_BLEND_FACTOR_SRC_ALPHA && (df == VK_BLEND_FACTOR_ONE || df == VK_BLEND_FACTOR_ZERO)) {
             sf = VK_BLEND_FACTOR_ONE;           // (eg_part.frag has multiplied)
         }
-        cmd->set_blend_factors(sf, VK_BLEND_FACTOR_ONE, df, VK_BLEND_FACTOR_ZERO), cmd->set_blend_op(op, VK_BLEND_OP_ADD);
     }
     const uint32_t ztst = Bits(s.test, 17, 2);
-    cmd->set_depth_test(true, !Bits(s.zbuf, 32, 1));
-    cmd->set_depth_compare(!Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER);
+    fx.zwrite = !Bits(s.zbuf, 32, 1);
+    fx.zcmp = !Bits(s.test, 16, 1) || ztst == 1 ? VK_COMPARE_OP_ALWAYS : ztst == 0 ? VK_COMPARE_OP_NEVER : ztst == 2 ? VK_COMPARE_OP_GREATER_OR_EQUAL : VK_COMPARE_OP_GREATER;
     // DATE: only where the top bit of the alpha there is DATM.  The game lays a projected shadow over the room so, inside marks it drew; a
     // room widened beside 4:3 would be darkened all over.  What such a part writes in the alpha is taken to keep the bit: a stencil made
     // anew for each part would copy the whole picture each time.
@@ -380,7 +382,8 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     uint32_t mask = 0;
     for (uint32_t k = 0; k < 3; ++k) mask |= (no >> 8 * k & 0xff) != 0xff ? 1u << k : 0;
     if (!(no >> 31)) mask |= 8, date ? void() : AlphaWritten(st);
-    cmd->set_color_write_mask(mask);
+    fx.mask = mask;
+    g_fixed.Set(*cmd, fx);
     if (d.sky) {
         const EgCamera& cam = f.cams[f.parts[d.part].p.camera & 63];
         EgPart still = {};
@@ -604,6 +607,8 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     fl.sets[1].sampled_image_mask = 1 | 2 | 4 | 16;
     for (int i = 0; i < 5; ++i) vl.sets[1].meta[i].array_size = fl.sets[1].meta[i].array_size = 1;
     g_prog_sky = dev->request_program(dev->request_shader(kSkyVert, sizeof kSkyVert, &vl), dev->request_shader(kSkyFrag, sizeof kSkyFrag, &fl));
+    g_fixed.Enable(FixedState::Can(*dev));
+    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_sky, "eg.sky");
     xsgsky::InitPictures(dev);
     const uint32_t white = 0x80808080u;
     const Vulkan::ImageInitialData init = {&white, 0, 0};

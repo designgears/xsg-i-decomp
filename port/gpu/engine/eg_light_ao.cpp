@@ -14,6 +14,7 @@
 #include "../native_prof.h"
 #include "eg_light.h"
 #include "eg_side.h"
+#include "eg_warm.h"
 
 namespace eg {
 namespace {
@@ -113,12 +114,14 @@ void InitOcclusion(Vulkan::Device& dev) {
     g_trace = Compute(kTrace, sizeof kTrace, 2 | 4 | 8, 16, 0);
     g_trace_small = Compute(kTraceSmall, sizeof kTraceSmall, 2 | 4 | 8, 16, 0);
     g_blur = Compute(kBlur, sizeof kBlur, 2 | 4 | 8, 16, 4);
+    warm::Name(g_prep, "eg.ao_prep"), warm::Name(g_trace, "eg.ao_trace"), warm::Name(g_trace_small, "eg.ao_trace_small"), warm::Name(g_blur, "eg.ao_blur");
     Vulkan::ResourceLayout vl, fl;
     fl.output_mask = 1;
     fl.sets[0].uniform_buffer_mask = 1;
     fl.sets[0].sampled_image_mask = 0xfe;
     for (int i = 0; i < 8; ++i) fl.sets[0].meta[i].array_size = 1;
     g_lay = dev.request_program(dev.request_shader(kLayVert, sizeof kLayVert, &vl), dev.request_shader(kLay, sizeof kLay, &fl));
+    warm::Name(g_lay, "eg.ao_lay");
 }
 
 bool OcclusionSettings() {
