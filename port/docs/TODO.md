@@ -103,4 +103,6 @@ As of 2026-12-25. Take a line out when it is done.
   1280 x 800 only in headless pictures (smallest letters about 11 px high, no interface scale added).
 - Randomizer (`spec/randomizer.md`): enemies in ordinary fights are not mixed; not run on Windows; no box opened and no drop taken in a mixed game yet.
 - Music player (Theater, Music): pause and resume, repeat one, shuffle, the volume by mouse and what played before coming back were not seen running; nobody has listened to it.
-- Ideas: photo mode.
+- Photo mode (MENU.md, ENGINE.md "Photo mode"): the free camera goes through walls (no collision away from the player); the sound plays on during Step one
+  frame; the game's own camp menu has no entry; in the field only the leader and those who follow her count as the party for Hide party; real mouse and pad
+  input and the shadows of a hidden party not checked by hand (only the test hooks were used); not tried on Windows.

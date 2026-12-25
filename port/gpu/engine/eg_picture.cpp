@@ -40,6 +40,7 @@ bool g_fine;                            /* the card draws into 16 bit integers, 
 
 struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; hdr::Kind hdr = hdr::Kind::kNone; } g_window;
 unsigned g_version;
+int g_enlarge;                          /* Enlarge */
 struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = false; double percent = 100; } g_set;
 
 /* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
@@ -187,12 +188,13 @@ Plan Next(int64_t period) {
     p.wide = float(g_window.wide);
     p.exact = g_set.exact;
     if (p.exact) {
-        p.w = p.sw = g_window.wide * uint32_t(g_window.scale), p.h = p.sh = 448 * uint32_t(g_window.scale);
+        const uint32_t k = uint32_t(g_window.scale * std::max(g_enlarge, 1));
+        p.w = p.sw = g_window.wide * k, p.h = p.sh = 448 * k;
         return p;
     }
     Poll();
-    const double r = g_set.automatic ? Automatic(period) : g_set.percent / 100;
-    p.w = g_window.w, p.h = g_window.h;
+    const double r = g_enlarge ? 1 : g_set.automatic ? Automatic(period) : g_set.percent / 100;
+    p.w = g_window.w * uint32_t(std::max(g_enlarge, 1)), p.h = g_window.h * uint32_t(std::max(g_enlarge, 1));
     p.sw = uint32_t(std::lround(p.w * r)), p.sh = uint32_t(std::lround(p.h * r));
     p.smooth = g_set.smooth && r <= 1;
     p.format = VK_FORMAT_R16G16B16A16_UNORM;
@@ -200,6 +202,9 @@ Plan Next(int64_t period) {
 }
 
 unsigned Version() { return g_version; }
+void Enlarge(int k) {
+    if (k != g_enlarge) g_enlarge = k, ++g_version;
+}
 
 size_t SceneEnds(const Frame& f) {
     struct Box { float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f; };

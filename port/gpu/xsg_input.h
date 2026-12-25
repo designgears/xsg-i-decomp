@@ -73,11 +73,17 @@ void KeyboardUsed();
 /* Raw SDL gamepad state for menu navigation: bit i = SDL_GamepadButton i, bits 30 / 31 the
    triggers, left stick axes.  False when no gamepad is open. */
 bool MenuPad(uint32_t* buttons, int* lx, int* ly);
+/* All six axes, the strongest of the gamepads': left x, y, right x, y, left and right trigger (photo mode, ui/photo.cpp). */
+void PadAxes(int axes[6]);
 /* [game] turbo_button as an SDL_GamepadButton (-1: none): fast-forward's, kept from the game. */
 int TurboButton();
 /* [game] log_button the same way: it shows the story's current goal (menu.cpp); -1 when fast-forward has it. */
 int GoalButton();
 int MapButton();   // the large map's gamepad button (ui/minimap.cpp), -1: none or fast-forward's or the goal's
+/* Photo mode's ([display] photo_key, photo_button; ui/photo.cpp): the key's SDL_Scancode (0: none), the buttons pressed together as
+   MenuPad's bits (0: none; one that fast-forward, the goal or the map has stays theirs). */
+int PhotoKey();
+uint32_t PhotoButtons();
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);

@@ -30,6 +30,7 @@ performance figures share its look.
 | performance figures: off, pictures per second, everything | F10 | |
 | fullscreen | F11, Alt + Enter | |
 | screenshot (the scene without any UI, to `[game] screenshot_dir`) | F12 | |
+| photo mode (new engine), open and close | `[display] photo_key` (F8), or Photo mode on the system screen; Esc, a right click | `[display] photo_button` (R3); B |
 
 Esc and Tab are the game's instead when `[keyboard]` binds them. View is the game's when `[gamepad] back` is bound to
 something other than SELECT (which the game has no use for by itself).
@@ -198,6 +199,9 @@ environment variable the setting took over; it is no longer read.
 | `[display] minimap_opacity` | `85` | 30..100 | live | – | How solid the minimap is (percent). |
 | `[display] minimap_chests` | `0` | 0, 1 | live | – | Containers on the minimap and the large map (spoilers). |
 | `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. Fast-forward's and the goal's button win over it. |
+| `[display] photo_key` | `f8` | none, f2, f3, f4, f6, f7, f8, p, home, insert | live | – | The key that opens photo mode (new engine only); a key `[keyboard]` binds stays the game's. |
+| `[display] photo_button` | `r3` | none, r3, l3, l3+r3 | live | – | The gamepad button for photo mode; l3+r3 both together. A button `[game] turbo_button`, `log_button` or `map_button` has stays theirs. |
+| `[display] photo_double` | `0` | 0, 1 | live | – | Photo mode's pictures at twice the size. |
 | `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
 | `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
 | `[display] crt_interlace` | `1` | 0, 1 | live | `XSG_GPU_CRT_INTERLACE` | CRT: one beam per field line, blending odd and even lines as an interlaced TV. |
@@ -549,6 +553,39 @@ A fight that begins after a trap in the field (`cfEncount`: slow, stop, or none)
 ("FIELD / SLOW, BATTLE / +CRITICAL", three effects of `entry_first_init.c encountEffDisp`) but a notice of the display's
 own for as long: "Trap", what it did, and what it gives in the battle (`hud.c xsg_hud_encounter`). The game's own
 messages go first.
+
+## Photo mode
+
+Only with `[renderer] engine = new` (with the classic renderer the entry and the key are not there). It opens from the
+system screen (Photo mode, under Resume), with `photo_key` or with `photo_button`, in the field, in a fight and in a
+cutscene, and closes with Esc, B or a right click on the panel. The game stands still as on the system screen
+(`XSG_GPU_HOLD_PHOTO`, "The game stands still"): nothing in it moves on, so it goes on exactly where it was. The
+picture is the engine's last step drawn again from a free camera (ENGINE.md "Photo mode").
+
+| action | keyboard / mouse | gamepad |
+|---|---|---|
+| move, rise and sink | WASD, E / Q | left stick, RT / LT |
+| turn | a drag with either button outside the panel | right stick |
+| roll | Z / C | the Roll row of the panel |
+| field of view | the wheel outside the panel | LB / RB |
+| faster, slower | Shift (x4), Ctrl (x0.25); Camera speed on the panel | L3 (x4) |
+| take the picture | R | X |
+| hide and show the panel | F | Y |
+| reset the camera | Tab | Menu |
+
+The panel on the right (clicks, the arrows, the d-pad): Zoom, Roll, Camera speed, Hide party; Depth of field and the
+focus distance (at first the distance to the party's leader); Exposure, Contrast, Saturation, a Look (black and white,
+sepia, warm, cool, faded, vivid), Vignette; Double size (`photo_double`), Step one frame, Reset camera. The HUD is never
+in the picture. A picture goes the way F12's does (`[game] screenshot_dir`, the scene's full size, twice that with
+Double size), and a notice names the file.
+
+Step one frame bumps `GpuSettings.photo_step`: `photo.c xsg_photo_step` lets the game out of its hold for one step of
+the engine (or 8 vblanks at most) and holds it again. The sound goes on during that step. The game also tells the
+renderer, while it stands, which actors are the party's (`photo_party`, `photo_leader`), for Hide party and the focus.
+
+Test hooks (`pcui::PreviewPress`, the agent's `g.ui`): `photo` opens and closes it, `photo take`, `photo ui`,
+`photo reset`, `photo steer=RIGHT/UP/FORWARD/RISE/YAW/PITCH/ROLL/ZOOM` (one second of that steering).
+`.work/tools/photo/shot.py` drives them.
 
 ## Fast-forward (Tab)
 

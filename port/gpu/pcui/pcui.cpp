@@ -19,6 +19,7 @@
 namespace xsgui {   // the large map (ui/minimap.cpp), for the preview's "map"
 bool MapUp();
 void MapOpen(bool on);
+void PhotoPreview(const char* s);   // ui/photo.cpp: "photo..."
 }  // namespace xsgui
 
 namespace pcui {
@@ -849,6 +850,7 @@ void PreviewPress(const char* s) {
     if (!std::strcmp(s, "system")) SystemAsk(!g_sys.wanted);
     if (!std::strcmp(s, "goal")) GoalShow();
     if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
+    xsgui::PhotoPreview(s);
 #ifdef XSG_GPU_SDL
     if (!std::strncmp(s, "key=", 4)) BindKey(int(SDL_GetScancodeFromName(s + 4)));
 #endif

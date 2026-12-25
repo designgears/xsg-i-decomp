@@ -136,6 +136,16 @@ compute pipelines and two of `native.cpp`'s, met before the thread (and paraLLEl
 the draw threads, as before (with or without the list: from run to run it varies that much). After it: none, in the opening, the room and the fight.
 `[pipelines]` took 0.9 to 3.1 s in the new engine (27) and 1.1 to 5.3 s in the classic one (15).
 
+## Photo mode
+
+`eg_photo.cpp` (the UI is `ui/photo.cpp`, MENU.md "Photo mode"). While it is open the game stands still, and each picture is the last step drawn again
+(`Way(step, step)`) from the photo camera: it starts as the game's camera and moves on its own axes, so turning and rising go the same way whichever hand
+the game's camera has. It stays within 25 m of the game's camera and goes through walls (the third-person camera's collision works on the field's walk mesh
+around the player, which a free camera far from her does not have). Figures and rooms are only what the engine was given for that step: what the game
+culled is not there, and a room seen from behind may be open; nothing is added. Hide party leaves out the party's figures (with their shadow maps).
+`eg_photo.comp` then does depth of field (48 taps over the depth, the focus distance and a strength), exposure, contrast, saturation, six looks and a
+vignette. With `[renderer] resolution = exact` the picture is the native size (448 lines times the scale), and Double size draws it at twice that once.
+
 ## Measured
 
 One run each on 2026-12-25, 3440 x 1440, 60 vblanks a second, RTX 5090 and Ryzen 7 9800X3D, at the classic size and without shadows, occlusion or larger textures:

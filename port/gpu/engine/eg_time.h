@@ -54,6 +54,9 @@ public:
     const char* Cut() const { return cut_; }        /* why nothing lies between them; null: it does */
     void Leader(double at[4]) const;    /* where the player's figure is: its place and heading */
     void Viewer(double at[4]) const;    /* where the main camera is: its place and heading */
+    /* The main camera in the newer step, taken apart and as the game set it (photo mode: eg_photo.cpp); not with Cut */
+    const xsgmid::View& Main() const { return cams_[size_t(main_)].b; }
+    const EgCamera& MainCamera() const { return *cams_[size_t(main_)].eb; }
     bool Corrects() const { return !offs_.empty(); }
     double Shift() const { return shift_; }         /* how far what is seen goes on the screen, pixels of 512 x 448 */
     /* What is to be drawn at t, 0 the older, 1 the newer, up to 2 what is next (b->knows).  eye: the camera is there instead.  ns: when that is

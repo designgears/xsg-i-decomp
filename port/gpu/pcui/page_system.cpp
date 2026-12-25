@@ -14,6 +14,7 @@
 #include "../deck.h"
 #include "../engine/eg_hdr.h"
 #include "../native.h"
+#include "../ui/photo.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
 #include "xsg_iso_check.h"
@@ -220,6 +221,9 @@ std::vector<Section> Make() {
     const auto walk = [mouse] { return xsgcfg::Get("game.camera") == "free" ? "The third-person camera uses the mouse to look around." : mouse(); };
     const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : "Only used by the third-person camera."; };
     const auto nomap = [] { return xsgcfg::GetBool("display.minimap") ? nullptr : "The minimap is off."; };
+    const auto nophoto = [] {
+        return xsgcfg::GetBool("renderer.native") && xsgcfg::Get("renderer.engine") == "new" ? nullptr : "Photo mode needs the new graphics engine.";
+    };
     std::vector<Section> s;
 
     // ---- Display
@@ -553,6 +557,13 @@ std::vector<Section> Make() {
         Keys("Performance overlay", "", "F10"),
         Keys("Fullscreen", "Alt + Enter does the same.", "F11"),
         Keys("Screenshot", "", "F12"),
+        Head("Photo mode"),
+        Choice("display.photo_key", "Photo mode key", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.",
+               {{"none", "None", ""}, {"f2", "F2", ""}, {"f3", "F3", ""}, {"f4", "F4", ""}, {"f6", "F6", ""}, {"f7", "F7", ""}, {"f8", "F8", ""},
+                {"p", "P", "Unless the game has P."}, {"home", "Home", ""}, {"insert", "Insert", ""}}).Off(nophoto),
+        Choice("display.photo_button", "Photo mode button", "A button the large map, the goal or fast-forward has stays theirs.",
+               {{"none", "None", ""}, {"r3", "Right stick click", ""}, {"l3", "Left stick click", ""}, {"l3+r3", "Both stick clicks", "Pressed together."}}).Off(nophoto),
+        Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto),
     }});
 
     // ---- Achievements (ach_ui.cpp)
@@ -1062,6 +1073,7 @@ void Column(const R& r) {
     std::vector<Entry> e;
     const bool alone = S().core.screen == PM_SCREEN_SYSTEM;
     if (alone) e.push_back({InGame() ? "Resume" : "Back", ic::kPlay, -1, CloseMenu, false});
+    if (alone && InGame() && xsgui::PhotoReady()) e.push_back({"Photo mode", ic::kImage, -1, [] { CloseMenu(); xsgui::PhotoOpen(true); }, false});
     const std::vector<Section>& s = Sections();
     for (size_t i = 0; i < s.size(); ++i) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !i});
     bool gap = true;

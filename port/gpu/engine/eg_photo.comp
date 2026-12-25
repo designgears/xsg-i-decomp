@@ -1,0 +1,69 @@
+#version 450
+// Photo mode (eg_photo.cpp): the finished picture once more, with a depth of field out of the side target `depth` (eg_side.h) and the
+// player's grading: exposure, contrast, saturation, a look, a vignette.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D picture;
+layout(set = 0, binding = 1) uniform sampler2D depth;           // D32F, Z / 2^24, larger is nearer; 0: nothing there
+#ifdef HDR
+layout(set = 0, binding = 2, rgba16f) writeonly uniform image2D img;       // eg_hdr.h
+#else
+layout(set = 0, binding = 2, rgba8) writeonly uniform image2D img;
+#endif
+layout(push_constant) uniform P {
+    vec4 lens;          // z = lens.x / (depth * lens.y + lens.z); w: the focus, metres
+    vec4 tone;          // exposure (a factor), contrast, saturation, vignette
+    ivec4 depth_at;     // xy: the depth's size without its margin, z: the margin, w: the look
+    vec4 blur;          // x: the widest blur, pixels (0: none)
+} p;
+
+float Metres(vec2 uv) {
+    const float d = texelFetch(depth, ivec2(uv * vec2(p.depth_at.xy)) + p.depth_at.z, 0).x;
+    return d > 0.0 ? p.lens.x / (d * p.lens.y + p.lens.z) : 1e5;
+}
+// How wide a point at z is blurred, pixels: as a lens does, by how far it is from the focus against its own distance
+float Wide(float z) { return p.blur.x * min(abs(z - p.lens.w) / max(z, 1e-3), 1.0); }
+
+vec3 Look(vec3 c, int look) {
+    const float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    switch (look) {
+    case 1: return vec3(y);                                                         // black and white
+    case 2: return vec3(y) * vec3(1.07, 0.94, 0.74) + vec3(0.03, 0.02, 0.0);        // sepia
+    case 3: return c * vec3(1.06, 1.0, 0.88);                                       // warm
+    case 4: return c * vec3(0.9, 1.0, 1.08);                                        // cool
+    case 5: return mix(vec3(y), c, 0.7) * 0.88 + vec3(0.08, 0.075, 0.07);           // faded
+    case 6: return clamp(mix(vec3(y), c, 1.35), 0.0, 8.0);                          // vivid
+    default: return c;
+    }
+}
+
+void main() {
+    const ivec2 q = ivec2(gl_GlobalInvocationID.xy), size = imageSize(img);
+    if (any(greaterThanEqual(q, size))) return;
+    const vec2 uv = (vec2(q) + 0.5) / vec2(size);
+    vec3 c = texelFetch(picture, q, 0).rgb;
+    if (p.blur.x > 0.5) {
+        // a disc of taps on the golden angle; what is nearer than this point blurs over it only as far as its own blur reaches
+        const float z = Metres(uv), r = Wide(z);
+        if (r > 0.75) {
+            vec3 sum = c;
+            float w = 1.0;
+            for (int k = 1; k < 48; ++k) {
+                const float d = r * sqrt(float(k) / 48.0), a = float(k) * 2.39996323;
+                const vec2 t = uv + vec2(cos(a), sin(a)) * d / vec2(size);
+                const float zt = Metres(t);
+                const float wt = zt < z ? clamp(Wide(zt) - d + 1.0, 0.0, 1.0) : 1.0;
+                sum += texture(picture, t).rgb * wt, w += wt;
+            }
+            c = sum / w;
+        }
+    }
+    // in a space near the eye's, as the picture is encoded
+    c = pow(max(c, vec3(0.0)), vec3(2.2)) * p.tone.x;
+    c = pow(c, vec3(1.0 / 2.2));
+    c = (c - 0.5) * p.tone.y + 0.5;
+    const float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = Look(mix(vec3(y), c, p.tone.z), p.depth_at.w);
+    const vec2 off = (uv - 0.5) * vec2(float(size.x) / float(size.y), 1.0);
+    c *= 1.0 - p.tone.w * smoothstep(0.3, 1.05, length(off) * 1.2);
+    imageStore(img, q, vec4(max(c, vec3(0.0)), 1.0));
+}

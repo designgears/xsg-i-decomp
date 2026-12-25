@@ -35,6 +35,7 @@
 
 namespace xsgui {
 bool MapReady();   // ui/minimap.cpp
+bool PhotoReady();   // ui/photo.cpp
 }
 
 namespace xsginput {
@@ -481,6 +482,18 @@ int MapButton() {
     // one press does one thing: fast-forward, then the goal (chosen by hand, the map's is a default) keep a shared button
     return b == TurboButton() || b == GoalButton() ? -1 : b;
 }
+int PhotoKey() {
+    const std::string t = xsgcfg::Get("display.photo_key");
+    return t == "none" ? 0 : int(SDL_GetScancodeFromName(t == "f2" ? "F2" : t == "f3" ? "F3" : t == "f4" ? "F4" : t == "f6" ? "F6" : t == "f7" ? "F7" :
+                                                         t == "f8" ? "F8" : t == "p" ? "P" : t == "home" ? "Home" : "Insert"));
+}
+uint32_t PhotoButtons() {
+    const std::string t = xsgcfg::Get("display.photo_button");
+    const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+    if (t == "l3+r3") return 1u << l3 | 1u << r3;
+    const int b = t == "l3" ? l3 : t == "r3" ? r3 : -1;
+    return b < 0 || b == TurboButton() || b == GoalButton() || b == MapButton() ? 0 : 1u << b;
+}
 #endif
 
 std::string Option(const char* key, const char* env, const char* def) {
@@ -647,12 +660,13 @@ void Publish() {
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
     const int turbo = TurboButton(), goal = GoalButton();   // fast-forward's and the goal's buttons (menu.cpp) are not the game's
     const int map = xsgui::MapReady() ? MapButton() : -1;   // nor the large map's, while it can open
+    const uint32_t pb = PhotoButtons(), photo = pb && !(pb & (pb - 1)) && xsgui::PhotoReady() ? pb : 0;   // nor photo mode's one button
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
     Second(second, doing);
     for (auto& [id, p] : g_pads) {
         if (&p == second) continue;
         for (auto& [b, mask] : g_padmap)
-            if (p.btn[b] && b != turbo && b != goal && b != map) m |= mask;
+            if (p.btn[b] && b != turbo && b != goal && b != map && !(photo >> b & 1)) m |= mask;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
             if (std::abs(p.axis[a]) > std::abs(ax[a])) ax[a] = p.axis[a];
     }
@@ -742,6 +756,15 @@ bool MenuPad(uint32_t* buttons, int* lx, int* ly) {
     *lx = x;
     *ly = y;
     return any;
+}
+
+void PadAxes(int axes[6]) {
+    static const SDL_GamepadAxis kAxes[6] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY,
+                                             SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER};
+    for (int k = 0; k < 6; ++k) axes[k] = 0;
+    for (auto& [id, p] : g_pads)
+        for (int k = 0; k < 6; ++k)
+            if (std::abs(p.axis[kAxes[k]]) > std::abs(axes[k])) axes[k] = p.axis[kAxes[k]];
 }
 
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight) {

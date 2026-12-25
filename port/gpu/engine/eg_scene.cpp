@@ -27,6 +27,7 @@
 #include "eg_warm.h"
 #include "eg_picture.h"
 #include "eg_mouse.h"
+#include "eg_photo.h"
 #include "eg_names.h"
 #include "eg_prim.h"
 #include "eg_program.h"
@@ -583,6 +584,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     g_fresh = true;
     static const bool test = xsgcfg::CStr("debug.engine_mid") != nullptr;
     if (test) MidTest(*g_dev, n, g_picture);
+    photo::Came(n);
     g_time.Came(std::move(n), xsgrate::ReadGameClock(*g_shm));
 }
 
@@ -594,6 +596,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     InitSides(*dev);
     mouse::Init(*dev);
     InitLight(*dev);
+    photo::Init(*dev, shm);
     if (xsgcfg::CStr("debug.engine_sides")) WantSides(8, true);
     Vulkan::ResourceLayout vl, fl;
     vl.input_mask = 31;
@@ -829,6 +832,10 @@ bool ReadFifo(uint8_t* out, uint32_t qwords) {
 
 const Vulkan::ImageHandle& Picture() {
     static const Vulkan::ImageHandle none;
+    if (g_on && photo::Up()) {
+        std::lock_guard<std::mutex> l(g_busy);
+        if (const Vulkan::ImageHandle& p = photo::Image()) return p;
+    }
     return g_on ? g_picture : none;
 }
 bool Narrow(const Vulkan::Image& picture) { return g_narrow && picture.get_width() == g_narrow; }
@@ -836,6 +843,7 @@ bool Narrow(const Vulkan::Image& picture) { return g_narrow && picture.get_width
 Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     if (!g_on) return {};
     std::lock_guard<std::mutex> l(g_busy);
+    if (photo::Up()) return photo::Shown();
     const xsgrate::GameClock clock = xsgrate::ReadGameClock(*g_shm);
     const Moment m = g_time.At(ns, clock, mouse);
     if (!m.frame) return {};

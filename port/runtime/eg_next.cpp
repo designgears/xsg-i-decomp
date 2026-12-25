@@ -247,6 +247,9 @@ extern "C" int xsg_eg_earlier(void) {
     return !steps || xsg_frame - steps >= 60 ? 0 : ahead && xsg_frame - ahead < 8 ? 45 : 19;
 }
 
+/* photo.c: the vblank of the last step, to let the game go on by exactly one */
+extern "C" unsigned xsg_eg_steps_at(void) { return __atomic_load_n(&g_steps_at, __ATOMIC_RELAXED); }
+
 /* xglRenderEntry: the pad has been read for the step that begins */
 extern "C" void xsg_eg_pad(void) { g_pad = xsg_frame, g_pad_ns = Ns(); }
 

@@ -19,6 +19,7 @@
 #include "../pcui/setup.h"
 #include "../pcui/ui.h"
 #include "../ui/hud.h"
+#include "../ui/photo.h"
 #include "../ui/pointer.h"
 #include "../ui/prompts.h"
 #include "xsg_mods.h"
@@ -208,11 +209,12 @@ void HoldFrame() {
     if (away != g_away) { g_away = away; Publish(); }
     const bool still = away && xsgcfg::Get("game.unfocused") == "pause";
     pcui::Away(still);
-    if (pcui::SystemWanted()) xsgui::LogOpen(false), xsgui::MapOpen(false);
+    if (pcui::SystemWanted()) xsgui::LogOpen(false), xsgui::MapOpen(false), xsgui::PhotoOpen(false);
     if (g_shared)
         __atomic_store_n(&g_shared->hold, (pcui::SystemWanted() ? XSG_GPU_HOLD_SCREEN : 0) | (still ? XSG_GPU_HOLD_AWAY : 0) |
                                                (xsgui::LogUp() ? XSG_GPU_HOLD_LOG : 0) |
-                                               (xsgui::MapUp() ? XSG_GPU_HOLD_MAP : 0), __ATOMIC_RELEASE);
+                                               (xsgui::MapUp() ? XSG_GPU_HOLD_MAP : 0) | (xsgui::PhotoUp() ? XSG_GPU_HOLD_PHOTO : 0),
+                       __ATOMIC_RELEASE);
 }
 
 int OverlayMode() {
@@ -402,6 +404,11 @@ void PadFrame() {
                       (down(hit, SDL_GAMEPAD_BUTTON_BACK) || down(hit, SDL_GAMEPAD_BUTTON_START));
     if (down(hit, SDL_GAMEPAD_BUTTON_GUIDE) || both || (view_free && down(hit, SDL_GAMEPAD_BUTTON_BACK)))
         pcui::SystemAsk(!pcui::SystemWanted());
+    if (const uint32_t pb = xsginput::PhotoButtons(); pb && (b & pb) == pb && (hit & pb) && (xsgui::PhotoUp() || xsgui::PhotoReady())) {
+        xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());   // photo mode on its button(s), also to close it
+        return;
+    }
+    if (xsgui::PhotoUp() && !pcui::Active()) { xsgui::PhotoPad(b); return; }
     if (const int mb = xsginput::MapButton(); mb >= 0 && down(hit, mb) && (xsgui::MapUp() || xsgui::MapReady())) {
         xsgui::MapOpen(!xsgui::MapUp());   // the large map on its button, also to close it
         return;
@@ -465,8 +472,13 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
         pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
         return true;
     }
+    case SDL_SCANCODE_F2: case SDL_SCANCODE_F3: case SDL_SCANCODE_F4: case SDL_SCANCODE_F6: case SDL_SCANCODE_F7: case SDL_SCANCODE_F8:
+    case SDL_SCANCODE_P: case SDL_SCANCODE_HOME: case SDL_SCANCODE_INSERT:   // photo mode on [display] photo_key, unless that is the game's
+        if (k.scancode != xsginput::PhotoKey() || KeyBound(k.scancode) || pcui::Active() || !(xsgui::PhotoUp() || xsgui::PhotoReady())) break;
+        xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());
+        return true;
     case SDL_SCANCODE_M:   // the large map, unless M is the game's
-        if (KeyBound(k.scancode) || !(xsgui::MapUp() || xsgui::MapReady())) break;
+        if (KeyBound(k.scancode) || xsgui::PhotoUp() || !(xsgui::MapUp() || xsgui::MapReady())) break;
         xsgui::MapOpen(!xsgui::MapUp());
         return true;
     default: break;
@@ -507,6 +519,7 @@ void Init(Vulkan::Device* dev, void*, GpuSettings* shared, const Host& host) {
 #endif
     g_dev = dev;
     g_shared = shared;
+    xsgui::PhotoInit(shared);
     g_host = host;
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -599,6 +612,7 @@ bool Event(const SDL_Event& e) {
     }
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !pcui::BindWaiting() && OwnKey(e.key)) return true;
     if (e.type == SDL_EVENT_KEY_UP && e.key.scancode == SDL_SCANCODE_TAB && g_turbo && !xsgcfg::GetBool("game.turbo_toggle")) Turbo(false);
+    if (xsgui::PhotoUp() && !pcui::Active()) return xsgui::PhotoEvent(e);
     if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) {
         // a release of a press the game saw (the click that opened the menu) still ends it there
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) xsgui::PointerButton(e.button.button, false);
@@ -663,7 +677,8 @@ void Frame(uint32_t vsync, const Stats& s) {
     }
     ApplyCfg();
     xsgcfg::SaveTick(false);
-    const bool menu = pcui::Poll(), log = xsgui::LogUp(), map = xsgui::MapUp(), native_ui = menu || log || map;
+    const bool menu = pcui::Poll(), log = xsgui::LogUp(), map = xsgui::MapUp(), photo = xsgui::PhotoUp() && !menu;
+    const bool native_ui = menu || log || map || photo;
     {
         static bool was;
         if (native_ui != was) {
@@ -696,7 +711,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     const bool mouse = !g_unfocused && xsgcfg::GetBool("mouse.enabled");
     const bool look = !native_ui && !fight && xsgui::HudLooking();
     xsginput::SetLook(look, look && mouse);
-    Capture(mouse && (fight || xsginput::Looking()));
+    Capture(mouse && (fight || xsginput::Looking() || xsgui::PhotoTurning()));
     Cursor(native_ui);
 #endif
     xsgui::PointerBegin();
@@ -728,6 +743,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     if (over) xsgui::HudOverDraw(hf);   // over the screen fade: they stay readable on a fade to black
     if (log) xsgui::LogDraw(hf);
     if (map) xsgui::MapDraw(hf);
+    if (photo) xsgui::PhotoDraw(hf);
     if (menu || notice) pcui::Draw(dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now);
     if (xsgui::PointerEnd(gx, gy, gw, gh, native_ui)) pcui::SystemAsk(true);
     if (g_overlay || g_turbo) {

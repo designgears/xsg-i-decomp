@@ -1023,6 +1023,8 @@ xsg_shader_variant(eg_picture_smooth.comp engine/eg_picture.comp comp -DSMOOTH)
 xsg_shader_variant(eg_picture_finish.comp engine/eg_picture.comp comp -DFINISH)
 xsg_shader_variant(eg_picture_finish_hdr.comp engine/eg_picture.comp comp -DFINISH -DHDR)
 xsg_shader_variant(eg_hdr.frag engine/eg_hdr.frag frag)
+xsg_shader_variant(eg_photo.comp engine/eg_photo.comp comp)
+xsg_shader_variant(eg_photo_hdr.comp engine/eg_photo.comp comp -DHDR)
 xsg_shader_variant(eg_surface_net_first.comp engine/eg_surface_net.comp comp -DFIRST)
 xsg_shader_variant(eg_surface_net.comp engine/eg_surface_net.comp comp)
 xsg_shader_variant(eg_surface_net_last.comp engine/eg_surface_net.comp comp -DLAST)
@@ -1057,7 +1059,7 @@ foreach(font Barlow-Medium.ttf Barlow-SemiBold.ttf BarlowCondensed-Medium.ttf Ba
   list(APPEND XSG_NATIVE_INC ${out})
 endforeach()
 file(GLOB XSG_PCUI_SRCS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pcui/*.cpp)
-set(XSG_MENU_SRCS ${XSG_PCUI_SRCS} ui/hud.cpp ui/dialog.cpp ui/battle.cpp ui/screens.cpp ui/agws.cpp ui/marks.cpp ui/print.cpp ui/log.cpp ui/minimap.cpp ui/areamap.cpp ui/art.cpp ui/prompts.cpp ui/pointer.cpp menu/menu.cpp menu/menu_render.cpp menu/cfg.cpp
+set(XSG_MENU_SRCS ${XSG_PCUI_SRCS} ui/hud.cpp ui/dialog.cpp ui/battle.cpp ui/screens.cpp ui/agws.cpp ui/marks.cpp ui/print.cpp ui/log.cpp ui/minimap.cpp ui/photo.cpp ui/areamap.cpp ui/art.cpp ui/prompts.cpp ui/pointer.cpp menu/menu.cpp menu/menu_render.cpp menu/cfg.cpp
   ${XSG_IMGUI_DIR}/imgui.cpp ${XSG_IMGUI_DIR}/imgui_draw.cpp ${XSG_IMGUI_DIR}/imgui_tables.cpp
   ${XSG_IMGUI_DIR}/imgui_widgets.cpp)
 find_package(Git QUIET)

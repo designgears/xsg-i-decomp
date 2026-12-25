@@ -32,6 +32,7 @@ extern void xsg_settings_poll(void);    /* kernel.c */
 extern void xsg_ach_held(void);         /* achievements.c */
 extern int xsg_sound_hold(int what);    /* iop_sound.c */
 extern int xsg_theater_on(void);        /* pm_theater.c */
+extern int xsg_photo_step(unsigned hold);  /* photo.c */
 extern int xsg_agent_pad(unsigned *mask, unsigned char st[4]);  /* agent.c */
 
 int xsg_in_game;                        /* Game() runs: there is a party and SaveData is its own (0: the title) */
@@ -160,7 +161,7 @@ int xsg_pm_hold(void)
     unsigned char sticks[4];
     struct timespec next;
 
-    if (!hold)
+    if (xsg_photo_step(hold) || !hold)
         return 0;
     sh = xsg_gpu_pm_base();
     if (!sh)
@@ -171,6 +172,9 @@ int xsg_pm_hold(void)
     clock_gettime(CLOCK_MONOTONIC, &next);
     for (; hold; hold = xsg_gpu_hold(), ticks++) {
         const int screen = (hold & XSG_GPU_HOLD_SCREEN) != 0;
+
+        if (xsg_photo_step(hold))
+            break;                      /* photo mode: one step on */
 
         heard = !xsg_sound_hold(hold & XSG_GPU_HOLD_AWAY ? 2 : 1);
         if (screen && !shown) {
