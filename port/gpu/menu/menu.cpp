@@ -701,7 +701,7 @@ void Frame(uint32_t vsync, const Stats& s) {
         if (seen != ~0u && r != seen) Quit();
         seen = r;
     }
-    const bool notice = pcui::NoticeUp(g_now);
+    const bool notice = !photo && pcui::NoticeUp(g_now);   // (in photo mode only its own: the others wait until it closes)
     const bool hud = xsgui::HudPoll(vsync, xsgcfg::ModernUi() && s.game_w > 0 && !native_ui);
     const bool over = !native_ui && xsgui::HudOverPoll();   // in any UI
     const bool fight = hud && xsgui::HudFighting();

@@ -588,7 +588,8 @@ picture is the engine's last step drawn again from a free camera (ENGINE.md "Pho
 The panel on the right (clicks, the arrows, the d-pad): Zoom, Roll, Camera speed, Hide party; Depth of field and the
 focus distance (at first the distance to the party's leader); Exposure, Contrast, Saturation, a Look (black and white,
 sepia, warm, cool, faded, vivid), Vignette; Double size (`photo_double`), Step one frame, Reset camera. The HUD is never
-in the picture. A picture goes the way F12's does (`[game] screenshot_dir`, the scene's full size, twice that with
+in the picture, and while it is open no other notice is shown (`menu.cpp`: achievement and link notices wait and come
+after it closes; the goal card, the area name and toasts keep their time meanwhile, so a short one can be over by then). A picture goes the way F12's does (`[game] screenshot_dir`, the scene's full size, twice that with
 Double size), and a notice names the file.
 
 Step one frame bumps `GpuSettings.photo_step`: `photo.c xsg_photo_step` lets the game out of its hold for one step of
