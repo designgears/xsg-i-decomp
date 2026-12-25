@@ -257,6 +257,7 @@ Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format) {
     ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (w <= g_window.w ? VK_IMAGE_USAGE_STORAGE_BIT : 0);        // (what a filter writes)
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
+    ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (as Finish's)
     return g_dev->create_image(ci);
 }
 void Give(Vulkan::ImageHandle&& img) {
@@ -291,6 +292,7 @@ Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from
     ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;      // (eg_mouse.cpp writes into it)
     ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     ci.layout = Vulkan::ImageLayout::General;
+    ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // a new one each picture: memory of its own took 26 to 112 ms now and then (NVIDIA)
     auto out = g_dev->create_image(ci);
     cmd.image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, kAll, kRead);
     const Sides* const sides = lit ? LastSides() : nullptr;

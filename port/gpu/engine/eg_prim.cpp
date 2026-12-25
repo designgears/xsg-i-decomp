@@ -453,6 +453,7 @@ void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format, Vk
     ci.usage |= usage;
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
+    ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (made during play: memory of its own took up to 55 ms now and then, eg_picture.cpp Finish)
     img = g_dev->create_image(ci);
 }
 bool Screen(const Buffer& b) { return b.bw == 8; }
