@@ -275,84 +275,20 @@ with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
   Song of Nephilim's end (389) played in one piece (0c), but not its three towers' weight lifts (cf2720 to cf2840, points 376 and 377).
 - ev3000 in widescreen (a film; the scene after it was seen from the Theater only with films off); the late cutscenes only at a picture every 2 s. The new engine's framing
-  and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint. Fights at 21:9: an ether cast from the menu, a story boss or summon.
+  and alarm (`CAMERA.md`) only at 21:9 and 16:9 (1720x720, 1280x720), not at 3440x1440 itself or on Windows; ev2131's tint.
 - The Log (`spec/log.md`): the goals after MOMO's cell on the Pleroma (point 107), seen only in a few saves; their words checked against
   the room scripts, not in play.
 - G-Sync / VRR in a real window: only a VRR display shows it. Look at `[display] frame_rate = display` in full screen, the
   `frame rate:` lines in the log (pictures drawn between the game's, spacing), and on KDE whether KWin turns VRR on for the
   game's window (Display Configuration: Adaptive sync "Automatic" or "Always").
-- The defeat screen with the mouse, "Load game" and "Quit to title" on it.
 - The modern title (MENU.md, The title): its menu with the mouse (a test can't move the HUD's pointer); the first start's fade from the bicubic
   picture to the upscaled one, seen only in the log; the upscaler's time on Windows; a disc other than the US one (its copyright lines stay the
   upscaler's). The way into New game and Load is the 0.16 s fade every page opens with: looked at, nothing jumps, but not changed.
 - `[display] text_size` at 150 in a shop's A.G.W.S. parts (Buy, Sell, a mail set as prose and the U.M.N. talk were looked at, at 1920x1080;
   the repairs' rows keep their size).
-- The fights (2026-12-25): the developers' 17 battle tests (cf9001 to cf9026, `.work/tools/play/bosses.sh`) seen to
-  their end with the level-1 pair they bring, on `story` with one-hit and haste; Tiamat (cf9021), which only Shion and
-  Jr. can end, with the late party of a level-40 save (`.work/tools/play/boss.py`). Every Ether of the six, their tech
-  attacks and the A.G.W.S. weapons of the four who can board (KOS-MOS and Ziggy see Board greyed) in the Simeon test
-  fight (`.work/tools/play/techs.py`), at 16:9 and a row at 21:9, 3440x1440 and 1440x1080. The story's own bosses,
-  started by their own map events from the nearest save with the room's flags (`.work/tools/play/story_boss.py`):
-  cf0740, cf0850, cf1440 to cf1460, cf2170, cf3021's four rounds and cf3130 seen from their start to the map after the
-  result screen, with a save there; the auto battle wins cf2170 and cf3130 without one-hit, cf0740 from save 110's low
-  levels about one fight in two (the boss's blow to all is near the party's HP, and it heals itself). Tiamat's
-  result screen comes before its scene. The defeat screen's Try again, Load game and Quit to title leave no fight, HUD
-  or battle music behind; an Escape Pack ends a fight, its results say "Escaped". A fight touched from the enemy's back
-  or with it at hers starts as one face to face: the battle reads no side (`encounter_side` is written in set_motion.c
-  only). cf2790's boss comes from map trigger 3, the line at the shaft's bottom (y 15 and below), after the breakables
-  and the lift; the auto battle won it. In cf3130 the first save after the fight is refused ("You cannot save right
-  now.") in the original build too, the next one is taken; no scene waits there. cf3020 after cf3021's last round is
-  dark in both builds (the player stands at the shaft's bottom). Change equipment first opens the camp menu and starts
-  the fight again when it closes, by pad and by mouse; a click on a defeat row acts at once, as in the title menu. In
-  cf0740 the party record is the fight's in both builds (Jr.'s A.G.W.S., 18, alone at place 8): the menu shows its
-  pilot (MenuMaryIdChange named every A.G.W.S. but 17 Shion) and "Set by this fight" over the empty places. The +20 /
-  +26 EXP of one win were two moments of the result screen's count; both logs say 4500 EXP and Jr. 12 to 14. After
-  cf2170 no script starts a fight that was not played but cf2180/cf2041 (Mintia, MOMO leading), cf2799 (the E.V.S.'s
-  cf2790 boss) and cf1881 (Great Joe, Jr. leading); with cf1030 (story 152) each ran once, with no crash, hang or
-  wrong HUD: the auto battle won cf1030 and cf2799, held Mintia 112 s without an end and lost to Great Joe at 326's
-  levels; with one-hit both give their scene. The hit list of an A.G.W.S. fight has no enemies in both builds.
-  With the saves nearest their point (story 361 and 374, no cheats) neither Mintia nor Great Joe ends within a test's
-  120 s on the original difficulty: the party holds Mintia (cf2180 and cf2041, 5817 and 2589 of 7777 left, the latter
-  on easy), and Great Joe wipes it with his all-party blow after his strengthening Ether (516, 804, 529 at once). On
-  the story difficulty the auto battle won both (cf2041 in 86 s, cf1881 in 44 s): the result counted to 11000 and
-  9000 EXP each and 18000 and 300 G, and each boss's talk followed. The auto battle's faults seen in those fights are
-  fixed (MENU.md): Mintia's blow that leaves 1 HP counted as a usual blow (it then let Jr. stay at 1 HP), the smallest
-  item when no heal clears the next blows (50 HP to KOS-MOS at 280 of 951), a second Boost for an emergency the acting
-  member handles, revives into a fight nearly won. Seen won as well: the E.V.S. copies (cf1449 Svarozic, cf1459
-  Stribog, cf1469 Perun, chaos in his E.S.; 18 EXP each and an item), the ordinary fights of cf1040 (53 EXP), cf1050,
-  cf1060 and cf1090 (66 EXP; its soldier stands at the way in, the fight begins on entering) on the U-TIC ship, and
-  cf0230, cf0231, cf0240, cf0241 on the Woglinde. The Woglinde's Gnosis before the Hilbert Effect take no damage:
-  cf0320's and cf0321's Goblins end in the game's own escape with no result, cf0381's Manticore and cf0411's Goblin
-  deal Shion 9999 (Mission 3: a Gnosis that catches her ends the game). Not seen: cf0210's enemy (none placed from the
-  point-1 save, with 1019 cleared too), cf0382, cf0412, cf0413. By reading, not played: `_DamageExecCmd` returns its
-  command's result on every path and `_BodyExecCmd` ORs it into the robot's accepted commands (rg_robot.c); a 0 from
-  `objDmgNumCreate` (no object task free) is checked by the HUD (`xsg_hud_weak`) and ignored by the PS2 path. The
-  story's A.G.W.S. fight (cf1030) was won in the 64-bit build. Clicks in a running game (story 373, 1920x1080): a skill
-  slot, a U.M.N. area and a row of the Theater's music act on one click; hovering only lights the row (+17 brightness,
-  nothing else changes).
-- Great Joe (cf1881, story 374, Jr., KOS-MOS, Shion) is not beaten by the auto battle on the original difficulty: four
-  runs of up to 5 minutes on the 64-bit build, all lost (at 106, 148, 241 and 159 s), with him at 1121, 1892, 1988 and
-  1812 of 9999 HP at the auto battle's last look (once he got HP back, 1391 to 1812). His blow on the whole party (517)
-  came five to eight times a fight, mostly without his Focus Ether Atk (629) before it; after 629 it did 538, 786 and 810 at once, which
-  fells Jr. and Shion from full HP on a critical hit. Down Force and Down Dex do not take on him (the game's own status
-  check says no). The auto battle's answers (MENU.md: no heal when the fight ends this round, an attack raised counts
-  double, a heal worth at least a usual blow, support Ethers in long fights) made the fights longer and, with a quiet
-  action of his no longer taken for a sure charge, cut the items of a run from 51 to 29, but did not win. Whether a player at that point has a fair
-  chance on the original difficulty, or the fight wants the story difficulty (won in 44 s), is not settled. Mintia
-  (cf2180, story 361, original): lost once at 199 s with her at 4393 of 7777 (76 items); on the next build held 290 s
-  with the party standing and her at 3315 (74 items: her drain and her blow that leaves 1 HP keep it healing). KOS-MOS
-  never casts an Ether because those she has set at 374 are all support (Mode A7, Down Dex, Down Force, Ether Limit) and
-  the auto battle chose only heals, revives and attacks; now it casts them in long fights (Mode A7 and Ether Limit seen,
-  with Jr.'s Psycho Arm, Dandyism and Ether Flare). Shion's Analyze (another job) is not cast; MOMO's Sheep Beam was not
-  seen, as Mintia's second run was on the build before. The items page's Heal
-  casts the healing Ethers first (Pleroma save: 4 × Life Shot, no item, EP 15 to 7; its plan changes nothing); the
-  route runs' Med Kits ran out through that page, which used items only. Not run: a Pleroma fight with the auto log,
-  so whether the auto battle healed near full HP there is not seen (by its rules it does not: under 75 % only).
-  Woglinde (story 35, Shion alone, 64-bit build): cf0382 and cf0413's Manticore and cf0412's Goblin take 0 from her,
-  criticals too, and deal 9999 at their first action: the game is over (Mission 3). cf0320 on the frozen original build
-  (`.work/original`, played by buttons: it has no auto battle): her first blow does 0 (the formula's 4), and the fight is
-  over and the map back with no result screen 1200 frames later, as the 64-bit build's escape. cf0210 has no enemy at
-  story 35 either (the white test hall, an event room).
+- The fights (`spec/fights.md` has what was played and how it ended): Mintia (cf2180, cf2041, story 361) on the original
+  difficulty is held by the auto battle but not beaten (290 s, her at 3315 of 7777); whether a player there has a fair chance
+  is not settled. Not seen in a fight: MOMO's Sheep Beam cast by the auto battle.
 
 ## Features
 
