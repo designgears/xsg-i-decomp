@@ -134,7 +134,8 @@ int* AreaSheet();                       // the level shown, for a row of tabs; A
 void AreaSheetChanged();
 int AreaChosen();    // the room chosen on the area map, -1: none
 void AreaRoomCard(const pcui::R& r);    // the room chosen: its name, what is left, what stands there, its ways
-void AreaLegend(const pcui::R& r);
+void AreaLegend(const pcui::R& r);     // what the marks and colours of the level shown are, only those it has
+float AreaLegendHeight(const pcui::R& r);   // the height the legend takes in r's width; 0: nothing to say
 const char* AreaName();                 // the place's name as the game has it, "" none
 bool MapLevels(const pcui::R& r);      // tabs for the levels; false: there is one
 void MapChests();                       // the hint and button that show the containers (display.minimap_chests)

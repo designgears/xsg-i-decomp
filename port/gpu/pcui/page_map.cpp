@@ -14,9 +14,11 @@ namespace {
 int g_place = -1;     // the place whose card is up instead of the room's; -1: none
 int g_room = -1;      // the room chosen on the map when that was: choosing another one brings its card back
 
-/* One place of the game: its name once reached, what was found of it, what is left within reach and what is lost */
+bool Shown(const PmProgressArea& a) { return a.seen || xsgcfg::GetBool("game.progress_show_all"); }
+
+/* One place of the game reached: its name, what was found of it, what is left within reach and what is lost */
 void Place(const PmProgressArea& a, const R& r, bool chosen) {
-    const bool seen = a.seen || xsgcfg::GetBool("game.progress_show_all");
+    const bool seen = Shown(a);
     Slab(r, chosen ? kCurrent : Over(r) ? kHover : kPlain);
     if (a.here && !chosen) Fill(r, c::kRaised, 9);
     Icon(kIcoS, a.here ? ic::kMapPin : ic::kPlanet, r.x + 20, r.cy(), a.here ? xsgui::mapc::kYou : seen ? c::kText2 : c::kText3);   // the map's colours: white is the player
@@ -25,7 +27,9 @@ void Place(const PmProgressArea& a, const R& r, bool chosen) {
     std::string left;
     if (seen && a.open > 0) left = std::to_string(a.open) + " within reach";
     if (seen && a.lost > 0) left += (left.empty() ? "" : ", ") + std::to_string(a.lost) + " lost";
-    const float lw = left.empty() ? 0 : Text(kMicro, r.r() - 24 - gw, r.cy(), a.lost ? c::kDown : c::kText2, left.c_str(), kRt) + 16;
+    // the name comes first: on a narrow screen the place's card still says what is within reach
+    if (!left.empty() && TextW(kRow, a.name) + TextW(kLabel, left.c_str()) + 16 > r.w - 72 - gw) left.clear();
+    const float lw = left.empty() ? 0 : Text(kLabel, r.r() - 24 - gw, r.cy(), a.lost ? c::kDown : c::kText2, left.c_str(), kRt) + 16;
     Text(kRow, r.x + 48, r.cy(), seen ? c::kText : c::kText3, seen ? a.name : "Not reached yet", kL, r.w - 72 - gw - lw);
 }
 
@@ -56,8 +60,10 @@ void PageMap(const R& body) {
     const bool fresh = Entered();
     R b = body;
     if (xsgui::AreaReady() && xsgui::AreaSheets() > 1) xsgui::MapLevels(b.top(48, 12));
-    R side = b.right(std::clamp(b.w * 0.3f, 400.0f, 540.0f), 24);
-    const R legend = b.bottom(b.w < 1000 ? 152 : 116, 10);     // four lines at 4:3, three when wider
+    R side = b.right(std::clamp(b.w * 0.28f, 400.0f, 520.0f), 24);
+    // the legend under the map takes only the lines that what this level has needs: the rest is map
+    const float lh = xsgui::AreaReady() ? xsgui::AreaLegendHeight(b) : 0;
+    const R legend = lh > 0 ? b.bottom(lh, 10) : R{b.x, b.b(), b.w, 0};
     xsgui::AreaView(b, true, fresh);
     if (xsgui::AreaReady()) {
         xsgui::AreaLegend(legend);
@@ -71,23 +77,39 @@ void PageMap(const R& body) {
     if (fresh || room != g_room) g_place = -1, g_room = room;
     if (p.ready && g_place >= 0) {
         Hint(kMenu, "Next place");
-        PlaceCard(p.area[g_place], side.top(380, 18));
+        PlaceCard(p.area[g_place], side.top(440, 18));
     } else {
         if (p.ready) Hint(kMenu, "Places");
-        xsgui::AreaRoomCard(side.top(380, 18));
+        xsgui::AreaRoomCard(side.top(440, 18));
     }
-    // the places' cards in turn by pad and keys, as a click on a place does; after the last, the room's again
-    if (p.ready && Hit(kMenu)) g_place = g_place + 1 < PM_PROGRESS_AREAS ? g_place + 1 : -1, Sfx(PM_SFX_MOVE);
+    // the places reached, by pad and keys in turn as a click on one does; after the last, the room's card again
+    int reached[PM_PROGRESS_AREAS], n = 0, ahead = 0;
+    for (int i = 0; i < PM_PROGRESS_AREAS; ++i) {
+        if (Shown(p.area[i])) reached[n++] = i;
+        else ++ahead;
+    }
+    if (p.ready && Hit(kMenu)) {
+        const int* at = std::find(reached, reached + n, g_place);
+        g_place = at == reached + n ? (n ? reached[0] : -1) : at + 1 < reached + n ? at[1] : -1;
+        Sfx(PM_SFX_MOVE);
+    }
     Panel(side);
     R in = side.in(20, 14);
     Heading(in.x, in.y + 14, "Places", in.w);
     in.top(40);
     if (!p.ready) return;
-    const float row = std::min(52.0f, in.h / float(PM_PROGRESS_AREAS));
-    for (int i = 0; i < PM_PROGRESS_AREAS; ++i) {
+    const float row = std::min(52.0f, in.h / float(n + (ahead > 0)));
+    for (int k = 0; k < n; ++k) {
+        const int i = reached[k];
         const R r = in.top(row);
         Place(p.area[i], r, i == g_place);
         if (Clicked(r)) g_place = i == g_place ? -1 : i, Sfx(PM_SFX_MOVE);
+    }
+    // the places not reached yet: only how many, as the story has not named them
+    if (ahead > 0) {
+        const R r = in.top(row);
+        Icon(kIcoS, ic::kPlanet, r.x + 20, r.cy(), c::kText3);
+        Text(kRow, r.x + 48, r.cy(), c::kText3, (std::to_string(ahead) + (ahead == 1 ? " more place" : " more places") + " later in the story").c_str(), kL, r.w - 60);
     }
 }
 
