@@ -28,9 +28,15 @@ ahead it comes in evenly to be where that will put it in time (`need`): easing i
 wall nearer than that takes it at once; on a ladder above and below too, or going
 down past a ledge it would sit just over it, the ledge filling the picture, and then jump under it.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head, and how high it may go
-there looks 10 frames ahead too: a beam she walked under brought it down 0.4 m at once (cf0239).  Within half a metre she fades,
+there looks 10 frames ahead too: a beam she walked under brought it down 0.4 m at once (cf0239).  A low wall, a railing or the
+stairs she goes down, behind her: it rises over it, looking down by up to 0.4 more (`rise`), where that brings it at least 0.6 m out
+and to three quarters of its distance, for where she is and where she will be in 12 frames; 0.02 a frame up, and down again half a
+second later, slower, and only where that does not push it in.  Higher walls, a ceiling or a beam: it stays nearer as before.  At the
+head of cf1850's stairs it was pushed into her, and she faded.  Within half a metre she fades,
 and anybody else when it is in them or about to be (`xsg_freecam_shows`, `act_2.c`; machines from type 1618 on are wider): people
-and units are no walls to it, and a security robot walking into it filled the picture (cf0241).  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
+and units are no walls to it, and a security robot walking into it filled the picture (cf0241).  In a new room it starts behind her, or to the side when a closed door is at her back.  Back from a menu, a talk or a
+fight where she was (within a metre, the same room) it goes on from where it was; set anew it came 0.8 m at once after the menu, and
+0.25 m in the first frames back from a fight (cf0239).  When a wall pushes it
 within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her
 where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).
 
@@ -94,7 +100,8 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   (the simulator, map 1401) has no ceiling and walls of 6 m: the shaft's floor again, darker, over all of it.  To find
   such holes: `.work/tools/lead/tiltwalk.py NAME ROOM` in the game, `.work/tools/feel/upscan.py` (rays on the dumped rooms, list in
   `.work/shots/feel/upscan.txt`) without it.  A player trying to break the camera: `.work/tools/feel/brk.py NAME ROOM...`; on ladders, lifts, out of a fight, after a
-  load, through a door while tilted and into a cutscene: `brk2.py`; a player walking about, talking and opening: `play.py`.
+  load, through a door while tilted and into a cutscene: `brk2.py`; a lift and a cutscene from the story's saves: `ride.py`; a player walking about, talking and opening:
+  `play.py`.
 - **Open on purpose** (flag 8): under the sky or in space neither applies.
 - **Beside 4:3 with the game's camera too** (flag 32): where a room's model ends inside 16:9 under the game's own camera, as at the
   right end of cf2210's street (map 1319; cf2070 is map 1306, the same set).  While the picture is wider than 4:3 and the new
@@ -103,6 +110,15 @@ rooms (64 places, 16 directions each) found nearly 90 of 180 open somewhere, abo
   shadow, so the 4:3 picture stays as it was.  cf2070 and cf2210 have the walls over the gates and the gates' far side so.
 
 To try pieces without building: `[debug] freecam_patch = FILE` with such lines.
+
+## A sky over Kukai's streets (`port/runtime/sky_night.cpp`)
+
+cf2030, cf2070, cf2160 and cf2210 (maps 1302, 1306, 1323, 1319) have nothing over the roofs: the game's cameras never look there, and
+this one saw black.  Kukai lies in space, and the game shows it so (cf2020's sky, MC_KUK02 `utyuu`: stars on black), so with this
+camera a ball 100 m round it is drawn with the room: a dark sky with stars, faintly lighter along the horizon.  It is made in the
+picture (`sky_kinds.h` NIGHT, `port/gpu/sky.glsl SkyNight`), with either `renderer.sky`, from no texture of the game; the ball
+borrows a block of the room for its head and is called `xsg_night`, which marks it.  The game's own cameras do not get it.  With
+`engine = ps2` it shows that block's texture under a light of 12 of 128: as dark as before, without stars.
 
 ## Skies that end (`port/runtime/sky_hull.cpp`)
 

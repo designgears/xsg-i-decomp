@@ -83,6 +83,7 @@ static struct {
     float shows;                /* how much of the leader: 1 all, 0 nothing */
     float at[3];                /* where it is */
     int enters;                 /* the first frames in a room */
+    int map;                    /* the room's map */
     int look_x, look_y, wheel;  /* the mouse's sums as they were taken last */
     float hangs, back[2];       /* on a ladder: 0 not, 1 all; and the way from its wall */
     int turns;                  /* ... it comes round behind her there, until the player turns it */
@@ -925,13 +926,21 @@ void xsg_freecam(int fresh)
     her = (const float *)(player + PL_POSITION);
     head = 0.9f * tall(player);
     want = clampf(settings()->distance + cam.zoom, 1.0f, 8.0f);
-    fresh |= !cam.on;
-    if (fresh) {
-        cam.on = 1;
-        cam.pitch = kLevel;
-        cam.still = 0, cam.enters = 6;
-        cam.lens = settings()->lens;
+    if (fresh || !cam.on) {
+        const float dx = her[0] - cam.feet[0], dy = her[1] - cam.feet[1], dz = her[2] - cam.feet[2];
+        const int map = *(const short *)(GameLoopState + 0x50);
+        /* back from a menu, a talk or a fight where she was (a fight puts her back 0.6 m off): it goes on from where it was.  Set
+           anew, behind her at its whole distance, it moved 0.25 m in the first frames back from a fight and 0.9 m at once after the
+           menu where a wall had held it nearer (cf0239).  Not while it is still finding its way into the room: set anew again,
+           the room's first frames begin again */
+        fresh = !(cam.far_ > 0 && cam.enters == 0 && map == cam.map && dx * dx + dy * dy + dz * dz < 1.0f);
+        cam.on = 1, cam.map = map, jumps++;
         taken(sh);
+        if (fresh) {
+            cam.pitch = kLevel, cam.over = 0, cam.over_stays = 0;
+            cam.still = 0, cam.enters = 6;
+            cam.lens = settings()->lens;
+        }
     }
     was = cam.yaw, tilted = cam.pitch;
     ladder(player, fresh), stands(her, feet);
@@ -940,9 +949,13 @@ void xsg_freecam(int fresh)
     remember(feet, head, want);
     measure(feet, head, want, fresh);
     if (cam.enters > 0) {                   /* (the doors are known one frame later than the room) */
+        const float before = cam.yaw;
         cam.enters--;
         cam.yaw = enter(player, feet, head, want);
-        cam.far_ = 0, jumps++;
+        /* put there anew at first, or when a door found late turns it away; otherwise it goes on from where it is: put anew
+           every frame, it moved 0.25 m in the first two frames back from a fight, where she still steps (cf0239) */
+        if (fresh || fabsf(turned(cam.yaw - before)) > 0.5f)
+            cam.far_ = 0, jumps++;
         was = cam.yaw;
     }
     if (xsg_freecam_probe == 5) {       /* the direction the test wants, wherever the room is open */
@@ -964,8 +977,9 @@ void xsg_freecam(int fresh)
         cam.spin = turned(cam.yaw - was), cam.tip = cam.pitch - tilted;
         for (k = 0; k < 3; k++)
             cam.go[k] = feet[k] - cam.feet[k];
-        /* a room's first frames, the test's own direction, or a jump (a lift's floor, a script putting her elsewhere): no way ahead */
-        if (fresh || cam.enters > 0 || xsg_freecam_probe == 5 || cam.go[0] * cam.go[0] + cam.go[1] * cam.go[1] + cam.go[2] * cam.go[2] > 0.25f)
+        /* put there anew (a room's first frame, a door found late), the test's own direction, or a jump (a lift's floor, a script
+           putting her elsewhere): no way ahead */
+        if (fresh || cam.far_ == 0 || xsg_freecam_probe == 5 || cam.go[0] * cam.go[0] + cam.go[1] * cam.go[1] + cam.go[2] * cam.go[2] > 0.25f)
             cam.spin = cam.tip = 0, cam.go[0] = cam.go[1] = cam.go[2] = 0;
     }
 
@@ -1059,6 +1073,6 @@ void xsg_freecam(int fresh)
         xsg_freecam_probe = 1;
     }
     if (xsg_freecam_probe == 3)
-        xsg_walls_again(), cam.on = 0, xsg_freecam_probe = 1;
+        xsg_walls_again(), cam.on = 0, cam.far_ = 0, xsg_freecam_probe = 1;     /* (placed anew, not going on from where it was) */
     xsg_walls_done();
 }
