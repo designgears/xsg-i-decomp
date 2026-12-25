@@ -81,7 +81,9 @@ static const struct {
     int gift;
     const char *title, *open, *closed;
 } errands[] = {
-    {PM_SIDE_ERRAND, A_ELSA, 7005, 1, 1, 9, 7038, 170, PM_PACK(PM_CAT_ITEM, 3), "Tony's map",      /* cf0620: the talk, cf0510: the map */
+    /* cf0620: Tony's talk; cf0510/0516: the Captain hands the map from flag 124 (Talk_npc1_3); Tony stands in cf0620 only from 123
+       until 125 (npcset_1, npcset_2), so the errand ends at 125 */
+    {PM_SIDE_ERRAND, A_ELSA, 7005, 1, 1, 9, 7038, 125, PM_PACK(PM_CAT_ITEM, 3), "Tony's map",
      "Tony is looking for the Hazardous Area Map. Find it and bring it to him on the Elsa.", "Tony has his map back. He gave you %s."},
     {PM_SIDE_ERRAND, A_DOCK, 7131, 2, 1, 0, 7136, 999, PM_PACK(PM_CAT_ITEM, 44), "Luty's flower",  /* cf1220; trips count it up */
      "Luty is growing the seed you gave her. Look in on her in the Dock Colony after some time away.", "Luty's flower bloomed. She gave you %s."},

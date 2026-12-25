@@ -22,7 +22,9 @@ words. No goal names a place, a person or a thing before the player has met it, 
 
 A goal whose way leads through a room the story point does not show has a step (`steps[]`: its point, the flag that ends it, the room, the
 words): while the flag is 0 the card, the page and the map give the step's room and words, and the card shows again when the flag is set. Point 158
-sends Shion to fetch Ziggy (cf0580, Talk_npc7_2 sets 7015) before the colony; point 326 to the weapons' box (cf1881, 3076) before the Elsa.
+sends Shion to fetch Ziggy (cf0580, Talk_npc7_2 sets 7015) before the colony; point 311 to the Foundation's hotel (cf2050; it sets the
+2-bit 7123 to 2, so its high bit 7124 ends the step) before the Elsa, whose gangway turns the party back until then; point 326 to the
+weapons' box (cf1881, 3076) before the Elsa.
 
 A goal's `hint` is ours, for where the game itself never says how on: it is shown on the page only, after the goal's text, never over the
 field. 146: cf1040's trapped corridor starts a fight each time it is crossed, and no line says that shooting its box stops it. 171: cf1430's lift
@@ -62,7 +64,7 @@ By the tables, goals 25 (1: the Woglinde's cf0120), 50 (1: Segment Address 7's p
 Elsa's cf0680, 0690, 0700 while the Gnosis are aboard), 326 (1), 346 (3), 362 (3) and 391 (69: the end) close something; the others close nothing
 that is not kept by the simulator. The tables have boxes, things lying about and Segment Addresses; `closing_more` (pm_log.c) adds the rest
 that can be lost: the prize of the crew's game of tag on the Woglinde (cf0100 `Touch_npc23`, flag 7040, until 35), errands that end
-(`errands[].until`: only Tony's map, at 170), and emails whose answer runs out (`pm_umn_closing`: received, answerable, deadline at or before
+(`errands[].until`: only Tony's map, at 125: Tony stands in cf0620 only from flag 123 until 125, `npcset_1` and `npcset_2`), and emails whose answer runs out (`pm_umn_closing`: received, answerable, deadline at or before
 the next point; the deadlines are in `umn.md`). `.work/tools/guide/closing_gifts.py` lists every gift of a room script whose rooms all
 close and are not in the simulator: the others are the story's own (the M.W.S. package, the drill passport, keys, Decoder 7, which is
 counted with its Segment Address). `.work/tools/guide/errand_rooms.py` shows when the errands' rooms can be entered: Tom's doll is also in
@@ -84,15 +86,15 @@ script that sets a flag and hands out an item, Ether, Tech or money):
 
 | Side goal | Begun | Done | Until | From |
 |---|---|---|---|---|
-| Tony's map | 7005 = 1 or key 9 (Hazardous Area Map) held | 7038 | 170 | cf0620 Tony; the Captain hands the map (cf0510/0516); item 3 |
+| Tony's map | 7005 = 1 or key 9 (Hazardous Area Map) held | 7038 | 125 | cf0620 Tony (walks about); the Captain hands the map (cf0510/0516 npc1, `Talk_npc1_3` from 124 while 141 is clear); item 3 |
 | Luty's flower | 7131 >= 1 (2 bits, counted up by trips on the Elsa) | 7136 | | cf1220, cf0511, cf1210; item 44 |
 | The Engagement Ring | 7165 (fished up, cf2020) | 3228 | | cf2040/2041, the woman in the Iron Man; key 23 |
 | Great Joe | (no flag: he waits for Jr. as leader) | 3135 | | cf1880..1883; Soul Rhapsody, Magnum Joe |
 | Mintia | (no flag: she is there while 8095 is 0) | 8095 | | cf2041, cf2180; Dark Scepter |
 | Destroy Runner | | 7166 | | cf2120, the quiz; key 38 |
-| Tom's doll | 7127 (Tom tells of it, cf1240) | 7137 | | cf2100, the Pink Bug; 7156 then 7157: its photo by email (mail 76, cf2030) |
+| Tom's doll | 7127 (Tom tells of it, cf1240) | 7137 | | cf2100: an unseen spot (npc20) behind crate id 36; breaking 36 puts up the doll (id 17), and breaking that clears the spot's talk, so it is searched first; the Pink Bug; 7156 then 7157: its photo by email (mail 76, cf2030's line 3) |
 | The Professor's junk | 3400 >= 1 (4 bits: his talks, counted) | 3399 | | cf2110 TalkHak2, the junk destroyed |
-| Robot parts | 3400 >= 1 | 3305 | | cf2110 `robo()`: keys 57+58 (arms, 3302: the Throni Blade), 60+61 (legs, 3304), 56 (head, 3301), 59 (3303), all (3305); 3155 the giant robot's scene |
+| Robot parts | 3400 >= 1 | 3305 | | cf2110 `robo()`: keys 57+58 (arms, 3302: the Throni Blade), 60+61 (legs, 3304), 56 (head, 3301), 59 (3303), all (3305); with the counter at 5 the Professor sighs for his assistant on cf2110's line 7 (3155), which puts Scott in the Iron Man (cf2040 npc21, until 3156); Scott's talk runs on into the giant robot's scene |
 
 A fight is listed only once won (nothing records that one was met). Casino prizes are `data\tanaka\CASINO.res` (51, the name at 4 in each
 124-byte entry) against the bought bytes at SaveData + 0x15190; 0, 1 and 36..38 can be bought again and are left out; 39..49 come at point 389, 50
@@ -103,6 +105,14 @@ no script hands it back, so it is the start of the Engagement Ring and shows as 
 Talk_npc17_1) only counts her talks. No room script of Hammer's gives or takes an item or sets a flag of its own, so his
 trades, if there are any, are not in the scripts. Flag 8108 (cf1440/1449, an Ether Tech) is still unknown. Mercurio-A guards
 a Segment Address and shows as that.
+
+Played by walking and talking (`.work/tools/side/side.py`, legs `tony`, `tom`, `robot` and `robot2`, `door_early`, `door_late`,
+`merk1` to `merk3`; pictures in `.work/shots/side/`): Tony's map at point 124 (asked, the Captain's map, handed in: 7038, the note, the
+Log's warning before and "Done" after), Tom's doll at 314 (the crates, the doll, the note, mail 76 on cf2030's line 3), the robot's head,
+the Professor's sigh, Scott and the last scene at 391 (3305, the note), Segment Addresses 7 (point 42), 1 (391), 6 and 17 (Proto
+Merkabah, 390; decoder 17 set by hand, it is the Song of Nephilim's), cf3070's data and cf3090's switch and monitoring room. Each closed
+on the Log and gave its note at the moment its flag was set. Not played: Luty's flower, the Engagement Ring, Great Joe, Mintia, the
+Destroy Runner quiz, the Professor's junk, Hammer, and the emails' answers (mail 2 is not yet in the box at point 22).
 
 ## Over the field
 
