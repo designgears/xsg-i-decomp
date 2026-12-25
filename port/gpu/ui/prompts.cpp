@@ -167,14 +167,15 @@ int PromptFamily() {
 
 bool PromptIcon(int button) { return Find(button) != nullptr; }
 
-bool PromptDraw(ImDrawList* dl, int button, ImVec2 c, float h, float alpha, float fb) {
+bool PromptDraw(ImDrawList* dl, int button, ImVec2 c, float h, float alpha, float fb, ImU32 tint) {
     Pic* pic = Find(button);
     const int size = int(std::lround(h * fb));
     const ImTextureID id = pic ? At(*pic, size) : 0;
     if (!id) return false;
     const float a = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha, w = float(std::max(1, pic->w * size / pic->h));
     const ImVec2 at(std::floor(c.x * fb - w * 0.5f + 0.5f) / fb, std::floor(c.y * fb - float(size) * 0.5f + 0.5f) / fb);   // pixel on pixel
-    dl->AddImage(id, at, ImVec2(at.x + w / fb, at.y + float(size) / fb), ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(255 * a)));
+    dl->AddImage(id, at, ImVec2(at.x + w / fb, at.y + float(size) / fb), ImVec2(0, 0), ImVec2(1, 1),
+                 (tint & 0x00ffffffu) | ImU32(float(tint >> 24) * a + 0.5f) << 24);
     return true;
 }
 

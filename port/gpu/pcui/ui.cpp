@@ -711,9 +711,11 @@ float KeyCap(const char* s, float x, float cy, float h, ImU32 col, bool draw) {
     }
     return w;
 }
-float PadButton(int button, float x, float cy, float h, bool draw) {
+float PadButton(int button, float x, float cy, float h, bool draw, ImU32 col) {
     if (!xsgui::PromptIcon(button)) return 0;
-    if (draw) xsgui::PromptDraw(ui.dl, button, {Px(x + h * 0.56f), Px(cy)}, Px(h * 1.12f), ui.a, g_fb);
+    const uint32_t light = (col & 255) * 3 + (col >> 8 & 255) * 6 + (col >> 16 & 255);   // of 2550
+    const ImU32 tint = col >> 24 && light < 500 ? col : IM_COL32_WHITE;
+    if (draw) xsgui::PromptDraw(ui.dl, button, {Px(x + h * 0.56f), Px(cy)}, Px(h * 1.12f), ui.a, g_fb, tint);
     return h * 1.12f;
 }
 
@@ -739,9 +741,9 @@ float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
     static const uint32_t kMask[] = {0x0020, 0x0040, 0x0080, 0x0010, 0x0004, 0x0008, 0x0001, 0x0002, 0x0800, 0x0100, 0x1000, 0x4000, 0x8000, 0x2000};
     const int i = glyph - PM_GLYPH_CIRCLE;
     if (glyph >= PM_GLYPH_SLOT_NONE && glyph <= PM_GLYPH_LAST) return Badge(glyph, x, cy, h, col, draw);
-    if (glyph == PM_GLYPH_LSTICK || glyph == PM_GLYPH_RSTICK) return PadButton(glyph == PM_GLYPH_LSTICK ? xsgui::kStickL : xsgui::kStickR, x, cy, h, draw);
+    if (glyph == PM_GLYPH_LSTICK || glyph == PM_GLYPH_RSTICK) return PadButton(glyph == PM_GLYPH_LSTICK ? xsgui::kStickL : xsgui::kStickR, x, cy, h, draw, col);
     if (glyph == PM_GLYPH_DPAD) {
-        if (ui.device == kPad && xsgui::PromptFamily() != 3) return PadButton(xsgui::kPadAll, x, cy, h, draw);
+        if (ui.device == kPad && xsgui::PromptFamily() != 3) return PadButton(xsgui::kPadAll, x, cy, h, draw, col);
         float w = 0;
         for (int g : {PM_GLYPH_UP, PM_GLYPH_LEFT, PM_GLYPH_DOWN, PM_GLYPH_RIGHT}) w += PromptPs2(g, x + w, cy, h, col, draw) + h * 0.12f;
         return w - h * 0.12f;
@@ -755,7 +757,7 @@ float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
         }
         for (auto& [b, m] : xsginput::PadBinds())
             if (m == mask) {
-                if (const float w = PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw)) return w;
+                if (const float w = PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw, col)) return w;
                 return KeyCap(xsginput::PadLabel(b, xsgui::PromptFamily()).c_str(), x, cy, h, col, draw);   // "Options": a word on the pad too
             }
     }
