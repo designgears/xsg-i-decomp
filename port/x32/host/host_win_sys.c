@@ -2,8 +2,8 @@
  * world on Windows (port/docs/X32.md, host_win.h).
  *
  * A descriptor is an index into this layer's table: 0-2 are the standard handles, then files
- * (CreateFileW, every read and write at an explicit offset kept here, so pread leaves the
- * position alone as on Linux), memfds (a section made at ftruncate, when its size is known),
+ * (CreateFileW; the offset is the file object's, shared by duplicates as on Linux, which pread
+ * leaves alone), memfds (a section made at ftruncate, when its size is known),
  * sockets (Winsock; AF_UNIX on Windows 10 1803 and later) and small files held in memory
  * (/proc/self/cmdline). */
 #include "host_win.h"
@@ -138,6 +138,12 @@ int x32h_open(x32p path, int flags, int mode)
     return fd;
 }
 
+void hw_close_on_exec(void)
+{
+    for (int fd = 3; fd < NFD; fd++)
+        if (fds[fd].kind && fds[fd].cloexec) x32h_close(fd);
+}
+
 int x32h_close(int fd)
 {
     AcquireSRWLockExclusive(&fmu);
@@ -156,30 +162,30 @@ int x32h_close(int fd)
 static int sock_recv(struct hw_fd *f, char *b, uint32_t n, int flags);
 static int sock_send(struct hw_fd *f, const char *b, uint32_t n, int flags);
 
+/* A file's offset is the one Windows keeps in the file object, which a duplicated or inherited handle shares, as
+ * Linux's descriptors share theirs: the log the game hands xsg-gpu as its stdout is written by both, each after the
+ * other.  pread/pwrite (at >= 0) give their offset and put the file's back: Windows moves it after any read or write
+ * of a synchronous handle. */
 static int32_t io(struct hw_fd *f, void *b, uint32_t n, int64_t at, int wr)
 {
     DWORD done = 0;
     BOOL ok;
-    if (f->seekable) {
+    if (f->seekable && (at >= 0 || (f->append && wr))) {
         OVERLAPPED o = {0};
-        /* all ones: at the end, whatever another writer did (O_APPEND) */
-        uint64_t off = f->append && wr ? ~0ull : at >= 0 ? (uint64_t)at : f->pos;
+        LARGE_INTEGER was = {0}, zero = {0};
+        uint64_t off = at >= 0 ? (uint64_t)at : ~0ull;   /* all ones: at the end, whatever another writer did (O_APPEND) */
         o.Offset = (DWORD)off;
         o.OffsetHigh = (DWORD)(off >> 32);
+        if (at >= 0) SetFilePointerEx(f->h, zero, &was, FILE_CURRENT);
         ok = wr ? WriteFile(f->h, b, n, &done, &o) : ReadFile(f->h, b, n, &done, &o);
-        if (!ok && GetLastError() == ERROR_HANDLE_EOF) ok = TRUE;
-        if (ok && at < 0) {
-            if (f->append && wr) {
-                LARGE_INTEGER sz;
-                f->pos = GetFileSizeEx(f->h, &sz) ? (uint64_t)sz.QuadPart : f->pos + done;
-            } else {
-                f->pos += done;
-            }
-        }
+        DWORD e = GetLastError();
+        if (at >= 0) SetFilePointerEx(f->h, was, NULL, FILE_BEGIN);
+        if (!ok && e == ERROR_HANDLE_EOF) ok = TRUE;
+        if (!ok) return hw_fail_e(e);
     } else {
         if (!f->h || f->h == INVALID_HANDLE_VALUE) return wr ? (int32_t)n : 0;   /* no console: as /dev/null */
         ok = wr ? WriteFile(f->h, b, n, &done, NULL) : ReadFile(f->h, b, n, &done, NULL);
-        if (!ok && GetLastError() == ERROR_BROKEN_PIPE && !wr) ok = TRUE;
+        if (!ok && (GetLastError() == ERROR_BROKEN_PIPE || GetLastError() == ERROR_HANDLE_EOF) && !wr) ok = TRUE;
     }
     return ok ? (int32_t)done : hw_fail();
 }
@@ -227,16 +233,12 @@ int64_t x32h_lseek(int fd, int64_t off, int whence)
         return (int64_t)f->pos;
     }
     if (f->kind != HW_FILE || !f->seekable) { host_set_errno(29); return -1; }
-    int64_t b = 0;
-    if (whence == 1) b = (int64_t)f->pos;
-    else if (whence == 2) {
-        LARGE_INTEGER sz;
-        if (!GetFileSizeEx(f->h, &sz)) return hw_fail();
-        b = sz.QuadPart;
-    }
-    if (b + off < 0) { host_set_errno(22); return -1; }
-    f->pos = (uint64_t)(b + off);
-    return (int64_t)f->pos;
+    LARGE_INTEGER to, now;
+    to.QuadPart = off;
+    if (whence < 0 || whence > 2) { host_set_errno(22); return -1; }
+    /* FILE_BEGIN, FILE_CURRENT, FILE_END are SEEK_SET, SEEK_CUR, SEEK_END; a negative result is refused (EINVAL) */
+    if (!SetFilePointerEx(f->h, to, &now, (DWORD)whence)) return hw_fail();
+    return now.QuadPart;
 }
 
 static int64_t unix_time(FILETIME t, uint32_t *ns)
@@ -660,12 +662,10 @@ static int wsa_init(void)
 
 static int sock_fd(SOCKET s, int flags)
 {
-    struct hw_fd f = {.kind = HW_SOCKET, .s = s, .lflags = 2, .cloexec = !!(flags & L_SOCK_CLOEXEC)};
-    if (flags & L_SOCK_NONBLOCK) {
-        u_long nb = 1;
-        ioctlsocket(s, FIONBIO, &nb);
-        f.nonblock = 1;
-    }
+    struct hw_fd f = {.kind = HW_SOCKET, .s = s, .lflags = 2, .cloexec = !!(flags & L_SOCK_CLOEXEC),
+                      .nonblock = !!(flags & L_SOCK_NONBLOCK)};
+    u_long nb = (u_long)f.nonblock;   /* always: Winsock's accept gives the listening socket's mode, Linux's blocking */
+    ioctlsocket(s, FIONBIO, &nb);
     int fd = fd_new(f, 3);
     if (fd < 0) closesocket(s);
     return fd;
@@ -728,6 +728,12 @@ int x32h_accept4(int fd, x32p addr, x32p len, int flags)
     int l = sizeof a;
     SOCKET c = accept(s, (struct sockaddr *)&a, &l);
     if (c == INVALID_SOCKET) return wsa_fail();
+    if (a.ss_family != AF_UNIX) {
+        /* the runtime's one TCP server is the lockstep agent (agent.c), a line and its answer each game
+           frame, which Nagle's delay would hold back; the C library has no setsockopt to ask for it */
+        BOOL one = TRUE;
+        setsockopt(c, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof one);
+    }
     if (addr && len) {   /* back to Linux's family numbers */
         uint32_t room = *(uint32_t *)P(len);
         uint16_t fam = a.ss_family == AF_UNIX ? L_AF_UNIX : a.ss_family == AF_INET ? L_AF_INET : L_AF_INET6;

@@ -46,7 +46,11 @@ static void where(uintptr_t a, char *out, size_t n)
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            (LPCWSTR)a, &m) && GetModuleFileNameW(m, w, MAX_PATH)) {
         wchar_t *b = wcsrchr(w, L'\\');
-        snprintf(out, n, "%ls+0x%llx", b ? b + 1 : w, (unsigned long long)(a - (uintptr_t)m));
+        /* UTF-8 by hand, not %ls (MinGW's printf turns that to the ANSI code page) or hw_utf8 (no malloc in a
+         * fault: the heap may be what broke) */
+        char u[3 * MAX_PATH];
+        if (!WideCharToMultiByte(CP_UTF8, 0, b ? b + 1 : w, -1, u, sizeof u, NULL, NULL)) strcpy(u, "?");
+        snprintf(out, n, "%s+0x%llx", u, (unsigned long long)(a - (uintptr_t)m));
     } else {
         snprintf(out, n, "0x%llx", (unsigned long long)a);
     }
@@ -90,7 +94,6 @@ __attribute__((noreturn)) void hw_die(int code)
 /* ---- signals ---------------------------------------------------------------------------- */
 static uint32_t sig_handler[65];
 
-static int is_fault(int s) { return s == 4 || s == 5 || s == 7 || s == 8 || s == 11; }
 static int ignored_by_default(int s) { return s == 17 || s == 18 || s == 23 || s == 28; }   /* CHLD CONT URG WINCH */
 
 /* the x32 handler, on this thread, below whatever the interrupted code was building */
@@ -220,9 +223,12 @@ static uintptr_t image_lo, image_hi;   /* this program's code and data */
 static LONG fault_report(EXCEPTION_POINTERS *ep)
 {
     static volatile LONG in_report;
+    static __thread int in_fault;   /* a fault while reporting one: the vectored handler would come back here */
     EXCEPTION_RECORD *er = ep->ExceptionRecord;
     int sig = fault_sig(er->ExceptionCode);
     if (!sig) return EXCEPTION_CONTINUE_SEARCH;
+    if (in_fault) hw_die(128 + sig);
+    in_fault = 1;
     int data = er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || er->ExceptionCode == EXCEPTION_IN_PAGE_ERROR;
     uintptr_t a = data && er->NumberParameters >= 2 ? (uintptr_t)er->ExceptionInformation[1] : (uintptr_t)er->ExceptionAddress;
     uintptr_t base = (uintptr_t)x32_base;
@@ -246,6 +252,7 @@ static LONG fault_report(EXCEPTION_POINTERS *ep)
         *(int32_t *)P(info) = sig;
         *(uint32_t *)P(info + 12) = in_window ? (uint32_t)(a - base) : 0;
         x32_sp = info;
+        in_fault = 0;   /* the game's handler may fault and report itself; a second run of it is barred above */
         ((void (*)(uint32_t, uint32_t, uint32_t))x32_fn(sig_handler[sig]))((uint32_t)sig, info, info + 128);
         x32_sp = sp;
     } else {
@@ -346,22 +353,27 @@ static int status_of(DWORD code, int killed)
 int x32h_waitpid(int pid, x32p status, int options)
 {
     for (;;) {
+        /* copies of the handles: another thread may reap a child and close its handle while this one
+         * waits, and Windows may give that handle's value to something else */
         HANDLE hs[64];
-        int idx[64], n = 0;
+        int idx[64], pids[64], n = 0;
         AcquireSRWLockShared(&kids_mu);
         for (int i = 0; i < 64; i++)
-            if (kids[i].h && (pid == -1 || kids[i].pid == pid)) {
-                hs[n] = kids[i].h;
+            if (kids[i].h && (pid == -1 || kids[i].pid == pid) &&
+                DuplicateHandle(GetCurrentProcess(), kids[i].h, GetCurrentProcess(), &hs[n], SYNCHRONIZE, FALSE, 0)) {
+                pids[n] = kids[i].pid;
                 idx[n++] = i;
             }
         ReleaseSRWLockShared(&kids_mu);
         if (!n) { host_set_errno(10); return -1; }   /* ECHILD */
         DWORD r = WaitForMultipleObjects((DWORD)n, hs, FALSE, options & 1 ? 0 : INFINITE);
+        DWORD e = GetLastError();
+        for (int i = 0; i < n; i++) CloseHandle(hs[i]);
         if (r == WAIT_TIMEOUT) return 0;
-        if (r >= WAIT_OBJECT_0 + (DWORD)n) return hw_fail();
+        if (r >= WAIT_OBJECT_0 + (DWORD)n) { SetLastError(e); return hw_fail(); }
         AcquireSRWLockExclusive(&kids_mu);
         struct child *c = &kids[idx[r - WAIT_OBJECT_0]];
-        if (c->h != hs[r - WAIT_OBJECT_0]) {   /* another thread reaped it first */
+        if (!c->h || c->pid != pids[r - WAIT_OBJECT_0]) {   /* another thread reaped it first */
             ReleaseSRWLockExclusive(&kids_mu);
             continue;
         }
@@ -486,7 +498,9 @@ static int start(const wchar_t *app, char *cmdline, wchar_t *env, HANDLE std[3],
     if (ok) DeleteProcThreadAttributeList(al);
     free(al);
     if (!r) {
-        hw_log("cannot start %ls (error %lu)", app, e);
+        char *u = hw_utf8(app);   /* not %ls: MinGW's printf turns that to the ANSI code page */
+        hw_log("cannot start %s (error %lu)", u ? u : "?", e);
+        free(u);
         SetLastError(e);
         return -1;
     }
@@ -574,7 +588,10 @@ int x32h_spawn(x32p pid, x32p path, x32p actions, int nactions, x32p argv, x32p 
 }
 
 /* "Restart now" (gpu_client.cpp): Windows has no exec, so the new run is a child this process
- * waits for, with the same console, and whose exit code it passes on, as the 32-bit build does */
+ * waits for, with the same console, and whose exit code it passes on, as the 32-bit build does.
+ * What exec would end ends: descriptors marked FD_CLOEXEC close before the new run starts (the
+ * agent's port, files it opens again), and the game's other threads stop once it has (no sound,
+ * timers or writes beside it).  The caller gives up when this fails, so the descriptors stay closed. */
 int x32h_execv(x32p path, x32p argv)
 {
     wchar_t *app = program(S(path));
@@ -585,6 +602,7 @@ int x32h_execv(x32p path, x32p argv)
     for (int i = 0; av[i]; i++) quote(&cmd, &n, &cap, S(av[i]));
     HANDLE std[3] = {inheritable(GetStdHandle(STD_INPUT_HANDLE)), inheritable(GetStdHandle(STD_OUTPUT_HANDLE)),
                      inheritable(GetStdHandle(STD_ERROR_HANDLE))};
+    hw_close_on_exec();
     PROCESS_INFORMATION pi;
     int r = app ? start(app, cmd, NULL, std, NULL, 0, 0, &pi) : -1;
     DWORD e = GetLastError();
@@ -592,6 +610,9 @@ int x32h_execv(x32p path, x32p argv)
     free(cmd);
     free(app);
     if (r) return hw_fail_e(e);
+    /* only now: a thread stopped inside malloc would hold the heap that start() and free use; from
+     * here on nothing allocates */
+    hw_threads_pause(1);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);

@@ -78,6 +78,15 @@ static struct host_thread *thread_get(uint32_t tid)
     return t;
 }
 
+void hw_threads_pause(int pause)
+{
+    AcquireSRWLockShared(&threads_mu);
+    for (uint32_t i = 1; i < nthreads; i++)
+        if (threads[i] && threads[i] != host_self && threads[i]->native && !threads[i]->done)
+            pause ? SuspendThread(threads[i]->native) : ResumeThread(threads[i]->native);
+    ReleaseSRWLockShared(&threads_mu);
+}
+
 static void thread_release(struct host_thread *t)
 {
     AcquireSRWLockExclusive(&threads_mu);
@@ -310,6 +319,7 @@ static void as_fiber(void)
 static void WINAPI fiber_main(void *p)
 {
     struct ctx *c = p;
+    hw_thread_guarantee();   /* the guarantee is the fiber's own, not its thread's */
     x32_sp = c->top;
     uint32_t *a = c->args;
     void *f = x32_fn(c->fn);

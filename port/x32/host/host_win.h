@@ -48,6 +48,8 @@ int hw_adopt_thread(void);
 /* the renderer's shared mapping, [off, off+len) of the window: its words wake by named event */
 void hw_ipc_init(uint32_t off, uint32_t len);
 void hw_thread_guarantee(void);  /* stack the fault handler keeps for itself on this thread */
+void hw_threads_pause(int pause); /* every other x32 thread suspended (1) or resumed (0): execv */
+void hw_close_on_exec(void);     /* the descriptors with FD_CLOEXEC closed: execv */
 void x32h_jmpbuf_set(x32p env, void *native);   /* x32 lower calls it before its _setjmp */
 
 /* ---- processes and faults (host_win_proc.c) --------------------------------------------- */
