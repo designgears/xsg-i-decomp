@@ -41,10 +41,14 @@ As of 2026-12-25. Take a line out when it is done.
   the step itself changed (where each foot lands, stride, timing). The trial: `.work/patches/tried/feet_trial.patch`, pictures in `.work/shots/feet/sheets`.
 - Looked at as a player against `ps2` (2026-12-25, 1920x1080, defaults; pairs in `.work/shots/picture2/pairs`): rooms cf1040 1220 1430 1510 1720
   1822 2090 2230 2520 2730 2830 3150, scenes ev2300 2370 2420 2470 2540 and ev2021 2640 in parts. A light's texture thrown on a room (set 3, group 5)
-  read no model-to-world matrix and fell outside its texture, so ev2420's shadow on the wall (from about 1000 vblanks in) was missing; fixed.
-  Still open there: that shadow is darker and harder-edged than the game's soft, light one (`ev2420_fix_crop.jpg`); the game blurs it by copying
-  its half of the picture onto the other half and back with bilinear filtering.
-- cf1040: the fire stops at a straight vertical edge in the widened side, about 40 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
+  read no model-to-world matrix and fell outside its texture, so ev2420's shadow on the wall (from about 1000 vblanks in) was missing; fixed,
+  and made as soft as the game's (ENGINE.md, the GS's texels). Then (2026-12-26, same way): ev2310 2390 2430 2500 2520 2630, after point 330
+  rooms cf2420 2460 2500 2540 2720 2760 2800 2860 3020 3060 3100 3170 and scenes ev3200 3220 3240 3260 3281 3300 3320 3370 3400 3420 3460 3480
+  3510 (`p3_unseen_*.jpg`, `p4_*.jpg`): all as the game's. Not looked at after 330: the other rooms from cf2410 to cf3170, and the
+  scenes from ev3520 on.
+- cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
+  Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
+  pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.

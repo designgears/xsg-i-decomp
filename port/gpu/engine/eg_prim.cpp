@@ -538,6 +538,7 @@ GpuDraw Describe(const Stage& st, const Prim& p) {
     if (p.source < 0) return g;
     g.mode[0] |= 64 | (Bits(s.tex0, 20, 6) == 1 ? 128 : 0);
     ReadBuffer(st, p.source, s, g.window, g.pic);
+    g.pic[3] = g_buffers[size_t(p.target)].off;
     return g;
 }
 

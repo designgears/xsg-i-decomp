@@ -6,7 +6,7 @@ struct Draw {
     ivec4 region;       // MINU / MSKU, MAXU / FIXU, MINV / MSKV, MAXV / FIXV
     ivec4 window;       // where the image begins in the texture; a buffer: the pixels of it that CLAMP allows, first and last
     vec4 fogcol;        // w: ALPHA.FIX, or -1: the pixel's alpha counts
-    vec4 pic;           // a buffer: pixels of ours for one of the GS's, the GS's pixels left of its picture
+    vec4 pic;           // a buffer: pixels of ours for one of the GS's, the GS's pixels left of its picture; w: those left of the target's
 };
 layout(std430, set = 0, binding = 0) readonly buffer Draws { Draw draw[]; };
 #define d draw[v_draw]
@@ -50,9 +50,27 @@ vec4 Sharp(vec2 uv) {
     }
     return floor(clamp(c, 0.0, 255.0) + 0.5);
 }
-vec4 Sample() {         // nearest, or linear in sixteenths
+// Linear in sixteenths, at the pixels of the image read
+vec4 Linear(vec2 uv) {
+    uv -= 0.5;
+    const ivec2 i = ivec2(floor(uv));
+    const vec2 f = floor(fract(uv) * 16.0) / 16.0;
+    return mix(mix(Texel(i), Texel(i + ivec2(1, 0)), f.x), mix(Texel(i + ivec2(0, 1)), Texel(i + ivec2(1, 1)), f.x), f.y);
+}
+vec2 Ours(vec2 uv) { return (uv - 0.5 + vec2(d.pic.y, 0.0)) * d.pic.xz + 0.5; }     // a buffer's texels of the GS: our pixels of it
+// A sprite 1:1 with a buffer of ours that is larger than the GS's, read with the bilinear filter: the GS mixes the two texels on each side
+// of where its pixel's corner falls, one texel apart, which blurs what is copied off half a texel (ev2420's shadow: copied over to the
+// other half of its picture and back, 3x3 texels).  At our pixels the two would lie a pixel of ours apart and only move it, so each is
+// taken a texel of the GS away, in the same mix, as near as it is to the corner of our own pixel.
+vec4 Apart(vec2 uv) {
+    const vec2 at = (gl_FragCoord.xy - 0.5) / d.pic.xz - vec2(d.pic.w, 0.0);       // where our pixel is in the GS's
+    const vec2 f = floor(fract(uv - at - 0.5) * 16.0) / 16.0, o = uv - f;
+    return mix(mix(Linear(Ours(o)), Linear(Ours(o + vec2(1.0, 0.0))), f.x), mix(Linear(Ours(o + vec2(0.0, 1.0))), Linear(Ours(o + 1.0)), f.x), f.y);
+}
+vec4 Sample(bool one) {         // nearest, or linear in sixteenths
     vec2 uv = v_st.xy / v_st.z * vec2(d.wrap.zw) + 1.0 / 256.0;     // (a hair, so that a texel's edge does not fall to the one before)
-    if ((d.mode.x & 64) != 0) uv = (uv - 0.5 + vec2(d.pic.y, 0.0)) * d.pic.xz + 0.5;
+    if (one) return floor(Apart(uv));
+    if ((d.mode.x & 64) != 0) uv = Ours(uv);
     if ((d.mode.x & 2048) != 0) return Sharp(uv);
     if ((d.mode.x & 32) == 0) return Texel(ivec2(floor(uv)));
     uv -= 0.5;
@@ -77,8 +95,11 @@ void main() {
         o_col = vec4(1.0 + (c.rgb / 128.0 - 1.0) * (d.fogcol.w / 128.0), float(d.mode.z) / 128.0);
         return;
     }
+    // (before any discard: how the texture runs over the pixels)
+    const vec2 ux = dFdx(v_st.xy / v_st.z * vec2(d.wrap.zw)) * d.pic.x, uy = dFdy(v_st.xy / v_st.z * vec2(d.wrap.zw)) * d.pic.z;
+    const bool one = (d.mode.x & (64 | 32)) == (64 | 32) && (d.pic.x > 1.0 || d.pic.z > 1.0) && all(lessThan(abs(vec4(ux - vec2(1.0, 0.0), uy - vec2(0.0, 1.0))), vec4(1.0 / 64.0)));
     if ((d.mode.x & 8) != 0) {
-        vec4 t = Sample();
+        vec4 t = Sample(one);
         if ((d.mode.x & 128) != 0) t.a = 128.0;
         if (tfx == 0) {
             c.rgb = min(floor(t.rgb * c.rgb / 128.0), vec3(255.0));

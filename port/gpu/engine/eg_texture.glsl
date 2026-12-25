@@ -37,6 +37,15 @@ vec4 Texel(ivec2 i) {
 vec4 Sample(vec2 st) {      // nearest, or linear in sixteenths; before any discard: Smooth goes by how the texture runs over the pixels
     if ((d.mode.x & 2048) != 0) return Smooth(tex, st, d.wrap, d.window, d.pic);
     vec2 uv = st * vec2(d.wrap.zw);
+    if ((d.mode.x & (64 | 32)) == (64 | 32) && (d.at.z >> 16 & 2) != 0 && (d.pic.x > 1.0 || d.pic.z > 1.0)) {
+        /* A picture of ours a light throws on a room (set 3), with the bilinear filter: mixed as the GS does, between its texels, each as
+           our first pixel of it has it (where the GS's pixel samples).  Mixed between our pixels it was as sharp as we draw it, where the
+           game's is its texels enlarged (ev2420's shadow on the wall) */
+        uv -= 0.5;
+        const vec2 f = FINE ? fract(uv) : floor(fract(uv) * 16.0) / 16.0, o = floor(uv) + vec2(d.pic.y, 0.0);
+        const ivec2 a = ivec2(ceil(o * d.pic.xz - 1.0 / 256.0)), b = ivec2(ceil((o + 1.0) * d.pic.xz - 1.0 / 256.0));
+        return mix(mix(Texel(a), Texel(ivec2(b.x, a.y)), f.x), mix(Texel(ivec2(a.x, b.y)), Texel(b), f.x), f.y);
+    }
     if ((d.mode.x & 64) != 0) uv = (uv - 0.5 + vec2(d.pic.y, 0.0)) * d.pic.xz + 0.5;
     if ((d.mode.x & 32) == 0) return Texel(ivec2(floor(uv)));
     uv -= 0.5;

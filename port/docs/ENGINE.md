@@ -65,6 +65,12 @@ the scene went on, and what the game lays over the film (a pass over the whole s
 over our width, black beside 4:3 (`film` in `BeginPrims`, mode bit 4096 with no fade). What the game draws over it afterwards on that
 screen is cut at 4:3 (`Built::inside`): the cockpit's glows reached past 4:3 and showed blue in the black at 21:9. A pass of one colour
 over the whole width (a fade) is not cut.
+The bilinear filter on a buffer of ours, which has more pixels than the GS's, goes by the GS's texels where the game counts on their size.
+A sprite 1:1 with a buffer mixes two texels a whole texel of the GS apart, in the GS's mix (`Apart` in `eg_prim.frag`): the game blurs
+a shadow picture by copying it half a texel off onto its other half and back (ev2420, 3x3 texels), and between our pixels that only
+moved it. A picture a light throws on a room (set 3, a buffer) is mixed between the GS's texels, each as our first pixel of it has it
+(`eg_texture.glsl`): between ours it was as sharp as we draw it, where the game's is its 256 x 224 texels enlarged on the wall.
+(`.work/shots/picture2/pairs/p3_ev2420_blur2_crop.jpg`: before, the copies alone, both, the game.)
 
 What the game reads back out of video memory (TRXDIR 1: the picture of a save on the PS2's file screen, the pause snapshot) comes from our buffers (`eg::ReadFifo`):
 the scene is drawn once more without a trace, and each pixel of the GS is the mean of ours over it.
