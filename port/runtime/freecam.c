@@ -263,6 +263,26 @@ static void behind(float dx, float dz)
         cam.yaw = turned(cam.yaw + sinf(off) * clampf(go / 0.12f, 0.0f, 1.0f) * 0.028f);
     }
 }
+
+static float place(const float *feet, float head, float yaw, float pitch, float want, float *middle, int *what, int *open_);
+
+/* A wall behind her, and nobody turns it: it would stay at her head as long as she stands there (she walked back into
+   it, or against it towards the camera).  It comes round to the side with more room, slowly; where both sides are
+   alike, to behind her */
+static void clear(const char *player, const float *feet, float head, float want)
+{
+    float middle[3];
+    int what, open_;
+    const float k = clampf((0.5f * want - cam.far_) / (0.25f * want), 0.0f, 1.0f);
+
+    if (k > 0 && cam.far_ > 0 && cam.still > 45 && settings()->follow) {
+        const float left = place(feet, head, turned(cam.yaw + 0.35f), cam.pitch, want, middle, &what, &open_);
+        const float right = place(feet, head, turned(cam.yaw - 0.35f), cam.pitch, want, middle, &what, &open_);
+        const float to = left - right > 0.05f ? 1.0f : right - left > 0.05f ? -1.0f
+                                                    : sinf(turned(F32(player, PL_FACING) + kPi - cam.yaw));
+        cam.yaw = turned(cam.yaw + to * k * 0.028f);
+    }
+}
 static void follow(const char *player)
 {
     static float x, z;
@@ -378,8 +398,6 @@ static float tall(const char *player)
     }
     return high != 0 ? high : *(short *)(player + ACT_TYPE) >= 1618 ? 3.3f : 1.5f;
 }
-
-static float place(const float *feet, float head, float yaw, float pitch, float want, float *middle, int *what, int *open_);
 
 /* It feels to both sides, and glides nearer before something is in its way, the more the nearer that is: otherwise it
    would jump where it grazes an edge */
@@ -765,7 +783,7 @@ void xsg_freecam(int fresh)
     } else if (walks) {
         turn(sh);
         if (cam.hangs <= 0)
-            follow(player);
+            follow(player), clear(player, feet, head, want);
         if (sh)
             __atomic_store_n(&sh->look_frame, xsg_frame, __ATOMIC_RELEASE);     /* the mouse is wanted */
     }

@@ -19,7 +19,9 @@ overruled.  It is a ball of 22 cm that is pushed from the leader's head to where
 first thing that is drawn: at once when something comes between, slowly out again.  It feels to both sides as well and
 comes nearer before an edge is in its way (`feel`), or it would jump where it grazes one.  Her head's height is that of
 her highest joint, so it fits every leader and the A.G.W.S.  Near a wall it rises and looks over her head; within half a
-metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.
+metre she fades.  In a new room it starts behind her, or to the side when a closed door is at her back.  When a wall pushes it
+within half its distance and nobody has turned it for 1.5 s, it comes round slowly to the side with more room, or behind her
+where both are alike (`clear`, with `camera_follow`): she could stand with her back to a wall for good (cf0550, 2026-12-25).
 
 `look_at_player.c` takes the stick's direction from it, and in every direction instead of sixteen.
 
