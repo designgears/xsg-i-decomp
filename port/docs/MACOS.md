@@ -51,8 +51,13 @@ match Linux there; but only KosmicKrisp makes the texture network (`renderer.tex
 unthrottled, MoltenVK ran cf0230 at 157 game frames/s against 148 (6.2 ms on the card a picture against 6.7), and
 the fight at 478 against 510 (2.05 ms against 1.47); `xsg-gpu` took about a fifth more CPU time a vblank with
 MoltenVK (1.39 ms against 1.12 in cf0230). At the game's own pace both hold 60 vblanks/s. The profile's "of them
-from the scene's end on" reads 0.00 with KosmicKrisp in every room (believed: its two timestamps there come back
-equal; not looked into), so only the whole picture's time compares across the two.
+from the scene's end on" reads 0.00 with KosmicKrisp: measured in `battle_fx` (2026-12-25, the new engine at 100 %),
+the timestamp written at the scene's end comes back equal to the one written at the picture's end (0.000 ms apart,
+against 1.07 ms with MoltenVK), and the start to it took 12.1 ms, MoltenVK's whole picture. KosmicKrisp gives a
+timestamp written between two passes the time of a later pass's end (believed: Apple's GPUs take timestamps only
+where a pass begins or ends, not between commands), so only the whole picture's time compares across the two; it is
+right with both, and automatic resolution uses only that. In a room with no 2D after the scene (test room `field`)
+both read 0.00: there is no scene's end to time.
 
 Neither driver has the extended dynamic state 3 blend and write-mask features; `native.cpp` binds pipelines instead,
 as on other cards without them. MoltenVK has no geometry shaders or logic op either (the renderer uses neither), and

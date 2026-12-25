@@ -63,11 +63,14 @@ Left over:
 ## macOS (MACOS.md)
 
 - The renderer on the Mac in a real window: full screen, Retina, a ProMotion display, the pointer in the menus, input through SDL, sound.
-- The game on the Mac (X32.md, "On the Mac"): seen in the field, a fight to its results, saves both ways with Linux,
-  the speed, the menus, the sound's level, VU1 in a battle effect and a cutscene close-up. Not yet: a whole fight
-  repeated frame for frame (its course varies now and then from run to run, on Linux too), the sound heard.
-- The `.app` (PACKAGING.md): seen headless, from the setup screen to the title; not yet opened from the Finder in a
-  window (the steps and what should be seen are there).
+- The game on the Mac (X32.md, "On the Mac"): seen in the field, played as the packaged app from New Game to cf0240 with
+  five fights won, pause, quicksave, quit and Continue, a later room with the third-person camera and pictures between
+  the game's steps, the opening film, saves both ways with Linux, the speed, the menus, the sound's level, VU1 in a
+  battle effect and a cutscene close-up, the menu's restart. A fight's course varies from run to run on Linux as on the
+  Mac (shown with the same presses on Linux), so no fight is repeated frame for frame. Not yet: the sound heard.
+- The `.app` (PACKAGING.md): seen headless, from a new owner's first start (setup screen, wrong and missing disc) to the
+  title; not yet opened from the Finder in a window, so Gatekeeper's dialogs are written from Apple's documented
+  behaviour, not seen.
 - KosmicKrisp on a Mac where it cannot run: that MoltenVK takes over is believed, not seen.
 - A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 

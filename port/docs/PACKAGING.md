@@ -302,16 +302,40 @@ Xenosaga Episode I.app/Contents/
   picture taken with `menu_test_set` `SHOT=` leaves the interface out, as F12 does, and shows only the game's 4:3
   frame behind it). Its `Resources/share/xsg` holds the same 183 files as `port/assets` (the texture network, the
   prompts, the licences), byte for byte; the fonts are compiled in.
+* A new owner's first start (2026-12-25, the same Mac, `.work/tools/mac-game/mac-newowner.sh`): the app copied with
+  `ditto` into a folder with spaces in its path keeps its signature; with an empty home the setup screen says "No disc
+  image selected. None was found next to the game, in <the app's folder>"; a 3 MB file named `wrong.iso` dropped on it
+  is refused ("wrong.iso is not a disc image. Choose the .iso or .chd made from your Xenosaga Episode I disc …", Start
+  stays grey); the disc image dropped (through a link with a space in its name) shows "Found: … (7.9 GB)", Start
+  the game saves it as `[game] iso` and the modern title follows. With that image gone, the next start says "The disc
+  image can't be found. <path> was moved or deleted. Choose it again.", and Quit ends the game and `xsg-gpu`. Played from New Game on (`playthrough.py`, 6 minutes of game time, 70 s):
+  the opening, cf0210, cf9001, cf0230 and cf0240, five fights won, nothing found wrong; the pause screen, a quicksave,
+  Quit to desktop by the menu, and Continue from the title loading that save to the same room, place, flags, party
+  and items (`xplay.py journey`).
 
 ### Opening it from the Finder (not yet done: it needs a window on the Mac's screen)
 
 1. Copy `Xenosaga Episode I.dmg` to the Mac and double-click it; a window shows the app and an Applications folder.
    Drag the app onto Applications, then eject the disk image.
-2. In Applications, double-click the app. If the disk image was downloaded (a browser, Mail or AirDrop mark it;
-   one copied with `scp` is not marked and opens at once), macOS says it cannot check the app for malicious
-   software (it is signed ad hoc, not by a developer): click Done, open System Settings > Privacy & Security,
-   scroll to "Xenosaga Episode I was blocked", click Open Anyway, and confirm with the Mac's password. Only the
-   first start asks.
+2. In Applications, double-click the app. A disk image copied with `scp` or from a USB stick is not marked, and
+   the app opens at once. One that was downloaded (a browser, Mail or AirDrop mark it) meets Gatekeeper, because
+   the app is signed ad hoc and not by a developer Apple knows (`spctl --assess` says "rejected"; `codesign -dv`:
+   `Signature=adhoc`, no team). What the owner sees, in macOS 15 and later (Apple's documented behaviour; not seen
+   here, as it needs a window):
+   * "“Xenosaga Episode I” Not Opened. Apple could not verify “Xenosaga Episode I” is free of malware that may harm
+     your Mac or compromise your privacy." with Done and Move to Trash. Click Done. (Control-click > Open no longer
+     gets past it.)
+   * Open System Settings > Privacy & Security and scroll down to "“Xenosaga Episode I” was blocked to protect your
+     Mac." Click Open Anyway, then Open Anyway again in the question that follows, and confirm with the Mac's
+     password or Touch ID. Only the first start asks; the app then opens like any other.
+   * Started from the disk image itself, or from Downloads without moving it first, a marked app runs from a
+     hidden read-only copy (App Translocation): a disc image beside it is not found there, and the setup screen
+     asks for one. Drag the app to Applications with the Finder first.
+   * "“Xenosaga Episode I” is damaged and can't be opened. You should move it to the Trash." means the app's
+     signature no longer matches its files: something inside the app was changed or added (put the disc image
+     beside the app, never in it). Copy a fresh app from the disk image.
+   * In Terminal, `xattr -dr com.apple.quarantine "/Applications/Xenosaga Episode I.app"` takes the mark off, with
+     the same result as Open Anyway.
 3. Expected: the app's icon (a star in two orbits on dark blue) in the Dock, one window of 1920 x 1080 or the
    screen's size, and the setup screen saying no disc image is selected (none in /Applications). Click Select disc
    image and pick it, or drag it onto the window; the box turns green with "Found: …". Click Start the game: the
