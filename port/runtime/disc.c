@@ -52,7 +52,7 @@ static int read_pvd(uint32_t base, int layer)
 }
 
 /* The disc image in use: [game] iso, else the first *.iso or *.chd in <game_dir>/iso, in a packaged
- * build the folder holding the AppImage or xsg.exe ("" when there is none).  search_dir gets that folder. */
+ * build the folder holding the AppImage, xsg.exe or the Mac app ("" when there is none).  search_dir gets that folder. */
 static char setup_iso[4096];   /* picked on the setup screen (also saved as [game] iso) */
 
 static void exe_dir(char *out, size_t len);
@@ -63,6 +63,16 @@ static void package_dir(char *out, size_t len)
     const char *app = getenv("APPIMAGE");   /* the AppImage's own path; exe_dir is inside its mount */
     if (!(app && *app)) {
         exe_dir(out, len);
+        /* in a Mac app the program is in X.app/Contents/MacOS: the folder holding X.app instead (no __APPLE__
+         * test: the 64-bit game is compiled as for Linux and only linked on the Mac) */
+        const char *tail = ".app/Contents/MacOS";
+        size_t n = strlen(out), t = strlen(tail);
+        if (n > t && !strcmp(out + n - t, tail)) {
+            out[n - t] = 0;
+            char *slash = strrchr(out, '/');
+            if (slash)
+                *slash = 0;
+        }
         return;
     }
     snprintf(out, len, "%s", app);
