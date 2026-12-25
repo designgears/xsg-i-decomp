@@ -111,9 +111,10 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
   a script that moves its camera to and fro by itself keeps its shake. Seen at 0% in ev1120 only.
 - `flashes` only in the new engine; the PS2 graphics chip draws them as they are. Seen softened in a cutscene (ev2450's white-out); no fight's
   attack was found with a full-screen flash, so none was looked at softened in a fight.
-- Color-blind-safe marks: seen through simulated red-, green- and blue-weak eyes (`.work/tools/feel/cvd.py`) on the minimap's enemies in cf0381
-  and on a fight's cards and turns, not on the A.G.W.S. fight (its side stripes and the low armour's sign are not seen), the radar, the
-  minigames or the Xenocard. Two enemies close together draw rings that overlap.
+- Color-blind-safe marks: seen through simulated red-, green- and blue-weak eyes (`.work/tools/feel/cvd.py`) on the minimap and the radar in
+  cf0381, a fight's cards and turns, the A.G.W.S. fight, poker, the casino's prizes (the lock on those too dear), the drill and a Xenocard match
+  (2026-12-25). Not seen: the sign on an A.G.W.S. gun that runs low (no run fired one that far), the A.G.W.S.'s low armour's sign. Two enemies
+  close together draw rings that overlap.
 - The large pointer was made in a real window of a hidden KWin and swapped when the setting changed (its log line), but never seen on a screen:
   spectacle leaves the pointer out of that KWin's pictures.
 - Skip by press, the centring button and rumble per motor were run through SDL's own virtual gamepad (`[debug] input_test` kind `pad`), not a
@@ -121,6 +122,12 @@ What only Windows can show. The cross build of 2026-12-25 (`XSG_CLASSIC` on and 
 - The native menus' keys and buttons are fixed (Enter, Esc, Q / E, Z / C, R, F, Tab; the pad's shoulders and faces): rebinding does not move them.
 
 ## Bugs
+- Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, 27 rooms the story spends most time in, 2026-12-25): no wall
+  in the lens, no lost sight, no sudden turn. Jolts left: turning at full speed while she stands, the edge of a pillar coming in moves the
+  camera 0.2 to 0.4 m in one frame (0.6 m in a room's first frames, cf1850, cf0621); looking steeply down from above, walking under a lintel
+  or a beam brings it 0.6 to 1.1 m nearer at once (cf0239, cf0249, cf3010, cf1040), and over a doorway open behind her it follows the ground's
+  edge (cf0561, 1.1 m). Black seen: cf1800 looking down beside the walkway (the pit below), cf0541 down past a railing, cf1040, cf3010.
+  Not done: ladders, lifts, a cutscene starting mid-turn, the way back from a fight (the tool keeps fights off).
 - Third-person camera: Kukai's streets (cf2030, cf2160, cf2210) have no sky in the game's data, so the free camera sees black
   above them. A night sky would be new content (an option), not a repair.
 - Widescreen, classic renderer: scenery ends at the side in ev2401 and ev2090; the new engine frames those shots narrower (`CAMERA.md`).
