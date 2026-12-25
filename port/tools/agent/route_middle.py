@@ -88,12 +88,16 @@ def choose(item, limit=40):
 
 def walk(points, tol=0.3, steps=80):
     """Straight walks through the points (where the planner cuts a corner), reading on whatever someone says on the way
-    (people who speak as she passes stop her).  Ends early where the walk leaves the room or the story takes over."""
+    (people who speak as she passes stop her), fighting whoever catches her on the way.  Ends early where the walk leaves
+    the room or the story takes over."""
     here = route.state()["scene"]
     left = lambda s: s.get("mode") != 2 or s["scene"] != here
     for x, z in points:
         for _ in range(6):
             st = nav.walk_to(route.c, x, z, tol=tol, max_steps=steps, stop=left)
+            if st.get("mode") == 5 and st["scene"] == here:
+                fight_on()
+                continue
             if left(st):
                 return st
             p = st["player"]
@@ -120,6 +124,25 @@ def go(x, z, y=None, tol=0.3):
             return st, there
         fight_on()
     return st, there
+
+
+def trek(x, z, y=None, avoid=(), tol=0.4, m=None):
+    """go() over a floor the planner misjudges: the places in avoid (x, z) are shut to it from the start (debris and posts
+    that are not in the floor mesh, so it would plan through them and learn only by bumping into them, one replan
+    each).  m: the stick's ways (nav.learn_map's form), where the walker's probing steps would do harm."""
+    st = route.state()
+    nav._blocked_map = st["map"]
+    nav.BLOCKED[:] = [(bx, bz, st["player"][1]) for bx, bz in avoid]
+    for _ in range(8):
+        st, there = nav.go_to(route.c, x, z, y=y, tol=tol, m=m)
+        if there:
+            return st
+        if st.get("mode") == 5:
+            fight_on()
+            continue
+        if st.get("mode") != 2 or autoplay.windows(route.c):
+            break
+    return st
 
 
 def ladder(on, climb, off=None):
@@ -195,9 +218,13 @@ def down_to_the_train(trigger=2):
     door back): the station's camera is fixed, stick right +x and down +z."""
     here = route.state()["scene"]
     goto_trigger(trigger)
-    st = route.state()
-    station = st["scene"]
-    expect(station != here and station[2:4] == "18", "at a station's top")
+    expect(route.state()["scene"] not in (here, None) and route.state()["scene"][2:4] == "18", "at a station's top")
+    down_the_escalator()
+
+
+def down_the_escalator():
+    """From a station's top landing down the escalator going down (x 2) to the platform."""
+    station = route.state()["scene"]
     for _ in range(40):
         p = route.state()["player"]
         if abs(p[0] - 2.0) < 0.3:
@@ -339,11 +366,10 @@ def to_the_elsa():
     expect(flags.get(route.c, 315), "the Elsa's scene, ev3080 (flag 315)")
 
 
-def to_the_dock():
+def to_the_gun():
     # 326, "The dive": after the soldiers in the Residential Area (cf1751) back to the Elsa.  "Too dangerous going
     # unarmed": the corridor's door to the station (5) opens once Shion has her gun, in the box (1, -3) of the room
-    # behind door 1 (cf1881; it sets 3076).  Then the station (cf1841; soldiers on its platform) and the train to the Dock
-    # (cf1801)
+    # behind door 1 (cf1881; it sets 3076).  (Soldiers in the corridor: goto_trigger fights them.)
     goto_trigger(1, "cf1881")
     nav.go_to(route.c, 1.0, -1.6, tol=0.2)   # the box opens only from its front (+z): up to it, against it, CIRCLE
     nav.walk_to(route.c, 1.0, -3.0, tol=0.3, max_steps=20)
@@ -351,8 +377,20 @@ def to_the_dock():
     auto(4000)
     expect(flags.get(route.c, 3076), "Shion's gun from the box (flag 3076)")
     goto_trigger(1, "cf1751")
-    down_to_the_train(5)
-    fight_on()   # the soldiers on the platform
+    at()
+
+
+def to_the_station():
+    # the corridor's door 5 to its station (cf1841); goto_trigger fights the soldiers on the way (four fights, most of
+    # this leg's time)
+    goto_trigger(5, "cf1841")
+    at()
+
+
+def to_the_train():
+    # down to the platform, its soldiers, the train to the Dock (cf1801)
+    down_the_escalator()
+    fight_on()
     train(1800)
     at()
 
@@ -419,6 +457,342 @@ def into_the_dive():
     expect(flags.get(route.c, 327), "ev3160 (flag 327)")
 
 
+# ---- The Encephalon --------------------------------------------------------------------
+
+def down_the_street():
+    # 330, "Where are we?": a burning street (cf2420) with five robots on their beats, each with a searchlight; one that
+    # comes within a few metres of her sees her and fights (they do as the original build's enemy_1.c has them do: a
+    # player who backs away and waits is still caught).  Half the way, to the middle of the street before the last
+    # robot's beat (it crosses the way north at x 26 to 33): one fight or two, so the next leg has room for its own.
+    go(27.0, -3.0)
+    at()
+
+
+def into_memories():
+    # the street's north end (door 1) plays ev3200 and ev3210 (flag 331) and leaves her in cf2560: 333, "Memories"
+    goto_trigger(1)
+    auto(20000)
+    at()
+
+
+def to_the_manholes():
+    # cf2560's doors A and B are locked ("It's locked."), their buttons behind them: the way on is north, door 1 to
+    # cf2460, its door 2 to cf2470, the yard with the manholes
+    goto_trigger(1, "cf2460")
+    goto_trigger(2, "cf2470")
+    at()
+
+
+YARD_AVOID = ((-2.3, -13.4), (-8.9, -1.5))   # cf2470: a post and a slab the planner would walk through
+
+
+def across_the_yard():
+    # cf2470's open manhole is at its south-west end, past bands of floor between walls: the way goes north-east, along
+    # the east side and back west, then south.  Half of it, to (3.7, -9), so that the robots' fights and the walk fit in
+    # two legs.  The planner takes two ways the floor does not have: past a post at (-2.3, -13.4) and over the slab at
+    # (-8.9, -1.5).
+    st = trek(3.7, -9.0, avoid=YARD_AVOID, tol=0.6)
+    expect(math.hypot(st["player"][0] - 3.7, st["player"][2] + 9.0) < 1.0, "half across the yard")
+    at()
+
+
+def down_the_manhole():
+    # cf2470's open manhole (kick 2, at (-5, 9): "Go down the manhole?") leads to the sewer, cf2480, onto the foot of its
+    # ladder 1.  (The cover by the slab that can be shot open, kick 3, drops into the sewer's dead end.)
+    trek(-5.7, 9.0, avoid=YARD_AVOID)
+    kick(2)
+    choose(0)
+    auto(20000)
+    at()
+
+
+SEWER = ((0.0, -1.0), (1.0, 0.0))   # cf2480's fixed camera: stick up is -z, right is +x (nav.learn_map's form)
+
+
+def the_sewer_button():
+    # 333: cf2480 is three floors that do not meet: the walkways she comes down to, the channel below them with ladder 2
+    # (ev3220 at its top), and a ledge with a dead button (kick 1).  The walkways' button (kick 0, "Yes") opens a door
+    # (8064) on the way out north (door 3), which leads round through cf2430, cf2520, cf2530 and cf2540 back into the
+    # channel.  She arrives on ladder 1's foot: off it first with the stick, and no probing steps (stick up climbs it).
+    hold(128, 255, 10)
+    trek(7.56, -0.8, m=SEWER)
+    kick(0)
+    choose(0)
+    auto(3000)
+    at()
+
+
+def round_the_sewer():
+    # door 3 before ev3220 changes the party (8071: Shion's group goes on without some) and leads to cf2430; its door 2
+    # to cf2520
+    goto_trigger(3, "cf2430")
+    goto_trigger(2, "cf2520")
+    at()
+
+
+def to_cf2540():
+    # cf2520's door 2 to cf2530's south room (y 1.4), whose one way down to the rest is a ramp 0.6 m wide at x 0
+    # (z 8.9 to 7.4); then its door 6 to cf2540
+    goto_trigger(2, "cf2530")
+    trek(0.0, 9.6, tol=0.3)
+    nav.walk_to(route.c, 0.0, 6.5, tol=0.3)
+    goto_trigger(6, "cf2540")
+    at()
+
+
+def back_into_the_sewer():
+    # cf2540's door 3 (north, y -1) is reached along the south edge, up the planks (y 3.7) and over to the north side;
+    # the planner loses her on the planks, so they are walked corner to corner.  It leads into cf2480's channel.
+    trek(-9.6, 11.0, tol=0.5)
+    walk([(-0.4, 12.5), (0.55, 11.8), (2.3, 10.0), (4.3, 8.0), (3.5, 6.8), (2.0, 6.0), (0.9, 7.2), (-0.7, 8.2), (-4.5, 5.0),
+          (-5.1, 3.1), (-7.1, 1.5), (-8.4, 0.8), (-9.8, -2.4), (-11.6, -4.75), (-11.5, -5.6), (-5.15, -5.64), (-5.0, -6.0),
+          (-2.35, -6.48), (-0.1, -5.95), (2.03, -7.9), (2.2, -9.2), (3.0, -9.7), (3.0, -10.7), (3.0, -14.1), (5.0, -15.3)])
+    goto_trigger(3, "cf2480")
+    at()
+
+
+def up_ladder_2():
+    # along the channel east to ladder 2; its top plays ev3220 (flag 334) and leaves her in cf2490: 334
+    trek(21.5, -1.8, y=0.0)
+    expect(nav.ladder(route.c, 2, down=False), "up ladder 2")
+    auto(20000)
+    at()
+
+
+def to_the_log():
+    # cf2490's far end (door 2) is the forest, cf2500; in it the way east is a fallen log, from the ledge at (6.3, 3.3)
+    # down to the south-east floor: the planner walks her to its top end and stops there, not reading a log as floor
+    goto_trigger(2, "cf2500")
+    trek(6.5, 3.5, y=2.85)
+    at()
+
+
+def along_the_log():
+    walk([(6.3, 3.3), (8.7, 5.85), (11.2, 8.5), (12.0, 9.3)])
+    goto_trigger(2, "cf2510")
+    at()
+
+
+def the_winch():
+    # cf2510: the way on is the bridge across the stream, held up by a winch on the west bank (map unit 58, the room's
+    # broken(1)): shot down, it lowers the bridge (flag 8060).  (Bunnie's race to the east is a side room.)
+    for _ in range(4):   # the robots of the bank catch her on the way: fight, then on to the winch
+        st = nav.shoot(route.c, [b for b in nav.breakables(route.c) if b["id"] == 58][0]["i"])
+        if st.get("mode") == 5:
+            fight_on()
+        if flags.get(route.c, 8060):
+            break
+    auto(3000)
+    expect(flags.get(route.c, 8060), "the winch shot down, the bridge lowered")
+    at()
+
+
+def over_the_bridge():
+    # over the bridge to the far door (3): ev3230, ev3240, and cf2410: 336.  First off the winch's spot onto the bank's
+    # path (z 2.3): against the winch's post the walker's test steps slide along it and learn the stick turned, so by the
+    # stick as the bank's fixed camera has it (right is +z)
+    for _ in range(25):
+        st = route.state()
+        if st.get("mode") == 5:   # the bank's robots
+            fight_on()
+            continue
+        if st["player"][2] > 2.0:
+            break
+        c(op="step", lx=255, ly=128, n=10)
+    goto_trigger(3)
+    auto(20000)
+    at()
+
+
+def deeper_in():
+    # cf2410's door 2: ev3250 (flag 337), and cf2450: 337, "The door"
+    goto_trigger(2)
+    auto(20000)
+    at()
+
+
+def the_door():
+    # cf2450: the man by the door heals the party (charAllRecovery); the line before the door (kick 0) opens it (8077);
+    # through it (door 3): ev3260 (338), the fight in cf9021, ev3270 to ev3311, and cf1870, Jr.'s room on the Durandal: 346
+    talk_to(-3.7, -10.3, "the man who heals")
+    kick(0)
+    auto(3000)
+    expect(flags.get(route.c, 8077), "the door open")
+    goto_trigger(3)
+    auto(40000)
+    at()
+
+
+def back_to_the_foundation():
+    # 346: "take the shuttle at the Durandal's Dock Area Station".  Jr.'s room (door 1) to the corridor (cf1750), its door 5
+    # to the station (cf1840), the train to the Dock (cf1800), up to the waiting platform (Jr.'s gate is open since 310) and
+    # the shuttle's stairs (kick 3), "Yes": the Foundation's spaceport (cf2160)
+    goto_trigger(1, "cf1750")
+    goto_trigger(5, "cf1840")
+    train(1800)
+    nav.go_to(route.c, -1.0, -6.5, y=0.0, tol=0.4)   # the escalator going up (the planner takes either)
+    nav.walk_to(route.c, -1.0, -14.5, tol=0.5, max_steps=200)
+    expect(route.state()["player"][1] > 2.0, "up on the waiting platform")
+    for x, z in ((0.5, -16.0), (5.0, -16.0), (6.0, -17.0)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    kick(3)
+    ride()
+    at()
+
+
+def to_allen():
+    # The spaceport's pad is railed in but for a gap by the guard (x -8.5, z 6); the planner goes for it past the holes
+    # either side of the shuttle's steps (to z 10) and back up the steps, whose line asks to fly back: so down the steps
+    # and round the holes by hand (plain steps: walk() would answer that question).  Out of the spaceport (trigger 1) to
+    # the square (cf2130), its line into the hotel's street (kick 1, "Enter"; cf2030), the street's door 4 to cf2040:
+    # Allen there (npc20, only while 346 is set and 347 not) talks, ev3320 (347), ev3350, and cf1712 on the Durandal: 360
+    for x, z in ((-1.6, 10.6), (-3.5, 10.8), (-6.0, 9.0), (-8.0, 7.3), (-8.7, 6.1)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    goto_trigger(1, "cf2130")
+    kick(1)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf2030", "into the hotel's street (cf2030)")
+    goto_trigger(4, "cf2040")
+    talk_to(9.87, 1.71, "Allen")
+    auto(40000)
+    at()
+
+
+def to_the_attack():
+    # 360: "Gnosis are pouring into the Foundation": back over.  cf1712's lift (kick 0, "Yes") down to the Bridge station
+    # (cf1822); its arrival walks her out of the cabin in timed steps and clears 3067 last (before that, a press answers
+    # the cabin's own line, kick 1, "Go up?", and up she goes; with the events skipped she stays in its door, as off a
+    # train; 3067 is set only at the ride's end, so out is also z > -1.5, the cabin being beyond z -2).  The train to
+    # the Dock (cf1802), the shuttle as before to the spaceport (cf2160), out as before to the square (cf2130), whose
+    # line into the hotel's street (kick 1, "Enter") now leads to that street under attack (cf2170)
+    import walkall
+    skip = c(op="peek", addr="xsg_skip_events", off=0, n=4)["hex"] != "00000000"
+    autoplay.skip_events(route.c, False)
+    kick(0)
+    choose(0)
+    expect(route.c.g.until(lambda g: g.scene == "cf1822" and walkall.free(g) and not flags.get(route.c, 3067)
+                           and route.state()["player"][2] > -1.5, limit=3000, n=10),
+           "down to the Bridge station and out of the lift")
+    autoplay.skip_events(route.c, skip)
+    train(1800)
+    nav.go_to(route.c, -1.0, -6.5, y=0.0, tol=0.4)
+    nav.walk_to(route.c, -1.0, -14.5, tol=0.5, max_steps=200)
+    for x, z in ((0.5, -16.0), (5.0, -16.0), (6.0, -17.0)):
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    kick(3)
+    ride()
+    for x, z in ((-1.6, 10.6), (-3.5, 10.8), (-6.0, 9.0), (-8.0, 7.3), (-8.7, 6.1)):   # (to_allen's way off the pad)
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
+    goto_trigger(1, "cf2130")
+    kick(1)
+    choose(0)
+    read_until(lambda: route.state()["scene"] == "cf2170", "into the street under attack (cf2170)")
+    auto(4000)
+    at()
+
+
+def rescued():
+    return flags.get(route.c, 7092, 4)
+
+
+def ask(x, z, who, way=(), y=None):
+    """A resident of the Gnosis attack (flag 7092 counts them to 13) at (x, z): by the spots way to him if given (where
+    the planner would not take her: cf2180's man among the cut-outs is walled in but from one side; planned to the
+    first, straight on to the rest), a few steps towards him to face him, CIRCLE, read on; again until the count rises
+    (some ask for help first and go only when asked again), fighting whoever catches her on the way.  Up to 8 tries:
+    each fight on the way costs one."""
+    k = rescued()
+    for _ in range(8):
+        st, _ok = nav.go_to(route.c, *(way[0] if way else (x, z)), y=y, tol=0.3 if way else 1.0)
+        if st.get("mode") == 5:
+            fight_on()
+            continue
+        for wx, wz in way[1:]:
+            st = nav.walk_to(route.c, wx, wz, tol=0.3, max_steps=60)
+        if st.get("mode") == 5:
+            fight_on()
+            continue
+        nav.walk_to(route.c, x, z, tol=0.6, max_steps=6)
+        route.c(op="press", buttons="CIRCLE", hold=2, gap=20)
+        auto(4000)
+        if rescued() > k:
+            return
+    expect(False, f"{who} rescued ({rescued()} in all)")
+
+
+def the_safe():
+    # 360's residents (flag 7092 counts them to 13; no timer): cf2170's door 3 to cf2190, whose man (npc2) is shut in
+    # behind a safe door: the robot by it first (its fight's end sets 8103), then the lock (kick 1) takes four digits,
+    # 1028 by the script (the old man's hint: "photo... birthday"), and the lock again lets him out (7112).  (cf2170's
+    # man in white, npc2, a shop, stands by the entrance till all 13 are out: the walker's first probing steps bump him,
+    # and blocked it presses CIRCLE, which asks about his wares.  So clear of him by the stick, as the street's fixed
+    # camera has it: down is +z, left -x)
+    for lx, ly, n in ((128, 255, 10), (0, 128, 40)):
+        c(op="step", lx=lx, ly=ly, n=n)
+        if route.state().get("mode") == 5:
+            fight_on()
+    goto_trigger(3, "cf2190")
+    for _ in range(4):
+        st, _ok = nav.go_to(route.c, -9.0, 1.5, y=0.0, tol=0.5)
+        if st.get("mode") == 5:
+            fight_on()
+        if flags.get(route.c, 8103):
+            break
+    expect(flags.get(route.c, 8103), "the safe's robot beaten (8103)")
+    kick(1)
+    for d in (1, 0, 2, 8):
+        choose(d)
+    auto(1500)
+    expect(flags.get(route.c, 7121), "the safe open (7121)")
+    kick(1)
+    auto(4000)
+    expect(flags.get(route.c, 7112), "the man from the safe rescued (7112)")
+    at()
+
+
+def the_shutter():
+    # cf2180's back part (a man on a stack of crates) is shut off: its button is up on the ledge reached from cf2200 (its
+    # door 4, by cf2190's door 2).  "Press" raises the shutter and gives her the other floor (Chr.setID 2, flag 6041)
+    goto_trigger(2, "cf2200")
+    goto_trigger(4, "cf2180")
+    kick(0)
+    choose(0)
+    auto(4000)
+    expect(flags.get(route.c, 6041), "the shutter up (6041)")
+    at()
+
+
+def the_crates():
+    # the ledge has no way down: round by cf2200, cf2190 and cf2170 to cf2180's ground door.  The man stands on the
+    # crates (the top one, K5, carries him); a crate shot drops the one above to the floor (broken()), so three shots
+    # at the bottom one bring him down within reach
+    for n, scene in ((2, "cf2200"), (1, "cf2190"), (1, "cf2170"), (4, "cf2180")):
+        goto_trigger(n, scene)
+    for _ in range(8):
+        stack = sorted([b for b in nav.breakables(route.c) if abs(b["x"] + 5.86) < 0.3], key=lambda b: b["y"])
+        if len(stack) <= 1:
+            break
+        if nav.shoot(route.c, stack[0]["i"]).get("mode") == 5:
+            fight_on()
+        auto(300)
+    ask(-5.86, -8.71, "the man on the crates")
+    # out of the stacks' corner before the leg's save: a room loaded again has its crates back as they were, and they
+    # would stand where she is
+    nav.go_to(route.c, -7.0, -3.0, y=0.0, tol=0.5)
+    at()
+
+
+def the_cutouts():
+    # the other man stands among cardboard cut-outs, walled in but from the north-east: in from there; the first word,
+    # he asks to be left alone, the second, he goes.  Then out to cf2170
+    way = ((12.9, 1.6), (12.87, 0.14), (12.03, -0.646))   # (the planner goes in from the south-west, through them)
+    ask(11.68, -0.98, "the man among the cut-outs", way=way, y=0.0)
+    for x, z in way[-2::-1]:   # out the way she came
+        nav.walk_to(route.c, x, z, tol=0.3, max_steps=60)
+    goto_trigger(1, "cf2170")
+    at()
+
+
 SLOW = set()
 LEGS = [
     ("m_start", [], {}),
@@ -428,9 +802,40 @@ LEGS = [
     ("m_kukai", [to_the_shuttle], {"scene": "cf2130", "flags": {311: 1, 7153: 1}, "goal": "The Kukai Foundation"}),
     ("m_hotel", [to_the_hotel], {"scene": "cf2130", "flags": {314: 1}, "goal": "The Kukai Foundation"}),
     ("m_elsa", [to_the_elsa], {"scene": "cf1751", "flags": {315: 1, 326: 1}, "goal": "The dive"}),
-    ("m_dock", [to_the_dock], {"scene": "cf1801", "flags": {3076: 1}, "goal": "The dive"}),
+    ("m_gun", [to_the_gun], {"scene": "cf1751", "flags": {3076: 1}, "goal": "The dive"}),
+    ("m_station", [to_the_station], {"scene": "cf1841", "goal": "The dive"}),
+    ("m_dock", [to_the_train], {"scene": "cf1801", "goal": "The dive"}),
     ("m_aboard", [aboard], {"scene": "cf0621", "goal": "The dive"}),
     ("m_dive", [into_the_dive], {"scene": "cf2420", "flags": {327: 1, 330: 1}, "goal": "Where are we?"}),
+    ("m_street", [down_the_street], {"scene": "cf2420", "goal": "Where are we?"}),
+    ("m_memories", [into_memories], {"scene": "cf2560", "flags": {331: 1}, "goal": "Memories"}),
+    ("m_manholes", [to_the_manholes], {"scene": "cf2470", "goal": "Memories"}),
+    # one_hit from here: the Encephalon's robots catch her in every room, the party has spent its Med Kits by the sewer,
+    # the shop before the dive (cf0621's robot, shop 8) sells none, and saving at cf2520's save point leaves the HP as
+    # they are; the auto battle then loses the sewer's fights
+    ("m_yard", [across_the_yard], {"scene": "cf2470", "goal": "Memories", "cheats": ["one_hit"]}),
+    ("m_manhole", [down_the_manhole], {"scene": "cf2480", "goal": "Memories", "cheats": ["one_hit"]}),
+    ("m_button", [the_sewer_button], {"scene": "cf2480", "flags": {8064: 1}, "cheats": ["one_hit"]}),
+    ("m_round", [round_the_sewer], {"scene": "cf2520", "flags": {8071: 1}, "cheats": ["one_hit"]}),
+    ("m_cf2540", [to_cf2540], {"scene": "cf2540", "cheats": ["one_hit"]}),
+    ("m_channel", [back_into_the_sewer], {"scene": "cf2480", "cheats": ["one_hit"]}),
+    ("m_ladder", [up_ladder_2], {"scene": "cf2490", "flags": {334: 1}, "cheats": ["one_hit"]}),
+    ("m_forest", [to_the_log], {"scene": "cf2500", "cheats": ["one_hit"]}),
+    ("m_log", [along_the_log], {"scene": "cf2510", "cheats": ["one_hit"]}),
+    ("m_winch", [the_winch], {"scene": "cf2510", "flags": {8060: 1}, "cheats": ["one_hit"]}),
+    ("m_bridge", [over_the_bridge], {"scene": "cf2410", "flags": {336: 1}, "goal": "Deeper in", "cheats": ["one_hit"]}),
+    ("m_deeper", [deeper_in], {"scene": "cf2450", "flags": {337: 1}, "goal": "The door", "cheats": ["one_hit"]}),
+    # the fight in cf9021 is lost without one_hit even with the party healed: its levels are a player's who fled most fights
+    ("m_door", [the_door], {"scene": "cf1870", "flags": {338: 1}, "goal": "Back to the Foundation",
+                            "cheats": ["one_hit"]}),
+    ("m_shuttle", [back_to_the_foundation], {"scene": "cf2160", "goal": "Back to the Foundation"}),
+    ("m_allen", [to_allen], {"scene": "cf1712", "flags": {347: 1, 360: 1}, "goal": "The Gnosis attack"}),
+    # one_hit in the attack too: its Gnosis fights take the auto battle over 80 s each at the party's levels
+    ("m_attack", [to_the_attack], {"scene": "cf2170", "goal": "The Gnosis attack", "cheats": ["one_hit"]}),
+    ("m_safe", [the_safe], {"scene": "cf2190", "flags": {7112: 1}, "cheats": ["one_hit"]}),
+    ("m_shutter", [the_shutter], {"scene": "cf2180", "flags": {6041: 1}, "cheats": ["one_hit"]}),
+    ("m_crates", [the_crates], {"scene": "cf2180", "flags": {7110: 1}, "cheats": ["one_hit"]}),
+    ("m_cutouts", [the_cutouts], {"scene": "cf2170", "flags": {7109: 1}, "cheats": ["one_hit"]}),
 ]
 
 

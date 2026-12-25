@@ -457,12 +457,45 @@ takes the pad (state 14 in `twsys_init.c`, not while it fades in).
 
 Then the second chapter, played and checked the same way: the night at the Foundation's hotel (`m_hotel`, cf2050, flag 7123 to 2;
 before it the party will not board the Elsa), back to the Elsa at the Durandal's Dock and aboard (`m_elsa`, ev3080 to ev3140, the
-soldiers' fight, cf1751, 326, "The dive"), Shion's gun from cf1881 and the train through the soldiers to the Dock (`m_dock`), over
+soldiers' fight, cf1751, 326, "The dive"), Shion's gun from cf1881 (`m_gun`), the corridor's four fights to the station (`m_station`,
+cf1841) and the train to the Dock (`m_dock`), over
 the ledge onto the Elsa's roof and down inside (`m_aboard`, cf0621), her two lifts to the dive (`m_dive`, ev3160 to ev3190, the
 Encephalon cf2420, 330, "Where are we?"). No fault of the game on the way. What the script needs: Matthews by the gangway asks about
 the Dock Colony to whoever presses near him (passed on the gangway's far side); the attacked Dock's ledge is reached by two ladders the
 planner does not know; a lift's line in cf0621 asks again at every second crossing, so she leaves a lift with the stick held, not
-with the walker's first probing steps. `m_dock` takes up to 100 s, nearly all of it in its fights.
+with the walker's first probing steps. That asking is the game's own: the touch lines fire on every new entry
+(`Check_Locater` in `call_java_method.c`, the same as the original build's) and the room's script answers each one. The longest
+leg is `m_station`, about 80 s, nearly all of it in its fights.
+
+Then the Encephalon, played and checked: the burning street (`m_street`, cf2420, its robots), ev3200 and ev3210 into the memories
+(`m_memories`, cf2560, 333, "Memories"), north to the manhole yard (`m_manholes`, cf2470), across it and down the manhole (`m_yard`,
+`m_manhole`, cf2480), the sewer's button (`m_button`, flag 8064), round through cf2430 (8071, the party changes), cf2520 and cf2530
+(`m_round`, `m_cf2540`) and cf2540's planks back into the sewer's channel (`m_channel`), up its ladder 2 (`m_ladder`, ev3220, cf2490,
+334). Fixed on the way: the auto battle crashed on an enemy with no plain attack (cf2480's GUNO008, technique 0: `dataTecGet` gives
+nothing), and hit enemies whose every blow heals them (the GUNO008 again, the unit flag `calcSpec` reverses with); it leaves those
+alone now (`auto_fight.c expect`). What the script needs: the robots see her at a few metres all round and catch her whatever she
+does (the original build's `enemy_1.c` is the same), so every room is fought through; cf2480 is three floors that do not meet,
+joined by ladders and the loop through four rooms, which the planner knows nothing of (`.work/tools/middle/meshmap.py` draws a
+room's floor pieces, doors and kick lines); cf2530's way down is a ramp 0.6 m wide, cf2540's planks are walked corner to corner.
+From `m_yard` on the legs have `one_hit`: the party has spent its Med Kits by the sewer, the shop robot before the dive (cf0621,
+shop 8) sells only weapons, and saving at cf2520's save point left the HP as they were; without it the auto battle loses there.
+No fault of the game on the way.
+
+Then the rest of the Encephalon and back to the Foundation, played and checked: along the fallen log through the forest (`m_forest`,
+`m_log`, cf2500, cf2510), the winch shot down for the bridge (`m_winch`, 8060), over it (`m_bridge`, ev3230, ev3240, cf2410, 336),
+`m_deeper` (ev3250, cf2450, 337), the door and the fight in cf9021 (`m_door`, ev3260 to ev3311, cf1870, 346, "Back to the
+Foundation"; still `one_hit`: that fight is lost without it even after the man by the door has healed the party), the shuttle back
+(`m_shuttle`, cf2160), Allen in the hotel's street (`m_allen`, ev3320, ev3350, cf1712, 360, "The Gnosis attack"), the lift, train
+and shuttle back over into the street under attack (`m_attack`, cf2170). Then 360's residents (flag 7092 counts them to 13), legs with
+`one_hit` again, its Gnosis fights take the auto battle over 80 s each: cf2190's man in the safe (`m_safe`: the robot by it, the
+code 1028), the shutter button on cf2180's ledge by way of cf2200 (`m_shutter`), round to cf2180's ground for the man on the crates
+(`m_crates`, three shots at the stack's bottom) and the one among the cut-outs (`m_cutouts`). What the script needs: cf2170, cf2180
+and cf2210 have two to four collision floors that a crank, a button or a ladder switches between (`Chr.setID`); `nav.floor_mesh`
+now gives only the one she walks on, it merged them and sent her at walls. A room loaded again has its shot crates back where
+they stood, so a leg must not end (and save) by them: she would be inside them. cf2170's shopkeeper stands by the entrance till
+all 13 are out; the walker presses CIRCLE when blocked, so it is passed by the stick. No fault of the game on the way. Left:
+cf2210 (three, one done in a probe: shoot the statue he stands on), cf2220, cf2230, cf2240 and cf2170's caged man (his gate
+opens from cf2170's top floor), then 361 to 373.
 
 ## Never tested
 
