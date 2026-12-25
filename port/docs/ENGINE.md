@@ -188,6 +188,11 @@ The images made during play (the picture brought to the window, the buffers' cop
 (`IMAGE_MISC_FORCE_NO_DEDICATED_BIT`): with memory of their own each, one took 26 to 112 ms now and then (NVIDIA). The star skies find the middle brightness around
 each texel by counting (texels are whole numbers to 255), not by sorting: a 256 x 256 one is made in 6 ms instead of 23, the same to the bit.
 
+The renderer's heap (glibc, `eg_heap.cpp`): blocks from 256 KB up are mapped, and given back whole when freed. glibc would otherwise raise that limit to
+the size of a block that is freed, and from then on keep the decoded textures and skies in the heaps of the threads that made them, where what is freed
+stays in the process: xsg-gpu grew by 60 to 150 MB over rooms. A picture's lists of parts, joints and vertices (a megabyte or two) go on to the next
+picture when its step goes (`eg_frames.cpp`) instead of growing from nothing each time, which with the fixed limit cost 60 000 page faults a second.
+
 ## Pipelines ahead
 
 On a first start (no pipeline cache, none of the driver's) every pipeline a draw meets is made on the draw thread, 30 to 300 ms each: a stutter in the first

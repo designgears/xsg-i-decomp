@@ -138,6 +138,8 @@ struct Frame {
     std::shared_ptr<Before> before = std::make_shared<Before>();
     void Clear() { items.clear(), parts.clear(), joints.clear(), cams.clear(), prims.clear(), prim_vertices.clear(), unnamed = large = show = 0, before = std::make_shared<Before>(); }
 };
+/* An empty frame, with the room of one that went (eg_frames.cpp) */
+Frame TakeFrame();
 
 }  // namespace eg
 

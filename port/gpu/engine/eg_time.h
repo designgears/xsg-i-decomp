@@ -42,6 +42,7 @@ struct Step {
     std::vector<EgView> views;      /* without the third-person camera: the game's own */
     int64_t came;
     std::vector<float> went;        /* how far each part came since the step before; < 0: not known */
+    ~Step();                        /* its frame's lists go to the next one (TakeFrame) */
 };
 using StepRef = std::shared_ptr<Step>;
 

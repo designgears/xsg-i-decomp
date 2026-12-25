@@ -719,7 +719,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     if (g_frame.items.empty()) return;
     auto n = std::make_shared<Step>();
     n->f = std::move(g_frame);
-    g_frame = {};
+    g_frame = TakeFrame();
     std::copy_n(g_cams, 64, n->cams);
     n->f.cams.assign(g_cams, g_cams + 64);
     n->s = s;
