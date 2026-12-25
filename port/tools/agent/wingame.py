@@ -349,10 +349,26 @@ class WinGame(xsgagent.Game):
         for v, b in ((300, "START"), (1100, "START"), (1200, "CIRCLE")):
             self.run_to(v)
             self.step(b, n=4)
-        for _ in range(8):          # a busy disc: the logos took longer, and those presses went to them
-            if self.until(lambda g: g.u32("xsg_room_frame"), limit=1200):
+        target = self.room_scene()
+        try:   # with them skipped the boot's events race by, and a held button could reach the scene itself
+            fast = self.cfg_value(os.path.join(self.dir, "settings.ini"), "skip_events") != "0"
+        except KeyError:
+            fast = False
+        film = lambda g: not fast and g.scene.startswith("ev") and g.scene != target   # noqa: E731
+        for _ in range(12):         # a busy disc: the logos took longer, and those presses went to them
+            if self.until(lambda g: g.u32("xsg_room_frame") or film(g), limit=1200) and self.u32("xsg_room_frame"):
                 break
-            if self.scene == "-":   # still the title
+            if film(self):          # a film on the way (without skip_events = jump): skipped as a player does, TRIANGLE
+                self.step("TRIANGLE", n=45)   # held ([game] skip); START would only open the pause card
+                self.step(0, n=30)
+            elif self.scene == "-":   # still the title
+                if self.pm_screen() == 4:   # with saves its focus is on Continue, and START opened Load
+                    from hudview import Hud
+                    hud = Hud(self)
+                    self.ui("back")       # the title comes back on Continue: New game is the row above
+                    self.until(lambda g: (hud.read().get("title") or {}).get("fade") == 0, limit=600, n=10)
+                    self.step("UP", n=4)
+                    self.step(0, n=10)
                 self.step("START", n=4)
                 for _ in range(3):  # the opening film may be on: START ends it, and the title comes up after that
                     self.step(0, n=90)
@@ -364,6 +380,21 @@ class WinGame(xsgagent.Game):
             self.run_to(at + v)
             self.step(b, n=3)
         return self
+
+    def room_scene(self):
+        """The scene the [debug] room (rooms.c's table) or jump goes to; "" for neither."""
+        cfg = os.path.join(self.dir, "settings.ini")
+        for key in ("room", "jump"):
+            try:
+                name = self.cfg_value(cfg, key)
+            except KeyError:
+                continue
+            if key == "jump":
+                return name.split(":")[0]
+            src = open(os.path.join(ROOT, "port", "runtime", "rooms.c"), encoding="utf-8").read()
+            m = re.search(r'\{"' + re.escape(name) + r'", "(\w+)"', src)
+            return m.group(1) if m else ""
+        return ""
 
     def room_pad(self):
         name = self.cfg_value(os.path.join(self.dir, "settings.ini"), "room")

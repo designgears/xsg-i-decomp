@@ -27,8 +27,6 @@ As of 2026-12-25. Take a line out when it is done.
   scene's end 0.5 to 0.7 of it; no card-side gap found. At the start of ev1140 (68 ms on Raphael, w1-scene's sampling in
   `.work/tools/scene/lean2/res`) the presenting thread waits on Granite's device lock, dropping its last picture (`destroy_image`), while the
   main thread holds that lock waiting for the card: not looked into. Not measured on the M1.
-- The test harness's `enter_room` (`port/tools/agent/wingame.py`) presses START to end the opening film, which now opens the game's
-  pause: a `debug.room` without `debug.skip_events = jump` never reaches its scene (seen on Linux and the Mac, 2026-12-25).
 - Presets (ENGINE.md "Presets"): in motion only a walk, a turn and a slope in the square, a fight and a close-up looked at; the contact patch
   also up cf1850's ramp and cf2210's stairs and under a flying Wyrm in a fight (not a jump of the leader's);
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
@@ -148,7 +146,18 @@ Left over:
   again and Continue, at the same place with the same money, flags and party (`.work/shots/mac-game/mac3/journey`); 29 pieces of two minutes from w1-log's story saves, fights, films, the
   three minigames and later rooms (cf2070 twice, A Small Paradise, where the heap change was made on Windows): no crash, no wrong
   picture in the 16 looked at, the game 67 to 91 MB and the renderer 200 to 570 MB with no steady growth (`.work/tools/mac-game/mac3soak.sh`,
-  `.work/shots/mac-game/soak`). Each piece is a fresh start: growth over an hour of one game was not seen.
+  `.work/shots/mac-game/soak`).
+  One game kept up for 35 minutes (2026-12-26, the app, `.work/tools/mac-game/long.py`, `logs/long_mac.tsv`): 38 rounds of under a minute against
+  the same process, uncapped (1.84 million vblanks, about 8.5 hours of game time), each a story save loaded in play, a walk, F5, the camp menu,
+  two rooms, a fight and F9, a film and F9. No crash. The game 91 to 95 MB (94 from the sixth round on), 5 threads, 11 files; the renderer
+  370 MB at first, then 535 to 595 (two rounds at 641 and 646 came back), 12 or 13 threads, 22 files; the engine's kept meshes, sets and images
+  rise and fall with the room. Nothing grows without coming back. The `way_off` save loads into ev1410, which CIRCLE does not end: its rounds ran
+  over three minutes, the round after went on. Not run: Linux, the minigames, the theater.
+- The M1 on a first start's settings (2026-12-26; the Standard look over the defaults, 1920x1080 headless, at real speed,
+  `.work/tools/mac-game/firstfps.sh`): a fight fought (battle_win) and the busy square (cf2560, standing) hold 60 vblanks and 30 game
+  frames a second throughout; the card takes 5.8 to 8.6 ms a picture in the fight (longest 13.9, automatic resolution at 1.00 of the window) and
+  7.6 in the square (longest 8.6, at 0.67), against 16.7. xsg-gpu's "over 20 ms" counts the wall time between vsyncs headless (also on the
+  RTX 5090), not the card. Not measured: a real window and its presents, walking in the square, the desktop without its animated wallpaper.
 - The `.app` (PACKAGING.md): seen headless, from a new owner's first start (setup screen, wrong and missing disc) to the
   title; not yet opened from the Finder in a window, so Gatekeeper's dialogs are written from Apple's documented
   behaviour, not seen.
@@ -285,6 +294,12 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   first shop is later (cf0390, Mission 3). On the Techs page nothing says that right goes to the Upgrades (A there is Assign).
 - Since a START or TRIANGLE pressed in the fade into a room is kept (STAGE10_INPUT.md), one mashed to skip a scene that lands in
   that fade opens the pause or the camp menu, where it used to be dropped; a held TRIANGLE (the skip) does not. Not seen in play.
+- The logos and the opening films of a New game, movies on, by keyboard and mouse (2026-12-26, headless on Linux, `.work/tools/mac-game/opening.py`,
+  `.work/shots/mac-game/opening`): at the logos START goes to the title, TRIANGLE held does nothing, and a click gives black where the clouds
+  would be (believed to move the logos on; not followed). In the prologue movie and the opening movie a held TRIANGLE (F) or the left button
+  held on Hold to skip skips to the next movie, then to ev1010, and in ev1010 to the field; START opens the pause card (Resume, Skip cutscene)
+  and START again goes on; a click elsewhere only shows Hold to skip, and the film plays on. Not checked: START and a click inside ev1010,
+  a real pad, a real window, the Mac.
 
 ## Bugs
 - Clicks in the fight music (2026-12-26, `.work/tools/sound2/stretch.py --plan fight`, `devcheck.py`; `.work/shots/sound2/fi1`, `fi2`,
