@@ -180,6 +180,9 @@ void xglCdControlThread(void)
             sceCdPowerOff(&power_status);
         }
 
+#ifdef PORT_HOST
+    next_file:
+#endif
         switch (CD_READ_CONTROL->dispatch_state) {
         case 2:
             switch (CD_READ_CONTROL->read_poll_mode) {
@@ -190,8 +193,14 @@ void xglCdControlThread(void)
                 extract(CD_READ_CONTROL->extract_destination,
                         CD_READ_CONTROL->extract_source,
                         CD_READ_CONTROL->extract_byte_count);
-                if (queue_next() == 0)
+                if (queue_next() == 0) {
+#ifdef PORT_HOST
+                    extern int xsg_cd_more(void); /* runtime/disc.c: no drive to wait for, the next file now */
+                    if (xsg_cd_more())
+                        goto next_file;
+#endif
                     continue;
+                }
                 sceCdPause();
                 continue;
             case 1:

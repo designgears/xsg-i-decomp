@@ -279,6 +279,22 @@ int sceCdGetDiskType(void) { return 0x14; /* SCECdPS2DVD */ }
 int sceCdStatus(void) { return 0; }
 int sceCdGetError(void) { return cd_error; }
 int sceCdSync(int m) { (void)m; return 0; }
+/* src/main/xgl_cd.c: the CD thread has finished a queued file and may start the next in the same turn.  A read here is
+   done when asked for, so only the turns (one per step of the game, two vblanks) spaced the files out, as the PS2's
+   drive did.  4 ms a vblank, so the unpacking does not hold up the step. */
+int xsg_cd_more(void)
+{
+    static unsigned frame = ~0u;
+    static struct timespec t0;
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (frame != xsg_frame) {
+        frame = xsg_frame;
+        t0 = now;
+    }
+    return (now.tv_sec - t0.tv_sec) * 1000000000LL + (now.tv_nsec - t0.tv_nsec) < 4000000;
+}
 int sceCdBreak(void) { return 1; }
 int sceCdPause(void) { return 1; }
 int sceCdStandby(void) { return 1; }
