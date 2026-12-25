@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autoplay  # noqa: E402
 import flags  # noqa: E402
+import grow  # noqa: E402
 import nav  # noqa: E402
 import route  # noqa: E402
 from route import auto, expect, goto_trigger, say  # noqa: E402
@@ -33,6 +34,22 @@ def c(**a):
 
 def at():
     say("  at", route.state(), "point", route.point(), "goal", repr(route.log_goal(route.c.g)))
+
+
+def spend_points():
+    """The E.Pts and T.Pts the fights gave, spent in the camp menu as a player does between rooms (grow.py): the sewer's
+    robots, at the levels this route reaches, are beaten only by a party that spent them."""
+    g = route.c.g
+    for _ in range(4):
+        if route.state().get("mode") == 5:   # (a leg saved by an enemy starts in its fight, a moment after the load)
+            fight_on()
+        g.press("TRIANGLE", 3, 20)
+        if g.pm_screen() == autoplay.PM_SCREEN_CAMP:
+            grow.spend(g, log=say)
+            g.pm(autoplay.PM_CORE_CLOSE)
+            g.until(lambda g: not g.pm_screen(), limit=120)
+            return
+    expect(False, "the camp menu open, to spend the points")
 
 
 def kick(n, over=0.0):
@@ -599,10 +616,15 @@ def up_ladder_2():
     at()
 
 
-def to_the_log():
-    # cf2490's far end (door 2) is the forest, cf2500; in it the way east is a fallen log, from the ledge at (6.3, 3.3)
-    # down to the south-east floor: the planner walks her to its top end and stops there, not reading a log as floor
+def to_cf2500():
+    # cf2490's far end (door 2) is the forest, cf2500 (a leg of its own: the robots on the way take two or three fights)
     goto_trigger(2, "cf2500")
+    at()
+
+
+def to_the_log():
+    # in the forest the way east is a fallen log, from the ledge at (6.3, 3.3) down to the south-east floor: the planner
+    # walks her to its top end and stops there, not reading a log as floor
     near = lambda: math.hypot(route.state()["player"][0] - 6.5, route.state()["player"][2] - 3.5) < 0.6
     for _ in range(3):   # (trek gives up while the room's arrival or a fight still holds her)
         on_arrival()
@@ -1235,6 +1257,8 @@ def the_spaceport_talk():
         nav.walk_to(route.c, x, z, tol=0.3, max_steps=80)
     kick(1, over=0.6)
     auto(3000)
+    # off the line again before the leg's save: once the menu did not open there after the talk (after_momo starts here)
+    nav.walk_to(route.c, -8.0, 7.3, tol=0.3, max_steps=40)
     at()
 
 
@@ -1282,50 +1306,60 @@ LEGS = [
     ("m_street", [down_the_street], {"scene": "cf2420", "goal": "Where are we?"}),
     ("m_memories", [into_memories], {"scene": "cf2560", "flags": {331: 1}, "goal": "Memories"}),
     ("m_manholes", [to_the_manholes], {"scene": "cf2470", "goal": "Memories"}),
-    # the sewer without one_hit as far as cf2540's planks: the Encephalon's robots catch her in every room and nothing heals
-    # here before cf2450's man (its save points only save, in the original too), so the auto battle lives on the Med Kits
-    # and Revives the hotel's shop sold (m_hotel)
-    ("m_yard", [across_the_yard], {"scene": "cf2470", "goal": "Memories"}),
-    ("m_manhole", [down_the_manhole], {"scene": "cf2480", "goal": "Memories"}),
-    ("m_button", [the_sewer_button], {"scene": "cf2480", "flags": {8064: 1}}),
-    ("m_cf2430", [to_cf2430], {"scene": "cf2430"}),
-    ("m_round", [round_the_sewer], {"scene": "cf2520", "flags": {8071: 1}}),
-    ("m_cf2540", [to_cf2540], {"scene": "cf2540"}),
-    ("m_planks", [up_the_planks], {"scene": "cf2540"}),
-    # one_hit again from here: cf2540's robots beat the party fully healed (a fight right after m_planks' save, lost in
-    # 55 s; the one before it cost 8 Med Kits): the auto battle at the levels of a player who fled most fights
-    ("m_channel", [back_into_the_sewer], {"scene": "cf2480", "cheats": ["one_hit"]}),
-    ("m_ladder", [up_ladder_2], {"scene": "cf2490", "flags": {334: 1}, "cheats": ["one_hit"]}),
-    ("m_forest", [to_the_log], {"scene": "cf2500", "cheats": ["one_hit"]}),
-    ("m_log", [along_the_log], {"scene": "cf2510", "cheats": ["one_hit"]}),
-    ("m_winch", [the_winch], {"scene": "cf2510", "flags": {8060: 1}, "cheats": ["one_hit"]}),
-    ("m_bridge", [over_the_bridge], {"scene": "cf2410", "flags": {336: 1}, "goal": "Deeper in", "cheats": ["one_hit"]}),
-    ("m_deeper", [deeper_in], {"scene": "cf2450", "flags": {337: 1}, "goal": "The door", "cheats": ["one_hit"]}),
-    # the fight in cf9021 is lost without one_hit even with the party healed: its levels are a player's who fled most fights
-    ("m_door", [the_door], {"scene": "cf1870", "flags": {338: 1}, "goal": "Back to the Foundation",
-                            "cheats": ["one_hit"]}),
+    # the sewer without one_hit: the Encephalon's robots catch her in every room and nothing heals here before cf2450's
+    # man (its save points only save, in the original too), so the auto battle lives on the Med Kits and Revives the
+    # hotel's shop sold (m_hotel), and wins only with the points spent before each leg (spend_points; without them
+    # cf2540's robots beat the party fully healed).  The fights at the game's fastest battle speed (a player's setting:
+    # only what is watched goes faster), and the legs split where three fights would take them past 120 s
+    ("m_yard", [spend_points, across_the_yard], {"scene": "cf2470", "goal": "Memories", "battle_speed": "fastest"}),
+    ("m_manhole", [spend_points, down_the_manhole], {"scene": "cf2480", "goal": "Memories", "battle_speed": "fastest"}),
+    ("m_button", [spend_points, the_sewer_button], {"scene": "cf2480", "flags": {8064: 1}, "battle_speed": "fastest"}),
+    ("m_cf2430", [spend_points, to_cf2430], {"scene": "cf2430", "battle_speed": "fastest"}),
+    ("m_round", [spend_points, round_the_sewer], {"scene": "cf2520", "flags": {8071: 1}, "battle_speed": "fastest"}),
+    ("m_cf2540", [spend_points, to_cf2540], {"scene": "cf2540", "battle_speed": "fastest"}),
+    ("m_planks", [spend_points, up_the_planks], {"scene": "cf2540", "battle_speed": "fastest"}),
+    ("m_channel", [spend_points, back_into_the_sewer], {"scene": "cf2480", "battle_speed": "fastest"}),
+    ("m_ladder", [spend_points, up_ladder_2], {"scene": "cf2490", "flags": {334: 1}, "battle_speed": "fastest"}),
+    ("m_cf2500", [spend_points, to_cf2500], {"scene": "cf2500", "battle_speed": "fastest"}),
+    ("m_forest", [spend_points, to_the_log], {"scene": "cf2500", "battle_speed": "fastest"}),
+    ("m_log", [spend_points, along_the_log], {"scene": "cf2510", "battle_speed": "fastest"}),
+    ("m_winch", [spend_points, the_winch], {"scene": "cf2510", "flags": {8060: 1}, "battle_speed": "fastest"}),
+    ("m_bridge", [spend_points, over_the_bridge], {"scene": "cf2410", "flags": {336: 1}, "goal": "Deeper in",
+                                                   "battle_speed": "fastest"}),
+    ("m_deeper", [spend_points, deeper_in], {"scene": "cf2450", "flags": {337: 1}, "goal": "The door",
+                                             "battle_speed": "fastest"}),
+    # one_hit for Tiamat (cf9021) only: without it lost three times in three (2026-12-26: lost, still going at the leg's
+    # 120 s, lost) by a front line of Shion 21, Jr. 20 and chaos 22 with the points spent, where the play plan has 25 and
+    # no less than 22 (play_plan.LEVELS 337)
+    ("m_door", [spend_points, the_door], {"scene": "cf1870", "flags": {338: 1}, "goal": "Back to the Foundation",
+                                          "battle_speed": "fastest", "cheats": ["one_hit"]}),
     ("m_shuttle", [back_to_the_foundation], {"scene": "cf2160", "goal": "Back to the Foundation"}),
     ("m_allen", [to_allen], {"scene": "cf1712", "flags": {347: 1, 360: 1}, "goal": "The Gnosis attack"}),
-    # one_hit in the attack too: its Gnosis fights take the auto battle over 80 s each at the party's levels
-    ("m_attack", [to_the_attack], {"scene": "cf2170", "goal": "The Gnosis attack", "cheats": ["one_hit"]}),
-    ("m_safe", [the_safe], {"scene": "cf2190", "flags": {7112: 1}, "cheats": ["one_hit"]}),
-    ("m_shutter", [the_shutter], {"scene": "cf2180", "flags": {6041: 1}, "cheats": ["one_hit"]}),
-    ("m_crates", [the_crates], {"scene": "cf2180", "flags": {7110: 1}, "cheats": ["one_hit"]}),
-    ("m_cutouts", [the_cutouts], {"scene": "cf2170", "flags": {7109: 1}, "cheats": ["one_hit"]}),
-    ("m_statue", [the_statue], {"scene": "cf2170", "flags": {7113: 1}, "cheats": ["one_hit"]}),
-    ("m_roofs", [up_to_the_roofs], {"scene": "cf2170", "cheats": ["one_hit"]}),
-    ("m_cage", [the_cage], {"scene": "cf2170", "flags": {7122: 1}, "cheats": ["one_hit"]}),
-    ("m_counter", [the_cleaners_counter], {"scene": "cf2210", "flags": {7117: 1}, "cheats": ["one_hit"]}),
-    ("m_child", [the_child], {"scene": "cf2210", "flags": {7115: 1}, "cheats": ["one_hit"]}),
-    ("m_bakery", [round_the_bakery], {"scene": "cf2210", "cheats": ["one_hit"]}),
-    ("m_garage", [the_garage], {"scene": "cf2240", "flags": {7120: 1}, "cheats": ["one_hit"]}),
-    ("m_king", [king_and_the_shelf], {"scene": "cf2240", "flags": {7119: 1, 6047: 1}, "cheats": ["one_hit"]}),
-    ("m_cat", [the_cat], {"scene": "cf2210", "flags": {7114: 1}, "cheats": ["one_hit"]}),
-    ("m_bars", [the_cleaners_back], {"scene": "cf2230", "flags": {7116: 1}, "cheats": ["one_hit"]}),
-    ("m_stairs", [the_stairs_button], {"scene": "cf2210", "flags": {6045: 1}, "cheats": ["one_hit"]}),
-    ("m_baker", [the_baker], {"scene": "cf2220", "flags": {7118: 1}, "cheats": ["one_hit"]}),
-    ("m_rest", [back_to_the_street], {"scene": "cf2170", "cheats": ["one_hit"]}),
-    ("m_boss", [the_street_boss], {"scene": "cf2170", "flags": {8107: 1}, "cheats": ["one_hit"]}),
+    ("m_attack", [spend_points, to_the_attack], {"scene": "cf2170", "goal": "The Gnosis attack",
+                                                 "battle_speed": "fastest"}),
+    ("m_safe", [spend_points, the_safe], {"scene": "cf2190", "flags": {7112: 1}, "battle_speed": "fastest"}),
+    ("m_shutter", [spend_points, the_shutter], {"scene": "cf2180", "flags": {6041: 1}, "battle_speed": "fastest"}),
+    ("m_crates", [spend_points, the_crates], {"scene": "cf2180", "flags": {7110: 1}, "battle_speed": "fastest"}),
+    ("m_cutouts", [spend_points, the_cutouts], {"scene": "cf2170", "flags": {7109: 1}, "battle_speed": "fastest"}),
+    ("m_statue", [spend_points, the_statue], {"scene": "cf2170", "flags": {7113: 1}, "battle_speed": "fastest"}),
+    ("m_roofs", [spend_points, up_to_the_roofs], {"scene": "cf2170", "battle_speed": "fastest"}),
+    ("m_cage", [spend_points, the_cage], {"scene": "cf2170", "flags": {7122: 1}, "battle_speed": "fastest"}),
+    ("m_counter", [spend_points, the_cleaners_counter], {"scene": "cf2210", "flags": {7117: 1},
+                                                         "battle_speed": "fastest"}),
+    ("m_child", [spend_points, the_child], {"scene": "cf2210", "flags": {7115: 1}, "battle_speed": "fastest"}),
+    ("m_bakery", [spend_points, round_the_bakery], {"scene": "cf2210", "battle_speed": "fastest"}),
+    ("m_garage", [spend_points, the_garage], {"scene": "cf2240", "flags": {7120: 1}, "battle_speed": "fastest"}),
+    ("m_king", [spend_points, king_and_the_shelf], {"scene": "cf2240", "flags": {7119: 1, 6047: 1},
+                                                    "battle_speed": "fastest"}),
+    ("m_cat", [spend_points, the_cat], {"scene": "cf2210", "flags": {7114: 1}, "battle_speed": "fastest"}),
+    ("m_bars", [spend_points, the_cleaners_back], {"scene": "cf2230", "flags": {7116: 1}, "battle_speed": "fastest"}),
+    ("m_stairs", [spend_points, the_stairs_button], {"scene": "cf2210", "flags": {6045: 1}, "battle_speed": "fastest"}),
+    ("m_baker", [spend_points, the_baker], {"scene": "cf2220", "flags": {7118: 1}, "battle_speed": "fastest"}),
+    ("m_rest", [spend_points, back_to_the_street], {"scene": "cf2170", "battle_speed": "fastest"}),
+    # one_hit for the two Gigas only: without it lost three times in three (2026-12-26) by a front line of Shion, Jr. and
+    # chaos at 22 to 24, where the play plan has 29 and no less than 27 (play_plan.LEVELS 360)
+    ("m_boss", [spend_points, the_street_boss], {"scene": "cf2170", "flags": {8107: 1}, "battle_speed": "fastest",
+                                                 "cheats": ["one_hit"]}),
     ("m_square", [out_to_the_square], {"scene": "cf1805", "flags": {361: 1, 362: 1}, "goal": "Where is MOMO?"}),
     ("m_talk", [the_spaceport_talk], {"scene": "cf2160", "flags": {3163: 1}, "goal": "Where is MOMO?"}),
     ("m_momo", [after_momo], {"scene": "cf1712", "flags": {373: 1}, "goal": "After MOMO"}),

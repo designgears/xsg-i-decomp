@@ -527,7 +527,11 @@ a card save at ev3000 (point 197, `m_start`). Played and checked: the Durandal (
 Foundation (`m_kukai`, ev3060 to ev3062, cf2020, 314, "The Kukai Foundation"). No fault of the game on the way. What the script needs:
 the train and the shuttle ride with `skip_events` off (their scripts count frames, cut short they leave Shion in the train's door or on
 the shuttle's stairs); the escalators steered by hand (the planner takes the one going the other way); a menu answered only once it
-takes the pad (state 14 in `twsys_init.c`, not while it fades in).
+takes the pad (state 14 in `twsys_init.c`, not while it fades in). From the test player's own save at point 197 (w1-minimap's
+`ship_197.xsgsave`, made with `one_hit` for the Gargoyle; `XSG_ROUTE_DIR` set to a folder of its own with it as `m_start`) the legs
+pass as far as `m_street` (2026-12-26); `m_memories` loses cf2420's first fight in 5 s. That party comes to the Encephalon at 15 and
+16 (Ziggy, MOMO, Jr.), where the card save's comes at about 20 and the play plan has 21 and no less than 20: open, five levels of
+training between 197 and the dive (play_plan.TRAIN).
 
 Then the second chapter, played and checked the same way: the night at the Foundation's hotel (`m_hotel`, cf2050, flag 7123 to 2;
 before it the party will not board the Elsa), back to the Elsa at the Durandal's Dock and aboard (`m_elsa`, ev3080 to ev3140, the
@@ -552,21 +556,25 @@ does (the original build's `enemy_1.c` is the same), so every room is fought thr
 joined by ladders and the loop through four rooms, which the planner knows nothing of (`.work/tools/middle/meshmap.py` draws a
 room's floor pieces, doors and kick lines); cf2530's way down is a ramp 0.6 m wide, cf2540's planks are walked corner to corner.
 The legs buy 40 Med Kits and 15 Revives at the hotel's shop before the dive (`m_hotel`: npc1 behind the counter, shop 9; 1,700 of 7,040
-G; cf0621's shop robot sells only weapons) and play the sewer without `one_hit` from `m_yard` to `m_planks` (2026-12-26: 19
-fights won, some 40 Med Kits used; `m_round` and `m_channel` split in two to stay under the runner's 120 s, a fight there takes 14 to
-70 s). From `m_channel` on `one_hit` again: cf2540's robots beat the party fully healed (a fight right after `m_planks`' save, lost in
-55 s; the one before cost 8 Med Kits), the auto battle at the levels of a player who fled most fights. A save point only saves, in the
-original too (its script calls the save menu alone); the only healing on the way is a script's `charAllRecovery`, in the Encephalon
-cf2450's man, after the sewer. Open: the rest of the sewer without `one_hit`, which wants a party with more levels (fights not fled
-before) or a battle that uses items in the fight. No fault of the game on the way.
+G; cf0621's shop robot sells only weapons) and play the whole sewer and the Encephalon without `one_hit` (2026-12-26, one chain
+from `m_hotel` to `m_deeper`). That holds only with the points the fights give spent before each leg (`spend_points`, grow.py):
+without them cf2540's robots beat the fully healed party. The fights run at the game's fastest battle speed (`game.battle_speed`, a
+player's setting that only speeds up what is watched); a fight still takes 15 to 35 s with the heal after, so legs are split where
+three fights would pass the runner's 120 s (`m_cf2430`, `m_planks`, `m_cf2500`). `m_round` took 114 s once: split it too if it times
+out. A save point only saves, in the original too (its script calls the save menu alone); the only healing on the way is a script's
+`charAllRecovery`, in the Encephalon cf2450's man, after the sewer. Open: the play plan's spending (`play_plan.spend`, the techs'
+speed and wait steps, the Ethers it names) in place of grow.py's own order, once w1-play's spending code is in. No fault of the game
+on the way.
 
 Then the rest of the Encephalon and back to the Foundation, played and checked: along the fallen log through the forest (`m_forest`,
 `m_log`, cf2500, cf2510), the winch shot down for the bridge (`m_winch`, 8060), over it (`m_bridge`, ev3230, ev3240, cf2410, 336),
 `m_deeper` (ev3250, cf2450, 337), the door and the fight in cf9021 (`m_door`, ev3260 to ev3311, cf1870, 346, "Back to the
-Foundation"; still `one_hit`: that fight is lost without it even after the man by the door has healed the party), the shuttle back
+Foundation"; `one_hit` for Tiamat only: lost three times in three by a front line of Shion 21, Jr. 20 and chaos 22, where the play
+plan has 25 and no less than 22), the shuttle back
 (`m_shuttle`, cf2160), Allen in the hotel's street (`m_allen`, ev3320, ev3350, cf1712, 360, "The Gnosis attack"), the lift, train
-and shuttle back over into the street under attack (`m_attack`, cf2170). Then 360's residents (flag 7092 counts them to 13), legs with
-`one_hit` again, its Gnosis fights take the auto battle over 80 s each: cf2190's man in the safe (`m_safe`: the robot by it, the
+and shuttle back over into the street under attack (`m_attack`, cf2170). Then 360's residents (flag 7092 counts them to 13), without
+`one_hit` (points spent, fastest battle speed; its Gnosis come back when a room is entered again, as far as one probe shows): cf2190's
+man in the safe (`m_safe`: the robot by it, the
 code 1028), the shutter button on cf2180's ledge by way of cf2200 (`m_shutter`), round to cf2180's ground for the man on the crates
 (`m_crates`, three shots at the stack's bottom) and the one among the cut-outs (`m_cutouts`). What the script needs: cf2170, cf2180
 and cf2210 have two to four collision floors that a crank, a button or a ladder switches between (`Chr.setID`); `nav.floor_mesh`
@@ -576,12 +584,13 @@ all 13 are out; the walker presses CIRCLE when blocked, so it is passed by the s
 
 Then the rest of the attack and MOMO, played and checked: cf2210's man on the statue (`m_statue`, the statue shot down), cf2170's top
 landing by cf2190, cf2200 and its ladder (`m_roofs`), the caged man (`m_cage`: kick 3 at the fire escape's foot opens his cage, 7122),
-the street's Gnosis (`m_boss`, 8107), the square's line back to the Dock (`m_square`, ev3368, cf1805, 361, 362, "Where is MOMO?"), the
-shuttle to the spaceport for the talk that opens the Dock's lift (`m_talk`, cf2160 kick 1, 3163) and the lift up to cf1845, whose way
-on runs the events to the Durandal (`m_momo`, ev3380 to ev3460, cf1712, 373, "After MOMO"). What the script needs: cf2170's landing
-does not meet the fire escape in the planner's floor, and planned steps overshoot its stairs (she drops to the street), so that part
-goes by the stick; the lift's arrival in cf1845 walks her out of the cabin in timed steps (with the events skipped she stays in it and
-its line asks to go down again). No fault of the game on the way.
+the street's two Gigas (`m_boss`, 8107; `one_hit` for them only: lost three times in three by Shion, Jr. and chaos at 22 to 24, where
+the play plan has 29 and no less than 27), the square's line back to the Dock (`m_square`, ev3368, cf1805, 361, 362, "Where is
+MOMO?"), the shuttle to the spaceport for the talk that opens the Dock's lift (`m_talk`, cf2160 kick 1, 3163) and the lift up to
+cf1845, whose way on runs the events to the Durandal (`m_momo`, ev3380 to ev3460, cf1712, 373, "After MOMO"). What the script needs:
+cf2170's landing does not meet the fire escape in the planner's floor, and planned steps overshoot its stairs (she drops to the
+street), so that part goes by the stick; the lift's arrival in cf1845 walks her out of the cabin in timed steps (with the events
+skipped she stays in it and its line asks to go down again). No fault of the game on the way.
 
 The seven residents in the burning buildings, played (2026-12-26, legs `m_counter` to `m_rest`, nothing set by its flag; each
 resident's flag, then the count 7092): cf2230's woman at the counter (7117), up its ladder to cf2210's walkway and the child (7115),
