@@ -499,11 +499,15 @@ static float feel(const float *feet, float head, float want, float got, float *n
        there evenly to arrive in time, from a third of a second ahead: easing in as the sides do, it came too late and jumped the
        rest, 0.6 to 1.1 m in a frame where she went under a beam with it high above her (cf0239, cf3010).  Every second frame while
        it turns: at full speed a pillar passes between two looks 5 frames apart.  Her way ahead ends at a wall, not at a lintel over
-       her head nor at a step at her feet */
+       her head nor at a step at her feet, and where the ground does: turning onto cf1850's stairs at a slant, her way straight on
+       went into their side wall, and it came in to 1 m behind her head for a wall she never came to.  And at the ground's height
+       there: her climb up stairs taken straight on went on over their head into the ceiling, and it came in from 3 m to 1.3 m
+       behind her all the way up the Woglinde's stairs (cf0241) for a ceiling it never came to */
     *need = 0;
     if (cam.spin != 0 || cam.tip != 0 || cam.go[0] != 0 || cam.go[1] != 0 || cam.go[2] != 0) {
         const float step = sqrtf(cam.go[0] * cam.go[0] + cam.go[1] * cam.go[1] + cam.go[2] * cam.go[2]);
-        float way = 0, dir[3] = { 0, 0, 0 };
+        const char *ground = cam.hangs > 0 ? 0 : UnduDataGetHeader(0, 0x8000);
+        float way = 0, dir[3] = { 0, 0, 0 }, flat = 0, floor_;
         if (step > 0.001f) {
             const float low[3] = { feet[0], feet[1] + head * 0.5f, feet[2] };
             float below;
@@ -514,11 +518,19 @@ static float feel(const float *feet, float head, float want, float got, float *n
             below = xsg_walls_sweep(low, dir, 20 * step, kBall, 0, 0);
             if (below > way)
                 way = below;
+            flat = sqrtf(dir[0] * dir[0] + dir[2] * dir[2]);
+            if (ground && flat > 0.1f) {
+                const float on = reach(ground, feet, dir[0] / flat, dir[2] / flat, way * flat, &floor_) / flat;
+                if (on < way)
+                    way = on;
+            }
         }
         for (i = 1; i <= 8; i++) {
             const float t = i <= 6 ? 2.0f * i : 4.0f * i - 12, turn_ = t < 12 ? t : 12, go = t * step < way ? t * step : way;
-            const float ahead[3] = { feet[0] + dir[0] * go, feet[1] + dir[1] * go, feet[2] + dir[2] * go };
-            const float there = place(ahead, head, cam.yaw + cam.spin * turn_, clampf(cam.pitch + cam.tip * turn_, kDown, kUp), want, middle, &what, &open_);
+            float ahead[3] = { feet[0] + dir[0] * go, feet[1] + dir[1] * go, feet[2] + dir[2] * go }, there;
+            if (ground && flat > 0.1f && go > 0)
+                reach(ground, feet, dir[0] / flat, dir[2] / flat, go * flat, &floor_), ahead[1] = floor_;
+            there = place(ahead, head, cam.yaw + cam.spin * turn_, clampf(cam.pitch + cam.tip * turn_, kDown, kUp), want, middle, &what, &open_);
             if ((cam.far_ - there) / t > *need)
                 *need = (cam.far_ - there) / t;
         }
@@ -970,11 +982,15 @@ void xsg_freecam(int fresh)
             __atomic_store_n(&sh->look_frame, xsg_frame, __ATOMIC_RELEASE);     /* the mouse is wanted */
     }
     taken(sh);
+    /* how the player (or the button) tipped it: not what tilt() and rise() do of themselves.  Taken to go on, rise()'s 0.02 a frame
+       up was a look from above in 12 frames, which a lintel behind her stopped: feel() brought it in for it and rise() came back
+       down, in and out between 0.5 and 1.05 m at the head of cf1850's stairs */
+    cam.tip = cam.pitch - tilted;
     if (xsg_freecam_probe != 5)
         keep(was), tilt(feet, head, want, tilted), rise(feet, head, want, tilted);
     {
         int k;
-        cam.spin = turned(cam.yaw - was), cam.tip = cam.pitch - tilted;
+        cam.spin = turned(cam.yaw - was);
         for (k = 0; k < 3; k++)
             cam.go[k] = feet[k] - cam.feet[k];
         /* put there anew (a room's first frame, a door found late), the test's own direction, or a jump (a lift's floor, a script
