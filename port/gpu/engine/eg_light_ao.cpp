@@ -50,15 +50,22 @@ const uint32_t kRim[] = {
 const uint32_t kReflect[] = {
 #include "eg_reflect.frag.inc"
 };
+const uint32_t kHazeMean[] = {
+#include "eg_haze_mean.comp.inc"
+};
+const uint32_t kHaze[] = {
+#include "eg_haze.frag.inc"
+};
 
 constexpr uint32_t kHigh = 800;         /* lines it is worked out in at most, however large the picture */
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay, *g_bounce, *g_rim, *g_reflect;
+Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay, *g_bounce, *g_rim, *g_reflect, *g_haze_mean, *g_haze;
 int g_strength;                         /* renderer.ao */
 int g_bounce_strength;                  /* renderer.bounce_light */
 int g_rim_strength;                     /* renderer.rim_light */
 int g_reflect_strength;                 /* renderer.reflections */
+int g_haze_strength;                    /* renderer.haze */
 bool g_small;                           /* renderer.light_quality */
 Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
 
@@ -151,6 +158,11 @@ void InitOcclusion(Vulkan::Device& dev) {
     Vulkan::ResourceLayout ml = fl;
     ml.sets[0].sampled_image_mask = 0x1e;
     g_reflect = dev.request_program(vert, dev.request_shader(kReflect, sizeof kReflect, &ml));
+    Vulkan::ResourceLayout hl = fl;
+    hl.sets[0].sampled_image_mask = 0x1e;
+    g_haze = dev.request_program(vert, dev.request_shader(kHaze, sizeof kHaze, &hl));
+    g_haze_mean = Compute(kHazeMean, sizeof kHazeMean, 2 | 4, 8, 4);
+    warm::Name(g_haze, "eg.haze"), warm::Name(g_haze_mean, "eg.haze_mean");
     warm::Name(g_lay, "eg.ao_lay"), warm::Name(g_bounce, "eg.ao_bounce"), warm::Name(g_rim, "eg.ao_rim"), warm::Name(g_reflect, "eg.reflect");
 }
 
@@ -159,9 +171,10 @@ bool OcclusionSettings() {
     g_bounce_strength = std::clamp(xsgcfg::GetInt("renderer.bounce_light"), 0, 100);
     g_rim_strength = std::clamp(xsgcfg::GetInt("renderer.rim_light"), 0, 100);
     g_reflect_strength = std::clamp(xsgcfg::GetInt("renderer.reflections"), 0, 100);
+    g_haze_strength = std::clamp(xsgcfg::GetInt("renderer.haze"), 0, 100);
     g_small = xsgcfg::Get("renderer.light_quality") == "small";
     WantMargin(g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0);
-    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0 || g_reflect_strength > 0;
+    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0 || g_reflect_strength > 0 || g_haze_strength > 0;
 }
 
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
@@ -300,6 +313,76 @@ void Reflect(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     const auto Near = Vulkan::StockSampler::NearestClamp;
     cmd.set_texture(0, 1, s.sides->depth->get_view(), Near), cmd.set_texture(0, 2, s.sides->normal->get_view(), Near);
     cmd.set_texture(0, 3, s.sides->base->get_view(), Near), cmd.set_texture(0, 4, copy->get_view(), Vulkan::StockSampler::LinearClamp);
+    cmd.draw(3);
+    cmd.end_render_pass();
+    wait();
+}
+
+/* Distance haze (renderer.haze; eg_haze_mean.comp, eg_haze.frag): the picture made small, its far part's mean eased into a colour of
+   the distance, and what lies far laid over with it.  Nothing is remembered but that colour. */
+void Haze(Vulkan::CommandBuffer& cmd, const SceneState& s) {
+    Uniform u = {};
+    if (!g_haze_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
+    if (!(s.color->get_create_info().usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
+    const uint32_t m = s.sides->margin;
+    u.edge[0] = int32_t(m);
+    u.size[0] = int32_t(s.w + 2 * m), u.size[1] = int32_t(s.h + 2 * m), u.size[2] = int32_t(s.w), u.size[3] = int32_t(s.h);
+    const float k = float(g_haze_strength) * 0.01f;
+    const float how[4] = {k, 0.5f, 60.0f, 0.0f};
+    std::memcpy(u.how, how, sizeof how);
+    static Vulkan::ImageHandle small, mean;
+    static uint32_t last_seen;
+    bool fresh = false;
+    auto make = [&](Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags usage) {
+        auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(w, h, f);
+        ci.usage = usage;
+        ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+        ci.layout = Vulkan::ImageLayout::General;
+        img = g_dev->create_image(ci);
+        return bool(img);
+    };
+    if (!small && !make(small, 64, 36, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) return room::Failed();
+    if (!mean) {
+        if (!make(mean, 2, 1, VK_FORMAT_R32G32B32A32_SFLOAT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT)) return room::Failed();
+        fresh = true;
+    }
+    /* a picture that does not follow the last one (a load, a cut after a while): the colour starts anew */
+    const uint32_t seen = xsgcfg::Version();
+    if (seen != last_seen) fresh = true;
+    last_seen = seen;
+    auto wait = [&] {
+        cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    };
+    wait();
+    cmd.blit_image(*small, *s.color, {0, 0, 0}, {64, 36, 1}, {0, 0, 0}, {int(s.w), int(s.h), 1}, 0, 0, 0, 0, 1, VK_FILTER_LINEAR);
+    wait();
+    cmd.set_program(g_haze_mean);
+    std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+    const int32_t first = fresh ? 1 : 0;
+    cmd.push_constants(&first, 0, sizeof first);
+    cmd.set_texture(0, 1, small->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_texture(0, 2, s.sides->depth->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_storage_texture(0, 3, mean->get_view());
+    cmd.dispatch(1, 1, 1);
+    wait();
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = 1;
+    rp.color_attachments[0] = &s.color->get_view();
+    rp.load_attachments = rp.store_attachments = 1;
+    cmd.begin_render_pass(rp);
+    cmd.set_opaque_state();
+    cmd.set_depth_test(false, false);
+    cmd.set_cull_mode(VK_CULL_MODE_NONE);
+    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+    cmd.set_blend_enable(true);
+    cmd.set_blend_factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+    cmd.set_blend_op(VK_BLEND_OP_ADD);
+    cmd.set_color_write_mask(7);
+    cmd.set_program(g_haze);
+    std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+    const auto Near = Vulkan::StockSampler::NearestClamp;
+    cmd.set_texture(0, 1, s.sides->depth->get_view(), Near), cmd.set_texture(0, 2, s.sides->base->get_view(), Near);
+    cmd.set_texture(0, 3, s.sides->share->get_view(), Near), cmd.set_texture(0, 4, mean->get_view(), Near);
     cmd.draw(3);
     cmd.end_render_pass();
     wait();

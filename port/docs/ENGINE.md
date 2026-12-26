@@ -241,6 +241,15 @@ fights do not play the same twice.
 - **Color grading** (`color_grade`, 0..100, off by default; `eg_post.comp GRADE`): the last step on the scene before the interface, in place
   on the 16-bit picture: a soft S-curve on each channel, more color where there is little (vibrance), lights a little warmer and shadows
   cooler; black stays black and white white. It changes the original's colours, so it is a setting only (Remastered has it at 50).
+- **Distance haze** (`haze`, 0..100, off by default, Remastered 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
+  what is seen through): the picture is made small (64 x 36), and one group takes its mean colour, the farther a pixel the more it counts
+  (the sky a little), with a third of the colour taken out, and the picture's own depth: from halfway between its nearest and its mean to
+  its farthest. Both are eased from picture to picture (6 % a picture). What lies in that range gives way to the colour, by a smooth curve, at
+  most half at 100, and a little more for what is really far; not on the sky, half on what glows, none where the game's fog has taken the
+  place (ambient share 0). By the picture's own depth because the game's cameras stand 8 to 15 m from all they see: a haze by metres alone
+  laid nearly as much on the floor in front as on the back wall. Seen 2026-12-26 at 60: the A.G.W.S. hangar's window and machines behind
+  it and the far end of the Elsa's bridge lie back, the figures in front stay clear; the Dock Colony's flat wall barely changes
+  (`.work/site/rm/hz_all.png`).
 - **Glow** (`glow`, 0..100, off by default; `eg_glow.*`): bright pixels that shine spill a little over their edges. What shines: a surface that
   glows by its names (`base`'s flag, as for HDR), or, at half, where the picture is clearly brighter than its texture could be lit (and the sky);
   of those only the top of the range (from 0.6). Half size, five levels down and up (13 taps down, a tent up, each level 0.8 of the one finer),

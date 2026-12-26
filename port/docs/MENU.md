@@ -394,6 +394,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] bounce_light` | `0` | 0..100 | live | – | New engine: light from lit floors and walls near a figure falls on it, in percent. 0 = off. |
 | `[renderer] sharpen` | `0` | 0..100 | live | – | New engine: the 3D picture is sharpened after it is enlarged to the window, before text and menus are drawn, in percent. 0 = off. |
 | `[renderer] rim_light` | `0` | 0..100 | live | – | New engine: a soft edge of light round the characters, in the colors of what lies around them, in percent. 0 = off. |
+| `[renderer] haze` | `0` | 0..100 | live | – | New engine: what lies far in the picture gives way a little to the colour of the distance (from the picture itself), by the picture's own depth: the nearest stays clear, the farthest takes most. In percent. 0 = off. |
 | `[renderer] reflections` | `0` | 0..100 | live | – | New engine: flat floors mirror what stands on them and around them, as far as the picture shows it, in percent. 0 = off. |
 | `[renderer] depth_of_field` | `0` | 0..100 | live | – | New engine: in cutscene close-ups, what lies far from the character in focus is blurred as a camera lens would, in percent. 0 = off. |
 | `[renderer] color_grade` | `0` | 0..100 | live | – | New engine: a gentle film look on the 3D picture (soft contrast curve, livelier color, warmer lights, cooler shadows), in percent; changes the original's colors. Text and menus are not touched. 0 = off. |
@@ -954,8 +955,8 @@ are hidden (Upscaling and Integer scaling with the new engine, which draws at th
 |---|---|---|---|---|---|---|---|
 | Standard | new | auto | 0 | 0 | original | (kept) | crt off |
 | High | new | auto | 60 | 0 | original | (kept) | crt off |
-| Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off; glow, bounce light, rim light, sharpening, reflections, depth of field, color grading off |
-| Remastered | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, lighting quality full, texture filtering smooth |
+| Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off; glow, bounce light, rim light, sharpening, reflections, depth of field, color grading, haze off |
+| Remastered | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, haze 40, lighting quality full, texture filtering smooth |
 | Original | ps2 | | | | | | 4:3, crt off |
 | Original with CRT filter | ps2 | | | | | | 4:3, crt consumer |
 | Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |

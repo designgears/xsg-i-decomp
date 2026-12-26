@@ -93,6 +93,7 @@ XSG_SETTING("renderer.rim_light", 0, "0", "0..100", 1, "New renderer: a soft edg
 XSG_SETTING("renderer.reflections", 0, "0", "0..100", 1, "New renderer: floors mirror what stands on them and around them, as far as the picture shows it, in percent. 0 = off.")
 XSG_SETTING("renderer.depth_of_field", 0, "0", "0..100", 1, "New renderer: in cutscene close-ups, what lies far behind or in front of the character in focus is blurred as a camera lens would, in percent. 0 = off.")
 XSG_SETTING("renderer.color_grade", 0, "0", "0..100", 1, "New renderer: a gentle film look for the 3D picture (a soft contrast curve, livelier color, warmer lights and cooler shadows); text and menus are not touched. In percent, 0 = off.")
+XSG_SETTING("renderer.haze", 0, "0", "0..100", 1, "New renderer: what lies far in a room gives way a little to the colour of the distance, so the picture reads in depth, in percent. 0 = off.")
 XSG_SETTING("renderer.light_quality", 0, "full", "small|full", 1, "New renderer: how finely renderer.ao is worked out. small: for graphics cards that are short of time.")
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off.")
 XSG_SETTING("renderer.vulkan_overlays", 0, "0", "0|1", 0, "1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw.")

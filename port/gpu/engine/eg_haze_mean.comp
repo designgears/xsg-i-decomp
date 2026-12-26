@@ -1,0 +1,48 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// The colour of the distance ([renderer] haze; eg_light_ao.cpp Haze): the mean of the picture, the farther a pixel the more it counts,
+// eased from picture to picture so that it does not flicker as things come and go.  One group.
+#include "eg_ao.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 1) uniform sampler2D small;      // the picture, made small
+layout(set = 0, binding = 2) uniform sampler2D depth;      // the side targets', with their margin
+layout(rgba32f, set = 0, binding = 3) uniform image2D o_mean;
+layout(push_constant) uniform Pass { int fresh; } pass;
+
+shared vec4 sum[256];
+shared vec4 span[256];         // x nearest, y farthest, z sum of depth, w how many (not the sky)
+
+void main() {
+    const uvec2 n = uvec2(textureSize(small, 0));
+    vec4 s = vec4(0.0), d = vec4(1e9, 0.0, 0.0, 0.0);
+    for (uint y = gl_LocalInvocationID.y; y < n.y; y += 16u)
+        for (uint x = gl_LocalInvocationID.x; x < n.x; x += 16u) {
+            const vec2 uv = (vec2(x, y) + 0.5) / vec2(n);
+            const ivec2 q = ivec2(uv * vec2(l.size.zw)) + l.edge.x;
+            const float z = Z(texelFetch(depth, q, 0).x);
+            const float w = z == 0.0 ? 0.25 : 0.05 + smoothstep(4.0, 20.0, z);     // the sky a little: it is the distance too
+            s += vec4(texelFetch(small, ivec2(x, y), 0).rgb, 1.0) * w;
+            if (z > 0.0) d = vec4(min(d.x, z), max(d.y, z), d.z + z, d.w + 1.0);
+        }
+    const uint i = gl_LocalInvocationIndex;
+    sum[i] = s, span[i] = d;
+    barrier();
+    for (uint k = 128u; k > 0u; k >>= 1) {
+        if (i < k) {
+            sum[i] += sum[i + k];
+            const vec4 b = span[i + k];
+            span[i] = vec4(min(span[i].x, b.x), max(span[i].y, b.y), span[i].zw + b.zw);
+        }
+        barrier();
+    }
+    if (i != 0u) return;
+    vec3 c = sum[0].w > 0.0 ? sum[0].rgb / sum[0].w : vec3(0.5);
+    c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), 0.35);             // air takes some of the colour out
+    const vec3 old = imageLoad(o_mean, ivec2(0)).rgb;
+    imageStore(o_mean, ivec2(0), vec4(pass.fresh != 0 ? c : mix(old, c, 0.06), 1.0));
+    // the picture's own depth: from halfway between the nearest and the mean, to the farthest
+    const vec4 e = span[0];
+    if (e.w < 1.0) return;
+    const vec2 was = imageLoad(o_mean, ivec2(1, 0)).xy, now = vec2(mix(e.x, e.z / e.w, 0.5), e.y);
+    imageStore(o_mean, ivec2(1, 0), vec4(pass.fresh != 0 || was.y <= 0.0 ? now : mix(was, now, 0.06), 0.0, 0.0));
+}
