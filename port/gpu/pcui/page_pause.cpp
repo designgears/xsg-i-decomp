@@ -273,7 +273,7 @@ void PauseBack() {
 /* The first controls, by the device in use: what a new game needs before its hints */
 float FirstControls(const R& r) {
     const bool pad = ui.device == kPad, mouse = ui.device == kMouse;
-    struct One { const char* name; int glyph; const char* key; int button; };
+    struct One { const char* name; int glyph; const char* key; int button; bool scene = false; };   // scene: the cutscene's two buttons
     const int turbo = xsginput::ActPad(xsginput::kFastForward);
     std::vector<One> rows = {
         {N_("Move"), pad ? PM_GLYPH_LSTICK : PM_GLYPH_DPAD, nullptr, -1},
@@ -285,14 +285,20 @@ float FirstControls(const R& r) {
         const std::string walk = xsgcfg::Get("mouse.field");
         if (walk != "off") rows[0] = {walk == "click" ? N_("Move: click the floor") : N_("Move: hold the button"), 0, nullptr, xsgui::kMouseLeft};
         rows[1] = {N_("Talk, look, confirm"), 0, nullptr, xsgui::kMouseLeft};
-        rows[2] = {N_("Menu"), 0, nullptr, xsgui::kMouseMiddle};
-        rows.insert(rows.begin() + 3, {N_("Back"), 0, nullptr, xsgui::kMouseRight});
+        rows[2] = {N_("Menu and settings"), 0, nullptr, xsgui::kMouseMiddle};   // (its System page; Esc, the pause, has no button)
+        rows[3] = {N_("Back"), 0, nullptr, xsgui::kMouseRight};
+        rows.push_back({N_("Pause or fast-forward a cutscene"), 0, nullptr, -1, true});   // the buttons beside Hold to skip (hud.cpp SkipDraw)
     }
     const std::string turbo_word = pad && turbo >= 0 ? xsginput::PadLabel(turbo) : KeyOf(xsginput::kFastForward);   // a button with no picture: its name
-    if ((!pad && !turbo_word.empty()) || turbo >= 0) rows.push_back({N_("Fast-forward"), 0, turbo_word.c_str(), turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
+    if (!mouse && ((!pad && !turbo_word.empty()) || turbo >= 0)) rows.push_back({N_("Fast-forward"), 0, turbo_word.c_str(), turbo >= 0 ? xsginput::PromptOfPadButton(turbo) : -1});
     // a pad picture can be missing (no pad's pictures yet): then the key, or the PS2 glyph's own key
     auto glyph = [&](const One& o, float cy, bool draw) {
         float w = 0;
+        if (o.scene) {
+            if (draw) IconAt(ic::kPause, r.x + 15, cy, 30, c::kText), IconAt(ic::kPlay, r.x + 52, cy, 26, c::kText),
+                      IconAt(ic::kPlay, r.x + 64, cy, 26, c::kText);   // as the buttons draw them
+            return 78.0f;
+        }
         if (o.glyph) w = PromptPs2(o.glyph, r.x, cy, 38, c::kText, draw);
         else if ((pad || (mouse && o.button >= xsgui::kMouseLeft)) && o.button >= 0) w = PadButton(o.button, r.x, cy, 38, draw);
         return w > 0 || !o.key ? w : KeyCap(o.key, r.x, cy, 38, c::kText, draw);

@@ -65,16 +65,18 @@ void PauseDraw() {
     Panel(r);
     Solid(r);
     Text(kTitle, r.cx(), r.y + 66, c::kText, _("Paused"), kC);
-    struct Row { int glyph, mask; const char* label; };
-    const Row field[2] = {{PM_GLYPH_START, 0x0800, N_("Resume")}, {0, 0, N_("Settings")}};
-    const Row scene[2] = {{PM_GLYPH_START, 0x0800, N_("Resume")}, {PM_GLYPH_TRIANGLE, 0x0010, N_("Skip cutscene")}};
+    struct Row { int glyph, mask; const char* label; const char* icon; };
+    const Row field[2] = {{PM_GLYPH_START, 0x0800, N_("Resume"), ic::kPlay}, {0, 0, N_("Settings"), ic::kGearSix}};
+    const Row scene[2] = {{PM_GLYPH_START, 0x0800, N_("Resume"), ic::kPlay}, {PM_GLYPH_TRIANGLE, 0x0010, N_("Skip cutscene"), ic::kArrowRight}};
     for (int i = 0; i < 2; ++i) {
         const Row& p = hud.pause->scene ? scene[i] : field[i];
         const R q{r.x + 20, r.y + 124 + float(i) * 60, r.w - 40, 54};
         const int kind = p.mask ? GPU_MOUSE_UI_PROMPT : GPU_MOUSE_UI_SETTINGS;
         if (Hovered(kind, p.mask)) Slab(q, kHover);
         const float at = q.x + 92;
-        if (p.glyph) {
+        if (ui.device == kMouse) {   // the rows are the mouse's buttons: no key to name
+            Icon(kIcoS, p.icon, at, q.cy(), c::kText);
+        } else if (p.glyph) {
             const float w = PromptPs2(p.glyph, 0, 0, 30, 0, false);
             PromptPs2(p.glyph, at - w * 0.5f, q.cy(), 30, c::kText);
         } else if (const float w = ui.device == kPad ? PadButton(xsgui::kBack, 0, 0, 30, false) : 0) {   // the system screen is the window's own: View, or Esc

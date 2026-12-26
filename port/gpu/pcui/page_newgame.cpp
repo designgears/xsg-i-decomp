@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../menu/cfg.h"
+#include "../ui/prompts.h"
 
 namespace pcui {
 namespace {
@@ -292,15 +293,17 @@ void Summary(R r) {
         in.top(52);
         in.top(Para(kRow, in.x, in.y, in.w, c::kText2, _("The story from the beginning, with the original start: levels, items and money as on the disc.")) + 16);
         if (const std::string rnd = RandomSays(); !rnd.empty()) in.top(Para(kRow, in.x, in.y, in.w, c::kGold, rnd.c_str()) + 16);
-        if (in.h > (ui.device == kMouse ? 6 : 5) * 58 + 120) {     // the controls a first game needs, until its hints take over
+        if (in.h > 5 * 58 + 120) {     // the controls a first game needs, until its hints take over
             Heading(in.x, in.y + 34, _("Controls"), in.w);
             in.top(58);
             in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);
             if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi()) {   // the pause button as the device in use has it
                 in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("The rest is shown the first time it is of use."), 2) + 6);
                 const float cy = in.y + 18, pw = Text(kBody, in.x, cy, c::kText3, _("Press"));
-                const float w = PauseButton(in.x + pw + 10, cy, 32);
-                Text(kBody, in.x + pw + w + 20, cy, c::kText3, _("then Controls, for all of them."), kL, in.w - pw - w - 20);
+                const bool mouse = ui.device == kMouse;   // (the mouse's menu: its System page has them)
+                const float w = mouse ? PadButton(xsgui::kMouseMiddle, in.x + pw + 10, cy, 32) : PauseButton(in.x + pw + 10, cy, 32);
+                Text(kBody, in.x + pw + w + 20, cy, c::kText3, mouse ? _("then System and Controls, for all of them.") : _("then Controls, for all of them."),
+                     kL, in.w - pw - w - 20);
             }
         }
     }
