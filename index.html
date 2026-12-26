@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xenosaga Episode I on PC</title>
+<meta name="description" content="An unofficial native PC port of Xenosaga Episode I for Linux, Windows and macOS, built from the game's decompiled code. You need your own disc.">
+<meta name="color-scheme" content="dark light">
+<meta property="og:title" content="Xenosaga Episode I on PC">
+<meta property="og:description" content="An unofficial native port for Linux, Windows and macOS, built from the game's decompiled code.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://designgears.github.io/xsg-i-decomp/">
+<meta property="og:image" content="https://designgears.github.io/xsg-i-decomp/media/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/BarlowCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(fonts/Barlow-Medium.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/Barlow-SemiBold.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(fonts/BarlowCondensed-Medium.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(fonts/BarlowCondensed-SemiBold.woff2) format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --ground: #0a0f1c; --panel: #131b2e; --raised: #1b2640; --line: #2a3755;
+  --text: #eef2fa; --soft: #a3b0cb; --mark: #f5bb45; --gold: #f5bb45; --on-gold: #171204;
+  --bar: rgba(10, 15, 28, .92); --key: #eef2fa; --on-key: #131b2e;
+  --cut: 18px; --side: clamp(18px, 5vw, 72px); --wide: 1360px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ground: #edf1f7; --panel: #ffffff; --raised: #dfe6f1; --line: #c3cde0;
+    --text: #131b2e; --soft: #495674; --mark: #8a5b00;
+    --bar: rgba(237, 241, 247, .94); --key: #131b2e; --on-key: #ffffff;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 0; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 500 17px/1.6 Barlow, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+img, video { display: block; max-width: 100%; }
+a { color: var(--mark); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; }
+h1, h2, h3 { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 600; line-height: 1.05; margin: 0; text-wrap: balance; }
+h2 { font-size: clamp(38px, 5.4vw, 64px); letter-spacing: -.005em; }
+h3 { font-size: 27px; line-height: 1.15; }
+p { margin: 0; max-width: 62ch; }
+.soft { color: var(--soft); }
+.in { max-width: var(--wide); margin: 0 auto; padding-inline: var(--side); }
+kbd { display: inline-block; min-width: 1.7em; padding: 0 .42em; border-radius: 4px; background: var(--key); color: var(--on-key); font: 600 .82em/1.65 Barlow, sans-serif; text-align: center; white-space: nowrap; }
+
+/* the top of the page */
+.hero { position: relative; min-height: min(100svh, 900px); display: flex; align-items: flex-end; overflow: hidden; background: #0a0f1c; color: #eef2fa; }
+.hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 15, 28, .98) 12%, rgba(10, 15, 28, .8) 34%, rgba(10, 15, 28, 0) 68%); }
+.hero .in { position: relative; z-index: 1; width: 100%; padding-block: 120px 44px; }
+.hero h1 { font-size: clamp(50px, 8vw, 116px); line-height: .92; letter-spacing: -.015em; }
+.hero p { margin-top: 26px; font-size: clamp(18px, 1.8vw, 22px); line-height: 1.45; max-width: 46ch; }
+.hero .note { margin-top: 20px; max-width: none; font-size: 16px; color: #c3cde0; }
+.go { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.btn { display: inline-block; padding: 13px 26px; background: var(--raised); color: var(--text); font-weight: 600; text-decoration: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
+.btn:hover { background: var(--line); }
+.btn.gold { background: var(--gold); color: var(--on-gold); }
+.btn.gold:hover { background: #ffd070; }
+.hero .btn:not(.gold) { background: rgba(38, 51, 82, .92); color: #eef2fa; }
+.hero .btn:not(.gold):hover { background: #3a4a72; }
+.btn:focus-visible { outline-offset: -5px; outline-color: currentColor; }
+
+/* the game's tab bar */
+.tabs { position: sticky; top: 0; z-index: 5; background: var(--bar); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
+.tabs .in { display: flex; align-items: center; gap: 14px; }
+.tabs div div { display: flex; flex: 1; gap: clamp(4px, 1.3vw, 20px); overflow-x: auto; scrollbar-width: none; }
+.tabs div div::-webkit-scrollbar { display: none; }
+.tabs a { flex: none; padding: 15px 8px 12px; border-bottom: 3px solid transparent; color: var(--soft); font: 500 19px/1.3 "Barlow Condensed", sans-serif; text-decoration: none; white-space: nowrap; }
+.tabs a:hover { color: var(--text); }
+.tabs a:focus-visible { outline-offset: -4px; }
+.tabs a.on { color: var(--mark); border-color: var(--gold); }
+.tabs button { flex: none; padding: 6px; border: 0; background: none; cursor: pointer; font-size: 17px; }
+
+section { padding-block: clamp(64px, 9vw, 120px) 0; }
+section > .in > p { margin-top: 16px; font-size: 19px; }
+.cut { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%); }
+.row { display: grid; gap: clamp(20px, 2.6vw, 36px); margin-top: clamp(32px, 4vw, 52px); }
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.big { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: center; }
+.big.flip { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); }
+.big.flip > :first-child { order: 2; }
+.words h3 + p, .words p + p { margin-top: 12px; }
+.words p + h3, .words ul + h3 { margin-top: 32px; }
+.words ul, .facts { margin: 14px 0 0; padding: 0; list-style: none; }
+.words li { padding: 9px 0 9px 16px; border-left: 3px solid var(--line); }
+.words li + li { margin-top: 6px; }
+.words li b { font-weight: 600; }
+
+figure { margin: 0; }
+figcaption { margin-top: 10px; color: var(--soft); font-size: 15.5px; line-height: 1.45; }
+figcaption b { color: var(--text); font-weight: 600; }
+.shot { display: block; width: 100%; padding: 0; border: 0; background: var(--panel); cursor: zoom-in; }
+.shot img { width: 100%; height: auto; }
+.shot:hover img { filter: brightness(1.08); }
+.clip { position: relative; background: #0a0f1c; }
+.clip video { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.stop { float: right; margin-left: 16px; padding: 3px 12px; border: 0; background: var(--raised); color: var(--text); font: 600 14.5px/1.5 Barlow, sans-serif; cursor: pointer; }
+.stop:hover { background: var(--line); }
+.hero .stop { position: absolute; z-index: 2; top: 18px; right: 18px; background: rgba(10, 15, 28, .82); color: #eef2fa; }
+.wide { margin-top: clamp(32px, 4vw, 52px); }
+.wide .shot img { max-height: 82vh; object-fit: cover; }
+
+/* before and after */
+.ba { position: relative; background: #0a0f1c; touch-action: pan-y; --at: 50%; }
+.ba img { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.ba img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--at)); }
+.ba::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: var(--gold); pointer-events: none; }
+.ba i { position: absolute; z-index: 1; top: 50%; left: var(--at); width: 44px; height: 32px; margin: -16px 0 0 -22px; background: var(--gold); color: var(--on-gold); font: 600 17px/32px Barlow, sans-serif; text-align: center; pointer-events: none; }
+.ba span { position: absolute; top: 12px; padding: 3px 11px; background: rgba(10, 15, 28, .84); color: #eef2fa; font: 600 14.5px/1.5 Barlow, sans-serif; pointer-events: none; }
+.ba span:nth-of-type(1) { left: 12px; } .ba span:nth-of-type(2) { right: 12px; }
+.ba input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.ba:focus-within { outline: 3px solid var(--mark); outline-offset: 3px; }
+
+.pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; margin-top: clamp(32px, 4vw, 52px); }
+
+.scroll { overflow-x: auto; margin-top: clamp(28px, 3.4vw, 44px); background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 16.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 13px 20px; text-align: left; white-space: nowrap; }
+thead th { color: var(--soft); font-weight: 500; font-size: 15px; }
+tbody tr { border-top: 1px solid var(--line); }
+tbody th { font: 600 20px/1.2 "Barlow Condensed", sans-serif; }
+
+.keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 44px; margin: 22px 0 0; }
+.keys div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.keys dt { flex: none; } .keys dd { margin: 0; text-align: right; }
+
+.get { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px; }
+.get > div { display: flex; flex-direction: column; padding: 26px 26px 30px; background: var(--panel); }
+.get p { margin-top: 10px; }
+.get .soft { font-size: 16px; }
+.get .btn { align-self: flex-start; margin-top: auto; }
+.get p:last-of-type { margin-bottom: 24px; }
+ol.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 36px; margin: 48px 0 0; padding: 0; list-style: none; counter-reset: s; }
+ol.steps li { counter-increment: s; }
+ol.steps h3::before { content: counter(s) ". "; color: var(--mark); }
+ol.steps p { margin-top: 8px; }
+
+footer { margin-top: clamp(72px, 10vw, 130px); padding-block: 44px 60px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15.5px; }
+footer p + p { margin-top: 12px; }
+
+dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: rgba(6, 9, 18, .97); color: #eef2fa; }
+dialog[open] { display: grid; grid-template-rows: 1fr auto; }
+dialog img { width: 100%; height: 100%; min-height: 0; object-fit: contain; cursor: zoom-out; }
+dialog div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px 16px; }
+dialog p { font-size: 16px; }
+dialog button { flex: none; padding: 9px 20px; border: 0; background: var(--gold); color: var(--on-gold); font: 600 16px/1.4 Barlow, sans-serif; cursor: pointer; }
+dialog button:focus-visible { outline-color: #eef2fa; }
+
+@media (min-width: 961px) {
+  .hero { align-items: center; }
+  .hero video { left: 30%; width: 70%; object-position: 42% 40%; }
+  .hero::after { background: linear-gradient(to right, #0a0f1c 30%, rgba(10, 15, 28, .78) 44%, rgba(10, 15, 28, 0) 68%), linear-gradient(to top, #0a0f1c, rgba(10, 15, 28, 0) 26%); }
+  .hero .in { padding-block: 60px; }
+}
+@media (max-width: 960px) {
+  .big, .big.flip { grid-template-columns: minmax(0, 1fr); }
+  .big.flip > :first-child { order: 0; }
+  .pages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .get, ol.steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  body { font-size: 16.5px; }
+  .two, .three, .keys { grid-template-columns: minmax(0, 1fr); }
+  .tabs button { display: none; }
+  .tabs .in { padding-inline: 10px; }
+  .pages { gap: 18px 12px; }
+  .hero { min-height: min(92svh, 760px); }
+  .hero video { object-position: 40% 30%; }
+  .wide .shot img { min-height: 220px; }
+  th, td { padding: 11px 14px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero" id="top">
+  <video data-auto muted loop playsinline preload="none" poster="media/reel.webp" aria-label="Scenes from the game on PC"><source src="media/reel.mp4" type="video/mp4"></video>
+  <button class="stop" type="button" hidden>Pause</button>
+  <div class="in">
+    <h1>Xenosaga Episode&nbsp;I<br>on your PC</h1>
+    <p>The PlayStation 2 game as a native program for Linux, Windows and macOS, built from its own decompiled code. No emulator.</p>
+    <div class="go">
+      <a class="btn gold" href="#download">Download</a>
+      <a class="btn" href="https://github.com/designgears/xsg-i-decomp">Source on GitHub</a>
+    </div>
+    <p class="note">An unofficial fan project. You need your own copy of the game's disc.</p>
+  </div>
+</header>
+
+<nav class="tabs" aria-label="Sections">
+  <div class="in">
+    <button type="button" data-step="-1" aria-label="Previous section"><kbd>Q</kbd></button>
+    <div>
+      <a href="#picture">Picture</a>
+      <a href="#camera">Camera</a>
+      <a href="#menus">Menus</a>
+      <a href="#map">Map and log</a>
+      <a href="#fights">Fights</a>
+      <a href="#minigames">Minigames</a>
+      <a href="#extras">Extras</a>
+      <a href="#yours">Settings and mods</a>
+      <a href="#download">Download</a>
+    </div>
+    <button type="button" data-step="1" aria-label="Next section"><kbd>E</kbd></button>
+  </div>
+</nav>
+
+<main>
+
+<section id="picture"><div class="in">
+  <h2>The same scene, drawn again</h2>
+  <p>A new renderer draws the game's own models and light at your screen's resolution, or at twice that when your graphics card has time to spare.</p>
+  <div class="row big">
+    <figure>
+      <div class="ba cut">
+        <img src="media/engine-ps2.webp" width="1440" height="1080" alt="A shuttle on its landing pad as the PlayStation 2 drew it, with coarse pixels" loading="lazy">
+        <img src="media/engine-new.webp" width="1440" height="1080" alt="The same shuttle in the new renderer, with clean edges and sharp lettering" loading="lazy">
+        <span>PlayStation 2</span><span>New renderer</span><i aria-hidden="true">‹ ›</i>
+        <input type="range" min="0" max="100" value="50" aria-label="Compare the PlayStation 2 picture with the new renderer">
+      </div>
+      <figcaption>Drag to compare. Both pictures come from this port: the PlayStation 2 look is still in the settings.</figcaption>
+    </figure>
+    <div class="words">
+      <h3>Smooth on fast screens</h3>
+      <p>The picture runs at your display's frame rate while the game keeps its own speed, so nothing plays faster than it should.</p>
+      <h3>Light with weight</h3>
+      <p>People and machines cast moving shadows, corners darken softly, and smoke and glow no longer cut hard edges into walls.</p>
+      <h3>Sharper surfaces</h3>
+      <p>Enhanced textures bring out hair, cloth and floors, and the skies are enlarged to match.</p>
+    </div>
+  </div>
+</div>
+
+<figure class="wide">
+  <button class="shot" type="button" data-full="media/wide.webp"><img src="media/wide.webp" width="2560" height="1071" alt="The shuttle and its hangar filling a 21:9 ultrawide picture" loading="lazy"></button>
+  <div class="in"><figcaption><b>Wide screens up to 24:9.</b> On an ultrawide you can also pull the menus and the fight display in toward the center, so your eyes travel less.</figcaption></div>
+</figure>
+
+<div class="in">
+  <div class="row three">
+    <figure><button class="shot cut" type="button" data-full="media/scene-shion.webp"><img src="media/scene-shion-s.webp" width="800" height="450" alt="A close-up of Shion in a cutscene" loading="lazy"></button><figcaption>Cutscenes fill the wide screen too.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/scene-lab.webp"><img src="media/scene-lab-s.webp" width="800" height="450" alt="Two crew members talk in a white laboratory" loading="lazy"></button><figcaption>The laboratory on the Woglinde.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/infirmary.webp"><img src="media/infirmary-s.webp" width="800" height="450" alt="An infirmary seen from above, with people on treatment tables" loading="lazy"></button><figcaption>An infirmary at the Ultra setting.</figcaption></figure>
+  </div>
+  <div class="scroll cut" tabindex="0" role="region" aria-label="Graphics presets"><table>
+    <thead><tr><th scope="col">Preset</th><th scope="col">Renderer</th><th scope="col">Shadows</th><th scope="col">Corner shading</th><th scope="col">Textures and skies</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Standard</th><td>New</td><td>As on the disc</td><td>Off</td><td>Original</td></tr>
+      <tr><th scope="row">High</th><td>New</td><td>Moving</td><td>Off</td><td>Original</td></tr>
+      <tr><th scope="row">Ultra</th><td>New</td><td>Moving</td><td>On</td><td>Enhanced</td></tr>
+      <tr><th scope="row">Original</th><td>PlayStation 2, 4:3</td><td>As on the disc</td><td>Off</td><td>Original, with a CRT filter if you like</td></tr>
+      <tr><th scope="row">Steam Deck</th><td>New, easy on the battery</td><td>As on the disc</td><td>Off</td><td>Original</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="camera"><div class="in">
+  <h2>Walk behind Shion</h2>
+  <p>The disc's cameras are fixed. Switch on the third-person camera and look around with the mouse or the right stick. Cutscenes and fights keep the angles they were made with.</p>
+  <figure class="row"><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/cam-bridge.webp" aria-label="Shion stands on the bridge of the Elsa while the camera turns around her"><source src="media/cam-bridge.mp4" type="video/mp4"></video></div><figcaption>The bridge of the Elsa.</figcaption></figure>
+  <div class="row three">
+    <figure><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/cam-bar.webp" aria-label="Shion stands in the Elsa's restaurant while the camera turns around her"><source src="media/cam-bar.mp4" type="video/mp4"></video></div><figcaption>The restaurant below deck.</figcaption></figure>
+    <figure><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/cam-dock.webp" aria-label="Shion stands in a train station at Dock 01 while the camera turns around her"><source src="media/cam-dock.mp4" type="video/mp4"></video></div><figcaption>The station at Dock 01.</figcaption></figure>
+    <figure><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/cam-street.webp" aria-label="Shion stands on a city walkway while the camera turns around her"><source src="media/cam-street.mp4" type="video/mp4"></video></div><figcaption>A walkway in the city.</figcaption></figure>
+  </div>
+  <div class="row big">
+    <figure><button class="shot cut" type="button" data-full="media/photo.webp"><img src="media/photo.webp" width="1920" height="1080" alt="Photo mode: a panel with zoom, roll, depth of field, exposure and color sliders beside the scene" loading="lazy"></button></figure>
+    <div class="words">
+      <h3>Photo mode</h3>
+      <p>Press <kbd>F8</kbd> anywhere, even in a fight or a cutscene. The game freezes and the camera is yours.</p>
+      <ul>
+        <li>Fly, roll and zoom freely, or step the scene on one frame at a time</li>
+        <li>Depth of field, exposure, contrast, saturation, vignette and six color looks</li>
+        <li>Hide the party, or save at double size</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section id="menus"><div class="in">
+  <h2>Every menu, made new</h2>
+  <p>The camp menu, the shops, the save points, the fights and the minigames have new screens for mouse, keyboard and gamepad. The original menus are one setting away.</p>
+  <div class="row big flip">
+    <figure>
+      <div class="ba cut">
+        <img src="media/menu-old.webp" width="1440" height="1080" alt="The original main menu, a list of words beside two party members" loading="lazy">
+        <img src="media/menu-new.webp" width="1440" height="1080" alt="The new menu at the same moment, with large portraits, bars and the reserve party" loading="lazy">
+        <span>Original</span><span>New</span><i aria-hidden="true">‹ ›</i>
+        <input type="range" min="0" max="100" value="50" aria-label="Compare the original menu with the new one">
+      </div>
+      <figcaption>Drag to compare. The same moment of the same game.</figcaption>
+    </figure>
+    <div class="words">
+      <h3>Made for a mouse, too</h3>
+      <p>Click a person, a box, a door or a spot on the floor and Shion walks there. The whole game can be played with the mouse alone.</p>
+      <h3>Read at your own pace</h3>
+      <p>Text from 80 to 150 %, letter by letter or all at once. Scroll up to read earlier lines again, or let the dialogue go on by itself.</p>
+      <h3>The right buttons on screen</h3>
+      <p>Hints show the keys or the gamepad you are holding, and they follow your own bindings.</p>
+    </div>
+  </div>
+  <figure class="row"><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/menus.webp" aria-label="The camp menu opens and its pages are turned one after the other"><source src="media/menus.mp4" type="video/mp4"></video></div><figcaption>Open the menu and turn its pages with <kbd>Q</kbd> and <kbd>E</kbd>. Try it: the same keys work on this page.</figcaption></figure>
+  <div class="pages">
+    <figure><button class="shot cut" type="button" data-full="media/party.webp"><img src="media/party-s.webp" width="800" height="450" alt="Party page with three large portraits" loading="lazy"></button><figcaption><b>Party.</b> Swap members and places.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/items.webp"><img src="media/items-s.webp" width="800" height="450" alt="Items page" loading="lazy"></button><figcaption><b>Items.</b> Who needs what, side by side.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/ether.webp"><img src="media/ether-s.webp" width="800" height="450" alt="Ether page" loading="lazy"></button><figcaption><b>Ether.</b> Use, learn and pass on.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/techs.webp"><img src="media/techs-s.webp" width="800" height="450" alt="Tech Attacks page with attack slots and upgrades" loading="lazy"></button><figcaption><b>Techs.</b> Slots, upgrades and costs.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/skills.webp"><img src="media/skills-s.webp" width="800" height="450" alt="Skills page" loading="lazy"></button><figcaption><b>Skills.</b> What each accessory teaches.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/equip.webp"><img src="media/equip-s.webp" width="800" height="450" alt="Equipment page with all stats" loading="lazy"></button><figcaption><b>Equip.</b> Every stat in view.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/agws.webp"><img src="media/agws-s.webp" width="800" height="450" alt="A.G.W.S. page with parts and pilots" loading="lazy"></button><figcaption><b>A.G.W.S.</b> Parts, pilots and load.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/shop.webp"><img src="media/shop-s.webp" width="800" height="450" alt="Shop page with prices and the party" loading="lazy"></button><figcaption><b>Shops.</b> Buy, sell and tune.</figcaption></figure>
+  </div>
+  <div class="row two">
+    <figure><button class="shot cut" type="button" data-full="media/help.webp"><img src="media/help-s.webp" width="800" height="450" alt="The Help page: attacks, with the keys that do them" loading="lazy"></button><figcaption><b>Help.</b> Turns, boosts, statuses, growing and the tutorial, explained on one page of the menu with your own keys in the text.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/french.webp"><img src="media/french-s.webp" width="800" height="450" alt="The Party page in French" loading="lazy"></button><figcaption><b>Six languages.</b> The menus, messages and fight display also come in German, French, Italian, Spanish and Brazilian Portuguese. The dialogue stays in English unless a mod translates it.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="map"><div class="in">
+  <h2>Always know where you are</h2>
+  <p>A small map sits in the corner. Press <kbd>M</kbd> for the whole area, drawn like the maps of an old survival game: each room colored by what you still have to do in it.</p>
+  <figure class="row"><button class="shot cut" type="button" data-full="media/map.webp"><img src="media/map.webp" width="1920" height="1080" alt="The area map: rooms with things to find in red, your place marked, and a list of all places with their counts" loading="lazy"></button><figcaption>Rooms with something left are red, unused doors are marked, and every place in the game keeps its count.</figcaption></figure>
+  <div class="row three">
+    <figure><button class="shot cut" type="button" data-full="media/log.webp"><img src="media/log-s.webp" width="800" height="450" alt="The Log with the current goal and finished chapters" loading="lazy"></button><figcaption><b>Log.</b> Your goal, side goals, and a warning before the story closes something off for good. <kbd>J</kbd> shows the goal while you walk.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/progress.webp"><img src="media/progress-s.webp" width="800" height="450" alt="The Progress page: 60 percent of the game done, by kind" loading="lazy"></button><figcaption><b>Progress.</b> Containers, Segment Addresses, cards, Ethers and more, counted by kind and by place.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/enemy.webp"><img src="media/enemy-s.webp" width="800" height="450" alt="The enemy book showing a soldier's model to turn and zoom" loading="lazy"></button><figcaption><b>Enemy book.</b> Stats, weaknesses and drops of all you have fought, with a model to turn.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="fights"><div class="in">
+  <h2>Fights that keep moving</h2>
+  <p>The rules and the numbers are the disc's. You choose how much waiting comes with them.</p>
+  <figure class="row"><div class="clip cut"><video data-auto muted loop playsinline preload="none" poster="media/fight.webp" aria-label="Shion and chaos fight a group of enemies on a city street with auto battle on"><source src="media/fight.mp4" type="video/mp4"></video></div><figcaption>Auto battle at work. Any button takes over.</figcaption></figure>
+  <div class="row big">
+    <figure><button class="shot cut" type="button" data-full="media/boss.webp"><img src="media/boss.webp" width="1920" height="1080" alt="KOS-MOS faces a Minotaur; moves, turn order and enemy health are on screen" loading="lazy"></button></figure>
+    <div class="words"><ul>
+      <li><b>Auto battle</b> heals who is in danger, aims for known weaknesses and hands back control at a touch</li>
+      <li><b>Quick heal</b> with <kbd>H</kbd> between fights, without opening the menu</li>
+      <li><b>Battle speed</b> of two or three times for the animations, never for your time to choose</li>
+      <li><b>Fast-forward</b> with <kbd>Tab</kbd>, in and out of fights</li>
+      <li><b>Try again</b> after a lost fight, from the moment before it, with a chance to change equipment first</li>
+      <li><b>Turn order</b> and enemy health on screen</li>
+    </ul></div>
+  </div>
+  <div class="scroll cut" tabindex="0" role="region" aria-label="Difficulty levels"><table>
+    <thead><tr><th scope="col">Difficulty</th><th scope="col">Damage you deal</th><th scope="col">Damage you take</th><th scope="col">Rewards</th><th scope="col">Boost gauge</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Story</th><td>200 %</td><td>40 %</td><td>150 %</td><td>200 %</td></tr>
+      <tr><th scope="row">Easy</th><td>140 %</td><td>70 %</td><td>125 %</td><td>150 %</td></tr>
+      <tr><th scope="row">Original</th><td>100 %</td><td>100 %</td><td>100 %</td><td>100 %</td></tr>
+      <tr><th scope="row">Hard</th><td>80 %</td><td>140 %</td><td>100 %</td><td>75 %</td></tr>
+      <tr><th scope="row">Expert</th><td>60 %</td><td>180 %</td><td>100 %</td><td>50 %</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="minigames"><div class="in">
+  <h2>The minigames got the same care</h2>
+  <p>Xenocard, the casino, the A.G.W.S. Battle and the drill all have PC controls and can be paused. Xenocard and the A.G.W.S. Battle take a second player on a second controller.</p>
+  <div class="row two">
+    <figure><button class="shot cut" type="button" data-full="media/agwsbattle.webp"><img src="media/agwsbattle.webp" width="1920" height="1080" alt="A red A.G.W.S. in a street duel, with health bars, timer and weapons" loading="lazy"></button><figcaption><b>A.G.W.S. Battle.</b> Turn with the mouse, fire with its buttons.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/deck.webp"><img src="media/deck.webp" width="1920" height="1080" alt="Xenocard deck building with a card list, the chosen card and the deck" loading="lazy"></button><figcaption><b>Xenocard.</b> Build a deck by clicking cards into it.</figcaption></figure>
+  </div>
+  <div class="row three">
+    <figure><button class="shot cut" type="button" data-full="media/poker.webp"><img src="media/poker-s.webp" width="800" height="450" alt="A poker hand with payouts and coins" loading="lazy"></button><figcaption>Poker, with every payout in view.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/casino.webp"><img src="media/casino-s.webp" width="800" height="450" alt="The casino's menu: exchange, slot machines and poker" loading="lazy"></button><figcaption>The casino's front door.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/agwsarms.webp"><img src="media/agwsarms-s.webp" width="800" height="450" alt="Choosing weapons for the VX-01" loading="lazy"></button><figcaption>Weapons for each hand of your A.G.W.S.</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="extras"><div class="in">
+  <h2>More to do with it</h2>
+  <div class="row two">
+    <figure><button class="shot cut" type="button" data-full="media/theater.webp"><img src="media/theater.webp" width="1920" height="1080" alt="The Theater: chapters, scenes with pictures and a preview" loading="lazy"></button><figcaption><b>Theater.</b> All 181 scenes by chapter. Play one, or play on from there. Your saves stay as they are.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/music.webp"><img src="media/music.webp" width="1920" height="1080" alt="The music player with a boss battle piece playing" loading="lazy"></button><figcaption><b>Music player.</b> The field and battle music, with repeat, shuffle and fade.</figcaption></figure>
+  </div>
+  <div class="row big flip">
+    <figure><button class="shot cut" type="button" data-full="media/newgame.webp"><img src="media/newgame.webp" width="1920" height="1080" alt="The New game screen with difficulty, randomizer and New Game Plus" loading="lazy"></button></figure>
+    <div class="words">
+      <h3>Randomizer</h3>
+      <p>Mix up containers, shops, drops and enemies. The same seed gives the same game on every PC, so you can race a friend, and it can always be finished.</p>
+      <h3>New Game+</h3>
+      <p>Start again from a finished game.</p>
+      <h3>Saves that suit you</h3>
+      <p>Save from the menu almost anywhere. The game also saves by itself as you enter rooms and, if you like, as scenes start; <kbd>F5</kbd> and <kbd>F9</kbd> save and load in a moment. Bring your old saves from a PlayStation 2 memory card or from PCSX2.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="yours"><div class="in">
+  <h2>Set it up your way</h2>
+  <div class="row big">
+    <figure><button class="shot cut" type="button" data-full="media/access.webp"><img src="media/access.webp" width="1920" height="1080" alt="Accessibility settings: screen shake, flash brightness, rumble, color-blind-safe marks, text size and reading aloud" loading="lazy"></button></figure>
+    <div class="words">
+      <h3>Accessibility</h3>
+      <p>Turn down screen shake and flashes, set each rumble motor, use color-blind-safe marks, enlarge the text and the pointer, and put a dark band behind subtitles.</p>
+      <p>Menus, messages and fights can be read aloud by your system's own voice or a screen reader.</p>
+      <h3>Mods</h3>
+      <p>A mod is a folder: new text, translations, textures, 3D models, fonts, sound, movies, or tables for items, enemies and shops. A model made in Blender goes in as a .glb file. Switch it on in the game; your disc image is never changed. <a href="https://github.com/designgears/xsg-i-decomp/blob/gh-pages/MODS.md">How to make one</a></p>
+      <h3>Cheats, if you want them</h3>
+      <p>Money, items, levels, one-hit fights or no encounters. Saves that used them carry a mark.</p>
+    </div>
+  </div>
+  <h3 style="margin-top:clamp(40px,5vw,64px)">Handy keys</h3>
+  <dl class="keys">
+    <div><dt><kbd>Esc</kbd></dt><dd>Pause and settings</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>Area map</dd></div>
+    <div><dt><kbd>J</kbd></dt><dd>Current goal</dd></div>
+    <div><dt><kbd>Tab</kbd></dt><dd>Fast-forward</dd></div>
+    <div><dt><kbd>F5</kbd> <kbd>F9</kbd></dt><dd>Quicksave, quickload</dd></div>
+    <div><dt><kbd>1</kbd></dt><dd>Auto battle</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Quick heal</dd></div>
+    <div><dt><kbd>F8</kbd></dt><dd>Photo mode</dd></div>
+    <div><dt><kbd>F11</kbd></dt><dd>Full screen</dd></div>
+    <div><dt><kbd>F12</kbd></dt><dd>Screenshot without the interface</dd></div>
+  </dl>
+  <p class="soft" style="margin-top:18px;font-size:16.5px">All game keys and gamepad buttons can be changed.</p>
+</div></section>
+
+<section id="download"><div class="in">
+  <h2>Get it running</h2>
+  <p>The download holds the program only, no game data. It reads the game from an image of your own disc.</p>
+  <div class="get">
+    <div class="cut"><h3>Linux</h3><p>AppImage, about 20 MB</p><p class="soft">64-bit, with Vulkan 1.1. Make it executable and run it. On a Steam Deck, add it as a non-Steam game; it needs no Proton.</p><a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Get it for Linux</a></div>
+    <div class="cut"><h3>Windows</h3><p>Zip, about 15 MB</p><p class="soft">Windows 10 or 11, 64-bit, with Vulkan 1.1. Unzip it and run <b>xsg.exe</b>.</p><a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Get it for Windows</a></div>
+    <div class="cut"><h3>macOS</h3><p>Disk image, about 20 MB</p><p class="soft">Apple silicon, macOS 14.4 or later. The app is not signed, so allow it once under System Settings, Privacy &amp; Security, Open Anyway.</p><a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Get it for macOS</a></div>
+  </div>
+  <ol class="steps">
+    <li><h3>Make an image of your disc</h3><p class="soft">The North American release, SLUS-20469, as an <b>.iso</b>, <b>.chd</b>, <b>.cso</b>, <b>.zso</b> or <b>.bin/.cue</b> file, or a folder of its files. Other regions do not work.</p></li>
+    <li><h3>Put it beside the game</h3><p class="soft">It is found by itself. If it is somewhere else, the first start asks you once, and it says what is wrong if an image will not do.</p></li>
+    <li><h3>Play</h3><p class="soft">Start a new game, or import an old save. If something breaks, the game writes a crash report you can <a href="https://github.com/designgears/xsg-i-decomp/issues">send in</a>.</p></li>
+  </ol>
+  <h3 style="margin-top:56px">Not tried yet</h3>
+  <p class="soft" style="font-size:17px;margin-top:10px">HDR output is built in but has not been seen on an HDR screen. The Steam Deck settings have not been tried on a real Deck. RetroAchievements support is there, off by default, and has not been tried with the live site. The five translations have not been read by native speakers. A report on any of these helps.</p>
+</div></section>
+
+</main>
+
+<footer><div class="in">
+  <p>The game's code was recovered by a matching decompilation, all 7,645 functions of it, which builds on the work of OpokXeno and contributors. Both are free software under the GNU GPL, version 3. <a href="https://github.com/designgears/xsg-i-decomp/blob/gh-pages/NOTICE.md">What the license covers</a></p>
+  <p>Xenosaga and everything in the game belong to their owners. This project is not affiliated with or endorsed by them. The pictures and clips were taken in the port itself; some show places from late in the story.</p>
+  <p>Made with AI assistance.</p>
+</div></footer>
+
+<dialog aria-label="Picture"><img alt=""><div><p></p><button type="button">Close</button></div></dialog>
+
+<script>
+(() => {
+  const all = (s, r = document) => [...r.querySelectorAll(s)];
+
+  // The tabs: the section in view is lit; Q and E step through them, as in the game's menu
+  const tabs = all('.tabs a'), strip = tabs[0].parentElement, secs = tabs.map(a => document.querySelector(a.hash));
+  let now = -1;
+  const light = () => {
+    const line = innerHeight * .35;
+    let i = -1;
+    secs.forEach((s, k) => { if (s.getBoundingClientRect().top <= line) i = k; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) i = secs.length - 1;
+    if (i === now) return;
+    now = i;
+    tabs.forEach((a, k) => { a.classList.toggle('on', k === i); k === i ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
+    if (i >= 0) strip.scrollTo({ left: tabs[i].offsetLeft - strip.offsetLeft - strip.clientWidth / 2 + tabs[i].offsetWidth / 2 });
+  };
+  addEventListener('scroll', light, { passive: true }); addEventListener('resize', light); light();
+  const step = d => { const i = now + d; (i < 0 ? document.getElementById('top') : secs[Math.min(i, secs.length - 1)]).scrollIntoView(); };
+  all('.tabs button').forEach(b => b.onclick = () => step(+b.dataset.step));
+
+  // Pictures at full size
+  const box = document.querySelector('dialog'), big = box.querySelector('img'), text = box.querySelector('p');
+  const shots = all('.shot');
+  let at = 0;
+  const show = i => {
+    at = (i + shots.length) % shots.length;
+    const b = shots[at], cap = b.closest('figure').querySelector('figcaption'), alt = b.querySelector('img').alt;
+    big.src = b.dataset.full; big.alt = alt; text.textContent = cap ? cap.textContent : alt;
+  };
+  shots.forEach((b, i) => { b.setAttribute('aria-label', 'Enlarge: ' + b.querySelector('img').alt); b.onclick = () => { show(i); box.showModal(); }; });
+  big.onclick = box.querySelector('button').onclick = () => box.close();
+
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (box.open) { if (e.key === 'ArrowRight') show(at + 1); if (e.key === 'ArrowLeft') show(at - 1); return; }
+    const k = e.key.toLowerCase();
+    if (k === 'q') step(-1); if (k === 'e') step(1);
+  });
+
+  // Before and after
+  all('.ba').forEach(b => { const r = b.querySelector('input'); r.oninput = () => b.style.setProperty('--at', r.value + '%'); });
+
+  // Clips play while they are in view, unless the viewer stopped them or asked for less motion
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => {
+    if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause();
+  }), { threshold: .25 });
+  all('video[data-auto]').forEach(v => {
+    let b = v.parentElement.querySelector('.stop');
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'stop'; v.closest('figure').querySelector('figcaption').prepend(b); }
+    if (calm) v.dataset.off = 1;
+    const name = () => { b.textContent = v.paused ? 'Play' : 'Pause'; };
+    b.hidden = false; name();
+    v.onplay = v.onpause = name;
+    b.onclick = () => { if (v.paused) { delete v.dataset.off; v.play(); } else { v.dataset.off = 1; v.pause(); } };
+    see.observe(v);
+  });
+})();
+</script>
+</body>
+</html>
