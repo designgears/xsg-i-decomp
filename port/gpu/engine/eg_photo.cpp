@@ -11,6 +11,7 @@
 #include "device.hpp"
 #include "eg_picture.h"
 #include "eg_side.h"
+#include "eg_warm.h"
 #include "eg_time.h"
 
 namespace eg::photo {
@@ -280,6 +281,7 @@ void Init(Vulkan::Device& dev, const void* shm) {
     l.push_constant_size = 64;
     g_prog = dev.request_program(dev.request_shader(kGrade, sizeof kGrade, &l));
     g_prog_hdr = dev.request_program(dev.request_shader(kGradeHdr, sizeof kGradeHdr, &l));
+    warm::Name(g_prog, "eg.photo"), warm::Name(g_prog_hdr, "eg.photo_hdr");      // (made ahead: its first use in a run stalled the picture)
 }
 
 void Came(const StepRef& s) {

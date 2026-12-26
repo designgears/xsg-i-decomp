@@ -523,6 +523,7 @@ void PhotoPreview(const char* s) {
     else if (!std::strcmp(s, " take")) Take();
     else if (!std::strcmp(s, " ui")) g_panel = !g_panel, g_panel_t = ui.t;
     else if (!std::strcmp(s, " reset")) photo::Reset();
+    else if (float e; std::sscanf(s, " exposure=%f", &e) == 1) Grade([e](photo::Grade& g) { g.exposure = e; });
     else if (std::sscanf(s, " game=%d", &g_pace) == 1) g_pace = std::clamp(g_pace, 0, 2);
     else if (std::sscanf(s, " steer=%f/%f/%f/%f/%f/%f/%f/%f", &st.right, &st.up, &st.forward, &st.rise, &st.yaw, &st.pitch, &st.roll, &st.zoom) >= 1)
         photo::Move(st);
