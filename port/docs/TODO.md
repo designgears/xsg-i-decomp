@@ -391,6 +391,10 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   cf0251's save point by the pad, the hangar's fight and Drone GX by the pad, the lab; then a Tech raised with T.Pts by the pad
   (right to Upgrades, A, Upgrade). The walking and the A.G.W.S. turns were the route's, not a player's. Nothing found wrong. The
   first shop is later (cf0390, Mission 3). On the Techs page nothing says that right goes to the Upgrades (A there is Assign).
+- The test rooms `save` and `shop` by the mouse only and by SDL's pad only (2026-12-26, headless, an empty home,
+  `.work/tools/upgrade/scripts/new_player.py`): a new save by one click and by one press, an accessory bought by clicks (the
+  room gives 99 of each item), a Med Kit sold by the pad, both left again; Settings by the middle click's menu > System.
+  Nothing found wrong. Not walked to a save point or a shop: the rooms open them.
 - Since a START or TRIANGLE pressed in the fade into a room is kept (STAGE10_INPUT.md), one mashed to skip a scene that lands in
   that fade opens the pause or the camp menu, where it used to be dropped; a held TRIANGLE (the skip) does not. Not seen in play.
 - The logos and the opening films of a New game, movies on, by keyboard and mouse (2026-12-26, headless on Linux, `.work/tools/mac-game/opening.py`,
@@ -679,9 +683,21 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 
 - Upgrading from an older release (`MENU.md`, Coming from v0.1.48 and before; 2026-12-26): only the v0.1.48 Linux release, run
   headless in a home of its own (`.work/tools/upgrade/scripts/`), then today's 64-bit game on Linux. Not the Windows or Mac
-  releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. A save killed in the middle of
-  its write: read in the code (`pm_save.c` put_file: the new file on the disk first, the old one kept as `.bak`, both renames
-  synced), not killed at each step for real.
+  releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. v0.1.46's settings.ini was
+  made by hand from its table, not by its build.
+- A save or settings.ini killed in the middle of its write, or on a full disk (2026-12-26, Linux, 64-bit game): killed for real
+  before each of its file calls (a preloaded library counting open, write, fsync, rename; `.work/tools/upgrade/scripts/fault.c`,
+  `kill_save.py`), the quicksave over an earlier one and xsg-gpu's settings.ini; then out of space from a call on (ENOSPC, a
+  short write first). The quicksave or its `.bak` loaded after every kill; on a full disk the player was told and both files
+  stayed. settings.ini stayed whole every time. Not on Windows (rename over a file held by a virus scanner: tried for about
+  a second, `win_files.cpp`, `pm_save.c` fs_move), not a real power cut (only a process killed; the disk's cache was not
+  dropped). The classic UI's memory card (`memcard.c`) writes its files in place, as the PS2's card did: a kill there can
+  still spoil that card's save.
+- The save and settings writes on Windows, read in the code only (2026-12-26). To look at on a real machine: a save and a
+  Settings change while Defender scans the folder (the rename is tried for about a second, then the save says it failed
+  and settings.ini is tried again 5 s later); a user name with letters outside ASCII (`_wfopen`, `_wgetenv`); an old
+  release's card in `%LOCALAPPDATA%\xsg\mc0` listed by Load; settings.ini written with CRLF line ends and read back; a
+  full disk's message; Saved Games moved to OneDrive (files only in the cloud).
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
   ending's save screen played in legs (0c, with tower 1's weight lift; towers 2 and 3 as a walkthrough has them, `towers3`).
   The Song of Nephilim's optional finds too: Segment Address 12 into cf2810 and its W Hammer Rod (`end_tw_sa12`,
