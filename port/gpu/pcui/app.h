@@ -25,6 +25,7 @@ void PageLog(const R& body);
 void PageMap(const R& body);
 void PageSave(const R& body);
 void SavesFresh();              // its list starts afresh, as when the page is entered (the pause page's Load)
+std::string SaveWhen(int year, int month, int day, int hour, int minute);   // "Today 21:40", "3 May 14:02", ...
 void PageSystem(const R& body);
 void PageHelp(const R& body);
 void PageShop(const R& body);

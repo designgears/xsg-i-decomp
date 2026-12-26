@@ -12,6 +12,8 @@
 
 #include "../menu/menu.h"
 #include "../menu/menu_render.h"
+#include "../bye.h"
+#include "../pcui/app.h"
 #include "../pcui/art.h"
 #include "../pcui/icons.h"
 #include "../pcui/sr.h"
@@ -182,6 +184,24 @@ std::string Played(int s) {
     return b;
 }
 
+/* At the foot, after a run that had no end of its own (bye.h): what Continue goes on from.  Until the title is left. */
+void Unclean(const HudTitle& m) {
+    static auto last = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last > std::chrono::seconds(1)) xsgbye::Seen();   // the title was left (a game played) and came back
+    last = now;
+    if (!xsgbye::Unclean()) return;
+    const std::string say = !m.have_save ? std::string(_("The game did not close properly last time."))
+                            : m.month    ? TS("The game did not close properly last time. Continue goes on from your newest save (%s).",
+                                              SaveWhen(m.year, m.month, m.day, m.hour, m.minute).c_str())
+                                         : std::string(_("The game did not close properly last time. Continue goes on from your newest save."));
+    const float w = TextW(kLabel, say.c_str()) + 70;
+    const R r{(ui.W - w) * 0.5f, ui.H - 58, w, 42};   // under the disc's own lines
+    Fill(r, IM_COL32(20, 29, 45, 210), 12);
+    Icon(kIcoS, ic::kInfo, r.x + 26, r.cy(), c::kGold);
+    Text(kLabel, r.x + 46, r.cy(), c::kText, say.c_str());
+}
+
 void Menu(const HudTitle& m) {
     struct Row { const char *name, *icon; };
     const bool card = m.have_save && m.where[0];   // Continue says where it goes on
@@ -236,6 +256,7 @@ void Menu(const HudTitle& m) {
         Hot(r, GPU_MOUSE_UI_TITLE, i);
     }
     ui.a = keep;
+    Unclean(m);
 }
 
 /* The lines the US disc's picture has, where it has them */

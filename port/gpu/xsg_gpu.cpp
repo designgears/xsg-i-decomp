@@ -2207,6 +2207,7 @@ int main(int argc, char** argv) {
 
     xsgcfg::Load();   // settings.ini (and the legacy input.ini) before anything reads a setting
     if (!xsgonce::Take(xsgcfg::Path(), xsgcfg::GetBool("debug.headless"), &shm->ready)) return XSG_GPU_RUNNING;   // a second start on the same settings (once.h)
+    xsgbye::Mark(xsgcfg::Path(), shm->life == 0);
     if (shm->engine_off) xsgcfg::Hold("renderer.engine", "ps2");   // (gpu_client.cpp Relaunch; the file keeps the player's choice)
     xsgdeck::Start();
     // [renderer] gpu = N: the Nth Vulkan device (Granite reads GRANITE_VULKAN_DEVICE_INDEX), e.g. a

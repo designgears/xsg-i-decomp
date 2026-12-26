@@ -75,7 +75,10 @@ long DayOf(int y, int m, int d) {   // days since some day (Howard Hinnant's day
     const int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
     return long(era) * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy;
 }
-std::string When(const PmSaveEntry& e) {
+}  // namespace
+
+std::string SaveWhen(int year, int month, int day, int hour, int minute) {
+    struct { int year, month, day, hour, minute; } e{year, month, day, hour, minute};
     const char* const kMonth[12] = {C_("month", "January"), C_("month", "February"), C_("month", "March"),     C_("month", "April"),
                                     C_("month", "May"),     C_("month", "June"),     C_("month", "July"),      C_("month", "August"),
                                     C_("month", "September"), C_("month", "October"), C_("month", "November"), C_("month", "December")};
@@ -94,6 +97,9 @@ std::string When(const PmSaveEntry& e) {
     else TF(b, sizeof b, "%d %s %d", e.day, kMonth[e.month - 1], e.year);
     return b;
 }
+
+namespace {
+std::string When(const PmSaveEntry& e) { return SaveWhen(e.year, e.month, e.day, e.hour, e.minute); }
 std::string Played(int s) {
     char b[24];
     std::snprintf(b, sizeof b, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);

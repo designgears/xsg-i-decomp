@@ -7,6 +7,7 @@
  * runtime/ui/menu.cpp (https://github.com/valentderah/totk-pc-recomp, MIT, Copyright (c) 2026 Valiantsin Dzerakh).
  */
 #include "menu.h"
+#include "../bye.h"
 
 #include "cfg.h"
 #include "menu_render.h"
@@ -295,6 +296,7 @@ void TestRun(uint32_t vsync, const Stats& s) {
             else if (k == "AWAY") g_unfocused = v != "0";
             else if (k == "SHOT" && g_host.screenshot) g_host.screenshot(v);
             else if (k == "RESTART") Restart();
+            else if (k == "QUIT") Quit();
             else if (k == "SET" && v.find('=') != std::string::npos)   // any setting, from a test driving the game live (TestNow)
                 xsgcfg::Set(v.substr(0, v.find('=')).c_str(), v.substr(v.find('=') + 1));
             else if (k == "TURN") xsginput::FightTurn(float(std::atof(v.c_str())));   // the mouse in the A.G.W.S. Battle
@@ -623,6 +625,7 @@ bool RestartPending() {
 }
 void Restart() {
     xsgcfg::SaveNow();
+    xsgbye::Drop();   // an end the player asked for (on Windows the game ends this xsg-gpu from outside)
     Log("asking the game to restart");
     Publish(true);
 }
