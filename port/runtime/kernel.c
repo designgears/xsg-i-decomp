@@ -91,15 +91,17 @@ int xsg_skip_events;        /* [debug] skip_events=1: script sleeps collapse to 
 static unsigned fast_until; /* [debug] fast_until=N: unthrottled before vblank N */
 static struct timespec next_vblank;
 static int frame_env;       /* [debug] frame_us set: the menu's FPS limit does not apply */
-int xsg_gpu_settings_poll(unsigned *frame_us, int *audio_on, int vol[4]); /* gpu_client.cpp */
-void xsg_sound_set_volume(int on, const int vol[4]);                       /* iop_sound.c */
+int xsg_gpu_settings_poll(unsigned *frame_us, int *audio_on, int vol[5]); /* gpu_client.cpp */
+void xsg_sound_set_volume(int on, const int vol[5]);                       /* iop_sound.c */
+void xsg_sound_fast(int on);                                               /* iop_sound.c: vblanks faster than 80 a second */
+#define FAST_NS 12500000L
 
 /* In-game menu (port/docs/MENU.md): xsg-gpu publishes the FPS limit and the
  * volumes in shared memory; applied at the vblank after they change. */
 void xsg_settings_poll(void)
 {
     unsigned fu;
-    int on, vol[4];
+    int on, vol[5];
     xsg_cfg_poll();   /* live settings the game reads from settings.ini (the renderer, movies, memory card) */
     if (!xsg_gpu_settings_poll(&fu, &on, vol))
         return;
@@ -109,6 +111,7 @@ void xsg_settings_poll(void)
             xsg_logf("[settings] frame %u: vblank period %ld us -> %u us%s\n", xsg_frame, frame_ns / 1000, fu,
                      fu ? "" : " (uncapped)");
             frame_ns = ns;
+            xsg_sound_fast(frame_ns < FAST_NS);
             clock_gettime(CLOCK_MONOTONIC, &next_vblank);
         }
     }
@@ -134,6 +137,7 @@ void xsg_kernel_init(void)
     if (fp)
         frame_ns = atol(fp) * 1000;
     frame_env = fp != NULL;
+    xsg_sound_fast(frame_ns < FAST_NS);
     const char *se = xsg_cfg("debug.skip_events");
     xsg_skip_events = se && se[0] && se[0] != '0';
     const char *fu = xsg_cfg("debug.fast_until");

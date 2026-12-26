@@ -12,6 +12,9 @@
  *   far too early    silent until the game has caught up
  *   far too late,    silent, but read on, so that it is in step the moment it is heard again
  *   or `quiet`
+ *   STREAM_FAST      (fast-forward) time stretched: grains of some 30 ms, each joined where the
+ *                    waveform matches best (WSOLA), the stream at its pitch and the middle of every
+ *                    grain heard with its picture
  *
  * Times are in stream time: samples at 48 kHz since the stream's start, as a PS2 plays it.
  */
@@ -31,6 +34,9 @@ typedef struct {
     double from, since;   /* the game's time `from` at `since`, running at `pace` */
     double pace;          /* against real time (1: 48000 samples a second) */
     int quick;            /* the game runs clearly faster than that (fast-forward, an FPS limit of 120) */
+    int hint;             /* the game says it runs fast (its vblank period is short): quick at once */
+    int hinted;           /* quick came from the hint, and goes with it */
+    unsigned quick_from;  /* n when it became quick */
 } picture_clock_t;
 void picture_clock_vblank(picture_clock_t *c, double now, double step); /* step: game time per vblank */
 double picture_clock_at(const picture_clock_t *c, double now);
@@ -42,19 +48,21 @@ double picture_clock_passed(const picture_clock_t *c);
  * time; fewer when the driver cannot go on yet. */
 typedef int (*stream_read_fn)(int16_t (*dst)[4], int n, uint32_t rate);
 
-enum { STREAM_HEARD, STREAM_FOLLOW, STREAM_HOLD }; /* quiet: read on in step, or stand still */
+enum { STREAM_HEARD, STREAM_FOLLOW, STREAM_HOLD, /* quiet: read on in step, or stand still */
+       STREAM_FAST };                             /* heard, time stretched to `speed` */
 
 void stream_sync_start(stream_read_fn read);
 
 /* n samples for the mix.  want: the stream time the first one should have; speed: stream time
- * per sample from there on (1: real time). */
-void stream_sync_render(int16_t (*out)[4], int n, double want, double speed, int quiet);
+ * per sample from there on (1: real time); how: STREAM_*. */
+void stream_sync_render(int16_t (*out)[4], int n, double want, double speed, int how);
 
 /* The stream time of the next sample, and what was done so far. */
 double stream_sync_at(void);
 typedef struct {
     int silent;                /* now */
     unsigned splices, silences; /* splices; times it fell silent */
+    unsigned grains;           /* time stretched */
     double repeated, left_out; /* samples */
 } stream_sync_stats_t;
 const stream_sync_stats_t *stream_sync_stats(void);

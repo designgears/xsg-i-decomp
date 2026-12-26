@@ -446,6 +446,5 @@ target_link_libraries(test_spu2 m)
 add_executable(test_stream_sync EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_stream_sync.c
   ${CMAKE_CURRENT_SOURCE_DIR}/runtime/stream_sync.c)
 target_include_directories(test_stream_sync PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime)
-target_compile_options(test_stream_sync PRIVATE -m32 -O1 -g -Wall)
-target_link_options(test_stream_sync PRIVATE -m32)
+target_compile_options(test_stream_sync PRIVATE -O2 -g -Wall)
 target_link_libraries(test_stream_sync m)

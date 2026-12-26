@@ -32,6 +32,7 @@
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <math.h>
 #include "xsg_settings.h"
 #include <pthread.h>
 #include <stdarg.h>
@@ -333,6 +334,13 @@ extern const unsigned xsg_mpeg_first_held; /* mpeg.c: vblanks a movie's first pi
 int xsg_fight_fast(void);   /* fight_pace.c */
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static picture_clock_t picture = {.pace = 1};
+/* [game] turbo_sound: under fast-forward a scene's or movie's sound, or all of it, runs with the picture at its
+ * pitch (the stream time stretched, the driver's clock faster), or nothing does (the stream in step up to 2.1x) */
+enum { TURBO_SCENES, TURBO_ALWAYS, TURBO_NEVER };
+static volatile int turbo_sound = TURBO_SCENES;
+#define TEMPO_MAX 4.0 /* the driver's clock (music, effects) no faster: beyond that it is a jangle */
+static volatile int fast_hint; /* the game's vblank period is short (kernel.c) */
+static int ring_target_ms = 40; /* [audio] latency: queued in xsg-gpu's ring (its device buffer comes on top) */
 
 static double seconds(void)
 {
@@ -341,11 +349,23 @@ static double seconds(void)
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
+/* kernel.c: the game's vblanks come faster than 60 a second (fast-forward, a higher game speed). */
+void xsg_sound_fast(int on) { fast_hint = on; }
+
 /* Every vblank, on the EE thread (iop.c xsg_iop_poll). */
 void xsg_sound_vblank(void)
 {
+    static unsigned gen = ~0u;
+    const unsigned g = __atomic_load_n(&xsg_cfg_gen, __ATOMIC_ACQUIRE);
+    if (g != gen) {
+        gen = g;
+        const char *t = xsg_cfg("game.turbo_sound"), *l = xsg_cfg("audio.latency");
+        turbo_sound = t && !strcmp(t, "always") ? TURBO_ALWAYS : t && !strcmp(t, "never") ? TURBO_NEVER : TURBO_SCENES;
+        ring_target_ms = l && !strcmp(l, "low") ? 20 : l && !strcmp(l, "high") ? 80 : 40;
+    }
     const double now = seconds();
     pthread_mutex_lock(&clock_lock);
+    picture.hint = fast_hint && turbo_sound != TURBO_NEVER;
     picture_clock_vblank(&picture, now, xsg_mpeg_playing() ? 800 : 800.8);
     pthread_mutex_unlock(&clock_lock);
 }
@@ -391,7 +411,8 @@ static double game_passed(void)
 #define PICTURE_LAG (RATE / 30) /* 33 ms from a vblank to its picture on the screen */
 int xsg_eg_earlier(void);       /* eg_next.cpp: by how many ms the new renderer shows it earlier than that */
 #define KIB (1024 / 16 * 28)    /* samples in a block's 1 KiB */
-#define FOLLOW_PACE 2.1         /* faster than this nobody could follow the voices: silence, in step */
+#define FOLLOW_PACE 2.1         /* turbo_sound = never: faster than this, silence, in step */
+#define SKIM_MAX 16.0           /* faster than this a grain in a second of the scene is no sound at all: silence */
 static struct {
     double start;   /* the game's time its beginning belongs to */
     double lead;    /* heard this much earlier than on a PS2 (stream time) */
@@ -840,7 +861,6 @@ static void wav_header(void)
 #define FADE_FRAMES 96
 #define ALSA_BUF_MS 250
 #define FILL_FLOOR_MS 20
-#define RING_TARGET_MS 40 /* queued in xsg-gpu's ring (its device buffer comes on top) */
 static double target_ms = 60;
 static int fade_in, in_gap;
 static int16_t last_out[2];
@@ -950,12 +970,14 @@ static void wav_close(void)
 }
 
 /* ---- the IOP clock -------------------------------------------------- */
+static double tempo = 1; /* the driver's timer against real time (turbo_sound): sequences faster, at their pitch */
 static void render(int frames, int16_t *out)
 {
+    const double per = CLK_PER_SAMPLE * tempo;
     while (frames > 0) {
         int n = frames;
         if (T.running && T.handler) {
-            long long until = (T.remaining + CLK_PER_SAMPLE - 1) / CLK_PER_SAMPLE;
+            long long until = (long long)ceil(T.remaining / per);
             if (until < 1)
                 until = 1;
             if (until < n)
@@ -965,7 +987,7 @@ static void render(int frames, int16_t *out)
         out += 2 * n;
         frames -= n;
         if (T.running && T.handler) {
-            T.remaining -= (long long)n * CLK_PER_SAMPLE;
+            T.remaining -= (long long)(n * per + 0.5);
             if (T.remaining <= 0) {
                 unsigned next = T.handler(T.arg);
                 T.count++;
@@ -994,9 +1016,14 @@ static void stream_mix(int frames, long queued)
     const double game = game_time(&pace, &quick) - st.start + st.lead;   /* (the IRQs' holds keep the PS2's time) */
     if (sound_clock == CLOCK_AUTO) {
         speed = pace;
-        want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG + RATE * xsg_eg_earlier() / 1000) * pace;
-        if (!quiet && quick && pace > FOLLOW_PACE)
+        static int skim_off; /* (back at 12x, so that it does not flicker) */
+        if (!quiet && quick && turbo_sound != TURBO_NEVER)
+            quiet = (skim_off = pace > (skim_off ? 12 : SKIM_MAX)) ? STREAM_FOLLOW : STREAM_FAST;
+        else if (!quiet && quick && pace > FOLLOW_PACE)
             quiet = STREAM_FOLLOW;
+        /* heard after the device's lag, so that much further on; silent, it is kept at the picture for when it slows down */
+        want = game + (queued < 0 ? 0 : queued + DEVICE_LAG - PICTURE_LAG + RATE * xsg_eg_earlier() / 1000) *
+                          (quiet == STREAM_FOLLOW && turbo_sound != TURBO_NEVER ? 1 : pace);
     }
     if (log_on && rendered - told >= RATE / 40) {
         const stream_sync_stats_t *s = stream_sync_stats();
@@ -1062,7 +1089,7 @@ static void *audio_thread(void *p)
             deaf = now - taken > 0.25;
         }
         if (ring_live && !deaf) {
-            frames = (int)(RATE * RING_TARGET_MS / 1000 - queued);
+            frames = (int)(RATE * ring_target_ms / 1000 - queued);
             budget = 0;
         } else if (pcm) {
             long avail = xsg_alsa_avail(pcm);
@@ -1091,8 +1118,16 @@ static void *audio_thread(void *p)
         if (frames > CHUNK)
             frames = CHUNK;
         int quick;
-        game_time(NULL, &quick);
+        double pace;
+        game_time(&pace, &quick);
         quick = quick && !xsg_fight_fast();     /* game.battle_speed: its effects stay as they are */
+        const int scene = spu2_stream_on() || xsg_mpeg_playing();
+        tempo = quick && (turbo_sound == TURBO_ALWAYS || (turbo_sound == TURBO_SCENES && scene)) ? fmin(fmax(pace, 1), TEMPO_MAX) : 1;
+        static int was_movie;
+        if (xsg_mpeg_playing() != was_movie) { /* the movie's volume, or the voices' */
+            was_movie = !was_movie;
+            mix_gains(-1);
+        }
         pthread_mutex_lock(&L);
         dma_interrupt(0);
         dma_interrupt(1);
@@ -1101,7 +1136,7 @@ static void *audio_thread(void *p)
                 drop_late_effects();
             was_quick = quick;
             mix_gains(quick);
-            SLOG("[snd] the game runs %s, t=%.3f f=%u\n", quick ? "fast" : "at its pace again", snd_time(), xsg_frame);
+            SLOG("[snd] the game runs %s, t=%.3f f=%u pace %.2f tempo %.2f\n", quick ? "fast" : "at its pace again", snd_time(), xsg_frame, pace, tempo);
         }
         if (frames) {
             stream_mix(frames, deaf ? -1 : queued);

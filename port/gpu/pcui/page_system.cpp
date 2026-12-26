@@ -576,8 +576,12 @@ std::vector<Section> Make() {
                 {"l3", "Left stick click", "Unless the large map, the goal or fast-forward has it."}}).Off(fixed).Adv(),
         Toggle("game.camera_invert_x", "Invert camera X-axis", "").Off(fixed).Adv(),
         Head("Fast-forward"),
-        Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you fast-forward. Music and voices keep their pace, so a line can be cut short.",
+        Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you fast-forward.",
                {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
+        Choice("game.turbo_sound", "Fast-forward sound", "What of the sound speeds up with the picture. It keeps its pitch.",
+               {{"cutscenes", "Cutscenes", "Voices and the scene's sound keep up with the picture, so lines stay whole. At 8x and more only snatches are heard."},
+                {"always", "Always", "Music and effects speed up too."},
+                {"never", "Never", "All sound keeps its pace, so a line can be cut short."}}),
         Choice("game.turbo_toggle", "Fast-forward mode", "",
                {{"0", "Hold", "Runs while you hold it."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
         Choice("game.turbo_button", "Controller button", "The button that fast-forwards. The usual buttons all have a use somewhere (the stick "

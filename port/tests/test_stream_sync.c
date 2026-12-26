@@ -14,7 +14,8 @@
 #include "stream_sync.h"
 
 #define RATE 48000
-#define SAW 16384
+static double SAW = 16384; /* the time's sawtooth (samples); longer for fast stretches */
+static double SWING;       /* how far a sample may be off the time asked for (samples): no edge so near */
 static int fails;
 #define CHECK(c, ...)                                                                             \
     do {                                                                                          \
@@ -59,7 +60,7 @@ static double heard(const int16_t s[4], double near)
     const double edge = fmod(near + SAW, SAW);
     if (!s[0] && !s[1] && !s[2])
         return NAN;
-    if (edge < 0.08 * RATE || edge > SAW - 0.08 * RATE)
+    if (edge < 0.08 * RATE + SWING || edge > SAW - 0.08 * RATE - SWING)
         return UNSURE;
     return near - edge + (s[2] + 600) / 1200.0 * SAW;
 }
@@ -139,6 +140,7 @@ static int held(double t) { return t >= 3 && t < 3.4 ? STREAM_HOLD : STREAM_HEAR
  * due(n): when vblank n should come (s); every second one may come late, never early. */
 typedef struct { double worst, mean, silent, back; unsigned splices; } course;
 static double jitter(int n) { return 0.0007 * ((n * 7919) % 101) / 101; }
+static int (*hint_of)(int); /* fast-forward told by the game (picture_clock_t hint): stretched, not silent */
 static course run_game(double (*due)(int), double t0, double t1)
 {
     static int16_t out[480][4];
@@ -153,12 +155,15 @@ static course run_game(double (*due)(int), double t0, double t1)
     stream_sync_start(read_some);
     unsigned counted = stream_sync_stats()->splices;
     for (double t = 0; t < t1; t += 0.005) {
-        while (due(n) + jitter(n) <= t)
+        while (due(n) + jitter(n) <= t) {
+            c.hint = hint_of && hint_of(n);
             picture_clock_vblank(&c, due(n) + jitter(n), 800), n++;
+        }
         if (was_quick && !c.quick)
             over = t;
         was_quick = c.quick;
-        stream_sync_render(out, 240, picture_clock_at(&c, t), c.pace, c.quick && c.pace > 2.1 ? STREAM_FOLLOW : STREAM_HEARD);
+        stream_sync_render(out, 240, picture_clock_at(&c, t), c.pace,
+                           c.quick && hint_of ? STREAM_FAST : c.quick && c.pace > 2.1 ? STREAM_FOLLOW : STREAM_HEARD);
         if (t < t0) {
             counted = stream_sync_stats()->splices;
             continue;
@@ -210,6 +215,79 @@ static double v_stall(int n) { return n < 180 ? n / 60.0 : n / 60.0 + 0.5; }    
 static double v_fast(int n) { return n < 120 ? n / 60.0 : n < 480 ? 2 + (n - 120) / 180.0 : 4 + (n - 480) / 60.0; }
 static double v_fast8(int n) { return n < 120 ? n / 60.0 : n < 1080 ? 2 + (n - 120) / 480.0 : 4 + (n - 1080) / 60.0; }
 static double v_twice(int n) { return n / 120.0; }
+static double v_fast4(int n) { return n < 120 ? n / 60.0 : n < 600 ? 2 + (n - 120) / 240.0 : 4 + (n - 600) / 60.0; }
+static int h_fast(int n) { return n >= 120 && n < 480; }
+static int h_fast4(int n) { return n >= 120 && n < 600; }
+static int h_fast8(int n) { return n >= 120 && n < 1080; }
+
+/* Fast-forward 2..12x, time stretched: how far from the picture, silent, the steps, and the pitch. */
+static double factor;
+static double faster(double t) { return factor * t; }
+static int stretched(double t) { (void)t; return STREAM_FAST; }
+
+/* The energy of x (n samples) from lo to hi Hz. */
+static double band(const double *x, int n, double lo, double hi)
+{
+    double sum = 0;
+    for (double f = lo; f <= hi; f += 0.5) {
+        const double w = 2 * cos(2 * M_PI * f / RATE);
+        double a = 0, b = 0;
+        for (int i = 0; i < n; i++) {
+            const double c = x[i] + w * a - b;
+            b = a;
+            a = c;
+        }
+        sum += a * a + b * b - w * a * b;
+    }
+    return sum;
+}
+
+static void stretches(void)
+{
+    static const double speeds[] = {2, 3, 4, 8, 12};
+    for (unsigned k = 0; k < sizeof speeds / sizeof speeds[0]; k++) {
+        factor = speeds[k];
+        /* a grain (30 ms; 48 at 8x, 60 at 12x) is heard at real time while the picture runs `factor` times as fast:
+           its start and end are (factor - 1) * grain / 2 off, its middle on time */
+        const double grain = factor <= 5 ? 30 : factor < 10 ? 30 * factor / 5 : 60, swing = (factor - 1) * grain / 2;
+        SAW = factor < 5 ? 16384 : 65536; /* the time it carries must not go round within that */
+        SWING = swing * RATE / 1000;
+        const result r = play(faster, stretched, 0.5, 4, factor);
+        CHECK(fabs(r.worst) < swing + 10 && fabs(r.mean) < 2 + factor && r.silent < 0.002 && r.click < 1.3,
+              "fast-forward %.0fx, stretched: off by %.1f ms of the stream at worst (%.1f ms of real time; mean %.1f), silent %.2f %%, steps %.2f",
+              factor, r.worst, r.worst / factor, r.mean, r.silent * 100, r.click);
+        /* the pitch: channel 0 less channel 1 is the music alone (a chord of 220, 277.2 and 329.6 Hz) */
+        static int16_t out[240][4];
+        static double m[RATE / 2];
+        at = 0;
+        limit = 1e18;
+        stream_sync_start(read_some);
+        int got = 0;
+        for (double t = 0; got < RATE / 2; t += 0.005) {
+            stream_sync_render(out, 240, faster(t) * RATE, factor, STREAM_FAST);
+            for (int i = 0; i < 240 && got < RATE / 2; i++)
+                if (t >= 1)
+                    m[got++] = (out[i][0] - out[i][1]) / 1900.0;
+        }
+        if (getenv("DUMP_PITCH")) {
+            char name[64];
+            snprintf(name, sizeof name, "pitch%.0f.raw", factor);
+            FILE *fp = fopen(name, "wb");
+            fwrite(m, sizeof m[0], (size_t)got, fp);
+            fclose(fp);
+        }
+        /* at its pitch near the chord's tones, not near them at `factor` times their pitch */
+        static const double chord[] = {220, 277.2, 329.6};
+        double kept = 0, raised = 0;
+        for (int c = 0; c < 3; c++) {
+            kept += band(m, got, chord[c] - 10, chord[c] + 10);
+            raised += band(m, got, chord[c] * factor - 10 * factor, chord[c] * factor + 10 * factor) / factor;
+        }
+        CHECK(kept > 30 * raised, "   its pitch: the music's chord %.0f dB stronger at its pitch than at %.0f times it", 10 * log10(kept / raised), factor);
+    }
+    SAW = 16384;
+    SWING = 0;
+}
 
 static void games(void)
 {
@@ -234,11 +312,34 @@ static void games(void)
         if (r.back > 0)
             CHECK(r.back < 4.09, "   known to be over after %.0f ms", (r.back - 4) * 1000);
     }
+    /* told by the game (its vblank period), stretched: heard throughout, in step, and back at once */
+    static const struct { const char *what; double (*due)(int); int (*hint)(int); double t0, t1, off; } h[] = {
+        {"fast-forward 3x told, stretched, from 30 ms into it", v_fast, h_fast, 2.03, 3.99, 45},
+        {"fast-forward 4x told, stretched, from 30 ms into it", v_fast4, h_fast4, 2.03, 3.99, 55},
+        {"fast-forward 8x told, stretched, from 30 ms into it", v_fast8, h_fast8, 2.03, 3.99, 190},
+        {"   and the whole of it, before, during and after", v_fast, h_fast, 0.3, 12, 45},
+        {"fast-forward 3x told, from 0.1 s after it", v_fast, h_fast, 4.1, 12, 13},
+        {"fast-forward 8x told, from 0.1 s after it", v_fast8, h_fast8, 4.1, 12, 13},
+    };
+    for (unsigned i = 0; i < sizeof h / sizeof h[0]; i++) {
+        hint_of = h[i].hint;
+        SAW = h[i].off > 150 ? 65536 : 16384;
+        SWING = h[i].off * RATE / 1000;
+        const course r = run_game(h[i].due, h[i].t0, h[i].t1);
+        hint_of = NULL;
+        SAW = 16384;
+        SWING = 0;
+        CHECK(fabs(r.worst) < h[i].off && r.silent < 0.002, "%s: off by %.1f ms at worst (mean %.1f), silent %.2f %%", h[i].what, r.worst,
+              r.mean, r.silent * 100);
+        if (r.back > 0)
+            CHECK(r.back < 4.02, "   known to be over after %.0f ms", (r.back - 4) * 1000);
+    }
 }
 
 int main(void)
 {
     games();
+    stretches();
     result r = play(even, 0, 0.1, 20, 1);
     CHECK(fabs(r.worst) < 1.5 && r.silent < 0.001 && r.click < 1.05 && !r.splices,
           "in step: off by %.2f ms at worst, steps %.2f, %u splices", r.worst, r.click, r.splices);
