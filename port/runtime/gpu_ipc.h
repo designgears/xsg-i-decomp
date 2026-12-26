@@ -175,7 +175,8 @@ typedef struct {
                                       speed, bit 8 the small one on */
     volatile uint8_t downs[16];    /* presses per SCE_PAD bit (counters): a press and its release between two reads still
                                       count (xsg_taps.h) */
-    uint32_t reserved[6];
+    volatile uint32_t rumble_beat; /* bumped by the game with each rumble write: xsg-gpu stops the motors when it stands still */
+    uint32_t reserved[5];
 } GpuPad;
 
 /* Native mouse (port/docs/MOUSE.md): the pointer, written by xsg-gpu every frame and read

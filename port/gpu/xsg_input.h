@@ -128,7 +128,27 @@ std::string KeyLabel(int scancode);  // what the key is called: "Enter", "Shift"
 std::string PadLabel(int button, int make = -1);    // "A", "RB", "L-stick", by the gamepad's make (or another's: kXbox..)
 void SaveBinds();    // into settings.ini [keyboard], [gamepad], ... (diff to the defaults)
 void ResetBinds(bool keyboard, bool gamepad);
+
+/* For the page that sets up a gamepad (pcui/pad_setup.cpp).  The controllers connected: gamepads SDL has a layout for
+   (mapped), and joysticks it has none for; mine: the player's own layout is in use ([gamepad_mappings]). */
+struct Controller {
+    int id;
+    std::string name, guid;
+    bool mapped, mine;
+};
+std::vector<Controller> Controllers();
+/* Listen to one (0: none): each button, hat direction and axis pushed comes once, in SDL's mapping words: "b3", "h0.1",
+   "+a2" / "-a2" (an axis from its middle), "a5" / "a5~" (an axis that rests at one end, as a trigger) */
+void ListenTo(int id);
+bool TakeHeard(std::string* what);
+/* The player's layout for it (SDL's mapping elements, "a:b0,b:b1,..."), from now on and saved; or back to SDL's own
+   (false: SDL has none, the pad is as it was until the game starts again) */
+bool SaveLayout(int id, const std::string& elements);
+bool ForgetLayout(int id);
+int TakeUnknown();                 // a joystick without a layout pressed something: its id (once), else 0
+bool TakeLost(std::string* name);  // the gamepad played with was disconnected (once)
 #endif
+void Quit();   // xsg-gpu ends: the motors stop
 
 }  // namespace xsginput
 

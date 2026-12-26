@@ -16,6 +16,7 @@
 #include "../pcui/crash.h"
 #include "../pcui/file_dialog.h"
 #include "../pcui/overlay.h"
+#include "../pcui/pad_setup.h"
 #include "../pcui/pcui.h"
 #include "../pcui/pointer_art.h"
 #include "../pcui/setup.h"
@@ -417,6 +418,10 @@ void PadFrame() {
     const uint32_t hit = b & ~prev;
     prev = b;
     if (pcui::SetupUp() || pcui::CrashUp()) { pcui::PadInput(b, lx, ly); return; }
+    // a controller without a layout pressed something: the page to set it up; the one played with went: a pause
+    if (const int id = xsginput::TakeUnknown()) pcui::PadSetupOffer(id);
+    if (std::string lost; xsginput::TakeLost(&lost)) pcui::PadLost(lost);
+    if (pcui::PadSetupUp()) { pcui::PadInput(b, lx, ly); return; }
     if (hit) xsgui::PointerHide();   // playing on the gamepad: the pointer goes until it moves
     auto down = [&](uint32_t m, int i) { return ((m >> i) & 1) != 0; };
     if (down(hit, SDL_GAMEPAD_BUTTON_BACK) && down(b, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && down(b, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&

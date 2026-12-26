@@ -6,6 +6,7 @@
 #include "color_safe.h"
 #include "crash.h"
 #include "menu_keys.h"
+#include "pad_setup.h"
 #include "pause.h"
 
 #include "../menu/cfg.h"
@@ -805,7 +806,7 @@ bool Event(const SDL_Event& e) {
 
 void PadInput(uint32_t b, int lx, int ly) {
     if (g_pad_prev == ~0u) { g_pad_prev = g_pad_mute = b; return; }
-    if (BindPad(b)) { g_pad_prev = g_pad_mute = b; return; }
+    if (BindPad(b) || PadSetupUp()) { g_pad_prev = g_pad_mute = b; return; }   // (the setup page listens to the pad itself)
     g_pad_mute &= b;
     b &= ~g_pad_mute;
     auto bit = [](int sdl) { return 1u << sdl; };

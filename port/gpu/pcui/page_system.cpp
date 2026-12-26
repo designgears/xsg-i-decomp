@@ -10,6 +10,7 @@
 
 #include "controls.h"
 #include "file_dialog.h"
+#include "pad_setup.h"
 #include "pause.h"
 #include "pcui.h"
 #include "update.h"
@@ -658,6 +659,9 @@ std::vector<Section> Make() {
     Row device = Choice("", "Controller in use", "Which controller plays when several are connected.", {});
     device.kind = Row::kAct, device.get = DeviceName, device.act = DeviceMenu;
     device.Adv();
+    Row setup = Choice("", "Set up a controller", "For a controller the game does not know, or one whose buttons come out wrong: "
+                       "press each of its buttons in turn.", {});
+    setup.kind = Row::kAct, setup.get = PadSetupName, setup.act = PadSetupMenu;
     Row profile = Choice("", "Control profile", "Named sets of bindings and controller settings: make one for each game style or controller, "
                          "and switch between them here or with a button while you play.", {});
     profile.kind = Row::kAct, profile.get = ProfileName, profile.act = ProfileMenu;
@@ -687,6 +691,8 @@ std::vector<Section> Make() {
                 {"nintendo", "Nintendo", ""}, {"deck", "Steam Deck", ""}, {"keyboard", "Keyboard", ""}}),
         Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}).Adv(),
         device,
+        setup,
+        Toggle("gamepad.pause_on_disconnect", "Pause when disconnected", "The game pauses when the controller you play with is disconnected."),
         Toggle("gamepad.background", "Controller in background", "The controller still plays while another window is active.")
             .Off([] { return xsgcfg::Get("game.unfocused") == "pause" ? "The game pauses in the background (Display, When in background)." : nullptr; }).Adv(),
         Head("Mouse"),
@@ -1553,6 +1559,7 @@ void PageSystem(const R& body) {
     OutputDevices();
     const bool pause = S().core.screen == PM_SCREEN_SYSTEM && InGame();     // over a running game: the pause page first
     if (Entered()) g_in_rows = false, BindCancel(), g_drag.clear(), g_paused = pause;
+    if (PadSetupDraw(body)) return;   // a controller being set up (pad_setup.cpp)
     if (g_paused) {
         const PauseGo go = PausePage(body);
         if (go == PauseGo::kStay) return;

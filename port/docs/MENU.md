@@ -449,6 +449,7 @@ environment variable the setting took over; it is no longer read.
 | `[gamepad] trigger_threshold_right` | `8000` | 0..32000 | live | – | Right trigger press threshold. |
 | `[gamepad] device` | `all` | all, last, a GUID | live | – | Which controller plays: every one, the one used last, or one controller (all while that one is not connected). |
 | `[gamepad] background` | `0` | 0, 1 | live | – | Controllers work while the window is in the background (with `[game] unfocused` run or mute). |
+| `[gamepad] pause_on_disconnect` | `1` | 0, 1 | live | – | The game pauses when the controller you play with is disconnected. |
 | `[gamepad] profile` | `Default` | text | live | – | The control profile in use; the others are kept in `[control_profiles]` (STAGE10_INPUT.md §3). |
 | `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |
 | `[gamepad] confirm` | `pc` | pc, ps2 | live | – | Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms. |

@@ -1016,6 +1016,7 @@ extern "C" void xsg_gpu_rumble(unsigned motors) {
     if (!xsggpu::shm) return;
     GpuPad* p = reinterpret_cast<GpuPad*>(reinterpret_cast<uint8_t*>(xsggpu::shm) + XSG_GPU_PAD_OFF);
     __atomic_store_n(&p->rumble, motors, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&p->rumble_beat, 1u, __ATOMIC_RELAXED);
 }
 
 /* Returns 0 when xsg-gpu is not running or publishes no input (headless). */

@@ -294,6 +294,16 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   the touchpad, two pads with `device` = last or one chosen, input in the background), Windows and Mac builds. Walking now follows the
   stick exactly instead of in 16 directions (`look_at_player.c`), except where the game holds the stick itself; not yet walked against a
   crate to push, nor at a door at an angle.
+- Gamepads as the machine sees them (2026-12-26, `.work/tools/pads/`, STAGE10_INPUT.md "Real devices, no real pads"): 17 evdev
+  descriptions through SDL in a sandbox, each found as its own type with its own face buttons, every control mapped; Steam Input's
+  virtual pad and two DirectInput pads are not gamepads to SDL. In the game: an unknown pad set up on the new page (offered by its
+  first press, all 21 steps, the layout saved and used), the pad played with pulled while walking (the pause and its message),
+  rumble started and stopped by the pause. Not done: a real pad; SDL's HIDAPI drivers (hidraw, the usual way on Windows and for
+  Sony and Nintendo pads on Linux); the Xbox One S by Bluetooth and the Deck's triggers (the descriptions of them are off, not
+  SDL); two identical pads and two players' pads kept in their places (`g_slots`, code only); a pad pulled in a fight, a film, a
+  rebind or a minigame; the motors stopped by a stalled game (`rumble_beat`) and at the end (`Quit`), which lockstep runs cannot
+  show; a pad seen twice under Steam (SDL hides the real one there by Steam's list, not tried); the default bindings and prompts
+  per make; walking against a crate, a door, a ladder, stairs or a slope at an angle with the round dead zone.
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
 - A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26); the long stops

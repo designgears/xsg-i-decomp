@@ -1322,6 +1322,7 @@ struct Renderer {
         if (ending.exchange(true))
             for (;;) std::this_thread::sleep_for(std::chrono::seconds(1));   // the first one exits
         Log("%s: saving and ending", why);
+        xsginput::Quit();
         xsgcfg::SaveTick(true);
         if (dev) PipelineCacheSave(*dev, true);
         std::_Exit(0);

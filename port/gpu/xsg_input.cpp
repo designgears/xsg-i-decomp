@@ -170,6 +170,23 @@ struct PadState {
 };
 std::map<SDL_JoystickID, PadState> g_pads;
 SDL_JoystickID g_last;      // the gamepad used last
+/* The gamepads in the order they came; one that went keeps its place for the next to come, so that a second player's
+   pad stays the second player's when the first one's is plugged in again (Publish) */
+std::vector<SDL_JoystickID> g_slots;
+std::string g_lost;         // the name of the gamepad in use that went (TakeLost)
+bool g_lost_now, g_unfocused, g_background;   // ([gamepad] background)
+
+/* Joysticks SDL knows no layout for (a cheap DirectInput pad): open as joysticks, so that one that presses something is
+   offered the setup page (pcui/pad_setup.cpp), which listens to any joystick (ListenTo) */
+struct RawPad { SDL_Joystick* j = nullptr; bool offered = false; };
+std::map<SDL_JoystickID, RawPad> g_raw;
+SDL_JoystickID g_unknown;   // one of them pressed something (TakeUnknown)
+SDL_JoystickID g_listen;    // the one the setup page listens to
+std::vector<std::string> g_heard;
+std::vector<int> g_rest;    // its axes where they rest, and whether each is back there (a push counts once)
+std::vector<bool> g_armed;
+std::map<std::string, std::string> g_orig;   // a gamepad's layout of SDL's, before the player's replaced it (ForgetLayout)
+constexpr char kMaps[] = "gamepad_mappings";    // settings.ini: GUID = name,elements (SDL's mapping words)
 
 /* SDL's own names plus the positional ones (its string table spells the
    face buttons a/b/x/y even though they mean south/east/west/north). */
@@ -396,7 +413,62 @@ void Open(SDL_JoystickID id) {
     g_pads[id].guid = guid;
     g_using_pad = true;
     Log("gamepad %u connected: %s (%s)", unsigned(id), SDL_GetGamepadName(gp), guid);
+    if (auto r = g_raw.find(id); r != g_raw.end()) {   // it was set up just now: a gamepad from here on
+        SDL_CloseJoystick(r->second.j);
+        g_raw.erase(r);
+    }
+    auto free_slot = std::find(g_slots.begin(), g_slots.end(), SDL_JoystickID(0));
+    if (free_slot != g_slots.end()) *free_slot = id;
+    else g_slots.push_back(id);
     if (SouthConfirms() != g_south) MakeMaps();   // [gamepad] layout = auto, and this one is a Nintendo pad
+}
+
+/* A joystick that is no gamepad to SDL: kept open for the setup page */
+void RawOpen(SDL_JoystickID id) {
+    if (g_vpad || SDL_IsGamepad(id) || g_raw.count(id)) return;
+    SDL_Joystick* j = SDL_OpenJoystick(id);
+    if (!j) return;
+    g_raw[id].j = j;
+    char guid[64];
+    SDL_GUIDToString(SDL_GetJoystickGUID(j), guid, sizeof guid);
+    Log("joystick %u without a gamepad layout: %s (%s), %d buttons, %d axes, %d hats", unsigned(id), SDL_GetJoystickName(j), guid,
+        SDL_GetNumJoystickButtons(j), SDL_GetNumJoystickAxes(j), SDL_GetNumJoystickHats(j));
+}
+
+/* What a joystick pressed: for the setup page if it listens, else the offer of it for one without a layout */
+void Heard(SDL_JoystickID id, const std::string& what) {
+    if (id == g_listen) { g_heard.push_back(what); return; }
+    auto r = g_raw.find(id);
+    if (r != g_raw.end() && !r->second.offered) r->second.offered = true, g_unknown = id;
+}
+void HeardAxis(SDL_JoystickID id, int axis, int v) {
+    if (id != g_listen) {
+        if (std::abs(v) > 24000 && g_raw.count(id)) {   // a trigger at rest at one end counts too: the offer is harmless
+            Sint16 rest = 0;
+            SDL_Joystick* j = g_raw[id].j;
+            if (!SDL_GetJoystickAxisInitialState(j, axis, &rest) || std::abs(v - rest) > 24000) Heard(id, "");
+        }
+        return;
+    }
+    if (axis < 0 || axis >= int(g_rest.size())) return;
+    const int d = v - g_rest[size_t(axis)];
+    if (std::abs(d) < 8000) { g_armed[size_t(axis)] = true; return; }
+    if (!g_armed[size_t(axis)] || std::abs(d) < 20000) return;
+    g_armed[size_t(axis)] = false;
+    const bool end = std::abs(g_rest[size_t(axis)]) > 24000;   // a trigger that rests at one end: the whole axis is its way
+    char b[16];
+    if (!end) std::snprintf(b, sizeof b, "%ca%d", d > 0 ? '+' : '-', axis);
+    else std::snprintf(b, sizeof b, g_rest[size_t(axis)] > 0 ? "a%d~" : "a%d", axis);
+    g_heard.push_back(b);
+}
+
+/* The player's layouts ([gamepad_mappings]) to SDL; it makes gamepads of the joysticks they name */
+void LoadLayouts() {
+    for (auto& [guid, v] : xsgcfg::Raw(kMaps)) {
+        const std::string m = guid + "," + v;
+        if (char* o = SDL_GetGamepadMappingForGUID(SDL_StringToGUID(guid.c_str()))) g_orig[guid] = o, SDL_free(o);
+        if (SDL_AddGamepadMapping(m.c_str()) < 0) Log("[%s] %s: %s", kMaps, guid.c_str(), SDL_GetError());
+    }
 }
 
 /* Whether this gamepad plays ([gamepad] device): all of them; the one used last; or the one chosen, while it is there.
@@ -409,12 +481,34 @@ bool Plays(SDL_JoystickID id) {
     return true;
 }
 
+/* The player's layouts, then every gamepad and joystick there is; how many gamepads */
+int OpenAll() {
+    LoadLayouts();
+    int n = 0;
+    if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
+        for (int i = 0; i < n; ++i) Open(ids[i]);
+        SDL_free(ids);
+    }
+    int k = 0;
+    if (SDL_JoystickID* ids = SDL_GetJoysticks(&k)) {
+        for (int i = 0; i < k; ++i) RawOpen(ids[i]);
+        SDL_free(ids);
+    }
+    return n;
+}
+
 /* The motors as the game drives them (GpuPad.rumble), on the gamepad in use.  SDL stops a rumble by itself after
-   its time, so a held one is given again before that. */
+   its time, so a held one is given again before that.  Not while the game stands still (it sets the motors with every
+   pad read, rumble_beat: a stalled or hung game would leave them running), nor while the window is in the background and
+   the pad does not play there. */
 void Rumble() {
-    static uint32_t last;
+    static uint32_t last, beat;
     static int age;
-    const uint32_t want = g_using_pad && !g_menu_open ? __atomic_load_n(&g_pad->rumble, __ATOMIC_RELAXED) : 0;
+    static int64_t beat_t;
+    const int64_t now = xsgrate::Ns();
+    if (const uint32_t b = __atomic_load_n(&g_pad->rumble_beat, __ATOMIC_RELAXED); b != beat) beat = b, beat_t = now;
+    const bool live = now - beat_t < 300'000'000 && !(g_unfocused && !g_background);
+    const uint32_t want = g_using_pad && !g_menu_open && live ? __atomic_load_n(&g_pad->rumble, __ATOMIC_RELAXED) : 0;
     if (want == last && (!want || ++age < 6)) return;
     last = want;
     age = 0;
@@ -438,7 +532,9 @@ void Rumble() {
    for HOLD vblanks there; mclick, rclick the middle, the right one), drag / rdrag (from NAME = X/Y with the left / right
    button held, VALUE = DX/DY pixels moved evenly over HOLD vblanks), wheel
    (at NAME = X/Y, VALUE notches, HOLD 0), pad (NAME on, HOLD 0: from then on button and axis entries go to a
-   gamepad of SDL's own, a virtual one, which comes in as a real pad does and logs the rumble it is given). */
+   gamepad of SDL's own, a virtual one, which comes in as a real pad does and logs the rumble it is given), devices
+   (NAME on, HOLD 0: the machine's gamepads and joysticks, as with a window; only for a run whose /dev/input holds test
+   devices alone, .work/tools/pads). */
 struct TestEv { uint32_t frame, hold; int kind; int code; int value; float x, y, dx, dy; };
 std::vector<TestEv> g_test;
 constexpr SDL_JoystickID kTestPad = 0x7e570000;
@@ -487,6 +583,8 @@ void ParseTest(const char* s, uint32_t base = 0) {
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2 && std::sscanf(f[3].c_str(), "%f/%f", &t.dx, &t.dy) == 2 && t.hold > 0;
             } else if (kind == "PAD") {
                 t.kind = 7;
+            } else if (kind == "DEVICES") {
+                t.kind = 8;
             } else if (kind == "WHEEL" && f.size() >= 5) {
                 t.kind = 6, t.value = std::atoi(f[3].c_str());
                 ok = std::sscanf(f[2].c_str(), "%f/%f", &t.x, &t.y) == 2;
@@ -530,6 +628,13 @@ void Push(const TestEv& t, bool down) {
     SDL_zero(e);
     if (t.kind == 7) {
         if (down && !g_vpad) VirtualPad();
+        return;
+    }
+    if (t.kind == 8) {
+        if (down && !g_vpad && !SDL_WasInit(SDL_INIT_GAMEPAD)) {
+            if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) Log("devices: %d gamepad(s)", OpenAll());
+            else Log("devices: SDL_InitSubSystem: %s", SDL_GetError());
+        }
         return;
     }
     if (g_vpad && (t.kind == 1 || t.kind == 2)) {   // through SDL's gamepad, as a real one's
@@ -756,7 +861,12 @@ uint32_t FightPad(uint32_t mask) {   // hud_agws.c doing()
     default: return 0;
     }
 }
-void SetPlayers(int n) { g_players = n; }
+void SetPlayers(int n) {
+#ifdef XSG_GPU_SDL   // the places of pads that went are given up when the game changes its number of players
+    if (n != g_players) g_slots.erase(std::remove(g_slots.begin(), g_slots.end(), SDL_JoystickID(0)), g_slots.end());
+#endif
+    g_players = n;
+}
 
 #ifdef XSG_GPU_SDL
 namespace {
@@ -775,7 +885,8 @@ void ReadSettings() {
     g_swap = xsgcfg::GetBool("gamepad.swap_sticks");
     g_device = xsgcfg::Get("gamepad.device");
     // SDL keeps a gamepad's input from a window in the background unless asked; [game] unfocused = run or mute plays on
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, xsgcfg::GetBool("gamepad.background") ? "1" : "0");
+    g_background = xsgcfg::GetBool("gamepad.background");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, g_background ? "1" : "0");
 }
 }  // namespace
 
@@ -836,11 +947,7 @@ void Init(GpuPad* pad, HudBack* back, bool sdl) {
     MakeMaps();   // also without SDL events: the menu shows and edits the bindings
     if (!sdl) return;
     if (const char* t = xsgcfg::CStr("debug.input_test"); t && *t) ParseTest(t);
-    int n = 0;
-    if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
-        for (int i = 0; i < n; ++i) Open(ids[i]);
-        SDL_free(ids);
-    }
+    const int n = SDL_WasInit(SDL_INIT_GAMEPAD) ? OpenAll() : 0;
     Log("ready: keyboard (%zu bindings), %d gamepad(s), hotplug on", g_kb.size(), n);
 #else
     (void)sdl;
@@ -867,17 +974,54 @@ bool Event(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         std::memset(g_keys, 0, sizeof g_keys);  // no stuck keys after alt-tab
         std::memset(g_key_eat, 0, sizeof g_key_eat);
+        g_unfocused = true;
         return false;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED: g_unfocused = false; return false;
     case SDL_EVENT_GAMEPAD_ADDED: Open(e.gdevice.which); return true;
     case SDL_EVENT_GAMEPAD_REMOVED: {
-        auto it = g_pads.find(e.gdevice.which);
+        const SDL_JoystickID id = e.gdevice.which;
+        auto it = g_pads.find(id);
         if (it != g_pads.end()) {
-            Log("gamepad %u disconnected", unsigned(e.gdevice.which));
-            if (it->second.gp) SDL_CloseGamepad(it->second.gp);
+            Log("gamepad %u disconnected", unsigned(id));
+            if (it->second.gp) {
+                // the one played with went: the menu pauses the game (TakeLost); with two players either one
+                if (g_using_pad && (g_players > 1 || id == g_last)) {
+                    const char* n = SDL_GetGamepadName(it->second.gp);
+                    g_lost = n ? n : "", g_lost_now = true;
+                }
+                SDL_CloseGamepad(it->second.gp);
+            }
             g_pads.erase(it);
+            std::replace(g_slots.begin(), g_slots.end(), id, SDL_JoystickID(0));
+            if (g_last == id) g_last = 0;
         }
+        if (g_listen == id) g_listen = 0;
         return true;
     }
+    // joysticks that are no gamepad (RawOpen), and what any joystick does, for the setup page (ListenTo)
+    case SDL_EVENT_JOYSTICK_ADDED: RawOpen(e.jdevice.which); return true;
+    case SDL_EVENT_JOYSTICK_REMOVED:
+        if (auto r = g_raw.find(e.jdevice.which); r != g_raw.end()) {
+            SDL_CloseJoystick(r->second.j);
+            g_raw.erase(r);
+        }
+        if (g_listen == e.jdevice.which) g_listen = 0;
+        if (g_unknown == e.jdevice.which) g_unknown = 0;
+        return true;
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN: {
+        char b[16];
+        std::snprintf(b, sizeof b, "b%d", int(e.jbutton.button));
+        Heard(e.jbutton.which, b);
+        return true;
+    }
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        if (const int v = e.jhat.value; v == 1 || v == 2 || v == 4 || v == 8) {
+            char b[16];
+            std::snprintf(b, sizeof b, "h%d.%d", int(e.jhat.hat), v);
+            Heard(e.jhat.which, b);
+        }
+        return true;
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: HeardAxis(e.jaxis.which, e.jaxis.axis, e.jaxis.value); return true;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {
         auto it = g_pads.find(e.gbutton.which);
@@ -1091,7 +1235,10 @@ void Publish() {
         if (!waits(g_keys[s], g_key_t[s], 0, s) || g_key_eat[s]) g_key_downs[s] = 0;
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
     uint32_t m2 = 0;
-    const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
+    // the second player's: the one connected last (alone, the only one); it keeps its place while the first one's is away
+    const PadState* second = nullptr;
+    if (g_players > 1 && !g_slots.empty())
+        if (auto it = g_pads.find(g_slots.back()); it != g_pads.end()) second = &it->second;
     bool lt_l2 = false, rt_r2 = false;   // the triggers press L2 and R2: they give their pressure too
     if (auto it = g_pb.find({kLT}); it != g_pb.end()) lt_l2 = it->second.m[0] == L2;
     if (auto it = g_pb.find({kRT}); it != g_pb.end()) rt_r2 = it->second.m[0] == R2;
@@ -1501,6 +1648,106 @@ void ResetBinds(bool keyboard, bool gamepad) {
     Parts();
     SaveBinds();
 }
+
+/* ------------------------------------------------------------- the setup page's (pcui/pad_setup.cpp) */
+std::vector<Controller> Controllers() {
+    std::vector<Controller> v;
+    const auto& mine = xsgcfg::Raw(kMaps);
+    const auto add = [&](SDL_JoystickID id, bool mapped) {
+        char guid[64];
+        SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), guid, sizeof guid);
+        const char* n = SDL_GetJoystickNameForID(id);
+        bool own = false;
+        for (auto& [k, val] : mine) own |= Lower(k) == Lower(guid);
+        v.push_back({int(id), n && *n ? n : "Controller", guid, mapped, own});
+    };
+    for (auto& [id, p] : g_pads)
+        if (p.gp) add(id, true);
+    for (auto& [id, r] : g_raw) add(id, false);
+    return v;
+}
+
+void ListenTo(int id) {
+    g_listen = SDL_JoystickID(id);
+    g_heard.clear();
+    g_rest.clear();
+    g_armed.clear();
+    SDL_Joystick* j = nullptr;
+    if (auto r = g_raw.find(g_listen); r != g_raw.end()) j = r->second.j;
+    else if (auto p = g_pads.find(g_listen); p != g_pads.end() && p->second.gp) j = SDL_GetGamepadJoystick(p->second.gp);
+    if (!j) { g_listen = 0; return; }
+    for (int a = 0, n = SDL_GetNumJoystickAxes(j); a < n; ++a) {
+        Sint16 v = 0;
+        if (!SDL_GetJoystickAxisInitialState(j, a, &v)) v = SDL_GetJoystickAxis(j, a);
+        g_rest.push_back(v);
+        g_armed.push_back(true);
+    }
+}
+
+bool TakeHeard(std::string* what) {
+    if (g_heard.empty()) return false;
+    *what = g_heard.front();
+    g_heard.erase(g_heard.begin());
+    return true;
+}
+
+bool SaveLayout(int id, const std::string& elements) {
+    char guid[64];
+    SDL_GUIDToString(SDL_GetJoystickGUIDForID(SDL_JoystickID(id)), guid, sizeof guid);
+    std::string name = SDL_GetJoystickNameForID(SDL_JoystickID(id)) ? SDL_GetJoystickNameForID(SDL_JoystickID(id)) : "";
+    name.erase(std::remove_if(name.begin(), name.end(), [](char c) { return c == ',' || c == '#' || c == '=' || (unsigned char)c < 0x20; }), name.end());
+    if (name.empty()) name = "Controller";
+    if (!g_orig.count(guid))
+        if (char* m = SDL_GetGamepadMappingForGUID(SDL_GetJoystickGUIDForID(SDL_JoystickID(id)))) g_orig[guid] = m, SDL_free(m);
+    const std::string value = name + "," + elements;
+    if (SDL_AddGamepadMapping((std::string(guid) + "," + value).c_str()) < 0) {
+        Log("layout for %s: %s", guid, SDL_GetError());
+        return false;
+    }
+    auto& mine = xsgcfg::Raw(kMaps);
+    for (auto it = mine.begin(); it != mine.end();) it = Lower(it->first) == Lower(guid) ? mine.erase(it) : std::next(it);
+    mine[guid] = value;
+    xsgcfg::RawChanged();
+    Log("layout for %s saved: %s", guid, value.c_str());
+    return true;
+}
+
+bool ForgetLayout(int id) {
+    char guid[64];
+    SDL_GUIDToString(SDL_GetJoystickGUIDForID(SDL_JoystickID(id)), guid, sizeof guid);
+    auto& mine = xsgcfg::Raw(kMaps);
+    for (auto it = mine.begin(); it != mine.end();) it = Lower(it->first) == Lower(guid) ? mine.erase(it) : std::next(it);
+    xsgcfg::RawChanged();
+    auto o = g_orig.find(guid);   // SDL's own comes back now; a pad SDL had none for stays as it was until the game starts again
+    return o != g_orig.end() && SDL_AddGamepadMapping(o->second.c_str()) >= 0;
+}
+
+int TakeUnknown() {
+    const int id = int(g_unknown);
+    g_unknown = 0;
+    return g_raw.count(SDL_JoystickID(id)) ? id : 0;
+}
+
+bool TakeLost(std::string* name) {
+    if (!g_lost_now) return false;
+    g_lost_now = false;
+    *name = g_lost;
+    return true;
+}
 #endif
+
+/* xsg-gpu ends: the motors stop (a gamepad SDL drives itself, HIDAPI, would keep the last rumble).  Through SDL alone,
+   which locks its joysticks: any thread may end. */
+void Quit() {
+#ifdef XSG_GPU_SDL
+    if (!g_sdl || !SDL_WasInit(SDL_INIT_GAMEPAD)) return;
+    int n = 0;
+    if (SDL_JoystickID* ids = SDL_GetGamepads(&n)) {
+        for (int i = 0; i < n; ++i)
+            if (SDL_Gamepad* gp = SDL_GetGamepadFromID(ids[i])) SDL_RumbleGamepad(gp, 0, 0, 0);
+        SDL_free(ids);
+    }
+#endif
+}
 
 }  // namespace xsginput

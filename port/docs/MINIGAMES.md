@@ -54,7 +54,8 @@ stays 4:3: the first of the two views is half as wide as the picture, so `native
 before it takes the picture's width.
 
 **Two players** need a gamepad: with one, it is the second player's, and the first has the keyboard and mouse. With two
-gamepads the one connected last is the second player's. A match of Xenocard's "2P Battle" shares them out the same way
+gamepads the one connected last is the second player's, and stays so while the other one is pulled and plugged in again
+(the game pauses when either goes, STAGE10_INPUT.md). A match of Xenocard's "2P Battle" shares them out the same way
 (`xsg_marks_two`, in either look: `hud_marks.c` sends the marks for a 2P match even when the modern table has none to
 show); the decks before it are chosen by the first player.
 

@@ -28,7 +28,12 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
   `SDL_GetKeyboardState`, so injected events follow exactly the real path. Key state is
   cleared on focus loss (no stuck keys after alt-tab).
 * Several gamepads are OR'ed (buttons) or the largest deflection wins (axes).
-  `SDL_EVENT_GAMEPAD_ADDED/REMOVED` open and close them (hotplug).
+  `SDL_EVENT_GAMEPAD_ADDED/REMOVED` open and close them (hotplug); what a pad that went held goes with it.
+* **A pad pulled** (2026-12-26): when the gamepad played with goes (the one used last, or either one with two players),
+  the game pauses (the system screen, `[gamepad] pause_on_disconnect`, on by default as in most PC games) and says
+  why; with the setting off, or a menu already open, it only says so. Plugged in again, it plays on at once. The pads
+  keep their places in the order they came (`g_slots`): the second player's stays the second player's while the
+  first one's is away and when it comes back (it used to become the first player's, as the pad connected last).
 * The state is published after the event pump of each vsync, so input reaches the game's
   next `scePadRead`. Latency is one vblank plus however far the game runs ahead of the
   renderer in the ring (normally under a frame).
@@ -94,6 +99,12 @@ shoulder picture, so they don't move when the device changes.
 `SDL_RumbleGamepad` on the pad in use, scaled by `[gamepad] rumble`, the large motor also by `rumble_heavy` and the
 small one by `rumble_light` (Settings, Accessibility). The PS2's own switch, kept in the save, is not
 looked at.
+The motors also stop when the game stands still for 300 ms (it writes them with every pad read and bumps
+`GpuPad.rumble_beat`; a stall or a hang used to keep the last rumble going, as xsg-gpu gives a held one again every
+few frames), when the window goes to the background and the pad does not play there (`[gamepad] background`), while a
+native menu is open, and when xsg-gpu ends (`xsginput::Quit` in `SaveAndEnd`: a pad SDL drives through HIDAPI keeps its
+last rumble otherwise; an evdev pad's effect goes with its file). A crash of xsg-gpu itself still leaves a HIDAPI pad
+as it was.
 
 ## 3. Bindings: `[keyboard]`, `[keyboard_agws]`, `[gamepad]` in settings.ini
 
@@ -171,6 +182,18 @@ With two players every pad plays. `[gamepad] background = 1` keeps pad input whi
 trigger, vibration, confirm and mouse settings); switching swaps them with the live sections (`pcui/controls.cpp`).
 NEXT_PROFILE goes to the next one while you play.
 
+**Controllers without a layout** (2026-12-26, `pcui/pad_setup.cpp`): SDL knows most gamepads; a cheap DirectInput
+pad it knows nothing of is only a joystick, and the game would not see it at all. Such joysticks are opened as well
+(`RawOpen`); when one presses a button (or pushes an axis far) the game pauses and the page "Set up a controller" comes
+up for it, once a session. It asks for each button in turn (faces, D-pad, bumpers, triggers, both sticks right and down,
+the stick presses, View, Menu, Home), shows what it heard, and makes SDL's mapping of the answers: buttons, hat
+directions, half axes (`+a2`), whole axes for triggers that rest at one end (`a5`, `a5~`). Skip, Back and Cancel work by
+keyboard (arrows, Enter, Esc) and mouse; on the controller a button already given skips the one asked for. No gamepad
+moves the menus while it is up. The layout goes to `[gamepad_mappings]` (`GUID = name,elements`), is given to SDL at
+every start (`LoadLayouts`), and makes a gamepad of the joystick at once. Settings, Controls, "Set up a controller"
+lists the controllers there are: one of them set up again, or given back SDL's own layout (at once when SDL had one).
+A known controller whose buttons come out wrong can be set up the same way.
+
 **Walking** follows the stick's direction exactly; the PS2 rounded it to 16 directions (`src/main/look_at_player.c`).
 The speed was analog already. Ladders, doors and scripted walks do not go through this.
 
@@ -217,6 +240,8 @@ XSG_GPU_INPUT_TEST=FRAME:KIND:NAME[:VALUE]:HOLD,...
                rights needed, unseen by the rest of the machine); from then on button and axis
                go through it, so SDL's gamepad layer, the connect and the rumble are the real ones
                ("test pad rumble: heavy H light L" in the log), and the machine's own pads are not opened
+       devices NAME = on: SDL's gamepad layer starts as with a window, with the machine's own pads and
+               joysticks; only for a run whose /dev/input holds test devices alone (below)
   pressed at game vblank FRAME, released HOLD vblanks later
 ```
 
@@ -225,6 +250,15 @@ game runs; its FRAMEs count from the next vblank. Photo mode was driven with it 
 actions `input=...`): the right drag, the wheel, both sticks and the triggers (2026-12-25, headless).
 Through `pad`: the centring button and rumble per motor (`.work/tools/feel/vpad.py`), press to skip
 (`.work/tools/feel/skip.py`).
+
+**Real devices, no real pads** (`.work/tools/pads/`): `fakepad.so` (LD_PRELOAD) makes description files in
+`/dev/input` look like evdev devices to SDL (names, ids, keys, axes and their ranges, force feedback; the presses come
+through a FIFO, the rumble is logged), inside `bwrap` with an empty tmpfs on `/dev/input` and `/run/udev`, so nothing of
+the machine's own devices is seen and nothing reaches the kernel (no uinput). `pads.py probe` runs SDL alone on 17
+descriptions (Xbox 360, One and Series by USB and Bluetooth, DualShock 4, DualSense, Edge, Switch Pro, 8BitDo in both
+modes, Steam Deck, Steam Input's virtual pad, a DragonRise and an unknown DirectInput pad); `game_test.py` runs the game
+with them (`[debug] input_test = 1:devices:on:0`). SDL's HIDAPI drivers (hidraw) are not covered: the sandbox keeps
+SDL to evdev.
 
 The hook also works headless: with `XSG_GPU_HEADLESS=1` and `XSG_GPU_INPUT_TEST` set,
 xsg-gpu starts only SDL's event subsystem (no window, no real devices) to carry the
@@ -273,8 +307,8 @@ logged and skipped.
 With `XSG_FAST=1` the game can run up to about 90 vblanks ahead of the renderer in the
 ring, and live input lags by that much. At normal speed the lag is 0–2 vblanks.
 
-Not testable here: a physical gamepad (hotplug code is SDL's `GAMEPAD_ADDED/REMOVED`
-path; the virtual test pad uses the same button/axis handling) and F11 (`SDL_SetWindowFullscreen`).
+Not testable here: a physical gamepad (the evdev descriptions above come closest: SDL's own Linux driver, hotplug by
+inotify, its mapping database) and F11 (`SDL_SetWindowFullscreen`).
 
 
 ## Mouse

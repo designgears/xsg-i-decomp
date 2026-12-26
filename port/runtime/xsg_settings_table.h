@@ -185,6 +185,7 @@ XSG_SETTING("gamepad.trigger_threshold", 0, "8000", "0..32000", 1, "Left trigger
 XSG_SETTING("gamepad.trigger_threshold_right", 0, "8000", "0..32000", 1, "Right trigger press threshold.")
 XSG_SETTING("gamepad.device", 0, "all", 0, 1, "Which controller plays: all, last (the one used last), or one controller's GUID (it falls back to all while that one is not connected).")
 XSG_SETTING("gamepad.background", 0, "0", "0|1", 1, "Controllers work while the window is in the background (with [game] unfocused = run or mute).")
+XSG_SETTING("gamepad.pause_on_disconnect", 0, "1", "0|1", 1, "The game pauses when the controller you play with is disconnected.")
 XSG_SETTING("gamepad.profile", 0, "Default", 0, 1, "The control profile in use: its bindings are in [keyboard], [gamepad] and the others, the other profiles' in [control_profiles].")
 XSG_SETTING("gamepad.layout", 0, "auto", "auto|xbox|playstation|nintendo", 1, "The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is.")
 XSG_SETTING("gamepad.confirm", 0, "pc", "pc|ps2", 1, "Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms.")
