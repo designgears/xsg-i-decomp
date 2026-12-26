@@ -20,7 +20,7 @@ struct {
     int answer = 0;
     int code = XSG_ISO_NONE;
     std::string path, status, detail;
-    int focus = 0;             // 0 choose, 1 start, 2 quit
+    int focus = 0;             // 0 choose, 1 start, 2 quit, 3 the update check
 } g_set;
 
 void Choose() {
@@ -90,7 +90,7 @@ void PageSetup() {
     Ambient();
     const bool ok = g_set.code == XSG_ISO_OK, waiting = FileDialogUp();
     const float w = std::min(ui.page.w, 1200.0f);     // its text as large as the menus' rows: read from the couch too
-    const R r{(ui.W - w) * 0.5f, 220, w, 600};
+    const R r{(ui.W - w) * 0.5f, 190, w, 660};
     Panel(r);
     R in = r.in(48, 44);
     Text(kTitle, in.x, in.y + 28, c::kText, "Xenosaga Episode I");
@@ -111,10 +111,24 @@ void PageSetup() {
         Para(kRow, in.x, in.y + 30, in.w, c::kText3, chose.c_str(), 2);
     }
 
-    if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
-    if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));
+    if (g_set.focus == 3) (void)0;
+    else if (Hit(kLeft)) g_set.focus = std::max(0, g_set.focus - (g_set.focus == 2 && !ok ? 2 : 1));
+    if (g_set.focus == 3) (void)0;
+    else if (Hit(kRight)) g_set.focus = std::min(2, g_set.focus + (g_set.focus == 0 && !ok ? 2 : 1));
     if (Hit(kAlt)) Choose();
     R row{in.x, r.b() - 44 - 58, in.w, 58};
+    // the update check: only for who wants it (update.h)
+    const bool news = xsgcfg::GetBool("game.update_check");
+    if (Hit(kUp)) g_set.focus = 3;
+    if (Hit(kDown) && g_set.focus == 3) g_set.focus = ok ? 1 : 0;
+    const R tick{in.x, row.y - 74, in.w, 50};
+    if (Clicked(tick)) g_set.focus = 3;
+    if (Over(tick) || g_set.focus == 3) Fill(tick, c::kWell, 8);
+    const R box2{tick.x + 14, tick.cy() - 14, 28, 28};
+    if (news) Icon(kIcoM, ic::kCheck, box2.cx(), box2.cy(), c::kGold);
+    else Fill(box2, c::kText3, 0), Fill(box2.in(2, 2), IM_COL32(9, 13, 22, 255), 0);
+    Text(kRow, tick.x + 60, tick.cy(), c::kText, "Tell me at the title screen when a new version is out (asks GitHub)", kL, tick.w - 80);
+    if (g_set.focus == 3 && (Hit(kOk) || Clicked(tick))) xsgcfg::Set("game.update_check", news ? "0" : "1");
     static const struct { const char* label; const char* icon; float w; } kB[] = {
         {"Select disc image", ic::kFolderOpen, 320}, {"Start the game", ic::kPlay, 270}, {"Quit", ic::kSignOut, 160}};
     for (int i = 0; i < 3; ++i) {

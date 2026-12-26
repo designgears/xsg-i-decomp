@@ -316,6 +316,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). It wins over the large map's button; fast-forward's wins over it. |
 | `[game] quick_heal` | `ethers` | off, ethers, items | live | – | H while exploring heals everybody under 90 % HP: with the healing Ethers there is EP for, then with items; or with items only. A note says what was used. |
 | `[game] heal_button` | `none` | none, l3, r3 | live | – | A gamepad button for the quick heal; the game does not see it while you explore. It wins over the large map's button; fast-forward's and the goal's win over it. |
+| `[game] update_check` | `0` | 0, 1 | live | – | At the title, asks which release is the newest and says so when it is newer (Update check). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
 | `[game] difficulty` | `original` | story, easy, original, hard, expert | live | – | Fights: the damage the party deals and takes, the experience, points and money it wins, how fast its Boost gauge fills (see "Difficulty, cheats, auto battle"). |
@@ -794,6 +795,16 @@ renderer, while it stands, which actors are the party's (`photo_party`, `photo_l
 Test hooks (`pcui::PreviewPress`, the agent's `g.ui`): `photo` opens and closes it, `photo take`, `photo ui`,
 `photo reset`, `photo steer=RIGHT/UP/FORWARD/RISE/YAW/PITCH/ROLL/ZOOM` (one second of that steering).
 `.work/tools/photo/shot.py` drives them.
+
+## Update check
+
+Off until the player switches it on: at the first start (the box on the setup screen) or on the About page (`[game]
+update_check`). Then the title asks GitHub once per start which release is the newest (one GET of the public address of the
+releases, `pcui/update.cpp`; the request names no player, PC or version) and says so above its own version line when that one
+is newer. About > Check now asks by hand, and "Open the download page" opens the page in the browser. Nothing is downloaded or
+installed. A build between two releases counts as the release before it.
+
+`XSG_UPDATE_TEST_URL` (an address on 127.0.0.1 only) asks a test's own server instead, and `XSG_UPDATE_TEST_VERSION` is then the version it runs as.
 
 ## Fast-forward (Tab)
 

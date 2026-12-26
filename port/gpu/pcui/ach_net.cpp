@@ -2,6 +2,7 @@
  * request in a slot of the shared block; a thread here sends it (libcurl on Linux, WinHTTP on Windows) and puts the
  * answer back.  Only the server is ever asked: retroachievements.org and its pictures, or the one host that
  * achievements.host names; anything else is refused before a connection is made.  Redirects are not followed.
+ * (The update check, update.cpp, sends its one request through WebGet.)
  * The badges are fetched the same way and kept in the cache folder. */
 #include "ach.h"
 
@@ -90,7 +91,7 @@ std::wstring Wide(const std::string& s) {
     return w;
 }
 
-void Http(const std::string& url, const char* post, size_t post_n, const char* type, Reply* out) {
+void Http(const std::string& url, const char* agent, const char* post, size_t post_n, const char* type, Reply* out) {
     wchar_t host[256], path[2048], extra[2048];
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof uc;
@@ -100,7 +101,7 @@ void Http(const std::string& url, const char* post, size_t post_n, const char* t
     const std::wstring wurl = Wide(url);
     if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &uc)) return;
     const std::wstring target = std::wstring(path, uc.dwUrlPathLength) + std::wstring(extra, uc.dwExtraInfoLength);
-    HINTERNET s = WinHttpOpen(Wide(g_sh->agent).c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET s = WinHttpOpen(Wide(agent).c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     HINTERNET c = s ? WinHttpConnect(s, std::wstring(host, uc.dwHostNameLength).c_str(), uc.nPort, 0) : nullptr;
     HINTERNET r = c ? WinHttpOpenRequest(c, post ? L"POST" : L"GET", target.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                          uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
@@ -153,7 +154,7 @@ bool CurlOpen() {
 #ifdef __linux__
     void* so = dlopen("libcurl.so.4", RTLD_NOW | RTLD_LOCAL);
     if (!so) {
-        std::fprintf(stderr, "[ach] no libcurl.so.4 on this system (%s): achievements cannot reach the server\n", dlerror());
+        std::fprintf(stderr, "[ach] no libcurl.so.4 on this system (%s): achievements and the update check cannot reach their servers\n", dlerror());
         return false;
     }
     Curl c;
@@ -180,12 +181,12 @@ size_t Sink(char* p, size_t size, size_t n, void* u) {
     return k;
 }
 
-void Http(const std::string& url, const char* post, size_t post_n, const char* type, Reply* out) {
+void Http(const std::string& url, const char* agent, const char* post, size_t post_n, const char* type, Reply* out) {
     CURL* h = g_curl.easy_init ? g_curl.easy_init() : nullptr;   // (none: libcurl did not open)
     if (!h) return;
     curl_slist* hdr = nullptr;
     g_curl.easy_setopt(h, CURLOPT_URL, url.c_str());
-    g_curl.easy_setopt(h, CURLOPT_USERAGENT, g_sh->agent);
+    g_curl.easy_setopt(h, CURLOPT_USERAGENT, agent);
     g_curl.easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
     g_curl.easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 10L);
     g_curl.easy_setopt(h, CURLOPT_TIMEOUT, 30L);
@@ -210,6 +211,16 @@ void Http(const std::string& url, const char* post, size_t post_n, const char* t
     g_curl.easy_cleanup(h);
 }
 #endif
+
+/* Before the first request, whoever makes it */
+void NetOpen() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+#ifndef _WIN32
+        CurlOpen();
+#endif
+    });
+}
 
 void Wipe(void* p, size_t n) {
     volatile unsigned char* b = static_cast<volatile unsigned char*>(p);
@@ -255,7 +266,7 @@ void Serve(int i) {
     Reply r;
     r.cap = ACH_BODY;
     const bool here = Dpapi(url, post, &r);
-    if (!here && Allowed(url)) Http(url, pn ? post.data() : nullptr, pn, type.c_str(), &r);
+    if (!here && Allowed(url)) Http(url, g_sh->agent, pn ? post.data() : nullptr, pn, type.c_str(), &r);
     else if (!here) std::fprintf(stderr, "[ach] refused: %.*s is not the achievements server\n", int(url.find('?') == std::string::npos ? url.size() : url.find('?')), url.c_str());
     if (!post.empty()) Wipe(post.data(), post.size());
     s.status = r.over ? 0 : r.status;
@@ -302,7 +313,7 @@ void FetchBadge(const std::string& url) {
     if (data.empty() && Allowed(url)) {
         Reply r;
         r.cap = 2u << 20;
-        Http(url, nullptr, 0, nullptr, &r);
+        Http(url, g_sh->agent, nullptr, 0, nullptr, &r);
         if (r.status == 200 && !r.over) {
             data.assign(r.body.begin(), r.body.end());
             if (FILE* f = file.empty() ? nullptr : std::fopen(file.c_str(), "wb")) {
@@ -331,10 +342,8 @@ std::once_flag g_started;
 
 /* Runs only while achievements are on: with them off, nothing here wakes up, let alone connects */
 void Work() {
+    NetOpen();
     std::call_once(g_started, [] {
-#ifndef _WIN32
-        CurlOpen();
-#endif
         std::thread([] {       // the badges, one after the other; it only waits until one is wanted
             for (;;) {
                 std::string url;
@@ -377,6 +386,16 @@ void AchNetPoll() {
 }
 
 AchShared* AchShm() { return g_sh; }
+
+int WebGet(const std::string& url, const char* agent, size_t most, std::string* body) {
+    NetOpen();
+    Reply r;
+    r.cap = most;
+    Http(url, agent, nullptr, 0, nullptr, &r);
+    if (r.over) return 0;
+    body->assign(r.body.begin(), r.body.end());
+    return r.status;
+}
 
 Picture AchBadge(const char* url) {
     if (!g_sh || !url || !*url) return {};

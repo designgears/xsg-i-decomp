@@ -15,6 +15,8 @@ namespace pcui {
 void AchNetInit(void* shm_base);               // the shared block; nothing without it (or in a recording of 12)
 void AchNetPoll();                             // once per frame: the worker that sends the requests, while they are on
 AchShared* AchShm();                           // null: no game
+/* One GET, waited for (so not on the drawing thread): the HTTP status, 0 without an answer or with more than `most` bytes. */
+int WebGet(const std::string& url, const char* agent, size_t most, std::string* body);
 /* A badge by its address: tex 0 until it has been fetched (or read from the cache) and made a texture. */
 Picture AchBadge(const char* url);
 void AchBadgesPump();                          // once per frame: fetched badges become textures

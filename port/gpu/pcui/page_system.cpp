@@ -11,6 +11,7 @@
 #include "file_dialog.h"
 #include "pause.h"
 #include "pcui.h"
+#include "update.h"
 #include "../menu/cfg.h"
 #include "../menu/menu.h"
 #include "../deck.h"
@@ -682,6 +683,11 @@ std::vector<Section> Make() {
     // ---- About
     s.push_back({"About", ic::kInfo, {
         Info("Version", "", xsgmenu::Version),
+        Toggle("game.update_check", "Check for updates", "At the title screen, asks this port's page on GitHub which version is the newest. Nothing about you, your PC or your game is sent, "
+               "and nothing is downloaded: you get a note when there is a newer one."),
+        Info("Newest version", "", UpdateLine),
+        Act("Check now", "Asks once, also with the setting above off.", UpdateAsk),
+        Act("Open the download page", "Opens the newest release in your browser.", UpdateOpen).If([] { return !UpdateNew().empty(); }),
         PathRow("game.iso", "Game disc image", "Your own copy of the game disc.", FileAsk::kOpen),
         Info("Settings file", "All settings are stored here. You can also edit it while the game is closed.", xsgcfg::Path),
         PathRow("game.screenshot_dir", "Screenshot folder", "Default: a folder named xsg in your Pictures folder.", FileAsk::kFolder),
