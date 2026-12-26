@@ -4,6 +4,7 @@
 #include "../menu/cfg.h"
 #include "../pcui/app.h"
 #include "../pcui/clear.h"
+#include "../pcui/help_text.h"
 #include "../pcui/icons.h"
 #include "gpu_ipc.h"
 #include "pm.h"
@@ -358,7 +359,8 @@ void Notice(const HudMessage& m) {
 
 void Analysis(const HudMessage& m) {
     const Enter in(Key("analysis"), -10);
-    const R r{(ui.W - 700) * 0.5f, kPagesY + in.d, 700, 366};
+    const bool weak = m.weak[0] != 0;
+    const R r{(ui.W - 700) * 0.5f, kPagesY + in.d, 700, weak ? 392.0f : 366.0f};
     Panel(r);
     Solid(r);
     R q = r.in(36, 28);
@@ -375,6 +377,7 @@ void Analysis(const HudMessage& m) {
         Text(kRow, l.x + 170, l.cy(), v.empty() ? c::kText3 : c::kText, v.empty() ? _("Nothing") : v.c_str(), kL, l.w - 170);
     };
     row(_("Weak to"), m.weak);
+    if (weak) Text(kMicro, q.x + 170, q.y - 6, c::kText2, _(help::kWeakLine), kL, q.w - 170), q.top(26);
     // TR: G is the unit of the money
     row(_("Experience"), TS("%s     %s G", Group(m.exp).c_str(), Group(m.money).c_str()));
     // TR: T, E and S are the first letters of the three point kinds the analysis lists; the figures follow them

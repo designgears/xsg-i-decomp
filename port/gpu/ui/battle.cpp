@@ -10,6 +10,7 @@
 #include "../pcui/app.h"
 #include "../pcui/art.h"
 #include "../pcui/color_safe.h"
+#include "../pcui/help_text.h"
 #include "../pcui/icons.h"
 #include "../xsg_input.h"
 #include "gpu_ipc.h"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <unordered_map>
 
 namespace xsgui {
@@ -269,6 +271,31 @@ void Pace(int speed, float x, float y, float r, float in) {
 }
 
 /* ------------------------------------------------------------- the target, under the party */
+/* Its statuses beside its box, one a line: the chip as under a card, and what it does */
+void TargetStates(const HudUnit& t, float x, float y) {
+    for (int i = 0; i < t.nstat && i < HUD_STATS; ++i) {
+        const HudStat& s = t.stat[i];
+        char left[8] = "";
+        if (s.turns > 0) std::snprintf(left, sizeof left, "%d", s.turns);
+        const float lw = left[0] ? TextW(kMicro, left) + 8 : 0, cw = TextW(kMicro, s.name) + 38 + lw;
+        const float in = In(Key("aim stat", t.key, s.kind * 100 + s.name[0]), 0.18f), keep = ui.a;
+        ui.a *= in;
+        const R r{x - (1 - in) * 8, y + float(i) * 31, cw, 27};
+        const ImU32 col = s.good ? safe::Up() : safe::Down();
+        Fill(r, IM_COL32(12, 18, 31, 232), 7);
+        Fill({r.x, r.y, 3, r.h}, col);
+        Icon(kIcoS, StatIcon(s.kind), r.x + 17, r.cy(), col);
+        Text(kMicro, r.x + 32, r.cy() + 1, c::kText, s.name);
+        if (left[0]) Text(kMicro, r.r() - 8, r.cy() + 1, col, left, kRt);
+        const int k = std::clamp(s.kind, 0, int(std::size(help::kStatusLine)) - 1);
+        std::string line = *help::kStatusLine[k] ? _(help::kStatusLine[k]) : "";
+        const std::string ends = s.turns > 1 ? TS(help::kEndsAfter, s.turns) : s.turns == 1 ? std::string(_(help::kEndsNext)) : std::string();
+        if (!ends.empty()) line += (line.empty() ? "" : " ") + ends;
+        if (!line.empty()) Text(kMicro, r.r() + 10, r.cy() + 1, c::kText2, line.c_str(), kL, ui.W * 0.6f - r.r());
+        ui.a = keep;
+    }
+}
+
 void Target(float a, float y) {
     const HudUnit* u = Unit(B().aim);
     static HudUnit last;           // it fades out as it was
@@ -302,6 +329,7 @@ void Target(float a, float y) {
         const float figures = mw + 7 + TextW(kNum, Group(t.hp_max).c_str()) + 18;
         Drain({r.x + 20, r.y + 52, w - 40 - figures, 10}, Key("aimhp", t.key), float(t.hp), float(t.hp_max), side);
     }
+    TargetStates(t, r.r() + 12, r.y);
     ui.a = keep;
     if (!u || !B().aim_seen) return;
     // the marker over it: an arc that turns, and the point
@@ -782,7 +810,7 @@ void Numbers() {
         ui.a *= std::min(1.0f, t / 0.05f) * std::clamp(float(n.left) / 7, 0.0f, 1.0f);
         const float rise = 58 * (1 - std::exp(-t * 7)), y = p.y - rise;
         // the word says why it is so much, or so little; the number's size says it too
-        static const char* const kTag[] = {nullptr, N_("Critical"), N_("Blocked"), N_("Status"), N_("Reversed"), N_("Weak")};
+        static const char* const kTag[] = {nullptr, N_("Critical"), N_("Blocked"), N_("Status"), N_("Revived"), N_("Weak")};
         const bool strong = n.tag == HUD_TAG_CRITICAL || n.tag == HUD_TAG_WEAK;
         const float k = (n.kind == HUD_NUM_MISS ? 0.62f : strong ? 1.2f : n.tag == HUD_TAG_BLOCK ? 0.8f : 1) *
                         (1 + (ui.motion ? 0.35f * std::exp(-t * 16) : 0));   // it lands

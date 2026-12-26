@@ -126,7 +126,7 @@ typedef struct {
 
 /* A number over somebody */
 enum { HUD_NUM_MISS = 0, HUD_NUM_DAMAGE, HUD_NUM_HEAL, HUD_NUM_EP };
-enum { HUD_TAG_NONE = 0, HUD_TAG_CRITICAL, HUD_TAG_BLOCK, HUD_TAG_STATUS, HUD_TAG_REVERSE, HUD_TAG_WEAK };
+enum { HUD_TAG_NONE = 0, HUD_TAG_CRITICAL, HUD_TAG_BLOCK, HUD_TAG_STATUS, HUD_TAG_REVIVE, HUD_TAG_WEAK };   /* REVIVE: result bit 0x800, which only revives set (0x802) */
 typedef struct {
     int32_t key;                    /* 0: none; one value per number */
     int32_t x, y;                   /* its place in the picture, 512 x 448, x16 */

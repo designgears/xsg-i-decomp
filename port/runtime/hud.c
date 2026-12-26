@@ -481,6 +481,7 @@ static void unit(HudUnit *o, ObjectTask *u, int enemy, int number, int see_hp)
     if (enemy) {
         o->id = number;
         o->kind = flags & UPF_BIO ? HUD_KIND_BIO : flags & UPF_GNOSIS ? HUD_KIND_GNOSIS : HUD_KIND_MECH;
+        stats(o, u);        /* shown beside the target's box (battle.cpp Target) */
         o->chara = chara;
         const char *act = *(char **)((char *)u + 0x14);
         o->actor = xsg_mouse_actor_index(act);       /* (battle_init.c xsgUnitActor) */
@@ -807,7 +808,7 @@ void xsg_hud_number(void *task, int value, int flags, int left)
     n->key = (int)(intptr_t)task;
     n->value = value;
     n->kind = kind[type];
-    n->tag = bits & 1 ? HUD_TAG_CRITICAL : bits & 2 ? HUD_TAG_BLOCK : bits & 4 ? HUD_TAG_STATUS : bits & 8 ? HUD_TAG_REVERSE : 0;
+    n->tag = bits & 1 ? HUD_TAG_CRITICAL : bits & 2 ? HUD_TAG_BLOCK : bits & 4 ? HUD_TAG_STATUS : bits & 8 ? HUD_TAG_REVIVE : 0;
     n->left = left;
     for (i = 0; i < 8; i++)
         if (weak_hit[i] == task && n->kind == HUD_NUM_DAMAGE)
