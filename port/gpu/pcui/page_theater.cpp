@@ -22,7 +22,7 @@ const PmTheater& Th() { return S().theater; }
 
 /* ------------------------------------------------------------- words */
 std::string Where(const char* area, const char* place) {   // "Lab, Woglinde", as the saves say it
-    if (*place && *area) return std::string(place) + ", " + area;
+    if (*place && *area) return std::string(place) + xsg_lang_sep() + area;
     return *place ? place : area;
 }
 /* What is said first names a scene best; the game has no titles for them */

@@ -571,7 +571,7 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
     }
     Text(kRowB, x, q.y + Step(kRowB, kMicro, 21), ink, m.name, kL, right - x);
     std::string how = _(m.reach);   // English from the game (hud.c)
-    for (const char* t : {m.type, m.element}) if (*t) how += std::string(", ") + _(t);
+    for (const char* t : {m.type, m.element}) if (*t) how += std::string(xsg_lang_sep()) + _(t);
     char s[96];
     if (const int lack = m.ap - ActingAp(); !m.can && lack > 0) TF(s, sizeof s, "%d AP short", lack), how = s;
     else if (!m.can && m.out_of_reach) how = _("Out of reach");

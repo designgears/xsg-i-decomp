@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 #include "gpu_ipc.h"
+#include "xsg_lang.h"
 
 #include <cstdio>
 #ifdef _WIN32
@@ -40,8 +41,10 @@ bool Take(const std::string& settings, bool quiet, volatile uint32_t* ready) {
     std::fprintf(stderr, "[xsg-gpu] another copy of the game runs with %s: this one ends\n", settings.c_str());
     if (quiet) return false;
     __atomic_store_n(ready, XSG_GPU_READY_TELLS, __ATOMIC_RELEASE);   // (the game waits for this process's end, not for its 20 seconds)
+    if (const char* b = SDL_GetBasePath(); b && *b) xsg_lang_set_base(b);
+    xsg_lang_poll();   // ([display] language: the settings are read by now)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Xenosaga Episode I",
-                             "Xenosaga Episode I is already running. Switch to its window to go on playing.", nullptr);
+                             _("Xenosaga Episode I is already running. Switch to its window to go on playing."), nullptr);
     return false;
 }
 

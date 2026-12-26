@@ -99,12 +99,14 @@ bool Used(const std::string& h) {
 
 /* What it heard, in words */
 std::string Said(const std::string& h) {
+    char b[8];
     int n = 0, v = 0;
     if (h.empty()) return _("Skipped");
+    // TR: what a controller sent, as SDL numbers it: a button, the hat (a D-pad that is one control) or an axis
     if (std::sscanf(h.c_str(), "b%d", &n) == 1) return TS("Button %d", n + 1);
-    else if (std::sscanf(h.c_str(), "h%d.%d", &n, &v) == 2)
-        return v == 1 ? _("Hat up") : v == 2 ? _("Hat right") : v == 4 ? _("Hat down") : _("Hat left");
-    return TS("Axis %d", AxisOf(h) + 1) + (h[0] == '+' ? " +" : h[0] == '-' ? " -" : "");
+    if (std::sscanf(h.c_str(), "h%d.%d", &n, &v) == 2) return v == 1 ? _("Hat up") : v == 2 ? _("Hat right") : v == 4 ? _("Hat down") : _("Hat left");
+    std::snprintf(b, sizeof b, "%s", h[0] == '+' ? " +" : h[0] == '-' ? " -" : "");
+    return TS("Axis %d%s", AxisOf(h) + 1, b);
 }
 
 /* The mapping's word for a step's answer */
@@ -262,7 +264,7 @@ std::string PadSetupName() {
     const auto cs = xsginput::Controllers();
     for (const auto& c : cs)
         if (!c.mapped && c.pad) return _("One needs setting up");
-    return cs.empty() ? std::string(_("None connected")) : cs.front().name;
+    return cs.empty() ? _("None connected") : cs.front().name;
 }
 
 void PadSetupMenu() {

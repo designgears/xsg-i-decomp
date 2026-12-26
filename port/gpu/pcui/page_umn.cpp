@@ -762,9 +762,9 @@ void PageUmn(const R& body) {
         else turn();
     }
     char sum[64] = "";
-    if (g_tab == kMail && u.unread) TF(sum, sizeof sum, "%d mails, %d unread", u.mails, u.unread);
-    else if (g_tab == kMail) TF(sum, sizeof sum, "%d mails", u.mails);
-    if (g_tab == kGnosis && u.has_database) TF(sum, sizeof sum, "%d recorded", u.gnosis_found);
+    if (g_tab == kMail && u.unread) TFN(sum, sizeof sum, u.mails, "%d mail, %d unread", "%d mails, %d unread", u.mails, u.unread);
+    else if (g_tab == kMail) TFN(sum, sizeof sum, u.mails, "%d mail", "%d mails", u.mails);
+    if (g_tab == kGnosis && u.has_database) TFN(sum, sizeof sum, u.gnosis_found, "%d recorded", "%d recorded", u.gnosis_found);
     if (g_tab == kWords && u.has_database) TF(sum, sizeof sum, "%d of %d found", u.keywords_found, u.keywords);
     Text(kLabel, strip.r(), strip.cy(), c::kText2, sum, kRt);
 

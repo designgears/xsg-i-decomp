@@ -152,7 +152,7 @@ void List(const R& panel) {
     Fill({panel.x, panel.y, panel.w, 4}, IM_COL32(150, 160, 190, 255));
     char b[96];
     Text(kHead, panel.x + 24, panel.y + 34, c::kText, _("Cards"));
-    TF(b, sizeof b, "%d shown", e.list_n);
+    TFN(b, sizeof b, e.list_n, "%d shown", "%d shown", e.list_n);
     Text(kLabel, panel.r() - 24, panel.y + 36, c::kText3, b, kRt);
     const float fh = Filters({panel.x + 20, panel.y + 62, panel.w - 40, 0});
     const R area{panel.x + 14, panel.y + 62 + fh + 14, panel.w - 28 - 40, panel.b() - (panel.y + 62 + fh + 14) - 14};

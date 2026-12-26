@@ -48,6 +48,8 @@ int xsg_vtrf(char *buf, size_t size, const char *ctx, const char *one, const cha
 #define _(s) xsg_tr(s)
 #define N_(s) s
 #define C_(c, s) xsg_trc(c, s)
+#define NN_(one, many) one, many   /* a table's plural pair (two of its fields): TN(one, many, n) where used */
+#define NC_(c, s) s                /* a table's, with a context: C_(c, table[i]) where used */
 #define TN(one, many, n) xsg_trn(one, many, n)
 #define TF xsg_trf
 #define TFC xsg_trcf
@@ -78,6 +80,8 @@ void xsg_lang_group(char *out, size_t size, long long v);
 void xsg_lang_upper(char *out, size_t size, const char *s);
 /* The decimal mark: "." or the language's */
 const char *xsg_lang_decimal(void);
+/* What stands between the items of a list: ", ", or the language's own (Japanese "、") */
+const char *xsg_lang_sep(void);
 
 /* ---- the reader, for tests (the fuzz test: .work/tools/translate/fuzz) */
 typedef struct XsgPo XsgPo;

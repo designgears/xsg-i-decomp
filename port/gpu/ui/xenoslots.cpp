@@ -89,7 +89,7 @@ void Slot(const R& r, int k) {
     const float tx = r.x + 22, room = r.w - 44 - (fan ? tw + float(fan - 1) * tw * 0.42f + 20 : 0);
     Text(kHead, tx, r.y + 36, cur ? c::kGold : c::kText, s.name[k], kL, room);
     char b[96];
-    TF(b, sizeof b, "%d cards", n);
+    TFN(b, sizeof b, n, "%d card", "%d cards", n);
     Text(kLabel, tx, r.y + 72, c::kText2, b, kL, room);
     static const char* const kType[3] = {N_("Battle"), N_("Event"), N_("Situation")};
     const ImU32 kCol[3] = {kBattleCol, kEventCol, kSituationCol};
@@ -97,7 +97,7 @@ void Slot(const R& r, int k) {
     for (int t = 0; t < 3 && x < tx + room - 40; ++t) {
         Disc(x + 5, r.y + 104, 5, kCol[t]);
         TF(b, sizeof b, "%s %d", _(kType[t]), types[t]);
-        x += 16 + Text(kMicro, x + 16, r.y + 104, c::kText3, b) + 18;
+        x += 16 + Text(kMicro, x + 16, r.y + 104, c::kText3, b, kL, std::max(1.0f, tx + room - x - 16)) + 18;   // (not under the cards)
     }
 }
 
@@ -111,7 +111,7 @@ void Cards(const R& panel) {
     int n = 0;
     for (int i = 0; i < s.rows_n; ++i) n += s.row_copies[i];
     char b[96];
-    TF(b, sizeof b, "%d cards", n);
+    TFN(b, sizeof b, n, "%d card", "%d cards", n);
     Text(kLabel, panel.r() - 22, panel.y + 44, c::kText2, b, kRt);
     const R area{panel.x + 14, panel.y + 80, panel.w - 28, panel.b() - 14 - (panel.y + 80)};
     const int rows = std::max(1, s.rows_rows);

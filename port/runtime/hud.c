@@ -974,7 +974,7 @@ static void trap_notice(void)
     snprintf(m.text, sizeof m.text, "%s", _("In battle:"));
     for (int i = 0, n = 0; i < 3; i++)
         if (trap.bits >> i & 1) {
-            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? ", " : "", _(field[i]));
+            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? xsg_lang_sep() : "", _(field[i]));
             snprintf(m.text + strlen(m.text), sizeof m.text - strlen(m.text), "%s %s", n++ ? "," : "", _(fight[i]));
         }
     PUT(message, m);
@@ -1004,7 +1004,7 @@ void xsg_hud_analysis_open(const void *params)
     analysis.hp_max = u16at(p, 0x12);
     for (i = 7; i >= 0; i--)
         if (w >> i & 1)
-            n += snprintf(analysis.weak + n, n < (int)sizeof analysis.weak ? sizeof analysis.weak - (unsigned)n : 0, "%s%s", n ? ", " : "", _(weak[i]));
+            n += snprintf(analysis.weak + n, n < (int)sizeof analysis.weak ? sizeof analysis.weak - (unsigned)n : 0, "%s%s", n ? xsg_lang_sep() : "", _(weak[i]));
     analysis.tpts = s32at(p, 0x18);
     analysis.epts = s32at(p, 0x1c);
     analysis.spts = s32at(p, 0x20);

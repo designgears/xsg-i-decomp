@@ -30,12 +30,12 @@ namespace {
 
 struct Kind { const char* name; const char* icon; const char* one; const char* many; };
 const Kind kKinds[XSG_MOD_KINDS] = {   // in the XSG_MOD_* order
-    {N_("Game files"), ic::kDisc, N_("%d file of the disc"), N_("%d files of the disc")},
-    {N_("Texts"), ic::kBookOpen, N_("%d file of texts"), N_("%d files of texts")},
-    {N_("Tables"), ic::kListBullets, N_("%d table"), N_("%d tables")},
-    {N_("Textures"), ic::kImage, N_("%d texture"), N_("%d textures")},
-    {N_("Fonts"), ic::kPencilSimple, N_("%d font"), N_("%d fonts")},
-    {N_("Interface texts"), ic::kMonitor, N_("%d language"), N_("%d languages")},
+    {N_("Game files"), ic::kDisc, NN_("%d file of the disc", "%d files of the disc")},
+    {N_("Texts"), ic::kBookOpen, NN_("%d file of texts", "%d files of texts")},
+    {N_("Tables"), ic::kListBullets, NN_("%d table", "%d tables")},
+    {N_("Textures"), ic::kImage, NN_("%d texture", "%d textures")},
+    {N_("Fonts"), ic::kPencilSimple, NN_("%d font", "%d fonts")},
+    {N_("Interface texts"), ic::kMonitor, NN_("%d language", "%d languages")},
 };
 
 enum ItemKind { kItHead, kItAll, kItMod, kItNone, kItOpen, kItScan };
@@ -113,7 +113,7 @@ void LookAgain() {
     xsgcfg::Set("mods.scan", std::to_string(std::atoi(xsgcfg::Get("mods.scan").c_str()) + 1));
     Changed();
     char b[64];
-    std::snprintf(b, sizeof b, g_mods.size() == 1 ? _("Found 1 mod.") : _("Found %d mods."), int(g_mods.size()));
+    TFN(b, sizeof b, long(g_mods.size()), "Found %d mod.", "Found %d mods.", int(g_mods.size()));
     Toast(b, false);
 }
 std::string Folder() {
@@ -295,7 +295,7 @@ void Detail(R r, const Item& it) {
             if (!m.files[k]) continue;
             if (!any) Heading(in.x, in.y + 12, _("What it has"), in.w), in.top(34), any = true;
             char b[64];
-            std::snprintf(b, sizeof b, m.files[k] == 1 ? _(kKinds[k].one) : _(kKinds[k].many), m.files[k]);
+            TFN(b, sizeof b, m.files[k], kKinds[k].one, kKinds[k].many, m.files[k]);
             const R q = in.top(34, 4);
             Icon(kIcoS, kKinds[k].icon, q.x + 13, q.cy(), c::kText2);
             Text(kLabel, q.x + 36, q.cy(), c::kText3, _(kKinds[k].name));
@@ -306,8 +306,8 @@ void Detail(R r, const Item& it) {
         else if (!Wanted(m)) note(ic::kInfo, _("Switched off."), c::kText2);
         if (m.hidden && m.on) {
             char b[160];
-            std::snprintf(b, sizeof b, m.hidden == 1 ? _("1 of its files is in a mod above it too; that one's is used.")
-                                                     : _("%d of its files are in mods above it too; theirs are used."), m.hidden);
+            TFN(b, sizeof b, m.hidden, "%d of its files is in a mod above it too; that one's is used.",
+                "%d of its files are in mods above it too; theirs are used.", m.hidden);
             note(ic::kInfo, b, c::kText2);
         }
         for (const char* p = m.problem; *p;) {   // one per line

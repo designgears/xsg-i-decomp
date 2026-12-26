@@ -136,7 +136,7 @@ static int items(PmReply *r)
     }
     if (!kinds)
         return pm_deny(r, "You have 99 of every item already.");
-    TF(r->msg, sizeof r->msg, "%d kinds of items are at 99 now.", kinds);
+    TFN(r->msg, sizeof r->msg, kinds, "%d kind of item is at 99 now.", "%d kinds of items are at 99 now.", kinds);
     return PM_OK;
 }
 

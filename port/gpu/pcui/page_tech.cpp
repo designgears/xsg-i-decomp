@@ -23,7 +23,7 @@ std::string Types(int attr) {
     static const struct { int bit; const char* n; } k[] = {{PM_TECH_BEAM, N_("Beam")}, {PM_TECH_SPIRIT, N_("Spirit")}, {PM_TECH_LIGHTNING, N_("Lightning")},
         {PM_TECH_FIRE, N_("Fire")}, {PM_TECH_ICE, N_("Ice")}, {PM_TECH_PIERCE, N_("Pierce")}, {PM_TECH_SLASH, N_("Slash")}, {PM_TECH_HIT, N_("Hit")}};
     std::string s;
-    for (auto& t : k) if (attr & t.bit) s += (s.empty() ? "" : ", ") + std::string(_(t.n));
+    for (auto& t : k) if (attr & t.bit) s += (s.empty() ? "" : xsg_lang_sep()) + std::string(_(t.n));
     return s;
 }
 

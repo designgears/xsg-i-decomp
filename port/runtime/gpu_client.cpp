@@ -15,6 +15,7 @@
 #include "xsg_lang.h"
 #include "crash_shared.h"
 #include "gpu_stop.h"
+#include "xsg_lang.h"
 #include "xsg_taps.h"
 
 #include <emmintrin.h>
@@ -101,8 +102,9 @@ bool Outside(bool crashed, int code, int sig) {
 }
 
 /* What the player is told when the renderer ends and does not come back (Stop) */
-const char kAgain[] = "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost.";
-const char kError[] = "The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost.";
+/* (English here, for the log and the report; the box says them in the language: gpu_stop.cpp) */
+const char kAgain[] = N_("The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost.");
+const char kError[] = N_("The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost.");
 
 #ifdef _WIN32
 long Futex(volatile u32* a, int op, u32 v, const timespec* ts) { return xsg_w32_futex(a, op, v, ts); }
@@ -390,8 +392,9 @@ int ChildPid() {
 }
 
 /* xsg-gpu could not be started: the game was installed without it, or something keeps it from running */
-const char kMissing[] = "The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or "
-                        "install the game again.";
+// TR: xsg-gpu and gpu are a program's and a folder's names: as they are
+const char kMissing[] = N_("The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or "
+                           "install the game again.");
 
 /* The watch, a thread of its own: when one of the two processes hangs, the other does not wait for it for good.  It counts
    turns of a second, so a PC that slept, or both processes stopped and continued together, is no hang.
@@ -547,8 +550,8 @@ bool Start(const char* stream) {
     const u32 up = WaitReady();
     if (up != 1) {
         xsg_logf(up == 2 ? "[gpu] xsg-gpu failed to start its renderer\n" : "[gpu] xsg-gpu did not come up\n");
-        Stop(up == 2 ? "The game's renderer could not start on this computer's graphics card." :
-                       "The game's renderer did not start within 20 seconds.", 1);
+        Stop(up == 2 ? N_("The game's renderer could not start on this computer's graphics card.") :
+                       N_("The game's renderer did not start within 20 seconds."), 1);
     }
     xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", ChildPid(), bin_path.c_str(), XSG_GPU_RING >> 20);
     std::thread(Watch).detach();

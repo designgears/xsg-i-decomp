@@ -211,7 +211,7 @@ void OptionRow(int row, const R& r, const R& area) {
     case kFrom: {
         const PmSaveEntry& e = *From();
         std::string s = e.name[0] ? std::string(e.name) : std::string(e.area[0] ? e.area : _("Clear data"));
-        s += ", " + Played(e.play_seconds);
+        s += xsg_lang_sep() + Played(e.play_seconds);
         step = Choice(ctl, s.c_str(), l, Ng().n > 1, Ng().n > 1);
         break;
     }
@@ -234,7 +234,7 @@ void Figures(const R& r) {
         const bool good = i == 1 ? v < 100 : v > 100;
         const ImU32 col = v == 100 ? c::kText : good ? c::kUp : c::kDown;
         char b[16];
-        std::snprintf(b, sizeof b, "%d%%", int(std::lround(Ease(Key("ng.figure", i), float(v), 16))));
+        TF(b, sizeof b, "%d%%", int(std::lround(Ease(Key("ng.figure", i), float(v), 16))));
         Text(kTitle, q.cx(), q.cy() - 14, Mix(c::kText, col, Ease(Key("ng.figure col", i), v == 100 ? 0.0f : 1.0f, 16)), b, kC);
         Text(kLabel, q.cx(), q.b() - 24, c::kText2, _(kFigureNames[i]), kC, q.w - 16);
     }
@@ -299,11 +299,16 @@ void Summary(R r) {
             in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);
             if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi()) {   // the pause button as the device in use has it
                 in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("The rest is shown the first time it is of use."), 2) + 6);
-                const float cy = in.y + 18, pw = Text(kBody, in.x, cy, c::kText3, _("Press"));
+                // TR: %s is where the button's picture is drawn (Esc, Start, Options, the middle mouse button...)
                 const bool mouse = ui.device == kMouse;   // (the mouse's menu: its System page has them)
+                const std::string all = mouse ? _("Press %s then System and Controls, for all of them.") : _("Press %s then Controls, for all of them.");
+                const size_t at = all.find("%s");
+                std::string a = at == std::string::npos ? all : all.substr(0, at), b = at == std::string::npos ? "" : all.substr(at + 2);
+                while (!a.empty() && a.back() == ' ') a.pop_back();
+                while (!b.empty() && b.front() == ' ') b.erase(0, 1);
+                const float cy = in.y + 18, pw = a.empty() ? -10 : Text(kBody, in.x, cy, c::kText3, a.c_str());
                 const float w = mouse ? PadButton(xsgui::kMouseMiddle, in.x + pw + 10, cy, 32) : PauseButton(in.x + pw + 10, cy, 32);
-                Text(kBody, in.x + pw + w + 20, cy, c::kText3, mouse ? _("then System and Controls, for all of them.") : _("then Controls, for all of them."),
-                     kL, in.w - pw - w - 20);
+                Text(kBody, in.x + pw + w + 20, cy, c::kText3, b.c_str(), kL, in.w - pw - w - 20);
             }
         }
     }

@@ -454,7 +454,7 @@ bool Detail(const R& r, const PmSaveEntry* e, const std::vector<Action>& act, in
             std::snprintf(seed, sizeof seed, "%04X-%04X", unsigned(e->mix_seed >> 16), unsigned(e->mix_seed & 0xffff));
             std::string what;
             for (const auto& [bit, name] : {std::pair{1, N_("containers")}, {2, N_("shops")}, {4, N_("drops")}, {8, N_("enemies")}})
-                if (e->mix & bit) what += (what.empty() ? "" : ", ") + std::string(_(name));
+                if (e->mix & bit) what += (what.empty() ? "" : xsg_lang_sep()) + std::string(_(name));
             Fact(in, ic::kSparkle, TS("Seed, %s", what.c_str()).c_str(), seed);
         }
         in.top(12);

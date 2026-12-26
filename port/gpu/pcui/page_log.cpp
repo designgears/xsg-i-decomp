@@ -41,7 +41,7 @@ const char* SideIcon(const PmLogSide& s) {
 /* "Done", how many are left, or the place */
 std::string SideWhere(const PmLogSide& s) {
     if (s.done) return _("Done");
-    if (s.count > 0) return s.kind == PM_SIDE_MAIL ? TS("%d waiting", s.count) : TS("%d left", s.count);
+    if (s.count > 0) return s.kind == PM_SIDE_MAIL ? TNS(s.count, "%d waiting", "%d waiting", s.count) : TNS(s.count, "%d left", "%d left", s.count);
     return AreaName(s.area);
 }
 
@@ -101,7 +101,7 @@ void Now(const R& r) {
         auto height = [&](const std::string& s) { return s.empty() ? 0.0f : Para(kBody, sx, 0, side, 0, s.c_str(), 99, false) + 10; };
         if (!more.empty() && height(more) + height(t) + (g.closing > 0 ? row : 0) > room) {
             std::string what;
-            auto add = [&](const std::string& s) { what += (what.empty() ? "" : ", ") + s; };
+            auto add = [&](const std::string& s) { what += (what.empty() ? "" : xsg_lang_sep()) + s; };
             if (g.closing_errand[0]) add(TS("the side goal %s", g.closing_errand));
             if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string(_("an email's answer")) : TS("%d emails' answers", g.closing_mails));
             if (g.closing_gear > 0) add(TNS(g.closing_gear, "%d piece of shop gear", "%d pieces of shop gear", g.closing_gear));
@@ -153,8 +153,8 @@ void DrawRow(int i, const R& r, Look l) {
         Row(r, l, SideIcon(s), s.done ? c::kText3 : c::kText2, s.title, SideWhere(s), c::kText3);
     } else {
         const PmLogPlace& p = g.place[i];
-        std::string t = p.left ? TS("%d left", p.left) : std::string();
-        if (p.closing) t += (t.empty() ? "" : ", ") + TS("%d soon lost", p.closing);
+        std::string t = p.left ? TNS(p.left, "%d left", "%d left", p.left) : std::string();
+        if (p.closing) t += (t.empty() ? "" : xsg_lang_sep()) + TNS(p.closing, "%d soon lost", "%d soon lost", p.closing);
         Row(r, l, ic::kPlanet, p.closing ? c::kWarn : c::kText2, AreaName(p.area), t, p.closing ? c::kWarn : c::kText3, p.here != 0);
     }
 }

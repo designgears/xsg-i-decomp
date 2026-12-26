@@ -240,7 +240,7 @@ void MenuList(const R& t) {
         } else {
             const int v = k.cur == 1 ? k.slot_bet[j] : k.poker_bet[j];
             if (k.cur == 1) TFN(s, sizeof s, v, "%d coin a bet", "%d coins a bet", v);
-            else TF(s, sizeof s, "%d coins a round", v);
+            else TFN(s, sizeof s, v, "%d coin a round", "%d coins a round", v);
             for (int d = 0; d <= j; ++d)     // the stake's height, in chips
                 Disc(r.x + 22 + float(d) * 6, r.cy() + 8 - float(d) * 5, 9, d == j ? (l == kFocus ? c::kInk : c::kGold) : Ink2Of(l));
             Text(kRow, r.x + 58, r.cy(), InkOf(l), s);
@@ -310,7 +310,7 @@ void Coins() {
         for (int d = 0; d <= i; ++d)     // a pile as large as the offer
             Disc(r.x + 34, r.cy() + 14 - float(d) * 9, 17, d == i ? (l == kFocus ? c::kInk : c::kGold) : Ink2Of(l));
         char s[96];
-        TF(s, sizeof s, "%d coins", k.offer_coins[i]);
+        TFN(s, sizeof s, k.offer_coins[i], "%d coin", "%d coins", k.offer_coins[i]);
         Text(kHead, r.x + 76, r.cy(), InkOf(l), s);
         const float price_r = r.r() - KeyRoom();
         Num(kHead, price_r, r.cy() - (can ? 0 : 10), can ? (l == kFocus ? c::kInk : c::kGold) : l == kFocus ? c::kInk : c::kWarn,
@@ -664,7 +664,7 @@ void Deck(const SlotLay& l) {
         }
         if (k.state == 2 && k.payout > 0) {
             char s[96];
-            TF(s, sizeof s, "%d still to come", k.payout);
+            TFN(s, sizeof s, k.payout, "%d still to come", "%d still to come", k.payout);
             Text(kLabel, stats.x + 20 + 2 * w - 24, stats.y + 170, c::kText2, s, kRt);
         }
     } else {        // one under the other

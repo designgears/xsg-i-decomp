@@ -884,8 +884,11 @@ static int do_read(PmReply *r, int id)
         r->val[1] = 1;
         attach_get(id, &kind, &what, &count);
         attach_name(name, sizeof name, kind, what);
-        if (kind == PM_UMN_ATTACH_MONEY)
-            note(r, N_("%d,%03d G received."), count / 1000, count % 1000); /* 4,000 .. 200,000 */
+        if (kind == PM_UMN_ATTACH_MONEY) {
+            char g[32];
+            xsg_lang_group(g, sizeof g, count);   /* 4,000 .. 200,000, grouped as the language does */
+            note(r, N_("%s G received."), g);
+        }
         else
             note(r, count > 1 ? N_("%s x%d saved.") : N_("%s saved."), name, count);
     }

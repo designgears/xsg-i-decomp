@@ -289,7 +289,7 @@ static void shops_out(PmLog *out)
             if (shop_only[k].shop != shop_phases[p].shop || pm_shop_held(packed))
                 continue;
             pm_name(name, sizeof name, packed);
-            snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", n++ ? ", " : "", name);
+            snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", n++ ? xsg_lang_sep() : "", name);
         }
         if (!n || !(s = side_add(out, PM_SIDE_SHOP, 0, a)))
             continue;
@@ -329,7 +329,9 @@ static void sides_out(PmLog *out, int done)
             TF(price, sizeof price, " Answering costs %d G.", cost);
         s->count = progress.mails_waiting;
         snprintf(s->title, sizeof s->title, "%s", progress.mails_waiting == 1 ? _("An email to answer") : _("Emails to answer"));
-        TF(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
+        /* TR: %2$s and %3$s are whole sentences that may follow ("One of them only until...", "Answering costs...") */
+        TFN(s->text, sizeof s->text, progress.mails_waiting, "%d can still be answered in the U.M.N. mail.%s%s",
+            "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
     }
     for (int i = 0; i < SEGMENTS && dataEvtBoxChk(KEY_SEGMENT_FILE); i++) {
         const PmProgressSegment *g = &progress.segment[i];
@@ -364,10 +366,10 @@ static void sides_out(PmLog *out, int done)
     if (!done)
         shops_out(out);
     if (!done && progress.ready) {
-        static const struct { int kind; const char *title, *what; } game[] = {
-            {PM_PROG_DRILL, N_("The drill"), N_("prizes it gives only once are still to be won")},
-            {PM_PROG_CASINO, N_("The casino"), N_("prizes it sells only once are still to be had")},
-            {PM_PROG_CARDS, N_("Xenocard"), N_("different cards are still missing from your collection")}};
+        static const struct { int kind; const char *title, *one, *many; } game[] = {
+            {PM_PROG_DRILL, N_("The drill"), NN_("%d prize it gives only once is still to be won.", "%d prizes it gives only once are still to be won.")},
+            {PM_PROG_CASINO, N_("The casino"), NN_("%d prize it sells only once is still to be had.", "%d prizes it sells only once are still to be had.")},
+            {PM_PROG_CARDS, N_("Xenocard"), NN_("%d different card is still missing from your collection.", "%d different cards are still missing from your collection.")}};
         int sim = 0;
         for (int i = 0; i < COUNT(game); i++) {
             const PmProgressKind *g = &k[game[i].kind];
@@ -376,14 +378,15 @@ static void sides_out(PmLog *out, int done)
             s->ref = game[i].kind;
             s->count = g->total - g->found;
             snprintf(s->title, sizeof s->title, "%s", _(game[i].title));
-            TF(s->text, sizeof s->text, "%d %s.", g->total - g->found, _(game[i].what));
+            TFN(s->text, sizeof s->text, g->total - g->found, game[i].one, game[i].many, g->total - g->found);
         }
         for (int a = 0; a < PM_PROGRESS_AREAS; a++)
             sim += progress.area[a].seen ? progress.area[a].sim : 0;
         if (sim && (s = side_add(out, PM_SIDE_SIM, 0, -1)) != NULL) {
             s->count = sim;
             snprintf(s->title, sizeof s->title, "%s", _("Back in the simulator"));
-            TF(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An EVS point takes you in.", sim);
+            TFN(s->text, sizeof s->text, sim, "%d thing left in places that are gone is still there in the simulator. An EVS point takes you in.",
+            "%d things left in places that are gone are still there in the simulator. An EVS point takes you in.", sim);
         }
     }
 }

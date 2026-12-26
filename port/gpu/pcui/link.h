@@ -34,4 +34,8 @@ bool Waiting();                         // a command (not a sound) is not answer
    change.  Null until the first answer; then the last answer for these arguments. */
 const PmReply* Ask(const Cmd& cmd);
 
+/* A stat word the port adds to the disc's own (Agility beside Strength, Vitality ...): English while the disc's
+   stat names are, translated once a mod has translated those (one page, one language; TRANSLATING.md). */
+const char* StatWord(const char* english, const char* ctx = nullptr);   // ctx: as C_ has it
+
 }  // namespace pcui

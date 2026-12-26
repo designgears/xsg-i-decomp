@@ -388,8 +388,8 @@ void Arms() {
     const HudRgArm& a = G().arm[sel];
     std::string what;
     if (a.clash) {
-        for (int i = 0; i < 3; ++i)
-            if (a.clash >> i & 1 && i != G().slot) what += (what.empty() ? "" : _(" and ")) + std::string(G().worn[i].model);
+        for (int i = 0; i < 3; ++i)   // (two at most: the slots other than this one)
+            if (a.clash >> i & 1 && i != G().slot) what = what.empty() ? std::string(G().worn[i].model) : TS("%s and %s", what.c_str(), G().worn[i].model);
         what = TS("Can't be combined with the %s, which will be removed.", what.c_str());
     } else {
         static const char* const kWhat[] = {N_("An empty slot weighs nothing."), N_("Fires while you hold its button."), N_("Beam weapon. Damage is per second."),
@@ -453,7 +453,7 @@ void Gun(const HudRgGun& g, const R& r, int act, bool pad) {
     const float pw = DoesIt(act, pad, r.x + 14, mid, 25, g.have ? c::kText : c::kText3);
     char v[24] = "";
     if (g.full > 0) std::snprintf(v, sizeof v, "%d", int(float(g.left) * float(g.full) / 1000 + 0.5f));
-    else if (g.full < 0) std::snprintf(v, sizeof v, "%d%%", (g.left + 5) / 10);
+    else if (g.full < 0) TF(v, sizeof v, "%d%%", (g.left + 5) / 10);
     const bool low = g.left < 250 && g.full;
     float vw = empty ? 0 : Text(kNum, r.r() - 14, mid, low ? c::kWarn : c::kText, v, kRt);
     if (low && !empty && safe::On()) Icon(kIcoS, ic::kWarning, r.r() - 30 - vw, mid, c::kWarn), vw += 32;   // the red, as a sign (as the armour's)

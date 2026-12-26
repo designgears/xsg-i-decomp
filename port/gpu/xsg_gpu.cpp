@@ -30,6 +30,7 @@
 #include "frame_rate.h"
 #include "monitor.h"
 #include "once.h"
+#include "xsg_lang.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
 #include "engine/eg_ahead.h"
@@ -622,8 +623,8 @@ struct Renderer {
 #endif
         if (!Vulkan::Context::init_loader(nullptr)) {
             Log("no Vulkan loader");
-            g_why = "No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver "
-                    "for your graphics card, then start the game again.";
+            g_why = N_("No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver "
+                       "for your graphics card, then start the game again.");
             return false;
         }
         if (!xsgcfg::GetBool("debug.headless") && !InitWindow()) Log("no window; running headless");
@@ -637,8 +638,8 @@ struct Renderer {
                        &reinterpret_cast<HudShared*>(reinterpret_cast<uint8_t*>(shm) + XSG_GPU_HUD_OFF)->back, sdl_input);
         if (!dev && !InitHeadless()) {
             Log("no Vulkan device");
-            g_why = "No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the "
-                    "card is. Install the newest driver for your graphics card, then start the game again.";
+            g_why = N_("No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the "
+                       "card is. Install the newest driver for your graphics card, then start the game again.");
             return false;
         }
         xsgprof::Mem("the Vulkan device");
@@ -674,8 +675,8 @@ struct Renderer {
         }
         eg::Init(dev, shm);
         if (!eg::Alone() && !StartGs()) {
-            g_why = "The graphics card's driver could not start the game's renderer. Install the newest driver for your "
-                    "graphics card, then start the game again.";
+            g_why = N_("The graphics card's driver could not start the game's renderer. Install the newest driver for your "
+                       "graphics card, then start the game again.");
             return false;
         }
         if (xsgprof::g_on) {   // paraLLEl-GS's own GPU timestamps, logged every 600 vsyncs (gpu_prof)

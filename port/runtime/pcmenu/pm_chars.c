@@ -1,6 +1,7 @@
 /* The native PC menu, game side: characters, equipment, T.Pts and the battle formation.  See pm_chars.h.
    The rules are MenuCharactor()'s (src/main/menu_para_pt_rate_get.c, "mpp" below). */
 #include <stddef.h>
+#include <string.h>
 
 #include "pm_common.h"
 #include "pm_chars.h"
@@ -866,12 +867,16 @@ void pm_chars_publish(PmChars *out)
         pm_text(out->stat_name[i], sizeof out->stat_name[i], MenuParaNameGet(i));
         pm_text(out->stat_short[i], sizeof out->stat_short[i], MenuParaNameGet2(i));
     }
-    /* the PS2 had these two only as tags (msg_5, "Agl" and "Weight") */
-    snprintf(out->stat_name[PM_CHARS_AGL], sizeof out->stat_name[PM_CHARS_AGL], "%s", _("Agility"));
+    /* the PS2 had these two only as tags (msg_5, "Agl" and "Weight").  They follow the disc's names beside them:
+       English while those are ("Strength"), translated once a mod translated them (one list, one language) */
+    const int disc_en = !out->stat_name[PM_CHARS_STR][0] || !strcmp(out->stat_name[PM_CHARS_STR], "Strength");
+#define STAT_WORD(s) (disc_en ? (s) : _(s))
+    snprintf(out->stat_name[PM_CHARS_AGL], sizeof out->stat_name[PM_CHARS_AGL], "%s", STAT_WORD(N_("Agility")));
     /* TR: AGL: the short name of Agility, as the stats list has it */
-    snprintf(out->stat_short[PM_CHARS_AGL], sizeof out->stat_short[PM_CHARS_AGL], "%s", _("AGL"));
-    snprintf(out->stat_name[PM_CHARS_WEIGHT], sizeof out->stat_name[PM_CHARS_WEIGHT], "%s", _("Weight"));
-    snprintf(out->stat_short[PM_CHARS_WEIGHT], sizeof out->stat_short[PM_CHARS_WEIGHT], "%s", _("Weight"));
+    snprintf(out->stat_short[PM_CHARS_AGL], sizeof out->stat_short[PM_CHARS_AGL], "%s", STAT_WORD(N_("AGL")));
+    snprintf(out->stat_name[PM_CHARS_WEIGHT], sizeof out->stat_name[PM_CHARS_WEIGHT], "%s", STAT_WORD(N_("Weight")));
+    snprintf(out->stat_short[PM_CHARS_WEIGHT], sizeof out->stat_short[PM_CHARS_WEIGHT], "%s", STAT_WORD(N_("Weight")));
+#undef STAT_WORD
 
     publish_leader(out);
     for (int id = CHAOS; id < PM_CHARS_MEMBERS; id++)

@@ -374,7 +374,7 @@ void BindDetail(R& in, uint32_t t) {
     for (const bool pad : {false, true}) {
         if (pad && Fight(t)) break;
         std::string s;
-        for (const auto& codes : xsginput::Sources(t, pad)) s += (s.empty() ? "" : ", ") + xsginput::SrcLabel(pad, codes);
+        for (const auto& codes : xsginput::Sources(t, pad)) s += (s.empty() ? "" : xsg_lang_sep()) + xsginput::SrcLabel(pad, codes);
         line(pad ? TS("Controller: %s", s.empty() ? _("none") : s.c_str()) : TS("Keys: %s", s.empty() ? _("none") : s.c_str()));
     }
     if (Moded(t) && xsginput::Mode(t)) line(TS("Mode: %s", ModeName(t).c_str()));
@@ -489,13 +489,17 @@ std::string ProfileName() {
     const std::string n = xsgcfg::Get("gamepad.profile");
     return n.empty() ? "Default" : n;
 }
+std::string ProfileShown(const std::string& n) {   // "Default" is the settings' name for it: shown in the language
+    // TR: the control profile of the default bindings
+    return n == "Default" ? C_("control profile", "Default") : n;
+}
 void ProfileMenu() {
     const std::vector<std::string> names = Names();
     std::vector<std::string> v;
     int at = 0;
     for (const std::string& n : names) {
         if (Lower(n) == Lower(ProfileName())) at = int(v.size());
-        v.push_back(n);
+        v.push_back(ProfileShown(n));
     }
     const size_t first = v.size();
     for (const char* s : {N_("New profile"), N_("Copy this profile"), N_("Rename this profile"), N_("Delete this profile")}) v.push_back(_(s));

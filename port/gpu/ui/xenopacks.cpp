@@ -344,7 +344,7 @@ void XenoPacksDraw() {
     TFN(b, sizeof b, p.n, "%d card", "%d cards", p.n);
     std::string sub = b;
     if (p.step >= 11 && p.sold > 0) {
-        TF(b, sizeof b, "  \xc2\xb7  %d sold", p.sold);
+        TFN(b, sizeof b, p.sold, "  \xc2\xb7  %d sold", "  \xc2\xb7  %d sold", p.sold);
         sub += b;
     }
     Text(kLabel, page.x + 38, 104, c::kText2, sub.c_str());

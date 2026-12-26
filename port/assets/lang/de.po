@@ -8,7 +8,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: port/gpu/engine/eg_card.cpp:86
+#: port/gpu/engine/eg_card.cpp:86 port/runtime/gpu_client.cpp:981
 msgid "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again."
 msgstr "Die neue Grafik-Engine ist beim Start dreimal abgestürzt, daher zeichnet der Grafikchip der PS2 das Spiel, bis du es neu startest."
 
@@ -29,6 +29,10 @@ msgstr "Der Grafiktreiber bietet für dieses Fenster kein HDR-Format an."
 #, c-format
 msgid "Screenshot saved: %s"
 msgstr "Screenshot gespeichert: %s"
+
+#: port/gpu/once.cpp:47
+msgid "Xenosaga Episode I is already running. Switch to its window to go on playing."
+msgstr "Xenosaga Episode I läuft schon. Wechsle zu seinem Fenster, um weiterzuspielen."
 
 #. when an achievement unlocked: year, month, day, hour, minute ("%3$02d.%2$02d.%1$d %4$02d:%5$02d")
 #: port/gpu/pcui/ach_ui.cpp:74
@@ -125,7 +129,7 @@ msgstr "Abmelden"
 msgid "Starting…"
 msgstr "Startet …"
 
-#: port/gpu/pcui/ach_ui.cpp:179 port/gpu/pcui/page_mods.cpp:177 port/gpu/pcui/page_newgame.cpp:132
+#: port/gpu/pcui/ach_ui.cpp:179 port/gpu/pcui/page_mods.cpp:178 port/gpu/pcui/page_newgame.cpp:133
 #: port/gpu/pcui/page_random.cpp:102 port/gpu/pcui/page_system.cpp:118 port/gpu/pcui/page_system.cpp:157
 #: port/gpu/pcui/page_system.cpp:390 port/gpu/pcui/page_system.cpp:435 port/gpu/pcui/page_system.cpp:482
 #: port/gpu/pcui/page_system.cpp:489 port/gpu/pcui/page_system.cpp:490 port/gpu/pcui/page_system.cpp:491
@@ -133,7 +137,7 @@ msgstr "Startet …"
 #: port/gpu/pcui/page_system.cpp:642 port/gpu/pcui/page_system.cpp:657 port/gpu/pcui/page_system.cpp:661
 #: port/gpu/pcui/page_system.cpp:696 port/gpu/pcui/page_system.cpp:725 port/gpu/pcui/page_system.cpp:802
 #: port/gpu/pcui/page_system.cpp:808 port/gpu/pcui/page_system.cpp:809 port/gpu/pcui/page_system.cpp:810
-#: port/gpu/pcui/page_system.cpp:1067 port/gpu/pcui/page_system.cpp:1155 port/gpu/ui/inspect.cpp:189
+#: port/gpu/pcui/page_system.cpp:1092 port/gpu/pcui/page_system.cpp:1180 port/gpu/ui/inspect.cpp:189
 #: port/gpu/ui/photo.cpp:116 port/gpu/ui/photo.cpp:120 port/gpu/ui/photo.cpp:142 port/gpu/ui/photo.cpp:146
 msgid "Off"
 msgstr "Aus"
@@ -226,7 +230,7 @@ msgstr "Keine Erfolge anzuzeigen."
 msgid "%s - %s"
 msgstr "%s – %s"
 
-#: port/gpu/pcui/controls.cpp:53
+#: port/gpu/pcui/controls.cpp:53 port/gpu/ui/agws.cpp:392
 #, c-format
 msgid "%s and %s"
 msgstr "%s und %s"
@@ -254,7 +258,7 @@ msgstr "Tauschen"
 msgid "Keep both"
 msgstr "Beide behalten"
 
-#: port/gpu/pcui/controls.cpp:82 port/gpu/pcui/pad_setup.cpp:236 port/gpu/pcui/pad_setup.cpp:246
+#: port/gpu/pcui/controls.cpp:82 port/gpu/pcui/pad_setup.cpp:238 port/gpu/pcui/pad_setup.cpp:248
 #: port/gpu/pcui/page_party.cpp:246 port/gpu/pcui/page_pause.cpp:205 port/gpu/pcui/page_tech.cpp:232
 #: port/gpu/pcui/pcui.cpp:302 port/gpu/pcui/pcui.cpp:335 port/gpu/pcui/pcui.cpp:361
 msgid "Cancel"
@@ -303,8 +307,8 @@ msgstr "Turbo, %d pro Sekunde"
 msgid "%s: mode"
 msgstr "%s: Modus"
 
-#: port/gpu/pcui/controls.cpp:215 port/gpu/pcui/controls.cpp:518 port/gpu/pcui/controls.cpp:524
-#: port/gpu/pcui/controls.cpp:534
+#: port/gpu/pcui/controls.cpp:215 port/gpu/pcui/controls.cpp:522 port/gpu/pcui/controls.cpp:528
+#: port/gpu/pcui/controls.cpp:538
 #, c-format
 msgid "Controls: %s"
 msgstr "Steuerung: %s"
@@ -423,101 +427,106 @@ msgstr "Linker Stick"
 
 #: port/gpu/pcui/controls.cpp:481
 msgid "Gray: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger."
-msgstr "Grau: wo der Stick steht. Gold: was das Spiel bekommt. Der helle Kreis ist die tote Zone; unter jedem Stick sein Trigger."
+msgstr "Grau: wo der Stick steht. Gold: was das Spiel bekommt. Der helle Kreis ist die Totzone, unter jedem Stick sein Trigger."
 
-#: port/gpu/pcui/controls.cpp:501
+#: port/gpu/pcui/controls.cpp:494
+msgctxt "control profile"
+msgid "Default"
+msgstr "Standard"
+
+#: port/gpu/pcui/controls.cpp:505
 msgid "New profile"
 msgstr "Neues Profil"
 
-#: port/gpu/pcui/controls.cpp:501
+#: port/gpu/pcui/controls.cpp:505
 msgid "Copy this profile"
 msgstr "Dieses Profil kopieren"
 
-#: port/gpu/pcui/controls.cpp:501
+#: port/gpu/pcui/controls.cpp:505
 msgid "Rename this profile"
 msgstr "Dieses Profil umbenennen"
 
-#: port/gpu/pcui/controls.cpp:501
+#: port/gpu/pcui/controls.cpp:505
 msgid "Delete this profile"
 msgstr "Dieses Profil löschen"
 
-#: port/gpu/pcui/controls.cpp:503 port/gpu/pcui/page_system.cpp:688
+#: port/gpu/pcui/controls.cpp:507 port/gpu/pcui/page_system.cpp:688
 msgid "Control profile"
 msgstr "Steuerungsprofil"
 
-#: port/gpu/pcui/controls.cpp:507
+#: port/gpu/pcui/controls.cpp:511
 msgid "New control profile"
 msgstr "Neues Steuerungsprofil"
 
-#: port/gpu/pcui/controls.cpp:507
+#: port/gpu/pcui/controls.cpp:511
 msgctxt "verb"
 msgid "Make"
 msgstr "Anlegen"
 
-#: port/gpu/pcui/controls.cpp:511
+#: port/gpu/pcui/controls.cpp:515
 #, c-format
 msgid "Controls: %s, with the default bindings."
 msgstr "Steuerung: %s, mit den Standardbelegungen."
 
-#: port/gpu/pcui/controls.cpp:515
+#: port/gpu/pcui/controls.cpp:519
 msgid "Copy of this control profile"
 msgstr "Kopie dieses Steuerungsprofils"
 
-#: port/gpu/pcui/controls.cpp:515
+#: port/gpu/pcui/controls.cpp:519
 msgctxt "verb"
 msgid "Copy"
 msgstr "Kopieren"
 
-#: port/gpu/pcui/controls.cpp:522
+#: port/gpu/pcui/controls.cpp:526
 msgid "Rename this control profile"
 msgstr "Dieses Steuerungsprofil umbenennen"
 
-#: port/gpu/pcui/controls.cpp:522
+#: port/gpu/pcui/controls.cpp:526
 msgctxt "verb"
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: port/gpu/pcui/controls.cpp:528
+#: port/gpu/pcui/controls.cpp:532
 #, c-format
 msgid "Delete \"%s\"?"
 msgstr "„%s“ löschen?"
 
-#: port/gpu/pcui/controls.cpp:528
+#: port/gpu/pcui/controls.cpp:532
 msgid "Its bindings and settings will be lost."
 msgstr "Seine Belegungen und Einstellungen gehen verloren."
 
-#: port/gpu/pcui/controls.cpp:528 port/gpu/pcui/page_save.cpp:216
+#: port/gpu/pcui/controls.cpp:532 port/gpu/pcui/osk.cpp:92 port/gpu/pcui/page_save.cpp:216
 msgid "Delete"
 msgstr "Löschen"
 
-#: port/gpu/pcui/controls.cpp:542
+#: port/gpu/pcui/controls.cpp:546
 msgid "There is one control profile. Make more in Settings, Controls."
 msgstr "Es gibt ein Steuerungsprofil. Leg weitere unter Einstellungen, Steuerung an."
 
-#: port/gpu/pcui/controls.cpp:550
+#: port/gpu/pcui/controls.cpp:554
 msgid "Minimap on."
 msgstr "Minikarte an."
 
-#: port/gpu/pcui/controls.cpp:550
+#: port/gpu/pcui/controls.cpp:554
 msgid "Minimap off."
 msgstr "Minikarte aus."
 
-#: port/gpu/pcui/controls.cpp:556 port/gpu/pcui/controls.cpp:565 port/gpu/pcui/page_system.cpp:551
+#: port/gpu/pcui/controls.cpp:560 port/gpu/pcui/controls.cpp:569 port/gpu/pcui/page_system.cpp:551
 #: port/gpu/ui/xenodeck.cpp:39 port/gpu/ui/xenodeck.cpp:47
 #, c-format
 msgid "All"
 msgstr "Alle"
 
-#: port/gpu/pcui/controls.cpp:557 port/gpu/pcui/controls.cpp:565
+#: port/gpu/pcui/controls.cpp:561 port/gpu/pcui/controls.cpp:569
 msgid "The last one used"
 msgstr "Der zuletzt benutzte"
 
-#: port/gpu/pcui/controls.cpp:562
+#: port/gpu/pcui/controls.cpp:566
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
-#: port/gpu/pcui/controls.cpp:574 port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:692
-#: port/gpu/pcui/page_system.cpp:1413 port/gpu/ui/agws.cpp:178
+#: port/gpu/pcui/controls.cpp:578 port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:692
+#: port/gpu/pcui/page_system.cpp:1438 port/gpu/ui/agws.cpp:178
 msgid "Controller"
 msgstr "Controller"
 
@@ -530,7 +539,7 @@ msgstr "Aktuelles Ziel"
 msgid "Hold to walk. Click people and things to use them. Right-click shoots"
 msgstr "Halten zum Gehen. Klick Leute und Dinge an, um sie zu benutzen. Rechtsklick schießt"
 
-#: port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:415 port/gpu/pcui/page_party.cpp:272
+#: port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:413 port/gpu/pcui/page_party.cpp:272
 #: port/gpu/pcui/page_pause.cpp:203 port/gpu/pcui/page_pause.cpp:279 port/gpu/ui/battle.cpp:685
 #: port/gpu/ui/photo.cpp:316 port/gpu/ui/photo.cpp:318
 msgid "Move"
@@ -572,6 +581,19 @@ msgstr "Anderes Ziel wählen"
 msgid "Hold, then ↑ goal, ↓ heal, ← quick save, → fast-forward"
 msgstr "Halten, dann ↑ Ziel, ↓ heilen, ← schnellspeichern, → Schnelldurchlauf"
 
+#: port/gpu/pcui/osk.cpp:92
+msgid "Shift"
+msgstr "Umschalt"
+
+#: port/gpu/pcui/osk.cpp:92
+msgid "Space"
+msgstr "Leerzeichen"
+
+#: port/gpu/pcui/osk.cpp:92 port/gpu/pcui/page_log.cpp:43 port/gpu/pcui/page_umn.cpp:443
+#: port/gpu/ui/xenopacks.cpp:356
+msgid "Done"
+msgstr "Erledigt"
+
 #: port/gpu/pcui/overlay.cpp:23
 msgid "fps"
 msgstr "fps"
@@ -601,7 +623,7 @@ msgstr "Untere Aktionstaste"
 
 #: port/gpu/pcui/pad_setup.cpp:42
 msgid "Press the bottom face button: A on an Xbox controller, Cross on a PlayStation one."
-msgstr "Drücke die untere Aktionstaste: A auf einem Xbox-Controller, Kreuz auf einem PlayStation-Controller."
+msgstr "Drück die untere Aktionstaste: A auf einem Xbox-Controller, Kreuz auf einem von PlayStation."
 
 #: port/gpu/pcui/pad_setup.cpp:43
 msgid "Right face button"
@@ -609,7 +631,7 @@ msgstr "Rechte Aktionstaste"
 
 #: port/gpu/pcui/pad_setup.cpp:43
 msgid "Press the right face button: B on an Xbox controller, Circle on a PlayStation one."
-msgstr "Drücke die rechte Aktionstaste: B auf einem Xbox-Controller, Kreis auf einem PlayStation-Controller."
+msgstr "Drück die rechte Aktionstaste: B auf einem Xbox-Controller, Kreis auf einem von PlayStation."
 
 #: port/gpu/pcui/pad_setup.cpp:44
 msgid "Left face button"
@@ -617,7 +639,7 @@ msgstr "Linke Aktionstaste"
 
 #: port/gpu/pcui/pad_setup.cpp:44
 msgid "Press the left face button: X on an Xbox controller, Square on a PlayStation one."
-msgstr "Drücke die linke Aktionstaste: X auf einem Xbox-Controller, Quadrat auf einem PlayStation-Controller."
+msgstr "Drück die linke Aktionstaste: X auf einem Xbox-Controller, Quadrat auf einem von PlayStation."
 
 #: port/gpu/pcui/pad_setup.cpp:45
 msgid "Top face button"
@@ -625,7 +647,7 @@ msgstr "Obere Aktionstaste"
 
 #: port/gpu/pcui/pad_setup.cpp:45
 msgid "Press the top face button: Y on an Xbox controller, Triangle on a PlayStation one."
-msgstr "Drücke die obere Aktionstaste: Y auf einem Xbox-Controller, Dreieck auf einem PlayStation-Controller."
+msgstr "Drück die obere Aktionstaste: Y auf einem Xbox-Controller, Dreieck auf einem von PlayStation."
 
 #: port/gpu/pcui/pad_setup.cpp:46
 msgid "D-pad up"
@@ -633,7 +655,7 @@ msgstr "Steuerkreuz oben"
 
 #: port/gpu/pcui/pad_setup.cpp:46
 msgid "Press up on the D-pad."
-msgstr "Drücke oben auf dem Steuerkreuz."
+msgstr "Drück das Steuerkreuz nach oben."
 
 #: port/gpu/pcui/pad_setup.cpp:47
 msgid "D-pad down"
@@ -641,7 +663,7 @@ msgstr "Steuerkreuz unten"
 
 #: port/gpu/pcui/pad_setup.cpp:47
 msgid "Press down on the D-pad."
-msgstr "Drücke unten auf dem Steuerkreuz."
+msgstr "Drück das Steuerkreuz nach unten."
 
 #: port/gpu/pcui/pad_setup.cpp:48
 msgid "D-pad left"
@@ -649,7 +671,7 @@ msgstr "Steuerkreuz links"
 
 #: port/gpu/pcui/pad_setup.cpp:48
 msgid "Press left on the D-pad."
-msgstr "Drücke links auf dem Steuerkreuz."
+msgstr "Drück das Steuerkreuz nach links."
 
 #: port/gpu/pcui/pad_setup.cpp:49
 msgid "D-pad right"
@@ -657,7 +679,7 @@ msgstr "Steuerkreuz rechts"
 
 #: port/gpu/pcui/pad_setup.cpp:49
 msgid "Press right on the D-pad."
-msgstr "Drücke rechts auf dem Steuerkreuz."
+msgstr "Drück das Steuerkreuz nach rechts."
 
 #: port/gpu/pcui/pad_setup.cpp:50
 msgid "Left bumper"
@@ -665,7 +687,7 @@ msgstr "Linke Schultertaste"
 
 #: port/gpu/pcui/pad_setup.cpp:50
 msgid "Press the left bumper (LB or L1)."
-msgstr "Drücke die linke Schultertaste (LB oder L1)."
+msgstr "Drück die linke Schultertaste (LB oder L1)."
 
 #: port/gpu/pcui/pad_setup.cpp:51
 msgid "Right bumper"
@@ -673,7 +695,7 @@ msgstr "Rechte Schultertaste"
 
 #: port/gpu/pcui/pad_setup.cpp:51
 msgid "Press the right bumper (RB or R1)."
-msgstr "Drücke die rechte Schultertaste (RB oder R1)."
+msgstr "Drück die rechte Schultertaste (RB oder R1)."
 
 #: port/gpu/pcui/pad_setup.cpp:52
 msgid "Left trigger"
@@ -693,7 +715,7 @@ msgstr "Zieh den rechten Trigger (RT oder R2) ganz durch."
 
 #: port/gpu/pcui/pad_setup.cpp:54
 msgid "Left stick right"
-msgstr "Linker Stick nach rechts"
+msgstr "Linker Stick rechts"
 
 #: port/gpu/pcui/pad_setup.cpp:54
 msgid "Push the left stick to the right."
@@ -701,7 +723,7 @@ msgstr "Drück den linken Stick nach rechts."
 
 #: port/gpu/pcui/pad_setup.cpp:55
 msgid "Left stick down"
-msgstr "Linker Stick nach unten"
+msgstr "Linker Stick unten"
 
 #: port/gpu/pcui/pad_setup.cpp:55
 msgid "Push the left stick down."
@@ -709,7 +731,7 @@ msgstr "Drück den linken Stick nach unten."
 
 #: port/gpu/pcui/pad_setup.cpp:56
 msgid "Right stick right"
-msgstr "Rechter Stick nach rechts"
+msgstr "Rechter Stick rechts"
 
 #: port/gpu/pcui/pad_setup.cpp:56
 msgid "Push the right stick to the right."
@@ -717,7 +739,7 @@ msgstr "Drück den rechten Stick nach rechts."
 
 #: port/gpu/pcui/pad_setup.cpp:57
 msgid "Right stick down"
-msgstr "Rechter Stick nach unten"
+msgstr "Rechter Stick unten"
 
 #: port/gpu/pcui/pad_setup.cpp:57
 msgid "Push the right stick down."
@@ -745,7 +767,7 @@ msgstr "View oder Select"
 
 #: port/gpu/pcui/pad_setup.cpp:60
 msgid "Press the left one of the two small buttons in the middle: View, Select or Share."
-msgstr "Drücke die linke der beiden kleinen Tasten in der Mitte: View, Select oder Share."
+msgstr "Drück die linke der beiden kleinen Tasten in der Mitte: View, Select oder Share."
 
 #: port/gpu/pcui/pad_setup.cpp:61
 msgid "Menu or Start"
@@ -753,7 +775,7 @@ msgstr "Menu oder Start"
 
 #: port/gpu/pcui/pad_setup.cpp:61
 msgid "Press the right one of the two small buttons in the middle: Menu, Start or Options."
-msgstr "Drücke die rechte der beiden kleinen Tasten in der Mitte: Menu, Start oder Options."
+msgstr "Drück die rechte der beiden kleinen Tasten in der Mitte: Menu, Start oder Options."
 
 #: port/gpu/pcui/pad_setup.cpp:62
 msgid "Home button"
@@ -761,90 +783,90 @@ msgstr "Home-Taste"
 
 #: port/gpu/pcui/pad_setup.cpp:62
 msgid "Press the Home or Guide button. Skip this if the controller has none."
-msgstr "Drücke die Home- oder Guide-Taste. Überspring das, wenn der Controller keine hat."
+msgstr "Drück die Home- oder Guide-Taste. Überspring das, wenn der Controller keine hat."
 
-#: port/gpu/pcui/pad_setup.cpp:103
+#: port/gpu/pcui/pad_setup.cpp:104
 msgid "Skipped"
 msgstr "Übersprungen"
 
-#: port/gpu/pcui/pad_setup.cpp:104
+#: port/gpu/pcui/pad_setup.cpp:106
 #, c-format
 msgid "Button %d"
 msgstr "Taste %d"
 
-#: port/gpu/pcui/pad_setup.cpp:106
+#: port/gpu/pcui/pad_setup.cpp:107
 msgid "Hat up"
 msgstr "Hat oben"
 
-#: port/gpu/pcui/pad_setup.cpp:106
+#: port/gpu/pcui/pad_setup.cpp:107
 msgid "Hat right"
 msgstr "Hat rechts"
 
-#: port/gpu/pcui/pad_setup.cpp:106
+#: port/gpu/pcui/pad_setup.cpp:107
 msgid "Hat down"
 msgstr "Hat unten"
 
-#: port/gpu/pcui/pad_setup.cpp:106
+#: port/gpu/pcui/pad_setup.cpp:107
 msgid "Hat left"
 msgstr "Hat links"
 
-#: port/gpu/pcui/pad_setup.cpp:107
+#: port/gpu/pcui/pad_setup.cpp:109
 #, c-format
-msgid "Axis %d"
-msgstr "Achse %d"
+msgid "Axis %d%s"
+msgstr "Achse %d%s"
 
-#: port/gpu/pcui/pad_setup.cpp:129
+#: port/gpu/pcui/pad_setup.cpp:131
 msgid "Nothing was set, so the controller stays as it was."
-msgstr "Nichts wurde belegt, deshalb bleibt der Controller, wie er war."
+msgstr "Nichts wurde gesetzt, der Controller bleibt also, wie er war."
 
-#: port/gpu/pcui/pad_setup.cpp:133
+#: port/gpu/pcui/pad_setup.cpp:135
 msgid "The controller is set up."
 msgstr "Der Controller ist eingerichtet."
 
-#: port/gpu/pcui/pad_setup.cpp:134
+#: port/gpu/pcui/pad_setup.cpp:136
 msgid "The controller could not be set up."
-msgstr "Der Controller konnte nicht eingerichtet werden."
+msgstr "Der Controller ließ sich nicht einrichten."
 
-#: port/gpu/pcui/pad_setup.cpp:153
+#: port/gpu/pcui/pad_setup.cpp:155
 msgid "Move the stick for this one, or skip it."
-msgstr "Beweg hierfür den Stick, oder überspring es."
+msgstr "Beweg dafür den Stick oder überspring es."
 
-#: port/gpu/pcui/pad_setup.cpp:195 port/gpu/pcui/pad_setup.cpp:258
+#: port/gpu/pcui/pad_setup.cpp:197 port/gpu/pcui/pad_setup.cpp:260
 msgid "The controller was disconnected."
 msgstr "Der Controller wurde getrennt."
 
-#: port/gpu/pcui/pad_setup.cpp:202
+#: port/gpu/pcui/pad_setup.cpp:204
 msgid "You can set it up later in Settings, Controls."
 msgstr "Du kannst ihn später unter Einstellungen, Steuerung einrichten."
 
-#: port/gpu/pcui/pad_setup.cpp:211 port/gpu/pcui/pad_setup.cpp:273 port/gpu/pcui/page_system.cpp:685
+#: port/gpu/pcui/pad_setup.cpp:213 port/gpu/pcui/pad_setup.cpp:275 port/gpu/pcui/page_system.cpp:685
 msgid "Set up a controller"
 msgstr "Controller einrichten"
 
-#: port/gpu/pcui/pad_setup.cpp:225
+#: port/gpu/pcui/pad_setup.cpp:227
 #, c-format
 msgid "Step %d of %d"
 msgstr "Schritt %d von %d"
 
-#: port/gpu/pcui/pad_setup.cpp:230
+#: port/gpu/pcui/pad_setup.cpp:232
 msgid "If the controller lacks this one, press Skip, or press a button that is set already."
-msgstr "Wenn der Controller diese nicht hat, drücke Überspringen oder eine Taste, die schon belegt ist."
+msgstr "Fehlt dem Controller diese Taste, drück Überspringen oder eine Taste, die schon gesetzt ist."
 
-#: port/gpu/pcui/pad_setup.cpp:231
+#: port/gpu/pcui/pad_setup.cpp:233
 msgid "The layout is saved for this controller. Controls, Set up a controller can give it back its own."
-msgstr "Die Belegung wird für diesen Controller gespeichert. Steuerung, Controller einrichten kann ihm seine eigene zurückgeben."
+msgstr "Die Belegung ist für diesen Controller gespeichert. Steuerung, Controller einrichten gibt ihm seine eigene zurück."
 
-#: port/gpu/pcui/pad_setup.cpp:236
+#: port/gpu/pcui/pad_setup.cpp:238
 msgid "Skip"
 msgstr "Überspringen"
 
-#: port/gpu/pcui/pad_setup.cpp:236 port/gpu/pcui/page_agws.cpp:362 port/gpu/pcui/page_book.cpp:258
-#: port/gpu/pcui/page_equip.cpp:192 port/gpu/pcui/page_ether.cpp:162 port/gpu/pcui/page_items.cpp:85
-#: port/gpu/pcui/page_items.cpp:284 port/gpu/pcui/page_music.cpp:438 port/gpu/pcui/page_newgame.cpp:308
-#: port/gpu/pcui/page_newgame.cpp:401 port/gpu/pcui/page_party.cpp:152 port/gpu/pcui/page_pause.cpp:243
+#: port/gpu/pcui/pad_setup.cpp:238 port/gpu/pcui/page_agws.cpp:362 port/gpu/pcui/page_book.cpp:258
+#: port/gpu/pcui/page_equip.cpp:192 port/gpu/pcui/page_ether.cpp:162 port/gpu/pcui/page_items.cpp:87
+#: port/gpu/pcui/page_items.cpp:286 port/gpu/pcui/page_music.cpp:438 port/gpu/pcui/page_newgame.cpp:316
+#: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_party.cpp:152 port/gpu/pcui/page_pause.cpp:243
 #: port/gpu/pcui/page_pause.cpp:251 port/gpu/pcui/page_pause.cpp:289 port/gpu/pcui/page_progress.cpp:404
-#: port/gpu/pcui/page_save.cpp:590 port/gpu/pcui/page_shop.cpp:492 port/gpu/pcui/page_system.cpp:1470
-#: port/gpu/pcui/page_system.cpp:1624 port/gpu/pcui/page_system.cpp:1628 port/gpu/pcui/page_theater.cpp:279
+#: port/gpu/pcui/page_save.cpp:590 port/gpu/pcui/page_shop.cpp:492 port/gpu/pcui/page_system.cpp:1495
+#: port/gpu/pcui/page_system.cpp:1649 port/gpu/pcui/page_system.cpp:1653 port/gpu/pcui/page_theater.cpp:279
 #: port/gpu/ui/agws.cpp:239 port/gpu/ui/agws.cpp:300 port/gpu/ui/agws.cpp:410 port/gpu/ui/battle.cpp:679
 #: port/gpu/ui/casino.cpp:281 port/gpu/ui/casino.cpp:324 port/gpu/ui/casino.cpp:329 port/gpu/ui/casino.cpp:330
 #: port/gpu/ui/casino.cpp:396 port/gpu/ui/casino.cpp:1020 port/gpu/ui/poker.cpp:378
@@ -854,48 +876,48 @@ msgstr "Überspringen"
 msgid "Back"
 msgstr "Zurück"
 
-#: port/gpu/pcui/pad_setup.cpp:252
+#: port/gpu/pcui/pad_setup.cpp:254
 msgid "The controller was disconnected, so nothing was bound."
-msgstr "Der Controller wurde getrennt, deshalb wurde nichts belegt."
+msgstr "Der Controller wurde getrennt, also wurde nichts belegt."
 
-#: port/gpu/pcui/pad_setup.cpp:257
+#: port/gpu/pcui/pad_setup.cpp:259
 msgid "The controller was disconnected, so the game is paused. Connect it again, or play on with the keyboard."
-msgstr "Der Controller wurde getrennt, deshalb ist das Spiel angehalten. Schließ ihn wieder an oder spiel mit der Tastatur weiter."
+msgstr "Der Controller wurde getrennt, darum ist das Spiel pausiert. Schließ ihn wieder an oder spiel mit der Tastatur weiter."
 
-#: port/gpu/pcui/pad_setup.cpp:264
+#: port/gpu/pcui/pad_setup.cpp:266
 msgid "One needs setting up"
 msgstr "Einer muss eingerichtet werden"
 
-#: port/gpu/pcui/pad_setup.cpp:265 port/gpu/pcui/pad_setup.cpp:290
+#: port/gpu/pcui/pad_setup.cpp:267 port/gpu/pcui/pad_setup.cpp:292
 msgid "None connected"
 msgstr "Keiner angeschlossen"
 
-#: port/gpu/pcui/pad_setup.cpp:270
+#: port/gpu/pcui/pad_setup.cpp:272
 msgid "Connect a controller first."
 msgstr "Schließ zuerst einen Controller an."
 
-#: port/gpu/pcui/pad_setup.cpp:276
+#: port/gpu/pcui/pad_setup.cpp:278
 msgid "Set up its buttons again"
 msgstr "Seine Tasten neu einrichten"
 
-#: port/gpu/pcui/pad_setup.cpp:276
+#: port/gpu/pcui/pad_setup.cpp:278
 msgid "Use its own layout again"
 msgstr "Wieder seine eigene Belegung nutzen"
 
-#: port/gpu/pcui/pad_setup.cpp:278
+#: port/gpu/pcui/pad_setup.cpp:280
 msgid "The controller has its own layout again."
 msgstr "Der Controller hat wieder seine eigene Belegung."
 
-#: port/gpu/pcui/pad_setup.cpp:279
+#: port/gpu/pcui/pad_setup.cpp:281
 msgid "The controller gets its own layout back the next time you start the game."
-msgstr "Der Controller bekommt seine eigene Belegung beim nächsten Spielstart zurück."
+msgstr "Der Controller bekommt seine eigene Belegung beim nächsten Start des Spiels zurück."
 
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_shop.cpp:26
 msgid "Frame HP"
 msgstr "Rahmen-HP"
 
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_agws.cpp:259 port/gpu/pcui/page_agws.cpp:263
-#: port/gpu/pcui/page_items.cpp:28 port/gpu/pcui/page_pause.cpp:217 port/gpu/pcui/page_shop.cpp:26
+#: port/gpu/pcui/page_items.cpp:29 port/gpu/pcui/page_pause.cpp:217 port/gpu/pcui/page_shop.cpp:26
 msgid "Attack"
 msgstr "Angriff"
 
@@ -907,8 +929,8 @@ msgstr "Panzerung"
 msgid "Ether armor"
 msgstr "Ether-Panzerung"
 
-#: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_items.cpp:37 port/gpu/pcui/page_shop.cpp:26
-#: port/runtime/pcmenu/pm_chars.c:870
+#: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_items.cpp:38 port/gpu/pcui/page_shop.cpp:26
+#: port/runtime/pcmenu/pm_chars.c:874
 msgid "Agility"
 msgstr "Agilität"
 
@@ -918,24 +940,24 @@ msgstr "Waffen-Agilität"
 
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_ether.cpp:44 port/gpu/pcui/page_ether.cpp:93
 #: port/gpu/pcui/page_system.cpp:870 port/gpu/ui/battle.cpp:198 port/gpu/ui/battle.cpp:566
-#: port/gpu/ui/battle.cpp:733 port/gpu/ui/screens.cpp:147
+#: port/gpu/ui/battle.cpp:733 port/gpu/ui/screens.cpp:149
 msgid "EP"
 msgstr "EP"
 
-#: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_items.cpp:33
+#: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_items.cpp:34
 msgid "Ether attack"
 msgstr "Ether-Angriff"
 
-#: port/gpu/pcui/page_agws.cpp:57 port/gpu/pcui/page_items.cpp:35
+#: port/gpu/pcui/page_agws.cpp:57 port/gpu/pcui/page_items.cpp:36
 msgid "Dexterity"
 msgstr "Geschick"
 
-#: port/gpu/pcui/page_agws.cpp:57 port/gpu/pcui/page_items.cpp:36
+#: port/gpu/pcui/page_agws.cpp:57 port/gpu/pcui/page_items.cpp:37
 msgid "Evasion"
 msgstr "Ausweichen"
 
 #: port/gpu/pcui/page_agws.cpp:83 port/gpu/pcui/page_book.cpp:60 port/gpu/pcui/page_equip.cpp:186
-#: port/gpu/ui/minimap.cpp:502 port/gpu/ui/screens.cpp:131
+#: port/gpu/ui/minimap.cpp:502 port/gpu/ui/screens.cpp:133
 #, c-format
 msgid "Level %d"
 msgstr "Level %d"
@@ -1002,8 +1024,8 @@ msgstr "Dieser A.G.W.S. lässt sich nicht anpassen."
 msgid "Frames and generators are upgraded in shops."
 msgstr "Rahmen und Generatoren werden in Läden verbessert."
 
-#: port/gpu/pcui/page_agws.cpp:274 port/gpu/pcui/page_items.cpp:221 port/gpu/pcui/page_shop.cpp:226
-#: port/gpu/pcui/page_skills.cpp:137 port/runtime/pcmenu/pm_chars.c:405
+#: port/gpu/pcui/page_agws.cpp:274 port/gpu/pcui/page_items.cpp:223 port/gpu/pcui/page_shop.cpp:226
+#: port/gpu/pcui/page_skills.cpp:137 port/runtime/pcmenu/pm_chars.c:406
 #, c-format
 msgid "Your equipment has been taken away."
 msgstr "Deine Ausrüstung wurde dir abgenommen."
@@ -1034,11 +1056,10 @@ msgstr "Wird in Läden verbessert"
 msgid "Mount %s on"
 msgstr "%s montieren an"
 
-#: port/gpu/pcui/page_agws.cpp:345 port/gpu/pcui/page_items.cpp:40 port/gpu/pcui/page_pause.cpp:44
-#: port/gpu/pcui/page_pause.cpp:324 port/gpu/pcui/page_save.cpp:131 port/gpu/pcui/page_save.cpp:197
-#: port/gpu/pcui/page_save.cpp:207
+#: port/gpu/pcui/page_agws.cpp:345 port/gpu/pcui/page_items.cpp:42
+msgctxt "weight"
 msgid "Load"
-msgstr "Laden"
+msgstr "Last"
 
 #: port/gpu/pcui/page_agws.cpp:361 port/gpu/pcui/page_tech.cpp:231 port/gpu/pcui/page_tech.cpp:245
 msgid "Assign"
@@ -1050,8 +1071,8 @@ msgstr "Zuweisen"
 msgid "Equip"
 msgstr "Ausrüsten"
 
-#: port/gpu/pcui/page_agws.cpp:364 port/gpu/pcui/page_equip.cpp:194 port/gpu/pcui/page_mods.cpp:418
-#: port/gpu/pcui/page_newgame.cpp:401 port/gpu/pcui/page_system.cpp:1368 port/gpu/pcui/page_system.cpp:1375
+#: port/gpu/pcui/page_agws.cpp:364 port/gpu/pcui/page_equip.cpp:194 port/gpu/pcui/page_mods.cpp:416
+#: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_system.cpp:1393 port/gpu/pcui/page_system.cpp:1400
 msgid "Change"
 msgstr "Ändern"
 
@@ -1184,25 +1205,25 @@ msgstr "Ein Sieg bringt"
 msgid "Experience"
 msgstr "Erfahrung"
 
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_newgame.cpp:36 port/gpu/pcui/page_save.cpp:451
+#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_newgame.cpp:37 port/gpu/pcui/page_save.cpp:451
 #: port/gpu/pcui/page_system.cpp:856 port/gpu/pcui/page_umn.cpp:550
 msgid "Money"
 msgstr "Geld"
 
 #: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_equip.cpp:208 port/gpu/pcui/page_party.cpp:103
 #: port/gpu/pcui/page_system.cpp:873 port/gpu/pcui/page_tech.cpp:135 port/gpu/pcui/page_tech.cpp:138
-#: port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/screens.cpp:147 port/runtime/pcmenu/pm_items.c:516
+#: port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/screens.cpp:149 port/runtime/pcmenu/pm_items.c:516
 msgid "T.Pts"
 msgstr "T.Pts"
 
 #: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_ether.cpp:54 port/gpu/pcui/page_ether.cpp:315
 #: port/gpu/pcui/page_ether.cpp:327 port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_system.cpp:875
-#: port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:148 port/runtime/pcmenu/pm_items.c:516
+#: port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:150 port/runtime/pcmenu/pm_items.c:516
 msgid "E.Pts"
 msgstr "E.Pts"
 
 #: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_skills.cpp:40
-#: port/gpu/pcui/page_system.cpp:877 port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:148
+#: port/gpu/pcui/page_system.cpp:877 port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:150
 #: port/runtime/pcmenu/pm_items.c:516
 msgid "S.Pts"
 msgstr "S.Pts"
@@ -1286,7 +1307,9 @@ msgstr "%d von %d bekämpft"
 #: port/gpu/pcui/page_book.cpp:419
 #, c-format
 msgid "%d analyzed"
-msgstr "%d analysiert"
+msgid_plural "%d analyzed"
+msgstr[0] "%d analysiert"
+msgstr[1] "%d analysiert"
 
 #: port/gpu/pcui/page_book.cpp:434
 msgid "Look closer"
@@ -1360,7 +1383,7 @@ msgstr "Starte das Spiel neu und beginne beim Titelbildschirm."
 msgid "A report was written"
 msgstr "Ein Bericht wurde geschrieben"
 
-#: port/gpu/pcui/page_crash.cpp:116
+#: port/gpu/pcui/page_crash.cpp:116 port/runtime/gpu_stop.cpp:174
 msgid "To tell the developers about this, send this file with a few words on what you did."
 msgstr "Um den Entwicklern davon zu erzählen, schick ihnen diese Datei mit ein paar Worten dazu, was du getan hast."
 
@@ -1380,7 +1403,7 @@ msgstr "Signal %d bei Frame %u"
 #: port/gpu/pcui/page_crash.cpp:123
 #, c-format
 msgid "Not responding at frame %u"
-msgstr ""
+msgstr "Keine Antwort bei Frame %u"
 
 #: port/gpu/pcui/page_crash.cpp:125
 #, c-format
@@ -1403,7 +1426,7 @@ msgstr "Das Spiel wurde angehalten"
 msgid "Open the report's folder"
 msgstr "Ordner des Berichts öffnen"
 
-#: port/gpu/pcui/page_crash.cpp:177 port/gpu/pcui/page_crash.cpp:189 port/gpu/pcui/pcui.cpp:1005
+#: port/gpu/pcui/page_crash.cpp:177 port/gpu/pcui/page_crash.cpp:189 port/gpu/pcui/pcui.cpp:1011
 #: port/gpu/ui/casino.cpp:752 port/gpu/ui/casino.cpp:956 port/gpu/ui/inspect.cpp:465 port/gpu/ui/log.cpp:164
 #: port/gpu/ui/minimap.cpp:536 port/gpu/ui/photo.cpp:449 port/gpu/ui/xenohelp.cpp:270
 #: port/gpu/ui/xenohelp.cpp:275 port/gpu/ui/xenomenu.cpp:133
@@ -1411,7 +1434,7 @@ msgid "Close"
 msgstr "Schließen"
 
 #: port/gpu/pcui/page_crash.cpp:187 port/gpu/pcui/page_music.cpp:432 port/gpu/pcui/page_pause.cpp:102
-#: port/gpu/pcui/page_save.cpp:593 port/gpu/pcui/page_setup.cpp:199 port/gpu/pcui/page_system.cpp:1535
+#: port/gpu/pcui/page_save.cpp:593 port/gpu/pcui/page_setup.cpp:200 port/gpu/pcui/page_system.cpp:1560
 #: port/gpu/ui/agws.cpp:145 port/gpu/ui/battle.cpp:715 port/gpu/ui/casino.cpp:282 port/gpu/ui/casino.cpp:286
 #: port/gpu/ui/poker.cpp:381 port/gpu/ui/xenomenu.cpp:133 port/gpu/ui/xenomenu.cpp:308
 msgid "Choose"
@@ -1495,7 +1518,7 @@ msgstr "Diese Figur lässt sich gerade nicht ändern."
 msgid "This stat can't be raised any further for now."
 msgstr "Dieser Wert lässt sich vorerst nicht weiter steigern."
 
-#: port/gpu/pcui/page_equip.cpp:256 port/runtime/pcmenu/pm_chars.c:300
+#: port/gpu/pcui/page_equip.cpp:256 port/runtime/pcmenu/pm_chars.c:301
 #, c-format
 msgid "Not enough T.Pts."
 msgstr "Nicht genug T.Pts."
@@ -1527,7 +1550,7 @@ msgstr "Nächste Figur"
 msgid "Equip this Ether to cast it."
 msgstr "Rüste diesen Ether aus, um ihn zu wirken."
 
-#: port/gpu/pcui/page_ether.cpp:30 port/gpu/pcui/page_items.cpp:184
+#: port/gpu/pcui/page_ether.cpp:30 port/gpu/pcui/page_items.cpp:186
 msgid "Can only be used in battle."
 msgstr "Nur im Kampf verwendbar."
 
@@ -1551,7 +1574,7 @@ msgid "EP cost"
 msgstr "EP-Kosten"
 
 #: port/gpu/pcui/page_ether.cpp:63 port/gpu/pcui/page_ether.cpp:310 port/gpu/ui/agws.cpp:346
-#: port/runtime/pcmenu/pm_chars.c:873 port/runtime/pcmenu/pm_chars.c:874
+#: port/runtime/pcmenu/pm_chars.c:877 port/runtime/pcmenu/pm_chars.c:878
 msgid "Weight"
 msgstr "Gewicht"
 
@@ -1574,7 +1597,7 @@ msgstr "Ausgerüstet, Platz %d"
 msgid "Not equipped"
 msgstr "Nicht ausgerüstet"
 
-#: port/gpu/pcui/page_ether.cpp:120 port/gpu/pcui/page_items.cpp:95
+#: port/gpu/pcui/page_ether.cpp:120 port/gpu/pcui/page_items.cpp:97
 msgid "Affects everyone"
 msgstr "Wirkt auf alle"
 
@@ -1719,209 +1742,209 @@ msgstr "A.G.W.S.-Teile"
 msgid "A.G.W.S. ammo"
 msgstr "A.G.W.S.-Munition"
 
-#: port/gpu/pcui/page_items.cpp:29
+#: port/gpu/pcui/page_items.cpp:30
 msgid "Defense"
 msgstr "Verteidigung"
 
-#: port/gpu/pcui/page_items.cpp:30 port/gpu/pcui/page_items.cpp:34
+#: port/gpu/pcui/page_items.cpp:31 port/gpu/pcui/page_items.cpp:35
 msgid "Ether defense"
 msgstr "Ether-Verteidigung"
 
-#: port/gpu/pcui/page_items.cpp:31
+#: port/gpu/pcui/page_items.cpp:32
 msgid "Strength"
 msgstr "Stärke"
 
-#: port/gpu/pcui/page_items.cpp:32
+#: port/gpu/pcui/page_items.cpp:33
 msgid "Vitality"
 msgstr "Vitalität"
 
-#: port/gpu/pcui/page_items.cpp:38
+#: port/gpu/pcui/page_items.cpp:39
 msgid "Max HP"
 msgstr "Max. HP"
 
-#: port/gpu/pcui/page_items.cpp:39
+#: port/gpu/pcui/page_items.cpp:40
 msgid "Max EP"
 msgstr "Max. EP"
 
-#: port/gpu/pcui/page_items.cpp:41
+#: port/gpu/pcui/page_items.cpp:43
 msgid "WAGL"
 msgstr "WAGL"
 
-#: port/gpu/pcui/page_items.cpp:53
+#: port/gpu/pcui/page_items.cpp:55
 msgid "Segment File"
 msgstr "Segment-Datei"
 
 #. the first %d: the segment addresses found, the second: all of them, the third: the opened ones
-#: port/gpu/pcui/page_items.cpp:56
+#: port/gpu/pcui/page_items.cpp:58
 #, c-format
 msgid "%d of %d found, %d opened"
 msgstr "%d von %d gefunden, %d geöffnet"
 
-#: port/gpu/pcui/page_items.cpp:63 port/gpu/pcui/page_items.cpp:72 port/gpu/pcui/page_progress.cpp:145
-#: port/gpu/ui/areamap.cpp:711 port/runtime/pcmenu/pm_log.c:341
+#: port/gpu/pcui/page_items.cpp:65 port/gpu/pcui/page_items.cpp:74 port/gpu/pcui/page_progress.cpp:145
+#: port/gpu/ui/areamap.cpp:711 port/runtime/pcmenu/pm_log.c:343
 #, c-format
 msgid "Segment Address %d"
 msgstr "Segment Address %d"
 
-#: port/gpu/pcui/page_items.cpp:64 port/gpu/ui/xenodeck.cpp:186 port/gpu/ui/xenodeck.cpp:312
+#: port/gpu/pcui/page_items.cpp:66 port/gpu/ui/xenodeck.cpp:186 port/gpu/ui/xenodeck.cpp:312
 #: port/gpu/ui/xenoview.cpp:83 port/gpu/ui/xenoview.cpp:124
 msgid "Not found yet"
 msgstr "Noch nicht gefunden"
 
-#: port/gpu/pcui/page_items.cpp:65 port/gpu/ui/areamap.cpp:715
+#: port/gpu/pcui/page_items.cpp:67 port/gpu/ui/areamap.cpp:715
 msgid "Opened"
 msgstr "Geöffnet"
 
-#: port/gpu/pcui/page_items.cpp:65 port/gpu/ui/areamap.cpp:715
+#: port/gpu/pcui/page_items.cpp:67 port/gpu/ui/areamap.cpp:715
 msgid "Decoder found"
 msgstr "Decoder gefunden"
 
-#: port/gpu/pcui/page_items.cpp:65
+#: port/gpu/pcui/page_items.cpp:67
 msgid "Decoder only"
 msgstr "Nur Decoder"
 
-#: port/gpu/pcui/page_items.cpp:81
+#: port/gpu/pcui/page_items.cpp:83
 msgid "Location"
 msgstr "Ort"
 
-#: port/gpu/pcui/page_items.cpp:81 port/gpu/pcui/page_items.cpp:82
+#: port/gpu/pcui/page_items.cpp:83 port/gpu/pcui/page_items.cpp:84
 msgid "Not found yet."
 msgstr "Noch nicht gefunden."
 
-#: port/gpu/pcui/page_items.cpp:82
+#: port/gpu/pcui/page_items.cpp:84
 msgid "Decoder"
 msgstr "Decoder"
 
-#: port/gpu/pcui/page_items.cpp:82
+#: port/gpu/pcui/page_items.cpp:84
 msgid "Found."
 msgstr "Gefunden."
 
-#: port/gpu/pcui/page_items.cpp:83
+#: port/gpu/pcui/page_items.cpp:85
 msgid "Contents"
 msgstr "Inhalt"
 
-#: port/gpu/pcui/page_items.cpp:83
+#: port/gpu/pcui/page_items.cpp:85
 msgid "Not opened yet."
 msgstr "Noch nicht geöffnet."
 
-#: port/gpu/pcui/page_items.cpp:95
+#: port/gpu/pcui/page_items.cpp:97
 msgid "Use on"
 msgstr "Anwenden auf"
 
-#: port/gpu/pcui/page_items.cpp:132
+#: port/gpu/pcui/page_items.cpp:134
 #, c-format
 msgid "%s had no effect."
 msgstr "%s hatte keine Wirkung."
 
-#: port/gpu/pcui/page_items.cpp:145
+#: port/gpu/pcui/page_items.cpp:147
 #, c-format
 msgid "Owned: %d"
 msgstr "Im Besitz: %d"
 
-#: port/gpu/pcui/page_items.cpp:148
+#: port/gpu/pcui/page_items.cpp:150
 #, c-format
 msgid "Sell price: %s G"
 msgstr "Verkaufspreis: %s G"
 
-#: port/gpu/pcui/page_items.cpp:168
+#: port/gpu/pcui/page_items.cpp:170
 msgid "Ammo for"
 msgstr "Munition für"
 
-#: port/gpu/pcui/page_items.cpp:168
+#: port/gpu/pcui/page_items.cpp:170
 msgid "Can be equipped by"
 msgstr "Ausrüstbar für"
 
-#: port/gpu/pcui/page_items.cpp:177
+#: port/gpu/pcui/page_items.cpp:179
 msgid "Compatible A.G.W.S."
 msgstr "Passende A.G.W.S."
 
-#: port/gpu/pcui/page_items.cpp:178
+#: port/gpu/pcui/page_items.cpp:180
 msgid "None of your A.G.W.S."
 msgstr "Keiner deiner A.G.W.S."
 
-#: port/gpu/pcui/page_items.cpp:221
+#: port/gpu/pcui/page_items.cpp:223
 msgid "No items."
 msgstr "Keine Items."
 
-#: port/gpu/pcui/page_items.cpp:256 port/gpu/pcui/page_shop.cpp:317
+#: port/gpu/pcui/page_items.cpp:258 port/gpu/pcui/page_shop.cpp:317
 msgid "None of your A.G.W.S. can use this."
 msgstr "Keiner deiner A.G.W.S. kann das benutzen."
 
-#: port/gpu/pcui/page_items.cpp:257
+#: port/gpu/pcui/page_items.cpp:259
 msgid "No one can equip this right now."
 msgstr "Niemand kann das gerade ausrüsten."
 
-#: port/gpu/pcui/page_items.cpp:264
+#: port/gpu/pcui/page_items.cpp:266
 #, c-format
 msgid "Equip %s on"
 msgstr "%s ausrüsten bei"
 
-#: port/gpu/pcui/page_items.cpp:271
+#: port/gpu/pcui/page_items.cpp:273
 msgid "Leave the menu and start playing?"
 msgstr "Menü verlassen und losspielen?"
 
-#: port/gpu/pcui/page_items.cpp:271
+#: port/gpu/pcui/page_items.cpp:273
 msgctxt "verb"
 msgid "Play"
 msgstr "Spielen"
 
-#: port/gpu/pcui/page_items.cpp:279
+#: port/gpu/pcui/page_items.cpp:281
 msgid "This item can only be used in battle."
 msgstr "Dieses Item ist nur im Kampf verwendbar."
 
-#: port/gpu/pcui/page_items.cpp:279
+#: port/gpu/pcui/page_items.cpp:281
 msgid "This item can't be used."
 msgstr "Dieses Item lässt sich nicht verwenden."
 
-#: port/gpu/pcui/page_items.cpp:283 port/gpu/pcui/page_items.cpp:288 port/gpu/ui/battle.cpp:772
+#: port/gpu/pcui/page_items.cpp:285 port/gpu/pcui/page_items.cpp:290 port/gpu/ui/battle.cpp:772
 #: port/gpu/ui/hud.cpp:442
 msgctxt "verb"
 msgid "Use"
 msgstr "Benutzen"
 
-#: port/gpu/pcui/page_items.cpp:288 port/gpu/ui/hud.cpp:442
+#: port/gpu/pcui/page_items.cpp:290 port/gpu/ui/hud.cpp:442
 msgctxt "verb"
 msgid "Open"
 msgstr "Öffnen"
 
-#: port/gpu/pcui/page_items.cpp:289
+#: port/gpu/pcui/page_items.cpp:291
 msgid "Equip on A.G.W.S."
 msgstr "An A.G.W.S. ausrüsten"
 
-#: port/gpu/pcui/page_items.cpp:289
+#: port/gpu/pcui/page_items.cpp:291
 msgctxt "verb"
 msgid "Equip"
 msgstr "Ausrüsten"
 
-#: port/gpu/pcui/page_items.cpp:291 port/gpu/pcui/page_party.cpp:286
+#: port/gpu/pcui/page_items.cpp:293 port/gpu/pcui/page_party.cpp:286
 msgid "Heal party"
 msgstr "Gruppe heilen"
 
-#: port/gpu/pcui/page_items.cpp:294
+#: port/gpu/pcui/page_items.cpp:296
 msgid "Sort by: Type"
 msgstr "Sortieren: Art"
 
-#: port/gpu/pcui/page_items.cpp:294
+#: port/gpu/pcui/page_items.cpp:296
 msgid "Sort by: Quantity"
 msgstr "Sortieren: Menge"
 
-#: port/gpu/pcui/page_items.cpp:294
+#: port/gpu/pcui/page_items.cpp:296
 msgid "Sort by: Name"
 msgstr "Sortieren: Name"
-
-#: port/gpu/pcui/page_log.cpp:43 port/gpu/pcui/page_umn.cpp:443 port/gpu/ui/xenopacks.cpp:356
-msgid "Done"
-msgstr "Erledigt"
 
 #: port/gpu/pcui/page_log.cpp:44
 #, c-format
 msgid "%d waiting"
-msgstr "%d warten"
+msgid_plural "%d waiting"
+msgstr[0] "%d wartet"
+msgstr[1] "%d warten"
 
 #: port/gpu/pcui/page_log.cpp:44 port/gpu/pcui/page_log.cpp:156 port/gpu/ui/xenocard.cpp:283
 #, c-format
 msgid "%d left"
-msgstr "%d übrig"
+msgid_plural "%d left"
+msgstr[0] "%d übrig"
+msgstr[1] "%d übrig"
 
 #: port/gpu/pcui/page_log.cpp:66
 msgid "What to do now"
@@ -2012,7 +2035,9 @@ msgstr "Hier lässt sich nichts verpassen, wenn du mit der Geschichte weitermach
 #: port/gpu/pcui/page_log.cpp:157
 #, c-format
 msgid "%d soon lost"
-msgstr "%d bald verloren"
+msgid_plural "%d soon lost"
+msgstr[0] "%d bald verloren"
+msgstr[1] "%d bald verloren"
 
 #: port/gpu/pcui/page_log.cpp:204
 msgid "Still to be had"
@@ -2081,7 +2106,7 @@ msgstr "An den Orten, die du gesehen hast, gibt es nichts mehr zu finden."
 msgid "The Log is not ready yet. Open the menu again."
 msgstr "Das Log ist noch nicht bereit. Öffne das Menü noch einmal."
 
-#: port/gpu/pcui/page_log.cpp:266 port/gpu/pcui/page_newgame.cpp:22 port/gpu/pcui/page_progress.cpp:30
+#: port/gpu/pcui/page_log.cpp:266 port/gpu/pcui/page_newgame.cpp:23 port/gpu/pcui/page_progress.cpp:30
 #: port/gpu/pcui/page_system.cpp:539
 msgid "Story"
 msgstr "Story"
@@ -2097,12 +2122,16 @@ msgstr "Orte"
 #: port/gpu/pcui/page_map.cpp:28 port/gpu/pcui/page_progress.cpp:61
 #, c-format
 msgid "%d within reach"
-msgstr "%d erreichbar"
+msgid_plural "%d within reach"
+msgstr[0] "%d erreichbar"
+msgstr[1] "%d erreichbar"
 
 #: port/gpu/pcui/page_map.cpp:29
 #, c-format
 msgid "%d lost"
-msgstr "%d verloren"
+msgid_plural "%d lost"
+msgstr[0] "%d verloren"
+msgstr[1] "%d verloren"
 
 #: port/gpu/pcui/page_map.cpp:33 port/gpu/pcui/page_map.cpp:41
 msgid "Not reached yet"
@@ -2152,210 +2181,188 @@ msgid_plural "%d more places later in the story"
 msgstr[0] "%d weiterer Ort später in der Geschichte"
 msgstr[1] "%d weitere Orte später in der Geschichte"
 
-#: port/gpu/pcui/page_mods.cpp:32
+#: port/gpu/pcui/page_mods.cpp:33
 msgid "Game files"
 msgstr "Spieldateien"
 
-#: port/gpu/pcui/page_mods.cpp:32
+#: port/gpu/pcui/page_mods.cpp:33
 #, no-c-format
 msgid "%d file of the disc"
-msgstr "%d Datei der Disc"
+msgid_plural "%d files of the disc"
+msgstr[0] "%d Datei der Disc"
+msgstr[1] "%d Dateien der Disc"
 
-#: port/gpu/pcui/page_mods.cpp:32
-#, no-c-format
-msgid "%d files of the disc"
-msgstr "%d Dateien der Disc"
-
-#: port/gpu/pcui/page_mods.cpp:33
+#: port/gpu/pcui/page_mods.cpp:34
 msgid "Texts"
 msgstr "Texte"
 
-#: port/gpu/pcui/page_mods.cpp:33
+#: port/gpu/pcui/page_mods.cpp:34
 #, no-c-format
 msgid "%d file of texts"
-msgstr "%d Textdatei"
+msgid_plural "%d files of texts"
+msgstr[0] "%d Textdatei"
+msgstr[1] "%d Textdateien"
 
-#: port/gpu/pcui/page_mods.cpp:33
-#, no-c-format
-msgid "%d files of texts"
-msgstr "%d Textdateien"
-
-#: port/gpu/pcui/page_mods.cpp:34
+#: port/gpu/pcui/page_mods.cpp:35
 msgid "Tables"
 msgstr "Tabellen"
 
-#: port/gpu/pcui/page_mods.cpp:34
+#: port/gpu/pcui/page_mods.cpp:35
 #, no-c-format
 msgid "%d table"
-msgstr "%d Tabelle"
+msgid_plural "%d tables"
+msgstr[0] "%d Tabelle"
+msgstr[1] "%d Tabellen"
 
-#: port/gpu/pcui/page_mods.cpp:34
-#, no-c-format
-msgid "%d tables"
-msgstr "%d Tabellen"
-
-#: port/gpu/pcui/page_mods.cpp:35 port/gpu/pcui/page_system.cpp:483
+#: port/gpu/pcui/page_mods.cpp:36 port/gpu/pcui/page_system.cpp:483
 msgid "Textures"
 msgstr "Texturen"
 
-#: port/gpu/pcui/page_mods.cpp:35
+#: port/gpu/pcui/page_mods.cpp:36
 #, no-c-format
 msgid "%d texture"
-msgstr "%d Textur"
+msgid_plural "%d textures"
+msgstr[0] "%d Textur"
+msgstr[1] "%d Texturen"
 
-#: port/gpu/pcui/page_mods.cpp:35
-#, no-c-format
-msgid "%d textures"
-msgstr "%d Texturen"
-
-#: port/gpu/pcui/page_mods.cpp:36
+#: port/gpu/pcui/page_mods.cpp:37
 msgid "Fonts"
 msgstr "Schriften"
 
-#: port/gpu/pcui/page_mods.cpp:36
+#: port/gpu/pcui/page_mods.cpp:37
 #, no-c-format
 msgid "%d font"
-msgstr "%d Schrift"
+msgid_plural "%d fonts"
+msgstr[0] "%d Schrift"
+msgstr[1] "%d Schriften"
 
-#: port/gpu/pcui/page_mods.cpp:36
-#, no-c-format
-msgid "%d fonts"
-msgstr "%d Schriften"
-
-#: port/gpu/pcui/page_mods.cpp:37
+#: port/gpu/pcui/page_mods.cpp:38
 msgid "Interface texts"
 msgstr "Oberflächentexte"
 
-#: port/gpu/pcui/page_mods.cpp:37
+#: port/gpu/pcui/page_mods.cpp:38
 #, no-c-format
 msgid "%d language"
-msgstr "%d Sprache"
+msgid_plural "%d languages"
+msgstr[0] "%d Sprache"
+msgstr[1] "%d Sprachen"
 
-#: port/gpu/pcui/page_mods.cpp:37
-#, no-c-format
-msgid "%d languages"
-msgstr "%d Sprachen"
+#: port/gpu/pcui/page_mods.cpp:116
+#, c-format
+msgid "Found %d mod."
+msgid_plural "Found %d mods."
+msgstr[0] "%d Mod gefunden."
+msgstr[1] "%d Mods gefunden."
 
-#: port/gpu/pcui/page_mods.cpp:115
-msgid "Found 1 mod."
-msgstr "1 Mod gefunden."
-
-#: port/gpu/pcui/page_mods.cpp:115
-#, no-c-format
-msgid "Found %d mods."
-msgstr "%d Mods gefunden."
-
-#: port/gpu/pcui/page_mods.cpp:124
+#: port/gpu/pcui/page_mods.cpp:125
 msgid "The system names no folder for the game's data."
 msgstr "Das System nennt keinen Ordner für die Daten des Spiels."
 
-#: port/gpu/pcui/page_mods.cpp:144 port/gpu/pcui/page_system.cpp:895
+#: port/gpu/pcui/page_mods.cpp:145 port/gpu/pcui/page_system.cpp:895
 msgid "Mods"
 msgstr "Mods"
 
-#: port/gpu/pcui/page_mods.cpp:145
+#: port/gpu/pcui/page_mods.cpp:146
 msgid "Use mods"
 msgstr "Mods benutzen"
 
-#: port/gpu/pcui/page_mods.cpp:146
+#: port/gpu/pcui/page_mods.cpp:147
 msgid "Order: a mod above wins over those below it"
 msgstr "Reihenfolge: Ein Mod weiter oben gewinnt gegen die darunter"
 
-#: port/gpu/pcui/page_mods.cpp:149
+#: port/gpu/pcui/page_mods.cpp:150
 msgid "Folder"
 msgstr "Ordner"
 
-#: port/gpu/pcui/page_mods.cpp:150
+#: port/gpu/pcui/page_mods.cpp:151
 msgid "Open the mods folder"
 msgstr "Mod-Ordner öffnen"
 
-#: port/gpu/pcui/page_mods.cpp:151 port/gpu/pcui/page_mods.cpp:422
+#: port/gpu/pcui/page_mods.cpp:152 port/gpu/pcui/page_mods.cpp:420
 msgid "Look for new mods"
 msgstr "Nach neuen Mods suchen"
 
-#: port/gpu/pcui/page_mods.cpp:177 port/gpu/pcui/page_newgame.cpp:132 port/gpu/pcui/page_random.cpp:102
+#: port/gpu/pcui/page_mods.cpp:178 port/gpu/pcui/page_newgame.cpp:133 port/gpu/pcui/page_random.cpp:102
 #: port/gpu/pcui/page_system.cpp:118 port/gpu/pcui/page_system.cpp:157 port/gpu/pcui/page_system.cpp:432
-#: port/gpu/pcui/page_system.cpp:502 port/gpu/pcui/page_system.cpp:1067 port/gpu/pcui/page_system.cpp:1155
+#: port/gpu/pcui/page_system.cpp:502 port/gpu/pcui/page_system.cpp:1092 port/gpu/pcui/page_system.cpp:1180
 #: port/gpu/ui/inspect.cpp:189 port/gpu/ui/photo.cpp:116 port/gpu/ui/photo.cpp:146
 msgid "On"
 msgstr "An"
 
-#: port/gpu/pcui/page_mods.cpp:215
+#: port/gpu/pcui/page_mods.cpp:216
 #, c-format
 msgid "by %s"
 msgstr "von %s"
 
-#: port/gpu/pcui/page_mods.cpp:215 port/gpu/pcui/page_mods.cpp:289
+#: port/gpu/pcui/page_mods.cpp:216 port/gpu/pcui/page_mods.cpp:290
 #, c-format
 msgid " · by %s"
 msgstr " · von %s"
 
-#: port/gpu/pcui/page_mods.cpp:262
+#: port/gpu/pcui/page_mods.cpp:263
 msgid "Files and texts change where the game next loads them: in the next room, scene or battle."
 msgstr "Dateien und Texte ändern sich dort, wo das Spiel sie als Nächstes lädt: im nächsten Raum, in der nächsten Szene oder im nächsten Kampf."
 
-#: port/gpu/pcui/page_mods.cpp:267
+#: port/gpu/pcui/page_mods.cpp:268
 msgid "Mods change the game's files, texts, textures, fonts, sounds, films and models without changing your disc image. Off, the game is as it was on the disc."
-msgstr ""
+msgstr "Mods ändern die Dateien, Texte, Texturen, Schriften, Töne, Filme und Modelle des Spiels, ohne dein Disc-Image zu ändern. Aus ist das Spiel so, wie es auf der Disc war."
 
-#: port/gpu/pcui/page_mods.cpp:274
+#: port/gpu/pcui/page_mods.cpp:275
 msgid "Opens it in your file manager. Each mod is a folder of its own in it, with a mod.ini; the guide for making them is MODS.md, beside the game."
 msgstr "Öffnet ihn in deinem Dateimanager. Jeder Mod ist darin ein eigener Ordner mit einer mod.ini, die Anleitung zum Erstellen ist MODS.md neben dem Spiel."
 
-#: port/gpu/pcui/page_mods.cpp:283
+#: port/gpu/pcui/page_mods.cpp:284
 msgid "Looks through the mods folders again, for mods added, taken away or changed while the game runs."
 msgstr "Durchsucht die Mod-Ordner erneut nach Mods, die hinzugefügt, entfernt oder geändert wurden, während das Spiel läuft."
 
-#: port/gpu/pcui/page_mods.cpp:288 port/gpu/ui/title.cpp:308
+#: port/gpu/pcui/page_mods.cpp:289 port/gpu/ui/title.cpp:308
 #, c-format
 msgid "Version %s"
 msgstr "Version %s"
 
-#: port/gpu/pcui/page_mods.cpp:289
+#: port/gpu/pcui/page_mods.cpp:290
 #, c-format
 msgid "By %s"
 msgstr "Von %s"
 
-#: port/gpu/pcui/page_mods.cpp:295
+#: port/gpu/pcui/page_mods.cpp:296
 msgid "What it has"
 msgstr "Was er enthält"
 
-#: port/gpu/pcui/page_mods.cpp:304
+#: port/gpu/pcui/page_mods.cpp:305
 msgid "All mods are off: Use mods, above."
 msgstr "Alle Mods sind aus: Mods benutzen, oben."
 
-#: port/gpu/pcui/page_mods.cpp:305
+#: port/gpu/pcui/page_mods.cpp:306
 msgid "Switched off."
 msgstr "Ausgeschaltet."
 
-#: port/gpu/pcui/page_mods.cpp:308
-msgid "1 of its files is in a mod above it too; that one's is used."
-msgstr "1 seiner Dateien steckt auch in einem Mod darüber, dessen Datei wird benutzt."
-
 #: port/gpu/pcui/page_mods.cpp:309
-#, no-c-format
-msgid "%d of its files are in mods above it too; theirs are used."
-msgstr "%d seiner Dateien stecken auch in Mods darüber, deren Dateien werden benutzt."
+#, c-format
+msgid "%d of its files is in a mod above it too; that one's is used."
+msgid_plural "%d of its files are in mods above it too; theirs are used."
+msgstr[0] "%d seiner Dateien steckt auch in einem Mod darüber, dessen Datei wird benutzt."
+msgstr[1] "%d seiner Dateien stecken auch in Mods darüber, deren Dateien werden benutzt."
 
-#: port/gpu/pcui/page_mods.cpp:401
+#: port/gpu/pcui/page_mods.cpp:399
 msgid "Put it here"
 msgstr "Hierhin setzen"
 
-#: port/gpu/pcui/page_mods.cpp:413
+#: port/gpu/pcui/page_mods.cpp:411
 msgid "Switch off"
 msgstr "Ausschalten"
 
-#: port/gpu/pcui/page_mods.cpp:413
+#: port/gpu/pcui/page_mods.cpp:411
 msgid "Switch on"
 msgstr "Einschalten"
 
-#: port/gpu/pcui/page_mods.cpp:418 port/gpu/pcui/page_system.cpp:756 port/gpu/pcui/page_system.cpp:1375
+#: port/gpu/pcui/page_mods.cpp:416 port/gpu/pcui/page_system.cpp:756 port/gpu/pcui/page_system.cpp:1400
 #: port/gpu/pcui/page_tech.cpp:245 port/gpu/ui/casino.cpp:283 port/gpu/ui/casino.cpp:331
 #: port/gpu/ui/casino.cpp:398 port/gpu/ui/casino.cpp:960 port/gpu/ui/casino.cpp:1022
 msgid "Select"
 msgstr "Auswählen"
 
-#: port/gpu/pcui/page_mods.cpp:460
+#: port/gpu/pcui/page_mods.cpp:458
 msgid "No mods yet. Put them in the mods folder, then look for new mods."
 msgstr "Noch keine Mods. Leg sie in den Mod-Ordner und such dann nach neuen Mods."
 
@@ -2452,6 +2459,23 @@ msgstr "Nach 2 Runden ausblenden"
 msgid "Music volume"
 msgstr "Musiklautstärke"
 
+#: port/gpu/pcui/page_music.cpp:320 port/gpu/pcui/page_newgame.cpp:237 port/gpu/pcui/page_system.cpp:449
+#: port/gpu/pcui/page_system.cpp:452 port/gpu/pcui/page_system.cpp:453 port/gpu/pcui/page_system.cpp:454
+#: port/gpu/pcui/page_system.cpp:455 port/gpu/pcui/page_system.cpp:456 port/gpu/pcui/page_system.cpp:489
+#: port/gpu/pcui/page_system.cpp:490 port/gpu/pcui/page_system.cpp:491 port/gpu/pcui/page_system.cpp:492
+#: port/gpu/pcui/page_system.cpp:521 port/gpu/pcui/page_system.cpp:522 port/gpu/pcui/page_system.cpp:523
+#: port/gpu/pcui/page_system.cpp:525 port/gpu/pcui/page_system.cpp:526 port/gpu/pcui/page_system.cpp:557
+#: port/gpu/pcui/page_system.cpp:568 port/gpu/pcui/page_system.cpp:570 port/gpu/pcui/page_system.cpp:571
+#: port/gpu/pcui/page_system.cpp:673 port/gpu/pcui/page_system.cpp:696 port/gpu/pcui/page_system.cpp:698
+#: port/gpu/pcui/page_system.cpp:700 port/gpu/pcui/page_system.cpp:701 port/gpu/pcui/page_system.cpp:702
+#: port/gpu/pcui/page_system.cpp:708 port/gpu/pcui/page_system.cpp:709 port/gpu/pcui/page_system.cpp:734
+#: port/gpu/pcui/page_system.cpp:802 port/gpu/pcui/page_system.cpp:804 port/gpu/pcui/page_system.cpp:808
+#: port/gpu/pcui/page_system.cpp:809 port/gpu/pcui/page_system.cpp:810 port/gpu/pcui/page_system.cpp:815
+#: port/gpu/ui/agws.cpp:456
+#, c-format
+msgid "%d%%"
+msgstr "%d %%"
+
 #: port/gpu/pcui/page_music.cpp:321 port/gpu/pcui/page_system.cpp:521 port/gpu/pcui/page_system.cpp:522
 #: port/gpu/pcui/page_system.cpp:523 port/gpu/pcui/page_system.cpp:525 port/gpu/pcui/page_system.cpp:526
 msgid "Muted"
@@ -2497,255 +2521,257 @@ msgstr "Ungehörte Stücke verbergen"
 msgid "Unlock every piece"
 msgstr "Alle Stücke freischalten"
 
-#: port/gpu/pcui/page_newgame.cpp:22 port/gpu/pcui/page_system.cpp:539
+#: port/gpu/pcui/page_newgame.cpp:23 port/gpu/pcui/page_system.cpp:539
 #, no-c-format
 msgid "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."
 msgstr "Doppelter Schaden ausgeteilt, 40 % eingesteckt, 50 % mehr Belohnung, Boost doppelt so schnell. Erfolge pausieren."
 
-#: port/gpu/pcui/page_newgame.cpp:23 port/gpu/pcui/page_system.cpp:540
+#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:540
 msgid "Easy"
 msgstr "Leicht"
 
-#: port/gpu/pcui/page_newgame.cpp:23 port/gpu/pcui/page_system.cpp:540
+#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:540
 #, no-c-format
 msgid "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."
 msgstr "40 % mehr Schaden ausgeteilt, 70 % eingesteckt, 25 % mehr Belohnung, Boost 50 % schneller. Erfolge pausieren."
 
-#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:310 port/gpu/pcui/page_system.cpp:425
+#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:310 port/gpu/pcui/page_system.cpp:425
 #: port/gpu/pcui/page_system.cpp:484 port/gpu/pcui/page_system.cpp:486 port/gpu/pcui/page_system.cpp:496
 #: port/gpu/pcui/page_system.cpp:541 port/gpu/pcui/page_system.cpp:566
 msgid "Original"
 msgstr "Original"
 
-#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:541
+#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:541
 msgid "The game's own numbers."
 msgstr "Die Werte des Spiels selbst."
 
-#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:542
+#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:542
 msgid "Hard"
 msgstr "Schwer"
 
-#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:542
+#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:542
 #, no-c-format
 msgid "80% damage dealt, 140% taken, Boost 25% slower."
 msgstr "80 % Schaden ausgeteilt, 140 % eingesteckt, Boost 25 % langsamer."
 
-#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:543
+#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:543
 msgid "Expert"
 msgstr "Experte"
 
-#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:543
+#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:543
 #, no-c-format
 msgid "60% damage dealt, 180% taken, Boost at half speed."
 msgstr "60 % Schaden ausgeteilt, 180 % eingesteckt, Boost halb so schnell."
 
-#: port/gpu/pcui/page_newgame.cpp:30
+#: port/gpu/pcui/page_newgame.cpp:31
 msgid "Damage dealt"
 msgstr "Ausgeteilter Schaden"
 
-#: port/gpu/pcui/page_newgame.cpp:30 port/gpu/ui/agws.cpp:601
+#: port/gpu/pcui/page_newgame.cpp:31 port/gpu/ui/agws.cpp:601
 msgid "Damage taken"
 msgstr "Eingesteckter Schaden"
 
-#: port/gpu/pcui/page_newgame.cpp:30
+#: port/gpu/pcui/page_newgame.cpp:31
 msgid "Rewards"
 msgstr "Belohnungen"
 
-#: port/gpu/pcui/page_newgame.cpp:30
+#: port/gpu/pcui/page_newgame.cpp:31
 msgid "Boost gauge"
 msgstr "Boost-Leiste"
 
-#: port/gpu/pcui/page_newgame.cpp:33
+#: port/gpu/pcui/page_newgame.cpp:34
 msgid "Levels and stats"
 msgstr "Level und Werte"
 
-#: port/gpu/pcui/page_newgame.cpp:33
+#: port/gpu/pcui/page_newgame.cpp:34
 msgid "Everyone's level, experience and stats, from the levels and from T.Pts."
 msgstr "Level, Erfahrung und Werte aller, aus den Leveln und aus T.Pts."
 
-#: port/gpu/pcui/page_newgame.cpp:34
+#: port/gpu/pcui/page_newgame.cpp:35
 msgid "Techs, Ethers and skills"
 msgstr "Techs, Ether und Skills"
 
-#: port/gpu/pcui/page_newgame.cpp:34
+#: port/gpu/pcui/page_newgame.cpp:35
 msgid "Tech Attacks and their levels, the Ethers and skills learned, the points not spent yet."
 msgstr "Tech-Angriffe und ihre Level, die gelernten Ether und Skills, die noch nicht ausgegebenen Punkte."
 
-#: port/gpu/pcui/page_newgame.cpp:35
+#: port/gpu/pcui/page_newgame.cpp:36
 msgid "Items and equipment"
 msgstr "Items und Ausrüstung"
 
-#: port/gpu/pcui/page_newgame.cpp:35
+#: port/gpu/pcui/page_newgame.cpp:36
 msgid "Items, weapons, ammunition and accessories, and what everyone has equipped. Key items never."
 msgstr "Items, Waffen, Munition und Zubehör und was alle ausgerüstet haben. Schlüssel-Items nie."
 
-#: port/gpu/pcui/page_newgame.cpp:36
+#: port/gpu/pcui/page_newgame.cpp:37
 msgid "The gold the party has."
 msgstr "Das Gold der Gruppe."
 
-#: port/gpu/pcui/page_newgame.cpp:37
+#: port/gpu/pcui/page_newgame.cpp:38
 msgid "A.G.W.S. and their parts"
 msgstr "A.G.W.S. und ihre Teile"
 
-#: port/gpu/pcui/page_newgame.cpp:37
+#: port/gpu/pcui/page_newgame.cpp:38
 msgid "The A.G.W.S. as they were fitted, and the ones bought in shops. The story still gives the others when it does."
 msgstr "Die A.G.W.S., wie sie ausgestattet waren, und die in Läden gekauften. Die übrigen gibt die Geschichte weiterhin, wenn es so weit ist."
 
-#: port/gpu/pcui/page_newgame.cpp:38
+#: port/gpu/pcui/page_newgame.cpp:39
 msgid "Xenocards"
 msgstr "Xenocards"
 
-#: port/gpu/pcui/page_newgame.cpp:38
+#: port/gpu/pcui/page_newgame.cpp:39
 msgid "The cards collected and the deck."
 msgstr "Die gesammelten Karten und das Deck."
 
-#: port/gpu/pcui/page_newgame.cpp:39
+#: port/gpu/pcui/page_newgame.cpp:40
 msgid "Enemy records"
 msgstr "Gegnerdaten"
 
-#: port/gpu/pcui/page_newgame.cpp:39
+#: port/gpu/pcui/page_newgame.cpp:40
 msgid "The enemies the U.M.N. database has met and analyzed."
 msgstr "Die Gegner, denen die U.M.N.-Datenbank begegnet ist und die sie analysiert hat."
 
-#: port/gpu/pcui/page_newgame.cpp:41
+#: port/gpu/pcui/page_newgame.cpp:42
 msgid "Everything"
 msgstr "Alles"
 
-#: port/gpu/pcui/page_newgame.cpp:41
+#: port/gpu/pcui/page_newgame.cpp:42
 msgid "Only records"
 msgstr "Nur Daten"
 
-#: port/gpu/pcui/page_newgame.cpp:41
+#: port/gpu/pcui/page_newgame.cpp:42
 msgid "Own choice"
 msgstr "Eigene Wahl"
 
-#: port/gpu/pcui/page_newgame.cpp:43
+#: port/gpu/pcui/page_newgame.cpp:44
 msgid "Never kept: key items, Segment Address decoders, emails, the story's flags, and the casino's and the drill's prizes."
 msgstr "Nie behalten: Schlüssel-Items, Segment-Address-Decoder, E-Mails, die Flags der Geschichte und die Preise aus dem Casino und dem Drill."
 
-#: port/gpu/pcui/page_newgame.cpp:81
+#: port/gpu/pcui/page_newgame.cpp:82
 #, c-format
 msgid "%04d-%02d-%02d, %s played"
 msgstr "%3$02d.%2$02d.%1$04d, %4$s gespielt"
 
-#: port/gpu/pcui/page_newgame.cpp:169 port/gpu/pcui/page_system.cpp:537
+#: port/gpu/pcui/page_newgame.cpp:170 port/gpu/pcui/page_system.cpp:537
 msgid "Difficulty"
 msgstr "Schwierigkeit"
 
-#: port/gpu/pcui/page_newgame.cpp:170
+#: port/gpu/pcui/page_newgame.cpp:171
 msgid "Start from a finished game"
 msgstr "Mit einem beendeten Spiel beginnen"
 
-#: port/gpu/pcui/page_newgame.cpp:171
+#: port/gpu/pcui/page_newgame.cpp:172
 msgid "Finished game"
 msgstr "Beendetes Spiel"
 
-#: port/gpu/pcui/page_newgame.cpp:172
+#: port/gpu/pcui/page_newgame.cpp:173
 msgid "Keep"
 msgstr "Behalten"
 
-#: port/gpu/pcui/page_newgame.cpp:180
+#: port/gpu/pcui/page_newgame.cpp:181
 msgid "Start again from the clear data of a finished game, keeping what you choose. That save is never written over. Achievements pause in a New Game+."
 msgstr "Beginne neu mit den Clear-Daten eines beendeten Spiels und behalte, was du wählst. Dieser Spielstand wird nie überschrieben. In einem New Game+ pausieren Erfolge."
 
-#: port/gpu/pcui/page_newgame.cpp:181
+#: port/gpu/pcui/page_newgame.cpp:182
 msgid "The clear data a finished game made after the ending."
 msgstr "Die Clear-Daten, die ein beendetes Spiel nach dem Ende angelegt hat."
 
-#: port/gpu/pcui/page_newgame.cpp:182
+#: port/gpu/pcui/page_newgame.cpp:183
 msgid "Everything below is kept."
 msgstr "Alles darunter wird behalten."
 
-#: port/gpu/pcui/page_newgame.cpp:182
+#: port/gpu/pcui/page_newgame.cpp:183
 msgid "Only the Xenocards and the enemy records: the party starts as weak as the first time."
 msgstr "Nur die Xenocards und die Gegnerdaten: Die Gruppe beginnt so schwach wie beim ersten Mal."
 
-#: port/gpu/pcui/page_newgame.cpp:183
+#: port/gpu/pcui/page_newgame.cpp:184
 msgid "Choose below what is kept."
 msgstr "Wähle unten, was behalten wird."
 
-#: port/gpu/pcui/page_newgame.cpp:212 port/gpu/pcui/page_save.cpp:56
+#: port/gpu/pcui/page_newgame.cpp:213 port/gpu/pcui/page_save.cpp:56
 msgid "Clear data"
 msgstr "Clear-Daten"
 
-#: port/gpu/pcui/page_newgame.cpp:264 port/gpu/pcui/page_save.cpp:360
+#: port/gpu/pcui/page_newgame.cpp:265 port/gpu/pcui/page_save.cpp:360
 #, c-format
 msgid "New Game+ %d"
 msgstr "New Game+ %d"
 
-#: port/gpu/pcui/page_newgame.cpp:268
+#: port/gpu/pcui/page_newgame.cpp:269
 #, c-format
 msgid "From the clear data of %s"
 msgstr "Aus den Clear-Daten vom %s"
 
-#: port/gpu/pcui/page_newgame.cpp:290
+#: port/gpu/pcui/page_newgame.cpp:291
 msgid "Episode I"
 msgstr "Episode I"
 
-#: port/gpu/pcui/page_newgame.cpp:293
+#: port/gpu/pcui/page_newgame.cpp:294
 msgid "The story from the beginning, with the original start: levels, items and money as on the disc."
 msgstr "Die Geschichte von vorn, mit dem ursprünglichen Start: Level, Items und Geld wie auf der Disc."
 
-#: port/gpu/pcui/page_newgame.cpp:296 port/gpu/pcui/page_pause.cpp:41 port/gpu/pcui/page_pause.cpp:324
+#: port/gpu/pcui/page_newgame.cpp:297 port/gpu/pcui/page_pause.cpp:41 port/gpu/pcui/page_pause.cpp:330
 #: port/gpu/pcui/page_system.cpp:691 port/gpu/pcui/page_system.cpp:817 port/gpu/ui/agws.cpp:109
 #: port/gpu/ui/agws.cpp:170
 msgid "Controls"
 msgstr "Steuerung"
 
-#: port/gpu/pcui/page_newgame.cpp:300
+#: port/gpu/pcui/page_newgame.cpp:301
 msgid "The rest is shown the first time it is of use."
 msgstr "Der Rest wird gezeigt, wenn er zum ersten Mal nützt."
 
-#: port/gpu/pcui/page_newgame.cpp:301 port/gpu/pcui/page_system.cpp:819
-msgid "Press"
-msgstr "Drück"
+#: port/gpu/pcui/page_newgame.cpp:304
+#, no-c-format
+msgid "Press %s then System and Controls, for all of them."
+msgstr "Drücke %s, dann System und Steuerung: Dort stehen alle."
 
-#: port/gpu/pcui/page_newgame.cpp:303
-msgid "then Controls, for all of them."
-msgstr "dann Steuerung, für alle."
+#: port/gpu/pcui/page_newgame.cpp:304
+#, no-c-format
+msgid "Press %s then Controls, for all of them."
+msgstr "Drück %s, dann Steuerung, für alle."
 
-#: port/gpu/pcui/page_newgame.cpp:307 port/gpu/pcui/page_newgame.cpp:401
+#: port/gpu/pcui/page_newgame.cpp:315 port/gpu/pcui/page_newgame.cpp:409
 msgid "Start"
 msgstr "Starten"
 
-#: port/gpu/pcui/page_newgame.cpp:346 port/gpu/ui/title.cpp:188
+#: port/gpu/pcui/page_newgame.cpp:354 port/gpu/ui/title.cpp:188
 msgid "New game"
 msgstr "Neues Spiel"
 
-#: port/gpu/pcui/page_newgame.cpp:348
+#: port/gpu/pcui/page_newgame.cpp:356
 msgid "Choose how to play, or start again from a finished game."
 msgstr "Wähle, wie du spielen willst, oder beginne neu mit einem beendeten Spiel."
 
-#: port/gpu/pcui/page_newgame.cpp:348
+#: port/gpu/pcui/page_newgame.cpp:356
 msgid "Choose how to play. The difficulty can be changed at any time in the settings."
 msgstr "Wähle, wie du spielen willst. Die Schwierigkeit lässt sich jederzeit in den Einstellungen ändern."
 
-#: port/gpu/pcui/page_newgame.cpp:384
+#: port/gpu/pcui/page_newgame.cpp:392
 msgid "Fights"
 msgstr "Kämpfe"
 
-#: port/gpu/pcui/page_newgame.cpp:384
+#: port/gpu/pcui/page_newgame.cpp:392
 msgid "Randomizer"
 msgstr "Randomizer"
 
-#: port/gpu/pcui/page_newgame.cpp:384 port/gpu/pcui/page_save.cpp:205
+#: port/gpu/pcui/page_newgame.cpp:392 port/gpu/pcui/page_save.cpp:205
 msgid "New Game+"
 msgstr "New Game+"
 
-#: port/gpu/pcui/page_newgame.cpp:384
+#: port/gpu/pcui/page_newgame.cpp:392
 msgid "What is kept"
 msgstr "Was behalten wird"
 
-#: port/gpu/pcui/page_newgame.cpp:394
+#: port/gpu/pcui/page_newgame.cpp:402
 #, c-format
 msgid "What %s changes"
 msgstr "Was %s ändert"
 
-#: port/gpu/pcui/page_newgame.cpp:401 port/gpu/pcui/page_random.cpp:81
+#: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_random.cpp:81
 msgid "Type a seed"
 msgstr "Seed eingeben"
 
-#: port/gpu/pcui/page_newgame.cpp:402
+#: port/gpu/pcui/page_newgame.cpp:410
 msgid "New seed"
 msgstr "Neuer Seed"
 
@@ -2816,29 +2842,34 @@ msgstr "Die Aufstellung lässt sich gerade nicht ändern."
 msgid "%s is away from the party."
 msgstr "%s ist nicht bei der Gruppe."
 
-#: port/gpu/pcui/page_pause.cpp:40 port/gpu/pcui/page_system.cpp:781 port/gpu/pcui/page_system.cpp:1548
+#: port/gpu/pcui/page_pause.cpp:40 port/gpu/pcui/page_system.cpp:781 port/gpu/pcui/page_system.cpp:1573
 #: port/gpu/ui/agws.cpp:622 port/gpu/ui/screens.cpp:69 port/gpu/ui/title.cpp:191
 msgid "Settings"
 msgstr "Einstellungen"
 
+#: port/gpu/pcui/page_pause.cpp:44 port/gpu/pcui/page_pause.cpp:330 port/gpu/pcui/page_save.cpp:131
+#: port/gpu/pcui/page_save.cpp:197 port/gpu/pcui/page_save.cpp:207
+msgid "Load"
+msgstr "Laden"
+
 #: port/gpu/pcui/page_pause.cpp:52 port/gpu/pcui/page_system.cpp:775 port/gpu/pcui/page_system.cpp:793
-#: port/gpu/pcui/page_system.cpp:1475 port/gpu/ui/photo.cpp:343
+#: port/gpu/pcui/page_system.cpp:1500 port/gpu/ui/photo.cpp:343
 msgid "Photo mode"
 msgstr "Fotomodus"
 
-#: port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:1476
+#: port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:1501
 msgid "Restart now"
 msgstr "Jetzt neu starten"
 
-#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1478
+#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1503
 msgid "Back to the Theater"
 msgstr "Zurück ins Theater"
 
-#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1479 port/gpu/ui/screens.cpp:49
+#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1504 port/gpu/ui/screens.cpp:49
 msgid "Quit to title"
 msgstr "Zum Titelbildschirm"
 
-#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1480
+#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1505
 msgid "Quit to desktop"
 msgstr "Spiel beenden"
 
@@ -2850,8 +2881,8 @@ msgstr "Tastatur"
 msgid "Talk, look, confirm"
 msgstr "Reden, ansehen, bestätigen"
 
-#: port/gpu/pcui/page_pause.cpp:206 port/gpu/pcui/page_pause.cpp:281 port/gpu/pcui/page_pause.cpp:288
-#: port/gpu/ui/xenocard.cpp:633 port/gpu/ui/xenomenu.cpp:87 port/runtime/hud.c:635
+#: port/gpu/pcui/page_pause.cpp:206 port/gpu/pcui/page_pause.cpp:281 port/gpu/ui/xenocard.cpp:633
+#: port/gpu/ui/xenomenu.cpp:87 port/runtime/hud.c:635
 msgid "Menu"
 msgstr "Menü"
 
@@ -2903,7 +2934,7 @@ msgstr "Auto-Kampf"
 msgid "Pause, settings"
 msgstr "Pause, Einstellungen"
 
-#: port/gpu/pcui/page_pause.cpp:227 port/gpu/pcui/page_pause.cpp:292 port/gpu/pcui/page_system.cpp:581
+#: port/gpu/pcui/page_pause.cpp:227 port/gpu/pcui/page_pause.cpp:293 port/gpu/pcui/page_system.cpp:581
 #: port/gpu/pcui/page_system.cpp:768
 msgid "Fast-forward"
 msgstr "Schnelldurchlauf"
@@ -2956,7 +2987,15 @@ msgstr "Bewegen: auf den Boden klicken"
 msgid "Move: hold the button"
 msgstr "Bewegen: Taste halten"
 
-#: port/gpu/pcui/page_pause.cpp:324 port/gpu/pcui/pcui.cpp:241 port/gpu/pcui/pcui.cpp:245
+#: port/gpu/pcui/page_pause.cpp:288
+msgid "Menu and settings"
+msgstr "Menü und Einstellungen"
+
+#: port/gpu/pcui/page_pause.cpp:290
+msgid "Pause or fast-forward a cutscene"
+msgstr "Zwischensequenz anhalten oder vorspulen"
+
+#: port/gpu/pcui/page_pause.cpp:330 port/gpu/pcui/pcui.cpp:241 port/gpu/pcui/pcui.cpp:245
 #: port/gpu/ui/agws.cpp:629 port/gpu/ui/screens.cpp:67
 msgid "Paused"
 msgstr "Pausiert"
@@ -3091,12 +3130,16 @@ msgstr "A.G.W.S., die bei der Gruppe bleiben."
 #: port/gpu/pcui/page_progress.cpp:62 port/gpu/pcui/page_progress.cpp:240
 #, c-format
 msgid "%d in this room"
-msgstr "%d in diesem Raum"
+msgid_plural "%d in this room"
+msgstr[0] "%d in diesem Raum"
+msgstr[1] "%d in diesem Raum"
 
 #: port/gpu/pcui/page_progress.cpp:63
 #, c-format
 msgid "%d lost for good"
-msgstr "%d für immer verloren"
+msgid_plural "%d lost for good"
+msgstr[0] "%d endgültig verloren"
+msgstr[1] "%d endgültig verloren"
 
 #: port/gpu/pcui/page_progress.cpp:68 port/gpu/pcui/page_progress.cpp:154
 msgid "In this room"
@@ -3160,7 +3203,9 @@ msgstr "im Simulator"
 #: port/gpu/pcui/page_progress.cpp:246
 #, c-format
 msgid "%d more in places you have not seen yet."
-msgstr "%d weitere an Orten, die du noch nicht gesehen hast."
+msgid_plural "%d more in places you have not seen yet."
+msgstr[0] "Noch %d an Orten, die du noch nicht gesehen hast."
+msgstr[1] "Noch %d an Orten, die du noch nicht gesehen hast."
 
 #: port/gpu/pcui/page_progress.cpp:252
 msgid "By character"
@@ -3234,7 +3279,7 @@ msgstr "Nach Art"
 msgid "By place"
 msgstr "Nach Ort"
 
-#: port/gpu/pcui/page_progress.cpp:357 port/gpu/pcui/page_system.cpp:883 port/runtime/achievements.c:668
+#: port/gpu/pcui/page_progress.cpp:357 port/gpu/pcui/page_system.cpp:883 port/runtime/achievements.c:680
 msgid "Achievements"
 msgstr "Erfolge"
 
@@ -3332,7 +3377,7 @@ msgstr "Unbekannter Ort"
 
 #: port/gpu/pcui/page_save.cpp:57
 msgid "Scene start"
-msgstr ""
+msgstr "Szenenanfang"
 
 #: port/gpu/pcui/page_save.cpp:58 port/gpu/pcui/page_system.cpp:597
 msgid "Autosave"
@@ -3613,7 +3658,7 @@ msgid "Starts at the room entrance."
 msgstr "Beginnt am Raumeingang."
 
 #: port/gpu/pcui/page_save.cpp:474 port/gpu/pcui/page_save.cpp:596 port/gpu/ui/agws.cpp:616
-#: port/gpu/ui/screens.cpp:217 port/gpu/ui/title.cpp:189 port/gpu/ui/xenomenu.cpp:208
+#: port/gpu/ui/screens.cpp:219 port/gpu/ui/title.cpp:189 port/gpu/ui/xenomenu.cpp:208
 #: port/gpu/ui/xenomenu.cpp:209 port/gpu/ui/xenopacks.cpp:107 port/gpu/ui/xenopacks.cpp:107
 msgid "Continue"
 msgstr "Fortsetzen"
@@ -3729,49 +3774,49 @@ msgstr "XENOSAGA.20 bis .24 auf der zweiten Schicht fehlen. Erstelle ein Image d
 msgid "This port needs Xenosaga Episode I as sold in North America (SLUS-20469)."
 msgstr "Dieser Port braucht Xenosaga Episode I, wie es in Nordamerika verkauft wurde (SLUS-20469)."
 
-#: port/gpu/pcui/page_setup.cpp:95
+#: port/gpu/pcui/page_setup.cpp:96
 msgid "No disc image selected"
 msgstr "Kein Disc-Image gewählt"
 
-#: port/gpu/pcui/page_setup.cpp:96
+#: port/gpu/pcui/page_setup.cpp:97
 #, c-format
 msgid "None was found next to the game, in %s."
 msgstr "Neben dem Spiel, in %s, wurde keines gefunden."
 
-#: port/gpu/pcui/page_setup.cpp:133 port/gpu/pcui/page_system.cpp:628
+#: port/gpu/pcui/page_setup.cpp:134 port/gpu/pcui/page_system.cpp:628
 msgid "Same as the system"
 msgstr "Wie das System"
 
-#: port/gpu/pcui/page_setup.cpp:149
+#: port/gpu/pcui/page_setup.cpp:150
 msgid "Xenosaga Episode I"
 msgstr "Xenosaga Episode I"
 
-#: port/gpu/pcui/page_setup.cpp:153
+#: port/gpu/pcui/page_setup.cpp:154
 msgid "Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF of a folder of its files), or drop it on this window. You only have to do this once."
 msgstr "Wähle das Disc-Image deiner eigenen Kopie des Spiels (.iso, .chd, .cso, .zso, .bin oder .cue, oder die SYSTEM.CNF eines Ordners mit ihren Dateien), oder zieh es auf dieses Fenster. Das musst du nur einmal tun."
 
-#: port/gpu/pcui/page_setup.cpp:161
+#: port/gpu/pcui/page_setup.cpp:162
 msgid "Waiting for the file dialog"
 msgstr "Warte auf den Dateidialog"
 
-#: port/gpu/pcui/page_setup.cpp:165
+#: port/gpu/pcui/page_setup.cpp:166
 #, c-format
 msgid "Graphics: %s, chosen for %s. You can change it in Settings > Graphics."
 msgstr "Grafik: %s, gewählt für %s. Du kannst sie unter Einstellungen > Grafik ändern."
 
-#: port/gpu/pcui/page_setup.cpp:185
+#: port/gpu/pcui/page_setup.cpp:186
 msgid "Tell me at the title screen when a new version is out (asks GitHub)"
 msgstr "Auf dem Titelbildschirm sagen, wenn eine neue Version da ist (fragt GitHub)"
 
-#: port/gpu/pcui/page_setup.cpp:188 port/gpu/pcui/page_setup.cpp:200
+#: port/gpu/pcui/page_setup.cpp:189 port/gpu/pcui/page_setup.cpp:201
 msgid "Select disc image"
 msgstr "Disc-Image wählen"
 
-#: port/gpu/pcui/page_setup.cpp:188
+#: port/gpu/pcui/page_setup.cpp:189
 msgid "Start the game"
 msgstr "Spiel starten"
 
-#: port/gpu/pcui/page_setup.cpp:188 port/gpu/pcui/page_system.cpp:1464 port/gpu/pcui/page_system.cpp:1544
+#: port/gpu/pcui/page_setup.cpp:189 port/gpu/pcui/page_system.cpp:1489 port/gpu/pcui/page_system.cpp:1569
 #: port/gpu/ui/title.cpp:192
 msgid "Quit"
 msgstr "Beenden"
@@ -4267,7 +4312,7 @@ msgstr "Skill-Level"
 msgid "%s S.Pts"
 msgstr "%s S.Pts"
 
-#: port/gpu/pcui/page_skills.cpp:38 port/gpu/ui/screens.cpp:143
+#: port/gpu/pcui/page_skills.cpp:38 port/gpu/ui/screens.cpp:145
 #, c-format
 msgid "Max level"
 msgstr "Höchstes Level"
@@ -4440,7 +4485,7 @@ msgstr "Gegenstand suchen"
 msgid "A word from its name."
 msgstr "Ein Wort aus seinem Namen."
 
-#: port/gpu/pcui/page_system.cpp:271 port/gpu/pcui/page_system.cpp:1043
+#: port/gpu/pcui/page_system.cpp:271 port/gpu/pcui/page_system.cpp:1068
 msgid "Find"
 msgstr "Suchen"
 
@@ -4936,22 +4981,6 @@ msgstr "Filterstärke"
 #: port/gpu/pcui/page_system.cpp:449
 msgid "How strongly the filter is applied."
 msgstr "Wie stark der Filter wirkt."
-
-#: port/gpu/pcui/page_system.cpp:449 port/gpu/pcui/page_system.cpp:452 port/gpu/pcui/page_system.cpp:453
-#: port/gpu/pcui/page_system.cpp:454 port/gpu/pcui/page_system.cpp:455 port/gpu/pcui/page_system.cpp:456
-#: port/gpu/pcui/page_system.cpp:489 port/gpu/pcui/page_system.cpp:490 port/gpu/pcui/page_system.cpp:491
-#: port/gpu/pcui/page_system.cpp:492 port/gpu/pcui/page_system.cpp:521 port/gpu/pcui/page_system.cpp:522
-#: port/gpu/pcui/page_system.cpp:523 port/gpu/pcui/page_system.cpp:525 port/gpu/pcui/page_system.cpp:526
-#: port/gpu/pcui/page_system.cpp:557 port/gpu/pcui/page_system.cpp:568 port/gpu/pcui/page_system.cpp:570
-#: port/gpu/pcui/page_system.cpp:571 port/gpu/pcui/page_system.cpp:673 port/gpu/pcui/page_system.cpp:696
-#: port/gpu/pcui/page_system.cpp:698 port/gpu/pcui/page_system.cpp:700 port/gpu/pcui/page_system.cpp:701
-#: port/gpu/pcui/page_system.cpp:702 port/gpu/pcui/page_system.cpp:708 port/gpu/pcui/page_system.cpp:709
-#: port/gpu/pcui/page_system.cpp:734 port/gpu/pcui/page_system.cpp:802 port/gpu/pcui/page_system.cpp:804
-#: port/gpu/pcui/page_system.cpp:808 port/gpu/pcui/page_system.cpp:809 port/gpu/pcui/page_system.cpp:810
-#: port/gpu/pcui/page_system.cpp:815
-#, no-c-format
-msgid "%d%%"
-msgstr "%d %%"
 
 #: port/gpu/pcui/page_system.cpp:450
 msgid "Blend TV lines"
@@ -5468,7 +5497,7 @@ msgstr "Taste für Auto-Kampf"
 
 #: port/gpu/pcui/page_system.cpp:546
 msgid "In fights, L3 (the left stick's click, or its key) or a click on the button lets the party fight by itself: it heals and revives, boards an A.G.W.S. against a tough enemy, hits weaknesses it knows and otherwise attacks. Any other button takes over again."
-msgstr ""
+msgstr "Im Kampf lässt L3 (der Klick des linken Sticks oder seine Taste) oder ein Klick auf die Schaltfläche die Gruppe von selbst kämpfen: Sie heilt und belebt wieder, steigt gegen einen harten Gegner in einen A.G.W.S., trifft Schwächen, die sie kennt, und greift sonst an. Jede andere Taste übernimmt wieder."
 
 #: port/gpu/pcui/page_system.cpp:549
 msgid "Auto battle items"
@@ -5794,11 +5823,11 @@ msgstr "Speichert, wenn du einen Raum betrittst, höchstens einmal pro Minute."
 
 #: port/gpu/pcui/page_system.cpp:598
 msgid "Autosave at scenes"
-msgstr ""
+msgstr "Bei Szenen automatisch speichern"
 
 #: port/gpu/pcui/page_system.cpp:598
 msgid "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there."
-msgstr ""
+msgstr "Speichert auch am Anfang jeder Zwischensequenz, damit du in einer langen Folge von Szenen aufhören und dort weitermachen kannst."
 
 #: port/gpu/pcui/page_system.cpp:600
 msgid "Save anywhere"
@@ -6216,7 +6245,7 @@ msgstr "Welcher Controller spielt, wenn mehrere verbunden sind."
 
 #: port/gpu/pcui/page_system.cpp:685
 msgid "For a controller the game does not know, or one whose buttons come out wrong: press each of its buttons in turn."
-msgstr "Für einen Controller, den das Spiel nicht kennt, oder einen, dessen Tasten falsch ankommen: drücke nacheinander jede seiner Tasten."
+msgstr "Für einen Controller, den das Spiel nicht kennt, oder einen, dessen Tasten falsch ankommen: Drück nacheinander jede seiner Tasten."
 
 #: port/gpu/pcui/page_system.cpp:688
 msgid "Named sets of bindings and controller settings: make one for each game style or controller, and switch between them here or with a button while you play."
@@ -6377,11 +6406,11 @@ msgstr "Umriss"
 
 #: port/gpu/pcui/page_system.cpp:718
 msgid "Pause when disconnected"
-msgstr "Anhalten beim Trennen"
+msgstr "Pause beim Trennen"
 
 #: port/gpu/pcui/page_system.cpp:718
 msgid "The game pauses when the controller you play with is disconnected."
-msgstr "Das Spiel hält an, wenn der Controller, mit dem du spielst, getrennt wird."
+msgstr "Das Spiel pausiert, wenn der Controller, mit dem du spielst, getrennt wird."
 
 #: port/gpu/pcui/page_system.cpp:719
 msgid "Controller in background"
@@ -6866,6 +6895,10 @@ msgid "Hold the button for a second."
 msgstr "Halte die Taste eine Sekunde."
 
 #: port/gpu/pcui/page_system.cpp:819
+msgid "Press"
+msgstr "Drück"
+
+#: port/gpu/pcui/page_system.cpp:819
 msgid "Press it while the prompt shows. The first press shows it."
 msgstr "Drück sie, solange der Hinweis zu sehen ist. Der erste Druck zeigt ihn."
 
@@ -7122,7 +7155,7 @@ msgid "Levels only go up, each with the stats and Skills it brings, as experienc
 msgstr "Level gehen nur nach oben, jedes mit den Werten und Skills, die es bringt, so wie Erfahrung sie geben würde."
 
 #: port/gpu/pcui/page_system.cpp:867 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/battle.cpp:191
-#: port/gpu/ui/screens.cpp:147 port/gpu/ui/xenocard.cpp:491
+#: port/gpu/ui/screens.cpp:149 port/gpu/ui/xenocard.cpp:491
 msgid "HP"
 msgstr "HP"
 
@@ -7279,7 +7312,7 @@ msgstr "Manche Einstellungen gelten erst nach einem Neustart."
 msgid "Restart the game?"
 msgstr "Spiel neu starten?"
 
-#: port/gpu/pcui/page_system.cpp:911 port/gpu/pcui/page_system.cpp:1464 port/gpu/pcui/page_system.cpp:1544
+#: port/gpu/pcui/page_system.cpp:911 port/gpu/pcui/page_system.cpp:1489 port/gpu/pcui/page_system.cpp:1569
 msgid "Unsaved progress will be lost."
 msgstr "Nicht gespeicherter Fortschritt geht verloren."
 
@@ -7287,7 +7320,7 @@ msgstr "Nicht gespeicherter Fortschritt geht verloren."
 msgid "Restart"
 msgstr "Neu starten"
 
-#: port/gpu/pcui/page_system.cpp:926 port/gpu/pcui/page_system.cpp:1043 port/gpu/pcui/page_system.cpp:1631
+#: port/gpu/pcui/page_system.cpp:926 port/gpu/pcui/page_system.cpp:1068 port/gpu/pcui/page_system.cpp:1656
 msgid "Find a setting"
 msgstr "Einstellung suchen"
 
@@ -7297,7 +7330,7 @@ msgstr "Gib ein Wort aus dem Namen oder der Funktion ein, etwa „Tearing“, �
 
 #: port/gpu/pcui/page_system.cpp:927
 msgid "Picture and sound"
-msgstr ""
+msgstr "Bild und Ton"
 
 #: port/gpu/pcui/page_system.cpp:934
 msgid "Every key and button, in Controls."
@@ -7323,99 +7356,129 @@ msgstr "Verborgen"
 msgid "Shown"
 msgstr "Angezeigt"
 
-#: port/gpu/pcui/page_system.cpp:1036
+#: port/gpu/pcui/page_system.cpp:999
+msgctxt "search words"
+msgid "rebind remap keybinding binding keybind"
+msgstr "tastenbelegung belegung umbelegen zuweisen"
+
+#: port/gpu/pcui/page_system.cpp:1001
+msgctxt "search words"
+msgid "texturepack"
+msgstr "texturpaket"
+
+#: port/gpu/pcui/page_system.cpp:1004
+msgctxt "search words"
+msgid "widescreen"
+msgstr "breitbild seitenverhältnis"
+
+#: port/gpu/pcui/page_system.cpp:1006
+msgctxt "search words"
+msgid "brightnes"
+msgstr "helligkeit"
+
+#: port/gpu/pcui/page_system.cpp:1008
+msgctxt "search words"
+msgid "headphone speaker"
+msgstr "kopfhörer lautsprecher"
+
+#: port/gpu/pcui/page_system.cpp:1010
+msgctxt "search words"
+msgid "debug"
+msgstr "fehlersuche"
+
+#: port/gpu/pcui/page_system.cpp:1061
 #, c-format
 msgid "No setting has \"%s\" in it."
 msgstr "Keine Einstellung enthält „%s“."
 
-#: port/gpu/pcui/page_system.cpp:1043
+#: port/gpu/pcui/page_system.cpp:1068
 msgid "A word from its name or from what it does."
 msgstr "Ein Wort aus dem Namen oder der Funktion."
 
-#: port/gpu/pcui/page_system.cpp:1055
+#: port/gpu/pcui/page_system.cpp:1080
 msgid "Restart the game to apply this."
 msgstr "Starte das Spiel neu, damit dies gilt."
 
-#: port/gpu/pcui/page_system.cpp:1067
+#: port/gpu/pcui/page_system.cpp:1092
 msgid "Custom"
 msgstr "Eigene"
 
-#: port/gpu/pcui/page_system.cpp:1076
+#: port/gpu/pcui/page_system.cpp:1101
 msgid "Default"
 msgstr "Standard"
 
-#: port/gpu/pcui/page_system.cpp:1125
+#: port/gpu/pcui/page_system.cpp:1150
 msgid "another button"
 msgstr "eine andere Taste"
 
-#: port/gpu/pcui/page_system.cpp:1308
+#: port/gpu/pcui/page_system.cpp:1333
 msgid "Applies after a restart."
 msgstr "Gilt nach einem Neustart."
 
-#: port/gpu/pcui/page_system.cpp:1310
+#: port/gpu/pcui/page_system.cpp:1335
 #, c-format
 msgid "Default: %s"
 msgstr "Standard: %s"
 
-#: port/gpu/pcui/page_system.cpp:1369
+#: port/gpu/pcui/page_system.cpp:1394
 msgid "Clear"
 msgstr "Leeren"
 
-#: port/gpu/pcui/page_system.cpp:1370
+#: port/gpu/pcui/page_system.cpp:1395
 msgctxt "more choices"
 msgid "More"
 msgstr "Mehr"
 
-#: port/gpu/pcui/page_system.cpp:1374
+#: port/gpu/pcui/page_system.cpp:1399
 msgid "Browse"
 msgstr "Durchsuchen"
 
-#: port/gpu/pcui/page_system.cpp:1377
+#: port/gpu/pcui/page_system.cpp:1402
 msgid "Reset to default"
 msgstr "Auf Standard zurücksetzen"
 
-#: port/gpu/pcui/page_system.cpp:1413
+#: port/gpu/pcui/page_system.cpp:1438
 msgid "Primary"
 msgstr "Erste"
 
-#: port/gpu/pcui/page_system.cpp:1413
+#: port/gpu/pcui/page_system.cpp:1438
 msgid "Secondary"
 msgstr "Zweite"
 
-#: port/gpu/pcui/page_system.cpp:1464
+#: port/gpu/pcui/page_system.cpp:1489
 msgid "Quit to title?"
 msgstr "Zum Titelbild zurückkehren?"
 
-#: port/gpu/pcui/page_system.cpp:1535 port/gpu/ui/xenohelp.cpp:272 port/gpu/ui/xenopacks.cpp:201
+#: port/gpu/pcui/page_system.cpp:1560 port/gpu/ui/xenohelp.cpp:272 port/gpu/ui/xenopacks.cpp:201
 #: port/gpu/ui/xenopacks.cpp:329
 msgid "Open"
 msgstr "Öffnen"
 
-#: port/gpu/pcui/page_system.cpp:1544
+#: port/gpu/pcui/page_system.cpp:1569
 msgid "Quit to desktop?"
 msgstr "Spiel beenden?"
 
-#: port/gpu/pcui/page_system.cpp:1578
+#: port/gpu/pcui/page_system.cpp:1603
 msgid "System default"
 msgstr "Systemstandard"
 
-#: port/gpu/pcui/page_system.cpp:1578
+#: port/gpu/pcui/page_system.cpp:1603
 msgid "Follows the system's choice, also when it changes."
 msgstr "Folgt der Wahl des Systems, auch wenn sie sich ändert."
 
-#: port/gpu/pcui/page_system.cpp:1581
+#: port/gpu/pcui/page_system.cpp:1606
 msgid "Not connected. The system default plays until it is back."
 msgstr "Nicht verbunden. Bis es wieder da ist, spielt der Systemstandard."
 
-#: port/gpu/pcui/page_system.cpp:1618
+#: port/gpu/pcui/page_system.cpp:1643
 msgid "Achievements unlock as you play once this is on."
 msgstr "Ist dies an, schaltest du beim Spielen Erfolge frei."
 
-#: port/gpu/pcui/page_system.cpp:1619
+#: port/gpu/pcui/page_system.cpp:1644
 msgid "They show on the Progress page, each with its badge."
 msgstr "Sie erscheinen auf der Seite Fortschritt, jeder mit seinem Abzeichen."
 
-#: port/gpu/pcui/page_system.cpp:1634
+#: port/gpu/pcui/page_system.cpp:1659
 msgid "Next section"
 msgstr "Nächster Bereich"
 
@@ -7633,7 +7696,7 @@ msgstr "Anhang"
 msgid "%s received."
 msgstr "%s erhalten."
 
-#: port/gpu/pcui/page_umn.cpp:153 port/runtime/pcmenu/pm_umn.c:890
+#: port/gpu/pcui/page_umn.cpp:153 port/runtime/pcmenu/pm_umn.c:893
 #, c-format
 msgid "%s saved."
 msgstr "%s gespeichert."
@@ -7916,18 +7979,24 @@ msgstr "Plug-ins"
 
 #: port/gpu/pcui/page_umn.cpp:765
 #, c-format
-msgid "%d mails, %d unread"
-msgstr "%d Mails, %d ungelesen"
+msgid "%d mail, %d unread"
+msgid_plural "%d mails, %d unread"
+msgstr[0] "%d Mail, %d ungelesen"
+msgstr[1] "%d Mails, %d ungelesen"
 
 #: port/gpu/pcui/page_umn.cpp:766
 #, c-format
-msgid "%d mails"
-msgstr "%d Mails"
+msgid "%d mail"
+msgid_plural "%d mails"
+msgstr[0] "%d Mail"
+msgstr[1] "%d Mails"
 
 #: port/gpu/pcui/page_umn.cpp:767
 #, c-format
 msgid "%d recorded"
-msgstr "%d erfasst"
+msgid_plural "%d recorded"
+msgstr[0] "%d erfasst"
+msgstr[1] "%d erfasst"
 
 #: port/gpu/pcui/page_umn.cpp:768
 #, c-format
@@ -7994,6 +8063,19 @@ msgstr "Heilen"
 msgid "Used %s."
 msgstr "%s verbraucht."
 
+#: port/gpu/pcui/pcui.cpp:995
+msgid "Settings not saved"
+msgstr "Einstellungen nicht gespeichert"
+
+#: port/gpu/pcui/pcui.cpp:995
+msgid "OK"
+msgstr "OK"
+
+#: port/gpu/pcui/pcui.cpp:996
+#, c-format
+msgid "Your settings could not be saved to %s. The disk may be full, or the folder may not allow writing. Your changes still count until you quit the game."
+msgstr "Deine Einstellungen konnten nicht in %s gespeichert werden. Vielleicht ist der Datenträger voll oder der Ordner schreibgeschützt. Deine Änderungen gelten noch, bis du das Spiel beendest."
+
 #: port/gpu/pcui/ui.cpp:382 port/gpu/pcui/ui.cpp:382
 msgid "One enemy"
 msgstr "Ein Gegner"
@@ -8026,21 +8108,25 @@ msgstr "Alle Ziele"
 msgid "Everyone"
 msgstr "Alle"
 
-#: port/gpu/pcui/ui.cpp:404
+#: port/gpu/pcui/ui.cpp:406
+msgid "One enemy or ally"
+msgstr "Ein Gegner oder Verbündeter"
+
+#: port/gpu/pcui/ui.cpp:406
 #, c-format
 msgid "%s or ally"
 msgstr "%s oder Verbündeter"
 
-#: port/gpu/pcui/ui.cpp:413
+#: port/gpu/pcui/ui.cpp:417
 msgid "W-Item: at 6 AP"
 msgstr "W-Item: bei 6 AP"
 
-#: port/gpu/pcui/ui.cpp:413
+#: port/gpu/pcui/ui.cpp:417
 #, c-format
 msgid "W-Item: %s at 6 AP"
 msgstr "W-Item: %s bei 6 AP"
 
-#: port/gpu/pcui/ui.cpp:414 port/gpu/ui/battle.cpp:785 port/runtime/battle_text.c:173
+#: port/gpu/pcui/ui.cpp:418 port/gpu/ui/battle.cpp:785 port/runtime/battle_text.c:173
 msgid "Status"
 msgstr "Status"
 
@@ -8238,10 +8324,6 @@ msgstr "Schaden"
 msgid "Rounds"
 msgstr "Schuss"
 
-#: port/gpu/ui/agws.cpp:392
-msgid " and "
-msgstr " und "
-
 #: port/gpu/ui/agws.cpp:393
 #, c-format
 msgid "Can't be combined with the %s, which will be removed."
@@ -8421,7 +8503,9 @@ msgstr "Noch zu finden"
 #: port/gpu/ui/areamap.cpp:703 port/gpu/ui/areamap.cpp:741
 #, c-format
 msgid ", and %d more"
-msgstr " und %d weitere"
+msgid_plural ", and %d more"
+msgstr[0] " und %d weiterer"
+msgstr[1] " und %d weitere"
 
 #: port/gpu/ui/areamap.cpp:715
 msgid "Shut"
@@ -8470,7 +8554,9 @@ msgstr "Ausgänge"
 #: port/gpu/ui/areamap.cpp:762
 #, c-format
 msgid "and %d more"
-msgstr "und %d weitere"
+msgid_plural "and %d more"
+msgstr[0] "und %d weiterer"
+msgstr[1] "und %d weitere"
 
 #: port/gpu/ui/areamap.cpp:780
 msgid "Used"
@@ -8671,10 +8757,12 @@ msgid_plural "%d coins a bet"
 msgstr[0] "%d Münze pro Einsatz"
 msgstr[1] "%d Münzen pro Einsatz"
 
-#: port/gpu/ui/casino.cpp:243 port/gpu/ui/poker.cpp:189
+#: port/gpu/ui/casino.cpp:243
 #, c-format
-msgid "%d coins a round"
-msgstr "%d Münzen pro Runde"
+msgid "%d coin a round"
+msgid_plural "%d coins a round"
+msgstr[0] "%d Münze pro Runde"
+msgstr[1] "%d Münzen pro Runde"
 
 #: port/gpu/ui/casino.cpp:262
 msgid "Network Casino"
@@ -8722,10 +8810,12 @@ msgstr "Münzwechsel"
 msgid "Money buys coins for the slot machines and poker."
 msgstr "Für Geld gibt es Münzen für die Spielautomaten und Poker."
 
-#: port/gpu/ui/casino.cpp:313 port/gpu/ui/casino.cpp:382
+#: port/gpu/ui/casino.cpp:313
 #, c-format
-msgid "%d coins"
-msgstr "%d Münzen"
+msgid "%d coin"
+msgid_plural "%d coins"
+msgstr[0] "%d Münze"
+msgstr[1] "%d Münzen"
 
 #: port/gpu/ui/casino.cpp:318
 msgid "NOT ENOUGH MONEY"
@@ -8738,6 +8828,11 @@ msgstr "Preistausch"
 #: port/gpu/ui/casino.cpp:336
 msgid "Coins buy prizes. Most of them can be had only once."
 msgstr "Für Münzen gibt es Preise. Die meisten bekommst du nur einmal."
+
+#: port/gpu/ui/casino.cpp:382
+#, c-format
+msgid "%d coins"
+msgstr "%d Münzen"
 
 #: port/gpu/ui/casino.cpp:391 port/gpu/ui/casino.cpp:397
 msgid "Take it"
@@ -8802,7 +8897,9 @@ msgstr "MODUS"
 #: port/gpu/ui/casino.cpp:667
 #, c-format
 msgid "%d still to come"
-msgstr "%d kommen noch"
+msgid_plural "%d still to come"
+msgstr[0] "%d kommt noch"
+msgstr[1] "%d kommen noch"
 
 #: port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:760 port/gpu/ui/poker.cpp:267 port/gpu/ui/poker.cpp:380
 #: port/runtime/hud.c:965
@@ -9458,6 +9555,11 @@ msgstr "ZIEHEN"
 msgid "Payouts"
 msgstr "Auszahlungen"
 
+#: port/gpu/ui/poker.cpp:189
+#, c-format
+msgid "%d coins a round"
+msgstr "%d Münzen pro Runde"
+
 #: port/gpu/ui/poker.cpp:227
 msgid "Double or nothing"
 msgstr "Doppelt oder nichts"
@@ -9546,42 +9648,42 @@ msgstr "Spiel laden"
 msgid "Skip cutscene"
 msgstr "Zwischensequenz überspringen"
 
-#: port/gpu/ui/screens.cpp:123
+#: port/gpu/ui/screens.cpp:125
 msgid "Level up!"
 msgstr "Level-up!"
 
 #. EXP is experience points; the %s is the amount won
-#: port/gpu/ui/screens.cpp:135
+#: port/gpu/ui/screens.cpp:137
 #, c-format
 msgid "+%s EXP"
 msgstr "+%s EXP"
 
-#: port/gpu/ui/screens.cpp:143
+#: port/gpu/ui/screens.cpp:145
 #, c-format
 msgid "Next level: %s"
 msgstr "Nächstes Level: %s"
 
-#: port/gpu/ui/screens.cpp:159
+#: port/gpu/ui/screens.cpp:161
 msgid "New Tech Attacks"
 msgstr "Neue Tech-Attacken"
 
-#: port/gpu/ui/screens.cpp:159
+#: port/gpu/ui/screens.cpp:161
 msgid "New Tech Attack"
 msgstr "Neue Tech-Attacke"
 
-#: port/gpu/ui/screens.cpp:179
+#: port/gpu/ui/screens.cpp:181
 msgid "Escaped"
 msgstr "Entkommen"
 
-#: port/gpu/ui/screens.cpp:179 port/runtime/pcmenu/pm_music.c:42
+#: port/gpu/ui/screens.cpp:181 port/runtime/pcmenu/pm_music.c:42
 msgid "Victory"
 msgstr "Sieg"
 
-#: port/gpu/ui/screens.cpp:203
+#: port/gpu/ui/screens.cpp:205
 msgid "Items obtained"
 msgstr "Erhaltene Items"
 
-#: port/gpu/ui/screens.cpp:217
+#: port/gpu/ui/screens.cpp:219
 msgid "Show all"
 msgstr "Alle zeigen"
 
@@ -9730,8 +9832,10 @@ msgstr "nichts"
 #. 2P is the second player's side, the opponent's here
 #: port/gpu/ui/xenocard.cpp:544
 #, c-format
-msgid "2P's hand  ·  %d cards"
-msgstr "Hand von 2P  ·  %d Karten"
+msgid "2P's hand  ·  %d card"
+msgid_plural "2P's hand  ·  %d cards"
+msgstr[0] "Hand von 2P  ·  %d Karte"
+msgstr[1] "Hand von 2P  ·  %d Karten"
 
 #: port/gpu/ui/xenocard.cpp:545
 msgid "Face down"
@@ -9744,7 +9848,9 @@ msgstr "Phase beenden"
 #: port/gpu/ui/xenodeck.cpp:155
 #, c-format
 msgid "%d shown"
-msgstr "%d angezeigt"
+msgid_plural "%d shown"
+msgstr[0] "%d gezeigt"
+msgstr[1] "%d gezeigt"
 
 #: port/gpu/ui/xenodeck.cpp:164
 msgid "No cards pass these filters"
@@ -9882,7 +9988,7 @@ msgstr "NEU"
 msgid "Open card packs"
 msgstr "Kartenpacks öffnen"
 
-#: port/gpu/ui/xenopacks.cpp:344
+#: port/gpu/ui/xenopacks.cpp:344 port/gpu/ui/xenoslots.cpp:92 port/gpu/ui/xenoslots.cpp:114
 #, c-format
 msgid "%d card"
 msgid_plural "%d cards"
@@ -9892,12 +9998,9 @@ msgstr[1] "%d Karten"
 #: port/gpu/ui/xenopacks.cpp:347
 #, c-format
 msgid "  ·  %d sold"
-msgstr "  ·  %d verkauft"
-
-#: port/gpu/ui/xenoslots.cpp:92 port/gpu/ui/xenoslots.cpp:114
-#, c-format
-msgid "%d cards"
-msgstr "%d Karten"
+msgid_plural "  ·  %d sold"
+msgstr[0] "  ·  %d verkauft"
+msgstr[1] "  ·  %d verkauft"
 
 #: port/gpu/ui/xenoslots.cpp:99
 #, c-format
@@ -9925,128 +10028,181 @@ msgstr "Vollständig"
 msgid "View Cards"
 msgstr "Karten ansehen"
 
-#: port/runtime/achievements.c:533
+#: port/gpu/xsg_gpu.cpp:626
+msgid "No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver for your graphics card, then start the game again."
+msgstr "Auf diesem Computer wurde kein Vulkan-Treiber gefunden, und das Spiel zeichnet mit Vulkan. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
+
+#: port/gpu/xsg_gpu.cpp:641
+msgid "No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the card is. Install the newest driver for your graphics card, then start the game again."
+msgstr "Keine Grafikkarte dieses Computers ließ sich mit Vulkan nutzen: Der Treiber fehlt oder ist zu alt, oder die Karte ist es. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
+
+#: port/gpu/xsg_gpu.cpp:678
+msgid "The graphics card's driver could not start the game's renderer. Install the newest driver for your graphics card, then start the game again."
+msgstr "Der Treiber der Grafikkarte konnte den Renderer des Spiels nicht starten. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
+
+#: port/runtime/achievements.c:543
 msgid "This game has used cheats (Settings, Cheats): nothing unlocks in it."
 msgstr "In diesem Spiel wurden Cheats genutzt (Einstellungen, Cheats): Hier wird nichts freigeschaltet."
 
-#: port/runtime/achievements.c:534
+#: port/runtime/achievements.c:544
 msgid "A randomized game: nothing unlocks in it."
 msgstr "Ein zufällig gemischtes Spiel: Hier wird nichts freigeschaltet."
 
-#: port/runtime/achievements.c:535
+#: port/runtime/achievements.c:545
 msgid "A New Game+: nothing unlocks in it. Start a new game without it to unlock again."
 msgstr "Ein New Game+: Hier wird nichts freigeschaltet. Starte ein neues Spiel ohne, um wieder freizuschalten."
 
-#: port/runtime/achievements.c:536
+#: port/runtime/achievements.c:546
 msgid "The difficulty is easier than the original's (Settings, Gameplay): nothing unlocks until it is Original or harder."
 msgstr "Die Schwierigkeit ist leichter als im Original (Einstellungen, Spiel): Erst ab Original oder schwerer wird etwas freigeschaltet."
 
-#: port/runtime/achievements.c:546
+#: port/runtime/achievements.c:556
 msgid "No connection to RetroAchievements"
 msgstr "Keine Verbindung zu RetroAchievements"
 
-#: port/runtime/achievements.c:546
+#: port/runtime/achievements.c:556
 msgid "Unlocks are kept on this PC and sent once it is back."
 msgstr "Freischaltungen bleiben auf diesem PC und werden gesendet, sobald sie wieder besteht."
 
-#: port/runtime/achievements.c:665
-#, c-format
-msgid "%u of %u unlocked%s"
-msgstr "%u von %u freigeschaltet%s"
+#: port/runtime/achievements.c:675
+#, no-c-format
+msgid "%u of %u unlocked, some cannot be unlocked in this version"
+msgstr "%u von %u freigeschaltet, manche lassen sich in dieser Version nicht freischalten"
 
-#: port/runtime/achievements.c:666
-msgid ", some cannot be unlocked in this version"
-msgstr ", manche lassen sich in dieser Fassung nicht freischalten"
+#: port/runtime/achievements.c:676
+#, no-c-format
+msgid "%u of %u unlocked"
+msgstr "%u von %u freigeschaltet"
 
-#: port/runtime/achievements.c:677
+#: port/runtime/achievements.c:689
 msgid "This disc has no achievements on the server. A changed or patched program has another hash."
 msgstr "Für diese Disc gibt es auf dem Server keine Erfolge. Ein geändertes oder gepatchtes Programm hat einen anderen Hash."
 
-#: port/runtime/achievements.c:680
+#: port/runtime/achievements.c:692
 msgid "No connection to the server: the set is asked for again in a while."
 msgstr "Keine Verbindung zum Server: Das Set wird in einer Weile erneut abgefragt."
 
-#: port/runtime/achievements.c:684
+#: port/runtime/achievements.c:696
 #, no-c-format
 msgid "The set could not be loaded: %s"
 msgstr "Das Set konnte nicht geladen werden: %s"
 
-#: port/runtime/achievements.c:697
+#: port/runtime/achievements.c:712
 msgid "Unlocks from last time"
 msgstr "Freischaltungen vom letzten Mal"
 
-#: port/runtime/achievements.c:706
+#: port/runtime/achievements.c:721
 msgid "The file with the unlocks still to be sent was changed outside the game, so it was thrown away."
 msgstr "Die Datei mit den noch zu sendenden Freischaltungen wurde außerhalb des Spiels geändert und darum verworfen."
 
-#: port/runtime/achievements.c:728
+#: port/runtime/achievements.c:744
 msgid "The disc's program could not be read for its hash."
 msgstr "Das Programm der Disc konnte für seinen Hash nicht gelesen werden."
 
-#: port/runtime/achievements.c:751
+#: port/runtime/achievements.c:767
 #, c-format
 msgid "%d unlock kept on this PC did not match the game and was thrown away."
 msgid_plural "%d unlocks kept on this PC did not match the game and were thrown away."
 msgstr[0] "%d Freischaltung auf diesem PC passte nicht zum Spiel und wurde verworfen."
 msgstr[1] "%d Freischaltungen auf diesem PC passten nicht zum Spiel und wurden verworfen."
 
-#: port/runtime/achievements.c:757
+#: port/runtime/achievements.c:773
 #, c-format
 msgid "%d unlock earned without a connection is now sent."
 msgid_plural "%d unlocks earned without a connection are now sent."
 msgstr[0] "%d ohne Verbindung erreichte Freischaltung wird jetzt gesendet."
 msgstr[1] "%d ohne Verbindung erreichte Freischaltungen werden jetzt gesendet."
 
-#: port/runtime/achievements.c:873
+#: port/runtime/achievements.c:889
 msgid "No connection to the server: logging in again in a while."
 msgstr "Keine Verbindung zum Server: In einer Weile wird erneut angemeldet."
 
-#: port/runtime/achievements.c:879
+#: port/runtime/achievements.c:895
 #, no-c-format
 msgid "Login failed: %s"
 msgstr "Anmeldung fehlgeschlagen: %s"
 
-#: port/runtime/achievements.c:880
+#: port/runtime/achievements.c:896
 msgid "Login failed"
 msgstr "Anmeldung fehlgeschlagen"
 
-#: port/runtime/achievements.c:886
+#: port/runtime/achievements.c:902
 #, no-c-format
 msgid "Logged in as %s."
 msgstr "Angemeldet als %s."
 
-#: port/runtime/achievements.c:905
+#: port/runtime/achievements.c:921
 msgid "Every achievement of the set is unlocked."
 msgstr "Alle Erfolge des Sets sind freigeschaltet."
 
-#: port/runtime/achievements.c:909
+#: port/runtime/achievements.c:925
 #, no-c-format
 msgid "The server refused: %s"
 msgstr "Der Server hat abgelehnt: %s"
 
-#: port/runtime/achievements.c:912
+#: port/runtime/achievements.c:928
 msgid "No connection to the server. Unlocks are kept on this PC and sent when it is back."
 msgstr "Keine Verbindung zum Server. Freischaltungen bleiben auf diesem PC und werden gesendet, sobald sie wieder besteht."
 
-#: port/runtime/achievements.c:915
+#: port/runtime/achievements.c:931
 msgid "Connected again; the waiting unlocks were sent."
 msgstr "Wieder verbunden; die wartenden Freischaltungen wurden gesendet."
 
-#: port/runtime/achievements.c:956
+#: port/runtime/achievements.c:972
 msgid "Achievements need the renderer process (renderer.gs = gpu)."
 msgstr "Erfolge brauchen den Renderer-Prozess (renderer.gs = gpu)."
 
-#: port/runtime/achievements.c:1012
+#: port/runtime/achievements.c:1029
 msgid "Logged out. The token on this PC is deleted."
 msgstr "Abgemeldet. Der Token auf diesem PC ist gelöscht."
 
-#: port/runtime/achievements.c:1113
+#: port/runtime/achievements.c:1130
 msgid "Achievements paused"
 msgstr "Erfolge pausiert"
 
 #: port/runtime/battle_text.c:173
 msgid "Physical"
 msgstr "Physisch"
+
+#: port/runtime/gpu_client.cpp:106
+msgid "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost."
+msgstr "Der Renderer des Spiels hielt an, und ein Neustart half nicht, darum musste das Spiel enden. Was seit deinem letzten Speichern geschah, ist verloren."
+
+#: port/runtime/gpu_client.cpp:107
+msgid "The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost."
+msgstr "Der Renderer des Spiels hielt mit einem Fehler an, darum musste das Spiel enden. Was seit deinem letzten Speichern geschah, ist verloren."
+
+#: port/runtime/gpu_client.cpp:396
+msgid "The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or install the game again."
+msgstr "Der Renderer des Spiels (das Programm xsg-gpu im Ordner gpu neben dem Spiel) ließ sich nicht starten. Entpacke oder installiere das Spiel neu."
+
+#: port/runtime/gpu_client.cpp:553
+msgid "The game's renderer could not start on this computer's graphics card."
+msgstr "Der Renderer des Spiels konnte auf der Grafikkarte dieses Computers nicht starten."
+
+#: port/runtime/gpu_client.cpp:554
+msgid "The game's renderer did not start within 20 seconds."
+msgstr "Der Renderer des Spiels ist nicht innerhalb von 20 Sekunden gestartet."
+
+#: port/runtime/gpu_client.cpp:951
+msgid "The graphics renderer stopped responding. The game started it again and goes on."
+msgstr "Der Grafik-Renderer reagierte nicht mehr. Das Spiel hat ihn neu gestartet und geht weiter."
+
+#: port/runtime/gpu_client.cpp:952
+msgid "The graphics renderer was ended from outside the game, by the system or another program. The game started it again and goes on."
+msgstr "Der Grafik-Renderer wurde von außen beendet, vom System oder einem anderen Programm. Das Spiel hat ihn neu gestartet und geht weiter."
+
+#: port/runtime/gpu_client.cpp:954
+msgid "The graphics renderer crashed. The game started it again and goes on."
+msgstr "Der Grafik-Renderer ist abgestürzt. Das Spiel hat ihn neu gestartet und geht weiter."
+
+#: port/runtime/gpu_stop.cpp:161
+msgid "A report was written:"
+msgstr "Ein Bericht wurde geschrieben:"
+
+#: port/runtime/gpu_stop.cpp:162
+msgid "No report could be written; the log has what happened."
+msgstr "Es ließ sich kein Bericht schreiben, das Protokoll enthält, was geschah."
 
 #: port/runtime/hud.c:543 port/runtime/hud.c:543
 msgid "Air"
@@ -10129,14 +10285,19 @@ msgstr "Falle"
 msgid "In battle:"
 msgstr "Im Kampf:"
 
+#: port/runtime/lang.c:1294
+msgctxt "list separator"
+msgid ", "
+msgstr ", "
+
 #. the decimal mark, one character: 1.5 / 1,5
-#: port/runtime/lang.c:1284
+#: port/runtime/lang.c:1328
 msgctxt "decimal mark"
 msgid "."
 msgstr ","
 
 #. what groups the thousands: 1,234,567 / 1.234.567 (a space, or nothing, also works)
-#: port/runtime/lang.c:1286
+#: port/runtime/lang.c:1330
 msgctxt "thousands mark"
 msgid ","
 msgstr "."
@@ -10246,145 +10407,145 @@ msgstr "%s lässt sich nicht ändern."
 msgid "There is no accessory in this slot."
 msgstr "Auf diesem Platz ist kein Accessoire."
 
-#: port/runtime/pcmenu/pm_chars.c:176
+#: port/runtime/pcmenu/pm_chars.c:177
 #, c-format
 msgid "%s is a guest and can't be changed."
 msgstr "%s ist Gast und lässt sich nicht ändern."
 
-#: port/runtime/pcmenu/pm_chars.c:178 port/runtime/pcmenu/pm_chars.c:624
+#: port/runtime/pcmenu/pm_chars.c:179 port/runtime/pcmenu/pm_chars.c:625
 #, c-format
 msgid "%s is away."
 msgstr "%s ist nicht da."
 
-#: port/runtime/pcmenu/pm_chars.c:281
+#: port/runtime/pcmenu/pm_chars.c:282
 #, c-format
 msgid "The upgrade costs could not be read. Try again."
 msgstr "Die Kosten der Verbesserung konnten nicht gelesen werden. Versuch es noch einmal."
 
-#: port/runtime/pcmenu/pm_chars.c:297
+#: port/runtime/pcmenu/pm_chars.c:298
 #, c-format
 msgid "This is the maximum for %s: nobody in the party has more."
 msgstr "Das ist das Höchste für %s: Niemand in der Gruppe hat mehr."
 
-#: port/runtime/pcmenu/pm_chars.c:299
+#: port/runtime/pcmenu/pm_chars.c:300
 #, c-format
 msgid "That is more than the maximum for %s."
 msgstr "Das ist mehr als das Höchste für %s."
 
-#: port/runtime/pcmenu/pm_chars.c:406
+#: port/runtime/pcmenu/pm_chars.c:407
 #, c-format
 msgid "%s's weapon can't be changed."
 msgstr "Die Waffe von %s lässt sich nicht ändern."
 
-#: port/runtime/pcmenu/pm_chars.c:409
+#: port/runtime/pcmenu/pm_chars.c:410
 #, c-format
 msgid "%s takes no ammunition."
 msgstr "%s braucht keine Munition."
 
-#: port/runtime/pcmenu/pm_chars.c:411
+#: port/runtime/pcmenu/pm_chars.c:412
 #, c-format
 msgid "%s has to learn %s first."
 msgstr "%s muss zuerst %s lernen."
 
-#: port/runtime/pcmenu/pm_chars.c:412
+#: port/runtime/pcmenu/pm_chars.c:413
 #, c-format
 msgid "%s can't use %s."
 msgstr "%s kann %s nicht nutzen."
 
-#: port/runtime/pcmenu/pm_chars.c:413
+#: port/runtime/pcmenu/pm_chars.c:414
 #, c-format
 msgid "You don't have %s."
 msgstr "Du hast %s nicht."
 
-#: port/runtime/pcmenu/pm_chars.c:414
+#: port/runtime/pcmenu/pm_chars.c:415
 #, c-format
 msgid "%s does not fit %s."
 msgstr "%s passt nicht zu %s."
 
-#: port/runtime/pcmenu/pm_chars.c:415
+#: port/runtime/pcmenu/pm_chars.c:416
 #, c-format
 msgid "%s already has %s equipped."
 msgstr "%s hat %s schon ausgerüstet."
 
-#: port/runtime/pcmenu/pm_chars.c:417
+#: port/runtime/pcmenu/pm_chars.c:418
 #, c-format
 msgid "Only one piece of %s can be worn."
 msgstr "Nur ein Teil %s kann getragen werden."
 
-#: port/runtime/pcmenu/pm_chars.c:418
+#: port/runtime/pcmenu/pm_chars.c:419
 msgid "headgear"
 msgstr "Kopfbedeckung"
 
-#: port/runtime/pcmenu/pm_chars.c:418
+#: port/runtime/pcmenu/pm_chars.c:419
 msgid "clothing"
 msgstr "Kleidung"
 
-#: port/runtime/pcmenu/pm_chars.c:419
+#: port/runtime/pcmenu/pm_chars.c:420
 #, c-format
 msgid "Only accessories can be taken off."
 msgstr "Nur Accessoires lassen sich ablegen."
 
-#: port/runtime/pcmenu/pm_chars.c:420
+#: port/runtime/pcmenu/pm_chars.c:421
 #, c-format
 msgid "There is nothing to take off."
 msgstr "Es gibt nichts abzulegen."
 
-#: port/runtime/pcmenu/pm_chars.c:532
+#: port/runtime/pcmenu/pm_chars.c:533
 #, c-format
 msgid "Only someone not in reserve can be the leader."
 msgstr "Nur wer nicht in Reserve ist, kann die Spitze sein."
 
-#: port/runtime/pcmenu/pm_chars.c:533
+#: port/runtime/pcmenu/pm_chars.c:534
 #, c-format
 msgid "%s is the leader already."
 msgstr "%s ist schon an der Spitze."
 
-#: port/runtime/pcmenu/pm_chars.c:534
+#: port/runtime/pcmenu/pm_chars.c:535
 #, c-format
 msgid "%s can't be the leader now."
 msgstr "%s kann jetzt nicht an die Spitze."
 
-#: port/runtime/pcmenu/pm_chars.c:556
+#: port/runtime/pcmenu/pm_chars.c:557
 #, c-format
 msgid "The battle formation can't be changed now."
 msgstr "Die Kampfaufstellung lässt sich jetzt nicht ändern."
 
-#: port/runtime/pcmenu/pm_chars.c:558
+#: port/runtime/pcmenu/pm_chars.c:559
 #, c-format
 msgid "%s is not in the battle line."
 msgstr "%s ist nicht in der Kampfreihe."
 
-#: port/runtime/pcmenu/pm_chars.c:561
+#: port/runtime/pcmenu/pm_chars.c:562
 #, c-format
 msgid "%s is a guest and can't be moved."
 msgstr "%s ist Gast und lässt sich nicht versetzen."
 
-#: port/runtime/pcmenu/pm_chars.c:572
+#: port/runtime/pcmenu/pm_chars.c:573
 #, c-format
 msgid "%s is in an A.G.W.S. and can't be moved."
 msgstr "%s sitzt in einem A.G.W.S. und lässt sich nicht versetzen."
 
-#: port/runtime/pcmenu/pm_chars.c:584
+#: port/runtime/pcmenu/pm_chars.c:585
 #, c-format
 msgid "%s has to stay in the battle line now."
 msgstr "%s muss jetzt in der Kampfreihe bleiben."
 
-#: port/runtime/pcmenu/pm_chars.c:587
+#: port/runtime/pcmenu/pm_chars.c:588
 #, c-format
 msgid "There is nobody in reserve."
 msgstr "Niemand ist in Reserve."
 
-#: port/runtime/pcmenu/pm_chars.c:601
+#: port/runtime/pcmenu/pm_chars.c:602
 #, c-format
 msgid "%s stands there already."
 msgstr "%s steht schon dort."
 
-#: port/runtime/pcmenu/pm_chars.c:622
+#: port/runtime/pcmenu/pm_chars.c:623
 #, c-format
 msgid "%s is in the battle line already."
 msgstr "%s ist schon in der Kampfreihe."
 
-#: port/runtime/pcmenu/pm_chars.c:872
+#: port/runtime/pcmenu/pm_chars.c:876
 msgid "AGL"
 msgstr "AGL"
 
@@ -10405,8 +10566,10 @@ msgstr "Du hast schon von jedem Item 99."
 
 #: port/runtime/pcmenu/pm_cheats.c:139
 #, c-format
-msgid "%d kinds of items are at 99 now."
-msgstr "%d Arten von Items sind jetzt bei 99."
+msgid "%d kind of item is at 99 now."
+msgid_plural "%d kinds of items are at 99 now."
+msgstr[0] "%d Art von Items ist jetzt bei 99."
+msgstr[1] "%d Arten von Items sind jetzt bei 99."
 
 #: port/runtime/pcmenu/pm_cheats.c:158
 #, c-format
@@ -10508,11 +10671,11 @@ msgstr "Cathedral Ship"
 msgid "This is the title screen."
 msgstr "Das ist das Titelbild."
 
-#: port/runtime/pcmenu/pm_core.c:186 port/runtime/pcmenu/pm_items.c:509 port/runtime/pcmenu/pm_save.c:1531
-#: port/runtime/pcmenu/pm_save.c:1533 port/runtime/pcmenu/pm_save.c:1570 port/runtime/pcmenu/pm_save.c:1595
-#: port/runtime/pcmenu/pm_save.c:1602 port/runtime/pcmenu/pm_save.c:1656 port/runtime/pcmenu/pm_save.c:1810
-#: port/runtime/pcmenu/pm_save.c:1829 port/runtime/pcmenu/pm_save.c:1956 port/runtime/pcmenu/pm_save.c:2380
-#: port/runtime/pcmenu/pm_save.c:2514 port/runtime/pcmenu/pm_save.c:2658
+#: port/runtime/pcmenu/pm_core.c:186 port/runtime/pcmenu/pm_items.c:509 port/runtime/pcmenu/pm_save.c:1524
+#: port/runtime/pcmenu/pm_save.c:1526 port/runtime/pcmenu/pm_save.c:1563 port/runtime/pcmenu/pm_save.c:1588
+#: port/runtime/pcmenu/pm_save.c:1595 port/runtime/pcmenu/pm_save.c:1649 port/runtime/pcmenu/pm_save.c:1803
+#: port/runtime/pcmenu/pm_save.c:1822 port/runtime/pcmenu/pm_save.c:1949 port/runtime/pcmenu/pm_save.c:2376
+#: port/runtime/pcmenu/pm_save.c:2510 port/runtime/pcmenu/pm_save.c:2654
 #, c-format
 msgid "%s"
 msgstr "%s"
@@ -10547,16 +10710,16 @@ msgstr "%s verbraucht. Jemand ist noch verletzt."
 msgid "Party healed: %s."
 msgstr "Gruppe geheilt: %s."
 
-#: port/runtime/pcmenu/pm_core.c:342 port/runtime/pcmenu/pm_save.c:1313 port/runtime/pcmenu/pm_save.c:1402
+#: port/runtime/pcmenu/pm_core.c:342 port/runtime/pcmenu/pm_save.c:1306 port/runtime/pcmenu/pm_save.c:1395
 #, c-format
 msgid "There is no game in progress to save."
 msgstr "Es läuft kein Spiel, das sich speichern ließe."
 
-#: port/runtime/pcmenu/pm_core.c:345 port/runtime/pcmenu/pm_save.c:1332
+#: port/runtime/pcmenu/pm_core.c:345 port/runtime/pcmenu/pm_save.c:1325
 msgid "You cannot save right now."
 msgstr "Gerade kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_core.c:361 port/runtime/pcmenu/pm_save.c:1868
+#: port/runtime/pcmenu/pm_core.c:361 port/runtime/pcmenu/pm_save.c:1861
 #, c-format
 msgid "Choose Continue to load a save."
 msgstr "Wähle Fortsetzen, um einen Spielstand zu laden."
@@ -10974,100 +11137,109 @@ msgstr "Eine Mail zu beantworten"
 msgid "Emails to answer"
 msgstr "Mails zu beantworten"
 
-#: port/runtime/pcmenu/pm_log.c:332
+#. %2$s and %3$s are whole sentences that may follow ("One of them only until...", "Answering costs...")
+#: port/runtime/pcmenu/pm_log.c:333
 #, c-format
 msgid "%d can still be answered in the U.M.N. mail.%s%s"
-msgstr "%d lassen sich in der U.M.N.-Mail noch beantworten.%s%s"
+msgid_plural "%d can still be answered in the U.M.N. mail.%s%s"
+msgstr[0] "%d lässt sich in der U.M.N.-Mail noch beantworten.%s%s"
+msgstr[1] "%d lassen sich in der U.M.N.-Mail noch beantworten.%s%s"
 
-#: port/runtime/pcmenu/pm_log.c:343
+#: port/runtime/pcmenu/pm_log.c:345
 #, c-format
 msgid "Its decoder is hidden somewhere in %s. The map marks the room with a key."
 msgstr "Ihr Decoder ist irgendwo in %s versteckt. Die Karte markiert den Raum mit einem Schlüssel."
 
-#: port/runtime/pcmenu/pm_log.c:346
+#: port/runtime/pcmenu/pm_log.c:348
 msgid "Opened."
 msgstr "Geöffnet."
 
-#: port/runtime/pcmenu/pm_log.c:347
+#: port/runtime/pcmenu/pm_log.c:349
 msgid "You have its decoder. Open it where it is."
 msgstr "Du hast ihren Decoder. Öffne sie dort, wo sie ist."
 
-#: port/runtime/pcmenu/pm_log.c:348
+#: port/runtime/pcmenu/pm_log.c:350
 msgid "Its decoder can no longer be had."
 msgstr "Ihren Decoder gibt es nicht mehr."
 
-#: port/runtime/pcmenu/pm_log.c:349
+#: port/runtime/pcmenu/pm_log.c:351
 msgid "Find its decoder. It is in a place you have not been to yet."
 msgstr "Finde ihren Decoder. Er liegt an einem Ort, an dem du noch nicht warst."
 
-#: port/runtime/pcmenu/pm_log.c:368
+#: port/runtime/pcmenu/pm_log.c:370
 msgid "The drill"
 msgstr "Der Bohrer"
 
-#: port/runtime/pcmenu/pm_log.c:368
-msgid "prizes it gives only once are still to be won"
-msgstr "Preise, die es nur einmal gibt, sind noch zu gewinnen"
+#: port/runtime/pcmenu/pm_log.c:370
+#, no-c-format
+msgid "%d prize it gives only once is still to be won."
+msgid_plural "%d prizes it gives only once are still to be won."
+msgstr[0] "%d Preis, den es nur einmal gibt, ist noch zu gewinnen."
+msgstr[1] "%d Preise, die es nur einmal gibt, sind noch zu gewinnen."
 
-#: port/runtime/pcmenu/pm_log.c:369
+#: port/runtime/pcmenu/pm_log.c:371
 msgid "The casino"
 msgstr "Das Casino"
 
-#: port/runtime/pcmenu/pm_log.c:369
-msgid "prizes it sells only once are still to be had"
-msgstr "Preise, die es nur einmal verkauft, sind noch zu haben"
+#: port/runtime/pcmenu/pm_log.c:371
+#, no-c-format
+msgid "%d prize it sells only once is still to be had."
+msgid_plural "%d prizes it sells only once are still to be had."
+msgstr[0] "%d Preis, den es nur einmal verkauft, ist noch zu haben."
+msgstr[1] "%d Preise, die es nur einmal verkauft, sind noch zu haben."
 
-#: port/runtime/pcmenu/pm_log.c:370
+#: port/runtime/pcmenu/pm_log.c:372
 msgid "Xenocard"
 msgstr "Xenocard"
 
-#: port/runtime/pcmenu/pm_log.c:370
-msgid "different cards are still missing from your collection"
-msgstr "verschiedene Karten fehlen noch in deiner Sammlung"
+#: port/runtime/pcmenu/pm_log.c:372
+#, no-c-format
+msgid "%d different card is still missing from your collection."
+msgid_plural "%d different cards are still missing from your collection."
+msgstr[0] "%d Karte fehlt noch in deiner Sammlung."
+msgstr[1] "%d verschiedene Karten fehlen noch in deiner Sammlung."
 
-#: port/runtime/pcmenu/pm_log.c:379
-#, c-format
-msgid "%d %s."
-msgstr "%d %s."
-
-#: port/runtime/pcmenu/pm_log.c:385
+#: port/runtime/pcmenu/pm_log.c:387
 msgid "Back in the simulator"
 msgstr "Wieder im Simulator"
 
-#: port/runtime/pcmenu/pm_log.c:386
+#: port/runtime/pcmenu/pm_log.c:388
 #, c-format
-msgid "%d things left in places that are gone are still there in the simulator. An EVS point takes you in."
-msgstr "%d Sachen, die an verlassenen Orten liegen geblieben sind, gibt es im Simulator noch. Ein EVS-Punkt bringt dich hinein."
+msgid "%d thing left in places that are gone is still there in the simulator. An EVS point takes you in."
+msgid_plural "%d things left in places that are gone are still there in the simulator. An EVS point takes you in."
+msgstr[0] "%d Sache, die an verlassenen Orten liegen geblieben ist, gibt es im Simulator noch. Ein EVS-Punkt bringt dich hinein."
+msgstr[1] "%d Sachen, die an verlassenen Orten liegen geblieben sind, gibt es im Simulator noch. Ein EVS-Punkt bringt dich hinein."
 
-#: port/runtime/pcmenu/pm_log.c:537
+#: port/runtime/pcmenu/pm_log.c:540
 #, c-format
 msgid "Once the story moves on from here, %d thing %s can no longer be found."
 msgid_plural "Once the story moves on from here, %d things %s can no longer be found."
 msgstr[0] "Sobald die Geschichte hier weitergeht, lässt sich %d Sache %s nicht mehr finden."
 msgstr[1] "Sobald die Geschichte hier weitergeht, lassen sich %d Sachen %s nicht mehr finden."
 
-#: port/runtime/pcmenu/pm_log.c:540
+#: port/runtime/pcmenu/pm_log.c:543
 #, c-format
 msgid "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s."
 msgstr "Sobald die Geschichte hier weitergeht, sind %d Sachen, die du nicht gefunden hast, für immer verloren: %d %s, %d %s."
 
-#: port/runtime/pcmenu/pm_log.c:543
+#: port/runtime/pcmenu/pm_log.c:546
 #, c-format
 msgid "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere."
 msgstr "Sobald die Geschichte hier weitergeht, sind %d Sachen, die du nicht gefunden hast, für immer verloren: %d %s, %d %s, %d anderswo."
 
-#: port/runtime/pcmenu/pm_log.c:548
+#: port/runtime/pcmenu/pm_log.c:551
 #, c-format
 msgid "the side goal %s can no longer be finished"
 msgstr "das Nebenziel %s lässt sich nicht mehr abschließen"
 
-#: port/runtime/pcmenu/pm_log.c:550
+#: port/runtime/pcmenu/pm_log.c:553
 #, c-format
 msgid "an email can no longer be answered"
 msgid_plural "%d emails can no longer be answered"
 msgstr[0] "eine Mail lässt sich nicht mehr beantworten"
 msgstr[1] "%d Mails lassen sich nicht mehr beantworten"
 
-#: port/runtime/pcmenu/pm_log.c:552
+#: port/runtime/pcmenu/pm_log.c:555
 #, c-format
 msgid "%d piece of gear is no longer sold anywhere"
 msgid_plural "%d pieces of gear are no longer sold anywhere"
@@ -11075,59 +11247,59 @@ msgstr[0] "%d Ausrüstungsteil wird nirgends mehr verkauft"
 msgstr[1] "%d Ausrüstungsteile werden nirgends mehr verkauft"
 
 #. a list of three things that can no longer be done
-#: port/runtime/pcmenu/pm_log.c:561
+#: port/runtime/pcmenu/pm_log.c:564
 #, c-format
 msgctxt "list of three"
 msgid "%s, %s, and %s"
 msgstr "%s, %s und %s"
 
 #. a list of two things that can no longer be done
-#: port/runtime/pcmenu/pm_log.c:564
+#: port/runtime/pcmenu/pm_log.c:567
 #, c-format
 msgctxt "list of two"
 msgid "%s, and %s"
 msgstr "%s und %s"
 
-#: port/runtime/pcmenu/pm_log.c:567
+#: port/runtime/pcmenu/pm_log.c:570
 #, c-format
 msgid "Once the story moves on from here, %s."
 msgstr "Sobald die Geschichte hier weitergeht, gilt: %s."
 
-#: port/runtime/pcmenu/pm_log.c:571
+#: port/runtime/pcmenu/pm_log.c:574
 #, c-format
 msgid " The side goal %s can no longer be finished."
 msgstr " Das Nebenziel %s lässt sich dann nicht mehr abschließen."
 
-#: port/runtime/pcmenu/pm_log.c:574
+#: port/runtime/pcmenu/pm_log.c:577
 #, c-format
 msgid " An email can no longer be answered."
 msgid_plural " %d emails can no longer be answered."
 msgstr[0] " Eine Mail lässt sich dann nicht mehr beantworten."
 msgstr[1] " %d Mails lassen sich dann nicht mehr beantworten."
 
-#: port/runtime/pcmenu/pm_log.c:577
+#: port/runtime/pcmenu/pm_log.c:580
 #, c-format
 msgid " %d piece of gear is no longer sold anywhere."
 msgid_plural " %d pieces of gear are no longer sold anywhere."
 msgstr[0] " %d Ausrüstungsteil wird dann nirgends mehr verkauft."
 msgstr[1] " %d Ausrüstungsteile werden dann nirgends mehr verkauft."
 
-#: port/runtime/pcmenu/pm_log.c:602
+#: port/runtime/pcmenu/pm_log.c:605
 #, no-c-format
 msgid "Side goal done: %s."
 msgstr "Nebenziel erledigt: %s."
 
-#: port/runtime/pcmenu/pm_log.c:602
+#: port/runtime/pcmenu/pm_log.c:605
 #, no-c-format
 msgid "New side goal: %s."
 msgstr "Neues Nebenziel: %s."
 
-#: port/runtime/pcmenu/pm_log.c:610
+#: port/runtime/pcmenu/pm_log.c:613
 #, c-format
 msgid "Side goal done: Segment Address %d opened."
 msgstr "Nebenziel erledigt: Segment Address %d geöffnet."
 
-#: port/runtime/pcmenu/pm_log.c:613
+#: port/runtime/pcmenu/pm_log.c:616
 #, c-format
 msgid "New side goal: Segment Address %d. It needs its decoder."
 msgstr "Neues Nebenziel: Segment Address %d. Dafür brauchst du ihren Decoder."
@@ -11712,252 +11884,252 @@ msgstr "Der Raum hat sich seit dem Speichern geändert: Du wurdest einen Schritt
 msgid "The room has changed since the save: you are at its entrance."
 msgstr "Der Raum hat sich seit dem Speichern geändert: Du stehst an seinem Eingang."
 
-#: port/runtime/pcmenu/pm_save.c:818
+#: port/runtime/pcmenu/pm_save.c:811
 #, c-format
 msgid "The save folder cannot be created: %.200s"
 msgstr "Der Ordner für Spielstände lässt sich nicht anlegen: %.200s"
 
-#: port/runtime/pcmenu/pm_save.c:913 port/runtime/pcmenu/pm_save.c:1842
+#: port/runtime/pcmenu/pm_save.c:906 port/runtime/pcmenu/pm_save.c:1835
 #, c-format
 msgid "Clear data: made after the ending, it cannot be continued."
 msgstr "Clear-Daten: nach dem Ende angelegt, lassen sie sich nicht fortsetzen."
 
-#: port/runtime/pcmenu/pm_save.c:930
+#: port/runtime/pcmenu/pm_save.c:923
 msgid "This save was made by a newer version of the game."
 msgstr "Dieser Spielstand stammt aus einer neueren Fassung des Spiels."
 
-#: port/runtime/pcmenu/pm_save.c:936
+#: port/runtime/pcmenu/pm_save.c:929
 msgid "This save's file is missing. Its previous version, shown here, will be used."
 msgstr "Die Datei dieses Spielstands fehlt. Die vorige Fassung, die hier gezeigt wird, wird verwendet."
 
-#: port/runtime/pcmenu/pm_save.c:937
+#: port/runtime/pcmenu/pm_save.c:930
 msgid "This save's file is damaged. Its previous version, shown here, will be used."
 msgstr "Die Datei dieses Spielstands ist beschädigt. Die vorige Fassung, die hier gezeigt wird, wird verwendet."
 
-#: port/runtime/pcmenu/pm_save.c:941 port/runtime/pcmenu/pm_save.c:1839
+#: port/runtime/pcmenu/pm_save.c:934 port/runtime/pcmenu/pm_save.c:1832
 #, c-format
 msgid "This save is damaged and has no previous version. The file was left as it is."
 msgstr "Dieser Spielstand ist beschädigt und hat keine vorige Fassung. Die Datei bleibt, wie sie ist."
 
-#: port/runtime/pcmenu/pm_save.c:981
+#: port/runtime/pcmenu/pm_save.c:974
 #, c-format
 msgid "The save folder cannot be read: %.200s"
 msgstr "Der Ordner für Spielstände lässt sich nicht lesen: %.200s"
 
-#: port/runtime/pcmenu/pm_save.c:1253
+#: port/runtime/pcmenu/pm_save.c:1246
 #, c-format
 msgid "The save could not be written, and your saves are as they were. Is the disk full or the folder protected?"
-msgstr ""
+msgstr "Der Spielstand konnte nicht geschrieben werden, deine Spielstände sind wie zuvor. Ist das Laufwerk voll oder der Ordner geschützt?"
 
-#: port/runtime/pcmenu/pm_save.c:1315
+#: port/runtime/pcmenu/pm_save.c:1308
 msgid "Nothing is saved in the Theater."
 msgstr "Im Kino wird nichts gespeichert."
 
-#: port/runtime/pcmenu/pm_save.c:1317
+#: port/runtime/pcmenu/pm_save.c:1310
 msgid "You cannot save during a battle."
 msgstr "Während eines Kampfs kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1319 port/runtime/pcmenu/pm_save.c:1330 port/runtime/pcmenu/pm_save.c:2704
+#: port/runtime/pcmenu/pm_save.c:1312 port/runtime/pcmenu/pm_save.c:1323 port/runtime/pcmenu/pm_save.c:2700
 msgid "You cannot save during an event."
 msgstr "Während eines Ereignisses kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1321 port/runtime/pcmenu/pm_save.c:1325 port/runtime/pcmenu/pm_save.c:1336
+#: port/runtime/pcmenu/pm_save.c:1314 port/runtime/pcmenu/pm_save.c:1318 port/runtime/pcmenu/pm_save.c:1329
 msgid "You cannot save here."
 msgstr "Hier kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1323
+#: port/runtime/pcmenu/pm_save.c:1316
 msgid "You cannot save during the drill game."
 msgstr "Während des Bohrer-Spiels kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1327
+#: port/runtime/pcmenu/pm_save.c:1320
 msgid "You cannot save while the room is loading."
 msgstr "Während der Raum lädt, kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1334
+#: port/runtime/pcmenu/pm_save.c:1327
 msgid "You cannot save while climbing or being attacked."
 msgstr "Beim Klettern oder unter Angriff kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1338
+#: port/runtime/pcmenu/pm_save.c:1331
 msgid "You can save again after leaving this room."
 msgstr "Nachdem du diesen Raum verlassen hast, kannst du wieder speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1406
+#: port/runtime/pcmenu/pm_save.c:1399
 msgid "Save in the menu or with a quicksave."
 msgstr "Speichere im Menü oder mit Schnellspeichern."
 
-#: port/runtime/pcmenu/pm_save.c:1413
+#: port/runtime/pcmenu/pm_save.c:1406
 msgid "You can only save at a save point. A quicksave works almost anywhere."
 msgstr "Speichern kannst du nur an einem Speicherpunkt. Schnellspeichern geht fast überall."
 
-#: port/runtime/pcmenu/pm_save.c:1480
+#: port/runtime/pcmenu/pm_save.c:1473
 #, c-format
 msgid "There is not enough memory to save."
 msgstr "Zum Speichern ist nicht genug Speicherplatz frei."
 
-#: port/runtime/pcmenu/pm_save.c:1540
+#: port/runtime/pcmenu/pm_save.c:1533
 #, c-format
 msgid "That save was made by a newer version of the game and is left alone."
 msgstr "Dieser Spielstand stammt aus einer neueren Fassung des Spiels und bleibt unangetastet."
 
-#: port/runtime/pcmenu/pm_save.c:1542
+#: port/runtime/pcmenu/pm_save.c:1535
 #, c-format
 msgid "Autosaves and the quicksave are written by the game. Choose another save."
 msgstr "Automatische Spielstände und der Schnellspeicherstand schreibt das Spiel selbst. Wähle einen anderen Spielstand."
 
-#: port/runtime/pcmenu/pm_save.c:1544
+#: port/runtime/pcmenu/pm_save.c:1537
 #, c-format
 msgid "This is the clear data of a finished game. Make a new save instead."
 msgstr "Das sind die Clear-Daten eines beendeten Spiels. Leg stattdessen einen neuen Spielstand an."
 
-#: port/runtime/pcmenu/pm_save.c:1572
+#: port/runtime/pcmenu/pm_save.c:1565
 #, c-format
 msgid "You cannot save next to a lift."
 msgstr "Neben einem Aufzug kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1653
+#: port/runtime/pcmenu/pm_save.c:1646
 #, c-format
 msgid "No scene autosave now."
-msgstr ""
+msgstr "Jetzt kein automatisches Speichern bei Szenen."
 
-#: port/runtime/pcmenu/pm_save.c:1808
+#: port/runtime/pcmenu/pm_save.c:1801
 #, c-format
 msgid "Leave the Theater to load a save."
 msgstr "Verlass das Kino, um einen Spielstand zu laden."
 
-#: port/runtime/pcmenu/pm_save.c:1818
+#: port/runtime/pcmenu/pm_save.c:1811
 #, c-format
 msgid "There is no quicksave yet."
 msgstr "Es gibt noch keinen Schnellspeicherstand."
 
-#: port/runtime/pcmenu/pm_save.c:1824
+#: port/runtime/pcmenu/pm_save.c:1817
 #, c-format
 msgid "There is no save to load."
 msgstr "Es gibt keinen Spielstand zum Laden."
 
-#: port/runtime/pcmenu/pm_save.c:1831
+#: port/runtime/pcmenu/pm_save.c:1824
 #, c-format
 msgid "You cannot load right now."
 msgstr "Gerade kannst du nicht laden."
 
-#: port/runtime/pcmenu/pm_save.c:1846
+#: port/runtime/pcmenu/pm_save.c:1839
 #, c-format
 msgid "This save does not know the room's entrance."
 msgstr "Dieser Spielstand kennt den Eingang des Raums nicht."
 
-#: port/runtime/pcmenu/pm_save.c:1851
+#: port/runtime/pcmenu/pm_save.c:1844
 #, c-format
 msgid "The last write of this save did not finish or was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded."
-msgstr ""
+msgstr "Das letzte Schreiben dieses Spielstands wurde nicht fertig oder war beschädigt. Seine vorige Fassung vom %3$02d.%2$02d.%1$04d %4$02d:%5$02d wurde geladen."
 
-#: port/runtime/pcmenu/pm_save.c:1896
+#: port/runtime/pcmenu/pm_save.c:1889
 #, c-format
 msgid "This save cannot be renamed. %s"
 msgstr "Dieser Spielstand lässt sich nicht umbenennen. %s"
 
-#: port/runtime/pcmenu/pm_save.c:1910
+#: port/runtime/pcmenu/pm_save.c:1903
 #, c-format
 msgid "The save could not be renamed."
 msgstr "Der Spielstand konnte nicht umbenannt werden."
 
-#: port/runtime/pcmenu/pm_save.c:1927
+#: port/runtime/pcmenu/pm_save.c:1920
 #, c-format
 msgid "The save could not be deleted."
 msgstr "Der Spielstand konnte nicht gelöscht werden."
 
-#: port/runtime/pcmenu/pm_save.c:1933 port/runtime/pcmenu/pm_save.c:1937
+#: port/runtime/pcmenu/pm_save.c:1926 port/runtime/pcmenu/pm_save.c:1930
 #, c-format
 msgid "The save could not be deleted. Is it open in another program?"
 msgstr "Der Spielstand konnte nicht gelöscht werden. Ist er in einem anderen Programm geöffnet?"
 
-#: port/runtime/pcmenu/pm_save.c:1971
+#: port/runtime/pcmenu/pm_save.c:1964
 #, c-format
 msgid "There is no deleted save to bring back."
 msgstr "Es gibt keinen gelöschten Spielstand zum Wiederherstellen."
 
-#: port/runtime/pcmenu/pm_save.c:1980
+#: port/runtime/pcmenu/pm_save.c:1973
 #, c-format
 msgid "The save could not be brought back."
 msgstr "Der Spielstand konnte nicht wiederhergestellt werden."
 
-#: port/runtime/pcmenu/pm_save.c:2389
+#: port/runtime/pcmenu/pm_save.c:2385
 #, c-format
 msgid "There is no such file or folder."
 msgstr "Diese Datei oder diesen Ordner gibt es nicht."
 
-#: port/runtime/pcmenu/pm_save.c:2391
+#: port/runtime/pcmenu/pm_save.c:2387
 #, c-format
 msgid "This is not a PS2 memory card or save file the game can read (.ps2, .psu, .max, .psv, .sps, .xps)."
 msgstr "Das ist keine PS2-Memory-Card oder Spielstanddatei, die das Spiel lesen kann (.ps2, .psu, .max, .psv, .sps, .xps)."
 
-#: port/runtime/pcmenu/pm_save.c:2399
+#: port/runtime/pcmenu/pm_save.c:2395
 #, c-format
 msgid "No Xenosaga Episode I saves (US version, SLUS-20469) were found there."
 msgstr "Dort wurden keine Spielstände von Xenosaga Episode I (US-Fassung, SLUS-20469) gefunden."
 
-#: port/runtime/pcmenu/pm_save.c:2401
+#: port/runtime/pcmenu/pm_save.c:2397
 #, c-format
 msgid "Imported %d save. "
 msgid_plural "Imported %d saves. "
 msgstr[0] "%d Spielstand importiert. "
 msgstr[1] "%d Spielstände importiert. "
 
-#: port/runtime/pcmenu/pm_save.c:2403
+#: port/runtime/pcmenu/pm_save.c:2399
 #, c-format
 msgid "%d was already here. "
 msgid_plural "%d were already here. "
 msgstr[0] "%d war schon da. "
 msgstr[1] "%d waren schon da. "
 
-#: port/runtime/pcmenu/pm_save.c:2405
+#: port/runtime/pcmenu/pm_save.c:2401
 #, c-format
 msgid "%d is damaged or could not be copied. "
 msgid_plural "%d are damaged or could not be copied. "
 msgstr[0] "%d ist beschädigt oder ließ sich nicht kopieren. "
 msgstr[1] "%d sind beschädigt oder ließen sich nicht kopieren. "
 
-#: port/runtime/pcmenu/pm_save.c:2418
+#: port/runtime/pcmenu/pm_save.c:2414
 #, c-format
 msgid "The path is incomplete."
 msgstr "Der Pfad ist unvollständig."
 
-#: port/runtime/pcmenu/pm_save.c:2420
+#: port/runtime/pcmenu/pm_save.c:2416
 #, c-format
 msgid "The path is too long."
 msgstr "Der Pfad ist zu lang."
 
-#: port/runtime/pcmenu/pm_save.c:2468
+#: port/runtime/pcmenu/pm_save.c:2464
 #, c-format
 msgid "This save cannot be exported. %s"
 msgstr "Dieser Spielstand lässt sich nicht exportieren. %s"
 
-#: port/runtime/pcmenu/pm_save.c:2498
+#: port/runtime/pcmenu/pm_save.c:2494
 #, c-format
 msgid "The save could not be exported."
 msgstr "Der Spielstand konnte nicht exportiert werden."
 
-#: port/runtime/pcmenu/pm_save.c:2499
+#: port/runtime/pcmenu/pm_save.c:2495
 #, c-format
 msgid "Exported: %s, in the folder export."
 msgstr "Exportiert: %s, im Ordner export."
 
-#: port/runtime/pcmenu/pm_save.c:2567
+#: port/runtime/pcmenu/pm_save.c:2563
 #, c-format
 msgid "The memory card could not be written."
 msgstr "Die Memory Card konnte nicht beschrieben werden."
 
-#: port/runtime/pcmenu/pm_save.c:2569
+#: port/runtime/pcmenu/pm_save.c:2565
 #, c-format
 msgid "There are no saves to export."
 msgstr "Es gibt keine Spielstände zum Exportieren."
 
-#: port/runtime/pcmenu/pm_save.c:2571
+#: port/runtime/pcmenu/pm_save.c:2567
 #, c-format
 msgid "Exported %d save: %s, in the folder export."
 msgid_plural "Exported %d saves: %s, in the folder export."
 msgstr[0] "%d Spielstand exportiert: %s, im Ordner export."
 msgstr[1] "%d Spielstände exportiert: %s, im Ordner export."
 
-#: port/runtime/pcmenu/pm_save.c:2573
+#: port/runtime/pcmenu/pm_save.c:2569
 #, c-format
 msgid "Exported %d saves onto %d memory cards, from %s on, in the folder export."
 msgstr "%d Spielstände auf %d Memory Cards exportiert, ab %s, im Ordner export."
@@ -12135,7 +12307,7 @@ msgstr "%s lässt sich jetzt nicht wählen."
 msgid "%s does not know this Tech Attack yet."
 msgstr "%s kennt diese Tech-Attacke noch nicht."
 
-#: port/runtime/pcmenu/pm_umn.c:766 port/runtime/pcmenu/pm_umn.c:931
+#: port/runtime/pcmenu/pm_umn.c:766 port/runtime/pcmenu/pm_umn.c:934
 #, c-format
 msgid "Shion has something to say about this email first."
 msgstr "Shion hat zu dieser Mail zuerst etwas zu sagen."
@@ -12169,82 +12341,82 @@ msgstr "KOS-MOS hat %s und %s gelernt."
 msgid "KOS-MOS learned %s, %s and %s."
 msgstr "KOS-MOS hat %s, %s und %s gelernt."
 
-#: port/runtime/pcmenu/pm_umn.c:888
-#, no-c-format
-msgid "%d,%03d G received."
-msgstr "%d.%03d G erhalten."
-
 #: port/runtime/pcmenu/pm_umn.c:890
+#, no-c-format
+msgid "%s G received."
+msgstr "%s G erhalten."
+
+#: port/runtime/pcmenu/pm_umn.c:893
 #, no-c-format
 msgid "%s x%d saved."
 msgstr "%s x%d gespeichert."
 
-#: port/runtime/pcmenu/pm_umn.c:929
+#: port/runtime/pcmenu/pm_umn.c:932
 #, c-format
 msgid "This email has already been answered."
 msgstr "Diese Mail wurde schon beantwortet."
 
-#: port/runtime/pcmenu/pm_umn.c:930
+#: port/runtime/pcmenu/pm_umn.c:933
 #, c-format
 msgid "It is too late to answer this email."
 msgstr "Für eine Antwort auf diese Mail ist es zu spät."
 
-#: port/runtime/pcmenu/pm_umn.c:932
+#: port/runtime/pcmenu/pm_umn.c:935
 #, c-format
 msgid "Not enough money: %d more is needed."
 msgstr "Nicht genug Geld: Es fehlen noch %d."
 
-#: port/runtime/pcmenu/pm_umn.c:933
+#: port/runtime/pcmenu/pm_umn.c:936
 #, c-format
 msgid "This email needs no answer."
 msgstr "Diese Mail braucht keine Antwort."
 
-#: port/runtime/pcmenu/pm_umn.c:956
+#: port/runtime/pcmenu/pm_umn.c:959
 #, c-format
 msgid "Nothing is attached to this email."
 msgstr "An dieser Mail hängt nichts."
 
-#: port/runtime/pcmenu/pm_umn.c:958
+#: port/runtime/pcmenu/pm_umn.c:961
 #, c-format
 msgid "This attachment has already been saved."
 msgstr "Dieser Anhang wurde schon gespeichert."
 
-#: port/runtime/pcmenu/pm_umn.c:977
+#: port/runtime/pcmenu/pm_umn.c:980
 #, c-format
 msgid "Another email is open."
 msgstr "Eine andere Mail ist offen."
 
-#: port/runtime/pcmenu/pm_umn.c:979
+#: port/runtime/pcmenu/pm_umn.c:982
 #, c-format
 msgid "This email has not been read yet."
 msgstr "Diese Mail wurde noch nicht gelesen."
 
-#: port/runtime/pcmenu/pm_umn.c:992
+#: port/runtime/pcmenu/pm_umn.c:995
 #, c-format
 msgid "This needs the Database Plug-in."
 msgstr "Dafür braucht es das Datenbank-Plug-in."
 
-#: port/runtime/pcmenu/pm_umn.c:994
+#: port/runtime/pcmenu/pm_umn.c:997
 #, c-format
 msgid "Shion has not come across this keyword yet."
 msgstr "Auf dieses Stichwort ist Shion noch nicht gestoßen."
 
-#: port/runtime/pcmenu/pm_umn.c:1010
+#: port/runtime/pcmenu/pm_umn.c:1013
 #, c-format
 msgid "This needs the EVS Plug-in."
 msgstr "Dafür braucht es das EVS-Plug-in."
 
-#: port/runtime/pcmenu/pm_umn.c:1014
+#: port/runtime/pcmenu/pm_umn.c:1017
 #, c-format
 msgid "This works only at an EVS point."
 msgstr "Das geht nur an einem EVS-Punkt."
 
-#: port/runtime/pcmenu/pm_umn.c:1028
+#: port/runtime/pcmenu/pm_umn.c:1031
 #, c-format
 msgid "The U.M.N. cannot be reached right now."
 msgstr "Das U.M.N. ist gerade nicht erreichbar."
 
-#: port/runtime/pcmenu/pm_umn.c:1029
+#: port/runtime/pcmenu/pm_umn.c:1032
 #, c-format
 msgid "The U.M.N. cannot be used without Shion."
 msgstr "Ohne Shion lässt sich das U.M.N. nicht nutzen."
@@ -12334,7 +12506,7 @@ msgstr "Unbekanntes Problem mit %s"
 msgid "This save is not randomized."
 msgstr "Dieser Spielstand ist nicht zufällig gemischt."
 
-#: port/runtime/xsg_mix_list.c:210 port/runtime/pcmenu/pm_save.c:2465 port/runtime/pcmenu/pm_save.c:2512
+#: port/runtime/xsg_mix_list.c:210 port/runtime/pcmenu/pm_save.c:2461 port/runtime/pcmenu/pm_save.c:2508
 #, c-format
 msgid "The disc is busy. Try again in a moment."
 msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
@@ -12343,15 +12515,3 @@ msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "Die Liste konnte nicht nach %s geschrieben werden."
-
-#~ msgid "Grey: where the stick is. Gold: what the game gets. The bands are the dead zone; under each stick its trigger."
-#~ msgstr "Grau: wo der Stick steht. Gold: was das Spiel bekommt. Die Bänder sind die Totzone, unter jedem Stick sein Trigger."
-
-#~ msgid "Mods change the game's files, texts, textures and fonts without changing your disc image. Off, the game is as it was on the disc."
-#~ msgstr "Mods ändern die Dateien, Texte, Texturen und Schriften des Spiels, ohne dein Disc-Image zu ändern. Aus ist das Spiel so, wie es auf der Disc war."
-
-#~ msgid "The save could not be written. Is the disk full or the folder protected?"
-#~ msgstr "Der Spielstand konnte nicht geschrieben werden. Ist das Laufwerk voll oder der Ordner geschützt?"
-
-#~ msgid "The save was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded."
-#~ msgstr "Der Spielstand war beschädigt. Seine vorige Fassung vom %3$02d.%2$02d.%1$04d %4$02d:%5$02d wurde geladen."

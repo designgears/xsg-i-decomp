@@ -416,7 +416,7 @@ void ProgressBook(R b) {
         char s[96];
         TF(s, sizeof s, "%d of %d fought", k.met, k.named);
         Text(kLabel, t.x + 14, t.cy(), c::kText2, s);
-        TF(s, sizeof s, "%d analyzed", k.analysed);
+        TFN(s, sizeof s, k.analysed, "%d analyzed", "%d analyzed", k.analysed);
         Icon(kIcoS, ic::kEye, t.r() - 14 - TextW(kLabel, s) - 18, t.cy(), c::kText3);
         Text(kLabel, t.r() - 14, t.cy(), c::kText2, s, kRt);
         Line(t.x, t.b(), t.r(), t.b(), c::kLine, 1);

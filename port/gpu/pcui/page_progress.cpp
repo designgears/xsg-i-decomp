@@ -56,11 +56,11 @@ std::string Of(int n, int total) { return Group(n) + " / " + Group(total); }
 std::string Left(int open, int room, int lost) {
     std::string t;
     const auto add = [&](int n, const std::string& s) {
-        if (n > 0) t += (t.empty() ? "" : ", ") + s;
+        if (n > 0) t += (t.empty() ? "" : xsg_lang_sep()) + s;
     };
-    add(open, TS("%d within reach", open));
-    add(room, TS("%d in this room", room));
-    add(lost, TS("%d lost for good", lost));
+    add(open, TNS(open, "%d within reach", "%d within reach", open));
+    add(room, TNS(room, "%d in this room", "%d in this room", room));
+    add(lost, TNS(lost, "%d lost for good", "%d lost for good", lost));
     return t;
 }
 
@@ -237,13 +237,13 @@ void WhereFinds(R& d) {
         }
         float w = 0;
         if (a.sim == a.open) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, _("in the simulator"), kRt);
-        else if (a.room) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, TS("%d in this room", a.room).c_str(), kRt);
+        else if (a.room) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, TNS(a.room, "%d in this room", "%d in this room", a.room).c_str(), kRt);
         Text(kRow, q.x, q.cy(), c::kText, a.name, kL, q.w - w - 90);
         Num(kNum, q.r(), q.cy(), c::kText, a.open);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     d.top(14);
-    if (unseen) Text(kLabel, d.x, d.top(34).cy(), c::kText3, TS("%d more in places you have not seen yet.", unseen).c_str(), kL, d.w);
+    if (unseen) Text(kLabel, d.x, d.top(34).cy(), c::kText3, TNS(unseen, "%d more in places you have not seen yet.", "%d more in places you have not seen yet.", unseen).c_str(), kL, d.w);
 }
 
 /* What each character has of it */

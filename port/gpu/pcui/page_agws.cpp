@@ -256,11 +256,11 @@ void PageAgws(const R& body) {
         }
         if (!tail.empty()) {        // labeled as the figures beside it name it
             if (rh > 58) {
-                Text(kMicro, q.r() - 18, q.cy() - 15, Ink2Of(l), _("Attack"), kRt);
+                Text(kMicro, q.r() - 18, q.cy() - 15, Ink2Of(l), StatWord(N_("Attack")), kRt);
                 Text(kNum, q.r() - 18, q.cy() + 12, InkOf(l), tail.c_str(), kRt);
             } else {
                 const float nw = Text(kNum, q.r() - 18, q.cy(), InkOf(l), tail.c_str(), kRt);
-                Text(kMicro, q.r() - 18 - nw - 10, q.cy() + 1, Ink2Of(l), _("Attack"), kRt);
+                Text(kMicro, q.r() - 18 - nw - 10, q.cy() + 1, Ink2Of(l), StatWord(N_("Attack")), kRt);
             }
         }
     }
@@ -342,7 +342,7 @@ void PageAgws(const R& body) {
     R st = b.in(12, 16);
     R top = st.top(94);
     Text(kHead, top.x + 14, top.y + 16, c::kText, u->name, kL, top.w - 28);
-    Text(kLabel, top.x + 14, top.y + 58, c::kText2, _("Load"));
+    Text(kLabel, top.x + 14, top.y + 58, c::kText2, StatWord(NC_("weight", "Load"), "weight"));
     const int load = pv ? pv->val[20] : u->load;
     Pips(top.r() - 14, top.y + 58, load, std::max(1, u->capacity), load > u->load ? c::kUp : c::kGold, 16);
     st.top(4);
@@ -353,7 +353,7 @@ void PageAgws(const R& body) {
     const float h = std::min(46.0f, st.h / float(rows));
     for (int i = 0; i < rows; ++i) {
         const R q = st.top(h);
-        StatRow(q, _(kStat[i]), u->stat[i], pv ? pv->val[PM_AGWS_STATS + i] : u->stat[i]);
+        StatRow(q, StatWord(kStat[i]), u->stat[i], pv ? pv->val[PM_AGWS_STATS + i] : u->stat[i]);
         Line(q.x + 14, q.b() - 1, q.r() - 14, q.b() - 1, c::kLine, 1);
     }
 

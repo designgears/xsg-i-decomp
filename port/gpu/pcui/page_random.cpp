@@ -137,7 +137,7 @@ std::string RandomSays() {
     std::string list;
     bool any = false;
     for (int k = 0; k < 4; ++k)
-        if (g_what & 1 << k) list += (any ? ", " : "") + std::string(_(what[k])), any = true;
+        if (g_what & 1 << k) list += (any ? xsg_lang_sep() : "") + std::string(_(what[k])), any = true;
     return TS("Randomized, seed %s: %s.", SeedText(g_seed).c_str(), list.c_str());
 }
 

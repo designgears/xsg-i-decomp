@@ -687,7 +687,7 @@ std::vector<Section> Make() {
     setup.kind = Row::kAct, setup.get = PadSetupName, setup.act = PadSetupMenu;
     Row profile = Choice("", N_("Control profile"), N_("Named sets of bindings and controller settings: make one for each game style or controller, "
                          "and switch between them here or with a button while you play."), {});
-    profile.kind = Row::kAct, profile.get = ProfileName, profile.act = ProfileMenu;
+    profile.kind = Row::kAct, profile.get = [] { return ProfileShown(); }, profile.act = ProfileMenu;
     s.push_back({N_("Controls"), ic::kGameController, {
         Head(N_("Controller")),
         Choice("gamepad.confirm", N_("Confirm button"), N_("The PS2 version confirms with the right button and cancels with the bottom one."),
@@ -993,20 +993,45 @@ void Seek(const std::string& q) {
     if (words.empty()) return;
     std::vector<Section>& all = Sections();
     /* Words players use for a whole section or a place in it, which no row says ("mods", "rebind"), and words for what the rows
-       call otherwise ("widescreen": the aspect ratio) */
-    static const struct { const char* word; const char* section; const char* head; } kPlaces[] = {
-        {"rebind", "Controls", "Key bindings"}, {"remap", "Controls", "Key bindings"}, {"keybinding", "Controls", "Key bindings"},
-        {"binding", "Controls", "Key bindings"}, {"keybind", "Controls", "Key bindings"}, {"texturepack", "Mods", ""}};
-    static const struct { const char* word; const char* also; } kAlso[] = {{"widescreen", "aspect"}, {"brightnes", "hdr"}, {"headphone", "outputdevice"},
-                                                                            {"speaker", "outputdevice"}, {"debug", "inspector"}};
+       call otherwise ("widescreen": the aspect ratio).  The English words and the language's own both count. */
+    static const struct { const char* words; const char* section; const char* head; } kPlaces[] = {
+        // TR: search words for the key bindings, typed into "Find a setting": your language's own, one or several separated by spaces, no capitals needed (the English ones work as well)
+        {NC_("search words", "rebind remap keybinding binding keybind"), "Controls", "Key bindings"},
+        // TR: search words for the Mods section (texture packs), separated by spaces
+        {NC_("search words", "texturepack"), "Mods", ""}};
+    static const struct { const char* words; const char* also; } kAlso[] = {
+        // TR: search words that mean the aspect ratio setting, separated by spaces
+        {NC_("search words", "widescreen"), "aspect"},
+        // TR: search words that mean the HDR settings, separated by spaces (the English "brightnes" is cut short on purpose: it finds "brightness")
+        {NC_("search words", "brightnes"), "hdr"},
+        // TR: search words that mean the sound output device, separated by spaces
+        {NC_("search words", "headphone speaker"), "outputdevice"},
+        // TR: search words that mean the developer inspector, separated by spaces
+        {NC_("search words", "debug"), "inspector"}};
+    const auto any = [](const char* words, const std::string& w) {   // w is one of them, in English or in the language
+        for (const char* list : {words, C_("search words", words)}) {
+            const std::string l = list;
+            for (size_t at = 0; at < l.size();) {
+                const size_t end = std::min(l.find(' ', at), l.size());
+                std::string one = Plain(l.substr(at, end - at));
+                if (!one.empty() && w == one) return true;
+                if (one.size() > 3 && one.back() == 'S') one.pop_back();      // as the typed words lost theirs
+                if (!one.empty() && w == one) return true;
+                at = end + 1;
+            }
+        }
+        return false;
+    };
     std::string whole;
     for (const std::string& w : words) whole += w;
     for (const auto& p : kPlaces)
-        if (whole == p.word) return Jump(p.section, p.head);
-    for (size_t i = 2; i < all.size(); ++i) {   // a section's own name: "mods", "controls", "audio"
-        std::string n = Plain(all[i].name);
-        if (n.size() > 3 && n.back() == 's') n.pop_back();
-        if (whole == n) return Jump(all[i].name, "");
+        if (any(p.words, whole)) return Jump(p.section, p.head);
+    for (size_t i = 2; i < all.size(); ++i) {   // a section's own name: "mods", "controls", "audio", or as the language says it
+        for (const char* name : {all[i].name, _(all[i].name)}) {
+            std::string n = Plain(name);
+            if (n.size() > 3 && n.back() == 'S') n.pop_back();
+            if (whole == n) return Jump(all[i].name, "");
+        }
     }
     std::vector<Row> found;
     std::vector<std::string> had;
@@ -1022,7 +1047,7 @@ void Seek(const std::string& q) {
             bool all_ = true;
             for (const std::string& w : words) {
                 bool has = hay.find(w) != std::string::npos;
-                for (const auto& a : kAlso) has = has || (w == a.word && hay.find(a.also) != std::string::npos);
+                for (const auto& a : kAlso) has = has || (any(a.words, w) && hay.find(Plain(a.also)) != std::string::npos);
                 all_ = all_ && has;
             }
             const std::string id = r.key + "/" + r.name;

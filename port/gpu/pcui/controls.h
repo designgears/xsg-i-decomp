@@ -35,6 +35,7 @@ void StickPicture(R& in);
 
 /* The control profiles: named sets of every binding and the controller's and mouse's settings ([gamepad] profile) */
 std::string ProfileName();
+std::string ProfileShown(const std::string& name = ProfileName());   // as the menus show it
 void ProfileMenu();
 /* The controller that plays ([gamepad] device) */
 std::string DeviceName();

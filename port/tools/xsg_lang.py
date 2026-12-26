@@ -29,7 +29,7 @@ SCAN = ["port/gpu", "port/runtime"]
 SKIP = ["port/gpu/engine/shaders", "port/runtime/win32"]
 SCREEN = ["port/gpu/pcui", "port/gpu/ui", "port/runtime/pcmenu", "port/runtime/battle_text.c", "port/runtime/hud.c",
           "port/runtime/hud_agws.c", "port/runtime/hud_casino.c", "port/runtime/hud_marks.c", "port/runtime/hud_xenocard.c",
-          "port/runtime/achievements.c"]
+          "port/runtime/achievements.c", "port/gpu/once.cpp", "port/runtime/gpu_stop.cpp"]
 # stays English (TRANSLATING.md): the credits, the names of keys and pads, the settings file, the log
 NOT_SCREEN = ["port/gpu/pcui/crash.h", "port/gpu/pcui/icons.h",
               "port/runtime/pcmenu/pm_progress_table.h", "port/runtime/pcmenu/pm_shop_where.h", "port/runtime/pcmenu/pm_shop_only.h"]
@@ -40,6 +40,7 @@ MARKS = {
     "N_": ((None, 0, None), False),
     "C_": ((0, 1, None), False),
     "NC_": ((0, 1, None), False),
+    "NN_": ((None, 0, 1), False),   # a table's plural pair: TN(one, many, n) where used
     "TN": ((None, 0, 1), False),
     "TF": ((None, 2, None), True),
     "TFC": ((2, 3, None), True),

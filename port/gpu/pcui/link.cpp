@@ -3,6 +3,7 @@
 
 #include "gpu_ipc.h"
 #include "ui.h"
+#include "xsg_lang.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -153,6 +154,12 @@ const PmReply* Ask(const Cmd& cmd) {
         });
     }
     return a.valid ? &a.reply : nullptr;
+}
+
+const char* StatWord(const char* english, const char* ctx) {
+    const char* disc = S().chars.stat_name[PM_CHARS_STR];   // "Strength" on the disc
+    if (!*disc || !std::strcmp(disc, "Strength")) return english;
+    return ctx ? C_(ctx, english) : _(english);
 }
 
 }  // namespace pcui

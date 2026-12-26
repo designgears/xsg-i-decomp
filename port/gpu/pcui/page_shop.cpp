@@ -394,7 +394,7 @@ int Cards(R r, const Ware& w, Card* out) {
             const TextRoom fit(std::max(1.0f, (ch - 12) / 17.5f));
             for (int s = 0; k.pv && s < stats; ++s) {
                 const R e{rows.x + float(s / down) * (cw + 20), rows.y + float(s % down) * ch, cw, ch};
-                StatRow(e, k.who < 17 ? S().chars.stat_name[s] : _(kAgwsStat[s]), k.pv->val[PM_SHOP_PV_NOW + s], k.pv->val[(plain ? PM_SHOP_PV_NOW : PM_SHOP_PV_WITH) + s]);
+                StatRow(e, k.who < 17 ? S().chars.stat_name[s] : StatWord(kAgwsStat[s]), k.pv->val[PM_SHOP_PV_NOW + s], k.pv->val[(plain ? PM_SHOP_PV_NOW : PM_SHOP_PV_WITH) + s]);
                 Line(e.x + 14, e.b() - 1, e.r() - 14, e.b() - 1, c::kLine, 1);
             }
         } else {
@@ -513,7 +513,7 @@ void Compare(R r, const PmShopStock& s) {
     }
     for (int a = 0; a < PM_SHOP_AGWS_STATS; ++a) {
         const R q = r.top(std::min(44.0f, r.h / float(PM_SHOP_AGWS_STATS - a)));
-        Text(kLabel, q.x, q.cy(), c::kText2, _(kAgwsStat[a]));
+        Text(kLabel, q.x, q.cy(), c::kText2, StatWord(kAgwsStat[a]));
         for (int i = 0; i < n; ++i)
             Num(kNum, r.r() - float(n - 1 - i) * w, q.cy(), i ? c::kText2 : c::kText, i ? Machine(st.unit[i - 1].id).stat[a] : s.effect[a]);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
@@ -751,7 +751,7 @@ void Parts(const R& left, const R& b, int kind) {
     const PmReply* pv = Ask(a);
     for (int i = 0; pv && i < PM_SHOP_AGWS_STATS; ++i) {
         const R q = d.top(std::min(46.0f, d.h / float(PM_SHOP_AGWS_STATS - i)));
-        StatRow({q.x - 14, q.y, q.w + 28, q.h}, _(kAgwsStat[i]), pv->val[PM_SHOP_PV_NOW + i], pv->val[PM_SHOP_PV_WITH + i]);
+        StatRow({q.x - 14, q.y, q.w + 28, q.h}, StatWord(kAgwsStat[i]), pv->val[PM_SHOP_PV_NOW + i], pv->val[PM_SHOP_PV_WITH + i]);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     if (!warn.empty()) Warn(b, warn);

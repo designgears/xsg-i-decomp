@@ -24,7 +24,8 @@ struct Fact { const char* name; int v; const char* suffix; };
 
 std::vector<Fact> Facts(const PmItem& it) {
     std::vector<Fact> f;
-    auto add = [&](const char* n, int v, const char* s = "") { if (v) f.push_back({n, v, s}); };
+    // (the stat words follow the disc's: link.h StatWord)
+    auto add = [&](const char* n, int v, const char* s = "") { if (v) f.push_back({StatWord(n), v, s}); };
     add(N_("Attack"), it.attack);
     add(N_("Defense"), it.defense);
     add(N_("Ether defense"), it.ether_defense);
@@ -37,7 +38,8 @@ std::vector<Fact> Facts(const PmItem& it) {
     add(N_("Agility"), it.adds.agl);
     add(N_("Max HP"), it.adds.hp_pct, "%");
     add(N_("Max EP"), it.adds.ep_pct, "%");
-    add(N_("Load"), it.weight);
+    if (it.weight)   // TR: Load: how heavy an item is, of what a character or an A.G.W.S. can carry (not loading a game)
+        f.push_back({StatWord(NC_("weight", "Load"), "weight"), it.weight, ""});
     add(N_("WAGL"), it.wagl);
     return f;
 }
@@ -156,7 +158,7 @@ void Detail(const R& r, const PmItem& it) {
         const float cw = (in.w - 24) / 2;
         for (size_t i = 0; i < f.size(); ++i) {
             const R q{in.x + float(i % 2) * (cw + 24), in.y + float(i / 2) * 40, cw, 40};
-            Text(kLabel, q.x, q.cy(), c::kText2, _(f[i].name));
+            Text(kLabel, q.x, q.cy(), c::kText2, f[i].name);
             char v[24];
             std::snprintf(v, sizeof v, "%s%d%s", f[i].v > 0 && PM_CAT_OF(it.packed) == PM_CAT_ACC ? "+" : "", f[i].v, f[i].suffix);
             Text(kNum, q.r(), q.cy(), c::kText, v, kRt);
@@ -173,7 +175,7 @@ void Detail(const R& r, const PmItem& it) {
         const PmAgws& a = S().agws;
         std::string who;
         for (int i = 0; i < PM_AGWS; ++i)
-            if (((it.agws >> i) & 1) && a.unit[i].owned) who += (who.empty() ? "" : ", ") + std::string(a.unit[i].name);
+            if (((it.agws >> i) & 1) && a.unit[i].owned) who += (who.empty() ? "" : xsg_lang_sep()) + std::string(a.unit[i].name);
         Heading(in.x, in.y + 12, _("Compatible A.G.W.S."), in.w);
         Para(kRow, in.x, in.y + 34, in.w, who.empty() ? c::kText3 : c::kText, who.empty() ? _("None of your A.G.W.S.") : who.c_str());
         in.top(90);

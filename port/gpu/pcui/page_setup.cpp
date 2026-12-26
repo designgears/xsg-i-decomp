@@ -84,7 +84,8 @@ void SetupTake(const std::string& path, bool initial) {
         g_set.detail = _("This port needs Xenosaga Episode I as sold in North America (SLUS-20469).");
     }
     g_set.focus = g_set.code == XSG_ISO_OK || g_set.code == XSG_ISO_MODIFIED ? 1 : 0;
-    std::fprintf(stderr, "[xsg-gpu] setup: %s -> %s\n", path.c_str(), g_set.status.c_str());
+    if (!std::strcmp(xsg_lang_code(), "en")) std::fprintf(stderr, "[xsg-gpu] setup: %s -> %s\n", path.c_str(), g_set.status.c_str());
+    else std::fprintf(stderr, "[xsg-gpu] setup: %s -> check result %d (xsg_iso_check.h)\n", path.c_str(), g_set.code);   // (the log is English)
 }
 
 void SetupOpen(int reason, const std::string& tried, const std::string& search_dir) {
@@ -187,7 +188,7 @@ void PageSetup() {
     static const struct { const char* label; const char* icon; float w; } kB[] = {
         {N_("Select disc image"), ic::kFolderOpen, 320}, {N_("Start the game"), ic::kPlay, 270}, {N_("Quit"), ic::kSignOut, 160}};
     for (int i = 0; i < 3; ++i) {
-        const R b = row.left(kB[i].w, 16);
+        const R b = row.left(std::min(row.w, std::max(kB[i].w, TextW(kRowB, _(kB[i].label)) + 38 + 56)), 16);   // (as long as the language's label)
         const bool can = i == 0 ? !waiting : i == 1 ? ok : true;
         if (can && Clicked(b)) g_set.focus = i;
         if (!Button(b, _(kB[i].label), g_set.focus == i, can, kB[i].icon) || !can) continue;

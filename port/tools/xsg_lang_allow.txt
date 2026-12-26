@@ -125,3 +125,9 @@ port/runtime/pcmenu/pm_common.c: Spirit-type
 port/runtime/pcmenu/pm_common.c: status ailments
 port/runtime/pcmenu/pm_common.c: status changes
 port/runtime/pcmenu/pm_common.c: Status-type
+port/gpu/once.cpp: Xenosaga Episode I
+port/gpu/pcui/page_system.cpp: Controls
+port/gpu/pcui/page_system.cpp: Key bindings
+port/gpu/pcui/page_system.cpp: Mods
+port/runtime/gpu_stop.cpp: Windows
+port/runtime/gpu_stop.cpp: Xenosaga Episode I

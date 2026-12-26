@@ -25,8 +25,8 @@ void Place(const PmProgressArea& a, const R& r, bool chosen) {
     const std::string got = Group(a.found) + " / " + Group(a.total);
     const float gw = Text(kNum, r.r() - 12, r.cy(), a.found == a.total && a.total ? c::kUp : seen ? c::kText : c::kText3, got.c_str(), kRt);
     std::string left;
-    if (seen && a.open > 0) left = TS("%d within reach", a.open);
-    if (seen && a.lost > 0) left += (left.empty() ? "" : ", ") + TS("%d lost", a.lost);
+    if (seen && a.open > 0) left = TNS(a.open, "%d within reach", "%d within reach", a.open);
+    if (seen && a.lost > 0) left += (left.empty() ? "" : xsg_lang_sep()) + TNS(a.lost, "%d lost", "%d lost", a.lost);
     // the name comes first: on a narrow screen the place's card still says what is within reach
     if (!left.empty() && TextW(kRow, a.name) + TextW(kLabel, left.c_str()) + 16 > r.w - 72 - gw) left.clear();
     const float lw = left.empty() ? 0 : Text(kLabel, r.r() - 24 - gw, r.cy(), a.lost ? c::kDown : c::kText2, left.c_str(), kRt) + 16;

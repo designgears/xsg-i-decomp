@@ -17,6 +17,7 @@
 
 #include "crash.h"
 #include "xsg_settings.h"
+#include "xsg_lang.h"
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -157,14 +158,21 @@ const char* OwnBox(const std::string& text) {
 
 }  // namespace
 
+const char kWritten[] = N_("A report was written:");
+const char kUnwritten[] = N_("No report could be written; the log has what happened.");
+
 void Tell(const char* why, const std::string& bin) {
     const char* report = xsg_crash_stop(why);   // (its head goes to the log: "[fatal] the game stopped ...")
-    const std::string where = report ? std::string("A report was written:\n") + report
-                                     : "No report could be written; the log has what happened.";
-    const std::string send = report ? "To tell the developers about this, send this file with a few words on what you did." : "";
-    const std::string text = std::string(why) + "\n\n" + where + (report ? "\n\n" + send : "");
-    if (xsg_log_fp != stderr) std::fprintf(stderr, "%s stopped.\n%s\n", kTitle, text.c_str());
+    {   // the log in English
+        const std::string where = report ? std::string(kWritten) + "\n" + report : kUnwritten;
+        if (xsg_log_fp != stderr) std::fprintf(stderr, "%s stopped.\n%s\n\n%s\n", kTitle, why, where.c_str());
+    }
     if (xsg_cfg_on("debug.headless")) return;
+    xsg_lang_poll();   // the box in the player's language ([display] language), if the game had not read it yet
+    why = _(why);      // (a reason from xsg-gpu that is not one of the marked texts stays English)
+    const std::string where = report ? std::string(_(kWritten)) + "\n" + report : _(kUnwritten);
+    const std::string send = report ? _("To tell the developers about this, send this file with a few words on what you did.") : "";
+    const std::string text = std::string(why) + "\n\n" + where + (report ? "\n\n" + send : "");
     // (the sentences only: a path may have spaces, and broken there it is no longer one)
     if (Box(bin, Wrap(why) + "\n\n" + where + (report ? "\n\n" + Wrap(send) : ""))) {
         xsg_logf("[gpu] the message box: shown, closed\n");

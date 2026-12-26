@@ -317,7 +317,7 @@ void Player(const R& r) {
     Icon(kIcoS, ic::kSpeakerHigh, vol.x + 26, vol.cy(), Ink2Of(vl));
     Text(kLabel, vol.x + 48, vol.cy(), InkOf(vl), _("Music volume"));
     char pc[16];
-    if (v) std::snprintf(pc, sizeof pc, "%d%%", v);
+    if (v) TF(pc, sizeof pc, "%d%%", v);
     else std::snprintf(pc, sizeof pc, "%s", _("Muted"));
     Text(kLabel, vol.r() - 18, vol.cy(), InkOf(vl), pc, kRt);
     const R bar{vol.x + 210, vol.cy() - 3, vol.w - 210 - 96, 6};

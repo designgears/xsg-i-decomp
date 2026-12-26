@@ -230,7 +230,7 @@ void SysHeader() {
     Icon(kIcoS, ic::kClock, ui.page.r() - w - 20, 66, c::kText3);
     if (o.area[0]) {
         std::string at = o.area;
-        if (o.place[0]) at += ", " + std::string(o.place);
+        if (o.place[0]) at += xsg_lang_sep() + std::string(o.place);
         const float x = ui.page.r() - w - 70, aw = Text(kLabel, x, 66, c::kText2, at.c_str(), kRt);
         Icon(kIcoS, ic::kMapPin, x - aw - 20, 66, c::kText3);
     }
@@ -250,7 +250,7 @@ void Footer(bool title) {
     float used = 0;                // the place, at the right: the hints come first, it gets what is left (at least a third)
     if (!title && S().options.area[0]) {
         std::string at = S().options.area;
-        if (S().options.place[0]) at += ", " + std::string(S().options.place);
+        if (S().options.place[0]) at += xsg_lang_sep() + std::string(S().options.place);
         const float room = std::max(bar.w - HintsW() - 40, bar.w / 3);
         const float w = Text(kLabel, bar.r(), bar.cy(), c::kText2, at.c_str(), kRt, room);
         Icon(kIcoS, ic::kMapPin, bar.r() - w - 20, bar.cy(), c::kText3);

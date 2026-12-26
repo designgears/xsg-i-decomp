@@ -292,7 +292,7 @@ static void scene_read(int i)
             if (info[i].cast >> id & 1) {
                 char who[16];
                 pm_text(who, sizeof who, char_name_6[id]);
-                len += snprintf(info[i].place + len, (size_t)(PM_NAME - len), "%s%s", len ? ", " : "", who);
+                len += snprintf(info[i].place + len, (size_t)(PM_NAME - len), "%s%s", len ? xsg_lang_sep() : "", who);
             }
 }
 

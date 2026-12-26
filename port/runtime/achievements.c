@@ -514,6 +514,14 @@ static void say(const char *fmt, const char *what)
     dirty = 1;
 }
 
+/* The same, made already: in English for the log, in the language for the pages */
+static void said(const char *english, const char *shown)
+{
+    snprintf(message, sizeof message, "%s", shown);
+    xsg_logf("[ach] %s\n", english);
+    dirty = 1;
+}
+
 static void notice(int kind, const char *title, const char *text, const char *badge, unsigned points)
 {
     if (!sh || (kind != ACH_NOTE_ERROR && !xsg_cfg_on("achievements.notices")))
@@ -541,9 +549,9 @@ static const char *idle_text(int why)
 }
 
 /* One quiet notice while the connection is away, however often rc_client finds it away: the rest is in "Last message" */
-static void net_lost(const char *what)
+static void net_lost(const char *what)   /* what: English, marked */
 {
-    say("%s", what);
+    said(what, _(what));
     if (!net_told)
         notice(ACH_NOTE_ERROR, _("No connection to RetroAchievements"), _("Unlocks are kept on this PC and sent once it is back."), NULL, 0);
     net_told = 1;
@@ -661,12 +669,14 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
     if (result == RC_OK) {
         rc_client_user_game_summary_t sum;
         const rc_client_game_t *g = rc_client_get_game_info(client);
-        char line[160];
+        char line[160], english[160];
         rc_client_get_user_game_summary(client, &sum);
         status = ACH_ST_ACTIVE;
-        TF(line, sizeof line, "%u of %u unlocked%s", sum.num_unlocked_achievements, sum.num_core_achievements,
-                 sum.num_unsupported_achievements ? _(", some cannot be unlocked in this version") : "");
-        say("%s", line);
+        const char *f = sum.num_unsupported_achievements ? N_("%u of %u unlocked, some cannot be unlocked in this version")
+                                                        : N_("%u of %u unlocked");
+        snprintf(english, sizeof english, f, sum.num_unlocked_achievements, sum.num_core_achievements);
+        TF(line, sizeof line, f, sum.num_unlocked_achievements, sum.num_core_achievements);
+        said(english, line);
         notice(ACH_NOTE_INFO, g && g->title ? g->title : _("Achievements"), line, NULL, 0);
         if (sum.num_unsupported_achievements)
             xsg_logf("[ach] %u achievements read memory the port cannot map: achievements_addresses.txt has the list\n",
@@ -679,7 +689,7 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
         say(N_("This disc has no achievements on the server. A changed or patched program has another hash."), NULL);
     } else if (net_bad) {
         status = ACH_ST_OFFLINE;
-        net_lost(_("No connection to the server: the set is asked for again in a while."));
+        net_lost(N_("No connection to the server: the set is asked for again in a while."));
         retry_later();
     } else {
         status = ACH_ST_OFFLINE;
@@ -690,12 +700,15 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
 /* A sentence about the unlocks from before, in the settings and as a notice */
 static void before_said(const char *format, ...)
 {
-    char line[160];
+    char line[160], english[160];
     va_list a;
+    va_start(a, format);
+    vsnprintf(english, sizeof english, format, a);
+    va_end(a);
     va_start(a, format);
     xsg_vtrf(line, sizeof line, NULL, format, NULL, 0, a);
     va_end(a);
-    say("%s", line);
+    said(english, line);
     notice(ACH_NOTE_INFO, _("Unlocks from last time"), line, NULL, 0);
 }
 
@@ -873,7 +886,7 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
             status = ACH_ST_LOGIN;
         } else if (net_bad) {
             status = ACH_ST_OFFLINE;
-            net_lost(_("No connection to the server: logging in again in a while."));
+            net_lost(N_("No connection to the server: logging in again in a while."));
             retry_later();   /* with the token kept; a password typed in is gone, so that one is typed again */
             return;
         } else {
@@ -912,7 +925,7 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
         say(N_("The server refused: %s"), e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
         break;
     case RC_CLIENT_EVENT_DISCONNECTED:
-        net_lost(_("No connection to the server. Unlocks are kept on this PC and sent when it is back."));
+        net_lost(N_("No connection to the server. Unlocks are kept on this PC and sent when it is back."));
         break;
     case RC_CLIENT_EVENT_RECONNECTED:
         say(N_("Connected again; the waiting unlocks were sent."), NULL);

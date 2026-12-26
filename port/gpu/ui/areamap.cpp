@@ -699,8 +699,8 @@ void AreaRoomCard(const R& box) {
             std::string t;
             int named = 0;
             for (int i = 0; i < std::min(g_area.finds, int32_t(AREA_FINDS)); ++i)
-                if (g_area.find[i].room == g_cam.sel && named++ < 6) t += (t.empty() ? "" : ", ") + std::string(g_area.find[i].name);
-            if (named > 6) t += TS(", and %d more", named - 6);
+                if (g_area.find[i].room == g_cam.sel && named++ < 6) t += (t.empty() ? "" : xsg_lang_sep()) + std::string(g_area.find[i].name);
+            if (named > 6) t += TNS(named - 6, ", and %d more", ", and %d more", named - 6);
             if (!t.empty()) y += Para(kLabel, d.x, y - 14, d.w, mapc::kFind, t.c_str(),
                                std::max(1, name_lines((r.lost > 0) + (r.segment > 0) + DecoderShown(r)))) + 6;   // always a line: what is left matters more than a way
         }
@@ -737,8 +737,8 @@ void AreaRoomCard(const R& box) {
         std::string line;
         for (size_t k = lines ? names.size() : 0; k > 0 && line.empty(); --k) {
             std::string u;
-            for (size_t j = 0; j < k; ++j) u += (j ? ", " : "") + names[j];
-            if (int(k) < s.things) u += TS(", and %d more", s.things - int(k));
+            for (size_t j = 0; j < k; ++j) u += (j ? xsg_lang_sep() : "") + names[j];
+            if (int(k) < s.things) u += TNS(s.things - int(k), ", and %d more", ", and %d more", s.things - int(k));
             if (k == 1 || Para(kLabel, d.x, 0, d.w, 0, u.c_str(), 99, false) <= LineH(kLabel) * (lines + 0.5f)) line = u;
         }
         if (!line.empty()) y += Para(kLabel, d.x, y - 14, d.w, c::kText, line.c_str(), lines) + 6;
@@ -759,7 +759,7 @@ void AreaRoomCard(const R& box) {
         Text(kLabel, d.x, y, c::kText3, _("Ways out"));
         if (more) {
             char t[96];
-            TF(t, sizeof t, "and %d more", more);
+            TFN(t, sizeof t, more, "and %d more", "and %d more", more);
             Text(kLabel, d.r(), y, c::kText3, t, kRt);
         }
         y += 40;

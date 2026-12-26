@@ -401,7 +401,11 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
         for (auto& k : kWhom) if (tag[0] == k.is) whom = k.means;
     if (!whom) return Para(t, x, y, w, col, s, max_lines, draw);
     tag[0] = _(whom);
-    if (tag.size() > 1 && tag[1] == "ally") tag[0] = TS("%s or ally", _(whom)), tag.erase(tag.begin() + 1);   // TR: %s: "One enemy"
+    if (tag.size() > 1 && tag[1] == "ally") {   // ("One enemy / ally": a whole phrase, the rest by the pattern)
+        // TR: %s: one of the targets ("One target", "All enemies"), shown when a move can also be used on the party
+        tag[0] = !std::strcmp(whom, "One enemy") ? std::string(_("One enemy or ally")) : TS("%s or ally", _(whom));
+        tag.erase(tag.begin() + 1);
+    }
     float at = x, top = y, h;
     {   // the tags are labels, at the menus' size: not that of the sentences under them
         const TextScale label(0);
@@ -933,10 +937,10 @@ bool Button(const R& r, const char* label, bool focus, bool enabled, const char*
     const Look l = focus ? kFocus : Over(r) ? kHover : kPlain;
     if (l != kFocus) Fill(r, c::kRaised, 9);
     Slab(r, l);
-    const float iw = icon ? 38.0f : 0.0f, tw = TextW(kRowB, label);
+    const float iw = icon ? 38.0f : 0.0f, room = std::max(0.0f, r.w - 28 - iw), tw = std::min(TextW(kRowB, label), room);
     const float x = r.cx() - (tw + iw) * 0.5f;
     if (icon) Icon(kIcoS, icon, x + 13, r.cy(), InkOf(l, enabled));
-    Text(kRowB, x + iw, r.cy(), InkOf(l, enabled), label);
+    Text(kRowB, x + iw, r.cy(), InkOf(l, enabled), label, kL, room);   // (a longer label, as a language may have, is cut)
     return (focus && Hit(kOk)) || Clicked(r);
 }
 

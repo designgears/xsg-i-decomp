@@ -1288,6 +1288,12 @@ static void resolve(const char *want, char *out, size_t size)
 static unsigned g_mods_seen = ~0u;
 static char g_want[64] = "\x01";
 
+const char *xsg_lang_sep(void)
+{
+    /* TR: what stands between the items of a list ("Med Kit, Revive, Cure-All"): a comma and a space, or your language's own mark */
+    return C_("list separator", ", ");
+}
+
 int xsg_lang_poll(void)
 {
     const char *w = xsg_mods_cfg("display.language");

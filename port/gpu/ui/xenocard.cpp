@@ -541,7 +541,7 @@ void Hidden(R r) {
     Back({pic.cx() - cw * 0.5f, pic.y + 20, cw, ch});
     char b[96];
     // TR: 2P is the second player's side, the opponent's here
-    TF(b, sizeof b, "2P's hand  \xc2\xb7  %d cards", g_x->side[1].hand_n);
+    TFN(b, sizeof b, g_x->side[1].hand_n, "2P's hand  \xc2\xb7  %d card", "2P's hand  \xc2\xb7  %d cards", g_x->side[1].hand_n);
     Text(kHead, r.x + 20, pic.b() + 40, c::kText, _("Face down"));
     Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, b);
     ui.a = keep;

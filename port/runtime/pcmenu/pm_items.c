@@ -719,7 +719,7 @@ static int heal_party(const PmCmd *c, PmReply *r)
         r->val[0] += eth_n[j];
         pm_name(name, sizeof name, PM_PACK(PM_CAT_ETHER, eth[j]));
         if (len < PM_MSG - PM_NAME - 16)
-            len += snprintf(r->msg + len, (size_t)(PM_MSG - len), "%s%d \xc3\x97 %s", len ? ", " : "", eth_n[j], name);
+            len += snprintf(r->msg + len, (size_t)(PM_MSG - len), "%s%d \xc3\x97 %s", len ? xsg_lang_sep() : "", eth_n[j], name);
     }
     for (int k = 1; k <= PM_ITEMS_ITEM; ++k) {
         char name[PM_NAME];
@@ -730,7 +730,7 @@ static int heal_party(const PmCmd *c, PmReply *r)
             MenuBoxDec(PM_PACK(PM_CAT_ITEM, k));
         pm_name(name, sizeof name, PM_PACK(PM_CAT_ITEM, k));
         if (len < PM_MSG - PM_NAME - 16)
-            len += snprintf(r->msg + len, (size_t)(PM_MSG - len), "%s%d \xc3\x97 %s", len ? ", " : "", used[k], name);
+            len += snprintf(r->msg + len, (size_t)(PM_MSG - len), "%s%d \xc3\x97 %s", len ? xsg_lang_sep() : "", used[k], name);
     }
     if (!r->val[0]) {
         const int hurt = r->val[2];
