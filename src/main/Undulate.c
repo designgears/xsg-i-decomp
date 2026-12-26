@@ -769,6 +769,45 @@ typedef struct UnduWorkUp {
     unsigned long long wallAttributeValue;
 } UnduWorkUp;
 
+#ifdef PORT_HOST
+/* The step leaves the triangle but no edge test fired: each wants the start inside the edge it is crossed at.  A
+   start a hair outside one edge's line (still inside by the rounded test of the triangle she came from) and a target
+   outside it too fire none of them, and the step was refused whole.  cf3130's door to cf3140: she slid along the
+   0.22-wide strip's straight left wall to 8e-5 outside it, the next triangle's wall slants by 0.0013, and she ran on
+   the spot.  Over a shared edge: on into that triangle.  At a wall: the target back inside its line, by that
+   hair and no more (more than 1 cm out is no hair: refused as before). */
+static int UnduCrossHair(UnduWorkUp *work, UnduTriangleUp **triangle, const UnduVertex *const v[3], const float hit[3])
+{
+    float *hitPoint = work->hitPoint;
+    float *start = work->collisionPoint;
+    int j;
+
+    for (j = 0; j < 3; j++) {
+        const UnduVertex *a = v[j], *b = v[(j + 1) % 3];
+        double gx = (double)a->z - b->z, gz = (double)b->x - a->x, len = __builtin_sqrt(gx * gx + gz * gz), out;
+        short next = (*triangle)->neighbor[j];
+
+        if (hit[j] <= 0.0f || len == 0.0
+            || UNDU_ORIENT(start[0], start[2], a->x, a->z, b->x, b->z) <= 0.0f)
+            continue;
+        if (next != -1) {
+            UnduTriangleUp *neighbor = (UnduTriangleUp *)(work->subListOffset + next);
+            if (CheckWallAttr((UnduWork *)work, &neighbor->wallAttributeIndex) == 0) {
+                *triangle = neighbor;
+                return 1;
+            }
+        }
+        out = hit[j] / len;
+        if (out > 0.01)
+            return 0;
+        hitPoint[0] = (float)(hitPoint[0] - gx / len * (out + 1e-4));
+        hitPoint[2] = (float)(hitPoint[2] - gz / len * (out + 1e-4));
+        return 1;
+    }
+    return 0;
+}
+#endif
+
 static void UnduCheckSubCrossCheck(UnduWorkUp *work, UnduQuery *query, int subOffset)
 {
     UnduTriangleUp *triangle = (UnduTriangleUp *)subOffset;
@@ -948,6 +987,14 @@ static void UnduCheckSubCrossCheck(UnduWorkUp *work, UnduQuery *query, int subOf
                             continue;
                         }
                     }
+#ifdef PORT_HOST
+                    {
+                        const UnduVertex *const corners[3] = { vertexA, vertexB, vertexC };
+                        const float hit[3] = { edgeAB, edgeBC, edgeCA };
+                        if (UnduCrossHair(work, &triangle, corners, hit))
+                            continue;
+                    }
+#endif
                     break;
                 } while (--work->crossCheckCountZ != 0);
             }
