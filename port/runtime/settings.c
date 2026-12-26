@@ -121,6 +121,12 @@ static void read_file(void)
     char line[2048], sec[64] = "";
     int native = 1;   /* [renderer] native of older files */
     while (fgets(line, sizeof line, f)) {
+        if (!strchr(line, '\n') && !feof(f)) {   /* longer than any setting: skipped whole, its tail is no line of its own */
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n')
+                ;
+            continue;
+        }
         char *l = trim(line);
         if (!*l || *l == '#' || *l == ';')
             continue;

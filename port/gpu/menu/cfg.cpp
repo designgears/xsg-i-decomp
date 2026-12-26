@@ -87,11 +87,14 @@ const std::string* Lookup(const std::string& sec, const std::string& name) {
 int ReadFile(const std::string& path) {
     FILE* f = std::fopen(path.c_str(), "r");
     if (!f) return -1;
-    char line[1024];
-    std::string sec;
+    char part[1024];
+    std::string sec, line;
     int n = 0;
-    while (std::fgets(line, sizeof line, f)) {
+    while (std::fgets(part, sizeof part, f)) {
+        line += part;   // a line longer than the buffer comes in parts: its tail is not a line of its own, and is written back whole
+        if ((line.empty() || line.back() != '\n') && !std::feof(f)) continue;   // (a NUL byte ends a part early)
         std::string l = Trim(line);
+        line.clear();
         if (l.empty() || l[0] == '#' || l[0] == ';') continue;
         if (l[0] == '[') { sec = Lower(Trim(l.substr(1, l.find(']') - 1))); Sec(sec); continue; }
         size_t eq = l.find('=');
