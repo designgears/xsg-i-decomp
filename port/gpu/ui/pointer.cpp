@@ -39,6 +39,8 @@ bool g_have_settings;
 ImVec2 g_set_a, g_set_b;
 bool g_have_map, g_map_clicked;
 ImVec2 g_map_a, g_map_b;
+bool g_have_turbo, g_turbo_clicked;
+ImVec2 g_turbo_a, g_turbo_b;
 
 bool g_hot;                   // over something clickable (this frame)
 Hit g_last_hit{{}, {}, 0, 0}; // last frame's hit under the pointer (kind 0: none)
@@ -114,6 +116,7 @@ void PointerBegin() {
     g_blocks.clear();
     g_have_settings = false;
     g_have_map = false;
+    g_have_turbo = false;
 }
 void PointerBlock(ImVec2 a, ImVec2 b) { g_blocks.push_back({ImVec2(std::min(a.x, b.x), std::min(a.y, b.y)), ImVec2(std::max(a.x, b.x), std::max(a.y, b.y))}); }
 void PointerHit(ImVec2 a, ImVec2 b, int kind, int index) { g_hits.push_back({a, b, kind, index}); }
@@ -128,6 +131,12 @@ void PointerMap(ImVec2 a, ImVec2 b) {
     g_map_b = b;
 }
 bool PointerMapClicked() { return std::exchange(g_map_clicked, false); }
+void PointerTurbo(ImVec2 a, ImVec2 b) {
+    g_have_turbo = true;
+    g_turbo_a = a;
+    g_turbo_b = b;
+}
+bool PointerTurboClicked() { return std::exchange(g_turbo_clicked, false); }
 
 bool PointerHot() { return g_hot; }
 uint32_t PointerUse(ImVec2* at) { *at = g_pos; return g_use; }
@@ -169,12 +178,14 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
     bool open_settings = false;
     const bool over_settings = g_inside && g_have_settings && In(g_pos, g_set_a, g_set_b);
     const bool over_map = g_inside && g_have_map && !over_settings && xsgcfg::GetBool("mouse.enabled") && In(g_pos, g_map_a, g_map_b);
+    const bool over_turbo = g_inside && g_have_turbo && !over_settings && xsgcfg::GetBool("mouse.enabled") && In(g_pos, g_turbo_a, g_turbo_b);
     if (blocked) {
         g_pending_left = 0;   // clicks in the settings menu are the menu's
     } else {
         for (; g_pending_left > 0; --g_pending_left) {
             if (over_settings) open_settings = true;
             else if (over_map) g_map_clicked = true;
+            else if (over_turbo) g_turbo_clicked = true;
             else g_down[0]++;
         }
     }
@@ -188,10 +199,11 @@ bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked) {
     const bool live = PointerVisible() && g_inside && !blocked;
     if (live && hit) g_last_hit = *hit;
     else if (live && over_settings) g_last_hit = Hit{g_set_a, g_set_b, GPU_MOUSE_UI_SETTINGS, 0};
+    else if (live && over_turbo) g_last_hit = Hit{g_turbo_a, g_turbo_b, GPU_MOUSE_UI_TURBO, 0};
     else g_last_hit.kind = 0;
     g_last_pressed = live && (g_held & 1u);
-    g_hot = live && (over_settings || over_map || hit);
-    bool over_ui = over_settings || over_map || hit;
+    g_hot = live && (over_settings || over_map || over_turbo || hit);
+    bool over_ui = over_settings || over_map || over_turbo || hit;
     if (g_inside)
         for (auto& bl : g_blocks)
             if (In(g_pos, bl.first, bl.second)) over_ui = true;

@@ -36,6 +36,9 @@ void PointerSettings(ImVec2 a, ImVec2 b);
 /* The minimap: a click on it is xsg-gpu's (it opens the large map), not the game's.  Clicked: once a click. */
 void PointerMap(ImVec2 a, ImVec2 b);
 bool PointerMapClicked();
+/* Fast-forward's button (beside Hold to skip, with the mouse): a click on it is xsg-gpu's.  Clicked: once a click. */
+void PointerTurbo(ImVec2 a, ImVec2 b);
+bool PointerTurboClicked();
 /* After the draws: publishes the pointer.  (gx, gy, gw, gh): the game picture on screen (its 4:3 part); blocked: a
    native menu is open.  True when the system screen should open. */
 bool PointerEnd(float gx, float gy, float gw, float gh, bool blocked);

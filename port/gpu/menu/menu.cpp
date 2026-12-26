@@ -799,7 +799,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::NewFrame();
     ImDrawList* const dl = ImGui::GetBackgroundDrawList();
-    const xsgui::HudFrame hf{dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now, gx, gy, gw, gh};
+    const xsgui::HudFrame hf{dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now, gx, gy, gw, gh, g_turbo};
     if (lines) xsgui::InspectWorld(hf);   // under the HUD
     if (hud) {
         xsgui::HudDraw(hf);
@@ -820,6 +820,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     if (inspect && !photo) xsgui::InspectDraw(hf);
     if (menu || notice) pcui::Draw(dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now);
     if (xsgui::PointerEnd(gx, gy, gw, gh, native_ui)) pcui::SystemAsk(true);
+    if (xsgui::PointerTurboClicked()) Turbo(!g_turbo);   // Hold to skip's fast-forward button (hud.cpp SkipDraw)
     if (g_overlay || g_turbo) {
         const std::string t = xsgcfg::Get("game.turbo_speed");
         const std::string speed = !g_turbo ? "" : t == "uncapped" ? "max" : std::to_string(std::max(2, std::atoi(t.c_str()))) + "x";

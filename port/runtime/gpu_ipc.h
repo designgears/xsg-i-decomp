@@ -186,7 +186,7 @@ typedef struct {
 #define XSG_GPU_MOUSE_OFF 1536u
 enum { GPU_MOUSE_UI_TITLE = 1, GPU_MOUSE_UI_BATTLE_CMD = 2, GPU_MOUSE_UI_PROMPT = 3, GPU_MOUSE_UI_SETTINGS = 4 /* xsg-gpu only */, GPU_MOUSE_UI_SKIP = 5,
        GPU_MOUSE_UI_CHOICE = 6, GPU_MOUSE_UI_BATTLE_LIST = 7, GPU_MOUSE_UI_RG = 8, GPU_MOUSE_UI_CASINO = 9,
-       GPU_MOUSE_UI_XENOCARD = 10 };
+       GPU_MOUSE_UI_XENOCARD = 10, GPU_MOUSE_UI_TURBO = 11 /* xsg-gpu only */ };
 typedef struct {
     volatile uint32_t seq;
     volatile uint32_t active;      /* 1: mouse play on ([mouse] enabled) and the pointer in the window */

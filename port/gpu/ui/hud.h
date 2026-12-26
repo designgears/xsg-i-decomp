@@ -23,6 +23,7 @@ struct HudFrame {
     float w, h, fb;            // the window, ImGui pixels; framebuffer pixels per one of them
     double now;
     float gx, gy, gw, gh;      // the game's picture on it (its 4:3 part)
+    bool turbo = false;        // fast-forward is on (menu.cpp)
 };
 void HudDraw(const HudFrame& f);
 void LogDraw(const HudFrame& f);   // while LogUp: over everything, with the menus' input

@@ -106,6 +106,7 @@ bool Then(int32_t key, int32_t* x, int32_t* y) {
 
 float g_skip_vis;              // the skip prompt's opacity
 R g_pic;                       // the game's picture (its 4:3 part), units
+bool g_turbo_on;               // fast-forward is on
 
 }  // namespace
 
@@ -221,6 +222,7 @@ double Age(uint64_t key) {
 void Hot(const R& r, int kind, int index) {
     const ImVec2 a(r.x * ui.s, r.y * ui.s), b(r.r() * ui.s, r.b() * ui.s);
     if (kind == GPU_MOUSE_UI_SETTINGS) PointerSettings(a, b);   // the window's own screen, not the game's
+    else if (kind == GPU_MOUSE_UI_TURBO) PointerTurbo(a, b);    // xsg-gpu's fast-forward
     else PointerHit(a, b, kind, index);
 }
 bool Hovered(int kind, int index, bool* pressed) { return PointerHovered(kind, index, pressed); }
@@ -375,6 +377,7 @@ namespace {
 void Setup(const HudFrame& f) {
     Begin(f.dl, f.w, f.h, f.fb, f.now, Nav(), PromptFamily() != 3 ? kPad : PointerVisible() ? kMouse : kKeyboard);
     g_pic = {f.gx / ui.s, f.gy / ui.s, f.gw / ui.s, f.gh / ui.s};
+    g_turbo_on = f.turbo;
 }
 
 void SkipDraw() {
@@ -389,11 +392,27 @@ void SkipDraw() {
     };
     const float held = float(st & 0xff) / 255, pw = glyph(0, 0, 0, false), tw = TextW(kLabel, say);
     const float w = pw + tw + 58;
-    const R spots[2] = {{ui.W - ui.side - w, kEdge, w, 50}, {ui.W - ui.side - w, 1080 - kEdge - 50, w, 50}};   // the top corner: subtitles are mostly at the foot
+    // the mouse has no Esc or Tab: a pause button (START, the game's own pause, whose card has Resume and Skip cutscene) and
+    // fast-forward's, square ones before the chip
+    const bool mouse = ui.device == kMouse;
+    const float extra = mouse ? 2 * (50 + 10) : 0, all = w + extra;
+    const R spots[2] = {{ui.W - ui.side - all, kEdge, all, 50}, {ui.W - ui.side - all, 1080 - kEdge - 50, all, 50}};   // the top corner: subtitles are mostly at the foot
     const Place clear = pcui::Clear(Key("clear skip"), spots, 2);
     if (clear.show <= 0) return;
     ui.a = g_skip_vis * clear.show;
-    const R& r = spots[clear.at];
+    const R& at = spots[clear.at];
+    const R r{at.x + extra, at.y, w, 50};
+    if (mouse) {
+        const R pause{at.x, at.y, 50, 50}, fast{at.x + 60, at.y, 50, 50};
+        Fill(pause, c::kPanel, 12);
+        if (Hovered(GPU_MOUSE_UI_PROMPT, 0x0800)) Fill(pause, IM_COL32(255, 255, 255, 20), 12);
+        Icon(kIcoS, ic::kPause, pause.cx(), pause.cy(), c::kText);
+        Hot(pause, GPU_MOUSE_UI_PROMPT, 0x0800);
+        Fill(fast, g_turbo_on ? c::kGold : c::kPanel, 12);   // gold while it runs, as the held skip fills
+        if (Hovered(GPU_MOUSE_UI_TURBO, 0)) Fill(fast, IM_COL32(255, 255, 255, 20), 12);
+        for (float dx : {-6.0f, 6.0f}) Icon(kIcoS, ic::kPlay, fast.cx() + dx, fast.cy(), g_turbo_on ? c::kInk : c::kText);
+        Hot(fast, GPU_MOUSE_UI_TURBO, 0);
+    }
     Fill(r, c::kPanel, 12);
     if (Hovered(GPU_MOUSE_UI_SKIP, 0)) Fill(r, IM_COL32(255, 255, 255, 20), 12);
     auto label = [&](ImU32 col) {
