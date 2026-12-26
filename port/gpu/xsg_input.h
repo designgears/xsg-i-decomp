@@ -43,7 +43,7 @@ constexpr uint32_t kFight = 1u << 31;
 constexpr uint32_t kAct = 1u << 30;
 enum : uint32_t {
     kFastForward = 1, kGoal = 2, kQuickHeal = 4, kLargeMap = 8, kPhotoMode = 16, kPauseMenu = 32, kScreenshot = 64, kNextProfile = 128,
-    kMinimap = 256, kInspector = 512,
+    kMinimap = 256, kInspector = 512, kQuickSave = 1024,
 };
 void SetFight(bool on);
 bool Fighting();
@@ -95,6 +95,8 @@ bool KeyHas(int scancode, uint32_t act);   // one of the act's bindings has the 
 /* The same for the gamepad, by MenuPad's bits: the actions pressed now (hit: the bits pressed now), and those held. */
 uint32_t PadActs(uint32_t buttons, uint32_t hit, uint32_t* held);
 int ActPad(uint32_t act);   // the gamepad button to show for an action (one this controller has), -1 none
+bool ViewShortcuts();      // View held with the d-pad does the goal, the heal, the quicksave and fast-forward (the defaults are there)
+bool PadCombined(int button);   // the button is part of a combination: View then opens the system screen when let go
 bool PadHas(int button);   // the controller played with has this button (or none plays): a Switch pad has no Touchpad
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs of the single keys and buttons.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */

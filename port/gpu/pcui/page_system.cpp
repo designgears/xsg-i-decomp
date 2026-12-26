@@ -771,6 +771,7 @@ std::vector<Section> Make() {
         Bind(N_("Current goal"), "GOAL", N_("Shows the story's current goal.")),
         Bind(N_("Quick heal"), "QUICK_HEAL", N_("Heals the party while you explore (Interface, Quick heal)."))
             .If([] { return xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off"; }),
+        Bind(N_("Quick save"), "QUICK_SAVE", N_("Saves to the quick save slot while you explore. F5 always does it too.")),
         Bind(N_("Photo mode"), "PHOTO_MODE", N_("Opens photo mode, which is also on the pause screen. The game stands still while it is open.")).Off(nophoto),
         Bind(N_("Pause screen"), "PAUSE_MENU", N_("This port's pause screen, with the map, the goal and the settings.")),
         Bind(N_("Screenshot"), "SCREENSHOT", ""),

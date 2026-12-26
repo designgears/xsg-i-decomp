@@ -417,7 +417,7 @@ void PadFrame() {
     static bool pad_was;     // the gamepad taken up in the field: the hints over it change at once, not at the next menu
     if (xsginput::UsingPad() && !pad_was) pcui::PadUsed();
     pad_was = xsginput::UsingPad();
-    const uint32_t hit = b & ~prev;
+    const uint32_t hit = b & ~prev, gone = prev & ~b;
     prev = b;
     if (pcui::SetupUp() || pcui::CrashUp()) { pcui::PadInput(b, lx, ly); return; }
     // a controller without a layout pressed something: the page to set it up; the one played with went: a pause
@@ -438,7 +438,14 @@ void PadFrame() {
         if (btn == SDL_GAMEPAD_BUTTON_BACK) view_free = m == select || !m;
     const bool both = down(b, SDL_GAMEPAD_BUTTON_BACK) && down(b, SDL_GAMEPAD_BUTTON_START) &&
                       (down(hit, SDL_GAMEPAD_BUTTON_BACK) || down(hit, SDL_GAMEPAD_BUTTON_START));
-    if (down(hit, SDL_GAMEPAD_BUTTON_GUIDE) || both || (view_free && down(hit, SDL_GAMEPAD_BUTTON_BACK)))
+    /* View in a combination (View + the d-pad, xsg_input DefaultPadActs) is its modifier: the screen comes when View is let
+       go with nothing else pressed while it was held */
+    static bool view_alone;
+    const uint32_t view = 1u << SDL_GAMEPAD_BUTTON_BACK;
+    if (hit & view) view_alone = b == view;
+    else if ((b & view) && (b & ~view)) view_alone = false;
+    const bool view_go = xsginput::PadCombined(SDL_GAMEPAD_BUTTON_BACK) ? (gone & view) && view_alone : (hit & view) != 0;
+    if (down(hit, SDL_GAMEPAD_BUTTON_GUIDE) || both || (view_free && view_go))
         pcui::SystemAsk(!pcui::SystemWanted());
     uint32_t held = 0;   // the port's own actions on the gamepad ([gamepad_actions])
     const uint32_t acts = xsginput::PadActs(b, hit, &held);
@@ -467,8 +474,11 @@ void PadFrame() {
         }
         was = on;
     }
+    if (acts & (xsginput::kGoal | xsginput::kQuickHeal | xsginput::kQuickSave | xsginput::kFastForward) && (b & view))
+        pcui::HintShortcutUsed();
     if (acts & xsginput::kGoal) pcui::GoalShow();
     if (acts & xsginput::kQuickHeal && pcui::Exploring()) pcui::QuickHeal();
+    if (acts & xsginput::kQuickSave && xsgcfg::ModernUi()) pcui::QuickKey(false);
 #endif
 }
 
@@ -553,6 +563,7 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
     default: break;
     }
     if (a & xsginput::kPauseMenu) { pcui::SystemAsk(true); return true; }
+    if (a & xsginput::kQuickSave && xsgcfg::ModernUi()) { if (!k.repeat) pcui::QuickKey(false); return true; }
     if (a & xsginput::kGoal && xsgcfg::ModernUi()) { pcui::GoalShow(); return true; }
     if (a & xsginput::kQuickHeal && xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off") {
         if (!k.repeat) pcui::QuickHeal();

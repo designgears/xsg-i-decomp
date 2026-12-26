@@ -76,6 +76,7 @@ const struct { const char* name; uint32_t mask; } kTargets[] = {
     {"FAST_FORWARD", kAct | kFastForward}, {"GOAL", kAct | kGoal}, {"QUICK_HEAL", kAct | kQuickHeal}, {"LARGE_MAP", kAct | kLargeMap},
     {"PHOTO_MODE", kAct | kPhotoMode}, {"PAUSE_MENU", kAct | kPauseMenu}, {"SCREENSHOT", kAct | kScreenshot},
     {"NEXT_PROFILE", kAct | kNextProfile}, {"MINIMAP", kAct | kMinimap}, {"INSPECTOR", kAct | kInspector},
+    {"QUICK_SAVE", kAct | kQuickSave},
 };
 /* DS2 pressure byte order. */
 const uint32_t kPressBit[12] = {RIGHT, LEFT, UP, DOWN, TRI, CIR, CRO, SQU, L1, R1, L2, R2};
@@ -246,6 +247,10 @@ void DefaultPad() {
 /* The port's actions on the gamepad, as the older settings chose them ([game] turbo_button, log_button, heal_button,
    [display] map_button, photo_button).  One button does one of them, in this order; fast-forward and the goal take
    theirs from the game, the others only while they can be done (Ready). */
+const struct { int b; uint32_t act; } kViewShortcuts[] = {
+    {SDL_GAMEPAD_BUTTON_DPAD_UP, kGoal}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, kQuickHeal},
+    {SDL_GAMEPAD_BUTTON_DPAD_LEFT, kQuickSave}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, kFastForward},
+};
 void DefaultPadActs() {
     const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     const auto stick = [&](const char* key) { const std::string t = xsgcfg::Get(key); return t == "l3" ? l3 : t == "r3" ? r3 : -1; };
@@ -272,6 +277,14 @@ void DefaultPadActs() {
         g_pb[{l3, r3}].m[2] = kPhotoMode;
         g_def_order[1].push_back({l3, r3});
     } else if (const int b = stick("display.photo_button"); b >= 0) give(b, kPhotoMode, false);
+    /* On every pad, View held and the d-pad: the goal, the heal, the quicksave, fast-forward.  The game has no use for SELECT
+       but Xenocard's help; View is their modifier (Parts): the d-pad alone walks at once, View alone opens the system
+       screen when it is let go (menu.cpp). */
+    for (const auto& [b, act] : kViewShortcuts) {
+        const Codes c{SDL_GAMEPAD_BUTTON_BACK, b};
+        g_pb[c].m[2] = act;
+        g_def_order[1].push_back(c);
+    }
 }
 
 bool g_south;               // SouthConfirms() as the maps were made
@@ -346,8 +359,11 @@ void Parts() {
     for (int d = 0; d < 2; ++d) {
         g_parts[d].clear();
         for (auto& [c, x] : d ? g_pb : g_kb)
-            if (c.size() > 1)
-                for (int k : c) g_parts[d].insert(k);
+            if (c.size() > 1) {   // in one with View, View is the modifier: only it waits for the rest
+                const bool view = d && std::count(c.begin(), c.end(), int(SDL_GAMEPAD_BUTTON_BACK));
+                for (int k : c)
+                    if (!view || k == SDL_GAMEPAD_BUTTON_BACK) g_parts[d].insert(k);
+            }
     }
 }
 
@@ -370,7 +386,7 @@ void MakeMaps() {
     g_south = SouthConfirms();
     g_def_kb = g_kb;
     g_def_pb = g_pb;
-    std::set<Codes> said;   // keys whose actions the file names
+    std::set<Codes> said[2];   // keys and buttons whose actions the file names
     for (auto& s : kSections)
         for (auto [k, v] : xsgcfg::Raw(s.name)) {
             if (s.pad && !s.space && TableKey(k)) continue;
@@ -383,10 +399,12 @@ void MakeMaps() {
             Does& d = (s.pad ? g_pb : g_kb)[c];
             d.m[s.space] = m & ~kFlag[s.space];
             d.second[s.space] = m && second;
-            if (!s.pad && s.space == 2) said.insert(c);
+            if (s.space == 2) said[s.pad].insert(c);
         }
     for (auto& [c, d] : g_kb)   // a default key of the port's that the player gave to the game
-        if (d.m[2] && d.m[0] && !said.count(c)) d.m[2] = 0;
+        if (d.m[2] && d.m[0] && !said[0].count(c)) d.m[2] = 0;
+    for (auto& [c, d] : g_pb)   // a default View combination that the player gave to the game
+        if (c.size() > 1 && d.m[2] && d.m[0] && !said[1].count(c)) d.m[2] = 0;
     std::memset(g_mode, 0, sizeof g_mode);
     for (auto& [k, v] : xsgcfg::Raw("modes")) {
         uint32_t m;
@@ -789,6 +807,7 @@ uint32_t Live(const Does& d) {
    player explores; the large map, photo mode and the inspector while they can open. */
 bool Ready(uint32_t act) {
     return (act & (kFastForward | kGoal | kPauseMenu | kScreenshot | kNextProfile | kMinimap)) ||
+           (act & kQuickSave && xsgcfg::ModernUi()) ||
            (act & kQuickHeal && pcui::Exploring() && xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off") ||
            (act & kLargeMap && xsgui::MapReady()) || (act & kPhotoMode && xsgui::PhotoReady()) ||
            (act & kInspector && xsgui::InspectReady());
@@ -931,6 +950,14 @@ uint32_t PadActs(uint32_t b, uint32_t hit, uint32_t* held) {
     *held = hold;
     return press;
 }
+bool ViewShortcuts() {
+    for (const auto& [b, act] : kViewShortcuts) {
+        const auto it = g_pb.find(Codes{SDL_GAMEPAD_BUTTON_BACK, b});
+        if (it == g_pb.end() || it->second.m[2] != act || it->second.m[0]) return false;
+    }
+    return true;
+}
+bool PadCombined(int b) { return g_parts[1].count(b) > 0; }
 bool PadHas(int b) {
     bool pads = false;
     for (auto& [id, p] : g_pads)

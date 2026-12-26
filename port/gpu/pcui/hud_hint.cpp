@@ -15,6 +15,8 @@
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
 
+#include <SDL3/SDL_gamepad.h>
+
 #include <algorithm>
 #include <cstdlib>
 #include <string>
@@ -23,8 +25,8 @@ namespace pcui {
 namespace {
 
 /* In the order they come: each waits for the ones before it, but the fight's, which has a place of its own */
-enum Tip { kMove, kLook, kTalk, kMenu, kMap, kPause, kTarget, kTips };
-constexpr float kWait[kTips] = {4, 2, 8, 20, 20, 25, 1.5f};   // seconds of the field (the choice of an attack) before it shows
+enum Tip { kMove, kLook, kTalk, kMenu, kMap, kPause, kTarget, kShort, kTips };   // (their bits are kept: new ones at the end)
+constexpr float kWait[kTips] = {4, 2, 8, 20, 20, 25, 1.5f, 30};   // seconds of the field (the choice of an attack) before it shows
 constexpr float kLife = 12, kIn = 0.3f, kOut = 0.4f, kDoneFor = 1.1f;
 constexpr int kTries = 3;
 constexpr float kFoot = 150, kH = 64;                     // the card's foot above the window's, its height
@@ -97,12 +99,13 @@ bool Fits(int t, const Now& n) {
     case kTarget: return n.fight;
     case kLook: return n.field && xsginput::Looking();
     case kMap: return n.field && xsgui::MapReady() && (ui.device != kPad || xsginput::ActPad(xsginput::kLargeMap) >= 0);
+    case kShort: return n.field && ui.device == kPad && xsginput::ViewShortcuts();   // View and the d-pad, on a pad only
     default: return n.field;
     }
 }
 bool Waits(int t) {             // for one before it
     for (int i = 0; i < t && t != kTarget; ++i)
-        if (!IsDone(i) && (i != kLook || xsginput::Looking()) && (i != kMap || xsgui::MapReady())) return true;
+        if (i != kTarget && !IsDone(i) && (i != kLook || xsginput::Looking()) && (i != kMap || xsgui::MapReady())) return true;
     return false;
 }
 
@@ -118,6 +121,8 @@ const char* Says(int t) {
     case kMap: return MouseWay() ? _("Map of the area: click the small map") : _("Map of the area");   // pointer.cpp: the minimap takes a click
     case kPause: return _("Pause and settings");
     case kTarget: return _("Choose another target");
+    // TR: View held, then a direction of the d-pad; the arrows are the d-pad's
+    case kShort: return _("Hold, then \xe2\x86\x91 goal, \xe2\x86\x93 heal, \xe2\x86\x90 quick save, \xe2\x86\x92 fast-forward");
     default: return "";
     }
 }
@@ -160,6 +165,13 @@ float Keys(int t, float x, float cy, float h, bool draw) {
         w += (k > 0 ? k : KeyCap(esc.empty() ? "F1" : esc.c_str(), x, cy, h, col, draw)) + h * 0.18f;
         break;
     }
+    case kShort:
+        if (const float k = PadButton(xsgui::kBack, x, cy, h, draw); k > 0) w += k;
+        else w += KeyCap(xsginput::PadLabel(SDL_GAMEPAD_BUTTON_BACK).c_str(), x, cy, h, col, draw);   // Share, Create
+        if (draw) Text(kRow, x + w + h * 0.3f, cy, c::kText2, "+", kC);
+        w += h * 0.6f;
+        glyph(PM_GLYPH_DPAD);
+        break;
     case kTarget:
         if (pad) glyph(PM_GLYPH_DPAD);
         else glyph(PM_GLYPH_LEFT), glyph(PM_GLYPH_RIGHT);
@@ -243,6 +255,8 @@ void HintDraw() {
     Text(kRow, kx + kw + 20, r.cy(), done > 0 ? Mix(c::kText, c::kText2, done) : c::kText, say);
     ui.a = keep;
 }
+
+void HintShortcutUsed() { SetDone(kShort); }
 
 void HintsAgain() {
     g_done = 0, g_loaded = true, g_tip = -1, g_calm = 0;

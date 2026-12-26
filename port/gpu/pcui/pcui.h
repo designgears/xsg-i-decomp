@@ -65,6 +65,7 @@ void GoalDraw();
 bool HintUp(double now);
 void HintDraw();
 void HintsAgain();
+void HintShortcutUsed();      // View with the d-pad did one of its shortcuts: their hint is done
 
 /* The pictures of the U.M.N. text being read (GPU_MSG_UI_DOC; page_umn.cpp). */
 void UmnPictures(uint32_t serial, uint32_t files, const uint8_t* payload, uint32_t len);
