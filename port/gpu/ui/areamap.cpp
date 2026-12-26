@@ -245,7 +245,10 @@ void MapLift(ImVec2 c, float s, ImU32 col) {
     ui.dl->AddTriangleFilled({c.x, c.y + h * 0.75f}, {c.x + h * 0.45f, c.y + h * 0.1f}, {c.x - h * 0.45f, c.y + h * 0.1f}, col);
 }
 
-const char* AreaWhyIcon(int why) { return why == AREA_WHY_STORY ? ic::kClock : why == AREA_WHY_SEGMENT ? ic::kHexagon : ic::kLock; }
+const char* AreaWhyIcon(int why) {
+    return why == AREA_WHY_STORY ? ic::kClock : why == AREA_WHY_SEGMENT ? ic::kHexagon : why == AREA_WHY_KEY ? ic::kKey
+         : why == AREA_WHY_OTHER_SIDE ? ic::kSwap : ic::kLock;
+}
 
 namespace {
 
@@ -268,6 +271,18 @@ float ArrowSize(const View& v) { return std::clamp(v.k * 8 * 0.7f, 10 * ui.s, 18
 
 /* A room's ways out as its card lists them: one per doorway */
 struct Way { int door, to, kind, state, why; float x, z, dx, dz; };
+
+/* A door its script opens with a key item: the key's name once the party has it (not before: it would tell what comes) */
+const char* KeyNeeded(int door) {
+    static char t[96];
+    for (int k = 0; k < std::min(g_area.keys, int32_t(AREA_KEYS)); ++k)
+        if (g_area.key[k].room == door && g_area.key[k].name[0]) {
+            // TR: %s is a key item's name as the game has it ("Master Key")
+            TF(t, sizeof t, "Needs the %s", g_area.key[k].name);
+            return t;
+        }
+    return _("Needs a key");
+}
 int Ways(int room, Way* way) {
     int ways = 0;
     for (int i = 0; i < std::min(g_area.doors, int32_t(AREA_DOORS)); ++i) {
@@ -280,6 +295,8 @@ int Ways(int room, Way* way) {
         if (twin) continue;
         way[ways++] = w;
     }
+    // shut ones first: the card lists as many as fit, and why a way is shut is what a player stuck in the room looks for
+    std::stable_partition(way, way + ways, [](const Way& w) { return (w.state & AREA_DOOR_LOCKED) != 0; });
     return ways;
 }
 
@@ -780,6 +797,8 @@ void AreaRoomCard(const R& box) {
         const char* state = !(w.state & AREA_DOOR_LOCKED) ? (w.state & AREA_DOOR_USED ? _("Used") : _("Not used yet"))
                             : w.why == AREA_WHY_STORY ? _("Opens later in the story")
                             : w.why == AREA_WHY_SEGMENT ? (to.segment_state & AREA_SEG_DECODER ? _("Open it with the decoder") : _("Needs its decoder"))
+                            : w.why == AREA_WHY_KEY ? KeyNeeded(w.door)
+                            : w.why == AREA_WHY_OTHER_SIDE ? _("Locked from the other side")
                                                         : _("Locked when you saw it");
         Text(kRow, d.x + 36, y, w.state & AREA_DOOR_USED ? c::kText2 : c::kText, place.c_str(), kL, d.w - 36 - nw);
         const float under = Step(kRow, kLabel, 27);   // the two lines apart as their sizes are
@@ -793,7 +812,7 @@ void AreaRoomCard(const R& box) {
 namespace {
 /* What the level shown has of each thing the legend can name */
 struct OnSheet {
-    bool you, kind[4], used, fresh, why[3], ladder, lift, mark[4], goal, goal_door, segment, decoder, lost;
+    bool you, kind[4], used, fresh, why[5], ladder, lift, mark[4], goal, goal_door, segment, decoder, lost;
 };
 OnSheet Present() {
     OnSheet p{};
@@ -812,7 +831,7 @@ OnSheet Present() {
         if (Room(o.room).sheet != g_cam.sheet || !(Room(o.room).state & AREA_SEEN) || !Shown(o)) continue;
         if (o.kind == AREA_KIND_LADDER) p.ladder = true;
         else if (o.kind == AREA_KIND_LIFT) p.lift = true;
-        if (o.state & AREA_DOOR_LOCKED) p.why[std::clamp(int(o.why), 0, 2)] = true;
+        if (o.state & AREA_DOOR_LOCKED) p.why[std::clamp(int(o.why), 0, 4)] = true;
         else if (o.kind == AREA_KIND_DOOR) (o.state & AREA_DOOR_USED ? p.used : p.fresh) = true;
         p.goal_door |= d == g_area.goal_door;
     }
@@ -856,6 +875,8 @@ float Legend(const R& box, bool drawn) {
     item(on.why[0], _("Locked when you saw it"), [&](float cx, float cy) { IconAt(ic::kLock, cx, cy, 28, A(c::kDown)); });
     item(on.why[AREA_WHY_STORY], _("Opens later in the story"), [&](float cx, float cy) { IconAt(ic::kClock, cx, cy, 28, A(c::kDown)); });
     item(on.why[AREA_WHY_SEGMENT], _("Opens with its Segment Address"), [&](float cx, float cy) { IconAt(ic::kHexagon, cx, cy, 28, A(c::kDown)); });
+    item(on.why[AREA_WHY_KEY], _("Opens with a key item"), [&](float cx, float cy) { IconAt(ic::kKey, cx, cy, 28, A(c::kDown)); });
+    item(on.why[AREA_WHY_OTHER_SIDE], _("Unlocked from the other side"), [&](float cx, float cy) { IconAt(ic::kSwap, cx, cy, 28, A(c::kDown)); });
     item(on.ladder, _("Ladder"), [&](float cx, float cy) { MapLadder({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
     item(on.lift, _("Lift"), [&](float cx, float cy) { MapLift({cx * ui.s, cy * ui.s}, s, A(c::kText)); });
     item(on.mark[AREA_MARK_SAVE], _("Save point"), [&](float cx, float cy) { IconAt(ic::kFloppyDisk, cx, cy, 28, A(c::kPoints)); });

@@ -4918,7 +4918,8 @@ msgstr ""
 msgid "Not in the party right now."
 msgstr ""
 
-#: port/gpu/pcui/page_shop.cpp:243
+#. %s is a key item's name as the game has it ("Master Key")
+#: port/gpu/pcui/page_shop.cpp:243 port/gpu/ui/areamap.cpp:281
 #, c-format
 msgid "Needs the %s"
 msgstr ""
@@ -9373,6 +9374,10 @@ msgstr ""
 msgid "Opponent %d / 4"
 msgstr ""
 
+#: port/gpu/ui/areamap.cpp:284
+msgid "Needs a key"
+msgstr ""
+
 #: port/gpu/ui/areamap.cpp:293
 msgid "Top"
 msgstr ""
@@ -9531,6 +9536,10 @@ msgstr ""
 msgid "Needs its decoder"
 msgstr ""
 
+#: port/gpu/ui/areamap.cpp:799
+msgid "Locked from the other side"
+msgstr ""
+
 #: port/gpu/ui/areamap.cpp:783 port/gpu/ui/areamap.cpp:856
 msgid "Locked when you saw it"
 msgstr ""
@@ -9561,6 +9570,14 @@ msgstr ""
 
 #: port/gpu/ui/areamap.cpp:858
 msgid "Opens with its Segment Address"
+msgstr ""
+
+#: port/gpu/ui/areamap.cpp:876
+msgid "Opens with a key item"
+msgstr ""
+
+#: port/gpu/ui/areamap.cpp:877
+msgid "Unlocked from the other side"
 msgstr ""
 
 #: port/gpu/ui/areamap.cpp:859

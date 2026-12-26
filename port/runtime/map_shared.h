@@ -61,6 +61,7 @@ typedef struct {
 #define AREA_FIND_NAME 32
 #define AREA_SHOPS 2                        /* shop rooms in a place: the Elsa and the Kukai Foundation have 2 */
 #define AREA_SHOP_TEXT 360
+#define AREA_KEYS 8                         /* doors a key item opens, in a place: cf0840 has 3 */
 enum { AREA_SEEN = 1,                       /* been there */
        AREA_KNOWN = 2,                      /* a door to it has been seen: its outline, no name */
        AREA_HERE = 4,
@@ -82,7 +83,9 @@ typedef struct {
 typedef struct { int32_t pt, n; } AreaLoop;
 enum { AREA_KIND_DOOR = 0, AREA_KIND_LADDER, AREA_KIND_LIFT };
 enum { AREA_WHY_STORY = 1,                  /* a script opens it later: a door only scripts open, or a flag the exit tests */
-       AREA_WHY_SEGMENT };                  /* it leads to a Segment Address's prize not yet opened */
+       AREA_WHY_SEGMENT,                    /* it leads to a Segment Address's prize not yet opened */
+       AREA_WHY_KEY,                        /* its script opens it with a key item (MapArea.key[] names it) */
+       AREA_WHY_OTHER_SIDE };               /* it is unlocked from the room behind it */
 typedef struct {
     int16_t room, to;                       /* indices in room[] */
     AreaPt at;                              /* the exit's strip, or the landing */
@@ -118,6 +121,8 @@ typedef struct {
     AreaFind find[AREA_FINDS];
     int32_t shops;
     AreaShop shop[AREA_SHOPS];
+    int32_t keys;
+    AreaFind key[AREA_KEYS];                /* room: the door[] an AREA_WHY_KEY is on; name: its key item's, "" until the party has it */
 } MapArea;
 
 typedef struct {

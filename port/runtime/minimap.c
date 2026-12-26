@@ -166,7 +166,8 @@ static void door(const unsigned char *u, int i, int at)
     now.mark[at].state = lead[DOOR_TYPE] | (lead[UNIT_USED] ? MAP_DOOR_OPEN : 0);
 }
 
-/* areamap.c: a door only a script opens (type 2) stands closed within reach of (x, z), so the exit there waits on the story */
+/* areamap.c: a door only a script opens (type 2) stands closed within reach of (x, z), so the exit there waits on the story: its
+   map unit's serial (the scripts' number for it, areamap_holds.h), -1 none */
 int xsg_minimap_held_door(float x, float z, float reach)
 {
     for (int i = 0; i < 64; i++) {
@@ -175,9 +176,9 @@ int xsg_minimap_held_door(float x, float z, float reach)
             continue;
         const float dx = f32at(u, UNIT_REST) - x, dz = f32at(u, UNIT_REST + 8) - z;
         if (dx * dx + dz * dz <= reach * reach)
-            return 1;
+            return (short)u16at(u, UNIT_SERIAL);
     }
-    return 0;
+    return -1;
 }
 
 static void marks(void)

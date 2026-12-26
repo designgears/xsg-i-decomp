@@ -13,6 +13,7 @@
 #include "areamap.h"
 #include "gpu_ipc.h"
 #include "map_shared.h"
+#include "pcmenu/pm_common.h"
 #include "pcmenu/pm_progress.h"
 #include "pcmenu/pm_save.h"
 #include "pcmenu/pm_shop.h"
@@ -20,6 +21,7 @@
 #include "xsg_rt.h"
 
 #include "areamap_table.h"
+#include "areamap_holds.h"
 
 extern void *xsg_gpu_shm_base(void);
 extern int xglCdSync(void);
@@ -43,6 +45,8 @@ enum { TRAIL_VERSION = 1 };
 
 /* what the player knows, by area_rooms[] / area_doors[] index; story: shut by a script for now (AREA_WHY_STORY) */
 static unsigned char seen[(ROOMS + 7) / 8], used[(DOORS + 7) / 8], shut[(DOORS + 7) / 8], story[(DOORS + 7) / 8];
+/* the area_holds[] entry (+1) of the script door seen holding each door shut, since the game was loaded (0: none seen) */
+static short hold_of[DOORS];
 static int last_room = -1, last_point = -1;
 
 static MapArea area;
@@ -430,8 +434,60 @@ static int sealed(int k)
     return ways == 1;
 }
 
+/* the scene's init makes area_holds[h]'s door one only scripts open, by the story's flags now */
+static int hold_on(int h)
+{
+    const int v = area_holds[h].flag ? xglFlagsGet(area_holds[h].flag, 1) : 0;
+    return !area_holds[h].flag || (area_holds[h].eq ? v == area_holds[h].value : v != area_holds[h].value);
+}
+
+/* the area_holds[] entry of the script door holding door d shut, -1 not known: the one seen there, else (a room not entered since
+   the load) the one reason all doors its scenes make shut now have; none when the exit's own flag test is what holds it */
+static int hold_by(int d)
+{
+    int h = hold_of[d] - 1;
+    if (h >= 0)
+        return h;
+    for (int i = 0; i < COUNT(area_scenes); i++) {
+        if (area_scenes[i].room != area_doors[d].room)
+            continue;
+        for (int c = 0; c < COUNT(area_conds); c++)
+            if (area_conds[c].scene == area_scenes[i].scene && area_conds[c].trigger == area_doors[d].trigger)
+                return -1;
+        for (int k = 0; k < COUNT(area_holds); k++)
+            if (area_holds[k].scene == area_scenes[i].scene && hold_on(k)) {
+                if (h >= 0 && (area_holds[k].why != area_holds[h].why || area_holds[k].arg != area_holds[h].arg))
+                    return -1;
+                h = k;
+            }
+    }
+    return h;
+}
+
+/* why door[i] (area_doors[d]) is held shut: what its script door opens with; a key item's name once the party has it */
+static int why_held(int i, int d)
+{
+    const int h = hold_by(d);
+    if (h < 0)
+        return AREA_WHY_STORY;
+    if (area_holds[h].why == AREA_WHY_KEY && area.keys < AREA_KEYS) {
+        const int packed = PM_PACK(PM_CAT_KEY, area_holds[h].arg);
+        AreaFind *k = &area.key[area.keys++];
+        k->room = i;
+        k->name[0] = 0;
+        if (pm_owned(packed) > 0) {
+            char name[PM_NAME];
+            pm_name(name, sizeof name, packed);
+            pm_key_text(name);
+            snprintf(k->name, AREA_FIND_NAME, "%.31s", name);
+        }
+    }
+    return area_holds[h].why;
+}
+
 static void know(void)
 {
+    area.keys = 0;
     for (int k = 0; k < area.n; k++) {
         const int r = index_of[k];
         area.room[k].state = BIT(seen, r) ? AREA_SEEN : 0;
@@ -440,7 +496,7 @@ static void know(void)
         const int d = doors_of[i];
         AreaDoor *o = &area.door[i];
         o->state = (int16_t)((BIT(used, d) ? AREA_DOOR_USED : 0) | (BIT(shut, d) || BIT(story, d) ? AREA_DOOR_LOCKED : 0));
-        o->why = BIT(story, d) ? AREA_WHY_STORY : 0;
+        o->why = (int16_t)(BIT(story, d) ? why_held(i, d) : 0);
         if (!(o->state & AREA_DOOR_USED) && sealed(o->to))
             o->state |= AREA_DOOR_LOCKED, o->why = AREA_WHY_SEGMENT;
         if (area.room[o->room].state & AREA_SEEN)
@@ -557,6 +613,7 @@ void xsg_areamap_frame(unsigned active, unsigned present)
 
     if (point < last_point) {   /* a new game: what was known is the old one's (a load sets the point first) */
         memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut), memset(story, 0, sizeof story);
+        memset(hold_of, 0, sizeof hold_of);
         last_room = -1;
         changed = 1;
     }
@@ -581,13 +638,20 @@ void xsg_areamap_frame(unsigned active, unsigned present)
             if (off != BIT(shut, d))
                 off ? SET(shut, d) : CLEAR(shut, d), changed = 1;
         }
-    /* shut by a script for now: a door only scripts open stands shut on the exit, or the exit's flag test fails here */
+    /* shut by a script for now: a door only scripts open stands shut on the exit (its trigger off, or still on behind a door
+       whose scene made it one by a story flag that says so now: cf3120's west door), or the exit's flag test fails here */
     for (int i = 0; i < area.doors && area.here >= 0 && index_of[area.here] == r; i++) {
         const int d = doors_of[i], t = area_doors[d].trigger;
-        int held;
+        int held, serial = -1, hold = -1;
         if (area_doors[d].room != r || t < 0 || t >= 32 || !(present >> t & 1))
             continue;
-        held = BIT(shut, d) && xsg_minimap_held_door(strip_x[i], strip_z[i], 3.0f);
+        serial = xsg_minimap_held_door(strip_x[i], strip_z[i], 3.0f);
+        for (int k = 0; k < COUNT(area_holds) && serial >= 0; k++)
+            if (area_holds[k].scene == (int)(scene & 0xffff) && area_holds[k].serial == serial)
+                hold = k;
+        held = serial >= 0 && (BIT(shut, d) || (hold >= 0 && area_holds[hold].flag && hold_on(hold)));
+        if (hold + 1 != hold_of[d])
+            hold_of[d] = (short)(hold + 1), changed = 1;
         for (int c = 0; c < COUNT(area_conds); c++)
             if (area_conds[c].scene == (int)(scene & 0xffff) && area_conds[c].trigger == t) {
                 const int v = xglFlagsGet(area_conds[c].flag, area_conds[c].width);
@@ -629,6 +693,7 @@ void xsg_areamap_store(unsigned char *trail, int size)
 void xsg_areamap_restore(const unsigned char *trail, int size, int point)
 {
     memset(seen, 0, sizeof seen), memset(used, 0, sizeof used), memset(shut, 0, sizeof shut), memset(story, 0, sizeof story);
+    memset(hold_of, 0, sizeof hold_of);
     if (trail[0] == TRAIL_VERSION && size >= 1 + (int)(sizeof seen + sizeof used + sizeof shut)) {
         memcpy(seen, trail + 1, sizeof seen);
         memcpy(used, trail + 1 + sizeof seen, sizeof used);
