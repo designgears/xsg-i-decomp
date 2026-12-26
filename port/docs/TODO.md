@@ -7,30 +7,21 @@ As of 2026-12-26. Take a line out when it is done.
 The open things in order of how many players meet them and how bad they are (2026-12-26: the docs, notes, tools, commits and
 reports of the agents since 2026-12-22 read together, what was settled since taken out). The sections after it hold the details.
 
-1. A ladder on a wall in front of her: at its top she does not climb over but steps off to the side its top strip is on, by the
-   stick left or right (`get_ladder.c On_Ladder`, as on the PS2; cf0860's, which the route leaves so). Pushed up, she only stops,
-   and nothing says what to do: issue 3's "yellow ladder with an invisible ceiling" by the subway's platform is cf2540's ladder 0,
-   8.4 m up to a catwalk that only it reaches (found in the floor meshes, `.work/tools/digreports/ladderscan.py`, `meshparts.py`;
-   `.work/shots/digreports/kas20_mesh.png`). Not climbed in a run: the route's walker did not reach its foot from `m_cf2540`.
-   Wanted: a first-time hint at such a ladder's top (`hud_hint.cpp`, with the ladder's state from the game), or up stepping off
-   to the nearer side.
-2. New engine, ev1310 from the Theater: parts of the room black 15 s in, two runs of many; cause unknown (Bugs).
-3. The window as a player has it: alt-tab, a second monitor, the PC's sleep, real minimising (only a virtual X screen so far); the
-   mouse on the pause card and on fast-forward.
-4. Real gamepads: rumble, paddles, the touchpad, two pads, a pad in the background were only run through SDL's virtual pad
+1. New engine, ev1310 from the Theater: parts of the room black 15 s in, two runs of many. The likely cause, a texture the
+   card had no room for, is fixed; not proven to be this one (Bugs).
+2. The window on Windows and the Mac: alt-tab, a second monitor, sleep, a title bar held, a second start were tried on Linux only.
+3. Real gamepads: rumble, paddles, the touchpad, two pads, a pad in the background were only run through SDL's virtual pad
    (Accessibility and controls).
-5. Windows and the Mac: most of the new engine never run on Windows or under MoltenVK or KosmicKrisp; other cards than the three
+4. Windows and the Mac: most of the new engine never run on Windows or under MoltenVK or KosmicKrisp; other cards than the three
    (The new graphics engine). On the Mac, Cmd+Q quits without asking, the app menu reads "Quit xsg-gpu", and F11 does nothing after
    the system's own full screen (an audit's finding, not checked again).
-6. A load during play: the first one or two pictures show the old room 4:3 with black beside it, about 33 ms, every load from the
-   native menu (Bugs). The flip page is taken for a 2D-only picture and narrowed (`Shaped`, eg_scene.cpp; `Beside`, eg_prim.cpp).
-7. Menus in other languages and mods with 3D models are being worked on; settings and saves of older releases were carried
+5. Menus in other languages and mods with 3D models are being worked on; settings and saves of older releases were carried
    over from the v0.1.48 Linux release only (Never tested).
-8. HDR never seen on an HDR screen (The new graphics engine).
-9. The test player only: weaker than the play plan before cf2420's first fight, Tiamat and the street's two Gigas, helped with
+6. HDR never seen on an HDR screen (The new graphics engine).
+7. The test player only: weaker than the play plan before cf2420's first fight, Tiamat and the street's two Gigas, helped with
    `one_hit` there (The story, played).
-10. A development build finds no texture network (`sr/...f16`) outside an AppImage or a package: `eg_surface.cpp` looks only beside
-    the executable.
+8. A development build finds no texture network (`sr/...f16`) outside an AppImage or a package: `eg_surface.cpp` looks only beside
+   the executable.
 
 ## The new graphics engine (ENGINE.md)
 
@@ -484,8 +475,6 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round), nor in twelve on 2026-12-26 (`engine_drops` with its new count of texels no
   upload wrote, `engine_nap` up to 200 ms, the validation layer). The one fault found that draws this is a texture image the card had no room for, kept
   empty to the scene's end; that is fixed (ENGINE.md, Tests: `engine_fail`). Whether it was ev1310's is not known: eight runs at once were not tried again.
-- A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
-  pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
 - The mouse's paths (MOUSE.md, field_path.c; planned in every room by `.work/tools/path/allrooms.c`): one way of 73303 missed,
   cf2070's mesh part 3 lays two planks over each other at (1.5, 7.2, 9.5): from there she walks straight or toward the street below
   only part way. Not checked: Windows; a way of more than 32 points (GNK11 and GNK12's tower ramps) with the game.
