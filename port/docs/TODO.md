@@ -20,8 +20,6 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
 6. HDR never seen on an HDR screen (The new graphics engine).
 7. The test player only: weaker than the play plan before cf2420's first fight, Tiamat and the street's two Gigas, helped with
    `one_hit` there (The story, played).
-8. A development build finds no texture network (`sr/...f16`) outside an AppImage or a package: `eg_surface.cpp` looks only beside
-   the executable.
 
 ## The new graphics engine (ENGINE.md)
 
@@ -228,7 +226,6 @@ Left over:
   nothing measurable (MACOS.md, "Speed as a player has it"); where those 10 ms go is open (its colour traffic is about 1.5).
   Parts with FBA still draw their alpha first by itself (`eg_scene.cpp` Add), as prims did before dual-source blending. A Pro or Max
   chip, which would afford High, gets Standard at a first start as the M1 does: not tried.
-- A development build finds no texture network (`sr/...f16`) outside an AppImage or a package, on Linux too: `eg_surface.cpp` looks only beside the executable.
 
 ## Windows (WINDOWS.md)
 
