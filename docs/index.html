@@ -156,7 +156,7 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
 /* in motion: every .stage is taller than the screen by --run, and its .hold stays while that much is scrolled */
 .live .stage { position: relative; height: calc(var(--vh) + var(--run)); }
 .live .stage > .hold { position: sticky; top: 0; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
-.live .hero { --run: 230vh; } .live #graphics { --run: 400vh; scroll-margin-top: -36vh; } .live #camera { --run: 220vh; }
+.live .hero { --run: 185vh; } .live #graphics { --run: 400vh; scroll-margin-top: -36vh; } .live #camera { --run: 220vh; }
 .live #menus { --run: 420vh; } .live #battles { --run: 120vh; } .live #wide { --run: 130vh; padding: 0; } .live #extras { --run: 230vw; }
 .live h1, .live .deck button, .live .lay img, .live .track { will-change: transform; }
 
@@ -449,7 +449,7 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
   // The opening: the scroll runs Shion down the catapult and into the light
   const hero = one('.hero'), h1 = one('h1'), go = one('.hero .go'), run = new Film(one('canvas', hero));
   const opening = p => {
-    run.at = span(p, 0, .94) * 95; run.draw();
+    run.at = span(p, 0, .94) * ((run.head?.n || 76) - 1); run.draw();
     const t = span(p, .04, .62); h1.style.transform = `scale(${1 + t * t * 5})`; h1.style.opacity = 1 - span(p, .3, .56);
     go.style.opacity = 1 - span(p, .08, .3); go.style.visibility = p > .3 ? 'hidden' : ''; go.style.transform = `translateY(${span(p, .08, .3) * -40}px)`;
     one('.film', hero).style.transform = `scale(${1 + ease(span(p, .7, 1)) * 1.1})`;
