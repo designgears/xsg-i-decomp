@@ -9,7 +9,9 @@
 /* the game's */
 extern int dataMoneyBoxChk(void);
 extern int dataMoneyBoxInc(int amount);
+extern int dataMoneyBoxDec(int amount);
 extern int MenuBoxInc(int packed);
+extern int MenuBoxDec(int packed);
 extern int MenuBoxMoneyGet(int packed, int selling);
 extern int PartyAllPartyGet(int *out, int mode);            /* party.c: the attack party, then the reserves */
 extern unsigned char *dataUnitOrgGet(int id);               /* ov01 data_unit_org_get.c */
@@ -20,10 +22,10 @@ typedef struct ObjectTask ObjectTask;
 extern int unitTblGet(int side, ObjectTask ***table);
 extern void *calcUPGet(ObjectTask *unit);
 
-#define MONEY_MAX 999999999                 /* data.c dataMoneyBoxInc */
+#define MONEY_MAX PM_CHEATS_MONEY_MAX
 #define EXP_MAX 9999999                     /* calc.c calcResultSub */
-#define POINTS_MAX 9999
-#define STACK 99                            /* data.c dataBoxInc */
+#define POINTS_MAX PM_CHEATS_POINTS_MAX
+#define STACK PM_CHEATS_STACK
 #define CHA_EXP 0x00                        /* dataPlChaGet: experience, what the next level lacks, T.Pts, E.Pts, S.Pts */
 #define CHA_NEXT 0x04
 #define CHA_POINTS 0x0C
@@ -60,10 +62,48 @@ static int members(int ids[16])
     return n;
 }
 
+/* An item of the inventory's first kind that has a name: those the game has */
+static int named_item(int id, char *name, int size)
+{
+    if (id < 1 || id > PM_ITEMS_ITEM)
+        return 0;
+    pm_name(name, size, PM_PACK(PM_CAT_ITEM, id));
+    return name[0] != 0;
+}
+
 void pm_cheats_publish(PmCheats *out)
 {
+    extern int xsg_in_game;
+    int ids[16], n;
+
     out->used = xsg_cheats_used();
     out->fight = xsg_fight_on();
+    if (!xsg_in_game || out->fight)     /* nothing to edit then: a fight has the values in its own records */
+        return;
+    out->money = dataMoneyBoxChk();
+    n = members(ids);
+    for (int i = 0; i < n && out->n_members < PM_CHARS; i++) {
+        PmCheatsMember *m = &out->member[out->n_members++];
+        const unsigned char *para = calcTotalParaMenu(ids[i], 0, 0);   /* first: it cuts HP and EP to the maxima */
+        const unsigned char *org = dataUnitOrgGet(ids[i]), *cha = dataPlChaGet(ids[i]);
+        m->id = ids[i];
+        m->level = (signed char)org[ORG_LEVEL];
+        m->hp = s16at(org, UP_HP);
+        m->hp_max = s16at(para, UP_HP_MAX);
+        m->ep = s16at(org, UP_EP);
+        m->ep_max = s16at(para, UP_EP_MAX);
+        for (int k = 0; k < 3; k++)
+            m->points[k] = s32at(cha, CHA_POINTS + 4 * k);
+        pm_name(m->name, sizeof m->name, PM_PACK(PM_CAT_CHAR, ids[i]));
+    }
+    for (int id = 1; id <= PM_ITEMS_ITEM; id++) {
+        PmCheatsItem *it = &out->item[out->n_items];
+        if (!named_item(id, it->name, sizeof it->name))
+            continue;
+        it->id = id;
+        it->count = pm_owned(PM_PACK(PM_CAT_ITEM, id));
+        out->n_items++;
+    }
 }
 
 static int money(PmReply *r)
@@ -122,20 +162,25 @@ static int points(PmReply *r)
 
 /* As a fight's experience does it (calc.c calcResultSub, calcLvUp): what this level lacks, so the next one comes with
    what it brings, Skills learned at it too */
+static int level_up(int id)
+{
+    unsigned char *cha = dataPlChaGet(id);
+    const int lacks = s32at(cha, CHA_NEXT) > 0 ? s32at(cha, CHA_NEXT) : 1, exp = s32at(cha, CHA_EXP);
+    char learned[0x3C] = {0};
+
+    if ((signed char)dataUnitOrgGet(id)[ORG_LEVEL] >= PM_CHEATS_LEVEL_MAX)
+        return 0;
+    put32(cha, CHA_EXP, exp > EXP_MAX - lacks ? EXP_MAX : exp + lacks);
+    return calcLvUp(id, lacks, learned) != 0;
+}
+
 static int level(PmReply *r)
 {
     int ids[16], up = 0;
     const int n = members(ids);
 
-    for (int i = 0; i < n; i++) {
-        unsigned char *cha = dataPlChaGet(ids[i]);
-        const int lacks = s32at(cha, CHA_NEXT) > 0 ? s32at(cha, CHA_NEXT) : 1, exp = s32at(cha, CHA_EXP);
-        char learned[0x3C] = {0};
-        if ((signed char)dataUnitOrgGet(ids[i])[ORG_LEVEL] >= 99)
-            continue;
-        put32(cha, CHA_EXP, exp > EXP_MAX - lacks ? EXP_MAX : exp + lacks);
-        up += calcLvUp(ids[i], lacks, learned) != 0;
-    }
+    for (int i = 0; i < n; i++)
+        up += level_up(ids[i]);
     if (!up)
         return pm_deny(r, "Everyone is at level 99.");
     snprintf(r->msg, sizeof r->msg, "Everyone is one level higher.");
@@ -175,6 +220,82 @@ static int heal(PmReply *r)
     return PM_OK;
 }
 
+static int is_member(int id)
+{
+    int ids[16];
+    const int n = members(ids);
+
+    for (int i = 0; i < n; i++)
+        if (ids[i] == id)
+            return 1;
+    return 0;
+}
+
+#define OUTSIDE(v, lo, hi) ((v) < (lo) || (v) > (hi))
+
+/* One value, within what the game holds: the UI's steps stay inside, a typed number may not */
+static int set(const PmCmd *c, PmReply *r)
+{
+    const int what = c->arg[0], who = c->arg[1], v = c->arg[2];
+    char name[PM_NAME];
+
+    if (what == PM_CHEATS_V_MONEY) {
+        const int had = dataMoneyBoxChk();
+        if (OUTSIDE(v, 0, MONEY_MAX))
+            return pm_deny(r, "Money goes from 0 to 999,999,999 G.");
+        if (v > had)
+            dataMoneyBoxInc(v - had);
+        else if (v < had)
+            dataMoneyBoxDec(had - v);
+        return PM_OK;
+    }
+    if (what == PM_CHEATS_V_ITEM) {
+        const int packed = PM_PACK(PM_CAT_ITEM, who);
+        if (!named_item(who, name, sizeof name))
+            return pm_bad(r, "cheats: no such item");
+        if (OUTSIDE(v, 0, STACK))
+            return pm_deny(r, "You can carry from 0 to %d of an item.", STACK);
+        for (int k = 0; k < STACK && pm_owned(packed) < v; k++)
+            MenuBoxInc(packed);
+        for (int k = 0; k < STACK && pm_owned(packed) > v; k++)
+            MenuBoxDec(packed);
+        return PM_OK;
+    }
+    if (!is_member(who))
+        return pm_bad(r, "cheats: not a member");
+    unsigned char *org = dataUnitOrgGet(who), *cha = dataPlChaGet(who);
+    const unsigned char *para = calcTotalParaMenu(who, 0, 0);
+    switch (what) {
+    case PM_CHEATS_V_LEVEL: {
+        const int now = (signed char)org[ORG_LEVEL];
+        if (OUTSIDE(v, 1, PM_CHEATS_LEVEL_MAX))
+            return pm_deny(r, "Levels go from 1 to %d.", PM_CHEATS_LEVEL_MAX);
+        if (v < now)
+            return pm_deny(r, "A level only goes up, as in the game.");
+        while ((signed char)org[ORG_LEVEL] < v && level_up(who)) {}
+        return PM_OK;
+    }
+    case PM_CHEATS_V_HP:
+        if (OUTSIDE(v, 1, s16at(para, UP_HP_MAX)))
+            return pm_deny(r, "HP goes from 1 to %d, the most this character has now.", s16at(para, UP_HP_MAX));
+        put16(org, UP_HP, v);
+        return PM_OK;
+    case PM_CHEATS_V_EP:
+        if (OUTSIDE(v, 0, s16at(para, UP_EP_MAX)))
+            return pm_deny(r, "EP goes from 0 to %d, the most this character has now.", s16at(para, UP_EP_MAX));
+        put16(org, UP_EP, v);
+        return PM_OK;
+    case PM_CHEATS_V_TP:
+    case PM_CHEATS_V_ETP:
+    case PM_CHEATS_V_SP:
+        if (OUTSIDE(v, 0, POINTS_MAX))
+            return pm_deny(r, "Points go from 0 to %d.", POINTS_MAX);
+        put32(cha, CHA_POINTS + 4 * (what - PM_CHEATS_V_TP), v);
+        return PM_OK;
+    }
+    return pm_bad(r, "cheats: no such value");
+}
+
 int pm_cheats_cmd(const PmCmd *c, PmReply *r)
 {
     extern int xsg_in_game;
@@ -190,6 +311,7 @@ int pm_cheats_cmd(const PmCmd *c, PmReply *r)
     case PM_CHEATS_POINTS: code = points(r); break;
     case PM_CHEATS_LEVEL: code = level(r); break;
     case PM_CHEATS_HEAL: code = heal(r); break;
+    case PM_CHEATS_SET: code = set(c, r); break;
     default: return pm_bad(r, "cheats op");
     }
     if (code == PM_OK)

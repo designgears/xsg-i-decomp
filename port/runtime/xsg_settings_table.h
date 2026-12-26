@@ -144,6 +144,15 @@ XSG_SETTING("game.screenshot_dir", "XSG_SCREENSHOT_DIR", "", 0, 1, "Folder for m
 XSG_SETTING("cheat.one_hit", 0, "0", "0|1", 1, "Every enemy the party hits falls, except where the story makes it unbeatable.")
 XSG_SETTING("cheat.no_encounters", 0, "0", "0|1", 1, "Touching an enemy on the map starts no fight. Fights that the story starts still come.")
 XSG_SETTING("cheat.party_haste", 0, "0", "0|1", 1, "The party has its turns about twice as often, as under Haste.")
+XSG_SETTING("cheat.no_damage", 0, "0", "0|1", 1, "The party loses no HP, in an A.G.W.S. too. Fights the story lets you lose stay as they are.")
+XSG_SETTING("cheat.no_ailments", 0, "0", "0|1", 1, "Poison, Stop and the other bad states do not take on the party. Fights the story lets you lose stay as they are.")
+XSG_SETTING("cheat.keep_items", 0, "0", "0|1", 1, "Using an item, in a fight or in the menu, does not use it up.")
+XSG_SETTING("cheat.keep_ep", 0, "0", "0|1", 1, "Ethers, techs and weapons cost the party no EP.")
+XSG_SETTING("cheat.boost", 0, "0", "0|1", 1, "The party can always Boost.")
+XSG_SETTING("cheat.drops", 0, "off", "off|always|rare", 1, "off: the game's chance. always: every enemy drops an item. rare: the rare item where it has one.")
+XSG_SETTING("cheat.exp_rate", 0, "1", "1|2|3|5|10", 1, "Experience after a fight, times this, after the difficulty.")
+XSG_SETTING("cheat.money_rate", 0, "1", "1|2|3|5|10", 1, "Money after a fight, times this, after the difficulty.")
+XSG_SETTING("cheat.points_rate", 0, "1", "1|2|3|5|10", 1, "T.Pts, E.Pts and S.Pts after a fight, times this, after the difficulty.")
 
 /* ---- audio */
 XSG_SETTING("audio.enabled", "XSG_AUDIO", "1", "0|1", 1,

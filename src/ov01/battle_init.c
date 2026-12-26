@@ -1543,6 +1543,7 @@ int keyCmd2tid(ObjectTask *unit, int key);
 int keyCmd2wno(ObjectTask *unit, int key);
 unsigned char *dataEthGet(int id);
 void dataItmBoxDec(int id);
+extern int xsg_cheat_keep_items(void);  /* port/runtime/cheats.c */
 
 int convKey2unit(ObjectTask *arg0, void *arg1, void *arg2, int arg3) {
     int *out = (int *)arg1;
@@ -1579,7 +1580,8 @@ int convKey2unit(ObjectTask *arg0, void *arg1, void *arg2, int arg3) {
                     out[1] = 0;
                     out[3] = w;
                 }
-                dataItmBoxDec(in[2]);
+                if (!xsg_cheat_keep_items())
+                    dataItmBoxDec(in[2]);
                 break;
             case 22:
                 out[0] = 4;
@@ -1600,8 +1602,10 @@ int convKey2unit(ObjectTask *arg0, void *arg1, void *arg2, int arg3) {
                     out[1] = 2;
                     out[3] = w;
                 }
-                dataItmBoxDec(in[2]);
-                dataItmBoxDec(in[2]);
+                if (!xsg_cheat_keep_items()) {
+                    dataItmBoxDec(in[2]);
+                    dataItmBoxDec(in[2]);
+                }
                 break;
             }
         }
@@ -5256,6 +5260,7 @@ void monsGainInit(void)
 
 extern int calcSkill(ObjectTask *unit, int a, int b);
 extern const char D_00A442A0[];
+extern int xsg_cheat_drops(void);       /* port/runtime/cheats.c: 0 the game's chance, 1 always, 2 the rare one */
 
 void monsGainSet(int unit)
 {
@@ -5275,6 +5280,7 @@ void monsGainSet(int unit)
   int *cp;
   unsigned char *g;
   unsigned char *ar;
+  int drops;
   up = calcUPGet(arg0);
   mg = (char *) up;
   p150 = *((void **) (mg + 0x150));
@@ -5312,18 +5318,26 @@ void monsGainSet(int unit)
     {
       var_16 = 0x64;
     }
-    if ((rnd(0x64) < var_16) && (calcStatGet((BattleUnit *) arg0, 7, 8) == 0))
+    drops = xsg_cheat_drops();
+    if ((drops == 2 ? rec[0x11] != 0 : rnd(0x64) < var_16) && (calcStatGet((BattleUnit *) arg0, 7, 8) == 0))
     {
       grp = rec[0xE];
       id = rec[0x11];
     }
     else
-      if ((rnd(0x64) < rec[0xA]) && (calcStatGet((BattleUnit *) arg0, 7, 0x10) == 0))
+      if ((drops != 0 || rnd(0x64) < rec[0xA]) && (calcStatGet((BattleUnit *) arg0, 7, 0x10) == 0))
     {
       grp = rec[0xD];
       id = rec[0x10];
     }
-    if ((id != 0) && (itemGrpChk(grp, id) != 0))
+    if (drops != 0 && id == 0)
+    {   /* the one chosen is none, or was stolen: the other one */
+      if (rec[0x10] != 0 && (calcStatGet((BattleUnit *) arg0, 7, 0x10) == 0))
+        grp = rec[0xD], id = rec[0x10];
+      else if (rec[0x11] != 0 && (calcStatGet((BattleUnit *) arg0, 7, 8) == 0))
+        grp = rec[0xE], id = rec[0x11];
+    }
+    if ((id != 0) && (itemGrpChk(grp, id) != 0) && (*((int *) (((unsigned char *) (&monsGain)) + 0x54))) < 8)
     {
       g = (unsigned char *) (&monsGain);
       ar = g + 4;

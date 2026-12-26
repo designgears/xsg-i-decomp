@@ -375,6 +375,15 @@ environment variable the setting took over; it is no longer read.
 | `[cheat] one_hit` | `0` | 0, 1 | live | – | Every enemy the party hits falls, except where the story makes it unbeatable. |
 | `[cheat] no_encounters` | `0` | 0, 1 | live | – | Touching an enemy on the map starts no fight. Fights that the story starts still come. |
 | `[cheat] party_haste` | `0` | 0, 1 | live | – | The party has its turns about twice as often, as under Haste. |
+| `[cheat] no_damage` | `0` | 0, 1 | live | – | The party loses no HP, in an A.G.W.S. too. Fights the story lets you lose stay as they are. |
+| `[cheat] no_ailments` | `0` | 0, 1 | live | – | Poison, Stop and the other bad states do not take on the party. Fights the story lets you lose stay as they are. |
+| `[cheat] keep_items` | `0` | 0, 1 | live | – | Using an item, in a fight or in the menu, does not use it up. |
+| `[cheat] keep_ep` | `0` | 0, 1 | live | – | Ethers, techs and weapons cost the party no EP. |
+| `[cheat] boost` | `0` | 0, 1 | live | – | The party can always Boost. |
+| `[cheat] drops` | `off` | off, always, rare | live | – | off: the game's chance. always: every enemy drops an item. rare: the rare item where it has one. |
+| `[cheat] exp_rate` | `1` | 1, 2, 3, 5, 10 | live | – | Experience after a fight, times this, after the difficulty. |
+| `[cheat] money_rate` | `1` | 1, 2, 3, 5, 10 | live | – | Money after a fight, times this, after the difficulty. |
+| `[cheat] points_rate` | `1` | 1, 2, 3, 5, 10 | live | – | T.Pts, E.Pts and S.Pts after a fight, times this, after the difficulty. |
 | `[audio] enabled` | `1` | 0, 1 | live | `XSG_AUDIO` | Sound output (0 at start: no audio device is opened; live: mutes the mix). |
 | `[audio] sound_driver` | `1` | 0, 1 | restart | `XSG_SOUND` | Run the game's sound driver (RSSD) at all. |
 | `[audio] master` | `100` | 0..100 | live | – | Master volume. |
@@ -877,10 +886,35 @@ two that must be lost still end that way. `original` multiplies by nothing. A ch
 
 The section Cheats of the System page (`pcmenu/pm_cheats.c`) does things once: 100,000 G, 99 of every item the party
 has or a shop sells, 1,000 T.Pts, E.Pts and S.Pts each, a level for everyone (as a fight's experience gives it, Skills
-included), HP and EP full (in a fight only this, for those still standing). Three switches are settings: `[cheat]
-one_hit` (calcHitDmg, as the debug menu's one-hit switch), `no_encounters` (src/main/set_motion.c Check_Encount: a contact
-on the map; the story's fights come with its other call) and `party_haste` (calcWct: half the wait, as Haste). There is no
-invincibility: a fight that must be lost would never end.
+included), HP and EP full (in a fight only this, for those still standing). Its headings: Saves (the mark), Once, While on,
+After a fight, Money and items, Characters.
+
+The switches are settings (`[cheat]`, `port/runtime/cheats.c`), each off by default and live:
+
+| Setting | Where | What it does |
+| --- | --- | --- |
+| `one_hit` | calcHitDmg | as the debug menu's one-hit switch |
+| `no_encounters` | src/main/set_motion.c Check_Encount | a contact on the map starts no fight; the story's fights come with its other call |
+| `party_haste` | calcWct | half the wait, as Haste |
+| `no_damage` | calcHp | nothing takes HP from a party unit, an A.G.W.S. in a fight too |
+| `no_ailments` | calcStatSet | the bad groups (0, 1, 4, 5: the HUD's) do not take on the party; a script's forced state does |
+| `keep_items` | battle_init.c unitCmdSet, menu_item.c, pm_items.c | Use (in a fight, in either menu, the native Heal) takes no item; selling and throwing away do |
+| `keep_ep` | calcTakeEpGet, calcTakeEpGetMenu | the party's EP costs are 0, so the menus show 0 and every Ether can be cast |
+| `boost` | calcBoostChk | the party's Boost stock is filled to its most each time the game asks whether one can Boost |
+| `drops` | monsGainSet | `always`: the game's roll for the rare item, else the common one; `rare`: the rare one where there is one. A stolen item is not dropped again, and at most eight a fight, as the record holds |
+| `exp_rate`, `money_rate`, `points_rate` | calcResult, after the difficulty | times 2, 3, 5 or 10; each sum at most what the game holds (9,999,999 experience, 9,999 points of each kind, 999,999,999 G), so no field overflows |
+
+`no_damage` and `no_ailments` do nothing in the fights the story lets the party lose (`cfEventGet() & 0x40`, the field's
+`battle_flags`: no game over, the story goes on) or in which the party cannot hurt the enemy (`& 1`, Mission 3's Gnosis
+hunt, the Woglinde's first Gnosis): a party that cannot fall would keep those from ending.
+
+Values to edit (`PM_CHEATS_SET`, not during a fight): money (0 to 999,999,999), the count of an item (0 to 99; the
+inventory's first kind, the one with names), and for a character chosen in the row above them the level, HP, EP, T.Pts,
+E.Pts and S.Pts. A level only goes up, one at a time as a fight's experience brings it (calcLvUp: stats, Skills); HP goes
+from 1 and EP from 0 to the most with what is worn (calcTotalParaMenu); points 0 to 9,999. The rows are numbers with
+arrows: a held arrow steps ten times further every ten steps; Confirm or a click on the number asks for one typed, which
+the game checks and refuses with a sentence when it is outside. The character's row lists the party on Confirm, the item's
+finds one by a word of its name.
 
 A game that has used a cheat, or runs with a switch on, is marked (`port/runtime/cheats.c`, `xsg_cheats_used()` for
 the achievements). The mark is in the PC save's header (`PM_SAVEF_CHEATS`), not in the game's data, and a game loaded

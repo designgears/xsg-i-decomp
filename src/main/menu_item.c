@@ -27,6 +27,7 @@ typedef struct {
 } MenuItemLoopState;
 
 extern MenuItemUseData *func_A1A4E8(s16 itemId);
+extern int xsg_cheat_keep_items(void);  /* port/runtime/cheats.c */
 extern MenuItemLoopState GameLoopState;
 
 int MenuItemUseCheck(s16 itemId)
@@ -2879,7 +2880,8 @@ int MenuItem(void)
                         xglSoundEffectNormalID(5, 0);
                         break;
                     }
-                    MenuBoxDec(itemKey);
+                    if (!xsg_cheat_keep_items())
+                        MenuBoxDec(itemKey);
                     if (MenuBoxChk(itemKey) == 0) {
                         WindowSPKeepSelect(&MenuItemList->window, &MenuKeepSelect[menu->listTab * 5]);
                         MenuItemListMake00();
@@ -2980,7 +2982,8 @@ int MenuItem(void)
                             }
                         }
                     }
-                    MenuBoxDec(itemKey);
+                    if (!xsg_cheat_keep_items())
+                        MenuBoxDec(itemKey);
                     if (MenuBoxChk(itemKey) == 0) {
                         WindowSPKeepSelect(&MenuItemList->window, &MenuKeepSelect[MenuWork_MI.listTab * 5]);
                         MenuItemListMake00();

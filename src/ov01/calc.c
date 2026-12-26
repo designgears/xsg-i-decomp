@@ -387,10 +387,14 @@ extern int calcTakeEpGet(CalcTakeEpArg *arg, int tecId);
  * private view (see CalcEtherStatus, src/ov01/calc.h). */
 extern CalcEtherStatus *dataEthGet(int etherId);
 
+extern int xsg_cheat_keep_ep(void);             /* port/runtime/cheats.c */
+
 int calcTakeEpGetMenu(int charaId, int etherId) {
     CalcTakeEpArg arg;
     CalcTakeEpPara para;
 
+    if (xsg_cheat_keep_ep())    /* before calcTakeEpGet: this record has no unit flags to tell the party by */
+        return 0;
     arg.totalPara = &para;
     para.totalPara = calcTotalParaMenu(charaId, 0, 0);
     return calcTakeEpGet(&arg, dataEthGet(etherId)->tecId);
@@ -1036,11 +1040,14 @@ int calcAp(ObjectTask *unit, int delta)
 extern int printf(const char *format, ...);
 extern int plMutekiGet(void);
 extern int enMutekiGet(void);
+extern int xsg_cheat_no_damage(void);           /* port/runtime/cheats.c */
 
 int calcHp(ObjectTask *unit, int delta)
 {
     int hp;
 
+    if (delta < 0 && !(*(unsigned int *)unit->work & 0x40) && xsg_cheat_no_damage())
+        return (short)calcUPGet(unit)->currentHp != 0;
     if (!(*(unsigned int *)unit->work & 0x40)) {
         if (plMutekiGet() != 0) {
             printf("** PL MUTEKI\n");
@@ -1190,9 +1197,12 @@ int calcCounter(ObjectTask *unit, int tecId)
 
 extern BattleUnit *actUnitGet(void);
 extern int *actStockGet(void);
+extern int xsg_cheat_boost(void);               /* port/runtime/cheats.c */
 
 int calcBoostChk(ObjectTask *unit, int mode)
 {
+    if (unit != 0 && !(*(unsigned *)unit->work & 0x40) && xsg_cheat_boost())
+        calcBc((BattleUnit *)unit, 99);     /* up to the most it holds */
     if (unit != 0 && !(*(u64 *)unit->work & 0x480)
         && actUnitGet() != (BattleUnit *)unit
         && ((CalcActStock *)actStockGet())->slot[mode] == 0
@@ -2479,6 +2489,8 @@ int calcTakeEpGet(CalcTakeEpArg *arg, int tecId)
 {
     int ep;
 
+    if (!(*(unsigned *)((ObjectTask *)arg)->work & 0x40) && xsg_cheat_keep_ep())
+        return 0;
     ep = *((signed char *)dataTecGet(tecId) + 1);
     ep = calcStatGet((ObjectTask *)arg, 1, 0x10) ? ep * 2 : ep;
     if (calcStatGet((ObjectTask *)arg, 3, 0x200)) {
@@ -3400,6 +3412,8 @@ int calcStatSetChk(ObjectTask *unit, unsigned int group, int mask, int force)
 int calcStatBit2Idx(int mask);
 int calcStatDefTurnGet(ObjectTask *unit, int group, int mask);
 
+extern int xsg_cheat_no_ailments(void);         /* port/runtime/cheats.c */
+
 int calcStatSet(ObjectTask *unit, int group, int mask, int force)
 {
     CalcUnitParam *up;
@@ -3410,6 +3424,10 @@ int calcStatSet(ObjectTask *unit, int group, int mask, int force)
     int ret;
     u8 *hs;
 
+    /* the groups the HUD counts as bad (hud.c stats: 2, 3 and 6 are good, 7 the game's own) */
+    if (!force && (group == 0 || group == 1 || group == 4 || group == 5) && !(*(unsigned *)unit->work & 0x40)
+        && xsg_cheat_no_ailments())
+        return 0;
     up = calcUPGet(unit);
     ret = calcStatSetChk(unit, group, mask, force);
     if (ret == 0) {
@@ -3616,6 +3634,7 @@ extern int dataBoxInc(int category, int id);
 extern int dataMoneyBoxInc(int amount);
 void calcResultSub(ObjectTask *unit, int *gain, int div, int *out);
 extern void xsg_rewards_scaled(int *gain);      /* [game] difficulty */
+extern void xsg_cheat_rewards(int *gain);       /* port/runtime/cheats.c: the multipliers, after the difficulty */
 
 int calcResult(int *out)
 {
@@ -3644,6 +3663,7 @@ int calcResult(int *out)
   short ep;
   g = monsGainPtrGet();
   xsg_rewards_scaled(&g->exp);    /* the results screen shows the same record */
+  xsg_cheat_rewards(&g->exp);
   count = unitTblGet(0, &table);
   alive = 0;
   for (i = 0; i < count; i++)

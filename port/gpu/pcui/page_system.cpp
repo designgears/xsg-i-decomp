@@ -44,7 +44,7 @@ namespace {
 
 struct Opt { std::string value; const char* label; const char* help; };
 struct Row {
-    enum Kind { kHead, kToggle, kChoice, kSlide, kAct, kInfo, kKeys, kBind, kPath } kind = kHead;
+    enum Kind { kHead, kToggle, kChoice, kSlide, kAct, kInfo, kKeys, kBind, kPath, kNumber } kind = kHead;
     std::string key;                          // the setting; rows that are not one have get and set
     const char* name = "";
     const char* help = "";
@@ -60,8 +60,10 @@ struct Row {
     std::function<bool()> shown;
     std::function<std::string()> get;
     std::function<void(const std::string&)> set;
-    std::function<void()> act;
     std::function<std::vector<Opt>()> list;   // kChoice: options that come and go while the game runs (the displays)
+    std::function<void()> act;                // kNumber: asks for a value (typed or chosen)
+    std::function<int()> num;                 // kNumber: the value; get shows it, set sends one
+    std::function<std::pair<int, int>()> span;   // kNumber: from, to
 
     Row& Of(int n) { whole = n; return *this; }
     Row& Cost(const char* s) { cost = s; return *this; }
@@ -182,6 +184,100 @@ Row CheatToggle(const char* key, const char* name, const char* help) {
         else xsgcfg::Set(k.c_str(), v);
     };
     return r;
+}
+Row CheatChoice(const char* key, const char* name, const char* help, std::vector<Opt> opts) {
+    Row r = Choice(key, name, help, std::move(opts));
+    r.set = [k = std::string(key)](const std::string& v) {
+        const xsgcfg::Meta* m = xsgcfg::Find(k.c_str());
+        if (m && v != m->def) CheatWarned([k, v] { xsgcfg::Set(k.c_str(), v); });
+        else xsgcfg::Set(k.c_str(), v);
+    };
+    return r;
+}
+
+std::string Plain(const std::string& t);
+
+/* A number with arrows: they step it (held, ever faster), Confirm or a click on it types one.  The game checks
+   what is typed and says why it refuses. */
+Row Number(const char* name, const char* help, int step, std::function<int()> num, std::function<std::pair<int, int>()> span,
+           std::function<void(int)> put, std::function<std::string(int)> show = nullptr) {
+    Row r;
+    r.kind = Row::kNumber, r.name = name, r.help = help, r.step = step, r.num = num, r.span = span;
+    r.get = [num, show] { return show ? show(num()) : Group(num()); };
+    r.set = [put](const std::string& v) { put(std::atoi(v.c_str())); };
+    r.act = [name, span, put] {
+        const auto [lo, hi] = span();
+        AskField(name, "A number from " + Group(lo) + " to " + Group(hi) + ".", "Set", false, 16, [put](const std::string& t) {
+            long long v = 0;
+            bool any = false;
+            for (const char ch : t)
+                if (ch >= '0' && ch <= '9') v = std::min(v * 10 + (ch - '0'), 9999999999ll), any = true;
+                else if (ch != ',' && ch != '.' && ch != ' ' && ch != 'G' && ch != 'g') { any = false; break; }
+            if (!any) { Toast("Type a number.", true); return; }
+            put(int(std::min(v, 2147483647ll)));
+        });
+    };
+    return r;
+}
+
+/* The values a cheat edits (pm_cheats.h PM_CHEATS_SET): of the character and the item chosen in the rows above them */
+int g_cheat_who, g_cheat_item;
+const PmCheatsMember& CheatWho() {
+    static const PmCheatsMember none = {};
+    const PmCheats& c = S().cheats;
+    return c.n_members ? c.member[std::clamp(g_cheat_who, 0, c.n_members - 1)] : none;
+}
+const PmCheatsItem& CheatItem() {
+    static const PmCheatsItem none = {};
+    const PmCheats& c = S().cheats;
+    return c.n_items ? c.item[std::clamp(g_cheat_item, 0, c.n_items - 1)] : none;
+}
+const char* CheatEditOff() { return !InGame() ? "Start or load a game first." : S().cheats.fight ? "Not during a fight." : nullptr; }
+void CheatSet(int what, int who, int v) {
+    CheatWarned([what, who, v] {
+        Cmd k{PM_CHEATS_SET};
+        k.arg[0] = what, k.arg[1] = who, k.arg[2] = v;
+        Send(k);
+    });
+}
+Row CheatValue(const char* name, const char* help, int what, int step, std::function<int()> num, std::function<std::pair<int, int>()> span,
+               std::function<std::string(int)> show = nullptr) {
+    const bool item = what == PM_CHEATS_V_ITEM;
+    Row r = Number(name, help, step, std::move(num), std::move(span), [what, item](int v) {
+        CheatSet(what, item ? CheatItem().id : what == PM_CHEATS_V_MONEY ? 0 : CheatWho().id, v);
+    }, std::move(show));
+    r.off = [what, item] { return CheatEditOff() ? CheatEditOff() : what != PM_CHEATS_V_MONEY && !(item ? CheatItem().id : CheatWho().id) ? "Nothing to choose." : nullptr; };
+    return r;
+}
+/* The character or the item the rows under it edit: the arrows go through them, Confirm lists or finds one */
+Row CheatPick(const char* name, const char* help, int* sel, std::function<int()> count, std::function<std::string(int)> label,
+              std::function<void()> ask) {
+    Row r = Number(name, help, 1, [sel, count] { return std::clamp(*sel, 0, std::max(0, count() - 1)); },
+                   [count] { return std::pair<int, int>(0, std::max(0, count() - 1)); }, [sel](int v) { *sel = v; }, std::move(label));
+    r.act = std::move(ask);
+    r.off = [count] { return CheatEditOff() ? CheatEditOff() : count() ? nullptr : "Nothing to choose."; };
+    return r;
+}
+void CheatAskWho() {
+    const PmCheats& c = S().cheats;
+    std::vector<std::string> names;
+    for (int i = 0; i < c.n_members; ++i) names.push_back(c.member[i].name);
+    AskChoice("Character", names, [](int k) { g_cheat_who = k; }, std::clamp(g_cheat_who, 0, std::max(0, c.n_members - 1)));
+}
+void CheatAskItem() {
+    AskField("Find an item", "A word from its name.", "Find", false, 40, [](const std::string& q) {
+        const PmCheats& c = S().cheats;
+        const std::string want = Plain(q);
+        for (int k = 1; k <= c.n_items && !want.empty(); ++k) {     // from the one after the chosen: the next match
+            const int i = (g_cheat_item + k) % c.n_items;
+            if (Plain(c.item[i].name).find(want) != std::string::npos) { g_cheat_item = i; return; }
+        }
+        Toast("No item has that in its name.", true);
+    });
+}
+Row CheatMember(const char* name, const char* help, int what, int step, std::function<int(const PmCheatsMember&)> of,
+                std::function<std::pair<int, int>(const PmCheatsMember&)> span, std::function<std::string(int)> show = nullptr) {
+    return CheatValue(name, help, what, step, [of] { return of(CheatWho()); }, [span] { return span(CheatWho()); }, std::move(show));
 }
 
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
@@ -675,7 +771,12 @@ std::vector<Section> Make() {
     }});
 
     // ---- Cheats
+    const std::vector<Opt> rates = {{"1", "Normal", "As in the game."}, {"2", "2x", ""}, {"3", "3x", ""}, {"5", "5x", ""}, {"10", "10x", ""}};
+    const auto of_two = [](int v, int most) { return Group(v) + " / " + Group(most); };
     s.push_back({"Cheats", ic::kMagicWand, {
+        Head("Saves"),
+        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
+             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
         Head("Once"),
         Cheat(PM_CHEATS_MONEY, "Add 100,000 G", "Money stops at 999,999,999 G, as in the game."),
         Cheat(PM_CHEATS_ITEMS, "Stock up on items", "99 of every item you have and of every item sold in shops. Equipment and key items are not included."),
@@ -686,8 +787,42 @@ std::vector<Section> Make() {
         CheatToggle("cheat.one_hit", "One-hit kills", "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."),
         CheatToggle("cheat.no_encounters", "No enemy encounters", "Walking into an enemy starts no fight. Fights the story starts still happen."),
         CheatToggle("cheat.party_haste", "Party haste", "The party gets its turns about twice as often, as under Haste."),
-        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
-             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
+        CheatToggle("cheat.no_damage", "No damage", "The party loses no HP, also in an A.G.W.S. Fights the story lets you lose, or in which you cannot hurt the enemy, stay as they are."),
+        CheatToggle("cheat.no_ailments", "No status ailments", "Poison, Stop and the other bad states do not affect the party. Fights the story lets you lose stay as they are."),
+        CheatToggle("cheat.keep_items", "Unlimited items", "Using an item, in a fight or in the menu, does not use it up. Selling one still does."),
+        CheatToggle("cheat.keep_ep", "Unlimited EP", "Ethers and everything else that costs EP cost the party nothing."),
+        CheatToggle("cheat.boost", "Boost always ready", "Every character can Boost at any time in a fight."),
+        Head("After a fight"),
+        CheatChoice("cheat.drops", "Item drops", "What the enemies leave behind.",
+                    {{"off", "Normal", "As in the game."}, {"always", "Always", "Every enemy that carries an item drops one. A rare one comes as often as in the game."},
+                     {"rare", "Always rare", "The rare item where an enemy has one, its usual one otherwise."}}),
+        CheatChoice("cheat.exp_rate", "Experience gained", "On top of the difficulty. A character's experience stops at 9,999,999.", rates),
+        CheatChoice("cheat.money_rate", "Money gained", "On top of the difficulty. Money stops at 999,999,999 G.", rates),
+        CheatChoice("cheat.points_rate", "Points gained", "T.Pts, E.Pts and S.Pts, on top of the difficulty. Each stops at 9,999.", rates),
+        Head("Money and items"),
+        CheatValue("Money", "Hold an arrow to change it faster, or select it to type an amount.", PM_CHEATS_V_MONEY, 100,
+                   [] { return S().cheats.money; }, [] { return std::pair<int, int>(0, PM_CHEATS_MONEY_MAX); }, [](int v) { return Group(v) + " G"; }),
+        CheatPick("Item", "The item the count below is for. Select it to find one by name.", &g_cheat_item, [] { return S().cheats.n_items; },
+                  [](int i) { return std::string(S().cheats.n_items ? S().cheats.item[i].name : ""); }, CheatAskItem),
+        CheatValue("Count", "How many of it you carry, up to 99.", PM_CHEATS_V_ITEM, 1, [] { return CheatItem().count; },
+                   [] { return std::pair<int, int>(0, PM_CHEATS_STACK); }),
+        Head("Characters"),
+        CheatPick("Character", "The character the rows below are for. Select it to choose from a list.", &g_cheat_who, [] { return S().cheats.n_members; },
+                  [](int i) { return std::string(S().cheats.n_members ? S().cheats.member[i].name : ""); }, CheatAskWho),
+        CheatMember("Level", "Levels only go up, each with the stats and Skills it brings, as experience would give them.", PM_CHEATS_V_LEVEL, 1,
+                    [](const PmCheatsMember& m) { return m.level; }, [](const PmCheatsMember& m) { return std::pair<int, int>(std::max(1, m.level), PM_CHEATS_LEVEL_MAX); }),
+        CheatMember("HP", "Up to the character's most, with what they wear.", PM_CHEATS_V_HP, 1, [](const PmCheatsMember& m) { return m.hp; },
+                    [](const PmCheatsMember& m) { return std::pair<int, int>(1, std::max(1, m.hp_max)); },
+                    [of_two](int v) { return of_two(v, CheatWho().hp_max); }),
+        CheatMember("EP", "Up to the character's most, with what they wear.", PM_CHEATS_V_EP, 1, [](const PmCheatsMember& m) { return m.ep; },
+                    [](const PmCheatsMember& m) { return std::pair<int, int>(0, m.ep_max); },
+                    [of_two](int v) { return of_two(v, CheatWho().ep_max); }),
+        CheatMember("T.Pts", "Tech points, up to 9,999.", PM_CHEATS_V_TP, 10, [](const PmCheatsMember& m) { return m.points[0]; },
+                    [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
+        CheatMember("E.Pts", "Ether points, up to 9,999.", PM_CHEATS_V_ETP, 10, [](const PmCheatsMember& m) { return m.points[1]; },
+                    [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
+        CheatMember("S.Pts", "Skill points, up to 9,999.", PM_CHEATS_V_SP, 10, [](const PmCheatsMember& m) { return m.points[2]; },
+                    [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
     }});
 
     // ---- Achievements (ach_ui.cpp)
@@ -883,6 +1018,20 @@ std::vector<const Row*> Visible(const Section& s) {
 }
 
 void Step(const Row& r, int dir) {
+    if (r.kind == Row::kNumber) {
+        static const Row* held;
+        static double last;
+        static int run;                     // steps in a row on it: every ten make a step ten times larger
+        if (Waiting()) return;              // the last one is not in the snapshot yet
+        run = held == &r && ui.t - last < 0.35 ? run + 1 : 0;
+        held = &r, last = ui.t;
+        const auto [lo, hi] = r.span();
+        int64_t step = r.step;
+        for (int k = run / 10; k > 0 && step * 20 < int64_t(hi) - lo; --k) step *= 10;
+        const int n = r.num(), to = int(std::clamp<int64_t>(n + dir * step, lo, hi));
+        if (to != n) g_way = dir, r.set(std::to_string(to)), Sfx(PM_SFX_MOVE);
+        return;
+    }
     const std::string v = Value(r);
     if (r.kind == Row::kSlide) {
         const int n = std::atoi(v.c_str()), to = std::clamp(n + dir * r.step, r.lo, r.hi);
@@ -1047,6 +1196,18 @@ void Control(const Row& r, const R& q, Look l, bool can) {
         }
         break;
     }
+    case Row::kNumber: {
+        const auto [lo, hi] = r.span();
+        const int n = r.num();
+        const float room = q.w - 34, tw = ChoiceW(s, room), show = Ease(Key(r.name, 2), focus || (g_drag.empty() && Over({q.x, q.y, q.w + kPad, q.h})) ? 1.0f : 0.0f, 26);
+        if (show > 0.02f && can) {
+            const float out = 5 * (1 - show);
+            Icon(kIcoS, ic::kCaretLeft, q.r() - tw - 21 + out, q.cy(), Fade(ink, show * (n > lo ? 1.0f : 0.28f)));
+            Icon(kIcoS, ic::kCaretRight, q.r() + 21 - out, q.cy(), Fade(ink, show * (n < hi ? 1.0f : 0.28f)));
+        }
+        Text(kRow, q.r(), q.cy(), can ? ink : ink2, can ? s.c_str() : "\xe2\x80\x93", kRt, room);
+        break;
+    }
     case Row::kAct: Icon(kIcoS, ic::kCaretRight, q.r() + 21 - 12 * (1 - Ease(Key(r.name, 6), focus ? 1.0f : 0.0f, 22)), q.cy(), ink2); break;
     case Row::kKeys: {
         float x = q.r();
@@ -1178,6 +1339,7 @@ void Activate(const Row& r) {
         break;
     }
     case Row::kAct:
+    case Row::kNumber:
     case Row::kPath: Sfx(PM_SFX_OK); r.act(); break;
     case Row::kBind: BindStart(r); break;
     default: break;
@@ -1208,7 +1370,7 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         if (dir && r.kind == Row::kBind) {
             const int to = std::clamp(g_cell + dir, 0, 2);
             if (to != g_cell) g_cell = to, Sfx(PM_SFX_MOVE);
-        } else if (dir && can && (r.kind == Row::kChoice || r.kind == Row::kSlide)) Step(r, dir);
+        } else if (dir && can && (r.kind == Row::kChoice || r.kind == Row::kSlide || r.kind == Row::kNumber)) Step(r, dir);
         else if (dir && can && r.kind == Row::kToggle && xsgcfg::GetBool(r.key.c_str()) != (dir > 0)) Put(r, dir > 0 ? "1" : "0"), Sfx(PM_SFX_MOVE);
         if (Hit(kOk)) Activate(r);
         const xsgcfg::Meta* m = MetaOf(r);
@@ -1270,7 +1432,8 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         const bool can = !(r.off && r.off());
         Slab(hot, look);
         const R ctl{q.r() - (r.kind == Row::kBind ? 16 : kPad) - cw, q.y, cw, q.h};
-        const float text = r.kind == Row::kChoice ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
+        const bool arrows = r.kind == Row::kChoice || r.kind == Row::kNumber;
+        const float text = arrows ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
         Text(kRow, q.x + 16, q.cy(), InkOf(look == kCurrent ? kPlain : look, can), r.name, kL, text - q.x - 28);
         if (r.kind == Row::kBind) {
             if (BindCells(r, ctl, look) >= 0 && over) BindStart(r);
@@ -1288,10 +1451,10 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         } else if (ui.nav.click && over) {
             const float x = ui.nav.mouse.x;
             const float left = ctl.r() - ChoiceW(Shown(r, Value(r)), cw - 34) - 4;      // the two arrows beside the value
-            if (r.kind == Row::kChoice && can && x >= left - 36 && x < left) Step(r, -1);
-            else if (r.kind == Row::kChoice && can && x >= ctl.r()) Step(r, 1);
+            if (arrows && can && x >= left - 36 && x < left) Step(r, -1);
+            else if (arrows && can && x >= ctl.r()) Step(r, 1);
             else {             // on what it is set to: changes it; on its name: chooses the row, to read what it does
-                const float set = r.kind == Row::kChoice ? left : r.kind == Row::kToggle ? ctl.r() - 120 : r.kind == Row::kAct ? q.x : ctl.x;
+                const float set = arrows ? left : r.kind == Row::kToggle ? ctl.r() - 120 : r.kind == Row::kAct ? q.x : ctl.x;
                 if (chosen || x >= set) Activate(r);
                 else Sfx(PM_SFX_MOVE);
             }

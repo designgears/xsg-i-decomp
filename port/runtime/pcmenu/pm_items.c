@@ -11,6 +11,7 @@ extern int subRoboPartsCheck(int segment);
 extern int MenuCharHpCheck(int id);                             /* menu_1.c; 1: full, -1: everyone in the party */
 extern int MenuCharEpCheck(int id);
 extern int MenuBoxDec(int packed);
+extern int xsg_cheat_keep_items(void);                         /* cheats.c */
 extern int MenuBoxMoneyGet(int packed, int selling);
 extern int MenuEquipStealMaskCheck(void);
 extern int MenuScenarioNoGet(void);
@@ -599,7 +600,7 @@ static int use_item(const PmCmd *c, PmReply *r, int preview)
         target_save(&saved[i], ids[i]);
     }
     const int before = raised(attr, ids[0]);
-    if (!preview)
+    if (!preview && !xsg_cheat_keep_items())
         MenuBoxDec(packed);
     calcUseItemMenu(ids[0], item); /* finds the whole party itself for PM_USE_ALL */
 
@@ -724,7 +725,7 @@ static int heal_party(const PmCmd *c, PmReply *r)
         if (!used[k])
             continue;
         r->val[0] += used[k];
-        for (int i = 0; i < used[k] && !plan; ++i)
+        for (int i = 0; i < used[k] && !plan && !xsg_cheat_keep_items(); ++i)
             MenuBoxDec(PM_PACK(PM_CAT_ITEM, k));
         pm_name(name, sizeof name, PM_PACK(PM_CAT_ITEM, k));
         if (len < PM_MSG - PM_NAME - 16)

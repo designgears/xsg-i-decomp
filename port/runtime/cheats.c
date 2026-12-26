@@ -6,6 +6,8 @@
  * from a marked save is marked from its start.  A switch that is on marks the game while it is on, whether it has done
  * anything yet or not.
  */
+#include <string.h>
+
 #include "xsg_play.h"
 #include "xsg_settings.h"
 
@@ -17,7 +19,11 @@ static int from_save = -1;              /* the save the next game starts from: i
 
 static int switched_on(void)
 {
-    return xsg_cfg_on("cheat.one_hit") || xsg_cfg_on("cheat.no_encounters") || xsg_cfg_on("cheat.party_haste");
+    return xsg_cfg_on("cheat.one_hit") || xsg_cfg_on("cheat.no_encounters") || xsg_cfg_on("cheat.party_haste") ||
+           xsg_cfg_on("cheat.no_damage") || xsg_cfg_on("cheat.no_ailments") || xsg_cfg_on("cheat.keep_items") ||
+           xsg_cfg_on("cheat.keep_ep") || xsg_cfg_on("cheat.boost") || xsg_cfg_on("cheat.drops") ||
+           xsg_cfg_int("cheat.exp_rate", 1) > 1 || xsg_cfg_int("cheat.money_rate", 1) > 1 ||
+           xsg_cfg_int("cheat.points_rate", 1) > 1;
 }
 
 int xsg_cheats_used(void) { return xsg_in_game && (marked || switched_on()); }
@@ -58,3 +64,63 @@ int xsg_cheat_no_encounters(void) { return on("cheat.no_encounters"); }
 
 /* calcWct: the party waits half as long between turns, as under Haste */
 int xsg_cheat_party_haste(void) { return on("cheat.party_haste"); }
+
+/* The fights the story lets the party lose (cfEvent 0x40: no game over) and those in which it cannot hurt the enemy
+   (0x01: an escape or a defeat ends them): a party that cannot fall would keep them from ending. */
+extern unsigned char cfEventGet(void);  /* ov01 battle_init.c */
+static int story_fight(void) { return (cfEventGet() & 0x41) != 0; }
+
+/* calcHp: what would take HP from the party, an A.G.W.S. in a fight too, takes none */
+int xsg_cheat_no_damage(void) { return xsg_cfg_on("cheat.no_damage") && !story_fight() && on("cheat.no_damage"); }
+
+/* calcStatSet: the bad states (calc.c: groups 0, 1, 4, 5) do not take on the party; a script's forced one does */
+int xsg_cheat_no_ailments(void) { return xsg_cfg_on("cheat.no_ailments") && !story_fight() && on("cheat.no_ailments"); }
+
+/* unitCmdSet, the menus' Use: an item used stays in the inventory.  Selling and throwing away still take it. */
+int xsg_cheat_keep_items(void) { return on("cheat.keep_items"); }
+
+/* calcTakeEpGet: an Ether, a tech or a weapon costs the party no EP */
+int xsg_cheat_keep_ep(void) { return on("cheat.keep_ep"); }
+
+/* calcBoostChk: the party's Boost stock is full whenever it is asked for */
+int xsg_cheat_boost(void) { return on("cheat.boost"); }
+
+/* monsGainSet: 0 the game's chance, 1 an item from every enemy that has one (the rare one by the game's chance),
+   2 the rare one where there is one */
+int xsg_cheat_drops(void)
+{
+    const char *v = xsg_cfg("cheat.drops");
+
+    if (!xsg_cfg_on("cheat.drops"))
+        return 0;
+    xsg_cheats_mark();
+    return v && !strcmp(v, "rare") ? 2 : 1;
+}
+
+static long long rate(const char *key)
+{
+    const long r = xsg_cfg_int(key, 1);
+
+    if (r <= 1)
+        return 1;
+    xsg_cheats_mark();
+    return r > 10 ? 10 : r;
+}
+
+static int times(int v, long long by, int most)
+{
+    const long long x = (long long)v * by;
+    return x > most ? most : (int)x;
+}
+
+/* calcResult, after the difficulty: experience, T.Pts, E.Pts, S.Pts and money (CalcMonsGain, its first five), at most
+   what the game holds of each (calc.c calcResultSub, data.c dataMoneyBoxInc), so no sum of them overflows */
+void xsg_cheat_rewards(int *gain)
+{
+    const long long exp = rate("cheat.exp_rate"), points = rate("cheat.points_rate"), money = rate("cheat.money_rate");
+
+    gain[0] = times(gain[0], exp, 9999999);
+    for (int i = 1; i < 4; i++)
+        gain[i] = times(gain[i], points, 9999);
+    gain[4] = times(gain[4], money, 999999999);
+}
