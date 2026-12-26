@@ -217,12 +217,16 @@ fights do not play the same twice.
   neighborhood is already near black or white, so no halos. Only on the 16-bit path (`picture::Convert`, scene only).
 - **Floor reflections** (`reflections`, 0..100, off by default; `eg_reflect.frag`, first in the light's hook, so the occlusion and the
   figures' shadows fall on it too): where the side targets' normal faces the world's up (within about 23°), the view ray is mirrored and
-  marched through the scene's depth (20 growing steps, 5 halving ones, a thin hit so legs and railings do not smear); a hit takes the
-  picture's colour there, softly blurred. Weighed by a Fresnel term (0.15, more at a grazing view), faded toward the picture's edges, beyond
-  2.5 to 7 m and where the ray turns back to the camera, at most 0.7; and by the floor's own shade (its light against the brightest of 16
-  points around it), so a shadow at a figure's feet stays. Screen space only: what the picture does not show is not mirrored. Figures and
-  cut-outs never mirror, the sky is never what is mirrored. Seen 2026-12-26: the Elsa bridge's chair and consoles in its floor; KOS-MOS's
-  legs at the Dock Colony's door, her shadow kept.
+  walked evenly along its line on the screen (up to 7 m, a step every 3 pixels, at most 64, depth in perspective), each pixel starting at
+  its own offset so that steps show as fine noise rather than bands; then 5 halving steps. A hit is where the ray passes behind the depth by
+  no more than a step's depth, or 12 cm and 6 cm per metre gone. The picture's colour there is laid on, softly blurred, weighed by a
+  Fresnel term (0.15, more at a grazing view), faded toward the picture's edges, beyond 2.5 to 7 m and where the ray turns back to the
+  camera, at most 0.7; and by the floor's own shade (its light against the brightest of 16 points around it), so a shadow at a figure's
+  feet stays. Screen space only: what the picture does not show is not mirrored. Figures and cut-outs never mirror, the sky is never what
+  is mirrored. Seen 2026-12-26 at 100: the Woglinde's bridge (cf0120) mirrors the door and the crewman whole, the lab's corridor (cf0020)
+  its orange pillar; KOS-MOS at the Dock Colony's door keeps her shadow. Growing world-space steps (the first version) left the
+  Woglinde's reflections in repeated bands and stair-steps. Little shows under the high, steep cameras (the Elsa bridge, the Woglinde's
+  corridor cf0030 and hall cf0040), as a floor seen from above mirrors little.
 - **Depth of field** (`depth_of_field`, 0..100, off by default; `eg_post.comp FOCUS, BLUR`): in cutscenes only (`EgStep::scene`, a room `ev*`
   of the kinds 1 to 3), never in photo mode, which has its own. The focus is the figure nearest the picture's middle (a grid of 9 x 9 in the
   side targets' `base`), else what lies in the middle; it eases within a shot and jumps at a cut. Photo mode's disc of taps (32), at most

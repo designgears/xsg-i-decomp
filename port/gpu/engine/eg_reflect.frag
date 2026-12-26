@@ -11,7 +11,7 @@ layout(set = 0, binding = 3) uniform sampler2D base;
 layout(set = 0, binding = 4) uniform sampler2D picture;    // the scene so far, without the margin
 layout(location = 0) out vec4 o_col;
 
-const int kSteps = 20, kFine = 5;
+const int kSteps = 64, kFine = 5;
 
 vec3 Normal(ivec2 q) {
     const vec2 e = texelFetch(normal, q, 0).xy;
@@ -35,28 +35,42 @@ void main() {
     const vec3 P = At(vec2(q) + 0.5, Z(d)), V = normalize(P), R = reflect(V, n);
     if (R.z < 0.02) discard;                                    // toward the camera: what it would show is behind it
 
-    // the walk: steps that grow, from a little above the floor; then halving between the last two
-    float step = max(0.05, 0.015 * P.z), t = step, before = 0.0, hit = -1.0;
-    const vec2 all = vec2(l.size.xy);
-    for (int k = 0; k < kSteps; ++k, before = t, t += step, step *= 1.22) {
-        const vec3 at = P + R * t;
-        if (at.z < 0.05) break;
-        const vec2 px = Pixel(at);
-        if (any(lessThan(px, vec2(0.0))) || any(greaterThanEqual(px, all))) break;
-        const float there = Z(texelFetch(depth, ivec2(px), 0).x);
-        if (there == 0.0) continue;                             // the sky: it is not mirrored, the floor keeps its own
-        const float behind = at.z - there;
-        if (behind > 0.0 && behind < 0.12 + 0.08 * t) { hit = t; break; }     // (thin: legs and railings do not smear)
+    // the walk: evenly along the mirrored ray's line on the screen (up to 7 m, every few pixels, depth taken in perspective), each pixel
+    // starting a little further on than its neighbours so that what steps would show as bands is fine noise the blur below hides; then
+    // halving between the last two steps
+    const vec3 E = P + R * 7.0;
+    const vec2 p0 = Pixel(P), p1 = Pixel(E), all = vec2(l.size.xy);
+    vec2 most = vec2(1.0);                                      // how much of the line lies on the side targets
+    for (int i = 0; i < 2; ++i) {
+        const float dp = p1[i] - p0[i];
+        if (dp > 1e-4) most[i] = (all[i] - 1.0 - p0[i]) / dp;
+        else if (dp < -1e-4) most[i] = -p0[i] / dp;
+    }
+    const float end = clamp(min(most.x, most.y), 0.0, 1.0);
+    const float pixels = length(p1 - p0) * end;
+    if (pixels < 2.0) discard;
+    const int steps = int(clamp(pixels / 3.0, 8.0, float(kSteps)));
+    const float jitter = fract(52.9829189 * fract(dot(vec2(o), vec2(0.06711056, 0.00583715))));
+    #define DEPTH(f) (1.0 / mix(1.0 / P.z, 1.0 / E.z, f))
+    #define SCREEN(f) mix(p0, p1, f)
+    float before = 0.0, hit = -1.0;
+    for (int k = 0; k < steps; ++k) {
+        const float f = end * (float(k) + jitter) / float(steps), z = DEPTH(f);
+        const float there = Z(texelFetch(depth, ivec2(SCREEN(f)), 0).x);
+        // the sky is not mirrored, the floor keeps its own; a thing is hit when the ray passes behind it by no more than a step's depth
+        // or 12 cm and 6 cm a metre gone: thin legs and railings neither smear nor are stepped over, a seat seen from above is still met
+        if (there != 0.0 && z > there && z - there < max(0.12 + 0.06 * length(mix(P / P.z, E / E.z, f) * z - P), 1.5 * abs(z - DEPTH(end * (float(k) + jitter - 1.0) / float(steps))))) { hit = f; break; }
+        before = f;
     }
     if (hit < 0.0) discard;
-    float lo = before, hi = hit;
+    float lo = before, hi_f = hit;
     for (int k = 0; k < kFine; ++k) {
-        const float mid = 0.5 * (lo + hi);
-        const vec3 at = P + R * mid;
-        const float there = Z(texelFetch(depth, ivec2(Pixel(at)), 0).x);
-        if (there != 0.0 && at.z > there) hi = mid; else lo = mid;
+        const float mid = 0.5 * (lo + hi_f), z = DEPTH(mid);
+        const float there = Z(texelFetch(depth, ivec2(SCREEN(mid)), 0).x);
+        if (there != 0.0 && z > there) hi_f = mid; else lo = mid;
     }
-    const vec2 px = Pixel(P + R * hi);
+    const vec2 px = SCREEN(hi_f);
+    const float hi = length(mix(P / P.z, E / E.z, hi_f) * DEPTH(hi_f) - P);     // how far the ray went, metres
     const vec2 own = vec2(textureSize(picture, 0));
     const vec2 uv = (px - vec2(l.edge.x)) / own;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;      // (in the margin: drawn there, never shown)
