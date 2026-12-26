@@ -14,347 +14,351 @@
 <meta property="og:image" content="https://designgears.github.io/xsg-i-decomp/media/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/BarlowCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="media/hero-1.webp" as="image">
+<link rel="preload" href="fonts/BarlowCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Barlow-Medium.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Barlow-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/BarlowCondensed-Medium.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url(fonts/Barlow-Medium.woff2) format("woff2"); }
 @font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(fonts/Barlow-SemiBold.woff2) format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(fonts/BarlowCondensed-Medium.woff2) format("woff2"); }
 @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(fonts/BarlowCondensed-SemiBold.woff2) format("woff2"); }
 
-/* A page that scrolls like any other. What moves plays by itself once it is on screen: the pictures in the opening, the camera
-   clips, the cutscene opening to widescreen. The reader drives the rest: the line between the two looks, the places, the menu
-   pages, the extras. With less motion asked for, nothing plays by itself. The colors are the ship's: near-black steel, the
-   catapult's cold light, gold for what is chosen. Every size comes from the tokens below; the rules are in port/docs/WEBSITE_DESIGN.md. */
+/* Every size, color and time comes from the tokens below. The rules and their sources are in port/docs/WEBSITE_DESIGN.md:
+   rem everywhere, one 8-based spacing scale, a 4/8/12-column grid, five text sizes, 7:1 text, 44 px targets, nothing that
+   moves by itself without a way to stop it. */
 :root {
   color-scheme: dark;
-  --ground: #05080d; --steel: #0e151d; --edge: #22303c; --line: #536570;
-  --text: #edf5f6; --soft: #a9bbc3; --dim: #6d818c; --light: #a8e6e4; --gold: #f5bb45; --gold-hi: #ffd070; --ink: #171204;
+  /* color */
+  --ground: #05080d; --steel: #0e151d; --edge: #22303c; --line: #687c88;
+  --text: #edf5f6; --soft: #a9bbc3; --dim: #8fa3ad; --light: #a8e6e4; --gold: #f5bb45; --gold-hi: #ffd070; --ink: #171204;
+  --veil: rgba(5, 8, 13, .86);
+  /* spacing: 4 8 12 16 24 32 40 48 64 96 px */
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem; --s-7: 2.5rem; --s-8: 3rem; --s-9: 4rem; --s-10: 6rem;
+  /* type: five sizes */
   --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Barlow, system-ui, sans-serif;
-  /* spacing: one 4 px scale */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 40px; --s8: 48px; --s9: 64px; --s10: 80px; --s11: 96px; --s12: 128px; --s13: 160px;
-  /* type: Apple's text sizes, one display face for headings */
-  --t-sub: 15px; --t-body: 17px; --t-lead: 20px; --t-t2: 22px; --t-t1: 28px; --t-lg: 34px; --t-d: clamp(48px, 6.4vw, 96px);
-  /* grid: 12 columns; gutters by window size */
-  --side: clamp(var(--s4), 5vw, var(--s10)); --gutter: var(--s6); --gap: clamp(var(--s11), 12vw, var(--s13)); --target: 44px;
-  --vh: 100vh; --out: cubic-bezier(.2, .8, .2, 1);
+  --t-small: .9375rem; --t-body: 1.0625rem; --t-title: 1.375rem;
+  --t-head: clamp(2.25rem, 1.5rem + 2.5vw, 3.5rem); --t-display: clamp(3rem, 1.6rem + 5.6vw, 6rem);
+  /* grid */
+  --cols: 4; --margin: var(--s-4); --gutter: var(--s-4); --max: 81rem; --gap: var(--s-9);
+  /* controls */
+  --target: 2.75rem; --target-main: 3rem; --r-ctl: .5rem; --r-media: .75rem; --bar: 4rem;
+  /* motion */
+  --m-fast: 150ms; --m-mid: 250ms; --m-slow: 400ms; --ease: cubic-bezier(.2, 0, 0, 1);
 }
-@media (max-width: 839px) { :root { --gutter: var(--s5); } }
-@media (max-width: 599px) { :root { --gutter: var(--s4); } }
-@supports (height: 100svh) { :root { --vh: 100svh; } }
+@media (min-width: 37.5em) { :root { --cols: 8; --margin: var(--s-5); --gutter: var(--s-5); } }
+@media (min-width: 52.5em) { :root { --cols: 12; --gap: var(--s-10); } }
+@media (min-width: 75em) { :root { --margin: var(--s-7); } }
+
 * { box-sizing: border-box; }
-html { scroll-padding-top: var(--s5); }
-.live { scroll-behavior: smooth; }
-body { margin: 0; background: var(--ground); color: var(--text); font: 500 var(--t-body)/1.5 var(--body); -webkit-text-size-adjust: 100%; overflow-x: hidden; }
-img, video, canvas { display: block; width: 100%; height: auto; }
+html { scroll-padding-top: calc(var(--bar) + var(--s-4)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: var(--ground); color: var(--text); font: 500 var(--t-body)/1.5 var(--body); overflow-x: clip; }
+img, video { display: block; width: 100%; height: auto; }
 [hidden] { display: none !important; }
-a { color: var(--light); text-underline-offset: var(--s1); }
-button { font: inherit; color: inherit; }
-:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
-h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1; text-wrap: balance; }
-h2 { font-size: var(--t-d); letter-spacing: -.008em; }
-h3 { font-size: var(--t-t1); line-height: 1.15; }
-.in { max-width: calc(1180px + 2 * var(--side)); margin-inline: auto; padding-inline: var(--side); }
-.cols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); }
+h1, h2, h3, dt { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+h1 { font-size: var(--t-display); line-height: .95; }
+h2 { font-size: var(--t-head); line-height: 1.05; }
+h3, dt { font-size: var(--t-title); line-height: 1.25; }
+p, li, dd { max-width: 60ch; text-wrap: pretty; }
+a { color: var(--light); text-decoration-thickness: 1px; text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.skip { position: absolute; z-index: 50; left: var(--s-4); top: calc(-1 * var(--s-10)); padding: var(--s-3) var(--s-4); border-radius: var(--r-ctl); background: var(--gold); color: var(--ink); font-weight: 600; text-decoration: none; }
+.skip:focus { top: var(--s-2); }
+
+/* the container and its columns */
+.in { width: 100%; max-width: var(--max); margin-inline: auto; padding-inline: max(var(--margin), env(safe-area-inset-left, 0px)) max(var(--margin), env(safe-area-inset-right, 0px)); }
+.cols { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--s-8) var(--gutter); }
+.cols > * { min-width: 0; }
+.third { grid-column: span 4; }                       /* 3 across, 2 across, 1 across */
+.all { grid-column: 1 / -1; }
+
+/* buttons: primary gold, secondary steel; choices are toggle buttons in a group */
+.btn, .seg button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--target-main); padding: 0 var(--s-5); border: 0; border-radius: var(--r-ctl); background: var(--steel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 600 var(--t-body)/1.25 var(--body); text-decoration: none; cursor: pointer; transition: background-color var(--m-fast) var(--ease), color var(--m-fast) var(--ease); }
+.btn:hover, .seg button:hover { background: var(--edge); }
+.btn.gold, .seg button[aria-pressed="true"] { background: var(--gold); box-shadow: none; color: var(--ink); }
+.btn.gold:hover, .seg button[aria-pressed="true"]:hover { background: var(--gold-hi); }
+.btn.sm, .seg button { min-height: var(--target); padding-inline: var(--s-4); }
+.btn svg { flex: none; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.seg { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+
+/* the bar: always on screen */
+.bar { position: sticky; top: 0; z-index: 30; background: var(--veil); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--edge); }
+.bar .in { display: flex; align-items: center; gap: var(--s-2); min-height: var(--bar); }
+.mark { display: inline-flex; align-items: center; min-height: var(--target); margin-right: auto; color: var(--text); font: 600 var(--t-title)/1 var(--display); text-decoration: none; white-space: nowrap; }
+.bar ul { display: flex; list-style: none; }
+.bar nav a { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--s-3); color: var(--soft); text-decoration: none; transition: color var(--m-fast) var(--ease); }
+.bar nav a:hover { color: var(--text); }
+.bar nav a[aria-current] { color: var(--text); box-shadow: inset 0 -2px 0 var(--gold); }
+.bar .open-nav { display: none; }
+@media (max-width: 52.49em) {
+  .bar .open-nav { display: inline-flex; }
+  .bar nav { display: none; position: absolute; top: 100%; left: 0; right: 0; padding: var(--s-2) var(--margin) var(--s-4); background: var(--ground); border-bottom: 1px solid var(--edge); }
+  .bar.open nav { display: block; }
+  .bar ul { flex-direction: column; }
+  .bar nav a { min-height: var(--target-main); padding-inline: var(--s-3); border-radius: var(--r-ctl); }
+  .bar nav a[aria-current] { box-shadow: inset 4px 0 0 var(--gold); background: var(--steel); }
+}
+
+/* the opening: a band of pictures, the words on the grid */
+.hero { position: relative; display: flex; align-items: flex-end; min-height: clamp(30rem, calc(100svh - var(--bar)), 52rem); overflow: hidden; }
+.film { position: absolute; inset: 0; }
+.film img { position: absolute; inset: 0; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--m-slow) var(--ease); }
+.film img.on { opacity: 1; }
+.film::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--ground) 0%, rgba(5, 8, 13, .82) 30%, rgba(5, 8, 13, 0) 70%); }
+.hero .in { position: relative; display: grid; gap: var(--s-5); padding-block: var(--s-10) var(--s-8); }
+.hero p { font: 500 var(--t-title)/1.35 var(--body); max-width: 32ch; }
+.hero .row { justify-content: space-between; gap: var(--s-4); }
+.btn.quiet { background: var(--veil); }
+
+/* a section: heading, one paragraph, the media, its controls */
 main > section { padding-top: var(--gap); }
-.head { display: grid; gap: var(--s4); padding-inline: var(--side); margin-bottom: clamp(var(--s6), 3.6vw, var(--s8)); }
-.head p { max-width: 50ch; color: var(--soft); font-size: clamp(var(--t-body), 1.45vw, var(--t-lead)); }
-.wide-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s4) var(--s9); }
-.wide-head p { flex: 0 1 46ch; }
+.head { display: grid; gap: var(--s-5); margin-bottom: var(--s-6); }
+.head p { color: var(--soft); }
+.under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); margin-top: var(--s-4); }
+.under p { color: var(--soft); }
+.under .seg + p { flex: 1 1 16rem; }
+.under > .seg:last-child:not(:first-child) { margin-left: auto; }
+@media (max-width: 37.49em) { .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); } .under > .seg { width: 100%; } }
+.media { position: relative; overflow: hidden; border-radius: var(--r-media); background: var(--steel); }
 
-nav { position: fixed; z-index: 30; inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(var(--s3), 2.2vw, var(--s6)); padding: var(--s3) var(--side) var(--s7); background: linear-gradient(rgba(5, 8, 13, .86), transparent); pointer-events: none; transition: transform .35s var(--out); }
-nav.away:not(:focus-within) { transform: translateY(-110%); }
-nav a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); color: var(--text); font: 500 var(--t-lead)/1.3 var(--display); text-decoration: none; pointer-events: auto; border-bottom: 2px solid transparent; }
-nav a:hover { color: var(--light); }
-nav a[aria-current] { border-color: var(--gold); }
-nav a.get-it { margin-left: auto; padding-inline: var(--s4); border: 0; background: var(--gold); color: var(--ink); font-weight: 600; }
-
-/* the opening: Shion in one place after another */
-.hero { position: relative; height: var(--vh); min-height: 560px; max-height: 1100px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
-.hero .film { position: absolute; inset: 0; }
-.film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.hero .film img { opacity: 0; transition: opacity 1.8s ease; }
-.hero .film img.on { opacity: 1; }
-.live .hero .film img.on { animation: drift 6s linear both; }
-@keyframes drift { from { transform: scale(1.06); } }
-.hero .film::after { content: ""; position: absolute; inset: auto 0 0; height: 50%; background: linear-gradient(to top, rgba(5, 8, 13, .92), transparent); }
-h1 { position: relative; padding-top: clamp(var(--s10), 11vh, var(--s12)); font-size: 12.4vw; line-height: .86; letter-spacing: -.016em; text-align: center; white-space: nowrap; }
-.hero .go { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s5) var(--s8); padding: 0 var(--side) clamp(var(--s6), 5vh, var(--s9)); }
-.hero .go p { max-width: 27ch; font-size: clamp(var(--t-lead), 1.6vw, var(--t-t2)); line-height: 1.35; }
-.live h1 { animation: rise 1.4s var(--out) both; } .live .hero .go { animation: rise 1.4s .35s var(--out) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(var(--s7)); } }
-.btns { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.btn { display: inline-block; padding: var(--s3) var(--s7); background: var(--steel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-weight: 600; line-height: 28px; text-decoration: none; }
-.btn:hover { background: var(--edge); }
-.btn.gold { background: var(--gold); box-shadow: none; color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--s3)), calc(100% - var(--s3)) 100%, 0 100%); }
-.btn.gold:hover { background: var(--gold-hi); }
-.btn.gold:focus-visible, nav a.get-it:focus-visible { outline-color: var(--ink); outline-offset: -6px; }
-
-/* buttons under a picture: places, scenes, the close-up */
-.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); padding: var(--s4) var(--side) 0; }
-.foot p { color: var(--soft); }
-.pick { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.pick button, .ctl { min-height: var(--target); padding: var(--s2) var(--s5); border: 0; background: var(--steel); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font: 500 var(--t-lead)/1.3 var(--display); cursor: pointer; }
-.pick button:hover, .ctl:hover { background: var(--edge); }
-.pick button[aria-pressed="true"], .ctl[aria-pressed="true"] { background: var(--gold); box-shadow: none; color: var(--ink); }
-.foot .ctl { margin-left: auto; }
-
-/* PlayStation 2 against new */
-.compare { --near: 2.5; position: relative; aspect-ratio: 16 / 9; max-height: calc(var(--vh) - var(--s12)); width: 100%; overflow: hidden; background: var(--steel); }
-.scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity .45s ease, visibility 0s .45s; touch-action: pan-y; --at: 50%; --z: 1; }
-.scene.on { visibility: visible; opacity: 1; transition: opacity .45s ease; }
+/* PlayStation 2 against Remastered */
+.compare { --near: 2.5; aspect-ratio: 16 / 9; }
+.scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--m-mid) var(--ease), visibility 0s var(--m-mid); --at: 50%; --z: 1; }
+.scene.on { visibility: visible; opacity: 1; transition: opacity var(--m-mid) var(--ease); }
 .compare.near .scene { --z: var(--near); }
 .lay { position: absolute; inset: 0; overflow: hidden; }
 .lay + .lay { clip-path: inset(0 0 0 var(--at)); }
-.lay img { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus); transform-origin: var(--focus); transform: scale(var(--z)); transition: transform .9s var(--out); }
-.scene::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: var(--gold); box-shadow: 0 0 var(--s7) 6px rgba(245, 187, 69, .35); pointer-events: none; }
-.scene span { position: absolute; z-index: 1; top: var(--s4); padding: var(--s1) var(--s4); background: rgba(5, 8, 13, .84); font: 600 clamp(var(--t-body), 1.7vw, var(--t-t2))/1.3 var(--display); white-space: nowrap; pointer-events: none; transition: opacity .2s; }
-.scene span:nth-of-type(1) { right: calc(100% - var(--at) + var(--s4)); } .scene span:nth-of-type(2) { left: calc(var(--at) + var(--s4)); }
+.lay img { height: 100%; object-fit: cover; object-position: var(--focus); transform-origin: var(--focus); transform: scale(var(--z)); transition: transform var(--m-slow) var(--ease); }
+.scene::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: var(--gold); pointer-events: none; }
+.knob { position: absolute; z-index: 1; top: 50%; left: var(--at); display: grid; place-items: center; width: var(--target-main); height: var(--target-main); margin: calc(var(--target-main) / -2); border-radius: 50%; background: var(--gold); color: var(--ink); pointer-events: none; }
+.scene:has(input:focus-visible) .knob { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--gold); }
+.tag { position: absolute; z-index: 1; top: var(--s-4); padding: var(--s-1) var(--s-3); border-radius: var(--r-ctl); background: var(--veil); font: 600 var(--t-title)/1.25 var(--display); white-space: nowrap; pointer-events: none; transition: opacity var(--m-fast) var(--ease); }
+.tag:first-of-type { left: var(--s-4); } .tag:last-of-type { right: var(--s-4); }
 .scene input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
-.scene:focus-within { outline: 3px solid var(--gold); outline-offset: -3px; }
 
-/* the menu: names in 3 columns, the page in 9 */
-.menu { align-items: center; padding-inline: var(--side); }
-.side { grid-column: span 3; }
-.deck { grid-column: span 9; }
-.names { display: flex; flex-direction: column; }
-.names button { flex: none; min-height: var(--target); padding: 0 var(--s3); border: 0; background: none; color: var(--dim); font: 500 clamp(var(--t-t2), 2.3vw, var(--t-lg))/1.24 var(--display); text-align: left; cursor: pointer; transition: color .2s, transform .35s var(--out); }
-.names button:hover { color: var(--text); }
-.names button[aria-selected="true"] { color: var(--gold); transform: translateX(var(--s3)); }
+/* clips: the camera, battles (their own shape, never cropped) */
+.clip { background: #000; }
+.clip video { aspect-ratio: 16 / 9; }
+
+/* the menu: names in 3 columns, the page in 9; on smaller windows the names wrap above the page */
+.menu { align-items: start; }
+.names { grid-column: span 3; display: flex; flex-direction: column; }
+.names button { min-height: var(--target); padding: 0 var(--s-4); border: 0; border-radius: 0 var(--r-ctl) var(--r-ctl) 0; background: none; box-shadow: inset 1px 0 0 var(--edge); color: var(--soft); font: 600 var(--t-title)/1.25 var(--display); text-align: left; cursor: pointer; transition: color var(--m-fast) var(--ease), background-color var(--m-fast) var(--ease); }
+.names button:hover { color: var(--text); background: var(--steel); }
+.names button[aria-selected="true"] { color: var(--gold); background: var(--steel); box-shadow: inset 4px 0 0 var(--gold); }
 .names button:focus-visible { outline-offset: -2px; }
-.say { margin-top: var(--s5); padding-left: var(--s3); min-height: 3.1em; max-width: 30ch; font-size: clamp(var(--t-body), 1.3vw, var(--t-lead)); }
-.deck { position: relative; aspect-ratio: 16 / 9; }
-.deck button { position: absolute; inset: 0; display: none; width: 100%; padding: 0; border: 0; background: var(--steel); cursor: zoom-in; box-shadow: 0 var(--s6) var(--s10) rgba(0, 0, 0, .5); }
-.deck button.on { display: block; }
-.live .deck button.on { animation: deal .5s var(--out); }
-@keyframes deal { from { opacity: 0; transform: translateY(5%) scale(.97); } }
-.deck img { height: 100%; object-fit: cover; }
-
-/* clips: battles, the camera */
-.clip { position: relative; background: #000; overflow: hidden; }
-.clip video { aspect-ratio: 16 / 9; max-height: calc(var(--vh) - var(--s9)); object-fit: cover; }
-.stop { position: absolute; z-index: 3; right: var(--s4); bottom: var(--s4); display: grid; place-items: center; width: var(--target); height: var(--target); padding: 0; border: 0; border-radius: 50%; background: rgba(5, 8, 13, .7); cursor: pointer; }
-.three { row-gap: var(--s6); padding: var(--s6) var(--side) 0; }
-.three > div { grid-column: span 4; }
-.three p { margin-top: var(--s2); color: var(--soft); }
-
-/* cutscenes: the 4:3 picture opens to the whole width */
-.reel { position: relative; overflow: hidden; background: #000; }
-.reel img { aspect-ratio: 16 / 9; max-height: calc(var(--vh) - var(--s9)); object-fit: cover; object-position: 50% 28%; clip-path: inset(0 12.5%); transition: clip-path 1.6s var(--out); }
-.reel.open img { clip-path: inset(0 0); }
-.reel .line { position: absolute; top: 0; bottom: 0; left: 12.5%; right: 12.5%; border-inline: 2px solid rgba(168, 230, 228, .75); pointer-events: none; transition: opacity .8s .9s; }
-.reel.open .line { opacity: 0; }
-.reel .line b { position: absolute; left: var(--s4); top: var(--s4); font: 600 var(--t-t2)/1 var(--display); color: var(--light); }
-
-/* extras: a strip that goes sideways */
-.track { display: flex; gap: var(--gutter); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--side); padding: 0 var(--side) var(--s4); scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-.track figure { flex: none; width: min(72vw, 980px); scroll-snap-align: start; }
-.shown { display: block; width: 100%; padding: 0; border: 0; overflow: hidden; background: var(--steel); cursor: zoom-in; }
-.shown img { aspect-ratio: 16 / 9; object-fit: cover; transition: transform .6s var(--out); }
-.shown:hover img { transform: scale(1.03); }
-.track h3 { margin-top: var(--s4); font-size: clamp(var(--t-t1), 2.6vw, var(--t-lg)); }
-.track p { max-width: 46ch; margin-top: var(--s2); color: var(--soft); }
-.arrows { display: flex; gap: var(--s2); }
-.arrows button { display: grid; place-items: center; width: var(--s8); height: var(--s8); padding: 0; border: 0; background: var(--steel); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
-.arrows button:hover { background: var(--edge); } .arrows button:disabled { opacity: .35; cursor: default; }
-
-/* comes up a little as it reaches the screen (only with motion, and only once) */
-.rise { opacity: 0; transform: translateY(var(--s6)); transition: opacity .9s ease, transform 1.1s var(--out); }
-.rise.seen { opacity: 1; transform: none; }
-
-.list { row-gap: var(--s8); }
-.list > * { grid-column: span 4; }
-#features .head { padding-inline: 0; }
-.list h3 { padding-bottom: var(--s3); border-bottom: 1px solid var(--edge); }
-.list ul { list-style: none; }
-.list li { padding-block: var(--s3); border-bottom: 1px solid var(--edge); color: var(--soft); }
-#download { margin-top: var(--gap); padding-top: 0; background: var(--steel); }
-#download .in { padding-block: clamp(var(--s10), 9vw, var(--s12)); }
-.get { row-gap: var(--s8); }
-.get > :first-child { grid-column: 1 / span 5; } .get > :last-child { grid-column: 7 / span 6; }
-.get .btn { margin-top: var(--s6); }
-.get p { color: var(--soft); } .get h2 + p { margin-top: var(--s4); font-size: var(--t-lead); }
-.get p.small { margin-top: var(--s5); font-size: var(--t-sub); }
-dl { display: grid; gap: var(--s5); }
-dt { font: 600 var(--t-t2)/1.2 var(--display); }
-dd { margin-top: var(--s1); color: var(--soft); }
-footer { padding-block: var(--s8) var(--s9); color: var(--soft); font-size: var(--t-sub); }
-footer p { max-width: 82ch; } footer p + p { margin-top: var(--s3); }
-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: rgba(3, 5, 8, .97); }
-dialog img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-out; }
-dialog button { position: absolute; right: var(--s4); top: var(--s4); display: grid; place-items: center; width: var(--s8); height: var(--s8); padding: 0; border: 0; border-radius: 50%; background: var(--gold); color: var(--ink); cursor: pointer; }
-
-/* compact and medium windows */
-@media (max-width: 839px) {
-  .three > div, .list > *, .get > :first-child, .get > :last-child { grid-column: 1 / -1; }
-  h1 { font-size: 24.5vw; white-space: normal; padding-top: var(--s11); }
-  nav { justify-content: flex-start; padding-top: var(--s2); }
-  nav a { font-size: var(--t-body); } nav a.get-it { display: none; }
-  .btn { padding-inline: var(--s6); }
-  .compare { --near: 2; }
-  .scene span { top: var(--s3); font-size: var(--t-body); padding-inline: var(--s3); }
-  .pick button, .ctl { padding-inline: var(--s4); }
-  .foot .ctl { margin-left: 0; }
-  .menu { display: flex; flex-direction: column; align-items: stretch; padding: 0; }
-  .side { display: contents; }
-  .names { order: 1; flex-direction: row; overflow-x: auto; scrollbar-width: none; padding-inline: var(--s2); }
-  .names::-webkit-scrollbar { display: none; }
-  .names button { padding: 0 var(--s3); font-size: var(--t-t2); }
-  .names button[aria-selected="true"] { transform: none; }
-  .deck { order: 2; margin-top: var(--s4); }
-  .say { order: 3; margin: var(--s4) 0 0; padding-inline: var(--side); max-width: none; }
-  .track figure { width: 84vw; }
-  .reel .line b { left: var(--s3); top: var(--s3); font-size: var(--t-lead); }
+.deck { grid-column: span 9; }
+.say { min-height: 3em; color: var(--soft); }
+@media (max-width: 52.49em) {
+  .names, .deck { grid-column: 1 / -1; }
+  .names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  .names button { border-radius: var(--r-ctl); background: var(--steel); box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-body); text-align: center; padding-inline: var(--s-2); }
+  .names button[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--edge), inset 0 -4px 0 var(--gold); }
+  .menu { row-gap: var(--s-5); }
 }
-@media (prefers-reduced-motion: reduce) { .reel img, .reel .line, .lay img, .scene, .names button, nav, .hero .film img, .shown img, .rise { transition: none; } }
+@media (min-width: 37.5em) and (max-width: 52.49em) { .names { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* pictures that open full size */
+.shown { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--r-media); overflow: hidden; background: var(--steel); cursor: zoom-in; }
+.shown img { aspect-ratio: 16 / 9; object-fit: cover; }
+.shown:focus-visible { outline-offset: 2px; }
+
+/* cutscenes: the 4:3 frame and the whole width */
+.reel img { aspect-ratio: 16 / 9; object-fit: cover; clip-path: inset(0 0); transition: clip-path var(--m-slow) var(--ease); }
+.reel.tall img { clip-path: inset(0 12.5%); }
+.reel .frame { position: absolute; inset: 0 12.5%; border-inline: 2px solid var(--light); opacity: 0; pointer-events: none; transition: opacity var(--m-mid) var(--ease); }
+.reel.tall .frame { opacity: 1; }
+.frame b { position: absolute; left: var(--s-4); top: var(--s-4); color: var(--light); font: 600 var(--t-title)/1 var(--display); }
+
+/* extras and features */
+.grid figure h3 { margin-top: var(--s-4); }
+.grid figure p, .three p { margin-top: var(--s-2); color: var(--soft); }
+.three { margin-top: var(--s-6); }
+.list ul { list-style: none; margin-top: var(--s-3); border-top: 1px solid var(--edge); }
+.list li { padding-block: var(--s-3); border-bottom: 1px solid var(--edge); color: var(--soft); }
+
+/* download */
+#download { margin-top: var(--gap); padding-block: var(--gap); background: var(--steel); }
+.get > :first-child { grid-column: span 5; } .get > :last-child { grid-column: 7 / span 6; }
+@media (max-width: 52.49em) { .get > :first-child, .get > :last-child { grid-column: 1 / -1; } }
+.get p { margin-top: var(--s-5); color: var(--soft); }
+.get .row { margin-top: var(--s-6); }
+.get .note { margin-top: var(--s-4); font-size: var(--t-small); }
+dl { display: grid; gap: var(--s-5); }
+dd { margin-top: var(--s-1); color: var(--soft); }
+.get .btn.gold { background: var(--gold); }
+.get .btn:not(.gold) { background: var(--ground); }
+
+footer { padding-block: var(--s-8) var(--s-9); color: var(--soft); font-size: var(--t-small); line-height: 1.45; }
+footer p + p { margin-top: var(--s-3); }
+
+dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: rgba(3, 5, 8, .97); }
+dialog::backdrop { background: rgba(3, 5, 8, .97); }
+dialog img { height: 100%; object-fit: contain; cursor: zoom-out; }
+dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-right, 0px)); top: var(--s-4); display: grid; place-items: center; width: var(--target-main); height: var(--target-main); padding: 0; border: 0; border-radius: 50%; background: var(--gold); color: var(--ink); cursor: pointer; }
+
+/* a picture replacing another fades in */
+.fade { animation: fade var(--m-mid) var(--ease); }
+@keyframes fade { from { opacity: 0; } }
+
+@media (max-width: 37.49em) { .compare { --near: 2; } .tag { top: var(--s-3); font-size: var(--t-body); } .frame b { font-size: var(--t-body); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation: none !important; } }
 </style>
-<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('live');</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
-<nav aria-label="Sections">
-  <a href="#graphics">Graphics</a><a href="#camera">Camera</a><a href="#menus">Menus</a><a href="#battles">Battles</a><a href="#extras">Extras</a><a href="#features">Features</a><a class="get-it" href="#download">Download</a>
-</nav>
+<header class="bar"><div class="in">
+  <a class="mark" href="#top">Xenosaga I</a>
+  <button type="button" class="btn sm open-nav" aria-expanded="false" aria-controls="sections"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14"/></svg>Sections</button>
+  <nav id="sections" aria-label="Sections"><ul>
+    <li><a href="#graphics">Graphics</a></li><li><a href="#camera">Camera</a></li><li><a href="#menus">Menus</a></li><li><a href="#battles">Battles</a></li><li><a href="#extras">Extras</a></li><li><a href="#features">Features</a></li>
+  </ul></nav>
+  <a class="btn gold sm" href="#download">Download</a>
+</div></header>
 
-<header class="hero">
+<main id="main">
+<section class="hero" id="top" aria-label="Xenosaga Episode I on PC">
   <div class="film"><img class="on" src="media/hero-1.webp" width="1920" height="1080" alt="Shion runs out of a tunnel of light toward you, onto a dark catapult deck."><img data-src="media/hero-2.webp" width="1920" height="1080" alt="Shion in the doorway of a shuttle in its dock."><img data-src="media/hero-3.webp" width="1920" height="1080" alt="Shion in the Elsa's restaurant."><img data-src="media/hero-4.webp" width="1920" height="1080" alt="Shion on the Elsa's bridge."><img data-src="media/hero-5.webp" width="1920" height="1080" alt="Shion on a walkway in the city."><img data-src="media/hero-6.webp" width="1920" height="1080" alt="Shion at the Durandal's dock."></div>
-  <h1>Xenosaga Episode I</h1>
-  <div class="go">
+  <div class="in">
+    <h1>Xenosaga Episode&nbsp;I</h1>
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
-    <div class="btns"><a class="btn gold" href="#download">Download</a><a class="btn" href="https://github.com/designgears/xsg-i-decomp">GitHub</a></div>
+    <div class="row">
+      <div class="row"><a class="btn gold" href="#download">Download the game</a><a class="btn quiet" href="https://github.com/designgears/xsg-i-decomp">View the source on GitHub</a></div>
+      <button type="button" class="btn sm quiet hold" hidden></button>
+    </div>
   </div>
-</header>
+</section>
 
-<main>
-<section id="graphics">
-  <div class="head wide-head"><h2>New graphics</h2>
+<section id="graphics"><div class="in">
+  <div class="head"><h2>New graphics</h2>
     <p>The original models and scenes at your screen's full resolution and frame rate, with real shadows and sharper textures. Shown here is the Remastered preset, which adds rim and bounce light, glow, mirroring floors and relief in walls and clothes. You can switch back to the PlayStation 2 look at any time.</p></div>
-  <div class="compare">
+  <div class="media compare">
     <div class="scene on" style="--focus: 50% 47%">
       <div class="lay"><img src="media/look-shuttle-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock, with Shion in the doorway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span>PlayStation 2</span><span>Remastered</span>
+      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
     <div class="scene" style="--focus: 50% 50%">
       <div class="lay"><img src="media/look-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion in the Elsa's restaurant, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span>PlayStation 2</span><span>Remastered</span>
+      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
     <div class="scene" style="--focus: 50% 62%">
       <div class="lay"><img src="media/look-bridge-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on the Elsa's bridge, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span>PlayStation 2</span><span>Remastered</span>
+      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
     <div class="scene" style="--focus: 50% 62%">
       <div class="lay"><img src="media/look-city-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on a walkway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span>PlayStation 2</span><span>Remastered</span>
+      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion on a walkway: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
+    <span class="knob" aria-hidden="true"><svg width="22" height="14" viewBox="0 0 22 14" fill="currentColor"><path d="M0 7l6-6v12zM22 7l-6-6v12z"/></svg></span>
   </div>
-  <div class="foot">
-    <div class="pick" role="group" aria-label="Scenes"><button type="button" aria-pressed="true">Shuttle</button><button type="button" aria-pressed="false">Restaurant</button><button type="button" aria-pressed="false">Bridge</button><button type="button" aria-pressed="false">City</button></div>
-    <p>Drag the line to compare.</p>
-    <button type="button" class="ctl" aria-pressed="false">Close up</button>
+  <div class="under">
+    <div class="seg scenes" role="group" aria-label="Scene"><button type="button" aria-pressed="true">Shuttle</button><button type="button" aria-pressed="false">Restaurant</button><button type="button" aria-pressed="false">Bridge</button><button type="button" aria-pressed="false">City</button></div>
+    <p>Drag the line, or use the arrow keys, to compare.</p>
+    <div class="seg"><button type="button" class="near" aria-pressed="false">Close up</button></div>
   </div>
-</section>
+</div></section>
 
-<section id="camera">
-  <div class="head wide-head"><h2>Third-person camera</h2>
+<section id="camera"><div class="in">
+  <div class="head"><h2>Third-person camera</h2>
     <p>The original game shows each room from fixed angles. Now you can follow Shion and look around freely with the mouse or the right stick.</p></div>
-  <div class="clip"><video src="media/turn-bridge.mp4" poster="media/turn-bridge.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="Shion faces you as the camera swings around her on the Elsa's bridge."></video></div>
-  <div class="foot">
-    <div class="pick places" role="group" aria-label="Places"><button type="button" data-turn="bridge" aria-pressed="true">Bridge</button><button type="button" data-turn="restaurant" aria-pressed="false">Restaurant</button><button type="button" data-turn="city" aria-pressed="false">City</button><button type="button" data-turn="dock" aria-pressed="false">Dock</button></div>
+  <div class="media clip"><video src="media/turn-bridge.mp4" poster="media/turn-bridge.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="Shion faces you as the camera swings around her on the Elsa's bridge."></video></div>
+  <div class="under">
+    <div class="seg places" role="group" aria-label="Place"><button type="button" data-turn="bridge" aria-pressed="true">Bridge</button><button type="button" data-turn="restaurant" aria-pressed="false">Restaurant</button><button type="button" data-turn="city" aria-pressed="false">City</button><button type="button" data-turn="dock" aria-pressed="false">Dock</button></div>
+    <button type="button" class="btn sm play"></button>
   </div>
-</section>
+</div></section>
 
-<section id="menus">
-  <div class="head wide-head"><h2>New menus</h2>
+<section id="menus"><div class="in">
+  <div class="head"><h2>New menus</h2>
     <p>Every menu is redesigned for large screens and works with a mouse, a keyboard or a gamepad. The original menus are still included.</p></div>
   <div class="menu cols">
-  <div class="side">
     <div class="names" role="tablist" aria-label="Menu pages">
-      <button type="button" role="tab" id="tab-party" aria-controls="page-party" aria-selected="true" data-say="Swap party members and choose who stands in front.">Party</button>
-      <button type="button" role="tab" id="tab-items" aria-controls="page-items" aria-selected="false" data-say="Use an item and see everyone's health next to it.">Items</button>
-      <button type="button" role="tab" id="tab-equip" aria-controls="page-equip" aria-selected="false" data-say="See how a weapon or accessory changes each stat before you put it on.">Equipment</button>
-      <button type="button" role="tab" id="tab-techs" aria-controls="page-techs" aria-selected="false" data-say="Assign attacks to buttons and upgrade them.">Techs</button>
-      <button type="button" role="tab" id="tab-ether" aria-controls="page-ether" aria-selected="false" data-say="Learn Ethers, equip them, or pass them on to someone else.">Ether</button>
-      <button type="button" role="tab" id="tab-skills" aria-controls="page-skills" aria-selected="false" data-say="Take skills from accessories and equip them.">Skills</button>
-      <button type="button" role="tab" id="tab-agws" aria-controls="page-agws" aria-selected="false" data-say="Fit weapons and parts to your A.G.W.S. and choose the pilots.">A.G.W.S.</button>
-      <button type="button" role="tab" id="tab-map" aria-controls="page-map" aria-selected="false" data-say="A map of the whole area. Rooms that still hold something are red, and doors you have not opened are marked.">Map</button>
-      <button type="button" role="tab" id="tab-log" aria-controls="page-log" aria-selected="false" data-say="Your current goal and side quests, with a warning before you miss something for good.">Log</button>
-      <button type="button" role="tab" id="tab-progress" aria-controls="page-progress" aria-selected="false" data-say="Everything you have found so far, and how much is left.">Progress</button>
-      <button type="button" role="tab" id="tab-enemies" aria-controls="page-enemies" aria-selected="false" data-say="Stats, weaknesses and drops of every enemy you have fought.">Enemies</button>
-      <button type="button" role="tab" id="tab-shop" aria-controls="page-shop" aria-selected="false" data-say="Buy, sell and tune, with your party's status beside the goods.">Shops</button>
+      <button type="button" role="tab" id="tab-party" aria-controls="page-party" aria-selected="true">Party</button>
+      <button type="button" role="tab" id="tab-items" aria-controls="page-items" aria-selected="false">Items</button>
+      <button type="button" role="tab" id="tab-equip" aria-controls="page-equip" aria-selected="false">Equipment</button>
+      <button type="button" role="tab" id="tab-techs" aria-controls="page-techs" aria-selected="false">Techs</button>
+      <button type="button" role="tab" id="tab-ether" aria-controls="page-ether" aria-selected="false">Ether</button>
+      <button type="button" role="tab" id="tab-skills" aria-controls="page-skills" aria-selected="false">Skills</button>
+      <button type="button" role="tab" id="tab-agws" aria-controls="page-agws" aria-selected="false">A.G.W.S.</button>
+      <button type="button" role="tab" id="tab-map" aria-controls="page-map" aria-selected="false">Map</button>
+      <button type="button" role="tab" id="tab-log" aria-controls="page-log" aria-selected="false">Log</button>
+      <button type="button" role="tab" id="tab-progress" aria-controls="page-progress" aria-selected="false">Progress</button>
+      <button type="button" role="tab" id="tab-enemies" aria-controls="page-enemies" aria-selected="false">Enemies</button>
+      <button type="button" role="tab" id="tab-shop" aria-controls="page-shop" aria-selected="false">Shops</button>
     </div>
-    <p class="say" aria-live="polite">Swap party members and choose who stands in front.</p>
+    <div class="deck">
+      <div role="tabpanel" id="page-party" aria-labelledby="tab-party"><button type="button" class="shown"><img src="media/party.webp" width="1920" height="1080" loading="lazy" alt="The Party page of the menu."></button><p class="under say">Swap party members and choose who stands in front.</p></div>
+      <div role="tabpanel" id="page-items" aria-labelledby="tab-items" hidden><button type="button" class="shown"><img src="media/items.webp" width="1920" height="1080" loading="lazy" alt="The Items page of the menu."></button><p class="under say">Use an item and see everyone's health next to it.</p></div>
+      <div role="tabpanel" id="page-equip" aria-labelledby="tab-equip" hidden><button type="button" class="shown"><img src="media/equip.webp" width="1920" height="1080" loading="lazy" alt="The Equipment page of the menu."></button><p class="under say">See how a weapon or accessory changes each stat before you put it on.</p></div>
+      <div role="tabpanel" id="page-techs" aria-labelledby="tab-techs" hidden><button type="button" class="shown"><img src="media/techs.webp" width="1920" height="1080" loading="lazy" alt="The Techs page of the menu."></button><p class="under say">Assign attacks to buttons and upgrade them.</p></div>
+      <div role="tabpanel" id="page-ether" aria-labelledby="tab-ether" hidden><button type="button" class="shown"><img src="media/ether.webp" width="1920" height="1080" loading="lazy" alt="The Ether page of the menu."></button><p class="under say">Learn Ethers, equip them, or pass them on to someone else.</p></div>
+      <div role="tabpanel" id="page-skills" aria-labelledby="tab-skills" hidden><button type="button" class="shown"><img src="media/skills.webp" width="1920" height="1080" loading="lazy" alt="The Skills page of the menu."></button><p class="under say">Take skills from accessories and equip them.</p></div>
+      <div role="tabpanel" id="page-agws" aria-labelledby="tab-agws" hidden><button type="button" class="shown"><img src="media/agws.webp" width="1920" height="1080" loading="lazy" alt="The A.G.W.S. page of the menu."></button><p class="under say">Fit weapons and parts to your A.G.W.S. and choose the pilots.</p></div>
+      <div role="tabpanel" id="page-map" aria-labelledby="tab-map" hidden><button type="button" class="shown"><img src="media/map.webp" width="1920" height="1080" loading="lazy" alt="The Map page of the menu."></button><p class="under say">A map of the whole area. Rooms that still hold something are red, and doors you have not opened are marked.</p></div>
+      <div role="tabpanel" id="page-log" aria-labelledby="tab-log" hidden><button type="button" class="shown"><img src="media/log.webp" width="1920" height="1080" loading="lazy" alt="The Log page of the menu."></button><p class="under say">Your current goal and side quests, with a warning before you miss something for good.</p></div>
+      <div role="tabpanel" id="page-progress" aria-labelledby="tab-progress" hidden><button type="button" class="shown"><img src="media/progress.webp" width="1920" height="1080" loading="lazy" alt="The Progress page of the menu."></button><p class="under say">Everything you have found so far, and how much is left.</p></div>
+      <div role="tabpanel" id="page-enemies" aria-labelledby="tab-enemies" hidden><button type="button" class="shown"><img src="media/enemies.webp" width="1920" height="1080" loading="lazy" alt="The Enemies page of the menu."></button><p class="under say">Stats, weaknesses and drops of every enemy you have fought.</p></div>
+      <div role="tabpanel" id="page-shop" aria-labelledby="tab-shop" hidden><button type="button" class="shown"><img src="media/shop.webp" width="1920" height="1080" loading="lazy" alt="The Shops page of the menu."></button><p class="under say">Buy, sell and tune, with your party's status beside the goods.</p></div>
+    </div>
   </div>
-  <div class="deck">
-    <button type="button" id="page-party" role="tabpanel" aria-labelledby="tab-party" class="on"><img src="media/party.webp" width="1920" height="1080" loading="lazy" alt="The Party page of the menu."></button>
-    <button type="button" id="page-items" role="tabpanel" aria-labelledby="tab-items"><img src="media/items.webp" width="1920" height="1080" loading="lazy" alt="The Items page of the menu."></button>
-    <button type="button" id="page-equip" role="tabpanel" aria-labelledby="tab-equip"><img src="media/equip.webp" width="1920" height="1080" loading="lazy" alt="The Equipment page of the menu."></button>
-    <button type="button" id="page-techs" role="tabpanel" aria-labelledby="tab-techs"><img src="media/techs.webp" width="1920" height="1080" loading="lazy" alt="The Techs page of the menu."></button>
-    <button type="button" id="page-ether" role="tabpanel" aria-labelledby="tab-ether"><img src="media/ether.webp" width="1920" height="1080" loading="lazy" alt="The Ether page of the menu."></button>
-    <button type="button" id="page-skills" role="tabpanel" aria-labelledby="tab-skills"><img src="media/skills.webp" width="1920" height="1080" loading="lazy" alt="The Skills page of the menu."></button>
-    <button type="button" id="page-agws" role="tabpanel" aria-labelledby="tab-agws"><img src="media/agws.webp" width="1920" height="1080" loading="lazy" alt="The A.G.W.S. page of the menu."></button>
-    <button type="button" id="page-map" role="tabpanel" aria-labelledby="tab-map"><img src="media/map.webp" width="1920" height="1080" loading="lazy" alt="The Map page of the menu."></button>
-    <button type="button" id="page-log" role="tabpanel" aria-labelledby="tab-log"><img src="media/log.webp" width="1920" height="1080" loading="lazy" alt="The Log page of the menu."></button>
-    <button type="button" id="page-progress" role="tabpanel" aria-labelledby="tab-progress"><img src="media/progress.webp" width="1920" height="1080" loading="lazy" alt="The Progress page of the menu."></button>
-    <button type="button" id="page-enemies" role="tabpanel" aria-labelledby="tab-enemies"><img src="media/enemies.webp" width="1920" height="1080" loading="lazy" alt="The Enemies page of the menu."></button>
-    <button type="button" id="page-shop" role="tabpanel" aria-labelledby="tab-shop"><img src="media/shop.webp" width="1920" height="1080" loading="lazy" alt="The Shops page of the menu."></button>
-  </div>
-  </div>
-</section>
+</div></section>
 
-<section id="battles">
-  <div class="head wide-head"><h2>Battles</h2>
+<section id="battles"><div class="in">
+  <div class="head"><h2>Battles</h2>
     <p>The battle system is unchanged. The display is new, and you can speed through the parts you have seen before.</p></div>
-  <div class="clip"><video src="media/fight.mp4" poster="media/fight.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="Shion and chaos fight a large robot."></video></div>
+  <div class="media clip"><video src="media/fight.mp4" poster="media/fight.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="Shion and chaos fight a large robot."></video></div>
+  <div class="under"><button type="button" class="btn sm play"></button></div>
   <div class="three cols">
-    <div><h3>Auto battle</h3><p>Let the party fight on its own. It heals, picks attacks the enemy is weak to, and stops as soon as you press a button.</p></div>
-    <div><h3>Faster animations</h3><p>Play attacks at two or three times the speed. You still get all the time you want to choose.</p></div>
-    <div><h3>Five difficulty levels</h3><p>From Story, for an easy run, to Expert. If you lose, try the battle again right away.</p></div>
+    <div class="third"><h3>Auto battle</h3><p>Let the party fight on its own. It heals, picks attacks the enemy is weak to, and stops as soon as you press a button.</p></div>
+    <div class="third"><h3>Faster animations</h3><p>Play attacks at two or three times the speed. You still get all the time you want to choose.</p></div>
+    <div class="third"><h3>Five difficulty levels</h3><p>From Story, for an easy run, to Expert. If you lose, try the battle again right away.</p></div>
   </div>
-</section>
+</div></section>
 
-<section id="wide">
-  <div class="head wide-head"><h2>Widescreen cutscenes</h2><p>The picture reaches from edge to edge, even on an ultrawide screen.</p></div>
-  <div class="reel">
+<section id="wide"><div class="in">
+  <div class="head"><h2>Widescreen cutscenes</h2><p>The picture reaches from edge to edge, even on an ultrawide screen.</p></div>
+  <div class="media reel">
     <img src="media/scene-shion.webp" width="1920" height="1080" loading="lazy" alt="A close-up of Shion in a cutscene.">
-    <div class="line" aria-hidden="true"><b>4:3</b></div>
+    <div class="frame" aria-hidden="true"><b>4:3</b></div>
   </div>
-  <div class="foot"><div class="pick" role="group" aria-label="Picture shape"><button type="button" data-shape="tall" aria-pressed="true">PlayStation 2, 4:3</button><button type="button" data-shape="open" aria-pressed="false">Widescreen</button></div></div>
-</section>
+  <div class="under"><div class="seg shapes" role="group" aria-label="Picture shape"><button type="button" data-shape="tall" aria-pressed="false">PlayStation 2, 4:3</button><button type="button" data-shape="wide" aria-pressed="true">Widescreen</button></div></div>
+</div></section>
 
-<section id="extras">
-  <div class="head wide-head"><h2>Minigames and extras</h2>
-    <div class="arrows"><button type="button" aria-label="Previous">&#8592;</button><button type="button" aria-label="Next">&#8594;</button></div></div>
-  <div class="track" tabindex="0" aria-label="Minigames and extras">
-    <figure><button type="button" class="shown"><img src="media/agwsbattle.webp" width="1920" height="1080" loading="lazy" alt="A red A.G.W.S. on a city street in the A.G.W.S. Battle minigame."></button><h3>A.G.W.S. Battle</h3><p>Aim with the mouse, or play against a friend with two controllers.</p></figure>
-    <figure><button type="button" class="shown"><img src="media/deck.webp" width="1920" height="1080" loading="lazy" alt="Building a Xenocard deck."></button><h3>Xenocard</h3><p>Build your deck with a few clicks. Two players can play this one too.</p></figure>
-    <figure><button type="button" class="shown"><img src="media/poker.webp" width="1920" height="1080" loading="lazy" alt="A hand of poker in the casino."></button><h3>Casino</h3><p>Poker and slot machines, with all payouts on screen.</p></figure>
-    <figure><button type="button" class="shown"><img src="media/photo.webp" width="1920" height="1080" loading="lazy" alt="Photo mode with its panel of camera and color settings."></button><h3>Photo mode</h3><p>Freeze the game, move the camera anywhere, and adjust focus and color.</p></figure>
-    <figure><button type="button" class="shown"><img src="media/theater.webp" width="1920" height="1080" loading="lazy" alt="The theater's list of scenes by chapter."></button><h3>Theater</h3><p>Watch any of the 181 cutscenes again, or listen to the music in the music player.</p></figure>
-    <figure><button type="button" class="shown"><img src="media/newgame.webp" width="1920" height="1080" loading="lazy" alt="Starting a new game with the randomizer switched on."></button><h3>Randomizer</h3><p>Shuffle treasure, shops, drops and enemies. Share the seed to race a friend.</p></figure>
+<section id="extras"><div class="in">
+  <div class="head"><h2>Minigames and extras</h2></div>
+  <div class="grid cols">
+    <figure class="third"><button type="button" class="shown"><img src="media/agwsbattle.webp" width="1920" height="1080" loading="lazy" alt="A red A.G.W.S. on a city street in the A.G.W.S. Battle minigame."></button><h3>A.G.W.S. Battle</h3><p>Aim with the mouse, or play against a friend with two controllers.</p></figure>
+    <figure class="third"><button type="button" class="shown"><img src="media/deck.webp" width="1920" height="1080" loading="lazy" alt="Building a Xenocard deck."></button><h3>Xenocard</h3><p>Build your deck with a few clicks. Two players can play this one too.</p></figure>
+    <figure class="third"><button type="button" class="shown"><img src="media/poker.webp" width="1920" height="1080" loading="lazy" alt="A hand of poker in the casino."></button><h3>Casino</h3><p>Poker and slot machines, with all payouts on screen.</p></figure>
+    <figure class="third"><button type="button" class="shown"><img src="media/photo.webp" width="1920" height="1080" loading="lazy" alt="Photo mode with its panel of camera and color settings."></button><h3>Photo mode</h3><p>Freeze the game, move the camera anywhere, and adjust focus and color.</p></figure>
+    <figure class="third"><button type="button" class="shown"><img src="media/theater.webp" width="1920" height="1080" loading="lazy" alt="The theater's list of scenes by chapter."></button><h3>Theater</h3><p>Watch any of the 181 cutscenes again, or listen to the music in the music player.</p></figure>
+    <figure class="third"><button type="button" class="shown"><img src="media/newgame.webp" width="1920" height="1080" loading="lazy" alt="Starting a new game with the randomizer switched on."></button><h3>Randomizer</h3><p>Shuffle treasure, shops, drops and enemies. Share the seed to race a friend.</p></figure>
   </div>
-</section>
+</div></section>
 
 <section id="features"><div class="in">
   <div class="head"><h2>All features</h2></div>
   <div class="list cols">
-    <div><h3>Display</h3><ul><li>Any resolution and frame rate</li><li>Widescreen and ultrawide, up to 24:9</li><li>Moving shadows</li><li>Enhanced textures and skies</li><li>Original graphics with optional CRT filter</li></ul></div>
-    <div><h3>Controls</h3><ul><li>Mouse, keyboard and gamepads</li><li>Click to walk, talk and open doors</li><li>All keys and buttons can be changed</li><li>Button hints match your controller</li><li>Fast-forward</li></ul></div>
-    <div><h3>Saving</h3><ul><li>Save almost anywhere</li><li>Autosave when you enter a room</li><li>Quicksave and quickload</li><li>Import PlayStation 2 and PCSX2 saves</li><li>New Game+</li></ul></div>
-    <div><h3>Playing</h3><ul><li>Minimap and goal reminder</li><li>Heal the party without opening the menu</li><li>Turn order and enemy health in battle</li><li>Reread earlier dialogue</li><li>Cheats</li></ul></div>
-    <div><h3>Accessibility and languages</h3><ul><li>Menus in English, German, French, Italian, Spanish and Brazilian Portuguese</li><li>Menus and battles read aloud</li><li>Larger text and subtitle background</li><li>Less screen shake and flashing</li><li>Color-blind-safe markers</li></ul></div>
-    <div><h3>Mods</h3><ul><li>Translations</li><li>Textures and 3D models</li><li>Music, sound and movies</li><li>Items, enemies and shops</li><li><a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/port/docs/MODS.md">Modding guide</a></li></ul></div>
+    <div class="third"><h3>Display</h3><ul><li>Any resolution and frame rate</li><li>Widescreen and ultrawide, up to 24:9</li><li>Moving shadows</li><li>Enhanced textures and skies</li><li>Original graphics with optional CRT filter</li></ul></div>
+    <div class="third"><h3>Controls</h3><ul><li>Mouse, keyboard and gamepads</li><li>Click to walk, talk and open doors</li><li>All keys and buttons can be changed</li><li>Button hints match your controller</li><li>Fast-forward</li></ul></div>
+    <div class="third"><h3>Saving</h3><ul><li>Save almost anywhere</li><li>Autosave when you enter a room</li><li>Quicksave and quickload</li><li>Import PlayStation 2 and PCSX2 saves</li><li>New Game+</li></ul></div>
+    <div class="third"><h3>Playing</h3><ul><li>Minimap and goal reminder</li><li>Heal the party without opening the menu</li><li>Turn order and enemy health in battle</li><li>Reread earlier dialogue</li><li>Cheats</li></ul></div>
+    <div class="third"><h3>Accessibility and languages</h3><ul><li>Menus in English, German, French, Italian, Spanish and Brazilian Portuguese</li><li>Menus and battles read aloud</li><li>Larger text and subtitle background</li><li>Less screen shake and flashing</li><li>Color-blind-safe markers</li></ul></div>
+    <div class="third"><h3>Mods</h3><ul><li>Translations</li><li>Textures and 3D models</li><li>Music, sound and movies</li><li>Items, enemies and shops</li><li><a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/port/docs/MODS.md">Read the modding guide</a></li></ul></div>
   </div>
 </div></section>
 
@@ -362,8 +366,8 @@ dialog button { position: absolute; right: var(--s4); top: var(--s4); display: g
   <div>
     <h2>Download</h2>
     <p>Put your disc image next to the game and start it. That is all the setup there is.</p>
-    <a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Get the latest release</a>
-    <p class="small">Not tested yet: HDR, Steam Deck and RetroAchievements. <a href="https://github.com/designgears/xsg-i-decomp/issues">Report a problem</a></p>
+    <div class="row"><a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Download the latest release</a></div>
+    <p class="note">From the project's releases page on GitHub. Not tested yet: HDR, Steam Deck and RetroAchievements. <a href="https://github.com/designgears/xsg-i-decomp/issues">Report a problem</a></p>
   </div>
   <dl>
     <div><dt>Your disc</dt><dd>The North American version (SLUS-20469) as an .iso, .chd, .cso, .zso or .bin/.cue file. No game data is included.</dd></div>
@@ -376,108 +380,105 @@ dialog button { position: absolute; right: var(--s4); top: var(--s4); display: g
 
 <footer><div class="in">
   <p>An unofficial fan project, not affiliated with the owners of Xenosaga. The game and everything in it belong to them. Some pictures show later parts of the story.</p>
-  <p>Free software under the GNU GPL, version 3. <a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/NOTICE.md">License</a>. Built on decompilation work begun by OpokXeno and contributors. Made with AI assistance.</p>
+  <p>Free software under the GNU GPL, version 3 (<a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/NOTICE.md">read the license</a>). Built on decompilation work begun by OpokXeno and contributors. Made with AI assistance.</p>
 </div></footer>
 
-<dialog aria-label="Picture"><img alt=""><button aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m2 2 14 14M16 2 2 16"/></svg></button></dialog>
+<dialog aria-label="Picture"><img alt=""><button type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m2 2 14 14M16 2 2 16"/></svg></button></dialog>
 
 <script>
 (() => {
   const all = (s, r = document) => [...r.querySelectorAll(s)], one = (s, r = document) => r.querySelector(s);
-  const live = document.documentElement.classList.contains('live');          // motion is welcome
-  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = t => t * t * (3 - 2 * t);
-  const seen = (el, fn, opts = {}) => new IntersectionObserver(es => es.forEach(e => fn(e.isIntersecting, e)), opts).observe(el);
+  const live = !matchMedia('(prefers-reduced-motion: reduce)').matches;   // nothing plays by itself without this
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const icon = d => `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+  const PLAY = 'M3 1v14l12-7z', PAUSE = 'M2 1h4v14H2zM10 1h4v14h-4z';
 
-  // The opening: pictures of Shion in different places, one fading into the next while the top of the page is on screen
-  const hero = one('.hero'), heroPics = all('.film img', hero);
-  let heroAt = 0, heroInView = true;
+  // The bar: on phones the sections fold behind a button; the section on screen is marked
+  const bar = one('.bar'), opener = one('.open-nav', bar), links = all('nav a', bar), marks = links.map(a => one(a.hash));
+  const fold = open => { bar.classList.toggle('open', open); opener.setAttribute('aria-expanded', open); };
+  opener.onclick = () => fold(!bar.classList.contains('open'));
+  links.forEach(a => a.addEventListener('click', () => fold(false)));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && bar.classList.contains('open')) { fold(false); opener.focus(); } });
+  const mark = () => {
+    let cur = -1; marks.forEach((m, k) => { if (m.getBoundingClientRect().top < innerHeight * .4) cur = k; });
+    links.forEach((a, k) => k === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+
+  // The opening: pictures of Shion in different places, one fading into the next, with a button to stop them
+  const hero = one('.hero'), pics = all('.film img', hero), hold = one('.hold', hero);
   if (live) {
-    addEventListener('load', () => heroPics.forEach(i => { if (i.dataset.src) { i.src = i.dataset.src; i.removeAttribute('data-src'); } }), { once: true });
-    seen(hero, on => { heroInView = on; });
+    let at = 0, held = false, inView = true;
+    addEventListener('load', () => pics.forEach(i => { if (i.dataset.src) { i.src = i.dataset.src; i.removeAttribute('data-src'); } }), { once: true });
+    new IntersectionObserver(es => { inView = es[0].isIntersecting; }).observe(hero);
+    const name = () => { hold.innerHTML = icon(held ? PLAY : PAUSE) + (held ? 'Play pictures' : 'Pause pictures'); };
+    hold.onclick = () => { held = !held; name(); };
+    hold.hidden = false; name();
     setInterval(() => {
-      if (document.hidden || !heroInView) return;
-      const k = (heroAt + 1) % heroPics.length, i = heroPics[k]; if (!i.complete || !i.naturalWidth) return;
-      heroPics[heroAt].classList.remove('on'); i.classList.add('on'); heroAt = k;
+      if (held || document.hidden || !inView) return;
+      const k = (at + 1) % pics.length, i = pics[k]; if (!i.complete || !i.naturalWidth) return;
+      pics[at].classList.remove('on'); i.classList.add('on'); at = k;
     }, 6000);
   }
 
   // The picture: one scene at a time, the line wherever the reader puts it, close up on demand
-  const gfx = one('#graphics'), box = one('.compare', gfx), scenes = all('.scene', gfx), sceneBtns = all('.pick button', gfx), near = one('.ctl', gfx);
-  const setAt = (s, v) => { s.style.setProperty('--at', v + '%'); one('input', s).value = v; all('span', s).forEach((l, j) => { l.style.opacity = j ? clamp((100 - v - 6) / 8) : clamp((v - 6) / 8); }); };
-  scenes.forEach(s => { one('input', s).oninput = e => { glideStop = true; setAt(s, +e.target.value); }; setAt(s, 50); });
+  const box = one('.compare'), scenes = all('.scene', box), knob = one('.knob', box), sceneBtns = all('.scenes button'), near = one('.near');
+  const setAt = (s, v) => {
+    s.style.setProperty('--at', v + '%'); knob.style.setProperty('--at', v + '%');
+    const [a, b] = all('.tag', s); a.style.opacity = clamp((v - 22) / 8); b.style.opacity = clamp((78 - v) / 8);
+  };
+  scenes.forEach(s => { const r = one('input', s); r.oninput = () => setAt(s, +r.value); setAt(s, 50); });
   sceneBtns.forEach((b, k) => b.onclick = () => {
     sceneBtns.forEach(o => o.setAttribute('aria-pressed', o === b)); scenes.forEach((s, j) => s.classList.toggle('on', j === k));
-    const s = scenes[k]; all('img', s).forEach(i => i.loading = 'eager'); if (live) sweep(s);
+    all('img', scenes[k]).forEach(i => i.loading = 'eager'); setAt(scenes[k], +one('input', scenes[k]).value);
   });
   near.onclick = () => { const on = near.getAttribute('aria-pressed') !== 'true'; near.setAttribute('aria-pressed', on); box.classList.toggle('near', on); };
-  // A hint that the line moves: it sweeps once across when the scene shows (the reader's own hand stops it)
-  let glideStop = false;
-  const sweep = s => { glideStop = false; const t0 = performance.now(), from = 88, to = 50; const f = now => { if (glideStop) return; const t = clamp((now - t0) / 1400); setAt(s, from + (to - from) * ease(t)); if (t < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
-  if (live) { let once = false; seen(box, on => { if (on && !once) { once = true; sweep(scenes[0]); } }, { threshold: .55 }); }
 
-  // The camera: one clip a place, chosen by the buttons
-  const camClip = one('#camera video');
-  all('.places button').forEach(b => b.onclick = () => {
-    const place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
-    camClip.poster = `media/turn-${place}.webp`; camClip.src = `media/turn-${place}.mp4`; camClip.setAttribute('aria-label', `Shion faces you as the camera swings around her. The place: ${b.textContent}.`);
-    if (!camClip.dataset.off) camClip.play().catch(() => {});
-  });
-
-  // The menu: the names choose the page
-  const names = all('.names button'), pages = all('.deck button'), say = one('.say'), row = one('.names');
-  let page = 0;
-  const show = k => {
-    if (k === page) return; page = k;
-    names.forEach((b, j) => { b.setAttribute('aria-selected', j === k); b.tabIndex = j === k ? 0 : -1; });
-    pages.forEach((b, j) => b.classList.toggle('on', j === k)); say.textContent = names[k].dataset.say;
-    if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: names[k].offsetLeft - row.clientWidth / 2 + names[k].offsetWidth / 2, behavior: live ? 'smooth' : 'auto' });
-  };
-  names.forEach((b, k) => {
-    b.tabIndex = k ? -1 : 0; b.onclick = () => show(k);
-    b.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const j = (k + d + names.length) % names.length; show(j); names[j].focus(); } };
-  });
-
-  // Cutscenes: the 4:3 picture opens to widescreen when it is on screen; the buttons switch between the two
-  const reel = one('.reel'), shapes = all('#wide .pick button');
-  const shape = open => { reel.classList.toggle('open', open); shapes.forEach(b => b.setAttribute('aria-pressed', (b.dataset.shape === 'open') === open)); };
-  shapes.forEach(b => b.onclick = () => shape(b.dataset.shape === 'open'));
-  if (live) { let once = false; seen(reel, on => { if (on && !once) { once = true; setTimeout(() => shape(true), 500); } }, { threshold: .6 }); } else shape(true);
-
-  // Extras: a strip that scrolls sideways, by arrows too
-  const track = one('.track'), [back, next] = all('.arrows button'), figs = all('figure', track);
-  const step = d => { const w = figs[0].offsetWidth + parseFloat(getComputedStyle(track).columnGap || 0); track.scrollBy({ left: d * w, behavior: live ? 'smooth' : 'auto' }); };
-  back.onclick = () => step(-1); next.onclick = () => step(1);
-  track.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); step(d); } };
-  const ends = () => { back.disabled = track.scrollLeft < 4; next.disabled = track.scrollLeft > track.scrollWidth - track.clientWidth - 4; };
-  track.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); ends();
-
-  // Sections come up a little as they reach the screen, once
-  if (live) {
-    const up = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); up.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
-    all('main > section:not(#download) > *, #features .in > *').forEach(el => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rise'); up.observe(el); } });
-  }
-
-  // The bar: hides while reading down, comes back on the way up; underlines the section on screen
-  const bar = one('nav'), links = all('nav a'), marks = links.map(a => one(a.hash)); let from = scrollY;
-  addEventListener('scroll', () => {
-    const d = scrollY - from; if (Math.abs(d) > 12) { bar.classList.toggle('away', d > 0 && scrollY > innerHeight * .5); from = scrollY; }
-    let cur = -1; marks.forEach((m, k) => { if (m.getBoundingClientRect().top < innerHeight * .5) cur = k; });
-    links.forEach((a, k) => { if (k === cur) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
-  }, { passive: true });
-
-  // Clips play while they are on screen, unless stopped or the reader asked for less motion
-  const svg = d => `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
-  const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => { if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause(); }), { threshold: .2 });
+  // Clips: play muted while on screen when motion is welcome; each has its own Play/Pause button
+  const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => { if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause(); }), { threshold: .25 });
   all('.clip video').forEach(v => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'stop'; v.after(b); if (!live) v.dataset.off = 1;
-    const name = () => { b.innerHTML = svg(v.paused ? 'M3 1v14l12-7z' : 'M2 1h4v14H2zM10 1h4v14h-4z'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); };
-    b.onclick = () => { if (v.paused) { delete v.dataset.off; v.play(); } else { v.dataset.off = 1; v.pause(); } name(); };
+    const b = one('.play', v.closest('section'));
+    if (!live) v.dataset.off = 1;
+    const name = () => { b.innerHTML = icon(v.paused ? PLAY : PAUSE) + (v.paused ? 'Play video' : 'Pause video'); };
+    b.onclick = () => { if (v.paused) { delete v.dataset.off; v.play().catch(() => {}); } else { v.dataset.off = 1; v.pause(); } };
     v.onplay = v.onpause = name; name(); see.observe(v);
   });
 
-  // Any picture at full size
+  // The camera: one clip a place
+  const cam = one('#camera video');
+  all('.places button').forEach(b => b.onclick = () => {
+    const place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
+    cam.poster = `media/turn-${place}.webp`; cam.src = `media/turn-${place}.mp4`;
+    cam.setAttribute('aria-label', `Shion faces you as the camera swings around her. The place: ${b.textContent}.`);
+    if (!cam.dataset.off) cam.play().catch(() => {});
+  });
+
+  // The menu: tabs choose the page; arrow keys, Home and End move between them
+  const tabs = all('[role=tab]'), panels = all('[role=tabpanel]');
+  let page = 0;
+  const show = k => {
+    if (k === page) return; page = k;
+    tabs.forEach((t, j) => { t.setAttribute('aria-selected', j === k); t.tabIndex = j === k ? 0 : -1; });
+    panels.forEach((p, j) => { p.hidden = j !== k; p.classList.toggle('fade', j === k); });
+  };
+  tabs.forEach((t, k) => {
+    t.tabIndex = k ? -1 : 0; t.onclick = () => show(k);
+    t.onkeydown = e => {
+      const n = tabs.length, j = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: n - 1 }[e.key];
+      if (j === undefined) return; e.preventDefault(); const m = (j + n) % n; show(m); tabs[m].focus();
+    };
+  });
+
+  // Cutscenes: switch between the 4:3 frame and the whole width
+  const reel = one('.reel'), shapes = all('.shapes button');
+  shapes.forEach(b => b.onclick = () => { reel.classList.toggle('tall', b.dataset.shape === 'tall'); shapes.forEach(o => o.setAttribute('aria-pressed', o === b)); });
+
+  // Any picture at full size; Escape or the button closes it, and focus goes back where it was
   const dlg = one('dialog'), big = one('img', dlg);
-  all('.shown, .deck button').forEach(b => { b.onclick = () => { const i = one('img', b); big.src = i.src; big.alt = i.alt; dlg.showModal(); }; });
+  all('.shown').forEach(b => {
+    const i = one('img', b); b.setAttribute('aria-label', 'View full size: ' + i.alt);
+    b.onclick = () => { big.src = i.src; big.alt = i.alt; dlg.showModal(); };
+  });
   big.onclick = one('button', dlg).onclick = () => dlg.close();
 })();
 </script>
