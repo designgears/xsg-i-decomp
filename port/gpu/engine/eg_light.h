@@ -14,6 +14,10 @@ namespace eg {
 void InitLight(Vulkan::Device& dev);
 /* Before a picture is built: what the settings ask for now */
 void LightSettings();
+struct SceneState;
+/* A pixel of the picture (its middle at .5) and its depth in the side targets -> the place in the world, homogeneous, by columns (out[c * 4 + j]
+   takes coordinate c to j), and where the camera stands; false: not known in this picture */
+bool PixelsToWorld(const SceneState& s, double out[16], double eye[3]);
 
 /* eg_light_ao.cpp, for eg_light.cpp */
 struct SceneState;

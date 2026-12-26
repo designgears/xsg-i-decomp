@@ -1,5 +1,6 @@
 /* The size of the scene, its way to the window and the picture's last step.  See eg_picture.h. */
 #include "eg_picture.h"
+#include "eg_taa.h"
 
 #include <algorithm>
 #include <cmath>
@@ -186,8 +187,11 @@ void Run(Vulkan::CommandBuffer& cmd, Vulkan::Program* prog, const Vulkan::Image&
     Barrier(cmd);
 }
 
-/* renderer.antialiasing: 1 Fast (morphological, in one pass), 2 Fine (eg_fine.comp: edges, their weights, the blend) */
+/* renderer.antialiasing: 1 Fast (morphological, in one pass), 2 Fine (eg_fine.comp: edges, their weights, the blend), 3 over time (eg_taa.h;
+   Fine where it cannot) */
 void Smooth(Vulkan::CommandBuffer& cmd, int how, const Vulkan::Image& to, const Vulkan::Image& from) {
+    if (how == 3 && taa::Resolve(cmd, to, from)) return;
+    if (how == 3) how = 2;
     if (how != 2) return Run(cmd, g_smooth, to, from, from);
     auto edges = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM), weights = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
     if (!edges || !weights) {         // (no room on the card: the fast way, which needs nothing of its own)
@@ -227,6 +231,7 @@ void Init(Vulkan::Device& dev) {
     warm::Name(g_fine_edges, "eg.fine_edges"), warm::Name(g_fine_weights, "eg.fine_weights"), warm::Name(g_fine_blend, "eg.fine_blend");
     glow::Init(dev);
     post::Init(dev);
+    taa::Init(dev);
     hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
@@ -252,7 +257,7 @@ static void Settings() {
     g_set.exact = !g_fine || r == "exact";
     g_set.automatic = r == "auto";
     g_set.percent = std::clamp(std::atof(r.c_str()), 25.0, 400.0);
-    g_set.smooth = std::clamp(xsgcfg::GetInt("renderer.antialiasing"), 0, 2);
+    g_set.smooth = std::clamp(xsgcfg::GetInt("renderer.antialiasing"), 0, 3);
     g_set.sharpen = std::clamp(xsgcfg::GetInt("renderer.sharpen"), 0, 100);
     if (!g_set.automatic) g_auto = {};
 }

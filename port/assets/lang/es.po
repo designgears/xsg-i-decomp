@@ -6399,6 +6399,14 @@ msgstr "Fino"
 msgid "Smoother lines and steps, for a little more."
 msgstr "Líneas y escalones más suaves, por un poco más."
 
+#: port/gpu/pcui/page_system.cpp:508
+msgid "Temporal"
+msgstr "Temporal"
+
+#: port/gpu/pcui/page_system.cpp:508
+msgid "Also calms thin lines and hair that shimmer as you move. Slightly softer."
+msgstr "También calma las líneas finas y el pelo que parpadean al moverte. Algo más suave."
+
 #: port/gpu/pcui/page_system.cpp:509
 msgid "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."
 msgstr "Las texturas más nítidas se crean en este PC en segundo plano y se guardan. Un lugar nuevo muestra las originales hasta que estén listas."

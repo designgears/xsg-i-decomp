@@ -1,6 +1,7 @@
 #include "eg_side.h"
 #include "eg_edges.h"
 #include "eg_room.h"
+#include "eg_taa.h"
 #include "eg_warm.h"
 
 #include <algorithm>
@@ -159,6 +160,7 @@ void DrawSides(Stage& st, SceneState& scene) {
         float push[8] = {};
         Place(st, d.s, w, h, push);
         push[0] -= float(m) / st.sx, push[1] -= float(m) / st.sy;
+        taa::Shift(st.sx, st.sy, push);
         push[4] = st.sx, push[5] = st.sy;
         cmd.push_constants(push, 0, sizeof push);
         const uint32_t ztst = Bits(d.s.test, 17, 2);

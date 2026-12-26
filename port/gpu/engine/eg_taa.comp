@@ -1,0 +1,86 @@
+#version 450
+// Temporal edge smoothing ([renderer] antialiasing = 3; eg_taa.cpp): this picture, drawn a fraction of a pixel aside, laid over what the
+// pictures before made of the same places.  Where a place was: the motion target where it knows (the models between two steps), else the
+// camera's own move (the depth undone into the world and seen as the last picture saw it), from the nearest surface around the pixel, so
+// that an edge follows what is in front.  What was there is held inside the colours around the pixel now (their spread in YCoCg), so that
+// what moves without telling (effects, sprites) and what came into view does not trail; it is read through a Catmull-Rom filter, so that
+// it stays sharp from picture to picture.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D now;         // the scene, RGBA16_UNORM
+layout(set = 0, binding = 1) uniform sampler2D before;      // what the pictures before made, RGBA16F, linear
+layout(set = 0, binding = 2) uniform sampler2D depth;       // the side targets', with their margin
+layout(set = 0, binding = 3) uniform sampler2D motion;      // RG16F: where it was less where it is, pixels; NaN: not known
+layout(rgba16, set = 0, binding = 4) writeonly uniform image2D o_col;
+layout(rgba16f, set = 0, binding = 5) writeonly uniform image2D o_history;
+layout(push_constant) uniform Pass {
+    mat4 back;          // pixel, depth -> the last picture's pixel, homogeneous
+    ivec4 size;         // w, h, the side targets' margin; w: 1 start anew, 2 the motion target is there
+    vec4 jitter;        // xy: how far this picture is drawn aside, pixels
+} pass;
+
+vec3 YCoCg(vec3 c) { return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
+vec3 Rgb(vec3 c) { return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+
+// Catmull-Rom from nine taps folded into five bilinear ones (the corners left out)
+vec3 History(vec2 uv) {
+    const vec2 n = vec2(textureSize(before, 0)), p = uv * n, c = floor(p - 0.5) + 0.5, f = p - c;
+    const vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    const vec2 w12 = w1 + w2, t0 = (c - 1.0) / n, t3 = (c + 2.0) / n, t12 = (c + w2 / w12) / n;
+    vec4 s = vec4(textureLod(before, vec2(t12.x, t0.y), 0.0).rgb, 1.0) * (w12.x * w0.y);
+    s += vec4(textureLod(before, vec2(t0.x, t12.y), 0.0).rgb, 1.0) * (w0.x * w12.y);
+    s += vec4(textureLod(before, t12, 0.0).rgb, 1.0) * (w12.x * w12.y);
+    s += vec4(textureLod(before, vec2(t3.x, t12.y), 0.0).rgb, 1.0) * (w3.x * w12.y);
+    s += vec4(textureLod(before, vec2(t12.x, t3.y), 0.0).rgb, 1.0) * (w12.x * w3.y);
+    return max(s.rgb / s.w, vec3(0.0));
+}
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, pass.size.xy))) return;
+    const vec4 here = texelFetch(now, o, 0);
+    // the colours around, and the nearest surface among them (the side targets' depth is larger nearer)
+    vec3 lo = vec3(1e9), hi = vec3(-1e9), sum = vec3(0.0), sum2 = vec3(0.0);
+    ivec2 nearest = o;
+    float best = -1.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            const ivec2 q = clamp(o + ivec2(x, y), ivec2(0), pass.size.xy - 1);
+            const vec3 c = YCoCg(texelFetch(now, q, 0).rgb);
+            lo = min(lo, c), hi = max(hi, c), sum += c, sum2 += c * c;
+            const float d = texelFetch(depth, q + pass.size.z, 0).x;
+            if (d > best) best = d, nearest = q;
+        }
+    if ((pass.size.w & 1) != 0) {
+        imageStore(o_col, o, here), imageStore(o_history, o, vec4(here.rgb, 1.0));
+        return;
+    }
+    // where it was
+    vec2 was;
+    const vec2 moved = (pass.size.w & 2) != 0 ? texelFetch(motion, nearest + pass.size.z, 0).xy : vec2(uintBitsToFloat(0x7fc00000u));
+    if (!any(isnan(moved))) {
+        was = vec2(o) + 0.5 + moved;
+    } else {
+        const vec4 p = pass.back * vec4(vec2(nearest) + 0.5, best, 1.0);
+        was = p.w > 0.0 ? p.xy / p.w + vec2(o - nearest) : vec2(-1.0);
+    }
+    const vec2 n = vec2(pass.size.xy);
+    float take = 0.1;                                                   // of this picture
+    if (any(lessThan(was, vec2(0.0))) || any(greaterThan(was, n))) take = 1.0;
+    // the faster it goes, the less of before (it would be blurred along)
+    const float speed = length(was - (vec2(o) + 0.5));
+    take = max(take, mix(0.1, 0.3, clamp(speed / 24.0, 0.0, 1.0)));
+    vec3 old = take < 1.0 ? History(was / n) : here.rgb;
+    // held to what is around now: the spread around the mean, inside the box of them
+    const vec3 mean = sum / 9.0, spread = sqrt(max(sum2 / 9.0 - mean * mean, vec3(0.0)));
+    const vec3 a = max(lo, mean - 1.25 * spread), b = min(hi, mean + 1.25 * spread);
+    vec3 y = YCoCg(old);
+    const vec3 mid = 0.5 * (a + b), half_ = max(0.5 * (b - a), vec3(1e-5)), off = y - mid, k = abs(off / half_);
+    const float most = max(k.x, max(k.y, k.z));
+    if (most > 1.0) y = mid + off / most;
+    old = Rgb(y);
+    // weighed by brightness, so that a bright pixel that comes and goes does not flicker
+    const float wn = take / (1.0 + dot(here.rgb, vec3(0.299, 0.587, 0.114))), wo = (1.0 - take) / (1.0 + dot(old, vec3(0.299, 0.587, 0.114)));
+    const vec3 c = clamp((here.rgb * wn + old * wo) / (wn + wo), 0.0, 1.0);
+    imageStore(o_col, o, vec4(c, here.a));
+    imageStore(o_history, o, vec4(c, 1.0));
+}

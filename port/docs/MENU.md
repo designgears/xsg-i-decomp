@@ -384,7 +384,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] soft_particles` | `0` | 0, 1 | live | – | New renderer: effects fade out where they meet the floor and walls behind them, instead of ending in a straight line (an addition; the PS2 cut them). |
 | `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Any other value (older files: classic) is read as new; an older file with native = 0 and no engine, as ps2. |
 | `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
-| `[renderer] antialiasing` | `1` | 0, 1, 2 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA). High and Ultra take 2. |
+| `[renderer] antialiasing` | `1` | 0, 1, 2, 3 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA), 3 temporal (TAA: the models drawn a fraction of a pixel aside each picture and laid over the pictures before; fine where it cannot). High and Ultra take 2, Remastered 3. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] texture_cache` | `2048` | 256..1048576 | live | – | New renderer: the most the cache folder's enhanced textures may take, in MB; the ones longest unused go first (all the game's come to about 1.4 GB). |
@@ -956,7 +956,7 @@ are hidden (Upscaling and Integer scaling with the new engine, which draws at th
 | Standard | new | auto | 0 | 0 | original | (kept) | crt off |
 | High | new | auto | 60 | 0 | original | (kept) | crt off |
 | Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off; glow, bounce light, rim light, sharpening, reflections, depth of field, color grading, haze off |
-| Remastered | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, haze 40, lighting quality full, texture filtering smooth |
+| Remastered | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, haze 40, edge smoothing temporal, lighting quality full, texture filtering smooth |
 | Original | ps2 | | | | | | 4:3, crt off |
 | Original with CRT filter | ps2 | | | | | | 4:3, crt consumer |
 | Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |

@@ -19,7 +19,7 @@ struct Plan {
     uint32_t sw = 512, sh = 448;        /* its scene */
     float wide = 512;                   /* its width in the GS's pixels */
     bool exact = true;                  /* [renderer] resolution = exact: 448 lines times native_scale, eight bits, one phase */
-    int smooth = 0;                     /* the edges smoothed, where the scene has no more samples than the window has pixels: 1 Fast, 2 Fine */
+    int smooth = 0;                     /* the edges smoothed, where the scene has no more samples than the window has pixels: 1 Fast, 2 Fine, 3 over time */
     bool glow = false;                  /* eg_glow.h, onto the finished scene */
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;         /* of the buffers.  16 bits stop at 1.0 after every draw as the GS does; a float would not */
 };

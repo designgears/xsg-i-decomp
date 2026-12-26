@@ -25,6 +25,7 @@
 #include "eg_program.h"
 #include "eg_room.h"
 #include "eg_side.h"
+#include "eg_taa.h"
 #include "eg_warm.h"
 
 namespace eg {
@@ -365,6 +366,32 @@ void DrawMaps(Vulkan::CommandBuffer& cmd, const SceneState& s) {
 }
 
 /* A pixel and its depth -> the place in the world, seen from the camera (world coordinates are too large for what a float has left) */
+bool FromPixels(const SceneState& s, float out[16]);
+
+}  // namespace
+
+bool PixelsToWorld(const SceneState& s, double out[16], double eye[3]) {
+    const Draw* any = nullptr;
+    for (const Draw& d : s.built->draws)
+        if (Covers(d) && &s.frame->cams[s.frame->parts[d.part].p.camera & 63] == s.cam) { any = &d; break; }
+    if (!any || !s.cam) return false;
+    float target[4];
+    Stage st = {};
+    st.sx = s.sx, st.sy = s.sy, st.wide = s.wide;
+    Place(st, any->s, s.w, s.h, target);
+    const EgCamera& c = *s.cam;
+    xsgmid::Mat clip = {}, back;
+    if (!xsgmid::Invert(xsgmid::From(c.vp), &back)) return false;
+    clip.m[0][0] = 1.0 / s.sx / c.scale[0], clip.m[1][1] = 1.0 / s.sy / c.scale[1], clip.m[2][2] = 16777216.0 / c.scale[2];
+    clip.m[3][0] = (double(target[0]) - c.offset[0]) / c.scale[0], clip.m[3][1] = (double(target[1]) - c.offset[1]) / c.scale[1], clip.m[3][2] = -double(c.offset[2]) / c.scale[2], clip.m[3][3] = 1;
+    const xsgmid::Mat m = xsgmid::Mul(clip, back);
+    for (int k = 0; k < 16; ++k) out[k] = m.m[k / 4][k % 4];
+    for (int k = 0; k < 3; ++k) eye[k] = c.pos[k];
+    return true;
+}
+
+namespace {
+
 bool FromPixels(const SceneState& s, float out[16]) {
     const Draw* any = nullptr;
     for (const Draw& d : s.built->draws)
@@ -453,7 +480,7 @@ void InitLight(Vulkan::Device& dev) {
     g_shadow = dev.request_program(all, dev.request_shader(kShadowFrag, sizeof kShadowFrag, &fl));
     warm::Name(g_layers, "eg.layers"), warm::Name(g_shadow, "eg.shadow");
     g_before = DrawMaps;
-    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { post::Saw(s), Reflect(cmd, s), Occlusion(cmd, s), LayOver(cmd, s), Haze(cmd, s); };
+    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { post::Saw(s), taa::Saw(s), Reflect(cmd, s), Occlusion(cmd, s), LayOver(cmd, s), Haze(cmd, s); };
     InitOcclusion(dev);
 }
 

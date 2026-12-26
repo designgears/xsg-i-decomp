@@ -294,15 +294,22 @@ enlarged bricks and floor still change more than the originals from picture to p
 detail moving, not a crawl, and the half mipmap leaves it as it was. What remains, in every
 preset, is the picture's own: thin lines and edges at one sample a pixel; `resolution` over 100 is what smooths them.
 
-**Edge smoothing** (`antialiasing`, System > Edge smoothing: Off, Fast, Fine; at a `resolution` of 100 or less): Fast is the morphological filter
+**Edge smoothing** (`antialiasing`, System > Edge smoothing: Off, Fast, Fine, Temporal; at a `resolution` of 100 or less): Fast is the morphological filter
 of `eg_picture.comp`. Fine (`eg_fine.comp`, in the manner of SMAA 1x, written anew; nothing read from a file) finds edges by luma against the
 local contrast, walks each edge up to 32 pixels both ways to its ends, reads from the crossing edges there whether it is an L, a U or a Z, and
 blends each pixel with its neighbour by the area under that line; where a pixel would take from both sides (a line one pixel thin), it takes
 from one only, so thin dark outlines stay. It smooths long shallow steps (the arch in cf2560) that Fast leaves. 0.07 ms at 1920 x 1080 on the
-RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast.
-Nothing over time (TAA): motion is known for parts only (skinned figures too, from their last joints) and only in pictures between two steps;
-a step's own picture, all a screen shows at `frame_rate = original`, has none, nor have the prims (effects, sprites), and the engine has no
-jitter. A history would ghost on every effect, so there is none.
+RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast, Remastered Temporal.
+Temporal (`eg_taa.h`, `eg_taa.cpp`, `eg_taa.comp`) draws the parts and the side targets a fraction of a pixel aside each picture (Halton 2, 3 in
+8 phases; `taa::Shift` on the target of `DrawPart` and `DrawSides`; prims and the sky are not moved) and lays the picture over a history of its
+own (two RGBA16F images, one read, one written). Where a pixel was in the last picture comes from the motion target at the nearest pixel of
+the 3 x 3 around it where it is known (parts, skinned figures), else from the camera alone: `PixelsToWorld` (`eg_light.cpp`) of this picture
+and the last one, so a step's own picture and the effects are placed by the camera too. The history is read with 5 taps of Catmull-Rom and
+held inside the colours around the pixel (YCoCg, 1.25 standard deviations, within their least and most), so what was placed wrongly (an
+effect, something the camera alone does not explain) is let go instead of trailing; the picture takes 10 % of the new one when still, up to 30 %
+when it moves fast. A camera that moved more than 2 m or turned more than 15 degrees in one picture, a new size or no history start over.
+Once a picture: a second smoothing in it (`EndScene` of `eg_prim.cpp`) is Fine. Seen 2026-12-26 in the Dock Colony and the A.G.W.S. hangar:
+still edges as Fine, no trail behind Kos-Mos while the camera turns, the lettering on the doors a little softer.
 
 The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
 reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Mipmaps are made on threads, and a thread of the network's own makes its

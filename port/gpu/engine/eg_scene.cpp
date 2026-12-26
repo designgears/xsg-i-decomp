@@ -38,6 +38,7 @@
 #include "eg_program.h"
 #include "eg_room.h"
 #include "eg_side.h"
+#include "eg_taa.h"
 
 namespace eg {
 namespace {
@@ -632,6 +633,7 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
     const Vulkan::Image& to = *BufferImage(st.target);
     float target[4];
     Place(st, s, to.get_width(), to.get_height(), target);
+    if (d.screen) taa::Shift(st.sx, st.sy, target);
     cmd->push_constants(target, 0, sizeof target);
     VkRect2D cut;
     if (!Scissor(st, st.target, s, &cut)) return;
@@ -734,6 +736,7 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     room::Check(*g_dev);
     g_plan = picture::Next(period);
     Shaped(g_plan, f);
+    taa::Begin(g_plan.smooth == 3 && !g_plan.exact);
     WantSides(64, false);
     const bool lay_edges = edges::Wanted(f, g_plan.wide, SidesWanted());
     WantSides(64, lay_edges);                     // (before the parts are built: what the sides draw is worked out with them)

@@ -317,7 +317,7 @@ const Look_ kLooks[] = {
     /* every effect on, the shadows and the occlusion deeper than Ultra's */
     {"remastered", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "75"},
                     {"renderer.ao", "65"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
-                    {"renderer.antialiasing", "2"}, {"renderer.light_quality", "full"}, {"renderer.texture_filter", "smooth"}, {"renderer.glow", "35"},
+                    {"renderer.antialiasing", "3"}, {"renderer.light_quality", "full"}, {"renderer.texture_filter", "smooth"}, {"renderer.glow", "35"},
                     {"renderer.bounce_light", "40"}, {"renderer.sharpen", "40"}, {"renderer.rim_light", "50"},
                     {"renderer.reflections", "40"}, {"renderer.depth_of_field", "50"}, {"renderer.color_grade", "50"}, {"renderer.haze", "40"}}},
     {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
@@ -505,7 +505,7 @@ std::vector<Section> Make() {
                 {"exact", N_("As on the PS2"), N_("The console's lines, multiplied.")}}).If(next)
             .Off([] { return eg::picture::Exact() && xsgcfg::Get("renderer.resolution") != "exact" ? N_("This graphics card draws the scene only at the PS2's lines.") : nullptr; }),
         Choice("renderer.antialiasing", N_("Edge smoothing"), N_("Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."),
-               {{"0", N_("Off"), ""}, {"1", N_("Fast"), N_("Costs almost nothing.")}, {"2", N_("Fine"), N_("Smoother lines and steps, for a little more.")}}).If(next),
+               {{"0", N_("Off"), ""}, {"1", N_("Fast"), N_("Costs almost nothing.")}, {"2", N_("Fine"), N_("Smoother lines and steps, for a little more.")}, {"3", N_("Temporal"), N_("Also calms thin lines and hair that shimmer as you move. Slightly softer.")}}).If(next),
         Choice("renderer.textures", N_("Textures"), N_("Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."),
                {{"original", N_("Original"), ""}, {"enhanced", NC_("textures", "Enhanced"), "", "textures"}}).If(next),
         Info(N_("Kept textures"), N_("The sharper textures kept on this PC. Past the limit the ones longest unused go; [renderer] texture_cache in the settings file sets it, in MB."),
