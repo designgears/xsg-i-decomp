@@ -25,31 +25,31 @@ msgstr "Tu pantalla no está en modo HDR. Activa primero el HDR en los ajustes d
 msgid "The graphics driver offers no HDR format for this window."
 msgstr "El controlador gráfico no ofrece ningún formato HDR para esta ventana."
 
-#: port/gpu/engine/eg_room.cpp:73
+#: port/gpu/engine/eg_room.cpp:74
 msgid "The graphics card's memory is full, so the render scale was lowered for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se ha bajado la escala de renderizado en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:74
+#: port/gpu/engine/eg_room.cpp:75
 msgid "The graphics card's memory is full, so the original textures are used for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se usan las texturas originales en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:75
+#: port/gpu/engine/eg_room.cpp:76
 msgid "The graphics card's memory is full, so the render scale was lowered and the original textures are used for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se ha bajado la escala de renderizado y se usan las texturas originales en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:76
+#: port/gpu/engine/eg_room.cpp:77
 msgid "The graphics card's memory is full, so shadows, glow and the other effects were turned off for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se han desactivado las sombras, el resplandor y los demás efectos en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:77
+#: port/gpu/engine/eg_room.cpp:78
 msgid "The graphics card's memory is full, so the render scale was lowered and the effects were turned off for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se ha bajado la escala de renderizado y se han desactivado los efectos en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:78
+#: port/gpu/engine/eg_room.cpp:79
 msgid "The graphics card's memory is full, so the original textures are used and the effects were turned off for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se usan las texturas originales y se han desactivado los efectos en esta sesión."
 
-#: port/gpu/engine/eg_room.cpp:79
+#: port/gpu/engine/eg_room.cpp:80
 msgid "The graphics card's memory is full, so the render scale, the textures and the effects were turned down for this session."
 msgstr "La memoria de la tarjeta gráfica está llena, así que se han reducido la escala de renderizado, las texturas y los efectos en esta sesión."
 
@@ -133,7 +133,7 @@ msgstr "Contraseña de %s"
 msgid "Sent once to %s, which answers with a login token. Only your name and that token are kept on this PC; the password is stored nowhere."
 msgstr "Se envía una vez a %s, que responde con un token de sesión. En este PC solo se guardan tu nombre y ese token; la contraseña no se guarda en ningún sitio."
 
-#: port/gpu/pcui/ach_ui.cpp:153 port/gpu/pcui/page_system.cpp:918
+#: port/gpu/pcui/ach_ui.cpp:153 port/gpu/pcui/page_system.cpp:926
 msgid "Log in"
 msgstr "Iniciar sesión"
 
@@ -149,7 +149,7 @@ msgstr "¿Cerrar sesión en RetroAchievements?"
 msgid "The login token on this PC is deleted. Achievements are not unlocked again until you log in."
 msgstr "Se borra el token de sesión de este PC. No se desbloquearán logros hasta que vuelvas a iniciar sesión."
 
-#: port/gpu/pcui/ach_ui.cpp:168 port/gpu/pcui/page_system.cpp:920
+#: port/gpu/pcui/ach_ui.cpp:168 port/gpu/pcui/page_system.cpp:928
 msgid "Log out"
 msgstr "Cerrar sesión"
 
@@ -418,7 +418,7 @@ msgstr "Habla %s."
 
 #: port/gpu/pcui/aloud_hud.cpp:186 port/gpu/pcui/page_crash.cpp:187 port/gpu/pcui/page_music.cpp:432
 #: port/gpu/pcui/page_pause.cpp:103 port/gpu/pcui/page_save.cpp:602 port/gpu/pcui/page_setup.cpp:290
-#: port/gpu/pcui/page_system.cpp:1621 port/gpu/ui/agws.cpp:146 port/gpu/ui/battle.cpp:744
+#: port/gpu/pcui/page_system.cpp:1629 port/gpu/ui/agws.cpp:146 port/gpu/ui/battle.cpp:744
 #: port/gpu/ui/casino.cpp:282 port/gpu/ui/casino.cpp:286 port/gpu/ui/poker.cpp:381 port/gpu/ui/xenomenu.cpp:133
 #: port/gpu/ui/xenomenu.cpp:308
 msgid "Choose"
@@ -463,15 +463,15 @@ msgstr "Cancelar"
 msgid "Something has to confirm. Choose another key instead."
 msgstr "Algo tiene que confirmar. Elige otra tecla."
 
-#: port/gpu/pcui/controls.cpp:96 port/gpu/pcui/page_system.cpp:555 port/gpu/pcui/page_system.cpp:571
-#: port/gpu/pcui/page_system.cpp:581 port/gpu/pcui/page_system.cpp:588 port/gpu/pcui/page_system.cpp:636
-#: port/gpu/pcui/page_system.cpp:858 port/gpu/pcui/page_system.cpp:881 port/gpu/ui/casino.cpp:648
+#: port/gpu/pcui/controls.cpp:96 port/gpu/pcui/page_system.cpp:563 port/gpu/pcui/page_system.cpp:579
+#: port/gpu/pcui/page_system.cpp:589 port/gpu/pcui/page_system.cpp:596 port/gpu/pcui/page_system.cpp:644
+#: port/gpu/pcui/page_system.cpp:866 port/gpu/pcui/page_system.cpp:889 port/gpu/ui/casino.cpp:648
 #: port/gpu/ui/photo.cpp:87
 msgid "Normal"
 msgstr "Normal"
 
 #: port/gpu/pcui/controls.cpp:96 port/gpu/pcui/controls.cpp:99 port/gpu/pcui/controls.cpp:109
-#: port/gpu/pcui/page_system.cpp:615 port/gpu/pcui/page_system.cpp:852
+#: port/gpu/pcui/page_system.cpp:623 port/gpu/pcui/page_system.cpp:860
 msgid "Toggle"
 msgstr "Alternar"
 
@@ -487,8 +487,8 @@ msgstr "Turbo"
 msgid "Turbo, fast"
 msgstr "Turbo, rápido"
 
-#: port/gpu/pcui/controls.cpp:99 port/gpu/pcui/controls.cpp:109 port/gpu/pcui/page_system.cpp:615
-#: port/gpu/pcui/page_system.cpp:850 port/gpu/pcui/page_system.cpp:852 port/gpu/ui/poker.cpp:383
+#: port/gpu/pcui/controls.cpp:99 port/gpu/pcui/controls.cpp:109 port/gpu/pcui/page_system.cpp:623
+#: port/gpu/pcui/page_system.cpp:858 port/gpu/pcui/page_system.cpp:860 port/gpu/ui/poker.cpp:383
 msgid "Hold"
 msgstr "Mantener"
 
@@ -645,7 +645,7 @@ msgstr "Renombrar este perfil"
 msgid "Delete this profile"
 msgstr "Borrar este perfil"
 
-#: port/gpu/pcui/controls.cpp:507 port/gpu/pcui/page_system.cpp:714
+#: port/gpu/pcui/controls.cpp:507 port/gpu/pcui/page_system.cpp:722
 msgid "Control profile"
 msgstr "Perfil de control"
 
@@ -706,7 +706,7 @@ msgstr "Minimapa visible."
 msgid "Minimap off."
 msgstr "Minimapa oculto."
 
-#: port/gpu/pcui/controls.cpp:560 port/gpu/pcui/controls.cpp:569 port/gpu/pcui/page_system.cpp:577
+#: port/gpu/pcui/controls.cpp:560 port/gpu/pcui/controls.cpp:569 port/gpu/pcui/page_system.cpp:585
 #: port/gpu/ui/xenodeck.cpp:39 port/gpu/ui/xenodeck.cpp:47
 #, c-format
 msgid "All"
@@ -720,8 +720,8 @@ msgstr "El último usado"
 msgid "Not connected"
 msgstr "No conectado"
 
-#: port/gpu/pcui/controls.cpp:578 port/gpu/pcui/page_pause.cpp:185 port/gpu/pcui/page_system.cpp:718
-#: port/gpu/pcui/page_system.cpp:1497 port/gpu/ui/agws.cpp:190
+#: port/gpu/pcui/controls.cpp:578 port/gpu/pcui/page_pause.cpp:185 port/gpu/pcui/page_system.cpp:726
+#: port/gpu/pcui/page_system.cpp:1505 port/gpu/ui/agws.cpp:190
 msgid "Controller"
 msgstr "Mando"
 
@@ -844,7 +844,7 @@ msgid "Hits fill it. When it is full, the Boost count goes up by 1."
 msgstr "Los golpes la llenan. Cuando está llena, el contador de Boost sube en 1."
 
 #: port/gpu/pcui/help_text.h:64 port/gpu/pcui/help_text.h:72 port/gpu/pcui/help_text.h:224
-#: port/gpu/pcui/page_system.cpp:787 port/gpu/pcui/ui.cpp:858 port/gpu/ui/agws.cpp:170 port/gpu/ui/agws.cpp:336
+#: port/gpu/pcui/page_system.cpp:795 port/gpu/pcui/ui.cpp:858 port/gpu/ui/agws.cpp:170 port/gpu/ui/agws.cpp:336
 #: port/gpu/ui/agws.cpp:448 port/gpu/ui/agws.cpp:579 port/gpu/ui/battle.cpp:230 port/gpu/ui/battle.cpp:654
 msgid "Boost"
 msgstr "Boost"
@@ -869,7 +869,7 @@ msgstr "Quién puede"
 msgid "A fighter with at least one Boost who is not in the turn window."
 msgstr "Un personaje con al menos un Boost que no esté en la ventana de turnos."
 
-#: port/gpu/pcui/help_text.h:67 port/gpu/pcui/page_newgame.cpp:174 port/gpu/pcui/page_system.cpp:563
+#: port/gpu/pcui/help_text.h:67 port/gpu/pcui/page_newgame.cpp:174 port/gpu/pcui/page_system.cpp:571
 msgid "Difficulty"
 msgstr "Dificultad"
 
@@ -988,7 +988,7 @@ msgstr "Sin huida"
 msgid "There is no command for it: only an item or an Ether made for it."
 msgstr "No hay ningún comando para huir: solo un objeto o un Ether hecho para ello."
 
-#: port/gpu/pcui/help_text.h:88 port/gpu/pcui/page_system.cpp:879
+#: port/gpu/pcui/help_text.h:88 port/gpu/pcui/page_system.cpp:887
 msgid "After a fight"
 msgstr "Tras un combate"
 
@@ -1237,7 +1237,7 @@ msgstr "Un golpe con uno de estos siempre es crítico: el doble de daño o más.
 
 #: port/gpu/pcui/help_text.h:150 port/gpu/pcui/page_book.cpp:380 port/gpu/pcui/page_ether.cpp:55
 #: port/gpu/pcui/page_ether.cpp:316 port/gpu/pcui/page_ether.cpp:328 port/gpu/pcui/page_party.cpp:103
-#: port/gpu/pcui/page_system.cpp:906 port/gpu/pcui/page_umn.cpp:589 port/gpu/ui/screens.cpp:168
+#: port/gpu/pcui/page_system.cpp:914 port/gpu/pcui/page_umn.cpp:589 port/gpu/ui/screens.cpp:168
 #: port/runtime/pcmenu/pm_items.c:516
 msgid "E.Pts"
 msgstr "E.Pts"
@@ -1247,7 +1247,7 @@ msgid "Ether: evolve one into the next, or give one to somebody else."
 msgstr "Ether: evoluciona uno al siguiente o transfiérelo a otro personaje."
 
 #: port/gpu/pcui/help_text.h:151 port/gpu/pcui/page_book.cpp:380 port/gpu/pcui/page_equip.cpp:208
-#: port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_system.cpp:904 port/gpu/pcui/page_tech.cpp:135
+#: port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_system.cpp:912 port/gpu/pcui/page_tech.cpp:135
 #: port/gpu/pcui/page_tech.cpp:138 port/gpu/pcui/page_umn.cpp:588 port/gpu/ui/screens.cpp:167
 #: port/runtime/pcmenu/pm_items.c:516
 msgid "T.Pts"
@@ -1258,7 +1258,7 @@ msgid "Tech Attacks' power, speed and wait, and HP, EP and every stat but AGL."
 msgstr "Potencia, velocidad y espera de los Tech Attacks, y HP, EP y todos los atributos salvo AGL."
 
 #: port/gpu/pcui/help_text.h:152 port/gpu/pcui/page_book.cpp:380 port/gpu/pcui/page_party.cpp:103
-#: port/gpu/pcui/page_skills.cpp:40 port/gpu/pcui/page_system.cpp:908 port/gpu/pcui/page_umn.cpp:589
+#: port/gpu/pcui/page_skills.cpp:40 port/gpu/pcui/page_system.cpp:916 port/gpu/pcui/page_umn.cpp:589
 #: port/gpu/ui/screens.cpp:168 port/runtime/pcmenu/pm_items.c:516
 msgid "S.Pts"
 msgstr "S.Pts"
@@ -1309,7 +1309,7 @@ msgid "Somebody else learns it; the giver pays half its E.Pts."
 msgstr "Otro personaje lo aprende; quien lo transfiere paga la mitad de sus E.Pts."
 
 #: port/gpu/pcui/help_text.h:160 port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_ether.cpp:45
-#: port/gpu/pcui/page_ether.cpp:94 port/gpu/pcui/page_system.cpp:901 port/gpu/ui/battle.cpp:200
+#: port/gpu/pcui/page_ether.cpp:94 port/gpu/pcui/page_system.cpp:909 port/gpu/ui/battle.cpp:200
 #: port/gpu/ui/battle.cpp:595 port/gpu/ui/battle.cpp:762 port/gpu/ui/screens.cpp:167
 msgid "EP"
 msgstr "EP"
@@ -1335,7 +1335,7 @@ msgid "The first two take fast (HI) Tech Attacks only."
 msgstr "Los dos primeros solo admiten Tech Attacks rápidos (HI)."
 
 #: port/gpu/pcui/help_text.h:165 port/gpu/pcui/page_book.cpp:342 port/gpu/pcui/page_party.cpp:89
-#: port/gpu/pcui/page_system.cpp:896 port/gpu/pcui/page_tech.cpp:186
+#: port/gpu/pcui/page_system.cpp:904 port/gpu/pcui/page_tech.cpp:186
 msgid "Level"
 msgstr "Nivel"
 
@@ -1383,7 +1383,7 @@ msgstr "Tres huecos"
 msgid "A skill works while it is set."
 msgstr "Un Skill funciona mientras está equipado."
 
-#: port/gpu/pcui/help_text.h:177 port/gpu/pcui/page_pause.cpp:211 port/gpu/pcui/page_system.cpp:795
+#: port/gpu/pcui/help_text.h:177 port/gpu/pcui/page_pause.cpp:211 port/gpu/pcui/page_system.cpp:803
 msgid "Large map"
 msgstr "Mapa grande"
 
@@ -1391,7 +1391,7 @@ msgstr "Mapa grande"
 msgid "The minimap in the corner; its key, or a click on it, opens the large one."
 msgstr "El minimapa de la esquina; su tecla, o un clic en él, abre el grande."
 
-#: port/gpu/pcui/help_text.h:178 port/gpu/pcui/page_system.cpp:693
+#: port/gpu/pcui/help_text.h:178 port/gpu/pcui/page_system.cpp:701
 msgid "Radar"
 msgstr "Radar"
 
@@ -1408,7 +1408,7 @@ msgid "The menu's Map page: the rooms seen, joined at their doors."
 msgstr "La página Mapa del menú: las salas vistas, unidas por sus puertas."
 
 #: port/gpu/pcui/help_text.h:180 port/gpu/pcui/hud_goal.cpp:58 port/gpu/pcui/hud_goal.cpp:131
-#: port/gpu/pcui/page_pause.cpp:70 port/gpu/pcui/page_pause.cpp:212 port/gpu/pcui/page_system.cpp:797
+#: port/gpu/pcui/page_pause.cpp:70 port/gpu/pcui/page_pause.cpp:212 port/gpu/pcui/page_system.cpp:805
 msgid "Current goal"
 msgstr "Objetivo actual"
 
@@ -1440,8 +1440,8 @@ msgstr "Puntos EVS"
 msgid "The Simulator and the mini-games start there."
 msgstr "Allí empiezan el Simulador y los minijuegos."
 
-#: port/gpu/pcui/help_text.h:186 port/gpu/pcui/page_system.cpp:680 port/gpu/pcui/page_system.cpp:681
-#: port/gpu/pcui/page_system.cpp:798
+#: port/gpu/pcui/help_text.h:186 port/gpu/pcui/page_system.cpp:688 port/gpu/pcui/page_system.cpp:689
+#: port/gpu/pcui/page_system.cpp:806
 msgid "Quick heal"
 msgstr "Curación rápida"
 
@@ -1489,7 +1489,7 @@ msgstr "Cuándo"
 msgid "With Shion in the party, outside a few closed stretches of the story."
 msgstr "Con Shion en el grupo, salvo en unos pocos tramos cerrados de la historia."
 
-#: port/gpu/pcui/help_text.h:198 port/gpu/pcui/page_save.cpp:59 port/gpu/pcui/page_system.cpp:623
+#: port/gpu/pcui/help_text.h:198 port/gpu/pcui/page_save.cpp:59 port/gpu/pcui/page_system.cpp:631
 msgid "Autosave"
 msgstr "Autoguardado"
 
@@ -1516,7 +1516,7 @@ msgstr "Continuar"
 msgid "The title's Continue opens the newest save, whatever kind."
 msgstr "Continuar, en el título, abre la partida más reciente, sea del tipo que sea."
 
-#: port/gpu/pcui/help_text.h:201 port/gpu/pcui/page_system.cpp:622 port/gpu/pcui/page_system.cpp:861
+#: port/gpu/pcui/help_text.h:201 port/gpu/pcui/page_system.cpp:630 port/gpu/pcui/page_system.cpp:869
 #: port/gpu/pcui/pcui.cpp:46
 msgid "Saves"
 msgstr "Partidas"
@@ -1526,7 +1526,7 @@ msgid "The menu's Saves page saves, copies and names them; Load on the pause scr
 msgstr "La página Partidas del menú las guarda, copia y renombra; Cargar está en la pantalla de pausa."
 
 #: port/gpu/pcui/help_text.h:204 port/gpu/pcui/page_pause.cpp:228 port/gpu/pcui/page_pause.cpp:301
-#: port/gpu/pcui/page_system.cpp:607 port/gpu/pcui/page_system.cpp:794
+#: port/gpu/pcui/page_system.cpp:615 port/gpu/pcui/page_system.cpp:802
 msgid "Fast-forward"
 msgstr "Avance rápido"
 
@@ -1542,7 +1542,7 @@ msgstr "Combate auto"
 msgid "L3, or 1: the party fights by itself."
 msgstr "L3, o 1: el grupo lucha solo."
 
-#: port/gpu/pcui/help_text.h:206 port/gpu/pcui/page_system.cpp:570
+#: port/gpu/pcui/help_text.h:206 port/gpu/pcui/page_system.cpp:578
 msgid "Battle speed"
 msgstr "Velocidad de combate"
 
@@ -1558,7 +1558,7 @@ msgstr "Saltar una escena"
 msgid "Hold it."
 msgstr "Mantenlo pulsado."
 
-#: port/gpu/pcui/help_text.h:210 port/gpu/pcui/page_system.cpp:590 port/gpu/ui/photo.cpp:102
+#: port/gpu/pcui/help_text.h:210 port/gpu/pcui/page_system.cpp:598 port/gpu/ui/photo.cpp:102
 msgid "Camera"
 msgstr "Cámara"
 
@@ -1566,8 +1566,8 @@ msgstr "Cámara"
 msgid "Third person, turned with the mouse or the right stick: Settings, Gameplay."
 msgstr "Tercera persona, que giras con el ratón o el stick derecho: Ajustes, Juego."
 
-#: port/gpu/pcui/help_text.h:211 port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:801
-#: port/gpu/pcui/page_system.cpp:819 port/gpu/pcui/page_system.cpp:1560 port/gpu/ui/photo.cpp:343
+#: port/gpu/pcui/help_text.h:211 port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:809
+#: port/gpu/pcui/page_system.cpp:827 port/gpu/pcui/page_system.cpp:1568 port/gpu/ui/photo.cpp:343
 msgid "Photo mode"
 msgstr "Modo foto"
 
@@ -1575,7 +1575,7 @@ msgstr "Modo foto"
 msgid "A free camera for a picture."
 msgstr "Una cámara libre para hacer una foto."
 
-#: port/gpu/pcui/help_text.h:212 port/gpu/pcui/page_pause.cpp:231 port/gpu/pcui/page_system.cpp:803
+#: port/gpu/pcui/help_text.h:212 port/gpu/pcui/page_pause.cpp:231 port/gpu/pcui/page_system.cpp:811
 msgid "Screenshot"
 msgstr "Captura de pantalla"
 
@@ -1592,7 +1592,7 @@ msgid "What is left to find, the enemies met, and the story so far."
 msgstr "Lo que queda por encontrar, los enemigos vistos y la historia hasta ahora."
 
 #: port/gpu/pcui/help_text.h:214 port/gpu/pcui/page_newgame.cpp:301 port/gpu/pcui/page_pause.cpp:41
-#: port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_system.cpp:717 port/gpu/pcui/page_system.cpp:848
+#: port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_system.cpp:725 port/gpu/pcui/page_system.cpp:856
 #: port/gpu/ui/agws.cpp:110 port/gpu/ui/agws.cpp:182
 msgid "Controls"
 msgstr "Controles"
@@ -1837,7 +1837,7 @@ msgstr "fps"
 msgid "%.1f    1%% low %.0f    0.1%% low %.0f"
 msgstr "%.1f    1 %% bajo %.0f    0,1 %% bajo %.0f"
 
-#: port/gpu/pcui/overlay.cpp:37 port/gpu/pcui/page_system.cpp:668
+#: port/gpu/pcui/overlay.cpp:37 port/gpu/pcui/page_system.cpp:676
 msgid "FPS"
 msgstr "FPS"
 
@@ -2072,7 +2072,7 @@ msgstr "Se ha desconectado el mando."
 msgid "You can set it up later in Settings, Controls."
 msgstr "Puedes configurarlo más tarde en Ajustes, Controles."
 
-#: port/gpu/pcui/pad_setup.cpp:213 port/gpu/pcui/pad_setup.cpp:275 port/gpu/pcui/page_system.cpp:711
+#: port/gpu/pcui/pad_setup.cpp:213 port/gpu/pcui/pad_setup.cpp:275 port/gpu/pcui/page_system.cpp:719
 msgid "Set up a controller"
 msgstr "Configurar un mando"
 
@@ -2098,8 +2098,8 @@ msgstr "Saltar"
 #: port/gpu/pcui/page_items.cpp:286 port/gpu/pcui/page_music.cpp:438 port/gpu/pcui/page_newgame.cpp:320
 #: port/gpu/pcui/page_newgame.cpp:416 port/gpu/pcui/page_pause.cpp:244 port/gpu/pcui/page_pause.cpp:251
 #: port/gpu/pcui/page_pause.cpp:259 port/gpu/pcui/page_pause.cpp:297 port/gpu/pcui/page_progress.cpp:417
-#: port/gpu/pcui/page_save.cpp:599 port/gpu/pcui/page_shop.cpp:501 port/gpu/pcui/page_system.cpp:1555
-#: port/gpu/pcui/page_system.cpp:1710 port/gpu/pcui/page_system.cpp:1714 port/gpu/pcui/page_theater.cpp:279
+#: port/gpu/pcui/page_save.cpp:599 port/gpu/pcui/page_shop.cpp:501 port/gpu/pcui/page_system.cpp:1563
+#: port/gpu/pcui/page_system.cpp:1718 port/gpu/pcui/page_system.cpp:1722 port/gpu/pcui/page_theater.cpp:279
 #: port/gpu/ui/agws.cpp:279 port/gpu/ui/agws.cpp:340 port/gpu/ui/agws.cpp:450 port/gpu/ui/battle.cpp:708
 #: port/gpu/ui/casino.cpp:281 port/gpu/ui/casino.cpp:324 port/gpu/ui/casino.cpp:329 port/gpu/ui/casino.cpp:330
 #: port/gpu/ui/casino.cpp:396 port/gpu/ui/casino.cpp:1020 port/gpu/ui/poker.cpp:378
@@ -2299,7 +2299,7 @@ msgid "Equip"
 msgstr "Equipar"
 
 #: port/gpu/pcui/page_agws.cpp:364 port/gpu/pcui/page_equip.cpp:194 port/gpu/pcui/page_mods.cpp:418
-#: port/gpu/pcui/page_newgame.cpp:416 port/gpu/pcui/page_system.cpp:1452 port/gpu/pcui/page_system.cpp:1459
+#: port/gpu/pcui/page_newgame.cpp:416 port/gpu/pcui/page_system.cpp:1460 port/gpu/pcui/page_system.cpp:1467
 msgid "Change"
 msgstr "Cambiar"
 
@@ -2427,7 +2427,7 @@ msgid "Experience"
 msgstr "Experiencia"
 
 #: port/gpu/pcui/page_book.cpp:380 port/gpu/pcui/page_newgame.cpp:38 port/gpu/pcui/page_save.cpp:459
-#: port/gpu/pcui/page_system.cpp:887 port/gpu/pcui/page_umn.cpp:589
+#: port/gpu/pcui/page_system.cpp:895 port/gpu/pcui/page_umn.cpp:589
 msgid "Money"
 msgstr "Dinero"
 
@@ -3297,7 +3297,7 @@ msgctxt "the story"
 msgid "Story"
 msgstr "Historia"
 
-#: port/gpu/pcui/page_log.cpp:268 port/gpu/pcui/page_system.cpp:689
+#: port/gpu/pcui/page_log.cpp:268 port/gpu/pcui/page_system.cpp:697
 msgid "Side goals"
 msgstr "Secundarios"
 
@@ -3401,7 +3401,7 @@ msgid_plural "%d tables"
 msgstr[0] "%d tabla"
 msgstr[1] "%d tablas"
 
-#: port/gpu/pcui/page_mods.cpp:36 port/gpu/pcui/page_system.cpp:504
+#: port/gpu/pcui/page_mods.cpp:36 port/gpu/pcui/page_system.cpp:509
 msgid "Textures"
 msgstr "Texturas"
 
@@ -3456,7 +3456,7 @@ msgstr[1] "Se han encontrado %d mods."
 msgid "The system names no folder for the game's data."
 msgstr "El sistema no indica ninguna carpeta para los datos del juego."
 
-#: port/gpu/pcui/page_mods.cpp:147 port/gpu/pcui/page_system.cpp:926
+#: port/gpu/pcui/page_mods.cpp:147 port/gpu/pcui/page_system.cpp:934
 msgid "Mods"
 msgstr "Mods"
 
@@ -3482,18 +3482,18 @@ msgstr "Buscar mods nuevos"
 
 #: port/gpu/pcui/page_mods.cpp:180 port/gpu/pcui/page_newgame.cpp:135 port/gpu/pcui/page_random.cpp:102
 #: port/gpu/pcui/page_setup.cpp:276 port/gpu/pcui/page_system.cpp:132 port/gpu/pcui/page_system.cpp:171
-#: port/gpu/pcui/page_system.cpp:453 port/gpu/pcui/page_system.cpp:528 port/gpu/pcui/page_system.cpp:1123
-#: port/gpu/pcui/page_system.cpp:1211 port/gpu/ui/inspect.cpp:189 port/gpu/ui/photo.cpp:116
+#: port/gpu/pcui/page_system.cpp:458 port/gpu/pcui/page_system.cpp:536 port/gpu/pcui/page_system.cpp:1131
+#: port/gpu/pcui/page_system.cpp:1219 port/gpu/ui/inspect.cpp:189 port/gpu/ui/photo.cpp:116
 #: port/gpu/ui/photo.cpp:146
 msgid "On"
 msgstr "Sí"
 
 #: port/gpu/pcui/page_mods.cpp:180 port/gpu/pcui/page_newgame.cpp:135 port/gpu/pcui/page_random.cpp:102
 #: port/gpu/pcui/page_setup.cpp:276 port/gpu/pcui/page_system.cpp:132 port/gpu/pcui/page_system.cpp:171
-#: port/gpu/pcui/page_system.cpp:411 port/gpu/pcui/page_system.cpp:456 port/gpu/pcui/page_system.cpp:503
-#: port/gpu/pcui/page_system.cpp:528 port/gpu/pcui/page_system.cpp:531 port/gpu/pcui/page_system.cpp:668
-#: port/gpu/pcui/page_system.cpp:683 port/gpu/pcui/page_system.cpp:687 port/gpu/pcui/page_system.cpp:751
-#: port/gpu/pcui/page_system.cpp:1123 port/gpu/pcui/page_system.cpp:1211 port/gpu/ui/inspect.cpp:189
+#: port/gpu/pcui/page_system.cpp:416 port/gpu/pcui/page_system.cpp:461 port/gpu/pcui/page_system.cpp:508
+#: port/gpu/pcui/page_system.cpp:536 port/gpu/pcui/page_system.cpp:539 port/gpu/pcui/page_system.cpp:676
+#: port/gpu/pcui/page_system.cpp:691 port/gpu/pcui/page_system.cpp:695 port/gpu/pcui/page_system.cpp:759
+#: port/gpu/pcui/page_system.cpp:1131 port/gpu/pcui/page_system.cpp:1219 port/gpu/ui/inspect.cpp:189
 #: port/gpu/ui/photo.cpp:116 port/gpu/ui/photo.cpp:120 port/gpu/ui/photo.cpp:142 port/gpu/ui/photo.cpp:146
 msgid "Off"
 msgstr "No"
@@ -3565,7 +3565,7 @@ msgstr "Desactivar"
 msgid "Switch on"
 msgstr "Activar"
 
-#: port/gpu/pcui/page_mods.cpp:418 port/gpu/pcui/page_system.cpp:782 port/gpu/pcui/page_system.cpp:1459
+#: port/gpu/pcui/page_mods.cpp:418 port/gpu/pcui/page_system.cpp:790 port/gpu/pcui/page_system.cpp:1467
 #: port/gpu/pcui/page_tech.cpp:245 port/gpu/ui/casino.cpp:283 port/gpu/ui/casino.cpp:331
 #: port/gpu/ui/casino.cpp:398 port/gpu/ui/casino.cpp:960 port/gpu/ui/casino.cpp:1022
 msgid "Select"
@@ -3664,23 +3664,24 @@ msgstr "Aleatorio desactivado"
 msgid "Fade out after 2 rounds"
 msgstr "Desvanecer tras 2 vueltas"
 
-#: port/gpu/pcui/page_music.cpp:318 port/gpu/pcui/page_system.cpp:548
+#: port/gpu/pcui/page_music.cpp:318 port/gpu/pcui/page_system.cpp:556
 msgid "Music volume"
 msgstr "Volumen de música"
 
-#: port/gpu/pcui/page_music.cpp:320 port/gpu/pcui/page_newgame.cpp:241 port/gpu/pcui/page_system.cpp:470
-#: port/gpu/pcui/page_system.cpp:473 port/gpu/pcui/page_system.cpp:474 port/gpu/pcui/page_system.cpp:475
-#: port/gpu/pcui/page_system.cpp:476 port/gpu/pcui/page_system.cpp:477 port/gpu/pcui/page_system.cpp:513
-#: port/gpu/pcui/page_system.cpp:514 port/gpu/pcui/page_system.cpp:515 port/gpu/pcui/page_system.cpp:516
-#: port/gpu/pcui/page_system.cpp:517 port/gpu/pcui/page_system.cpp:518 port/gpu/pcui/page_system.cpp:547
-#: port/gpu/pcui/page_system.cpp:548 port/gpu/pcui/page_system.cpp:549 port/gpu/pcui/page_system.cpp:551
-#: port/gpu/pcui/page_system.cpp:552 port/gpu/pcui/page_system.cpp:583 port/gpu/pcui/page_system.cpp:594
-#: port/gpu/pcui/page_system.cpp:596 port/gpu/pcui/page_system.cpp:597 port/gpu/pcui/page_system.cpp:699
-#: port/gpu/pcui/page_system.cpp:722 port/gpu/pcui/page_system.cpp:724 port/gpu/pcui/page_system.cpp:726
-#: port/gpu/pcui/page_system.cpp:727 port/gpu/pcui/page_system.cpp:728 port/gpu/pcui/page_system.cpp:734
-#: port/gpu/pcui/page_system.cpp:735 port/gpu/pcui/page_system.cpp:760 port/gpu/pcui/page_system.cpp:829
-#: port/gpu/pcui/page_system.cpp:831 port/gpu/pcui/page_system.cpp:835 port/gpu/pcui/page_system.cpp:836
-#: port/gpu/pcui/page_system.cpp:837 port/gpu/pcui/page_system.cpp:842 port/gpu/pcui/page_system.cpp:847
+#: port/gpu/pcui/page_music.cpp:320 port/gpu/pcui/page_newgame.cpp:241 port/gpu/pcui/page_system.cpp:475
+#: port/gpu/pcui/page_system.cpp:478 port/gpu/pcui/page_system.cpp:479 port/gpu/pcui/page_system.cpp:480
+#: port/gpu/pcui/page_system.cpp:481 port/gpu/pcui/page_system.cpp:482 port/gpu/pcui/page_system.cpp:518
+#: port/gpu/pcui/page_system.cpp:519 port/gpu/pcui/page_system.cpp:520 port/gpu/pcui/page_system.cpp:521
+#: port/gpu/pcui/page_system.cpp:522 port/gpu/pcui/page_system.cpp:523 port/gpu/pcui/page_system.cpp:524
+#: port/gpu/pcui/page_system.cpp:525 port/gpu/pcui/page_system.cpp:526 port/gpu/pcui/page_system.cpp:555
+#: port/gpu/pcui/page_system.cpp:556 port/gpu/pcui/page_system.cpp:557 port/gpu/pcui/page_system.cpp:559
+#: port/gpu/pcui/page_system.cpp:560 port/gpu/pcui/page_system.cpp:591 port/gpu/pcui/page_system.cpp:602
+#: port/gpu/pcui/page_system.cpp:604 port/gpu/pcui/page_system.cpp:605 port/gpu/pcui/page_system.cpp:707
+#: port/gpu/pcui/page_system.cpp:730 port/gpu/pcui/page_system.cpp:732 port/gpu/pcui/page_system.cpp:734
+#: port/gpu/pcui/page_system.cpp:735 port/gpu/pcui/page_system.cpp:736 port/gpu/pcui/page_system.cpp:742
+#: port/gpu/pcui/page_system.cpp:743 port/gpu/pcui/page_system.cpp:768 port/gpu/pcui/page_system.cpp:837
+#: port/gpu/pcui/page_system.cpp:839 port/gpu/pcui/page_system.cpp:843 port/gpu/pcui/page_system.cpp:844
+#: port/gpu/pcui/page_system.cpp:845 port/gpu/pcui/page_system.cpp:850 port/gpu/pcui/page_system.cpp:855
 #: port/gpu/ui/agws.cpp:496
 #, c-format
 msgid "%d%%"
@@ -3705,8 +3706,8 @@ msgstr "%d de %d pistas escuchadas. La música de las escenas y los vídeos suen
 msgid "Resume"
 msgstr "Reanudar"
 
-#: port/gpu/pcui/page_music.cpp:431 port/gpu/pcui/page_music.cpp:434 port/gpu/pcui/page_system.cpp:438
-#: port/gpu/pcui/page_system.cpp:770 port/gpu/ui/agws.cpp:174
+#: port/gpu/pcui/page_music.cpp:431 port/gpu/pcui/page_music.cpp:434 port/gpu/pcui/page_system.cpp:443
+#: port/gpu/pcui/page_system.cpp:778 port/gpu/ui/agws.cpp:174
 msgid "Pause"
 msgstr "Pausa"
 
@@ -3730,48 +3731,48 @@ msgstr "Ocultar pistas sin escuchar"
 msgid "Unlock every piece"
 msgstr "Desbloquear todas las pistas"
 
-#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:565
+#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:573
 msgid "Story"
 msgstr "Historia"
 
-#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:565
+#: port/gpu/pcui/page_newgame.cpp:24 port/gpu/pcui/page_system.cpp:573
 #, no-c-format
 msgid "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."
 msgstr "El doble de daño causado, 40 % recibido, 50 % más de recompensas, Boost el doble de rápido. Los logros se pausan."
 
-#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:566
+#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:574
 msgid "Easy"
 msgstr "Fácil"
 
-#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:566
+#: port/gpu/pcui/page_newgame.cpp:25 port/gpu/pcui/page_system.cpp:574
 #, no-c-format
 msgid "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."
 msgstr "40 % más de daño causado, 70 % recibido, 25 % más de recompensas, Boost un 50 % más rápido. Los logros se pausan."
 
-#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:331 port/gpu/pcui/page_system.cpp:446
-#: port/gpu/pcui/page_system.cpp:505 port/gpu/pcui/page_system.cpp:510 port/gpu/pcui/page_system.cpp:522
-#: port/gpu/pcui/page_system.cpp:567 port/gpu/pcui/page_system.cpp:592
+#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:336 port/gpu/pcui/page_system.cpp:451
+#: port/gpu/pcui/page_system.cpp:510 port/gpu/pcui/page_system.cpp:515 port/gpu/pcui/page_system.cpp:530
+#: port/gpu/pcui/page_system.cpp:575 port/gpu/pcui/page_system.cpp:600
 msgid "Original"
 msgstr "Original"
 
-#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:567
+#: port/gpu/pcui/page_newgame.cpp:26 port/gpu/pcui/page_system.cpp:575
 msgid "The game's own numbers."
 msgstr "Los valores del propio juego."
 
-#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:568
+#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:576
 msgid "Hard"
 msgstr "Difícil"
 
-#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:568
+#: port/gpu/pcui/page_newgame.cpp:27 port/gpu/pcui/page_system.cpp:576
 #, no-c-format
 msgid "80% damage dealt, 140% taken, Boost 25% slower."
 msgstr "80 % de daño causado, 140 % recibido, Boost un 25 % más lento."
 
-#: port/gpu/pcui/page_newgame.cpp:28 port/gpu/pcui/page_system.cpp:569
+#: port/gpu/pcui/page_newgame.cpp:28 port/gpu/pcui/page_system.cpp:577
 msgid "Expert"
 msgstr "Experto"
 
-#: port/gpu/pcui/page_newgame.cpp:28 port/gpu/pcui/page_system.cpp:569
+#: port/gpu/pcui/page_newgame.cpp:28 port/gpu/pcui/page_system.cpp:577
 #, no-c-format
 msgid "60% damage dealt, 180% taken, Boost at half speed."
 msgstr "60 % de daño causado, 180 % recibido, Boost a la mitad de velocidad."
@@ -4051,7 +4052,7 @@ msgstr "Ahora no se puede cambiar la formación."
 msgid "%s is away from the party."
 msgstr "%s no está con el grupo."
 
-#: port/gpu/pcui/page_pause.cpp:40 port/gpu/pcui/page_system.cpp:807 port/gpu/pcui/page_system.cpp:1634
+#: port/gpu/pcui/page_pause.cpp:40 port/gpu/pcui/page_system.cpp:815 port/gpu/pcui/page_system.cpp:1642
 #: port/gpu/ui/agws.cpp:662 port/gpu/ui/screens.cpp:73 port/gpu/ui/title.cpp:211
 msgid "Settings"
 msgstr "Ajustes"
@@ -4068,23 +4069,23 @@ msgstr "Ayuda"
 msgid "Load"
 msgstr "Cargar"
 
-#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1561
+#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1569
 msgid "Restart now"
 msgstr "Reiniciar ahora"
 
-#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1563
+#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1571
 msgid "Back to the Theater"
 msgstr "Volver al Cine"
 
-#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1564 port/gpu/ui/screens.cpp:50
+#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1572 port/gpu/ui/screens.cpp:50
 msgid "Quit to title"
 msgstr "Volver al título"
 
-#: port/gpu/pcui/page_pause.cpp:56 port/gpu/pcui/page_system.cpp:1565
+#: port/gpu/pcui/page_pause.cpp:56 port/gpu/pcui/page_system.cpp:1573
 msgid "Quit to desktop"
 msgstr "Salir al escritorio"
 
-#: port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:740 port/gpu/ui/agws.cpp:189
+#: port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:748 port/gpu/ui/agws.cpp:189
 msgid "Keyboard"
 msgstr "Teclado"
 
@@ -4105,7 +4106,7 @@ msgstr "Saltar una escena (mantener)"
 msgid "Walk slowly (hold)"
 msgstr "Caminar despacio (mantener)"
 
-#: port/gpu/pcui/page_pause.cpp:210 port/gpu/pcui/page_system.cpp:766
+#: port/gpu/pcui/page_pause.cpp:210 port/gpu/pcui/page_system.cpp:774
 msgid "Shoot"
 msgstr "Disparar"
 
@@ -4137,15 +4138,15 @@ msgstr "Ver nombres de ataques"
 msgid "Pause, settings"
 msgstr "Pausa, ajustes"
 
-#: port/gpu/pcui/page_pause.cpp:229 port/gpu/pcui/page_system.cpp:800 port/gpu/pcui/page_system.cpp:808
+#: port/gpu/pcui/page_pause.cpp:229 port/gpu/pcui/page_system.cpp:808 port/gpu/pcui/page_system.cpp:816
 msgid "Quick save"
 msgstr "Guardado rápido"
 
-#: port/gpu/pcui/page_pause.cpp:230 port/gpu/pcui/page_system.cpp:809
+#: port/gpu/pcui/page_pause.cpp:230 port/gpu/pcui/page_system.cpp:817
 msgid "Quick load"
 msgstr "Carga rápida"
 
-#: port/gpu/pcui/page_pause.cpp:232 port/gpu/pcui/page_system.cpp:811
+#: port/gpu/pcui/page_pause.cpp:232 port/gpu/pcui/page_system.cpp:819
 msgid "Fullscreen"
 msgstr "Pantalla completa"
 
@@ -4461,7 +4462,7 @@ msgstr "Por tipo"
 msgid "By place"
 msgstr "Por lugar"
 
-#: port/gpu/pcui/page_progress.cpp:370 port/gpu/pcui/page_system.cpp:914 port/runtime/achievements.c:681
+#: port/gpu/pcui/page_progress.cpp:370 port/gpu/pcui/page_system.cpp:922 port/runtime/achievements.c:681
 msgid "Achievements"
 msgstr "Logros"
 
@@ -4690,7 +4691,7 @@ msgstr "Revisar la carpeta de importación"
 msgid "PS2 memory cards and saves"
 msgstr "Memory cards y partidas de PS2"
 
-#: port/gpu/pcui/page_save.cpp:167 port/gpu/pcui/page_setup.cpp:70 port/gpu/pcui/page_system.cpp:349
+#: port/gpu/pcui/page_save.cpp:167 port/gpu/pcui/page_setup.cpp:70 port/gpu/pcui/page_system.cpp:354
 msgid "All files"
 msgstr "Todos los archivos"
 
@@ -4776,7 +4777,7 @@ msgstr "Nueva partida guardada"
 msgid "Current game"
 msgstr "Partida actual"
 
-#: port/gpu/pcui/page_save.cpp:362 port/gpu/pcui/page_system.cpp:860
+#: port/gpu/pcui/page_save.cpp:362 port/gpu/pcui/page_system.cpp:868
 msgid "Cheats"
 msgstr "Trucos"
 
@@ -4996,11 +4997,11 @@ msgstr "%s, junto al juego, sigue comprimido: descomprímelo primero y luego eli
 msgid "None was found next to the game, in %s."
 msgstr "No se ha encontrado ninguna junto al juego, en %s."
 
-#: port/gpu/pcui/page_setup.cpp:207 port/gpu/pcui/page_system.cpp:641
+#: port/gpu/pcui/page_setup.cpp:207 port/gpu/pcui/page_system.cpp:649
 msgid "Language"
 msgstr "Idioma"
 
-#: port/gpu/pcui/page_setup.cpp:210 port/gpu/pcui/page_system.cpp:654
+#: port/gpu/pcui/page_setup.cpp:210 port/gpu/pcui/page_system.cpp:662
 msgid "Same as the system"
 msgstr "Igual que el sistema"
 
@@ -5029,7 +5030,7 @@ msgstr "Elegir imagen de disco"
 msgid "Start the game"
 msgstr "Iniciar el juego"
 
-#: port/gpu/pcui/page_setup.cpp:279 port/gpu/pcui/page_system.cpp:1549 port/gpu/pcui/page_system.cpp:1630
+#: port/gpu/pcui/page_setup.cpp:279 port/gpu/pcui/page_system.cpp:1557 port/gpu/pcui/page_system.cpp:1638
 #: port/gpu/ui/title.cpp:212
 msgid "Quit"
 msgstr "Salir"
@@ -5452,7 +5453,7 @@ msgstr "El armazón no tiene daños."
 msgid "Fully restores Frame HP for 100 G."
 msgstr "Recupera por completo los Frame HP por 100 G."
 
-#: port/gpu/pcui/page_shop.cpp:830 port/gpu/pcui/page_shop.cpp:831 port/gpu/pcui/page_system.cpp:604
+#: port/gpu/pcui/page_shop.cpp:830 port/gpu/pcui/page_shop.cpp:831 port/gpu/pcui/page_system.cpp:612
 #: port/gpu/ui/photo.cpp:86
 msgid "None"
 msgstr "Ninguno"
@@ -5695,7 +5696,7 @@ msgstr "Escribe un número."
 msgid "Nothing to choose."
 msgstr "No hay nada que elegir."
 
-#: port/gpu/pcui/page_system.cpp:282 port/gpu/pcui/page_system.cpp:894
+#: port/gpu/pcui/page_system.cpp:282 port/gpu/pcui/page_system.cpp:902
 msgid "Character"
 msgstr "Personaje"
 
@@ -5707,7 +5708,7 @@ msgstr "Buscar un objeto"
 msgid "A word from its name."
 msgstr "Una palabra de su nombre."
 
-#: port/gpu/pcui/page_system.cpp:285 port/gpu/pcui/page_system.cpp:1099
+#: port/gpu/pcui/page_system.cpp:285 port/gpu/pcui/page_system.cpp:1107
 msgid "Find"
 msgstr "Buscar"
 
@@ -5715,3059 +5716,3084 @@ msgstr "Buscar"
 msgid "No item has that in its name."
 msgstr "Ningún objeto tiene eso en su nombre."
 
-#: port/gpu/pcui/page_system.cpp:327 port/gpu/pcui/page_system.cpp:600
+#: port/gpu/pcui/page_system.cpp:332 port/gpu/pcui/page_system.cpp:608
 msgid "Standard"
 msgstr "Estándar"
 
-#: port/gpu/pcui/page_system.cpp:327
+#: port/gpu/pcui/page_system.cpp:332
 msgid "The game's own look, sharp and in widescreen."
 msgstr "El aspecto propio del juego, nítido y en panorámico."
 
-#: port/gpu/pcui/page_system.cpp:328 port/gpu/pcui/page_system.cpp:556 port/gpu/pcui/page_tech.cpp:32
+#: port/gpu/pcui/page_system.cpp:333 port/gpu/pcui/page_system.cpp:564 port/gpu/pcui/page_tech.cpp:32
 #: port/gpu/ui/poker.cpp:267
 msgid "High"
 msgstr "Alta"
 
-#: port/gpu/pcui/page_system.cpp:328
+#: port/gpu/pcui/page_system.cpp:333
 msgid "Adds dynamic shadows and finer edge smoothing."
 msgstr "Añade sombras dinámicas y un suavizado de bordes más fino."
 
-#: port/gpu/pcui/page_system.cpp:329
+#: port/gpu/pcui/page_system.cpp:334
 msgid "Ultra"
 msgstr "Ultra"
 
-#: port/gpu/pcui/page_system.cpp:329
+#: port/gpu/pcui/page_system.cpp:334
 msgid "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing."
 msgstr "Para tarjetas gráficas potentes: sombras dinámicas, oclusión ambiental, texturas más nítidas, el cielo mejorado, efectos suaves y un suavizado de bordes más fino."
 
-#: port/gpu/pcui/page_system.cpp:330
+#: port/gpu/pcui/page_system.cpp:335
 msgid "Remastered"
 msgstr "Remasterizado"
 
-#: port/gpu/pcui/page_system.cpp:330
-msgid "Everything on, past Ultra: deeper shadows, glowing lights, light bouncing onto the characters, a rim of light round them and a sharper picture."
-msgstr "Todo activado, más allá de Ultra: sombras más profundas, luces que brillan, luz que rebota sobre los personajes, un borde de luz a su alrededor y una imagen más nítida."
+#: port/gpu/pcui/page_system.cpp:335
+msgid "Everything on, past Ultra: deeper shadows, glowing lights, rim and bounce light, mirroring floors, cutscene depth of field and a film look."
+msgstr "Todo activado, más allá de Ultra: sombras más profundas, luces que brillan, luz de contorno y rebotada, suelos que reflejan, profundidad de campo en escenas y un aspecto de cine."
 
-#: port/gpu/pcui/page_system.cpp:331
+#: port/gpu/pcui/page_system.cpp:336
 msgid "Exactly the image the PS2 produced, in 4:3."
 msgstr "Exactamente la imagen que daba la PS2, en 4:3."
 
-#: port/gpu/pcui/page_system.cpp:332
+#: port/gpu/pcui/page_system.cpp:337
 msgid "Original with CRT filter"
 msgstr "Original con filtro CRT"
 
-#: port/gpu/pcui/page_system.cpp:332
+#: port/gpu/pcui/page_system.cpp:337
 msgid "The same, as seen on a tube television."
 msgstr "Lo mismo, como se veía en un televisor de tubo."
 
-#: port/gpu/pcui/page_system.cpp:333 port/gpu/pcui/page_system.cpp:740
+#: port/gpu/pcui/page_system.cpp:338 port/gpu/pcui/page_system.cpp:748
 msgid "Steam Deck"
 msgstr "Steam Deck"
 
-#: port/gpu/pcui/page_system.cpp:333
+#: port/gpu/pcui/page_system.cpp:338
 msgid "Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures."
 msgstr "Ahorra batería: la resolución de tu pantalla, los FPS originales, sin sombras, oclusión ni texturas mejoradas."
 
-#: port/gpu/pcui/page_system.cpp:352
+#: port/gpu/pcui/page_system.cpp:357
 #, c-format
 msgid "The file dialog could not open: %s"
 msgstr "No se pudo abrir el diálogo de archivos: %s"
 
-#: port/gpu/pcui/page_system.cpp:377
+#: port/gpu/pcui/page_system.cpp:382
 msgid "The CRT filter is off."
 msgstr "El filtro CRT está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:379
+#: port/gpu/pcui/page_system.cpp:384
 msgid "HDR is off."
 msgstr "El HDR está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:380
+#: port/gpu/pcui/page_system.cpp:385
 msgid "Mouse input is off."
 msgstr "El ratón está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:381
+#: port/gpu/pcui/page_system.cpp:386
 msgid "Audio is off."
 msgstr "El sonido está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:382
+#: port/gpu/pcui/page_system.cpp:387
 msgid "The uncensored scene is off."
 msgstr "La escena sin censura está desactivada."
 
-#: port/gpu/pcui/page_system.cpp:384
+#: port/gpu/pcui/page_system.cpp:389
 msgid "The third-person camera uses the mouse to look around."
 msgstr "La cámara en tercera persona usa el ratón para mirar alrededor."
 
-#: port/gpu/pcui/page_system.cpp:385
+#: port/gpu/pcui/page_system.cpp:390
 msgid "Only used by the third-person camera."
 msgstr "Solo para la cámara en tercera persona."
 
-#: port/gpu/pcui/page_system.cpp:386
+#: port/gpu/pcui/page_system.cpp:391
 msgid "The minimap is off."
 msgstr "El minimapa está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:388
+#: port/gpu/pcui/page_system.cpp:393
 msgid "Photo mode needs the PC graphics engine."
 msgstr "El modo foto necesita el motor gráfico de PC."
 
-#: port/gpu/pcui/page_system.cpp:393
+#: port/gpu/pcui/page_system.cpp:398
 msgid "Aspect ratio"
 msgstr "Relación de aspecto"
 
-#: port/gpu/pcui/page_system.cpp:393
+#: port/gpu/pcui/page_system.cpp:398
 msgid "How wide scenes are shown. They were staged for 4:3, so a wider view shows more at the sides, now and then a character waiting for a cue."
 msgstr "Lo ancha que se ve la imagen. Las escenas se montaron para 4:3, así que una vista más ancha muestra más por los lados y, a veces, a un personaje esperando su entrada."
 
-#: port/gpu/pcui/page_system.cpp:395 port/gpu/pcui/page_system.cpp:460 port/gpu/pcui/page_system.cpp:463
-#: port/gpu/pcui/page_system.cpp:466 port/gpu/pcui/page_system.cpp:739 port/gpu/ui/dialog.cpp:98
+#: port/gpu/pcui/page_system.cpp:400 port/gpu/pcui/page_system.cpp:465 port/gpu/pcui/page_system.cpp:468
+#: port/gpu/pcui/page_system.cpp:471 port/gpu/pcui/page_system.cpp:747 port/gpu/ui/dialog.cpp:98
 #: port/gpu/ui/dialog.cpp:100
 msgid "Auto"
 msgstr "Auto"
 
-#: port/gpu/pcui/page_system.cpp:395
+#: port/gpu/pcui/page_system.cpp:400
 msgid "Fills your display, ultrawide included."
 msgstr "Llena tu pantalla, también ultrapanorámica."
 
-#: port/gpu/pcui/page_system.cpp:396 port/gpu/pcui/page_system.cpp:442
+#: port/gpu/pcui/page_system.cpp:401 port/gpu/pcui/page_system.cpp:447
 msgid "16:9"
 msgstr "16:9"
 
-#: port/gpu/pcui/page_system.cpp:396
+#: port/gpu/pcui/page_system.cpp:401
 msgid "Black bars at the sides on an ultrawide display."
 msgstr "Franjas negras a los lados en una pantalla ultrapanorámica."
 
-#: port/gpu/pcui/page_system.cpp:397 port/gpu/pcui/page_system.cpp:442
+#: port/gpu/pcui/page_system.cpp:402 port/gpu/pcui/page_system.cpp:447
 msgid "4:3"
 msgstr "4:3"
 
-#: port/gpu/pcui/page_system.cpp:397
+#: port/gpu/pcui/page_system.cpp:402
 msgid "The original framing."
 msgstr "El encuadre original."
 
-#: port/gpu/pcui/page_system.cpp:398
+#: port/gpu/pcui/page_system.cpp:403
 msgid "Stretched"
 msgstr "Estirada"
 
-#: port/gpu/pcui/page_system.cpp:398
+#: port/gpu/pcui/page_system.cpp:403
 msgid "The 4:3 image stretched to the edges."
 msgstr "La imagen 4:3 estirada hasta los bordes."
 
-#: port/gpu/pcui/page_system.cpp:410
+#: port/gpu/pcui/page_system.cpp:415
 msgid "CRT filter"
 msgstr "Filtro CRT"
 
-#: port/gpu/pcui/page_system.cpp:410
+#: port/gpu/pcui/page_system.cpp:415
 msgid "Makes the image look like it does on a tube television."
 msgstr "Hace que la imagen se vea como en un televisor de tubo."
 
-#: port/gpu/pcui/page_system.cpp:411
+#: port/gpu/pcui/page_system.cpp:416
 msgid "Scanlines"
 msgstr "Líneas de escaneo"
 
-#: port/gpu/pcui/page_system.cpp:411
+#: port/gpu/pcui/page_system.cpp:416
 msgid "Only the dark gaps between lines."
 msgstr "Solo los huecos oscuros entre líneas."
 
-#: port/gpu/pcui/page_system.cpp:412
+#: port/gpu/pcui/page_system.cpp:417
 msgid "Consumer TV"
 msgstr "TV doméstico"
 
-#: port/gpu/pcui/page_system.cpp:412
+#: port/gpu/pcui/page_system.cpp:417
 msgid "Soft, with a slot mask and a curved screen."
 msgstr "Suave, con máscara de ranuras y pantalla curva."
 
-#: port/gpu/pcui/page_system.cpp:413
+#: port/gpu/pcui/page_system.cpp:418
 msgid "Trinitron"
 msgstr "Trinitron"
 
-#: port/gpu/pcui/page_system.cpp:413
+#: port/gpu/pcui/page_system.cpp:418
 msgid "Vertical stripes, sharper."
 msgstr "Franjas verticales, más nítido."
 
-#: port/gpu/pcui/page_system.cpp:413
+#: port/gpu/pcui/page_system.cpp:418
 msgid "Studio monitor"
 msgstr "Monitor de estudio"
 
-#: port/gpu/pcui/page_system.cpp:413
+#: port/gpu/pcui/page_system.cpp:418
 msgid "Crisp lines and a fine grille."
 msgstr "Líneas nítidas y una rejilla fina."
 
-#: port/gpu/pcui/page_system.cpp:414
+#: port/gpu/pcui/page_system.cpp:419
 msgid "Shadow mask"
 msgstr "Máscara de sombra"
 
-#: port/gpu/pcui/page_system.cpp:414
+#: port/gpu/pcui/page_system.cpp:419
 msgid "A dot pattern with the strongest glow."
 msgstr "Un patrón de puntos con el brillo más intenso."
 
-#: port/gpu/pcui/page_system.cpp:420
+#: port/gpu/pcui/page_system.cpp:425
 msgid "Monitor"
 msgstr "Monitor"
 
-#: port/gpu/pcui/page_system.cpp:421
+#: port/gpu/pcui/page_system.cpp:426
 msgid "The display the game opens on. On Wayland the desktop places windows, so the game goes there in fullscreen."
 msgstr "La pantalla en la que se abre el juego. En Wayland el escritorio coloca las ventanas, así que el juego pasa a ella en pantalla completa."
 
-#: port/gpu/pcui/page_system.cpp:422
+#: port/gpu/pcui/page_system.cpp:427
 msgid "The display the game opens on."
 msgstr "La pantalla en la que se abre el juego."
 
-#: port/gpu/pcui/page_system.cpp:425
+#: port/gpu/pcui/page_system.cpp:430
 msgid "The one it was on"
 msgstr "La de la última vez"
 
-#: port/gpu/pcui/page_system.cpp:425
+#: port/gpu/pcui/page_system.cpp:430
 msgid "Where it was when you closed it."
 msgstr "Donde estaba al cerrarlo."
 
-#: port/gpu/pcui/page_system.cpp:430
+#: port/gpu/pcui/page_system.cpp:435
 msgid "Display"
 msgstr "Pantalla"
 
-#: port/gpu/pcui/page_system.cpp:431
+#: port/gpu/pcui/page_system.cpp:436
 msgid "Display mode"
 msgstr "Modo de pantalla"
 
-#: port/gpu/pcui/page_system.cpp:432
+#: port/gpu/pcui/page_system.cpp:437
 msgid "Borderless fullscreen"
 msgstr "Pantalla completa sin bordes"
 
-#: port/gpu/pcui/page_system.cpp:432
+#: port/gpu/pcui/page_system.cpp:437
 msgid "Windowed"
 msgstr "Ventana"
 
-#: port/gpu/pcui/page_system.cpp:434
+#: port/gpu/pcui/page_system.cpp:439
 msgid "Window size"
 msgstr "Tamaño de ventana"
 
-#: port/gpu/pcui/page_system.cpp:434
+#: port/gpu/pcui/page_system.cpp:439
 msgid "You can also drag the window's edges."
 msgstr "También puedes arrastrar los bordes de la ventana."
 
-#: port/gpu/pcui/page_system.cpp:435
+#: port/gpu/pcui/page_system.cpp:440
 msgid "480p"
 msgstr "480p"
 
-#: port/gpu/pcui/page_system.cpp:435
+#: port/gpu/pcui/page_system.cpp:440
 msgid "720p"
 msgstr "720p"
 
-#: port/gpu/pcui/page_system.cpp:435
+#: port/gpu/pcui/page_system.cpp:440
 msgid "900p"
 msgstr "900p"
 
-#: port/gpu/pcui/page_system.cpp:435
+#: port/gpu/pcui/page_system.cpp:440
 msgid "1080p"
 msgstr "1080p"
 
-#: port/gpu/pcui/page_system.cpp:435
+#: port/gpu/pcui/page_system.cpp:440
 msgid "1440p"
 msgstr "1440p"
 
-#: port/gpu/pcui/page_system.cpp:436
+#: port/gpu/pcui/page_system.cpp:441
 msgid "Only used in windowed mode."
 msgstr "Solo en modo ventana."
 
-#: port/gpu/pcui/page_system.cpp:437
+#: port/gpu/pcui/page_system.cpp:442
 msgid "When in background"
 msgstr "En segundo plano"
 
-#: port/gpu/pcui/page_system.cpp:437
+#: port/gpu/pcui/page_system.cpp:442
 msgid "What the game does while another window is active."
 msgstr "Qué hace el juego mientras otra ventana está activa."
 
-#: port/gpu/pcui/page_system.cpp:438
+#: port/gpu/pcui/page_system.cpp:443
 msgid "Keep running, muted"
 msgstr "Seguir, sin sonido"
 
-#: port/gpu/pcui/page_system.cpp:438
+#: port/gpu/pcui/page_system.cpp:443
 msgid "Keep running"
 msgstr "Seguir"
 
-#: port/gpu/pcui/page_system.cpp:440
+#: port/gpu/pcui/page_system.cpp:445
 msgid "Cutscene shape"
 msgstr "Formato de escenas"
 
-#: port/gpu/pcui/page_system.cpp:440
+#: port/gpu/pcui/page_system.cpp:445
 msgid "The shape of cutscenes, with black bars at the sides. Battles, the field and menus keep the aspect ratio above."
 msgstr "El formato de las escenas, con franjas negras a los lados. Los combates, la exploración y los menús mantienen la relación de aspecto de arriba."
 
-#: port/gpu/pcui/page_system.cpp:442
+#: port/gpu/pcui/page_system.cpp:447
 msgid "Same as the game"
 msgstr "Igual que el juego"
 
-#: port/gpu/pcui/page_system.cpp:442
+#: port/gpu/pcui/page_system.cpp:447
 msgid "As the scenes were staged."
 msgstr "Como se montaron las escenas."
 
-#: port/gpu/pcui/page_system.cpp:442
+#: port/gpu/pcui/page_system.cpp:447
 msgid "16:10"
 msgstr "16:10"
 
-#: port/gpu/pcui/page_system.cpp:443
+#: port/gpu/pcui/page_system.cpp:448
 msgid "21:9"
 msgstr "21:9"
 
-#: port/gpu/pcui/page_system.cpp:444
+#: port/gpu/pcui/page_system.cpp:449
 msgid "Only used when the aspect ratio is wider than 4:3."
 msgstr "Solo si la relación de aspecto es más ancha que 4:3."
 
-#: port/gpu/pcui/page_system.cpp:445
+#: port/gpu/pcui/page_system.cpp:450
 msgid "Frame rate"
 msgstr "FPS"
 
-#: port/gpu/pcui/page_system.cpp:445
+#: port/gpu/pcui/page_system.cpp:450
 msgid "Draws additional frames between the game's own for smoother motion. The speed of the game does not change."
 msgstr "Dibuja fotogramas extra entre los del juego para un movimiento más fluido. La velocidad del juego no cambia."
 
-#: port/gpu/pcui/page_system.cpp:446
+#: port/gpu/pcui/page_system.cpp:451
 msgid "30 or 60 frames per second, as the game draws them. The least input lag."
 msgstr "30 o 60 fotogramas por segundo, como los dibuja el juego. El menor retraso de respuesta."
 
-#: port/gpu/pcui/page_system.cpp:447
+#: port/gpu/pcui/page_system.cpp:452
 msgid "60 FPS"
 msgstr "60 FPS"
 
-#: port/gpu/pcui/page_system.cpp:447
+#: port/gpu/pcui/page_system.cpp:452
 msgid "120 FPS"
 msgstr "120 FPS"
 
-#: port/gpu/pcui/page_system.cpp:447
+#: port/gpu/pcui/page_system.cpp:452
 msgid "144 FPS"
 msgstr "144 FPS"
 
-#: port/gpu/pcui/page_system.cpp:447
+#: port/gpu/pcui/page_system.cpp:452
 msgid "165 FPS"
 msgstr "165 FPS"
 
-#: port/gpu/pcui/page_system.cpp:447
+#: port/gpu/pcui/page_system.cpp:452
 msgid "240 FPS"
 msgstr "240 FPS"
 
-#: port/gpu/pcui/page_system.cpp:448
+#: port/gpu/pcui/page_system.cpp:453
 msgid "Match display"
 msgstr "Como la pantalla"
 
-#: port/gpu/pcui/page_system.cpp:448
+#: port/gpu/pcui/page_system.cpp:453
 msgid "The refresh rate of your display."
 msgstr "La frecuencia de actualización de tu pantalla."
 
-#: port/gpu/pcui/page_system.cpp:449 port/gpu/pcui/page_system.cpp:609
+#: port/gpu/pcui/page_system.cpp:454 port/gpu/pcui/page_system.cpp:617
 msgid "Unlimited"
 msgstr "Sin límite"
 
-#: port/gpu/pcui/page_system.cpp:449
+#: port/gpu/pcui/page_system.cpp:454
 msgid "As many as your PC can draw. Uses the most power."
 msgstr "Tantos como tu PC pueda dibujar. Es lo que más energía gasta."
 
-#: port/gpu/pcui/page_system.cpp:450
+#: port/gpu/pcui/page_system.cpp:455
 msgid "V-Sync"
 msgstr "V-Sync"
 
-#: port/gpu/pcui/page_system.cpp:450
+#: port/gpu/pcui/page_system.cpp:455
 msgid "Waits for your display before showing a new picture, so that it never tears into strips when the camera moves. The game itself always runs at 60 steps per second."
 msgstr "Espera a tu pantalla antes de mostrar una imagen nueva, para que nunca se rompa en franjas al mover la cámara. El juego en sí siempre va a 60 pasos por segundo."
 
-#: port/gpu/pcui/page_system.cpp:452
+#: port/gpu/pcui/page_system.cpp:457
 msgid "On, low lag"
 msgstr "Sí, poco retraso"
 
-#: port/gpu/pcui/page_system.cpp:452
+#: port/gpu/pcui/page_system.cpp:457
 msgid "No tearing, and always the newest picture, so the controls feel quick. The best choice for almost every display."
 msgstr "Sin cortes de imagen y siempre la imagen más reciente, para que los controles respondan rápido. La mejor opción para casi cualquier pantalla."
 
-#: port/gpu/pcui/page_system.cpp:453
+#: port/gpu/pcui/page_system.cpp:458
 msgid "No tearing. Each picture waits its turn, which adds a little lag. Choose it if \"On, low lag\" stutters. A display below 60 Hz slows the game down."
 msgstr "Sin cortes de imagen. Cada imagen espera su turno, lo que añade algo de retraso. Elígelo si «Sí, poco retraso» da tirones. Una pantalla de menos de 60 Hz ralentiza el juego."
 
-#: port/gpu/pcui/page_system.cpp:455
+#: port/gpu/pcui/page_system.cpp:460
 msgid "Adaptive"
 msgstr "Adaptativo"
 
-#: port/gpu/pcui/page_system.cpp:455
+#: port/gpu/pcui/page_system.cpp:460
 msgid "Like On, but a late picture is shown at once: a moment of tearing instead of a stutter."
 msgstr "Como «Sí», pero una imagen que llega tarde se muestra enseguida: un instante de corte en vez de un tirón."
 
-#: port/gpu/pcui/page_system.cpp:456
+#: port/gpu/pcui/page_system.cpp:461
 msgid "The least lag, but the picture tears when the camera moves."
 msgstr "El menor retraso, pero la imagen se corta al mover la cámara."
 
-#: port/gpu/pcui/page_system.cpp:457
+#: port/gpu/pcui/page_system.cpp:462
 msgid "HDR"
 msgstr "HDR"
 
-#: port/gpu/pcui/page_system.cpp:457
+#: port/gpu/pcui/page_system.cpp:462
 msgid "Uses the brightness of your HDR display: with the PC graphics engine, lamps, spells and the sun shine brighter than white. Text and menus stay at paper white."
 msgstr "Aprovecha el brillo de tu pantalla HDR: con el motor gráfico de PC, las lámparas, los hechizos y el sol brillan más que el blanco. El texto y los menús se quedan en el blanco de papel."
 
-#: port/gpu/pcui/page_system.cpp:459
+#: port/gpu/pcui/page_system.cpp:464
 msgid "Paper white"
 msgstr "Blanco de papel"
 
-#: port/gpu/pcui/page_system.cpp:459
+#: port/gpu/pcui/page_system.cpp:464
 msgid "How bright white is, in the picture and in the menus."
 msgstr "Lo brillante que es el blanco, en la imagen y en los menús."
 
-#: port/gpu/pcui/page_system.cpp:460
+#: port/gpu/pcui/page_system.cpp:465
 msgid "As bright as your desktop."
 msgstr "Tan brillante como tu escritorio."
 
-#: port/gpu/pcui/page_system.cpp:460
+#: port/gpu/pcui/page_system.cpp:465
 msgid "100 nits"
 msgstr "100 nits"
 
-#: port/gpu/pcui/page_system.cpp:460
+#: port/gpu/pcui/page_system.cpp:465
 msgid "140 nits"
 msgstr "140 nits"
 
-#: port/gpu/pcui/page_system.cpp:460
+#: port/gpu/pcui/page_system.cpp:465
 msgid "200 nits"
 msgstr "200 nits"
 
-#: port/gpu/pcui/page_system.cpp:460
+#: port/gpu/pcui/page_system.cpp:465
 msgid "250 nits"
 msgstr "250 nits"
 
-#: port/gpu/pcui/page_system.cpp:461
+#: port/gpu/pcui/page_system.cpp:466
 msgid "300 nits"
 msgstr "300 nits"
 
-#: port/gpu/pcui/page_system.cpp:461 port/gpu/pcui/page_system.cpp:463
+#: port/gpu/pcui/page_system.cpp:466 port/gpu/pcui/page_system.cpp:468
 msgid "400 nits"
 msgstr "400 nits"
 
-#: port/gpu/pcui/page_system.cpp:461
+#: port/gpu/pcui/page_system.cpp:466
 msgid "500 nits"
 msgstr "500 nits"
 
-#: port/gpu/pcui/page_system.cpp:462
+#: port/gpu/pcui/page_system.cpp:467
 msgid "Peak brightness"
 msgstr "Brillo máximo"
 
-#: port/gpu/pcui/page_system.cpp:462
+#: port/gpu/pcui/page_system.cpp:467
 msgid "How bright the brightest highlights may be."
 msgstr "Lo brillantes que pueden ser las luces más intensas."
 
-#: port/gpu/pcui/page_system.cpp:463
+#: port/gpu/pcui/page_system.cpp:468
 msgid "What your display reports."
 msgstr "Lo que indica tu pantalla."
 
-#: port/gpu/pcui/page_system.cpp:463
+#: port/gpu/pcui/page_system.cpp:468
 msgid "600 nits"
 msgstr "600 nits"
 
-#: port/gpu/pcui/page_system.cpp:463
+#: port/gpu/pcui/page_system.cpp:468
 msgid "800 nits"
 msgstr "800 nits"
 
-#: port/gpu/pcui/page_system.cpp:463
+#: port/gpu/pcui/page_system.cpp:468
 msgid "1000 nits"
 msgstr "1000 nits"
 
-#: port/gpu/pcui/page_system.cpp:464
+#: port/gpu/pcui/page_system.cpp:469
 msgid "1500 nits"
 msgstr "1500 nits"
 
-#: port/gpu/pcui/page_system.cpp:464
+#: port/gpu/pcui/page_system.cpp:469
 msgid "2000 nits"
 msgstr "2000 nits"
 
-#: port/gpu/pcui/page_system.cpp:464
+#: port/gpu/pcui/page_system.cpp:469
 msgid "4000 nits"
 msgstr "4000 nits"
 
-#: port/gpu/pcui/page_system.cpp:465
+#: port/gpu/pcui/page_system.cpp:470
 msgid "HDR signal"
 msgstr "Señal HDR"
 
-#: port/gpu/pcui/page_system.cpp:465
+#: port/gpu/pcui/page_system.cpp:470
 msgid "How the image goes to your display."
 msgstr "Cómo llega la imagen a tu pantalla."
 
-#: port/gpu/pcui/page_system.cpp:466
+#: port/gpu/pcui/page_system.cpp:471
 msgid "scRGB"
 msgstr "scRGB"
 
-#: port/gpu/pcui/page_system.cpp:466
+#: port/gpu/pcui/page_system.cpp:471
 msgid "16-bit floating point, as Windows composes the desktop."
 msgstr "Coma flotante de 16 bits, como Windows compone el escritorio."
 
-#: port/gpu/pcui/page_system.cpp:466
+#: port/gpu/pcui/page_system.cpp:471
 msgid "HDR10"
 msgstr "HDR10"
 
-#: port/gpu/pcui/page_system.cpp:466
+#: port/gpu/pcui/page_system.cpp:471
 msgid "10 bits, as HDR video."
 msgstr "10 bits, como el vídeo HDR."
 
-#: port/gpu/pcui/page_system.cpp:468
+#: port/gpu/pcui/page_system.cpp:473
 msgid "Image filter"
 msgstr "Filtro de imagen"
 
-#: port/gpu/pcui/page_system.cpp:470
+#: port/gpu/pcui/page_system.cpp:475
 msgid "Filter strength"
 msgstr "Intensidad del filtro"
 
-#: port/gpu/pcui/page_system.cpp:470
+#: port/gpu/pcui/page_system.cpp:475
 msgid "How strongly the filter is applied."
 msgstr "Con qué fuerza se aplica el filtro."
 
-#: port/gpu/pcui/page_system.cpp:471
+#: port/gpu/pcui/page_system.cpp:476
 msgid "Blend TV lines"
 msgstr "Mezclar líneas de TV"
 
-#: port/gpu/pcui/page_system.cpp:471
+#: port/gpu/pcui/page_system.cpp:476
 msgid "Mixes each pair of lines as an old television does, so thin striped letters and fences look solid instead of flickering. Off: the sharpest lines."
 msgstr "Mezcla cada par de líneas como un televisor antiguo, para que las letras finas y las vallas se vean firmes en vez de parpadear. Con «No»: las líneas más nítidas."
 
-#: port/gpu/pcui/page_system.cpp:473
+#: port/gpu/pcui/page_system.cpp:478
 msgid "Scanline intensity"
 msgstr "Intensidad de las líneas"
 
-#: port/gpu/pcui/page_system.cpp:473
+#: port/gpu/pcui/page_system.cpp:478
 msgid "How dark the gaps between lines are."
 msgstr "Lo oscuros que son los huecos entre líneas."
 
-#: port/gpu/pcui/page_system.cpp:473 port/gpu/pcui/page_system.cpp:474 port/gpu/pcui/page_system.cpp:475
-#: port/gpu/pcui/page_system.cpp:476 port/gpu/pcui/page_system.cpp:477
+#: port/gpu/pcui/page_system.cpp:478 port/gpu/pcui/page_system.cpp:479 port/gpu/pcui/page_system.cpp:480
+#: port/gpu/pcui/page_system.cpp:481 port/gpu/pcui/page_system.cpp:482
 msgctxt "slider minimum"
 msgid "Auto"
 msgstr "Auto"
 
-#: port/gpu/pcui/page_system.cpp:474
+#: port/gpu/pcui/page_system.cpp:479
 msgid "Mask intensity"
 msgstr "Intensidad de máscara"
 
-#: port/gpu/pcui/page_system.cpp:474
+#: port/gpu/pcui/page_system.cpp:479
 msgid "How visible the stripe or dot pattern is."
 msgstr "Lo visible que es el patrón de franjas o puntos."
 
-#: port/gpu/pcui/page_system.cpp:475
+#: port/gpu/pcui/page_system.cpp:480
 msgid "Halation"
 msgstr "Halo"
 
-#: port/gpu/pcui/page_system.cpp:475
+#: port/gpu/pcui/page_system.cpp:480
 msgid "The wide glow of light scattered in the glass."
 msgstr "El brillo amplio de la luz dispersa en el cristal."
 
-#: port/gpu/pcui/page_system.cpp:476
+#: port/gpu/pcui/page_system.cpp:481
 msgid "Bloom"
 msgstr "Bloom"
 
-#: port/gpu/pcui/page_system.cpp:476
+#: port/gpu/pcui/page_system.cpp:481
 msgid "How far bright areas spread."
 msgstr "Cuánto se extienden las zonas brillantes."
 
-#: port/gpu/pcui/page_system.cpp:477
+#: port/gpu/pcui/page_system.cpp:482
 msgid "Screen curvature"
 msgstr "Curvatura de pantalla"
 
-#: port/gpu/pcui/page_system.cpp:477
+#: port/gpu/pcui/page_system.cpp:482
 msgid "How much the screen bulges."
 msgstr "Cuánto se curva la pantalla."
 
-#: port/gpu/pcui/page_system.cpp:481
+#: port/gpu/pcui/page_system.cpp:486
 msgid "Graphics preset"
 msgstr "Ajuste gráfico"
 
-#: port/gpu/pcui/page_system.cpp:481
+#: port/gpu/pcui/page_system.cpp:486
 msgid "Sets the options below in one step."
 msgstr "Fija de una vez las opciones de abajo."
 
-#: port/gpu/pcui/page_system.cpp:485
+#: port/gpu/pcui/page_system.cpp:490
 msgid "Graphics engine"
 msgstr "Motor gráfico"
 
-#: port/gpu/pcui/page_system.cpp:485
+#: port/gpu/pcui/page_system.cpp:490
 msgid "What draws the game. You can switch while you play."
 msgstr "Lo que dibuja el juego. Puedes cambiarlo mientras juegas."
 
-#: port/gpu/pcui/page_system.cpp:486
+#: port/gpu/pcui/page_system.cpp:491
 msgid "PC"
 msgstr "PC"
 
-#: port/gpu/pcui/page_system.cpp:486
+#: port/gpu/pcui/page_system.cpp:491
 msgid "Drawn by your graphics card at your display's resolution, in widescreen, with the options below. The best choice."
 msgstr "Lo dibuja tu tarjeta gráfica a la resolución de tu pantalla, en panorámico, con las opciones de abajo. La mejor opción."
 
-#: port/gpu/pcui/page_system.cpp:487
+#: port/gpu/pcui/page_system.cpp:492
 msgid "Original (PS2)"
 msgstr "Original (PS2)"
 
-#: port/gpu/pcui/page_system.cpp:487
+#: port/gpu/pcui/page_system.cpp:492
 msgid "Draws exactly what the console drew, 512 x 448 in 4:3, without the options below. Choose it to see the game as it was, or if something looks wrong with PC."
 msgstr "Dibuja exactamente lo que dibujaba la consola, 512 x 448 en 4:3, sin las opciones de abajo. Elígelo para ver el juego como era, o si algo se ve mal con PC."
 
-#: port/gpu/pcui/page_system.cpp:493
+#: port/gpu/pcui/page_system.cpp:498
 msgid "Graphics"
 msgstr "Gráficos"
 
-#: port/gpu/pcui/page_system.cpp:495
+#: port/gpu/pcui/page_system.cpp:500
 msgid "Quality"
 msgstr "Calidad"
 
-#: port/gpu/pcui/page_system.cpp:497
+#: port/gpu/pcui/page_system.cpp:502
 msgid "Resolution"
 msgstr "Resolución"
 
-#: port/gpu/pcui/page_system.cpp:497
+#: port/gpu/pcui/page_system.cpp:502
 msgid "How finely the 3D scene is drawn. Text and menus are always sharp."
 msgstr "Con cuánto detalle se dibuja la escena 3D. El texto y los menús siempre son nítidos."
 
-#: port/gpu/pcui/page_system.cpp:498
+#: port/gpu/pcui/page_system.cpp:503
 msgid "Automatic"
 msgstr "Automática"
 
-#: port/gpu/pcui/page_system.cpp:498
+#: port/gpu/pcui/page_system.cpp:503
 #, no-c-format
 msgid "As fine as your graphics card has time and memory for, up to 200%."
 msgstr "Tanto detalle como permitan el tiempo y la memoria de tu tarjeta gráfica, hasta el 200 %."
 
-#: port/gpu/pcui/page_system.cpp:498
+#: port/gpu/pcui/page_system.cpp:503
 #, no-c-format
 msgid "50%"
 msgstr "50 %"
 
-#: port/gpu/pcui/page_system.cpp:498
+#: port/gpu/pcui/page_system.cpp:503
 #, no-c-format
 msgid "67%"
 msgstr "67 %"
 
-#: port/gpu/pcui/page_system.cpp:498
+#: port/gpu/pcui/page_system.cpp:503
 #, no-c-format
 msgid "75%"
 msgstr "75 %"
 
-#: port/gpu/pcui/page_system.cpp:499
+#: port/gpu/pcui/page_system.cpp:504
 #, no-c-format
 msgid "100%"
 msgstr "100 %"
 
-#: port/gpu/pcui/page_system.cpp:499
+#: port/gpu/pcui/page_system.cpp:504
 msgid "Your display's resolution."
 msgstr "La resolución de tu pantalla."
 
-#: port/gpu/pcui/page_system.cpp:499
+#: port/gpu/pcui/page_system.cpp:504
 #, no-c-format
 msgid "141%"
 msgstr "141 %"
 
-#: port/gpu/pcui/page_system.cpp:499
+#: port/gpu/pcui/page_system.cpp:504
 #, no-c-format
 msgid "200%"
 msgstr "200 %"
 
-#: port/gpu/pcui/page_system.cpp:499
+#: port/gpu/pcui/page_system.cpp:504
 msgid "The cleanest edges."
 msgstr "Los bordes más limpios."
 
-#: port/gpu/pcui/page_system.cpp:500
+#: port/gpu/pcui/page_system.cpp:505
 msgid "As on the PS2"
 msgstr "Como en la PS2"
 
-#: port/gpu/pcui/page_system.cpp:500
+#: port/gpu/pcui/page_system.cpp:505
 msgid "The console's lines, multiplied."
 msgstr "Las líneas de la consola, multiplicadas."
 
-#: port/gpu/pcui/page_system.cpp:501
+#: port/gpu/pcui/page_system.cpp:506
 msgid "This graphics card draws the scene only at the PS2's lines."
 msgstr "Esta tarjeta gráfica solo dibuja la escena con las líneas de la PS2."
 
-#: port/gpu/pcui/page_system.cpp:502
+#: port/gpu/pcui/page_system.cpp:507
 msgid "Edge smoothing"
 msgstr "Suavizado de bordes"
 
-#: port/gpu/pcui/page_system.cpp:502
+#: port/gpu/pcui/page_system.cpp:507
 #, no-c-format
 msgid "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."
 msgstr "Suaviza los bordes dentados a una resolución del 100 % o menos. Por encima no hace falta."
 
-#: port/gpu/pcui/page_system.cpp:503 port/gpu/pcui/page_system.cpp:571 port/gpu/pcui/page_system.cpp:581
-#: port/gpu/pcui/page_system.cpp:588 port/gpu/ui/photo.cpp:87
+#: port/gpu/pcui/page_system.cpp:508 port/gpu/pcui/page_system.cpp:579 port/gpu/pcui/page_system.cpp:589
+#: port/gpu/pcui/page_system.cpp:596 port/gpu/ui/photo.cpp:87
 msgid "Fast"
 msgstr "Rápido"
 
-#: port/gpu/pcui/page_system.cpp:503
+#: port/gpu/pcui/page_system.cpp:508
 msgid "Costs almost nothing."
 msgstr "Casi no cuesta nada."
 
-#: port/gpu/pcui/page_system.cpp:503
+#: port/gpu/pcui/page_system.cpp:508
 msgid "Fine"
 msgstr "Fino"
 
-#: port/gpu/pcui/page_system.cpp:503
+#: port/gpu/pcui/page_system.cpp:508
 msgid "Smoother lines and steps, for a little more."
 msgstr "Líneas y escalones más suaves, por un poco más."
 
-#: port/gpu/pcui/page_system.cpp:504
+#: port/gpu/pcui/page_system.cpp:509
 msgid "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."
 msgstr "Las texturas más nítidas se crean en este PC en segundo plano y se guardan. Un lugar nuevo muestra las originales hasta que estén listas."
 
-#: port/gpu/pcui/page_system.cpp:505
+#: port/gpu/pcui/page_system.cpp:510
 msgctxt "textures"
 msgid "Enhanced"
 msgstr "Mejoradas"
 
-#: port/gpu/pcui/page_system.cpp:506
+#: port/gpu/pcui/page_system.cpp:511
 msgid "Kept textures"
 msgstr "Texturas guardadas"
 
-#: port/gpu/pcui/page_system.cpp:506
+#: port/gpu/pcui/page_system.cpp:511
 msgid "The sharper textures kept on this PC. Past the limit the ones longest unused go; [renderer] texture_cache in the settings file sets it, in MB."
 msgstr "Las texturas más nítidas guardadas en este PC. Al pasar el límite se borran las que llevan más tiempo sin usarse; lo fija [renderer] texture_cache en el archivo de ajustes, en MB."
 
-#: port/gpu/pcui/page_system.cpp:507
+#: port/gpu/pcui/page_system.cpp:512
 #, c-format
 msgid "%.1f GB of at most %.1f GB"
 msgstr "%.1f GB de un máximo de %.1f GB"
 
-#: port/gpu/pcui/page_system.cpp:509
+#: port/gpu/pcui/page_system.cpp:514
 msgid "Texture filtering"
 msgstr "Filtrado de texturas"
 
-#: port/gpu/pcui/page_system.cpp:509
+#: port/gpu/pcui/page_system.cpp:514
 msgid "Smooth keeps floors and walls in the distance calm."
 msgstr "Suave mantiene quietos los suelos y las paredes a lo lejos."
 
-#: port/gpu/pcui/page_system.cpp:510
+#: port/gpu/pcui/page_system.cpp:515
 msgid "Samples them as the PS2 does."
 msgstr "Las muestrea como la PS2."
 
-#: port/gpu/pcui/page_system.cpp:510
+#: port/gpu/pcui/page_system.cpp:515
 msgid "Smooth"
 msgstr "Suave"
 
-#: port/gpu/pcui/page_system.cpp:511
+#: port/gpu/pcui/page_system.cpp:516
 msgid "Write out textures"
 msgstr "Exportar texturas"
 
-#: port/gpu/pcui/page_system.cpp:511
+#: port/gpu/pcui/page_system.cpp:516
 msgid "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods."
 msgstr "Para packs de texturas: cada textura se escribe una vez, la primera vez que se ve, en la carpeta textures_written junto a mods."
 
-#: port/gpu/pcui/page_system.cpp:512
+#: port/gpu/pcui/page_system.cpp:517
 msgid "Dynamic shadows"
 msgstr "Sombras dinámicas"
 
-#: port/gpu/pcui/page_system.cpp:512
+#: port/gpu/pcui/page_system.cpp:517
 msgid "Characters cast real shadows on floors and walls instead of the original round blobs."
 msgstr "Los personajes proyectan sombras reales en suelos y paredes en vez de las manchas redondas originales."
 
-#: port/gpu/pcui/page_system.cpp:513 port/gpu/pcui/page_system.cpp:514 port/gpu/pcui/page_system.cpp:515
-#: port/gpu/pcui/page_system.cpp:516 port/gpu/pcui/page_system.cpp:517 port/gpu/pcui/page_system.cpp:518
-#: port/gpu/pcui/page_system.cpp:722 port/gpu/pcui/page_system.cpp:829 port/gpu/pcui/page_system.cpp:835
-#: port/gpu/pcui/page_system.cpp:836 port/gpu/pcui/page_system.cpp:837
+#: port/gpu/pcui/page_system.cpp:518 port/gpu/pcui/page_system.cpp:519 port/gpu/pcui/page_system.cpp:520
+#: port/gpu/pcui/page_system.cpp:521 port/gpu/pcui/page_system.cpp:522 port/gpu/pcui/page_system.cpp:523
+#: port/gpu/pcui/page_system.cpp:524 port/gpu/pcui/page_system.cpp:525 port/gpu/pcui/page_system.cpp:526
+#: port/gpu/pcui/page_system.cpp:730 port/gpu/pcui/page_system.cpp:837 port/gpu/pcui/page_system.cpp:843
+#: port/gpu/pcui/page_system.cpp:844 port/gpu/pcui/page_system.cpp:845
 msgctxt "slider minimum"
 msgid "Off"
 msgstr "No"
 
-#: port/gpu/pcui/page_system.cpp:513
+#: port/gpu/pcui/page_system.cpp:518
 msgid "Uses some GPU power in busy scenes."
 msgstr "Gasta algo de GPU en escenas cargadas."
 
-#: port/gpu/pcui/page_system.cpp:514
+#: port/gpu/pcui/page_system.cpp:519
 msgid "Ambient occlusion"
 msgstr "Oclusión ambiental"
 
-#: port/gpu/pcui/page_system.cpp:514
+#: port/gpu/pcui/page_system.cpp:519
 msgid "Soft shading in corners, under furniture and at feet."
 msgstr "Sombreado suave en las esquinas, bajo los muebles y a los pies."
 
-#: port/gpu/pcui/page_system.cpp:515
+#: port/gpu/pcui/page_system.cpp:520
 msgid "Glow"
 msgstr "Resplandor"
 
-#: port/gpu/pcui/page_system.cpp:515
+#: port/gpu/pcui/page_system.cpp:520
 msgid "Lamps, screens and other bright things shine a little past their edges."
 msgstr "Las lámparas, las pantallas y otras cosas brillantes irradian un poco más allá de sus bordes."
 
-#: port/gpu/pcui/page_system.cpp:516
+#: port/gpu/pcui/page_system.cpp:521
 msgid "Bounce light"
 msgstr "Luz indirecta"
 
-#: port/gpu/pcui/page_system.cpp:516
+#: port/gpu/pcui/page_system.cpp:521
 msgid "Light from lit floors and walls falls softly on the characters near them."
 msgstr "La luz de suelos y paredes iluminados cae suave sobre los personajes cercanos."
 
-#: port/gpu/pcui/page_system.cpp:517
+#: port/gpu/pcui/page_system.cpp:522
 msgid "Rim light"
 msgstr "Luz de contorno"
 
-#: port/gpu/pcui/page_system.cpp:517
+#: port/gpu/pcui/page_system.cpp:522
 msgid "A soft edge of light round the characters, in the colors of the place they stand in."
 msgstr "Un borde suave de luz alrededor de los personajes, con los colores del lugar donde están."
 
-#: port/gpu/pcui/page_system.cpp:518
+#: port/gpu/pcui/page_system.cpp:523
 msgid "Sharpening"
 msgstr "Nitidez"
 
-#: port/gpu/pcui/page_system.cpp:518
+#: port/gpu/pcui/page_system.cpp:523
 msgid "Makes the 3D picture crisper after it is enlarged to your display. Text and menus are not touched."
 msgstr "Hace la imagen 3D más nítida después de ampliarla a tu pantalla. No afecta al texto ni a los menús."
 
-#: port/gpu/pcui/page_system.cpp:519
+#: port/gpu/pcui/page_system.cpp:524
+msgid "Floor reflections"
+msgstr "Reflejos en el suelo"
+
+#: port/gpu/pcui/page_system.cpp:524
+msgid "Shiny floors mirror what stands on them, as far as the picture shows it."
+msgstr "Los suelos brillantes reflejan lo que hay sobre ellos, hasta donde la imagen lo muestra."
+
+#: port/gpu/pcui/page_system.cpp:525 port/gpu/ui/photo.cpp:118
+msgid "Depth of field"
+msgstr "Profundidad de campo"
+
+#: port/gpu/pcui/page_system.cpp:525
+msgid "In cutscene close-ups, what lies far from the character in focus is softly blurred, as a camera lens would."
+msgstr "En los primeros planos de las escenas, lo que está lejos del personaje enfocado se desenfoca suavemente, como con el objetivo de una cámara."
+
+#: port/gpu/pcui/page_system.cpp:526
+msgid "Color grading"
+msgstr "Corrección de color"
+
+#: port/gpu/pcui/page_system.cpp:526
+msgid "A gentle film look: a soft contrast curve, livelier color, warmer lights and cooler shadows. Changes the original colors; text and menus are not touched."
+msgstr "Un aspecto de cine suave: una curva de contraste suave, color más vivo, luces más cálidas y sombras más frías. Cambia los colores originales; los textos y menús no se tocan."
+
+#: port/gpu/pcui/page_system.cpp:527
 msgid "Soft effects"
 msgstr "Efectos suaves"
 
-#: port/gpu/pcui/page_system.cpp:519
+#: port/gpu/pcui/page_system.cpp:527
 msgid "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line."
 msgstr "Los efectos de hechizos y fuego se desvanecen al tocar el suelo, en vez de acabar en línea recta."
 
-#: port/gpu/pcui/page_system.cpp:520
+#: port/gpu/pcui/page_system.cpp:528
 msgid "With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip."
 msgstr "Con las sombras y la oclusión ambiental desactivadas, ralentiza el dibujo en un chip gráfico débil."
 
-#: port/gpu/pcui/page_system.cpp:521
+#: port/gpu/pcui/page_system.cpp:529
 msgid "Sky"
 msgstr "Cielo"
 
-#: port/gpu/pcui/page_system.cpp:521
+#: port/gpu/pcui/page_system.cpp:529
 msgid "Clouds, stars and the views in the distance."
 msgstr "Nubes, estrellas y las vistas a lo lejos."
 
-#: port/gpu/pcui/page_system.cpp:522
+#: port/gpu/pcui/page_system.cpp:530
 msgid "The PS2's own pictures, without their gaps and seams."
 msgstr "Las imágenes de la PS2, sin sus huecos ni costuras."
 
-#: port/gpu/pcui/page_system.cpp:523
+#: port/gpu/pcui/page_system.cpp:531
 msgctxt "sky"
 msgid "Enhanced"
 msgstr "Mejorado"
 
-#: port/gpu/pcui/page_system.cpp:523
+#: port/gpu/pcui/page_system.cpp:531
 msgid "Drifting clouds and sharp stars at your resolution, in the original's colors."
 msgstr "Nubes que se mueven y estrellas nítidas a tu resolución, con los colores del original."
 
-#: port/gpu/pcui/page_system.cpp:524
+#: port/gpu/pcui/page_system.cpp:532
 msgid "Scaling"
 msgstr "Escalado"
 
-#: port/gpu/pcui/page_system.cpp:525
+#: port/gpu/pcui/page_system.cpp:533
 msgid "Upscaling"
 msgstr "Reescalado"
 
-#: port/gpu/pcui/page_system.cpp:525
+#: port/gpu/pcui/page_system.cpp:533
 msgid "How the picture, drawn at the PS2's lines, is enlarged to your display."
 msgstr "Cómo se amplía a tu pantalla la imagen dibujada con las líneas de la PS2."
 
-#: port/gpu/pcui/page_system.cpp:526
+#: port/gpu/pcui/page_system.cpp:534
 msgid "Bilinear"
 msgstr "Bilineal"
 
-#: port/gpu/pcui/page_system.cpp:526
+#: port/gpu/pcui/page_system.cpp:534
 msgid "Smooth."
 msgstr "Suave."
 
-#: port/gpu/pcui/page_system.cpp:526
+#: port/gpu/pcui/page_system.cpp:534
 msgid "Nearest neighbor"
 msgstr "Vecino más cercano"
 
-#: port/gpu/pcui/page_system.cpp:526
+#: port/gpu/pcui/page_system.cpp:534
 msgid "Sharp pixels."
 msgstr "Píxeles nítidos."
 
-#: port/gpu/pcui/page_system.cpp:527
+#: port/gpu/pcui/page_system.cpp:535
 msgid "Integer scaling"
 msgstr "Escalado entero"
 
-#: port/gpu/pcui/page_system.cpp:527
+#: port/gpu/pcui/page_system.cpp:535
 msgid "Scales by whole numbers only: every pixel has the same size, with bars around the image."
 msgstr "Solo escala por números enteros: todos los píxeles tienen el mismo tamaño, con franjas alrededor de la imagen."
 
-#: port/gpu/pcui/page_system.cpp:529
+#: port/gpu/pcui/page_system.cpp:537
 msgid "Original (PS2) engine"
 msgstr "Motor original (PS2)"
 
-#: port/gpu/pcui/page_system.cpp:530
+#: port/gpu/pcui/page_system.cpp:538
 msgid "Anti-aliasing"
 msgstr "Antialiasing"
 
-#: port/gpu/pcui/page_system.cpp:530
+#: port/gpu/pcui/page_system.cpp:538
 msgid "Supersampling (SSAA): several samples for every pixel, for smoother edges."
 msgstr "Supermuestreo (SSAA): varias muestras por píxel, para bordes más suaves."
 
-#: port/gpu/pcui/page_system.cpp:531
+#: port/gpu/pcui/page_system.cpp:539
 msgid "SSAA 2x"
 msgstr "SSAA 2x"
 
-#: port/gpu/pcui/page_system.cpp:531
+#: port/gpu/pcui/page_system.cpp:539
 msgid "SSAA 4x"
 msgstr "SSAA 4x"
 
-#: port/gpu/pcui/page_system.cpp:531
+#: port/gpu/pcui/page_system.cpp:539
 msgid "SSAA 8x"
 msgstr "SSAA 8x"
 
-#: port/gpu/pcui/page_system.cpp:531
+#: port/gpu/pcui/page_system.cpp:539
 msgid "SSAA 16x"
 msgstr "SSAA 16x"
 
-#: port/gpu/pcui/page_system.cpp:532
+#: port/gpu/pcui/page_system.cpp:540
 msgid "Each step doubles the video memory the chip uses."
 msgstr "Cada paso duplica la memoria de vídeo que usa el chip."
 
-#: port/gpu/pcui/page_system.cpp:533
+#: port/gpu/pcui/page_system.cpp:541
 msgid "Texture supersampling"
 msgstr "Supermuestreo de texturas"
 
-#: port/gpu/pcui/page_system.cpp:533
+#: port/gpu/pcui/page_system.cpp:541
 msgid "Samples textures as finely as edges."
 msgstr "Muestrea las texturas tan fino como los bordes."
 
-#: port/gpu/pcui/page_system.cpp:534
+#: port/gpu/pcui/page_system.cpp:542
 msgid "Requires anti-aliasing."
 msgstr "Requiere antialiasing."
 
-#: port/gpu/pcui/page_system.cpp:535
+#: port/gpu/pcui/page_system.cpp:543
 msgid "High-res output"
 msgstr "Salida en alta resolución"
 
-#: port/gpu/pcui/page_system.cpp:535
+#: port/gpu/pcui/page_system.cpp:543
 msgid "Uses the extra samples for a higher resolution instead of smoother edges."
 msgstr "Usa las muestras extra para una resolución mayor en vez de bordes más suaves."
 
-#: port/gpu/pcui/page_system.cpp:536
+#: port/gpu/pcui/page_system.cpp:544
 msgid "Requires SSAA 4x or higher."
 msgstr "Requiere SSAA 4x o más."
 
-#: port/gpu/pcui/page_system.cpp:537
+#: port/gpu/pcui/page_system.cpp:545
 msgid "Hardware"
 msgstr "Hardware"
 
-#: port/gpu/pcui/page_system.cpp:538
+#: port/gpu/pcui/page_system.cpp:546
 msgid "Graphics card"
 msgstr "Tarjeta gráfica"
 
-#: port/gpu/pcui/page_system.cpp:538
+#: port/gpu/pcui/page_system.cpp:546
 msgid "To use another one, set [renderer] gpu in the settings file."
 msgstr "Para usar otra, cambia [renderer] gpu en el archivo de ajustes."
 
-#: port/gpu/pcui/page_system.cpp:539
+#: port/gpu/pcui/page_system.cpp:547
 msgid "Third-party overlays"
 msgstr "Overlays de terceros"
 
-#: port/gpu/pcui/page_system.cpp:539
+#: port/gpu/pcui/page_system.cpp:547
 msgid "Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them does not see the game."
 msgstr "Deja que Steam, OBS, RivaTuner y programas parecidos se enganchen al juego. Actívalo si alguno no ve el juego."
 
-#: port/gpu/pcui/page_system.cpp:540
+#: port/gpu/pcui/page_system.cpp:548
 msgid "Makes drawing a little slower."
 msgstr "Hace el dibujo algo más lento."
 
-#: port/gpu/pcui/page_system.cpp:544 port/gpu/pcui/page_system.cpp:545
+#: port/gpu/pcui/page_system.cpp:552 port/gpu/pcui/page_system.cpp:553
 msgid "Audio"
 msgstr "Sonido"
 
-#: port/gpu/pcui/page_system.cpp:545
+#: port/gpu/pcui/page_system.cpp:553
 msgid "Turns all sound on or off."
 msgstr "Activa o desactiva todo el sonido."
 
-#: port/gpu/pcui/page_system.cpp:546
+#: port/gpu/pcui/page_system.cpp:554
 msgid "Output device"
 msgstr "Dispositivo de salida"
 
-#: port/gpu/pcui/page_system.cpp:546
+#: port/gpu/pcui/page_system.cpp:554
 msgid "Where the sound plays. If it is unplugged, the system default plays until it is back."
 msgstr "Dónde suena el audio. Si se desconecta, suena el predeterminado del sistema hasta que vuelva."
 
-#: port/gpu/pcui/page_system.cpp:547
+#: port/gpu/pcui/page_system.cpp:555
 msgid "Master volume"
 msgstr "Volumen general"
 
-#: port/gpu/pcui/page_system.cpp:547 port/gpu/pcui/page_system.cpp:548 port/gpu/pcui/page_system.cpp:549
-#: port/gpu/pcui/page_system.cpp:551 port/gpu/pcui/page_system.cpp:552
+#: port/gpu/pcui/page_system.cpp:555 port/gpu/pcui/page_system.cpp:556 port/gpu/pcui/page_system.cpp:557
+#: port/gpu/pcui/page_system.cpp:559 port/gpu/pcui/page_system.cpp:560
 msgctxt "slider minimum"
 msgid "Muted"
 msgstr "Silenciado"
 
-#: port/gpu/pcui/page_system.cpp:549
+#: port/gpu/pcui/page_system.cpp:557
 msgid "Effects volume"
 msgstr "Volumen de efectos"
 
-#: port/gpu/pcui/page_system.cpp:549
+#: port/gpu/pcui/page_system.cpp:557
 msgid "Footsteps, doors, weapons and menus."
 msgstr "Pasos, puertas, armas y menús."
 
-#: port/gpu/pcui/page_system.cpp:550
+#: port/gpu/pcui/page_system.cpp:558
 msgid "Voice volume"
 msgstr "Volumen de voces"
 
-#: port/gpu/pcui/page_system.cpp:550
+#: port/gpu/pcui/page_system.cpp:558
 msgid "Voices in cutscenes. A cutscene's music is mixed into the same recording, so it follows this volume."
 msgstr "Las voces de las escenas. La música de una escena va mezclada en la misma grabación, así que sigue este volumen."
 
-#: port/gpu/pcui/page_system.cpp:552
+#: port/gpu/pcui/page_system.cpp:560
 msgid "Movie volume"
 msgstr "Volumen de vídeos"
 
-#: port/gpu/pcui/page_system.cpp:552
+#: port/gpu/pcui/page_system.cpp:560
 msgid "The sound of the movies."
 msgstr "El sonido de los vídeos."
 
-#: port/gpu/pcui/page_system.cpp:553
+#: port/gpu/pcui/page_system.cpp:561
 msgid "Audio output"
 msgstr "Salida de audio"
 
-#: port/gpu/pcui/page_system.cpp:553
+#: port/gpu/pcui/page_system.cpp:561
 msgid "Stereo, or mono for a single speaker. Stored in your save."
 msgstr "Estéreo, o mono para un solo altavoz. Se guarda en tu partida."
 
-#: port/gpu/pcui/page_system.cpp:554
+#: port/gpu/pcui/page_system.cpp:562
 msgid "Audio latency"
 msgstr "Latencia de audio"
 
-#: port/gpu/pcui/page_system.cpp:554
+#: port/gpu/pcui/page_system.cpp:562
 msgid "How far ahead the sound is prepared."
 msgstr "Con cuánta antelación se prepara el sonido."
 
-#: port/gpu/pcui/page_system.cpp:555 port/gpu/pcui/page_tech.cpp:32 port/gpu/ui/poker.cpp:267
+#: port/gpu/pcui/page_system.cpp:563 port/gpu/pcui/page_tech.cpp:32 port/gpu/ui/poker.cpp:267
 msgid "Low"
 msgstr "Baja"
 
-#: port/gpu/pcui/page_system.cpp:555
+#: port/gpu/pcui/page_system.cpp:563
 msgid "About 25 ms. Sound closest to the picture, for a fast PC."
 msgstr "Unos 25 ms. El sonido más pegado a la imagen, para un PC rápido."
 
-#: port/gpu/pcui/page_system.cpp:555
+#: port/gpu/pcui/page_system.cpp:563
 msgid "About 50 ms."
 msgstr "Unos 50 ms."
 
-#: port/gpu/pcui/page_system.cpp:556
+#: port/gpu/pcui/page_system.cpp:564
 msgid "About 100 ms. If the sound crackles or drops out."
 msgstr "Unos 100 ms. Si el sonido chisporrotea o se corta."
 
-#: port/gpu/pcui/page_system.cpp:557
+#: port/gpu/pcui/page_system.cpp:565
 msgid "Sound engine"
 msgstr "Motor de sonido"
 
-#: port/gpu/pcui/page_system.cpp:557
+#: port/gpu/pcui/page_system.cpp:565
 msgid "The console's own sound program, which plays all music, effects and voices. Off is for testing only: the game is silent without it."
 msgstr "El programa de sonido de la consola, que reproduce toda la música, los efectos y las voces. «No» solo sirve para pruebas: sin él el juego queda en silencio."
 
-#: port/gpu/pcui/page_system.cpp:562 port/gpu/pcui/page_system.cpp:961
+#: port/gpu/pcui/page_system.cpp:570 port/gpu/pcui/page_system.cpp:969
 msgid "Gameplay"
 msgstr "Juego"
 
-#: port/gpu/pcui/page_system.cpp:563
+#: port/gpu/pcui/page_system.cpp:571
 msgid "Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time."
 msgstr "Cambia el daño que haces y recibes en los combates, la experiencia, los puntos y el dinero que dan, y lo rápido que se llena la barra de Boost. Los enemigos mantienen sus HP, así que los combates de la historia van como estaba previsto. Puedes cambiarlo cuando quieras."
 
-#: port/gpu/pcui/page_system.cpp:570
+#: port/gpu/pcui/page_system.cpp:578
 msgid "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace."
 msgstr "Acelera los ataques, el Ether y los turnos enemigos. Los menús y los textos mantienen su ritmo."
 
-#: port/gpu/pcui/page_system.cpp:571 port/gpu/pcui/page_system.cpp:581
+#: port/gpu/pcui/page_system.cpp:579 port/gpu/pcui/page_system.cpp:589
 msgid "The original speed."
 msgstr "La velocidad original."
 
-#: port/gpu/pcui/page_system.cpp:571
+#: port/gpu/pcui/page_system.cpp:579
 msgid "Up to twice as fast."
 msgstr "Hasta el doble de rápido."
 
-#: port/gpu/pcui/page_system.cpp:571
+#: port/gpu/pcui/page_system.cpp:579
 msgid "Fastest"
 msgstr "Máxima"
 
-#: port/gpu/pcui/page_system.cpp:571
+#: port/gpu/pcui/page_system.cpp:579
 msgid "Up to three times as fast."
 msgstr "Hasta el triple de rápido."
 
-#: port/gpu/pcui/page_system.cpp:572
+#: port/gpu/pcui/page_system.cpp:580
 msgid "Auto battle button"
 msgstr "Botón de combate auto"
 
-#: port/gpu/pcui/page_system.cpp:572
+#: port/gpu/pcui/page_system.cpp:580
 msgid "In fights, L3 (the left stick's click, or its key) or a click on the button lets the party fight by itself: it heals and revives, boards an A.G.W.S. against a tough enemy, hits weaknesses it knows and otherwise attacks. Any other button takes over again."
 msgstr "En combate, L3 (pulsar el stick izquierdo, o su tecla) o un clic en el botón hace que el grupo luche solo: cura y revive, sube a un A.G.W.S. contra un enemigo duro, ataca las debilidades que conoce y, si no, ataca sin más. Cualquier otro botón te devuelve el control."
 
-#: port/gpu/pcui/page_system.cpp:575
+#: port/gpu/pcui/page_system.cpp:583
 msgid "Auto battle items"
 msgstr "Objetos en combate auto"
 
-#: port/gpu/pcui/page_system.cpp:575
+#: port/gpu/pcui/page_system.cpp:583
 msgid "What the auto battle may take from the bag."
 msgstr "Lo que el combate automático puede sacar de la bolsa."
 
-#: port/gpu/pcui/page_system.cpp:576
+#: port/gpu/pcui/page_system.cpp:584
 msgid "Basic"
 msgstr "Básicos"
 
-#: port/gpu/pcui/page_system.cpp:576
+#: port/gpu/pcui/page_system.cpp:584
 msgid "The ones the shops sell: Med Kits up to DX, Ether Packs up to S, Revive."
 msgstr "Los que venden las tiendas: Med Kits hasta DX, Ether Packs hasta S, Revive."
 
-#: port/gpu/pcui/page_system.cpp:577
+#: port/gpu/pcui/page_system.cpp:585
 msgid "Any item that heals, revives or gives back EP, the smallest that does the job."
 msgstr "Cualquier objeto que cure, reviva o devuelva EP, el más pequeño que baste."
 
-#: port/gpu/pcui/page_system.cpp:578
+#: port/gpu/pcui/page_system.cpp:586
 msgid "Auto battle button is off."
 msgstr "El botón de combate auto está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:579
+#: port/gpu/pcui/page_system.cpp:587
 msgid "Text"
 msgstr "Texto"
 
-#: port/gpu/pcui/page_system.cpp:580
+#: port/gpu/pcui/page_system.cpp:588
 msgid "Text speed"
 msgstr "Velocidad del texto"
 
-#: port/gpu/pcui/page_system.cpp:580
+#: port/gpu/pcui/page_system.cpp:588
 msgid "How fast dialogue appears. Subtitles always appear at once."
 msgstr "Lo rápido que aparecen los diálogos. Los subtítulos siempre aparecen al instante."
 
-#: port/gpu/pcui/page_system.cpp:581
+#: port/gpu/pcui/page_system.cpp:589
 msgid "Three times as fast."
 msgstr "El triple de rápido."
 
-#: port/gpu/pcui/page_system.cpp:581
+#: port/gpu/pcui/page_system.cpp:589
 msgid "Instant"
 msgstr "Instantánea"
 
-#: port/gpu/pcui/page_system.cpp:582 port/gpu/pcui/page_system.cpp:842
+#: port/gpu/pcui/page_system.cpp:590 port/gpu/pcui/page_system.cpp:850
 msgid "Text size"
 msgstr "Tamaño del texto"
 
-#: port/gpu/pcui/page_system.cpp:582 port/gpu/pcui/page_system.cpp:842
+#: port/gpu/pcui/page_system.cpp:590 port/gpu/pcui/page_system.cpp:850
 msgid "The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap."
 msgstr "El tamaño de lo que dicen los personajes, de los subtítulos de escenas y vídeos, y del texto de los menús y los combates hasta donde quepa. Las líneas largas se parten."
 
-#: port/gpu/pcui/page_system.cpp:584 port/gpu/pcui/page_system.cpp:843
+#: port/gpu/pcui/page_system.cpp:592 port/gpu/pcui/page_system.cpp:851
 msgid "Subtitle background"
 msgstr "Fondo de subtítulos"
 
-#: port/gpu/pcui/page_system.cpp:584 port/gpu/pcui/page_system.cpp:843
+#: port/gpu/pcui/page_system.cpp:592 port/gpu/pcui/page_system.cpp:851
 msgid "A dark band behind subtitles, so they stay readable on bright scenes."
 msgstr "Una franja oscura tras los subtítulos, para que se lean bien en escenas claras."
 
-#: port/gpu/pcui/page_system.cpp:586
+#: port/gpu/pcui/page_system.cpp:594
 msgid "Auto-advance text"
 msgstr "Avance automático"
 
 #. A sign in \uE000-\uF8FF is a button's picture: keep it, where it fits the sentence.
-#: port/gpu/pcui/page_system.cpp:586
+#: port/gpu/pcui/page_system.cpp:594
 msgid "Turns the page after the time it takes to read it. A line in the box shows how long it stays.  switches this during dialogue."
 msgstr "Pasa la página cuando da tiempo a leerla. Una línea en el cuadro muestra cuánto queda.  lo cambia durante el diálogo."
 
-#: port/gpu/pcui/page_system.cpp:587
+#: port/gpu/pcui/page_system.cpp:595
 msgid "Auto-advance speed"
 msgstr "Ritmo del avance auto"
 
-#: port/gpu/pcui/page_system.cpp:587
+#: port/gpu/pcui/page_system.cpp:595
 msgid "How long a page stays, depending on how much there is to read."
 msgstr "Cuánto se queda una página, según lo que haya que leer."
 
-#: port/gpu/pcui/page_system.cpp:588 port/gpu/ui/photo.cpp:87
+#: port/gpu/pcui/page_system.cpp:596 port/gpu/ui/photo.cpp:87
 msgid "Slow"
 msgstr "Lento"
 
-#: port/gpu/pcui/page_system.cpp:589
+#: port/gpu/pcui/page_system.cpp:597
 msgid "Auto-advance text is off."
 msgstr "El avance automático está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:591
+#: port/gpu/pcui/page_system.cpp:599
 msgid "Camera mode"
 msgstr "Modo de cámara"
 
-#: port/gpu/pcui/page_system.cpp:591
+#: port/gpu/pcui/page_system.cpp:599
 msgid "How you see the world while you explore. Cutscenes and battles keep their own cameras."
 msgstr "Cómo ves el mundo mientras exploras. Las escenas y los combates mantienen sus propias cámaras."
 
-#: port/gpu/pcui/page_system.cpp:592
+#: port/gpu/pcui/page_system.cpp:600
 msgid "The fixed camera angles of each area."
 msgstr "Los ángulos de cámara fijos de cada zona."
 
-#: port/gpu/pcui/page_system.cpp:593
+#: port/gpu/pcui/page_system.cpp:601
 msgid "Third person"
 msgstr "Tercera persona"
 
-#: port/gpu/pcui/page_system.cpp:593
+#: port/gpu/pcui/page_system.cpp:601
 msgid "Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel."
 msgstr "Sigue a tu personaje. Gírala con el ratón, el stick derecho o las flechas; acerca o aleja con la rueda del ratón."
 
-#: port/gpu/pcui/page_system.cpp:594
+#: port/gpu/pcui/page_system.cpp:602
 msgid "Camera distance"
 msgstr "Distancia de cámara"
 
-#: port/gpu/pcui/page_system.cpp:594
+#: port/gpu/pcui/page_system.cpp:602
 msgid "How far behind your character the camera stays. The mouse wheel changes it too."
 msgstr "A qué distancia detrás de tu personaje se queda la cámara. La rueda del ratón también la cambia."
 
-#: port/gpu/pcui/page_system.cpp:595
+#: port/gpu/pcui/page_system.cpp:603
 msgid "Field of view"
 msgstr "Campo de visión"
 
-#: port/gpu/pcui/page_system.cpp:595
+#: port/gpu/pcui/page_system.cpp:603
 msgid "Vertical, for the third-person camera."
 msgstr "Vertical, para la cámara en tercera persona."
 
-#: port/gpu/pcui/page_system.cpp:595
+#: port/gpu/pcui/page_system.cpp:603
 #, no-c-format
 msgid "%d°"
 msgstr "%d°"
 
-#: port/gpu/pcui/page_system.cpp:596
+#: port/gpu/pcui/page_system.cpp:604
 msgid "Stick sensitivity"
 msgstr "Sensibilidad del stick"
 
-#: port/gpu/pcui/page_system.cpp:596
+#: port/gpu/pcui/page_system.cpp:604
 msgid "How fast the right stick turns the camera."
 msgstr "Lo rápido que el stick derecho gira la cámara."
 
-#: port/gpu/pcui/page_system.cpp:597 port/gpu/pcui/page_system.cpp:760
+#: port/gpu/pcui/page_system.cpp:605 port/gpu/pcui/page_system.cpp:768
 msgid "Mouse sensitivity"
 msgstr "Sensibilidad del ratón"
 
-#: port/gpu/pcui/page_system.cpp:597
+#: port/gpu/pcui/page_system.cpp:605
 msgid "How fast the mouse turns the camera."
 msgstr "Lo rápido que el ratón gira la cámara."
 
-#: port/gpu/pcui/page_system.cpp:598
+#: port/gpu/pcui/page_system.cpp:606
 msgid "Invert camera Y-axis"
 msgstr "Invertir eje Y de cámara"
 
-#: port/gpu/pcui/page_system.cpp:599
+#: port/gpu/pcui/page_system.cpp:607
 msgid "Stick response"
 msgstr "Respuesta del stick"
 
-#: port/gpu/pcui/page_system.cpp:599
+#: port/gpu/pcui/page_system.cpp:607
 msgid "How the right stick's push becomes turning speed."
 msgstr "Cómo se convierte la inclinación del stick derecho en velocidad de giro."
 
-#: port/gpu/pcui/page_system.cpp:600
+#: port/gpu/pcui/page_system.cpp:608
 msgid "Linear"
 msgstr "Lineal"
 
-#: port/gpu/pcui/page_system.cpp:600
+#: port/gpu/pcui/page_system.cpp:608
 msgid "As far as you push, as fast it turns."
 msgstr "Cuanto más lo inclinas, más rápido gira."
 
-#: port/gpu/pcui/page_system.cpp:600
+#: port/gpu/pcui/page_system.cpp:608
 msgid "Slower near the middle, for small corrections."
 msgstr "Más lento cerca del centro, para pequeñas correcciones."
 
-#: port/gpu/pcui/page_system.cpp:601
+#: port/gpu/pcui/page_system.cpp:609
 msgid "Precise"
 msgstr "Preciso"
 
-#: port/gpu/pcui/page_system.cpp:601
+#: port/gpu/pcui/page_system.cpp:609
 msgid "Slower still near the middle; full speed only at the edge."
 msgstr "Aún más lento cerca del centro; velocidad máxima solo en el borde."
 
-#: port/gpu/pcui/page_system.cpp:602
+#: port/gpu/pcui/page_system.cpp:610
 msgid "Auto-rotate camera"
 msgstr "Giro automático"
 
-#: port/gpu/pcui/page_system.cpp:602
+#: port/gpu/pcui/page_system.cpp:610
 msgid "Swings behind your character while you run, unless you turn it yourself."
 msgstr "Se coloca detrás de tu personaje mientras corres, salvo que la gires tú."
 
-#: port/gpu/pcui/page_system.cpp:603
+#: port/gpu/pcui/page_system.cpp:611
 msgid "Center camera button"
 msgstr "Botón de centrar cámara"
 
-#: port/gpu/pcui/page_system.cpp:603
+#: port/gpu/pcui/page_system.cpp:611
 msgid "Turns the camera behind your character. On the keyboard: the key bound to R3 (3)."
 msgstr "Pone la cámara detrás de tu personaje. En el teclado: la tecla asignada a R3 (3)."
 
-#: port/gpu/pcui/page_system.cpp:604
+#: port/gpu/pcui/page_system.cpp:612
 msgid "Right stick click"
 msgstr "Pulsar stick derecho"
 
-#: port/gpu/pcui/page_system.cpp:604
+#: port/gpu/pcui/page_system.cpp:612
 msgid "If it is photo mode's button too, photo mode opens with its key or from the pause screen."
 msgstr "Si también es el botón del modo foto, el modo foto se abre con su tecla o desde la pantalla de pausa."
 
-#: port/gpu/pcui/page_system.cpp:605
+#: port/gpu/pcui/page_system.cpp:613
 msgid "Left stick click"
 msgstr "Pulsar stick izquierdo"
 
-#: port/gpu/pcui/page_system.cpp:605
+#: port/gpu/pcui/page_system.cpp:613
 msgid "Unless the large map, the goal or fast-forward has it."
 msgstr "Salvo que lo use el mapa grande, el objetivo o el avance rápido."
 
-#: port/gpu/pcui/page_system.cpp:606
+#: port/gpu/pcui/page_system.cpp:614
 msgid "Invert camera X-axis"
 msgstr "Invertir eje X de cámara"
 
-#: port/gpu/pcui/page_system.cpp:608
+#: port/gpu/pcui/page_system.cpp:616
 msgid "Fast-forward speed"
 msgstr "Velocidad de avance rápido"
 
-#: port/gpu/pcui/page_system.cpp:608
+#: port/gpu/pcui/page_system.cpp:616
 msgid "How fast the game runs while you fast-forward."
 msgstr "Lo rápido que va el juego en avance rápido."
 
-#: port/gpu/pcui/page_system.cpp:609 port/gpu/pcui/page_system.cpp:858
+#: port/gpu/pcui/page_system.cpp:617 port/gpu/pcui/page_system.cpp:866
 msgid "2x"
 msgstr "2x"
 
-#: port/gpu/pcui/page_system.cpp:609 port/gpu/pcui/page_system.cpp:858
+#: port/gpu/pcui/page_system.cpp:617 port/gpu/pcui/page_system.cpp:866
 msgid "3x"
 msgstr "3x"
 
-#: port/gpu/pcui/page_system.cpp:609
+#: port/gpu/pcui/page_system.cpp:617
 msgid "4x"
 msgstr "4x"
 
-#: port/gpu/pcui/page_system.cpp:609
+#: port/gpu/pcui/page_system.cpp:617
 msgid "8x"
 msgstr "8x"
 
-#: port/gpu/pcui/page_system.cpp:610
+#: port/gpu/pcui/page_system.cpp:618
 msgid "Fast-forward sound"
 msgstr "Sonido en avance rápido"
 
-#: port/gpu/pcui/page_system.cpp:610
+#: port/gpu/pcui/page_system.cpp:618
 msgid "What of the sound speeds up with the picture. It keeps its pitch."
 msgstr "Qué parte del sonido se acelera con la imagen. El tono no cambia."
 
-#: port/gpu/pcui/page_system.cpp:611 port/gpu/pcui/page_system.cpp:616
+#: port/gpu/pcui/page_system.cpp:619 port/gpu/pcui/page_system.cpp:624
 msgid "Cutscenes"
 msgstr "Escenas"
 
-#: port/gpu/pcui/page_system.cpp:611
+#: port/gpu/pcui/page_system.cpp:619
 msgid "Voices and the scene's sound keep up with the picture, so lines stay whole. At 8x and more only snatches are heard."
 msgstr "Las voces y el sonido de la escena siguen a la imagen, así que las frases se oyen enteras. A 8x o más solo se oyen fragmentos."
 
-#: port/gpu/pcui/page_system.cpp:612 port/gpu/pcui/page_system.cpp:686 port/gpu/pcui/page_system.cpp:881
+#: port/gpu/pcui/page_system.cpp:620 port/gpu/pcui/page_system.cpp:694 port/gpu/pcui/page_system.cpp:889
 msgid "Always"
 msgstr "Siempre"
 
-#: port/gpu/pcui/page_system.cpp:612
+#: port/gpu/pcui/page_system.cpp:620
 msgid "Music and effects speed up too."
 msgstr "La música y los efectos también se aceleran."
 
-#: port/gpu/pcui/page_system.cpp:613
+#: port/gpu/pcui/page_system.cpp:621
 msgid "Never"
 msgstr "Nunca"
 
-#: port/gpu/pcui/page_system.cpp:613
+#: port/gpu/pcui/page_system.cpp:621
 msgid "All sound keeps its pace, so a line can be cut short."
 msgstr "Todo el sonido mantiene su ritmo, así que una frase puede quedar cortada."
 
-#: port/gpu/pcui/page_system.cpp:614 port/gpu/pcui/page_system.cpp:851
+#: port/gpu/pcui/page_system.cpp:622 port/gpu/pcui/page_system.cpp:859
 msgid "Fast-forward mode"
 msgstr "Modo de avance rápido"
 
-#: port/gpu/pcui/page_system.cpp:615 port/gpu/pcui/page_system.cpp:852
+#: port/gpu/pcui/page_system.cpp:623 port/gpu/pcui/page_system.cpp:860
 msgid "Runs while you hold it."
 msgstr "Funciona mientras lo mantienes."
 
-#: port/gpu/pcui/page_system.cpp:615 port/gpu/pcui/page_system.cpp:852
+#: port/gpu/pcui/page_system.cpp:623 port/gpu/pcui/page_system.cpp:860
 msgid "One press starts it, another one stops it."
 msgstr "Una pulsación lo inicia y otra lo detiene."
 
-#: port/gpu/pcui/page_system.cpp:617
+#: port/gpu/pcui/page_system.cpp:625
 msgid "Movies"
 msgstr "Vídeos"
 
-#: port/gpu/pcui/page_system.cpp:617
+#: port/gpu/pcui/page_system.cpp:625
 msgid "The pre-rendered movies between chapters. Off skips them."
 msgstr "Los vídeos prerrenderizados entre capítulos. Con «No» se saltan."
 
-#: port/gpu/pcui/page_system.cpp:618
+#: port/gpu/pcui/page_system.cpp:626
 msgid "Uncensored scene"
 msgstr "Escena sin censura"
 
-#: port/gpu/pcui/page_system.cpp:618
+#: port/gpu/pcui/page_system.cpp:626
 msgid "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, 3039C_un.pss, in the folder for uncensored files."
 msgstr "Reproduce el vídeo 3039C en la versión sin censura de la edición japonesa, con voces en inglés. Necesita el archivo de esa versión, 3039C_un.pss, en la carpeta de archivos sin censura."
 
-#: port/gpu/pcui/page_system.cpp:620
+#: port/gpu/pcui/page_system.cpp:628
 msgid "Uncensored scene subtitles"
 msgstr "Subtítulos de la escena sin censura"
 
-#: port/gpu/pcui/page_system.cpp:620
+#: port/gpu/pcui/page_system.cpp:628
 msgid "English subtitles at the top. The Japanese ones are part of the movie."
 msgstr "Subtítulos en inglés arriba. Los japoneses forman parte del vídeo."
 
-#: port/gpu/pcui/page_system.cpp:621
+#: port/gpu/pcui/page_system.cpp:629
 msgid "Uncensored files"
 msgstr "Archivos sin censura"
 
-#: port/gpu/pcui/page_system.cpp:621
+#: port/gpu/pcui/page_system.cpp:629
 msgid "The folder with the uncensored movie. Default: \"uncensored\" next to the game."
 msgstr "La carpeta con el vídeo sin censura. Por defecto: «uncensored», junto al juego."
 
-#: port/gpu/pcui/page_system.cpp:623
+#: port/gpu/pcui/page_system.cpp:631
 msgid "Saves when you enter a room, at most once a minute."
 msgstr "Guarda al entrar en una sala, como mucho una vez por minuto."
 
-#: port/gpu/pcui/page_system.cpp:624
+#: port/gpu/pcui/page_system.cpp:632
 msgid "Autosave at scenes"
 msgstr "Autoguardado en escenas"
 
-#: port/gpu/pcui/page_system.cpp:624
+#: port/gpu/pcui/page_system.cpp:632
 msgid "Also saves as each cutscene starts."
 msgstr "También guarda al empezar cada escena."
 
-#: port/gpu/pcui/page_system.cpp:626
+#: port/gpu/pcui/page_system.cpp:634
 msgid "Save anywhere"
 msgstr "Guardar en cualquier sitio"
 
-#: port/gpu/pcui/page_system.cpp:626
+#: port/gpu/pcui/page_system.cpp:634
 msgid "Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2."
 msgstr "Te deja guardar desde el menú siempre que sea seguro. Con «No»: solo en puntos de guardado, como en la PS2."
 
-#: port/gpu/pcui/page_system.cpp:628
+#: port/gpu/pcui/page_system.cpp:636
 msgid "Autosave slots"
 msgstr "Huecos de autoguardado"
 
-#: port/gpu/pcui/page_system.cpp:628
+#: port/gpu/pcui/page_system.cpp:636
 msgid "A new autosave replaces the oldest one. Your own saves are never touched."
 msgstr "Un autoguardado nuevo sustituye al más antiguo. Tus propias partidas no se tocan nunca."
 
-#: port/gpu/pcui/page_system.cpp:628 port/gpu/pcui/page_system.cpp:754
+#: port/gpu/pcui/page_system.cpp:636 port/gpu/pcui/page_system.cpp:762
 #, no-c-format
 msgid "%d"
 msgstr "%d"
 
-#: port/gpu/pcui/page_system.cpp:629
+#: port/gpu/pcui/page_system.cpp:637
 msgid "Autosave is off."
 msgstr "El autoguardado está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:630
+#: port/gpu/pcui/page_system.cpp:638
 msgid "Save folder"
 msgstr "Carpeta de partidas"
 
-#: port/gpu/pcui/page_system.cpp:630
+#: port/gpu/pcui/page_system.cpp:638
 msgid "Where your saves are kept. Saves already in the old folder stay there."
 msgstr "Dónde se guardan tus partidas. Las que ya están en la carpeta anterior se quedan allí."
 
-#: port/gpu/pcui/page_system.cpp:632
+#: port/gpu/pcui/page_system.cpp:640
 msgid "Memory card"
 msgstr "Memory card"
 
-#: port/gpu/pcui/page_system.cpp:632
+#: port/gpu/pcui/page_system.cpp:640
 msgid "A memory card in slot 1 for the classic interface."
 msgstr "Una memory card en la ranura 1 para la interfaz clásica."
 
-#: port/gpu/pcui/page_system.cpp:633
+#: port/gpu/pcui/page_system.cpp:641
 msgid "Memory card folder"
 msgstr "Carpeta de la memory card"
 
-#: port/gpu/pcui/page_system.cpp:633
+#: port/gpu/pcui/page_system.cpp:641
 msgid "Where that card's saves are stored."
 msgstr "Dónde se guardan las partidas de esa tarjeta."
 
-#: port/gpu/pcui/page_system.cpp:634
+#: port/gpu/pcui/page_system.cpp:642
 msgid "Compatibility"
 msgstr "Compatibilidad"
 
-#: port/gpu/pcui/page_system.cpp:635
+#: port/gpu/pcui/page_system.cpp:643
 msgid "Game speed"
 msgstr "Velocidad del juego"
 
-#: port/gpu/pcui/page_system.cpp:635
+#: port/gpu/pcui/page_system.cpp:643
 msgid "How fast the game itself runs: everything except audio. For smoother motion at normal speed use Display, Frame rate."
 msgstr "Lo rápido que va el juego en sí: todo menos el sonido. Para un movimiento más fluido a velocidad normal, usa Pantalla, FPS."
 
-#: port/gpu/pcui/page_system.cpp:636
+#: port/gpu/pcui/page_system.cpp:644
 msgid "Half"
 msgstr "La mitad"
 
-#: port/gpu/pcui/page_system.cpp:636
+#: port/gpu/pcui/page_system.cpp:644
 msgid "Double"
 msgstr "El doble"
 
-#: port/gpu/pcui/page_system.cpp:636
+#: port/gpu/pcui/page_system.cpp:644
 msgid "As fast as possible"
 msgstr "Lo más rápido posible"
 
-#: port/gpu/pcui/page_system.cpp:636
+#: port/gpu/pcui/page_system.cpp:644
 msgid "Far too fast to play."
 msgstr "Demasiado rápido para jugar."
 
-#: port/gpu/pcui/page_system.cpp:637
+#: port/gpu/pcui/page_system.cpp:645
 msgid "Allow modified discs"
 msgstr "Permitir discos modificados"
 
-#: port/gpu/pcui/page_system.cpp:637
+#: port/gpu/pcui/page_system.cpp:645
 msgid "Accepts a copy of the disc that differs from the US release, such as a fan translation, as long as its game files keep their size."
 msgstr "Acepta una copia del disco distinta de la edición de EE. UU., como una traducción de fans, siempre que sus archivos de juego conserven su tamaño."
 
-#: port/gpu/pcui/page_system.cpp:641
+#: port/gpu/pcui/page_system.cpp:649
 msgid "The language of the menus, messages and the battle display. What people say stays as on the disc."
 msgstr "El idioma de los menús, los mensajes y la información de combate. Lo que dicen los personajes se queda como en el disco."
 
-#: port/gpu/pcui/page_system.cpp:651
+#: port/gpu/pcui/page_system.cpp:659
 #, c-format
 msgid "%s, the system's language, or English when there is no file for it."
 msgstr "%s, el idioma del sistema, o inglés si no hay archivo para él."
 
-#: port/gpu/pcui/page_system.cpp:653
+#: port/gpu/pcui/page_system.cpp:661
 #, c-format
 msgid "The fonts have no %s and other letters of it: a mod's fonts/ can bring them."
 msgstr "A las fuentes les faltan %s y otras letras: un mod con fonts/ puede traerlas."
 
-#: port/gpu/pcui/page_system.cpp:659
+#: port/gpu/pcui/page_system.cpp:667
 msgid "Interface"
 msgstr "Interfaz"
 
-#: port/gpu/pcui/page_system.cpp:661
+#: port/gpu/pcui/page_system.cpp:669
 msgid "Interface style"
 msgstr "Estilo de interfaz"
 
-#: port/gpu/pcui/page_system.cpp:661
+#: port/gpu/pcui/page_system.cpp:669
 msgid "Menus, dialogue, shops, saves and the battle display."
 msgstr "Menús, diálogos, tiendas, partidas y la información de combate."
 
-#: port/gpu/pcui/page_system.cpp:662 port/gpu/pcui/page_system.cpp:758
+#: port/gpu/pcui/page_system.cpp:670 port/gpu/pcui/page_system.cpp:766
 msgid "Modern"
 msgstr "Moderno"
 
-#: port/gpu/pcui/page_system.cpp:662
+#: port/gpu/pcui/page_system.cpp:670
 msgid "Sharp at any resolution, made for keyboard, mouse and controller."
 msgstr "Nítido a cualquier resolución, hecho para teclado, ratón y mando."
 
-#: port/gpu/pcui/page_system.cpp:663
+#: port/gpu/pcui/page_system.cpp:671
 msgid "Classic"
 msgstr "Clásico"
 
-#: port/gpu/pcui/page_system.cpp:663
+#: port/gpu/pcui/page_system.cpp:671
 msgid "The original PS2 interface. Saves go to memory cards."
 msgstr "La interfaz original de PS2. Las partidas van a memory cards."
 
-#: port/gpu/pcui/page_system.cpp:664
+#: port/gpu/pcui/page_system.cpp:672
 msgid "HUD position"
 msgstr "Posición del HUD"
 
-#: port/gpu/pcui/page_system.cpp:664
+#: port/gpu/pcui/page_system.cpp:672
 msgid "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. The image and the menus stay as they are."
 msgstr "Acerca la vida, el orden de turnos, el minimapa, el objetivo y los avisos de botones desde los lados hacia el centro, para que la vista viaje menos en una pantalla ultrapanorámica. La imagen y los menús se quedan como están."
 
-#: port/gpu/pcui/page_system.cpp:665
+#: port/gpu/pcui/page_system.cpp:673
 #, no-c-format
 msgid "%d%% in"
 msgstr "%d %% hacia dentro"
 
-#: port/gpu/pcui/page_system.cpp:665
+#: port/gpu/pcui/page_system.cpp:673
 msgctxt "slider minimum"
 msgid "Screen edges"
 msgstr "Bordes de pantalla"
 
-#: port/gpu/pcui/page_system.cpp:666 port/gpu/pcui/page_system.cpp:833
+#: port/gpu/pcui/page_system.cpp:674 port/gpu/pcui/page_system.cpp:841
 msgid "Interface animations"
 msgstr "Animaciones de interfaz"
 
-#: port/gpu/pcui/page_system.cpp:666 port/gpu/pcui/page_system.cpp:833
+#: port/gpu/pcui/page_system.cpp:674 port/gpu/pcui/page_system.cpp:841
 msgid "Turn this off if moving menus bother you."
 msgstr "Desactívalo si te molestan los menús en movimiento."
 
-#: port/gpu/pcui/page_system.cpp:667 port/gpu/pcui/page_system.cpp:810
+#: port/gpu/pcui/page_system.cpp:675 port/gpu/pcui/page_system.cpp:818
 msgid "Performance overlay"
 msgstr "Datos de rendimiento"
 
-#: port/gpu/pcui/page_system.cpp:667
+#: port/gpu/pcui/page_system.cpp:675
 msgid "Shown in the corner of the screen. F10 switches it at any time."
 msgstr "En la esquina de la pantalla. F10 lo cambia en cualquier momento."
 
-#: port/gpu/pcui/page_system.cpp:668
+#: port/gpu/pcui/page_system.cpp:676
 msgid "Detailed"
 msgstr "Detallado"
 
-#: port/gpu/pcui/page_system.cpp:669 port/gpu/pcui/page_system.cpp:804 port/gpu/ui/inspect.cpp:390
+#: port/gpu/pcui/page_system.cpp:677 port/gpu/pcui/page_system.cpp:812 port/gpu/ui/inspect.cpp:390
 msgid "Inspector"
 msgstr "Inspector"
 
-#: port/gpu/pcui/page_system.cpp:669
+#: port/gpu/pcui/page_system.cpp:677
 msgid "For modders and testers: its key (`, or as set in Controls) shows the room, its people, the scripts that run, the sounds and the files read, and which of them a mod replaced. The game goes on; nothing in it changes."
 msgstr "Para modders y testers: su tecla (`, o la que pongas en Controles) muestra la sala, sus personajes, los scripts que se ejecutan, los sonidos y los archivos leídos, y cuáles ha sustituido un mod. El juego sigue; nada cambia en él."
 
-#: port/gpu/pcui/page_system.cpp:671
+#: port/gpu/pcui/page_system.cpp:679
 msgid "Hints"
 msgstr "Ayudas"
 
-#: port/gpu/pcui/page_system.cpp:672
+#: port/gpu/pcui/page_system.cpp:680
 msgid "Control hints"
 msgstr "Ayudas de control"
 
-#: port/gpu/pcui/page_system.cpp:672
+#: port/gpu/pcui/page_system.cpp:680
 msgid "A short hint at the foot of the screen the first time a control is of use: moving, talking, the menu, the map, pause, the free camera and choosing a target in a fight. Each one goes for good once you have done what it says."
 msgstr "Una ayuda breve al pie de la pantalla la primera vez que sirve un control: moverse, hablar, el menú, el mapa, la pausa, la cámara libre y elegir objetivo en combate. Cada una desaparece para siempre cuando haces lo que dice."
 
-#: port/gpu/pcui/page_system.cpp:675
+#: port/gpu/pcui/page_system.cpp:683
 msgid "Show the hints again"
 msgstr "Volver a mostrar las ayudas"
 
-#: port/gpu/pcui/page_system.cpp:675
+#: port/gpu/pcui/page_system.cpp:683
 msgid "Every control hint comes once more, as for a new player."
 msgstr "Cada ayuda de control vuelve a salir una vez, como para alguien que empieza."
 
-#: port/gpu/pcui/page_system.cpp:677
+#: port/gpu/pcui/page_system.cpp:685
 msgid "The control hints will show again."
 msgstr "Las ayudas de control volverán a salir."
 
-#: port/gpu/pcui/page_system.cpp:678
+#: port/gpu/pcui/page_system.cpp:686
 msgid "Control hints are off."
 msgstr "Las ayudas de control están desactivadas."
 
-#: port/gpu/pcui/page_system.cpp:679
+#: port/gpu/pcui/page_system.cpp:687
 msgid "Exploration hints"
 msgstr "Ayudas de exploración"
 
-#: port/gpu/pcui/page_system.cpp:679
+#: port/gpu/pcui/page_system.cpp:687
 msgid "Says when an area still has something to find. The Progress page lists what."
 msgstr "Avisa cuando en una zona aún queda algo por encontrar. La página Progreso dice qué."
 
-#: port/gpu/pcui/page_system.cpp:681
+#: port/gpu/pcui/page_system.cpp:689
 #, no-c-format
 msgid "One press heals the party while you explore, without opening the menu (Controls, Port controls has the key). It heals everybody under 90% HP and says what it used."
 msgstr "Una pulsación cura al grupo mientras exploras, sin abrir el menú (la tecla está en Controles, Controles del port). Cura a todos los que tengan menos del 90 % de HP y dice qué ha usado."
 
-#: port/gpu/pcui/page_system.cpp:682
+#: port/gpu/pcui/page_system.cpp:690
 msgid "Ethers, then items"
 msgstr "Ether, luego objetos"
 
-#: port/gpu/pcui/page_system.cpp:682
+#: port/gpu/pcui/page_system.cpp:690
 msgid "Healing Ethers while there is EP, then healing items."
 msgstr "Ether curativos mientras haya EP, luego objetos curativos."
 
-#: port/gpu/pcui/page_system.cpp:682
+#: port/gpu/pcui/page_system.cpp:690
 msgid "Items only"
 msgstr "Solo objetos"
 
-#: port/gpu/pcui/page_system.cpp:682
+#: port/gpu/pcui/page_system.cpp:690
 msgid "Keeps your EP."
 msgstr "Ahorra tus EP."
 
-#: port/gpu/pcui/page_system.cpp:684
+#: port/gpu/pcui/page_system.cpp:692
 msgid "Goal and log"
 msgstr "Objetivo y registro"
 
-#: port/gpu/pcui/page_system.cpp:685
+#: port/gpu/pcui/page_system.cpp:693
 msgid "Goal on screen"
 msgstr "Objetivo en pantalla"
 
-#: port/gpu/pcui/page_system.cpp:685
+#: port/gpu/pcui/page_system.cpp:693
 msgid "The story's current goal, top left, while you explore. Its key (Controls, Port controls) shows it at any time."
 msgstr "El objetivo actual de la historia, arriba a la izquierda, mientras exploras. Su tecla (Controles, Controles del port) lo muestra en cualquier momento."
 
-#: port/gpu/pcui/page_system.cpp:686
+#: port/gpu/pcui/page_system.cpp:694
 msgid "When it changes"
 msgstr "Al cambiar"
 
-#: port/gpu/pcui/page_system.cpp:686
+#: port/gpu/pcui/page_system.cpp:694
 msgid "For a few seconds when it changes and after loading."
 msgstr "Unos segundos cuando cambia y después de cargar."
 
-#: port/gpu/pcui/page_system.cpp:686
+#: port/gpu/pcui/page_system.cpp:694
 msgid "Small, all the time."
 msgstr "Pequeño, todo el tiempo."
 
-#: port/gpu/pcui/page_system.cpp:687
+#: port/gpu/pcui/page_system.cpp:695
 msgid "Only when you press its key."
 msgstr "Solo cuando pulsas su tecla."
 
-#: port/gpu/pcui/page_system.cpp:688
+#: port/gpu/pcui/page_system.cpp:696
 msgid "Missable warnings"
 msgstr "Avisos de lo perdible"
 
-#: port/gpu/pcui/page_system.cpp:688
+#: port/gpu/pcui/page_system.cpp:696
 msgid "Shortly before the story leaves places behind for good, says how many things there you have not found."
 msgstr "Poco antes de que la historia deje atrás lugares para siempre, dice cuántas cosas te quedan por encontrar allí."
 
-#: port/gpu/pcui/page_system.cpp:689
+#: port/gpu/pcui/page_system.cpp:697
 msgid "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."
 msgstr "El Registro muestra Segment Addresses, correos, encargos, combates opcionales y premios de minijuegos, y una nota avisa cuando uno empieza o termina."
 
-#: port/gpu/pcui/page_system.cpp:690 port/gpu/pcui/pcui.cpp:46 port/gpu/ui/inspect.cpp:106
+#: port/gpu/pcui/page_system.cpp:698 port/gpu/pcui/pcui.cpp:46 port/gpu/ui/inspect.cpp:106
 #: port/gpu/ui/minimap.cpp:523
 msgid "Map"
 msgstr "Mapa"
 
-#: port/gpu/pcui/page_system.cpp:691
+#: port/gpu/pcui/page_system.cpp:699
 msgid "Minimap"
 msgstr "Minimapa"
 
-#: port/gpu/pcui/page_system.cpp:691
+#: port/gpu/pcui/page_system.cpp:699
 msgid "The room's map in a corner while you explore. The large map has a key of its own (Controls, Port controls)."
 msgstr "El mapa de la sala en una esquina mientras exploras. El mapa grande tiene su propia tecla (Controles, Controles del port)."
 
-#: port/gpu/pcui/page_system.cpp:692
+#: port/gpu/pcui/page_system.cpp:700
 msgid "Minimap size"
 msgstr "Tamaño del minimapa"
 
-#: port/gpu/pcui/page_system.cpp:692
+#: port/gpu/pcui/page_system.cpp:700
 msgid "Small"
 msgstr "Pequeño"
 
-#: port/gpu/pcui/page_system.cpp:692
+#: port/gpu/pcui/page_system.cpp:700
 msgid "Medium"
 msgstr "Mediano"
 
-#: port/gpu/pcui/page_system.cpp:692 port/gpu/pcui/page_system.cpp:853
+#: port/gpu/pcui/page_system.cpp:700 port/gpu/pcui/page_system.cpp:861
 msgid "Large"
 msgstr "Grande"
 
-#: port/gpu/pcui/page_system.cpp:693
+#: port/gpu/pcui/page_system.cpp:701
 msgid "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."
 msgstr "El radar del juego: personas y enemigos cerca de ti, en el minimapa o en su propio círculo. Se guarda en tu partida."
 
-#: port/gpu/pcui/page_system.cpp:694 port/gpu/ui/minimap.cpp:512
+#: port/gpu/pcui/page_system.cpp:702 port/gpu/ui/minimap.cpp:512
 msgid "Show containers"
 msgstr "Mostrar contenedores"
 
-#: port/gpu/pcui/page_system.cpp:694
+#: port/gpu/pcui/page_system.cpp:702
 msgid "Chests and boxes on the maps, opened or not, and on a room's card what is still to find there. A spoiler for the explorer."
 msgstr "Cofres y cajas en los mapas, abiertos o no, y en la ficha de una sala lo que aún queda por encontrar. Un spoiler para quien explora."
 
-#: port/gpu/pcui/page_system.cpp:695
+#: port/gpu/pcui/page_system.cpp:703
 msgid "Minimap orientation"
 msgstr "Orientación del minimapa"
 
-#: port/gpu/pcui/page_system.cpp:696
+#: port/gpu/pcui/page_system.cpp:704
 msgid "With the camera"
 msgstr "Con la cámara"
 
-#: port/gpu/pcui/page_system.cpp:696
+#: port/gpu/pcui/page_system.cpp:704
 msgid "Up is where the camera looks."
 msgstr "Arriba es hacia donde mira la cámara."
 
-#: port/gpu/pcui/page_system.cpp:696
+#: port/gpu/pcui/page_system.cpp:704
 msgid "North up"
 msgstr "Norte arriba"
 
-#: port/gpu/pcui/page_system.cpp:696
+#: port/gpu/pcui/page_system.cpp:704
 msgid "The room keeps its direction."
 msgstr "La sala mantiene su orientación."
 
-#: port/gpu/pcui/page_system.cpp:697
+#: port/gpu/pcui/page_system.cpp:705
 msgid "Minimap position"
 msgstr "Posición del minimapa"
 
-#: port/gpu/pcui/page_system.cpp:698
+#: port/gpu/pcui/page_system.cpp:706
 msgid "Top left"
 msgstr "Arriba a la izquierda"
 
-#: port/gpu/pcui/page_system.cpp:698
+#: port/gpu/pcui/page_system.cpp:706
 msgid "Top right"
 msgstr "Arriba a la derecha"
 
-#: port/gpu/pcui/page_system.cpp:698
+#: port/gpu/pcui/page_system.cpp:706
 msgid "Bottom left"
 msgstr "Abajo a la izquierda"
 
-#: port/gpu/pcui/page_system.cpp:698
+#: port/gpu/pcui/page_system.cpp:706
 msgid "Bottom right"
 msgstr "Abajo a la derecha"
 
-#: port/gpu/pcui/page_system.cpp:699
+#: port/gpu/pcui/page_system.cpp:707
 msgid "Minimap opacity"
 msgstr "Opacidad del minimapa"
 
-#: port/gpu/pcui/page_system.cpp:700
+#: port/gpu/pcui/page_system.cpp:708
 msgid "Show doors"
 msgstr "Mostrar puertas"
 
-#: port/gpu/pcui/page_system.cpp:700
+#: port/gpu/pcui/page_system.cpp:708
 msgid "Doors and exits on the maps. A shut one has a lock, and a clock or a hexagon when the story or a Segment Address keeps it shut."
 msgstr "Puertas y salidas en los mapas. Una cerrada lleva un candado, y un reloj o un hexágono si la mantiene cerrada la historia o una Segment Address."
 
-#: port/gpu/pcui/page_system.cpp:701
+#: port/gpu/pcui/page_system.cpp:709
 msgid "Show ladders and lifts"
 msgstr "Mostrar escaleras y ascensores"
 
-#: port/gpu/pcui/page_system.cpp:701
+#: port/gpu/pcui/page_system.cpp:709
 msgid "Where a ladder or a lift takes you to another room, on the maps."
 msgstr "Dónde una escalera o un ascensor te lleva a otra sala, en los mapas."
 
-#: port/gpu/pcui/page_system.cpp:702
+#: port/gpu/pcui/page_system.cpp:710
 msgid "Show save points"
 msgstr "Mostrar puntos de guardado"
 
-#: port/gpu/pcui/page_system.cpp:702
+#: port/gpu/pcui/page_system.cpp:710
 msgid "Save points on the maps."
 msgstr "Los puntos de guardado en los mapas."
 
-#: port/gpu/pcui/page_system.cpp:703
+#: port/gpu/pcui/page_system.cpp:711
 msgid "Show shops"
 msgstr "Mostrar tiendas"
 
-#: port/gpu/pcui/page_system.cpp:703
+#: port/gpu/pcui/page_system.cpp:711
 msgid "Shops on the maps."
 msgstr "Las tiendas en los mapas."
 
-#: port/gpu/pcui/page_system.cpp:704
+#: port/gpu/pcui/page_system.cpp:712
 msgid "Show EVS points"
 msgstr "Mostrar puntos EVS"
 
-#: port/gpu/pcui/page_system.cpp:704
+#: port/gpu/pcui/page_system.cpp:712
 msgid "EVS points, where the simulator starts, and the way back out of it, on the maps."
 msgstr "Los puntos EVS, donde empieza el simulador, y la salida de él, en los mapas."
 
-#: port/gpu/pcui/page_system.cpp:708
+#: port/gpu/pcui/page_system.cpp:716
 msgid "Controller in use"
 msgstr "Mando en uso"
 
-#: port/gpu/pcui/page_system.cpp:708
+#: port/gpu/pcui/page_system.cpp:716
 msgid "Which controller plays when several are connected."
 msgstr "Qué mando juega cuando hay varios conectados."
 
-#: port/gpu/pcui/page_system.cpp:711
+#: port/gpu/pcui/page_system.cpp:719
 msgid "For a controller the game does not know, or one whose buttons come out wrong: press each of its buttons in turn."
 msgstr "Para un mando que el juego no conoce, o uno cuyos botones salen mal: pulsa sus botones uno por uno."
 
-#: port/gpu/pcui/page_system.cpp:714
+#: port/gpu/pcui/page_system.cpp:722
 msgid "Named sets of bindings and controller settings: make one for each game style or controller, and switch between them here or with a button while you play."
 msgstr "Conjuntos con nombre de asignaciones y ajustes del mando: crea uno para cada forma de jugar o cada mando, y cambia entre ellos aquí o con un botón mientras juegas."
 
-#: port/gpu/pcui/page_system.cpp:719
+#: port/gpu/pcui/page_system.cpp:727
 msgid "Confirm button"
 msgstr "Botón de confirmar"
 
-#: port/gpu/pcui/page_system.cpp:719
+#: port/gpu/pcui/page_system.cpp:727
 msgid "The PS2 version confirms with the right button and cancels with the bottom one."
 msgstr "La versión de PS2 confirma con el botón derecho y cancela con el de abajo."
 
-#: port/gpu/pcui/page_system.cpp:720
+#: port/gpu/pcui/page_system.cpp:728
 msgid "Bottom"
 msgstr "Abajo"
 
-#: port/gpu/pcui/page_system.cpp:720
+#: port/gpu/pcui/page_system.cpp:728
 msgid "A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right."
 msgstr "A en un mando de Xbox, Cruz en uno de PlayStation. En los mandos de Nintendo es A, a la derecha."
 
-#: port/gpu/pcui/page_system.cpp:721
+#: port/gpu/pcui/page_system.cpp:729
 msgid "Right"
 msgstr "Derecha"
 
-#: port/gpu/pcui/page_system.cpp:721
+#: port/gpu/pcui/page_system.cpp:729
 msgid "Like on the PS2: B on an Xbox controller, Circle on a PlayStation one."
 msgstr "Como en la PS2: B en un mando de Xbox, Círculo en uno de PlayStation."
 
-#: port/gpu/pcui/page_system.cpp:722 port/gpu/pcui/page_system.cpp:834 port/gpu/pcui/page_system.cpp:835
+#: port/gpu/pcui/page_system.cpp:730 port/gpu/pcui/page_system.cpp:842 port/gpu/pcui/page_system.cpp:843
 msgid "Vibration"
 msgstr "Vibración"
 
-#: port/gpu/pcui/page_system.cpp:722 port/gpu/pcui/page_system.cpp:835
+#: port/gpu/pcui/page_system.cpp:730 port/gpu/pcui/page_system.cpp:843
 msgid "How strongly the controller vibrates."
 msgstr "Con qué fuerza vibra el mando."
 
-#: port/gpu/pcui/page_system.cpp:723
+#: port/gpu/pcui/page_system.cpp:731
 msgid "Left stick deadzone"
 msgstr "Zona muerta stick izq."
 
-#: port/gpu/pcui/page_system.cpp:723
+#: port/gpu/pcui/page_system.cpp:731
 msgid "Raise this if a character moves without you touching the stick."
 msgstr "Súbela si un personaje se mueve sin que toques el stick."
 
-#: port/gpu/pcui/page_system.cpp:725
+#: port/gpu/pcui/page_system.cpp:733
 msgid "Right stick deadzone"
 msgstr "Zona muerta stick der."
 
-#: port/gpu/pcui/page_system.cpp:725
+#: port/gpu/pcui/page_system.cpp:733
 msgid "Raise this if the camera turns without you touching the stick."
 msgstr "Súbela si la cámara gira sin que toques el stick."
 
-#: port/gpu/pcui/page_system.cpp:727
+#: port/gpu/pcui/page_system.cpp:735
 msgid "Left stick sensitivity"
 msgstr "Sensibilidad stick izq."
 
-#: port/gpu/pcui/page_system.cpp:727 port/gpu/pcui/page_system.cpp:728
+#: port/gpu/pcui/page_system.cpp:735 port/gpu/pcui/page_system.cpp:736
 #, no-c-format
 msgid "Above 100%, a small push already counts as a full one."
 msgstr "Por encima del 100 %, una inclinación pequeña ya cuenta como completa."
 
-#: port/gpu/pcui/page_system.cpp:728
+#: port/gpu/pcui/page_system.cpp:736
 msgid "Right stick sensitivity"
 msgstr "Sensibilidad stick der."
 
-#: port/gpu/pcui/page_system.cpp:729
+#: port/gpu/pcui/page_system.cpp:737
 msgid "Invert left stick X-axis"
 msgstr "Invertir eje X stick izq."
 
-#: port/gpu/pcui/page_system.cpp:730
+#: port/gpu/pcui/page_system.cpp:738
 msgid "Invert left stick Y-axis"
 msgstr "Invertir eje Y stick izq."
 
-#: port/gpu/pcui/page_system.cpp:731
+#: port/gpu/pcui/page_system.cpp:739
 msgid "Invert right stick X-axis"
 msgstr "Invertir eje X stick der."
 
-#: port/gpu/pcui/page_system.cpp:731 port/gpu/pcui/page_system.cpp:732
+#: port/gpu/pcui/page_system.cpp:739 port/gpu/pcui/page_system.cpp:740
 msgid "For the camera, Gameplay, Camera has its own."
 msgstr "Para la cámara, Juego, Cámara tiene el suyo propio."
 
-#: port/gpu/pcui/page_system.cpp:732
+#: port/gpu/pcui/page_system.cpp:740
 msgid "Invert right stick Y-axis"
 msgstr "Invertir eje Y stick der."
 
-#: port/gpu/pcui/page_system.cpp:733
+#: port/gpu/pcui/page_system.cpp:741
 msgid "Swap sticks"
 msgstr "Intercambiar sticks"
 
-#: port/gpu/pcui/page_system.cpp:733
+#: port/gpu/pcui/page_system.cpp:741
 msgid "The right stick moves, the left one turns the camera."
 msgstr "El stick derecho mueve y el izquierdo gira la cámara."
 
-#: port/gpu/pcui/page_system.cpp:734
+#: port/gpu/pcui/page_system.cpp:742
 msgid "Left trigger deadzone"
 msgstr "Zona muerta gatillo izq."
 
-#: port/gpu/pcui/page_system.cpp:734 port/gpu/pcui/page_system.cpp:735
+#: port/gpu/pcui/page_system.cpp:742 port/gpu/pcui/page_system.cpp:743
 msgid "How far a trigger has to be pressed before it counts."
 msgstr "Cuánto hay que apretar un gatillo para que cuente."
 
-#: port/gpu/pcui/page_system.cpp:735
+#: port/gpu/pcui/page_system.cpp:743
 msgid "Right trigger deadzone"
 msgstr "Zona muerta gatillo der."
 
-#: port/gpu/pcui/page_system.cpp:736
+#: port/gpu/pcui/page_system.cpp:744
 msgid "Controller type"
 msgstr "Tipo de mando"
 
-#: port/gpu/pcui/page_system.cpp:736
+#: port/gpu/pcui/page_system.cpp:744
 msgid "The kind of controller you play with. It names the buttons, and on a Nintendo controller A, on the right, confirms."
 msgstr "El tipo de mando con el que juegas. Da nombre a los botones, y en un mando de Nintendo confirma A, a la derecha."
 
-#: port/gpu/pcui/page_system.cpp:737
+#: port/gpu/pcui/page_system.cpp:745
 msgid "Auto-detect"
 msgstr "Detectar"
 
-#: port/gpu/pcui/page_system.cpp:737 port/gpu/pcui/page_system.cpp:739
+#: port/gpu/pcui/page_system.cpp:745 port/gpu/pcui/page_system.cpp:747
 msgid "Xbox"
 msgstr "Xbox"
 
-#: port/gpu/pcui/page_system.cpp:737 port/gpu/pcui/page_system.cpp:739
+#: port/gpu/pcui/page_system.cpp:745 port/gpu/pcui/page_system.cpp:747
 msgid "PlayStation"
 msgstr "PlayStation"
 
-#: port/gpu/pcui/page_system.cpp:737 port/gpu/pcui/page_system.cpp:740
+#: port/gpu/pcui/page_system.cpp:745 port/gpu/pcui/page_system.cpp:748
 msgid "Nintendo"
 msgstr "Nintendo"
 
-#: port/gpu/pcui/page_system.cpp:738
+#: port/gpu/pcui/page_system.cpp:746
 msgid "Button prompts"
 msgstr "Avisos de botones"
 
-#: port/gpu/pcui/page_system.cpp:738
+#: port/gpu/pcui/page_system.cpp:746
 msgid "Which buttons the game shows on screen."
 msgstr "Qué botones muestra el juego en pantalla."
 
-#: port/gpu/pcui/page_system.cpp:739
+#: port/gpu/pcui/page_system.cpp:747
 msgid "Follows the device you are using."
 msgstr "Sigue al dispositivo que estés usando."
 
-#: port/gpu/pcui/page_system.cpp:741
+#: port/gpu/pcui/page_system.cpp:749
 msgid "Button icon style"
 msgstr "Estilo de iconos"
 
-#: port/gpu/pcui/page_system.cpp:741 port/gpu/ui/photo.cpp:125
+#: port/gpu/pcui/page_system.cpp:749 port/gpu/ui/photo.cpp:125
 msgid "Color"
 msgstr "Color"
 
-#: port/gpu/pcui/page_system.cpp:741
+#: port/gpu/pcui/page_system.cpp:749
 msgid "White"
 msgstr "Blanco"
 
-#: port/gpu/pcui/page_system.cpp:741
+#: port/gpu/pcui/page_system.cpp:749
 msgid "Outline"
 msgstr "Contorno"
 
-#: port/gpu/pcui/page_system.cpp:744
+#: port/gpu/pcui/page_system.cpp:752
 msgid "Pause when disconnected"
 msgstr "Pausa al desconectar"
 
-#: port/gpu/pcui/page_system.cpp:744
+#: port/gpu/pcui/page_system.cpp:752
 msgid "The game pauses when the controller you play with is disconnected."
 msgstr "El juego se pausa cuando se desconecta el mando con el que juegas."
 
-#: port/gpu/pcui/page_system.cpp:745
+#: port/gpu/pcui/page_system.cpp:753
 msgid "Controller in background"
 msgstr "Mando en segundo plano"
 
-#: port/gpu/pcui/page_system.cpp:745
+#: port/gpu/pcui/page_system.cpp:753
 msgid "The controller still plays while another window is active."
 msgstr "El mando sigue funcionando mientras otra ventana está activa."
 
-#: port/gpu/pcui/page_system.cpp:746
+#: port/gpu/pcui/page_system.cpp:754
 msgid "The game pauses in the background (Display, When in background)."
 msgstr "El juego se pausa en segundo plano (Pantalla, En segundo plano)."
 
-#: port/gpu/pcui/page_system.cpp:747
+#: port/gpu/pcui/page_system.cpp:755
 msgid "Mouse"
 msgstr "Ratón"
 
-#: port/gpu/pcui/page_system.cpp:748
+#: port/gpu/pcui/page_system.cpp:756
 msgid "Mouse input"
 msgstr "Usar ratón"
 
-#: port/gpu/pcui/page_system.cpp:748
+#: port/gpu/pcui/page_system.cpp:756
 msgid "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."
 msgstr "Clic izquierdo confirma, clic derecho cancela, la rueda desplaza y el botón central abre el menú."
 
-#: port/gpu/pcui/page_system.cpp:749
+#: port/gpu/pcui/page_system.cpp:757
 msgid "Movement"
 msgstr "Movimiento"
 
-#: port/gpu/pcui/page_system.cpp:749
+#: port/gpu/pcui/page_system.cpp:757
 msgid "How you walk with the mouse."
 msgstr "Cómo caminas con el ratón."
 
-#: port/gpu/pcui/page_system.cpp:750
+#: port/gpu/pcui/page_system.cpp:758
 msgid "Hold to move"
 msgstr "Mantener para moverse"
 
-#: port/gpu/pcui/page_system.cpp:750
+#: port/gpu/pcui/page_system.cpp:758
 msgid "Walks toward the cursor while the button is held, and runs when it is far."
 msgstr "Camina hacia el cursor mientras mantienes el botón, y corre si está lejos."
 
-#: port/gpu/pcui/page_system.cpp:750
+#: port/gpu/pcui/page_system.cpp:758
 msgid "Click to move"
 msgstr "Clic para moverse"
 
-#: port/gpu/pcui/page_system.cpp:750
+#: port/gpu/pcui/page_system.cpp:758
 msgid "Walks to a spot, or up to a person to talk."
 msgstr "Camina hasta un punto, o hasta una persona para hablar."
 
-#: port/gpu/pcui/page_system.cpp:752
+#: port/gpu/pcui/page_system.cpp:760
 msgid "Hover to select in battle"
 msgstr "Señalar para elegir en combate"
 
-#: port/gpu/pcui/page_system.cpp:752
+#: port/gpu/pcui/page_system.cpp:760
 msgid "Pointing at an entry in battle selects it and a click confirms. Off: only a click selects."
 msgstr "En combate, señalar una opción la elige y un clic confirma. Con «No»: solo un clic elige."
 
-#: port/gpu/pcui/page_system.cpp:753
+#: port/gpu/pcui/page_system.cpp:761
 msgid "Click to advance text"
 msgstr "Clic para avanzar texto"
 
-#: port/gpu/pcui/page_system.cpp:753
+#: port/gpu/pcui/page_system.cpp:761
 msgid "A click anywhere turns the page during dialogue."
 msgstr "Un clic en cualquier sitio pasa la página del diálogo."
 
-#: port/gpu/pcui/page_system.cpp:754
+#: port/gpu/pcui/page_system.cpp:762
 msgid "Run distance"
 msgstr "Distancia para correr"
 
-#: port/gpu/pcui/page_system.cpp:754
+#: port/gpu/pcui/page_system.cpp:762
 msgid "How far from your character the cursor has to be before they run."
 msgstr "A qué distancia de tu personaje debe estar el cursor para que corra."
 
-#: port/gpu/pcui/page_system.cpp:755
+#: port/gpu/pcui/page_system.cpp:763
 msgid "Hide cursor after"
 msgstr "Ocultar cursor tras"
 
-#: port/gpu/pcui/page_system.cpp:755
+#: port/gpu/pcui/page_system.cpp:763
 msgid "Hides the mouse pointer when it has not moved for this long."
 msgstr "Oculta el puntero del ratón cuando lleva este tiempo sin moverse."
 
-#: port/gpu/pcui/page_system.cpp:755
+#: port/gpu/pcui/page_system.cpp:763
 #, no-c-format
 msgid "%d s"
 msgstr "%d s"
 
-#: port/gpu/pcui/page_system.cpp:755
+#: port/gpu/pcui/page_system.cpp:763
 msgctxt "slider minimum"
 msgid "Never"
 msgstr "Nunca"
 
-#: port/gpu/pcui/page_system.cpp:756 port/gpu/ui/agws.cpp:122
+#: port/gpu/pcui/page_system.cpp:764 port/gpu/ui/agws.cpp:122
 msgid "A.G.W.S. Battle"
 msgstr "Combate A.G.W.S."
 
-#: port/gpu/pcui/page_system.cpp:757
+#: port/gpu/pcui/page_system.cpp:765
 msgid "Control scheme"
 msgstr "Esquema de control"
 
-#: port/gpu/pcui/page_system.cpp:758
+#: port/gpu/pcui/page_system.cpp:766
 msgid "One stick or the keys move, the other stick or the mouse turns."
 msgstr "Un stick o las teclas mueven; el otro stick o el ratón giran."
 
-#: port/gpu/pcui/page_system.cpp:759
+#: port/gpu/pcui/page_system.cpp:767
 msgid "Tank controls"
 msgstr "Control tipo tanque"
 
-#: port/gpu/pcui/page_system.cpp:759
+#: port/gpu/pcui/page_system.cpp:767
 msgid "Like on the PS2: each stick drives one side."
 msgstr "Como en la PS2: cada stick mueve un lado."
 
-#: port/gpu/pcui/page_system.cpp:761 port/gpu/pcui/page_system.cpp:965
+#: port/gpu/pcui/page_system.cpp:769 port/gpu/pcui/page_system.cpp:973
 msgid "Key bindings"
 msgstr "Asignación de teclas"
 
-#: port/gpu/pcui/page_system.cpp:763
+#: port/gpu/pcui/page_system.cpp:771
 msgid "Confirm / Interact"
 msgstr "Confirmar / Interactuar"
 
-#: port/gpu/pcui/page_system.cpp:763
+#: port/gpu/pcui/page_system.cpp:771
 msgid "Confirms, turns the page, opens doors and chests. An attack button in battle. It confirms in these menus too."
 msgstr "Confirma, pasa la página, abre puertas y cofres. En combate, un botón de ataque. También confirma en estos menús."
 
-#: port/gpu/pcui/page_system.cpp:764
+#: port/gpu/pcui/page_system.cpp:772
 msgid "Cancel / Back"
 msgstr "Cancelar / Volver"
 
-#: port/gpu/pcui/page_system.cpp:764
+#: port/gpu/pcui/page_system.cpp:772
 msgid "Goes back. In battle it opens the command menu or ends the turn. It goes back in these menus too."
 msgstr "Vuelve atrás. En combate abre el menú de comandos o termina el turno. También vuelve atrás en estos menús."
 
-#: port/gpu/pcui/page_system.cpp:765
+#: port/gpu/pcui/page_system.cpp:773
 msgid "Menu / Skip cutscene"
 msgstr "Menú / Saltar escena"
 
-#: port/gpu/pcui/page_system.cpp:765
+#: port/gpu/pcui/page_system.cpp:773
 msgid "Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle."
 msgstr "Abre el menú mientras exploras. Mantenlo para saltar una escena. En combate, un botón de ataque."
 
-#: port/gpu/pcui/page_system.cpp:766
+#: port/gpu/pcui/page_system.cpp:774
 msgid "Shoots at things you can destroy. An attack button in battle."
 msgstr "Dispara a cosas que puedes destruir. En combate, un botón de ataque."
 
-#: port/gpu/pcui/page_system.cpp:767 port/gpu/ui/agws.cpp:165
+#: port/gpu/pcui/page_system.cpp:775 port/gpu/ui/agws.cpp:165
 msgid "Walk"
 msgstr "Caminar"
 
-#: port/gpu/pcui/page_system.cpp:767
+#: port/gpu/pcui/page_system.cpp:775
 msgid "Hold it to walk instead of running."
 msgstr "Mantenlo para caminar en vez de correr."
 
-#: port/gpu/pcui/page_system.cpp:768
+#: port/gpu/pcui/page_system.cpp:776
 msgid "Previous page / Show names"
 msgstr "Página anterior / Nombres"
 
-#: port/gpu/pcui/page_system.cpp:768
+#: port/gpu/pcui/page_system.cpp:776
 msgid "The previous page or character. In battle it shows or hides the names of the attacks."
 msgstr "La página o el personaje anterior. En combate muestra u oculta los nombres de los ataques."
 
-#: port/gpu/pcui/page_system.cpp:769
+#: port/gpu/pcui/page_system.cpp:777
 msgid "Next page / Boost"
 msgstr "Página siguiente / Boost"
 
-#: port/gpu/pcui/page_system.cpp:769
+#: port/gpu/pcui/page_system.cpp:777
 msgid "The next page or character. In battle, hold it to boost."
 msgstr "La página o el personaje siguiente. En combate, mantenlo para hacer Boost."
 
-#: port/gpu/pcui/page_system.cpp:770
+#: port/gpu/pcui/page_system.cpp:778
 msgid "The game's own pause screen."
 msgstr "La pantalla de pausa del propio juego."
 
-#: port/gpu/pcui/page_system.cpp:771
+#: port/gpu/pcui/page_system.cpp:779
 msgid "Move up"
 msgstr "Mover arriba"
 
-#: port/gpu/pcui/page_system.cpp:772
+#: port/gpu/pcui/page_system.cpp:780
 msgid "Move down"
 msgstr "Mover abajo"
 
-#: port/gpu/pcui/page_system.cpp:773
+#: port/gpu/pcui/page_system.cpp:781
 msgid "Move left"
 msgstr "Mover a la izquierda"
 
-#: port/gpu/pcui/page_system.cpp:774
+#: port/gpu/pcui/page_system.cpp:782
 msgid "Move right"
 msgstr "Mover a la derecha"
 
-#: port/gpu/pcui/page_system.cpp:775
+#: port/gpu/pcui/page_system.cpp:783
 msgid "Camera left"
 msgstr "Cámara a la izquierda"
 
-#: port/gpu/pcui/page_system.cpp:775 port/gpu/pcui/page_system.cpp:776
+#: port/gpu/pcui/page_system.cpp:783 port/gpu/pcui/page_system.cpp:784
 msgid "Turns the third-person camera, as the right stick does. The arrow keys do it too."
 msgstr "Gira la cámara en tercera persona, como el stick derecho. Las flechas también."
 
-#: port/gpu/pcui/page_system.cpp:776
+#: port/gpu/pcui/page_system.cpp:784
 msgid "Camera right"
 msgstr "Cámara a la derecha"
 
-#: port/gpu/pcui/page_system.cpp:777
+#: port/gpu/pcui/page_system.cpp:785
 msgid "Camera up"
 msgstr "Cámara arriba"
 
-#: port/gpu/pcui/page_system.cpp:777 port/gpu/pcui/page_system.cpp:778
+#: port/gpu/pcui/page_system.cpp:785 port/gpu/pcui/page_system.cpp:786
 msgid "Tilts the third-person camera, as the right stick does. The arrow keys do it too."
 msgstr "Inclina la cámara en tercera persona, como el stick derecho. Las flechas también."
 
-#: port/gpu/pcui/page_system.cpp:778
+#: port/gpu/pcui/page_system.cpp:786
 msgid "Camera down"
 msgstr "Cámara abajo"
 
-#: port/gpu/pcui/page_system.cpp:779
+#: port/gpu/pcui/page_system.cpp:787
 msgid "L2"
 msgstr "L2"
 
-#: port/gpu/pcui/page_system.cpp:779
+#: port/gpu/pcui/page_system.cpp:787
 msgid "Hardly used by the game."
 msgstr "El juego casi no lo usa."
 
-#: port/gpu/pcui/page_system.cpp:780
+#: port/gpu/pcui/page_system.cpp:788
 msgid "L3"
 msgstr "L3"
 
-#: port/gpu/pcui/page_system.cpp:780
+#: port/gpu/pcui/page_system.cpp:788
 msgid "Auto battle in fights."
 msgstr "Combate automático en los combates."
 
-#: port/gpu/pcui/page_system.cpp:781
+#: port/gpu/pcui/page_system.cpp:789
 msgid "R3"
 msgstr "R3"
 
-#: port/gpu/pcui/page_system.cpp:781
+#: port/gpu/pcui/page_system.cpp:789
 msgid "Turns the third-person camera behind your character (Gameplay, Camera)."
 msgstr "Pone la cámara en tercera persona detrás de tu personaje (Juego, Cámara)."
 
-#: port/gpu/pcui/page_system.cpp:782
+#: port/gpu/pcui/page_system.cpp:790
 msgid "Not used by itself."
 msgstr "No se usa por sí solo."
 
-#: port/gpu/pcui/page_system.cpp:783
+#: port/gpu/pcui/page_system.cpp:791
 msgid "Key bindings: A.G.W.S. Battle"
 msgstr "Asignación de teclas: combate A.G.W.S."
 
-#: port/gpu/pcui/page_system.cpp:784 port/gpu/ui/agws.cpp:167
+#: port/gpu/pcui/page_system.cpp:792 port/gpu/ui/agws.cpp:167
 msgid "Left weapon"
 msgstr "Arma izquierda"
 
-#: port/gpu/pcui/page_system.cpp:784
+#: port/gpu/pcui/page_system.cpp:792
 msgid "Also the left mouse button."
 msgstr "También el botón izquierdo del ratón."
 
-#: port/gpu/pcui/page_system.cpp:785 port/gpu/ui/agws.cpp:168
+#: port/gpu/pcui/page_system.cpp:793 port/gpu/ui/agws.cpp:168
 msgid "Right weapon"
 msgstr "Arma derecha"
 
-#: port/gpu/pcui/page_system.cpp:785
+#: port/gpu/pcui/page_system.cpp:793
 msgid "Also the right mouse button."
 msgstr "También el botón derecho del ratón."
 
-#: port/gpu/pcui/page_system.cpp:786 port/gpu/ui/agws.cpp:169
+#: port/gpu/pcui/page_system.cpp:794 port/gpu/ui/agws.cpp:169
 msgid "Combined weapon"
 msgstr "Arma combinada"
 
-#: port/gpu/pcui/page_system.cpp:786
+#: port/gpu/pcui/page_system.cpp:794
 msgid "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button."
 msgstr "Dispara un arma a dos manos o el ataque combinado de algunas parejas de armas. También el botón central del ratón."
 
-#: port/gpu/pcui/page_system.cpp:787 port/gpu/ui/agws.cpp:170
+#: port/gpu/pcui/page_system.cpp:795 port/gpu/ui/agws.cpp:170
 msgid "Tap to dash. Hold to keep boosting while the booster lasts."
 msgstr "Pulsa para acelerar. Mantén para seguir acelerando mientras dure el propulsor."
 
-#: port/gpu/pcui/page_system.cpp:788 port/gpu/ui/agws.cpp:171
+#: port/gpu/pcui/page_system.cpp:796 port/gpu/ui/agws.cpp:171
 msgid "Jump"
 msgstr "Saltar"
 
-#: port/gpu/pcui/page_system.cpp:788
+#: port/gpu/pcui/page_system.cpp:796
 msgid "Jumps and turns toward the opponent."
 msgstr "Salta y se gira hacia el rival."
 
-#: port/gpu/pcui/page_system.cpp:789 port/gpu/ui/agws.cpp:172
+#: port/gpu/pcui/page_system.cpp:797 port/gpu/ui/agws.cpp:172
 msgid "Brake"
 msgstr "Frenar"
 
-#: port/gpu/pcui/page_system.cpp:789
+#: port/gpu/pcui/page_system.cpp:797
 msgid "Stops at once."
 msgstr "Se detiene en seco."
 
-#: port/gpu/pcui/page_system.cpp:790 port/gpu/ui/agws.cpp:173
+#: port/gpu/pcui/page_system.cpp:798 port/gpu/ui/agws.cpp:173
 msgid "Drop weapon"
 msgstr "Soltar arma"
 
-#: port/gpu/pcui/page_system.cpp:790
+#: port/gpu/pcui/page_system.cpp:798
 msgid "Hold it and press a weapon's button to throw that weapon away."
 msgstr "Mantenlo y pulsa el botón de un arma para tirar esa arma."
 
-#: port/gpu/pcui/page_system.cpp:791
+#: port/gpu/pcui/page_system.cpp:799
 msgid "Turn left"
 msgstr "Girar a la izquierda"
 
-#: port/gpu/pcui/page_system.cpp:791 port/gpu/pcui/page_system.cpp:792
+#: port/gpu/pcui/page_system.cpp:799 port/gpu/pcui/page_system.cpp:800
 msgid "For playing without a mouse."
 msgstr "Para jugar sin ratón."
 
-#: port/gpu/pcui/page_system.cpp:792
+#: port/gpu/pcui/page_system.cpp:800
 msgid "Turn right"
 msgstr "Girar a la derecha"
 
-#: port/gpu/pcui/page_system.cpp:793
+#: port/gpu/pcui/page_system.cpp:801
 msgid "Port controls"
 msgstr "Controles del port"
 
-#: port/gpu/pcui/page_system.cpp:794
+#: port/gpu/pcui/page_system.cpp:802
 msgid "Runs the game faster (Gameplay, Fast-forward)."
 msgstr "Hace que el juego vaya más rápido (Juego, Avance rápido)."
 
-#: port/gpu/pcui/page_system.cpp:795
+#: port/gpu/pcui/page_system.cpp:803
 msgid "While you explore."
 msgstr "Mientras exploras."
 
-#: port/gpu/pcui/page_system.cpp:796
+#: port/gpu/pcui/page_system.cpp:804
 msgid "Minimap on or off"
 msgstr "Minimapa sí o no"
 
-#: port/gpu/pcui/page_system.cpp:796
+#: port/gpu/pcui/page_system.cpp:804
 msgid "Shows or hides the minimap (Interface, Map)."
 msgstr "Muestra u oculta el minimapa (Interfaz, Mapa)."
 
-#: port/gpu/pcui/page_system.cpp:797
+#: port/gpu/pcui/page_system.cpp:805
 msgid "Shows the story's current goal."
 msgstr "Muestra el objetivo actual de la historia."
 
-#: port/gpu/pcui/page_system.cpp:798
+#: port/gpu/pcui/page_system.cpp:806
 msgid "Heals the party while you explore (Interface, Quick heal)."
 msgstr "Cura al grupo mientras exploras (Interfaz, Curación rápida)."
 
-#: port/gpu/pcui/page_system.cpp:800
+#: port/gpu/pcui/page_system.cpp:808
 msgid "Saves to the quick save slot while you explore. F5 always does it too."
 msgstr "Guarda en el hueco de guardado rápido mientras exploras. F5 también lo hace siempre."
 
-#: port/gpu/pcui/page_system.cpp:801
+#: port/gpu/pcui/page_system.cpp:809
 msgid "Opens photo mode, which is also on the pause screen. The game stands still while it is open."
 msgstr "Abre el modo foto, que también está en la pantalla de pausa. El juego se detiene mientras está abierto."
 
-#: port/gpu/pcui/page_system.cpp:802
+#: port/gpu/pcui/page_system.cpp:810
 msgid "Pause screen"
 msgstr "Pantalla de pausa"
 
-#: port/gpu/pcui/page_system.cpp:802
+#: port/gpu/pcui/page_system.cpp:810
 msgid "This port's pause screen, with the map, the goal and the settings."
 msgstr "La pantalla de pausa de este port, con el mapa, el objetivo y los ajustes."
 
-#: port/gpu/pcui/page_system.cpp:804
+#: port/gpu/pcui/page_system.cpp:812
 msgid "Opens and closes the inspector (Interface). On a controller View with LB and RB held does it too."
 msgstr "Abre y cierra el inspector (Interfaz). En el mando, View con LB y RB pulsados también lo hace."
 
-#: port/gpu/pcui/page_system.cpp:805
+#: port/gpu/pcui/page_system.cpp:813
 msgid "Next control profile"
 msgstr "Siguiente perfil de control"
 
-#: port/gpu/pcui/page_system.cpp:805
+#: port/gpu/pcui/page_system.cpp:813
 msgid "Switches to the next control profile while you play."
 msgstr "Cambia al siguiente perfil de control mientras juegas."
 
-#: port/gpu/pcui/page_system.cpp:806
+#: port/gpu/pcui/page_system.cpp:814
 msgid "Shortcuts"
 msgstr "Atajos"
 
-#: port/gpu/pcui/page_system.cpp:812 port/gpu/pcui/page_system.cpp:814 port/gpu/pcui/page_system.cpp:817
+#: port/gpu/pcui/page_system.cpp:820 port/gpu/pcui/page_system.cpp:822 port/gpu/pcui/page_system.cpp:825
 msgid "Reset"
 msgstr "Restablecer"
 
-#: port/gpu/pcui/page_system.cpp:813
+#: port/gpu/pcui/page_system.cpp:821
 msgid "Reset keyboard bindings"
 msgstr "Restablecer teclado"
 
-#: port/gpu/pcui/page_system.cpp:813
+#: port/gpu/pcui/page_system.cpp:821
 msgid "Restores the default keys and modes. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound."
 msgstr "Recupera las teclas y modos predeterminados. En estos menús, Enter, Esc, las flechas y el ratón funcionan sea cual sea la asignación."
 
-#: port/gpu/pcui/page_system.cpp:814
+#: port/gpu/pcui/page_system.cpp:822
 msgid "Reset keyboard bindings?"
 msgstr "¿Restablecer el teclado?"
 
-#: port/gpu/pcui/page_system.cpp:814
+#: port/gpu/pcui/page_system.cpp:822
 msgid "Your own key bindings will be lost."
 msgstr "Se perderán tus asignaciones de teclas."
 
-#: port/gpu/pcui/page_system.cpp:816
+#: port/gpu/pcui/page_system.cpp:824
 msgid "Reset controller bindings"
 msgstr "Restablecer mando"
 
-#: port/gpu/pcui/page_system.cpp:816
+#: port/gpu/pcui/page_system.cpp:824
 msgid "Restores the default buttons and modes. In these menus the d-pad, the left stick and View work whatever is bound."
 msgstr "Recupera los botones y modos predeterminados. En estos menús, la cruceta, el stick izquierdo y View funcionan sea cual sea la asignación."
 
-#: port/gpu/pcui/page_system.cpp:817
+#: port/gpu/pcui/page_system.cpp:825
 msgid "Reset controller bindings?"
 msgstr "¿Restablecer el mando?"
 
-#: port/gpu/pcui/page_system.cpp:817
+#: port/gpu/pcui/page_system.cpp:825
 msgid "Your own button bindings will be lost."
 msgstr "Se perderán tus asignaciones de botones."
 
-#: port/gpu/pcui/page_system.cpp:820
+#: port/gpu/pcui/page_system.cpp:828
 msgid "Double-size pictures"
 msgstr "Fotos a doble tamaño"
 
-#: port/gpu/pcui/page_system.cpp:820
+#: port/gpu/pcui/page_system.cpp:828
 msgid "Photo mode takes its pictures at twice the size of the window. They take longer."
 msgstr "El modo foto hace sus fotos al doble del tamaño de la ventana. Tardan más."
 
-#: port/gpu/pcui/page_system.cpp:825
+#: port/gpu/pcui/page_system.cpp:833
 msgid "Vibration is off."
 msgstr "La vibración está desactivada."
 
-#: port/gpu/pcui/page_system.cpp:826
+#: port/gpu/pcui/page_system.cpp:834
 msgid "Read menus aloud is off."
 msgstr "«Leer los menús en voz alta» está desactivado."
 
-#: port/gpu/pcui/page_system.cpp:827
+#: port/gpu/pcui/page_system.cpp:835
 msgid "Accessibility"
 msgstr "Accesibilidad"
 
-#: port/gpu/pcui/page_system.cpp:828
+#: port/gpu/pcui/page_system.cpp:836
 msgid "Motion and light"
 msgstr "Movimiento y luz"
 
-#: port/gpu/pcui/page_system.cpp:829
+#: port/gpu/pcui/page_system.cpp:837
 msgid "Screen shake"
 msgstr "Temblor de pantalla"
 
-#: port/gpu/pcui/page_system.cpp:829
+#: port/gpu/pcui/page_system.cpp:837
 msgid "How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions."
 msgstr "Cuánto tiembla la cámara en combates y escenas: al recibir un golpe, en terremotos y explosiones."
 
-#: port/gpu/pcui/page_system.cpp:830
+#: port/gpu/pcui/page_system.cpp:838
 msgid "Flash brightness"
 msgstr "Brillo de destellos"
 
-#: port/gpu/pcui/page_system.cpp:830
+#: port/gpu/pcui/page_system.cpp:838
 msgid "How bright full-screen flashes are in fights and cutscenes. Even at the lowest setting a flash still shows, only dimmer. A fade to white between two scenes stays as it is."
 msgstr "Lo brillantes que son los destellos a pantalla completa en combates y escenas. Incluso en el nivel más bajo se ve el destello, solo que más tenue. Un fundido a blanco entre dos escenas se queda como está."
 
-#: port/gpu/pcui/page_system.cpp:832
+#: port/gpu/pcui/page_system.cpp:840
 msgid "Needs the PC graphics engine."
 msgstr "Necesita el motor gráfico de PC."
 
-#: port/gpu/pcui/page_system.cpp:836
+#: port/gpu/pcui/page_system.cpp:844
 msgid "Heavy rumble"
 msgstr "Vibración fuerte"
 
-#: port/gpu/pcui/page_system.cpp:836
+#: port/gpu/pcui/page_system.cpp:844
 msgid "The controller's strong motor: blows, falls, explosions."
 msgstr "El motor fuerte del mando: golpes, caídas, explosiones."
 
-#: port/gpu/pcui/page_system.cpp:837
+#: port/gpu/pcui/page_system.cpp:845
 msgid "Light rumble"
 msgstr "Vibración ligera"
 
-#: port/gpu/pcui/page_system.cpp:837
+#: port/gpu/pcui/page_system.cpp:845
 msgid "The controller's fine motor: a short buzz."
 msgstr "El motor fino del mando: un zumbido breve."
 
-#: port/gpu/pcui/page_system.cpp:838
+#: port/gpu/pcui/page_system.cpp:846
 msgid "Color and text"
 msgstr "Color y texto"
 
-#: port/gpu/pcui/page_system.cpp:839
+#: port/gpu/pcui/page_system.cpp:847
 msgid "Color-blind-safe marks"
 msgstr "Marcas para daltonismo"
 
-#: port/gpu/pcui/page_system.cpp:839
+#: port/gpu/pcui/page_system.cpp:847
 msgid "Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and enemies on the maps, sides and states in fights, the HP a bar just lost, the kinds of moves. A ring marks enemies on the maps, a warning sign a party member low on HP."
 msgstr "Las marcas que solo se distinguen por el color usan colores que se distinguen con cualquier tipo de daltonismo: personas y enemigos en los mapas, bandos y estados en combate, los HP que acaba de perder una barra, los tipos de acciones. Un anillo marca a los enemigos en los mapas y una señal de aviso a un miembro del grupo con pocos HP."
 
-#: port/gpu/pcui/page_system.cpp:844
+#: port/gpu/pcui/page_system.cpp:852
 msgid "Reading aloud"
 msgstr "Lectura en voz alta"
 
-#: port/gpu/pcui/page_system.cpp:845
+#: port/gpu/pcui/page_system.cpp:853
 msgid "Read menus aloud"
 msgstr "Leer los menús en voz alta"
 
-#: port/gpu/pcui/page_system.cpp:846
+#: port/gpu/pcui/page_system.cpp:854
 msgid "Read unvoiced dialogue"
 msgstr "Leer los diálogos sin voz"
 
-#: port/gpu/pcui/page_system.cpp:846
+#: port/gpu/pcui/page_system.cpp:854
 msgid "Also reads what people say in the field, where the game has no voice for it; off, only who speaks is said. Scenes keep their own voices."
 msgstr "También lee lo que dice la gente al explorar, donde el juego no tiene voces; si está desactivado, solo se dice quién habla. Las escenas conservan sus propias voces."
 
-#: port/gpu/pcui/page_system.cpp:847
+#: port/gpu/pcui/page_system.cpp:855
 msgid "Speech rate"
 msgstr "Velocidad de la voz"
 
-#: port/gpu/pcui/page_system.cpp:847
+#: port/gpu/pcui/page_system.cpp:855
 msgid "How fast the voice reads."
 msgstr "Lo rápido que lee la voz."
 
-#: port/gpu/pcui/page_system.cpp:849
+#: port/gpu/pcui/page_system.cpp:857
 msgid "Skip cutscenes"
 msgstr "Saltar escenas"
 
-#: port/gpu/pcui/page_system.cpp:849
+#: port/gpu/pcui/page_system.cpp:857
 msgid "How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too."
 msgstr "Cómo salta una escena el botón Menú / Saltar escena. Un clic en el aviso también la salta."
 
-#: port/gpu/pcui/page_system.cpp:850
+#: port/gpu/pcui/page_system.cpp:858
 msgid "Hold the button for a second."
 msgstr "Mantén el botón un segundo."
 
-#: port/gpu/pcui/page_system.cpp:850
+#: port/gpu/pcui/page_system.cpp:858
 msgid "Press"
 msgstr "Pulsar"
 
-#: port/gpu/pcui/page_system.cpp:850
+#: port/gpu/pcui/page_system.cpp:858
 msgid "Press it while the prompt shows. The first press shows it."
 msgstr "Púlsalo mientras se ve el aviso. La primera pulsación lo muestra."
 
-#: port/gpu/pcui/page_system.cpp:853
+#: port/gpu/pcui/page_system.cpp:861
 msgid "Pointer size"
 msgstr "Tamaño del puntero"
 
-#: port/gpu/pcui/page_system.cpp:853 port/gpu/pcui/pcui.cpp:47
+#: port/gpu/pcui/page_system.cpp:861 port/gpu/pcui/pcui.cpp:47
 msgid "System"
 msgstr "Sistema"
 
-#: port/gpu/pcui/page_system.cpp:853
+#: port/gpu/pcui/page_system.cpp:861
 msgid "Your system's pointer."
 msgstr "El puntero de tu sistema."
 
-#: port/gpu/pcui/page_system.cpp:853
+#: port/gpu/pcui/page_system.cpp:861
 msgid "Twice the size."
 msgstr "El doble de grande."
 
-#: port/gpu/pcui/page_system.cpp:854
+#: port/gpu/pcui/page_system.cpp:862
 msgid "Extra large"
 msgstr "Muy grande"
 
-#: port/gpu/pcui/page_system.cpp:854
+#: port/gpu/pcui/page_system.cpp:862
 msgid "Three times the size."
 msgstr "El triple de grande."
 
-#: port/gpu/pcui/page_system.cpp:858 port/gpu/pcui/page_system.cpp:881
+#: port/gpu/pcui/page_system.cpp:866 port/gpu/pcui/page_system.cpp:889
 msgid "As in the game."
 msgstr "Como en el juego."
 
-#: port/gpu/pcui/page_system.cpp:858
+#: port/gpu/pcui/page_system.cpp:866
 msgid "5x"
 msgstr "5x"
 
-#: port/gpu/pcui/page_system.cpp:858
+#: port/gpu/pcui/page_system.cpp:866
 msgid "10x"
 msgstr "10x"
 
-#: port/gpu/pcui/page_system.cpp:862 port/gpu/pcui/page_system.cpp:921
+#: port/gpu/pcui/page_system.cpp:870 port/gpu/pcui/page_system.cpp:929
 msgid "This game"
 msgstr "Esta partida"
 
-#: port/gpu/pcui/page_system.cpp:862
+#: port/gpu/pcui/page_system.cpp:870
 msgid "Once a game has used a cheat, the saves made from it carry a mark."
 msgstr "Cuando una partida ha usado un truco, sus partidas guardadas llevan una marca."
 
-#: port/gpu/pcui/page_system.cpp:863
+#: port/gpu/pcui/page_system.cpp:871
 msgid "No game running"
 msgstr "Ninguna partida en curso"
 
-#: port/gpu/pcui/page_system.cpp:863
+#: port/gpu/pcui/page_system.cpp:871
 msgid "Marked as played with cheats"
 msgstr "Marcada como jugada con trucos"
 
-#: port/gpu/pcui/page_system.cpp:863
+#: port/gpu/pcui/page_system.cpp:871
 msgid "No cheats used"
 msgstr "Sin trucos"
 
-#: port/gpu/pcui/page_system.cpp:864
+#: port/gpu/pcui/page_system.cpp:872
 msgid "Once"
 msgstr "Una vez"
 
-#: port/gpu/pcui/page_system.cpp:865
+#: port/gpu/pcui/page_system.cpp:873
 msgid "Add 100,000 G"
 msgstr "Añadir 100.000 G"
 
-#: port/gpu/pcui/page_system.cpp:865
+#: port/gpu/pcui/page_system.cpp:873
 msgid "Money stops at 999,999,999 G, as in the game."
 msgstr "El dinero llega como máximo a 999.999.999 G, como en el juego."
 
-#: port/gpu/pcui/page_system.cpp:866
+#: port/gpu/pcui/page_system.cpp:874
 msgid "Stock up on items"
 msgstr "Llenar de objetos"
 
-#: port/gpu/pcui/page_system.cpp:866
+#: port/gpu/pcui/page_system.cpp:874
 msgid "99 of every item you have and of every item sold in shops. Equipment and key items are not included."
 msgstr "99 de cada objeto que tengas y de cada objeto que se vende en tiendas. No incluye equipo ni objetos clave."
 
-#: port/gpu/pcui/page_system.cpp:867
+#: port/gpu/pcui/page_system.cpp:875
 msgid "Add 1,000 points"
 msgstr "Añadir 1.000 puntos"
 
-#: port/gpu/pcui/page_system.cpp:867
+#: port/gpu/pcui/page_system.cpp:875
 msgid "T.Pts, E.Pts and S.Pts for every character."
 msgstr "T.Pts, E.Pts y S.Pts para cada personaje."
 
-#: port/gpu/pcui/page_system.cpp:868
+#: port/gpu/pcui/page_system.cpp:876
 msgid "Level up everyone"
 msgstr "Subir un nivel a todos"
 
-#: port/gpu/pcui/page_system.cpp:868
+#: port/gpu/pcui/page_system.cpp:876
 msgid "Every character gains one level, with the stats and Skills it brings."
 msgstr "Cada personaje sube un nivel, con los atributos y Skills que conlleva."
 
-#: port/gpu/pcui/page_system.cpp:869
+#: port/gpu/pcui/page_system.cpp:877
 msgid "Restore HP and EP"
 msgstr "Recuperar HP y EP"
 
-#: port/gpu/pcui/page_system.cpp:869
+#: port/gpu/pcui/page_system.cpp:877
 msgid "Everyone, also in the middle of a fight. Fallen characters stay down in a fight."
 msgstr "A todos, también en mitad de un combate. Los personajes caídos siguen en el suelo durante el combate."
 
-#: port/gpu/pcui/page_system.cpp:870
+#: port/gpu/pcui/page_system.cpp:878
 msgid "While on"
 msgstr "Mientras esté activo"
 
-#: port/gpu/pcui/page_system.cpp:871
+#: port/gpu/pcui/page_system.cpp:879
 msgid "One-hit kills"
 msgstr "Matar de un golpe"
 
-#: port/gpu/pcui/page_system.cpp:871
+#: port/gpu/pcui/page_system.cpp:879
 msgid "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."
 msgstr "Todo enemigo al que golpee el grupo cae. Los que la historia hace invencibles siguen siéndolo."
 
-#: port/gpu/pcui/page_system.cpp:872
+#: port/gpu/pcui/page_system.cpp:880
 msgid "No enemy encounters"
 msgstr "Sin encuentros"
 
-#: port/gpu/pcui/page_system.cpp:872
+#: port/gpu/pcui/page_system.cpp:880
 msgid "Walking into an enemy starts no fight. Fights the story starts still happen."
 msgstr "Chocar con un enemigo no inicia combate. Los combates que inicia la historia siguen ocurriendo."
 
-#: port/gpu/pcui/page_system.cpp:873
+#: port/gpu/pcui/page_system.cpp:881
 msgid "Party haste"
 msgstr "Prisa para el grupo"
 
-#: port/gpu/pcui/page_system.cpp:873
+#: port/gpu/pcui/page_system.cpp:881
 msgid "The party gets its turns about twice as often, as under Haste."
 msgstr "El grupo tiene sus turnos más o menos el doble de a menudo, como con Haste."
 
-#: port/gpu/pcui/page_system.cpp:874
+#: port/gpu/pcui/page_system.cpp:882
 msgid "No damage"
 msgstr "Sin daño"
 
-#: port/gpu/pcui/page_system.cpp:874
+#: port/gpu/pcui/page_system.cpp:882
 msgid "The party loses no HP, also in an A.G.W.S. Fights the story lets you lose, or in which you cannot hurt the enemy, stay as they are."
 msgstr "El grupo no pierde HP, tampoco en un A.G.W.S. Los combates que la historia te deja perder, o en los que no puedes dañar al enemigo, se quedan como están."
 
-#: port/gpu/pcui/page_system.cpp:875
+#: port/gpu/pcui/page_system.cpp:883
 msgid "No status ailments"
 msgstr "Sin estados alterados"
 
-#: port/gpu/pcui/page_system.cpp:875
+#: port/gpu/pcui/page_system.cpp:883
 msgid "Poison, Stop and the other bad states do not affect the party. Fights the story lets you lose stay as they are."
 msgstr "Poison, Stop y los demás estados negativos no afectan al grupo. Los combates que la historia te deja perder se quedan como están."
 
-#: port/gpu/pcui/page_system.cpp:876
+#: port/gpu/pcui/page_system.cpp:884
 msgid "Unlimited items"
 msgstr "Objetos ilimitados"
 
-#: port/gpu/pcui/page_system.cpp:876
+#: port/gpu/pcui/page_system.cpp:884
 msgid "Using an item, in a fight or in the menu, does not use it up. Selling one still does."
 msgstr "Usar un objeto, en combate o en el menú, no lo gasta. Venderlo, sí."
 
-#: port/gpu/pcui/page_system.cpp:877
+#: port/gpu/pcui/page_system.cpp:885
 msgid "Unlimited EP"
 msgstr "EP ilimitados"
 
-#: port/gpu/pcui/page_system.cpp:877
+#: port/gpu/pcui/page_system.cpp:885
 msgid "Ethers and everything else that costs EP cost the party nothing."
 msgstr "El Ether y todo lo que cuesta EP no le cuesta nada al grupo."
 
-#: port/gpu/pcui/page_system.cpp:878
+#: port/gpu/pcui/page_system.cpp:886
 msgid "Boost always ready"
 msgstr "Boost siempre listo"
 
-#: port/gpu/pcui/page_system.cpp:878
+#: port/gpu/pcui/page_system.cpp:886
 msgid "Every character can Boost at any time in a fight."
 msgstr "Cada personaje puede hacer Boost en cualquier momento del combate."
 
-#: port/gpu/pcui/page_system.cpp:880
+#: port/gpu/pcui/page_system.cpp:888
 msgid "Item drops"
 msgstr "Objetos obtenidos"
 
-#: port/gpu/pcui/page_system.cpp:880
+#: port/gpu/pcui/page_system.cpp:888
 msgid "What the enemies leave behind."
 msgstr "Lo que dejan los enemigos."
 
-#: port/gpu/pcui/page_system.cpp:881
+#: port/gpu/pcui/page_system.cpp:889
 msgid "Every enemy that carries an item drops one. A rare one comes as often as in the game."
 msgstr "Todo enemigo que lleva un objeto lo suelta. Uno raro sale tan a menudo como en el juego."
 
-#: port/gpu/pcui/page_system.cpp:882
+#: port/gpu/pcui/page_system.cpp:890
 msgid "Always rare"
 msgstr "Siempre raros"
 
-#: port/gpu/pcui/page_system.cpp:882
+#: port/gpu/pcui/page_system.cpp:890
 msgid "The rare item where an enemy has one, its usual one otherwise."
 msgstr "El objeto raro si el enemigo tiene uno; si no, el habitual."
 
-#: port/gpu/pcui/page_system.cpp:883
+#: port/gpu/pcui/page_system.cpp:891
 msgid "Experience gained"
 msgstr "Experiencia obtenida"
 
-#: port/gpu/pcui/page_system.cpp:883
+#: port/gpu/pcui/page_system.cpp:891
 msgid "On top of the difficulty. A character's experience stops at 9,999,999."
 msgstr "Además de la dificultad. La experiencia de un personaje llega como máximo a 9.999.999."
 
-#: port/gpu/pcui/page_system.cpp:884
+#: port/gpu/pcui/page_system.cpp:892
 msgid "Money gained"
 msgstr "Dinero obtenido"
 
-#: port/gpu/pcui/page_system.cpp:884
+#: port/gpu/pcui/page_system.cpp:892
 msgid "On top of the difficulty. Money stops at 999,999,999 G."
 msgstr "Además de la dificultad. El dinero llega como máximo a 999.999.999 G."
 
-#: port/gpu/pcui/page_system.cpp:885
+#: port/gpu/pcui/page_system.cpp:893
 msgid "Points gained"
 msgstr "Puntos obtenidos"
 
-#: port/gpu/pcui/page_system.cpp:885
+#: port/gpu/pcui/page_system.cpp:893
 msgid "T.Pts, E.Pts and S.Pts, on top of the difficulty. Each stops at 9,999."
 msgstr "T.Pts, E.Pts y S.Pts, además de la dificultad. Cada uno llega como máximo a 9.999."
 
-#: port/gpu/pcui/page_system.cpp:886
+#: port/gpu/pcui/page_system.cpp:894
 msgid "Money and items"
 msgstr "Dinero y objetos"
 
-#: port/gpu/pcui/page_system.cpp:887
+#: port/gpu/pcui/page_system.cpp:895
 msgid "Hold an arrow to change it faster, or select it to type an amount."
 msgstr "Mantén una flecha para cambiarlo más rápido, o selecciónalo para escribir una cantidad."
 
-#: port/gpu/pcui/page_system.cpp:889
+#: port/gpu/pcui/page_system.cpp:897
 msgid "Item"
 msgstr "Objeto"
 
-#: port/gpu/pcui/page_system.cpp:889
+#: port/gpu/pcui/page_system.cpp:897
 msgid "The item the count below is for. Select it to find one by name."
 msgstr "El objeto al que se refiere la cantidad de abajo. Selecciónalo para buscar uno por su nombre."
 
-#: port/gpu/pcui/page_system.cpp:891
+#: port/gpu/pcui/page_system.cpp:899
 msgid "Count"
 msgstr "Cantidad"
 
-#: port/gpu/pcui/page_system.cpp:891
+#: port/gpu/pcui/page_system.cpp:899
 msgid "How many of it you carry, up to 99."
 msgstr "Cuántos llevas, hasta 99."
 
-#: port/gpu/pcui/page_system.cpp:893
+#: port/gpu/pcui/page_system.cpp:901
 msgid "Characters"
 msgstr "Personajes"
 
-#: port/gpu/pcui/page_system.cpp:894
+#: port/gpu/pcui/page_system.cpp:902
 msgid "The character the rows below are for. Select it to choose from a list."
 msgstr "El personaje al que se refieren las filas de abajo. Selecciónalo para elegir de una lista."
 
-#: port/gpu/pcui/page_system.cpp:896
+#: port/gpu/pcui/page_system.cpp:904
 msgid "Levels only go up, each with the stats and Skills it brings, as experience would give them."
 msgstr "Los niveles solo suben, cada uno con los atributos y Skills que conlleva, como si los diera la experiencia."
 
-#: port/gpu/pcui/page_system.cpp:898 port/gpu/pcui/page_umn.cpp:588 port/gpu/ui/battle.cpp:193
+#: port/gpu/pcui/page_system.cpp:906 port/gpu/pcui/page_umn.cpp:588 port/gpu/ui/battle.cpp:193
 #: port/gpu/ui/screens.cpp:167 port/gpu/ui/xenocard.cpp:491
 msgid "HP"
 msgstr "HP"
 
-#: port/gpu/pcui/page_system.cpp:898 port/gpu/pcui/page_system.cpp:901
+#: port/gpu/pcui/page_system.cpp:906 port/gpu/pcui/page_system.cpp:909
 msgid "Up to the character's most, with what they wear."
 msgstr "Hasta el máximo del personaje, con lo que lleva puesto."
 
-#: port/gpu/pcui/page_system.cpp:904
+#: port/gpu/pcui/page_system.cpp:912
 msgid "Tech points, up to 9,999."
 msgstr "Puntos de Tech, hasta 9.999."
 
-#: port/gpu/pcui/page_system.cpp:906
+#: port/gpu/pcui/page_system.cpp:914
 msgid "Ether points, up to 9,999."
 msgstr "Puntos de Ether, hasta 9.999."
 
-#: port/gpu/pcui/page_system.cpp:908
+#: port/gpu/pcui/page_system.cpp:916
 msgid "Skill points, up to 9,999."
 msgstr "Puntos de Skill, hasta 9.999."
 
-#: port/gpu/pcui/page_system.cpp:915
+#: port/gpu/pcui/page_system.cpp:923
 msgid "RetroAchievements"
 msgstr "RetroAchievements"
 
-#: port/gpu/pcui/page_system.cpp:915
+#: port/gpu/pcui/page_system.cpp:923
 msgid "Unlocks the achievements of the set at retroachievements.org as you play. Needs an account there and a connection. Casual mode only; nothing changes in the game."
 msgstr "Desbloquea los logros del set de retroachievements.org mientras juegas. Necesita una cuenta allí y conexión. Solo en modo casual; en el juego no cambia nada."
 
-#: port/gpu/pcui/page_system.cpp:917
+#: port/gpu/pcui/page_system.cpp:925
 msgid "Account"
 msgstr "Cuenta"
 
-#: port/gpu/pcui/page_system.cpp:918
+#: port/gpu/pcui/page_system.cpp:926
 msgid "Your name and password at retroachievements.org. The password is sent there once and stored nowhere."
 msgstr "Tu nombre y contraseña de retroachievements.org. La contraseña se envía allí una vez y no se guarda en ningún sitio."
 
-#: port/gpu/pcui/page_system.cpp:920
+#: port/gpu/pcui/page_system.cpp:928
 msgid "Forgets your login on this PC."
 msgstr "Olvida tu inicio de sesión en este PC."
 
-#: port/gpu/pcui/page_system.cpp:921
+#: port/gpu/pcui/page_system.cpp:929
 msgid "Shown in full on the Progress page."
 msgstr "Se ve completo en la página Progreso."
 
-#: port/gpu/pcui/page_system.cpp:922
+#: port/gpu/pcui/page_system.cpp:930
 msgid "Last message"
 msgstr "Último mensaje"
 
-#: port/gpu/pcui/page_system.cpp:923
+#: port/gpu/pcui/page_system.cpp:931
 msgid "Unlock notices"
 msgstr "Avisos de desbloqueo"
 
-#: port/gpu/pcui/page_system.cpp:923
+#: port/gpu/pcui/page_system.cpp:931
 msgid "A notice with the badge at the top of the screen when you unlock one."
 msgstr "Un aviso con la insignia arriba de la pantalla al desbloquear uno."
 
-#: port/gpu/pcui/page_system.cpp:924
+#: port/gpu/pcui/page_system.cpp:932
 msgid "Share what you are doing"
 msgstr "Mostrar lo que haces"
 
-#: port/gpu/pcui/page_system.cpp:924
+#: port/gpu/pcui/page_system.cpp:932
 msgid "Your profile on the site shows where you are in the game."
 msgstr "Tu perfil en la web muestra por dónde vas en el juego."
 
-#: port/gpu/pcui/page_system.cpp:929
+#: port/gpu/pcui/page_system.cpp:937
 msgid "About"
 msgstr "Acerca de"
 
-#: port/gpu/pcui/page_system.cpp:930
+#: port/gpu/pcui/page_system.cpp:938
 msgid "Version"
 msgstr "Versión"
 
-#: port/gpu/pcui/page_system.cpp:931
+#: port/gpu/pcui/page_system.cpp:939
 msgid "Check for updates"
 msgstr "Buscar actualizaciones"
 
-#: port/gpu/pcui/page_system.cpp:931
+#: port/gpu/pcui/page_system.cpp:939
 msgid "At the title screen, asks this port's page on GitHub which version is the newest. Nothing about you, your PC or your game is sent, and nothing is downloaded: you get a note when there is a newer one."
 msgstr "En la pantalla de título, pregunta a la página de este port en GitHub cuál es la versión más reciente. No se envía nada sobre ti, tu PC o tu partida, y no se descarga nada: recibes un aviso si hay una más nueva."
 
-#: port/gpu/pcui/page_system.cpp:933
+#: port/gpu/pcui/page_system.cpp:941
 msgid "Newest version"
 msgstr "Versión más reciente"
 
-#: port/gpu/pcui/page_system.cpp:934
+#: port/gpu/pcui/page_system.cpp:942
 msgid "Check now"
 msgstr "Comprobar ahora"
 
-#: port/gpu/pcui/page_system.cpp:934
+#: port/gpu/pcui/page_system.cpp:942
 msgid "Asks once, also with the setting above off."
 msgstr "Pregunta una vez, aunque el ajuste de arriba esté desactivado."
 
-#: port/gpu/pcui/page_system.cpp:935
+#: port/gpu/pcui/page_system.cpp:943
 msgid "Open the download page"
 msgstr "Abrir la página de descarga"
 
-#: port/gpu/pcui/page_system.cpp:935
+#: port/gpu/pcui/page_system.cpp:943
 msgid "Opens the newest release in your browser."
 msgstr "Abre la versión más reciente en tu navegador."
 
-#: port/gpu/pcui/page_system.cpp:936
+#: port/gpu/pcui/page_system.cpp:944
 msgid "Game disc image"
 msgstr "Imagen del disco"
 
-#: port/gpu/pcui/page_system.cpp:936
+#: port/gpu/pcui/page_system.cpp:944
 msgid "Your own copy of the game disc."
 msgstr "Tu propia copia del disco del juego."
 
-#: port/gpu/pcui/page_system.cpp:937
+#: port/gpu/pcui/page_system.cpp:945
 msgid "Settings file"
 msgstr "Archivo de ajustes"
 
-#: port/gpu/pcui/page_system.cpp:937
+#: port/gpu/pcui/page_system.cpp:945
 msgid "All settings are stored here. You can also edit it while the game is closed."
 msgstr "Todos los ajustes se guardan aquí. También puedes editarlo con el juego cerrado."
 
-#: port/gpu/pcui/page_system.cpp:938
+#: port/gpu/pcui/page_system.cpp:946
 msgid "Screenshot folder"
 msgstr "Carpeta de capturas"
 
-#: port/gpu/pcui/page_system.cpp:938
+#: port/gpu/pcui/page_system.cpp:946
 msgid "Default: a folder named xsg in your Pictures folder."
 msgstr "Por defecto: una carpeta llamada xsg en tu carpeta Imágenes."
 
-#: port/gpu/pcui/page_system.cpp:939
+#: port/gpu/pcui/page_system.cpp:947
 msgid "Take screenshot"
 msgstr "Hacer captura"
 
-#: port/gpu/pcui/page_system.cpp:939
+#: port/gpu/pcui/page_system.cpp:947
 msgid "Saves the scene without menus. F12 does the same while you play."
 msgstr "Guarda la escena sin menús. F12 hace lo mismo mientras juegas."
 
-#: port/gpu/pcui/page_system.cpp:939
+#: port/gpu/pcui/page_system.cpp:947
 #, c-format
 msgid "Saved %s."
 msgstr "Guardado: %s."
 
-#: port/gpu/pcui/page_system.cpp:940
+#: port/gpu/pcui/page_system.cpp:948
 msgid "Show advanced settings"
 msgstr "Mostrar ajustes avanzados"
 
-#: port/gpu/pcui/page_system.cpp:940
+#: port/gpu/pcui/page_system.cpp:948
 msgid "Adds more technical options to every section."
 msgstr "Añade más opciones técnicas a cada sección."
 
-#: port/gpu/pcui/page_system.cpp:941
+#: port/gpu/pcui/page_system.cpp:949
 msgid "Restart game"
 msgstr "Reiniciar el juego"
 
-#: port/gpu/pcui/page_system.cpp:941
+#: port/gpu/pcui/page_system.cpp:949
 msgid "Some settings only apply after a restart."
 msgstr "Algunos ajustes solo se aplican tras reiniciar."
 
-#: port/gpu/pcui/page_system.cpp:942
+#: port/gpu/pcui/page_system.cpp:950
 msgid "Restart the game?"
 msgstr "¿Reiniciar el juego?"
 
-#: port/gpu/pcui/page_system.cpp:942 port/gpu/pcui/page_system.cpp:1549 port/gpu/pcui/page_system.cpp:1630
+#: port/gpu/pcui/page_system.cpp:950 port/gpu/pcui/page_system.cpp:1557 port/gpu/pcui/page_system.cpp:1638
 msgid "Unsaved progress will be lost."
 msgstr "Se perderá el progreso no guardado."
 
-#: port/gpu/pcui/page_system.cpp:942
+#: port/gpu/pcui/page_system.cpp:950
 msgid "Restart"
 msgstr "Reiniciar"
 
-#: port/gpu/pcui/page_system.cpp:957 port/gpu/pcui/page_system.cpp:1099 port/gpu/pcui/page_system.cpp:1717
+#: port/gpu/pcui/page_system.cpp:965 port/gpu/pcui/page_system.cpp:1107 port/gpu/pcui/page_system.cpp:1725
 msgid "Find a setting"
 msgstr "Buscar un ajuste"
 
-#: port/gpu/pcui/page_system.cpp:957
+#: port/gpu/pcui/page_system.cpp:965
 msgid "Type a word from its name or from what it does, such as \"tearing\", \"subtitles\" or \"camera\"."
 msgstr "Escribe una palabra de su nombre o de lo que hace, como «cortes», «subtítulos» o «cámara»."
 
-#: port/gpu/pcui/page_system.cpp:958
+#: port/gpu/pcui/page_system.cpp:966
 msgid "Picture and sound"
 msgstr "Imagen y sonido"
 
-#: port/gpu/pcui/page_system.cpp:965
+#: port/gpu/pcui/page_system.cpp:973
 msgid "Every key and button, in Controls."
 msgstr "Todas las teclas y botones, en Controles."
 
-#: port/gpu/pcui/page_system.cpp:967
+#: port/gpu/pcui/page_system.cpp:975
 msgid "Essentials"
 msgstr "Lo esencial"
 
-#: port/gpu/pcui/page_system.cpp:968
+#: port/gpu/pcui/page_system.cpp:976
 msgid "Search results"
 msgstr "Resultados"
 
-#: port/gpu/pcui/page_system.cpp:975
+#: port/gpu/pcui/page_system.cpp:983
 msgid "Finer and more technical settings of this section. \"Show advanced settings\" in About shows them in every section."
 msgstr "Ajustes más finos y técnicos de esta sección. «Mostrar ajustes avanzados», en Acerca de, los muestra en todas las secciones."
 
-#: port/gpu/pcui/page_system.cpp:976
+#: port/gpu/pcui/page_system.cpp:984
 msgid "Hidden"
 msgstr "Ocultos"
 
-#: port/gpu/pcui/page_system.cpp:976
+#: port/gpu/pcui/page_system.cpp:984
 msgid "Shown"
 msgstr "Visibles"
 
-#: port/gpu/pcui/page_system.cpp:1030
+#: port/gpu/pcui/page_system.cpp:1038
 msgctxt "search words"
 msgid "rebind remap keybinding binding keybind"
 msgstr "reasignar asignar asignación teclas botones mapear"
 
-#: port/gpu/pcui/page_system.cpp:1032
+#: port/gpu/pcui/page_system.cpp:1040
 msgctxt "search words"
 msgid "texturepack"
 msgstr "pack texturas"
 
-#: port/gpu/pcui/page_system.cpp:1035
+#: port/gpu/pcui/page_system.cpp:1043
 msgctxt "search words"
 msgid "widescreen"
 msgstr "panorámico pantalla ancha"
 
-#: port/gpu/pcui/page_system.cpp:1037
+#: port/gpu/pcui/page_system.cpp:1045
 msgctxt "search words"
 msgid "brightnes"
 msgstr "brillo luminosidad"
 
-#: port/gpu/pcui/page_system.cpp:1039
+#: port/gpu/pcui/page_system.cpp:1047
 msgctxt "search words"
 msgid "headphone speaker"
 msgstr "auriculares altavoces cascos"
 
-#: port/gpu/pcui/page_system.cpp:1041
+#: port/gpu/pcui/page_system.cpp:1049
 msgctxt "search words"
 msgid "debug"
 msgstr "depurar depuración"
 
-#: port/gpu/pcui/page_system.cpp:1092
+#: port/gpu/pcui/page_system.cpp:1100
 #, c-format
 msgid "No setting has \"%s\" in it."
 msgstr "Ningún ajuste contiene «%s»."
 
-#: port/gpu/pcui/page_system.cpp:1099
+#: port/gpu/pcui/page_system.cpp:1107
 msgid "A word from its name or from what it does."
 msgstr "Una palabra de su nombre o de lo que hace."
 
-#: port/gpu/pcui/page_system.cpp:1111
+#: port/gpu/pcui/page_system.cpp:1119
 msgid "Restart the game to apply this."
 msgstr "Reinicia el juego para aplicarlo."
 
-#: port/gpu/pcui/page_system.cpp:1123
+#: port/gpu/pcui/page_system.cpp:1131
 msgid "Custom"
 msgstr "Personalizado"
 
-#: port/gpu/pcui/page_system.cpp:1132
+#: port/gpu/pcui/page_system.cpp:1140
 msgid "Default"
 msgstr "Predeterminado"
 
-#: port/gpu/pcui/page_system.cpp:1181
+#: port/gpu/pcui/page_system.cpp:1189
 msgid "another button"
 msgstr "otro botón"
 
-#: port/gpu/pcui/page_system.cpp:1331
+#: port/gpu/pcui/page_system.cpp:1339
 msgid "No voice was found on this system, so nothing is read aloud."
 msgstr "No se ha encontrado ninguna voz en este sistema, así que no se lee nada."
 
-#: port/gpu/pcui/page_system.cpp:1375
+#: port/gpu/pcui/page_system.cpp:1383
 msgid "Applies after a restart."
 msgstr "Se aplica tras reiniciar."
 
-#: port/gpu/pcui/page_system.cpp:1377
+#: port/gpu/pcui/page_system.cpp:1385
 #, c-format
 msgid "Default: %s"
 msgstr "Por defecto: %s"
 
-#: port/gpu/pcui/page_system.cpp:1453
+#: port/gpu/pcui/page_system.cpp:1461
 msgid "Clear"
 msgstr "Borrar"
 
-#: port/gpu/pcui/page_system.cpp:1454
+#: port/gpu/pcui/page_system.cpp:1462
 msgctxt "more choices"
 msgid "More"
 msgstr "Más"
 
-#: port/gpu/pcui/page_system.cpp:1458
+#: port/gpu/pcui/page_system.cpp:1466
 msgid "Browse"
 msgstr "Examinar"
 
-#: port/gpu/pcui/page_system.cpp:1461
+#: port/gpu/pcui/page_system.cpp:1469
 msgid "Reset to default"
 msgstr "Restablecer"
 
-#: port/gpu/pcui/page_system.cpp:1497
+#: port/gpu/pcui/page_system.cpp:1505
 msgid "Primary"
 msgstr "Principal"
 
-#: port/gpu/pcui/page_system.cpp:1497
+#: port/gpu/pcui/page_system.cpp:1505
 msgid "Secondary"
 msgstr "Secundaria"
 
-#: port/gpu/pcui/page_system.cpp:1549
+#: port/gpu/pcui/page_system.cpp:1557
 msgid "Quit to title?"
 msgstr "¿Volver al título?"
 
-#: port/gpu/pcui/page_system.cpp:1621 port/gpu/ui/xenohelp.cpp:272 port/gpu/ui/xenopacks.cpp:201
+#: port/gpu/pcui/page_system.cpp:1629 port/gpu/ui/xenohelp.cpp:272 port/gpu/ui/xenopacks.cpp:201
 #: port/gpu/ui/xenopacks.cpp:329
 msgid "Open"
 msgstr "Abrir"
 
-#: port/gpu/pcui/page_system.cpp:1630
+#: port/gpu/pcui/page_system.cpp:1638
 msgid "Quit to desktop?"
 msgstr "¿Salir al escritorio?"
 
-#: port/gpu/pcui/page_system.cpp:1664
+#: port/gpu/pcui/page_system.cpp:1672
 msgid "System default"
 msgstr "Predeterminado del sistema"
 
-#: port/gpu/pcui/page_system.cpp:1664
+#: port/gpu/pcui/page_system.cpp:1672
 msgid "Follows the system's choice, also when it changes."
 msgstr "Sigue lo que elija el sistema, también si cambia."
 
-#: port/gpu/pcui/page_system.cpp:1667
+#: port/gpu/pcui/page_system.cpp:1675
 msgid "Not connected. The system default plays until it is back."
 msgstr "No conectado. Suena el predeterminado del sistema hasta que vuelva."
 
-#: port/gpu/pcui/page_system.cpp:1704
+#: port/gpu/pcui/page_system.cpp:1712
 msgid "Achievements unlock as you play once this is on."
 msgstr "Con esto activado, desbloqueas logros mientras juegas."
 
-#: port/gpu/pcui/page_system.cpp:1705
+#: port/gpu/pcui/page_system.cpp:1713
 msgid "They show on the Progress page, each with its badge."
 msgstr "Aparecen en la página Progreso, cada uno con su insignia."
 
-#: port/gpu/pcui/page_system.cpp:1720
+#: port/gpu/pcui/page_system.cpp:1728
 msgid "Next section"
 msgstr "Sección siguiente"
 
@@ -10759,10 +10785,6 @@ msgstr "Ocultar grupo"
 #: port/gpu/ui/photo.cpp:117
 msgid "Lens"
 msgstr "Objetivo"
-
-#: port/gpu/ui/photo.cpp:118
-msgid "Depth of field"
-msgstr "Profundidad de campo"
 
 #: port/gpu/ui/photo.cpp:121
 msgid "Focus distance"
@@ -13906,6 +13928,7 @@ msgstr "El disco está ocupado. Inténtalo de nuevo en un momento."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "No se pudo escribir la lista en %s."
+
 
 #~ msgid "%s was moved or deleted. Choose it again."
 #~ msgstr "%s se ha movido o borrado. Vuelve a elegirlo."

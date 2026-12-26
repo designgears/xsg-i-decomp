@@ -1,0 +1,100 @@
+#version 450
+// The 3D picture's last touches (eg_post.cpp).  FOCUS: where a cutscene's camera looks, in metres, eased from picture to picture (one
+// invocation).  BLUR: the depth of field, as photo mode's (eg_photo.comp), in close-ups only.  GRADE: a gentle film look, in place.
+#ifdef FOCUS
+layout(local_size_x = 1, local_size_y = 1) in;
+#else
+layout(local_size_x = 8, local_size_y = 8) in;
+#endif
+#ifdef GRADE
+layout(rgba16, set = 0, binding = 2) uniform image2D img;   // in place
+#else
+layout(set = 0, binding = 0) uniform sampler2D src;         // BLUR: the picture; FOCUS: the side targets' base (eg_side.h)
+layout(set = 0, binding = 1) uniform sampler2D depth;       // D32F, Z / 2^24, larger is nearer; 0: nothing there
+#ifdef FOCUS
+layout(r32f, set = 0, binding = 2) uniform image2D focus;   // 1 x 1, kept: metres, 0 none yet
+#else
+layout(rgba16, set = 0, binding = 2) writeonly uniform image2D img;
+layout(set = 0, binding = 3) uniform sampler2D focused;     // FOCUS's
+#endif
+#endif
+layout(push_constant) uniform P {
+    vec4 lens;          // z = lens.x / (depth * lens.y + lens.z); w: BLUR the widest blur in pixels, GRADE the strength 0..1
+    ivec4 at;           // xy: the scene's size in the side targets, z: their margin; w: FOCUS 1 take it at once (the first close-up after others)
+} p;
+
+#ifndef GRADE
+float Metres(ivec2 q) {
+    const float d = texelFetch(depth, q, 0).x;
+    return d > 0.0 ? p.lens.x / (d * p.lens.y + p.lens.z) : 1e5;
+}
+#endif
+
+#ifdef FOCUS
+// On the figure nearest the middle of the picture (a face in a close-up), else on what lies in the middle
+void main() {
+    float best = 1e9, z = Metres(p.at.xy / 2 + p.at.z);
+    for (int y = -4; y <= 4; ++y)
+        for (int x = -4; x <= 4; ++x) {
+            const ivec2 q = p.at.xy / 2 + ivec2(x * p.at.x, y * p.at.y) / 20 + p.at.z;
+            const int what = int(texelFetch(src, q, 0).a * 255.0 + 0.5);
+            const float apart = float(x * x + y * y);
+            if ((what & 0x40) != 0 && apart < best) best = apart, z = Metres(q);
+        }
+    const float was = imageLoad(focus, ivec2(0)).x;
+    z = min(z, 1e3);
+    // a cut to another shot (the focus moves by half or more) takes the new one at once; within a shot it follows in about ten pictures
+    const bool cut = was <= 0.0 || p.at.w != 0 || abs(z - was) > 0.5 * min(z, was);
+    imageStore(focus, ivec2(0), vec4(cut ? z : mix(was, z, 0.12)));
+}
+#endif
+
+#ifdef BLUR
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy), size = imageSize(img);
+    if (any(greaterThanEqual(o, size))) return;
+    const vec2 uv = (vec2(o) + 0.5) / vec2(size);
+    const float f = texelFetch(focused, ivec2(0), 0).x;
+    // close-ups only: a focus within 2.5 m blurs fully, one beyond 8 m not at all
+    const float most = p.lens.w * (1.0 - smoothstep(2.5, 8.0, f));
+    vec3 c = texelFetch(src, o, 0).rgb;
+    if (most > 0.5 && f > 0.0) {
+        #define WIDE(z) (most * min(abs((z) - f) / max((z), 1e-3), 1.0))
+        #define AT(t) (ivec2((t) * vec2(p.at.xy)) + p.at.z)
+        const float z = Metres(AT(uv)), r = WIDE(z);
+        if (r > 0.75) {
+            vec3 sum = c;
+            float w = 1.0;
+            for (int k = 1; k < 32; ++k) {
+                const float d = r * sqrt(float(k) / 32.0), a = float(k) * 2.39996323;
+                const vec2 t = clamp(uv + vec2(cos(a), sin(a)) * d / vec2(size), vec2(0.0), vec2(1.0));
+                const float zt = Metres(AT(t));
+                // what is nearer than this point blurs over it only as far as its own blur reaches; what is in focus does not bleed out
+                const float wt = zt < z ? clamp(WIDE(zt) - d + 1.0, 0.0, 1.0) : 1.0;
+                sum += texture(src, t).rgb * wt, w += wt;
+            }
+            c = sum / w;
+        }
+    }
+    imageStore(img, o, vec4(c, texelFetch(src, o, 0).a));
+}
+#endif
+
+#ifdef GRADE
+// A soft S-curve (a film's toe and shoulder) on each channel, livelier colour where there is little (vibrance: skin keeps its own), and
+// lights a little warmer, shadows a little cooler.  Black stays black, white white.
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy), size = imageSize(img);
+    if (any(greaterThanEqual(o, size))) return;
+    const vec4 was = imageLoad(img, o);
+    const float k = p.lens.w;
+    vec3 c = clamp(was.rgb, 0.0, 1.0);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.35 * k);
+    const float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    const float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    c = mix(vec3(y), c, 1.0 + 0.3 * k * (1.0 - sat));
+    const vec3 tint = mix(vec3(0.97, 1.0, 1.05), vec3(1.05, 1.0, 0.95), smoothstep(0.1, 0.9, y));
+    c *= mix(vec3(1.0), tint, k * smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.92, 1.0, y)));
+    imageStore(img, o, vec4(clamp(c, 0.0, 1.0), was.a));
+}
+#endif

@@ -973,6 +973,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->f.show = s.show;
     n->f.shape = s.shape;
     n->f.field = uint8_t(s.field);
+    n->f.cutscene = uint8_t(s.scene);
     ++g_done;
     Bury();
     /* With nothing drawn between the steps (frame_rate = original) a step's picture stays for the whole step: the time resolution =

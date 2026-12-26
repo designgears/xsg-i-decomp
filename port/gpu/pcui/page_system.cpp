@@ -298,27 +298,32 @@ Row CheatMember(const char* name, const char* help, int what, int step, std::fun
 }
 
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
-struct Look_ { const char* value; const char* kv[20][2]; };
+struct Look_ { const char* value; const char* kv[24][2]; };
 const Look_ kLooks[] = {
     /* First: Standard's keys are among its own.  native_scale differs from Standard's, so that choosing Standard after it says so. */
     {"deck", {{"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
               {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
-              {"display.frame_rate", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}, {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"}}},
+              {"display.frame_rate", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}, {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}}},
     {"pc", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "0"},
             {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
-            {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"}}},
+            {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}}},
     {"plus", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
               {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
-              {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"}}},
+              {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}}},
     /* Before Ultra: Ultra's keys and the additions that change the game's look (glow, bounce light, sharpening, rim light) */
     /* every effect on, the shadows and the occlusion deeper than Ultra's */
     {"remastered", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "75"},
                     {"renderer.ao", "65"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
                     {"renderer.antialiasing", "2"}, {"renderer.light_quality", "full"}, {"renderer.texture_filter", "smooth"}, {"renderer.glow", "35"},
-                    {"renderer.bounce_light", "40"}, {"renderer.sharpen", "40"}, {"renderer.rim_light", "50"}}},
+                    {"renderer.bounce_light", "40"}, {"renderer.sharpen", "40"}, {"renderer.rim_light", "50"},
+                    {"renderer.reflections", "40"}, {"renderer.depth_of_field", "50"}, {"renderer.color_grade", "50"}}},
     {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
                {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
-               {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"}}},
+               {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}}},
     /* The PS2 chip draws 4:3 and no shadows whatever widescreen and shadows say: not asked, so that the card check's fallback to it (xsg_gpu.cpp) shows as Original */
     {"ps2", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "off"}}},
     {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
@@ -327,7 +332,7 @@ const Opt kLookRows[] = {
     {"pc", N_("Standard"), N_("The game's own look, sharp and in widescreen.")},
     {"plus", N_("High"), N_("Adds dynamic shadows and finer edge smoothing.")},
     {"ultra", N_("Ultra"), N_("For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing.")},
-    {"remastered", N_("Remastered"), N_("Everything on, past Ultra: deeper shadows, glowing lights, light bouncing onto the characters, a rim of light round them and a sharper picture.")},
+    {"remastered", N_("Remastered"), N_("Everything on, past Ultra: deeper shadows, glowing lights, rim and bounce light, mirroring floors, cutscene depth of field and a film look.")},
     {"ps2", N_("Original"), N_("Exactly the image the PS2 produced, in 4:3.")},
     {"tv", N_("Original with CRT filter"), N_("The same, as seen on a tube television.")},
     {"deck", N_("Steam Deck"), N_("Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures.")}};
@@ -516,6 +521,9 @@ std::vector<Section> Make() {
         Slide("renderer.bounce_light", N_("Bounce light"), N_("Light from lit floors and walls falls softly on the characters near them."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.rim_light", N_("Rim light"), N_("A soft edge of light round the characters, in the colors of the place they stand in."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.sharpen", N_("Sharpening"), N_("Makes the 3D picture crisper after it is enlarged to your display. Text and menus are not touched."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.reflections", N_("Floor reflections"), N_("Shiny floors mirror what stands on them, as far as the picture shows it."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.depth_of_field", N_("Depth of field"), N_("In cutscene close-ups, what lies far from the character in focus is softly blurred, as a camera lens would."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.color_grade", N_("Color grading"), N_("A gentle film look: a soft contrast curve, livelier color, warmer lights and cooler shadows. Changes the original colors; text and menus are not touched."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Toggle("renderer.soft_particles", N_("Soft effects"), N_("Spell and fire effects fade out where they meet the floor, instead of ending in a straight line."))
             .Cost(N_("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.")).If(next),
         Choice("renderer.sky", N_("Sky"), N_("Clouds, stars and the views in the distance."),

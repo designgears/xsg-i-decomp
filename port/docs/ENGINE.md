@@ -215,6 +215,23 @@ fights do not play the same twice.
 - **Sharpening** (`sharpen`, 0..100, off by default; `eg_picture.comp SHARPEN`): after the scene is enlarged to the window and before glow, the
   interface and text, a contrast-adaptive cross of five (in the manner of AMD's CAS) on the 16-bit picture, kept from overshoot where the
   neighborhood is already near black or white, so no halos. Only on the 16-bit path (`picture::Convert`, scene only).
+- **Floor reflections** (`reflections`, 0..100, off by default; `eg_reflect.frag`, first in the light's hook, so the occlusion and the
+  figures' shadows fall on it too): where the side targets' normal faces the world's up (within about 23°), the view ray is mirrored and
+  marched through the scene's depth (20 growing steps, 5 halving ones, a thin hit so legs and railings do not smear); a hit takes the
+  picture's colour there, softly blurred. Weighed by a Fresnel term (0.15, more at a grazing view), faded toward the picture's edges, beyond
+  2.5 to 7 m and where the ray turns back to the camera, at most 0.7; and by the floor's own shade (its light against the brightest of 16
+  points around it), so a shadow at a figure's feet stays. Screen space only: what the picture does not show is not mirrored. Figures and
+  cut-outs never mirror, the sky is never what is mirrored. Seen 2026-12-26: the Elsa bridge's chair and consoles in its floor; KOS-MOS's
+  legs at the Dock Colony's door, her shadow kept.
+- **Depth of field** (`depth_of_field`, 0..100, off by default; `eg_post.comp FOCUS, BLUR`): in cutscenes only (`EgStep::scene`, a room `ev*`
+  of the kinds 1 to 3), never in photo mode, which has its own. The focus is the figure nearest the picture's middle (a grid of 9 x 9 in the
+  side targets' `base`), else what lies in the middle; it eases within a shot and jumps at a cut. Photo mode's disc of taps (32), at most
+  1.2% of the picture's height, at 100, and only in close-ups: a focus within 2.5 m blurs fully, one beyond 8 m not at all. At the window's
+  size after glow, before the interface. Seen 2026-12-26 in ev1020: the bridge crew's consoles soft behind a sharp face, hair
+  and shoulders clean at the edge, subtitles untouched.
+- **Color grading** (`color_grade`, 0..100, off by default; `eg_post.comp GRADE`): the last step on the scene before the interface, in place
+  on the 16-bit picture: a soft S-curve on each channel, more color where there is little (vibrance), lights a little warmer and shadows
+  cooler; black stays black and white white. It changes the original's colours, so it is a setting only (Remastered has it at 50).
 - **Glow** (`glow`, 0..100, off by default; `eg_glow.*`): bright pixels that shine spill a little over their edges. What shines: a surface that
   glows by its names (`base`'s flag, as for HDR), or, at half, where the picture is clearly brighter than its texture could be lit (and the sky);
   of those only the top of the range (from 0.6). Half size, five levels down and up (13 taps down, a tent up, each level 0.8 of the one finer),

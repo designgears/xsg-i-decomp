@@ -20,6 +20,8 @@ struct SceneState;
 void InitOcclusion(Vulkan::Device& dev);
 bool OcclusionSettings();               /* true: it is wanted */
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s);
+/* renderer.reflections: floors mirror what stands on them (eg_reflect.frag); after the occlusion, onto scene.color */
+void Reflect(Vulkan::CommandBuffer& cmd, const SceneState& s);
 
 /* A figure's parts (EgPart::slot: its actor + 1) that hide what is behind them, or (see_through) those blended over what is behind them,
    and not its picture in a polished floor: draw i of the picture is one.  Its box in the world, from its bones as its shadow is fitted;

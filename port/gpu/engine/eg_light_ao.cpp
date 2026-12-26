@@ -2,7 +2,8 @@
  * Occlusion: corners, furniture and feet, out of the depth and the normals of the picture (port/docs/spec/RENDER2_LIGHT.md L4).  It takes only
  * from the part of the light that comes from all around (Sides::share), and remembers nothing from one picture to the next.
  * Bounce light comes out of the same trace: what hides the open from a figure gives it back some of its own light (L6).  So does the rim light:
- * a figure's outline catches the light of what lies around it (renderer.rim_light).
+ * a figure's outline catches the light of what lies around it (renderer.rim_light).  Floors mirror what stands on them out of the same depth
+ * and normals (renderer.reflections, eg_reflect.frag).
  */
 #include <algorithm>
 #include <cmath>
@@ -46,18 +47,22 @@ const uint32_t kBounce[] = {
 const uint32_t kRim[] = {
 #include "eg_ao_rim.frag.inc"
 };
+const uint32_t kReflect[] = {
+#include "eg_reflect.frag.inc"
+};
 
 constexpr uint32_t kHigh = 800;         /* lines it is worked out in at most, however large the picture */
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay, *g_bounce, *g_rim;
+Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay, *g_bounce, *g_rim, *g_reflect;
 int g_strength;                         /* renderer.ao */
 int g_bounce_strength;                  /* renderer.bounce_light */
 int g_rim_strength;                     /* renderer.rim_light */
+int g_reflect_strength;                 /* renderer.reflections */
 bool g_small;                           /* renderer.light_quality */
 Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
 
-struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; int32_t edge[4]; float bounce[4]; };
+struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; int32_t edge[4]; float bounce[4], up[4]; };
 
 Vulkan::Program* Compute(const uint32_t* code, size_t bytes, uint32_t sampled, uint32_t storage, uint32_t push, uint32_t buffers = 0) {
     Vulkan::ResourceLayout l;
@@ -100,6 +105,9 @@ bool Lens(const SceneState& s, Uniform* u) {
     for (int k = 0; k < 3; ++k)
         for (int i = 0; i < 3; ++i) u->turn[k][i] = float(v.at.m[i][k]);      // by columns: the camera's axes are the rows
     u->turn[3][3] = 1;
+    // the world's up, as photo mode finds it (eg_photo.cpp Place): whichever way of its vertical axis the picture's top is
+    const double wy = v.at.m[1][1] * (v.fy < 0 ? 1 : -1) > 0 ? -1 : 1;
+    for (int i = 0; i < 3; ++i) u->up[i] = float(v.at.m[i][1] * wy);
     return true;
 }
 
@@ -140,16 +148,20 @@ void InitOcclusion(Vulkan::Device& dev) {
     rl.sets[0].sampled_image_mask = 0x1fe;
     rl.sets[0].meta[8].array_size = 1;
     g_rim = dev.request_program(vert, dev.request_shader(kRim, sizeof kRim, &rl));
-    warm::Name(g_lay, "eg.ao_lay"), warm::Name(g_bounce, "eg.ao_bounce"), warm::Name(g_rim, "eg.ao_rim");
+    Vulkan::ResourceLayout ml = fl;
+    ml.sets[0].sampled_image_mask = 0x1e;
+    g_reflect = dev.request_program(vert, dev.request_shader(kReflect, sizeof kReflect, &ml));
+    warm::Name(g_lay, "eg.ao_lay"), warm::Name(g_bounce, "eg.ao_bounce"), warm::Name(g_rim, "eg.ao_rim"), warm::Name(g_reflect, "eg.reflect");
 }
 
 bool OcclusionSettings() {
     g_strength = std::clamp(xsgcfg::GetInt("renderer.ao"), 0, 100);
     g_bounce_strength = std::clamp(xsgcfg::GetInt("renderer.bounce_light"), 0, 100);
     g_rim_strength = std::clamp(xsgcfg::GetInt("renderer.rim_light"), 0, 100);
+    g_reflect_strength = std::clamp(xsgcfg::GetInt("renderer.reflections"), 0, 100);
     g_small = xsgcfg::Get("renderer.light_quality") == "small";
     WantMargin(g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0);
-    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0;
+    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0 || g_reflect_strength > 0;
 }
 
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
@@ -242,6 +254,54 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     }
     cmd.end_render_pass();
     if (xsgprof::g_on) Took(std::move(from), cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT));
+    wait();
+}
+
+void Reflect(Vulkan::CommandBuffer& cmd, const SceneState& s) {
+    Uniform u = {};
+    if (!g_reflect_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
+    if (!(s.color->get_create_info().usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
+    const uint32_t m = s.sides->margin;
+    u.ray[2] -= u.ray[0] * float(m), u.ray[3] -= u.ray[1] * float(m), u.edge[0] = int32_t(m);
+    u.size[0] = int32_t(s.w + 2 * m), u.size[1] = int32_t(s.h + 2 * m), u.size[2] = int32_t(s.w), u.size[3] = int32_t(s.h);
+    u.up[3] = float(g_reflect_strength) * 0.01f;
+    /* what it mirrors is the picture as it is now: a copy, since the pass writes into it */
+    auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(s.w, s.h, s.color->get_format());
+    ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
+    ci.layout = Vulkan::ImageLayout::General;
+    static Vulkan::ImageHandle copy;
+    if (!copy || copy->get_width() != s.w || copy->get_height() != s.h || copy->get_format() != s.color->get_format()) copy = g_dev->create_image(ci);
+    if (!copy) {                            // (no room on the card: no reflections in this picture)
+        room::Failed();
+        return;
+    }
+    auto wait = [&] {
+        cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    };
+    wait();
+    cmd.copy_image(*copy, *s.color);
+    wait();
+    Vulkan::RenderPassInfo rp;
+    rp.num_color_attachments = 1;
+    rp.color_attachments[0] = &s.color->get_view();
+    rp.load_attachments = rp.store_attachments = 1;
+    cmd.begin_render_pass(rp);
+    cmd.set_opaque_state();
+    cmd.set_depth_test(false, false);
+    cmd.set_cull_mode(VK_CULL_MODE_NONE);
+    cmd.set_primitive_topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+    cmd.set_blend_enable(true);
+    cmd.set_blend_factors(VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+    cmd.set_blend_op(VK_BLEND_OP_ADD);
+    cmd.set_color_write_mask(7);
+    cmd.set_program(g_reflect);
+    std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+    const auto Near = Vulkan::StockSampler::NearestClamp;
+    cmd.set_texture(0, 1, s.sides->depth->get_view(), Near), cmd.set_texture(0, 2, s.sides->normal->get_view(), Near);
+    cmd.set_texture(0, 3, s.sides->base->get_view(), Near), cmd.set_texture(0, 4, copy->get_view(), Vulkan::StockSampler::LinearClamp);
+    cmd.draw(3);
+    cmd.end_render_pass();
     wait();
 }
 

@@ -12,6 +12,7 @@
 #include "eg_card.h"
 #include "eg_glow.h"
 #include "eg_hdr.h"
+#include "eg_post.h"
 #include "eg_room.h"
 #include "eg_side.h"
 #include "eg_warm.h"
@@ -225,6 +226,7 @@ void Init(Vulkan::Device& dev) {
     warm::Name(g_x, "eg.picture_x"), warm::Name(g_y, "eg.picture_y"), warm::Name(g_smooth, "eg.picture_smooth"), warm::Name(g_sharpen, "eg.picture_sharpen"), warm::Name(g_finish, "eg.picture_finish"), warm::Name(g_finish_hdr, "eg.picture_finish_hdr");
     warm::Name(g_fine_edges, "eg.fine_edges"), warm::Name(g_fine_weights, "eg.fine_weights"), warm::Name(g_fine_blend, "eg.fine_blend");
     glow::Init(dev);
+    post::Init(dev);
     hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
@@ -273,6 +275,7 @@ Plan Next(int64_t period) {
         p.sw = uint32_t(p.sw / over), p.sh = uint32_t(p.sh / over);
     p.smooth = r <= 1 ? g_set.smooth : 0;
     p.glow = glow::Wanted();
+    post::Wanted();
     p.format = VK_FORMAT_R16G16B16A16_UNORM;
     return p;
 }
@@ -385,6 +388,8 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
             Give(std::move(copy));
         }
     if (const Sides* const sides = scene && glow ? LastSides() : nullptr) glow::Lay(cmd, to, *sides, from.get_width(), from.get_height());
+    /* renderer.depth_of_field and renderer.color_grade: last, still before the interface */
+    if (scene) post::Lay(cmd, to, LastSides(), from.get_width(), from.get_height());
 }
 
 Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p) {

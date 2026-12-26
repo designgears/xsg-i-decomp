@@ -21,6 +21,7 @@
 #include "../between.h"
 #include "../gpu_prof.h"
 #include "../ui/pointer.h"
+#include "eg_post.h"
 #include "eg_program.h"
 #include "eg_room.h"
 #include "eg_side.h"
@@ -452,7 +453,7 @@ void InitLight(Vulkan::Device& dev) {
     g_shadow = dev.request_program(all, dev.request_shader(kShadowFrag, sizeof kShadowFrag, &fl));
     warm::Name(g_layers, "eg.layers"), warm::Name(g_shadow, "eg.shadow");
     g_before = DrawMaps;
-    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { Occlusion(cmd, s), LayOver(cmd, s); };
+    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { post::Saw(s), Reflect(cmd, s), Occlusion(cmd, s), LayOver(cmd, s); };
     InitOcclusion(dev);
 }
 

@@ -8,6 +8,7 @@ layout(std140, set = 0, binding = 0) uniform Occlusion {
     vec4 how;           // x strength, y radius (m), z how thick the room's things are taken to be (m), w figures
     ivec4 edge;         // x: the margin, the side targets' pixels around the picture
     vec4 bounce;        // x: how much of the light that comes back from what is near a figure falls on it (eg_ao_lay.frag BOUNCE); y: the rim's (RIM)
+    vec4 up;            // xyz: the world's up, seen from the camera; w: how strongly floors mirror (eg_reflect.frag)
 } l;
 
 float Z(float depth) { return depth > 0.0 ? l.lens.x / (depth * l.lens.y + l.lens.z) : 0.0; }

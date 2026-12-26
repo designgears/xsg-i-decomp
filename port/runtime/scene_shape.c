@@ -20,6 +20,13 @@ static float g_in;                              /* 0..1: how far the bars have c
 /* The width in the GS's pixels the picture being built is drawn at; 0: the window's */
 unsigned xsg_scene_shape(void) { return xsg_eg_on() ? g_shape : 0; }
 
+/* 1: a cutscene is playing (an ev scene, the field loop running, no fight): the new engine's depth of field is for these (eg_post.cpp) */
+int xsg_scene_cutscene(void)
+{
+    const int kind = xsg_game_kind();
+    return !strncmp(xsg_room_scene, "ev", 2) && kind >= 1 && kind <= 3;
+}
+
 /* The cutscene's shape now, 0: none */
 static unsigned wanted(unsigned wide, int kind)
 {
