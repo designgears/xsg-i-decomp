@@ -114,7 +114,10 @@ int States(const HudUnit& u, float x, float y, float w) {
     int rows = u.nstat ? 1 : 0;
     for (int i = 0; i < u.nstat && i < HUD_STATS; ++i) {
         const HudStat& s = u.stat[i];
-        const float cw = TextW(kMicro, s.name) + 38;
+        char left[8] = "";     // the turns until it wears off
+        if (s.turns > 0) std::snprintf(left, sizeof left, "%d", s.turns);
+        const float lw = left[0] ? TextW(kMicro, left) + 8 : 0;
+        const float cw = TextW(kMicro, s.name) + 38 + lw;
         if (at > 0 && at + cw > w) at = 0, y += 31, ++rows;
         const float in = In(Key("stat", u.key, s.kind * 100 + s.name[0]), 0.18f), keep = ui.a;
         ui.a *= in;
@@ -124,6 +127,7 @@ int States(const HudUnit& u, float x, float y, float w) {
         Fill({r.x, r.y, 3, r.h}, col);
         Icon(kIcoS, StatIcon(s.kind), r.x + 17, r.cy(), col);
         Text(kMicro, r.x + 32, r.cy() + 1, c::kText, s.name);
+        if (left[0]) Text(kMicro, r.r() - 8, r.cy() + 1, col, left, kRt);
         ui.a = keep;
         at += cw + 5;
     }

@@ -625,6 +625,10 @@ can carry the same gun on two places, so its rows start with the place as the A.
 own words and the slot's mount code (`hud.c technique`: "R. Arm", "L. Shoulder"), also before "Empty" or "4 AP short".
 At text size 150 the longest weapon name (WCT02AG4) and "R. Shoulder · Near, Hit" fit (`.work/shots/wide2/h2_poke.jpg`).
 
+The status chips under a party card and the target show how many of that unit's turns a status has left, as the game
+counts them (`CalcUnitParam` +0xCC, `HudStat.turns`); a status that does not wear off by itself (the game's 0xFF, or one an
+equipment forces) shows no number.
+
 The PS2's own windows and battle tasks still run: they hold the rules (which move can be used, how long a line stays,
 where the cursor is). Only their drawing is silenced, by `xsg_ui_modern()` around it or `xsg_print_quiet` for a whole
 list. A new part is published from where the PS2 version is drawn, with text through `pm_text` (UTF-8, buttons as

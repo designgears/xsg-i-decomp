@@ -406,8 +406,11 @@ static int stat_kind(int u, int v)
     return kind[v / 24 & 3][u / 22 % 6];
 }
 
+extern int calcStatBit2Idx(int mask);
+
 static void stats(HudUnit *o, ObjectTask *u)
 {
+    const unsigned char *up = calcUPGet(u);
     int cat, i;
 
     for (cat = 0; cat < 7; cat++)
@@ -422,6 +425,11 @@ static void stats(HudUnit *o, ObjectTask *u)
             s->good = cat == 2 || cat == 3 || cat == 6;
             s->kind = stat_kind(statTbl[cat][i].u, statTbl[cat][i].v);
             pm_text(s->name, sizeof s->name, *name);
+            s->turns = 0;   /* calc.c calcStatSet / calcStatTurn: a set one counts down in statTurnCount, 0xFF never */
+            if (u16at(up, 0xAC + cat * 2) & statTbl[cat][i].mask) {
+                const int t = up[0xCC + cat * 16 + calcStatBit2Idx(statTbl[cat][i].mask)];
+                s->turns = t != 0xFF ? t : 0;
+            }
             o->nstat++;
         }
 }

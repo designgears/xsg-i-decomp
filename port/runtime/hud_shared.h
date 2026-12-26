@@ -58,6 +58,7 @@ typedef struct {
     int32_t good;                   /* 1 helps, 0 hurts */
     int32_t kind;                   /* HUD_ST_* */
     char name[24];
+    int32_t turns;                  /* its unit's turns until it wears off; 0: it does not by itself */
 } HudStat;
 enum { HUD_ST_OTHER = 0, HUD_ST_STOP, HUD_ST_SLOW, HUD_ST_POISON, HUD_ST_DOWN, HUD_ST_SEAL, HUD_ST_CONFUSED, HUD_ST_SLEEP,
        HUD_ST_CURSE, HUD_ST_UP, HUD_ST_FAST, HUD_ST_AP, HUD_ST_GUARD, HUD_ST_REVIVE, HUD_ST_DOUBLE };
