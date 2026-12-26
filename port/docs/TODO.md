@@ -712,20 +712,29 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 - Upgrading from an older release (`MENU.md`, Coming from v0.1.48 and before; 2026-12-26): only the v0.1.48 Linux release, run
   headless in a home of its own (`.work/tools/upgrade/scripts/`), then today's 64-bit game on Linux. Not the Windows or Mac
   releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. v0.1.46's settings.ini was
-  made by hand from its table, not by its build.
+  made by hand from its table, not by its build. A memory card folder written by today's build: v0.1.48 lists its save
+  (time, money, party) on its save screen, not loaded there; today's build imports it into the PC saves and loads it.
 - A save or settings.ini killed in the middle of its write, or on a full disk (2026-12-26, Linux, 64-bit game): killed for real
   before each of its file calls (a preloaded library counting open, write, fsync, rename; `.work/tools/upgrade/scripts/fault.c`,
   `kill_save.py`), the quicksave over an earlier one and xsg-gpu's settings.ini; then out of space from a call on (ENOSPC, a
   short write first). The quicksave or its `.bak` loaded after every kill; on a full disk the player was told and both files
   stayed. settings.ini stayed whole every time. Not on Windows (rename over a file held by a virus scanner: tried for about
   a second, `win_files.cpp`, `pm_save.c` fs_move), not a real power cut (only a process killed; the disk's cache was not
-  dropped). The classic UI's memory card (`memcard.c`) writes its files in place, as the PS2's card did: a kill there can
-  still spoil that card's save.
+  dropped). The classic UI's memory card folder (`memcard.c`, `spec/save.md`): the save screen over an earlier save
+  (v0.1.48's card), killed before each of its 31 file calls on a fresh copy of that card, then run again on what each kill
+  left; out of space from the icon.sys, icon and data writes; out of space at the data write, then room again and a
+  second save in the same session (`ks_card.py`). The old save or the new one was listed and readable every time, and
+  on a full disk the game said "Save failed." and listed the old one. Not seen: a load from the classic Load screen
+  after each kill (only its list, which reads the data), a kill after icon.sys but before the data with a different
+  place name (the list would show the new name over the old data until the next save).
 - The save and settings writes on Windows, read in the code only (2026-12-26). To look at on a real machine: a save and a
   Settings change while Defender scans the folder (the rename is tried for about a second, then the save says it failed
   and settings.ini is tried again 5 s later); a user name with letters outside ASCII (`_wfopen`, `_wgetenv`); an old
   release's card in `%LOCALAPPDATA%\xsg\mc0` listed by Load; settings.ini written with CRLF line ends and read back; a
-  full disk's message; Saved Games moved to OneDrive (files only in the cloud).
+  full disk's message; Saved Games moved to OneDrive (files only in the cloud). The memory card folder's writes
+  (`memcard.c`: `_commit`, `MoveFileExA` with narrow paths, tried for about a second) were not even compiled for
+  Windows: a classic save over an earlier one while Defender scans `%LOCALAPPDATA%\xsg\mc0`, and a user name outside
+  ASCII.
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
   ending's save screen played in legs (0c, with tower 1's weight lift; towers 2 and 3 as a walkthrough has them, `towers3`).
   The Song of Nephilim's optional finds too: Segment Address 12 into cf2810 and its W Hammer Rod (`end_tw_sa12`,
