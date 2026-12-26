@@ -221,6 +221,33 @@ scenery that was never there: `port/runtime/wide_frame.c`, a line each (the scen
 pixels), carried by `EgStep.show`, so with `renderer.engine = new` only.  ev2401 (the hangar's back wall, which ends at 16:9 too) and
 ev2090 (the galley's open door) are framed at 588, about 3:2.
 
+## Cutscene shape (`[display] cutscene_shape`, `port/runtime/scene_shape.c`)
+
+The player may show the scenes drawn by the engine (`ev…`, new engine only) narrower than the rest of the game: 4:3, 16:10, 16:9 or 21:9,
+black at the sides; `game` (the default) as everything else.  The field, fights and menus keep `widescreen`; a shape within 3 % of the
+window's width or wider is the window's, so nothing changes there.
+
+- The game side picks the width once per step (`xsg_scene_shape_next`, after `EngineEnd` in `eg_next.cpp`): while `xsg_room_scene` is
+  an `ev` scene and the field loop runs it (`xsg_game_kind`, `src/main/game.c`: 1 to 3, so not in a fight), the shape's width in the
+  GS's pixels (512, 616, 684, 896), else 0.  It goes there over 30 vblanks, eased, never in one frame: an `ev` scene often opens with a
+  crossfade from the field's last picture, and cut at once that lit picture jumped from wide to 4:3 in the middle of the fade
+  (`.work/shots/display/f1_3440_43/` against `f2_3440_43/`).  Between rooms (kind 0) it holds for up to 10 vblanks, so a scene that
+  follows a scene keeps its bars through the black.
+- The width rides on `EgStep.shape` (the old padding).  The game's culling goes by it too (`xsg_widescreen_cull` in `settings.c`):
+  scenery left out beside the narrower picture is not drawn.
+- The engine plans its picture at the window's width and narrows it (`Shaped` in `eg_scene.cpp`), the way films and 4:3 2D were
+  already narrowed (`Narrow`).  A ring of the last eight narrowings, keyed by the picture's width, tells the presenter how wide a
+  picture is (`NarrowWide`), so one that is still in the swapchain's queue when the width changes is shown at its own width
+  (`FrameW` in `xsg_gpu.cpp`): no single frame stretched or squeezed.
+- The HUD follows what is shown (`xsgshape::Shown`, `ShownW` in `picture_shape.cpp`; `ui.cpp Begin`): the skip prompt and the
+  subtitles (`dialog.cpp Caption`, wrapped within the picture) stay inside it; the System page and other full-window screens ignore it.
+
+Seen (2026-12-26, `.work/tools/display/shape.py`, `chain.py`, `field.py`; pictures in `.work/shots/display/`): ev1200 from the Theater at
+3440x1440 in 16:9 and at 1920x1080 in 4:3 with `frame_rate = 120`, its start, the skip prompt, a pause and its end, a skip into ev1210
+(the bars stay through the black), and the field's jump into ev1200 (the bars slide in during the crossfade).  Not changed and seen
+the same with `game`: the Theater's first picture and the scene's pause card are 4:3 (the film-narrowing of 2D-only pictures).  Not
+seen: a fight that starts straight from a cutscene (its swirl reads the screen copy at the shape's width).
+
 ## Where a field room's set ends beside 4:3 (`port/gpu/engine/eg_edges.cpp`)
 
 By the game's own camera 45 field rooms (23 sets) end inside the wide picture, 26 of them at 16:9 too (every room once where she

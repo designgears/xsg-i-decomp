@@ -740,6 +740,12 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 
 ## Features
 
+- Cutscene shape (CAMERA.md "Cutscene shape", 2026-12-26): a fight that starts straight from a cutscene not seen (the swirl reads the
+  screen copy at the shape's width); the Theater's first picture and a paused scene are 4:3 with every shape (as with `game`: 2D-only
+  pictures are narrowed like films); Windows and macOS not run.
+- Monitor (MENU.md "The monitor", 2026-12-26): seen only in `kwin_wayland --virtual` with two outputs (Wayland and its Xwayland); not on
+  Windows, macOS, GNOME or Sway, nor with real monitors, whose names may differ between SDL's Wayland and X11 drivers more than KWin's
+  virtual ones; a display unplugged while the game runs not tried (the event places the window again, read only).
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the pauses for the randomizer and New Game+
   not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's

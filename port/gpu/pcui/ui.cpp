@@ -238,8 +238,9 @@ void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav,
     ui.W = w / ui.s;
     const float cw = std::min(ui.W - 112, 1800.0f);
     ui.page = {(ui.W - cw) * 0.5f, 0, cw, ui.H};
-    /* The HUD at the sides of the scene drawn wide: in a window wider than that (32:9 past widescreen's 24:9) it stood out in the black */
-    const float pic = xsgshape::WideW() > 512 ? std::min(ui.W, 1440.0f * float(xsgshape::WideW()) / 512.0f) : ui.W;
+    /* The HUD at the sides of the scene drawn wide: in a window wider than that (32:9 past widescreen's 24:9, a cutscene's shape) it
+       stood out in the black */
+    const float pic = xsgshape::WideW() > 512 ? std::min(ui.W, 1440.0f * float(xsgshape::ShownW()) / 512.0f) : ui.W;
     ui.scene = (ui.W - pic) * 0.5f;
     ui.side = 40 + ui.scene + std::max(0.0f, (pic - 1440) * 0.5f) * float(std::clamp(xsgcfg::GetInt("display.hud_inset"), 0, 100)) / 100;   // 1440: 4:3, which every part fits
     if (t != g_last_t) ui.dt = g_last_t > 0 ? float(std::clamp(t - g_last_t, 0.0, 0.1)) : 1 / 60.0f, ++g_frame;   // the HUD and a notice share a frame

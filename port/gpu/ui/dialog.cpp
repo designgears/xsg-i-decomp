@@ -126,7 +126,7 @@ R Found(const HudWin& w, int slot) {
 void Caption(const HudWin& w) {
     const bool top = w.y + w.h / 2 < 200;
     const float k = TextK();
-    const std::vector<std::string> lines = Lines(w, k, ui.W - 160);
+    const std::vector<std::string> lines = Lines(w, k, ui.W - 2 * ui.scene - 160);     // within the scene's picture (a cutscene's shape)
     const float pitch = kPitch * k, h = pitch * float(lines.size()), y0 = top ? 60 : 1080 - 62 - h;
     float tw = 0;
     for (const std::string& s : lines) tw = std::max(tw, TextW(kTalk, s.c_str()) * k);

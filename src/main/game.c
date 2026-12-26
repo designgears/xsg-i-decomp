@@ -2723,6 +2723,11 @@ int GameModeDebugMenu(void)
 extern void xglRenderClearOff(void);
 extern void nmlModelSetFadeInCancel(int frames);
 
+#ifdef PORT_HOST
+/* What the field loop does now (port/runtime/scene_shape.c): 2 the field, 3 a scene in it, 5 a fight; 0 outside Game */
+int xsg_game_kind(void) { return gameLoopCG.kind; }
+#endif
+
 void Game(void)
 {
     int i;

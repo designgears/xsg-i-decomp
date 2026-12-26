@@ -147,9 +147,10 @@ struct Frame {
     uint32_t unnamed = 0;               /* textures nobody can say the origin of: those draws are left out */
     uint32_t large = 0;                 /* ... that cover a good part of the picture: the last one stays a moment (Complete) */
     uint32_t show = 0;                  /* framed at this width in the GS's pixels, black beside it; 0: all of it (EgStep.show) */
+    uint32_t shape = 0;                 /* the whole picture drawn at this width in the GS's pixels, a cutscene's; 0: the window's (EgStep.shape) */
     uint8_t field = 0;                  /* a field room by the game's camera; 2: whose set ends beside 4:3 (EgStep.field) */
     std::shared_ptr<Before> before = std::make_shared<Before>();
-    void Clear() { items.clear(), parts.clear(), joints.clear(), cams.clear(), prims.clear(), prim_vertices.clear(), unnamed = large = show = 0, field = 0, before = std::make_shared<Before>(); }
+    void Clear() { items.clear(), parts.clear(), joints.clear(), cams.clear(), prims.clear(), prim_vertices.clear(), unnamed = large = show = shape = 0, field = 0, before = std::make_shared<Before>(); }
 };
 /* An empty frame, with the room of one that went (eg_frames.cpp) */
 Frame TakeFrame();

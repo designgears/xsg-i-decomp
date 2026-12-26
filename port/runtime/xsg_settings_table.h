@@ -48,6 +48,7 @@ XSG_SETTING("display.screen_shake", 0, "100", "0..100", 1, "How much camera shak
 XSG_SETTING("display.flashes", 0, "100", "20..100", 1, "How bright full-screen flashes are, in fights and scenes (percent; a flash still shows at the lowest, and a fade to white between two scenes stays whole; the new graphics engine).")
 XSG_SETTING("display.color_safe", 0, "0", "0|1", 1, "1: marks told apart by color alone take colors every kind of color blindness keeps apart; a ring marks enemies on the maps, a warning sign a party member low on HP.")
 XSG_SETTING("display.widescreen", 0, "auto", "auto|0|1", 1, "Widescreen (new engine): the 3D scene drawn wider, the PS2 2D in the center. auto: as wide as the window, up to 24:9; 1: up to 16:9; 0: off (display.aspect).")
+XSG_SETTING("display.cutscene_shape", 0, "game", "game|4:3|16:10|16:9|21:9", 1, "The picture's shape in cutscenes (new engine), black beside it; game: as the rest of the game. A shape as wide as the window or wider fills the window.")
 XSG_SETTING("display.hud_inset", 0, "0", "0..100", 1, "How far the HUD (health, turns, minimap, goal, prompts) stands in from the screen's sides, for ultrawide displays (percent; 0: at the edges, 100: within the middle 4:3).")
 XSG_SETTING("display.minimap", 0, "1", "0|1", 1, "The room's map in a corner while you explore (modern UI).")
 XSG_SETTING("display.minimap_turn", 0, "camera", "camera|north", 1, "The minimap turns with the camera, or keeps north up.")

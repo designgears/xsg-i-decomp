@@ -34,6 +34,8 @@ extern int camDisp;
 extern void TCAMERA_update(void), GameCamera(void), xglStudioMove(void), xsg_play_camera(void);
 extern int xsg_freecam_on(void);
 extern unsigned xsg_wide_show(void);     /* wide_frame.c */
+extern "C" unsigned xsg_scene_shape(void);       /* scene_shape.c */
+extern "C" void xsg_scene_shape_next(void);
 extern char xsg_room_scene[16];         /* rooms.c */
 extern unsigned xsg_eg_cameras;     /* PLAY_ctrl 1, TCAMERA_update 2, game.c's GameCamera 4: they have moved the cameras in this step */
 extern unsigned xsg_eg_steered;     /* GameCfPlayerMove has turned the player in this step */
@@ -295,10 +297,11 @@ extern "C" void xsg_eg_step(void) {
     xsg_eg_cameras = 0, xsg_eg_steered = 0;
     const long long t1 = Ns();
     const EgStep s = {xsg_frame, g_pad ? g_pad : xsg_frame, u32((t1 - g_pad_ns) / 1000), u32((t1 - t0) / 1000), looks, xsg_wide_show(),
-                     !looks && !xsg_freecam_on() && !std::strncmp(xsg_room_scene, "cf", 2) ? 1u + SetEnds(xsg_room_scene) : 0u, 0};
+                     !looks && !xsg_freecam_on() && !std::strncmp(xsg_room_scene, "cf", 2) ? 1u + SetEnds(xsg_room_scene) : 0u, xsg_scene_shape()};
     const u32 len = u32(sizeof s + (looks ? sizeof(HudLook) : 0));
     auto* const o = static_cast<u8*>(xsggpu::EngineBegin(len));
     std::memcpy(o, &s, sizeof s);
     if (looks) std::memcpy(o + sizeof s, &hud->look[(n - 1) % HUD_LOOKS], sizeof(HudLook));
     xsggpu::EngineEnd(EG_STEP, 0, len);
+    xsg_scene_shape_next();
 }

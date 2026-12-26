@@ -965,7 +965,7 @@ struct Renderer {
         auto cmd = dev->request_command_buffer();
         std::vector<Vulkan::ImageHandle> chain;
         Vulkan::ImageHandle img;
-        if (still) img = xsgstill::Thumb(*dev, *cmd, *src, sx, sy, sw, sh, int(w), int(h), dw, dw * kNarrowW / xsgshape::WideW(), chain);
+        if (still) img = xsgstill::Thumb(*dev, *cmd, *src, sx, sy, sw, sh, int(w), int(h), dw, FrameW(*src, dw), chain);
         else src = Halve(*cmd, src, &sx, &sy, &sw, &sh, int(w), int(h), chain), img = Scaled(*cmd, *src, sx, sy, sw, sh, int(w), int(h));
         cmd->copy_image_to_buffer(*buf, *img, 0, {}, {w, h, 1}, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1});
         cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
@@ -989,6 +989,11 @@ struct Renderer {
         if (src) last_image_w = uint32_t(sw), last_image_h = uint32_t(sh);
         BlitPicture(cmd, bb, src, sx0, sy0, sw, sh, src_h, wide, fit, crt, game_rect);
     }
+    /* How much of a picture dw wide when fitted one without the side bands takes: the 4:3 frame, or a cutscene drawn narrower
+       ([display] cutscene_shape) its own width; shape: that cutscene's, 0 none */
+    static int FrameW(const Vulkan::Image& src, int dw, uint32_t* shape = nullptr) {
+        return dw * std::max(int(eg::NarrowWide(src, shape)), kNarrowW) / xsgshape::WideW();
+    }
     /* The part of `src` at sx0, sy0 onto bb; rect: where the GS frame's part of it went. */
     void BlitPicture(Vulkan::CommandBuffer& cmd, const Vulkan::Image& bb, const Vulkan::Image* src, int sx0, int sy0, int sw, int sh,
                      int src_h, bool wide, bool fit, bool crt, float rect[4]) {
@@ -1003,7 +1008,12 @@ struct Renderer {
         // a frame without side bands is pillarboxed into it.
         const bool ws = fit && Widescreen();
         const int cw = ws ? dw * kNarrowW / xsgshape::WideW() : dw, cx0 = x0 + (dw - cw) / 2;
-        if (ws && !wide) { x0 = cx0; dw = cw; }
+        uint32_t shape = 0;
+        if (ws && !wide) {
+            const int fw = FrameW(*src, dw, &shape);
+            x0 += (dw - fw) / 2, dw = fw;
+        }
+        if (fit) xsgshape::Shown(pcui::Active() ? 0 : int(shape));     // the HUD within a cutscene's shape; a menu over it as wide as ever
         cmd.barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT);
         rect[0] = float(cx0); rect[1] = float(y0); rect[2] = float(cw); rect[3] = float(dh);

@@ -207,7 +207,8 @@ int xsg_cfg_on(const char *key)
 float xsg_widescreen_cull(void)
 {
     extern unsigned xsg_gpu_wide_w(void); /* gpu_client.cpp */
-    const unsigned w = xsg_gpu_wide_w();
+    extern unsigned xsg_scene_shape(void); /* scene_shape.c: a cutscene drawn narrower */
+    const unsigned w = xsg_scene_shape() ? xsg_scene_shape() : xsg_gpu_wide_w();
     return w > 512 ? (float)w / 512.0f : 1.0f;
 }
 

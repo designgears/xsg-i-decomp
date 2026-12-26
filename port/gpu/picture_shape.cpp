@@ -2,6 +2,7 @@
 #include "picture_shape.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <string>
 
@@ -30,6 +31,14 @@ void SetWindow(int w, int h) {
     g_auto = std::clamp(int(std::ceil(h / 448.0 - 0.15)), 1, 8);
 }
 int WideW() { return eg::On() ? 512 + 2 * int(g_mx) : 512; }
+namespace {
+std::atomic<int> g_shown;   // (set by the thread that shows pictures, read by the HUD's)
+}  // namespace
+void Shown(int w) { g_shown.store(w, std::memory_order_relaxed); }
+int ShownW() {
+    const int s = g_shown.load(std::memory_order_relaxed), w = WideW();
+    return s > 0 && s < w ? s : w;
+}
 int ScaleWanted() {
     const int s = xsgcfg::GetInt("renderer.native_scale");
     return s > 0 ? std::min(8, s) : g_auto;   // auto: 0

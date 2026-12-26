@@ -703,18 +703,32 @@ void Framed(Vulkan::CommandBuffer& cmd, const Vulkan::Image& out, float wide, fl
 
 /* The width of the last pictures of the 4:3 frame alone, 0: none.  Nothing is drawn beside the frame (a film, a screen of plain sprites):
    what is there is an older picture's, and the filters would lay it over the frame's edges as a line.  So such a picture is the frame,
-   shown between the window's black bars as the GS's is.  (Read by the threads that show pictures) */
-std::atomic<uint32_t> g_narrow;
-void Narrow(picture::Plan& p) {
-    const float k = 512.0f / p.wide;
-    p.w = uint32_t(std::lround(float(p.w) * k)), p.sw = uint32_t(std::lround(float(p.sw) * k)), p.wide = 512.0f;
-    g_narrow = p.w;
+   shown between the window's black bars as the GS's is.  A cutscene's shape (Frame.shape) is drawn so too, at its width, which slides.  The newest few
+   such widths, each with the GS's width it is and the cutscene's shape around it: an older picture may still be shown.  (Read by the
+   threads that show pictures) */
+constexpr size_t kNarrows = 8;
+std::atomic<uint64_t> g_narrow[kNarrows];
+std::atomic<uint32_t> g_narrow_next;
+void Narrow(picture::Plan& p, float to, uint32_t shape) {
+    const float k = to / p.wide;
+    p.w = uint32_t(std::lround(float(p.w) * k)), p.sw = uint32_t(std::lround(float(p.sw) * k)), p.wide = to;
+    const uint64_t v = p.w | uint64_t(uint32_t(to)) << 32 | uint64_t(shape) << 48;
+    if (g_narrow[(g_narrow_next + kNarrows - 1) % kNarrows] != v) g_narrow[g_narrow_next++ % kNarrows] = v;
+}
+void Shaped(picture::Plan& p, const Frame& f) {
+    static uint32_t full;
+    if (p.w != full) {          // another window: the widths it had mean nothing now
+        full = p.w;
+        for (auto& n : g_narrow) n = 0;
+    }
+    const uint32_t shape = f.shape && float(f.shape) < p.wide ? f.shape : 0;
+    if (p.wide > 512.0f && !Beside(f)) Narrow(p, 512.0f, shape);
+    else if (shape) Narrow(p, float(shape), shape);
 }
 
 Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
     g_plan = picture::Next(period);
-    if (g_plan.wide > 512.0f && !Beside(f)) Narrow(g_plan);
-    else if (g_plan.w == g_narrow) g_narrow = 0;
+    Shaped(g_plan, f);
     WantSides(64, false);
     const bool lay_edges = edges::Wanted(f, g_plan.wide, SidesWanted());
     WantSides(64, lay_edges);                     // (before the parts are built: what the sides draw is worked out with them)
@@ -898,7 +912,7 @@ const Mesh* MeshOf(uint32_t id) {
 static bool Same(const Step& a, const Step& b) {
     const Frame &x = a.f, &y = b.f;
     const auto pod = [](const auto& u, const auto& v) { return u.size() == v.size() && (u.empty() || !std::memcmp(u.data(), v.data(), u.size() * sizeof u[0])); };
-    if (x.show != y.show || x.field != y.field || a.s.looks != b.s.looks || (a.s.looks && std::memcmp(&a.look, &b.look, sizeof a.look)) || x.parts.size() != y.parts.size() ||
+    if (x.show != y.show || x.shape != y.shape || x.field != y.field || a.s.looks != b.s.looks || (a.s.looks && std::memcmp(&a.look, &b.look, sizeof a.look)) || x.parts.size() != y.parts.size() ||
         x.prims.size() != y.prims.size() || !pod(x.items, y.items) || !pod(x.joints, y.joints) || !pod(x.cams, y.cams) || !pod(x.prim_vertices, y.prim_vertices))
         return false;
     for (size_t i = 0; i < x.parts.size(); ++i) {
@@ -943,6 +957,7 @@ static void Complete(const EgStep& s, const HudLook* look) {
     n->came = xsgrate::Ns();
     n->f.vsync = s.frame;
     n->f.show = s.show;
+    n->f.shape = s.shape;
     n->f.field = uint8_t(s.field);
     ++g_done;
     Bury();
@@ -1291,7 +1306,16 @@ const Vulkan::ImageHandle& Picture() {
     }
     return g_on ? g_picture : none;
 }
-bool Narrow(const Vulkan::Image& picture) { return g_narrow && picture.get_width() == g_narrow; }
+uint32_t NarrowWide(const Vulkan::Image& picture, uint32_t* shape) {
+    for (size_t i = 0, at = g_narrow_next; i < kNarrows; ++i)       // the newest first
+        if (const uint64_t v = g_narrow[(at + kNarrows - 1 - i) % kNarrows]; v && uint32_t(v) == picture.get_width()) {
+            if (shape) *shape = uint32_t(v >> 48);
+            return uint32_t(v >> 32) & 0xffff;
+        }
+    if (shape) *shape = 0;
+    return 0;
+}
+bool Narrow(const Vulkan::Image& picture) { return NarrowWide(picture) != 0; }
 
 Vulkan::ImageHandle Show(int64_t ns, const double mouse[2], Seen* seen) {
     if (!g_on) return {};

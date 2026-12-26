@@ -317,6 +317,11 @@ std::vector<Section> Make() {
         Choice("game.unfocused", "When in background", "What the game does while another window is active.",
                {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
         shape,
+        Choice("display.cutscene_shape", "Cutscene shape", "The shape of cutscenes, with black bars at the sides. Battles, the field and menus keep the "
+               "aspect ratio above.",
+               {{"game", "Same as the game", ""}, {"4:3", "4:3", "As the scenes were staged."}, {"16:10", "16:10", ""}, {"16:9", "16:9", ""},
+                {"21:9", "21:9", ""}}).If(xsgdraw::Engine)
+            .Off([] { return xsgshape::WideW() <= 512 ? "Only used when the aspect ratio is wider than 4:3." : nullptr; }),
         Choice("display.frame_rate", "Frame rate", "Draws additional frames between the game's own for smoother motion. The speed of the game does not change.",
                {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
                 {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},

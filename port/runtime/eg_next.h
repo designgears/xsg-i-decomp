@@ -20,7 +20,7 @@ typedef struct {
     uint32_t looks;             /* 1: the third-person camera's, a HudLook, follows */
     uint32_t show;              /* the width in the GS's pixels this picture is framed at, black beside it; 0: all (wide_frame.c) */
     uint32_t field;             /* a field room by the game's camera, where its set ends beside 4:3 is black (eg_edges.cpp); 2: one whose set does */
-    uint32_t pad_;
+    uint32_t shape;             /* the width in the GS's pixels the whole picture is drawn at, a cutscene's shape (scene_shape.c); 0: the window's */
 } EgStep;
 
 /* EG_NEXT, then the model's matrices, n of 4 x 4: those that a block's list names (EgMesh.block at 0x30, from 1) */
