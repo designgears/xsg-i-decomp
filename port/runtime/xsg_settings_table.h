@@ -25,6 +25,8 @@
 /* ---- display (xsg-gpu, live) */
 XSG_SETTING("display.fullscreen", "XSG_GPU_FULLSCREEN", "1", "0|1", 1, "Borderless fullscreen (F11 and Alt + Enter toggle).")
 XSG_SETTING("display.window_scale", "XSG_GPU_SCALE", "3", "1..5", 1, "The window's height when not fullscreen: 480, 720, 900, 1080 or 1440 lines.")
+XSG_SETTING("display.monitor", 0, "last", 0, 1, "The display the game opens on, by its name; last: the one it was on.")
+XSG_SETTING("display.monitor_last", 0, "", 0, 1, "The display the game was on last, by its name (kept by the game).")
 XSG_SETTING("display.present", "XSG_GPU_PRESENT", "mailbox", "mailbox|fifo|immediate|auto", 1,
             "Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1).")
 XSG_SETTING("display.frame_rate", 0, "original", "original|60|120|144|165|240|display|unlimited", 1,

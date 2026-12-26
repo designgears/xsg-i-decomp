@@ -136,6 +136,32 @@ per voice inside `spu2.c core_sample`. Master is applied to the final output and
 affects `[debug] wav`. Audio off zeroes the master; `[audio] enabled = 0` at start opens no
 audio device at all. The Stage 8 fallback decoder (`[audio] sound_driver = 0`) is not scaled.
 
+## The monitor
+
+`[display] monitor` (System > Display > Monitor; `port/gpu/monitor.cpp`): the display the game opens on, by its name, as SDL gives it;
+`last` (the default, "The one it was on") goes by `[display] monitor_last`, which the game writes whenever the window comes to another
+display (`SDL_EVENT_WINDOW_DISPLAY_CHANGED`).  A name that is not connected falls back to the last one, then to where the pointer is, as
+before the setting.  A change applies at once; a display plugged in or out places the window again.  A name is also found under another of
+SDL's video drivers when one begins with the other up to a space (KWin's virtual output is `Virtual-1` under Wayland, `Virtual-1 169093200"`
+under X11); a real monitor's names may differ more between drivers.  The row shows once more than one display is connected (or the setting
+is not `last`); the list is read again each time the section is open.
+
+How: `SDL_SetWindowPosition(SDL_WINDOWPOS_CENTERED_DISPLAY(d))`.  A fullscreen window stays on the display it was made fullscreen on
+whatever its position (SDL goes by that display), so a fullscreen window leaves fullscreen, is moved and goes back.
+- Windows, macOS, X11: a window and a fullscreen window both move.
+- Wayland: a program cannot place its window, neither where on a display nor on which; SDL refuses the move ("wayland cannot position
+  non-popup windows").  It keeps the display asked for, though, and a fullscreen window is asked for on it (`xdg_toplevel.set_fullscreen`
+  with that output), which the compositor honours.  So fullscreen goes to the chosen display; a window opens where the compositor puts it,
+  and goes to the chosen display when made fullscreen.  Leaving fullscreen, KWin puts the window back where it was as a window.
+
+Seen in `kwin_wayland --virtual` with two outputs (2026-12-26, `.work/tools/display/monitor.py`, `.work/shots/display/mon/`): Wayland
+fullscreen opened on the second, moved live to the first and back, an unknown name fell back to the last; X11 (KWin's Xwayland) opened a
+window on the second, moved it live as a window and fullscreen. Not run on Windows or macOS, nor with real monitors.
+
+V-Sync (`[display] present`) in the System page: "On, low lag" (mailbox), "On" (fifo), "Adaptive" (auto: Granite's
+`UnlockedMaybeTear`, fifo relaxed, a late picture shown at once), "Off" (immediate), each with a line on tearing and lag in the player's
+words (checked 2026-12-26, unchanged).
+
 ## Game-process settings: `GpuSettings`
 
 `port/runtime/gpu_ipc.h` (protocol version 4) adds `GpuSettings` at offset 2048 of the shm
@@ -236,6 +262,8 @@ environment variable the setting took over; it is no longer read.
 |---|---|---|---|---|---|
 | `[display] fullscreen` | `1` | 0, 1 | live | `XSG_GPU_FULLSCREEN` | Borderless fullscreen (F11 and Alt + Enter toggle). |
 | `[display] window_scale` | `3` | 1..5 | live | `XSG_GPU_SCALE` | The window's height when not fullscreen: 480, 720, 900, 1080 or 1440 lines. |
+| `[display] monitor` | `last` | last, a display's name | live | – | The display the game opens on, by its name (the System page lists those connected; seen once more than one is). last: the one it was on. A display that is gone: the last one, else where the pointer is. Wayland lets a program choose only a fullscreen window's display: a window opens where the compositor puts it, and goes to the chosen display when made fullscreen ("The monitor" above). |
+| `[display] monitor_last` | `` | a display's name | kept by the game | – | The display the game was on last, written when the window comes to another one. |
 | `[display] present` | `mailbox` | mailbox, fifo, immediate, auto | live | `XSG_GPU_PRESENT` | Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1). |
 | `[display] frame_rate` | `original` | original, 60, 120, 144, 165, 240, display, unlimited | live | – | Pictures a second: the game's own (30 mostly), or others drawn between them (new engine). The game's speed stays what it is; it is seen one of its pictures later. |
 | `[display] aspect` | `4:3` | 4:3, 16:9, stretch | live | `XSG_GPU_ASPECT` | Display aspect ratio. |

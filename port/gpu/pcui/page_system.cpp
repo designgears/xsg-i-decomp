@@ -19,6 +19,8 @@
 #include "../engine/eg_hdr.h"
 #include "../engine/eg_picture.h"
 #include "../drawn_by.h"
+#include "../monitor.h"
+#include "../picture_shape.h"
 #include "../ui/photo.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
@@ -34,6 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <vector>
 
 namespace pcui {
@@ -58,6 +61,7 @@ struct Row {
     std::function<std::string()> get;
     std::function<void(const std::string&)> set;
     std::function<void()> act;
+    std::function<std::vector<Opt>()> list;   // kChoice: options that come and go while the game runs (the displays)
 
     Row& Of(int n) { whole = n; return *this; }
     Row& Cost(const char* s) { cost = s; return *this; }
@@ -293,9 +297,20 @@ std::vector<Section> Make() {
         for (const char* k : {"scanlines", "mask", "halation", "bloom", "curvature"})   // each filter has its own tuning
             xsgcfg::Set((std::string("display.crt_") + k).c_str(), "-1");
     };
+    Row monitor = Choice("display.monitor", "Monitor", xsgmonitor::Wayland()
+                             ? "The display the game opens on. On Wayland the desktop places windows, so the game goes there in fullscreen."
+                             : "The display the game opens on.", {});
+    monitor.list = [] {
+        static std::set<std::string> names;     // (the labels point into it)
+        std::vector<Opt> o = {{"last", "The one it was on", "Where it was when you closed it."}};
+        for (const std::string& n : xsgmonitor::Names()) o.push_back({n, names.insert(n).first->c_str(), ""});
+        return o;
+    };
+    monitor.If([] { return xsgmonitor::Names().size() > 1 || xsgcfg::Get("display.monitor") != "last"; });
     s.push_back({"Display", ic::kMonitor, {
         Choice("display.fullscreen", "Display mode", kFullscreenKeys,
                {{"1", "Borderless fullscreen", ""}, {"0", "Windowed", ""}}),
+        monitor,
         Choice("display.window_scale", "Window size", "You can also drag the window's edges.",
                {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
             .Off([] { return xsgcfg::GetBool("display.fullscreen") ? "Only used in windowed mode." : nullptr; }),
@@ -1404,6 +1419,8 @@ void PageSystem(const R& body) {
         if (Back() || ui.nav.click) g_bind.kind = 0, Eat(), Sfx(PM_SFX_BACK);     // Esc is BindKey's
         else ui.block = true;
     }
+    for (Row& r : Sections()[size_t(g_section)].rows)
+        if (r.list) r.opts = r.list();
     R b = body;
     b.x += (1 - come) * 18;
     const R left = b.left(std::clamp(b.w * 0.165f, 238.0f, 290.0f), 20);

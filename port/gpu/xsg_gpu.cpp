@@ -26,6 +26,7 @@
 #include "deck.h"
 #include "lost.h"
 #include "frame_rate.h"
+#include "monitor.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
 #include "engine/eg_ahead.h"
@@ -278,6 +279,8 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
                 xsgcfg::Set("display.fullscreen", fullscreen ? "1" : "0");
                 continue;
             }
+            if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) xsgmonitor::Moved(win);
+            if (e.type == SDL_EVENT_DISPLAY_ADDED || e.type == SDL_EVENT_DISPLAY_REMOVED) xsgmonitor::Place(win);   // the one chosen came back
             if (xsgmenu::Event(e)) continue;   // F1 / Esc / F10, and everything while the menu is open
             if (xsginput::Event(e)) continue;
             if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) is_alive = false;
@@ -454,7 +457,8 @@ struct Renderer {
         if (!platform->win) { Log("SDL_CreateWindow: %s", SDL_GetError()); return false; }
         int pw = 0, ph = 0;
         SDL_SetWindowMinimumSize(platform->win, 320, 240);
-        {   // on the display the game was started from: where the pointer is
+        xsgmonitor::Refresh();
+        if (!xsgmonitor::Place(platform->win)) {   // [display] monitor; else on the display the game was started from: where the pointer is
             float mx = 0, my = 0;
             SDL_GetGlobalMouseState(&mx, &my);
             const SDL_Point at = {int(mx), int(my)};
@@ -468,6 +472,7 @@ struct Renderer {
             SDL_SetWindowFullscreen(platform->win, true);
             SDL_SyncWindow(platform->win);
         }
+        xsgmonitor::Moved(platform->win);
         SDL_GetWindowSizeInPixels(platform->win, &pw, &ph);
         platform->w = uint32_t(pw > 0 ? pw : ww);
         platform->h = uint32_t(ph > 0 ? ph : wh);
@@ -541,6 +546,7 @@ struct Renderer {
             platform->fullscreen = fs;
             SDL_SetWindowFullscreen(platform->win, fs);
         }
+        if (xsgmonitor::Changed()) xsgmonitor::Place(platform->win);
         int sc = std::max(1, xsgcfg::GetInt("display.window_scale"));
         if (sc != window_scale) {
             window_scale = sc;
