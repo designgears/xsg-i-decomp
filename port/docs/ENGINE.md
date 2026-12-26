@@ -249,11 +249,15 @@ fights do not play the same twice.
   change of a soft light from above and behind the camera (half-Lambert, the ratio held within 0.6 to 1.5) multiplies what the game lit:
   never a light of its own, since the rooms' light is painted in (RENDER2_SURFACE.md). On figures by their light 0's share. Shine: what
   the artists named metal (`metal`, `kinzoku`, `tetsu` in the block's or texture's name; `eg_light_names.cpp NamedMetal`, kept as bit 8 of
-  the side targets' class, `eg_draw.h kMetal`) takes a highlight of that light off the tilted normal. Only the same surface is read round a
+  the side targets' class, `eg_draw.h kMetal`) takes a broad highlight off the tilted normal (Blinn, power 12, of a light from overhead and a
+  little behind the camera: the mirror of the softer light above never met the eye from the game's high cameras, so it was not seen). The
+  surface's directions along the screen are where the next pixels' rays meet its plane (taken at the same depth, a wall whose normal ran
+  along the screen's x had none, its tilted normal went NaN and it lost two fifths of its light). Only the same surface is read round a
   pixel (its kind and its depth), so an outline is no groove. Faces (their eyes would stand out), what glows, what is blended, the sky and
   where the game's fog took over keep theirs. Seen 2026-12-26 at 60 and 100: KOS-MOS's hair takes strands, the Dock Colony's lettering on
   the doors and its mouldings stand out, the seams of the hangar's consoles darken, Shion's and the crewman's hair and folds are crisper;
-  faces unchanged. No block in the Elsa's bridge or the hangar is named metal, so the shine is seldom seen. Stronger than 2.5 times
+  faces unchanged. No block in the Elsa's bridge or the hangar is named metal; the Kukai Foundation's garage (cf2240) has the bike, a
+  spare tyre (`car_fro_metal_black2`, rubber that takes the shine too), the catwalk and the engine's cover: their ridges catch it. Stronger than 2.5 times
   the relief now taken, the moulding in the Dock Colony bands in steps.
 - **Distance haze** (`haze`, 0..100, off by default, Remastered 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
   what is seen through): the picture is made small (64 x 36), and one group takes its mean colour, the farther a pixel the more it counts

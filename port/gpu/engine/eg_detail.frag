@@ -5,7 +5,7 @@
 //  - grooves: where the texture is darker than around it (a seam, a panel line, a rivet's rim) the picture darkens a little;
 //  - relief: the surface's normal is tilted along the height, and the change of a soft light from above and behind the camera is laid on as
 //    a factor of what the game lit, never as light of its own (the rooms' light is painted in: RENDER2_SURFACE.md);
-//  - shine: what the artists named metal takes a faint highlight of that light off the tilted normal.
+//  - shine: what the artists named metal takes a broad highlight off the tilted normal, of a light overhead and a little behind the camera.
 // Only the same surface is read around a pixel (by depth and kind), so an outline is not taken for a groove.  Far away the height fades
 // (its slope goes by the pixels a metre has there), so mipmapped textures do not glitter.
 #include "eg_ao.glsl"
@@ -24,6 +24,12 @@ vec3 Normal(ivec2 q) {
     return normalize(mat3(l.turn) * n);
 }
 float Luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+// from P along the plane (normal n) to where the ray R meets it, flattened onto the plane; nothing where the ray runs along it
+vec3 Along(vec3 R, vec3 P, vec3 n) {
+    const float dn = dot(R, n);
+    vec3 t = abs(dn) > 1e-5 ? R * (dot(P, n) / dn) - P : vec3(0.0);
+    return t - n * dot(t, n);
+}
 
 int g_what;
 float g_z, g_h;
@@ -63,12 +69,15 @@ void main() {
     // pixels a metre is wide here; the height is taken as up to 15 cm over its texture's range, times l.how.y (2.5 at 100)
     const float metre = l.lens.w / g_z;
     const float k = 0.15 * metre;
-    // the surface's directions along the screen's x and y
-    vec3 tx = At(vec2(q) + vec2(1.5, 0.5), g_z) - P, ty = At(vec2(q) + vec2(0.5, 1.5), g_z) - P;
-    tx = normalize(tx - n * dot(tx, n)), ty = normalize(ty - n * dot(ty, n));
+    // the surface's directions along the screen's x and y: where the next pixels' rays meet its plane (a wall seen side on, its normal
+    // along the screen's x, runs off into the depth; taken at the same depth instead, that direction was nothing and the normal NaN)
+    vec3 tx = Along(At(vec2(q) + vec2(1.5, 0.5), 1.0), P, n), ty = Along(At(vec2(q) + vec2(0.5, 1.5), 1.0), P, n);
+    if (dot(tx, tx) < 1e-12) tx = cross(ty, n);
+    if (dot(ty, ty) < 1e-12) ty = cross(n, tx);
     vec2 slope = k * l.how.y * g;
     slope *= min(1.0, 1.5 / max(length(slope), 1e-4));
-    const vec3 bent = normalize(n - slope.x * tx - slope.y * ty);
+    vec3 bent = n;
+    if (dot(tx, tx) > 1e-12 && dot(ty, ty) > 1e-12) bent = normalize(n - slope.x * normalize(tx) - slope.y * normalize(ty));
 
     const vec3 L = normalize(l.up.xyz - 0.6 * V);
     const float was = 0.5 + 0.5 * dot(n, L), now = 0.5 + 0.5 * dot(bent, L);
@@ -81,9 +90,9 @@ void main() {
 
     vec3 c = texelFetch(picture, o, 0).rgb * f;
     if ((g_what & 8) != 0) {
-        const vec3 R = reflect(V, bent);
-        const float s = pow(max(dot(R, L), 0.0), 24.0) * l.how.z;
-        c += s * (0.25 + c);
+        const vec3 Hv = normalize(normalize(l.up.xyz - 0.3 * V) - V);
+        const float s = pow(max(dot(bent, Hv), 0.0), 12.0) * l.how.z;
+        c += s * (0.15 + 1.5 * c);
     }
     o_col = vec4(c, 1.0);
 }
