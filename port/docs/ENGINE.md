@@ -294,7 +294,7 @@ enlarged bricks and floor still change more than the originals from picture to p
 detail moving, not a crawl, and the half mipmap leaves it as it was. What remains, in every
 preset, is the picture's own: thin lines and edges at one sample a pixel; `resolution` over 100 is what smooths them.
 
-**Edge smoothing** (`antialiasing`, System > Edge smoothing: Off, Fast, Fine, Temporal; at a `resolution` of 100 or less): Fast is the morphological filter
+**Edge smoothing** (`antialiasing`, System > Edge smoothing: Off, Fast, Fine, Temporal; Fast and Fine at a `resolution` of 100 or less, Temporal at any): Fast is the morphological filter
 of `eg_picture.comp`. Fine (`eg_fine.comp`, in the manner of SMAA 1x, written anew; nothing read from a file) finds edges by luma against the
 local contrast, walks each edge up to 32 pixels both ways to its ends, reads from the crossing edges there whether it is an L, a U or a Z, and
 blends each pixel with its neighbour by the area under that line; where a pixel would take from both sides (a line one pixel thin), it takes
@@ -302,7 +302,7 @@ from one only, so thin dark outlines stay. It smooths long shallow steps (the ar
 RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast, Remastered Temporal.
 Temporal (`eg_taa.h`, `eg_taa.cpp`, `eg_taa.comp`) draws the parts and the side targets a fraction of a pixel aside each picture (Halton 2, 3 in
 8 phases; `taa::Shift` on the target of `DrawPart` and `DrawSides`; prims and the sky are not moved) and lays the picture over a history of its
-own (two RGBA16F images, one read, one written). Where a pixel was in the last picture comes from the motion target at the nearest pixel of
+own (two RGBA16F images, one read, one written), at the scene's size before it is scaled to the window, so also above 100 % (Remastered at `auto`). Where a pixel was in the last picture comes from the motion target at the nearest pixel of
 the 3 x 3 around it where it is known (parts, skinned figures), else from the camera alone: `PixelsToWorld` (`eg_light.cpp`) of this picture
 and the last one, so a step's own picture and the effects are placed by the camera too. The history is read with 5 taps of Catmull-Rom and
 held inside the colours around the pixel (YCoCg, 1.25 standard deviations, within their least and most), so what was placed wrongly (an

@@ -278,7 +278,7 @@ Plan Next(int64_t period) {
     p.sw = uint32_t(std::lround(p.w * r)), p.sh = uint32_t(std::lround(p.h * r));
     if (const double over = double(std::max(p.sw, p.sh)) / card::Most(); over > 1)    // (twice an 8K window is more than most cards make)
         p.sw = uint32_t(p.sw / over), p.sh = uint32_t(p.sh / over);
-    p.smooth = r <= 1 ? g_set.smooth : 0;
+    p.smooth = r <= 1 || g_set.smooth == 3 ? g_set.smooth : 0;     // (above 100 the samples smooth the edges; over time still calms what shimmers)
     p.glow = glow::Wanted();
     post::Wanted();
     p.format = VK_FORMAT_R16G16B16A16_UNORM;

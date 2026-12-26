@@ -6366,7 +6366,7 @@ msgstr ""
 
 #: port/gpu/pcui/page_system.cpp:507
 #, no-c-format
-msgid "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."
+msgid "Smooths jagged edges. Fast and Fine work at a resolution of 100% or less, where they are needed."
 msgstr ""
 
 #: port/gpu/pcui/page_system.cpp:508 port/gpu/pcui/page_system.cpp:580 port/gpu/pcui/page_system.cpp:590
@@ -6391,7 +6391,7 @@ msgid "Temporal"
 msgstr ""
 
 #: port/gpu/pcui/page_system.cpp:508
-msgid "Also calms thin lines and hair that shimmer as you move. Slightly softer."
+msgid "Also calms thin lines and hair that shimmer as you move, at any resolution. Slightly softer."
 msgstr ""
 
 #: port/gpu/pcui/page_system.cpp:509

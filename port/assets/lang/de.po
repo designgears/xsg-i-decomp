@@ -6379,8 +6379,8 @@ msgstr "Kantenglättung"
 
 #: port/gpu/pcui/page_system.cpp:507
 #, no-c-format
-msgid "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."
-msgstr "Glättet gezackte Kanten bei einer Auflösung von 100 % oder weniger. Darüber braucht es sie nicht."
+msgid "Smooths jagged edges. Fast and Fine work at a resolution of 100% or less, where they are needed."
+msgstr "Glättet gezackte Kanten. Schnell und Fein wirken bei einer Auflösung von 100 % oder weniger, wo sie gebraucht werden."
 
 #: port/gpu/pcui/page_system.cpp:508 port/gpu/pcui/page_system.cpp:580 port/gpu/pcui/page_system.cpp:590
 #: port/gpu/pcui/page_system.cpp:597 port/gpu/ui/photo.cpp:87
@@ -6404,8 +6404,8 @@ msgid "Temporal"
 msgstr "Zeitlich"
 
 #: port/gpu/pcui/page_system.cpp:508
-msgid "Also calms thin lines and hair that shimmer as you move. Slightly softer."
-msgstr "Beruhigt auch dünne Linien und Haare, die flimmern, wenn du dich bewegst. Etwas weicher."
+msgid "Also calms thin lines and hair that shimmer as you move, at any resolution. Slightly softer."
+msgstr "Beruhigt auch dünne Linien und Haare, die flimmern, wenn du dich bewegst, bei jeder Auflösung. Etwas weicher."
 
 #: port/gpu/pcui/page_system.cpp:509
 msgid "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."
@@ -13944,6 +13944,8 @@ msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "Die Liste konnte nicht nach %s geschrieben werden."
+
+
 
 #~ msgid "%s was moved or deleted. Choose it again."
 #~ msgstr "%s wurde verschoben oder gelöscht. Wähle es noch einmal."

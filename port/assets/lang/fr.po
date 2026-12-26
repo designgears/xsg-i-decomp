@@ -6379,8 +6379,8 @@ msgstr "Anticrénelage"
 
 #: port/gpu/pcui/page_system.cpp:507
 #, no-c-format
-msgid "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."
-msgstr "Lisse les bords crénelés à une résolution de 100 % ou moins. Au-delà, ce n’est pas nécessaire."
+msgid "Smooths jagged edges. Fast and Fine work at a resolution of 100% or less, where they are needed."
+msgstr "Adoucit les bords en escalier. Rapide et Fin agissent à une résolution de 100 % ou moins, là où il en faut."
 
 #: port/gpu/pcui/page_system.cpp:508 port/gpu/pcui/page_system.cpp:580 port/gpu/pcui/page_system.cpp:590
 #: port/gpu/pcui/page_system.cpp:597 port/gpu/ui/photo.cpp:87
@@ -6404,8 +6404,8 @@ msgid "Temporal"
 msgstr "Temporel"
 
 #: port/gpu/pcui/page_system.cpp:508
-msgid "Also calms thin lines and hair that shimmer as you move. Slightly softer."
-msgstr "Calme aussi les lignes fines et les cheveux qui scintillent quand tu bouges. Un peu plus doux."
+msgid "Also calms thin lines and hair that shimmer as you move, at any resolution. Slightly softer."
+msgstr "Calme aussi les lignes fines et les cheveux qui scintillent quand tu bouges, à toute résolution. Un peu plus doux."
 
 #: port/gpu/pcui/page_system.cpp:509
 msgid "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."
@@ -13944,6 +13944,8 @@ msgstr "Le disque est occupé. Réessaie dans un instant."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "La liste n’a pas pu être écrite dans %s."
+
+
 
 #~ msgid "%s was moved or deleted. Choose it again."
 #~ msgstr "%s a été déplacé ou supprimé. Choisis-le de nouveau."

@@ -6379,8 +6379,8 @@ msgstr "Suavizado de bordes"
 
 #: port/gpu/pcui/page_system.cpp:507
 #, no-c-format
-msgid "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."
-msgstr "Suaviza los bordes dentados a una resolución del 100 % o menos. Por encima no hace falta."
+msgid "Smooths jagged edges. Fast and Fine work at a resolution of 100% or less, where they are needed."
+msgstr "Suaviza los bordes dentados. Rápido y Fino actúan con una resolución del 100 % o menos, donde hacen falta."
 
 #: port/gpu/pcui/page_system.cpp:508 port/gpu/pcui/page_system.cpp:580 port/gpu/pcui/page_system.cpp:590
 #: port/gpu/pcui/page_system.cpp:597 port/gpu/ui/photo.cpp:87
@@ -6404,8 +6404,8 @@ msgid "Temporal"
 msgstr "Temporal"
 
 #: port/gpu/pcui/page_system.cpp:508
-msgid "Also calms thin lines and hair that shimmer as you move. Slightly softer."
-msgstr "También calma las líneas finas y el pelo que parpadean al moverte. Algo más suave."
+msgid "Also calms thin lines and hair that shimmer as you move, at any resolution. Slightly softer."
+msgstr "También calma las líneas finas y el pelo que parpadean al moverte, con cualquier resolución. Algo más suave."
 
 #: port/gpu/pcui/page_system.cpp:509
 msgid "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."
@@ -13944,6 +13944,8 @@ msgstr "El disco está ocupado. Inténtalo de nuevo en un momento."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "No se pudo escribir la lista en %s."
+
+
 
 #~ msgid "%s was moved or deleted. Choose it again."
 #~ msgstr "%s se ha movido o borrado. Vuelve a elegirlo."
