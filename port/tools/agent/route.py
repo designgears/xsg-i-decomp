@@ -1391,9 +1391,28 @@ def elsa_train(seconds=55):
         goto_trigger(3, "cf0740")
 
 
+def party_swap(out, into):
+    """Member `out` of the battle line for `into`, who waits in reserve, through the camp menu (PM_CHARS_SWAP, 508), as a
+    player picks the party before a boss (member ids: 1 chaos, 2 KOS-MOS, 3 Shion, 5 Ziggy, 6 MOMO, 7 Jr.)"""
+    g = c.g
+    for _ in range(3):
+        g.press("TRIANGLE", 3, 20)
+        if g.until(lambda g: g.pm_screen() == 1, limit=120):
+            break
+    expect(g.pm_screen() == 1, "the menu open")
+    g.step(0, n=20)
+    code, _, msg = g.pm(508, out, into)
+    say("  party:", out, "out,", into, "in ->", code, msg)
+    close_screens()
+    expect(code == 0, f"member {into} in for {out} ({msg})")
+
+
 def elsa_gnosis():
     # in cf0740 the Gnosis in the middle (ST0740 enemy1, at 0, -1.75) starts the fight when touched; its end (ST0740 EOB)
-    # sets 142 and plays ev2290
+    # sets 142 and plays ev2290.  The party a player takes to it (1,800 HP, an opening blow at all three, a single one
+    # of about 400): chaos (12, waiting in reserve) for Shion (11, 388 HP, that blow fells her from full); pass2 won 4
+    # fights in 20 with Shion, 3 in 3 with chaos
+    party_swap(3, 1)
     walk_on(0.0, -1.0, tries=3, tol=0.5, m=ELSA_STICK)
     play_out(142, "cf0740's fight and ev2290")
 

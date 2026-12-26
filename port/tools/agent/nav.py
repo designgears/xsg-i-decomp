@@ -770,7 +770,13 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0
         if not path:
             st = walk_to(ctl, x, z, tol=tol, stop=stop, m=m)
             p = st["player"]
-            return st, math.hypot(p[0] - x, p[2] - z) < tol
+            if math.hypot(p[0] - x, p[2] - z) < tol or not BLOCKED or (stop and stop(st)) or st.get("mode") != 2:
+                return st, math.hypot(p[0] - x, p[2] - z) < tol
+            # straight at it met a wall, and what was marked shut can shut her in (a fight leaves her by a corner, a dead
+            # end's mouth; pass2: cf0241's crates, cf1440's dead-end tip): planned again over the floor alone
+            BLOCKED[:] = []
+            st = ctl(op="state")
+            continue
         ok = True
         for k, (wx, wz) in enumerate(path):
             last = k == len(path) - 1

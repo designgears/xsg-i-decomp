@@ -635,8 +635,14 @@ def back_into_the_sewer():
 
 
 def up_ladder_2():
-    # along the channel east to ladder 2; its top plays ev3220 (flag 334) and leaves her in cf2490: 334
-    trek(21.5, -1.8, y=0.0)
+    # along the channel east to ladder 2; its top plays ev3220 (flag 334) and leaves her in cf2490: 334.  The channel's
+    # robots take two or three fights on the way, and trek can stop as one ends (pass2: left at x -2.8, 24 m short)
+    for _ in range(3):
+        trek(21.5, -1.8, y=0.0)
+        p = route.state()["player"]
+        if math.hypot(p[0] - 21.5, p[2] + 1.8) < 1.0:
+            break
+        auto(2000)
     expect(nav.ladder(route.c, 2, down=False), "up ladder 2")
     auto(20000)
     at()
