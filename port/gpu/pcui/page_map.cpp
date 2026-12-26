@@ -12,6 +12,7 @@ namespace pcui {
 namespace {
 
 int g_place = -1;     // the place whose card is up instead of the room's; -1: none
+List g_places;        // the rows of the places reached
 int g_room = -1;      // the room chosen on the map when that was: choosing another one brings its card back
 
 bool Shown(const PmProgressArea& a) { return a.seen || xsgcfg::GetBool("game.progress_show_all"); }
@@ -88,28 +89,35 @@ void PageMap(const R& body) {
         if (Shown(p.area[i])) reached[n++] = i;
         else ++ahead;
     }
+    bool turned = fresh;      // the list goes to the place chosen, or (none is) to the party's
     if (p.ready && Hit(kMenu)) {
         const int* at = std::find(reached, reached + n, g_place);
         g_place = at == reached + n ? (n ? reached[0] : -1) : at + 1 < reached + n ? at[1] : -1;
         Sfx(PM_SFX_MOVE);
+        turned = true;
     }
     Panel(side);
     R in = side.in(20, 14);
     Heading(in.x, in.y + 14, _("Places"), in.w);
     in.top(40);
     if (!p.ready) return;
-    const float row = std::min(52.0f, in.h / float(n + (ahead > 0)));
-    for (int k = 0; k < n; ++k) {
-        const int i = reached[k];
-        const R r = in.top(row);
-        Place(p.area[i], r, i == g_place);
-        if (Clicked(r)) g_place = i == g_place ? -1 : i, Sfx(PM_SFX_MOVE);
+    // as many rows as there are places while each has room for its line, then the list scrolls
+    const int rows = n + (ahead > 0);
+    const float row = std::clamp(in.h / float(std::max(1, rows)), LineH(kRow) + 6, std::max(52.0f, LineH(kRow) + 6));
+    if (turned) {
+        for (int k = 0; k < n; ++k)
+            if (g_place >= 0 ? reached[k] == g_place : p.area[reached[k]].here) g_places.target = (float(k) + 0.5f) * row - in.h * 0.5f;
+        if (fresh) g_places.scroll = g_places.target = std::clamp(g_places.target, 0.0f, std::max(0.0f, float(rows) * row - in.h));
     }
-    // the places not reached yet: only how many, as the story has not named them
-    if (ahead > 0) {
-        const R r = in.top(row);
+    ListRun(g_places, in, row, rows, false, [&](int k, const R& r, Look) {
+        if (k < n) return Place(p.area[reached[k]], r, reached[k] == g_place);
+        // the places not reached yet: only how many, as the story has not named them
         Icon(kIcoS, ic::kPlanet, r.x + 20, r.cy(), c::kText3);
         Text(kRow, r.x + 48, r.cy(), c::kText3, TNS(ahead, "%d more place later in the story", "%d more places later in the story", ahead).c_str(), kL, r.w - 60);
+    });
+    if (g_places.clicked && g_places.sel < n) {
+        const int i = reached[g_places.sel];
+        g_place = i == g_place ? -1 : i;
     }
 }
 
