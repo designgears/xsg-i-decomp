@@ -399,8 +399,8 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   own code; not compared with a PS2).
 
 - Found playing an evening through (2026-12-26, `digplay`), and not done:
-  - Reading aloud (MENU.md, Accessibility) was heard through no real voice: tested on Linux with a stand-in
-    speech-dispatcher that logs, compiled for Windows and the Mac. Not read: the original PS2-style UI, where an
+  - Reading aloud (MENU.md, Accessibility) was heard by nobody yet: on Windows (SAPI) and the Mac the packed game's
+    voice spoke into memory (`speech_log = 2`), on Linux a stand-in speech-dispatcher logged it. Not read: the original PS2-style UI, where an
     A.G.W.S.'s marker goes; NVDA is not asked directly.
   - The on-screen keyboard (MENU.md, Accessibility) was run with SDL's test pad only, not a real one; its layout is
     US English, no letters with accents.
