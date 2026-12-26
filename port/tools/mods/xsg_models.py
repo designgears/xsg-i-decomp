@@ -4,9 +4,13 @@
 A model is three files: NAME.lex (its parts as the VU1 programs take them, src/main/nml_model_set.c),
 NAME.xtx (its pictures, as they are put in the GS's memory) and NAME.jnt (its skeleton, src/main/jnt.c).
 
-  xsg_models.py list   ISO [PATTERN]          the models (.lex) on the disc
-  xsg_models.py export ISO MODEL OUT.glb      one model as glTF binary
-  xsg_models.py import ISO MODEL IN.glb MOD   a glTF model in place of MODEL, written into the mod's files/ folder
+  xsg_models.py list   ISO [PATTERN]                the models (.lex) on the disc
+  xsg_models.py export ISO MODEL OUT.glb [BODY]     one model as glTF binary
+  xsg_models.py import ISO MODEL IN.glb MOD [BODY]  a glTF model in place of MODEL, written into the mod's files/ folder
+
+BODY is for a face only: the body whose .xtx holds the face's pictures.  Each body has its own copy of them, and the
+game shows a face with whichever body the character wears (a scene's close-ups: char\\pc\\shion_h_face with
+char\\pc\\shion4_h).  Without it, the body named like the face is taken (shion_h_face: shion_h).
 
 MODEL is the path without the extension, e.g. 'char\\pc\\shion'.  How to edit one in Blender: port/docs/MODS.md.
 Nothing here is written into the repository; OUT and MOD go where you say.
@@ -277,9 +281,10 @@ def png_read(data):
 # ---- the VIF code of a part: what the VU1 program finds in its memory (port/gpu/engine/eg_mesh.cpp ParseMesh) ----
 
 def vif_batches(geo):
-    """('regs', [(register, value)...]) or ('strip', n, keys, fill, memory) for each program start in a part's VIF code"""
+    """('regs', [(register, value)...]) or ('strip', n, keys, fill, memory, reach) for each program start in a part's VIF
+    code; reach: the end of what the batch's own unpacks wrote (memory past it holds an earlier batch's)"""
     mem = [[0, 0, 0, 0] for _ in range(1024)]
-    wl, mask, row, col = 1, 0, [0] * 4, [0] * 4
+    wl, mask, row, col, reach = 1, 0, [0] * 4, [0] * 4, 0
     words = struct.unpack_from("<%dI" % (len(geo) // 4), geo)
     i, end, out = 0, len(words), []
     while i < end:
@@ -315,6 +320,7 @@ def vif_batches(geo):
                     o[c] = v[c] if s == 0 else row[c] if s == 1 else col[m] if s == 2 else o[c]
                 at += 1
                 cycle = 0 if cycle + 1 == wl else cycle + 1
+            reach = max(reach, at)
             i += (num * size + 3) // 4
             continue
         if cmd == 0x01:
@@ -333,14 +339,17 @@ def vif_batches(geo):
         elif cmd in (0x50, 0x51):
             i += (imm or 65536) * 4
         elif cmd in (0x14, 0x15, 0x17):
-            head = mem[0]
+            head, got, reach = mem[0], reach, 0
             if head[1] & 0xFFFF == 0x4000:
                 out.append(("regs", [(mem[k][2] & 0xFF, mem[k][0] | mem[k][1] << 32) for k in (2, 3, 4)]))
                 continue
             n, keys = head[0] & 0x7FFF, head[3] & 0xFFFF
             if 3 <= n <= 160:
-                out.append(("strip", n, keys, head[2] & 0xFFFF, [list(mem[k]) for k in range(1 + 6 * n)]))
+                out.append(("strip", n, keys, head[2] & 0xFFFF, [list(mem[k]) for k in range(1 + 6 * n)], got))
     return out
+
+
+IDENT = [1.0 if r == c else 0.0 for c in range(4) for r in range(4)]
 
 
 # ---- a model's files ----
@@ -365,6 +374,13 @@ class Model:
         return {"at": o, "name": cstr(lex[o:o + 32]), "flags": u32(lex, o + 0x20), "part": i32(lex, o + 0x2C), "ids": list(ids),
                 "matfl": u32(lex, o + 0xC0), "tex0": struct.unpack_from("<Q", lex, o + 0x120)[0], "clamp": struct.unpack_from("<Q", lex, o + 0x130)[0],
                 "texname": cstr(lex[o + 0x150:o + 0x170]), "matname": cstr(lex[o + 0x170:o + 0x190]), "geo": lex[o + go:o + go + gs]}
+
+    def part_matrix(self, ids):
+        """the matrix a part without joints is drawn with (the first of its ids; nml_model_set.c weightedMatrices): for a
+        model with joints its place when the joints stand as bound, as the .lex has it"""
+        if not ids or not 0 < ids[0] <= self.comb0:
+            return IDENT
+        return list(struct.unpack_from("<16f", self.lex, self.mat_at + 64 * (ids[0] - 1)))
 
     def inverse_binds(self):
         return [struct.unpack_from("<16f", self.lex, self.inv_at + 64 * j) for j in range(self.samples)]
@@ -410,12 +426,74 @@ class Model:
         return v
 
 
+NORMAL_TABLE = 0x004D2910    # s_aNormalTbl (config/symbols/main.txt): 114 unit normals some parts without joints name by number
+NORMALS = []                 # ... as read from the disc's program by model_files (empty: not read)
+
+
+def normal_table(disc):
+    """the table at NORMAL_TABLE in the disc's program (VU1 memory 0x350 for the programs of render types 3 and 5)"""
+    loc = disc.iso.find_root("SLUS_204.69", 0)
+    elf = disc.iso.read(loc[0], loc[1]) if loc else b""
+    if elf[:4] != b"\x7fELF":
+        return []
+    phoff, = struct.unpack_from("<I", elf, 0x1C)
+    phnum, = struct.unpack_from("<H", elf, 0x2C)
+    for i in range(phnum):
+        _, off, vaddr, _, filesz = struct.unpack_from("<5I", elf, phoff + i * 32)
+        if vaddr <= NORMAL_TABLE < vaddr + filesz:
+            return [struct.unpack_from("<3f", elf, off + NORMAL_TABLE - vaddr + 16 * k) for k in range(114)]
+    return []
+
+
+def plain_layout(blk):
+    """how a part without joints (kind 0: VU1 set 0, batch headers 0170 and 05e8) has its vertices, from its first batch:
+    "ints" colours as integers (else floats), "second" what the xyz of the stream holding T are ("normal" floats, "index"
+    a number into NORMALS in each, "copy" T again, "zero"), "facing" normals after the colours, "y0" a header's y of 0;
+    "indexed" when P's w are addresses (the 0418 program: positions from a table), "keys" when the part has shapes"""
+    for b in vif_batches(blk["geo"]):
+        if b[0] != "strip":
+            continue
+        _, n, keys, fill, mem, reach = b
+        P, S = mem[1:1 + n], mem[1 + n:1 + 2 * n]
+        C = [mem[1 + 2 * n] if k < fill else mem[1 + 2 * n + k] for k in range(n)]
+        if all(s[:3] == [0, 0, 0] for s in S):
+            second = "index" if blk["matfl"] & 0x10000 else "zero"
+        elif all(s[0] == s[1] == s[2] == s[3] for s in S):
+            second = "copy"
+        elif all(s[0] == s[1] == s[2] < 114 for s in S):
+            second = "index"
+        else:
+            second = "normal"
+        return {"ints": all(c <= 0xFFFF for v in C for c in v), "second": second, "facing": reach >= 1 + 4 * n,
+                "y0": mem[0][1] & 0xFFFF == 0, "indexed": all(0 < p[3] < 1024 for p in P), "keys": keys > 0}
+    return None
+
+
+def face_normals(pos):
+    """the normal of the triangle each vertex of a strip ends (the first two: the first triangle's), turned as the strip
+    turns; a triangle of no area takes the one before it"""
+    out, last = [], None
+    for k in range(2, len(pos)):
+        a, b, c = pos[k - 2], pos[k - 1], pos[k]
+        e1, e2 = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+        x = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+        if k % 2 == 0:
+            x = [-v for v in x]
+        if any(x):
+            last = x
+        out.append(last)
+    first = next((x for x in out if x), [0.0, 0.0, 0.0])
+    out = [x or first for x in out]
+    return [out[0] if out else first] * min(2, len(pos)) + out
+
+
 def strips(m, blk):
     """each strip of a part: its vertices (place, normal, uv, colour, bones, weights) and the TEX0, CLAMP it is drawn with"""
     t0, cl = blk["tex0"], blk["clamp"]
     f = blk["flags"]
     ids = blk["ids"]
     out, skipped = [], 0
+    lay = plain_layout(blk) if not f & 7 else None
 
     def joint(addr):
         k = ((addr & 0xFFFF) - BONE0) // 4
@@ -431,8 +509,23 @@ def strips(m, blk):
                 elif reg == 0x06 and AREA <= tex0(val)["tbp"] < AREA + AREA_BLOCKS:      # (the other one is for the second area)
                     t0 = relative(val)
             continue
-        _, n, keys, fill, mem = b
+        _, n, keys, fill, mem, _ = b
         vs = []
+        if not f & 7:
+            # no joints: positions in the part's own space (its matrix places it), colours as integers or floats
+            pos = [[asf(c) for c in mem[1 + k][:3]] for k in range(n)]
+            faces = face_normals(pos)
+            for k in range(n):
+                S, C = mem[1 + n + k], mem[1 + 2 * n] if k < fill else mem[1 + 2 * n + k]
+                if lay["second"] == "normal":
+                    nrm = [asf(c) for c in S[:3]]
+                elif lay["second"] == "index" and S[0] < len(NORMALS):
+                    nrm = list(NORMALS[S[0]])
+                else:
+                    nrm = faces[k]
+                vs.append((pos[k], nrm, (asf(mem[1 + k][3]), asf(S[3])), [float(c) if lay["ints"] else asf(c) for c in C], [], []))
+            out.append((vs, t0, cl, keys))
+            continue
         for k in range(n):
             P, N = mem[1 + k], mem[1 + n + k]
             C = mem[1 + 2 * n] if k < fill else mem[1 + 2 * n + k]
@@ -545,31 +638,37 @@ def texture_key(t, c):
     return "t%016x_%011x" % (t & keep, c & (1 << 44) - 1)
 
 
+BRIGHT = "_XSG_COLOR"    # a vertex colour of up to 2.0 (the game's 255; 1.0 is 128, the picture as it is): many maps' light is
+                        # brighter than COLOR_0 may be. Where COLOR_0 is still this one cut to 1.0, the import takes this one.
+
+
 def export(m, out, log=print):
     g = Glb()
     doc = g.doc
     inv = m.inverse_binds()
     parents = m.joint_parents()
     world = [inverse(list(x)) for x in inv]
-    # the skeleton: joints under one node, their own matrices relative to their parents
-    root = len(doc["nodes"])
-    doc["nodes"].append({"name": "skeleton", "children": []})
-    first = len(doc["nodes"])
-    for j in range(m.samples):
-        p = parents[j]
-        local = world[j] if p < 0 else matmul(inverse(world[p]), world[j])
-        doc["nodes"].append({"name": "j%02d" % j, "matrix": [round(x, 7) for x in local]})
-    for j in range(m.samples):
-        p = parents[j]
-        (doc["nodes"][first + p].setdefault("children", []) if p >= 0 else doc["nodes"][root]["children"]).append(first + j)
-    doc["scenes"][0]["nodes"].append(root)
-    doc["skins"].append({"joints": list(range(first, first + m.samples)), "skeleton": root,
-                         "inverseBindMatrices": g.accessor("f", 5126, "MAT4", [tuple(x) for x in inv])})
+    if m.samples:
+        # the skeleton: joints under one node, their own matrices relative to their parents
+        root = len(doc["nodes"])
+        doc["nodes"].append({"name": "skeleton", "children": []})
+        first = len(doc["nodes"])
+        for j in range(m.samples):
+            p = parents[j]
+            local = world[j] if p < 0 else matmul(inverse(world[p]), world[j])
+            doc["nodes"].append({"name": "j%02d" % j, "matrix": [round(x, 7) for x in local]})
+        for j in range(m.samples):
+            p = parents[j]
+            (doc["nodes"][first + p].setdefault("children", []) if p >= 0 else doc["nodes"][root]["children"]).append(first + j)
+        doc["scenes"][0]["nodes"].append(root)
+        doc["skins"].append({"joints": list(range(first, first + m.samples)), "skeleton": root,
+                             "inverseBindMatrices": g.accessor("f", 5126, "MAT4", [tuple(x) for x in inv])})
     vram = m.vram()
     materials, pictures = {}, {}
 
     def material(t0, cl, textured):
-        key = texture_key(t0, cl) if textured else "plain"
+        # (a part drawn "with a picture" of TEX0 0 gets no picture, but keeps the name: the import draws it so again)
+        key = texture_key(t0, cl) if textured or t0 == 0 and blk["matfl"] & 1 else "plain"
         if key in materials:
             return materials[key]
         mat = {"name": key, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": True}
@@ -594,6 +693,12 @@ def export(m, out, log=print):
         blk = m.block(b)
         ss, skipped = strips(m, blk)
         lost += skipped
+        place = m.part_matrix(blk["ids"]) if not blk["flags"] & 7 else None
+        if place and m.samples:
+            # a part without joints in a model with them: where its matrix puts it, on the joint that stands there
+            tie = min(range(m.samples), key=lambda j: sum(abs(a - c) for a, c in zip(place, world[j])))
+            ss = [([(apply(place, v[0]), apply(place, v[1], 0.0), v[2], v[3], [tie], [1.0]) for v in vs], t0, cl, keys)
+                  for vs, t0, cl, keys in ss]
         prims = {}
         for vs, t0, cl, keys in ss:
             morphs += keys > 0
@@ -607,7 +712,8 @@ def export(m, out, log=print):
                 ws4 = (ws + [0.0, 0.0, 0.0])[:4]
                 s = sum(ws4) or 1.0
                 ws4 = [w_ / s for w_ in ws4]
-                vert = (tuple(pos), tuple(nrm), (uv[0] * su, uv[1] * sv), tuple(min(1.0, max(0.0, c / 128.0)) for c in col), tuple(js4), tuple(ws4))
+                vert = (tuple(pos), tuple(nrm), (uv[0] * su, uv[1] * sv), tuple(min(1.0, max(0.0, c / 128.0)) for c in col), tuple(js4), tuple(ws4),
+                        tuple(max(0.0, c / 128.0) for c in col))
                 k = p["seen"].get(vert)
                 if k is None:
                     k = p["seen"][vert] = len(p["v"])
@@ -632,14 +738,20 @@ def export(m, out, log=print):
             attrs = {"POSITION": g.accessor("f", 5126, "VEC3", [v[0] for v in vs], 34962, minmax=True),
                      "NORMAL": g.accessor("f", 5126, "VEC3", norms, 34962),
                      "TEXCOORD_0": g.accessor("f", 5126, "VEC2", [v[2] for v in vs], 34962),
-                     "COLOR_0": g.accessor("f", 5126, "VEC4", [v[3] for v in vs], 34962),
-                     "JOINTS_0": g.accessor("B", 5121, "VEC4", [v[4] for v in vs], 34962),
-                     "WEIGHTS_0": g.accessor("f", 5126, "VEC4", [v[5] for v in vs], 34962)}
+                     "COLOR_0": g.accessor("f", 5126, "VEC4", [v[3] for v in vs], 34962)}
+            if any(c > 1.0 for v in vs for c in v[6]):      # brighter than glTF's colours go: as the game has them (BRIGHT)
+                attrs[BRIGHT] = g.accessor("f", 5126, "VEC4", [v[6] for v in vs], 34962)
+            if m.samples:
+                attrs["JOINTS_0"] = g.accessor("B", 5121, "VEC4", [v[4] for v in vs], 34962)
+                attrs["WEIGHTS_0"] = g.accessor("f", 5126, "VEC4", [v[5] for v in vs], 34962)
             big = len(vs) > 65535
             ind = g.accessor("I" if big else "H", 5125 if big else 5123, "SCALAR", p["i"], 34963)
             mesh["primitives"].append({"attributes": attrs, "indices": ind, "material": mi})
         doc["meshes"].append(mesh)
-        doc["nodes"].append({"name": mesh["name"], "mesh": len(doc["meshes"]) - 1, "skin": 0})
+        if m.samples:
+            doc["nodes"].append({"name": mesh["name"], "mesh": len(doc["meshes"]) - 1, "skin": 0})
+        else:           # in its own space, placed by its matrix
+            doc["nodes"].append({"name": mesh["name"], "mesh": len(doc["meshes"]) - 1, "matrix": [round(x, 7) for x in place]})
         doc["scenes"][0]["nodes"].append(len(doc["nodes"]) - 1)
     g.write(out)
     log("%s: %d parts, %d triangles, %d joints, %d pictures" % (out, len(doc["meshes"]), total, m.samples, len(pictures)))
@@ -664,10 +776,15 @@ class Gltf:
                 n, kind = struct.unpack_from("<II", data, p)
                 chunks.append((kind, data[p + 8:p + 8 + n]))
                 p += 8 + n
-            self.doc = json.loads(chunks[0][1])
             glb = [c for k, c in chunks if k == 0x004E4942]
         else:
-            self.doc, glb = json.loads(data), []
+            chunks, glb = [(0, data)], []
+        try:
+            self.doc = json.loads(chunks[0][1]) if chunks else None
+        except ValueError:
+            self.doc = None
+        if not isinstance(self.doc, dict):
+            raise ValueError("%s is not a glTF file (.glb, or .gltf with its JSON)" % path)
         for i, b in enumerate(self.doc.get("buffers", [])):
             self.bins.append(self.uri(b["uri"]) if "uri" in b else glb[0] if glb else b"")
         self.parent = {}
@@ -851,6 +968,117 @@ def encode(verts, seq, kind):
     return w
 
 
+OTHER_AREA = 0xE00      # a part's register batches name each picture twice: in the texture area, and this much lower (the
+                        # header 05e8 kicks the second when qw 967's w is set)
+
+
+def register_batch(t0, cl, disc_geo):
+    """a batch that sets a part's picture (CLAMP, TEX0 twice), as the disc's parts have them between their strips; with the
+    fog and colour constants of the part's own first such batch where it has one"""
+    def area(v, base):
+        pal = v >> 20 & 63 in (T8, T4)
+        return v & ~(0x3FFF | 0x3FFF << 37) | (v & 0x3FFF) + base | ((v >> 37 & 0x3FFF) + base if pal else v >> 37 & 0x3FFF) << 37
+    consts = None
+    for code, at in vif_codes(disc_geo):
+        if code >> 24 & 0x7F == 0x6C and code >> 16 & 0xFF == 9 and u32(disc_geo, at + 4) == 0x4000 and u32(disc_geo, at + 8) == 0x4000:
+            consts = struct.unpack_from("<16I", disc_geo, at + 16 * 5)
+            break
+    a, b = area(t0, AREA), area(t0, AREA - OTHER_AREA)
+    w = [0x01000101, 0x6C008000 | (9 if consts else 5) << 16, 0x8003, 0x4000, 0x4000 if consts else 0, 0,
+         0x8002, 0x10000000, 0xE, 0, cl & 0xFFFFFFFF, cl >> 32, 0x08, 0, a & 0xFFFFFFFF, a >> 32, 0x06, 0, b & 0xFFFFFFFF, b >> 32, 0x06, 0]
+    return w + list(consts or ()) + [0x17000000]
+
+
+def vif_codes(geo):
+    """each VIF code of a part and where its data starts"""
+    i, end = 0, len(geo) // 4
+    while i < end:
+        code = u32(geo, 4 * i)
+        i += 1
+        cmd, num = code >> 24 & 0x7F, code >> 16 & 0xFF or 256
+        yield code, 4 * i
+        if cmd >= 0x60:
+            vn, vl = cmd >> 2 & 3, cmd & 3
+            i += (num * (2 if vn == 3 and vl == 3 else (4 >> vl) * (vn + 1)) + 3) // 4
+        elif cmd == 0x20:
+            i += 1
+        elif cmd in (0x30, 0x31):
+            i += 4
+        elif cmd == 0x4A:
+            i += num * 2
+        elif cmd in (0x50, 0x51):
+            i += (code & 0xFFFF or 65536) * 4
+
+
+def same_shape(m, b, sections, back):
+    """the file's part b is the disc's first shape of it, unchanged (its places and uv): the disc's part is kept as it is,
+    with the shapes it moves by"""
+    def key(pos, uv):
+        return tuple(round(x, 3) for x in pos), round(uv[0], 3), round(uv[1], 3)
+    disc, pics = set(), set()
+    for vs, t0, cl, _ in strips(m, m.block(b))[0]:
+        su, sv = uv_scale(t0, cl) if m.block(b)["matfl"] & 1 and t0 else (1.0, 1.0)
+        disc |= {key(v[0], (v[2][0] * su, v[2][1] * sv)) for v in vs}
+        pics.add(texture_key(t0, cl) if m.block(b)["matfl"] & 1 and t0 else None)
+    def ours_key(pic):
+        if pic and pic[0] == "new":
+            return "new"
+        return texture_key(pic[1], pic[2]) if pic and pic[1] else None
+    if any(ours_key(pic) not in pics for pic, _ in sections):
+        return False
+    ours = {key(apply(back, v[0]), v[2]) for _, tris in sections for t in tris for v in t}
+    return ours == disc
+
+
+def plain_default(material_flags):
+    """the layout of a part without joints that has no batch on the disc to copy (plain_layout): integer colours for
+    the unlit programs (material 0x10: the 0170 header turns them into floats), floats for the lit"""
+    return {"ints": bool(material_flags & 0x10), "second": "normal", "facing": True, "y0": False, "indexed": False, "keys": False}
+
+
+def nearest_normal(nrm):
+    if not NORMALS:
+        raise ValueError("the disc's program (SLUS_204.69) was not read: its table of normals is needed for this map's parts")
+    return max(range(len(NORMALS)), key=lambda k: sum(a * b for a, b in zip(NORMALS[k], nrm)))
+
+
+def encode0(verts, seq, lay):
+    """one batch of a part without joints, laid out as the disc's part has its (plain_layout) and in its unpack formats:
+    the header and P (w = S); T in the next stream's w (its xyz a normal, a number into NORMALS, T again or 0); C as
+    bytes or floats; the facing normals of the strip's triangles"""
+    n = len(seq)
+    vs = [verts[i] for i in seq]
+    w = [0x01000101, 0x6C008000 | (1 + n) << 16, n | 0x8000, 0 if lay["y0"] else n // 4 + 1, 0, 0]
+    for v in vs:
+        w += [fbits(v[0][0]), fbits(v[0][1]), fbits(v[0][2]), fbits(v[2][0])]
+    if lay["second"] in ("copy", "index"):
+        w.append(0x60008000 | n << 16 | (1 + n))                    # V1-32: T in all four
+        w += [fbits(v[2][1]) for v in vs]
+        if lay["second"] == "index":                                 # V1-8 into xyz, w kept (MASK)
+            w += [0x20000000, 0xC0C0C0C0, 0x72008000 | n << 16 | (1 + n)]
+            nums = bytes(nearest_normal(v[1]) for v in vs)
+            nums += b"\0" * (-len(nums) % 4)
+            w += list(struct.unpack("<%dI" % (len(nums) // 4), nums))
+    else:
+        w.append(0x6C008000 | n << 16 | (1 + n))
+        for v in vs:
+            nrm = v[1] if lay["second"] == "normal" else (0.0, 0.0, 0.0)
+            w += [fbits(nrm[0]), fbits(nrm[1]), fbits(nrm[2]), fbits(v[2][1])]
+    if lay["ints"]:                                                  # V4-8 unsigned
+        w.append(0x6E00C000 | n << 16 | (1 + 2 * n))
+        w += [struct.unpack("<I", bytes(min(255, max(0, round(c))) for c in v[3]))[0] for v in vs]
+    else:
+        w.append(0x6C008000 | n << 16 | (1 + 2 * n))
+        for v in vs:
+            w += [fbits(c) for c in v[3]]
+    if lay["facing"]:                                                # V3-32
+        w.append(0x68008000 | n << 16 | (1 + 3 * n))
+        for x in face_normals([v[0] for v in vs]):
+            w += [fbits(c) for c in x]
+    w.append(0x17000000)
+    return w
+
+
 # ---- a model from glTF ----
 
 SIGN_TAG = 0x7873          # a VIF NOP's immediate in an upload this tool added ('xs'), the next NOP's names the model
@@ -874,12 +1102,31 @@ class Uploads:
                 if tag != name_tag(model):
                     self.entries.append((wd, h, dbp, data, tag))
         self.free = set(range(AREA_BLOCKS // 32))
+        self.pages = []           # the pages of the texture area each upload writes
         v = Vram()
         for wd, h, dbp, data, _ in self.entries:
             w = wd & 0xFFFF
-            v.upload(data[32:], dbp >> 6, (w + 63) >> 6 if wd == w else wd >> 16, w, h, CT32)
+            bw = (w + 63) >> 6 if wd == w else wd >> 16
+            v.upload(data[32:], dbp >> 6, bw, w, h, CT32)
+            self.pages.append({address(dbp >> 6, bw, x, y, CT32)[0] >> 13 for y in range(0, h, 8) for x in range(0, w, 8)})
         self.free -= {b // 32 for b in v.used}
         self.vram = v
+
+    def release(self, needed, log):
+        """room in the pages no picture still in use reads (needed): the tool's uploads come after the disc's, so they
+        overwrite what the disc's put there; a disc upload left with nothing read is taken out.  Another model's pictures
+        this tool put in (a face's) stay"""
+        ours = set().union(*[pg for e, pg in zip(self.entries, self.pages) if e[4] is not None])
+        free = set(range(AREA_BLOCKS // 32)) - needed - ours
+        if free <= self.free:
+            return
+        keep = [k for k, e in enumerate(self.entries) if e[4] is not None or self.pages[k] & needed]
+        log("  %d pages of the texture area that neither this model nor the others sharing its pictures read any more are "
+            "used for new pictures%s" % (len(free - self.free), "" if len(keep) == len(self.entries) else
+                            "; %d of the disc's uploads are left out" % (len(self.entries) - len(keep))))
+        self.entries = [self.entries[k] for k in keep]
+        self.pages = [self.pages[k] for k in keep]
+        self.free = free
 
     def place(self, w, h):
         """the first block of room for a w x h CT32 picture, or None"""
@@ -896,6 +1143,8 @@ class Uploads:
         head = struct.pack("<4I", SIGN_TAG, name_tag(model), 0, 0x50000000 | (qw + 1)) + struct.pack("<QQ", qw | 1 << 15 | 2 << 58, 0)
         bw = max(1, (w + 63) // 64)
         self.entries.append((w | bw << 16, h, dbp << 6, head + bytes(rgba), name_tag(model)))
+        self.pages.append(set())
+
 
     def write(self, room):
         """the .xtx, in two (Split) when it is bigger than room"""
@@ -912,6 +1161,17 @@ class Uploads:
         head = struct.pack("<4I", 0x585458, at, len(self.entries), table)
         return Split(bytes(head + out + b"\0" * (at - table - len(out))), bytes(body),
                      [table + 20 * k + 16 for k in range(len(self.entries))])
+
+
+def footprint(t0, cl):
+    """the pages of the texture area a TEX0 and CLAMP read: the picture's window and its colour table"""
+    t = tex0(t0)
+    x0, y0, w, h, _, _ = window(t, clamp(cl))
+    tbw = max(1, t["tbw"])
+    out = {address(t["tbp"], tbw, x, y, t["psm"])[0] >> 13 for y in range(y0, y0 + h, 8) for x in range(x0, x0 + w, 8)}
+    if t["psm"] in (T8, T4):
+        out |= {address(t["cbp"], 1, x, y, t["cpsm"] if t["cpsm"] == CT16 else CT32)[0] >> 13 for y in (0, 8) for x in (0, 8)}
+    return out
 
 
 def pow2(x, most):
@@ -939,9 +1199,10 @@ def resize(w, h, rgba, nw, nh):
     return bytes(out)
 
 
-def import_model(m, name, path, xtx, room, log=print):
+def import_model(m, name, path, xtx, room, log=print, others=None):
     """the .lex (and the .xtx, None when its pictures stay) of a glTF model put in the place of model m, as Splits;
-    room: the size of the disc's .xtx"""
+    room: the size of the disc's .xtx; others: the (TEX0, CLAMP) other models read from this one's .xtx (its character's
+    faces), when the disc's pictures neither reads may make room for new ones (None: none may)"""
     gl = Gltf(path)
     doc = gl.doc
     nodes = doc.get("nodes", [])
@@ -979,7 +1240,8 @@ def import_model(m, name, path, xtx, room, log=print):
     for mi, mat in enumerate(doc.get("materials", [])):
         tex = mat.get("pbrMetallicRoughness", {}).get("baseColorTexture")
         if mi not in used or not tex:
-            pictures[mi] = None
+            km = re.match(r"t0{16}_([0-9a-f]{11})$", re.sub(r"\.\d+$", "", mat.get("name", "")))
+            pictures[mi] = ("keep", 0, int(km.group(1), 16)) if km and not tex else None
             continue
         t = doc["textures"][tex["index"]]
         w, h, rgba = gl.image(t["source"])
@@ -1006,6 +1268,13 @@ def import_model(m, name, path, xtx, room, log=print):
                     break
             if all(spots.get(mi) is not None for mi in news):
                 break
+            if others is not None:      # once, before any picture is made smaller: the disc's no longer read
+                needed = set()
+                for t0, cl in [p[1:] for p in pictures.values() if p and p[0] == "keep" and p[1]] + list(others):
+                    needed |= footprint(t0, cl)
+                up.release(needed, log)
+                others = None
+                continue
             big = max(news, key=lambda k: sizes[k][0] * sizes[k][1])
             if sizes[big] == [8, 8]:
                 raise ValueError("no room for the pictures in the model's texture area")
@@ -1035,9 +1304,11 @@ def import_model(m, name, path, xtx, room, log=print):
         label = nd.get("name") or mesh.get("name") or "mesh %d" % nd["mesh"]
         bm = re.match(r"b(\d+)_", label) or re.match(r"b(\d+)_", mesh.get("name", ""))
         tb = int(bm.group(1)) if bm and int(bm.group(1)) < m.nblocks else None
-        skin = doc["skins"][nd["skin"]] if "skin" in nd else None
+        skin = doc["skins"][nd["skin"]] if "skin" in nd and m.samples else None
         rigid = None
-        if skin is None:
+        if "skin" in nd and not m.samples:
+            log("  %s: the model has no joints; its skin is not used, the part stands where its object is" % label)
+        if skin is None and m.samples:
             rigid = game_joint(ni)
             if rigid is None:
                 errors.append("%s has no skin and hangs on no joint: give it the skeleton's vertex groups, or parent it to a joint (bone)" % label)
@@ -1060,6 +1331,8 @@ def import_model(m, name, path, xtx, room, log=print):
             N = gl.accessor(at["NORMAL"]) if "NORMAL" in at else None
             T = gl.accessor(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else [(0.0, 0.0)] * len(P)
             C = gl.accessor(at["COLOR_0"]) if "COLOR_0" in at else None
+            if C and BRIGHT in at:
+                C = [x if all(abs(min(1.0, b) - a) < 0.003 for a, b in zip(c, x)) else c for c, x in zip(C, gl.accessor(at[BRIGHT]))]
             mi = pr.get("material")
             mat = doc["materials"][mi] if mi is not None else {}
             factor = mat.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1, 1, 1, 1])
@@ -1111,10 +1384,12 @@ def import_model(m, name, path, xtx, room, log=print):
                         bm_ = [x / s for x in tot]
                     else:
                         bm_ = None
-                else:
+                elif m.samples:
                     weights = {rigid: 1.0}
                     bm_ = wm
-                if not weights:
+                else:
+                    bm_ = wm
+                if not weights and m.samples:
                     weights = {0: 1.0}
                 top = sorted(weights.items(), key=lambda kv: -kv[1])
                 top = top[:1] + [jw for jw in top[1:] if jw[1] >= 0.01]        # (a joint of less than 1% moves nothing one sees)
@@ -1145,7 +1420,7 @@ def import_model(m, name, path, xtx, room, log=print):
 
     # parts: each group cut where it would name more than MAX_JOINTS joints
     blocks = {b: [] for b in range(m.nblocks)}
-    extra = []
+    extra, plain = [], {}
     tri_total = 0
     for (tb, mi), g in groups.items():
         pic = pictures.get(mi) if mi is not None else None
@@ -1154,11 +1429,19 @@ def import_model(m, name, path, xtx, room, log=print):
             js = {}
             for t in g["tris"]:
                 for v in t:
-                    js[v[4][0]] = js.get(v[4][0], 0) + 1
-            main = max(js, key=js.get)
-            cands = [b for b in range(m.nblocks) if m.comb0 + 1 + main in m.block(b)["ids"]]
+                    if v[4]:
+                        js[v[4][0]] = js.get(v[4][0], 0) + 1
+            if js:
+                main = max(js, key=js.get)
+                cands = [b for b in range(m.nblocks) if m.comb0 + 1 + main in m.block(b)["ids"]]
+            else:       # (no joints: any part drawn with a picture, or without, as this one is)
+                cands = [b for b in range(m.nblocks) if bool(m.block(b)["matfl"] & 1) == (pic is not None)]
             base = next((b for b in cands if m.block(b)["matfl"] & 1), cands[0] if cands else 0)
             log("  %s is a new part; it is drawn as part %d (%s) is" % (g["label"], base, m.block(base)["name"]))
+        if not m.block(base)["flags"] & 7:
+            plain.setdefault(base, []).append((pic, g["tris"]))
+            tri_total += len(g["tris"])
+            continue
         chunks, cur, cj = [], [], set()
         for t in g["tris"]:
             tj = {j for v in t for j in v[4]}
@@ -1171,11 +1454,19 @@ def import_model(m, name, path, xtx, room, log=print):
             chunks.append((cur, cj))
         for tris, js in chunks:
             tri_total += len(tris)
-            part = (base, pic, tris, sorted(js))
+            part = (base, [(pic, tris)], sorted(js))
             if tb is not None and not blocks[tb]:
                 blocks[tb].append(part)
             else:
                 extra.append(part)
+    for b, sections in plain.items():
+        # a part without joints keeps all its pictures, one after another (register batches, as the disc's parts change
+        # theirs); the record's own first. One drawn without a picture is a part of its own.
+        own = texture_key(m.block(b)["tex0"], m.block(b)["clamp"])
+        textured = sorted((sc for sc in sections if sc[0]), key=lambda sc: texture_key(sc[0][1], sc[0][2]) != own)
+        bare = [t for pic, tris in sections if not pic for t in tris]
+        for part in ([(b, textured, [])] if textured else []) + ([(b, [(None, bare)], [])] if bare else []):
+            (blocks[b] if not blocks[b] else extra).append(part)
     out_blocks = [(b, blocks[b][0] if blocks[b] else None) for b in range(m.nblocks)] + [(p[0], p) for p in extra]
     return write_lex(m, out_blocks, tri_total, log), (up.write(room) if news else None)
 
@@ -1186,10 +1477,14 @@ def write_lex(m, out_blocks, tri_total, log):
     last = m.blocks.index(max(m.blocks))
     lo = m.block(last)
     tail_at = lo["at"] + i32(lex, lo["at"] + 0x24) + i32(lex, lo["at"] + 0x28)
-    tail = lex[tail_at:]                        # after the last part: the name the game looks for (nmlModelLexDataCheck)
-    if i32(lex, 0x6C) or i32(lex, 0xA0):
-        raise ValueError("this model has its own pictures in the .lex (or a part list the tool does not know); it is not written")
+    rows = i32(lex, 0xA0)                       # some maps: 16 bytes for each part after the last part's geometry
+    if rows and rows != tail_at:
+        raise ValueError("this model has a table of its parts where the tool does not expect it; it is not written")
+    tail = lex[tail_at + (16 * m.nblocks if rows else 0):]     # then the name the game looks for (nmlModelLexDataCheck)
+    if i32(lex, 0x6C):
+        raise ValueError("this model keeps its own pictures inside the .lex; the tool does not write such a model yet")
     nb = len(out_blocks)
+    table = b"".join(lex[rows + 16 * b:rows + 16 * b + 16] for b, _ in out_blocks) if rows else b""  # (a new part: its base's)
     mid_at = min(i32(lex, o) for o in range(0x50, 0x70, 4) if 0xB0 <= i32(lex, o) <= first)
     shift = max(0, (0xB0 + 4 * nb + 15 & ~15) - mid_at)
     head = bytearray(lex[:0xB0])
@@ -1206,42 +1501,77 @@ def write_lex(m, out_blocks, tri_total, log):
         rec = bytearray(lex[m.blocks[b]:m.blocks[b] + 0x190])
         geo = []
         if part:
-            _, pic, tris, js = part
+            _, sections, js = part
             ids = m.block(b)["ids"]
-            if not set(m.comb0 + 1 + j for j in js) <= set(ids[1:]):   # (the disc's part's list where it holds them all)
+            plain = not u32(rec, 0x20) & 7
+            back = IDENT
+            if plain:           # drawn with the disc's part's matrix: the vertices into its space, their joints not named
+                back = inverse(m.part_matrix(ids))
+                lay = plain_layout(m.block(b)) or plain_default(u32(rec, 0xC0))
+                if lay["indexed"]:
+                    raise ValueError("part %d (%s) takes its positions from a table (VU1 program 0418); the tool cannot write those"
+                                     % (b, m.block(b)["name"]))
+            if any(s[3] for s in strips(m, m.block(b))[0]):
+                if same_shape(m, b, sections, back):     # its shapes kept: the disc's part as it is
+                    parts.append((rec, m.block(b)["geo"] + b"\0" * (-len(m.block(b)["geo"]) % 16)))
+                    pts = [v[0] for _, tris in sections for t in tris for v in t]
+                    lo_all = [min([a] + [p[k] for p in pts]) for k, a in enumerate(lo_all)]
+                    hi_all = [max([a] + [p[k] for p in pts]) for k, a in enumerate(hi_all)]
+                    continue
+                log("  part %d (%s) moves by shapes on the disc (an expression, a room's moving part); changed, it is written "
+                    "without them and keeps its first shape" % (b, m.block(b)["name"]))
+            if plain:
+                js = []
+            elif not set(m.comb0 + 1 + j for j in js) <= set(ids[1:]):   # (the disc's part's list where it holds them all)
                 ids = [ids[0]] + [m.comb0 + 1 + j for j in js]
             slot = {j: ids.index(m.comb0 + 1 + j, 1) for j in js}
-            if pic is None:
-                t0, cl, su, sv = 0, 0, 1.0, 1.0
-                struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) & ~1)
-            else:
-                t0, cl = pic[1], pic[2]
-                su, sv = (1.0, 1.0) if pic[0] == "new" else uv_scale(t0, cl)
-                t0 = t0 & ~(7 << 61) | 1 << 61  # CLD 1 (palette loaded with it), as the disc's records have it
-                struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) | 1)
-                if not struct.unpack_from("<Q", rec, 0x128)[0]:
-                    struct.pack_into("<Q", rec, 0x128, 0x60)
-            struct.pack_into("<Q", rec, 0x120, t0)
-            struct.pack_into("<Q", rec, 0x130, cl)
-            index, verts, tri_idx = {}, [], []
-            for t in tris:
-                tri = []
-                for v in t:
-                    key = (tuple(v[0]), tuple(v[1]), (v[2][0] / su, v[2][1] / sv), tuple(v[3]), tuple(v[4]), tuple(v[5]))
-                    if key not in index:
-                        index[key] = len(verts)
-                        verts.append((key[0], key[1], key[2], key[3], tuple((list(slot[j] for j in key[4]) + [None] * 3)[:4]),
-                                      tuple((list(key[5]) + [0.0] * 3)[:4])))
-                    tri.append(index[key])
-                tri_idx.append(tuple(tri))
-            kind = kind_for(verts, u32(rec, 0x20) & 7)
-            for seq in batches(stripify(tri_idx), MAX_BATCH_TWO if two_strips(u32(rec, 0xC0)) else MAX_BATCH):
-                geo += encode(verts, seq, kind)
-            pts = [v[0] for v in verts]
+            most = MAX_BATCH_TWO if two_strips(u32(rec, 0xC0)) else MAX_BATCH
+            pts = []
+            for si, (pic, tris) in enumerate(sections):
+                if pic is None:
+                    t0, cl, su, sv = 0, 0, 1.0, 1.0
+                    struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) & ~1)
+                else:
+                    t0, cl = pic[1], pic[2]
+                    su, sv = (1.0, 1.0) if pic[0] == "new" else uv_scale(t0, cl)
+                    t0 = t0 & ~(7 << 61) | 1 << 61  # CLD 1 (palette loaded with it), as the disc's records have it
+                    struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) | 1)
+                    if not struct.unpack_from("<Q", rec, 0x128)[0]:
+                        struct.pack_into("<Q", rec, 0x128, 0x60)
+                if si == 0:
+                    struct.pack_into("<Q", rec, 0x120, t0)
+                    struct.pack_into("<Q", rec, 0x130, cl)
+                else:
+                    geo += register_batch(t0, cl, m.block(b)["geo"])
+                pts += [v[0] for t in tris for v in t]
+                if plain:
+                    tris = [[(apply(back, v[0]), apply(back, v[1], 0.0), v[2], v[3], (), ()) for v in t] for t in tris]
+                index, verts, tri_idx = {}, [], []
+                for t in tris:
+                    tri = []
+                    for v in t:
+                        key = (tuple(v[0]), tuple(v[1]), (v[2][0] / su, v[2][1] / sv), tuple(v[3]), tuple(v[4]), tuple(v[5]))
+                        if key not in index:
+                            index[key] = len(verts)
+                            verts.append((key[0], key[1], key[2], key[3], tuple((list(slot[j] for j in key[4]) + [None] * 3)[:4]),
+                                          tuple((list(key[5]) + [0.0] * 3)[:4])))
+                        tri.append(index[key])
+                    if len(set(tri)) == 3:      # (two of the file's vertices the same one here: a triangle of no area)
+                        tri_idx.append(tuple(tri))
+                if plain:
+                    kind = 0
+                    for seq in batches(stripify(tri_idx), most):
+                        geo += encode0(verts, seq, lay)
+                else:
+                    kind = kind_for(verts, u32(rec, 0x20) & 7)
+                    for seq in batches(stripify(tri_idx), most):
+                        geo += encode(verts, seq, kind)
+            lo_all = [min([a] + [p[k] for p in pts]) for k, a in enumerate(lo_all)]
+            hi_all = [max([a] + [p[k] for p in pts]) for k, a in enumerate(hi_all)]
+            if plain:           # (the part's bounds in its own space, as the game tests them with its matrix)
+                pts = [apply(back, p) for p in pts]
             lo_ = [min(p[k] for p in pts) for k in range(3)]
             hi_ = [max(p[k] for p in pts) for k in range(3)]
-            lo_all = [min(a, b_) for a, b_ in zip(lo_all, lo_)]
-            hi_all = [max(a, b_) for a, b_ in zip(hi_all, hi_)]
             ctr = [(a + b_) / 2 for a, b_ in zip(lo_, hi_)]
             struct.pack_into("<4f4f4f", rec, 0x70, *hi_, 1.0, *lo_, 1.0, *ctr, math.dist(ctr, hi_))
             struct.pack_into("<I", rec, 0x20, u32(rec, 0x20) & ~7 | kind)
@@ -1257,7 +1587,9 @@ def write_lex(m, out_blocks, tri_total, log):
             struct.pack_into("<i", body, 0xB0 + 4 * k, len(body))
             struct.pack_into("<ii", rec, 0x24, 0x190, len(g))
             body += rec + g
-        body += tail
+        if table:
+            struct.pack_into("<i", body, 0xA0, len(body))
+        body += table + tail
         log("  %d parts, %d triangles, %d bytes (the disc's: %d)" % (nb, tri_total, len(body), len(lex)))
         return Split(bytes(body))
     # more than the room the game keeps for it: the records here, the geometry in the rest (Split)
@@ -1269,7 +1601,10 @@ def write_lex(m, out_blocks, tri_total, log):
         fix.append(len(body) + 0x24)
         body += rec
         rest += g
-    rest += tail
+    if table:
+        struct.pack_into("<i", body, 0xA0, at + len(rest))
+        fix.append(0xA0)
+    rest += table + tail
     log("  %d parts, %d triangles, %d bytes, of them %d in the game's room (the disc's file: %d)" % (
         nb, tri_total, len(body) + len(rest), len(body), len(lex)))
     return Split(bytes(body), bytes(rest), fix)
@@ -1303,19 +1638,45 @@ class Split:
 
 # ---- the disc ----
 
-def model_files(disc, name):
-    """the .lex, .jnt and .xtx of a model and their paths; a face's pictures are in its body's .xtx (src/main/look_at_player.c)"""
+def model_files(disc, name, body=None):
+    """the .lex, .jnt and .xtx of a model and their paths; a face's pictures are in its body's .xtx (src/main/look_at_player.c),
+    the one named like it unless body is given"""
     path = xsg_files.lookup(disc, name + ".lex")
     base = path[:-4]
+    if body and "_FACE" not in base.upper():
+        raise ValueError("a body is given only for a face (a model whose name ends in _face)")
+    owner = xsg_files.lookup(disc, body + ".lex")[:-4] if body else base[:base.upper().rfind("_FACE")] if "_FACE" in base.upper() else None
 
-    def find(ext):
-        for p in (base + ext, base[:base.upper().rfind("_FACE")] + ext if "_FACE" in base.upper() else None):
+    def find(ext, *names):
+        for p in names:
             for q in disc.files if p else ():
-                if q.upper() == p.upper():
+                if q.upper() == (p + ext).upper():
                     return q
         return None
-    jnt, xtx = find(".jnt"), find(".xtx")
+    jnt, xtx = find(".jnt", base), find(".xtx", base, owner)
+    if not NORMALS:
+        NORMALS[:] = normal_table(disc)
     return {"lex": disc.get(path), "jnt": jnt and disc.get(jnt), "xtx": xtx and disc.get(xtx), "lex_path": path, "xtx_path": xtx}
+
+
+def shared_pictures(disc, mod, path, xtx_path):
+    """the (TEX0, CLAMP) the other models that read the .xtx of the model at path read from it: a body's character's
+    faces (every face in its folder whose name starts as the body's does: char\\pc\\shion4_h: shion_face, shion_h_face,
+    shion_ch_face; the game pairs them at will) and, for a face, its body too; the mod's versions where it has them"""
+    folder, base = path.rsplit("\\", 1)
+    who = re.match(r"[A-Za-z]*", base).group(0).upper()
+    owner = xtx_path[:-4] + ".LEX"
+    out = []
+    for q in disc.files:
+        d, _, n = q.rpartition("\\")
+        if q.upper() == path.upper() or not (q.upper() == owner.upper() or
+                                              who and d.upper() == folder.upper() and n.upper().startswith(who) and n.upper().endswith("_FACE.LEX")):
+            continue
+        mine = mod_path(mod, q)
+        lex = Split.read(open(mine, "rb").read()) if os.path.exists(mine) else disc.get(q)
+        other = Model(lex)
+        out += [(b["tex0"], b["clamp"]) for b in map(other.block, range(other.nblocks)) if b["tex0"]]
+    return out
 
 
 def mod_path(mod, path):
@@ -1368,7 +1729,25 @@ def write_packs(disc, mod, log=print):
         log("  " + out)
 
 
+def plain(e):
+    """an error as a sentence: what a damaged or unusual file makes the tool trip over"""
+    if isinstance(e, KeyError):
+        return "the file has no %s where glTF puts one" % e
+    if isinstance(e, IndexError):
+        return "the file names an item (node, mesh, accessor, picture ...) it does not have"
+    if isinstance(e, (TypeError, AttributeError, struct.error, RecursionError)):
+        return "the file is damaged or not laid out as glTF says (%s)" % e
+    return str(e) or type(e).__name__
+
+
 def main(argv):
+    try:
+        run(argv)
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError, struct.error, zlib.error, RecursionError) as e:
+        sys.exit("  not done: %s" % plain(e))
+
+
+def run(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
     cmd, disc = argv[1], xsg_files.Disc(argv[2])
@@ -1378,11 +1757,11 @@ def main(argv):
         for p in sorted(disc.files):
             if p.upper().endswith(".LEX") and fnmatch.fnmatchcase(p.upper(), pat):
                 print(p[:-4])
-    elif cmd == "export" and len(argv) == 5:
-        f = model_files(disc, argv[3])
+    elif cmd == "export" and len(argv) in (5, 6):
+        f = model_files(disc, argv[3], argv[5] if len(argv) == 6 else None)
         export(Model(f["lex"], f["jnt"], f["xtx"]), argv[4])
-    elif cmd == "import" and len(argv) == 6:
-        f = model_files(disc, argv[3])
+    elif cmd == "import" and len(argv) in (6, 7):
+        f = model_files(disc, argv[3], argv[6] if len(argv) == 7 else None)
         mod = argv[5]
         lex_out = mod_path(mod, f["lex_path"])
         xtx_out = f["xtx_path"] and mod_path(mod, f["xtx_path"])
@@ -1391,9 +1770,10 @@ def main(argv):
             xtx = Split.read(open(xtx_out, "rb").read())
         print("%s <- %s" % (f["lex_path"], argv[4]))
         try:
-            lex, xtx_new = import_model(Model(f["lex"], f["jnt"], f["xtx"]), f["lex_path"][:-4], argv[4], xtx, len(f["xtx"] or b""))
-        except (ValueError, KeyError, IndexError, OSError, zlib.error) as e:
-            sys.exit("  not written: %s" % e)
+            lex, xtx_new = import_model(Model(f["lex"], f["jnt"], f["xtx"]), f["lex_path"][:-4], argv[4], xtx, len(f["xtx"] or b""),
+                                        others=shared_pictures(disc, mod, f["lex_path"], f["xtx_path"]) if f["xtx_path"] else None)
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError, struct.error, zlib.error, RecursionError) as e:
+            sys.exit("  not written: %s" % plain(e))
         os.makedirs(os.path.dirname(lex_out), exist_ok=True)
         with open(lex_out, "wb") as o:
             o.write(lex.file())

@@ -171,24 +171,39 @@ python port/tools/mods/xsg_models.py import game.iso 'char\pc\shion4' shion4.glb
 ```
 
 The model's name is its path without the extension. One character has several (`list` shows them):
-`char\pc\shion4` is the Shion the first rooms and battles load, the others are her in other clothes and scenes. Some
-have the face as a model of its own (`char\pc\shion_face` beside `char\pc\shion`), moved by joints like the body;
-it is exported and imported the same way. Once a mod has a file, the log says when a room loads it (`[mods] ... <-`).
+`char\pc\shion4` is the Shion the first rooms and battles load, the others are her in other clothes and scenes; the
+scenes' close-ups take `char\pc\shion4_h` with the face `char\pc\shion_h_face`. A face is a model of its own,
+moved by joints like the body; its pictures are kept in its body's `.xtx`, and every body has its own copy of them.
+Name the body the face is shown with last on the line, or the body named like the face is taken:
+
+```
+python port/tools/mods/xsg_models.py import game.iso 'char\pc\shion_h_face' face.glb mods/my-mod 'char\pc\shion4_h'
+```
+
+Models without joints work the same way: the props (`obj\...`), the cards (`carddata\...`) and the rooms
+(`map\MC_KOU01` is the hangar of the first rooms). A room's map comes with each of its scenes in one bundle; the
+game takes a mod's `map\...` file in its place, as it does for models and motions in the bundle. Once a mod has a
+file, the log says when a room loads it (`[mods] ... <-`).
 
 In the `.glb`:
 
 - the skeleton, joints `j00`, `j01` ...: the ones the game's animations move. Keep their names and do not move them;
-  the game puts them where its animations say, so a joint moved in Blender only moves what hangs on it.
-- one object per part of the model, `b03_shion_hairami` and so on: the number is the part's place in the `.lex`.
+  the game puts them where its animations say, so a joint moved in Blender only moves what hangs on it. A model
+  without joints has no skeleton and no skin: its parts are plain objects.
+- one object per part of the model, `b03_shion_hairami` and so on: the number is the part's place in the `.lex`. A
+  part without joints stands where its object's place (location, rotation, scale) puts it.
 - the pictures, inside the file, and the vertex colors. A material's name (`t0007ffe5...`) says where its picture is in
-  the game; a picture painted over gets a new place by itself.
+  the game; a picture painted over gets a new place by itself. Rooms and some robots light their vertices brighter
+  than glTF's colors go (up to twice the picture): those come as a second color attribute, `_XSG_COLOR`, and import
+  takes it wherever the plain colors were left as exported.
 - no animations: they are in other files (`motion`, `mtnpack`), and the game's own play on the new model.
 
 What can be changed:
 
 - **paint**: edit the pictures. Sides of 2, 4 ... 512 pixels; a picture of another size is scaled to the nearest. All
-  of a model's pictures share 512 KB of the GS's memory: when they do not fit, the biggest is made smaller, and the log
-  says so.
+  of a model's pictures share 512 KB of the GS's memory, and a new picture takes four times the room of the disc's
+  (32 bits a pixel, the disc's mostly 8): room the disc's pictures no longer used by the model or its character's
+  faces is taken first, then the biggest new picture is made smaller, and the log says so.
 - **shape**: move, add and remove vertices; subdivide. A part keeps its joints and weights (vertex groups `j..`). Up to
   four joints per vertex count; more are cut to the four strongest.
 - **new things** (a hat, a sword): a new object parented to a joint (Blender: Parent > Bone), or weighted to the
@@ -196,8 +211,9 @@ What can be changed:
 - **more triangles than on the PS2**: as many as the game's memory holds. What does not fit where the game loads the
   model goes into memory of the port's own (64 MB in all), and the log says how much went where.
 
-Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed. The battles load some
-characters from packs (`yamamoto\pc\*.bin`); a pack holding the changed files is written too.
+Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed. In a fight the party's
+leader is the model the field already shows; every other member is loaded from a pack (`yamamoto\pc\kosmos1.bin`
+and so on, src/ov01/data_unit_org_get.c `dataUnitFileLoadMdl`). A pack holding the changed files is written too.
 
 What import says when something is wrong, and what it then does:
 
@@ -210,11 +226,15 @@ What import says when something is wrong, and what it then does:
 | `picture of ...: 1000x1000 is drawn at 512x512` | the picture is scaled |
 | `no room for the pictures in the model's texture area` | nothing is written: fewer or smaller pictures |
 | `nothing to draw` | nothing is written: no object could be used |
+| `this model keeps its own pictures inside the .lex` | nothing is written: seven models (matumoto's four marks, the props `obj\aobj000\acc_037` and `acc_064`, the room `map\MC_GUN08`) are not done yet |
+| `part ... moves by shapes on the disc` | written; the changed part keeps its first shape (an eye that no longer looks about, a room's part that no longer moves) |
+| `... is not a glTF file`, `the file is damaged ...` | nothing is written |
 
 In the game, a model too big for the memory the port can give is not used: the log says so and the disc's is drawn.
 
-Not built yet: new animations; shape keys (Shion's face moves by joints; where a model's parts have shapes on the disc,
-export writes the first, and import writes none); a `.glb` read by the game itself without the import step.
+Not built yet: new animations; shape keys (a face's mouth and some rooms' parts have several shapes on the disc:
+export writes the first; a part whose shape and pictures are left as they were keeps all of them, a changed one keeps
+the first only); a `.glb` read by the game itself without the import step.
 
 ## text/: translations
 
@@ -350,7 +370,17 @@ it is loaded: a few milliseconds for a scene.
 
 A mod's file reaches the game as a host file (source 1, as on the PS2's development kit), so every loader of the game
 reads it without knowing: the game asks `xsg_mod_open` before it looks in the disc's archives, and a descriptor from
-64 up is a mod's (`port/runtime/disc.c`).
+64 up is a mod's (`port/runtime/disc.c`). A scene's bundle (`GameResourceLoad`, the scene's file with its last
+letter made `a`) holds copies of its maps, models and motions, read in turn by `next_arc_size`
+(`src/main/res_get_path.c`); where a mod has the file (`xsg_mod_has`), its own is read in place of the copy, which is
+still stepped over. The tool keeps the part the game reads no bigger than the disc's file, so the next copies land
+where they did.
+
+A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
+reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of
+the port's own (`xsg_map_at`, 64 MB from 0x50000000) when it opens the file and adds that place to the offsets as
+the game reads them. The geometry records' offsets may point anywhere in the 32-bit space, so both renderers draw it
+from there.
 
 A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
 reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of
