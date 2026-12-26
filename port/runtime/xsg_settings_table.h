@@ -88,6 +88,8 @@ XSG_SETTING("renderer.soft_particles", 0, "0", "0|1", 1, "New renderer: effects 
 XSG_SETTING("renderer.ao", 0, "0", "0..100", 1, "New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off.")
 XSG_SETTING("renderer.glow", 0, "0", "0..100", 1, "New renderer: lamps, screens and other bright things shine a little past their edges, in percent. 0 = off.")
 XSG_SETTING("renderer.bounce_light", 0, "0", "0..100", 1, "New renderer: light that comes back from lit floors and walls onto the characters near them, in percent. 0 = off.")
+XSG_SETTING("renderer.sharpen", 0, "0", "0..100", 1, "New renderer: the 3D picture sharpened after it is enlarged to the window, where it has little contrast already (text and menus are not touched), in percent. 0 = off.")
+XSG_SETTING("renderer.rim_light", 0, "0", "0..100", 1, "New renderer: a soft edge of light round the characters, in the color of what lies around them, in percent. 0 = off.")
 XSG_SETTING("renderer.light_quality", 0, "full", "small|full", 1, "New renderer: how finely renderer.ao is worked out. small: for graphics cards that are short of time.")
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off.")
 XSG_SETTING("renderer.vulkan_overlays", 0, "0", "0|1", 0, "1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw.")

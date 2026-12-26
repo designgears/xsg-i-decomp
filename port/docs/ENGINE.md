@@ -208,6 +208,13 @@ fights do not play the same twice.
   so nothing dark gets lighter; no history, so nothing trails. Seen: legs and boots take the purple of cf2560's floor, fading upward
   (`.work/shots/light/bq_crop.png`, 100); in cf1210's dark corridor at 50 it is hardly seen, in ev1020's close-up nothing is within reach. It
   runs the occlusion's trace when `ao` is 0. Cost within the noise on the RTX 5090.
+- **Rim light** (`rim_light`, 0..100, off by default; `eg_ao_lay.frag RIM`): where a figure's surface turns away from the camera (the scene's own
+  normals at full size, `(1 - facing)²`), the light the trace saw around it is added, through the figure's texture half way, so dark hair takes a
+  dark rim and a white coat a bright one. Figures only, no history; it runs the occlusion's trace when `ao` is 0. Seen 2026-12-26 at 50: KOS-MOS's
+  legs and armor stand off the Dock Colony's wall in the third-person camera; from the Elsa bridge's high camera a soft edge down Shion's legs.
+- **Sharpening** (`sharpen`, 0..100, off by default; `eg_picture.comp SHARPEN`): after the scene is enlarged to the window and before glow, the
+  interface and text, a contrast-adaptive cross of five (in the manner of AMD's CAS) on the 16-bit picture, kept from overshoot where the
+  neighborhood is already near black or white, so no halos. Only on the 16-bit path (`picture::Convert`, scene only).
 - **Glow** (`glow`, 0..100, off by default; `eg_glow.*`): bright pixels that shine spill a little over their edges. What shines: a surface that
   glows by its names (`base`'s flag, as for HDR), or, at half, where the picture is clearly brighter than its texture could be lit (and the sky);
   of those only the top of the range (from 0.6). Half size, five levels down and up (13 taps down, a tent up, each level 0.8 of the one finer),

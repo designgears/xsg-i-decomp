@@ -56,7 +56,7 @@ bool Take(int step) {
     }
     case kEffects: {
         bool any = false;
-        for (const char* k : {"renderer.shadows", "renderer.ao", "renderer.bounce_light", "renderer.glow", "renderer.soft_particles"})
+        for (const char* k : {"renderer.shadows", "renderer.ao", "renderer.bounce_light", "renderer.rim_light", "renderer.glow", "renderer.sharpen", "renderer.soft_particles"})
             any = Lower(k, "0", xsgcfg::GetInt(k) > 0) || any;
         any = Lower("renderer.antialiasing", "1", xsgcfg::GetInt("renderer.antialiasing") > 1) || any;
         return g_effects = any || g_effects;

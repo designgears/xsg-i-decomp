@@ -37,6 +37,9 @@ const uint32_t kFineWeights[] = {
 const uint32_t kFineBlend[] = {
 #include "eg_fine_blend.comp.inc"
 };
+const uint32_t kSharpen[] = {
+#include "eg_picture_sharpen.comp.inc"
+};
 const uint32_t kFinish[] = {
 #include "eg_picture_finish.comp.inc"
 };
@@ -45,7 +48,7 @@ const uint32_t kFinishHdr[] = {
 };
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_x, *g_y, *g_smooth, *g_fine_edges, *g_fine_weights, *g_fine_blend, *g_finish, *g_finish_hdr;
+Vulkan::Program *g_x, *g_y, *g_smooth, *g_sharpen, *g_fine_edges, *g_fine_weights, *g_fine_blend, *g_finish, *g_finish_hdr;
 bool g_fine;                            /* the card draws into 16 bit integers, and blends there */
 
 /* ---- The size ---------------------------------------------------------------------------------------- */
@@ -53,7 +56,7 @@ bool g_fine;                            /* the card draws into 16 bit integers, 
 struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; hdr::Kind hdr = hdr::Kind::kNone; } g_window;
 unsigned g_version;
 int g_enlarge;                          /* Enlarge */
-struct { unsigned version = ~0u; bool exact = true, automatic = false; int smooth = 0; double percent = 100; } g_set;
+struct { unsigned version = ~0u; bool exact = true, automatic = false; int smooth = 0, sharpen = 0; double percent = 100; } g_set;
 
 }  // namespace
 
@@ -208,6 +211,7 @@ void Init(Vulkan::Device& dev) {
     l.push_constant_size = 16;
     g_x = dev.request_program(dev.request_shader(kAlongX, sizeof kAlongX, &l));
     g_smooth = dev.request_program(dev.request_shader(kSmooth, sizeof kSmooth, &l));
+    g_sharpen = dev.request_program(dev.request_shader(kSharpen, sizeof kSharpen, &l));
     g_fine_edges = dev.request_program(dev.request_shader(kFineEdges, sizeof kFineEdges, &l));
     g_fine_weights = dev.request_program(dev.request_shader(kFineWeights, sizeof kFineWeights, &l));
     g_finish = dev.request_program(dev.request_shader(kFinish, sizeof kFinish, &l));
@@ -218,7 +222,7 @@ void Init(Vulkan::Device& dev) {
     l.sets[0].meta[3].array_size = 1;
     l.push_constant_size = 24;
     g_finish_hdr = dev.request_program(dev.request_shader(kFinishHdr, sizeof kFinishHdr, &l));
-    warm::Name(g_x, "eg.picture_x"), warm::Name(g_y, "eg.picture_y"), warm::Name(g_smooth, "eg.picture_smooth"), warm::Name(g_finish, "eg.picture_finish"), warm::Name(g_finish_hdr, "eg.picture_finish_hdr");
+    warm::Name(g_x, "eg.picture_x"), warm::Name(g_y, "eg.picture_y"), warm::Name(g_smooth, "eg.picture_smooth"), warm::Name(g_sharpen, "eg.picture_sharpen"), warm::Name(g_finish, "eg.picture_finish"), warm::Name(g_finish_hdr, "eg.picture_finish_hdr");
     warm::Name(g_fine_edges, "eg.fine_edges"), warm::Name(g_fine_weights, "eg.fine_weights"), warm::Name(g_fine_blend, "eg.fine_blend");
     glow::Init(dev);
     hdr::Init(dev);
@@ -247,6 +251,7 @@ static void Settings() {
     g_set.automatic = r == "auto";
     g_set.percent = std::clamp(std::atof(r.c_str()), 25.0, 400.0);
     g_set.smooth = std::clamp(xsgcfg::GetInt("renderer.antialiasing"), 0, 2);
+    g_set.sharpen = std::clamp(xsgcfg::GetInt("renderer.sharpen"), 0, 100);
     if (!g_set.automatic) g_auto = {};
 }
 
@@ -365,6 +370,20 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
         }
         Give(std::move(clean));
     }
+    /* renderer.sharpen: on the scene at the window's size, before the glow (which would gain edges of its own) and before the interface */
+    if (scene && g_set.sharpen && to.get_format() == VK_FORMAT_R16G16B16A16_UNORM)
+        if (auto copy = Take(to.get_width(), to.get_height(), to.get_format())) {     // (no room on the card: not sharpened)
+            cmd.copy_image(*copy, to);
+            Barrier(cmd);
+            cmd.set_program(g_sharpen);
+            cmd.set_texture(0, 0, copy->get_view(), Vulkan::StockSampler::NearestClamp);
+            cmd.set_storage_texture(0, 2, to.get_view());
+            const struct { int32_t size[2]; float amount; int32_t unused; } pc = {{int32_t(to.get_width()), int32_t(to.get_height())}, float(g_set.sharpen) * 0.01f, 0};
+            cmd.push_constants(&pc, 0, sizeof pc);
+            cmd.dispatch((to.get_width() + 7) / 8, (to.get_height() + 7) / 8, 1);
+            Barrier(cmd);
+            Give(std::move(copy));
+        }
     if (const Sides* const sides = scene && glow ? LastSides() : nullptr) glow::Lay(cmd, to, *sides, from.get_width(), from.get_height());
 }
 

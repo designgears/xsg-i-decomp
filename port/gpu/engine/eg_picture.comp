@@ -1,7 +1,7 @@
 #version 450
 // From the scene's samples to the window's pixels (eg_picture.cpp).  ALONG_X, ALONG_Y: a separable filter as wide as the step from
 // one to the other, so that every sample counts.  SMOOTH: edges of one picture smoothed along their run.  FINISH: to eight bits; with HDR
-// to floats, with highlights above 1 (eg_hdr.h).
+// to floats, with highlights above 1 (eg_hdr.h).  SHARPEN: the finished scene crisper where it has little contrast (renderer.sharpen).
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D src;
 #ifdef ALONG_Y
@@ -20,7 +20,12 @@ layout(rgba16, set = 0, binding = 2) writeonly uniform image2D dst;
 #endif
 layout(push_constant) uniform P {
     ivec2 size;     // of dst
+#ifdef SHARPEN
+    float amount;   // 0..1
+    int unused;
+#else
     ivec2 from;     // of the scene
+#endif
 #ifdef HDR
     float more;     // the peak, in paper whites
     int margin;     // of the side targets, around the scene
@@ -100,6 +105,23 @@ void main() {
         if (end[near] != 0.0 && (end[near] < 0.0) != (l - mid < 0.0)) c = mix(c, At(o + to).rgb, 0.5 - far[near] / (far[0] + far[1]));
     }
     imageStore(dst, o, vec4(c, own.a));
+}
+#endif
+
+#ifdef SHARPEN
+// In the manner of AMD's contrast adaptive sharpening (FidelityFX CAS, 2019), written anew: a cross of five, each pixel pulled away from its
+// four neighbours by as much as the room left below black and above white allows, so edges that are strong already gain no halo and flat
+// colour stays flat.  The alpha (a mark of the scene's, eg_picture.cpp) is kept.
+vec4 At(ivec2 i) { return texelFetch(src, clamp(i, ivec2(0), p.size - 1), 0); }
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec4 e = At(o);
+    const vec3 b = At(o + ivec2(0, -1)).rgb, d = At(o + ivec2(-1, 0)).rgb, f = At(o + ivec2(1, 0)).rgb, h = At(o + ivec2(0, 1)).rgb;
+    const vec3 lo = min(e.rgb, min(min(b, d), min(f, h))), hi = max(e.rgb, max(max(b, d), max(f, h)));
+    const vec3 room = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, vec3(1.0 / 1024.0)), 0.0, 1.0));
+    const vec3 w = -room / mix(8.0, 5.0, p.amount);
+    imageStore(dst, o, vec4(clamp((e.rgb + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0), e.a));
 }
 #endif
 
