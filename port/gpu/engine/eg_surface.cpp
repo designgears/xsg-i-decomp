@@ -1,11 +1,5 @@
 #include "eg_surface.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <sys/resource.h>
-#endif
-
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -180,7 +174,8 @@ std::string CacheFile(const Picture& p) {       /* its texels, and what else it 
 size_t LevelBytes(uint32_t w, uint32_t h, int level) { return size_t((std::max(1u, w >> level) + 3) / 4) * ((std::max(1u, h >> level) + 3) / 4) * 16; }
 
 bool Load(const Picture& p, Made* m) {
-    std::FILE* f = std::fopen(CacheFile(p).c_str(), "rb");
+    const std::string path = CacheFile(p);
+    std::FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) return false;
     uint32_t head[4];                           /* kMagic, width, height, levels: BC7 */
     bool ok = std::fread(head, 4, 4, f) == 4 && head[0] == kMagic && head[1] == uint32_t(4 * p.w) && head[2] == uint32_t(4 * p.h) && head[3] <= 13;
@@ -192,6 +187,7 @@ bool Load(const Picture& p, Made* m) {
         }
     }
     std::fclose(f);
+    if (ok && !m->levels.empty()) Used(path);
     return ok && !m->levels.empty();
 }
 void Store(const Picture& p, const Made& m) {
@@ -201,10 +197,12 @@ void Store(const Picture& p, const Made& m) {
     if (!f) return;
     const uint32_t head[4] = {kMagic, m.w, m.h, uint32_t(m.levels.size())};
     bool ok = std::fwrite(head, 4, 4, f) == 4;
-    for (const auto& l : m.levels) ok = ok && std::fwrite(l.data(), 1, l.size(), f) == l.size();
+    uint64_t bytes = sizeof head;
+    for (const auto& l : m.levels) ok = ok && std::fwrite(l.data(), 1, l.size(), f) == l.size(), bytes += l.size();
     ok = std::fclose(f) == 0 && ok;
     if (ok) std::remove(path.c_str());          /* (Windows does not rename onto a file) */
     if (!ok || std::rename(part.c_str(), path.c_str())) std::remove(part.c_str());
+    else Stored(bytes);
 }
 
 std::string Weights() {                         /* as pcui/art.cpp AssetPath */
@@ -254,11 +252,7 @@ bool Make(const Picture& p, bool packed, Made* m) {
 }
 
 void Work(bool packed) {
-#ifdef _WIN32
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
-#else
-    setpriority(PRIO_PROCESS, 0, 19);
-#endif
+    Behind();
     for (;;) {
         Job job;
         std::shared_ptr<Picture> p;
@@ -368,6 +362,7 @@ void Start() {
     const std::string weights = Weights();
     pcui::SrInit(weights);
     if (!NetStart(*g_dev, weights.c_str())) Log("the card does not enlarge, the processor does");
+    TrimStart(Folder());
     for (int n = 0; n < 32; ++n)
         std::thread(Work, g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE).detach();
 }

@@ -20,6 +20,7 @@
 #include "../engine/eg_card.h"
 #include "../engine/eg_hdr.h"
 #include "../engine/eg_picture.h"
+#include "../engine/eg_surface.h"
 #include "../drawn_by.h"
 #include "../monitor.h"
 #include "../picture_shape.h"
@@ -482,6 +483,9 @@ std::vector<Section> Make() {
                {{"0", N_("Off"), ""}, {"1", N_("Fast"), N_("Costs almost nothing.")}, {"2", N_("Fine"), N_("Smoother lines and steps, for a little more.")}}).If(next),
         Choice("renderer.textures", N_("Textures"), N_("Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."),
                {{"original", N_("Original"), ""}, {"enhanced", N_("Enhanced"), ""}}).If(next),
+        Info(N_("Kept textures"), N_("The sharper textures kept on this PC. Past the limit the ones longest unused go; [renderer] texture_cache in the settings file sets it, in MB."),
+             [] { return TS("%.1f GB of at most %.1f GB", double(eg::surface::CacheBytes()) / (1 << 30), double(eg::surface::Cap()) / (1 << 30)); })
+            .If([] { return xsgdraw::Engine() && eg::surface::CacheBytes() > 0; }).Adv(),
         Choice("renderer.texture_filter", N_("Texture filtering"), N_("Smooth keeps floors and walls in the distance calm."),
                {{"original", N_("Original"), N_("Samples them as the PS2 does.")}, {"smooth", N_("Smooth"), ""}}).If(next),
         Toggle("renderer.texture_dump", N_("Write out textures"), N_("For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.")).If(next).Adv(),

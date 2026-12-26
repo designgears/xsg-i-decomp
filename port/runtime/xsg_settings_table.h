@@ -95,6 +95,7 @@ XSG_SETTING("renderer.gpu", "XSG_GPU_DEVICE", "", 0, 0, "Vulkan GPU index (blank
 XSG_SETTING("renderer.ssaa", "XSG_GPU_SSAA", "1", "1|2|4|8|16", 0, "Super-sampling of the PS2 graphics chip reproduced (engine = ps2). Costs memory.")
 XSG_SETTING("renderer.texture_filter", 0, "smooth", "original|smooth", 1, "New renderer: smooth gives textures mipmaps and 16x anisotropic filtering (floors and walls far away stand still); original samples them as the PS2 does.")
 XSG_SETTING("renderer.textures", 0, "original", "original|enhanced", 1, "New renderer: enhanced shows the models' textures at four times their size, made on this PC in the background and kept in the cache folder.")
+XSG_SETTING("renderer.texture_cache", 0, "2048", "256..1048576", 1, "New renderer: the most the cache folder's enhanced textures may take, in MB; the ones longest unused go first (all the game's come to about 1.4 GB).")
 XSG_SETTING("renderer.texture_dump", 0, "0", "0|1", 1, "New renderer: 1 writes each model texture once, when it is first drawn, into textures_written beside the mods folder, for texture packs (MODS_TEXTURES.md).")
 XSG_SETTING("renderer.ssaa_textures", "XSG_GPU_SSAA_TEX", "0", "0|1", 0, "Super-sampled textures (SSAA >= 2).")
 XSG_SETTING("renderer.hires_scanout", "XSG_GPU_HIRES", "0", "0|1", 1, "High-resolution scanout (SSAA >= 4).")

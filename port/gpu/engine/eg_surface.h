@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "image.hpp"
+#include "eg_surface_trim.h"
 
 namespace Vulkan { class Device; class Sampler; }
 
