@@ -22,100 +22,124 @@
 @font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(fonts/BarlowCondensed-Medium.woff2) format("woff2"); }
 @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(fonts/BarlowCondensed-SemiBold.woff2) format("woff2"); }
 
-/* One dark room, lit by the game's pictures: few and large, a plain heading and at most two sentences for each.
-   The colors are the ship's: near-black steel, the catapult's cold light for text and lines, gold only for what is chosen or pressed. */
+/* The scroll is the controller. Each section is one full screen that holds still while scrolling plays it: Shion's run down the catapult, the
+   change of the picture, a turn of the camera, the menu's pages. Without motion (or script) the same sections lie one below the other.
+   The colors are the ship's: near-black steel, the catapult's cold light, gold only for what is chosen or pressed. */
 :root {
   color-scheme: dark;
   --ground: #05080d; --steel: #0e151d; --edge: #22303c;
-  --text: #edf5f6; --soft: #9fb2ba; --light: #a8e6e4; --gold: #f5bb45; --ink: #171204;
+  --text: #edf5f6; --soft: #a9bbc3; --light: #a8e6e4; --gold: #f5bb45; --ink: #171204;
   --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Barlow, system-ui, sans-serif;
-  --side: clamp(20px, 5vw, 80px); --gap: clamp(88px, 12vw, 176px);
+  --side: clamp(20px, 5vw, 80px); --gap: clamp(88px, 12vw, 176px); --vh: 100vh;
 }
+@supports (height: 100svh) { :root { --vh: 100svh; } }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 500 18px/1.55 var(--body); -webkit-text-size-adjust: 100%; }
-img, video { display: block; width: 100%; height: auto; }
+img, video, canvas { display: block; width: 100%; height: auto; }
+[hidden] { display: none !important; }
 a { color: var(--light); text-underline-offset: 4px; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1; text-wrap: balance; }
-h2 { font-size: clamp(40px, 5vw, 68px); }
+h2 { font-size: clamp(44px, 6vw, 92px); letter-spacing: -.008em; }
 h3 { font-size: 26px; line-height: 1.15; }
 .in { max-width: calc(1180px + 2 * var(--side)); margin-inline: auto; padding-inline: var(--side); }
-section { padding-top: var(--gap); scroll-margin-top: calc(48px - var(--gap)); }
-.head { display: grid; gap: 16px; margin-bottom: clamp(28px, 3.4vw, 48px); }
-.head p { max-width: 56ch; color: var(--soft); font-size: clamp(18px, 1.6vw, 21px); }
+.head { display: grid; gap: 16px; }
+.head p { max-width: 50ch; color: var(--soft); font-size: clamp(17px, 1.45vw, 21px); }
+.plain { padding-top: var(--gap); }
+.plain .head { margin-bottom: clamp(28px, 3.4vw, 48px); }
+
+nav { position: absolute; z-index: 30; inset: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px clamp(10px, 2.2vw, 30px); padding: 18px var(--side) 40px; background: linear-gradient(rgba(5, 8, 13, .86), transparent); pointer-events: none; }
+nav a { padding-block: 6px; color: var(--text); font: 500 20px/1.4 var(--display); text-decoration: none; pointer-events: auto; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--light); }
+nav a[aria-current] { border-color: var(--gold); }
+nav a.get-it { margin-left: auto; padding: 6px 18px; border: 0; background: var(--gold); color: var(--ink); font-weight: 600; }
+@media (min-width: 861px) { nav { position: fixed; transition: transform .35s cubic-bezier(.2, .8, .2, 1); } nav.away:not(:focus-within) { transform: translateY(-110%); } }
 
 /* the opening */
-.hero { position: relative; display: flex; flex-direction: column; min-height: min(92svh, 920px); overflow: hidden; }
-.hero > img { position: absolute; top: 0; right: 0; width: max(78%, 900px); height: 100%; object-fit: cover; object-position: 60% 62%;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 46%); mask-image: linear-gradient(to right, transparent, #000 46%); }
-.hero::after { content: ""; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(to top, var(--ground), transparent); }
-.hero .in { position: relative; z-index: 1; width: 100%; }
-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 30px; padding-top: 26px; }
-nav a { color: var(--text); font: 500 20px/1.6 var(--display); text-decoration: none; }
-nav a:hover { color: var(--light); }
-.name { margin-block: auto; padding-block: 72px; }
-h1 { font-size: clamp(58px, 9.4vw, 138px); line-height: .88; letter-spacing: -.012em; }
-.name p { max-width: 30ch; margin-top: 26px; font-size: clamp(20px, 1.9vw, 25px); line-height: 1.4; }
-.go { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.hero .hold { position: relative; min-height: min(var(--vh), 980px); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.hero .film { position: absolute; inset: 0; }
+.film img, .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero .film::after { content: ""; position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(to top, rgba(5, 8, 13, .9), transparent); }
+h1 { position: relative; padding-top: clamp(84px, 11vh, 130px); font-size: 12.4vw; line-height: .86; letter-spacing: -.016em; text-align: center; white-space: nowrap; transform-origin: 50% 78%; }
+.hero .go { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 48px; padding: 0 var(--side) clamp(28px, 5vh, 56px); }
+.hero .go p { max-width: 27ch; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.35; }
+.btns { display: flex; flex-wrap: wrap; gap: 14px; }
 .btn { display: inline-block; padding: 15px 34px; background: var(--steel); box-shadow: inset 0 0 0 1px var(--edge); color: var(--text); font-weight: 600; text-decoration: none; }
 .btn:hover { background: var(--edge); }
 .btn.gold { background: var(--gold); box-shadow: none; color: var(--ink); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 0 100%); }
 .btn.gold:hover { background: #ffd070; }
-.btn.gold:focus-visible { outline-color: var(--ink); outline-offset: -6px; }
+.btn.gold:focus-visible, nav a.get-it:focus-visible { outline-color: var(--ink); outline-offset: -6px; }
+.bloom { position: absolute; inset: 0; background: var(--light); opacity: 0; pointer-events: none; }
 
-/* before and after */
-.ba { position: relative; overflow: hidden; touch-action: pan-y; --at: 50%; }
-.ba img { aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 34%; }
-.ba img + img { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--at)); }
-.ba::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: var(--gold); }
-.ba i { position: absolute; z-index: 1; top: 50%; left: var(--at); display: grid; place-items: center; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--gold); color: var(--ink); }
-.ba span { position: absolute; bottom: 18px; padding: 5px 14px; background: rgba(5, 8, 13, .84); font-weight: 600; font-size: 16px; }
-.ba span:nth-of-type(1) { left: 18px; } .ba span:nth-of-type(2) { right: 18px; }
-.ba input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
-.ba + .ba { margin-top: 28px; }
-.ba:focus-within { outline: 3px solid var(--gold); outline-offset: 3px; }
+/* PlayStation 2 against new */
+.over { padding-inline: var(--side); }
+#graphics .head, #camera .head { padding: var(--gap) var(--side) 32px; }
+.scene { position: relative; overflow: hidden; aspect-ratio: 16 / 9; margin-bottom: 20px; background: var(--steel); touch-action: pan-y; --at: 50%; --z: 1; }
+.lay { position: absolute; inset: 0; overflow: hidden; }
+.lay + .lay { clip-path: inset(0 0 0 var(--at)); }
+.lay img { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus); transform-origin: var(--focus); transform: scale(var(--z)); }
+.scene::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: var(--gold); box-shadow: 0 0 40px 6px rgba(245, 187, 69, .35); }
+.scene span { position: absolute; z-index: 1; top: 20%; padding: 6px 16px; background: rgba(5, 8, 13, .84); font: 600 clamp(18px, 1.7vw, 25px)/1.3 var(--display); white-space: nowrap; }
+.scene span:nth-of-type(1) { right: calc(100% - var(--at) + 18px); } .scene span:nth-of-type(2) { left: calc(var(--at) + 18px); }
+.scene input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.scene:focus-within { outline: 3px solid var(--gold); outline-offset: -3px; }
 
-/* clips, and the row of buttons that chooses a picture */
-.clip { position: relative; background: #000; }
+/* the camera */
+#camera .film { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--steel); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#camera .film.held { cursor: grabbing; }
+.places { display: flex; flex-wrap: wrap; gap: 6px; }
+.places button { padding: 9px 20px 8px; border: 0; background: rgba(14, 21, 29, .88); color: var(--text); font: 500 21px/1.3 var(--display); cursor: pointer; }
+.places button:hover { background: var(--edge); }
+.places button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; padding: 18px var(--side) 0; }
+.foot p { color: var(--text); font-size: 17px; }
+
+/* the menu */
+#menus .hold { padding: var(--gap) var(--side) 0; }
+.names { display: flex; overflow-x: auto; scrollbar-width: none; margin-top: 30px; }
+.names::-webkit-scrollbar { display: none; }
+.names button { flex: none; padding: 9px 16px; border: 0; background: none; color: var(--soft); font: 500 22px/1.2 var(--display); text-align: left; cursor: pointer; }
+.names button:hover { color: var(--text); }
+.names button[aria-selected="true"] { background: var(--gold); color: var(--ink); }
+.names button:focus-visible { outline-offset: -4px; }
+.deck { position: relative; aspect-ratio: 16 / 9; }
+.deck button { position: absolute; inset: 0; display: none; width: 100%; padding: 0; border: 0; background: var(--steel); cursor: zoom-in; }
+.deck button.on { display: block; }
+.deck img { height: 100%; object-fit: cover; }
+.say { margin-top: 18px; min-height: 3.1em; max-width: 48ch; font-size: clamp(18px, 1.4vw, 21px); }
+
+/* battles */
+.clip { position: relative; background: #000; overflow: hidden; }
 .clip video { aspect-ratio: 16 / 9; object-fit: cover; }
-.stop { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(5, 8, 13, .6); cursor: pointer; opacity: 0; transition: opacity .15s; }
-.clip:hover .stop, .stop:focus-visible, .stop.off { opacity: 1; }
-@media (hover: none) { .stop { opacity: .8; } }
-.pick { display: flex; overflow-x: auto; scrollbar-width: none; }
-.pick::-webkit-scrollbar { display: none; }
-.pick button { flex: none; padding: 13px 18px 11px; border: 0; border-bottom: 3px solid var(--edge); background: none; color: var(--soft); font: 500 21px/1.2 var(--display); cursor: pointer; }
-.pick button:hover { color: var(--text); }
-.pick button[aria-selected="true"] { color: var(--ink); background: var(--gold); border-color: var(--gold); }
-.pick button:focus-visible { outline-offset: -5px; outline-color: var(--light); }
-.pick button[aria-selected="true"]:focus-visible { outline-color: var(--ink); }
-.pick::after { content: ""; flex: 1; border-bottom: 3px solid var(--edge); }
-.shown { display: block; width: 100%; padding: 0; border: 0; background: var(--steel); cursor: zoom-in; }
-.shown img { aspect-ratio: 16 / 9; }
-.say { margin-top: 20px; min-height: 3.1em; max-width: 62ch; color: var(--soft); font-size: 19px; }
+.stop { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(5, 8, 13, .7); cursor: pointer; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px clamp(28px, 4vw, 64px); padding: 30px var(--side) 0; }
+.three p { margin-top: 8px; color: var(--soft); }
 
-.bleed { position: relative; }
-.bleed img { height: clamp(320px, 56vw, 860px); object-fit: cover; object-position: 50% 28%; }
-.bleed .in { position: absolute; inset: auto 0 0; padding-block: 160px clamp(28px, 4vw, 56px); max-width: none; background: linear-gradient(to top, rgba(5, 8, 13, .94), transparent); }
-.bleed .in > * { max-width: 1180px; margin-inline: auto; }
-.bleed p { margin-top: 14px; font-size: clamp(18px, 1.6vw, 21px); }
+#battles .low .head { padding: 26px var(--side) 0; }
 
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(28px, 4vw, 64px); margin-top: clamp(28px, 3.4vw, 48px); }
-.three p { margin-top: 10px; color: var(--soft); }
+/* cutscenes */
+#wide { padding-top: var(--gap); }
+.reel { position: relative; overflow: hidden; }
+.reel img { aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 28%; }
+.reel .line { display: none; }
+.reel .head { padding: 26px var(--side) 0; }
 
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(40px, 4.6vw, 68px) clamp(20px, 2.6vw, 36px); }
-.tiles h3 { margin-top: 20px; }
-.tiles p { max-width: 52ch; margin-top: 8px; color: var(--soft); }
+/* extras */
+#extras .head { padding: var(--gap) var(--side) 36px; }
+.track { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 4.6vw, 68px) clamp(20px, 2.6vw, 36px); padding-inline: var(--side); }
+.shown { display: block; width: 100%; padding: 0; border: 0; overflow: hidden; background: var(--steel); cursor: zoom-in; }
+.shown img { aspect-ratio: 16 / 9; object-fit: cover; }
+.track h3 { margin-top: 18px; font-size: clamp(26px, 2.6vw, 40px); }
+.track p { max-width: 46ch; margin-top: 6px; color: var(--soft); }
 
 .list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 52px clamp(28px, 4vw, 64px); }
 .list h3 { padding-bottom: 14px; border-bottom: 1px solid var(--edge); }
 .list ul { list-style: none; }
 .list li { padding-block: 11px; border-bottom: 1px solid var(--edge); color: var(--soft); line-height: 1.4; }
-
-#download .in { padding-block: clamp(48px, 6vw, 88px); }
-#download { margin-top: var(--gap); padding-top: 0; scroll-margin-top: 0; background: var(--steel); }
+#download { margin-top: var(--gap); background: var(--steel); }
+#download .in { padding-block: clamp(72px, 9vw, 120px); }
 .get { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px clamp(40px, 7vw, 120px); }
 .get .btn { margin-top: 32px; }
 .get p { color: var(--soft); } .get h2 + p { margin-top: 18px; font-size: 20px; }
@@ -123,207 +147,219 @@ h1 { font-size: clamp(58px, 9.4vw, 138px); line-height: .88; letter-spacing: -.0
 dl { display: grid; gap: 24px; }
 dt { font: 600 24px/1.2 var(--display); }
 dd { margin-top: 5px; color: var(--soft); }
-
 footer { padding-block: 44px 64px; color: var(--soft); font-size: 16px; }
 footer p { max-width: 82ch; } footer p + p { margin-top: 10px; }
-
 dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: rgba(3, 5, 8, .97); }
 dialog img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-out; }
 dialog button { position: absolute; right: 18px; top: 18px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--gold); color: var(--ink); cursor: pointer; }
 
-/* scrolling: pictures and text rise and settle as they reach the reader; the hero drifts; still for reduced motion */
-body { counter-reset: sec; }
-.head::before { counter-increment: sec; content: counter(sec, decimal-leading-zero) " /"; display: block; color: var(--gold); font: 600 17px/1 var(--display); letter-spacing: .16em; }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    @keyframes rise { from { opacity: 0; transform: translateY(54px); } to { opacity: 1; transform: none; } }
-    @keyframes settle { from { opacity: .15; transform: scale(.94); } to { opacity: 1; transform: none; } }
-    @keyframes drift { from { transform: scale(1.1) translateY(0); } to { transform: scale(1.1) translateY(-9%); } }
-    @keyframes fade { to { opacity: .12; transform: translateY(-60px); } }
-    @keyframes sway { from { transform: translateY(-12%) scale(1.08); } to { transform: translateY(12%) scale(1.08); } }
-    .head, .three > *, .tiles > *, .list > div, .get > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 34%; }
-    .wide, .shown, .clip, .bleed { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
-    .bleed img { animation: sway linear both; animation-timeline: view(); }
-    .hero > img { animation: drift linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
-    .hero .name { animation: fade linear both; animation-timeline: scroll(root); animation-range: 0 55vh; }
-  }
-}
-/* more motion: a progress bar, a wipe for the wide pictures, and the extras that slide sideways while the page passes */
-.progress { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-    @keyframes wipe { from { clip-path: inset(10% 8% 10% 8%); opacity: .2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
-    @keyframes sideways { to { transform: translateX(-60%); } }
-    .progress { display: block; position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: 3px; background: var(--gold); transform-origin: 0 50%; animation: grow linear both; animation-timeline: scroll(root); }
-    .wide { animation: wipe linear both; animation-timeline: view(); animation-range: entry 0% cover 48%; }
-    @media (min-width: 861px) {
-      #extras { height: 300vh; overflow-x: clip; }
-      #extras > .in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
-      #extras .tiles { display: flex; width: max-content; gap: 3vw; margin-top: 0; }
-      #extras .tiles > figure { width: min(38vw, 560px); }
-      #extras .tiles { animation: sideways linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
-    }
-  }
-}
-/* go hard: headings rise word by word, the title lands on load, the hero zooms as you scroll, pictures zoom in as they arrive */
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: view()) {
-    @keyframes wordup { from { transform: translateY(108%); } to { transform: none; } }
-    @keyframes landing { from { opacity: 0; transform: translateY(40px); filter: blur(12px); } to { opacity: 1; transform: none; filter: none; } }
-    @keyframes zoom { from { transform: scale(1.18); } to { transform: none; } }
-    @keyframes zoomout { from { transform: scale(1.3) translateY(0); } to { transform: scale(1.05) translateY(-16%); } }
-    .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .1em; margin-bottom: -.1em; }
-    .w > span { display: inline-block; animation: wordup linear both; animation-timeline: view(); animation-range: entry 0% entry 80%; }
-    .name h1 { animation: landing 1.4s cubic-bezier(.2, .7, .1, 1) both; }
-    .name p, .go, nav { animation: landing 1.6s cubic-bezier(.2, .7, .1, 1) .25s both; }
-    .hero > img { animation: zoomout linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
-    .bleed { overflow: hidden; }
-    .bleed img { animation: sway linear both; animation-timeline: view(); transform-origin: 50% 50%; }
-    .shown, .clip { overflow: hidden; }
-    .shown img, .clip video { animation: zoom linear both; animation-timeline: view(); animation-range: entry 0% cover 60%; }
-  }
-}
-/* menus pin: the section holds still while the page scrolls through its twelve pages (wide screens, motion allowed) */
-html.pinned #menus { height: 330vh; }
-html.pinned #menus > .in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
-html.pinned #menus .shown { width: min(100%, calc((100vh - 360px) * 16 / 9)); margin-inline: auto; }
-html.pinned #menus .head { margin-bottom: 22px; }
-html.pinned #menus .wide { animation: none; }
+/* in motion: every .stage is taller than the screen by --run, and its .hold stays while that much is scrolled */
+.live .stage { position: relative; height: calc(var(--vh) + var(--run)); }
+.live .stage > .hold { position: sticky; top: 0; height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.live .hero { --run: 230vh; } .live #graphics { --run: 400vh; scroll-margin-top: -36vh; } .live #camera { --run: 220vh; }
+.live #menus { --run: 420vh; } .live #battles { --run: 120vh; } .live #wide { --run: 130vh; padding: 0; } .live #extras { --run: 230vw; }
+.live h1, .live .deck button, .live .lay img, .live .track { will-change: transform; }
+
+.live #graphics .hold { background: var(--light); }
+.live .scene { position: absolute; inset: 0; margin: 0; aspect-ratio: auto; opacity: 0; visibility: hidden; }
+.live #graphics .head, .live #camera .head { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; padding: 200px var(--side) clamp(28px, 6vh, 64px); background: linear-gradient(to top, rgba(5, 8, 13, .92), rgba(5, 8, 13, .6) 45%, transparent); pointer-events: none; }
+
+.live #camera .film { position: absolute; inset: 0; aspect-ratio: auto; }
+.live #camera .head { padding-bottom: clamp(100px, 15vh, 132px); }
+.live #camera .foot { position: absolute; z-index: 5; left: 0; right: 0; bottom: clamp(28px, 5vh, 48px); padding-top: 0; pointer-events: none; }
+.live #camera .foot button { pointer-events: auto; }
+
+.live #menus .hold { display: grid; grid-template-columns: minmax(230px, 19vw) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0 4vw; padding: 76px var(--side) 24px; }
+.live #menus .head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 10px 5vw; }
+.live #menus .head p { flex: 1 1 360px; }
+.live #menus .side { align-self: center; }
+.live .names { flex-direction: column; margin: 0; }
+.live .names button { padding: 0 14px; background: none; color: #6d818c; font-size: clamp(21px, 3.7vh, 38px); line-height: 1.22; transition: color .2s, transform .35s cubic-bezier(.2, .8, .2, 1); }
+.live .names button:hover { color: var(--text); }
+.live .names button[aria-selected="true"] { color: var(--gold); transform: translateX(12px); }
+.live .deck { align-self: center; width: min(100%, calc((var(--vh) - 270px) * 16 / 9)); justify-self: end; perspective: 1500px; }
+.live .deck button { display: block; visibility: hidden; transform-origin: 50% 0; box-shadow: 0 -18px 60px rgba(0, 0, 0, .55); }
+.live .deck button::after { content: ""; position: absolute; inset: 0; background: var(--ground); opacity: var(--dim, 0); }
+
+.live #battles .clip { position: absolute; inset: 0; transform-origin: 50% 0; }
+.live #battles .clip video { width: 100%; height: 100%; }
+.live #battles .low { position: absolute; left: 0; right: 0; bottom: 0; display: grid; align-content: center; gap: 20px; height: 40%; }
+.live #battles .low .head { padding: 0 var(--side); display: flex; flex-wrap: wrap; align-items: end; gap: 10px 5vw; }
+.live #battles .low .head p { flex: 1 1 360px; }
+.live #battles .three { padding-top: 0; }
+
+.live #wide .reel { position: absolute; inset: 0; }
+.live .reel img { width: 100%; height: 100%; aspect-ratio: auto; }
+.live .reel .line { display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: min(100vw, calc(var(--vh) * 4 / 3)); transform: translateX(-50%); border-inline: 2px solid rgba(168, 230, 228, .75); }
+.live .reel .line b { position: absolute; left: 14px; top: 84px; font: 600 24px/1 var(--display); color: var(--light); }
+.live .reel .head { position: absolute; left: 0; right: 0; bottom: 0; padding: 180px var(--side) clamp(28px, 6vh, 64px); background: linear-gradient(to top, rgba(5, 8, 13, .92), transparent); }
+
+.live #extras .hold { display: flex; align-items: center; }
+.live .track { display: flex; align-items: center; gap: 5vw; width: max-content; padding-right: 8vw; }
+.live #extras .head { flex: none; width: min(80vw, 560px); padding: 0; }
+.live #extras .head h2 { font-size: clamp(56px, 8.4vw, 132px); line-height: .92; }
+.live .track figure { flex: none; width: min(74vw, calc((var(--vh) - 270px) * 16 / 9)); }
+
 @media (max-width: 860px) {
-  .three, .list, .get { grid-template-columns: minmax(0, 1fr); }
-  .three { gap: 26px; }
-  .hero { min-height: min(92svh, 780px); }
-  .hero > img { width: 100%; height: 62%; object-position: 73% 50%; -webkit-mask-image: linear-gradient(to top, transparent, #000 38%); mask-image: linear-gradient(to top, transparent, #000 38%); }
-  .name { margin-bottom: 0; padding-block: 380px 20px; }
-  nav { justify-content: flex-start; gap: 2px clamp(9px, 3.1vw, 30px); }
-  nav a { font-size: 17.5px; }
+  .three, .list, .get, .track { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 24.5vw; white-space: normal; padding-top: 104px; }
+  nav { justify-content: flex-start; padding-top: 12px; }
+  nav a { font-size: 18px; } nav a.get-it { display: none; }
+  .hero .go p { font-size: 20px; }
+  .btn { padding-inline: 28px; }
+  .scene span { top: 16%; font-size: 17px; padding-inline: 11px; }
+  .live #menus .hold { display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 40px 0 24px; }
+  .live #menus .head { padding-inline: 20px; }
+  .live #menus .side { display: contents; }
+  .live #menus .names { order: 1; flex: none; flex-direction: row; width: 100%; }
+  .live .names button { font-size: 25px; padding-inline: 13px; }
+  .live .names button[aria-selected="true"] { transform: none; }
+  .live .deck { order: 2; align-self: auto; justify-self: auto; width: 100%; flex: none; }
+  .live .say { order: 3; margin: 6px 20px 0; }
+  .live #battles .low { height: 66%; align-content: start; padding-top: 22px; }
+  .live #battles .three { gap: 14px; } .live #battles .three p { margin-top: 2px; font-size: 16px; line-height: 1.4; } .live #battles .low .head p { font-size: 16px; }
+  .live #battles .three h3 { font-size: 22px; }
+  .live #extras { --run: 560vw; }
+  .live .track figure { width: 82vw; }
+  .live #extras .head { width: 74vw; }
+  .live .reel .line b { top: 14px; }
+  .live #camera .head { padding-bottom: 142px; }
+  .places button { padding: 8px 13px 7px; font-size: 19px; }
+  .live #wide .reel { display: flex; flex-direction: column; justify-content: center; }
+  .live .reel img { height: auto; aspect-ratio: 16 / 9; }
+  .live .reel .line { top: calc(50% - 100vw * 9 / 32); bottom: auto; height: calc(100vw * 9 / 16); width: 75vw; }
+  .live .reel .head { padding-top: 0; bottom: auto; top: calc(50% + 100vw * 9 / 32 + 26px); background: none; }
 }
-@media (max-width: 620px) {
-  .tiles { grid-template-columns: minmax(0, 1fr); }
-  .wide { margin-inline: calc(-1 * var(--side)); }
-  .pick button { padding-inline: 14px; }
-  .bleed .in { position: static; padding-block: 22px 0; background: none; }
-  .ba span { bottom: 10px; font-size: 14px; } .ba span:nth-of-type(1) { left: 10px; } .ba span:nth-of-type(2) { right: 10px; }
-}
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .stop { transition: none; } }
 </style>
+<script>if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('live');</script>
 </head>
 <body>
-<div class="progress" aria-hidden="true"></div>
 
-<header class="hero">
-  <img src="media/hero.webp" width="2010" height="1440" alt="Shion runs along a dark catapult deck between two rails of light.">
-  <nav class="in">
-    <a href="#graphics">Graphics</a><a href="#camera">Camera</a><a href="#menus">Menus</a><a href="#battles">Battles</a><a href="#extras">Extras</a><a href="#features">Features</a>
-  </nav>
-  <div class="in name">
-    <h1>Xenosaga<br>Episode I</h1>
+<nav aria-label="Sections">
+  <a href="#graphics">Graphics</a><a href="#camera">Camera</a><a href="#menus">Menus</a><a href="#battles">Battles</a><a href="#extras">Extras</a><a href="#features">Features</a><a class="get-it" href="#download">Download</a>
+</nav>
+
+<header class="hero stage"><div class="hold">
+  <div class="film"><img src="media/hero.webp" width="1920" height="1080" alt="Shion runs down a dark catapult deck toward a tunnel of light."><canvas aria-hidden="true" hidden></canvas></div>
+  <h1>Xenosaga Episode I</h1>
+  <div class="go">
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
-    <div class="go"><a class="btn gold" href="#download">Download</a><a class="btn" href="https://github.com/designgears/xsg-i-decomp">GitHub</a></div>
+    <div class="btns"><a class="btn gold" href="#download">Download</a><a class="btn" href="https://github.com/designgears/xsg-i-decomp">GitHub</a></div>
   </div>
-</header>
+  <div class="bloom"></div>
+</div></header>
 
 <main>
-<section id="graphics"><div class="in">
+<section id="graphics" class="stage"><div class="hold">
   <div class="head"><h2>New graphics</h2>
-    <p>The original models and scenes, drawn at your screen's full resolution and frame rate, with real shadows and sharper textures. The PlayStation 2 look is still there if you prefer it.</p></div>
-  <div class="ba wide">
-    <img src="media/engine-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock with the PlayStation 2 graphics: soft, with jagged edges.">
-    <img src="media/engine-new.webp" width="1440" height="1080" alt="The same shuttle with the new graphics: sharp and clean.">
-    <span>PlayStation 2</span><span>New</span>
-    <i><svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M8 2 2 8l6 6M18 2l6 6-6 6"/></svg></i>
-    <input type="range" id="compare" min="0" max="100" value="50" aria-label="Compare the PlayStation 2 graphics with the new ones">
-  </div>
-  <div class="ba wide">
-    <img src="media/cmp-memories-ps2.webp" width="1440" height="1080" loading="lazy" alt="The memory walkway as the original game drew it on PlayStation 2.">
-    <img src="media/cmp-memories-new.webp" width="1440" height="1080" loading="lazy" alt="The memory walkway with the new graphics: lit and shadowed, with the quest banner and map.">
-    <span>PlayStation 2</span><span>New</span>
-    <i><svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M8 2 2 8l6 6M18 2l6 6-6 6"/></svg></i>
-    <input type="range" min="0" max="100" value="50" aria-label="Compare the PlayStation 2 graphics with the new ones">
-  </div>
-  <div class="ba wide">
-    <img src="media/cmp-dock-ps2.webp" width="1440" height="1080" loading="lazy" alt="The shuttle dock as the original game drew it on PlayStation 2.">
-    <img src="media/cmp-dock-new.webp" width="1440" height="1080" loading="lazy" alt="The shuttle dock with the new graphics, lights and shadows.">
-    <span>PlayStation 2</span><span>New</span>
-    <i><svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M8 2 2 8l6 6M18 2l6 6-6 6"/></svg></i>
-    <input type="range" min="0" max="100" value="50" aria-label="Compare the PlayStation 2 graphics with the new ones">
-  </div>
-  <div class="ba wide">
-    <img src="media/cmp-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="The Elsa restaurant as the original game drew it on PlayStation 2.">
-    <img src="media/cmp-restaurant-new.webp" width="1440" height="1080" loading="lazy" alt="The Elsa restaurant with the new graphics, lights and shadows.">
-    <span>PlayStation 2</span><span>New</span>
-    <i><svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M8 2 2 8l6 6M18 2l6 6-6 6"/></svg></i>
-    <input type="range" min="0" max="100" value="50" aria-label="Compare the PlayStation 2 graphics with the new ones">
-  </div>
+    <p>The original models and scenes at your screen's full resolution and frame rate, with real shadows and sharper textures. You can switch back to the PlayStation 2 look at any time.</p></div>
+    <div class="scene" style="--focus: 50% 47%">
+      <div class="lay"><img src="media/look-shuttle-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock, with Shion in the doorway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
+      <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics: sharp and smooth."></div>
+      <span>PlayStation 2</span><span>New</span>
+      <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the new ones">
+    </div>
+    <div class="scene" style="--focus: 50% 50%">
+      <div class="lay"><img src="media/look-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion in the Elsa's restaurant, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
+      <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics: sharp and smooth."></div>
+      <span>PlayStation 2</span><span>New</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the new ones">
+    </div>
+    <div class="scene" style="--focus: 50% 62%">
+      <div class="lay"><img src="media/look-bridge-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on the Elsa's bridge, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
+      <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics: sharp and smooth."></div>
+      <span>PlayStation 2</span><span>New</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the new ones">
+    </div>
+    <div class="scene" style="--focus: 50% 62%">
+      <div class="lay"><img src="media/look-city-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on a walkway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
+      <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics: sharp and smooth."></div>
+      <span>PlayStation 2</span><span>New</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion on a walkway: compare the PlayStation 2 graphics with the new ones">
+    </div>
+  <div class="bloom"></div>
 </div></section>
 
-<section id="camera"><div class="in">
+<section id="camera" class="stage"><div class="hold">
   <div class="head"><h2>Third-person camera</h2>
     <p>The original game shows each room from fixed angles. Now you can follow Shion and look around freely with the mouse or the right stick.</p></div>
-  <div class="wide">
-    <div class="pick" role="tablist" aria-label="Places" data-for="place">
-      <button role="tab" data-clip="cam-bridge">Bridge</button>
-      <button role="tab" data-clip="cam-bar">Restaurant</button>
-      <button role="tab" data-clip="cam-street">City</button>
-      <button role="tab" data-clip="cam-dock">Dock</button>
-    </div>
-    <div class="clip" id="place" role="tabpanel"><video src="media/cam-bridge.mp4" poster="media/cam-bridge.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="The camera circles Shion as she stands still."></video></div>
+  <div class="film"><img src="media/turn-bridge.webp" width="1600" height="900" loading="lazy" draggable="false" alt="Shion on the Elsa's bridge, seen from behind."><canvas aria-hidden="true" hidden></canvas></div>
+  <div class="foot">
+    <div class="places" role="group" aria-label="Places"><button type="button" data-turn="bridge" aria-pressed="true">Bridge</button><button type="button" data-turn="restaurant" aria-pressed="false">Restaurant</button><button type="button" data-turn="city" aria-pressed="false">City</button><button type="button" data-turn="dock" aria-pressed="false">Dock</button></div>
+    <p>Drag the picture to look around.</p>
   </div>
 </div></section>
 
-<section id="menus"><div class="in">
+<section id="menus" class="stage"><div class="hold">
   <div class="head"><h2>New menus</h2>
     <p>Every menu is redesigned for large screens and works with a mouse, a keyboard or a gamepad. The original menus are still included.</p></div>
-  <div class="wide">
-    <div class="pick" role="tablist" aria-label="Menu pages" data-for="page">
-      <button role="tab" data-pic="party" data-say="Swap party members and choose who stands in front.">Party</button>
-      <button role="tab" data-pic="items" data-say="Use an item and see everyone's health next to it.">Items</button>
-      <button role="tab" data-pic="equip" data-say="See how a weapon or accessory changes each stat before you put it on.">Equipment</button>
-      <button role="tab" data-pic="techs" data-say="Assign attacks to buttons and upgrade them.">Techs</button>
-      <button role="tab" data-pic="ether" data-say="Learn Ethers, equip them, or pass them on to someone else.">Ether</button>
-      <button role="tab" data-pic="skills" data-say="Take skills from accessories and equip them.">Skills</button>
-      <button role="tab" data-pic="agws" data-say="Fit weapons and parts to your A.G.W.S. and choose the pilots.">A.G.W.S.</button>
-      <button role="tab" data-pic="map" data-say="A map of the whole area. Rooms that still hold something are red, and doors you have not opened are marked.">Map</button>
-      <button role="tab" data-pic="log" data-say="Your current goal and side quests, with a warning before you miss something for good.">Log</button>
-      <button role="tab" data-pic="progress" data-say="Everything you have found so far, and how much is left.">Progress</button>
-      <button role="tab" data-pic="enemies" data-say="Stats, weaknesses and drops of every enemy you have fought.">Enemies</button>
-      <button role="tab" data-pic="shop" data-say="Buy, sell and tune, with your party's status beside the goods.">Shops</button>
+  <div class="side">
+    <div class="names" role="tablist" aria-label="Menu pages">
+      <button type="button" role="tab" id="tab-party" aria-controls="page-party" aria-selected="true" data-say="Swap party members and choose who stands in front.">Party</button>
+      <button type="button" role="tab" id="tab-items" aria-controls="page-items" aria-selected="false" data-say="Use an item and see everyone's health next to it.">Items</button>
+      <button type="button" role="tab" id="tab-equip" aria-controls="page-equip" aria-selected="false" data-say="See how a weapon or accessory changes each stat before you put it on.">Equipment</button>
+      <button type="button" role="tab" id="tab-techs" aria-controls="page-techs" aria-selected="false" data-say="Assign attacks to buttons and upgrade them.">Techs</button>
+      <button type="button" role="tab" id="tab-ether" aria-controls="page-ether" aria-selected="false" data-say="Learn Ethers, equip them, or pass them on to someone else.">Ether</button>
+      <button type="button" role="tab" id="tab-skills" aria-controls="page-skills" aria-selected="false" data-say="Take skills from accessories and equip them.">Skills</button>
+      <button type="button" role="tab" id="tab-agws" aria-controls="page-agws" aria-selected="false" data-say="Fit weapons and parts to your A.G.W.S. and choose the pilots.">A.G.W.S.</button>
+      <button type="button" role="tab" id="tab-map" aria-controls="page-map" aria-selected="false" data-say="A map of the whole area. Rooms that still hold something are red, and doors you have not opened are marked.">Map</button>
+      <button type="button" role="tab" id="tab-log" aria-controls="page-log" aria-selected="false" data-say="Your current goal and side quests, with a warning before you miss something for good.">Log</button>
+      <button type="button" role="tab" id="tab-progress" aria-controls="page-progress" aria-selected="false" data-say="Everything you have found so far, and how much is left.">Progress</button>
+      <button type="button" role="tab" id="tab-enemies" aria-controls="page-enemies" aria-selected="false" data-say="Stats, weaknesses and drops of every enemy you have fought.">Enemies</button>
+      <button type="button" role="tab" id="tab-shop" aria-controls="page-shop" aria-selected="false" data-say="Buy, sell and tune, with your party's status beside the goods.">Shops</button>
     </div>
-    <button class="shown" id="page" role="tabpanel"><img src="media/party.webp" width="1920" height="1080" alt="The Party page of the menu."></button>
+    <p class="say" aria-live="polite">Swap party members and choose who stands in front.</p>
   </div>
-  <p class="say" aria-live="polite">Swap party members and choose who stands in front.</p>
-</div></section>
-
-<section id="battles"><div class="in">
-  <div class="head"><h2>Battles</h2>
-    <p>The battle system is unchanged. The display is new, and you can speed through the parts you have seen before.</p></div>
-  <div class="clip wide"><video src="media/fight.mp4" poster="media/fight.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="Shion and chaos fight a large robot."></video></div>
-  <div class="three">
-    <div><h3>Auto battle</h3><p>Let the party fight on its own. It heals, picks attacks the enemy is weak to, and stops as soon as you press a button.</p></div>
-    <div><h3>Faster animations</h3><p>Play attacks at two or three times the speed. You still get all the time you want to choose.</p></div>
-    <div><h3>Five difficulty levels</h3><p>From Story, for an easy run, to Expert. If you lose, try the battle again right away.</p></div>
-  </div>
-</div></section>
-
-<section><div class="bleed">
-  <img src="media/scene-shion.webp" width="1920" height="1080" loading="lazy" alt="A close-up of Shion in a cutscene.">
-  <div class="in"><h2>Widescreen cutscenes</h2><p>The picture reaches from edge to edge, even on an ultrawide screen.</p></div>
-</div></section>
-
-<section id="extras"><div class="in">
-  <div class="head"><h2>Minigames and extras</h2></div>
-  <div class="tiles">
-    <figure><button class="shown"><img src="media/agwsbattle.webp" width="1920" height="1080" loading="lazy" alt="A red A.G.W.S. on a city street in the A.G.W.S. Battle minigame."></button><h3>A.G.W.S. Battle</h3><p>Aim with the mouse, or play against a friend with two controllers.</p></figure>
-    <figure><button class="shown"><img src="media/deck.webp" width="1920" height="1080" loading="lazy" alt="Building a Xenocard deck."></button><h3>Xenocard</h3><p>Build your deck with a few clicks. Two players can play this one too.</p></figure>
-    <figure><button class="shown"><img src="media/poker.webp" width="1920" height="1080" loading="lazy" alt="A hand of poker in the casino."></button><h3>Casino</h3><p>Poker and slot machines, with all payouts on screen.</p></figure>
-    <figure><button class="shown"><img src="media/photo.webp" width="1920" height="1080" loading="lazy" alt="Photo mode with its panel of camera and color settings."></button><h3>Photo mode</h3><p>Freeze the game, move the camera anywhere, and adjust focus and color.</p></figure>
-    <figure><button class="shown"><img src="media/theater.webp" width="1920" height="1080" loading="lazy" alt="The theater's list of scenes by chapter."></button><h3>Theater</h3><p>Watch any of the 181 cutscenes again, or listen to the music in the music player.</p></figure>
-    <figure><button class="shown"><img src="media/newgame.webp" width="1920" height="1080" loading="lazy" alt="Starting a new game with the randomizer switched on."></button><h3>Randomizer</h3><p>Shuffle treasure, shops, drops and enemies. Share the seed to race a friend.</p></figure>
+  <div class="deck">
+    <button type="button" id="page-party" role="tabpanel" aria-labelledby="tab-party" class="on"><img src="media/party.webp" width="1920" height="1080" loading="lazy" alt="The Party page of the menu."></button>
+    <button type="button" id="page-items" role="tabpanel" aria-labelledby="tab-items"><img src="media/items.webp" width="1920" height="1080" loading="lazy" alt="The Items page of the menu."></button>
+    <button type="button" id="page-equip" role="tabpanel" aria-labelledby="tab-equip"><img src="media/equip.webp" width="1920" height="1080" loading="lazy" alt="The Equipment page of the menu."></button>
+    <button type="button" id="page-techs" role="tabpanel" aria-labelledby="tab-techs"><img src="media/techs.webp" width="1920" height="1080" loading="lazy" alt="The Techs page of the menu."></button>
+    <button type="button" id="page-ether" role="tabpanel" aria-labelledby="tab-ether"><img src="media/ether.webp" width="1920" height="1080" loading="lazy" alt="The Ether page of the menu."></button>
+    <button type="button" id="page-skills" role="tabpanel" aria-labelledby="tab-skills"><img src="media/skills.webp" width="1920" height="1080" loading="lazy" alt="The Skills page of the menu."></button>
+    <button type="button" id="page-agws" role="tabpanel" aria-labelledby="tab-agws"><img src="media/agws.webp" width="1920" height="1080" loading="lazy" alt="The A.G.W.S. page of the menu."></button>
+    <button type="button" id="page-map" role="tabpanel" aria-labelledby="tab-map"><img src="media/map.webp" width="1920" height="1080" loading="lazy" alt="The Map page of the menu."></button>
+    <button type="button" id="page-log" role="tabpanel" aria-labelledby="tab-log"><img src="media/log.webp" width="1920" height="1080" loading="lazy" alt="The Log page of the menu."></button>
+    <button type="button" id="page-progress" role="tabpanel" aria-labelledby="tab-progress"><img src="media/progress.webp" width="1920" height="1080" loading="lazy" alt="The Progress page of the menu."></button>
+    <button type="button" id="page-enemies" role="tabpanel" aria-labelledby="tab-enemies"><img src="media/enemies.webp" width="1920" height="1080" loading="lazy" alt="The Enemies page of the menu."></button>
+    <button type="button" id="page-shop" role="tabpanel" aria-labelledby="tab-shop"><img src="media/shop.webp" width="1920" height="1080" loading="lazy" alt="The Shops page of the menu."></button>
   </div>
 </div></section>
 
-<section id="features"><div class="in">
+<section id="battles" class="stage"><div class="hold">
+  <div class="clip"><video src="media/fight.mp4" poster="media/fight.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="Shion and chaos fight a large robot."></video></div>
+  <div class="low">
+    <div class="head"><h2>Battles</h2>
+      <p>The battle system is unchanged. The display is new, and you can speed through the parts you have seen before.</p></div>
+    <div class="three">
+      <div><h3>Auto battle</h3><p>Let the party fight on its own. It heals, picks attacks the enemy is weak to, and stops as soon as you press a button.</p></div>
+      <div><h3>Faster animations</h3><p>Play attacks at two or three times the speed. You still get all the time you want to choose.</p></div>
+      <div><h3>Five difficulty levels</h3><p>From Story, for an easy run, to Expert. If you lose, try the battle again right away.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="wide" class="stage"><div class="hold">
+  <div class="reel">
+    <img src="media/scene-shion.webp" width="1920" height="1080" loading="lazy" alt="A close-up of Shion in a cutscene.">
+    <div class="line" aria-hidden="true"><b>4:3</b></div>
+    <div class="head"><h2>Widescreen cutscenes</h2><p>The picture reaches from edge to edge, even on an ultrawide screen.</p></div>
+  </div>
+</div></section>
+
+<section id="extras" class="stage"><div class="hold">
+  <div class="track">
+    <div class="head"><h2>Minigames and extras</h2></div>
+    <figure><button type="button" class="shown"><img src="media/agwsbattle.webp" width="1920" height="1080" loading="lazy" alt="A red A.G.W.S. on a city street in the A.G.W.S. Battle minigame."></button><h3>A.G.W.S. Battle</h3><p>Aim with the mouse, or play against a friend with two controllers.</p></figure>
+    <figure><button type="button" class="shown"><img src="media/deck.webp" width="1920" height="1080" loading="lazy" alt="Building a Xenocard deck."></button><h3>Xenocard</h3><p>Build your deck with a few clicks. Two players can play this one too.</p></figure>
+    <figure><button type="button" class="shown"><img src="media/poker.webp" width="1920" height="1080" loading="lazy" alt="A hand of poker in the casino."></button><h3>Casino</h3><p>Poker and slot machines, with all payouts on screen.</p></figure>
+    <figure><button type="button" class="shown"><img src="media/photo.webp" width="1920" height="1080" loading="lazy" alt="Photo mode with its panel of camera and color settings."></button><h3>Photo mode</h3><p>Freeze the game, move the camera anywhere, and adjust focus and color.</p></figure>
+    <figure><button type="button" class="shown"><img src="media/theater.webp" width="1920" height="1080" loading="lazy" alt="The theater's list of scenes by chapter."></button><h3>Theater</h3><p>Watch any of the 181 cutscenes again, or listen to the music in the music player.</p></figure>
+    <figure><button type="button" class="shown"><img src="media/newgame.webp" width="1920" height="1080" loading="lazy" alt="Starting a new game with the randomizer switched on."></button><h3>Randomizer</h3><p>Shuffle treasure, shops, drops and enemies. Share the seed to race a friend.</p></figure>
+  </div>
+</div></section>
+
+<section id="features" class="plain"><div class="in">
   <div class="head"><h2>All features</h2></div>
   <div class="list">
     <div><h3>Display</h3><ul><li>Any resolution and frame rate</li><li>Widescreen and ultrawide, up to 24:9</li><li>Moving shadows</li><li>Enhanced textures and skies</li><li>Original graphics with optional CRT filter</li></ul></div>
@@ -360,78 +396,194 @@ html.pinned #menus .wide { animation: none; }
 
 <script>
 (() => {
-  const all = (s, r = document) => [...r.querySelectorAll(s)];
+  const all = (s, r = document) => [...r.querySelectorAll(s)], one = (s, r = document) => r.querySelector(s);
+  const root = document.documentElement, live = root.classList.contains('live');
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
+  const span = (x, a, b) => clamp((x - a) / (b - a)), ease = t => t * t * (3 - 2 * t);     // span: how far x is from a to b, 0 to 1
 
-  all('.ba').forEach(b => { const r = b.querySelector('input'); r.oninput = () => b.style.setProperty('--at', r.value + '%'); });
+  // A film the page can show at any place. The file has its pictures coarse to fine, so it plays roughly while the rest still loads.
+  class Film {
+    constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d', { alpha: false }); this.at = 0; this.src = ''; new ResizeObserver(() => this.fit()).observe(canvas.parentElement); }
+    fit() {
+      const r = this.c.parentElement.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2, 1920 / Math.max(1, r.width));
+      this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.drawn = null; this.draw();
+    }
+    async load(src) {
+      if (this.src === src) return;
+      this.src = src; this.stop?.abort(); const stop = this.stop = new AbortController();
+      this.pics?.forEach(p => p.close?.()); this.blobs = []; this.pics = new Map(); this.head = null; this.drawn = null; this.c.hidden = true;
+      try {
+        const res = await fetch(src, { signal: stop.signal }); if (!res.ok) return;
+        const rd = res.body.getReader(); let buf = new Uint8Array(1 << 16), n = 0, pos = 0, k = 0;
+        for (;;) {
+          const { done, value } = await rd.read(); if (done || this.src !== src) break;
+          if (n + value.length > buf.length) { const b = new Uint8Array(Math.max(buf.length * 2, n + value.length)); b.set(buf.subarray(0, n)); buf = b; }
+          buf.set(value, n); n += value.length;
+          if (!this.head && n > 4) { const len = new DataView(buf.buffer).getUint32(0, true); if (n >= 4 + len) { this.head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))); pos = 4 + len; } }
+          const before = k;
+          while (this.head && k < this.head.n && n >= pos + this.head.sizes[k]) { this.blobs[this.head.order[k]] = new Blob([buf.slice(pos, pos + this.head.sizes[k])], { type: 'image/webp' }); pos += this.head.sizes[k++]; }
+          if (k > before) this.draw();
+        }
+      } catch (e) { if (e.name !== 'AbortError') this.src = ''; }       // the still picture stays; the next visit tries again
+    }
+    near(i, has) { const n = this.head.n; for (let d = 0; d < n; d++) for (const j of [i + d, i - d]) { const m = this.loop ? (j % n + n) % n : j; if (has(m)) return m; } return -1; }
+    async get(i) {
+      if (this.pics.has(i) || !this.blobs[i]) return;
+      const pics = this.pics; pics.set(i, null);
+      try { const p = await createImageBitmap(this.blobs[i]); if (pics !== this.pics) return p.close(); pics.set(i, p); this.draw(); } catch { pics.delete(i); }
+    }
+    draw() {
+      if (!this.head) return;
+      const n = this.head.n, i = this.loop ? (Math.round(this.at) % n + n) % n : clamp(Math.round(this.at), 0, n - 1);
+      const want = this.near(i, j => this.blobs[j]); if (want < 0) return;
+      this.get(want); for (let d = 1; d < 5; d++) for (const j of [want + d, want - d]) this.get(this.loop ? (j % n + n) % n : j);
+      const got = this.near(i, j => this.pics.get(j)); if (got < 0) return;
+      for (const [j, p] of this.pics) { const d = Math.abs(j - i); if (p && j !== got && (this.loop ? Math.min(d, n - d) : d) > 14) { p.close(); this.pics.delete(j); } }
+      if (this.drawn === got) return;
+      const p = this.pics.get(got), { width: W, height: H } = this.c, s = Math.max(W / p.width, H / p.height);
+      this.g.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s);
+      this.drawn = got; this.c.hidden = false;
+    }
+  }
 
-  // Clips play while they are on screen, unless stopped or the viewer asked for less motion
+  // The opening: the scroll runs Shion down the catapult and into the light
+  const hero = one('.hero'), h1 = one('h1'), go = one('.hero .go'), run = new Film(one('canvas', hero));
+  const opening = p => {
+    run.at = span(p, 0, .94) * 95; run.draw();
+    const t = span(p, .04, .62); h1.style.transform = `scale(${1 + t * t * 5})`; h1.style.opacity = 1 - span(p, .3, .56);
+    go.style.opacity = 1 - span(p, .08, .3); go.style.visibility = p > .3 ? 'hidden' : ''; go.style.transform = `translateY(${span(p, .08, .3) * -40}px)`;
+    one('.film', hero).style.transform = `scale(${1 + ease(span(p, .7, 1)) * 1.1})`;
+    one('.bloom', hero).style.opacity = ease(span(p, .8, .985));
+  };
+
+  // The picture: close up on the PlayStation 2, the line passes, and the view draws back
+  const gfx = one('#graphics'), scenes = all('.scene', gfx), gHead = one('.head', gfx), gBloom = one('.bloom', gfx);
+  let hand = null;                                               // the slider the reader has moved, until they scroll on
+  scenes.forEach(s => { const r = one('input', s); r.oninput = () => { s.style.setProperty('--at', r.value + '%'); hand = { s, y: scrollY }; }; });
+  const looks = p => {
+    gBloom.style.opacity = 1 - ease(span(p, 0, .07));
+    const f = clamp((p - .03) / .97) * scenes.length;
+    scenes.forEach((s, k) => {
+      const u = f - k, on = u > -.1 && u < 1.02;
+      s.style.visibility = on ? 'visible' : 'hidden'; if (!on) return;
+      s.style.zIndex = k; s.style.opacity = 1; s.style.clipPath = k && u < .02 ? `inset(${(1 - ease(span(u, -.1, .02))) * 100}% 0 0 0)` : '';
+      s.style.setProperty('--z', mix(tall.matches ? 2 : 2.7, 1, ease(span(u, .52, .9))).toFixed(4));
+      if (hand?.s !== s) { const at = mix(k ? 100 : 68, 0, ease(span(u, .1, .56))); s.style.setProperty('--at', at.toFixed(2) + '%'); one('input', s).value = at; }
+      const at = parseFloat(s.style.getPropertyValue('--at')); all('span', s).forEach((l, j) => { l.style.opacity = j ? span(100 - at, 6, 14) * (at < 1 ? 0 : 1) : span(at, 6, 14); });
+    });
+    gHead.style.opacity = 1 - span(f, .5, .72); gHead.style.visibility = f > .72 ? 'hidden' : '';
+  };
+
+  // The camera: scrolling turns it once around, and so does dragging
+  const cam = one('#camera'), view = one('.film', cam), turn = new Film(one('canvas', cam)); turn.loop = true;
+  let scrolled = 0, dragged = 0, swing = 0, grip = null;
+  const aim = () => { turn.at = scrolled + dragged; turn.draw(); };
+  const around = p => { scrolled = p * 135; aim(); cHead.style.opacity = 1 - span(p, .45, .7); };
+  const cHead = one('.head', cam);
+  view.onpointerdown = e => { if (e.button) return; grip = { x: e.clientX, t: e.timeStamp }; swing = 0; view.setPointerCapture(e.pointerId); view.classList.add('held'); };
+  view.onpointermove = e => { if (!grip) return; const d = (e.clientX - grip.x) * 100 / Math.max(700, view.clientWidth); swing = d / Math.max(8, e.timeStamp - grip.t); grip = { x: e.clientX, t: e.timeStamp }; dragged -= d; aim(); };
+  view.onpointerup = view.onpointercancel = () => { if (!grip) return; grip = null; view.classList.remove('held'); if (live) glide(performance.now()); };
+  const glide = t0 => requestAnimationFrame(t => { if (grip || Math.abs(swing) < .002) return; const dt = Math.min(40, t - t0); dragged -= swing * dt; swing *= Math.exp(-dt / 260); aim(); glide(t); });
+  let place = 'bridge';
+  const visit = b => {
+    place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
+    const i = one('img', view); i.src = `media/turn-${place}.webp`; i.alt = `Shion, seen from behind. The place: ${b.textContent}.`; dragged = -scrolled; turn.load(`media/turn-${place}.bin`);
+  };
+  all('.places button').forEach(b => { b.onclick = () => visit(b); });
+
+  // The menu: each page is dealt onto the last
+  const menus = one('#menus'), names = all('.names button'), pages = all('.deck button'), say = one('.say'), row = one('.names');
+  let page = 0;
+  const show = k => {
+    if (k === page && names[k].tabIndex === 0) return; page = k;
+    names.forEach((b, j) => { b.setAttribute('aria-selected', j === k); b.tabIndex = j === k ? 0 : -1; });
+    pages.forEach((b, j) => b.classList.toggle('on', j === k)); say.textContent = names[k].dataset.say;
+    row.scrollTo({ left: names[k].offsetLeft - row.offsetLeft - row.clientWidth / 2 + names[k].offsetWidth / 2, behavior: live ? 'smooth' : 'auto' });
+  };
+  const deal = p => {
+    const x = p * pages.length, k = Math.min(pages.length - 1, Math.floor(x)), f = k + (k < pages.length - 1 ? ease(span(x - k, .45, 1)) : 0);
+    show(Math.round(f));
+    pages.forEach((b, j) => {
+      const d = j - f; b.style.visibility = d < 1 && d > -4 ? 'visible' : 'hidden'; b.style.zIndex = j;
+      b.style.transform = d > 0 ? `translateY(${d * 118}%) rotateX(${d * -34}deg) scale(${1 + d * .12})` : `translateY(${d * 3.4}%) scale(${1 + d * .055})`;
+      b.style.setProperty('--dim', d > 0 ? 0 : clamp(-d * .42, 0, .96)); b.tabIndex = j === page ? 0 : -1;
+    });
+  };
+  const turnTo = k => { if (!live) return show(k); const s = stages.find(s => s.el === menus); scrollTo({ top: s.top + (k + .2) / pages.length * s.run, behavior: Math.abs(k - page) < 2 ? 'smooth' : 'instant' }); };
+  names.forEach((b, k) => {
+    b.onclick = () => turnTo(k);
+    b.onkeydown = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const j = (k + d + names.length) % names.length; turnTo(j); names[j].focus({ preventScroll: true }); } };
+  });
+  names.forEach((b, j) => { b.tabIndex = j ? -1 : 0; });
+
+  // Battles: the fight fills the screen, then makes room for the words. Cutscenes: the 4:3 picture opens to the whole screen. Extras: sideways.
+  const clip = one('#battles .clip'), low = one('#battles .low');
+  const fight = p => {
+    const t = ease(span(p, .12, .8)), keep = tall.matches ? .34 : .6;
+    clip.style.clipPath = `inset(0 0 ${t * (1 - keep) * 100}% 0)`; one('video', clip).style.transform = `translateY(${t * -(tall.matches ? 33 : 14)}%)`; one('.stop', clip).style.bottom = `calc(${t * (1 - keep) * 100}% + 16px)`;
+    low.style.transform = `translateY(${(1 - t) * 105}%)`;
+  };
+  const reel = one('.reel'), shot = one('img', reel), rHead = one('.head', reel), line = one('.line', reel);
+  const widen = p => {
+    const t = ease(span(p, .08, .78)), w = shot.offsetWidth, h = shot.offsetHeight, x = Math.max(0, (w - h * 4 / 3) / 2);
+    shot.style.clipPath = `inset(0 ${x * (1 - t)}px)`;
+    line.style.opacity = x ? 1 - span(p, .7, .95) : 0; rHead.style.transform = `translateY(${(1 - span(p, .3, .7)) * 24}px)`;
+  };
+  const track = one('.track'), figs = all('figure', track);
+  const slide = p => {
+    const far = Math.max(0, track.scrollWidth - innerWidth); track.style.transform = `translate3d(${-p * far}px, 0, 0)`;
+    figs.forEach(f => { const r = f.getBoundingClientRect(); one('.shown', f).style.transform = `perspective(1600px) rotateY(${clamp((r.left + r.width / 2 - innerWidth / 2) / innerWidth, -1, 1) * -26}deg)`; });
+  };
+
+  // One clock for all of it: the page scrolls as usual, and what it plays follows with a little weight
+  const tall = matchMedia('(max-width: 860px)');
+  const stages = [[hero, opening], [gfx, looks], [cam, around], [menus, deal], [one('#battles'), fight], [one('#wide'), widen], [one('#extras'), slide]].map(([el, play]) => ({ el, play }));
+  const measure = () => stages.forEach(s => { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.run = Math.max(1, s.el.offsetHeight - s.el.firstElementChild.offsetHeight); s.last = -1; });
+  let y = scrollY, busy = false, then = 0;
+  const links = all('nav a'), marks = links.map(a => one(a.hash));
+  const tick = now => {
+    const dt = Math.min(50, now - then || 16), to = scrollY; then = now;
+    if (hand && Math.abs(to - hand.y) > 24) hand = null;
+    y = Math.abs(to - y) > innerHeight * 1.6 ? to : y + (to - y) * (1 - Math.exp(-dt / 85)); if (Math.abs(to - y) < .3) y = to;
+    stages.forEach(s => {
+      if (s.top - innerHeight * 1.5 < to && s.top + s.run + innerHeight * 2 > to) { if (s.el === hero) run.load(innerWidth < innerHeight ? 'media/run-tall.bin' : 'media/run.bin'); if (s.el === cam) turn.load(`media/turn-${place}.bin`); }
+      const p = clamp((y - s.top) / s.run); if (p !== s.last) { s.last = p; s.play(p); }
+    });
+    if (y !== to) requestAnimationFrame(tick); else busy = false;
+  };
+  const bar = one('nav'); let from = scrollY;
+  const wake = () => {
+    const d = scrollY - from; if (Math.abs(d) > 12) { bar.classList.toggle('away', d > 0 && d < innerHeight && scrollY > innerHeight * .5); from = scrollY; }
+    if (!busy) { busy = true; then = 0; requestAnimationFrame(tick); }
+    let cur = -1; marks.forEach((m, k) => { if (m.getBoundingClientRect().top < innerHeight * .5) cur = k; }); links.forEach((a, k) => { if (k === cur) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  };
+  if (live) {
+    measure(); addEventListener('scroll', wake, { passive: true });
+    let wide = innerWidth; new ResizeObserver(() => { measure(); y = scrollY; wake(); }).observe(document.body); addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; y = scrollY; } measure(); wake(); });
+    wake();
+    // A link in the page cuts to its section; running through everything between would be a blur
+    all('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault(); const cut = () => { history.pushState(null, '', a.hash); one(a.hash).scrollIntoView({ behavior: 'instant' }); from = y = scrollY; bar.classList.remove('away'); measure(); stages.forEach(s => { s.last = clamp((y - s.top) / s.run); s.play(s.last); }); wake(); };
+      document.startViewTransition ? document.startViewTransition(cut) : cut();
+    }));
+  } else new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); turn.load(`media/turn-${place}.bin`); } }, { rootMargin: '400px' }).observe(cam);
+
+  // Clips play while they are on screen, unless stopped or the reader asked for less motion
   const svg = d => `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => {
-    if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause();
-  }), { threshold: .25 });
+  const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => { if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause(); }), { threshold: .2 });
   all('.clip video').forEach(v => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'stop'; v.after(b);
-    if (calm) v.dataset.off = 1;
-    const name = () => { b.innerHTML = svg(v.paused ? 'M3 1v14l12-7z' : 'M2 1h4v14H2zM10 1h4v14h-4z'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); b.classList.toggle('off', !!v.dataset.off); };
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'stop'; v.after(b); if (!live) v.dataset.off = 1;
+    const name = () => { b.innerHTML = svg(v.paused ? 'M3 1v14l12-7z' : 'M2 1h4v14H2zM10 1h4v14h-4z'); b.setAttribute('aria-label', v.paused ? 'Play' : 'Pause'); };
     b.onclick = () => { if (v.paused) { delete v.dataset.off; v.play(); } else { v.dataset.off = 1; v.pause(); } name(); };
     v.onplay = v.onpause = name; name(); see.observe(v);
   });
 
-  // The rows of buttons: one picture or clip at a time
-  all('.pick').forEach(row => {
-    const tabs = all('button', row), panel = document.getElementById(row.dataset.for), say = row.closest('section').querySelector('.say');
-    const choose = (t, focus) => {
-      tabs.forEach(b => { b.setAttribute('aria-selected', b === t); b.tabIndex = b === t ? 0 : -1; b.setAttribute('aria-controls', panel.id); });
-      if (t.dataset.pic) {
-        const i = panel.querySelector('img');
-        i.src = `media/${t.dataset.pic}.webp`; i.alt = `The ${t.textContent} page of the menu.`; say.textContent = t.dataset.say;
-      } else {
-        const v = panel.querySelector('video'), f = `media/${t.dataset.clip}`;
-        if (!v.src.endsWith(f + '.mp4')) { v.poster = f + '.webp'; v.src = f + '.mp4'; if (!v.dataset.off) v.play().catch(() => {}); }
-      }
-      if (focus) { t.focus({ preventScroll: true }); row.scrollTo({ left: t.offsetLeft - row.offsetLeft - row.clientWidth / 2 + t.offsetWidth / 2, behavior: calm ? 'auto' : 'smooth' }); }
-    };
-    tabs.forEach((t, k) => {
-      t.type = 'button'; t.onclick = () => choose(t, true);
-      t.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); choose(tabs[(k + d + tabs.length) % tabs.length], true); } };
-    });
-    choose(tabs[0]);
-  });
-  addEventListener('load', () => all('[data-pic]').forEach(b => { new Image().src = `media/${b.dataset.pic}.webp`; }));
-
   // Any picture at full size
-  const box = document.querySelector('dialog'), big = box.querySelector('img');
-  all('.shown').forEach(b => { b.type = 'button'; b.onclick = () => { const i = b.querySelector('img'); big.src = i.src; big.alt = i.alt; box.showModal(); }; });
-  big.onclick = box.querySelector('button').onclick = () => box.close();
-  // Menus pin on wide screens: scrolling moves through the twelve pages, and a tab scrolls to its place
-  const pinQ = matchMedia('(min-width: 861px) and (prefers-reduced-motion: no-preference)'), root = document.documentElement;
-  const menus = document.getElementById('menus'), mt = all('button', menus.querySelector('.pick'));
-  const room = () => menus.offsetHeight - innerHeight, top0 = () => scrollY + menus.getBoundingClientRect().top;
-  const pageAt = () => Math.min(mt.length - 1, Math.floor(Math.min(1, Math.max(0, (scrollY - top0()) / room())) * mt.length));
-  let goal = null, byScroll = false;
-  const pin = () => root.classList.toggle('pinned', pinQ.matches); pin(); pinQ.addEventListener('change', pin);
-  addEventListener('scroll', () => {
-    if (!root.classList.contains('pinned')) return;
-    if (goal !== null) { if (Math.abs(scrollY - goal) < 4) goal = null; else return; }
-    const k = pageAt();
-    if (!mt[k].matches('[aria-selected="true"]')) { byScroll = true; mt[k].click(); byScroll = false; }
-  }, { passive: true });
-  mt.forEach((t, k) => t.addEventListener('click', () => {
-    if (byScroll || !root.classList.contains('pinned')) return;
-    goal = top0() + (k + .5) / mt.length * room(); scrollTo({ top: goal, behavior: calm ? 'auto' : 'smooth' });
-  }));
-
-  // A link with a #name (or a reload of one): land on it at once, not at the top
-  history.scrollRestoration = 'manual';
-  addEventListener('load', () => { const id = decodeURIComponent(location.hash.slice(1)); const t = id && document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'instant', block: 'start' }); });
+  const box = one('dialog'), big = one('img', box);
+  all('.shown, .deck button').forEach(b => { b.onclick = () => { const i = one('img', b); big.src = i.src; big.alt = i.alt; box.showModal(); }; });
+  big.onclick = one('button', box).onclick = () => box.close();
 })();
-</script>
-<script>
-/* split each heading into words so they can rise one by one; without script the headings stay whole */
-document.querySelectorAll('h2').forEach(h => { const t = h.textContent.trim(); h.setAttribute('aria-label', t);
-  h.innerHTML = t.split(/\s+/).map(w => `<span class="w" aria-hidden="true"><span>${w}</span></span>`).join(' '); });
 </script>
 </body>
 </html>
