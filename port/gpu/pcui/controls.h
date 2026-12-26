@@ -25,6 +25,7 @@ void BindClear(uint32_t target, int cell);
 void BindMenu(uint32_t target, const char* name);   // the row's own: more bindings, removing one, the mode, the defaults
 void BindDraw();            // the question, over the page
 void BindCancel();
+bool BindPadCancel();     // a wait for a controller button ends (its controller was pulled out): true if one waited
 void BindDetail(R& in, uint32_t target);   // the detail panel's lines: every binding, the mode
 const char* BindName(uint32_t target);     // the row's name (page_system.cpp)
 

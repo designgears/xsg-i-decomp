@@ -245,7 +245,8 @@ Cells CellsOf(uint32_t t) {
     if (Fight(t)) {   // the controller's part in the A.G.W.S. Battle goes by the pad's buttons (xsg_input.h FightPad)
         if (const int b = xsginput::PadButtonFor(t); b >= 0) r.cell[2].set = true, r.cell[2].codes = {b};
     } else {
-        const auto pad = xsginput::Sources(t, true);
+        auto pad = xsginput::Sources(t, true);
+        std::stable_partition(pad.begin(), pad.end(), [](const auto& c) { return c.size() > 1 || xsginput::PadHas(c[0]); });   // shown: one this pad has
         if (!pad.empty()) r.cell[2].set = true, r.cell[2].codes = pad[0];
         r.more = std::max(0, int(pad.size()) - 1);
     }
@@ -364,6 +365,7 @@ void BindDraw() {
     Fill({r.x + 44, r.y + 192, (r.w - 88) * float(left / kAskTime), 5}, c::kGold);
 }
 void BindCancel() { g_ask.kind = 0; }
+bool BindPadCancel() { return g_ask.kind == 2 && !(g_ask.kind = 0); }
 
 void BindDetail(R& in, uint32_t t) {
     const auto line = [&](const std::string& all) {
@@ -386,6 +388,7 @@ void BindClear(uint32_t, int) {}
 void BindMenu(uint32_t, const char*) {}
 void BindDraw() {}
 void BindCancel() {}
+bool BindPadCancel() { return false; }
 void BindDetail(R&, uint32_t) {}
 #endif
 

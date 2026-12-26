@@ -8,6 +8,7 @@
 #include "pad_setup.h"
 
 #include "app.h"
+#include "controls.h"
 #include "pcui.h"
 #include "../menu/cfg.h"
 #include "../xsg_input.h"
@@ -251,6 +252,10 @@ bool PadSetupDraw(const R& body) {
 }
 
 void PadLost(const std::string&) {
+    if (BindPadCancel()) {   // what was held of a combination when it went is no binding
+        Toast("The controller was disconnected, so nothing was bound.", true, false);
+        return;
+    }
     const bool pause = xsgcfg::GetBool("gamepad.pause_on_disconnect") && !Active();
     if (pause) SystemAsk(true);
     Toast(pause ? "The controller was disconnected, so the game is paused. Connect it again, or play on with the keyboard."

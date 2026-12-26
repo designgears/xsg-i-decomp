@@ -6,6 +6,11 @@
 #include "gpu_ipc.h"
 #include "pm.h"
 #include "prompts.h"
+#include "../xsg_input.h"
+
+#ifdef XSG_GPU_SDL
+#include <SDL3/SDL_gamepad.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -75,7 +80,12 @@ void PauseDraw() {
         } else if (const float w = ui.device == kPad ? PadButton(xsgui::kBack, 0, 0, 30, false) : 0) {   // the system screen is the window's own: View, or Esc
             PadButton(xsgui::kBack, at - w * 0.5f, q.cy(), 30);
         } else {
-            const char* key = ui.device == kPad ? "Share" : "Esc";
+#ifdef XSG_GPU_SDL
+            const std::string word = ui.device == kPad ? xsginput::PadLabel(SDL_GAMEPAD_BUTTON_BACK) : "Esc";   // Share, Create, Minus
+            const char* key = word.c_str();
+#else
+            const char* key = "Esc";
+#endif
             KeyCap(key, at - KeyCap(key, 0, 0, 30, 0, false) * 0.5f, q.cy(), 30, c::kText);
         }
         Text(kRow, q.x + 150, q.cy(), c::kText, _(p.label));

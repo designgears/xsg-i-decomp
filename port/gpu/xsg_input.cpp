@@ -931,6 +931,12 @@ uint32_t PadActs(uint32_t b, uint32_t hit, uint32_t* held) {
     *held = hold;
     return press;
 }
+bool PadHas(int b) {
+    bool pads = false;
+    for (auto& [id, p] : g_pads)
+        if (p.gp && Plays(id) && (pads = true) && (b >= kLT || SDL_GamepadHasButton(p.gp, SDL_GamepadButton(b)))) return true;
+    return !pads;
+}
 int ActPad(uint32_t act) {
     int any = -1;
     bool pads = false;
@@ -1088,6 +1094,12 @@ int Layout() {
     }
     return kXbox;
 }
+/* The pad played with is a DualSense: its Back is Create, the DualShock 4's Share */
+bool DualSense() {
+    for (auto& [id, p] : g_pads)
+        if (p.gp && Plays(id)) return SDL_GetGamepadType(p.gp) == SDL_GAMEPAD_TYPE_PS5;
+    return false;
+}
 
 void Watch(const SDL_Event& e) {
     if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) std::memset(g_phys, 0, sizeof g_phys);
@@ -1106,6 +1118,7 @@ void Reload() {
 void KeyboardUsed() {}
 bool UsingPad() { return false; }
 int Layout() { return kXbox; }
+bool DualSense() { return false; }
 void SettingsChanged() {}
 void Reload() {}
 #endif
@@ -1500,6 +1513,7 @@ std::string PadLabel(int b, int make) {
     };
     const int l = make >= 0 && make < 3 ? make : Layout();
     if (b >= 0 && b < 4) return kFace[l][b];
+    if (b == SDL_GAMEPAD_BUTTON_BACK && l == kPlayStation && DualSense()) return "Create";
     for (auto& n : kNames) if (n.b == b) return n.s[l];
     return PadButtonName(b);
 }

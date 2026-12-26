@@ -95,6 +95,7 @@ bool KeyHas(int scancode, uint32_t act);   // one of the act's bindings has the 
 /* The same for the gamepad, by MenuPad's bits: the actions pressed now (hit: the bits pressed now), and those held. */
 uint32_t PadActs(uint32_t buttons, uint32_t hit, uint32_t* held);
 int ActPad(uint32_t act);   // the gamepad button to show for an action (one this controller has), -1 none
+bool PadHas(int button);   // the controller played with has this button (or none plays): a Switch pad has no Touchpad
 /* Remapping: (scancode | SDL_GamepadButton, mask) pairs of the single keys and buttons.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);
