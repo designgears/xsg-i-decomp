@@ -1745,6 +1745,33 @@ def black(path):
 SIZE = os.environ.get("XSG_ROUTE_SIZE")
 # XSG_ROUTE_AUTO_LOG=1: the automatic battle's choices in the game's log ([auto] lines, debug.auto_log)
 AUTO_LOG = os.environ.get("XSG_ROUTE_AUTO_LOG")
+class Trace:
+    """XSG_ROUTE_TRACE=FILE: every input of the test player (step, press, idle), where the player stands after it, her
+    ladder's state and what is written on the screen."""
+    def __init__(self, inner, path):
+        self.__dict__.update(inner=inner, f=open(path, "a"))
+
+    def __getattr__(self, k):
+        return getattr(self.inner, k)
+
+    def __call__(self, **k):
+        r = self.inner(**k)
+        if k.get("op") in ("step", "press", "idle", "poke"):
+            import autoplay
+            st = self.inner(op="state")
+            try:
+                more = f"ladder {nav.ladder_state(self.inner)}"
+            except Exception as e:   # no player in this mode
+                more = type(e).__name__
+            p = st.get("player") or (0, 0, 0)
+            self.f.write(f"{st.get('frame')} {st.get('scene')} mode {st.get('mode')} ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}) {more} "
+                         f"{' '.join(f'{a}={b}' for a, b in k.items())} {str(autoplay.windows(self.inner))[:160]}\n")
+            self.f.flush()
+        return r
+
+
+# more settings for a try, "section.key=value ...": XSG_ROUTE_SET="debug.walk16=1"
+MORE = [kv.split("=", 1) for kv in os.environ.get("XSG_ROUTE_SET", "").split()]
 
 
 def start_leg(i):
@@ -1762,12 +1789,16 @@ def start_leg(i):
             raise SystemExit(f"no {src}: play the leg {LEGS[i - 1][0]} first")
         shutil.copy(src, saves)
     cheats = {k: "1" for k in LEGS[i][2].get("cheats", ())}   # help where a script cannot play it (written down in the leg)
-    g = WinGame.start(run, keep_saves=True, renderer={"engine": "new"},
-                      game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1",
-                            **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {}),
-                            **({"battle_speed": LEGS[i][2]["battle_speed"]} if "battle_speed" in LEGS[i][2] else {})},
-                      debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {}),
-                             **({"auto_log": "1"} if AUTO_LOG else {})}, **({"cheat": cheats} if cheats else {}))
+    sets = dict(renderer={"engine": "new"},
+                game={"fps_limit": "uncapped", "autosave": "0", "save_anywhere": "1",
+                      **({"auto_battle": "1"} if LEGS[i][2].get("auto_battle") else {}),
+                      **({"battle_speed": LEGS[i][2]["battle_speed"]} if "battle_speed" in LEGS[i][2] else {})},
+                debug={"fast_until": "99999999", **({"ui_size": SIZE} if SIZE else {}),
+                       **({"auto_log": "1"} if AUTO_LOG else {})}, **({"cheat": cheats} if cheats else {}))
+    for k, v in MORE:
+        section, key = k.split(".", 1)
+        sets.setdefault(section, {})[key] = v
+    g = WinGame.start(run, keep_saves=True, **sets)
     if src:
         from playthrough import file_id
         boot(g)
@@ -1790,7 +1821,7 @@ def expect_g(g, cond, what):
     global c
     if c is None:
         import winctl
-        c = winctl.Ctl(g)
+        c = winctl.Ctl(g) if not os.environ.get("XSG_ROUTE_TRACE") else Trace(winctl.Ctl(g), os.environ["XSG_ROUTE_TRACE"])
     expect(cond, what)
 
 
@@ -1859,7 +1890,7 @@ def play_leg(i):
     c = None
     g = start_leg(i)
     with g:
-        c = winctl.Ctl(g)
+        c = winctl.Ctl(g) if not os.environ.get("XSG_ROUTE_TRACE") else Trace(winctl.Ctl(g), os.environ["XSG_ROUTE_TRACE"])
         seen = [0]
         for f in steps:
             autoplay.skip_events(c, f not in SLOW)

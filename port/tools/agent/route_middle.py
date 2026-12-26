@@ -73,6 +73,8 @@ def kick(n, over=0.0):
         p = st.get("player") or (x, 0, z)
         if there or st.get("mode") != 2 or math.hypot(p[0] - x, p[2] - z) < 1.5 and autoplay.windows(route.c):
             return
+        if any(w[3] == 1 for w in autoplay.windows(route.c)):   # the line's own question, met far from its middle
+            return
         if autoplay.windows(route.c) and not route.c.g.pm_screen():
             for _ in range(30):
                 if not autoplay.windows(route.c) or route.c.g.pm_screen():

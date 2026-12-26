@@ -69,12 +69,17 @@ def _probe(ctl, lx, ly, n=6):
 
 
 def free_map(ctl):
-    """The same as learn_map without a step, with the third-person camera: the stick goes by its direction (freecam.c cam:
-    on +4, yaw +8), which changes while she walks.  None with the game's own camera."""
-    if not ctl(op="sym", name="xsg_freecam_info").get("addr"):
+    """The world's way of the stick up and right, without a step: by the camera's yaw (look_at_player.c GameCfPlayerMove:
+    CfCameraDefine +0x34; the third-person camera's own, freecam.c cam: on +4, yaw +8).  None where the stick turns and
+    drives (move_mode 2)."""
+    if ctl(op="sym", name="xsg_freecam_info").get("addr"):
+        on, yaw = struct.unpack("<if", _peek(ctl, "cam", 4, 8))
+        if on:
+            return (-math.sin(yaw), -math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))
+    if _peek(ctl, "GameLoopState", 0xC0, 1)[0] == 2:
         return None
-    on, yaw = struct.unpack("<if", _peek(ctl, "cam", 4, 8))
-    return ((-math.sin(yaw), -math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))) if on else None
+    yaw, = struct.unpack("<f", _peek(ctl, "CfCameraDefine", 0x34, 4))
+    return (-math.sin(yaw), -math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))
 
 
 def learn_map(ctl):
@@ -102,12 +107,16 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0, m=None, spr
     """Steer the player to (x, z).  Returns the last state; stop(state) ends early.
     m: a stick-to-world mapping learned before (learn_map; the probe costs frames); sprint:
     no shooting/door pressing when blocked (a chase)."""
+    room = ctl(op="state").get("scene")
     m = m or learn_map(ctl)
     st = ctl(op="state")
     stall = 0
+    best, since, rounds = 1e9, 0, 0   # the nearest she was, the steps since, the ways round tried
     for _ in range(max_steps):
         if stop and stop(st):
             return st
+        if st.get("scene") != room:
+            return st   # through a door: (x, z) was in the room before, and steering on for it leads out again
         if st.get("mode") != 2:
             return st   # a battle or event took over
         p = _pos(st)
@@ -115,6 +124,24 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0, m=None, spr
         d = math.hypot(dx, dz)
         if d < tol:
             return st
+        since += 1
+        if d < best - 0.05:
+            best, since = d, 0
+        if since > 12:   # to and fro against something: a longer way to one side of it, then the other
+            rounds += 1
+            if rounds > 4:
+                return st
+            way = free_map(ctl) or m or learn_map(ctl)
+            if way is None:
+                return st
+            (ux, uz), (rx, rz) = way
+            sx, sz = (-dz, dx) if rounds & 1 else (dz, -dx)
+            det = ux * rz - uz * rx
+            a, b = (sx * rz - sz * rx) / det, (ux * sz - uz * sx) / det
+            k = max(abs(a), abs(b))
+            st = _probe(ctl, max(0, min(255, int(128 + 127 * b / k))), max(0, min(255, int(128 - 128 * a / k))), n=8 + 6 * rounds)[1]
+            best, since = 1e9, 0
+            continue
         m = free_map(ctl) or m
         if m is None:
             m = learn_map(ctl)
@@ -152,6 +179,10 @@ def walk_to(ctl, x, z, tol=0.6, max_steps=400, stop=None, speed=1.0, m=None, spr
                 if ctl(op="state").get("mode") != 2 or _windows_open(ctl):
                     return ctl(op="state")
             if stall % 3 == 0:
+                # against something: a step up or down and one to a side by turns, which slides her round a corner
+                k = stall // 3 % 4
+                _probe(ctl, 128, 0 if k & 1 else 255)
+                st2 = _probe(ctl, 255 if k & 2 else 0, 128)[1]
                 m = None
         else:
             stall = 0
@@ -770,7 +801,7 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0
         if not path:
             st = walk_to(ctl, x, z, tol=tol, stop=stop, m=m)
             p = st["player"]
-            if math.hypot(p[0] - x, p[2] - z) < tol or not BLOCKED or (stop and stop(st)) or st.get("mode") != 2:
+            if math.hypot(p[0] - x, p[2] - z) < tol or not BLOCKED or (stop and stop(st)) or st.get("mode") != 2 or st.get("map") != map_name:
                 return st, math.hypot(p[0] - x, p[2] - z) < tol
             # straight at it met a wall, and what was marked shut can shut her in (a fight leaves her by a corner, a dead
             # end's mouth; pass2: cf0241's crates, cf1440's dead-end tip): planned again over the floor alone
@@ -782,7 +813,7 @@ def go_to(ctl, x, z, y=None, tol=0.4, stop=None, mesh=None, replans=8, speed=1.0
             last = k == len(path) - 1
             wt = tol if last else 0.8
             st = walk_to(ctl, wx, wz, tol=wt, stop=stop, max_steps=60 if speed >= 1 else int(60 / speed), speed=speed, m=m)
-            if (stop and stop(st)) or st.get("mode") != 2:
+            if (stop and stop(st)) or st.get("mode") != 2 or st.get("map") != map_name:
                 return st, False
             p = st["player"]
             if math.hypot(p[0] - wx, p[2] - wz) > wt + 0.4 and _windows_open(ctl):
@@ -832,8 +863,10 @@ def interact(ctl, x, z, y=None, reach=1.0, stop=None, m=None):
     st, ok = go_to(ctl, x, z, y=y, tol=max(0.6, reach), stop=stop, m=m)
     if st.get("mode") != 2:
         return st
-    st = walk_to(ctl, x, z, tol=0.9, max_steps=40, stop=stop, m=m)   # facing it: the last steps went towards it
-    ctl(op="step", n=2)
+    st = walk_to(ctl, x, z, tol=0.9, max_steps=40, stop=stop, m=m)
+    if st.get("mode") != 2:
+        return st
+    face(ctl, x, z)   # (the way there may end beside it, still looking along that way)
     return ctl(op="press", buttons="CIRCLE", hold=2, gap=20)
 
 
