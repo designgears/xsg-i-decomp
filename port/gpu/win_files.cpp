@@ -7,14 +7,15 @@
 #include <knownfolders.h>
 #include <shlobj.h>
 
-/* MoveFileEx replacing `to`, as POSIX rename does.  A virus scanner or the search indexer may hold a file
-   that was written a moment ago: a few short tries, as port/runtime/pcmenu/pm_save.c's fs_move. */
+/* MoveFileEx replacing `to`, as POSIX rename does, and on the disk before it returns (a power cut then leaves the old file or
+   the new one).  A virus scanner or the search indexer may hold a file that was written a moment ago, often for longer than a
+   few frames: tries for about a second, as port/runtime/pcmenu/pm_save.c's fs_move. */
 int xsg_w32_rename(const char* from, const char* to) {
-    for (int i = 0; i < 10; ++i) {
-        if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) return 0;
+    for (int i = 0; i < 25; ++i) {
+        if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH)) return 0;
         const DWORD e = GetLastError();
         if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION) break;
-        Sleep(20);
+        Sleep(40);
     }
     return -1;
 }

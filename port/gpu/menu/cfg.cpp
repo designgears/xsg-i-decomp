@@ -41,7 +41,7 @@ std::map<std::string, std::map<std::string, std::string>> g_ini;
 std::vector<std::string> g_order;   // section order for writing
 unsigned g_version = 1;
 bool g_dirty, g_first;
-std::chrono::steady_clock::time_point g_dirty_at;
+std::chrono::steady_clock::time_point g_dirty_at, g_retry_at;   // g_retry_at: after a write that failed (a full disk, a held file)
 std::string g_path;
 std::map<std::string, std::string> g_cstr;   // CStr() storage
 std::map<std::string, std::string> g_held;   // Hold(): over the ini, never written
@@ -292,11 +292,17 @@ bool SaveNow() {
             if (i == dir.size() || dir[i] == '/') ::mkdir(dir.substr(0, i).c_str(), 0755);
     }
     std::string tmp = g_path + ".tmp";
-    FILE* f = std::fopen(tmp.c_str(), "w");
-    if (!f) {
-        Log("cannot write %s", tmp.c_str());
+    // the change stays to be written: the next try in a few seconds, not in every frame (a held file waits in rename)
+    const auto failed = [&tmp] {
+        static bool said;
+        if (!said) Log("cannot write %s; the old one is kept, and it is tried again", g_path.c_str());
+        said = true;
+        std::remove(tmp.c_str());
+        g_dirty = true, g_retry_at = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         return false;
-    }
+    };
+    FILE* f = std::fopen(tmp.c_str(), "w");
+    if (!f) return failed();
     std::fprintf(f, "# Xenosaga Episode I PC port settings (written by the in-game menu, F1).\n"
                     "# The only environment variable is XSG_CONFIG (another settings file).  See port/docs/MENU.md.\n");
     static const char* kOrder[] = {"display", "renderer", "game", "audio", "gamepad", "overlay", "keyboard", "debug"};
@@ -311,17 +317,18 @@ bool SaveNow() {
     }
     // onto the disk before it replaces the old one: a power cut then leaves the one or the other, never an empty file
 #ifdef _WIN32
-    const bool synced = std::fflush(f) == 0 && _commit(_fileno(f)) == 0;
+    const bool synced = std::fflush(f) == 0 && !std::ferror(f) && _commit(_fileno(f)) == 0;
 #else
-    const bool synced = std::fflush(f) == 0 && fsync(fileno(f)) == 0;
+    const bool synced = std::fflush(f) == 0 && !std::ferror(f) && fsync(fileno(f)) == 0;
 #endif
-    bool ok = std::fclose(f) == 0 && synced && std::rename(tmp.c_str(), g_path.c_str()) == 0;
-    Log("%s %s", ok ? "saved" : "FAILED to save", g_path.c_str());
-    return ok;
+    if (!(std::fclose(f) == 0 && synced && std::rename(tmp.c_str(), g_path.c_str()) == 0)) return failed();
+    Log("saved %s", g_path.c_str());
+    return true;
 }
 
 bool SaveTick(bool force) {
     if (!g_dirty) return false;
+    if (!force && std::chrono::steady_clock::now() < g_retry_at) return true;   // (forced: on closing the menu and on quitting)
     if (force || std::chrono::steady_clock::now() - g_dirty_at > std::chrono::milliseconds(600)) SaveNow();
     return g_dirty;
 }

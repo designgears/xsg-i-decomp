@@ -175,18 +175,19 @@ static int fs_is(const char *path, int dir)
     const DWORD a = GetFileAttributesW(wide(path, w));
     return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY) == !dir;
 }
-/* Replaces `to`.  A virus scanner or an indexer may hold a new file for a moment. */
+/* Replaces `to`.  A virus scanner or an indexer may hold a new file for a moment, often longer than a few frames: about a
+   second of tries (the writes run on their own thread). */
 static int fs_move(const char *from, const char *to)
 {
     wchar_t a[PATH_MAX_], b[PATH_MAX_];
     wide(from, a), wide(to, b);
-    for (int i = 0; i < 10; ++i) {
+    for (int i = 0; i < 25; ++i) {
         if (MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             return 0;
         const DWORD e = GetLastError();
         if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION)
             break;
-        Sleep(20);
+        Sleep(40);
     }
     return -1;
 }
@@ -1249,7 +1250,7 @@ static int job_result(PmReply *r)
     r->val[0] = id_of(g_job.file);
     g_job.ended = 0;
     if (g_job.rc != 0)
-        return pm_deny(r, "The save could not be written. Is the disk full or the folder protected?");
+        return pm_deny(r, "The save could not be written, and your saves are as they were. Is the disk full or the folder protected?");
     return r->code = PM_OK;
 }
 
@@ -1847,7 +1848,7 @@ static int load(const PmCmd *c, PmReply *r)
     if (mode == PM_RESUME_DEFAULT)
         mode = h.resume == PM_RESUME_ENTRANCE && h.entry_valid ? PM_RESUME_ENTRANCE : PM_RESUME_EXACT;
     if (from_bak)
-        snprintf(r->msg, sizeof r->msg, "The save was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded.",
+        snprintf(r->msg, sizeof r->msg, "The last write of this save did not finish or was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded.",
                  h.clock[0], h.clock[1], h.clock[2], h.clock[3], h.clock[4]);
     r->val[1] = from_bak;
     r->val[2] = mode;
