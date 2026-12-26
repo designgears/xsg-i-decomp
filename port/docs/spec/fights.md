@@ -69,6 +69,29 @@ The E.V.S. copies (cf1449 Svarozic, cf1459 Stribog, cf1469 Perun, chaos in his E
   accepted commands (rg_robot.c); a 0 from `objDmgNumCreate` (no object task free) is checked by the HUD (`xsg_hud_weak`) and ignored
   by the PS2 path.
 
+## The fight's areas for models and motions
+
+On the PS2 a fight loads each unit's model and motion pack into an area of fixed size (ov01 `mdlAdrTbl`, `motAdrTbl`):
+0x180000 for each of the party's models from 0x1000000, 0x100000 for each enemy's from 0x1480000, 0x1e000 for the party's
+third weapon, 0x40000 for each of the party's motion packs, 0x32000 for each enemy's and 0x10000 for the motion all share.
+A model fills its area from the bottom and its weapons from the top; so do a pack's motions. Nothing checks the sizes, and
+eleven enemies of the disc do not fit (`.work/tools/oldbugs/fights.py` reads every monster set of the think files): boss_021's
+model is 0x192000, boss_018's 0x133800, boss_016's motions 0x6e000, and seven more motion packs are larger than 0x32000.
+Where such an enemy has a neighbour in the set, its file runs into the next unit's area or is overwritten by it: broken
+models and a frozen fight. The 64-bit game had the PS2's addresses too.
+
+The port (`port/runtime/battle_room.c`, `src/ov01/data_unit_org_get.c`) gives every unit 0x280000 for its model and 0x100000
+for its motions, and 0x40000 for the third weapon and the shared motion, in its own memory outside the PS2's 32 MB; slot 0
+stays at 0x1000000, where the leader's field model already lies. A file larger than its area is still loaded, but the log
+says `[battle] model|motion|weapon NAME (... bytes at ...) does not fit its area`. Seen with boss_018 beside enemy 0x58 in
+the test fight cf9005 (`.work/tools/oldbugs/fightmem.py battle_boss TAG 0xa8,0x58`): the original draws boss_018 broken, the
+port whole.
+
+The fight's other fixed areas hold the disc's largest files: batdat.bin (0xe0d0 of 0x10000), the think files (0x2bd4 of
+0x4000), the maps (0x1b4ba0 of 0x200000), each character's first sound bank (GUNO010 0x5224c of an enemy's 0x55000, Jr.'s
+0x4bba8 of the party's 0x50000). Not checked: a party member in an A.G.W.S. adds the sounds of its three weapons after its
+bank (0x69e0) in the same 0x50000; their names come from the effect list (`srs.c sefGetEffectName`).
+
 ## What the fights showed of the auto battle
 
 Fixed after these fights (MENU.md has the rules): Mintia's blow that leaves 1 HP counted as a usual blow (it then let Jr. stay at 1 HP);

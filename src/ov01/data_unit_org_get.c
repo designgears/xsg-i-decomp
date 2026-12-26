@@ -1086,6 +1086,19 @@ extern UnitFileInfoView ufiView[6] __asm__("unitFileInfo");
 #define U ufiView
 extern void *motAdrTbl[];
 extern unsigned char *mdlAdrTbl[];
+#ifdef PORT_HOST
+/* The PS2's areas are too small for some fights' files (port/runtime/battle_room.c). */
+#include "port/runtime/xsg_battle_room.h"
+#define MDL_ADR(i) ((unsigned char *)xsg_battle_mdl_area(i))
+#define MOT_ADR(i) ((void *)xsg_battle_mot_area(i))
+#define MDL_TOP(enemy) XSG_BATTLE_MDL_AREA
+#define MOT_TOP(enemy) XSG_BATTLE_MOT_AREA
+#else
+#define MDL_ADR(i) (mdlAdrTbl[i])
+#define MOT_ADR(i) (motAdrTbl[i])
+#define MDL_TOP(enemy) ((enemy) ? 0x100000 : 0x180000)
+#define MOT_TOP(enemy) ((enemy) ? 0x32000 : 0x40000)
+#endif
 
 void dataFileInfoInit(void)
 {
@@ -1100,10 +1113,10 @@ void dataFileInfoInit(void)
             U[i].mot[j].adr = 0;
             U[i].mot[j].c = 0;
         }
-        U[i].mot[0].adr = motAdrTbl[i];
-        U[i].mot[4].adr = motAdrTbl[6];
+        U[i].mot[0].adr = MOT_ADR(i);
+        U[i].mot[4].adr = MOT_ADR(6);
         for (j = 0; j < 3; j++) {
-            U[i].mdl[j].adr = mdlAdrTbl[i];
+            U[i].mdl[j].adr = MDL_ADR(i);
             U[i].mdl[j].a = 0;
             U[i].mdl[j].c = 0;
             U[i].face[j].a = 0;
@@ -1640,6 +1653,10 @@ int dataUnitFileLoadMdl(MdlLoadUnit *unit, int charaId, MdlLoadFile *file)
                 file->modelSize = ((xglCdGetFileSize(mdlFileName2) + 0x7FF) / 0x800) * 0x800;
                 file->animationAdr = 0;
                 file->textureAdr = 0;
+#ifdef PORT_HOST
+                xsg_battle_room_check("model", mdlFileName2, (unsigned)file->modelAdr, file->modelSize,
+                                      (unsigned)file->modelAdr, XSG_BATTLE_MDL_AREA);
+#endif
             }
         } else {
             RES_GetMdlFileName(mdlFileName, charaId);
@@ -1657,6 +1674,11 @@ int dataUnitFileLoadMdl(MdlLoadUnit *unit, int charaId, MdlLoadFile *file)
             strcat(mdlFileName2, D_00A45E08);
             dataFileLoadNB(mdlFileName2, file->textureAdr);
             file->textureSize = ((xglCdGetFileSize(mdlFileName2) + 0x7FF) / 0x800) * 0x800;
+#ifdef PORT_HOST
+            xsg_battle_room_check("model", mdlFileName, (unsigned)file->modelAdr,
+                                  file->modelSize + file->animationSize + file->textureSize,
+                                  (unsigned)file->modelAdr, XSG_BATTLE_MDL_AREA);
+#endif
         }
     } else {
         printf(D_00A45E10, charaId, file->modelAdr);
@@ -1735,7 +1757,7 @@ int dataUnitFileLoadMot(ObjectTask *unit, int motionId, int slot, void *fileInfo
             pack = file->motion[slot].adr;
         } else {
             pack = file->motion[0].adr;
-            pack += (**(int **)((char *)unit + 0x10) & 0x40) == 0 ? 0x40000 : 0x32000;
+            pack += MOT_TOP((**(int **)((char *)unit + 0x10) & 0x40) != 0);
             for (i = 1; i < 4; i++) {
                 if (file->motion[i].a != 0 && file->motion[i].adr != 0
                     && (unsigned)file->motion[i].adr < (unsigned)pack) {
@@ -1744,6 +1766,18 @@ int dataUnitFileLoadMot(ObjectTask *unit, int motionId, int slot, void *fileInfo
             }
             pack -= file->motion[slot].c;
         }
+#ifdef PORT_HOST
+        if (slot == 4)
+            xsg_battle_room_check("motion", motFileName, (unsigned)pack, file->motion[4].c,
+                                  xsg_battle_mot_area(6), XSG_BATTLE_SHARED_AREA);
+        else if (slot == 0)
+            xsg_battle_room_check("motion", motFileName, (unsigned)pack, file->motion[0].c,
+                                  (unsigned)pack, XSG_BATTLE_MOT_AREA);
+        else    /* the weapons' motions come down to the end of the unit's own pack */
+            xsg_battle_room_check("motion", motFileName, (unsigned)pack, file->motion[slot].c,
+                                  (unsigned)file->motion[0].adr + file->motion[0].c,
+                                  XSG_BATTLE_MOT_AREA - file->motion[0].c);
+#endif
         file->motion[slot].adr = pack;
         dataFileLoadNB(motFileName, pack);
         if (slot != 4) {
@@ -1836,15 +1870,16 @@ int dataUnitFileLoadWep(ObjectTask *unit, int weaponId, int slot, void *fileInfo
             WEPF->wpn[slot].part[2].size = WPN_FILE_SECTORS(mdlFileName2);
         }
         if (!(calcUPGet(unit)->flags & 0x40) && slot == 2) {
-            address = (unsigned char *)((int *)mdlAdrTbl)[6];
+            address = MDL_ADR(6);
             WEPF->wpn[2].part[0].id = 0x3000;
+#ifdef PORT_HOST
+            xsg_battle_room_check("weapon", mdlFileName2, (unsigned)address,
+                                  WEPF->wpn[2].part[0].size + WEPF->wpn[2].part[1].size + WEPF->wpn[2].part[2].size,
+                                  (unsigned)address, XSG_BATTLE_SHARED_AREA);
+#endif
         } else {
             address = WEPF->modelAdr;
-            if (!(*equip->work & 0x40)) {
-                address += 0x180000;
-            } else {
-                address += 0x100000;
-            }
+            address += MDL_TOP((*equip->work & 0x40) != 0);
             for (i = 0; i < 3; i++) {
                 if (WEPF->wpn[i].part[0].id != 0 && WEPF->wpn[i].part[0].adr != 0
                     && (unsigned char *)WEPF->wpn[i].part[0].adr < address) {
@@ -1854,6 +1889,16 @@ int dataUnitFileLoadWep(ObjectTask *unit, int weaponId, int slot, void *fileInfo
             address -= WEPF->wpn[slot].part[0].size + WEPF->wpn[slot].part[1].size
                        + WEPF->wpn[slot].part[2].size;
             WEPF->wpn[slot].part[0].id = weaponId;
+#ifdef PORT_HOST
+            {   /* the weapons come down to the end of the unit's model */
+                MdlLoadFile *m = (MdlLoadFile *)fileInfo;
+                unsigned end = (unsigned)m->modelAdr + m->modelSize + m->animationSize + m->textureSize;
+                xsg_battle_room_check("weapon", mdlFileName2, (unsigned)address,
+                                      WEPF->wpn[slot].part[0].size + WEPF->wpn[slot].part[1].size
+                                      + WEPF->wpn[slot].part[2].size,
+                                      end, (unsigned)m->modelAdr + XSG_BATTLE_MDL_AREA - end);
+            }
+#endif
         }
         if (packed == 1) {
             if (dataWpnLRChk(unit, weaponId, slot, (struct WpnFileInfo *)fileInfo)) {

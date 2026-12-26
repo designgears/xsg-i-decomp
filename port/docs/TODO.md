@@ -349,6 +349,8 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   a real pad, a real window, the Mac.
 
 ## Bugs
+- A fight's sound area for an A.G.W.S. (spec/fights.md, The fight's areas): its bank and its three weapons' sounds are loaded into
+  0x50000 and were not measured, since the weapons' sound names come from the script (`srs.c sefGetEffectName`).
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
   sight, no sudden turn. Turning at full speed into a wall or a pillar's edge no longer jolts it (cf1850, cf3010: 0; the doorway in
   cf0239 not run again), nor walking past a post with it high over her (cf1850), nor turned back while tilting up on cf0621's lift
