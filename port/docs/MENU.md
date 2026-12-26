@@ -532,6 +532,8 @@ environment variable the setting took over; it is no longer read.
 | `[debug] engine_kept` | (empty) | text | restart | – | The new renderer: what it keeps of models and textures, in the log every 300 vblanks. |
 | `[debug] engine_nap` | (empty) | text | restart | – | Milliseconds, at most, the new renderer's texture threads wait at random before each job (tests: work that comes late). |
 | `[debug] engine_fail` | (empty) | text | restart | – | The new renderer: every Nth texture image comes back empty, as when the graphics card's memory is full (tests). |
+| `[debug] card_mb` | (empty) | text | restart | – | Megabytes: the graphics card's own memory is taken as that small, and what would go over it fails as on a small card that is full (tests). |
+| `[debug] card_log` | `0` | `0`, `1` | restart | – | Logs each piece of memory the renderer takes from the graphics card's driver and gives back (tests). |
 | `[debug] engine_drops` | `0` | 0, 1 | restart | – | The new renderer: what it leaves out of its pictures (no model, no texture), by reason and name, in the log. |
 | `[debug] engine_shot` | (empty) | text | restart | – | The new renderer's pictures made at these vblanks, raw, into native_dir. |
 | `[debug] engine_mid` | (empty) | text | restart | – | The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir. |

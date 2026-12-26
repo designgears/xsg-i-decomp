@@ -25,7 +25,35 @@ msgstr "Sua tela não está no modo HDR. Ative o HDR nas configurações de tela
 msgid "The graphics driver offers no HDR format for this window."
 msgstr "O driver de vídeo não oferece nenhum formato HDR para esta janela."
 
-#: port/gpu/menu/menu.cpp:218
+#: port/gpu/engine/eg_room.cpp:73
+msgid "The graphics card's memory is full, so the render scale was lowered for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:74
+msgid "The graphics card's memory is full, so the original textures are used for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:75
+msgid "The graphics card's memory is full, so the render scale was lowered and the original textures are used for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:76
+msgid "The graphics card's memory is full, so shadows, glow and the other effects were turned off for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:77
+msgid "The graphics card's memory is full, so the render scale was lowered and the effects were turned off for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:78
+msgid "The graphics card's memory is full, so the original textures are used and the effects were turned off for this session."
+msgstr ""
+
+#: port/gpu/engine/eg_room.cpp:79
+msgid "The graphics card's memory is full, so the render scale, the textures and the effects were turned down for this session."
+msgstr ""
+
+#: port/gpu/menu/menu.cpp:219
 #, c-format
 msgid "Screenshot saved: %s"
 msgstr "Captura de tela salva: %s"
@@ -10934,15 +10962,15 @@ msgstr "Completa"
 msgid "View Cards"
 msgstr "Ver cartas"
 
-#: port/gpu/xsg_gpu.cpp:629
+#: port/gpu/xsg_gpu.cpp:631
 msgid "No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver for your graphics card, then start the game again."
 msgstr "Nenhum driver Vulkan foi encontrado neste computador, e o jogo desenha com Vulkan. Instale o driver mais novo da sua placa de vídeo e inicie o jogo de novo."
 
-#: port/gpu/xsg_gpu.cpp:644
+#: port/gpu/xsg_gpu.cpp:646
 msgid "No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the card is. Install the newest driver for your graphics card, then start the game again."
 msgstr "Nenhuma placa de vídeo deste computador pôde ser usada com Vulkan: o driver está faltando ou é antigo demais, ou a placa é. Instale o driver mais novo da sua placa de vídeo e inicie o jogo de novo."
 
-#: port/gpu/xsg_gpu.cpp:681
+#: port/gpu/xsg_gpu.cpp:683
 msgid "The graphics card's driver could not start the game's renderer. Install the newest driver for your graphics card, then start the game again."
 msgstr "O driver da placa de vídeo não conseguiu iniciar o renderizador do jogo. Instale o driver mais novo da sua placa de vídeo e inicie o jogo de novo."
 

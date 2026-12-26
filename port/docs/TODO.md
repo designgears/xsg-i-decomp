@@ -42,7 +42,8 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
   (the last ones, `eg.parts_solid` in ev1010), which at real speed it would not. Recorded again on 2026-12-26 with glow, bounce light, fine edges,
   soft effects and the enhanced sky on (`.work/tools/steady/rec.sh`: the opening, field, fight, menu): eight were missing (the bounce light's, the glow's and the fine edges'),
   now in the list; a first start with those on (RTX 5090) meets none after the list is made in the field,
-  a fight or the opening (`.work/shots/steady/stalls`), before it 12 to 15 in a room entered at once (the logos cover it at a real start). Not recorded: photo mode, the map, HDR's passes (no HDR swapchain headless), the
+  a fight or the opening (`.work/shots/steady/stalls`), before it 12 to 15 in a room entered at once (the logos cover it at a real start). Photo mode (opened, moved, exposure, panel, a photo) and the large map
+  (cf2560) recorded on 2026-12-26 (`rec2.sh`): four new, now in the list; a first start then meets none in either. Not recorded: HDR's passes (no HDR swapchain headless), the
   third-person camera and `frame_rate` other than 60 (no programs of their own; their states not recorded); the CRT filter draws into the swapchain,
   which the list cannot make up.
 - A room's first pictures on the card (Raphael, 1280 x 800, 2026-12-25): the first two after a load take 6.5 ms against 5.1 to 5.5 later, the
@@ -120,6 +121,10 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
 - Other cards (ENGINE.md, Other graphics cards): NVIDIA, AMD's Raphael graphics (RADV) and lavapipe on Linux, Intel on Windows (t3box1). Not a Steam
   Deck, macOS (MoltenVK, KosmicKrisp), AMD or NVIDIA under Windows; the card check's fallback to the PS2 chip was seen only through `debug.card_basic`,
   not on a card that lacks a format.
+- A full card (ENGINE.md, A full card; tried only by capping what we take, `debug.card_mb` 1024 and 600, on the RTX 5090): no crash, it lets go,
+  turns down and says so. Not covered: the HDR canvas (`eg_hdr.cpp Canvas`) and the menu renderer, a real 2 to 4 GB card or the Steam Deck, Windows.
+  Granite logs about eight lines for each allocation that fails while it turns down. At the start the card holds 412 MB when `auto` picks 2.0 against
+  188 to 236 at a small scale (eleven window-sized targets against three): why is not known.
 - lavapipe: the PS2 chip (`engine = ps2`) ends xsg-gpu with a crash in one of paraLLEl-GS's compute shaders in the opening, around vblank 1200. The white
   corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
 - A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; the PS2 chip goes on
@@ -207,7 +212,11 @@ Left over:
   122 to 124 MB, the renderer 536 to 552 MB, threads and files the same each round; and 454017 vblanks of fast jumps (`JUMP=1`: 132 jumps to rooms
   and films, a setting changed after each: render scale, shadows, occlusion, glow, bounce light, frame rate, antialiasing, textures, soft effects;
   `cheat.one_hit`, as a jump into ev1310 lands in its fight): the game 113 to 118 MB, the renderer 431 to 680 (at 200 %) and back to 445. No
-  crash or error line in either. Not run: the minigames, the theater, a real-speed run of hours.
+  crash or error line in either. Then about 100 s each, uncapped, the same look at 1280 x 720 (2026-12-26, `.work/tools/steady/mini.py`, `theater.py --on`,
+  `.work/shots/steady/mini`, `theater`; two at a time): the A.G.W.S. fight (five fights, 84235 vblanks), the casino (in the slot machine, no coins),
+  Xenocard (menus, help and tutorial, no match), the drill (walking in the hall, 74316 vblanks), the Theater from ev1010 on (21 scenes to ev1150,
+  87524 vblanks). No fault, fallback or memory line; the renderer 393 to 586 MB resident, on the card 535 to 1008 MB. Random presses reach no match or
+  game: a real Xenocard match and a poker or slot round with coins were not part of it. Not run: a real-speed run of hours.
 - The M1 on a first start's settings (2026-12-26; the Standard look over the defaults, 1920x1080 headless, at real speed,
   `.work/tools/mac-game/firstfps.sh`): a fight fought (battle_win) and the busy square (cf2560, standing) hold 60 vblanks and 30 game
   frames a second throughout; the card takes 5.8 to 8.6 ms a picture in the fight (longest 13.9, automatic resolution at 1.00 of the window) and

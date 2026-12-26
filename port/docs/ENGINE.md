@@ -540,6 +540,62 @@ CPU 28 against 43 ms, the main menu 0 against 97 with what its steps carry kept 
 (`.work/tools/scene/window.py`): the swapchain is made again each time and the game goes on. A graphics card that is lost (a driver reset) ends
 xsg-gpu, and the game starts another and goes on (STAGE9_GPU.md, "A lost graphics card").
 
+## A full card
+
+What the card has no room for comes back empty, and nothing is drawn from an empty image. A texture is drawn without it and tried again after a wait
+that grows each time it fails (60, 120, 240, 480, then 960 pictures; `eg_image.cpp` `Unmade`, `eg_names.cpp`), not at every draw. A pass whose targets find no room
+(the sides, shadows, occlusion, glow, a photo's grading) is left out of that picture. A buffer of the GS's keeps the size it had for that picture,
+and if it had none yet the picture is not made (`room::NoPicture`, caught in `Render`), so the one before stays on the screen. Granite meant to
+give back its spare blocks and ask again after the driver said no, but its loop tested the wrong iterator and never ran (patched in
+`port/gpu/CMakeLists.txt`). That patch also counts every allocation that fails, for `eg_room.cpp`.
+
+`eg_room.cpp` looks once a picture at what failed. On a discrete card it also checks every 60 pictures whether the card is within 1/32 of its budget
+(two such readings in a row count as full: past it the driver pages, and the game crawls). It answers a step at a time, at least 3 s apart:
+
+1. It lets go of what is not in use: the targets kept for reuse (`picture::LetGo`) and the textures no picture drew in the last two seconds.
+2. The render scale goes down to 100 %.
+3. Textures and the sky go back to the original ones.
+4. Shadows, occlusion, bounce light, glow and soft effects go off, and antialiasing goes down to 1.
+5. The render scale goes down to 50 %.
+
+The first time it only lets go. After that, each time it does that and takes the next step that changes something. A setting it turns down is held
+for the run only (`xsgcfg::Lower`): the Graphics page shows the lower value, and a choice made there lifts it. Six seconds after the last step, the
+player is told once, in a line over the screen, what was turned down, e.g. "The graphics card's memory is full, so the render scale was lowered for
+this session." On a chip in the processor only real failures count, because the driver fills and empties the shared heap as it likes.
+
+With `[debug] card_mb` the card is taken as that small (2026-12-26, the square in the heaviest look below, 1920 x 1080, RTX 5090,
+`.work/tools/steady/mem.py`, `memsay.py`, `.work/shots/steady/mem/cap*`):
+
+| cap | before | what was turned down | after | told |
+|---|---|---|---|---|
+| none | 1152 to 1305 MB | nothing | | nothing |
+| 1024 MB | crashed three times, then the PS2 chip took over | render scale | 703 MB, no more failures | "... the render scale was lowered for this session." |
+| 600 MB | crashed | everything, in about 18 s of play | 579 MB, no more failures | "... the render scale, the textures and the effects were turned down for this session." |
+
+The picture stays whole throughout; while the steps run, a picture that could not be made leaves the one before it on the screen.
+Not covered: HDR's canvas (`eg_hdr.cpp Canvas`) and the menu's own renderer, which do not check yet; buffers the CPU writes (their memory is the
+computer's); a real small card (only the cap was tried).
+
+**Where the memory goes** in the heaviest look (200 %, enhanced textures and sky, shadows 60, occlusion, glow and bounce light 50, soft effects,
+antialiasing 2, frame_rate 60), 1920 x 1080, RTX 5090, 2026-12-26, `engine_kept`'s second line. Totals: the square (cf2560) 1152 to 1305 MB, the
+film ev2021 1204 to 1273 MB, the effects fight cf9021 1233 to 1338 MB. In the square:
+
+| what | MB |
+|---|---|
+| the GS's 4 buffers in use | 66 |
+| their copies for the moments between steps (frame_rate above `original`) | 66 |
+| depths of both phases | 83 |
+| 13 targets kept for reuse: mostly the other phase's buffers (the scene is drawn at 200 % and finished at the window's size, so each picture swaps them) | 243 |
+| the copy read for a buffer's alpha | 66 |
+
+The alpha copy was kept for good; it now comes from the reuse pool and goes back at the picture's end, so a full card can let it go.
+That saved nothing in the square: it is used in every picture, so the pool keeps it (14 targets, 310 MB, the totals 1152 to 1271 MB).
+
+The rest is textures, models, the sides, the effects' targets and Granite's blocks. Turned off during play, each setting gave back little: textures,
+sky, glow, bounce light and occlusion together 120 MB; the render scale from 200 to 100 % 263 to 294 MB; frame_rate `original` 32 to 48 MB. Nothing
+else found that could be dropped without changing the picture. At the start (the logos) the card holds 188 to 236 MB with `auto` at a small scale,
+and 412 MB when `auto` picks 2.0 or the scale is set: eleven window-sized 16-bit targets then against three, why is not known yet (TODO.md).
+
 ## Photo mode
 
 `eg_photo.cpp` (the UI is `ui/photo.cpp`, MENU.md "Photo mode"). While it is open the game stands still (unless the panel's Game row lets it go on:
@@ -671,4 +727,4 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 ## Tests
 
 `debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks (read again whenever a setting changes, so a test can ask for them as it goes: `SET=debug.engine_shot=V,..`), `engine_edges = 0` leaves out the black where a field room's set ends beside 4:3 (CAMERA.md), `engine_lean = 0` draws all the side targets also where only the soft effects or the edges want them, which read only depth and class (`eg_side.cpp DrawSides`), `engine_seq = FROM,TO` writes every picture the frame rate shows while its newer step is in FROM..TO, at half size, and logs its two steps and moment (the pictures between the steps in a row, as a fast screen gets them; the first stalls the frame rate for about 27 ms), `engine_mid` makes every step from its neighbours and logs the
-error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read or the card had no room for, a copy in a format it does not take, a texture that reads texels no upload wrote (`unlaid`, counted once when it is made; only the title's logo does, at its first vblanks); one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `[prof] glow` gives the glow's time each 120 pictures. `engine_nap = MS` makes the texture threads (`eg_ahead.cpp`, `eg_surface.cpp`) wait up to so many milliseconds at random before each job, for work that comes late (as `sound_nap` for sound); `engine_fail = N` makes every Nth texture image come back empty, as when the card's memory is full: such a texture is drawn without for that picture, made again at its next draw, and logged (`[engine] no room on the graphics card ...`, at 1, 2, 4, ... of them). Before 2026-12-26 it stayed empty and its draws were left out until the scene's end: parts of a room black, more or fewer from run to run, the picture once seen in ev1310 with eight runs on the card (TODO.md). With one in four failing, ev1310's pictures came out as a clean run's, pixel for pixel (`.work/shots/steady/f4_after`). `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
+error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read or the card had no room for, a copy in a format it does not take, a texture that reads texels no upload wrote (`unlaid`, counted once when it is made; only the title's logo does, at its first vblanks); one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `[prof] glow` gives the glow's time each 120 pictures. `engine_nap = MS` makes the texture threads (`eg_ahead.cpp`, `eg_surface.cpp`) wait up to so many milliseconds at random before each job, for work that comes late (as `sound_nap` for sound); `engine_fail = N` makes every Nth texture image come back empty, as when the card's memory is full: such a texture is drawn without for that picture, made again at its next draw, and logged (`[engine] no room on the graphics card ...`, at 1, 2, 4, ... of them). Before 2026-12-26 it stayed empty and its draws were left out until the scene's end: parts of a room black, more or fewer from run to run, the picture once seen in ev1310 with eight runs on the card (TODO.md). With one in four failing, ev1310's pictures came out as a clean run's, pixel for pixel (`.work/shots/steady/f4_after`). `card_mb = MB` takes the card's own memory as that small: what would go over it fails as on a small card that is full (A full card); `card_log = 1` logs each piece of memory taken from the driver and given back (`[mem] + KB heap mode dedicated`; `.work/tools/steady/memlog.py` adds them up). The second `engine_kept` line splits what the GS's buffers, their copies, the depths, the alpha copies and the targets kept for reuse take. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
