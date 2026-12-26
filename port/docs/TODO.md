@@ -94,6 +94,9 @@ As of 2026-12-25. Take a line out when it is done.
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.
 - HDR has never been seen on an HDR screen, only read back and tone-mapped (`debug.hdr_test`). To judge there: paper white against the desktop, whether lamps and spells glare, dark rooms against SDR, and that the Display rows come up when Windows or KDE switch HDR on. Not built or run on Windows; Wayland on NVIDIA not tried.
 - HDR highlights: the game's own 2D over a lamp can be lifted with it; fog or a bright wall could be taken for a light. `resolution = exact` has none.
+- Glow, bounce light and Fine edge smoothing (2026-12-25, ENGINE.md "Light", "Textures"): seen in cf2560, cf1210, ev1020 and a fight in cf9021, on Linux on the RTX 5090 only;
+  not built or run on Windows or macOS (KosmicKrisp), costs not measured on a small card or the Steam Deck. No preset sets glow or
+  bounce: both change the game's look. Glow from the margin's colour, as below, is missing at the picture's edge. No TAA (ENGINE.md).
 - The margin covers the targets beside the colour, not the colour: what bleeds in from past the edge (a glow, the lamp at the upper edge above) still stops there.
 - The classic renderer is gone (ENGINE.md, "What the classic renderer left behind"): built and run without it on Linux, built for Windows, not run
   there or on macOS; what the game filled only for it went too (`clean`), so `*.gpu` recordings older than that mark only set 0's strips as batches:

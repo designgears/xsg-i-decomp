@@ -181,26 +181,29 @@ Row CheatToggle(const char* key, const char* name, const char* help) {
 }
 
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
-struct Look_ { const char* value; const char* kv[10][2]; };
+struct Look_ { const char* value; const char* kv[12][2]; };
 const Look_ kLooks[] = {
     /* First: Standard's keys are among its own.  native_scale differs from Standard's, so that choosing Standard after it says so. */
     {"deck", {{"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
               {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
-              {"display.frame_rate", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}}},
+              {"display.frame_rate", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}, {"renderer.antialiasing", "1"}}},
     {"pc", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "0"},
-            {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}}},
+            {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
+            {"renderer.antialiasing", "1"}}},
     {"plus", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
-              {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}}},
+              {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
+              {"renderer.antialiasing", "2"}}},
     {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
-               {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"}}},
+               {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
+               {"renderer.antialiasing", "2"}}},
     /* The PS2 chip draws 4:3 and no shadows whatever widescreen and shadows say: not asked, so that the card check's fallback to it (xsg_gpu.cpp) shows as Original */
     {"ps2", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "off"}}},
     {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
 };
 const Opt kLookRows[] = {
     {"pc", "Standard", "The game's own look, sharp and in widescreen."},
-    {"plus", "High", "Adds dynamic shadows."},
-    {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky and soft effects."},
+    {"plus", "High", "Adds dynamic shadows and finer edge smoothing."},
+    {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing."},
     {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
     {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
     {"deck", "Steam Deck", "Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures."}};
@@ -356,7 +359,8 @@ std::vector<Section> Make() {
                 {"100", "100%", "Your display's resolution."}, {"141", "141%", ""}, {"200", "200%", "The cleanest edges."},
                 {"exact", "As on the PS2", "The console's lines, multiplied."}}).If(next)
             .Off([] { return eg::picture::Exact() && xsgcfg::Get("renderer.resolution") != "exact" ? "This graphics card draws the scene only at the PS2's lines." : nullptr; }),
-        Toggle("renderer.antialiasing", "Smooth edges", "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed.").If(next),
+        Choice("renderer.antialiasing", "Edge smoothing", "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed.",
+               {{"0", "Off", ""}, {"1", "Fast", "Costs almost nothing."}, {"2", "Fine", "Smoother lines and steps, for a little more."}}).If(next),
         Choice("renderer.textures", "Textures", "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready.",
                {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
         Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
@@ -365,6 +369,7 @@ std::vector<Section> Make() {
         Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(xsgdraw::Engine),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
+        Slide("renderer.glow", "Glow", "Lamps, screens and other bright things shine a little past their edges.", 0, 100, 5, "%d%%", "Off").If(next),
         Toggle("renderer.soft_particles", "Soft effects", "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line.")
             .Cost("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.").If(next),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",

@@ -49,7 +49,8 @@ written before and during the building; where they differ from the code, the cod
 | `eg_regs.cpp`, `eg_names.*`, `eg_prim.*` | the packets: registers, names, prims, copies and captures |
 | `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
 | `eg_light*.*` | shadows and ambient occlusion |
-| `eg_picture.*` | size, edges, dither |
+| `eg_glow.*` | glow round what shines |
+| `eg_picture.*`, `eg_fine.comp` | size, edge smoothing, dither |
 | `eg_hdr.*` | HDR: the screen, the formats, the encoding |
 | `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache, texture packs |
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
@@ -200,6 +201,13 @@ fights do not play the same twice.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
   The strength goes by `k (2 - k)` of the setting (`eg_light_ao.cpp`), so the middle, Ultra's 50, takes three quarters: half was hardly to be seen. Normal
   quality traces 3 slices of 6 steps (`gpu/CMakeLists.txt`), `small` 2 of 4; 4 of 8 looked the same and cost a third more.
+- **Glow** (`glow`, 0..100, off by default; `eg_glow.*`): bright pixels that shine spill a little over their edges. What shines: a surface that
+  glows by its names (`base`'s flag, as for HDR), or, at half, where the picture is clearly brighter than its texture could be lit (and the sky);
+  of those only the top of the range (from 0.6). Half size, five levels down and up (13 taps down, a tent up, each level 0.8 of the one finer),
+  added onto the scene at the window's size before the interface is drawn, so no text, menu or subtitle glows. Faces in white light, walls in
+  sunlight (ev1020) and the fights' own effects stay as they were, or nearly (the stars of a fight in cf9021 a little brighter, never doubled,
+  `.work/shots/light/fglow_a.png`); in HDR the halos go above white with the rest (`hdr_pair.png`: 1.06 -> 1.37 % of the pixels).
+  0.14 ms at 1920 x 1080 on the RTX 5090. It needs the side targets (`WantSides` bit 128).
 - **The margin**: while occlusion is on, depth, normals and the rest beside the colour (`eg_side.*`) are drawn a sixteenth of the height wider on each side than the picture, so that occlusion has something to look at past the edge and does not jump there. The colour itself is not drawn wider.
 - **Soft effects** (`soft_particles`, on in Ultra): the game cuts a spell's light where it goes into the floor or a wall, in a straight line, as the
   PS2 does (Medica's columns, Mode A7's). With it an effect's sprite (blended or added, tested against depth, not writing it) fades out over 30 cm
@@ -236,6 +244,16 @@ ev1020's close-up and the cloth and stone near by are as they were (close by the
 enlarged bricks and floor still change more than the originals from picture to picture, but there they are larger than the pixels: that is their
 detail moving, not a crawl, and the half mipmap leaves it as it was. What remains, in every
 preset, is the picture's own: thin lines and edges at one sample a pixel; `resolution` over 100 is what smooths them.
+
+**Edge smoothing** (`antialiasing`, System > Edge smoothing: Off, Fast, Fine; at a `resolution` of 100 or less): Fast is the morphological filter
+of `eg_picture.comp`. Fine (`eg_fine.comp`, in the manner of SMAA 1x, written anew; nothing read from a file) finds edges by luma against the
+local contrast, walks each edge up to 32 pixels both ways to its ends, reads from the crossing edges there whether it is an L, a U or a Z, and
+blends each pixel with its neighbour by the area under that line; where a pixel would take from both sides (a line one pixel thin), it takes
+from one only, so thin dark outlines stay. It smooths long shallow steps (the arch in cf2560) that Fast leaves. 0.07 ms at 1920 x 1080 on the
+RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast.
+Nothing over time (TAA): motion is known for parts only (skinned figures too, from their last joints) and only in pictures between two steps;
+a step's own picture, all a screen shows at `frame_rate = original`, has none, nor have the prims (effects, sprites), and the engine has no
+jitter. A history would ghost on every effect, so there is none.
 
 The network works in slices of about a millisecond between pictures, and each layer writes on the card; only the finished result is copied to memory the processor
 reads (a layer that wrote straight into that memory took 36 to 73 ms now and then). Mipmaps are made on threads, and a thread of the network's own makes its
@@ -640,4 +658,4 @@ by a dark strip that was looked into afterwards. Other rooms were not compared.
 ## Tests
 
 `debug.engine_alone = 0` keeps the GS fed beside the new engine (for `GPU_MSG_READ_VRAM`), `engine_extwrite = 0` leaves out EXTWRITE's copy, `engine_solid = 0` draws every part with its `discard`, `engine_shot` writes pictures of given vblanks (read again whenever a setting changes, so a test can ask for them as it goes: `SET=debug.engine_shot=V,..`), `engine_edges = 0` leaves out the black where a field room's set ends beside 4:3 (CAMERA.md), `engine_lean = 0` draws all the side targets also where only the soft effects or the edges want them, which read only depth and class (`eg_side.cpp DrawSides`), `engine_seq = FROM,TO` writes every picture the frame rate shows while its newer step is in FROM..TO, at half size, and logs its two steps and moment (the pictures between the steps in a row, as a fast screen gets them; the first stalls the frame rate for about 27 ms), `engine_mid` makes every step from its neighbours and logs the
-error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).
+error, `engine_large = FROM,TO` takes those vblanks' steps for ones with something large missing, `engine_kept` logs what is kept of models and textures. `gpu_prof = 1` adds two `[prof] engine` lines each 60 pictures: the card's time a picture, the size `auto` has, and by passes (the sides, the parts, the prims, the prims over all of the picture, the scene's end, what is drawn after it, the finish; by timestamps between them, so a pass carries what the card still had of the one before). `engine_drops` logs, by reason and name, what the engine leaves out of its pictures: a part without its mesh or with a mesh made for another program, a texture without a name, a prim's texture it cannot read, a copy in a format it does not take; one line when a kind starts being left out, one with its count when it stops for a second. The game adds a line for a model's program that was not run while the engine is alone and no part came for it (`EgUnrun` in `port/runtime/eg_game.cpp`). A draw that is made but wrong (ev2020's see-through figure, `spec/WIDEEV.md`) does not show there. `[prof] glow` gives the glow's time each 120 pictures. `hdr_test = FOLDER` acts as if the screen were in HDR (200 and 1000 nits): it checks the encoder against its formula (`hdr_selftest.txt`) and, without a window, keeps the picture with the most highlights it has read back, tone-mapped (`hdr_look.png`), with what is brighter than white in colour (`hdr_glow.png`).

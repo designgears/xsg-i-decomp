@@ -46,6 +46,8 @@ of the prototype): 4 pixels up to r = 1.41, 5 at r = 2, 6 at r = 3.  So the 8 of
 2. Below that (r = 1 and less) morphological smoothing before the filter: `renderer.antialiasing`.
 3. Nothing over time for now.  Jitter, `motion`, `prev`, first-seen and CORRECTING stay in the interfaces, so it can be added; `motion` need not be attached until somebody reads it.
 
+*As built (2026-12-25):* `renderer.antialiasing` 2 is a third way, Fine (`eg_fine.comp`, in the manner of SMAA 1x: edges, their ends and shapes, blending by area).  Over time was looked at again and left out: `motion` has the parts in pictures between steps only, nothing for a step's own picture or the prims, and there is no jitter (ENGINE.md "Textures").
+
 **[measured]** cf0230, slow turn, 12 pictures at 3440x1440, one room only.  self: the change from one picture to the next without a reference, whose own is 2.54:
 
 | | samples a pixel | crawl | worst sparkles | error | self | sharpness |
@@ -234,7 +236,7 @@ After `Resolve` and stage 5, at the window's size, never in the history, never s
 | key | values | default |
 |---|---|---|
 | renderer.resolution | auto, 50 .. 200 | auto |
-| renderer.antialiasing | 0, 1 (morphological, used where the resolution is 100 or less) | 1 |
+| renderer.antialiasing | 0, 1 (morphological), 2 (Fine); used where the resolution is 100 or less | 1 |
 | display.hdr | 0, 1 (only shown when the screen has it on) | 0 |
 | display.hdr_white | auto, 80 .. 500 | auto |
 | display.hdr_peak | auto, 400 .. 4000 | auto |

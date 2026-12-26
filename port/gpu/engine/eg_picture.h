@@ -19,7 +19,8 @@ struct Plan {
     uint32_t sw = 512, sh = 448;        /* its scene */
     float wide = 512;                   /* its width in the GS's pixels */
     bool exact = true;                  /* [renderer] resolution = exact: 448 lines times native_scale, eight bits, one phase */
-    bool smooth = false;                /* morphological: the scene has no more samples than the window has pixels */
+    int smooth = 0;                     /* the edges smoothed, where the scene has no more samples than the window has pixels: 1 Fast, 2 Fine */
+    bool glow = false;                  /* eg_glow.h, onto the finished scene */
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;         /* of the buffers.  16 bits stop at 1.0 after every draw as the GS does; a float would not */
 };
 void Init(Vulkan::Device& dev);
@@ -45,8 +46,8 @@ bool Unblurred(const Prim& p, PrimVertex* v);
 Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format);
 void Give(Vulkan::ImageHandle&& img);
 /* One into the other, whatever their sizes and formats (outside of a pass; the barriers are in it).  scene: it is the finished scene,
-   and gets its filter */
-void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, bool smooth);
+   and gets its filter, its smoothing (Plan::smooth) and its glow */
+void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, int smooth, bool glow = false);
 /* What is shown: eight bits, dithered */
 Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p);
 

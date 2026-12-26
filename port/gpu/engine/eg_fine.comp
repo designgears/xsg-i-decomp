@@ -1,0 +1,132 @@
+#version 450
+// Edge smoothing "Fine" (eg_picture.cpp, renderer.antialiasing = 2), in the manner of Jimenez et al., "SMAA: Enhanced Subpixel Morphological
+// Antialiasing", 2012, without its look-up textures: the area under the edge's line is worked out where it is needed.
+// EDGES: where brightness jumps between a pixel and the one left of it or above it.  WEIGHTS: for each such edge its run's two ends and the
+// edges that cross them there; the line through the ends' middles says how much of each pixel beside the edge belongs to the other side.
+// BLEND: each pixel takes so much of its neighbour.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src;
+#ifdef BLEND
+layout(set = 0, binding = 1) uniform sampler2D weights;
+layout(rgba16, set = 0, binding = 2) writeonly uniform image2D dst;
+#else
+layout(rgba8, set = 0, binding = 2) writeonly uniform image2D dst;
+#endif
+layout(push_constant) uniform P { ivec2 size; ivec2 from; } p;
+
+ivec2 In(ivec2 i) { return clamp(i, ivec2(0), p.size - 1); }
+
+#ifdef EDGES
+const float kThreshold = 0.08;          // of brightness, in the picture's own (encoded) values
+float Bright(ivec2 i) { return dot(texelFetch(src, In(i), 0).rgb, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const float l = Bright(o), left = Bright(o + ivec2(-1, 0)), top = Bright(o + ivec2(0, -1));
+    // (an edge on the picture's border has nothing on its other side)
+    const vec2 d = vec2(o.x > 0 ? abs(l - left) : 0.0, o.y > 0 ? abs(l - top) : 0.0);
+    vec2 e = step(vec2(kThreshold), d);
+    if (e.x + e.y > 0.0) {
+        // a weaker edge beside a much stronger one is the stronger one's shading, not an edge of its own (SMAA's local contrast)
+        const float right = abs(l - Bright(o + ivec2(1, 0))), bottom = abs(l - Bright(o + ivec2(0, 1)));
+        const float farleft = abs(left - Bright(o + ivec2(-2, 0))), fartop = abs(top - Bright(o + ivec2(0, -2)));
+        const float most = max(max(max(d.x, d.y), max(right, bottom)), max(farleft, fartop));
+        e *= step(vec2(most), 2.0 * d);
+    }
+    imageStore(dst, o, vec4(e, 0.0, 0.0));
+}
+#endif
+
+#ifdef WEIGHTS
+const int kSearch = 32;                 // pixels each way; a line longer than that is taken to end there
+// .x: an edge on the left side of the pixel, .y: on its top
+vec2 E(ivec2 i) { return all(greaterThanEqual(i, ivec2(0))) && all(lessThan(i, p.size)) ? texelFetch(src, i, 0).xy : vec2(0.0); }
+
+// The part of the pixel [a, a + 1] on either side of the line from (u0, v0) to (u1, v1); v < 0 is the pixel's own side of the edge,
+// v > 0 its neighbour's.  .x: how much of the pixel lies beyond the line, and takes the neighbour's colour; .y: the same of the neighbour.
+vec2 Under(float a, float u0, float v0, float u1, float v1) {
+    const float from = max(a, u0), to = min(a + 1.0, u1);
+    if (to <= from) return vec2(0.0);
+    const float k = (v1 - v0) / (u1 - u0), y0 = v0 + (from - u0) * k, y1 = v0 + (to - u0) * k;
+    if (y0 * y1 >= 0.0) {
+        const float m = 0.5 * (y0 + y1) * (to - from);
+        return m < 0.0 ? vec2(-m, 0.0) : vec2(0.0, m);
+    }
+    const float z = from + (to - from) * y0 / (y0 - y1), a0 = 0.5 * y0 * (z - from), a1 = 0.5 * y1 * (to - z);
+    return vec2(-min(a0, 0.0) - min(a1, 0.0), max(a0, 0.0) + max(a1, 0.0));
+}
+// The pixel d1 from the run's first, d2 from its last; at each end what crosses it: 1 toward the pixel's own side, 2 toward the other, 3 both.
+// Half way up the crossing edge (+-0.5) to the middle of the run, or from one end to the other where they cross to opposite sides.
+vec2 Area(float d1, float d2, int e1, int e2) {
+    const float d = d1 + d2 + 1.0, h = 0.5 * d;
+    const float o1 = e1 == 1 ? -0.5 : 0.5, o2 = e2 == 1 ? -0.5 : 0.5;
+    if (e1 == 3 && e2 == 3 || e1 == 3 && e2 == 0 || e1 == 0 && e2 == 3 || e1 == 0 && e2 == 0) return vec2(0.0);
+    if (e1 == 3) return Under(d1, 0.0, -o2, d, o2);         // (a crossing both ways stands for the opposite of the other end)
+    if (e2 == 3) return Under(d1, 0.0, o1, d, -o1);
+    if (e2 == 0) return Under(d1, 0.0, o1, h, 0.0);
+    if (e1 == 0) return Under(d1, h, 0.0, d, o2);
+    if (e1 != e2) return Under(d1, 0.0, o1, d, o2);
+    return Under(d1, 0.0, o1, h, 0.0) + Under(d1, h, 0.0, d, o2);
+}
+
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec2 e = E(o);
+    vec4 w = vec4(0.0);
+    if (e.y > 0.5) {
+        // along the edge above this pixel: its own row is y, the other side's y - 1
+        int l = 0, r = 0, el = 0, er = 0;
+        for (; l < kSearch; ++l) {
+            const ivec2 q = o - ivec2(l, 0);
+            el = int(E(q).x > 0.5) | int(E(q + ivec2(0, -1)).x > 0.5) << 1;
+            if (el != 0 || E(q - ivec2(1, 0)).y < 0.5) break;
+        }
+        for (; r < kSearch; ++r) {
+            const ivec2 q = o + ivec2(r + 1, 0);
+            er = int(E(q).x > 0.5) | int(E(q + ivec2(0, -1)).x > 0.5) << 1;
+            if (er != 0 || E(q).y < 0.5) break;
+        }
+        w.xy = Area(float(l), float(r), el, er);
+    }
+    if (e.x > 0.5) {
+        // along the edge left of this pixel: its own column is x, the other side's x - 1
+        int t = 0, b = 0, et = 0, eb = 0;
+        for (; t < kSearch; ++t) {
+            const ivec2 q = o - ivec2(0, t);
+            et = int(E(q).y > 0.5) | int(E(q + ivec2(-1, 0)).y > 0.5) << 1;
+            if (et != 0 || E(q - ivec2(0, 1)).x < 0.5) break;
+        }
+        for (; b < kSearch; ++b) {
+            const ivec2 q = o + ivec2(0, b + 1);
+            eb = int(E(q).y > 0.5) | int(E(q + ivec2(-1, 0)).y > 0.5) << 1;
+            if (eb != 0 || E(q).x < 0.5) break;
+        }
+        w.zw = Area(float(t), float(b), et, eb);
+    }
+    // x: this pixel takes of the one above, y: that one of this; z, w: the same with the one on the left
+    imageStore(dst, o, w);
+}
+#endif
+
+#ifdef BLEND
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec4 own = texelFetch(src, o, 0), w = texelFetch(weights, o, 0);
+    float up = w.x, down = texelFetch(weights, In(o + ivec2(0, 1)), 0).y, left = w.z, right = texelFetch(weights, In(o + ivec2(1, 0)), 0).w;
+    // a line one pixel thin has an edge on both sides: it takes of one side only, or it would fade away
+    if (up > 0.0 && down > 0.0) {
+        if (up >= down) down = 0.0; else up = 0.0;
+    }
+    if (left > 0.0 && right > 0.0) {
+        if (left >= right) right = 0.0; else left = 0.0;
+    }
+    vec3 c = own.rgb;
+    // one direction only, the stronger: both at a corner would take twice
+    if (max(up, down) >= max(left, right)) {
+        if (up + down > 0.0) c = c * (1.0 - up - down) + up * texelFetch(src, In(o + ivec2(0, -1)), 0).rgb + down * texelFetch(src, In(o + ivec2(0, 1)), 0).rgb;
+    } else c = c * (1.0 - left - right) + left * texelFetch(src, In(o + ivec2(-1, 0)), 0).rgb + right * texelFetch(src, In(o + ivec2(1, 0)), 0).rgb;
+    imageStore(dst, o, vec4(c, own.a));
+}
+#endif

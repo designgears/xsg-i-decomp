@@ -698,9 +698,9 @@ void EndScene(Stage& st, const Frame& f, size_t end) {
     const int32_t shown = ShownBuffer(f, end);
     if (shown < 0) return;
     Buffer& b = g_buffers[size_t(shown)];
-    if (!b.img || b.fresh || (Fits(st, b) && !st.plan->smooth)) return;
+    if (!b.img || b.fresh || (Fits(st, b) && !st.plan->smooth && !st.plan->glow)) return;
     auto img = picture::Take(st.w, st.h, st.plan->format);
-    picture::Convert(*st.cmd, *img, *b.img, true, st.plan->smooth);
+    picture::Convert(*st.cmd, *img, *b.img, true, st.plan->smooth, st.plan->glow);
     picture::Give(std::move(b.img));
     b.img = std::move(img);
 }

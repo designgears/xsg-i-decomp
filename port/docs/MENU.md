@@ -280,10 +280,11 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution; not with engine = ps2). |
 | `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Any other value (older files: classic) is read as new; an older file with native = 0 and no engine, as ps2. |
 | `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
-| `[renderer] antialiasing` | `1` | 0, 1 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less. |
+| `[renderer] antialiasing` | `1` | 0, 1, 2 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA). High and Ultra take 2. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
+| `[renderer] glow` | `0` | 0..100 | live | – | New engine: lamps, screens and other bright things that shine spill light over their edges, in percent. 0 = off. |
 | `[renderer] light_quality` | `full` | small, full | live | – | New renderer: how finely `ao` is worked out. small: for graphics cards that are short of time. |
 | `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off. |
 | `[renderer] vulkan_overlays` | `0` | 0, 1 | restart | – | 1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw. |

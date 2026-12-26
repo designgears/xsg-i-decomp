@@ -1,0 +1,108 @@
+#version 450
+// Glow (eg_glow.cpp): what shines spreads a little past its edges, onto the finished scene before the interface is drawn over it.
+// BRIGHT: what shines, at half size.  DOWN: each level half the last.  UP: each level and the one below it, back up.  LAY: onto the picture.
+// Down and up as in Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare", 2014: 13 taps down, a 3 x 3 tent up.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D src;
+#if defined(BRIGHT)
+layout(set = 0, binding = 1) uniform sampler2D base;        // eg_side.h
+layout(set = 0, binding = 3) uniform sampler2D depth;
+#elif defined(UP)
+layout(set = 0, binding = 1) uniform sampler2D below;       // the smaller level, already up
+#endif
+#ifdef LAY
+layout(rgba16, set = 0, binding = 2) uniform image2D dst;   // the picture, in place
+#else
+layout(rgba16f, set = 0, binding = 2) writeonly uniform image2D dst;
+#endif
+layout(push_constant) uniform P {
+    ivec2 size;         // of dst
+    ivec2 from;         // BRIGHT: the scene's size in the side targets; else of src
+    int margin;         // of the side targets
+    float strength;
+} p;
+
+vec2 Texel(ivec2 o) { return (vec2(o) + 0.5) / vec2(p.size); }
+
+#ifdef BRIGHT
+float Most(vec3 c) { return max(c.r, max(c.g, c.b)); }
+// How much of a pixel of the picture shines: a surface that glows by its names (eg_light_names.cpp) at the top of the range, or light
+// clearly brighter than the surface under it could be lit (spells, fire, the sun), as eg_picture.comp's HDR finish tells it.  Not a face or a
+// white wall in strong light: the GS lights a texture by up to twice itself.
+vec3 Shine(ivec2 at) {
+    const vec3 c = texelFetch(src, at, 0).rgb;
+    const ivec2 all = textureSize(base, 0) - 1, q = min(ivec2((vec2(at) + 0.5) * vec2(p.from) / vec2(textureSize(src, 0))), p.from - 1) + p.margin;
+    const vec4 b = texelFetch(base, q, 0);
+    const int kind = int(b.a * 255.0 + 0.5) & 15, flags = int(b.a * 255.0 + 0.5) >> 4;
+    float lift = 0.0;
+    if ((flags & 1) != 0) lift = 1.0;
+    else if (texelFetch(depth, q, 0).x != 0.0 || kind != 0) {
+        vec3 most = vec3(0.0);
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) most = max(most, texelFetch(base, clamp(q + ivec2(x, y), ivec2(0), all), 0).rgb);
+        // (the game's own glows are such light too, and spread already: they take half)
+        lift = 0.5 * smoothstep(0.15, 0.4, Most(c - min(most * (kind == 7 ? 1.0 : 2.0), vec3(1.0))));
+    }
+    const float top = smoothstep(0.6, 1.0, Most(c));
+    return c * lift * top * top;
+}
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    // four pixels of the picture, each weighed down by its brightness (Karis): one bright speck does not flash from picture to picture
+    const ivec2 n = textureSize(src, 0) - 1;
+    vec3 sum = vec3(0.0);
+    float all = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        const vec3 s = Shine(min(o * 2 + ivec2(k & 1, k >> 1), n));
+        const float w = 1.0 / (1.0 + Most(s));
+        sum += w * s, all += w;
+    }
+    imageStore(dst, o, vec4(sum / all, 1.0));
+}
+#endif
+
+#ifdef DOWN
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec2 at = Texel(o), t = 1.0 / vec2(p.from);
+    vec3 a = texture(src, at + t * vec2(-2, -2)).rgb, b = texture(src, at + t * vec2(0, -2)).rgb, c = texture(src, at + t * vec2(2, -2)).rgb;
+    vec3 d = texture(src, at + t * vec2(-1, -1)).rgb, e = texture(src, at + t * vec2(1, -1)).rgb, f = texture(src, at + t * vec2(-2, 0)).rgb;
+    vec3 g = texture(src, at).rgb, h = texture(src, at + t * vec2(2, 0)).rgb, i = texture(src, at + t * vec2(-1, 1)).rgb;
+    vec3 j = texture(src, at + t * vec2(1, 1)).rgb, k = texture(src, at + t * vec2(-2, 2)).rgb, l = texture(src, at + t * vec2(0, 2)).rgb;
+    vec3 m = texture(src, at + t * vec2(2, 2)).rgb;
+    const vec3 sum = (d + e + i + j) * 0.125 + (a + c + k + m) * 0.03125 + (b + f + h + l) * 0.0625 + g * 0.125;
+    imageStore(dst, o, vec4(sum, 1.0));
+}
+#endif
+
+#if defined(UP) || defined(LAY)
+// the smaller level, by a tent of 3 x 3 of its texels
+vec3 Tent(sampler2D s, vec2 at) {
+    const vec2 t = 1.0 / vec2(textureSize(s, 0));
+    vec3 sum = texture(s, at).rgb * 4.0;
+    sum += (texture(s, at + vec2(-t.x, 0)).rgb + texture(s, at + vec2(t.x, 0)).rgb + texture(s, at + vec2(0, -t.y)).rgb + texture(s, at + vec2(0, t.y)).rgb) * 2.0;
+    sum += texture(s, at - t).rgb + texture(s, at + t).rgb + texture(s, at + vec2(t.x, -t.y)).rgb + texture(s, at + vec2(-t.x, t.y)).rgb;
+    return sum / 16.0;
+}
+#endif
+
+#ifdef UP
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    // the wider levels count a little less each, so the glow is a soft halo and not a haze over the room
+    imageStore(dst, o, vec4(texelFetch(src, o, 0).rgb + 0.8 * Tent(below, Texel(o)), 1.0));
+}
+#endif
+
+#ifdef LAY
+void main() {
+    const ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(o, p.size))) return;
+    const vec4 c = imageLoad(dst, o);
+    // added, as light is; never more than white (the buffers stop there, as the GS's do)
+    imageStore(dst, o, vec4(min(c.rgb + p.strength * Tent(src, Texel(o)), vec3(1.0)), c.a));
+}
+#endif

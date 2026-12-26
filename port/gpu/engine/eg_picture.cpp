@@ -10,6 +10,7 @@
 
 #include "../menu/cfg.h"
 #include "eg_card.h"
+#include "eg_glow.h"
 #include "eg_hdr.h"
 #include "eg_side.h"
 #include "eg_warm.h"
@@ -26,6 +27,15 @@ const uint32_t kAlongY[] = {
 const uint32_t kSmooth[] = {
 #include "eg_picture_smooth.comp.inc"
 };
+const uint32_t kFineEdges[] = {
+#include "eg_fine_edges.comp.inc"
+};
+const uint32_t kFineWeights[] = {
+#include "eg_fine_weights.comp.inc"
+};
+const uint32_t kFineBlend[] = {
+#include "eg_fine_blend.comp.inc"
+};
 const uint32_t kFinish[] = {
 #include "eg_picture_finish.comp.inc"
 };
@@ -34,7 +44,7 @@ const uint32_t kFinishHdr[] = {
 };
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_x, *g_y, *g_smooth, *g_finish, *g_finish_hdr;
+Vulkan::Program *g_x, *g_y, *g_smooth, *g_fine_edges, *g_fine_weights, *g_fine_blend, *g_finish, *g_finish_hdr;
 bool g_fine;                            /* the card draws into 16 bit integers, and blends there */
 
 /* ---- The size ---------------------------------------------------------------------------------------- */
@@ -42,7 +52,7 @@ bool g_fine;                            /* the card draws into 16 bit integers, 
 struct { uint32_t wide = 512, w = 512, h = 448; int scale = 1; hdr::Kind hdr = hdr::Kind::kNone; } g_window;
 unsigned g_version;
 int g_enlarge;                          /* Enlarge */
-struct { unsigned version = ~0u; bool exact = true, automatic = false, smooth = false; double percent = 100; } g_set;
+struct { unsigned version = ~0u; bool exact = true, automatic = false; int smooth = 0; double percent = 100; } g_set;
 
 /* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
    kPictures of them took too long (as far as their time says), and up again when the next size would fit; one that has failed is not
@@ -155,12 +165,22 @@ void Barrier(Vulkan::CommandBuffer& cmd) { cmd.barrier(kAll, kWrite, kAll, kRead
 void Run(Vulkan::CommandBuffer& cmd, Vulkan::Program* prog, const Vulkan::Image& to, const Vulkan::Image& from, const Vulkan::Image& scene) {
     cmd.set_program(prog);
     cmd.set_texture(0, 0, from.get_view(), Vulkan::StockSampler::NearestClamp);
-    if (prog == g_y) cmd.set_texture(0, 1, scene.get_view(), Vulkan::StockSampler::NearestClamp);
+    if (prog == g_y || prog == g_fine_blend) cmd.set_texture(0, 1, scene.get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_storage_texture(0, 2, to.get_view());
     const int32_t pc[4] = {int32_t(to.get_width()), int32_t(to.get_height()), int32_t(scene.get_width()), int32_t(scene.get_height())};
     cmd.push_constants(pc, 0, sizeof pc);
     cmd.dispatch((to.get_width() + 7) / 8, (to.get_height() + 7) / 8, 1);
     Barrier(cmd);
+}
+
+/* renderer.antialiasing: 1 Fast (morphological, in one pass), 2 Fine (eg_fine.comp: edges, their weights, the blend) */
+void Smooth(Vulkan::CommandBuffer& cmd, int how, const Vulkan::Image& to, const Vulkan::Image& from) {
+    if (how != 2) return Run(cmd, g_smooth, to, from, from);
+    auto edges = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM), weights = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
+    Run(cmd, g_fine_edges, *edges, from, from);
+    Run(cmd, g_fine_weights, *weights, *edges, *edges);
+    Run(cmd, g_fine_blend, to, from, *weights);
+    Give(std::move(edges)), Give(std::move(weights));
 }
 
 }  // namespace
@@ -175,14 +195,19 @@ void Init(Vulkan::Device& dev) {
     l.push_constant_size = 16;
     g_x = dev.request_program(dev.request_shader(kAlongX, sizeof kAlongX, &l));
     g_smooth = dev.request_program(dev.request_shader(kSmooth, sizeof kSmooth, &l));
+    g_fine_edges = dev.request_program(dev.request_shader(kFineEdges, sizeof kFineEdges, &l));
+    g_fine_weights = dev.request_program(dev.request_shader(kFineWeights, sizeof kFineWeights, &l));
     g_finish = dev.request_program(dev.request_shader(kFinish, sizeof kFinish, &l));
     l.sets[0].sampled_image_mask = 3;
     g_y = dev.request_program(dev.request_shader(kAlongY, sizeof kAlongY, &l));
+    g_fine_blend = dev.request_program(dev.request_shader(kFineBlend, sizeof kFineBlend, &l));
     l.sets[0].sampled_image_mask = 11;
     l.sets[0].meta[3].array_size = 1;
     l.push_constant_size = 24;
     g_finish_hdr = dev.request_program(dev.request_shader(kFinishHdr, sizeof kFinishHdr, &l));
     warm::Name(g_x, "eg.picture_x"), warm::Name(g_y, "eg.picture_y"), warm::Name(g_smooth, "eg.picture_smooth"), warm::Name(g_finish, "eg.picture_finish"), warm::Name(g_finish_hdr, "eg.picture_finish_hdr");
+    warm::Name(g_fine_edges, "eg.fine_edges"), warm::Name(g_fine_weights, "eg.fine_weights"), warm::Name(g_fine_blend, "eg.fine_blend");
+    glow::Init(dev);
     hdr::Init(dev);
     g_fine = dev.image_format_is_supported(VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT |
                                                                              VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_2_BLIT_SRC_BIT | VK_FORMAT_FEATURE_2_BLIT_DST_BIT);
@@ -190,12 +215,17 @@ void Init(Vulkan::Device& dev) {
     if (!g_fine) std::fprintf(stderr, "[engine] no 16 bit targets on this card: resolution = exact\n");
 }
 
+static void Settings();
 void Window(uint32_t wide, int scale, uint32_t w, uint32_t h) {
     w = std::max(w, 16u), h = std::max(h, 16u);
     const hdr::Kind lit = hdr::On();
     if (g_window.wide != wide || g_window.scale != scale || g_window.w != w || g_window.h != h || g_window.hdr != lit) ++g_version;
     g_window.wide = wide, g_window.scale = scale, g_window.w = w, g_window.h = h, g_window.hdr = lit;
     WantSides(2, lit != hdr::Kind::kNone);       /* (what glows, and what lies under a pixel) */
+    Settings();
+}
+
+static void Settings() {
     if (g_set.version == xsgcfg::Version()) return;
     g_set.version = xsgcfg::Version();
     ++g_version;
@@ -203,11 +233,12 @@ void Window(uint32_t wide, int scale, uint32_t w, uint32_t h) {
     g_set.exact = !g_fine || r == "exact";
     g_set.automatic = r == "auto";
     g_set.percent = std::clamp(std::atof(r.c_str()), 25.0, 400.0);
-    g_set.smooth = xsgcfg::GetBool("renderer.antialiasing");
+    g_set.smooth = std::clamp(xsgcfg::GetInt("renderer.antialiasing"), 0, 2);
     if (!g_set.automatic) g_auto = {};
 }
 
 Plan Next(int64_t period) {
+    Settings();                         /* (a test's hold= between two shots of one vblank) */
     Plan p;
     p.wide = float(g_window.wide);
     p.exact = g_set.exact;
@@ -222,7 +253,8 @@ Plan Next(int64_t period) {
     p.sw = uint32_t(std::lround(p.w * r)), p.sh = uint32_t(std::lround(p.h * r));
     if (const double over = double(std::max(p.sw, p.sh)) / card::Most(); over > 1)    // (twice an 8K window is more than most cards make)
         p.sw = uint32_t(p.sw / over), p.sh = uint32_t(p.sh / over);
-    p.smooth = g_set.smooth && r <= 1;
+    p.smooth = r <= 1 ? g_set.smooth : 0;
+    p.glow = glow::Wanted();
     p.format = VK_FORMAT_R16G16B16A16_UNORM;
     return p;
 }
@@ -286,26 +318,28 @@ void Give(Vulkan::ImageHandle&& img) {
     if (img) g_free.push_back({std::move(img), g_pictures});
 }
 
-void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, bool smooth) {
+void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, int smooth, bool glow) {
     const bool same = to.get_width() == from.get_width() && to.get_height() == from.get_height();
     Barrier(cmd);
     if (!scene || (same && !smooth)) {
         if (same && to.get_format() == from.get_format()) cmd.copy_image(to, from);
         else cmd.blit_image(to, from, {0, 0, 0}, {int(to.get_width()), int(to.get_height()), 1}, {0, 0, 0}, {int(from.get_width()), int(from.get_height()), 1}, 0, 0);
         Barrier(cmd);
-        return;
+    } else {
+        Vulkan::ImageHandle clean;
+        if (smooth) {
+            if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format());
+            Smooth(cmd, smooth, same ? to : *clean, from);
+        }
+        if (!same) {
+            auto half = Take(to.get_width(), from.get_height(), VK_FORMAT_R16G16B16A16_SFLOAT);
+            Run(cmd, g_x, *half, clean ? *clean : from, from);
+            Run(cmd, g_y, to, *half, from);
+            Give(std::move(half));
+        }
+        Give(std::move(clean));
     }
-    Vulkan::ImageHandle clean;
-    if (smooth) {
-        if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format());
-        Run(cmd, g_smooth, same ? to : *clean, from, from);
-        if (same) return;
-    }
-    auto half = Take(to.get_width(), from.get_height(), VK_FORMAT_R16G16B16A16_SFLOAT);
-    Run(cmd, g_x, *half, clean ? *clean : from, from);
-    Run(cmd, g_y, to, *half, from);
-    Give(std::move(half));
-    Give(std::move(clean));
+    if (const Sides* const sides = scene && glow ? LastSides() : nullptr) glow::Lay(cmd, to, *sides, from.get_width(), from.get_height());
 }
 
 Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from, const Plan& p) {
