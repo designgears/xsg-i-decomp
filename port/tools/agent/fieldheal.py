@@ -90,16 +90,17 @@ def items(g):
     return code, msg
 
 
-def ep(g, log=print):
-    """An Ether Pack for each member of the party under half EP, the smallest that fills it (else the one that gives the
-    most), as long as the bag has them: the healing Ethers above spend the EP the next fight wants for Medica, and
-    outside a save point nothing else gives it back.  Returns the packs used."""
+def ep(g, log=print, share=0.5):
+    """An Ether Pack for each member of the party under share of their EP (half after a fight; all of it before a
+    boss), the smallest that fills it (else the one that gives the most), as long as the bag has them: the healing
+    Ethers above spend the EP the next fight wants for Medica, and outside a save point nothing else gives it back.
+    Returns the packs used."""
     used = 0
     for p in party(g):
         for _ in range(4):
             b = g.peek(g.addr("orgData") + (p - 1) * RECORD, 0x38)
             mep, now = struct.unpack_from("<h", b, 2)[0], struct.unpack_from("<h", b, 0x36)[0]
-            if now * 2 >= mep:
+            if now >= mep * share:
                 break
             ok = [(i, v[5]) for i in ETHER_PACKS for code, v, _ in [g.pm(PM_ITEMS_PREVIEW, 1 << 16 | i, p)] if code == 0]
             if not ok:

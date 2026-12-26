@@ -21,7 +21,7 @@ PM_CHARS_UPGRADE, PM_CHARS_PREVIEW_UPGRADE = 505, 506           # arg0 member, a
 U_COST = 1                                                     # their val[]: T.Pts for the steps
 TECH_SLOTS = 0x82                                               # orgData record: the six techs set, shorts
 STATS = (0, 2, 3, 4, 5)                                        # pm_chars.h: HP, STR, VIT, EATK, EDEF
-NAMES = {1: "chaos", 2: "KOS-MOS", 3: "Shion", 5: "Ziggy"}
+NAMES = {1: "chaos", 2: "KOS-MOS", 3: "Shion", 5: "Ziggy", 6: "MOMO", 7: "Jr."}
 KIND_ORDER = {1: 0, 0: 1, 2: 2}                                # heal, attack, support
 
 # pm_ether.h's page (xsg_pm_shared, after the core and the items pages): PmEther = tree_ready, wt_max, party_count,
