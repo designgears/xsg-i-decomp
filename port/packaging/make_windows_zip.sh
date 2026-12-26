@@ -185,6 +185,8 @@ Where your things are
   Crash reports %APPDATA%\xsg\crashes
   Saves from a PS2 memory card: Import save on the title screen.
   A newer version unzipped over this one keeps all of these.
+  An earlier release's memory card (%LOCALAPPDATA%\xsg\mc0) is listed with
+  the saves by itself and left as it was.
 
 If something goes wrong
   When the game stops it says why: on its own screen, or in a message box

@@ -2269,6 +2269,10 @@ static int import_dir(Import *im, const char *dir)
     return 0;
 }
 
+#ifndef _WIN32
+extern void xsg_mc_legacy(char *dir, size_t n);   /* memcard.c: the folder of releases up to 0.1.48 */
+#endif
+
 /* The folder port/runtime/memcard.c keeps slot 1 in */
 static void card_dir(char *out)
 {
@@ -2288,6 +2292,7 @@ static void card_dir(char *out)
         snprintf(out, PATH_MAX_, "%s/xsg/mc0", x);
     else
         snprintf(out, PATH_MAX_, "%s/.local/share/xsg/mc0", h ? h : "/tmp");
+    xsg_mc_legacy(out, PATH_MAX_);
 #endif
 }
 

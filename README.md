@@ -41,7 +41,8 @@ What is new compared to the PlayStation 2 (the story, the rules and the numbers 
   optional free camera behind the party. The new renderer is a preview; "Original" draws it as the
   PlayStation 2 did.
 - **Saves:** save from the menu almost anywhere, autosave, quicksave (F5) and quickload (F9). Saves from a
-  PlayStation 2 memory card or from PCSX2 can be imported.
+  PlayStation 2 memory card or from PCSX2 can be imported. An earlier release's saves, settings and keys are taken over
+  by themselves, and its memory card is left as it was, so that release still finds its saves.
 - **Fights:** auto battle (L3), faster battle animations, a choice of difficulty, and Try again after a
   lost fight.
 - **Extras:** a Theater for the scenes and the music, an enemy book, a randomizer and New Game+.

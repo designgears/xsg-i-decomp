@@ -41,6 +41,22 @@ static unsigned char *card_data;
 
 static void done(int cmd, int result) { pending_cmd = cmd; pending_result = result; }
 
+#ifndef _WIN32
+/* Releases up to 0.1.48 kept the card in ~/.local/share/xsg/mc0 whatever XDG_DATA_HOME said: while the new place has no
+   card, a card there is the one (pm_save.c card_dir asks too, for the saves it takes over). */
+void xsg_mc_legacy(char *dir, size_t n)
+{
+    const char *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+    char old[1024];
+    struct stat st;
+    if (!x || !*x || !h || !*h)
+        return;
+    snprintf(old, sizeof old, "%s/.local/share/xsg/mc0", h);
+    if (strcmp(old, dir) && stat(dir, &st) != 0 && stat(old, &st) == 0 && S_ISDIR(st.st_mode))
+        snprintf(dir, n, "%s", old);
+}
+#endif
+
 static int card_present(int port, int slot)
 {
     static unsigned gen = ~0u;
@@ -74,6 +90,9 @@ static int card_present(int port, int slot)
             snprintf(root + n, sizeof root - n, "/xsg");
             mkdir(root, 0755);
             snprintf(root + n, sizeof root - n, "/xsg/mc0");
+#ifndef _WIN32
+            xsg_mc_legacy(root, sizeof root);
+#endif
         }
         free(card_data);
         card_data = NULL;
