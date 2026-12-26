@@ -370,6 +370,7 @@ std::vector<Section> Make() {
               "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(xsgdraw::Engine),
         Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
         Slide("renderer.glow", "Glow", "Lamps, screens and other bright things shine a little past their edges.", 0, 100, 5, "%d%%", "Off").If(next),
+        Slide("renderer.bounce_light", "Bounce light", "Light from lit floors and walls falls softly on the characters near them.", 0, 100, 5, "%d%%", "Off").If(next),
         Toggle("renderer.soft_particles", "Soft effects", "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line.")
             .Cost("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.").If(next),
         Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",

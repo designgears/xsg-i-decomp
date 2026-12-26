@@ -82,6 +82,7 @@ XSG_SETTING("renderer.sky", 0, "enhanced", "original|enhanced", 1, "Skies and st
 XSG_SETTING("renderer.soft_particles", 0, "0", "0|1", 1, "New renderer: effects fade out where they meet the floor and walls behind them, instead of ending in a straight line (an addition; the PS2 cut them).")
 XSG_SETTING("renderer.ao", 0, "0", "0..100", 1, "New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off.")
 XSG_SETTING("renderer.glow", 0, "0", "0..100", 1, "New renderer: lamps, screens and other bright things shine a little past their edges, in percent. 0 = off.")
+XSG_SETTING("renderer.bounce_light", 0, "0", "0..100", 1, "New renderer: light that comes back from lit floors and walls onto the characters near them, in percent. 0 = off.")
 XSG_SETTING("renderer.light_quality", 0, "full", "small|full", 1, "New renderer: how finely renderer.ao is worked out. small: for graphics cards that are short of time.")
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off.")
 XSG_SETTING("renderer.vulkan_overlays", 0, "0", "0|1", 0, "1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw.")

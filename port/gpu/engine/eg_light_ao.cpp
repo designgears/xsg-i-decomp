@@ -1,6 +1,7 @@
 /*
  * Occlusion: corners, furniture and feet, out of the depth and the normals of the picture (port/docs/spec/RENDER2_LIGHT.md L4).  It takes only
  * from the part of the light that comes from all around (Sides::share), and remembers nothing from one picture to the next.
+ * Bounce light comes out of the same trace: what hides the open from a figure gives it back some of its own light (L6).
  */
 #include <algorithm>
 #include <cmath>
@@ -37,16 +38,20 @@ const uint32_t kLayVert[] = {
 const uint32_t kLay[] = {
 #include "eg_ao_lay.frag.inc"
 };
+const uint32_t kBounce[] = {
+#include "eg_ao_bounce.frag.inc"
+};
 
 constexpr uint32_t kHigh = 800;         /* lines it is worked out in at most, however large the picture */
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay;
+Vulkan::Program *g_prep, *g_trace, *g_trace_small, *g_blur, *g_lay, *g_bounce;
 int g_strength;                         /* renderer.ao */
+int g_bounce_strength;                  /* renderer.bounce_light */
 bool g_small;                           /* renderer.light_quality */
 Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
 
-struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; int32_t edge[4]; };
+struct Uniform { float ray[4], lens[4]; int32_t size[4]; float turn[4][4], how[4]; int32_t edge[4]; float bounce[4]; };
 
 Vulkan::Program* Compute(const uint32_t* code, size_t bytes, uint32_t sampled, uint32_t storage, uint32_t push, uint32_t buffers = 0) {
     Vulkan::ResourceLayout l;
@@ -121,20 +126,23 @@ void InitOcclusion(Vulkan::Device& dev) {
     fl.sets[0].uniform_buffer_mask = 1;
     fl.sets[0].sampled_image_mask = 0xfe;
     for (int i = 0; i < 8; ++i) fl.sets[0].meta[i].array_size = 1;
-    g_lay = dev.request_program(dev.request_shader(kLayVert, sizeof kLayVert, &vl), dev.request_shader(kLay, sizeof kLay, &fl));
-    warm::Name(g_lay, "eg.ao_lay");
+    Vulkan::Shader* const vert = dev.request_shader(kLayVert, sizeof kLayVert, &vl);
+    g_lay = dev.request_program(vert, dev.request_shader(kLay, sizeof kLay, &fl));
+    g_bounce = dev.request_program(vert, dev.request_shader(kBounce, sizeof kBounce, &fl));
+    warm::Name(g_lay, "eg.ao_lay"), warm::Name(g_bounce, "eg.ao_bounce");
 }
 
 bool OcclusionSettings() {
     g_strength = std::clamp(xsgcfg::GetInt("renderer.ao"), 0, 100);
+    g_bounce_strength = std::clamp(xsgcfg::GetInt("renderer.bounce_light"), 0, 100);
     g_small = xsgcfg::Get("renderer.light_quality") == "small";
-    WantMargin(g_strength > 0);
-    return g_strength > 0;
+    WantMargin(g_strength > 0 || g_bounce_strength > 0);
+    return g_strength > 0 || g_bounce_strength > 0;
 }
 
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     Uniform u = {};
-    if (!g_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
+    if ((!g_strength && !g_bounce_strength) || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
     /* in the side targets' pixels, their margin included, at as many of ours a pixel as without it */
     const uint32_t m = s.sides->margin, sw = s.w + 2 * m, sh = s.h + 2 * m;
     const uint32_t h = std::max(1u, uint32_t(uint64_t(std::min(s.h / 2, kHigh)) * sh / s.h)), w = std::max(1u, uint32_t(uint64_t(sw) * h / sh));
@@ -143,6 +151,7 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     const float k = float(g_strength) * 0.01f;
     const float how[4] = {k * (2.0f - k), 1.5f, 0.4f, 0.12f};          // (the middle, Ultra's 50, takes three quarters: half was hardly seen)
     std::memcpy(u.size, size, sizeof size), std::memcpy(u.how, how, sizeof how);
+    u.bounce[0] = float(g_bounce_strength) * 0.05f;        // (screen space sees only what is within the reach above: at 100 five times that)
     /* whose each part is: an actor's by its slot; models without one are one figure together */
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = xsgmem::StreamDomain(*g_dev);
@@ -203,10 +212,14 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     cmd.set_blend_factors(VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_SRC_COLOR);
     cmd.set_blend_op(VK_BLEND_OP_ADD);
     cmd.set_color_write_mask(7);
-    cmd.set_program(g_lay);
-    std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
-    read(1, g_z), read(2, g_normal), read(3, g_light[passes & 1]), read(4, g_color), read(5, s.sides->depth), read(6, s.sides->base), read(7, s.sides->share);
-    cmd.draw(3);
+    for (Vulkan::Program* const p : {g_strength ? g_lay : nullptr, g_bounce_strength ? g_bounce : nullptr}) {
+        if (!p) continue;
+        if (p == g_bounce) cmd.set_blend_factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE);    // (after the occlusion: what it gives comes on top)
+        cmd.set_program(p);
+        std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
+        read(1, g_z), read(2, g_normal), read(3, g_light[passes & 1]), read(4, g_color), read(5, s.sides->depth), read(6, s.sides->base), read(7, s.sides->share);
+        cmd.draw(3);
+    }
     cmd.end_render_pass();
     if (xsgprof::g_on) Took(std::move(from), cmd.write_timestamp(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT));
     wait();

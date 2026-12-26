@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 // The occlusion onto the picture, at its full size (it is multiplied by this): from our pixels around that lie on this one's surface.
+// BOUNCE: the light that comes back from what is near a figure, onto the figure (it is added).  A room's paint holds its own already.
 #include "eg_ao.glsl"
 layout(set = 0, binding = 1) uniform sampler2D zs;
 layout(set = 0, binding = 2) uniform sampler2D normals;
@@ -17,6 +18,9 @@ void main() {
     if (z == 0.0 || ambient == 0.0) discard;                // what glows, the sky; the fog has taken its part already
     const int what = int(texelFetch(base, o, 0).a * 255.0 + 0.5);
     const bool figure = (what & 0x40) != 0, cutout = (what & 15) == 1;
+#ifdef BOUNCE
+    if (!figure) discard;
+#endif
     const vec3 P = At(vec2(o) + 0.5, z);
     const vec2 at = (vec2(o) + 0.5) * vec2(l.size.zw) / vec2(l.size.xy) - 0.5;
     const ivec2 h = ivec2(floor(at));
@@ -38,9 +42,16 @@ void main() {
     }
     const vec4 v = all > 1e-4 ? sum / all : closest;
     const vec3 c = all > 1e-4 ? col / all : closest_col;
+#ifdef BOUNCE
+    // by the texture's own colour: black takes nothing, and what is near black little, so nothing dark gets lighter; it comes on top of
+    // the figure's lights, whose share says nothing of it
+    const float own = dot(c, vec3(0.299, 0.587, 0.114));
+    o_col = vec4(texelFetch(base, o, 0).rgb * v.rgb * (l.bounce.x * smoothstep(0.01, 0.12, own) * (cutout ? 0.5 : 1.0)), 1.0);
+#else
     // Less in the dark, by a little, that it stays readable; leaves are single sheets, and their normals say little
     float take = l.how.x * ambient * mix(1.0, smoothstep(0.02, 0.30, dot(c, vec3(0.299, 0.587, 0.114))), 0.4);
     if (cutout) take *= 0.5;
     // what hides gives back light of its own colour, a white wall much, a black boot nothing: never more than was there
     o_col = vec4(mix(vec3(1.0), min(vec3(v.a) + 0.8 * v.rgb, vec3(1.0)), take), 1.0);
+#endif
 }

@@ -285,6 +285,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
 | `[renderer] glow` | `0` | 0..100 | live | – | New engine: lamps, screens and other bright things that shine spill light over their edges, in percent. 0 = off. |
+| `[renderer] bounce_light` | `0` | 0..100 | live | – | New engine: light from lit floors and walls near a figure falls on it, in percent. 0 = off. |
 | `[renderer] light_quality` | `full` | small, full | live | – | New renderer: how finely `ao` is worked out. small: for graphics cards that are short of time. |
 | `[renderer] shadows` | `0` | 0..100 | live | `XSG_GPU_SHADOWS` | Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off. |
 | `[renderer] vulkan_overlays` | `0` | 0, 1 | restart | – | 1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw. |

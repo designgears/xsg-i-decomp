@@ -48,7 +48,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_scene.cpp`, `eg_part.*` | the models |
 | `eg_regs.cpp`, `eg_names.*`, `eg_prim.*` | the packets: registers, names, prims, copies and captures |
 | `eg_side.*` | normals, depth, objects beside the colour, for light and mouse; parts from any other view |
-| `eg_light*.*` | shadows and ambient occlusion |
+| `eg_light*.*` | shadows, ambient occlusion and bounce light |
 | `eg_glow.*` | glow round what shines |
 | `eg_picture.*`, `eg_fine.comp` | size, edge smoothing, dither |
 | `eg_hdr.*` | HDR: the screen, the formats, the encoding |
@@ -201,6 +201,12 @@ fights do not play the same twice.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
   The strength goes by `k (2 - k)` of the setting (`eg_light_ao.cpp`), so the middle, Ultra's 50, takes three quarters: half was hardly to be seen. Normal
   quality traces 3 slices of 6 steps (`gpu/CMakeLists.txt`), `small` 2 of 4; 4 of 8 looked the same and cost a third more.
+- **Bounce light** (`bounce_light`, 0..100, off by default): what the occlusion trace saw near a figure (its colour as lit, within the trace's 1.5 m)
+  is added onto the figure, times the figure's own texture colour (`eg_ao_lay.frag BOUNCE`, one more pass beside the occlusion's; at 100 five times
+  what was seen). Figures only: a room's paint holds its bounce already. Black takes nothing, and where the texture is near black (under 0.12) less,
+  so nothing dark gets lighter; no history, so nothing trails. Seen: legs and boots take the purple of cf2560's floor, fading upward
+  (`.work/shots/light/bq_crop.png`, 100); in cf1210's dark corridor at 50 it is hardly seen, in ev1020's close-up nothing is within reach. It
+  runs the occlusion's trace when `ao` is 0. Cost within the noise on the RTX 5090.
 - **Glow** (`glow`, 0..100, off by default; `eg_glow.*`): bright pixels that shine spill a little over their edges. What shines: a surface that
   glows by its names (`base`'s flag, as for HDR), or, at half, where the picture is clearly brighter than its texture could be lit (and the sky);
   of those only the top of the range (from 0.6). Half size, five levels down and up (13 taps down, a tent up, each level 0.8 of the one finer),

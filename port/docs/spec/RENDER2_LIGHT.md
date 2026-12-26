@@ -126,6 +126,8 @@ It is in L4 already: what hides gives back light of its own colour, and never mo
 game has it.  A second kind, that *adds* light (a red carpet warms a white wall beyond what the game drew), was tried in two rooms (the `b` pictures): it changes 0.8 to 2.4 of 255 on average over the occlusion and is
 hardly seen, and a room's paint is all of its light, bounce included, so it would count twice.  **Dropped.**  `renderer.bounce_light` then is no row of its own; it comes with `renderer.ao`.
 
+*Built after all, for figures only (2026-12-25):* a figure's light comes from the game's lights, which know nothing of the floor beside it, so there the bounce does not count twice.  `renderer.bounce_light` adds what the trace saw near a figure onto it, by the figure's texture colour (ENGINE.md "Light").
+
 ## L7. Cost
 
 [measured] RTX 5090, 3672 x 1792 (more than 3440 x 1440), whatever else ran on the card beside it, ms a picture, mean over 300:
@@ -155,7 +157,7 @@ Shadows, from what they draw: 16 small maps and a second depth, perhaps 0.2 to 0
 | renderer.ao | 0 .. 100 | on, if it holds on the new base with its normals in all the places of GFX.md; until then 0 |
 | renderer.light_quality | small, full | full; small below a card yet to be fixed |
 | renderer.shadows | 0 .. 100, as today; `shadow_angle` and `shadow_azimuth` are no longer read (the lead decides) | *open*, after L5 is tried |
-| renderer.bounce_light | dropped, see L6 | |
+| renderer.bounce_light | 0 .. 100, figures only, see L6 | 0 |
 
 ## L10. Not tried, or not known
 
@@ -171,5 +173,6 @@ Shadows, from what they draw: 16 small maps and a second depth, perhaps 0.2 to 0
 - **Shadows** (`eg_light.cpp`, `eg_layers.frag`, `eg_shadow.frag`): as L5, but the soft edge is not scattered samples: each silhouette is taken apart into four layers by height, and each layer is read from the
   mipmap that fits its distance.  No noise, nothing to remember.  Strength at 100: half of light 0, up to 62 % for alpha 80.  0.12 to 0.14 ms for 2 to 3 figures.  Kinds 5 to 10 are ours too.
 - **Occlusion** (`eg_light_ao.cpp`, `eg_ao*`): as L4 with the base's normals, 800 lines at most.  A figure leaves itself alone, not the others.  Cutouts take half.
+- **Bounce light** (`eg_ao_lay.frag BOUNCE`), for figures only, and **glow** (`eg_glow.*`) round what glows by these names or is brighter than its texture: ENGINE.md "Light".
 - **What glows** (`eg_light_names.cpp`): names first (glows from 60 on; ceilings, walls, floors never), then evenly painted at 120 or more.
 - Pictures between two steps: `Frame::cams` has the camera of the moment.  Mean error on the bridge 1.55 with both, 1.52 without.
