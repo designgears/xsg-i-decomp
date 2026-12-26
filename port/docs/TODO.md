@@ -333,18 +333,21 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   `.work/tools/lead/ctl.py`, `ctl_field.py`): making, copying, renaming, switching and deleting a profile, the question when a key is
   taken, a row back to its default, key and pad combinations in the field and on the page, swapped sticks. Not tried: a real pad (paddles,
   the touchpad, two pads with `device` = last or one chosen, input in the background), Windows and Mac builds. Walking now follows the
-  stick exactly instead of in 16 directions (`look_at_player.c`), except where the game holds the stick itself; not yet walked against a
-  crate to push, nor at a door at an angle.
+  stick exactly instead of in 16 directions (`look_at_player.c`), except where the game holds the stick itself. By the code
+  (2026-12-26): ladders take hold by place and floor, not by facing, and are climbed per axis; pushing and doors go by the
+  game's own checks; nothing was walked in the game against a crate, a door, a ladder, stairs or a slope at an angle.
 - Gamepads as the machine sees them (2026-12-26, `.work/tools/pads/`, STAGE10_INPUT.md "Real devices, no real pads"): 17 evdev
-  descriptions through SDL in a sandbox, each found as its own type with its own face buttons, every control mapped; Steam Input's
-  virtual pad and two DirectInput pads are not gamepads to SDL. In the game: an unknown pad set up on the new page (offered by its
-  first press, all 21 steps, the layout saved and used), the pad played with pulled while walking (the pause and its message),
-  rumble started and stopped by the pause. Not done: a real pad; SDL's HIDAPI drivers (hidraw, the usual way on Windows and for
-  Sony and Nintendo pads on Linux); the Xbox One S by Bluetooth and the Deck's triggers (the descriptions of them are off, not
-  SDL); two identical pads and two players' pads kept in their places (`g_slots`, code only); a pad pulled in a fight, a film, a
-  rebind or a minigame; the motors stopped by a stalled game (`rumble_beat`) and at the end (`Quit`), which lockstep runs cannot
-  show; a pad seen twice under Steam (SDL hides the real one there by Steam's list, not tried); the default bindings and prompts
-  per make; walking against a crate, a door, a ladder, stairs or a slope at an angle with the round dead zone.
+  descriptions and SDL's HIDAPI drivers (faked hidraw: DualSense, DualShock 4, Switch Pro, Joy-Con pair, Xbox by Bluetooth, Deck)
+  through SDL in a sandbox, each found once with every control, rumble on and off, pulled and found again. In the game the pad
+  played with was pulled while walking, in a fight, a film, a rebind, the Load dialog and a two-player Xenocard match: nothing stays
+  held, the pause and its message where the game is played, a toast in menus, and play goes on with the keys, the same pad or
+  another. Fixed: a rebind waiting for a pad button ends when its pad goes; a renderer that crashed no longer leaves a Sony or
+  Xbox pad rumbling (the new one stops it, about half a second after); the pause card names Create on a DualSense; the Controls
+  page shows a button the pad has (it showed Touchpad on Xbox, Switch and Deck pads). Under Steam only Steam's virtual pad is
+  seen. Not done: a real pad; the Steam Controller; the Xbox Bluetooth descriptor path; a game killed outright still leaves a
+  rumble on until the pad's own end (Sony and Deck: none); two identical pads kept in their places (`g_slots`, code only);
+  Current goal, Quick heal and quicksave have no pad button by default, and fast-forward none on Xbox 360/One pads (or on
+  Windows for Xbox Series and Switch pads, whose Share is the Game Bar's).
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
 - A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26); the long stops

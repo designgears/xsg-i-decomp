@@ -34,6 +34,8 @@ SDL3 events (window keyboard, gamepads with hotplug, or synthetic test events)
   why; with the setting off, or a menu already open, it only says so. Plugged in again, it plays on at once. The pads
   keep their places in the order they came (`g_slots`): the second player's stays the second player's while the
   first one's is away and when it comes back (it used to become the first player's, as the pad connected last).
+  Pulled while the Controls page waits for a button (2026-12-26), the wait ends and nothing is bound: before, what
+  was held of a combination when it went became the binding (`BindPadCancel`, from `PadLost`).
 * The state is published after the event pump of each vsync, so input reaches the game's
   next `scePadRead`. Latency is one vblank plus however far the game runs ahead of the
   renderer in the ring (normally under a frame).
@@ -103,8 +105,13 @@ The motors also stop when the game stands still for 300 ms (it writes them with 
 `GpuPad.rumble_beat`; a stall or a hang used to keep the last rumble going, as xsg-gpu gives a held one again every
 few frames), when the window goes to the background and the pad does not play there (`[gamepad] background`), while a
 native menu is open, and when xsg-gpu ends (`xsginput::Quit` in `SaveAndEnd`: a pad SDL drives through HIDAPI keeps its
-last rumble otherwise; an evdev pad's effect goes with its file). A crash of xsg-gpu itself still leaves a HIDAPI pad
-as it was.
+last rumble otherwise; an evdev pad's effect goes with its file). A crash of xsg-gpu itself leaves a HIDAPI pad as it
+was: SDL sends Sony pads and the Deck no time limit for a rumble, and an Xbox pad by Bluetooth one of 2.55 s repeated 235
+times, only Nintendo pads stop by themselves (SDL refreshes them every 50 ms). So a pad is told to stop when xsg-gpu
+opens it (2026-12-26): the game starts a new xsg-gpu after a crash, and the leftover rumble ends about half a second
+after the crash (a 1-of-65535 rumble first, as SDL sends a stop only to a pad it thinks rumbles). If the game ends
+with it (SIGKILL of xsg-gpu, or three crashes), the pad rumbles on until the next start or until another program
+drives it.
 
 ## 3. Bindings: `[keyboard]`, `[keyboard_agws]`, `[gamepad]` in settings.ini
 
@@ -162,6 +169,10 @@ does not name stays the game's (P = START). On the pad the old settings make the
 fast-forward first, then the goal, heal, map and photo. While an action can do something (the map and the heal while
 you explore, photo mode where it opens) its button does only that; otherwise the game gets it, so L3 stays auto battle
 in fights.
+Where an action has several pad buttons, the Controls page and the hints show first one the pad played with has
+(`xsginput::PadHas`, `ActPad`): the touchpad on a Sony pad, a paddle on the Deck, Share or Capture on an Xbox Series or
+Switch pad; an Xbox 360 or One pad has none of them, so fast-forward has no pad button there unless one is bound. Back is
+named by the make, and on a PlayStation pad by the model: Share on a DualShock 4, Create on a DualSense (`DualSense()`).
 
 **Modes** (`[modes]`, one line per game button: `R2 = toggle`, `CIRCLE = turbo 10`): `toggle` latches a press until the
 next one, `turbo N` repeats it N times a second while held. Fast-forward's mode is `[game] turbo_toggle`.
@@ -267,8 +278,22 @@ through a FIFO, the rumble is logged), inside `bwrap` with an empty tmpfs on `/d
 the machine's own devices is seen and nothing reaches the kernel (no uinput). `pads.py probe` runs SDL alone on 17
 descriptions (Xbox 360, One and Series by USB and Bluetooth, DualShock 4, DualSense, Edge, Switch Pro, 8BitDo in both
 modes, Steam Deck, Steam Input's virtual pad, a DragonRise and an unknown DirectInput pad); `game_test.py` runs the game
-with them (`[debug] input_test = 1:devices:on:0`). SDL's HIDAPI drivers (hidraw) are not covered: the sandbox keeps
-SDL to evdev.
+with them (`[debug] input_test = 1:devices:on:0`).
+
+SDL's HIDAPI drivers (2026-12-26): `fakehid.inc` (in `fakepad.so`) makes `/dev/hidrawN` of description folders, with
+each pad's own reports as SDL's drivers read and write them (DualShock 4 and DualSense by USB and Bluetooth with their
+checksums, Switch Pro by USB and Bluetooth with its handshake and subcommands, the two Joy-Cons, the Deck, the Xbox
+Series by Bluetooth), and `fakeudev.so` is the libudev SDL loads, listing only them (the hidraw node, its HID and USB
+parents, a monitor for plugging). The evdev twin the kernel would add is there too. `hidpads.py probe` (also
+`probe-fallback`, SDL without udev, as in a container; `probe-steam`): each found once as its HIDAPI gamepad, every
+button, stick and trigger (and the touchpad, the Deck's four paddles), rumble on and off, pulled out and found again;
+the Joy-Cons as one pad. Steam: with the environment Steam gives a game it drives the pad of
+(`SDL_GAMECONTROLLER_IGNORE_DEVICES` with the real pad's ids, `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1`),
+SDL and the game see only Steam's virtual pad; without it only the real one (SDL hides the virtual one), and the hidden
+pad is no joystick either, so it is never offered the setup page. `game_test2.py` runs the game with them: the pad
+pulled in the field, a fight, a film, the save screen, a rebind and Xenocard's two-player match, the renderer killed
+while the pad rumbles, the makes' names. Tests that read the game's pad need `[debug] agent_keys = 1`: without it the
+test link's pad replaces the live one.
 
 The hook also works headless: with `XSG_GPU_HEADLESS=1` and `XSG_GPU_INPUT_TEST` set,
 xsg-gpu starts only SDL's event subsystem (no window, no real devices) to carry the
