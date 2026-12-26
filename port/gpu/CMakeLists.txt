@@ -1167,7 +1167,7 @@ target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
 # mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
 add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
-add_executable(xsg-gpu xsg_gpu.cpp message.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp monitor.cpp picture_shape.cpp still_sides.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
+add_executable(xsg-gpu xsg_gpu.cpp alive.cpp message.cpp once.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp monitor.cpp picture_shape.cpp still_sides.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
   # (and char signed, as on x86, where this code was written)
@@ -1195,6 +1195,7 @@ if(APPLE)
   # manifests in vulkan/icd.d (mac.cpp finds them): KosmicKrisp (Mesa, MIT) and MoltenVK (Apache-2.0), where the
   # first cannot run.  SDL3.framework too.  Nothing to install for the player.
   target_sources(xsg-gpu PRIVATE mac.cpp)
+  target_link_libraries(xsg-gpu PRIVATE "-framework CoreFoundation")   # alive.cpp
   set(XSG_VULKAN_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../../.work/tools/VulkanSDK/macOS" CACHE PATH "LunarG Vulkan SDK (macOS/)")
   set_target_properties(xsg-gpu PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
   add_custom_command(TARGET xsg-gpu POST_BUILD

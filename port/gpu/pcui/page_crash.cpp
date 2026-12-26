@@ -117,8 +117,9 @@ void CrashOpen(const GpuCrash& c) {
         g_cr.report_text = "Its folder could not be written to. The log has the same lines.";
         g_cr.focus = 1;
     }
-    char b[320];
-    std::snprintf(b, sizeof b, "Signal %d at frame %u%s%s%s%s", k.sig, k.vblank, k.where[0] ? " \u00b7 " : "", k.where,
+    char b[320], what[32] = "Not responding";   // (signal 0: no fault, the game's own thread hung)
+    if (k.sig) std::snprintf(what, sizeof what, "Signal %d", k.sig);
+    std::snprintf(b, sizeof b, "%s at frame %u%s%s%s%s", what, k.vblank, k.where[0] ? " \u00b7 " : "", k.where,
                   k.build[0] ? " \u00b7 build " : "", k.build);
     g_cr.small = b;
 }

@@ -11,6 +11,7 @@
 #include "gpu_client.h"
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
+#include "crash.h"
 #include "crash_shared.h"
 #include "gpu_stop.h"
 #include "xsg_taps.h"
@@ -27,6 +28,7 @@
 #include <ctime>
 #include <fcntl.h>
 #include <string>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 #ifdef _WIN32
@@ -50,6 +52,8 @@ extern "C" const char* xsg_w32_exe_path(void);   /* win32/platform_win32.c */
 #endif
 
 extern "C" void pm_save_finish(void);   // pcmenu/pm_save.c
+extern "C" void xsg_kernel_dump(void);   // kernel.c
+extern "C" volatile unsigned xsg_held_ticks;   // pcmenu/pm_system.c
 
 namespace xsggpu {
 bool Relaunch(bool crashed);
@@ -81,6 +85,11 @@ u64 priv_sent[0x20];
 bool priv_valid[0x20];
 u64 stalls;
 
+/* For the watch (Watch): the game's thread came by (each look at the renderer), it ends in order, the player is on the setup
+   screen, the watch ended a renderer that hung */
+volatile u32 g_beat;
+volatile bool g_ending, g_user_wait, g_hung;
+
 /* What the player is told when the renderer ends and does not come back (Stop) */
 const char kAgain[] = "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost.";
 const char kError[] = "The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost.";
@@ -90,12 +99,15 @@ long Futex(volatile u32* a, int op, u32 v, const timespec* ts) { return xsg_w32_
 
 void CheckChild() {
     DWORD code = 0;
+    __atomic_fetch_add(&g_beat, 1u, __ATOMIC_RELAXED);
     if (child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0) {
         GetExitCodeProcess(child_h, &code);
-        const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3;   // an exception (the crash report), or abort()
+        // an exception (the crash report), abort(), or the watch ended it
+        const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3 || g_hung;
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
+        g_ending = true;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
-        if (code) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, int(code));
+        if (code && code != XSG_GPU_RUNNING) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, int(code));
         pm_save_finish();
         std::_Exit(0);
     }
@@ -123,7 +135,9 @@ void StopChild() {
 
 void CheckChild() {
     int status = 0;
+    __atomic_fetch_add(&g_beat, 1u, __ATOMIC_RELAXED);
     if (g_term) {
+        g_ending = true;
         xsg_logf("[gpu] asked to stop: the game ends\n");
         pm_save_finish();
         StopChild();
@@ -132,10 +146,11 @@ void CheckChild() {
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         const int sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
-        const bool crashed = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP;
+        const bool crashed = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP || g_hung;
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
+        g_ending = true;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
-        if (code) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, code);
+        if (code && code != XSG_GPU_RUNNING) Stop(crashed || code == XSG_GPU_LOST ? kAgain : kError, code);
         pm_save_finish();
         std::_Exit(0);
     }
@@ -364,6 +379,92 @@ int ChildPid() {
 const char kMissing[] = "The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or "
                         "install the game again.";
 
+/* The watch, a thread of its own: when one of the two processes hangs, the other does not wait for it for good.  It counts
+   turns of a second, so a PC that slept, or both processes stopped and continued together, is no hang.
+   - The renderer reads nothing of what waits for it in the ring for kGpuHang turns: it is ended, and the game's thread starts
+     a new one as after a crash (CheckChild).  Not while the player is on its setup screen, which holds the ring, or while a
+     debugger holds it (Linux, Windows).
+   - The game's thread goes no further for kGameHang turns after its first vblank (no vblank, no standing still on purpose, no
+     look at the renderer): the report and the crash screen say so, and the game ends.  Not under the test controller
+     ([debug] agent), which holds it between frames.
+   - The renderer ended (its window closed), or the game was asked to end (SIGTERM), and the game's thread has not seen it
+     for kGone turns: it hangs, and the game ends from here. */
+constexpr int kGpuHang = 30, kGameHang = 25, kGone = 5;
+
+bool ChildTraced() {
+#ifdef _WIN32
+    BOOL on = FALSE;
+    return child_h && CheckRemoteDebuggerPresent(child_h, &on) && on;
+#elif defined(__linux__)
+    char path[64], line[256];
+    std::snprintf(path, sizeof path, "/proc/%d/status", int(child));
+    FILE* f = std::fopen(path, "r");
+    bool on = false;
+    while (f && std::fgets(line, sizeof line, f))
+        if (!std::strncmp(line, "TracerPid:", 10)) { on = std::atoi(line + 10) != 0; break; }
+    if (f) std::fclose(f);
+    return on;
+#else
+    return false;
+#endif
+}
+
+bool ChildEnded() {   // (without reaping it: that is CheckChild's)
+#ifdef _WIN32
+    return child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0;
+#else
+    const pid_t c = child;
+    siginfo_t si{};
+    return c > 0 && waitid(P_PID, id_t(c), &si, WEXITED | WNOHANG | WNOWAIT) == 0 && si.si_pid == c;
+#endif
+}
+
+void Watch() {
+    const bool agent = xsg_cfg("debug.agent") != nullptr;
+    const GpuCrash* crash = reinterpret_cast<const GpuCrash*>(reinterpret_cast<const u8*>(shm) + XSG_GPU_CRASH_OFF);
+    u32 last_rpos = 0, last_alive = 0, last_game = 0;
+    int gpu_still = 0, game_still = 0;
+    for (;;) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (g_ending || crash->state != GPU_CRASH_NONE) continue;   // it ends in order, or a fault is being shown
+        const u32 r = __atomic_load_n(&shm->rpos, __ATOMIC_ACQUIRE), w = __atomic_load_n(&shm->wpos, __ATOMIC_ACQUIRE);
+        const u32 alive = shm->alive;   // (it reads nothing while the player holds its title bar: port/gpu/alive.h)
+        if (w == r || r != last_rpos || alive != last_alive || g_user_wait || ChildEnded() || ChildTraced()) gpu_still = 0;
+        else if (++gpu_still == kGpuHang) {
+            xsg_logf("[gpu] xsg-gpu has read nothing for %d s: it hangs, and is ended\n", kGpuHang);
+            g_hung = true;
+#ifdef _WIN32
+            TerminateProcess(child_h, 1);
+#else
+            kill(child, SIGKILL);
+#endif
+            gpu_still = 0;
+        }
+        last_rpos = r, last_alive = alive;
+        const u32 game = xsg_frame + xsg_held_ticks + g_beat;
+        if (game != last_game || !xsg_frame || agent || g_user_wait) game_still = 0;
+#ifndef _WIN32
+        else if (++game_still >= kGone && (g_term || ChildEnded())) {
+            xsg_logf("[gpu] %s, and the game's thread does not see it: the game ends\n", g_term ? "asked to stop" : "xsg-gpu ended");
+            StopChild();   // (asked to stop: it writes a settings change it holds)
+            std::_Exit(g_term ? 0 : 1);
+        }
+#else
+        else if (++game_still >= kGone && ChildEnded()) {
+            xsg_logf("[gpu] xsg-gpu ended, and the game's thread does not see it: the game ends\n");
+            std::_Exit(1);
+        }
+#endif
+        else if (game_still == kGameHang) {
+            xsg_logf("[hang] the game has not gone on for %d s (frame %u): it ends\n", kGameHang, xsg_frame);
+            xsg_kernel_dump();
+            xsg_crash_hang("The game stopped responding.");
+            std::_Exit(1);
+        }
+        last_game = game;
+    }
+}
+
 }  // namespace
 
 /* The renderer cannot start or come back: the player is told (gpu_stop.cpp), a save being written is finished, the game ends.
@@ -371,6 +472,7 @@ const char kMissing[] = "The game's renderer (the program xsg-gpu, in the folder
    the game saw of it, an exit with an error. */
 void Stop(const char* why, int code) {
     char own[sizeof(GpuCrash::why) + 1];
+    g_ending = true;
     if (shm) {
         const GpuCrash* c = reinterpret_cast<const GpuCrash*>(reinterpret_cast<const u8*>(shm) + XSG_GPU_CRASH_OFF);
         if (c->why[0]) std::snprintf(own, sizeof own, "%.*s", int(sizeof c->why), c->why), why = own;
@@ -435,6 +537,7 @@ bool Start(const char* stream) {
                        "The game's renderer did not start within 20 seconds.", 1);
     }
     xsg_logf("[gpu] xsg-gpu pid %d up (%s), ring %u MB\n", ChildPid(), bin_path.c_str(), XSG_GPU_RING >> 20);
+    std::thread(Watch).detach();
     return true;
 }
 
@@ -746,6 +849,7 @@ int SettingsRead(GpuSettings* out) {
    command line; the new run reads settings.ini afresh. */
 [[noreturn]] void Restart() {
     xsg_logf("[settings] restart requested by the menu\n");
+    g_ending = true;   // (for Watch: on Windows this process waits for the new one below, for as long as it runs)
 #ifdef _WIN32
     if (child_h) {
         TerminateProcess(child_h, 0);
@@ -796,10 +900,12 @@ int Setup(unsigned reason, const char* tried, const char* search_dir, char* out,
     req.reason = reason;
     std::snprintf(req.path, sizeof req.path, "%s", tried ? tried : "");
     std::snprintf(req.search_dir, sizeof req.search_dir, "%s", search_dir ? search_dir : "");
+    g_user_wait = true;
     for (u32 s = ++seq;; s = ++seq) {   // (asked again of a renderer started after a lost graphics card)
         Send(GPU_MSG_SETUP, s, 0, &req, sizeof req);
         if (WaitReply(s)) break;   // the window closed: xsg-gpu exits and CheckChild ends the game with it
     }
+    g_user_wait = false;
     const GpuSetupReply* r = reinterpret_cast<const GpuSetupReply*>(reply);
     if (r->ok != 1) return r->ok == 2 ? -2 : 0;   // 2: no window to show it in (headless)
     std::snprintf(out, len, "%.*s", int(sizeof r->path), r->path);
@@ -824,7 +930,10 @@ bool Relaunch(bool crashed) {
     if (busy) return start_died = true;     // it ended again while starting: the loop below starts another
     busy = true;
     const auto now = std::chrono::steady_clock::now();
-    note = crashed ? "The graphics renderer crashed. The game started it again and goes on." : nullptr;
+    note = !crashed ? nullptr
+           : g_hung ? "The graphics renderer stopped responding. The game started it again and goes on."
+                    : "The graphics renderer crashed. The game started it again and goes on.";
+    g_hung = false;
     if (crashed) {
         in_row = now - started < std::chrono::minutes(1) ? in_row + 1 : 0;
         xsg_logf("[gpu] xsg-gpu crashed (%d in a row at its start): the game waits for a new one\n", in_row);

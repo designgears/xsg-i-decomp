@@ -27,6 +27,9 @@ void xsg_crash_put(const int fds[2], const char *s, int n);
 /* The game stops without a fault (its renderer cannot start or come back, gpu_client.cpp Stop): the same report, its
    first line WHY.  Its path, or null when none could be written (or a fault's report was already begun). */
 const char *xsg_crash_stop(const char *why);
+/* The game's own thread hangs (gpu_client.cpp, the watch): the report, its first line WHY, and the crash screen, as for a
+   fault; from another thread.  Returns when xsg-gpu has ended. */
+void xsg_crash_hang(const char *why);
 
 /* Notes, outside the handler */
 void xsg_crash_room(unsigned vblank, const char *scene, const char *map);   /* rooms.c: a new scene or map */

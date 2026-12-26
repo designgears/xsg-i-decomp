@@ -35,6 +35,7 @@
 #define XSG_GPU_VERSION_NO_ACH 12u /* the same blocks without the ACH one: recordings (tools/agent/gpustream.py) still play */
 #define XSG_GPU_FD 3
 #define XSG_GPU_LOST 75 /* xsg-gpu's exit status when the graphics card was lost: the game starts another (gpu_client.cpp Relaunch) */
+#define XSG_GPU_RUNNING 76 /* xsg-gpu's exit status when another copy of the game runs with the same settings (once.cpp): the game ends quietly */
 #define XSG_GPU_HDR (256u << 10)
 #define XSG_GPU_RING (32u << 20)    /* 3 vsyncs of the busiest battle; all of it is in RAM, for both processes */
 #define XSG_GPU_REPLY (4u << 20)
@@ -152,7 +153,8 @@ typedef struct {
     uint32_t pad3;
     volatile uint32_t ready;        /* 1 once xsg-gpu has its device up, 2 = failed */
     volatile uint32_t vsyncs_done;
-    uint32_t pad4[12];
+    volatile uint32_t alive;        /* counted on while the window holds the reading thread (port/gpu/alive.h) */
+    uint32_t pad4[11];
 } GpuShm;
 
 /* Stage 10: live controller state, written by xsg-gpu (SDL3 keyboard and

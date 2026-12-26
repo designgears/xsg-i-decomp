@@ -164,12 +164,17 @@ void xsg_crash_log(const char *s, int n)
 void xsg_crash_planted(void)
 {
     static unsigned gen = ~0u;
-    static long at;
+    static long at, hang;
     if (gen != xsg_cfg_gen)
-        gen = xsg_cfg_gen, at = xsg_cfg_int("debug.game_crash", 0);
+        gen = xsg_cfg_gen, at = xsg_cfg_int("debug.game_crash", 0), hang = xsg_cfg_int("debug.game_hang", 0);
     if (at > 0 && xsg_frame >= (unsigned long)at) {
         xsg_logf("[fatal] debug.game_crash: a fault in the game's loop at vblank %u\n", xsg_frame);
         *(volatile int *)(uintptr_t)8 = 1;
+    }
+    if (hang > 0 && xsg_frame >= (unsigned long)hang) {
+        xsg_logf("[fatal] debug.game_hang: the game's loop goes round for good at vblank %u\n", xsg_frame);
+        while (xsg_frame >= (unsigned long)hang) {   /* (a volatile read: the loop stays) */
+        }
     }
 }
 
@@ -238,7 +243,15 @@ static int report_head(int sig, unsigned long addr, const char *why, int fds[2])
 #ifdef _WIN32
         _mkdir(g_parent), _mkdir(g_dir);
 #else
-        mkdir(g_parent, 0755), mkdir(g_dir, 0755);
+        /* each folder on the way: a data folder that was never made (saves kept elsewhere) has no parent either */
+        char d[sizeof g_dir];
+        cut(d, sizeof d, g_dir);
+        for (char *c = d + 1; *c; ++c)
+            if (*c == '/' || *c == g_sep) {
+                const char sep = *c;
+                *c = 0, mkdir(d, 0755), *c = sep;
+            }
+        mkdir(d, 0755);
 #endif
         snprintf(g_path, sizeof g_path, "%s%ccrash-%04d%02d%02d-%02d%02d%02d.txt", g_dir, g_sep, t[0], t[1], t[2], t[3], t[4], t[5]);
         fds[1] = open(g_path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY, 0644);
@@ -323,6 +336,13 @@ const char *xsg_crash_stop(const char *why)
         return NULL;
     report_tail(fds);
     return g_path;
+}
+
+void xsg_crash_hang(const char *why)
+{
+    int fds[2];
+    report_head(0, 0, why, fds);
+    xsg_crash_end(0, fds);
 }
 
 void xsg_crash_end(int sig, int fds[2])

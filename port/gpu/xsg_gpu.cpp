@@ -23,10 +23,12 @@
  * stream ([debug] stream) when the game does not run the soft GS itself.
  */
 #include "gpu_ipc.h"
+#include "alive.h"
 #include "deck.h"
 #include "lost.h"
 #include "frame_rate.h"
 #include "monitor.h"
+#include "once.h"
 #include "xsg_input.h"
 #include "engine/eg.h"
 #include "engine/eg_ahead.h"
@@ -2196,6 +2198,7 @@ int main(int argc, char** argv) {
     }
 
     xsgcfg::Load();   // settings.ini (and the legacy input.ini) before anything reads a setting
+    if (!xsgonce::Take(xsgcfg::Path())) return XSG_GPU_RUNNING;   // a second start on the same settings (once.h)
     if (shm->engine_off) xsgcfg::Hold("renderer.engine", "ps2");   // (gpu_client.cpp Relaunch; the file keeps the player's choice)
     xsgdeck::Start();
     // [renderer] gpu = N: the Nth Vulkan device (Granite reads GRANITE_VULKAN_DEVICE_INDEX), e.g. a
@@ -2237,6 +2240,7 @@ int main(int argc, char** argv) {
         Futex(&shm->ready, FUTEX_WAKE, INT32_MAX, nullptr);
         return 1;
     }
+    xsgalive::Start(&shm->alive);
     __atomic_store_n(&shm->ready, 1u, __ATOMIC_RELEASE);
     Futex(&shm->ready, FUTEX_WAKE, INT32_MAX, nullptr);
 
