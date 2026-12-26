@@ -832,6 +832,11 @@ background, interface animations, vibration and fast-forward's mode are repeated
 | Skip cutscenes | `[game] skip` | hold, or press while the prompt shows (the first press shows it); the prompt says which (`mouse.cpp xsg_skip_hold`) |
 | Pointer size | `[mouse] pointer_size` | the system's pointer, or an arrow and a hand drawn at 2 or 3 times its size (`pcui/pointer_art.cpp`) |
 
+Typing with a pad: every question that asks for text (a save's or a control profile's name, Find a setting, Find an item, a
+number, the seed, a sign-in) shows an on-screen keyboard under its field when the pad was the last device used
+(`pcui/osk.cpp`): the d-pad moves, A types, X deletes, Y types a space, LB / RB shift for one letter, Menu is Done; the
+mouse clicks keys too. A key pressed on the keyboard hides it again.
+
 ## Graphics presets
 
 Settings > Graphics > Graphics preset sets several rows at once (`kLooks`, `page_system.cpp`); it shows Custom when they match none.  The two Original

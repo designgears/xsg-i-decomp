@@ -6,6 +6,7 @@
 #include "color_safe.h"
 #include "crash.h"
 #include "menu_keys.h"
+#include "osk.h"
 #include "pad_setup.h"
 #include "pause.h"
 
@@ -69,6 +70,7 @@ struct Question {
     enum Kind { kNone, kYes, kCount, kText, kChoice } kind = kNone;
     std::string title, text, yes, verb = "Save";
     bool danger = false, secret = false;   // secret: a password, shown as dots and wiped when the question closes
+    bool osk = false;          // a text field typed with the gamepad: letters to choose under it (osk.h)
     int sel = 0, n = 1, max = 1, max_bytes = 0;
     uint32_t dim = 0;
     std::vector<std::string> choices;
@@ -256,17 +258,19 @@ void QuestionDraw() {
     Question& q = g_q;
     if (q.kind == Question::kNone) return;
     ui.block = false;          // this is what the input is for now
+    if (q.kind == Question::kText && !q.osk && g_device == kPad) q.osk = true, OskOpen(q.yes);
+    if (q.osk && g_device == kKeyboard) q.osk = false;     // the keyboard taken up: Enter is the field's again
     const float in = Smooth(float(ui.t - q.t) / 0.12f);
     Fill({0, 0, ui.W, ui.H}, IM_COL32(3, 6, 12, int(150 * in)));
     const float keep = ui.a;
     ui.a *= in;
     const float tw = std::max(TextW(kHead, q.title.c_str()), 460.0f);
-    const float w = std::clamp(tw + 96, 640.0f, 980.0f);
+    const float w = std::clamp(tw + 96, q.osk ? 840.0f : 640.0f, 980.0f);   // the letters' last row holds a button and a word a key
     const float body = q.text.empty() ? 0 : Para(kBody, 0, 0, w - 88, 0, q.text.c_str(), 99, false) + 18;
     float h = 44 + 48 + 14 + body;
     if (q.kind == Question::kYes) h += 72;
     else if (q.kind == Question::kCount) h += 192;
-    else if (q.kind == Question::kText) h += 156;
+    else if (q.kind == Question::kText) h += 156 + (q.osk ? OskHeight() + 18 : 0);
     else h += float(q.choices.size()) * 58 - 8;
     h += 34;
     R r{(ui.W - w) * 0.5f, (ui.H - h) * 0.5f + (ui.motion ? (1 - in) * 20 : 0), w, h};
@@ -346,8 +350,9 @@ void QuestionDraw() {
                 if ((static_cast<unsigned char>(ch) & 0xc0) != 0x80) dots += "\xe2\x80\xa2";
         const float w2 = Text(kRow, f.x + 20, f.cy(), c::kText, q.secret ? dots.c_str() : q.yes.c_str(), kL, f.w - 44);
         if (std::fmod(ui.t, 1.0) < 0.55) Fill({f.x + 22 + w2, f.y + 14, 2, f.h - 28}, c::kGold);
+        const bool typed = q.osk && Osk(in_.top(OskHeight(), 18), q.yes, q.max_bytes);
         two();
-        const bool ok = Button(a, q.verb.c_str(), true), no = Button(b, "Cancel", false);
+        const bool ok = Button(a, q.verb.c_str(), !q.osk) || typed, no = Button(b, "Cancel", false);
         const auto forget = [](Question& d) { if (d.secret) std::fill(d.yes.begin(), d.yes.end(), '\0'); };
         if (ok) { Sfx(PM_SFX_OK); Question d = close(); if (d.on_text) d.on_text(d.yes); forget(d); }
         else if (no || back) { Sfx(PM_SFX_BACK); Question d = close(); forget(d); }
@@ -770,6 +775,7 @@ bool Event(const SDL_Event& e) {
         if (down && e.key.repeat && !(TextOpen() && e.key.scancode == SDL_SCANCODE_BACKSPACE)) return true;
         if (BindKey(int(e.key.scancode), down)) return true;
         if (TextOpen()) {   // letters are the field's
+            if (down) g_device = kKeyboard;
             if (down && e.key.scancode == SDL_SCANCODE_BACKSPACE) g_next.backspace = true;
             if (e.key.scancode != SDL_SCANCODE_RETURN && e.key.scancode != SDL_SCANCODE_KP_ENTER && e.key.scancode != SDL_SCANCODE_ESCAPE) return true;
         }
