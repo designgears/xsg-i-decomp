@@ -861,10 +861,14 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
-- Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`): no animations to or from glTF, no
-  shape keys (a changed part with shapes keeps its first), the game does not read a `.glb` itself; seven models that
-  keep pictures in their `.lex` are refused; a new picture takes 32 bits a pixel in the 512 KB texture area, so a
-  repainted big picture of a full model is drawn smaller. 1310 of the 1317 models of the disc go out and back (2026-12-25);
+- Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`, and the game's own `mods_glb.c` for a
+  `.glb` in `models/`): no animations to or from glTF, no shape keys (a changed part with shapes keeps its first); seven
+  models that keep pictures in their `.lex` are refused; on `engine = ps2` a new picture takes 32 bits a pixel in the
+  512 KB texture area, so a repainted big picture of a full model is drawn smaller (the new engine draws it at its own
+  size, up to 4096). 1310 of the 1317 models of the disc go out and back (2026-12-25); the game's converter writes the
+  same bytes as the tool for all 1317 (also painted and enlarged, 2026-12-26), and a minute of damaged `.glb` under the
+  address checker found nothing; the game making a `.glb` (its thread, the cache, the notes, the full-size picture) is
+  seen on Linux only, not run on Windows or a Mac;
   seen in the game: the field room with a changed room part and prop, the cf9011 battle with KOS-MOS from a rebuilt
   pack, ev1010 with a changed close-up Shion talking; Blender keeping `_XSG_COLOR` not tried; the port's own memory
   for big models (`xsg_map_at`) and a mod's map in a scene's bundle not run on Windows or a Mac. The names from

@@ -18,6 +18,7 @@ mods/
     tables/               items, weapons, ammo, accessories, enemies and shops (.csv)
     textures/             texture packs (MODS_TEXTURES.md)
     fonts/                .ttf / .otf for letters the interface's fonts lack
+    models/               3D models as glTF (.glb) in place of the disc's, by the disc's path (Models below)
     readme.txt            readme, license, .txt, .md, .png and .jpg files beside these are allowed
 ```
 
@@ -57,8 +58,8 @@ off = test                  ; folder names switched off
 dir =                       ; one more folder to look in
 ```
 
-Textures and fonts change at once. Files and texts change where the game next loads them: the next room, scene or
-battle.
+Textures and fonts change at once. Files, texts and models change where the game next loads them: the next room, scene
+or battle.
 
 ## files/: the disc's files
 
@@ -162,8 +163,27 @@ disc's file as it is, and a bank's WAVs are made into it when both are there.
 ### Models
 
 A model is three files: `.lex` (its parts as the VU1 programs take them), `.xtx` (its pictures) and `.jnt` (its
-skeleton). `port/tools/mods/xsg_models.py` turns one into a glTF file (`.glb`) that Blender and other 3D programs open,
-and a changed `.glb` back into the game's files. It needs Python 3 and nothing else.
+skeleton). `port/tools/mods/xsg_models.py` turns one into a glTF file (`.glb`) that Blender and other 3D programs open.
+A changed `.glb` goes into the mod as it is, by the path of the disc's `.lex` it stands for:
+
+```
+mods/my-mod/models/char/pc/shion4.glb       in place of char\pc\shion4.lex (files/char/pc/shion4.glb works too)
+```
+
+The game makes it into the disc's kind of files itself, the first time it is needed, on Linux, Windows and the Mac: no
+import step, no Python, no disc image to name. What it makes is kept in the cache folder (Linux `~/.cache/xsg/mods`,
+Windows `%LOCALAPPDATA%\xsg\mods`, the Mac `~/Library/Caches/xsg/mods`) under the contents of the `.glb`, of the disc's
+files it is made from and of the converter's version, so the next start reads it from there. It is made on a thread of
+its own as soon as the mods are read; if a room needs it before it is done, the game waits, and after a second says so
+on screen. A `.glb` changed on disk is taken up after "Look for new mods", at the next room. A
+`.glb` that cannot be made (damaged, or one the converter refuses) never stops the game: the disc's model is drawn, and
+the log and the Mods page say why, in one line under the mod.
+
+Where two mods have the same model, the higher one's is used, whether `.glb` or `.lex`; in one mod, `models/` before
+`files/`. The game makes a face and its body (they share the body's `.xtx`) in turn, the body first, and writes the
+fight's packs (below) with the made files in.
+
+The tool does the same by hand, and lists and exports the models. It needs Python 3 and nothing else:
 
 ```
 python port/tools/mods/xsg_models.py list   game.iso 'char\pc\*'                      the models, by path
@@ -201,10 +221,17 @@ In the `.glb`:
 
 What can be changed:
 
-- **paint**: edit the pictures. Sides of 2, 4 ... 512 pixels; a picture of another size is scaled to the nearest. All
-  of a model's pictures share 512 KB of the GS's memory, and a new picture takes four times the room of the disc's
-  (32 bits a pixel, the disc's mostly 8): room the disc's pictures no longer used by the model or its character's
-  faces is taken first, then the biggest new picture is made smaller, and the log says so.
+- **paint**: edit the pictures, at any size up to 4096 x 4096 pixels. What is drawn depends on the graphics engine
+  (System > Graphics):
+  - the new engine draws a mod's picture at its own size (sides of 2, 4 ... 4096; another size is scaled to the
+    nearest). The game puts it in the cache's `textures/`, which the engine reads as a texture pack (MODS_TEXTURES.md),
+    after the mods' own `textures/`, so a texture pack can still paint over it.
+  - `engine = ps2` draws the small copy in the model's `.xtx`, as the PS2 would. All of a model's pictures share 512 KB
+    of the GS's memory, and a new picture takes four times the room of the disc's (32 bits a pixel, the disc's mostly
+    8): room the disc's pictures no longer used by the model or its character's faces is taken first, then the
+    biggest new picture is made smaller, and the log says so. A repainted 256 x 256 picture may so become 64 x 64 there.
+
+  Both copies are always made; the switch between engines needs no new conversion.
 - **shape**: move, add and remove vertices; subdivide. A part keeps its joints and weights (vertex groups `j..`). Up to
   four joints per vertex count; more are cut to the four strongest.
 - **new things** (a hat, a sword): a new object parented to a joint (Blender: Parent > Bone), or weighted to the
@@ -212,11 +239,13 @@ What can be changed:
 - **more triangles than on the PS2**: as many as the game's memory holds. What does not fit where the game loads the
   model goes into memory of the port's own (64 MB in all), and the log says how much went where.
 
-Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed. In a fight the party's
+Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed (the small copies; the large
+ones only the game's own conversion makes). In a fight the party's
 leader is the model the field already shows; every other member is loaded from a pack (`yamamoto\pc\kosmos1.bin`
 and so on, src/ov01/data_unit_org_get.c `dataUnitFileLoadMdl`). A pack holding the changed files is written too.
 
-What import says when something is wrong, and what it then does:
+What the converter says when something is wrong (in the log, and on the Mods page when the game made it), and what it
+then does:
 
 | message | |
 |---|---|
@@ -235,7 +264,8 @@ In the game, a model too big for the memory the port can give is not used: the l
 
 Not built yet: new animations; shape keys (a face's mouth and some rooms' parts have several shapes on the disc:
 export writes the first; a part whose shape and pictures are left as they were keeps all of them, a changed one keeps
-the first only); a `.glb` read by the game itself without the import step.
+the first only); the seven models above; a `.gltf` whose buffers or pictures are files beside it (the game reads a
+`.glb`, or a `.gltf` with everything inside it; the tool reads both).
 
 ## text/: translations
 
@@ -364,8 +394,11 @@ it is loaded: a few milliseconds for a scene.
 | `port/runtime/mods_text.c` | the .po files, the game's text codes, the patching of `.evt` (Java classes), `.uml`, `.txt`, `.lst`; the names (`xsg_text_name`, asked by `pcmenu/pm_common.c pm_text`) |
 | `port/runtime/mods_sound.c` | WAVs made into the disc's formats as they are opened: a stream (`.vds`, `.vdm`) at the rate the scene plays it (`xsg_mod_stream_pitch`, from `src/main/xgl_sound.c`), a bank's sounds (`.SWD`) in the room the disc's took; a piece's WAV found when the game sends the piece (`xsg_mods_music_sent`, `xglSoundSendSmd2`); a mod's film checked for its size (`xsg_mods_film_ok`) |
 | `port/runtime/mods_music.c` | a piece's WAV played by the mixer (`iop_sound.c` `render`) in place of its notes, which are made silent (`SPU2_QUIET`): it follows the piece's start (`SsdStartSequence`), volume and fades (`SsdGetSeqMix`, `src/audio/ssd/ssd_seq.c`) |
+| `port/runtime/mods_models.c` | models/: which `.glb` stands for which `.lex`, the thread that makes them, the cache, the notes for the Mods page (`notes.txt` in the cache), the fights' packs made again |
+| `port/runtime/mods_glb.c` | the converter: `xsg_models.py import` in C, byte for byte the same files (`xsg_mods_glb.h`); every offset and count of the `.glb` is checked, a damaged one is refused with a sentence |
 | `port/runtime/mods_tables.c` | tables/: the columns (which `xsg_tables.py` reads from there), the .csv reader, the one place where a mod changes enemies |
 | `port/gpu/pcui/page_mods.cpp` | the Mods page, and the fonts/ |
+| `port/gpu/engine/eg_surface_pack.cpp` | textures/, and the large pictures the game made of `.glb` models (the cache's `textures/`) |
 | `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py`, `xsg_sound.py`, `xsg_film.py`, `xsg_models.py` | the tools above |
 
 `xsg_mods_find("textures/ab12.png", path, size)` gives the file of the first mod in use that has it;
@@ -378,12 +411,6 @@ letter made `a`) holds copies of its maps, models and motions, read in turn by `
 (`src/main/res_get_path.c`); where a mod has the file (`xsg_mod_has`), its own is read in place of the copy, which is
 still stepped over. The tool keeps the part the game reads no bigger than the disc's file, so the next copies land
 where they did.
-
-A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
-reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of
-the port's own (`xsg_map_at`, 64 MB from 0x50000000) when it opens the file and adds that place to the offsets as
-the game reads them. The geometry records' offsets may point anywhere in the 32-bit space, so both renderers draw it
-from there.
 
 A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
 reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of

@@ -160,7 +160,7 @@ msgstr ""
 msgid "Starting…"
 msgstr ""
 
-#: port/gpu/pcui/ach_ui.cpp:179 port/gpu/pcui/page_mods.cpp:178 port/gpu/pcui/page_newgame.cpp:133
+#: port/gpu/pcui/ach_ui.cpp:179 port/gpu/pcui/page_mods.cpp:180 port/gpu/pcui/page_newgame.cpp:133
 #: port/gpu/pcui/page_random.cpp:102 port/gpu/pcui/page_system.cpp:118 port/gpu/pcui/page_system.cpp:157
 #: port/gpu/pcui/page_system.cpp:390 port/gpu/pcui/page_system.cpp:435 port/gpu/pcui/page_system.cpp:482
 #: port/gpu/pcui/page_system.cpp:489 port/gpu/pcui/page_system.cpp:490 port/gpu/pcui/page_system.cpp:491
@@ -803,7 +803,7 @@ msgstr ""
 msgid "Less damage, and the AP stay for a Tech Attack."
 msgstr ""
 
-#: port/gpu/pcui/help_text.h:84 port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:413
+#: port/gpu/pcui/help_text.h:84 port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:415
 #: port/gpu/pcui/page_party.cpp:272 port/gpu/pcui/page_pause.cpp:204 port/gpu/pcui/page_pause.cpp:287
 #: port/gpu/ui/battle.cpp:713 port/gpu/ui/photo.cpp:316 port/gpu/ui/photo.cpp:318
 msgid "Move"
@@ -2151,7 +2151,7 @@ msgstr ""
 msgid "Equip"
 msgstr ""
 
-#: port/gpu/pcui/page_agws.cpp:364 port/gpu/pcui/page_equip.cpp:194 port/gpu/pcui/page_mods.cpp:416
+#: port/gpu/pcui/page_agws.cpp:364 port/gpu/pcui/page_equip.cpp:194 port/gpu/pcui/page_mods.cpp:418
 #: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_system.cpp:1393 port/gpu/pcui/page_system.cpp:1400
 msgid "Change"
 msgstr ""
@@ -3294,122 +3294,133 @@ msgid_plural "%d languages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: port/gpu/pcui/page_mods.cpp:116
+#: port/gpu/pcui/page_mods.cpp:39
+msgid "Models"
+msgstr ""
+
+#: port/gpu/pcui/page_mods.cpp:39
+#, no-c-format
+msgid "%d model"
+msgid_plural "%d models"
+msgstr[0] ""
+msgstr[1] ""
+
+#: port/gpu/pcui/page_mods.cpp:118
 #, c-format
 msgid "Found %d mod."
 msgid_plural "Found %d mods."
 msgstr[0] ""
 msgstr[1] ""
 
-#: port/gpu/pcui/page_mods.cpp:125
+#: port/gpu/pcui/page_mods.cpp:127
 msgid "The system names no folder for the game's data."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:145 port/gpu/pcui/page_system.cpp:895
+#: port/gpu/pcui/page_mods.cpp:147 port/gpu/pcui/page_system.cpp:895
 msgid "Mods"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:146
+#: port/gpu/pcui/page_mods.cpp:148
 msgid "Use mods"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:147
+#: port/gpu/pcui/page_mods.cpp:149
 msgid "Order: a mod above wins over those below it"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:150
+#: port/gpu/pcui/page_mods.cpp:152
 msgid "Folder"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:151
+#: port/gpu/pcui/page_mods.cpp:153
 msgid "Open the mods folder"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:152 port/gpu/pcui/page_mods.cpp:420
+#: port/gpu/pcui/page_mods.cpp:154 port/gpu/pcui/page_mods.cpp:422
 msgid "Look for new mods"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:178 port/gpu/pcui/page_newgame.cpp:133 port/gpu/pcui/page_random.cpp:102
+#: port/gpu/pcui/page_mods.cpp:180 port/gpu/pcui/page_newgame.cpp:133 port/gpu/pcui/page_random.cpp:102
 #: port/gpu/pcui/page_system.cpp:118 port/gpu/pcui/page_system.cpp:157 port/gpu/pcui/page_system.cpp:432
 #: port/gpu/pcui/page_system.cpp:502 port/gpu/pcui/page_system.cpp:1092 port/gpu/pcui/page_system.cpp:1180
 #: port/gpu/ui/inspect.cpp:189 port/gpu/ui/photo.cpp:116 port/gpu/ui/photo.cpp:146
 msgid "On"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:216
+#: port/gpu/pcui/page_mods.cpp:218
 #, c-format
 msgid "by %s"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:216 port/gpu/pcui/page_mods.cpp:290
+#: port/gpu/pcui/page_mods.cpp:218 port/gpu/pcui/page_mods.cpp:292
 #, c-format
 msgid " · by %s"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:263
+#: port/gpu/pcui/page_mods.cpp:265
 msgid "Files and texts change where the game next loads them: in the next room, scene or battle."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:268
+#: port/gpu/pcui/page_mods.cpp:270
 msgid "Mods change the game's files, texts, textures, fonts, sounds, films and models without changing your disc image. Off, the game is as it was on the disc."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:275
+#: port/gpu/pcui/page_mods.cpp:277
 msgid "Opens it in your file manager. Each mod is a folder of its own in it, with a mod.ini; the guide for making them is MODS.md, beside the game."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:284
+#: port/gpu/pcui/page_mods.cpp:286
 msgid "Looks through the mods folders again, for mods added, taken away or changed while the game runs."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:289 port/gpu/ui/title.cpp:329
+#: port/gpu/pcui/page_mods.cpp:291 port/gpu/ui/title.cpp:329
 #, c-format
 msgid "Version %s"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:290
+#: port/gpu/pcui/page_mods.cpp:292
 #, c-format
 msgid "By %s"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:296
+#: port/gpu/pcui/page_mods.cpp:298
 msgid "What it has"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:305
+#: port/gpu/pcui/page_mods.cpp:307
 msgid "All mods are off: Use mods, above."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:306
+#: port/gpu/pcui/page_mods.cpp:308
 msgid "Switched off."
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:309
+#: port/gpu/pcui/page_mods.cpp:311
 #, c-format
 msgid "%d of its files is in a mod above it too; that one's is used."
 msgid_plural "%d of its files are in mods above it too; theirs are used."
 msgstr[0] ""
 msgstr[1] ""
 
-#: port/gpu/pcui/page_mods.cpp:399
+#: port/gpu/pcui/page_mods.cpp:401
 msgid "Put it here"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:411
+#: port/gpu/pcui/page_mods.cpp:413
 msgid "Switch off"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:411
+#: port/gpu/pcui/page_mods.cpp:413
 msgid "Switch on"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:416 port/gpu/pcui/page_system.cpp:756 port/gpu/pcui/page_system.cpp:1400
+#: port/gpu/pcui/page_mods.cpp:418 port/gpu/pcui/page_system.cpp:756 port/gpu/pcui/page_system.cpp:1400
 #: port/gpu/pcui/page_tech.cpp:245 port/gpu/ui/casino.cpp:283 port/gpu/ui/casino.cpp:331
 #: port/gpu/ui/casino.cpp:398 port/gpu/ui/casino.cpp:960 port/gpu/ui/casino.cpp:1022
 msgid "Select"
 msgstr ""
 
-#: port/gpu/pcui/page_mods.cpp:458
+#: port/gpu/pcui/page_mods.cpp:460
 msgid "No mods yet. Put them in the mods folder, then look for new mods."
 msgstr ""
 
@@ -11230,6 +11241,11 @@ msgctxt "thousands mark"
 msgid ","
 msgstr ""
 
+#: port/runtime/mods_models.c:721
+#, c-format
+msgid "Making a mod's model: %s"
+msgstr ""
+
 #: port/runtime/pcmenu/pm_agws.c:391
 #, c-format
 msgid "The party's equipment has been taken away."
@@ -11608,72 +11624,72 @@ msgstr ""
 msgid "%s"
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:298
+#: port/runtime/pcmenu/pm_core.c:305
 msgid "Autosaved."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:299
+#: port/runtime/pcmenu/pm_core.c:306
 msgid "Quicksaved, because the graphics card stopped working three times. F9 loads it."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:299
+#: port/runtime/pcmenu/pm_core.c:306
 msgid "Quicksaved."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:325
+#: port/runtime/pcmenu/pm_core.c:332
 msgid "You cannot heal right now."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:325
+#: port/runtime/pcmenu/pm_core.c:332
 msgid "There is no game in progress."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:328
+#: port/runtime/pcmenu/pm_core.c:335
 #, no-c-format
 msgid "Used %s. Somebody is still hurt."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:328
+#: port/runtime/pcmenu/pm_core.c:335
 #, no-c-format
 msgid "Party healed: %s."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:344 port/runtime/pcmenu/pm_save.c:1309 port/runtime/pcmenu/pm_save.c:1399
+#: port/runtime/pcmenu/pm_core.c:351 port/runtime/pcmenu/pm_save.c:1309 port/runtime/pcmenu/pm_save.c:1399
 #, c-format
 msgid "There is no game in progress to save."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:347 port/runtime/pcmenu/pm_save.c:1328
+#: port/runtime/pcmenu/pm_core.c:354 port/runtime/pcmenu/pm_save.c:1328
 msgid "You cannot save right now."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:363 port/runtime/pcmenu/pm_save.c:1900
+#: port/runtime/pcmenu/pm_core.c:370 port/runtime/pcmenu/pm_save.c:1900
 #, c-format
 msgid "Choose Continue to load a save."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:365 port/runtime/pcmenu/pm_system.c:167
+#: port/runtime/pcmenu/pm_core.c:372 port/runtime/pcmenu/pm_system.c:167
 #, c-format
 msgid "You cannot load during a mini-game."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:369
+#: port/runtime/pcmenu/pm_core.c:376
 msgid "Loading…"
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:416
+#: port/runtime/pcmenu/pm_core.c:423
 msgid "Cheats are on (Settings, Cheats): saves of this game will carry the cheats mark."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:469
+#: port/runtime/pcmenu/pm_core.c:476
 msgid "The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:471
+#: port/runtime/pcmenu/pm_core.c:478
 msgid "The graphics card stopped working. The game started it again and goes on."
 msgstr ""
 
-#: port/runtime/pcmenu/pm_core.c:622
+#: port/runtime/pcmenu/pm_core.c:629
 msgid "The fight starts when you close the menu."
 msgstr ""
 
