@@ -148,6 +148,24 @@ body { counter-reset: sec; }
     .hero .name { animation: fade linear both; animation-timeline: scroll(root); animation-range: 0 55vh; }
   }
 }
+/* more motion: a progress bar, a wipe for the wide pictures, and the extras that slide sideways while the page passes */
+.progress { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes wipe { from { clip-path: inset(10% 8% 10% 8%); opacity: .2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+    @keyframes sideways { to { transform: translateX(-60%); } }
+    .progress { display: block; position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: 3px; background: var(--gold); transform-origin: 0 50%; animation: grow linear both; animation-timeline: scroll(root); }
+    .wide { animation: wipe linear both; animation-timeline: view(); animation-range: entry 0% cover 48%; }
+    @media (min-width: 861px) {
+      #extras { height: 300vh; overflow-x: clip; }
+      #extras > .in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+      #extras .tiles { display: flex; width: max-content; gap: 3vw; margin-top: 0; }
+      #extras .tiles > figure { width: min(38vw, 560px); }
+      #extras .tiles { animation: sideways linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+    }
+  }
+}
 @media (max-width: 860px) {
   .three, .list, .get { grid-template-columns: minmax(0, 1fr); }
   .three { gap: 26px; }
@@ -168,6 +186,7 @@ body { counter-reset: sec; }
 </style>
 </head>
 <body>
+<div class="progress" aria-hidden="true"></div>
 
 <header class="hero">
   <img src="media/hero.webp" width="2010" height="1440" alt="Shion runs along a dark catapult deck between two rails of light.">
