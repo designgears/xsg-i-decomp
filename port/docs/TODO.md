@@ -746,6 +746,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 - Monitor (MENU.md "The monitor", 2026-12-26): seen only in `kwin_wayland --virtual` with two outputs (Wayland and its Xwayland); not on
   Windows, macOS, GNOME or Sway, nor with real monitors, whose names may differ between SDL's Wayland and X11 drivers more than KWin's
   virtual ones; a display unplugged while the game runs not tried (the event places the window again, read only).
+- Fast-forward's sound (STAGE10_SOUND.md §4, `[game] turbo_sound`; 2026-12-26): measured by numbers in ev1010 (`.work/tools/ffsound/ff.py`)
+  and in a movie (ev3370: in step at 3x and after it), not heard by ear, not on Windows; `always` run in ev1010, not in the field or a fight. Sequenced music
+  in a scene above 4x falls behind its picture. The output device (`[audio] device`) seen only with SDL's disk driver (a named one that is not there: the default plays);
+  unplugging a real device, and `[audio] latency` low and high on a real one, not tried.
+
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the pauses for the randomizer and New Game+
   not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's

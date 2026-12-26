@@ -192,6 +192,7 @@ void Publish(bool restart = false) {
     p->vol[1] = uint32_t(xsgcfg::GetInt("audio.music"));
     p->vol[2] = uint32_t(xsgcfg::GetInt("audio.effects"));
     p->vol[3] = uint32_t(xsgcfg::GetInt("audio.voice"));
+    p->vol[4] = uint32_t(xsgcfg::GetInt("audio.movie"));
     if (restart) p->restart = 1;
     p->valid = 1;
     __atomic_store_n(&p->seq, s + 2, __ATOMIC_RELEASE);

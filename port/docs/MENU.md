@@ -354,6 +354,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] auto_battle` | `1` | 0, 1 | live | – | The fights have a button (L3) with which the party fights by itself until any other button is pressed. |
 | `[game] auto_battle_items` | `basic` | basic, all | live | – | The items the auto battle may use: those the shops sell (Med Kit, S and DX, Ether Pack and S, Revive), or any that heals, revives or gives back EP. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
+| `[game] turbo_sound` | `cutscenes` | cutscenes, always, never | live | – | What of the sound runs with the picture under fast-forward, at its own pitch: a cutscene's and a movie's, all of it (up to 4x), or none (as before 2026-12-26). |
 | `[game] turbo_button` | `extra` | none, l3, r3, extra | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). `extra`: the first the pad has of the touchpad, the right then left back paddle, and Share / Mic / Capture (not on Windows); the Controls pages name it in a key cap, having no picture for it. |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] skip` | `hold` | hold, press | live | – | How a cutscene is skipped: hold Triangle (the Menu key) for a second, or press it while the prompt shows. |
@@ -389,7 +390,10 @@ environment variable the setting took over; it is no longer read.
 | `[audio] master` | `100` | 0..100 | live | – | Master volume. |
 | `[audio] music` | `100` | 0..100 | live | – | Music volume. |
 | `[audio] effects` | `100` | 0..100 | live | – | Effects volume. |
-| `[audio] voice` | `100` | 0..100 | live | – | Voice and movie volume. |
+| `[audio] voice` | `100` | 0..100 | live | – | Voice volume (the cutscenes' voices and music stream). |
+| `[audio] movie` | `100` | 0..100 | live | – | Movie volume. A settings file without it takes `voice`'s value once. |
+| `[audio] device` | (empty) | text | live | – | The sound device by its name (empty: the system's default). While it is not there the default plays. |
+| `[audio] latency` | `normal` | normal, low, high | live | – | Sound queued ahead of the device: about 25, 50 or 100 ms. |
 | `[audio] music_repeat` | `all` | off, all, one | live | – | The Theater's music player, when a piece has ended: the next one, round the list (all), the same again (one), or nothing (off). |
 | `[audio] music_shuffle` | `0` | 0, 1 | live | – | 1: the music player plays its pieces in a shuffled order. |
 | `[audio] music_fade` | `0` | 0, 1 | live | – | 1: the music player fades a piece that goes round out after its second round (0: it goes round as in the game). |
@@ -850,9 +854,11 @@ installed. A build between two releases counts as the release before it.
 
 Tab multiplies the vblank rate by `[game] turbo_speed` (the game's logic, animation and script
 waits all run per vblank, so everything speeds up together); a "▶▶ x3" badge shows in the top-left
-corner. Music plays on at normal speed and effects at half volume. The voices of a cutscene and a
-movie's sound go by the picture (STAGE10_SOUND.md §4): at 2x they are heard, faster; above that they
-are silent, and in step again as soon as it ends. With `turbo_toggle = 1` a press switches it on and
+corner. Effects play at half volume. `[game] turbo_sound` says what else (STAGE10_SOUND.md §4): by default
+the voices and sound of a cutscene and a movie run with the picture at their own pitch, whole lines at
+2x–4x, snatches at half volume at 8x, silence above 16x, and in step again as soon as it ends; music
+and effects elsewhere keep their pace. `always` speeds up all of the sound (up to 4x), `never` keeps the
+old way (music at its pace, voices faster at 2x, silent above). With `turbo_toggle = 1` a press switches it on and
 off; otherwise it lasts while Tab is held. Binding Tab in `[keyboard]` gives the key to the game instead.
 
 ## Battle speed

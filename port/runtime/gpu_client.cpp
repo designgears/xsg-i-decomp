@@ -1027,7 +1027,7 @@ extern "C" int xsg_gpu_pad_read(unsigned* buttons, unsigned char stick[4], unsig
 /* Once per vblank (kernel.c): the menu's live settings.  Returns 1 and fills
    the out values when they changed since the last call (frame_us may be
    XSG_GPU_FRAME_US_KEEP); a restart request does not return. */
-extern "C" int xsg_gpu_settings_poll(unsigned* frame_us, int* audio_on, int vol[4]) {
+extern "C" int xsg_gpu_settings_poll(unsigned* frame_us, int* audio_on, int vol[5]) {
     static GpuSettings last;
     static bool have;
     GpuSettings s;
@@ -1040,7 +1040,7 @@ extern "C" int xsg_gpu_settings_poll(unsigned* frame_us, int* audio_on, int vol[
     have = true;
     *frame_us = s.frame_us;
     *audio_on = int(s.audio_on);
-    for (int i = 0; i < 4; ++i) vol[i] = int(s.vol[i]);
+    for (int i = 0; i < 5; ++i) vol[i] = int(s.vol[i]);
     return 1;
 }
 

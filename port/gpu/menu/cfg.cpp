@@ -141,6 +141,13 @@ void Load() {
         g_dirty = true;
         g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
     }
+    // [audio] voice was the movies' volume too: a file without [audio] movie keeps them together.
+    if (const std::string* v = Lookup("audio", "voice"); v && !Lookup("audio", "movie")) {
+        Set("audio.movie", *v);
+        Log("[audio] movie = %s, as voice", v->c_str());
+        g_dirty = true;
+        g_dirty_at = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+    }
     // [renderer] engine = classic and native = 0|1 of older files, and the classic renderer is gone: any engine but new and ps2 is
     // new, the GS alone (native = 0) ps2 (the game reads them so too, settings.c).
     if (auto it = g_ini.find("renderer"); it != g_ini.end()) {

@@ -891,13 +891,14 @@ static void output_fill(int frames)
 }
 
 /* The player's volumes, Q15.  The master one comes last, after the recording. */
-static volatile int master_want = 32768, class_gain[3] = {32768, 32768, 32768};
+static volatile int master_want = 32768, class_gain[4] = {32768, 32768, 32768, 32768}; /* music, effects, voice, movie */
 static void mix_gains(int fast)
 {
     static volatile int quieter; /* fast-forward crowds the effects of N seconds into one */
     if (fast >= 0)
         quieter = fast;
-    spu2_set_mix_gains(class_gain[0], quieter ? class_gain[1] / 2 : class_gain[1], class_gain[2]);
+    /* a movie's sound is a stream like a scene's voices, with its own volume */
+    spu2_set_mix_gains(class_gain[0], quieter ? class_gain[1] / 2 : class_gain[1], class_gain[xsg_mpeg_playing() ? 3 : 2]);
 }
 
 static void output(int16_t *s, int frames, int deaf)
@@ -1189,11 +1190,11 @@ static void *audio_thread(void *p)
 
 /* ---- entry points (iop.c) ------------------------------------------- */
 /* In-game menu (kernel.c, per vblank when changed): audio on/off and the
- * master / music / effects / voice volumes in percent. */
-void xsg_sound_set_volume(int on, const int vol[4])
+ * master / music / effects / voice / movie volumes in percent. */
+void xsg_sound_set_volume(int on, const int vol[5])
 {
-    int q[4];
-    for (int i = 0; i < 4; i++) {
+    int q[5];
+    for (int i = 0; i < 5; i++) {
         int v = vol[i] < 0 ? 0 : vol[i] > 100 ? 100 : vol[i];
         /* a perceptual curve: percent squared (50 % = -12 dB) */
         q[i] = v * v * 32768 / 10000;
@@ -1201,11 +1202,11 @@ void xsg_sound_set_volume(int on, const int vol[4])
     if (!on)
         q[0] = 0;
     master_want = q[0];
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 4; i++)
         class_gain[i] = q[i + 1];
     mix_gains(-1);
-    xsg_logf("[settings] audio %s, volume master %d music %d effects %d voice %d (Q15 %d/%d/%d/%d)\n",
-             on ? "on" : "muted", vol[0], vol[1], vol[2], vol[3], q[0], q[1], q[2], q[3]);
+    xsg_logf("[settings] audio %s, volume master %d music %d effects %d voice %d movie %d (Q15 %d/%d/%d/%d/%d)\n",
+             on ? "on" : "muted", vol[0], vol[1], vol[2], vol[3], vol[4], q[0], q[1], q[2], q[3], q[4]);
 }
 
 int xsg_sound_enabled(void)

@@ -231,7 +231,7 @@ typedef struct {
     volatile uint32_t valid;       /* 1 once xsg-gpu publishes settings */
     volatile uint32_t frame_us;    /* vblank period in us; 0 = uncapped; FRAME_US_KEEP = no change */
     volatile uint32_t audio_on;    /* 0 = muted */
-    volatile uint32_t vol[4];      /* master, music, effects, voice: 0..100 (percent) */
+    volatile uint32_t vol[5];      /* master, music, effects, voice, movie: 0..100 (percent) */
     volatile uint32_t restart;     /* nonzero: the game restarts itself (re-exec) */
     volatile uint32_t open_req;    /* the game asks for the system screen: bumped per request (title Settings) */
     volatile uint32_t quit_req;    /* ... or to quit (title Quit) */
@@ -241,7 +241,7 @@ typedef struct {
     volatile uint32_t photo_step;  /* photo mode (HOLD_PHOTO): bumped, the game goes on by one step and stands still again; outside seq */
     volatile uint32_t photo_party[2];  /* ... and the game's answer while it stands: the actors of the party and what they hold, bit slot - 1 */
     volatile uint32_t photo_leader;    /* ... the slot of the party's leader (actor + 1), 0 none */
-    uint32_t reserved[15];
+    uint32_t reserved[14];
 } GpuSettings;
 #define XSG_GPU_HOLD_SCREEN 1u     /* the system screen is up, or wanted */
 #define XSG_GPU_HOLD_AWAY 2u       /* the window is in the background: silence too */

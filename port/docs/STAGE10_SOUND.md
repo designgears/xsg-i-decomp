@@ -229,11 +229,28 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
   0.4 % (7 cents). Further off, a few milliseconds are repeated or left out where the waveform
   matches (crossfades of 10 ms: a time stretch between 0.5 and 2.5 times, at the right pitch), or
   silence is lengthened. More than 150 ms early (the game stalls): silence until it goes on.
-* *Fast-forward.* When 24 vblanks take less than 1/1.3 of their time the game runs `quick`: effects
-  play at half volume (they crowd), music goes on in real time. Up to 2.1 times real time the voices
-  are heard, faster, in step; above that the stream is silent but read on, so that it is right the
-  moment it is heard again, some 60 ms after the last fast vblank. Effects that began meanwhile and
-  whose sample would have ended by now are faded out.
+* *Fast-forward.* When 24 vblanks take less than 1/1.3 of their time the game runs `quick` (4 when
+  the game says the vblank period is under 12.5 ms, as Tab's is: `xsg_sound_fast`); it is over 4
+  vblanks after the pace falls under 1.12, or at once when the game says so. Effects play at half
+  volume (they crowd). What else happens is `[game] turbo_sound` (2026-12-26):
+  * `cutscenes` (the default): a stream is *stretched* (WSOLA, `grain` in `stream_sync.c`): grains of
+    30 ms are played at their own rate, one after the other, each crossfaded over 10 ms from the end
+    of the one before at the place within 16 ms where the waveforms match best; the next starts
+    `(speed − 1) × 15 ms` further on, so that each grain's middle is heard with its picture. So the
+    pitch stays and a line is whole, only faster. Above 5x the grains get longer (up to 60 ms at
+    10x) and play at half volume: snatches of each line, still at their pitch, which sound less bad
+    than a chirp of short ones. Above 16x (back at 12x) the stream is silent but read on, so that it
+    is right the moment it is heard again. While a stream or movie plays the driver's clock runs at
+    the picture's pace too, up to 4x (`tempo` in `iop_sound.c`: the IOP timer counts faster), so
+    music and effects of the scene keep with it, at their pitch; sequenced music above 4x falls
+    behind. Read that far ahead (the device's lag times the pace), the stream is up to a second ahead
+    of the picture when fast-forward ends; the last second is kept (`PAST`), and one grain steps back
+    onto the picture, so the sound goes on in step at once instead of waiting in silence.
+  * `always`: the driver's clock follows the pace (up to 4x) in the field and in fights too.
+  * `never`: as before: music in real time; up to 2.1 times real time the voices are heard,
+    faster, by the splices below (their pitch kept), above that silent but read on.
+
+  Effects that began meanwhile and whose sample would have ended by now are faded out.
 * *The end.* The EE closes a stream (and with it the disc stream that keeps the field's menu shut)
   when its own ring is empty and RSSD's ring of 4 blocks has 3 free. Its game loop asks once a
   frame; at 60 fps a block lasts 4.5 frames, so it always sees the 3. Under fast-forward one turn of
@@ -254,7 +271,10 @@ every second of fast-forward moved the two apart for the rest of the scene (#3, 
 
 `port/tests/test_stream_sync.c` checks all of this without a game (a made-up voice whose third
 channel carries the time): vblanks on time, in pairs, uneven, 45 a second, a hitch, a stall,
-fast-forward 3x and 8x, 120 Hz.
+fast-forward 3x and 8x, 120 Hz; and stretched at 2, 3, 4, 8 and 12x (`stretches`): within 7 ms of
+real time of the picture at 2–4x (15 and 19 ms at 8 and 12x), never silent, no clicks, and a chord
+under the voice 33–60 dB stronger at its own pitch than at the pitch played that much faster would
+have; and fast-forward as the game tells it (3x, 4x, 8x), in step again within 5 ms after it.
 
 Measured (2026-12-24, headless): `soundlog.py heard` cuts pieces of 0.25 s out of the recording and
 finds them again in the stream's file on the disc, which gives the moment that was heard without
@@ -267,6 +287,7 @@ asking the driver.
 | the same, stand-stills of 60, 150, 400 and 1500 ms, then 12 s at 45 vblanks a second | 5.1 s behind at the end | under 1 ms at the end; within 25 ms during the 45 |
 | the same, four pauses (START) of 3, 2, 1.3 and 2.5 s | | within 4 ms after each (as a PS2 does it: whole blocks of 74.7 ms) |
 | PROLOGUE.PSS, a stand-still of 300 ms, then 4 s at 3.0x | 7.7 s ahead at the end | 7 ms when the voices came back, under 1 ms 9 s later |
+| ev1010, `turbo_sound = cutscenes`, 4 s each of Tab at 2, 3, 4, 8x and unlimited (16x here), 3 s between (`.work/tools/ffsound/ff.py`, `ffcheck.py`; 2026-12-26) | | 1–3 ms on average, at worst 8–25 ms at 2–4x, 40 ms at 8 and 16x; no holes at 2–8x, one of 43 ms at 16x; 20 ms pieces found again on the disc at their pitch: all at 2–8x, 43 of 51 at 16x; in step within 20 ms after each |
 
 No clicks in any of them (`soundlog.py clicks`). The driver ends a stream by setting its volume to 0,
 from one sample to the next; an outside voice takes 5 ms for a change of volume.
@@ -410,7 +431,19 @@ SDL3 audio stream: PipeWire, PulseAudio or ALSA, whichever SDL picks, on the def
 
 * **Pull model.** SDL's audio thread takes frames from the ring at the device's pace, so a
   stalled render loop does not stall the sound.  The game renders what tops the ring up to
-  40 ms (`RING_TARGET_MS`) every 2 ms, which locks the two clocks without resampling.
+  40 ms (`ring_target_ms`) every 2 ms, which locks the two clocks without resampling.
+* **Latency** (`[audio] latency`, 2026-12-26): low, normal, high: the ring is kept 20, 40 or 80 ms
+  full and SDL's device buffer asked for 256, 512 or 1024 frames, about 25, 50 and 100 ms in all.
+  Low suits a quick PC, high one whose sound crackles (a busy CPU, Bluetooth). Live; a change
+  reopens the device.
+* **Device** (`[audio] device`, the System page lists them by name): empty is the system's default,
+  which SDL moves to a new default by itself (headphones plugged in). A named device is opened by
+  name; when it is unplugged SDL ends its stream, xsg-gpu sees the name gone from the list (it looks
+  once a second) and plays on the default, and goes back to the named one when it is there again.
+  The name is kept, so a device that comes and goes keeps its place; the page lists a missing one
+  last, "Not connected". Tested with SDL's disk and dummy drivers only (nothing heard on the test PC).
+* **Movies** have their own volume (`[audio] movie`); a settings file from before it takes its
+  value from `voice` once, so it sounds as before.
 * **Gaps.** If the IOP is held back past the buffer (§4), the device holds the last sample, decaying
   to silence (about 1 ms), and ramps the sound back in over 2 ms.  xsg-gpu's 600-vsync log line
   counts these as "audio underruns".
