@@ -43,7 +43,7 @@ const PageDef kPageDef[kPages] = {
     {N_("Techs"), PageTech, PM_TOP_TECH}, {N_("Skills"), PageSkills, PM_TOP_SKILLS}, {N_("Equip"), PageEquip, PM_TOP_CHARS},
     {N_("A.G.W.S."), PageAgws, PM_TOP_AGWS}, {N_("U.M.N."), PageUmn, PM_TOP_UMN},   {N_("Progress"), PageProgress, -1},
     {N_("Map"), PageMap, -1},             {N_("Log"), PageLog, -1},             {N_("Saves"), PageSave, -1},
-    {N_("System"), PageSystem, -1},
+    {N_("System"), PageSystem, -1},      {N_("Help"), PageHelp, -1},
 };
 
 struct {

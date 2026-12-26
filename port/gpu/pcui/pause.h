@@ -7,11 +7,11 @@ namespace pcui {
 
 /* What the player chose on it */
 enum class PauseGo { kStay, kSettings, kBindings };
-/* The calm list (Resume, Settings, Controls, Load, the ways out), the controls at a glance, or the saves to load.  Resume and the ways out it does
+/* The calm list (Resume, Settings, Controls, Help, Load, the ways out), the controls at a glance, or the saves to load.  Resume and the ways out it does
    itself; Back on the list is pcui.cpp's (it closes), on the controls it goes back to the list. */
 PauseGo PausePage(const R& body);
 void PauseBack();                  // the settings went back to it: the list, with the focus on Settings
-const char* PauseTitle();          // the header's: "Paused", "Controls", "Load"
+const char* PauseTitle();          // the header's: "Paused", "Controls", "Help", "Load"
 const char* SysTitle();            // page_system.cpp: the same, or "Settings"
 /* Moving, talking, the menu, pause and fast-forward, by the device in use, at r's top left (the new game's screen); returns the height */
 float FirstControls(const R& r);

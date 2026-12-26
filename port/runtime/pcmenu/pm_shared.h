@@ -19,6 +19,7 @@
 #include "pm_chars.h"
 #include "pm_cheats.h"
 #include "pm_ether.h"
+#include "pm_help.h"
 #include "pm_items.h"
 #include "pm_log.h"
 #include "pm_newgame.h"
@@ -72,6 +73,7 @@ typedef struct {
     PmBook book;                /* shown in the Progress page */
     PmMix mix;
     PmMusic music;
+    PmHelp help;                /* the Help page's: the battle tutorial's pages, from the disc */
 } PmShared;
 
 /* The pages' game side, in PM_PAGE_* order: X(page, member, publish, cmd) */
@@ -93,6 +95,7 @@ typedef struct {
     X(PM_PAGE_NEWGAME, newgame, pm_newgame_publish, pm_newgame_cmd) \
     X(PM_PAGE_BOOK, book, pm_book_publish, pm_book_cmd) \
     X(PM_PAGE_MIX, mix, pm_mix_publish, pm_mix_cmd) \
-    X(PM_PAGE_MUSIC, music, pm_music_publish, pm_music_cmd)
+    X(PM_PAGE_MUSIC, music, pm_music_publish, pm_music_cmd) \
+    X(PM_PAGE_HELP, help, pm_help_publish, pm_help_cmd)
 
 #endif

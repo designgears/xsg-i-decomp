@@ -26,6 +26,7 @@ void PageMap(const R& body);
 void PageSave(const R& body);
 void SavesFresh();              // its list starts afresh, as when the page is entered (the pause page's Load)
 void PageSystem(const R& body);
+void PageHelp(const R& body);
 void PageShop(const R& body);
 void PageTheater(const R& body);
 /* The randomizer's rows on the new game's screen (page_random.cpp): the switch alone, or with it on the seed and what is mixed too.
@@ -63,7 +64,7 @@ bool Entered();
 bool Back();                       // a page asks: true once when back was pressed; it is then taken
 void CloseMenu();
 /* Goes to another page (System from a hint, Equip from Party...). */
-enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgProgress, kPgMap, kPgLog, kPgSave, kPgSystem, kPages };
+enum PageId { kPgParty, kPgItems, kPgEther, kPgTech, kPgSkills, kPgEquip, kPgAgws, kPgUmn, kPgProgress, kPgMap, kPgLog, kPgSave, kPgSystem, kPgHelp, kPages };
 void GoPage(PageId id);
 /* A file dropped on the window: PS2 saves to import (page_save.cpp). */
 void SaveDrop(const std::string& path);

@@ -108,6 +108,19 @@ static void publish_options(void)
     unlock_page(PM_PAGE_OPTIONS);
 }
 
+/* The battle tutorial's pages for the Help view, also at the title: read once, then the same each time */
+static void publish_help(void)
+{
+    static PmHelp h;
+
+    pm_help_publish(&h);
+    if (!memcmp(&sh->help, &h, sizeof h))
+        return;
+    lock_page(PM_PAGE_HELP);
+    memcpy(&sh->help, &h, sizeof h);
+    unlock_page(PM_PAGE_HELP);
+}
+
 static void publish_screen(int screen, int arg)
 {
     lock_page(PM_PAGE_CORE);
@@ -225,6 +238,7 @@ int xsg_pm_hold(void)
             if (under == PM_SCREEN_NONE)
                 xsg_gpu_backdrop();     /* else the menu below has its own already */
             publish_options();
+            publish_help();
             publish_screen(PM_SCREEN_SYSTEM, xsg_in_game ? 1 + xsg_theater_on() : 0);
         } else if (!screen && shown) {
             publish_screen(under, under_arg);

@@ -1,7 +1,7 @@
 /* The native PC UI: the pause page.  Esc (F1, the pad's View) over a running game shows a short list first, as PC games
  * do: Resume, Settings, Controls, photo mode and the ways out, with the story's current goal beside it.  Settings opens the
  * settings (page_system.cpp) and Back there comes back here.  Controls shows every key and button at a glance, as they
- * are bound now, with the way to change them.
+ * are bound now, with the way to change them.  Help is the menu's Help page (page_help.cpp).
  *
  * Load shows the saves with only loading (page_save.cpp, PM_SAVE_CTX_PAUSE): the game, held still under the system screen,
  * lists them when asked and goes back to the title to start one, as the menu's Saves page and F9 do (pm_system.c).  Not
@@ -25,7 +25,7 @@
 namespace pcui {
 namespace {
 
-enum View { kList, kControls, kLoad };
+enum View { kList, kControls, kLoad, kHelp };
 View g_view;
 bool g_listed;                  // Load: the game has listed the saves for it
 int g_at;                       // the list's focus
@@ -39,6 +39,7 @@ std::vector<Way> Ways() {
         {N_("Resume"), ic::kPlay, CloseMenu, false},
         {N_("Settings"), ic::kGearSix, [] { g_go = PauseGo::kSettings; }, false},
         {N_("Controls"), ic::kGameController, [] { g_view = kControls, g_t = ui.t; }, false},
+        {N_("Help"), ic::kBookOpen, [] { g_view = kHelp, g_t = ui.t; }, false},
     };
     if (!InTheater() && xsgcfg::ModernUi())     // the classic UI loads from its memory cards, at the title
         w.push_back({N_("Load"), ic::kFolderOpen, [] {
@@ -245,6 +246,13 @@ PauseGo Controls(const R& body) {
     return g_go;
 }
 
+PauseGo Help(const R& body) {
+    PageHelp(body);
+    Hint(kBack, _("Back"));
+    if (Back()) g_view = kList, g_t = ui.t;
+    return PauseGo::kStay;
+}
+
 PauseGo Load(const R& body) {
     if (g_listed) PageSave(body);
     else Text(kRow, body.x, body.y + 60, c::kText3, _("Reading the saves\xe2\x80\xa6"));
@@ -260,7 +268,7 @@ PauseGo PausePage(const R& body) {
     const float come = Smooth(float(ui.t - g_t) / 0.16f), keep = ui.a;
     ui.a *= come;
     const R b{body.x + (1 - come) * (g_view == kList ? -18.0f : 18.0f), body.y, body.w, body.h};
-    const PauseGo go = g_view == kList ? Menu(b) : g_view == kControls ? Controls(b) : Load(b);
+    const PauseGo go = g_view == kList ? Menu(b) : g_view == kControls ? Controls(b) : g_view == kHelp ? Help(b) : Load(b);
     ui.a = keep;
     if (go != PauseGo::kStay) g_view = kList;
     return go;
@@ -327,6 +335,6 @@ float PauseButton(float x, float cy, float h, bool draw) {
     return w > 0 ? w : KeyCap(KeyOf(xsginput::kPauseMenu), x, cy, h, c::kText, draw);
 }
 
-const char* PauseTitle() { return g_view == kControls ? _("Controls") : g_view == kLoad ? _("Load") : _("Paused"); }
+const char* PauseTitle() { return g_view == kControls ? _("Controls") : g_view == kLoad ? _("Load") : g_view == kHelp ? _("Help") : _("Paused"); }
 
 }  // namespace pcui
