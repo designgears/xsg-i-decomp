@@ -304,7 +304,8 @@ Barlow lacks: Latin Extended, Greek, Cyrillic, Vietnamese, more punctuation and 
 size the interface uses; Barlow's own letters stay Barlow's. Where several fonts have a letter, the first mod's is used.
 Chinese, Japanese and Korean only as far as the language in use needs them (TRANSLATING.md): all their thousands of
 letters at every size would not fit in the interface's texture.
-A font larger than 32 MB, or not TrueType or OpenType, is left out (the log says which).
+A font larger than 32 MB, not TrueType or OpenType (CFF2 and color bitmap fonts are not read), or damaged (cut short, or with
+parts that point outside it) is left out, and the log says which: the interface goes on with its own letters.
 
 ## textures/
 

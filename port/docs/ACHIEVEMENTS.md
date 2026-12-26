@@ -86,7 +86,9 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
   scheme, host and port. Anything else is refused before a connection; redirects are not followed.
 - **User-Agent:** `XenosagaPC/0.1 (Linux) rcheevos/12.5` (Windows on Windows), `CLIENT_NAME` in `achievements.c`. A placeholder: the name is the
   owner's to choose and to register with RAdmin.
-- **Badges** go into `~/.cache/xsg/achievements/` (Windows `%LOCALAPPDATA%/xsg/cache/achievements`), one file per address.
+- **Badges** go into `~/.cache/xsg/achievements/` (Windows `%LOCALAPPDATA%/xsg/cache/achievements`), one file per address. They are
+  PNGs and only PNGs are read (stb_image 2.26's JPEG reader goes past its tables on a damaged file); a copy that cannot be read, cut short or
+  damaged, is removed and fetched again the next time it is wanted.
 - **Without xsg-gpu** (`renderer.gs` not `gpu`) the client does not start; the settings say why.
 
 ## Memory: PS2 addresses in the port

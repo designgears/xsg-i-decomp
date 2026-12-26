@@ -425,6 +425,14 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   a real pad, a real window, the Mac.
 
 ## Bugs
+- The caches have no limit and keep what is no longer used (2026-12-26): the new engine's enhanced textures (`eg_surface.cpp`,
+  `~/.cache/xsg/textures`, one file per texture and way of making it), the art book (`book`) and the art (`art*.rgba`). The test runs'
+  shared cache reached 1.2 GB in 10,813 texture files and 222 MB of book in a day. Wanted: a cap (a few GB), the oldest read first to go,
+  and files of another `kMagic` removed.
+- stb_image's JPEG reader (2.26) goes past its Huffman tables on a damaged file (`port/tests/fuzz`, 2026-12-26). The badges and the
+  PNG readers no longer build it in; the U.M.N.'s pictures still are read by it. They come from the disc, which a player could change:
+  read them by the game's decoder behind `pm_thumb.c`-like checks, or by a newer stb_image.
+- The update check reads `v%d.%d.%d` from the answer with `sscanf`: a number past an int is undefined (no memory is touched).
 - A fight's sound area for an A.G.W.S. (spec/fights.md, The fight's areas): its bank and its three weapons' sounds are loaded into
   0x50000 and were not measured, since the weapons' sound names come from the script (`srs.c sefGetEffectName`).
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
@@ -701,6 +709,10 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 
 ## Never tested
 
+- The thread checker (TSan) on xsg-gpu and the game, and an hour of play under the address checker (2026-12-26): not run. The parsers
+  of files from others were run under ASan and UBSan alone (`port/tests/fuzz`); the game itself only under `XSG_SANITIZE` (UBSan).
+  Of the other files from others, `.po` files were read in the code (bounded); control profiles, mod tables, `mod.ini`, texture packs'
+  folders and the internet's answers (update check, achievements) were not given damaged files.
 - Upgrading from an older release (`MENU.md`, Coming from v0.1.48 and before; 2026-12-26): only the v0.1.48 Linux release, run
   headless in a home of its own (`.work/tools/upgrade/scripts/`), then today's 64-bit game on Linux. Not the Windows or Mac
   releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. v0.1.46's settings.ini was

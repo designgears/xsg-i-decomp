@@ -156,7 +156,11 @@ The header also carries what the port keeps beside the PS2 state: the map's trai
 - `game.memcard_dir` naming a card image: `memcard.c` reads it into memory and answers the game's card calls from it
   (`ps2_card_find` / `_list` / `_read`); writes, new folders and deletes get libmc's "no permission" (-5).
 - Times from PS2 cards are converted from Japanese time (the console's clock runs on it). `mc0` has local time.
-- Pictures of imported saves are decoded once by the game's `xglJpegDecode` and stored as RGB: the UI only sees RGB.
+- Pictures of imported saves are decoded once by the game's `xglJpegDecode` and stored as RGB: the UI only sees RGB. That decoder trusts
+  its input (table lengths, codes, runs of zeros, the end), so only a picture the game itself could have written is given to it
+  (`pm_thumb.c`): the game's header with only the density, quality tables and frame size its own, 128 x 112 in 4:4:4, and data that
+  decodes with the header's tables to exactly the picture's blocks before the end marker. Any other is left black; the save is imported
+  as before. `port/tests/fuzz/fuzz_save.c` gives the decoder damaged pictures with and without that check.
 - `PM_SAVE_EXPORT` writes a `.psu` with the game's own icon files. A save made in the field has a map the PS2 list does not
   know: the PS2 shows its first name, "Woglinde Lab", but loads it.
 - Checked 2026-12-25 (`.work/tools/discs/`): a card of 40 saves (`cardtest build`) and the Saves page's export of 9 read

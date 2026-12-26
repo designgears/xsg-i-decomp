@@ -142,6 +142,9 @@ open.  A fresh profile: `env HOME=/tmp/h XDG_CONFIG_HOME= ...` with
 The picture at the top was made so (2026-12-25): a 1280 x 800 window, the image dropped by
 `SETUP_DROP` from an empty home mounted as `/home/player`, xsg-gpu's own `SHOT`, then `SETUP=quit`.
 `python3 port/tools/doc_links.py` lists links in README.md and port/docs that point to no file.
+It is one of the quick checks of `port/tests/check.sh` (the build, no game data, these links, the settings table against
+MENU.md, the readers of files from others given damaged files: [tests/fuzz](../tests/fuzz/README.md)), about two minutes on a build
+that is there; `.github/workflows/checks.yml` runs it on every push and before the release builds anything.
 
 Verified 2026-11-12 (Hyprland, workspace 9): setup shown, a wrong ISO (SLES boot)
 rejected, the real image (via a symlink `My Games/Xenosaga ü disc.img`) found,

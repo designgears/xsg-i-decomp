@@ -320,6 +320,10 @@ environment variable the setting took over; it is no longer read.
 | `[display] monitor_last` | `` | a display's name | kept by the game | – | The display the game was on last, written when the window comes to another one. |
 | `[display] present` | `mailbox` | mailbox, fifo, immediate, auto | live | `XSG_GPU_PRESENT` | Swapchain present mode (fifo = vsync; replaces XSG_GPU_VSYNC=1). |
 | `[display] frame_rate` | `original` | original, 60, 120, 144, 165, 240, display, unlimited | live | – | Pictures a second: the game's own (30 mostly), or others drawn between them (new engine). The game's speed stays what it is; it is seen one of its pictures later. |
+| `[display] hdr` | `0` | 0, 1 | live | – | HDR output, when the screen is in HDR mode (otherwise SDR, as before); the interface stays at paper white, lamps and spells of the new renderer go brighter. |
+| `[display] hdr_white` | `auto` | auto, 100, 140, 200, 250, 300, 400, 500 | live | – | HDR: paper white in nits, how bright white of the picture and the interface is. auto: the system's SDR brightness. |
+| `[display] hdr_peak` | `auto` | auto, 400, 600, 800, 1000, 1500, 2000, 4000 | live | – | HDR: the brightest a highlight may be, in nits. auto: what the screen reports. |
+| `[display] hdr_format` | `auto` | auto, scrgb, hdr10 | live | – | HDR: how it goes to the screen. auto: scRGB where the driver offers it, else HDR10. |
 | `[display] aspect` | `4:3` | 4:3, 16:9, stretch | live | `XSG_GPU_ASPECT` | Display aspect ratio. |
 | `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window, or integer scaling: whole multiples of 448 lines. Only for a picture of the PS2's lines (engine = ps2, or resolution = exact). |
 | `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | How a picture of the PS2's lines (engine = ps2, or resolution = exact) is enlarged to the window. The new engine draws others at the window's size. |
@@ -351,6 +355,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] photo_key` | `f8` | none, f2, f3, f4, f6, f7, f8, p, home, insert | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[display] photo_button` | `r3` | none, r3, l3, l3+r3 | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[display] photo_double` | `0` | 0, 1 | live | – | Photo mode's pictures at twice the size. |
+| `[display] inspector` | `0` | 0, 1 | live | – | An inspector for modders and testers (the `` ` `` key, or View with LB and RB held): the room, its people, scripts, sounds and files read. It changes nothing in the game. |
 | `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
 | `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
 | `[display] crt_interlace` | `1` | 0, 1 | live | `XSG_GPU_CRT_INTERLACE` | CRT: one beam per field line, blending odd and even lines as an interlaced TV. |
@@ -362,11 +367,13 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] gs` | `gpu` | gpu, soft, both | restart | `XSG_GS` | GS backend: gpu (xsg-gpu, the menu), soft (software GS, no window/menu), both (compare). |
 | `[renderer] native_scale` | `auto` | auto, 1, 2, 3, 4, 5, 6, 7, 8 | live | `XSG_GPU_NATIVE_SCALE` | With resolution = exact: 448 lines times this. auto: what the window's height needs. |
 | `[renderer] sky` | `enhanced` | original, enhanced | live | | Skies and stars: original (the PS2's pictures, their gaps and seams repaired), or enhanced (clouds and stars drawn at your resolution; not with engine = ps2). |
+| `[renderer] soft_particles` | `0` | 0, 1 | live | – | New renderer: effects fade out where they meet the floor and walls behind them, instead of ending in a straight line (an addition; the PS2 cut them). |
 | `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Any other value (older files: classic) is read as new; an older file with native = 0 and no engine, as ps2. |
 | `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
 | `[renderer] antialiasing` | `1` | 0, 1, 2 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA). High and Ultra take 2. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
+| `[renderer] texture_dump` | `0` | 0, 1 | live | – | New renderer: 1 writes each model texture once, when it is first drawn, into textures_written beside the mods folder, for texture packs (MODS_TEXTURES.md). |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
 | `[renderer] glow` | `0` | 0..100 | live | – | New engine: lamps, screens and other bright things that shine spill light over their edges, in percent. 0 = off. |
 | `[renderer] bounce_light` | `0` | 0..100 | live | – | New engine: light from lit floors and walls near a figure falls on it, in percent. 0 = off. |
@@ -498,6 +505,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] rebar` | (empty) | text | restart | – | 1: buffers streamed to the card each frame live in its memory (Resizable BAR); 0: in the computer's. Empty: in the card's when it lets the computer write over 1 GB of it. |
 | `[debug] vulkan_validation` | `0` | 0, 1 | restart | `XSG_GPU_VVL` | Check every Vulkan call, sync included, and log what is wrong (slow; needs the Vulkan validation layer). |
 | `[debug] card_basic` | `0` | 0, 1, blend | restart | – | 1: the new engine leaves out what it only uses where the graphics card has it (blending set while drawing, BC textures, anisotropic filtering, the driver's own copies, 16 bit targets), to try the ways without them. blend: only blending set while drawing, as on the Mac. |
+| `[debug] engine_alone` | `1` | 0, 1 | live | – | 0: with the new renderer the PS2 chip is fed as well (the GS picture to compare with). |
 | `[debug] pmode_raw` | `0` | 0, 1 | restart | `XSG_GPU_PMODE_RAW` | Scan out PMODE as the game wrote it. |
 | `[debug] stream` | (empty) | text | restart | `XSG_STREAM` | Raw 512x448 RGB24 live stream FIFO path. |
 | `[debug] agent_keys` | `0` | 0, 1 | restart | – | Test: the agent's buttons go along with the player's keys and pads instead of replacing them. |
@@ -505,11 +513,22 @@ environment variable the setting took over; it is no longer read.
 | `[debug] jump` | (empty) | text | restart | – | Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c). |
 | `[debug] defocus9` | (empty) | text | restart | – | Test: FROM,TO: the dream's field interpolation (defocus type 9, EXTWRITE) between these vblanks in the field (port/runtime/rooms.c). |
 | `[debug] engine_extwrite` | `1` | 0, 1 | restart | – | 0: the new renderer leaves out EXTWRITE's copy (defocus type 9, engine/eg_display.cpp), to see what it does. |
+| `[debug] engine_solid` | `1` | 0, 1 | restart | – | 0: the new renderer draws every part with its shader's discard, as before 2026-12-25: the same picture, slower (to compare). |
+| `[debug] engine_large` | (empty) | text | restart | – | from,to: the new renderer takes these steps for ones with something large missing, and keeps its last picture. |
+| `[debug] engine_kept` | (empty) | text | restart | – | The new renderer: what it keeps of models and textures, in the log every 300 vblanks. |
+| `[debug] engine_nap` | (empty) | text | restart | – | Milliseconds, at most, the new renderer's texture threads wait at random before each job (tests: work that comes late). |
+| `[debug] engine_fail` | (empty) | text | restart | – | The new renderer: every Nth texture image comes back empty, as when the graphics card's memory is full (tests). |
+| `[debug] engine_drops` | `0` | 0, 1 | restart | – | The new renderer: what it leaves out of its pictures (no model, no texture), by reason and name, in the log. |
+| `[debug] engine_shot` | (empty) | text | restart | – | The new renderer's pictures made at these vblanks, raw, into native_dir. |
+| `[debug] engine_mid` | (empty) | text | restart | – | The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir. |
+| `[debug] pipelines_seen` | (empty) | text | restart | – | A file: the pipelines a draw had to make itself are added to it, as they are met, and none are made ahead (port/tools/pipelines_list.py makes the list of those from it). |
+| `[debug] hdr_test` | (empty) | text | restart | – | HDR without a screen: a folder. The encoder's self test goes there at the start, and with display.hdr = 1 and a frame rate, the window's picture is encoded as for a screen of 200 and 1000 nits and written there, tone-mapped, every 120 pictures. |
 | `[debug] jump2` | (empty) | text | restart | – | Test: a second jump, SCENE[:N]@V, once the field runs at vblank V or later (port/runtime/rooms.c). |
 | `[debug] pos` | (empty) | text | restart | – | Test: place the player, X,Z@V;X,Z@V;... (vblanks ascending; Y from the floor height; port/runtime/rooms.c). |
 | `[debug] pos_log` | (empty) | text | restart | – | Test: log the player position every N vblanks. |
 | `[debug] room` | (empty) | text | restart | – | Test room by name: a scene plus pad steps (battle, battle_kosmos, menu, menu_skills, ...; port/runtime/rooms.c). |
 | `[debug] give_all` | `0` | 0, 1 | restart | – | At the first field: whole party, A.G.W.S., money and every item, weapon, ammo and accessory (rooms.c). |
+| `[debug] mix` | (empty) | text | restart | – | Test: a new game is a randomized one, SEED[:options] in hex (options 1 containers, 2 shops, 4 drops; port/runtime/xsg_mix.c). |
 | `[debug] scene_list` | `0` | 0, 1 | restart | – | Log every scene file on the disc at the first field. |
 | `[debug] skip_events` | `0` | 0, 1, jump | restart | `XSG_SKIP_EVENTS` | Skip story events (test runs; jump: until the debug.jump / room jump). |
 | `[debug] frame_us` | (empty) | text | restart | `XSG_FRAME_US` | Fixed vblank period in us (overrides game.fps_limit; 0 = unthrottled). |
@@ -551,6 +570,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] prof` | (empty) | text | restart | `XSG_PROF` | Sampling profiler output file. |
 | `[debug] prof_start` | (empty) | text | restart | `XSG_PROF_START` | Profiler start frame. |
 | `[debug] prof_hz` | (empty) | text | restart | `XSG_PROF_HZ` | Profiler rate (empty: 1000). |
+| `[debug] ps2_guard` | `0` | 0, 1 | restart | – | 1: log the game's reads and writes of the original program's PS2 addresses. |
 | `[debug] sound_log` | (empty) | text | restart | `XSG_SOUND_LOG` | Sound driver log level. |
 | `[debug] spu_trace` | (empty) | text | restart | `XSG_SPU_TRACE` | SPU2 trace folder. |
 | `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock. |
@@ -567,6 +587,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gpu_lost` | (empty) | text | live | – | Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again (STAGE9_GPU.md). |
 | `[debug] gpu_crash` | 0 | 0..100000 | live | – | Vblanks: each xsg-gpu that draws with the new engine crashes this many after it began (0: never), to try what the game does then (STAGE9_GPU.md). |
 | `[debug] game_crash` | 0 | 0..10000000 | live | – | A vblank: the game faults in its loop there (0: never), to try the crash report and the crash screen ([When the game stops](#when-the-game-stops)). |
+| `[debug] game_hang` | 0 | 0..10000000 | live | – | A vblank: the game's loop hangs there (0: never), to try what the watch does then (STAGE9_GPU.md). |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
 | `[debug] vu0_ref` | (empty) | text | restart | `XSG_VU0_REF` | 0: run the VU0 sin/cos program on the VU interpreter instead of its C version. |
 | `[debug] vu0_ref_check` | (empty) | text | restart | `XSG_VU0_REF_CHECK` | 1: run the VU0 C program and the interpreter, log differences. |
@@ -1162,6 +1183,12 @@ Its head goes to the log as well, as `[fatal]` lines; the first is the line it a
   addresses for `addr2line -f -e xsg`;
 * the log's last 16 KB.
 
+The home folder is written as `~` in all of it (the `[fatal]` lines of the log too, the log's tail included), and the
+RetroAchievements account's name as `(account)` (rcheevos and the port log it at login): a report players post in public names
+neither their computer's account nor that one. The home is `HOME`, on Windows `USERPROFILE`, matched as a whole folder name
+(`/home/bob` is not in `/home/bobby`), on Windows without regard to case and with either slash; the account's name as a whole word, in
+any case. The token itself is never logged.
+
 The build id finds the build the addresses belong to: on Linux the ELF one (`readelf -n`), on Windows the CodeView
 GUID and age as `llvm-readobj --coff-debug-directory xsg.exe` shows them, on macOS the LC_UUID as `dwarfdump --uuid`
 and macOS's own crash logs show it (the 32-bit Windows build has none).
@@ -1175,7 +1202,7 @@ scene and build in small print; Close (the default). Each box is as tall as its 
 `[display] text_size`), the panel as tall as the boxes make it and the buttons as wide as their labels; where the panel
 would reach the hints at the screen's foot, the path loses its middle ("…", its start and the file's name kept) to two
 lines, then one. On Linux and macOS the home folder shows as `~`, so a picture of the screen does not name the account;
-the report and "Open the report's folder" keep the whole path. Close, Escape or the window's close button end xsg-gpu as Quit
+"Open the report's folder" keeps the whole path. Close, Escape or the window's close button end xsg-gpu as Quit
 does (settings and pipeline cache saved), and with it the game. Headless it stands 90 frames, then ends, and "Open the
 report's folder" (`[debug] menu_test_set` `CRASH=folder`) only logs that it opened nothing: a test's press opened a
 file manager on the desktop (2026-12-25). The system's file dialogs (`pcui/file_dialog.cpp AskFile`) open none
