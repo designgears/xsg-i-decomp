@@ -260,6 +260,13 @@ static void notice(int code, const char *text)
     unlock_page(PM_PAGE_CORE);
 }
 
+/* The same from elsewhere in the runtime (mods_models.c: a mod's model being made) */
+void xsg_pm_notice(const char *text)
+{
+    if (xsg_pm_on())
+        notice(PM_OK, text);
+}
+
 /* ---- saves in the field ------------------------------------------------------------------------- */
 
 static unsigned field_frame; /* the vblank of the game loop's last turn */

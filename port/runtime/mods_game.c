@@ -9,6 +9,7 @@
  */
 #include "xsg_mods.h"
 #include "xsg_mods_game.h"
+#include "xsg_mods_models.h"
 #include "xsg_mods_sound.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
@@ -43,6 +44,7 @@ void xsg_mod_refresh(void)
     if (!xsg_mods_refresh())
         return;
     xsg_text_reset();
+    xsg_mods_models_scan();
     const int n = xsg_mods_count();
     if (!n) {
         xsg_logf("[mods] none\n");
@@ -54,8 +56,8 @@ void xsg_mod_refresh(void)
         for (char *c = m.problem; *c; c++)   /* one line in the log */
             if (*c == '\n')
                 *c = ' ';
-        xsg_logf("[mods] %d. %s (%s)%s: %d files, %d texts, %d tables, %d textures, %d fonts%s%s\n", i + 1, m.id, m.dir,
-                 m.on ? "" : " off", m.files[0], m.files[1], m.files[2], m.files[3], m.files[4], m.problem[0] ? "; " : "",
+        xsg_logf("[mods] %d. %s (%s)%s: %d files, %d texts, %d tables, %d textures, %d fonts, %d languages, %d models%s%s\n", i + 1, m.id, m.dir,
+                 m.on ? "" : " off", m.files[0], m.files[1], m.files[2], m.files[3], m.files[4], m.files[5], m.files[6], m.problem[0] ? "; " : "",
                  m.problem);
     }
 }
@@ -182,17 +184,17 @@ static int mod_name(const char *path, char *name, size_t size)
 
 int xsg_mod_has(const char *path)
 {
-    char name[400], rel[410], file[1800];
+    char name[400], rel[410], file[1800], from[1100];
     xsg_mod_refresh();
     if (!xsg_mods_active() || !path || !mod_name(path, name, sizeof name))
         return 0;
     snprintf(rel, sizeof rel, "files/%s", name);
-    return xsg_mods_find(rel, file, sizeof file);
+    return xsg_mods_find(rel, file, sizeof file) || xsg_mods_models_file(name, file, sizeof file, from, sizeof from);
 }
 
 int xsg_mod_open(const char *path)
 {
-    char name[400], rel[410], file[1800];
+    char name[400], rel[410], file[1800], from[1100];
     xsg_mod_refresh();
     if (!xsg_mods_active() || !path || !mod_name(path, name, sizeof name))
         return -1;
@@ -208,7 +210,9 @@ int xsg_mod_open(const char *path)
         xsg_inspect_mod(path, mod);
         return fd;
     }
-    if (xsg_mods_find(rel, file, sizeof file)) {
+    /* a model a mod has as a .glb, made into the disc's kind (mods_models.c) */
+    const int made = xsg_mods_models_file(path, file, sizeof file, from, sizeof from);
+    if (made || xsg_mods_find(rel, file, sizeof file)) {
         FILE *f = xsg_mods_fopen(file, "rb");
         long size = -1;
         if (f && fseek(f, 0, SEEK_END) == 0)
@@ -238,8 +242,8 @@ int xsg_mod_open(const char *path)
             mfd[fd - XSG_MOD_FD0].nfix = nfix;
             mfd[fd - XSG_MOD_FD0].rest = rest;
         }
-        xsg_logf("[mods] %s <- %s (%ld bytes)\n", path, file, size);
-        xsg_inspect_mod(path, file);
+        xsg_logf("[mods] %s <- %s (%ld bytes%s%s)\n", path, made ? from : file, size, made ? ", made: " : "", made ? file : "");
+        xsg_inspect_mod(path, made ? from : file);
         return fd;
     }
     if (xsg_text_file(path, &mem, &size) || xsg_tables_file(path, &mem, &size)) {

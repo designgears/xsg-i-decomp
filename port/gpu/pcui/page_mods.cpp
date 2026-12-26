@@ -36,6 +36,7 @@ const Kind kKinds[XSG_MOD_KINDS] = {   // in the XSG_MOD_* order
     {N_("Textures"), ic::kImage, NN_("%d texture", "%d textures")},
     {N_("Fonts"), ic::kPencilSimple, NN_("%d font", "%d fonts")},
     {N_("Interface texts"), ic::kMonitor, NN_("%d language", "%d languages")},
+    {N_("Models"), ic::kUser, NN_("%d model", "%d models")},
 };
 
 enum ItemKind { kItHead, kItAll, kItMod, kItNone, kItOpen, kItScan };
@@ -44,15 +45,16 @@ constexpr float kRowH = 54, kModH = 82, kNoneH = 170;
 
 std::vector<XsgMod> g_mods;     // as mods.c has them, in their order
 unsigned g_have;                // the xsg_mods_gen they are of
+unsigned g_notes;               // and the game's notes (a .glb it could not use) of
 std::vector<Item> g_items;
 int g_sel;
 bool g_moving;                  // the chosen mod goes up and down with the focus
 List g_list;
 
 void Load() {
-    const unsigned gen = xsg_mods_gen();
-    if (gen == g_have) return;
-    g_have = gen;
+    const unsigned gen = xsg_mods_gen(), notes = xsg_mods_notes_stamp();
+    if (gen == g_have && notes == g_notes) return;
+    g_have = gen, g_notes = notes;
     g_mods.resize(size_t(xsg_mods_count()));
     for (size_t i = 0; i < g_mods.size(); ++i) xsg_mods_get(int(i), &g_mods[i]);
 }

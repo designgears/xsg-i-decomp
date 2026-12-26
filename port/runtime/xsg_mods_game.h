@@ -23,6 +23,8 @@ int xsg_disc_read(uint32_t lsn, uint32_t sectors, void *buf);
 
 /* mods_text.c: a file of the disc's archives ("scene\\cf0010.txt"), malloc'd, unpacked; NULL when it has none. */
 unsigned char *xsg_disc_file(const char *path, uint32_t *size);
+/* mods_text.c: every file of the disc's archives, by its path as xsg_disc_file takes it ("char\\pc\\shion4.lex"). */
+void xsg_disc_list(void (*fn)(void *ctx, const char *path), void *ctx);
 /* mods_tables.c: path with a mod's tables/ rows put in, malloc'd (1), or 0 when no mod has a table of it. */
 int xsg_tables_file(const char *path, unsigned char **data, uint32_t *size);
 /* mods_text.c: path with a mod's texts put in, malloc'd, unpacked (1), or 0 when no mod rewords it. */

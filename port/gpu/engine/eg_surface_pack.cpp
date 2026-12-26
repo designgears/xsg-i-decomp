@@ -114,12 +114,34 @@ void MakeDir(const std::string& path) {
 #endif
 }
 
-/* The one join with the mods: the files of their folders textures/, the first mod's where two have one */
+/* Where the game puts the pictures of mods' .glb it made, at their own size (port/runtime/mods_models.c), and their names
+ * (hash: changes as the game writes them; Stamp of the folder may not, within a second, on Windows) */
+std::string MadeDir() {
+    char d[1024];
+    return xsg_mods_active() && xsg_mods_cache_dir(d, sizeof d) ? std::string(d) + "/textures" : std::string();
+}
+
+void MadeList(const std::string& dir, std::vector<std::pair<std::string, std::string>>* list, uint64_t* hash) {
+    struct Ctx { const std::string& dir; std::vector<std::pair<std::string, std::string>>* list; uint64_t h; } c{dir, list, 1};
+    if (!dir.empty())
+        xsg_mods_list(dir.c_str(), [](void* ctx, const char* name, int is_dir) {
+            auto* c = static_cast<Ctx*>(ctx);
+            const size_t n = std::strlen(name);
+            if (is_dir || n < 21 || std::strcmp(name + n - 4, ".png")) return;
+            for (const char* p = name; *p; ++p) c->h = (c->h ^ uint8_t(*p)) * 0x100000001b3ull;
+            c->h = (c->h ^ '/') * 0x100000001b3ull;
+            if (c->list) c->list->emplace_back(name, c->dir + "/" + name);
+        }, &c);
+    if (hash) *hash = c.h;
+}
+
+/* The one join with the mods: the files of their folders textures/, the first mod's where two have one; then what the game made */
 void Scan(std::unordered_map<uint64_t, Entry>* files) {
     std::vector<std::pair<std::string, std::string>> list;      /* (xsg_mods_each holds a lock while it calls back: only collected there) */
     xsg_mods_each(XSG_MOD_TEXTURES, [](void* ctx, const char* rel, const char* path) {
         static_cast<std::vector<std::pair<std::string, std::string>>*>(ctx)->emplace_back(rel, path);
     }, &list);
+    MadeList(MadeDir(), &list, nullptr);
     int unknown = 0;
     for (const auto& [rel, path] : list) {
         uint64_t key;
@@ -179,9 +201,12 @@ void Write(Out& o) {
 /* Watches the mods, and the files in use for being saved again; writes textures out */
 void Watch() {
     unsigned seen = 0;
+    uint64_t made_seen = 0;
     for (;;) {
-        if (const unsigned g = xsg_mods_gen(); g != seen) {
-            seen = g;
+        uint64_t made;
+        MadeList(MadeDir(), nullptr, &made);
+        if (const unsigned g = xsg_mods_gen(); g != seen || made != made_seen) {
+            seen = g, made_seen = made;
             std::unordered_map<uint64_t, Entry> files;
             Scan(&files);
             std::lock_guard<std::mutex> l(g_lock);

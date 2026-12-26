@@ -25,7 +25,7 @@
 #include <string.h>
 #include <strings.h>
 
-static const char *const kKind[XSG_MOD_KINDS] = {"files", "text", "tables", "textures", "fonts", "ui"};
+static const char *const kKind[XSG_MOD_KINDS] = {"files", "text", "tables", "textures", "fonts", "ui", "models"};
 
 typedef struct {
     char *key;      /* "textures/ab12.png": lower case, '/' */
@@ -97,6 +97,35 @@ static int is_dir(const char *path)
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+void xsg_mods_mkdir(const char *path)
+{
+    wchar_t w[1100];
+    if (widen(w, 1100, path))
+        CreateDirectoryW(w, NULL);
+}
+
+int xsg_mods_rename(const char *from, const char *to)
+{
+    wchar_t a[1100], b[1100];
+    return widen(a, 1100, from) && widen(b, 1100, to) && MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+}
+
+int xsg_mods_remove(const char *path)
+{
+    wchar_t w[1100];
+    return widen(w, 1100, path) && DeleteFileW(w) ? 0 : -1;
+}
+
+static unsigned long long stamp_of(const char *path)
+{
+    wchar_t w[1100];
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!widen(w, 1100, path) || !GetFileAttributesExW(w, GetFileExInfoStandard, &a))
+        return 0;
+    return ((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32 | a.ftLastWriteTime.dwLowDateTime) * 1000003u ^
+           ((unsigned long long)a.nFileSizeHigh << 32 | a.nFileSizeLow) << 1 | 1;
+}
+
 static void exe_dir(char *out, size_t size)
 {
     wchar_t w[1024];
@@ -134,12 +163,26 @@ static int is_dir(const char *path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+void xsg_mods_mkdir(const char *path) { mkdir(path, 0755); }
+int xsg_mods_rename(const char *from, const char *to) { return rename(from, to); }
+int xsg_mods_remove(const char *path) { return remove(path); }
+
+static unsigned long long stamp_of(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st))
+        return 0;
+    return ((unsigned long long)st.st_mtime * 1000003u ^ (unsigned long long)st.st_size << 1) | 1;
+}
+
 static void exe_dir(char *out, size_t size)
 {
     ssize_t n = readlink("/proc/self/exe", out, size - 1);
     out[n > 0 ? n : 0] = 0;
 }
 #endif
+
+void xsg_mods_list(const char *dir, void (*fn)(void *ctx, const char *name, int dir), void *ctx) { list_dir(dir, fn, ctx); }
 
 static void slashes(char *s)
 {
@@ -378,7 +421,7 @@ static void scan_one(void *ctx, const char *name, int dir)
     if (odd[0])
         add_problem(&d->m, "Not a table the game reads (items, weapons, ammo, accessories, enemies or shops .csv): %s", odd);
     if (!d->n)
-        add_problem(&d->m, "%s", "It holds nothing the game uses: no files/, text/, tables/, textures/ or fonts/ with files in them.");
+        add_problem(&d->m, "%s", "It holds nothing the game uses: no files/, models/, text/, tables/, textures/ or fonts/ with files in them.");
 }
 
 int xsg_mods_data_dir(char *out, size_t size)
@@ -401,6 +444,83 @@ int xsg_mods_data_dir(char *out, size_t size)
 #endif
     slashes(out);
     return out[0] != 0;
+}
+
+int xsg_mods_cache_dir(char *out, size_t size)
+{
+    char d[1000] = "";
+#ifdef _WIN32
+    const char *a = getenv("LOCALAPPDATA");     /* (as xsg-gpu's own caches: %LOCALAPPDATA%\\xsg\\cache) */
+    if (a && *a)
+        snprintf(d, sizeof d, "%s/xsg", a);
+#else
+    /* the 64-bit game on Windows gets XDG_CACHE_HOME = %LOCALAPPDATA% from its host, so both processes meet */
+    const char *x = getenv("XDG_CACHE_HOME"), *h = getenv("HOME");
+    if (x && *x)
+        snprintf(d, sizeof d, "%s/xsg", x);
+    else if (h && *h) {
+        snprintf(d, sizeof d, "%s/.cache", h);
+        xsg_mods_mkdir(d);
+        snprintf(d, sizeof d, "%s/.cache/xsg", h);
+    }
+#endif
+    slashes(d);
+    out[0] = 0;
+    if (!d[0])
+        return 0;
+    xsg_mods_mkdir(d);
+    snprintf(out, size, "%s/mods", d);
+    xsg_mods_mkdir(out);
+    return 1;
+}
+
+/* ---- notes: what the game found wrong as it used a mod's files ---- */
+
+static unsigned long long g_notes_stamp;
+static char *g_notes;           /* notes.txt as it was at g_notes_stamp */
+
+unsigned xsg_mods_notes_stamp(void)
+{
+    char path[1100];
+    if (!xsg_mods_cache_dir(path, sizeof path - 16))
+        return 0;
+    strcat(path, "/notes.txt");
+    const unsigned long long st = stamp_of(path);
+    return (unsigned)(st ^ st >> 32);
+}
+
+/* the notes of mod m put after its problems (under the lock) */
+static void add_notes(XsgMod *m)
+{
+    char path[1100];
+    if (!xsg_mods_cache_dir(path, sizeof path - 16))
+        return;
+    strcat(path, "/notes.txt");
+    const unsigned long long st = stamp_of(path);
+    if (st != g_notes_stamp) {
+        g_notes_stamp = st;
+        free(g_notes);
+        g_notes = NULL;
+        FILE *f = st ? xsg_mods_fopen(path, "rb") : NULL;
+        if (f) {
+            char *b = malloc(65536);
+            const size_t n = b ? fread(b, 1, 65535, f) : 0;
+            if (b)
+                b[n] = 0, g_notes = b;
+            fclose(f);
+        }
+    }
+    const size_t idn = strlen(m->id);
+    for (const char *p = g_notes; p && *p;) {
+        const char *e = strchr(p, '\n');
+        const size_t len = e ? (size_t)(e - p) : strlen(p);
+        if (len > idn && !strncmp(p, m->id, idn) && p[idn] == '\t') {
+            char line[400];
+            snprintf(line, sizeof line, "%.*s", (int)(len - idn - 1), p + idn + 1);
+            add_problem(m, "%.399s", line);
+        }
+        p += len + (e != NULL);
+    }
 }
 
 /* the folders mods are looked for in, the first wins */
@@ -581,8 +701,10 @@ int xsg_mods_get(int i, XsgMod *out)
 {
     lock();
     const int ok = i >= 0 && i < g_n;
-    if (ok)
+    if (ok) {
         *out = g_mod[i].m;
+        add_notes(out);
+    }
     unlock();
     return ok;
 }

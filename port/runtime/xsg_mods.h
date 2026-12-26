@@ -35,7 +35,8 @@ enum {
     XSG_MOD_TEXTURES = 8,   /* textures/: texture packs (the new graphics engine) */
     XSG_MOD_FONTS = 16,     /* fonts/: .ttf / .otf for letters the interface's fonts lack */
     XSG_MOD_UI = 32,        /* ui/: the port's own words in a language, <code>.po (xsg_lang.h) */
-    XSG_MOD_KINDS = 6
+    XSG_MOD_MODELS = 64,    /* models/: .glb, by the path of the disc's .lex they stand for (mods_models.c) */
+    XSG_MOD_KINDS = 7
 };
 
 typedef struct XsgMod {
@@ -48,7 +49,7 @@ typedef struct XsgMod {
     int files[XSG_MOD_KINDS];   /* files in each kind's subfolder, in the XSG_MOD_* order */
     int hidden;             /* files of it that a mod before it has too (those are not used) */
     int on;                 /* switched on, and in use */
-    char problem[256];      /* what is wrong with it, "" when nothing; several are put one per line */
+    char problem[1024];     /* what is wrong with it, "" when nothing; several are put one per line */
 } XsgMod;
 
 /* Reads the [mods] settings again, and looks at the folders when [mods] scan changed (or never yet).
@@ -76,6 +77,21 @@ FILE *xsg_mods_fopen(const char *path, const char *mode);
 /* The player's data folder, the one mods/ is in (Linux $XDG_DATA_HOME/xsg or ~/.local/share/xsg, Windows
  * %APPDATA%/xsg), '/' between parts, UTF-8, into out; 0 (out = "") when the system does not say. */
 int xsg_mods_data_dir(char *out, size_t size);
+
+/* Where the game keeps what it makes of mods (models from .glb, mods_models.c), for both processes:
+ * $XDG_CACHE_HOME/xsg/mods or ~/.cache/xsg/mods, Windows %LOCALAPPDATA%/xsg/mods; made when not there.
+ * '/' between parts, UTF-8; 0 (out = "") when the system does not say. */
+int xsg_mods_cache_dir(char *out, size_t size);
+/* Rises when the game wrote new notes: what it found wrong as it used a mod's files (a .glb it could not make into
+ * a model), one line each, which xsg_mods_get puts after the mod's own problems.  The game writes them to
+ * notes.txt in the cache folder ("id<TAB>line"); xsg-gpu reads them from there. */
+unsigned xsg_mods_notes_stamp(void);
+
+/* The file system as xsg_mods_fopen takes paths: UTF-8, also on Windows. */
+void xsg_mods_list(const char *dir, void (*fn)(void *ctx, const char *name, int dir), void *ctx);
+void xsg_mods_mkdir(const char *path);
+int xsg_mods_rename(const char *from, const char *to);  /* over a file that is there; 0 when done */
+int xsg_mods_remove(const char *path);
 
 /* The settings, from the process that links this: the game's xsg_cfg, xsg-gpu's xsgcfg::CStr. */
 const char *xsg_mods_cfg(const char *key);

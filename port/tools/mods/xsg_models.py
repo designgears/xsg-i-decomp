@@ -219,6 +219,9 @@ def png_write(w, h, rgba):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
 
 
+SIDE_MAX = 4096         # the largest side of a picture read (the new graphics engine draws them up to this)
+
+
 def png_read(data):
     """w, h, RGBA8 of a PNG (8-bit grey, grey+alpha, RGB, RGBA or palette; not interlaced)"""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
@@ -236,6 +239,8 @@ def png_read(data):
             plte = body
         elif kind == b"tRNS":
             trns = body
+    if not (0 < w <= SIDE_MAX and 0 < h <= SIDE_MAX):
+        raise ValueError("pictures are read up to %d x %d pixels; this one is %d x %d" % (SIDE_MAX, SIDE_MAX, w, h))
     if depth != 8 or lace:
         raise ValueError("PNG pictures are read with 8 bits per channel and not interlaced (this one has %d bits%s)" % (depth, ", interlaced" if lace else ""))
     bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
@@ -1013,8 +1018,8 @@ def vif_codes(geo):
 def same_shape(m, b, sections, back):
     """the file's part b is the disc's first shape of it, unchanged (its places and uv): the disc's part is kept as it is,
     with the shapes it moves by"""
-    def key(pos, uv):
-        return tuple(round(x, 3) for x in pos), round(uv[0], 3), round(uv[1], 3)
+    def key(pos, uv):      # (to a thousandth, as port/runtime/mods_glb.c has it)
+        return tuple(math.floor(x * 1000 + 0.5) for x in pos), math.floor(uv[0] * 1000 + 0.5), math.floor(uv[1] * 1000 + 0.5)
     disc, pics = set(), set()
     for vs, t0, cl, _ in strips(m, m.block(b))[0]:
         su, sv = uv_scale(t0, cl) if m.block(b)["matfl"] & 1 and t0 else (1.0, 1.0)
@@ -1471,6 +1476,11 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
     return write_lex(m, out_blocks, tri_total, log), (up.write(room) if news else None)
 
 
+def radius(ctr, hi):
+    """the distance of the bounds' corner from their centre, summed in order (math.dist adds otherwise)"""
+    return math.sqrt(sum((a - b) * (a - b) for a, b in zip(ctr, hi)))
+
+
 def write_lex(m, out_blocks, tri_total, log):
     lex = m.lex
     first = min(m.blocks)
@@ -1573,13 +1583,13 @@ def write_lex(m, out_blocks, tri_total, log):
             lo_ = [min(p[k] for p in pts) for k in range(3)]
             hi_ = [max(p[k] for p in pts) for k in range(3)]
             ctr = [(a + b_) / 2 for a, b_ in zip(lo_, hi_)]
-            struct.pack_into("<4f4f4f", rec, 0x70, *hi_, 1.0, *lo_, 1.0, *ctr, math.dist(ctr, hi_))
+            struct.pack_into("<4f4f4f", rec, 0x70, *hi_, 1.0, *lo_, 1.0, *ctr, radius(ctr, hi_))
             struct.pack_into("<I", rec, 0x20, u32(rec, 0x20) & ~7 | kind)
             struct.pack_into("<32H", rec, 0x30, *(ids + [0] * (32 - len(ids))))     # (ending with a 0; the bounds follow)
         geo += [0] * (-len(geo) % 4)
         parts.append((rec, struct.pack("<%dI" % len(geo), *geo)))
     ctr = [(a + b_) / 2 for a, b_ in zip(lo_all, hi_all)]
-    struct.pack_into("<4f4f4f", body, 0x70, *hi_all, 0.0, *lo_all, 0.0, *ctr, math.dist(ctr, hi_all))
+    struct.pack_into("<4f4f4f", body, 0x70, *hi_all, 0.0, *lo_all, 0.0, *ctr, radius(ctr, hi_all))
     size = len(body) + sum(0x190 + len(g) for _, g in parts) + len(tail)
     if size <= len(lex):
         # as the disc's: each part's record with its geometry after it

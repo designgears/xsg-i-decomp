@@ -185,6 +185,8 @@ add_library(xsg_runtime OBJECT ${XSG_RUNTIME_SRCS} ${XSG_DATA_DIR}/vu0_microcode
 target_include_directories(xsg_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/runtime" ${XSG_LIBCHDR_INCS} ${XSG_RCHEEVOS_INCS})
 set_source_files_properties(${XSG_VU1REF_FAST} PROPERTIES COMPILE_OPTIONS "-O3;-msse2;-mfpmath=sse;-ffp-contract=off")
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/vu0.c" PROPERTIES COMPILE_OPTIONS "-O2;-msse2;-mfpmath=sse")
+# A mod's .glb made into the game's files byte for byte as xsg_models.py writes them: double math as Python's, unfused
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/mods_glb.c" PROPERTIES COMPILE_OPTIONS "-O2;-msse2;-mfpmath=sse;-ffp-contract=off")
 # Movie and IPU decoders: SSE float math with -fno-math-errno makes lrintf one cvtss2si.
 # Otherwise every rounded pixel is a call into the C library, and Windows' ucrtbase
 # lrintf is slow enough to hold the logo and the movies far below 60 fps (#3).

@@ -492,8 +492,9 @@ static void load_index(int i)
     g_index_len[i] = sectors * 2048;
 }
 
-/* where path ("umn\0001.uml") is, as xglCdGetFilePosSub walks the index; 1 when found */
-static int find_in_index(int i, const char *path, uint32_t *lsn, uint32_t *size)
+/* each file of index i as xglCdGetFilePosSub walks it ("umn\\0001.uml"), to fn until it returns 1; 1 then */
+typedef int (*IndexFn)(void *ctx, const char *path, uint32_t lsn, uint32_t size);
+static int walk_index(int i, IndexFn fn, void *ctx)
 {
     const unsigned char *d = g_index[i];
     const uint32_t len = g_index_len[i];
@@ -520,15 +521,49 @@ static int find_in_index(int i, const char *path, uint32_t *lsn, uint32_t *size)
             memcpy(cur + at, d + p + 1, (size_t)n - 1);
             cur[at + n - 1] = 0;
             p += (uint32_t)n;
-            if (!strcasecmp(cur, path)) {
-                *lsn = g_index_lsn[i] + (d[p] | d[p + 1] << 8 | (uint32_t)d[p + 2] << 16);
-                *size = d[p + 3] | d[p + 4] << 8 | (uint32_t)d[p + 5] << 16 | (uint32_t)d[p + 6] << 24;
+            if (fn(ctx, cur, g_index_lsn[i] + (d[p] | d[p + 1] << 8 | (uint32_t)d[p + 2] << 16),
+                   d[p + 3] | d[p + 4] << 8 | (uint32_t)d[p + 5] << 16 | (uint32_t)d[p + 6] << 24))
                 return 1;
-            }
             p += 7 + ((b & 0x40) ? 3 : 0);
         }
     }
     return 0;
+}
+
+typedef struct { const char *path; uint32_t lsn, size; } Find;
+static int find_one(void *ctx, const char *path, uint32_t lsn, uint32_t size)
+{
+    Find *f = ctx;
+    if (strcasecmp(path, f->path))
+        return 0;
+    f->lsn = lsn, f->size = size;
+    return 1;
+}
+
+/* where path ("umn\\0001.uml") is; 1 when found */
+static int find_in_index(int i, const char *path, uint32_t *lsn, uint32_t *size)
+{
+    Find f = {path, 0, 0};
+    if (!walk_index(i, find_one, &f))
+        return 0;
+    *lsn = f.lsn, *size = f.size;
+    return 1;
+}
+
+typedef struct { void (*fn)(void *ctx, const char *path); void *ctx; } Each;
+static int each_one(void *ctx, const char *path, uint32_t lsn, uint32_t size)
+{
+    (void)lsn, (void)size;
+    const Each *e = ctx;
+    e->fn(e->ctx, path);
+    return 0;
+}
+
+void xsg_disc_list(void (*fn)(void *ctx, const char *path), void *ctx)
+{
+    Each e = {fn, ctx};
+    for (int i = 0; i < INDEXES; i++)
+        load_index(i), walk_index(i, each_one, &e);
 }
 
 static uint32_t le32(const unsigned char *p) { return p[0] | p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
