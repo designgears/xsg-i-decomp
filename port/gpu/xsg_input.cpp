@@ -407,6 +407,10 @@ void Open(SDL_JoystickID id) {
     if (g_vpad && !SDL_IsJoystickVirtual(id)) return;   // a test run never takes the machine's own pads
     SDL_Gamepad* gp = SDL_OpenGamepad(id);
     if (!gp) { Log("cannot open gamepad %u: %s", unsigned(id), SDL_GetError()); return; }
+    /* A renderer that died left it rumbling: Sony and Xbox pads keep a rumble till told.  SDL sends a stop only to a pad it
+       thinks rumbles, so first 1 of 65535 (0 to the motors' bytes), then the stop. */
+    SDL_RumbleGamepad(gp, 1, 0, 0);
+    SDL_RumbleGamepad(gp, 0, 0, 0);
     g_pads[id] = PadState{};
     g_pads[id].gp = gp;
     char guid[64];
