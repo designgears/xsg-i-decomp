@@ -49,6 +49,7 @@ enum {
     /* found by the game, not here: its program files (SLUS_204.69, the overlays) against the US release's (datafill.c) */
     XSG_ISO_MODIFIED,    /* patched but of the same size: a fan translation or an undub; usable with [game] modified_disc */
     XSG_ISO_OTHER_BUILD, /* missing, or of another size: another build of the game */
+    XSG_ISO_PACKED,      /* an archive (.zip, .7z, .rar, ...: packed holds its kind) still to be unpacked */
 };
 
 /* For the file dialogs: what xsg_image.h reads.  A folder is picked by its SYSTEM.CNF. */
@@ -62,6 +63,9 @@ typedef struct {
     long long size;      /* file size in bytes (0 if unknown) */
     int err;             /* errno for XSG_ISO_UNREADABLE */
     char boot[64];       /* the BOOT2 executable SYSTEM.CNF names ("" if none) */
+    long long want;      /* XSG_ISO_INCOMPLETE: the bytes the disc's volumes need (0: not known) */
+    int want_all;        /* ... and want counts both layers (else the first only: the second lies beyond the file's end) */
+    const char* packed;  /* XSG_ISO_PACKED: the archive's kind */
 } XsgIsoInfo;
 
 static inline unsigned xsg_iso_le32_(const unsigned char* p) {
@@ -70,6 +74,18 @@ static inline unsigned xsg_iso_le32_(const unsigned char* p) {
 
 static inline int xsg_iso_read_(XsgImage* im, long long off, void* buf, size_t n) {
     return xsg_image_read(im, off, buf, n);
+}
+
+/* The kind of archive a file is by its first bytes, or NULL */
+static inline const char* xsg_iso_packed_(XsgImage* im) {
+    static const struct { const char* magic; unsigned n; const char* kind; } k[] = {
+        {"PK\x03\x04", 4, ".zip"}, {"7z\xBC\xAF\x27\x1C", 6, ".7z"}, {"Rar!\x1A\x07", 6, ".rar"}, {"\x1F\x8B", 2, ".gz"},
+        {"\xFD" "7zXZ\0", 6, ".xz"}, {"\x28\xB5\x2F\xFD", 4, ".zst"}, {"BZh", 3, ".bz2"}};
+    unsigned char h[8];
+    if (xsg_iso_read_(im, 0, h, sizeof h)) return NULL;
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i)
+        if (!memcmp(h, k[i].magic, k[i].n)) return k[i].kind;
+    return NULL;
 }
 
 /* Checks `path`; fills *info (may be NULL).  Returns an XSG_ISO_* code. */
@@ -100,6 +116,8 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         unsigned char r[32];
         if (!xsg_iso_read_(fd, 16LL * 2352, r, sizeof r) && !memcmp(r + 1, "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", 10))
             rc = XSG_ISO_RAW;
+        else if ((info->packed = xsg_iso_packed_(fd)))
+            rc = XSG_ISO_PACKED;
         goto out;
     }
     {
@@ -150,11 +168,19 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         info->boot[n] = 0;
         rc = !strcasecmp(info->boot, XSG_ISO_EXE) ? XSG_ISO_OK : XSG_ISO_WRONG_GAME;
         /* layer 0 must be all there (a dual-layer image has layer 1 after it) */
-        if (rc == XSG_ISO_OK && (!exe || (long long)vol * 2048 > info->size)) rc = XSG_ISO_INCOMPLETE;
+        if (rc == XSG_ISO_OK && (!exe || (long long)vol * 2048 > info->size)) {
+            rc = XSG_ISO_INCOMPLETE;
+            if (exe) info->want = (long long)vol * 2048;
+        }
         /* the second layer: its own volume right after layer 0 (16 sectors before it hold the PVD), or its files here */
-        if (rc == XSG_ISO_OK && !layer1 &&
-            (xsg_iso_read_(fd, (long long)vol * 2048, s, sizeof s) || s[0] != 1 || memcmp(s + 1, "CD001", 5)))
-            rc = XSG_ISO_ONE_LAYER;
+        if (rc == XSG_ISO_OK && !layer1) {
+            if (xsg_iso_read_(fd, (long long)vol * 2048, s, sizeof s) || s[0] != 1 || memcmp(s + 1, "CD001", 5)) {
+                rc = XSG_ISO_ONE_LAYER;
+            } else {   /* and all of it: a copy or download that stopped early ends in the second layer */
+                const long long want = ((long long)vol - 16 + xsg_iso_le32_(s + 80)) * 2048;
+                if (want > info->size || xsg_iso_read_(fd, want - 2048, s, sizeof s)) rc = XSG_ISO_INCOMPLETE, info->want = want, info->want_all = 1;
+            }
+        }
     }
 out:
     free(dir);
@@ -207,13 +233,16 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
         XSG_ISO_SAY(out, len, "%s is another game, or another release of it (%s)", base, info && info->boot[0] ? info->boot : "no game code");
         break;
     case XSG_ISO_INCOMPLETE:
-        XSG_ISO_SAY(out, len, "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again", base);
+        XSG_ISO_SAY(out, len, "Part of %s is missing", base);
         break;
     case XSG_ISO_CHD_CD: XSG_ISO_SAY(out, len, "%s is a CHD with no data track: make it again with chdman createdvd", base); break;
     case XSG_ISO_MODIFIED: XSG_ISO_SAY(out, len, "%s is a modified copy of the game (a fan translation or an undub)", base); break;
     case XSG_ISO_OTHER_BUILD: XSG_ISO_SAY(out, len, "%s is another build of the game: its program files are not the US release's", base); break;
     case XSG_ISO_ONE_LAYER:
         XSG_ISO_SAY(out, len, "%s has only the first of the disc's two layers", base);
+        break;
+    case XSG_ISO_PACKED:
+        XSG_ISO_SAY(out, len, "%s is a packed archive (%s), not a disc image", base, info && info->packed ? info->packed : "?");
         break;
     default: XSG_ISO_SAY(out, len, "Unknown problem with %s", base); break;
     }

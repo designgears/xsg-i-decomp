@@ -395,6 +395,15 @@ int ChildPid() {
 // TR: xsg-gpu and gpu are a program's and a folder's names: as they are
 const char kMissing[] = N_("The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or "
                            "install the game again.");
+/* ... started from inside its zip: Explorer (Temp1_), 7-Zip (7zO) and WinRAR (Rar$EX) copy only the file opened to a folder of theirs */
+// TR: xsg.exe is a program's name: as it is; Extract All is the entry of the Windows Explorer's menu
+const char kInZip[] = N_("The game was started from inside its zip file, so the rest of it is missing. Unpack the whole zip into a folder of "
+                         "its own first (right-click it, Extract All), then start xsg.exe from there.");
+const char* Missing(const std::string& bin) {
+    for (const char* in : {"Temp1_", "\\7zO", "/7zO", "Rar$EX"})
+        if (bin.find(in) != std::string::npos) return kInZip;
+    return kMissing;
+}
 
 /* The watch, a thread of its own: when one of the two processes hangs, the other does not wait for it for good.  It counts
    turns of a second, so a PC that slept, or both processes stopped and continued together, is no hang.
@@ -536,10 +545,10 @@ bool Start(const char* stream) {
     if (stream) stream_path = stream, stream_arg = stream_path.c_str();
     started = std::chrono::steady_clock::now();
 #ifdef _WIN32
-    if (!SpawnGpu(bin_path, map, stream_arg)) Stop(kMissing, 1);
+    if (!SpawnGpu(bin_path, map, stream_arg)) Stop(Missing(bin_path), 1);
     map_h = map;
 #else
-    if (!SpawnGpu(bin_path, fd, stream_arg)) Stop(kMissing, 1);
+    if (!SpawnGpu(bin_path, fd, stream_arg)) Stop(Missing(bin_path), 1);
     fd_shm = fd;
     std::signal(SIGTERM, OnTerm);
     std::signal(SIGHUP, OnTerm);

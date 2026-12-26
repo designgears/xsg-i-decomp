@@ -11,8 +11,11 @@
 #include "xsg_iso_check.h"
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -26,7 +29,38 @@ struct {
     int reason = XSG_ISO_NONE;    // what the game found in the image it tried (its program files: only it checks those)
     std::string path, status, detail;
     int focus = 0;             // 0 choose, 1 start, 2 quit, 3 the update check
+    bool watch = false;        // the image set before is gone: looked for again each second (a drive plugged back in)
+    bool unsaved = false;      // Start could not write settings.ini: said once, the next Start goes on
+    std::chrono::steady_clock::time_point looked;
 } g_set;
+
+/* The path lies on a drive or a network folder that is not there now (unplugged, not mounted), rather than in a folder
+   of a drive that is: a Windows drive or share that does not answer, or a missing folder right in a place where drives are
+   mounted (/media/<user>, /run/media/<user>, /mnt, /Volumes). */
+bool DriveGone(const std::string& path) {
+    namespace fs = std::filesystem;
+    std::error_code e;
+    const fs::path p = fs::u8path(path);
+    if (p.has_root_name() && !fs::exists(p.root_name().native() + p.root_directory().native(), e)) return true;
+    fs::path child = p, up = p.parent_path();
+    while (!up.empty() && up != child && !fs::exists(up, e)) child = up, up = up.parent_path();
+    if (up.empty() || up == child) return false;
+    const std::string u = up.generic_string(), u2 = up.parent_path().generic_string();
+    return u == "/mnt" || u == "/Volumes" || u == "/media" || u == "/run/media" || u2 == "/media" || u2 == "/run/media";
+}
+
+/* An archive next to the game, big enough to hold a disc image (the game's own download is a few MB): "" if none */
+std::string PackedNear(const std::string& dir) {
+    namespace fs = std::filesystem;
+    std::error_code e;
+    for (fs::directory_iterator it(fs::u8path(dir), e), end; !e && it != end; it.increment(e)) {
+        std::string ext = it->path().extension().string();
+        for (char& ch : ext) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        if ((ext == ".7z" || ext == ".zip" || ext == ".rar") && it->is_regular_file(e) && it->file_size(e) > (256u << 20))
+            return it->path().filename().u8string();
+    }
+    return {};
+}
 
 void Choose() {
     AskFile(FileAsk::kOpen, {{XSG_ISO_FILTER_NAME, XSG_ISO_FILTER_EXT}, {_("All files"), "*"}}, g_set.path,
@@ -43,11 +77,19 @@ void Choose() {
 void Start() {
     const bool modified = g_set.code == XSG_ISO_MODIFIED;
     if (g_set.code != XSG_ISO_OK && !modified) return;
+    if (g_set.unsaved) { g_set.answer = 1; return; }   // told the choice is not kept: the player goes on all the same
     SetupTake(g_set.path);     // again now: the file may have gone since it was picked
     if (g_set.code != XSG_ISO_OK) return;
     if (modified) xsgcfg::Set("game.modified_disc", "1");   // the player chose to play it as it is
     xsgcfg::Set("game.iso", g_set.path);
-    xsgcfg::SaveNow();
+    if (!xsgcfg::SaveNow()) {   // a full disk, a folder that allows no writing: the next start would ask again, unexplained
+        (void)xsgcfg::WriteFailed();   // (said here: not again on the settings screen)
+        g_set.unsaved = true;
+        g_set.status = _("Your choice could not be saved");
+        g_set.detail = TS("Start the game plays it now, but the next start asks again: the disk may be full, or the folder may not allow "
+                          "writing to %s.", xsgcfg::Path().c_str());
+        return;
+    }
     g_set.answer = 1;
 }
 
@@ -57,6 +99,9 @@ void SetupTake(const std::string& path, bool initial) {
     XsgIsoInfo info;
     char msg[4400];
     g_set.path = path;
+    g_set.unsaved = false;
+    g_set.watch = initial && !path.empty() && path.compare(0, 2, "\\\\") && path.compare(0, 2, "//");   // (not a share: a gone one keeps a look waiting)
+    g_set.looked = std::chrono::steady_clock::now();
     g_set.code = xsg_iso_check(path.c_str(), &info);
     xsg_iso_message(g_set.code, &info, path.c_str(), msg, sizeof msg);
     g_set.status = msg;
@@ -72,9 +117,30 @@ void SetupTake(const std::string& path, bool initial) {
     } else if (g_set.code == XSG_ISO_OTHER_BUILD) {
         g_set.detail = _("This port needs the program files of the North American release (SLUS-20469); a patch that changes "
                        "their size can't be used.");
+    } else if (g_set.code == XSG_ISO_GONE && initial && DriveGone(path)) {
+        g_set.status = _("The drive with the disc image isn't connected");
+        g_set.detail = TS("Connect it and the game finds the image by itself, or choose the image again. It was at %s.", path.c_str());
     } else if (g_set.code == XSG_ISO_GONE) {
         g_set.status = initial ? _("The disc image can't be found") : _("There is no such file");
-        g_set.detail = initial ? TS("%s was moved or deleted. Choose it again.", path.c_str()) : path;
+        g_set.detail = initial ? TS("It was moved or deleted. Put it back and the game finds it by itself, or choose it again. It was at %s.",
+                                    path.c_str())
+                               : path;
+    } else if (g_set.code == XSG_ISO_PACKED) {
+        g_set.detail = _("Unpack it first, with 7-Zip, The Unarchiver or the system's own tool, then choose the disc image that comes "
+                         "out of it.");
+    } else if (g_set.code == XSG_ISO_INCOMPLETE && info.want > info.size && info.size > 0) {
+        char have[32], want[32];
+        xsg_iso_size_str(info.size, have, sizeof have);
+        xsg_iso_size_str(info.want, want, sizeof want);
+        g_set.detail = info.want_all ? TS("It holds %s of the disc's %s: a copy or a download that stopped early leaves such a file. Copy "
+                                          "it again, or make the image from the disc again.", have, want)
+                                     : TS("It holds %s of at least %s: a copy or a download that stopped early leaves such a file. Copy "
+                                          "it again, or make the image from the disc again.", have, want);
+    } else if (g_set.code == XSG_ISO_INCOMPLETE && info.want) {
+        g_set.detail = _("Its end can't be read: a copy or a download that stopped early leaves such a file. Copy it again, or make "
+                         "the image from the disc again.");
+    } else if (g_set.code == XSG_ISO_INCOMPLETE) {
+        g_set.detail = _("The game's program file is not in it. Make the image from the disc again.");
     } else if (g_set.code == XSG_ISO_NOT_ISO) {
         g_set.detail = _("Choose the image made from your Xenosaga Episode I disc: .iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF in a folder of its files.");
     } else if (g_set.code == XSG_ISO_ONE_LAYER) {
@@ -94,7 +160,12 @@ void SetupOpen(int reason, const std::string& tried, const std::string& search_d
     g_set.reason = reason;
     if (reason != XSG_ISO_NONE && !tried.empty()) { SetupTake(tried, true); return; }
     g_set.status = _("No disc image selected");
-    if (!search_dir.empty()) g_set.detail = TS("None was found next to the game, in %s.", search_dir.c_str());
+    if (search_dir.empty()) return;
+    if (const std::string packed = PackedNear(search_dir); !packed.empty())   // (that, rather than the folder's long path)
+        g_set.detail = TS("%s next to the game is still packed: unpack it first, then choose the disc image that comes out of it.",
+                          packed.c_str());
+    else
+        g_set.detail = TS("None was found next to the game, in %s.", search_dir.c_str());
 }
 void SetupClose() { g_set.up = false; }
 bool SetupUp() { return g_set.up; }
@@ -142,6 +213,10 @@ void Language(const R& r) {
 void PageSetup() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 13, 22, 255));
     Ambient();
+    if (g_set.watch && g_set.code == XSG_ISO_GONE && std::chrono::steady_clock::now() - g_set.looked > std::chrono::seconds(1)) {
+        g_set.looked = std::chrono::steady_clock::now();
+        if (xsg_iso_check(g_set.path.c_str(), nullptr) != XSG_ISO_GONE) SetupTake(g_set.path, true);   // back: checked as at the start
+    }
     const bool ok = g_set.code == XSG_ISO_OK || g_set.code == XSG_ISO_MODIFIED, waiting = FileDialogUp();
     const float w = std::min(ui.page.w, 1200.0f);     // its text as large as the menus' rows: read from the couch too
     const R r{(ui.W - w) * 0.5f, 190, w, 660};
@@ -155,10 +230,11 @@ void PageSetup() {
                 "of a folder of its files), or drop it on this window. "
                 "You only have to do this once.")) + 30);
     const R box = in.top(150, 0);
-    const ImU32 col = waiting ? c::kText3 : g_set.code == XSG_ISO_OK ? c::kUp : c::kWarn;
+    const bool good = g_set.code == XSG_ISO_OK && !g_set.unsaved;
+    const ImU32 col = waiting ? c::kText3 : good ? c::kUp : c::kWarn;
     Fill(box, c::kWell, 12);
     Fill({box.x, box.y, 4, box.h}, col);
-    Icon(kIcoM, waiting ? ic::kFolderOpen : g_set.code == XSG_ISO_OK ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
+    Icon(kIcoM, waiting ? ic::kFolderOpen : good ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
     Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? _("Waiting for the file dialog") : g_set.status.c_str(), kL, box.w - 110);
     if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
     if (const char* look = LookName(); look && xsgcfg::FirstStart()) {   // what the first start chose for the card (xsg_gpu.cpp)
