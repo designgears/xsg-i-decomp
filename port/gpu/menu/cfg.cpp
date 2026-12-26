@@ -6,6 +6,7 @@
  * port/runtime/xsg_settings_table.h, shared with the game process.
  */
 #include "cfg.h"
+#include "xsg_settings_check.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +16,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <vector>
 
 
@@ -110,6 +117,21 @@ std::string ConfigDir() {
     return ".";
 }
 
+// An older version's file is about to be rewritten (a section renamed, a setting replaced): it is kept as it was, as
+// settings.ini.old, so that going back to that version loses nothing.
+void KeepOld() {
+    static bool kept;
+    if (kept) return;
+    kept = true;
+    FILE* f = std::fopen(g_path.c_str(), "rb");
+    FILE* o = f ? std::fopen((g_path + ".old").c_str(), "wb") : nullptr;
+    char b[4096];
+    for (size_t n; o && (n = std::fread(b, 1, sizeof b, f)) > 0;) std::fwrite(b, 1, n, o);
+    if (o) std::fclose(o);
+    if (f) std::fclose(f);
+    if (o) Log("kept %s.old, as the version before wrote it", g_path.c_str());
+}
+
 }  // namespace
 
 void Load() {
@@ -132,6 +154,7 @@ void Load() {
     // [video] was renamed [display]: move its entries (an explicit [display] value wins).
     if (auto it = g_ini.find("video"); it != g_ini.end()) {
         auto old = it->second;
+        KeepOld();
         g_ini.erase(it);
         g_order.erase(std::remove(g_order.begin(), g_order.end(), std::string("video")), g_order.end());
         auto& d = Sec("display");
@@ -160,6 +183,7 @@ void Load() {
         const bool known = was == "new" || was == "ps2";
         const std::string now = (!e || !known) && native == "0" ? "ps2" : e && !known ? "new" : was;
         if (!native.empty() || now != was) {
+            KeepOld();
             if (now != was) Set("renderer.engine", now);
             if (const std::string* size = Lookup("renderer", "resolution"); size && *size == "exact" && was != "new") Set("renderer.resolution", "auto");   // (the default then)
             Log("[renderer] engine = %s, native = %s: engine = %s", was.c_str(), native.c_str(), now.empty() ? "new" : now.c_str());
@@ -184,7 +208,18 @@ std::string Get(const char* key) {
     const Meta* m = Find(key);
     std::string sec, name;
     Split(key, &sec, &name);
-    if (const std::string* v = Lookup(sec, name); v && !v->empty()) return *v;
+    if (const std::string* v = Lookup(sec, name); v && !v->empty()) {
+        if (!m) return *v;
+        char fixed[32];
+        int odd;
+        const char* use = xsg_cfg_check(key, m->values, m->def, v->c_str(), fixed, sizeof fixed, &odd);
+        if (odd) {
+            static std::set<std::string> said;   // once a key and value, not every frame
+            if (said.insert(std::string(key) + "=" + *v).second)
+                Log("[%s] %s = %s is not one of %s: using %s", sec.c_str(), name.c_str(), v->c_str(), m->values, use);
+        }
+        return use;
+    }
     return m ? m->def : "";
 }
 
@@ -273,7 +308,13 @@ bool SaveNow() {
         std::fprintf(f, "\n[%s]\n", s.c_str());
         for (auto& [k, v] : it->second) std::fprintf(f, "%s = %s\n", k.c_str(), v.c_str());
     }
-    bool ok = std::fclose(f) == 0 && std::rename(tmp.c_str(), g_path.c_str()) == 0;
+    // onto the disk before it replaces the old one: a power cut then leaves the one or the other, never an empty file
+#ifdef _WIN32
+    const bool synced = std::fflush(f) == 0 && _commit(_fileno(f)) == 0;
+#else
+    const bool synced = std::fflush(f) == 0 && fsync(fileno(f)) == 0;
+#endif
+    bool ok = std::fclose(f) == 0 && synced && std::rename(tmp.c_str(), g_path.c_str()) == 0;
     Log("%s %s", ok ? "saved" : "FAILED to save", g_path.c_str());
     return ok;
 }

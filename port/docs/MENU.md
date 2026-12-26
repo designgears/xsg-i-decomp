@@ -257,6 +257,42 @@ it is. A `[video]` section (before 2026-11-07) is moved to `[display]` on load. 
 remapping syntax is unchanged. When a binding is edited in the menu, the
 `[keyboard]`/`[gamepad]` sections are rewritten as the difference from the defaults.
 
+Before xsg-gpu changes the file for an older version (the `[video]` move, `[renderer] native` to `engine`), it copies it
+once to `settings.ini.old` next to it, so the version that wrote it can be put back with it. The rest of what an older
+version wrote stays in the file as it was: a key this version no longer has is kept (and ignored), and a value it no longer
+knows (v0.1.48's `[display] ui = rebuilt`, `prompt_style = drawn`) is read as the default but not overwritten.
+
+### When settings.ini is wrong
+
+A typo, a value from an older or a newer version, an empty or a binary file: the game starts and keeps what it can.
+Both readers (`settings.c` for the game, `menu/cfg.cpp` for xsg-gpu) check each value against its row's `values` in
+`xsg_settings_table.h`, with `port/runtime/xsg_settings_check.h`:
+
+- a choice is matched without regard to case (`GPU` is `gpu`); `on`/`off`, `true`/`false`, `yes`/`no` are read for `0|1`;
+- a number outside its range is taken as the nearest end (`window_scale = 99` is 5);
+- anything else is the default, and the log says so once: `[settings] [display] ui = rebuilt is not one of
+  modern|original: using modern`.
+
+The file keeps what it says, for the version that wrote it; only a setting the player changes in the menu is written.
+A key or button name that is not one is logged and skipped; the other bindings stay. `[debug]` values are not checked.
+Before 2026-12-26 an unknown `[renderer] gs` ran the game with no picture and no window at all.
+
+### Coming from v0.1.48 and before
+
+Tested 2026-12-26 with the v0.1.48 Linux release itself, headless, in a home of its own
+(`.work/tools/upgrade/scripts/`): it made a memory-card save at the test room's save point and wrote a settings.ini
+with volumes, text speed, a pad layout and key bindings changed. Today's build in that home: the title's Continue
+listed the card's save (imported once into the save folder, `imported.txt`; the card is not changed), the save loaded
+at its place, the volumes, text speed and bindings were the player's, and `settings.ini.old` was kept. v0.1.48 run
+again in the same home afterwards still showed and could load its card save. Saves made by today's build
+(`.xsgsave`) are not seen by v0.1.48.
+
+v0.1.48 kept the memory card in `~/.local/share/xsg/mc0` even when `XDG_DATA_HOME` was set elsewhere. Today's build
+looks there too when `$XDG_DATA_HOME/xsg/mc0` does not exist (`memcard.c` `xsg_mc_legacy`), so such a player's saves are
+found. Not tested: the Windows release's `%LOCALAPPDATA%\xsg` (the same path as today in the code), the Mac release.
+Two defaults changed since: `[display] fullscreen` (now 1) and `ui` (now `modern`); a v0.1.48 player who never set
+`fullscreen` starts in borderless fullscreen (Settings > Display > Fullscreen turns it off).
+
 ### settings.ini reference
 
 Generated from `port/runtime/xsg_settings_table.h` (101 user settings, 96 `[debug]`

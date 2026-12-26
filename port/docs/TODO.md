@@ -672,6 +672,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 
 ## Never tested
 
+- Upgrading from an older release (`MENU.md`, Coming from v0.1.48 and before; 2026-12-26): only the v0.1.48 Linux release, run
+  headless in a home of its own (`.work/tools/upgrade/scripts/`), then today's 64-bit game on Linux. Not the Windows or Mac
+  releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. A save killed in the middle of
+  its write: read in the code (`pm_save.c` put_file: the new file on the disk first, the old one kept as `.bak`, both renames
+  synced), not killed at each step for real.
 - Hours 6 to 40 had nine short sessions (`spec/PLAY8.md` 0b), not a play from end to end.  From the Dock Colony (point 373) to the
   ending's save screen played in legs (0c, with tower 1's weight lift; towers 2 and 3 as a walkthrough has them, `towers3`).
   The Song of Nephilim's optional finds too: Segment Address 12 into cf2810 and its W Hammer Rod (`end_tw_sa12`,

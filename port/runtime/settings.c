@@ -4,6 +4,7 @@
  * (xsg_settings_table.h); xsg-gpu writes the same file from its menu.
  */
 #include "xsg_settings.h"
+#include "xsg_settings_check.h"
 #include "xsg_rt.h"
 
 #include <ctype.h>
@@ -20,11 +21,11 @@
 extern char **environ;
 
 typedef struct {
-    const char *key, *env, *def;
+    const char *key, *env, *def, *values;
 } Entry;
 
 static const Entry kTable[] = {
-#define XSG_SETTING(key, env, def, values, live, desc) {key, env, def},
+#define XSG_SETTING(key, env, def, values, live, desc) {key, env, def, values},
 #include "xsg_settings_table.h"
 #undef XSG_SETTING
 };
@@ -35,6 +36,14 @@ static const char *g_hold[N_ENTRIES];   /* xsg_cfg_hold: over the file for this 
 static char g_path[1024];
 static int g_read = -1;          /* entries read, -1: no file */
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;
+static char g_odd[2048];         /* the values read_file did not take as they are, for the log */
+
+static void say_odd(void)
+{
+    if (g_odd[0])
+        xsg_logf("%s", g_odd);
+    g_odd[0] = 0;
+}
 
 static char *trim(char *s)
 {
@@ -108,6 +117,7 @@ static void read_file(void)
        never see a key at its default while the file is parsed.  The old strings are not freed (another thread may still hold one);
        a few bytes per save. */
     char *val[N_ENTRIES] = {0};
+    g_odd[0] = 0;
     char line[2048], sec[64] = "";
     int native = 1;   /* [renderer] native of older files */
     while (fgets(line, sizeof line, f)) {
@@ -138,7 +148,15 @@ static void read_file(void)
             native = strcmp(v, "0") != 0;
         if (i < 0)
             continue;   /* bindings ([keyboard], [gamepad]) and unknown keys: xsg-gpu's */
-        val[i] = strdup(v);
+        char fixed[32];
+        int odd = 0;   /* (the engine of older files is read below) */
+        const char *use = !strcmp(full, "renderer.engine") ? v : xsg_cfg_check(kTable[i].key, kTable[i].values, kTable[i].def, v, fixed, sizeof fixed, &odd);
+        if (odd) {   /* said by xsg_cfg_report or _poll: the log itself is set up from these settings */
+            const size_t n = strlen(g_odd);
+            snprintf(g_odd + n, sizeof g_odd - n, "[settings] [%s] %s = %s is not one of %s: using %s\n", sec, k, v,
+                     kTable[i].values, use);
+        }
+        val[i] = strdup(use);
         g_read++;
     }
     fclose(f);
@@ -161,6 +179,7 @@ int xsg_cfg_poll(void)
     read_file();
     __atomic_add_fetch(&xsg_cfg_gen, 1, __ATOMIC_RELEASE);
     xsg_logf("[settings] %s changed: reloaded (%d settings)\n", g_path, g_read);
+    say_odd();
     return 1;
 }
 
@@ -225,6 +244,7 @@ void xsg_cfg_report(void)
         xsg_logf("[settings] %s: not found, using defaults\n", g_path);
     else
         xsg_logf("[settings] %s: %d settings\n", g_path, g_read);
+    say_odd();
     /* The environment no longer sets anything (except XSG_CONFIG). */
     for (char **e = environ; *e; e++) {
         if (strncmp(*e, "XSG_", 4) || !strncmp(*e, "XSG_CONFIG=", 11))
