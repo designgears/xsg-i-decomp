@@ -155,7 +155,9 @@ in fights.
 **Modes** (`[modes]`, one line per game button: `R2 = toggle`, `CIRCLE = turbo 10`): `toggle` latches a press until the
 next one, `turbo N` repeats it N times a second while held. Fast-forward's mode is `[game] turbo_toggle`.
 
-**Sticks and triggers:** `deadzone` (left), `deadzone_right`, `sensitivity_left` / `_right` (50..200%, scaled after the
+**Sticks and triggers:** `deadzone` (left), `deadzone_right` (a circle round the centre since 2026-12-26: past it both
+axes go to the game as they are, so a push a little off straight ahead walks that way; per axis, as before, it was
+rounded to straight), `sensitivity_left` / `_right` (50..200%, scaled after the
 dead zone), `invert_lx ly rx ry`, `swap_sticks`, `trigger_threshold` (left) and `trigger_threshold_right`. The triggers'
 pressure only goes to the game while they are bound to L2 and R2. Settings, Controls shows both sticks raw and as the
 game gets them beside these rows.

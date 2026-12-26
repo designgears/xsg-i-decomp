@@ -614,19 +614,26 @@ void Shape(const int in[4], int out[4]) {
     const int v[4] = {in[s], in[s + 1], in[2 - s], in[3 - s]};
     for (int i = 0; i < 4; ++i) out[i] = g_invert[i] ? -std::max(v[i], -32767) : v[i];
 }
-/* An axis for the game: nothing inside the stick's dead zone, past it the stick's sensitivity */
+/* An axis for the game, with the stick's sensitivity */
 uint8_t AxisByte(int v, int stick) {
-    if (v > -g_deadzone[stick] && v < g_deadzone[stick]) return 0x80;
     v = std::clamp(v * g_sens[stick] / 100, -32768, 32767);
     int b = (v + 32768) >> 8;
     return uint8_t(b < 0 ? 0 : b > 255 ? 255 : b);
+}
+/* A stick for the game: at rest inside its dead zone, a circle round the centre; past it as it is, both axes, so that a
+   push a little off straight ahead still walks that way (a dead zone per axis would round it to straight). */
+void Stick(int x, int y, int stick, uint8_t* bx, uint8_t* by) {
+    const int64_t dz = g_deadzone[stick];
+    if (int64_t(x) * x + int64_t(y) * y < dz * dz) { *bx = *by = 0x80; return; }
+    *bx = AxisByte(x, stick), *by = AxisByte(y, stick);
 }
 /* rx, ry, lx, ly, as the game has them */
 void Sticks(const int ax[SDL_GAMEPAD_AXIS_COUNT], uint8_t st[4]) {
     const int in[4] = {ax[SDL_GAMEPAD_AXIS_LEFTX], ax[SDL_GAMEPAD_AXIS_LEFTY], ax[SDL_GAMEPAD_AXIS_RIGHTX], ax[SDL_GAMEPAD_AXIS_RIGHTY]};
     int v[4];
     Shape(in, v);
-    st[0] = AxisByte(v[2], 1), st[1] = AxisByte(v[3], 1), st[2] = AxisByte(v[0], 0), st[3] = AxisByte(v[1], 0);
+    Stick(v[2], v[3], 1, &st[0], &st[1]);
+    Stick(v[0], v[1], 0, &st[2], &st[3]);
 }
 bool Held(const PadState& p, int c) {
     return c < kLT ? p.btn[c] : p.axis[c == kLT ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger[c - kLT];

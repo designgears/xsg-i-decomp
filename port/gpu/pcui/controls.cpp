@@ -459,9 +459,7 @@ void StickPicture(R& in) {
         const float cx = area.x + area.w * (s ? 0.75f : 0.25f), cy = area.y + rad + 4;
         Disc(cx, cy, rad, c::kWell);
         Ring(cx, cy, rad, c::kLine, 1.5f);
-        const float d = rad * float(dz[s]) / 32767;   // the dead zone: each axis on its own, a cross of two bands
-        Fill({cx - d, cy - rad * 0.97f, 2 * d, rad * 1.94f}, IM_COL32(255, 255, 255, 18));
-        Fill({cx - rad * 0.97f, cy - d, rad * 1.94f, 2 * d}, IM_COL32(255, 255, 255, 18));
+        Disc(cx, cy, std::min(rad * float(dz[s]) / 32767, rad), IM_COL32(255, 255, 255, 18));   // the dead zone, round the centre
         // where the stick is, and what the game gets (gold; in the middle while the stick is in its dead zone)
         Disc(cx + rad * float(raw[2 * s]) / 32767, cy + rad * float(raw[2 * s + 1]) / 32767, 6, c::kText3);
         const int gx = s ? given[0] : given[2], gy = s ? given[1] : given[3];
@@ -474,7 +472,7 @@ void StickPicture(R& in) {
         const float tx = bar.x + bar.w * float(xsgcfg::GetInt(s ? "gamepad.trigger_threshold_right" : "gamepad.trigger_threshold")) / 32767;
         Line(tx, bar.y - 4, tx, bar.b() + 4, c::kText, 2);
     }
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Grey: where the stick is. Gold: what the game gets. The bands are the dead zone; under each stick its trigger.", 4) + 14);
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Grey: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger.", 4) + 14);
 #else
     (void)in;
 #endif
