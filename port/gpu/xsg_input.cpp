@@ -14,6 +14,7 @@
  * Format and defaults: port/docs/STAGE10_INPUT.md, port/docs/MENU.md.
  * While the in-game menu is open the game gets a neutral pad.
  */
+#include "ui/inspect.h"
 #include "ui/prompts.h"
 #include "xsg_input.h"
 #include "menu/cfg.h"
@@ -74,7 +75,7 @@ const struct { const char* name; uint32_t mask; } kTargets[] = {
     {"JUMP", kFight | HUD_DO_JUMP}, {"BRAKE", kFight | HUD_DO_BRAKE}, {"THROW", kFight | HUD_DO_THROW},
     {"FAST_FORWARD", kAct | kFastForward}, {"GOAL", kAct | kGoal}, {"QUICK_HEAL", kAct | kQuickHeal}, {"LARGE_MAP", kAct | kLargeMap},
     {"PHOTO_MODE", kAct | kPhotoMode}, {"PAUSE_MENU", kAct | kPauseMenu}, {"SCREENSHOT", kAct | kScreenshot},
-    {"NEXT_PROFILE", kAct | kNextProfile}, {"MINIMAP", kAct | kMinimap},
+    {"NEXT_PROFILE", kAct | kNextProfile}, {"MINIMAP", kAct | kMinimap}, {"INSPECTOR", kAct | kInspector},
 };
 /* DS2 pressure byte order. */
 const uint32_t kPressBit[12] = {RIGHT, LEFT, UP, DOWN, TRI, CIR, CRO, SQU, L1, R1, L2, R2};
@@ -204,7 +205,7 @@ const struct { SDL_Scancode sc; uint32_t act; } kDefFight[] = {
    screenshot, photo mode on [display] photo_key.  One of them that a binding of the game's has (P, say) stays the game's. */
 const struct { SDL_Scancode sc; uint32_t act; } kDefActKeys[] = {
     {SDL_SCANCODE_ESCAPE, kPauseMenu}, {SDL_SCANCODE_TAB, kFastForward}, {SDL_SCANCODE_M, kLargeMap}, {SDL_SCANCODE_J, kGoal},
-    {SDL_SCANCODE_H, kQuickHeal}, {SDL_SCANCODE_F12, kScreenshot},
+    {SDL_SCANCODE_H, kQuickHeal}, {SDL_SCANCODE_F12, kScreenshot}, {SDL_SCANCODE_GRAVE, kInspector},
 };
 
 /* The PS2 game confirms with CIRCLE, on the right.  On a PC the bottom button confirms (Nintendo's A is the right
@@ -665,11 +666,12 @@ uint32_t Live(const Does& d) {
 }
 /* Whether a gamepad binding's action would be done now (menu.cpp PadFrame): then the game does not get the button.
    Fast-forward, the goal, the pause screen, a screenshot, the next profile and the minimap always are; the quick heal while the
-   player explores; the large map and photo mode while they can open. */
+   player explores; the large map, photo mode and the inspector while they can open. */
 bool Ready(uint32_t act) {
     return (act & (kFastForward | kGoal | kPauseMenu | kScreenshot | kNextProfile | kMinimap)) ||
            (act & kQuickHeal && pcui::Exploring() && xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off") ||
-           (act & kLargeMap && xsgui::MapReady()) || (act & kPhotoMode && xsgui::PhotoReady());
+           (act & kLargeMap && xsgui::MapReady()) || (act & kPhotoMode && xsgui::PhotoReady()) ||
+           (act & kInspector && xsgui::InspectReady());
 }
 #endif
 

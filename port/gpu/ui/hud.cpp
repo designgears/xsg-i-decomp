@@ -9,6 +9,7 @@
 #include "../pcui/icons.h"
 #include "art.h"
 #include "gpu_ipc.h"
+#include "inspect.h"
 #include "pm.h"
 #include "pointer.h"
 #include "prompts.h"
@@ -111,6 +112,7 @@ R g_pic;                       // the game's picture (its 4:3 part), units
 void HudInit(void* shm_base) {
     g_shm = reinterpret_cast<HudShared*>(static_cast<uint8_t*>(shm_base) + XSG_GPU_HUD_OFF);
     MinimapInit(shm_base);
+    InspectInit(shm_base);
 }
 
 bool HudPoll(uint32_t vsync, bool on) {

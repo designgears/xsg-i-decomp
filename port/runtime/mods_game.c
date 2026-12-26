@@ -78,6 +78,8 @@ static int slot(FILE *f, unsigned char *mem, uint32_t size, const char *path)
     return i < MOD_FDS ? XSG_MOD_FD0 + i : -1;
 }
 
+void xsg_inspect_mod(const char *path, const char *file); /* inspect.cpp */
+
 int xsg_mod_open(const char *path)
 {
     xsg_mod_refresh();
@@ -117,6 +119,7 @@ int xsg_mod_open(const char *path)
         if (fd < 0)
             fclose(f);
         xsg_logf("[mods] %s <- %s (%ld bytes)\n", path, file, size);
+        xsg_inspect_mod(path, file);
         return fd;
     }
     unsigned char *mem;
@@ -125,6 +128,7 @@ int xsg_mod_open(const char *path)
         const int fd = slot(NULL, mem, size, path);
         if (fd < 0)
             free(mem);
+        xsg_inspect_mod(path, NULL);
         return fd;
     }
     return -1;

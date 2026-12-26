@@ -10,6 +10,7 @@
 #include "xgl_flags.h"
 
 int xglFlagsSet(int bit_offset, int bit_count, int value);
+void xsg_inspect_flag(int bit, int count, int was, int now); /* the PC port's inspector (port/runtime/inspect.cpp) */
 
 int xglFlagsSet(int bit_offset, int bit_count, int value)
 {
@@ -29,6 +30,7 @@ int xglFlagsSet(int bit_offset, int bit_count, int value)
         window.bytes[byte_index] = SaveData[0x74 + base + byte_index];
     }
     old = (window.signed_value >> shift) & mask;
+    xsg_inspect_flag(bit_offset, bit_count, old, (int)(value & mask));
     window.signed_value = (window.signed_value & ~(mask << shift))
                         | ((value & mask) << shift);
     for (byte_index = 0; byte_index < n; byte_index++) {

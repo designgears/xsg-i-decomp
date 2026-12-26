@@ -1146,7 +1146,7 @@ endforeach()
 file(GLOB XSG_PCUI_SRCS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/pcui/*.cpp)
 set(XSG_MENU_SRCS ${XSG_PCUI_SRCS} ui/hud.cpp ui/dialog.cpp ui/battle.cpp ui/screens.cpp ui/title.cpp ui/agws.cpp ui/marks.cpp ui/poker.cpp ui/casino.cpp ui/xenocard.cpp ui/xenodeck.cpp ui/xenomenu.cpp ui/xenoslots.cpp ui/xenoview.cpp ui/xenopacks.cpp
     ui/xenohelp.cpp
-    ui/print.cpp ui/log.cpp ui/minimap.cpp ui/photo.cpp ui/areamap.cpp ui/art.cpp ui/prompts.cpp ui/pointer.cpp menu/menu.cpp menu/menu_render.cpp menu/cfg.cpp
+    ui/print.cpp ui/log.cpp ui/minimap.cpp ui/photo.cpp ui/inspect.cpp ui/areamap.cpp ui/art.cpp ui/prompts.cpp ui/pointer.cpp menu/menu.cpp menu/menu_render.cpp menu/cfg.cpp
   ${XSG_IMGUI_DIR}/imgui.cpp ${XSG_IMGUI_DIR}/imgui_draw.cpp ${XSG_IMGUI_DIR}/imgui_tables.cpp
   ${XSG_IMGUI_DIR}/imgui_widgets.cpp)
 find_package(Git QUIET)

@@ -43,7 +43,7 @@ constexpr uint32_t kFight = 1u << 31;
 constexpr uint32_t kAct = 1u << 30;
 enum : uint32_t {
     kFastForward = 1, kGoal = 2, kQuickHeal = 4, kLargeMap = 8, kPhotoMode = 16, kPauseMenu = 32, kScreenshot = 64, kNextProfile = 128,
-    kMinimap = 256,
+    kMinimap = 256, kInspector = 512,
 };
 void SetFight(bool on);
 bool Fighting();

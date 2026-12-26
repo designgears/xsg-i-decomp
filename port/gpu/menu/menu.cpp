@@ -21,6 +21,7 @@
 #include "../pcui/setup.h"
 #include "../pcui/ui.h"
 #include "../ui/hud.h"
+#include "../ui/inspect.h"
 #include "../ui/photo.h"
 #include "../ui/pointer.h"
 #include "../ui/prompts.h"
@@ -214,6 +215,9 @@ void Shot() {
     const std::string path = Screenshot();
     pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
 }
+
+/* The inspector on its key or button ([display] inspector), also to close it */
+void Inspector() { xsgui::MapOpen(false), xsgui::PhotoOpen(false), xsgui::InspectOpen(!xsgui::InspectUp()); }
 
 /* What the game stands still for (pcmenu/pm_system.c). */
 void HoldFrame() {
@@ -414,8 +418,13 @@ void PadFrame() {
     prev = b;
     if (pcui::SetupUp() || pcui::CrashUp()) { pcui::PadInput(b, lx, ly); return; }
     if (hit) xsgui::PointerHide();   // playing on the gamepad: the pointer goes until it moves
-    // the system screen: View (Back) unless the player gave it to the game, View and Menu together, Guide
     auto down = [&](uint32_t m, int i) { return ((m >> i) & 1) != 0; };
+    if (down(hit, SDL_GAMEPAD_BUTTON_BACK) && down(b, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && down(b, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) &&
+        (xsgui::InspectUp() || (xsgui::InspectReady() && !pcui::Active()))) {
+        Inspector();   // View with LB and RB held: its button besides those bound to it
+        return;
+    }
+    // the system screen: View (Back) unless the player gave it to the game, View and Menu together, Guide
     const uint32_t select = xsginput::TargetMask("SELECT");
     bool view_free = true;
     for (auto& [btn, m] : xsginput::PadBinds())
@@ -434,12 +443,13 @@ void PadFrame() {
         xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());   // photo mode on its button(s), also to close it
         return;
     }
+    if (acts & xsginput::kInspector && (xsgui::InspectUp() || (xsgui::InspectReady() && !pcui::Active()))) { Inspector(); return; }
     if (xsgui::PhotoUp() && !pcui::Active()) { xsgui::PhotoPad(b); return; }
     if (acts & xsginput::kLargeMap && (xsgui::MapUp() || xsgui::MapReady())) {
         xsgui::MapOpen(!xsgui::MapUp());   // the large map on its button, also to close it
         return;
     }
-    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) { pcui::PadInput(b, lx, ly); return; }
+    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp() || xsgui::InspectUp()) { pcui::PadInput(b, lx, ly); return; }
     {   // fast-forward on a gamepad button, as Tab (#8)
         static bool was;
         const bool on = held & xsginput::kFastForward;
@@ -519,11 +529,12 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
         xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());
         return true;
     }
-    if (a & xsginput::kLargeMap && !xsgui::PhotoUp() && (xsgui::MapUp() || xsgui::MapReady())) {
+    if (a & xsginput::kInspector && (xsgui::InspectUp() || (xsgui::InspectReady() && !pcui::Active()))) { Inspector(); return true; }
+    if (a & xsginput::kLargeMap && !xsgui::PhotoUp() && !xsgui::InspectUp() && (xsgui::MapUp() || xsgui::MapReady())) {
         xsgui::MapOpen(!xsgui::MapUp());
         return true;
     }
-    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) return false;
+    if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp() || xsgui::InspectUp()) return false;
     if (a & xsginput::kNextProfile) { pcui::NextProfile(); return true; }
     if (a & xsginput::kMinimap) { pcui::MinimapSwitch(); return true; }
     switch (k.scancode) {
@@ -665,6 +676,7 @@ bool Event(const SDL_Event& e) {
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !pcui::BindWaiting() && OwnKey(e.key)) return true;
     if (e.type == SDL_EVENT_KEY_UP && g_turbo && !xsgcfg::GetBool("game.turbo_toggle") && xsginput::KeyHas(e.key.scancode, xsginput::kFastForward)) Turbo(false);
     if (xsgui::PhotoUp() && !pcui::Active()) return xsgui::PhotoEvent(e);
+    if (xsgui::InspectUp() && !pcui::Active()) return xsgui::InspectEvent(e);
     if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) {
         // a release of a press the game saw (the click that opened the menu) still ends it there
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) xsgui::PointerButton(e.button.button, false);
@@ -731,7 +743,8 @@ void Frame(uint32_t vsync, const Stats& s) {
     xsgcfg::SaveTick(false);
     xsgui::PhotoTick(g_now);
     const bool menu = pcui::Poll(), log = xsgui::LogUp(), map = xsgui::MapUp(), photo = xsgui::PhotoUp() && !menu;
-    const bool native_ui = menu || log || map || photo;
+    const bool inspect = xsgui::InspectUp() && !menu;   // over the game's HUD, which stays
+    const bool native_ui = menu || log || map || photo || inspect;
     {
         static bool was;
         if (native_ui != was) {
@@ -754,9 +767,9 @@ void Frame(uint32_t vsync, const Stats& s) {
         if (seen != ~0u && r != seen) Quit();
         seen = r;
     }
-    const bool notice = !photo && pcui::NoticeUp(g_now);   // (in photo mode only its own: the others wait until it closes)
-    const bool hud = xsgui::HudPoll(vsync, xsgcfg::ModernUi() && s.game_w > 0 && !native_ui);
-    const bool over = !native_ui && xsgui::HudOverPoll();   // in any UI
+    const bool notice = !photo && !inspect && pcui::NoticeUp(g_now);   // (in photo mode and the inspector only their own: the others wait until they close)
+    const bool hud = xsgui::HudPoll(vsync, xsgcfg::ModernUi() && s.game_w > 0 && (!native_ui || (inspect && !log && !map && !photo)));
+    const bool over = (!native_ui || inspect) && xsgui::HudOverPoll();   // in any UI
     const bool fight = hud && xsgui::HudFighting();
     xsginput::SetFight(fight);
     xsginput::SetPlayers(hud ? xsgui::HudPlayers() : 1);
@@ -772,7 +785,8 @@ void Frame(uint32_t vsync, const Stats& s) {
     const float fb = FrameBegin(s);
     if (!fb) return;
     const float gx = s.game_x / fb, gy = s.game_y / fb, gw = s.game_w / fb, gh = s.game_h / fb;
-    if (!g_overlay && !g_turbo && !hud && !over && !native_ui && !notice) {
+    const bool lines = xsgui::InspectLines() && !menu && !map && !photo;   // the inspector's, drawn by the game's camera
+    if (!g_overlay && !g_turbo && !hud && !over && !native_ui && !notice && !lines) {
         // no UI drawn: the pointer still goes to the game (the field, the original UI)
         if (xsgui::PointerEnd(gx, gy, gw, gh, false)) pcui::SystemAsk(true);
         return;
@@ -781,6 +795,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     ImGui::NewFrame();
     ImDrawList* const dl = ImGui::GetBackgroundDrawList();
     const xsgui::HudFrame hf{dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now, gx, gy, gw, gh};
+    if (lines) xsgui::InspectWorld(hf);   // under the HUD
     if (hud) {
         xsgui::HudDraw(hf);
         // the game's screen fade covers it too (the original draws it over everything)
@@ -797,6 +812,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     if (log) xsgui::LogDraw(hf);
     if (map) xsgui::MapDraw(hf);
     if (photo) xsgui::PhotoDraw(hf);
+    if (inspect && !photo) xsgui::InspectDraw(hf);
     if (menu || notice) pcui::Draw(dl, io.DisplaySize.x, io.DisplaySize.y, fb, g_now);
     if (xsgui::PointerEnd(gx, gy, gw, gh, native_ui)) pcui::SystemAsk(true);
     if (g_overlay || g_turbo) {

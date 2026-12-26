@@ -47,6 +47,7 @@ bool g_last_pressed;          // ... with the left button held
 bool g_game_on;               // the pointer is in the game picture with the mouse on
 int g_gx, g_gy;               // the pointer, game px (centre anchor; negative / past 512 in the wide margins)
 int g_out_sel, g_out_hov;
+int g_mark;                    // the inspector's chosen person (PointerMark), 0 none
 uint32_t g_use;               // GpuMouse g_use: what the tag beside the hand says
 uint32_t g_skip;              // the game's hold-to-skip report (GpuMouse g_skip)
 std::string g_caption;        // the movie caption to show (GpuMouse g_caption)
@@ -137,8 +138,9 @@ bool PointerGame(int* x, int* y) {
     *y = g_gy;
     return g_game_on && !g_over_ui;   // over a UI panel: nothing in the scene is under the pointer
 }
+void PointerMark(int id) { g_mark = id; }
 void PointerOutlineIds(int* s, int* h) {
-    *s = g_out_sel;
+    *s = g_mark ? g_mark : g_out_sel;
     *h = g_out_hov;
 }
 void PointerHoverable(uint32_t* m) {

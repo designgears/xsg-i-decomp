@@ -72,6 +72,7 @@ int xglSoundSendSwd(void *swd, int bank)
 int SsdAddSequenceData(void *smd);
 void SsdDisposeSequence(int sequence);
 void xsg_music_heard(const void *smd); /* the PC port's music player (port/runtime/pcmenu/pm_music.c) */
+void xsg_inspect_sound(int music, int bank, const void *data, int handle); /* its inspector (port/runtime/inspect.cpp) */
 
 int xglSoundSendSmd2(void *smd, int bank)
 {
@@ -98,6 +99,7 @@ int xglSoundSendSmd2(void *smd, int bank)
         }
     }
     e[1] = result;
+    xsg_inspect_sound(1, bank, smd, result);
 }
 
 int xglSoundSendSmd2(void *smd, int bank);
@@ -168,6 +170,7 @@ int xglSoundSendSed(void *sed, int bank)
     result = 0xFFFF;
 end:
     entry->file_handle = result;
+    xsg_inspect_sound(0, bank, sed, result);
     return 0;   /* as xglSoundSendSwd */
 }
 

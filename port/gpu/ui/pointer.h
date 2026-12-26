@@ -54,6 +54,8 @@ const std::string& PointerCaption();
    under the pointer (-1 unknown: no native frame). */
 bool PointerGame(int* x, int* y);
 void PointerOutlineIds(int* selected, int* hovered);
+/* The inspector's (ui/inspect.cpp): an object id outlined as the selected one instead of the game's, 0 none */
+void PointerMark(int id);
 void PointerSetPick(int id);
 /* The engine's shadows (engine/eg_light.cpp): the object ids (bit = id) it saw and cast no shadow for, to the game (GpuMouse.marks) */
 void PointerSetMarks(const uint32_t* mask8);

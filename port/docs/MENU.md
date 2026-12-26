@@ -36,8 +36,9 @@ performance figures share its look.
 | screenshot (the scene without any UI, to `[game] screenshot_dir`) | F12 | |
 | photo mode (new engine), open and close | F8, or Photo mode on the system screen; Esc, a right click | R3; B |
 | the next control profile; the minimap on or off | | |
+| the inspector (`[display] inspector = 1`, "Looking inside"), open and close | `` ` ``; `` ` ``, Esc | View while LB and RB are held; B |
 
-Fast-forward, the large map, the minimap, the goal, the quick heal, photo mode, the pause screen, the screenshot and the
+Fast-forward, the large map, the minimap, the goal, the quick heal, photo mode, the pause screen, the screenshot, the inspector and the
 next control profile are bindings in Settings, Controls, Port controls (STAGE10_INPUT.md §3): any key, button or combination, and
 several of them. The old `[game] turbo_button`, `log_button`, `heal_button` and `[display] map_button`, `photo_key`,
 `photo_button` only make their defaults now. A default key is the game's instead when `[keyboard]` binds it. View is the game's when `[gamepad] back` is bound to
@@ -858,6 +859,56 @@ Test hooks (`pcui::PreviewPress`, the agent's `g.ui`): `photo` opens and closes 
 `photo reset`, `photo steer=RIGHT/UP/FORWARD/RISE/YAW/PITCH/ROLL/ZOOM` (one second of that steering), `photo game=N`
 (0 stands still, 1 goes on, 2 one-third speed).
 `.work/tools/photo/shot.py` drives them.
+
+## Looking inside
+
+The inspector is for people who mod or test the game. `[display] inspector = 1` (System > Interface > Inspector, shown
+with Show advanced settings) turns it on; then `` ` `` (or View while LB and RB are held) opens and closes it, in the
+field, in a fight and in a scene. The game goes on while it is open; only the input is the inspector's, as on the
+large map. It reads the game and changes nothing in it, and with the setting off it costs nothing (the game's hooks
+compare the settings' change count and return).
+
+| action | keyboard / mouse | gamepad |
+|---|---|---|
+| tab: Room, People, Scripts, Sound, Files, Lines | Q / E, a click on the tab | LB / RB |
+| choose a row | arrows, a click, the wheel | D-pad, left stick |
+| copy the chosen row as one line of text (on Lines: turn the switch on or off) | R, Ctrl + C, Enter or a click on the chosen row | X, A |
+| clear the lists (flags and files start afresh) | Tab | Menu |
+| close | `` ` ``, Esc | B, or View with LB and RB |
+
+* **Room:** the scene's name (`cf2130`), the room's name on the area map, the map, the leader's place (x, y, z in metres)
+  and facing; then the story flags that changed since the setting was turned on (or the lists cleared), newest first: the flag's bit and width (as
+  `xglFlagsSet` takes them), old and new value, and the script that set it (`Class.method`).
+* **People:** every live actor: its slot, its script class (or talk handler), whether it is the leader, hidden or held
+  by another, its model's file (`char/pc/shion`, the `.lex`, `.xtx` and `.jnt` of that name), place, facing and the
+  number of the motion it plays. The chosen one is ringed in the picture and, with the new engine, outlined.
+* **Scripts:** every script thread that has not ended: class and method, the byte offset in the method's code where it
+  waits (the scripts keep no line numbers), who it runs for (that one is marked), how deep it calls, and the file its
+  class was read from. An idle thread (called again by the game when it has something to do) shows the method it was
+  last called with.
+* **Sound:** the music sequences that play (channel), the effect banks loaded (bank), the open streams (voices, a
+  scene's music, films), by file name; "mod" when a mod's file was read instead. Music and effects that came out of an
+  archive the game read earlier (a room's, `res_get_path.c`) have no name of their own: "file not known".
+* **Files:** the last 40 files read or streamed, newest first, with their size; "mod" and the mod's own file
+  (`id: files/...`) when a mod replaced one, "mod text" when a mod's texts or tables were merged into it.
+* **Lines:** four switches that draw the room over the picture, through the game's own camera, and stay while the panel
+  is closed: **Walls** (where the leader's floor ends, a fence a metre high), **Floor** (its triangles), **Doors and
+  triggers** (the map's doors, green open, red shut, 2.2 m high; the floor that starts a script when she steps on it,
+  gold, grey while the script has it off) and **Enemies' sight** (the fan each field enemy sees the party in:
+  `EnemyParams.sight_distance` and `sight_angle`, as `Check_InsideFan` tests it). Walls, floor, doors and triggers
+  come from the minimap's plan (`map_shared.h`, the leader's own collision), so they are there in the field while the
+  leader is the player's to walk, with the modern interface. The lines are not hidden by what stands in front of
+  them, and they are not drawn in photo mode, on the large map or under a menu.
+
+How it works: the game publishes all of it once a vblank while the inspector is shown (`port/runtime/inspect.cpp`,
+`inspect_shared.h`, a block of its own after the achievements' in the shared memory); the hooks are one call each in
+`xglFlagsSet`, `xglCdReadFilePart`, `xglCdStreamOpen` / `Close`, `xglSoundSendSmd2` / `SendSed`, `xsg_mod_open` and
+`JNI_callMethod`. A sequence's, a model's and a script's file are found by where in memory a file was read to. The
+panel is `port/gpu/ui/inspect.cpp`. While a line is switched on the game also publishes its field camera's projection
+(`InsNow.cam`) and the renderer projects the plan's corners itself (`mouse.cpp Project`). Test hooks: `inspect` opens
+and closes it, `inspect tab=N`, `inspect row=N`, `inspect lines=BITS` (1 walls, 2 floor, 4 doors and triggers, 8 sight).
+
+A free camera while the game runs, a frame step and a third of the speed are photo mode's (below, its Game row).
 
 ## Update check
 

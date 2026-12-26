@@ -616,6 +616,8 @@ std::vector<Section> Make() {
         Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
         Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
                {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
+        Toggle("display.inspector", "Inspector", "For modders and testers: its key (`, or as set in Controls) shows the room, its people, the scripts that run, the sounds and "
+               "the files read, and which of them a mod replaced. The game goes on; nothing in it changes.").Adv(),
         Head("Hints"),
         Toggle("game.hints", "Control hints", "A short hint at the foot of the screen the first time a control is of use: moving, talking, the menu, the map, "
                "pause, the free camera and choosing a target in a fight. Each one goes for good once you have done what it says.")
@@ -743,6 +745,7 @@ std::vector<Section> Make() {
         Bind("Photo mode", "PHOTO_MODE", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.").Off(nophoto),
         Bind("Pause screen", "PAUSE_MENU", "This port's pause screen, with the map, the goal and the settings."),
         Bind("Screenshot", "SCREENSHOT", ""),
+        Bind("Inspector", "INSPECTOR", "Opens and closes the inspector (Interface). On a controller View with LB and RB held does it too.").If([] { return xsgcfg::GetBool("display.inspector"); }),
         Bind("Next control profile", "NEXT_PROFILE", "Switches to the next control profile while you play.").Adv(),
         Head("Shortcuts"),
         Keys("Settings", kSettingsWhy, "F1"),

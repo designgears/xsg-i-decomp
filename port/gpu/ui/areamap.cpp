@@ -622,6 +622,7 @@ void AreaView(const R& box, bool input, bool fresh) {
 int AreaChosen() { return g_have ? g_cam.sel : -1; }
 
 const char* AreaName() { return g_have ? g_area.area : ""; }
+const char* AreaHereName() { return g_have && g_area.here >= 0 && g_area.here < g_area.n ? g_area.room[g_area.here].name : ""; }
 
 int AreaSheets() { return g_have ? std::max(1, int(g_area.sheets)) : 0; }
 int* AreaSheet() { return &g_cam.sheet; }

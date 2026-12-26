@@ -25,6 +25,7 @@ namespace xsgui {   // the large map (ui/minimap.cpp), for the preview's "map"
 bool MapUp();
 void MapOpen(bool on);
 void PhotoPreview(const char* s);   // ui/photo.cpp: "photo..."
+void InspectPreview(const char* s); // ui/inspect.cpp: "inspect..."
 }  // namespace xsgui
 
 namespace pcui {
@@ -845,6 +846,7 @@ void PreviewPress(const char* s) {
     if (!std::strcmp(s, "heal")) QuickHeal();
     if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
     xsgui::PhotoPreview(s);
+    xsgui::InspectPreview(s);
 #ifdef XSG_GPU_SDL
     if (!std::strncmp(s, "key=", 4)) {   // names joined by commas: held together
         std::vector<int> keys;

@@ -78,6 +78,11 @@ What is where, by folder: `scene` (scene scripts), `umn` (the U.M.N.: mails, dat
 sound effects and voices), `movie` (films), `char`, `enemy`, `weapon`, `robo`, `obj`, `map` (models `.lex`, their
 textures `.xtx`, skeletons `.jnt`), `motion` and `mtnpack` (animation), `carddata` (Xenocard).
 
+To find which file to replace, turn on the inspector (MENU.md "Looking inside": `[display] inspector = 1`, then the
+`` ` `` key) where the thing is in the game. People names each actor's model file, Sound the music, effects and
+streams that play, Files the last files read with their size; R copies the chosen row. Each name there is the path to
+put under `files/`, and once a mod's file is used instead, the row says "mod" and which mod's file it was.
+
 ### Sound, music, voices and films
 
 They are files like any other, and the game streams the big ones (voices, the scenes' music, films) from a mod's file the

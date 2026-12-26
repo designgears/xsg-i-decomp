@@ -896,6 +896,9 @@ typedef struct RfpPos {
     int size_bytes;
 } RfpPos;
 extern int sceCdGetError(void);
+/* the PC port's inspector: what was read where, which stream is open (port/runtime/inspect.cpp) */
+void xsg_inspect_read(const char *path, const void *at, int size);
+void xsg_inspect_stream(const void *stream, const char *path);
 
 int xglCdReadFilePart(const char *name, void *buffer, int mode,
                       CdCompletionCallback *notify, int offset, int length)
@@ -963,6 +966,7 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
         return -3;
     if (xglCdGetFilePos((CdFilePosition *)&position, name, notify) == 0)
         return -1;
+    xsg_inspect_read(name, buffer, length > 0 ? length : position.size_bytes > 0 ? position.size_bytes : position.stored_bytes);
     position.lbn += offset >> 11;
     if (length > 0)
         position.stored_bytes = length;
@@ -1154,6 +1158,7 @@ int xglCdStreamOpen(CdStreamParam *stream, const char *path)
         CD_READ_CONTROL->dispatch_state = 0;
         return -1;
     }
+    xsg_inspect_stream(stream, path);
     stream->mode = position.source;
     stream->file_byte_count = position.stored_bytes;
     mode = position.source;
@@ -1425,6 +1430,7 @@ int xglCdStreamClose(CdStreamParam *stream)
     int index;
     int mode;
 
+    xsg_inspect_stream(stream, 0);
     slot = &StrList;
     for (index = 0; index < 1; ++index, ++slot) {
         if (*slot == stream) {

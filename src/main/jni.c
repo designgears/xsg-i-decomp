@@ -144,7 +144,17 @@ void JNI_callMethod(SceneVm *vm, SceneMethod *method, SceneObject *arguments,
     }
     if (flags & 5)
         return;
-    virtualMachine(vm, method, arguments, output);
+    {
+        /* the PC port's inspector: which script a thread runs, and which one sets a flag (port/runtime/inspect.cpp) */
+        extern void *xsg_vm_thread;
+        extern void xsg_inspect_call(void *thread, void *method, void *arguments);
+        void *outer = xsg_vm_thread;
+        if (thread->frame_depth == 0)
+            xsg_inspect_call(thread, method, arguments);
+        xsg_vm_thread = thread;
+        virtualMachine(vm, method, arguments, output);
+        xsg_vm_thread = outer;
+    }
 }
 
 void JNI_catchException(void)

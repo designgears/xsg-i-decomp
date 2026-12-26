@@ -65,6 +65,7 @@ XSG_SETTING("display.map_button", 0, "l3", "none|l3|r3", 1, "Before the bindings
 XSG_SETTING("display.photo_key", 0, "f8", "none|f2|f3|f4|f6|f7|f8|p|home|insert", 1, "Before the bindings had it: the key that opens photo mode. Now only the default of [keyboard_actions].")
 XSG_SETTING("display.photo_button", 0, "r3", "none|r3|l3|l3+r3", 1, "Before the bindings had it: the gamepad button that opens photo mode; l3+r3: both pressed together. Now only the default of [gamepad_actions].")
 XSG_SETTING("display.photo_double", 0, "0", "0|1", 1, "Photo mode takes its pictures at twice the size of the window.")
+XSG_SETTING("display.inspector", 0, "0", "0|1", 1, "An inspector for modders and testers (the ` key, or View with LB and RB held): the room, its people, scripts, sounds and files read. It changes nothing in the game.")
 XSG_SETTING("display.crt", "XSG_GPU_CRT", "off", "off|scanlines|consumer|trinitron|pvm|shadow", 1, "CRT filter style (the picture as on a tube TV).")
 XSG_SETTING("display.crt_strength", "XSG_GPU_CRT_STRENGTH", "100", "0..100", 1, "CRT filter strength (percent).")
 XSG_SETTING("display.crt_interlace", "XSG_GPU_CRT_INTERLACE", "1", "0|1", 1, "CRT: one beam per field line, blending odd and even lines as an interlaced TV.")

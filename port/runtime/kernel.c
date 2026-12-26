@@ -280,6 +280,7 @@ void xsg_iop_poll(void);
 int xsg_pm_hold(void); /* pcmenu/pm_system.c */
 void xsg_pm_vblank(void); /* pcmenu/pm_core.c */
 void xsg_ach_vblank(void); /* achievements.c */
+void xsg_inspect_vblank(void); /* inspect.cpp */
 long xsg_fight_period(long ns); /* fight_pace.c */
 
 void xsg_vblank(void)
@@ -291,6 +292,7 @@ void xsg_vblank(void)
         clock_gettime(CLOCK_MONOTONIC, &next_vblank);
     xsg_pm_vblank();
     xsg_ach_vblank();
+    xsg_inspect_vblank();
     if (frame_ns && xsg_frame < fast_until) {
         clock_gettime(CLOCK_MONOTONIC, &next_vblank); /* fast-forward; real-time pacing resumes at N */
         xsg_gpu_clock(xsg_frame, 0, 0);

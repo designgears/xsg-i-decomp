@@ -811,3 +811,14 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 - Photo mode (MENU.md, ENGINE.md "Photo mode"): the free camera goes through walls (no collision away from the player); the sound plays on during Step one
   frame; in the field only the leader and those who follow her count as the party for Hide party; mouse and pad were checked with synthetic SDL events
   (STAGE10_INPUT.md), not with a real mouse or pad; the shadows of a hidden party not checked by hand; not tried on Windows.
+- Inspector (MENU.md "Looking inside", the ` key): the scripts' method names are gone from the game's data, so a method
+  shows as its number in the class (`#N`) where it has no name, and a thread whose object was never called directly shows
+  its class alone; the line or offset is known only while a call waits; sounds the game takes from an archive show
+  "file not known"; 330 room changes with it open went well at 1440x1080 (2026-12-26), 3440x1440 not looked at; its key and
+  the pad's View with LB and RB checked with synthetic events, not with a real pad; the copy key by the menu's test press
+  only; not tried on Windows. Its Lines are drawn through walls and people, by the game's camera only (not in photo mode,
+  nor with the third-person camera's picture between the game's steps), and only where the
+  minimap has its plan (the modern interface, the leader the player's to walk).
+- Photo mode's Game row (going on, one-third speed): seen in cf1210 (the people move under a free camera, the vblank
+  50 ms); not in a fight or a cutscene, not on Windows; at a third of the speed the sound driver keeps its own time, so
+  music and voices do not slow down.
