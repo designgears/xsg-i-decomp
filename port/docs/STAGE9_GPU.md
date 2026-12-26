@@ -141,10 +141,18 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   game waits on the player at the setup screen or while a debugger holds either process. `[debug] game_hang = V`
   sends the game's loop round for good at vblank V (`.work/tools/window/scen/b_proc.py`). A process stopped by
   SIGSTOP and resumed (the PC's sleep) is not a hang: both go on at 60/s without a burst (`d_sleep.py`, 20 s and
-  45 s, and with `gpu_lost` right after). A game that is itself SIGSTOPped while the window closes stays stopped.
+  45 s, and with `gpu_lost` right after). A game that is itself stopped (SIGSTOP, a terminal's Ctrl+Z) when the
+  window closes is continued by xsg-gpu's end (`bye.cpp`, SIGCONT to its parent) and ends with it.
   A title bar or window edge held with the mouse (Windows, the Mac) or an open menu keeps the renderer's thread in the
   system's loop, where it reads nothing: a timer of that loop counts `GpuShm::alive` on, and the watch lets it be
   (`port/gpu/alive.cpp`; written for Windows and the Mac, tried on neither yet).
+- **A renderer ended from outside** (SIGKILL, the kernel short of memory, Task Manager's End task on xsg-gpu.exe):
+  every end of xsg-gpu's own marks `GpuShm::bye` (`port/gpu/bye.h`: an atexit handler, SaveAndEnd and the other
+  `_Exit`'s). One that was up (`ready = 1`) and ended without it, not by a fault, a lost card or SIGTERM / SIGHUP /
+  SIGINT, is started again as after a crash, with the same three-in-a-row limit ("The graphics renderer was ended
+  from outside the game, by the system or another program. The game started it again and goes on."). A closed window,
+  SIGTERM and a failed start stay an end. Seen on Linux (`b_proc.py kill_gpu`, `kill_gpu6`: three kills move to the
+  PS2 chip, three more end the game with its message); Task Manager on Windows not tried.
 - **A second start** on the same settings (`once.cpp`): xsg-gpu locks `settings.ini.lock` (`flock`, on Windows a
   file opened without sharing); a second copy finds it held, says "Xenosaga Episode I is already running. Switch
   to its window to go on playing." in a message box and ends with `XSG_GPU_RUNNING` (76), and its game ends

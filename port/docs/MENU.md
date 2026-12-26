@@ -200,6 +200,9 @@ once when the menu closes. The file is rewritten whole: sections in a fixed orde
 not kept. A line may end in a comment (` # ...`) only where the setting has a fixed list of
 values (and for unknown keys); free text, a path above all, is taken whole, so a disc in a
 folder named `Games #2` is found (settings.c and cfg.cpp read it so alike).
+A write that fails (a full disk, a folder that may not be written) keeps the old file whole, leaves no `.tmp`, and is
+tried again every 5 s. The System screen says so once, in a box with the file's path ("Settings not saved"), and
+again only after a write has worked in between (`cfg.cpp WriteFailed`; `.work/tools/window/scen/m_unsaved.py`).
 
 **Legacy environment variables (decision).** Every old `XSG_*` variable is **ignored**; the
 environment never silently wins. When one is present, the game logs a deprecation line that

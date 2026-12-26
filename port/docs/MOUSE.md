@@ -143,9 +143,10 @@ The game's own field camera is the map's and takes no input; only the third-pers
   A click on a message box turns it even where a click elsewhere picks (a fight's targets).
 - In a cutscene, two buttons sit before **Hold to skip** while it shows (`hud.cpp SkipDraw`): Pause presses START
   (the scene's pause card, where a click on Resume or Skip cutscene goes on), Fast-forward turns the game's turbo
-  on and off (gold while on; `GPU_MOUSE_UI_TURBO`, `pointer.cpp PointerTurbo`). The card still shows the keys'
-  caps beside its rows. Elsewhere fast-forward has no mouse button: Tab. In the field the
-  middle click's menu has System (settings, saves, quitting). A headless run's "Open folder" shows the path instead
+  on and off (gold while on; `GPU_MOUSE_UI_TURBO`, `pointer.cpp PointerTurbo`). With the mouse the pause card's
+  rows show icons instead of key caps (`screens.cpp PauseDraw`), and New Game's controls box lists the mouse's
+  buttons, these two among them (`page_pause.cpp FirstControls`). Elsewhere fast-forward has no mouse button: Tab.
+  In the field the middle click's menu has System (settings, saves, quitting). A headless run's "Open folder" shows the path instead
   of opening a file manager.
 - Tagging your own 3D objects (a card, a part, a reel): ids `XSG_OBJ_FIRST`..`XSG_OBJ_LAST`
   (65..255, above the actors).  Bracket

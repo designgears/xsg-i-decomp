@@ -389,9 +389,12 @@ Xenosaga Episode I.app/Contents/
    start goes past the setup screen straight to the logos. `~/Library/Application Support/xsg` holds `settings.ini`
    and `saves`.
 5. Once, what a Mac user expects (2026-12-25; read in the code and SDL's, not seen, as each needs a window):
-   * The menu bar reads Xenosaga Episode I (About, Hide, Quit): `xsg-gpu` names itself with `SDL_SetAppMetadata`, as
-     it has no Info.plist of its own. Cmd-Q quits at once, as closing the window does; only Quit to desktop in the
-     game's menu asks first.
+   * The app menu's items read Xenosaga Episode I (About, Hide, Quit): `xsg-gpu` names itself with `SDL_SetAppMetadata`
+     before `SDL_Init`, and SDL's `GetApplicationName` (SDL_cocoaevents.m) takes that before any Info.plist. The bold
+     name beside the Apple menu and the Dock's come from the process, not from SDL: xsg-gpu lies outside
+     `Contents/MacOS` with no Info.plist of its own, so they may read `xsg-gpu` (a small bundle of its own around it
+     would name it). Cmd-Q is SDL's `terminate:`, which only queues SDL_EVENT_QUIT: the same end as the close button
+     (settings and a save being written finished, no question); only Quit to desktop in the game's menu asks first.
    * Cmd-comma opens the System screen (the settings), as Esc and F1 do.
    * Full screen by the green button, Control-Command-F (SDL's Window menu) and Option-Return; Settings > Display >
      Display mode follows each (`SDL_EVENT_WINDOW_ENTER_FULLSCREEN`), and the next start keeps it. F11 reaches the
