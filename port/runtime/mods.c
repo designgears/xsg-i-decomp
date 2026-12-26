@@ -632,7 +632,8 @@ static void apply(void)
     const int all = !en || strcmp(en, "0");
     const char *off = xsg_mods_cfg("mods.off");
     g_order_list = xsg_mods_cfg("mods.order");
-    qsort(g_mod, (size_t)g_n, sizeof *g_mod, cmp_order);
+    if (g_n)   /* (no mods: g_mod is NULL, which qsort may not be given) */
+        qsort(g_mod, (size_t)g_n, sizeof *g_mod, cmp_order);
     g_nuse = 0;
     unsigned sig = 2166136261u ^ (unsigned)g_scanned;
     for (int i = 0; i < g_n; i++) {

@@ -188,6 +188,33 @@ xsg_patch(${_pgs_pt} "	if (page_has_host_write_timeline_update(rect))
 xsg_patch(${_pgs_if} "bool heuristic_force_cpu_wait = state_tracker"
   "bool heuristic_force_cpu_wait = tracker.get_host_read_timeline(dst_rect) != UINT64_MAX && state_tracker")
 
+# Granite's stb_image is 2.26, whose JPEG reader takes a Huffman table of more than 256 codes (written past its
+# table), a DC difference of 16 bits (read past stbi__jbias), a code outside its table (read before it) and a DC that
+# grows past an int.  It reads the U.M.N.'s pictures, which a mod's files/umn/*.uml or a changed disc can bring:
+# the checks stb_image 2.27 added, found by fuzzing (port/tests/fuzz/README.md).
+set(_stb_image ${parallel_gs_SOURCE_DIR}/Granite/third_party/stb/stb/stb_image.h)
+xsg_patch(${_stb_image} "               n += sizes[i];
+            }
+            L -= 17;" "               n += sizes[i];
+            }
+            if (n > 256) return stbi__err(\"bad DHT header\",\"Corrupt JPEG\");
+            L -= 17;")
+xsg_patch(${_stb_image} "   if (t < 0) return stbi__err(\"bad huffman code\",\"Corrupt JPEG\");"
+  "   if (t < 0 || t > 15) return stbi__err(\"bad huffman code\",\"Corrupt JPEG\");")
+xsg_patch(${_stb_image} "      if (t == -1) return stbi__err(\"can't merge dc and ac\", \"Corrupt JPEG\");"
+  "      if (t < 0 || t > 15) return stbi__err(\"can't merge dc and ac\", \"Corrupt JPEG\");")
+xsg_patch(${_stb_image} "   c = ((j->code_buffer >> (32 - k)) & stbi__bmask[k]) + h->delta[k];
+" "   c = ((j->code_buffer >> (32 - k)) & stbi__bmask[k]) + h->delta[k];
+   if (c < 0 || c >= 256) return -1;
+")
+xsg_patch(${_stb_image} "   j->img_comp[b].dc_pred = dc;
+   data[0] = (short) (dc * dequant[0]);" "   j->img_comp[b].dc_pred = dc;
+   if (dc < -32768 || dc > 32767 || dc * dequant[0] < -32768 || dc * dequant[0] > 32767) return stbi__err(\"bad delta\",\"Corrupt JPEG\");
+   data[0] = (short) (dc * dequant[0]);")
+xsg_patch(${_stb_image} "      data[0] = (short) (dc << j->succ_low);"
+  "      if (dc < -32768 || dc > 32767 || dc * (1 << j->succ_low) < -32768 || dc * (1 << j->succ_low) > 32767) return stbi__err(\"bad delta\",\"Corrupt JPEG\");
+      data[0] = (short) (dc << j->succ_low);")
+
 # The shaders compiled ahead were for subgroup sizes the drawing never asks for (it takes 64 where there is such a
 # size, else whatever holds a pixel's samples), three sets of them on NVIDIA, none of use, and
 # the right one compiled in the middle of the first frame that needed it.

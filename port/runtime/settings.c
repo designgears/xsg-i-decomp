@@ -162,6 +162,7 @@ static void read_file(void)
             snprintf(g_odd + n, sizeof g_odd - n, "[settings] [%s] %s = %s is not one of %s: using %s\n", sec, k, v,
                      kTable[i].values, use);
         }
+        free(val[i]);   /* a key written twice: the last one counts */
         val[i] = strdup(use);
         g_read++;
     }
@@ -169,8 +170,11 @@ static void read_file(void)
     /* Older files chose with engine = classic and native = 0|1, and the classic renderer is gone: any engine but new and ps2 is
        new, the GS alone (native = 0) ps2 (as menu/cfg.cpp writes them back). */
     const int e = find("renderer.engine");
-    if (!val[e] || (strcmp(val[e], "new") && strcmp(val[e], "ps2")))
-        val[e] = !native ? strdup("ps2") : val[e] ? strdup("new") : NULL;
+    if (!val[e] || (strcmp(val[e], "new") && strcmp(val[e], "ps2"))) {
+        char *was = val[e];   /* (this read's own: no other thread has it yet) */
+        val[e] = !native ? strdup("ps2") : was ? strdup("new") : NULL;
+        free(was);
+    }
     for (int i = 0; i < N_ENTRIES; i++)
         g_val[i] = val[i];
 }

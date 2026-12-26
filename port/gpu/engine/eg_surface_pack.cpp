@@ -342,7 +342,10 @@ Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cu
         Dds(d, &r, bc, alpha, cut);
     } else if (d.size() >= 8 && !std::memcmp(d.data(), "\x89PNG", 4)) {
         int pw = 0, ph = 0, n = 0;
-        if (uint8_t* px = stbi_load_from_memory(d.data(), int(d.size()), &pw, &ph, &n, 4)) {
+        /* a small file may say it is huge: the size first, before gigabytes are taken for it */
+        if (stbi_info_from_memory(d.data(), int(d.size()), &pw, &ph, &n) && (pw > 16384 || ph > 16384 || uint64_t(pw) * uint64_t(ph) > (1u << 26))) {
+            r.problem = "larger than 8192 x 8192, or a side above 16384";
+        } else if (uint8_t* px = stbi_load_from_memory(d.data(), int(d.size()), &pw, &ph, &n, 4)) {
             r.w = uint32_t(pw), r.h = uint32_t(ph);
             std::vector<uint32_t> v(size_t(pw) * size_t(ph));
             std::memcpy(v.data(), px, v.size() * 4);

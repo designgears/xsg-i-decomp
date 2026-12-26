@@ -676,7 +676,7 @@ static void read_header(XsgPo *po, const char *h)
     if (!header(h, "Plural-Forms", pf, sizeof pf))
         return;
     const char *np = strstr(pf, "nplurals="), *ex = strstr(pf, "plural=");
-    if (ex == np + 2)   /* "plural=" inside "nplurals=" */
+    if (np && ex == np + 2)   /* "plural=" inside "nplurals=" */
         ex = strstr(np + 9, "plural=");
     int n = np ? atoi(np + 9) : 0;
     if (!np || !ex || n < 1 || n > PO_FORMS) {

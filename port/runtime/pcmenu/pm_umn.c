@@ -456,7 +456,7 @@ static const unsigned char *image_at(int i, int *size)
     int end = doc_len;
 
     *size = 0;
-    if (at < 0x60 || at + 4 > doc_len)
+    if (at < 0x60 || at > doc_len - 4)   /* (not at + 4: a mod's file can give an offset near INT_MAX) */
         return 0;
     for (int k = 0; k < PM_UMN_IMAGES; k++) {
         const int other = s32(doc_file + 0x20 + k * 8);

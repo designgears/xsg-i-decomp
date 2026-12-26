@@ -29,9 +29,19 @@ std::atomic<int> g_state{kNever};
 std::mutex g_mu;
 std::string g_tag;                             // under g_mu
 
-/* "v0.1.48", "v0.1.48-5-g08132c3c (2026-12-25)": the three numbers; false without them */
+/* "v0.1.48", "v0.1.48-5-g08132c3c (2026-12-25)": the three numbers; false without them.  Each of at most six digits: the answer
+   comes from the internet, and sscanf's %d may not be given more than an int holds. */
 bool Numbers(const std::string& v, std::array<int, 3>* n) {
-    return std::sscanf(v.c_str(), "v%d.%d.%d", &(*n)[0], &(*n)[1], &(*n)[2]) == 3;
+    size_t i = 1;
+    if (v.empty() || v[0] != 'v') return false;
+    for (int k = 0; k < 3; ++k) {
+        if (k && (i >= v.size() || v[i++] != '.')) return false;
+        int x = 0, digits = 0;
+        for (; i < v.size() && v[i] >= '0' && v[i] <= '9' && digits <= 6; ++i, ++digits) x = x * 10 + (v[i] - '0');
+        if (!digits || digits > 6) return false;
+        (*n)[k] = x;
+    }
+    return true;
 }
 
 /* The answer's "tag_name": shown on the screen, so only what a version's name can be made of */

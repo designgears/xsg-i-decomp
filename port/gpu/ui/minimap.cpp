@@ -138,7 +138,7 @@ void TakePlan() {
     const int32_t n = std::clamp(int32_t(src.n), 0, int32_t(MAP_TRIS)), room = src.room;
     static std::vector<MapTri> buf;
     buf.resize(size_t(n));
-    std::memcpy(static_cast<void*>(buf.data()), const_cast<const MapTri*>(src.tri), size_t(n) * sizeof(MapTri));
+    if (n) std::memcpy(static_cast<void*>(buf.data()), const_cast<const MapTri*>(src.tri), size_t(n) * sizeof(MapTri));   // (empty: data() may be NULL)
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     if (__atomic_load_n(&src.h.seq, __ATOMIC_RELAXED) != s) return;     // being written: the next frame
     g_plan_seq = s;

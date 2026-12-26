@@ -436,7 +436,9 @@ void UmnPictures(uint32_t serial, uint32_t files, const uint8_t* p, uint32_t len
         int w = 0, h = 0, n = 0;
         unsigned char* px = nullptr;
         if (i < files && size_t(i + 1) * 4 <= len) std::memcpy(&size, p + size_t(i) * 4, 4);
-        if (size && at + size <= len) px = stbi_load_from_memory(p + at, int(size), &w, &h, &n, 4);
+        // A mod's .uml can claim any size in a few bytes: the disc's are a few hundred texels a side
+        if (size && at + size <= len && stbi_info_from_memory(p + at, int(size), &w, &h, &n) && w <= 4096 && h <= 4096)
+            px = stbi_load_from_memory(p + at, int(size), &w, &h, &n, 4);
         if (px) {
             g_tex[i] = xsgmenu::RenderTexture(g_tex[i], reinterpret_cast<const uint32_t*>(px), uint32_t(w), uint32_t(h));
         } else if (g_full[i]) {
