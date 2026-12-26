@@ -39,27 +39,27 @@ struct Step {
     int button;         // the picture: SDL_GamepadButton, -1 none
 };
 const Step kSteps[] = {
-    {"a", kButton, "Bottom face button", "Press the bottom face button: A on an Xbox controller, Cross on a PlayStation one.", SDL_GAMEPAD_BUTTON_SOUTH},
-    {"b", kButton, "Right face button", "Press the right face button: B on an Xbox controller, Circle on a PlayStation one.", SDL_GAMEPAD_BUTTON_EAST},
-    {"x", kButton, "Left face button", "Press the left face button: X on an Xbox controller, Square on a PlayStation one.", SDL_GAMEPAD_BUTTON_WEST},
-    {"y", kButton, "Top face button", "Press the top face button: Y on an Xbox controller, Triangle on a PlayStation one.", SDL_GAMEPAD_BUTTON_NORTH},
-    {"dpup", kButton, "D-pad up", "Press up on the D-pad.", SDL_GAMEPAD_BUTTON_DPAD_UP},
-    {"dpdown", kButton, "D-pad down", "Press down on the D-pad.", SDL_GAMEPAD_BUTTON_DPAD_DOWN},
-    {"dpleft", kButton, "D-pad left", "Press left on the D-pad.", SDL_GAMEPAD_BUTTON_DPAD_LEFT},
-    {"dpright", kButton, "D-pad right", "Press right on the D-pad.", SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
-    {"leftshoulder", kButton, "Left bumper", "Press the left bumper (LB or L1).", SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
-    {"rightshoulder", kButton, "Right bumper", "Press the right bumper (RB or R1).", SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
-    {"lefttrigger", kTrigger, "Left trigger", "Pull the left trigger (LT or L2) all the way.", -1},
-    {"righttrigger", kTrigger, "Right trigger", "Pull the right trigger (RT or R2) all the way.", -1},
-    {"leftx", kStick, "Left stick right", "Push the left stick to the right.", -1},
-    {"lefty", kStick, "Left stick down", "Push the left stick down.", -1},
-    {"rightx", kStick, "Right stick right", "Push the right stick to the right.", -1},
-    {"righty", kStick, "Right stick down", "Push the right stick down.", -1},
-    {"leftstick", kButton, "Left stick press", "Press the left stick in (L3).", SDL_GAMEPAD_BUTTON_LEFT_STICK},
-    {"rightstick", kButton, "Right stick press", "Press the right stick in (R3).", SDL_GAMEPAD_BUTTON_RIGHT_STICK},
-    {"back", kButton, "View or Select", "Press the left one of the two small buttons in the middle: View, Select or Share.", SDL_GAMEPAD_BUTTON_BACK},
-    {"start", kButton, "Menu or Start", "Press the right one of the two small buttons in the middle: Menu, Start or Options.", SDL_GAMEPAD_BUTTON_START},
-    {"guide", kButton, "Home button", "Press the Home or Guide button. Skip this if the controller has none.", SDL_GAMEPAD_BUTTON_GUIDE},
+    {"a", kButton, N_("Bottom face button"), N_("Press the bottom face button: A on an Xbox controller, Cross on a PlayStation one."), SDL_GAMEPAD_BUTTON_SOUTH},
+    {"b", kButton, N_("Right face button"), N_("Press the right face button: B on an Xbox controller, Circle on a PlayStation one."), SDL_GAMEPAD_BUTTON_EAST},
+    {"x", kButton, N_("Left face button"), N_("Press the left face button: X on an Xbox controller, Square on a PlayStation one."), SDL_GAMEPAD_BUTTON_WEST},
+    {"y", kButton, N_("Top face button"), N_("Press the top face button: Y on an Xbox controller, Triangle on a PlayStation one."), SDL_GAMEPAD_BUTTON_NORTH},
+    {"dpup", kButton, N_("D-pad up"), N_("Press up on the D-pad."), SDL_GAMEPAD_BUTTON_DPAD_UP},
+    {"dpdown", kButton, N_("D-pad down"), N_("Press down on the D-pad."), SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+    {"dpleft", kButton, N_("D-pad left"), N_("Press left on the D-pad."), SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+    {"dpright", kButton, N_("D-pad right"), N_("Press right on the D-pad."), SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+    {"leftshoulder", kButton, N_("Left bumper"), N_("Press the left bumper (LB or L1)."), SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+    {"rightshoulder", kButton, N_("Right bumper"), N_("Press the right bumper (RB or R1)."), SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+    {"lefttrigger", kTrigger, N_("Left trigger"), N_("Pull the left trigger (LT or L2) all the way."), -1},
+    {"righttrigger", kTrigger, N_("Right trigger"), N_("Pull the right trigger (RT or R2) all the way."), -1},
+    {"leftx", kStick, N_("Left stick right"), N_("Push the left stick to the right."), -1},
+    {"lefty", kStick, N_("Left stick down"), N_("Push the left stick down."), -1},
+    {"rightx", kStick, N_("Right stick right"), N_("Push the right stick to the right."), -1},
+    {"righty", kStick, N_("Right stick down"), N_("Push the right stick down."), -1},
+    {"leftstick", kButton, N_("Left stick press"), N_("Press the left stick in (L3)."), SDL_GAMEPAD_BUTTON_LEFT_STICK},
+    {"rightstick", kButton, N_("Right stick press"), N_("Press the right stick in (R3)."), SDL_GAMEPAD_BUTTON_RIGHT_STICK},
+    {"back", kButton, N_("View or Select"), N_("Press the left one of the two small buttons in the middle: View, Select or Share."), SDL_GAMEPAD_BUTTON_BACK},
+    {"start", kButton, N_("Menu or Start"), N_("Press the right one of the two small buttons in the middle: Menu, Start or Options."), SDL_GAMEPAD_BUTTON_START},
+    {"guide", kButton, N_("Home button"), N_("Press the Home or Guide button. Skip this if the controller has none."), SDL_GAMEPAD_BUTTON_GUIDE},
 };
 constexpr int kN = int(sizeof kSteps / sizeof kSteps[0]);
 constexpr double kQuiet = 0.35;    // s after an answer in which nothing counts (a stick springing back past its middle)
@@ -99,14 +99,12 @@ bool Used(const std::string& h) {
 
 /* What it heard, in words */
 std::string Said(const std::string& h) {
-    char b[48];
     int n = 0, v = 0;
-    if (h.empty()) return "Skipped";
-    if (std::sscanf(h.c_str(), "b%d", &n) == 1) std::snprintf(b, sizeof b, "Button %d", n + 1);
+    if (h.empty()) return _("Skipped");
+    if (std::sscanf(h.c_str(), "b%d", &n) == 1) return TS("Button %d", n + 1);
     else if (std::sscanf(h.c_str(), "h%d.%d", &n, &v) == 2)
-        std::snprintf(b, sizeof b, "%s", v == 1 ? "Hat up" : v == 2 ? "Hat right" : v == 4 ? "Hat down" : "Hat left");
-    else std::snprintf(b, sizeof b, "Axis %d%s", AxisOf(h) + 1, h[0] == '+' ? " +" : h[0] == '-' ? " -" : "");
-    return b;
+        return v == 1 ? _("Hat up") : v == 2 ? _("Hat right") : v == 4 ? _("Hat down") : _("Hat left");
+    return TS("Axis %d", AxisOf(h) + 1) + (h[0] == '+' ? " +" : h[0] == '-' ? " -" : "");
 }
 
 /* The mapping's word for a step's answer */
@@ -128,12 +126,12 @@ void Finish() {
     for (int i = 0; i < kN; ++i)
         if (!g.got[size_t(i)].empty()) els += std::string(kSteps[i].el) + ":" + Element(i, g.got[size_t(i)]) + ",";
     if (els.empty()) {
-        Toast("Nothing was set, so the controller stays as it was.", true);
+        Toast(_("Nothing was set, so the controller stays as it was."), true);
         Stop();
         return;
     }
-    if (xsginput::SaveLayout(g.id, els)) Toast("The controller is set up.", false), Sfx(PM_SFX_OK);
-    else Toast("The controller could not be set up.", true);
+    if (xsginput::SaveLayout(g.id, els)) Toast(_("The controller is set up."), false), Sfx(PM_SFX_OK);
+    else Toast(_("The controller could not be set up."), true);
     Stop();
 }
 
@@ -152,7 +150,7 @@ void Listen() {
         if (ui.t < g.quiet) continue;
         if (Used(h)) { Next(""); continue; }   // a button already set: this one is skipped
         if (kSteps[g.step].kind == kStick && h[0] != '+' && h[0] != '-') {
-            if (!g.stick_said) Toast("Move the stick for this one, or skip it.", true, false);
+            if (!g.stick_said) Toast(_("Move the stick for this one, or skip it."), true, false);
             g.stick_said = true;
             continue;
         }
@@ -194,14 +192,14 @@ bool PadSetupDraw(const R& body) {
     bool there = false;
     for (const auto& c : xsginput::Controllers()) there |= c.id == g.id;
     if (!there) {
-        Toast("The controller was disconnected.", true);
+        Toast(_("The controller was disconnected."), true);
         Stop();
         return true;
     }
     Listen();
     if (!g.on) return true;
     const auto cancel = [] {   // turned down: not offered again by itself, Controls still has it
-        if (g.offer) xsginput::NotAsked(g.id), Toast("You can set it up later in Settings, Controls.", false);
+        if (g.offer) xsginput::NotAsked(g.id), Toast(_("You can set it up later in Settings, Controls."), false);
         Stop();
     };
     if (Back()) {
@@ -210,7 +208,7 @@ bool PadSetupDraw(const R& body) {
     }
     Panel(body);
     R in = body.in(44, 34);
-    Text(kTitle, in.x, in.y + 34, c::kText, "Set up a controller");
+    Text(kTitle, in.x, in.y + 34, c::kText, _("Set up a controller"));
     Text(kRow, in.x, in.y + 92, c::kText2, g.name.c_str(), kL, in.w);
     in.top(130);
     const R list = in.left(std::clamp(in.w * 0.34f, 360.0f, 520.0f), 40);
@@ -220,67 +218,65 @@ bool PadSetupDraw(const R& body) {
         const bool now = i == g.step;
         if (now) Slab(row, kFocus, 6);
         const ImU32 ink = now ? c::kInk : i < g.step ? c::kText2 : c::kText3;
-        Text(kLabel, row.x + 14, row.cy(), ink, kSteps[i].name, kL, row.w * 0.6f);
+        Text(kLabel, row.x + 14, row.cy(), ink, _(kSteps[i].name), kL, row.w * 0.6f);
         if (i < g.step) Text(kLabel, row.r() - 14, row.cy(), g.got[size_t(i)].empty() ? c::kText3 : c::kText2, Said(g.got[size_t(i)]).c_str(), kRt);
     }
     if (!g.on) return true;
-    char at[48];
-    std::snprintf(at, sizeof at, "Step %d of %d", g.step + 1, kN);
-    Text(kLabel, in.x, in.y + 12, c::kText3, at);
+    Text(kLabel, in.x, in.y + 12, c::kText3, TS("Step %d of %d", g.step + 1, kN).c_str());
     float y = in.y + 44;
-    y += Para(kHead, in.x, y, in.w, c::kText, kSteps[g.step].ask, 3) + 26;
+    y += Para(kHead, in.x, y, in.w, c::kText, _(kSteps[g.step].ask), 3) + 26;
     if (const int b = kSteps[g.step].button; b >= 0)
         if (const int p = xsginput::PromptOfPadButton(b); p >= 0) PadButton(p, in.x, y + 36, 72), y += 100;
-    y += Para(kBody, in.x, y, in.w, c::kText2, "If the controller lacks this one, press Skip, or press a button that is set already.", 3) + 12;
-    Para(kBody, in.x, y, in.w, c::kText3, "The layout is saved for this controller. Controls, Set up a controller can give it back its own.", 3);
+    y += Para(kBody, in.x, y, in.w, c::kText2, _("If the controller lacks this one, press Skip, or press a button that is set already."), 3) + 12;
+    Para(kBody, in.x, y, in.w, c::kText3, _("The layout is saved for this controller. Controls, Set up a controller can give it back its own."), 3);
     // Skip, Back, Cancel: by the keyboard (left, right, Enter) or the mouse
     if (Hit(kLeft)) g.focus = (g.focus + 2) % 3, Sfx(PM_SFX_MOVE);
     if (Hit(kRight)) g.focus = (g.focus + 1) % 3, Sfx(PM_SFX_MOVE);
     const float bw = 200, bh = 56, by = in.b() - bh;
-    static const char* const kNames[3] = {"Skip", "Back", "Cancel"};
+    static const char* const kNames[3] = {N_("Skip"), N_("Back"), N_("Cancel")};
     for (int k = 0; k < 3; ++k) {
         const R r{in.x + float(k) * (bw + 16), by, bw, bh};
-        if (!Button(r, kNames[k], g.focus == k, k != 1 || g.step > 0)) continue;
+        if (!Button(r, _(kNames[k]), g.focus == k, k != 1 || g.step > 0)) continue;
         Eat();
         if (k == 0) Next("");
         else if (k == 1 && g.step > 0) g.got[size_t(--g.step)].clear(), g.quiet = ui.t + kQuiet, Sfx(PM_SFX_BACK);
         else if (k == 2) cancel(), Sfx(PM_SFX_BACK);
         break;
     }
-    if (ui.device != kPad) Hint(kBack, "Cancel");   // (a gamepad's buttons are answers here)
+    if (ui.device != kPad) Hint(kBack, _("Cancel"));   // (a gamepad's buttons are answers here)
     return true;
 }
 
 void PadLost(const std::string&) {
     if (BindPadCancel()) {   // what was held of a combination when it went is no binding
-        Toast("The controller was disconnected, so nothing was bound.", true, false);
+        Toast(_("The controller was disconnected, so nothing was bound."), true, false);
         return;
     }
     const bool pause = xsgcfg::GetBool("gamepad.pause_on_disconnect") && !Active();
     if (pause) SystemAsk(true);
-    Toast(pause ? "The controller was disconnected, so the game is paused. Connect it again, or play on with the keyboard."
-                : "The controller was disconnected.", true, false);
+    Toast(pause ? _("The controller was disconnected, so the game is paused. Connect it again, or play on with the keyboard.")
+                : _("The controller was disconnected."), true, false);
 }
 
 std::string PadSetupName() {
     const auto cs = xsginput::Controllers();
     for (const auto& c : cs)
-        if (!c.mapped && c.pad) return "One needs setting up";
-    return cs.empty() ? "None connected" : cs.front().name;
+        if (!c.mapped && c.pad) return _("One needs setting up");
+    return cs.empty() ? std::string(_("None connected")) : cs.front().name;
 }
 
 void PadSetupMenu() {
     const auto cs = xsginput::Controllers();
-    if (cs.empty()) { Toast("Connect a controller first.", true); return; }
+    if (cs.empty()) { Toast(_("Connect a controller first."), true); return; }
     std::vector<std::string> names;
     for (const auto& c : cs) names.push_back(c.name);
-    AskChoice("Set up a controller", names, [cs](int k) {
+    AskChoice(_("Set up a controller"), names, [cs](int k) {
         const auto& c = cs[size_t(k)];
         if (!c.mine) { PadSetupStart(c.id); return; }
-        AskChoice(c.name, {"Set up its buttons again", "Use its own layout again"}, [c](int w) {
+        AskChoice(c.name, {_("Set up its buttons again"), _("Use its own layout again")}, [c](int w) {
             if (!w) { PadSetupStart(c.id); return; }
-            Toast(xsginput::ForgetLayout(c.id) ? "The controller has its own layout again."
-                                               : "The controller gets its own layout back the next time you start the game.", false);
+            Toast(xsginput::ForgetLayout(c.id) ? _("The controller has its own layout again.")
+                                               : _("The controller gets its own layout back the next time you start the game."), false);
         });
     });
 }
@@ -291,7 +287,7 @@ bool PadSetupUp() { return false; }
 void PadSetupStart(int) {}
 void PadSetupOffer(int) {}
 void PadLost(const std::string&) {}
-std::string PadSetupName() { return "None connected"; }
+std::string PadSetupName() { return _("None connected"); }
 void PadSetupMenu() {}
 #endif
 
