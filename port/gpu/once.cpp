@@ -2,6 +2,7 @@
 #include "once.h"
 
 #include <SDL3/SDL.h>
+#include "gpu_ipc.h"
 
 #include <cstdio>
 #ifdef _WIN32
@@ -15,7 +16,7 @@
 
 namespace xsgonce {
 
-bool Take(const std::string& settings) {
+bool Take(const std::string& settings, bool quiet, volatile uint32_t* ready) {
     const std::string lock = settings + ".lock";
 #ifdef _WIN32
     const int n = MultiByteToWideChar(CP_UTF8, 0, lock.c_str(), -1, nullptr, 0);
@@ -31,6 +32,8 @@ bool Take(const std::string& settings) {
     // a folder that takes no file (read-only): no lock, and the game runs as before
     if (!held) return true;
     std::fprintf(stderr, "[xsg-gpu] another copy of the game runs with %s: this one ends\n", settings.c_str());
+    if (quiet) return false;
+    __atomic_store_n(ready, XSG_GPU_READY_TELLS, __ATOMIC_RELEASE);   // (the game waits for this process's end, not for its 20 seconds)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Xenosaga Episode I",
                              "Xenosaga Episode I is already running. Switch to its window to go on playing.", nullptr);
     return false;

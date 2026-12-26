@@ -358,7 +358,8 @@ bool start_died;                                  /* it ended (lost, crashed) wh
 u32 WaitReady() {
     for (int i = 0; i < 400; ++i) {
         const u32 r = __atomic_load_n(&shm->ready, __ATOMIC_ACQUIRE);
-        if (r) return r;
+        if (r == XSG_GPU_READY_TELLS) i = 0;     // a message box (once.cpp): as long as the player reads it; CheckChild ends the game after it
+        else if (r) return r;
         timespec ts = {0, 50 * 1000 * 1000};
         Futex(&shm->ready, FUTEX_WAIT, r, &ts);
         CheckChild();
