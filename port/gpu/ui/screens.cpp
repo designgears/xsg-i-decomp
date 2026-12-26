@@ -1,6 +1,7 @@
 /* The title, pause, and what a battle brought in.  See hud.h. */
 #include "hud.h"
 
+#include "../pcui/aloud.h"
 #include "../pcui/app.h"
 #include "../pcui/icons.h"
 #include "gpu_ipc.h"
@@ -52,6 +53,9 @@ void TitleDraw() {
         ui.a *= Smooth(float(Age(Key("over")) / 0.4));
         Rows(over + first, n, m.sel - first, 944 - (54 * float(n) + 16));
         ui.a = keep;
+        static double seen = -10;   // the game's own picture says it: in words, as the rows come up
+        if (ui.t - seen > 0.3) AloudPage(_("Game over"));
+        seen = ui.t;
         return;
     }
     TitleScreen(m);   // title.cpp
@@ -94,6 +98,20 @@ void PauseDraw() {
         Hot(q, kind, p.mask);
     }
     ui.a = keep;
+    static double seen = -10;  // as it opens: what it is, and its keys, which have no focus to be read by
+    if (AloudOn() && ui.t - seen > 0.3) {
+        std::vector<std::string> say{_("Paused")};
+        for (const Row& p : hud.pause->scene ? scene : field) {
+#ifdef XSG_GPU_SDL
+            const std::string back = ui.device == kPad ? xsginput::PadLabel(SDL_GAMEPAD_BUTTON_BACK) : "Esc";
+#else
+            const std::string back = "Esc";
+#endif
+            say.push_back((p.glyph ? PromptWord(p.glyph) : back) + ": " + _(p.label));
+        }
+        AloudPage(AloudJoin(say));
+    }
+    seen = ui.t;
 }
 
 /* ------------------------------------------------------------- what the battle brought in */

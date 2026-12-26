@@ -4,6 +4,26 @@
 # the credits, protocol strings, the save file's format, and checks that only fail in a broken build.
 port/gpu/pcui/ach_net.cpp: Content-Type: 
 port/gpu/pcui/ach_net.cpp: Xenosaga PC RetroAchievements
+port/gpu/pcui/aloud.cpp: Count
+port/gpu/pcui/aloud.cpp: FreedomSci.JawsApi
+port/gpu/pcui/aloud.cpp: GetVoices
+port/gpu/pcui/aloud.cpp: Item
+port/gpu/pcui/aloud.cpp: JAWS, else SAPI 5
+port/gpu/pcui/aloud.cpp: Language=%x
+port/gpu/pcui/aloud.cpp: libspeechd.so.2 lacks spd_* functions
+port/gpu/pcui/aloud.cpp: no SAPI voice on this system
+port/gpu/pcui/aloud.cpp: no speech-dispatcher (libspeechd.so.2) on this system
+port/gpu/pcui/aloud.cpp: no voice on this system
+port/gpu/pcui/aloud.cpp: Rate
+port/gpu/pcui/aloud.cpp: RunningState
+port/gpu/pcui/aloud.cpp: SAPI 5
+port/gpu/pcui/aloud.cpp: SayString
+port/gpu/pcui/aloud.cpp: Speak
+port/gpu/pcui/aloud.cpp: speech-dispatcher did not answer
+port/gpu/pcui/aloud.cpp: StopSpeech
+port/gpu/pcui/aloud.cpp: Status
+port/gpu/pcui/aloud.cpp: Voice
+port/gpu/pcui/aloud.cpp: Volume
 port/gpu/pcui/controls.cpp: Default
 port/gpu/pcui/controls.cpp: set.
 port/gpu/pcui/page_system.cpp: English

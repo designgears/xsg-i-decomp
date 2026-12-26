@@ -1,6 +1,7 @@
 /* The native PC UI: the first-run setup screen.  See setup.h. */
 #include "setup.h"
 
+#include "aloud.h"
 #include "app.h"
 #include "file_dialog.h"
 #include "../deck.h"
@@ -21,6 +22,9 @@
 
 namespace pcui {
 namespace {
+
+const char* const kIntro = N_("Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF "
+                              "of a folder of its files), or drop it on this window. You only have to do this once.");
 
 struct {
     bool up = false;
@@ -200,6 +204,7 @@ void Language(const R& r) {
         Sfx(PM_SFX_MOVE);
     }
     const ImU32 ink = focus ? c::kGold : c::kText2;
+    if (focus) AloudFocus(r), AloudText({r.x, r.cy() - 4, 1, 8}, _("Language"));   // no slab: it is drawn as a well
     Icon(kIcoS, ic::kCaretLeft, r.x + 22, r.cy(), ink);
     Icon(kIcoS, ic::kCaretRight, r.r() - 22, r.cy(), ink);
     std::string name = at < 0 ? _("Same as the system") : langs[size_t(at)].name;
@@ -226,9 +231,7 @@ void PageSetup() {
     Language({in.r() - 420, in.y + 4, 420, 48});
     in.top(80);
     in.top(Para(kRow, in.x, in.y, in.w, c::kText2,
-                _("Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF "
-                "of a folder of its files), or drop it on this window. "
-                "You only have to do this once.")) + 30);
+                _(kIntro)) + 30);
     // a third line when the words need it (a longer language, a long path after "It was at")
     const float detail_h = waiting ? 0 : Para(kRow, 0, 0, in.w - 110, 0, g_set.detail.c_str(), 3, false);
     const R box = in.top(std::max(150.0f, 76 + detail_h + 10), 0);
@@ -239,6 +242,13 @@ void PageSetup() {
     Icon(kIcoM, waiting ? ic::kFolderOpen : good ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
     Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? _("Waiting for the file dialog") : g_set.status.c_str(), kL, box.w - 110);
     if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 3);
+    static std::string told;   // the screen as it opens, and the disc's state each time it changes
+    if (AloudOn() && !waiting && told != g_set.status + g_set.detail) {
+        AloudPage(AloudJoin({told.empty() ? _("Xenosaga Episode I") : "",
+                             told.empty() ? _(kIntro) : "",
+                             g_set.status, g_set.detail}));
+        told = g_set.status + g_set.detail;
+    }
     if (const char* look = LookName(); look && xsgcfg::FirstStart()) {   // what the first start chose for the card (xsg_gpu.cpp)
         const std::string card = eg::card::Name();      // without the driver's own name for it: "(RADV NAVI31)"
         const std::string chose = TS("Graphics: %s, chosen for %s. You can change it in Settings > Graphics.", look, card.substr(0, card.find(" (")).c_str());
@@ -261,7 +271,9 @@ void PageSetup() {
     const R box2{tick.x + 14, tick.cy() - 14, 28, 28};
     if (news) Icon(kIcoM, ic::kCheck, box2.cx(), box2.cy(), c::kGold);
     else Fill(box2, c::kText3, 0), Fill(box2.in(2, 2), IM_COL32(9, 13, 22, 255), 0);
+    if (g_set.focus == 3) AloudFocus(tick);
     Text(kRow, tick.x + 60, tick.cy(), c::kText, _("Tell me at the title screen when a new version is out (asks GitHub)"), kL, tick.w - 80);
+    if (g_set.focus == 3) AloudText({tick.r() - 2, tick.cy() - 4, 1, 8}, news ? _("On") : _("Off"));
     if (g_set.focus == 3 && (Hit(kOk) || Clicked(tick))) xsgcfg::Set("game.update_check", news ? "0" : "1");
     static const struct { const char* label; const char* icon; float w; } kB[] = {
         {N_("Select disc image"), ic::kFolderOpen, 320}, {N_("Start the game"), ic::kPlay, 270}, {N_("Quit"), ic::kSignOut, 160}};

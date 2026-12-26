@@ -399,12 +399,9 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   own code; not compared with a PS2).
 
 - Found playing an evening through (2026-12-26, `digplay`), and not done:
-  - No reading aloud (TTS) of the dialogue, the menus or the subtitles: none in the port. More than a day: a voice per
-    system (SAPI, speech-dispatcher, AVSpeechSynthesizer), what to read when, and a setting. A task of its own once the
-    menus' texts have gone through `translate`. Where it would attach: the focused row's label and help in pcui
-    (`ListRun`, `Button`, the settings rows' `help`: one call where focus moves, `Again` in `app.h`), the Help page's
-    texts (`pcui/help_text.h`, each topic's lead and points in order), the dialogue and subtitle lines as `pm_text`
-    publishes them (`port/runtime/pcmenu`), and the battle's target line (`ui/battle.cpp`, `TargetStates`).
+  - Reading aloud (MENU.md, Accessibility) was heard through no real voice: tested on Linux with a stand-in
+    speech-dispatcher that logs, compiled for Windows and the Mac. Not read: the original PS2-style UI, where an
+    A.G.W.S.'s marker goes; NVDA is not asked directly.
   - The on-screen keyboard (MENU.md, Accessibility) was run with SDL's test pad only, not a real one; its layout is
     US English, no letters with accents.
   - Scene autosave (spec/save.md §2): Windows and Mac not run.

@@ -5,6 +5,7 @@
 #include "../picture_shape.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
+#include "aloud.h"
 #include "clear.h"
 #include "icons.h"
 #include "link.h"
@@ -245,6 +246,7 @@ void Begin(ImDrawList* dl, float w, float h, float fb, double t, const Nav& nav,
     const float pic = xsgshape::WideW() > 512 ? std::min(ui.W, 1440.0f * float(xsgshape::ShownW()) / 512.0f) : ui.W;
     ui.scene = (ui.W - pic) * 0.5f;
     ui.side = 40 + ui.scene + std::max(0.0f, (pic - 1440) * 0.5f) * float(std::clamp(xsgcfg::GetInt("display.hud_inset"), 0, 100)) / 100;   // 1440: 4:3, which every part fits
+    if (t != g_last_t) AloudFrame(t);
     if (t != g_last_t) ui.dt = g_last_t > 0 ? float(std::clamp(t - g_last_t, 0.0, 0.1)) : 1 / 60.0f, ++g_frame;   // the HUD and a notice share a frame
     ui.motion = xsgcfg::GetBool("display.ui_motion");
     if (nav.hit[kOk] || nav.click) g_ok = t;
@@ -293,6 +295,7 @@ float TextW(Type t, const char* s) { return HasGlyph(s) ? Run(t, 0, 0, 0, s, nul
 
 float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al, float maxw) {
     if (!s || !*s) return 0;
+    const char* whole = s;
     float w = TextW(t, s);
     const auto was = g_fit;
     if (maxw > 0 && w > maxw && !g_exact && !g_list_text) {   // larger than its own size (text_size): only as large as it fits
@@ -319,6 +322,7 @@ float Text(Type t, float x, float mid, ImU32 col, const char* s, Align al, float
     }
     if (al == kC) x -= w * 0.5f;
     else if (al == kRt) x -= w;
+    if (AloudOn()) AloudText({x, mid - 4, w, 8}, whole);
     if (HasGlyph(s)) Run(t, x, y, col, s, nullptr, true);
     else RawDraw(t, x, y, col, s);
     g_fit = was;
@@ -373,6 +377,7 @@ float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_
         if (*p == '\n') ++p;
         else while (*p == ' ') ++p;
     }
+    if (draw && AloudOn()) AloudText({x, y, w, float(lines) * lh}, s);
     return float(lines) * lh;
 }
 
@@ -442,11 +447,16 @@ std::string Group(int64_t v) {   // the language's thousands mark (xsg_lang.h)
 bool HasLetter(unsigned c) { return g_font[kBody] && g_font[kBody]->FindGlyphNoFallback(ImWchar(c)); }
 
 void Num(Type t, float right, float mid, ImU32 col, int v, const char* suffix) {
+    const std::string s = Group(v);
+    if (AloudOn()) {           // the figure and its unit as one, not digit by digit
+        const float at = right - TextW(t, s.c_str());
+        AloudText({at, mid - 4, right - at, 8}, suffix && *suffix ? (s + " " + suffix).c_str() : s.c_str());
+    }
+    AloudQuiet(true);
     if (suffix && *suffix) {
         const Type st = t == kTitle ? kHead : t == kHead ? kRow : kMicro;
         right -= Text(st, right, mid + (kFaces[t].units - kFaces[st].units) * 0.29f, Fade(col, 0.7f), suffix, kRt) + 5;
     }
-    const std::string s = Group(v);
     const float cell = RawW(t, "0");
     for (size_t end = s.size(); end;) {
         size_t i = end - 1;
@@ -458,6 +468,7 @@ void Num(Type t, float right, float mid, ImU32 col, int v, const char* suffix) {
         Text(t, right - w * 0.5f, mid, col, one.c_str(), kC);
         right -= w, end = i;
     }
+    AloudQuiet(false);
 }
 
 void Icon(IconSize sz, const char* icon, float cx, float cy, ImU32 col) {
@@ -644,7 +655,7 @@ void Gold(const R& r, float cut) {
 
 void Slab(const R& r, Look l, float cut) {
     switch (l) {
-    case kFocus: Gold(r, cut); break;
+    case kFocus: AloudFocus(r), Gold(r, cut); break;
     case kCurrent:             // raised, with the gold edge the current portrait has too
         Fill(r, c::kRaised, cut);
         Fill({r.x, r.y, 4, r.h}, c::kGold);
@@ -654,6 +665,7 @@ void Slab(const R& r, Look l, float cut) {
     }
 }
 void Frame(const char* group, const R& r, float cut) {
+    AloudFrameFocus(r);
     const R q{Ease(Key(group, 1), r.x, 34), Ease(Key(group, 2), r.y, 34), Ease(Key(group, 3), r.w, 34), Ease(Key(group, 4), r.h, 34)};
     const float in = In(Key(group, 5), 0.12f), beat = ui.motion ? 0.5f + 0.5f * float(std::sin(ui.t * 3)) : 0.5f, keep = ui.a;
     ui.a *= in;
@@ -663,6 +675,7 @@ void Frame(const char* group, const R& r, float cut) {
     ui.a = keep;
 }
 ImU32 InkOf(Look l, bool enabled) {
+    if (l == kFocus && !enabled) AloudOff();
     if (l == kFocus) return enabled ? c::kInk : Mix(c::kInk, c::kGold, 0.42f);
     return enabled ? (l == kCurrent ? c::kGold : c::kText) : c::kText3;
 }
@@ -788,7 +801,9 @@ float PadButton(int button, float x, float cy, float h, bool draw, ImU32 col) {
     return h * 1.12f;
 }
 
+static double g_tab_key_t[kBtns];   // when a tab row's key was last put beside it: AloudHints names those too
 float Prompt(int btn, float x, float cy, float h, bool draw) {
+    if (btn >= 0 && btn < kBtns) g_tab_key_t[btn] = ui.t;
 #ifdef XSG_GPU_SDL
     // the tabs are clicked with the mouse: the keys beside them keep their room (nothing moves) but are not drawn
     if (ui.device == kMouse && (btn == kPrev || btn == kNext || btn == kPrevSub || btn == kNextSub || btn == kAlt2)) draw = false;
@@ -807,9 +822,10 @@ float Prompt(int btn, float x, float cy, float h, bool draw) {
 #endif
 }
 
+// the PS2 pad's bits of PM_GLYPH_CIRCLE.., for the key or button bound to it (xsg_input)
+static const uint32_t kMask[] = {0x0020, 0x0040, 0x0080, 0x0010, 0x0004, 0x0008, 0x0001, 0x0002, 0x0800, 0x0100, 0x1000, 0x4000, 0x8000, 0x2000};
+
 float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
-    // the PS2 pad's bits, for the key or button bound to it (xsg_input)
-    static const uint32_t kMask[] = {0x0020, 0x0040, 0x0080, 0x0010, 0x0004, 0x0008, 0x0001, 0x0002, 0x0800, 0x0100, 0x1000, 0x4000, 0x8000, 0x2000};
     const int i = glyph - PM_GLYPH_CIRCLE;
     if (glyph >= PM_GLYPH_SLOT_NONE && glyph <= PM_GLYPH_LAST) return Badge(glyph, x, cy, h, col, draw);
     if (glyph == PM_GLYPH_LSTICK || glyph == PM_GLYPH_RSTICK) return PadButton(glyph == PM_GLYPH_LSTICK ? xsgui::kStickL : xsgui::kStickR, x, cy, h, draw, col);
@@ -834,6 +850,27 @@ float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
     }
     const std::string key = xsginput::KeyNameFor(kMask[i]);
     return KeyCap(key.empty() ? "\xe2\x80\x93" : key.c_str(), x, cy, h, col, draw);
+}
+
+std::string PromptWord(int glyph) {
+    switch (glyph) {
+    case PM_GLYPH_SLOT_CRITICAL: return _("Critical");
+    case PM_GLYPH_SLOT_BOOST: return _("Boost");
+    case PM_GLYPH_SLOT_POINTS: return _("Points");
+    case PM_GLYPH_BIO: case PM_GLYPH_BIO1: return "Bio";
+    case PM_GLYPH_MECH: case PM_GLYPH_MECH1: return "Mech";
+    case PM_GLYPH_GNOSIS: case PM_GLYPH_GNOSIS1: return "Gnosis";
+    case PM_GLYPH_LSTICK: return _("the left stick");
+    case PM_GLYPH_RSTICK: return _("the right stick");
+    case PM_GLYPH_DPAD: return _("the arrow buttons");
+    default: break;
+    }
+    const int i = glyph - PM_GLYPH_CIRCLE;
+    if (i < 0 || i >= int(sizeof kMask / sizeof kMask[0])) return "";
+    if (ui.device == kPad)     // the button bound to it, as PromptPs2 draws it
+        for (auto& [b, m] : xsginput::PadBinds())
+            if (m == kMask[i]) return xsginput::PadLabel(b, xsgui::PromptFamily());
+    return xsginput::KeyNameFor(kMask[i]);
 }
 
 void Hint(int btn, const char* label) {
@@ -862,6 +899,7 @@ float HintsW() {
 }
 
 void HintsDraw(const R& bar) {
+    const AloudHush hush;      // read on a key (AloudHints), not with the focus
     const bool mouse = ui.device == kMouse;
     float x = bar.x, k = 1;
     if (const float all = HintsW(); all > bar.w + 1) {          // longer words than fit: the labels give up the room
@@ -887,8 +925,45 @@ void HintsDraw(const R& bar) {
     }
 }
 
+void AloudHints() {
+    if (!AloudOn()) return;
+    const auto key = [](int btn) {
+        std::string k;
+#ifdef XSG_GPU_SDL
+        if (ui.device == kPad) {
+            if (const int b = MenuPadShown(btn); b >= 0) k = xsginput::PadLabel(b, xsgui::PromptFamily());
+        } else if (const int sc = MenuKeyShown(btn); sc >= 0) {
+            k = xsginput::KeyLabel(sc);
+        }
+#else
+        (void)btn;
+#endif
+        return k;
+    };
+    std::vector<std::string> said;
+    for (const HintItem& h : g_hints) {
+        const std::string k = key(h.btn);
+        // TR: a hint read aloud: the key, and what it does ("Enter: Change")
+        said.push_back(k.empty() ? h.label : TS("%s: %s", k.c_str(), h.label.c_str()));
+    }
+    // the keys drawn beside a row of tabs, which the hint bar leaves out
+    const struct { int prev, next; const char* what; } kTabs[] = {{kPrev, kNext, N_("switch tabs")}, {kPrevSub, kNextSub, N_("switch the tabs below")}};
+    for (const auto& t : kTabs) {
+        bool hinted = false;
+        for (const HintItem& h : g_hints) hinted |= h.btn == t.prev || h.btn == t.next;
+        const std::string a = key(t.prev), b = key(t.next);
+        if (hinted || ui.t - std::max(g_tab_key_t[t.prev], g_tab_key_t[t.next]) > 0.25 || (a.empty() && b.empty())) continue;
+        // TR: read aloud: the two keys that go through a row of tabs, and that they do ("Q, E: switch tabs")
+        said.push_back(TS("%s, %s: %s", a.c_str(), b.c_str(), _(t.what)));
+    }
+    std::string all;
+    for (const std::string& one : said) all += (all.empty() ? "" : ". ") + one;
+    AloudNow(all.empty() ? std::string(_("No hints here.")) : all);
+}
+
 void Toast(const char* msg, bool bad, bool sound) {
     if (!msg || !*msg) return;
+    AloudNow(msg);
     g_toast.msg = msg;
     g_toast.t = ui.t;
     g_toast.bad = bad;
@@ -914,7 +989,9 @@ void ToastDraw() {
     Fill({r.x, r.y, 5, r.h}, col);
     GradH({r.x + 5, r.y, 120, r.h}, Fade(col, 0.16f), Fade(col, 0));
     Icon(kIcoS, g_toast.bad ? ic::kWarning : ic::kCheckCircle, r.x + 34, r.cy(), col);
+    AloudQuiet(true);          // said when it came (Toast), and not a part of what it lies over
     Text(kRow, r.x + 60, r.cy(), c::kText, g_toast.msg.c_str());
+    AloudQuiet(false);
     ui.a = keep;
 }
 
@@ -960,6 +1037,7 @@ int ListInput(List& l, const R& area, float row_h, int n, bool focus) {
         if (l.sel != was) Sfx(PM_SFX_MOVE);
         if (Hit(kOk)) act = l.sel;
     }
+    if (focus && n) AloudList(l.sel, n, area);
     if (n && Over(area)) {
         if (ui.nav.wheel != 0) l.target -= ui.nav.wheel * row_h * 3;
         const int i = int((ui.nav.mouse.y - area.y + l.scroll) / row_h);
@@ -1023,6 +1101,12 @@ bool Tabs(const R& r, const char* const* names, int n, int* cur, Type t, float p
         x += w + 4;
     }
     g_tabs_end = x;
+    if (AloudOn() && *cur >= 0 && *cur < n) {   // a tab bar that comes up, or another tab: said before the focus
+        static std::unordered_map<uint64_t, std::pair<int, double>> seen;
+        auto& [was, at] = seen[Key("tabs aloud", int(r.x), int(r.y))];
+        if (ui.t - at > 0.3 || was != *cur) AloudPage(_(names[*cur]));
+        was = *cur, at = ui.t;
+    }
     // the slab slides over to the new one, and the words turn dark as it reaches them
     const R s{Ease(Key("tabs x", int(r.x), int(r.y)), to, 34), r.y, Ease(Key("tabs w", int(r.x), int(r.y)), tow, 34), r.h};
     if (tow > 0) {

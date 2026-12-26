@@ -1298,6 +1298,11 @@ if(APPLE)
   # first cannot run.  SDL3.framework too.  Nothing to install for the player.
   target_sources(xsg-gpu PRIVATE mac.cpp)
   target_link_libraries(xsg-gpu PRIVATE "-framework CoreFoundation")   # alive.cpp
+  # reading aloud (pcui/aloud_mac.mm): VoiceOver through AppKit, which SDL loads anyway; AVFoundation is opened when it is used
+  enable_language(OBJCXX)
+  target_sources(xsg-gpu PRIVATE pcui/aloud_mac.mm)
+  set_source_files_properties(pcui/aloud_mac.mm PROPERTIES COMPILE_OPTIONS "-fno-objc-arc")
+  target_link_libraries(xsg-gpu PRIVATE "-framework AppKit")
   set(XSG_VULKAN_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../../.work/tools/VulkanSDK/macOS" CACHE PATH "LunarG Vulkan SDK (macOS/)")
   set_target_properties(xsg-gpu PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
   add_custom_command(TARGET xsg-gpu POST_BUILD

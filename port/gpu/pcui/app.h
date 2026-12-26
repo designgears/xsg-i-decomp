@@ -123,6 +123,7 @@ float Chip(float x, float y, const char* s, ImU32 ground, ImU32 ink);
 void Pips(float right, float cy, int n, int max, ImU32 on, float size = 9);
 /* A stat line: name, value now, and what it becomes. */
 void StatRow(const R& r, const char* name, int now, int after, Look l = kPlain);
+std::string AloudChange(int now, int after);   // its two figures as they are read aloud
 /* A quiet heading over a block. */
 void Heading(float x, float y, const char* s, float w = 0, float maxw = 0);   // maxw: the room of its words
 /* "No ..." in the middle of an empty panel. */

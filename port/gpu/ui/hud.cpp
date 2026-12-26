@@ -4,6 +4,7 @@
 #include "../engine/eg_book.h"
 #include "../menu/cfg.h"
 #include "../pcui/color_safe.h"
+#include "../pcui/aloud.h"
 #include "../pcui/art.h"
 #include "../pcui/clear.h"
 #include "../pcui/icons.h"
@@ -501,6 +502,7 @@ void HudDraw(const HudFrame& f) {
     if (hud.text) TextDraw();
     if (hud.result) ResultDraw();
     if (hud.pause) PauseDraw();
+    AloudHud();
     End();
     if (g_seen.size() > 256)
         for (auto it = g_seen.begin(); it != g_seen.end();) it = f.now - it->second.last > 1 ? g_seen.erase(it) : std::next(it);

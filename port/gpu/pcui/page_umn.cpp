@@ -3,6 +3,7 @@
  *
  * Which mail is open is the game's to say (PmUmn.open): reading has effects, and some mails cannot be left before they are
  * answered or talked about.  Looking through the box only peeks at mails that have been read before. */
+#include "aloud.h"
 #include "app.h"
 #include "umn_doc.h"
 
@@ -53,6 +54,34 @@ const Sheet& Page(float w) {
         }
     }
     return g_set.sheet;
+}
+
+/* A mail's text as it is read aloud: the frames and bullets of the business mails left out, a word still in code said so,
+   the PS2's line breaks as spaces */
+std::string Said(const char* s) {
+    std::string out;
+    bool code = false;
+    for (const char* p = s; *p;) {
+        const auto* u = reinterpret_cast<const unsigned char*>(p);
+        unsigned c = u[0];
+        int len = 1;
+        if (c >= 0xE0 && c < 0xF0 && u[1] && u[2]) c = (c & 15) << 12 | unsigned(u[1] & 63) << 6 | (u[2] & 63), len = 3;
+        else if (c >= 0xC0 && c < 0xE0 && u[1]) c = (c & 31) << 6 | (u[1] & 63), len = 2;
+        if (c == PM_UMN_CIPHER) {
+            if (!code) out += std::string(" ") + _("(a word in code)") + " ";
+            code = true;
+        } else {
+            code = false;
+            const bool shape = (c >= 0x2500 && c < 0x2600) || c == 0x2015 || c == 0xB7 || c == '\n' || c == '\t';
+            if (shape) out += ' ';
+            else out.append(p, size_t(len));
+        }
+        p += len;
+    }
+    std::string tidy;
+    for (char ch : out) if (ch != ' ' || (!tidy.empty() && tidy.back() != ' ')) tidy += ch;
+    while (!tidy.empty() && tidy.back() == ' ') tidy.pop_back();
+    return tidy;
 }
 
 /* Scrolls the text in `area`: the wheel over it always, the keys when it has the focus. */
@@ -349,6 +378,11 @@ void Talk(const R& r) {
             y += std::max(set.line.back().h, head(i) ? 36.0f : 0.0f);
         }
     }
+    static int told_event = -1, told = -1;     // the newest line, once, with who says it
+    if (told_event != t.event || told != n) {
+        told_event = t.event, told = n;
+        AloudNow(TS("%s: %s", t.line[n - 1].speaker == PM_UMN_SPEAKER_SHION ? "Shion" : _("Her A.I."), Said(t.pool + t.line[n - 1].text).c_str()));
+    }
     const float y0 = r.y + std::min(0.0f, r.h - set.top[size_t(n - 1)] - set.line[size_t(n - 1)].h);
     PushClip(r);
     for (int i = 0; i < n; ++i) {
@@ -467,6 +501,11 @@ void Mail(R b) {
         if (Button(btn, _("Read"), false)) Open(m.id);
     } else if (here) {
         more = Letter(in, open && g_answer < 0);
+        static int told = -1;  // an opened mail, whole, once
+        if (open && told != u.doc.serial) {
+            told = u.doc.serial;
+            AloudPage(AloudJoin({m.subject, m.mine ? TS("Sent by %s", From(m).c_str()) : TS("From %s", From(m).c_str()), Said(u.doc.text)}));
+        }
     }
 
     // ---- what the buttons do
@@ -641,7 +680,10 @@ void Words(R b) {
     Text(kHead, p.x, p.y + 16, c::kText, k.name, kL, p.w);
     p.top(56);
     bool more = false;
-    if (u.doc.kind == PM_UMN_DOC_KEYWORD && u.doc.id == k.id) more = Letter({p.x, p.y, std::min(p.w, 900.0f), p.h}, g_reading);
+    if (u.doc.kind == PM_UMN_DOC_KEYWORD && u.doc.id == k.id) {
+        more = Letter({p.x, p.y, std::min(p.w, 900.0f), p.h}, g_reading);
+        AloudHelp(Said(u.doc.text));   // after the name, which the list's focus says: the whole text, after a moment as help is
+    }
     if (!more) g_reading = false;
     if (g_reading) {
         Hint(kDown, _("Scroll"));

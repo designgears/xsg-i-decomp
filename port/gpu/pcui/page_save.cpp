@@ -1,6 +1,7 @@
 /* The native PC UI: Saves.  One list, newest first, for the menu's tab, a save point, a story break and the title's
  * Continue; what can be done with a save depends on which of them it is (PmSave.context).  The files, their rules
  * and the writing are the game's (port/runtime/pcmenu/pm_save.c). */
+#include "aloud.h"
 #include "app.h"
 #include "file_dialog.h"
 #include "../menu/cfg.h"
@@ -309,6 +310,7 @@ void Shot(const PmSaveEntry& e, const R& r, bool small, float cut = 0) {
 /* The party as small faces, each with its level beside it */
 void Levels(float x, float cy, float w, const PmSaveMember* m, int n, ImU32 ink) {
     const float size = 30, step = std::min(76.0f, w / 6);
+    const AloudHush hush;      // bare levels, without the faces' names, would only be a row of numbers read aloud
     for (int i = 0; i < n && i < 6; ++i) {
         const R f{x + float(i) * step, cy - size / 2, size, size};
         Fill(f, c::kWell);
@@ -482,6 +484,7 @@ void Head(const R& r) {
     if (Break()) say = s.here_clear ? _("You have finished the story. Clear data keeps a record of your playthrough.") : _("The story continues after this.");
     else if (Title() && s.total) say = TNS(s.total, "%d save", "%d saves", s.total);
     Text(kRow, r.x + w + 30, mid + 8, c::kText2, say.c_str(), kL, r.w - w - 30);
+    if (Entered()) AloudPage(AloudJoin({!Title() ? _("Save") : s.total ? _("Continue") : _("Import a save"), say}));
 }
 
 }  // namespace

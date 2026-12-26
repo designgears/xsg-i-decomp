@@ -2,6 +2,7 @@
 #include "pcui.h"
 
 #include "ach.h"
+#include "aloud.h"
 #include "app.h"
 #include "color_safe.h"
 #include "crash.h"
@@ -264,6 +265,20 @@ void QuestionDraw() {
     Question& q = g_q;
     if (q.kind == Question::kNone) return;
     ui.block = false;          // this is what the input is for now
+    AloudOver();
+    static double told = -1;   // a question that opens: what it asks, before its buttons
+    if (AloudOn() && told != q.t) {
+        told = q.t;
+        std::string ask = AloudJoin({q.title, q.text});
+        // TR: read aloud as a question for a number opens: how many now, and the most there can be
+        if (q.kind == Question::kCount) ask += ". " + TS("How many: %d, up to %d. Up and Down change it.", q.n, q.max) + (q.total ? " " + q.total(q.n) : "");
+        // TR: read aloud as a question opens: its two buttons, e.g. "Overwrite or Cancel."
+        if (q.kind == Question::kYes || q.kind == Question::kCount) ask = AloudJoin({ask, TS("%s or %s.", q.yes.c_str(), _("Cancel"))});
+        if (q.kind == Question::kText) ask = AloudJoin({ask, TS("%s or %s.", q.verb.c_str(), _("Cancel"))});
+        // TR: read aloud as a question opens: how many answers it offers
+        if (q.kind == Question::kChoice) ask = AloudJoin({ask, TS("%d choices.", int(q.choices.size()))});
+        AloudPage(ask);
+    }
     if (q.kind == Question::kText && !q.osk && g_device == kPad) q.osk = true, OskOpen(q.yes);
     if (q.osk && g_device == kKeyboard) q.osk = false;     // the keyboard taken up: Enter is the field's again
     const float in = Smooth(float(ui.t - q.t) / 0.12f);
@@ -329,7 +344,7 @@ void QuestionDraw() {
         std::snprintf(of, sizeof of, "of %d", q.max);
         Text(kLabel, row.r(), row.cy(), c::kText3, of, kRt);
         Text(kNum, in_.cx(), in_.top(40).cy(), c::kGold, q.total ? q.total(q.n).c_str() : "", kC);
-        if (q.n != was) Sfx(PM_SFX_MOVE);
+        if (q.n != was) Sfx(PM_SFX_MOVE), AloudNow(std::to_string(q.n) + (q.total ? ", " + q.total(q.n) : ""));
         in_.top(12);
         two();
         const bool ok = Button(a, q.yes.c_str(), true), no = Button(b, _("Cancel"), false);
@@ -338,8 +353,10 @@ void QuestionDraw() {
         break;
     }
     case Question::kText: {
+        const size_t had = q.yes.size();
         for (char ch : ui.nav.text)
             if (static_cast<unsigned char>(ch) >= 0x20 && int(q.yes.size()) < q.max_bytes) q.yes += ch;   // `yes` holds the field
+        if (q.yes.size() > had && !q.secret) AloudNow(q.yes.substr(had));    // what is typed is said back
         if (ui.nav.backspace && !q.yes.empty()) {
             do {
                 const bool cont = (static_cast<unsigned char>(q.yes.back()) & 0xc0) == 0x80;
@@ -376,6 +393,7 @@ void QuestionDraw() {
             const Look l = i == q.sel ? kFocus : Over(row) ? kHover : kPlain;
             Fill(row, c::kRaised, 9);
             Slab(row, l);
+            if (i == q.sel) AloudList(i, n, row);
             Text(kRow, row.x + 20, row.cy(), InkOf(l, can), q.choices[size_t(i)].c_str(), kL, row.w - 40);
         }
         if (act >= 0 && !((q.dim >> act) & 1)) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_count) d.on_count(act); }
@@ -671,15 +689,20 @@ void Pips(float right, float cy, int n, int max, ImU32 on, float size) {
     }
 }
 
+// TR: read aloud: a figure now, and what it would become ("50 to 62": a stat with other equipment)
+std::string AloudChange(int now, int after) { return TS("%s to %s", Group(now).c_str(), Group(after).c_str()); }
 void StatRow(const R& r, const char* name, int now, int after, Look l) {
     Slab(r, l);
     Text(kLabel, r.x + 14, r.cy(), Ink2Of(l), name);
     const ImU32 up = l == kFocus ? c::kInk : c::kUp, down = l == kFocus ? c::kInk : c::kDown;
     if (after != now) {
-        Num(kNum, r.r() - 14, r.cy(), after > now ? up : down, after);
-        const float x = r.r() - 100;
-        Icon(kIcoS, ic::kArrowRight, x, r.cy(), l == kFocus ? c::kInk : c::kText3);
-        Num(kNum, x - 22, r.cy(), Ink2Of(l), now);
+        {
+            const AloudHush figures;   // said as one: "50 to 62"
+            Num(kNum, r.r() - 14, r.cy(), after > now ? up : down, after);
+            Num(kNum, r.r() - 122, r.cy(), Ink2Of(l), now);
+        }
+        AloudText({r.r() - 100, r.cy() - 4, 1, 8}, AloudChange(now, after).c_str());
+        Icon(kIcoS, ic::kArrowRight, r.r() - 100, r.cy(), l == kFocus ? c::kInk : c::kText3);
     } else {
         Num(kNum, r.r() - 14, r.cy(), InkOf(l == kCurrent ? kPlain : l), now);
     }
@@ -694,6 +717,7 @@ void Heading(float x, float y, const char* s, float w, float maxw) {
 
 void Empty(const R& r, const char* icon, const char* s) {
     Icon(kIcoL, icon, r.cx(), r.cy() - 40, IM_COL32(112, 127, 155, 110));
+    AloudStandIn(r);
     if (TextW(kRow, s) <= r.w - 40) Text(kRow, r.cx(), r.cy() + 28, c::kText3, s, kC);
     else Para(kRow, r.x + 20, r.cy() + 28 - LineH(kRow) * 0.5f, r.w - 40, c::kText3, s, 3, true, true);   // a longer one wraps
 }
@@ -788,6 +812,7 @@ bool Event(const SDL_Event& e) {
             if (e.key.scancode != SDL_SCANCODE_RETURN && e.key.scancode != SDL_SCANCODE_KP_ENTER && e.key.scancode != SDL_SCANCODE_ESCAPE) return true;
         }
         if (const int b = MenuKey(int(e.key.scancode)); b >= 0) SetDown(0, Btn(b), down, kKeyboard);
+        else if (down && e.key.scancode == SDL_SCANCODE_H) g_device = kKeyboard, AloudHints();   // the hints read aloud ([audio] read_aloud)
         return true;
     }
     case SDL_EVENT_TEXT_INPUT:
@@ -828,7 +853,10 @@ void PadInput(uint32_t b, int lx, int ly) {
     const float x = float(lx) / 32767, y = float(ly) / 32767, big = std::max(std::fabs(x), std::fabs(y));
     if (big < 0.35f) stick = -1;
     else if (big > 0.55f) stick = std::fabs(x) > std::fabs(y) ? (x < 0 ? kLeft : kRight) : (y < 0 ? kUp : kDown);
-    for (const Btn k : {kOk, kBack, kAlt, kAlt2, kPrev, kNext, kPrevSub, kNextSub, kMenu}) SetDown(1, k, (b & MenuPadBits(k)) != 0, kPad);
+    uint32_t used = 0;
+    for (const Btn k : {kOk, kBack, kAlt, kAlt2, kPrev, kNext, kPrevSub, kNextSub, kMenu}) SetDown(1, k, (b & MenuPadBits(k)) != 0, kPad), used |= MenuPadBits(k);
+    const uint32_t l3 = bit(SDL_GAMEPAD_BUTTON_LEFT_STICK);   // the hints read aloud, while the stick's button has nothing else to do here
+    if ((b & l3) && !(g_pad_prev & l3) && !(used & l3)) g_device = kPad, AloudHints();
     SetDown(1, kUp, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_UP)) || stick == kUp, kPad);
     SetDown(1, kDown, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) || stick == kDown, kPad);
     SetDown(1, kLeft, (b & bit(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) || stick == kLeft, kPad);
@@ -860,6 +888,7 @@ void PreviewPress(const char* s) {
     if (!std::strcmp(s, "goal")) GoalShow();
     if (!std::strcmp(s, "heal")) QuickHeal();
     if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
+    if (!std::strcmp(s, "hints")) AloudHints();                     // H: the hint bar read aloud
     xsgui::PhotoPreview(s);
     xsgui::InspectPreview(s);
 #ifdef XSG_GPU_SDL
@@ -984,12 +1013,14 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         if (PageLocked(g_app.page)) g_app.page = kPgParty;
         Header();
         const bool entered = g_app.entered;
+        if (entered) AloudPage(_(kPageDef[g_app.page].name));
         const float k = Smooth(float(now - g_app.page_t) / 0.13f), keep = ui.a;
         ui.a *= k;
         kPageDef[g_app.page].draw({ui.page.x + float(g_app.dir) * (1 - k) * 26, 122, ui.page.w, 870});
         ui.a = keep;
         if (entered) g_app.entered = false;
     } else if (g_sys.on) {
+        if (g_app.entered) AloudPage(SysTitle());
         SysHeader();
         if (g_q.kind == Question::kNone && xsgcfg::WriteFailed())   // (once, until a write works again: cfg.cpp)
             AskChoice(_("Settings not saved"), {_("OK")}, [](int) {}, 0, 0,

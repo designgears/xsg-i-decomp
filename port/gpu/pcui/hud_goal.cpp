@@ -4,6 +4,7 @@
  * decides when to show it: for a few seconds when it changes and after loading ([game] log_goal "change"), small all the
  * time ("always"), and on the Log key in any case.  A show that is due waits for the field.  Top left, under where the
  * fast-forward chip goes (overlay.cpp), clear of the radar and the skip prompt on the right. */
+#include "aloud.h"
 #include "app.h"
 #include "clear.h"
 #include "pcui.h"
@@ -127,8 +128,8 @@ bool GoalUp(double now) {
         if (Shown(g_note_t, NoteLife()) > 0 && now - g_note_t < NoteLife() - 1.5) g_note_due = true;
         g_goal_t = g_note_t = -100;
     } else {
-        if (g_goal_due) g_goal_t = now, g_goal_due = false;
-        if (g_note_due) g_note_t = now, g_note_due = false;
+        if (g_goal_due) g_goal_t = now, g_goal_due = false, AloudNow(_("Current goal") + std::string(": ") + g_h.title + ". " + g_h.text);
+        if (g_note_due) g_note_t = now, g_note_due = false, AloudNow(g_note);
     }
     g_vis = field ? 1 : ui.motion && !xsgui::HudMinigame() ? std::max(0.0f, g_vis - ui.dt / 0.15f) : 0;
     const bool card = Shown(g_goal_t, GoalLife()) > 0, note = Shown(g_note_t, NoteLife()) > 0;

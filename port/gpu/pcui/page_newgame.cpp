@@ -1,6 +1,7 @@
 /* The native PC UI: the new game's screen, from the title's "New game": the difficulty, New Game+ once a finished game's
  * clear data is there, and what the new game will be.  Start has the focus first: an ordinary new game is one press.
  * What can be kept, and how, is the game's (port/runtime/pcmenu/pm_newgame.c). */
+#include "aloud.h"
 #include "app.h"
 #include "pause.h"
 
@@ -118,7 +119,8 @@ void Start() {
     k.arg[1] = From() ? From()->id : 0;
     k.arg[2] = int(Mask());
     RandomSend();
-    Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
+    // TR: read aloud when a new game begins: the page goes and the game's own pictures and sounds follow
+    Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), AloudNow(_("The game begins.")); });
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -154,6 +156,8 @@ void Levels(const R& q, Look l) {
     Round({x0, q.y + 7, 5 * w, q.h - 14}, focus ? Fade(c::kInk, 0.22f) : c::kWell, 8);      // the track: the five read as one choice
     const float at = ui.motion ? Ease(Key("ng.level"), float(g_diff), 22) : float(g_diff);
     Round({x0 + at * w + 3, q.y + 10, w - 6, q.h - 20}, focus ? c::kInk : c::kGold, 6);
+    AloudText({x0 + float(g_diff) * w, q.cy() - 4, w, 8}, _(kLevels[g_diff].label));   // of the five labels, the chosen one
+    const AloudHush others;
     for (int i = 0; i < 5; ++i) {
         const R b{x0 + float(i) * w + 3, q.y + 10, w - 6, q.h - 20};
         const bool on = i == g_diff;
@@ -352,9 +356,9 @@ void PageNewGame(const R& body) {
     R b = body;
     const R head = b.top(76, 16);
     const float tw = Text(kTitle, head.x, head.cy(), c::kText, _("New game"));
-    Text(kRow, head.x + tw + 30, head.cy() + 8, c::kText2,
-         ng.n ? _("Choose how to play, or start again from a finished game.") : _("Choose how to play. The difficulty can be changed at any time in the settings."), kL,
-         head.w - tw - 30);
+    const char* say = ng.n ? _("Choose how to play, or start again from a finished game.") : _("Choose how to play. The difficulty can be changed at any time in the settings.");
+    Text(kRow, head.x + tw + 30, head.cy() + 8, c::kText2, say, kL, head.w - tw - 30);
+    if (Entered()) AloudPage(AloudJoin({_("New game"), say}));
 
     // ---- the options
     const R left = b.left(std::floor(std::clamp(b.w * 0.56f, 760.0f, 1040.0f)), 20);
@@ -406,6 +410,9 @@ void PageNewGame(const R& body) {
     // ---- what it will be
     Summary(b);
 
+    // on the buttons the help under the options is the difficulty's: said with which one it is
+    AloudHelp(!on_button_now ? std::string(RowHelp(g_focus)) : Plus() ? std::string(_(kNever))
+                                                                      : AloudJoin({TS("%s, %s", RowName(kDiff), _(kLevels[g_diff].label)), _(kLevels[g_diff].help)}));
     Hint(kOk, g_focus == kGo ? _("Start") : g_focus == kLeave ? _("Back") : Rand(g_focus) && RandomSeed(g_focus - kRand0) ? _("Type a seed") : _("Change"));
     if (Rand(g_focus) && RandomSeed(g_focus - kRand0)) Hint(kAlt, _("New seed"));
 }

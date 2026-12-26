@@ -1,5 +1,6 @@
 /* The native PC UI: Map.  The area map of the place the party is in (ui/areamap.cpp), the room chosen on it, and the places
  * of the whole game: which have been reached and what is left in each, as the Progress page counts it (pm_progress.c). */
+#include "aloud.h"
 #include "app.h"
 
 #include "../menu/cfg.h"
@@ -77,12 +78,14 @@ void PageMap(const R& body) {
     const PmProgress& p = S().progress;
     const int room = xsgui::AreaChosen();
     if (fresh || room != g_room) g_place = -1, g_room = room;
+    const R card = side.top(440, 18);
+    AloudStandIn(card);        // read aloud: the place or the room the card shows, as nothing has the focus here
     if (p.ready && g_place >= 0) {
         Hint(kMenu, _("Next place"));
-        PlaceCard(p.area[g_place], side.top(440, 18));
+        PlaceCard(p.area[g_place], card);
     } else {
         if (p.ready) Hint(kMenu, _("Places"));
-        xsgui::AreaRoomCard(side.top(440, 18));
+        xsgui::AreaRoomCard(card);
     }
     // the places reached, by pad and keys in turn as a click on one does; after the last, the room's card again
     int reached[PM_PROGRESS_AREAS], n = 0, ahead = 0;

@@ -475,6 +475,9 @@ environment variable the setting took over; it is no longer read.
 | `[audio] music_repeat` | `all` | off, all, one | live | – | The Theater's music player, when a piece has ended: the next one, round the list (all), the same again (one), or nothing (off). |
 | `[audio] music_shuffle` | `0` | 0, 1 | live | – | 1: the music player plays its pieces in a shuffled order. |
 | `[audio] music_fade` | `0` | 0, 1 | live | – | 1: the music player fades a piece that goes round out after its second round (0: it goes round as in the game). |
+| `[audio] read_aloud` | `0` | 0, 1 | live | – | 1: the system's voice reads the menus aloud, and in fights and the field what is chosen (Accessibility, "Reading aloud" below). |
+| `[audio] read_talk` | `0` | 0, 1 | live | – | 1: with read_aloud, also the lines people say that have no voice of their own; 0: only who speaks. |
+| `[audio] speech_rate` | `100` | 50..300 | live | – | How fast the voice reads, in percent of its usual pace. |
 | `[gamepad] deadzone` | `8000` | 0..32000 | live | – | Left stick dead zone. |
 | `[gamepad] deadzone_right` | `8000` | 0..32000 | live | – | Right stick dead zone. |
 | `[gamepad] sensitivity_left` | `100` | 50..200 | live | – | How strongly the left stick counts past its dead zone (percent). |
@@ -590,6 +593,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] prof_hz` | (empty) | text | restart | `XSG_PROF_HZ` | Profiler rate (empty: 1000). |
 | `[debug] ps2_guard` | `0` | 0, 1 | restart | – | 1: log the game's reads and writes of the original program's PS2 addresses. |
 | `[debug] sound_log` | (empty) | text | restart | `XSG_SOUND_LOG` | Sound driver log level. |
+| `[debug] speech_log` | `0` | 0, 1, 2 | live | – | Test: 1 logs every line read aloud, with its time, as `[aloud]` lines; 2 also mutes the voice and logs whether it speaks each line. |
 | `[debug] spu_trace` | (empty) | text | restart | `XSG_SPU_TRACE` | SPU2 trace folder. |
 | `[debug] sound_clock` | `auto` | auto, game, real | restart | `XSG_SOUND_CLOCK` | IOP sound clock: auto = real time, cutscene voices and movies in step with the picture; game = vblanks; real = wall clock. |
 | `[debug] sound_nap` | (empty) | text | restart | `XSG_SOUND_NAP` | Milliseconds the sound thread sleeps more each turn (tests). |
@@ -905,6 +909,34 @@ Typing with a pad: every question that asks for text (a save's or a control prof
 number, the seed, a sign-in) shows an on-screen keyboard under its field when the pad was the last device used
 (`pcui/osk.cpp`): the d-pad moves, A types, X deletes, Y types a space, LB / RB shift for one letter, Menu is Done; the
 mouse clicks keys too. A key pressed on the keyboard hides it again.
+
+### Reading aloud
+
+Settings, Accessibility, "Reading aloud" (`pcui/aloud.cpp`, `aloud_hud.cpp`, `aloud_mac.mm`): off by default, and off it
+loads no library and starts no thread. Ctrl + Alt + R (Cmd + Option + R) turns it on or off anywhere, and says which.
+
+- **What is read.** A page or section as it opens; the focused row: its name, its value, "unavailable" and why, and its
+  place in the list ("3 of 12"); only the new value when a value changes; the help 0.6 s after the focus came to rest;
+  a question with its buttons or its number of answers; toasts; a mail of the U.M.N. whole as it opens. In the menus H, or
+  the left stick's button on a pad, reads the hint bar and the tab keys. The words are the ones drawn, collected where the
+  focus slab is drawn (`ui.cpp` `Text`, `Slab`, `Frame`), so a translated menu is read in its language.
+- **Fights and the field** (`aloud_hud.cpp`, from `hud_shared.h`): a fight's start, whose turn it is, the focused
+  command with its cost and why it can't be chosen, the target with its HP, what is needed to choose ("4 AP"), each
+  blow's HP and who falls, the result; the goal, an item found, a notice without a speaker ("Virtual Tutorial", with the
+  key to go on), a choice and its rows. What people say with no voice of their own is read with "Read unvoiced
+  dialogue"; without it only who speaks. Scenes keep their own voices.
+- **How it speaks.** A thread of its own; the newest line cuts off the one before it, the help waits behind the focus,
+  a line repeated within 2 s is dropped, a focus that is only passed through (held for less than 0.1 s) is not read.
+  Speech rate sets the pace; the voice's language follows `[display] language`.
+- **The voices,** none shipped: Linux, speech-dispatcher (`libspeechd.so.2`, opened at run time); Windows, JAWS
+  when it runs (its COM API), else SAPI 5; the Mac, a VoiceOver announcement when VoiceOver is on, else
+  AVSpeechSynthesizer. With no voice the setting's help says so; the log says why (`[aloud] voice:`).
+- **Testing without sound.** `[debug] speech_log = 1` logs every line with its time. With 2 (read as the voice opens) the system's
+  voice is asked to speak at volume 0, and 0.3 s after each line the log says whether it does. The work's walker drove all pages
+  by keys with a stand-in `libspeechd.so.2` that only logs, and played three journeys by the log alone: a new game to
+  its first save, buying and equipping a weapon, one whole fight.
+- **Not read:** the original PS2-style UI (`[display] ui = original`); where an A.G.W.S.'s marker is to be placed (the
+  HUD has no data for it); NVDA is not asked directly (it reads nothing of a game's own drawing: SAPI speaks instead).
 
 ## Graphics presets
 

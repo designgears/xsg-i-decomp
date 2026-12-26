@@ -1,5 +1,6 @@
 /* The native PC UI: Ether.  Two views of one character: what they know (set it for battle, cast it now), and
  * the tree it grows on, where E.Pts buy the next one or teach one to somebody else. */
+#include "aloud.h"
 #include "app.h"
 
 #include <algorithm>
@@ -92,7 +93,7 @@ void Known(R b, const PmEtherChar* ch) {
         const ImU32 ink = Ink2Of(l);
         Num(kNum, q.r() - 176, q.cy(), ink, e.ep, _("EP"));
         Pips(q.r() - 86, q.cy(), d.wt, d.wt, l == kFocus ? c::kInk : e.slot ? c::kGold : c::kText3, 8);
-        if (e.slot) Icon(kIcoS, ic::kCheckCircle, q.r() - 40, q.cy(), l == kFocus ? c::kInk : c::kGold);
+        if (e.slot) Icon(kIcoS, ic::kCheckCircle, q.r() - 40, q.cy(), l == kFocus ? c::kInk : c::kGold), AloudText({q.r() - 50, q.cy() - 4, 20, 8}, _("equipped"));
         else Ring(q.r() - 40, q.cy(), 9, l == kFocus ? c::kInk : c::kText3, 1.5f);
     });
     if (g_list.clicked) g_target = -1;

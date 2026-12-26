@@ -6,6 +6,7 @@
  * the save (pm_options.h).  The left column has the focus first when the screen opens by itself: the sections, and
  * under them quitting. */
 #include "ach.h"
+#include "aloud.h"
 #include "app.h"
 
 #include "controls.h"
@@ -107,6 +108,17 @@ constexpr const char* kSettingsWhy = N_("Opens this screen at any time, as Comma
 constexpr const char* kFullscreenKeys = N_("F11 or Alt + Enter switches at any time.");
 constexpr const char* kFullscreenToo = N_("Alt + Enter does the same.");
 constexpr const char* kSettingsWhy = N_("Opens this screen at any time. On a controller: View, Share or Minus.");
+#endif
+/* What reads aloud on each system: nothing is shipped for it */
+#if defined(_WIN32)
+constexpr const char* kAloudHow = N_("Reads what has the focus, the page that opens, questions and messages, and in fights whose turn it is and the target. "
+                                     "JAWS speaks it when it runs, else the Windows voice. H or the left stick's button reads the hints.");
+#elif defined(__APPLE__)
+constexpr const char* kAloudHow = N_("Reads what has the focus, the page that opens, questions and messages, and in fights whose turn it is and the target. "
+                                     "VoiceOver speaks it when it is on, else the Mac's voice. H or the left stick's button reads the hints.");
+#else
+constexpr const char* kAloudHow = N_("Reads what has the focus, the page that opens, questions and messages, and in fights whose turn it is and the target. "
+                                     "Needs speech-dispatcher, which Orca uses too. H or the left stick's button reads the hints.");
 #endif
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
@@ -802,6 +814,7 @@ std::vector<Section> Make() {
     // ---- Accessibility: each is as the game is until it is changed.  The rows from other sections are repeated here, to have them together.
     const auto modern = [] { return xsgcfg::ModernUi(); };
     const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : N_("Vibration is off."); };
+    const auto aloud = [] { return xsgcfg::GetBool("audio.read_aloud") ? nullptr : N_("Read menus aloud is off."); };
     s.push_back({N_("Accessibility"), ic::kEye, {
         Head(N_("Motion and light")),
         Slide("display.screen_shake", N_("Screen shake"), N_("How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")),
@@ -819,6 +832,10 @@ std::vector<Section> Make() {
                "a party member low on HP.")).If(modern),
         Slide("display.text_size", N_("Text size"), N_("The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap."), 80, 150, 10, N_("%d%%")).If(modern),
         Toggle("display.subtitle_backing", N_("Subtitle background"), N_("A dark band behind subtitles, so they stay readable on bright scenes.")).If(modern),
+        Head(N_("Reading aloud")),
+        Toggle("audio.read_aloud", N_("Read menus aloud"), kAloudHow).If(modern),
+        Toggle("audio.read_talk", N_("Read unvoiced dialogue"), N_("Also reads what people say in the field, where the game has no voice for it; off, only who speaks is said. Scenes keep their own voices.")).Off(aloud).If(modern),
+        Slide("audio.speech_rate", N_("Speech rate"), N_("How fast the voice reads."), 50, 300, 10, N_("%d%%")).Off(aloud).If(modern),
         Head(N_("Controls")),
         Choice("game.skip", N_("Skip cutscenes"), N_("How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too."),
                {{"hold", N_("Hold"), N_("Hold the button for a second.")}, {"press", N_("Press"), N_("Press it while the prompt shows. The first press shows it.")}}),
@@ -1300,7 +1317,18 @@ void Detail(R r, const Row& row) {
         Icon(kIcoS, ic::kInfo, in.x + 13, in.y + 15, c::kWarn);
         in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, _(why), 3)) + 14);
     }
+    if (row.key == "audio.read_aloud" && AloudMute()) {   // on, and nothing speaks: said where it is turned on, for who sets it up
+        Icon(kIcoS, ic::kInfo, in.x + 13, in.y + 15, c::kWarn);
+        in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, _("No voice was found on this system, so nothing is read aloud."), 3)) + 14);
+    }
     if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, _(row.help), 10) + 20);
+    if (g_in_rows && AloudOn()) {   // what it does, and what the value chosen means
+        std::string help = *row.help ? _(row.help) : "";
+        const std::string now = Value(row);
+        for (const Opt& o : row.opts)
+            if (o.value == now && *o.help) help += (help.empty() ? "" : " ") + std::string(_(o.help));
+        AloudHelp(help);
+    }
     if (row.kind == Row::kBind) BindDetail(in, row.mask);
     else if (StickRow(row.key)) StickPicture(in);   // to see what the stick does, and a drifting one
     if (row.key == "display.hud_inset") {   // the window, small, with the HUD's parts where they stand now
@@ -1363,6 +1391,23 @@ void Activate(const Row& r) {
     case Row::kBind: BindStart(r.mask, _(r.name), g_cell); break;
     default: break;
     }
+}
+
+/* Read aloud: the heading the focused row stands under when it is another one, where it is among the rows, why it is off */
+void RowAloud(const std::vector<const Row*>& rows, int at, const R& area, bool can) {
+    static const Row* under = nullptr;
+    static int of = -1;
+    const Row* head = nullptr;
+    int n = 0, k = 0;
+    for (int i = 0; i < int(rows.size()); ++i) {
+        if (rows[size_t(i)]->kind == Row::kHead) { if (i < at) head = rows[size_t(i)]; continue; }
+        if (i == at) k = n;
+        ++n;
+    }
+    if (head && (head != under || of != g_section)) AloudPage(_(head->name));
+    under = head, of = g_section;
+    AloudList(k, n, area);
+    if (!can) AloudWhy(_(rows[size_t(at)]->off()));
 }
 
 void Rows(const R& area, const std::vector<const Row*>& rows) {
@@ -1452,6 +1497,7 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         const Look look = i == sel ? (g_in_rows ? kFocus : kCurrent) : over && g_drag.empty() && !l.dragging ? kHover : kPlain;
         const bool can = !(r.off && r.off());
         Slab(hot, look);
+        if (look == kFocus && AloudOn()) RowAloud(rows, i, area, can);
         const R ctl{q.r() - (r.kind == Row::kBind ? 16 : kPad) - cw, q.y, cw, q.h};
         const bool arrows = r.kind == Row::kChoice || r.kind == Row::kNumber;
         const float text = arrows ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
@@ -1553,6 +1599,7 @@ void Column(const R& r) {
         if (Clicked(q)) g_col = act = i, g_in_rows = false;
         const Look l = g_col == i ? (g_in_rows ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         Slab(q, l);
+        if (l == kFocus) AloudList(i, n, r);
         Icon(kIcoS, x.icon, q.x + 26, q.cy(), InkOf(l));
         Text(kRow, q.x + 52, q.cy(), InkOf(l), _(x.name), kL, q.w - 62);
     }

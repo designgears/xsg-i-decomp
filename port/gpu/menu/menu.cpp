@@ -15,6 +15,7 @@
 #include "../xsg_input.h"
 
 #include "imgui.h"
+#include "../pcui/aloud.h"
 #include "../pcui/crash.h"
 #include "../pcui/file_dialog.h"
 #include "../pcui/overlay.h"
@@ -530,6 +531,10 @@ void Cursor(bool native_ui) {
 bool OwnKey(const SDL_KeyboardEvent& k) {
     switch (k.scancode) {
     case SDL_SCANCODE_F1: pcui::SystemAsk(!pcui::SystemWanted()); return true;
+    case SDL_SCANCODE_R:   // reading aloud on or off, for whoever cannot see the menus to find it (Command + Option + R on a Mac)
+        if (!(k.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) || !(k.mod & SDL_KMOD_ALT)) break;
+        pcui::AloudToggle();
+        return true;
 #ifdef __APPLE__
     case SDL_SCANCODE_COMMA:   // Command + , : a Mac app's settings (SDL's own Preferences item has nothing behind it)
         if (!(k.mod & SDL_KMOD_GUI)) break;

@@ -1,6 +1,7 @@
 /* The native PC UI: a shop.  Buy, Sell and, where there is one, the counter that tunes A.G.W.S.: a list by kind, and
  * beside it what the thing under the focus is; of equipment, what it would change for everybody who can use it, so
  * that it can be bought and put on in one go. */
+#include "aloud.h"
 #include "app.h"
 
 #include <algorithm>
@@ -27,6 +28,9 @@ const char* const kAgwsStat[PM_SHOP_AGWS_STATS] = {N_("Frame HP"), N_("Attack"),
 
 const char* WareIcon(int look, int packed) { return PM_CAT_OF(packed) == PM_CAT_KEY ? ic::kCards : LookIcon(look, packed); }     // key items here: card packs
 std::string Cost(int v) { return Group(v) + " G"; }
+/* A row's figures as they are read aloud: with what they are ("12 owned"), where they stand, so in their place in the line */
+void SayOwned(float x, float y, int n) { AloudText({x - 1, y - 4, 1, 8}, TS("%s owned", Group(n).c_str()).c_str()); }
+void SayCost(float x, float y, int v) { AloudText({x - 1, y - 4, 1, 8}, Cost(v).c_str()); }
 std::string Bill(int price, int left) { return TS("Price: %s\nRemaining: %s", Cost(price).c_str(), Cost(left).c_str()); }
 
 /* The entries of one kind: both lists are sorted by it. */
@@ -81,6 +85,8 @@ void Top(const R& r) {
     GradV({ux - 10, r.y, uw + 20, r.h + 7}, Fade(c::kGold, 0), Fade(c::kGold, 0.13f));
     Fill({ux, r.b() + 3, uw, 4}, c::kGold);
     if (was != g_mode) Sfx(PM_SFX_MOVE), g_who = -1;
+    if (Entered()) AloudPage(TS("%s, %s", st.name, Cost(st.money).c_str()));   // TR: a shop as it opens: its name, the money
+    if (Entered() || was != g_mode) AloudPage(_(kName[g_mode]));
     Line(r.x, r.b() + 7, r.r(), r.b() + 7, c::kLine);
 }
 void Purse(const R& r) {
@@ -293,6 +299,8 @@ void Changes(const R& r, const Card& k, int lines) {
         float px = r.x + x[j];
         if (i < 0) { Text(kLabel, px, y, i == -1 ? c::kUp : c::kDown, (i == -1 ? sk.gains : sk.loses).c_str(), kL, r.w - x[j]); continue; }
         px += Text(kLabel, px, y, c::kText3, k.who < 17 ? S().chars.stat_short[i] : S().shop.agws_stat[i]) + 9;
+        AloudText({px, y - 4, 1, 8}, AloudChange(now[i], with[i]).c_str());
+        const AloudHush figures;
         px += Text(kNum, px, y, c::kText2, Group(now[i]).c_str()) + 5;
         Icon(kIcoS, ic::kArrowRight, px + 13, y, c::kText3);
         Text(kNum, px + 31, y, with[i] > now[i] ? c::kUp : c::kDown, Group(with[i]).c_str());
@@ -403,7 +411,7 @@ int Cards(R r, const Ware& w, Card* out) {
             status(x, q.cy() + 17, left - 14);
             if (k.pv && !plain) Changes({x + left, q.y, room - left, q.h}, k, h > 110 ? 3 : 2);
         }
-        if (on) Stroke(q.in(-2), c::kGold, 3, 13);
+        if (on) Stroke(q.in(-2), c::kGold, 3, 13), AloudFrameFocus(q), AloudList(i, n, r);
     }
     return act;
 }
@@ -439,10 +447,11 @@ void Order(int packed, int n, std::function<void()> then) {
     Send(k, [then](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), then(); });
 }
 
-void Refuse(int state, int price) {
-    if (state == PM_SHOP_FULL) Toast(_("You can't carry any more of these."), true);
-    else Toast(TS("You need %s more.", Cost(price - S().shop.money).c_str()).c_str(), true);
+std::string Refusal(int state, int price) {
+    return state == PM_SHOP_FULL ? std::string(_("You can't carry any more of these.")) : TS("You need %s more.", Cost(price - S().shop.money).c_str());
 }
+void Refuse(int state, int price) { Toast(Refusal(state, price).c_str(), true); }
+void SayRefused(int state, int price) { AloudWhy(Refusal(state, price)); }
 
 /* Somebody was chosen to wear it.  stock: null when it comes from the bag anyway (Sell) */
 void Wear(const Ware& w, const Card& k, const PmShopStock* stock) {
@@ -563,9 +572,16 @@ void Buy(R b) {
         Icon(kIcoS, WareIcon(s.look, s.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
         Name(q.x + 60, q.cy(), InkOf(look, can), s.name, c.name);
         if (s.better) Icon(kIcoS, ic::kArrowUp, c.count - 60, q.cy(), look == kFocus ? c::kInk : c::kUp);
-        if (kind != PM_SHOP_AGWS_UNITS && s.owned) Num(kLabel, c.count, q.cy(), Ink2Of(look), s.owned);
-        if (c.base > 0 && s.base_price > s.price) Struck(c.base, q.cy(), Ink2Of(look, false), s.base_price);
-        Num(kNum, c.price, q.cy(), InkOf(look, can), s.price);
+        {
+            const AloudHush figures;   // read as SayOwned, SayCost
+            if (kind != PM_SHOP_AGWS_UNITS && s.owned) Num(kLabel, c.count, q.cy(), Ink2Of(look), s.owned);
+            if (c.base > 0 && s.base_price > s.price) Struck(c.base, q.cy(), Ink2Of(look, false), s.base_price);
+            Num(kNum, c.price, q.cy(), InkOf(look, can), s.price);
+        }
+        if (look != kFocus) return;
+        if (kind != PM_SHOP_AGWS_UNITS && s.owned) SayOwned(c.count, q.cy(), s.owned);
+        SayCost(c.price, q.cy(), s.price);
+        if (!can) SayRefused(s.state, s.price);
     });
     if (l.sel != was || l.clicked) g_who = -1;
     const PmShopStock& s = v[l.sel];
@@ -640,9 +656,15 @@ void Sell(R b) {
         Slab(q, look);
         Icon(kIcoS, WareIcon(s.look, s.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
         Name(q.x + 60, q.cy(), InkOf(look, can), s.name, c.name);
-        Num(kLabel, c.count, q.cy(), Ink2Of(look, can), s.owned);
-        if (can) Num(kNum, c.price, q.cy(), InkOf(look), s.price);
-        else Text(kLabel, c.price, q.cy(), Ink2Of(look, false), _("Can't be sold"), kRt);
+        {
+            const AloudHush figures;
+            Num(kLabel, c.count, q.cy(), Ink2Of(look, can), s.owned);
+            if (can) Num(kNum, c.price, q.cy(), InkOf(look), s.price);
+        }
+        if (!can) Text(kLabel, c.price, q.cy(), Ink2Of(look, false), _("Can't be sold"), kRt);
+        if (look != kFocus) return;
+        SayOwned(c.count, q.cy(), s.owned);
+        if (can) SayCost(c.price, q.cy(), s.price);
     });
     if (l.sel != was || l.clicked) g_who = -1;
     const PmShopSell& s = v[l.sel];
