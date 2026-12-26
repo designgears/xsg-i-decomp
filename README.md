@@ -116,6 +116,11 @@ write the C, and build: `ninja` tells you whether the file still comes out
 identical. A function counts when its translation unit's source defines it in C
 and the whole-file gate passes.
 
+## License
+
+[GNU General Public License, version 3](LICENSE). [NOTICE.md](NOTICE.md) says what it does not cover: the game itself and
+third-party code.
+
 ## Acknowledgments
 
 Thanks to the developers and contributors of the projects on which this work relies:

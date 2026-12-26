@@ -10,12 +10,15 @@
 #                            the compilers and assemblers
 #   configure.py tools/      the build system
 #   README.md                how to build it
+#   LICENSE NOTICE.md        the license, and what it does not cover
 #   .github/                 the CI job that publishes the decomp.dev report
 #
 
 /*
 !/.gitignore
 !/README.md
+!/LICENSE
+!/NOTICE.md
 !/configure.py
 !/requirements.txt
 !/src/
