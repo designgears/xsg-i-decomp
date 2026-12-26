@@ -16,7 +16,7 @@ The Sony SDK and public libraries do not need to be recovered.
 The same source also builds as a native PC game for Linux, Windows and macOS. It is not an emulator: the
 game's code, rebuilt from this source, runs on your computer, and a new renderer draws it with Vulkan. The releases hold no game
 data. **You need your own copy of the game**: the North American PlayStation 2 disc (SLUS-20469), made
-into an `.iso` or `.chd` image. Other regions and raw `.bin`/`.cue` images are refused.
+into an image (`.iso`, `.chd`, `.cso`, `.zso` or `.bin`/`.cue`) or copied to a folder. Other regions are refused.
 
 - **Linux** (64-bit, Vulkan 1.1): make the AppImage executable and run it. It also runs on a Steam Deck
   as a non-Steam game, without Proton.
@@ -35,20 +35,25 @@ What is new compared to the PlayStation 2 (the story, the rules and the numbers 
   the keyboard or a gamepad. The original menus are one setting away.
 - **Map and log:** a minimap and a large map of each area (M), and a log of the current goal (J). Earlier
   lines of a conversation can be read again.
+- **Help:** a page of the menu that explains fights, statuses, growing and the PC version, with your own keys in it.
 - **Text:** text size from 80 to 150 %, faster or instant text, and auto-advance.
+- **Languages:** the menus, messages and fight display in English, German, French, Italian, Spanish and Brazilian
+  Portuguese. The dialogue stays the disc's English unless a mod translates it.
 - **Picture:** wide screens up to 24:9, frame rates up to your display's while the game keeps its own
   speed, higher resolutions, shadows, ambient occlusion, sharper textures and skies, a photo mode, and an
   optional free camera behind the party. The new renderer is a preview; "Original" draws it as the
   PlayStation 2 did.
-- **Saves:** save from the menu almost anywhere, autosave, quicksave (F5) and quickload (F9). Saves from a
+- **Saves:** save from the menu almost anywhere, autosave (as scenes start too, if you like), quicksave (F5) and quickload (F9). Saves from a
   PlayStation 2 memory card or from PCSX2 can be imported. An earlier release's saves, settings and keys are taken over
   by themselves, and its memory card is left as it was, so that release still finds its saves.
-- **Fights:** auto battle (L3), faster battle animations, a choice of difficulty, and Try again after a
+- **Fights:** auto battle (L3), quick heal between fights (H), faster battle animations, a choice of difficulty, and Try again after a
   lost fight.
 - **Extras:** a Theater for the scenes and the music, an enemy book, a randomizer and New Game+.
-- **Mods:** folders of replaced files, text and textures, switched on and off in the game.
+- **Mods:** folders of replaced files, text, textures, 3D models (`.glb`), sound and movies, switched on and off in the
+  game.
 - **Accessibility:** less screen shake and dimmer flashes, rumble strength, color-blind-safe marks, a
-  larger pointer, subtitle backgrounds and calmer menus.
+  larger pointer, subtitle backgrounds, calmer menus, and menus, messages and fights read aloud by the system's voice or a
+  screen reader.
 
 If the game stops, it says why and writes a crash report; please send that file with a few words on what
 you did. Achievements (RetroAchievements) are off by default and have not been tried against the real

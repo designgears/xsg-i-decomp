@@ -319,6 +319,10 @@ dialog button:focus-visible { outline-color: #eef2fa; }
     <figure><button class="shot cut" type="button" data-full="media/agws.webp"><img src="media/agws-s.webp" width="800" height="450" alt="A.G.W.S. page with parts and pilots" loading="lazy"></button><figcaption><b>A.G.W.S.</b> Parts, pilots and load.</figcaption></figure>
     <figure><button class="shot cut" type="button" data-full="media/shop.webp"><img src="media/shop-s.webp" width="800" height="450" alt="Shop page with prices and the party" loading="lazy"></button><figcaption><b>Shops.</b> Buy, sell and tune.</figcaption></figure>
   </div>
+  <div class="row two">
+    <figure><button class="shot cut" type="button" data-full="media/help.webp"><img src="media/help-s.webp" width="800" height="450" alt="The Help page: attacks, with the keys that do them" loading="lazy"></button><figcaption><b>Help.</b> Turns, boosts, statuses, growing and the tutorial, explained on one page of the menu with your own keys in the text.</figcaption></figure>
+    <figure><button class="shot cut" type="button" data-full="media/french.webp"><img src="media/french-s.webp" width="800" height="450" alt="The Party page in French" loading="lazy"></button><figcaption><b>Six languages.</b> The menus, messages and fight display also come in German, French, Italian, Spanish and Brazilian Portuguese. The dialogue stays in English unless a mod translates it.</figcaption></figure>
+  </div>
 </div></section>
 
 <section id="map"><div class="in">
@@ -340,6 +344,7 @@ dialog button:focus-visible { outline-color: #eef2fa; }
     <figure><button class="shot cut" type="button" data-full="media/boss.webp"><img src="media/boss.webp" width="1920" height="1080" alt="KOS-MOS faces a Minotaur; moves, turn order and enemy health are on screen" loading="lazy"></button></figure>
     <div class="words"><ul>
       <li><b>Auto battle</b> heals who is in danger, aims for known weaknesses and hands back control at a touch</li>
+      <li><b>Quick heal</b> with <kbd>H</kbd> between fights, without opening the menu</li>
       <li><b>Battle speed</b> of two or three times for the animations, never for your time to choose</li>
       <li><b>Fast-forward</b> with <kbd>Tab</kbd>, in and out of fights</li>
       <li><b>Try again</b> after a lost fight, from the moment before it, with a chance to change equipment first</li>
@@ -386,7 +391,7 @@ dialog button:focus-visible { outline-color: #eef2fa; }
       <h3>New Game+</h3>
       <p>Start again from a finished game.</p>
       <h3>Saves that suit you</h3>
-      <p>Save from the menu almost anywhere. The game also saves by itself as you enter rooms, and <kbd>F5</kbd> and <kbd>F9</kbd> save and load in a moment. Bring your old saves from a PlayStation 2 memory card or from PCSX2.</p>
+      <p>Save from the menu almost anywhere. The game also saves by itself as you enter rooms and, if you like, as scenes start; <kbd>F5</kbd> and <kbd>F9</kbd> save and load in a moment. Bring your old saves from a PlayStation 2 memory card or from PCSX2.</p>
     </div>
   </div>
 </div></section>
@@ -394,12 +399,13 @@ dialog button:focus-visible { outline-color: #eef2fa; }
 <section id="yours"><div class="in">
   <h2>Set it up your way</h2>
   <div class="row big">
-    <figure><button class="shot cut" type="button" data-full="media/access.webp"><img src="media/access.webp" width="1920" height="1080" alt="Accessibility settings: screen shake, flash brightness, rumble, color-blind-safe marks and text size" loading="lazy"></button></figure>
+    <figure><button class="shot cut" type="button" data-full="media/access.webp"><img src="media/access.webp" width="1920" height="1080" alt="Accessibility settings: screen shake, flash brightness, rumble, color-blind-safe marks, text size and reading aloud" loading="lazy"></button></figure>
     <div class="words">
       <h3>Accessibility</h3>
       <p>Turn down screen shake and flashes, set each rumble motor, use color-blind-safe marks, enlarge the text and the pointer, and put a dark band behind subtitles.</p>
+      <p>Menus, messages and fights can be read aloud by your system's own voice or a screen reader.</p>
       <h3>Mods</h3>
-      <p>A mod is a folder: new text, translations, textures, fonts, sound, or tables for items, enemies and shops. Switch it on in the game; your disc image is never changed. <a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/port/docs/MODS.md">How to make one</a></p>
+      <p>A mod is a folder: new text, translations, textures, 3D models, fonts, sound, movies, or tables for items, enemies and shops. A model made in Blender goes in as a .glb file. Switch it on in the game; your disc image is never changed. <a href="https://github.com/designgears/xsg-i-decomp/blob/HEAD/port/docs/MODS.md">How to make one</a></p>
       <h3>Cheats, if you want them</h3>
       <p>Money, items, levels, one-hit fights or no encounters. Saves that used them carry a mark.</p>
     </div>
@@ -412,6 +418,7 @@ dialog button:focus-visible { outline-color: #eef2fa; }
     <div><dt><kbd>Tab</kbd></dt><dd>Fast-forward</dd></div>
     <div><dt><kbd>F5</kbd> <kbd>F9</kbd></dt><dd>Quicksave, quickload</dd></div>
     <div><dt><kbd>1</kbd></dt><dd>Auto battle</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Quick heal</dd></div>
     <div><dt><kbd>F8</kbd></dt><dd>Photo mode</dd></div>
     <div><dt><kbd>F11</kbd></dt><dd>Full screen</dd></div>
     <div><dt><kbd>F12</kbd></dt><dd>Screenshot without the interface</dd></div>
@@ -428,12 +435,12 @@ dialog button:focus-visible { outline-color: #eef2fa; }
     <div class="cut"><h3>macOS</h3><p>Disk image, about 19 MB</p><p class="soft">Apple silicon, macOS 14.4 or later. The app is not signed, so allow it once under System Settings, Privacy &amp; Security, Open Anyway.</p><a class="btn gold" href="https://github.com/designgears/xsg-i-decomp/releases/latest">Get it for macOS</a></div>
   </div>
   <ol class="steps">
-    <li><h3>Make an image of your disc</h3><p class="soft">The North American release, SLUS-20469, as an <b>.iso</b> or <b>.chd</b> file. Other regions and raw .bin/.cue images do not work.</p></li>
-    <li><h3>Put it beside the game</h3><p class="soft">It is found by itself. If it is somewhere else, the first start asks you once.</p></li>
+    <li><h3>Make an image of your disc</h3><p class="soft">The North American release, SLUS-20469, as an <b>.iso</b>, <b>.chd</b>, <b>.cso</b>, <b>.zso</b> or <b>.bin/.cue</b> file, or a folder of its files. Other regions do not work.</p></li>
+    <li><h3>Put it beside the game</h3><p class="soft">It is found by itself. If it is somewhere else, the first start asks you once, and it says what is wrong if an image will not do.</p></li>
     <li><h3>Play</h3><p class="soft">Start a new game, or import an old save. If something breaks, the game writes a crash report you can <a href="https://github.com/designgears/xsg-i-decomp/issues">send in</a>.</p></li>
   </ol>
   <h3 style="margin-top:56px">Not tried yet</h3>
-  <p class="soft" style="font-size:17px;margin-top:10px">HDR output is built in but has not been seen on an HDR screen. The Steam Deck settings have not been tried on a real Deck. RetroAchievements support is there, off by default, and has not been tried with the live site. If you have one of these, a report helps.</p>
+  <p class="soft" style="font-size:17px;margin-top:10px">HDR output is built in but has not been seen on an HDR screen. The Steam Deck settings have not been tried on a real Deck. RetroAchievements support is there, off by default, and has not been tried with the live site. The five translations have not been read by native speakers. A report on any of these helps.</p>
 </div></section>
 
 </main>
