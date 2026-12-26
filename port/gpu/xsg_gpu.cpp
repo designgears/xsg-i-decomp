@@ -274,7 +274,7 @@ struct SdlPlatform final : Vulkan::WSIPlatform {
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
                 (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
-                fullscreen = !fullscreen;
+                fullscreen = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN);   // the window's own state: the system may have set it
                 SDL_SetWindowFullscreen(win, fullscreen);
                 xsgcfg::Set("display.fullscreen", fullscreen ? "1" : "0");
                 continue;
