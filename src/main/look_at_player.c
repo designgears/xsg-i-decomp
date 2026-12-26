@@ -397,11 +397,14 @@ void GameCfPlayerMove(void)
             angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f
                 + *(float *)(CfCameraDefine + 0x34);
 #ifdef PORT_HOST
-            {   /* the third-person camera: by where it looks, and in every direction, not in sixteen */
+            {   /* in every direction the stick points, not in sixteen (but where the game holds the stick, 0x100000);
+                   the third-person camera: by where it looks */
                 extern int xsg_freecam_walk(float x, float y, float *yaw);
                 float yaw;
                 if (xsg_freecam_walk(x, y, &yaw))
                     angle = atan2f(x, y) + yaw;
+                else if (!(GC_LOOP.flags & 0x100000))
+                    angle = atan2f(x, y) + *(float *)(CfCameraDefine + 0x34);
             }
 #endif
         } else {
