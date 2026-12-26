@@ -323,7 +323,7 @@ Row PathRow(const char* key, const char* name, const char* help, FileAsk what) {
     const std::string k = key;
     r.act = [k, what] {
         const bool iso = k == "game.iso";
-        AskFile(what, {{"Disc images (*.iso, *.chd, *.bin, *.img)", "iso;chd;bin;img"}, {"All files", "*"}}, xsgcfg::Get(k.c_str()),
+        AskFile(what, {{XSG_ISO_FILTER_NAME, XSG_ISO_FILTER_EXT}, {"All files", "*"}}, xsgcfg::Get(k.c_str()),
                 [k, iso](const std::string& path, const std::string& error) {
                     if (path.empty()) {
                         if (!error.empty()) Toast(("The file dialog could not open: " + error).c_str(), true);

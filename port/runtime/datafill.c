@@ -87,6 +87,29 @@ void xsg_sha256_hex(const unsigned char *buf, uint32_t len, char out[65])
         snprintf(out + 8 * j, 9, "%08x", h[j]);
 }
 
+int xsg_data_check(char *file, size_t n)
+{
+    const char *mod = xsg_cfg("game.modified_disc");
+    int worst = 0;
+    file[0] = 0;
+    for (const struct xsg_fill_file *ff = xsg_fill_files; ff->name && worst < 2; ff++) {
+        unsigned char *img;
+        uint32_t len;
+        char sum[65];
+        int r = 2;
+        if (xsg_game_file(ff->name, &img, &len)) {
+            xsg_sha256_hex(img, len, sum);
+            r = len != ff->size ? 2 : strcmp(sum, ff->sha256) ? (mod && atoi(mod) ? 0 : 1) : 0;
+            free(img);
+        }
+        if (r > worst || (r && !file[0]))
+            snprintf(file, n, "%s", ff->name);
+        if (r > worst)
+            worst = r;
+    }
+    return worst;
+}
+
 int xsg_data_fill(void)
 {
     int nfiles = 0;

@@ -8,6 +8,7 @@
 #ifndef XSG_DATAFILL_H
 #define XSG_DATAFILL_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 struct xsg_fill {
@@ -34,6 +35,11 @@ extern const struct xsg_fill_tab xsg_fill_tabs[];
 /* Read a file of the game: <game_dir>/extracted-iso/<name> when present, else
  * from the disc image.  malloc'd; 0 when neither has it. */
 int xsg_game_file(const char *name, unsigned char **buf, uint32_t *len);
+
+/* Are the program files the data is filled from the US release's?  0: yes (or [game] modified_disc allows them);
+ * 1: one is patched but keeps its size (a fan translation, an undub); 2: one is missing or of another size.
+ * file gets the first that differs.  Needs the disc open (xsg_disc_init). */
+int xsg_data_check(char *file, size_t n);
 
 /* SHA-256 of buf as 64 lowercase hex digits + NUL. */
 void xsg_sha256_hex(const unsigned char *buf, uint32_t len, char out[65]);

@@ -14,29 +14,57 @@ always agree):
 
 | check | message |
 |---|---|
-| no `[game] iso` and no `*.iso` / `*.chd` in `<game_dir>/iso` (a packaged build: in the folder holding the AppImage or `xsg.exe`) | No disc image found |
+| no `[game] iso` and no image (`*.iso`, `*.chd`, `*.cso`, `*.zso`, `*.cue`, `*.bin`, `*.img`) or folder holding `SYSTEM.CNF` in `<game_dir>/iso` (a packaged build: in the folder holding the AppImage or `xsg.exe`) | No disc image found |
 | the configured path is gone | The disc image set before is gone (`<path>` was moved or deleted) |
 | not a regular file / cannot open | `<file>` is not a file / Cannot read `<file>`: errno |
-| no ISO9660 PVD at sector 16 (2048-byte sectors) | not a disc image (below it: an .iso or .chd made from the disc) |
-| PVD at 16 x 2352 (+16 / +24) | raw 2352-byte sectors (.bin/.cue): convert it to an .iso |
-| a CHD with CD units (`chdman createcd`) | a CD-mode CHD: make it with `chdman createdvd` |
-| no `SYSTEM.CNF` in the root | not a PlayStation 2 disc |
+| a `.cue` whose `.bin` is not beside it | `<file>` names a .bin file that is not there: keep the two together |
+| no ISO9660 PVD at sector 16 (of any of the kinds below) | not a disc image (below it: the kinds that are read) |
+| raw 2352-byte sectors whose sync has no data behind it | raw CD sectors with no data in them (an audio CD?) |
+| a CD-mode CHD with no data track | a CHD with no data track: make it again with `chdman createdvd` |
+| no `SYSTEM.CNF` in the root (a folder: in it) | not a PlayStation 2 disc |
 | `BOOT2` names another executable | `<file>` is another game, or another release of it (`SLES_...`); below it: the North American release (SLUS-20469) is needed |
 | layer 0 longer than the file, or no `SLUS_204.69` | Xenosaga Episode I, but part of it is missing: make the image from the disc again |
+| no `XENOSAGA.20` in layer 0 and no second layer behind it (a copy of layer 0's files) | `<name>` has only the first of the disc's two layers; below it: `XENOSAGA.20` to `.24` are missing |
+| a program file differs from the US release's, same size (the game's check, `datafill.c xsg_data_check`) | `<name>` is a modified copy of the game (a fan translation or an undub); **Start the game** plays it and turns on `[game] modified_disc` |
+| a program file of another size | `<name>` is another build of the game: its program files are not the US release's |
 | all good | Found: `<file>` (`7.9 GB`) |
 
-The extension does not matter: a `.bin` / `.img` with 2048-byte sectors is accepted.
-A CHD made with `chdman createdvd` (MAME's compressed format, about 20 % smaller) is read
-through libchdr (`port/runtime/xsg_image.c`, fetched by `port/libchdr.cmake`); its uncompressed
-size stands in for the file size in the checks above.
+The last two are found by the game, which hashes the program files (the setup screen's own check
+reads only the image's structure): a patched image dropped on the screen shows Found, and Start
+brings the screen back with the reason.  A folder picked by its `SYSTEM.CNF` goes by the folder's name.
+
+## Disc image kinds
+
+`port/runtime/xsg_image.c` reads each kind as 2048-byte sectors, by what is in the file, not by
+its extension; its uncompressed size stands in for the file size in the checks above.
+
+| kind | made with | read |
+|---|---|---|
+| `.iso`, `.img`, `.bin` with 2048-byte sectors | any disc copier | as it is |
+| `.bin` with 2352-byte sectors, with or without its `.cue` | CD rippers | the data of each sector (mode 1 at +16, mode 2 at +24) |
+| `.chd` from `chdman createdvd` | MAME's chdman | libchdr (`port/libchdr.cmake`): zlib, LZMA, zstd, FLAC hunks |
+| `.chd` from `chdman createcd` | chdman | libchdr; the first data track, its sectors' data out of the 2448-byte frames |
+| `.cso` (CISO v1 and v2), `.zso` | maxcso and PSP/PS2 compressors | blocks of deflate (miniz, from libchdr) or LZ4 (own decoder) |
+| a folder of the disc's files, picked by its `SYSTEM.CNF` | copying the files off the disc | a virtual ISO9660 volume (`xsg_image_dir.c`) |
+
+The disc has two layers; a folder needs the files of both (`XENOSAGA.20` to `.24` are on the
+second; most copying tools show only the first).  The game finds its files by name, so a folder's
+other sector numbers do not matter.
+
+Speed (2026-12-25, `.work/tools/discs/readcheck.c`, each image made from the same disc, 512 MB of
+`XENOSAGA.01` in 256 KB reads; 4000 random 32 KB reads): `.iso` 5108 MB/s; folder 6283; raw `.bin`
+4433; CD `.chd` (uncompressed) 5105; `.zso` (LZ4) 2137; `.cso` (deflate) 284; `.chd` from
+`createdvd` (zlib) 219.  The game streams at most a few MB/s, so every kind keeps up; a CSO is as
+fast as a CHD or faster.  Compressed kinds keep the last 16 blocks they unpacked.
 Paths with spaces and non-ASCII characters work (Latin-1 characters render in the
 screen's font; others show as `?`, but the path itself is kept exactly).
 
 ## Flow
 
 1. `host_main.c main()`: after the PS2 memory map, `xsg_disc_setup()` (disc.c)
-   resolves the image as `xsg_disc_init` does (`[game] iso`, else the first `*.iso`
-   by name in `<game_dir>/iso`) and checks it.  OK: nothing happens.
+   resolves the image as `xsg_disc_init` does (`[game] iso`, else the first image of a
+   kind above by name in `<game_dir>/iso`, else the first folder there holding `SYSTEM.CNF`)
+   and checks it, its program files' hashes too.  OK: nothing happens.
 2. Otherwise it starts xsg-gpu early (`gs_bridge.cpp xsg_gs_start_gpu`, the same
    start the first GS call would do) and sends `GPU_MSG_SETUP` (gpu_ipc.h:
    `GpuSetupReq` = reason, the path tried, the folder searched).  The game waits for
@@ -67,6 +95,35 @@ code reads `extracted-iso/` or `game_dir`, except the data fill: the bytes of th
 game's data (SLUS_204.69, OV*.OVL, IOP/SSD.IRX, IOP/RSSD.IRX) are copied from
 `extracted-iso/` when present, else from the disc image ([DATA.md](DATA.md)).  The
 build needs no game files.
+
+## Which discs
+
+Supported: the North American release, SLUS-20469, in any kind above, and copies of it patched in
+place (fan translations, undubs; PACKAGING.md "Patched images").
+
+An undub that copies the Japanese voices into the US image works when the patch leaves the program
+files alone (it is then simply the US game) or keeps their size (the setup screen says it is
+modified and starts it with `[game] modified_disc`).
+
+**The Japanese release is not supported**, and a Japanese disc is refused as another release (its
+`SYSTEM.CNF` names its own executable).  What it would take, from the code, without a Japanese disc
+to check against (2026-12-25):
+
+- The port is the US executable and its five overlays rewritten in C (`src/`); some 770 tables of
+  game data are copied out of exactly those files at fixed offsets (`port/data/fill_index.c`,
+  checked by size and SHA-256, `datafill.c`).  The Japanese executable is another build, with its
+  code and data elsewhere: it would need the whole matching work done again for its executable and
+  overlays.  Not a setting.
+- Text: the US text is single-byte.  The game's own font code still has its double-byte (kanji)
+  path (`xgl_font.c`), and the card titles are converted from EUC to Shift-JIS (`xgl_mc.c`), but the
+  menus the port draws itself (`pcui`) have English strings and Latin fonts.
+- Files are found by path in the archives' lists (`XENOSAGA.00` to `.24`, `cd_index.c`); whether the
+  Japanese disc keeps the same paths and formats is not known here.
+- "Voices from another disc" (the Japanese voices and movies, the US game): possible in principle,
+  since voices and movies are files the game finds by path (`data\sound\...`, `data\movie\...`).  A
+  second image could be opened and those paths read from it.  Not built: whether the Japanese files
+  have the same paths, sizes and timing as the US scripts expect (subtitles, lip sync, scenes
+  retimed for the English dub) can't be checked without the disc.
 
 ## Headless and test configs
 
@@ -102,12 +159,21 @@ a long path: X opens the dialog, Right skips the greyed Start to Quit, A quits b
 show the pad's buttons. A path with no space in it used to run past the card's edge; it now breaks
 where it fills the line (`ui.cpp Para`).
 
+Verified 2026-12-25 (CachyOS, headless): every kind above made from the owner's image by
+`.work/tools/discs/mkdisc.c` (CSO v1 and v2 with LZ4, deflate and stored blocks, ZSO, CHD v4 zlib, CD
+CHDs of mode 1 and mode 2, raw `.bin` with and without `.cue`, a folder of both layers' files) reads
+back every file of both layers and 400 random sector runs the same as the `.iso`
+(`.work/tools/discs/readcheck.c`); the game boots from the folder and from the ZSO to the menu.  The
+setup screen: a folder of layer 0's files only shows the two-layer message; a folder with one byte of
+`OV01.OVL` changed shows "modified", and Start the game turns on `modified_disc` and boots it.
+`.work/tools/discs/setupshots.py`, `setupmod.py`.
+
 ## On a Steam Deck
 
 The Linux AppImage runs on the Deck as it is; it needs no Proton.
 
 1. In Desktop Mode, make a folder for the game (for example `Games/Xenosaga` in your home folder),
-   and put the AppImage and your disc image (`.iso` or `.chd`) in it.  The game finds an image
+   and put the AppImage and your disc image (`.iso`, `.chd`, `.cso` ...) in it.  The game finds an image
    next to it by itself, so no file dialog is needed.  Right-click the AppImage, Properties,
    Permissions, and tick "Is executable".
 2. Open Steam, Games, "Add a Non-Steam Game to My Library", Browse, and pick the AppImage.  Leave its

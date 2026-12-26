@@ -1160,7 +1160,8 @@ string(TIMESTAMP XSG_BUILD_DATE "%Y-%m-%d")
 set_source_files_properties(menu/menu.cpp PROPERTIES COMPILE_DEFINITIONS
   "XSG_BUILD_VERSION=\"${XSG_BUILD_VERSION} (${XSG_BUILD_DATE})\"")
 include(${CMAKE_CURRENT_SOURCE_DIR}/../libchdr.cmake)
-add_library(xsg_chdr STATIC ${XSG_LIBCHDR_UNITY} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/xsg_image.c)
+add_library(xsg_chdr STATIC ${XSG_LIBCHDR_UNITY} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/xsg_image.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/xsg_image_dir.c)
 target_include_directories(xsg_chdr PRIVATE ${XSG_LIBCHDR_INCS} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime)
 target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")

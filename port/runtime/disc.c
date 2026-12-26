@@ -2,7 +2,8 @@
 /*
  * Disc and file I/O from the user's own disc image.
  *
- * XSG_ISO (default <game dir>/iso/<first *.iso>) is read directly: sceCdRead
+ * XSG_ISO (default <game dir>/iso/<first image>) is read through xsg_image.h (any kind of image, or a folder
+ * of the disc's files, as 2048-byte sectors): sceCdRead
  * and the streaming sceCdSt* calls read 2048-byte sectors at LSN*2048, and
  * sceCdSearchFile/sceCdLayerSearchFile walk the ISO9660 directory tree
  * (layer 1 of a dual-layer image has its own volume descriptor at
@@ -24,6 +25,7 @@
 #include "xsg_iso_check.h"
 #include "xsg_image.h"
 #include "xsg_mouse.h"
+#include "xsg_datafill.h"
 
 static XsgImage *iso_img;   /* the disc image: a plain file or a CHD (xsg_image.c) */
 static uint32_t layer1_start; /* LSN of layer 1 (0 = single layer) */
@@ -51,7 +53,8 @@ static int read_pvd(uint32_t base, int layer)
     return (int)le32(s + 80); /* volume space size */
 }
 
-/* The disc image in use: [game] iso, else the first *.iso or *.chd in <game_dir>/iso, in a packaged
+/* The disc image in use: [game] iso, else the first image in <game_dir>/iso (by name; a folder holding SYSTEM.CNF
+ * when there is no image file), in a packaged
  * build the folder holding the AppImage, xsg.exe or the Mac app ("" when there is none).  search_dir gets that folder. */
 static char setup_iso[4096];   /* picked on the setup screen (also saved as [game] iso) */
 
@@ -108,13 +111,23 @@ static void resolve_iso(char *out, size_t len, char *search_dir, size_t dlen)
     DIR *d = opendir(dir);
     struct dirent *e;
     /* the first by name, so the pick does not depend on the directory's order */
-    char best[256] = "";
+    char best[256] = "", folder[256] = "";
+    static const char *const kinds[] = {".iso", ".chd", ".cso", ".zso", ".cue", ".bin", ".img"};
     while (d && (e = readdir(d))) {
         size_t n = strlen(e->d_name);
-        if (n > 4 && (!strcasecmp(e->d_name + n - 4, ".iso") || !strcasecmp(e->d_name + n - 4, ".chd")) &&
-            (!best[0] || strcmp(e->d_name, best) < 0))
+        int image = 0;
+        for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++)
+            image |= n > 4 && !strcasecmp(e->d_name + n - 4, kinds[k]);
+        if (image && (!best[0] || strcmp(e->d_name, best) < 0))
             snprintf(best, sizeof best, "%s", e->d_name);
+        char cnf[1400];
+        struct stat st;
+        snprintf(cnf, sizeof cnf, "%s/%s/SYSTEM.CNF", dir, e->d_name);
+        if (!image && e->d_name[0] != '.' && stat(cnf, &st) == 0 && (!folder[0] || strcmp(e->d_name, folder) < 0))
+            snprintf(folder, sizeof folder, "%s", e->d_name);
     }
+    if (!best[0])
+        snprintf(best, sizeof best, "%s", folder);
     if (d)
         closedir(d);
     if (best[0])
@@ -128,19 +141,44 @@ static void resolve_iso(char *out, size_t len, char *search_dir, size_t dlen)
 extern int xsg_gs_start_gpu(void);
 extern int xsg_gpu_setup(unsigned reason, const char *tried, const char *search_dir, char *out, unsigned len);
 
+static void disc_close(void)
+{
+    xsg_image_close(iso_img);
+    iso_img = NULL;
+    layer1_start = 0;
+}
+
+/* The image as the game will use it: also its program files, which the game's data is copied from (datafill.c).
+ * The image stays open when it is good. */
+static int setup_check(const char *path, XsgIsoInfo *info)
+{
+    int rc = xsg_iso_check(path, info);
+    if (rc != XSG_ISO_OK)
+        return rc;
+    char file[64];
+    xsg_disc_init();
+    const int data = xsg_data_check(file, sizeof file);
+    if (data) {
+        xsg_logf("[setup] %s: %s %s\n", path, file, data == 1 ? "is patched (a fan translation, an undub)" : "is not the US release's");
+        disc_close();
+    }
+    return data == 1 ? XSG_ISO_MODIFIED : data ? XSG_ISO_OTHER_BUILD : XSG_ISO_OK;
+}
+
 void xsg_disc_setup(void)
 {
     char path[4096], dir[1024], msg[4400];
     XsgIsoInfo info;
     resolve_iso(path, sizeof path, dir, sizeof dir);
-    int rc = xsg_iso_check(path, &info);
+    int rc = setup_check(path, &info);
     if (rc == XSG_ISO_OK)
         return;
     xsg_iso_message(rc, &info, path, msg, sizeof msg);
     xsg_logf("[setup] %s%s%s\n", msg, rc == XSG_ISO_NONE ? " in " : "", rc == XSG_ISO_NONE ? dir : "");
     const char *test = xsg_cfg("debug.menu_test_set"); /* SETUP=...: the hook presses its buttons, window or not */
     if ((xsg_cfg_on("debug.headless") && !(test && strstr(test, "SETUP="))) || !xsg_gs_start_gpu()) {
-        xsg_logf("[setup] no window (headless or software GS): set [game] iso in %s\n", xsg_cfg_path());
+        xsg_logf("[setup] no window (headless or software GS): set [game] %s in %s\n",
+                 rc == XSG_ISO_MODIFIED ? "modified_disc = 1, or another iso," : "iso", xsg_cfg_path());
         return;
     }
     for (;;) {
@@ -155,14 +193,13 @@ void xsg_disc_setup(void)
             _exit(0);
         }
         /* xsg-gpu checked it too; check again here, it is what the game will read */
-        rc = xsg_iso_check(picked, &info);
+        snprintf(setup_iso, sizeof setup_iso, "%s", picked);
+        xsg_cfg_poll();   /* xsg-gpu saved [game] iso, and modified_disc when it was asked to */
+        rc = setup_check(picked, &info);
         xsg_iso_message(rc, &info, picked, msg, sizeof msg);
         xsg_logf("[setup] picked %s: %s\n", picked, msg);
-        if (rc == XSG_ISO_OK) {
-            snprintf(setup_iso, sizeof setup_iso, "%s", picked);
-            xsg_cfg_poll();   /* xsg-gpu saved [game] iso */
+        if (rc == XSG_ISO_OK)
             return;
-        }
         snprintf(path, sizeof path, "%s", picked);
     }
 }
@@ -170,13 +207,15 @@ void xsg_disc_setup(void)
 void xsg_disc_init(void)
 {
     char buf[4096];
+    if (iso_img)
+        return;   /* opened by the setup check */
     resolve_iso(buf, sizeof buf, NULL, 0);
     const char *iso = buf;
     int err = 0;
     iso_img = xsg_image_open(iso, &err);
     if (!iso_img) {
         xsg_logf("[disc] cannot open disc image '%s' (%s); set [game] iso in %s\n", iso,
-                 err == EINVAL ? "a CD-mode CHD: make it with chdman createdvd" : strerror(err), xsg_cfg_path());
+                 err == EINVAL ? "a CHD with no data track" : strerror(err), xsg_cfg_path());
         return;
     }
     int vol = read_pvd(0, 0);
@@ -185,7 +224,8 @@ void xsg_disc_init(void)
      * which immediately follows layer 0's last sector. */
     if (vol > 16 && (long long)vol * 2048 < size && read_pvd(vol - 16, 1) > 0)
         layer1_start = vol - 16;
-    xsg_logf("[disc] %s%s: layer0 %d sectors, layer1 at LSN %u\n", iso, xsg_image_is_chd(iso_img) ? " (CHD)" : "", vol,
+    const char *kind = xsg_image_kind(iso_img);
+    xsg_logf("[disc] %s%s%s%s: layer0 %d sectors, layer1 at LSN %u\n", iso, *kind ? " (" : "", kind, *kind ? ")" : "", vol,
              layer1_start);
 }
 
@@ -331,7 +371,7 @@ int sceCdReadDvdDualInfo(int *on_dual)
 int sceCdLayerSearchFile(sceCdlFILE *fp, const char *name, int layer)
 {
     uint32_t lsn, size;
-    int r = iso_find(name, layer ? 1 : 0, &lsn, &size);
+    int r = iso_find(name, layer && layer1_start ? 1 : 0, &lsn, &size);   /* one volume (a folder): layer 1's files are in it */
     if (r && layer == 0 && layer1_start)
         r = iso_find(name, 1, &lsn, &size);
     xsg_logf("[disc] SearchFile %s layer %d -> %s lsn %u size %u\n", name, layer,

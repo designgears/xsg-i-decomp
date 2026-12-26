@@ -19,12 +19,13 @@ struct {
     bool up = false;
     int answer = 0;
     int code = XSG_ISO_NONE;
+    int reason = XSG_ISO_NONE;    // what the game found in the image it tried (its program files: only it checks those)
     std::string path, status, detail;
     int focus = 0;             // 0 choose, 1 start, 2 quit, 3 the update check
 } g_set;
 
 void Choose() {
-    AskFile(FileAsk::kOpen, {{"Disc images (*.iso, *.chd, *.bin, *.img)", "iso;chd;bin;img"}, {"All files", "*"}}, g_set.path,
+    AskFile(FileAsk::kOpen, {{XSG_ISO_FILTER_NAME, XSG_ISO_FILTER_EXT}, {"All files", "*"}}, g_set.path,
             [](const std::string& path, const std::string& error) {
                 if (!path.empty()) { SetupTake(path); return; }
                 if (error.empty()) return;
@@ -36,9 +37,11 @@ void Choose() {
 }
 
 void Start() {
-    if (g_set.code != XSG_ISO_OK) return;
+    const bool modified = g_set.code == XSG_ISO_MODIFIED;
+    if (g_set.code != XSG_ISO_OK && !modified) return;
     SetupTake(g_set.path);     // again now: the file may have gone since it was picked
     if (g_set.code != XSG_ISO_OK) return;
+    if (modified) xsgcfg::Set("game.modified_disc", "1");   // the player chose to play it as it is
     xsgcfg::Set("game.iso", g_set.path);
     xsgcfg::SaveNow();
     g_set.answer = 1;
@@ -54,21 +57,36 @@ void SetupTake(const std::string& path, bool initial) {
     xsg_iso_message(g_set.code, &info, path.c_str(), msg, sizeof msg);
     g_set.status = msg;
     g_set.detail = path;
-    if (g_set.code == XSG_ISO_GONE) {
+    if (initial && g_set.code == XSG_ISO_OK && (g_set.reason == XSG_ISO_MODIFIED || g_set.reason == XSG_ISO_OTHER_BUILD)) {
+        g_set.code = g_set.reason;
+        xsg_iso_message(g_set.code, &info, path.c_str(), msg, sizeof msg);
+        g_set.status = msg;
+    }
+    if (g_set.code == XSG_ISO_MODIFIED) {
+        g_set.detail = "Its program files differ from the US release's but keep their size. Start the game to play it as it is; "
+                       "this turns on Allow modified discs.";
+    } else if (g_set.code == XSG_ISO_OTHER_BUILD) {
+        g_set.detail = "This port needs the program files of the North American release (SLUS-20469); a patch that changes "
+                       "their size can't be used.";
+    } else if (g_set.code == XSG_ISO_GONE) {
         g_set.status = initial ? "The disc image can't be found" : "There is no such file";
         g_set.detail = path + (initial ? " was moved or deleted. Choose it again." : "");
     } else if (g_set.code == XSG_ISO_NOT_ISO) {
-        g_set.detail = "Choose the .iso or .chd made from your Xenosaga Episode I disc (a .bin or .img with 2048-byte sectors works too).";
+        g_set.detail = "Choose the image made from your Xenosaga Episode I disc: .iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF in a folder of its files.";
+    } else if (g_set.code == XSG_ISO_ONE_LAYER) {
+        g_set.detail = "XENOSAGA.20 to .24, on the second layer, are missing. Make an image of the whole disc, or copy the files of both "
+                       "layers into the folder.";
     } else if (g_set.code == XSG_ISO_WRONG_GAME) {
         g_set.detail = "This port needs Xenosaga Episode I as sold in North America (SLUS-20469).";
     }
-    g_set.focus = g_set.code == XSG_ISO_OK ? 1 : 0;
+    g_set.focus = g_set.code == XSG_ISO_OK || g_set.code == XSG_ISO_MODIFIED ? 1 : 0;
     std::fprintf(stderr, "[xsg-gpu] setup: %s -> %s\n", path.c_str(), g_set.status.c_str());
 }
 
 void SetupOpen(int reason, const std::string& tried, const std::string& search_dir) {
     g_set = {};
     g_set.up = true;
+    g_set.reason = reason;
     if (reason != XSG_ISO_NONE && !tried.empty()) { SetupTake(tried, true); return; }
     g_set.status = "No disc image selected";
     if (!search_dir.empty()) g_set.detail = "None was found next to the game, in " + search_dir + ".";
@@ -88,7 +106,7 @@ void SetupPress(const char* b) {
 void PageSetup() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 13, 22, 255));
     Ambient();
-    const bool ok = g_set.code == XSG_ISO_OK, waiting = FileDialogUp();
+    const bool ok = g_set.code == XSG_ISO_OK || g_set.code == XSG_ISO_MODIFIED, waiting = FileDialogUp();
     const float w = std::min(ui.page.w, 1200.0f);     // its text as large as the menus' rows: read from the couch too
     const R r{(ui.W - w) * 0.5f, 190, w, 660};
     Panel(r);
@@ -96,13 +114,14 @@ void PageSetup() {
     Text(kTitle, in.x, in.y + 28, c::kText, "Xenosaga Episode I");
     in.top(80);
     in.top(Para(kRow, in.x, in.y, in.w, c::kText2,
-                "Select the disc image of your own copy of the game (.iso or .chd), or drop the file on this window. "
+                "Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF "
+                "of a folder of its files), or drop it on this window. "
                 "You only have to do this once.") + 30);
     const R box = in.top(150, 0);
-    const ImU32 col = waiting ? c::kText3 : ok ? c::kUp : c::kWarn;
+    const ImU32 col = waiting ? c::kText3 : g_set.code == XSG_ISO_OK ? c::kUp : c::kWarn;
     Fill(box, c::kWell, 12);
     Fill({box.x, box.y, 4, box.h}, col);
-    Icon(kIcoM, waiting ? ic::kFolderOpen : ok ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
+    Icon(kIcoM, waiting ? ic::kFolderOpen : g_set.code == XSG_ISO_OK ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
     Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? "Waiting for the file dialog" : g_set.status.c_str(), kL, box.w - 110);
     if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
     if (const char* look = LookName(); look && xsgcfg::FirstStart()) {   // what the first start chose for the card (xsg_gpu.cpp)

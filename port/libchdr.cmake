@@ -13,7 +13,7 @@ if(NOT libchdr_POPULATED)
 endif()
 set(XSG_LIBCHDR_UNITY "${libchdr_SOURCE_DIR}/unity.c")
 set(XSG_LIBCHDR_INCS "${libchdr_SOURCE_DIR}/include" "${libchdr_SOURCE_DIR}/deps/lzma-26.02/include"
-    "${libchdr_SOURCE_DIR}/deps/zstd-1.6.0")
+    "${libchdr_SOURCE_DIR}/deps/zstd-1.6.0" "${libchdr_SOURCE_DIR}/deps/miniz-3.1.2")   # miniz: CSO's deflate (xsg_image.c)
 # _FILE_OFFSET_BITS: libchdr_chd.c sets it itself, but in the unity build the decompressors include the
 # system headers first, and a 32-bit fopen then fails on an image over 4 GB.
 set(XSG_LIBCHDR_DEFS WANT_RAW_DATA_SECTOR=0 WANT_SUBCODE=0 VERIFY_BLOCK_CRC=1 _FILE_OFFSET_BITS=64)

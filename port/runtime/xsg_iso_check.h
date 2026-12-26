@@ -5,13 +5,14 @@
  * _FILE_OFFSET_BITS=64) and xsg-gpu's setup screen (menu/menu.cpp, 64-bit), so
  * both sides judge a file the same way:
  *
- *   - it opens and is a regular file;
- *   - sector 16 (2048-byte sectors) holds an ISO9660 primary volume descriptor
- *     (a raw 2352-byte-sector .bin is recognised and named as such);
- *   - the root directory has SYSTEM.CNF and its BOOT2 line names SLUS_204.69.
+ *   - it opens, and is a file or a folder holding SYSTEM.CNF;
+ *   - sector 16 holds an ISO9660 primary volume descriptor;
+ *   - the root directory has SYSTEM.CNF and its BOOT2 line names SLUS_204.69;
+ *   - layer 0 is all there, and so is the second layer's first file (XENOSAGA.20), on layer 1 or beside the
+ *     others in a folder or an image made of both layers.
  *
- * The extension does not matter: a .bin / .img with 2048-byte sectors is an ISO, and a CHD made with
- * `chdman createdvd` is read through libchdr (xsg_image.h).
+ * The extension does not matter: xsg_image.h tells the kinds of image by what is in them (a .cue by its name)
+ * and reads them all as 2048-byte sectors.
  */
 #ifndef XSG_ISO_CHECK_H
 #define XSG_ISO_CHECK_H
@@ -39,14 +40,23 @@ enum {
     XSG_ISO_UNREADABLE,  /* exists but cannot be opened / read (err holds errno) */
     XSG_ISO_NOT_FILE,    /* a directory or a device */
     XSG_ISO_NOT_ISO,     /* no ISO9660 volume descriptor at sector 16 */
-    XSG_ISO_RAW,         /* a raw 2352-byte-sector image (.bin / .cue) */
+    XSG_ISO_RAW,         /* raw 2352-byte sectors that hold no data sector (an audio CD) */
     XSG_ISO_NOT_PS2,     /* ISO9660 without SYSTEM.CNF: not a PlayStation 2 disc */
     XSG_ISO_WRONG_GAME,  /* a PS2 disc of another game (boot holds its executable) */
     XSG_ISO_INCOMPLETE,  /* this game, but truncated (shorter than its volume) or without SLUS_204.69 */
-    XSG_ISO_CHD_CD,      /* a CHD, but of a CD (chdman createcd): this game is a DVD (createdvd) */
+    XSG_ISO_CHD_CD,      /* a CHD without a data track (audio, or units that are not sectors) */
+    XSG_ISO_ONE_LAYER,   /* this game, but only its first layer (a copy of the files of layer 0 only) */
+    /* found by the game, not here: its program files (SLUS_204.69, the overlays) against the US release's (datafill.c) */
+    XSG_ISO_MODIFIED,    /* patched but of the same size: a fan translation or an undub; usable with [game] modified_disc */
+    XSG_ISO_OTHER_BUILD, /* missing, or of another size: another build of the game */
 };
 
+/* For the file dialogs: what xsg_image.h reads.  A folder is picked by its SYSTEM.CNF. */
+#define XSG_ISO_FILTER_NAME "Disc images (*.iso, *.chd, *.cso, *.zso, *.cue, *.bin, *.img, SYSTEM.CNF)"
+#define XSG_ISO_FILTER_EXT "iso;chd;cso;zso;cue;bin;img;cnf"
+
 #define XSG_ISO_EXE "SLUS_204.69"
+#define XSG_ISO_LAYER1 "XENOSAGA.20"
 
 typedef struct {
     long long size;      /* file size in bytes (0 if unknown) */
@@ -73,11 +83,12 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         info->err = errno;
         return errno == ENOENT || errno == ENOTDIR ? XSG_ISO_GONE : XSG_ISO_UNREADABLE;
     }
-    if (!S_ISREG(st.st_mode)) return XSG_ISO_NOT_FILE;
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) return XSG_ISO_NOT_FILE;
     int oerr = 0;
     XsgImage* fd = xsg_image_open(path, &oerr);
     if (!fd) {
         info->err = oerr;
+        if (S_ISDIR(st.st_mode) && oerr == ENOENT) return XSG_ISO_NOT_PS2;   /* a folder without SYSTEM.CNF */
         return oerr == EINVAL ? XSG_ISO_CHD_CD : XSG_ISO_UNREADABLE;
     }
     info->size = xsg_image_size(fd);
@@ -85,10 +96,9 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
     int rc = XSG_ISO_NOT_ISO;
     unsigned char* dir = NULL;
     if (xsg_iso_read_(fd, 16LL * 2048, s, sizeof s) || s[0] != 1 || memcmp(s + 1, "CD001", 5) || s[6] != 1) {
-        /* raw 2352-byte sectors: the PVD after the 16-byte header (mode 1) or 24 (mode 2 form 1) */
+        /* raw sectors that xsg_image.h found no data sectors in: a PVD at 16 x 2352 after no data header */
         unsigned char r[32];
-        if (!xsg_iso_read_(fd, 16LL * 2352, r, sizeof r) &&
-            ((r[16] == 1 && !memcmp(r + 17, "CD001", 5)) || (r[24] == 1 && !memcmp(r + 25, "CD001", 5))))
+        if (!xsg_iso_read_(fd, 16LL * 2352, r, sizeof r) && !memcmp(r + 1, "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", 10))
             rc = XSG_ISO_RAW;
         goto out;
     }
@@ -99,7 +109,7 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         if (!root || root >= vol || !rsize || rsize > (1u << 20)) goto out;
         dir = (unsigned char*)malloc(rsize);
         if (!dir || xsg_iso_read_(fd, (long long)root * 2048, dir, rsize)) goto out;
-        unsigned cnf = 0, csize = 0, exe = 0;
+        unsigned cnf = 0, csize = 0, exe = 0, layer1 = 0;
         for (unsigned off = 0; off < rsize;) {
             const unsigned char* d = dir + off;
             if (d[0] == 0) { off = (off / 2048 + 1) * 2048; continue; }
@@ -113,6 +123,9 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
             if (nl >= 11 && 33 + nl <= d[0] && !strncasecmp((const char*)d + 33, XSG_ISO_EXE, 11) &&
                 (nl == 11 || d[33 + 11] == ';'))
                 exe = xsg_iso_le32_(d + 10);
+            if (nl >= 11 && 33 + nl <= d[0] && !strncasecmp((const char*)d + 33, XSG_ISO_LAYER1, 11) &&
+                (nl == 11 || d[33 + 11] == ';'))
+                layer1 = 1;
             off += d[0];
         }
         if (!cnf || !csize || cnf >= vol) goto out;
@@ -138,6 +151,10 @@ static inline int xsg_iso_check(const char* path, XsgIsoInfo* info) {
         rc = !strcasecmp(info->boot, XSG_ISO_EXE) ? XSG_ISO_OK : XSG_ISO_WRONG_GAME;
         /* layer 0 must be all there (a dual-layer image has layer 1 after it) */
         if (rc == XSG_ISO_OK && (!exe || (long long)vol * 2048 > info->size)) rc = XSG_ISO_INCOMPLETE;
+        /* the second layer: its own volume right after layer 0 (16 sectors before it hold the PVD), or its files here */
+        if (rc == XSG_ISO_OK && !layer1 &&
+            (xsg_iso_read_(fd, (long long)vol * 2048, s, sizeof s) || s[0] != 1 || memcmp(s + 1, "CD001", 5)))
+            rc = XSG_ISO_ONE_LAYER;
     }
 out:
     free(dir);
@@ -156,6 +173,13 @@ static inline void xsg_iso_size_str(long long n, char* out, size_t len) {
 static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char* path, char* out, size_t len) {
     const char* base = path ? strrchr(path, '/') : NULL;
     base = base ? base + 1 : path ? path : "";
+    char folder[256];
+    if (base != path && !strcasecmp(base, "SYSTEM.CNF")) {   /* a folder picked by its SYSTEM.CNF goes by its name */
+        const char *end = base - 1, *s = end;
+        while (s > path && s[-1] != '/') --s;
+        snprintf(folder, sizeof folder, "%.*s", (int)(end - s), s);
+        base = folder;
+    }
     switch (code) {
     case XSG_ISO_OK: {
         char sz[32];
@@ -165,12 +189,15 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
     }
     case XSG_ISO_NONE: snprintf(out, len, "No disc image found"); break;
     case XSG_ISO_GONE: snprintf(out, len, "The disc image is no longer there: %s", path ? path : ""); break;
-    case XSG_ISO_UNREADABLE: snprintf(out, len, "Cannot read %s: %s", base, strerror(info ? info->err : EIO)); break;
+    case XSG_ISO_UNREADABLE:
+        if (info && info->err == ENOENT && strlen(base) > 4 && !strcasecmp(base + strlen(base) - 4, ".cue"))
+            snprintf(out, len, "%s names a .bin file that is not there: keep the two together", base);
+        else
+            snprintf(out, len, "Cannot read %s: %s", base, strerror(info ? info->err : EIO));
+        break;
     case XSG_ISO_NOT_FILE: snprintf(out, len, "%s is not a file", base); break;
     case XSG_ISO_NOT_ISO: snprintf(out, len, "%s is not a disc image", base); break;
-    case XSG_ISO_RAW:
-        snprintf(out, len, "%s has raw 2352-byte sectors (.bin/.cue): convert it to an .iso with 2048-byte sectors", base);
-        break;
+    case XSG_ISO_RAW: snprintf(out, len, "%s has raw CD sectors with no data in them (an audio CD?)", base); break;
     case XSG_ISO_NOT_PS2: snprintf(out, len, "%s is not a PlayStation 2 disc", base); break;
     case XSG_ISO_WRONG_GAME:
         snprintf(out, len, "%s is another game, or another release of it (%s)", base, info && info->boot[0] ? info->boot : "no game code");
@@ -178,8 +205,11 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
     case XSG_ISO_INCOMPLETE:
         snprintf(out, len, "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again", base);
         break;
-    case XSG_ISO_CHD_CD:
-        snprintf(out, len, "%s is a CD-mode CHD: this game is a DVD; make it with chdman createdvd", base);
+    case XSG_ISO_CHD_CD: snprintf(out, len, "%s is a CHD with no data track: make it again with chdman createdvd", base); break;
+    case XSG_ISO_MODIFIED: snprintf(out, len, "%s is a modified copy of the game (a fan translation or an undub)", base); break;
+    case XSG_ISO_OTHER_BUILD: snprintf(out, len, "%s is another build of the game: its program files are not the US release's", base); break;
+    case XSG_ISO_ONE_LAYER:
+        snprintf(out, len, "%s has only the first of the disc's two layers", base);
         break;
     default: snprintf(out, len, "Unknown problem with %s", base); break;
     }
