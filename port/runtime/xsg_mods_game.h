@@ -12,6 +12,8 @@
 /* The game is about to read path ("scene\\cf0010.txt"): a descriptor for sceRead / sceLseek / sceClose
  * when a mod in use has that file or texts for it, else -1. */
 int xsg_mod_open(const char *path);
+/* 1 when a mod in use has its own file for path (named as for xsg_mod_open); nothing is opened or logged. */
+int xsg_mod_has(const char *path);
 int xsg_mod_read(int fd, void *buf, int n);
 int xsg_mod_seek(int fd, int off, int whence);
 int xsg_mod_close(int fd);

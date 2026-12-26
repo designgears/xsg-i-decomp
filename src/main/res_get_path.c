@@ -444,6 +444,31 @@ static int next_arc_size(void *address)
     return size;
 }
 
+#ifdef PORT_HOST
+static void readreq(const char *name, void *buffer);
+
+/* A scene's archive (GameResourceLoad) holds copies of its maps, models and motions; a mod's own file
+ * (port/runtime/mods_game.c) stands for the copy, which is still stepped over to keep the archive's order. */
+static int next_arc_or_mod(void *address, const char *path)
+{
+    extern int xsg_mod_has(const char *path);
+    int size = next_arc_size(address);
+
+    if (xsg_mod_has(path)) {
+        const int own = xglCdGetFileSize(path);
+
+        if (own > 0) {
+            readreq(path, address);
+            return own;
+        }
+    }
+    return size;
+}
+#define NEXT_ARC(address, path) next_arc_or_mod(address, path)
+#else
+#define NEXT_ARC(address, path) next_arc_size(address)
+#endif
+
 static u8 *next_line(u8 *cursor)
 {
     do {
@@ -1607,6 +1632,17 @@ typedef struct RESMapView {
     unsigned char pad[12];
 } RESMapView;
 
+#ifdef PORT_HOST
+/* The path RES_loadFileSubMapSub reads a map's file from */
+static char *map_file(char *path, const char *name, const char *extension)
+{
+    strcpy(path, MAP_getPath());
+    strcat(path, name);
+    strcat(path, extension);
+    return path;
+}
+#endif
+
 static int RES_loadFileSubMap(void *arg0, int arg1)
 {
   void *m;
@@ -1615,6 +1651,9 @@ static int RES_loadFileSubMap(void *arg0, int arg1)
   unsigned int var_16;
   int var_4;
   unsigned short af;
+#ifdef PORT_HOST
+  char host_path[256];
+#endif
   var_16 = (unsigned int)arg0;
   m = arg0;
   temp_4 = (float (*)[4]) (32 + ((char *) arg0));
@@ -1628,7 +1667,7 @@ static int RES_loadFileSubMap(void *arg0, int arg1)
   ((RESMapView *) m)->p4 = (void *) temp_4;
   if (af)
   {
-    var_4 = next_arc_size((void *) var_16);
+    var_4 = NEXT_ARC((void *) var_16, map_file(host_path, arg0, D_004D9EA8));
   }
   else
   {
@@ -1639,7 +1678,7 @@ static int RES_loadFileSubMap(void *arg0, int arg1)
   ((RESMapView *) m)->p8 = (void *) var_16;
   if (af)
   {
-    var_4 = next_arc_size((void *) var_16);
+    var_4 = NEXT_ARC((void *) var_16, map_file(host_path, arg0, D_004D9EB0));
   }
   else
   {
@@ -1657,7 +1696,7 @@ static int RES_loadFileSubMap(void *arg0, int arg1)
   ((RESMapView *) m)->pC = (void *) var_16;
   if (af)
   {
-    var_4 = next_arc_size((void *) var_16);
+    var_4 = NEXT_ARC((void *) var_16, map_file(host_path, arg0, D_004D9EB8));
   }
   else
   {
@@ -1676,7 +1715,7 @@ static int RES_loadFileSubMap(void *arg0, int arg1)
   {
     if (arcfileaddr != 0)
     {
-      var_4 = next_arc_size(((RESMapView *) m)->p10);
+      var_4 = NEXT_ARC(((RESMapView *) m)->p10, (char *) buf);
     }
     else
     {
@@ -1911,11 +1950,11 @@ static int RES_loadFileSub(int callback, int resource_id, int address_word)
         single_end = single_path;
         while (*single_end != 0)
             single_end++;
+        __builtin_memcpy(single_end, D_004D9ED8, 5);
         if (arcfileaddr != 0) {
-            size = next_arc_size(address);
+            size = NEXT_ARC(address, single_path);
             break;
         }
-        __builtin_memcpy(single_end, D_004D9ED8, 5);
         size = xglCdGetFileSize(single_path);
         if (size > 0)
             readreq(single_path, (void *)address);
@@ -1936,12 +1975,12 @@ static int RES_loadFileSub(int callback, int resource_id, int address_word)
         files->first_file = 0;
         files->second_file = 0;
         files->third_file = 0;
+        __builtin_memcpy(model_end, D_004D9EA8, 5);
         if (arcfileaddr != 0) {
-            size = next_arc_size(next);
+            size = NEXT_ARC(next, model_path);
             if (size <= 0)
                 break;
         } else {
-            __builtin_memcpy(model_end, D_004D9EA8, 5);
             size = xglCdGetFileSize(model_path);
             if (size <= 0)
                 break;
@@ -1950,10 +1989,10 @@ static int RES_loadFileSub(int callback, int resource_id, int address_word)
         files->first_file = next;
         next += (size + 15) & ~15;
         if ((resource_id & 0xffff0000) == 0) {
+            __builtin_memcpy(model_end, D_004D9EB0, 5);
             if (arcfileaddr != 0) {
-                size = next_arc_size(next);
+                size = NEXT_ARC(next, model_path);
             } else {
-                __builtin_memcpy(model_end, D_004D9EB0, 5);
                 size = xglCdGetFileSize(model_path);
                 if (size > 0)
                     readreq(model_path, next);
@@ -1964,10 +2003,10 @@ static int RES_loadFileSub(int callback, int resource_id, int address_word)
             }
         }
         if (type == 0) {
+            __builtin_memcpy(model_end, D_004D9ED8, 5);
             if (arcfileaddr != 0) {
-                size = next_arc_size(next);
+                size = NEXT_ARC(next, model_path);
             } else {
-                __builtin_memcpy(model_end, D_004D9ED8, 5);
                 size = xglCdGetFileSize(model_path);
                 if (size > 0)
                     readreq(model_path, next);
@@ -1984,11 +2023,11 @@ static int RES_loadFileSub(int callback, int resource_id, int address_word)
         size = RES_loadFileSubMap(address, resource_id);
         break;
     case 2:
+        sprintf(motion_path, D_004C0160, ((char *(*)(int))RES_GetMotBaseName)(resource_id));
         if (arcfileaddr != 0) {
-            size = next_arc_size(address);
+            size = NEXT_ARC(address, motion_path);
             break;
         }
-        sprintf(motion_path, D_004C0160, ((char *(*)(int))RES_GetMotBaseName)(resource_id));
         size = xglCdGetFileSize(motion_path);
         if (size > 0) {
             size = xglCdGetFileSize(motion_path);

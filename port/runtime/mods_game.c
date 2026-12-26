@@ -158,11 +158,9 @@ static int slot(FILE *f, unsigned char *mem, uint32_t size, const char *path)
 
 void xsg_inspect_mod(const char *path, const char *file); /* inspect.cpp */
 
-int xsg_mod_open(const char *path)
+/* The name under a mod's files/ of a path as the game gives it, into name; 0 for a file no mod can have. */
+static int mod_name(const char *path, char *name, size_t size)
 {
-    xsg_mod_refresh();
-    if (!xsg_mods_active() || !path)
-        return -1;
     /* Films are named as on the disc ("\\DATA\\MOVIE\\MPEG2\\PROLOGUE.PSS;1", game_movie.c), the rest under the
      * archives' root (xgl_cd.c root_0); mods name both without it.  Any other "\\NAME;1" is at the disc's root
      * (the program, the overlays, the archives): not a mod's. */
@@ -173,13 +171,31 @@ int xsg_mod_open(const char *path)
         if (len > 2 && !strcmp(path + len - 2, ";1"))
             len -= 2;
     } else if (path[0] == '\\')
-        return -1;
+        return 0;
     else if (!strncasecmp(path, "data\\", 5)) {
         path += 5;
         len -= 5;
     }
+    snprintf(name, size, "%.*s", len, path);
+    return 1;
+}
+
+int xsg_mod_has(const char *path)
+{
     char name[400], rel[410], file[1800];
-    snprintf(name, sizeof name, "%.*s", len, path);
+    xsg_mod_refresh();
+    if (!xsg_mods_active() || !path || !mod_name(path, name, sizeof name))
+        return 0;
+    snprintf(rel, sizeof rel, "files/%s", name);
+    return xsg_mods_find(rel, file, sizeof file);
+}
+
+int xsg_mod_open(const char *path)
+{
+    char name[400], rel[410], file[1800];
+    xsg_mod_refresh();
+    if (!xsg_mods_active() || !path || !mod_name(path, name, sizeof name))
+        return -1;
     path = name;
     snprintf(rel, sizeof rel, "files/%s", path);
     unsigned char *mem;
