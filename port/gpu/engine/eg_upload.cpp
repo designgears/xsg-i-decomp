@@ -1,11 +1,14 @@
 #include "eg_upload.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <mutex>
 #include <vector>
 
 #include "eg_ahead.h"
+#include "../menu/cfg.h"
 
 namespace eg::upload {
 namespace {
@@ -34,6 +37,10 @@ constexpr auto kAge = std::chrono::milliseconds(2);
 }  // namespace
 
 Vulkan::ImageHandle Image(Vulkan::Device& dev, const Vulkan::ImageCreateInfo& info, const Vulkan::ImageInitialData* data) {
+    /* [debug] engine_fail = N: every Nth comes back empty, as when the card's memory is full (tests) */
+    static const unsigned fail = [] { const char* v = xsgcfg::CStr("debug.engine_fail"); return v && *v ? unsigned(std::max(0, std::atoi(v))) : 0u; }();
+    static std::atomic<unsigned> made{0};
+    if (fail && ++made % fail == 0) return {};
     if (!ahead::Here() || (info.misc & Vulkan::IMAGE_MISC_GENERATE_MIPS_BIT) || info.domain != Vulkan::ImageDomain::Physical ||
         info.initial_layout == VK_IMAGE_LAYOUT_UNDEFINED)
         return dev.create_image(info, data);

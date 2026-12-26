@@ -11,7 +11,7 @@
 namespace eg::drops {
 namespace {
 
-const char* const kNames[kReasons] = {"no-mesh", "layout", "no-image", "prim-texture", "copy-format"};
+const char* const kNames[kReasons] = {"no-mesh", "layout", "no-image", "prim-texture", "copy-format", "unlaid"};
 constexpr uint32_t kGap = 60;           /* vblanks without it: what was left out is no more */
 
 struct Run { uint32_t from = 0, last = 0, count = 0, now = 0; };

@@ -107,6 +107,7 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, const State& s, std::vector<uin
         for (size_t i = 0; i < found.size(); ++i)
             if (const uint8_t* const p = Texels(g_uploads[found[i]]); p && table[i].size) std::memcpy(set.bytes.data() + at + table[i].at, p, table[i].size);
         have.image = MakeImage(dev, id, set, s);
+        if (!have.image->img) have.image.reset();       // (no room on the card: made again when it is drawn next)
     }
     return have.image;
 }

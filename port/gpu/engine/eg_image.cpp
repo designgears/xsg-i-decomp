@@ -4,6 +4,8 @@
  * part names its images when it comes (Ahead): they are taken out on threads of their own (eg_ahead.h) while the game goes on.
  */
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -11,6 +13,7 @@
 
 #include "device.hpp"
 #include "eg_ahead.h"
+#include "eg_drops.h"
 #include "eg_frame.h"
 #include "eg_surface.h"
 #include "eg_upload.h"
@@ -22,12 +25,22 @@ namespace {
 using ps2host::gs::Memory;
 
 /* One for each thread that takes images out */
-struct Area { std::vector<uint8_t> m = std::vector<uint8_t>(4u << 20); uint64_t has = 0; };     // has: the set that lies in it
+struct Area {
+    std::vector<uint8_t> m = std::vector<uint8_t>(4u << 20);
+    uint64_t has = 0;                   // the set that lies in it
+    std::vector<uint8_t> wrote = std::vector<uint8_t>((4u << 20) / 64);    // which 64 bytes of it that set wrote,
+    std::vector<uint32_t> dirty;                                            // and their list
+};
+thread_local Area t_area;
 
 const uint8_t* Lay(uint64_t id, const Set& set) {
-    thread_local Area area;
+    Area& area = t_area;
     if (area.has == id) return area.m.data();
     area.has = id;
+    /* What the set before wrote goes: a texture that reads beyond its own uploads (the title's logo) read another set's texels, which
+       set that was depended on which thread laid what before, so it changed from run to run */
+    for (const uint32_t b : area.dirty) std::memset(area.m.data() + size_t(b) * 64, 0, 64), area.wrote[b] = 0;
+    area.dirty.clear();
     EgSet h;
     std::memcpy(&h, set.bytes.data(), sizeof h);
     const uint8_t* const table = set.bytes.data() + sizeof h;
@@ -42,6 +55,7 @@ const uint8_t* Lay(uint64_t id, const Set& set) {
             for (uint32_t x = 0; x < u.w; ++x, ++k) {
                 uint32_t nib = 0;
                 uint8_t* const o = area.m.data() + (Memory::Address(u.dbp, std::max(1u, u.dbw), (u.xy & 0xffff) + x, (u.xy >> 16) + y, u.psm, &nib) & 0x3fffff);
+                if (const size_t b = size_t(o - area.m.data()) / 64; !area.wrote[b]) area.wrote[b] = 1, area.dirty.push_back(uint32_t(b));
                 if (eight) {
                     if (p + k < end) *o = p[k];
                 } else if (four) {
@@ -57,6 +71,8 @@ const uint8_t* Lay(uint64_t id, const Set& set) {
     }
     return area.m.data();
 }
+/* [debug] engine_drops: an address of the GS that the set laid last on this thread never wrote */
+bool Unlaid(uint32_t a) { return drops::On() && !t_area.wrote[(a & 0x3fffff) / 64]; }
 
 std::vector<uint32_t> Decode(const uint8_t* area, uint64_t tex0, int x0, int y0, int w, int h) {
     using namespace ps2host::gs;
@@ -64,19 +80,21 @@ std::vector<uint32_t> Decode(const uint8_t* area, uint64_t tex0, int x0, int y0,
     const uint32_t tbp = Bits(tex0, 0, 14), tbw = std::max(1u, Bits(tex0, 14, 6)), psm = Bits(tex0, 20, 6), cbp = Bits(tex0, 37, 14), cpsm = Bits(tex0, 51, 4);
     const bool eight = psm == PSMT8 || psm == PSMT8H, four = psm == PSMT4 || psm == PSMT4HL || psm == PSMT4HH;
     auto c16 = [](uint32_t c) { return (c & 31) << 3 | (c >> 5 & 31) << 11 | (c >> 10 & 31) << 19 | (c >> 15 ? 0x80000000u : 0u); };
-    uint32_t clut[256] = {};
+    uint32_t clut[256] = {}, unlaid = 0;
     if (eight || four)
         for (uint32_t i = 0; i < (eight ? 256u : 16u); ++i) {
             uint32_t x = i % 8, y = i / 8, nib = 0;
             if (eight) { const uint32_t p = (i & 0xe7) | (i & 8) << 1 | (i & 16) >> 1; x = p % 16, y = p / 16; }
             const uint32_t a = Memory::Address(cbp, 1, x, y, cpsm ? cpsm : uint32_t(PSMCT32), &nib);
             clut[i] = cpsm ? c16(Read32(a) >> 8 * (a & 2)) : Read32(a);
+            unlaid += Unlaid(a);
         }
     std::vector<uint32_t> out(size_t(w) * size_t(h));
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             uint32_t nib = 0, c;
             const uint32_t a = Memory::Address(tbp, tbw, uint32_t(x0 + x), uint32_t(y0 + y), psm, &nib) & 0x3fffff;
+            unlaid += Unlaid(a);
             const uint8_t* const p = area + a;
             switch (psm) {
             case PSMCT32: c = Read32(a); break;
@@ -91,6 +109,11 @@ std::vector<uint32_t> Decode(const uint8_t* area, uint64_t tex0, int x0, int y0,
             }
             out[size_t(y) * size_t(w) + size_t(x)] = c;
         }
+    if (unlaid) {
+        char name[64];
+        std::snprintf(name, sizeof name, "%u texels tbp %x psm %x cbp %x set %llx", unlaid, tbp, psm, cbp, (unsigned long long)t_area.has);
+        drops::Count(drops::kUnlaid, name);
+    }
     return out;
 }
 
@@ -112,6 +135,11 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, uint64_t set_id, const Set& set
         for (int x = 1; flat && x < n[0] - 1; ++x)
             for (int k = 0; k < 32; k += 8) flat = flat && std::abs(int(px[size_t(y * n[0] + x)] >> k & 255) - int(px[size_t(n[0] + 1)] >> k & 255)) <= 8;
     auto image = std::make_shared<Image>(Image{upload::Image(dev, ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
+    if (!image->img) {          // (the card's memory full: the image is not kept, and made again when it is drawn next)
+        static std::atomic<unsigned> unmade{0};
+        if (const unsigned k = ++unmade; !(k & (k - 1)))
+            std::fprintf(stderr, "[engine] no room on the graphics card for a %d x %d texture: drawn without it until there is (%u so far)\n", n[0], n[1], k);
+    }
     image->pic = surface::Texels(px, *image, tex0, clamp, !(set_id >> 63));       // (the uploads' sets have the top bit, eg_names.cpp)
     return image;
 }
@@ -142,6 +170,10 @@ std::shared_ptr<Image> GetImage(Vulkan::Device& dev, uint64_t set_id, const Set&
         surface::Fit(dev, *have->pic, s);
     } else {
         have = MakeImage(dev, set_id, set, s);
+    }
+    if (!have->img) {           // (kept, it was left out of every picture after: parts of a room black for the rest of a scene)
+        g_images.erase(key);
+        return nullptr;
     }
     return have;
 }

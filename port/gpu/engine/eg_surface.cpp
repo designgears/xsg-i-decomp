@@ -276,6 +276,7 @@ void Work(bool packed) {
             g_jobs[best] = std::move(g_jobs.back());
             g_jobs.pop_back();
         }
+        ahead::Nap();
         Enter();
         struct Out { ~Out() { Leave(); } } out;
         auto m = std::make_unique<Made>();
@@ -313,6 +314,7 @@ void SideWork(bool bc) {
             p = job.picture.lock();
         }
         if (!p) continue;
+        ahead::Nap();
         auto m = std::make_unique<Made>();
         if (job.file.path.empty()) {
             m->w = uint32_t(p->w), m->h = uint32_t(p->h), m->smooth = true;

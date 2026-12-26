@@ -15,6 +15,7 @@ enum Reason {
     kNoImage,           /* a part whose texture has no name */
     kPrimTexture,       /* a GS prim whose texture has no name */
     kCopyFormat,        /* a copy between buffers in a format not followed */
+    kUnlaid,            /* a texture that reads texels its set never wrote (counted once, when it is made) */
     kReasons
 };
 

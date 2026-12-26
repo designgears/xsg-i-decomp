@@ -22,5 +22,7 @@ bool Done(const Handle& job);
 void Settle(uint64_t set);
 /* On one of the threads */
 bool Here();
+/* [debug] engine_nap: a wait of up to so many milliseconds before a job, on the threads that work ahead of the picture (tests: work late) */
+void Nap();
 
 }  // namespace eg::ahead

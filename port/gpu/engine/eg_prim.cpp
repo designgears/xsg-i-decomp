@@ -166,7 +166,10 @@ struct Collector final : Sink {
         }
         const bool like = tbw == 8 && psm <= 1;         // (a picture has 448 lines, whatever is asked for)
         const names::Found n = names::Look(*g_dev, s, {r[0], like ? std::min(r[1], 447) : r[1], r[2], like ? std::min(r[3], 448) : r[3]});
-        if (n.kind == names::Found::kImage) {
+        if (n.kind == names::Found::kImage && !n.image) {
+            drops::Count(drops::kPrimTexture, Format("at %u w%u format %u, no room", Bits(s.tex0, 0, 14), tbw, psm).c_str());
+            return false;
+        } else if (n.kind == names::Found::kImage) {
             p.image = n.image;
             p.over = p.over || n.image->over;
         } else if (n.kind == names::Found::kBuffer && psm <= 1 && g_buffers[size_t(n.target)].bp == Bits(s.tex0, 0, 14) && g_buffers[size_t(n.target)].bw == tbw) {

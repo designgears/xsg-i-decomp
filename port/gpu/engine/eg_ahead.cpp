@@ -1,13 +1,17 @@
 #include "eg_ahead.h"
 
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <deque>
 #include <mutex>
+#include <random>
 #include <thread>
 #include <vector>
 
 #include "eg_upload.h"
+#include "../menu/cfg.h"
 #include "thread_id.hpp"
 #include "thread_name.hpp"
 
@@ -49,6 +53,7 @@ void Work(unsigned index) {
             if (job->state) continue;           /* (Finish took it) */
             job->state = 1;
         }
+        Nap();
         job->fn();
         bool last;
         {
@@ -56,6 +61,7 @@ void Work(unsigned index) {
             End(job);
             last = g_queue.empty();
         }
+        Nap();
         if (last || upload::Due()) upload::Flush();     /* (whoever waits for the job flushes at once) */
     }
 }
@@ -100,6 +106,13 @@ bool Done(const Handle& job) {
 }
 
 bool Here() { return t_here; }
+
+void Nap() {
+    static const int most = [] { const char* v = xsgcfg::CStr("debug.engine_nap"); return v && *v ? std::max(0, std::atoi(v)) : 0; }();
+    if (!most) return;
+    thread_local std::minstd_rand r{std::random_device{}()};
+    std::this_thread::sleep_for(std::chrono::microseconds(r() % (unsigned(most) * 1000 + 1)));
+}
 
 void Settle(uint64_t set) {
     std::vector<Handle> of;
