@@ -8,7 +8,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: port/gpu/engine/eg_card.cpp:86 port/runtime/gpu_client.cpp:981
+#: port/gpu/engine/eg_card.cpp:86 port/runtime/gpu_client.cpp:998
 msgid "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again."
 msgstr "Die neue Grafik-Engine ist beim Start dreimal abgestürzt, daher zeichnet der Grafikchip der PS2 das Spiel, bis du es neu startest."
 
@@ -25,7 +25,7 @@ msgstr "Dein Bildschirm ist nicht im HDR-Modus. Schalte HDR zuerst in den Anzeig
 msgid "The graphics driver offers no HDR format for this window."
 msgstr "Der Grafiktreiber bietet für dieses Fenster kein HDR-Format an."
 
-#: port/gpu/menu/menu.cpp:217
+#: port/gpu/menu/menu.cpp:218
 #, c-format
 msgid "Screenshot saved: %s"
 msgstr "Screenshot gespeichert: %s"
@@ -156,7 +156,7 @@ msgid "Offline"
 msgstr "Offline"
 
 #: port/gpu/pcui/ach_ui.cpp:183 port/gpu/pcui/controls.cpp:53 port/gpu/pcui/page_save.cpp:44
-#: port/gpu/pcui/page_save.cpp:373 port/gpu/pcui/page_tech.cpp:109 port/gpu/pcui/page_tech.cpp:151
+#: port/gpu/pcui/page_save.cpp:379 port/gpu/pcui/page_tech.cpp:109 port/gpu/pcui/page_tech.cpp:151
 #, c-format
 msgid "%s, %s"
 msgstr "%s, %s"
@@ -495,7 +495,7 @@ msgstr "„%s“ löschen?"
 msgid "Its bindings and settings will be lost."
 msgstr "Seine Belegungen und Einstellungen gehen verloren."
 
-#: port/gpu/pcui/controls.cpp:532 port/gpu/pcui/osk.cpp:92 port/gpu/pcui/page_save.cpp:216
+#: port/gpu/pcui/controls.cpp:532 port/gpu/pcui/osk.cpp:92 port/gpu/pcui/page_save.cpp:222
 msgid "Delete"
 msgstr "Löschen"
 
@@ -1320,8 +1320,8 @@ msgstr "Schnellspeicherstand"
 msgid "F5 saves in the field; F9 loads it."
 msgstr ""
 
-#: port/gpu/pcui/help_text.h:200 port/gpu/pcui/page_save.cpp:474 port/gpu/pcui/page_save.cpp:596
-#: port/gpu/ui/agws.cpp:616 port/gpu/ui/screens.cpp:219 port/gpu/ui/title.cpp:189 port/gpu/ui/xenomenu.cpp:208
+#: port/gpu/pcui/help_text.h:200 port/gpu/pcui/page_save.cpp:480 port/gpu/pcui/page_save.cpp:602
+#: port/gpu/ui/agws.cpp:616 port/gpu/ui/screens.cpp:219 port/gpu/ui/title.cpp:209 port/gpu/ui/xenomenu.cpp:208
 #: port/gpu/ui/xenomenu.cpp:209 port/gpu/ui/xenopacks.cpp:107 port/gpu/ui/xenopacks.cpp:107
 msgid "Continue"
 msgstr "Fortsetzen"
@@ -1567,7 +1567,7 @@ msgstr ""
 msgid "Less waiting."
 msgstr ""
 
-#: port/gpu/pcui/help_text.h:249 port/gpu/pcui/page_save.cpp:594 port/gpu/pcui/page_theater.cpp:274
+#: port/gpu/pcui/help_text.h:249 port/gpu/pcui/page_save.cpp:600 port/gpu/pcui/page_theater.cpp:274
 msgid "More"
 msgstr "Mehr"
 
@@ -1920,7 +1920,7 @@ msgstr "Überspringen"
 #: port/gpu/pcui/page_items.cpp:286 port/gpu/pcui/page_music.cpp:438 port/gpu/pcui/page_newgame.cpp:316
 #: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_party.cpp:152 port/gpu/pcui/page_pause.cpp:244
 #: port/gpu/pcui/page_pause.cpp:251 port/gpu/pcui/page_pause.cpp:259 port/gpu/pcui/page_pause.cpp:297
-#: port/gpu/pcui/page_progress.cpp:404 port/gpu/pcui/page_save.cpp:590 port/gpu/pcui/page_shop.cpp:492
+#: port/gpu/pcui/page_progress.cpp:404 port/gpu/pcui/page_save.cpp:596 port/gpu/pcui/page_shop.cpp:492
 #: port/gpu/pcui/page_system.cpp:1495 port/gpu/pcui/page_system.cpp:1649 port/gpu/pcui/page_system.cpp:1653
 #: port/gpu/pcui/page_theater.cpp:279 port/gpu/ui/agws.cpp:239 port/gpu/ui/agws.cpp:300
 #: port/gpu/ui/agws.cpp:410 port/gpu/ui/battle.cpp:707 port/gpu/ui/casino.cpp:281 port/gpu/ui/casino.cpp:324
@@ -2249,7 +2249,7 @@ msgstr "Ein Sieg bringt"
 msgid "Experience"
 msgstr "Erfahrung"
 
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_newgame.cpp:37 port/gpu/pcui/page_save.cpp:451
+#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_newgame.cpp:37 port/gpu/pcui/page_save.cpp:457
 #: port/gpu/pcui/page_system.cpp:856 port/gpu/pcui/page_umn.cpp:550
 msgid "Money"
 msgstr "Geld"
@@ -2460,7 +2460,7 @@ msgid "Close"
 msgstr "Schließen"
 
 #: port/gpu/pcui/page_crash.cpp:187 port/gpu/pcui/page_music.cpp:432 port/gpu/pcui/page_pause.cpp:103
-#: port/gpu/pcui/page_save.cpp:593 port/gpu/pcui/page_setup.cpp:200 port/gpu/pcui/page_system.cpp:1560
+#: port/gpu/pcui/page_save.cpp:599 port/gpu/pcui/page_setup.cpp:276 port/gpu/pcui/page_system.cpp:1560
 #: port/gpu/ui/agws.cpp:145 port/gpu/ui/battle.cpp:743 port/gpu/ui/casino.cpp:282 port/gpu/ui/casino.cpp:286
 #: port/gpu/ui/poker.cpp:381 port/gpu/ui/xenomenu.cpp:133 port/gpu/ui/xenomenu.cpp:308
 msgid "Choose"
@@ -3333,7 +3333,7 @@ msgstr "Öffnet ihn in deinem Dateimanager. Jeder Mod ist darin ein eigener Ordn
 msgid "Looks through the mods folders again, for mods added, taken away or changed while the game runs."
 msgstr "Durchsucht die Mod-Ordner erneut nach Mods, die hinzugefügt, entfernt oder geändert wurden, während das Spiel läuft."
 
-#: port/gpu/pcui/page_mods.cpp:289 port/gpu/ui/title.cpp:308
+#: port/gpu/pcui/page_mods.cpp:289 port/gpu/ui/title.cpp:329
 #, c-format
 msgid "Version %s"
 msgstr "Version %s"
@@ -3706,7 +3706,7 @@ msgstr "Wähle unten, was behalten wird."
 msgid "Clear data"
 msgstr "Clear-Daten"
 
-#: port/gpu/pcui/page_newgame.cpp:265 port/gpu/pcui/page_save.cpp:360
+#: port/gpu/pcui/page_newgame.cpp:265 port/gpu/pcui/page_save.cpp:366
 #, c-format
 msgid "New Game+ %d"
 msgstr "New Game+ %d"
@@ -3742,7 +3742,7 @@ msgstr "Drück %s, dann Steuerung, für alle."
 msgid "Start"
 msgstr "Starten"
 
-#: port/gpu/pcui/page_newgame.cpp:354 port/gpu/ui/title.cpp:188
+#: port/gpu/pcui/page_newgame.cpp:354 port/gpu/ui/title.cpp:208
 msgid "New game"
 msgstr "Neues Spiel"
 
@@ -3758,7 +3758,7 @@ msgstr "Wähle, wie du spielen willst. Die Schwierigkeit lässt sich jederzeit i
 msgid "Randomizer"
 msgstr "Randomizer"
 
-#: port/gpu/pcui/page_newgame.cpp:392 port/gpu/pcui/page_save.cpp:205
+#: port/gpu/pcui/page_newgame.cpp:392 port/gpu/pcui/page_save.cpp:211
 msgid "New Game+"
 msgstr "New Game+"
 
@@ -3808,7 +3808,7 @@ msgid "Next level"
 msgstr "Nächstes Level"
 
 #. Lv, the abbreviation of Level (a number follows)
-#: port/gpu/pcui/page_party.cpp:123 port/gpu/pcui/page_save.cpp:443 port/gpu/pcui/page_tech.cpp:148
+#: port/gpu/pcui/page_party.cpp:123 port/gpu/pcui/page_save.cpp:449 port/gpu/pcui/page_tech.cpp:148
 #, c-format
 msgid "Lv %d"
 msgstr "Lv %d"
@@ -3847,7 +3847,7 @@ msgid "%s is away from the party."
 msgstr "%s ist nicht bei der Gruppe."
 
 #: port/gpu/pcui/page_pause.cpp:40 port/gpu/pcui/page_system.cpp:781 port/gpu/pcui/page_system.cpp:1573
-#: port/gpu/ui/agws.cpp:622 port/gpu/ui/screens.cpp:69 port/gpu/ui/title.cpp:191
+#: port/gpu/ui/agws.cpp:622 port/gpu/ui/screens.cpp:69 port/gpu/ui/title.cpp:211
 msgid "Settings"
 msgstr "Einstellungen"
 
@@ -3858,8 +3858,8 @@ msgstr "Einstellungen"
 msgid "Help"
 msgstr "Hilfe"
 
-#: port/gpu/pcui/page_pause.cpp:45 port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_save.cpp:131
-#: port/gpu/pcui/page_save.cpp:197 port/gpu/pcui/page_save.cpp:207
+#: port/gpu/pcui/page_pause.cpp:45 port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_save.cpp:137
+#: port/gpu/pcui/page_save.cpp:203 port/gpu/pcui/page_save.cpp:213
 msgid "Load"
 msgstr "Laden"
 
@@ -4189,7 +4189,7 @@ msgstr "Nach Figur"
 msgid "You have not come across this yet."
 msgstr "Darauf bist du noch nicht gestoßen."
 
-#: port/gpu/pcui/page_progress.cpp:307 port/gpu/pcui/page_save.cpp:450
+#: port/gpu/pcui/page_progress.cpp:307 port/gpu/pcui/page_save.cpp:456
 msgid "Play time"
 msgstr "Spielzeit"
 
@@ -4324,19 +4324,19 @@ msgstr "Schalte zuerst den Randomizer ein."
 msgid "At least one of them stays on, or turn the randomizer off."
 msgstr "Mindestens eines davon bleibt an, oder schalte den Randomizer aus."
 
-#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:456
+#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:462
 msgid "containers"
 msgstr "Behälter"
 
-#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:456
+#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:462
 msgid "shops"
 msgstr "Läden"
 
-#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:456
+#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:462
 msgid "drops"
 msgstr "Beute"
 
-#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:456
+#: port/gpu/pcui/page_random.cpp:136 port/gpu/pcui/page_save.cpp:462
 msgid "enemies"
 msgstr "Gegner"
 
@@ -4361,95 +4361,95 @@ msgstr "Importiert"
 msgid "Manual save"
 msgstr "Eigener Spielstand"
 
-#: port/gpu/pcui/page_save.cpp:79
+#: port/gpu/pcui/page_save.cpp:82
 msgctxt "month"
 msgid "January"
 msgstr "Januar"
 
-#: port/gpu/pcui/page_save.cpp:79
+#: port/gpu/pcui/page_save.cpp:82
 msgctxt "month"
 msgid "February"
 msgstr "Februar"
 
-#: port/gpu/pcui/page_save.cpp:79
+#: port/gpu/pcui/page_save.cpp:82
 msgctxt "month"
 msgid "March"
 msgstr "März"
 
-#: port/gpu/pcui/page_save.cpp:79
+#: port/gpu/pcui/page_save.cpp:82
 msgctxt "month"
 msgid "April"
 msgstr "April"
 
-#: port/gpu/pcui/page_save.cpp:80
+#: port/gpu/pcui/page_save.cpp:83
 msgctxt "month"
 msgid "May"
 msgstr "Mai"
 
-#: port/gpu/pcui/page_save.cpp:80
+#: port/gpu/pcui/page_save.cpp:83
 msgctxt "month"
 msgid "June"
 msgstr "Juni"
 
-#: port/gpu/pcui/page_save.cpp:80
+#: port/gpu/pcui/page_save.cpp:83
 msgctxt "month"
 msgid "July"
 msgstr "Juli"
 
-#: port/gpu/pcui/page_save.cpp:80
+#: port/gpu/pcui/page_save.cpp:83
 msgctxt "month"
 msgid "August"
 msgstr "August"
 
-#: port/gpu/pcui/page_save.cpp:81
+#: port/gpu/pcui/page_save.cpp:84
 msgctxt "month"
 msgid "September"
 msgstr "September"
 
-#: port/gpu/pcui/page_save.cpp:81
+#: port/gpu/pcui/page_save.cpp:84
 msgctxt "month"
 msgid "October"
 msgstr "Oktober"
 
-#: port/gpu/pcui/page_save.cpp:81
+#: port/gpu/pcui/page_save.cpp:84
 msgctxt "month"
 msgid "November"
 msgstr "November"
 
-#: port/gpu/pcui/page_save.cpp:81
+#: port/gpu/pcui/page_save.cpp:84
 msgctxt "month"
 msgid "December"
 msgstr "Dezember"
 
-#: port/gpu/pcui/page_save.cpp:88
+#: port/gpu/pcui/page_save.cpp:91
 #, c-format
 msgid "Today %d:%02d"
 msgstr "Heute %d:%02d"
 
-#: port/gpu/pcui/page_save.cpp:90
+#: port/gpu/pcui/page_save.cpp:93
 #, c-format
 msgid "Yesterday %d:%02d"
 msgstr "Gestern %d:%02d"
 
-#: port/gpu/pcui/page_save.cpp:92
+#: port/gpu/pcui/page_save.cpp:95
 #, c-format
 msgid "%d %s %d:%02d"
 msgstr "%d. %s %d:%02d"
 
-#: port/gpu/pcui/page_save.cpp:94
+#: port/gpu/pcui/page_save.cpp:97
 #, c-format
 msgid "%d %s %d"
 msgstr "%d. %s %d"
 
-#: port/gpu/pcui/page_save.cpp:116 port/runtime/pcmenu/pm_core.c:229
+#: port/gpu/pcui/page_save.cpp:122 port/runtime/pcmenu/pm_core.c:229
 msgid "Saved."
 msgstr "Gespeichert."
 
-#: port/gpu/pcui/page_save.cpp:131
+#: port/gpu/pcui/page_save.cpp:137
 msgid "Load this save?"
 msgstr "Diesen Spielstand laden?"
 
-#: port/gpu/pcui/page_save.cpp:131
+#: port/gpu/pcui/page_save.cpp:137
 #, c-format
 msgid ""
 "%s. %s.\n"
@@ -4458,72 +4458,72 @@ msgstr ""
 "%s. %s.\n"
 "Alles seit deinem letzten Speichern geht verloren."
 
-#: port/gpu/pcui/page_save.cpp:136
+#: port/gpu/pcui/page_save.cpp:142
 msgid "That path is too long."
 msgstr "Dieser Pfad ist zu lang."
 
-#: port/gpu/pcui/page_save.cpp:158
+#: port/gpu/pcui/page_save.cpp:164
 msgid "Import PS2 saves"
 msgstr "PS2-Spielstände importieren"
 
-#: port/gpu/pcui/page_save.cpp:158
+#: port/gpu/pcui/page_save.cpp:164
 msgid "Choose a memory card or save file"
 msgstr "Memory Card oder Spielstand-Datei wählen"
 
-#: port/gpu/pcui/page_save.cpp:158
+#: port/gpu/pcui/page_save.cpp:164
 msgid "Choose a folder (PCSX2 folder card)"
 msgstr "Ordner wählen (PCSX2-Ordnerkarte)"
 
-#: port/gpu/pcui/page_save.cpp:158
+#: port/gpu/pcui/page_save.cpp:164
 msgid "Scan the import folder"
 msgstr "Import-Ordner durchsuchen"
 
-#: port/gpu/pcui/page_save.cpp:160
+#: port/gpu/pcui/page_save.cpp:166
 msgid "PS2 memory cards and saves"
 msgstr "PS2-Memory-Cards und -Spielstände"
 
-#: port/gpu/pcui/page_save.cpp:160 port/gpu/pcui/page_setup.cpp:32 port/gpu/pcui/page_system.cpp:328
+#: port/gpu/pcui/page_save.cpp:166 port/gpu/pcui/page_setup.cpp:66 port/gpu/pcui/page_system.cpp:328
 msgid "All files"
 msgstr "Alle Dateien"
 
-#: port/gpu/pcui/page_save.cpp:162
+#: port/gpu/pcui/page_save.cpp:168
 msgid "The file dialog could not open. Drop the file on this window instead."
 msgstr "Der Dateidialog ließ sich nicht öffnen. Zieh die Datei stattdessen auf dieses Fenster."
 
-#: port/gpu/pcui/page_save.cpp:195 port/gpu/pcui/page_save.cpp:474 port/gpu/pcui/page_umn.cpp:161
+#: port/gpu/pcui/page_save.cpp:201 port/gpu/pcui/page_save.cpp:480 port/gpu/pcui/page_umn.cpp:161
 #: port/gpu/pcui/page_umn.cpp:243 port/gpu/pcui/page_umn.cpp:245
 msgid "Save"
 msgstr "Speichern"
 
-#: port/gpu/pcui/page_save.cpp:199 port/gpu/pcui/page_save.cpp:209
+#: port/gpu/pcui/page_save.cpp:205 port/gpu/pcui/page_save.cpp:215
 msgid "Load at room entrance"
 msgstr "Am Raumeingang laden"
 
-#: port/gpu/pcui/page_save.cpp:202 port/gpu/pcui/page_save.cpp:237
+#: port/gpu/pcui/page_save.cpp:208 port/gpu/pcui/page_save.cpp:243
 msgid "Overwrite"
 msgstr "Überschreiben"
 
-#: port/gpu/pcui/page_save.cpp:212
+#: port/gpu/pcui/page_save.cpp:218
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: port/gpu/pcui/page_save.cpp:213 port/gpu/pcui/page_save.cpp:274
+#: port/gpu/pcui/page_save.cpp:219 port/gpu/pcui/page_save.cpp:280
 msgid "Export for PS2"
 msgstr "Für PS2 exportieren"
 
-#: port/gpu/pcui/page_save.cpp:215
+#: port/gpu/pcui/page_save.cpp:221
 msgid "Write the randomizer's list"
 msgstr "Liste des Randomizers schreiben"
 
-#: port/gpu/pcui/page_save.cpp:222
+#: port/gpu/pcui/page_save.cpp:228
 msgid "Not available for this save."
 msgstr "Für diesen Spielstand nicht verfügbar."
 
-#: port/gpu/pcui/page_save.cpp:237
+#: port/gpu/pcui/page_save.cpp:243
 msgid "Overwrite this save?"
 msgstr "Diesen Spielstand überschreiben?"
 
-#: port/gpu/pcui/page_save.cpp:237
+#: port/gpu/pcui/page_save.cpp:243
 #, c-format
 msgid ""
 "%s. %s.\n"
@@ -4532,248 +4532,293 @@ msgstr ""
 "%s. %s.\n"
 "Seine letzte Fassung bleibt daneben als .bak-Datei erhalten."
 
-#: port/gpu/pcui/page_save.cpp:243
+#: port/gpu/pcui/page_save.cpp:249
 msgid "Rename save"
 msgstr "Spielstand umbenennen"
 
-#: port/gpu/pcui/page_save.cpp:256
+#: port/gpu/pcui/page_save.cpp:262
 msgid "Deleted."
 msgstr "Gelöscht."
 
-#: port/gpu/pcui/page_save.cpp:265
+#: port/gpu/pcui/page_save.cpp:271
 msgid "Write the randomizer's list?"
 msgstr "Liste des Randomizers schreiben?"
 
-#: port/gpu/pcui/page_save.cpp:265
+#: port/gpu/pcui/page_save.cpp:271
 msgid "A text file beside the saves says what every container, shop and enemy has in this seed's game, the ones not found yet too."
 msgstr "Eine Textdatei neben den Spielständen sagt, was jeder Behälter, Laden und Gegner im Spiel dieses Seeds hat, auch die noch nicht gefundenen."
 
-#: port/gpu/pcui/page_save.cpp:266
+#: port/gpu/pcui/page_save.cpp:272
 msgid "Write it"
 msgstr "Schreiben"
 
-#: port/gpu/pcui/page_save.cpp:274
+#: port/gpu/pcui/page_save.cpp:280
 msgid "This save, as a .psu file"
 msgstr "Dieser Spielstand, als .psu-Datei"
 
-#: port/gpu/pcui/page_save.cpp:274
+#: port/gpu/pcui/page_save.cpp:280
 msgid "All saves, as a memory card (.ps2)"
 msgstr "Alle Spielstände, als Memory Card (.ps2)"
 
-#: port/gpu/pcui/page_save.cpp:330 port/gpu/pcui/page_save.cpp:420
+#: port/gpu/pcui/page_save.cpp:336 port/gpu/pcui/page_save.cpp:426
 msgid "New save"
 msgstr "Neuer Spielstand"
 
-#: port/gpu/pcui/page_save.cpp:339
+#: port/gpu/pcui/page_save.cpp:345
 msgid "Current game"
 msgstr "Aktuelles Spiel"
 
-#: port/gpu/pcui/page_save.cpp:354 port/gpu/pcui/page_system.cpp:829
+#: port/gpu/pcui/page_save.cpp:360 port/gpu/pcui/page_system.cpp:829
 msgid "Cheats"
 msgstr "Cheats"
 
-#: port/gpu/pcui/page_save.cpp:367
+#: port/gpu/pcui/page_save.cpp:373
 msgid "Randomized"
 msgstr "Zufällig gemischt"
 
-#: port/gpu/pcui/page_save.cpp:371
+#: port/gpu/pcui/page_save.cpp:377
 msgid "Newer version"
 msgstr "Neuere Version"
 
-#: port/gpu/pcui/page_save.cpp:371
+#: port/gpu/pcui/page_save.cpp:377
 msgid "Damaged"
 msgstr "Beschädigt"
 
-#: port/gpu/pcui/page_save.cpp:372
+#: port/gpu/pcui/page_save.cpp:378
 #, c-format
 msgid "%s, its previous version is shown"
 msgstr "%s, seine vorige Fassung wird gezeigt"
 
-#: port/gpu/pcui/page_save.cpp:421
+#: port/gpu/pcui/page_save.cpp:427
 #, c-format
 msgid "%s, New Game+ %d"
 msgstr "%s, New Game+ %d"
 
-#: port/gpu/pcui/page_save.cpp:422
+#: port/gpu/pcui/page_save.cpp:428
 #, c-format
 msgid "%s, played with cheats"
 msgstr "%s, mit Cheats gespielt"
 
-#: port/gpu/pcui/page_save.cpp:423
+#: port/gpu/pcui/page_save.cpp:429
 #, c-format
 msgid "%s, randomized"
 msgstr "%s, zufällig gemischt"
 
-#: port/gpu/pcui/page_save.cpp:424
+#: port/gpu/pcui/page_save.cpp:430
 #, c-format
 msgid "%s, file %d"
 msgstr "%s, Datei %d"
 
-#: port/gpu/pcui/page_save.cpp:425
+#: port/gpu/pcui/page_save.cpp:431
 #, c-format
 msgid "%s. %s"
 msgstr "%s. %s"
 
-#: port/gpu/pcui/page_save.cpp:458
+#: port/gpu/pcui/page_save.cpp:464
 #, c-format
 msgid "Seed, %s"
 msgstr "Seed, %s"
 
-#: port/gpu/pcui/page_save.cpp:465
+#: port/gpu/pcui/page_save.cpp:471
 msgid "Starts at the room entrance."
 msgstr "Beginnt am Raumeingang."
 
-#: port/gpu/pcui/page_save.cpp:474
+#: port/gpu/pcui/page_save.cpp:480
 msgid "Import a save"
 msgstr "Spielstand importieren"
 
-#: port/gpu/pcui/page_save.cpp:476
+#: port/gpu/pcui/page_save.cpp:482
 msgid "You have finished the story. Clear data keeps a record of your playthrough."
 msgstr "Du hast die Geschichte beendet. Clear-Daten halten deinen Durchgang fest."
 
-#: port/gpu/pcui/page_save.cpp:476
+#: port/gpu/pcui/page_save.cpp:482
 msgid "The story continues after this."
 msgstr "Danach geht die Geschichte weiter."
 
-#: port/gpu/pcui/page_save.cpp:477
+#: port/gpu/pcui/page_save.cpp:483
 #, c-format
 msgid "%d save"
 msgid_plural "%d saves"
 msgstr[0] "%d Spielstand"
 msgstr[1] "%d Spielstände"
 
-#: port/gpu/pcui/page_save.cpp:523
+#: port/gpu/pcui/page_save.cpp:529
 #, c-format
 msgid "Showing the newest %d of %d saves."
 msgstr "Die neuesten %d von %d Spielständen werden gezeigt."
 
-#: port/gpu/pcui/page_save.cpp:539
+#: port/gpu/pcui/page_save.cpp:545
 msgid "No saves yet."
 msgstr "Noch keine Spielstände."
 
-#: port/gpu/pcui/page_save.cpp:543
+#: port/gpu/pcui/page_save.cpp:549
 msgid "The saves you make at a save point or with a quicksave (F5) show up here."
 msgstr "Die Spielstände, die du an einem Speicherpunkt oder per Schnellspeichern (F5) anlegst, erscheinen hier."
 
-#: port/gpu/pcui/page_save.cpp:546 port/gpu/pcui/page_save.cpp:602
+#: port/gpu/pcui/page_save.cpp:552 port/gpu/pcui/page_save.cpp:608
 msgid "Import"
 msgstr "Importieren"
 
-#: port/gpu/pcui/page_save.cpp:548
+#: port/gpu/pcui/page_save.cpp:554
 msgid "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu, .max, .psv) on this window, or select Import."
 msgstr "Du kannst Spielstände von einer PS2 fortsetzen. Zieh ein Memory-Card-Image (.ps2) oder eine Spielstand-Datei (.psu, .max, .psv) auf dieses Fenster oder wähle Importieren."
 
-#: port/gpu/pcui/page_save.cpp:596
+#: port/gpu/pcui/page_save.cpp:602
 msgid "Continue without saving"
 msgstr "Ohne Speichern weiter"
 
-#: port/gpu/pcui/page_save.cpp:598
+#: port/gpu/pcui/page_save.cpp:604
 msgid "Continue without saving?"
 msgstr "Ohne Speichern weiter?"
 
-#: port/gpu/pcui/page_save.cpp:598
+#: port/gpu/pcui/page_save.cpp:604
 msgid "No clear data will be created."
 msgstr "Es werden keine Clear-Daten angelegt."
 
-#: port/gpu/pcui/page_save.cpp:598 port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:762
+#: port/gpu/pcui/page_save.cpp:604 port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:762
 #: port/gpu/ui/poker.cpp:390
 msgid "Go on"
 msgstr "Weiter"
 
-#: port/gpu/pcui/page_save.cpp:604
+#: port/gpu/pcui/page_save.cpp:610
 msgid "Undo delete"
 msgstr "Löschen rückgängig machen"
 
-#: port/gpu/pcui/page_save.cpp:610
+#: port/gpu/pcui/page_save.cpp:616
 msgid "Open folder"
 msgstr "Ordner öffnen"
 
-#: port/gpu/pcui/page_setup.cpp:38
+#: port/gpu/pcui/page_setup.cpp:72
 msgid "The file dialog could not open"
 msgstr "Der Dateidialog ließ sich nicht öffnen"
 
-#: port/gpu/pcui/page_setup.cpp:39
+#: port/gpu/pcui/page_setup.cpp:73
 #, c-format
 msgid "Drop the file on this window instead. (%s)"
 msgstr "Zieh die Datei stattdessen auf dieses Fenster. (%s)"
 
-#: port/gpu/pcui/page_setup.cpp:70
+#: port/gpu/pcui/page_setup.cpp:88
+msgid "Your choice could not be saved"
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:89
+#, c-format
+msgid "Start the game plays it now, but the next start asks again: the disk may be full, or the folder may not allow writing to %s."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:115
 msgid "Its program files differ from the US release's but keep their size. Start the game to play it as it is; this turns on Allow modified discs."
 msgstr "Seine Programmdateien weichen von denen der US-Ausgabe ab, behalten aber ihre Größe. Starte das Spiel, um es so zu spielen, wie es ist; das schaltet Veränderte Discs erlauben ein."
 
-#: port/gpu/pcui/page_setup.cpp:73
+#: port/gpu/pcui/page_setup.cpp:118
 msgid "This port needs the program files of the North American release (SLUS-20469); a patch that changes their size can't be used."
 msgstr "Dieser Port braucht die Programmdateien der nordamerikanischen Ausgabe (SLUS-20469); ein Patch, der ihre Größe ändert, lässt sich nicht verwenden."
 
-#: port/gpu/pcui/page_setup.cpp:76
+#: port/gpu/pcui/page_setup.cpp:121
+msgid "The drive with the disc image isn't connected"
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:122
+#, c-format
+msgid "Connect it and the game finds the image by itself, or choose the image again. It was at %s."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:124
 msgid "The disc image can't be found"
 msgstr "Das Disc-Image ist nicht zu finden"
 
-#: port/gpu/pcui/page_setup.cpp:76
+#: port/gpu/pcui/page_setup.cpp:124
 msgid "There is no such file"
 msgstr "Diese Datei gibt es nicht"
 
-#: port/gpu/pcui/page_setup.cpp:77
+#: port/gpu/pcui/page_setup.cpp:125
 #, c-format
-msgid "%s was moved or deleted. Choose it again."
-msgstr "%s wurde verschoben oder gelöscht. Wähle es noch einmal."
+msgid "It was moved or deleted. Put it back and the game finds it by itself, or choose it again. It was at %s."
+msgstr ""
 
-#: port/gpu/pcui/page_setup.cpp:79
+#: port/gpu/pcui/page_setup.cpp:129
+msgid "Unpack it first, with 7-Zip, The Unarchiver or the system's own tool, then choose the disc image that comes out of it."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:135
+#, c-format
+msgid "It holds %s of the disc's %s: a copy or a download that stopped early leaves such a file. Copy it again, or make the image from the disc again."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:137
+#, c-format
+msgid "It holds %s of at least %s: a copy or a download that stopped early leaves such a file. Copy it again, or make the image from the disc again."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:140
+msgid "Its end can't be read: a copy or a download that stopped early leaves such a file. Copy it again, or make the image from the disc again."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:143
+msgid "The game's program file is not in it. Make the image from the disc again."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:145
 msgid "Choose the image made from your Xenosaga Episode I disc: .iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF in a folder of its files."
 msgstr "Wähle das Image, das von deiner Disc von Xenosaga Episode I erstellt wurde: .iso, .chd, .cso, .zso, .bin oder .cue, oder die SYSTEM.CNF in einem Ordner mit ihren Dateien."
 
-#: port/gpu/pcui/page_setup.cpp:81
+#: port/gpu/pcui/page_setup.cpp:147
 msgid "XENOSAGA.20 to .24, on the second layer, are missing. Make an image of the whole disc, or copy the files of both layers into the folder."
 msgstr "XENOSAGA.20 bis .24 auf der zweiten Schicht fehlen. Erstelle ein Image der ganzen Disc oder kopiere die Dateien beider Schichten in den Ordner."
 
-#: port/gpu/pcui/page_setup.cpp:84
+#: port/gpu/pcui/page_setup.cpp:150
 msgid "This port needs Xenosaga Episode I as sold in North America (SLUS-20469)."
 msgstr "Dieser Port braucht Xenosaga Episode I, wie es in Nordamerika verkauft wurde (SLUS-20469)."
 
-#: port/gpu/pcui/page_setup.cpp:96
+#: port/gpu/pcui/page_setup.cpp:162
 msgid "No disc image selected"
 msgstr "Kein Disc-Image gewählt"
 
-#: port/gpu/pcui/page_setup.cpp:97
+#: port/gpu/pcui/page_setup.cpp:165
+#, c-format
+msgid "%s next to the game is still packed: unpack it first, then choose the disc image that comes out of it."
+msgstr ""
+
+#: port/gpu/pcui/page_setup.cpp:168
 #, c-format
 msgid "None was found next to the game, in %s."
 msgstr "Neben dem Spiel, in %s, wurde keines gefunden."
 
-#: port/gpu/pcui/page_setup.cpp:134 port/gpu/pcui/page_system.cpp:628
+#: port/gpu/pcui/page_setup.cpp:205 port/gpu/pcui/page_system.cpp:628
 msgid "Same as the system"
 msgstr "Wie das System"
 
-#: port/gpu/pcui/page_setup.cpp:150
+#: port/gpu/pcui/page_setup.cpp:225
 msgid "Xenosaga Episode I"
 msgstr "Xenosaga Episode I"
 
-#: port/gpu/pcui/page_setup.cpp:154
+#: port/gpu/pcui/page_setup.cpp:229
 msgid "Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF of a folder of its files), or drop it on this window. You only have to do this once."
 msgstr "Wähle das Disc-Image deiner eigenen Kopie des Spiels (.iso, .chd, .cso, .zso, .bin oder .cue, oder die SYSTEM.CNF eines Ordners mit ihren Dateien), oder zieh es auf dieses Fenster. Das musst du nur einmal tun."
 
-#: port/gpu/pcui/page_setup.cpp:162
+#: port/gpu/pcui/page_setup.cpp:238
 msgid "Waiting for the file dialog"
 msgstr "Warte auf den Dateidialog"
 
-#: port/gpu/pcui/page_setup.cpp:166
+#: port/gpu/pcui/page_setup.cpp:242
 #, c-format
 msgid "Graphics: %s, chosen for %s. You can change it in Settings > Graphics."
 msgstr "Grafik: %s, gewählt für %s. Du kannst sie unter Einstellungen > Grafik ändern."
 
-#: port/gpu/pcui/page_setup.cpp:186
+#: port/gpu/pcui/page_setup.cpp:262
 msgid "Tell me at the title screen when a new version is out (asks GitHub)"
 msgstr "Auf dem Titelbildschirm sagen, wenn eine neue Version da ist (fragt GitHub)"
 
-#: port/gpu/pcui/page_setup.cpp:189 port/gpu/pcui/page_setup.cpp:201
+#: port/gpu/pcui/page_setup.cpp:265 port/gpu/pcui/page_setup.cpp:277
 msgid "Select disc image"
 msgstr "Disc-Image wählen"
 
-#: port/gpu/pcui/page_setup.cpp:189
+#: port/gpu/pcui/page_setup.cpp:265
 msgid "Start the game"
 msgstr "Spiel starten"
 
-#: port/gpu/pcui/page_setup.cpp:189 port/gpu/pcui/page_system.cpp:1489 port/gpu/pcui/page_system.cpp:1569
-#: port/gpu/ui/title.cpp:192
+#: port/gpu/pcui/page_setup.cpp:265 port/gpu/pcui/page_system.cpp:1489 port/gpu/pcui/page_system.cpp:1569
+#: port/gpu/ui/title.cpp:212
 msgid "Quit"
 msgstr "Beenden"
 
@@ -8556,7 +8601,7 @@ msgstr "Sieh sie dir zuerst in der Geschichte an oder schalte alle Szenen frei."
 msgid "A picture is kept once the scene has played."
 msgstr "Ein Bild bleibt, sobald die Szene gelaufen ist."
 
-#: port/gpu/pcui/page_theater.cpp:183 port/gpu/ui/title.cpp:190
+#: port/gpu/pcui/page_theater.cpp:183 port/gpu/ui/title.cpp:210
 msgid "Theater"
 msgstr "Kino"
 
@@ -10539,11 +10584,24 @@ msgstr "Erhaltene Items"
 msgid "Show all"
 msgstr "Alle zeigen"
 
-#: port/gpu/ui/title.cpp:189
+#: port/gpu/ui/title.cpp:194
+msgid "The game did not close properly last time."
+msgstr ""
+
+#: port/gpu/ui/title.cpp:195
+#, c-format
+msgid "The game did not close properly last time. Continue goes on from your newest save (%s)."
+msgstr ""
+
+#: port/gpu/ui/title.cpp:197
+msgid "The game did not close properly last time. Continue goes on from your newest save."
+msgstr ""
+
+#: port/gpu/ui/title.cpp:209
 msgid "Import save"
 msgstr "Spielstand importieren"
 
-#: port/gpu/ui/title.cpp:312
+#: port/gpu/ui/title.cpp:333
 #, c-format
 msgid "%s is available: Settings, About"
 msgstr "%s ist verfügbar: Einstellungen, Über"
@@ -10876,15 +10934,15 @@ msgstr "Vollständig"
 msgid "View Cards"
 msgstr "Karten ansehen"
 
-#: port/gpu/xsg_gpu.cpp:626
+#: port/gpu/xsg_gpu.cpp:629
 msgid "No Vulkan driver was found on this computer, and the game draws with Vulkan. Install the newest driver for your graphics card, then start the game again."
 msgstr "Auf diesem Computer wurde kein Vulkan-Treiber gefunden, und das Spiel zeichnet mit Vulkan. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
 
-#: port/gpu/xsg_gpu.cpp:641
+#: port/gpu/xsg_gpu.cpp:644
 msgid "No graphics card on this computer could be used with Vulkan: the driver is missing or too old, or the card is. Install the newest driver for your graphics card, then start the game again."
 msgstr "Keine Grafikkarte dieses Computers ließ sich mit Vulkan nutzen: Der Treiber fehlt oder ist zu alt, oder die Karte ist es. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
 
-#: port/gpu/xsg_gpu.cpp:678
+#: port/gpu/xsg_gpu.cpp:681
 msgid "The graphics card's driver could not start the game's renderer. Install the newest driver for your graphics card, then start the game again."
 msgstr "Der Treiber der Grafikkarte konnte den Renderer des Spiels nicht starten. Installiere den neuesten Treiber für deine Grafikkarte und starte das Spiel dann neu."
 
@@ -11016,29 +11074,41 @@ msgstr "Der Renderer des Spiels hielt an, und ein Neustart half nicht, darum mus
 msgid "The game's renderer stopped with an error, so the game had to stop. What happened since your last save is lost."
 msgstr "Der Renderer des Spiels hielt mit einem Fehler an, darum musste das Spiel enden. Was seit deinem letzten Speichern geschah, ist verloren."
 
-#: port/runtime/gpu_client.cpp:396
+#: port/runtime/gpu_client.cpp:399
 msgid "The game's renderer (the program xsg-gpu, in the folder gpu beside the game) could not be started. Unpack or install the game again."
 msgstr "Der Renderer des Spiels (das Programm xsg-gpu im Ordner gpu neben dem Spiel) ließ sich nicht starten. Entpacke oder installiere das Spiel neu."
 
-#: port/runtime/gpu_client.cpp:553
+#: port/runtime/gpu_client.cpp:403
+msgid "The game was started from inside its zip file, so the rest of it is missing. Unpack the whole zip into a folder of its own first (right-click it, Extract All), then start xsg.exe from there."
+msgstr ""
+
+#: port/runtime/gpu_client.cpp:565
 msgid "The game's renderer could not start on this computer's graphics card."
 msgstr "Der Renderer des Spiels konnte auf der Grafikkarte dieses Computers nicht starten."
 
-#: port/runtime/gpu_client.cpp:554
+#: port/runtime/gpu_client.cpp:566
 msgid "The game's renderer did not start within 20 seconds."
 msgstr "Der Renderer des Spiels ist nicht innerhalb von 20 Sekunden gestartet."
 
-#: port/runtime/gpu_client.cpp:951
+#: port/runtime/gpu_client.cpp:967
 msgid "The graphics renderer stopped responding. The game started it again and goes on."
 msgstr "Der Grafik-Renderer reagierte nicht mehr. Das Spiel hat ihn neu gestartet und geht weiter."
 
-#: port/runtime/gpu_client.cpp:952
+#: port/runtime/gpu_client.cpp:968
 msgid "The graphics renderer was ended from outside the game, by the system or another program. The game started it again and goes on."
 msgstr "Der Grafik-Renderer wurde von außen beendet, vom System oder einem anderen Programm. Das Spiel hat ihn neu gestartet und geht weiter."
 
-#: port/runtime/gpu_client.cpp:954
+#: port/runtime/gpu_client.cpp:970
 msgid "The graphics renderer crashed. The game started it again and goes on."
 msgstr "Der Grafik-Renderer ist abgestürzt. Das Spiel hat ihn neu gestartet und geht weiter."
+
+#: port/runtime/gpu_client.cpp:1000
+msgid "The graphics renderer was ended from outside the game three times as it started, by the system or another program, so the PS2 graphics chip draws it until you start the game again."
+msgstr ""
+
+#: port/runtime/gpu_client.cpp:1002
+msgid "The graphics renderer crashed or was ended from outside the game three times as it started, so the PS2 graphics chip draws it until you start the game again."
+msgstr ""
 
 #: port/runtime/gpu_stop.cpp:161
 msgid "A report was written:"
@@ -13265,82 +13335,87 @@ msgstr "Das U.M.N. ist gerade nicht erreichbar."
 msgid "The U.M.N. cannot be used without Shion."
 msgstr "Ohne Shion lässt sich das U.M.N. nicht nutzen."
 
-#: port/runtime/xsg_iso_check.h:191
+#: port/runtime/xsg_iso_check.h:217
 #, c-format
 msgid "Found: %s (%s)"
 msgstr "Gefunden: %s (%s)"
 
-#: port/runtime/xsg_iso_check.h:194
+#: port/runtime/xsg_iso_check.h:220
 #, c-format
 msgid "No disc image found"
 msgstr "Kein Disc-Image gefunden"
 
-#: port/runtime/xsg_iso_check.h:195
+#: port/runtime/xsg_iso_check.h:221
 #, c-format
 msgid "The disc image is no longer there: %s"
 msgstr "Das Disc-Image ist nicht mehr da: %s"
 
-#: port/runtime/xsg_iso_check.h:198
+#: port/runtime/xsg_iso_check.h:224
 #, c-format
 msgid "%s names a .bin file that is not there: keep the two together"
 msgstr "%s nennt eine .bin-Datei, die fehlt: Halte beide zusammen"
 
-#: port/runtime/xsg_iso_check.h:200
+#: port/runtime/xsg_iso_check.h:226
 #, c-format
 msgid "Cannot read %s: %s"
 msgstr "%s lässt sich nicht lesen: %s"
 
-#: port/runtime/xsg_iso_check.h:202
+#: port/runtime/xsg_iso_check.h:228
 #, c-format
 msgid "%s is not a file"
 msgstr "%s ist keine Datei"
 
-#: port/runtime/xsg_iso_check.h:203
+#: port/runtime/xsg_iso_check.h:229
 #, c-format
 msgid "%s is not a disc image"
 msgstr "%s ist kein Disc-Image"
 
-#: port/runtime/xsg_iso_check.h:204
+#: port/runtime/xsg_iso_check.h:230
 #, c-format
 msgid "%s has raw CD sectors with no data in them (an audio CD?)"
 msgstr "%s hat rohe CD-Sektoren ohne Daten (eine Audio-CD?)"
 
-#: port/runtime/xsg_iso_check.h:205
+#: port/runtime/xsg_iso_check.h:231
 #, c-format
 msgid "%s is not a PlayStation 2 disc"
 msgstr "%s ist keine PlayStation-2-Disc"
 
-#: port/runtime/xsg_iso_check.h:207
+#: port/runtime/xsg_iso_check.h:233
 #, c-format
 msgid "%s is another game, or another release of it (%s)"
 msgstr "%s ist ein anderes Spiel oder eine andere Ausgabe davon (%s)"
 
-#: port/runtime/xsg_iso_check.h:210
+#: port/runtime/xsg_iso_check.h:236
 #, c-format
-msgid "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again"
-msgstr "%s ist Xenosaga Episode I, aber ein Teil fehlt: Erstelle das Image noch einmal von der Disc"
+msgid "Part of %s is missing"
+msgstr ""
 
-#: port/runtime/xsg_iso_check.h:212
+#: port/runtime/xsg_iso_check.h:238
 #, c-format
 msgid "%s is a CHD with no data track: make it again with chdman createdvd"
 msgstr "%s ist eine CHD ohne Datenspur: Erstelle sie noch einmal mit chdman createdvd"
 
-#: port/runtime/xsg_iso_check.h:213
+#: port/runtime/xsg_iso_check.h:239
 #, c-format
 msgid "%s is a modified copy of the game (a fan translation or an undub)"
 msgstr "%s ist eine veränderte Kopie des Spiels (eine Fan-Übersetzung oder ein Undub)"
 
-#: port/runtime/xsg_iso_check.h:214
+#: port/runtime/xsg_iso_check.h:240
 #, c-format
 msgid "%s is another build of the game: its program files are not the US release's"
 msgstr "%s ist ein anderer Build des Spiels: Seine Programmdateien sind nicht die der US-Ausgabe"
 
-#: port/runtime/xsg_iso_check.h:216
+#: port/runtime/xsg_iso_check.h:242
 #, c-format
 msgid "%s has only the first of the disc's two layers"
 msgstr "%s hat nur die erste der beiden Schichten der Disc"
 
-#: port/runtime/xsg_iso_check.h:218
+#: port/runtime/xsg_iso_check.h:245
+#, c-format
+msgid "%s is a packed archive (%s), not a disc image"
+msgstr ""
+
+#: port/runtime/xsg_iso_check.h:247
 #, c-format
 msgid "Unknown problem with %s"
 msgstr "Unbekanntes Problem mit %s"
@@ -13359,6 +13434,12 @@ msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "Die Liste konnte nicht nach %s geschrieben werden."
+
+#~ msgid "%s was moved or deleted. Choose it again."
+#~ msgstr "%s wurde verschoben oder gelöscht. Wähle es noch einmal."
+
+#~ msgid "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again"
+#~ msgstr "%s ist Xenosaga Episode I, aber ein Teil fehlt: Erstelle das Image noch einmal von der Disc"
 
 #~ msgid "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there."
 #~ msgstr "Speichert auch am Anfang jeder Zwischensequenz, damit du in einer langen Folge von Szenen aufhören und dort weitermachen kannst."

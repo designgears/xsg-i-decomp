@@ -425,6 +425,20 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   and START again goes on; a click elsewhere only shows Hold to skip, and the film plays on. Not checked: START and a click inside ev1010,
   a real pad, a real window, the Mac.
 
+## The first five minutes, and coming back (2026-12-26)
+
+The setup screen as a new player meets it (`.work/tools/window/scen/s_setup.py`, `s_setup2.py`, `v_first.py`, sparse stand-ins
+of the disc, headless and in a hidden KWin): a zip or 7z chosen, a 7z left packed next to the game, a download cut in either
+layer, a folder that cannot be written, the disc's drive not connected, the disc moved away and put back. Each now says what
+happened and what to do (SETUP.md, What counts as usable). Coming back: a kill of both processes is named on the title
+(spec/save.md); settings of an older version keep what they do not know and are migrated (`u_oldcfg.py`). What stays:
+- A modified disc (`[game] modified_disc`) with a settings file that cannot be written: Start can bring the screen back again
+  and again, since the game learns of the modified disc only through settings.ini. Not seen; it needs both at once.
+- A disc on a network share (`\\server\...`, `//server/...`) that is gone is not looked for again by itself.
+- Not checked: the Windows message for a game started inside its zip file (on Windows), Restart's removal of the run mark
+  on Windows (the game ends that xsg-gpu from outside), two versions side by side (they share settings and saves, and the
+  lock on `settings.ini.lock` lets only one run), the Mac's menu bar and Dock by eye (PACKAGING.md, Mac app).
+
 ## Bugs
 - The caches have no limit and keep what is no longer used (2026-12-26): the new engine's enhanced textures (`eg_surface.cpp`,
   `~/.cache/xsg/textures`, one file per texture and way of making it), the art book (`book`) and the art (`art*.rgba`). The test runs'

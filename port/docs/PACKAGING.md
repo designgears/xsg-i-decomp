@@ -330,7 +330,18 @@ Xenosaga Episode I.app/Contents/
   Resources/licenses/     licenses.sh's texts, THIRD_PARTY.md and SOURCES.txt
 ```
 
-* The game starts its renderer as `<its folder>/gpu/xsg-gpu`; the renderer's folder lies in `Resources` because
+* The game starts its renderer as `<its folder>/gpu/Xenosaga Episode I`, a link to `xsg-gpu` beside it (else as
+  `gpu/xsg-gpu`): macOS names a program without a bundle of its own by the file it was started as, so the menu bar,
+  the Dock and the app switcher say "Xenosaga Episode I", not "xsg-gpu". xsg-gpu shows `Resources/xsg.png` as its
+  Dock icon (`mac.cpp ShowIcon`, through `SDL_SetWindowIcon`). Tried (2026-12-26, `.work/tools/window/mac/probe*.sh`,
+  a one-run agent in the GUI session with no window and no Dock tile): an `Info.plist` section in the binary or beside
+  it gives `NSBundle`'s name but leaves `NSRunningApplication.localizedName` "xsg-gpu"; a link, or the file renamed,
+  gives "Xenosaga Episode I"; argv[0] alone does not; a nested bundle would too, but changes the layout. The link
+  survives `codesign --verify --deep --strict` and the disk image, and the app started headless from the opened image
+  runs `…/gpu/Xenosaga Episode I` (`.work/tools/window/mac/start.sh`). Only an eye on the screen can confirm the bold
+  name in the menu bar, the Dock tile's name and icon, and that no second tile (the outer app's, bouncing) appears; if
+  one does, `LSUIElement` in the outer app's `Info.plist` is the thing to try.
+* The renderer's folder lies in `Resources` because
   codesign wants no data files (the drivers' manifests) among the programs in `MacOS`.
 * The build folder's `SDL3.framework` has its links resolved; the script makes it a versioned framework again,
   without headers, which codesign needs. It drops `xsg-gpu`'s search path into the SDK.
@@ -410,4 +421,3 @@ Xenosaga Episode I.app/Contents/
    * Believed, to look at: the Dock may show a second, plain icon for `xsg-gpu` beside the app's, since the window
      belongs to that helper and not to `MacOS/xsg`; with natural scrolling the wheel zooms the other way in photo mode
      and the third-person camera (`wheel.direction` is not read).
-

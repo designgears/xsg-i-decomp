@@ -136,6 +136,12 @@ The header also carries what the port keeps beside the PS2 state: the map's trai
 - Damaged: reported in the list and the log, its `.bak` is shown and loaded, the file is not touched. Written over, it is
   kept as `X.damaged` and does not replace the good `.bak`.
 - Autosaves (`auto-1..N`) have no `.bak`: the others are the backups. A rename leaves the `.bak` alone.
+- An end with no end of its own (a crash of both processes, a kill, a power cut): xsg-gpu keeps `settings.ini.running`
+  while it runs (`bye.cpp Mark`, removed by an end the player asked for: Quit, the close button, Restart). Found at the
+  next start, the title says "The game did not close properly last time. Continue goes on from your newest save, from
+  Today 20:10." (the newest loadable save's time; without one only the first sentence) at the foot of the screen, until
+  the title has been seen for a second (`ui/title.cpp Unclean`; `.work/tools/window/scen/t_unclean.py`). An older
+  version run in between leaves the file, so the next start says it once without a cause.
 - `round` in the header: 0 for a first game, 2, 3, ... for a New Game+ (`spec/newgameplus.md`); the list shows
   "New Game+ N". While a New Game+ is played, writing over a clear data is refused.
 - Deleting moves to `deleted/`. Nothing in this code erases a save; only its own `.tmp` files are removed.

@@ -1288,7 +1288,7 @@ just before), e.g. 1900 in the test room `field`, after its autosave.
 ```
 menu_test_set = <vsync>:<key>=<value>[,...][;...]   timed settings without input;
     special keys SAVE=1, OPEN=0|1 (the system screen),
-    AWAY=0|1 (the window in the background), SHOT=<png path>, RESTART=1; on the first-run
+    AWAY=0|1 (the window in the background), SHOT=<png path>, RESTART=1, QUIT=1 (as the close button); on the first-run
     setup screen (SETUP.md) SETUP_DROP=<path> (as if the file were dropped on the window)
     and SETUP=continue|quit|choose (its buttons).  Setup runs before the game: its vsyncs
     count from 1 when the screen opens.

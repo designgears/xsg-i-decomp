@@ -23,11 +23,22 @@ always agree):
 | a CD-mode CHD with no data track | a CHD with no data track: make it again with `chdman createdvd` |
 | no `SYSTEM.CNF` in the root (a folder: in it) | not a PlayStation 2 disc |
 | `BOOT2` names another executable | `<file>` is another game, or another release of it (`SLES_...`); below it: the North American release (SLUS-20469) is needed |
-| layer 0 longer than the file, or no `SLUS_204.69` | Xenosaga Episode I, but part of it is missing: make the image from the disc again |
+| a zip, 7z, rar, gz, xz, zst or bz2 file (by its first bytes), whatever its name | `<file>` is a packed archive (`.7z`), not a disc image; below it: unpack it first, then choose the disc image that comes out of it |
+| layer 0 longer than the file, the second layer's end (its PVD's size, at sector `vol0 − 16` on) past the file's end or unreadable, or no `SLUS_204.69` | Part of `<file>` is missing; below it, with the sizes: "It holds 4.0 GB of the disc's 7.9 GB: a copy or a download that stopped early leaves such a file. Copy it again, or make the image from the disc again." (cut in layer 0: "of at least 4.0 GB") |
 | no `XENOSAGA.20` in layer 0 and no second layer behind it (a copy of layer 0's files) | `<name>` has only the first of the disc's two layers; below it: `XENOSAGA.20` to `.24` are missing |
 | a program file differs from the US release's, same size (the game's check, `datafill.c xsg_data_check`) | `<name>` is a modified copy of the game (a fan translation or an undub); **Start the game** plays it and turns on `[game] modified_disc` |
 | a program file of another size | `<name>` is another build of the game: its program files are not the US release's |
 | all good | Found: `<file>` (`7.9 GB`) |
+
+Below the heading the screen puts what to do first and the path last, so a long path hides nothing.
+With no image chosen and a `.7z`, `.zip` or `.rar` over 256 MB next to the game, it says that file is still packed
+instead of naming the folder searched. The disc set before on a drive that is not connected (a Windows drive letter that
+is not there; a missing folder under `/mnt`, `/Volumes`, `/media` or `/run/media`) gets "The drive with the disc image
+isn't connected": connect it and the screen finds the image by itself (it looks again every second, not on a network
+share), as it does for a file that was moved away and put back. When `settings.ini` cannot be written (a full disk, a
+folder that does not allow writing), Start says "Your choice could not be saved" and why; a second Start plays the
+image anyway, and the next start asks again.  On Windows, the game started from inside its zip file (Explorer's
+`Temp1_` folder, 7-Zip's or WinRAR's) says so and asks to unpack the whole zip first (`gpu_client.cpp kInZip`).
 
 The last two are found by the game, which hashes the program files (the setup screen's own check
 reads only the image's structure): a patched image dropped on the screen shows Found, and Start
