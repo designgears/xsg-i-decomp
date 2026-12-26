@@ -451,7 +451,8 @@ void Num(Type t, float right, float mid, ImU32 col, int v, const char* suffix) {
     for (size_t end = s.size(); end;) {
         size_t i = end - 1;
         while (i && (s[i] & 0xc0) == 0x80) --i;   // a whole character: the thousands mark may be a no-break space
-        const std::string one = s.substr(i, end - i);
+        std::string one = s.substr(i, end - i);
+        if (one == "\u00a0" || one == "\u202f") one = " ";   // (the figures' font has only the plain one)
         const bool digit = one[0] >= '0' && one[0] <= '9';
         const float w = digit ? cell : RawW(t, one.c_str());
         Text(t, right - w * 0.5f, mid, col, one.c_str(), kC);
