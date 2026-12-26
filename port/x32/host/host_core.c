@@ -638,6 +638,17 @@ int x32h_waitpid(int pid, x32p status, int options)
     return r;
 }
 
+int x32h_waitid(int pid, x32p out, int options)
+{
+    siginfo_t si;
+    memset(&si, 0, sizeof si);
+    if (waitid(P_PID, (id_t)pid, &si, WEXITED | (options & 1 ? WNOHANG : 0) | (options & 2 ? WNOWAIT : 0)) < 0) return host_fail();
+    int32_t *o = P(out);
+    o[0] = si.si_pid;
+    o[1] = !si.si_pid ? 0 : si.si_code == CLD_EXITED ? (si.si_status & 0xff) << 8 : si.si_status & 0x7f;
+    return 0;
+}
+
 static char **native_strings(uint32_t arr)
 {
     uint32_t *a = P(arr);

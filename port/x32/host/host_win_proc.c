@@ -481,6 +481,34 @@ int x32h_waitpid(int pid, x32p status, int options)
     }
 }
 
+int x32h_waitid(int pid, x32p out, int options)
+{
+    int32_t *o = P(out);
+    o[0] = o[1] = 0;
+    if (!(options & 2)) {   /* it is reaped: waitpid's work */
+        int r = x32h_waitpid(pid, out + 4, options & 1);
+        if (r > 0) o[0] = r;
+        return r < 0 ? -1 : 0;
+    }
+    HANDLE h = NULL;
+    int sig = 0;
+    AcquireSRWLockShared(&kids_mu);
+    struct child *c = kid(pid);
+    if (c && DuplicateHandle(GetCurrentProcess(), c->h, GetCurrentProcess(), &h, SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                             FALSE, 0))
+        sig = c->sig;
+    ReleaseSRWLockShared(&kids_mu);
+    if (!h) { host_set_errno(10); return -1; }   /* ECHILD */
+    if (WaitForSingleObject(h, options & 1 ? 0 : INFINITE) == WAIT_OBJECT_0) {
+        DWORD code = 0;
+        GetExitCodeProcess(h, &code);
+        o[0] = pid;
+        o[1] = status_of(code, sig);
+    }
+    CloseHandle(h);
+    return 0;
+}
+
 /* one argument as the MSVCRT (and CommandLineToArgvW) read it back */
 static void quote(char **b, size_t *n, size_t *cap, const char *a)
 {

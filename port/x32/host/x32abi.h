@@ -52,6 +52,8 @@ void x32h_abort(void) __attribute__((noreturn));
 int x32h_getpid(void);
 int x32h_kill(int pid, int sig);
 int x32h_waitpid(int pid, x32p status, int options);
+/* options: 1 WNOHANG, 2 WNOWAIT (it stays to be reaped); out: int32 pid (0: none ended yet), waitpid's status */
+int x32h_waitid(int pid, x32p out, int options);
 /* argv, envp: arrays of x32 strings, 0-terminated; actions: n pairs (fd, newfd) to dup2 */
 int x32h_spawn(x32p pid, x32p path, x32p actions, int nactions, x32p argv, x32p envp);
 int x32h_execv(x32p path, x32p argv);

@@ -298,8 +298,9 @@ time_t time(time_t *out)
 
 int clock_nanosleep(clockid_t c, int flags, const struct timespec *t, struct timespec *rem)
 {
+    const struct timespec want = *t;   /* (rem may be t: std::this_thread::sleep_for passes one for both) */
     if (rem) rem->tv_sec = rem->tv_nsec = 0;
-    return x32h_nanosleep(c, flags & TIMER_ABSTIME, t->tv_sec, t->tv_nsec);
+    return x32h_nanosleep(c, flags & TIMER_ABSTIME, want.tv_sec, want.tv_nsec);
 }
 
 int nanosleep(const struct timespec *t, struct timespec *rem)
@@ -394,6 +395,20 @@ ssize_t send(int fd, const void *b, size_t n, int fl) { return x32h_send(fd, (vo
 pid_t getpid(void) { return x32h_getpid(); }
 int kill(pid_t p, int s) { return x32h_kill(p, s); }
 pid_t waitpid(pid_t p, int *st, int o) { return x32h_waitpid(p, st, o); }
+int waitid(idtype_t t, id_t id, siginfo_t *si, int o)
+{
+    int out[2];
+    if (t != P_PID || !(o & WEXITED)) { errno = EINVAL; return -1; }   /* (one child's end: all the port asks) */
+    if (x32h_waitid((int)id, out, (o & WNOHANG ? 1 : 0) | (o & WNOWAIT ? 2 : 0)) < 0) return -1;
+    memset(si, 0, sizeof *si);
+    if (out[0]) {
+        si->si_signo = SIGCHLD;
+        si->si_pid = out[0];
+        si->si_code = WIFEXITED(out[1]) ? CLD_EXITED : CLD_KILLED;
+        si->si_status = WIFEXITED(out[1]) ? WEXITSTATUS(out[1]) : WTERMSIG(out[1]);
+    }
+    return 0;
+}
 int execv(const char *path, char *const argv[]) { return x32h_execv((void *)path, (void *)argv); }
 
 /* file actions: only dup2, kept as (fd, newfd) pairs in __actions */
