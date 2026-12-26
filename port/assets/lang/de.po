@@ -259,7 +259,7 @@ msgid "Keep both"
 msgstr "Beide behalten"
 
 #: port/gpu/pcui/controls.cpp:82 port/gpu/pcui/pad_setup.cpp:238 port/gpu/pcui/pad_setup.cpp:248
-#: port/gpu/pcui/page_party.cpp:246 port/gpu/pcui/page_pause.cpp:205 port/gpu/pcui/page_tech.cpp:232
+#: port/gpu/pcui/page_party.cpp:246 port/gpu/pcui/page_pause.cpp:206 port/gpu/pcui/page_tech.cpp:232
 #: port/gpu/pcui/pcui.cpp:302 port/gpu/pcui/pcui.cpp:335 port/gpu/pcui/pcui.cpp:361
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -525,25 +525,1080 @@ msgstr "Der zuletzt benutzte"
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
-#: port/gpu/pcui/controls.cpp:578 port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:692
+#: port/gpu/pcui/controls.cpp:578 port/gpu/pcui/page_pause.cpp:185 port/gpu/pcui/page_system.cpp:692
 #: port/gpu/pcui/page_system.cpp:1438 port/gpu/ui/agws.cpp:178
 msgid "Controller"
 msgstr "Controller"
 
-#: port/gpu/pcui/hud_goal.cpp:57 port/gpu/pcui/page_pause.cpp:69 port/gpu/pcui/page_pause.cpp:211
-#: port/gpu/pcui/page_system.cpp:771
+#: port/gpu/pcui/help_text.h:42
+msgid "The turn window"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:42
+msgid "The row of faces at the lower right. The leftmost one acts now, the next one after it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:43 port/gpu/pcui/help_text.h:248 port/gpu/pcui/page_tech.cpp:186
+#: port/gpu/ui/agws.cpp:295 port/gpu/ui/agws.cpp:406
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
+#: port/gpu/pcui/help_text.h:43
+msgid "An arrow on a face: that one is faster or slower than usual."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:44
+msgid "A new order"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:44
+msgid "When the faces run out, the order is drawn up again. Who is not in it waits."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:45
+msgid "Targets"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:45
+msgid "Left and right choose the enemy to attack."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:48
+msgid "4 a turn"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:48
+msgid "Every turn gives 4 AP. Nobody holds more than 6."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:49
+msgid "Carried over"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:49
+msgid "AP left at the end of a turn stays: attack once, and the next turn starts with 6."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:50 port/gpu/pcui/help_text.h:223
+msgid "Attacks"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:50
+msgid "A normal attack takes 2 AP, a Tech Attack 6."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:51
+msgid "The sub-menu"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:51
+msgid "Ether 4, Item 3, W-Item 6, Move 2, A.G.W.S. 4, Guard 2."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:52 port/gpu/pcui/help_text.h:219
+msgid "Statuses"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:52
+msgid "Some give 6 AP a turn; some halve what a turn gives."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:55 port/runtime/battle_text.c:173
+msgid "Physical"
+msgstr "Physisch"
+
+#: port/gpu/pcui/help_text.h:55
+msgid "As a rule, a physical attack. The panel at the lower left shows what each button does now."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:56 port/gpu/pcui/help_text.h:237 port/gpu/pcui/page_progress.cpp:38
+#: port/gpu/pcui/pcui.cpp:42 port/gpu/ui/battle.cpp:713 port/gpu/ui/battle.cpp:759
+#: port/runtime/battle_text.c:173
+msgid "Ether"
+msgstr "Ether"
+
+#: port/gpu/pcui/help_text.h:56
+msgid "As a rule, an Ether attack. Ether attacks' descriptions are red."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:57
+msgid "Subweapons"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:57
+msgid "KOS-MOS's, a set number of times a fight."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:58 port/gpu/pcui/page_progress.cpp:39 port/gpu/pcui/page_tech.cpp:135
+#: port/gpu/pcui/page_tech.cpp:247 port/gpu/pcui/page_tech.cpp:248 port/gpu/ui/battle.cpp:692
+msgid "Tech Attacks"
+msgstr "Tech-Angriffe"
+
+#: port/gpu/pcui/help_text.h:58
+msgid "Buttons in a set order, for 6 AP. The panel lists those open now."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:59
+msgid "Enemy types"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:59
+msgid "Bio, Mech or Gnosis, marked on the target. Some attacks work better on one type."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:62
+msgid "The gauge"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:62
+msgid "Hits fill it. When it is full, the Boost count goes up by 1."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:63 port/gpu/pcui/help_text.h:71 port/gpu/pcui/help_text.h:224
+#: port/gpu/pcui/page_system.cpp:761 port/gpu/ui/agws.cpp:158 port/gpu/ui/agws.cpp:296 port/gpu/ui/agws.cpp:408
+#: port/gpu/ui/agws.cpp:539 port/gpu/ui/battle.cpp:230 port/gpu/ui/battle.cpp:653
+msgid "Boost"
+msgstr "Boost"
+
+#: port/gpu/pcui/help_text.h:63
+msgid "Hold it, then the button shown by a fighter: they act right after the one acting now."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:64
+msgid "On the enemy's turn"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:64
+msgid "It works then too: the fighter acts once the enemy is done."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:65
+msgid "Who can"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:65
+msgid "A fighter with at least one Boost who is not in the turn window."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:66 port/gpu/pcui/page_newgame.cpp:170 port/gpu/pcui/page_system.cpp:537
+msgid "Difficulty"
+msgstr "Schwierigkeit"
+
+#: port/gpu/pcui/help_text.h:66
+msgid "The gauge fills faster on Story and Easy, slower on Hard and Expert."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:69
+msgid "The slot"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:69
+msgid "Left of the turn window. It moves a step after every turn: nothing, Critical, Boost, Points."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:70 port/gpu/ui/battle.cpp:813
+msgid "Critical"
+msgstr "Kritisch"
+
+#: port/gpu/pcui/help_text.h:70
+msgid "Half of all hits are critical. On an enemy's turn, the enemy's."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:71
+msgid "Hits fill the Boost gauge three times as fast."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:72 port/gpu/pcui/help_text.h:236 port/gpu/ui/dialog.cpp:384
+msgid "Points"
+msgstr "Punkte"
+
+#: port/gpu/pcui/help_text.h:72
+msgid "An enemy beaten gives 2, 4 or 10 times the E.Pts, T.Pts and S.Pts."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:73
+msgid "Plan for it"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:73
+msgid "Every face in the turn window shows the slot its turn will get."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:76
+msgid "Critical hits"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:76
+msgid "One and a half times the damage. One hit in ten, as a rule."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:77
+msgid "Weaknesses"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:77
+msgid "A hit with an element the target is weak to is always critical, for double damage or more."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:78
+msgid "Finding them"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:78
+msgid "Analyze shows an enemy's weaknesses; a damage number marked Weak found one."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:79
+msgid "Resistance"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:79
+msgid "A quarter, half, three quarters or all of the damage taken off. Some enemies absorb it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:80
+msgid "Elements"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:80
+msgid "Beam, Spirit, Lightning, Fire and Ice; and Pierce, Slash and Hit."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:83 port/gpu/pcui/help_text.h:113 port/gpu/ui/battle.cpp:714
+msgid "Guard"
+msgstr "Abwehr"
+
+#: port/gpu/pcui/help_text.h:83
+msgid "Less damage, and the AP stay for a Tech Attack."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:84 port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:413
+#: port/gpu/pcui/page_party.cpp:272 port/gpu/pcui/page_pause.cpp:204 port/gpu/pcui/page_pause.cpp:287
+#: port/gpu/ui/battle.cpp:713 port/gpu/ui/photo.cpp:316 port/gpu/ui/photo.cpp:318
+msgid "Move"
+msgstr "Bewegen"
+
+#: port/gpu/pcui/help_text.h:84
+msgid "To the front or the back row. The back takes less from some attacks and has no near ones."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:85
+msgid "W-Item"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:85
+msgid "Two of the same item at once, on the whole party, for 6 AP."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:86
+msgid "No escape"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:86
+msgid "There is no command for it: only an item or an Ether made for it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:87 port/gpu/pcui/page_system.cpp:848
+msgid "After a fight"
+msgstr "Nach einem Kampf"
+
+#: port/gpu/pcui/help_text.h:87
+msgid "Statuses end with it. HP and EP stay as they are."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:90
+msgid "Pilots"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:90
+msgid "Set on the A.G.W.S. page. Not KOS-MOS or Ziggy."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:91
+msgid "Calling it"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:91
+msgid "A.G.W.S. in the sub-menu, where a fight allows it. The turn ends."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:92
+msgid "Its attacks"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:92
+msgid "The AP vary with the weapons. W-ACT, the same weapon on both arms, takes 6."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:93
+msgid "Aboard"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:93
+msgid "No items and no Ether. Leaving the machine ends the turn."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:94
+msgid "Its HP"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:94
+msgid "Once it reaches 0, it cannot be repaired in that fight."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:95 port/gpu/pcui/page_items.cpp:20 port/gpu/pcui/page_shop.cpp:24
+msgid "Weapons"
+msgstr "Waffen"
+
+#: port/gpu/pcui/help_text.h:95
+msgid "Three slots and a load of 3; a large weapon counts 2."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:101 port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:760
+#: port/gpu/ui/poker.cpp:267 port/gpu/ui/poker.cpp:380 port/runtime/hud.c:966
+msgid "Stop"
+msgstr "Stopp"
+
+#: port/gpu/pcui/help_text.h:101
+msgid "No turns, so it does not wear off by itself: a cure ends it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:102
+msgid "Sleep"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:102
+msgid "No turns until a hit wakes it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:103 port/gpu/pcui/page_system.cpp:562 port/gpu/ui/photo.cpp:87
+#: port/runtime/hud.c:966
+msgid "Slow"
+msgstr "Langsam"
+
+#: port/gpu/pcui/help_text.h:103
+msgid "Half as long again between turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:104
+msgid "Poison"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:104
+msgid "HP or EP lost after each of its turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:105 port/gpu/ui/battle.cpp:193
+msgid "Down"
+msgstr "Unten"
+
+#: port/gpu/pcui/help_text.h:105
+msgid "Attack, defense, accuracy or evasion lowered."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:106
+msgid "Seal"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:106
+msgid "Some attacks, the Ether or Boost cannot be used."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:107
+msgid "Confused"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:107 port/gpu/pcui/help_text.h:132
+msgid "Acts by itself."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:110
+msgid "Up"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:110
+msgid "Attack, defense, accuracy or evasion raised."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:111
+msgid "Haste"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:111
+msgid "A quarter or half less time between turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:112 port/gpu/pcui/help_text.h:222 port/gpu/ui/battle.cpp:592
+msgid "AP"
+msgstr "AP"
+
+#: port/gpu/pcui/help_text.h:112
+msgid "6 AP a turn instead of 4."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:113
+msgid "Less damage of a kind, no critical hits, or no statuses at all."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:114
+msgid "Revive"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:114
+msgid "Back on its feet once after a K.O."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:115 port/gpu/pcui/page_system.cpp:610
+msgid "Double"
+msgstr "Doppelt"
+
+#: port/gpu/pcui/help_text.h:115
+msgid "The next heal, Ether or status is twice as strong or lasts twice as long."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:118
+msgid "Turns left"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:118
+msgid "The number on a chip counts its own turns. At 1 it ends with the next one."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:119
+msgid "Cures"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:119
+msgid "Many cures take off a whole group at once, the good statuses in it too."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:120 port/gpu/pcui/help_text.h:228 port/gpu/pcui/help_text.h:253
+#: port/gpu/pcui/page_progress.cpp:40 port/gpu/pcui/page_shop.cpp:25 port/gpu/pcui/pcui.cpp:44
+#: port/runtime/pcmenu/pm_umn.c:853
+msgid "A.G.W.S."
+msgstr "A.G.W.S."
+
+#: port/gpu/pcui/help_text.h:120
+msgid "Getting in or out ends every status."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:121
+msgid "The fight's end"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:121
+msgid "Ends them all."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:127
+msgid "No turns until it is cured."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:128
+msgid "Longer between turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:129
+msgid "Loses HP or EP after each turn."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:130
+msgid "A stat lowered."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:131
+msgid "Some commands sealed."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:133
+msgid "No turns until hit."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:135
+msgid "A stat raised."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:136
+msgid "Shorter between turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:137
+msgid "6 AP a turn."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:138
+msgid "Takes less, or is protected."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:139
+msgid "Revives once after a K.O."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:140
+msgid "Twice the effect, once."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:143
+msgid "Ends after its next turn."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:144
+#, no-c-format
+msgid "Ends after %d of its turns."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:146
+msgid "A hit with one of these is always critical: double damage or more."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:150 port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_ether.cpp:54
+#: port/gpu/pcui/page_ether.cpp:315 port/gpu/pcui/page_ether.cpp:327 port/gpu/pcui/page_party.cpp:103
+#: port/gpu/pcui/page_system.cpp:875 port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:150
+#: port/runtime/pcmenu/pm_items.c:516
+msgid "E.Pts"
+msgstr "E.Pts"
+
+#: port/gpu/pcui/help_text.h:150
+msgid "Ether: evolve one into the next, or give one to somebody else."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:151 port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_equip.cpp:208
+#: port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_system.cpp:873 port/gpu/pcui/page_tech.cpp:135
+#: port/gpu/pcui/page_tech.cpp:138 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/screens.cpp:149
+#: port/runtime/pcmenu/pm_items.c:516
+msgid "T.Pts"
+msgstr "T.Pts"
+
+#: port/gpu/pcui/help_text.h:151
+msgid "Tech Attacks' power, speed and wait, and HP, EP and every stat but AGL."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:152 port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_party.cpp:103
+#: port/gpu/pcui/page_skills.cpp:40 port/gpu/pcui/page_system.cpp:877 port/gpu/pcui/page_umn.cpp:550
+#: port/gpu/ui/screens.cpp:150 port/runtime/pcmenu/pm_items.c:516
+msgid "S.Pts"
+msgstr "S.Pts"
+
+#: port/gpu/pcui/help_text.h:152
+msgid "Skills: draw one out of an accessory to keep it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:153
+msgid "Where from"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:153
+msgid "Enemies beaten, more under the slot's Points, and some items."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:154
+msgid "The limit"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:154
+msgid "9999 of each."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:157 port/gpu/pcui/page_system.cpp:213
+msgid "Set"
+msgstr "Festlegen"
+
+#: port/gpu/pcui/help_text.h:157
+msgid "Only a set Ether can be cast. Each has a weight; 12 in all."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:158 port/gpu/pcui/page_ether.cpp:189 port/gpu/pcui/page_ether.cpp:328
+msgid "Evolve"
+msgstr "Entwickeln"
+
+#: port/gpu/pcui/help_text.h:158
+msgid "E.Pts open the next Ether in its tree. The first one stays."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:159
+msgid "Give"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:159
+msgid "Somebody else learns it; the giver pays half its E.Pts."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:160 port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_ether.cpp:44
+#: port/gpu/pcui/page_ether.cpp:93 port/gpu/pcui/page_system.cpp:870 port/gpu/ui/battle.cpp:200
+#: port/gpu/ui/battle.cpp:594 port/gpu/ui/battle.cpp:761 port/gpu/ui/screens.cpp:149
+msgid "EP"
+msgstr "EP"
+
+#: port/gpu/pcui/help_text.h:160
+msgid "Casting takes EP."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:161
+msgid "Outside fights"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:161
+msgid "Some healing Ethers work from the menu too."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:164
+msgid "Six slots"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:164
+msgid "The first two take fast (HI) Tech Attacks only."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:165 port/gpu/pcui/page_book.cpp:341 port/gpu/pcui/page_party.cpp:89
+#: port/gpu/pcui/page_system.cpp:865 port/gpu/pcui/page_tech.cpp:186
+msgid "Level"
+msgstr "Level"
+
+#: port/gpu/pcui/help_text.h:165
+msgid "More power, step by step."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:166
+msgid "Speed and Wait"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:166
+msgid "Speed from LW to HI, once; Wait from A2 to A1 to A0."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:167
+msgid "New ones"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:167
+msgid "They come with levels and with the story."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:170
+msgid "From accessories"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:170
+msgid "Wear one that has a skill and draw it out with S.Pts. The accessory stays."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:171 port/gpu/pcui/page_skills.cpp:27
+msgid "Skill level"
+msgstr "Skill-Level"
+
+#: port/gpu/pcui/help_text.h:171
+msgid "How strong a skill can be drawn out. Levels 2 to 5: 200, 800, 1800, 4500 S.Pts."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:172
+msgid "Three slots"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:172
+msgid "A skill works while it is set."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:177 port/gpu/pcui/page_pause.cpp:211 port/gpu/pcui/page_system.cpp:769
+msgid "Large map"
+msgstr "Große Karte"
+
+#: port/gpu/pcui/help_text.h:177
+msgid "The minimap in the corner; its key, or a click on it, opens the large one."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:178 port/gpu/pcui/page_system.cpp:667
+msgid "Radar"
+msgstr "Radar"
+
+#: port/gpu/pcui/help_text.h:178
+msgid "People and enemies near by. \"Enemies alerted\" when one has seen you."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:179
+msgid "Area map"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:179
+msgid "The menu's Map page: the rooms seen, joined at their doors."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:180 port/gpu/pcui/hud_goal.cpp:57 port/gpu/pcui/page_pause.cpp:70
+#: port/gpu/pcui/page_pause.cpp:212 port/gpu/pcui/page_system.cpp:771
 msgid "Current goal"
 msgstr "Aktuelles Ziel"
+
+#: port/gpu/pcui/help_text.h:180
+msgid "What the story wants next."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:183
+msgid "Traps"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:183
+msgid "A fight that starts on one begins with its effect: Slow or Stop, +Critical, +1 Boost or Skill Lock."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:184
+msgid "Save points"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:184
+msgid "To save. Some items work only there or at an EVS point."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:185
+msgid "EVS points"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:185
+msgid "The Simulator and the mini-games start there."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:186 port/gpu/pcui/page_system.cpp:654 port/gpu/pcui/page_system.cpp:655
+#: port/gpu/pcui/page_system.cpp:772
+msgid "Quick heal"
+msgstr "Schnellheilung"
+
+#: port/gpu/pcui/help_text.h:186
+msgid "Heals the party while you explore: Ethers first, then items."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:189 port/gpu/pcui/page_umn.cpp:735 port/gpu/pcui/page_umn.cpp:743
+msgid "Mail"
+msgstr "Mail"
+
+#: port/gpu/pcui/help_text.h:189
+msgid "Letters; some can be answered, some bring attachments."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:190
+msgid "Database"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:190
+msgid "The Gnosis beaten and analyzed, and the story's keywords."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:191 port/gpu/pcui/page_umn.cpp:743
+msgid "Simulator"
+msgstr "Simulator"
+
+#: port/gpu/pcui/help_text.h:191
+msgid "Training areas, from an EVS point."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:192 port/gpu/pcui/page_umn.cpp:743
+msgid "Plug-ins"
+msgstr "Plug-ins"
+
+#: port/gpu/pcui/help_text.h:192
+msgid "What the U.M.N. can do so far."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:193
+msgid "When"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:193
+msgid "With Shion in the party, outside a few closed stretches of the story."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:198 port/gpu/pcui/page_save.cpp:58 port/gpu/pcui/page_system.cpp:597
+msgid "Autosave"
+msgstr "Automatisch speichern"
+
+#: port/gpu/pcui/help_text.h:198
+msgid "In each new room at most once a minute, and as a cutscene starts."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:199 port/gpu/pcui/page_save.cpp:59
+msgid "Quicksave"
+msgstr "Schnellspeicherstand"
+
+#: port/gpu/pcui/help_text.h:199
+msgid "F5 saves in the field; F9 loads it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:200 port/gpu/pcui/page_save.cpp:474 port/gpu/pcui/page_save.cpp:596
+#: port/gpu/ui/agws.cpp:616 port/gpu/ui/screens.cpp:219 port/gpu/ui/title.cpp:189 port/gpu/ui/xenomenu.cpp:208
+#: port/gpu/ui/xenomenu.cpp:209 port/gpu/ui/xenopacks.cpp:107 port/gpu/ui/xenopacks.cpp:107
+msgid "Continue"
+msgstr "Fortsetzen"
+
+#: port/gpu/pcui/help_text.h:200
+msgid "The title's Continue opens the newest save, whatever kind."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:201 port/gpu/pcui/page_system.cpp:596 port/gpu/pcui/page_system.cpp:830
+#: port/gpu/pcui/pcui.cpp:45
+msgid "Saves"
+msgstr "Spielstände"
+
+#: port/gpu/pcui/help_text.h:201
+msgid "The menu's Saves page saves, copies and names them; Load on the pause screen."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:204 port/gpu/pcui/page_pause.cpp:228 port/gpu/pcui/page_pause.cpp:301
+#: port/gpu/pcui/page_system.cpp:581 port/gpu/pcui/page_system.cpp:768
+msgid "Fast-forward"
+msgstr "Schnelldurchlauf"
+
+#: port/gpu/pcui/help_text.h:204
+msgid "Everything faster while it is held."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:205 port/gpu/pcui/page_pause.cpp:224 port/gpu/ui/battle.cpp:626
+msgid "Auto battle"
+msgstr "Auto-Kampf"
+
+#: port/gpu/pcui/help_text.h:205
+msgid "L3, or 1: the party fights by itself."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:206 port/gpu/pcui/page_system.cpp:544
+msgid "Battle speed"
+msgstr "Kampftempo"
+
+#: port/gpu/pcui/help_text.h:206
+msgid "Faster fights: Settings, Gameplay."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:207
+msgid "Skip a cutscene"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:207
+msgid "Hold it."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:210 port/gpu/pcui/page_system.cpp:564 port/gpu/ui/photo.cpp:102
+msgid "Camera"
+msgstr "Kamera"
+
+#: port/gpu/pcui/help_text.h:210
+msgid "Third person, turned with the mouse or the right stick: Settings, Gameplay."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:211 port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:775
+#: port/gpu/pcui/page_system.cpp:793 port/gpu/pcui/page_system.cpp:1500 port/gpu/ui/photo.cpp:343
+msgid "Photo mode"
+msgstr "Fotomodus"
+
+#: port/gpu/pcui/help_text.h:211
+msgid "A free camera for a picture."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:212 port/gpu/pcui/page_pause.cpp:231 port/gpu/pcui/page_system.cpp:777
+msgid "Screenshot"
+msgstr "Screenshot"
+
+#: port/gpu/pcui/help_text.h:212
+msgid "The scene without the menus and prompts."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:213
+msgid "Progress and Log"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:213
+msgid "What is left to find, the enemies met, and the story so far."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:214 port/gpu/pcui/page_newgame.cpp:297 port/gpu/pcui/page_pause.cpp:41
+#: port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_system.cpp:691 port/gpu/pcui/page_system.cpp:817
+#: port/gpu/ui/agws.cpp:109 port/gpu/ui/agws.cpp:170
+msgid "Controls"
+msgstr "Steuerung"
+
+#: port/gpu/pcui/help_text.h:214
+msgid "Every key and button, on the pause screen."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:219 port/gpu/pcui/page_newgame.cpp:392
+msgid "Fights"
+msgstr "Kämpfe"
+
+#: port/gpu/pcui/help_text.h:219
+msgid "Growing"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:219
+msgid "Field"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:219
+msgid "On PC"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:219 port/gpu/ui/xenomenu.cpp:248
+msgid "Tutorial"
+msgstr "Tutorial"
+
+#: port/gpu/pcui/help_text.h:221
+msgid "Turns"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:221
+msgid "Who acts when."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:222
+msgid "What a turn can do."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:223
+msgid "Three buttons, in chains."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:224
+msgid "Act out of turn."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:225
+msgid "Event slot"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:225
+msgid "A bonus that comes around."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:226
+msgid "Criticals"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:226
+msgid "Weak spots and elements."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:227
+msgid "Sub-menu"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:227
+msgid "What else a turn can do."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:228
+msgid "The machines the party can fly."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:231
+msgid "Harmful"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:231
+msgid "Red chips."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:232
+msgid "Helpful"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:232
+msgid "Green chips."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:233
+msgid "How they end"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:233
+msgid "Turns, cures and the rest."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:236
+msgid "What a fight gives besides EXP."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:237
+msgid "Spells, set and evolved."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:238 port/gpu/pcui/pcui.cpp:43
+msgid "Techs"
+msgstr "Techs"
+
+#: port/gpu/pcui/help_text.h:238
+msgid "Tech Attacks, made stronger."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:239 port/gpu/pcui/pcui.cpp:43
+msgid "Skills"
+msgstr "Skills"
+
+#: port/gpu/pcui/help_text.h:239
+msgid "Drawn out of accessories."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:242
+msgid "Maps"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:242
+msgid "Where you are, where to go."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:243
+msgid "In the rooms"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:243
+msgid "What is there to use."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:244 port/gpu/pcui/pcui.cpp:44
+msgid "U.M.N."
+msgstr "U.M.N."
+
+#: port/gpu/pcui/help_text.h:244
+msgid "Shion's network, in the menu."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:247
+msgid "Saving"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:247
+msgid "Saves made for you, and by you."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:248
+msgid "Less waiting."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:249 port/gpu/pcui/page_save.cpp:594 port/gpu/pcui/page_theater.cpp:274
+msgid "More"
+msgstr "Mehr"
+
+#: port/gpu/pcui/help_text.h:249
+msgid "What the PC version adds."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:253
+msgid "First fight"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:254
+msgid "The battle tutorial could not be read from the disc."
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:255
+#, no-c-format
+msgid "Page %d of %d"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:256
+msgid "Previous page"
+msgstr ""
+
+#: port/gpu/pcui/help_text.h:257
+msgid "Next page"
+msgstr ""
 
 #: port/gpu/pcui/hud_hint.cpp:117
 msgid "Hold to walk. Click people and things to use them. Right-click shoots"
 msgstr "Halten zum Gehen. Klick Leute und Dinge an, um sie zu benutzen. Rechtsklick schießt"
-
-#: port/gpu/pcui/hud_hint.cpp:117 port/gpu/pcui/page_mods.cpp:413 port/gpu/pcui/page_party.cpp:272
-#: port/gpu/pcui/page_pause.cpp:203 port/gpu/pcui/page_pause.cpp:279 port/gpu/ui/battle.cpp:685
-#: port/gpu/ui/photo.cpp:316 port/gpu/ui/photo.cpp:318
-msgid "Move"
-msgstr "Bewegen"
 
 #: port/gpu/pcui/hud_hint.cpp:118
 msgid "Look around"
@@ -569,7 +1624,7 @@ msgstr "Karte des Gebiets: Klick auf die kleine Karte"
 msgid "Map of the area"
 msgstr "Karte des Gebiets"
 
-#: port/gpu/pcui/hud_hint.cpp:122 port/gpu/pcui/page_pause.cpp:282
+#: port/gpu/pcui/hud_hint.cpp:122 port/gpu/pcui/page_pause.cpp:290
 msgid "Pause and settings"
 msgstr "Pause und Einstellungen"
 
@@ -863,16 +1918,16 @@ msgstr "Überspringen"
 #: port/gpu/pcui/pad_setup.cpp:238 port/gpu/pcui/page_agws.cpp:362 port/gpu/pcui/page_book.cpp:258
 #: port/gpu/pcui/page_equip.cpp:192 port/gpu/pcui/page_ether.cpp:162 port/gpu/pcui/page_items.cpp:87
 #: port/gpu/pcui/page_items.cpp:286 port/gpu/pcui/page_music.cpp:438 port/gpu/pcui/page_newgame.cpp:316
-#: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_party.cpp:152 port/gpu/pcui/page_pause.cpp:243
-#: port/gpu/pcui/page_pause.cpp:251 port/gpu/pcui/page_pause.cpp:289 port/gpu/pcui/page_progress.cpp:404
-#: port/gpu/pcui/page_save.cpp:590 port/gpu/pcui/page_shop.cpp:492 port/gpu/pcui/page_system.cpp:1495
-#: port/gpu/pcui/page_system.cpp:1649 port/gpu/pcui/page_system.cpp:1653 port/gpu/pcui/page_theater.cpp:279
-#: port/gpu/ui/agws.cpp:239 port/gpu/ui/agws.cpp:300 port/gpu/ui/agws.cpp:410 port/gpu/ui/battle.cpp:679
-#: port/gpu/ui/casino.cpp:281 port/gpu/ui/casino.cpp:324 port/gpu/ui/casino.cpp:329 port/gpu/ui/casino.cpp:330
-#: port/gpu/ui/casino.cpp:396 port/gpu/ui/casino.cpp:1020 port/gpu/ui/poker.cpp:378
-#: port/gpu/ui/xenocard.cpp:396 port/gpu/ui/xenocard.cpp:397 port/gpu/ui/xenohelp.cpp:271
-#: port/gpu/ui/xenohelp.cpp:276 port/gpu/ui/xenohelp.cpp:312 port/gpu/ui/xenomenu.cpp:133
-#: port/gpu/ui/xenomenu.cpp:308
+#: port/gpu/pcui/page_newgame.cpp:409 port/gpu/pcui/page_party.cpp:152 port/gpu/pcui/page_pause.cpp:244
+#: port/gpu/pcui/page_pause.cpp:251 port/gpu/pcui/page_pause.cpp:259 port/gpu/pcui/page_pause.cpp:297
+#: port/gpu/pcui/page_progress.cpp:404 port/gpu/pcui/page_save.cpp:590 port/gpu/pcui/page_shop.cpp:492
+#: port/gpu/pcui/page_system.cpp:1495 port/gpu/pcui/page_system.cpp:1649 port/gpu/pcui/page_system.cpp:1653
+#: port/gpu/pcui/page_theater.cpp:279 port/gpu/ui/agws.cpp:239 port/gpu/ui/agws.cpp:300
+#: port/gpu/ui/agws.cpp:410 port/gpu/ui/battle.cpp:707 port/gpu/ui/casino.cpp:281 port/gpu/ui/casino.cpp:324
+#: port/gpu/ui/casino.cpp:329 port/gpu/ui/casino.cpp:330 port/gpu/ui/casino.cpp:396 port/gpu/ui/casino.cpp:1020
+#: port/gpu/ui/poker.cpp:378 port/gpu/ui/xenocard.cpp:396 port/gpu/ui/xenocard.cpp:397
+#: port/gpu/ui/xenohelp.cpp:271 port/gpu/ui/xenohelp.cpp:276 port/gpu/ui/xenohelp.cpp:312
+#: port/gpu/ui/xenomenu.cpp:133 port/gpu/ui/xenomenu.cpp:308
 msgid "Back"
 msgstr "Zurück"
 
@@ -917,7 +1972,7 @@ msgid "Frame HP"
 msgstr "Rahmen-HP"
 
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_agws.cpp:259 port/gpu/pcui/page_agws.cpp:263
-#: port/gpu/pcui/page_items.cpp:29 port/gpu/pcui/page_pause.cpp:217 port/gpu/pcui/page_shop.cpp:26
+#: port/gpu/pcui/page_items.cpp:29 port/gpu/pcui/page_pause.cpp:218 port/gpu/pcui/page_shop.cpp:26
 msgid "Attack"
 msgstr "Angriff"
 
@@ -937,12 +1992,6 @@ msgstr "Agilität"
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_shop.cpp:26
 msgid "Weapon agility"
 msgstr "Waffen-Agilität"
-
-#: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_ether.cpp:44 port/gpu/pcui/page_ether.cpp:93
-#: port/gpu/pcui/page_system.cpp:870 port/gpu/ui/battle.cpp:198 port/gpu/ui/battle.cpp:566
-#: port/gpu/ui/battle.cpp:733 port/gpu/ui/screens.cpp:149
-msgid "EP"
-msgstr "EP"
 
 #: port/gpu/pcui/page_agws.cpp:56 port/gpu/pcui/page_items.cpp:34
 msgid "Ether attack"
@@ -994,7 +2043,7 @@ msgid "Weapon"
 msgstr "Waffe"
 
 #: port/gpu/pcui/page_agws.cpp:240 port/gpu/pcui/page_equip.cpp:19 port/gpu/pcui/page_items.cpp:20
-#: port/gpu/pcui/page_shop.cpp:24 port/gpu/ui/battle.cpp:567 port/gpu/ui/battle.cpp:568
+#: port/gpu/pcui/page_shop.cpp:24 port/gpu/ui/battle.cpp:595 port/gpu/ui/battle.cpp:596
 msgid "Ammo"
 msgstr "Munition"
 
@@ -1012,7 +2061,7 @@ msgstr "Generator"
 
 #: port/gpu/pcui/page_agws.cpp:249 port/gpu/pcui/page_agws.cpp:336 port/gpu/pcui/page_equip.cpp:87
 #: port/gpu/pcui/page_tech.cpp:112 port/gpu/ui/agws.cpp:335 port/gpu/ui/agws.cpp:374 port/gpu/ui/agws.cpp:460
-#: port/gpu/ui/agws.cpp:460 port/gpu/ui/battle.cpp:578
+#: port/gpu/ui/agws.cpp:460 port/gpu/ui/battle.cpp:606
 msgid "Empty"
 msgstr "Leer"
 
@@ -1148,7 +2197,7 @@ msgid "Stolen"
 msgstr "Gestohlen"
 
 #: port/gpu/pcui/page_book.cpp:305 port/gpu/pcui/page_book.cpp:361 port/gpu/pcui/page_book.cpp:362
-#: port/gpu/pcui/page_umn.cpp:572 port/gpu/pcui/page_umn.cpp:580 port/gpu/ui/dialog.cpp:375
+#: port/gpu/pcui/page_umn.cpp:572 port/gpu/pcui/page_umn.cpp:580 port/gpu/ui/dialog.cpp:377
 msgid "Nothing"
 msgstr "Nichts"
 
@@ -1164,12 +2213,7 @@ msgstr "Mal besiegt"
 msgid "Figures"
 msgstr "Werte"
 
-#: port/gpu/pcui/page_book.cpp:341 port/gpu/pcui/page_party.cpp:89 port/gpu/pcui/page_system.cpp:865
-#: port/gpu/pcui/page_tech.cpp:186
-msgid "Level"
-msgstr "Level"
-
-#: port/gpu/pcui/page_book.cpp:352 port/gpu/pcui/page_umn.cpp:561 port/gpu/ui/dialog.cpp:377
+#: port/gpu/pcui/page_book.cpp:352 port/gpu/pcui/page_umn.cpp:561 port/gpu/ui/dialog.cpp:379
 msgid "Weak to"
 msgstr "Schwach gegen"
 
@@ -1201,7 +2245,7 @@ msgstr "Nimmt keinen Schaden"
 msgid "A win gives"
 msgstr "Ein Sieg bringt"
 
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/dialog.cpp:379
+#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/dialog.cpp:382
 msgid "Experience"
 msgstr "Erfahrung"
 
@@ -1210,25 +2254,7 @@ msgstr "Erfahrung"
 msgid "Money"
 msgstr "Geld"
 
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_equip.cpp:208 port/gpu/pcui/page_party.cpp:103
-#: port/gpu/pcui/page_system.cpp:873 port/gpu/pcui/page_tech.cpp:135 port/gpu/pcui/page_tech.cpp:138
-#: port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/screens.cpp:149 port/runtime/pcmenu/pm_items.c:516
-msgid "T.Pts"
-msgstr "T.Pts"
-
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_ether.cpp:54 port/gpu/pcui/page_ether.cpp:315
-#: port/gpu/pcui/page_ether.cpp:327 port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_system.cpp:875
-#: port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:150 port/runtime/pcmenu/pm_items.c:516
-msgid "E.Pts"
-msgstr "E.Pts"
-
-#: port/gpu/pcui/page_book.cpp:379 port/gpu/pcui/page_party.cpp:103 port/gpu/pcui/page_skills.cpp:40
-#: port/gpu/pcui/page_system.cpp:877 port/gpu/pcui/page_umn.cpp:550 port/gpu/ui/screens.cpp:150
-#: port/runtime/pcmenu/pm_items.c:516
-msgid "S.Pts"
-msgstr "S.Pts"
-
-#: port/gpu/pcui/page_book.cpp:384 port/gpu/pcui/page_umn.cpp:574 port/gpu/ui/dialog.cpp:382
+#: port/gpu/pcui/page_book.cpp:384 port/gpu/pcui/page_umn.cpp:574 port/gpu/ui/dialog.cpp:385
 msgid "Drops"
 msgstr "Beute"
 
@@ -1259,39 +2285,39 @@ msgid "Defeat it to learn what a win gives. Analyze tells the rest."
 msgstr "Besiege ihn, um zu erfahren, was ein Sieg bringt. Analyze verrät den Rest."
 
 #: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:23 port/runtime/battle_text.c:173
-#: port/runtime/hud.c:563 port/runtime/hud.c:995
+#: port/runtime/hud.c:564 port/runtime/hud.c:996
 msgid "Beam"
 msgstr "Strahl"
 
 #: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:23 port/runtime/battle_text.c:174
-#: port/runtime/battle_text.c:174 port/runtime/hud.c:563 port/runtime/hud.c:995
+#: port/runtime/battle_text.c:174 port/runtime/hud.c:564 port/runtime/hud.c:996
 msgid "Spirit"
 msgstr "Geist"
 
 #: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:23 port/runtime/battle_text.c:173
-#: port/runtime/hud.c:563 port/runtime/hud.c:995
+#: port/runtime/hud.c:564 port/runtime/hud.c:996
 msgid "Lightning"
 msgstr "Blitz"
 
 #: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/battle_text.c:173
-#: port/runtime/hud.c:563 port/runtime/hud.c:995
+#: port/runtime/hud.c:564 port/runtime/hud.c:996
 msgid "Fire"
 msgstr "Feuer"
 
 #: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/battle_text.c:173
-#: port/runtime/hud.c:563 port/runtime/hud.c:995
+#: port/runtime/hud.c:564 port/runtime/hud.c:996
 msgid "Ice"
 msgstr "Eis"
 
-#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:562 port/runtime/hud.c:995
+#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:563 port/runtime/hud.c:996
 msgid "Pierce"
 msgstr "Stich"
 
-#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:562 port/runtime/hud.c:995
+#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:563 port/runtime/hud.c:996
 msgid "Slash"
 msgstr "Schnitt"
 
-#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:562 port/runtime/hud.c:995
+#: port/gpu/pcui/page_book.cpp:403 port/gpu/pcui/page_tech.cpp:24 port/runtime/hud.c:563 port/runtime/hud.c:996
 msgid "Hit"
 msgstr "Schlag"
 
@@ -1433,9 +2459,9 @@ msgstr "Ordner des Berichts öffnen"
 msgid "Close"
 msgstr "Schließen"
 
-#: port/gpu/pcui/page_crash.cpp:187 port/gpu/pcui/page_music.cpp:432 port/gpu/pcui/page_pause.cpp:102
+#: port/gpu/pcui/page_crash.cpp:187 port/gpu/pcui/page_music.cpp:432 port/gpu/pcui/page_pause.cpp:103
 #: port/gpu/pcui/page_save.cpp:593 port/gpu/pcui/page_setup.cpp:200 port/gpu/pcui/page_system.cpp:1560
-#: port/gpu/ui/agws.cpp:145 port/gpu/ui/battle.cpp:715 port/gpu/ui/casino.cpp:282 port/gpu/ui/casino.cpp:286
+#: port/gpu/ui/agws.cpp:145 port/gpu/ui/battle.cpp:743 port/gpu/ui/casino.cpp:282 port/gpu/ui/casino.cpp:286
 #: port/gpu/ui/poker.cpp:381 port/gpu/ui/xenomenu.cpp:133 port/gpu/ui/xenomenu.cpp:308
 msgid "Choose"
 msgstr "Auswählen"
@@ -1631,10 +2657,6 @@ msgstr "Zu %s entwickeln?"
 msgid "Evolve this Ether?"
 msgstr "Diesen Ether entwickeln?"
 
-#: port/gpu/pcui/page_ether.cpp:189 port/gpu/pcui/page_ether.cpp:328
-msgid "Evolve"
-msgstr "Entwickeln"
-
 #: port/gpu/pcui/page_ether.cpp:204
 #, c-format
 msgid "%s (knows it)"
@@ -1714,17 +2736,13 @@ msgid "Ether tree"
 msgstr "Ether-Baum"
 
 #: port/gpu/pcui/page_items.cpp:20 port/gpu/pcui/page_shop.cpp:24 port/gpu/pcui/pcui.cpp:42
-#: port/gpu/ui/battle.cpp:685 port/gpu/ui/battle.cpp:731 port/runtime/pcmenu/pm_umn.c:853
+#: port/gpu/ui/battle.cpp:713 port/gpu/ui/battle.cpp:759 port/runtime/pcmenu/pm_umn.c:853
 msgid "Items"
 msgstr "Items"
 
 #: port/gpu/pcui/page_items.cpp:20
 msgid "Key items"
 msgstr "Schlüssel-Items"
-
-#: port/gpu/pcui/page_items.cpp:20 port/gpu/pcui/page_shop.cpp:24
-msgid "Weapons"
-msgstr "Waffen"
 
 #: port/gpu/pcui/page_items.cpp:20 port/gpu/pcui/page_shop.cpp:24
 msgid "Accessories"
@@ -1896,7 +2914,7 @@ msgstr "Dieses Item ist nur im Kampf verwendbar."
 msgid "This item can't be used."
 msgstr "Dieses Item lässt sich nicht verwenden."
 
-#: port/gpu/pcui/page_items.cpp:285 port/gpu/pcui/page_items.cpp:290 port/gpu/ui/battle.cpp:772
+#: port/gpu/pcui/page_items.cpp:285 port/gpu/pcui/page_items.cpp:290 port/gpu/ui/battle.cpp:800
 #: port/gpu/ui/hud.cpp:442
 msgctxt "verb"
 msgid "Use"
@@ -2491,7 +3509,7 @@ msgid "%d of %d pieces heard. The music of cutscenes and movies plays with them,
 msgstr "%d von %d Stücken gehört. Die Musik von Zwischensequenzen und Filmen läuft mit ihnen, unter Szenen."
 
 #: port/gpu/pcui/page_music.cpp:431 port/gpu/pcui/page_music.cpp:434 port/gpu/pcui/page_pause.cpp:39
-#: port/gpu/pcui/page_pause.cpp:103 port/gpu/ui/agws.cpp:622 port/gpu/ui/screens.cpp:69
+#: port/gpu/pcui/page_pause.cpp:104 port/gpu/ui/agws.cpp:622 port/gpu/ui/screens.cpp:69
 #: port/gpu/ui/screens.cpp:70
 msgid "Resume"
 msgstr "Fortsetzen"
@@ -2652,10 +3670,6 @@ msgstr "Nie behalten: Schlüssel-Items, Segment-Address-Decoder, E-Mails, die Fl
 msgid "%04d-%02d-%02d, %s played"
 msgstr "%3$02d.%2$02d.%1$04d, %4$s gespielt"
 
-#: port/gpu/pcui/page_newgame.cpp:170 port/gpu/pcui/page_system.cpp:537
-msgid "Difficulty"
-msgstr "Schwierigkeit"
-
 #: port/gpu/pcui/page_newgame.cpp:171
 msgid "Start from a finished game"
 msgstr "Mit einem beendeten Spiel beginnen"
@@ -2710,12 +3724,6 @@ msgstr "Episode I"
 msgid "The story from the beginning, with the original start: levels, items and money as on the disc."
 msgstr "Die Geschichte von vorn, mit dem ursprünglichen Start: Level, Items und Geld wie auf der Disc."
 
-#: port/gpu/pcui/page_newgame.cpp:297 port/gpu/pcui/page_pause.cpp:41 port/gpu/pcui/page_pause.cpp:330
-#: port/gpu/pcui/page_system.cpp:691 port/gpu/pcui/page_system.cpp:817 port/gpu/ui/agws.cpp:109
-#: port/gpu/ui/agws.cpp:170
-msgid "Controls"
-msgstr "Steuerung"
-
 #: port/gpu/pcui/page_newgame.cpp:301
 msgid "The rest is shown the first time it is of use."
 msgstr "Der Rest wird gezeigt, wenn er zum ersten Mal nützt."
@@ -2745,10 +3753,6 @@ msgstr "Wähle, wie du spielen willst, oder beginne neu mit einem beendeten Spie
 #: port/gpu/pcui/page_newgame.cpp:356
 msgid "Choose how to play. The difficulty can be changed at any time in the settings."
 msgstr "Wähle, wie du spielen willst. Die Schwierigkeit lässt sich jederzeit in den Einstellungen ändern."
-
-#: port/gpu/pcui/page_newgame.cpp:392
-msgid "Fights"
-msgstr "Kämpfe"
 
 #: port/gpu/pcui/page_newgame.cpp:392
 msgid "Randomizer"
@@ -2847,155 +3851,140 @@ msgstr "%s ist nicht bei der Gruppe."
 msgid "Settings"
 msgstr "Einstellungen"
 
-#: port/gpu/pcui/page_pause.cpp:44 port/gpu/pcui/page_pause.cpp:330 port/gpu/pcui/page_save.cpp:131
+#: port/gpu/pcui/page_pause.cpp:42 port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/pcui.cpp:46
+#: port/gpu/ui/casino.cpp:755 port/gpu/ui/casino.cpp:958 port/gpu/ui/xenocard.cpp:634
+#: port/gpu/ui/xenodeck.cpp:372 port/gpu/ui/xenohelp.cpp:165 port/gpu/ui/xenomenu.cpp:244
+#: port/gpu/ui/xenomenu.cpp:248 port/gpu/ui/xenomenu.cpp:308 port/gpu/ui/xenoslots.cpp:199
+msgid "Help"
+msgstr "Hilfe"
+
+#: port/gpu/pcui/page_pause.cpp:45 port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/page_save.cpp:131
 #: port/gpu/pcui/page_save.cpp:197 port/gpu/pcui/page_save.cpp:207
 msgid "Load"
 msgstr "Laden"
 
-#: port/gpu/pcui/page_pause.cpp:52 port/gpu/pcui/page_system.cpp:775 port/gpu/pcui/page_system.cpp:793
-#: port/gpu/pcui/page_system.cpp:1500 port/gpu/ui/photo.cpp:343
-msgid "Photo mode"
-msgstr "Fotomodus"
-
-#: port/gpu/pcui/page_pause.cpp:53 port/gpu/pcui/page_system.cpp:1501
+#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1501
 msgid "Restart now"
 msgstr "Jetzt neu starten"
 
-#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1503
+#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1503
 msgid "Back to the Theater"
 msgstr "Zurück ins Theater"
 
-#: port/gpu/pcui/page_pause.cpp:54 port/gpu/pcui/page_system.cpp:1504 port/gpu/ui/screens.cpp:49
+#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1504 port/gpu/ui/screens.cpp:49
 msgid "Quit to title"
 msgstr "Zum Titelbildschirm"
 
-#: port/gpu/pcui/page_pause.cpp:55 port/gpu/pcui/page_system.cpp:1505
+#: port/gpu/pcui/page_pause.cpp:56 port/gpu/pcui/page_system.cpp:1505
 msgid "Quit to desktop"
 msgstr "Spiel beenden"
 
-#: port/gpu/pcui/page_pause.cpp:183 port/gpu/pcui/page_system.cpp:714 port/gpu/ui/agws.cpp:177
+#: port/gpu/pcui/page_pause.cpp:184 port/gpu/pcui/page_system.cpp:714 port/gpu/ui/agws.cpp:177
 msgid "Keyboard"
 msgstr "Tastatur"
 
-#: port/gpu/pcui/page_pause.cpp:204 port/gpu/pcui/page_pause.cpp:280 port/gpu/pcui/page_pause.cpp:287
+#: port/gpu/pcui/page_pause.cpp:205 port/gpu/pcui/page_pause.cpp:288 port/gpu/pcui/page_pause.cpp:295
 msgid "Talk, look, confirm"
 msgstr "Reden, ansehen, bestätigen"
 
-#: port/gpu/pcui/page_pause.cpp:206 port/gpu/pcui/page_pause.cpp:281 port/gpu/ui/xenocard.cpp:633
-#: port/gpu/ui/xenomenu.cpp:87 port/runtime/hud.c:635
+#: port/gpu/pcui/page_pause.cpp:207 port/gpu/pcui/page_pause.cpp:289 port/gpu/ui/xenocard.cpp:633
+#: port/gpu/ui/xenomenu.cpp:87 port/runtime/hud.c:636
 msgid "Menu"
 msgstr "Menü"
 
-#: port/gpu/pcui/page_pause.cpp:207
+#: port/gpu/pcui/page_pause.cpp:208
 msgid "Skip a cutscene (hold)"
 msgstr "Zwischensequenz überspringen (halten)"
 
-#: port/gpu/pcui/page_pause.cpp:208
+#: port/gpu/pcui/page_pause.cpp:209
 msgid "Walk slowly (hold)"
 msgstr "Langsam gehen (halten)"
 
-#: port/gpu/pcui/page_pause.cpp:209 port/gpu/pcui/page_system.cpp:740
+#: port/gpu/pcui/page_pause.cpp:210 port/gpu/pcui/page_system.cpp:740
 msgid "Shoot"
 msgstr "Schießen"
 
-#: port/gpu/pcui/page_pause.cpp:210 port/gpu/pcui/page_system.cpp:769
-msgid "Large map"
-msgstr "Große Karte"
-
-#: port/gpu/pcui/page_pause.cpp:214
+#: port/gpu/pcui/page_pause.cpp:215
 msgid "Heal the party"
 msgstr "Gruppe heilen"
 
-#: port/gpu/pcui/page_pause.cpp:215
+#: port/gpu/pcui/page_pause.cpp:216
 msgid "Turn the camera"
 msgstr "Kamera drehen"
 
-#: port/gpu/pcui/page_pause.cpp:218
+#: port/gpu/pcui/page_pause.cpp:219
 msgid "Choose a target"
 msgstr "Ziel wählen"
 
-#: port/gpu/pcui/page_pause.cpp:219
+#: port/gpu/pcui/page_pause.cpp:220
 msgid "Battle menu, end turn"
 msgstr "Kampfmenü, Zug beenden"
 
-#: port/gpu/pcui/page_pause.cpp:220
+#: port/gpu/pcui/page_pause.cpp:221
 msgid "Boost (hold)"
 msgstr "Boost (halten)"
 
-#: port/gpu/pcui/page_pause.cpp:221
+#: port/gpu/pcui/page_pause.cpp:222
 msgid "Show attack names"
 msgstr "Angriffsnamen zeigen"
 
-#: port/gpu/pcui/page_pause.cpp:223 port/gpu/ui/battle.cpp:598
-msgid "Auto battle"
-msgstr "Auto-Kampf"
-
-#: port/gpu/pcui/page_pause.cpp:226
+#: port/gpu/pcui/page_pause.cpp:227
 msgid "Pause, settings"
 msgstr "Pause, Einstellungen"
 
-#: port/gpu/pcui/page_pause.cpp:227 port/gpu/pcui/page_pause.cpp:293 port/gpu/pcui/page_system.cpp:581
-#: port/gpu/pcui/page_system.cpp:768
-msgid "Fast-forward"
-msgstr "Schnelldurchlauf"
-
-#: port/gpu/pcui/page_pause.cpp:228 port/gpu/pcui/page_system.cpp:774 port/gpu/pcui/page_system.cpp:782
+#: port/gpu/pcui/page_pause.cpp:229 port/gpu/pcui/page_system.cpp:774 port/gpu/pcui/page_system.cpp:782
 msgid "Quick save"
 msgstr "Schnellspeichern"
 
-#: port/gpu/pcui/page_pause.cpp:229 port/gpu/pcui/page_system.cpp:783
+#: port/gpu/pcui/page_pause.cpp:230 port/gpu/pcui/page_system.cpp:783
 msgid "Quick load"
 msgstr "Schnellladen"
 
-#: port/gpu/pcui/page_pause.cpp:230 port/gpu/pcui/page_system.cpp:777
-msgid "Screenshot"
-msgstr "Screenshot"
-
-#: port/gpu/pcui/page_pause.cpp:231 port/gpu/pcui/page_system.cpp:785
+#: port/gpu/pcui/page_pause.cpp:232 port/gpu/pcui/page_system.cpp:785
 msgid "Fullscreen"
 msgstr "Vollbild"
 
-#: port/gpu/pcui/page_pause.cpp:234
+#: port/gpu/pcui/page_pause.cpp:235
 msgid "Exploring"
 msgstr "Beim Erkunden"
 
-#: port/gpu/pcui/page_pause.cpp:235
+#: port/gpu/pcui/page_pause.cpp:236
 msgid "In battle"
 msgstr "Im Kampf"
 
-#: port/gpu/pcui/page_pause.cpp:236
+#: port/gpu/pcui/page_pause.cpp:237
 msgid "Anywhere"
 msgstr "Überall"
 
-#: port/gpu/pcui/page_pause.cpp:238
+#: port/gpu/pcui/page_pause.cpp:239
 msgid "Change keys and buttons"
 msgstr "Tasten ändern"
 
-#: port/gpu/pcui/page_pause.cpp:242
+#: port/gpu/pcui/page_pause.cpp:243
 msgid "Change bindings"
 msgstr "Belegung ändern"
 
-#: port/gpu/pcui/page_pause.cpp:250
+#: port/gpu/pcui/page_pause.cpp:258
 msgid "Reading the saves…"
 msgstr "Spielstände werden gelesen …"
 
-#: port/gpu/pcui/page_pause.cpp:286
+#: port/gpu/pcui/page_pause.cpp:294
 msgid "Move: click the floor"
 msgstr "Bewegen: auf den Boden klicken"
 
-#: port/gpu/pcui/page_pause.cpp:286
+#: port/gpu/pcui/page_pause.cpp:294
 msgid "Move: hold the button"
 msgstr "Bewegen: Taste halten"
 
-#: port/gpu/pcui/page_pause.cpp:288
+#: port/gpu/pcui/page_pause.cpp:296
 msgid "Menu and settings"
 msgstr "Menü und Einstellungen"
 
-#: port/gpu/pcui/page_pause.cpp:290
+#: port/gpu/pcui/page_pause.cpp:298
 msgid "Pause or fast-forward a cutscene"
 msgstr "Zwischensequenz anhalten oder vorspulen"
 
-#: port/gpu/pcui/page_pause.cpp:330 port/gpu/pcui/pcui.cpp:241 port/gpu/pcui/pcui.cpp:245
+#: port/gpu/pcui/page_pause.cpp:338 port/gpu/pcui/pcui.cpp:241 port/gpu/pcui/pcui.cpp:245
 #: port/gpu/ui/agws.cpp:629 port/gpu/ui/screens.cpp:67
 msgid "Paused"
 msgstr "Pausiert"
@@ -3088,11 +4077,6 @@ msgstr "Wörter in der Datenbank"
 msgid "Keywords in the U.M.N. database. The story adds them."
 msgstr "Stichwörter in der U.M.N.-Datenbank. Die Geschichte fügt sie hinzu."
 
-#: port/gpu/pcui/page_progress.cpp:38 port/gpu/pcui/pcui.cpp:42 port/gpu/ui/battle.cpp:685
-#: port/gpu/ui/battle.cpp:731 port/runtime/battle_text.c:173
-msgid "Ether"
-msgstr "Ether"
-
 #: port/gpu/pcui/page_progress.cpp:38
 msgid "Ethers learned"
 msgstr "Gelernte Ether"
@@ -3101,11 +4085,6 @@ msgstr "Gelernte Ether"
 msgid "Ethers learned by the characters they belong to."
 msgstr "Ether, die die Figuren gelernt haben, denen sie gehören."
 
-#: port/gpu/pcui/page_progress.cpp:39 port/gpu/pcui/page_tech.cpp:135 port/gpu/pcui/page_tech.cpp:247
-#: port/gpu/pcui/page_tech.cpp:248 port/gpu/ui/battle.cpp:664
-msgid "Tech Attacks"
-msgstr "Tech-Angriffe"
-
 #: port/gpu/pcui/page_progress.cpp:39
 msgid "Tech Attacks learned"
 msgstr "Gelernte Tech-Angriffe"
@@ -3113,11 +4092,6 @@ msgstr "Gelernte Tech-Angriffe"
 #: port/gpu/pcui/page_progress.cpp:39
 msgid "Tech Attacks learned. Most come with a level, some with the story or an email."
 msgstr "Gelernte Tech-Angriffe. Die meisten kommen mit einem Level, manche mit der Geschichte oder einer E-Mail."
-
-#: port/gpu/pcui/page_progress.cpp:40 port/gpu/pcui/page_shop.cpp:25 port/gpu/pcui/pcui.cpp:44
-#: port/runtime/pcmenu/pm_umn.c:853
-msgid "A.G.W.S."
-msgstr "A.G.W.S."
 
 #: port/gpu/pcui/page_progress.cpp:40
 msgid "A.G.W.S. in the party"
@@ -3379,14 +4353,6 @@ msgstr "Unbekannter Ort"
 msgid "Scene start"
 msgstr "Szenenanfang"
 
-#: port/gpu/pcui/page_save.cpp:58 port/gpu/pcui/page_system.cpp:597
-msgid "Autosave"
-msgstr "Automatisch speichern"
-
-#: port/gpu/pcui/page_save.cpp:59
-msgid "Quicksave"
-msgstr "Schnellspeicherstand"
-
 #: port/gpu/pcui/page_save.cpp:60
 msgid "Imported"
 msgstr "Importiert"
@@ -3475,7 +4441,7 @@ msgstr "%d. %s %d:%02d"
 msgid "%d %s %d"
 msgstr "%d. %s %d"
 
-#: port/gpu/pcui/page_save.cpp:116 port/runtime/pcmenu/pm_core.c:228
+#: port/gpu/pcui/page_save.cpp:116 port/runtime/pcmenu/pm_core.c:229
 msgid "Saved."
 msgstr "Gespeichert."
 
@@ -3657,12 +4623,6 @@ msgstr "Seed, %s"
 msgid "Starts at the room entrance."
 msgstr "Beginnt am Raumeingang."
 
-#: port/gpu/pcui/page_save.cpp:474 port/gpu/pcui/page_save.cpp:596 port/gpu/ui/agws.cpp:616
-#: port/gpu/ui/screens.cpp:219 port/gpu/ui/title.cpp:189 port/gpu/ui/xenomenu.cpp:208
-#: port/gpu/ui/xenomenu.cpp:209 port/gpu/ui/xenopacks.cpp:107 port/gpu/ui/xenopacks.cpp:107
-msgid "Continue"
-msgstr "Fortsetzen"
-
 #: port/gpu/pcui/page_save.cpp:474
 msgid "Import a save"
 msgstr "Spielstand importieren"
@@ -3702,10 +4662,6 @@ msgstr "Importieren"
 #: port/gpu/pcui/page_save.cpp:548
 msgid "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu, .max, .psv) on this window, or select Import."
 msgstr "Du kannst Spielstände von einer PS2 fortsetzen. Zieh ein Memory-Card-Image (.ps2) oder eine Spielstand-Datei (.psu, .max, .psv) auf dieses Fenster oder wähle Importieren."
-
-#: port/gpu/pcui/page_save.cpp:594 port/gpu/pcui/page_theater.cpp:274
-msgid "More"
-msgstr "Mehr"
 
 #: port/gpu/pcui/page_save.cpp:596
 msgid "Continue without saving"
@@ -4022,7 +4978,7 @@ msgid "Upgrade for someone"
 msgstr "Verbesserung für jemanden"
 
 #: port/gpu/pcui/page_shop.cpp:552 port/gpu/pcui/page_shop.cpp:593 port/gpu/pcui/page_shop.cpp:631
-#: port/gpu/ui/battle.cpp:733
+#: port/gpu/ui/battle.cpp:761
 msgid "Owned"
 msgstr "Im Besitz"
 
@@ -4302,10 +5258,6 @@ msgstr "Reparaturen"
 msgid "Leave"
 msgstr "Verlassen"
 
-#: port/gpu/pcui/page_skills.cpp:27
-msgid "Skill level"
-msgstr "Skill-Level"
-
 #. S.Pts, the Skill points: what learns a skill from an accessory
 #: port/gpu/pcui/page_skills.cpp:34
 #, c-format
@@ -4461,10 +5413,6 @@ msgstr "Nicht während eines Kampfes."
 msgid "A number from %s to %s."
 msgstr "Eine Zahl von %s bis %s."
 
-#: port/gpu/pcui/page_system.cpp:213
-msgid "Set"
-msgstr "Festlegen"
-
 #: port/gpu/pcui/page_system.cpp:219
 msgid "Type a number."
 msgstr "Gib eine Zahl ein."
@@ -4590,7 +5538,7 @@ msgstr "Wie breit Szenen gezeigt werden. Sie wurden für 4:3 inszeniert; ein bre
 #: port/gpu/pcui/page_system.cpp:374 port/gpu/pcui/page_system.cpp:439 port/gpu/pcui/page_system.cpp:442
 #: port/gpu/pcui/page_system.cpp:445 port/gpu/pcui/page_system.cpp:452 port/gpu/pcui/page_system.cpp:453
 #: port/gpu/pcui/page_system.cpp:454 port/gpu/pcui/page_system.cpp:455 port/gpu/pcui/page_system.cpp:456
-#: port/gpu/pcui/page_system.cpp:713 port/gpu/ui/dialog.cpp:72 port/gpu/ui/dialog.cpp:74
+#: port/gpu/pcui/page_system.cpp:713 port/gpu/ui/dialog.cpp:73 port/gpu/ui/dialog.cpp:75
 msgid "Auto"
 msgstr "Automatisch"
 
@@ -5468,10 +6416,6 @@ msgid "Changes the damage dealt and taken in fights, the experience, points and 
 msgstr "Ändert den Schaden, den du in Kämpfen austeilst und einsteckst, die Erfahrung, Punkte und das Geld, die sie bringen, und wie schnell sich die Boost-Leiste füllt. Gegner behalten ihre HP, Story-Kämpfe laufen also wie vorgesehen. Du kannst es jederzeit ändern."
 
 #: port/gpu/pcui/page_system.cpp:544
-msgid "Battle speed"
-msgstr "Kampftempo"
-
-#: port/gpu/pcui/page_system.cpp:544
 msgid "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace."
 msgstr "Beschleunigt Angriffe, Ether und gegnerische Züge. Menüs und Texte behalten ihr Tempo."
 
@@ -5576,17 +6520,9 @@ msgstr "Tempo von Automatisch weiter"
 msgid "How long a page stays, depending on how much there is to read."
 msgstr "Wie lange eine Seite bleibt, je nachdem, wie viel zu lesen ist."
 
-#: port/gpu/pcui/page_system.cpp:562 port/gpu/ui/photo.cpp:87 port/runtime/hud.c:965
-msgid "Slow"
-msgstr "Langsam"
-
 #: port/gpu/pcui/page_system.cpp:563
 msgid "Auto-advance text is off."
 msgstr "Text automatisch weiter ist aus."
-
-#: port/gpu/pcui/page_system.cpp:564 port/gpu/ui/photo.cpp:102
-msgid "Camera"
-msgstr "Kamera"
 
 #: port/gpu/pcui/page_system.cpp:565
 msgid "Camera mode"
@@ -5813,10 +6749,6 @@ msgstr "Unzensierte Dateien"
 msgid "The folder with the uncensored movie. Default: \"uncensored\" next to the game."
 msgstr "Der Ordner mit dem unzensierten Film. Standard: „uncensored“ neben dem Spiel."
 
-#: port/gpu/pcui/page_system.cpp:596 port/gpu/pcui/page_system.cpp:830 port/gpu/pcui/pcui.cpp:45
-msgid "Saves"
-msgstr "Spielstände"
-
 #: port/gpu/pcui/page_system.cpp:597
 msgid "Saves when you enter a room, at most once a minute."
 msgstr "Speichert, wenn du einen Raum betrittst, höchstens einmal pro Minute."
@@ -5826,8 +6758,8 @@ msgid "Autosave at scenes"
 msgstr "Bei Szenen automatisch speichern"
 
 #: port/gpu/pcui/page_system.cpp:598
-msgid "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there."
-msgstr "Speichert auch am Anfang jeder Zwischensequenz, damit du in einer langen Folge von Szenen aufhören und dort weitermachen kannst."
+msgid "Also saves as each cutscene starts."
+msgstr ""
 
 #: port/gpu/pcui/page_system.cpp:600
 msgid "Save anywhere"
@@ -5893,10 +6825,6 @@ msgstr "Wie schnell das Spiel selbst läuft: alles außer dem Ton. Für flüssig
 #: port/gpu/pcui/page_system.cpp:610
 msgid "Half"
 msgstr "Halb"
-
-#: port/gpu/pcui/page_system.cpp:610
-msgid "Double"
-msgstr "Doppelt"
 
 #: port/gpu/pcui/page_system.cpp:610
 msgid "As fast as possible"
@@ -6041,10 +6969,6 @@ msgstr "Erkundungshinweise"
 msgid "Says when an area still has something to find. The Progress page lists what."
 msgstr "Sagt, wenn es in einem Gebiet noch etwas zu finden gibt. Die Seite Fortschritt listet auf, was."
 
-#: port/gpu/pcui/page_system.cpp:654 port/gpu/pcui/page_system.cpp:655 port/gpu/pcui/page_system.cpp:772
-msgid "Quick heal"
-msgstr "Schnellheilung"
-
 #: port/gpu/pcui/page_system.cpp:655
 #, no-c-format
 msgid "One press heals the party while you explore, without opening the menu (Controls, Port controls has the key). It heals everybody under 90% HP and says what it used."
@@ -6134,10 +7058,6 @@ msgstr "Mittel"
 #: port/gpu/pcui/page_system.cpp:666 port/gpu/pcui/page_system.cpp:822
 msgid "Large"
 msgstr "Groß"
-
-#: port/gpu/pcui/page_system.cpp:667
-msgid "Radar"
-msgstr "Radar"
 
 #: port/gpu/pcui/page_system.cpp:667
 msgid "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."
@@ -6673,11 +7593,6 @@ msgstr "Kombinierte Waffe"
 msgid "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button."
 msgstr "Feuert eine beidhändige Waffe oder den kombinierten Angriff, den manche Waffenpaare haben. Auch die mittlere Maustaste."
 
-#: port/gpu/pcui/page_system.cpp:761 port/gpu/ui/agws.cpp:158 port/gpu/ui/agws.cpp:296 port/gpu/ui/agws.cpp:408
-#: port/gpu/ui/agws.cpp:539 port/gpu/ui/battle.cpp:228 port/gpu/ui/battle.cpp:625
-msgid "Boost"
-msgstr "Boost"
-
 #: port/gpu/pcui/page_system.cpp:761 port/gpu/ui/agws.cpp:158
 msgid "Tap to dash. Hold to keep boosting while the booster lasts."
 msgstr "Antippen für einen Sprint. Halten, um zu boosten, solange der Booster reicht."
@@ -7070,10 +7985,6 @@ msgstr "Boost immer bereit"
 msgid "Every character can Boost at any time in a fight."
 msgstr "Jede Figur kann im Kampf jederzeit boosten."
 
-#: port/gpu/pcui/page_system.cpp:848
-msgid "After a fight"
-msgstr "Nach einem Kampf"
-
 #: port/gpu/pcui/page_system.cpp:849
 msgid "Item drops"
 msgstr "Item-Beute"
@@ -7154,7 +8065,7 @@ msgstr "Die Figur, für die die Zeilen darunter gelten. Wähle sie aus, um aus e
 msgid "Levels only go up, each with the stats and Skills it brings, as experience would give them."
 msgstr "Level gehen nur nach oben, jedes mit den Werten und Skills, die es bringt, so wie Erfahrung sie geben würde."
 
-#: port/gpu/pcui/page_system.cpp:867 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/battle.cpp:191
+#: port/gpu/pcui/page_system.cpp:867 port/gpu/pcui/page_umn.cpp:549 port/gpu/ui/battle.cpp:193
 #: port/gpu/ui/screens.cpp:149 port/gpu/ui/xenocard.cpp:491
 msgid "HP"
 msgstr "HP"
@@ -7482,7 +8393,7 @@ msgstr "Sie erscheinen auf der Seite Fortschritt, jeder mit seinem Abzeichen."
 msgid "Next section"
 msgstr "Nächster Bereich"
 
-#: port/gpu/pcui/page_tech.cpp:20 port/runtime/hud.c:543
+#: port/gpu/pcui/page_tech.cpp:20 port/runtime/hud.c:544
 msgid "Near"
 msgstr "Nah"
 
@@ -7558,10 +8469,6 @@ msgstr "Gegner besiegt"
 #: port/gpu/pcui/page_tech.cpp:184 port/gpu/pcui/page_tech.cpp:247
 msgid "Upgrades"
 msgstr "Verbesserungen"
-
-#: port/gpu/pcui/page_tech.cpp:186 port/gpu/ui/agws.cpp:295 port/gpu/ui/agws.cpp:406
-msgid "Speed"
-msgstr "Geschwindigkeit"
 
 #: port/gpu/pcui/page_tech.cpp:186
 msgid "Recovery"
@@ -7965,18 +8872,6 @@ msgstr "Das U.M.N. konnte nicht von der Disc gelesen werden."
 msgid "Try again"
 msgstr "Erneut versuchen"
 
-#: port/gpu/pcui/page_umn.cpp:735 port/gpu/pcui/page_umn.cpp:743
-msgid "Mail"
-msgstr "Mail"
-
-#: port/gpu/pcui/page_umn.cpp:743
-msgid "Simulator"
-msgstr "Simulator"
-
-#: port/gpu/pcui/page_umn.cpp:743
-msgid "Plug-ins"
-msgstr "Plug-ins"
-
 #: port/gpu/pcui/page_umn.cpp:765
 #, c-format
 msgid "%d mail, %d unread"
@@ -8015,23 +8910,11 @@ msgstr "Braucht das EVS-Plug-in, das als Mail-Anhang kommt."
 msgid "Party"
 msgstr "Gruppe"
 
-#: port/gpu/pcui/pcui.cpp:43
-msgid "Techs"
-msgstr "Techs"
-
-#: port/gpu/pcui/pcui.cpp:43
-msgid "Skills"
-msgstr "Skills"
-
-#: port/gpu/pcui/pcui.cpp:44
-msgid "U.M.N."
-msgstr "U.M.N."
-
 #: port/gpu/pcui/pcui.cpp:44
 msgid "Progress"
 msgstr "Fortschritt"
 
-#: port/gpu/pcui/pcui.cpp:45 port/gpu/ui/dialog.cpp:72 port/gpu/ui/dialog.cpp:76 port/gpu/ui/log.cpp:120
+#: port/gpu/pcui/pcui.cpp:45 port/gpu/ui/dialog.cpp:73 port/gpu/ui/dialog.cpp:77 port/gpu/ui/log.cpp:120
 msgid "Log"
 msgstr "Logbuch"
 
@@ -8126,7 +9009,7 @@ msgstr "W-Item: bei 6 AP"
 msgid "W-Item: %s at 6 AP"
 msgstr "W-Item: %s bei 6 AP"
 
-#: port/gpu/pcui/ui.cpp:418 port/gpu/ui/battle.cpp:785 port/runtime/battle_text.c:173
+#: port/gpu/pcui/ui.cpp:418 port/gpu/ui/battle.cpp:813 port/runtime/battle_text.c:173
 msgid "Status"
 msgstr "Status"
 
@@ -8642,91 +9525,75 @@ msgstr "Hier ist ein Decoder versteckt"
 msgid "Something here is lost for good"
 msgstr "Etwas hier ist für immer verloren"
 
-#: port/gpu/ui/battle.cpp:191
-msgid "Down"
-msgstr "Unten"
-
-#: port/gpu/ui/battle.cpp:291 port/gpu/ui/battle.cpp:577
+#: port/gpu/ui/battle.cpp:318 port/gpu/ui/battle.cpp:605
 msgid "Out of reach"
 msgstr "Außer Reichweite"
 
-#: port/gpu/ui/battle.cpp:420 port/gpu/ui/xenocard.cpp:54 port/gpu/ui/xenodeck.cpp:37
+#: port/gpu/ui/battle.cpp:448 port/gpu/ui/xenocard.cpp:54 port/gpu/ui/xenodeck.cpp:37
 #: port/gpu/ui/xenodeck.cpp:241 port/gpu/ui/xenoslots.cpp:94
 msgid "Event"
 msgstr "Ereignis"
 
 #. the %d is how many times over the points are paid
-#: port/gpu/ui/battle.cpp:423
+#: port/gpu/ui/battle.cpp:451
 #, c-format
 msgid "Points x%d"
 msgstr "Punkte x%d"
 
-#: port/gpu/ui/battle.cpp:424
+#: port/gpu/ui/battle.cpp:452
 msgid "Critical up"
 msgstr "Kritisch erhöht"
 
-#: port/gpu/ui/battle.cpp:424
+#: port/gpu/ui/battle.cpp:452
 msgid "Boost x3"
 msgstr "Boost x3"
 
-#: port/gpu/ui/battle.cpp:430
+#: port/gpu/ui/battle.cpp:458
 msgid "Critical!"
 msgstr "Kritisch!"
 
-#: port/gpu/ui/battle.cpp:564
-msgid "AP"
-msgstr "AP"
-
-#: port/gpu/ui/battle.cpp:576
+#: port/gpu/ui/battle.cpp:604
 #, c-format
 msgid "%d AP short"
 msgstr "%d AP zu wenig"
 
-#: port/gpu/ui/battle.cpp:606
+#: port/gpu/ui/battle.cpp:634
 msgid "Press any button to take over"
 msgstr "Drück eine beliebige Taste, um zu übernehmen"
 
-#: port/gpu/ui/battle.cpp:624
+#: port/gpu/ui/battle.cpp:652
 msgid "Hide names"
 msgstr "Namen verbergen"
 
-#: port/gpu/ui/battle.cpp:624
+#: port/gpu/ui/battle.cpp:652
 msgid "Show names"
 msgstr "Namen zeigen"
 
-#: port/gpu/ui/battle.cpp:685
+#: port/gpu/ui/battle.cpp:713
 msgid "Board the A.G.W.S."
 msgstr "In den A.G.W.S. steigen"
 
-#: port/gpu/ui/battle.cpp:686
+#: port/gpu/ui/battle.cpp:714
 msgid "Leave the A.G.W.S."
 msgstr "Aus dem A.G.W.S. steigen"
 
-#: port/gpu/ui/battle.cpp:686
-msgid "Guard"
-msgstr "Abwehr"
-
-#: port/gpu/ui/battle.cpp:686
+#: port/gpu/ui/battle.cpp:714
 msgid "Act twice"
 msgstr "Zweimal handeln"
 
-#: port/gpu/ui/battle.cpp:785
-msgid "Critical"
-msgstr "Kritisch"
-
-#: port/gpu/ui/battle.cpp:785
+#: port/gpu/ui/battle.cpp:813
 msgid "Blocked"
 msgstr "Geblockt"
 
-#: port/gpu/ui/battle.cpp:785
-msgid "Reversed"
-msgstr "Umgekehrt"
+#: port/gpu/ui/battle.cpp:813
+msgid "Revived"
+msgstr ""
 
-#: port/gpu/ui/battle.cpp:785
+#: port/gpu/ui/battle.cpp:813
 msgid "Weak"
 msgstr "Schwach"
 
-#: port/gpu/ui/battle.cpp:790
+#: port/gpu/ui/battle.cpp:818
 msgid "Miss"
 msgstr "Daneben"
 
@@ -8901,11 +9768,6 @@ msgid_plural "%d still to come"
 msgstr[0] "%d kommt noch"
 msgstr[1] "%d kommen noch"
 
-#: port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:760 port/gpu/ui/poker.cpp:267 port/gpu/ui/poker.cpp:380
-#: port/runtime/hud.c:965
-msgid "Stop"
-msgstr "Stopp"
-
 #: port/gpu/ui/casino.cpp:699 port/gpu/ui/casino.cpp:762 port/gpu/ui/casino.cpp:888 port/gpu/ui/casino.cpp:966
 msgid "Take all"
 msgstr "Alles nehmen"
@@ -8942,17 +9804,11 @@ msgstr "So wird gespielt"
 msgid "Slot Machine"
 msgstr "Spielautomat"
 
-#: port/gpu/ui/casino.cpp:755 port/gpu/ui/casino.cpp:958 port/gpu/ui/xenocard.cpp:634
-#: port/gpu/ui/xenodeck.cpp:372 port/gpu/ui/xenohelp.cpp:165 port/gpu/ui/xenomenu.cpp:244
-#: port/gpu/ui/xenomenu.cpp:248 port/gpu/ui/xenomenu.cpp:308 port/gpu/ui/xenoslots.cpp:199
-msgid "Help"
-msgstr "Hilfe"
-
 #: port/gpu/ui/casino.cpp:757
 msgid "Bet"
 msgstr "Einsatz"
 
-#: port/gpu/ui/casino.cpp:758 port/runtime/hud.c:543
+#: port/gpu/ui/casino.cpp:758 port/runtime/hud.c:544
 msgid "Line"
 msgstr "Linie"
 
@@ -9024,25 +9880,21 @@ msgstr "Noch keine."
 msgid "View"
 msgstr "Ansehen"
 
-#: port/gpu/ui/dialog.cpp:227
+#: port/gpu/ui/dialog.cpp:228
 msgid "Combat tutorial"
 msgstr "Kampf-Tutorial"
 
-#: port/gpu/ui/dialog.cpp:379
+#: port/gpu/ui/dialog.cpp:382
 #, c-format
 msgid "%s     %s G"
 msgstr "%s     %s G"
 
-#: port/gpu/ui/dialog.cpp:381
-msgid "Points"
-msgstr "Punkte"
-
-#: port/gpu/ui/dialog.cpp:381
+#: port/gpu/ui/dialog.cpp:384
 #, c-format
 msgid "T %s     E %s     S %s"
 msgstr "T %s     E %s     S %s"
 
-#: port/gpu/ui/dialog.cpp:383
+#: port/gpu/ui/dialog.cpp:386
 msgid "Can be stolen"
 msgstr "Kann gestohlen werden"
 
@@ -9964,10 +10816,6 @@ msgstr "Karten öffnen"
 msgid "View cards"
 msgstr "Karten ansehen"
 
-#: port/gpu/ui/xenomenu.cpp:248
-msgid "Tutorial"
-msgstr "Tutorial"
-
 #: port/gpu/ui/xenopacks.cpp:136
 msgid "Card packs"
 msgstr "Kartenpacks"
@@ -10160,10 +11008,6 @@ msgstr "Abgemeldet. Der Token auf diesem PC ist gelöscht."
 msgid "Achievements paused"
 msgstr "Erfolge pausiert"
 
-#: port/runtime/battle_text.c:173
-msgid "Physical"
-msgstr "Physisch"
-
 #: port/runtime/gpu_client.cpp:106
 msgid "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost."
 msgstr "Der Renderer des Spiels hielt an, und ein Neustart half nicht, darum musste das Spiel enden. Was seit deinem letzten Speichern geschah, ist verloren."
@@ -10204,84 +11048,84 @@ msgstr "Ein Bericht wurde geschrieben:"
 msgid "No report could be written; the log has what happened."
 msgstr "Es ließ sich kein Bericht schreiben, das Protokoll enthält, was geschah."
 
-#: port/runtime/hud.c:543 port/runtime/hud.c:543
+#: port/runtime/hud.c:544 port/runtime/hud.c:544
 msgid "Air"
 msgstr "Luft"
 
-#: port/runtime/hud.c:635
+#: port/runtime/hud.c:636
 msgid "End turn"
 msgstr "Zug beenden"
 
-#: port/runtime/hud.c:659
+#: port/runtime/hud.c:660
 msgid "Sealed"
 msgstr "Versiegelt"
 
-#: port/runtime/hud.c:659
+#: port/runtime/hud.c:660
 msgid "No Ether set"
 msgstr "Kein Ether gesetzt"
 
-#: port/runtime/hud.c:663
+#: port/runtime/hud.c:664
 msgid "Not from an A.G.W.S."
 msgstr "Nicht aus einem A.G.W.S."
 
-#: port/runtime/hud.c:663
+#: port/runtime/hud.c:664
 msgid "No items"
 msgstr "Keine Items"
 
-#: port/runtime/hud.c:665
+#: port/runtime/hud.c:666
 msgid "Nowhere to move"
 msgstr "Kein Platz zum Wechseln"
 
-#: port/runtime/hud.c:667
+#: port/runtime/hud.c:668
 msgid "Not in this fight"
 msgstr "Nicht in diesem Kampf"
 
-#: port/runtime/hud.c:667
+#: port/runtime/hud.c:668
 msgid "No A.G.W.S. set"
 msgstr "Kein A.G.W.S. gesetzt"
 
-#: port/runtime/hud.c:667
+#: port/runtime/hud.c:668
 msgid "Can't board now"
 msgstr "Einsteigen geht jetzt nicht"
 
-#: port/runtime/hud.c:669 port/runtime/hud.c:724 port/runtime/hud.c:733
+#: port/runtime/hud.c:670 port/runtime/hud.c:725 port/runtime/hud.c:734
 msgid "Can't be used now"
 msgstr "Jetzt nicht einsetzbar"
 
-#: port/runtime/hud.c:719
+#: port/runtime/hud.c:720
 #, c-format
 msgid "%d EP short"
 msgstr "%d EP zu wenig"
 
-#: port/runtime/hud.c:721 port/runtime/hud.c:732
+#: port/runtime/hud.c:722 port/runtime/hud.c:733
 msgid "Can't be used in this fight"
 msgstr "In diesem Kampf nicht einsetzbar"
 
-#: port/runtime/hud.c:723 port/runtime/hud.c:733
+#: port/runtime/hud.c:724 port/runtime/hud.c:734
 msgid "No one to use it on"
 msgstr "Niemand, bei dem es wirkt"
 
-#: port/runtime/hud.c:965
+#: port/runtime/hud.c:966
 msgid "No effect"
 msgstr "Keine Wirkung"
 
-#: port/runtime/hud.c:965
+#: port/runtime/hud.c:966
 msgid "+Critical"
 msgstr "+Kritisch"
 
-#: port/runtime/hud.c:965
+#: port/runtime/hud.c:966
 msgid "+1 Boost"
 msgstr "+1 Boost"
 
-#: port/runtime/hud.c:965
+#: port/runtime/hud.c:966
 msgid "Skill Lock"
 msgstr "Skill-Sperre"
 
-#: port/runtime/hud.c:973
+#: port/runtime/hud.c:974
 msgid "Trap"
 msgstr "Falle"
 
-#: port/runtime/hud.c:974
+#: port/runtime/hud.c:975
 msgid "In battle:"
 msgstr "Im Kampf:"
 
@@ -10666,86 +11510,86 @@ msgstr "Song of Nephilim"
 msgid "Cathedral Ship"
 msgstr "Cathedral Ship"
 
-#: port/runtime/pcmenu/pm_core.c:175 port/runtime/pcmenu/pm_system.c:170
+#: port/runtime/pcmenu/pm_core.c:176 port/runtime/pcmenu/pm_system.c:183
 #, c-format
 msgid "This is the title screen."
 msgstr "Das ist das Titelbild."
 
-#: port/runtime/pcmenu/pm_core.c:186 port/runtime/pcmenu/pm_items.c:509 port/runtime/pcmenu/pm_save.c:1524
-#: port/runtime/pcmenu/pm_save.c:1526 port/runtime/pcmenu/pm_save.c:1563 port/runtime/pcmenu/pm_save.c:1588
-#: port/runtime/pcmenu/pm_save.c:1595 port/runtime/pcmenu/pm_save.c:1649 port/runtime/pcmenu/pm_save.c:1803
-#: port/runtime/pcmenu/pm_save.c:1822 port/runtime/pcmenu/pm_save.c:1949 port/runtime/pcmenu/pm_save.c:2376
-#: port/runtime/pcmenu/pm_save.c:2510 port/runtime/pcmenu/pm_save.c:2654
+#: port/runtime/pcmenu/pm_core.c:187 port/runtime/pcmenu/pm_items.c:509 port/runtime/pcmenu/pm_save.c:1530
+#: port/runtime/pcmenu/pm_save.c:1532 port/runtime/pcmenu/pm_save.c:1569 port/runtime/pcmenu/pm_save.c:1594
+#: port/runtime/pcmenu/pm_save.c:1602 port/runtime/pcmenu/pm_save.c:1656 port/runtime/pcmenu/pm_save.c:1842
+#: port/runtime/pcmenu/pm_save.c:1861 port/runtime/pcmenu/pm_save.c:1988 port/runtime/pcmenu/pm_save.c:2415
+#: port/runtime/pcmenu/pm_save.c:2549 port/runtime/pcmenu/pm_save.c:2693
 #, c-format
 msgid "%s"
 msgstr "%s"
 
-#: port/runtime/pcmenu/pm_core.c:296
+#: port/runtime/pcmenu/pm_core.c:298
 msgid "Autosaved."
 msgstr "Automatisch gespeichert."
 
-#: port/runtime/pcmenu/pm_core.c:297
+#: port/runtime/pcmenu/pm_core.c:299
 msgid "Quicksaved, because the graphics card stopped working three times. F9 loads it."
 msgstr "Schnell gespeichert, weil die Grafikkarte dreimal ausgefallen ist. F9 lädt den Stand."
 
-#: port/runtime/pcmenu/pm_core.c:297
+#: port/runtime/pcmenu/pm_core.c:299
 msgid "Quicksaved."
 msgstr "Schnell gespeichert."
 
-#: port/runtime/pcmenu/pm_core.c:323
+#: port/runtime/pcmenu/pm_core.c:325
 msgid "You cannot heal right now."
 msgstr "Gerade kannst du nicht heilen."
 
-#: port/runtime/pcmenu/pm_core.c:323
+#: port/runtime/pcmenu/pm_core.c:325
 msgid "There is no game in progress."
 msgstr "Es läuft kein Spiel."
 
-#: port/runtime/pcmenu/pm_core.c:326
+#: port/runtime/pcmenu/pm_core.c:328
 #, no-c-format
 msgid "Used %s. Somebody is still hurt."
 msgstr "%s verbraucht. Jemand ist noch verletzt."
 
-#: port/runtime/pcmenu/pm_core.c:326
+#: port/runtime/pcmenu/pm_core.c:328
 #, no-c-format
 msgid "Party healed: %s."
 msgstr "Gruppe geheilt: %s."
 
-#: port/runtime/pcmenu/pm_core.c:342 port/runtime/pcmenu/pm_save.c:1306 port/runtime/pcmenu/pm_save.c:1395
+#: port/runtime/pcmenu/pm_core.c:344 port/runtime/pcmenu/pm_save.c:1309 port/runtime/pcmenu/pm_save.c:1399
 #, c-format
 msgid "There is no game in progress to save."
 msgstr "Es läuft kein Spiel, das sich speichern ließe."
 
-#: port/runtime/pcmenu/pm_core.c:345 port/runtime/pcmenu/pm_save.c:1325
+#: port/runtime/pcmenu/pm_core.c:347 port/runtime/pcmenu/pm_save.c:1328
 msgid "You cannot save right now."
 msgstr "Gerade kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_core.c:361 port/runtime/pcmenu/pm_save.c:1861
+#: port/runtime/pcmenu/pm_core.c:363 port/runtime/pcmenu/pm_save.c:1900
 #, c-format
 msgid "Choose Continue to load a save."
 msgstr "Wähle Fortsetzen, um einen Spielstand zu laden."
 
-#: port/runtime/pcmenu/pm_core.c:363 port/runtime/pcmenu/pm_system.c:154
+#: port/runtime/pcmenu/pm_core.c:365 port/runtime/pcmenu/pm_system.c:167
 #, c-format
 msgid "You cannot load during a mini-game."
 msgstr "Während eines Minispiels kannst du nicht laden."
 
-#: port/runtime/pcmenu/pm_core.c:367
+#: port/runtime/pcmenu/pm_core.c:369
 msgid "Loading…"
 msgstr "Wird geladen …"
 
-#: port/runtime/pcmenu/pm_core.c:404
+#: port/runtime/pcmenu/pm_core.c:416
 msgid "Cheats are on (Settings, Cheats): saves of this game will carry the cheats mark."
 msgstr "Cheats sind an (Einstellungen, Cheats): Spielstände dieses Spiels tragen das Cheat-Zeichen."
 
-#: port/runtime/pcmenu/pm_core.c:452
+#: port/runtime/pcmenu/pm_core.c:469
 msgid "The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can."
 msgstr "Die Grafikkarte ist in einer Minute dreimal ausgefallen. Das Spiel speichert schnell, sobald es kann."
 
-#: port/runtime/pcmenu/pm_core.c:454
+#: port/runtime/pcmenu/pm_core.c:471
 msgid "The graphics card stopped working. The game started it again and goes on."
 msgstr "Die Grafikkarte ist ausgefallen. Das Spiel hat sie neu gestartet und läuft weiter."
 
-#: port/runtime/pcmenu/pm_core.c:605
+#: port/runtime/pcmenu/pm_core.c:622
 msgid "The fight starts when you close the menu."
 msgstr "Der Kampf beginnt, wenn du das Menü schließt."
 
@@ -11884,252 +12728,252 @@ msgstr "Der Raum hat sich seit dem Speichern geändert: Du wurdest einen Schritt
 msgid "The room has changed since the save: you are at its entrance."
 msgstr "Der Raum hat sich seit dem Speichern geändert: Du stehst an seinem Eingang."
 
-#: port/runtime/pcmenu/pm_save.c:811
+#: port/runtime/pcmenu/pm_save.c:813
 #, c-format
 msgid "The save folder cannot be created: %.200s"
 msgstr "Der Ordner für Spielstände lässt sich nicht anlegen: %.200s"
 
-#: port/runtime/pcmenu/pm_save.c:906 port/runtime/pcmenu/pm_save.c:1835
+#: port/runtime/pcmenu/pm_save.c:908 port/runtime/pcmenu/pm_save.c:1874
 #, c-format
 msgid "Clear data: made after the ending, it cannot be continued."
 msgstr "Clear-Daten: nach dem Ende angelegt, lassen sie sich nicht fortsetzen."
 
-#: port/runtime/pcmenu/pm_save.c:923
+#: port/runtime/pcmenu/pm_save.c:925
 msgid "This save was made by a newer version of the game."
 msgstr "Dieser Spielstand stammt aus einer neueren Fassung des Spiels."
 
-#: port/runtime/pcmenu/pm_save.c:929
+#: port/runtime/pcmenu/pm_save.c:931
 msgid "This save's file is missing. Its previous version, shown here, will be used."
 msgstr "Die Datei dieses Spielstands fehlt. Die vorige Fassung, die hier gezeigt wird, wird verwendet."
 
-#: port/runtime/pcmenu/pm_save.c:930
+#: port/runtime/pcmenu/pm_save.c:932
 msgid "This save's file is damaged. Its previous version, shown here, will be used."
 msgstr "Die Datei dieses Spielstands ist beschädigt. Die vorige Fassung, die hier gezeigt wird, wird verwendet."
 
-#: port/runtime/pcmenu/pm_save.c:934 port/runtime/pcmenu/pm_save.c:1832
+#: port/runtime/pcmenu/pm_save.c:936 port/runtime/pcmenu/pm_save.c:1871
 #, c-format
 msgid "This save is damaged and has no previous version. The file was left as it is."
 msgstr "Dieser Spielstand ist beschädigt und hat keine vorige Fassung. Die Datei bleibt, wie sie ist."
 
-#: port/runtime/pcmenu/pm_save.c:974
+#: port/runtime/pcmenu/pm_save.c:976
 #, c-format
 msgid "The save folder cannot be read: %.200s"
 msgstr "Der Ordner für Spielstände lässt sich nicht lesen: %.200s"
 
-#: port/runtime/pcmenu/pm_save.c:1246
+#: port/runtime/pcmenu/pm_save.c:1248
 #, c-format
 msgid "The save could not be written, and your saves are as they were. Is the disk full or the folder protected?"
 msgstr "Der Spielstand konnte nicht geschrieben werden, deine Spielstände sind wie zuvor. Ist das Laufwerk voll oder der Ordner geschützt?"
 
-#: port/runtime/pcmenu/pm_save.c:1308
+#: port/runtime/pcmenu/pm_save.c:1311
 msgid "Nothing is saved in the Theater."
 msgstr "Im Kino wird nichts gespeichert."
 
-#: port/runtime/pcmenu/pm_save.c:1310
+#: port/runtime/pcmenu/pm_save.c:1313
 msgid "You cannot save during a battle."
 msgstr "Während eines Kampfs kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1312 port/runtime/pcmenu/pm_save.c:1323 port/runtime/pcmenu/pm_save.c:2700
+#: port/runtime/pcmenu/pm_save.c:1315 port/runtime/pcmenu/pm_save.c:1326 port/runtime/pcmenu/pm_save.c:2739
 msgid "You cannot save during an event."
 msgstr "Während eines Ereignisses kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1314 port/runtime/pcmenu/pm_save.c:1318 port/runtime/pcmenu/pm_save.c:1329
+#: port/runtime/pcmenu/pm_save.c:1317 port/runtime/pcmenu/pm_save.c:1321 port/runtime/pcmenu/pm_save.c:1332
 msgid "You cannot save here."
 msgstr "Hier kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1316
+#: port/runtime/pcmenu/pm_save.c:1319
 msgid "You cannot save during the drill game."
 msgstr "Während des Bohrer-Spiels kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1320
+#: port/runtime/pcmenu/pm_save.c:1323
 msgid "You cannot save while the room is loading."
 msgstr "Während der Raum lädt, kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1327
+#: port/runtime/pcmenu/pm_save.c:1330
 msgid "You cannot save while climbing or being attacked."
 msgstr "Beim Klettern oder unter Angriff kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1331
+#: port/runtime/pcmenu/pm_save.c:1334
 msgid "You can save again after leaving this room."
 msgstr "Nachdem du diesen Raum verlassen hast, kannst du wieder speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1399
+#: port/runtime/pcmenu/pm_save.c:1403
 msgid "Save in the menu or with a quicksave."
 msgstr "Speichere im Menü oder mit Schnellspeichern."
 
-#: port/runtime/pcmenu/pm_save.c:1406
+#: port/runtime/pcmenu/pm_save.c:1410
 msgid "You can only save at a save point. A quicksave works almost anywhere."
 msgstr "Speichern kannst du nur an einem Speicherpunkt. Schnellspeichern geht fast überall."
 
-#: port/runtime/pcmenu/pm_save.c:1473
+#: port/runtime/pcmenu/pm_save.c:1477
 #, c-format
 msgid "There is not enough memory to save."
 msgstr "Zum Speichern ist nicht genug Speicherplatz frei."
 
-#: port/runtime/pcmenu/pm_save.c:1533
+#: port/runtime/pcmenu/pm_save.c:1539
 #, c-format
 msgid "That save was made by a newer version of the game and is left alone."
 msgstr "Dieser Spielstand stammt aus einer neueren Fassung des Spiels und bleibt unangetastet."
 
-#: port/runtime/pcmenu/pm_save.c:1535
+#: port/runtime/pcmenu/pm_save.c:1541
 #, c-format
 msgid "Autosaves and the quicksave are written by the game. Choose another save."
 msgstr "Automatische Spielstände und der Schnellspeicherstand schreibt das Spiel selbst. Wähle einen anderen Spielstand."
 
-#: port/runtime/pcmenu/pm_save.c:1537
+#: port/runtime/pcmenu/pm_save.c:1543
 #, c-format
 msgid "This is the clear data of a finished game. Make a new save instead."
 msgstr "Das sind die Clear-Daten eines beendeten Spiels. Leg stattdessen einen neuen Spielstand an."
 
-#: port/runtime/pcmenu/pm_save.c:1565
+#: port/runtime/pcmenu/pm_save.c:1571
 #, c-format
 msgid "You cannot save next to a lift."
 msgstr "Neben einem Aufzug kannst du nicht speichern."
 
-#: port/runtime/pcmenu/pm_save.c:1646
+#: port/runtime/pcmenu/pm_save.c:1653 port/runtime/pcmenu/pm_save.c:1674
 #, c-format
 msgid "No scene autosave now."
 msgstr "Jetzt kein automatisches Speichern bei Szenen."
 
-#: port/runtime/pcmenu/pm_save.c:1801
+#: port/runtime/pcmenu/pm_save.c:1840
 #, c-format
 msgid "Leave the Theater to load a save."
 msgstr "Verlass das Kino, um einen Spielstand zu laden."
 
-#: port/runtime/pcmenu/pm_save.c:1811
+#: port/runtime/pcmenu/pm_save.c:1850
 #, c-format
 msgid "There is no quicksave yet."
 msgstr "Es gibt noch keinen Schnellspeicherstand."
 
-#: port/runtime/pcmenu/pm_save.c:1817
+#: port/runtime/pcmenu/pm_save.c:1856
 #, c-format
 msgid "There is no save to load."
 msgstr "Es gibt keinen Spielstand zum Laden."
 
-#: port/runtime/pcmenu/pm_save.c:1824
+#: port/runtime/pcmenu/pm_save.c:1863
 #, c-format
 msgid "You cannot load right now."
 msgstr "Gerade kannst du nicht laden."
 
-#: port/runtime/pcmenu/pm_save.c:1839
+#: port/runtime/pcmenu/pm_save.c:1878
 #, c-format
 msgid "This save does not know the room's entrance."
 msgstr "Dieser Spielstand kennt den Eingang des Raums nicht."
 
-#: port/runtime/pcmenu/pm_save.c:1844
+#: port/runtime/pcmenu/pm_save.c:1883
 #, c-format
 msgid "The last write of this save did not finish or was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded."
 msgstr "Das letzte Schreiben dieses Spielstands wurde nicht fertig oder war beschädigt. Seine vorige Fassung vom %3$02d.%2$02d.%1$04d %4$02d:%5$02d wurde geladen."
 
-#: port/runtime/pcmenu/pm_save.c:1889
+#: port/runtime/pcmenu/pm_save.c:1928
 #, c-format
 msgid "This save cannot be renamed. %s"
 msgstr "Dieser Spielstand lässt sich nicht umbenennen. %s"
 
-#: port/runtime/pcmenu/pm_save.c:1903
+#: port/runtime/pcmenu/pm_save.c:1942
 #, c-format
 msgid "The save could not be renamed."
 msgstr "Der Spielstand konnte nicht umbenannt werden."
 
-#: port/runtime/pcmenu/pm_save.c:1920
+#: port/runtime/pcmenu/pm_save.c:1959
 #, c-format
 msgid "The save could not be deleted."
 msgstr "Der Spielstand konnte nicht gelöscht werden."
 
-#: port/runtime/pcmenu/pm_save.c:1926 port/runtime/pcmenu/pm_save.c:1930
+#: port/runtime/pcmenu/pm_save.c:1965 port/runtime/pcmenu/pm_save.c:1969
 #, c-format
 msgid "The save could not be deleted. Is it open in another program?"
 msgstr "Der Spielstand konnte nicht gelöscht werden. Ist er in einem anderen Programm geöffnet?"
 
-#: port/runtime/pcmenu/pm_save.c:1964
+#: port/runtime/pcmenu/pm_save.c:2003
 #, c-format
 msgid "There is no deleted save to bring back."
 msgstr "Es gibt keinen gelöschten Spielstand zum Wiederherstellen."
 
-#: port/runtime/pcmenu/pm_save.c:1973
+#: port/runtime/pcmenu/pm_save.c:2012
 #, c-format
 msgid "The save could not be brought back."
 msgstr "Der Spielstand konnte nicht wiederhergestellt werden."
 
-#: port/runtime/pcmenu/pm_save.c:2385
+#: port/runtime/pcmenu/pm_save.c:2424
 #, c-format
 msgid "There is no such file or folder."
 msgstr "Diese Datei oder diesen Ordner gibt es nicht."
 
-#: port/runtime/pcmenu/pm_save.c:2387
+#: port/runtime/pcmenu/pm_save.c:2426
 #, c-format
 msgid "This is not a PS2 memory card or save file the game can read (.ps2, .psu, .max, .psv, .sps, .xps)."
 msgstr "Das ist keine PS2-Memory-Card oder Spielstanddatei, die das Spiel lesen kann (.ps2, .psu, .max, .psv, .sps, .xps)."
 
-#: port/runtime/pcmenu/pm_save.c:2395
+#: port/runtime/pcmenu/pm_save.c:2434
 #, c-format
 msgid "No Xenosaga Episode I saves (US version, SLUS-20469) were found there."
 msgstr "Dort wurden keine Spielstände von Xenosaga Episode I (US-Fassung, SLUS-20469) gefunden."
 
-#: port/runtime/pcmenu/pm_save.c:2397
+#: port/runtime/pcmenu/pm_save.c:2436
 #, c-format
 msgid "Imported %d save. "
 msgid_plural "Imported %d saves. "
 msgstr[0] "%d Spielstand importiert. "
 msgstr[1] "%d Spielstände importiert. "
 
-#: port/runtime/pcmenu/pm_save.c:2399
+#: port/runtime/pcmenu/pm_save.c:2438
 #, c-format
 msgid "%d was already here. "
 msgid_plural "%d were already here. "
 msgstr[0] "%d war schon da. "
 msgstr[1] "%d waren schon da. "
 
-#: port/runtime/pcmenu/pm_save.c:2401
+#: port/runtime/pcmenu/pm_save.c:2440
 #, c-format
 msgid "%d is damaged or could not be copied. "
 msgid_plural "%d are damaged or could not be copied. "
 msgstr[0] "%d ist beschädigt oder ließ sich nicht kopieren. "
 msgstr[1] "%d sind beschädigt oder ließen sich nicht kopieren. "
 
-#: port/runtime/pcmenu/pm_save.c:2414
+#: port/runtime/pcmenu/pm_save.c:2453
 #, c-format
 msgid "The path is incomplete."
 msgstr "Der Pfad ist unvollständig."
 
-#: port/runtime/pcmenu/pm_save.c:2416
+#: port/runtime/pcmenu/pm_save.c:2455
 #, c-format
 msgid "The path is too long."
 msgstr "Der Pfad ist zu lang."
 
-#: port/runtime/pcmenu/pm_save.c:2464
+#: port/runtime/pcmenu/pm_save.c:2503
 #, c-format
 msgid "This save cannot be exported. %s"
 msgstr "Dieser Spielstand lässt sich nicht exportieren. %s"
 
-#: port/runtime/pcmenu/pm_save.c:2494
+#: port/runtime/pcmenu/pm_save.c:2533
 #, c-format
 msgid "The save could not be exported."
 msgstr "Der Spielstand konnte nicht exportiert werden."
 
-#: port/runtime/pcmenu/pm_save.c:2495
+#: port/runtime/pcmenu/pm_save.c:2534
 #, c-format
 msgid "Exported: %s, in the folder export."
 msgstr "Exportiert: %s, im Ordner export."
 
-#: port/runtime/pcmenu/pm_save.c:2563
+#: port/runtime/pcmenu/pm_save.c:2602
 #, c-format
 msgid "The memory card could not be written."
 msgstr "Die Memory Card konnte nicht beschrieben werden."
 
-#: port/runtime/pcmenu/pm_save.c:2565
+#: port/runtime/pcmenu/pm_save.c:2604
 #, c-format
 msgid "There are no saves to export."
 msgstr "Es gibt keine Spielstände zum Exportieren."
 
-#: port/runtime/pcmenu/pm_save.c:2567
+#: port/runtime/pcmenu/pm_save.c:2606
 #, c-format
 msgid "Exported %d save: %s, in the folder export."
 msgid_plural "Exported %d saves: %s, in the folder export."
 msgstr[0] "%d Spielstand exportiert: %s, im Ordner export."
 msgstr[1] "%d Spielstände exportiert: %s, im Ordner export."
 
-#: port/runtime/pcmenu/pm_save.c:2569
+#: port/runtime/pcmenu/pm_save.c:2608
 #, c-format
 msgid "Exported %d saves onto %d memory cards, from %s on, in the folder export."
 msgstr "%d Spielstände auf %d Memory Cards exportiert, ab %s, im Ordner export."
@@ -12242,17 +13086,17 @@ msgstr "Dieser Platz ist leer."
 msgid "%s cannot be selected now."
 msgstr "%s lässt sich jetzt nicht wählen."
 
-#: port/runtime/pcmenu/pm_system.c:139
+#: port/runtime/pcmenu/pm_system.c:152
 #, c-format
 msgid "The classic interface loads from its memory cards, at the title."
 msgstr "Die klassische Oberfläche lädt von ihren Memory Cards, im Titelbild."
 
-#: port/runtime/pcmenu/pm_system.c:141
+#: port/runtime/pcmenu/pm_system.c:154
 #, c-format
 msgid "Close this screen first to load a save."
 msgstr "Schließ zuerst dieses Fenster, um einen Spielstand zu laden."
 
-#: port/runtime/pcmenu/pm_system.c:143
+#: port/runtime/pcmenu/pm_system.c:156
 #, c-format
 msgid "A save is being written. Try again in a moment."
 msgstr "Gerade wird ein Spielstand geschrieben. Versuch es gleich noch einmal."
@@ -12506,7 +13350,7 @@ msgstr "Unbekanntes Problem mit %s"
 msgid "This save is not randomized."
 msgstr "Dieser Spielstand ist nicht zufällig gemischt."
 
-#: port/runtime/xsg_mix_list.c:210 port/runtime/pcmenu/pm_save.c:2461 port/runtime/pcmenu/pm_save.c:2508
+#: port/runtime/xsg_mix_list.c:210 port/runtime/pcmenu/pm_save.c:2500 port/runtime/pcmenu/pm_save.c:2547
 #, c-format
 msgid "The disc is busy. Try again in a moment."
 msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
@@ -12515,3 +13359,9 @@ msgstr "Die Disc ist beschäftigt. Versuch es gleich noch einmal."
 #, c-format
 msgid "The list could not be written to %s."
 msgstr "Die Liste konnte nicht nach %s geschrieben werden."
+
+#~ msgid "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there."
+#~ msgstr "Speichert auch am Anfang jeder Zwischensequenz, damit du in einer langen Folge von Szenen aufhören und dort weitermachen kannst."
+
+#~ msgid "Reversed"
+#~ msgstr "Umgekehrt"

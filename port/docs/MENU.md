@@ -58,7 +58,7 @@ TRIANGLE, where the menus used X and Y by their names before.
 ## The pause page, the sections, finding a setting
 
 Over a running game (or a scene of the Theater) the system screen first shows the pause page (`page_pause.cpp`): a
-short list, Resume, Settings, Controls, Photo mode (new engine), Restart now (when a setting waits for it), Quit to
+short list, Resume, Settings, Controls, Help, Photo mode (new engine), Restart now (when a setting waits for it), Quit to
 title (Back to the Theater) and Quit to desktop, with the story's current goal beside it and the play time and place
 in the header. Back there resumes. Settings opens the settings below; Back in their left column comes back to the
 list. Controls shows every key and button as they are bound now, in three panels (exploring, in battle, anywhere), the
@@ -68,6 +68,15 @@ newest save is chosen, a load asks first that the progress since the last save i
 through the title like any load from the game. It is refused in a minigame, while a save is written and over another
 screen (a shop, the camp menu). New Game's note names the device's own pause button (`PauseButton`). At the title, and in the game's
 camp menu (its System page), the settings come at once, with their ways out in the left column as before.
+
+**Help** (after Controls; also the main menu's page 13, `kPgHelp`, `page_help.cpp`) explains the game in short pages,
+one topic each, with an icon and a line per point and the keys as they are bound now: Fights (turns, AP, attacks,
+Boost, the event slot, critical hits, the battle menu, the A.G.W.S.), Statuses (bad and good ones, what cures them),
+Growing (the point kinds, Ethers, Techs, Skills), Field (map and radar, rooms and traps, the U.M.N.), The PC version
+(saving, speed, extras), and Tutorial: the battle tutorial's own pages, read from the disc at run time (`pm_help.c`,
+think001 and think004, `PmHelp` in the shared block; no game text in the repository), turned with Left and Right. The
+tab shows only once they are read. Every text is in `pcui/help_text.h`. The facts are
+the game's code (`.work/tools/digplay2/status.md`) and the tutorial's own words.
 
 The sections, in this order: **Essentials** (the twelve things players look for first, repeated from their sections: the
 graphics preset, display mode, frame rate, V-Sync, master and music volume, difficulty, battle and text speed, text size,
@@ -433,7 +442,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] save_dir` | (empty) | text | restart | – | Folder for saves (empty: Saved Games\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves). |
 | `[game] autosave` | `1` | 0, 1 | live | – | Save on entering a room, at most once a minute. |
 | `[game] autosave_keep` | `3` | 1..20 | live | – | How many autosaves are kept. |
-| `[game] autosave_scenes` | `0` | 0, 1 | live | – | Also save at the start of every cutscene (`scene.xsgsave`, one file, "Scene start" on the Saves page); its load starts that scene again. Modern menus only (spec/save.md §2). |
+| `[game] autosave_scenes` | `1` | 0, 1 | live | – | Also save at the start of every cutscene (`scene.xsgsave`, one file, "Scene start" on the Saves page); its load starts that scene again. Modern menus only (spec/save.md §2). |
 | `[game] save_anywhere` | `1` | 0, 1 | live | – | Save from the menu wherever it is safe, not only at save points. |
 | `[game] memcard` | `1` | 0, 1 | live | `XSG_MC` | Memory card in slot 1. |
 | `[game] memcard_dir` | (empty) | text | live | `XSG_MC_DIR` | Memory card folder (empty: ~/.local/share/xsg/mc0), or a card image (`.ps2`, as Saves, Export for PS2 makes): mounted read-only, the classic interface loads from it and cannot save to it. |
@@ -592,6 +601,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gpu_lost` | (empty) | text | live | – | Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again (STAGE9_GPU.md). |
 | `[debug] gpu_crash` | 0 | 0..100000 | live | – | Vblanks: each xsg-gpu that draws with the new engine crashes this many after it began (0: never), to try what the game does then (STAGE9_GPU.md). |
 | `[debug] walk16` | 0 | 0, 1 | restart | – | Test: walking rounds the stick to the PS2's sixteen directions again, to compare. |
+| `[debug] scene_probe` | 0 | 0, 1 | restart | – | Test: every scene change, rooms and fights too, is saved as a scene autosave to probe-SCENE.xsgsave. |
 | `[debug] game_crash` | 0 | 0..10000000 | live | – | A vblank: the game faults in its loop there (0: never), to try the crash report and the crash screen ([When the game stops](#when-the-game-stops)). |
 | `[debug] game_hang` | 0 | 0..10000000 | live | – | A vblank: the game's loop hangs there (0: never), to try what the watch does then (STAGE9_GPU.md). |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |
@@ -666,7 +676,12 @@ At text size 150 the longest weapon name (WCT02AG4) and "R. Shoulder · Near, Hi
 
 The status chips under a party card and the target show how many of that unit's turns a status has left, as the game
 counts them (`CalcUnitParam` +0xCC, `HudStat.turns`); a status that does not wear off by itself (the game's 0xFF, or one an
-equipment forces) shows no number.
+equipment forces) shows no number. The count goes down only at the end of that unit's own turn (`calcTurnEnd`), and the
+status goes when it reaches 0: "1" ends with the unit's next turn. Checked on an enemy (`.work/tools/digplay2/statpoke.py`,
+Evade Down 3 on the Cyclops of cf9004: 3, 2, 1, gone, each step at the end of one of its turns, as in memory). Enemies'
+statuses are filled as the party's are (`hud.c`, `stats`). Beside the target's box each one has a row: its chip, the
+turns, and one line from `pcui/help_text.h` (`kStatusLine` by kind, then "Ends after N of its turns."). The Analysis
+window adds under "Weak to" that such a hit is always critical (`kWeakLine`).
 
 The PS2's own windows and battle tasks still run: they hold the rules (which move can be used, how long a line stays,
 where the cursor is). Only their drawing is silenced, by `xsg_ui_modern()` around it or `xsg_print_quiet` for a whole
