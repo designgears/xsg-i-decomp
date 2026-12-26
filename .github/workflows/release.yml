@@ -28,8 +28,12 @@ env:
   MAC_VULKAN_SHA256: 9129b49478ec1712354b67b48bc862875cde6616eb8477a994c41b3d8aac8348
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   linux:
     name: Linux AppImage
+    needs: checks
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -59,6 +63,7 @@ jobs:
 
   windows:
     name: Windows zip
+    needs: checks
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -115,6 +120,7 @@ jobs:
 
   macos-game:
     name: macOS game, lowered on Linux
+    needs: checks
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:

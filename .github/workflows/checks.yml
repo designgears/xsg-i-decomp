@@ -1,0 +1,32 @@
+# The quick checks of port/tests/check.sh on every push and pull request, and before the release builds anything
+# (release.yml calls this first).  No game files and no secrets: the build needs neither, and the readers' drivers
+# make the files they damage themselves.
+name: checks
+
+on:
+  push:
+    branches: ["**"]   # a release tag runs them through release.yml
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      # the Linux release job's toolchain, and compiler-rt for the address and undefined-behaviour checkers
+      # (lib32-compiler-rt is not needed: the 32-bit runtimes come with compiler-rt)
+      - name: Install toolchain
+        run: |
+          printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git cmake ninja python lib32-glibc lib32-gcc-libs \
+            sdl3 shaderc vulkan-headers file curl clang lld llvm compiler-rt
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Mark the checkout safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Checks
+        run: bash port/tests/check.sh port/build
