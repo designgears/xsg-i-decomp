@@ -229,6 +229,15 @@ Buttons" into the player's own.
 - The drill is worked by holding confirm or the left mouse button as well as SQUARE, and the movement keys turn the view.
 - A.G.W.S. Battle: choosing the weapons goes straight to the fight, without the window that asked again. Its pause can be
   left for the settings or the title.
+- Two of Xenocard's files no longer run over the next one (`.work/tools/oldbugs/fixedloads.py` lists every load into a
+  fixed address with the disc's sizes). atac_b.bin, the effect of attack code 3, loads 0x400 higher (`cgp.c
+  CARD_EFFECT_STRIP_TRAVEL_3`): it overwrote 0x380 bytes of the direct attack's atac_a.bin, palette entries 40 to 255 of
+  its last frame. That frame uses entries 0 to 7 only, so it looked the same; the colors were wrong only in memory.
+  m_help.xtx loads 0x10 higher on the title (`card_play_sound1.c CardTitleInit`): its header took the last four
+  texels of the Card button's picture, which then were transparent.
+- Left as they are, as nothing shows: menu.bin (the main menu's picture, 0x10050 bytes) is overwritten from 0x4000 on by
+  line1-4.lex and line.xtx, but its rows 31 to 66 are empty; the casino's music Umnmode.swd lands over Minislot.sed
+  and .swd, which were sent to the sound chip before and are read again each time.
 
 ## Leaving
 

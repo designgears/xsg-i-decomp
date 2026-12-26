@@ -1223,7 +1223,13 @@ extern void nmlModelSetAlpha(u64 alpha);
 #define CARD_EFFECT_FRAME(base, index, size) ((void *) ((base) + (index) * (size)))
 #define CARD_EFFECT_STRIP_TRAVEL_1 0x1BF0000  
 #define CARD_EFFECT_STRIP_TRAVEL_2 0x1C04000  
+#ifdef PORT_HOST
+/* On the PS2 this strip starts 0x380 bytes before the end of TRAVEL_4 (both 0x13380), so loading it wrote over
+ * the palette of TRAVEL_4's last frame. Bom.bin follows at 0x1A28000, so 0x400 higher it still fits. */
+#define CARD_EFFECT_STRIP_TRAVEL_3 0x1A14400
+#else
 #define CARD_EFFECT_STRIP_TRAVEL_3 0x1A14000  
+#endif
 #define CARD_EFFECT_STRIP_TRAVEL_4 0x1A01000  
 #define CARD_EFFECT_STRIP_BURST_1 0x1BD8000   
 #define CARD_EFFECT_STRIP_BURST_2 0x1AA0000   
@@ -2377,7 +2383,7 @@ void CardGameInit(CardGameWork *arg0)
   CardFread(0x01A00000, D_00A4ECB8);
   CardFread(0x01A00800, D_00A4ECD0);
   CardFread(0x01A01000, D_00A4ECE8);
-  CardFread(0x01A14000, D_00A4ED00);
+  CardFread(CARD_EFFECT_STRIP_TRAVEL_3, D_00A4ED00);
   CardFread(0x01A28000, D_00A4ED18);
   CardFread(0x01A40000, D_00A4ED28);
   CardFread(0x01A67000, D_00A4ED38);

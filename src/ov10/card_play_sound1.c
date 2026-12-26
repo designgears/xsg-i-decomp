@@ -160,7 +160,14 @@ void CardTitleInit(CardGameWork *work) {
     CardFread(0x01902000, D_00A4BD40);
     CardFread(0x01A10050, D_00A4BD58);
     CardFread(0x01A200A0, D_00A4BD70);
+#ifdef PORT_HOST
+    /* m_card.xtx is 0x10050 bytes, 0x10 more than the PS2 left it, so m_help.xtx's header took the last four texels of
+       the Card button's picture. */
+    TitleMdlLst[5] = (void *)0x01A300F0;
+    CardFread(0x01A300F0, D_00A4BD88);
+#else
     CardFread(0x01A300E0, D_00A4BD88);
+#endif
 }
 
 void CMIBGInit(CardGameWork *work)
