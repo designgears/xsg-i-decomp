@@ -955,8 +955,12 @@ const char* note;   /* what the menu says of the last new xsg-gpu (pm_core.c), o
 bool Relaunch(bool crashed) {
     static bool busy;
     static int in_row;      /* crashes in a row, each within a minute of its start */
+    static int outside;     /* how many of them were ends from outside (Outside), for what the note says */
     static std::chrono::steady_clock::time_point when[3];
-    if (busy) return start_died = true;     // it ended again while starting: the loop below starts another
+    if (busy) {             // it ended again while starting: the loop below starts another
+        outside += g_outside, g_outside = false;
+        return start_died = true;
+    }
     busy = true;
     const auto now = std::chrono::steady_clock::now();
     note = !crashed ? nullptr
@@ -965,9 +969,11 @@ bool Relaunch(bool crashed) {
                             "again and goes on.")
                        : N_("The graphics renderer crashed. The game started it again and goes on.");
     const char* how = g_outside ? "was ended from outside" : "crashed";
+    const bool out = g_outside;
     g_hung = g_outside = false;
     if (crashed) {
         in_row = now - started < std::chrono::minutes(1) ? in_row + 1 : 0;
+        outside = in_row ? outside + out : 0;
         xsg_logf("[gpu] xsg-gpu %s (%d in a row at its start): the game waits for a new one\n", how, in_row);
     } else {
         when[0] = when[1], when[1] = when[2], when[2] = now;
@@ -988,10 +994,14 @@ bool Relaunch(bool crashed) {
     for (;;) {
         if (in_row >= 3) {
             if (shm->engine_off) break;     // the PS2 graphics chip crashed as often
-            shm->engine_off = 1, in_row = 0;
             xsg_cfg_hold("renderer.engine", "ps2");
-            note = N_("The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start "
-                      "the game again.");
+            note = !outside ? N_("The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until "
+                                 "you start the game again.")
+                   : outside >= in_row ? N_("The graphics renderer was ended from outside the game three times as it started, by the system "
+                                            "or another program, so the PS2 graphics chip draws it until you start the game again.")
+                   : N_("The graphics renderer crashed or was ended from outside the game three times as it started, so the PS2 graphics "
+                        "chip draws it until you start the game again.");
+            shm->engine_off = 1, in_row = outside = 0;
             xsg_logf("[gpu] %s\n", note);
         }
         __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
