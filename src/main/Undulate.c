@@ -1300,6 +1300,13 @@ float UnduCheck(float *sample, void *output, UnduQuery *query)
         work->hasCollisionPoint = 0;
     if (query->prefix.parameters.previousAttribute == 0
         || (*(long long *)&query->prefix.result.flags & 0x5000)
+#ifdef PORT_HOST
+        /* The step before was refused: attribute is 0, and previousAttribute the triangle of the step before that one.  The
+           PS2 walks on from there.  Where she no longer stands on it, that and every later step is refused too, and nothing
+           moves her any more (cf2210: off ladder 0 at its top, then up: it is the strip at the ladder's foot, 3.6 m below).
+           Look for the floor she stands on instead. */
+        || (work->hasCollisionPoint != 0 && query->prefix.parameters.attribute == 0)
+#endif
         || (GameLoopState.flags & 0x20)) {
         work->hitPoint[0] = work->collisionPoint[0];
         work->hitPoint[1] = work->collisionPoint[1];

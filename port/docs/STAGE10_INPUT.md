@@ -237,6 +237,11 @@ held at a foot without a way off the ladder's end (cf2070's lower ladder) does t
 first every frame (`HashigoTop`): a top that changes room, starts an event or shows a message stays as it is, and a
 ladder with no floor beside its end keeps her on it. Left and right work as before.
 
+**Stuck after a refused step** (`src/main/Undulate.c` `UnduCheck`, 2026-12-25): a step that found no floor left her with
+no floor triangle, and the next one started from the triangle of the step before that. Where she no longer stood on it
+(cf2210: off ladder 0 at its top, then up: it was the strip at the ladder's foot, 3.6 m below) every later step was
+refused too, for good; the PS2's code does the same. Now the floor under her is looked up again after a refused step.
+
 **Manual doors** (`src/main/init_map_door.c` `CheckDoorSwitch`, 2026-12-25): doors of type 4 (the Elsa's deck cf0521
 and its gangway, the Proto Merkabah's cf3080 and cf3120, a Segment Address door once decoded) open only to CIRCLE, and
 walking into one did nothing and said nothing. Walking into it by the pad, keys or the mouse (not a script's walk), facing
