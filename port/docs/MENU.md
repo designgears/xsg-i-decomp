@@ -826,7 +826,10 @@ system screen (Photo mode, under Resume; in the field also from the game's camp 
 the camp has closed), with `photo_key` or with `photo_button`, in the field, in a fight and in a cutscene, and closes
 with Esc, B or a right click on the panel. The game stands still as on the system screen
 (`XSG_GPU_HOLD_PHOTO`, "The game stands still"): nothing in it moves on, so it goes on exactly where it was. The
-picture is the engine's last step drawn again from a free camera (ENGINE.md "Photo mode").
+picture is the engine's last step drawn again from a free camera (ENGINE.md "Photo mode"). The panel's Game row lets
+the game go on under the free camera instead, at its speed or at a third of it (each vblank three times as long, as
+fast-forward makes it shorter; `[debug] frame_us` wins over both); every step it sends is then drawn from the free
+camera. The game gets no input meanwhile, as under a menu, and the sound plays on.
 
 | action | keyboard / mouse | gamepad |
 |---|---|---|
@@ -841,7 +844,8 @@ picture is the engine's last step drawn again from a free camera (ENGINE.md "Pho
 
 The panel on the right (clicks, the arrows, the d-pad): Zoom, Roll, Camera speed, Hide party; Depth of field and the
 focus distance (at first the distance to the party's leader); Exposure, Contrast, Saturation, a Look (black and white,
-sepia, warm, cool, faded, vivid), Vignette; Double size (`photo_double`), Step one frame, Reset camera. The HUD is never
+sepia, warm, cool, faded, vivid), Vignette; Double size (`photo_double`), Game (stands still, goes on, one-third speed;
+it opens standing still), Step one frame (while the game stands still), Reset camera. The HUD is never
 in the picture, and while it is open no other notice is shown (`menu.cpp`: achievement and link notices wait and come
 after it closes; the goal card, the area name and toasts keep their time meanwhile, so a short one can be over by then). A picture goes the way F12's does (`[game] screenshot_dir`, the scene's full size, twice that with
 Double size), and a notice names the file.
@@ -851,7 +855,8 @@ the engine (or 8 vblanks at most) and holds it again. The sound goes on during t
 renderer, while it stands, which actors are the party's (`photo_party`, `photo_leader`), for Hide party and the focus.
 
 Test hooks (`pcui::PreviewPress`, the agent's `g.ui`): `photo` opens and closes it, `photo take`, `photo ui`,
-`photo reset`, `photo steer=RIGHT/UP/FORWARD/RISE/YAW/PITCH/ROLL/ZOOM` (one second of that steering).
+`photo reset`, `photo steer=RIGHT/UP/FORWARD/RISE/YAW/PITCH/ROLL/ZOOM` (one second of that steering), `photo game=N`
+(0 stands still, 1 goes on, 2 one-third speed).
 `.work/tools/photo/shot.py` drives them.
 
 ## Update check

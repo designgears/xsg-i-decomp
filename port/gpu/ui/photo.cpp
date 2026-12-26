@@ -41,6 +41,7 @@ bool g_panel = true;           // the interface is shown
 double g_panel_t;              // ... it was hidden then
 int g_sel;
 int g_speed = 1;               // Slow, Normal, Fast
+int g_pace;                    // the game meanwhile: 0 stands still, 1 goes on, 2 goes on at a third of its speed
 bool g_hide;                   // the party is left out
 std::string g_drag;            // the slider the mouse holds
 
@@ -84,6 +85,7 @@ float LogAt(double a, double b, double v) { return float(std::log(v / a) / std::
 
 const char* const kLooks[] = {"None", "Black and white", "Sepia", "Warm", "Cool", "Faded", "Vivid"};
 const char* const kSpeeds[] = {"Slow", "Normal", "Fast"};
+const char* const kPaces[] = {"Stands still", "Goes on", "One-third speed"};
 
 /* The grading is the renderer's: read, changed, given back */
 template <class F>
@@ -139,9 +141,12 @@ const std::vector<Row>& Rows() {
         r.push_back({Row::kToggle, "Double size", 2, [] { return xsgcfg::GetBool("display.photo_double") ? 1.0f : 0.0f; },
                      [](float i) { xsgcfg::Set("display.photo_double", i > 0.5f ? "1" : "0"); },
                      [] { return std::string(xsgcfg::GetBool("display.photo_double") ? "On" : "Off"); }});
+        // the game going on under the free camera: what the camera sees is drawn anew with every step it sends
+        r.push_back({Row::kChoice, "Game", 3, [] { return float(g_pace); }, [](float i) { g_pace = int(i); },
+                     [] { return std::string(kPaces[g_pace]); }});
         r.push_back({Row::kAct, "Step one frame", 0, nullptr, [](float) {
                          if (g_set) __atomic_add_fetch(&g_set->photo_step, 1u, __ATOMIC_RELEASE);
-                     }, [] { return std::string(); }});
+                     }, [] { return std::string(); }, [] { return g_pace == 0; }});
         r.push_back({Row::kAct, "Reset camera", 0, nullptr, [](float) { photo::Reset(); }, [] { return std::string(); }, free});
         return r;
     }();
@@ -214,7 +219,7 @@ void Steer() {
 }
 
 /* ------------------------------------------------------------- drawing */
-constexpr float kRowH = 46, kHeadH = 40, kW = 520;
+constexpr float kRowH = 43, kHeadH = 40, kW = 520;   // (43: all rows above Take picture)
 
 void Slider(const R& q, float t, Look l, bool can, const char* key) {
     const bool focus = l == kFocus;
@@ -378,7 +383,7 @@ void PhotoOpen(bool open) {
     std::fill(std::begin(g_held), std::end(g_held), false);
     g_turn = 0, g_dx = g_dy = g_wheel = 0, g_take = 0, g_drag.clear();
     if (!open) return;
-    g_up_t = -1, g_panel = true, g_sel = 1, g_speed = 1, g_hide = false;
+    g_up_t = -1, g_panel = true, g_sel = 1, g_speed = 1, g_hide = false, g_pace = 0;
     ViewOpen();
 }
 void PhotoLater() {
@@ -392,6 +397,7 @@ void PhotoTick(double now) {
     else if (!pcui::Active() && PhotoReady()) g_later = false, PhotoOpen(true);
 }
 bool PhotoTurning() { return g_up && g_turn != 0; }
+int PhotoPace() { return g_up ? g_pace : 0; }
 
 void PhotoDraw(const HudFrame& f) {
     if (!eg::On()) { PhotoOpen(false); return; }
@@ -513,6 +519,7 @@ void PhotoPreview(const char* s) {
     else if (!std::strcmp(s, " take")) Take();
     else if (!std::strcmp(s, " ui")) g_panel = !g_panel, g_panel_t = ui.t;
     else if (!std::strcmp(s, " reset")) photo::Reset();
+    else if (std::sscanf(s, " game=%d", &g_pace) == 1) g_pace = std::clamp(g_pace, 0, 2);
     else if (std::sscanf(s, " steer=%f/%f/%f/%f/%f/%f/%f/%f", &st.right, &st.up, &st.forward, &st.rise, &st.yaw, &st.pitch, &st.roll, &st.zoom) >= 1)
         photo::Move(st);
 }

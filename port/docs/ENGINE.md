@@ -536,7 +536,8 @@ xsg-gpu, and the game starts another and goes on (STAGE9_GPU.md, "A lost graphic
 
 ## Photo mode
 
-`eg_photo.cpp` (the UI is `ui/photo.cpp`, MENU.md "Photo mode"). While it is open the game stands still, and each picture is the last step drawn again
+`eg_photo.cpp` (the UI is `ui/photo.cpp`, MENU.md "Photo mode"). While it is open the game stands still (unless the panel's Game row lets it go on:
+then each new step is drawn so in its turn, and the camera stays where the player put it), and each picture is the last step drawn again
 (`Way(step, step)`) from the photo camera: it starts as the game's camera and moves on its own axes, so turning and rising go the same way whichever hand
 the game's camera has. It stays within 25 m of the game's camera and goes through walls (the third-person camera's collision works on the field's walk mesh
 around the player, which a free camera far from her does not have). Figures and rooms are only what the engine was given for that step: what the game

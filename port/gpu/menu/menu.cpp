@@ -168,6 +168,10 @@ pcui::PerfInfo Perf() {
 bool g_turbo = false;
 uint32_t FrameUs() {
     std::string v = xsgcfg::Get("game.fps_limit");
+    if (xsgui::PhotoPace() == 2) {   // photo mode's one-third speed: each vblank three times as long
+        const int fps = std::atoi(v.c_str());
+        return uint32_t(3000000 / (fps > 0 ? fps : 60));
+    }
     if (v == "uncapped") return 0;
     int fps = std::atoi(v.c_str());
     if (fps <= 0) return XSG_GPU_FRAME_US_KEEP;
@@ -218,10 +222,12 @@ void HoldFrame() {
     const bool still = away && xsgcfg::Get("game.unfocused") == "pause";
     pcui::Away(still);
     if (pcui::SystemWanted()) xsgui::LogOpen(false), xsgui::MapOpen(false), xsgui::PhotoOpen(false);
+    static int pace;
+    if (const int p = xsgui::PhotoPace(); p != pace) pace = p, Publish();   // the pacing, for the one-third speed
     if (g_shared)
         __atomic_store_n(&g_shared->hold, (pcui::SystemWanted() ? XSG_GPU_HOLD_SCREEN : 0) | (still ? XSG_GPU_HOLD_AWAY : 0) |
                                                (xsgui::LogUp() ? XSG_GPU_HOLD_LOG : 0) |
-                                               (xsgui::MapUp() ? XSG_GPU_HOLD_MAP : 0) | (xsgui::PhotoUp() ? XSG_GPU_HOLD_PHOTO : 0),
+                                               (xsgui::MapUp() ? XSG_GPU_HOLD_MAP : 0) | (xsgui::PhotoUp() && !xsgui::PhotoPace() ? XSG_GPU_HOLD_PHOTO : 0),
                        __ATOMIC_RELEASE);
 }
 
