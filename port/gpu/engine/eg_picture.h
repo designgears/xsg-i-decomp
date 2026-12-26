@@ -42,9 +42,17 @@ size_t SceneEnds(const Frame& f);
    Its blur is left out (not in exact), its tint is not: the prim's vertices read each pixel's own place.  True: nothing is left of it */
 bool Unblurred(const Prim& p, PrimVertex* v);
 
-/* Buffers' images, GENERAL; one that is given back may be taken again by the commands that follow */
+/* The card's own memory: what this process has on it, and what it may have (the driver's budget; [debug] card_mb's cap), bytes */
+struct Card { uint64_t used = 0, budget = 0, granite = 0; };   /* granite: of used, what Granite took from the driver */
+Card Memory();
+/* Buffers' images, GENERAL; one that is given back may be taken again by the commands that follow.  Empty when the card has no room
+   (told to eg_room.h): the caller goes on without it */
 Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format);
 void Give(Vulkan::ImageHandle&& img);
+/* The card's memory is full: the targets kept for Take go (eg_room.cpp) */
+void LetGo();
+/* [debug] engine_kept: the targets kept for Take, and the MB they take */
+size_t Spares(double* mb);
 /* One into the other, whatever their sizes and formats (outside of a pass; the barriers are in it).  scene: it is the finished scene,
    and gets its filter, its smoothing (Plan::smooth) and its glow */
 void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::Image& from, bool scene, int smooth, bool glow = false);

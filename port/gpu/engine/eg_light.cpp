@@ -22,6 +22,7 @@
 #include "../gpu_prof.h"
 #include "../ui/pointer.h"
 #include "eg_program.h"
+#include "eg_room.h"
 #include "eg_side.h"
 #include "eg_warm.h"
 
@@ -347,6 +348,12 @@ void DrawMaps(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     if (!g_upper) {
         for (Vulkan::ImageHandle* i : {&g_upper, &g_lower, &g_ground}) *i = Target(VK_FORMAT_D16_UNORM, 1);
         g_layer = Target(VK_FORMAT_R8G8B8A8_UNORM, kLevels), g_under = Target(VK_FORMAT_R16G16_SFLOAT, kLevels);
+    }
+    if (!g_upper || !g_lower || !g_ground || !g_layer || !g_under) {         // (no room on the card: no shadows in this picture)
+        for (Vulkan::ImageHandle* i : {&g_upper, &g_lower, &g_ground, &g_layer, &g_under}) i->reset();
+        g_casters.clear();
+        room::Failed();
+        return;
     }
     Stamp(cmd, 0);
     Maps(cmd, s, g_upper, 0.0f, VK_COMPARE_OP_GREATER, false);

@@ -1,5 +1,6 @@
 #include "eg_side.h"
 #include "eg_edges.h"
+#include "eg_room.h"
 #include "eg_warm.h"
 
 #include <algorithm>
@@ -35,13 +36,14 @@ bool g_margin;
 constexpr VkFormat kFormats[] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16_UINT, VK_FORMAT_R8G8_UNORM};
 Vulkan::ImageHandle Sides::* const kTargets[] = {&Sides::base, &Sides::normal, &Sides::motion, &Sides::object, &Sides::share};
 
-void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
-    if (img && img->get_width() == w && img->get_height() == h) return;
+bool Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
+    if (img && img->get_width() == w && img->get_height() == h) return true;
     auto ci = Vulkan::ImageCreateInfo::render_target(w, h, format);
     ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     img = g_dev->create_image(ci);
+    return bool(img);
 }
 
 /* the surface itself, and it hides what is behind it */
@@ -126,11 +128,17 @@ void DrawSides(Stage& st, SceneState& scene) {
     if (version != xsgcfg::Version()) version = xsgcfg::Version(), full = xsgcfg::Get("debug.engine_lean") == "0";
     const bool lean = !full && !(g_who & ~(32u | 64u)), strips = lean && g_who == 64;
     const uint32_t targets = lean ? 1 : 5, beside = strips ? edges::Beside(st.w, scene.wide) + 1 : 0;
-    Sized(g_sides.depth, w, h, VK_FORMAT_D32_SFLOAT);
+    bool made = Sized(g_sides.depth, w, h, VK_FORMAT_D32_SFLOAT);
+    for (uint32_t i = 0; i < targets; ++i) made = Sized(g_sides.*kTargets[i], w, h, kFormats[i]) && made;
+    if (!made) {                            // (no room on the card: this picture has no sides, and what needs them does without)
+        g_sides.depth.reset();
+        for (auto t : kTargets) (g_sides.*t).reset();
+        room::Failed();
+        return;
+    }
     Vulkan::RenderPassInfo rp;
     rp.num_color_attachments = targets;
     for (uint32_t i = 0; i < targets; ++i) {
-        Sized(g_sides.*kTargets[i], w, h, kFormats[i]);
         rp.color_attachments[i] = &(g_sides.*kTargets[i])->get_view();
         rp.clear_color[i] = {};
     }

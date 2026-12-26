@@ -323,6 +323,8 @@ XSG_SETTING("debug.engine_kept", 0, "", 0, 0, "The new renderer: what it keeps o
 XSG_SETTING("debug.engine_drops", 0, "0", "0|1", 0, "The new renderer: what it leaves out of its pictures (no model, no texture, texels no upload wrote), by reason and name, in the log.")
 XSG_SETTING("debug.engine_nap", 0, "", 0, 0, "Milliseconds, at most, the new renderer's texture threads wait at random before each job (tests: work that comes late).")
 XSG_SETTING("debug.engine_fail", 0, "", 0, 0, "The new renderer: every Nth texture image comes back empty, as when the graphics card's memory is full (tests).")
+XSG_SETTING("debug.card_mb", 0, "", 0, 0, "Megabytes: the graphics card's own memory is taken as that small, and what would go over it fails as on a small card that is full (tests).")
+XSG_SETTING("debug.card_log", 0, "0", "0|1", 0, "Logs each piece of memory the renderer takes from the graphics card's driver and gives back (tests).")
 XSG_SETTING("debug.engine_shot", 0, "", 0, 0, "The new renderer's pictures made at these vblanks, raw, into native_dir.")
 XSG_SETTING("debug.engine_mid", 0, "", 0, 0, "The new renderer: every step made again from its two neighbours, its error in the log; those of these numbers raw into native_dir.")
 XSG_SETTING("debug.pipelines_seen", 0, "", 0, 0, "A file: the pipelines a draw had to make itself are added to it, as they are met, and none are made ahead (port/tools/pipelines_list.py makes the list of those from it).")

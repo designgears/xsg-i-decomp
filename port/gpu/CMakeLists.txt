@@ -277,6 +277,81 @@ xsg_patch(${_mem_cpp} "		allocator.internal_free_no_recycle(size, memory_type, b
 			allocator.internal_free_no_recycle(size, memory_type, base);
 ")
 xsg_patch(${_granite}/memory_allocator.cpp "1024ull * 1024ull * max_descriptor_size" "256ull * 1024ull * max_descriptor_size")
+# A card that is full: after the driver said no, Granite meant to give back its spare blocks and ask again, but its loop
+# tested the wrong iterator and never ran.  XSG_CARD_MB (xsg-gpu sets it from [debug] card_mb, tests): the card's own memory
+# is taken as that small, and what would go over it fails as on a small card that is full.
+xsg_patch(${_mem_cpp} "#include <algorithm>
+" "#include <algorithm>
+#include <atomic>
+#include <cstdlib>
+")
+xsg_patch(${_mem_cpp} "while (res != VK_SUCCESS && itr != end(heap.blocks))" "while (res != VK_SUCCESS && block_itr != end(heap.blocks))")
+xsg_patch(${_mem_cpp} "void DeviceAllocator::get_memory_budget_nolock(HeapBudget *heap_budgets)
+{
+" "std::atomic<unsigned> xsg_card_failures{0};      // what found no room on the card (eg_room.cpp reads it)
+
+static VkDeviceSize xsg_card_cap()
+{
+	static const VkDeviceSize mb = [] { const char *v = getenv(\"XSG_CARD_MB\"); return v ? VkDeviceSize(strtoull(v, nullptr, 10)) : VkDeviceSize(0); }();
+	return mb << 20;
+}
+
+void DeviceAllocator::get_memory_budget_nolock(HeapBudget *heap_budgets)
+{
+	struct Cap
+	{
+		const VkPhysicalDeviceMemoryProperties &props;
+		HeapBudget *budgets;
+		~Cap()
+		{
+			if (const VkDeviceSize cap = xsg_card_cap())
+				for (uint32_t i = 0; i < props.memoryHeapCount; i++)
+					if (props.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+						budgets[i].budget_size = (std::min)(budgets[i].budget_size, cap);
+		}
+	} cap_after = { mem_props, heap_budgets };
+")
+# XSG_MEM_LOG (tests): each piece taken from the driver and given back, on stderr ("[mem] + KB heap mode dedicated").
+xsg_patch(${_mem_cpp} "	if (res == VK_SUCCESS)
+	{
+		heap.size += size;
+		*memory = device_memory;
+
+		if (host_visible)
+		{
+			if (table->vkMapMemory(device->get_device(), device_memory, 0, VK_WHOLE_SIZE," "	if (res == VK_SUCCESS)
+	{
+		heap.size += size;
+		*memory = device_memory;
+		static const bool xsg_mem_log = getenv(\"XSG_MEM_LOG\") != nullptr;
+		if (xsg_mem_log)
+			fprintf(stderr, \"[mem] + %u KB heap %u mode %u dedicated %d object %d\\n\", unsigned(size >> 10), heap_index, unsigned(mode), dedicated_object != 0, int(object_type));
+
+		if (host_visible)
+		{
+			if (table->vkMapMemory(device->get_device(), device_memory, 0, VK_WHOLE_SIZE,")
+xsg_patch(${_mem_cpp} "	auto &heap = heaps[mem_props.memoryTypes[memory_type].heapIndex];
+	table->vkFreeMemory(device->get_device(), memory, nullptr);
+	heap.size -= size;" "	auto &heap = heaps[mem_props.memoryTypes[memory_type].heapIndex];
+	table->vkFreeMemory(device->get_device(), memory, nullptr);
+	heap.size -= size;
+	static const bool xsg_mem_log = getenv(\"XSG_MEM_LOG\") != nullptr;
+	if (xsg_mem_log)
+		fprintf(stderr, \"[mem] - %u KB heap %u\\n\", unsigned(size >> 10), mem_props.memoryTypes[memory_type].heapIndex);")
+xsg_patch(${_mem_cpp} "			if (memory_heap_is_budget_critical[heap_index])
+				return false;" "			if (memory_heap_is_budget_critical[heap_index] || xsg_card_cap())
+				return ++xsg_card_failures, false;")
+xsg_patch(${_mem_cpp} "			return true;
+		}
+		else
+			return false;
+	}
+}" "			return true;
+		}
+		else
+			return ++xsg_card_failures, false;
+	}
+}")
 xsg_patch(${_pgs_r} "BindlessResourceType::Image, 4096, 64 * 1024)" "BindlessResourceType::Image, 4096, 16 * 1024)")
 
 # A new image's move to its first layout waited for nothing, and on one queue nothing waits on it either: the first clear

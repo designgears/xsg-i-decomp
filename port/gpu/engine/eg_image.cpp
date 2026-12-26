@@ -15,6 +15,7 @@
 #include "eg_ahead.h"
 #include "eg_drops.h"
 #include "eg_frame.h"
+#include "eg_room.h"
 #include "eg_surface.h"
 #include "eg_upload.h"
 #include "ps2host/gs.h"
@@ -135,25 +136,34 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, uint64_t set_id, const Set& set
         for (int x = 1; flat && x < n[0] - 1; ++x)
             for (int k = 0; k < 32; k += 8) flat = flat && std::abs(int(px[size_t(y * n[0] + x)] >> k & 255) - int(px[size_t(n[0] + 1)] >> k & 255)) <= 8;
     auto image = std::make_shared<Image>(Image{upload::Image(dev, ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
-    if (!image->img) {          // (the card's memory full: the image is not kept, and made again when it is drawn next)
+    if (!image->img) {          // (the card's memory full: the image is not kept, and made again when it is drawn after a wait, GetImage)
+        room::Failed();
         static std::atomic<unsigned> unmade{0};
         if (const unsigned k = ++unmade; !(k & (k - 1)))
-            std::fprintf(stderr, "[engine] no room on the graphics card for a %d x %d texture: drawn without it until there is (%u so far)\n", n[0], n[1], k);
+            std::fprintf(stderr, "[engine] no room on the graphics card for a %d x %d texture: drawn without it, tried again a while later (%u so far)\n", n[0], n[1], k);
     }
     image->pic = surface::Texels(px, *image, tex0, clamp, !(set_id >> 63));       // (the uploads' sets have the top bit, eg_names.cpp)
     return image;
 }
 
 using Key = std::tuple<uint64_t, uint64_t, uint64_t>;      // set, TEX0 without what it does to a colour, CLAMP
-std::map<Key, std::shared_ptr<Image>> g_images;
+struct Kept { std::shared_ptr<Image> image; uint32_t drawn; };         // drawn: the picture it was drawn in last (room::Picture)
+std::map<Key, Kept> g_images;
 struct Coming { ahead::Handle job; std::shared_ptr<Image> image; };
 std::map<Key, std::shared_ptr<Coming>> g_coming;            // asked for ahead, not yet drawn
+/* What found no room on the card: tried again from the picture next, after a wait that grows each time (room::Wait), not at each draw */
+struct Unmade { uint32_t next, tries; };
+std::map<Key, Unmade> g_unmade;
+bool Waits(const Key& key) {
+    const auto it = g_unmade.find(key);
+    return it != g_unmade.end() && room::Picture() < it->second.next;
+}
 
 }  // namespace
 
 void Ahead(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s) {
     const Key key{set_id, s.tex0 & kTexels, s.clamp};
-    if (g_images.count(key) || g_coming.count(key)) return;
+    if (g_images.count(key) || g_coming.count(key) || Waits(key)) return;
     auto c = std::make_shared<Coming>();
     c->job = ahead::Run(set_id, [&dev, set_id, &set, key, c] { c->image = Make(dev, set_id, set, std::get<1>(key), std::get<2>(key)); });
     g_coming.emplace(key, std::move(c));
@@ -161,8 +171,9 @@ void Ahead(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s)
 
 std::shared_ptr<Image> GetImage(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s) {
     const Key key{set_id, s.tex0 & kTexels, s.clamp};
-    auto& have = g_images[key];
-    if (have) return have;
+    if (const auto it = g_images.find(key); it != g_images.end()) return it->second.drawn = room::Picture(), it->second.image;
+    if (Waits(key)) return nullptr;
+    std::shared_ptr<Image> have;
     if (const auto it = g_coming.find(key); it != g_coming.end()) {
         ahead::Finish(it->second->job);
         have = std::move(it->second->image);
@@ -172,9 +183,12 @@ std::shared_ptr<Image> GetImage(Vulkan::Device& dev, uint64_t set_id, const Set&
         have = MakeImage(dev, set_id, set, s);
     }
     if (!have->img) {           // (kept, it was left out of every picture after: parts of a room black for the rest of a scene)
-        g_images.erase(key);
+        Unmade& u = g_unmade[key];
+        u.next = room::Picture() + room::Wait(u.tries++);
         return nullptr;
     }
+    g_unmade.erase(key);
+    g_images[key] = {have, room::Picture()};
     return have;
 }
 
@@ -187,6 +201,14 @@ void ForgetImages(uint64_t set_id) {
     ahead::Settle(set_id);
     g_coming.erase(g_coming.lower_bound({set_id, 0, 0}), g_coming.lower_bound({set_id + 1, 0, 0}));
     g_images.erase(g_images.lower_bound({set_id, 0, 0}), g_images.lower_bound({set_id + 1, 0, 0}));
+    g_unmade.erase(g_unmade.lower_bound({set_id, 0, 0}), g_unmade.lower_bound({set_id + 1, 0, 0}));
+}
+size_t LetGoImages(uint32_t before) {
+    size_t n = 0;
+    for (auto it = g_images.begin(); it != g_images.end();)
+        if (it->second.drawn < before) it = g_images.erase(it), ++n;
+        else ++it;
+    return n;
 }
 
 std::shared_ptr<Image> MakeImage(Vulkan::Device& dev, uint64_t set_id, const Set& set, const State& s) {

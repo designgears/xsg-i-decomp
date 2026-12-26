@@ -14,6 +14,7 @@
 #include "../between.h"
 #include "../gpu_prof.h"
 #include "eg_light.h"
+#include "eg_room.h"
 #include "eg_side.h"
 #include "eg_warm.h"
 
@@ -64,13 +65,14 @@ Vulkan::Program* Compute(const uint32_t* code, size_t bytes, uint32_t sampled, u
     return g_dev->request_program(g_dev->request_shader(code, bytes, &l));
 }
 
-void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
-    if (img && img->get_width() == w && img->get_height() == h) return;
+bool Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
+    if (img && img->get_width() == w && img->get_height() == h) return true;
     auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(w, h, format);
     ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     img = g_dev->create_image(ci);
+    return bool(img);
 }
 
 /* Where a pixel looks, how deep its depth is, and how the camera stands */
@@ -162,8 +164,14 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     if (!p) return;
     for (size_t i = 0; i < s.frame->parts.size(); ++i) p[i] = std::min(s.frame->parts[i].p.slot, 127u);
     g_dev->unmap_host_buffer(*whose, Vulkan::MEMORY_ACCESS_WRITE_BIT);
-    Sized(g_z, w, h, VK_FORMAT_R32_SFLOAT), Sized(g_normal, w, h, VK_FORMAT_R8G8B8A8_SNORM), Sized(g_color, w, h, VK_FORMAT_R8G8B8A8_UNORM);
-    for (auto& i : g_light) Sized(i, w, h, VK_FORMAT_R16G16B16A16_SFLOAT);
+    bool made = Sized(g_z, w, h, VK_FORMAT_R32_SFLOAT) & Sized(g_normal, w, h, VK_FORMAT_R8G8B8A8_SNORM) & Sized(g_color, w, h, VK_FORMAT_R8G8B8A8_UNORM);
+    for (auto& i : g_light) made = Sized(i, w, h, VK_FORMAT_R16G16B16A16_SFLOAT) && made;
+    if (!made) {                            // (no room on the card: no occlusion in this picture)
+        g_z.reset(), g_normal.reset(), g_color.reset();
+        for (auto& i : g_light) i.reset();
+        room::Failed();
+        return;
+    }
     const auto Near = Vulkan::StockSampler::NearestClamp;
     auto wait = [&] {
         cmd.barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);

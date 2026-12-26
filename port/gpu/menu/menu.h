@@ -80,6 +80,9 @@ void Restart();
 void Quit();                   // as the window's close button
 void TestNow(const char* set);  // "KEY=VALUE" of [debug] menu_test, in the next frame (the agent's "u")
 std::string Screenshot();      // the game's picture without any UI; the file it goes to
+/* A warning in a line over whatever is on the screen, from any thread: put up at the next frame (the new engine's, eg_room.cpp).
+   msg is marked N_: translated as it is put up */
+void Say(const char* msg);
 std::string Version();
 std::string GpuName();
 

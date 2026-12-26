@@ -36,6 +36,7 @@
 #include "eg_names.h"
 #include "eg_prim.h"
 #include "eg_program.h"
+#include "eg_room.h"
 #include "eg_side.h"
 
 namespace eg {
@@ -730,6 +731,7 @@ void Shaped(picture::Plan& p, const Frame& f) {
 }
 
 Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was>* was, const std::vector<float>* was_joints) {
+    room::Check(*g_dev);
     g_plan = picture::Next(period);
     Shaped(g_plan, f);
     WantSides(64, false);
@@ -764,50 +766,58 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     auto cmd = g_dev->request_command_buffer();
     st.cmd = cmd.get();
     picture::Began(*cmd, g_plan, uint32_t(b.draws.size()));
-    BeginBuffers(st, f);
     SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, pb};
-    uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it
-    uint32_t edged = ~0u;                       // ... or of the sky, which may come after them: where the set ends is laid black after that
-    if (SidesWanted()) {
-        uint32_t seen[64] = {}, most = 0;
-        for (uint32_t i = 0; i < b.draws.size(); ++i) {
-            const Draw& d = b.draws[i];
-            if (!d.screen) continue;
-            if (d.cls <= Class::kCover && d.strip == 0) opaque = edged = i;
-            else if (d.cls == Class::kSky) edged = i;
-            const uint32_t cam = f.parts[d.part].p.camera & 63;
-            if (++seen[cam] > most) most = seen[cam], scene.cam = &f.cams[cam];
+    try {
+        BeginBuffers(st, f);
+        uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it
+        uint32_t edged = ~0u;                       // ... or of the sky, which may come after them: where the set ends is laid black after that
+        if (SidesWanted()) {
+            uint32_t seen[64] = {}, most = 0;
+            for (uint32_t i = 0; i < b.draws.size(); ++i) {
+                const Draw& d = b.draws[i];
+                if (!d.screen) continue;
+                if (d.cls <= Class::kCover && d.strip == 0) opaque = edged = i;
+                else if (d.cls == Class::kSky) edged = i;
+                const uint32_t cam = f.parts[d.part].p.camera & 63;
+                if (++seen[cam] > most) most = seen[cam], scene.cam = &f.cams[cam];
+            }
+            if (g_before) g_before(*cmd, scene);
+            DrawSides(st, scene);
+            picture::Lap(*cmd, picture::kSidesPass);
         }
-        if (g_before) g_before(*cmd, scene);
-        DrawSides(st, scene);
-        picture::Lap(*cmd, picture::kSidesPass);
-    }
-    if (scene.sides) SoftUnder(scene.sides->depth.get(), scene.sides->base.get(), scene.sides->margin, scene.cam);
-    else SoftUnder(nullptr, nullptr, 0, nullptr);
-    uint32_t next = 0;
-    int run = -1;                               // (gpu_prof: the pass the items since the last lap were)
-    for (size_t k = 0; k < f.items.size(); ++k) {
-        const Item& it = f.items[k];
-        const int pass = it.kind == Item::kPart ? picture::kPartsPass : f.prims[it.index].full ? picture::kFullPass : picture::kPrimsPass;
-        if (run >= 0 && (pass != run || k == end)) picture::Lap(*cmd, run);
-        run = pass;
-        if (k == end && k) EndScene(st, f, end), picture::Lap(*cmd, picture::kEndPass);
-        for (; next < ends[k]; ++next) {
-            DrawPart(st, f, pb, b.draws[next], next);
-            const bool after = next == opaque && g_after_opaque, edge = next == edged && lay_edges;
-            if (!after && !edge) continue;
-            const int32_t into = st.target;
-            st.Leave();
-            scene.color = BufferImage(into);
-            if (after) g_after_opaque(*cmd, scene);
-            if (edge) edges::Lay(*cmd, scene);
+        if (scene.sides) SoftUnder(scene.sides->depth.get(), scene.sides->base.get(), scene.sides->margin, scene.cam);
+        else SoftUnder(nullptr, nullptr, 0, nullptr);
+        uint32_t next = 0;
+        int run = -1;                               // (gpu_prof: the pass the items since the last lap were)
+        for (size_t k = 0; k < f.items.size(); ++k) {
+            const Item& it = f.items[k];
+            const int pass = it.kind == Item::kPart ? picture::kPartsPass : f.prims[it.index].full ? picture::kFullPass : picture::kPrimsPass;
+            if (run >= 0 && (pass != run || k == end)) picture::Lap(*cmd, run);
+            run = pass;
+            if (k == end && k) EndScene(st, f, end), picture::Lap(*cmd, picture::kEndPass);
+            for (; next < ends[k]; ++next) {
+                DrawPart(st, f, pb, b.draws[next], next);
+                const bool after = next == opaque && g_after_opaque, edge = next == edged && lay_edges;
+                if (!after && !edge) continue;
+                const int32_t into = st.target;
+                st.Leave();
+                scene.color = BufferImage(into);
+                if (after) g_after_opaque(*cmd, scene);
+                if (edge) edges::Lay(*cmd, scene);
+            }
+            if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
         }
-        if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
+        if (run >= 0) picture::Lap(*cmd, run);
+        if (end && end == f.items.size()) EndScene(st, f, end);
+        if (g_plan.exact) st.Leave();
+        else Settle(st);
+    } catch (const room::NoPicture&) {          // (a buffer found no room on the card: what was drawn so far is done, and no picture made)
+        st.Leave();
+        picture::Ended(*cmd);
+        mouse::Submit(cmd);
+        EndBuffers(f);
+        return {};
     }
-    if (run >= 0) picture::Lap(*cmd, run);
-    if (end && end == f.items.size()) EndScene(st, f, end);
-    if (g_plan.exact) st.Leave();
-    else Settle(st);
     picture::Lap(*cmd, picture::kEndPass);
     if (g_after) g_after(*cmd, scene);
     picture::Lap(*cmd, picture::kAfterPass);
@@ -863,6 +873,7 @@ void Sequence(const Vulkan::Image& img, const Moment& m, bool again) {
     if (again) return;
     const uint32_t w = img.get_width(), h = img.get_height();
     Vulkan::ImageHandle half = picture::Take(w / 2, h / 2, VK_FORMAT_R8G8B8A8_UNORM);
+    if (!half) return;
     auto cmd = g_dev->request_command_buffer();
     const auto all = [&] { cmd->barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); };
     all();
@@ -1205,8 +1216,13 @@ void Vsync(uint32_t frame, uint32_t wide, int scale, uint32_t w, uint32_t h, boo
         for (const auto& [id, m] : g_meshes) meshes += m.codes.size() + m.v.size() * sizeof(Vertex) + m.index.size() * 4 + m.keys.size() * 4;
         for (const auto& [id, t] : g_sets) sets += t.bytes.size();
         const names::Count c = names::Kept();
-        Log("kept: %zu meshes %.1f MB, %zu sets %.1f MB, %zu images of sets, %zu uploads %.1f MB, %zu images of uploads", g_meshes.size(), double(meshes) / 1e6, g_sets.size(), double(sets) / 1e6, ImagesKept(),
-            c.uploads, double(c.bytes) / 1e6, c.images);
+        const picture::Card card = picture::Memory();
+        const BuffersMB bm = BuffersKept();
+        double spare_mb;
+        const size_t spares = picture::Spares(&spare_mb);
+        Log("kept: %zu meshes %.1f MB, %zu sets %.1f MB, %zu images of sets, %zu uploads %.1f MB, %zu images of uploads; on the card %.0f MB of %.0f (Granite's %.0f)", g_meshes.size(), double(meshes) / 1e6, g_sets.size(), double(sets) / 1e6, ImagesKept(),
+            c.uploads, double(c.bytes) / 1e6, c.images, double(card.used) / 1048576, double(card.budget) / 1048576, double(card.granite) / 1048576);
+        Log("kept on the card: %u buffers %.0f MB, %u copies of them %.0f MB, depths %.0f MB, copies to read alpha %.0f MB, %zu spare targets %.0f MB", bm.n, bm.bufs, bm.n_again, bm.again, bm.depth, bm.scratch, spares, spare_mb);
     }
     if (!g_steps) Complete({frame, frame, 0, 0}, nullptr);
     if (!g_fresh) return;

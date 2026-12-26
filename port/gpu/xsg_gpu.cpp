@@ -614,6 +614,8 @@ struct Renderer {
     }
 
     bool Init() {
+        if (const char* mb = xsgcfg::CStr("debug.card_mb")) setenv("XSG_CARD_MB", mb, 1);   // (a small card, tests: CMakeLists.txt)
+        if (xsgcfg::GetBool("debug.card_log")) setenv("XSG_MEM_LOG", "1", 1);
         if (!xsgcfg::GetBool("debug.vulkan_validation")) setenv("GRANITE_VULKAN_NO_VALIDATION", "1", 0);
         else {   // a Release Granite has no validation code of its own: the loader's switch, with synchronization checks
             setenv("VK_INSTANCE_LAYERS", "VK_LAYER_KHRONOS_validation", 0);

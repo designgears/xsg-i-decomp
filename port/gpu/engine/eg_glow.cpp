@@ -7,6 +7,7 @@
 
 #include "../menu/cfg.h"
 #include "eg_picture.h"
+#include "eg_room.h"
 #include "eg_warm.h"
 
 namespace eg::glow {
@@ -95,6 +96,10 @@ void Lay(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides& side
         w = (w + 1) / 2, h = (h + 1) / 2;
         down[n] = picture::Take(w, h, VK_FORMAT_R16G16B16A16_SFLOAT);
         if (n + 1 < kLevels) up[n] = picture::Take(w, h, VK_FORMAT_R16G16B16A16_SFLOAT);
+        if (!down[n] || (n + 1 < kLevels && !up[n])) {          // (no room on the card: no glow in this picture)
+            for (int k = 0; k <= n; ++k) picture::Give(std::move(down[k])), picture::Give(std::move(up[k]));
+            return;
+        }
     }
     auto run = [&](Vulkan::Program* prog, const Vulkan::Image& to, const Vulkan::Image& src, const Vulkan::Image* second, Push pc) {
         Barrier(cmd);

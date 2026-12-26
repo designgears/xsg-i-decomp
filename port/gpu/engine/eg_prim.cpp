@@ -14,6 +14,8 @@
 #include "eg_fixed.h"
 #include "eg_flash.h"
 #include "eg_names.h"
+#include "eg_picture.h"
+#include "eg_room.h"
 #include "eg_warm.h"
 
 namespace eg {
@@ -470,14 +472,23 @@ std::vector<GpuDraw> g_gpu;
 std::vector<PrimVertex> g_v;
 uint32_t g_quad, g_sync;                /* a quad over everything, and its draw */
 
-void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format, VkImageUsageFlags usage) {
-    if (img && img->get_width() == w && img->get_height() == h && img->get_format() == format) return;
+/* (no room on the card: the targets kept for reuse are let go and it is asked once more; then it is false, and Sized's picture is not
+   made, room::NoPicture) */
+bool Made(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format, VkImageUsageFlags usage) {
+    if (img && img->get_width() == w && img->get_height() == h && img->get_format() == format) return true;
     auto ci = Vulkan::ImageCreateInfo::render_target(w, h, format);
     ci.usage |= usage;
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (made during play: memory of its own took up to 55 ms now and then, eg_picture.cpp Finish)
-    img = g_dev->create_image(ci);
+    auto made = g_dev->create_image(ci);
+    if (!made) img.reset(), picture::LetGo(), made = g_dev->create_image(ci);
+    if (!made) return room::Failed(), false;
+    img = std::move(made);
+    return true;
+}
+void Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format, VkImageUsageFlags usage) {
+    if (!Made(img, w, h, format, usage)) throw room::NoPicture{};
 }
 bool Screen(const Buffer& b) { return b.bw == 8; }
 uint32_t Width(const Stage& st, const Buffer& b) { return Screen(b) ? st.w : uint32_t(std::ceil(float(std::max(1u, b.bw) * 64) * st.sx)); }
@@ -506,6 +517,9 @@ void Ready(const Stage& st, Buffer& b) {
     b.off = Off(st, b);
     if (Fits(st, b)) return;
     auto img = picture::Take(Width(st, b), Height(st, b), st.plan->format);
+    if (!img) picture::LetGo(), img = picture::Take(Width(st, b), Height(st, b), st.plan->format);
+    if (!img && b.img) return;                  // (no room: it stays as large as it was for this picture, drawn into in part)
+    if (!img) throw room::NoPicture{};
     // (a screen is of the window's shape, whatever its size: how wide it was in the GS's is told by that)
     const float was = !b.img || !Screen(b) ? st.wide : st.wide * float(b.img->get_width()) * float(img->get_height()) / (float(b.img->get_height()) * float(img->get_width()));
     if (b.img && !b.fresh && std::fabs(was - st.wide) > 8.0f) Reframe(st, *img, *b.img, was);
@@ -573,8 +587,13 @@ Depth& DepthOf(const Stage& st) { return g_depths[st.late][!Screen(g_buffers[siz
 
 void CopyWhole(Stage& st, const Vulkan::Image& from) {
     st.Leave();
-    Sized(g_scratch[st.late], from.get_width(), from.get_height(), from.get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
-    st.cmd->copy_image(*g_scratch[st.late], from);
+    /* (from the targets kept for reuse, and back to them at the picture's end, EndBuffers: kept for good it was 66 MB at 200 % and 1080p) */
+    auto& to = g_scratch[st.late];
+    if (to && (to->get_width() != from.get_width() || to->get_height() != from.get_height() || to->get_format() != from.get_format())) picture::Give(std::move(to));
+    if (!to) to = picture::Take(from.get_width(), from.get_height(), from.get_format());
+    if (!to) picture::LetGo(), to = picture::Take(from.get_width(), from.get_height(), from.get_format());
+    if (!to) throw room::NoPicture{};
+    st.cmd->copy_image(*to, from);
     st.cmd->barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
@@ -627,12 +646,16 @@ bool Stage::Use(int32_t buffer, Who by) {
         return other;
     }
     Leave();
-    target = buffer, who = by;
     Buffer& b = g_buffers[size_t(buffer)];
-    Ready(*this, b);
+    Ready(*this, b);                            // (before target is set: what finds no room leaves no pass open, room::NoPicture)
+    target = buffer, who = by;
     Depth& z = DepthOf(*this);
-    if (!z.img || z.img->get_width() != b.img->get_width() || z.img->get_height() != b.img->get_height())
+    if (!z.img || z.img->get_width() != b.img->get_width() || z.img->get_height() != b.img->get_height()) try {
         Sized(z.img, b.img->get_width(), b.img->get_height(), VK_FORMAT_D32_SFLOAT_S8_UINT, 0), z.fresh = true, z.alpha = -1;
+    } catch (const room::NoPicture&) {
+        target = -1, who = kNobody;
+        throw;
+    }
     Vulkan::RenderPassInfo rp;
     rp.num_color_attachments = 1;
     rp.color_attachments[0] = &b.img->get_view();
@@ -712,6 +735,7 @@ void EndScene(Stage& st, const Frame& f, size_t end) {
     Buffer& b = g_buffers[size_t(shown)];
     if (!b.img || b.fresh || (Fits(st, b) && !st.plan->smooth && !st.plan->glow)) return;
     auto img = picture::Take(st.w, st.h, st.plan->format);
+    if (!img) return;                           // (no room: what the scene drew is shown at the size it was drawn)
     picture::Convert(*st.cmd, *img, *b.img, true, st.plan->smooth, st.plan->glow);
     picture::Give(std::move(b.img));
     b.img = std::move(img);
@@ -1064,7 +1088,10 @@ void KeepBefore(Vulkan::CommandBuffer& cmd, const Frame& f, const std::vector<in
         const Buffer& b = g_buffers[size_t(i)];
         if (b.fresh || !b.img) continue;
         was.kept.emplace_back(i, Vulkan::ImageHandle{});
-        Sized(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
+        if (!Made(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT)) {
+            was.kept.pop_back();                // (no room: drawn again, it begins from nothing there)
+            continue;
+        }
         cmd.copy_image(*was.kept.back().second, *b.img);
     }
     was.drawn = true;
@@ -1085,7 +1112,7 @@ void BeginBuffers(Stage& st, const Frame& f) {
             Buffer& b = g_buffers[size_t(i)];
             picture::Give(std::move(b.img));
             b.img = picture::Take(img->get_width(), img->get_height(), img->get_format());
-            copy(*b.img, *img), b.fresh = false;
+            if (b.img) copy(*b.img, *img), b.fresh = false;          // (no room: it is made again as it is first drawn, empty)
         }
         g_again = true;
     }
@@ -1093,7 +1120,20 @@ void BeginBuffers(Stage& st, const Frame& f) {
                     VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
     for (auto& phase : g_depths) for (Depth& z : phase) z.alpha = -1;
 }
+BuffersMB BuffersKept() {
+    const auto mb = [](const Vulkan::ImageHandle& i) {
+        if (!i) return 0.0;
+        const VkFormat f = i->get_format();
+        return double(i->get_width()) * i->get_height() * (f == VK_FORMAT_R16G16B16A16_UNORM || f == VK_FORMAT_D32_SFLOAT_S8_UINT ? 8 : 4) / 1e6;
+    };
+    BuffersMB k = {};
+    for (const Buffer& b : g_buffers) k.bufs += mb(b.img), k.again += mb(b.again), k.n += bool(b.img), k.n_again += bool(b.again);
+    for (const auto& phase : g_depths) for (const Depth& z : phase) k.depth += mb(z.img);
+    for (const auto& i : g_scratch) k.scratch += mb(i);
+    return k;
+}
 void EndBuffers(const Frame&) {
+    for (auto& i : g_scratch) picture::Give(std::move(i));
     if (g_again) for (Buffer& b : g_buffers) std::swap(b.img, b.again), std::swap(b.fresh, b.again_fresh);
     g_again = false;
 }
@@ -1148,7 +1188,10 @@ void KeepAll(Vulkan::CommandBuffer& cmd, Before& was) {
         const Buffer& b = g_buffers[i];
         if (b.fresh || !b.img) continue;
         was.kept.emplace_back(int32_t(i), Vulkan::ImageHandle{});
-        Sized(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT);
+        if (!Made(was.kept.back().second, b.img->get_width(), b.img->get_height(), b.img->get_format(), VK_IMAGE_USAGE_SAMPLED_BIT)) {
+            was.kept.pop_back();
+            continue;
+        }
         cmd.copy_image(*was.kept.back().second, *b.img);
     }
     was.drawn = true;

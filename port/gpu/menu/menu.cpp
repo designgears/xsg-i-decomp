@@ -8,6 +8,7 @@
  */
 #include "menu.h"
 #include "../bye.h"
+#include "xsg_lang.h"
 
 #include "cfg.h"
 #include "menu_render.h"
@@ -578,6 +579,13 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
 
 }  // namespace
 
+/* (from the renderer's thread: the line is put up at the menu's next frame) */
+namespace { std::mutex g_say_lock; std::string g_say; }
+void Say(const char* msg) {
+    std::lock_guard<std::mutex> l(g_say_lock);
+    g_say = msg;
+}
+
 /* ======================================================================== API */
 #ifdef XSG_GPU_SDL
 void Init(Vulkan::Device* dev, SDL_Window* win, GpuSettings* shared, const Host& host) {
@@ -747,6 +755,7 @@ void Frame(uint32_t vsync, const Stats& s) {
     if (!g_ok) return;
     g_st = s;
     g_now = s.windowed ? Seconds() : double(s.vsyncs) / 60.0;   // headless: the same picture at any speed
+    if (std::lock_guard<std::mutex> l(g_say_lock); !g_say.empty()) pcui::Say(_(g_say.c_str()), true, g_now), g_say.clear();
     PerfTick();
     TestRun(uint32_t(s.vsyncs), s);
     pcui::FileDialogPoll();

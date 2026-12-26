@@ -53,6 +53,9 @@ void Set(const char* key, const std::string& value);
 /* A value for this run alone, over the ini's, never saved; Set() does not undo it (the PS2 graphics chip after the new engine
    crashed xsg-gpu three times at its start: gpu_client.cpp, GpuShm::engine_off). */
 void Hold(const char* key, const std::string& value);
+/* A value for this run alone that the player's own choice lifts (Set() on the key): what the new engine turned down on a card whose
+   memory is full (eg_room.h). */
+void Lower(const char* key, const std::string& value);
 /* Bumped by every change. */
 unsigned Version();
 

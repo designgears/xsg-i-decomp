@@ -60,6 +60,10 @@ void DateReady(Stage& st, uint64_t frame);
 int32_t BufferNamed(uint64_t tex0);
 int32_t FrameBuffer(uint64_t frame);     /* ... and that a FRAME names */
 const Vulkan::Image* BufferImage(int32_t buffer);
+/* [debug] engine_kept: the MB the GS's buffers of ours take (bufs), their copies for the moments beside a step (again), the depths, and the
+   copies made for reading the alpha (scratch) */
+struct BuffersMB { double bufs, again, depth, scratch; uint32_t n, n_again; };
+BuffersMB BuffersKept();
 /* A buffer as a texture: a place of the GS's (u, v in its pixels) is at (uv - 0.5 + (pic.y, 0)) * pic.xz + 0.5 in its picture;
    window: the pixels of it that CLAMP allows, first and last.  Its alpha is 1 where the GS has 0x80. */
 void ReadBuffer(const Stage& st, int32_t buffer, const State& s, int32_t window[4], float pic[4]);

@@ -1,3 +1,4 @@
+#include "eg_room.h"
 #include "eg_names.h"
 
 #include <algorithm>
@@ -29,7 +30,7 @@ std::unordered_map<uint32_t, Sent> g_uploads;
 uint32_t g_last;
 size_t g_bytes;
 
-struct Made { std::shared_ptr<Image> image; uint32_t used; };
+struct Made { std::shared_ptr<Image> image; uint32_t used, next = 0, tries = 0; };      // next, tries: no room on the card (room::Wait)
 std::map<std::tuple<uint64_t, uint64_t, uint64_t>, Made> g_images;      // the uploads' contents and places, TEX0, CLAMP
 uint32_t g_pictures;
 
@@ -91,7 +92,7 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, const State& s, std::vector<uin
     id |= 1ull << 63;                           // (the models' sets count from 1)
     Made& have = g_images[{id, s.tex0 & kTexels, s.clamp}];
     have.used = g_pictures;
-    if (!have.image) {
+    if (!have.image && room::Picture() >= have.next) {
         Set set;
         EgSet head = {uint32_t(found.size()), 0, 0, 0};
         std::vector<EgUpload> table;
@@ -107,7 +108,8 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, const State& s, std::vector<uin
         for (size_t i = 0; i < found.size(); ++i)
             if (const uint8_t* const p = Texels(g_uploads[found[i]]); p && table[i].size) std::memcpy(set.bytes.data() + at + table[i].at, p, table[i].size);
         have.image = MakeImage(dev, id, set, s);
-        if (!have.image->img) have.image.reset();       // (no room on the card: made again when it is drawn next)
+        if (!have.image->img) have.image.reset(), have.next = room::Picture() + room::Wait(have.tries++);   // (no room on the card: made again a while later)
+        else have.tries = 0;
     }
     return have.image;
 }

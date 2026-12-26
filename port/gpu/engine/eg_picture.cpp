@@ -12,6 +12,7 @@
 #include "eg_card.h"
 #include "eg_glow.h"
 #include "eg_hdr.h"
+#include "eg_room.h"
 #include "eg_side.h"
 #include "eg_warm.h"
 
@@ -54,6 +55,19 @@ unsigned g_version;
 int g_enlarge;                          /* Enlarge */
 struct { unsigned version = ~0u; bool exact = true, automatic = false; int smooth = 0; double percent = 100; } g_set;
 
+}  // namespace
+
+Card Memory() {
+    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS] = {};
+    g_dev->get_memory_budget(heaps);
+    const auto& mem = g_dev->get_memory_properties();
+    Card c;
+    for (uint32_t i = 0; i < mem.memoryHeapCount; ++i)      // (the largest of the card's heaps: the others are the small window the CPU writes through)
+        if ((mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heaps[i].budget_size > c.budget) c = {heaps[i].device_usage, heaps[i].budget_size, heaps[i].tracked_usage};
+    return c;
+}
+
+namespace {
 /* resolution = auto: the most samples that fit the card's memory and half of the time a picture is shown.  It goes down when
    kPictures of them took too long (as far as their time says), and up again when the next size would fit; one that has failed is not
    tried for a while, longer each time.  A card in the processor (or the processor itself) begins at the window's size: at twice it
@@ -71,13 +85,8 @@ struct {
 uint64_t Bytes(double r) { return uint64_t(double(g_window.w) * double(g_window.h) * (r * r * (4 * 8 + 8) + r * 8)); }
 /* Whether the scene's targets fit: into half of what is free now, theirs included */
 bool Fits(double r, double now) {
-    Vulkan::HeapBudget heaps[VK_MAX_MEMORY_HEAPS] = {};
-    g_dev->get_memory_budget(heaps);
-    const auto& mem = g_dev->get_memory_properties();
-    uint64_t free = 0;
-    for (uint32_t i = 0; i < mem.memoryHeapCount; ++i)
-        if (mem.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) free = std::max<uint64_t>(free, heaps[i].budget_size - std::min(heaps[i].budget_size, heaps[i].device_usage));
-    return Bytes(r) * 2 <= free + (now > 0 ? Bytes(now) : 0);
+    const Card c = Memory();
+    return Bytes(r) * 2 <= c.budget - std::min(c.budget, c.used) + (now > 0 ? Bytes(now) : 0);
 }
 double Automatic(int64_t period) {
     auto& a = g_auto;
@@ -177,6 +186,10 @@ void Run(Vulkan::CommandBuffer& cmd, Vulkan::Program* prog, const Vulkan::Image&
 void Smooth(Vulkan::CommandBuffer& cmd, int how, const Vulkan::Image& to, const Vulkan::Image& from) {
     if (how != 2) return Run(cmd, g_smooth, to, from, from);
     auto edges = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM), weights = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
+    if (!edges || !weights) {         // (no room on the card: the fast way, which needs nothing of its own)
+        Give(std::move(edges)), Give(std::move(weights));
+        return Run(cmd, g_smooth, to, from, from);
+    }
     Run(cmd, g_fine_edges, *edges, from, from);
     Run(cmd, g_fine_weights, *weights, *edges, *edges);
     Run(cmd, g_fine_blend, to, from, *weights);
@@ -312,7 +325,15 @@ Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format) {
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (as Finish's)
-    return g_dev->create_image(ci);
+    auto img = g_dev->create_image(ci);
+    if (!img) room::Failed();       // (each caller goes on without it)
+    return img;
+}
+void LetGo() { g_free.clear(); }
+size_t Spares(double* mb) {
+    *mb = 0;
+    for (const Free& f : g_free) *mb += double(f.img->get_width()) * f.img->get_height() * (f.img->get_format() == VK_FORMAT_R16G16B16A16_UNORM || f.img->get_format() == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : 4) / 1e6;
+    return g_free.size();
 }
 void Give(Vulkan::ImageHandle&& img) {
     if (img) g_free.push_back({std::move(img), g_pictures});
@@ -329,12 +350,17 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
         Vulkan::ImageHandle clean;
         if (smooth) {
             if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format());
-            Smooth(cmd, smooth, same ? to : *clean, from);
+            if (same || clean) Smooth(cmd, smooth, same ? to : *clean, from);     // (no room on the card: not smoothed)
         }
         if (!same) {
             auto half = Take(to.get_width(), from.get_height(), VK_FORMAT_R16G16B16A16_SFLOAT);
-            Run(cmd, g_x, *half, clean ? *clean : from, from);
-            Run(cmd, g_y, to, *half, from);
+            if (half) {
+                Run(cmd, g_x, *half, clean ? *clean : from, from);
+                Run(cmd, g_y, to, *half, from);
+            } else {                    // (no room on the card: the plain scaling)
+                cmd.blit_image(to, clean ? *clean : from, {0, 0, 0}, {int(to.get_width()), int(to.get_height()), 1}, {0, 0, 0}, {int(from.get_width()), int(from.get_height()), 1}, 0, 0);
+                Barrier(cmd);
+            }
             Give(std::move(half));
         }
         Give(std::move(clean));
@@ -350,6 +376,10 @@ Vulkan::ImageHandle Finish(Vulkan::CommandBuffer& cmd, const Vulkan::Image& from
     ci.layout = Vulkan::ImageLayout::General;
     ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // a new one each picture: memory of its own took 26 to 112 ms now and then (NVIDIA)
     auto out = g_dev->create_image(ci);
+    if (!out) {                     // (no room on the card: no new picture; the last one stays on the screen)
+        room::Failed();
+        return out;
+    }
     cmd.image_barrier(*out, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, kAll, kRead);
     const Sides* const sides = lit ? LastSides() : nullptr;
     if (sides) {

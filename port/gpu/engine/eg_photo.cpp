@@ -134,6 +134,7 @@ Vulkan::ImageHandle Post(Vulkan::ImageHandle img, const Grade& g, const Way* way
     ci.initial_layout = VK_IMAGE_LAYOUT_UNDEFINED;
     ci.layout = Vulkan::ImageLayout::General;
     auto out = g_dev->create_image(ci);
+    if (!out) return img;                       // (no room on the card: the picture as it is)
     struct { float lens[4], tone[4]; int32_t depth_at[4]; float blur[4]; } pc = {};
     if (sides) {
         const xsgmid::View& v = way->Main();
