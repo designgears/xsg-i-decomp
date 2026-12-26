@@ -224,7 +224,8 @@ fights do not play the same twice.
   camera, at most 0.7; and by the floor's own shade (its light against the brightest of 16 points around it), so a shadow at a figure's
   feet stays. Screen space only: what the picture does not show is not mirrored. Figures and cut-outs never mirror, the sky is never what
   is mirrored. Seen 2026-12-26 at 100: the Woglinde's bridge (cf0120) mirrors the door and the crewman whole, the lab's corridor (cf0020)
-  its orange pillar; KOS-MOS at the Dock Colony's door keeps her shadow. Growing world-space steps (the first version) left the
+  its orange pillar, the infirmary (cf0060) the walking Realian and the machines in its white tiles, the
+  A.G.W.S. hangar (cf0130) the mechanic's legs in its dark floor; KOS-MOS at the Dock Colony's door keeps her shadow. Growing world-space steps (the first version) left the
   Woglinde's reflections in repeated bands and stair-steps. Little shows under the high, steep cameras (the Elsa bridge, the Woglinde's
   corridor cf0030 and hall cf0040), as a floor seen from above mirrors little.
 - **Depth of field** (`depth_of_field`, 0..100, off by default; `eg_post.comp FOCUS, BLUR`): in cutscenes only (`EgStep::scene`, a room `ev*`
