@@ -27,6 +27,7 @@
 #include <unistd.h>
 #endif
 
+#include "ach_progress.h"
 #include "ach_shared.h"
 #include "ach_proof.h"
 #include "ach_unsent.h"
@@ -1101,8 +1102,10 @@ static void settings(void)
 static void resume(void)
 {
     if (pending_set) {
-        rc_client_deserialize_progress_sized(client, pending, pending_n);
-        xsg_logf("[ach] the save's progress put back (%zu bytes)\n", pending_n);
+        if (xsg_ach_progress_put(client, pending, pending_n) == RC_OK)
+            xsg_logf("[ach] the save's progress put back (%zu bytes)\n", pending_n);
+        else
+            xsg_logf("[ach] the save's progress (%zu bytes) is not as rcheevos writes it: started over\n", pending_n);
         rows_dirty = dirty = 1;
         free(pending);
         pending = NULL;
@@ -1232,7 +1235,7 @@ void xsg_ach_progress_keep(void)
 void xsg_ach_progress_back(void)
 {
     if (client && kept && rc_client_is_game_loaded(client)) {
-        rc_client_deserialize_progress_sized(client, kept, kept_n);
+        xsg_ach_progress_put(client, kept, kept_n);
         rows_dirty = dirty = 1;
         xsg_logf("[ach] the progress before the fight put back\n");
     }
