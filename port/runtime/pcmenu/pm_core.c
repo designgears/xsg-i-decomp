@@ -446,7 +446,7 @@ static void renderer_new(void)
         xsg_gpu_ui_file(portraits, (unsigned)portraits_size);
     umn_sent = -1;
     if (xsg_gpu_restart_note()) {
-        notice(PM_DENIED, xsg_gpu_restart_note());
+        notice(PM_DENIED, _(xsg_gpu_restart_note()));   /* (marked in gpu_client.cpp) */
     } else if (xsg_gpu_lost_minute() >= 3 && xsg_in_game) {
         lost_save = 1;
         notice(PM_DENIED, _("The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can."));

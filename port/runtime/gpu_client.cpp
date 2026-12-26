@@ -12,6 +12,7 @@
 #include "xsg_settings.h"
 #include "gpu_ipc.h"
 #include "crash.h"
+#include "xsg_lang.h"
 #include "crash_shared.h"
 #include "gpu_stop.h"
 #include "xsg_taps.h"
@@ -89,6 +90,15 @@ u64 stalls;
    screen, the watch ended a renderer that hung */
 volatile u32 g_beat;
 volatile bool g_ending, g_user_wait, g_hung;
+bool g_outside;   /* the last xsg-gpu was ended from outside (Outside) */
+
+/* xsg-gpu, up and running, ended without saying it ends (GpuShm::bye) and not by a fault or a lost card: SIGKILL, the kernel short
+   of memory, Task Manager.  It is started again as after a crash.  An end it asked for, a failed start and SIGTERM stay an end. */
+bool Outside(bool crashed, int code, int sig) {
+    const bool polite = sig == 15 || sig == 1 || sig == 2;   // SIGTERM, SIGHUP, SIGINT
+    return !crashed && !polite && code != XSG_GPU_LOST && __atomic_load_n(&shm->ready, __ATOMIC_ACQUIRE) == 1 &&
+           !__atomic_load_n(&shm->bye, __ATOMIC_ACQUIRE);
+}
 
 /* What the player is told when the renderer ends and does not come back (Stop) */
 const char kAgain[] = "The game's renderer stopped, and starting it again did not help, so the game had to stop. What happened since your last save is lost.";
@@ -103,7 +113,8 @@ void CheckChild() {
     if (child_h && WaitForSingleObject(child_h, 0) == WAIT_OBJECT_0) {
         GetExitCodeProcess(child_h, &code);
         // an exception (the crash report), abort(), or the watch ended it
-        const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3 || g_hung;
+        g_outside = Outside((code & 0xC0000000u) == 0xC0000000u || code == 3 || g_hung, int(code), 0);
+        const bool crashed = (code & 0xC0000000u) == 0xC0000000u || code == 3 || g_hung || g_outside;
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         g_ending = true;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", int(code));
@@ -146,7 +157,9 @@ void CheckChild() {
     if (child > 0 && waitpid(child, &status, WNOHANG) == child) {
         const int code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         const int sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
-        const bool crashed = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP || g_hung;
+        const bool fault = sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE || sig == SIGABRT || sig == SIGTRAP || g_hung;
+        g_outside = Outside(fault, code, sig);
+        const bool crashed = fault || g_outside;
         if ((code == XSG_GPU_LOST || crashed) && Relaunch(crashed)) return;
         g_ending = true;
         xsg_logf("[gpu] xsg-gpu exited (status %d); the game stops too\n", code);
@@ -932,12 +945,15 @@ bool Relaunch(bool crashed) {
     busy = true;
     const auto now = std::chrono::steady_clock::now();
     note = !crashed ? nullptr
-           : g_hung ? "The graphics renderer stopped responding. The game started it again and goes on."
-                    : "The graphics renderer crashed. The game started it again and goes on.";
-    g_hung = false;
+           : g_hung    ? N_("The graphics renderer stopped responding. The game started it again and goes on.")
+           : g_outside ? N_("The graphics renderer was ended from outside the game, by the system or another program. The game started it "
+                            "again and goes on.")
+                       : N_("The graphics renderer crashed. The game started it again and goes on.");
+    const char* how = g_outside ? "was ended from outside" : "crashed";
+    g_hung = g_outside = false;
     if (crashed) {
         in_row = now - started < std::chrono::minutes(1) ? in_row + 1 : 0;
-        xsg_logf("[gpu] xsg-gpu crashed (%d in a row at its start): the game waits for a new one\n", in_row);
+        xsg_logf("[gpu] xsg-gpu %s (%d in a row at its start): the game waits for a new one\n", how, in_row);
     } else {
         when[0] = when[1], when[1] = when[2], when[2] = now;
         lost_minute = 0;
@@ -959,11 +975,12 @@ bool Relaunch(bool crashed) {
             if (shm->engine_off) break;     // the PS2 graphics chip crashed as often
             shm->engine_off = 1, in_row = 0;
             xsg_cfg_hold("renderer.engine", "ps2");
-            note = "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the "
-                   "game again.";
+            note = N_("The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start "
+                      "the game again.");
             xsg_logf("[gpu] %s\n", note);
         }
         __atomic_store_n(&shm->ready, 0u, __ATOMIC_RELEASE);
+        __atomic_store_n(&shm->bye, 0u, __ATOMIC_RELEASE);
         shm->life = ++life;
         start_died = false;
         started = std::chrono::steady_clock::now();

@@ -155,7 +155,8 @@ typedef struct {
     volatile uint32_t ready;        /* 1 once xsg-gpu has its device up, 2 = failed, XSG_GPU_READY_TELLS */
     volatile uint32_t vsyncs_done;
     volatile uint32_t alive;        /* counted on while the window holds the reading thread (port/gpu/alive.h) */
-    uint32_t pad4[11];
+    volatile uint32_t bye;          /* 1: xsg-gpu ends of its own (port/gpu/bye.h); an end without it is a kill from outside */
+    uint32_t pad4[10];
 } GpuShm;
 
 /* Stage 10: live controller state, written by xsg-gpu (SDL3 keyboard and

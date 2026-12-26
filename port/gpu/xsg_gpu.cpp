@@ -24,6 +24,7 @@
  */
 #include "gpu_ipc.h"
 #include "alive.h"
+#include "bye.h"
 #include "deck.h"
 #include "lost.h"
 #include "frame_rate.h"
@@ -1327,6 +1328,7 @@ struct Renderer {
         xsginput::Quit();
         xsgcfg::SaveTick(true);
         if (dev) PipelineCacheSave(*dev, true);
+        xsgbye::Leave();
         std::_Exit(0);
     }
 
@@ -2184,6 +2186,11 @@ int main(int argc, char** argv) {
     if (m == MAP_FAILED) { Log("mmap of fd %d failed (run by the game with [renderer] gs = gpu or both)", fd); return 1; }
 #endif
     shm = static_cast<GpuShm*>(m);
+#ifdef _WIN32
+    xsgbye::Start(&shm->bye, 0);
+#else
+    xsgbye::Start(&shm->bye, long(g_parent));
+#endif
     if (shm->magic != XSG_GPU_MAGIC || (shm->version != XSG_GPU_VERSION && shm->version != XSG_GPU_VERSION_NO_ACH)) { Log("bad shm header"); return 1; }
     ring = static_cast<uint8_t*>(m) + XSG_GPU_HDR;
     reply = ring + XSG_GPU_RING;
@@ -2357,7 +2364,7 @@ int main(int argc, char** argv) {
             r.SaveAndEnd("asked by the game");
         default:
             Log("bad message type %u at %u", h.type, rpos);
-            std::fflush(nullptr), std::_Exit(1);     // (as every other end: the threads ahead still use the device)
+            xsgbye::Leave(), std::fflush(nullptr), std::_Exit(1);     // (as every other end: the threads ahead still use the device)
         }
         if (xsgprof::g_on) {   // [debug] gpu_prof: one message that stalls the loop
             const double ms = double(xsgprof::Now() - prof_t0) * 1e-6;
