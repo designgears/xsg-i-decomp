@@ -131,6 +131,23 @@ dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; paddin
 dialog img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-out; }
 dialog button { position: absolute; right: 18px; top: 18px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--gold); color: var(--ink); cursor: pointer; }
 
+/* scrolling: pictures and text rise and settle as they reach the reader; the hero drifts; still for reduced motion */
+body { counter-reset: sec; }
+.head::before { counter-increment: sec; content: counter(sec, decimal-leading-zero) " /"; display: block; color: var(--gold); font: 600 17px/1 var(--display); letter-spacing: .16em; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes rise { from { opacity: 0; transform: translateY(54px); } to { opacity: 1; transform: none; } }
+    @keyframes settle { from { opacity: .15; transform: scale(.94); } to { opacity: 1; transform: none; } }
+    @keyframes drift { from { transform: scale(1.1) translateY(0); } to { transform: scale(1.1) translateY(-9%); } }
+    @keyframes fade { to { opacity: .12; transform: translateY(-60px); } }
+    @keyframes sway { from { transform: translateY(-7%); } to { transform: translateY(7%); } }
+    .head, .three > *, .tiles > *, .list > div, .get > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 34%; }
+    .wide, .shown, .clip, .bleed { animation: settle linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; }
+    .bleed img { animation: sway linear both; animation-timeline: view(); }
+    .hero > img { animation: drift linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
+    .hero .name { animation: fade linear both; animation-timeline: scroll(root); animation-range: 0 55vh; }
+  }
+}
 @media (max-width: 860px) {
   .three, .list, .get { grid-template-columns: minmax(0, 1fr); }
   .three { gap: 26px; }
