@@ -475,6 +475,10 @@ def aboard():
     for x, z in ((-5.0, 16.3), (-2.0, 16.6), (-0.3, 16.7)):
         nav.walk_to(route.c, x, z, tol=0.25, max_steps=60)
     ladder((255, 128), (128, 255))
+    # off at its foot (0.79, 17.0): a step east (the stick right here) first, clear of it; walk_to's first probing step
+    # is the stick up, into the ladder, and she was on it again (pass3: back up to its top, where the climb for ladder 1
+    # stood still)
+    route.c.g.step(0, lx=255, ly=128, n=16)
     for x, z in ((1.8, 16.0), (2.0, 10.0), (2.0, 0.0), (2.0, -7.0), (2.8, -8.04)):
         nav.walk_to(route.c, x, z, tol=0.3 if z != -8.04 else 0.15, max_steps=200)
     ladder((255, 128), (128, 0), off=(255, 128))

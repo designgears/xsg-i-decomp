@@ -898,7 +898,8 @@ LEGS = [
     # last round's, keep_round, should nav stick on the way); one that finds the front line there already only saves.
     # seconds: a leg's own time limit where a test's 120 s are too short (main): a round across cf1440 takes 95 to 190
     *[(f"hunt_train{n}", [train], {"scene": "cf1450", "auto_battle": True, "seconds": 330}) for n in range(1, 17)],
-    ("hunt_center", [to_the_center, look], {"flags": {173: 1}, "auto_battle": True}),
+    # (over 120 s twice in route_all's pass3: cf1460's fights on the way)
+    ("hunt_center", [to_the_center, look], {"flags": {173: 1}, "auto_battle": True, "seconds": 200}),
     ("hunt_unlock", [to_the_hall], {"scene": "cf1490", "flags": {8014: 1}, "auto_battle": True}),
     # (116 s once, over 120 once in route_all's pass2: the ring's fights)
     ("hunt_lift", [to_cf1510, round_the_ring, to_the_door], {"scene": "cf1510", "flags": {8019: 1},

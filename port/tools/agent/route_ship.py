@@ -27,7 +27,7 @@ def the_gargoyle():
     """cf1510's door (route_hunt.through_the_door's way in): ev2540 (175), cf9014's fight, then the scenes with no field
     between them, ev2560 to ev2640 (176 to 196), whose end is the story's save screen ("The story continues after
     this."): end_leg saves there, and that save starts ev3000 (197) when loaded."""
-    route_hunt.shion_for_kosmos()
+    route_hunt.kosmos_for_shion()
     route_hunt.refill()
     route.goto_trigger(1)
     for _ in range(8):
