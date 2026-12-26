@@ -241,6 +241,20 @@ fights do not play the same twice.
 - **Color grading** (`color_grade`, 0..100, off by default; `eg_post.comp GRADE`): the last step on the scene before the interface, in place
   on the 16-bit picture: a soft S-curve on each channel, more color where there is little (vibrance), lights a little warmer and shadows
   cooler; black stays black and white white. It changes the original's colours, so it is a setting only (Remastered has it at 50).
+- **Surface detail** (`surface_detail`, 0..100, off by default, Remastered 60; `eg_detail.frag`, first in the light's hook, before the
+  reflections and the occlusion): a height read from each pixel's own texture (the side targets' base, its colour before any light), as
+  relief. Grooves: where it is darker than the mean at 2 and 4 pixels round it, the picture darkens, by up to four fifths at 100. Relief: the
+  side targets' normal is tilted by the height's slope (Sobel over every other pixel of 5 x 5, slopes under 0.004 a pixel left out so the
+  texture's own grain is not taken; the height counts as up to 37 cm at 100, by the metres a pixel is wide there, so far away it fades), and the
+  change of a soft light from above and behind the camera (half-Lambert, the ratio held within 0.6 to 1.5) multiplies what the game lit:
+  never a light of its own, since the rooms' light is painted in (RENDER2_SURFACE.md). On figures by their light 0's share. Shine: what
+  the artists named metal (`metal`, `kinzoku`, `tetsu` in the block's or texture's name; `eg_light_names.cpp NamedMetal`, kept as bit 8 of
+  the side targets' class, `eg_draw.h kMetal`) takes a highlight of that light off the tilted normal. Only the same surface is read round a
+  pixel (its kind and its depth), so an outline is no groove. Faces (their eyes would stand out), what glows, what is blended, the sky and
+  where the game's fog took over keep theirs. Seen 2026-12-26 at 60 and 100: KOS-MOS's hair takes strands, the Dock Colony's lettering on
+  the doors and its mouldings stand out, the seams of the hangar's consoles darken, Shion's and the crewman's hair and folds are crisper;
+  faces unchanged. No block in the Elsa's bridge or the hangar is named metal, so the shine is seldom seen. Stronger than 2.5 times
+  the relief now taken, the moulding in the Dock Colony bands in steps.
 - **Distance haze** (`haze`, 0..100, off by default, Remastered 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
   what is seen through): the picture is made small (64 x 36), and one group takes its mean colour, the farther a pixel the more it counts
   (the sky a little), with a third of the colour taken out, and the picture's own depth: from halfway between its nearest and its mean to

@@ -37,7 +37,7 @@ void main() {
     vec4 t;
     const vec4 c = Textured(floor(v_col + 1.0 / 256.0), v_st, t);
     if (gone || !Passes(c.a) || (kind == 2 && c.a < 64.0)) discard;     // (2: blended, but it covers what is behind it: the figures' hair)
-    o_base = vec4(t.rgb, float(d.side.w & 255)) / 255.0;
+    o_base = vec4(t.rgb, float(d.side.w & 255 | (d.side.w >> 11 & 1) << 3)) / 255.0;     // (bit 8 of the class: metal, eg_draw.h kMetal)
     vec3 n = dot(v_normal, v_normal) > 0.0 ? normalize(v_normal) : normalize(flat_);
     if (dot(n, v_eye) < 0.0) n = -n;                            // rooms are seen from either side
     o_normal = Octahedron(n);

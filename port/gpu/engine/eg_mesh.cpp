@@ -222,6 +222,7 @@ void ParseMesh(Mesh& m, int layout) {
         m.boxes.push_back(box), m.runs.back().boxes++;
     }
     if (layout == kStrip) Normals(m), m.glows = Glows(m);
+    m.metal = NamedMetal(m.Name(), m.Texture());
 }
 
 }  // namespace eg

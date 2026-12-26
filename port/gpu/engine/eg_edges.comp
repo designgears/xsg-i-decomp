@@ -15,7 +15,7 @@ shared int first[2];
 
 bool Open(int x, int y) {
     const ivec2 q = ivec2(x, y) + p.a.x;
-    return texelFetch(depth, q, 0).r <= 0.0 || (uint(texelFetch(base, q, 0).a * 255.0 + 0.5) & 15u) == 7u;     // (eg_draw.h Class::kSky)
+    return texelFetch(depth, q, 0).r <= 0.0 || (uint(texelFetch(base, q, 0).a * 255.0 + 0.5) & 7u) == 7u;     // (eg_draw.h Class::kSky)
 }
 
 void main() {

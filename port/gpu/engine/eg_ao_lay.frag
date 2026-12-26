@@ -21,7 +21,7 @@ void main() {
     const float z = Z(texelFetch(depth, o, 0).x), ambient = texelFetch(share, o, 0).x;
     if (z == 0.0 || ambient == 0.0) discard;                // what glows, the sky; the fog has taken its part already
     const int what = int(texelFetch(base, o, 0).a * 255.0 + 0.5);
-    const bool figure = (what & 0x40) != 0, cutout = (what & 15) == 1;
+    const bool figure = (what & 0x40) != 0, cutout = (what & 7) == 1;
 #if defined(BOUNCE) || defined(RIM)
     if (!figure) discard;
 #endif

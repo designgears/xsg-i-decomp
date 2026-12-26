@@ -28,7 +28,7 @@ void main() {
     const float d = texelFetch(depth, q, 0).x;
     if (d == 0.0) discard;                                     // the sky, or what is seen through
     const int what = int(texelFetch(base, q, 0).a * 255.0 + 0.5);
-    if ((what & 0x40) != 0 || (what & 15) == 1) discard;       // a figure, a cut-out (leaves, grates): never a floor
+    if ((what & 0x40) != 0 || (what & 7) == 1) discard;       // a figure, a cut-out (leaves, grates): never a floor
     const vec3 n = Normal(q);
     const float flat_ = dot(n, l.up.xyz);
     if (flat_ < 0.92) discard;                                  // walls, slopes, ceilings

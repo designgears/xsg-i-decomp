@@ -296,6 +296,7 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
               Bits(s.frame, 16, 6) == 8 && (Bits(s.frame, 0, 9) == 112 || Bits(s.frame, 0, 9) == 224)};
     if (pr.layout == kSkin || c.p.slot) d.flags |= kFigure;
     if (m.glows) d.flags |= kGlows;
+    if (m.metal) d.flags |= kMetal;
     if (c.p.kind & EG_KIND_BESIDE) d.flags |= kBeside;
     const bool tme = Bits(s.prim, 4, 1);
     if (!tme) d.source = -1;

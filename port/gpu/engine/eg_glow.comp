@@ -33,7 +33,7 @@ vec3 Shine(ivec2 at) {
     const vec3 c = texelFetch(src, at, 0).rgb;
     const ivec2 all = textureSize(base, 0) - 1, q = min(ivec2((vec2(at) + 0.5) * vec2(p.from) / vec2(textureSize(src, 0))), p.from - 1) + p.margin;
     const vec4 b = texelFetch(base, q, 0);
-    const int kind = int(b.a * 255.0 + 0.5) & 15, flags = int(b.a * 255.0 + 0.5) >> 4;
+    const int kind = int(b.a * 255.0 + 0.5) & 7, flags = int(b.a * 255.0 + 0.5) >> 4;
     float lift = 0.0;
     if ((flags & 1) != 0) lift = 1.0;
     else if (texelFetch(depth, q, 0).x != 0.0 || kind != 0) {

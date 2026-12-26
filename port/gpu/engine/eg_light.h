@@ -28,6 +28,8 @@ void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s);
 void Reflect(Vulkan::CommandBuffer& cmd, const SceneState& s);
 /* Distance haze ([renderer] haze): last in the light's hook, onto everything opaque and its light */
 void Haze(Vulkan::CommandBuffer& cmd, const SceneState& s);
+/* Surface detail ([renderer] surface_detail): first in the light's hook, grooves, relief and shine out of the textures (eg_detail.frag) */
+void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s);
 
 /* A figure's parts (EgPart::slot: its actor + 1) that hide what is behind them, or (see_through) those blended over what is behind them,
    and not its picture in a polished floor: draw i of the picture is one.  Its box in the world, from its bones as its shadow is fitted;
@@ -37,6 +39,7 @@ bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]);
 
 /* eg_light_names.cpp: 1: called a lamp, a screen, a flame; -1: a ceiling, a wall, a floor; 0: the name says nothing */
 int NamedGlow(const char* block, const char* texture);
+bool NamedMetal(const char* block, const char* texture);
 
 }  // namespace eg
 

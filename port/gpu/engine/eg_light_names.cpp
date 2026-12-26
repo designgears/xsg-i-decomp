@@ -33,4 +33,11 @@ int NamedGlow(const char* block, const char* texture) {
     return !std::strncmp(texture, "ten_", 4) ? -1 : 0;
 }
 
+/* metal, kinzoku: metal; tetsu: iron (RENDER2_SURFACE.md: the artists' word agrees with the shine flag in 73 % of the figures' materials) */
+bool NamedMetal(const char* block, const char* texture) {
+    for (const char* name : {texture, block})
+        if (Has(name, "metal") || Has(name, "kinzoku") || Has(name, "tetsu")) return true;
+    return false;
+}
+
 }  // namespace eg
