@@ -170,6 +170,9 @@ Inside a rectangle the original, outside the enlargement; they go over into each
 The network alone: **the whole game 27 minutes of one core, not the 13 I had calculated**; a room 4 s (half of them), 8 s (90 %), 13 s (the largest). With the steps round it a third more: 38 minutes for everything. (30 without
 the pictures of the first list; with rectangles it lies between.) On a processor without AVX2 the network takes twice as long. So it runs in the background, on the GPU later if wanted, and **the result is kept** in `%LOCALAPPDATA%\xsg\cache\textures`, a file per picture (BC7 with mipmaps): 1.35 GB for
 all 12,087, in practice only what was seen. Pictures of 16 texels and less (1,116) and of one or two colours (948) are left out.
+The folder is kept under `[renderer] texture_cache` (MB, 2048 by default, 256 at the least; `engine/eg_surface_trim.cpp`): after every
+64 MB written, a thread at idle priority takes out the files longest unused (a file read is touched), never one this run has used and
+never a file the port did not write (only its own `.egs` names). The System page shows the size and the limit ("Kept textures").
 
 **It is not enough a metre from a wall** (S2): 41 pixels a texel become 10. More than four times would be invention, and grain laid over everything is what GFX.md forbids. For the
 camera close to walls the answer is packs (S7), not a stronger filter.

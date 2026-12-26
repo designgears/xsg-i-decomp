@@ -55,7 +55,9 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 - **Saves.** Each save writes the client's progress beside it (`<save>.rach`, `rc_client_serialize_progress`); loading puts it back when play
   starts (from the title, or when a load asked for during play is taken: `xsg_ach_progress_begin`), and a save without one resets it. The retry
   of a lost fight puts back what it was before the fight. Deleting and undeleting a save move its `.rach` along; renaming changes only the name
-  inside the file, so the `.rach` stays where it is.
+  inside the file, so the `.rach` stays where it is. A `.rach` is checked before rcheevos reads it (`runtime/ach_progress.c`: its parts, their
+  sizes and its checksum, as rcheevos writes them), because rcheevos trusts the sizes in it and a damaged or edited one made it read past the
+  file; one that fails starts the set's progress over, as a save without one does, and says so in the log.
 - **The connection.** The game never waits for it: requests are slots in the shared block, answered whenever xsg-gpu has them. The player gets
   one notice ("No connection to RetroAchievements") per time achievements are switched on, however often the connection comes and goes; the
   rest is in "Last message". A login or a set that failed for the connection (no answer, 429, 5xx) is asked for again after 30 s, then less

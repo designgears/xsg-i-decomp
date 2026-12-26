@@ -449,14 +449,9 @@ happened and what to do (SETUP.md, What counts as usable). Coming back: a kill o
   lock on `settings.ini.lock` lets only one run), the Mac's menu bar and Dock by eye (PACKAGING.md, Mac app).
 
 ## Bugs
-- The caches have no limit and keep what is no longer used (2026-12-26): the new engine's enhanced textures (`eg_surface.cpp`,
-  `~/.cache/xsg/textures`, one file per texture and way of making it), the art book (`book`) and the art (`art*.rgba`). The test runs'
-  shared cache reached 1.2 GB in 10,813 texture files and 222 MB of book in a day. Wanted: a cap (a few GB), the oldest read first to go,
-  and files of another `kMagic` removed.
-- stb_image's JPEG reader (2.26) goes past its Huffman tables on a damaged file (`port/tests/fuzz`, 2026-12-26). The badges and the
-  PNG readers no longer build it in; the U.M.N.'s pictures still are read by it. They come from the disc, which a player could change:
-  read them by the game's decoder behind `pm_thumb.c`-like checks, or by a newer stb_image.
-- The update check reads `v%d.%d.%d` from the answer with `sscanf`: a number past an int is undefined (no memory is touched).
+- The art cache (`~/.cache/xsg/art*.rgba`, the menus' and title's pictures, 0.2 to 14 MB each) has no limit (2026-12-25); the
+  enhanced textures have one now (`[renderer] texture_cache`) and the book needs none (spec/book.md). Not looked at: whether the art's
+  names change with the window's size, so that it grows with every size played at.
 - A fight's sound area for an A.G.W.S. (spec/fights.md, The fight's areas): its bank and its three weapons' sounds are loaded into
   0x50000 and were not measured, since the weapons' sound names come from the script (`srs.c sefGetEffectName`).
 - Third-person camera, a player trying to break it (`.work/tools/feel/brk.py`, `brk2.py`, 2026-12-25): no wall in the lens, no lost
@@ -733,10 +728,14 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 
 ## Never tested
 
-- The thread checker (TSan) on xsg-gpu and the game, and an hour of play under the address checker (2026-12-26): not run. The parsers
-  of files from others were run under ASan and UBSan alone (`port/tests/fuzz`); the game itself only under `XSG_SANITIZE` (UBSan).
-  Of the other files from others, `.po` files were read in the code (bounded); control profiles, mod tables, `mod.ini`, texture packs'
-  folders and the internet's answers (update check, achievements) were not given damaged files.
+- The thread checker (TSan) on xsg-gpu (2026-12-25): it stops in NVIDIA's driver while it makes the Vulkan device, before the
+  renderer's threads start (STAGE11_UB.md section 6); wanted: a run with Mesa's lavapipe, e.g. in a container. The game cannot run
+  under ASan at all (its PS2 memory lies where 32-bit ASan keeps its own); it ran under UBSan with the renderer under ASan, a minute
+  each in a field, a battle and the menu. Not an hour of play, not the cutscenes, minigames or shops.
+- Files from others not given damaged copies (2026-12-25): the mods' tables (`mods_tables.c`) and `mod.ini` were only read in the
+  code (bounded: fixed lines, checked ids and offsets); of `mods_text.c`, its `.po` reader was read in the code, the disc files it
+  unpacks and patches with a mod's texts not at all. The control profiles are read through `fuzz_settings`, not through
+  `xsg_input.cpp`'s own parsing of them (std containers).
 - Upgrading from an older release (`MENU.md`, Coming from v0.1.48 and before; 2026-12-26): only the v0.1.48 Linux release, run
   headless in a home of its own (`.work/tools/upgrade/scripts/`), then today's 64-bit game on Linux. Not the Windows or Mac
   releases, not v0.1.46 or before, not texture packs or desktop shortcuts an old release made. v0.1.46's settings.ini was

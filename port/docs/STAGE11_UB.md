@@ -140,3 +140,36 @@ What it found, all fixed on the PORT_HOST side with `xsg_ee_divf` and `xsg_ee_ft
 | `unit.c` setSortOffset | scripts pass 1e10 for "at the end"; as an int the x86 makes it the smallest number, the EE the largest |
 
 `get.c` Get_One_Step had been fixed before. A new division in game code that can meet a zero belongs through `xsg_ee_divf`.
+
+## 6. A run under the checkers (2026-12-25)
+
+The 32-bit game with section 4's UBSan build (`-DXSG_X32=OFF -DXSG_SANITIZE=undefined,float-cast-overflow`) and the renderer
+built on its own with ASan and UBSan (`cmake -S port/gpu` with `-fsanitize=address,undefined` in the C and C++ flags: the
+game's build makes the renderer as a project of its own and does not hand it these flags), headless, about a minute each in
+a field (walking in circles), a story battle (moves chosen and made, twice) and the menu (through its pages).
+
+**The game cannot run under ASan, in either build.** The 32-bit game keeps the PS2's 32 MB at address 0 and views of it at
+0x20000000 and 0x30000000; ASan's shadow memory for 32-bit programs starts at 0x20000000. The 64-bit game (x32) brings its own
+C library and heap, which ASan cannot take over. The game's file readers are checked under ASan by the drivers in
+[tests/fuzz](../tests/fuzz/README.md) instead.
+
+**The renderer under TSan** stops while it makes its Vulkan device with NVIDIA's driver (a fault at 0x1048 in the driver, before
+any of the renderer's threads start). It needs a Vulkan without such a driver (Mesa's lavapipe, e.g. in a container), which
+this machine does not have; not run.
+
+No ASan report in the renderer.  Fixed: `mods.c` sorted an empty list (`qsort(NULL, 0)`), `minimap.cpp` copied 0 bytes from
+NULL.  Left, harmless, as the original or as libraries have them:
+
+| Place | What UBSan says | Why it is harmless |
+|---|---|---|
+| Granite `render_pass.cpp:50,52` | memcpy from NULL, 0 bytes | nothing is copied |
+| `init_map_trap.c:158` | `KowareKind_t[-1]` | the PS2 code reads the word before the table, which is the table's neighbour in the data as on the PS2 |
+| `e_battle_win_open.c:158` | index 380 of an array of 357 | the same: a view of the window table that is shorter than the data it walks |
+| `calc.c:2961` | `statActiveMask` index -29 | the same, before the start of the table |
+| `menu.c:3195` | `ofs[30]` past its end | the same |
+| `snd.c:659,726,729` | `dmgBankOffs[4]` of 3 | the same: the next word in the PS2's data |
+| many | insufficient space, misaligned (section 4) | section 4 |
+
+rcheevos, built into the game, does what its own code means but UBSan reports: `RC_OFFSETOF` on a NULL pointer, `memcmp` of 0
+bytes from NULL, a byte shifted into the sign bit, unaligned reads; and leaks a few hundred bytes of a set it could not read.
+[fuzz/build.sh](../tests/fuzz/build.sh) builds it without those checks.

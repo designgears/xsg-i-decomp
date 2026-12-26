@@ -32,6 +32,9 @@ void GamePushSaveDataUser(void) {}
 void GamePopSaveDataUser(void) {}
 int MenuScenarioNoGet(void) { return 0; }
 int MapGetNo(void) { return 0; }
+void MapChange2(int map_id) { (void)map_id; }
+void pm_scene_music_keep(PmSaveMusic *m) { memset(m, 0, sizeof *m); }
+void pm_scene_music_later(const PmSaveMusic *m) { (void)m; }
 void xsg_ach_progress_save(const char *s) { (void)s; }
 void xsg_ach_progress_load(const char *s) { (void)s; }
 void xsg_ach_progress_keep(void) {}

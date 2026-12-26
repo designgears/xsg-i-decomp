@@ -80,6 +80,9 @@ What is where, by folder: `scene` (scene scripts), `umn` (the U.M.N.: mails, dat
 sound effects and voices), `movie` (films), `char`, `enemy`, `weapon`, `robo`, `obj`, `map` (models `.lex`, their
 textures `.xtx`, skeletons `.jnt`), `motion` and `mtnpack` (animation), `carddata` (Xenocard).
 
+The U.M.N.'s database pages (`umn/NNNN.uml`) hold their pictures as JPEGs; the PC menu shows those of up to 4096 texels a side
+(the disc's are a few hundred) and leaves out a picture that is larger or cannot be read.
+
 To find which file to replace, turn on the inspector (MENU.md "Looking inside": `[display] inspector = 1`, then the
 `` ` `` key) where the thing is in the game. People names each actor's model file, Sound the music, effects and
 streams that play, Files the last files read with their size; R copies the chosen row. Each name there is the path to

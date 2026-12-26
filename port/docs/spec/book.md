@@ -87,6 +87,8 @@ player's own PC (`port/gpu/engine/eg_book.cpp`), and the page turns that.
   the PNG is made off the render thread. A bestiary of 150 would take about 300 MB of the cache folder.
 - **Where.** `<cache folder>/book/<id, hex>.png` (`pcui::CacheDir`: `$XDG_CACHE_HOME/xsg` or `~/.cache/xsg`; Windows
   `%LOCALAPPDATA%/xsg/cache`), through a `.tmp` and a rename. It is never taken again; deleting the file takes it at the next fight.
+  The folder has no limit and needs none: one sheet per enemy kind (a few hundred in the whole game, about 450 MB at the very
+  most), and a sheet taken out could not be made again until that enemy is fought again (some only once).
   Nothing of it is in the repository or the save. Sheets of earlier builds (cells of 384 x 384, 2304 x 2304 in all) are still read.
 - **The page.** `pcui/art_book.cpp` reads the sheet of the enemy looked at by a worker (one held at a time, let go when the menu
   closes). It turns by itself (once in 14 s, not with `ui_motion` off), by a drag, and by the right stick (`xsginput::PadAxes`);

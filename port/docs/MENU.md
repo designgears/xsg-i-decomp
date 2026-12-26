@@ -387,6 +387,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] antialiasing` | `1` | 0, 1, 2 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA). High and Ultra take 2. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
+| `[renderer] texture_cache` | `2048` | 256..1048576 | live | – | New renderer: the most the cache folder's enhanced textures may take, in MB; the ones longest unused go first (all the game's come to about 1.4 GB). |
 | `[renderer] texture_dump` | `0` | 0, 1 | live | – | New renderer: 1 writes each model texture once, when it is first drawn, into textures_written beside the mods folder, for texture packs (MODS_TEXTURES.md). |
 | `[renderer] ao` | `0` | 0..100 | live | – | New renderer: how much darker it gets in corners, under furniture and at feet, in percent. 0 = off. |
 | `[renderer] glow` | `0` | 0..100 | live | – | New engine: lamps, screens and other bright things that shine spill light over their edges, in percent. 0 = off. |
@@ -1215,7 +1216,8 @@ Its head goes to the log as well, as `[fatal]` lines; the first is the line it a
 * the log's last 16 KB.
 
 The home folder is written as `~` in all of it (the `[fatal]` lines of the log too, the log's tail included), and the
-RetroAchievements account's name as `(account)` (rcheevos and the port log it at login): a report players post in public names
+RetroAchievements account's name, and the name the site shows for it when that is another, as `(account)` (rcheevos and the port
+log them at login): a report players post in public names
 neither their computer's account nor that one. The home is `HOME`, on Windows `USERPROFILE`, matched as a whole folder name
 (`/home/bob` is not in `/home/bobby`), on Windows without regard to case and with either slash; the account's name as a whole word, in
 any case. The token itself is never logged.
