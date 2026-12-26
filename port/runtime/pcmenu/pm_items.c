@@ -664,7 +664,7 @@ static int heal_party(const PmCmd *c, PmReply *r)
     /* First what costs only EP, which a save point gives back: the healing Ethers, the best HP for the EP each time,
        on the most hurt; the items then for what is left */
     memcpy(all, dataUnitOrgGet(1), sizeof all);
-    for (int k = 0, who; k < 40 && (who = most_hurt(ids, n)) != 0; ++k) {
+    for (int k = 0, who; c->arg[1] != 1 && k < 40 && (who = most_hurt(ids, n)) != 0; ++k) {
         const int id = pm_ether_heal(who);
         int j = 0;
         if (!id)

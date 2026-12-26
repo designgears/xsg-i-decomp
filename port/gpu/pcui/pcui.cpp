@@ -841,6 +841,7 @@ void PreviewPress(const char* s) {
     if (!std::strncmp(s, "text=", 5)) g_next.text += s + 5;
     if (!std::strcmp(s, "system")) SystemAsk(!g_sys.wanted);
     if (!std::strcmp(s, "goal")) GoalShow();
+    if (!std::strcmp(s, "heal")) QuickHeal();
     if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
     xsgui::PhotoPreview(s);
 #ifdef XSG_GPU_SDL
@@ -878,6 +879,14 @@ bool SystemWanted() { return g_sys.wanted; }
 void QuickKey(bool load) {
     if (Active()) return;
     Cmd k{load ? PM_SAVE_LOAD : PM_SAVE_QUICK};
+    k.quiet = true;
+    Send(k);
+}
+
+void QuickHeal() {
+    if (Active()) return;
+    Cmd k{PM_ITEMS_HEAL};
+    k.arg[1] = xsgcfg::Get("game.quick_heal") == "items";
     k.quiet = true;
     Send(k);
 }

@@ -432,6 +432,7 @@ void PadFrame() {
         was = on;
     }
     if (const int gb = xsginput::GoalButton(); gb >= 0 && down(hit, gb)) pcui::GoalShow();
+    if (const int hb = xsginput::HealButton(); hb >= 0 && down(hit, hb) && pcui::Exploring()) pcui::QuickHeal();
 #endif
 }
 
@@ -526,6 +527,10 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
     case SDL_SCANCODE_J:
         if (!xsgcfg::ModernUi() || KeyBound(k.scancode)) return false;
         pcui::GoalShow();
+        return true;
+    case SDL_SCANCODE_H:
+        if (!xsgcfg::ModernUi() || KeyBound(k.scancode) || k.repeat || xsgcfg::Get("game.quick_heal") == "off") return false;
+        pcui::QuickHeal();
         return true;
     case SDL_SCANCODE_TAB:
         if (KeyBound(k.scancode)) return false;

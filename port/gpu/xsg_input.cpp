@@ -17,6 +17,7 @@
 #include "ui/prompts.h"
 #include "xsg_input.h"
 #include "menu/cfg.h"
+#include "pcui/pcui.h"
 #include "frame_rate.h"
 
 #ifdef XSG_GPU_SDL
@@ -593,11 +594,16 @@ int GoalButton() {
     const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
     return b == TurboButton() ? -1 : b;
 }
+int HealButton() {
+    const std::string t = xsgcfg::Get("game.heal_button");
+    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
+    return !xsgcfg::ModernUi() || xsgcfg::Get("game.quick_heal") == "off" || b == TurboButton() || b == GoalButton() ? -1 : b;
+}
 int MapButton() {
     const std::string t = xsgcfg::Get("display.map_button");
     const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-    // one press does one thing: fast-forward, then the goal (chosen by hand, the map's is a default) keep a shared button
-    return b == TurboButton() || b == GoalButton() ? -1 : b;
+    // one press does one thing: fast-forward, then the goal and the heal (chosen by hand, the map's is a default) keep a shared button
+    return b == TurboButton() || b == GoalButton() || b == HealButton() ? -1 : b;
 }
 int CenterButton() {   // the third-person camera's (freecam.c centre): the game has to see it, so photo mode leaves it alone
     if (xsgcfg::Get("game.camera") != "free") return -1;
@@ -614,7 +620,7 @@ uint32_t PhotoButtons() {
     const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
     if (t == "l3+r3") return 1u << l3 | 1u << r3;
     const int b = t == "l3" ? l3 : t == "r3" ? r3 : -1;
-    return b < 0 || b == TurboButton() || b == GoalButton() || b == MapButton() || b == CenterButton() ? 0 : 1u << b;
+    return b < 0 || b == TurboButton() || b == GoalButton() || b == HealButton() || b == MapButton() || b == CenterButton() ? 0 : 1u << b;
 }
 #endif
 
@@ -835,6 +841,7 @@ void Publish() {
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
     const int turbo = TurboButton(), goal = GoalButton();   // fast-forward's and the goal's buttons (menu.cpp) are not the game's
     const int map = xsgui::MapReady() ? MapButton() : -1;   // nor the large map's, while it can open
+    const int heal = pcui::Exploring() ? HealButton() : -1; // nor the quick heal's, while the player explores
     const uint32_t pb = PhotoButtons(), photo = pb && !(pb & (pb - 1)) && xsgui::PhotoReady() ? pb : 0;   // nor photo mode's one button
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
     for (auto& [id, p] : g_pads) {
@@ -843,7 +850,7 @@ void Publish() {
             if (p.stale[b] && (p.downs[b] || !(b < kLT ? p.btn[b] : p.axis[b == kLT ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger)))
                 p.stale[b] = false;
         for (auto& [b, mask] : g_padmap)
-            if (&p == second || (b != turbo && b != goal && b != map && !(photo >> b & 1))) {
+            if (&p == second || (b != turbo && b != goal && b != map && b != heal && !(photo >> b & 1))) {
                 if (p.btn[b] && !p.stale[b] && &p != second) m |= mask;
                 tap(t, mask, p.downs[b]);
             }

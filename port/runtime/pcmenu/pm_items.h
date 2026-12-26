@@ -154,7 +154,8 @@ typedef struct {
  *   Denied: not owned; a passport away from an E.V.S. point; every other key item.
  * PM_ITEMS_SET_SORT: keep a tab's order in the save.  arg0: PM_TAB_*, arg1: PM_SORT_*.
  * PM_ITEMS_HEAL: the party's HP back up with the healing Ethers set and the HP items there are; not in the PS2 game, but
- *   nothing a player could not do one at a time.  arg0: 1 only plans it.  Whoever has 90 % or more is left alone.
+ *   nothing a player could not do one at a time.  arg0: 1 only plans it, arg1: 1 leaves the
+ *   Ethers out.  Whoever has 90 % or more is left alone.
  *   First the Ethers while there is EP (pm_ether_heal: the most HP for the EP, on the most hurt), then for each still
  *   under 90 % the weakest item that is enough, else the strongest there is and again.
  *   val[0]: casts and items used, val[1]: members healed by items, val[2]: 1 when somebody is left under 90 % (no items

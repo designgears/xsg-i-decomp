@@ -7,8 +7,8 @@
  *
  * Snapshot: one seqlock per page (seq[page] odd while the game writes that page).
  *
- * With no menu open two of them are run, PM_SAVE_QUICK and PM_SAVE_LOAD (the quicksave keys), and answered with
- * a notice; the quicksave's when it is on the disk.
+ * With no menu open three of them are run, PM_SAVE_QUICK, PM_SAVE_LOAD (the quicksave keys) and PM_ITEMS_HEAL (the
+ * quick heal's), and answered with a notice; the quicksave's when it is on the disk.
  */
 #ifndef XSG_PM_SHARED_H
 #define XSG_PM_SHARED_H

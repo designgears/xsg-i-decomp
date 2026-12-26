@@ -498,6 +498,13 @@ std::vector<Section> Make() {
             Toast("The control hints will show again.", false);
         }).Off([] { return xsgcfg::GetBool("game.hints") ? nullptr : "Control hints are off."; }).If([] { return xsgcfg::ModernUi(); }),
         Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
+        Head("Quick heal"),
+        Choice("game.quick_heal", "Quick heal", "Press H while exploring to heal the party without opening the menu. It heals everybody under 90% HP and says what it used.",
+               {{"ethers", "Ethers, then items", "Healing Ethers while there is EP, then healing items."}, {"items", "Items only", "Keeps your EP."},
+                {"off", "Off", ""}}).If([] { return xsgcfg::ModernUi(); }),
+        Choice("game.heal_button", "Quick heal button", "The controller button that heals the party while you explore. If fast-forward or the goal has the same button, they keep it. M still opens the map if you choose the large map's button.",
+               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}})
+            .If([] { return xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off"; }),
         Head("Goal and log"),
         Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. J shows it at any time.",
                {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},

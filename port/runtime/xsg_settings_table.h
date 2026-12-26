@@ -121,6 +121,8 @@ XSG_SETTING("game.log_goal", 0, "change", "off|change|always", 1, "The story's c
 XSG_SETTING("game.log_warnings", 0, "1", "0|1", 1, "Shortly before the story leaves places behind for good, say how many things there can no longer be found afterwards.")
 XSG_SETTING("game.log_sides", 0, "1", "0|1", 1, "The Log lists side goals (Segment Addresses, emails, minigame prizes) and notes when one begins or ends.")
 XSG_SETTING("game.log_button", 0, "none", "none|l3|r3", 1, "A gamepad button that shows the current goal (it is taken from the game). It wins over the large map's button; fast-forward's wins over it.")
+XSG_SETTING("game.quick_heal", 0, "ethers", "off|ethers|items", 1, "H while exploring heals everybody under 90 % HP without the menu: with the healing Ethers there is EP for and then with items, or with items only.")
+XSG_SETTING("game.heal_button", 0, "none", "none|l3|r3", 1, "A gamepad button for the quick heal (while exploring it is taken from the game). It wins over the large map's button; fast-forward's and the goal's win over it.")
 XSG_SETTING("game.save_dir", 0, "", 0, 0, "Folder for saves (empty: Saved Games\\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves).")
 XSG_SETTING("game.autosave", 0, "1", "0|1", 1, "Save on entering a room, at most once a minute.")
 XSG_SETTING("game.autosave_keep", 0, "3", "1..20", 1, "How many autosaves are kept.")

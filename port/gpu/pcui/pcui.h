@@ -51,6 +51,8 @@ void KeyboardUsed();
 void PadUsed();                // and back: the gamepad taken up outside the menus (the field's hints)
 void FieldInput(bool mouse);    // the mouse or the keyboard used outside the menus, so the field's hints follow it
 void QuickKey(bool load);      // F5 / F9 in the field: the quicksave
+void QuickHeal();              // H, or [game] heal_button, in the field: PM_ITEMS_HEAL with no menu ([game] quick_heal)
+bool Exploring();              // the field is the player's: no fight, event, menu or large map
 /* The story's current goal over the field (hud_goal.cpp): GoalUp is part of NoticeUp, GoalShow is the Log key's (J, or
    [game] log_button), GoalDraw is Draw's with no menu open. */
 bool GoalUp(double now);

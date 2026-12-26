@@ -132,6 +132,11 @@ bool GoalUp(double now) {
     return g_have;
 }
 
+bool Exploring() {
+    PmLogHud h{};
+    return LinkGoal(&h) && h.field && !Active() && !xsgui::MapUp() && !xsgui::HudMinigame() && !xsgui::hud.battle;
+}
+
 void GoalShow() {
     if (!g_h.title[0]) return;
     if (Shown(g_goal_t, GoalLife()) > 0 && ui.t - g_goal_t < GoalLife() - kOut) g_goal_t = ui.t - (GoalLife() - kOut);   // again: it goes

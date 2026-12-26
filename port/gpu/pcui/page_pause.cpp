@@ -201,6 +201,7 @@ PauseGo Controls(const R& body) {
         {"Large map", {}, "M", PadFor(xsginput::MapButton())},
         {"Current goal", {}, "J", PadFor(xsginput::GoalButton())},
     };
+    if (xsgcfg::Get("game.quick_heal") != "off") field.push_back({"Heal the party", {}, "H", PadFor(xsginput::HealButton())});
     if (xsgcfg::Get("game.camera") == "free") field.push_back({"Turn the camera", {}, "\xe2\x86\x90\t\xe2\x86\x92", xsgui::kStickR});
     std::vector<Ctl> fight = {
         {"Attack", {circle, triangle, square}},

@@ -306,6 +306,22 @@ static PmSavePicture field_picture(void)
 
 /* F5 and F9, with no menu open.  in_field: in the game loop, where a save can be made if the game allows it; else
    the game is in a battle, a movie, a room change or a mini-game, or at the title. */
+static void quick_heal(const PmCmd *c, PmReply *r, int in_field)
+{
+    char used[PM_MSG];
+
+    /* where a quicksave may be made the party is the player's: no fight, no event, no menu, nothing loading */
+    if (!in_field || !pm_save_safe(0, NULL, 0, NULL)) {
+        pm_deny(r, xsg_in_game ? "You cannot heal right now." : "There is no game in progress.");
+    } else if (pm_items_cmd(c, r) == PM_OK) {
+        snprintf(used, sizeof used, "%s", r->msg);
+        snprintf(r->msg, sizeof r->msg, r->val[2] ? "Used %s. Somebody is still hurt." : "Party healed: %s.", used);
+        xglSoundEffectNormalID(PM_SFX_OK, 0);
+        return;
+    }
+    xglSoundEffectNormalID(PM_SFX_DENY, 0);
+}
+
 static void quick_keys(int in_field)
 {
     PmReply r;
@@ -341,6 +357,8 @@ static void quick_keys(int in_field)
             pm_save_cmd(&c, &r);
             if (r.code == PM_OK && !r.msg[0])
                 snprintf(r.msg, sizeof r.msg, "Loading…");
+        } else if (c.op == PM_ITEMS_HEAL) {
+            quick_heal(&c, &r, in_field);
         }
         answer(&r);
     }
