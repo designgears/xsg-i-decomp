@@ -69,6 +69,6 @@ void main() {
     float take = l.how.x * ambient * mix(1.0, smoothstep(0.02, 0.30, dot(c, vec3(0.299, 0.587, 0.114))), 0.4);
     if (cutout) take *= 0.5;
     // what hides gives back light of its own colour, a white wall much, a black boot nothing: never more than was there
-    o_col = vec4(mix(vec3(1.0), min(vec3(v.a) + 0.8 * v.rgb, vec3(1.0)), take), 1.0);
+    o_col = vec4(mix(vec3(1.0), min(vec3(v.a) + 0.5 * v.rgb, vec3(1.0)), take), 1.0);
 #endif
 }

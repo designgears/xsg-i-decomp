@@ -199,7 +199,11 @@ fights do not play the same twice.
   Contact`: the box of what is within 35 cm of its soles, widened by 15 cm, on floors facing up that lie up to 60 cm under the soles, on a slope measured along it, else on cf1850's ramp the patch
   lay downhill behind her): it stands in for the mark,
   which a lamp straight above or far to one side left the cast shadow little to give for. Of the two, the darker counts.
-- **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour.
+- **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour
+  (half of it since 2026-12-26; at 0.8 it took back most of the dark in bright rooms). Two reaches in one trace (`eg_ao_trace.comp`): the long
+  one (1.5 m) spreads a little dark wide, and a short one (0.45 m, three samples of its own per direction) darkens where things meet: the foot of a
+  seat or console, the seam of a wall and the floor. Seen 2026-12-26 at 65 on the Elsa's bridge and in the Woglinde's A.G.W.S. hangar: about a third
+  more dark than before, all of it at the bases and seams (`.work/site/rm/aod_*.png`).
   The strength goes by `k (2 - k)` of the setting (`eg_light_ao.cpp`), so the middle, Ultra's 50, takes three quarters: half was hardly to be seen. Normal
   quality traces 3 slices of 6 steps (`gpu/CMakeLists.txt`), `small` 2 of 4; 4 of 8 looked the same and cost a third more.
 - **Bounce light** (`bounce_light`, 0..100, off by default): what the occlusion trace saw near a figure (its colour as lit, within the trace's 1.5 m)

@@ -13,6 +13,10 @@ layout(rgba16f, set = 0, binding = 4) writeonly uniform image2D o_light;    // t
 const float PI = 3.14159265;
 // two orders of the 16 places in a square of 4 x 4; eg_ao_blur.comp takes exactly one such square
 const float kTurn[16] = float[](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+// A second, short reach for where things meet: the foot of a chair, the seam of a wall and the floor, a hand on a console.  The long reach
+// alone spreads its dark wide and thin; this one is dark close in, so things stand on the floor instead of over it.
+const float kContact = 0.3, kContactDark = 0.8;     // (of R; how much of what it hides more counts)
+const int kContactSteps = 3;                         // its own, after the long reach's: those seldom land so near
 const float kStep[16] = float[](5., 12., 9., 0., 14., 3., 6., 11., 8., 1., 15., 4., 2., 13., 7., 10.);
 
 void main() {
@@ -30,6 +34,7 @@ void main() {
     const float turn = (kTurn[at] + 0.5) / 16.0, first = (kStep[at] + 0.5) / 16.0;
     const float R = l.how.y;
     const float reach = min(R * l.lens.w / z * float(l.size.w) / float(l.size.y), 0.35 * float(l.size.w));
+    const float RC = R * kContact;
     float open_ = 0.0, whole = 0.0;
     vec3 light = vec3(0.0);
     for (int i = 0; i < SLICES; ++i) {
@@ -39,11 +44,13 @@ void main() {
         const float ln = length(pn);
         if (ln < 1e-4) continue;
         const float n = sign(dot(along, pn)) * acos(clamp(dot(pn, V) / ln, -1.0, 1.0));
-        uint mask = 0u;
-        float hid = 0.0;
+        uint mask = 0u, close_mask = 0u;
+        float hid = 0.0, close_hid = 0.0;
         vec3 lit = vec3(0.0);
-        for (int j = 0; j < STEPS; ++j) {
-            const float t = (float(j) + start) / float(STEPS), r = max(reach * t * t, float(j) + 1.0);
+        for (int j = 0; j < STEPS + kContactSteps; ++j) {
+            const bool contact = j >= STEPS;
+            const float t = contact ? (float(j - STEPS) + start) / float(kContactSteps) : (float(j) + start) / float(STEPS);
+            const float r = contact ? max(reach * kContact * t, float(j - STEPS) + 1.0) : max(reach * t * t, float(j) + 1.0);
             for (int side = -1; side <= 1; side += 2) {
                 const ivec2 q = o + ivec2(round(dir * r * float(side)));
                 if (any(lessThan(q, ivec2(0))) || any(greaterThanEqual(q, l.size.zw)) || q == o) continue;
@@ -57,7 +64,15 @@ void main() {
                 a = 0.5 + 0.5 * sin(clamp(a * float(side) - n, -0.5 * PI, 0.5 * PI));       // the share of the hemisphere, by its cosine
                 const uint from = uint(clamp(floor(min(a.x, a.y) * 32.0 + start), 0.0, 32.0)), to = uint(clamp(floor(max(a.x, a.y) * 32.0 + start), 0.0, 32.0));
                 if (to <= from) continue;
-                const uint bits = (to - from >= 32u ? 0xffffffffu : ((1u << (to - from)) - 1u) << from) & ~mask;
+                const uint span = to - from >= 32u ? 0xffffffffu : ((1u << (to - from)) - 1u) << from;
+                const float close_ = 1.0 - d2 / (RC * RC);
+                if (close_ > 0.0) {
+                    const uint near_bits = span & ~close_mask;
+                    close_mask |= near_bits;
+                    close_hid += float(bitCount(near_bits)) / 32.0 * close_;
+                }
+                if (contact) continue;
+                const uint bits = span & ~mask;
                 if (bits == 0u) continue;
                 mask |= bits;
                 const float part = float(bitCount(bits)) / 32.0 * near_;
@@ -65,7 +80,7 @@ void main() {
                 lit += part * texelFetch(colors, q, 0).rgb;
             }
         }
-        open_ += ln * (1.0 - hid), light += ln * lit, whole += ln;
+        open_ += ln * (1.0 - hid) * (1.0 - kContactDark * close_hid), light += ln * lit, whole += ln;
     }
     imageStore(o_light, o, whole > 0.0 ? vec4(light, open_) / whole : vec4(0.0, 0.0, 0.0, 1.0));
 }
