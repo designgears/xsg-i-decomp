@@ -332,7 +332,9 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   the touchpad, two pads with `device` = last or one chosen, input in the background), Windows and Mac builds. Walking now follows the
   stick exactly instead of in 16 directions (`look_at_player.c`), except where the game holds the stick itself. By the code
   (2026-12-26): ladders take hold by place and floor, not by facing, and are climbed per axis; pushing and doors go by the
-  game's own checks; nothing was walked in the game against a crate, a door, a ladder, stairs or a slope at an angle.
+  game's own checks. Walked in the game (2026-12-26, STAGE10_INPUT.md "Walking"): a ladder taken at 15 degrees is missed with the
+  16 directions and taken with the exact stick; a ramp and doors at angles go the same both ways. Not walked: stairs (cf1850
+  has no sloped floor; others not looked for), a ladder's top at a slant.
 - Gamepads as the machine sees them (2026-12-26, `.work/tools/pads/`, STAGE10_INPUT.md "Real devices, no real pads"): 17 evdev
   descriptions and SDL's HIDAPI drivers (faked hidraw: DualSense, DualShock 4, Switch Pro, Joy-Con pair, Xbox by Bluetooth, Deck)
   through SDL in a sandbox, each found once with every control, rumble on and off, pulled and found again. In the game the pad
@@ -341,10 +343,12 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   another. Fixed: a rebind waiting for a pad button ends when its pad goes; a renderer that crashed no longer leaves a Sony or
   Xbox pad rumbling (the new one stops it, about half a second after); the pause card names Create on a DualSense; the Controls
   page shows a button the pad has (it showed Touchpad on Xbox, Switch and Deck pads). Under Steam only Steam's virtual pad is
-  seen. Not done: a real pad; the Steam Controller; the Xbox Bluetooth descriptor path; a game killed outright still leaves a
-  rumble on until the pad's own end (Sony and Deck: none); two identical pads kept in their places (`g_slots`, code only);
-  Current goal, Quick heal and quicksave have no pad button by default, and fast-forward none on Xbox 360/One pads (or on
-  Windows for Xbox Series and Switch pads, whose Share is the Game Bar's).
+  seen. View held with the D-pad does Current goal, Quick heal, quicksave and fast-forward on every pad (a hint says so once;
+  View alone opens the system screen when let go); run on a faked Xbox Series and DualSense. The Deck's four back paddles
+  are found (an old probe used the wrong names). Not done: a real pad; the Steam Controller; the Xbox Bluetooth descriptor
+  path; a game killed outright still leaves a rumble on until the pad's own end (Sony and Deck: none; no pad's protocol
+  lets a short renewed rumble end by itself, STAGE10_INPUT.md "Vibration"); two identical pads kept in their places
+  (`g_slots`, code only).
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
 - A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26); the long stops

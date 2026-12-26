@@ -42,7 +42,9 @@ Fast-forward, the large map, the minimap, the goal, the quick heal, photo mode, 
 next control profile are bindings in Settings, Controls, Port controls (STAGE10_INPUT.md §3): any key, button or combination, and
 several of them. The old `[game] turbo_button`, `log_button`, `heal_button` and `[display] map_button`, `photo_key`,
 `photo_button` only make their defaults now. A default key is the game's instead when `[keyboard]` binds it. View is the game's when `[gamepad] back` is bound to
-something other than SELECT (which the game has no use for by itself).
+something other than SELECT (which the game has no use for by itself). While View is part of a combination (by default
+View + the d-pad: goal, heal, quicksave, fast-forward; STAGE10_INPUT.md) the system screen opens when View is let go
+with nothing else pressed.
 
 These are the default bindings'. The native menus follow Controls > Key bindings (`pcui/menu_keys.cpp`): confirm is
 what Confirm (CIRCLE) is on, back Cancel's (CROSS), the extra actions (find, clear, the pages' own) Shoot's (SQUARE) and
@@ -589,6 +591,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] gpu_prof` | (empty) | text | restart | `XSG_GPU_PROF` | xsg-gpu profiler. |
 | `[debug] gpu_lost` | (empty) | text | live | – | Vblanks of the game, comma-separated: xsg-gpu acts as if the graphics card were lost at each, and the game starts it again (STAGE9_GPU.md). |
 | `[debug] gpu_crash` | 0 | 0..100000 | live | – | Vblanks: each xsg-gpu that draws with the new engine crashes this many after it began (0: never), to try what the game does then (STAGE9_GPU.md). |
+| `[debug] walk16` | 0 | 0, 1 | restart | – | Test: walking rounds the stick to the PS2's sixteen directions again, to compare. |
 | `[debug] game_crash` | 0 | 0..10000000 | live | – | A vblank: the game faults in its loop there (0: never), to try the crash report and the crash screen ([When the game stops](#when-the-game-stops)). |
 | `[debug] game_hang` | 0 | 0..10000000 | live | – | A vblank: the game's loop hangs there (0: never), to try what the watch does then (STAGE9_GPU.md). |
 | `[debug] sample` | (empty) | text | restart | `XSG_SAMPLE` | Windows: log where the game thread spends its time. |

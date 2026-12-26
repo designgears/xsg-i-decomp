@@ -111,7 +111,9 @@ times, only Nintendo pads stop by themselves (SDL refreshes them every 50 ms). S
 opens it (2026-12-26): the game starts a new xsg-gpu after a crash, and the leftover rumble ends about half a second
 after the crash (a 1-of-65535 rumble first, as SDL sends a stop only to a pad it thinks rumbles). If the game ends
 with it (SIGKILL of xsg-gpu, or three crashes), the pad rumbles on until the next start or until another program
-drives it.
+drives it. A rumble that ends by itself while the game lives (renewed every so often) would need a time in the pad's
+packet: DualShock 4, DualSense and Deck packets have none, and SDL sets the Xbox one itself (its effect call is
+unsupported there), so there is no cheap way (2026-12-26).
 
 ## 3. Bindings: `[keyboard]`, `[keyboard_agws]`, `[gamepad]` in settings.ini
 
@@ -169,6 +171,18 @@ does not name stays the game's (P = START). On the pad the old settings make the
 fast-forward first, then the goal, heal, map and photo. While an action can do something (the map and the heal while
 you explore, photo mode where it opens) its button does only that; otherwise the game gets it, so L3 stays auto battle
 in fights.
+**View's shortcuts** (every pad, 2026-12-26): View held and the d-pad: ↑ the current goal, ↓ the quick heal, ← the
+quicksave (`QUICK_SAVE`, also bindable to a key; F5 always saves), → fast-forward. They are default combinations
+(`kViewShortcuts`), shown and changeable in Controls, Port controls; a player's own bindings in `[gamepad_actions]` stay,
+and a default combination that `[gamepad]` gives to the game is the game's. In a combination with View only View waits
+for the rest (`Parts`): the d-pad alone walks at once. View alone opens the system screen when it is let go, and not when
+anything else was pressed while it was held (menu.cpp `PadFrame`), so View + ↑ shows the goal and nothing else. The game's
+SELECT (Xenocard's help) still comes from View held alone. A hint (`hud_hint.cpp` kShort, pad only) shows them once, after
+the other field hints, and is done when one of them is used. Seen on faked Xbox and DualSense pads
+(`.work/tools/pads/game_test2.py view`): the d-pad walked 0.25 in its first 3 frames, View alone opened the system screen,
+the four shortcuts did their work without it (the goal card, "Nobody needs healing.", quick.xsgsave written, fast-forward on
+and off).
+
 Where an action has several pad buttons, the Controls page and the hints show first one the pad played with has
 (`xsginput::PadHas`, `ActPad`): the touchpad on a Sony pad, a paddle on the Deck, Share or Capture on an Xbox Series or
 Switch pad; an Xbox 360 or One pad has none of them, so fast-forward has no pad button there unless one is bound. Back is
@@ -207,7 +221,12 @@ lists the controllers there are: one of them set up again, or given back SDL's o
 A known controller whose buttons come out wrong can be set up the same way.
 
 **Walking** follows the stick's direction exactly; the PS2 rounded it to 16 directions (`src/main/look_at_player.c`).
-The speed was analog already. Ladders, doors and scripted walks do not go through this.
+The speed was analog already. Ladders, doors and scripted walks do not go through this. `[debug] walk16 = 1` rounds
+it again, to compare. Walked in the game (2026-12-26, `.work/tools/pads/walkx.py`, the agent's stick turned from the
+world by the camera): ladder 0 of cf0860 from 2 m out at 0, ±15 and ±30 degrees, exact: on it in 18 frames each time;
+rounded: ±15 degrees walked past it, ±30 took 21 frames. cf0830's ramp (18 degrees) up and down at 0, ±20, ±35 and
+cf1059's doors at 0, ±20 and -35 degrees: the same both ways, nothing hangs (straight up the ramp she stops at the top in
+both, against something there). No crates to push were found in the code (crates are shot).
 
 **Ladders** (`src/main/get_ladder.c` `ladder_ends`, 2026-12-25): on the PS2 a ladder left at its top by a step to the
 side (cf2540, cf0860 and most others) took only the stick to that side; up held there did nothing, and up and a little
