@@ -30,6 +30,7 @@
 #include "ach_shared.h"
 #include "ach_proof.h"
 #include "ach_unsent.h"
+#include "crash.h"
 #include "gpu_ipc.h"
 #include "md5.h"
 #include "rc_api_runtime.h"
@@ -196,6 +197,7 @@ static void RC_CCONV token_opened(const rc_api_server_response_t *r, void *gen)
         return;   /* a password login or a logout came first */
     if (r->http_status_code == 200 && token_parse(r->body, r->body_length, user, sizeof user, token, sizeof token)) {
         unsent_open(user, token);
+        xsg_crash_account(user);
         rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
         wipe(token, sizeof token);
     } else {
@@ -715,6 +717,7 @@ static int login_token(void)
     if (got != 1)
         return got;
     unsent_open(user, token);   /* now: if this token is refused, the next one signs them anew */
+    xsg_crash_account(user);
     rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
     wipe(token, sizeof token);
     return 1;
@@ -1002,6 +1005,7 @@ static void commands(void)
         retry_at = 0;
         status = ACH_ST_LOGGING_IN;
         message[0] = 0;
+        xsg_crash_account(user);
         rc_client_begin_login_with_password(client, user, pass, logged_in, NULL);
     } else if (k->op == ACH_CMD_LOGOUT) {
         rc_client_logout(client);

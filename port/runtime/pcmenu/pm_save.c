@@ -2277,6 +2277,9 @@ static int import_file(Import *im, const char *path, const char *name, int ps2_c
         char stem[PM_SAVE_FILE], file[PM_SAVE_FILE], to[PATH_MAX_], tmp[PATH_MAX_];
         PmSaveFile h;
         ++im->found;
+        for (const char *q = name; *q; ++q)     /* its name only: a whole path (Windows: backslashes) would name folders */
+            if (*q == '/' || *q == '\\')
+                name = q + 1;
         snprintf(stem, sizeof stem, "%.40s", name);
         char *dot = strrchr(stem, '.');
         if (dot)

@@ -55,8 +55,12 @@ static struct {
     long long when;
     char name[64], place[64];
 } g_save;
-static char g_log[LOG_KEEP];
+static char g_log[LOG_KEEP], g_flat[LOG_KEEP];
 static unsigned g_log_pos;     /* bytes ever kept; the ring holds the last LOG_KEEP */
+static char g_home[512];       /* written as "~": a report is posted in public, the folder names the player's account */
+static int g_home_n;
+static char g_account[64];      /* the RetroAchievements account (xsg_crash_account), written as "(account)" */
+static int g_account_n;
 static time_t g_started;
 
 static void cut(char *out, size_t size, const char *s) { snprintf(out, size, "%s", s ? s : ""); }
@@ -126,6 +130,15 @@ void xsg_crash_init(void)
     if (strchr(g_parent, '\\'))
         g_sep = '\\';
     snprintf(g_dir, sizeof g_dir, "%.1000s%ccrashes", g_parent, g_sep);
+    const char *home = getenv("USERPROFILE");   /* Windows, also for the 64-bit game through its host */
+    if (!home || !*home)
+        home = getenv("HOME");
+    cut(g_home, sizeof g_home, home);
+    g_home_n = (int)strlen(g_home);
+    while (g_home_n > 0 && (g_home[g_home_n - 1] == '/' || g_home[g_home_n - 1] == '\\'))
+        g_home[--g_home_n] = 0;
+    if (g_home_n < 3)   /* "/" or none: nothing to hide */
+        g_home_n = 0;
     build_id();
     g_started = time(NULL);
 }
@@ -178,11 +191,77 @@ void xsg_crash_planted(void)
     }
 }
 
-void xsg_crash_put(const int fds[2], const char *s, int n)
+static void put_raw(const int fds[2], const char *s, int n)
 {
     for (int i = 0; i < 2; ++i)
         if (fds[i] >= 0 && n > 0 && write(fds[i], s, (size_t)n) < 0)
             (void)0;
+}
+
+/* the home folder at s, either slash and (Windows) either case */
+static int home_at(const char *s, int n)
+{
+    if (n < g_home_n)
+        return 0;
+    for (int i = 0; i < g_home_n; ++i) {
+        const int a = (unsigned char)s[i], b = (unsigned char)g_home[i];
+        const int sa = a == '/' || a == '\\', sb = b == '/' || b == '\\';
+        if (sa != sb || (!sa && a != b && !(g_sep == '\\' && a < 128 && b < 128 && (a | 32) == (b | 32) && (a | 32) >= 'a' && (a | 32) <= 'z')))
+            return 0;
+    }
+    const int next = n > g_home_n ? (unsigned char)s[g_home_n] : 0;   /* /home/bob, not /home/bobby */
+    return !(next >= 128 || next == '.' || next == '-' || next == '_' || (next >= '0' && next <= '9') || ((next | 32) >= 'a' && (next | 32) <= 'z'));
+}
+
+void xsg_crash_account(const char *name)
+{
+    const int n = name ? (int)strlen(name) : 0;
+    __atomic_store_n(&g_account_n, 0, __ATOMIC_RELEASE);
+    if (n < 2 || n >= (int)sizeof g_account)
+        return;
+    memcpy(g_account, name, (size_t)n + 1);
+    __atomic_store_n(&g_account_n, n, __ATOMIC_RELEASE);
+}
+
+static int word_char(int c)
+{
+    return c >= 128 || c == '_' || (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z');
+}
+
+/* the account's name at s[i], as a whole word and in any case (the site keeps one name in one case) */
+static int account_at(const char *s, int i, int n, int len)
+{
+    if (!len || i + len > n || (i > 0 && word_char((unsigned char)s[i - 1])) || (i + len < n && word_char((unsigned char)s[i + len])))
+        return 0;
+    for (int k = 0; k < len; ++k) {
+        const int a = (unsigned char)s[i + k], b = (unsigned char)g_account[k];
+        if (a != b && !(a < 128 && b < 128 && (a | 32) == (b | 32) && (a | 32) >= 'a' && (a | 32) <= 'z'))
+            return 0;
+    }
+    return 1;
+}
+
+/* What a player may post in public: the home folder as "~" and the account's name as "(account)", so that neither
+   names who they are. */
+void xsg_crash_put(const int fds[2], const char *s, int n)
+{
+    const int account = __atomic_load_n(&g_account_n, __ATOMIC_ACQUIRE);
+    int from = 0;
+    for (int i = 0; i < n; ++i) {
+        const char *as = NULL;
+        int len = 0;
+        if (g_home_n && home_at(s + i, n - i))
+            as = "~", len = g_home_n;
+        else if (account_at(s, i, n, account))
+            as = "(account)", len = account;
+        if (as) {
+            put_raw(fds, s + from, i - from);
+            put_raw(fds, as, (int)strlen(as));
+            i += len - 1;
+            from = i + 1;
+        }
+    }
+    put_raw(fds, s + from, n - from);
 }
 
 static void putf(const int fds[2], const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -317,12 +396,16 @@ static void report_tail(int fds[2])
         putf(rep, "\nThe log's last lines:\n");
         if (pos <= LOG_KEEP) {
             xsg_crash_put(rep, g_log, (int)pos);
-        } else {   /* from the first whole line */
+        } else {   /* from the first whole line, in one piece so that no folder's name is cut in two */
             const unsigned at = pos % LOG_KEEP;
             const char *nl = memchr(g_log + at, '\n', LOG_KEEP - at);
-            if (nl)
-                xsg_crash_put(rep, nl + 1, (int)(g_log + LOG_KEEP - nl - 1));
-            xsg_crash_put(rep, g_log, (int)at);
+            int n = 0;
+            if (nl) {
+                n = (int)(g_log + LOG_KEEP - nl - 1);
+                memcpy(g_flat, nl + 1, (size_t)n);
+            }
+            memcpy(g_flat + n, g_log, at);
+            xsg_crash_put(rep, g_flat, n + (int)at);
         }
         close(fds[1]);
         fds[1] = -1;
