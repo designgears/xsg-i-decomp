@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/BarlowCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="media/hero.webp" as="image">
+<link rel="preload" href="media/hero-1.webp" as="image">
 <link rel="preload" href="fonts/Barlow-Medium.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/Barlow-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/BarlowCondensed-Medium.woff2" as="font" type="font/woff2" crossorigin>
@@ -63,12 +63,14 @@ nav a:hover { color: var(--light); }
 nav a[aria-current] { border-color: var(--gold); }
 nav a.get-it { margin-left: auto; padding: 6px 18px; border: 0; background: var(--gold); color: var(--ink); font-weight: 600; }
 
-/* the opening: Shion runs out of the catapult tunnel at the camera, again and again */
+/* the opening: Shion in one place after another */
 .hero { position: relative; height: var(--vh); min-height: 560px; max-height: 1100px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
 .hero .film { position: absolute; inset: 0; }
-.film img, .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.hero canvas { transition: opacity .6s ease; }
-.hero canvas.out { opacity: 0; }
+.film img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero .film img { opacity: 0; transition: opacity 1.8s ease; }
+.hero .film img.on { opacity: 1; }
+.live .hero .film img.on { animation: drift 6s linear both; }
+@keyframes drift { from { transform: scale(1.06); } }
 .hero .film::after { content: ""; position: absolute; inset: auto 0 0; height: 50%; background: linear-gradient(to top, rgba(5, 8, 13, .92), transparent); }
 h1 { position: relative; padding-top: clamp(84px, 11vh, 130px); font-size: 12.4vw; line-height: .86; letter-spacing: -.016em; text-align: center; white-space: nowrap; }
 .hero .go { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 48px; padding: 0 var(--side) clamp(28px, 5vh, 56px); }
@@ -105,9 +107,6 @@ h1 { position: relative; padding-top: clamp(84px, 11vh, 130px); font-size: 12.4v
 .scene input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
 .scene:focus-within { outline: 3px solid var(--gold); outline-offset: -3px; }
 
-/* the camera */
-#camera .film { position: relative; aspect-ratio: 16 / 9; max-height: calc(var(--vh) - 120px); width: 100%; overflow: hidden; background: var(--steel); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-#camera .film.held { cursor: grabbing; }
 
 /* the menu */
 .menu { display: grid; grid-template-columns: minmax(200px, 16vw) minmax(0, 1fr); gap: 0 4vw; align-items: center; padding-inline: var(--side); }
@@ -209,7 +208,7 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
 </nav>
 
 <header class="hero">
-  <div class="film"><img src="media/hero.webp" width="1920" height="1080" alt="Shion runs out of a tunnel of light toward you, onto a dark catapult deck."><canvas aria-hidden="true" hidden></canvas></div>
+  <div class="film"><img class="on" src="media/hero-1.webp" width="1920" height="1080" alt="Shion runs out of a tunnel of light toward you, onto a dark catapult deck."><img data-src="media/hero-2.webp" width="1920" height="1080" alt="Shion in the doorway of a shuttle in its dock."><img data-src="media/hero-3.webp" width="1920" height="1080" alt="Shion in the Elsa's restaurant."><img data-src="media/hero-4.webp" width="1920" height="1080" alt="Shion on the Elsa's bridge."><img data-src="media/hero-5.webp" width="1920" height="1080" alt="Shion on a walkway in the city."><img data-src="media/hero-6.webp" width="1920" height="1080" alt="Shion at the Durandal's dock."></div>
   <h1>Xenosaga Episode I</h1>
   <div class="go">
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
@@ -257,10 +256,9 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
 <section id="camera">
   <div class="head wide-head"><h2>Third-person camera</h2>
     <p>The original game shows each room from fixed angles. Now you can follow Shion and look around freely with the mouse or the right stick.</p></div>
-  <div class="film"><img src="media/turn-bridge.webp" width="1600" height="900" loading="lazy" draggable="false" alt="Shion on the Elsa's bridge, facing you."><canvas aria-hidden="true" hidden></canvas></div>
+  <div class="clip"><video src="media/turn-bridge.mp4" poster="media/turn-bridge.webp" width="1600" height="900" muted loop playsinline preload="none" aria-label="Shion faces you as the camera swings around her on the Elsa's bridge."></video></div>
   <div class="foot">
     <div class="pick places" role="group" aria-label="Places"><button type="button" data-turn="bridge" aria-pressed="true">Bridge</button><button type="button" data-turn="restaurant" aria-pressed="false">Restaurant</button><button type="button" data-turn="city" aria-pressed="false">City</button><button type="button" data-turn="dock" aria-pressed="false">Dock</button></div>
-    <p>Drag the picture to look around.</p>
   </div>
 </section>
 
@@ -377,70 +375,17 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = t => t * t * (3 - 2 * t);
   const seen = (el, fn, opts = {}) => new IntersectionObserver(es => es.forEach(e => fn(e.isIntersecting, e)), opts).observe(el);
 
-  // A film the page can show at any place. The file has its pictures coarse to fine, so it plays roughly while the rest still loads.
-  class Film {
-    constructor(canvas) { this.c = canvas; this.g = canvas.getContext('2d', { alpha: false }); this.at = 0; this.src = ''; new ResizeObserver(() => this.fit()).observe(canvas.parentElement); }
-    fit() {
-      const r = this.c.parentElement.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2, 1920 / Math.max(1, r.width));
-      this.c.width = Math.round(r.width * d); this.c.height = Math.round(r.height * d); this.drawn = null; this.draw();
-    }
-    async load(src) {
-      if (this.src === src) return;
-      this.src = src; this.stop?.abort(); const stop = this.stop = new AbortController();
-      this.pics?.forEach(p => p?.close()); this.blobs = []; this.pics = new Map(); this.head = null; this.drawn = null; this.ready = false; this.c.hidden = true;
-      try {
-        const res = await fetch(src, { signal: stop.signal }); if (!res.ok) return;
-        const rd = res.body.getReader(); let buf = new Uint8Array(1 << 16), n = 0, pos = 0, k = 0;
-        for (;;) {
-          const { done, value } = await rd.read(); if (done || this.src !== src) break;
-          if (n + value.length > buf.length) { const b = new Uint8Array(Math.max(buf.length * 2, n + value.length)); b.set(buf.subarray(0, n)); buf = b; }
-          buf.set(value, n); n += value.length;
-          if (!this.head && n > 4) { const len = new DataView(buf.buffer).getUint32(0, true); if (n >= 4 + len) { this.head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))); pos = 4 + len; } }
-          const before = k;
-          while (this.head && k < this.head.n && n >= pos + this.head.sizes[k]) { this.blobs[this.head.order[k]] = new Blob([buf.slice(pos, pos + this.head.sizes[k])], { type: 'image/webp' }); pos += this.head.sizes[k++]; }
-          if (k > before) this.draw();
-        }
-        if (this.src === src && this.head && k === this.head.n) { this.ready = true; this.onready?.(); }
-      } catch (e) { if (e.name !== 'AbortError') this.src = ''; }       // the still picture stays; the next visit tries again
-    }
-    near(i, has) { const n = this.head.n; for (let d = 0; d < n; d++) for (const j of [i + d, i - d]) { const m = this.loop ? (j % n + n) % n : j; if (has(m)) return m; } return -1; }
-    async get(i) {
-      if (this.pics.has(i) || !this.blobs[i]) return;
-      const pics = this.pics; pics.set(i, null);
-      try { const p = await createImageBitmap(this.blobs[i]); if (pics !== this.pics) return p.close(); pics.set(i, p); this.draw(); } catch { pics.delete(i); }
-    }
-    draw() {
-      if (!this.head) return;
-      const n = this.head.n, i = this.loop ? (Math.round(this.at) % n + n) % n : clamp(Math.round(this.at), 0, n - 1);
-      const want = this.near(i, j => this.blobs[j]); if (want < 0) return;
-      this.get(want); for (let d = 1; d < 5; d++) for (const j of [want + d, want - d]) this.get(this.loop ? (j % n + n) % n : j);
-      const got = this.near(i, j => this.pics.get(j)); if (got < 0) return;
-      for (const [j, p] of this.pics) { const d = Math.abs(j - i); if (p && j !== got && (this.loop ? Math.min(d, n - d) : d) > 14) { p.close(); this.pics.delete(j); } }
-      // a turning film blends the two pictures either side of where it is, so a slow turn glides instead of stepping
-      let a = got, b = -1, f = 0;
-      if (this.loop) { const t = (this.at % n + n) % n, j = Math.floor(t) % n, k = (j + 1) % n; if (this.pics.get(j) && this.pics.get(k)) { a = j; b = k; f = Math.round((t - Math.floor(t)) * 16) / 16; if (f >= 1) { a = k; b = -1; f = 0; } else if (!f) b = -1; } }
-      const key = a + f; if (this.drawn === key) return;
-      const paint = (j, alpha) => { const p = this.pics.get(j), { width: W, height: H } = this.c, s = Math.max(W / p.width, H / p.height); this.g.globalAlpha = alpha; this.g.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s); };
-      try { paint(a, 1); if (b >= 0) paint(b, f); } catch { this.pics.delete(a); if (b >= 0) this.pics.delete(b); this.g.globalAlpha = 1; return; }
-      this.g.globalAlpha = 1; this.drawn = key; this.c.hidden = false;
-    }
-  }
-
-  // The opening: Shion runs out of the catapult tunnel at the camera, then the picture fades back to the start and she runs again
-  const hero = one('.hero'), heroCanvas = one('canvas', hero), run = new Film(heroCanvas);
-  let runOn = false, runAt = 0, runThen = 0, runWait = 0;
-  const runFrame = now => {
-    if (!runOn) return;
-    const dt = Math.min(60, now - (runThen || now)); runThen = now;
-    if (runWait) { if (now > runWait) { runWait = 0; runAt = 0; run.at = 0; run.draw(); heroCanvas.classList.remove('out'); } }
-    else { runAt += dt * 24 / 1000; if (runAt >= run.head.n - 1) { runAt = run.head.n - 1; heroCanvas.classList.add('out'); runWait = now + 900; } run.at = runAt; run.draw(); }
-    requestAnimationFrame(runFrame);
-  };
-  const runGo = () => { const want = live && heroInView && !document.hidden && run.ready; if (want && !runOn) { runOn = true; runThen = 0; requestAnimationFrame(runFrame); } else if (!want) runOn = false; };
-  let heroInView = true;
+  // The opening: pictures of Shion in different places, one fading into the next while the top of the page is on screen
+  const hero = one('.hero'), heroPics = all('.film img', hero);
+  let heroAt = 0, heroInView = true;
   if (live) {
-    run.onready = runGo; run.load(innerWidth < innerHeight ? 'media/run-tall.bin' : 'media/run.bin');
-    seen(hero, on => { heroInView = on; runGo(); }); document.addEventListener('visibilitychange', runGo);
+    addEventListener('load', () => heroPics.forEach(i => { if (i.dataset.src) { i.src = i.dataset.src; i.removeAttribute('data-src'); } }), { once: true });
+    seen(hero, on => { heroInView = on; });
+    setInterval(() => {
+      if (document.hidden || !heroInView) return;
+      const k = (heroAt + 1) % heroPics.length, i = heroPics[k]; if (!i.complete || !i.naturalWidth) return;
+      heroPics[heroAt].classList.remove('on'); i.classList.add('on'); heroAt = k;
+    }, 6000);
   }
 
   // The picture: one scene at a time, the line wherever the reader puts it, close up on demand
@@ -457,23 +402,12 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
   const sweep = s => { glideStop = false; const t0 = performance.now(), from = 88, to = 50; const f = now => { if (glideStop) return; const t = clamp((now - t0) / 1400); setAt(s, from + (to - from) * ease(t)); if (t < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
   if (live) { let once = false; seen(box, on => { if (on && !once) { once = true; sweep(scenes[0]); } }, { threshold: .55 }); }
 
-  // The camera: by itself it sways slowly either side of Shion's face, and the reader can grab it and go all the way round
-  const cam = one('#camera'), view = one('.film', cam), turn = new Film(one('canvas', cam)); turn.loop = true;
-  let place = 'bridge', camOn = false, grip = null, swing = 0, idleTill = 0, camThen = 0, sway = 0;
-  const per = () => (turn.head ? turn.head.n : 135) / 135;   // speeds are set for 135 pictures a turn
-  const camFrame = now => {
-    if (!camOn) return;
-    const dt = Math.min(50, now - (camThen || now)); camThen = now;
-    if (!grip) { if (Math.abs(swing) > .002) { turn.at -= swing * dt; swing *= Math.exp(-dt / 260); } else if (live && now > idleTill && turn.head) { const n = turn.head.n; sway += dt; const want = Math.round(turn.at / n) * n + n / 6 * Math.sin(sway * 2 * Math.PI / 14000); turn.at += (want - turn.at) * Math.min(1, dt / 900); } turn.draw(); }
-    requestAnimationFrame(camFrame);
-  };
-  seen(cam, on => { if (on) turn.load(`media/turn-${place}.bin`); camOn = on && !document.hidden; if (camOn) { camThen = 0; requestAnimationFrame(camFrame); } }, { rootMargin: '500px 0px' });
-  view.onpointerdown = e => { if (e.button) return; grip = { x: e.clientX, t: e.timeStamp }; swing = 0; view.setPointerCapture(e.pointerId); view.classList.add('held'); };
-  view.onpointermove = e => { if (!grip) return; const d = (e.clientX - grip.x) * 100 * per() / Math.max(700, view.clientWidth); swing = d / Math.max(8, e.timeStamp - grip.t); grip = { x: e.clientX, t: e.timeStamp }; turn.at -= d; turn.draw(); };
-  view.onpointerup = view.onpointercancel = () => { if (!grip) return; grip = null; view.classList.remove('held'); idleTill = performance.now() + 2500; sway = 0; if (!live) swing = 0; };
+  // The camera: one clip a place, chosen by the buttons
+  const camClip = one('#camera video');
   all('.places button').forEach(b => b.onclick = () => {
-    place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
-    const i = one('img', view); i.src = `media/turn-${place}.webp`; i.alt = `Shion, facing you. The place: ${b.textContent}.`; turn.at = 0; sway = 0; turn.load(`media/turn-${place}.bin`);
+    const place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
+    camClip.poster = `media/turn-${place}.webp`; camClip.src = `media/turn-${place}.mp4`; camClip.setAttribute('aria-label', `Shion faces you as the camera swings around her. The place: ${b.textContent}.`);
+    if (!camClip.dataset.off) camClip.play().catch(() => {});
   });
 
   // The menu: the names choose the page
