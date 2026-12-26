@@ -195,7 +195,9 @@ If something goes wrong
   under [debug] in settings.ini to keep it in a file of your choosing.
 
 Licenses
-  The licenses of the libraries and fonts in this package are in licenses\
+  The game program is free software under the GNU General Public License,
+  version 3, without any warranty (licenses\NOTICE.md says what is under it).
+  The licenses of the libraries and fonts in this package are in licenses\ too
   (THIRD_PARTY.md there says what each one is; SOURCES.txt where the sources are).
 EOF
 if [ -f "$stage/uncensored/3039C_un.pss" ]; then

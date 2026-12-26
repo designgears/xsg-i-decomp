@@ -205,5 +205,6 @@ Thanks to the developers and contributors of the projects on which this work rel
 ## Disclaimer
 
 A legally obtained copy of the game is required. No original game binaries or
-copyrighted game assets are distributed in this repository. All game rights belong
+copyrighted game assets are distributed in this repository. The website in `docs/` shows screenshots
+and short clips of the port running. All game rights belong
 to their respective owners; this project is not affiliated with or endorsed by them.

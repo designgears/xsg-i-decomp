@@ -30,6 +30,9 @@ mit() {    # mit NAME "Copyright line": the MIT text for code adapted with its a
     grep -q 'Permission is hereby granted' "$out/$1" || { echo "licenses.sh: no MIT text for $1" >&2; exit 1; }
 }
 
+# The game itself (GPL-3.0), with the notice of the decompilation it grew out of (MIT)
+need "$repo/NOTICE.md" NOTICE.md
+need "$repo/LICENSE" LICENSE
 need "$repo/port/third_party/THIRD_PARTY.md" THIRD_PARTY.md
 # The renderer (xsg-gpu)
 need "$(found '*parallel_gs*/COPYING.LGPLv3')" paraLLEl-GS.LGPL-3.0.txt
@@ -67,9 +70,12 @@ else
     need "$spdx/LGPL-2.1-only.txt" glibc.LGPL-2.1.txt
     need "$(find /usr/share/licenses/libstdc++ /usr/share/licenses/gcc-libs /usr/share/licenses/lib32-gcc-libs -name RUNTIME.LIBRARY.EXCEPTION -print -quit 2>/dev/null)" GCC-Runtime-Library-Exception.txt
 fi
+commit=$(git -c safe.directory="$repo" -C "$repo" rev-parse HEAD 2>/dev/null || true)   # (none in a source archive)
 cat > "$out/SOURCES.txt" <<EOF
-Where the source code of the libraries in this package is
-=========================================================
+Where the source code of what is in this package is
+===================================================
+
+The game and its renderer (GPL-3.0): https://github.com/designgears/xsg-i-decomp${commit:+ at commit $commit}
 
 paraLLEl-GS (LGPL-3.0-or-later), in gpu/xsg-gpu: https://github.com/Arntzen-Software/parallel-gs at the commit
   port/gpu/CMakeLists.txt pins (XSG_PGS_COMMIT).  All changes to it are the patches in port/gpu/CMakeLists.txt

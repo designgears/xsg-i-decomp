@@ -202,11 +202,12 @@ The binaries are built on the packaging host (here Arch, glibc 2.44). They need
 
 `port/packaging/licenses.sh OUT BUILD SDL_LICENSE linux|windows` writes the licences of everything a package
 holds into `usr/share/licenses/xsg/` (AppImage) or `licenses\` (zip), and both packers call it; it stops the
-packing when a text is missing. Inside: `THIRD_PARTY.md` (the list, `port/third_party/THIRD_PARTY.md`), the full
+packing when a text is missing. Inside: the project's own license (`LICENSE` and
+`NOTICE.md` of the repository), `THIRD_PARTY.md` (the list, `port/third_party/THIRD_PARTY.md`), the full
 LGPL-3.0 and GPL-3.0 for paraLLEl-GS, the MIT, BSD, zlib and OFL texts of Granite, volk, Dear ImGui, the fonts
 and icons, SDL3, rcheevos, libchdr, LZMA SDK, zstd and the code taken from other ports; on Linux also glibc's
 LGPL-2.1 and GCC's runtime exception, on Windows the MinGW-w64 runtime's. `SOURCES.txt` says where the sources
-of the LGPL parts are: paraLLEl-GS at the commit `port/gpu/CMakeLists.txt` pins, with the changes it applies
+of the game (with its commit) and of the LGPL parts are: paraLLEl-GS at the commit `port/gpu/CMakeLists.txt` pins, with the changes it applies
 (`-DXSG_PGS_SOURCE_DIR` builds with a changed copy), glibc's version and its place in the AppImage, the
 AppImage runtime.
 

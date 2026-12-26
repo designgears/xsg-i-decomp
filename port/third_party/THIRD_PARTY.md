@@ -1,5 +1,7 @@
 # Third-party code used by the PC port
 
+The project itself is under the GPL, version 3: `LICENSE` and `NOTICE.md` at the root of the repository. What is listed here keeps its own license; all of them may be combined with the GPL-3.0.
+
 | component | licence | how it is used | where |
 |---|---|---|---|
 | ps2-port-engine GS | MIT | vendored, built into the game (`xsg`) as the software GS; `gs_memory.cpp` is also compiled into `xsg-gpu` to decode local memory | `ps2-port-engine-gs/` (see its own THIRD_PARTY.md) |
@@ -30,7 +32,7 @@ dr_flac, public domain or MIT-0, which asks for no notice) and volk (MIT).
 
 ## The LGPL boundary (Stage 9)
 
-* The game executable `xsg` (32-bit, GPL-3.0 code plus the vendored MIT software GS)
+* The game executable `xsg` (GPL-3.0 code plus the vendored MIT software GS)
   contains no paraLLEl-GS or Granite code. It talks to `xsg-gpu` only through a
   shared-memory command ring whose protocol is defined in our own header
   `port/runtime/gpu_ipc.h`.
