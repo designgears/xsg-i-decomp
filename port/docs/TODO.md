@@ -132,8 +132,12 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
   corners in the tutorial fight are Mesa's clipper (ENGINE.md, Other graphics cards); its patch was not built or offered to Mesa.
 - A lost graphics card (STAGE9_GPU.md): only pretended (`debug.gpu_lost`), never a real driver reset; Linux only, Windows not run; the PS2 chip goes on
   after one in a room (seen once), with what the GS drew itself gone until drawn again.
-- The window was tried only on a virtual X screen without a window manager: real minimising, another screen with another scale or refresh rate, and
-  the PC's sleep (rather than the process stopped) were not.
+- The window (2026-12-26, a hidden KWin, `.work/tools/window/`): minimising, alt-tab, F11, Alt+Enter, the window manager's own full screen,
+  scales 1.25 to 2, a second output unplugged and back, a missing monitor at start, the compositor killed, SIGTERM, a full disk and a second start
+  were seen on Linux (Wayland and Xwayland). Not tried: another refresh rate (the virtual outputs have only 60 Hz), the PC's real sleep (only both
+  processes stopped and resumed), and anything on Windows or the Mac; there F11 after the Mac's green button and Cmd+Q want a look.
+- Left from the window's tests: a settings file that cannot be written is only logged, the player is not told; a game that is itself stopped
+  (SIGSTOP) when the window closes is left stopped; an xsg-gpu killed by SIGKILL ends the game with an error instead of being started again.
 - 32:9 (5120 x 1440, 2026-12-26, `.work/shots/wide2/`, `.work/tools/wide2/ultra.py`): the scene goes to 24:9 (`widescreen = auto`), black
   beside it; the title, main menu, ten rooms (cf0010 to cf3060), two test fights and ev3020 looked at once each, no scenery ending or popping
   in at 24:9's sides. Also once each: the three minigames, a save point's files, a shop and a film (4:3 in the middle), right after the
@@ -344,8 +348,8 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
     say why. New Game to the first save by the mouse alone (the opening skipped by holding, the tutorial, the
     simulator fight, a save, a load, quit to title): the hand went to the keyboard for the battle tutorial's messages
     (now a click turns them) only; the skip prompt, Auto battle and New Game's controls named keys (now the mouse's).
-    Open: the pause card and fast-forward have no mouse way (Esc, Tab; a paused cutscene goes on only with START);
-    the battle move cards still show key caps beside the clickable rows; doors and terminals still get no outline.
+    Open: fast-forward has a mouse button only in cutscenes (2026-12-26, beside Hold to skip, with Pause); the
+    cutscene's pause card shows key caps with the mouse; New Game's controls box still names Esc and Tab; the battle move cards still show key caps beside the clickable rows; doors and terminals still get no outline.
   - Looked at since (2026-12-26, `hours6`): the move cards keep their key caps with the mouse: with the names hidden a card is only its cap,
     and the Tech Attacks list names its combos by the same caps. The "Open" tag reads well at 1280x800 and 3440x1440; at the screen's right
     or bottom edge it goes to the hand's other side (not seen: no door came near an edge, at 21:9 the field is pillarboxed).

@@ -132,6 +132,20 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   reason, the log's lines before the first crash, and on Linux `coredumpctl info xsg-gpu` for where it was.
   Its pictures would come from the PS2 chip and pass for the engine's (35 cutscenes of a sweep did, films,
   2026-12-25). `WinGame.start(..., fallback_ok=True)` lets it go on; a run with `gpu_crash` does by itself.
+- **A hung renderer or game** (`gpu_client.cpp Watch`, a thread of the game's that looks once a second): an
+  xsg-gpu that has read nothing from the ring for 30 s while the game waits on it is killed and started again as
+  above ("The graphics renderer stopped responding. The game started it again and goes on."). A game whose own
+  loop stood still for 25 s writes its threads to the log and a crash report (`xsg_crash_hang`, crash.c), and the
+  crash screen says "Not responding" with the frame and the last autosave; a game whose xsg-gpu ended (closed
+  window, SIGTERM, the compositor gone) without its thread seeing it ends within 5 s. Neither counts while the
+  game waits on the player at the setup screen or while a debugger holds either process. `[debug] game_hang = V`
+  sends the game's loop round for good at vblank V (`.work/tools/window/scen/b_proc.py`). A process stopped by
+  SIGSTOP and resumed (the PC's sleep) is not a hang: both go on at 60/s without a burst (`d_sleep.py`, 20 s and
+  45 s, and with `gpu_lost` right after). A game that is itself SIGSTOPped while the window closes stays stopped.
+- **A second start** on the same settings (`once.cpp`): xsg-gpu locks `settings.ini.lock` (`flock`, on Windows a
+  file opened without sharing); a second copy finds it held, says "Xenosaga Episode I is already running. Switch
+  to its window to go on playing." in a message box and ends with `XSG_GPU_RUNNING` (76), and its game ends
+  quietly. Where the folder cannot be written there is no lock, and the game runs as before.
 
 ## 3. Output paths in gpu mode
 

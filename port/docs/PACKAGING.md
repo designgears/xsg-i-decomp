@@ -396,7 +396,8 @@ Xenosaga Episode I.app/Contents/
    * Full screen by the green button, Control-Command-F (SDL's Window menu) and Option-Return; Settings > Display >
      Display mode follows each (`SDL_EVENT_WINDOW_ENTER_FULLSCREEN`), and the next start keeps it. F11 reaches the
      game only where macOS does not keep it for showing the desktop (fn-F11 on most Mac keyboards); the Display rows
-     say so.
+     say so. F11 and Option-Return go by the window's own state (`SDL_GetWindowFlags`), so after the green button
+     the first press leaves full screen (2026-12-26; seen with KWin's own full screen, not yet on a Mac).
    * Retina: the window asks for the screen's pixels (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, `NSHighResolutionCapable`), so
      text and menus should be as sharp as the system's, and Settings > Graphics > Resolution 100 % the screen's pixels.
    * A pad paired in System Settings > Bluetooth (Xbox, DualSense, Switch Pro) is found by SDL with no setup, and the
