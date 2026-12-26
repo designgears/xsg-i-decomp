@@ -418,7 +418,7 @@ std::vector<Section> Make() {
                "aspect ratio above.",
                {{"game", "Same as the game", ""}, {"4:3", "4:3", "As the scenes were staged."}, {"16:10", "16:10", ""}, {"16:9", "16:9", ""},
                 {"21:9", "21:9", ""}}).If(xsgdraw::Engine)
-            .Off([] { return xsgshape::WideW() <= 512 ? "Only used when the aspect ratio is wider than 4:3." : nullptr; }),
+            .Off([] { return xsgshape::WideW() <= 512 ? "Only used when the aspect ratio is wider than 4:3." : nullptr; }).Adv(),
         Choice("display.frame_rate", "Frame rate", "Draws additional frames between the game's own for smoother motion. The speed of the game does not change.",
                {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
                 {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
@@ -446,7 +446,7 @@ std::vector<Section> Make() {
         tv,
         Slide("display.crt_strength", "Filter strength", "How strongly the filter is applied.", 0, 100, 5, "%d%%").Off(crt),
         Toggle("display.crt_interlace", "Blend TV lines", "Mixes each pair of lines as an old television does, so thin striped letters and fences look "
-               "solid instead of flickering. Off: the sharpest lines.").Off(crt),
+               "solid instead of flickering. Off: the sharpest lines.").Off(crt).Adv(),
         Slide("display.crt_scanlines", "Scanline intensity", "How dark the gaps between lines are.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
         Slide("display.crt_mask", "Mask intensity", "How visible the stripe or dot pattern is.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
         Slide("display.crt_halation", "Halation", "The wide glow of light scattered in the glass.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
@@ -547,7 +547,7 @@ std::vector<Section> Make() {
         Choice("game.auto_battle_items", "Auto battle items", "What the auto battle may take from the bag.",
                {{"basic", "Basic", "The ones the shops sell: Med Kits up to DX, Ether Packs up to S, Revive."},
                 {"all", "All", "Any item that heals, revives or gives back EP, the smallest that does the job."}})
-            .Off([] { return xsgcfg::GetBool("game.auto_battle") ? nullptr : "Auto battle button is off."; }),
+            .Off([] { return xsgcfg::GetBool("game.auto_battle") ? nullptr : "Auto battle button is off."; }).Adv(),
         Head("Text"),
         Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
                {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
@@ -563,8 +563,8 @@ std::vector<Section> Make() {
         Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
                {{"fixed", "Original", "The fixed camera angles of each area."},
                 {"free", "Third person", "Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel."}}),
-        Slide("game.camera_distance", "Camera distance", "How far behind your character the camera stays. The mouse wheel changes it too.", 10, 80, 2, "%d%%").Of(32).Off(fixed),
-        Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed),
+        Slide("game.camera_distance", "Camera distance", "How far behind your character the camera stays. The mouse wheel changes it too.", 10, 80, 2, "%d%%").Of(32).Off(fixed).Adv(),
+        Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed).Adv(),
         Slide("game.camera_speed", "Stick sensitivity", "How fast the right stick turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
         Slide("game.camera_mouse", "Mouse sensitivity", "How fast the mouse turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
         Toggle("game.camera_invert", "Invert camera Y-axis", "").Off(fixed),
@@ -589,7 +589,7 @@ std::vector<Section> Make() {
         Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
         Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
                "3039C_un.pss, in the folder for uncensored files."),
-        Toggle("game.uncensored_subs", "Uncensored scene subtitles", "English subtitles at the top. The Japanese ones are part of the movie.").Off(uncut),
+        Toggle("game.uncensored_subs", "Uncensored scene subtitles", "English subtitles at the top. The Japanese ones are part of the movie.").Off(uncut).Adv(),
         PathRow("game.uncensored_dir", "Uncensored files", "The folder with the uncensored movie. Default: \"uncensored\" next to the game.", FileAsk::kFolder).Off(uncut).Adv(),
         Head("Saves"),
         Toggle("game.autosave", "Autosave", "Saves when you enter a room, at most once a minute.").If([] { return xsgcfg::ModernUi(); }),
@@ -615,7 +615,7 @@ std::vector<Section> Make() {
                {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
                 {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
         Slide("display.hud_inset", "HUD position", "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
-              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }),
+              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }).Adv(),
         Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
         Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
                {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
@@ -705,7 +705,7 @@ std::vector<Section> Make() {
         Toggle("mouse.hover", "Hover to select in battle", "Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.").Off(mouse),
         Toggle("mouse.click_advances", "Click to advance text", "A click anywhere turns the page during dialogue.").Off(mouse),
         Slide("mouse.run_radius", "Run distance", "How far from your character the cursor has to be before they run.", 16, 400, 8, "%d").Off(mouse).Adv(),
-        Slide("mouse.hide_after", "Hide cursor after", "Hides the mouse pointer when it has not moved for this long.", 0, 30, 1, "%d s", "Never"),
+        Slide("mouse.hide_after", "Hide cursor after", "Hides the mouse pointer when it has not moved for this long.", 0, 30, 1, "%d s", "Never").Adv(),
         Head("A.G.W.S. Battle"),
         Choice("game.agws_controls", "Control scheme", "",
                {{"pc", "Modern", "One stick or the keys move, the other stick or the mouse turns."},
@@ -899,18 +899,15 @@ std::vector<Section> Make() {
         std::fprintf(stderr, "page_system: no row %s > %s\n", section, name);
         return Head(name);
     };
+    // two headings only: with four, Key bindings fell below the first screen at 1920x1080
     std::vector<Row> first = {
         Act("Find a setting", "Type a word from its name or from what it does, such as \"tearing\", \"subtitles\" or \"camera\".", Find),
-        Head("Picture"),
-        from("Graphics", "Graphics preset"), from("Display", "Display mode"), from("Display", "Window size"), from("Graphics", "Resolution"),
-        from("Display", "Frame rate"), from("Display", "V-Sync"),
-        Head("Sound"),
-        from("Audio", "Master volume"), from("Audio", "Music volume"), from("Audio", "Voice volume"),
+        Head("Picture and sound"),
+        from("Graphics", "Graphics preset"), from("Display", "Display mode"), from("Display", "Frame rate"), from("Display", "V-Sync"),
+        from("Audio", "Master volume"), from("Audio", "Music volume"),
         Head("Play"),
         from("Gameplay", "Difficulty"), from("Gameplay", "Battle speed"), from("Gameplay", "Text speed"), from("Gameplay", "Text size"),
         from("Gameplay", "Camera mode"),
-        Head("Controls"),
-        from("Controls", "Confirm button"), from("Interface", "Control hints"),
         Act("Key bindings", "Every key and button, in Controls.", [] { Jump("Controls", "Key bindings"); }),
     };
     s.insert(s.begin(), Section{"Essentials", ic::kSparkle, std::move(first)});
@@ -976,7 +973,8 @@ void Seek(const std::string& q) {
     static const struct { const char* word; const char* section; const char* head; } kPlaces[] = {
         {"rebind", "Controls", "Key bindings"}, {"remap", "Controls", "Key bindings"}, {"keybinding", "Controls", "Key bindings"},
         {"binding", "Controls", "Key bindings"}, {"keybind", "Controls", "Key bindings"}, {"texturepack", "Mods", ""}};
-    static const struct { const char* word; const char* also; } kAlso[] = {{"widescreen", "aspect"}, {"brightnes", "hdr"}};
+    static const struct { const char* word; const char* also; } kAlso[] = {{"widescreen", "aspect"}, {"brightnes", "hdr"}, {"headphone", "outputdevice"},
+                                                                            {"speaker", "outputdevice"}, {"debug", "inspector"}};
     std::string whole;
     for (const std::string& w : words) whole += w;
     for (const auto& p : kPlaces)

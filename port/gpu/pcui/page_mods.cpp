@@ -263,7 +263,7 @@ void Detail(R r, const Item& it) {
     case kItAll:
         in.top(Para(kHead, in.x, in.y, in.w, c::kText, it.name, 2) + 14);
         in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
-                    "Mods change the game's files, texts, textures and fonts without changing your disc image. Off, the game is "
+                    "Mods change the game's files, texts, textures, fonts, sounds, films and models without changing your disc image. Off, the game is "
                     "as it was on the disc.", 8) + 20);
         note(ic::kArrowsClockwise, later, c::kText3);
         break;

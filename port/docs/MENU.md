@@ -67,9 +67,9 @@ through the title like any load from the game. It is refused in a minigame, whil
 screen (a shop, the camp menu). New Game's note names the device's own pause button (`PauseButton`). At the title, and in the game's
 camp menu (its System page), the settings come at once, with their ways out in the left column as before.
 
-The sections, in this order: **Essentials** (what most players change, repeated from their sections: the graphics
-preset, display mode, window size, resolution, frame rate, V-Sync, the volumes, difficulty, battle and text speed, text
-size, the camera, the confirm button and the control hints, with Find a setting first and a link to the key bindings),
+The sections, in this order: **Essentials** (the twelve things players look for first, repeated from their sections: the
+graphics preset, display mode, frame rate, V-Sync, master and music volume, difficulty, battle and text speed, text size,
+the camera and a link to the key bindings, with Find a setting first; at 1920x1080 they fit without scrolling),
 Display, Graphics, Audio, Gameplay, Interface (the interface style, the HUD, the hints, the goal and log, the maps),
 Controls, Accessibility, Cheats, Achievements, Mods, About; and Search results, which shows only after a search.
 The column of sections takes rows as low as the panel needs to hold them all with their ways out, and its type follows
@@ -81,10 +81,20 @@ Each section shows what most players change first; its finer rows are behind its
 hides those rows). **Find a setting** asks for a word and lists every row whose name, help, choices or settings.ini key
 has every word of it (case, spaces and dashes aside, a plural's s too: "vsync", "tearing", "subtitles"), under the
 names of their sections, advanced ones included. No key in settings.ini changed with this arrangement.
+A word that is a section's name ("mods", "audio", "cheats") opens that section; "rebind", "remap", "keybind" and "bindings"
+open Controls > Key bindings, "texture pack" the Mods page. Some words find rows that do not use them: "widescreen" the aspect
+ratio, "brightness" the HDR rows, "headphones" and "speaker" the output device, "debug" the inspector.
+
+What a player seldom needs went behind Advanced settings on 2026-12-26 (a new player's pass, `.work/shots/upgrade/sheet_*`):
+Display's Cutscene shape (the aspect ratio above decides it for nearly everybody) and Blend TV lines (tuning of a filter that
+is off); Gameplay's Auto battle items (Basic does), the third-person camera's distance (the mouse wheel sets it) and field of
+view, and the uncensored scene's subtitles (on, and only of use with that file); Interface's HUD position (for ultrawide
+displays); Controls' Hide cursor after. Essentials lost window size (greyed in fullscreen, the default), resolution (the preset
+sets it), voice volume, the confirm button and the control hints (on by default), which stay in their sections.
 
 ## First-time control hints
 
-`[game] hints` (on; Settings > Interface > Control hints, and Essentials) shows a small card at the foot of the screen
+`[game] hints` (on; Settings > Interface > Control hints) shows a small card at the foot of the screen
 the first time a control is of use (`hud_hint.cpp`): moving, then looking around (the third-person camera only), talking
 and looking at things, the menu, the large map, pause and settings, and in a fight, while an attack is being chosen
 among two or more enemies, choosing another target. One at a time, each after some seconds of the field being the
