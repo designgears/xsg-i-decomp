@@ -63,7 +63,7 @@ nav a:hover { color: var(--light); }
 nav a[aria-current] { border-color: var(--gold); }
 nav a.get-it { margin-left: auto; padding: 6px 18px; border: 0; background: var(--gold); color: var(--ink); font-weight: 600; }
 
-/* the opening: Shion runs down the catapult, again and again */
+/* the opening: Shion runs out of the catapult tunnel at the camera, again and again */
 .hero { position: relative; height: var(--vh); min-height: 560px; max-height: 1100px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
 .hero .film { position: absolute; inset: 0; }
 .film img, .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -209,7 +209,7 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
 </nav>
 
 <header class="hero">
-  <div class="film"><img src="media/hero.webp" width="1920" height="1080" alt="Shion runs down a dark catapult deck toward a tunnel of light."><canvas aria-hidden="true" hidden></canvas></div>
+  <div class="film"><img src="media/hero.webp" width="1920" height="1080" alt="Shion runs out of a tunnel of light toward you, onto a dark catapult deck."><canvas aria-hidden="true" hidden></canvas></div>
   <h1>Xenosaga Episode I</h1>
   <div class="go">
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
@@ -257,7 +257,7 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
 <section id="camera">
   <div class="head wide-head"><h2>Third-person camera</h2>
     <p>The original game shows each room from fixed angles. Now you can follow Shion and look around freely with the mouse or the right stick.</p></div>
-  <div class="film"><img src="media/turn-bridge.webp" width="1600" height="900" loading="lazy" draggable="false" alt="Shion on the Elsa's bridge, seen from behind."><canvas aria-hidden="true" hidden></canvas></div>
+  <div class="film"><img src="media/turn-bridge.webp" width="1600" height="900" loading="lazy" draggable="false" alt="Shion on the Elsa's bridge, facing you."><canvas aria-hidden="true" hidden></canvas></div>
   <div class="foot">
     <div class="pick places" role="group" aria-label="Places"><button type="button" data-turn="bridge" aria-pressed="true">Bridge</button><button type="button" data-turn="restaurant" aria-pressed="false">Restaurant</button><button type="button" data-turn="city" aria-pressed="false">City</button><button type="button" data-turn="dock" aria-pressed="false">Dock</button></div>
     <p>Drag the picture to look around.</p>
@@ -416,14 +416,17 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
       this.get(want); for (let d = 1; d < 5; d++) for (const j of [want + d, want - d]) this.get(this.loop ? (j % n + n) % n : j);
       const got = this.near(i, j => this.pics.get(j)); if (got < 0) return;
       for (const [j, p] of this.pics) { const d = Math.abs(j - i); if (p && j !== got && (this.loop ? Math.min(d, n - d) : d) > 14) { p.close(); this.pics.delete(j); } }
-      if (this.drawn === got) return;
-      const p = this.pics.get(got), { width: W, height: H } = this.c, s = Math.max(W / p.width, H / p.height);
-      try { this.g.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s); } catch { this.pics.delete(got); return; }
-      this.drawn = got; this.c.hidden = false;
+      // a turning film blends the two pictures either side of where it is, so a slow turn glides instead of stepping
+      let a = got, b = -1, f = 0;
+      if (this.loop) { const t = (this.at % n + n) % n, j = Math.floor(t) % n, k = (j + 1) % n; if (this.pics.get(j) && this.pics.get(k)) { a = j; b = k; f = Math.round((t - Math.floor(t)) * 16) / 16; if (f >= 1) { a = k; b = -1; f = 0; } else if (!f) b = -1; } }
+      const key = a + f; if (this.drawn === key) return;
+      const paint = (j, alpha) => { const p = this.pics.get(j), { width: W, height: H } = this.c, s = Math.max(W / p.width, H / p.height); this.g.globalAlpha = alpha; this.g.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s); };
+      try { paint(a, 1); if (b >= 0) paint(b, f); } catch { this.pics.delete(a); if (b >= 0) this.pics.delete(b); this.g.globalAlpha = 1; return; }
+      this.g.globalAlpha = 1; this.drawn = key; this.c.hidden = false;
     }
   }
 
-  // The opening: Shion runs down the catapult, then the picture fades back to the start and she runs again
+  // The opening: Shion runs out of the catapult tunnel at the camera, then the picture fades back to the start and she runs again
   const hero = one('.hero'), heroCanvas = one('canvas', hero), run = new Film(heroCanvas);
   let runOn = false, runAt = 0, runThen = 0, runWait = 0;
   const runFrame = now => {
@@ -454,22 +457,23 @@ dialog button { position: absolute; right: 18px; top: 18px; display: grid; place
   const sweep = s => { glideStop = false; const t0 = performance.now(), from = 88, to = 50; const f = now => { if (glideStop) return; const t = clamp((now - t0) / 1400); setAt(s, from + (to - from) * ease(t)); if (t < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
   if (live) { let once = false; seen(box, on => { if (on && !once) { once = true; sweep(scenes[0]); } }, { threshold: .55 }); }
 
-  // The camera: it turns slowly by itself, and the reader can grab it
+  // The camera: by itself it sways slowly either side of Shion's face, and the reader can grab it and go all the way round
   const cam = one('#camera'), view = one('.film', cam), turn = new Film(one('canvas', cam)); turn.loop = true;
-  let place = 'bridge', camOn = false, grip = null, swing = 0, idleTill = 0, camThen = 0;
+  let place = 'bridge', camOn = false, grip = null, swing = 0, idleTill = 0, camThen = 0, sway = 0;
+  const per = () => (turn.head ? turn.head.n : 135) / 135;   // speeds are set for 135 pictures a turn
   const camFrame = now => {
     if (!camOn) return;
     const dt = Math.min(50, now - (camThen || now)); camThen = now;
-    if (!grip) { if (Math.abs(swing) > .002) { turn.at -= swing * dt; swing *= Math.exp(-dt / 260); } else if (live && now > idleTill) turn.at += dt * 6 / 1000; turn.draw(); }
+    if (!grip) { if (Math.abs(swing) > .002) { turn.at -= swing * dt; swing *= Math.exp(-dt / 260); } else if (live && now > idleTill && turn.head) { const n = turn.head.n; sway += dt; const want = Math.round(turn.at / n) * n + n / 6 * Math.sin(sway * 2 * Math.PI / 14000); turn.at += (want - turn.at) * Math.min(1, dt / 900); } turn.draw(); }
     requestAnimationFrame(camFrame);
   };
   seen(cam, on => { if (on) turn.load(`media/turn-${place}.bin`); camOn = on && !document.hidden; if (camOn) { camThen = 0; requestAnimationFrame(camFrame); } }, { rootMargin: '500px 0px' });
   view.onpointerdown = e => { if (e.button) return; grip = { x: e.clientX, t: e.timeStamp }; swing = 0; view.setPointerCapture(e.pointerId); view.classList.add('held'); };
-  view.onpointermove = e => { if (!grip) return; const d = (e.clientX - grip.x) * 100 / Math.max(700, view.clientWidth); swing = d / Math.max(8, e.timeStamp - grip.t); grip = { x: e.clientX, t: e.timeStamp }; turn.at -= d; turn.draw(); };
-  view.onpointerup = view.onpointercancel = () => { if (!grip) return; grip = null; view.classList.remove('held'); idleTill = performance.now() + 2500; if (!live) swing = 0; };
+  view.onpointermove = e => { if (!grip) return; const d = (e.clientX - grip.x) * 100 * per() / Math.max(700, view.clientWidth); swing = d / Math.max(8, e.timeStamp - grip.t); grip = { x: e.clientX, t: e.timeStamp }; turn.at -= d; turn.draw(); };
+  view.onpointerup = view.onpointercancel = () => { if (!grip) return; grip = null; view.classList.remove('held'); idleTill = performance.now() + 2500; sway = 0; if (!live) swing = 0; };
   all('.places button').forEach(b => b.onclick = () => {
     place = b.dataset.turn; all('.places button').forEach(o => o.setAttribute('aria-pressed', o === b));
-    const i = one('img', view); i.src = `media/turn-${place}.webp`; i.alt = `Shion, seen from behind. The place: ${b.textContent}.`; turn.at = 0; turn.load(`media/turn-${place}.bin`);
+    const i = one('img', view); i.src = `media/turn-${place}.webp`; i.alt = `Shion, facing you. The place: ${b.textContent}.`; turn.at = 0; sway = 0; turn.load(`media/turn-${place}.bin`);
   });
 
   // The menu: the names choose the page
