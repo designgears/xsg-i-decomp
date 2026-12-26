@@ -184,8 +184,9 @@ NEXT_PROFILE goes to the next one while you play.
 
 **Controllers without a layout** (2026-12-26, `pcui/pad_setup.cpp`): SDL knows most gamepads; a cheap DirectInput
 pad it knows nothing of is only a joystick, and the game would not see it at all. Such joysticks are opened as well
-(`RawOpen`); when one presses a button (or pushes an axis far) the game pauses and the page "Set up a controller" comes
-up for it, once a session. It asks for each button in turn (faces, D-pad, bumpers, triggers, both sticks right and down,
+(`RawOpen`); when one that looks like a gamepad (`LooksPad`: no wheel, flight stick, or mouse that calls itself a
+joystick) presses a button, the game pauses and the page "Set up a controller" comes up for it. Turned down, it is not
+offered again for that controller (`[gamepad_not_asked]`), but Settings, Controls still has it. It asks for each button in turn (faces, D-pad, bumpers, triggers, both sticks right and down,
 the stick presses, View, Menu, Home), shows what it heard, and makes SDL's mapping of the answers: buttons, hat
 directions, half axes (`+a2`), whole axes for triggers that rest at one end (`a5`, `a5~`). Skip, Back and Cancel work by
 keyboard (arrows, Enter, Esc) and mouse; on the controller a button already given skips the one asked for. No gamepad
