@@ -35,8 +35,7 @@
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG   /* the badges are PNGs; stb_image 2.26 reads damaged JPEGs past its tables */
 #define STBI_NO_STDIO
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
@@ -332,6 +331,7 @@ void FetchBadge(const std::string& url) {
         g_fetched = 1;
     } else {
         b.state = 3;
+        if (!file.empty()) std::remove(file.c_str());   /* a copy cut short or damaged: fetched again next time */
     }
     stbi_image_free(px);
 }

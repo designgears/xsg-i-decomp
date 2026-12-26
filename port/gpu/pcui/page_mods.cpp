@@ -23,6 +23,7 @@
 
 /* mods.c reads the settings through this (xsg_mods.h): here they are xsg-gpu's. */
 extern "C" const char* xsg_mods_cfg(const char* key) { return xsgcfg::CStr(key); }
+bool xsg_font_usable(const unsigned char* d, size_t n);   // font_check.cpp
 
 namespace pcui {
 namespace {
@@ -335,7 +336,7 @@ void AddFontFile(void* ctx, const char* rel, const char* path) {
     if (n < 4 || (strcasecmp(rel + n - 4, ".ttf") && strcasecmp(rel + n - 4, ".otf"))) return;
     static_cast<std::vector<std::string>*>(ctx)->push_back(path);
 }
-/* A TrueType or OpenType font by its first bytes, at most 32 MB: stb_truetype is not made for anything else. */
+/* A TrueType or OpenType font of at most 32 MB that stb_truetype can read without going outside it (font_check.cpp). */
 bool ReadFont(const std::string& path, std::vector<unsigned char>* out) {
     FILE* f = xsg_mods_fopen(path.c_str(), "rb");
     if (!f) return false;
@@ -345,10 +346,7 @@ bool ReadFont(const std::string& path, std::vector<unsigned char>* out) {
     out->resize(n > 12 && n < (32 << 20) ? size_t(n) : 0);
     const bool ok = !out->empty() && std::fread(out->data(), 1, out->size(), f) == out->size();
     std::fclose(f);
-    static const unsigned char kTags[][4] = {{0, 1, 0, 0}, {'O', 'T', 'T', 'O'}, {'t', 'r', 'u', 'e'}};
-    for (const auto& t : kTags)
-        if (ok && !std::memcmp(out->data(), t, 4)) return true;
-    return false;
+    return ok && xsg_font_usable(out->data(), out->size());
 }
 
 }  // namespace
@@ -364,7 +362,7 @@ bool ModFontsChanged() {
     for (const std::string& p : paths) {
         FontFile f{p, {}};
         if (ReadFont(p, &f.data)) g_fonts.push_back(std::move(f));
-        else std::fprintf(stderr, "[mods] %s is not a font that can be used (TrueType or OpenType, under 32 MB)\n", p.c_str());
+        else std::fprintf(stderr, "[mods] %s is not a font that can be used (TrueType or OpenType, under 32 MB, whole and undamaged)\n", p.c_str());
     }
     return true;
 }
