@@ -205,6 +205,12 @@ void Turbo(bool on) {
     Log("fast-forward %s (vblank %u us)", on ? "on" : "off", FrameUs());
 }
 
+/* A screenshot on its key or button, and where it went */
+void Shot() {
+    const std::string path = Screenshot();
+    pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
+}
+
 /* What the game stands still for (pcmenu/pm_system.c). */
 void HoldFrame() {
     const bool away = g_unfocused && !pcui::FileDialogUp();
@@ -412,19 +418,25 @@ void PadFrame() {
                       (down(hit, SDL_GAMEPAD_BUTTON_BACK) || down(hit, SDL_GAMEPAD_BUTTON_START));
     if (down(hit, SDL_GAMEPAD_BUTTON_GUIDE) || both || (view_free && down(hit, SDL_GAMEPAD_BUTTON_BACK)))
         pcui::SystemAsk(!pcui::SystemWanted());
-    if (const uint32_t pb = xsginput::PhotoButtons(); pb && (b & pb) == pb && (hit & pb) && (xsgui::PhotoUp() || xsgui::PhotoReady())) {
+    uint32_t held = 0;   // the port's own actions on the gamepad ([gamepad_actions])
+    const uint32_t acts = xsginput::PadActs(b, hit, &held);
+    if (acts & xsginput::kScreenshot) Shot();
+    if (acts & xsginput::kNextProfile) pcui::NextProfile();
+    if (acts & xsginput::kMinimap) pcui::MinimapSwitch();
+    if (acts & xsginput::kPauseMenu) pcui::SystemAsk(!pcui::SystemWanted());
+    if (acts & xsginput::kPhotoMode && (xsgui::PhotoUp() || xsgui::PhotoReady())) {
         xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());   // photo mode on its button(s), also to close it
         return;
     }
     if (xsgui::PhotoUp() && !pcui::Active()) { xsgui::PhotoPad(b); return; }
-    if (const int mb = xsginput::MapButton(); mb >= 0 && down(hit, mb) && (xsgui::MapUp() || xsgui::MapReady())) {
+    if (acts & xsginput::kLargeMap && (xsgui::MapUp() || xsgui::MapReady())) {
         xsgui::MapOpen(!xsgui::MapUp());   // the large map on its button, also to close it
         return;
     }
     if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) { pcui::PadInput(b, lx, ly); return; }
-    if (const int tb = xsginput::TurboButton(); tb >= 0) {   // fast-forward on a gamepad button, as Tab (#8)
+    {   // fast-forward on a gamepad button, as Tab (#8)
         static bool was;
-        const bool on = down(b, tb);
+        const bool on = held & xsginput::kFastForward;
         if (on != was) {
             const bool toggle = xsgcfg::GetBool("game.turbo_toggle");
             if (on) Turbo(toggle ? !g_turbo : true);
@@ -432,8 +444,8 @@ void PadFrame() {
         }
         was = on;
     }
-    if (const int gb = xsginput::GoalButton(); gb >= 0 && down(hit, gb)) pcui::GoalShow();
-    if (const int hb = xsginput::HealButton(); hb >= 0 && down(hit, hb) && pcui::Exploring()) pcui::QuickHeal();
+    if (acts & xsginput::kGoal) pcui::GoalShow();
+    if (acts & xsginput::kQuickHeal && pcui::Exploring()) pcui::QuickHeal();
 #endif
 }
 
@@ -477,13 +489,8 @@ void Cursor(bool native_ui) {
     if (text != SDL_TextInputActive(g_win)) text ? SDL_StartTextInput(g_win) : SDL_StopTextInput(g_win);
 }
 
-bool KeyBound(SDL_Scancode sc) {
-    for (auto& [k, m] : xsginput::KeyBinds())
-        if (k == sc && m) return true;
-    return false;
-}
-
-/* The keys that are the port's own, whatever is open; true: taken. */
+/* The keys that are the port's own, whatever is open; true: taken.  F1, F5, F9, F10 always are; the others are bindings
+   ([keyboard_actions]): with the game's binding on the same key, the game has it while the action cannot be done. */
 bool OwnKey(const SDL_KeyboardEvent& k) {
     switch (k.scancode) {
     case SDL_SCANCODE_F1: pcui::SystemAsk(!pcui::SystemWanted()); return true;
@@ -498,47 +505,37 @@ bool OwnKey(const SDL_KeyboardEvent& k) {
         xsgcfg::Set("overlay.mode", kModes[(OverlayMode() + 1) % 3]);
         return true;
     }
-    case SDL_SCANCODE_F12: {
-        const std::string path = Screenshot();
-        pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
-        return true;
-    }
-    case SDL_SCANCODE_F2: case SDL_SCANCODE_F3: case SDL_SCANCODE_F4: case SDL_SCANCODE_F6: case SDL_SCANCODE_F7: case SDL_SCANCODE_F8:
-    case SDL_SCANCODE_P: case SDL_SCANCODE_HOME: case SDL_SCANCODE_INSERT:   // photo mode on [display] photo_key, unless that is the game's
-        if (k.scancode != xsginput::PhotoKey() || KeyBound(k.scancode) || pcui::Active() || !(xsgui::PhotoUp() || xsgui::PhotoReady())) break;
-        xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());
-        return true;
-    case SDL_SCANCODE_M:   // the large map, unless M is the game's
-        if (KeyBound(k.scancode) || xsgui::PhotoUp() || !(xsgui::MapUp() || xsgui::MapReady())) break;
-        xsgui::MapOpen(!xsgui::MapUp());
-        return true;
     default: break;
     }
+    const uint32_t a = xsginput::KeyActs(k.scancode);
+    if (a & xsginput::kScreenshot) { Shot(); return true; }
+    if (a & xsginput::kPhotoMode && !pcui::Active() && (xsgui::PhotoUp() || xsgui::PhotoReady())) {
+        xsgui::MapOpen(false), xsgui::PhotoOpen(!xsgui::PhotoUp());
+        return true;
+    }
+    if (a & xsginput::kLargeMap && !xsgui::PhotoUp() && (xsgui::MapUp() || xsgui::MapReady())) {
+        xsgui::MapOpen(!xsgui::MapUp());
+        return true;
+    }
     if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) return false;
+    if (a & xsginput::kNextProfile) { pcui::NextProfile(); return true; }
+    if (a & xsginput::kMinimap) { pcui::MinimapSwitch(); return true; }
     switch (k.scancode) {
     case SDL_SCANCODE_F5:
     case SDL_SCANCODE_F9:
         if (!xsgcfg::ModernUi()) return false;
         pcui::QuickKey(k.scancode == SDL_SCANCODE_F9);
         return true;
-    case SDL_SCANCODE_ESCAPE:
-        if (KeyBound(k.scancode)) return false;
-        pcui::SystemAsk(true);
-        return true;
-    case SDL_SCANCODE_J:
-        if (!xsgcfg::ModernUi() || KeyBound(k.scancode)) return false;
-        pcui::GoalShow();
-        return true;
-    case SDL_SCANCODE_H:
-        if (!xsgcfg::ModernUi() || KeyBound(k.scancode) || k.repeat || xsgcfg::Get("game.quick_heal") == "off") return false;
-        pcui::QuickHeal();
-        return true;
-    case SDL_SCANCODE_TAB:
-        if (KeyBound(k.scancode)) return false;
-        Turbo(xsgcfg::GetBool("game.turbo_toggle") ? !g_turbo : true);
-        return true;
-    default: return false;
+    default: break;
     }
+    if (a & xsginput::kPauseMenu) { pcui::SystemAsk(true); return true; }
+    if (a & xsginput::kGoal && xsgcfg::ModernUi()) { pcui::GoalShow(); return true; }
+    if (a & xsginput::kQuickHeal && xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off") {
+        if (!k.repeat) pcui::QuickHeal();
+        return true;
+    }
+    if (a & xsginput::kFastForward) { Turbo(xsgcfg::GetBool("game.turbo_toggle") ? !g_turbo : true); return true; }
+    return false;
 }
 #endif
 
@@ -628,6 +625,7 @@ std::string GpuName() {   // with its driver: a Mac has two for one GPU (MACOS.m
 #ifdef XSG_GPU_SDL
 bool Event(const SDL_Event& e) {
     if (!g_ok) return false;
+    xsginput::Watch(e);
     switch (e.type) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         g_unfocused = true;
@@ -659,7 +657,7 @@ bool Event(const SDL_Event& e) {
         return pcui::Event(e);
     }
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !pcui::BindWaiting() && OwnKey(e.key)) return true;
-    if (e.type == SDL_EVENT_KEY_UP && e.key.scancode == SDL_SCANCODE_TAB && g_turbo && !xsgcfg::GetBool("game.turbo_toggle")) Turbo(false);
+    if (e.type == SDL_EVENT_KEY_UP && g_turbo && !xsgcfg::GetBool("game.turbo_toggle") && xsginput::KeyHas(e.key.scancode, xsginput::kFastForward)) Turbo(false);
     if (xsgui::PhotoUp() && !pcui::Active()) return xsgui::PhotoEvent(e);
     if (pcui::Active() || xsgui::LogUp() || xsgui::MapUp()) {
         // a release of a press the game saw (the click that opened the menu) still ends it there

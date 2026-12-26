@@ -96,7 +96,7 @@ bool Fits(int t, const Now& n) {
     switch (t) {
     case kTarget: return n.fight;
     case kLook: return n.field && xsginput::Looking();
-    case kMap: return n.field && xsgui::MapReady() && (ui.device != kPad || xsginput::MapButton() >= 0);
+    case kMap: return n.field && xsgui::MapReady() && (ui.device != kPad || xsginput::ActPad(xsginput::kLargeMap) >= 0);
     default: return n.field;
     }
 }
@@ -148,15 +148,16 @@ float Keys(int t, float x, float cy, float h, bool draw) {
         }
         break;
     case kMap: {
-        const int b = xsginput::MapButton();
+        const int b = xsginput::ActPad(xsginput::kLargeMap);
         const float k = pad && b >= 0 ? PadButton(xsginput::PromptOfPadButton(b), x, cy, h, draw)
                         : MouseWay() ? PadButton(xsgui::kMouseLeft, x, cy, h, draw) : 0;
-        w += (k > 0 ? k : KeyCap("M", x, cy, h, col, draw)) + h * 0.18f;
+        w += (k > 0 ? k : KeyCap(xsginput::KeyNameFor(xsginput::kAct | xsginput::kLargeMap).c_str(), x, cy, h, col, draw)) + h * 0.18f;
         break;
     }
     case kPause: {
         const float k = pad ? PadButton(xsgui::kBack, x, cy, h, draw) : 0;
-        w += (k > 0 ? k : KeyCap("Esc", x, cy, h, col, draw)) + h * 0.18f;
+        const std::string esc = xsginput::KeyNameFor(xsginput::kAct | xsginput::kPauseMenu);
+        w += (k > 0 ? k : KeyCap(esc.empty() ? "F1" : esc.c_str(), x, cy, h, col, draw)) + h * 0.18f;
         break;
     }
     case kTarget:

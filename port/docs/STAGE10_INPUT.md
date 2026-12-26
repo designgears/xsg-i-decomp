@@ -102,7 +102,8 @@ difference from the defaults and read by `MakeMaps`. An old `~/.config/xsg/input
 settings.ini yet, and carried into it (`cfg.cpp`). Entries add to or override the defaults; `NONE` unbinds.
 Every hint on screen that names a game button (`PromptPs2`, and the button marks inside texts) shows the key or button
 bound to it now. The native menus follow the bindings too, beside keys of their own that never move (Enter, Esc, the arrows,
-Page Up / Down, Tab: MENU.md, Keys); the port's (F1, F5, F9 to F12, M, J, photo mode's) are fixed and named as they are. The camera's `RS_*` targets have rows of their own in Settings.
+Page Up / Down, Tab: MENU.md, Keys); F1, F5, F9, F10 and F11 are fixed, and so is the pad's system screen (Guide, View).
+The port's own controls are bindings too (below). The camera's `RS_*` targets have rows of their own in Settings.
 Targets: `CROSS` (`X`), `CIRCLE` (`O`), `SQUARE`, `TRIANGLE`, `L1 R1 L2 R2 L3 R3`, `START`,
 `SELECT`, `UP DOWN LEFT RIGHT`, `LS_UP LS_DOWN LS_LEFT LS_RIGHT`, `RS_UP ...` (push a
 stick to its edge), joined with `+` for several.
@@ -134,6 +135,42 @@ fullscreen = 0
 ```
 
 Unknown names are logged (`[xsg-gpu] input: ...`) and skipped.
+
+**Combinations.** A key name joined to another with ` + ` (`Left Ctrl + S = START`), a button with `+`
+(`leftshoulder+south = TRIANGLE`), makes a combination: it acts while all of it is held, and wins over its parts. A key
+or button that is part of one waits 60 ms (`kGrace`) before it acts alone, and the parts of a held combination do
+nothing else until they are let go. The capture in Settings binds what was held when the first of it is let go.
+
+**The port's own controls** are targets of the same kind, in sections of their own, so that one button can be both the
+game's and theirs: `[keyboard_actions]` and `[gamepad_actions]`, targets `FAST_FORWARD GOAL QUICK_HEAL LARGE_MAP
+PHOTO_MODE PAUSE_MENU SCREENSHOT NEXT_PROFILE MINIMAP` (`xsginput::kAct`). Defaults: Tab, J, H, M, `[display] photo_key`
+(F8), Esc and F12, and none for the next profile and the minimap (on or off); a default key that `[keyboard]` gives to the game and the actions section
+does not name stays the game's (P = START). On the pad the old settings make the defaults: `[game] turbo_button`
+(the touchpad, the back paddles, Share / Capture except on Windows, with the game's bit taken away), `log_button`,
+`heal_button`, `[display] map_button` (L3) and `photo_button` (R3, or `l3+r3` as a combination); one action per button,
+fast-forward first, then the goal, heal, map and photo. While an action can do something (the map and the heal while
+you explore, photo mode where it opens) its button does only that; otherwise the game gets it, so L3 stays auto battle
+in fights.
+
+**Modes** (`[modes]`, one line per game button: `R2 = toggle`, `CIRCLE = turbo 10`): `toggle` latches a press until the
+next one, `turbo N` repeats it N times a second while held. Fast-forward's mode is `[game] turbo_toggle`.
+
+**Sticks and triggers:** `deadzone` (left), `deadzone_right`, `sensitivity_left` / `_right` (50..200%, scaled after the
+dead zone), `invert_lx ly rx ry`, `swap_sticks`, `trigger_threshold` (left) and `trigger_threshold_right`. The triggers'
+pressure only goes to the game while they are bound to L2 and R2. Settings, Controls shows both sticks raw and as the
+game gets them beside these rows.
+
+**Which pad plays:** `[gamepad] device`: `all` (every pad, as before), `last` (the one used last), or a pad's GUID.
+With two players every pad plays. `[gamepad] background = 1` keeps pad input while another window is active
+(`SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), when `[game] unfocused` is not pause.
+
+**Control profiles:** `[gamepad] profile` names the one in use (`Default` at first). The others are kept in
+`[control_profiles]` as `N.name`, `N.<section>.<key>` (the binding sections and `[modes]`) and `N.set.<key>` (the stick,
+trigger, vibration, confirm and mouse settings); switching swaps them with the live sections (`pcui/controls.cpp`).
+NEXT_PROFILE goes to the next one while you play.
+
+**Walking** follows the stick's direction exactly; the PS2 rounded it to 16 directions (`src/main/look_at_player.c`).
+The speed was analog already. Ladders, doors and scripted walks do not go through this.
 
 ## 4. Window
 

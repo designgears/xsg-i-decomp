@@ -38,6 +38,13 @@ int64_t Steered();
    HUD_DO_* names, and of the other keys only those that walk and pause reach the game.  In the bindings a HUD_DO_* is a
    target like the pad's buttons, with this bit; a gamepad does it with a button of its own (FightPad). */
 constexpr uint32_t kFight = 1u << 31;
+/* The port's own actions are targets too, with this bit (TargetMask "FAST_FORWARD"): [keyboard_actions], [gamepad_actions];
+   menu.cpp does them.  The bits' order is the order in which one button does them. */
+constexpr uint32_t kAct = 1u << 30;
+enum : uint32_t {
+    kFastForward = 1, kGoal = 2, kQuickHeal = 4, kLargeMap = 8, kPhotoMode = 16, kPauseMenu = 32, kScreenshot = 64, kNextProfile = 128,
+    kMinimap = 256,
+};
 void SetFight(bool on);
 bool Fighting();
 void TestKey(const char* name, bool down);  // the agent's: a key by its SDL name
@@ -65,6 +72,8 @@ uint32_t TargetMask(const char* names);
 std::string TargetNames(uint32_t mask);
 /* [gamepad] changed: dead zones, and the default buttons (layout, confirm). */
 void SettingsChanged();
+/* Everything read anew: another control profile (pcui/controls.cpp) is in the sections now. */
+void Reload();
 /* The gamepad's make, for names and pictures: [gamepad] layout, or what the gamepad says it is. */
 enum { kXbox = 0, kPlayStation, kNintendo };
 int Layout();
@@ -78,23 +87,36 @@ bool MenuPad(uint32_t* buttons, int* lx, int* ly);
 /* All six axes, the strongest of the gamepads': left x, y, right x, y, left and right trigger (photo mode, ui/photo.cpp; the enemy
    book's model, pcui/page_book.cpp). */
 void PadAxes(int axes[6]);
-/* [game] turbo_button as an SDL_GamepadButton (-1: none): fast-forward's, kept from the game. */
-int TurboButton();
-/* [game] log_button the same way: it shows the story's current goal (menu.cpp); -1 when fast-forward has it. */
-int GoalButton();
-int HealButton();  // [game] heal_button, the quick heal's while the player explores; -1: none or fast-forward's or the goal's
-int MapButton();   // the large map's gamepad button (ui/minimap.cpp), -1: none or one of those above
-int CenterButton();   // [game] camera_center_button while the third-person camera is on, -1: none; the game sees it
-/* Photo mode's ([display] photo_key, photo_button; ui/photo.cpp): the key's SDL_Scancode (0: none), the buttons pressed together as
-   MenuPad's bits (0: none; one that fast-forward, the goal, the map or the camera's centring has stays theirs). */
-int PhotoKey();
-uint32_t PhotoButtons();
-/* Remapping: (scancode | SDL_GamepadButton, mask) pairs.  Gamepad ids
+/* Every key event, before anything takes it: which keys are held, for combinations. */
+void Watch(const SDL_Event& e);
+/* The port's actions (kFastForward..) of a key just pressed; with others held, of the combination it completes. */
+uint32_t KeyActs(int scancode);
+bool KeyHas(int scancode, uint32_t act);   // one of the act's bindings has the key (its release ends a hold)
+/* The same for the gamepad, by MenuPad's bits: the actions pressed now (hit: the bits pressed now), and those held. */
+uint32_t PadActs(uint32_t buttons, uint32_t hit, uint32_t* held);
+int ActPad(uint32_t act);   // the gamepad button to show for an action (one this controller has), -1 none
+/* Remapping: (scancode | SDL_GamepadButton, mask) pairs of the single keys and buttons.  Gamepad ids
    SDL_GAMEPAD_BUTTON_COUNT / +1 are the left / right trigger axes. */
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight = false);
 std::vector<std::pair<int, uint32_t>> PadBinds();
-void SetKeyBind(int scancode, uint32_t mask, bool fight = false, bool second = false);   // 0 unbinds; second: not the key to show
-void SetPadBind(int button, uint32_t mask);
+/* A binding is one key or button, or several held together (codes: scancodes, or buttons as above).  Sources: those that
+   do a target, the one to show first first.  Bind: the source does the target too, or (only) nothing else of the game's
+   and the port's (of the fight's, for a fight's target); second: not the one to show first. */
+std::vector<std::vector<int>> Sources(uint32_t target, bool pad);
+std::vector<uint32_t> Targets(bool pad, const std::vector<int>& codes, bool fight);   // what it does, one target each
+void Bind(bool pad, const std::vector<int>& codes, uint32_t target, bool only, bool second);
+void Unbind(bool pad, const std::vector<int>& codes, uint32_t target);
+void ResetOne(uint32_t target);      // its default bindings and mode back (saved)
+bool IsDefault(uint32_t target);
+std::string SrcLabel(bool pad, const std::vector<int>& codes);   // "Ctrl + W", "LB + Pad up"
+/* A game button's mode: 0 normal, 1 toggle (a press holds it, the next lets go), else turbo at that many presses a second
+   while held ([modes]; saved). */
+int Mode(uint32_t target);
+void SetMode(uint32_t target, int mode);
+/* The sticks for a picture of them: the raw axes (left x, y, right x, y, triggers) of the gamepads that play, and the
+   stick bytes the game would get (rx, ry, lx, ly); false: no gamepad. */
+bool StickView(int raw[6], uint8_t given[4]);
+std::vector<std::pair<std::string, std::string>> PadList();   // the gamepads connected: GUID, name
 const char* PadButtonName(int button);
 /* For showing a binding: the prompt icon (xsgui::PromptButton) of a pad button, -1 none; and the name of
    the key bound to a pad mask, "" none. */
@@ -104,7 +126,7 @@ int KeyFor(uint32_t mask, bool second = false);     // that key's scancode, or t
 int PadButtonFor(uint32_t mask);     // the gamepad button bound to it, -1 none
 std::string KeyLabel(int scancode);  // what the key is called: "Enter", "Shift", "Num 8", the letter printed on it
 std::string PadLabel(int button, int make = -1);    // "A", "RB", "L-stick", by the gamepad's make (or another's: kXbox..)
-void SaveBinds();    // into settings.ini [keyboard] / [gamepad] (diff to the defaults)
+void SaveBinds();    // into settings.ini [keyboard], [gamepad], ... (diff to the defaults)
 void ResetBinds(bool keyboard, bool gamepad);
 #endif
 

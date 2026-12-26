@@ -26,17 +26,21 @@ performance figures share its look.
 | section | click; Q / E or Z / C | LB / RB or LT / RT (in the game's menu only LT / RT) |
 | move, change | arrows or WASD, Enter; a click chooses, a click on the chosen one is Enter (buttons, tabs and a setting's value: at the first click; hovering only lights things up), the wheel, dragging a slider | D-pad or left stick, A |
 | back to the standard value; clear a binding | R | X |
-| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | by default an extra button the game has no use for (a PlayStation touchpad's click, a back paddle, or Share / Capture except on Windows, whose Game Bar holds Share); L3 or R3 when `[game] turbo_button` names it. A pad with none of them has no button for it: every usual one is the game's somewhere |
-| the large map, while you explore; close it | M (unless `[keyboard]` binds it), a click on the minimap; M, Esc or a click | `[display] map_button` (L3, unless fast-forward's or the goal's button is the same: one press does one thing); B |
+| fast-forward | Tab, held (or toggled: `[game] turbo_toggle`) | by default an extra button the game has no use for (a PlayStation touchpad's click, a back paddle, or Share / Capture except on Windows, whose Game Bar holds Share). A pad with none of them has no button for it: every usual one is the game's somewhere |
+| the large map, while you explore; close it | M, a click on the minimap; M, Esc or a click | L3; B |
 | quicksave, quickload | F5, F9 | |
-| the story's current goal (the Log, `spec/log.md`) | J | L3 or R3 when `[game] log_button` names it |
-| quick heal: the party's HP back up without the menu, while you explore (`[game] quick_heal`) | H | L3 or R3 when `[game] heal_button` names it |
+| the story's current goal (the Log, `spec/log.md`) | J | |
+| quick heal: the party's HP back up without the menu, while you explore (`[game] quick_heal`) | H | |
 | performance figures: off, pictures per second, everything | F10 | |
 | fullscreen | F11, Alt + Enter | |
 | screenshot (the scene without any UI, to `[game] screenshot_dir`) | F12 | |
-| photo mode (new engine), open and close | `[display] photo_key` (F8), or Photo mode on the system screen; Esc, a right click | `[display] photo_button` (R3); B |
+| photo mode (new engine), open and close | F8, or Photo mode on the system screen; Esc, a right click | R3; B |
+| the next control profile; the minimap on or off | | |
 
-Esc and Tab are the game's instead when `[keyboard]` binds them. View is the game's when `[gamepad] back` is bound to
+Fast-forward, the large map, the minimap, the goal, the quick heal, photo mode, the pause screen, the screenshot and the
+next control profile are bindings in Settings, Controls, Port controls (STAGE10_INPUT.md §3): any key, button or combination, and
+several of them. The old `[game] turbo_button`, `log_button`, `heal_button` and `[display] map_button`, `photo_key`,
+`photo_button` only make their defaults now. A default key is the game's instead when `[keyboard]` binds it. View is the game's when `[gamepad] back` is bound to
 something other than SELECT (which the game has no use for by itself).
 
 These are the default bindings'. The native menus follow Controls > Key bindings (`pcui/menu_keys.cpp`): confirm is
@@ -254,8 +258,9 @@ remapping syntax is unchanged. When a binding is edited in the menu, the
 
 ### settings.ini reference
 
-Generated from `port/runtime/xsg_settings_table.h` (89 user settings, 96 `[debug]`
-switches; plus the free-form binding entries of `[keyboard]`/`[gamepad]`). "replaces" is the
+Generated from `port/runtime/xsg_settings_table.h` (101 user settings, 96 `[debug]`
+switches; plus the free-form binding entries of `[keyboard]`, `[keyboard_agws]`, `[keyboard_actions]`, `[gamepad]`,
+`[gamepad_actions]`, `[modes]` and the stored profiles of `[control_profiles]`). "replaces" is the
 environment variable the setting took over; it is no longer read.
 
 | key | default | values | applies | replaces | description |
@@ -292,9 +297,9 @@ environment variable the setting took over; it is no longer read.
 | `[display] map_saves` | `1` | 0, 1 | live | – | Save points on the minimap and the large map. |
 | `[display] map_shops` | `1` | 0, 1 | live | – | Shops on the minimap and the large map. |
 | `[display] map_machines` | `1` | 0, 1 | live | – | The EVS and its way back on the minimap and the large map. |
-| `[display] map_button` | `l3` | none, l3, r3 | live | – | The gamepad button that opens the large map (M on the keyboard); the game does not see it in the field. Fast-forward's and the goal's button win over it. |
-| `[display] photo_key` | `f8` | none, f2, f3, f4, f6, f7, f8, p, home, insert | live | – | The key that opens photo mode (new engine only); a key `[keyboard]` binds stays the game's. |
-| `[display] photo_button` | `r3` | none, r3, l3, l3+r3 | live | – | The gamepad button for photo mode; l3+r3 both together. A button `[game] turbo_button`, `log_button` or `map_button` has stays theirs. |
+| `[display] map_button` | `l3` | none, l3, r3 | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
+| `[display] photo_key` | `f8` | none, f2, f3, f4, f6, f7, f8, p, home, insert | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
+| `[display] photo_button` | `r3` | none, r3, l3, l3+r3 | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[display] photo_double` | `0` | 0, 1 | live | – | Photo mode's pictures at twice the size. |
 | `[display] crt` | `off` | off, scanlines, consumer, trinitron, pvm, shadow | live | `XSG_GPU_CRT` | CRT filter style (the picture as on a tube TV). |
 | `[display] crt_strength` | `100` | 0..100 | live | `XSG_GPU_CRT_STRENGTH` | CRT filter strength (percent). |
@@ -344,9 +349,9 @@ environment variable the setting took over; it is no longer read.
 | `[game] log_goal` | `change` | off, change, always | live | – | The story's current goal top left over the field: for a few seconds when it changes and after loading, small all the time, or only on J. |
 | `[game] log_warnings` | `1` | 0, 1 | live | – | Once, shortly before the story leaves places behind for good, a note says how many things there have not been found. |
 | `[game] log_sides` | `1` | 0, 1 | live | – | The Log lists side goals, and a note says when a Segment Address is found or opened. |
-| `[game] log_button` | `none` | none, l3, r3 | live | – | A gamepad button that shows the current goal like J (it is taken from the game). It wins over the large map's button; fast-forward's wins over it. |
+| `[game] log_button` | `none` | none, l3, r3 | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[game] quick_heal` | `ethers` | off, ethers, items | live | – | H while exploring heals everybody under 90 % HP: with the healing Ethers there is EP for, then with items; or with items only. A note says what was used. |
-| `[game] heal_button` | `none` | none, l3, r3 | live | – | A gamepad button for the quick heal; the game does not see it while you explore. It wins over the large map's button; fast-forward's and the goal's win over it. |
+| `[game] heal_button` | `none` | none, l3, r3 | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[game] update_check` | `0` | 0, 1 | live | – | At the title, asks which release is the newest and says so when it is newer (Update check). |
 | `[game] text_auto_speed` | `normal` | slow, normal, fast | live | – | How long `text_auto` leaves a page: 17 (slow), 25 or 43 (fast) letters a second. |
 | `[game] battle_speed` | `normal` | normal, fast, fastest | live | – | Fights: what is only watched (attacks, Ether, the enemies' turns) at the original pace, twice (`fast`) or three times it (`fastest`). Menus, choosing a move and texts keep theirs. |
@@ -355,7 +360,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] auto_battle_items` | `basic` | basic, all | live | – | The items the auto battle may use: those the shops sell (Med Kit, S and DX, Ether Pack and S, Revive), or any that heals, revives or gives back EP. |
 | `[game] turbo_speed` | `3` | 2, 3, 4, 8, uncapped | live | – | Fast-forward speed while Tab is held (or toggled). |
 | `[game] turbo_sound` | `cutscenes` | cutscenes, always, never | live | – | What of the sound runs with the picture under fast-forward, at its own pitch: a cutscene's and a movie's, all of it (up to 4x), or none (as before 2026-12-26). |
-| `[game] turbo_button` | `extra` | none, l3, r3, extra | live | – | A gamepad button that fast-forwards like Tab (it is taken from the game). `extra`: the first the pad has of the touchpad, the right then left back paddle, and Share / Mic / Capture (not on Windows); the Controls pages name it in a key cap, having no picture for it. |
+| `[game] turbo_button` | `extra` | none, l3, r3, extra | live | – | Only the default binding of the action, from before the bindings had it (STAGE10_INPUT.md §3). |
 | `[game] turbo_toggle` | `0` | 0, 1 | live | – | 1: Tab switches fast-forward on and off instead of while held. |
 | `[game] skip` | `hold` | hold, press | live | – | How a cutscene is skipped: hold Triangle (the Menu key) for a second, or press it while the prompt shows. |
 | `[game] movies` | `1` | 0, 1 | live | `XSG_MPEG` | Play the FMV movies. |
@@ -397,8 +402,17 @@ environment variable the setting took over; it is no longer read.
 | `[audio] music_repeat` | `all` | off, all, one | live | – | The Theater's music player, when a piece has ended: the next one, round the list (all), the same again (one), or nothing (off). |
 | `[audio] music_shuffle` | `0` | 0, 1 | live | – | 1: the music player plays its pieces in a shuffled order. |
 | `[audio] music_fade` | `0` | 0, 1 | live | – | 1: the music player fades a piece that goes round out after its second round (0: it goes round as in the game). |
-| `[gamepad] deadzone` | `8000` | 0..32000 | live | – | Stick dead zone. |
-| `[gamepad] trigger_threshold` | `8000` | 0..32000 | live | – | Trigger press threshold. |
+| `[gamepad] deadzone` | `8000` | 0..32000 | live | – | Left stick dead zone. |
+| `[gamepad] deadzone_right` | `8000` | 0..32000 | live | – | Right stick dead zone. |
+| `[gamepad] sensitivity_left` | `100` | 50..200 | live | – | How strongly the left stick counts past its dead zone (percent). |
+| `[gamepad] sensitivity_right` | `100` | 50..200 | live | – | How strongly the right stick counts past its dead zone (percent). |
+| `[gamepad] invert_lx`, `invert_ly`, `invert_rx`, `invert_ry` | `0` | 0, 1 | live | – | One stick axis the other way round. |
+| `[gamepad] swap_sticks` | `0` | 0, 1 | live | – | The left stick does what the right one does and the other way round. |
+| `[gamepad] trigger_threshold` | `8000` | 0..32000 | live | – | Left trigger press threshold. |
+| `[gamepad] trigger_threshold_right` | `8000` | 0..32000 | live | – | Right trigger press threshold. |
+| `[gamepad] device` | `all` | all, last, a GUID | live | – | Which controller plays: every one, the one used last, or one controller (all while that one is not connected). |
+| `[gamepad] background` | `0` | 0, 1 | live | – | Controllers work while the window is in the background (with `[game] unfocused` run or mute). |
+| `[gamepad] profile` | `Default` | text | live | – | The control profile in use; the others are kept in `[control_profiles]` (STAGE10_INPUT.md §3). |
 | `[gamepad] layout` | `auto` | auto, xbox, playstation, nintendo | live | – | The gamepad's make, for its buttons' names and pictures. auto: what the gamepad says it is. |
 | `[gamepad] confirm` | `pc` | pc, ps2 | live | – | Default buttons. pc: the bottom one confirms and the right one cancels (Nintendo: the other way round, A confirms); ps2: each where the PS2 pad had it, so the right one confirms. |
 | `[gamepad] rumble` | `100` | 0..100 | live | – | Vibration strength (percent; 0: off). |

@@ -287,6 +287,13 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   exchange, slot machine and poker, the A.G.W.S. Battle's title, choosing and fight, the drill, Xenocard's main menu (not its table). Not
   with a real pad. Short taps no longer get lost (STAGE10_INPUT.md, Short presses); not yet tried with a real pad and keyboard under a
   stalled picture, nor the A.G.W.S. fight's keys tapped (built the same way, not seen).
+- Control profiles, combinations, modes, several bindings per row, the stick settings, the pad that plays and the port's own controls as
+  bindings (STAGE10_INPUT.md §3, 2026-12-26): run headless with keys and the test pad (`.work/tools/controls/test*.py`,
+  `.work/tools/lead/ctl.py`, `ctl_field.py`): making, copying, renaming, switching and deleting a profile, the question when a key is
+  taken, a row back to its default, key and pad combinations in the field and on the page, swapped sticks. Not tried: a real pad (paddles,
+  the touchpad, two pads with `device` = last or one chosen, input in the background), Windows and Mac builds. Walking now follows the
+  stick exactly instead of in 16 directions (`look_at_player.c`), except where the game holds the stick itself; not yet walked against a
+  crate to push, nor at a door at an angle.
 - The game's own "Paused" card: in the field CROSS (B, X key) ends it as well as START since 2026-12-25; a paused cutscene or film still
   goes on only with START (TRIANGLE skips it), to keep a back press from ending a scene's pause by accident.
 - A press just after a menu, a shop, the pause or a load is no longer lost (STAGE10_INPUT.md, 2026-12-26); the long stops

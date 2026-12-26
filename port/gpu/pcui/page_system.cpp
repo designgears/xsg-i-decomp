@@ -8,6 +8,7 @@
 #include "ach.h"
 #include "app.h"
 
+#include "controls.h"
 #include "file_dialog.h"
 #include "pause.h"
 #include "pcui.h"
@@ -89,8 +90,6 @@ List g_list[16];
 int g_cell;                 // a binding row's cell: two keys, the gamepad
 std::string g_drag;         // the slider the mouse holds
 int g_way = 1;              // the last step's direction: a new value comes from there
-struct { int kind = 0; uint32_t mask = 0; int old = -1; double t = 0; const char* name = ""; } g_bind;   // kind 1: a key, 2: a gamepad button
-constexpr double kBindTime = 6;
 const Row* g_follow;        // the focus goes to this row when its section shows next (it moved, or a link leads to it)
 bool g_paused;              // the pause page shows (page_pause.cpp), not the settings
 double g_view_t = -10;      // when the settings came in from it
@@ -585,11 +584,6 @@ std::vector<Section> Make() {
                 {"never", "Never", "All sound keeps its pace, so a line can be cut short."}}),
         Choice("game.turbo_toggle", "Fast-forward mode", "",
                {{"0", "Hold", "Runs while you hold it."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
-        Choice("game.turbo_button", "Controller button", "The button that fast-forwards. The usual buttons all have a use somewhere (the stick "
-               "clicks: the large map, auto battle, the camera), so a stick click does nothing else in the game once it is chosen.",
-               {{"extra", "Extra button", "A PlayStation touchpad's click, a back paddle, or an Xbox Share or Switch Capture button, where the controller has one. "
-                 "Without one, fast-forward has no button."},
-                {"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
         Head("Cutscenes"),
         Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
         Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
@@ -632,22 +626,17 @@ std::vector<Section> Make() {
         }).Off([] { return xsgcfg::GetBool("game.hints") ? nullptr : "Control hints are off."; }).If([] { return xsgcfg::ModernUi(); }),
         Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
         Head("Quick heal"),
-        Choice("game.quick_heal", "Quick heal", "Press H while exploring to heal the party without opening the menu. It heals everybody under 90% HP and says what it used.",
+        Choice("game.quick_heal", "Quick heal", "One press heals the party while you explore, without opening the menu (Controls, Port controls has the key). It heals everybody under 90% HP and says what it used.",
                {{"ethers", "Ethers, then items", "Healing Ethers while there is EP, then healing items."}, {"items", "Items only", "Keeps your EP."},
                 {"off", "Off", ""}}).If([] { return xsgcfg::ModernUi(); }),
-        Choice("game.heal_button", "Quick heal button", "The controller button that heals the party while you explore. If fast-forward or the goal has the same button, they keep it. M still opens the map if you choose the large map's button.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}})
-            .If([] { return xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off"; }),
         Head("Goal and log"),
-        Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. J shows it at any time.",
+        Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. Its key (Controls, Port controls) shows it at any time.",
                {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},
-                {"off", "Off", "Only when you press J."}}),
+                {"off", "Off", "Only when you press its key."}}),
         Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
         Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."),
-        Choice("game.log_button", "Goal button", "The controller button that shows the current goal. It then does nothing else in the game. If it is the large map's button too, it shows the goal, and M still opens the map.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
         Head("Map"),
-        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. M or the large map button opens the large map."),
+        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. The large map has a key of its own (Controls, Port controls)."),
         Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
         GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
         Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not, and on a room's card what is still to find there. A spoiler for the explorer."),
@@ -661,26 +650,43 @@ std::vector<Section> Make() {
         Toggle("display.map_saves", "Show save points", "Save points on the maps.").Adv(),
         Toggle("display.map_shops", "Show shops", "Shops on the maps.").Adv(),
         Toggle("display.map_machines", "Show EVS points", "EVS points, where the simulator starts, and the way back out of it, on the maps.").Adv(),
-        Choice("display.map_button", "Large map button", "The controller button that opens the large map. While you explore it does nothing else. If fast-forward or the goal has the same button, they keep it.",
-               {{"none", "None", ""}, {"l3", "Left stick click", ""}, {"r3", "Right stick click", ""}}).Adv(),
     }});
 
     // ---- Controls
+    Row device = Choice("", "Controller in use", "Which controller plays when several are connected.", {});
+    device.kind = Row::kAct, device.get = DeviceName, device.act = DeviceMenu;
+    device.Adv();
+    Row profile = Choice("", "Control profile", "Named sets of bindings and controller settings: make one for each game style or controller, "
+                         "and switch between them here or with a button while you play.", {});
+    profile.kind = Row::kAct, profile.get = ProfileName, profile.act = ProfileMenu;
     s.push_back({"Controls", ic::kGameController, {
         Head("Controller"),
         Choice("gamepad.confirm", "Confirm button", "The PS2 version confirms with the right button and cancels with the bottom one.",
                {{"pc", "Bottom", "A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right."},
                 {"ps2", "Right", "Like on the PS2: B on an Xbox controller, Circle on a PlayStation one."}}),
         Slide("gamepad.rumble", "Vibration", "How strongly the controller vibrates.", 0, 100, 10, "%d%%", "Off"),
-        Slide("gamepad.deadzone", "Stick deadzone", "Raise this if a character moves without you touching the stick.",
+        Slide("gamepad.deadzone", "Left stick deadzone", "Raise this if a character moves without you touching the stick.",
               0, 16000, 500, "%d%%").Of(32767),
-        Slide("gamepad.trigger_threshold", "Trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
+        Slide("gamepad.deadzone_right", "Right stick deadzone", "Raise this if the camera turns without you touching the stick.",
+              0, 16000, 500, "%d%%").Of(32767),
+        Slide("gamepad.sensitivity_left", "Left stick sensitivity", "Above 100%, a small push already counts as a full one.", 50, 200, 10, "%d%%").Adv(),
+        Slide("gamepad.sensitivity_right", "Right stick sensitivity", "Above 100%, a small push already counts as a full one.", 50, 200, 10, "%d%%").Adv(),
+        Toggle("gamepad.invert_lx", "Invert left stick X-axis", "").Adv(),
+        Toggle("gamepad.invert_ly", "Invert left stick Y-axis", "").Adv(),
+        Toggle("gamepad.invert_rx", "Invert right stick X-axis", "For the camera, Gameplay, Camera has its own.").Adv(),
+        Toggle("gamepad.invert_ry", "Invert right stick Y-axis", "For the camera, Gameplay, Camera has its own.").Adv(),
+        Toggle("gamepad.swap_sticks", "Swap sticks", "The right stick moves, the left one turns the camera.").Adv(),
+        Slide("gamepad.trigger_threshold", "Left trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
+        Slide("gamepad.trigger_threshold_right", "Right trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
         Choice("gamepad.layout", "Controller type", "The kind of controller you play with. It names the buttons, and on a Nintendo controller A, on the right, confirms.",
                {{"auto", "Auto-detect", ""}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""}, {"nintendo", "Nintendo", ""}}),
         Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
                {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
                 {"nintendo", "Nintendo", ""}, {"deck", "Steam Deck", ""}, {"keyboard", "Keyboard", ""}}),
         Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}).Adv(),
+        device,
+        Toggle("gamepad.background", "Controller in background", "The controller still plays while another window is active.")
+            .Off([] { return xsgcfg::Get("game.unfocused") == "pause" ? "The game pauses in the background (Display, When in background)." : nullptr; }).Adv(),
         Head("Mouse"),
         Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
         Choice("mouse.field", "Movement", "How you walk with the mouse.",
@@ -696,6 +702,7 @@ std::vector<Section> Make() {
                 {"sticks", "Tank controls", "Like on the PS2: each stick drives one side."}}),
         Slide("mouse.turn_speed", "Mouse sensitivity", "", 20, 300, 10, "%d%%").Off(mouse),
         Head("Key bindings"),
+        profile,
         Bind("Confirm / Interact", "CIRCLE", "Confirms, turns the page, opens doors and chests. An attack button in battle. It confirms in these menus too."),
         Bind("Cancel / Back", "CROSS", "Goes back. In battle it opens the command menu or ends the turn. It goes back in these menus too."),
         Bind("Menu / Skip cutscene", "TRIANGLE", "Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle."),
@@ -713,8 +720,8 @@ std::vector<Section> Make() {
         Bind("Camera up", "RS_UP", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
         Bind("Camera down", "RS_DOWN", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
         Bind("L2", "L2", "Hardly used by the game.").Adv(),
-        Bind("L3", "L3", "Auto battle in fights. While you explore, the large map, unless Interface, Map gives that to another button."),
-        Bind("R3", "R3", "Turns the third-person camera behind your character (Gameplay, Camera), or opens photo mode (Controls, Photo mode)."),
+        Bind("L3", "L3", "Auto battle in fights."),
+        Bind("R3", "R3", "Turns the third-person camera behind your character (Gameplay, Camera)."),
         Bind("Select", "SELECT", "Not used by itself.").Adv(),
         Head("Key bindings: A.G.W.S. Battle"),
         Bind("Left weapon", "WEAPON_LEFT", "Also the left mouse button.").Adv(),
@@ -726,28 +733,31 @@ std::vector<Section> Make() {
         Bind("Drop weapon", "THROW", "Hold it and press a weapon's button to throw that weapon away.").Adv(),
         Bind("Turn left", "TURN_LEFT", "For playing without a mouse.").Adv(),
         Bind("Turn right", "TURN_RIGHT", "For playing without a mouse.").Adv(),
-        Head("Reset"),
-        Act("Reset keyboard bindings", "Restores the default keys. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound.", [] {
-            AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
-        }),
-        Act("Reset controller bindings", "Restores the default buttons. In these menus the d-pad, the left stick and View work whatever is bound.", [] {
-            AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
-        }),
+        Head("Port controls"),
+        Bind("Fast-forward", "FAST_FORWARD", "Runs the game faster (Gameplay, Fast-forward)."),
+        Bind("Large map", "LARGE_MAP", "While you explore."),
+        Bind("Minimap on or off", "MINIMAP", "Shows or hides the minimap (Interface, Map).").Adv(),
+        Bind("Current goal", "GOAL", "Shows the story's current goal."),
+        Bind("Quick heal", "QUICK_HEAL", "Heals the party while you explore (Interface, Quick heal).")
+            .If([] { return xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off"; }),
+        Bind("Photo mode", "PHOTO_MODE", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.").Off(nophoto),
+        Bind("Pause screen", "PAUSE_MENU", "This port's pause screen, with the map, the goal and the settings."),
+        Bind("Screenshot", "SCREENSHOT", ""),
+        Bind("Next control profile", "NEXT_PROFILE", "Switches to the next control profile while you play.").Adv(),
         Head("Shortcuts"),
-        Keys("Settings", kSettingsWhy, "Esc\tF1"),
-        Keys("Fast-forward", "", "Tab"),
-        Keys("Large map", "While you explore.", "M"),
+        Keys("Settings", kSettingsWhy, "F1"),
         Keys("Quick save", "", "F5"),
         Keys("Quick load", "", "F9"),
         Keys("Performance overlay", "", "F10"),
         Keys("Fullscreen", kFullscreenToo, "F11"),
-        Keys("Screenshot", "", "F12"),
+        Head("Reset"),
+        Act("Reset keyboard bindings", "Restores the default keys and modes. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound.", [] {
+            AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
+        }),
+        Act("Reset controller bindings", "Restores the default buttons and modes. In these menus the d-pad, the left stick and View work whatever is bound.", [] {
+            AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
+        }),
         Head("Photo mode"),
-        Choice("display.photo_key", "Photo mode key", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.",
-               {{"none", "None", ""}, {"f2", "F2", ""}, {"f3", "F3", ""}, {"f4", "F4", ""}, {"f6", "F6", ""}, {"f7", "F7", ""}, {"f8", "F8", ""},
-                {"p", "P", "Unless P is one of your key bindings."}, {"home", "Home", ""}, {"insert", "Insert", ""}}).Off(nophoto),
-        Choice("display.photo_button", "Photo mode button", "If the large map, the goal or fast-forward has the same button, they keep it.",
-               {{"none", "None", ""}, {"r3", "Right stick click", ""}, {"l3", "Left stick click", ""}, {"l3+r3", "Both stick clicks", "Pressed together."}}).Off(nophoto),
         Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto).Adv(),
     }});
 
@@ -1054,93 +1064,11 @@ void Step(const Row& r, int dir) {
 }
 
 /* ------------------------------------------------------------- bindings */
-#ifdef XSG_GPU_SDL
-struct Cells { int code[3]; };   // two keys and a gamepad button, -1: none
-Cells CellsOf(uint32_t mask) {
-    return {{xsginput::KeyFor(mask), xsginput::KeyFor(mask, true), xsginput::PadButtonFor(mask)}};
-}
-std::string CellText(int cell, int code) { return code < 0 ? "" : cell < 2 ? xsginput::KeyLabel(code) : xsginput::PadLabel(code); }
-
 const char* NameOf(uint32_t mask) {
     for (const Section& s : Sections())
         for (const Row& r : s.rows)
             if (r.kind == Row::kBind && r.mask == mask) return r.name;
     return "another button";
-}
-
-/* `code` is this action's now.  If it was another's, that one gets what this cell had: two presses swap two buttons. */
-void Assign(int code) {
-    const bool key = g_bind.kind == 1;
-    const uint32_t mask = g_bind.mask;
-    const bool fight = mask & xsginput::kFight;     // keys of their own: a key can do one thing there and another elsewhere
-    uint32_t was = 0;
-    for (auto& [c, m] : key ? xsginput::KeyBinds(fight) : xsginput::PadBinds())
-        if (c == code) was = m;
-    const int old = g_bind.old;
-    const bool second = g_cell == 1, was_second = key && was && xsginput::KeyFor(was) != code;
-    const auto set = [&](int c, uint32_t m, bool two) { key ? xsginput::SetKeyBind(c, m, fight, two) : xsginput::SetPadBind(c, m); };
-    g_bind.kind = 0;
-    Sfx(PM_SFX_OK);
-    if (code == old) return;
-    if (old >= 0) set(old, was && was != mask ? was : 0, was_second);
-    set(code, mask, second);
-    xsginput::SaveBinds();
-    if (was && was != mask) {
-        const std::string what = CellText(key ? 0 : 2, code), other = NameOf(was);
-        Toast((old >= 0 ? other + " is on " + CellText(key ? 0 : 2, old) + " now." : what + " no longer does \"" + other + "\".").c_str(), false, false);
-    }
-}
-
-/* The gamepad's part in the A.G.W.S. Battle goes by the pad's buttons (xsg_input.h FightPad). */
-bool PadFollows(const Row& r) {
-    if (g_cell < 2 || !(r.mask & xsginput::kFight)) return false;
-    Toast("On a controller this follows the bindings of L1, R1, L2, R2, Confirm, Cancel and Menu.", false, false);
-    return true;
-}
-
-void BindStart(const Row& r) {
-    if (PadFollows(r)) return;
-    g_bind.kind = g_cell < 2 ? 1 : 2;
-    g_bind.mask = r.mask;
-    g_bind.old = CellsOf(r.mask).code[g_cell];
-    g_bind.t = ui.t;
-    g_bind.name = r.name;
-    Sfx(PM_SFX_OK);
-}
-void BindClear(const Row& r) {
-    if (PadFollows(r)) return;
-    const int code = CellsOf(r.mask).code[g_cell];
-    if (code < 0) return;
-    if (r.mask == xsginput::TargetMask("CIRCLE") && g_cell < 2 && CellsOf(r.mask).code[1] < 0) {
-        Toast("Something has to confirm. Choose another key instead.", true);
-        return;
-    }
-    g_cell < 2 ? xsginput::SetKeyBind(code, 0, r.mask & xsginput::kFight) : xsginput::SetPadBind(code, 0);
-    xsginput::SaveBinds();
-    Sfx(PM_SFX_BACK);
-}
-#else
-void BindStart(const Row&) {}
-void BindClear(const Row&) {}
-#endif
-
-/* The question for the new key, over the page */
-void BindDraw() {
-    if (!g_bind.kind) return;
-    const double left = kBindTime - (ui.t - g_bind.t);
-    if (left <= 0) { g_bind.kind = 0; Sfx(PM_SFX_BACK); return; }
-    Fill({0, 0, ui.W, ui.H}, IM_COL32(3, 6, 12, 150));
-    const std::string title = std::string(g_bind.kind == 1 ? "Press a key for \"" : "Press a button for \"") + g_bind.name + "\"";
-    const float w = std::max(TextW(kHead, title.c_str()) + 96, 640.0f);
-    const R r{(ui.W - w) * 0.5f, (ui.H - 190) * 0.5f, w, 190};
-    Fill(r, IM_COL32(17, 25, 42, 252), 22);
-    Fill({r.x, r.y, r.w, 4}, c::kGold);
-    Text(kHead, r.x + 44, r.y + 58, c::kText, title.c_str(), kL, r.w - 88);
-    char b[64];
-    std::snprintf(b, sizeof b, "Esc or a click cancels. %d", int(left) + 1);
-    Text(kBody, r.x + 44, r.y + 112, c::kText2, b);
-    Fill({r.x + 44, r.y + 146, r.w - 88, 5}, c::kWell);
-    Fill({r.x + 44, r.y + 146, (r.w - 88) * float(left / kBindTime), 5}, c::kGold);
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -1218,7 +1146,10 @@ void Control(const Row& r, const R& q, Look l, bool can) {
         Text(kRow, q.r(), q.cy(), can ? ink : ink2, can ? s.c_str() : "\xe2\x80\x93", kRt, room);
         break;
     }
-    case Row::kAct: Icon(kIcoS, ic::kCaretRight, q.r() + 21 - 12 * (1 - Ease(Key(r.name, 6), focus ? 1.0f : 0.0f, 22)), q.cy(), ink2); break;
+    case Row::kAct:
+        if (r.get) Text(kRow, q.r(), q.cy(), ink, s.c_str(), kRt, q.w);   // a choice of its own: what it is now
+        Icon(kIcoS, ic::kCaretRight, q.r() + 21 - 12 * (1 - Ease(Key(r.name, 6), focus ? 1.0f : 0.0f, 22)), q.cy(), ink2);
+        break;
     case Row::kKeys: {
         float x = q.r();
         for (size_t end = s.size(); end != std::string::npos;) {
@@ -1243,12 +1174,13 @@ void Control(const Row& r, const R& q, Look l, bool can) {
     }
 }
 
-/* A binding's three cells; returns the one clicked or -1. */
+/* A binding's three cells and its menu's button; returns the one clicked (3: the menu's) or -1. */
+constexpr float kMoreW = 34;     // the row's menu: its button at the end
+float CellW(float cw) { return (cw - 24 - kMoreW) / 3; }
 int BindCells(const Row& r, const R& q, Look l) {
     int clicked = -1;
-#ifdef XSG_GPU_SDL
     const Cells cells = CellsOf(r.mask);
-    const float w = (q.w - 16) / 3;
+    const float w = CellW(q.w);
     for (int i = 0; i < 3; ++i) {
         const R b{q.x + float(i) * (w + 8), q.y + 7, w, q.h - 14};
         if (Clicked(b)) g_cell = clicked = i;
@@ -1256,28 +1188,19 @@ int BindCells(const Row& r, const R& q, Look l) {
         const bool lit = l != kPlain && Over(b);       // a click there asks for a key at once
         Fill(b, on ? c::kInk : l == kFocus ? Fade(c::kInk, lit ? 0.34f : 0.18f) : c::kWell, 7);
         if (lit && l != kFocus) Stroke(b, c::kText3, 1.5f, 7);
-        const std::string t = CellText(i, cells.code[i]);
-        if (t.empty()) { Text(kLabel, b.cx(), b.cy(), l == kFocus && !on ? Fade(c::kInk, 0.5f) : c::kText3, "\xe2\x80\x93", kC); continue; }
-        if (i == 2) {           // the pad's own button, whatever is in use now
-            const int was = xsgui::PromptFamily();
-            if (was == 3) xsgui::PromptForce(xsginput::Layout());
-            const float bw = PadButton(xsginput::PromptOfPadButton(cells.code[i]), 0, 0, 30, false);
-            if (bw > 0) PadButton(xsginput::PromptOfPadButton(cells.code[i]), b.cx() - bw * 0.5f, b.cy(), 30);
-            if (was == 3) xsgui::PromptForce(-1);
-            if (bw > 0) continue;
-            const std::string word = xsginput::PadLabel(cells.code[i], was);     // "Options": a word on the pad too
-            KeyCap(word.c_str(), b.cx() - KeyCap(word.c_str(), 0, 0, 30, 0, false) * 0.5f, b.cy(), 30, l == kFocus && !on ? c::kInk : c::kText);
-            continue;
-        }
-        const float k30 = KeyCap(t.c_str(), 0, 0, 30, 0, false);
-        const float kh = k30 <= b.w - 10 ? 30 : std::max(22.0f, 30 * (b.w - 10) / k30);   // a long name (Backspace) on a smaller key, as a key
-        const float kw = KeyCap(t.c_str(), 0, 0, kh, 0, false);
-        if (kw <= b.w - 10) KeyCap(t.c_str(), b.cx() - kw * 0.5f, b.cy(), kh, l == kFocus && !on ? c::kInk : c::kText);
-        else Text(kLabel, b.cx(), b.cy(), on ? c::kGold : l == kFocus ? c::kInk : c::kText, t.c_str(), kC, b.w - 14);
+        if (!cells.cell[i].set) { Text(kLabel, b.cx(), b.cy(), l == kFocus && !on ? Fade(c::kInk, 0.5f) : c::kText3, "\xe2\x80\x93", kC); continue; }
+        DrawCell(cells.cell[i], b.cx(), b.cy(), 30, b.w - 10, l == kFocus && !on ? c::kInk : c::kText);
     }
-#else
-    (void)r, (void)q, (void)l;
-#endif
+    const R m{q.r() - kMoreW, q.y + 7, kMoreW, q.h - 14};
+    if (Clicked(m)) clicked = 3;
+    const bool lit = l != kPlain && Over(m);
+    if (lit) Fill(m, l == kFocus ? Fade(c::kInk, 0.34f) : c::kWell, 7);
+    Icon(kIcoS, ic::kSlidersHorizontal, m.cx(), cells.more ? m.y + m.h * 0.32f : m.cy(), l == kFocus ? c::kInk : cells.more ? c::kGold : c::kText3);
+    if (cells.more) {   // more bindings than the cells show: how many
+        char n[8];
+        std::snprintf(n, sizeof n, "+%d", cells.more);
+        Text(kMicro, m.cx(), m.y + m.h * 0.84f, l == kFocus ? c::kInk : c::kGold, n, kC);
+    }
     return clicked;
 }
 
@@ -1294,6 +1217,8 @@ void Detail(R r, const Row& row) {
         in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, why, 3)) + 14);
     }
     if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, row.help, 10) + 20);
+    if (row.kind == Row::kBind) BindDetail(in, row.mask);
+    else if (StickRow(row.key)) StickPicture(in);   // to see what the stick does, and a drifting one
     if (row.key == "display.hud_inset") {   // the window, small, with the HUD's parts where they stand now
         const float k = in.w / ui.W, x0 = in.x + ui.side * k, x1 = in.x + in.w - ui.side * k;
         const R w = in.top(ui.H * k, 24);
@@ -1351,7 +1276,7 @@ void Activate(const Row& r) {
     case Row::kAct:
     case Row::kNumber:
     case Row::kPath: Sfx(PM_SFX_OK); r.act(); break;
-    case Row::kBind: BindStart(r); break;
+    case Row::kBind: BindStart(r.mask, r.name, g_cell); break;
     default: break;
     }
 }
@@ -1388,7 +1313,9 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         if (r.kind == Row::kBind) {
             Hint(kOk, "Change");
             Hint(kAlt, "Clear");
-            if (Hit(kAlt)) BindClear(r);
+            Hint(kAlt2, "More");
+            if (Hit(kAlt)) BindClear(r.mask, g_cell);
+            if (Hit(kAlt2)) Sfx(PM_SFX_OK), BindMenu(r.mask, r.name);
         } else {
             if (r.kind == Row::kPath) Hint(kOk, "Browse");
             else if (r.kind != Row::kInfo && r.kind != Row::kKeys && r.kind != Row::kSlide) Hint(kOk, r.kind == Row::kAct ? "Select" : "Change");
@@ -1430,7 +1357,7 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
             Heading(q.x + 16, q.b() - 19, r.name, binds ? 0 : q.w - 32);
             if (binds) {
                 static const char* const k[] = {"Primary", "Secondary", "Controller"};
-                const float x = q.r() - 16 - cw, w = (cw - 16) / 3;
+                const float x = q.r() - 16 - cw, w = CellW(cw);
                 for (int j = 0; j < 3; ++j) Text(kMicro, x + float(j) * (w + 8) + w * 0.5f, q.b() - 19, c::kText3, k[j], kC);
             }
             continue;
@@ -1446,7 +1373,7 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         const float text = arrows ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
         Text(kRow, q.x + 16, q.cy(), InkOf(look == kCurrent ? kPlain : look, can), r.name, kL, text - q.x - 28);
         if (r.kind == Row::kBind) {
-            if (BindCells(r, ctl, look) >= 0 && over) BindStart(r);
+            if (const int cell = BindCells(r, ctl, look); cell >= 0 && over) cell < 3 ? BindStart(r.mask, r.name, cell) : (Sfx(PM_SFX_OK), BindMenu(r.mask, r.name));
             continue;
         }
         Control(r, ctl, look, can);
@@ -1603,7 +1530,7 @@ void OutputDevices() {
 void PageSystem(const R& body) {
     OutputDevices();
     const bool pause = S().core.screen == PM_SCREEN_SYSTEM && InGame();     // over a running game: the pause page first
-    if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear(), g_paused = pause;
+    if (Entered()) g_in_rows = false, BindCancel(), g_drag.clear(), g_paused = pause;
     if (g_paused) {
         const PauseGo go = PausePage(body);
         if (go == PauseGo::kStay) return;
@@ -1614,8 +1541,8 @@ void PageSystem(const R& body) {
     const float come = Smooth(float(ui.t - g_view_t) / 0.16f), keep = ui.a;
     struct Back_ { float a; ~Back_() { ui.a = a; } } back_{keep};
     ui.a *= come;
-    if (g_bind.kind) {
-        if (Back() || ui.nav.click) g_bind.kind = 0, Eat(), Sfx(PM_SFX_BACK);     // Esc is BindKey's
+    if (BindWaiting()) {
+        if (Back() || ui.nav.click) BindCancel(), Eat(), Sfx(PM_SFX_BACK);     // Esc is BindKey's
         else ui.block = true;
     }
     for (Row& r : Sections()[size_t(g_section)].rows)
@@ -1653,39 +1580,6 @@ void PageSystem(const R& body) {
     BindDraw();
 }
 
-/* ------------------------------------------------------------- from the shell: the input while a binding waits */
-bool BindWaiting() { return g_bind.kind != 0; }
-bool BindKey(int scancode) {
-    if (!g_bind.kind) return false;
-#ifdef XSG_GPU_SDL
-    if (scancode == SDL_SCANCODE_ESCAPE) { g_bind.kind = 0; Sfx(PM_SFX_BACK); return true; }
-    if (g_bind.kind != 1) return true;
-    static const struct { SDL_Scancode sc; const char* why; } kTaken[] = {
-        {SDL_SCANCODE_TAB, "Tab is fast-forward."}, {SDL_SCANCODE_F1, "F1 opens this screen."}, {SDL_SCANCODE_F5, "F5 is quick save."},
-        {SDL_SCANCODE_F9, "F9 is quick load."}, {SDL_SCANCODE_F10, "F10 is the performance overlay."},
-        {SDL_SCANCODE_F12, "F12 takes a screenshot."},
-    };
-    for (auto& k : kTaken)
-        if (k.sc == scancode) { Toast(k.why, true); return true; }
-    Assign(scancode);
-#else
-    (void)scancode;
-#endif
-    return true;
-}
-bool BindPad(uint32_t pressed) {
-    if (!g_bind.kind) return false;
-#ifdef XSG_GPU_SDL
-    if (g_bind.kind == 2 && pressed)
-        for (int i = 0; i < 32; ++i)
-            if ((pressed >> i) & 1) {   // the triggers are bits 30 and 31 here, buttons of their own in the bindings
-                Assign(i == 30 ? int(SDL_GAMEPAD_BUTTON_COUNT) : i == 31 ? int(SDL_GAMEPAD_BUTTON_COUNT) + 1 : i);
-                break;
-            }
-#else
-    (void)pressed;
-#endif
-    return true;
-}
+const char* BindName(uint32_t target) { return NameOf(target); }
 
 }  // namespace pcui

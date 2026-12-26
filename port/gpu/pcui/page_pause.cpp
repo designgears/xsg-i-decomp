@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <map>
 #include <vector>
 
 namespace pcui {
@@ -163,6 +164,14 @@ float PadOf(const Ctl& c, float cx, float cy, bool draw = true) {
     return w - 4;
 }
 int PadFor(int sdl) { return sdl >= 0 ? xsginput::PromptOfPadButton(sdl) : -1; }
+/* The key bound to one of the port's actions (xsg_input.h kAct), "" none; the pause screen's is F1 when it has none */
+const char* KeyOf(uint32_t act) {
+    static std::map<uint32_t, std::string> names;     // (each row's name stays where it is while it is drawn)
+    std::string& n = names[act];
+    n = xsginput::KeyNameFor(xsginput::kAct | act);
+    if (n.empty() && act == xsginput::kPauseMenu) n = "F1";
+    return n.c_str();
+}
 
 void Block(const R& r, const char* title, const std::vector<Ctl>& rows, int index) {
     const float in = In(Key("pause block", index), 0.2f, 0.05f * float(index)), keep = ui.a;
@@ -198,10 +207,11 @@ PauseGo Controls(const R& body) {
         {"Skip a cutscene (hold)", {triangle}},
         {"Walk slowly (hold)", {xsginput::TargetMask("R2")}},
         {"Shoot", {square}},
-        {"Large map", {}, "M", PadFor(xsginput::MapButton())},
-        {"Current goal", {}, "J", PadFor(xsginput::GoalButton())},
+        {"Large map", {}, KeyOf(xsginput::kLargeMap), PadFor(xsginput::ActPad(xsginput::kLargeMap))},
+        {"Current goal", {}, KeyOf(xsginput::kGoal), PadFor(xsginput::ActPad(xsginput::kGoal))},
     };
-    if (xsgcfg::Get("game.quick_heal") != "off") field.push_back({"Heal the party", {}, "H", PadFor(xsginput::HealButton())});
+    if (xsgcfg::Get("game.quick_heal") != "off")
+        field.push_back({"Heal the party", {}, KeyOf(xsginput::kQuickHeal), PadFor(xsginput::ActPad(xsginput::kQuickHeal))});
     if (xsgcfg::Get("game.camera") == "free") field.push_back({"Turn the camera", {}, "\xe2\x86\x90\t\xe2\x86\x92", xsgui::kStickR});
     std::vector<Ctl> fight = {
         {"Attack", {circle, triangle, square}},
@@ -211,12 +221,13 @@ PauseGo Controls(const R& body) {
         {"Show attack names", {xsginput::TargetMask("L1")}},
     };
     if (xsgcfg::GetBool("game.auto_battle")) fight.push_back({"Auto battle", {xsginput::TargetMask("L3")}});
+    const int turbo = xsginput::ActPad(xsginput::kFastForward);
     const std::vector<Ctl> any = {
-        {"Pause, settings", {}, "Esc", xsgui::kBack},
-        {"Fast-forward", {}, "Tab", PadFor(xsginput::TurboButton()), xsginput::TurboButton()},
+        {"Pause, settings", {}, KeyOf(xsginput::kPauseMenu), xsgui::kBack},
+        {"Fast-forward", {}, KeyOf(xsginput::kFastForward), PadFor(turbo), turbo},
         {"Quick save", {}, "F5"},
         {"Quick load", {}, "F9"},
-        {"Screenshot", {}, "F12"},
+        {"Screenshot", {}, KeyOf(xsginput::kScreenshot), PadFor(xsginput::ActPad(xsginput::kScreenshot))},
         {"Fullscreen", {}, "F11"},
     };
     const float gap = 20, w = (body.w - 2 * gap) / 3, h = 82 + 54 * float(std::max({field.size(), fight.size(), any.size()})) + 18;
@@ -263,12 +274,12 @@ void PauseBack() {
 float FirstControls(const R& r) {
     const bool pad = ui.device == kPad, mouse = ui.device == kMouse;
     struct One { const char* name; int glyph; const char* key; int button; };
-    const int turbo = xsginput::TurboButton();
+    const int turbo = xsginput::ActPad(xsginput::kFastForward);
     std::vector<One> rows = {
         {"Move", pad ? PM_GLYPH_LSTICK : PM_GLYPH_DPAD, nullptr, -1},
         {"Talk, look, confirm", PM_GLYPH_CIRCLE, nullptr, -1},
         {"Menu", PM_GLYPH_TRIANGLE, nullptr, -1},
-        {"Pause and settings", 0, "Esc", xsgui::kBack},
+        {"Pause and settings", 0, KeyOf(xsginput::kPauseMenu), xsgui::kBack},
     };
     if (mouse) {   // the mouse's own ways, as the field's hints show them; the keys stay for what it has no button for
         const std::string walk = xsgcfg::Get("mouse.field");
@@ -277,8 +288,8 @@ float FirstControls(const R& r) {
         rows[2] = {"Menu", 0, nullptr, xsgui::kMouseMiddle};
         rows.insert(rows.begin() + 3, {"Back", 0, nullptr, xsgui::kMouseRight});
     }
-    const std::string turbo_word = pad && turbo >= 0 ? xsginput::PadLabel(turbo) : "Tab";   // a button with no picture: its name
-    if (!pad || turbo >= 0) rows.push_back({"Fast-forward", 0, turbo_word.c_str(), turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
+    const std::string turbo_word = pad && turbo >= 0 ? xsginput::PadLabel(turbo) : KeyOf(xsginput::kFastForward);   // a button with no picture: its name
+    if ((!pad && !turbo_word.empty()) || turbo >= 0) rows.push_back({"Fast-forward", 0, turbo_word.c_str(), turbo >= 0 && !mouse ? xsginput::PromptOfPadButton(turbo) : -1});
     // a pad picture can be missing (no pad's pictures yet): then the key, or the PS2 glyph's own key
     auto glyph = [&](const One& o, float cy, bool draw) {
         float w = 0;
@@ -302,12 +313,12 @@ float FirstControls(const R& r) {
 }
 
 float PauseButton(float x, float cy, float h, bool draw) {
-    if (ui.device != kPad) return KeyCap("Esc", x, cy, h, c::kText, draw);
+    if (ui.device != kPad) return KeyCap(KeyOf(xsginput::kPauseMenu), x, cy, h, c::kText, draw);
     const bool force = xsgui::PromptFamily() == 3;     // a pad in use whose kind is not known yet
     if (force) xsgui::PromptForce(xsginput::Layout());
     const float w = PadButton(xsgui::kBack, x, cy, h, draw);
     if (force) xsgui::PromptForce(-1);
-    return w > 0 ? w : KeyCap("Esc", x, cy, h, c::kText, draw);
+    return w > 0 ? w : KeyCap(KeyOf(xsginput::kPauseMenu), x, cy, h, c::kText, draw);
 }
 
 const char* PauseTitle() { return g_view == kControls ? "Controls" : g_view == kLoad ? "Load" : "Paused"; }

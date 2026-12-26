@@ -141,8 +141,9 @@ void AskChoice(const std::string& title, const std::vector<std::string>& choices
 
 std::string Clock(int seconds);    // 12:34:56
 
-/* page_system.cpp: a binding waits for a key (SDL_Scancode) or a gamepad button (bits as PadInput's); false: none does. */
-bool BindKey(int scancode);
-bool BindPad(uint32_t pressed);
+/* controls.cpp: a binding waits for a key (SDL_Scancode, down and up) or the gamepad buttons held (bits as PadInput's);
+   false: none does. */
+bool BindKey(int scancode, bool down);
+bool BindPad(uint32_t held);
 
 }  // namespace pcui

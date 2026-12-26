@@ -53,6 +53,8 @@ void FieldInput(bool mouse);    // the mouse or the keyboard used outside the me
 void QuickKey(bool load);      // F5 / F9 in the field: the quicksave
 void QuickHeal();              // H, or [game] heal_button, in the field: PM_ITEMS_HEAL with no menu ([game] quick_heal)
 bool Exploring();              // the field is the player's: no fight, event, menu or large map
+void NextProfile();            // the next control profile (controls.cpp), on its key or button
+void MinimapSwitch();          // the minimap on or off ([display] minimap), on its key or button
 /* The story's current goal over the field (hud_goal.cpp): GoalUp is part of NoticeUp, GoalShow is the Log key's (J, or
    [game] log_button), GoalDraw is Draw's with no menu open. */
 bool GoalUp(double now);

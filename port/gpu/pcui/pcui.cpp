@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #ifdef XSG_GPU_SDL
 #include <SDL3/SDL.h>
@@ -765,7 +766,7 @@ bool Event(const SDL_Event& e) {
     case SDL_EVENT_KEY_UP: {
         const bool down = e.type == SDL_EVENT_KEY_DOWN;
         if (down && e.key.repeat && !(TextOpen() && e.key.scancode == SDL_SCANCODE_BACKSPACE)) return true;
-        if (down && BindKey(int(e.key.scancode))) return true;
+        if (BindKey(int(e.key.scancode), down)) return true;
         if (TextOpen()) {   // letters are the field's
             if (down && e.key.scancode == SDL_SCANCODE_BACKSPACE) g_next.backspace = true;
             if (e.key.scancode != SDL_SCANCODE_RETURN && e.key.scancode != SDL_SCANCODE_KP_ENTER && e.key.scancode != SDL_SCANCODE_ESCAPE) return true;
@@ -803,7 +804,7 @@ bool Event(const SDL_Event& e) {
 
 void PadInput(uint32_t b, int lx, int ly) {
     if (g_pad_prev == ~0u) { g_pad_prev = g_pad_mute = b; return; }
-    if (BindPad(b & ~g_pad_prev)) { g_pad_prev = g_pad_mute = b; return; }
+    if (BindPad(b)) { g_pad_prev = g_pad_mute = b; return; }
     g_pad_mute &= b;
     b &= ~g_pad_mute;
     auto bit = [](int sdl) { return 1u << sdl; };
@@ -845,7 +846,16 @@ void PreviewPress(const char* s) {
     if (!std::strcmp(s, "map")) xsgui::MapOpen(!xsgui::MapUp());   // the large map (ui/minimap.cpp)
     xsgui::PhotoPreview(s);
 #ifdef XSG_GPU_SDL
-    if (!std::strncmp(s, "key=", 4)) BindKey(int(SDL_GetScancodeFromName(s + 4)));
+    if (!std::strncmp(s, "key=", 4)) {   // names joined by commas: held together
+        std::vector<int> keys;
+        for (const char* k = s + 4; *k;) {
+            const char* end = std::strchr(k, ',');
+            keys.push_back(int(SDL_GetScancodeFromName(std::string(k, end ? size_t(end - k) : std::strlen(k)).c_str())));
+            k = end ? end + 1 : k + std::strlen(k);
+        }
+        for (const int k : keys) BindKey(k, true);
+        for (const int k : keys) BindKey(k, false);
+    }
     if (!std::strncmp(s, "input=", 6)) xsginput::TestInput(s + 6);   // synthetic SDL events, as [debug] input_test
 #endif
     if (std::sscanf(s, "page=%f", &x) == 1) g_app.page = std::clamp(int(x), 0, kPages - 1), g_app.entered = true;

@@ -24,6 +24,7 @@
 #include <SDL3/SDL.h>
 #endif
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cmath>
@@ -71,12 +72,19 @@ const struct { const char* name; uint32_t mask; } kTargets[] = {
     {"TURN_LEFT", kFight | HUD_DO_TURN_LEFT}, {"TURN_RIGHT", kFight | HUD_DO_TURN_RIGHT}, {"WEAPON_LEFT", kFight | HUD_DO_LEFT},
     {"WEAPON_RIGHT", kFight | HUD_DO_RIGHT}, {"WEAPON_BOTH", kFight | HUD_DO_BOTH}, {"BOOST", kFight | HUD_DO_BOOST},
     {"JUMP", kFight | HUD_DO_JUMP}, {"BRAKE", kFight | HUD_DO_BRAKE}, {"THROW", kFight | HUD_DO_THROW},
+    {"FAST_FORWARD", kAct | kFastForward}, {"GOAL", kAct | kGoal}, {"QUICK_HEAL", kAct | kQuickHeal}, {"LARGE_MAP", kAct | kLargeMap},
+    {"PHOTO_MODE", kAct | kPhotoMode}, {"PAUSE_MENU", kAct | kPauseMenu}, {"SCREENSHOT", kAct | kScreenshot},
+    {"NEXT_PROFILE", kAct | kNextProfile}, {"MINIMAP", kAct | kMinimap},
 };
 /* DS2 pressure byte order. */
 const uint32_t kPressBit[12] = {RIGHT, LEFT, UP, DOWN, TRI, CIR, CRO, SQU, L1, R1, L2, R2};
 
 std::string Upper(std::string s) {
     for (auto& c : s) c = char(std::toupper((unsigned char)c));
+    return s;
+}
+std::string Lower(std::string s) {
+    for (auto& c : s) c = char(std::tolower((unsigned char)c));
     return s;
 }
 std::string Trim(const std::string& s) {
@@ -102,6 +110,10 @@ bool ParseTargets(const std::string& v, uint32_t* out) {
     return true;
 }
 
+/* A target's space: the game's buttons (0), the A.G.W.S. Battle's (1, kFight), the port's actions (2, kAct) */
+int SpaceOf(uint32_t target) { return target & kFight ? 1 : target & kAct ? 2 : 0; }
+constexpr uint32_t kFlag[3] = {0, kFight, kAct};
+
 GpuPad* g_pad;
 HudBack* g_back;            // what the pad has no room for (hud_shared.h)
 bool g_fight;
@@ -114,28 +126,49 @@ bool g_fight_by_mouse = true;
 int g_players = 1;
 bool g_sdl;
 bool g_menu_open;
-int g_deadzone = 8000;
-int g_trigger = 8000;
+int g_deadzone[2] = {8000, 8000}, g_sens[2] = {100, 100}, g_trigger[2] = {8000, 8000};   // left, right
+bool g_invert[4], g_swap;   // lx, ly, rx, ry
+std::string g_device = "all";   // [gamepad] device
 bool g_using_pad;           // the gamepad was used last, not the keyboard or the mouse
 
 #ifdef XSG_GPU_SDL
-std::map<SDL_Scancode, uint32_t> g_keymap;
-std::map<int, uint32_t> g_padmap;          // SDL_GamepadButton -> mask
-uint32_t g_lt = L2, g_rt = R2;             // trigger axes -> mask
-constexpr int kLT = SDL_GAMEPAD_BUTTON_COUNT, kRT = SDL_GAMEPAD_BUTTON_COUNT + 1;   // pseudo buttons (binds API)
+constexpr int kLT = SDL_GAMEPAD_BUTTON_COUNT, kRT = SDL_GAMEPAD_BUTTON_COUNT + 1;   // the triggers, as buttons of the bindings
+constexpr int64_t kGrace = 60'000'000;     // ns a key or button that is part of a combination waits for the rest of it
+
+/* A binding: one key or button, or several held together (a combination, its codes sorted), and what it does in each
+   space: the game's SCE_PAD mask, HUD_DO_* bits, the port's actions.  second: not the one to show first. */
+using Codes = std::vector<int>;
+struct Does {
+    uint32_t m[3] = {};
+    bool second[3] = {};
+};
+std::map<Codes, Does> g_kb, g_pb, g_def_kb, g_def_pb;   // keyboard, gamepad; their defaults
+std::vector<Codes> g_def_order[2];                       // the defaults in the order to show them
+std::set<int> g_parts[2];                                // codes that are part of a combination
+uint8_t g_mode[16], g_rate[16];                          // per SCE_PAD bit: 0 normal, 1 toggle, 2 turbo (presses a second)
+
 bool g_keys[SDL_SCANCODE_COUNT];
+bool g_phys[SDL_SCANCODE_COUNT];           // every key held, also those the menus or the port's own actions took (Watch)
+bool g_key_eat[SDL_SCANCODE_COUNT];        // part of a combination that was held: not its own until let go
+int64_t g_key_t[SDL_SCANCODE_COUNT];       // when it went down
+std::map<Codes, bool> g_key_on;            // combinations held at the last Publish
 // Presses since the last Publish, to be counted for the game (GpuPad downs): a tap can begin and end between two publishes
 uint8_t g_key_downs[SDL_SCANCODE_COUNT];
 uint8_t g_mouse_downs[16], g_mouse_do[12];  // LookMouse's per SCE_PAD bit, FightMouse's per HUD_DO_* bit
 struct PadState {
     SDL_Gamepad* gp = nullptr;
+    std::string guid;
     bool btn[SDL_GAMEPAD_BUTTON_COUNT] = {};
     int axis[SDL_GAMEPAD_AXIS_COUNT] = {};
     uint8_t downs[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};   // ... per button, the triggers last (kLT, kRT)
     uint32_t menu_taps = 0;    // pressed since the last MenuPad, as its bits
     bool stale[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};   // held as a menu closed (the press was the menu's): not the game's until let go
+    bool eat[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};     // as g_key_eat
+    int64_t t[SDL_GAMEPAD_BUTTON_COUNT + 2] = {};
+    std::map<Codes, bool> on;
 };
 std::map<SDL_JoystickID, PadState> g_pads;
+SDL_JoystickID g_last;      // the gamepad used last
 
 /* SDL's own names plus the positional ones (its string table spells the
    face buttons a/b/x/y even though they mean south/east/west/north). */
@@ -149,7 +182,7 @@ SDL_GamepadButton ButtonFromName(std::string n) {
 }
 
 /* The keyboard's defaults, the key to show for a button first.  In the field R2 held walks; the native menus
-   follow these bindings (pcui/menu_keys.cpp).  Esc is the system screen's, Tab fast-forward's. */
+   follow these bindings (pcui/menu_keys.cpp). */
 const struct { SDL_Scancode sc; uint32_t mask; } kDefKeys[] = {
     {SDL_SCANCODE_W, UP}, {SDL_SCANCODE_S, DOWN}, {SDL_SCANCODE_A, LEFT}, {SDL_SCANCODE_D, RIGHT},
     {SDL_SCANCODE_UP, UP}, {SDL_SCANCODE_DOWN, DOWN}, {SDL_SCANCODE_LEFT, LEFT}, {SDL_SCANCODE_RIGHT, RIGHT},
@@ -166,14 +199,20 @@ const struct { SDL_Scancode sc; uint32_t act; } kDefFight[] = {
     {SDL_SCANCODE_SPACE, HUD_DO_JUMP}, {SDL_SCANCODE_X, HUD_DO_BRAKE}, {SDL_SCANCODE_LCTRL, HUD_DO_BRAKE}, {SDL_SCANCODE_F, HUD_DO_THROW},
     {SDL_SCANCODE_LEFT, HUD_DO_TURN_LEFT}, {SDL_SCANCODE_RIGHT, HUD_DO_TURN_RIGHT},
 };
-std::map<SDL_Scancode, uint32_t> g_fightmap, g_def_fightmap;   // -> kFight | HUD_DO_*
+
+/* The port's own keys: Esc the pause screen, Tab fast-forward, M the large map, J the goal, H the quick heal, F12 a
+   screenshot, photo mode on [display] photo_key.  One of them that a binding of the game's has (P, say) stays the game's. */
+const struct { SDL_Scancode sc; uint32_t act; } kDefActKeys[] = {
+    {SDL_SCANCODE_ESCAPE, kPauseMenu}, {SDL_SCANCODE_TAB, kFastForward}, {SDL_SCANCODE_M, kLargeMap}, {SDL_SCANCODE_J, kGoal},
+    {SDL_SCANCODE_H, kQuickHeal}, {SDL_SCANCODE_F12, kScreenshot},
+};
 
 /* The PS2 game confirms with CIRCLE, on the right.  On a PC the bottom button confirms (Nintendo's A is the right
    one again); [gamepad] confirm = ps2 leaves every button where the PS2 pad had it. */
 bool SouthConfirms() { return xsgcfg::Get("gamepad.confirm") != "ps2" && Layout() != kNintendo; }
 
 void DefaultPad() {
-    auto P = [](SDL_GamepadButton b, uint32_t m) { g_padmap[b] = m; };
+    auto P = [](int b, uint32_t m) { g_pb[{b}].m[0] = m; g_def_order[1].push_back({b}); };
     const bool south = SouthConfirms();
     P(SDL_GAMEPAD_BUTTON_SOUTH, south ? CIR : CRO); P(SDL_GAMEPAD_BUTTON_EAST, south ? CRO : CIR);
     P(SDL_GAMEPAD_BUTTON_WEST, SQU); P(SDL_GAMEPAD_BUTTON_NORTH, TRI);
@@ -182,11 +221,40 @@ void DefaultPad() {
     P(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, L1); P(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, R1);
     P(SDL_GAMEPAD_BUTTON_DPAD_UP, UP); P(SDL_GAMEPAD_BUTTON_DPAD_DOWN, DOWN);
     P(SDL_GAMEPAD_BUTTON_DPAD_LEFT, LEFT); P(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, RIGHT);
+    P(kLT, L2); P(kRT, R2);
 }
 
-std::set<SDL_Scancode> g_second, g_fightsecond;     // keys the player gave as a button's second
-std::map<SDL_Scancode, uint32_t> g_def_keymap;
-std::map<int, uint32_t> g_def_padmap;
+/* The port's actions on the gamepad, as the older settings chose them ([game] turbo_button, log_button, heal_button,
+   [display] map_button, photo_button).  One button does one of them, in this order; fast-forward and the goal take
+   theirs from the game, the others only while they can be done (Ready). */
+void DefaultPadActs() {
+    const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+    const auto stick = [&](const char* key) { const std::string t = xsgcfg::Get(key); return t == "l3" ? l3 : t == "r3" ? r3 : -1; };
+    const auto give = [](int b, uint32_t act, bool take) {
+        Does& d = g_pb[{b}];
+        if (d.m[2]) return;
+        d.m[2] = act;
+        if (take) d.m[0] = 0;
+        g_def_order[1].push_back({b});
+    };
+    if (xsgcfg::Get("game.turbo_button") == "extra") {   // every usual button is the game's somewhere: those it has no use for
+        give(SDL_GAMEPAD_BUTTON_TOUCHPAD, kFastForward, true);
+        give(SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, kFastForward, true);
+        give(SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, kFastForward, true);
+#ifndef _WIN32   // Windows' Game Bar has Share: held, it records a clip
+        give(SDL_GAMEPAD_BUTTON_MISC1, kFastForward, true);
+#endif
+    } else if (const int b = stick("game.turbo_button"); b >= 0) give(b, kFastForward, true);
+    if (const int b = stick("game.log_button"); b >= 0) give(b, kGoal, true);
+    if (const int b = stick("game.heal_button"); b >= 0) give(b, kQuickHeal, false);
+    if (const int b = stick("display.map_button"); b >= 0) give(b, kLargeMap, false);
+    const std::string photo = xsgcfg::Get("display.photo_button");
+    if (photo == "l3+r3") {
+        g_pb[{l3, r3}].m[2] = kPhotoMode;
+        g_def_order[1].push_back({l3, r3});
+    } else if (const int b = stick("display.photo_button"); b >= 0) give(b, kPhotoMode, false);
+}
+
 bool g_south;               // SouthConfirms() as the maps were made
 
 /* [gamepad] also holds settings of the table (xsg_settings_table.h) */
@@ -204,54 +272,113 @@ bool TakeSecond(std::string* v) {
     return second;
 }
 
-/* The defaults, then what [keyboard] and [gamepad] say. */
+/* A binding's name in settings.ini: SDL's names, " + " between those held together.  A key's name may have a '+' of its
+   own (Keypad +), so a name is cut where both sides are names. */
+bool KeyCodes(const std::string& s, Codes* out) {
+    if (const SDL_Scancode sc = SDL_GetScancodeFromName(Trim(s).c_str()); sc != SDL_SCANCODE_UNKNOWN) { out->push_back(sc); return true; }
+    for (size_t at = s.find(" + "); at != std::string::npos; at = s.find(" + ", at + 1)) {
+        const SDL_Scancode sc = SDL_GetScancodeFromName(Trim(s.substr(0, at)).c_str());
+        Codes rest;
+        if (sc != SDL_SCANCODE_UNKNOWN && KeyCodes(s.substr(at + 3), &rest)) {
+            out->push_back(sc);
+            out->insert(out->end(), rest.begin(), rest.end());
+            return true;
+        }
+    }
+    return false;
+}
+bool PadCodes(const std::string& s, Codes* out) {
+    for (size_t i = 0; i <= s.size();) {
+        size_t j = s.find('+', i);
+        if (j == std::string::npos) j = s.size();
+        const std::string n = Lower(Trim(s.substr(i, j - i)));
+        const int b = n == "lefttrigger" ? kLT : n == "righttrigger" ? kRT : int(ButtonFromName(n));
+        if (b == SDL_GAMEPAD_BUTTON_INVALID) return false;
+        out->push_back(b);
+        i = j + 1;
+    }
+    return true;
+}
+Codes Sorted(Codes c) {   // Ctrl, Shift, Alt and the system key first, as a combination is named
+    const auto rank = [](int x) { return x >= SDL_SCANCODE_LCTRL && x <= SDL_SCANCODE_RGUI ? x - 1000 : x; };
+    std::sort(c.begin(), c.end(), [&](int a, int b) { return rank(a) < rank(b); });
+    c.erase(std::unique(c.begin(), c.end()), c.end());
+    return c;
+}
+std::string CodesName(bool pad, const Codes& c) {
+    std::string s;
+    for (int x : c) s += (s.empty() ? "" : " + ") + std::string(pad ? PadButtonName(x) : SDL_GetScancodeName(SDL_Scancode(x)));
+    return s;
+}
+
+/* [display] photo_key's scancode, 0: none */
+int PhotoKey() {
+    const std::string t = xsgcfg::Get("display.photo_key");
+    return t == "none" ? 0 : int(SDL_GetScancodeFromName(t == "f2" ? "F2" : t == "f3" ? "F3" : t == "f4" ? "F4" : t == "f6" ? "F6" : t == "f7" ? "F7" :
+                                                         t == "f8" ? "F8" : t == "p" ? "P" : t == "home" ? "Home" : "Insert"));
+}
+
+/* Where each space's bindings are in settings.ini */
+const struct { const char* name; bool pad; int space; } kSections[] = {
+    {"keyboard", false, 0}, {"keyboard_agws", false, 1}, {"keyboard_actions", false, 2}, {"gamepad", true, 0}, {"gamepad_actions", true, 2},
+};
+
+void Parts() {
+    for (int d = 0; d < 2; ++d) {
+        g_parts[d].clear();
+        for (auto& [c, x] : d ? g_pb : g_kb)
+            if (c.size() > 1)
+                for (int k : c) g_parts[d].insert(k);
+    }
+}
+
+/* The defaults, then what settings.ini says. */
 void MakeMaps() {
-    g_second.clear();
-    g_fightsecond.clear();
-    g_keymap.clear();
-    g_padmap.clear();
-    for (auto& k : kDefKeys) g_keymap[k.sc] = k.mask;
+    g_kb.clear();
+    g_pb.clear();
+    g_def_order[0].clear();
+    g_def_order[1].clear();
+    for (auto& k : kDefKeys) g_kb[{k.sc}].m[0] = k.mask, g_def_order[0].push_back({k.sc});
+    for (auto& k : kDefFight) g_kb[{k.sc}].m[1] = k.act, g_def_order[0].push_back({k.sc});
+    const auto act_key = [](int sc, uint32_t act) {
+        Does& d = g_kb[{sc}];
+        if (!d.m[0]) d.m[2] = act, g_def_order[0].push_back({sc});
+    };
+    for (auto& k : kDefActKeys) act_key(k.sc, k.act);
+    if (const int sc = PhotoKey(); sc > 0) act_key(sc, kPhotoMode);
     DefaultPad();
-    g_lt = L2;
-    g_rt = R2;
+    DefaultPadActs();
     g_south = SouthConfirms();
-    g_def_keymap = g_keymap;
-    g_def_padmap = g_padmap;
-    g_def_padmap[kLT] = L2;
-    g_def_padmap[kRT] = R2;
-    for (auto [k, v] : xsgcfg::Raw("keyboard")) {
-        SDL_Scancode sc = SDL_GetScancodeFromName(k.c_str());
-        const bool second = TakeSecond(&v);
+    g_def_kb = g_kb;
+    g_def_pb = g_pb;
+    std::set<Codes> said;   // keys whose actions the file names
+    for (auto& s : kSections)
+        for (auto [k, v] : xsgcfg::Raw(s.name)) {
+            if (s.pad && !s.space && TableKey(k)) continue;
+            Codes c;
+            const bool second = TakeSecond(&v);
+            uint32_t m;
+            if (!(s.pad ? PadCodes(k, &c) : KeyCodes(k, &c))) { Log("[%s] unknown key or button \"%s\"", s.name, k.c_str()); continue; }
+            if (!ParseTargets(v, &m) || (m && SpaceOf(m) != s.space)) { Log("[%s] %s: unknown button \"%s\"", s.name, k.c_str(), v.c_str()); continue; }
+            c = Sorted(c);
+            Does& d = (s.pad ? g_pb : g_kb)[c];
+            d.m[s.space] = m & ~kFlag[s.space];
+            d.second[s.space] = m && second;
+            if (!s.pad && s.space == 2) said.insert(c);
+        }
+    for (auto& [c, d] : g_kb)   // a default key of the port's that the player gave to the game
+        if (d.m[2] && d.m[0] && !said.count(c)) d.m[2] = 0;
+    std::memset(g_mode, 0, sizeof g_mode);
+    for (auto& [k, v] : xsgcfg::Raw("modes")) {
         uint32_t m;
-        if (sc == SDL_SCANCODE_UNKNOWN) { Log("[keyboard] unknown key \"%s\"", k.c_str()); continue; }
-        if (!ParseTargets(v, &m)) { Log("[keyboard] %s: unknown button \"%s\"", k.c_str(), v.c_str()); continue; }
-        g_keymap[sc] = m;
-        if (second) g_second.insert(sc);
+        const std::string how = Lower(Trim(v));
+        if (!ParseTargets(k, &m) || !m || m > 0xffff || (m & (m - 1))) { Log("[modes] %s: not one button", k.c_str()); continue; }
+        const int b = __builtin_ctz(m);
+        if (how == "toggle") g_mode[b] = 1;
+        else if (!how.compare(0, 5, "turbo")) g_mode[b] = 2, g_rate[b] = uint8_t(std::clamp(how.size() > 5 ? std::atoi(how.c_str() + 5) : 10, 2, 30));
+        else if (how != "normal") Log("[modes] %s: unknown mode \"%s\"", k.c_str(), v.c_str());
     }
-    g_fightmap.clear();
-    for (auto& k : kDefFight) g_fightmap[k.sc] = kFight | k.act;
-    g_def_fightmap = g_fightmap;
-    for (auto [k, v] : xsgcfg::Raw("keyboard_agws")) {
-        const SDL_Scancode sc = SDL_GetScancodeFromName(k.c_str());
-        const bool second = TakeSecond(&v);
-        uint32_t m;
-        if (sc == SDL_SCANCODE_UNKNOWN || !ParseTargets(v, &m)) { Log("[keyboard_agws] %s = %s: not understood", k.c_str(), v.c_str()); continue; }
-        if (m) g_fightmap[sc] = m;
-        else g_fightmap.erase(sc);
-        if (m && second) g_fightsecond.insert(sc);
-    }
-    for (auto& [k, v] : xsgcfg::Raw("gamepad")) {
-        if (TableKey(k)) continue;
-        std::string lk = k;
-        for (auto& c : lk) c = char(std::tolower((unsigned char)c));
-        uint32_t m;
-        if (!ParseTargets(v, &m)) { Log("[gamepad] %s: unknown button \"%s\"", k.c_str(), v.c_str()); continue; }
-        if (lk == "lefttrigger") { g_lt = m; continue; }
-        if (lk == "righttrigger") { g_rt = m; continue; }
-        SDL_GamepadButton b = ButtonFromName(lk);
-        if (b == SDL_GAMEPAD_BUTTON_INVALID) { Log("[gamepad] unknown button \"%s\"", k.c_str()); continue; }
-        g_padmap[b] = m;
-    }
+    Parts();
 }
 
 SDL_Joystick* g_vpad;           // the test link's gamepad of SDL's own (ParseTest "pad")
@@ -263,9 +390,22 @@ void Open(SDL_JoystickID id) {
     if (!gp) { Log("cannot open gamepad %u: %s", unsigned(id), SDL_GetError()); return; }
     g_pads[id] = PadState{};
     g_pads[id].gp = gp;
+    char guid[64];
+    SDL_GUIDToString(SDL_GetGamepadGUIDForID(id), guid, sizeof guid);
+    g_pads[id].guid = guid;
     g_using_pad = true;
-    Log("gamepad %u connected: %s", unsigned(id), SDL_GetGamepadName(gp));
+    Log("gamepad %u connected: %s (%s)", unsigned(id), SDL_GetGamepadName(gp), guid);
     if (SouthConfirms() != g_south) MakeMaps();   // [gamepad] layout = auto, and this one is a Nintendo pad
+}
+
+/* Whether this gamepad plays ([gamepad] device): all of them; the one used last; or the one chosen, while it is there.
+   With two players each has his own anyway. */
+bool Plays(SDL_JoystickID id) {
+    if (g_players > 1 || g_device == "all" || g_device.empty()) return true;
+    if (g_device == "last") return !g_pads.count(g_last) || id == g_last;
+    for (auto& [i, p] : g_pads)
+        if (p.guid == g_device) return i == id;
+    return true;
 }
 
 /* The motors as the game drives them (GpuPad.rumble), on the gamepad in use.  SDL stops a rumble by itself after
@@ -282,7 +422,10 @@ void Rumble() {
     const Uint16 low = Uint16((want & 0xff) * 257 * k / 100 * pct("gamepad.rumble_heavy") / 100),
                  high = Uint16(want & 0x100 ? 0x9fff * k / 100 * pct("gamepad.rumble_light") / 100 : 0);
     for (auto& [id, p] : g_pads)
-        if (p.gp) SDL_RumbleGamepad(p.gp, low, high, want ? 200 : 0);
+        if (p.gp) {
+            const bool on = Plays(id);
+            SDL_RumbleGamepad(p.gp, on ? low : 0, on ? high : 0, want && on ? 200 : 0);
+        }
 }
 
 /* [debug] input_test = FRAME:KIND:NAME[:VALUE]:HOLD,...  pushes synthetic SDL
@@ -464,27 +607,39 @@ void Untap() {
     for (auto& [id, p] : g_pads) std::memset(p.downs, 0, sizeof p.downs);
 }
 
-uint8_t AxisByte(int v) {
-    if (v > -g_deadzone && v < g_deadzone) return 0x80;
+/* The sticks as the player set them up: swapped, each axis turned round; order left x, y, right x, y */
+void Shape(const int in[4], int out[4]) {
+    const int s = g_swap ? 2 : 0;
+    const int v[4] = {in[s], in[s + 1], in[2 - s], in[3 - s]};
+    for (int i = 0; i < 4; ++i) out[i] = g_invert[i] ? -std::max(v[i], -32767) : v[i];
+}
+/* An axis for the game: nothing inside the stick's dead zone, past it the stick's sensitivity */
+uint8_t AxisByte(int v, int stick) {
+    if (v > -g_deadzone[stick] && v < g_deadzone[stick]) return 0x80;
+    v = std::clamp(v * g_sens[stick] / 100, -32768, 32767);
     int b = (v + 32768) >> 8;
     return uint8_t(b < 0 ? 0 : b > 255 ? 255 : b);
 }
+/* rx, ry, lx, ly, as the game has them */
+void Sticks(const int ax[SDL_GAMEPAD_AXIS_COUNT], uint8_t st[4]) {
+    const int in[4] = {ax[SDL_GAMEPAD_AXIS_LEFTX], ax[SDL_GAMEPAD_AXIS_LEFTY], ax[SDL_GAMEPAD_AXIS_RIGHTX], ax[SDL_GAMEPAD_AXIS_RIGHTY]};
+    int v[4];
+    Shape(in, v);
+    st[0] = AxisByte(v[2], 1), st[1] = AxisByte(v[3], 1), st[2] = AxisByte(v[0], 0), st[3] = AxisByte(v[1], 0);
+}
+bool Held(const PadState& p, int c) {
+    return c < kLT ? p.btn[c] : p.axis[c == kLT ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger[c - kLT];
+}
 
-/* What the pad's block has no room for: the A.G.W.S. Battle's keys, and the second player's gamepad */
-void Second(const PadState* p, uint32_t doing, const uint8_t taps_do[12], const uint8_t taps2[16]) {
+/* What the pad's block has no room for: the A.G.W.S. Battle's keys, and the second player's gamepad (its buttons m) */
+void Second(const PadState* p, uint32_t m, uint32_t doing, const uint8_t taps_do[12], const uint8_t taps2[16]) {
     HudBack* b = g_back;
-    uint32_t m = 0;
     if (p) {
-        for (auto& [btn, mask] : g_padmap)
-            if (p->btn[btn]) m |= mask;
-        if (p->axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger) m |= g_lt;
-        if (p->axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger) m |= g_rt;
-        b->stick2[0] = AxisByte(p->axis[SDL_GAMEPAD_AXIS_RIGHTX]);
-        b->stick2[1] = AxisByte(p->axis[SDL_GAMEPAD_AXIS_RIGHTY]);
-        b->stick2[2] = AxisByte(p->axis[SDL_GAMEPAD_AXIS_LEFTX]);
-        b->stick2[3] = AxisByte(p->axis[SDL_GAMEPAD_AXIS_LEFTY]);
+        uint8_t st[4];
+        Sticks(p->axis, st);
+        for (int i = 0; i < 4; ++i) b->stick2[i] = st[i];
     }
-    b->buttons2 = m & 0xffff;
+    b->buttons2 = p ? m & 0xffff : 0;
     __atomic_store_n(&b->pad2, p ? 1u : 0u, __ATOMIC_RELEASE);
     b->doing = doing;
     for (int i = 0; i < 12; ++i) b->doing_downs[i] = uint8_t(b->doing_downs[i] + taps_do[i]);
@@ -494,6 +649,27 @@ void Second(const PadState* p, uint32_t doing, const uint8_t taps_do[12], const 
     b->look_y = int32_t(int64_t(g_look_y));
     b->look_wheel = int32_t(int64_t(g_look_wheel));
     b->pads = uint32_t(g_pads.size());
+}
+
+/* The third-person camera's centring button (freecam.c), as the game's mask; 0: none.  The game has to see it, so photo
+   mode leaves a button that has it alone. */
+uint32_t CenterMask() {
+    if (xsgcfg::Get("game.camera") != "free") return 0;
+    const std::string t = xsgcfg::Get("game.camera_center_button");
+    return t == "l3" ? L3 : t == "r3" ? R3 : 0;
+}
+/* A binding's actions that are its to do: photo mode's not on the camera's centring */
+uint32_t Live(const Does& d) {
+    const uint32_t c = CenterMask();
+    return c && (d.m[0] & c) ? d.m[2] & ~kPhotoMode : d.m[2];
+}
+/* Whether a gamepad binding's action would be done now (menu.cpp PadFrame): then the game does not get the button.
+   Fast-forward, the goal, the pause screen, a screenshot, the next profile and the minimap always are; the quick heal while the
+   player explores; the large map and photo mode while they can open. */
+bool Ready(uint32_t act) {
+    return (act & (kFastForward | kGoal | kPauseMenu | kScreenshot | kNextProfile | kMinimap)) ||
+           (act & kQuickHeal && pcui::Exploring() && xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off") ||
+           (act & kLargeMap && xsgui::MapReady()) || (act & kPhotoMode && xsgui::PhotoReady());
 }
 #endif
 
@@ -574,53 +750,69 @@ uint32_t FightPad(uint32_t mask) {   // hud_agws.c doing()
 void SetPlayers(int n) { g_players = n; }
 
 #ifdef XSG_GPU_SDL
-int TurboButton() {
-    const std::string t = xsgcfg::Get("game.turbo_button");
-    if (t == "extra") {   // every usual button is the game's somewhere: one it has no use for, where the controller has one
-        static const SDL_GamepadButton kExtra[] = {SDL_GAMEPAD_BUTTON_TOUCHPAD, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1,
-#ifndef _WIN32   // Windows' Game Bar has Share: held, it records a clip
-                                                   SDL_GAMEPAD_BUTTON_MISC1,
-#endif
-        };
-        for (const SDL_GamepadButton b : kExtra)
-            for (auto& [id, p] : g_pads)
-                if (p.gp && SDL_GamepadHasButton(p.gp, b)) return int(b);
-        return -1;
+namespace {
+template <class F> bool All(const Codes& c, F held) {
+    for (int x : c)
+        if (!held(x)) return false;
+    return true;
+}
+/* The gamepad settings that are not bindings */
+void ReadSettings() {
+    g_deadzone[0] = xsgcfg::GetInt("gamepad.deadzone"), g_deadzone[1] = xsgcfg::GetInt("gamepad.deadzone_right");
+    g_sens[0] = xsgcfg::GetInt("gamepad.sensitivity_left"), g_sens[1] = xsgcfg::GetInt("gamepad.sensitivity_right");
+    g_trigger[0] = xsgcfg::GetInt("gamepad.trigger_threshold"), g_trigger[1] = xsgcfg::GetInt("gamepad.trigger_threshold_right");
+    g_invert[0] = xsgcfg::GetBool("gamepad.invert_lx"), g_invert[1] = xsgcfg::GetBool("gamepad.invert_ly");
+    g_invert[2] = xsgcfg::GetBool("gamepad.invert_rx"), g_invert[3] = xsgcfg::GetBool("gamepad.invert_ry");
+    g_swap = xsgcfg::GetBool("gamepad.swap_sticks");
+    g_device = xsgcfg::Get("gamepad.device");
+    // SDL keeps a gamepad's input from a window in the background unless asked; [game] unfocused = run or mute plays on
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, xsgcfg::GetBool("gamepad.background") ? "1" : "0");
+}
+}  // namespace
+
+uint32_t KeyActs(int sc) {
+    const Codes* best = nullptr;     // the longest combination this key completes, which has it all to itself
+    for (auto& [c, d] : g_kb)
+        if (c.size() > 1 && (!best || c.size() > best->size()) && std::count(c.begin(), c.end(), sc) &&
+            All(c, [](int x) { return g_phys[x]; }))
+            best = &c;
+    if (best) return Live(g_kb[*best]);
+    auto it = g_kb.find({sc});
+    return it == g_kb.end() ? 0 : Live(it->second);
+}
+bool KeyHas(int sc, uint32_t act) {
+    for (auto& [c, d] : g_kb)
+        if ((d.m[2] & act) && std::count(c.begin(), c.end(), sc)) return true;
+    return false;
+}
+uint32_t PadActs(uint32_t b, uint32_t hit, uint32_t* held) {
+    const auto bit = [](int c) { return c == kLT ? 1u << 30 : c == kRT ? 1u << 31 : 1u << c; };
+    uint32_t eaten = 0, press = 0, hold = 0;
+    for (auto& [c, d] : g_pb)
+        if (c.size() > 1 && All(c, [&](int x) { return (b & bit(x)) != 0; })) {
+            bool now = false;
+            for (int x : c) eaten |= bit(x), now = now || (hit & bit(x));
+            hold |= Live(d);
+            if (now) press |= Live(d);
+        }
+    for (auto& [c, d] : g_pb)
+        if (c.size() == 1 && !(eaten & bit(c[0]))) {
+            if (b & bit(c[0])) hold |= Live(d);
+            if (hit & bit(c[0])) press |= Live(d);
+        }
+    *held = hold;
+    return press;
+}
+int ActPad(uint32_t act) {
+    int any = -1;
+    bool pads = false;
+    for (const auto& c : Sources(kAct | act, true)) {
+        if (c.size() != 1) continue;
+        if (any < 0) any = c[0];
+        for (auto& [id, p] : g_pads)   // one this controller has: a Touchpad is no use on an Xbox controller
+            if (p.gp && Plays(id) && (pads = true) && (c[0] >= kLT || SDL_GamepadHasButton(p.gp, SDL_GamepadButton(c[0])))) return c[0];
     }
-    return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-}
-int GoalButton() {
-    const std::string t = xsgcfg::Get("game.log_button");
-    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-    return b == TurboButton() ? -1 : b;
-}
-int HealButton() {
-    const std::string t = xsgcfg::Get("game.heal_button");
-    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-    return !xsgcfg::ModernUi() || xsgcfg::Get("game.quick_heal") == "off" || b == TurboButton() || b == GoalButton() ? -1 : b;
-}
-int MapButton() {
-    const std::string t = xsgcfg::Get("display.map_button");
-    const int b = t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-    // one press does one thing: fast-forward, then the goal and the heal (chosen by hand, the map's is a default) keep a shared button
-    return b == TurboButton() || b == GoalButton() || b == HealButton() ? -1 : b;
-}
-int CenterButton() {   // the third-person camera's (freecam.c centre): the game has to see it, so photo mode leaves it alone
-    if (xsgcfg::Get("game.camera") != "free") return -1;
-    const std::string t = xsgcfg::Get("game.camera_center_button");
-    return t == "l3" ? int(SDL_GAMEPAD_BUTTON_LEFT_STICK) : t == "r3" ? int(SDL_GAMEPAD_BUTTON_RIGHT_STICK) : -1;
-}
-int PhotoKey() {
-    const std::string t = xsgcfg::Get("display.photo_key");
-    return t == "none" ? 0 : int(SDL_GetScancodeFromName(t == "f2" ? "F2" : t == "f3" ? "F3" : t == "f4" ? "F4" : t == "f6" ? "F6" : t == "f7" ? "F7" :
-                                                         t == "f8" ? "F8" : t == "p" ? "P" : t == "home" ? "Home" : "Insert"));
-}
-uint32_t PhotoButtons() {
-    const std::string t = xsgcfg::Get("display.photo_button");
-    const int l3 = SDL_GAMEPAD_BUTTON_LEFT_STICK, r3 = SDL_GAMEPAD_BUTTON_RIGHT_STICK;
-    if (t == "l3+r3") return 1u << l3 | 1u << r3;
-    const int b = t == "l3" ? l3 : t == "r3" ? r3 : -1;
-    return b < 0 || b == TurboButton() || b == GoalButton() || b == HealButton() || b == MapButton() || b == CenterButton() ? 0 : 1u << b;
+    return pads ? -1 : any;
 }
 #endif
 
@@ -631,8 +823,7 @@ void Init(GpuPad* pad, HudBack* back, bool sdl) {
     std::memset((void*)back, 0, sizeof *back);
 #ifdef XSG_GPU_SDL
     g_sdl = sdl;
-    g_deadzone = xsgcfg::GetInt("gamepad.deadzone");
-    g_trigger = xsgcfg::GetInt("gamepad.trigger_threshold");
+    ReadSettings();
     MakeMaps();   // also without SDL events: the menu shows and edits the bindings
     if (!sdl) return;
     if (const char* t = xsgcfg::CStr("debug.input_test"); t && *t) ParseTest(t);
@@ -641,7 +832,7 @@ void Init(GpuPad* pad, HudBack* back, bool sdl) {
         for (int i = 0; i < n; ++i) Open(ids[i]);
         SDL_free(ids);
     }
-    Log("ready: keyboard (%zu keys), %d gamepad(s), hotplug on", g_keymap.size(), n);
+    Log("ready: keyboard (%zu bindings), %d gamepad(s), hotplug on", g_kb.size(), n);
 #else
     (void)sdl;
 #endif
@@ -655,15 +846,18 @@ bool Event(const SDL_Event& e) {
     case SDL_EVENT_KEY_UP:
         if (e.key.repeat) return true;   // (a key held through a menu, whose g_keys were cleared, stays up until pressed again)
         if (e.key.scancode < SDL_SCANCODE_COUNT) {
-            if (e.type == SDL_EVENT_KEY_DOWN && !g_keys[e.key.scancode]) ++g_key_downs[e.key.scancode];
-            g_keys[e.key.scancode] = e.type == SDL_EVENT_KEY_DOWN;
+            const int sc = e.key.scancode;
+            if (e.type == SDL_EVENT_KEY_DOWN && !g_keys[sc]) ++g_key_downs[sc], g_key_t[sc] = xsgrate::Ns();
+            g_keys[sc] = e.type == SDL_EVENT_KEY_DOWN;
+            if (!g_keys[sc]) g_key_eat[sc] = false;
         }
         if (g_fight && e.type == SDL_EVENT_KEY_DOWN)   // a key for what the mouse does as well
-            if (auto f = g_fightmap.find(e.key.scancode); f != g_fightmap.end() &&
-                f->second & (HUD_DO_LEFT | HUD_DO_RIGHT | HUD_DO_BOTH | HUD_DO_TURN_LEFT | HUD_DO_TURN_RIGHT)) g_fight_by_mouse = false;
+            if (auto f = g_kb.find({int(e.key.scancode)}); f != g_kb.end() &&
+                f->second.m[1] & (HUD_DO_LEFT | HUD_DO_RIGHT | HUD_DO_BOTH | HUD_DO_TURN_LEFT | HUD_DO_TURN_RIGHT)) g_fight_by_mouse = false;
         return true;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         std::memset(g_keys, 0, sizeof g_keys);  // no stuck keys after alt-tab
+        std::memset(g_key_eat, 0, sizeof g_key_eat);
         return false;
     case SDL_EVENT_GAMEPAD_ADDED: Open(e.gdevice.which); return true;
     case SDL_EVENT_GAMEPAD_REMOVED: {
@@ -682,7 +876,9 @@ bool Event(const SDL_Event& e) {
             PadState& p = it->second;
             if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && !p.btn[e.gbutton.button]) {
                 ++p.downs[e.gbutton.button];
+                p.t[e.gbutton.button] = xsgrate::Ns();
                 if (e.gbutton.button < 30) p.menu_taps |= 1u << e.gbutton.button;
+                g_last = e.gbutton.which;
             }
             p.btn[e.gbutton.button] = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         }
@@ -694,13 +890,14 @@ bool Event(const SDL_Event& e) {
         if (it != g_pads.end() && e.gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) {
             PadState& p = it->second;
             const int t = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? 0 : e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER ? 1 : -1;
-            if (t >= 0 && p.axis[e.gaxis.axis] <= g_trigger && e.gaxis.value > g_trigger) {   // a trigger pulled is a press too
-                ++p.downs[SDL_GAMEPAD_BUTTON_COUNT + t];
+            if (t >= 0 && p.axis[e.gaxis.axis] <= g_trigger[t] && e.gaxis.value > g_trigger[t]) {   // a trigger pulled is a press too
+                ++p.downs[kLT + t];
+                p.t[kLT + t] = xsgrate::Ns();
                 p.menu_taps |= 1u << (30 + t);
             }
             p.axis[e.gaxis.axis] = e.gaxis.value;
         }
-        if (std::abs(int(e.gaxis.value)) > 16000) g_using_pad = true;   // not a stick that rests off its centre
+        if (std::abs(int(e.gaxis.value)) > 16000) g_using_pad = true, g_last = e.gaxis.which;   // not a stick that rests off its centre
         return true;
     }
     default: return false;
@@ -716,7 +913,7 @@ int Layout() {
     if (l == "playstation") return kPlayStation;
     if (l == "nintendo") return kNintendo;
     for (auto& [id, p] : g_pads) {
-        if (!p.gp) continue;
+        if (!p.gp || !Plays(id)) continue;
         switch (SDL_GetGamepadType(p.gp)) {
         case SDL_GAMEPAD_TYPE_PS3:
         case SDL_GAMEPAD_TYPE_PS4:
@@ -731,16 +928,25 @@ int Layout() {
     return kXbox;
 }
 
+void Watch(const SDL_Event& e) {
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) std::memset(g_phys, 0, sizeof g_phys);
+    if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && e.key.scancode < SDL_SCANCODE_COUNT) g_phys[e.key.scancode] = e.key.down;
+}
+
 void SettingsChanged() {
-    g_deadzone = xsgcfg::GetInt("gamepad.deadzone");
-    g_trigger = xsgcfg::GetInt("gamepad.trigger_threshold");
+    ReadSettings();
     if (SouthConfirms() != g_south) MakeMaps();
+}
+void Reload() {
+    ReadSettings();
+    MakeMaps();
 }
 #else
 void KeyboardUsed() {}
 bool UsingPad() { return false; }
 int Layout() { return kXbox; }
 void SettingsChanged() {}
+void Reload() {}
 #endif
 
 void BeginFrame(uint32_t frame) {
@@ -783,6 +989,31 @@ void Steer(const uint8_t* st, uint32_t buttons) {
     was_x = x, was_y = y, was_pad = pad;
     g_steered.store(xsgrate::Ns(), std::memory_order_relaxed);
 }
+#ifdef XSG_GPU_SDL
+/* [modes]: a button held by one press and let go by the next (toggle), or pressed again and again while held (turbo) */
+uint32_t g_latch;            // toggles that are on
+void Modes(uint32_t* m, uint8_t taps[16], int64_t now) {
+    static uint32_t was_raw, was_out;
+    static int64_t since[16];
+    uint32_t out = 0, raw = *m & 0xffff, moded = 0;
+    for (int b = 0; b < 16; ++b) {
+        const uint32_t bit = 1u << b;
+        if (!g_mode[b]) continue;
+        moded |= bit;
+        if (g_mode[b] == 1) {
+            if (taps[b] & 1) g_latch ^= bit;
+            out |= g_latch & bit;
+        } else if (raw & bit) {
+            if (taps[b] || !(was_raw & bit)) since[b] = now;
+            if ((now - since[b]) * 2 * g_rate[b] / 1'000'000'000 % 2 == 0) out |= bit;
+        } else if (taps[b]) out |= bit;   // a tap shorter than a publish: one press
+        taps[b] = out & ~was_out & bit ? 1 : 0;
+    }
+    g_latch &= moded;
+    was_raw = raw, was_out = out;
+    *m = (*m & ~moded) | out;
+}
+#endif
 }  // namespace
 int64_t Steered() { return g_steered.load(std::memory_order_relaxed); }
 
@@ -817,56 +1048,82 @@ void Publish() {
         for (int b = 0; b < 16 && n; ++b)
             if (bits >> b & 1) t[b] = uint8_t(t[b] + n);
     };
-    for (int s = 0; s < SDL_SCANCODE_COUNT; ++s)
-        if (g_keys[s] || g_key_downs[s]) {
-            const bool held = g_keys[s];
-            const int n = g_key_downs[s];
-            g_key_downs[s] = 0;
-            if (g_fight)
-                if (auto f = g_fightmap.find(SDL_Scancode(s)); f != g_fightmap.end()) {
-                    if (held) doing |= f->second & ~kFight;
-                    tap(taps_do, f->second & ~kFight, n);
-                    continue;
-                }
-            if (g_look_keys && s >= SDL_SCANCODE_RIGHT && s <= SDL_SCANCODE_UP) {
-                if (held) m |= s == SDL_SCANCODE_RIGHT ? RS_RIGHT : s == SDL_SCANCODE_LEFT ? RS_LEFT : s == SDL_SCANCODE_DOWN ? RS_DOWN : RS_UP;
-                continue;
-            }
-            auto it = g_keymap.find(SDL_Scancode(s));
-            if (it == g_keymap.end()) continue;
-            const uint32_t k = g_fight ? it->second & (0x00ff0000u | UP | DOWN | LEFT | RIGHT | STA | SEL) : it->second;
-            if (held) m |= k;
-            tap(taps, k, n);
+    const int64_t now = xsgrate::Ns();
+    const auto arrow = [](int s) { return s >= SDL_SCANCODE_RIGHT && s <= SDL_SCANCODE_UP; };
+    // a key's or a combination's part: the fight's, or of the game's only those that walk and pause, in a fight
+    const auto key = [&](const Does& d, bool held, int n) {
+        if (g_fight && d.m[1]) {
+            if (held) doing |= d.m[1];
+            tap(taps_do, d.m[1], n);
+            return;
         }
+        const uint32_t k = g_fight ? d.m[0] & (0x00ff0000u | UP | DOWN | LEFT | RIGHT | STA | SEL) : d.m[0];
+        if (held) m |= k;
+        tap(taps, k, n);
+    };
+    for (auto& [c, d] : g_kb) {   // combinations first: one that is held has its keys until they are let go
+        if (c.size() < 2) continue;
+        const bool on = All(c, [](int x) { return g_keys[x]; });
+        bool& was = g_key_on[c];
+        if (on) for (int x : c) g_key_eat[x] = true;
+        key(d, on, on && !was);
+        was = on;
+    }
+    for (int s = SDL_SCANCODE_RIGHT; g_look_keys && s <= SDL_SCANCODE_UP; ++s)
+        if (g_keys[s] && !g_key_eat[s]) m |= s == SDL_SCANCODE_RIGHT ? RS_RIGHT : s == SDL_SCANCODE_LEFT ? RS_LEFT : s == SDL_SCANCODE_DOWN ? RS_DOWN : RS_UP;
+    const auto waits = [&](bool held, int64_t t, int part, int c) { return held && g_parts[part].count(c) && now - t < kGrace; };
+    for (auto& [c, d] : g_kb) {
+        const int s = c[0];
+        if (c.size() != 1 || (!g_keys[s] && !g_key_downs[s]) || g_key_eat[s] || waits(g_keys[s], g_key_t[s], 0, s)) continue;
+        if (g_look_keys && arrow(s) && !(g_fight && d.m[1])) continue;
+        key(d, g_keys[s], g_key_downs[s]);
+    }
+    for (int s = 0; s < SDL_SCANCODE_COUNT; ++s)   // (a key waiting for its combination keeps its presses)
+        if (!waits(g_keys[s], g_key_t[s], 0, s) || g_key_eat[s]) g_key_downs[s] = 0;
     int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
-    const int turbo = TurboButton(), goal = GoalButton();   // fast-forward's and the goal's buttons (menu.cpp) are not the game's
-    const int map = xsgui::MapReady() ? MapButton() : -1;   // nor the large map's, while it can open
-    const int heal = pcui::Exploring() ? HealButton() : -1; // nor the quick heal's, while the player explores
-    const uint32_t pb = PhotoButtons(), photo = pb && !(pb & (pb - 1)) && xsgui::PhotoReady() ? pb : 0;   // nor photo mode's one button
+    uint32_t m2 = 0;
     const PadState* second = g_players > 1 && !g_pads.empty() ? &g_pads.rbegin()->second : nullptr;   // the one connected last
+    bool lt_l2 = false, rt_r2 = false;   // the triggers press L2 and R2: they give their pressure too
+    if (auto it = g_pb.find({kLT}); it != g_pb.end()) lt_l2 = it->second.m[0] == L2;
+    if (auto it = g_pb.find({kRT}); it != g_pb.end()) rt_r2 = it->second.m[0] == R2;
     for (auto& [id, p] : g_pads) {
-        uint8_t* t = &p == second ? taps2 : taps;
-        for (int b = 0; b < kRT + 1; ++b)   // let go of, or pressed again
-            if (p.stale[b] && (p.downs[b] || !(b < kLT ? p.btn[b] : p.axis[b == kLT ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger)))
-                p.stale[b] = false;
-        for (auto& [b, mask] : g_padmap)
-            if (&p == second || (b != turbo && b != goal && b != map && b != heal && !(photo >> b & 1))) {
-                if (p.btn[b] && !p.stale[b] && &p != second) m |= mask;
-                tap(t, mask, p.downs[b]);
+        const bool first = &p != second;
+        if (first && !Plays(id)) { std::memset(p.downs, 0, sizeof p.downs); continue; }
+        uint8_t* t = first ? taps : taps2;
+        uint32_t& to = first ? m : m2;
+        for (int b = 0; b < kRT + 1; ++b) {   // let go of, or pressed again
+            if (p.stale[b] && (p.downs[b] || !Held(p, b))) p.stale[b] = false;
+            if (p.eat[b] && !Held(p, b)) p.eat[b] = false;
+        }
+        for (auto& [c, d] : g_pb) {
+            if (c.size() < 2) continue;
+            const bool on = All(c, [&](int x) { return Held(p, x) && !(first && p.stale[x]); });
+            bool& was = p.on[c];
+            if (on) for (int x : c) p.eat[x] = true;
+            if (!first || !Ready(Live(d))) {
+                if (on) to |= d.m[0];
+                tap(t, d.m[0], on && !was);
             }
-        tap(t, g_lt, p.downs[kLT]);
-        tap(t, g_rt, p.downs[kRT]);
-        std::memset(p.downs, 0, sizeof p.downs);
-        if (&p == second) continue;
+            was = on;
+        }
+        for (auto& [c, d] : g_pb) {
+            const int b = c[0];
+            if (c.size() != 1 || p.eat[b] || (first && waits(Held(p, b), p.t[b], 1, b))) continue;
+            if (first && Ready(Live(d))) continue;   // the port's, as long as it can do it (menu.cpp)
+            if (Held(p, b) && !(first && p.stale[b])) to |= d.m[0];
+            tap(t, d.m[0], p.downs[b]);
+        }
+        for (int b = 0; b < kRT + 1; ++b)
+            if (!first || !waits(Held(p, b), p.t[b], 1, b) || p.eat[b]) p.downs[b] = 0;
+        if (!first) continue;
         for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
             if (std::abs(p.axis[a]) > std::abs(ax[a]) && !(a == SDL_GAMEPAD_AXIS_LEFT_TRIGGER && p.stale[kLT]) &&
                 !(a == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER && p.stale[kRT])) ax[a] = p.axis[a];
     }
-    Second(second, doing, taps_do, taps2);
-    if (ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger) m |= g_lt;
-    if (ax[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger) m |= g_rt;
-    uint8_t st[4] = {AxisByte(ax[SDL_GAMEPAD_AXIS_RIGHTX]), AxisByte(ax[SDL_GAMEPAD_AXIS_RIGHTY]),
-                     AxisByte(ax[SDL_GAMEPAD_AXIS_LEFTX]), AxisByte(ax[SDL_GAMEPAD_AXIS_LEFTY])};
+    Second(second, m2, doing, taps_do, taps2);
+    Modes(&m, taps, now);
+    uint8_t st[4];
+    Sticks(ax, st);
     // Keyboard stick targets push the stick to its edge.
     if (m & LS_LEFT) st[2] = 0x00;
     if (m & LS_RIGHT) st[2] = 0xff;
@@ -881,8 +1138,8 @@ void Publish() {
     for (int i = 0; i < 12; ++i) pr[i] = (buttons & kPressBit[i]) ? 0xff : 0;
     // Analog triggers give real L2/R2 pressure when mapped to them.
     auto trig = [](int v) { return uint8_t(v <= 0 ? 0 : v >= 32767 ? 255 : v >> 7); };
-    if (g_lt == L2 && ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger) pr[10] = trig(ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER]);
-    if (g_rt == R2 && ax[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger) pr[11] = trig(ax[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER]);
+    if (lt_l2 && buttons & L2 && ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger[0]) pr[10] = trig(ax[SDL_GAMEPAD_AXIS_LEFT_TRIGGER]);
+    if (rt_r2 && buttons & R2 && ax[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger[1]) pr[11] = trig(ax[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER]);
     uint32_t gamepads = 0;
     for (auto& [id, p] : g_pads) gamepads += p.gp != nullptr;
 
@@ -910,13 +1167,15 @@ void SetMenuOpen(bool open) {
     if (g_menu_open && !open)
         for (auto& [id, p] : g_pads) {
             for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) p.stale[b] = p.btn[b];
-            p.stale[kLT] = p.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger;
-            p.stale[kRT] = p.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger;
+            p.stale[kLT] = Held(p, kLT);
+            p.stale[kRT] = Held(p, kRT);
         }
 #endif
     g_menu_open = open;
 #ifdef XSG_GPU_SDL
     std::memset(g_keys, 0, sizeof g_keys);   // no key held across the menu
+    std::memset(g_key_eat, 0, sizeof g_key_eat);
+    if (open) g_latch = 0;                   // nor a toggle
     Untap();
 #endif
 }
@@ -929,10 +1188,10 @@ uint32_t TargetMask(const char* name) {
 std::string TargetNames(uint32_t m) {
     if (!m) return "NONE";
     std::string r;
-    const uint32_t fight = m & kFight;              // its actions have the bits of the pad's buttons
+    const uint32_t space = m & (kFight | kAct);     // the fight's and the port's have the bits of the pad's buttons
     for (auto& k : kTargets) {
-        if (!k.mask || (k.mask & kFight) != fight || !std::strcmp(k.name, "X") || !std::strcmp(k.name, "O")) continue;
-        const uint32_t bits = k.mask & ~kFight;
+        if (!k.mask || (k.mask & (kFight | kAct)) != space || !std::strcmp(k.name, "X") || !std::strcmp(k.name, "O")) continue;
+        const uint32_t bits = k.mask & ~(kFight | kAct);
         if ((m & bits) == bits) { r += r.empty() ? "" : "+"; r += k.name; m &= ~bits; }
     }
     return r;
@@ -945,10 +1204,11 @@ bool MenuPad(uint32_t* buttons, int* lx, int* ly) {
     bool any = false;
     for (auto& [id, p] : g_pads) {
         any = any || p.gp != nullptr || id == kTestPad;
+        if (!Plays(id)) { p.menu_taps = 0; continue; }
         for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && i < 32; ++i)
             if (p.btn[i]) b |= 1u << i;
-        if (p.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] > g_trigger) b |= 1u << 30;
-        if (p.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] > g_trigger) b |= 1u << 31;
+        if (Held(p, kLT)) b |= 1u << 30;
+        if (Held(p, kRT)) b |= 1u << 31;
         b |= p.menu_taps;      // a tap that came and went since the last frame: down for this one, up the next
         p.menu_taps = 0;
         if (std::abs(p.axis[SDL_GAMEPAD_AXIS_LEFTX]) > std::abs(x)) x = p.axis[SDL_GAMEPAD_AXIS_LEFTX];
@@ -970,29 +1230,16 @@ void PadAxes(int axes[6]) {
 }
 
 std::vector<std::pair<int, uint32_t>> KeyBinds(bool fight) {
-    const auto& m = fight ? g_fightmap : g_keymap;
-    return {m.begin(), m.end()};
-}
-std::vector<std::pair<int, uint32_t>> PadBinds() {
-    std::vector<std::pair<int, uint32_t>> v(g_padmap.begin(), g_padmap.end());
-    v.push_back({kLT, g_lt});
-    v.push_back({kRT, g_rt});
+    std::vector<std::pair<int, uint32_t>> v;
+    for (auto& [c, d] : g_kb)
+        if (c.size() == 1 && d.m[fight ? 1 : 0]) v.push_back({c[0], fight ? kFight | d.m[1] : d.m[0]});
     return v;
 }
-void SetKeyBind(int scancode, uint32_t mask, bool fight, bool second) {
-    fight = fight || mask & kFight;
-    auto& m = fight ? g_fightmap : g_keymap;
-    auto& s = fight ? g_fightsecond : g_second;
-    if (mask) m[SDL_Scancode(scancode)] = mask;
-    else m.erase(SDL_Scancode(scancode));
-    if (mask && second) s.insert(SDL_Scancode(scancode));
-    else s.erase(SDL_Scancode(scancode));
-}
-void SetPadBind(int button, uint32_t mask) {
-    if (button == kLT) g_lt = mask;
-    else if (button == kRT) g_rt = mask;
-    else if (mask) g_padmap[button] = mask;
-    else g_padmap.erase(button);
+std::vector<std::pair<int, uint32_t>> PadBinds() {
+    std::vector<std::pair<int, uint32_t>> v;
+    for (auto& [c, d] : g_pb)
+        if (c.size() == 1) v.push_back({c[0], d.m[0]});
+    return v;
 }
 const char* PadButtonName(int b) {
     if (b == kLT) return "lefttrigger";
@@ -1047,23 +1294,33 @@ std::string KeyLabel(int scancode) {
     const std::string printed = SDL_GetKeyName(SDL_GetKeyFromScancode(SDL_Scancode(scancode), SDL_KMOD_NONE, false));
     return printed.empty() ? n : printed;
 }
-/* The key to show for a button: one the player chose before the defaults, those in their order; what he gave as its
-   second comes second, if there is another. */
-int KeyFor(uint32_t mask, bool second) {
-    const bool fight = mask & kFight;
-    const auto &map = fight ? g_fightmap : g_keymap, &def = fight ? g_def_fightmap : g_def_keymap;
-    const auto& other = fight ? g_fightsecond : g_second;
-    std::vector<int> first, then;
-    for (auto& [sc, m] : map)
-        if (auto d = def.find(sc); m == mask && (other.count(sc) || d == def.end() || d->second != m)) (other.count(sc) ? then : first).push_back(sc);
-    const auto plain = [&](SDL_Scancode sc) {
-        if (auto it = map.find(sc), d = def.find(sc); it != map.end() && it->second == mask && d->second == mask && !other.count(sc)) first.push_back(sc);
-    };
-    if (fight) for (auto& k : kDefFight) plain(k.sc);
-    else for (auto& k : kDefKeys) plain(k.sc);
+/* The bindings that do a target, in the order to show them: those the player chose before the defaults, those in their
+   order; what the player gave as its second comes second, if there is another. */
+std::vector<std::vector<int>> Sources(uint32_t target, bool pad) {
+    const int sp = SpaceOf(target);
+    const uint32_t bits = target & ~kFlag[sp];
+    std::vector<Codes> first, then;
+    if (!bits) return first;
+    const auto& map = pad ? g_pb : g_kb;
+    const auto& def = pad ? g_def_pb : g_def_kb;
+    const auto has = [&](const Does& d) { return (d.m[sp] & bits) == bits; };
+    const auto dflt = [&](const Codes& c) { auto it = def.find(c); return it != def.end() && has(it->second); };
+    for (auto& [c, d] : map)
+        if (has(d) && (d.second[sp] || !dflt(c))) (d.second[sp] ? then : first).push_back(c);
+    for (const Codes& c : g_def_order[pad])
+        if (auto it = map.find(c); it != map.end() && has(it->second) && dflt(c) && !it->second.second[sp] &&
+            std::find(first.begin(), first.end(), c) == first.end()) first.push_back(c);
     if (first.empty()) first.swap(then);
-    then.insert(then.end(), first.begin() + (first.empty() ? 0 : 1), first.end());
-    return !second ? (first.empty() ? -1 : first[0]) : then.empty() ? -1 : then[0];
+    if (first.empty()) return first;
+    then.insert(then.begin(), first[0]);
+    then.insert(then.end(), first.begin() + 1, first.end());
+    return then;
+}
+int KeyFor(uint32_t mask, bool second) {
+    int n = 0;
+    for (const Codes& c : Sources(mask, false))
+        if (c.size() == 1 && n++ == int(second)) return c[0];
+    return -1;
 }
 std::string PadLabel(int b, int make) {
     static const char* const kFace[3][4] = {{"A", "B", "X", "Y"}, {"Cross", "Circle", "Square", "Triangle"}, {"B", "A", "Y", "X"}};
@@ -1082,64 +1339,157 @@ std::string PadLabel(int b, int make) {
     for (auto& n : kNames) if (n.b == b) return n.s[l];
     return PadButtonName(b);
 }
+std::string SrcLabel(bool pad, const std::vector<int>& codes) {
+    std::string s;
+    for (int c : codes) s += (s.empty() ? "" : " + ") + (pad ? PadLabel(c) : KeyLabel(c));
+    return s;
+}
 std::string KeyNameFor(uint32_t mask) {
-    const int sc = KeyFor(mask);
-    return sc < 0 ? "" : KeyLabel(sc);
+    const auto v = Sources(mask, false);
+    return v.empty() ? "" : SrcLabel(false, v[0]);
 }
 int PadButtonFor(uint32_t mask) {
     if (mask & kFight) {
         mask = FightPad(mask);
         if (!mask) return -1;
     }
-    for (auto& [b, m] : g_padmap)
-        if (m == mask) return b;
-    return g_lt == mask ? kLT : g_rt == mask ? kRT : -1;
+    for (const Codes& c : Sources(mask, true))
+        if (c.size() == 1) return c[0];
+    return -1;
 }
 
-/* The remapping as settings.ini entries: only what differs from the defaults
-   (NONE for an unbound default), so the defaults can change later. */
+std::vector<uint32_t> Targets(bool pad, const std::vector<int>& codes, bool fight) {
+    std::vector<uint32_t> v;
+    const auto& map = pad ? g_pb : g_kb;
+    auto it = map.find(Sorted(codes));
+    if (it == map.end()) return v;
+    for (auto& k : kTargets) {
+        const int sp = SpaceOf(k.mask);
+        const uint32_t bits = k.mask & ~kFlag[sp];
+        if (bits && (sp == 1) == fight && (bits & (bits - 1)) == 0 && std::strcmp(k.name, "X") && std::strcmp(k.name, "O") &&
+            (it->second.m[sp] & bits)) v.push_back(k.mask);
+    }
+    return v;
+}
+void Bind(bool pad, const std::vector<int>& codes, uint32_t target, bool only, bool second) {
+    const int sp = SpaceOf(target);
+    Does& d = (pad ? g_pb : g_kb)[Sorted(codes)];
+    if (only && sp == 1) d.m[1] = 0;
+    else if (only) d.m[0] = d.m[2] = 0;
+    d.m[sp] |= target & ~kFlag[sp];
+    d.second[sp] = second;
+    Parts();
+}
+void Unbind(bool pad, const std::vector<int>& codes, uint32_t target) {
+    auto& map = pad ? g_pb : g_kb;
+    auto it = map.find(Sorted(codes));
+    if (it == map.end()) return;
+    const int sp = SpaceOf(target);
+    Does& d = it->second;
+    d.m[sp] &= ~(target & ~kFlag[sp]);
+    d.second[sp] = d.second[sp] && d.m[sp];
+    if (!d.m[0] && !d.m[1] && !d.m[2] && !g_def_pb.count(it->first) && !g_def_kb.count(it->first)) map.erase(it);
+    Parts();
+}
+void ResetOne(uint32_t target) {
+    const int sp = SpaceOf(target);
+    const uint32_t bits = target & ~kFlag[sp];
+    for (int pad = 0; pad < 2; ++pad) {
+        auto& map = pad ? g_pb : g_kb;
+        for (auto& [c, d] : map) d.m[sp] &= ~bits, d.second[sp] = d.second[sp] && d.m[sp];
+        for (auto& [c, d] : pad ? g_def_pb : g_def_kb)
+            if ((d.m[sp] & bits) == bits) map[c].m[sp] |= bits;
+    }
+    if (!sp && bits <= 0xffff && !(bits & (bits - 1))) g_mode[__builtin_ctz(bits)] = 0;
+    Parts();
+    SaveBinds();
+}
+bool IsDefault(uint32_t target) {
+    if (Mode(target)) return false;
+    const int sp = SpaceOf(target);
+    const uint32_t bits = target & ~kFlag[sp];
+    for (int pad = 0; pad < 2; ++pad) {
+        const auto& map = pad ? g_pb : g_kb;
+        const auto& def = pad ? g_def_pb : g_def_kb;
+        const auto has = [&](const std::map<Codes, Does>& m, const Codes& c) {
+            auto it = m.find(c);
+            return it != m.end() && (it->second.m[sp] & bits) == bits;
+        };
+        for (const auto* m : {&map, &def})
+            for (auto& [c, d] : *m)
+                if (has(map, c) != has(def, c)) return false;
+    }
+    return true;
+}
+int Mode(uint32_t target) {
+    if (SpaceOf(target) || !target || target > 0xffff || (target & (target - 1))) return 0;
+    const int b = __builtin_ctz(target);
+    return g_mode[b] == 2 ? g_rate[b] : g_mode[b];
+}
+void SetMode(uint32_t target, int mode) {
+    if (SpaceOf(target) || !target || target > 0xffff || (target & (target - 1))) return;
+    const int b = __builtin_ctz(target);
+    g_mode[b] = uint8_t(mode >= 2 ? 2 : mode);
+    g_rate[b] = uint8_t(mode >= 2 ? std::clamp(mode, 2, 30) : 10);
+    g_latch &= ~target;
+    SaveBinds();
+}
+
+bool StickView(int raw[6], uint8_t given[4]) {
+    int ax[SDL_GAMEPAD_AXIS_COUNT] = {};
+    bool any = false;
+    for (auto& [id, p] : g_pads) {
+        if (!Plays(id) || (!p.gp && id != kTestPad)) continue;
+        any = true;
+        for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a)
+            if (std::abs(p.axis[a]) > std::abs(ax[a])) ax[a] = p.axis[a];
+    }
+    const int k[6] = {SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY,
+                      SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER};
+    for (int i = 0; i < 6; ++i) raw[i] = ax[k[i]];
+    Sticks(ax, given);
+    return any;
+}
+std::vector<std::pair<std::string, std::string>> PadList() {
+    std::vector<std::pair<std::string, std::string>> v;
+    for (auto& [id, p] : g_pads)
+        if (p.gp) v.push_back({p.guid, SDL_GetGamepadName(p.gp) ? SDL_GetGamepadName(p.gp) : "Controller"});
+    return v;
+}
+
+/* The bindings as settings.ini entries: only what differs from the defaults (NONE for an unbound default), so the
+   defaults can change later. */
 void SaveBinds() {
-    auto& kb = xsgcfg::Raw("keyboard");
-    kb.clear();
-    for (auto& [sc, m] : g_def_keymap)
-        if (!g_keymap.count(sc)) kb[SDL_GetScancodeName(sc)] = "NONE";
-    for (auto& [sc, m] : g_keymap) {
-        auto d = g_def_keymap.find(sc);
-        const bool second = m && g_second.count(sc);
-        if (second || d == g_def_keymap.end() || d->second != m) kb[SDL_GetScancodeName(sc)] = TargetNames(m) + (second ? ", second" : "");
+    for (auto& s : kSections) {
+        auto& raw = xsgcfg::Raw(s.name);
+        for (auto it = raw.begin(); it != raw.end();) it = s.pad && !s.space && TableKey(it->first) ? std::next(it) : raw.erase(it);
+        const auto& map = s.pad ? g_pb : g_kb;
+        const auto& def = s.pad ? g_def_pb : g_def_kb;
+        const int sp = s.space;
+        for (auto& [c, d] : def)
+            if (auto it = map.find(c); d.m[sp] && (it == map.end() || !it->second.m[sp])) raw[CodesName(s.pad, c)] = "NONE";
+        for (auto& [c, d] : map) {
+            if (!d.m[sp]) continue;
+            auto it = def.find(c);
+            const uint32_t was = it == def.end() ? 0 : it->second.m[sp];
+            // a key the game has too says its action, or the defaults would give it to the game alone (MakeMaps)
+            if (d.second[sp] || was != d.m[sp] || (!s.pad && sp == 2 && d.m[0]))
+                raw[CodesName(s.pad, c)] = TargetNames(d.m[sp] | kFlag[sp]) + (d.second[sp] ? ", second" : "");
+        }
     }
-    auto& fk = xsgcfg::Raw("keyboard_agws");
-    fk.clear();
-    for (auto& [sc, m] : g_def_fightmap)
-        if (!g_fightmap.count(sc)) fk[SDL_GetScancodeName(sc)] = "NONE";
-    for (auto& [sc, m] : g_fightmap) {
-        auto d = g_def_fightmap.find(sc);
-        const bool second = g_fightsecond.count(sc);
-        if (second || d == g_def_fightmap.end() || d->second != m) fk[SDL_GetScancodeName(sc)] = TargetNames(m) + (second ? ", second" : "");
-    }
-    auto& gp = xsgcfg::Raw("gamepad");
-    for (auto it = gp.begin(); it != gp.end();) it = TableKey(it->first) ? std::next(it) : gp.erase(it);
-    auto cur = g_padmap;
-    cur[kLT] = g_lt;
-    cur[kRT] = g_rt;
-    for (auto& [b, m] : g_def_padmap)
-        if (!cur.count(b) || (cur[b] == 0 && m)) gp[PadButtonName(b)] = "NONE";
-    for (auto& [b, m] : cur) {
-        auto d = g_def_padmap.find(b);
-        if (m && (d == g_def_padmap.end() || d->second != m)) gp[PadButtonName(b)] = TargetNames(m);
-    }
+    auto& modes = xsgcfg::Raw("modes");
+    modes.clear();
+    for (int b = 0; b < 16; ++b)
+        if (g_mode[b]) modes[TargetNames(1u << b)] = g_mode[b] == 1 ? std::string("toggle") : "turbo " + std::to_string(g_rate[b]);
     xsgcfg::RawChanged();
 }
 
 void ResetBinds(bool keyboard, bool gamepad) {
-    if (keyboard) g_keymap = g_def_keymap, g_fightmap = g_def_fightmap, g_second.clear(), g_fightsecond.clear();
-    if (gamepad) {
-        g_padmap = g_def_padmap;
-        g_padmap.erase(kLT);
-        g_padmap.erase(kRT);
-        g_lt = L2;
-        g_rt = R2;
-    }
+    if (keyboard) g_kb = g_def_kb;
+    if (gamepad) g_pb = g_def_pb;
+    std::memset(g_mode, 0, sizeof g_mode);
+    g_latch = 0;
+    Parts();
     SaveBinds();
 }
 #endif
