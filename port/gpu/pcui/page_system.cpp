@@ -963,6 +963,21 @@ void Seek(const std::string& q) {
     }
     if (words.empty()) return;
     std::vector<Section>& all = Sections();
+    /* Words players use for a whole section or a place in it, which no row says ("mods", "rebind"), and words for what the rows
+       call otherwise ("widescreen": the aspect ratio) */
+    static const struct { const char* word; const char* section; const char* head; } kPlaces[] = {
+        {"rebind", "Controls", "Key bindings"}, {"remap", "Controls", "Key bindings"}, {"keybinding", "Controls", "Key bindings"},
+        {"binding", "Controls", "Key bindings"}, {"keybind", "Controls", "Key bindings"}, {"texturepack", "Mods", ""}};
+    static const struct { const char* word; const char* also; } kAlso[] = {{"widescreen", "aspect"}, {"brightnes", "hdr"}};
+    std::string whole;
+    for (const std::string& w : words) whole += w;
+    for (const auto& p : kPlaces)
+        if (whole == p.word) return Jump(p.section, p.head);
+    for (size_t i = 2; i < all.size(); ++i) {   // a section's own name: "mods", "controls", "audio"
+        std::string n = Plain(all[i].name);
+        if (n.size() > 3 && n.back() == 's') n.pop_back();
+        if (whole == n) return Jump(all[i].name, "");
+    }
     std::vector<Row> found;
     std::vector<std::string> had;
     for (size_t i = 2; i < all.size(); ++i) {   // past Essentials and the results: each row where it lives
@@ -973,7 +988,11 @@ void Seek(const std::string& q) {
             for (const Opt& o : r.opts) hay += std::string(" ") + o.label + " " + o.help;
             hay = Plain(hay);
             bool all_ = true;
-            for (const std::string& w : words) all_ = all_ && hay.find(w) != std::string::npos;
+            for (const std::string& w : words) {
+                bool has = hay.find(w) != std::string::npos;
+                for (const auto& a : kAlso) has = has || (w == a.word && hay.find(a.also) != std::string::npos);
+                all_ = all_ && has;
+            }
             const std::string id = r.key + "/" + r.name;
             if (!all_ || std::find(had.begin(), had.end(), id) != had.end()) continue;   // Accessibility repeats some
             had.push_back(id);
