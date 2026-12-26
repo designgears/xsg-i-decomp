@@ -85,6 +85,7 @@ extern int xsg_in_game;
 extern void tyaElevatorTask(void *peer, int field_offset);
 /* xgl_jpeg.c: the encoder's header (quantizers and Huffman tables included), base quantizers, order */
 extern unsigned char headerALL[0x26F], LQTableOrg_1[64], CQTableOrg_2[64], ZigZag[64];
+int pm_save_thumb_ok(const unsigned char *jpeg, int size);  /* pm_thumb.c */
 
 /* GameLoopState (game.c GameLoopStateLayout_CG) */
 enum { GL_ACTOR = 0x04, GL_KIND = 0x0C, GL_FLAGS = 0x10, GL_SCENE = 0x18, GL_BATTLE = 0x1C, GL_ENTRANCE = 0x52,
@@ -678,21 +679,13 @@ static void image_thumb_set(unsigned char *dst, const unsigned char *rgb, int w,
 }
 
 /* A PS2 save's own picture as RGB (malloc'd), by the game's decoder.  That one trusts its input: only a
-   picture with the frame header the game itself writes, and an end, is given to it. */
+   picture the game itself could have written is given to it (pm_thumb.c). */
 static unsigned char *image_thumb_get(const unsigned char *jpeg)
 {
     struct { uint32_t source, destination; unsigned char zero[24]; } req;
     unsigned char *rgba, *rgb;
-    int end = 0;
 
-    if (memcmp(jpeg, headerALL, 25) && memcmp(jpeg, "\xFF\xD8\xFF\xE0", 4))
-        return NULL;
-    if (jpeg[158] != 0xFF || jpeg[159] != 0xC0 || jpeg[163] || jpeg[164] != PS2_THUMB_H || jpeg[165] ||
-        jpeg[166] != PS2_THUMB_W || jpeg[169] != 0x11)
-        return NULL;
-    for (int i = 0x26F; i + 1 < SV_THUMB_SIZE && !end; ++i)
-        end = jpeg[i] == 0xFF && jpeg[i + 1] == 0xD9;
-    if (!end)
+    if (!pm_save_thumb_ok(jpeg, SV_THUMB_SIZE))
         return NULL;
     rgba = calloc(PS2_THUMB_W * PS2_THUMB_H, 4);
     rgb = malloc(PS2_THUMB_W * PS2_THUMB_H * 3);
