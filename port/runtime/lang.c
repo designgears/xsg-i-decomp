@@ -1208,6 +1208,36 @@ static int exists(const char *code)
     return f != NULL;
 }
 
+#ifdef __APPLE__
+/* The first of the user's preferred languages ("de-DE", "pt-BR", "zh-Hans-CN"), from CoreFoundation, opened at
+ * run time so that neither program links it (the game is linked by scripts/link_xsg.py, not by CMake). */
+#include <dlfcn.h>
+static void mac_language(char *out, size_t size)
+{
+    typedef const void *(*copy_fn)(void);
+    typedef long (*count_fn)(const void *);
+    typedef const void *(*at_fn)(const void *, long);
+    typedef unsigned char (*cstr_fn)(const void *, char *, long, uint32_t);
+    typedef void (*release_fn)(const void *);
+    void *cf = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_LAZY);
+    if (!cf)
+        return;
+    copy_fn copy = (copy_fn)dlsym(cf, "CFLocaleCopyPreferredLanguages");
+    count_fn count = (count_fn)dlsym(cf, "CFArrayGetCount");
+    at_fn at = (at_fn)dlsym(cf, "CFArrayGetValueAtIndex");
+    cstr_fn cstr = (cstr_fn)dlsym(cf, "CFStringGetCString");
+    release_fn release = (release_fn)dlsym(cf, "CFRelease");
+    const void *list = copy && count && at && cstr && release ? copy() : NULL;
+    if (list) {
+        const void *first = count(list) > 0 ? at(list, 0) : NULL;
+        if (!first || !cstr(first, out, (long)size, 0x08000100u /* kCFStringEncodingUTF8 */))
+            out[0] = 0;
+        release(list);
+    }
+    dlclose(cf);
+}
+#endif
+
 void xsg_lang_system(char *out, size_t size)
 {
     char b[64] = "";
@@ -1216,9 +1246,17 @@ void xsg_lang_system(char *out, size_t size)
     if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), w, LOCALE_NAME_MAX_LENGTH, 0))
         WideCharToMultiByte(CP_UTF8, 0, w, -1, b, (int)sizeof b, NULL, NULL);
 #else
+    /* What was set on purpose first; on the Mac then the system's languages (a program started from the Finder
+     * has no LANG, and Terminal's LANG follows the region more than the language), LANG last. */
     static const char *const vars[] = {"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"};
     for (size_t i = 0; i < sizeof vars / sizeof vars[0] && !b[0]; i++) {
         const char *v = getenv(vars[i]);
+#ifdef __APPLE__
+        if (i == 3)
+            mac_language(b, sizeof b);
+        if (b[0])
+            break;
+#endif
         if (v && *v && strcmp(v, "C") && strcmp(v, "POSIX") && strncmp(v, "C.", 2))
             snprintf(b, sizeof b, "%s", v);
     }
