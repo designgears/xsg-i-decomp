@@ -184,6 +184,12 @@ body { counter-reset: sec; }
     .shown img, .clip video { animation: zoom linear both; animation-timeline: view(); animation-range: entry 0% cover 60%; }
   }
 }
+/* menus pin: the section holds still while the page scrolls through its twelve pages (wide screens, motion allowed) */
+html.pinned #menus { height: 330vh; }
+html.pinned #menus > .in { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+html.pinned #menus .shown { width: min(100%, calc((100vh - 360px) * 16 / 9)); margin-inline: auto; }
+html.pinned #menus .head { margin-bottom: 22px; }
+html.pinned #menus .wide { animation: none; }
 @media (max-width: 860px) {
   .three, .list, .get { grid-template-columns: minmax(0, 1fr); }
   .three { gap: 26px; }
@@ -399,6 +405,27 @@ body { counter-reset: sec; }
   const box = document.querySelector('dialog'), big = box.querySelector('img');
   all('.shown').forEach(b => { b.type = 'button'; b.onclick = () => { const i = b.querySelector('img'); big.src = i.src; big.alt = i.alt; box.showModal(); }; });
   big.onclick = box.querySelector('button').onclick = () => box.close();
+  // Menus pin on wide screens: scrolling moves through the twelve pages, and a tab scrolls to its place
+  const pinQ = matchMedia('(min-width: 861px) and (prefers-reduced-motion: no-preference)'), root = document.documentElement;
+  const menus = document.getElementById('menus'), mt = all('button', menus.querySelector('.pick'));
+  const room = () => menus.offsetHeight - innerHeight, top0 = () => scrollY + menus.getBoundingClientRect().top;
+  const pageAt = () => Math.min(mt.length - 1, Math.floor(Math.min(1, Math.max(0, (scrollY - top0()) / room())) * mt.length));
+  let goal = null, byScroll = false;
+  const pin = () => root.classList.toggle('pinned', pinQ.matches); pin(); pinQ.addEventListener('change', pin);
+  addEventListener('scroll', () => {
+    if (!root.classList.contains('pinned')) return;
+    if (goal !== null) { if (Math.abs(scrollY - goal) < 4) goal = null; else return; }
+    const k = pageAt();
+    if (!mt[k].matches('[aria-selected="true"]')) { byScroll = true; mt[k].click(); byScroll = false; }
+  }, { passive: true });
+  mt.forEach((t, k) => t.addEventListener('click', () => {
+    if (byScroll || !root.classList.contains('pinned')) return;
+    goal = top0() + (k + .5) / mt.length * room(); scrollTo({ top: goal, behavior: calm ? 'auto' : 'smooth' });
+  }));
+
+  // A link with a #name (or a reload of one): land on it at once, not at the top
+  history.scrollRestoration = 'manual';
+  addEventListener('load', () => { const id = decodeURIComponent(location.hash.slice(1)); const t = id && document.getElementById(id); if (t) t.scrollIntoView({ behavior: 'instant', block: 'start' }); });
 })();
 </script>
 <script>
