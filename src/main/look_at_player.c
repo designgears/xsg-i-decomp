@@ -400,10 +400,13 @@ void GameCfPlayerMove(void)
             {   /* in every direction the stick points, not in sixteen (but where the game holds the stick, 0x100000);
                    the third-person camera: by where it looks */
                 extern int xsg_freecam_walk(float x, float y, float *yaw);
+                extern int xsg_cfg_on(const char *key);
+                static int walk16 = -1;   /* [debug] walk16: the PS2's sixteen, to compare */
                 float yaw;
+                if (walk16 < 0) walk16 = xsg_cfg_on("debug.walk16");
                 if (xsg_freecam_walk(x, y, &yaw))
                     angle = atan2f(x, y) + yaw;
-                else if (!(GC_LOOP.flags & 0x100000))
+                else if (!(GC_LOOP.flags & 0x100000) && !walk16)
                     angle = atan2f(x, y) + *(float *)(CfCameraDefine + 0x34);
             }
 #endif
