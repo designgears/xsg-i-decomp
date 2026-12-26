@@ -867,7 +867,7 @@ int SettingsRead(GpuSettings* out) {
 #ifdef _WIN32
     if (child_h) {
         TerminateProcess(child_h, 0);
-        WaitForSingleObject(child_h, 5000);
+        WaitForSingleObject(child_h, 30000);   /* (a driver may hold it: it has the lock of a second start until it is gone) */
     }
     STARTUPINFOW si = {};
     si.cb = sizeof si;

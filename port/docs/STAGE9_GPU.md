@@ -154,7 +154,8 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   SIGTERM and a failed start stay an end. Seen on Linux (`b_proc.py kill_gpu`, `kill_gpu6`: three kills move to the
   PS2 chip, three more end the game with its message); Task Manager on Windows not tried.
 - **A second start** on the same settings (`once.cpp`): xsg-gpu locks `settings.ini.lock` (`flock`, on Windows a
-  file opened without sharing); a second copy finds it held, says "Xenosaga Episode I is already running. Switch
+  file opened without sharing); a second copy finds it held for 6 seconds (a game that was just quit may still be
+  ending), says "Xenosaga Episode I is already running. Switch
   to its window to go on playing." in a message box and ends with `XSG_GPU_RUNNING` (76), and its game ends
   quietly. Where the folder cannot be written there is no lock, and the game runs as before.
 
