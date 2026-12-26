@@ -415,6 +415,14 @@ void GameCfPlayerMove(void)
             length = 128.0f;
         }
         if (WALK_THRESHOLD_F <= length) {
+#ifdef PORT_HOST
+            {   /* she walks by the player's own input (not a script's stick, 0x100000): a manual
+                   door she pushes into opens as to CIRCLE (CheckDoorSwitch, init_map_door.c) */
+                extern volatile unsigned xsg_frame;
+                extern unsigned xsg_field_walked;
+                if (!(GC_LOOP.flags & 0x100000)) xsg_field_walked = xsg_frame + 1;
+            }
+#endif
             player->aim_angle = angle;
             if (player->terrain_flags & 0x10) {
                 if (RUN_THRESHOLD_F <= length) {

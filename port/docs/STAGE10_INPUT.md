@@ -218,6 +218,13 @@ held at a foot without a way off the ladder's end (cf2070's lower ladder) does t
 first every frame (`HashigoTop`): a top that changes room, starts an event or shows a message stays as it is, and a
 ladder with no floor beside its end keeps her on it. Left and right work as before.
 
+**Manual doors** (`src/main/init_map_door.c` `CheckDoorSwitch`, 2026-12-25): doors of type 4 (the Elsa's deck cf0521
+and its gangway, the Proto Merkabah's cf3080 and cf3120, a Segment Address door once decoded) open only to CIRCLE, and
+walking into one did nothing and said nothing. Walking into it by the pad, keys or the mouse (not a script's walk), facing
+it as CIRCLE needs, for 12 game frames now opens it too; a bump does not. It is only another way into the game's own
+test, after its distance check and for a door in standby, so a door a CIRCLE press would not open stays shut
+(`look_at_player.c` notes the frame she last walked).
+
 ## 4. Window
 
 | option | env | ini `[video]` | default |

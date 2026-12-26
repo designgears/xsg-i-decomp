@@ -33,6 +33,10 @@ void HalfAutoDoorOpenNowFunc(DoorUnit *door);
 void MjDoorStanbyFunc(DoorUnit *door);
 void AutoDoorStanbyFunc(DoorUnit *door);
 extern DoorMapUnit MapUnit[64];
+#ifdef PORT_HOST
+extern volatile unsigned xsg_frame;
+unsigned xsg_field_walked; /* xsg_frame + 1 when she last walked by the player's input (look_at_player.c), 0 never */
+#endif
 int AutoDoorCloseOpeFunc(DoorUnit *door);
 void EventDoorCloseOpeFunc(DoorUnit *door);
 int xglSoundEffectCheckID();
@@ -787,6 +791,37 @@ int CheckDoorSwitch(DoorUnit *door)
     float angle;
 
     CheckDoorPos(door, &position);
+#ifdef PORT_HOST
+    /* Manual doors (type 4: the Elsa's deck and gangway, the Segment Address doors) open only
+     * to CIRCLE, and walking into one did nothing and said nothing. Walking into it, facing it
+     * as CIRCLE needs, for kDoorPush game frames opens it too (port/docs/STAGE10_INPUT.md).
+     * Only reached after the game's own distance test, for a door in standby: where a push
+     * opens a door, CIRCLE would have opened it as well. */
+    {
+        enum { kDoorPush = 12 };
+        static DoorUnit *pushed;
+        static int push_frames;
+        static unsigned push_seen;
+        int walking = xsg_field_walked && xsg_frame + 1 - xsg_field_walked < 4;
+
+        if (pushed != door || xsg_frame - push_seen > 4) push_frames = 0;
+        pushed = door;
+        push_seen = xsg_frame;
+        if ((PadData.half_2a & 0x20) != 0 || walking) {
+            angle = atan2f(position.x - player->position.x, position.z - player->position.z);
+            angle = nearDir(angle, player->facing_angle);
+            if (__builtin_fabsf(angle) < 1.04719758f) {
+                if ((PadData.half_2a & 0x20) != 0 || ++push_frames >= kDoorPush) {
+                    push_frames = 0;
+                    return 1;
+                }
+                return 0;
+            }
+        }
+        push_frames = 0;
+        return 0;
+    }
+#else
     if ((PadData.half_2a & 0x20) != 0) {
         angle = atan2f(position.x - player->position.x, position.z - player->position.z);
         angle = nearDir(angle, player->facing_angle);
@@ -795,6 +830,7 @@ int CheckDoorSwitch(DoorUnit *door)
         }
     }
     return 0;
+#endif
 }
 
 void CheckDoorPos(DoorUnit *door, DoorPosition *position)
