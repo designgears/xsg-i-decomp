@@ -157,17 +157,22 @@ void Voice::Stop() {
     VARIANT a[2] = {none.v, Long(1 | 2)};
     g_sapi.Call(L"Speak", DISPATCH_METHOD, a, 2);
 }
+/* Into memory instead of a sound device: nothing can be heard, and the voice is seen to speak in a session without sound too */
+Com g_memory;
+double g_spoken = 0;   // how much was in it at the last look
 void Voice::Mute() {
-    VARIANT none = Long(0);
+    VARIANT none = Long(0), out;
     g_sapi.Call(L"Volume", DISPATCH_PROPERTYPUT, &none, 1);
+    if (!g_memory.Create(L"SAPI.SpMemoryStream")) return;
+    VariantInit(&out), out.vt = VT_DISPATCH, out.pdispVal = g_memory.d;
+    g_sapi.Call(L"AudioOutputStream", DISPATCH_PROPERTYPUTREF, &out, 1);
 }
 bool Voice::Speaks() {
-    VARIANT status, state;
-    VariantInit(&status), VariantInit(&state);
-    if (!g_sapi.Call(L"Status", DISPATCH_PROPERTYGET, nullptr, 0, &status) || status.vt != VT_DISPATCH || !status.pdispVal) return false;
-    Com now{status.pdispVal};
-    const bool speaks = now.Call(L"RunningState", DISPATCH_PROPERTYGET, nullptr, 0, &state) && state.vt == VT_I4 && state.lVal == 2;   // SRSEIsSpeaking
-    VariantClear(&status);
+    VARIANT from[2] = {Long(0), Long(1)}, at, bytes;   // SSFMRelativeToCurrentPosition: where the voice writes
+    VariantInit(&at), VariantInit(&bytes);
+    if (!g_memory.Call(L"Seek", DISPATCH_METHOD, from, 2, &at) || FAILED(VariantChangeType(&bytes, &at, 0, VT_R8))) return false;
+    const bool speaks = bytes.dblVal > g_spoken;
+    g_spoken = bytes.dblVal;
     return speaks;
 }
 

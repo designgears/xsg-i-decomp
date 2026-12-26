@@ -932,7 +932,7 @@ loads no library and starts no thread. Ctrl + Alt + R (Cmd + Option + R) turns i
   when it runs (its COM API), else SAPI 5; the Mac, a VoiceOver announcement when VoiceOver is on, else
   AVSpeechSynthesizer. With no voice the setting's help says so; the log says why (`[aloud] voice:`).
 - **Testing without sound.** `[debug] speech_log = 1` logs every line with its time. With 2 (read as the voice opens) the system's
-  voice is asked to speak at volume 0, and 0.3 s after each line the log says whether it does. The work's walker drove all pages
+  voice is asked to speak at volume 0 (Windows: into memory, no sound device needed), and 0.3 s after each line the log says whether it does. The work's walker drove all pages
   by keys with a stand-in `libspeechd.so.2` that only logs, and played three journeys by the log alone: a new game to
   its first save, buying and equipping a weapon, one whole fight.
 - **Not read:** the original PS2-style UI (`[display] ui = original`); where an A.G.W.S.'s marker is to be placed (the

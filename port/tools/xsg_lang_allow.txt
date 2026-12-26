@@ -7,6 +7,8 @@ port/gpu/pcui/ach_net.cpp: Xenosaga PC RetroAchievements
 port/gpu/pcui/aloud.cpp: Count
 port/gpu/pcui/aloud.cpp: FreedomSci.JawsApi
 port/gpu/pcui/aloud.cpp: GetVoices
+port/gpu/pcui/aloud.cpp: Seek
+port/gpu/pcui/aloud.cpp: AudioOutputStream
 port/gpu/pcui/aloud.cpp: Item
 port/gpu/pcui/aloud.cpp: JAWS, else SAPI 5
 port/gpu/pcui/aloud.cpp: Language=%x
