@@ -285,6 +285,20 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   Placeholders are merged two at a time, as Microsoft documents; more at once is untried.
 - `x32 lower`: InitialExec TLS on ELF.
 
+## Languages (TRANSLATING.md)
+
+- Not plural pairs yet: some "%d left" counts, `page_mods` "%d file(s)"; `page_music` "%d%%" is not marked.
+- Small lists are still joined with ", " and " and " (battle "how", controls, `page_shop` ", %s equipped",
+  the Log and Progress joins), and `page_newgame` glues "Press" to a pad glyph: fine in German, not in every language.
+- The controls profile "Default" stays English. Startup error boxes (`message.cpp`, `gpu_stop.cpp`,
+  `platform_win32.c`) stay English: they show before the settings are read.
+- `page_setup` and `achievements.c` (three lines) log a translated text; the log should stay English.
+- On the Mac the game process reads "auto" from `LANG`/`LC_*` only, not the system's language list.
+- Game-side texts in fixed IPC fields are cut when a translation is longer (whole letters).
+- Seen in the pretend language (1920x1080, and 1280x800 with text 150): the 13 menu pages, the fight display, a shop,
+  the casino's hall, the mail, the pause box, the field's goal card. Not yet: the card game, slots and poker, the
+  other shops, most questions and toasts, and the first-start page's Language row (it shows only with a window).
+
 ## Accessibility and controls (MENU.md, Accessibility)
 
 - `screen_shake` in cutscenes reaches the scene library's `Shake` and `VIBCamera_on` (what Earthquake, Shock, HDCamera and STCamera call);

@@ -185,11 +185,11 @@ std::string Played(int s) {
 void Menu(const HudTitle& m) {
     struct Row { const char *name, *icon; };
     const bool card = m.have_save && m.where[0];   // Continue says where it goes on
-    const Row rows[HUD_TITLE_ROWS] = {{"New game", ic::kPlay},
-                                      m.have_save ? Row{"Continue", ic::kFolderOpen} : Row{"Import save", ic::kDownloadSimple},
-                                      {"Theater", ic::kMonitor},
-                                      {"Settings", ic::kGearSix},
-                                      {"Quit", ic::kSignOut}};
+    const Row rows[HUD_TITLE_ROWS] = {{N_("New game"), ic::kPlay},
+                                      m.have_save ? Row{N_("Continue"), ic::kFolderOpen} : Row{N_("Import save"), ic::kDownloadSimple},
+                                      {N_("Theater"), ic::kMonitor},
+                                      {N_("Settings"), ic::kGearSix},
+                                      {N_("Quit"), ic::kSignOut}};
     constexpr float w = 460, h = 52, tall = 88;
     float total = 16;
     for (int i = 0; i < HUD_TITLE_ROWS; ++i) total += i == HUD_TITLE_CONTINUE && card ? tall : h;
@@ -217,7 +217,7 @@ void Menu(const HudTitle& m) {
         const ImU32 ink = l == kFocus ? InkOf(l) : kTitleInk, ink2 = l == kFocus ? Ink2Of(l) : kTitleInk2;
         const float mid = two ? r.y + 24 : r.cy();
         Icon(kIcoS, rows[i].icon, r.x + 32, mid, ink2);
-        Text(kRow, r.x + 62, mid, ink, rows[i].name);
+        Text(kRow, r.x + 62, mid, ink, _(rows[i].name));
         if (two) {
             float right = r.r() - 12;
             if (m.thumb_w > 0 && m.thumb_h > 0) {   // the picture the save keeps of its place
@@ -305,11 +305,11 @@ void TitleScreen(const HudTitle& m) {
     Dust();
     Menu(m);
     // what this is: the version, in an ink that reads on the white light and on the blue-grey rim alike (at 4:3 it lies across both)
-    const std::string v = "Version " + xsgmenu::Version();
+    const std::string v = TS("Version %s", xsgmenu::Version().c_str());
     Text(kMicro, ui.W - ui.side, 1080 - kEdge, IM_COL32(34, 44, 60, 200), v.c_str(), kRt);
     pcui::UpdatePoll();
     if (const std::string n = pcui::UpdateNew(); !n.empty())
-        Text(kLabel, ui.W - ui.side, 1080 - kEdge - 30, IM_COL32(34, 44, 60, 255), (n + " is available: Settings, About").c_str(), kRt);
+        Text(kLabel, ui.W - ui.side, 1080 - kEdge - 30, IM_COL32(34, 44, 60, 255), TS("%s is available: Settings, About", n.c_str()).c_str(), kRt);
     const float black = std::clamp(float(m.fade) / 128, 0.0f, 1.0f);
     if (black > 0) Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, int(255 * black)));
 }

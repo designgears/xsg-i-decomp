@@ -28,8 +28,8 @@ bool All() { return xsgcfg::GetBool("game.progress_show_all"); }
 ImU32 KindInk(int kind) { return kind == PM_BOOK_GNOSIS ? c::kGnosis : kind == PM_BOOK_MECH ? c::kMech : c::kBio; }
 
 const char* Where(const PmBookEntry& e) {
-    if (!e.met) return "Not fought yet";
-    return e.where >= 0 && e.where < PM_PROGRESS_AREAS ? S().progress.area[e.where].name : "Elsewhere";
+    if (!e.met) return _("Not fought yet");
+    return e.where >= 0 && e.where < PM_PROGRESS_AREAS ? S().progress.area[e.where].name : _("Elsewhere");
 }
 
 /* The ones to list: by where they were first fought, then in the game's order; those not met only when everything is shown */
@@ -53,13 +53,15 @@ std::string Tell(const PmBookEntry& e, const std::vector<const PmBookEntry*>& sh
         if (o != &e && !std::strcmp(o->name, e.name)) same.push_back(o);
     if (same.empty()) return "";
     const auto alone = [&](auto of) { return std::none_of(same.begin(), same.end(), [&](const PmBookEntry* o) { return of(*o) == of(e); }); };
-    static const char* const kKind[] = {"Bio", "Mech", "Gnosis"};       // PM_BOOK_BIO..
-    if (alone([](const PmBookEntry& x) { return x.kind; })) return kKind[std::clamp(e.kind, 0, 2)];
+    static const char* const kKind[] = {N_("Bio"), N_("Mech"), N_("Gnosis")};       // PM_BOOK_BIO..
+    if (alone([](const PmBookEntry& x) { return x.kind; })) return _(kKind[std::clamp(e.kind, 0, 2)]);
     if (e.met && alone([](const PmBookEntry& x) { return std::string(Where(x)); })) return Where(e);
     const bool seen = e.analysed || All();
-    if (seen && alone([](const PmBookEntry& x) { return x.level; })) return "Level " + std::to_string(e.level);
-    if (seen && alone([](const PmBookEntry& x) { return x.hp; })) return Group(e.hp) + " HP";
-    if ((seen || e.beaten) && alone([](const PmBookEntry& x) { return x.exp; })) return Group(e.exp) + " EXP";
+    if (seen && alone([](const PmBookEntry& x) { return x.level; })) return TS("Level %d", e.level);
+    // TR: HP is hit points
+    if (seen && alone([](const PmBookEntry& x) { return x.hp; })) return TS("%s HP", Group(e.hp).c_str());
+    // TR: EXP is experience points
+    if ((seen || e.beaten) && alone([](const PmBookEntry& x) { return x.exp; })) return TS("%s EXP", Group(e.exp).c_str());
     int before = 0;
     for (const PmBookEntry* o : same) before += o->id < e.id;
     return std::string(1, char('A' + before));
@@ -86,7 +88,7 @@ void Row(const PmBookEntry& e, const std::string& tell, const R& r, Look l) {
 /* A figure on a tile: its name small over it; "?" until it is known */
 void Tile(const R& r, const char* name, const std::string& v, bool known, ImU32 ink = c::kText) {
     Fill(r, c::kRaised, 8);
-    Text(kMicro, r.x + 14, r.y + 17, c::kText3, name, kL, r.w - 20);
+    Text(kMicro, r.x + 14, r.y + 17, c::kText3, _(name), kL, r.w - 20);
     Text(kNum, r.r() - 14, r.b() - 21, known ? ink : c::kText3, known ? v.c_str() : "?", kRt, r.w - 20);
 }
 
@@ -101,11 +103,11 @@ float Elements(float x, float y, float right, int bits, ImU32 ground, ImU32 ink,
     float at = x;
     for (int i = 0; i < 8; ++i) {
         if (!(bits >> i & 1)) continue;
-        const float w = TextW(kMicro, kElements[i]) + 18;
+        const float w = TextW(kMicro, _(kElements[i])) + 18;
         if (at + w > right) at = x, y += 31;
-        at += Chip(at, y, kElements[i], ground, ink) + 6;
+        at += Chip(at, y, _(kElements[i]), ground, ink) + 6;
     }
-    if (!bits) Text(kLabel, x, y + 13, c::kText3, none);
+    if (!bits) Text(kLabel, x, y + 13, c::kText3, _(none));
     return y + 31;
 }
 
@@ -250,12 +252,12 @@ void ViewDraw(const PmBookEntry& e, const std::string& tell, bool won) {
     PopClip();
 
     // what turns and zooms it, for the device in use
-    const char* how = ui.device == kPad ? "Right stick turns it, the triggers zoom, the left stick moves it"
-                                        : "Drag or arrows to turn it, the wheel or Up and Down to zoom";
+    const char* how = ui.device == kPad ? _("Right stick turns it, the triggers zoom, the left stick moves it")
+                                        : _("Drag or arrows to turn it, the wheel or Up and Down to zoom");
     Text(kLabel, ui.W * 0.5f, 986, c::kText3, how, kC);
-    Hint(kBack, "Back");
-    Hint(kPrevSub, "Zoom out");
-    Hint(kNextSub, "Zoom in");
+    Hint(kBack, _("Back"));
+    Hint(kPrevSub, _("Zoom out"));
+    Hint(kNextSub, _("Zoom in"));
     Eat();              // nothing under it gets this frame's presses
     ui.a = keep;
 }
@@ -280,11 +282,11 @@ void Stage(const R& r, const PmBookEntry& e, bool won) {
         if (click) ViewOpen(e.id);
     } else if (missing) {
         Icon(kIcoL, e.kind == PM_BOOK_MECH ? ic::kRobot : ic::kSkull, r.cx(), r.cy() - 22, Fade(KindInk(e.kind), 0.7f));
-        Text(kMicro, r.cx(), r.cy() + 34, c::kText2, "No picture yet", kC, r.w - 16);
-        Text(kMicro, r.cx(), r.cy() + 56, c::kText3, "Taken in a fight with it", kC, r.w - 16);
+        Text(kMicro, r.cx(), r.cy() + 34, c::kText2, _("No picture yet"), kC, r.w - 16);
+        Text(kMicro, r.cx(), r.cy() + 56, c::kText3, _("Taken in a fight with it"), kC, r.w - 16);
     }
     const float hint = Ease(Key("book hint"), p.tex && (Over(r) || ui.device == kPad) && !g_stage.on ? 1.0f : 0.0f, 10);
-    if (hint > 0.01f) Text(kMicro, r.cx() - 24, r.b() - 28, Fade(c::kText3, hint), ui.device == kPad ? "Right stick turns it" : "Drag to turn it", kC, r.w - 64);
+    if (hint > 0.01f) Text(kMicro, r.cx() - 24, r.b() - 28, Fade(c::kText3, hint), ui.device == kPad ? _("Right stick turns it") : _("Drag to turn it"), kC, r.w - 64);
     PopClip();
 }
 
@@ -292,19 +294,19 @@ std::string Pct(int p) { return std::to_string(p) + " %"; }
 
 void Drop(R& d, const char* tag, const char* name, int look, int pct, bool known, bool stolen) {
     const R q = d.top(44);
-    Text(kLabel, q.x, q.cy(), c::kText2, tag);
+    Text(kLabel, q.x, q.cy(), c::kText2, _(tag));
     if (!known && stolen && name[0]) {         // what was stolen is known by its name: Steal said it
         Icon(kIcoS, LookIcon(look, 0), q.x + 134, q.cy(), c::kGold);
-        const float w = Chip(q.r() - TextW(kMicro, "Stolen") - 18, q.cy() - 13, "Stolen", Fade(c::kGold, 0.25f), c::kText);
+        const float w = Chip(q.r() - TextW(kMicro, _("Stolen")) - 18, q.cy() - 13, _("Stolen"), Fade(c::kGold, 0.25f), c::kText);
         Text(kRow, q.x + 160, q.cy(), c::kText, name, kL, q.w - 160 - w - 20);
     } else if (!known) {
         Text(kRow, q.x + 120, q.cy(), c::kText3, "?");
     } else if (!name[0]) {
-        Text(kRow, q.x + 120, q.cy(), c::kText3, "Nothing");
+        Text(kRow, q.x + 120, q.cy(), c::kText3, _("Nothing"));
     } else {
         Icon(kIcoS, LookIcon(look, 0), q.x + 134, q.cy(), c::kGold);
         float w = Text(kNum, q.r(), q.cy(), c::kText, Pct(pct).c_str(), kRt);
-        if (stolen) w += Chip(q.r() - w - 14 - TextW(kMicro, "Stolen") - 18, q.cy() - 13, "Stolen", Fade(c::kGold, 0.25f), c::kText) + 14;
+        if (stolen) w += Chip(q.r() - w - 14 - TextW(kMicro, _("Stolen")) - 18, q.cy() - 13, _("Stolen"), Fade(c::kGold, 0.25f), c::kText) + 14;
         Text(kRow, q.x + 160, q.cy(), c::kText, name, kL, q.w - 160 - w - 20);
     }
     Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
@@ -325,7 +327,7 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
     float bw = 0;
     if (e.beaten) {
         bw = Text(kHead, h.r(), h.y + 20, c::kText, Group(e.beaten).c_str(), kRt);
-        bw = std::max(bw, Text(kMicro, h.r(), h.y + 50, c::kText3, e.beaten == 1 ? "time defeated" : "times defeated", kRt));
+        bw = std::max(bw, Text(kMicro, h.r(), h.y + 50, c::kText3, e.beaten == 1 ? _("time defeated") : _("times defeated"), kRt));
     }
     Name(kHead, h.x + 84, h.y + 20, c::kText, c::kText2, e, tell, h.w - 84 - bw - 24);
     const float kw = PromptPs2(PM_GLYPH_BIO + e.kind, h.x + 84, h.y + 50, 26, c::kText);
@@ -333,10 +335,10 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
     Text(kLabel, h.x + 84 + kw + 40, h.y + 50, c::kText2, Where(e), kL, h.w - 84 - kw - 40 - bw - 24);
 
     const PmChars& ch = S().chars;
-    Heading(l.x, l.y + 12, "Figures", l.w);
+    Heading(l.x, l.y + 12, _("Figures"), l.w);
     l.top(32);
     {
-        const char* n1[5] = {"Level", ch.stat_short[PM_CHARS_HP], ch.stat_short[PM_CHARS_EP], ch.stat_short[PM_CHARS_STR], ch.stat_short[PM_CHARS_VIT]};
+        const char* n1[5] = {N_("Level"), ch.stat_short[PM_CHARS_HP], ch.stat_short[PM_CHARS_EP], ch.stat_short[PM_CHARS_STR], ch.stat_short[PM_CHARS_VIT]};
         const std::string v1[5] = {std::to_string(e.level), Group(e.hp), Group(e.ep), Group(e.str), Group(e.vit)};
         Tiles(l, n1, v1, 5, seen);
         const char* n2[5] = {ch.stat_short[PM_CHARS_EATK], ch.stat_short[PM_CHARS_EDEF], ch.stat_short[PM_CHARS_DEX], ch.stat_short[PM_CHARS_EVA], ch.stat_short[PM_CHARS_AGL]};
@@ -347,8 +349,8 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
     // weak to, and what it resists, side by side
     {
         const float half = (d.w - 32) * 0.5f;
-        Heading(d.x, d.y + 12, "Weak to", half);
-        Heading(d.x + half + 32, d.y + 12, "Resists", half);
+        Heading(d.x, d.y + 12, _("Weak to"), half);
+        Heading(d.x + half + 32, d.y + 12, _("Resists"), half);
         d.top(32);
         float y1 = d.y, y2 = d.y;
         if (!seen) {
@@ -356,12 +358,14 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
             Text(kRow, d.x + half + 32, d.y + 13, c::kText3, "?");
             y1 = y2 = d.y + 31;
         } else {
-            y1 = Elements(d.x, d.y, d.x + half, e.weak, Fade(c::kUp, 0.3f), c::kText, "Nothing");
-            y2 = Elements(d.x + half + 32, d.y, d.r(), e.resist, Fade(c::kDown, 0.3f), c::kText, "Nothing");
+            y1 = Elements(d.x, d.y, d.x + half, e.weak, Fade(c::kUp, 0.3f), c::kText, N_("Nothing"));
+            y2 = Elements(d.x + half + 32, d.y, d.r(), e.resist, Fade(c::kDown, 0.3f), c::kText, N_("Nothing"));
             if (e.resist) {
-                char how[48];
-                if (e.resist_how == PM_BOOK_ABSORBS) std::snprintf(how, sizeof how, e.resist_pct == 100 ? "Absorbs them" : "Absorbs %d %% of them", e.resist_pct);
-                else std::snprintf(how, sizeof how, e.resist_pct ? "Takes %d %% of the damage" : "Takes no damage", e.resist_pct);
+                char how[96];
+                if (e.resist_how == PM_BOOK_ABSORBS && e.resist_pct == 100) TF(how, sizeof how, "Absorbs them");
+                else if (e.resist_how == PM_BOOK_ABSORBS) TF(how, sizeof how, "Absorbs %d %% of them", e.resist_pct);
+                else if (e.resist_pct) TF(how, sizeof how, "Takes %d %% of the damage", e.resist_pct);
+                else TF(how, sizeof how, "Takes no damage");
                 Text(kMicro, d.x + half + 32, y2 + 10, c::kText2, how, kL, half);
                 y2 += 26;
             }
@@ -369,39 +373,40 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
         d.top(std::max(y1, y2) - d.y + 16);
     }
 
-    Heading(d.x, d.y + 12, "A win gives", d.w);
+    Heading(d.x, d.y + 12, _("A win gives"), d.w);
     d.top(32);
     {
-        const char* n[5] = {"Experience", "Money", "T.Pts", "E.Pts", "S.Pts"};
+        const char* n[5] = {N_("Experience"), N_("Money"), N_("T.Pts"), N_("E.Pts"), N_("S.Pts")};
         const std::string v[5] = {Group(e.exp), Group(e.money) + " G", Group(e.tpts), Group(e.epts), Group(e.spts)};
         Tiles(d, n, v, 5, won);
     }
 
-    Heading(d.x, d.y + 12, "Drops", d.w);
+    Heading(d.x, d.y + 12, _("Drops"), d.w);
     d.top(26);
-    Drop(d, "Often", e.item, e.item_look, e.item_pct, seen, e.stolen_item);
-    Drop(d, "Rarely", e.rare, e.rare_look, e.rare_pct, seen, e.stolen_rare);
+    Drop(d, N_("Often"), e.item, e.item_look, e.item_pct, seen, e.stolen_item);
+    Drop(d, N_("Rarely"), e.rare, e.rare_look, e.rare_pct, seen, e.stolen_rare);
     if (seen && (e.item[0] || e.rare[0])) {
-        const std::string steal = e.item[0] && e.rare[0] ? std::string("Steal takes ") + e.rare + " first, then " + e.item + "."
-                                                         : std::string("Steal takes ") + (e.rare[0] ? e.rare : e.item) + ".";
+        const std::string steal = e.item[0] && e.rare[0] ? TS("Steal takes %s first, then %s.", e.rare, e.item)
+                                                         : TS("Steal takes %s.", e.rare[0] ? e.rare : e.item);
         Icon(kIcoS, ic::kHandFist, d.x + 12, d.y + 24, c::kText3);
         Text(kLabel, d.x + 34, d.y + 24, c::kText2, steal.c_str(), kL, d.w - 34);
         d.top(44);
     }
     if (!seen && d.h > 40)
-        Text(kLabel, d.x, d.y + 30, c::kText3, e.beaten ? "Use Analyze in battle to learn its figures, weaknesses and drops."
-                                                        : "Defeat it to learn what a win gives. Analyze tells the rest.", kL, d.w);
+        // TR: Analyze is the battle command
+        Text(kLabel, d.x, d.y + 30, c::kText3, e.beaten ? _("Use Analyze in battle to learn its figures, weaknesses and drops.")
+                                                        : _("Defeat it to learn what a win gives. Analyze tells the rest."), kL, d.w);
 }
 
 }  // namespace
 
-const char* const kElements[8] = {"Beam", "Spirit", "Lightning", "Fire", "Ice", "Pierce", "Slash", "Hit"};
+const char* const kElements[8] = {N_("Beam"), N_("Spirit"), N_("Lightning"), N_("Fire"), N_("Ice"), N_("Pierce"), N_("Slash"), N_("Hit")};
 
 void ProgressBook(R b) {
     const PmBook& k = B();
     if (!k.ready) { Panel(b); return; }
     const std::vector<const PmBookEntry*> v = Shown();
-    if (v.empty()) { Panel(b); Empty(b, ic::kSkull, "No enemies yet. Each is added here when you first fight it."); return; }
+    if (v.empty()) { Panel(b); Empty(b, ic::kSkull, _("No enemies yet. Each is added here when you first fight it.")); return; }
     R left = b.left(std::floor(b.w * 0.40f), 24);
     Panel(left);
     Panel(b);
@@ -409,9 +414,9 @@ void ProgressBook(R b) {
     {
         const R t = in.top(44, 6);
         char s[96];
-        std::snprintf(s, sizeof s, "%d of %d fought", k.met, k.named);
+        TF(s, sizeof s, "%d of %d fought", k.met, k.named);
         Text(kLabel, t.x + 14, t.cy(), c::kText2, s);
-        std::snprintf(s, sizeof s, "%d analyzed", k.analysed);
+        TF(s, sizeof s, "%d analyzed", k.analysed);
         Icon(kIcoS, ic::kEye, t.r() - 14 - TextW(kLabel, s) - 18, t.cy(), c::kText3);
         Text(kLabel, t.r() - 14, t.cy(), c::kText2, s, kRt);
         Line(t.x, t.b(), t.r(), t.b(), c::kLine, 1);
@@ -426,7 +431,7 @@ void ProgressBook(R b) {
     const PmBookEntry& e = *v[size_t(g_list.sel)];
     bool missing = false;
     if (BookModel(e.id, &missing).tex) {        // (without a picture OK does nothing: the stage says why)
-        Hint(kOk, "Look closer");
+        Hint(kOk, _("Look closer"));
         if (act >= 0) ViewOpen(e.id);
     }
     const float a = In(Key("book detail"), 0.22f), keep = ui.a;

@@ -39,11 +39,11 @@ namespace {
 /* ------------------------------------------------------------- state */
 struct PageDef { const char* name; void (*draw)(const R&); int top; };   // top: PM_TOP_* whose lock it has, -1 never
 const PageDef kPageDef[kPages] = {
-    {"Party", PageParty, -1},         {"Items", PageItems, PM_TOP_ITEMS},   {"Ether", PageEther, PM_TOP_ETHER},
-    {"Techs", PageTech, PM_TOP_TECH}, {"Skills", PageSkills, PM_TOP_SKILLS}, {"Equip", PageEquip, PM_TOP_CHARS},
-    {"A.G.W.S.", PageAgws, PM_TOP_AGWS}, {"U.M.N.", PageUmn, PM_TOP_UMN},   {"Progress", PageProgress, -1},
-    {"Map", PageMap, -1},             {"Log", PageLog, -1},             {"Saves", PageSave, -1},
-    {"System", PageSystem, -1},
+    {N_("Party"), PageParty, -1},         {N_("Items"), PageItems, PM_TOP_ITEMS},   {N_("Ether"), PageEther, PM_TOP_ETHER},
+    {N_("Techs"), PageTech, PM_TOP_TECH}, {N_("Skills"), PageSkills, PM_TOP_SKILLS}, {N_("Equip"), PageEquip, PM_TOP_CHARS},
+    {N_("A.G.W.S."), PageAgws, PM_TOP_AGWS}, {N_("U.M.N."), PageUmn, PM_TOP_UMN},   {N_("Progress"), PageProgress, -1},
+    {N_("Map"), PageMap, -1},             {N_("Log"), PageLog, -1},             {N_("Saves"), PageSave, -1},
+    {N_("System"), PageSystem, -1},
 };
 
 struct {
@@ -68,7 +68,7 @@ bool g_away;
 /* A question over the page */
 struct Question {
     enum Kind { kNone, kYes, kCount, kText, kChoice } kind = kNone;
-    std::string title, text, yes, verb = "Save";
+    std::string title, text, yes, verb = C_("verb", "Save");
     bool danger = false, secret = false;   // secret: a password, shown as dots and wiped when the question closes
     bool osk = false;          // a text field typed with the gamepad: letters to choose under it (osk.h)
     int sel = 0, n = 1, max = 1, max_bytes = 0;
@@ -166,11 +166,14 @@ void Header() {
     const float x0 = ui.page.x, mid = 66;
     // the tabs, between the two shoulder buttons
     float w[kPages], sum = 0;
-    for (int i = 0; i < kPages; ++i) sum += w[i] = TextW(kLabel, kPageDef[i].name);
+    for (int i = 0; i < kPages; ++i) sum += w[i] = TextW(kLabel, _(kPageDef[i].name));
     const std::string money = Group(S().items.money);
     const float info = TextW(kNum, money.c_str()) + TextW(kNum, "00:00:00") + 100;
     const bool wide = ui.page.w > sum + float(kPages) * 30 + 110 + info;
     const float room = ui.page.w - 110 - (wide ? info : 0), pad = std::clamp((room - sum) / float(kPages) * 0.5f, 7.0f, 21.0f);
+    // a language's long names that do not fit even so: each its share, its name fitted to it (Text: a little smaller, then cut)
+    const float fit = room - float(kPages) * pad * 2 < sum ? (room - float(kPages) * pad * 2) / sum : 1;
+    if (fit < 1) for (float& one : w) one *= fit;
     // the room of a pad's shoulder picture, the widest of the usual ones: the tabs stay put when the device changes
     float x = x0 + std::max(Prompt(kPrev, x0, mid, 25), 25 * 1.12f) + 8;
     R under;                   // the line under the open one: it slides along
@@ -178,7 +181,7 @@ void Header() {
         const R r{x, mid - 27, w[i] + pad * 2, 54};
         const bool on = i == g_app.page, locked = PageLocked(i);
         if (Over(r) && !on) Fill(r, IM_COL32(255, 255, 255, 16));
-        Text(kLabel, r.cx(), mid, on ? c::kGold : locked ? c::kText3 : Over(r) ? c::kText : c::kText2, kPageDef[i].name, kC);
+        Text(kLabel, r.cx(), mid, on ? c::kGold : locked ? c::kText3 : Over(r) ? c::kText : c::kText2, _(kPageDef[i].name), kC, fit < 1 ? w[i] : 0);
         if (i == kPgUmn && S().umn.unread > 0 && !locked) {     // something to read
             const float beat = ui.motion ? float(std::fmod(ui.t * 0.8, 1.0)) : 0;
             Disc(r.r() - pad + 7, mid - 11, 4, c::kGold);
@@ -235,22 +238,25 @@ void SysHeader() {
 
 /* The window is in the background: the game stands still behind this */
 void AwayDraw() {
-    const float w = TextW(kHead, "Paused") + 130;
+    const float w = TextW(kHead, _("Paused")) + 130;
     const R r{(ui.W - w) * 0.5f, ui.H * 0.5f - 44, w, 88};
     Fill(r, IM_COL32(12, 18, 31, 236), 18);
     Icon(kIcoM, ic::kPause, r.x + 48, r.cy(), c::kText2);
-    Text(kHead, r.x + 84, r.cy(), c::kText, "Paused");
+    Text(kHead, r.x + 84, r.cy(), c::kText, _("Paused"));
 }
 
 void Footer(bool title) {
     const R bar{ui.page.x, 1008, ui.page.w, 44};
+    float used = 0;                // the place, at the right: the hints come first, it gets what is left (at least a third)
     if (!title && S().options.area[0]) {
         std::string at = S().options.area;
         if (S().options.place[0]) at += ", " + std::string(S().options.place);
-        const float w = Text(kLabel, bar.r(), bar.cy(), c::kText2, at.c_str(), kRt);
+        const float room = std::max(bar.w - HintsW() - 40, bar.w / 3);
+        const float w = Text(kLabel, bar.r(), bar.cy(), c::kText2, at.c_str(), kRt, room);
         Icon(kIcoS, ic::kMapPin, bar.r() - w - 20, bar.cy(), c::kText3);
+        used = w + 40;
     }
-    HintsDraw(bar);
+    HintsDraw({bar.x, bar.y, bar.w - used, bar.h});
 }
 
 /* ------------------------------------------------------------- questions */
@@ -293,7 +299,7 @@ void QuestionDraw() {
         in_.top(8);
         two();
         if (ui.nav.hit[kLeft] || ui.nav.hit[kRight]) q.sel ^= 1, Sfx(PM_SFX_MOVE);
-        const bool yes = Button(a, q.yes.c_str(), q.sel == 0), no = Button(b, "Cancel", q.sel == 1);
+        const bool yes = Button(a, q.yes.c_str(), q.sel == 0), no = Button(b, _("Cancel"), q.sel == 1);
         if (yes) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_yes) d.on_yes(); }
         else if (no || back) { Sfx(PM_SFX_BACK); close(); }
         break;
@@ -326,7 +332,7 @@ void QuestionDraw() {
         if (q.n != was) Sfx(PM_SFX_MOVE);
         in_.top(12);
         two();
-        const bool ok = Button(a, q.yes.c_str(), true), no = Button(b, "Cancel", false);
+        const bool ok = Button(a, q.yes.c_str(), true), no = Button(b, _("Cancel"), false);
         if (ok) { Sfx(PM_SFX_OK); const Question d = close(); if (d.on_count) d.on_count(d.n); }
         else if (no || back) { Sfx(PM_SFX_BACK); close(); }
         break;
@@ -352,7 +358,7 @@ void QuestionDraw() {
         if (std::fmod(ui.t, 1.0) < 0.55) Fill({f.x + 22 + w2, f.y + 14, 2, f.h - 28}, c::kGold);
         const bool typed = q.osk && Osk(in_.top(OskHeight(), 18), q.yes, q.max_bytes);
         two();
-        const bool ok = Button(a, q.verb.c_str(), !q.osk) || typed, no = Button(b, "Cancel", false);
+        const bool ok = Button(a, q.verb.c_str(), !q.osk) || typed, no = Button(b, _("Cancel"), false);
         const auto forget = [](Question& d) { if (d.secret) std::fill(d.yes.begin(), d.yes.end(), '\0'); };
         if (ok) { Sfx(PM_SFX_OK); Question d = close(); if (d.on_text) d.on_text(d.yes); forget(d); }
         else if (no || back) { Sfx(PM_SFX_BACK); Question d = close(); forget(d); }
@@ -492,12 +498,13 @@ void HealParty() {
     plan.arg[0] = 1;
     Send(plan, [](const PmReply& r) {
         if (r.code != PM_OK) return;       // it has said why
-        const std::string with = std::string("Uses ") + r.msg + "." + (r.val[2] ? " That is all there is: somebody stays hurt." : "");
-        AskYes("Heal the party?", with, "Heal", [] {
+        // TR: %s: the items, "Med Kit x2, Revive"
+        const std::string with = r.val[2] ? TS("Uses %s. That is all there is: somebody stays hurt.", r.msg) : TS("Uses %s.", r.msg);
+        AskYes(_("Heal the party?"), with, _("Heal"), [] {
             Send(Cmd{PM_ITEMS_HEAL}, [](const PmReply& d) {
                 if (d.code != PM_OK) return;
                 Sfx(PM_SFX_OK);
-                Toast((std::string("Used ") + d.msg + ".").c_str(), false);
+                Toast(TS("Used %s.", d.msg).c_str(), false);
             });
         });
     });
@@ -645,9 +652,7 @@ bool Views(const R& r, const char* const* names, int n, int* cur) {
     const int was = *cur;
     if (Hit(kAlt2)) *cur = (*cur + 1) % n, Sfx(PM_SFX_MOVE);
     Tabs(r, names, n, cur, kLabel, 18);
-    float x = r.x;
-    for (int i = 0; i < n; ++i) x += TextW(kLabel, names[i]) + 40;
-    Prompt(kAlt2, x + 6, r.cy(), 24);
+    Prompt(kAlt2, TabsEnd() + 6, r.cy(), 24);
     return *cur != was;
 }
 
@@ -680,16 +685,17 @@ void StatRow(const R& r, const char* name, int now, int after, Look l) {
     }
 }
 
-void Heading(float x, float y, const char* s, float w) {
+void Heading(float x, float y, const char* s, float w, float maxw) {
     Fill({x, y - 8, 3, 16}, c::kGold);          // a small mark, so that heads read as heads
     x += 12, w = w > 0 ? w - 12 : w;
-    const float tw = Text(kLabel, x, y, c::kText2, s);
+    const float tw = Text(kLabel, x, y, c::kText2, s, kL, maxw > 12 ? maxw - 12 : 0);
     if (w > 0) Line(x + tw + 14, y, x + w, y, c::kLine, 1.5f);
 }
 
 void Empty(const R& r, const char* icon, const char* s) {
     Icon(kIcoL, icon, r.cx(), r.cy() - 40, IM_COL32(112, 127, 155, 110));
-    Text(kRow, r.cx(), r.cy() + 28, c::kText3, s, kC, r.w - 40);
+    if (TextW(kRow, s) <= r.w - 40) Text(kRow, r.cx(), r.cy() + 28, c::kText3, s, kC);
+    else Para(kRow, r.x + 20, r.cy() + 28 - LineH(kRow) * 0.5f, r.w - 40, c::kText3, s, 3, true, true);   // a longer one wraps
 }
 
 void FaceRow(float x, float cy, float size, uint32_t mask, uint32_t strong) {
@@ -996,7 +1002,7 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         Sfx(PM_SFX_BACK);
         CloseMenu();
     }
-    Hint(kBack, "Close");
+    Hint(kBack, _("Close"));
     Footer(screen == PM_SCREEN_LOAD || screen == PM_SCREEN_THEATER || screen == PM_SCREEN_NEWGAME || g_sys.on);
     ToastDraw();
     AchNoticeDraw();

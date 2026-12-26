@@ -60,17 +60,17 @@ void Ready() {
 }
 
 const char* Name(int row) {
-    static const char* const names[kRowCount] = {"Randomize the game", "Seed", "Containers and finds", "Shop stock", "Drops and steals", "Enemies in ordinary fights"};
-    return names[row];
+    static const char* const names[kRowCount] = {N_("Randomize the game"), N_("Seed"), N_("Containers and finds"), N_("Shop stock"), N_("Drops and steals"), N_("Enemies in ordinary fights")};
+    return _(names[row]);
 }
 const char* Help(int row) {
     switch (row) {
-    case kRowOn: return "Mixes where things are, by a seed. All the story needs stays where it is, so the game can always be finished. Achievements pause.";
-    case kRowSeed: return "The same seed and options give the same game on every PC. Type one someone shared with you; a word works too.";
-    case kRowBoxes: return "What containers and things lying about hold. Money stays in purses, and what is in rooms that close for good only swaps among those.";
-    case kRowShops: return "What each shop sells, from what any shop sells up to two parts of the story later.";
-    case kRowDrops: return "What enemies leave behind and what can be stolen from them. How likely that is stays the enemy's.";
-    case kRowFights: return "Enemies on the map can bring another group, about as strong. Bosses, story fights and lessons stay.";
+    case kRowOn: return _("Mixes where things are, by a seed. All the story needs stays where it is, so the game can always be finished. Achievements pause.");
+    case kRowSeed: return _("The same seed and options give the same game on every PC. Type one someone shared with you; a word works too.");
+    case kRowBoxes: return _("What containers and things lying about hold. Money stays in purses, and what is in rooms that close for good only swaps among those.");
+    case kRowShops: return _("What each shop sells, from what any shop sells up to two parts of the story later.");
+    case kRowDrops: return _("What enemies leave behind and what can be stolen from them. How likely that is stays the enemy's.");
+    case kRowFights: return _("Enemies on the map can bring another group, about as strong. Bosses, story fights and lessons stay.");
     default: return "";
     }
 }
@@ -78,17 +78,17 @@ int Bit(int row) { return row == kRowBoxes ? kMixBoxes : row == kRowShops ? kMix
 bool Can(int row) { return row == kRowOn || g_on; }
 
 void TypeSeed() {
-    AskText("Type a seed", SeedText(g_seed), 40, [](const std::string& t) {
+    AskText(_("Type a seed"), SeedText(g_seed), 40, [](const std::string& t) {
         uint32_t s;
         if (SeedParse(t, &s)) g_seed = s, Sfx(PM_SFX_OK);
     });
 }
 void Act(int row) {
-    if (!Can(row)) { Toast("Turn the randomizer on first.", true); return; }
+    if (!Can(row)) { Toast(_("Turn the randomizer on first."), true); return; }
     if (row == kRowOn) g_on = !g_on;
     else if (row == kRowSeed) { TypeSeed(); return; }
     else if (g_what & ~Bit(row) || !(g_what & Bit(row))) g_what ^= Bit(row);
-    else { Toast("At least one of them stays on, or turn the randomizer off.", true); return; }
+    else { Toast(_("At least one of them stays on, or turn the randomizer off."), true); return; }
     Sfx(PM_SFX_OK);
 }
 
@@ -99,7 +99,7 @@ void Switch(const R& q, uint64_t key, bool on, Look l, bool can) {
     const R sw{q.r() - 56, q.cy() - 14, 56, 28};
     Round(sw, focus ? Mix(Fade(c::kInk, 0.25f), c::kInk, t) : Mix(IM_COL32(255, 255, 255, 34), can ? c::kGold : c::kText3, t), 14);
     Disc(sw.x + 14 + 28 * t, sw.cy(), 10, focus ? Mix(c::kInk, c::kGold, t) : Mix(c::kText2, c::kInk, t));
-    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l == kCurrent ? kPlain : l, can) : Ink2Of(l, can), on ? "On" : "Off", kRt);
+    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l == kCurrent ? kPlain : l, can) : Ink2Of(l, can), on ? _("On") : _("Off"), kRt);
 }
 
 void Row(int row, const R& r, Look l) {
@@ -133,12 +133,12 @@ const char* RandomHelp(int i) { return Help(i); }
 std::string RandomSays() {
     Ready();
     if (!g_on) return "";
-    std::string s = "Randomized, seed " + SeedText(g_seed) + ": ";
-    static const char* const what[] = {"containers", "shops", "drops", "enemies"};
+    static const char* const what[] = {N_("containers"), N_("shops"), N_("drops"), N_("enemies")};
+    std::string list;
     bool any = false;
     for (int k = 0; k < 4; ++k)
-        if (g_what & 1 << k) s += (any ? ", " : "") + std::string(what[k]), any = true;
-    return s + ".";
+        if (g_what & 1 << k) list += (any ? ", " : "") + std::string(_(what[k])), any = true;
+    return TS("Randomized, seed %s: %s.", SeedText(g_seed).c_str(), list.c_str());
 }
 
 void RandomSend() {

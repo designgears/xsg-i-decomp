@@ -21,13 +21,13 @@ int g_who;                  // the card that has the focus; -1: it is on the lis
 int g_slot;                 // the slot looked at on that card; -1: the one the game picks
 std::string g_then;         // what would be left after the thing under the focus, shown beside the money
 
-const char* const kKindName[PM_SHOP_TABS] = {"Items", "Weapons", "Accessories", "Ammo", "A.G.W.S. weapons", "A.G.W.S. accessories",
-                                             "A.G.W.S. ammo", "A.G.W.S.", "Cards"};
-const char* const kAgwsStat[PM_SHOP_AGWS_STATS] = {"Frame HP", "Attack", "Armor", "Ether armor", "Agility", "Weapon agility"};
+const char* const kKindName[PM_SHOP_TABS] = {N_("Items"), N_("Weapons"), N_("Accessories"), N_("Ammo"), N_("A.G.W.S. weapons"), N_("A.G.W.S. accessories"),
+                                             N_("A.G.W.S. ammo"), N_("A.G.W.S."), N_("Cards")};
+const char* const kAgwsStat[PM_SHOP_AGWS_STATS] = {N_("Frame HP"), N_("Attack"), N_("Armor"), N_("Ether armor"), N_("Agility"), N_("Weapon agility")};
 
 const char* WareIcon(int look, int packed) { return PM_CAT_OF(packed) == PM_CAT_KEY ? ic::kCards : LookIcon(look, packed); }     // key items here: card packs
 std::string Cost(int v) { return Group(v) + " G"; }
-std::string Bill(int price, int left) { return "Price: " + Cost(price) + "\nRemaining: " + Cost(left); }
+std::string Bill(int price, int left) { return TS("Price: %s\nRemaining: %s", Cost(price).c_str(), Cost(left).c_str()); }
 
 /* The entries of one kind: both lists are sorted by it. */
 template <class T>
@@ -57,7 +57,7 @@ void Shot(int who, const R& r, float dim = 0) {
 int Modes() { return S().shop.can_tune ? 3 : 2; }
 
 void Top(const R& r) {
-    static const char* const kName[kModes] = {"Buy", "Sell", "Tune"};
+    static const char* const kName[kModes] = {N_("Buy"), N_("Sell"), N_("Tune")};
     const PmShop& st = S().shop;
     const int n = Modes(), was = g_mode;
     if (Hit(kPrev)) g_mode = (g_mode + n - 1) % n;
@@ -67,11 +67,11 @@ void Top(const R& r) {
     x += Prompt(kPrev, x, r.cy(), 27) + 10;
     float ux = x, uw = 0;
     for (int i = 0; i < n; ++i) {
-        const float w = TextW(kHead, kName[i]);
+        const float w = TextW(kHead, _(kName[i]));
         const R q{x, r.y, w + 52, r.h + 7};
         const bool on = i == g_mode;
         if (Over(q) && !on) Fill(q, IM_COL32(255, 255, 255, 16));
-        Text(kHead, q.cx(), r.cy(), on ? c::kGold : Over(q) ? c::kText : c::kText2, kName[i], kC);
+        Text(kHead, q.cx(), r.cy(), on ? c::kGold : Over(q) ? c::kText : c::kText2, _(kName[i]), kC);
         if (on) ux = q.x + 26, uw = w;
         if (Clicked(q)) g_mode = i;
         x += q.w;
@@ -89,7 +89,7 @@ void Purse(const R& r) {
     Num(kTitle, r.r(), r.cy(), c::kGold, shown, "G");
     if (!g_then.empty()) Text(kLabel, r.r() - TextW(kTitle, Group(money).c_str()) - 66, r.cy() + 8, c::kText2, g_then.c_str(), kRt);
 }
-void Left(int price) { g_then = price <= S().shop.money ? "After purchase: " + Cost(S().shop.money - price) : ""; }
+void Left(int price) { g_then = price <= S().shop.money ? TS("After purchase: %s", Cost(S().shop.money - price).c_str()) : ""; }
 
 /* The row of kinds: only those there is something of.  *cur ends on one of them. */
 void Kinds(const R& r, const char* const* names, int all, uint32_t have, int* cur) {
@@ -99,8 +99,8 @@ void Kinds(const R& r, const char* const* names, int all, uint32_t have, int* cu
     for (int i = 0; i < all; ++i) {
         if (!((have >> i) & 1)) continue;
         if (i == *cur) at = n;
-        shown[n] = names[i], of[n++] = i;
-        sum += TextW(kLabel, names[i]);
+        shown[n] = _(names[i]), of[n++] = i;
+        sum += TextW(kLabel, _(names[i]));
     }
     if (!n) return;
     if (at < 0) at = 0;     // the last of its kind is gone
@@ -112,7 +112,7 @@ void Kinds(const R& r, const char* const* names, int all, uint32_t have, int* cu
     if (n > 1) x += Prompt(kPrevSub, x, r.cy(), 24) + 8;
     const float pad = std::clamp((r.w - 100 - sum) / float(n) * 0.5f - 2, 6.0f, 19.0f);
     Tabs({x, r.y, r.w, r.h}, shown, n, &at, kLabel, pad);
-    if (n > 1) Prompt(kNextSub, x + sum + float(n) * (pad * 2 + 4) + 4, r.cy(), 24);
+    if (n > 1) Prompt(kNextSub, TabsEnd() + 4, r.cy(), 24);
     if (at != was) g_who = -1;
     *cur = of[at];
 }
@@ -157,8 +157,8 @@ void Title(R& in, const char* icon, const char* name, const std::string& sub, in
         Num(kHead, in.r(), in.y + 17, can ? c::kText : c::kDown, price, "G");
         right = TextW(kHead, p.c_str()) + 40;
         if (base > price) {
-            char off[24];
-            std::snprintf(off, sizeof off, "%d%% off", discount);
+            char off[96];
+            TF(off, sizeof off, "%d%% off", discount);
             const float w = TextW(kMicro, off) + 18;
             Chip(in.r() - w, in.y + 38, off, Fade(c::kUp, 0.22f), c::kUp);
             Struck(in.r() - w - 14, in.y + 51, c::kText3, base);
@@ -175,8 +175,8 @@ void Title(R& in, const char* icon, const char* name, const std::string& sub, in
 }
 
 std::string InBag(int owned, int worn) {
-    std::string s = owned ? "Owned: " + Group(owned) : "None owned";
-    if (worn) s += ", " + Group(worn) + " equipped";
+    std::string s = owned ? TS("Owned: %s", Group(owned).c_str()) : std::string(_("None owned"));
+    if (worn) s += TS(", %s equipped", Group(worn).c_str());
     return s;
 }
 
@@ -202,7 +202,7 @@ void Condition(R r) {
         t[i].id = m.id, t[i].name = m.name, t[i].hp = m.hp, t[i].hp_max = m.hp_max, t[i].ep = m.ep, t[i].ep_max = m.ep_max;
     }
     r.top(26);
-    Heading(r.x, r.y + 12, "Your party", r.w);
+    Heading(r.x, r.y + 12, _("Your party"), r.w);
     r.top(34);
     int none = -1;
     TargetGrid(r, t, st.party_count, &none, false, false, false);
@@ -223,11 +223,11 @@ const char* InSlot(int who, int cat, int slot) {
 
 /* Why it cannot be put on, whatever it is; "": it can */
 const char* Closed(int who, int cat, int slot) {
-    if (S().chars.stolen) return "Your equipment has been taken away.";
-    if (who >= 17) return Machine(who).fixed ? "This A.G.W.S. can't be customized." : "";
+    if (S().chars.stolen) return _("Your equipment has been taken away.");
+    if (who >= 17) return Machine(who).fixed ? _("This A.G.W.S. can't be customized.") : "";
     const PmCharsMember* m = Member(who);
     const PmCharsEquip& e = m->slot[cat == PM_CAT_WEAPON ? PM_CHARS_SLOT_WEAPON : cat == PM_CAT_AMMO ? PM_CHARS_SLOT_AMMO : PM_CHARS_SLOT_ACC1 + std::clamp(slot, 0, 2)];
-    return !m->can_edit ? "Not in the party right now." : e.open ? "" : e.note;
+    return !m->can_edit ? _("Not in the party right now.") : e.open ? "" : e.note;
 }
 
 /* The thing the cards are about */
@@ -240,9 +240,9 @@ struct Ware {
 
 std::string NoFit(const Ware& w, int who) {
     const int cat = PM_CAT_OF(w.id);
-    if (cat == PM_CAT_AMMO) return *w.weapon ? std::string("Needs the ") + w.weapon : "No compatible weapon";
-    if (cat == PM_CAT_WEAPON) return "No free mount, or too heavy";
-    return who < 17 ? "Can't be equipped there" : "Already equipped";
+    if (cat == PM_CAT_AMMO) return *w.weapon ? TS("Needs the %s", w.weapon) : std::string(_("No compatible weapon"));
+    if (cat == PM_CAT_WEAPON) return _("No free mount, or too heavy");
+    return who < 17 ? _("Can't be equipped there") : _("Already equipped");
 }
 
 struct Card { int who; const char* name; bool has; const PmReply* pv; };
@@ -254,7 +254,7 @@ Skills SkillsOf(const Card& k) {
     const std::string s = k.pv->msg;
     const size_t nl = s.find('\n');
     if (nl == std::string::npos) return {};
-    return {nl ? "Gains " + s.substr(0, nl) : "", nl + 1 < s.size() ? "Loses " + s.substr(nl + 1) : ""};
+    return {nl ? TS("Gains %s", s.substr(0, nl).c_str()) : "", nl + 1 < s.size() ? TS("Loses %s", s.substr(nl + 1).c_str()) : ""};
 }
 /* It is where it would go already. */
 bool Worn(const Card& k, int packed) {
@@ -285,7 +285,7 @@ void Changes(const R& r, const Card& k, int lines) {
         x[m] = at, line[m] = used, i_of[m++] = -1 - s;
         at += tw + 24;
     }
-    if (!m) { Text(kLabel, r.x, r.cy(), c::kText3, "No stat changes."); return; }
+    if (!m) { Text(kLabel, r.x, r.cy(), c::kText3, _("No stat changes.")); return; }
     const int rows = line[m - 1] + 1;
     for (int j = 0; j < m; ++j) {
         const int i = i_of[j];
@@ -314,7 +314,7 @@ int Cards(R r, const Ware& w, Card* out) {
     if (!n) {
         g_who = -1;
         Empty(r, w.users.agws ? ic::kRobot : ic::kUsers,
-              !w.users.agws ? "No one in the party can use this." : all ? "None of your A.G.W.S. can use this." : "The party has no A.G.W.S. yet.");
+              !w.users.agws ? _("No one in the party can use this.") : all ? _("None of your A.G.W.S. can use this.") : _("The party has no A.G.W.S. yet."));
         return -1;
     }
     if (g_who >= 0) {
@@ -323,11 +323,11 @@ int Cards(R r, const Ware& w, Card* out) {
         if (Hit(kDown)) g_who = (g_who + 1) % n;
         if (g_who != was) g_slot = -1, Sfx(PM_SFX_MOVE);
     }
-    Heading(r.x, r.y + 12, "Stat changes", r.w);
+    Heading(r.x, r.y + 12, _("Stat changes"), r.w);
     r.top(34);
     if (no) {
         const R q = r.bottom(46, 12);
-        const float tw = Text(kLabel, q.x, q.cy(), c::kText3, "Can't use it") + 16;
+        const float tw = Text(kLabel, q.x, q.cy(), c::kText3, _("Can't use it")) + 16;
         for (int i = 0; i < no; ++i) Shot(others[i], {q.x + tw + float(i) * (w.users.agws ? 64.0f : 52.0f), q.y, w.users.agws ? 58.0f : 46.0f, q.h}, 0.55f);
     }
     // one or two get tall cards with all their stats, as long as the lines have room
@@ -364,13 +364,13 @@ int Cards(R r, const Ware& w, Card* out) {
         std::string is;
         const char* shut = Closed(k.who, cat, k.pv ? k.pv->val[PM_SHOP_PV_SLOT] : 0);
         const bool worn = Worn(k, w.id);
-        if (worn && !(on && g_slot >= 0)) is = "Equipped";
+        if (worn && !(on && g_slot >= 0)) is = _("Equipped");
         else if (*shut) is = shut;
         else if (k.pv && !fits) is = NoFit(w, k.who);
         else if (k.pv) {
             const char* old = InSlot(k.who, cat, k.pv->val[PM_SHOP_PV_SLOT]);
             // has: an A.G.W.S. that already wears one and is offered another for a second slot ("Owned" read as the unit)
-            is = *old ? std::string(k.has ? "Has one, replaces " : "Replaces ") + old : k.has ? "Has one, empty slot" : "Empty slot";
+            is = *old ? (k.has ? TS("Has one, replaces %s", old) : TS("Replaces %s", old)) : k.has ? std::string(_("Has one, empty slot")) : std::string(_("Empty slot"));
         }
         const bool plain = worn || !fits;
         auto status = [&](float sx, float y, float room_) {
@@ -394,7 +394,7 @@ int Cards(R r, const Ware& w, Card* out) {
             const TextRoom fit(std::max(1.0f, (ch - 12) / 17.5f));
             for (int s = 0; k.pv && s < stats; ++s) {
                 const R e{rows.x + float(s / down) * (cw + 20), rows.y + float(s % down) * ch, cw, ch};
-                StatRow(e, k.who < 17 ? S().chars.stat_name[s] : kAgwsStat[s], k.pv->val[PM_SHOP_PV_NOW + s], k.pv->val[(plain ? PM_SHOP_PV_NOW : PM_SHOP_PV_WITH) + s]);
+                StatRow(e, k.who < 17 ? S().chars.stat_name[s] : _(kAgwsStat[s]), k.pv->val[PM_SHOP_PV_NOW + s], k.pv->val[(plain ? PM_SHOP_PV_NOW : PM_SHOP_PV_WITH) + s]);
                 Line(e.x + 14, e.b() - 1, e.r() - 14, e.b() - 1, c::kLine, 1);
             }
         } else {
@@ -440,8 +440,8 @@ void Order(int packed, int n, std::function<void()> then) {
 }
 
 void Refuse(int state, int price) {
-    if (state == PM_SHOP_FULL) Toast("You can't carry any more of these.", true);
-    else Toast(("You need " + Cost(price - S().shop.money) + " more.").c_str(), true);
+    if (state == PM_SHOP_FULL) Toast(_("You can't carry any more of these."), true);
+    else Toast(TS("You need %s more.", Cost(price - S().shop.money).c_str()).c_str(), true);
 }
 
 /* Somebody was chosen to wear it.  stock: null when it comes from the bag anyway (Sell) */
@@ -450,22 +450,22 @@ void Wear(const Ware& w, const Card& k, const PmShopStock* stock) {
     const int cat = PM_CAT_OF(w.id), slot = k.pv->val[PM_SHOP_PV_SLOT], who = k.who, id = w.id;
     const bool fits = k.pv->val[PM_SHOP_PV_FITS] != 0;
     const std::string name = w.name, person = k.name;
-    if (Worn(k, id)) { Toast((person + " already has this equipped.").c_str(), true); return; }
+    if (Worn(k, id)) { Toast(TS("%s already has this equipped.", person.c_str()).c_str(), true); return; }
     if (const char* shut = Closed(who, cat, slot); *shut) { Toast(shut, true); return; }
     if (!fits) { Toast((NoFit(w, who) + ".").c_str(), true); return; }
     const char* old = InSlot(who, cat, slot);
-    const std::string back = *old ? std::string(old) + " will be unequipped." : "";
-    const std::string done = "Equipped " + name + (who < 17 ? " on " : " on the ") + person + ".";
+    const std::string back = *old ? TS("%s will be unequipped.", old) : "";
+    const std::string done = who < 17 ? TS("Equipped %s on %s.", name.c_str(), person.c_str()) : TS("Equipped %s on the %s.", name.c_str(), person.c_str());
     if (!stock) { PutOn(who, id, slot, done); return; }
     const int price = stock->price, left = S().shop.money - price;
     const auto both = [=] { Order(id, 1, [=] { PutOn(who, id, slot, done); }); };
     if (stock->owned) {
-        AskChoice(name + " for " + person, {"Equip the one you own", "Buy another for " + Cost(price) + " and equip it"},
+        AskChoice(TS("%s for %s", name.c_str(), person.c_str()), {_("Equip the one you own"), TS("Buy another for %s and equip it", Cost(price).c_str())},
                   [=](int i) { if (i) both(); else PutOn(who, id, slot, done); }, 0, stock->state == PM_SHOP_OK ? 0 : 2);
         return;
     }
     if (stock->state != PM_SHOP_OK) { Refuse(stock->state, price); return; }
-    AskYes("Buy " + name + " for " + person + "?", Bill(price, left) + (back.empty() ? "" : "\n" + back), "Buy and equip", both);
+    AskYes(TS("Buy %s for %s?", name.c_str(), person.c_str()), Bill(price, left) + (back.empty() ? "" : "\n" + back), _("Buy and equip"), both);
 }
 
 /* The cards of equipment under a title, and the way to them and back */
@@ -487,18 +487,18 @@ void Fitting(const R& r, const Ware& w, const PmShopStock* stock) {
     const int act = Cards(r, w, card);
     if (act >= 0) Wear(w, card[act], stock);
     if (g_who >= 0) {
-        Hint(kOk, stock ? "Buy and equip" : "Equip");
-        if (w.users.agws || PM_CAT_OF(w.id) == PM_CAT_ACC) Hint(kAlt2, "Another slot");
-        Hint(kBack, "Back");
+        Hint(kOk, stock ? _("Buy and equip") : _("Equip"));
+        if (w.users.agws || PM_CAT_OF(w.id) == PM_CAT_ACC) Hint(kAlt2, _("Another slot"));
+        Hint(kBack, _("Back"));
         if (Back() || Hit(kLeft)) g_who = -1;
-    } else if (any) Hint(kAlt, stock ? "Buy and equip" : "Equip");
+    } else if (any) Hint(kAlt, stock ? _("Buy and equip") : _("Equip"));
 }
 
 /* ------------------------------------------------------------- Buy */
 /* An A.G.W.S. for sale beside those the party has */
 void Compare(R r, const PmShopStock& s) {
     const PmShop& st = S().shop;
-    Heading(r.x, r.y + 12, st.units ? "Compared with yours" : "Stats", r.w);
+    Heading(r.x, r.y + 12, st.units ? _("Compared with yours") : _("Stats"), r.w);
     r.top(38);
     const int n = st.units + 1;
     const float label = 190, w = std::min((r.w - label) / float(n), 170.0f), h = std::min(w * 48 / 63, 96.0f);
@@ -513,7 +513,7 @@ void Compare(R r, const PmShopStock& s) {
     }
     for (int a = 0; a < PM_SHOP_AGWS_STATS; ++a) {
         const R q = r.top(std::min(44.0f, r.h / float(PM_SHOP_AGWS_STATS - a)));
-        Text(kLabel, q.x, q.cy(), c::kText2, kAgwsStat[a]);
+        Text(kLabel, q.x, q.cy(), c::kText2, _(kAgwsStat[a]));
         for (int i = 0; i < n; ++i)
             Num(kNum, r.r() - float(n - 1 - i) * w, q.cy(), i ? c::kText2 : c::kText, i ? Machine(st.unit[i - 1].id).stat[a] : s.effect[a]);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
@@ -522,7 +522,7 @@ void Compare(R r, const PmShopStock& s) {
 
 void Buy(R b) {
     const PmShop& st = S().shop;
-    if (!st.can_buy) { Panel(b); Empty(b, ic::kStorefront, *st.why_not_buy ? st.why_not_buy : "Nothing for sale here."); return; }
+    if (!st.can_buy) { Panel(b); Empty(b, ic::kStorefront, *st.why_not_buy ? st.why_not_buy : _("Nothing for sale here.")); return; }
     uint32_t have = 0;
     for (int i = 0; i < st.stocks; ++i) have |= 1u << st.stock[i].tab;
     int& kind = g_kind[kBuy];
@@ -541,16 +541,16 @@ void Buy(R b) {
     const Columns hc = Cols(head, off != 0);
     float x = head.x + 14;
     if (off) {
-        char t[24];
-        std::snprintf(t, sizeof t, "%d%% off", off);
+        char t[96];
+        TF(t, sizeof t, "%d%% off", off);
         x += Chip(x, head.y + 6, t, Fade(c::kUp, 0.22f), c::kUp) + 12;
     }
     if (gain) {
         Icon(kIcoS, ic::kArrowUp, x + 10, head.cy(), c::kUp);
-        Text(kMicro, x + 26, head.cy() + 1, c::kText3, "Upgrade for someone", kL, hc.count - 70 - x - 26);
+        Text(kMicro, x + 26, head.cy() + 1, c::kText3, _("Upgrade for someone"), kL, hc.count - 70 - x - 26);
     }
-    if (kind != PM_SHOP_AGWS_UNITS) Text(kMicro, hc.count, head.cy() + 1, c::kText3, "Owned", kRt);
-    Text(kMicro, hc.price, head.cy() + 1, c::kText3, "Price", kRt);
+    if (kind != PM_SHOP_AGWS_UNITS) Text(kMicro, hc.count, head.cy() + 1, c::kText3, _("Owned"), kRt);
+    Text(kMicro, hc.price, head.cy() + 1, c::kText3, _("Price"), kRt);
 
     List& l = g_list[kBuy][kind];
     const int was = l.sel;
@@ -569,16 +569,16 @@ void Buy(R b) {
     });
     if (l.sel != was || l.clicked) g_who = -1;
     const PmShopStock& s = v[l.sel];
-    if (g_who < 0) Hint(kOk, "Buy");
+    if (g_who < 0) Hint(kOk, _("Buy"));
     if (s.state == PM_SHOP_OK) Left(s.price);
 
     Panel(b);
     R d = b.in(32, 28);
     const bool unit = kind == PM_SHOP_AGWS_UNITS, worn = kind >= PM_SHOP_WEAPONS && kind <= PM_SHOP_AGWS_AMMO;
-    std::string sub = unit ? "A.G.W.S. unit" : InBag(s.owned, s.users.equipped);
-    if (*s.ammo_name) sub += ", ammo: " + std::string(s.ammo_name);
-    if (*s.weapon_name) sub += ", for " + std::string(s.weapon_name);
-    if (*s.skill) sub += ", skill: " + std::string(s.skill);
+    std::string sub = unit ? std::string(_("A.G.W.S. unit")) : InBag(s.owned, s.users.equipped);
+    if (*s.ammo_name) sub += TS(", ammo: %s", s.ammo_name);
+    if (*s.weapon_name) sub += TS(", for %s", s.weapon_name);
+    if (*s.skill) sub += TS(", skill: %s", s.skill);
     Title(d, WareIcon(s.look, s.id), s.name, sub, s.price, s.state != PM_SHOP_POOR, s.desc, s.base_price, s.discount);
     const bool warn = s.state != PM_SHOP_OK;
     if (warn) d.bottom(34);
@@ -590,12 +590,12 @@ void Buy(R b) {
         Compare(d, s);
     } else {
         Line(d.x, d.y, d.r(), d.y, c::kLine, 1);
-        Fact(d, "Owned", Group(s.owned) + " of " + Group(PM_SHOP_STACK));
-        Fact(d, "You can buy", Group(s.max_buy), s.max_buy ? c::kText : c::kText3);
-        Fact(d, "Sell price", s.no_sale ? "Can't be sold" : Cost(s.sell_price));
+        Fact(d, _("Owned"), TS("%s of %s", Group(s.owned).c_str(), Group(PM_SHOP_STACK).c_str()));
+        Fact(d, _("You can buy"), Group(s.max_buy), s.max_buy ? c::kText : c::kText3);
+        Fact(d, _("Sell price"), s.no_sale ? std::string(_("Can't be sold")) : Cost(s.sell_price));
         if (kind == PM_SHOP_ITEMS) Condition(d);
     }
-    if (warn) Warn(b, s.state == PM_SHOP_FULL ? "You can't carry any more of these." : "You need " + Cost(s.price - st.money) + " more.");
+    if (warn) Warn(b, s.state == PM_SHOP_FULL ? std::string(_("You can't carry any more of these.")) : TS("You need %s more.", Cost(s.price - st.money).c_str()));
 
     if (act < 0) return;
     g_who = -1;
@@ -603,18 +603,18 @@ void Buy(R b) {
     const int id = s.id, price = s.price, money = st.money;
     const std::string name = s.name;
     if (unit) {
-        AskYes("Buy the " + name + "?", Bill(price, money - price) + "\nIt joins your party right away.", "Buy",
-               [=] { Order(id, 1, [=] { Toast(("The " + name + " has joined your party.").c_str(), false); }); });
+        AskYes(TS("Buy the %s?", name.c_str()), Bill(price, money - price) + "\n" + _("It joins your party right away."), _("Buy"),
+               [=] { Order(id, 1, [=] { Toast(TS("The %s has joined your party.", name.c_str()).c_str(), false); }); });
         return;
     }
-    AskCount("Buy " + name, "Buy", s.max_buy, [=](int k) { return Cost(price * k) + "   (" + Cost(money - price * k) + " remaining)"; },
-             [=](int k) { Order(id, k, [=] { Toast(("Bought " + Group(k) + " x " + name + ".").c_str(), false); }); });
+    AskCount(TS("Buy %s", name.c_str()), _("Buy"), s.max_buy, [=](int k) { return TS("%s   (%s remaining)", Cost(price * k).c_str(), Cost(money - price * k).c_str()); },
+             [=](int k) { Order(id, k, [=] { Toast(TS("Bought %s x %s.", Group(k).c_str(), name.c_str()).c_str(), false); }); });
 }
 
 /* ------------------------------------------------------------- Sell */
 void Sell(R b) {
     const PmShop& st = S().shop;
-    if (!st.can_sell) { Panel(b); Empty(b, ic::kBackpack, "You have nothing to sell."); return; }
+    if (!st.can_sell) { Panel(b); Empty(b, ic::kBackpack, _("You have nothing to sell.")); return; }
     uint32_t have = 0;
     for (int i = 0; i < st.sells; ++i) have |= 1u << st.sell[i].tab;
     int& kind = g_kind[kSell];
@@ -628,8 +628,8 @@ void Sell(R b) {
     R in = left.in(12, 12);
     const R line = in.top(38), head = Beside(line, in, n);
     const Columns hc = Cols(head, false);
-    Text(kMicro, hc.count, head.cy() + 1, c::kText3, "Owned", kRt);
-    Text(kMicro, hc.price, head.cy() + 1, c::kText3, "Price each", kRt);
+    Text(kMicro, hc.count, head.cy() + 1, c::kText3, _("Owned"), kRt);
+    Text(kMicro, hc.price, head.cy() + 1, c::kText3, _("Price each"), kRt);
     List& l = g_list[kSell][kind];
     const int was = l.sel;
     const int act = Rows(l, in, n, g_who < 0, [&](int i, const R& r, Look look) {
@@ -642,7 +642,7 @@ void Sell(R b) {
         Name(q.x + 60, q.cy(), InkOf(look, can), s.name, c.name);
         Num(kLabel, c.count, q.cy(), Ink2Of(look, can), s.owned);
         if (can) Num(kNum, c.price, q.cy(), InkOf(look), s.price);
-        else Text(kLabel, c.price, q.cy(), Ink2Of(look, false), "Can't be sold", kRt);
+        else Text(kLabel, c.price, q.cy(), Ink2Of(look, false), _("Can't be sold"), kRt);
     });
     if (l.sel != was || l.clicked) g_who = -1;
     const PmShopSell& s = v[l.sel];
@@ -650,8 +650,8 @@ void Sell(R b) {
     Panel(b);
     R d = b.in(32, 28);
     const bool can = s.state == PM_SHOP_OK, worn = kind >= PM_SHOP_WEAPONS && kind <= PM_SHOP_AGWS_AMMO;
-    if (g_who < 0 && can) Hint(kOk, "Sell");
-    if (g_who < 0 && can) g_then = "After sale: " + Cost(std::min(st.money + s.price, PM_SHOP_MONEY_MAX));
+    if (g_who < 0 && can) Hint(kOk, _("Sell"));
+    if (g_who < 0 && can) g_then = TS("After sale: %s", Cost(std::min(st.money + s.price, PM_SHOP_MONEY_MAX)).c_str());
     Title(d, WareIcon(s.look, s.id), s.name, InBag(s.owned, s.users.equipped), can ? s.price : -1, true, s.desc);
     if (!can) d.bottom(34);
     if (worn) {
@@ -660,26 +660,26 @@ void Sell(R b) {
         Fitting(d, w, nullptr);
     } else if (can) {
         Line(d.x, d.y, d.r(), d.y, c::kLine, 1);
-        Fact(d, "Price each", Cost(s.price));
-        Fact(d, "Price for all", Cost(s.price * s.owned));
+        Fact(d, _("Price each"), Cost(s.price));
+        Fact(d, _("Price for all"), Cost(s.price * s.owned));
         if (kind == PM_SHOP_ITEMS) Condition(d);
     }
-    if (!can) Warn(b, "This item can't be sold.");
+    if (!can) Warn(b, _("This item can't be sold."));
 
     if (act < 0) return;
     g_who = -1;
-    if (!can) { Toast("This item can't be sold.", true); return; }
+    if (!can) { Toast(_("This item can't be sold."), true); return; }
     const int id = s.id, price = s.price, money = st.money;
     const std::string name = s.name;
-    AskCount("Sell " + name, "Sell", std::min(s.owned, int(PM_SHOP_STACK)),
-             [=](int k) { return "+" + Cost(price * k) + "   (total " + Cost(std::min(money + price * k, PM_SHOP_MONEY_MAX)) + ")"; },
+    AskCount(TS("Sell %s", name.c_str()), _("Sell"), std::min(s.owned, int(PM_SHOP_STACK)),
+             [=](int k) { return TS("+%s   (total %s)", Cost(price * k).c_str(), Cost(std::min(money + price * k, PM_SHOP_MONEY_MAX)).c_str()); },
              [=](int k) {
                  Cmd c{PM_SHOP_SELL};
                  c.arg[0] = id, c.arg[1] = k;
                  Send(c, [=](const PmReply& r) {
                      if (r.code != PM_OK) return;
                      Sfx(PM_SFX_OK);
-                     Toast(("Sold " + Group(k) + " x " + name + " for " + Cost(r.val[1]) + ".").c_str(), false);
+                     Toast(TS("Sold %s x %s for %s.", Group(k).c_str(), name.c_str(), Cost(r.val[1]).c_str()).c_str(), false);
                  });
              });
 }
@@ -713,12 +713,12 @@ void Parts(const R& left, const R& b, int kind) {
             if (st.part[i].unit_owned == own && (PM_CAT_OF(st.part[i].id) == PM_CAT_FRAME) == (kind == kFrames)) v.push_back(&st.part[i]);
     Panel(left);
     Panel(b);
-    if (v.empty()) { Empty(left, ic::kEngine, "None for sale"); return; }
+    if (v.empty()) { Empty(left, ic::kEngine, _("None for sale")); return; }
     R in = left.in(12, 12);
     const R line = in.top(38), head = Beside(line, in, int(v.size()));
-    Text(kMicro, head.r() - 24, head.cy() + 1, c::kText3, "Price", kRt);
+    Text(kMicro, head.r() - 24, head.cy() + 1, c::kText3, _("Price"), kRt);
     const float at = head.x + 60 + (head.w - 60) * 0.52f;
-    Text(kMicro, at, head.cy() + 1, c::kText3, "Compatible with");
+    Text(kMicro, at, head.cy() + 1, c::kText3, _("Compatible with"));
     const int act = Rows(g_list[kTune][kind], in, int(v.size()), true, [&](int i, const R& r, Look look) {
         const PmShopPart& p = *v[size_t(i)];
         const R& q = r;
@@ -727,46 +727,46 @@ void Parts(const R& left, const R& b, int kind) {
         Icon(kIcoS, CatIcon(p.id), q.x + 30, q.cy(), look == kFocus ? c::kInk : can ? c::kGold : c::kText3);
         Name(q.x + 60, q.cy(), InkOf(look, can), p.name, at - q.x - 72);
         Text(kLabel, at, q.cy(), Ink2Of(look, p.unit_owned != 0), p.unit_name, kL, q.r() - 24 - 110 - at);
-        if (p.installed) Text(kLabel, q.r() - 24, q.cy(), look == kFocus ? c::kInk : c::kGold, "Installed", kRt);
+        if (p.installed) Text(kLabel, q.r() - 24, q.cy(), look == kFocus ? c::kInk : c::kGold, _("Installed"), kRt);
         else Num(kNum, q.r() - 24, q.cy(), InkOf(look, can), p.price);
     });
     const PmShopPart& p = *v[size_t(g_list[kTune][kind].sel)];
-    const char* what = kind == kFrames ? "frame" : "generator";
+    const char* what = kind == kFrames ? _("frame") : _("generator");
     const char* now = "";
     for (int i = 0; i < st.units; ++i) if (st.unit[i].id == p.unit) now = kind == kFrames ? st.unit[i].frame_name : st.unit[i].engine_name;
 
     R d = b.in(32, 28);
     const bool poor = p.state != PM_SHOP_OK;
-    Title(d, CatIcon(p.id), p.name, p.installed ? "Installed now" : *now ? std::string("Replaces ") + now : std::string(kind == kFrames ? "Frame" : "Generator"),
+    Title(d, CatIcon(p.id), p.name, p.installed ? std::string(_("Installed now")) : *now ? TS("Replaces %s", now) : std::string(kind == kFrames ? _("Frame") : _("Generator")),
           p.price, !poor, "");
     std::string warn;
-    if (poor && !p.installed) warn = "You need " + Cost(p.price - st.money) + " more.";
-    if (!p.unit_owned) warn = std::string("You don't have the ") + p.unit_name + ".";
+    if (poor && !p.installed) warn = TS("You need %s more.", Cost(p.price - st.money).c_str());
+    if (!p.unit_owned) warn = TS("You don't have the %s.", p.unit_name);
     if (!warn.empty()) d.bottom(34);
-    MachineHead(d, p.unit, p.unit_name, !p.unit_owned ? "You don't have the A.G.W.S. this part is made for."
-                                        : p.installed ? "This part is already installed."
-                                        : *now ? "The current part is replaced and can't be sold." : "");
+    MachineHead(d, p.unit, p.unit_name, !p.unit_owned ? _("You don't have the A.G.W.S. this part is made for.")
+                                        : p.installed ? _("This part is already installed.")
+                                        : *now ? _("The current part is replaced and can't be sold.") : "");
     Cmd a{PM_SHOP_PREVIEW};
     a.arg[0] = p.id;
     const PmReply* pv = Ask(a);
     for (int i = 0; pv && i < PM_SHOP_AGWS_STATS; ++i) {
         const R q = d.top(std::min(46.0f, d.h / float(PM_SHOP_AGWS_STATS - i)));
-        StatRow({q.x - 14, q.y, q.w + 28, q.h}, kAgwsStat[i], pv->val[PM_SHOP_PV_NOW + i], pv->val[PM_SHOP_PV_WITH + i]);
+        StatRow({q.x - 14, q.y, q.w + 28, q.h}, _(kAgwsStat[i]), pv->val[PM_SHOP_PV_NOW + i], pv->val[PM_SHOP_PV_WITH + i]);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     if (!warn.empty()) Warn(b, warn);
     if (!p.installed) Left(p.price);
-    Hint(kOk, "Install");
+    Hint(kOk, _("Install"));
     if (act < 0) return;
     if (poor) { Refuse(PM_SHOP_POOR, p.price); return; }
     const std::string name = p.name, unit = p.unit_name, cost = Bill(p.price, st.money - p.price);
     const int id = p.id;
-    const auto fit = [=] { Run(PM_SHOP_TUNE, id, "Installed " + name + " in the " + unit + "."); };
-    if (p.installed) AskYes("Buy the same part again?", "The " + unit + " already has this " + what + ", so nothing will change.\n" + cost, "Buy anyway", fit, true);
+    const auto fit = [=] { Run(PM_SHOP_TUNE, id, TS("Installed %s in the %s.", name.c_str(), unit.c_str())); };
+    if (p.installed) AskYes(_("Buy the same part again?"), TS("The %s already has this %s, so nothing will change.\n%s", unit.c_str(), what, cost.c_str()), _("Buy anyway"), fit, true);
     else if (!p.unit_owned)
-        AskYes("You don't have the " + unit, "The " + std::string(what) + " will be in it once you get this A.G.W.S.\n" + cost,
-               "Buy anyway", fit, true);
-    else AskYes("Install " + name + "?", cost + (*now ? std::string("\nReplaces ") + now + ", which is lost." : ""), "Install", fit);
+        AskYes(TS("You don't have the %s", unit.c_str()), TS("The %s will be in it once you get this A.G.W.S.\n%s", what, cost.c_str()),
+               _("Buy anyway"), fit, true);
+    else AskYes(TS("Install %s?", name.c_str()), cost + (*now ? TS("\nReplaces %s, which is lost.", now) : std::string()), _("Install"), fit);
 }
 
 void Repairs(const R& left, const R& b) {
@@ -787,7 +787,7 @@ void Repairs(const R& left, const R& b) {
         Shot(u.id, {q.x, q.y, q.h * 1.25f, q.h}, look == kFocus ? 0 : 0.25f);
         const float x = q.x + q.h * 1.25f + 20;
         Text(kRow, x, q.y + 24, InkOf(look), u.name, kL, q.r() - x - 150);
-        if (u.repair == PM_SHOP_FULL) Text(kLabel, q.r() - 24, q.y + 24, Ink2Of(look), "Undamaged", kRt);
+        if (u.repair == PM_SHOP_FULL) Text(kLabel, q.r() - 24, q.y + 24, Ink2Of(look), _("Undamaged"), kRt);
         else Num(kNum, q.r() - 24, q.y + 24, InkOf(look, can), PM_SHOP_REPAIR_PRICE, "G");
         const std::string hp = Group(u.fhp) + " / " + Group(u.fhp_max);
         const float hw = Text(kMicro, q.r() - 24, q.y + 61, Ink2Of(look), hp.c_str(), kRt);
@@ -801,36 +801,38 @@ void Repairs(const R& left, const R& b) {
     const PmShopUnit& u = st.unit[l.sel];
     R d = b.in(32, 28);
     if (u.repair == PM_SHOP_POOR) d.bottom(34);
-    MachineHead(d, u.id, u.name, u.repair == PM_SHOP_FULL ? "The frame is undamaged." : "Fully restores Frame HP for 100 G.");
+    MachineHead(d, u.id, u.name, u.repair == PM_SHOP_FULL ? _("The frame is undamaged.") : _("Fully restores Frame HP for 100 G."));
     HpEp({d.x, d.y, d.w, 58}, u.id + 100, u.fhp, u.fhp_max, 0, 0, u.repair == PM_SHOP_FULL ? -1 : float(u.fhp_max));
     d.top(74);
     Line(d.x, d.y, d.r(), d.y, c::kLine, 1);
-    Fact(d, "Frame", *u.frame_name ? u.frame_name : "None");
-    Fact(d, "Generator", *u.engine_name ? u.engine_name : "None");
-    if (u.repair == PM_SHOP_POOR) Warn(b, "You need " + Cost(PM_SHOP_REPAIR_PRICE - st.money) + " more.");
+    Fact(d, _("Frame"), *u.frame_name ? u.frame_name : _("None"));
+    Fact(d, _("Generator"), *u.engine_name ? u.engine_name : _("None"));
+    if (u.repair == PM_SHOP_POOR) Warn(b, TS("You need %s more.", Cost(PM_SHOP_REPAIR_PRICE - st.money).c_str()));
 
-    if (u.repair != PM_SHOP_FULL) Left(PM_SHOP_REPAIR_PRICE), Hint(kOk, "Repair");
+    if (u.repair != PM_SHOP_FULL) Left(PM_SHOP_REPAIR_PRICE), Hint(kOk, _("Repair"));
     if (act >= 0) {
         const std::string name = u.name;
         const int id = u.id;
-        if (u.repair == PM_SHOP_FULL) Toast(("The " + name + " is undamaged.").c_str(), true);
+        if (u.repair == PM_SHOP_FULL) Toast(TS("The %s is undamaged.", name.c_str()).c_str(), true);
         else if (u.repair == PM_SHOP_POOR) Refuse(PM_SHOP_POOR, PM_SHOP_REPAIR_PRICE);
-        else AskYes("Repair the " + name + "?", Bill(PM_SHOP_REPAIR_PRICE, st.money - PM_SHOP_REPAIR_PRICE), "Repair",
-                    [=] { Run(PM_SHOP_REPAIR, id, "The " + name + " has been repaired."); });
+        else AskYes(TS("Repair the %s?", name.c_str()), Bill(PM_SHOP_REPAIR_PRICE, st.money - PM_SHOP_REPAIR_PRICE), _("Repair"),
+                    [=] { Run(PM_SHOP_REPAIR, id, TS("The %s has been repaired.", name.c_str())); });
     }
     if (broken < 2) return;
-    Hint(kAlt, "Repair all");
+    Hint(kAlt, _("Repair all"));
     if (!Hit(kAlt)) return;
     const int cost = broken * PM_SHOP_REPAIR_PRICE;
     if (cost > st.money) { Refuse(PM_SHOP_POOR, cost); return; }
-    AskYes("Repair all A.G.W.S.?", Group(broken) + (broken == 1 ? " A.G.W.S. is damaged.\n" : " A.G.W.S. are damaged.\n") + Bill(cost, st.money - cost), "Repair", [] {
+    char dm[64];
+    TFN(dm, sizeof dm, broken, "%d A.G.W.S. is damaged.\n", "%d A.G.W.S. are damaged.\n", broken);
+    AskYes(_("Repair all A.G.W.S.?"), std::string(dm) + Bill(cost, st.money - cost), _("Repair"), [] {
         const PmShop& now = S().shop;
-        for (int i = 0; i < now.units; ++i) if (now.unit[i].repair == PM_SHOP_OK) Run(PM_SHOP_REPAIR, now.unit[i].id, "All A.G.W.S. have been repaired.");
+        for (int i = 0; i < now.units; ++i) if (now.unit[i].repair == PM_SHOP_OK) Run(PM_SHOP_REPAIR, now.unit[i].id, _("All A.G.W.S. have been repaired."));
     });
 }
 
 void Tune(R b) {
-    static const char* const kName[kWork] = {"Frames", "Generators", "Repairs"};
+    static const char* const kName[kWork] = {N_("Frames"), N_("Generators"), N_("Repairs")};
     const PmShop& st = S().shop;
     uint32_t have = st.units ? 1u << kRepairs : 0;
     for (int i = 0; i < st.parts; ++i) have |= PM_CAT_OF(st.part[i].id) == PM_CAT_FRAME ? 1u << kFrames : 1u << kEngines;
@@ -862,7 +864,7 @@ void PageShop(const R& body) {
     else if (g_mode == kSell) Sell(b);
     else Tune(b);
     Purse(top);
-    Hint(kBack, "Leave");
+    Hint(kBack, _("Leave"));
 }
 
 }  // namespace pcui

@@ -44,15 +44,15 @@ ImU32 TypeCol(int id) {
 bool HasHp(int id) { const HudXcCard* c = Card(id); return c && c->rec[0] == 1 && !((c->rec[2] | c->rec[3] << 8) & 0xFFE0); }
 /* ... its attack type, + 0x13, in the order of the help's "four types" */
 const char* AttackName(int id) {
-    static const char* const kName[4] = {"Hand", "Ballistic", "Spread", "Homing"};
+    static const char* const kName[4] = {N_("Hand"), N_("Ballistic"), N_("Spread"), N_("Homing")};
     const HudXcCard* c = Card(id);
-    return c && c->rec[0] == 1 && c->rec[0x13] >= 1 && c->rec[0x13] <= 4 ? kName[c->rec[0x13] - 1] : nullptr;
+    return c && c->rec[0] == 1 && c->rec[0x13] >= 1 && c->rec[0x13] <= 4 ? _(kName[c->rec[0x13] - 1]) : nullptr;
 }
 const char* TypeName(int id) {
     switch (Type(id)) {
-    case 1: return (Card(id)->rec[2] & 0x60) ? "Weapon" : "Battle";
-    case 2: return "Event";
-    case 4: return "Situation";
+    case 1: return (Card(id)->rec[2] & 0x60) ? _("Weapon") : _("Battle");
+    case 2: return _("Event");
+    case 4: return _("Situation");
     default: return "";
     }
 }
@@ -64,7 +64,7 @@ const char* AttrName(int bits) {
     case 0x04: return "G";
     case 0x08: return "M";
     case 0x10: return "U";
-    case 0x1f: return "Any";
+    case 0x1f: return _("Any");
     default: return nullptr;
     }
 }
@@ -164,7 +164,7 @@ Lay Layout() {
     const float gap = 10, side_gap = 16, col_min = 190, col_max = 300;
     const float detail_w = std::clamp(page.w * 0.24f, 300.0f, 450.0f);
     // wide enough for two counts a row with their names (Piles), as far as 270: larger text grows them
-    const float chip = 10 + std::max(TextW(kMicro, "Deck"), TextW(kMicro, "Hand")) + 8 + TextW(kNum, "00") + 10 + 6;
+    const float chip = 10 + std::max(TextW(kMicro, _("Deck")), TextW(kMicro, _("Hand"))) + 8 + TextW(kNum, "00") + 10 + 6;
     const float piles_w = std::clamp(std::max(page.w * 0.14f, 32 + 2 * chip), 180.0f, 270.0f);
     const float room = page.w - detail_w - piles_w - 2 * 28;
     float ch = 158, cw = std::round(ch * kArt);
@@ -279,9 +279,10 @@ void Row(const R& r, int card, int life, int turns, int side, int what, int i, c
         Cover(card, pic, IM_COL32_WHITE);
         Fill({r.x, r.y, 3, r.h}, TypeCol(card));
         Text(kMicro, pic.r() + 8, r.cy() - 10, c::kText, Card(card)->name, kL, r.r() - pic.r() - 14);
-        char b[24];
-        if (turns > 0 && turns < 100) std::snprintf(b, sizeof b, "%d left", turns);
-        else if (life >= 0 && Type(card) == 1) std::snprintf(b, sizeof b, "HP %d", life);
+        char b[96];
+        if (turns > 0 && turns < 100) TF(b, sizeof b, "%d left", turns);
+        // TR: HP is the card's hit points
+        else if (life >= 0 && Type(card) == 1) TF(b, sizeof b, "HP %d", life);
         else b[0] = 0;
         Text(kMicro, pic.r() + 8, r.cy() + 12, c::kText3, b);
         Stroke(r, IM_COL32(255, 255, 255, 20), 1.5f, 6);
@@ -294,8 +295,8 @@ void Side(const Lay& l, int s) {
     static const char* const kNum[4] = {"1", "2", "3", "4"};
     for (int i = 0; i < 4; ++i) {
         Slot(l.battle[s][i], d.battle[i], s, 1, i, kNum[i]);
-        Row(l.standby[s][i], d.standby[i].card, d.standby[i].life, 0, s, 2, i, i == 0 ? "STANDBY" : nullptr);
-        Row(l.situation[s][i], d.situation[i], -1, d.situation_turns[i], s, 3, i, i == 0 ? "SITUATION" : nullptr);
+        Row(l.standby[s][i], d.standby[i].card, d.standby[i].life, 0, s, 2, i, i == 0 ? _("STANDBY") : nullptr);
+        Row(l.situation[s][i], d.situation[i], -1, d.situation_turns[i], s, 3, i, i == 0 ? _("SITUATION") : nullptr);
     }
 }
 
@@ -326,27 +327,28 @@ void Piles(const R& r, int s) {
     Panel(r);
     const ImU32 col = s == 0 ? k1P : k2P;
     Fill({r.x, r.y, 4, r.h}, col);
-    Text(kHead, r.x + 22, r.y + 32, col, s == 0 ? "1P" : "2P");
+    // TR: 1P and 2P are the two players' sides, as the game names them
+    Text(kHead, r.x + 22, r.y + 32, col, s == 0 ? _("1P") : _("2P"));
     const int p = g_x->phase;
     if (p >= 0 && p <= 13 && (p >= 7) == (s == 1)) {
-        const float w = TextW(kMicro, "PLAYING") + 22;
+        const float w = TextW(kMicro, _("PLAYING")) + 22;
         Round({r.r() - 16 - w, r.y + 19, w, 26}, Fade(col, 0.28f), 6);
-        Text(kMicro, r.r() - 16 - w * 0.5f, r.y + 32, c::kText, "PLAYING", kC);
+        Text(kMicro, r.r() - 16 - w * 0.5f, r.y + 32, c::kText, _("PLAYING"), kC);
     }
     struct { const char* name; const char* icon; int v; } cell[4] = {
-        {"Deck", ic::kCards, d.deck_n}, {"Hand", ic::kHandFist, d.hand_n}, {"Junk", ic::kTrash, d.junk_n}, {"Lost", ic::kClockCounterClockwise, d.lost_n}};
+        {N_("Deck"), ic::kCards, d.deck_n}, {N_("Hand"), ic::kHandFist, d.hand_n}, {N_("Junk"), ic::kTrash, d.junk_n}, {N_("Lost"), ic::kClockCounterClockwise, d.lost_n}};
     const float cw = (r.w - 32) / 2;
     for (int i = 0; i < 4; ++i) {
         const R c{r.x + 16 + float(i % 2) * cw, r.y + 58 + float(i / 2) * 50, cw - 6, 44};
         Round(c, IM_COL32(4, 7, 13, 120), 6);
         // Larger text ([display] text_size, a small screen) gives up the icon first, then the name shrinks to fit
-        const float nw = TextW(kNum, std::to_string(cell[i].v).c_str()), name = TextW(kMicro, cell[i].name);
+        const float nw = TextW(kNum, std::to_string(cell[i].v).c_str()), name = TextW(kMicro, _(cell[i].name));
         const bool icon = 34 + name + 8 + nw + 10 <= c.w;
         const float lx = c.x + (icon ? 34 : 10);
         const bool low = i == 0 && cell[i].v <= 5, sign = low && safe::On();   // [display] color_safe: the red, as a sign
         if (sign) Stroke(c, Fade(c::kWarn, 0.7f), 1.5f, 6);
         if (icon) IconAt(sign ? ic::kWarning : cell[i].icon, c.x + 18, c.cy(), 18, sign ? c::kWarn : c::kText3);
-        Text(kMicro, lx, c.cy(), c::kText3, cell[i].name, kL, c.r() - 10 - nw - 8 - lx);
+        Text(kMicro, lx, c.cy(), c::kText3, _(cell[i].name), kL, c.r() - 10 - nw - 8 - lx);
         Num(kNum, c.r() - 10, c.cy(), low ? c::kWarn : c::kText, cell[i].v);
     }
     // the junk pile: its newest card
@@ -361,7 +363,7 @@ void Piles(const R& r, int s) {
     if (card >= 0) Hot(pile, GPU_MOUSE_UI_XENOCARD, HUD_XC_JUNK + s);
     const float lit = Ease(Key("xc junk", s), cur ? 1.0f : over && card >= 0 ? 0.45f : 0.0f, 14);
     if (card < 0) {
-        Place(pile, "JUNK");
+        Place(pile, _("JUNK"));
         return;
     }
     if (n > 1) Fill({pile.x + 5, pile.y - 5, pile.w, pile.h}, IM_COL32(30, 40, 60, 255), 6);   // the cards under it
@@ -384,14 +386,15 @@ void JunkBrowse(const Lay& l) {
     Panel(band);
     Edge(band, 12);
     Fill({band.x, band.y, band.w, 4}, s == 0 ? k1P : k2P);
-    char title[48];
-    std::snprintf(title, sizeof title, "%s's junk", s == 0 ? "1P" : "2P");
+    char title[96];
+    // TR: %s is 1P or 2P, the player's side as the game names it
+    TF(title, sizeof title, "%s's junk", s == 0 ? _("1P") : _("2P"));
     Text(kHead, band.x + 28, band.y + 36, c::kText, title);
-    char count[32];
-    std::snprintf(count, sizeof count, "%d of %d", at + 1, n);
+    char count[96];
+    TF(count, sizeof count, "%d of %d", at + 1, n);
     Text(kLabel, band.x + 28 + TextW(kHead, title) + 16, band.y + 38, c::kText3, count);
-    const float back = PromptW(PM_GLYPH_CROSS, "Back");
-    PromptLabel(PM_GLYPH_CROSS, band.r() - 24 - back, band.y + 36, "Back", 0x40);
+    const float back = PromptW(PM_GLYPH_CROSS, _("Back"));
+    PromptLabel(PM_GLYPH_CROSS, band.r() - 24 - back, band.y + 36, _("Back"), 0x40);
     const float ch = 168, cw = std::round(ch * kArt), step = cw + 12;
     const R row{band.x + 24, band.y + 76, band.w - 48, ch};
     const int vis = std::max(1, int((row.w + 12) / step));
@@ -414,13 +417,13 @@ void JunkBrowse(const Lay& l) {
 
 /* The seven phases of the turn, the one being played lit in its side's colour */
 void Phases(const R& r) {
-    static const char* const kName[7] = {"DRAW", "MOVE", "EVENT", "SET", "BLOCK", "BATTLE", "ADJUST"};
+    static const char* const kName[7] = {N_("DRAW"), N_("MOVE"), N_("EVENT"), N_("SET"), N_("BLOCK"), N_("BATTLE"), N_("ADJUST")};
     const int p = g_x->phase;
     const bool on = p >= 0 && p <= 13;
     const int side = p >= 7 ? 1 : 0, cur = on ? p % 7 : -1;
     const ImU32 col = side ? k2P : k1P;
-    char turn[32];
-    std::snprintf(turn, sizeof turn, "TURN %d", g_x->turn);
+    char turn[96];
+    TF(turn, sizeof turn, "TURN %d", g_x->turn);
     const float tw = TextW(kLabel, turn) + 40;
     const R t{r.x, r.cy() - 20, tw, 40};
     Round(t, IM_COL32(6, 10, 18, 200), 8);
@@ -431,7 +434,7 @@ void Phases(const R& r) {
         const float lit = Ease(Key("xc phase", i), i == cur ? 1.0f : 0.0f, 10);
         Round(b, Mix(IM_COL32(10, 15, 26, 210), Mix(col, IM_COL32(0, 0, 0, 255), 0.25f), lit), 7);
         if (i < cur) Round({b.x + 8, b.b() - 5, b.w - 16, 2}, Fade(col, 0.6f), 1);
-        Text(kMicro, b.cx(), b.cy(), Mix(i < cur ? c::kText2 : c::kText3, c::kText, lit), kName[i], kC);
+        Text(kMicro, b.cx(), b.cy(), Mix(i < cur ? c::kText2 : c::kText3, c::kText, lit), _(kName[i]), kC);
     }
 }
 
@@ -465,12 +468,13 @@ void Detail(R r, int id) {
     Stroke(pic, IM_COL32(255, 255, 255, 30), 1.5f);
     Text(kHead, r.x + 20, y + 22, c::kText, c->name, kL, r.w - 40);
     y += 52;
-    char line[96];
     const int attr = c->rec[2] | c->rec[3] << 8;
     const char *a = AttrName(attr & 0x1f), *at = AttackName(id);
-    std::snprintf(line, sizeof line, "%s card%s%s%s%s%s", TypeName(id), a ? "  \xc2\xb7  " : "", a ? a : "", at ? "  \xc2\xb7  " : "",
-                  at ? at : "", at ? " attack" : "");
-    Text(kLabel, r.x + 20, y, TypeCol(id), line);
+    // TR: "Battle card", then the attribute letters, then the attack type ("Hand attack")
+    std::string kind = TS("%s card", TypeName(id));
+    if (a) kind += "  \xc2\xb7  " + std::string(a);
+    if (at) kind += TS("  \xc2\xb7  %s attack", at);
+    Text(kLabel, r.x + 20, y, TypeCol(id), kind.c_str());
     y += 34;
     float x = r.x + 20;
     auto stat = [&](const char* icon, const char* name, int v, ImU32 col) {
@@ -483,15 +487,17 @@ void Detail(R r, int id) {
         x += TextW(kNum, b) + 26;
     };
     if (Type(id) == 1) {
-        if (HasHp(id)) stat(ic::kHeart, "HP", c->rec[0x12], c::kHp);
-        stat(ic::kSword, "ATK", c->rec[0x14], c::kCrit);
+        // TR: HP is the card's hit points
+        if (HasHp(id)) stat(ic::kHeart, _("HP"), c->rec[0x12], c::kHp);
+        // TR: ATK is the card's attack
+        stat(ic::kSword, _("ATK"), c->rec[0x14], c::kCrit);
     }
-    stat(ic::kCards, "Cost", c->rec[0x10], c::kText2);
+    stat(ic::kCards, _("Cost"), c->rec[0x10], c::kText2);
     y += 40;
     // the requirements: the attributes the battlefield must hold to play it
     x = r.x + 20;
-    Text(kLabel, x, y, c::kText3, "Requires");
-    x += TextW(kLabel, "Requires") + 14;
+    Text(kLabel, x, y, c::kText3, _("Requires"));
+    x += TextW(kLabel, _("Requires")) + 14;
     int any = 0;
     for (int i = 0; i < 4; ++i) {
         const char* n = AttrName(c->rec[4 + i]);
@@ -502,7 +508,7 @@ void Detail(R r, int id) {
         x += w + 6;
         ++any;
     }
-    if (!any) Text(kLabel, x, y, c::kText2, "nothing");
+    if (!any) Text(kLabel, x, y, c::kText2, _("nothing"));
     y += 30;
     if (*text) Para(kBody, r.x + 20, y, r.w - 40, c::kText2, text);
     ui.a = keep;
@@ -533,9 +539,10 @@ void Hidden(R r) {
     const float ch = pic.h - 40, cw = std::round(ch * 0.72f);
     Fill(pic, IM_COL32(4, 7, 13, 150));
     Back({pic.cx() - cw * 0.5f, pic.y + 20, cw, ch});
-    char b[48];
-    std::snprintf(b, sizeof b, "2P's hand  \xc2\xb7  %d cards", g_x->side[1].hand_n);
-    Text(kHead, r.x + 20, pic.b() + 40, c::kText, "Face down");
+    char b[96];
+    // TR: 2P is the second player's side, the opponent's here
+    TF(b, sizeof b, "2P's hand  \xc2\xb7  %d cards", g_x->side[1].hand_n);
+    Text(kHead, r.x + 20, pic.b() + 40, c::kText, _("Face down"));
     Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, b);
     ui.a = keep;
 }
@@ -623,9 +630,9 @@ void Foot() {
         PromptLabel(glyph, right, 1080 - 40 - 12, label, mask);
         right -= 14;
     };
-    key(PM_GLYPH_START, "Menu", 0x800);
-    key(PM_GLYPH_SELECT, "Help", 0x100);
-    key(PM_GLYPH_SQUARE, "End phase", 0x80);
+    key(PM_GLYPH_START, _("Menu"), 0x800);
+    key(PM_GLYPH_SELECT, _("Help"), 0x100);
+    key(PM_GLYPH_SQUARE, _("End phase"), 0x80);
 }
 
 /* The table: dark slate, our half lit faintly blue, theirs red */

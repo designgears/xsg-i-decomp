@@ -54,10 +54,14 @@ float Card(float y, float k) {
     Edge(r, 12);
     Fill({r.x, r.y, 4, r.h}, c::kGold);
     Icon(kIcoS, ic::kFlag, r.x + 30, r.y + 30, c::kGold);
-    const float lw = Text(kMicro, r.x + 56, r.y + 30, c::kText2, "Current goal");
+    const float lw = Text(kMicro, r.x + 56, r.y + 30, c::kText2, _("Current goal"));
     if (g_h.where[0]) {
         std::string at = g_h.where;
-        at[0] = char(std::toupper(static_cast<unsigned char>(at[0])));
+        size_t one = 1;                     // its first letter in capitals, é as well as e (xsg_lang_upper)
+        while (one < at.size() && (static_cast<unsigned char>(at[one]) & 0xC0) == 0x80) ++one;
+        char cap[16];
+        xsg_lang_upper(cap, sizeof cap, at.substr(0, one).c_str());
+        at = cap + at.substr(one);
         const float aw = Text(kMicro, r.r() - 22, r.y + 30, c::kText3, at.c_str(), kRt, r.w - 56 - lw - 80);
         Icon(kIcoS, ic::kMapPin, r.r() - 22 - aw - 18, r.y + 30, c::kText3);
     }

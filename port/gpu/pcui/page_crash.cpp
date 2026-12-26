@@ -28,10 +28,10 @@ struct {
 
 std::string Ago(uint32_t s) {
     char b[64];
-    if (s < 60) return "a moment";
-    if (s < 3600) std::snprintf(b, sizeof b, "%u minute%s", s / 60, s / 60 == 1 ? "" : "s");
-    else if (s < 86400) std::snprintf(b, sizeof b, "%u hour%s", s / 3600, s / 3600 == 1 ? "" : "s");
-    else std::snprintf(b, sizeof b, "%u day%s", s / 86400, s / 86400 == 1 ? "" : "s");
+    if (s < 60) return _("a moment");
+    if (s < 3600) TFN(b, sizeof b, long(s / 60), "%u minute", "%u minutes", s / 60);
+    else if (s < 86400) TFN(b, sizeof b, long(s / 3600), "%u hour", "%u hours", s / 3600);
+    else TFN(b, sizeof b, long(s / 86400), "%u day", "%u days", s / 86400);
     return b;
 }
 
@@ -99,29 +99,31 @@ void CrashOpen(const GpuCrash& c) {
     g_cr.c.where[sizeof c.where - 1] = g_cr.c.build[sizeof c.build - 1] = g_cr.c.report[sizeof c.report - 1] = 0;
     const GpuCrash& k = g_cr.c;
     if (k.save_kind) {
-        g_cr.save_head = "Your newest save is safe";
-        const std::string what = k.save_kind == 3 ? "The quicksave" : k.save_kind == 2 ? "An autosave"
-                                 : k.save_name[0] ? std::string("Your save \u201c") + k.save_name + "\u201d" : "Your save";
-        g_cr.save_text = what + ", made " + Ago(k.save_age) + " before" + (k.save_place[0] ? std::string(" (") + k.save_place + ")" : "") +
-                         ". Start the game again and choose Continue to go on from it.";
+        g_cr.save_head = _("Your newest save is safe");
+        const std::string what = k.save_kind == 3 ? _("The quicksave") : k.save_kind == 2 ? _("An autosave")
+                                 : k.save_name[0] ? TS("Your save \u201c%s\u201d", k.save_name) : std::string(_("Your save"));
+        const std::string ago = Ago(k.save_age);
+        g_cr.save_text = k.save_place[0]
+            ? TS("%s, made %s before (%s). Start the game again and choose Continue to go on from it.", what.c_str(), ago.c_str(), k.save_place)
+            : TS("%s, made %s before. Start the game again and choose Continue to go on from it.", what.c_str(), ago.c_str());
     } else {
-        g_cr.save_head = "There is no save yet";
-        g_cr.save_text = "Start the game again and begin from the title screen.";
+        g_cr.save_head = _("There is no save yet");
+        g_cr.save_text = _("Start the game again and begin from the title screen.");
     }
     if (k.report[0]) {
-        g_cr.report_head = "A report was written";
+        g_cr.report_head = _("A report was written");
         g_cr.report_path = Shown(k.report);
-        g_cr.report_text = "To tell the developers about this, send this file with a few words on what you did.";
+        g_cr.report_text = _("To tell the developers about this, send this file with a few words on what you did.");
     } else {
-        g_cr.report_head = "No report could be written";
-        g_cr.report_text = "Its folder could not be written to. The log has the same lines.";
+        g_cr.report_head = _("No report could be written");
+        g_cr.report_text = _("Its folder could not be written to. The log has the same lines.");
         g_cr.focus = 1;
     }
-    char b[320], what[32] = "Not responding";   // (signal 0: no fault, the game's own thread hung)
-    if (k.sig) std::snprintf(what, sizeof what, "Signal %d", k.sig);
-    std::snprintf(b, sizeof b, "%s at frame %u%s%s%s%s", what, k.vblank, k.where[0] ? " \u00b7 " : "", k.where,
-                  k.build[0] ? " \u00b7 build " : "", k.build);
-    g_cr.small = b;
+    // signal 0: no fault, the game's own thread hung
+    std::string small = k.sig ? TS("Signal %d at frame %u", k.sig, k.vblank) : TS("Not responding at frame %u", k.vblank);
+    if (k.where[0]) small += " \u00b7 " + std::string(k.where);
+    if (k.build[0]) small += TS(" \u00b7 build %s", k.build);
+    g_cr.small = small;
 }
 bool CrashUp() { return g_cr.up; }
 bool CrashClosed() { return g_cr.closed; }
@@ -136,8 +138,8 @@ void PageCrash() {
     const bool report = g_cr.c.report[0] != 0;
     const float w = std::min(ui.page.w, 1200.0f);     // as the setup screen: read from the couch too
     const char* intro = g_cr.c.save_kind
-                            ? "Something went wrong, and Xenosaga Episode I had to stop. What happened since your newest save is lost."
-                            : "Something went wrong, and Xenosaga Episode I had to stop.";
+                            ? _("Something went wrong, and Xenosaga Episode I had to stop. What happened since your newest save is lost.")
+                            : _("Something went wrong, and Xenosaga Episode I had to stop.");
     // each well as tall as its text (a path over two lines, a long one on Windows, a larger text size), the panel as tall
     // as they make it; where that is more than the screen has above its hints, the path's middle is left out
     const float tw = w - 96 - 110, text_y = std::round(44 + LineH(kHead) * 0.5f + 10);   // the text under the head, at its size
@@ -152,7 +154,7 @@ void PageCrash() {
     const R r{(ui.W - w) * 0.5f, std::max(20.0f, std::min(150.0f, (room - h) * 0.5f + 20)), w, h};
     Panel(r);
     R in = r.in(48, 44);
-    Text(kTitle, in.x, in.y + 28, c::kText, "The game stopped");
+    Text(kTitle, in.x, in.y + 28, c::kText, _("The game stopped"));
     in.top(80);
     in.top(Para(kRow, in.x, in.y, in.w, c::kText2, intro) + 30);
     auto well = [&](const R& box, ImU32 col, const char* icon, const std::string& head, const std::string& text) {
@@ -172,19 +174,19 @@ void PageCrash() {
     if (Hit(kBack)) g_cr.closed = true;   // nothing to go back to: Back is Close
     R row{in.x, r.b() - 44 - 58, in.w, 58};
     static const struct { const char* label; const char* icon; float w; } kB[] = {
-        {"Open the report's folder", ic::kFolderOpen, 380}, {"Close", ic::kSignOut, 180}};
+        {N_("Open the report's folder"), ic::kFolderOpen, 380}, {N_("Close"), ic::kSignOut, 180}};
     for (int i = 0; i < 2; ++i) {
-        const R b = row.left(std::max(kB[i].w, TextW(kRowB, kB[i].label) + 38 + 64), 16);   // its label at any text size
+        const R b = row.left(std::max(kB[i].w, TextW(kRowB, _(kB[i].label)) + 38 + 64), 16);   // its label at any text size
         const bool can = i == 1 || report;
         if (can && Clicked(b)) g_cr.focus = i;
-        if (!Button(b, kB[i].label, g_cr.focus == i, can, kB[i].icon) || !can) continue;
+        if (!Button(b, _(kB[i].label), g_cr.focus == i, can, kB[i].icon) || !can) continue;
         if (i == 0) OpenFolder();
         else g_cr.closed = true;
         break;
     }
-    Hint(kOk, "Choose");
-    if (report) Hint(kAlt, "Open the report's folder");
-    Hint(kBack, "Close");
+    Hint(kOk, _("Choose"));
+    if (report) Hint(kAlt, _("Open the report's folder"));
+    Hint(kBack, _("Close"));
 }
 
 }  // namespace pcui

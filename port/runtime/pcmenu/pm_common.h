@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "pm.h"
+#include "../xsg_lang.h"
 
 /* Game text (EUC pairs, 0xD1xx symbols, 0x19 style codes, 0x1E inline icons) -> UTF-8 (pm.h).  Always
    terminates; NULL gives "".  Never copy a game string into a snapshot any other way. */
@@ -30,7 +31,7 @@ int pm_look(int packed);                    /* PM_LOOK_* */
 /* How many of a packed id the party owns (MenuBoxChk). */
 int pm_owned(int packed);
 
-/* return pm_deny(r, "No one needs healing."); */
+/* return pm_deny(r, "No one needs healing.");  The text is translated (TF, xsg_lang.h): xsg_lang.py collects it. */
 int pm_deny(PmReply *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 int pm_bad(PmReply *r, const char *what);   /* logged; the UI has a bug */
 

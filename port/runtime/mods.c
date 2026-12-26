@@ -25,7 +25,7 @@
 #include <string.h>
 #include <strings.h>
 
-static const char *const kKind[XSG_MOD_KINDS] = {"files", "text", "tables", "textures", "fonts"};
+static const char *const kKind[XSG_MOD_KINDS] = {"files", "text", "tables", "textures", "fonts", "ui"};
 
 typedef struct {
     char *key;      /* "textures/ab12.png": lower case, '/' */

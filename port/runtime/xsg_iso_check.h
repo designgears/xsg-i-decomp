@@ -169,7 +169,11 @@ static inline void xsg_iso_size_str(long long n, char* out, size_t len) {
     else snprintf(out, len, "%lld KB", (n + 1023) >> 10);
 }
 
-/* One line for the user (the setup screen and the game's log). */
+/* One line for the user (the setup screen and the game's log).  xsg-gpu defines XSG_ISO_SAY as TF before it includes
+   this, for the player's language (xsg_lang.h); the game's log keeps English. */
+#ifndef XSG_ISO_SAY
+#define XSG_ISO_SAY snprintf
+#endif
 static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char* path, char* out, size_t len) {
     const char* base = path ? strrchr(path, '/') : NULL;
     base = base ? base + 1 : path ? path : "";
@@ -184,34 +188,34 @@ static inline void xsg_iso_message(int code, const XsgIsoInfo* info, const char*
     case XSG_ISO_OK: {
         char sz[32];
         xsg_iso_size_str(info ? info->size : 0, sz, sizeof sz);
-        snprintf(out, len, "Found: %s (%s)", base, sz);
+        XSG_ISO_SAY(out, len, "Found: %s (%s)", base, sz);
         break;
     }
-    case XSG_ISO_NONE: snprintf(out, len, "No disc image found"); break;
-    case XSG_ISO_GONE: snprintf(out, len, "The disc image is no longer there: %s", path ? path : ""); break;
+    case XSG_ISO_NONE: XSG_ISO_SAY(out, len, "No disc image found"); break;
+    case XSG_ISO_GONE: XSG_ISO_SAY(out, len, "The disc image is no longer there: %s", path ? path : ""); break;
     case XSG_ISO_UNREADABLE:
         if (info && info->err == ENOENT && strlen(base) > 4 && !strcasecmp(base + strlen(base) - 4, ".cue"))
-            snprintf(out, len, "%s names a .bin file that is not there: keep the two together", base);
+            XSG_ISO_SAY(out, len, "%s names a .bin file that is not there: keep the two together", base);
         else
-            snprintf(out, len, "Cannot read %s: %s", base, strerror(info ? info->err : EIO));
+            XSG_ISO_SAY(out, len, "Cannot read %s: %s", base, strerror(info ? info->err : EIO));
         break;
-    case XSG_ISO_NOT_FILE: snprintf(out, len, "%s is not a file", base); break;
-    case XSG_ISO_NOT_ISO: snprintf(out, len, "%s is not a disc image", base); break;
-    case XSG_ISO_RAW: snprintf(out, len, "%s has raw CD sectors with no data in them (an audio CD?)", base); break;
-    case XSG_ISO_NOT_PS2: snprintf(out, len, "%s is not a PlayStation 2 disc", base); break;
+    case XSG_ISO_NOT_FILE: XSG_ISO_SAY(out, len, "%s is not a file", base); break;
+    case XSG_ISO_NOT_ISO: XSG_ISO_SAY(out, len, "%s is not a disc image", base); break;
+    case XSG_ISO_RAW: XSG_ISO_SAY(out, len, "%s has raw CD sectors with no data in them (an audio CD?)", base); break;
+    case XSG_ISO_NOT_PS2: XSG_ISO_SAY(out, len, "%s is not a PlayStation 2 disc", base); break;
     case XSG_ISO_WRONG_GAME:
-        snprintf(out, len, "%s is another game, or another release of it (%s)", base, info && info->boot[0] ? info->boot : "no game code");
+        XSG_ISO_SAY(out, len, "%s is another game, or another release of it (%s)", base, info && info->boot[0] ? info->boot : "no game code");
         break;
     case XSG_ISO_INCOMPLETE:
-        snprintf(out, len, "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again", base);
+        XSG_ISO_SAY(out, len, "%s is Xenosaga Episode I, but part of it is missing: make the image from the disc again", base);
         break;
-    case XSG_ISO_CHD_CD: snprintf(out, len, "%s is a CHD with no data track: make it again with chdman createdvd", base); break;
-    case XSG_ISO_MODIFIED: snprintf(out, len, "%s is a modified copy of the game (a fan translation or an undub)", base); break;
-    case XSG_ISO_OTHER_BUILD: snprintf(out, len, "%s is another build of the game: its program files are not the US release's", base); break;
+    case XSG_ISO_CHD_CD: XSG_ISO_SAY(out, len, "%s is a CHD with no data track: make it again with chdman createdvd", base); break;
+    case XSG_ISO_MODIFIED: XSG_ISO_SAY(out, len, "%s is a modified copy of the game (a fan translation or an undub)", base); break;
+    case XSG_ISO_OTHER_BUILD: XSG_ISO_SAY(out, len, "%s is another build of the game: its program files are not the US release's", base); break;
     case XSG_ISO_ONE_LAYER:
-        snprintf(out, len, "%s has only the first of the disc's two layers", base);
+        XSG_ISO_SAY(out, len, "%s has only the first of the disc's two layers", base);
         break;
-    default: snprintf(out, len, "Unknown problem with %s", base); break;
+    default: XSG_ISO_SAY(out, len, "Unknown problem with %s", base); break;
     }
 }
 

@@ -68,13 +68,14 @@ void BadgeAt(const char* url, const R& r, const char* icon, bool dim) {
 }
 
 std::string Date(uint32_t t) {
-    char b[32] = "";
+    char b[96] = "";
     const time_t tt = time_t(t);
-    if (const struct tm* p = t ? std::localtime(&tt) : nullptr) std::strftime(b, sizeof b, "%Y-%m-%d %H:%M", p);
+    if (const struct tm* p = t ? std::localtime(&tt) : nullptr)   // TR: when an achievement unlocked: year, month, day, hour, minute ("%3$02d.%2$02d.%1$d %4$02d:%5$02d")
+        TF(b, sizeof b, "%d-%02d-%02d %02d:%02d", p->tm_year + 1900, p->tm_mon + 1, p->tm_mday, p->tm_hour, p->tm_min);
     return b;
 }
 
-std::string Points(uint32_t n) { return Group(n) + (n == 1 ? " point" : " points"); }
+std::string Points(uint32_t n) { return TNS(n, "%s point", "%s points", Group(n).c_str()); }
 
 /* ------------------------------------------------------------- the Progress page */
 List g_list;
@@ -87,8 +88,8 @@ void ListRow(const AchRow& a, const R& r, Look l) {
     const bool got = a.state == ACH_ROW_UNLOCKED;
     BadgeAt(got ? a.badge : a.badge_locked, {q.x + 12, q.cy() - 24, 48, 48}, a.state == ACH_ROW_UNSUPPORTED ? ic::kWarning : ic::kStar, false);
     const float pw = Text(kNum, q.r() - 18, q.cy() - 11, l == kFocus ? c::kInk : got ? c::kGold : c::kText2, Group(a.points).c_str(), kRt);
-    Text(kRow, q.x + 76, q.cy() - 11, InkOf(l, a.state != ACH_ROW_UNSUPPORTED), Hidden(a) ? "Locked achievement" : a.title, kL, q.w - 76 - pw - 40);
-    std::string sub = got ? "Unlocked " + Date(a.unlocked_at) : a.state == ACH_ROW_UNSUPPORTED ? "Cannot be unlocked in this version" : a.progress;
+    Text(kRow, q.x + 76, q.cy() - 11, InkOf(l, a.state != ACH_ROW_UNSUPPORTED), Hidden(a) ? _("Locked achievement") : a.title, kL, q.w - 76 - pw - 40);
+    std::string sub = got ? TS("Unlocked %s", Date(a.unlocked_at).c_str()) : a.state == ACH_ROW_UNSUPPORTED ? _("Cannot be unlocked in this version") : a.progress;
     Text(kMicro, q.x + 76, q.cy() + 17, Ink2Of(l), sub.c_str(), kL, q.w - 100);
 }
 
@@ -97,12 +98,12 @@ void Detail(R d, const AchRow& a) {
     const R top = d.top(128, 22);
     BadgeAt(got ? a.badge : a.badge_locked, {top.x, top.y, 128, 128}, ic::kStar, false);
     const float x = top.x + 156;
-    Text(kHead, x, top.y + 30, c::kText, Hidden(a) ? "Locked achievement" : a.title, kL, top.r() - x);
+    Text(kHead, x, top.y + 30, c::kText, Hidden(a) ? _("Locked achievement") : a.title, kL, top.r() - x);
     Text(kNum, x, top.y + 76, got ? c::kGold : c::kText2, Points(a.points).c_str());
-    const char* state = got ? "Unlocked" : a.state == ACH_ROW_UNSUPPORTED ? "Cannot be unlocked in this version" : "Locked";
+    const char* state = got ? _("Unlocked") : a.state == ACH_ROW_UNSUPPORTED ? _("Cannot be unlocked in this version") : _("Locked");
     Text(kLabel, x, top.y + 110, a.state == ACH_ROW_UNSUPPORTED ? c::kWarn : c::kText2, state);
     if (Hidden(a)) {
-        d.top(Para(kBody, d.x, d.y, d.w, c::kText3, "Its description is hidden until you unlock it, or choose Show everything.") + 20);
+        d.top(Para(kBody, d.x, d.y, d.w, c::kText3, _("Its description is hidden until you unlock it, or choose Show everything.")) + 20);
         return;
     }
     d.top(Para(kBody, d.x, d.y, d.w, c::kText, a.text) + 24);
@@ -111,9 +112,9 @@ void Detail(R d, const AchRow& a) {
         Text(kLabel, bar.x, bar.y + 8, c::kText2, a.progress);
         Bar({bar.x, bar.b() - 8, bar.w, 8}, Key("ach progress", int(a.id)), float(a.permille), 1000, c::kGold);
     }
-    if (got) Text(kLabel, d.x, d.top(30).cy(), c::kText2, ("On " + Date(a.unlocked_at)).c_str());
+    if (got) Text(kLabel, d.x, d.top(30).cy(), c::kText2, TS("On %s", Date(a.unlocked_at).c_str()).c_str());
     if (a.state == ACH_ROW_UNSUPPORTED)
-        Para(kBody, d.x, d.y, d.w, c::kText3, "This port can't track it yet, so it can't be unlocked here.");
+        Para(kBody, d.x, d.y, d.w, c::kText3, _("This port can't track it yet, so it can't be unlocked here."));
 }
 
 }  // namespace
@@ -144,12 +145,12 @@ void AchLogin() {
     AchShared* sh = AchShm();
     if (!sh) return;
     const std::string site = sh->host[0] ? std::string(sh->host) : "retroachievements.org";
-    AskField("Log in to RetroAchievements", "Your user name at " + site + ".", "Next", false, 63, [site](const std::string& name) {
+    AskField(_("Log in to RetroAchievements"), TS("Your user name at %s.", site.c_str()), _("Next"), false, 63, [site](const std::string& name) {
         if (name.empty()) return;
-        AskField("Password for " + name,
-                 "Sent once to " + site + ", which answers with a login token. Only your name and that token are kept on this PC; "
-                 "the password is stored nowhere.",
-                 "Log in", true, 255, [name](const std::string& pass) {
+        AskField(TS("Password for %s", name.c_str()),
+                 TS("Sent once to %s, which answers with a login token. Only your name and that token are kept on this PC; "
+                 "the password is stored nowhere.", site.c_str()),
+                 _("Log in"), true, 255, [name](const std::string& pass) {
                      AchShared* s = AchShm();
                      if (!s || pass.empty()) return;
                      AchCmd& k = s->cmd;
@@ -158,13 +159,13 @@ void AchLogin() {
                      std::memcpy(k.pass, pass.data(), std::min(pass.size(), sizeof k.pass - 1));
                      k.op = ACH_CMD_LOGIN;
                      __atomic_store_n(&k.seq, k.seq + 1, __ATOMIC_RELEASE);
-                     Toast("Logging in…", false);
+                     Toast(_("Logging in…"), false);
                  });
     });
 }
 
 void AchLogout() {
-    AskYes("Log out of RetroAchievements?", "The login token on this PC is deleted. Achievements are not unlocked again until you log in.", "Log out", [] {
+    AskYes(_("Log out of RetroAchievements?"), _("The login token on this PC is deleted. Achievements are not unlocked again until you log in."), _("Log out"), [] {
         AchShared* s = AchShm();
         if (!s) return;
         s->cmd.op = ACH_CMD_LOGOUT;
@@ -175,28 +176,28 @@ void AchLogout() {
 std::string AchAccount() {
     const AchState& a = AchNow();
     switch (a.status) {
-    case ACH_ST_OFF: return AchOn() ? "Starting…" : "Off";
-    case ACH_ST_LOGIN: return "Not logged in";
-    case ACH_ST_LOGGING_IN: return "Logging in…";
-    case ACH_ST_OFFLINE: return a.user[0] ? std::string(a.user) + ", offline" : "Offline";
-    default: return std::string(a.user) + (a.score ? ", " + Points(a.score) : "");
+    case ACH_ST_OFF: return AchOn() ? _("Starting…") : _("Off");
+    case ACH_ST_LOGIN: return _("Not logged in");
+    case ACH_ST_LOGGING_IN: return _("Logging in…");
+    case ACH_ST_OFFLINE: return a.user[0] ? TS("%s, offline", a.user) : std::string(_("Offline"));
+    default: return a.score ? TS("%s, %s", a.user, Points(a.score).c_str()) : std::string(a.user);
     }
 }
 
 std::string AchSummary() {
     const AchState& a = AchNow();
     switch (a.status) {
-    case ACH_ST_LOADING: return "Loading the set…";
-    case ACH_ST_NO_SET: return "No set for this disc";
+    case ACH_ST_LOADING: return _("Loading the set…");
+    case ACH_ST_NO_SET: return _("No set for this disc");
     case ACH_ST_ACTIVE: {
-        std::string s = Group(a.unlocked) + " of " + Group(a.total) + " unlocked, " + Group(a.points_unlocked) + " of " + Points(a.points);
-        if (a.pending) s += ", " + Group(a.pending) + (a.pending == 1 ? " unlock" : " unlocks") + " not sent yet";
-        if (a.idle == ACH_IDLE_TEST) s += " (waiting: a test room)";
-        else if (a.idle == ACH_IDLE_THEATER) s += " (waiting: the Theater)";
-        else if (a.idle == ACH_IDLE_CHEATS) s += " (paused: this game has used cheats)";
-        else if (a.idle == ACH_IDLE_RANDOM) s += " (paused: a randomized game)";
-        else if (a.idle == ACH_IDLE_NGPLUS) s += " (paused: New Game+)";
-        else if (a.idle == ACH_IDLE_EASY) s += " (paused: difficulty easier than Original)";
+        std::string s = TS("%s of %s unlocked, %s of %s", Group(a.unlocked).c_str(), Group(a.total).c_str(), Group(a.points_unlocked).c_str(), Points(a.points).c_str());
+        if (a.pending) s += TNS(a.pending, ", %s unlock not sent yet", ", %s unlocks not sent yet", Group(a.pending).c_str());
+        if (a.idle == ACH_IDLE_TEST) s += _(" (waiting: a test room)");
+        else if (a.idle == ACH_IDLE_THEATER) s += _(" (waiting: the Theater)");
+        else if (a.idle == ACH_IDLE_CHEATS) s += _(" (paused: this game has used cheats)");
+        else if (a.idle == ACH_IDLE_RANDOM) s += _(" (paused: a randomized game)");
+        else if (a.idle == ACH_IDLE_NGPLUS) s += _(" (paused: New Game+)");
+        else if (a.idle == ACH_IDLE_EASY) s += _(" (paused: difficulty easier than Original)");
         return s;
     }
     default: return "";
@@ -232,7 +233,7 @@ void AchNoticeDraw() {
     if (n.badge[0]) BadgeAt(n.badge, badge, ic::kStar, false);
     else Fill(badge, c::kWell, 6), Icon(kIcoL, mastery ? ic::kCrown : bad ? ic::kWarning : ic::kStar, badge.cx(), badge.cy(), col);
     const float x = badge.r() + 22, tw = r.r() - 24 - x;
-    const char* what = unlock ? "ACHIEVEMENT UNLOCKED" : mastery ? "SET MASTERED" : "RETROACHIEVEMENTS";
+    const char* what = unlock ? _("ACHIEVEMENT UNLOCKED") : mastery ? _("SET MASTERED") : _("RETROACHIEVEMENTS");
     Text(kMicro, x, r.y + 26, col, what);
     if (unlock && n.points) Text(kNum, r.r() - 24, r.y + 26, col, Points(n.points).c_str(), kRt);
     Text(kRowB, x, r.y + 58, c::kText, n.title, kL, tw);
@@ -243,9 +244,9 @@ void AchNoticeDraw() {
 void AchProgress(const R& body) {
     const AchState& a = AchNow();
     if (a.status != ACH_ST_ACTIVE || !a.rows) {
-        const char* why = a.status == ACH_ST_LOGIN || a.status == ACH_ST_OFF ? "Log in under Settings, Achievements."
-                        : a.status == ACH_ST_LOGGING_IN || a.status == ACH_ST_READY || a.status == ACH_ST_LOADING ? "Loading the set…"
-                        : a.message[0] ? a.message : "No achievements to show.";
+        const char* why = a.status == ACH_ST_LOGIN || a.status == ACH_ST_OFF ? _("Log in under Settings, Achievements.")
+                        : a.status == ACH_ST_LOGGING_IN || a.status == ACH_ST_READY || a.status == ACH_ST_LOADING ? _("Loading the set…")
+                        : a.message[0] ? a.message : _("No achievements to show.");
         Panel(body);
         Empty(body, ic::kStar, why);
         return;
@@ -262,7 +263,7 @@ void AchProgress(const R& body) {
     d.h -= 80;
     Detail(d, a.row[g_list.sel]);
     Line(foot.x, foot.y, foot.r(), foot.y, c::kLine);
-    Text(kLabel, foot.x, foot.y + 22, c::kText2, (std::string(a.user) + " - " + AchSummary()).c_str(), kL, foot.w);
+    Text(kLabel, foot.x, foot.y + 22, c::kText2, TS("%s - %s", a.user, AchSummary().c_str()).c_str(), kL, foot.w);
     if (a.presence[0]) Text(kMicro, foot.x, foot.y + 50, c::kText3, a.presence, kL, foot.w);
 }
 

@@ -126,12 +126,12 @@ void Wallet(bool trade) {
     const R box{ui.page.r() - half - right, 40, half + right, 112};
     Panel(box);
     Icon(kIcoS, ic::kCoins, box.x + 36, box.y + 36, c::kGold);
-    Text(kLabel, box.x + 60, box.y + 36, c::kText3, "COINS");
+    Text(kLabel, box.x + 60, box.y + 36, c::kText3, _("COINS"));
     const float flash = coins.by > 0 ? std::max(0.0f, 1 - float(ui.t - coins.at) / 0.6f) : 0;
     if (flash > 0) Glow(box.x + half - 70, box.y + 78, 90, 30, IM_COL32(243, 188, 74, int(90 * flash)));
     Num(kHead, box.x + half - 20, box.y + 78, flash > 0 ? c::kGold : c::kText, k.coins);
     Line(box.x + half, box.y + 18, box.x + half, box.b() - 18, c::kLine);
-    Text(kLabel, box.x + half + 22, box.y + 36, c::kText3, "MONEY");
+    Text(kLabel, box.x + half + 22, box.y + 36, c::kText3, _("MONEY"));
     Num(kHead, box.r() - 22, box.y + 78, c::kText, k.money, " G");
     coins.Draw(box.x + half - 20, box.y + 78, "");
     money.Draw(box.r() - 22, box.y + 78, " G");
@@ -227,19 +227,20 @@ void MenuList(const R& t) {
     const R b{box.x, box.y - drop, box.w, box.h};
     Panel(b);
     Tri({b.cx() - 12, b.y}, {b.cx(), b.y - 12}, {b.cx() + 12, b.y}, c::kPanel);    // it comes from the tile
-    static const char* const kEx[3] = {"Buy coins", "Prizes", "Data viewer"};
+    static const char* const kEx[3] = {N_("Buy coins"), N_("Prizes"), N_("Data viewer")};
     static const char* const kExIcon[3] = {ic::kCoins, ic::kStorefront, ic::kDatabase};
     const int sel = std::clamp(k.sub, 0, n - 1);
     for (int j = 0; j < n; ++j) {
         const R r{b.x + 14, b.y + 20 + float(j) * row, b.w - 28, row - 8};
         const Look l = RowLook(r, kListRow + j, j == sel);
-        char s[48];
+        char s[96];
         if (exchange) {
             Icon(kIcoS, kExIcon[j], r.x + 30, r.cy(), Ink2Of(l));
-            Text(kRow, r.x + 58, r.cy(), InkOf(l), kEx[j]);
+            Text(kRow, r.x + 58, r.cy(), InkOf(l), _(kEx[j]));
         } else {
             const int v = k.cur == 1 ? k.slot_bet[j] : k.poker_bet[j];
-            std::snprintf(s, sizeof s, k.cur == 1 ? (v == 1 ? "%d coin a bet" : "%d coins a bet") : "%d coins a round", v);
+            if (k.cur == 1) TFN(s, sizeof s, v, "%d coin a bet", "%d coins a bet", v);
+            else TF(s, sizeof s, "%d coins a round", v);
             for (int d = 0; d <= j; ++d)     // the stake's height, in chips
                 Disc(r.x + 22 + float(d) * 6, r.cy() + 8 - float(d) * 5, 9, d == j ? (l == kFocus ? c::kInk : c::kGold) : Ink2Of(l));
             Text(kRow, r.x + 58, r.cy(), InkOf(l), s);
@@ -258,38 +259,38 @@ void Menu() {
         const R at = Fit(sign, 122, 14, 392, 58);
         Painting(kLobby, {sign.x, at.y, at.w, at.h}, 122, 14, 392, 58, IM_COL32_WHITE, 14);
     } else {
-        Text(kTitle, ui.page.x, 76, c::kText, "Network Casino");
+        Text(kTitle, ui.page.x, 76, c::kText, _("Network Casino"));
     }
-    Text(kBody, ui.page.x, 146, c::kText2, "Welcome! Obtain coins at the Exchange before playing.", kL, ui.page.w - 440);
+    Text(kBody, ui.page.x, 146, c::kText2, _("Welcome! Obtain coins at the Exchange before playing."), kL, ui.page.w - 440);
     Wallet(false);
-    char slot[48], poker[48];
-    std::snprintf(slot, sizeof slot, "%d to %d coins a bet", k.slot_bet[0], k.slot_bet[3]);
-    std::snprintf(poker, sizeof poker, "%d to %d coins a round", k.poker_bet[0], k.poker_bet[3]);
-    const char* const names[4] = {"Exchange", "Slot Machines", "Poker", "Leave"};
-    const char* const subs[4] = {"Coins, prizes, the data viewer", slot, poker, ""};
+    char slot[96], poker[96];
+    TF(slot, sizeof slot, "%d to %d coins a bet", k.slot_bet[0], k.slot_bet[3]);
+    TF(poker, sizeof poker, "%d to %d coins a round", k.poker_bet[0], k.poker_bet[3]);
+    const char* const names[4] = {N_("Exchange"), N_("Slot Machines"), N_("Poker"), N_("Leave")};
+    const char* const subs[4] = {_("Coins, prizes, the data viewer"), slot, poker, ""};
     const int cur = std::clamp(k.cur, 0, 3);
     for (int i = 0; i < 4; ++i) {
         const float keep = ui.a;
         if (k.open && i != cur) ui.a *= 0.55f;      // the list is about the chosen one
-        Tile(i, l.tile[i], i == cur, k.open != 0, names[i], subs[i]);
+        Tile(i, l.tile[i], i == cur, k.open != 0, _(names[i]), subs[i]);
         ui.a = keep;
     }
     if (k.open && cur < 3) MenuList(l.tile[cur]);
     Foot f;
     if (k.open) {
-        f(PM_GLYPH_CROSS, "Back", 0x40);
-        f(PM_GLYPH_CIRCLE, "Choose", 0x20);
-        f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+        f(PM_GLYPH_CROSS, _("Back"), 0x40);
+        f(PM_GLYPH_CIRCLE, _("Choose"), 0x20);
+        f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Select"));
     } else {
-        if (cur != 3) f(PM_GLYPH_CROSS, "To the way out", 0x40);
-        f(PM_GLYPH_CIRCLE, cur == 3 ? "Leave" : "Choose", 0x20);
+        if (cur != 3) f(PM_GLYPH_CROSS, _("To the way out"), 0x40);
+        f(PM_GLYPH_CIRCLE, cur == 3 ? _("Leave") : _("Choose"), 0x20);
     }
 }
 
 /* ------------------------------------------------------------- the exchanges */
 void Coins() {
     const HudCasino& k = C();
-    Header("Coin Exchange", "Money buys coins for the slot machines and poker.");
+    Header(_("Coin Exchange"), _("Money buys coins for the slot machines and poker."));
     Wallet(true);
     const R pg = ui.page;
     const float aw = std::clamp(pg.w * 0.36f, 400.0f, 600.0f);
@@ -300,7 +301,7 @@ void Coins() {
     const R list{art.r() + 36, kTop, pg.r() - art.r() - 36, 76 + 4 * row + 86};
     Panel(list);
     Icon(kIcoS, ic::kCoins, list.x + 40, list.y + 42, c::kGold);
-    Text(kHead, list.x + 66, list.y + 42, c::kText, "Buy coins");
+    Text(kHead, list.x + 66, list.y + 42, c::kText, _("Buy coins"));
     const int cur = std::clamp(k.cur, 0, 4);
     for (int i = 0; i < 4; ++i) {
         const R r{list.x + 18, list.y + 76 + float(i) * row, list.w - 36, row - 12};
@@ -308,31 +309,31 @@ void Coins() {
         const bool can = k.money >= k.offer_cost[i];
         for (int d = 0; d <= i; ++d)     // a pile as large as the offer
             Disc(r.x + 34, r.cy() + 14 - float(d) * 9, 17, d == i ? (l == kFocus ? c::kInk : c::kGold) : Ink2Of(l));
-        char s[32];
-        std::snprintf(s, sizeof s, "%d coins", k.offer_coins[i]);
+        char s[96];
+        TF(s, sizeof s, "%d coins", k.offer_coins[i]);
         Text(kHead, r.x + 76, r.cy(), InkOf(l), s);
         const float price_r = r.r() - KeyRoom();
         Num(kHead, price_r, r.cy() - (can ? 0 : 10), can ? (l == kFocus ? c::kInk : c::kGold) : l == kFocus ? c::kInk : c::kWarn,
             k.offer_cost[i], " G");
-        if (!can) Text(kMicro, price_r, r.cy() + 22, l == kFocus ? c::kInk : c::kWarn, "NOT ENOUGH MONEY", kRt);
+        if (!can) Text(kMicro, price_r, r.cy() + 22, l == kFocus ? c::kInk : c::kWarn, _("NOT ENOUGH MONEY"), kRt);
         if (i == cur) RowKey(r, c::kInk);
     }
     const R back{list.x + 18, list.y + 76 + 4 * row + 6, list.w - 36, 64};
     const Look l = RowLook(back, kOffer + 4, cur == 4);
     Icon(kIcoS, ic::kSignOut, back.x + 34, back.cy(), Ink2Of(l));
-    Text(kRow, back.x + 76, back.cy(), InkOf(l), "Back");
+    Text(kRow, back.x + 76, back.cy(), InkOf(l), _("Back"));
     if (cur == 4) RowKey(back, c::kInk);
     const R at = cur == 4 ? back : R{list.x + 18, list.y + 76 + float(cur) * row, list.w - 36, row - 12};
     Frame("ca offer", at.in(-4), 12);
     Foot f;
-    f(PM_GLYPH_CROSS, "Back", 0x40);
-    f(PM_GLYPH_CIRCLE, cur == 4 ? "Back" : "Buy", 0x20);
-    f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+    f(PM_GLYPH_CROSS, _("Back"), 0x40);
+    f(PM_GLYPH_CIRCLE, cur == 4 ? _("Back") : _("Buy"), 0x20);
+    f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Select"));
 }
 
 void Prizes() {
     const HudCasino& k = C();
-    Header("Prize Exchange", "Coins buy prizes. Most of them can be had only once.");
+    Header(_("Prize Exchange"), _("Coins buy prizes. Most of them can be had only once."));
     Wallet(true);
     const R pg = ui.page;
     const float row = 66;
@@ -340,7 +341,7 @@ void Prizes() {
     const R list{pg.x, kTop, std::clamp(pg.w * 0.54f, 600.0f, 960.0f), 76 + 8 * row + 20};
     Panel(list);
     Icon(kIcoS, ic::kStorefront, list.x + 40, list.y + 42, c::kGold);
-    Text(kHead, list.x + 66, list.y + 42, c::kText, "Prizes");
+    Text(kHead, list.x + 66, list.y + 42, c::kText, _("Prizes"));
     char s[64];
     std::snprintf(s, sizeof s, "%d", n);
     Text(kLabel, list.r() - 28, list.y + 42, c::kText3, s, kRt);
@@ -378,7 +379,7 @@ void Prizes() {
         ui.a *= In(Key("ca prize info", p), 0.2f);
         Text(kHead, d.x + 28, d.y + 288, c::kText, k.name[p], kL, d.w - 56);
         Icon(kIcoS, ic::kCoins, d.x + 40, d.y + 340, c::kGold);
-        std::snprintf(s, sizeof s, "%d coins", k.cost[p]);
+        TF(s, sizeof s, "%d coins", k.cost[p]);
         Text(kNum, d.x + 66, d.y + 340, c::kGold, s);
         Para(kBody, d.x + 28, d.y + 380, d.w - 56, c::kText2, k.info, 4);
         ui.a = keep;
@@ -387,14 +388,14 @@ void Prizes() {
         const bool over = Hovered(GPU_MOUSE_UI_CASINO, kTake);
         const Look l = !can ? kOff : over ? kHover : kFocus;
         Slab(take, l, 10);
-        Text(kRow, take.x + 24, take.cy(), InkOf(l, can), can ? "Take it" : "Not enough coins");
+        Text(kRow, take.x + 24, take.cy(), InkOf(l, can), can ? _("Take it") : _("Not enough coins"));
         if (can) RowKey(take, c::kInk);
         Hot(take, GPU_MOUSE_UI_CASINO, kTake);
     }
     Foot f;
-    f(PM_GLYPH_CROSS, "Back", 0x40);
-    f(PM_GLYPH_CIRCLE, "Take it", 0x20);
-    f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+    f(PM_GLYPH_CROSS, _("Back"), 0x40);
+    f(PM_GLYPH_CIRCLE, _("Take it"), 0x20);
+    f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Select"));
 }
 
 /* ------------------------------------------------------------- the slot machine */
@@ -559,7 +560,7 @@ void Reels(const SlotLay& l) {
 void Banner(const SlotLay& l) {
     const HudCasino& k = C();
     static const int kWhich[5] = {-1, 1, 3, 2, 0};     // event: 1 New Reel, 2 Double Score, 3 Nine Reel, 4 Time Bonus
-    static const char* const kName[4] = {"Time Bonus", "New Reel", "Nine Reel", "Double Score"};
+    static const char* const kName[4] = {N_("Time Bonus"), N_("New Reel"), N_("Nine Reel"), N_("Double Score")};
     if (k.event < 1 || k.event > 4) return;
     const int b = kWhich[k.event];
     const float in = In(Key("ca banner", k.event), 0.35f), keep = ui.a;
@@ -570,7 +571,7 @@ void Banner(const SlotLay& l) {
     const float beat = ui.motion ? 0.5f + 0.5f * std::sin(float(ui.t) * 5) : 1;
     Glow(r.cx(), r.cy(), w * 0.6f, h * 1.1f, IM_COL32(243, 188, 74, int(60 + 50 * beat)));
     if (const ImTextureID t = ArtImage(kBanner + uint32_t(b))) Image(t, r);
-    else TextAt(kTitle, 1, r.cx(), r.cy(), c::kGold, kName[b], kC);
+    else TextAt(kTitle, 1, r.cx(), r.cy(), c::kGold, _(kName[b]), kC);
     ui.a = keep;
 }
 
@@ -579,9 +580,9 @@ void PayTable(const R& box) {
     const HudCasino& k = C();
     Panel(box);
     Icon(kIcoS, ic::kCoins, box.x + 40, box.y + 40, c::kGold);
-    Text(kHead, box.x + 66, box.y + 40, c::kText, "Pays");
+    Text(kHead, box.x + 66, box.y + 40, c::kText, _("Pays"));
     if (k.double_score) {
-        const char* s = "DOUBLE SCORE";
+        const char* s = _("DOUBLE SCORE");
         const float w = TextW(kMicro, s) + 24;
         const R tag{box.r() - 24 - w, box.y + 24, w, 32};
         Round(tag, c::kGold, 16);
@@ -592,8 +593,8 @@ void PayTable(const R& box) {
         const char* starts;
     };
     // the reel pictures: 0 the Vector sign, 1 curry, 2 grapes, 3 peach, 4 the rabbit, 5 the seven, 6 the Joker, 7 the Super 7
-    static const Pay kPays[7] = {{7, 0, "NINE REEL"}, {5, 0, nullptr}, {3, 1, "NEW REEL"}, {2, 2, "NEW REEL"},
-                                 {1, 3, "NEW REEL"},  {0, 4, nullptr}, {4, 5, "DOUBLE SCORE"}};
+    static const Pay kPays[7] = {{7, 0, N_("NINE REEL")}, {5, 0, nullptr}, {3, 1, N_("NEW REEL")}, {2, 2, N_("NEW REEL")},
+                                 {1, 3, N_("NEW REEL")},  {0, 4, nullptr}, {4, 5, N_("DOUBLE SCORE")}};
     const int cols = box.w > 700 ? 2 : 1, per = cols == 2 ? 4 : 8;
     const float top = box.y + 74, cw = (box.w - 36 - float(cols - 1) * 24) / float(cols);
     const float rh = std::min(62.0f, (box.b() - 14 - top) / float(per));
@@ -606,7 +607,7 @@ void PayTable(const R& box) {
         for (const Pay& p : kPays) {
             char m[16];
             rate(p, m);
-            if (TextW(kNum, m) + (p.starts ? 14 + TextW(kMicro, p.starts) : 0) > cw - 4 - 3 * (pw + 3) - 18) return false;
+            if (TextW(kNum, m) + (p.starts ? 14 + TextW(kMicro, _(p.starts)) : 0) > cw - 4 - 3 * (pw + 3) - 18) return false;
         }
         return true;
     };
@@ -621,7 +622,7 @@ void PayTable(const R& box) {
         if (n % per) Line(r.x, r.y - 2, r.r(), r.y - 2, c::kLine);
         if (n == 7) {   // the Joker stands in for any picture, at half the pay
             if (const ImTextureID t = ArtImage(kSym + 6)) Image(t, {r.x + 4, r.cy() - ph * 0.5f, pw, ph});
-            Text(kLabel, r.x + pw + 18, r.cy(), c::kText2, "Any picture, half the pay", kL, r.w - pw - 22);
+            Text(kLabel, r.x + pw + 18, r.cy(), c::kText2, _("Any picture, half the pay"), kL, r.w - pw - 22);
             continue;
         }
         const Pay& p = kPays[n];
@@ -629,8 +630,8 @@ void PayTable(const R& box) {
             if (const ImTextureID t = ArtImage(kSym + uint32_t(p.pic))) Image(t, {r.x + 4 + float(j) * (pw + 3), r.cy() - ph * 0.5f, pw, ph});
         char m[16];
         rate(p, m);
-        const float right = r.r() - 6, tw = p.starts ? TextW(kMicro, p.starts) : 0;
-        if (p.starts) Text(kMicro, right, r.cy(), c::kText3, p.starts, kRt);
+        const float right = r.r() - 6, tw = p.starts ? TextW(kMicro, _(p.starts)) : 0;
+        if (p.starts) Text(kMicro, right, r.cy(), c::kText3, _(p.starts), kRt);
         Text(kNum, p.starts ? right - tw - 14 : right, r.cy(), c::kGold, m, kRt);
     }
 }
@@ -644,14 +645,14 @@ void Deck(const SlotLay& l) {
     int won = 0;
     for (int i = 0; i < 5; ++i) won += k.state == 2 && k.bet[i] ? k.line_win[i] : 0;
     const bool bonus = k.double_score || k.new_reel;
-    const char* mode = k.double_score ? "Double Score" : k.new_reel ? "New Reel" : "Normal";
+    const char* mode = k.double_score ? _("Double Score") : k.new_reel ? _("New Reel") : _("Normal");
     const float left = k.bonus_time > 0 ? std::clamp(float(k.bonus_left) / float(k.bonus_time), 0.0f, 1.0f) : 0;
     if (stats.w >= 620) {   // three across
         const float w = (stats.w - 40) / 3;
         for (int c = 0; c < 3; ++c) {
             const float x = stats.x + 20 + float(c) * w;
             if (c) Line(x, stats.y + 24, x, stats.b() - 24, c::kLine);
-            Text(kLabel, x + 24, stats.y + 44, c::kText3, c == 0 ? "BET" : c == 1 ? (k.state == 2 ? "WON" : "WIN") : "MODE");
+            Text(kLabel, x + 24, stats.y + 44, c::kText3, c == 0 ? _("BET") : c == 1 ? (k.state == 2 ? _("WON") : _("WIN")) : _("MODE"));
         }
         Num(kTitle, stats.x + 20 + w - 24, stats.y + 120, k.total ? c::kText : c::kText3, k.total);
         Num(kTitle, stats.x + 20 + 2 * w - 24, stats.y + 120, won ? c::kGold : c::kText3, won);
@@ -662,8 +663,8 @@ void Deck(const SlotLay& l) {
             Fill({bar.x, bar.y, bar.w * left, bar.h}, c::kGold, 4);
         }
         if (k.state == 2 && k.payout > 0) {
-            char s[32];
-            std::snprintf(s, sizeof s, "%d still to come", k.payout);
+            char s[96];
+            TF(s, sizeof s, "%d still to come", k.payout);
             Text(kLabel, stats.x + 20 + 2 * w - 24, stats.y + 170, c::kText2, s, kRt);
         }
     } else {        // one under the other
@@ -671,7 +672,7 @@ void Deck(const SlotLay& l) {
         for (int c = 0; c < 3; ++c) {
             const float mid = stats.y + 12 + (float(c) + 0.5f) * h;
             if (c) Line(stats.x + 20, mid - h * 0.5f, stats.r() - 20, mid - h * 0.5f, c::kLine);
-            Text(kLabel, stats.x + 24, mid, c::kText3, c == 0 ? "BET" : c == 1 ? (k.state == 2 ? "WON" : "WIN") : "MODE");
+            Text(kLabel, stats.x + 24, mid, c::kText3, c == 0 ? _("BET") : c == 1 ? (k.state == 2 ? _("WON") : _("WIN")) : _("MODE"));
             if (c == 0) Num(kHead, stats.r() - 24, mid, k.total ? c::kText : c::kText3, k.total);
             if (c == 1) Num(kHead, stats.r() - 24, mid, won ? c::kGold : c::kText3, won);
             if (c == 2) {
@@ -695,10 +696,10 @@ void Deck(const SlotLay& l) {
     }
     Slab(b, look, 16);
     if (over) Stroke(b.in(-3), IM_COL32(255, 255, 255, 170), 2, 16);
-    const char* say = k.state == 1 ? "Stop" : k.state == 2 ? (k.payout > 0 ? "Take all" : "Go on") : "Spin";
+    const char* say = k.state == 1 ? _("Stop") : k.state == 2 ? (k.payout > 0 ? _("Take all") : _("Go on")) : _("Spin");
     TextAt(kTitle, 1, b.cx(), b.cy() - (can && ui.device == kMouse ? 0 : 18), InkOf(look, can), say, kC);   // alone: centred
     if (can && ui.device != kMouse) PromptPs2(PM_GLYPH_CIRCLE, b.cx() - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 32, 0, false) * 0.5f, b.cy() + 46, 32, InkOf(look));
-    else if (!can) Text(kLabel, b.cx(), b.cy() + 46, InkOf(look, false), k.event ? "" : "Bet on a line", kC);
+    else if (!can) Text(kLabel, b.cx(), b.cy() + 46, InkOf(look, false), k.event ? "" : _("Bet on a line"), kC);
     if (can) Hot(b, GPU_MOUSE_UI_CASINO, kSpin);
 }
 
@@ -707,27 +708,27 @@ void Help(const SlotLay& l) {
     ui.a *= In(Key("ca help"), 0.2f);
     const float w = std::min(l.reels.w + l.lines.w, 860.0f);
     static const char* const kSay[4] = {
-        "Choose one of the five lines and bet on it: up to three times this machine's coins. You can bet on several lines.",
-        "Spin the reels. Then each press stops the next one, from the left.",
-        "Three of a picture on a line you bet on pay its rate times the coins on that line. A Joker takes the place of any "
-        "picture, for half the pay.",
-        "Some wins start a bonus for a while: New Reel brings other reels, Double Score doubles every pay. Three Super 7s "
-        "open the Nine Reel.",
+        N_("Choose one of the five lines and bet on it: up to three times this machine's coins. You can bet on several lines."),
+        N_("Spin the reels. Then each press stops the next one, from the left."),
+        N_("Three of a picture on a line you bet on pay its rate times the coins on that line. A Joker takes the place of any "
+           "picture, for half the pay."),
+        N_("Some wins start a bonus for a while: New Reel brings other reels, Double Score doubles every pay. Three Super 7s "
+           "open the Nine Reel."),
     };
     float h = 96;
-    for (const char* s : kSay) h += Para(kBody, 0, 0, w - 100, 0, s, 4, false) + 22;
+    for (const char* s : kSay) h += Para(kBody, 0, 0, w - 100, 0, _(s), 4, false) + 22;
     const R box{l.reels.r() - w, l.reels.cy() - h * 0.5f, w, h};
     Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 120));
     Panel(box);
     Icon(kIcoS, ic::kInfo, box.x + 40, box.y + 44, c::kGold);
-    Text(kHead, box.x + 66, box.y + 44, c::kText, "How to play");
+    Text(kHead, box.x + 66, box.y + 44, c::kText, _("How to play"));
     float y = box.y + 92;
     for (int i = 0; i < 4; ++i) {
         Disc(box.x + 44, y + 14, 14, c::kRaised);
         char n[4];
         std::snprintf(n, sizeof n, "%d", i + 1);
         Text(kMicro, box.x + 44, y + 14, c::kGold, n, kC);
-        y += Para(kBody, box.x + 76, y, box.w - 100, c::kText2, kSay[i], 4) + 22;
+        y += Para(kBody, box.x + 76, y, box.w - 100, c::kText2, _(kSay[i]), 4) + 22;
     }
     ui.a = keep;
 }
@@ -735,8 +736,8 @@ void Help(const SlotLay& l) {
 void Slot() {
     const HudCasino& k = C();
     char sub[64];
-    std::snprintf(sub, sizeof sub, k.unit == 1 ? "%d coin a bet" : "%d coins a bet", k.unit);
-    Header("Slot Machine", sub);
+    TFN(sub, sizeof sub, k.unit, "%d coin a bet", "%d coins a bet", k.unit);
+    Header(_("Slot Machine"), sub);
     Wallet(false);
     const SlotLay l = SlotLayout();
     Lines(l);
@@ -748,17 +749,17 @@ void Slot() {
     Foot f;
     if (k.event) return;
     if (k.state == 0 && k.help) {
-        f(PM_GLYPH_TRIANGLE, "Close", 0x10);
+        f(PM_GLYPH_TRIANGLE, _("Close"), 0x10);
     } else if (k.state == 0) {
-        f(PM_GLYPH_CROSS, "Leave", 0x40);
-        f(PM_GLYPH_TRIANGLE, "Help", 0x10);
-        if (k.total > 0) f(PM_GLYPH_CIRCLE, "Spin", 0x20);
-        f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, "Bet");
-        f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Line");
+        f(PM_GLYPH_CROSS, _("Leave"), 0x40);
+        f(PM_GLYPH_TRIANGLE, _("Help"), 0x10);
+        if (k.total > 0) f(PM_GLYPH_CIRCLE, _("Spin"), 0x20);
+        f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, _("Bet"));
+        f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Line"));
     } else if (k.state == 1) {
-        f(PM_GLYPH_CIRCLE, "Stop", 0x20);
+        f(PM_GLYPH_CIRCLE, _("Stop"), 0x20);
     } else {
-        f(PM_GLYPH_CIRCLE, k.payout > 0 ? "Take all" : "Go on", 0x20);
+        f(PM_GLYPH_CIRCLE, k.payout > 0 ? _("Take all") : _("Go on"), 0x20);
     }
 }
 
@@ -838,7 +839,7 @@ void NineReel(const NineLay& l, int i) {
 void NineLadder(const R& box) {
     const HudCasino& k = C();
     Panel(box);
-    Text(kLabel, box.x + 24, box.y + 36, c::kText3, "MULTIPLIER", kL, box.w - 40);
+    Text(kLabel, box.x + 24, box.y + 36, c::kText3, _("MULTIPLIER"), kL, box.w - 40);
     const float top = box.y + 66, h = (box.b() - 18 - top) / 9;
     const float beat = ui.motion ? 0.5f + 0.5f * std::sin(float(ui.t) * 6) : 1;
     for (int n = 0; n < 9; ++n) {      // from x2 at the foot to x512 at the top, as the PS2's lamps
@@ -857,7 +858,7 @@ void NineSide(const NineLay& l) {
     Panel(box);
     static Change pay;
     pay.See(k.ng_pay, true);
-    Text(kLabel, box.x + 28, box.y + 40, c::kText3, "PAYOUT");
+    Text(kLabel, box.x + 28, box.y + 40, c::kText3, _("PAYOUT"));
     Num(kTitle, box.r() - 28, box.y + 110, k.ng_pay ? c::kGold : c::kText3, k.ng_pay);
     pay.Draw(box.r() - 28, box.y + 110, "");
     if (k.ng_streak > 0) {
@@ -868,7 +869,7 @@ void NineSide(const NineLay& l) {
     // the time: it runs while the reels turn
     Line(box.x + 24, box.y + 196, box.r() - 24, box.y + 196, c::kLine);
     Icon(kIcoS, ic::kClock, box.x + 40, box.y + 236, c::kText2);
-    Text(kLabel, box.x + 64, box.y + 236, c::kText3, "TIME LIMIT");
+    Text(kLabel, box.x + 64, box.y + 236, c::kText3, _("TIME LIMIT"));
     const R bar{box.x + 28, box.y + 268, box.w - 56, 10};
     const float left = std::clamp(float(k.ng_time) / 900, 0.0f, 1.0f);
     Fill(bar, c::kWell, 5);
@@ -884,7 +885,7 @@ void NineSide(const NineLay& l) {
         const bool over = can && Hovered(GPU_MOUSE_UI_CASINO, id);
         const Look look = !can ? kOff : cur ? kFocus : over ? kHover : kPlain;
         Slab(r, look, 12);
-        const char* say = b ? "Gets down" : k.ng_mode == 2 ? "Take all" : "Spin";
+        const char* say = b ? _("Gets down") : k.ng_mode == 2 ? _("Take all") : _("Spin");
         Icon(kIcoS, b ? ic::kSignOut : ic::kPlay, r.x + 36, r.cy(), InkOf(look, can));
         Text(kHead, r.x + 66, r.cy(), InkOf(look, can), say);
         if (cur && can) RowKey(r, c::kInk);
@@ -900,10 +901,10 @@ void NineHelp(const NineLay& l) {
         const char* text;
     };
     // the PS2's help page for the nine reels, line by line
-    static const Say kSay[4] = {{PM_GLYPH_DPAD, PM_GLYPH_CIRCLE, "Use these to select a reel, and use this to stop it."},
-                                {0, 0, "Stop on the O to multiply your winnings."},
-                                {0, 0, "Stop on the X and the game will end."},
-                                {PM_GLYPH_CROSS, 0, "Use this to cash out: Gets down."}};
+    static const Say kSay[4] = {{PM_GLYPH_DPAD, PM_GLYPH_CIRCLE, N_("Use these to select a reel, and use this to stop it.")},
+                                {0, 0, N_("Stop on the O to multiply your winnings.")},
+                                {0, 0, N_("Stop on the X and the game will end.")},
+                                {PM_GLYPH_CROSS, 0, N_("Use this to cash out: Gets down.")}};
     const float w = std::min(l.grid.w + 60, 860.0f);
     float lead[4], tall[4], h = 96 + 20;
     for (int i = 0; i < 4; ++i) {   // where each row's text starts, and the row as tall as that text ([display] text_size) or a picture
@@ -915,14 +916,14 @@ void NineHelp(const NineLay& l) {
             x = std::max(x, 106.0f);
         }
         lead[i] = x + 10;
-        tall[i] = std::max(74.0f, Para(kBody, 0, 0, w - 36 - lead[i], 0, kSay[i].text, 2, false) + 30);
+        tall[i] = std::max(74.0f, Para(kBody, 0, 0, w - 36 - lead[i], 0, _(kSay[i].text), 2, false) + 30);
         h += tall[i];
     }
     const R box{l.grid.cx() - w * 0.5f, l.grid.cy() - h * 0.5f, w, h};
     Fill({0, 0, ui.W, ui.H}, IM_COL32(0, 0, 0, 120));
     Panel(box);
     Icon(kIcoS, ic::kInfo, box.x + 40, box.y + 44, c::kGold);
-    Text(kHead, box.x + 66, box.y + 44, c::kText, "How to play");
+    Text(kHead, box.x + 66, box.y + 44, c::kText, _("How to play"));
     float top = box.y + 112 - 37;
     for (int i = 0; i < 4; ++i) {
         const float mid = top + tall[i] * 0.5f;
@@ -934,15 +935,15 @@ void NineHelp(const NineLay& l) {
             if (kSay[i].g1) x += PromptPs2(kSay[i].g1, x, mid, 30, c::kText) + 8;
             if (kSay[i].g2) PromptPs2(kSay[i].g2, x, mid, 30, c::kText);
         }
-        const float tw = w - 36 - lead[i], th = Para(kBody, 0, 0, tw, 0, kSay[i].text, 2, false);
-        Para(kBody, box.x + lead[i], mid - th * 0.5f, tw, c::kText2, kSay[i].text, 2);
+        const float tw = w - 36 - lead[i], th = Para(kBody, 0, 0, tw, 0, _(kSay[i].text), 2, false);
+        Para(kBody, box.x + lead[i], mid - th * 0.5f, tw, c::kText2, _(kSay[i].text), 2);
     }
     ui.a = keep;
 }
 
 void Nine() {
     const HudCasino& k = C();
-    Header("Nine Reel", "Stop on the O to multiply your winnings. Stop on the X and the game will end.");
+    Header(_("Nine Reel"), _("Stop on the O to multiply your winnings. Stop on the X and the game will end."));
     Wallet(k.ng_mode == 2);
     const NineLay l = NineLayout();
     NineLadder(l.ladder);
@@ -952,17 +953,17 @@ void Nine() {
     if (k.help) NineHelp(l);
     Foot f;
     if (k.help) {
-        f(PM_GLYPH_TRIANGLE, "Close", 0x10);
+        f(PM_GLYPH_TRIANGLE, _("Close"), 0x10);
     } else if (k.ng_mode == 0) {
-        f(PM_GLYPH_TRIANGLE, "Help", 0x10);
-        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? "Gets down" : "Spin", 0x20);
-        f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+        f(PM_GLYPH_TRIANGLE, _("Help"), 0x10);
+        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? _("Gets down") : _("Spin"), 0x20);
+        f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Select"));
     } else if (k.ng_mode == 1) {
-        if (k.ng_cur != 10) f(PM_GLYPH_CROSS, "Go to Gets down", 0x40);
-        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? "Gets down" : "Stop it", 0x20);
-        f(PM_GLYPH_DPAD, "Reel", 0);
+        if (k.ng_cur != 10) f(PM_GLYPH_CROSS, _("Go to Gets down"), 0x40);
+        f(PM_GLYPH_CIRCLE, k.ng_cur == 10 ? _("Gets down") : _("Stop it"), 0x20);
+        f(PM_GLYPH_DPAD, _("Reel"), 0);
     } else {
-        f(PM_GLYPH_CIRCLE, "Take all", 0x20);
+        f(PM_GLYPH_CIRCLE, _("Take all"), 0x20);
     }
 }
 
@@ -971,7 +972,7 @@ void Nine() {
    it is. Viewing one is the game's own picture, whole. */
 void Viewer() {
     const HudCasino& k = C();
-    Header("Data Viewer", "Choose an illustration to view it.");
+    Header(_("Data Viewer"), _("Choose an illustration to view it."));
     Wallet(false);
     const R pg = ui.page;
     const float row = 66;
@@ -979,7 +980,7 @@ void Viewer() {
     const R list{pg.x, kTop, std::clamp(pg.w * 0.4f, 520.0f, 700.0f), 76 + 8 * row + 20};
     Panel(list);
     Icon(kIcoS, ic::kImage, list.x + 40, list.y + 42, c::kGold);
-    Text(kHead, list.x + 66, list.y + 42, c::kText, "Illustrations");
+    Text(kHead, list.x + 66, list.y + 42, c::kText, _("Illustrations"));
     char s[32];
     std::snprintf(s, sizeof s, "%d", n);
     Text(kLabel, list.r() - 28, list.y + 42, c::kText3, s, kRt);
@@ -992,7 +993,7 @@ void Viewer() {
         if (i == cur) PromptPs2(PM_GLYPH_TRIANGLE, r.r() - 16 - PromptPs2(PM_GLYPH_TRIANGLE, 0, 0, 30, 0, false), r.cy(), 30, c::kInk);
     }
     if (shown > 0) Frame("vw row", R{list.x + 18, list.y + 76 + float(cur) * row, list.w - 36 - (bar ? 22 : 0), row - 8}.in(-4), 12);
-    else Text(kBody, list.x + 40, list.y + 110, c::kText3, "None yet.");
+    else Text(kBody, list.x + 40, list.y + 110, c::kText3, _("None yet."));
     if (bar) {      // where the eight are in the whole list
         const R track{list.r() - 30, list.y + 80, 6, 8 * row - 16};
         Fill(track, c::kWell, 3);
@@ -1016,9 +1017,9 @@ void Viewer() {
         ui.a = keep;
     }
     Foot f;
-    f(PM_GLYPH_CROSS, "Back", 0x40);
-    if (shown > 0) f(PM_GLYPH_TRIANGLE, "View", 0x10);
-    f(PM_GLYPH_UP, PM_GLYPH_DOWN, "Select");
+    f(PM_GLYPH_CROSS, _("Back"), 0x40);
+    if (shown > 0) f(PM_GLYPH_TRIANGLE, _("View"), 0x10);
+    f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Select"));
 }
 
 }  // namespace

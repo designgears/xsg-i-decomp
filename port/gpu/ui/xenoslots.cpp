@@ -88,15 +88,15 @@ void Slot(const R& r, int k) {
     }
     const float tx = r.x + 22, room = r.w - 44 - (fan ? tw + float(fan - 1) * tw * 0.42f + 20 : 0);
     Text(kHead, tx, r.y + 36, cur ? c::kGold : c::kText, s.name[k], kL, room);
-    char b[48];
-    std::snprintf(b, sizeof b, "%d cards", n);
+    char b[96];
+    TF(b, sizeof b, "%d cards", n);
     Text(kLabel, tx, r.y + 72, c::kText2, b, kL, room);
-    static const char* const kType[3] = {"Battle", "Event", "Situation"};
+    static const char* const kType[3] = {N_("Battle"), N_("Event"), N_("Situation")};
     const ImU32 kCol[3] = {kBattleCol, kEventCol, kSituationCol};
     float x = tx;
     for (int t = 0; t < 3 && x < tx + room - 40; ++t) {
         Disc(x + 5, r.y + 104, 5, kCol[t]);
-        std::snprintf(b, sizeof b, "%s %d", kType[t], types[t]);
+        TF(b, sizeof b, "%s %d", _(kType[t]), types[t]);
         x += 16 + Text(kMicro, x + 16, r.y + 104, c::kText3, b) + 18;
     }
 }
@@ -110,8 +110,8 @@ void Cards(const R& panel) {
     Text(kHead, panel.x + 22, panel.y + 44, c::kText, s.name[slot], kL, panel.w - 160);
     int n = 0;
     for (int i = 0; i < s.rows_n; ++i) n += s.row_copies[i];
-    char b[32];
-    std::snprintf(b, sizeof b, "%d cards", n);
+    char b[96];
+    TF(b, sizeof b, "%d cards", n);
     Text(kLabel, panel.r() - 22, panel.y + 44, c::kText2, b, kRt);
     const R area{panel.x + 14, panel.y + 80, panel.w - 28, panel.b() - 14 - (panel.y + 80)};
     const int rows = std::max(1, s.rows_rows);
@@ -196,7 +196,7 @@ void XenoSlotsDraw() {
         PromptLabel(glyph, right, 1080 - 38, label, mask);
         right -= 14;
     };
-    key(PM_GLYPH_SELECT, "Help", 0x100);
+    key(PM_GLYPH_SELECT, _("Help"), 0x100);
     for (auto it = keys.rbegin(); it != keys.rend(); ++it) key(it->first, it->second.c_str(), GlyphMask(it->first));
     if (asked) Dialog(page.cx(), 540, page.w * 0.6f, 0x130);
     ui.a = keep;
@@ -214,7 +214,7 @@ void XenoFoesDraw() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 12, 20, 255));
     GradV({0, 0, ui.W, ui.H}, IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255));
     Glow(page.cx(), 380, page.w * 0.42f, 320, IM_COL32(90, 120, 200, 24));
-    Text(kTitle, page.x + 36, 64, c::kText, tour ? "Tournament" : "Exhibition");
+    Text(kTitle, page.x + 36, 64, c::kText, tour ? _("Tournament") : _("Exhibition"));
     const float t = float(ui.t), w = std::min(page.w - 120, 760.0f), x = page.cx() - w * 0.5f;
     float y;
     if (tour) {
@@ -228,8 +228,8 @@ void XenoFoesDraw() {
             ui.a *= in;
             Panel(r);
             if (next) Glow(r.cx(), r.cy(), r.w * 0.6f, r.h, IM_COL32(230, 190, 90, int(26 + 12 * std::sin(t * 2.4f))));
-            char tag[16];
-            std::snprintf(tag, sizeof tag, "BATTLE %d", k + 1);
+            char tag[96];
+            TF(tag, sizeof tag, "BATTLE %d", k + 1);
             Text(kMicro, r.x + 28, r.y + 26, next ? c::kGold : c::kText3, tag);
             Text(kHead, r.x + 28, r.y + 56, won ? c::kText3 : next ? c::kText : c::kText2, f.name[k], kL, r.w - 110);
             if (won) IconAt(ic::kCheckCircle, r.r() - 44, r.cy(), 30, c::kGold);
@@ -249,7 +249,7 @@ void XenoFoesDraw() {
         for (int k = 2; k >= 0; --k)
             Back({r.x + 52 + float(k) * 10, r.cy() - ch * 0.5f - float(k) * 8 + lift * float(2 - k) * 0.5f, cw, ch});
         const float tx = r.x + 52 + cw + 20 + 48, nw = r.r() - 32 - tx;
-        Text(kMicro, tx, r.cy() - 40, c::kText3, "OPPONENT");
+        Text(kMicro, tx, r.cy() - 40, c::kText3, _("OPPONENT"));
         // the longer deck names ("13) Attack of the Gnosis") are a head's size, whole
         Text(TextW(kTitle, f.name[0]) <= nw ? kTitle : kHead, tx, r.cy() + 4, c::kText, f.name[0], kL, nw);
         Line(tx, r.cy() + 40, tx + std::min(nw, 220.0f) * in, r.cy() + 40, Fade(c::kGold, 0.7f));
@@ -281,7 +281,7 @@ void XenoFoesDraw() {
             ly += 64;
         }
     }
-    if (!f.quitting) PromptLabel(PM_GLYPH_START, page.r() - 28 - PromptW(PM_GLYPH_START, "Exit"), 1080 - 38, "Exit", 0x800);
+    if (!f.quitting) PromptLabel(PM_GLYPH_START, page.r() - 28 - PromptW(PM_GLYPH_START, _("Exit")), 1080 - 38, _("Exit"), 0x800);
     ui.a = keep;
 }
 

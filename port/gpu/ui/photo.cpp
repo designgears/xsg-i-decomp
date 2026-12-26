@@ -83,9 +83,9 @@ std::string Fmt(const char* f, double v) {
 double LogLerp(double a, double b, float t) { return a * std::pow(b / a, double(t)); }
 float LogAt(double a, double b, double v) { return float(std::log(v / a) / std::log(b / a)); }
 
-const char* const kLooks[] = {"None", "Black and white", "Sepia", "Warm", "Cool", "Faded", "Vivid"};
-const char* const kSpeeds[] = {"Slow", "Normal", "Fast"};
-const char* const kPaces[] = {"Stands still", "Goes on", "One-third speed"};
+const char* const kLooks[] = {N_("None"), N_("Black and white"), N_("Sepia"), N_("Warm"), N_("Cool"), N_("Faded"), N_("Vivid")};
+const char* const kSpeeds[] = {N_("Slow"), N_("Normal"), N_("Fast")};
+const char* const kPaces[] = {N_("Stands still"), N_("Goes on"), N_("One-third speed")};
 
 /* The grading is the renderer's: read, changed, given back */
 template <class F>
@@ -99,55 +99,59 @@ const std::vector<Row>& Rows() {
     static const std::vector<Row> rows = [] {
         std::vector<Row> r;
         const auto free = [] { return photo::Free(); };
-        r.push_back({Row::kHead, "Camera"});
-        r.push_back({Row::kSlide, "Zoom", 40, [] { return LogAt(kZoomLo, kZoomHi, photo::Zoom()); },
+        r.push_back({Row::kHead, N_("Camera")});
+        r.push_back({Row::kSlide, N_("Zoom"), 40, [] { return LogAt(kZoomLo, kZoomHi, photo::Zoom()); },
                      [](float t) { photo::SetZoom(float(LogLerp(kZoomLo, kZoomHi, t))); },
                      [] { return Fmt("%.1f\xc3\x97", photo::Zoom()); }, free});
-        r.push_back({Row::kSlide, "Roll", 36, [] { return (photo::Roll() * 57.29578f + kRollMax) / (2 * kRollMax); },
+        // TR: Roll tilts the camera sideways
+        r.push_back({Row::kSlide, N_("Roll"), 36, [] { return (photo::Roll() * 57.29578f + kRollMax) / (2 * kRollMax); },
                      [](float t) { photo::SetRoll((t * 2 - 1) * kRollMax / 57.29578f); },
                      [] {
                          const int d = int(std::lround(photo::Roll() * 57.29578f));
                          return d ? Fmt("%+.0f\xc2\xb0", d) : std::string("0\xc2\xb0");
                      }, free});
-        r.push_back({Row::kChoice, "Camera speed", 3, [] { return float(g_speed); }, [](float i) { g_speed = int(i); },
-                     [] { return std::string(kSpeeds[g_speed]); }, free});
-        r.push_back({Row::kToggle, "Hide party", 2, [] { return g_hide ? 1.0f : 0.0f; },
-                     [](float i) { g_hide = i > 0.5f, photo::Hide(g_hide); }, [] { return std::string(g_hide ? "On" : "Off"); }});
-        r.push_back({Row::kHead, "Lens"});
-        r.push_back({Row::kSlide, "Depth of field", 20, [] { return photo::Graded().aperture; },
+        r.push_back({Row::kChoice, N_("Camera speed"), 3, [] { return float(g_speed); }, [](float i) { g_speed = int(i); },
+                     [] { return std::string(_(kSpeeds[g_speed])); }, free});
+        r.push_back({Row::kToggle, N_("Hide party"), 2, [] { return g_hide ? 1.0f : 0.0f; },
+                     [](float i) { g_hide = i > 0.5f, photo::Hide(g_hide); }, [] { return std::string(g_hide ? _("On") : _("Off")); }});
+        r.push_back({Row::kHead, N_("Lens")});
+        r.push_back({Row::kSlide, N_("Depth of field"), 20, [] { return photo::Graded().aperture; },
                      [](float t) { Grade([t](photo::Grade& g) { g.aperture = t; }); },
-                     [] { const float a = photo::Graded().aperture; return a > 0 ? Fmt("%.0f%%", a * 100) : std::string("Off"); }});
-        r.push_back({Row::kSlide, "Focus distance", 48, [] { return LogAt(0.5, 60, photo::Graded().focus); },
+                     [] { const float a = photo::Graded().aperture; return a > 0 ? Fmt("%.0f%%", a * 100) : std::string(_("Off")); }});
+        r.push_back({Row::kSlide, N_("Focus distance"), 48, [] { return LogAt(0.5, 60, photo::Graded().focus); },
                      [](float t) { Grade([t](photo::Grade& g) { g.focus = float(LogLerp(0.5, 60, t)); }); },
-                     [] { const float f = photo::Graded().focus; return Fmt(f < 10 ? "%.1f m" : "%.0f m", f); },
+                     [] { const float f = photo::Graded().focus; return f < 10 ? TS("%.1f m", f) : TS("%.0f m", f); },
                      [] { return photo::Graded().aperture > 0; }});
-        r.push_back({Row::kHead, "Color"});
-        r.push_back({Row::kSlide, "Exposure", 40, [] { return (photo::Graded().exposure + 2) / 4; },
+        r.push_back({Row::kHead, N_("Color")});
+        // TR: EV is the exposure value, the unit of the exposure
+        r.push_back({Row::kSlide, N_("Exposure"), 40, [] { return (photo::Graded().exposure + 2) / 4; },
                      [](float t) { Grade([t](photo::Grade& g) { g.exposure = std::round(t * 40) / 10 - 2; }); },
-                     [] { const float e = photo::Graded().exposure; return std::fabs(e) < 0.05f ? std::string("0.0 EV") : Fmt("%+.1f EV", e); }});
-        r.push_back({Row::kSlide, "Contrast", 20, [] { return photo::Graded().contrast - 0.5f; },
+                     [] { const float e = photo::Graded().exposure; return std::fabs(e) < 0.05f ? TS("0.0 EV") : TS("%+.1f EV", e); }});
+        r.push_back({Row::kSlide, N_("Contrast"), 20, [] { return photo::Graded().contrast - 0.5f; },
                      [](float t) { Grade([t](photo::Grade& g) { g.contrast = 0.5f + t; }); },
                      [] { return Fmt("%.0f%%", photo::Graded().contrast * 100); }});
-        r.push_back({Row::kSlide, "Saturation", 20, [] { return photo::Graded().saturation / 2; },
+        r.push_back({Row::kSlide, N_("Saturation"), 20, [] { return photo::Graded().saturation / 2; },
                      [](float t) { Grade([t](photo::Grade& g) { g.saturation = t * 2; }); },
                      [] { return Fmt("%.0f%%", photo::Graded().saturation * 100); }});
-        r.push_back({Row::kChoice, "Look", 7, [] { return float(photo::Graded().look); },
+        // TR: Look is the colour preset of the grade (a named look), not the act of looking
+        r.push_back({Row::kChoice, N_("Look"), 7, [] { return float(photo::Graded().look); },
                      [](float i) { Grade([i](photo::Grade& g) { g.look = int(i); }); },
-                     [] { return std::string(kLooks[std::clamp(photo::Graded().look, 0, 6)]); }});
-        r.push_back({Row::kSlide, "Vignette", 20, [] { return photo::Graded().vignette; },
+                     [] { return std::string(_(kLooks[std::clamp(photo::Graded().look, 0, 6)])); }});
+        r.push_back({Row::kSlide, N_("Vignette"), 20, [] { return photo::Graded().vignette; },
                      [](float t) { Grade([t](photo::Grade& g) { g.vignette = t; }); },
-                     [] { const float v = photo::Graded().vignette; return v > 0 ? Fmt("%.0f%%", v * 100) : std::string("Off"); }});
-        r.push_back({Row::kHead, "Picture"});
-        r.push_back({Row::kToggle, "Double size", 2, [] { return xsgcfg::GetBool("display.photo_double") ? 1.0f : 0.0f; },
+                     [] { const float v = photo::Graded().vignette; return v > 0 ? Fmt("%.0f%%", v * 100) : std::string(_("Off")); }});
+        r.push_back({Row::kHead, N_("Picture")});
+        r.push_back({Row::kToggle, N_("Double size"), 2, [] { return xsgcfg::GetBool("display.photo_double") ? 1.0f : 0.0f; },
                      [](float i) { xsgcfg::Set("display.photo_double", i > 0.5f ? "1" : "0"); },
-                     [] { return std::string(xsgcfg::GetBool("display.photo_double") ? "On" : "Off"); }});
+                     [] { return std::string(xsgcfg::GetBool("display.photo_double") ? _("On") : _("Off")); }});
         // the game going on under the free camera: what the camera sees is drawn anew with every step it sends
-        r.push_back({Row::kChoice, "Game", 3, [] { return float(g_pace); }, [](float i) { g_pace = int(i); },
-                     [] { return std::string(kPaces[g_pace]); }});
-        r.push_back({Row::kAct, "Step one frame", 0, nullptr, [](float) {
+        // TR: Game is what the game does while the camera is free: it stands still, goes on, or goes on at a third of its speed
+        r.push_back({Row::kChoice, N_("Game"), 3, [] { return float(g_pace); }, [](float i) { g_pace = int(i); },
+                     [] { return std::string(_(kPaces[g_pace])); }});
+        r.push_back({Row::kAct, N_("Step one frame"), 0, nullptr, [](float) {
                          if (g_set) __atomic_add_fetch(&g_set->photo_step, 1u, __ATOMIC_RELEASE);
                      }, [] { return std::string(); }, [] { return g_pace == 0; }});
-        r.push_back({Row::kAct, "Reset camera", 0, nullptr, [](float) { photo::Reset(); }, [] { return std::string(); }, free});
+        r.push_back({Row::kAct, N_("Reset camera"), 0, nullptr, [](float) { photo::Reset(); }, [] { return std::string(); }, free});
         return r;
     }();
     return rows;
@@ -170,7 +174,7 @@ void Activate(const Row& r) {
 /* ------------------------------------------------------------- taking it */
 void Snap() {
     const std::string path = xsgmenu::Screenshot();
-    g_said = "Picture saved: " + path.substr(path.find_last_of('/') + 1);
+    g_said = TS("Picture saved: %s", path.substr(path.find_last_of('/') + 1).c_str());
     g_said_t = g_flash_t = ui.t;
 }
 void Take() {
@@ -239,7 +243,7 @@ void RowDraw(const Row& r, int i, const R& q, bool input) {
     const Look l = i == g_sel ? kFocus : over ? kHover : kPlain;
     Slab(q, l);
     const ImU32 ink = InkOf(l, can), ink2 = Ink2Of(l, can);
-    Text(kRow, q.x + 16, q.cy(), ink, r.name, kL, 200);
+    Text(kRow, q.x + 16, q.cy(), ink, _(r.name), kL, 200);
     const R ctl{q.x + 226, q.y, q.w - 226 - 18, q.h};
     const std::string s = r.text();
     switch (r.kind) {
@@ -297,8 +301,8 @@ float LegendItem(int pad, const char* keys, const char* label, float x, float y,
         x += 2;
     }
     if (*label) {
-        if (draw) Text(kLabel, x + 4, y, c::kText2, label);
-        x += TextW(kLabel, label) + 32;
+        if (draw) Text(kLabel, x + 4, y, c::kText2, _(label));
+        x += TextW(kLabel, _(label)) + 32;
     }
     return x - x0;
 }
@@ -309,11 +313,11 @@ constexpr const char* kCtrl = "Ctrl";
 #endif
 void Legend(float x, float y, float room) {
     struct One { int pad; const char* key; const char* label; };
-    static const One kKeys[] = {{-1, "W A S D", "Move"}, {-1, "Q E", "Down, up"}, {xsgui::kMouseLeft, nullptr, "Turn (hold)"},
-                                {xsgui::kMouseWheel, nullptr, "Zoom"}, {-1, "Z C", "Roll"}, {-1, "Shift", "Faster"}, {-1, kCtrl, "Slower"}};
-    static const One kPads[] = {{xsgui::kStickL, nullptr, "Move"}, {xsgui::kStickR, nullptr, "Turn"}, {xsgui::kLT, nullptr, ""},
-                                {xsgui::kRT, nullptr, "Down, up"}, {xsgui::kLB, nullptr, ""}, {xsgui::kRB, nullptr, "Zoom"},
-                                {xsgui::kPressL, nullptr, "Faster (hold)"}};
+    static const One kKeys[] = {{-1, "W A S D", N_("Move")}, {-1, "Q E", N_("Down, up")}, {xsgui::kMouseLeft, nullptr, N_("Turn (hold)")},
+                                {xsgui::kMouseWheel, nullptr, N_("Zoom")}, {-1, "Z C", N_("Roll")}, {-1, "Shift", N_("Faster")}, {-1, kCtrl, N_("Slower")}};
+    static const One kPads[] = {{xsgui::kStickL, nullptr, N_("Move")}, {xsgui::kStickR, nullptr, N_("Turn")}, {xsgui::kLT, nullptr, ""},
+                                {xsgui::kRT, nullptr, N_("Down, up")}, {xsgui::kLB, nullptr, ""}, {xsgui::kRB, nullptr, N_("Zoom")},
+                                {xsgui::kPressL, nullptr, N_("Faster (hold)")}};
     const bool pad = ui.device == kPad;
     const One* all = pad ? kPads : kKeys;
     const int n = 7;
@@ -336,23 +340,23 @@ void Panel_(const R& p, bool input) {
     R in = p.in(22, 20);
     const R head = in.top(56, 6);
     Icon(kIcoM, ic::kImage, head.x + 20, head.cy(), c::kGold);
-    Text(kHead, head.x + 50, head.cy(), c::kText, "Photo mode");
+    Text(kHead, head.x + 50, head.cy(), c::kText, _("Photo mode"));
     Line(in.x, head.b() + 2, in.r(), head.b() + 2, c::kLine, 1.5f);
     const std::vector<Row>& rows = Rows();
     float y = in.y + 6;
     for (int i = 0; i < int(rows.size()); ++i) {
         const Row& r = rows[size_t(i)];
         if (r.kind == Row::kHead) {
-            Heading(in.x + 16, y + kHeadH - 12, r.name);
+            Heading(in.x + 16, y + kHeadH - 12, _(r.name));
             y += kHeadH;
             continue;
         }
         RowDraw(r, i, {in.x, y, in.w, kRowH - 2}, input);
         y += kRowH;
     }
-    if (!photo::Free()) Text(kLabel, in.x + 16, y + 20, c::kText3, "This camera cannot be moved.", kL, in.w - 32);
+    if (!photo::Free()) Text(kLabel, in.x + 16, y + 20, c::kText3, _("This camera cannot be moved."), kL, in.w - 32);
     const R take{in.x, p.b() - 20 - 58, in.w, 58};
-    if (Button(take, "Take picture", false, true, ic::kImage) && input) Take();
+    if (Button(take, _("Take picture"), false, true, ic::kImage) && input) Take();
 }
 
 void Notice() {
@@ -439,10 +443,10 @@ void PhotoDraw(const HudFrame& f) {
     if (foot > 0.02f) {
         ui.a = keep * foot * come;
         if (g_panel) Legend(ui.side, 966, p.x - ui.side - 24);
-        Hint(kAlt, "Take picture");
-        Hint(kAlt2, g_panel ? "Hide interface" : "Show interface");
-        if (g_panel) Hint(kMenu, "Reset camera");
-        Hint(pcui::kBack, "Close");
+        Hint(kAlt, _("Take picture"));
+        Hint(kAlt2, g_panel ? _("Hide interface") : _("Show interface"));
+        if (g_panel) Hint(kMenu, _("Reset camera"));
+        Hint(pcui::kBack, _("Close"));
         g_hint_r = {ui.side - 8, 1008, std::max(0.0f, p.x - ui.side - 16), 44};
         HintsDraw(g_hint_r);
         ui.a = keep;

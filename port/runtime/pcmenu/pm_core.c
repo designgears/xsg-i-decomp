@@ -225,7 +225,7 @@ static void run_cmds(void)
         r->seq = seq;
         r->code = run_cmd(&c, r);
         if (c.op == PM_SAVE_WRITE && r->code == PM_OK && open_screen == PM_SCREEN_SAVE)
-            snprintf(last_words, sizeof last_words, "Saved.");
+            snprintf(last_words, sizeof last_words, "%s", _("Saved."));
         if (c.op == PM_SAVE_LOAD && r->code == PM_OK) { /* from the title: start it; in the game: back to the title, which does */
             load_done = close_asked = 1;
             snprintf(last_words, sizeof last_words, "%s", r->msg);
@@ -293,8 +293,8 @@ static int field_saved(void)
     }
     scene_saving = 0;
     if (r.code == PM_OK)
-        snprintf(r.msg, sizeof r.msg, "%s", kind == PM_SAVE_AUTO ? "Autosaved."
-                 : lost_save == 2 ? "Quicksaved, because the graphics card stopped working three times. F9 loads it." : "Quicksaved.");
+        snprintf(r.msg, sizeof r.msg, "%s", kind == PM_SAVE_AUTO ? _("Autosaved.")
+                 : lost_save == 2 ? _("Quicksaved, because the graphics card stopped working three times. F9 loads it.") : _("Quicksaved."));
     if (kind == PM_SAVE_QUICKSAVE)
         lost_save = 0;
     if (kind == PM_SAVE_QUICKSAVE && quick_begun)
@@ -320,10 +320,10 @@ static void quick_heal(const PmCmd *c, PmReply *r, int in_field)
 
     /* where a quicksave may be made the party is the player's: no fight, no event, no menu, nothing loading */
     if (!in_field || !pm_save_safe(0, NULL, 0, NULL)) {
-        pm_deny(r, xsg_in_game ? "You cannot heal right now." : "There is no game in progress.");
+        pm_deny(r, xsg_in_game ? N_("You cannot heal right now.") : N_("There is no game in progress."));
     } else if (pm_items_cmd(c, r) == PM_OK) {
         snprintf(used, sizeof used, "%s", r->msg);
-        snprintf(r->msg, sizeof r->msg, r->val[2] ? "Used %s. Somebody is still hurt." : "Party healed: %s.", used);
+        TF(r->msg, sizeof r->msg, r->val[2] ? N_("Used %s. Somebody is still hurt.") : N_("Party healed: %s."), used);
         xglSoundEffectNormalID(PM_SFX_OK, 0);
         return;
     }
@@ -342,7 +342,7 @@ static void quick_keys(int in_field)
             pm_deny(&r, "There is no game in progress to save.");
         } else if (c.op == PM_SAVE_QUICK && !in_field) {
             if (pm_save_safe(0, r.msg, sizeof r.msg, 0))
-                snprintf(r.msg, sizeof r.msg, "You cannot save right now.");
+                snprintf(r.msg, sizeof r.msg, "%s", _("You cannot save right now."));
             r.code = PM_DENIED;
         } else if (c.op == PM_SAVE_QUICK) {
             if (pm_save_busy()) /* an autosave: next */
@@ -364,7 +364,7 @@ static void quick_keys(int in_field)
         } else if (c.op == PM_SAVE_LOAD) {
             pm_save_cmd(&c, &r);
             if (r.code == PM_OK && !r.msg[0])
-                snprintf(r.msg, sizeof r.msg, "Loading…");
+                snprintf(r.msg, sizeof r.msg, "%s", _("Loading…"));
         } else if (c.op == PM_ITEMS_HEAL) {
             quick_heal(&c, &r, in_field);
         }
@@ -401,7 +401,7 @@ void xsg_pm_field_tick(void)
     pm_log_tick(&sh->loghud, fresh);
     if (cheats_on) {    /* the switches are settings, not the save's: one word, so no clean game gets the mark unawares */
         cheats_on = 0;
-        notice(PM_OK, "Cheats are on (Settings, Cheats): saves of this game will carry the cheats mark.");
+        notice(PM_OK, _("Cheats are on (Settings, Cheats): saves of this game will carry the cheats mark."));
     }
     field_frame = xsg_frame;
     pm_theater_tick();
@@ -449,9 +449,9 @@ static void renderer_new(void)
         notice(PM_DENIED, xsg_gpu_restart_note());
     } else if (xsg_gpu_lost_minute() >= 3 && xsg_in_game) {
         lost_save = 1;
-        notice(PM_DENIED, "The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can.");
+        notice(PM_DENIED, _("The graphics card stopped working three times in a minute. The game makes a quicksave as soon as it can."));
     } else {
-        notice(PM_DENIED, "The graphics card stopped working. The game started it again and goes on.");
+        notice(PM_DENIED, _("The graphics card stopped working. The game started it again and goes on."));
     }
 }
 
@@ -551,9 +551,12 @@ void xsg_pm_run(int screen, int arg)
     xsg_logf("[pm] vblank %u: screen %d open (%d), its snapshot took %ld us\n", xsg_frame, screen, arg,
              (long)(t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000);
     last = xsg_frame;
+    unsigned lang = xsg_lang_gen();
     while (!close_asked && !mini_game_no && !UmnSimulationNo && !xsg_pm_title_asked()) {
         if (field_saved() && page_used(PM_PAGE_SAVE))
             publish(PM_PAGE_SAVE);
+        if (lang != xsg_lang_gen())   /* [display] language changed: the pages' words again */
+            lang = xsg_lang_gen(), publish(-1);
         run_cmds();
         if (xsg_frame - last >= CLOCK_EVERY) {
             publish(PM_PAGE_OPTIONS);
@@ -599,7 +602,7 @@ void xsg_pm_fight_menu(void)
     UmnSimulationNo = 0;
     MenuDrillCall = 0;
     pm_before_fight = 1;
-    notice(PM_OK, "The fight starts when you close the menu.");
+    notice(PM_OK, _("The fight starts when you close the menu."));
     xsg_pm_run(PM_SCREEN_CAMP, 0);
     pm_before_fight = 0;
     LOOP_FLAGS &= 0xfbffffffu;

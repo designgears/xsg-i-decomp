@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "../xsg_rt.h"
+#include "../xsg_lang.h"
 
 extern unsigned char GameLoopState[];
 extern void *jthreadResetFunc;
@@ -166,7 +167,7 @@ int pm_resume_tick(char *msg, int size)
                 put(a, p, NULL);
                 xsg_logf("[save] the saved place (%.2f %.2f %.2f) is %s since the save: moved %.2f m to (%.2f %.2f %.2f)\n",
                          s[0], s[1], s[2], boxed ? "in a map unit" : "off the floor", r, x, h, z);
-                snprintf(msg, (size_t)size, "The room has changed since the save: you were moved a step.");
+                snprintf(msg, (size_t)size, "%s", _("The room has changed since the save: you were moved a step."));
                 return 1;
             }
         }
@@ -179,6 +180,6 @@ int pm_resume_tick(char *msg, int size)
     put(a, g.entry_pos, g.entry_rot);
     xsg_logf("[save] the saved place (%.2f %.2f %.2f) is %s since the save: at the entrance (%.2f %.2f %.2f)\n",
              s[0], s[1], s[2], boxed ? "in a map unit" : "off the floor", g.entry_pos[0], g.entry_pos[1], g.entry_pos[2]);
-    snprintf(msg, (size_t)size, "The room has changed since the save: you are at its entrance.");
+    snprintf(msg, (size_t)size, "%s", _("The room has changed since the save: you are at its entrance."));
     return 1;
 }

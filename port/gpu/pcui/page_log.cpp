@@ -40,8 +40,8 @@ const char* SideIcon(const PmLogSide& s) {
 
 /* "Done", how many are left, or the place */
 std::string SideWhere(const PmLogSide& s) {
-    if (s.done) return "Done";
-    if (s.count > 0) return std::to_string(s.count) + (s.kind == PM_SIDE_MAIL ? " waiting" : " left");
+    if (s.done) return _("Done");
+    if (s.count > 0) return s.kind == PM_SIDE_MAIL ? TS("%d waiting", s.count) : TS("%d left", s.count);
     return AreaName(s.area);
 }
 
@@ -63,9 +63,9 @@ void Now(const R& r) {
     Icon(kIcoM, ic::kFlag, w.cx(), w.cy(), g.has_goal ? c::kGold : c::kText3);
     const float side = std::min(520.0f, std::floor(r.w * 0.36f));
     const float x = w.r() + 28, tw = NowTextW(r.w);
-    Text(kLabel, x, r.y + 38, c::kText2, "What to do now");
+    Text(kLabel, x, r.y + 38, c::kText2, _("What to do now"));
     if (!g.has_goal) {
-        Text(kTitle, x, title, c::kText2, "Nothing to do but go on", kL, tw);
+        Text(kTitle, x, title, c::kText2, _("Nothing to do but go on"), kL, tw);
         return;
     }
     Text(kTitle, x, title, c::kText, g.goal.title, kL, tw);
@@ -82,31 +82,31 @@ void Now(const R& r) {
     y = r.y + 38;
     if (g.closing > 0 || g.closing_mails > 0 || g.closing_gear > 0 || g.closing_errand[0]) {
         Icon(kIcoS, ic::kWarning, sx + 12, y, c::kWarn);
-        Text(kRowB, sx + 36, y, c::kWarn, "Can be missed soon", kL, side - 36);
+        Text(kRowB, sx + 36, y, c::kWarn, _("Can be missed soon"), kL, side - 36);
         y += 25 + LineH(kBody) * 0.5f;     // (larger text keeps clear of the heading)
         // the side goal, the emails and the shops' gear first, a sentence each, then the finds and their places; where that does
         // not fit (larger text, several at once) one short sentence says it all and the places follow as far as there is room
         std::string more, t;
-        if (g.closing_errand[0]) more = std::string("The side goal ") + g.closing_errand + " can no longer be finished once this goal is done.";
+        if (g.closing_errand[0]) more = TS("The side goal %s can no longer be finished once this goal is done.", g.closing_errand);
         if (g.closing_mails > 0)
-            more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string("An email can no longer be answered once this goal is done.")
-                                                                      : std::to_string(g.closing_mails) + " emails can no longer be answered once this goal is done.");
+            more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string(_("An email can no longer be answered once this goal is done."))
+                                                                      : TS("%d emails can no longer be answered once this goal is done.", g.closing_mails));
         if (g.closing_gear > 0)
-            more += (more.empty() ? "" : " ") + (g.closing_gear == 1 ? std::string("1 piece of gear is no longer sold anywhere once this goal is done.")
-                                                                     : std::to_string(g.closing_gear) + " pieces of gear are no longer sold anywhere once this goal is done.");
+            more += (more.empty() ? "" : " ") + (TNS(g.closing_gear, "%d piece of gear is no longer sold anywhere once this goal is done.", "%d pieces of gear are no longer sold anywhere once this goal is done.", g.closing_gear)
+                                                                     );
         if (g.closing > 0)
-            t = g.closing == 1 ? "1 thing you have not found is lost for good once this goal is done:"
-                               : std::to_string(g.closing) + " things you have not found are lost for good once this goal is done:";
+            t = TNS(g.closing, "%d thing you have not found is lost for good once this goal is done:", "%d things you have not found are lost for good once this goal is done:", g.closing);
+                               ;
         const float room = r.b() - 12 - y, row = 38;
         auto height = [&](const std::string& s) { return s.empty() ? 0.0f : Para(kBody, sx, 0, side, 0, s.c_str(), 99, false) + 10; };
         if (!more.empty() && height(more) + height(t) + (g.closing > 0 ? row : 0) > room) {
             std::string what;
             auto add = [&](const std::string& s) { what += (what.empty() ? "" : ", ") + s; };
-            if (g.closing_errand[0]) add(std::string("the side goal ") + g.closing_errand);
-            if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string("an email's answer") : std::to_string(g.closing_mails) + " emails' answers");
-            if (g.closing_gear > 0) add(std::to_string(g.closing_gear) + (g.closing_gear == 1 ? " piece of shop gear" : " pieces of shop gear"));
-            if (g.closing > 0) add(std::to_string(g.closing) + (g.closing == 1 ? " thing not found" : " things not found"));
-            more = "Lost for good once this goal is done: " + what + (g.closing > 0 ? ":" : ".");
+            if (g.closing_errand[0]) add(TS("the side goal %s", g.closing_errand));
+            if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string(_("an email's answer")) : TS("%d emails' answers", g.closing_mails));
+            if (g.closing_gear > 0) add(TNS(g.closing_gear, "%d piece of shop gear", "%d pieces of shop gear", g.closing_gear));
+            if (g.closing > 0) add(TNS(g.closing, "%d thing not found", "%d things not found", g.closing));
+            more = g.closing > 0 ? TS("Lost for good once this goal is done: %s:", what.c_str()) : TS("Lost for good once this goal is done: %s.", what.c_str());
             t.clear();
         }
         for (const std::string* s : {&more, &t})
@@ -122,8 +122,8 @@ void Now(const R& r) {
         }
     } else if (xsgcfg::GetBool("game.log_warnings")) {
         Icon(kIcoS, ic::kCheckCircle, sx + 12, y, c::kHp);
-        Text(kRowB, sx + 36, y, c::kText, "You can go on", kL, side - 36);
-        Para(kBody, sx, y + 26, side, c::kText2, "Nothing here can be missed by going on with the story.",
+        Text(kRowB, sx + 36, y, c::kText, _("You can go on"), kL, side - 36);
+        Para(kBody, sx, y + 26, side, c::kText2, _("Nothing here can be missed by going on with the story."),
              std::clamp(int((r.b() - 12 - y - 26) / LineH(kBody)), 1, 3));
     }
 }
@@ -153,8 +153,8 @@ void DrawRow(int i, const R& r, Look l) {
         Row(r, l, SideIcon(s), s.done ? c::kText3 : c::kText2, s.title, SideWhere(s), c::kText3);
     } else {
         const PmLogPlace& p = g.place[i];
-        std::string t = p.left ? std::to_string(p.left) + " left" : "";
-        if (p.closing) t += (t.empty() ? "" : ", ") + std::to_string(p.closing) + " soon lost";
+        std::string t = p.left ? TS("%d left", p.left) : std::string();
+        if (p.closing) t += (t.empty() ? "" : ", ") + TS("%d soon lost", p.closing);
         Row(r, l, ic::kPlanet, p.closing ? c::kWarn : c::kText2, AreaName(p.area), t, p.closing ? c::kWarn : c::kText3, p.here != 0);
     }
 }
@@ -201,11 +201,11 @@ void Prizes(R& d, int game) {
     for (const auto& [name, n] : names)
         now += (now.empty() ? "" : ",  ") + name + (n > 1 ? " x" + std::to_string(n) : "");
     if (!now.empty()) {
-        Text(kLabel, d.x, d.top(34).cy(), c::kText3, "Still to be had", kL, d.w);
+        Text(kLabel, d.x, d.top(34).cy(), c::kText3, _("Still to be had"), kL, d.w);
         d.top(Para(kBody, d.x, d.y + 2, d.w, c::kText, now.c_str(), 9) + 16);
     }
     if (later > 0) {
-        const std::string more = std::to_string(later) + (later == 1 ? " more comes" : " more come") + " later in the story.";
+        const std::string more = TNS(later, "%d more comes later in the story.", "%d more come later in the story.", later);
         Text(kLabel, d.x, d.top(34).cy(), c::kText3, more.c_str(), kL, d.w);
     }
 }
@@ -226,27 +226,27 @@ void Detail(R d, int i) {
         d.top(Para(kBody, d.x, d.y + 6, d.w, c::kText2, s.text) + 24);
         if (s.kind == PM_SIDE_GAME && (s.ref == PM_PROG_DRILL || s.ref == PM_PROG_CASINO)) Prizes(d, s.ref);
         else if (s.kind == PM_SIDE_SEGMENT || (s.kind == PM_SIDE_GAME && s.ref >= 0) || s.kind == PM_SIDE_SIM)
-            Text(kLabel, d.x, d.top(34).cy(), c::kText3, "The Progress page lists these one by one.", kL, d.w);
+            Text(kLabel, d.x, d.top(34).cy(), c::kText3, _("The Progress page lists these one by one."), kL, d.w);
         return;
     }
     const PmLogPlace& p = g.place[i];
     Head(d, ic::kPlanet, p.here ? c::kGold : c::kText2, AreaName(p.area));
-    if (p.here) Text(kLabel, d.x, d.top(34, 10).cy(), c::kText2, "The party is here.");
-    Fact(d, "Not found yet, within reach now", p.left - p.sim, c::kText);
-    Fact(d, "Not found yet, in the simulator", p.sim, c::kText);
-    Fact(d, "Lost for good once this goal is done", p.closing, c::kWarn);
-    Fact(d, "Lost for good already", p.lost, c::kText3);
+    if (p.here) Text(kLabel, d.x, d.top(34, 10).cy(), c::kText2, _("The party is here."));
+    Fact(d, _("Not found yet, within reach now"), p.left - p.sim, c::kText);
+    Fact(d, _("Not found yet, in the simulator"), p.sim, c::kText);
+    Fact(d, _("Lost for good once this goal is done"), p.closing, c::kWarn);
+    Fact(d, _("Lost for good already"), p.lost, c::kText3);
     d.top(20);
-    const char* say = p.closing ? "The rest stays within reach, here or in the simulator. The Progress page names what is left."
-                    : p.left ? "You can go on: nothing here can be missed. The Progress page names what is left."
-                             : "Nothing is left here. The Progress page lists what was lost.";
+    const char* say = p.closing ? _("The rest stays within reach, here or in the simulator. The Progress page names what is left.")
+                    : p.left ? _("You can go on: nothing here can be missed. The Progress page names what is left.")
+                             : _("Nothing is left here. The Progress page lists what was lost.");
     Para(kBody, d.x, d.y, d.w, c::kText2, say, 3);
 }
 
 const char* EmptyText() {
-    if (g_view == kStory) return "No goal is done yet.";
-    if (g_view == kSides) return xsgcfg::GetBool("game.log_sides") ? "No side goals right now." : "Side goals are off (Settings, Interface).";
-    return "Nothing is left to find in the places you have seen.";
+    if (g_view == kStory) return _("No goal is done yet.");
+    if (g_view == kSides) return xsgcfg::GetBool("game.log_sides") ? _("No side goals right now.") : _("Side goals are off (Settings, Interface).");
+    return _("Nothing is left to find in the places you have seen.");
 }
 
 }  // namespace
@@ -257,13 +257,13 @@ void PageLog(const R& body) {
         for (List& l : g_list) l.sel = 0;
         for (int i = 0; i < g.n_places; ++i) if (g.place[i].here) g_list[kPlaces].sel = i;
     }
-    if (!g.ready) { Empty(body, ic::kBookOpen, "The Log is not ready yet. Open the menu again."); return; }
+    if (!g.ready) { Empty(body, ic::kBookOpen, _("The Log is not ready yet. Open the menu again.")); return; }
 
     R b = body;
     // the goal's text whole, two lines at the least so that the panel does not jump between goals ([display] text_size)
     const float text = g.has_goal ? Para(kRow, 0, 0, NowTextW(b.w), 0, g.goal.text, kNowLines, false) : 0;
     Now(b.top(std::max(250.0f, NowText() + std::max(text, 2 * LineH(kRow)) + 14), 16));
-    static const char* const kViewName[] = {"Story", "Side goals", "Places"};
+    static const char* const kViewName[] = {N_("Story"), N_("Side goals"), N_("Places")};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
     const int n = Count();
     List& l = g_list[g_view];

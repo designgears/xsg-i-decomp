@@ -37,6 +37,7 @@
 #include "rc_consoles.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
+#include "xsg_lang.h"
 
 /* The name the server knows this client by (registered with RetroAchievements by the owner), one slash, no spaces */
 #define CLIENT_NAME "XenosagaPC/0.1"
@@ -504,8 +505,10 @@ static void pump_net(void)
 
 static void say(const char *fmt, const char *what)
 {
-    snprintf(message, sizeof message, fmt, what ? what : "");
-    xsg_logf("[ach] %s\n", message);
+    char english[sizeof message];   /* the log keeps English */
+    snprintf(english, sizeof english, fmt, what ? what : "");
+    TF(message, sizeof message, fmt, what ? what : "");
+    xsg_logf("[ach] %s\n", english);
     dirty = 1;
 }
 
@@ -527,10 +530,10 @@ static void notice(int kind, const char *title, const char *text, const char *ba
 static const char *idle_text(int why)
 {
     switch (why) {
-    case ACH_IDLE_CHEATS: return "This game has used cheats (Settings, Cheats): nothing unlocks in it.";
-    case ACH_IDLE_RANDOM: return "A randomized game: nothing unlocks in it.";
-    case ACH_IDLE_NGPLUS: return "A New Game+: nothing unlocks in it. Start a new game without it to unlock again.";
-    case ACH_IDLE_EASY: return "The difficulty is easier than the original's (Settings, Gameplay): nothing unlocks until it is Original or harder.";
+    case ACH_IDLE_CHEATS: return _("This game has used cheats (Settings, Cheats): nothing unlocks in it.");
+    case ACH_IDLE_RANDOM: return _("A randomized game: nothing unlocks in it.");
+    case ACH_IDLE_NGPLUS: return _("A New Game+: nothing unlocks in it. Start a new game without it to unlock again.");
+    case ACH_IDLE_EASY: return _("The difficulty is easier than the original's (Settings, Gameplay): nothing unlocks until it is Original or harder.");
     default: return "";
     }
 }
@@ -540,7 +543,7 @@ static void net_lost(const char *what)
 {
     say("%s", what);
     if (!net_told)
-        notice(ACH_NOTE_ERROR, "No connection to RetroAchievements", "Unlocks are kept on this PC and sent once it is back.", NULL, 0);
+        notice(ACH_NOTE_ERROR, _("No connection to RetroAchievements"), _("Unlocks are kept on this PC and sent once it is back."), NULL, 0);
     net_told = 1;
 }
 
@@ -659,10 +662,10 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
         char line[160];
         rc_client_get_user_game_summary(client, &sum);
         status = ACH_ST_ACTIVE;
-        snprintf(line, sizeof line, "%u of %u unlocked%s", sum.num_unlocked_achievements, sum.num_core_achievements,
-                 sum.num_unsupported_achievements ? ", some cannot be unlocked in this version" : "");
+        TF(line, sizeof line, "%u of %u unlocked%s", sum.num_unlocked_achievements, sum.num_core_achievements,
+                 sum.num_unsupported_achievements ? _(", some cannot be unlocked in this version") : "");
         say("%s", line);
-        notice(ACH_NOTE_INFO, g && g->title ? g->title : "Achievements", line, NULL, 0);
+        notice(ACH_NOTE_INFO, g && g->title ? g->title : _("Achievements"), line, NULL, 0);
         if (sum.num_unsupported_achievements)
             xsg_logf("[ach] %u achievements read memory the port cannot map: achievements_addresses.txt has the list\n",
                      sum.num_unsupported_achievements);
@@ -671,14 +674,14 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
             resume();   /* the set came after play began (a retry): the loaded save's progress is still to go in */
     } else if (result == RC_NO_GAME_LOADED) {
         status = ACH_ST_NO_SET;
-        say("%s", "This disc has no achievements on the server. A changed or patched program has another hash.");
+        say(N_("This disc has no achievements on the server. A changed or patched program has another hash."), NULL);
     } else if (net_bad) {
         status = ACH_ST_OFFLINE;
-        net_lost("No connection to the server: the set is asked for again in a while.");
+        net_lost(_("No connection to the server: the set is asked for again in a while."));
         retry_later();
     } else {
         status = ACH_ST_OFFLINE;
-        say("The set could not be loaded: %s", error);
+        say(N_("The set could not be loaded: %s"), error);
     }
 }
 
@@ -688,10 +691,10 @@ static void before_said(const char *format, ...)
     char line[160];
     va_list a;
     va_start(a, format);
-    vsnprintf(line, sizeof line, format, a);
+    xsg_vtrf(line, sizeof line, NULL, format, NULL, 0, a);
     va_end(a);
     say("%s", line);
-    notice(ACH_NOTE_INFO, "Unlocks from last time", line, NULL, 0);
+    notice(ACH_NOTE_INFO, _("Unlocks from last time"), line, NULL, 0);
 }
 
 /* The unlocks not sent yet, signed with this token */
@@ -700,7 +703,7 @@ static void unsent_open(const char *user, const char *token)
     char path[1024];
     beside_settings(path, sizeof path, "achievements.unsent");
     if (!xsg_ach_unsent_open(path, sh->host, user, token))
-        before_said("%s", "The file with the unlocks still to be sent was changed outside the game, so it was thrown away.");
+        before_said("%s", _("The file with the unlocks still to be sent was changed outside the game, so it was thrown away."));
     rows_dirty = 1;
 }
 
@@ -722,7 +725,7 @@ static int have_hash(void)
     if (hash[0] || disc_hash(hash))
         return 1;
     status = ACH_ST_NO_SET;
-    say("%s", "The disc's program could not be read for its hash.");
+    say(N_("The disc's program could not be read for its hash."), NULL);
     return 0;
 }
 
@@ -743,12 +746,18 @@ static void before_done(void)
 {
     if (--before_left)
         return;
-    if (before_tossed)
-        before_said("%d unlock%s kept on this PC did not match the game and %s thrown away.", before_tossed,
-                    before_tossed == 1 ? "" : "s", before_tossed == 1 ? "was" : "were");
-    if (before_sent)
-        before_said("%d unlock%s earned without a connection %s now sent.", before_sent, before_sent == 1 ? "" : "s",
-                    before_sent == 1 ? "is" : "are");
+    if (before_tossed) {
+        char text[160];
+        TFN(text, sizeof text, before_tossed, "%d unlock kept on this PC did not match the game and was thrown away.",
+            "%d unlocks kept on this PC did not match the game and were thrown away.", before_tossed);
+        before_said("%s", text);
+    }
+    if (before_sent) {
+        char text[160];
+        TFN(text, sizeof text, before_sent, "%d unlock earned without a connection is now sent.",
+            "%d unlocks earned without a connection are now sent.", before_sent);
+        before_said("%s", text);
+    }
     load_game();
 }
 
@@ -861,20 +870,20 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
             status = ACH_ST_LOGIN;
         } else if (net_bad) {
             status = ACH_ST_OFFLINE;
-            net_lost("No connection to the server: logging in again in a while.");
+            net_lost(_("No connection to the server: logging in again in a while."));
             retry_later();   /* with the token kept; a password typed in is gone, so that one is typed again */
             return;
         } else {
             status = ACH_ST_OFFLINE;
         }
-        say("Login failed: %s", error);
-        notice(ACH_NOTE_ERROR, "Login failed", error, NULL, 0);
+        say(N_("Login failed: %s"), error);
+        notice(ACH_NOTE_ERROR, _("Login failed"), error, NULL, 0);
         return;
     }
     token_write(u->username, u->token);
     retry_wait = 0;
     status = ACH_ST_READY;
-    say("Logged in as %s.", u->display_name);
+    say(N_("Logged in as %s."), u->display_name);
     unsent_open(u->username, u->token);
     begin_set();
 }
@@ -893,17 +902,17 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
         break;
     case RC_CLIENT_EVENT_GAME_COMPLETED: {
         const rc_client_game_t *g = rc_client_get_game_info(client);
-        notice(ACH_NOTE_MASTERY, g && g->title ? g->title : "", "Every achievement of the set is unlocked.", NULL, 0);
+        notice(ACH_NOTE_MASTERY, g && g->title ? g->title : "", _("Every achievement of the set is unlocked."), NULL, 0);
         break;
     }
     case RC_CLIENT_EVENT_SERVER_ERROR:
-        say("The server refused: %s", e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
+        say(N_("The server refused: %s"), e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
         break;
     case RC_CLIENT_EVENT_DISCONNECTED:
-        net_lost("No connection to the server. Unlocks are kept on this PC and sent when it is back.");
+        net_lost(_("No connection to the server. Unlocks are kept on this PC and sent when it is back."));
         break;
     case RC_CLIENT_EVENT_RECONNECTED:
-        say("%s", "Connected again; the waiting unlocks were sent.");
+        say(N_("Connected again; the waiting unlocks were sent."), NULL);
         break;
     }
 }
@@ -944,7 +953,7 @@ static void start(void)
 
     if (!sh) {
         status = ACH_ST_OFFLINE;
-        say("%s", "Achievements need the renderer process (renderer.gs = gpu).");
+        say(N_("Achievements need the renderer process (renderer.gs = gpu)."), NULL);
         return;
     }
     client = rc_client_create(read_memory, server_call);
@@ -1000,7 +1009,7 @@ static void commands(void)
         xsg_ach_unsent_close();
         retry_at = 0;
         status = ACH_ST_LOGIN;
-        say("%s", "Logged out. The token on this PC is deleted.");
+        say(N_("Logged out. The token on this PC is deleted."), NULL);
         rows_dirty = 1;
     }
     wipe(pass, sizeof pass);
@@ -1101,7 +1110,7 @@ void xsg_ach_vblank(void)
         if (out && idle != ACH_IDLE_TITLE && idle != ACH_IDLE_THEATER && rc_client_is_game_loaded(client))
             resume();       /* (also into a game that counts nothing: once it counts again, it starts from its save's) */
         if (idle >= ACH_IDLE_CHEATS && status == ACH_ST_ACTIVE)
-            notice(ACH_NOTE_ERROR, "Achievements paused", idle_text(idle), NULL, 0);
+            notice(ACH_NOTE_ERROR, _("Achievements paused"), idle_text(idle), NULL, 0);
         was_idle = idle;
         dirty = 1;
     }

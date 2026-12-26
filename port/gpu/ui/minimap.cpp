@@ -499,7 +499,7 @@ bool MapLevels(const R& r) {
     static const char* ptr[8];
     const int n = std::min(AreaSheets(), 8);
     if (n < 2) return false;
-    for (int i = 0; i < n; ++i) std::snprintf(names[i], sizeof names[i], "Level %d", i + 1), ptr[i] = names[i];
+    for (int i = 0; i < n; ++i) TF(names[i], sizeof names[i], "Level %d", i + 1), ptr[i] = names[i];
     int* cur = AreaSheet();
     *cur = std::clamp(*cur, 0, n - 1);
     if (Views(r, ptr, n, cur)) AreaSheetChanged();
@@ -509,7 +509,7 @@ bool MapLevels(const R& r) {
 /* The containers' places: the map's button and the minimap's setting are one */
 void MapChests() {
     const bool on = xsgcfg::GetBool("display.minimap_chests");
-    Hint(kAlt, on ? "Hide containers" : "Show containers");
+    Hint(kAlt, on ? _("Hide containers") : _("Show containers"));
     if (Hit(kAlt)) xsgcfg::Set("display.minimap_chests", on ? "0" : "1"), Sfx(PM_SFX_OK);
 }
 
@@ -520,7 +520,7 @@ void MapDraw(const HudFrame& f) {
     ui.a = Smooth(float(ui.t - g_up_t) / 0.14f);
     Fill({0, 0, ui.W, ui.H}, IM_COL32(6, 10, 18, 214));
     const float w = std::min(1800.0f, ui.W - 160), x = (ui.W - w) * 0.5f;
-    Text(kHead, x, 66, c::kText, AreaName()[0] ? AreaName() : "Map", kL, w * 0.5f);
+    Text(kHead, x, 66, c::kText, AreaName()[0] ? AreaName() : _("Map"), kL, w * 0.5f);
     MapLevels({x + w * 0.5f, 42, w * 0.5f, 48});
     Line(x, 98, x + w, 98, c::kLine, 1.5f);
     R body{x, 124, w, 846};
@@ -528,11 +528,12 @@ void MapDraw(const HudFrame& f) {
     AreaView(body, true, fresh);
     AreaRoomCard(side.top(440, 18));
     AreaLegend(side.in(8, 0));
-    Hint(kOk, "Back to you");
-    Hint(kPrevSub, "Zoom out");
-    Hint(kNextSub, "Zoom in");
+    // TR: Back to you moves the view back to the player's place on the map
+    Hint(kOk, _("Back to you"));
+    Hint(kPrevSub, _("Zoom out"));
+    Hint(kNextSub, _("Zoom in"));
     MapChests();
-    Hint(kBack, "Close");
+    Hint(kBack, _("Close"));
     HintsDraw({x, 990, w, 44});
     if (Hit(kBack)) MapOpen(false);
     End();

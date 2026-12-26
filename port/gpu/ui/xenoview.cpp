@@ -31,7 +31,7 @@ void Found(const R& r) {
     std::snprintf(b, sizeof b, "%d / %d", found, v.n);
     const float nw = TextW(kNum, b);
     Text(kNum, r.r(), r.y + 18, v.complete ? c::kGold : c::kText, b, kRt);
-    Text(kMicro, r.r() - nw - 14, r.y + 20, c::kText3, "FOUND", kRt);
+    Text(kMicro, r.r() - nw - 14, r.y + 20, c::kText3, _("FOUND"), kRt);
     const R bar{r.x, r.y + 46, r.w, 6};
     Round(bar, IM_COL32(255, 255, 255, 20), 3);
     const float k = v.n ? float(found) / float(v.n) : 0, at = Ease(Key("xv found"), k, 6);
@@ -40,12 +40,12 @@ void Found(const R& r) {
         if (v.complete) Glow(bar.x + bar.w * at, bar.cy(), 40, 14, Fade(c::kGold, 0.35f + 0.2f * std::sin(float(ui.t) * 3)));
     }
     if (v.complete) {
-        const float w = TextW(kLabel, "Complete") + 56, x = r.r() - nw - 14 - TextW(kMicro, "FOUND") - 24 - w;
+        const float w = TextW(kLabel, _("Complete")) + 56, x = r.r() - nw - 14 - TextW(kMicro, _("FOUND")) - 24 - w;
         const R badge{x, r.y, w, 36};
         Fill(badge, Fade(c::kGold, 0.18f), 18);
         Stroke(badge, c::kGold, 1.5f, 18);
         IconAt(ic::kStar, badge.x + 20, badge.cy(), 18, c::kGold);
-        Text(kLabel, badge.x + 36, badge.cy(), c::kGold, "Complete");
+        Text(kLabel, badge.x + 36, badge.cy(), c::kGold, _("Complete"));
     }
 }
 
@@ -80,7 +80,7 @@ void List(const R& panel) {
         const float nx = x + TextW(kMicro, "000") + 12;
         if (!owned) {
             Text(kRowB, nx, r.cy() - 14, c::kText3, "?????", kL, room);
-            Text(kMicro, x, r.cy() + 16, c::kText3, "Not found yet", kL, room);
+            Text(kMicro, x, r.cy() + 16, c::kText3, _("Not found yet"), kL, room);
             continue;
         }
         const HudXcCard* c = Card(id);
@@ -89,8 +89,10 @@ void List(const R& panel) {
         if (Type(id) == 1) {
             const char* a = AttrName((c->rec[2] | c->rec[3] << 8) & 0x1f);
             if (a) line += std::string("  \xc2\xb7  ") + a;
-            if (HasHp(id)) line += "  \xc2\xb7  HP " + std::to_string(c->rec[0x12]);
-            line += "  \xc2\xb7  ATK " + std::to_string(c->rec[0x14]);
+            // TR: HP is the card's hit points
+            if (HasHp(id)) line += "  \xc2\xb7  " + TS("HP %d", c->rec[0x12]);
+            // TR: ATK is the card's attack
+            line += "  \xc2\xb7  " + TS("ATK %d", c->rec[0x14]);
         }
         Text(kMicro, x, r.cy() + 16, TypeCol(id), line.c_str(), kL, room);
         std::snprintf(b, sizeof b, "\xc3\x97%d", v.owned[id]);
@@ -119,7 +121,7 @@ void Unknown(R r) {
     Fill(pic, IM_COL32(4, 7, 13, 150));
     Back({pic.cx() - cw * 0.5f, pic.y + 20, cw, ch});
     Text(kHead, r.x + 20, pic.b() + 40, c::kText3, "?????");
-    Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, "Not found yet");
+    Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, _("Not found yet"));
     ui.a = keep;
 }
 
@@ -136,7 +138,7 @@ void XenoViewDraw() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 12, 20, 255));
     GradV({0, 0, ui.W, ui.H}, IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255));
     Glow(page.x + page.w * 0.3f, 120, page.w * 0.5f, 260, IM_COL32(90, 120, 200, 22));
-    Text(kTitle, page.x + 36, 64, c::kText, "View Cards");
+    Text(kTitle, page.x + 36, 64, c::kText, _("View Cards"));
     const float gap = 28, top = 112, foot = 1080 - 76;
     const float list_w = std::clamp(page.w * 0.46f, 600.0f, 860.0f);
     const R list{page.x + 28, top, list_w, foot - top};
@@ -152,7 +154,7 @@ void XenoViewDraw() {
         PromptLabel(glyph, right, 1080 - 38, label, mask);
         right -= 14;
     };
-    key(PM_GLYPH_START, "Exit", 0x800);
+    key(PM_GLYPH_START, _("Exit"), 0x800);
     if (v.asking) Dialog(page.cx(), 540, page.w * 0.6f, 300);
     ui.a = keep;
 }

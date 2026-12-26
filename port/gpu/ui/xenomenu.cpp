@@ -84,7 +84,7 @@ void MatchMenu(float cx, float cy) {
     Panel(box);
     Edge(box, 12);
     Glow(box.cx(), box.y, box.w * 0.5f, 90, IM_COL32(120, 150, 220, 22));
-    Text(kHead, box.x + kPad, box.y + 44, c::kText, "Menu");
+    Text(kHead, box.x + kPad, box.y + 44, c::kText, _("Menu"));
     Line(box.x + kPad, box.y + 74, box.r() - kPad, box.y + 74, IM_COL32(255, 255, 255, 22));
 
     // the rows: the cursor on one is gold; while it is in the options, the options' row keeps a quiet mark
@@ -130,7 +130,7 @@ void MatchMenu(float cx, float cy) {
     Fill(g, IM_COL32(4, 7, 13, 110), 9);
     Para(kBody, g.x + 18, g.y + 16, g.w - 36, c::kText2, guide.c_str(), 6);
     ui.a = keep;
-    Keys({{PM_GLYPH_START, {"Close", 0x800}}, {PM_GLYPH_CROSS, {"Back", 0x40}}, {PM_GLYPH_CIRCLE, {"Choose", 0x20}}});
+    Keys({{PM_GLYPH_START, {_("Close"), 0x800}}, {PM_GLYPH_CROSS, {_("Back"), 0x40}}, {PM_GLYPH_CIRCLE, {_("Choose"), 0x20}}});
 }
 
 void MatchEnd(const R& field, float mid) {
@@ -157,11 +157,11 @@ void MatchEnd(const R& field, float mid) {
     if (two) {
         TextAt(kTitle, 1.3f * grow, field.cx(), mid, tone, Plain(g_x->winner).c_str(), kC);
     } else if (won) {
-        TextAt(kTitle, 1.5f * grow, field.cx(), mid, c::kGold, "You Won!", kC);
+        TextAt(kTitle, 1.5f * grow, field.cx(), mid, c::kGold, _("You Won!"), kC);
     } else {   // as the game's banner: "You Lost", then "GAME OVER", by the game's frames (resultWait counts down from 90)
         const float over = std::clamp(float(50 - g_x->wait) / 12.0f, 0.0f, 1.0f);
-        if (over < 1) TextAt(kTitle, 1.5f * grow, field.cx(), mid, Fade(tone, 1 - over), "You Lost", kC);
-        if (over > 0) TextAt(kTitle, 1.5f + 0.2f * (1 - Out(over)), field.cx(), mid, Fade(tone, over), "GAME OVER", kC);
+        if (over < 1) TextAt(kTitle, 1.5f * grow, field.cx(), mid, Fade(tone, 1 - over), _("You Lost"), kC);
+        if (over > 0) TextAt(kTitle, 1.5f + 0.2f * (1 - Out(over)), field.cx(), mid, Fade(tone, over), _("GAME OVER"), kC);
     }
 
     // what the game prints after it (the prize), lines by their height on its screen; a figure to the right of a line
@@ -205,8 +205,8 @@ void MatchEnd(const R& field, float mid) {
     if (g_x->wait <= 0) {   // the game goes on at any face button now
         const float a = ui.a;
         ui.a *= In(Key("xc end go", e), 0.3f);
-        const float pw = PromptW(PM_GLYPH_CIRCLE, "Continue");
-        PromptLabel(PM_GLYPH_CIRCLE, field.cx() - pw * 0.5f, y + 24, "Continue", 0x20);
+        const float pw = PromptW(PM_GLYPH_CIRCLE, _("Continue"));
+        PromptLabel(PM_GLYPH_CIRCLE, field.cx() - pw * 0.5f, y + 24, _("Continue"), 0x20);
         ui.a = a;
     }
 }
@@ -241,11 +241,11 @@ void XenoTitleDraw() {
     // so the ground beside a 4:3 picture darkens with it and shows no step at the picture's edge
     GradH({0, 0, art.x + art.w * 0.55f, ui.H}, IM_COL32(6, 9, 16, 215), IM_COL32(6, 9, 16, 0));
     GradV({0, art.b() - 320, ui.W, 320}, IM_COL32(6, 9, 16, 0), IM_COL32(6, 9, 16, 225));
-    static const char* const kMain[4] = {"Game", "Card", "Help", "Exit"};
+    static const char* const kMain[4] = {N_("Game"), N_("Card"), N_("Help"), N_("Exit")};
     static const char* const kMainIcon[4] = {ic::kSword, ic::kCards, ic::kBookOpen, ic::kSignOut};
-    static const char* const kSub[3][4] = {{"Exhibition", "Tournament", "2P Battle", "Change BG"},
-                                           {"Create deck", "Open card", "View cards", ""},
-                                           {"Tutorial", "Help", "", ""}};
+    static const char* const kSub[3][4] = {{N_("Exhibition"), N_("Tournament"), N_("2P Battle"), N_("Change BG")},
+                                           {N_("Create deck"), N_("Open card"), N_("View cards"), ""},
+                                           {N_("Tutorial"), N_("Help"), "", ""}};
     static const char* const kSubIcon[3][4] = {{ic::kTarget, ic::kCrown, ic::kUsers, ic::kImage},
                                                {ic::kPencilSimple, ic::kPackage, ic::kEye, ""},
                                                {ic::kPlay, ic::kInfo, "", ""}};
@@ -264,7 +264,7 @@ void XenoTitleDraw() {
         ui.a *= in;
         Slab(r, look, 9);
         IconAt(kMainIcon[i], r.x + 32, r.cy(), 28, look == kFocus ? InkOf(look) : cur ? c::kGold : c::kText3);
-        Text(kRow, r.x + 60, r.cy(), InkOf(look), kMain[i], kL, r.w - 100);
+        Text(kRow, r.x + 60, r.cy(), InkOf(look), _(kMain[i]), kL, r.w - 100);
         if (i < 3) IconAt(ic::kCaretRight, r.r() - 26, r.cy(), 18, look == kFocus ? InkOf(look) : c::kText3);
         ui.a = k;
     }
@@ -283,7 +283,7 @@ void XenoTitleDraw() {
             ui.a *= in;
             Slab(r, look, 9);
             IconAt(kSubIcon[t.main][j], r.x + 32, r.cy(), 26, look == kFocus ? InkOf(look) : c::kText3);
-            Text(kRow, r.x + 60, r.cy(), InkOf(look), kSub[t.main][j], kL, r.w - 130);
+            Text(kRow, r.x + 60, r.cy(), InkOf(look), _(kSub[t.main][j]), kL, r.w - 130);
             if (t.main == 0 && j == 3 && t.bg_n > 0) {   // which of the backgrounds is up
                 char n[16];
                 std::snprintf(n, sizeof n, "%d / %d", t.bg + 1, t.bg_n);
@@ -305,7 +305,7 @@ void XenoTitleDraw() {
         Para(kBody, g.x + 28, g.y + 22, g.w - 56, c::kText, guide.c_str(), 6);
     }
     ui.a = keep;
-    Keys({{PM_GLYPH_SELECT, {"Help", 0x100}}, {PM_GLYPH_CROSS, {"Back", 0x40}}, {PM_GLYPH_CIRCLE, {"Choose", 0x20}}});
+    Keys({{PM_GLYPH_SELECT, {_("Help"), 0x100}}, {PM_GLYPH_CROSS, {_("Back"), 0x40}}, {PM_GLYPH_CIRCLE, {_("Choose"), 0x20}}});
 }
 
 }  // namespace xsgui

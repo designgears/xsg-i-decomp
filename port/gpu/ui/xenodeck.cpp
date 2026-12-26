@@ -33,10 +33,10 @@ int InDeck(int id) {
 /* A filter's name: the type mask's (1 battle, 2 event, 4 situation), the attribute mask's (a battle card's bits) */
 const char* TypeTab(int mask) {
     switch (mask & 7) {
-    case 1: return "Battle";
-    case 2: return "Event";
-    case 4: return "Situation";
-    default: return "All";
+    case 1: return _("Battle");
+    case 2: return _("Event");
+    case 4: return _("Situation");
+    default: return _("All");
     }
 }
 void AttrTab(int mask, char* out, size_t n) {
@@ -44,11 +44,11 @@ void AttrTab(int mask, char* out, size_t n) {
     int bits = 0;
     for (int b = 0; b < 5; ++b) bits += (mask >> b) & 1;
     if (bits >= 5 || mask == 0) {
-        std::snprintf(out, n, "All");
+        TF(out, n, "All");
         return;
     }
     if (!(mask & 0x1f) && (mask & 0x60)) {
-        std::snprintf(out, n, "Weapon");
+        TF(out, n, "Weapon");
         return;
     }
     out[0] = 0;
@@ -150,9 +150,9 @@ void List(const R& panel) {
     const HudXcEdit& e = E();
     Panel(panel);
     Fill({panel.x, panel.y, panel.w, 4}, IM_COL32(150, 160, 190, 255));
-    char b[48];
-    Text(kHead, panel.x + 24, panel.y + 34, c::kText, "Cards");
-    std::snprintf(b, sizeof b, "%d shown", e.list_n);
+    char b[96];
+    Text(kHead, panel.x + 24, panel.y + 34, c::kText, _("Cards"));
+    TF(b, sizeof b, "%d shown", e.list_n);
     Text(kLabel, panel.r() - 24, panel.y + 36, c::kText3, b, kRt);
     const float fh = Filters({panel.x + 20, panel.y + 62, panel.w - 40, 0});
     const R area{panel.x + 14, panel.y + 62 + fh + 14, panel.w - 28 - 40, panel.b() - (panel.y + 62 + fh + 14) - 14};
@@ -161,7 +161,7 @@ void List(const R& panel) {
     const int sel = e.list_top + e.list_cursor;
     Scroller({area.r() + 8, area.y, 30, rh * float(rows)}, e.list_top, rows, e.list_n, 0);
     if (e.list_n == 0) {
-        Text(kBody, area.cx(), area.y + 60, c::kText3, "No cards pass these filters", kC);
+        Text(kBody, area.cx(), area.y + 60, c::kText3, _("No cards pass these filters"), kC);
         return;
     }
     for (int k = 0; k < rows; ++k) {
@@ -183,7 +183,7 @@ void List(const R& panel) {
         const float room = r.r() - 70 - x;
         if (!owned) {
             Text(kRowB, x, r.cy() - 12, c::kText3, "?????");
-            Text(kMicro, x, r.cy() + 16, c::kText3, "Not found yet");
+            Text(kMicro, x, r.cy() + 16, c::kText3, _("Not found yet"));
             continue;
         }
         const HudXcCard* c = Card(id);
@@ -192,8 +192,10 @@ void List(const R& panel) {
         if (Type(id) == 1) {
             const char* a = AttrName((c->rec[2] | c->rec[3] << 8) & 0x1f);
             if (a) line += std::string("  \xc2\xb7  ") + a;
-            if (HasHp(id)) line += "  \xc2\xb7  HP " + std::to_string(c->rec[0x12]);
-            line += "  \xc2\xb7  ATK " + std::to_string(c->rec[0x14]);
+            // TR: HP is the card's hit points
+            if (HasHp(id)) line += "  \xc2\xb7  " + TS("HP %d", c->rec[0x12]);
+            // TR: ATK is the card's attack
+            line += "  \xc2\xb7  " + TS("ATK %d", c->rec[0x14]);
         }
         Text(kMicro, x, r.cy() + 16, TypeCol(id), line.c_str(), kL, room);
         // owned, and the copies in the deck
@@ -212,7 +214,7 @@ void Deck(const R& panel) {
     const bool full = e.deck_total == kDeckSize;
     Fill({panel.x, panel.y, panel.w, 4}, full ? c::kGold : k1P);
     char b[64];
-    Text(kHead, panel.x + 24, panel.y + 34, c::kText, "Deck");
+    Text(kHead, panel.x + 24, panel.y + 34, c::kText, _("Deck"));
     std::snprintf(b, sizeof b, "%d", e.deck_total);
     const float nw = TextW(kNum, "40") + TextW(kLabel, " / 40");
     Text(kNum, panel.r() - 24 - nw, panel.y + 34, full ? c::kGold : c::kText, b);
@@ -222,12 +224,12 @@ void Deck(const R& panel) {
     Round(bar, c::kWell, 4);
     const float f = Ease(Key("xd count", 0), std::min(1.0f, float(e.deck_total) / kDeckSize), 10);
     if (f > 0.005f) Round({bar.x, bar.y, bar.w * f, bar.h}, full ? c::kGold : k1P, 4);
-    if (full) std::snprintf(b, sizeof b, "40 cards: ready to save");
-    else if (e.deck_total < kDeckSize) std::snprintf(b, sizeof b, "Add %d more to save it: a deck is 40 cards", kDeckSize - e.deck_total);
-    else std::snprintf(b, sizeof b, "Take out %d: a deck is 40 cards", e.deck_total - kDeckSize);
+    if (full) TF(b, sizeof b, "40 cards: ready to save");
+    else if (e.deck_total < kDeckSize) TF(b, sizeof b, "Add %d more to save it: a deck is 40 cards", kDeckSize - e.deck_total);
+    else TF(b, sizeof b, "Take out %d: a deck is 40 cards", e.deck_total - kDeckSize);
     if (full) IconAt(ic::kCheckCircle, panel.x + 34, panel.y + 94, 20, c::kGold);
     Text(kLabel, panel.x + (full ? 52 : 24), panel.y + 94, full ? c::kGold : c::kText2, b, kL, panel.w - 70);
-    Text(kMicro, panel.x + 24, panel.y + 124, c::kText3, "At most 3 of a card");
+    Text(kMicro, panel.x + 24, panel.y + 124, c::kText3, _("At most 3 of a card"));
     // its make-up: the three types, and the battle cards' attributes
     int types[3] = {}, attrs[5] = {};
     for (int i = 0; i < e.deck_n && i < HUD_XC_PILE; ++i) {
@@ -236,14 +238,14 @@ void Deck(const R& panel) {
         if (t == 1)
             for (int a = 0; a < 5; ++a) if (Card(id)->rec[2] >> a & 1) attrs[a] += n;
     }
-    static const char* const kTypes[3] = {"Battle", "Event", "Situation"};
+    static const char* const kTypes[3] = {N_("Battle"), N_("Event"), N_("Situation")};
     const ImU32 tcol[3] = {kBattleCol, kEventCol, kSituationCol};
     const float cw = (panel.w - 48 - 2 * 8) / 3;
     for (int i = 0; i < 3; ++i) {
         const R cell{panel.x + 24 + float(i) * (cw + 8), panel.y + 146, cw, 52};
         Round(cell, c::kWell, 7);
         Fill({cell.x, cell.y + 8, 3, cell.h - 16}, tcol[i]);
-        Text(kMicro, cell.x + 14, cell.cy(), c::kText3, kTypes[i]);
+        Text(kMicro, cell.x + 14, cell.cy(), c::kText3, _(kTypes[i]));
         Num(kNum, cell.r() - 12, cell.cy(), types[i] ? c::kText : c::kText3, types[i]);
     }
     static const char* const kAttr[5] = {"H", "R", "G", "M", "U"};
@@ -260,7 +262,7 @@ void Deck(const R& panel) {
     const float rh = std::min(66.0f, std::floor(area.h / float(rows)));
     const int sel = e.deck_top + e.deck_cursor;
     Scroller({area.r() + 8, area.y, 30, rh * float(rows)}, e.deck_top, rows, e.deck_n, 2);
-    if (e.deck_n == 0) Text(kBody, area.cx(), area.y + 50, c::kText3, "Empty: add cards from the list", kC);
+    if (e.deck_n == 0) Text(kBody, area.cx(), area.y + 50, c::kText3, _("Empty: add cards from the list"), kC);
     for (int k = 0; k < rows; ++k) {
         const int at = e.deck_top + k;
         if (at >= e.deck_n) break;
@@ -289,10 +291,10 @@ void Deck(const R& panel) {
     if (sel >= e.deck_top && sel < e.deck_top + rows && e.pane == 1 && e.deck_n > 0)
         Frame("xd deck cursor", {area.x, area.y + float(sel - e.deck_top) * rh, area.w, rh - 5}, 7);
     // save: SQUARE, which the game takes only at 40
-    const float sw = PromptW(PM_GLYPH_SQUARE, "Save deck");
+    const float sw = PromptW(PM_GLYPH_SQUARE, _("Save deck"));
     const float glow = full ? 0.5f + 0.5f * float(std::sin(ui.t * 2.4)) : 0.0f;
     if (full) Glow(panel.r() - 24 - sw * 0.5f, panel.b() - 38, sw * 0.7f, 30, Fade(c::kGold, 0.16f + 0.1f * glow));
-    PromptLabel(PM_GLYPH_SQUARE, panel.r() - 24 - sw, panel.b() - 38, "Save deck", 0x80, full);
+    PromptLabel(PM_GLYPH_SQUARE, panel.r() - 24 - sw, panel.b() - 38, _("Save deck"), 0x80, full);
 }
 
 /* The panel for a card not found yet: its back, as the game shows nothing more of it */
@@ -307,7 +309,7 @@ void Unknown(R r) {
     Fill(pic, IM_COL32(4, 7, 13, 150));
     Back({pic.cx() - cw * 0.5f, pic.y + 20, cw, ch});
     Text(kHead, r.x + 20, pic.b() + 40, c::kText3, "?????");
-    Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, "Not found yet");
+    Text(kLabel, r.x + 20, pic.b() + 76, c::kText3, _("Not found yet"));
     ui.a = keep;
 }
 
@@ -339,7 +341,7 @@ void XenoDeckDraw() {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(9, 12, 20, 255));
     GradV({0, 0, ui.W, ui.H}, IM_COL32(16, 24, 44, 255), IM_COL32(7, 9, 16, 255));
     Glow(page.x + page.w * 0.3f, 120, page.w * 0.5f, 260, IM_COL32(90, 120, 200, 22));
-    Text(kTitle, page.x + 36, 64, c::kText, "Deck building");
+    Text(kTitle, page.x + 36, 64, c::kText, _("Deck building"));
     if (g_x->step == 4) {   // before building, the game asks whether to start from a saved deck: only its question
         Dialog(page.cx(), 540, page.w * 0.6f, e.asking ? 300 : 0x130);
         ui.a = keep;
@@ -366,10 +368,10 @@ void XenoDeckDraw() {
         PromptLabel(glyph, right, 1080 - 38, label, mask);
         right -= 14;
     };
-    key(PM_GLYPH_START, "Exit", 0x800);
-    key(PM_GLYPH_SELECT, "Help", 0x100);
-    key(PM_GLYPH_CROSS, "Take out", 0x40);
-    key(PM_GLYPH_CIRCLE, "Add", 0x20);
+    key(PM_GLYPH_START, _("Exit"), 0x800);
+    key(PM_GLYPH_SELECT, _("Help"), 0x100);
+    key(PM_GLYPH_CROSS, _("Take out"), 0x40);
+    key(PM_GLYPH_CIRCLE, _("Add"), 0x20);
     // "Exit deck building mode?": the game's own words and keys
     if (e.asking) Dialog(page.cx(), 540, page.w * 0.6f, 300);
     ui.a = keep;

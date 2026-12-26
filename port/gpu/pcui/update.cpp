@@ -94,23 +94,23 @@ std::string UpdateNew() {
 
 std::string UpdateLine() {
     switch (g_state) {
-    case kNever: return "Not checked";
-    case kAsking: return "Checking\xe2\x80\xa6";
-    case kFailed: return "No answer";
-    case kNone: return "None released yet";
+    case kNever: return _("Not checked");
+    case kAsking: return _("Checking\xe2\x80\xa6");
+    case kFailed: return _("No answer");
+    case kNone: return _("None released yet");
     default: break;
     }
     const std::string n = UpdateNew();
     std::lock_guard<std::mutex> l(g_mu);
     std::array<int, 3> mine;
-    return !n.empty() ? n + " is available" : Mine(&mine) ? g_tag + ", you are up to date" : g_tag;
+    return !n.empty() ? TS("%s is available", n.c_str()) : Mine(&mine) ? TS("%s, you are up to date", g_tag.c_str()) : g_tag;
 }
 
 void UpdateOpen() {
 #ifdef XSG_GPU_SDL
     if (!SDL_OpenURL(kPage)) {
         std::fprintf(stderr, "[xsg-gpu] update check: cannot open %s: %s\n", kPage, SDL_GetError());
-        Toast("The browser could not be opened.", true);
+        Toast(_("The browser could not be opened."), true);
     }
 #endif
 }

@@ -824,12 +824,12 @@ static void note(PmReply *r, const char *fmt, ...)
     if (n + 1 < sizeof r->msg) {
         if (n)
             r->msg[n] = ' ';
-        vsnprintf(r->msg + n + (n != 0), sizeof r->msg - n - (n != 0), fmt, ap);
+        xsg_vtrf(r->msg + n + (n != 0), sizeof r->msg - n - (n != 0), NULL, fmt, NULL, 0, ap);
     }
     va_end(ap);
 }
 
-#define DISC_BUSY "It cannot be read from the disc right now. Try again."
+#define DISC_BUSY N_("It cannot be read from the disc right now. Try again.")
 
 /* tsk_umn_mail_pas.c:2111-2160.  The text is read first: when that fails nothing has happened. */
 static int do_read(PmReply *r, int id)
@@ -849,24 +849,28 @@ static int do_read(PmReply *r, int id)
     if (!(data[0] & MAIL_READ)) {
         r->val[0] = 1;
         if (head[id].discount) {
-            static const char *const what[4] = {"Items", "A.G.W.S.", "A.G.W.S. weapons", "A.G.W.S. accessories"}; /* menu_1.c:709-770 */
+            /* TR: what a discount is on, as the subject of "... are 10% cheaper in shops from now on." */
+            static const char *const what[4] = {N_("Items"), N_("A.G.W.S."), N_("A.G.W.S. weapons"), N_("A.G.W.S. accessories")}; /* menu_1.c:709-770 */
             SaveData[SAVE_DISCOUNT + head[id].discount - 1] += head[id].discount_levels;
             r->val[6 + head[id].discount - 1] = head[id].discount_levels;
-            note(r, "%s are %d%% cheaper in shops from now on.", what[head[id].discount - 1], head[id].discount_levels * 10);
+            note(r, N_("%s are %d%% cheaper in shops from now on."), _(what[head[id].discount - 1]), head[id].discount_levels * 10);
         }
         /* UmnKosmosSpecialGetCheck puts these into a box that is emptied after the U.M.N. (overlay 1 has the
            function); a second such mail in one visit overwrites the first one's there, and they are lost.  Taught
            at once instead. */
         for (int i = 0; i < 4; i++)
             if (kosmos_special_tbl[i][0] == id) {
-                for (int k = 1; k < 4 && kosmos_special_tbl[i][k]; k++) {
-                    const int last = k == 3 || !kosmos_special_tbl[i][k + 1];
-                    char tech[PM_NAME];
+                char tech[3][PM_NAME];
+                int n = 0;
+                for (int k = 1; k < 4 && kosmos_special_tbl[i][k]; k++, n++) {
                     dataSpecLearnSet(KOSMOS, kosmos_special_tbl[i][k]);
                     r->val[3 + r->val[2]++] = kosmos_special_tbl[i][k];
-                    pm_name(tech, sizeof tech, PM_PACK(PM_CAT_TECH, kosmos_special_tbl[i][k]));
-                    note(r, "%s%s%s", k == 1 ? "KOS-MOS learned " : last ? "and " : "", tech, last ? "." : "");
+                    pm_name(tech[n], sizeof tech[n], PM_PACK(PM_CAT_TECH, kosmos_special_tbl[i][k]));
                 }
+                /* TR: %s are Tech Attacks */
+                if (n == 1) note(r, N_("KOS-MOS learned %s."), tech[0]);
+                if (n == 2) note(r, N_("KOS-MOS learned %s and %s."), tech[0], tech[1]);
+                if (n == 3) note(r, N_("KOS-MOS learned %s, %s and %s."), tech[0], tech[1], tech[2]);
                 break;
             }
     }
@@ -881,9 +885,9 @@ static int do_read(PmReply *r, int id)
         attach_get(id, &kind, &what, &count);
         attach_name(name, sizeof name, kind, what);
         if (kind == PM_UMN_ATTACH_MONEY)
-            note(r, "%d,%03d G received.", count / 1000, count % 1000); /* 4,000 .. 200,000 */
+            note(r, N_("%d,%03d G received."), count / 1000, count % 1000); /* 4,000 .. 200,000 */
         else
-            note(r, count > 1 ? "%s x%d saved." : "%s saved.", name, count);
+            note(r, count > 1 ? N_("%s x%d saved.") : N_("%s saved."), name, count);
     }
     return r->code = PM_OK;
 }

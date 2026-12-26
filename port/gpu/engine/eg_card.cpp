@@ -6,11 +6,13 @@
 #include <string>
 
 #include "../menu/cfg.h"
+#include "xsg_lang.h"
 
 namespace eg::card {
 namespace {
 
-std::string g_why;
+std::string g_why;       // what it lacks (the formats' names, English), or empty
+bool g_stopped;          // Stopped(): the engine crashed at the start
 bool g_basic;
 uint32_t g_most = 4096;
 Vulkan::Device* g_dev;
@@ -34,10 +36,7 @@ void Check(Vulkan::Device& dev) {
     for (const Need& n : kNeeds)
         if (!dev.image_format_is_supported(n.format, n.features)) g_why += g_why.empty() ? n.name : std::string(", ") + n.name;
     if (p.limits.maxColorAttachments < 5) g_why += std::string(g_why.empty() ? "" : ", ") + "five targets at once";
-    if (!g_why.empty()) {
-        g_why = "This graphics card cannot draw " + g_why + ".";
-        std::fprintf(stderr, "[engine] %s The PS2 graphics chip draws the game instead.\n", g_why.c_str());
-    }
+    if (!g_why.empty()) std::fprintf(stderr, "[engine] This graphics card cannot draw %s. The PS2 graphics chip draws the game instead.\n", g_why.c_str());
 
     /* The optional ones: each has a way without it, so a card that lacks one still runs.  card_basic takes them away here, after
        the device was made (taking a feature away from what is enabled is always allowed). */
@@ -83,8 +82,15 @@ const char* Look() {
 }
 
 const char* Name() { return g_dev ? g_dev->get_gpu_properties().deviceName : ""; }
-const char* Why() { return g_why.empty() ? nullptr : g_why.c_str(); }
-void Stopped() { g_why = "The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again."; }
+const char* Why() {   // in the language in use (the settings translate a reason with _(): of this one there is nothing to find)
+    if (g_stopped) return N_("The new graphics engine crashed three times as the game started, so the PS2 graphics chip draws it until you start the game again.");
+    if (g_why.empty()) return nullptr;
+    static std::string said;
+    static unsigned of = ~0u;
+    if (of != xsg_lang_gen()) of = xsg_lang_gen(), said = TS("This graphics card cannot draw %s.", g_why.c_str());   // TR: %s: technical names of what it lacks
+    return said.c_str();
+}
+void Stopped() { g_stopped = true; }
 bool Basic() { return g_basic; }
 uint32_t Most() { return g_most; }
 

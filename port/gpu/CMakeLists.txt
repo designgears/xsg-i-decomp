@@ -1165,8 +1165,8 @@ add_library(xsg_chdr STATIC ${XSG_LIBCHDR_UNITY} ${CMAKE_CURRENT_SOURCE_DIR}/../
 target_include_directories(xsg_chdr PRIVATE ${XSG_LIBCHDR_INCS} ${CMAKE_CURRENT_SOURCE_DIR}/../runtime)
 target_compile_definitions(xsg_chdr PRIVATE ${XSG_LIBCHDR_DEFS})
 set_source_files_properties(${XSG_LIBCHDR_UNITY} PROPERTIES COMPILE_OPTIONS "-w")
-# mods (port/runtime/xsg_mods.h), C, so apart from xsg-gpu's C++ compile options
-add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c)
+# mods (port/runtime/xsg_mods.h) and the interface's languages (xsg_lang.h), C, so apart from xsg-gpu's C++ compile options
+add_library(xsg_mods STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/mods.c ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/lang.c)
 add_executable(xsg-gpu xsg_gpu.cpp alive.cpp message.cpp once.cpp frame_rate.cpp deck.cpp lost.cpp look.cpp monitor.cpp picture_shape.cpp still_sides.cpp stream_domain.cpp gs_texture.cpp sky.cpp audio.cpp xsg_input.cpp glyphs.cpp between.cpp gpu_prof.cpp ${XSG_ENGINE_SRCS} ${XSG_MENU_SRCS} ${XSG_EMBED_INC} ${XSG_GS_DIR}/src/gs_memory.cpp)
 set_source_files_properties(${XSG_GS_DIR}/src/gs_memory.cpp PROPERTIES COMPILE_OPTIONS "${XSG_SSE41};-w")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")

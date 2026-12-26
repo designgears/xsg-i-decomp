@@ -214,7 +214,7 @@ void Turbo(bool on) {
 /* A screenshot on its key or button, and where it went */
 void Shot() {
     const std::string path = Screenshot();
-    pcui::Say(("Screenshot saved: " + path.substr(path.find_last_of('/') + 1)).c_str(), false, g_now);
+    pcui::Say(TS("Screenshot saved: %s", path.substr(path.find_last_of('/') + 1).c_str()).c_str(), false, g_now);
 }
 
 /* The inspector on its key or button ([display] inspector), also to close it */
@@ -249,6 +249,7 @@ void ApplyCfg() {
     Publish();
     if (g_host.apply_video) g_host.apply_video();
     xsg_mods_refresh();   // textures and fonts follow [mods] at once, the Mods page or not
+    if (xsg_lang_poll()) Publish();   // [display] language, and a mod's ui/
 }
 
 /* ------------------------------------------------------------- test hook: [debug] menu_test_set */
@@ -330,7 +331,8 @@ void Fonts(float fb) {
     ImGuiIO& io = ImGui::GetIO();
     const float h = io.DisplaySize.y * fb;
     const bool mod_fonts = pcui::ModFontsChanged();
-    if (made == h && !mod_fonts) return;
+    const bool lang_fonts = pcui::LangFontsChanged();   // the letters of the language in use
+    if (made == h && !mod_fonts && !lang_fonts) return;
     made = h;
     io.Fonts->Clear();
     ImFontConfig cfg;
@@ -590,6 +592,10 @@ void Init(Vulkan::Device* dev, void*, GpuSettings* shared, const Host& host) {
     g_overlay = OverlayMode();
     g_seen_ver = xsgcfg::Version();
     xsg_mods_refresh();
+#ifdef XSG_GPU_SDL
+    if (const char* b = SDL_GetBasePath(); b && *b) xsg_lang_set_base(b);
+#endif
+    xsg_lang_poll();
     Publish();
     Log("ready; settings %s", xsgcfg::Path().c_str());
 }

@@ -69,9 +69,11 @@ void Backing(float tw, float y, float h) {
 /* What was said before, and whether pages turn by themselves: small, under the box. */
 void TalkFoot(const R& r) {
     const bool on = xsgcfg::GetBool("game.text_auto");
-    const float mid = r.b() + 22, wa = PromptW(PM_GLYPH_R1, "Auto"), wl = PromptW(PM_GLYPH_L1, "Log");
-    PromptLabel(PM_GLYPH_R1, r.r() - wa, mid, "Auto", 0x0008, on);
-    PromptLabel(PM_GLYPH_L1, r.r() - wa - 8 - wl, mid, "Log", 0x0004);
+    const float mid = r.b() + 22, wa = PromptW(PM_GLYPH_R1, _("Auto")), wl = PromptW(PM_GLYPH_L1, _("Log"));
+    // TR: Auto turns the pages by itself (the name of the button's setting)
+    PromptLabel(PM_GLYPH_R1, r.r() - wa, mid, _("Auto"), 0x0008, on);
+    // TR: Log opens the message log (the button's name)
+    PromptLabel(PM_GLYPH_L1, r.r() - wa - 8 - wl, mid, _("Log"), 0x0004);
 }
 
 /* top: at the window's head instead of its foot.  Returns the box. */
@@ -222,7 +224,7 @@ void Chapter(const HudMessage& m) {
     const R r{(ui.W - w) * 0.5f, kPagesY, w, 168};
     Strip(r, Fade(c::kGold, 0.9f));
     Solid(r);
-    Text(kLabel, r.cx(), r.y + 38, c::kGold, "Combat tutorial", kC);
+    Text(kLabel, r.cx(), r.y + 38, c::kGold, _("Combat tutorial"), kC);
     Text(kTitle, r.cx(), r.y + 90 + (1 - in) * 14, c::kText, m.title, kC);
     const float pw = PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 28, 0, false);
     if (m.wait) PromptPs2(PM_GLYPH_CIRCLE, r.cx() - pw * 0.5f, r.b() - 28 + (ui.motion ? float(std::sin(ui.t * 4.5)) * 2 : 0), 28, c::kText);
@@ -370,13 +372,15 @@ void Analysis(const HudMessage& m) {
     auto row = [&](const char* name, const std::string& v) {
         const R l = q.top(40);
         Text(kLabel, l.x, l.cy(), c::kText3, name);
-        Text(kRow, l.x + 170, l.cy(), v.empty() ? c::kText3 : c::kText, v.empty() ? "Nothing" : v.c_str(), kL, l.w - 170);
+        Text(kRow, l.x + 170, l.cy(), v.empty() ? c::kText3 : c::kText, v.empty() ? _("Nothing") : v.c_str(), kL, l.w - 170);
     };
-    row("Weak to", m.weak);
-    row("Experience", Group(m.exp) + "     " + Group(m.money) + " G");
-    row("Points", "T " + Group(m.tpts) + "     E " + Group(m.epts) + "     S " + Group(m.spts));
-    row("Drops", m.drop);
-    row("Can be stolen", m.steal);
+    row(_("Weak to"), m.weak);
+    // TR: G is the unit of the money
+    row(_("Experience"), TS("%s     %s G", Group(m.exp).c_str(), Group(m.money).c_str()));
+    // TR: T, E and S are the first letters of the three point kinds the analysis lists; the figures follow them
+    row(_("Points"), TS("T %s     E %s     S %s", Group(m.tpts).c_str(), Group(m.epts).c_str(), Group(m.spts).c_str()));
+    row(_("Drops"), m.drop);
+    row(_("Can be stolen"), m.steal);
     Advance(r);
 }
 

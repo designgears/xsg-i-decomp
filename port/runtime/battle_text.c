@@ -13,6 +13,7 @@
 #include "battle_text.h"
 
 #include "pcmenu/pm.h"
+#include "xsg_lang.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -169,8 +170,8 @@ static void titled(BattleText *t, const char *line)
 static int technique(BattleText *t, const char *raw)
 {
     static const struct { const char *code, *means; } kind[] = {
-        {"E", "Ether"}, {"P", "Physical"}, {"S", "Status"}, {"B", "Beam"}, {"L", "Lightning"}, {"F", "Fire"}, {"I", "Ice"},
-        {"Sp", "Spirit"}, {"SP", "Spirit"}};
+        {"E", N_("Ether")}, {"P", N_("Physical")}, {"S", N_("Status")}, {"B", N_("Beam")}, {"L", N_("Lightning")}, {"F", N_("Fire")}, {"I", N_("Ice")},
+        {"Sp", N_("Spirit")}, {"SP", N_("Spirit")}};
     char line[160], *code, *part;
     int n = (int)strlen(past(raw)), said = 0;
     unsigned i;
@@ -194,7 +195,7 @@ static int technique(BattleText *t, const char *raw)
             continue;
         }
         n = (int)strlen(t->note);
-        snprintf(t->note + n, sizeof t->note - (unsigned)n, said++ ? ", %s" : "%s", kind[i].means);
+        snprintf(t->note + n, sizeof t->note - (unsigned)n, said++ ? ", %s" : "%s", _(kind[i].means));
     }
     tidy(line, sizeof line);
     snprintf(t->title, sizeof t->title, "%.60s", line);

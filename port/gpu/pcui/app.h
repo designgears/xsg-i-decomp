@@ -122,7 +122,7 @@ void Pips(float right, float cy, int n, int max, ImU32 on, float size = 9);
 /* A stat line: name, value now, and what it becomes. */
 void StatRow(const R& r, const char* name, int now, int after, Look l = kPlain);
 /* A quiet heading over a block. */
-void Heading(float x, float y, const char* s, float w = 0);
+void Heading(float x, float y, const char* s, float w = 0, float maxw = 0);   // maxw: the room of its words
 /* "No ..." in the middle of an empty panel. */
 void Empty(const R& r, const char* icon, const char* s);
 /* The member ids in a bit mask, as small faces. */

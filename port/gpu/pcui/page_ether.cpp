@@ -26,10 +26,10 @@ const char* KindIcon(int kind) { return kind == PM_ETHER_KIND_HEAL ? ic::kHeart 
 
 const char* WhyCast(int why) {
     switch (why) {
-    case PM_ETHER_WHY_NOT_SET: return "Equip this Ether to cast it.";
-    case PM_ETHER_WHY_BATTLE: return "Can only be used in battle.";
-    case PM_ETHER_WHY_EP: return "Not enough EP.";
-    case PM_ETHER_WHY_HP_FULL: return "HP is already full.";
+    case PM_ETHER_WHY_NOT_SET: return _("Equip this Ether to cast it.");
+    case PM_ETHER_WHY_BATTLE: return _("Can only be used in battle.");
+    case PM_ETHER_WHY_EP: return _("Not enough EP.");
+    case PM_ETHER_WHY_HP_FULL: return _("HP is already full.");
     default: return "";
     }
 }
@@ -40,8 +40,9 @@ void Strip(const R& r, const PmEtherChar* ch) {
     float x = r.x + 28;
     Text(kHead, x, r.cy(), c::kText, ch->name);
     x += std::max(190.0f, TextW(kHead, ch->name) + 40);
-    Text(kLabel, x, r.y + 28, c::kText2, "EP");
-    char m[24];
+    // TR: EP, the character's Ether points: what casting an Ether costs
+    Text(kLabel, x, r.y + 28, c::kText2, _("EP"));
+    char m[96];
     std::snprintf(m, sizeof m, "/ %d", ch->ep_max);
     const float mw = Text(kMicro, x + 220, r.y + 30, c::kText3, m, kRt);
     Num(kNum, x + 213 - mw, r.y + 28, c::kText, ch->ep);
@@ -49,20 +50,21 @@ void Strip(const R& r, const PmEtherChar* ch) {
     float rx = r.r() - 28;
     Num(kHead, rx, r.cy(), c::kGold, ch->pts);
     rx -= std::max(60.0f, TextW(kHead, Group(ch->pts).c_str())) + 14;
-    rx -= Text(kLabel, rx, r.cy() + 2, c::kText2, "E.Pts", kRt) + 48;
+    // TR: E.Pts, the Ether points: what learns the next Ether or teaches one
+    rx -= Text(kLabel, rx, r.cy() + 2, c::kText2, _("E.Pts"), kRt) + 48;
     const int mx = std::max(1, S().ether.wt_max);
     Pips(rx, r.cy(), ch->wt, mx, c::kGold, 12);
     rx -= float(mx) * 16 + 14;
-    std::snprintf(m, sizeof m, "Weight %d / %d", ch->wt, mx);
+    TF(m, sizeof m, "Weight %d / %d", ch->wt, mx);
     Text(kLabel, rx, r.cy(), c::kText2, m, kRt);
 }
 
 void Numbers(R& in, const PmEtherDef& d, int ep) {
-    const struct { const char* n; int v; } f[2] = {{"EP cost", ep}, {"Weight", d.wt}};
+    const struct { const char* n; int v; } f[2] = {{N_("EP cost"), ep}, {N_("Weight"), d.wt}};
     const float cw = (in.w - 24) / 2;
     for (int i = 0; i < 2; ++i) {
         const R q{in.x + float(i) * (cw + 24), in.y, cw, 42};
-        Text(kLabel, q.x, q.cy(), c::kText2, f[i].n);
+        Text(kLabel, q.x, q.cy(), c::kText2, _(f[i].n));
         Num(kNum, q.r(), q.cy(), c::kText, f[i].v);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
@@ -76,7 +78,7 @@ void Known(R b, const PmEtherChar* ch) {
     std::vector<int> ids;
     for (int i = 1; i < PM_ETHERS; ++i) if (ch->e[i].known) ids.push_back(i);
     if (ids.empty()) {
-        Empty(left, ic::kSparkle, "No Ether learned yet.");
+        Empty(left, ic::kSparkle, _("No Ether learned yet."));
         Panel(b);
         return;
     }
@@ -88,7 +90,7 @@ void Known(R b, const PmEtherChar* ch) {
         Icon(kIcoS, KindIcon(d.kind), q.x + 30, q.cy(), l == kFocus ? c::kInk : e.slot ? c::kGold : c::kText3);
         Text(kRow, q.x + 60, q.cy(), l == kPlain && !e.slot ? c::kText2 : InkOf(l), d.name, kL, q.w - 330);
         const ImU32 ink = Ink2Of(l);
-        Num(kNum, q.r() - 176, q.cy(), ink, e.ep, "EP");
+        Num(kNum, q.r() - 176, q.cy(), ink, e.ep, _("EP"));
         Pips(q.r() - 86, q.cy(), d.wt, d.wt, l == kFocus ? c::kInk : e.slot ? c::kGold : c::kText3, 8);
         if (e.slot) Icon(kIcoS, ic::kCheckCircle, q.r() - 40, q.cy(), l == kFocus ? c::kInk : c::kGold);
         else Ring(q.r() - 40, q.cy(), 9, l == kFocus ? c::kInk : c::kText3, 1.5f);
@@ -104,9 +106,9 @@ void Known(R b, const PmEtherChar* ch) {
     Icon(kIcoM, KindIcon(d.kind), in.x + 30, in.y + 30, c::kGold);
     Text(kHead, in.x + 80, in.y + 17, c::kText, d.name, kL, in.w - 80);
     char sub[96];
-    if (d.owner != ch->id && d.owner) std::snprintf(sub, sizeof sub, "Learned from %s", Member(d.owner)->name);
-    else if (e.slot) std::snprintf(sub, sizeof sub, "Equipped, slot %d", e.slot);
-    else std::snprintf(sub, sizeof sub, "Not equipped");
+    if (d.owner != ch->id && d.owner) TF(sub, sizeof sub, "Learned from %s", Member(d.owner)->name);
+    else if (e.slot) TF(sub, sizeof sub, "Equipped, slot %d", e.slot);
+    else TF(sub, sizeof sub, "Not equipped");
     Text(kLabel, in.x + 80, in.y + 50, c::kText2, sub);
     in.top(84);
     in.top(Describe(kBody, in.x, in.y, in.w, c::kText, d.desc) + 18);
@@ -115,7 +117,7 @@ void Known(R b, const PmEtherChar* ch) {
     const bool field = d.field_use != PM_ETHER_FIELD_NONE;
     if (field) {
         const bool all = d.field_use == PM_ETHER_FIELD_ALL;
-        Heading(in.x, in.y + 12, all ? "Affects everyone" : d.field_use == PM_ETHER_FIELD_SELF ? "Cast on self" : "Cast on", in.w);
+        Heading(in.x, in.y + 12, all ? _("Affects everyone") : d.field_use == PM_ETHER_FIELD_SELF ? _("Cast on self") : _("Cast on"), in.w);
         in.top(34);
         Target t[PM_ETHER_PARTY];
         int n = 0;
@@ -156,12 +158,12 @@ void Known(R b, const PmEtherChar* ch) {
     }
 
     if (g_target >= 0) {
-        Hint(kOk, "Cast");
-        Hint(kBack, "Back");
+        Hint(kOk, _("Cast"));
+        Hint(kBack, _("Back"));
         if (Back() || e.why_cast != PM_ETHER_WHY_OK) g_target = -1;
         return;
     }
-    Hint(kOk, e.slot ? "Unequip" : "Equip");
+    Hint(kOk, e.slot ? _("Unequip") : _("Equip"));
     if (act >= 0) {
         Cmd k{e.slot ? PM_ETHER_UNSET : PM_ETHER_SET};
         k.arg[0] = ch->id;
@@ -169,7 +171,7 @@ void Known(R b, const PmEtherChar* ch) {
         Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
     }
     if (field) {
-        Hint(kAlt, "Cast");
+        Hint(kAlt, _("Cast"));
         if (Hit(kAlt)) {
             if (e.why_cast == PM_ETHER_WHY_OK) g_target = 0, Sfx(PM_SFX_OK);
             else Toast(WhyCast(e.why_cast), true);
@@ -182,9 +184,9 @@ void Learn(const PmEtherChar* ch, int id) {   // buys `id` from its parent
     const PmEther& st = S().ether;
     const PmEtherDef &d = st.ether[id], &p = st.ether[d.parent];
     char t[160];
-    std::snprintf(t, sizeof t, "%s keeps %s and learns this Ether.\nCost: %d E.Pts (%d remaining).", ch->name, p.name, p.evolve_pts, ch->pts - p.evolve_pts);
+    TF(t, sizeof t, "%s keeps %s and learns this Ether.\nCost: %d E.Pts (%d remaining).", ch->name, p.name, p.evolve_pts, ch->pts - p.evolve_pts);
     const int who = ch->id, from = d.parent;
-    AskYes(d.revealed ? std::string("Evolve into ") + d.name + "?" : std::string("Evolve this Ether?"), t, "Evolve", [who, from, id] {
+    AskYes(d.revealed ? TS("Evolve into %s?", d.name) : std::string(_("Evolve this Ether?")), t, _("Evolve"), [who, from, id] {
         Cmd k{PM_ETHER_EVOLVE};
         k.arg[0] = who, k.arg[1] = from, k.arg[2] = id;
         Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
@@ -199,12 +201,12 @@ void Teach(const PmEtherChar* ch, int id) {
         const PmEtherChar& m = st.party[i];
         if (m.id == ch->id || !m.usable) continue;
         if (m.e[id].known) dim |= 1u << names.size();
-        names.push_back(m.e[id].known ? std::string(m.name) + " (knows it)" : m.name);
+        names.push_back(m.e[id].known ? TS("%s (knows it)", m.name) : std::string(m.name));
         who.push_back(m.id);
     }
     const int from = ch->id;
     char t[128];
-    std::snprintf(t, sizeof t, "Transfer %s to (%d E.Pts)", st.ether[id].name, st.ether[id].transfer_pts);
+    TF(t, sizeof t, "Transfer %s to (%d E.Pts)", st.ether[id].name, st.ether[id].transfer_pts);
     AskChoice(t, names, [who, from, id](int i) {
         Cmd k{PM_ETHER_TRANSFER};
         k.arg[0] = from, k.arg[1] = id, k.arg[2] = who[size_t(i)];
@@ -225,7 +227,7 @@ void Tree(R b, const PmEtherChar* ch) {
             y0 = std::min(y0, ch->e[i].y), y1 = std::max(y1, ch->e[i].y);
         }
     if (ids.empty()) {
-        Empty(b, ic::kTreeStructure, st.tree_ready ? "No Ether here yet." : "The tree could not be read from the disc.");
+        Empty(b, ic::kTreeStructure, st.tree_ready ? _("No Ether here yet.") : _("The tree could not be read from the disc."));
         Panel(foot);
         return;
     }
@@ -286,7 +288,7 @@ void Tree(R b, const PmEtherChar* ch) {
         Slab(q, l, 10);
         if (!on) Stroke(q, e.known ? Fade(c::kGold, 0.55f) : e.next ? c::kText3 : c::kLine, 1.5f, 10);
         Icon(kIcoS, d.revealed ? KindIcon(d.kind) : ic::kLock, q.x + 22, q.cy(), on ? c::kInk : e.known ? c::kGold : c::kText3);
-        Text(kLabel, q.x + 42, q.cy(), InkOf(l, e.known || e.next), d.revealed ? d.name : "Unknown", kL, q.w - 50);
+        Text(kLabel, q.x + 42, q.cy(), InkOf(l, e.known || e.next), d.revealed ? d.name : _("Unknown"), kL, q.w - 50);
     }
 
     // the one under the focus
@@ -295,38 +297,38 @@ void Tree(R b, const PmEtherChar* ch) {
     const PmEtherEntry& e = ch->e[g_node];
     R f = foot.in(36, 26);
     R side = f.right(420, 40);
-    Text(kHead, f.x, f.y + 14, c::kText, d.revealed ? d.name : "Undiscovered Ether");
+    Text(kHead, f.x, f.y + 14, c::kText, d.revealed ? d.name : _("Undiscovered Ether"));
     if (d.revealed) Describe(kBody, f.x, f.y + 44, f.w, c::kText2, d.desc, 3);
-    else Text(kBody, f.x, f.y + 58, c::kText3, "Evolve the previous Ether to reveal this one.");
+    else Text(kBody, f.x, f.y + 58, c::kText3, _("Evolve the previous Ether to reveal this one."));
     auto fact = [&](const char* n, int v, const char* unit) {
         const R q = side.top(38);
         Text(kLabel, q.x, q.cy(), c::kText2, n);
         Num(kNum, q.r(), q.cy(), c::kText, v, unit);
     };
     if (d.revealed) {
-        fact("EP cost", d.ep, "");
-        fact("Weight", d.wt, "");
+        fact(_("EP cost"), d.ep, "");
+        fact(_("Weight"), d.wt, "");
     }
     if (e.known) {
         const PmEtherDef& own = d;
         if (own.transfer_pts && own.owner == ch->id) {
-            fact("Transfer cost", own.transfer_pts, "E.Pts");
-            Hint(kOk, "Transfer");
+            fact(_("Transfer cost"), own.transfer_pts, _("E.Pts"));
+            Hint(kOk, _("Transfer"));
             if (act) {
                 if (e.why_transfer == PM_ETHER_WHY_OK) Teach(ch, g_node);
-                else Toast(e.why_transfer == PM_ETHER_WHY_PTS ? "Not enough E.Pts." : e.why_transfer == PM_ETHER_WHY_ALONE ? "There is no one to transfer it to."
-                           : "Everyone already knows this Ether.", true);
+                else Toast(e.why_transfer == PM_ETHER_WHY_PTS ? _("Not enough E.Pts.") : e.why_transfer == PM_ETHER_WHY_ALONE ? _("There is no one to transfer it to.")
+                           : _("Everyone already knows this Ether."), true);
             }
         } else if (act) {
-            Toast(own.owner != ch->id ? "Only its original owner can transfer it." : "This Ether can't be transferred.", true);
+            Toast(own.owner != ch->id ? _("Only its original owner can transfer it.") : _("This Ether can't be transferred."), true);
         }
     } else {
         const int price = d.parent ? st.ether[d.parent].evolve_pts : 0;
-        if (price) fact("Evolve cost", price, "E.Pts");
-        if (e.next) Hint(kOk, "Evolve");
+        if (price) fact(_("Evolve cost"), price, _("E.Pts"));
+        if (e.next) Hint(kOk, _("Evolve"));
         if (act) {
-            if (!e.next) Toast("Evolve the previous Ether first.", true);
-            else if (price > ch->pts) Toast("Not enough E.Pts.", true);
+            if (!e.next) Toast(_("Evolve the previous Ether first."), true);
+            else if (price > ch->pts) Toast(_("Not enough E.Pts."), true);
             else Learn(ch, g_node);
         }
     }
@@ -346,15 +348,15 @@ void PageEther(const R& body) {
         ui.block = false;
     }
     const PmEtherChar* ch = Char(g_member);
-    if (!ch->usable) { Panel(b); Empty(b, ic::kSparkle, "This character can't use Ether."); return; }
+    if (!ch->usable) { Panel(b); Empty(b, ic::kSparkle, _("This character can't use Ether.")); return; }
     R top = b.top(48, 14);
-    static const char* const kViews[] = {"Ether list", "Ether tree"};
+    static const char* const kViews[] = {N_("Ether list"), N_("Ether tree")};
     if (g_target < 0) Views(top, kViews, 2, &g_view);
     else Tabs(top, kViews, 2, &g_view, kLabel, 18);
     Strip(b.top(76, 18), ch);
     if (g_view == 0) Known(b, ch);
     else g_target = -1, Tree(b, ch);
-    Hint(kNextSub, "Next character");
+    Hint(kNextSub, _("Next character"));
 }
 
 }  // namespace pcui

@@ -9,6 +9,7 @@
 
 #include "../menu/cfg.h"
 #include "eg_warm.h"
+#include "xsg_lang.h"
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -224,8 +225,8 @@ void Took(VkColorSpaceKHR space) {
 
 Kind On() { return g_kind; }
 const char* Why() {
-    if (!g_screen.on) return "Your display is not in HDR mode. Switch HDR on in the system's display settings first.";
-    return g_failed ? "The graphics driver offers no HDR format for this window." : nullptr;
+    if (!g_screen.on) return N_("Your display is not in HDR mode. Switch HDR on in the system's display settings first.");   // (translated where it is shown)
+    return g_failed ? N_("The graphics driver offers no HDR format for this window.") : nullptr;
 }
 
 float White() {

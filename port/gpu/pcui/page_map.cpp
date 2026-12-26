@@ -25,12 +25,12 @@ void Place(const PmProgressArea& a, const R& r, bool chosen) {
     const std::string got = Group(a.found) + " / " + Group(a.total);
     const float gw = Text(kNum, r.r() - 12, r.cy(), a.found == a.total && a.total ? c::kUp : seen ? c::kText : c::kText3, got.c_str(), kRt);
     std::string left;
-    if (seen && a.open > 0) left = std::to_string(a.open) + " within reach";
-    if (seen && a.lost > 0) left += (left.empty() ? "" : ", ") + std::to_string(a.lost) + " lost";
+    if (seen && a.open > 0) left = TS("%d within reach", a.open);
+    if (seen && a.lost > 0) left += (left.empty() ? "" : ", ") + TS("%d lost", a.lost);
     // the name comes first: on a narrow screen the place's card still says what is within reach
     if (!left.empty() && TextW(kRow, a.name) + TextW(kLabel, left.c_str()) + 16 > r.w - 72 - gw) left.clear();
     const float lw = left.empty() ? 0 : Text(kLabel, r.r() - 24 - gw, r.cy(), a.lost ? c::kDown : c::kText2, left.c_str(), kRt) + 16;
-    Text(kRow, r.x + 48, r.cy(), seen ? c::kText : c::kText3, seen ? a.name : "Not reached yet", kL, r.w - 72 - gw - lw);
+    Text(kRow, r.x + 48, r.cy(), seen ? c::kText : c::kText3, seen ? a.name : _("Not reached yet"), kL, r.w - 72 - gw - lw);
 }
 
 /* The chosen place: what is left in it and where, as far as the player may know it */
@@ -38,20 +38,20 @@ void PlaceCard(const PmProgressArea& a, const R& box) {
     Panel(box);
     const R d = box.in(28, 22);
     const bool seen = a.seen || xsgcfg::GetBool("game.progress_show_all");
-    Text(kHead, d.x, d.y + 20, seen ? c::kText : c::kText3, seen ? a.name : "Not reached yet", kL, d.w);
+    Text(kHead, d.x, d.y + 20, seen ? c::kText : c::kText3, seen ? a.name : _("Not reached yet"), kL, d.w);
     float y = d.y + 62;
-    if (a.here) Chip(d.x, y, "You are here", c::kText, c::kInk), y += 58;
+    if (a.here) Chip(d.x, y, _("You are here"), c::kText, c::kInk), y += 58;
     auto row = [&](const char* label, int n, ImU32 col) {
         Text(kRow, d.x, y, c::kText2, label);
         Num(kNum, d.r(), y, col, n);
         y += 40;
     };
-    row("Found", a.found, c::kText);
-    row("Left", a.total - a.found, a.total > a.found ? xsgui::mapc::kFind : c::kText3);
+    row(_("Found"), a.found, c::kText);
+    row(_("Left"), a.total - a.found, a.total > a.found ? xsgui::mapc::kFind : c::kText3);
     if (!seen) return;
-    if (a.open > 0) row(a.sim > 0 ? "Within reach (some by simulator)" : "Within reach", a.open, c::kText);
-    if (a.lost > 0) row("Lost for good", a.lost, c::kDown);
-    if (a.here && a.room > 0) row("Left in this room", a.room, xsgui::mapc::kFind);
+    if (a.open > 0) row(a.sim > 0 ? _("Within reach (some by simulator)") : _("Within reach"), a.open, c::kText);
+    if (a.lost > 0) row(_("Lost for good"), a.lost, c::kDown);
+    if (a.here && a.room > 0) row(_("Left in this room"), a.room, xsgui::mapc::kFind);
 }
 
 }  // namespace
@@ -67,19 +67,19 @@ void PageMap(const R& body) {
     xsgui::AreaView(b, true, fresh);
     if (xsgui::AreaReady()) {
         xsgui::AreaLegend(legend);
-        Hint(kOk, "Back to you");
-        Hint(kPrevSub, "Zoom out");
-        Hint(kNextSub, "Zoom in");
+        Hint(kOk, _("Back to you"));
+        Hint(kPrevSub, _("Zoom out"));
+        Hint(kNextSub, _("Zoom in"));
         xsgui::MapChests();
     }
     const PmProgress& p = S().progress;
     const int room = xsgui::AreaChosen();
     if (fresh || room != g_room) g_place = -1, g_room = room;
     if (p.ready && g_place >= 0) {
-        Hint(kMenu, "Next place");
+        Hint(kMenu, _("Next place"));
         PlaceCard(p.area[g_place], side.top(440, 18));
     } else {
-        if (p.ready) Hint(kMenu, "Places");
+        if (p.ready) Hint(kMenu, _("Places"));
         xsgui::AreaRoomCard(side.top(440, 18));
     }
     // the places reached, by pad and keys in turn as a click on one does; after the last, the room's card again
@@ -95,7 +95,7 @@ void PageMap(const R& body) {
     }
     Panel(side);
     R in = side.in(20, 14);
-    Heading(in.x, in.y + 14, "Places", in.w);
+    Heading(in.x, in.y + 14, _("Places"), in.w);
     in.top(40);
     if (!p.ready) return;
     const float row = std::min(52.0f, in.h / float(n + (ahead > 0)));
@@ -109,7 +109,7 @@ void PageMap(const R& body) {
     if (ahead > 0) {
         const R r = in.top(row);
         Icon(kIcoS, ic::kPlanet, r.x + 20, r.cy(), c::kText3);
-        Text(kRow, r.x + 48, r.cy(), c::kText3, (std::to_string(ahead) + (ahead == 1 ? " more place" : " more places") + " later in the story").c_str(), kL, r.w - 60);
+        Text(kRow, r.x + 48, r.cy(), c::kText3, TNS(ahead, "%d more place later in the story", "%d more places later in the story", ahead).c_str(), kL, r.w - 60);
     }
 }
 

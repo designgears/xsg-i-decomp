@@ -540,7 +540,7 @@ static int pad_glyph(int icon)          /* menu.c uvTbl: square, triangle, cross
 /* menu.c menuKeyGuideHelp and menuKeyGuideVal, both of its pages at once */
 static void technique(HudMove *m, ObjectTask *u, int cmd)
 {
-    static const char *const reach[4] = {"Near", "Line", "Air", "Air"};
+    static const char *const reach[4] = {N_("Near"), N_("Line"), N_("Air"), N_("Air")};
     const int tid = keyCmd2tid(u, cmd), wno = keyCmd2wno(u, cmd);
     const unsigned char *tec = dataTecGet(tid);
     const void *up = calcUPGet(u);
@@ -557,9 +557,10 @@ static void technique(HudMove *m, ObjectTask *u, int cmd)
         name = dataWepNameGet(s16at(up, UP_WEAPON + wno * 2));
     pm_text(m->name, sizeof m->name, name ? *name : 0);
     m->out_of_reach = tid && calcAtkChk(u, tgtUnitGet(), tid) == 0;
+    /* English here, the battle display translates them (ui/battle.cpp) */
     strcpy(m->reach, reach[tec[0] & 3]);
-    strcpy(m->type, attr & 0x80 ? "Hit" : attr & 0x40 ? "Slash" : attr & 0x20 ? "Pierce" : "");
-    strcpy(m->element, attr & 0x10 ? "Ice" : attr & 8 ? "Fire" : attr & 4 ? "Lightning" : attr & 2 ? "Spirit" : attr & 1 ? "Beam" : "");
+    strcpy(m->type, attr & 0x80 ? N_("Hit") : attr & 0x40 ? N_("Slash") : attr & 0x20 ? N_("Pierce") : "");
+    strcpy(m->element, attr & 0x10 ? N_("Ice") : attr & 8 ? N_("Fire") : attr & 4 ? N_("Lightning") : attr & 2 ? N_("Spirit") : attr & 1 ? N_("Beam") : "");
     if (wno >= 0 && ((u16at(up, UP_FLAGS) & UPF_AGWS) || (tid && s8at(tec, 0x11) == 6))) {
         const unsigned char *wpn = dataWpnGet(s16at(up, UP_WEAPON + wno * 2));
         if (wpn[0x10])
@@ -631,7 +632,7 @@ static void moves(void)
         m->mount[0] = 0;
         if (menu) {
             m->kind = 2;
-            strcpy(m->name, cmd ? "Menu" : "End turn");
+            snprintf(m->name, sizeof m->name, "%s", cmd ? _("Menu") : _("End turn"));
         } else {
             technique(m, u, cmd);
             if (cmd < 7 && !(u16at(calcUPGet(u), UP_FLAGS) & UPF_AGWS)) {
@@ -655,17 +656,17 @@ static const char *menu_off(ObjectTask *u, int label)
 
     switch (label) {
     case 0:
-        return calcStatGet(u, 1, 0x1000) ? "Sealed" : "No Ether set";
+        return calcStatGet(u, 1, 0x1000) ? _("Sealed") : _("No Ether set");
     case 1:
         for (i = 1; i < 0x23; i++)
             n += dataItmBoxChk(i);
-        return n ? "Not from an A.G.W.S." : "No items";
+        return n ? _("Not from an A.G.W.S.") : _("No items");
     case 2:
-        return "Nowhere to move";
+        return _("Nowhere to move");
     case 3:
-        return cfEventGet() & 4 ? "Not in this fight" : !(u16at(up, UP_FLAGS) & UPF_AGWS) && !s16at(up, 0x54) ? "No A.G.W.S. set" : "Can't board now";
+        return cfEventGet() & 4 ? _("Not in this fight") : !(u16at(up, UP_FLAGS) & UPF_AGWS) && !s16at(up, 0x54) ? _("No A.G.W.S. set") : _("Can't board now");
     default:
-        return "Can't be used now";
+        return _("Can't be used now");
     }
 }
 
@@ -714,12 +715,13 @@ static const char *why_off(int which, int k, int cost)
         if (!id)
             return "";
         if (s16at(up, UP_EP) < cost)
-            return snprintf(s, sizeof s, "%d EP short", cost - s16at(up, UP_EP)), s;
+            /* TR: EP is Ether Points, the Ether's cost */
+            return TF(s, sizeof s, "%d EP short", cost - s16at(up, UP_EP)), s;
         if (id == 3 && (cfEventGet() & 8))
-            return "Can't be used in this fight";
+            return _("Can't be used in this fight");
         if (!calcTgtUnitTbl((int)(intptr_t)u, *dataTecGet(s16at(dataEthGet(id), 6)), 0))
-            return "No one to use it on";
-        return "Can't be used now";
+            return _("No one to use it on");
+        return _("Can't be used now");
     }
     for (i = 1; i < 0x24 && !id; i++)
         if (dataItmBoxChk(i) > 0 && k-- == 0)
@@ -727,8 +729,8 @@ static const char *why_off(int which, int k, int cost)
     if (!id)
         return "";
     if (id == 0x10 && (cfEventGet() & 8))
-        return "Can't be used in this fight";
-    return calcTgtUnitTbl((int)(intptr_t)u, dataItmGet(id)[8], 0) ? "Can't be used now" : "No one to use it on";
+        return _("Can't be used in this fight");
+    return calcTgtUnitTbl((int)(intptr_t)u, dataItmGet(id)[8], 0) ? _("Can't be used now") : _("No one to use it on");
 }
 
 static void entries(void)
@@ -959,7 +961,8 @@ void xsg_hud_encounter(int bits)
 }
 static void trap_notice(void)
 {
-    static const char *const field[] = {"Slow", "Stop", "No effect"}, *const fight[] = {"+Critical", "+1 Boost", "Skill Lock"};
+    /* TR: field: what a trap does in the field (Slow, Stop, No effect); fight: what it gives in battle (+Critical, +1 Boost, Skill Lock) */
+    static const char *const field[] = {N_("Slow"), N_("Stop"), N_("No effect")}, *const fight[] = {N_("+Critical"), N_("+1 Boost"), N_("Skill Lock")};
     HudMessage m;
 
     if (!trap.bits || (int)(trap.until - xsg_frame) < 0 || xsg_frame - said <= 3)
@@ -967,12 +970,12 @@ static void trap_notice(void)
     memset(&m, 0, sizeof m);
     m.kind = 1;
     m.page = -trap.count;       /* the notices count up from 1: never one of theirs */
-    snprintf(m.title, sizeof m.title, "Trap");
-    snprintf(m.text, sizeof m.text, "In battle:");
+    snprintf(m.title, sizeof m.title, "%s", _("Trap"));
+    snprintf(m.text, sizeof m.text, "%s", _("In battle:"));
     for (int i = 0, n = 0; i < 3; i++)
         if (trap.bits >> i & 1) {
-            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? ", " : "", field[i]);
-            snprintf(m.text + strlen(m.text), sizeof m.text - strlen(m.text), "%s %s", n++ ? "," : "", fight[i]);
+            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? ", " : "", _(field[i]));
+            snprintf(m.text + strlen(m.text), sizeof m.text - strlen(m.text), "%s %s", n++ ? "," : "", _(fight[i]));
         }
     PUT(message, m);
 }
@@ -989,7 +992,7 @@ static void thing(char *dst, int size, int code)     /* category << 8 | id */
 }
 void xsg_hud_analysis_open(const void *params)
 {
-    static const char *const weak[8] = {"Beam", "Spirit", "Lightning", "Fire", "Ice", "Pierce", "Slash", "Hit"};
+    static const char *const weak[8] = {N_("Beam"), N_("Spirit"), N_("Lightning"), N_("Fire"), N_("Ice"), N_("Pierce"), N_("Slash"), N_("Hit")};
     const char *p = params;
     const int w = u16at(p, 0x14);
     int i, n = 0;
@@ -1001,7 +1004,7 @@ void xsg_hud_analysis_open(const void *params)
     analysis.hp_max = u16at(p, 0x12);
     for (i = 7; i >= 0; i--)
         if (w >> i & 1)
-            n += snprintf(analysis.weak + n, n < (int)sizeof analysis.weak ? sizeof analysis.weak - (unsigned)n : 0, "%s%s", n ? ", " : "", weak[i]);
+            n += snprintf(analysis.weak + n, n < (int)sizeof analysis.weak ? sizeof analysis.weak - (unsigned)n : 0, "%s%s", n ? ", " : "", _(weak[i]));
     analysis.tpts = s32at(p, 0x18);
     analysis.epts = s32at(p, 0x1c);
     analysis.spts = s32at(p, 0x20);

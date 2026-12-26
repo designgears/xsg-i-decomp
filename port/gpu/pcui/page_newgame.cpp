@@ -19,28 +19,28 @@ const PmNewGame& Ng() { return S().newgame; }
 
 struct Level { const char *value, *label, *help; };
 constexpr Level kLevels[5] = {
-    {"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
-    {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
-    {"original", "Original", "The game's own numbers."},
-    {"hard", "Hard", "80% damage dealt, 140% taken, Boost 25% slower."},
-    {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."},
+    {"story", N_("Story"), N_("Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause.")},
+    {"easy", N_("Easy"), N_("40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause.")},
+    {"original", N_("Original"), N_("The game's own numbers.")},
+    {"hard", N_("Hard"), N_("80% damage dealt, 140% taken, Boost 25% slower.")},
+    {"expert", N_("Expert"), N_("60% damage dealt, 180% taken, Boost at half speed.")},
 };
 /* What each level does, as port/runtime/difficulty.c has it, percent: damage dealt, damage taken, rewards, the Boost gauge's speed */
 constexpr int kFigures[5][4] = {{200, 40, 150, 200}, {140, 70, 125, 150}, {100, 100, 100, 100}, {80, 140, 100, 75}, {60, 180, 100, 50}};
-constexpr const char* kFigureNames[4] = {"Damage dealt", "Damage taken", "Rewards", "Boost gauge"};
+constexpr const char* kFigureNames[4] = {N_("Damage dealt"), N_("Damage taken"), N_("Rewards"), N_("Boost gauge")};
 struct Part { unsigned bit; const char *name, *icon, *help; };
 constexpr Part kParts[7] = {
-    {PM_NG_LEVELS, "Levels and stats", ic::kArrowUp, "Everyone's level, experience and stats, from the levels and from T.Pts."},
-    {PM_NG_GROWTH, "Techs, Ethers and skills", ic::kSparkle, "Tech Attacks and their levels, the Ethers and skills learned, the points not spent yet."},
-    {PM_NG_ITEMS, "Items and equipment", ic::kBackpack, "Items, weapons, ammunition and accessories, and what everyone has equipped. Key items never."},
-    {PM_NG_MONEY, "Money", ic::kCoins, "The gold the party has."},
-    {PM_NG_AGWS, "A.G.W.S. and their parts", ic::kRobot, "The A.G.W.S. as they were fitted, and the ones bought in shops. The story still gives the others when it does."},
-    {PM_NG_CARDS, "Xenocards", ic::kCards, "The cards collected and the deck."},
-    {PM_NG_RECORDS, "Enemy records", ic::kDatabase, "The enemies the U.M.N. database has met and analyzed."},
+    {PM_NG_LEVELS, N_("Levels and stats"), ic::kArrowUp, N_("Everyone's level, experience and stats, from the levels and from T.Pts.")},
+    {PM_NG_GROWTH, N_("Techs, Ethers and skills"), ic::kSparkle, N_("Tech Attacks and their levels, the Ethers and skills learned, the points not spent yet.")},
+    {PM_NG_ITEMS, N_("Items and equipment"), ic::kBackpack, N_("Items, weapons, ammunition and accessories, and what everyone has equipped. Key items never.")},
+    {PM_NG_MONEY, N_("Money"), ic::kCoins, N_("The gold the party has.")},
+    {PM_NG_AGWS, N_("A.G.W.S. and their parts"), ic::kRobot, N_("The A.G.W.S. as they were fitted, and the ones bought in shops. The story still gives the others when it does.")},
+    {PM_NG_CARDS, N_("Xenocards"), ic::kCards, N_("The cards collected and the deck.")},
+    {PM_NG_RECORDS, N_("Enemy records"), ic::kDatabase, N_("The enemies the U.M.N. database has met and analyzed.")},
 };
-constexpr const char* kPresets[3] = {"Everything", "Only records", "Own choice"};
+constexpr const char* kPresets[3] = {N_("Everything"), N_("Only records"), N_("Own choice")};
 constexpr unsigned kPresetMask[2] = {PM_NG_ALL, PM_NG_ONLY_RECORDS};
-constexpr const char* kNever = "Never kept: key items, Segment Address decoders, emails, the story's flags, and the casino's and the drill's prizes.";
+constexpr const char* kNever = N_("Never kept: key items, Segment Address decoders, emails, the story's flags, and the casino's and the drill's prizes.");
 
 enum RowId { kDiff, kRand0, kPlus = kRand0 + 6, kFrom, kPreset, kPart0, kGo = kPart0 + 7, kLeave };     // kRand0..: page_random.cpp (its six rows)
 int g_focus = kGo, g_last = kDiff;      // the focus; the last row of the options it was on
@@ -78,7 +78,7 @@ std::string Played(int s) {
 }
 std::string Saved(const PmSaveEntry& e) {
     char b[64];
-    std::snprintf(b, sizeof b, "%04d-%02d-%02d, %s played", e.year, e.month, e.day, Played(e.play_seconds).c_str());
+    TF(b, sizeof b, "%04d-%02d-%02d, %s played", e.year, e.month, e.day, Played(e.play_seconds).c_str());
     return b;
 }
 
@@ -129,7 +129,7 @@ void Toggle(const R& q, bool on, Look l, uint64_t key) {
     const R sw{q.r() - 56, q.cy() - 14, 56, 28};
     Round(sw, focus ? Mix(Fade(c::kInk, 0.25f), c::kInk, t) : Mix(IM_COL32(255, 255, 255, 34), c::kGold, t), 14);
     Disc(sw.x + 14 + 28 * t, sw.cy(), 10, focus ? Mix(c::kInk, c::kGold, t) : Mix(c::kText2, c::kInk, t));
-    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l) : Ink2Of(l), on ? "On" : "Off", kRt);
+    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l) : Ink2Of(l), on ? _("On") : _("Off"), kRt);
 }
 
 /* "<  value  >": a click on an arrow steps it, on the value goes forward */
@@ -159,29 +159,29 @@ void Levels(const R& q, Look l) {
         if (!on && Over(b)) Round(b, focus ? Fade(c::kInk, 0.16f) : IM_COL32(255, 255, 255, 24), 6);
         // the label takes the mark's ink as the mark comes under it, not at once
         const float under = std::clamp(1 - std::fabs(at - float(i)), 0.0f, 1.0f);
-        Text(kLabel, b.cx(), b.cy(), Mix(InkOf(l == kCurrent ? kPlain : l), focus ? c::kGold : c::kInk, under), kLevels[i].label, kC, b.w - 8);
+        Text(kLabel, b.cx(), b.cy(), Mix(InkOf(l == kCurrent ? kPlain : l), focus ? c::kGold : c::kInk, under), _(kLevels[i].label), kC, b.w - 8);
         if (Clicked(b) && !on) g_diff = i, g_focus = kDiff, Sfx(PM_SFX_MOVE);
     }
 }
 
 const char* RowName(int row) {
     switch (row) {
-    case kDiff: return "Difficulty";
-    case kPlus: return "Start from a finished game";
-    case kFrom: return "Finished game";
-    case kPreset: return "Keep";
-    default: return kParts[row - kPart0].name;
+    case kDiff: return _("Difficulty");
+    case kPlus: return _("Start from a finished game");
+    case kFrom: return _("Finished game");
+    case kPreset: return _("Keep");
+    default: return _(kParts[row - kPart0].name);
     }
 }
 const char* RowHelp(int row) {
     if (Rand(row)) return RandomHelp(row - kRand0);
     switch (row) {
-    case kDiff: return kLevels[g_diff].help;
-    case kPlus: return "Start again from the clear data of a finished game, keeping what you choose. That save is never written over. Achievements pause in a New Game+.";
-    case kFrom: return "The clear data a finished game made after the ending.";
-    case kPreset: return g_preset == 0 ? "Everything below is kept." : g_preset == 1 ? "Only the Xenocards and the enemy records: the party starts as weak as the first time."
-                                                                  : "Choose below what is kept.";
-    default: return kParts[row - kPart0].help;
+    case kDiff: return _(kLevels[g_diff].help);
+    case kPlus: return _("Start again from the clear data of a finished game, keeping what you choose. That save is never written over. Achievements pause in a New Game+.");
+    case kFrom: return _("The clear data a finished game made after the ending.");
+    case kPreset: return g_preset == 0 ? _("Everything below is kept.") : g_preset == 1 ? _("Only the Xenocards and the enemy records: the party starts as weak as the first time.")
+                                                                  : _("Choose below what is kept.");
+    default: return _(kParts[row - kPart0].help);
     }
 }
 
@@ -209,12 +209,12 @@ void OptionRow(int row, const R& r, const R& area) {
     case kPlus: Toggle(ctl, g_plus, l, Key("ng.plus")); step = over && ui.nav.click; break;
     case kFrom: {
         const PmSaveEntry& e = *From();
-        std::string s = e.name[0] ? std::string(e.name) : std::string(e.area[0] ? e.area : "Clear data");
+        std::string s = e.name[0] ? std::string(e.name) : std::string(e.area[0] ? e.area : _("Clear data"));
         s += ", " + Played(e.play_seconds);
         step = Choice(ctl, s.c_str(), l, Ng().n > 1, Ng().n > 1);
         break;
     }
-    case kPreset: step = Choice(ctl, kPresets[g_preset], l, true, true); break;
+    case kPreset: step = Choice(ctl, _(kPresets[g_preset]), l, true, true); break;
     default: Toggle(ctl, (Mask() & kParts[row - kPart0].bit) != 0, l, Key("ng.part", row)); step = over && ui.nav.click; break;
     }
     if (over && ui.nav.click) {
@@ -235,7 +235,7 @@ void Figures(const R& r) {
         char b[16];
         std::snprintf(b, sizeof b, "%d%%", int(std::lround(Ease(Key("ng.figure", i), float(v), 16))));
         Text(kTitle, q.cx(), q.cy() - 14, Mix(c::kText, col, Ease(Key("ng.figure col", i), v == 100 ? 0.0f : 1.0f, 16)), b, kC);
-        Text(kLabel, q.cx(), q.b() - 24, c::kText2, kFigureNames[i], kC, q.w - 16);
+        Text(kLabel, q.cx(), q.b() - 24, c::kText2, _(kFigureNames[i]), kC, q.w - 16);
     }
 }
 
@@ -260,12 +260,12 @@ void Summary(R r) {
     R foot = in.bottom(52 * 2 + 12, 18);
     if (e) {
         Shot(*e, in.top(std::floor(std::min(in.w * 9 / 16, in.h * 0.32f)), 18));
-        char round[32];
-        std::snprintf(round, sizeof round, "New Game+ %d", RoundOf(*e));
+        char round[96];
+        TF(round, sizeof round, "New Game+ %d", RoundOf(*e));
         const float tw = Text(kHead, in.x, in.y + 18, c::kText, round);
-        Chip(in.x + tw + 16, in.y + 6, kLevels[g_diff].label, c::kGold, c::kInk);
+        Chip(in.x + tw + 16, in.y + 6, _(kLevels[g_diff].label), c::kGold, c::kInk);
         in.top(46);
-        Text(kLabel, in.x, in.y + 12, c::kText2, ("From the clear data of " + Saved(*e)).c_str(), kL, in.w);
+        Text(kLabel, in.x, in.y + 12, c::kText2, TS("From the clear data of %s", Saved(*e).c_str()).c_str(), kL, in.w);
         in.top(34);
         const float size = 30, step = std::min(76.0f, in.w / 6);
         for (int i = 0; i < e->party_n && i < 6; ++i) {
@@ -281,31 +281,31 @@ void Summary(R r) {
             const bool kept = (m & kParts[i].bit) != 0;
             const R q = in.top(34);
             Icon(kIcoS, kept ? ic::kCheck : ic::kMinus, q.x + 13, q.cy(), kept ? c::kUp : c::kText3);
-            Text(kLabel, q.x + 38, q.cy(), kept ? c::kText : c::kText3, kParts[i].name, kL, half * 2 - 40);
+            Text(kLabel, q.x + 38, q.cy(), kept ? c::kText : c::kText3, _(kParts[i].name), kL, half * 2 - 40);
         }
         if (const std::string rnd = RandomSays(); !rnd.empty() && in.h > 2 * LineH(kLabel))
             in.top(8 + Para(kLabel, in.x, in.y + 8, in.w, c::kGold, rnd.c_str(), 2));
-        if (in.h > LineH(kLabel)) Para(kLabel, in.x, in.y + 8, in.w, c::kText3, kNever, int(in.h / LineH(kLabel)));
+        if (in.h > LineH(kLabel)) Para(kLabel, in.x, in.y + 8, in.w, c::kText3, _(kNever), int(in.h / LineH(kLabel)));
     } else {
-        const float tw = Text(kHead, in.x, in.y + 18, c::kText, "Episode I");
-        Chip(in.x + tw + 16, in.y + 6, kLevels[g_diff].label, c::kGold, c::kInk);
+        const float tw = Text(kHead, in.x, in.y + 18, c::kText, _("Episode I"));
+        Chip(in.x + tw + 16, in.y + 6, _(kLevels[g_diff].label), c::kGold, c::kInk);
         in.top(52);
-        in.top(Para(kRow, in.x, in.y, in.w, c::kText2, "The story from the beginning, with the original start: levels, items and money as on the disc.") + 16);
+        in.top(Para(kRow, in.x, in.y, in.w, c::kText2, _("The story from the beginning, with the original start: levels, items and money as on the disc.")) + 16);
         if (const std::string rnd = RandomSays(); !rnd.empty()) in.top(Para(kRow, in.x, in.y, in.w, c::kGold, rnd.c_str()) + 16);
         if (in.h > (ui.device == kMouse ? 6 : 5) * 58 + 120) {     // the controls a first game needs, until its hints take over
-            Heading(in.x, in.y + 34, "Controls", in.w);
+            Heading(in.x, in.y + 34, _("Controls"), in.w);
             in.top(58);
             in.top(FirstControls({in.x, in.y, in.w, 0}) + 8);
             if (xsgcfg::GetBool("game.hints") && xsgcfg::ModernUi()) {   // the pause button as the device in use has it
-                in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "The rest is shown the first time it is of use.", 2) + 6);
-                const float cy = in.y + 18, pw = Text(kBody, in.x, cy, c::kText3, "Press");
+                in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("The rest is shown the first time it is of use."), 2) + 6);
+                const float cy = in.y + 18, pw = Text(kBody, in.x, cy, c::kText3, _("Press"));
                 const float w = PauseButton(in.x + pw + 10, cy, 32);
-                Text(kBody, in.x + pw + w + 20, cy, c::kText3, "then Controls, for all of them.", kL, in.w - pw - w - 20);
+                Text(kBody, in.x + pw + w + 20, cy, c::kText3, _("then Controls, for all of them."), kL, in.w - pw - w - 20);
             }
         }
     }
-    if (Button(foot.top(52, 12), "Start", g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }
-    if (Button(foot.top(52), "Back", g_focus == kLeave, true, ic::kSignOut)) { Eat(); CloseMenu(); }
+    if (Button(foot.top(52, 12), _("Start"), g_focus == kGo, true, ic::kPlay)) { g_focus = kGo; Eat(); Start(); }
+    if (Button(foot.top(52), _("Back"), g_focus == kLeave, true, ic::kSignOut)) { Eat(); CloseMenu(); }
 }
 
 }  // namespace
@@ -343,9 +343,9 @@ void PageNewGame(const R& body) {
 
     R b = body;
     const R head = b.top(76, 16);
-    const float tw = Text(kTitle, head.x, head.cy(), c::kText, "New game");
+    const float tw = Text(kTitle, head.x, head.cy(), c::kText, _("New game"));
     Text(kRow, head.x + tw + 30, head.cy() + 8, c::kText2,
-         ng.n ? "Choose how to play, or start again from a finished game." : "Choose how to play. The difficulty can be changed at any time in the settings.", kL,
+         ng.n ? _("Choose how to play, or start again from a finished game.") : _("Choose how to play. The difficulty can be changed at any time in the settings."), kL,
          head.w - tw - 30);
 
     // ---- the options
@@ -357,7 +357,7 @@ void PageNewGame(const R& body) {
     // (the focus as the keys above left it, not on_button: down from the last row onto Start would take Start for a
     // part of New Game+ and read past kParts; xsg-gpu crashed so on Windows)
     const bool on_button_now = g_focus == kGo || g_focus == kLeave;
-    Para(kRow, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button_now ? (Plus() ? kNever : kLevels[g_diff].help) : RowHelp(g_focus), 2);
+    Para(kRow, help.x + 4, help.y + 10, help.w - 8, c::kText2, on_button_now ? (Plus() ? _(kNever) : _(kLevels[g_diff].help)) : RowHelp(g_focus), 2);
 
     float content = 0;          // the rows' heights, headings included, to scroll by
     for (int row : rows)
@@ -381,7 +381,7 @@ void PageNewGame(const R& body) {
     for (int row : rows) {
         if (row == kGo || row == kLeave) continue;
         if (Headed(row)) {
-            Heading(area.x + 16, y + 26, row == kDiff ? "Fights" : row == kRand0 ? "Randomizer" : row == kPlus ? "New Game+" : "What is kept", area.w - 32);
+            Heading(area.x + 16, y + 26, row == kDiff ? _("Fights") : row == kRand0 ? _("Randomizer") : row == kPlus ? _("New Game+") : _("What is kept"), area.w - 32);
             y += kHeadH;
         }
         OptionRow(row, {area.x, y, area.w, kRowH}, area);
@@ -391,15 +391,15 @@ void PageNewGame(const R& body) {
     constexpr float kFigH = 150;
     if (area.h - content >= kFigH + 70) {      // room under the options: the difficulty's numbers, right under them (at the foot they left a hole)
         const R f{area.x + 16, area.y + content + 48, area.w - 32, kFigH};    // the edges of the headings and rows above
-        Heading(area.x + 16, f.y - 22, ("What " + std::string(kLevels[g_diff].label) + " changes").c_str(), area.w - 32);
+        Heading(area.x + 16, f.y - 22, TS("What %s changes", _(kLevels[g_diff].label)).c_str(), area.w - 32);
         Figures(f);
     }
 
     // ---- what it will be
     Summary(b);
 
-    Hint(kOk, g_focus == kGo ? "Start" : g_focus == kLeave ? "Back" : Rand(g_focus) && RandomSeed(g_focus - kRand0) ? "Type a seed" : "Change");
-    if (Rand(g_focus) && RandomSeed(g_focus - kRand0)) Hint(kAlt, "New seed");
+    Hint(kOk, g_focus == kGo ? _("Start") : g_focus == kLeave ? _("Back") : Rand(g_focus) && RandomSeed(g_focus - kRand0) ? _("Type a seed") : _("Change"));
+    if (Rand(g_focus) && RandomSeed(g_focus - kRand0)) Hint(kAlt, _("New seed"));
 }
 
 }  // namespace pcui

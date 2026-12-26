@@ -220,6 +220,8 @@ void AddFonts(ImFontAtlas* atlas, float px, const ImFontConfig& base) {
         g_font[i] = atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFaces[i].data), kFaces[i].size, size, &cfg, kText);
         cfg.MergeMode = true;
         atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kGreek), int(sizeof kGreek), size, &cfg, kGreekText);
+        if (const ImWchar* more = LangGlyphs())   // a language's letters past Latin-1, as far as Barlow has them
+            atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kFaces[i].data), kFaces[i].size, size, &cfg, more);
         AddModFonts(atlas, size, cfg);
     }
     for (int i = 0; i < kIcoSizes; ++i) {
@@ -328,7 +330,15 @@ float TextAt(Type t, float k, float x, float mid, ImU32 col, const char* s, Alig
     return Text(t, x, mid, col, s, al);
 }
 
-float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines, bool draw) {
+/* A line may break after a letter of the scripts that write without spaces (Chinese, Japanese, Korean's Hangul too). */
+bool Unspaced(const char* c) {
+    const unsigned char* u = reinterpret_cast<const unsigned char*>(c);
+    if (u[0] < 0xE3 || u[0] > 0xEF || (u[1] & 0xC0) != 0x80) return false;
+    const unsigned cp = (u[0] & 15u) << 12 | (u[1] & 63u) << 6 | (u[2] & 63u);
+    return (cp >= 0x3000 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFF00 && cp <= 0xFFEF);
+}
+
+float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines, bool draw, bool center) {
     const float lh = LineH(t);
     int lines = 0;
     const char* p = s ? s : "";
@@ -337,7 +347,12 @@ float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_
         while (*q && *q != '\n') {   // the last break that still fits
             const char* word = q;
             while (*word == ' ') ++word;
-            while (*word && *word != ' ' && *word != '\n') ++word;
+            while (*word && *word != ' ' && *word != '\n') {
+                const bool cjk = Unspaced(word);
+                ++word;
+                while ((static_cast<unsigned char>(*word) & 0xC0) == 0x80) ++word;
+                if (cjk || Unspaced(word)) break;   // (a break before or after one of them)
+            }
             if (Run(t, 0, 0, 0, p, word, false) > w && best) break;
             best = q = word;
         }
@@ -352,7 +367,7 @@ float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_
                 best = c = n;
             }
         }
-        if (draw) Run(t, x, y + float(lines) * lh, col, p, best, true);
+        if (draw) Run(t, center ? x + (w - Run(t, 0, 0, 0, p, best, false)) * 0.5f : x, y + float(lines) * lh, col, p, best, true);
         ++lines;
         p = best;
         if (*p == '\n') ++p;
@@ -362,9 +377,11 @@ float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_
 }
 
 float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines, bool draw) {
+    // is: as the disc writes it; means: our label for it
     static const struct { const char *is, *means; } kWhom[] = {
-        {"One enemy", "One enemy"}, {"One Enemy", "One enemy"}, {"All enemies", "All enemies"}, {"One ally", "One ally"}, {"All allies", "All allies"},
-        {"Self", "Self"}, {"Single", "One target"}, {"All", "All targets"}, {"Enemies & All Allies", "Everyone"}};
+        {"One enemy", N_("One enemy")}, {"One Enemy", N_("One enemy")}, {"All enemies", N_("All enemies")}, {"One ally", N_("One ally")},
+        {"All allies", N_("All allies")}, {"Self", N_("Self")}, {"Single", N_("One target")}, {"All", N_("All targets")},
+        {"Enemies & All Allies", N_("Everyone")}};
     static const struct { const char* is; ImU32 col; } kElement[] = {
         {"Fire", IM_COL32(255, 132, 76, 255)}, {"Ice", IM_COL32(128, 216, 255, 255)}, {"Lightning", IM_COL32(255, 222, 96, 255)},
         {"Beam", IM_COL32(150, 172, 255, 255)}, {"Spirit", IM_COL32(204, 146, 255, 255)}};
@@ -383,8 +400,8 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
     if (!tag.empty())
         for (auto& k : kWhom) if (tag[0] == k.is) whom = k.means;
     if (!whom) return Para(t, x, y, w, col, s, max_lines, draw);
-    tag[0] = whom;
-    if (tag.size() > 1 && tag[1] == "ally") tag[0] += " or ally", tag.erase(tag.begin() + 1);
+    tag[0] = _(whom);
+    if (tag.size() > 1 && tag[1] == "ally") tag[0] = TS("%s or ally", _(whom)), tag.erase(tag.begin() + 1);   // TR: %s: "One enemy"
     float at = x, top = y, h;
     {   // the tags are labels, at the menus' size: not that of the sentences under them
         const TextScale label(0);
@@ -392,10 +409,12 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
         for (std::string& one : tag) {
             if (!one.compare(0, 9, "W (Press ")) {      // two of them on everybody, for a turn's six points
                 const size_t g = one.find("\xee\x80");
-                one = "W-Item: " + (g == std::string::npos ? std::string() : one.substr(g, 3) + " ") + "at 6 AP";
-            } else if (one == "S") one = "Status";
+                // TR: a tag of a move: it takes the W-Item's button (%s, its picture) and all of a turn's six action points
+                one = g == std::string::npos ? std::string(_("W-Item: at 6 AP")) : TS("W-Item: %s at 6 AP", one.substr(g, 3).c_str());
+            } else if (one == "S") one = _("Status");
             ImU32 ink = c::kText2;
             for (auto& e : kElement) if (!one.compare(0, std::strlen(e.is), e.is)) ink = e.col;
+            one = _(one.c_str());   // the disc's words of a move (Near, Hit, Lightning...): the battle display's, translated there too
             const float tw = TextW(kLabel, one.c_str()) + 24;
             if (at > x && at + tw > x + w) at = x, top += h + 7;
             if (draw) {
@@ -410,17 +429,13 @@ float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int 
     return top - y + (end ? Para(t, x, top, w, col, end + 1, max_lines, draw) : -12);
 }
 
-std::string Group(int64_t v) {
-    char b[32];
-    std::snprintf(b, sizeof b, "%lld", static_cast<long long>(v < 0 ? -v : v));
-    std::string o;
-    const int n = int(std::strlen(b));
-    for (int i = 0; i < n; ++i) {
-        if (i && (n - i) % 3 == 0) o += ',';
-        o += b[i];
-    }
-    return v < 0 ? "-" + o : o;
+std::string Group(int64_t v) {   // the language's thousands mark (xsg_lang.h)
+    char b[48];
+    xsg_lang_group(b, sizeof b, static_cast<long long>(v));
+    return b;
 }
+
+bool HasLetter(unsigned c) { return g_font[kBody] && g_font[kBody]->FindGlyphNoFallback(ImWchar(c)); }
 
 void Num(Type t, float right, float mid, ImU32 col, int v, const char* suffix) {
     if (suffix && *suffix) {
@@ -830,11 +845,25 @@ static float HintGlyph(int btn, float x, float cy, bool draw) {
     return m < 0 ? 0 : PadButton(m, x, cy, h, draw);
 }
 
+float HintsW() {
+    float w = 0, x = 0;
+    for (const HintItem& h : g_hints) {
+        const float pw = HintGlyph(h.btn, x, 0, false);
+        w += pw + (pw > 0 ? 9 : 0) + TextW(kLabel, h.label.c_str()) + (ui.device == kMouse ? 30 : 36);
+    }
+    return w;
+}
+
 void HintsDraw(const R& bar) {
     const bool mouse = ui.device == kMouse;
-    float x = bar.x;
+    float x = bar.x, k = 1;
+    if (const float all = HintsW(); all > bar.w + 1) {          // longer words than fit: the labels give up the room
+        float words = 0;
+        for (const HintItem& h : g_hints) words += TextW(kLabel, h.label.c_str());
+        if (words > 0) k = std::max(0.35f, 1 - (all - bar.w) / words);
+    }
     for (const HintItem& h : g_hints) {
-        const float pw = HintGlyph(h.btn, x, bar.cy(), false), tw = TextW(kLabel, h.label.c_str()), gap = pw > 0 ? 9 : 0;
+        const float pw = HintGlyph(h.btn, x, bar.cy(), false), tw = TextW(kLabel, h.label.c_str()) * k, gap = pw > 0 ? 9 : 0;
         const float hh = std::max(44.0f, 27 * TypeK(kLabel) + 17);
         const R hot = mouse ? R{x - 8, bar.cy() - hh * 0.5f, pw + gap + tw + 16, hh} : R{x - 8, bar.y, pw + tw + 26, bar.h};
         const bool over = Over(hot);
@@ -845,7 +874,7 @@ void HintsDraw(const R& bar) {
         if (now) Again(Key("hint press", h.btn)), Since(Key("hint press", h.btn));
         const double down = g_born.count(Key("hint press", h.btn)) ? Since(Key("hint press", h.btn)) : 1;
         HintGlyph(h.btn, x, bar.cy() + (ui.motion ? 3 * float(std::exp(-down * 16)) : 0), true);
-        Text(kLabel, x + pw + gap, bar.cy(), over || mouse ? c::kText : c::kText2, h.label.c_str());
+        Text(kLabel, x + pw + gap, bar.cy(), over || mouse ? c::kText : c::kText2, h.label.c_str(), kL, k < 1 ? tw : 0);
         if (over && ui.nav.click) PressNext(Btn(h.btn));   // as the button itself, next frame
         x += pw + gap + tw + (mouse ? 30 : 36);
     }
@@ -971,14 +1000,22 @@ void ListScrollbar(List& l, const R& area, float row_h, int n) {
     Fill({track.x, area.y + (area.h - h) * (l.scroll / room), track.w, h}, Over(grab) || l.dragging ? c::kText2 : c::kText3);
 }
 
+static float g_tabs_end;
+float TabsEnd() { return g_tabs_end; }
+
 bool Tabs(const R& r, const char* const* names, int n, int* cur, Type t, float pad, const uint32_t dim) {
-    float x = r.x, to = r.x, tow = 0;
+    float x = r.x, to = r.x, tow = 0, sum = 0;
     bool changed = false;
+    for (int i = 0; i < n; ++i) sum += TextW(t, _(names[i]));   // the names are a table's (N_): translated here
+    // a language's names too long for the row (the next tab's button after it): each its share, its name fitted to it
+    const float room = r.w - 80 - float(n) * (pad * 2 + 4), k = sum > room && room > 0 ? room / sum : 1;
+    auto width = [&](int i) { return TextW(t, _(names[i])) * k + pad * 2; };
     for (int i = 0; i < n; ++i) {
-        const float w = TextW(t, names[i]) + pad * 2;
+        const float w = width(i);
         if (i == *cur) to = x, tow = w;
         x += w + 4;
     }
+    g_tabs_end = x;
     // the slab slides over to the new one, and the words turn dark as it reaches them
     const R s{Ease(Key("tabs x", int(r.x), int(r.y)), to, 34), r.y, Ease(Key("tabs w", int(r.x), int(r.y)), tow, 34), r.h};
     if (tow > 0) {
@@ -987,12 +1024,12 @@ bool Tabs(const R& r, const char* const* names, int n, int* cur, Type t, float p
     }
     x = r.x;
     for (int i = 0; i < n; ++i) {
-        const float w = TextW(t, names[i]) + pad * 2;
+        const float w = width(i);
         const R q{x, r.y, w, r.h};
         const bool on = i == *cur, off = (dim >> i) & 1;
         const float under = std::clamp((std::min(s.r(), q.r()) - std::max(s.x, q.x)) / q.w, 0.0f, 1.0f);
         if (!on && Over(q)) Slab(q, kHover);
-        Text(t, q.cx(), q.cy(), Mix(off ? c::kText3 : c::kText2, c::kInk, under > 0.5f ? 1.0f : 0.0f), names[i], kC);
+        Text(t, q.cx(), q.cy(), Mix(off ? c::kText3 : c::kText2, c::kInk, under > 0.5f ? 1.0f : 0.0f), _(names[i]), kC, k < 1 ? w - pad * 2 : 0);
         if (!on && Clicked(q)) { *cur = i; changed = true; Sfx(PM_SFX_MOVE); }
         x += w + 4;
     }

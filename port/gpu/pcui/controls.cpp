@@ -48,7 +48,10 @@ std::string Label(const Cell& c) { return xsginput::SrcLabel(c.pad, c.codes); }
 /* The other things it does now, by their rows' names */
 std::string Doing(const std::vector<uint32_t>& v) {
     std::string s;
-    for (size_t i = 0; i < v.size(); ++i) s += (i ? (i + 1 == v.size() ? " and \"" : ", \"") : "\"") + std::string(BindName(v[i])) + "\"";
+    for (size_t i = 0; i < v.size(); ++i) {
+        const std::string q = "\"" + std::string(BindName(v[i])) + "\"";
+        s = i == 0 ? q : i + 1 == v.size() ? TS("%s and %s", s.c_str(), q.c_str()) : TS("%s, %s", s.c_str(), q.c_str());
+    }
     return s;
 }
 
@@ -63,7 +66,7 @@ void Put(const Cell& now, int how) {
         for (const uint32_t o : was) xsginput::Bind(g_ask.old.pad, g_ask.old.codes, o, false, false);
     xsginput::SaveBinds();
     if (how == 1 && !was.empty())
-        Toast((g_ask.old.set ? Doing(was) + " is on " + Label(g_ask.old) + " now." : Label(now) + " no longer does " + Doing(was) + ".").c_str(), false, false);
+        Toast((g_ask.old.set ? TS("%s is on %s now.", Doing(was).c_str(), Label(g_ask.old).c_str()) : TS("%s no longer does %s.", Label(now).c_str(), Doing(was).c_str())).c_str(), false, false);
 }
 
 void Got(std::vector<int> codes) {
@@ -76,7 +79,7 @@ void Got(std::vector<int> codes) {
     std::vector<uint32_t> was = xsginput::Targets(now.pad, now.codes, Fight(g_ask.target));
     was.erase(std::remove(was.begin(), was.end(), g_ask.target), was.end());
     if (was.empty()) { Put(now, 0); return; }
-    AskChoice(Label(now) + " already does " + Doing(was), {"Swap", "Keep both", "Cancel"}, [now](int k) {
+    AskChoice(TS("%s already does %s", Label(now).c_str(), Doing(was).c_str()), {_("Swap"), _("Keep both"), _("Cancel")}, [now](int k) {
         if (k < 2) Put(now, k == 0 ? 1 : 2);
     });
 }
@@ -84,26 +87,26 @@ void Got(std::vector<int> codes) {
 int KeyCount(uint32_t t) { return int(xsginput::Sources(t, false).size()); }
 bool KeepsConfirm(uint32_t t, bool pad) {
     if (t != kCircle || pad || KeyCount(t) > 1) return true;
-    Toast("Something has to confirm. Choose another key instead.", true);
+    Toast(_("Something has to confirm. Choose another key instead."), true);
     return false;
 }
 
 /* The mode's choices: normal, toggle, turbo at three speeds (presses a second) */
 const struct { const char* name; int mode; } kModes[] = {
-    {"Normal", 0}, {"Toggle", 1}, {"Turbo, slow", 5}, {"Turbo", 10}, {"Turbo, fast", 15},
+    {N_("Normal"), 0}, {N_("Toggle"), 1}, {N_("Turbo, slow"), 5}, {N_("Turbo"), 10}, {N_("Turbo, fast"), 15},
 };
 std::string ModeName(uint32_t t) {
-    if (t == (xsginput::kAct | xsginput::kFastForward)) return xsgcfg::GetBool("game.turbo_toggle") ? "Toggle" : "Hold";
+    if (t == (xsginput::kAct | xsginput::kFastForward)) return xsgcfg::GetBool("game.turbo_toggle") ? _("Toggle") : _("Hold");
     const int m = xsginput::Mode(t);
     for (auto& k : kModes)
-        if (k.mode == m) return k.name;
-    char b[32];
-    std::snprintf(b, sizeof b, "Turbo, %d a second", m);
+        if (k.mode == m) return _(k.name);
+    char b[96];
+    TF(b, sizeof b, "Turbo, %d a second", m);
     return b;
 }
 void ModeMenu(uint32_t t, const std::string& name) {
     if (t == (xsginput::kAct | xsginput::kFastForward)) {   // fast-forward's own: while held, or on and off
-        AskChoice(name + ": mode", {"Hold", "Toggle"}, [](int k) { xsgcfg::Set("game.turbo_toggle", k ? "1" : "0"); },
+        AskChoice(TS("%s: mode", name.c_str()), {_("Hold"), _("Toggle")}, [](int k) { xsgcfg::Set("game.turbo_toggle", k ? "1" : "0"); },
                   xsgcfg::GetBool("game.turbo_toggle"));
         return;
     }
@@ -111,9 +114,9 @@ void ModeMenu(uint32_t t, const std::string& name) {
     int at = 0;
     for (auto& k : kModes) {
         if (k.mode == xsginput::Mode(t)) at = int(v.size());
-        v.push_back(k.name);
+        v.push_back(_(k.name));
     }
-    AskChoice(name + ": mode", v, [t](int k) { xsginput::SetMode(t, kModes[k].mode); }, at);
+    AskChoice(TS("%s: mode", name.c_str()), v, [t](int k) { xsginput::SetMode(t, kModes[k].mode); }, at);
 }
 #endif
 
@@ -209,15 +212,15 @@ void SwitchTo(const std::string& name) {
             Stash();
             Clear();
             Unstash(id);
-            Applied("Controls: " + name);
+            Applied(TS("Controls: %s", name.c_str()));
             return;
         }
 }
 /* A name for a profile: ok, or why not */
 const char* Bad(const std::string& n) {
-    if (n.empty()) return "A profile needs a name.";
-    if (n.size() > kNameMax) return "That name is too long.";
-    if (Taken(n)) return "A profile has that name already.";
+    if (n.empty()) return _("A profile needs a name.");
+    if (n.size() > kNameMax) return _("That name is too long.");
+    if (Taken(n)) return _("A profile has that name already.");
     return nullptr;
 }
 void Named(const char* title, const char* verb, std::function<void(const std::string&)> fn) {
@@ -285,7 +288,7 @@ float DrawCell(const Cell& c, float cx, float cy, float h, float maxw, ImU32 col
 
 void BindStart(uint32_t t, const char* name, int cell) {
     if (cell == 2 && Fight(t)) {
-        Toast("On a controller this follows the bindings of L1, R1, L2, R2, Confirm, Cancel and Menu.", false, false);
+        Toast(_("On a controller this follows the bindings of L1, R1, L2, R2, Confirm, Cancel and Menu."), false, false);
         return;
     }
     const Cells cs = CellsOf(t);
@@ -312,20 +315,20 @@ void BindMenu(uint32_t t, const char* name_) {
     const std::string name = name_;
     struct Item { std::string text; std::function<void()> fn; bool dim = false; };
     std::vector<Item> items;
-    items.push_back({"Add a key or key combination", [t, name] { BindStart(t, name.c_str(), 3); g_ask.kind = 1; }});
-    if (!Fight(t)) items.push_back({"Add a controller button or combination", [t, name] { BindStart(t, name.c_str(), 3); g_ask.kind = 2; }});
+    items.push_back({_("Add a key or key combination"), [t, name] { BindStart(t, name.c_str(), 3); g_ask.kind = 1; }});
+    if (!Fight(t)) items.push_back({_("Add a controller button or combination"), [t, name] { BindStart(t, name.c_str(), 3); g_ask.kind = 2; }});
     for (const bool pad : {false, true}) {
         if (pad && Fight(t)) break;
         for (const auto& codes : xsginput::Sources(t, pad))
-            items.push_back({"Remove " + xsginput::SrcLabel(pad, codes), [t, pad, codes] {
+            items.push_back({TS("Remove %s", xsginput::SrcLabel(pad, codes).c_str()), [t, pad, codes] {
                                  if (!KeepsConfirm(t, pad)) return;
                                  xsginput::Unbind(pad, codes, t);
                                  xsginput::SaveBinds();
                              }});
     }
     if (Moded(t) || t == (xsginput::kAct | xsginput::kFastForward))
-        items.push_back({"Mode: " + ModeName(t), [t, name] { ModeMenu(t, name); }});
-    items.push_back({"Back to default", [t] { xsginput::ResetOne(t); }, xsginput::IsDefault(t)});
+        items.push_back({TS("Mode: %s", ModeName(t).c_str()), [t, name] { ModeMenu(t, name); }});
+    items.push_back({_("Back to default"), [t] { xsginput::ResetOne(t); }, xsginput::IsDefault(t)});
     std::vector<std::string> names;
     uint32_t dim = 0;
     for (size_t i = 0; i < items.size() && i < 32; ++i) {
@@ -340,20 +343,21 @@ void BindDraw() {
     const double left = kAskTime - (ui.t - g_ask.t);
     if (left <= 0) { g_ask.kind = 0; Sfx(PM_SFX_BACK); return; }
     Fill({0, 0, ui.W, ui.H}, IM_COL32(3, 6, 12, 150));
-    const std::string title = std::string(g_ask.kind == 1 ? "Press a key for \"" : "Press a button for \"") + g_ask.name + "\"";
+    const std::string title = g_ask.kind == 1 ? TS("Press a key for \"%s\"", g_ask.name.c_str()) : TS("Press a button for \"%s\"", g_ask.name.c_str());
     const float w = std::max(TextW(kHead, title.c_str()) + 96, 640.0f);
     const R r{(ui.W - w) * 0.5f, (ui.H - 236) * 0.5f, w, 236};
     Fill(r, IM_COL32(17, 25, 42, 252), 22);
     Fill({r.x, r.y, r.w, 4}, c::kGold);
     Text(kHead, r.x + 44, r.y + 58, c::kText, title.c_str(), kL, r.w - 88);
-    Text(kBody, r.x + 44, r.y + 104, c::kText2, g_ask.kind == 1 ? "Hold several keys together for a combination." : "Hold several buttons together for a combination.");
+    Text(kBody, r.x + 44, r.y + 104, c::kText2, g_ask.kind == 1 ? _("Hold several keys together for a combination.") : _("Hold several buttons together for a combination."));
     if (!g_ask.got.empty()) {
         Cell c;
         c.pad = g_ask.kind == 2, c.set = true, c.codes = g_ask.got;
         DrawCell(c, r.cx(), r.y + 146, 30, r.w - 88, c::kText);
     } else {
         char b[64];
-        std::snprintf(b, sizeof b, g_ask.kind == 1 ? "Esc or a click cancels. %d" : "A click cancels. %d", int(left) + 1);
+        if (g_ask.kind == 1) TF(b, sizeof b, "Esc or a click cancels. %d", int(left) + 1);
+        else TF(b, sizeof b, "A click cancels. %d", int(left) + 1);
         Text(kBody, r.x + 44, r.y + 146, c::kText3, b);
     }
     Fill({r.x + 44, r.y + 192, r.w - 88, 5}, c::kWell);
@@ -362,18 +366,17 @@ void BindDraw() {
 void BindCancel() { g_ask.kind = 0; }
 
 void BindDetail(R& in, uint32_t t) {
-    const auto line = [&](const char* what, const std::string& s) {
-        const std::string all = std::string(what) + s;
+    const auto line = [&](const std::string& all) {
         in.top(Para(kBody, in.x, in.y, in.w, c::kText2, all.c_str(), 4) + 10);
     };
     for (const bool pad : {false, true}) {
         if (pad && Fight(t)) break;
         std::string s;
         for (const auto& codes : xsginput::Sources(t, pad)) s += (s.empty() ? "" : ", ") + xsginput::SrcLabel(pad, codes);
-        line(pad ? "Controller: " : "Keys: ", s.empty() ? "none" : s);
+        line(pad ? TS("Controller: %s", s.empty() ? _("none") : s.c_str()) : TS("Keys: %s", s.empty() ? _("none") : s.c_str()));
     }
-    if (Moded(t) && xsginput::Mode(t)) line("Mode: ", ModeName(t));
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "More keys, combinations and the mode are in the row's own menu.", 3) + 14);
+    if (Moded(t) && xsginput::Mode(t)) line(TS("Mode: %s", ModeName(t).c_str()));
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("More keys, combinations and the mode are in the row's own menu."), 3) + 14);
 }
 #else
 Cells CellsOf(uint32_t) { return {}; }
@@ -400,12 +403,12 @@ bool BindKey(int scancode, bool down) {
     if (g_ask.kind != 1) return true;
     if (down && scancode == SDL_SCANCODE_ESCAPE && g_ask.got.empty()) { g_ask.kind = 0; Sfx(PM_SFX_BACK); return true; }
     static const struct { SDL_Scancode sc; const char* why; } kTaken[] = {
-        {SDL_SCANCODE_F1, "F1 opens this screen."}, {SDL_SCANCODE_F5, "F5 is quick save."},
-        {SDL_SCANCODE_F9, "F9 is quick load."}, {SDL_SCANCODE_F10, "F10 is the performance overlay."},
+        {SDL_SCANCODE_F1, N_("F1 opens this screen.")}, {SDL_SCANCODE_F5, N_("F5 is quick save.")},
+        {SDL_SCANCODE_F9, N_("F9 is quick load.")}, {SDL_SCANCODE_F10, N_("F10 is the performance overlay.")},
     };
     for (auto& k : kTaken)
         if (k.sc == scancode) {
-            if (down) Toast(k.why, true);
+            if (down) Toast(_(k.why), true);
             return true;
         }
     const bool had = std::count(g_ask.got.begin(), g_ask.got.end(), scancode) > 0;
@@ -449,7 +452,7 @@ void StickPicture(R& in) {
     int raw[6];
     uint8_t given[4];
     if (!xsginput::StickView(raw, given)) {
-        in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Connect a controller to see its sticks here.", 3) + 14);
+        in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("Connect a controller to see its sticks here."), 3) + 14);
         return;
     }
     const float rad = std::min(in.w * 0.2f, 74.0f);
@@ -464,7 +467,7 @@ void StickPicture(R& in) {
         Disc(cx + rad * float(raw[2 * s]) / 32767, cy + rad * float(raw[2 * s + 1]) / 32767, 6, c::kText3);
         const int gx = s ? given[0] : given[2], gy = s ? given[1] : given[3];
         Disc(cx + rad * float(gx - 128) / 128, cy + rad * float(gy - 128) / 128, 8, c::kGold);
-        Text(kMicro, cx, area.y + rad * 2 + 22, c::kText3, s ? "Right stick" : "Left stick", kC);
+        Text(kMicro, cx, area.y + rad * 2 + 22, c::kText3, s ? _("Right stick") : _("Left stick"), kC);
         // the trigger under it, with the line it has to pass
         const R bar{cx - rad, area.y + rad * 2 + 44, rad * 2, 8};
         Fill(bar, c::kWell);
@@ -472,7 +475,7 @@ void StickPicture(R& in) {
         const float tx = bar.x + bar.w * float(xsgcfg::GetInt(s ? "gamepad.trigger_threshold_right" : "gamepad.trigger_threshold")) / 32767;
         Line(tx, bar.y - 4, tx, bar.b() + 4, c::kText, 2);
     }
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Gray: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger.", 4) + 14);
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, _("Gray: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger."), 4) + 14);
 #else
     (void)in;
 #endif
@@ -492,40 +495,40 @@ void ProfileMenu() {
         v.push_back(n);
     }
     const size_t first = v.size();
-    for (const char* s : {"New profile", "Copy this profile", "Rename this profile", "Delete this profile"}) v.push_back(s);
+    for (const char* s : {N_("New profile"), N_("Copy this profile"), N_("Rename this profile"), N_("Delete this profile")}) v.push_back(_(s));
     const uint32_t dim = names.size() < 2 ? 1u << (first + 3) : 0;
-    AskChoice("Control profile", v, [names, first](int k) {
+    AskChoice(_("Control profile"), v, [names, first](int k) {
         if (size_t(k) < first) { SwitchTo(names[size_t(k)]); return; }
         switch (size_t(k) - first) {
         case 0:   // from the defaults
-            Named("New control profile", "Make", [](const std::string& n) {
+            Named(_("New control profile"), C_("verb", "Make"), [](const std::string& n) {
                 Stash();
                 Clear();
                 xsgcfg::Set("gamepad.profile", n);
-                Applied("Controls: " + n + ", with the default bindings.");
+                Applied(TS("Controls: %s, with the default bindings.", n.c_str()));
             });
             break;
         case 1:   // the one in use goes on under the new name; the old one keeps what it had
-            Named("Copy of this control profile", "Copy", [](const std::string& n) {
+            Named(_("Copy of this control profile"), C_("verb", "Copy"), [](const std::string& n) {
                 Stash();
                 xsgcfg::Set("gamepad.profile", n);
-                Applied("Controls: " + n);
+                Applied(TS("Controls: %s", n.c_str()));
             });
             break;
         case 2:
-            Named("Rename this control profile", "Rename", [](const std::string& n) {
+            Named(_("Rename this control profile"), C_("verb", "Rename"), [](const std::string& n) {
                 xsgcfg::Set("gamepad.profile", n);
-                Applied("Controls: " + n);
+                Applied(TS("Controls: %s", n.c_str()));
             });
             break;
         default:
-            AskYes(("Delete \"" + ProfileName() + "\"?").c_str(), "Its bindings and settings will be lost.", "Delete", [] {
+            AskYes(TS("Delete \"%s\"?", ProfileName().c_str()), _("Its bindings and settings will be lost."), _("Delete"), [] {
                 const auto st = Stashed();
                 if (st.empty()) return;
                 const auto to = std::find_if(st.begin(), st.end(), [](auto& e) { return e.second == "Default"; });
                 Clear();
                 Unstash(to != st.end() ? to->first : st.begin()->first);
-                Applied("Controls: " + ProfileName());
+                Applied(TS("Controls: %s", ProfileName().c_str()));
             }, true);
             break;
         }
@@ -533,7 +536,7 @@ void ProfileMenu() {
 }
 void NextProfile() {
     const std::vector<std::string> v = Names();
-    if (v.size() < 2) { Toast("There is one control profile. Make more in Settings, Controls.", false, false); return; }
+    if (v.size() < 2) { Toast(_("There is one control profile. Make more in Settings, Controls."), false, false); return; }
     for (size_t i = 0; i < v.size(); ++i)
         if (Lower(v[i]) == Lower(ProfileName())) { SwitchTo(v[(i + 1) % v.size()]); return; }
 }
@@ -541,22 +544,22 @@ void NextProfile() {
 void MinimapSwitch() {
     const bool on = !xsgcfg::GetBool("display.minimap");
     xsgcfg::Set("display.minimap", on ? "1" : "0");
-    Toast(on ? "Minimap on." : "Minimap off.", false, false);
+    Toast(on ? _("Minimap on.") : _("Minimap off."), false, false);
 }
 
 /* ------------------------------------------------------------- the controller that plays */
 std::string DeviceName() {
     const std::string d = xsgcfg::Get("gamepad.device");
-    if (d == "all" || d.empty()) return "All";
-    if (d == "last") return "The last one used";
+    if (d == "all" || d.empty()) return _("All");
+    if (d == "last") return _("The last one used");
 #ifdef XSG_GPU_SDL
     for (auto& [guid, name] : xsginput::PadList())
         if (guid == d) return name;
 #endif
-    return "Not connected";
+    return _("Not connected");
 }
 void DeviceMenu() {
-    std::vector<std::string> v = {"All", "The last one used"}, ids = {"all", "last"};
+    std::vector<std::string> v = {_("All"), _("The last one used")}, ids = {"all", "last"};
 #ifdef XSG_GPU_SDL
     for (auto& [guid, name] : xsginput::PadList())
         if (std::find(ids.begin(), ids.end(), guid) == ids.end()) v.push_back(name), ids.push_back(guid);
@@ -565,7 +568,7 @@ void DeviceMenu() {
     int at = 0;
     for (size_t i = 0; i < ids.size(); ++i)
         if (ids[i] == d) at = int(i);
-    AskChoice("Controller", v, [ids](int k) {
+    AskChoice(_("Controller"), v, [ids](int k) {
         xsgcfg::Set("gamepad.device", ids[size_t(k)]);
 #ifdef XSG_GPU_SDL
         xsginput::SettingsChanged();

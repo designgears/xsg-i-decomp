@@ -50,7 +50,7 @@ std::string g_copied;
 R g_panel_r;
 
 enum Tab { kRoom, kPeople, kScripts, kSound, kFiles, kLines, kTabs };
-const char* const kTabNames[kTabs] = {"Room", "People", "Scripts", "Sound", "Files", "Lines"};
+const char* const kTabNames[kTabs] = {N_("Room"), N_("People"), N_("Scripts"), N_("Sound"), N_("Files"), N_("Lines")};
 List g_list[kTabs];
 
 /* The game's, when it changed (the seqlock of hud_shared.h); true: it changed within the last second */
@@ -89,7 +89,7 @@ std::string Fmt(const char* f, ...) {
 }
 std::string Ago(uint32_t frame) {
     const double s = double(int32_t(g_now.h.frame - frame)) / 60.0;
-    return s < 1 ? "just now" : s < 60 ? Fmt("%.0f s ago", s) : Fmt("%.0f min ago", s / 60);
+    return s < 1 ? _("just now") : s < 60 ? TS("%.0f s ago", s) : TS("%.0f min ago", s / 60);
 }
 /* The room's facing as a compass: the game's 0 looks along +z, the angle grows to the right */
 int Degrees(float rad) { return (int(std::lround(rad * 57.29578f)) % 360 + 360) % 360; }
@@ -101,18 +101,18 @@ const char* NameOf(int slot) {
 
 void Room(std::vector<Item>& v) {
     const char* here = AreaHereName();
-    v.push_back({g_now.scene[0] ? g_now.scene : "-", "Room (its scene's name)", AreaName()});
-    if (here[0]) v.push_back({here, "Room's name on the map"});
-    if (g_now.map[0]) v.push_back({g_now.map, "Map"});
+    v.push_back({g_now.scene[0] ? g_now.scene : "-", _("Room (its scene's name)"), AreaName()});
+    if (here[0]) v.push_back({here, _("Room's name on the map")});
+    if (g_now.map[0]) v.push_back({g_now.map, _("Map")});
     if (g_now.field)
-        v.push_back({Fmt("%.2f, %.2f, %.2f   facing %d\xc2\xb0", g_now.x, g_now.y, g_now.z, Degrees(g_now.facing)), "Leader's place (x, y, z in meters)"});
-    Item h{"Story flags that changed", "", "", c::kText2, -1, true};
+        v.push_back({TS("%.2f, %.2f, %.2f   facing %d\xc2\xb0", g_now.x, g_now.y, g_now.z, Degrees(g_now.facing)), _("Leader's place (x, y, z in meters)")});
+    Item h{_("Story flags that changed"), "", "", c::kText2, -1, true};
     v.push_back(h);
-    if (!g_now.flags) v.push_back({"None yet", "Since the inspector was turned on, or its lists cleared"});
+    if (!g_now.flags) v.push_back({_("None yet"), _("Since the inspector was turned on, or its lists cleared")});
     for (int i = 0; i < g_now.flags && i < INS_FLAGS; ++i) {
         const InsFlag& f = g_now.flag[i];
-        Item it{f.count > 1 ? Fmt("Flag %d (%d bits): %d \xe2\x86\x92 %d", f.bit, f.count, f.was, f.now) : Fmt("Flag %d: %d \xe2\x86\x92 %d", f.bit, f.was, f.now),
-                f.by[0] ? Fmt("Set by %s, %s", f.by, Ago(f.frame).c_str()) : Fmt("Set by the game, %s", Ago(f.frame).c_str())};
+        Item it{f.count > 1 ? TS("Flag %d (%d bits): %d \xe2\x86\x92 %d", f.bit, f.count, f.was, f.now) : TS("Flag %d: %d \xe2\x86\x92 %d", f.bit, f.was, f.now),
+                f.by[0] ? TS("Set by %s, %s", f.by, Ago(f.frame).c_str()) : TS("Set by the game, %s", Ago(f.frame).c_str())};
         v.push_back(it);
     }
 }
@@ -121,16 +121,17 @@ void People(std::vector<Item>& v) {
     for (int i = 0; i < g_now.actors && i < INS_ACTORS; ++i) {
         const InsActor& a = g_now.actor[i];
         Item it;
-        it.main = Fmt("%d  %s", a.slot, a.name[0] ? a.name : "(no script)");
-        if (a.flags & INS_ACT_HELD) it.main += Fmt("   held by %d", a.parent);
-        it.sub = Fmt("%s   %.2f, %.2f, %.2f   %d\xc2\xb0   motion %d", a.model[0] ? a.model : "model not known", a.x, a.y, a.z, Degrees(a.facing), a.motion);
-        if (a.flags & INS_ACT_MOD) it.tag = "mod", it.tag_col = c::kGold;
-        else if (a.flags & INS_ACT_LEADER) it.tag = "leader", it.tag_col = c::kHp;
-        else if (a.flags & INS_ACT_HIDDEN) it.tag = "hidden", it.tag_col = c::kText3;
+        it.main = Fmt("%d  %s", a.slot, a.name[0] ? a.name : _("(no script)"));
+        if (a.flags & INS_ACT_HELD) it.main += TS("   held by %d", a.parent);
+        it.sub = TS("%s   %.2f, %.2f, %.2f   %d\xc2\xb0   motion %d", a.model[0] ? a.model : _("model not known"), a.x, a.y, a.z, Degrees(a.facing), a.motion);
+        // TR: the tags of a person: mod (added by a mod), leader (the one the player walks), hidden (not on the screen)
+        if (a.flags & INS_ACT_MOD) it.tag = _("mod"), it.tag_col = c::kGold;
+        else if (a.flags & INS_ACT_LEADER) it.tag = _("leader"), it.tag_col = c::kHp;
+        else if (a.flags & INS_ACT_HIDDEN) it.tag = _("hidden"), it.tag_col = c::kText3;
         it.mark = a.slot;
         v.push_back(it);
     }
-    if (v.empty()) v.push_back({"Nobody", "Nobody is in the room, or it is not a field."});
+    if (v.empty()) v.push_back({_("Nobody"), _("Nobody is in the room, or it is not a field.")});
 }
 
 void Scripts(std::vector<Item>& v) {
@@ -138,28 +139,28 @@ void Scripts(std::vector<Item>& v) {
         const InsThread& t = g_now.thread[i];
         Item it;
         it.main = t.method[0] ? Fmt("%s.%s", t.cls[0] ? t.cls : "?", t.method) : std::string(t.cls[0] ? t.cls : "?");
-        if (t.pc >= 0) it.main += Fmt("   at 0x%x", unsigned(t.pc));
-        it.sub = t.actor >= 0 ? Fmt("For %d %s", t.actor, NameOf(t.actor)) : std::string("For the room");
-        it.sub += Fmt(", %d deep", t.depth);
-        if (t.file[0]) it.sub += Fmt(", in %s", t.file);
-        if (!t.depth) it.tag = "idle", it.tag_col = c::kText3;
-        else if (t.waiting) it.tag = "waits", it.tag_col = c::kText3;
+        if (t.pc >= 0) it.main += TS("   at 0x%x", unsigned(t.pc));
+        it.sub = t.actor >= 0 ? TS("For %d %s", t.actor, NameOf(t.actor)) : std::string(_("For the room"));
+        it.sub += TS(", %d deep", t.depth);
+        if (t.file[0]) it.sub += TS(", in %s", t.file);
+        if (!t.depth) it.tag = _("idle"), it.tag_col = c::kText3;
+        else if (t.waiting) it.tag = _("waits"), it.tag_col = c::kText3;
         it.mark = t.actor;
         v.push_back(it);
     }
-    if (v.empty()) v.push_back({"No script runs", ""});
+    if (v.empty()) v.push_back({_("No script runs"), ""});
 }
 
 void Sound(std::vector<Item>& v) {
     for (int i = 0; i < g_now.sounds && i < INS_SOUNDS; ++i) {
         const InsSound& s = g_now.sound[i];
-        Item it{s.file[0] ? s.file : "(file not known)",
-                s.kind == INS_SND_MUSIC ? Fmt("Music, channel %d", s.channel) : s.kind == INS_SND_EFFECTS ? Fmt("Sound effects, bank %d", s.channel)
-                                                                                                    : std::string("Streamed (a voice, music or a film)")};
-        if (s.mod) it.tag = "mod", it.tag_col = c::kGold;
+        Item it{s.file[0] ? s.file : _("(file not known)"),
+                s.kind == INS_SND_MUSIC ? TS("Music, channel %d", s.channel) : s.kind == INS_SND_EFFECTS ? TS("Sound effects, bank %d", s.channel)
+                                                                                                    : std::string(_("Streamed (a voice, music or a film)"))};
+        if (s.mod) it.tag = _("mod"), it.tag_col = c::kGold;
         v.push_back(it);
     }
-    if (v.empty()) v.push_back({"Nothing is playing", ""});
+    if (v.empty()) v.push_back({_("Nothing is playing"), ""});
 }
 
 void Files(std::vector<Item>& v) {
@@ -167,29 +168,29 @@ void Files(std::vector<Item>& v) {
         const InsFile& f = g_now.file[i];
         Item it{f.path};
         const bool stream = (f.kind & 0xff) == INS_FILE_STREAM;
-        it.sub = Fmt("%s %s", stream ? "Streamed" : "Read", Ago(f.frame).c_str());
-        if (f.size) it.sub += ", " + Group(f.size) + " bytes";
-        if (f.kind & INS_FILE_MOD) it.sub += Fmt(", from %s", f.from), it.tag = "mod", it.tag_col = c::kGold;
-        else if (f.kind & INS_FILE_TEXT) it.tag = "mod text", it.tag_col = c::kGold;
+        it.sub = stream ? TS("Streamed %s", Ago(f.frame).c_str()) : TS("Read %s", Ago(f.frame).c_str());
+        if (f.size) it.sub += TS(", %s bytes", Group(f.size).c_str());
+        if (f.kind & INS_FILE_MOD) it.sub += TS(", from %s", f.from), it.tag = _("mod"), it.tag_col = c::kGold;
+        else if (f.kind & INS_FILE_TEXT) it.tag = _("mod text"), it.tag_col = c::kGold;
         v.push_back(it);
     }
-    if (v.empty()) v.push_back({"Nothing read yet", "Go through a door or talk to somebody."});
+    if (v.empty()) v.push_back({_("Nothing read yet"), _("Go through a door or talk to somebody.")});
 }
 
 void Lines(std::vector<Item>& v) {
     static const struct { uint32_t bit; const char* name; const char* sub; } kAll[] = {
-        {INS_LINE_WALLS, "Walls", "Where the floor ends: the leader cannot walk past these lines."},
-        {INS_LINE_FLOOR, "Floor", "The triangles of the floor the leader walks on."},
-        {INS_LINE_DOORS, "Doors and triggers", "The map's doors (green open, red shut), and the areas that start a script."},
-        {INS_LINE_SIGHT, "Enemies' sight", "How far and how wide each enemy sees. Inside it, they come for the party."},
+        {INS_LINE_WALLS, N_("Walls"), N_("Where the floor ends: the leader cannot walk past these lines.")},
+        {INS_LINE_FLOOR, N_("Floor"), N_("The triangles of the floor the leader walks on.")},
+        {INS_LINE_DOORS, N_("Doors and triggers"), N_("The map's doors (green open, red shut), and the areas that start a script.")},
+        {INS_LINE_SIGHT, N_("Enemies' sight"), N_("How far and how wide each enemy sees. Inside it, they come for the party.")},
     };
     for (const auto& o : kAll) {
         const bool on = g_lines & o.bit;
-        Item it{o.name, o.sub, on ? "On" : "Off", on ? c::kHp : c::kText3};
+        Item it{_(o.name), _(o.sub), on ? _("On") : _("Off"), on ? c::kHp : c::kText3};
         it.line = o.bit;
         v.push_back(it);
     }
-    v.push_back({"Only in the field", "While the leader is yours to walk, with the modern interface."});
+    v.push_back({_("Only in the field"), _("While the leader is yours to walk, with the modern interface.")});
 }
 
 std::vector<Item> Items() {
@@ -386,13 +387,13 @@ void Panel_(const R& p, const std::vector<Item>& items, bool fresh) {
     R in = p.in(22, 20);
     const R head = in.top(56, 6);
     Icon(kIcoM, ic::kMagnifyingGlass, head.x + 20, head.cy(), c::kGold);
-    Text(kHead, head.x + 50, head.cy(), c::kText, "Inspector");
-    if (!fresh) Text(kLabel, head.r() - 8, head.cy(), c::kText3, "Waiting for the game", kRt);
+    Text(kHead, head.x + 50, head.cy(), c::kText, _("Inspector"));
+    if (!fresh) Text(kLabel, head.r() - 8, head.cy(), c::kText3, _("Waiting for the game"), kRt);
     int tab = g_tab;
     if (Tabs(in.top(46, 14), kTabNames, kTabs, &tab)) g_tab = tab;
     Line(in.x, in.y - 6, in.r(), in.y - 6, c::kLine, 1.5f);
     const R foot = in.bottom(40, 8);
-    if (ui.t - g_copied_t < 2.5) Text(kLabel, foot.x + 8, foot.cy(), c::kUp, ("Copied: " + g_copied).c_str(), kL, foot.w - 16);
+    if (ui.t - g_copied_t < 2.5) Text(kLabel, foot.x + 8, foot.cy(), c::kUp, TS("Copied: %s", g_copied.c_str()).c_str(), kL, foot.w - 16);
     List& l = g_list[g_tab];
     l.sel = std::clamp(l.sel, 0, std::max(0, int(items.size()) - 1));
     const int act = ListRun(l, in, 62, int(items.size()), true, [&](int i, const R& r, Look look) {
@@ -456,11 +457,12 @@ void InspectDraw(const HudFrame& f) {
     g_panel_r = {ui.side - (1 - ui.a) * 24, 40, w, 940};
     if (mark >= 0) Mark(f, mark);
     Panel_(g_panel_r, items, fresh);
-    Hint(kAlt, chosen && chosen->line ? "Switch" : "Copy");
-    Hint(kPrev, "Tab");
-    Hint(kNext, "Tab");
-    Hint(kMenu, "Clear lists");
-    Hint(kBack, "Close");
+    // TR: Switch turns a line of the world on or off; Copy puts the row on the clipboard
+    Hint(kAlt, chosen && chosen->line ? _("Switch") : _("Copy"));
+    Hint(kPrev, _("Tab"));
+    Hint(kNext, _("Tab"));
+    Hint(kMenu, _("Clear lists"));
+    Hint(kBack, _("Close"));
     HintsDraw({ui.side, 1000, ui.W - 2 * ui.side, 44});
     if (Hit(kBack)) InspectOpen(false);
     End();

@@ -711,9 +711,9 @@ static void why_not_buy(char *dst, int size)
 {
     const char *why = "";
     if (no_buy && shop == 6)
-        why = "This shop sells nothing while your equipment is missing.";
+        why = _("This shop sells nothing while your equipment is missing.");
     else if (!stocks)
-        why = "This shop has nothing for sale.";
+        why = _("This shop has nothing for sale.");
     snprintf(dst, (size_t)size, "%s", why);
 }
 

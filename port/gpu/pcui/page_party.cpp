@@ -38,7 +38,7 @@ void Drop(int target) {     // g_held onto member `target`
         k.arg[0] = aw ? a->id : b->id;
         k.arg[1] = aw ? b->id : a->id;
     } else {
-        Toast("Both characters are in reserve.", true);
+        Toast(_("Both characters are in reserve."), true);
         return;
     }
     Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
@@ -63,8 +63,8 @@ void FreePlace(const R& r) {
         Line(q.r(), y, q.r(), e, rim);
     }
     Icon(kIcoL, ic::kUser, r.cx(), r.cy() - 40, IM_COL32(112, 127, 155, 90));
-    Text(kRow, r.cx(), r.cy() + 28, c::kText3, "Free place", kC, r.w - 40);
-    Text(kLabel, r.cx(), r.cy() + 28 + LineH(kRow), Fade(c::kText3, 0.75f), "Up to three fight at once.", kC, r.w - 40);
+    Text(kRow, r.cx(), r.cy() + 28, c::kText3, _("Free place"), kC, r.w - 40);
+    Text(kLabel, r.cx(), r.cy() + 28 + LineH(kRow), Fade(c::kText3, 0.75f), _("Up to three fight at once."), kC, r.w - 40);
 }
 
 /* One of the battle line */
@@ -80,13 +80,13 @@ void Card(const R& r, const PmCharsBattle& b, Look l, bool lifted) {
     const float x = r.x + 28, w = r.w * 0.385f;   // the words' side of the slant
     float y = r.y + 24;
     float cx = x;
-    if (m->leader) cx += Chip(cx, y, "Leader", c::kGold, c::kInk) + 6;
-    cx += Chip(cx, y, b.row == 0 ? "Front row" : "Back row", IM_COL32(255, 255, 255, 30), c::kText2) + 6;
+    if (m->leader) cx += Chip(cx, y, _("Leader"), c::kGold, c::kInk) + 6;
+    cx += Chip(cx, y, b.row == 0 ? _("Front row") : _("Back row"), IM_COL32(255, 255, 255, 30), c::kText2) + 6;
     if (b.agws) Chip(cx, y, "A.G.W.S.", IM_COL32(98, 166, 255, 70), c::kText);
     y += 62;
     Text(kTitle, x - 2, y + 14, c::kText, m->name, kL, r.w - 50);
     y += 62;
-    const float lv = Text(kLabel, x, y + 14, c::kText2, "Level ");
+    const float lv = Text(kLabel, x, y + 14, c::kText2, _("Level")) + TextW(kLabel, " ");
     char n[16];
     std::snprintf(n, sizeof n, "%d", m->level);
     Text(kHead, x + lv + 2, y + 12, c::kText, n);
@@ -94,15 +94,16 @@ void Card(const R& r, const PmCharsBattle& b, Look l, bool lifted) {
     HpEp({x, y, w, 118}, b.id, m->hp, m->hp_max, m->ep, m->ep_max);
     y += 138;
     if (m->exp_next >= 0) {
-        Text(kMicro, x, y, c::kText2, "Next level");
+        Text(kMicro, x, y, c::kText2, _("Next level"));
         Num(kLabel, x + w, y - 1, c::kText, m->exp_next);
         Bar({x, y + 16, w, 4}, Key("exp", b.id), float(m->exp_level - m->exp_next), float(m->exp_level), c::kGold);
     }
     y += 50;
-    const struct { const char* n; int v; } pts[3] = {{"T.Pts", m->tp}, {"E.Pts", m->etp}, {"S.Pts", m->sp}};
+    // TR: T.Pts, E.Pts and S.Pts: the Tech, Ether and Skill points
+    const struct { const char* n; int v; } pts[3] = {{N_("T.Pts"), m->tp}, {N_("E.Pts"), m->etp}, {N_("S.Pts"), m->sp}};
     for (int i = 0; i < 3; ++i) {
         const float px = x + float(i) * (w / 3);
-        Text(kMicro, px, y, c::kText3, pts[i].n);
+        Text(kMicro, px, y, c::kText3, _(pts[i].n), kL, w / 3 - 6);   // a long word fits its third
         Text(kNum, px, y + 28, pts[i].v ? c::kText : c::kText3, Group(pts[i].v).c_str());
     }
     if (lifted && l != kFocus) Stroke(r, Fade(c::kGold, 0.6f), 2, 22);
@@ -117,12 +118,13 @@ void Small(const R& r, const PmCharsMember* m, Look l, bool lifted) {
     const float x = f.r() + 18, w = r.r() - x - 20;
     const bool narrow = w < 150;      // 4:3: the level goes under the name
     float t = r.y + std::max(26.0f, r.h * 0.5f - (narrow ? 76 : 62));
-    Text(narrow ? kLabel : kRowB, x, t, m->away ? c::kText3 : c::kText, m->name, kL, narrow ? w + 8 : w - 48);
-    char lv[16];
-    std::snprintf(lv, sizeof lv, "Lv %d", m->level);
+    char lv[96];
+    // TR: Lv, the abbreviation of Level (a number follows)
+    TF(lv, sizeof lv, "Lv %d", m->level);
+    Text(narrow ? kLabel : kRowB, x, t, m->away ? c::kText3 : c::kText, m->name, kL, narrow ? w + 8 : std::min(w - 48, w - TextW(kLabel, lv) - 12));
     if (narrow) Text(kMicro, x, t += 27, c::kText2, lv);
     else Text(kLabel, r.r() - 20, t, c::kText2, lv, kRt);
-    if (m->away) Para(kLabel, x, t + 24, w, c::kText3, "Away from the party", 2);
+    if (m->away) Para(kLabel, x, t + 24, w, c::kText3, _("Away from the party"), 2);
     else HpEp({x, t + 24, w, 84}, m->id, m->hp, m->hp_max, m->ep, m->ep_max, -1, -1, true);
     if (lifted && l != kFocus) Stroke(r, Fade(c::kGold, 0.6f), 2, 16);
 }
@@ -139,15 +141,15 @@ void Press(const R& r, int place, bool* act) {
 void Grid(const R& r, R* at, bool* act) {
     const PmChars& ch = S().chars;
     Panel(r);
-    Heading(r.x + 24, r.y + 30, "Battle positions");
+    Heading(r.x + 24, r.y + 30, _("Battle positions"));
     for (const PmCharsBattle& b : ch.battle)      // a scripted fight's own place (Jr.'s A.G.W.S. alone: 8) has no square
         if (b.id && (b.pos < 1 || b.pos > 6)) {
-            Text(kMicro, r.r() - 24, r.y + 30, c::kText3, "Set by this fight", kRt);
+            Text(kMicro, r.r() - 24, r.y + 30, c::kText3, _("Set by this fight"), kRt);
             break;
         }
     const float gx = r.x + 78, s = std::min((r.r() - 24 - gx - 20) / 3, (r.h - 56 - 20 - 10) / 2), gy = r.y + 56;
-    Text(kMicro, gx - 14, gy + s * 0.5f, c::kText3, "Front", kRt);
-    Text(kMicro, gx - 14, gy + s * 1.5f + 10, c::kText3, "Back", kRt);
+    Text(kMicro, gx - 14, gy + s * 0.5f, c::kText3, _("Front"), kRt);
+    Text(kMicro, gx - 14, gy + s * 1.5f + 10, c::kText3, _("Back"), kRt);
     for (int pos = 1; pos <= 6; ++pos) {
         const int row = (pos - 1) / 3, lane = (pos - 1) % 3;
         const R q{gx + float(lane) * (s + 10), gy + float(row) * (s + 10), s, s};
@@ -216,7 +218,7 @@ void PageParty(const R& body) {
         ui.a = opaque;
         if (g_sel == i) under = ch.battle[i].id, at = r, cut = 22;
     }
-    Heading(low.x, low.y + 14, "Reserve", low.w);
+    Heading(low.x, low.y + 14, _("Reserve"), low.w);
     R row = low;
     row.top(36);
     const int cols = nr > 4 ? 3 : std::max(3, nr), rows = std::max(1, (nr + cols - 1) / cols);
@@ -230,7 +232,7 @@ void PageParty(const R& body) {
         ui.a = opaque;
         if (g_sel == 3 + i) under = res[i], at = r, cut = 16;
     }
-    if (!nr) Text(kRow, row.x, row.y + 30, c::kText3, "No one in reserve.");
+    if (!nr) Text(kRow, row.x, row.y + 30, c::kText3, _("No one in reserve."));
     Grid(grid, &at, &act);
     if (at.w > 0) Frame("party", at, g_sel >= kGrid ? 10 : cut);
     if (g_sel >= kGrid) {
@@ -240,11 +242,11 @@ void PageParty(const R& body) {
     }
 
     if (g_held) {
-        if (under || g_sel >= kGrid) Hint(kOk, "Place here");
-        Hint(kBack, "Cancel");
+        if (under || g_sel >= kGrid) Hint(kOk, _("Place here"));
+        Hint(kBack, _("Cancel"));
         const PmCharsMember* h = Member(g_held);
         if (h->battle && !h->leader) {
-            Hint(kAlt, "Make leader");
+            Hint(kAlt, _("Make leader"));
             if (Hit(kAlt)) {
                 Cmd k{PM_CHARS_LEADER};
                 k.arg[0] = g_held;
@@ -267,21 +269,21 @@ void PageParty(const R& body) {
     }
     const PmCharsMember* m = Member(under);
     if (m->id) {
-        Hint(kOk, "Move");
+        Hint(kOk, _("Move"));
         if (act) {
             const PmCharsBattle* line = m->battle ? &ch.battle[m->battle - 1] : nullptr;
-            if (ch.formation_locked) Toast("The formation can't be changed right now.", true);
-            else if (m->away) Toast((std::string(m->name) + " is away from the party.").c_str(), true);
+            if (ch.formation_locked) Toast(_("The formation can't be changed right now."), true);
+            else if (m->away) Toast(TS("%s is away from the party.", m->name).c_str(), true);
             else if (line && !line->can_move && !line->can_swap) Toast(line->note, true);
             else g_held = m->id, Sfx(PM_SFX_OK);
         }
         if (!m->away && !m->guest) {
-            Hint(kAlt, "Equip");
+            Hint(kAlt, _("Equip"));
             if (Hit(kAlt)) { g_member = m->id; GoPage(kPgEquip); }
         }
     }
     if (AnybodyHurt()) {
-        Hint(kAlt2, "Heal party");
+        Hint(kAlt2, _("Heal party"));
         if (Hit(kAlt2)) HealParty();
     }
 }

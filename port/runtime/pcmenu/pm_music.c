@@ -37,19 +37,19 @@ static const struct {
     short map, ev;
     const char *smd, *swd;
 } pieces[] = {
-    {"U.M.N. Mode", "The U.M.N.", -1, 1410, "data\\sound\\smd\\Umnmode.SMD", "data\\sound\\smd\\Umnmode.SWD"},
-    {"Battle", "Battles", -1, 1410, "data\\yamamoto\\snd\\smd\\BATTLE1.SMD", "data\\yamamoto\\snd\\smd\\BATTLE1.SWD"},
-    {"Victory", "The end of a battle", -1, 1410, "data\\yamamoto\\snd\\smd\\JINGLE1.SMD", "data\\yamamoto\\snd\\smd\\BATTLE1.SWD"},
-    {"Boss Battle", "Battles with bosses", -1, 2000, "data\\yamamoto\\snd\\smd\\BATTLE2.SMD", "data\\yamamoto\\snd\\smd\\BATTLE2.SWD"},
-    {"Victory over a Boss", "The end of a boss battle", -1, 2000, "data\\yamamoto\\snd\\smd\\JINGLE2.SMD",
+    {N_("U.M.N. Mode"), N_("The U.M.N."), -1, 1410, "data\\sound\\smd\\Umnmode.SMD", "data\\sound\\smd\\Umnmode.SWD"},
+    {N_("Battle"), N_("Battles"), -1, 1410, "data\\yamamoto\\snd\\smd\\BATTLE1.SMD", "data\\yamamoto\\snd\\smd\\BATTLE1.SWD"},
+    {N_("Victory"), N_("The end of a battle"), -1, 1410, "data\\yamamoto\\snd\\smd\\JINGLE1.SMD", "data\\yamamoto\\snd\\smd\\BATTLE1.SWD"},
+    {N_("Boss Battle"), N_("Battles with bosses"), -1, 2000, "data\\yamamoto\\snd\\smd\\BATTLE2.SMD", "data\\yamamoto\\snd\\smd\\BATTLE2.SWD"},
+    {N_("Victory over a Boss"), N_("The end of a boss battle"), -1, 2000, "data\\yamamoto\\snd\\smd\\JINGLE2.SMD",
      "data\\yamamoto\\snd\\smd\\BATTLE2.SWD"},
-    {"Escape!", "Woglinde", 3, 1410, "data\\sound\\smd\\ENV_VOK3.SMD", "data\\sound\\sed\\ENV_VOK3.SWD"},
-    {"Escape!", "Elsa", 1, 2310, "data\\sound\\smd\\ENV_ELS02B.SMD", "data\\sound\\sed\\ENV_ELS02B.SWD"},
-    {"Escape!", "Kukai", 2, 3160, "data\\sound\\smd\\ENV_KUK03B.SMD", "data\\sound\\sed\\ENV_KUK03B.SWD"},
+    {N_("Escape!"), N_("Woglinde"), 3, 1410, "data\\sound\\smd\\ENV_VOK3.SMD", "data\\sound\\sed\\ENV_VOK3.SWD"},
+    {N_("Escape!"), N_("Elsa"), 1, 2310, "data\\sound\\smd\\ENV_ELS02B.SMD", "data\\sound\\sed\\ENV_ELS02B.SWD"},
+    {N_("Escape!"), N_("Kukai"), 2, 3160, "data\\sound\\smd\\ENV_KUK03B.SMD", "data\\sound\\sed\\ENV_KUK03B.SWD"},
     /* the headers' titles, 「ネピリムの歌声」 and 「天の車」, in the Latin letters the menus' font has */
-    {"Nephilim no Utagoe", "Song of Nephilim", 908, 3550, "data\\sound\\smd\\ENV_UTA02.SMD", "data\\sound\\sed\\ENV_UTA02.SWD"},
-    {"Ten no Kuruma", "Proto Merkabah", 1403, 3583, "data\\sound\\smd\\ENV_GNK02.SMD", "data\\sound\\sed\\ENV_GNK02.SWD"},
-    {"Last Battle", "The last battle", -1, 3583, "data\\yamamoto\\snd\\smd\\BATTLE3.SMD", "data\\yamamoto\\snd\\smd\\BATTLE3.SWD"},
+    {N_("Nephilim no Utagoe"), N_("Song of Nephilim"), 908, 3550, "data\\sound\\smd\\ENV_UTA02.SMD", "data\\sound\\sed\\ENV_UTA02.SWD"},
+    {N_("Ten no Kuruma"), N_("Proto Merkabah"), 1403, 3583, "data\\sound\\smd\\ENV_GNK02.SMD", "data\\sound\\sed\\ENV_GNK02.SWD"},
+    {N_("Last Battle"), N_("The last battle"), -1, 3583, "data\\yamamoto\\snd\\smd\\BATTLE3.SMD", "data\\yamamoto\\snd\\smd\\BATTLE3.SWD"},
 };
 #define N ((int)(sizeof pieces / sizeof pieces[0]))
 _Static_assert(N <= PM_MUSIC_PIECES, "the music player's snapshot is too small");
@@ -202,12 +202,12 @@ void pm_music_open(void)
             info[i].loops = -1;
             composer(i, size);
         }
-        snprintf(info[i].where, sizeof info[i].where, "%s", pieces[i].where);
+        snprintf(info[i].where, sizeof info[i].where, "%s", _(pieces[i].where));
         if (pieces[i].map >= 0) {   /* the game's own name for the place, where the saves have one */
             pm_save_place(NULL, pieces[i].map, info[i].where, place);
             pm_place(info[i].where);
             if (!info[i].where[0])
-                snprintf(info[i].where, sizeof info[i].where, "%s", pieces[i].where);
+                snprintf(info[i].where, sizeof info[i].where, "%s", _(pieces[i].where));
         }
     }
     notes_read();
@@ -367,7 +367,7 @@ void pm_music_publish(PmMusic *out)
         if (!p->open)
             continue;
         memcpy(p->where, info[i].where, sizeof p->where);
-        snprintf(p->title, sizeof p->title, "%s", pieces[i].title);
+        snprintf(p->title, sizeof p->title, "%s", _(pieces[i].title));
         memcpy(p->by, info[i].by, sizeof p->by);
         p->loops = info[i].loops;
         p->length_ms = info[i].length_ms;

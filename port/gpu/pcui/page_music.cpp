@@ -47,9 +47,9 @@ std::string Time(int ms) {
     std::snprintf(s, sizeof s, "%d:%02d", t / 60, t % 60);
     return s;
 }
-std::string Title(const PmMusicPiece& p) { return p.open ? p.title : "Not heard yet"; }
+std::string Title(const PmMusicPiece& p) { return p.open ? p.title : _("Not heard yet"); }
 std::string Sub(const PmMusicPiece& p, int number) {
-    if (!p.open) return "Piece " + std::to_string(number);
+    if (!p.open) return TS("Piece %d", number);
     return p.where;
 }
 
@@ -87,7 +87,7 @@ int Current() { return Mu().current >= 0 ? Mu().current : g_asked; }
 void Play(int i) {
     const PmMusic& m = Mu();
     if (i < 0 || i >= m.n) return;
-    if (!m.pieces[i].open) { Toast("You have not heard this piece yet.", true); return; }
+    if (!m.pieces[i].open) { Toast(_("You have not heard this piece yet."), true); return; }
     Cmd k{PM_MUSIC_PLAY};
     k.arg[0] = i, k.arg[1] = FadeOut() ? kFadeRounds : 0;
     g_asked = i;
@@ -137,12 +137,12 @@ void AskAll() {
     if (Mu().all) {
         Send(PM_MUSIC_ALL, 0);
         Sfx(PM_SFX_OK);
-        Toast("Pieces you have not heard are hidden again.", false);
+        Toast(_("Pieces you have not heard are hidden again."), false);
         return;
     }
-    AskYes("Unlock every piece?",
-           "You will hear music from parts of the story you have not reached, up to the ending. You can hide them again at any time.",
-           "Unlock", [] { Send(PM_MUSIC_ALL, 1); }, true);
+    AskYes(_("Unlock every piece?"),
+           _("You will hear music from parts of the story you have not reached, up to the ending. You can hide them again at any time."),
+           _("Unlock"), [] { Send(PM_MUSIC_ALL, 1); }, true);
 }
 /* A piece has come to its end: the next one, as repeat and shuffle say */
 void GoOn() {
@@ -259,14 +259,14 @@ void Player(const R& r) {
     Visual(in.top(std::floor(std::clamp(in.h * 0.30f, 150.0f, 250.0f)), 24), playing);
 
     // what it is
-    Text(kLabel, in.x, in.y + 10, m.current >= 0 ? c::kGold : c::kText3, m.current < 0 ? "CHOSEN" : m.paused ? "PAUSED" : "NOW PLAYING");
+    Text(kLabel, in.x, in.y + 10, m.current >= 0 ? c::kGold : c::kText3, m.current < 0 ? _("CHOSEN") : m.paused ? _("PAUSED") : _("NOW PLAYING"));
     in.top(30);
     const float th = Para(kHead, in.x, in.y, in.w, p.open ? c::kText : c::kText3, Title(p).c_str(), 2);
     in.top(th + 4);
     Text(kRow, in.x, in.y + 16, c::kText2, Sub(p, shown + 1).c_str(), kL, in.w);
     in.top(36);
-    std::string by = p.open && p.by[0] ? std::string("Music by ") + p.by : "";
-    if (p.open && p.loops >= 0) by += std::string(by.empty() ? "" : "  \xc2\xb7  ") + (p.loops ? "Goes round until stopped" : "Plays once");
+    std::string by = p.open && p.by[0] ? TS("Music by %s", p.by) : "";
+    if (p.open && p.loops >= 0) by += std::string(by.empty() ? "" : "  \xc2\xb7  ") + (p.loops ? _("Goes round until stopped") : _("Plays once"));
     Text(kLabel, in.x, in.y + 12, c::kText3, by.c_str(), kL, in.w);
     in.top(40);
 
@@ -283,7 +283,10 @@ void Player(const R& r) {
     if (now) Disc(track.x + track.w * shown_t, track.cy(), 7, c::kText);
     Text(kLabel, time.x, time.b() - 14, c::kText2, Time(ms).c_str());
     std::string right = len > 0 ? Time(len) : p.open ? "-:--" : "";
-    if (now && p.loops > 0) right = "Round " + std::to_string(m.round) + (m.fading ? ", fading out" : "") + (len > 0 ? "  \xc2\xb7  " + right : "");
+    if (now && p.loops > 0) {
+        const std::string round = m.fading ? TS("Round %d, fading out", m.round) : TS("Round %d", m.round);
+        right = len > 0 ? round + "  \xc2\xb7  " + right : round;
+    }
     Text(kLabel, time.r(), time.b() - 14, c::kText2, right.c_str(), kRt);
 
     // the transport
@@ -297,12 +300,12 @@ void Player(const R& r) {
     // how it goes on
     R ways = in.top(52, 16);
     const std::string rep = Repeat();
-    const std::string rep_label = rep == "one" ? "Repeat this piece" : rep == "off" ? "Repeat off" : "Repeat all";
+    const std::string rep_label = rep == "one" ? _("Repeat this piece") : rep == "off" ? _("Repeat off") : _("Repeat all");
     const float gap = 12, pw = std::floor((ways.w - 2 * gap) / 3);
     if (Pill(ways.left(pw, gap), ic::kArrowsClockwise, rep_label.c_str(), rep != "off", pad && g_ctl == kRepeat)) g_col = kControls, g_ctl = kRepeat, TurnRepeat();
-    if (Pill(ways.left(pw, gap), ic::kSwap, Shuffle() ? "Shuffle on" : "Shuffle off", Shuffle(), pad && g_ctl == kShuffle))
+    if (Pill(ways.left(pw, gap), ic::kSwap, Shuffle() ? _("Shuffle on") : _("Shuffle off"), Shuffle(), pad && g_ctl == kShuffle))
         g_col = kControls, g_ctl = kShuffle, Toggle("audio.music_shuffle");
-    if (Pill(ways, ic::kWaves, "Fade out after 2 rounds", FadeOut(), pad && g_ctl == kFade)) g_col = kControls, g_ctl = kFade, TurnFade();
+    if (Pill(ways, ic::kWaves, _("Fade out after 2 rounds"), FadeOut(), pad && g_ctl == kFade)) g_col = kControls, g_ctl = kFade, TurnFade();
 
     // the volume: the game's music volume, as in System
     const R vol = in.top(52);
@@ -312,9 +315,10 @@ void Player(const R& r) {
     Slab(vol, vl);
     const int v = xsgcfg::GetInt("audio.music");
     Icon(kIcoS, ic::kSpeakerHigh, vol.x + 26, vol.cy(), Ink2Of(vl));
-    Text(kLabel, vol.x + 48, vol.cy(), InkOf(vl), "Music volume");
+    Text(kLabel, vol.x + 48, vol.cy(), InkOf(vl), _("Music volume"));
     char pc[16];
-    std::snprintf(pc, sizeof pc, v ? "%d%%" : "Muted", v);
+    if (v) std::snprintf(pc, sizeof pc, "%d%%", v);
+    else std::snprintf(pc, sizeof pc, "%s", _("Muted"));
     Text(kLabel, vol.r() - 18, vol.cy(), InkOf(vl), pc, kRt);
     const R bar{vol.x + 210, vol.cy() - 3, vol.w - 210 - 96, 6};
     const float vt = Ease(Key("music.vol"), float(v) / 100.0f, 30);
@@ -326,7 +330,7 @@ void Player(const R& r) {
     if (g_drag) Volume(int(std::lround(std::clamp((ui.nav.mouse.x - bar.x) / bar.w, 0.0f, 1.0f) * 20)) * 5);
 
     if (in.h > LineH(kLabel) && !p.open)
-        Para(kLabel, in.x, in.y + 14, in.w, c::kText3, "Hear it in the story first, or unlock every piece.", int(in.h / LineH(kLabel)));
+        Para(kLabel, in.x, in.y + 14, in.w, c::kText3, _("Hear it in the story first, or unlock every piece."), int(in.h / LineH(kLabel)));
 }
 
 void Reveal(List& l, const R& area, float row_h) {
@@ -389,7 +393,7 @@ void PageMusic(const R& body, const R& head) {
     }
     g_here = true;
     char say[128];
-    std::snprintf(say, sizeof say, "%d of %d pieces heard. The music of cutscenes and movies plays with them, under Scenes.", m.n_heard, m.n);
+    TF(say, sizeof say, "%d of %d pieces heard. The music of cutscenes and movies plays with them, under Scenes.", m.n_heard, m.n);
     Text(kRow, head.x, head.cy() + 8, c::kText2, say, kL, head.w);
     Order();
     History();
@@ -424,14 +428,14 @@ void PageMusic(const R& body, const R& head) {
     if (Hit(kNext)) { Eat(); Next(); }
     if (Hit(kAlt)) { Eat(); AskAll(); }
     const bool sel_now = g_list.sel == m.current;
-    if (g_col == kPieces) Hint(kOk, sel_now ? (m.paused ? "Resume" : "Pause") : "Play");
-    else Hint(kOk, "Choose");
+    if (g_col == kPieces) Hint(kOk, sel_now ? (m.paused ? _("Resume") : _("Pause")) : _("Play"));
+    else Hint(kOk, _("Choose"));
     // On the playing row Enter already says it; one prompt per action.
-    if (m.current >= 0 && !(g_col == kPieces && sel_now)) Hint(kAlt2, m.paused ? "Resume" : "Pause");
-    Hint(kPrev, "Previous piece");
-    Hint(kNext, "Next piece");
-    Hint(kAlt, m.all ? "Hide unheard pieces" : "Unlock every piece");
-    if (g_col == kControls) Hint(kBack, "Back");
+    if (m.current >= 0 && !(g_col == kPieces && sel_now)) Hint(kAlt2, m.paused ? _("Resume") : _("Pause"));
+    Hint(kPrev, _("Previous piece"));
+    Hint(kNext, _("Next piece"));
+    Hint(kAlt, m.all ? _("Hide unheard pieces") : _("Unlock every piece"));
+    if (g_col == kControls) Hint(kBack, _("Back"));
 }
 
 }  // namespace pcui

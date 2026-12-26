@@ -27,17 +27,17 @@ bool All() { return xsgcfg::GetBool(kShowAll); }
 
 struct KindText { const char *name, *icon, *counts, *what; };     // counts: what its figure is, in a few words
 const KindText kKind[PM_PROG_KINDS] = {
-    {"Story", ic::kBookOpen, "Story events seen", "Events of the story that have happened."},
-    {"Items found", ic::kPackage, "Containers opened and things picked up", "Containers and things lying about. Each is there once."},
-    {"Segment Addresses", ic::kLock, "Locked rooms opened", "Locked rooms. Each needs its address and its decoder before it can be opened."},
-    {"Drill prizes", ic::kWrench, "One-time prizes won", "Prizes the drill can win only once. The Drill Passport takes you there from an EVS point."},
-    {"Casino prizes", ic::kPokerChip, "One-time prizes bought", "Prizes the casino sells only once."},
-    {"Xenocard cards", ic::kCards, "Different cards collected", "Different cards in your collection."},
-    {"Gnosis", ic::kSkull, "Kinds of Gnosis defeated", "Gnosis in the U.M.N. database. Defeat one to add it."},
-    {"Keywords", ic::kDatabase, "Words in the database", "Keywords in the U.M.N. database. The story adds them."},
-    {"Ether", ic::kSparkle, "Ethers learned", "Ethers learned by the characters they belong to."},
-    {"Tech Attacks", ic::kHandFist, "Tech Attacks learned", "Tech Attacks learned. Most come with a level, some with the story or an email."},
-    {"A.G.W.S.", ic::kRobot, "A.G.W.S. in the party", "A.G.W.S. that stay with the party."},
+    {N_("Story"), ic::kBookOpen, N_("Story events seen"), N_("Events of the story that have happened.")},
+    {N_("Items found"), ic::kPackage, N_("Containers opened and things picked up"), N_("Containers and things lying about. Each is there once.")},
+    {N_("Segment Addresses"), ic::kLock, N_("Locked rooms opened"), N_("Locked rooms. Each needs its address and its decoder before it can be opened.")},
+    {N_("Drill prizes"), ic::kWrench, N_("One-time prizes won"), N_("Prizes the drill can win only once. The Drill Passport takes you there from an EVS point.")},
+    {N_("Casino prizes"), ic::kPokerChip, N_("One-time prizes bought"), N_("Prizes the casino sells only once.")},
+    {N_("Xenocard cards"), ic::kCards, N_("Different cards collected"), N_("Different cards in your collection.")},
+    {N_("Gnosis"), ic::kSkull, N_("Kinds of Gnosis defeated"), N_("Gnosis in the U.M.N. database. Defeat one to add it.")},
+    {N_("Keywords"), ic::kDatabase, N_("Words in the database"), N_("Keywords in the U.M.N. database. The story adds them.")},
+    {N_("Ether"), ic::kSparkle, N_("Ethers learned"), N_("Ethers learned by the characters they belong to.")},
+    {N_("Tech Attacks"), ic::kHandFist, N_("Tech Attacks learned"), N_("Tech Attacks learned. Most come with a level, some with the story or an email.")},
+    {N_("A.G.W.S."), ic::kRobot, N_("A.G.W.S. in the party"), N_("A.G.W.S. that stay with the party.")},
 };
 
 /* The kinds or places the list shows: those come across, all of them when everything is shown */
@@ -55,22 +55,22 @@ std::string Of(int n, int total) { return Group(n) + " / " + Group(total); }
 /* "3 within reach, 1 in this room, 2 lost for good" */
 std::string Left(int open, int room, int lost) {
     std::string t;
-    const auto add = [&](int n, const char* s) {
-        if (n > 0) t += (t.empty() ? "" : ", ") + std::to_string(n) + s;
+    const auto add = [&](int n, const std::string& s) {
+        if (n > 0) t += (t.empty() ? "" : ", ") + s;
     };
-    add(open, " within reach");
-    add(room, " in this room");
-    add(lost, " lost for good");
+    add(open, TS("%d within reach", open));
+    add(room, TS("%d in this room", room));
+    add(lost, TS("%d lost for good", lost));
     return t;
 }
 
 const char* StateWord(const PmProgressFind& f) {
-    if (f.room) return "In this room";
+    if (f.room) return _("In this room");
     switch (f.state) {
-    case PM_FIND_OPEN: return "Within reach";
-    case PM_FIND_SIM: return "In the simulator";
-    case PM_FIND_LATER: return "Not right now";
-    case PM_FIND_LOST: return "Lost for good";
+    case PM_FIND_OPEN: return _("Within reach");
+    case PM_FIND_SIM: return _("In the simulator");
+    case PM_FIND_LATER: return _("Not right now");
+    case PM_FIND_LOST: return _("Lost for good");
     default: return "";
     }
 }
@@ -105,7 +105,7 @@ int KindList(const R& in, float row_h, const std::vector<int>& rows) {
     return ListRun(g_left[kKinds], in, row_h, int(rows.size()), !g_in_right, [&](int at, const R& r, Look l) {
         const int i = rows[size_t(at)];
         const PmProgressKind& k = P().kind[i];
-        Row(r, l, Key("progress kind", i), kKind[i].icon, kKind[i].name, kKind[i].counts, k.found, k.total, k.open < 0 ? "" : Left(k.open, 0, k.lost), false);
+        Row(r, l, Key("progress kind", i), kKind[i].icon, _(kKind[i].name), _(kKind[i].counts), k.found, k.total, k.open < 0 ? "" : Left(k.open, 0, k.lost), false);
     });
 }
 
@@ -138,11 +138,11 @@ void FindRow(const PmProgressFind& f, const R& r, Look l) {
     const R q = r.in(0, 2);
     Slab(q, l);
     const bool got = f.state == PM_FIND_FOUND;
-    std::string name = f.packed ? f.name : Group(f.count) + " G";
+    std::string name = f.packed ? f.name : TS("%s G", Group(f.count).c_str());
     if (f.packed && f.count > 1) name += " x" + std::to_string(f.count);
     Icon(kIcoS, f.packed ? LookIcon(f.look, f.packed) : ic::kCoins, q.x + 28, q.cy(), l == kFocus ? c::kInk : got ? c::kGold : c::kText3);
     std::string at = StateWord(f);
-    if (f.segment) at = "Segment Address " + std::to_string(f.segment) + (at.empty() ? "" : ". " + at);
+    if (f.segment) at = at.empty() ? TS("Segment Address %d", f.segment) : TS("Segment Address %d. %s", f.segment, at.c_str());
     const float w = at.empty() ? 0 : Text(kLabel, q.r() - (got ? 52 : 18), q.cy(), got ? Ink2Of(l) : StateInk(f.state, l), at.c_str(), kRt);
     if (got) Icon(kIcoS, ic::kCheck, q.r() - 26, q.cy(), l == kFocus ? c::kInk : c::kText2);
     Text(kRow, q.x + 56, q.cy(), InkOf(l, got || All()), name.c_str(), kL, q.w - 56 - w - 74);
@@ -151,12 +151,12 @@ void FindRow(const PmProgressFind& f, const R& r, Look l) {
 /* What is left, in figures: all there is to say about things not seen yet */
 void Remaining(R& d, int left, int open, int sim, int room, int lost) {
     const struct { const char* name; int n; ImU32 ink; } line[] = {
-        {"In this room", room, c::kText}, {"Within reach now", open - sim, c::kText}, {"Within reach in the simulator, from an EVS point", sim, c::kText},
-        {"Not at this point of the story", left - open - lost, c::kText2}, {"Lost for good", lost, c::kWarn}};
+        {N_("In this room"), room, c::kText}, {N_("Within reach now"), open - sim, c::kText}, {N_("Within reach in the simulator, from an EVS point"), sim, c::kText},
+        {N_("Not at this point of the story"), left - open - lost, c::kText2}, {N_("Lost for good"), lost, c::kWarn}};
     for (const auto& x : line) {
         if (x.n <= 0) continue;
         const R q = d.top(40);
-        Text(kLabel, q.x, q.cy(), c::kText2, x.name, kL, q.w - 70);
+        Text(kLabel, q.x, q.cy(), c::kText2, _(x.name), kL, q.w - 70);
         Num(kNum, q.r(), q.cy(), x.ink, x.n);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
@@ -170,7 +170,7 @@ void Finds(R& d, int area) {
         for (int i = 0; i < p.finds; ++i)
             if (p.find[i].area == area && (p.find[i].state == PM_FIND_FOUND) == (pass == 1) && (pass || All())) show.push_back(i);
     if (show.empty()) { g_in_right = false; return; }
-    if (!All()) Heading(d.x, d.y + 12, "Found", d.w), d.top(36);
+    if (!All()) Heading(d.x, d.y + 12, _("Found"), d.w), d.top(36);
     RightList({d.x - 16, d.y, d.w + 32, d.h}, 46, int(show.size()), [&](int i, const R& r, Look l) { FindRow(p.find[show[size_t(i)]], r, l); });
 }
 
@@ -179,14 +179,14 @@ void AreaDetail(R d, int i) {
     if (!All() && !a.seen) {
         g_in_right = false;
         Head(d, ic::kMagnifyingGlass, "?", a.found, a.total);
-        Para(kBody, d.x, d.y + 4, d.w, c::kText2, a.total == 1 ? "There is one thing to find here. The story has not been here yet." :
-             ("There are " + std::to_string(a.total) + " things to find here. The story has not been here yet.").c_str());
+        Para(kBody, d.x, d.y + 4, d.w, c::kText2, a.total == 1 ? _("There is one thing to find here. The story has not been here yet.") :
+             TS("There are %d things to find here. The story has not been here yet.", a.total).c_str());
         return;
     }
     Head(d, ic::kPlanet, a.name, a.found, a.total);
     const int left = a.total - a.found;
     if (left) Remaining(d, left, a.open, a.sim, a.room, a.lost);
-    else Text(kBody, d.x, d.top(34).cy(), c::kText2, "You have found everything here.");
+    else Text(kBody, d.x, d.top(34).cy(), c::kText2, _("You have found everything here."));
     d.top(18);
     Finds(d, i);
 }
@@ -209,7 +209,7 @@ void SegmentRow(int i, const R& r, Look l) {
         const float x = q.r() - 26 - float(2 - k) * 40;
         Icon(kIcoS, step[k].icon, x, q.cy(), l == kFocus ? Fade(c::kInk, step[k].on ? 1 : 0.3f) : step[k].on ? c::kGold : Fade(c::kText3, 0.5f));
     }
-    const char* say = s.opened ? "" : s.lost_decoder ? "Decoder lost for good" : s.state == PM_FIND_LOST ? "Lost for good" : s.state == PM_FIND_LATER ? "Not right now" : "Within reach";
+    const char* say = s.opened ? "" : s.lost_decoder ? _("Decoder lost for good") : s.state == PM_FIND_LOST ? _("Lost for good") : s.state == PM_FIND_LATER ? _("Not right now") : _("Within reach");
     const float w = *say ? Text(kLabel, q.r() - 140, q.cy(), StateInk(s.state, l), say, kRt) : 0;
     Text(kRow, q.x + 50, q.cy(), InkOf(l, s.address || all), at.c_str(), kL, q.w - 50 - 150 - w);
 }
@@ -224,9 +224,9 @@ void WhereFinds(R& d) {
         if (!All() && !a.seen) { unseen += a.total; continue; }
         if (a.open) at.push_back(i);
     }
-    Heading(d.x, d.y + 12, "Within reach now", d.w);
+    Heading(d.x, d.y + 12, _("Within reach now"), d.w);
     d.top(40);
-    if (at.empty()) Text(kBody, d.x, d.top(40).cy(), c::kText3, "Nothing. The rest is lost for good, or comes later.");
+    if (at.empty()) Text(kBody, d.x, d.top(40).cy(), c::kText3, _("Nothing. The rest is lost for good, or comes later."));
     for (const int i : at) {
         const PmProgressArea& a = p.area[i];
         const R q = d.top(44);
@@ -236,20 +236,20 @@ void WhereFinds(R& d) {
             g_view = kPlaces, g_left[kPlaces].sel = int(std::find(rows.begin(), rows.end(), i) - rows.begin()), g_in_right = false, Sfx(PM_SFX_OK), Eat();
         }
         float w = 0;
-        if (a.sim == a.open) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, "in the simulator", kRt);
-        else if (a.room) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, (std::to_string(a.room) + " in this room").c_str(), kRt);
+        if (a.sim == a.open) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, _("in the simulator"), kRt);
+        else if (a.room) w = Text(kLabel, q.r() - 64, q.cy(), c::kText3, TS("%d in this room", a.room).c_str(), kRt);
         Text(kRow, q.x, q.cy(), c::kText, a.name, kL, q.w - w - 90);
         Num(kNum, q.r(), q.cy(), c::kText, a.open);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     d.top(14);
-    if (unseen) Text(kLabel, d.x, d.top(34).cy(), c::kText3, (std::to_string(unseen) + " more in places you have not seen yet.").c_str(), kL, d.w);
+    if (unseen) Text(kLabel, d.x, d.top(34).cy(), c::kText3, TS("%d more in places you have not seen yet.", unseen).c_str(), kL, d.w);
 }
 
 /* What each character has of it */
 void People(R& d, const PmProgressPart* part) {
     static const int kOrder[] = {3, 2, 1, 5, 6, 7};
-    Heading(d.x, d.y + 12, "By character", d.w);
+    Heading(d.x, d.y + 12, _("By character"), d.w);
     d.top(40);
     for (const int id : kOrder) {
         const PmProgressPart& p = part[id];
@@ -279,11 +279,11 @@ void KindDetail(R d, int i) {
     if (!All() && !k.seen) {
         g_in_right = false;
         Head(d, ic::kMagnifyingGlass, "?", k.found, k.total);
-        Para(kBody, d.x, d.y + 4, d.w, c::kText2, "You have not come across this yet.");
+        Para(kBody, d.x, d.y + 4, d.w, c::kText2, _("You have not come across this yet."));
         return;
     }
-    Head(d, kKind[i].icon, kKind[i].name, k.found, k.total);
-    d.top(Para(kBody, d.x, d.y, d.w, c::kText2, kKind[i].what) + 20);
+    Head(d, kKind[i].icon, _(kKind[i].name), k.found, k.total);
+    d.top(Para(kBody, d.x, d.y, d.w, c::kText2, _(kKind[i].what)) + 20);
     if (i == PM_PROG_SEGMENTS) {
         RightList({d.x - 16, d.y, d.w + 32, d.h}, 46, PM_PROGRESS_SEGMENTS, SegmentRow);
         return;
@@ -304,9 +304,9 @@ void KindDetail(R d, int i) {
     if (i == PM_PROG_ETHER) People(d, p.ether);
     if (i == PM_PROG_TECH) People(d, p.tech);
     if (i != PM_PROG_STORY) return;
-    Fact(d, "Play time", Clock(S().options.play_seconds));
-    Fact(d, "Emails received", Group(p.mails));
-    if (p.mails_unread) Fact(d, "Not read yet", Group(p.mails_unread));
+    Fact(d, _("Play time"), Clock(S().options.play_seconds));
+    Fact(d, _("Emails received"), Group(p.mails));
+    if (p.mails_unread) Fact(d, _("Not read yet"), Group(p.mails_unread));
 }
 
 /* ------------------------------------------------------------- the whole game */
@@ -318,25 +318,25 @@ void Strip(const R& r) {
     const float w = Text(kTitle, r.x + 28, r.cy(), p.permille == 1000 ? c::kGold : c::kText, t);
     const float x = r.x + 28 + std::max(w, 170.0f) + 28;
     std::string mail;
-    if (p.mails_waiting) mail = p.mails_waiting == 1 ? "1 email can still be answered" : std::to_string(p.mails_waiting) + " emails can still be answered";
+    if (p.mails_waiting) mail = TNS(p.mails_waiting, "%d email can still be answered", "%d emails can still be answered", p.mails_waiting);
     const float mw = mail.empty() ? 0 : std::max(TextW(kLabel, mail.c_str()), 250.0f) + 60;
     const float bw = r.r() - 28 - mw - x;         // the strip's width (it stopped halfway), up to the email note
-    Text(kBody, x, r.y + 32, c::kText2, "of the whole game done. Each list below counts for an equal share.", kL, bw);
+    Text(kBody, x, r.y + 32, c::kText2, _("of the whole game done. Each list below counts for an equal share."), kL, bw);
     Bar({x, r.b() - 34, bw, 8}, Key("progress all"), float(p.permille), 1000, c::kGold);
     if (mail.empty()) return;
     const float mx = r.r() - 28;
     const float a = Text(kLabel, mx, r.y + 32, c::kText, mail.c_str(), kRt);
     Icon(kIcoS, ic::kEnvelope, mx - a - 22, r.y + 32, c::kGold);
     std::snprintf(t, sizeof t, "%d", std::max(1, p.mails_until));
-    const std::string until = p.mails_until <= 1 ? "One can be answered only until the next story event" : std::string("One can be answered only for ") + t + " more story events";
+    const std::string until = p.mails_until <= 1 ? std::string(_("One can be answered only until the next story event")) : TS("One can be answered only for %d more story events", std::max(1, p.mails_until));
     Text(kLabel, mx, r.y + 62, c::kText3, until.c_str(), kRt);
 }
 
 void ShowAll() {
-    Hint(kAlt, All() ? "Hide what you have not seen" : "Show everything");
+    Hint(kAlt, All() ? _("Hide what you have not seen") : _("Show everything"));
     if (Hit(kAlt)) {
         if (All()) xsgcfg::Set(kShowAll, "0"), Sfx(PM_SFX_OK);
-        else AskYes("Show everything?", "Names places you have not been to and things you have not found. You can hide them again at any time.", "Show",
+        else AskYes(_("Show everything?"), _("Names places you have not been to and things you have not found. You can hide them again at any time."), _("Show"),
                     [] { xsgcfg::Set(kShowAll, "1"); });
     }
 }
@@ -350,11 +350,11 @@ void PageProgress(const R& body) {
         const std::vector<int> places = Rows(kPlaces);
         for (size_t k = 0; k < places.size(); ++k) if (p.area[places[k]].here) g_left[kPlaces].sel = int(k);
     }
-    if (!p.ready) { Empty(body, ic::kDisc, "The disc could not be read. Open the menu again."); return; }
+    if (!p.ready) { Empty(body, ic::kDisc, _("The disc could not be read. Open the menu again.")); return; }
 
     R b = body;
     Strip(b.top(92, 14));
-    static const char* const kViewName[] = {"By kind", "By place", "Achievements", "Enemies"};
+    static const char* const kViewName[] = {N_("By kind"), N_("By place"), N_("Achievements"), N_("Enemies")};
     const char* names[kViews];
     int shown[kViews], views = 0, at = 0;
     for (int v = 0; v < kViews; ++v)
@@ -379,8 +379,8 @@ void PageProgress(const R& body) {
     if (ahead > 0) {    // what the player has not come across yet: only how many, at the list's foot
         const R r = in.bottom(52, 6);
         Icon(kIcoS, ic::kMagnifyingGlass, r.x + 28, r.cy(), c::kText3);
-        const std::string more = std::to_string(ahead) + (g_view == kPlaces ? (ahead == 1 ? " more place" : " more places")
-                                                                            : (ahead == 1 ? " more list" : " more lists")) + " later in the story";
+        const std::string more = g_view == kPlaces ? TNS(ahead, "%d more place later in the story", "%d more places later in the story", ahead)
+                                                   : TNS(ahead, "%d more list later in the story", "%d more lists later in the story", ahead);
         Text(kRow, r.x + 56, r.cy(), c::kText3, more.c_str(), kL, r.w - 70);
     }
     // the rows share the panel, but never lower than their two lines and bar need (a larger text size): then the list scrolls
@@ -401,7 +401,7 @@ void PageProgress(const R& body) {
     else AreaDetail(d, pick);
     if (g_in_right && (Hit(kLeft) || Back())) g_in_right = false, Sfx(PM_SFX_MOVE);
 
-    if (g_in_right) Hint(kBack, "Back");
+    if (g_in_right) Hint(kBack, _("Back"));
     ShowAll();
 }
 

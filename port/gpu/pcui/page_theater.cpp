@@ -27,21 +27,20 @@ std::string Where(const char* area, const char* place) {   // "Lab, Woglinde", a
 }
 /* What is said first names a scene best; the game has no titles for them */
 std::string Name(const PmTheaterScene& s) {
-    if (!s.open) return "Not seen yet";
+    if (!s.open) return _("Not seen yet");
     if (s.line[0]) return s.line;
     const std::string at = Where(s.area, s.place);
-    return s.film ? "Movie" : at.empty() ? "Cutscene" : at;
+    return s.film ? _("Movie") : at.empty() ? _("Cutscene") : at;
 }
 std::string Sub(const PmTheaterScene& s, int number) {
-    std::string t = "Scene " + std::to_string(number);
     const std::string at = Where(s.area, s.place);
-    if (s.open && s.line[0] && !at.empty()) t += ". " + at;
-    return t;
+    if (s.open && s.line[0] && !at.empty()) return TS("Scene %d. %s", number, at.c_str());
+    return TS("Scene %d", number);
 }
 
 /* ------------------------------------------------------------- what can be done */
 void Play(int scene, bool on) {
-    if (!Th().scenes[scene].open) { Toast("You have not seen this scene yet.", true); return; }
+    if (!Th().scenes[scene].open) { Toast(_("You have not seen this scene yet."), true); return; }
     if (Waiting()) return;
     Cmd k{PM_THEATER_PLAY};
     k.arg[0] = scene, k.arg[1] = on;
@@ -52,12 +51,12 @@ void AskAll() {
     if (Th().all) {
         Send(PM_THEATER_ALL, 0);
         Sfx(PM_SFX_OK);
-        Toast("Scenes you have not seen are hidden again.", false);
+        Toast(_("Scenes you have not seen are hidden again."), false);
         return;
     }
-    AskYes("Unlock every scene?",
-           "You will see pictures and lines from parts of the story you have not reached, up to the ending. You can hide them again at any time.",
-           "Unlock", [] { Send(PM_THEATER_ALL, 1); }, true);
+    AskYes(_("Unlock every scene?"),
+           _("You will see pictures and lines from parts of the story you have not reached, up to the ending. You can hide them again at any time."),
+           _("Unlock"), [] { Send(PM_THEATER_ALL, 1); }, true);
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -134,7 +133,7 @@ bool Detail(const PmTheaterScene& s, int number, const R& r, int* hit) {
     R in = r;
     Shot(s, in.top(std::floor(std::min(r.w * 9 / 16, r.h * 0.5f))), false);
     in = in.in(28, 26);
-    static const struct { const char *label, *icon; } kDo[2] = {{"Play", ic::kPlay}, {"Play from here on", ic::kArrowRight}};
+    static const struct { const char *label, *icon; } kDo[2] = {{N_("Play"), ic::kPlay}, {N_("Play from here on"), ic::kArrowRight}};
     R foot = in.bottom(112, 20);
     bool pressed = false;
     for (int i = 0; i < 2; ++i) {
@@ -144,7 +143,7 @@ bool Detail(const PmTheaterScene& s, int number, const R& r, int* hit) {
         if (l != kFocus) Fill(b, c::kRaised, 9);
         Slab(b, l);
         Icon(kIcoS, kDo[i].icon, b.x + 28, b.cy(), InkOf(l, s.open != 0));
-        Text(kRow, b.x + 54, b.cy(), InkOf(l, s.open != 0), kDo[i].label, kL, b.w - 66);
+        Text(kRow, b.x + 54, b.cy(), InkOf(l, s.open != 0), _(kDo[i].label), kL, b.w - 66);
         if ((focus && Hit(kOk)) || Clicked(b)) *hit = i, pressed = true;
     }
     const float h = Para(kHead, in.x, in.y, in.w, s.open ? c::kText : c::kText3, Name(s).c_str(), 3);
@@ -152,7 +151,7 @@ bool Detail(const PmTheaterScene& s, int number, const R& r, int* hit) {
     Text(kLabel, in.x, in.y + 10, c::kText2, Sub(s, number).c_str(), kL, in.w);
     in.top(42);
     if (s.cast && in.h > 56) FaceLine(in.x, in.y, 56, s.cast), in.top(74);
-    const char* note = !s.open ? "Watch it in the story first, or unlock every scene." : !s.film && !s.pic_w ? "A picture is kept once the scene has played." : "";
+    const char* note = !s.open ? _("Watch it in the story first, or unlock every scene.") : !s.film && !s.pic_w ? _("A picture is kept once the scene has played.") : "";
     if (in.h > LineH(kLabel)) Para(kLabel, in.x, in.y, in.w, c::kText3, note, int(in.h / LineH(kLabel)));
     return pressed;
 }
@@ -181,14 +180,14 @@ void PageTheater(const R& body) {
 
     R b = body;
     const R head = b.top(76, 16);
-    const float tw = Text(kTitle, head.x, head.cy(), c::kText, "Theater");
-    static const char* const kTabs[] = {"Scenes", "Music"};
+    const float tw = Text(kTitle, head.x, head.cy(), c::kText, _("Theater"));
+    static const char* const kTabs[] = {N_("Scenes"), N_("Music")};
     const int was = g_tab;
     if (Hit(kPrevSub) || Hit(kNextSub)) g_tab ^= 1;
     float x = head.x + tw + 30;
     x += Prompt(kPrevSub, x, head.cy() + 6, 24) + 8;
     Tabs({x, head.y + 14, head.r() - x, 52}, kTabs, 2, &g_tab, kRow, 17);
-    for (const char* name : kTabs) x += TextW(kRow, name) + 38;
+    for (const char* name : kTabs) x += TextW(kRow, _(name)) + 38;
     x += Prompt(kNextSub, x + 4, head.cy() + 6, 24) + 36;
     if (g_tab != was) {
         Sfx(PM_SFX_MOVE);
@@ -199,7 +198,7 @@ void PageTheater(const R& body) {
         return;
     }
     char say[96];
-    std::snprintf(say, sizeof say, "%d of %d scenes seen. Nothing you watch here changes your game or your saves.", t.n_seen, t.n);
+    TF(say, sizeof say, "%d of %d scenes seen. Nothing you watch here changes your game or your saves.", t.n_seen, t.n);
     Text(kRow, x, head.cy() + 8, c::kText2, say, kL, head.r() - x);
 
     // ---- the chapters
@@ -269,14 +268,15 @@ void PageTheater(const R& body) {
 
     // ---- the foot
     if (Hit(kAlt)) { Eat(); AskAll(); }
-    if (g_col == kChapters) Hint(kOk, "Scenes");
-    else Hint(kOk, g_col == kButtons && g_button ? "Play from here on" : "Play");
-    if (g_col == kScenes && s.open) Hint(kRight, "More");
+    if (g_col == kChapters) Hint(kOk, _("Scenes"));
+    else Hint(kOk, g_col == kButtons && g_button ? _("Play from here on") : _("Play"));
+    // TR: More, the scene's buttons (Play, Play from here on)
+    if (g_col == kScenes && s.open) Hint(kRight, _("More"));
     if (g_col == kScenes && Back()) g_col = kChapters;      // a level at a time
-    Hint(kPrev, "Previous chapter");
-    Hint(kNext, "Next chapter");
-    Hint(kAlt, t.all ? "Hide unseen scenes" : "Unlock every scene");
-    if (g_col == kButtons) Hint(kBack, "Back");
+    Hint(kPrev, _("Previous chapter"));
+    Hint(kNext, _("Next chapter"));
+    Hint(kAlt, t.all ? _("Hide unseen scenes") : _("Unlock every scene"));
+    if (g_col == kButtons) Hint(kBack, _("Back"));
 }
 
 }  // namespace pcui

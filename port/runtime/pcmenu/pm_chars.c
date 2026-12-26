@@ -415,7 +415,7 @@ static int equip_deny(PmReply *r, int why, int id, int slot, int item)
     case EQ_TWICE: return pm_deny(r, "%s already has %s equipped.", char_name(id), what);
     case EQ_KIND:
         return pm_deny(r, "Only one piece of %s can be worn.",
-                       ((const AccRec *)dataAccGet(item))->kind ? "headgear" : "clothing");
+                       ((const AccRec *)dataAccGet(item))->kind ? _("headgear") : _("clothing"));
     case EQ_STAYS: return pm_deny(r, "Only accessories can be taken off.");
     default: return pm_deny(r, "There is nothing to take off.");
     }
@@ -867,10 +867,11 @@ void pm_chars_publish(PmChars *out)
         pm_text(out->stat_short[i], sizeof out->stat_short[i], MenuParaNameGet2(i));
     }
     /* the PS2 had these two only as tags (msg_5, "Agl" and "Weight") */
-    strcpy(out->stat_name[PM_CHARS_AGL], "Agility");
-    strcpy(out->stat_short[PM_CHARS_AGL], "AGL");
-    strcpy(out->stat_name[PM_CHARS_WEIGHT], "Weight");
-    strcpy(out->stat_short[PM_CHARS_WEIGHT], "Weight");
+    snprintf(out->stat_name[PM_CHARS_AGL], sizeof out->stat_name[PM_CHARS_AGL], "%s", _("Agility"));
+    /* TR: AGL: the short name of Agility, as the stats list has it */
+    snprintf(out->stat_short[PM_CHARS_AGL], sizeof out->stat_short[PM_CHARS_AGL], "%s", _("AGL"));
+    snprintf(out->stat_name[PM_CHARS_WEIGHT], sizeof out->stat_name[PM_CHARS_WEIGHT], "%s", _("Weight"));
+    snprintf(out->stat_short[PM_CHARS_WEIGHT], sizeof out->stat_short[PM_CHARS_WEIGHT], "%s", _("Weight"));
 
     publish_leader(out);
     for (int id = CHAOS; id < PM_CHARS_MEMBERS; id++)

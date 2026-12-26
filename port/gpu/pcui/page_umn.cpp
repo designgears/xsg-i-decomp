@@ -93,7 +93,7 @@ const PmUmnMail* AnswerTo(int id) {
 std::string From(const PmUmnMail& m) {
     if (!m.mine) return m.sender;
     const PmUmnMail* to = Find(m.reply_to);
-    return to ? std::string("Shion, to ") + to->sender : "Shion";
+    return to ? TS("Shion, to %s", to->sender) : "Shion";
 }
 const char* AttachIcon(int kind) {
     switch (kind) {
@@ -105,8 +105,8 @@ const char* AttachIcon(int kind) {
     }
 }
 std::string AttachName(const PmUmnMail& m, int count) {
-    if (m.attach == PM_UMN_ATTACH_MONEY) return Group(count) + " G";
-    if (m.attach == PM_UMN_ATTACH_UNKNOWN) return "Attachment";
+    if (m.attach == PM_UMN_ATTACH_MONEY) return TS("%s G", Group(count).c_str());
+    if (m.attach == PM_UMN_ATTACH_UNKNOWN) return _("Attachment");
     return count > 1 ? std::string(m.attach_name) + " x" + std::to_string(count) : m.attach_name;
 }
 
@@ -149,16 +149,16 @@ void SaveFile(const PmUmnMail& m) {
             Sfx(PM_SFX_OK);
             const PmUmnMail* now = Find(was.id);       // its name, if it was not known before
             const PmUmnMail& m = now ? *now : was;
-            Toast(m.attach == PM_UMN_ATTACH_MONEY ? (AttachName(m, r.val[2]) + " received.").c_str()
-                  : r.val[2] ? (AttachName(m, r.val[2]) + " saved.").c_str() : "Nothing was received.", false);
+            Toast(m.attach == PM_UMN_ATTACH_MONEY ? TS("%s received.", AttachName(m, r.val[2]).c_str()).c_str()
+                  : r.val[2] ? TS("%s saved.", AttachName(m, r.val[2]).c_str()).c_str() : _("Nothing was received."), false);
         });
     };
     if (m.attach_lost) {
         char t[200];
-        if (m.attach == PM_UMN_ATTACH_UNKNOWN) std::snprintf(t, sizeof t, "You can carry up to 99 of each item. The rest of this attachment would be lost.");
-        else if (m.attach_lost == m.attach_count) std::snprintf(t, sizeof t, "You already carry 99 of these. The attachment would be lost.");
-        else std::snprintf(t, sizeof t, "You can carry up to 99 of these. %d of %d would be lost.", m.attach_lost, m.attach_count);
-        AskYes(m.attach == PM_UMN_ATTACH_UNKNOWN ? "Save the attachment?" : "Save " + AttachName(m, m.attach_count) + "?", t, "Save", go, true);
+        if (m.attach == PM_UMN_ATTACH_UNKNOWN) TF(t, sizeof t, "You can carry up to 99 of each item. The rest of this attachment would be lost.");
+        else if (m.attach_lost == m.attach_count) TF(t, sizeof t, "You already carry 99 of these. The attachment would be lost.");
+        else TF(t, sizeof t, "You can carry up to 99 of these. %d of %d would be lost.", m.attach_lost, m.attach_count);
+        AskYes(m.attach == PM_UMN_ATTACH_UNKNOWN ? _("Save the attachment?") : TS("Save %s?", AttachName(m, m.attach_count).c_str()), t, _("Save"), go, true);
     } else {
         go();
     }
@@ -167,21 +167,21 @@ void SaveFile(const PmUmnMail& m) {
 void Answer(int choice) {
     const PmUmnOpen& o = U().open;
     if (o.reply == PM_UMN_REPLY_MONEY) {
-        Toast(("You have " + Group(o.missing) + " G too little.").c_str(), true);
+        Toast(TS("You have %s G too little.", Group(o.missing).c_str()).c_str(), true);
         return;
     }
     std::string t = std::string("\"") + o.choice[choice].subject + "\"\n";
-    if (o.cost > 0) t += "This costs " + Group(o.cost) + " G. " + Group(U().money - o.cost) + " G are left afterwards.\n";
-    t += "You can't change your reply later.";
+    if (o.cost > 0) t += TS("This costs %s G. %s G are left afterwards.\n", Group(o.cost).c_str(), Group(U().money - o.cost).c_str());
+    t += _("You can't change your reply later.");
     Cmd k{PM_UMN_REPLY};
     k.arg[0] = o.id;
     k.arg[1] = choice;
-    AskYes("Send this reply?", t, "Send", [k] {
+    AskYes(_("Send this reply?"), t, _("Send"), [k] {
         Send(k, [](const PmReply& r) {
             if (r.code != PM_OK) return;
             Sfx(PM_SFX_OK);
             g_answer = -1;
-            Toast("Reply sent.", false);
+            Toast(_("Reply sent."), false);
         });
     }, true);
 }
@@ -199,9 +199,9 @@ void MailRow(const PmUmnMail& m, const R& r, Look l) {
     const ImU32 quiet = l == kFocus ? InkOf(l) : l == kCurrent ? c::kGold : c::kText2;
     const float x = q.x + 60, w = q.r() - x - (m.attach ? 58 : 20);
     Text(fresh ? kRowB : kRow, x, y1, fresh && l != kFocus ? c::kText : quiet, m.subject, kL, w);
-    const float tag = m.replied ? TextW(kMicro, "Replied") + 14 : 0;
+    const float tag = m.replied ? TextW(kMicro, _("Replied")) + 14 : 0;
     Text(kLabel, x, y2, l == kPlain && !fresh ? c::kText3 : Ink2Of(l), From(m).c_str(), kL, w - tag);
-    if (tag > 0) Text(kMicro, x + w, y2 + 1, l == kFocus ? Ink2Of(l) : c::kText3, "Replied", kRt);
+    if (tag > 0) Text(kMicro, x + w, y2 + 1, l == kFocus ? Ink2Of(l) : c::kText3, _("Replied"), kRt);
     if (m.attach) Icon(kIcoS, m.saved ? ic::kCheck : ic::kPackage, q.r() - 30, q.cy(), l == kFocus ? c::kInk : m.saved ? c::kText3 : c::kGold);
 }
 
@@ -226,7 +226,7 @@ void Rail(R r, const PmUmnMail& m, const std::vector<const PmUmnMail*>& chain) {
     const PmUmnOpen& o = U().open;
     const bool open = o.id == m.id;
     if (m.attach) {
-        Heading(r.x, r.y + 12, "Attachment", r.w);
+        Heading(r.x, r.y + 12, _("Attachment"), r.w);
         r.top(34);
         const bool known = m.attach != PM_UMN_ATTACH_UNKNOWN;
         R card = r.top(m.saved ? 84 : 148, 28);
@@ -236,35 +236,35 @@ void Rail(R r, const PmUmnMail& m, const std::vector<const PmUmnMail*>& chain) {
         Icon(kIcoM, AttachIcon(m.attach), box.cx(), box.cy(), m.saved ? c::kText3 : c::kGold);
         const float x = box.r() + 16, w = card.r() - x - 16;
         Text(kRowB, x, card.y + 29, c::kText, AttachName(m, m.attach_count).c_str(), kL, w);
-        Text(kLabel, x, card.y + 58, m.saved ? c::kUp : c::kText2, m.saved ? "Saved" : known ? "Not saved yet" : "Read the mail to reveal it", kL, w);
+        Text(kLabel, x, card.y + 58, m.saved ? c::kUp : c::kText2, m.saved ? _("Saved") : known ? _("Not saved yet") : _("Read the mail to reveal it"), kL, w);
         if (!m.saved) {
             const R b{card.x + 14, card.b() - 62, card.w - 28, 48};
             Fill(b, Over(b) ? Fade(c::kText, 0.16f) : Fade(c::kText, 0.07f), 9);
-            const float pw = Prompt(kAlt, 0, 0, 25, false), tw = TextW(kRowB, "Save");
+            const float pw = Prompt(kAlt, 0, 0, 25, false), tw = TextW(kRowB, _("Save"));
             Prompt(kAlt, b.cx() - (pw + 12 + tw) * 0.5f, b.cy(), 25);
-            Text(kRowB, b.cx() + (pw + 12 - tw) * 0.5f, b.cy(), c::kText, "Save");
+            Text(kRowB, b.cx() + (pw + 12 - tw) * 0.5f, b.cy(), c::kText, _("Save"));
             if (Clicked(b)) PressNext(kAlt);
         }
     }
 
     const PmUmnMail* sent = m.replied ? AnswerTo(m.id) : nullptr;
     if ((open && o.reply != PM_UMN_REPLY_NONE) || m.replied) {
-        Heading(r.x, r.y + 12, "Reply", r.w);
+        Heading(r.x, r.y + 12, _("Reply"), r.w);
         r.top(34);
         if (m.replied) {
-            r.top(Note(r, ic::kCheckCircle, c::kUp, sent ? ("Sent: " + std::string(sent->subject)).c_str() : "Sent.") + 28);
+            r.top(Note(r, ic::kCheckCircle, c::kUp, sent ? TS("Sent: %s", sent->subject).c_str() : _("Sent.")) + 28);
         } else if (o.reply == PM_UMN_REPLY_LATE) {
-            r.top(Note(r, ic::kClock, c::kText3, "It is too late to reply.") + 28);
+            r.top(Note(r, ic::kClock, c::kText3, _("It is too late to reply.")) + 28);
         } else if (o.reply == PM_UMN_REPLY_TALK) {
-            r.top(Note(r, ic::kInfo, c::kText3, "Shion wants to talk about this first. Go back to start the conversation.") + 28);
+            r.top(Note(r, ic::kInfo, c::kText3, _("Shion wants to talk about this first. Go back to start the conversation.")) + 28);
         } else {
-            if (o.must_reply) r.top(Note(r, ic::kInfo, c::kText3, "You have to reply to this mail before doing anything else.") + 14);
+            if (o.must_reply) r.top(Note(r, ic::kInfo, c::kText3, _("You have to reply to this mail before doing anything else.")) + 14);
             if (o.cost > 0) {
                 const struct { const char* n; int v; ImU32 col; } f[2] = {
-                    {"Cost", o.cost, o.missing ? c::kWarn : c::kText}, {"You have", U().money, c::kText}};
+                    {N_("Cost"), o.cost, o.missing ? c::kWarn : c::kText}, {N_("You have"), U().money, c::kText}};
                 for (const auto& q : f) {
                     const R row = r.top(42);
-                    Text(kLabel, row.x, row.cy(), c::kText2, q.n);
+                    Text(kLabel, row.x, row.cy(), c::kText2, _(q.n));
                     Num(kNum, row.r(), row.cy(), q.col, q.v, "G");
                     Line(row.x, row.b() - 1, row.r(), row.b() - 1, c::kLine, 1);
                 }
@@ -287,7 +287,7 @@ void Rail(R r, const PmUmnMail& m, const std::vector<const PmUmnMail*>& chain) {
     }
 
     if (chain.size() > 1) {
-        Heading(r.x, r.y + 12, "Conversation", r.w);
+        Heading(r.x, r.y + 12, _("Conversation"), r.w);
         r.top(32);
         for (const PmUmnMail* k : chain) {
             if (r.h < 42) break;
@@ -357,7 +357,7 @@ void Talk(const R& r) {
         const bool shion = t.line[i].speaker == PM_UMN_SPEAKER_SHION, now = i == n - 1;
         SheetDraw(set.line[size_t(i)], x, y, r, now ? 0 : 0.42f);
         if (!head(i)) continue;
-        Text(kLabel, x, y - 20, now ? (shion ? c::kText : c::kEp) : c::kText3, shion ? "Shion" : "Her A.I.");
+        Text(kLabel, x, y - 20, now ? (shion ? c::kText : c::kEp) : c::kText3, shion ? "Shion" : _("Her A.I."));
         const R f{r.x, y - 32, 68, 68};
         Fill(f, c::kWell, 10);
         if (shion) Face(kShion, f, 10, now ? 0 : 0.45f);
@@ -371,7 +371,7 @@ void TalkEnd() {
     g_leaving = true;
     Send(Cmd{PM_UMN_TALK_END}, [](const PmReply&) {
         g_leaving = false;
-        if (g_arrived >= 0) Toast("New mail has arrived.", false);
+        if (g_arrived >= 0) Toast(_("New mail has arrived."), false);
         g_arrived = -1;
         const int reply = U().open.reply;      // an answer is due now: the mail stays, but OK must not run on into one
         if (reply != PM_UMN_REPLY_OK && reply != PM_UMN_REPLY_MONEY) Leave(nullptr);
@@ -380,7 +380,7 @@ void TalkEnd() {
 
 void Mail(R b) {
     const PmUmn& u = U();
-    if (!u.mails) { Panel(b); Empty(b, ic::kEnvelope, "No mail."); return; }
+    if (!u.mails) { Panel(b); Empty(b, ic::kEnvelope, _("No mail.")); return; }
     const bool open = u.open.id >= 0, talking = open && u.talk.event && u.talk.lines > 0;
     if (open) g_mail = u.open.id;
     int cur = -1;
@@ -430,7 +430,7 @@ void Mail(R b) {
     R in = b.in(36, 28);
     R head = in.top(66, 22);
     Text(kHead, head.x, head.y + 16, c::kText, m.subject, kL, head.w);
-    Text(kLabel, head.x, head.y + 50, c::kText2, ((m.mine ? "Sent by " : "From ") + From(m)).c_str(), kL, head.w);
+    Text(kLabel, head.x, head.y + 50, c::kText2, (m.mine ? TS("Sent by %s", From(m).c_str()) : TS("From %s", From(m).c_str())).c_str(), kL, head.w);
     Line(in.x, in.y - 11, in.r(), in.y - 11, c::kLine);
 
     if (talking) {
@@ -440,8 +440,8 @@ void Mail(R b) {
             else TalkEnd();
         }
         Talk(in);
-        Hint(kOk, int(g_line) < u.talk.lines ? "Next" : "Done");
-        if (int(g_line) < u.talk.lines) Hint(kBack, "Skip conversation");
+        Hint(kOk, int(g_line) < u.talk.lines ? _("Next") : _("Done"));
+        if (int(g_line) < u.talk.lines) Hint(kBack, _("Skip conversation"));
         if (Back()) TalkEnd();
         return;
     }
@@ -461,10 +461,10 @@ void Mail(R b) {
     bool more = false;
     if (fresh && !open) {
         Icon(kIcoL, ic::kEnvelope, in.cx(), in.cy() - 60, c::kGold);
-        Text(kRow, in.cx(), in.cy() + 8, c::kText2, "Unread", kC);
-        if (m.attach && !m.saved && !side) Text(kLabel, in.cx(), in.cy() + 42, c::kText3, "Has an attachment", kC);
+        Text(kRow, in.cx(), in.cy() + 8, c::kText2, _("Unread"), kC);
+        if (m.attach && !m.saved && !side) Text(kLabel, in.cx(), in.cy() + 42, c::kText3, _("Has an attachment"), kC);
         const R btn{in.cx() - 110, in.cy() + 70, 220, 54};
-        if (Button(btn, "Read", false)) Open(m.id);
+        if (Button(btn, _("Read"), false)) Open(m.id);
     } else if (here) {
         more = Letter(in, open && g_answer < 0);
     }
@@ -481,22 +481,22 @@ void Mail(R b) {
         if (Hit(kUp)) step(-1);
         if (Hit(kDown)) step(1);
         if (was != g_answer) Sfx(PM_SFX_MOVE);
-        Hint(kOk, "Send reply");
-        Hint(kBack, "Back to mail");
+        Hint(kOk, _("Send reply"));
+        Hint(kBack, _("Back to mail"));
         if (Hit(kLeft) || Back()) g_answer = -1;
     } else if (open) {
         if (answers) {
-            Hint(kOk, "Reply");
+            Hint(kOk, _("Reply"));
             if (Hit(kOk) || Hit(kRight)) {
                 for (g_answer = 0; g_answer < u.open.choices - 1 && !u.open.choice[g_answer].id;) ++g_answer;
                 Sfx(PM_SFX_MOVE);
             }
         }
-        if (more) Hint(kDown, "Scroll");
+        if (more) Hint(kDown, _("Scroll"));
         const std::vector<float>& mark = g_set.sheet.mark;
         const float room = std::max(0.0f, g_set.sheet.h - in.h);
         if (more && !mark.empty() && (mark.size() > 1 || mark[0] > in.h * 0.5f)) {
-            Hint(kAlt2, "Next part");
+            Hint(kAlt2, _("Next part"));
             if (Hit(kAlt2)) {
                 float to = 0;
                 for (float y : mark) if (y > g_page.target + 4 && g_page.target < room - 1) { to = y; break; }
@@ -504,13 +504,13 @@ void Mail(R b) {
                 Sfx(PM_SFX_MOVE);
             }
         }
-        if (m.attach && !m.saved) Hint(kAlt, "Save attachment");
-        if (!u.open.must_reply) Hint(kBack, u.open.talk ? "Talk about it" : "Back to inbox");   // Back starts Shion's talk then
-        else Hint(kOk, "Reply");      // the only way out: Back says so
+        if (m.attach && !m.saved) Hint(kAlt, _("Save attachment"));
+        if (!u.open.must_reply) Hint(kBack, u.open.talk ? _("Talk about it") : _("Back to inbox"));   // Back starts Shion's talk then
+        else Hint(kOk, _("Reply"));      // the only way out: Back says so
         if (Back()) Leave(nullptr);
     } else {
-        Hint(kOk, "Read");
-        if (m.attach && !m.saved) Hint(kAlt, "Save attachment");
+        Hint(kOk, _("Read"));
+        if (m.attach && !m.saved) Hint(kAlt, _("Save attachment"));
     }
     if (Hit(kAlt) && m.attach && !m.saved) SaveFile(m);
 }
@@ -521,7 +521,7 @@ void Gnosis(R b) {
     const PmUmn& u = U();
     std::vector<const PmUmnGnosis*> v;
     for (const PmUmnGnosis& g : u.gnosis) if (g.found) v.push_back(&g);
-    if (v.empty()) { Panel(b); Empty(b, ic::kSkull, "No entries yet. Gnosis are added once you defeat them."); return; }
+    if (v.empty()) { Panel(b); Empty(b, ic::kSkull, _("No entries yet. Gnosis are added once you defeat them.")); return; }
     R left = b.left(std::floor(b.w * 0.42f), 24);
     Panel(left);
     ListRun(g_beasts, left.in(12, 12), 52, int(v.size()), true, [&](int i, const R& r, Look l) {
@@ -530,7 +530,7 @@ void Gnosis(R b) {
         Slab(q, l);
         Icon(kIcoS, ic::kSkull, q.x + 30, q.cy(), l == kFocus ? c::kInk : g.analysed ? c::kText2 : c::kText3);
         Text(kRow, q.x + 60, q.cy(), InkOf(l), g.name, kL, q.w - 240);
-        if (!g.analysed) Text(kLabel, q.r() - 24, q.cy(), l == kFocus ? Ink2Of(l) : c::kText3, "Not analyzed", kRt);
+        if (!g.analysed) Text(kLabel, q.r() - 24, q.cy(), l == kFocus ? Ink2Of(l) : c::kText3, _("Not analyzed"), kRt);
     });
     const PmUmnGnosis& g = *v[size_t(g_beasts.sel)];
     Panel(b);
@@ -538,44 +538,46 @@ void Gnosis(R b) {
     Fill({in.x, in.y, 60, 60}, c::kWell, 10);
     Icon(kIcoM, ic::kSkull, in.x + 30, in.y + 30, c::kGold);
     Text(kHead, in.x + 80, in.y + 17, c::kText, g.name, kL, in.w - 80);
-    Text(kLabel, in.x + 80, in.y + 50, c::kText2, g.analysed ? "Analyzed" : "Defeated, not analyzed");
+    Text(kLabel, in.x + 80, in.y + 50, c::kText2, g.analysed ? _("Analyzed") : _("Defeated, not analyzed"));
     in.top(92);
     // not analyzed: the same figures, weaknesses and drops, each a "?", under how to learn them (the note alone left the
     // panel empty, and the Progress page's enemy book shows what is not known the same way)
     const bool known = g.analysed;
-    if (!known) in.top(Note(in, ic::kInfo, c::kText3, "Use Analyze in battle to reveal its stats, weaknesses and drops.") + 18);
-    const struct { const char* n; int v; const char* unit; } f[6] = {{"HP", g.hp, ""}, {"T.Pts", g.tpts, ""}, {"Experience", g.exp, ""},
-                                                                    {"E.Pts", g.epts, ""}, {"Money", g.money, "G"}, {"S.Pts", g.spts, ""}};
+    // TR: Analyze is the battle command
+    if (!known) in.top(Note(in, ic::kInfo, c::kText3, _("Use Analyze in battle to reveal its stats, weaknesses and drops.")) + 18);
+    // TR: HP is hit points, T.Pts, E.Pts and S.Pts are the tech, Ether and skill points
+    const struct { const char* n; int v; const char* unit; } f[6] = {{N_("HP"), g.hp, ""}, {N_("T.Pts"), g.tpts, ""}, {N_("Experience"), g.exp, ""},
+                                                                    {N_("E.Pts"), g.epts, ""}, {N_("Money"), g.money, "G"}, {N_("S.Pts"), g.spts, ""}};
     const float cw = (in.w - 32) / 2;
     for (int i = 0; i < 6; ++i) {
         const R q{in.x + float(i % 2) * (cw + 32), in.y + float(i / 2) * 46, cw, 46};
         if (i == 4 && known && !g.money) continue;      // the Gnosis carry none
-        Text(kLabel, q.x, q.cy(), c::kText2, f[i].n);
+        Text(kLabel, q.x, q.cy(), c::kText2, _(f[i].n));
         if (known) Num(kNum, q.r(), q.cy(), c::kText, f[i].v, f[i].unit);
         else Text(kNum, q.r(), q.cy(), c::kText3, "?", kRt);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
     in.top(3 * 46 + 30);
-    Heading(in.x, in.y + 12, "Weak to", in.w);
+    Heading(in.x, in.y + 12, _("Weak to"), in.w);
     in.top(36);
     float x = in.x;
     for (int i = 0; i < 8 && known; ++i) {
         if (!(g.weak >> i & 1)) continue;
-        const float w = TextW(kRowB, kElements[i]) + 36;
+        const float w = TextW(kRowB, _(kElements[i])) + 36;
         if (x + w > in.r()) x = in.x, in.top(54);
         Fill({x, in.y, w, 44}, c::kRaised, 9);
-        Text(kRowB, x + 18, in.y + 22, c::kText, kElements[i]);
+        Text(kRowB, x + 18, in.y + 22, c::kText, _(kElements[i]));
         x += w + 8;
     }
-    if (!g.weak || !known) Text(kRow, in.x, in.y + 20, c::kText3, known ? "Nothing" : "?");
+    if (!g.weak || !known) Text(kRow, in.x, in.y + 20, c::kText3, known ? _("Nothing") : "?");
     in.top(74);
-    Heading(in.x, in.y + 12, "Drops", in.w);
+    Heading(in.x, in.y + 12, _("Drops"), in.w);
     in.top(30);
-    const struct { const char* n; const char* v; } d[2] = {{"Often", g.item}, {"Rarely", g.rare}};
+    const struct { const char* n; const char* v; } d[2] = {{N_("Often"), g.item}, {N_("Rarely"), g.rare}};
     for (const auto& k : d) {
         const R q = in.top(46);
-        Text(kLabel, q.x, q.cy(), c::kText2, k.n);
-        Text(kRow, q.x + 120, q.cy(), known && k.v[0] ? c::kText : c::kText3, !known ? "?" : k.v[0] ? k.v : "Nothing", kL, q.w - 120);
+        Text(kLabel, q.x, q.cy(), c::kText2, _(k.n));
+        Text(kRow, q.x + 120, q.cy(), known && k.v[0] ? c::kText : c::kText3, !known ? "?" : k.v[0] ? k.v : _("Nothing"), kL, q.w - 120);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     }
 }
@@ -592,7 +594,7 @@ void Words(R b) {
         index.back().found++;
         v.push_back(&k);
     }
-    if (v.empty()) { Panel(b); Empty(b, ic::kBookOpen, "No entries yet. Keywords are added as they come up in the story."); return; }
+    if (v.empty()) { Panel(b); Empty(b, ic::kBookOpen, _("No entries yet. Keywords are added as they come up in the story.")); return; }
     R left = b.left(std::floor(b.w * 0.42f), 24);
     Panel(left);
     R in = left.in(12, 12);
@@ -642,22 +644,22 @@ void Words(R b) {
     if (u.doc.kind == PM_UMN_DOC_KEYWORD && u.doc.id == k.id) more = Letter({p.x, p.y, std::min(p.w, 900.0f), p.h}, g_reading);
     if (!more) g_reading = false;
     if (g_reading) {
-        Hint(kDown, "Scroll");
-        Hint(kBack, "Back to list");
+        Hint(kDown, _("Scroll"));
+        Hint(kBack, _("Back to list"));
         if (Back()) g_reading = false;
         return;
     }
     if (more) {
-        Hint(kOk, "Read more");
+        Hint(kOk, _("Read more"));
         if (act >= 0) g_reading = true, Sfx(PM_SFX_OK);
     }
-    Hint(kRight, "Next letter");
+    Hint(kRight, _("Next letter"));
 }
 
 /* ------------------------------------------------------------- the simulator, the plug-ins */
 void Areas(R b) {
     const PmUmn& u = U();
-    if (!u.areas) { Panel(b); Empty(b, ic::kPlanet, "No areas available yet."); return; }
+    if (!u.areas) { Panel(b); Empty(b, ic::kPlanet, _("No areas available yet.")); return; }
     R left = b.left(std::floor(b.w * 0.42f), 24);
     Panel(left);
     int act = ListRun(g_areas, left.in(12, 12), 64, u.areas, true, [&](int i, const R& r, Look l) {
@@ -673,24 +675,24 @@ void Areas(R b) {
     Fill({in.x, in.y, 60, 60}, c::kWell, 10);
     Icon(kIcoM, ic::kPlanet, in.x + 30, in.y + 30, c::kGold);
     Text(kHead, in.x + 80, in.y + 17, c::kText, a.name, kL, in.w - 80);
-    Text(kLabel, in.x + 80, in.y + 50, c::kText2, "Environmental Simulator (EVS)");
+    Text(kLabel, in.x + 80, in.y + 50, c::kText2, _("Environmental Simulator (EVS)"));
     in.top(92);
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText, "Returns you to this area so that you can find what you missed.") + 24);
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText, _("Returns you to this area so that you can find what you missed.")) + 24);
     Note(in, u.at_evs ? ic::kCheckCircle : ic::kInfo, u.at_evs ? c::kUp : c::kText3,
-         u.at_evs ? "You are standing at an EVS point and can start from here."
-                  : "To start, go to an EVS point and open the menu.");
-    if (u.at_evs) Hint(kOk, "Start simulation");
+         u.at_evs ? _("You are standing at an EVS point and can start from here.")
+                  : _("To start, go to an EVS point and open the menu."));
+    if (u.at_evs) Hint(kOk, _("Start simulation"));
     if (act < 0) return;
-    if (!u.at_evs) { Toast("Only available at an EVS point.", true); return; }
+    if (!u.at_evs) { Toast(_("Only available at an EVS point."), true); return; }
     Cmd k{PM_UMN_SIMULATE};
     k.arg[0] = act;
-    AskYes("Go to " + std::string(u.area[act].name) + "?", "This closes the menu and starts the simulation.", "Go", [k] { Send(k); });
+    AskYes(TS("Go to %s?", u.area[act].name), _("This closes the menu and starts the simulation."), _("Go"), [k] { Send(k); });
 }
 
 void Plugins(R b) {
     std::vector<const PmUmnPlugin*> v;
     for (const PmUmnPlugin& p : U().plugin) if (p.owned) v.push_back(&p);
-    if (v.empty()) { Panel(b); Empty(b, ic::kPlug, "No plug-ins yet. They arrive as mail attachments."); return; }
+    if (v.empty()) { Panel(b); Empty(b, ic::kPlug, _("No plug-ins yet. They arrive as mail attachments.")); return; }
     const float gap = 16, w = (b.w - gap) / 2, h = 164;
     for (size_t i = 0; i < v.size(); ++i) {
         const R q{b.x + float(i % 2) * (w + gap), b.y + float(i / 2) * (h + gap), w, h};
@@ -722,15 +724,15 @@ void PageUmn(const R& body) {
     R b = body;
     if (!u.ready) {
         Panel(b);
-        Empty(b, ic::kWarning, "The U.M.N. could not be read from the disc.");
-        Hint(kOk, "Try again");
+        Empty(b, ic::kWarning, _("The U.M.N. could not be read from the disc."));
+        Hint(kOk, _("Try again"));
         if (Hit(kOk)) Send(Cmd{PM_UMN_BACK});
         return;
     }
     if (u.event) {             // the story has opened the mail box: there is nothing else
         const R head = b.top(56, 20);
         Icon(kIcoM, ic::kEnvelope, head.x + 19, head.cy(), c::kGold);
-        Text(kHead, head.x + 52, head.cy(), c::kText, "Mail");
+        Text(kHead, head.x + 52, head.cy(), c::kText, _("Mail"));
         Text(kMicro, head.r(), head.cy() + 3, c::kText3, "G", kRt);
         Num(kNum, head.r() - 18, head.cy(), c::kText, u.money);
         Mail(b);
@@ -738,7 +740,7 @@ void PageUmn(const R& body) {
     }
 
     R strip = b.top(48, 20);
-    static const char* const kNames[kTabs] = {"Mail", "Gnosis", "Keywords", "Simulator", "Plug-ins"};
+    static const char* const kNames[kTabs] = {N_("Mail"), N_("Gnosis"), N_("Keywords"), N_("Simulator"), N_("Plug-ins")};
     const uint32_t dim = (u.has_database ? 0u : 1u << kGnosis | 1u << kWords) | (u.has_simulator ? 0u : 1u << kAreas);
     const bool talking = u.open.id >= 0 && u.talk.event;
     int to = g_tab;
@@ -751,8 +753,8 @@ void PageUmn(const R& body) {
     ui.block |= talking;
     Tabs({x, strip.y, strip.w, strip.h}, kNames, kTabs, &to, kLabel, 20, dim);
     ui.block = keep;
-    if (u.unread) Disc(x + 20 + TextW(kLabel, kNames[kMail]) + 7, strip.cy() - 10, 4, g_tab == kMail ? c::kInk : c::kGold);
-    for (const char* n : kNames) x += TextW(kLabel, n) + 44;
+    if (u.unread) Disc(x + 20 + TextW(kLabel, _(kNames[kMail])) + 7, strip.cy() - 10, 4, g_tab == kMail ? c::kInk : c::kGold);
+    x = TabsEnd();
     Prompt(kNextSub, x + 4, strip.cy(), 24);
     if (to != g_tab) {
         auto turn = [to] { g_tab = to, g_reading = false, g_answer = -1; };
@@ -760,24 +762,25 @@ void PageUmn(const R& body) {
         else turn();
     }
     char sum[64] = "";
-    if (g_tab == kMail) std::snprintf(sum, sizeof sum, u.unread ? "%d mails, %d unread" : "%d mails", u.mails, u.unread);
-    if (g_tab == kGnosis && u.has_database) std::snprintf(sum, sizeof sum, "%d recorded", u.gnosis_found);
-    if (g_tab == kWords && u.has_database) std::snprintf(sum, sizeof sum, "%d of %d found", u.keywords_found, u.keywords);
+    if (g_tab == kMail && u.unread) TF(sum, sizeof sum, "%d mails, %d unread", u.mails, u.unread);
+    else if (g_tab == kMail) TF(sum, sizeof sum, "%d mails", u.mails);
+    if (g_tab == kGnosis && u.has_database) TF(sum, sizeof sum, "%d recorded", u.gnosis_found);
+    if (g_tab == kWords && u.has_database) TF(sum, sizeof sum, "%d of %d found", u.keywords_found, u.keywords);
     Text(kLabel, strip.r(), strip.cy(), c::kText2, sum, kRt);
 
     switch (g_tab) {
     case kMail: Mail(b); break;
     case kGnosis:
         if (u.has_database) Gnosis(b);
-        else Locked(b, "Requires the Database Plug-in, which arrives as a mail attachment.");
+        else Locked(b, _("Requires the Database Plug-in, which arrives as a mail attachment."));
         break;
     case kWords:
         if (u.has_database) Words(b);
-        else Locked(b, "Requires the Database Plug-in, which arrives as a mail attachment.");
+        else Locked(b, _("Requires the Database Plug-in, which arrives as a mail attachment."));
         break;
     case kAreas:
         if (u.has_simulator) Areas(b);
-        else Locked(b, "Requires the EVS Plug-in, which arrives as a mail attachment.");
+        else Locked(b, _("Requires the EVS Plug-in, which arrives as a mail attachment."));
         break;
     default: Plugins(b); break;
     }

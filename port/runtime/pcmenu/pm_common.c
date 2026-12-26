@@ -169,6 +169,7 @@ void pm_name(char *dst, int size, int packed)
 static int letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 void pm_words(char *s, int size)
 {
+    /* English: these words go into the disc's English texts (a translation of those is a mod's text/, with its own words) */
     static const struct { const char *is, *means; } word[] = {
         {"Phys Atk", "Physical attack"}, {"Phys atk", "Physical attack"}, {"Phys Def", "Physical defense"}, {"Phys def", "Physical defense"},
         {"Phys Status Clear", "Cures physical status ailments"}, {"Phys", "Physical"}, {"Ether Atk", "Ether attack"}, {"Ether Def", "Ether defense"},
@@ -203,12 +204,15 @@ void pm_place(char *s)
        "Foundation", "Song of Nephilim" and "Cathedral Ship": one name each for the player, the Kukai Foundation's as the
        story's own words have it. */
     static const struct { const char *is, *means; } place[] = {
-        {"Enc.", "Encephalon"}, {"P.M.", "Proto Merkabah"}, {"U-TIC BS", "U-TIC Battleship"},
-        {"ShionRm.", "Shion's Quarters"}, {"Control Rm.", "Control Room"}, {"Kukai", "Kukai Foundation"},
-        {"Foundation", "Kukai Foundation"}, {"Nephilim", "Song of Nephilim"}, {"Gnosis", "Cathedral Ship"}};
+        {"Enc.", N_("Encephalon")}, {"P.M.", N_("Proto Merkabah")}, {"U-TIC BS", N_("U-TIC Battleship")},
+        {"ShionRm.", N_("Shion's Quarters")}, {"Control Rm.", N_("Control Room")}, {"Kukai", N_("Kukai Foundation")},
+        {"Foundation", N_("Kukai Foundation")}, {"Nephilim", N_("Song of Nephilim")}, {"Gnosis", N_("Cathedral Ship")}};
     for (unsigned i = 0; i < sizeof place / sizeof place[0]; i++)
         if (!strcmp(s, place[i].is))
-            snprintf(s, PM_NAME, "%s", place[i].means);
+            snprintf(s, PM_NAME, "%s", _(place[i].means));
+    const char *t = _(s);       /* the disc's own names of the places the Log names too (pm_log.c area_word): one name each */
+    if (t != s)
+        snprintf(s, PM_NAME, "%s", t);
     for (char *p = s; (p = strstr(p, "##")) != 0; ++p)      /* the font's escape for one '#': "Lab ##1" */
         memmove(p, p + 1, strlen(p));
 }
@@ -231,7 +235,7 @@ int pm_deny(PmReply *r, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(r->msg, sizeof r->msg, fmt, ap);
+    xsg_vtrf(r->msg, sizeof r->msg, NULL, fmt, NULL, 0, ap);
     va_end(ap);
     return r->code = PM_DENIED;
 }

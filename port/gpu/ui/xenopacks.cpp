@@ -104,7 +104,7 @@ void Sold(const R& page) {
     IconAt(ic::kCards, b.x + 48, b.y + 64, 30, c::kGold);
     Para(kBody, b.x + 84, b.y + 46, b.w - 120, c::kText, Tidy(rows[0].text).c_str(), 2);
     if (rows.size() > 1) Text(kHead, b.x + 84, b.y + 130, c::kGold, Tidy(rows[1].text).c_str(), kL, b.w - 120);
-    PromptLabel(PM_GLYPH_CIRCLE, b.r() - 40 - PromptW(PM_GLYPH_CIRCLE, "Continue"), b.b() - 40, "Continue", 0x20);
+    PromptLabel(PM_GLYPH_CIRCLE, b.r() - 40 - PromptW(PM_GLYPH_CIRCLE, _("Continue")), b.b() - 40, _("Continue"), 0x20);
     ui.a = keep;
 }
 
@@ -133,7 +133,7 @@ void Shelf(const R& panel) {
     const HudXcPacks& p = P();
     Panel(panel);
     Fill({panel.x, panel.y, panel.w, 4}, c::kGold);
-    Text(kHead, panel.x + 22, panel.y + 40, c::kText, "Card packs", kL, panel.w - 44);
+    Text(kHead, panel.x + 22, panel.y + 40, c::kText, _("Card packs"), kL, panel.w - 44);
     int kinds = 0, total = 0;
     for (int k = 0; k < HUD_XC_PACK_KINDS; ++k) kinds += p.packs[k] > 0, total += p.packs[k];
     char b[32];
@@ -180,7 +180,7 @@ void Offer(const R& panel, const std::vector<PrintLine>& said) {
     const int k = std::clamp(p.kind, 0, HUD_XC_PACK_KINDS - 1);
     const float keep = ui.a;
     ui.a *= In(Key("xp offer", k), 0.2f);
-    Text(kMicro, panel.x + 24, panel.y + 36, c::kText3, k >= kStarter ? "PACK" : "PROMOTION", kL, panel.w - 48);
+    Text(kMicro, panel.x + 24, panel.y + 36, c::kText3, k >= kStarter ? _("PACK") : _("PROMOTION"), kL, panel.w - 48);
     float y = panel.y + 52;
     y += Para(kHead, panel.x + 24, y, panel.w - 48, c::kGold, Tidy(p.name[k]).c_str(), 2);
     y += 16;
@@ -198,7 +198,7 @@ void Offer(const R& panel, const std::vector<PrintLine>& said) {
     Fill(btn, Mix(Fade(c::kGold, 0.85f), c::kGold, lit), 10);
     Glow(btn.cx(), btn.cy(), btn.w * 0.6f, 40, Fade(c::kGold, 0.10f + 0.12f * lit + 0.05f * std::sin(float(ui.t) * 2.4f)));
     IconAt(ic::kSparkle, btn.x + 34, btn.cy(), 22, c::kGoldDeep);
-    Text(kRowB, btn.x + 58, btn.cy(), IM_COL32(20, 16, 8, 255), ask.empty() ? "Open" : ask.c_str(), kL, btn.w - 70);
+    Text(kRowB, btn.x + 58, btn.cy(), IM_COL32(20, 16, 8, 255), ask.empty() ? _("Open") : ask.c_str(), kL, btn.w - 70);
 }
 
 /* A card coming out of the pack: face down first, turned over after; the rare shines, a new one says so */
@@ -242,10 +242,10 @@ void Drawn(const R& r, int i, int id, bool rare, bool fresh, bool cur, bool pick
             }
         }
         if (fresh && w > 0.9f) {
-            const float bw = TextW(kMicro, "NEW") + 18;
+            const float bw = TextW(kMicro, _("NEW")) + 18;
             const R tag{f.r() - bw - 6, f.y + 8, bw, 24};
             Fill(tag, c::kGold, 12);
-            Text(kMicro, tag.cx(), tag.cy(), IM_COL32(20, 16, 8, 255), "NEW", kC);
+            Text(kMicro, tag.cx(), tag.cy(), IM_COL32(20, 16, 8, 255), _("NEW"), kC);
         }
     }
     ui.a = keep;
@@ -307,7 +307,7 @@ void XenoPacksDraw() {
         // the stage
         const float side = std::min(st.x - page.x - 56, 420.0f);
         const bool narrow = side < 380;
-        if (!narrow || p.step == 4) Text(kTitle, page.x + 36, 64, c::kText, "Open card packs", kL, page.w - 72);
+        if (!narrow || p.step == 4) Text(kTitle, page.x + 36, 64, c::kText, _("Open card packs"), kL, page.w - 72);
         std::vector<PrintLine> said = Rows(0x120);
         if (p.step == 4) {   // none to open: the game's line under the empty window
             const std::string line = said.empty() ? std::string() : Tidy(said[0].text);
@@ -326,8 +326,8 @@ void XenoPacksDraw() {
                 if (kinds > 1) Arrow(st.x + 44, st.cy(), 0), Arrow(st.r() - 44, st.cy(), 1);
             }
         }
-        if (p.step == 5) key(PM_GLYPH_CIRCLE, "Open", 0x20);
-        key(PM_GLYPH_START, "Exit", 0x800);
+        if (p.step == 5) key(PM_GLYPH_CIRCLE, _("Open"), 0x20);
+        key(PM_GLYPH_START, _("Exit"), 0x800);
         if (p.asking) Dialog(page.cx(), 540, page.w * 0.6f, 300);
         return;
     }
@@ -340,11 +340,11 @@ void XenoPacksDraw() {
     const float detail_w = std::clamp(page.w * 0.26f, 380.0f, 470.0f);
     const float title_w = page.w - detail_w - 100;
     Text(kTitle, page.x + 36, 64, c::kGold, Tidy(p.name[k]).c_str(), kL, title_w);
-    char b[48];
-    std::snprintf(b, sizeof b, p.n == 1 ? "%d card" : "%d cards", p.n);
+    char b[96];
+    TFN(b, sizeof b, p.n, "%d card", "%d cards", p.n);
     std::string sub = b;
     if (p.step >= 11 && p.sold > 0) {
-        std::snprintf(b, sizeof b, "  \xc2\xb7  %d sold", p.sold);
+        TF(b, sizeof b, "  \xc2\xb7  %d sold", p.sold);
         sub += b;
     }
     Text(kLabel, page.x + 38, 104, c::kText2, sub.c_str());
@@ -353,8 +353,8 @@ void XenoPacksDraw() {
     Spread(area);
     const int read = g_hover_card >= 0 ? g_hover_card : g_x->cursor_card;
     if (read >= 0) Detail({page.r() - 28 - detail_w, top, detail_w, 0}, read);
-    if (p.step == 9 || p.step == 13) key(PM_GLYPH_CIRCLE, "Done", 0x20);
-    if (p.step >= 13) key(PM_GLYPH_START, "Exit", 0x800);
+    if (p.step == 9 || p.step == 13) key(PM_GLYPH_CIRCLE, _("Done"), 0x20);
+    if (p.step >= 13) key(PM_GLYPH_START, _("Exit"), 0x800);
     if (p.step == 12 && !p.asking) Sold(page);
     if (p.asking) Dialog(page.cx(), 540, page.w * 0.6f, 300);
     ui.a = keep;

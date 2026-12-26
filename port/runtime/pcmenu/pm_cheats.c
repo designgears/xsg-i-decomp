@@ -113,7 +113,7 @@ static int money(PmReply *r)
     if (had >= MONEY_MAX)
         return pm_deny(r, "You have as much money as the game can hold.");
     dataMoneyBoxInc(had > MONEY_MAX - PM_CHEATS_MONEY_STEP ? MONEY_MAX - had : PM_CHEATS_MONEY_STEP);
-    snprintf(r->msg, sizeof r->msg, "You have %d G now.", dataMoneyBoxChk());
+    TF(r->msg, sizeof r->msg, "You have %d G now.", dataMoneyBoxChk());
     return PM_OK;
 }
 
@@ -136,7 +136,7 @@ static int items(PmReply *r)
     }
     if (!kinds)
         return pm_deny(r, "You have 99 of every item already.");
-    snprintf(r->msg, sizeof r->msg, "%d kinds of items are at 99 now.", kinds);
+    TF(r->msg, sizeof r->msg, "%d kinds of items are at 99 now.", kinds);
     return PM_OK;
 }
 
@@ -156,7 +156,8 @@ static int points(PmReply *r)
         }
     if (!gave)
         return pm_deny(r, "Everyone has as many points as the game can hold.");
-    snprintf(r->msg, sizeof r->msg, "Everyone has %d more T.Pts, E.Pts and S.Pts.", PM_CHEATS_POINTS_STEP);
+    /* TR: T.Pts, E.Pts and S.Pts: the abbreviations of the three point kinds the menus show (Tech, Ether and Skill points) */
+    TF(r->msg, sizeof r->msg, "Everyone has %d more T.Pts, E.Pts and S.Pts.", PM_CHEATS_POINTS_STEP);
     return PM_OK;
 }
 
@@ -183,7 +184,7 @@ static int level(PmReply *r)
         up += level_up(ids[i]);
     if (!up)
         return pm_deny(r, "Everyone is at level 99.");
-    snprintf(r->msg, sizeof r->msg, "Everyone is one level higher.");
+    snprintf(r->msg, sizeof r->msg, "%s", _("Everyone is one level higher."));
     return PM_OK;
 }
 
@@ -206,7 +207,7 @@ static int heal(PmReply *r)
             put16(up, UP_HP, s16at(up, UP_HP_MAX));
             put16(up, UP_EP, s16at(up, UP_EP_MAX));
         }
-        snprintf(r->msg, sizeof r->msg, "Everyone still standing has full HP and EP.");
+        snprintf(r->msg, sizeof r->msg, "%s", _("Everyone still standing has full HP and EP."));
         return PM_OK;
     }
     n = members(ids);
@@ -216,7 +217,7 @@ static int heal(PmReply *r)
         put16(org, UP_HP, s16at(para, UP_HP_MAX));
         put16(org, UP_EP, s16at(para, UP_EP_MAX));
     }
-    snprintf(r->msg, sizeof r->msg, "Everyone has full HP and EP.");
+    snprintf(r->msg, sizeof r->msg, "%s", _("Everyone has full HP and EP."));
     return PM_OK;
 }
 

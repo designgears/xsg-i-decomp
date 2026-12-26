@@ -53,8 +53,8 @@ bool UnitColumn(const R& r) {
     return g_unit != was;
 }
 
-const char* const kStat[PM_AGWS_STATS] = {"Frame HP", "Attack", "Armor", "Ether armor", "Agility", "Weapon agility", "EP", "Ether attack",
-                                          "Dexterity", "Evasion"};
+const char* const kStat[PM_AGWS_STATS] = {N_("Frame HP"), N_("Attack"), N_("Armor"), N_("Ether armor"), N_("Agility"), N_("Weapon agility"), N_("EP"), N_("Ether attack"),
+                                          N_("Dexterity"), N_("Evasion")};
 
 struct Choice {
     int id = 0;             // 0: take it off / nobody
@@ -79,13 +79,13 @@ void PilotCard(const R& f, int who, const char* text) {
     Text(kRowB, x, y, c::kText, p ? p->name : "", kL, w);
     y += LineH(kRowB) * 0.5f + 6;
     if (const int level = Member(who)->level) {
-        char t[24];
-        std::snprintf(t, sizeof t, "Level %d", level);
+        char t[96];
+        TF(t, sizeof t, "Level %d", level);
         Text(kBody, x, y + LineH(kBody) * 0.5f, c::kText2, t, kL, w);
         y += LineH(kBody) + 4;
     }
     if (p) {
-        Text(kLabel, x, y + LineH(kLabel) * 0.5f, p->active ? c::kGold : c::kText3, p->active ? "Active" : "Reserve", kL, w);
+        Text(kLabel, x, y + LineH(kLabel) * 0.5f, p->active ? c::kGold : c::kText3, p->active ? _("Active") : _("Reserve"), kL, w);
         y += LineH(kLabel) + 8;
     }
     if (*text) Describe(kBody, x, y, w, c::kText2, text, 3);
@@ -99,18 +99,18 @@ std::vector<Choice> Choices(const PmAgwsUnit* u, const Part& p) {
     auto off = [&](const char* t) { Choice k; k.name = t; v.push_back(k); };
     switch (p.kind) {
     case kPilot:
-        if (u->pilot) off("No pilot");
+        if (u->pilot) off(_("No pilot"));
         for (int i = 0; i < a.pilots; ++i) {
             const PmAgwsPilot& m = a.pilot[i];
             if (!m.can_pilot || m.id == u->pilot) continue;
             Choice k;
             k.id = m.id, k.name = m.name, k.icon = ic::kUser, k.ok = !m.agws;
-            k.note = m.agws ? Unit(m.agws)->name : m.active ? "Active" : "Reserve";
+            k.note = m.agws ? Unit(m.agws)->name : m.active ? _("Active") : _("Reserve");
             v.push_back(k);
         }
         break;
     case kWeapon:
-        if (u->slot[p.slot].weapon) off("Unequip");
+        if (u->slot[p.slot].weapon) off(_("Unequip"));
         for (int i = 0; i < a.weapons; ++i) {
             const PmAgwsWeapon& w = a.weapon[i];
             if (!((w.users >> n) & 1)) continue;
@@ -132,7 +132,7 @@ std::vector<Choice> Choices(const PmAgwsUnit* u, const Part& p) {
         }
         break;
     case kAcc:
-        if (u->acc[p.slot].id) off("Unequip");
+        if (u->acc[p.slot].id) off(_("Unequip"));
         for (int i = 0; i < a.accs; ++i) {
             const PmAgwsAcc& m = a.acc[i];
             Choice k;
@@ -180,7 +180,7 @@ void PageAgws(const R& body) {
     const PmAgws& a = S().agws;
     if (Entered()) g_choosing = false;
     R b = body;
-    if (!a.owned) { Panel(b); Empty(b, ic::kRobot, "The party has no A.G.W.S. yet."); return; }
+    if (!a.owned) { Panel(b); Empty(b, ic::kRobot, _("The party has no A.G.W.S. yet.")); return; }
     if (UnitColumn(b.left(196, 24))) g_choosing = false, g_list = List();
     const PmAgwsUnit* u = Unit(g_unit);
     if (!u->id) { Panel(b); return; }
@@ -229,24 +229,24 @@ void PageAgws(const R& body) {
         const char *name = "", *what = "", *icon = ic::kShield;
         std::string tail;
         switch (p.kind) {
-        case kPilot: what = "Pilot", name = u->pilot ? u->pilot_name : "", icon = ic::kUser; break;
+        case kPilot: what = _("Pilot"), name = u->pilot ? u->pilot_name : "", icon = ic::kUser; break;
         case kWeapon: {
             const PmAgwsSlot& s = u->slot[p.slot];
-            what = s.weapon ? a.position_name[std::clamp(s.position, 0, PM_AGWS_POS_COUNT - 1)] : "Weapon", name = s.name, icon = ic::kSword;
+            what = s.weapon ? a.position_name[std::clamp(s.position, 0, PM_AGWS_POS_COUNT - 1)] : _("Weapon"), name = s.name, icon = ic::kSword;
             // its attack with the loaded ammo, as POW counts it; a beam gun's is 0 (its power is the generator's): then none
             if (s.weapon && s.attack) tail = Group(s.attack);
             break;
         }
-        case kAmmo: what = "Ammo", name = u->slot[p.slot].ammo_name, icon = ic::kCrosshair; break;
-        case kAcc: what = "Accessory", name = u->acc[p.slot].name; break;
-        case kFrame: what = "Frame", name = u->frame.name, icon = ic::kHexagon; break;
-        default: what = "Generator", name = u->engine.name, icon = ic::kEngine; break;
+        case kAmmo: what = _("Ammo"), name = u->slot[p.slot].ammo_name, icon = ic::kCrosshair; break;
+        case kAcc: what = _("Accessory"), name = u->acc[p.slot].name; break;
+        case kFrame: what = _("Frame"), name = u->frame.name, icon = ic::kHexagon; break;
+        default: what = _("Generator"), name = u->engine.name, icon = ic::kEngine; break;
         }
         const ImU32 ico = l == kFocus ? c::kInk : *name ? (fixed ? c::kText2 : c::kGold) : c::kText3;
         if (p.kind == kPilot && u->pilot) Face(u->pilot, {q.x, q.y, rh * 1.05f, q.h}, 0);
         else Icon(kIcoS, icon, q.x + 32, q.cy(), ico);
         const float x = q.x + std::max(64.0f, p.kind == kPilot && u->pilot ? rh * 1.05f + 16 : 0);
-        const char* none = p.kind == kPilot ? "No pilot" : "Empty";
+        const char* none = p.kind == kPilot ? _("No pilot") : _("Empty");
         if (rh > 58) {
             Text(kMicro, x, q.cy() - 15, Ink2Of(l), what);
             Text(kRow, x, q.cy() + 12, InkOf(l == kCurrent ? kPlain : l, *name != 0), *name ? name : none, kL, q.r() - x - 90);
@@ -256,11 +256,11 @@ void PageAgws(const R& body) {
         }
         if (!tail.empty()) {        // labeled as the figures beside it name it
             if (rh > 58) {
-                Text(kMicro, q.r() - 18, q.cy() - 15, Ink2Of(l), "Attack", kRt);
+                Text(kMicro, q.r() - 18, q.cy() - 15, Ink2Of(l), _("Attack"), kRt);
                 Text(kNum, q.r() - 18, q.cy() + 12, InkOf(l), tail.c_str(), kRt);
             } else {
                 const float nw = Text(kNum, q.r() - 18, q.cy(), InkOf(l), tail.c_str(), kRt);
-                Text(kMicro, q.r() - 18 - nw - 10, q.cy() + 1, Ink2Of(l), "Attack", kRt);
+                Text(kMicro, q.r() - 18 - nw - 10, q.cy() + 1, Ink2Of(l), _("Attack"), kRt);
             }
         }
     }
@@ -269,10 +269,10 @@ void PageAgws(const R& body) {
     const Part part = parts[size_t(g_part)];
     const std::vector<Choice> v = Choices(u, part);
     const auto choose = [&] {
-        if (u->fixed) Toast("This A.G.W.S. can't be customized.", true);
-        else if (part.kind >= kFrame) Toast("Frames and generators are upgraded in shops.", true);
-        else if (part.kind == kAcc && a.equipment_hidden) Toast("Your equipment has been taken away.", true);
-        else if (v.empty()) Toast("You have nothing for this slot.", true);
+        if (u->fixed) Toast(_("This A.G.W.S. can't be customized."), true);
+        else if (part.kind >= kFrame) Toast(_("Frames and generators are upgraded in shops."), true);
+        else if (part.kind == kAcc && a.equipment_hidden) Toast(_("Your equipment has been taken away."), true);
+        else if (v.empty()) Toast(_("You have nothing for this slot."), true);
         else g_choosing = true, Eat(), Sfx(PM_SFX_OK);
     };
     if (act >= 0 && !g_choosing) choose();
@@ -285,12 +285,12 @@ void PageAgws(const R& body) {
     case kWeapon: head = u->slot[part.slot].name, text = u->slot[part.slot].desc; break;
     case kAmmo: head = u->slot[part.slot].ammo_name, text = u->slot[part.slot].ammo_desc; break;
     case kAcc: head = u->acc[part.slot].name, text = u->acc[part.slot].desc; break;
-    case kFrame: head = u->frame.name, text = "Frames are upgraded in shops."; break;
-    case kEngine: head = u->engine.name, text = "Generators are upgraded in shops."; break;
-    default: head = u->pilot_name, text = u->pilot ? "" : "It needs a pilot to be used in battle."; break;
+    case kFrame: head = u->frame.name, text = _("Frames are upgraded in shops."); break;
+    case kEngine: head = u->engine.name, text = _("Generators are upgraded in shops."); break;
+    default: head = u->pilot_name, text = u->pilot ? "" : _("It needs a pilot to be used in battle."); break;
     }
     const PmReply* pv = nullptr;
-    if (v.empty()) Empty(lin, part.kind >= kFrame ? ic::kStorefront : ic::kPackage, part.kind >= kFrame ? "Upgraded in shops" : "You have nothing for this slot.");
+    if (v.empty()) Empty(lin, part.kind >= kFrame ? ic::kStorefront : ic::kPackage, part.kind >= kFrame ? _("Upgraded in shops") : _("You have nothing for this slot."));
     else {
         const bool focus = g_choosing;
         const int go = ListRun(g_list, lin, 52, int(v.size()), focus, [&](int i, const R& r, Look l) {
@@ -322,7 +322,7 @@ void PageAgws(const R& body) {
                 if ((k.positions >> i) & 1) names.push_back(a.position_name[i]), pos.push_back(i);
             if (names.size() > 1) {
                 Sfx(PM_SFX_OK);
-                AskChoice(std::string("Mount ") + k.name + " on", names, [u_id = u->id, part, k, pos, sound](int i) {
+                AskChoice(TS("Mount %s on", k.name), names, [u_id = u->id, part, k, pos, sound](int i) {
                     Run(CmdFor(Unit(u_id), part, k, false, pos[size_t(i)]), sound);
                 });
             } else Run(CmdFor(u, part, k, false, LowBit(k.positions)), sound);
@@ -333,7 +333,7 @@ void PageAgws(const R& body) {
     const int who = part.kind != kPilot ? 0 : g_choosing && !v.empty() ? v[size_t(g_list.sel)].id : u->pilot;
     if (who) PilotCard(foot, who, text);
     else {
-        Text(kRowB, foot.x, foot.y + 14, c::kText, *head ? head : "Empty", kL, foot.w);
+        Text(kRowB, foot.x, foot.y + 14, c::kText, *head ? head : _("Empty"), kL, foot.w);
         Describe(kBody, foot.x, foot.y + 34, foot.w, c::kText2, text, 4);
     }
 
@@ -342,7 +342,7 @@ void PageAgws(const R& body) {
     R st = b.in(12, 16);
     R top = st.top(94);
     Text(kHead, top.x + 14, top.y + 16, c::kText, u->name, kL, top.w - 28);
-    Text(kLabel, top.x + 14, top.y + 58, c::kText2, "Load");
+    Text(kLabel, top.x + 14, top.y + 58, c::kText2, _("Load"));
     const int load = pv ? pv->val[20] : u->load;
     Pips(top.r() - 14, top.y + 58, load, std::max(1, u->capacity), load > u->load ? c::kUp : c::kGold, 16);
     st.top(4);
@@ -353,16 +353,16 @@ void PageAgws(const R& body) {
     const float h = std::min(46.0f, st.h / float(rows));
     for (int i = 0; i < rows; ++i) {
         const R q = st.top(h);
-        StatRow(q, kStat[i], u->stat[i], pv ? pv->val[PM_AGWS_STATS + i] : u->stat[i]);
+        StatRow(q, _(kStat[i]), u->stat[i], pv ? pv->val[PM_AGWS_STATS + i] : u->stat[i]);
         Line(q.x + 14, q.b() - 1, q.r() - 14, q.b() - 1, c::kLine, 1);
     }
 
     if (g_choosing) {
-        Hint(kOk, part.kind == kPilot ? "Assign" : "Equip");
-        Hint(kBack, "Back");
+        Hint(kOk, part.kind == kPilot ? _("Assign") : _("Equip"));
+        Hint(kBack, _("Back"));
         if (Back() || Hit(kLeft)) g_choosing = false;
-    } else if (part.kind < kFrame && !u->fixed) Hint(kOk, "Change");
-    Hint(kNextSub, "Next A.G.W.S.");
+    } else if (part.kind < kFrame && !u->fixed) Hint(kOk, _("Change"));
+    Hint(kNextSub, _("Next A.G.W.S."));
 }
 
 }  // namespace pcui

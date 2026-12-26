@@ -97,19 +97,19 @@ static const char *top_locked(int row, int scenario)
     unsigned short agws;
 
     if ((unsigned)(scenario - 0x90) < 9u && (0x332 >> (command - 1) & 1))
-        return "This is not available right now.";
+        return _("This is not available right now.");
     if (command == 4) {
         memcpy(&agws, PartyDataGet() + 0x2a, sizeof agws);
         if (!agws)
-            return "The party has no A.G.W.S.";
+            return _("The party has no A.G.W.S.");
     }
     if (command == 6) {
         if (pm_before_fight)
-            return "The U.M.N. cannot be used right before a fight.";
+            return _("The U.M.N. cannot be used right before a fight.");
         if (scenario == 1)
-            return "The U.M.N. is not available yet.";
+            return _("The U.M.N. is not available yet.");
         if (!PartyFriendLockCheck(3, 1)) /* Shion */
-            return "The U.M.N. needs Shion in the party.";
+            return _("The U.M.N. needs Shion in the party.");
     }
     return 0;
 }

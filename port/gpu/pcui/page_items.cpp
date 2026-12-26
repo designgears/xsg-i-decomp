@@ -17,28 +17,28 @@ int g_tab;
 int g_target = -1;          // the party row that has the focus: a consumable is about to be used
 bool g_segments;            // the Segment File is open
 
-const char* const kTab[PM_TABS] = {"Items", "Key items", "Weapons", "Accessories", "Ammo", "A.G.W.S. weapons", "A.G.W.S. parts",
-                                   "A.G.W.S. ammo"};
+const char* const kTab[PM_TABS] = {N_("Items"), N_("Key items"), N_("Weapons"), N_("Accessories"), N_("Ammo"), N_("A.G.W.S. weapons"), N_("A.G.W.S. parts"),
+                                   N_("A.G.W.S. ammo")};
 
 struct Fact { const char* name; int v; const char* suffix; };
 
 std::vector<Fact> Facts(const PmItem& it) {
     std::vector<Fact> f;
     auto add = [&](const char* n, int v, const char* s = "") { if (v) f.push_back({n, v, s}); };
-    add("Attack", it.attack);
-    add("Defense", it.defense);
-    add("Ether defense", it.ether_defense);
-    add("Strength", it.adds.str);
-    add("Vitality", it.adds.vit);
-    add("Ether attack", it.adds.eatk);
-    add("Ether defense", it.adds.edef);
-    add("Dexterity", it.adds.dex);
-    add("Evasion", it.adds.eva);
-    add("Agility", it.adds.agl);
-    add("Max HP", it.adds.hp_pct, "%");
-    add("Max EP", it.adds.ep_pct, "%");
-    add("Load", it.weight);
-    add("WAGL", it.wagl);
+    add(N_("Attack"), it.attack);
+    add(N_("Defense"), it.defense);
+    add(N_("Ether defense"), it.ether_defense);
+    add(N_("Strength"), it.adds.str);
+    add(N_("Vitality"), it.adds.vit);
+    add(N_("Ether attack"), it.adds.eatk);
+    add(N_("Ether defense"), it.adds.edef);
+    add(N_("Dexterity"), it.adds.dex);
+    add(N_("Evasion"), it.adds.eva);
+    add(N_("Agility"), it.adds.agl);
+    add(N_("Max HP"), it.adds.hp_pct, "%");
+    add(N_("Max EP"), it.adds.ep_pct, "%");
+    add(N_("Load"), it.weight);
+    add(N_("WAGL"), it.wagl);
     return f;
 }
 
@@ -50,25 +50,26 @@ void Segments(const R& body) {
     for (const PmSegment& s : st.segment) found += s.address != 0, open += s.opened != 0;
     Panel(left);
     R in = left.in(20, 16);
-    Heading(in.x + 4, in.y + 16, "Segment File");
+    Heading(in.x + 4, in.y + 16, _("Segment File"));
     char sum[64];
-    std::snprintf(sum, sizeof sum, "%d of %d found, %d opened", found, PM_ITEMS_SEGMENTS, open);
+    // TR: the first %d: the segment addresses found, the second: all of them, the third: the opened ones
+    TF(sum, sizeof sum, "%d of %d found, %d opened", found, PM_ITEMS_SEGMENTS, open);
     Text(kLabel, in.r() - 4, in.y + 16, c::kText2, sum, kRt);
     in.top(40);
     ListRun(g_seg, in, 46, PM_ITEMS_SEGMENTS, true, [&](int i, const R& r, Look l) {
         const PmSegment& s = st.segment[i];
         Slab(r.in(0, 2), l);
-        char n[24];
-        std::snprintf(n, sizeof n, "Segment Address %d", i + 1);
-        Text(kRow, r.x + 18, r.cy(), InkOf(l, s.address != 0), s.address ? n : "Not found yet");
-        const char* state = s.opened ? "Opened" : s.address && s.decoder ? "Decoder found" : s.decoder ? "Decoder only" : "";
+        char n[96];
+        TF(n, sizeof n, "Segment Address %d", i + 1);
+        Text(kRow, r.x + 18, r.cy(), InkOf(l, s.address != 0), s.address ? n : _("Not found yet"));
+        const char* state = s.opened ? _("Opened") : s.address && s.decoder ? _("Decoder found") : s.decoder ? _("Decoder only") : "";
         Text(kLabel, r.r() - 22, r.cy(), Ink2Of(l, true), state, kRt);
     });
     Panel(b);
     R d = b.in(36, 32);
     const PmSegment& s = st.segment[g_seg.sel];
-    char n[32];
-    std::snprintf(n, sizeof n, "Segment Address %d", g_seg.sel + 1);
+    char n[96];
+    TF(n, sizeof n, "Segment Address %d", g_seg.sel + 1);
     Text(kHead, d.x, d.y + 16, c::kText, n);
     d.top(62);
     auto row = [&](const char* icon, const char* label, const char* value, bool have) {
@@ -77,11 +78,11 @@ void Segments(const R& body) {
         const float h = Para(kRow, d.x + 42, d.y + 30, d.w - 42, have ? c::kText : c::kText3, value);
         d.top(h + 62);
     };
-    row(ic::kMapPin, "Location", s.address ? s.location : "Not found yet.", s.address != 0);
-    row(ic::kKey, "Decoder", s.decoder ? "Found." : "Not found yet.", s.decoder != 0);
-    row(ic::kPackage, "Contents", s.opened ? s.item : "Not opened yet.", s.opened != 0);
+    row(ic::kMapPin, _("Location"), s.address ? s.location : _("Not found yet."), s.address != 0);
+    row(ic::kKey, _("Decoder"), s.decoder ? _("Found.") : _("Not found yet."), s.decoder != 0);
+    row(ic::kPackage, _("Contents"), s.opened ? s.item : _("Not opened yet."), s.opened != 0);
     if (s.opened && s.item_desc[0]) Para(kBody, d.x + 42, d.y - 24, d.w - 42, c::kText2, s.item_desc);
-    Hint(kBack, "Back");
+    Hint(kBack, _("Back"));
     if (Back()) g_segments = false;
 }
 
@@ -91,7 +92,7 @@ void Targets(const R& r0, const PmItem& it) {
     const bool agws = it.use == PM_USE_AGWS, all = it.use == PM_USE_ALL;
     const int n = agws ? st.agws_count : st.party_count;
     R r = r0;
-    Heading(r.x, r.y + 12, all ? "Affects everyone" : "Use on", r.w);
+    Heading(r.x, r.y + 12, all ? _("Affects everyone") : _("Use on"), r.w);
     r.top(34);
     if (!n) return;
     const PmReply* pv = nullptr;
@@ -128,7 +129,7 @@ void Targets(const R& r0, const PmItem& it) {
         Send(k, [name](const PmReply& a) {
             if (a.code != PM_OK) return;
             Sfx(PM_SFX_OK);
-            if (!a.val[2]) Toast((name + " had no effect.").c_str(), false);
+            if (!a.val[2]) Toast(TS("%s had no effect.", name.c_str()).c_str(), false);
             if (!a.val[1]) g_target = -1;       // that was the last one
         });
     }
@@ -140,11 +141,11 @@ void Detail(const R& r, const PmItem& it) {
     Fill({in.x, in.y, 60, 60}, c::kWell, 10);
     Icon(kIcoM, ItemIcon(it), in.x + 30, in.y + 30, c::kGold);
     Text(kHead, in.x + 80, in.y + 17, c::kText, it.name, kL, in.w - 80);
-    char own[48];
-    std::snprintf(own, sizeof own, "Owned: %d", it.count);
+    char own[96];
+    TF(own, sizeof own, "Owned: %d", it.count);
     float x = in.x + 80 + Text(kLabel, in.x + 80, in.y + 50, c::kText2, own);
     if (it.sell) {
-        const std::string s = "Sell price: " + Group(it.sell) + " G";
+        const std::string s = TS("Sell price: %s G", Group(it.sell).c_str());
         Text(kLabel, x + 24, in.y + 50, c::kText3, s.c_str());
     }
     in.top(84);
@@ -155,7 +156,7 @@ void Detail(const R& r, const PmItem& it) {
         const float cw = (in.w - 24) / 2;
         for (size_t i = 0; i < f.size(); ++i) {
             const R q{in.x + float(i % 2) * (cw + 24), in.y + float(i / 2) * 40, cw, 40};
-            Text(kLabel, q.x, q.cy(), c::kText2, f[i].name);
+            Text(kLabel, q.x, q.cy(), c::kText2, _(f[i].name));
             char v[24];
             std::snprintf(v, sizeof v, "%s%d%s", f[i].v > 0 && PM_CAT_OF(it.packed) == PM_CAT_ACC ? "+" : "", f[i].v, f[i].suffix);
             Text(kNum, q.r(), q.cy(), c::kText, v, kRt);
@@ -164,7 +165,7 @@ void Detail(const R& r, const PmItem& it) {
         in.top(float((f.size() + 1) / 2) * 40 + 24);
     }
     if (it.chars) {
-        Heading(in.x, in.y + 12, PM_CAT_OF(it.packed) == PM_CAT_AMMO ? "Ammo for" : "Can be equipped by", in.w);
+        Heading(in.x, in.y + 12, PM_CAT_OF(it.packed) == PM_CAT_AMMO ? _("Ammo for") : _("Can be equipped by"), in.w);
         FaceRow(in.x, in.y + 66, 64, it.chars, 0);
         in.top(120);
     }
@@ -173,14 +174,14 @@ void Detail(const R& r, const PmItem& it) {
         std::string who;
         for (int i = 0; i < PM_AGWS; ++i)
             if (((it.agws >> i) & 1) && a.unit[i].owned) who += (who.empty() ? "" : ", ") + std::string(a.unit[i].name);
-        Heading(in.x, in.y + 12, "Compatible A.G.W.S.", in.w);
-        Para(kRow, in.x, in.y + 34, in.w, who.empty() ? c::kText3 : c::kText, who.empty() ? "None of your A.G.W.S." : who.c_str());
+        Heading(in.x, in.y + 12, _("Compatible A.G.W.S."), in.w);
+        Para(kRow, in.x, in.y + 34, in.w, who.empty() ? c::kText3 : c::kText, who.empty() ? _("None of your A.G.W.S.") : who.c_str());
         in.top(90);
     }
     if (it.use != PM_USE_NONE) Targets(in, it);
     else if (it.flags & PM_ITEM_BATTLE_ONLY) {
         Icon(kIcoS, ic::kInfo, in.x + 13, in.y + 14, c::kText3);
-        Text(kLabel, in.x + 38, in.y + 14, c::kText3, "Can only be used in battle.");
+        Text(kLabel, in.x + 38, in.y + 14, c::kText3, _("Can only be used in battle."));
     }
     if (it.why && !(it.flags & PM_ITEM_NOW)) {
         const float y = r.b() - 40;
@@ -208,7 +209,7 @@ void PageItems(const R& body) {
     }
     float x = tabs.x + Prompt(kPrevSub, tabs.x, tabs.cy(), 24) + 8;
     if (Tabs({x, tabs.y, tabs.w, tabs.h}, kTab, PM_TABS, &g_tab, kLabel, 17, dim)) g_target = -1;
-    for (const char* t : kTab) x += TextW(kLabel, t) + 38;
+    x = TabsEnd();
     Prompt(kNextSub, x + 4, tabs.cy(), 24);
 
     R left = b.left(std::floor(b.w * 0.42f), 24);
@@ -217,7 +218,7 @@ void PageItems(const R& body) {
     Panel(left);
     if (!n) {
         Empty(left, CatIcon(PM_PACK(g_tab == PM_TAB_KEY ? PM_CAT_KEY : g_tab == PM_TAB_ITEMS ? PM_CAT_ITEM : PM_CAT_WEAPON, 1)),
-              st.equipment_stolen && g_tab > PM_TAB_KEY ? "Your equipment has been taken away." : "No items.");
+              st.equipment_stolen && g_tab > PM_TAB_KEY ? _("Your equipment has been taken away.") : _("No items."));
         Panel(b);
         return;
     }
@@ -252,22 +253,22 @@ void PageItems(const R& body) {
     for (int i = 0; i < PM_AGWS; ++i) machine |= ((it.agws >> i) & 1) && S().agws.unit[i].owned;
     if (act >= 0 && g_target < 0 && g_tab > PM_TAB_KEY) {
         if (machine) GoPage(kPgAgws);
-        else if (it.agws) Toast("None of your A.G.W.S. can use this.", true);
-        else if (wearers.empty()) Toast("No one can equip this right now.", true);
+        else if (it.agws) Toast(_("None of your A.G.W.S. can use this."), true);
+        else if (wearers.empty()) Toast(_("No one can equip this right now."), true);
         else if (wearers.size() == 1) EquipWith(wearers[0], it.packed);
         else {
             std::vector<std::string> names;
             for (int m : wearers) names.push_back(Member(m)->name);
             int first = 0;
             for (size_t i = 0; i < wearers.size(); ++i) if (wearers[i] == g_member) first = int(i);
-            AskChoice(std::string("Equip ") + it.name + " on", names, [wearers, id = it.packed](int i) { EquipWith(wearers[size_t(i)], id); }, first);
+            AskChoice(TS("Equip %s on", it.name), names, [wearers, id = it.packed](int i) { EquipWith(wearers[size_t(i)], id); }, first);
             Sfx(PM_SFX_OK);
         }
     } else if (act >= 0 && g_target < 0) {
         if (PM_CAT_OF(it.packed) == PM_CAT_KEY && (it.flags & PM_ITEM_MENU)) {
             Cmd k{PM_ITEMS_USE_KEY};
             k.arg[0] = it.packed;
-            if (it.flags & PM_ITEM_MINIGAME) AskYes(it.name, "Leave the menu and start playing?", "Play", [k] { Send(k); });
+            if (it.flags & PM_ITEM_MINIGAME) AskYes(it.name, _("Leave the menu and start playing?"), C_("verb", "Play"), [k] { Send(k); });
             else Send(k, [](const PmReply& r) { if (r.code == PM_OK && r.val[0] == PM_KEY_SEGMENT) g_segments = true, Sfx(PM_SFX_OK); });
         } else if (it.use != PM_USE_NONE && (it.flags & PM_ITEM_NOW)) {
             g_target = 0;
@@ -275,23 +276,23 @@ void PageItems(const R& body) {
             Eat();
             Sfx(PM_SFX_OK);
         } else if (it.why) Toast(st.why_text[it.why], true);
-        else Toast(it.flags & PM_ITEM_BATTLE_ONLY ? "This item can only be used in battle." : "This item can't be used.", true);
+        else Toast(it.flags & PM_ITEM_BATTLE_ONLY ? _("This item can only be used in battle.") : _("This item can't be used."), true);
     }
     Detail(b, it);
     if (g_target >= 0) {
-        Hint(kOk, "Use");
-        Hint(kBack, "Back");
+        Hint(kOk, C_("verb", "Use"));
+        Hint(kBack, _("Back"));
         if (Back()) g_target = -1;
         return;
     }
-    if ((it.flags & PM_ITEM_NOW) || PM_CAT_OF(it.packed) == PM_CAT_KEY) Hint(kOk, PM_CAT_OF(it.packed) == PM_CAT_KEY ? "Open" : "Use");
-    if (g_tab > PM_TAB_KEY && (machine || !wearers.empty())) Hint(kOk, machine ? "Equip on A.G.W.S." : "Equip");
+    if ((it.flags & PM_ITEM_NOW) || PM_CAT_OF(it.packed) == PM_CAT_KEY) Hint(kOk, PM_CAT_OF(it.packed) == PM_CAT_KEY ? C_("verb", "Open") : C_("verb", "Use"));
+    if (g_tab > PM_TAB_KEY && (machine || !wearers.empty())) Hint(kOk, machine ? _("Equip on A.G.W.S.") : C_("verb", "Equip"));
     if (g_tab == PM_TAB_ITEMS && AnybodyHurt()) {
-        Hint(kAlt2, "Heal party");
+        Hint(kAlt2, _("Heal party"));
         if (Hit(kAlt2)) HealParty();
     }
-    static const char* const kSort[PM_SORTS] = {"Sort by: Type", "Sort by: Quantity", "Sort by: Name"};
-    Hint(kAlt, kSort[std::clamp(sort, 0, PM_SORTS - 1)]);
+    static const char* const kSort[PM_SORTS] = {N_("Sort by: Type"), N_("Sort by: Quantity"), N_("Sort by: Name")};
+    Hint(kAlt, _(kSort[std::clamp(sort, 0, PM_SORTS - 1)]));
     if (Hit(kAlt)) {
         Cmd k{PM_ITEMS_SET_SORT};
         k.arg[0] = g_tab;

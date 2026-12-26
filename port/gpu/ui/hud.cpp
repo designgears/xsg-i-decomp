@@ -321,7 +321,7 @@ void RadarDraw() {
     const float beat = 0.5f + 0.5f * float(std::sin(ui.t * 7));
     R map;
     const bool minimap = MinimapShown(&map);    // it has the radar's people and enemies in it
-    const char* const text = "Enemies alerted";
+    const char* const text = _("Enemies alerted");
     const float w = TextW(kLabel, text) + 68;
     const bool below = minimap && map.y < 540;
     const R banner{minimap ? (map.x < ui.W * 0.5f ? map.x : map.r() - w) : ui.W - ui.side - w,
@@ -386,7 +386,7 @@ void SkipDraw() {
     const float target = (st & 0x2ff) ? 1.0f : 0.0f;
     g_skip_vis = ui.motion ? g_skip_vis + std::clamp(target - g_skip_vis, -ui.dt / 0.6f, ui.dt / 0.2f) : target;
     if (g_skip_vis <= 0) return;
-    const char* const say = xsgcfg::Get("game.skip") == "press" ? "Press to skip" : "Hold to skip";   // [game] skip
+    const char* const say = xsgcfg::Get("game.skip") == "press" ? _("Press to skip") : _("Hold to skip");   // [game] skip
     auto glyph = [](float x, float cy, ImU32 col, bool draw) {   // the mouse holds the left button on it
         return ui.device == kMouse ? PadButton(xsgui::kMouseLeft, x, cy, 27, draw, col) : PromptPs2(PM_GLYPH_TRIANGLE, x, cy, 27, col, draw);
     };
@@ -439,7 +439,7 @@ void UseTag() {
     if (use) last = use;
     in = ui.motion ? std::clamp(in + (use ? 8.0f : -10.0f) * ui.dt, 0.0f, 1.0f) : use ? 1.0f : 0.0f;
     if (!last || in <= 0) return;
-    const char* word = last == 1 ? "Open" : "Use";
+    const char* word = last == 1 ? C_("verb", "Open") : C_("verb", "Use");
     const float w = TextW(kLabel, word) + 26, h = std::max(30.0f, LineH(kLabel) + 6), px = at.x / ui.s, py = at.y / ui.s;
     // below and right of the hand; at the screen's right or bottom edge on its other side, never under it
     const float x = px + 22 + w > ui.W - 8 ? px - 12 - w : px + 22, y = py + 30 + h > ui.H - 8 ? py - 12 - h : py + 30;

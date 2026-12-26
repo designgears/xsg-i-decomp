@@ -15,6 +15,7 @@
 #include <string>
 
 #include "imgui.h"
+#include "xsg_lang.h"
 
 namespace pcui {
 
@@ -157,8 +158,8 @@ struct TextRoom {
     TextRoom& operator=(const TextRoom&) = delete;
     float keep;
 };
-/* Wrapped text from the top `y`; returns its height.  draw = false only measures. */
-float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines = 99, bool draw = true);
+/* Wrapped text from the top `y`; returns its height.  draw = false only measures; center: each line centered in `w`. */
+float Para(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines = 99, bool draw = true, bool center = false);
 float LineH(Type t);
 /* A description of the game's: its first line ("One enemy/Near/Slash/Fire") as tags, the rest as Para does it. */
 float Describe(Type t, float x, float y, float w, ImU32 col, const char* s, int max_lines = 99, bool draw = true);
@@ -238,7 +239,8 @@ float KeyCap(const char* label, float x, float cy, float h, ImU32 col, bool draw
 float PadButton(int button, float x, float cy, float h, bool draw = true, ImU32 col = 0);
 /* The hints at the foot of the screen, collected during the frame; each is clickable. */
 void Hint(int btn, const char* label);
-void HintsDraw(const R& bar);
+void HintsDraw(const R& bar);   // the labels are cut to fit bar.w
+float HintsW();                 // their whole width
 void PressNext(Btn b);         // as if pressed, for the next frame (pcui.cpp)
 /* A short message over the page's foot ("Shion already knows this Ether."); bad: with the refusal sound. */
 void Toast(const char* msg, bool bad, bool sound = true);
@@ -291,6 +293,13 @@ int ListRun(List& l, const R& area, float row_h, int n, bool focus, F draw) {
 
 /* A row of tabs; returns true when `cur` changed (a click; the shoulder buttons are the page's). */
 bool Tabs(const R& r, const char* const* names, int n, int* cur, Type t = kLabel, float pad = 20, const uint32_t dim = 0);
+float TabsEnd();   // where the last Tabs row ended: its next-tab button goes after it
+
+/* ------------------------------------------------------------- languages (lang_ui.cpp, xsg_lang.h) */
+bool LangFontsChanged();        // the language in use needs other letters: the atlas is made again
+const ImWchar* LangGlyphs();    // those letters past Latin-1 as ImGui's ranges, null: none
+std::string LangMissing();      // some of them that no font in use has
+bool HasLetter(unsigned c);     // the menus' type has it
 
 /* ------------------------------------------------------------- set-up */
 void AddFonts(ImFontAtlas* atlas, float px_per_unit, const ImFontConfig& cfg);   // menu.cpp FontsUp

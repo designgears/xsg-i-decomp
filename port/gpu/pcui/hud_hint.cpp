@@ -111,13 +111,13 @@ bool MouseWay() { return ui.device == kMouse && !xsginput::Looking(); }
 
 const char* Says(int t) {
     switch (t) {
-    case kMove: return MouseWay() ? "Hold to walk. Click people and things to use them. Right-click shoots" : "Move";
-    case kLook: return ui.device == kPad ? "Look around" : "Look around. The wheel zooms";
-    case kTalk: return "Talk to people, look at things";
-    case kMenu: return "Menu: party, equipment, items, saves";
-    case kMap: return MouseWay() ? "Map of the area: click the small map" : "Map of the area";   // pointer.cpp: the minimap takes a click
-    case kPause: return "Pause and settings";
-    case kTarget: return "Choose another target";
+    case kMove: return MouseWay() ? _("Hold to walk. Click people and things to use them. Right-click shoots") : _("Move");
+    case kLook: return ui.device == kPad ? _("Look around") : _("Look around. The wheel zooms");
+    case kTalk: return _("Talk to people, look at things");
+    case kMenu: return _("Menu: party, equipment, items, saves");
+    case kMap: return MouseWay() ? _("Map of the area: click the small map") : _("Map of the area");   // pointer.cpp: the minimap takes a click
+    case kPause: return _("Pause and settings");
+    case kTarget: return _("Choose another target");
     default: return "";
     }
 }

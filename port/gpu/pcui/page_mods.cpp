@@ -29,11 +29,12 @@ namespace {
 
 struct Kind { const char* name; const char* icon; const char* one; const char* many; };
 const Kind kKinds[XSG_MOD_KINDS] = {   // in the XSG_MOD_* order
-    {"Game files", ic::kDisc, "%d file of the disc", "%d files of the disc"},
-    {"Texts", ic::kBookOpen, "%d file of texts", "%d files of texts"},
-    {"Tables", ic::kListBullets, "%d table", "%d tables"},
-    {"Textures", ic::kImage, "%d texture", "%d textures"},
-    {"Fonts", ic::kPencilSimple, "%d font", "%d fonts"},
+    {N_("Game files"), ic::kDisc, N_("%d file of the disc"), N_("%d files of the disc")},
+    {N_("Texts"), ic::kBookOpen, N_("%d file of texts"), N_("%d files of texts")},
+    {N_("Tables"), ic::kListBullets, N_("%d table"), N_("%d tables")},
+    {N_("Textures"), ic::kImage, N_("%d texture"), N_("%d textures")},
+    {N_("Fonts"), ic::kPencilSimple, N_("%d font"), N_("%d fonts")},
+    {N_("Interface texts"), ic::kMonitor, N_("%d language"), N_("%d languages")},
 };
 
 enum ItemKind { kItHead, kItAll, kItMod, kItNone, kItOpen, kItScan };
@@ -111,7 +112,7 @@ void LookAgain() {
     xsgcfg::Set("mods.scan", std::to_string(std::atoi(xsgcfg::Get("mods.scan").c_str()) + 1));
     Changed();
     char b[64];
-    std::snprintf(b, sizeof b, g_mods.size() == 1 ? "Found 1 mod." : "Found %d mods.", int(g_mods.size()));
+    std::snprintf(b, sizeof b, g_mods.size() == 1 ? _("Found 1 mod.") : _("Found %d mods."), int(g_mods.size()));
     Toast(b, false);
 }
 std::string Folder() {
@@ -120,7 +121,7 @@ std::string Folder() {
 }
 void OpenFolder() {
     const std::string dir = Folder();
-    if (dir.empty()) { Toast("The system names no folder for the game's data.", true); return; }
+    if (dir.empty()) { Toast(_("The system names no folder for the game's data."), true); return; }
     for (size_t i = 1; i <= dir.size(); ++i)
         if (i == dir.size() || dir[i] == '/') mkdir(dir.substr(0, i).c_str(), 0755);
     // a headless run (the tests) has no desktop of its own: a file manager would open on the player's
@@ -140,14 +141,14 @@ void OpenFolder() {
 
 void Items() {
     g_items.clear();
-    g_items.push_back({kItHead, -1, "Mods", kRowH});
-    g_items.push_back({kItAll, -1, "Use mods", kRowH});
-    g_items.push_back({kItHead, -1, "Order: a mod above wins over those below it", kRowH});
+    g_items.push_back({kItHead, -1, _("Mods"), kRowH});
+    g_items.push_back({kItAll, -1, _("Use mods"), kRowH});
+    g_items.push_back({kItHead, -1, _("Order: a mod above wins over those below it"), kRowH});
     for (size_t i = 0; i < g_mods.size(); ++i) g_items.push_back({kItMod, int(i), g_mods[i].name, kModH});
     if (g_mods.empty()) g_items.push_back({kItNone, -1, "", kNoneH});
-    g_items.push_back({kItHead, -1, "Folder", kRowH});
-    g_items.push_back({kItOpen, -1, "Open the mods folder", kRowH});
-    g_items.push_back({kItScan, -1, "Look for new mods", kRowH});
+    g_items.push_back({kItHead, -1, _("Folder"), kRowH});
+    g_items.push_back({kItOpen, -1, _("Open the mods folder"), kRowH});
+    g_items.push_back({kItScan, -1, _("Look for new mods"), kRowH});
 }
 bool Pick(int i) {
     if (i < 0 || i >= int(g_items.size())) return false;
@@ -173,7 +174,7 @@ void Switch(const R& q, uint64_t key, bool on, Look l, bool can) {
     const R sw{q.r() - 56, q.cy() - 14, 56, 28};
     Round(sw, focus ? Mix(Fade(c::kInk, 0.25f), c::kInk, t) : Mix(IM_COL32(255, 255, 255, 34), can ? c::kGold : c::kText3, t), 14);
     Disc(sw.x + 14 + 28 * t, sw.cy(), 10, focus ? Mix(c::kInk, c::kGold, t) : Mix(c::kText2, c::kInk, t));
-    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l == kCurrent ? kPlain : l, can) : Ink2Of(l, can), on ? "On" : "Off", kRt);
+    Text(kRow, sw.x - 16, q.cy(), on ? InkOf(l == kCurrent ? kPlain : l, can) : Ink2Of(l, can), on ? _("On") : _("Off"), kRt);
 }
 
 /* What a click on one of its controls did: 0 nothing, 2 the switch, -1 / +1 it moved up / down. */
@@ -211,7 +212,7 @@ int ModRow(const R& q, size_t i, Look look, bool over) {
     Text(kRowB, x, q.y + 29, ink, m.name, kL, w);
     // what it is and what it has, small, under the name
     std::string by = m.version[0] ? std::string(m.version) : std::string();
-    if (m.author[0]) by += (by.empty() ? "by " : " \xc2\xb7 by ") + std::string(m.author);
+    if (m.author[0]) by += (by.empty() ? TS("by %s", m.author) : TS(" \xc2\xb7 by %s", m.author));
     float cx = x;
     if (!by.empty()) cx += Text(kLabel, cx, q.y + 59, ink2, by.c_str(), kL, w * 0.5f) + 18;
     for (int k = 0; k < XSG_MOD_KINDS && cx < right - 60; ++k) {
@@ -258,20 +259,20 @@ void Detail(R r, const Item& it) {
         Icon(kIcoS, icon, in.x + 13, in.y + 15, col);
         in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, col == c::kWarn ? c::kWarn : c::kText2, s, 5)) + 12);
     };
-    const char* const later = "Files and texts change where the game next loads them: in the next room, scene or battle.";
+    const char* const later = _("Files and texts change where the game next loads them: in the next room, scene or battle.");
     switch (it.kind) {
     case kItAll:
         in.top(Para(kHead, in.x, in.y, in.w, c::kText, it.name, 2) + 14);
         in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
-                    "Mods change the game's files, texts, textures, fonts, sounds, films and models without changing your disc image. Off, the game is "
-                    "as it was on the disc.", 8) + 20);
+                    _("Mods change the game's files, texts, textures, fonts, sounds, films and models without changing your disc image. Off, the game is "
+                    "as it was on the disc."), 8) + 20);
         note(ic::kArrowsClockwise, later, c::kText3);
         break;
     case kItOpen: {
         in.top(Para(kHead, in.x, in.y, in.w, c::kText, it.name, 2) + 14);
         in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
-                    "Opens it in your file manager. Each mod is a folder of its own in it, with a mod.ini; the guide for making "
-                    "them is MODS.md, beside the game.", 8) + 20);
+                    _("Opens it in your file manager. Each mod is a folder of its own in it, with a mod.ini; the guide for making "
+                    "them is MODS.md, beside the game."), 8) + 20);
         const std::string dir = Folder();
         if (!dir.empty()) Path(in, dir.c_str());
         break;
@@ -279,33 +280,33 @@ void Detail(R r, const Item& it) {
     case kItScan:
         in.top(Para(kHead, in.x, in.y, in.w, c::kText, it.name, 2) + 14);
         in.top(Para(kBody, in.x, in.y, in.w, c::kText2,
-                    "Looks through the mods folders again, for mods added, taken away or changed while the game runs.", 8) + 20);
+                    _("Looks through the mods folders again, for mods added, taken away or changed while the game runs."), 8) + 20);
         break;
     case kItMod: {
         const XsgMod& m = g_mods[size_t(it.mod)];
         in.top(Para(kHead, in.x, in.y, in.w, c::kText, m.name, 2) + 8);
-        std::string by = m.version[0] ? "Version " + std::string(m.version) : std::string();
-        if (m.author[0]) by += (by.empty() ? "By " : " \xc2\xb7 by ") + std::string(m.author);
+        std::string by = m.version[0] ? TS("Version %s", m.version) : std::string();
+        if (m.author[0]) by += (by.empty() ? TS("By %s", m.author) : TS(" \xc2\xb7 by %s", m.author));
         if (!by.empty()) in.top(Para(kLabel, in.x, in.y, in.w, c::kText2, by.c_str(), 2) + 14);
         if (m.description[0]) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, m.description, 8) + 20);
         bool any = false;
         for (int k = 0; k < XSG_MOD_KINDS; ++k) {
             if (!m.files[k]) continue;
-            if (!any) Heading(in.x, in.y + 12, "What it has", in.w), in.top(34), any = true;
+            if (!any) Heading(in.x, in.y + 12, _("What it has"), in.w), in.top(34), any = true;
             char b[64];
-            std::snprintf(b, sizeof b, m.files[k] == 1 ? kKinds[k].one : kKinds[k].many, m.files[k]);
+            std::snprintf(b, sizeof b, m.files[k] == 1 ? _(kKinds[k].one) : _(kKinds[k].many), m.files[k]);
             const R q = in.top(34, 4);
             Icon(kIcoS, kKinds[k].icon, q.x + 13, q.cy(), c::kText2);
-            Text(kLabel, q.x + 36, q.cy(), c::kText3, kKinds[k].name);
+            Text(kLabel, q.x + 36, q.cy(), c::kText3, _(kKinds[k].name));
             Text(kBody, q.r(), q.cy(), c::kText, b, kRt, q.w - 150);
         }
         if (any) in.top(12);
-        if (!AllOn()) note(ic::kInfo, "All mods are off: Use mods, above.", c::kText2);
-        else if (!Wanted(m)) note(ic::kInfo, "Switched off.", c::kText2);
+        if (!AllOn()) note(ic::kInfo, _("All mods are off: Use mods, above."), c::kText2);
+        else if (!Wanted(m)) note(ic::kInfo, _("Switched off."), c::kText2);
         if (m.hidden && m.on) {
             char b[160];
-            std::snprintf(b, sizeof b, m.hidden == 1 ? "1 of its files is in a mod above it too; that one's is used."
-                                                     : "%d of its files are in mods above it too; theirs are used.", m.hidden);
+            std::snprintf(b, sizeof b, m.hidden == 1 ? _("1 of its files is in a mod above it too; that one's is used.")
+                                                     : _("%d of its files are in mods above it too; theirs are used."), m.hidden);
             note(ic::kInfo, b, c::kText2);
         }
         for (const char* p = m.problem; *p;) {   // one per line
@@ -375,7 +376,10 @@ void AddModFonts(ImFontAtlas* atlas, float size, const ImFontConfig& base) {
     ImFontConfig cfg = base;
     cfg.MergeMode = true;
     cfg.FontDataOwnedByAtlas = false;
-    for (FontFile& f : g_fonts) atlas->AddFontFromMemoryTTF(f.data.data(), int(f.data.size()), size, &cfg, kMore);
+    for (FontFile& f : g_fonts) {
+        atlas->AddFontFromMemoryTTF(f.data.data(), int(f.data.size()), size, &cfg, kMore);
+        if (const ImWchar* lang = LangGlyphs()) atlas->AddFontFromMemoryTTF(f.data.data(), int(f.data.size()), size, &cfg, lang);   // CJK too
+    }
 }
 
 void ModsPane(const R& area, const R& detail, bool& focus) {
@@ -394,7 +398,7 @@ void ModsPane(const R& area, const R& detail, bool& focus) {
             if (Hit(kUp) && i > 0) Swap(i - 1), --g_sel, keep = true, Sfx(PM_SFX_MOVE);
             else if (Hit(kDown) && i + 1 < g_mods.size()) Swap(i), ++g_sel, keep = true, Sfx(PM_SFX_MOVE);
             if (Hit(kOk) || Hit(kAlt) || Back() || ui.nav.click) g_moving = false, Eat(), Sfx(PM_SFX_OK);
-            Hint(kOk, "Put it here");
+            Hint(kOk, _("Put it here"));
         } else {
             const int was = g_sel;
             for (int d : {Hit(kUp) ? -1 : 0, Hit(kDown) ? 1 : 0})
@@ -406,16 +410,16 @@ void ModsPane(const R& area, const R& detail, bool& focus) {
             if (dir && at.kind == kItMod && Wanted(g_mods[size_t(at.mod)]) != (dir > 0)) Want(g_mods[size_t(at.mod)], dir > 0), Sfx(PM_SFX_MOVE);
             if (Hit(kOk)) Activate(at);
             if (at.kind == kItMod) {
-                Hint(kOk, Wanted(g_mods[size_t(at.mod)]) ? "Switch off" : "Switch on");
+                Hint(kOk, Wanted(g_mods[size_t(at.mod)]) ? _("Switch off") : _("Switch on"));
                 if (g_mods.size() > 1) {
-                    Hint(kAlt, "Move");
+                    Hint(kAlt, _("Move"));
                     if (Hit(kAlt)) g_moving = true, Sfx(PM_SFX_OK);
                 }
-            } else Hint(kOk, at.kind == kItAll ? "Change" : "Select");
+            } else Hint(kOk, at.kind == kItAll ? _("Change") : _("Select"));
         }
     }
     if (!g_moving) {
-        Hint(kAlt2, "Look for new mods");
+        Hint(kAlt2, _("Look for new mods"));
         if (Hit(kAlt2)) LookAgain(), Sfx(PM_SFX_OK);
     }
 
@@ -453,7 +457,7 @@ void ModsPane(const R& area, const R& detail, bool& focus) {
         ui.a = opaque * ListIn(l, shown++, &q);
         if (it.kind == kItHead) { Heading(q.x + 16, q.b() - 19, it.name, q.w - 32); continue; }
         if (it.kind == kItNone) {
-            Empty(q, ic::kPackage, "No mods yet. Put them in the mods folder, then look for new mods.");
+            Empty(q, ic::kPackage, _("No mods yet. Put them in the mods folder, then look for new mods."));
             continue;
         }
         const R hot = q.in(0, 2);

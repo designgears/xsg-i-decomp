@@ -307,7 +307,7 @@ Two defaults changed since: `[display] fullscreen` (now 1) and `ui` (now `modern
 
 ### settings.ini reference
 
-Generated from `port/runtime/xsg_settings_table.h` (101 user settings, 96 `[debug]`
+Generated from `port/runtime/xsg_settings_table.h` (102 user settings, 96 `[debug]`
 switches; plus the free-form binding entries of `[keyboard]`, `[keyboard_agws]`, `[keyboard_actions]`, `[gamepad]`,
 `[gamepad_actions]`, `[modes]` and the stored profiles of `[control_profiles]`). "replaces" is the
 environment variable the setting took over; it is no longer read.
@@ -324,6 +324,7 @@ environment variable the setting took over; it is no longer read.
 | `[display] scale_mode` | `fit` | fit, integer | live | `XSG_GPU_SCALEMODE` | Fit the window, or integer scaling: whole multiples of 448 lines. Only for a picture of the PS2's lines (engine = ps2, or resolution = exact). |
 | `[display] filter` | `linear` | linear, nearest | live | `XSG_GPU_FILTER` | How a picture of the PS2's lines (engine = ps2, or resolution = exact) is enlarged to the window. The new engine draws others at the window's size. |
 | `[display] ui` | `modern` | modern, original | live | `XSG_GPU_UI` | The game's interface: modern (native PC menus, saves and HUD, at any resolution) or original (the PS2's 2D). |
+| `[display] language` | `auto` | auto, en, a language file's code (de) | live | – | The language of the port's own menus and messages (TRANSLATING.md): auto, the system's when there is a file for it, else English. The disc's texts stay as they are (a mod's text/). |
 | `[display] prompts` | `auto` | auto, xbox, playstation, nintendo, deck, keyboard | live | – | Button prompts in the modern UI (auto: the connected controller, or the keyboard; on a Steam Deck its own). |
 | `[display] prompt_style` | `default` | default, white, outline | live | – | How the gamepad's buttons are drawn (Kenney's Input Prompts, CC0): in colour, white, or as outlines. |
 | `[display] text_size` | `100` | 80..150 | live | – | The size of what is there to be read (modern UI), in percent of the original's: dialogue, the subtitles of scenes and films, choices, a shop's wares and their descriptions, mail and the U.M.N. talk. Long lines wrap (a page of dialogue that has to is set anew as one paragraph; the game's breaks stay before a list's item, a quote, a dash and after a colon), long lists and mail scroll; a mail set in the PS2's columns grows only as far as its pane is wide. Over 100 the menus', the fight HUD's, the hints' and the notices' text grow too, as far as each screen has room (labels and lines fully, figures by three quarters, headings by half, titles by a quarter); a box that cannot grow takes the largest size its text fits. Under 900 lines (a Steam Deck's 800) no text is drawn under 17.5 pixels, key caps included (PCUI.md, Writing a page). |

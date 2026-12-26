@@ -29,8 +29,8 @@ constexpr float kFoot = 1080 - 40;
 constexpr int kSeqSelect = 5, kSeqPayout = 18;      // mini_g.c enum PokerSeq
 constexpr int kChoice = 10;                         // GPU_MOUSE_UI_CASINO: 10 + a choice
 
-const char* const kHand[10] = {"", "One Pair", "Two Pairs", "Three of a Kind", "Straight", "Flush", "Full House", "Four of a Kind",
-                               "Straight Flush", "Royal Flush"};
+const char* const kHand[10] = {"", N_("One Pair"), N_("Two Pairs"), N_("Three of a Kind"), N_("Straight"), N_("Flush"), N_("Full House"), N_("Four of a Kind"),
+                               N_("Straight Flush"), N_("Royal Flush")};
 
 /* ------------------------------------------------------------- the table */
 /* tiles: how much of the POKER tiles shows (the cards take their place, larger than the PS2's) */
@@ -155,7 +155,7 @@ void Cards() {
         Hot(r, GPU_MOUSE_UI_CASINO, i);
         const R tag{r.cx() - 66, Place(i).b() + 18, 132, 38};      // what happens to it at the draw
         Round(tag, held ? c::kGold : IM_COL32(4, 10, 8, 200), 19);
-        Text(kLabel, tag.cx(), tag.cy(), held ? c::kInk : c::kText3, held ? "HELD" : "DRAW", kC);
+        Text(kLabel, tag.cx(), tag.cy(), held ? c::kInk : c::kText3, held ? _("HELD") : _("DRAW"), kC);
     }
     if (select && !p.on_draw) {
         const int i = std::clamp(p.cur, 0, 4);
@@ -184,9 +184,9 @@ void Payouts(const R& box) {
     const HudPoker& p = P();
     Panel(box);
     Icon(kIcoS, ic::kPokerChip, box.x + 40, box.y + 42, c::kGold);
-    Text(kHead, box.x + 66, box.y + 42, c::kText, "Payouts");
-    char b[48];
-    std::snprintf(b, sizeof b, "%d coins a round", p.bet);
+    Text(kHead, box.x + 66, box.y + 42, c::kText, _("Payouts"));
+    char b[96];
+    TF(b, sizeof b, "%d coins a round", p.bet);
     Text(kLabel, box.r() - 28, box.y + 42, c::kText2, b, kRt);
     static const int kCol[2][5] = {{9, 8, 7, 6, 5}, {4, 3, 2, 1, 0}};      // as the game's table has them
     const float top = box.y + 84, row = (box.b() - 18 - top) / 5, cw = (box.w - 48 - 24) * 0.5f;
@@ -195,7 +195,7 @@ void Payouts(const R& box) {
     for (int rank = 1; rank < 10; ++rank) {
         char m[16];
         std::snprintf(m, sizeof m, "\xc3\x97%d", p.rates[rank]);
-        fit = std::min(fit, (cw - 40 - TextW(kNum, m)) / TextW(kRow, kHand[rank]));
+        fit = std::min(fit, (cw - 40 - TextW(kNum, m)) / TextW(kRow, _(kHand[rank])));
     }
     const TextRoom room(ReadK() * fit);
     for (int c = 0; c < 2; ++c)
@@ -214,7 +214,7 @@ void Payouts(const R& box) {
             char m[16];
             std::snprintf(m, sizeof m, "\xc3\x97%d", p.rates[rank]);
             // the name gets all the row but the multiplier, so a 4:3 window still shows whole names
-            Text(kRow, r.x + 14, r.cy(), won ? c::kInk : c::kText, kHand[rank], kL, r.w - 40 - TextW(kNum, m));
+            Text(kRow, r.x + 14, r.cy(), won ? c::kInk : c::kText, _(kHand[rank]), kL, r.w - 40 - TextW(kNum, m));
             Text(kNum, r.r() - 14, r.cy(), won ? c::kInk : c::kGold, m, kRt);
         }
 }
@@ -224,8 +224,8 @@ void Ladder(const R& box) {
     const HudPoker& p = P();
     Panel(box);
     Icon(kIcoS, ic::kCards, box.x + 40, box.y + 42, c::kGold);
-    Text(kHead, box.x + 66, box.y + 42, c::kText, "Double or nothing");
-    Para(kBody, box.x + 28, box.y + 82, box.w - 56, c::kText2, "Will the next card be higher or lower? Aces are low, and a tie wins.", 3);
+    Text(kHead, box.x + 66, box.y + 42, c::kText, _("Double or nothing"));
+    Para(kBody, box.x + 28, box.y + 82, box.w - 56, c::kText2, _("Will the next card be higher or lower? Aces are low, and a tie wins."), 3);
     const float y = box.y + 236, w = (box.w - 56 - 3 * 26) / 4;
     for (int i = 0; i < 4; ++i) {
         const R r{box.x + 28 + float(i) * (w + 26), y, w, 72};
@@ -250,24 +250,24 @@ void Coins(const R& box) {
     const HudPoker& p = P();
     Panel(box);
     Icon(kIcoS, ic::kCoins, box.x + 40, box.y + 42, c::kGold);
-    Text(kHead, box.x + 66, box.y + 42, c::kText, "Coins");
+    Text(kHead, box.x + 66, box.y + 42, c::kText, _("Coins"));
     Num(kTitle, box.r() - 30, box.y + 120, c::kText, p.coins);
     if (!p.in_round) return;
     const bool won = p.seq > 8 || p.bonus_on;           // the pot is the winnings from the win on (mini_g.c POKER_SEQ_WIN)
     const R r{box.x + 18, box.y + 186, box.w - 36, 150};
     Fill(r, c::kWell, 10);
-    Text(kLabel, r.x + 22, r.y + 34, won ? c::kGold : c::kText2, won ? "PRIZE" : "BET");
+    Text(kLabel, r.x + 22, r.y + 34, won ? c::kGold : c::kText2, won ? _("PRIZE") : _("BET"));
     Num(kTitle, r.r() - 12, r.y + 96, won ? c::kGold : c::kText, p.pot);
 }
 
 /* ------------------------------------------------------------- what to do now */
 void Ask(const R& mid) {
     const HudPoker& p = P();
-    static const char* const kYesNo[] = {"Yes", "No"};
-    static const char* const kGuess[] = {"High", "Low", "Stop"};
+    static const char* const kYesNo[] = {N_("Yes"), N_("No")};
+    static const char* const kGuess[] = {N_("High"), N_("Low"), N_("Stop")};
     const char* const* names = p.ask == HUD_PK_ASK_GUESS ? kGuess : kYesNo;
     const int n = p.ask == HUD_PK_ASK_NO_COINS ? 0 : p.ask == HUD_PK_ASK_GUESS ? 3 : 2;
-    const char* q = p.ask == HUD_PK_ASK_GUESS ? "Higher or lower?" : p.ask_text;
+    const char* q = p.ask == HUD_PK_ASK_GUESS ? _("Higher or lower?") : p.ask_text;
     const float w = std::min(mid.w, 520.0f), row = 60;
     const float h = 96 + float(n ? n : 1) * row + 18;
     const R box{mid.cx() - w * 0.5f, mid.y + (p.rank ? 70 : 0), w, h};
@@ -280,7 +280,7 @@ void Ask(const R& mid) {
         const R r{box.x + 18, box.y + 96 + float(i) * row, box.w - 36, row - 8};
         const Look l = i == sel ? kFocus : Hovered(GPU_MOUSE_UI_CASINO, kChoice + i) ? kHover : kPlain;
         Slab(r, l);
-        Text(kRow, r.x + 22, r.cy(), InkOf(l), names[i]);
+        Text(kRow, r.x + 22, r.cy(), InkOf(l), _(names[i]));
         if (i == sel)   // x is the key's left edge, and a key name (Space, Enter) is wider than a pad button
             PromptPs2(PM_GLYPH_CIRCLE, r.r() - 16 - PromptPs2(PM_GLYPH_CIRCLE, 0, 0, 30, 0, false), r.cy(), 30, c::kInk);
         Hot(r, GPU_MOUSE_UI_CASINO, kChoice + i);
@@ -289,7 +289,7 @@ void Ask(const R& mid) {
         const R r{box.x + 18, box.y + 96, box.w - 36, row - 8};
         const bool over = Hovered(GPU_MOUSE_UI_PROMPT, 0x20);
         Slab(r, over ? kHover : kFocus);
-        Text(kRow, r.x + 22, r.cy(), InkOf(over ? kHover : kFocus), "Back to the casino");
+        Text(kRow, r.x + 22, r.cy(), InkOf(over ? kHover : kFocus), _("Back to the casino"));
         Hot(r, GPU_MOUSE_UI_PROMPT, 0x20);
     }
     ui.a = keep;
@@ -315,21 +315,22 @@ void DrawButton(const R& mid) {
     if (l == kPlain) Fill(r, c::kRaised, 10), Edge(r, 10);
     Slab(r, l, 10);
     Icon(kIcoS, ic::kCards, r.x + 40, r.cy(), Ink2Of(l));
-    Text(kHead, r.x + 70, r.cy(), InkOf(l), "Draw");
+    Text(kHead, r.x + 70, r.cy(), InkOf(l), _("Draw"));
     if (p.on_draw) PromptPs2(PM_GLYPH_CIRCLE, r.r() - 52, r.cy(), 32, c::kInk);
     Hot(r, GPU_MOUSE_UI_CASINO, 5);
     int n = 0;
     for (int i = 0; i < 5; ++i) n += p.draw[i] != 0;
-    char b[48];
-    std::snprintf(b, sizeof b, n == 0 ? "Keep all five cards" : n == 1 ? "Replace 1 card" : "Replace %d cards", n);
+    char b[96];
+    if (n == 0) TF(b, sizeof b, "Keep all five cards");
+    else TFN(b, sizeof b, n, "Replace %d card", "Replace %d cards", n);
     Text(kLabel, r.cx(), r.b() + 30, c::kText2, b, kC);
 }
 
 void Lost(const R& mid) {
     const float keep = ui.a;
     ui.a *= In(Key("pk lost"), 0.3f);
-    TextAt(kTitle, 1, mid.cx(), mid.y + 60, c::kWarn, "Wrong guess", kC);
-    Text(kRow, mid.cx(), mid.y + 124, c::kText2, "The prize is lost.", kC);
+    TextAt(kTitle, 1, mid.cx(), mid.y + 60, c::kWarn, _("Wrong guess"), kC);
+    Text(kRow, mid.cx(), mid.y + 124, c::kText2, _("The prize is lost."), kC);
     ui.a = keep;
 }
 
@@ -374,19 +375,19 @@ void PokerDraw() {
     else if (p.seq == kSeqSelect) DrawButton(l.mid);
     else if (p.bonus_lost) Lost(l.mid);
     Foot f;
-    if (p.ask == HUD_PK_ASK_NO_COINS) f(PM_GLYPH_CIRCLE, "Back", 0x20);
+    if (p.ask == HUD_PK_ASK_NO_COINS) f(PM_GLYPH_CIRCLE, _("Back"), 0x20);
     else if (p.ask) {
-        f(PM_GLYPH_CROSS, p.ask == HUD_PK_ASK_PLAY ? "Leave" : p.ask == HUD_PK_ASK_MORE ? "Stop" : "Take the prize", 0x40);
-        f(PM_GLYPH_CIRCLE, "Choose", 0x20);
+        f(PM_GLYPH_CROSS, p.ask == HUD_PK_ASK_PLAY ? _("Leave") : p.ask == HUD_PK_ASK_MORE ? _("Stop") : _("Take the prize"), 0x40);
+        f(PM_GLYPH_CIRCLE, _("Choose"), 0x20);
     } else if (p.seq == kSeqSelect) {
-        f(PM_GLYPH_CIRCLE, p.on_draw ? "Draw" : p.draw[std::clamp(p.cur, 0, 4)] ? "Hold" : "Let go", 0x20);
-        if (p.on_draw) f(PM_GLYPH_UP, "To the cards", 0x1000);
-        else f(PM_GLYPH_DOWN, "To Draw", 0x4000);
-        f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, "Card");
+        f(PM_GLYPH_CIRCLE, p.on_draw ? _("Draw") : p.draw[std::clamp(p.cur, 0, 4)] ? _("Hold") : _("Let go"), 0x20);
+        if (p.on_draw) f(PM_GLYPH_UP, _("To the cards"), 0x1000);
+        else f(PM_GLYPH_DOWN, _("To Draw"), 0x4000);
+        f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, _("Card"));
     } else if (p.seq == kSeqPayout) {
-        f(PM_GLYPH_CIRCLE, "Take it all now", 0x20);
+        f(PM_GLYPH_CIRCLE, _("Take it all now"), 0x20);
     } else if (p.bonus_lost) {
-        f(PM_GLYPH_CIRCLE, "Go on", 0x20);
+        f(PM_GLYPH_CIRCLE, _("Go on"), 0x20);
     }
     ui.a = keep;
 }

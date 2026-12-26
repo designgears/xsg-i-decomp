@@ -815,7 +815,7 @@ static int dir_ready(int wait)
     dir_name();
     g_problem[0] = 0;
     if (fs_mkdirs(g_save_dir) != 0) {
-        snprintf(g_problem, sizeof g_problem, "The save folder cannot be created: %.200s", g_save_dir);
+        TF(g_problem, sizeof g_problem, "The save folder cannot be created: %.200s", g_save_dir);
         return -1;
     }
     return 0;
@@ -910,7 +910,7 @@ static void entry_fill(Slot *s)
     e->loadable = 1;
     if (e->flags & PM_SAVEF_CLEAR) {
         e->loadable = 0;
-        snprintf(e->note, sizeof e->note, "Clear data: made after the ending, it cannot be continued.");
+        snprintf(e->note, sizeof e->note, "%s", _("Clear data: made after the ending, it cannot be continued."));
     }
 }
 
@@ -927,18 +927,18 @@ static void slot_read(Slot *s, const char *file, int gone)
     } else if (state == FILE_NEWER) {
         memset(&s->h, 0, sizeof s->h);
         s->e.flags = PM_SAVEF_NEWER;
-        snprintf(s->e.note, sizeof s->e.note, "This save was made by a newer version of the game.");
+        snprintf(s->e.note, sizeof s->e.note, "%s", _("This save was made by a newer version of the game."));
     } else {
         img = read_save(file, ".bak", &s->h, &state);
         s->e.flags = PM_SAVEF_DAMAGED;
         if (img) {
             s->e.flags |= PM_SAVEF_BACKUP;
-            snprintf(s->e.note, sizeof s->e.note, "This save's file is %s. Its previous version, shown here, will be used.",
-                     gone ? "missing" : "damaged");
+            TF(s->e.note, sizeof s->e.note, gone ? N_("This save's file is missing. Its previous version, shown here, will be used.")
+                     : N_("This save's file is damaged. Its previous version, shown here, will be used."));
             entry_fill(s);
         } else {
             memset(&s->h, 0, sizeof s->h);
-            snprintf(s->e.note, sizeof s->e.note, "This save is damaged and has no previous version. The file was left as it is.");
+            snprintf(s->e.note, sizeof s->e.note, "%s", _("This save is damaged and has no previous version. The file was left as it is."));
         }
         xsg_logf("[save] %s is %s; %s\n", file, gone ? "missing" : "damaged", img ? "using its .bak" : "no good .bak");
     }
@@ -978,7 +978,7 @@ static int scan(void)
         return -1;
     const int nv = fs_list(g_save_dir, &v);
     if (nv < 0) {
-        snprintf(g_problem, sizeof g_problem, "The save folder cannot be read: %.200s", g_save_dir);
+        TF(g_problem, sizeof g_problem, "The save folder cannot be read: %.200s", g_save_dir);
         return -1;
     }
     slots = calloc((size_t)nv + 1, sizeof *slots);
@@ -1310,32 +1310,32 @@ int pm_save_safe(int in_menu, char *why, int size, int *exact)
     if (a)
         memcpy(pos, a + 0x10, sizeof pos);
     if (g_ctx == PM_SAVE_CTX_TITLE)
-        no = "There is no game in progress to save.";
+        no = _("There is no game in progress to save.");
     else if (xsg_theater_on())
-        no = "Nothing is saved in the Theater.";
+        no = _("Nothing is saved in the Theater.");
     else if (gl_kind() == 5 || rdu32(GameLoopState + GL_BATTLE))
-        no = "You cannot save during a battle.";
+        no = _("You cannot save during a battle.");
     else if (gl_kind() != 2 || SCRIPT_getEventActiveFlag() || !field_scene(scene))
-        no = "You cannot save during an event.";
+        no = _("You cannot save during an event.");
     else if (!in_menu && (flags & 0x04000000))      /* a menu, or a minigame (runtime.c minigameExec) */
-        no = "You cannot save here.";
+        no = _("You cannot save here.");
     else if (scene == 140 || scene == 160)          /* the drill game's rooms: its state is only the script's */
-        no = "You cannot save during the drill game.";
+        no = _("You cannot save during the drill game.");
     else if (map <= MAP_CLEAR || !a)
-        no = "You cannot save here.";
+        no = _("You cannot save here.");
     else if ((flags & 0x90000000) || jthreadResetFunc || xglCdSync() || SCRIPT_getCfTime() < 10)
-        no = "You cannot save while the room is loading.";
+        no = _("You cannot save while the room is loading.");
     /* what keeps the camp menu shut (game.c:2218), talking and a floor trigger's script included */
     else if ((flags & (0x238000 | 0x100000 | 0x3000)) || SCRIPT_talkIgnoreGet() || SCRIPT_sceneChangeTimeGet())
-        no = "You cannot save during an event.";
+        no = _("You cannot save during an event.");
     else if (!in_menu && (WIN_checkActiveWindow() || GameLoopState[GL_STATUS]))
-        no = "You cannot save right now.";
+        no = _("You cannot save right now.");
     else if (rd16(enepc + a[0x80] * 0x38B0 + 0x3830))   /* the state of climbing a ladder (get_ladder.c), or caught */
-        no = "You cannot save while climbing or being attacked.";
+        no = _("You cannot save while climbing or being attacked.");
     else if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2]) || pos[1] < -900.0f)
-        no = "You cannot save here.";
+        no = _("You cannot save here.");
     else if (pm_visit_unsafe(scene))
-        no = "You can save again after leaving this room.";
+        no = _("You can save again after leaving this room.");
     if (why && size > 0)
         snprintf(why, (size_t)size, "%s", no ? no : "");
     if (exact)
@@ -1399,18 +1399,18 @@ static int can_write(char *why, int size)
     if (size > 0)
         why[0] = 0;
     if (g_ctx == PM_SAVE_CTX_TITLE) {
-        snprintf(why, (size_t)size, "There is no game in progress to save.");
+        snprintf(why, (size_t)size, "%s", _("There is no game in progress to save."));
         return 0;
     }
     if (g_ctx == PM_SAVE_CTX_PAUSE) {
-        snprintf(why, (size_t)size, "Save in the menu or with a quicksave.");
+        snprintf(why, (size_t)size, "%s", _("Save in the menu or with a quicksave."));
         return 0;
     }
     if (g_ctx == PM_SAVE_CTX_BREAK || at_save_point())
         return 1;
     if (xsg_cfg_on("game.save_anywhere"))
         return pm_save_safe(1, why, size, NULL);
-    snprintf(why, (size_t)size, "You can only save at a save point. A quicksave works almost anywhere.");
+    snprintf(why, (size_t)size, "%s", _("You can only save at a save point. A quicksave works almost anywhere."));
     return 0;
 }
 
@@ -1848,7 +1848,7 @@ static int load(const PmCmd *c, PmReply *r)
     if (mode == PM_RESUME_DEFAULT)
         mode = h.resume == PM_RESUME_ENTRANCE && h.entry_valid ? PM_RESUME_ENTRANCE : PM_RESUME_EXACT;
     if (from_bak)
-        snprintf(r->msg, sizeof r->msg, "The last write of this save did not finish or was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded.",
+        TF(r->msg, sizeof r->msg, "The last write of this save did not finish or was damaged. Its previous version of %04d-%02d-%02d %02d:%02d was loaded.",
                  h.clock[0], h.clock[1], h.clock[2], h.clock[3], h.clock[4]);
     r->val[1] = from_bak;
     r->val[2] = mode;
@@ -2398,11 +2398,11 @@ static int import_saves(PmReply *r)
     if (!im.found)
         return pm_deny(r, "No Xenosaga Episode I saves (US version, SLUS-20469) were found there.");
     r->val[0] = im.imported, r->val[1] = im.already, r->val[2] = im.bad, r->val[3] = im.last;
-    int n = im.imported == 0 ? 0 : snprintf(r->msg, sizeof r->msg, "Imported %d save%s. ", im.imported, im.imported == 1 ? "" : "s");
+    int n = im.imported == 0 ? 0 : TFN(r->msg, sizeof r->msg, im.imported, "Imported %d save. ", "Imported %d saves. ", im.imported);
     if (im.already)
-        n += snprintf(r->msg + n, sizeof r->msg - (size_t)n, "%d %s already here. ", im.already, im.already == 1 ? "was" : "were");
+        n += TFN(r->msg + n, sizeof r->msg - (size_t)n, im.already, "%d was already here. ", "%d were already here. ", im.already);
     if (im.bad)
-        n += snprintf(r->msg + n, sizeof r->msg - (size_t)n, "%d %s damaged or could not be copied. ", im.bad, im.bad == 1 ? "is" : "are");
+        n += TFN(r->msg + n, sizeof r->msg - (size_t)n, im.bad, "%d is damaged or could not be copied. ", "%d are damaged or could not be copied. ", im.bad);
     r->msg[n - 1] = 0;
     g_path[0] = 0;
     return r->code = PM_OK;
@@ -2496,7 +2496,7 @@ static int export_save(const PmCmd *c, PmReply *r)
     free(img);
     if (rc != 0)
         return pm_deny(r, "The save could not be exported.");
-    snprintf(r->msg, sizeof r->msg, "Exported: %s, in the folder export.", file);
+    TF(r->msg, sizeof r->msg, "Exported: %s, in the folder export.", file);
     r->val[0] = number;
     return r->code = PM_OK;
 }
@@ -2568,9 +2568,9 @@ static int export_card(PmReply *r)
     if (!n)
         return pm_deny(r, "There are no saves to export.");
     if (cards == 1)
-        snprintf(r->msg, sizeof r->msg, "Exported %d save%s: %s, in the folder export.", n, n == 1 ? "" : "s", first);
+        TFN(r->msg, sizeof r->msg, n, "Exported %d save: %s, in the folder export.", "Exported %d saves: %s, in the folder export.", n, first);
     else
-        snprintf(r->msg, sizeof r->msg, "Exported %d saves onto %d memory cards, from %s on, in the folder export.", n, cards, first);
+        TF(r->msg, sizeof r->msg, "Exported %d saves onto %d memory cards, from %s on, in the folder export.", n, cards, first);
     r->val[0] = n, r->val[1] = cards;
     return r->code = PM_OK;
 }
@@ -2701,7 +2701,7 @@ void pm_save_publish(PmSave *out)
     out->can_write = can_write(out->why_write, sizeof out->why_write);
     out->can_quick = g_ctx != PM_SAVE_CTX_BREAK && pm_save_safe(1, out->why_quick, sizeof out->why_quick, &out->quick_exact);
     if (g_ctx == PM_SAVE_CTX_BREAK)
-        snprintf(out->why_quick, sizeof out->why_quick, "You cannot save during an event.");
+        snprintf(out->why_quick, sizeof out->why_quick, "%s", _("You cannot save during an event."));
     out->gen = g_gen;
     out->total = g_n;
     out->last_id = g_last_id;

@@ -162,14 +162,14 @@ void Ground() {
 void Index() {
     const HudXcHelp& h = H();
     const R page = ui.page;
-    Text(kTitle, page.x + 36, 64, c::kText, "Help");
+    Text(kTitle, page.x + 36, 64, c::kText, _("Help"));
     const float top = 112, foot = 1080 - 76, gap = 24;
     const float cw = std::clamp(page.w * 0.28f, 400.0f, 520.0f), tw = std::clamp(page.w * 0.40f, 560.0f, 760.0f);
     const float x0 = page.cx() - (cw + gap + tw) * 0.5f;
     const R cats{x0, top, cw, foot - top}, tops{x0 + cw + gap, top, tw, foot - top};
     Panel(cats);
     Fill({cats.x, cats.y, cats.w, 4}, c::kGold);
-    Text(kMicro, cats.x + 24, cats.y + 34, c::kText3, "CATEGORIES");
+    Text(kMicro, cats.x + 24, cats.y + 34, c::kText3, _("CATEGORIES"));
     const float rh = 64;
     for (int k = 0; k < HUD_XC_HELP_CATS; ++k) {
         const R r{cats.x + 12, cats.y + 60 + float(k) * rh, cats.w - 24, rh - 6};
@@ -188,7 +188,7 @@ void Index() {
     const int cat = std::clamp(h.category, 0, HUD_XC_HELP_CATS - 1);
     const float keep = ui.a;
     ui.a *= In(Key("xh topics", cat), 0.18f);
-    Text(kMicro, tops.x + 24, tops.y + 34, c::kText3, "TOPICS");
+    Text(kMicro, tops.x + 24, tops.y + 34, c::kText3, _("TOPICS"));
     Text(kHead, tops.x + 24, tops.y + 72, c::kGold, Plain(h.cats[cat]).c_str(), kL, tops.w - 48);
     const float th = std::min(58.0f, std::floor((tops.b() - 12 - (tops.y + 104)) / float(std::max(1, h.topics))));
     for (int k = 0; k < h.topics && k < HUD_XC_HELP_TOPICS; ++k) {
@@ -267,16 +267,16 @@ void XenoHelpDraw() {
     if (h.state == 0x10 || h.state == 0x20) {
         Ground();
         Index();
-        key(PM_GLYPH_SELECT, "Close", 0x100);
-        key(PM_GLYPH_CROSS, "Back", 0x40);
-        key(PM_GLYPH_CIRCLE, "Open", 0x20);
+        key(PM_GLYPH_SELECT, _("Close"), 0x100);
+        key(PM_GLYPH_CROSS, _("Back"), 0x40);
+        key(PM_GLYPH_CIRCLE, _("Open"), 0x20);
     } else {
         Page();
-        key(PM_GLYPH_SELECT, "Close", 0x100);
-        key(PM_GLYPH_CROSS, "Back", 0x40);
-        key(PM_GLYPH_SQUARE, "Index", 0x80);
-        key(PM_GLYPH_R1, "Next", 0x8);
-        key(PM_GLYPH_L1, "Previous", 0x4);
+        key(PM_GLYPH_SELECT, _("Close"), 0x100);
+        key(PM_GLYPH_CROSS, _("Back"), 0x40);
+        key(PM_GLYPH_SQUARE, _("Index"), 0x80);
+        key(PM_GLYPH_R1, _("Next"), 0x8);
+        key(PM_GLYPH_L1, _("Previous"), 0x4);
     }
     ui.a = keep;
 }
@@ -296,7 +296,7 @@ void XenoTutorialDraw() {
     Turn(x + w + 50, mid, true, 0x8);
     char b2[32];
     std::snprintf(b2, sizeof b2, "%d / %d", at + 1, n);
-    Text(kMicro, x, mid - 22, c::kText3, "TUTORIAL");
+    Text(kMicro, x, mid - 22, c::kText3, _("TUTORIAL"));
     Text(kNum, x + w, mid - 22, c::kText, b2, kRt);
     const R bar{x, mid + 6, w, 6};
     Round(bar, IM_COL32(255, 255, 255, 20), 3);
@@ -307,9 +307,9 @@ void XenoTutorialDraw() {
         PromptLabel(glyph, right, 1080 - 38, label, mask);
         right -= 14;
     };
-    key(PM_GLYPH_START, "End", 0x800);
-    key(PM_GLYPH_R1, "Next", 0x8);
-    if (at > 0) key(PM_GLYPH_L1, "Back", 0x4);
+    key(PM_GLYPH_START, _("End"), 0x800);
+    key(PM_GLYPH_R1, _("Next"), 0x8);
+    if (at > 0) key(PM_GLYPH_L1, _("Back"), 0x4);
 }
 
 }  // namespace xsgui

@@ -14,6 +14,7 @@ mods/
     mod.ini               name, author, version, description
     files/                the disc's files, by their path on the disc
     text/                 translations and new wording (.po)
+    ui/                   the port's own menus and messages in a language: <code>.po (TRANSLATING.md)
     tables/               items, weapons, ammo, accessories, enemies and shops (.csv)
     textures/             texture packs (MODS_TEXTURES.md)
     fonts/                .ttf / .otf for letters the interface's fonts lack
@@ -301,7 +302,8 @@ msgstr "Medizinisches Notfallpaket"
 The modern interface draws with Barlow: Latin-1 and a few more. A mod's `fonts/*.ttf` or `*.otf` brings the letters
 Barlow lacks: Latin Extended, Greek, Cyrillic, Vietnamese, more punctuation and currency signs. It is merged into every
 size the interface uses; Barlow's own letters stay Barlow's. Where several fonts have a letter, the first mod's is used.
-Not Chinese, Japanese or Korean: their thousands of letters at every size would not fit in the interface's texture.
+Chinese, Japanese and Korean only as far as the language in use needs them (TRANSLATING.md): all their thousands of
+letters at every size would not fit in the interface's texture.
 A font larger than 32 MB, or not TrueType or OpenType, is left out (the log says which).
 
 ## textures/

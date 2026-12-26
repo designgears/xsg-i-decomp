@@ -187,13 +187,15 @@ void Card(const HudUnit& u, int i, R r, bool acts) {
     const float mw = Text(kMicro, x + w, r.y + 54, c::kText3, m, kRt) + 7;
     const int hp = int(std::lround(Ease(Key("hpn", u.key), float(u.hp), 14)));
     const bool few = u.low || u.hp * 4 < u.hp_max;
-    const float hw = Text(kMicro, x, r.y + 54, u.dead ? c::kDown : c::kText2, u.dead ? "Down" : "HP");
+    // TR: HP is hit points, the abbreviation on a card; Down is for a unit that has fallen
+    const float hw = Text(kMicro, x, r.y + 54, u.dead ? c::kDown : c::kText2, u.dead ? _("Down") : _("HP"));
     if (u.low && !u.dead && safe::On()) Icon(kIcoS, ic::kWarning, x + hw + 16, r.y + 54, c::kWarn);    // the red wash's sign
     Num(kNum, x + w - mw, r.y + 51, few ? c::kWarn : c::kText, hp);
     Drain({x, r.y + 67, w, 9}, Key("hp", u.key), float(u.hp), float(u.hp_max), few ? c::kWarn : c::kHp);
     // EP and the points of this turn share the last line
     const float ew = 62, step = (w - ew - 20) / 6;
-    Text(kMicro, x, r.y + 92, c::kText2, "EP");
+    // TR: EP is energy points, the abbreviation on a card
+    Text(kMicro, x, r.y + 92, c::kText2, _("EP"));
     Num(kLabel, x + ew, r.y + 91, c::kText, int(std::lround(Ease(Key("epn", u.key), float(u.ep), 14))));
     Drain({x, r.y + 104, ew, 5}, Key("ep", u.key), float(u.ep), float(u.ep_max), c::kEp);
     for (int a = 0; a < 6; ++a) {
@@ -223,7 +225,7 @@ void Card(const HudUnit& u, int i, R r, bool acts) {
             Fill(q, c::kBoost, 12);
             GradV({q.x, q.y, q.w, q.h * 0.55f}, IM_COL32(255, 255, 255, 60), IM_COL32(255, 255, 255, 0));
             const float pw = PromptPs2(kGlyph[i], q.x + 12, q.cy(), 34, c::kInk);
-            Text(kRowB, q.x + 24 + pw, q.cy(), c::kInk, "Boost", kL, q.w - 40 - pw);
+            Text(kRowB, q.x + 24 + pw, q.cy(), c::kInk, _("Boost"), kL, q.w - 40 - pw);
             Hot(q, GPU_MOUSE_UI_PROMPT, kMask[i]);
         }
     }
@@ -286,7 +288,7 @@ void Target(float a, float y) {
     Fill({r.x, r.y, 5, r.h}, side);
     float x = r.x + 20;
     if (t.enemy) x += PromptPs2(KindGlyph(t.kind, true), x, r.y + 27, 30, c::kText) + 12;
-    float nw = can ? 0 : Text(kLabel, r.r() - 20, r.y + 27, c::kWarn, "Out of reach", kRt) + 14;
+    float nw = can ? 0 : Text(kLabel, r.r() - 20, r.y + 27, c::kWarn, _("Out of reach"), kRt) + 14;
     if (t.speed) Pace(t.speed, r.r() - 20 - nw - 12, r.y + 27, 12, In(Key("aim speed", t.key, t.speed), 0.22f)), nw += 34;
     char name[64];
     if (t.enemy && Foes() > 1) std::snprintf(name, sizeof name, "%s %d", t.name, t.id);
@@ -415,16 +417,17 @@ void Dial(float cx, float cy) {
         }
     }
     if (now) IconAt(SlotIcon(now), cx, cy, 44 * (0.6f + 0.4f * land), Fade(col, land));
-    else Text(kLabel, cx, cy, c::kText3, "Event", kC);
-    char b[32];
-    std::snprintf(b, sizeof b, "Points x%d", paid > 1 ? paid : B().slot_mult);
-    const char* name = now == HUD_SLOT_CRITICAL ? "Critical up" : now == HUD_SLOT_BOOST ? "Boost x3" : now == HUD_SLOT_POINTS ? b : "";
+    else Text(kLabel, cx, cy, c::kText3, _("Event"), kC);
+    char b[96];
+    // TR: the %d is how many times over the points are paid
+    TF(b, sizeof b, "Points x%d", paid > 1 ? paid : B().slot_mult);
+    const char* name = now == HUD_SLOT_CRITICAL ? _("Critical up") : now == HUD_SLOT_BOOST ? _("Boost x3") : now == HUD_SLOT_POINTS ? b : "";
     if (*name) Lit(kRowB, cx, kLine, c::kText, name, kC);     // as large as the HUD's names: read from the couch
     if (paid) {                 // what it has just paid out
         const float t = float(Age(Key("paid", paid))), a = std::exp(-t * 3.2f);
         Ring(cx, cy, kDial + 60 * Out(t / 0.5f), Fade(paid == 1 ? c::kCrit : c::kPoints, a), 5);
         Disc(cx, cy, kDial - 7, Fade(IM_COL32_WHITE, 0.7f * std::exp(-t * 8)));
-        Lit(kHead, cx, cy - kDial - 30 - 20 * Out(t / 0.4f), paid == 1 ? c::kCrit : c::kPoints, paid == 1 ? "Critical!" : b, kC, 1 + 0.4f * std::exp(-t * 12));
+        Lit(kHead, cx, cy - kDial - 30 - 20 * Out(t / 0.4f), paid == 1 ? c::kCrit : c::kPoints, paid == 1 ? _("Critical!") : b, kC, 1 + 0.4f * std::exp(-t * 12));
     }
 }
 
@@ -557,21 +560,22 @@ void Move(const HudMove& m, const R& r, float caps, int i, bool costs) {
     if (costs) {                // left to right: the ammunition left, EP, AP, as the tutorial reads them out
         const float cell = 56;
         const int lack = m.ap - ActingAp();
-        Cost(right - cell * 0.5f, q.y, "AP", m.ap, !m.can && lack > 0 ? c::kWarn : m.can ? c::kGold : c::kText3);
+        // TR: AP is action points, the abbreviation under the cost of a move
+        Cost(right - cell * 0.5f, q.y, _("AP"), m.ap, !m.can && lack > 0 ? c::kWarn : m.can ? c::kGold : c::kText3);
         right -= cell;
-        if (m.ep > 0) Cost(right - cell * 0.5f, q.y, "EP", m.ep, m.can ? c::kEp : c::kText3), right -= cell;
-        if (const float aw = std::max(cell, TextW(kMicro, "Ammo") + 14); m.ammo >= 0)   // the word is wider than its number at 150
-            Cost(right - aw * 0.5f, q.y, "Ammo", m.ammo, !m.ammo ? c::kWarn : m.can ? c::kText : c::kText3), right -= aw;
+        if (m.ep > 0) Cost(right - cell * 0.5f, q.y, _("EP"), m.ep, m.can ? c::kEp : c::kText3), right -= cell;
+        if (const float aw = std::max(cell, TextW(kMicro, _("Ammo")) + 14); m.ammo >= 0)   // the word is wider than its number at 150
+            Cost(right - aw * 0.5f, q.y, _("Ammo"), m.ammo, !m.ammo ? c::kWarn : m.can ? c::kText : c::kText3), right -= aw;
         Line(right - 4, q.y + 12, right - 4, q.b() - 12, IM_COL32(255, 255, 255, 30), 1.5f);
         right -= 14;
     }
     Text(kRowB, x, q.y + Step(kRowB, kMicro, 21), ink, m.name, kL, right - x);
-    std::string how = m.reach;
-    for (const char* t : {m.type, m.element}) if (*t) how += std::string(", ") + t;
-    char s[32];
-    if (const int lack = m.ap - ActingAp(); !m.can && lack > 0) std::snprintf(s, sizeof s, "%d AP short", lack), how = s;
-    else if (!m.can && m.out_of_reach) how = "Out of reach";
-    else if (!m.can && !m.ammo) how = "Empty";
+    std::string how = _(m.reach);   // English from the game (hud.c)
+    for (const char* t : {m.type, m.element}) if (*t) how += std::string(", ") + _(t);
+    char s[96];
+    if (const int lack = m.ap - ActingAp(); !m.can && lack > 0) TF(s, sizeof s, "%d AP short", lack), how = s;
+    else if (!m.can && m.out_of_reach) how = _("Out of reach");
+    else if (!m.can && !m.ammo) how = _("Empty");
     if (*m.mount) how = std::string(m.mount) + "  \xc2\xb7  " + how;   // which arm or shoulder, also before "Empty": two may carry the same gun
     Text(kMicro, x, q.y + Step(kRowB, kMicro, 46), m.can ? c::kText2 : c::kText3, how.c_str(), kL, right - x);
     ui.a = keep;
@@ -591,7 +595,7 @@ float AutoGlyph(float x, float cy, float h, bool draw) {
 /* As PromptLabel; while it plays, lit, with what takes the fight back */
 void AutoPrompt(float x) {
     const bool on = B().auto_on != 0;
-    const char* label = "Auto battle";
+    const char* label = _("Auto battle");
     const float gw = AutoGlyph(0, 0, 25, false);
     const R r{x, kPrompts - 17, gw + (gw > 0 ? 9 : 0) + TextW(kLabel, label) + 21, 34};
     const bool over = Hovered(GPU_MOUSE_UI_PROMPT, kAutoMask);
@@ -599,7 +603,7 @@ void AutoPrompt(float x) {
     const float w = AutoGlyph(x + 10, kPrompts, 25, true);
     Text(kLabel, x + 10 + w + (w > 0 ? 9 : 0), kPrompts, on ? c::kGold : over ? c::kText : c::kText2, label);
     Hot(r, GPU_MOUSE_UI_PROMPT, kAutoMask);
-    if (on) Text(kLabel, r.r() + 16, kPrompts, c::kText2, "Press any button to take over");
+    if (on) Text(kLabel, r.r() + 16, kPrompts, c::kText2, _("Press any button to take over"));
 }
 
 void Moves() {
@@ -617,8 +621,8 @@ void Moves() {
             }
     if (Tells("Button Display Panel")) Point({ui.side, top, w, float(i) * (row + kRowGap) - kRowGap});
     // the shoulder buttons
-    const float at = ui.side + PromptLabel(PM_GLYPH_L1, ui.side, kPrompts, b.details ? "Hide names" : "Show names", 0x0004) + 12;
-    const float at2 = at + PromptLabel(PM_GLYPH_R1, at, kPrompts, "Boost", 0x0008, b.boosting != 0) + 12;
+    const float at = ui.side + PromptLabel(PM_GLYPH_L1, ui.side, kPrompts, b.details ? _("Hide names") : _("Show names"), 0x0004) + 12;
+    const float at2 = at + PromptLabel(PM_GLYPH_R1, at, kPrompts, _("Boost"), 0x0008, b.boosting != 0) + 12;
     if (b.auto_can) AutoPrompt(at2);
 
     // over them: the combination so far, and the techs that this turn's points still reach with what to press for them
@@ -657,7 +661,7 @@ void Moves() {
     const R r{ui.side, y - h, w, h};
     GradH({r.x, r.y, r.w, r.h}, IM_COL32(12, 18, 31, 226), IM_COL32(12, 18, 31, 0));
     Fill({r.x, r.y, 5, r.h}, c::kGold);
-    Text(kMicro, r.x + 20, r.y + 20, c::kGold, "Tech Attacks");
+    Text(kMicro, r.x + 20, r.y + 20, c::kGold, _("Tech Attacks"));
     for (int k = 0; k < n; ++k) {
         const float in = In(Key("way", b.npressed, k), 0.14f, 0.03f * float(k)), keep = ui.a, mid = r.y + 36 + line * (float(k) + 0.5f);
         ui.a *= in;
@@ -672,16 +676,16 @@ void Moves() {
 /* The two prompts under a list, at the left like the buttons it stands for. */
 void Foot(const char* ok) {
     const float at = ui.side + PromptLabel(PM_GLYPH_CIRCLE, ui.side, kPrompts, ok, 0x0020) + 12;
-    PromptLabel(PM_GLYPH_CROSS, at, kPrompts, "Back", 0x0040);
+    PromptLabel(PM_GLYPH_CROSS, at, kPrompts, _("Back"), 0x0040);
 }
 
 /* The battle's menu, where the buttons were */
 void Menu() {
     static const struct { const char *name, *icon; int ap; } kCmd[] = {   // ap: what it takes; the tutorial says so
-        {"Ether", ic::kSparkle, 4}, {"Items", ic::kFirstAidKit, 3}, {"Move", ic::kSwap, 2}, {"Board the A.G.W.S.", ic::kRobot, 4},
-        {"Leave the A.G.W.S.", ic::kSignOut, 0}, {"Guard", ic::kShield, 2}, {"Act twice", ic::kLightning, 6}};
+        {N_("Ether"), ic::kSparkle, 4}, {N_("Items"), ic::kFirstAidKit, 3}, {N_("Move"), ic::kSwap, 2}, {N_("Board the A.G.W.S."), ic::kRobot, 4},
+        {N_("Leave the A.G.W.S."), ic::kSignOut, 0}, {N_("Guard"), ic::kShield, 2}, {N_("Act twice"), ic::kLightning, 6}};
     float names = 0;   // as wide as the longest at its size ([display] text_size)
-    for (const auto& c : kCmd) names = std::max(names, TextW(kRow, c.name));
+    for (const auto& c : kCmd) names = std::max(names, TextW(kRow, _(c.name)));
     const float row_h = std::max(58.0f, LineH(kRow) + 26), h = 5 * row_h + 16;
     const R box{ui.side, kFoot - 48 - h, std::max(420.0f, names + 160), h};
     Panel(box);
@@ -696,7 +700,7 @@ void Menu() {
         const Look l = sel ? kFocus : Hovered(GPU_MOUSE_UI_BATTLE_CMD, i) ? kHover : kPlain;
         Slab(r, l);
         Icon(kIcoS, cmd.icon, r.x + 28, r.cy(), sel ? InkOf(l, can) : can ? kCommand : c::kText3);
-        Text(kRow, r.x + 56, r.cy(), InkOf(l, can), cmd.name);
+        Text(kRow, r.x + 56, r.cy(), InkOf(l, can), _(cmd.name));
         if (!can && B().menu_why[i][0])   // a greyed one (the cursor passes it by) says why, where its cost was
             Text(kLabel, r.r() - 18, r.cy(), Fade(c::kWarn, 0.8f), B().menu_why[i], kRt);
         else if (cmd.ap) {
@@ -708,7 +712,7 @@ void Menu() {
         Hot(r, GPU_MOUSE_UI_BATTLE_CMD, i);
         ui.a = keep;
     }
-    Foot("Choose");
+    Foot(_("Choose"));
 }
 
 /* Ether or items under the party, in the game's own two columns; what the chosen one does at the lower left */
@@ -724,9 +728,9 @@ void Entries(float y) {
     Panel(box);
     Solid(box);
     Icon(kIcoS, b.list == 1 ? ic::kSparkle : ic::kFirstAidKit, box.x + 32, box.y + 31, c::kGold);
-    Text(kHead, box.x + 54, box.y + 31, c::kText, b.list == 1 ? "Ether" : "Items");
+    Text(kHead, box.x + 54, box.y + 31, c::kText, b.list == 1 ? _("Ether") : _("Items"));
     const float cw = (box.w - 28) / float(cols);
-    for (int k = 0; k < cols; ++k) Text(kMicro, box.x + 14 + cw * float(k + 1) - 18, box.y + 38, c::kText3, b.list == 1 ? "EP" : "Owned", kRt);
+    for (int k = 0; k < cols; ++k) Text(kMicro, box.x + 14 + cw * float(k + 1) - 18, box.y + 38, c::kText3, b.list == 1 ? _("EP") : _("Owned"), kRt);
     const R area{box.x + 14, box.y + 60, box.w - 28, body};
     const float sel_y = float(b.list_sel / cols) * row_h, room = std::max(0.0f, float(rows) * row_h - body);
     static float want;
@@ -765,7 +769,7 @@ void Entries(float y) {
         Text(kRowB, r.x + 26, r.y + 29, c::kText, b.entry[b.list_sel].name, kL, hw - 52 - ww);
         Describe(kBody, r.x + 26, r.y + 52, hw - 52, c::kText2, b.help, 3);
     }
-    Foot("Use");
+    Foot(C_("verb", "Use"));
     ui.a = keep;
 }
 
@@ -778,14 +782,14 @@ void Numbers() {
         ui.a *= std::min(1.0f, t / 0.05f) * std::clamp(float(n.left) / 7, 0.0f, 1.0f);
         const float rise = 58 * (1 - std::exp(-t * 7)), y = p.y - rise;
         // the word says why it is so much, or so little; the number's size says it too
-        static const char* const kTag[] = {nullptr, "Critical", "Blocked", "Status", "Reversed", "Weak"};
+        static const char* const kTag[] = {nullptr, N_("Critical"), N_("Blocked"), N_("Status"), N_("Reversed"), N_("Weak")};
         const bool strong = n.tag == HUD_TAG_CRITICAL || n.tag == HUD_TAG_WEAK;
         const float k = (n.kind == HUD_NUM_MISS ? 0.62f : strong ? 1.2f : n.tag == HUD_TAG_BLOCK ? 0.8f : 1) *
                         (1 + (ui.motion ? 0.35f * std::exp(-t * 16) : 0));   // it lands
         const ImU32 col = n.kind == HUD_NUM_HEAL ? c::kUp : n.kind == HUD_NUM_EP ? c::kEp : n.kind == HUD_NUM_MISS ? c::kText2 : c::kText;
-        const std::string s = n.kind == HUD_NUM_MISS ? "Miss" : (n.kind == HUD_NUM_HEAL && n.value >= 0 ? "+" : "") + Group(n.value);
+        const std::string s = n.kind == HUD_NUM_MISS ? _("Miss") : (n.kind == HUD_NUM_HEAL && n.value >= 0 ? "+" : "") + Group(n.value);
         Lit(kTitle, p.x, y, col, s.c_str(), kC, k);
-        if (n.tag > 0 && n.tag < 6) Lit(kHead, p.x, y - 24 - 30 * k, strong ? c::kCrit : c::kText2, kTag[n.tag], kC, strong ? 1.1f : 0.85f);
+        if (n.tag > 0 && n.tag < 6) Lit(kHead, p.x, y - 24 - 30 * k, strong ? c::kCrit : c::kText2, _(kTag[n.tag]), kC, strong ? 1.1f : 0.85f);
         ui.a = keep;
     }
 }

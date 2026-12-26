@@ -19,7 +19,8 @@ void Figures(const PerfInfo& p) {
         const R r{ui.W - 20 - 118, 18, 118, 46};
         Fill(r, kGround, 9);
         Text(kNum, r.x + 58, r.cy(), c::kText, b, kRt);
-        Text(kMicro, r.x + 66, r.cy() + 2, c::kText2, "fps");
+        // TR: fps, frames per second: the number before it is the speed now
+        Text(kMicro, r.x + 66, r.cy() + 2, c::kText2, _("fps"));
         return;
     }
     const float line = 30, graph = 74;
@@ -31,10 +32,11 @@ void Figures(const PerfInfo& p) {
         Text(kMicro, q.x, q.cy(), c::kText3, name);
         Text(kLabel, q.r(), q.cy(), c::kText, v.c_str(), kRt, q.w - 130);
     };
-    std::snprintf(b, sizeof b, "%.1f    1%% low %.0f    0.1%% low %.0f", p.fps, p.low1, p.low01);
-    row("FPS", b);
-    std::snprintf(b, sizeof b, "%.1f ms    max %.1f ms", p.avg_ms, p.max_ms);
-    row("Frame time", b);
+    // TR: FPS, frames per second; the low figures are the slowest 1% and 0.1% of frames, in frames per second
+    TF(b, sizeof b, "%.1f    1%% low %.0f    0.1%% low %.0f", p.fps, p.low1, p.low01);
+    row(_("FPS"), b);
+    TF(b, sizeof b, "%.1f ms    max %.1f ms", p.avg_ms, p.max_ms);
+    row(_("Frame time"), b);
     const R g = in.top(graph, 12);
     Fill(g, c::kWell);
     const float top = std::max(34.0f, p.max_ms), one = g.w / 240;

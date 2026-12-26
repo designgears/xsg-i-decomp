@@ -239,7 +239,9 @@ static int set_slot(PmReply *r, int id, int slot, int tech, const char *name)
 /* The three rows of "Use T.Pts" (menu_tec.c:2656..2708) */
 static int upgrade(PmReply *r, int id, int tech, int what, const char *who, const char *name)
 {
-    static const char *const label[] = {"level", "speed", "recovery"};
+    /* TR: %s is the tech's name */
+    static const char *const most[] = {N_("The level of %s cannot be improved any further."), N_("The speed of %s cannot be improved any further."),
+                                       N_("The recovery of %s cannot be improved any further.")};
     const int k = BitToTecNo(tech);
     PmTechUp u;
 
@@ -249,7 +251,7 @@ static int upgrade(PmReply *r, int id, int tech, int what, const char *who, cons
         return pm_deny(r, "The T.Pts costs could not be read from the disc.");
     upgrade_of(&u, id, k, what);
     if (u.state == PM_TECH_UP_MAX)
-        return pm_deny(r, "The %s of %s cannot be improved any further.", label[what], name);
+        return pm_deny(r, most[what], name);
     if (u.state == PM_TECH_UP_POINTS)
         return pm_deny(r, "This costs %d T.Pts. %s has %d.", (int)u.cost, who, points_of(id));
     if (what == PM_TECH_LEVEL)

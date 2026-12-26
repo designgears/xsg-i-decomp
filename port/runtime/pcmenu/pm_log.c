@@ -60,12 +60,12 @@ typedef struct {
 /* The places' names for the field, in pm_progress_table.h's order of areas: as the Log's Places and the save list have them
    (pm_progress.c area_name, pm_place), so the player meets one name for each */
 static const char *const area_word[PM_PROGRESS_AREAS] = {
-    "Woglinde", "KOS-MOS Simulator", "Elsa", "Pleroma", "Dock Colony", "U-TIC Battleship", "Cathedral Ship", "Durandal",
-    "Kukai Foundation", "Encephalon", "Song of Nephilim", "Proto Merkabah"};
+    N_("Woglinde"), N_("KOS-MOS Simulator"), N_("Elsa"), N_("Pleroma"), N_("Dock Colony"), N_("U-TIC Battleship"), N_("Cathedral Ship"), N_("Durandal"),
+    N_("Kukai Foundation"), N_("Encephalon"), N_("Song of Nephilim"), N_("Proto Merkabah")};
 static const char *const area_at[PM_PROGRESS_AREAS] = {
-    "on the Woglinde", "in the simulator", "on the Elsa", "on the Pleroma", "in the Dock Colony", "on the U-TIC battleship",
-    "on the Cathedral Ship", "on the Durandal", "at the Kukai Foundation", "in the Encephalon", "on the Song of Nephilim",
-    "in the Proto Merkabah"};
+    N_("on the Woglinde"), N_("in the simulator"), N_("on the Elsa"), N_("on the Pleroma"), N_("in the Dock Colony"), N_("on the U-TIC battleship"),
+    N_("on the Cathedral Ship"), N_("on the Durandal"), N_("at the Kukai Foundation"), N_("in the Encephalon"), N_("on the Song of Nephilim"),
+    N_("in the Proto Merkabah")};
 
 #define SEGMENTS PM_PROGRESS_SEGMENTS
 #define FLAG_ADDRESS 3201       /* + i: found, decoder, opened (pm_progress.c) */
@@ -88,28 +88,28 @@ static const struct {
 } errands[] = {
     /* cf0620: Tony's talk; cf0510/0516: the Captain hands the map from flag 124 (Talk_npc1_3); Tony stands in cf0620 only from 123
        until 125 (npcset_1, npcset_2), so the errand ends at 125 */
-    {PM_SIDE_ERRAND, A_ELSA, 7005, 1, 1, 9, 7038, 125, PM_PACK(PM_CAT_ITEM, 3), "Tony's map",
-     "Tony is looking for the Hazardous Area Map. Find it and bring it to him on the Elsa.", "Tony has his map back. He gave you %s."},
-    {PM_SIDE_ERRAND, A_DOCK, 7131, 2, 1, 0, 7136, 999, PM_PACK(PM_CAT_ITEM, 44), "Luty's flower",  /* cf1220; trips count it up */
-     "Luty is growing the seed you gave her. Look in on her in the Dock Colony after some time away.", "Luty's flower bloomed. She gave you %s."},
-    {PM_SIDE_ERRAND, A_KUKAI, 7165, 1, 1, 0, 3228, 999, PM_PACK(PM_CAT_KEY, 23), "The Engagement Ring",   /* cf2020, cf2040 */
-     "You fished up the ring the woman in the Iron Man lost. Take it back to her.", "The ring is back with its owner. She gave you %s."},
-    {PM_SIDE_FIGHT, A_DURANDAL, 0, 0, 0, 0, 3135, 999, 0, "Great Joe",                            /* cf1880..1883 EOB */
-     NULL, "Beaten in a gunfight. Jr. learned the Tech Attack Soul Rhapsody and the Ether Magnum Joe."},
-    {PM_SIDE_FIGHT, A_KUKAI, 0, 0, 0, 0, 8095, 999, 0, "Mintia",                                  /* cf2041, cf2180 EOB */
-     NULL, "Beaten. MOMO learned the Tech Attack Dark Scepter."},
-    {PM_SIDE_GAME, A_KUKAI, 0, 0, 0, 0, 7166, 999, PM_PACK(PM_CAT_KEY, 38), "Destroy Runner",     /* cf2120: the quiz machine */
-     NULL, "Every question answered. It gave you %s."},
-    {PM_SIDE_ERRAND, A_KUKAI, 7127, 1, 1, 0, 7137, 999, 0, "Tom's doll",   /* cf1240 Tom; cf2100 the doll, its photo mail cf2030 */
-     "Tom's pink ghost doll went missing from his shop in the Dock Colony. Be kind to it if you find it.",
-     "You found Tom's doll on the Foundation. It sends you a photo by email."},
-    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3399, 999, 0, "The Professor's junk",                /* cf2110: a counter of his talks */
+    {PM_SIDE_ERRAND, A_ELSA, 7005, 1, 1, 9, 7038, 125, PM_PACK(PM_CAT_ITEM, 3), N_("Tony's map"),
+     N_("Tony is looking for the Hazardous Area Map. Find it and bring it to him on the Elsa."), N_("Tony has his map back. He gave you %s.")},
+    {PM_SIDE_ERRAND, A_DOCK, 7131, 2, 1, 0, 7136, 999, PM_PACK(PM_CAT_ITEM, 44), N_("Luty's flower"),  /* cf1220; trips count it up */
+     N_("Luty is growing the seed you gave her. Look in on her in the Dock Colony after some time away."), N_("Luty's flower bloomed. She gave you %s.")},
+    {PM_SIDE_ERRAND, A_KUKAI, 7165, 1, 1, 0, 3228, 999, PM_PACK(PM_CAT_KEY, 23), N_("The Engagement Ring"),   /* cf2020, cf2040 */
+     N_("You fished up the ring the woman in the Iron Man lost. Take it back to her."), N_("The ring is back with its owner. She gave you %s.")},
+    {PM_SIDE_FIGHT, A_DURANDAL, 0, 0, 0, 0, 3135, 999, 0, N_("Great Joe"),                            /* cf1880..1883 EOB */
+     NULL, N_("Beaten in a gunfight. Jr. learned the Tech Attack Soul Rhapsody and the Ether Magnum Joe.")},
+    {PM_SIDE_FIGHT, A_KUKAI, 0, 0, 0, 0, 8095, 999, 0, N_("Mintia"),                                  /* cf2041, cf2180 EOB */
+     NULL, N_("Beaten. MOMO learned the Tech Attack Dark Scepter.")},
+    {PM_SIDE_GAME, A_KUKAI, 0, 0, 0, 0, 7166, 999, PM_PACK(PM_CAT_KEY, 38), N_("Destroy Runner"),     /* cf2120: the quiz machine */
+     NULL, N_("Every question answered. It gave you %s.")},
+    {PM_SIDE_ERRAND, A_KUKAI, 7127, 1, 1, 0, 7137, 999, 0, N_("Tom's doll"),   /* cf1240 Tom; cf2100 the doll, its photo mail cf2030 */
+     N_("Tom's pink ghost doll went missing from his shop in the Dock Colony. Be kind to it if you find it."),
+     N_("You found Tom's doll on the Foundation. It sends you a photo by email.")},
+    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3399, 999, 0, N_("The Professor's junk"),                /* cf2110: a counter of his talks */
      /* the junk takes shots only on the visit a part is brought (3400 1 to 2), and his line 7 keeps Shion in until it is gone */
-     "The Professor at the Robot Academy will not work in a mess. Bring him a robot part, and he will have you destroy the junk around his lab.",
-     "The junk is cleared. The Professor is back at work."},
-    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3305, 999, 0, "Robot parts",  /* cf2110 robo(): 3301..3305 each handed in */
-     "The Professor is building a giant robot. Bring him the robot parts the Segment Addresses hold.",
-     "The Professor has every robot part. Shion learned the Ethers he built from them."},
+     N_("The Professor at the Robot Academy will not work in a mess. Bring him a robot part, and he will have you destroy the junk around his lab."),
+     N_("The junk is cleared. The Professor is back at work.")},
+    {PM_SIDE_ERRAND, A_KUKAI, 3400, 4, 1, 0, 3305, 999, 0, N_("Robot parts"),  /* cf2110 robo(): 3301..3305 each handed in */
+     N_("The Professor is building a giant robot. Bring him the robot parts the Segment Addresses hold."),
+     N_("The Professor has every robot part. Shion learned the Ethers he built from them.")},
 };
 #define ERRANDS ((int)(sizeof errands / sizeof *errands))
 
@@ -153,7 +153,7 @@ static int closing_more(int later, int *n, int *left, int *closing, int *mails, 
     *errand = NULL;
     for (int i = 0; i < ERRANDS; i++)
         if (errand_state(i, point) == 1 && errands[i].until <= later && errands_ending++ == 0)
-            *errand = errands[i].title;
+            *errand = _(errands[i].title);
     *mails = pm_umn_closing(later, &cost);
     *gear = gear_closing(later);
     return *n + errands_ending + *mails + *gear;
@@ -199,7 +199,7 @@ static int goal_scene(int i)
 static const char *goal_text(int i)
 {
     const int s = step_of(i);
-    return s >= 0 ? steps[s].text : goals[i].text;
+    return s >= 0 ? _(steps[s].text) : _(goals[i].text);
 }
 
 int pmLogGoalScene(void)
@@ -212,7 +212,7 @@ const char *pmLogGoalTitle(int *point)
 {
     *point = xsg_in_game ? log_point() : -1;
     const int i = *point >= 0 ? current(*point) : -1;
-    return i < 0 ? "" : goals[i].title;
+    return i < 0 ? "" : _(goals[i].title);
 }
 
 /* The party is in the room of goal i, or next door to it: the place to warn before it is reached */
@@ -233,9 +233,9 @@ static void goal_out(PmLogGoal *d, int i, int now)
 {
     d->scene = now ? goal_scene(i) : goals[i].scene;
     d->area = pm_progress_area_of(d->scene);
-    snprintf(d->title, sizeof d->title, "%s", goals[i].title);
-    snprintf(d->text, sizeof d->text, "%s%s%s", now ? goal_text(i) : goals[i].text, now && goals[i].hint ? " " : "",
-             now && goals[i].hint ? goals[i].hint : "");
+    snprintf(d->title, sizeof d->title, "%s", _(goals[i].title));
+    snprintf(d->text, sizeof d->text, "%s%s%s", now ? goal_text(i) : _(goals[i].text), now && goals[i].hint ? " " : "",
+             now && goals[i].hint ? _(goals[i].hint) : "");
 }
 
 /* ---- the page ----------------------------------------------------------------------------------- */
@@ -297,18 +297,17 @@ static void shops_out(PmLog *out)
         s->count = gone ? 0 : n;
         /* (a title of two places would not fit a row of the list at the largest text size: the text names them) */
         if (b >= 0)
-            snprintf(where, sizeof where, "Sold %s and %s. ", area_at[a], area_at[b]);
-        snprintf(s->title, sizeof s->title, b >= 0 ? "Sold only in two places" : "Sold only %s", area_at[a]);
+            TF(where, sizeof where, "Sold %s and %s. ", _(area_at[a]), _(area_at[b]));
+        TF(s->title, sizeof s->title, b >= 0 ? N_("Sold only in two places") : N_("Sold only %s"), _(area_at[a]));
         if (!gone && shop_phases[p].until <= goals[COUNT(goals) - 1].from) {
             const int left = goals_before(shop_phases[p].until);
-            snprintf(when, sizeof when, left > 1 ? " Only for %d more goals of the story."
-                                        : left ? " Only until the next goal is done." : " Only until this goal is done.", left);
+            TF(when, sizeof when, left > 1 ? N_(" Only for %d more goals of the story.")
+                                        : left ? N_(" Only until the next goal is done.") : N_(" Only until this goal is done."), left);
         }
         if (gone)
-            snprintf(s->text, sizeof s->text, "%sNo longer sold, and nothing else gives %s: %s.", where, n > 1 ? "them" : "it", list);
+            TF(s->text, sizeof s->text, n > 1 ? N_("%sNo longer sold, and nothing else gives them: %s.") : N_("%sNo longer sold, and nothing else gives it: %s."), where, list);
         else
-            snprintf(s->text, sizeof s->text, "%sNo other shop sells %s, and nothing else gives %s: %s.%s", where,
-                     n > 1 ? "these" : "this", n > 1 ? "them" : "it", list, when);
+            TF(s->text, sizeof s->text, n > 1 ? N_("%sNo other shop sells these, and nothing else gives them: %s.%s") : N_("%sNo other shop sells this, and nothing else gives it: %s.%s"), where, list, when);
     }
 }
 
@@ -324,13 +323,13 @@ static void sides_out(PmLog *out, int done)
         pm_umn_closing(0, &cost);
         n = goals_before(until);
         if (until <= goals[COUNT(goals) - 1].from)
-            snprintf(when, sizeof when, n > 1 ? " One of them only for %d more goals of the story."
-                                        : n ? " One of them only until the next goal is done." : " One of them only until this goal is done.", n);
+            TF(when, sizeof when, n > 1 ? N_(" One of them only for %d more goals of the story.")
+                                        : n ? N_(" One of them only until the next goal is done.") : N_(" One of them only until this goal is done."), n);
         if (cost)
-            snprintf(price, sizeof price, " Answering costs %d G.", cost);
+            TF(price, sizeof price, " Answering costs %d G.", cost);
         s->count = progress.mails_waiting;
-        snprintf(s->title, sizeof s->title, progress.mails_waiting == 1 ? "An email to answer" : "Emails to answer");
-        snprintf(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
+        snprintf(s->title, sizeof s->title, "%s", progress.mails_waiting == 1 ? _("An email to answer") : _("Emails to answer"));
+        TF(s->text, sizeof s->text, "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
     }
     for (int i = 0; i < SEGMENTS && dataEvtBoxChk(KEY_SEGMENT_FILE); i++) {
         const PmProgressSegment *g = &progress.segment[i];
@@ -339,15 +338,15 @@ static void sides_out(PmLog *out, int done)
         if (!(s = side_add(out, PM_SIDE_SEGMENT, done, g->area)))
             break;
         s->ref = i + 1;
-        snprintf(s->title, sizeof s->title, "Segment Address %d", i + 1);
+        TF(s->title, sizeof s->title, "Segment Address %d", i + 1);
         if (!done && !g->decoder && !g->lost_decoder && progress.area[g->decoder_area].seen)
-            snprintf(s->text, sizeof s->text, "Its decoder is hidden somewhere in %s. The map marks the room with a key.",
+            TF(s->text, sizeof s->text, "Its decoder is hidden somewhere in %s. The map marks the room with a key.",
                      progress.area[g->decoder_area].name);
         else
-            snprintf(s->text, sizeof s->text, "%s", done ? "Opened."
-                     : g->decoder ? "You have its decoder. Open it where it is."
-                     : g->lost_decoder ? "Its decoder can no longer be had."
-                     : "Find its decoder. It is in a place you have not been to yet.");
+            snprintf(s->text, sizeof s->text, "%s", done ? _("Opened.")
+                     : g->decoder ? _("You have its decoder. Open it where it is.")
+                     : g->lost_decoder ? _("Its decoder can no longer be had.")
+                     : _("Find its decoder. It is in a place you have not been to yet."));
     }
     for (int i = 0; i < ERRANDS; i++) {
         char gift[PM_NAME] = "";
@@ -359,16 +358,16 @@ static void sides_out(PmLog *out, int done)
             if (PM_CAT_OF(errands[i].gift) == PM_CAT_KEY)
                 pm_key_text(gift);
         }
-        snprintf(s->title, sizeof s->title, "%s", errands[i].title);
-        snprintf(s->text, sizeof s->text, done ? errands[i].closed : errands[i].open, gift);
+        snprintf(s->title, sizeof s->title, "%s", _(errands[i].title));
+        TF(s->text, sizeof s->text, done ? errands[i].closed : errands[i].open, gift);
     }
     if (!done)
         shops_out(out);
     if (!done && progress.ready) {
         static const struct { int kind; const char *title, *what; } game[] = {
-            {PM_PROG_DRILL, "The drill", "prizes it gives only once are still to be won"},
-            {PM_PROG_CASINO, "The casino", "prizes it sells only once are still to be had"},
-            {PM_PROG_CARDS, "Xenocard", "different cards are still missing from your collection"}};
+            {PM_PROG_DRILL, N_("The drill"), N_("prizes it gives only once are still to be won")},
+            {PM_PROG_CASINO, N_("The casino"), N_("prizes it sells only once are still to be had")},
+            {PM_PROG_CARDS, N_("Xenocard"), N_("different cards are still missing from your collection")}};
         int sim = 0;
         for (int i = 0; i < COUNT(game); i++) {
             const PmProgressKind *g = &k[game[i].kind];
@@ -376,15 +375,15 @@ static void sides_out(PmLog *out, int done)
                 continue;
             s->ref = game[i].kind;
             s->count = g->total - g->found;
-            snprintf(s->title, sizeof s->title, "%s", game[i].title);
-            snprintf(s->text, sizeof s->text, "%d %s.", g->total - g->found, game[i].what);
+            snprintf(s->title, sizeof s->title, "%s", _(game[i].title));
+            TF(s->text, sizeof s->text, "%d %s.", g->total - g->found, _(game[i].what));
         }
         for (int a = 0; a < PM_PROGRESS_AREAS; a++)
             sim += progress.area[a].seen ? progress.area[a].sim : 0;
         if (sim && (s = side_add(out, PM_SIDE_SIM, 0, -1)) != NULL) {
             s->count = sim;
-            snprintf(s->title, sizeof s->title, "Back in the simulator");
-            snprintf(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An EVS point takes you in.", sim);
+            snprintf(s->title, sizeof s->title, "%s", _("Back in the simulator"));
+            TF(s->text, sizeof s->text, "%d things left in places that are gone are still there in the simulator. An EVS point takes you in.", sim);
         }
     }
 }
@@ -523,7 +522,7 @@ static void warn(PmLogHud *h, int i)
     int left[PM_PROGRESS_AREAS], sim[PM_PROGRESS_AREAS], closing[PM_PROGRESS_AREAS], lost[PM_PROGRESS_AREAS], a = -1, b = -1, mails, gear;
     int n = pm_progress_closing(next_point(i), left, sim, closing, lost);
     const char *errand;
-    char msg[PM_MSG] = "", side[PM_NAME + 48] = "", mail[48] = "", shop[64] = "";
+    char msg[PM_MSG] = "", side[PM_NAME + 128] = "", mail[128] = "", shop[128] = "";
 
     if (!closing_more(next_point(i), &n, left, closing, &mails, &gear, &errand))
         return;
@@ -534,33 +533,49 @@ static void warn(PmLogHud *h, int i)
             b = k;
     if (!n)
         ;
-    else if (b < 0 && n == 1)
-        snprintf(msg, sizeof msg, "Once the story moves on from here, 1 thing %s can no longer be found.", area_at[a]);
     else if (b < 0)
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things %s can no longer be found.", n, area_at[a]);
+        TFN(msg, sizeof msg, n, "Once the story moves on from here, %d thing %s can no longer be found.",
+            "Once the story moves on from here, %d things %s can no longer be found.", n, _(area_at[a]));
     else if (n == closing[a] + closing[b])
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s.",
-                 n, closing[a], area_at[a], closing[b], area_at[b]);
+        TF(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s.",
+                 n, closing[a], _(area_at[a]), closing[b], _(area_at[b]));
     else
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
-                 n, closing[a], area_at[a], closing[b], area_at[b], n - closing[a] - closing[b]);
+        TF(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
+                 n, closing[a], _(area_at[a]), closing[b], _(area_at[b]), n - closing[a] - closing[b]);
     /* the side goal, the emails and the shops' gear: sentences of their own after the finds, else the warning's only words */
-    if (errand)
-        snprintf(side, sizeof side, "the side goal %s can no longer be finished", errand);
-    if (mails)
-        snprintf(mail, sizeof mail, mails == 1 ? "an email can no longer be answered" : "%d emails can no longer be answered", mails);
-    if (gear)
-        snprintf(shop, sizeof shop, gear == 1 ? "1 piece of gear is no longer sold anywhere" : "%d pieces of gear are no longer sold anywhere", gear);
-    if (!n)
-        snprintf(msg, sizeof msg, "Once the story moves on from here, %s%s%s%s%s.", side, *side && *mail ? *shop ? ", " : ", and " : "", mail,
-                 (*side || *mail) && *shop ? ", and " : "", shop);
-    else
-        for (int k = 0; k < 3; k++) {
-            const char *t = k == 2 ? shop : k ? mail : side;
-            const size_t at = strlen(msg);
-            if (*t)
-                snprintf(msg + at, sizeof msg - at, " %c%s.", *t >= 'a' && *t <= 'z' ? *t - 'a' + 'A' : *t, t + 1);
-        }
+    if (!n) {
+        if (errand)
+            TF(side, sizeof side, "the side goal %s can no longer be finished", errand);
+        if (mails)
+            TFN(mail, sizeof mail, mails, "an email can no longer be answered", "%d emails can no longer be answered", mails);
+        if (gear)
+            TFN(shop, sizeof shop, gear, "%d piece of gear is no longer sold anywhere", "%d pieces of gear are no longer sold anywhere", gear);
+        const char *t[3];
+        int k = 0;
+        char list[PM_MSG];
+        if (*side) t[k++] = side;
+        if (*mail) t[k++] = mail;
+        if (*shop) t[k++] = shop;
+        if (k == 3)
+            /* TR: a list of three things that can no longer be done */
+            TFC(list, sizeof list, "list of three", "%s, %s, and %s", t[0], t[1], t[2]);
+        else if (k == 2)
+            /* TR: a list of two things that can no longer be done */
+            TFC(list, sizeof list, "list of two", "%s, and %s", t[0], t[1]);
+        else
+            snprintf(list, sizeof list, "%s", k ? t[0] : "");
+        TF(msg, sizeof msg, "Once the story moves on from here, %s.", list);
+    } else {
+        const size_t at = strlen(msg);
+        if (errand)
+            TF(msg + at, sizeof msg - at, " The side goal %s can no longer be finished.", errand);
+        const size_t at2 = strlen(msg);
+        if (mails)
+            TFN(msg + at2, sizeof msg - at2, mails, " An email can no longer be answered.", " %d emails can no longer be answered.", mails);
+        const size_t at3 = strlen(msg);
+        if (gear)
+            TFN(msg + at3, sizeof msg - at3, gear, " %d piece of gear is no longer sold anywhere.", " %d pieces of gear are no longer sold anywhere.", gear);
+    }
     note(h, PM_HUD_NOTE_WARN, msg);
 }
 
@@ -584,7 +599,7 @@ static void sides_tick(PmLogHud *h, int fresh)
     for (int i = 0; i < ERRANDS; i++) {
         const int st = errand_state(i, log_point());
         if (!fresh && st > was[i] && xsg_cfg_on("game.log_sides")) {
-            snprintf(msg, sizeof msg, st == 2 ? "Side goal done: %s." : "New side goal: %s.", errands[i].title);
+            TF(msg, sizeof msg, st == 2 ? N_("Side goal done: %s.") : N_("New side goal: %s."), _(errands[i].title));
             note(h, st == 2 ? PM_HUD_NOTE_SIDE_DONE : PM_HUD_NOTE_SIDE_NEW, msg);
         }
         was[i] = (signed char)st;
@@ -592,10 +607,10 @@ static void sides_tick(PmLogHud *h, int fresh)
 
     for (int i = 0; !fresh && i < SEGMENTS && xsg_cfg_on("game.log_sides") && dataEvtBoxChk(KEY_SEGMENT_FILE); i++)
         if ((o & ~opened) >> i & 1) {
-            snprintf(msg, sizeof msg, "Side goal done: Segment Address %d opened.", i + 1);
+            TF(msg, sizeof msg, "Side goal done: Segment Address %d opened.", i + 1);
             note(h, PM_HUD_NOTE_SIDE_DONE, msg);
         } else if ((f & ~found) >> i & 1) {
-            snprintf(msg, sizeof msg, "New side goal: Segment Address %d. It needs its decoder.", i + 1);
+            TF(msg, sizeof msg, "New side goal: Segment Address %d. It needs its decoder.", i + 1);
             note(h, PM_HUD_NOTE_SIDE_NEW, msg);
         }
     found = f;
@@ -633,10 +648,10 @@ void pm_log_tick(PmLogHud *hud, int fresh)
         now.title[0] = now.text[0] = now.where[0] = 0;
         if (i >= 0) {
             const int a = pm_progress_area_of(goal_scene(i));
-            snprintf(now.title, sizeof now.title, "%s", goals[i].title);
+            snprintf(now.title, sizeof now.title, "%s", _(goals[i].title));
             snprintf(now.text, sizeof now.text, "%s", goal_text(i));
             if (a >= 0)
-                snprintf(now.where, sizeof now.where, "%s", area_word[a]);
+                snprintf(now.where, sizeof now.where, "%s", _(area_word[a]));
         }
     }
     if (now.field && i >= 0 && close_to(i, scene) && warned != i) {

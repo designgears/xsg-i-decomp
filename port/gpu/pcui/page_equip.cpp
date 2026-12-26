@@ -16,7 +16,7 @@ bool g_choosing;            // the focus is on what fits the slot
 List g_list, g_stats;
 int g_want;                 // EquipWith: the thing to put the focus on, once the page is up
 
-const char* const kSlotName[PM_CHARS_SLOTS] = {"Weapon", "Ammo", "Accessory 1", "Accessory 2", "Accessory 3"};
+const char* const kSlotName[PM_CHARS_SLOTS] = {N_("Weapon"), N_("Ammo"), N_("Accessory 1"), N_("Accessory 2"), N_("Accessory 3")};
 
 const char* AccIcon(int kind) { return kind == 0 ? ic::kTShirt : kind == 1 ? ic::kBaseballCap : ic::kDiamond; }
 const PmCharsItem* Owned(int packed) {
@@ -83,8 +83,8 @@ void Equipment(R b, const PmCharsMember* m) {
         const float mid_y = q.cy();
         Fill({q.x + 22, mid_y - 30, 60, 60}, l == kFocus ? Fade(c::kInk, 0.16f) : c::kWell, 9);
         Icon(kIcoM, SlotIcon(i, s.id), q.x + 52, mid_y, l == kFocus ? c::kInk : s.id ? c::kGold : c::kText3);
-        Text(kLabel, q.x + 102, mid_y - 17, Ink2Of(l), kSlotName[i]);
-        Text(kRowB, q.x + 102, mid_y + 16, InkOf(l == kCurrent ? kPlain : l, s.id != 0), s.id ? s.name : c.stolen ? "Taken away" : "Empty", kL, q.w - 130);
+        Text(kLabel, q.x + 102, mid_y - 17, Ink2Of(l), _(kSlotName[i]));
+        Text(kRowB, q.x + 102, mid_y + 16, InkOf(l == kCurrent ? kPlain : l, s.id != 0), s.id ? s.name : c.stolen ? _("Taken away") : _("Empty"), kL, q.w - 130);
         if (!s.open) Icon(kIcoS, ic::kLock, q.r() - 34, mid_y - 17, Ink2Of(l));
     }
 
@@ -97,7 +97,7 @@ void Equipment(R b, const PmCharsMember* m) {
         if (m->id < PM_CHARS && ((c.item[i].can[m->id] >> g_slot) & 1) && c.item[i].id != slot.id) fit.push_back(&c.item[i]);   // not what is on already
     if (act >= 0 && !g_choosing) {
         if (!slot.open) Toast(slot.note, true);
-        else if (fit.empty()) Toast("You have nothing for this slot.", true);
+        else if (fit.empty()) Toast(_("You have nothing for this slot."), true);
         else g_choosing = true, Eat(), Sfx(PM_SFX_OK);
         act = -1;
     }
@@ -118,7 +118,7 @@ void Equipment(R b, const PmCharsMember* m) {
     const char *head = slot.id ? slot.name : "", *text = slot.id ? slot.desc : "";
     const PmCharsItem* seen = slot.id ? Owned(slot.id) : nullptr;
     if (fit.empty()) {
-        Empty(in, slot.open ? ic::kPackage : ic::kLock, slot.open ? "You have nothing for this slot." : slot.note);
+        Empty(in, slot.open ? ic::kPackage : ic::kLock, slot.open ? _("You have nothing for this slot.") : slot.note);
     } else {
         const bool focus = g_choosing;
         const int go = ListRun(g_list, in, 52, int(fit.size()), focus, [&](int i, const R& r, Look l) {
@@ -128,7 +128,7 @@ void Equipment(R b, const PmCharsMember* m) {
             Slab(q, l);
             if (!it) {
                 Icon(kIcoS, ic::kX, q.x + 30, q.cy(), l == kFocus ? c::kInk : c::kText3);
-                Text(kRow, q.x + 60, q.cy(), InkOf(l), "Unequip");
+                Text(kRow, q.x + 60, q.cy(), InkOf(l), _("Unequip"));
                 return;
             }
             Icon(kIcoS, g_slot < PM_CHARS_SLOT_ACC1 ? SlotIcon(g_slot, 0) : AccIcon(it->kind), q.x + 30, q.cy(), l == kFocus ? c::kInk : c::kGold);
@@ -168,9 +168,9 @@ void Equipment(R b, const PmCharsMember* m) {
         const float used = Describe(kBody, foot.x, foot.y + 34, foot.w, c::kText2, text, 3);
         if (seen && seen->skill[0]) {
             Icon(kIcoS, ic::kStar, foot.x + 12, foot.y + 58 + used, c::kGold);
-            Text(kLabel, foot.x + 34, foot.y + 58 + used, c::kText, (std::string("Skill: ") + seen->skill).c_str(), kL, foot.w - 34);
+            Text(kLabel, foot.x + 34, foot.y + 58 + used, c::kText, TS("Skill: %s", seen->skill).c_str(), kL, foot.w - 34);
         }
-    } else Text(kBody, foot.x, foot.y + 14, c::kText3, "Empty slot");
+    } else Text(kBody, foot.x, foot.y + 14, c::kText3, _("Empty slot"));
 
     // ---- who it is, and the stats
     Panel(b);
@@ -182,16 +182,16 @@ void Equipment(R b, const PmCharsMember* m) {
     GradV({pic.x, pic.y, pic.w, 130}, IM_COL32(12, 18, 31, 190), IM_COL32(12, 18, 31, 0));   // the name stays readable on it
     GradV({pic.x, pic.b() - 110, pic.w, 110}, IM_COL32(12, 18, 31, 0), IM_COL32(12, 18, 31, 235));
     Text(kTitle, pic.x + 26, pic.y + 46, c::kText, m->name);
-    char lv[24];
-    std::snprintf(lv, sizeof lv, "Level %d", m->level);
+    char lv[96];
+    TF(lv, sizeof lv, "Level %d", m->level);
     Text(kLabel, pic.x + 28, pic.y + 92, c::kText2, lv);
     Stats(st.in(12, 4), m, pv);
 
     if (g_choosing) {
-        Hint(kOk, "Equip");
-        Hint(kBack, "Back");
+        Hint(kOk, _("Equip"));
+        Hint(kBack, _("Back"));
         if (Back() || Hit(kLeft)) g_choosing = false;
-    } else if (slot.open && !fit.empty()) Hint(kOk, "Change");
+    } else if (slot.open && !fit.empty()) Hint(kOk, _("Change"));
 }
 
 void Raise(R b, const PmCharsMember* m) {
@@ -200,11 +200,12 @@ void Raise(R b, const PmCharsMember* m) {
     Panel(left);
     R in = left.in(12, 12);
     R h = in.top(56);
-    Text(kLabel, h.x + 24, h.cy(), c::kText3, "Stat");
+    Text(kLabel, h.x + 24, h.cy(), c::kText3, _("Stat"));
     const float cx[3] = {h.x + h.w * 0.40f, h.x + h.w * 0.78f, h.r() - 24};
-    Text(kLabel, cx[0], h.cy(), c::kText3, "Now", kRt);
-    Text(kLabel, h.x + h.w * 0.46f, h.cy(), c::kText3, "Base value / maximum");
-    Text(kLabel, cx[2], h.cy(), c::kText3, "T.Pts", kRt);
+    Text(kLabel, cx[0], h.cy(), c::kText3, _("Now"), kRt);
+    Text(kLabel, h.x + h.w * 0.46f, h.cy(), c::kText3, _("Base value / maximum"));
+    // TR: T.Pts, the Tech Points: what raises the stats
+    Text(kLabel, cx[2], h.cy(), c::kText3, _("T.Pts"), kRt);
     const int act = ListRun(g_stats, in, std::min(84.0f, in.h / PM_CHARS_BUYABLE), PM_CHARS_BUYABLE, true, [&](int i, const R& r, Look l) {
         const PmCharsStat& s = m->stat[i];
         const R q = r.in(0, 3);
@@ -220,7 +221,7 @@ void Raise(R b, const PmCharsMember* m) {
             Fill(bar, Fade(c::kInk, 0.25f));
             Fill({bar.x, bar.y, bar.w * std::clamp(float(own) / float(std::max(1, s.cap)), 0.0f, 1.0f), bar.h}, c::kInk);
         } else Bar(bar, Key("cap", i, m->id), float(own), float(s.cap), c::kText2);
-        if (s.cost < 0) Text(kLabel, cx[2], q.cy(), Ink2Of(l, false), "Maxed out", kRt);
+        if (s.cost < 0) Text(kLabel, cx[2], q.cy(), Ink2Of(l, false), _("Maxed out"), kRt);
         else Num(kNum, cx[2], q.cy(), l == kFocus ? c::kInk : s.max_steps ? c::kGold : c::kText3, s.cost);
     });
     Panel(b);
@@ -240,28 +241,28 @@ void Raise(R b, const PmCharsMember* m) {
         Num(kNum, q.r(), q.cy(), c::kText, v);
         Line(q.x, q.b() - 1, q.r(), q.b() - 1, c::kLine, 1);
     };
-    fact("Base", s.base);
-    fact("T.Pts upgrades", s.bought);
-    fact("Equipment", s.gear);
-    fact("Total", s.total);
+    fact(_("Base"), s.base);
+    fact(_("T.Pts upgrades"), s.bought);
+    fact(_("Equipment"), s.gear);
+    fact(_("Total"), s.total);
     d.top(22);
     Para(kBody, d.x, d.y, d.w, c::kText2,
-         s.cost < 0 ? "This is already the highest value in the party, so it can't be raised any further for now."
-                    : "A stat can be raised up to the highest base value in the party.");
-    if (s.cost >= 0) Hint(kOk, "Upgrade");
+         s.cost < 0 ? _("This is already the highest value in the party, so it can't be raised any further for now.")
+                    : _("A stat can be raised up to the highest base value in the party."));
+    if (s.cost >= 0) Hint(kOk, _("Upgrade"));
     if (act >= 0) {
-        if (!m->can_edit) { Toast("This character can't be changed right now.", true); return; }
-        if (s.cost < 0) { Toast("This stat can't be raised any further for now.", true); return; }
-        if (!s.max_steps) { Toast("Not enough T.Pts.", true); return; }
+        if (!m->can_edit) { Toast(_("This character can't be changed right now."), true); return; }
+        if (s.cost < 0) { Toast(_("This stat can't be raised any further for now."), true); return; }
+        if (!s.max_steps) { Toast(_("Not enough T.Pts."), true); return; }
         const int who = m->id, each = s.step;
-        AskCount(std::string("Upgrade ") + c.stat_name[i], "Upgrade", s.max_steps,
+        AskCount(TS("Upgrade %s", c.stat_name[i]), _("Upgrade"), s.max_steps,
                  [who, i, each](int n) {
                      Cmd k{PM_CHARS_PREVIEW_UPGRADE};
                      k.arg[0] = who, k.arg[1] = i, k.arg[2] = n;
                      const PmReply* r = Ask(k);
                      char t[96];
                      if (r && r->code == PM_OK)
-                         std::snprintf(t, sizeof t, "%s \xe2\x86\x92 %s for %s T.Pts", Group(r->val[PM_CHARS_U_TOTAL_BEFORE]).c_str(),
+                         TF(t, sizeof t, "%s \xe2\x86\x92 %s for %s T.Pts", Group(r->val[PM_CHARS_U_TOTAL_BEFORE]).c_str(),
                                        Group(r->val[PM_CHARS_U_TOTAL_AFTER]).c_str(), Group(r->val[PM_CHARS_U_COST]).c_str());
                      else std::snprintf(t, sizeof t, "+%d", n * each);
                      return std::string(t);
@@ -298,19 +299,19 @@ void PageEquip(const R& body) {
     if (MemberColumn(col)) g_choosing = false, g_list = List();
     const PmCharsMember* m = Member(g_member);
     if (!m->id) { Panel(b); return; }
-    static const char* const kViews[] = {"Equipment", "Upgrade stats"};
+    static const char* const kViews[] = {N_("Equipment"), N_("Upgrade stats")};
     if (Views(b.top(48, 14), kViews, 2, &g_view)) g_choosing = false;
     if (g_view == 0) Equipment(b, m);
     else Raise(b, m);
     if (m->battle && !m->leader && m->can_lead) {
-        Hint(kAlt, "Make leader");
+        Hint(kAlt, _("Make leader"));
         if (Hit(kAlt)) {
             Cmd k{PM_CHARS_LEADER};
             k.arg[0] = m->id;
             Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK); });
         }
     }
-    Hint(kNextSub, "Next character");
+    Hint(kNextSub, _("Next character"));
 }
 
 }  // namespace pcui

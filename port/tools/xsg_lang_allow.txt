@@ -1,0 +1,127 @@
+# Texts the unmarked-text check (python3 port/tools/xsg_lang.py check) lets pass: "path: text", "*: text" or "path: *".
+# They stay English on purpose (port/docs/TRANSLATING.md): the disc's own words a text is matched against (ui.cpp's
+# kWhom and elements, hud.c's pad names, pm_common.c's words and places), names of people and the game, key and pad names,
+# the credits, protocol strings, the save file's format, and checks that only fail in a broken build.
+port/gpu/pcui/ach_net.cpp: Content-Type: 
+port/gpu/pcui/ach_net.cpp: Xenosaga PC RetroAchievements
+port/gpu/pcui/controls.cpp: Default
+port/gpu/pcui/controls.cpp: set.
+port/gpu/pcui/page_system.cpp: English
+port/gpu/pcui/page_umn.cpp: Shion
+port/gpu/pcui/ui.cpp: All
+port/gpu/pcui/ui.cpp: All allies
+port/gpu/pcui/ui.cpp: All enemies
+port/gpu/pcui/ui.cpp: Beam
+port/gpu/pcui/ui.cpp: Bio
+port/gpu/pcui/ui.cpp: Enemies & All Allies
+port/gpu/pcui/ui.cpp: Fire
+port/gpu/pcui/ui.cpp: Gnosis
+port/gpu/pcui/ui.cpp: Ice
+port/gpu/pcui/ui.cpp: Lightning
+port/gpu/pcui/ui.cpp: Mech
+port/gpu/pcui/ui.cpp: One ally
+port/gpu/pcui/ui.cpp: One enemy
+port/gpu/pcui/ui.cpp: One Enemy
+port/gpu/pcui/ui.cpp: Self
+port/gpu/pcui/ui.cpp: Single
+port/gpu/pcui/ui.cpp: Spirit
+port/gpu/pcui/ui.cpp: W (Press 
+port/gpu/ui/battle.cpp: Boost Count
+port/gpu/ui/battle.cpp: Boost Gauge
+port/gpu/ui/battle.cpp: Button Display Panel
+port/gpu/ui/battle.cpp: Slot
+port/gpu/ui/battle.cpp: small slot
+port/gpu/ui/hud.cpp: Jr.
+port/gpu/ui/hud.cpp: Shion
+port/gpu/ui/hud.cpp: Ziggy
+port/gpu/ui/photo.cpp: Control
+port/gpu/ui/photo.cpp: Ctrl
+port/gpu/ui/photo.cpp: Shift
+port/gpu/ui/screens.cpp: Esc
+port/gpu/ui/screens.cpp: Share
+port/gpu/ui/title.cpp: © 2001 NAMCO LTD., ALL RIGHTS RESERVED
+port/gpu/ui/title.cpp: Xenosaga™ EPISODE I Der Wille zur Macht &
+port/runtime/achievements.c: Linux
+port/runtime/achievements.c: Windows
+port/runtime/achievements.c: Xenosaga Episode I
+port/runtime/achievements.c: XenosagaPC/0.1
+port/runtime/achievements.c: Xenosaga PC RetroAchievements
+port/runtime/battle_text.c: Sp
+port/runtime/hud.c: Directional Button
+port/runtime/hud.c: Left/Right on the Directional Button
+port/runtime/hud.c: the Directional Button
+port/runtime/hud.c: the HUD's block does not fit in the header
+port/runtime/hud.c: the Left/Right Directional Button
+port/runtime/hud.c: the Right/Left Directional Button
+port/runtime/pcmenu/pm_common.c: Atk
+port/runtime/pcmenu/pm_common.c: B & G enemies
+port/runtime/pcmenu/pm_common.c: B, G types
+port/runtime/pcmenu/pm_common.c: B types
+port/runtime/pcmenu/pm_common.c: Control Rm.
+port/runtime/pcmenu/pm_common.c: Def
+port/runtime/pcmenu/pm_common.c: Enc.
+port/runtime/pcmenu/pm_common.c: Ether Atk
+port/runtime/pcmenu/pm_common.c: Ether Def
+port/runtime/pcmenu/pm_common.c: Foundation
+port/runtime/pcmenu/pm_common.c: Gnosis
+port/runtime/pcmenu/pm_common.c: G types
+port/runtime/pcmenu/pm_common.c: key item
+port/runtime/pcmenu/pm_common.c: Kukai
+port/runtime/pcmenu/pm_common.c: M enemies
+port/runtime/pcmenu/pm_common.c: M types
+port/runtime/pcmenu/pm_common.c: Nephilim
+port/runtime/pcmenu/pm_common.c: Phys
+port/runtime/pcmenu/pm_common.c: Phys atk
+port/runtime/pcmenu/pm_common.c: Phys Atk
+port/runtime/pcmenu/pm_common.c: Phys def
+port/runtime/pcmenu/pm_common.c: Phys Def
+port/runtime/pcmenu/pm_common.c: Phys Status Clear
+port/runtime/pcmenu/pm_common.c: Prce
+port/runtime/pcmenu/pm_common.c: ShionRm.
+port/runtime/pcmenu/pm_common.c: Slsh
+port/runtime/pcmenu/pm_common.c: Sp-type
+port/runtime/pcmenu/pm_common.c: St abnormalities
+port/runtime/pcmenu/pm_common.c: St changes
+port/runtime/pcmenu/pm_common.c: St-type
+port/runtime/pcmenu/pm_common.c: U-TIC BS
+port/runtime/pcmenu/pm_core.c: the shared block is too small for the menu
+port/runtime/pcmenu/pm_ether.c: ether_tree.h EtherTreeObjectData
+port/runtime/pcmenu/pm_music.c: the music player's snapshot is too small
+port/runtime/pcmenu/pm_save.c: %.480s/Xenosaga Episode I
+port/runtime/pcmenu/pm_save.c: Ps2PowerSave
+port/runtime/pcmenu/pm_save.c: /Saved Games
+port/runtime/pcmenu/pm_save.c: Sony PS2 Memory Card Format 
+port/runtime/pcmenu/pm_save.h: the save file header
+port/runtime/pcmenu/pm_theater.c: all 0
+port/runtime/pcmenu/pm_theater.c: all 1
+port/runtime/pcmenu/pm_theater.c: Code
+port/runtime/pcmenu/pm_theater.c: the Theater's snapshot is too small
+port/runtime/pcmenu/pm_common.c: Attack
+port/runtime/pcmenu/pm_common.c: Beam-type
+port/runtime/pcmenu/pm_common.c: Bio and Gnosis enemies
+port/runtime/pcmenu/pm_common.c: Bio and Gnosis types
+port/runtime/pcmenu/pm_common.c: Bio types
+port/runtime/pcmenu/pm_common.c: Boost Gauge
+port/runtime/pcmenu/pm_common.c: Cures physical status ailments
+port/runtime/pcmenu/pm_common.c: Defense
+port/runtime/pcmenu/pm_common.c: Ether attack
+port/runtime/pcmenu/pm_common.c: Ether defense
+port/runtime/pcmenu/pm_common.c: Fire-type
+port/runtime/pcmenu/pm_common.c: Gnosis types
+port/runtime/pcmenu/pm_common.c: Ice-type
+port/runtime/pcmenu/pm_common.c: Lightning-type
+port/runtime/pcmenu/pm_common.c: Mech enemies
+port/runtime/pcmenu/pm_common.c: Mech types
+port/runtime/pcmenu/pm_common.c: Physical
+port/runtime/pcmenu/pm_common.c: Physical attack
+port/runtime/pcmenu/pm_common.c: Physical defense
+port/runtime/pcmenu/pm_common.c: Pierce
+port/runtime/pcmenu/pm_common.c: recovery (full)
+port/runtime/pcmenu/pm_common.c: recovery (high)
+port/runtime/pcmenu/pm_common.c: recovery (low)
+port/runtime/pcmenu/pm_common.c: recovery (medium)
+port/runtime/pcmenu/pm_common.c: Slash
+port/runtime/pcmenu/pm_common.c: Spirit-type
+port/runtime/pcmenu/pm_common.c: status ailments
+port/runtime/pcmenu/pm_common.c: status changes
+port/runtime/pcmenu/pm_common.c: Status-type

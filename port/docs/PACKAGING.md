@@ -115,8 +115,8 @@ usr/libexec/xsg/xsg-gpu         the real renderer (x86-64, debug info stripped)
 usr/lib64/libSDL3.so.0          always used
 usr/lib64/cxx/                  libstdc++, libgcc_s (+ VERSION: highest GLIBCXX_)
 usr/lib64/glibc/                64-bit loader + libc set (+ VERSION)
-usr/share/xsg/                  port/assets: prompts/ (input prompt icons, CC0) and sr/ (the
-                                upscaler's weights for [renderer] textures = enhanced)
+usr/share/xsg/                  port/assets: prompts/ (input prompt icons, CC0), sr/ (the
+                                upscaler's weights for [renderer] textures = enhanced), lang/ (TRANSLATING.md)
 usr/share/licenses/xsg/         the licences of all that is inside (see Licences below)
 uncensored/                     3039C_un.pss + 3039C_un.cap when game/uncensored has them (see above), else empty
 xsg.desktop, xsg.png, .DirIcon  original icon (port/packaging/xsg.svg), no game art
@@ -250,7 +250,7 @@ Xenosaga_Episode_I/
   gpu/xsg-gpu.exe         the renderer (64-bit; icon + version resource)
   gpu/SDL3.dll            SDL 3.4.20 (official MinGW release)
   share/xsg/              port/assets, found relative to xsg-gpu.exe: prompts/ (input prompt icons,
-                          CC0) and sr/ (the upscaler's weights)
+                          CC0), sr/ (the upscaler's weights), lang/ (the interface's languages)
   uncensored/             3039C_un.pss + 3039C_un.cap when game/uncensored has them, else empty
   licenses/               the licences (see Licences above), SOURCES.txt with CRLF
   README.txt
@@ -326,7 +326,7 @@ Xenosaga Episode I.app/Contents/
   MacOS/gpu -> ../Resources/gpu
   Resources/xsg.icns      port/packaging/xsg.svg, drawn by macOS (sips) at 824 of 1024 pixels, as other apps' icons
   Resources/gpu/          xsg-gpu, the Vulkan loader, KosmicKrisp and MoltenVK with their manifests, SDL3.framework
-  Resources/share/xsg/    port/assets (input prompt icons, the upscaler's weights)
+  Resources/share/xsg/    port/assets (input prompt icons, the upscaler's weights, the interface's languages)
   Resources/licenses/     licenses.sh's texts, THIRD_PARTY.md and SOURCES.txt
 ```
 

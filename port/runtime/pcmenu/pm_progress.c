@@ -497,7 +497,7 @@ int pm_progress_hint(char *msg, int size)
             left += find_state(i, MenuScenarioNoGet(), scene, &segment, &room) == PM_FIND_OPEN;
     if (!left)
         return 0;
-    snprintf(msg, (unsigned)size, left == 1 ? "There is still something to find in this area." : "There are still %d things to find in this area.", left);
+    TFN(msg, (unsigned)size, left, "There is still something to find in this area.", "There are still %d things to find in this area.", left);
     return 1;
 }
 

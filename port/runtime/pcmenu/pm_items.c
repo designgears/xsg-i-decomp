@@ -491,8 +491,8 @@ void pm_items_publish(PmItems *out)
     }
     pm_text(out->why_text[PM_WHY_NOT_HERE], sizeof out->why_text[0], D_004DAAC8[0]);
     pm_text(out->why_text[PM_WHY_SAVE_POINT], sizeof out->why_text[0], D_004DAAC8[1]);
-    snprintf(out->why_text[PM_WHY_EVS_POINT], sizeof out->why_text[0], "This item can only be used at EVS points.");
-    snprintf(out->why_text[PM_WHY_NO_AGWS], sizeof out->why_text[0], "You have no A.G.W.S.");
+    snprintf(out->why_text[PM_WHY_EVS_POINT], sizeof out->why_text[0], "%s", _("This item can only be used at EVS points."));
+    snprintf(out->why_text[PM_WHY_NO_AGWS], sizeof out->why_text[0], "%s", _("You have no A.G.W.S."));
 
     publish_items(out);
     out->has_segment_file = pm_owned(PM_PACK(PM_CAT_KEY, KEY_SEGMENT_FILE)) > 0;
@@ -512,11 +512,12 @@ static int deny_text(PmReply *r, const char *game)
 static int deny_full(PmReply *r, int attr, int id)
 {
     char who[PM_NAME];
-    const char *what = attr == ATTR_TPTS ? "T.Pts" : attr == ATTR_EPTS ? "E.Pts" : "S.Pts";
+    /* TR: T.Pts, E.Pts and S.Pts: the abbreviations of the three point kinds the menus show (Tech, Ether and Skill points) */
+    const char *what = attr == ATTR_TPTS ? _("T.Pts") : attr == ATTR_EPTS ? _("E.Pts") : _("S.Pts");
 
     if (id < 0)
-        return pm_deny(r, attr == ATTR_EP ? "Everyone's EP is full." : attr == ATTR_HP ? "Everyone's HP is full."
-                                                                                       : "Everyone's HP and EP are full.");
+        return pm_deny(r, attr == ATTR_EP ? N_("Everyone's EP is full.") : attr == ATTR_HP ? N_("Everyone's HP is full.")
+                                                                                       : N_("Everyone's HP and EP are full."));
     pm_name(who, sizeof who, PM_PACK(id > 16 ? PM_CAT_AGWS : PM_CAT_CHAR, id));
     if (attr == ATTR_HP || attr == ATTR_FRAME)
         return pm_deny(r, "%s's HP is full.", who);

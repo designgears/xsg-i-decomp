@@ -11,6 +11,7 @@
  */
 #define _GNU_SOURCE
 #include <stdlib.h>
+#include "xsg_lang.h"
 #include "xsg_settings.h"
 #include <string.h>
 #include <time.h>
@@ -103,6 +104,7 @@ void xsg_settings_poll(void)
     unsigned fu;
     int on, vol[5];
     xsg_cfg_poll();   /* live settings the game reads from settings.ini (the renderer, movies, memory card) */
+    xsg_lang_poll();  /* [display] language: the menus' answers (xsg_lang.h) */
     if (!xsg_gpu_settings_poll(&fu, &on, vol))
         return;
     if (fu != 0xffffffffu && !frame_env) {

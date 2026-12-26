@@ -117,7 +117,7 @@ void LogDraw(const HudFrame& f) {
     Fill({0, 0, ui.W, ui.H}, IM_COL32(6, 10, 18, 226));
     const float w = std::min(1080.0f, ui.W - 160), x = (ui.W - w) * 0.5f;
     const R area{x, 122, w, 860};
-    Text(kHead, x, 66, c::kText, "Log");
+    Text(kHead, x, 66, c::kText, _("Log"));
     Line(x, 98, x + w, 98, c::kLine, 1.5f);
 
     float all = 0;
@@ -160,8 +160,8 @@ void LogDraw(const HudFrame& f) {
         Fill({x + w + 18, area.y, 4, area.h}, c::kWell);
         Fill({x + w + 18, area.y + at, 4, h}, c::kText3);
     }
-    if (room > 0) Hint(kUp, "Scroll");
-    Hint(kBack, "Close");
+    if (room > 0) Hint(kUp, _("Scroll"));
+    Hint(kBack, _("Close"));
     HintsDraw({x, 1008, w, 44});
     if (Hit(kBack) || Hit(kOk) || past) LogOpen(false);
     End();

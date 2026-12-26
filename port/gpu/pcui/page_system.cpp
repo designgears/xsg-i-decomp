@@ -27,6 +27,8 @@
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
 #include "../audio.h"
+#include "xsg_lang.h"
+#define XSG_ISO_SAY TF   // its messages in the player's language
 #include "xsg_iso_check.h"
 
 #ifdef XSG_GPU_SDL
@@ -94,15 +96,15 @@ int g_way = 1;              // the last step's direction: a new value comes from
 const Row* g_follow;        // the focus goes to this row when its section shows next (it moved, or a link leads to it)
 bool g_paused;              // the pause page shows (page_pause.cpp), not the settings
 double g_view_t = -10;      // when the settings came in from it
-constexpr char kMore[] = "Advanced settings";   // each section's last row, while it has hidden ones
+constexpr char kMore[] = N_("Advanced settings");   // each section's last row, while it has hidden ones
 #ifdef __APPLE__   // a Mac keeps F11 to show the desktop, and its F keys are media keys without fn
-constexpr const char* kFullscreenKeys = "Control + Command + F, the window's green button or Option + Return switches at any time.";
-constexpr const char* kFullscreenToo = "Control + Command + F, the green button and Option + Return do the same. The Mac may keep F11 to show the desktop.";
-constexpr const char* kSettingsWhy = "Opens this screen at any time, as Command + , does. Hold fn for the F keys. On a controller: View, Share or Minus.";
+constexpr const char* kFullscreenKeys = N_("Control + Command + F, the window's green button or Option + Return switches at any time.");
+constexpr const char* kFullscreenToo = N_("Control + Command + F, the green button and Option + Return do the same. The Mac may keep F11 to show the desktop.");
+constexpr const char* kSettingsWhy = N_("Opens this screen at any time, as Command + , does. Hold fn for the F keys. On a controller: View, Share or Minus.");
 #else
-constexpr const char* kFullscreenKeys = "F11 or Alt + Enter switches at any time.";
-constexpr const char* kFullscreenToo = "Alt + Enter does the same.";
-constexpr const char* kSettingsWhy = "Opens this screen at any time. On a controller: View, Share or Minus.";
+constexpr const char* kFullscreenKeys = N_("F11 or Alt + Enter switches at any time.");
+constexpr const char* kFullscreenToo = N_("Alt + Enter does the same.");
+constexpr const char* kSettingsWhy = N_("Opens this screen at any time. On a controller: View, Share or Minus.");
 #endif
 
 bool InGame() { return S().core.screen == PM_SCREEN_CAMP || (S().core.screen == PM_SCREEN_SYSTEM && S().core.arg); }
@@ -113,7 +115,7 @@ Row Head(const char* name) { Row r; r.name = name; return r; }
 Row Toggle(const char* key, const char* name, const char* help) {
     Row r;
     r.kind = Row::kToggle, r.key = key, r.name = name, r.help = help;
-    r.opts = {{"0", "Off", ""}, {"1", "On", ""}};
+    r.opts = {{"0", N_("Off"), ""}, {"1", N_("On"), ""}};
     return r;
 }
 Row Choice(const char* key, const char* name, const char* help, std::vector<Opt> opts) {
@@ -152,7 +154,7 @@ Row Bind(const char* name, const char* button, const char* help) {
 Row GameOption(int id, const char* name, const char* help) {
     Row r;
     r.kind = Row::kChoice, r.name = name, r.help = help;
-    r.opts = id == PM_OPT_SOUND ? std::vector<Opt>{{"0", "Stereo", ""}, {"1", "Mono", ""}} : std::vector<Opt>{{"0", "On", ""}, {"1", "Off", ""}};
+    r.opts = id == PM_OPT_SOUND ? std::vector<Opt>{{"0", N_("Stereo"), ""}, {"1", N_("Mono"), ""}} : std::vector<Opt>{{"0", N_("On"), ""}, {"1", N_("Off"), ""}};
     r.get = [id] { return std::to_string(S().options.option[id].value); };
     r.set = [id](const std::string& v) {
         Cmd k{PM_OPTIONS_SET};
@@ -160,21 +162,21 @@ Row GameOption(int id, const char* name, const char* help) {
         k.arg[1] = std::atoi(v.c_str());
         Send(k);
     };
-    r.off = [] { return InGame() ? nullptr : "Stored in each save. Start or load a game first."; };
+    r.off = [] { return InGame() ? nullptr : N_("Stored in each save. Start or load a game first."); };
     return r;
 }
 
 /* The cheats (pm_cheats.h, [cheat]): before the first one of a game, a word on what it does to its saves */
 void CheatWarned(std::function<void()> fn) {
     if (S().cheats.used) { fn(); return; }
-    AskYes("Use cheats?", "Saves you make from now on are marked as made with cheats, and so is every game loaded from them. Achievements unlock nothing in a marked game.", "Use cheats", fn);
+    AskYes(_("Use cheats?"), _("Saves you make from now on are marked as made with cheats, and so is every game loaded from them. Achievements unlock nothing in a marked game."), _("Use cheats"), fn);
 }
 Row Cheat(int op, const char* name, const char* help) {
     Row r = Act(name, help, [op] {
         CheatWarned([op] { Send(Cmd{op}, [](const PmReply& p) { if (p.code == PM_OK && p.msg[0]) Toast(p.msg, false); }); });
     });
     r.off = [op] {
-        return !InGame() ? "Start or load a game first." : S().cheats.fight && op != PM_CHEATS_HEAL ? "Not during a fight." : nullptr;
+        return !InGame() ? N_("Start or load a game first.") : S().cheats.fight && op != PM_CHEATS_HEAL ? N_("Not during a fight.") : nullptr;
     };
     return r;
 }
@@ -208,13 +210,13 @@ Row Number(const char* name, const char* help, int step, std::function<int()> nu
     r.set = [put](const std::string& v) { put(std::atoi(v.c_str())); };
     r.act = [name, span, put] {
         const auto [lo, hi] = span();
-        AskField(name, "A number from " + Group(lo) + " to " + Group(hi) + ".", "Set", false, 16, [put](const std::string& t) {
+        AskField(_(name), TS("A number from %s to %s.", Group(lo).c_str(), Group(hi).c_str()), _("Set"), false, 16, [put](const std::string& t) {
             long long v = 0;
             bool any = false;
             for (const char ch : t)
                 if (ch >= '0' && ch <= '9') v = std::min(v * 10 + (ch - '0'), 9999999999ll), any = true;
                 else if (ch != ',' && ch != '.' && ch != ' ' && ch != 'G' && ch != 'g') { any = false; break; }
-            if (!any) { Toast("Type a number.", true); return; }
+            if (!any) { Toast(_("Type a number."), true); return; }
             put(int(std::min(v, 2147483647ll)));
         });
     };
@@ -233,7 +235,7 @@ const PmCheatsItem& CheatItem() {
     const PmCheats& c = S().cheats;
     return c.n_items ? c.item[std::clamp(g_cheat_item, 0, c.n_items - 1)] : none;
 }
-const char* CheatEditOff() { return !InGame() ? "Start or load a game first." : S().cheats.fight ? "Not during a fight." : nullptr; }
+const char* CheatEditOff() { return !InGame() ? N_("Start or load a game first.") : S().cheats.fight ? N_("Not during a fight.") : nullptr; }
 void CheatSet(int what, int who, int v) {
     CheatWarned([what, who, v] {
         Cmd k{PM_CHEATS_SET};
@@ -247,7 +249,7 @@ Row CheatValue(const char* name, const char* help, int what, int step, std::func
     Row r = Number(name, help, step, std::move(num), std::move(span), [what, item](int v) {
         CheatSet(what, item ? CheatItem().id : what == PM_CHEATS_V_MONEY ? 0 : CheatWho().id, v);
     }, std::move(show));
-    r.off = [what, item] { return CheatEditOff() ? CheatEditOff() : what != PM_CHEATS_V_MONEY && !(item ? CheatItem().id : CheatWho().id) ? "Nothing to choose." : nullptr; };
+    r.off = [what, item] { return CheatEditOff() ? CheatEditOff() : what != PM_CHEATS_V_MONEY && !(item ? CheatItem().id : CheatWho().id) ? N_("Nothing to choose.") : nullptr; };
     return r;
 }
 /* The character or the item the rows under it edit: the arrows go through them, Confirm lists or finds one */
@@ -256,24 +258,24 @@ Row CheatPick(const char* name, const char* help, int* sel, std::function<int()>
     Row r = Number(name, help, 1, [sel, count] { return std::clamp(*sel, 0, std::max(0, count() - 1)); },
                    [count] { return std::pair<int, int>(0, std::max(0, count() - 1)); }, [sel](int v) { *sel = v; }, std::move(label));
     r.act = std::move(ask);
-    r.off = [count] { return CheatEditOff() ? CheatEditOff() : count() ? nullptr : "Nothing to choose."; };
+    r.off = [count] { return CheatEditOff() ? CheatEditOff() : count() ? nullptr : N_("Nothing to choose."); };
     return r;
 }
 void CheatAskWho() {
     const PmCheats& c = S().cheats;
     std::vector<std::string> names;
     for (int i = 0; i < c.n_members; ++i) names.push_back(c.member[i].name);
-    AskChoice("Character", names, [](int k) { g_cheat_who = k; }, std::clamp(g_cheat_who, 0, std::max(0, c.n_members - 1)));
+    AskChoice(_("Character"), names, [](int k) { g_cheat_who = k; }, std::clamp(g_cheat_who, 0, std::max(0, c.n_members - 1)));
 }
 void CheatAskItem() {
-    AskField("Find an item", "A word from its name.", "Find", false, 40, [](const std::string& q) {
+    AskField(_("Find an item"), _("A word from its name."), _("Find"), false, 40, [](const std::string& q) {
         const PmCheats& c = S().cheats;
         const std::string want = Plain(q);
         for (int k = 1; k <= c.n_items && !want.empty(); ++k) {     // from the one after the chosen: the next match
             const int i = (g_cheat_item + k) % c.n_items;
             if (Plain(c.item[i].name).find(want) != std::string::npos) { g_cheat_item = i; return; }
         }
-        Toast("No item has that in its name.", true);
+        Toast(_("No item has that in its name."), true);
     });
 }
 Row CheatMember(const char* name, const char* help, int what, int step, std::function<int(const PmCheatsMember&)> of,
@@ -302,12 +304,12 @@ const Look_ kLooks[] = {
     {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
 };
 const Opt kLookRows[] = {
-    {"pc", "Standard", "The game's own look, sharp and in widescreen."},
-    {"plus", "High", "Adds dynamic shadows and finer edge smoothing."},
-    {"ultra", "Ultra", "For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing."},
-    {"ps2", "Original", "Exactly the image the PS2 produced, in 4:3."},
-    {"tv", "Original with CRT filter", "The same, as seen on a tube television."},
-    {"deck", "Steam Deck", "Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures."}};
+    {"pc", N_("Standard"), N_("The game's own look, sharp and in widescreen.")},
+    {"plus", N_("High"), N_("Adds dynamic shadows and finer edge smoothing.")},
+    {"ultra", N_("Ultra"), N_("For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing.")},
+    {"ps2", N_("Original"), N_("Exactly the image the PS2 produced, in 4:3.")},
+    {"tv", N_("Original with CRT filter"), N_("The same, as seen on a tube television.")},
+    {"deck", N_("Steam Deck"), N_("Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures.")}};
 std::string LookNow() {
     for (const Look_& l : kLooks) {
         bool all = true;
@@ -323,10 +325,10 @@ Row PathRow(const char* key, const char* name, const char* help, FileAsk what) {
     const std::string k = key;
     r.act = [k, what] {
         const bool iso = k == "game.iso";
-        AskFile(what, {{XSG_ISO_FILTER_NAME, XSG_ISO_FILTER_EXT}, {"All files", "*"}}, xsgcfg::Get(k.c_str()),
+        AskFile(what, {{XSG_ISO_FILTER_NAME, XSG_ISO_FILTER_EXT}, {_("All files"), "*"}}, xsgcfg::Get(k.c_str()),
                 [k, iso](const std::string& path, const std::string& error) {
                     if (path.empty()) {
-                        if (!error.empty()) Toast(("The file dialog could not open: " + error).c_str(), true);
+                        if (!error.empty()) Toast(TS("The file dialog could not open: %s", error.c_str()).c_str(), true);
                         return;
                     }
                     if (iso) {
@@ -351,28 +353,28 @@ void Jump(const char* section, const char* head);
 std::vector<Section> Make() {
     const auto chip = [] { return xsgdraw::Gs(); };
     const auto lines = [] { return xsgdraw::Gs() || eg::picture::Exact(); };    // a picture of the PS2's lines, enlarged to the window
-    const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? "The CRT filter is off." : nullptr; };
+    const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? N_("The CRT filter is off.") : nullptr; };
     const auto hdr_screen = [] { return eg::hdr::ScreenOn(); };
-    const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : "HDR is off."; };
-    const auto mouse = [] { return xsgcfg::GetBool("mouse.enabled") ? nullptr : "Mouse input is off."; };
-    const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : "Audio is off."; };
-    const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : "The uncensored scene is off."; };
+    const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : N_("HDR is off."); };
+    const auto mouse = [] { return xsgcfg::GetBool("mouse.enabled") ? nullptr : N_("Mouse input is off."); };
+    const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : N_("Audio is off."); };
+    const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : N_("The uncensored scene is off."); };
     const auto original_ui = [] { return !xsgcfg::ModernUi(); };
-    const auto walk = [mouse] { return xsgcfg::Get("game.camera") == "free" ? "The third-person camera uses the mouse to look around." : mouse(); };
-    const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : "Only used by the third-person camera."; };
-    const auto nomap = [] { return xsgcfg::GetBool("display.minimap") ? nullptr : "The minimap is off."; };
+    const auto walk = [mouse] { return xsgcfg::Get("game.camera") == "free" ? N_("The third-person camera uses the mouse to look around.") : mouse(); };
+    const auto fixed = [] { return xsgcfg::Get("game.camera") == "free" ? nullptr : N_("Only used by the third-person camera."); };
+    const auto nomap = [] { return xsgcfg::GetBool("display.minimap") ? nullptr : N_("The minimap is off."); };
     const auto nophoto = [] {
-        return xsgdraw::Engine() ? nullptr : "Photo mode needs the PC graphics engine.";
+        return xsgdraw::Engine() ? nullptr : N_("Photo mode needs the PC graphics engine.");
     };
     std::vector<Section> s;
 
     // ---- Display
-    Row shape = Choice("", "Aspect ratio", "How wide scenes are shown. They were staged for 4:3, so a wider view shows more at the sides, now and then "
-                       "a character waiting for a cue.",
-                       {{"auto", "Auto", "Fills your display, ultrawide included."},
-                        {"wide", "16:9", "Black bars at the sides on an ultrawide display."},
-                        {"4:3", "4:3", "The original framing."},
-                        {"stretch", "Stretched", "The 4:3 image stretched to the edges."}});
+    Row shape = Choice("", N_("Aspect ratio"), N_("How wide scenes are shown. They were staged for 4:3, so a wider view shows more at the sides, now and then "
+                       "a character waiting for a cue."),
+                       {{"auto", N_("Auto"), N_("Fills your display, ultrawide included.")},
+                        {"wide", N_("16:9"), N_("Black bars at the sides on an ultrawide display.")},
+                        {"4:3", N_("4:3"), N_("The original framing.")},
+                        {"stretch", N_("Stretched"), N_("The 4:3 image stretched to the edges.")}});
     shape.get = [] {
         const std::string w = xsgcfg::Get("display.widescreen");
         if (w != "0" && xsgdraw::Engine()) return std::string(w == "auto" ? "auto" : "wide");
@@ -384,509 +386,528 @@ std::vector<Section> Make() {
         if (!wide) xsgcfg::Set("display.aspect", v == "4:3" ? "4:3" : "stretch");
         else if (xsgdraw::Gs() && !eg::card::Why()) xsgcfg::Set("renderer.engine", "new");   // only it draws wider scenes
     };
-    Row tv = Choice("display.crt", "CRT filter", "Makes the image look like it does on a tube television.",
-                    {{"off", "Off", ""}, {"scanlines", "Scanlines", "Only the dark gaps between lines."},
-                     {"consumer", "Consumer TV", "Soft, with a slot mask and a curved screen."},
-                     {"trinitron", "Trinitron", "Vertical stripes, sharper."}, {"pvm", "Studio monitor", "Crisp lines and a fine grille."},
-                     {"shadow", "Shadow mask", "A dot pattern with the strongest glow."}});
+    Row tv = Choice("display.crt", N_("CRT filter"), N_("Makes the image look like it does on a tube television."),
+                    {{"off", N_("Off"), ""}, {"scanlines", N_("Scanlines"), N_("Only the dark gaps between lines.")},
+                     {"consumer", N_("Consumer TV"), N_("Soft, with a slot mask and a curved screen.")},
+                     {"trinitron", N_("Trinitron"), N_("Vertical stripes, sharper.")}, {"pvm", N_("Studio monitor"), N_("Crisp lines and a fine grille.")},
+                     {"shadow", N_("Shadow mask"), N_("A dot pattern with the strongest glow.")}});
     tv.set = [](const std::string& v) {
         xsgcfg::Set("display.crt", v);
         for (const char* k : {"scanlines", "mask", "halation", "bloom", "curvature"})   // each filter has its own tuning
             xsgcfg::Set((std::string("display.crt_") + k).c_str(), "-1");
     };
-    Row monitor = Choice("display.monitor", "Monitor", xsgmonitor::Wayland()
-                             ? "The display the game opens on. On Wayland the desktop places windows, so the game goes there in fullscreen."
-                             : "The display the game opens on.", {});
+    Row monitor = Choice("display.monitor", N_("Monitor"), xsgmonitor::Wayland()
+                             ? N_("The display the game opens on. On Wayland the desktop places windows, so the game goes there in fullscreen.")
+                             : N_("The display the game opens on."), {});
     monitor.list = [] {
         static std::set<std::string> names;     // (the labels point into it)
-        std::vector<Opt> o = {{"last", "The one it was on", "Where it was when you closed it."}};
+        std::vector<Opt> o = {{"last", N_("The one it was on"), N_("Where it was when you closed it.")}};
         for (const std::string& n : xsgmonitor::Names()) o.push_back({n, names.insert(n).first->c_str(), ""});
         return o;
     };
     monitor.If([] { return xsgmonitor::Names().size() > 1 || xsgcfg::Get("display.monitor") != "last"; });
-    s.push_back({"Display", ic::kMonitor, {
-        Choice("display.fullscreen", "Display mode", kFullscreenKeys,
-               {{"1", "Borderless fullscreen", ""}, {"0", "Windowed", ""}}),
+    s.push_back({N_("Display"), ic::kMonitor, {
+        Choice("display.fullscreen", N_("Display mode"), kFullscreenKeys,
+               {{"1", N_("Borderless fullscreen"), ""}, {"0", N_("Windowed"), ""}}),
         monitor,
-        Choice("display.window_scale", "Window size", "You can also drag the window's edges.",
-               {{"1", "480p", ""}, {"2", "720p", ""}, {"3", "900p", ""}, {"4", "1080p", ""}, {"5", "1440p", ""}})
-            .Off([] { return xsgcfg::GetBool("display.fullscreen") ? "Only used in windowed mode." : nullptr; }),
-        Choice("game.unfocused", "When in background", "What the game does while another window is active.",
-               {{"pause", "Pause", ""}, {"mute", "Keep running, muted", ""}, {"run", "Keep running", ""}}),
+        Choice("display.window_scale", N_("Window size"), N_("You can also drag the window's edges."),
+               {{"1", N_("480p"), ""}, {"2", N_("720p"), ""}, {"3", N_("900p"), ""}, {"4", N_("1080p"), ""}, {"5", N_("1440p"), ""}})
+            .Off([] { return xsgcfg::GetBool("display.fullscreen") ? N_("Only used in windowed mode.") : nullptr; }),
+        Choice("game.unfocused", N_("When in background"), N_("What the game does while another window is active."),
+               {{"pause", N_("Pause"), ""}, {"mute", N_("Keep running, muted"), ""}, {"run", N_("Keep running"), ""}}),
         shape,
-        Choice("display.cutscene_shape", "Cutscene shape", "The shape of cutscenes, with black bars at the sides. Battles, the field and menus keep the "
-               "aspect ratio above.",
-               {{"game", "Same as the game", ""}, {"4:3", "4:3", "As the scenes were staged."}, {"16:10", "16:10", ""}, {"16:9", "16:9", ""},
-                {"21:9", "21:9", ""}}).If(xsgdraw::Engine)
-            .Off([] { return xsgshape::WideW() <= 512 ? "Only used when the aspect ratio is wider than 4:3." : nullptr; }).Adv(),
-        Choice("display.frame_rate", "Frame rate", "Draws additional frames between the game's own for smoother motion. The speed of the game does not change.",
-               {{"original", "Original", "30 or 60 frames per second, as the game draws them. The least input lag."},
-                {"60", "60 FPS", ""}, {"120", "120 FPS", ""}, {"144", "144 FPS", ""}, {"165", "165 FPS", ""}, {"240", "240 FPS", ""},
-                {"display", "Match display", "The refresh rate of your display."},
-                {"unlimited", "Unlimited", "As many as your PC can draw. Uses the most power."}}).If(xsgdraw::Engine),
-        Choice("display.present", "V-Sync", "Waits for your display before showing a new picture, so that it never tears into strips when the camera "
-               "moves. The game itself always runs at 60 steps per second.",
-               {{"mailbox", "On, low lag", "No tearing, and always the newest picture, so the controls feel quick. The best choice for almost every display."},
-                {"fifo", "On", "No tearing. Each picture waits its turn, which adds a little lag. Choose it if \"On, low lag\" stutters. "
-                               "A display below 60 Hz slows the game down."},
-                {"auto", "Adaptive", "Like On, but a late picture is shown at once: a moment of tearing instead of a stutter."},
-                {"immediate", "Off", "The least lag, but the picture tears when the camera moves."}}),
-        Toggle("display.hdr", "HDR", "Uses the brightness of your HDR display: with the PC graphics engine, lamps, spells and the sun shine brighter than white. "
-               "Text and menus stay at paper white.").Off([] { return eg::hdr::Why(); }).If(hdr_screen),
-        Choice("display.hdr_white", "Paper white", "How bright white is, in the picture and in the menus.",
-               {{"auto", "Auto", "As bright as your desktop."}, {"100", "100 nits", ""}, {"140", "140 nits", ""}, {"200", "200 nits", ""}, {"250", "250 nits", ""},
-                {"300", "300 nits", ""}, {"400", "400 nits", ""}, {"500", "500 nits", ""}}).Off(hdr_on).If(hdr_screen),
-        Choice("display.hdr_peak", "Peak brightness", "How bright the brightest highlights may be.",
-               {{"auto", "Auto", "What your display reports."}, {"400", "400 nits", ""}, {"600", "600 nits", ""}, {"800", "800 nits", ""}, {"1000", "1000 nits", ""},
-                {"1500", "1500 nits", ""}, {"2000", "2000 nits", ""}, {"4000", "4000 nits", ""}}).Off(hdr_on).If(hdr_screen),
-        Choice("display.hdr_format", "HDR signal", "How the image goes to your display.",
-               {{"auto", "Auto", ""}, {"scrgb", "scRGB", "16-bit floating point, as Windows composes the desktop."}, {"hdr10", "HDR10", "10 bits, as HDR video."}})
+        Choice("display.cutscene_shape", N_("Cutscene shape"), N_("The shape of cutscenes, with black bars at the sides. Battles, the field and menus keep the "
+               "aspect ratio above."),
+               {{"game", N_("Same as the game"), ""}, {"4:3", N_("4:3"), N_("As the scenes were staged.")}, {"16:10", N_("16:10"), ""}, {"16:9", N_("16:9"), ""},
+                {"21:9", N_("21:9"), ""}}).If(xsgdraw::Engine)
+            .Off([] { return xsgshape::WideW() <= 512 ? N_("Only used when the aspect ratio is wider than 4:3.") : nullptr; }).Adv(),
+        Choice("display.frame_rate", N_("Frame rate"), N_("Draws additional frames between the game's own for smoother motion. The speed of the game does not change."),
+               {{"original", N_("Original"), N_("30 or 60 frames per second, as the game draws them. The least input lag.")},
+                {"60", N_("60 FPS"), ""}, {"120", N_("120 FPS"), ""}, {"144", N_("144 FPS"), ""}, {"165", N_("165 FPS"), ""}, {"240", N_("240 FPS"), ""},
+                {"display", N_("Match display"), N_("The refresh rate of your display.")},
+                {"unlimited", N_("Unlimited"), N_("As many as your PC can draw. Uses the most power.")}}).If(xsgdraw::Engine),
+        Choice("display.present", N_("V-Sync"), N_("Waits for your display before showing a new picture, so that it never tears into strips when the camera "
+               "moves. The game itself always runs at 60 steps per second."),
+               {{"mailbox", N_("On, low lag"), N_("No tearing, and always the newest picture, so the controls feel quick. The best choice for almost every display.")},
+                {"fifo", N_("On"), N_("No tearing. Each picture waits its turn, which adds a little lag. Choose it if \"On, low lag\" stutters. "
+                               "A display below 60 Hz slows the game down.")},
+                {"auto", N_("Adaptive"), N_("Like On, but a late picture is shown at once: a moment of tearing instead of a stutter.")},
+                {"immediate", N_("Off"), N_("The least lag, but the picture tears when the camera moves.")}}),
+        Toggle("display.hdr", N_("HDR"), N_("Uses the brightness of your HDR display: with the PC graphics engine, lamps, spells and the sun shine brighter than white. "
+               "Text and menus stay at paper white.")).Off([] { return eg::hdr::Why(); }).If(hdr_screen),
+        Choice("display.hdr_white", N_("Paper white"), N_("How bright white is, in the picture and in the menus."),
+               {{"auto", N_("Auto"), N_("As bright as your desktop.")}, {"100", N_("100 nits"), ""}, {"140", N_("140 nits"), ""}, {"200", N_("200 nits"), ""}, {"250", N_("250 nits"), ""},
+                {"300", N_("300 nits"), ""}, {"400", N_("400 nits"), ""}, {"500", N_("500 nits"), ""}}).Off(hdr_on).If(hdr_screen),
+        Choice("display.hdr_peak", N_("Peak brightness"), N_("How bright the brightest highlights may be."),
+               {{"auto", N_("Auto"), N_("What your display reports.")}, {"400", N_("400 nits"), ""}, {"600", N_("600 nits"), ""}, {"800", N_("800 nits"), ""}, {"1000", N_("1000 nits"), ""},
+                {"1500", N_("1500 nits"), ""}, {"2000", N_("2000 nits"), ""}, {"4000", N_("4000 nits"), ""}}).Off(hdr_on).If(hdr_screen),
+        Choice("display.hdr_format", N_("HDR signal"), N_("How the image goes to your display."),
+               {{"auto", N_("Auto"), ""}, {"scrgb", N_("scRGB"), N_("16-bit floating point, as Windows composes the desktop.")}, {"hdr10", N_("HDR10"), N_("10 bits, as HDR video.")}})
             .Off(hdr_on).If(hdr_screen).Adv(),
-        Head("Image filter"),
+        Head(N_("Image filter")),
         tv,
-        Slide("display.crt_strength", "Filter strength", "How strongly the filter is applied.", 0, 100, 5, "%d%%").Off(crt),
-        Toggle("display.crt_interlace", "Blend TV lines", "Mixes each pair of lines as an old television does, so thin striped letters and fences look "
-               "solid instead of flickering. Off: the sharpest lines.").Off(crt).Adv(),
-        Slide("display.crt_scanlines", "Scanline intensity", "How dark the gaps between lines are.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
-        Slide("display.crt_mask", "Mask intensity", "How visible the stripe or dot pattern is.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
-        Slide("display.crt_halation", "Halation", "The wide glow of light scattered in the glass.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
-        Slide("display.crt_bloom", "Bloom", "How far bright areas spread.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
-        Slide("display.crt_curvature", "Screen curvature", "How much the screen bulges.", -1, 100, 1, "%d%%", "Auto").Off(crt).Adv(),
+        Slide("display.crt_strength", N_("Filter strength"), N_("How strongly the filter is applied."), 0, 100, 5, N_("%d%%")).Off(crt),
+        Toggle("display.crt_interlace", N_("Blend TV lines"), N_("Mixes each pair of lines as an old television does, so thin striped letters and fences look "
+               "solid instead of flickering. Off: the sharpest lines.")).Off(crt).Adv(),
+        Slide("display.crt_scanlines", N_("Scanline intensity"), N_("How dark the gaps between lines are."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
+        Slide("display.crt_mask", N_("Mask intensity"), N_("How visible the stripe or dot pattern is."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
+        Slide("display.crt_halation", N_("Halation"), N_("The wide glow of light scattered in the glass."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
+        Slide("display.crt_bloom", N_("Bloom"), N_("How far bright areas spread."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
+        Slide("display.crt_curvature", N_("Screen curvature"), N_("How much the screen bulges."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
     }});
 
     // ---- Graphics
-    Row look = Choice("", "Graphics preset", "Sets the options below in one step.", {std::begin(kLookRows), std::end(kLookRows)});
+    Row look = Choice("", N_("Graphics preset"), N_("Sets the options below in one step."), {std::begin(kLookRows), std::end(kLookRows)});
     look.get = LookNow;
     look.set = [](const std::string& v) { ApplyLook(v.c_str()); };
     const auto next = [] { return xsgdraw::Engine(); };
-    Row engine = Choice("renderer.engine", "Graphics engine", "What draws the game. You can switch while you play.",
-                        {{"new", "PC", "Drawn by your graphics card at your display's resolution, in widescreen, with the options below. The best choice."},
-                         {"ps2", "Original (PS2)", "Draws exactly what the console drew, 512 x 448 in 4:3, without the options below. Choose it to see "
-                                                   "the game as it was, or if something looks wrong with PC."}});
+    Row engine = Choice("renderer.engine", N_("Graphics engine"), N_("What draws the game. You can switch while you play."),
+                        {{"new", N_("PC"), N_("Drawn by your graphics card at your display's resolution, in widescreen, with the options below. The best choice.")},
+                         {"ps2", N_("Original (PS2)"), N_("Draws exactly what the console drew, 512 x 448 in 4:3, without the options below. Choose it to see "
+                                                   "the game as it was, or if something looks wrong with PC.")}});
     engine.set = [](const std::string& v) {
         xsgcfg::Set("renderer.engine", v);
     };
     engine.Off(eg::card::Why);
-    s.push_back({"Graphics", ic::kImage, {
+    s.push_back({N_("Graphics"), ic::kImage, {
         look,
-        Head("Quality"),
+        Head(N_("Quality")),
         engine,
-        Choice("renderer.resolution", "Resolution", "How finely the 3D scene is drawn. Text and menus are always sharp.",
-               {{"auto", "Automatic", "As fine as your graphics card has time and memory for, up to 200%."}, {"50", "50%", ""}, {"67", "67%", ""}, {"75", "75%", ""},
-                {"100", "100%", "Your display's resolution."}, {"141", "141%", ""}, {"200", "200%", "The cleanest edges."},
-                {"exact", "As on the PS2", "The console's lines, multiplied."}}).If(next)
-            .Off([] { return eg::picture::Exact() && xsgcfg::Get("renderer.resolution") != "exact" ? "This graphics card draws the scene only at the PS2's lines." : nullptr; }),
-        Choice("renderer.antialiasing", "Edge smoothing", "Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed.",
-               {{"0", "Off", ""}, {"1", "Fast", "Costs almost nothing."}, {"2", "Fine", "Smoother lines and steps, for a little more."}}).If(next),
-        Choice("renderer.textures", "Textures", "Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready.",
-               {{"original", "Original", ""}, {"enhanced", "Enhanced", ""}}).If(next),
-        Choice("renderer.texture_filter", "Texture filtering", "Smooth keeps floors and walls in the distance calm.",
-               {{"original", "Original", "Samples them as the PS2 does."}, {"smooth", "Smooth", ""}}).If(next),
-        Toggle("renderer.texture_dump", "Write out textures", "For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.").If(next).Adv(),
-        Slide("renderer.shadows", "Dynamic shadows", "Characters cast real shadows on floors and walls instead of the original round blobs.", 0, 100, 5,
-              "%d%%", "Off").Cost("Uses some GPU power in busy scenes.").If(xsgdraw::Engine),
-        Slide("renderer.ao", "Ambient occlusion", "Soft shading in corners, under furniture and at feet.", 0, 100, 5, "%d%%", "Off").If(next),
-        Slide("renderer.glow", "Glow", "Lamps, screens and other bright things shine a little past their edges.", 0, 100, 5, "%d%%", "Off").If(next),
-        Slide("renderer.bounce_light", "Bounce light", "Light from lit floors and walls falls softly on the characters near them.", 0, 100, 5, "%d%%", "Off").If(next),
-        Toggle("renderer.soft_particles", "Soft effects", "Spell and fire effects fade out where they meet the floor, instead of ending in a straight line.")
-            .Cost("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.").If(next),
-        Choice("renderer.sky", "Sky", "Clouds, stars and the views in the distance.",
-               {{"original", "Original", "The PS2's own pictures, without their gaps and seams."},
-                {"enhanced", "Enhanced", "Drifting clouds and sharp stars at your resolution, in the original's colors."}}).If(xsgdraw::Engine),
-        Head("Scaling").If(lines),
-        Choice("display.filter", "Upscaling", "How the picture, drawn at the PS2's lines, is enlarged to your display.",
-               {{"linear", "Bilinear", "Smooth."}, {"nearest", "Nearest neighbor", "Sharp pixels."}}).If(lines),
-        Choice("display.scale_mode", "Integer scaling", "Scales by whole numbers only: every pixel has the same size, with bars around the image.",
-               {{"fit", "Off", ""}, {"integer", "On", ""}}).If(lines).Adv(),
-        Head("Original (PS2) engine").If(chip),
-        Choice("renderer.ssaa", "Anti-aliasing", "Supersampling (SSAA): several samples for every pixel, for smoother edges.",
-               {{"1", "Off", ""}, {"2", "SSAA 2x", ""}, {"4", "SSAA 4x", ""}, {"8", "SSAA 8x", ""}, {"16", "SSAA 16x", ""}})
-            .Cost("Each step doubles the video memory the chip uses.").If(chip).Adv(),
-        Toggle("renderer.ssaa_textures", "Texture supersampling", "Samples textures as finely as edges.")
-            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 2 ? "Requires anti-aliasing." : nullptr; }).If(chip).Adv(),
-        Toggle("renderer.hires_scanout", "High-res output", "Uses the extra samples for a higher resolution instead of smoother edges.")
-            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 4 ? "Requires SSAA 4x or higher." : nullptr; }).If(chip).Adv(),
-        Head("Hardware"),
-        Info("Graphics card", "To use another one, set [renderer] gpu in the settings file.", xsgmenu::GpuName),
-        Toggle("renderer.vulkan_overlays", "Third-party overlays", "Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them "
-               "does not see the game.").Cost("Makes drawing a little slower.").Adv(),
+        Choice("renderer.resolution", N_("Resolution"), N_("How finely the 3D scene is drawn. Text and menus are always sharp."),
+               {{"auto", N_("Automatic"), N_("As fine as your graphics card has time and memory for, up to 200%.")}, {"50", N_("50%"), ""}, {"67", N_("67%"), ""}, {"75", N_("75%"), ""},
+                {"100", N_("100%"), N_("Your display's resolution.")}, {"141", N_("141%"), ""}, {"200", N_("200%"), N_("The cleanest edges.")},
+                {"exact", N_("As on the PS2"), N_("The console's lines, multiplied.")}}).If(next)
+            .Off([] { return eg::picture::Exact() && xsgcfg::Get("renderer.resolution") != "exact" ? N_("This graphics card draws the scene only at the PS2's lines.") : nullptr; }),
+        Choice("renderer.antialiasing", N_("Edge smoothing"), N_("Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."),
+               {{"0", N_("Off"), ""}, {"1", N_("Fast"), N_("Costs almost nothing.")}, {"2", N_("Fine"), N_("Smoother lines and steps, for a little more.")}}).If(next),
+        Choice("renderer.textures", N_("Textures"), N_("Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."),
+               {{"original", N_("Original"), ""}, {"enhanced", N_("Enhanced"), ""}}).If(next),
+        Choice("renderer.texture_filter", N_("Texture filtering"), N_("Smooth keeps floors and walls in the distance calm."),
+               {{"original", N_("Original"), N_("Samples them as the PS2 does.")}, {"smooth", N_("Smooth"), ""}}).If(next),
+        Toggle("renderer.texture_dump", N_("Write out textures"), N_("For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.")).If(next).Adv(),
+        Slide("renderer.shadows", N_("Dynamic shadows"), N_("Characters cast real shadows on floors and walls instead of the original round blobs."), 0, 100, 5,
+              N_("%d%%"), N_("Off")).Cost(N_("Uses some GPU power in busy scenes.")).If(xsgdraw::Engine),
+        Slide("renderer.ao", N_("Ambient occlusion"), N_("Soft shading in corners, under furniture and at feet."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
+        Slide("renderer.glow", N_("Glow"), N_("Lamps, screens and other bright things shine a little past their edges."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
+        Slide("renderer.bounce_light", N_("Bounce light"), N_("Light from lit floors and walls falls softly on the characters near them."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
+        Toggle("renderer.soft_particles", N_("Soft effects"), N_("Spell and fire effects fade out where they meet the floor, instead of ending in a straight line."))
+            .Cost(N_("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.")).If(next),
+        Choice("renderer.sky", N_("Sky"), N_("Clouds, stars and the views in the distance."),
+               {{"original", N_("Original"), N_("The PS2's own pictures, without their gaps and seams.")},
+                {"enhanced", N_("Enhanced"), N_("Drifting clouds and sharp stars at your resolution, in the original's colors.")}}).If(xsgdraw::Engine),
+        Head(N_("Scaling")).If(lines),
+        Choice("display.filter", N_("Upscaling"), N_("How the picture, drawn at the PS2's lines, is enlarged to your display."),
+               {{"linear", N_("Bilinear"), N_("Smooth.")}, {"nearest", N_("Nearest neighbor"), N_("Sharp pixels.")}}).If(lines),
+        Choice("display.scale_mode", N_("Integer scaling"), N_("Scales by whole numbers only: every pixel has the same size, with bars around the image."),
+               {{"fit", N_("Off"), ""}, {"integer", N_("On"), ""}}).If(lines).Adv(),
+        Head(N_("Original (PS2) engine")).If(chip),
+        Choice("renderer.ssaa", N_("Anti-aliasing"), N_("Supersampling (SSAA): several samples for every pixel, for smoother edges."),
+               {{"1", N_("Off"), ""}, {"2", N_("SSAA 2x"), ""}, {"4", N_("SSAA 4x"), ""}, {"8", N_("SSAA 8x"), ""}, {"16", N_("SSAA 16x"), ""}})
+            .Cost(N_("Each step doubles the video memory the chip uses.")).If(chip).Adv(),
+        Toggle("renderer.ssaa_textures", N_("Texture supersampling"), N_("Samples textures as finely as edges."))
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 2 ? N_("Requires anti-aliasing.") : nullptr; }).If(chip).Adv(),
+        Toggle("renderer.hires_scanout", N_("High-res output"), N_("Uses the extra samples for a higher resolution instead of smoother edges."))
+            .Off([] { return xsgcfg::GetInt("renderer.ssaa") < 4 ? N_("Requires SSAA 4x or higher.") : nullptr; }).If(chip).Adv(),
+        Head(N_("Hardware")),
+        Info(N_("Graphics card"), N_("To use another one, set [renderer] gpu in the settings file."), xsgmenu::GpuName),
+        Toggle("renderer.vulkan_overlays", N_("Third-party overlays"), N_("Lets Steam, OBS, RivaTuner and similar tools hook into the game. Turn it on if one of them "
+               "does not see the game.")).Cost(N_("Makes drawing a little slower.")).Adv(),
     }});
 
     // ---- Audio
-    s.push_back({"Audio", ic::kSpeakerHigh, {
-        Toggle("audio.enabled", "Audio", "Turns all sound on or off."),
-        Choice("audio.device", "Output device", "Where the sound plays. If it is unplugged, the system default plays until it is back.", {}).Off(sound),
-        Slide("audio.master", "Master volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
-        Slide("audio.music", "Music volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
-        Slide("audio.effects", "Effects volume", "Footsteps, doors, weapons and menus.", 0, 100, 5, "%d%%", "Muted").Off(sound),
-        Slide("audio.voice", "Voice volume", "Voices in cutscenes. A cutscene's music is mixed into the same recording, so it follows this volume.",
-              0, 100, 5, "%d%%", "Muted").Off(sound),
-        Slide("audio.movie", "Movie volume", "The sound of the movies.", 0, 100, 5, "%d%%", "Muted").Off(sound),
-        GameOption(PM_OPT_SOUND, "Audio output", "Stereo, or mono for a single speaker. Stored in your save."),
-        Choice("audio.latency", "Audio latency", "How far ahead the sound is prepared.",
-               {{"low", "Low", "About 25 ms. Sound closest to the picture, for a fast PC."}, {"normal", "Normal", "About 50 ms."},
-                {"high", "High", "About 100 ms. If the sound crackles or drops out."}}).Off(sound).Adv(),
-        Toggle("audio.sound_driver", "Sound engine", "The console's own sound program, which plays all music, effects and voices. Off is for testing only: "
-               "the game is silent without it.").Adv(),
+    s.push_back({N_("Audio"), ic::kSpeakerHigh, {
+        Toggle("audio.enabled", N_("Audio"), N_("Turns all sound on or off.")),
+        Choice("audio.device", N_("Output device"), N_("Where the sound plays. If it is unplugged, the system default plays until it is back."), {}).Off(sound),
+        Slide("audio.master", N_("Master volume"), "", 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        Slide("audio.music", N_("Music volume"), "", 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        Slide("audio.effects", N_("Effects volume"), N_("Footsteps, doors, weapons and menus."), 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        Slide("audio.voice", N_("Voice volume"), N_("Voices in cutscenes. A cutscene's music is mixed into the same recording, so it follows this volume."),
+              0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        Slide("audio.movie", N_("Movie volume"), N_("The sound of the movies."), 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        GameOption(PM_OPT_SOUND, N_("Audio output"), N_("Stereo, or mono for a single speaker. Stored in your save.")),
+        Choice("audio.latency", N_("Audio latency"), N_("How far ahead the sound is prepared."),
+               {{"low", N_("Low"), N_("About 25 ms. Sound closest to the picture, for a fast PC.")}, {"normal", N_("Normal"), N_("About 50 ms.")},
+                {"high", N_("High"), N_("About 100 ms. If the sound crackles or drops out.")}}).Off(sound).Adv(),
+        Toggle("audio.sound_driver", N_("Sound engine"), N_("The console's own sound program, which plays all music, effects and voices. Off is for testing only: "
+               "the game is silent without it.")).Adv(),
     }});
 
     // ---- Gameplay: what most change first, the finer rows behind its Advanced settings
-    s.push_back({"Gameplay", ic::kSlidersHorizontal, {
-        Choice("game.difficulty", "Difficulty", "Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast "
-               "the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time.",
-               {{"story", "Story", "Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause."},
-                {"easy", "Easy", "40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause."},
-                {"original", "Original", "The game's own numbers."},
-                {"hard", "Hard", "80% damage dealt, 140% taken, Boost 25% slower."},
-                {"expert", "Expert", "60% damage dealt, 180% taken, Boost at half speed."}}),
-        Choice("game.battle_speed", "Battle speed", "Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace.",
-               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Up to twice as fast."}, {"fastest", "Fastest", "Up to three times as fast."}}),
-        Toggle("game.auto_battle", "Auto battle button", "In fights, L3 (the left stick's click, or its key) or a click on the button lets the party fight by "
+    s.push_back({N_("Gameplay"), ic::kSlidersHorizontal, {
+        Choice("game.difficulty", N_("Difficulty"), N_("Changes the damage dealt and taken in fights, the experience, points and money they bring, and how fast "
+               "the Boost gauge fills. Enemies keep their HP, so story fights go as written. You can change it at any time."),
+               {{"story", N_("Story"), N_("Twice the damage dealt, 40% taken, 50% more rewards, Boost twice as fast. Achievements pause.")},
+                {"easy", N_("Easy"), N_("40% more damage dealt, 70% taken, 25% more rewards, Boost 50% faster. Achievements pause.")},
+                {"original", N_("Original"), N_("The game's own numbers.")},
+                {"hard", N_("Hard"), N_("80% damage dealt, 140% taken, Boost 25% slower.")},
+                {"expert", N_("Expert"), N_("60% damage dealt, 180% taken, Boost at half speed.")}}),
+        Choice("game.battle_speed", N_("Battle speed"), N_("Speeds up attacks, Ether and enemy turns. Menus and texts keep their pace."),
+               {{"normal", N_("Normal"), N_("The original speed.")}, {"fast", N_("Fast"), N_("Up to twice as fast.")}, {"fastest", N_("Fastest"), N_("Up to three times as fast.")}}),
+        Toggle("game.auto_battle", N_("Auto battle button"), N_("In fights, L3 (the left stick's click, or its key) or a click on the button lets the party fight by "
                "itself: it heals and revives, boards an A.G.W.S. against a tough enemy, hits weaknesses it knows and otherwise "
-               "attacks. Any other button takes over again."),
-        Choice("game.auto_battle_items", "Auto battle items", "What the auto battle may take from the bag.",
-               {{"basic", "Basic", "The ones the shops sell: Med Kits up to DX, Ether Packs up to S, Revive."},
-                {"all", "All", "Any item that heals, revives or gives back EP, the smallest that does the job."}})
-            .Off([] { return xsgcfg::GetBool("game.auto_battle") ? nullptr : "Auto battle button is off."; }).Adv(),
-        Head("Text"),
-        Choice("game.text_speed", "Text speed", "How fast dialogue appears. Subtitles always appear at once.",
-               {{"normal", "Normal", "The original speed."}, {"fast", "Fast", "Three times as fast."}, {"instant", "Instant", ""}}),
-        Slide("display.text_size", "Text size", "The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap.",
-              80, 150, 10, "%d%%").If([] { return xsgcfg::ModernUi(); }),
-        Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.")
+               "attacks. Any other button takes over again.")),
+        Choice("game.auto_battle_items", N_("Auto battle items"), N_("What the auto battle may take from the bag."),
+               {{"basic", N_("Basic"), N_("The ones the shops sell: Med Kits up to DX, Ether Packs up to S, Revive.")},
+                {"all", N_("All"), N_("Any item that heals, revives or gives back EP, the smallest that does the job.")}})
+            .Off([] { return xsgcfg::GetBool("game.auto_battle") ? nullptr : N_("Auto battle button is off."); }).Adv(),
+        Head(N_("Text")),
+        Choice("game.text_speed", N_("Text speed"), N_("How fast dialogue appears. Subtitles always appear at once."),
+               {{"normal", N_("Normal"), N_("The original speed.")}, {"fast", N_("Fast"), N_("Three times as fast.")}, {"instant", N_("Instant"), ""}}),
+        Slide("display.text_size", N_("Text size"), N_("The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap."),
+              80, 150, 10, N_("%d%%")).If([] { return xsgcfg::ModernUi(); }),
+        Toggle("display.subtitle_backing", N_("Subtitle background"), N_("A dark band behind subtitles, so they stay readable on bright scenes."))
             .If([] { return xsgcfg::ModernUi(); }),
-        Toggle("game.text_auto", "Auto-advance text", "Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue."),
-        Choice("game.text_auto_speed", "Auto-advance speed", "How long a page stays, depending on how much there is to read.",
-               {{"slow", "Slow", ""}, {"normal", "Normal", ""}, {"fast", "Fast", ""}})
-            .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : "Auto-advance text is off."; }),
-        Head("Camera"),
-        Choice("game.camera", "Camera mode", "How you see the world while you explore. Cutscenes and battles keep their own cameras.",
-               {{"fixed", "Original", "The fixed camera angles of each area."},
-                {"free", "Third person", "Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel."}}),
-        Slide("game.camera_distance", "Camera distance", "How far behind your character the camera stays. The mouse wheel changes it too.", 10, 80, 2, "%d%%").Of(32).Off(fixed).Adv(),
-        Slide("game.camera_fov", "Field of view", "Vertical, for the third-person camera.", 35, 80, 5, "%d\xc2\xb0").Off(fixed).Adv(),
-        Slide("game.camera_speed", "Stick sensitivity", "How fast the right stick turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
-        Slide("game.camera_mouse", "Mouse sensitivity", "How fast the mouse turns the camera.", 20, 300, 10, "%d%%").Off(fixed),
-        Toggle("game.camera_invert", "Invert camera Y-axis", "").Off(fixed),
-        Choice("game.camera_curve", "Stick response", "How the right stick's push becomes turning speed.",
-               {{"linear", "Linear", "As far as you push, as fast it turns."}, {"standard", "Standard", "Slower near the middle, for small corrections."},
-                {"precise", "Precise", "Slower still near the middle; full speed only at the edge."}}).Off(fixed).Adv(),
-        Toggle("game.camera_follow", "Auto-rotate camera", "Swings behind your character while you run, unless you turn it yourself.").Off(fixed).Adv(),
-        Choice("game.camera_center_button", "Center camera button", "Turns the camera behind your character. On the keyboard: the key bound to R3 (3).",
-               {{"none", "None", ""}, {"r3", "Right stick click", "If it is photo mode's button too, photo mode opens with its key or from the pause screen."},
-                {"l3", "Left stick click", "Unless the large map, the goal or fast-forward has it."}}).Off(fixed).Adv(),
-        Toggle("game.camera_invert_x", "Invert camera X-axis", "").Off(fixed).Adv(),
-        Head("Fast-forward"),
-        Choice("game.turbo_speed", "Fast-forward speed", "How fast the game runs while you fast-forward.",
-               {{"2", "2x", ""}, {"3", "3x", ""}, {"4", "4x", ""}, {"8", "8x", ""}, {"uncapped", "Unlimited", ""}}),
-        Choice("game.turbo_sound", "Fast-forward sound", "What of the sound speeds up with the picture. It keeps its pitch.",
-               {{"cutscenes", "Cutscenes", "Voices and the scene's sound keep up with the picture, so lines stay whole. At 8x and more only snatches are heard."},
-                {"always", "Always", "Music and effects speed up too."},
-                {"never", "Never", "All sound keeps its pace, so a line can be cut short."}}),
-        Choice("game.turbo_toggle", "Fast-forward mode", "",
-               {{"0", "Hold", "Runs while you hold it."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
-        Head("Cutscenes"),
-        Toggle("game.movies", "Movies", "The pre-rendered movies between chapters. Off skips them."),
-        Toggle("game.uncensored", "Uncensored scene", "Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
-               "3039C_un.pss, in the folder for uncensored files."),
-        Toggle("game.uncensored_subs", "Uncensored scene subtitles", "English subtitles at the top. The Japanese ones are part of the movie.").Off(uncut).Adv(),
-        PathRow("game.uncensored_dir", "Uncensored files", "The folder with the uncensored movie. Default: \"uncensored\" next to the game.", FileAsk::kFolder).Off(uncut).Adv(),
-        Head("Saves"),
-        Toggle("game.autosave", "Autosave", "Saves when you enter a room, at most once a minute.").If([] { return xsgcfg::ModernUi(); }),
-        Toggle("game.autosave_scenes", "Autosave at scenes", "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there.")
+        Toggle("game.text_auto", N_("Auto-advance text"), N_("Turns the page after the time it takes to read it. A line in the box shows how long it stays. \xee\x80\x86 switches this during dialogue.")),
+        Choice("game.text_auto_speed", N_("Auto-advance speed"), N_("How long a page stays, depending on how much there is to read."),
+               {{"slow", N_("Slow"), ""}, {"normal", N_("Normal"), ""}, {"fast", N_("Fast"), ""}})
+            .Off([] { return xsgcfg::GetBool("game.text_auto") ? nullptr : N_("Auto-advance text is off."); }),
+        Head(N_("Camera")),
+        Choice("game.camera", N_("Camera mode"), N_("How you see the world while you explore. Cutscenes and battles keep their own cameras."),
+               {{"fixed", N_("Original"), N_("The fixed camera angles of each area.")},
+                {"free", N_("Third person"), N_("Follows your character. Turn it with the mouse, the right stick or the arrow keys, zoom with the mouse wheel.")}}),
+        Slide("game.camera_distance", N_("Camera distance"), N_("How far behind your character the camera stays. The mouse wheel changes it too."), 10, 80, 2, N_("%d%%")).Of(32).Off(fixed).Adv(),
+        Slide("game.camera_fov", N_("Field of view"), N_("Vertical, for the third-person camera."), 35, 80, 5, N_("%d\xc2\xb0")).Off(fixed).Adv(),
+        Slide("game.camera_speed", N_("Stick sensitivity"), N_("How fast the right stick turns the camera."), 20, 300, 10, N_("%d%%")).Off(fixed),
+        Slide("game.camera_mouse", N_("Mouse sensitivity"), N_("How fast the mouse turns the camera."), 20, 300, 10, N_("%d%%")).Off(fixed),
+        Toggle("game.camera_invert", N_("Invert camera Y-axis"), "").Off(fixed),
+        Choice("game.camera_curve", N_("Stick response"), N_("How the right stick's push becomes turning speed."),
+               {{"linear", N_("Linear"), N_("As far as you push, as fast it turns.")}, {"standard", N_("Standard"), N_("Slower near the middle, for small corrections.")},
+                {"precise", N_("Precise"), N_("Slower still near the middle; full speed only at the edge.")}}).Off(fixed).Adv(),
+        Toggle("game.camera_follow", N_("Auto-rotate camera"), N_("Swings behind your character while you run, unless you turn it yourself.")).Off(fixed).Adv(),
+        Choice("game.camera_center_button", N_("Center camera button"), N_("Turns the camera behind your character. On the keyboard: the key bound to R3 (3)."),
+               {{"none", N_("None"), ""}, {"r3", N_("Right stick click"), N_("If it is photo mode's button too, photo mode opens with its key or from the pause screen.")},
+                {"l3", N_("Left stick click"), N_("Unless the large map, the goal or fast-forward has it.")}}).Off(fixed).Adv(),
+        Toggle("game.camera_invert_x", N_("Invert camera X-axis"), "").Off(fixed).Adv(),
+        Head(N_("Fast-forward")),
+        Choice("game.turbo_speed", N_("Fast-forward speed"), N_("How fast the game runs while you fast-forward."),
+               {{"2", N_("2x"), ""}, {"3", N_("3x"), ""}, {"4", N_("4x"), ""}, {"8", N_("8x"), ""}, {"uncapped", N_("Unlimited"), ""}}),
+        Choice("game.turbo_sound", N_("Fast-forward sound"), N_("What of the sound speeds up with the picture. It keeps its pitch."),
+               {{"cutscenes", N_("Cutscenes"), N_("Voices and the scene's sound keep up with the picture, so lines stay whole. At 8x and more only snatches are heard.")},
+                {"always", N_("Always"), N_("Music and effects speed up too.")},
+                {"never", N_("Never"), N_("All sound keeps its pace, so a line can be cut short.")}}),
+        Choice("game.turbo_toggle", N_("Fast-forward mode"), "",
+               {{"0", N_("Hold"), N_("Runs while you hold it.")}, {"1", N_("Toggle"), N_("One press starts it, another one stops it.")}}),
+        Head(N_("Cutscenes")),
+        Toggle("game.movies", N_("Movies"), N_("The pre-rendered movies between chapters. Off skips them.")),
+        Toggle("game.uncensored", N_("Uncensored scene"), N_("Plays movie 3039C in the uncensored version of the Japanese release, with English voices. Needs that version's file, "
+               "3039C_un.pss, in the folder for uncensored files.")),
+        Toggle("game.uncensored_subs", N_("Uncensored scene subtitles"), N_("English subtitles at the top. The Japanese ones are part of the movie.")).Off(uncut).Adv(),
+        PathRow("game.uncensored_dir", N_("Uncensored files"), N_("The folder with the uncensored movie. Default: \"uncensored\" next to the game."), FileAsk::kFolder).Off(uncut).Adv(),
+        Head(N_("Saves")),
+        Toggle("game.autosave", N_("Autosave"), N_("Saves when you enter a room, at most once a minute.")).If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.autosave_scenes", N_("Autosave at scenes"), N_("Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there."))
             .If([] { return xsgcfg::ModernUi(); }),
-        Toggle("game.save_anywhere", "Save anywhere", "Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2.")
+        Toggle("game.save_anywhere", N_("Save anywhere"), N_("Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2."))
             .If([] { return xsgcfg::ModernUi(); }),
-        Slide("game.autosave_keep", "Autosave slots", "A new autosave replaces the oldest one. Your own saves are never touched.", 1, 20, 1, "%d")
-            .Off([] { return xsgcfg::GetBool("game.autosave") ? nullptr : "Autosave is off."; }).If([] { return xsgcfg::ModernUi(); }).Adv(),
-        PathRow("game.save_dir", "Save folder", "Where your saves are kept. Saves already in the old folder stay there.", FileAsk::kFolder)
+        Slide("game.autosave_keep", N_("Autosave slots"), N_("A new autosave replaces the oldest one. Your own saves are never touched."), 1, 20, 1, N_("%d"))
+            .Off([] { return xsgcfg::GetBool("game.autosave") ? nullptr : N_("Autosave is off."); }).If([] { return xsgcfg::ModernUi(); }).Adv(),
+        PathRow("game.save_dir", N_("Save folder"), N_("Where your saves are kept. Saves already in the old folder stay there."), FileAsk::kFolder)
             .If([] { return xsgcfg::ModernUi(); }).Adv(),
-        Toggle("game.memcard", "Memory card", "A memory card in slot 1 for the classic interface.").If(original_ui),
-        PathRow("game.memcard_dir", "Memory card folder", "Where that card's saves are stored.", FileAsk::kFolder).If(original_ui),
-        Head("Compatibility"),
-        Choice("game.fps_limit", "Game speed", "How fast the game itself runs: everything except audio. For smoother motion at normal speed use Display, Frame rate.",
-               {{"60", "Normal", ""}, {"30", "Half", ""}, {"120", "Double", ""}, {"uncapped", "As fast as possible", "Far too fast to play."}}).Adv(),
-        Toggle("game.modified_disc", "Allow modified discs", "Accepts a copy of the disc that differs from the US release, such as a fan translation, as long as its game files keep their size.").Adv(),
+        Toggle("game.memcard", N_("Memory card"), N_("A memory card in slot 1 for the classic interface.")).If(original_ui),
+        PathRow("game.memcard_dir", N_("Memory card folder"), N_("Where that card's saves are stored."), FileAsk::kFolder).If(original_ui),
+        Head(N_("Compatibility")),
+        Choice("game.fps_limit", N_("Game speed"), N_("How fast the game itself runs: everything except audio. For smoother motion at normal speed use Display, Frame rate."),
+               {{"60", N_("Normal"), ""}, {"30", N_("Half"), ""}, {"120", N_("Double"), ""}, {"uncapped", N_("As fast as possible"), N_("Far too fast to play.")}}).Adv(),
+        Toggle("game.modified_disc", N_("Allow modified discs"), N_("Accepts a copy of the disc that differs from the US release, such as a fan translation, as long as its game files keep their size.")).Adv(),
     }});
 
     // ---- Interface: what is drawn over the game, and its helpers
-    s.push_back({"Interface", ic::kListBullets, {
-        Choice("display.ui", "Interface style", "Menus, dialogue, shops, saves and the battle display.",
-               {{"modern", "Modern", "Sharp at any resolution, made for keyboard, mouse and controller."},
-                {"original", "Classic", "The original PS2 interface. Saves go to memory cards."}}),
-        Slide("display.hud_inset", "HUD position", "Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
-              "The image and the menus stay as they are.", 0, 100, 5, "%d%% in", "Screen edges").If([] { return xsgcfg::ModernUi(); }).Adv(),
-        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If([] { return xsgcfg::ModernUi(); }),
-        Choice("overlay.mode", "Performance overlay", "Shown in the corner of the screen. F10 switches it at any time.",
-               {{"off", "Off", ""}, {"fps", "FPS", ""}, {"full", "Detailed", ""}}),
-        Toggle("display.inspector", "Inspector", "For modders and testers: its key (`, or as set in Controls) shows the room, its people, the scripts that run, the sounds and "
-               "the files read, and which of them a mod replaced. The game goes on; nothing in it changes.").Adv(),
-        Head("Hints"),
-        Toggle("game.hints", "Control hints", "A short hint at the foot of the screen the first time a control is of use: moving, talking, the menu, the map, "
-               "pause, the free camera and choosing a target in a fight. Each one goes for good once you have done what it says.")
+    Row language = Choice("display.language", N_("Language"), N_("The language of the menus, messages and the battle display. What people say stays as on the disc."), {});
+    language.list = [] {   // the files there are (xsg_lang.h); each language by its own name
+        static std::vector<XsgLang> langs(64);
+        static std::string sys_help, cur_help;
+        const int n = std::min(xsg_lang_list(langs.data(), int(langs.size())), int(langs.size()));
+        char sys[16];
+        xsg_lang_system(sys, sizeof sys);
+        const char* sys_name = n ? langs[0].name : "English";   // (English is first)
+        for (int i = 0; i < n; ++i)
+            if (!std::strcmp(langs[size_t(i)].code, sys)) sys_name = langs[size_t(i)].name;
+        sys_help = TS("%s, the system's language, or English when there is no file for it.", sys_name);
+        const std::string missing = LangMissing();
+        cur_help = missing.empty() ? std::string() : TS("The fonts have no %s and other letters of it: a mod's fonts/ can bring them.", missing.c_str());
+        std::vector<Opt> o = {{"auto", N_("Same as the system"), sys_help.c_str()}};
+        for (int i = 0; i < n; ++i)
+            o.push_back({langs[size_t(i)].code, langs[size_t(i)].name, langs[size_t(i)].code == std::string(xsg_lang_code()) ? cur_help.c_str() : ""});
+        return o;
+    };
+    s.push_back({N_("Interface"), ic::kListBullets, {
+        language,
+        Choice("display.ui", N_("Interface style"), N_("Menus, dialogue, shops, saves and the battle display."),
+               {{"modern", N_("Modern"), N_("Sharp at any resolution, made for keyboard, mouse and controller.")},
+                {"original", N_("Classic"), N_("The original PS2 interface. Saves go to memory cards.")}}),
+        Slide("display.hud_inset", N_("HUD position"), N_("Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
+              "The image and the menus stay as they are."), 0, 100, 5, N_("%d%% in"), N_("Screen edges")).If([] { return xsgcfg::ModernUi(); }).Adv(),
+        Toggle("display.ui_motion", N_("Interface animations"), N_("Turn this off if moving menus bother you.")).If([] { return xsgcfg::ModernUi(); }),
+        Choice("overlay.mode", N_("Performance overlay"), N_("Shown in the corner of the screen. F10 switches it at any time."),
+               {{"off", N_("Off"), ""}, {"fps", N_("FPS"), ""}, {"full", N_("Detailed"), ""}}),
+        Toggle("display.inspector", N_("Inspector"), N_("For modders and testers: its key (`, or as set in Controls) shows the room, its people, the scripts that run, the sounds and "
+               "the files read, and which of them a mod replaced. The game goes on; nothing in it changes.")).Adv(),
+        Head(N_("Hints")),
+        Toggle("game.hints", N_("Control hints"), N_("A short hint at the foot of the screen the first time a control is of use: moving, talking, the menu, the map, "
+               "pause, the free camera and choosing a target in a fight. Each one goes for good once you have done what it says."))
             .If([] { return xsgcfg::ModernUi(); }),
-        Act("Show the hints again", "Every control hint comes once more, as for a new player.", [] {
+        Act(N_("Show the hints again"), N_("Every control hint comes once more, as for a new player."), [] {
             HintsAgain();
-            Toast("The control hints will show again.", false);
-        }).Off([] { return xsgcfg::GetBool("game.hints") ? nullptr : "Control hints are off."; }).If([] { return xsgcfg::ModernUi(); }),
-        Toggle("game.progress_hints", "Exploration hints", "Says when an area still has something to find. The Progress page lists what."),
-        Head("Quick heal"),
-        Choice("game.quick_heal", "Quick heal", "One press heals the party while you explore, without opening the menu (Controls, Port controls has the key). It heals everybody under 90% HP and says what it used.",
-               {{"ethers", "Ethers, then items", "Healing Ethers while there is EP, then healing items."}, {"items", "Items only", "Keeps your EP."},
-                {"off", "Off", ""}}).If([] { return xsgcfg::ModernUi(); }),
-        Head("Goal and log"),
-        Choice("game.log_goal", "Goal on screen", "The story's current goal, top left, while you explore. Its key (Controls, Port controls) shows it at any time.",
-               {{"change", "When it changes", "For a few seconds when it changes and after loading."}, {"always", "Always", "Small, all the time."},
-                {"off", "Off", "Only when you press its key."}}),
-        Toggle("game.log_warnings", "Missable warnings", "Shortly before the story leaves places behind for good, says how many things there you have not found."),
-        Toggle("game.log_sides", "Side goals", "The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends."),
-        Head("Map"),
-        Toggle("display.minimap", "Minimap", "The room's map in a corner while you explore. The large map has a key of its own (Controls, Port controls)."),
-        Choice("display.minimap_size", "Minimap size", "", {{"small", "Small", ""}, {"medium", "Medium", ""}, {"large", "Large", ""}}).Off(nomap),
-        GameOption(PM_OPT_RADAR, "Radar", "The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save."),
-        Toggle("display.minimap_chests", "Show containers", "Chests and boxes on the maps, opened or not, and on a room's card what is still to find there. A spoiler for the explorer."),
-        Choice("display.minimap_turn", "Minimap orientation", "",
-               {{"camera", "With the camera", "Up is where the camera looks."}, {"north", "North up", "The room keeps its direction."}}).Off(nomap).Adv(),
-        Choice("display.minimap_corner", "Minimap position", "",
-               {{"top_left", "Top left", ""}, {"top_right", "Top right", ""}, {"bottom_left", "Bottom left", ""}, {"bottom_right", "Bottom right", ""}}).Off(nomap).Adv(),
-        Slide("display.minimap_opacity", "Minimap opacity", "", 30, 100, 5, "%d%%").Off(nomap).Adv(),
-        Toggle("display.map_doors", "Show doors", "Doors and exits on the maps. A shut one has a lock, and a clock or a hexagon when the story or a Segment Address keeps it shut.").Adv(),
-        Toggle("display.map_ladders", "Show ladders and lifts", "Where a ladder or a lift takes you to another room, on the maps.").Adv(),
-        Toggle("display.map_saves", "Show save points", "Save points on the maps.").Adv(),
-        Toggle("display.map_shops", "Show shops", "Shops on the maps.").Adv(),
-        Toggle("display.map_machines", "Show EVS points", "EVS points, where the simulator starts, and the way back out of it, on the maps.").Adv(),
+            Toast(_("The control hints will show again."), false);
+        }).Off([] { return xsgcfg::GetBool("game.hints") ? nullptr : N_("Control hints are off."); }).If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.progress_hints", N_("Exploration hints"), N_("Says when an area still has something to find. The Progress page lists what.")),
+        Head(N_("Quick heal")),
+        Choice("game.quick_heal", N_("Quick heal"), N_("One press heals the party while you explore, without opening the menu (Controls, Port controls has the key). It heals everybody under 90% HP and says what it used."),
+               {{"ethers", N_("Ethers, then items"), N_("Healing Ethers while there is EP, then healing items.")}, {"items", N_("Items only"), N_("Keeps your EP.")},
+                {"off", N_("Off"), ""}}).If([] { return xsgcfg::ModernUi(); }),
+        Head(N_("Goal and log")),
+        Choice("game.log_goal", N_("Goal on screen"), N_("The story's current goal, top left, while you explore. Its key (Controls, Port controls) shows it at any time."),
+               {{"change", N_("When it changes"), N_("For a few seconds when it changes and after loading.")}, {"always", N_("Always"), N_("Small, all the time.")},
+                {"off", N_("Off"), N_("Only when you press its key.")}}),
+        Toggle("game.log_warnings", N_("Missable warnings"), N_("Shortly before the story leaves places behind for good, says how many things there you have not found.")),
+        Toggle("game.log_sides", N_("Side goals"), N_("The Log lists Segment Addresses, emails, errands, optional fights and minigame prizes, and a note says when one begins or ends.")),
+        Head(N_("Map")),
+        Toggle("display.minimap", N_("Minimap"), N_("The room's map in a corner while you explore. The large map has a key of its own (Controls, Port controls).")),
+        Choice("display.minimap_size", N_("Minimap size"), "", {{"small", N_("Small"), ""}, {"medium", N_("Medium"), ""}, {"large", N_("Large"), ""}}).Off(nomap),
+        GameOption(PM_OPT_RADAR, N_("Radar"), N_("The game's radar: people and enemies near you, on the minimap or in its own disc. Stored in your save.")),
+        Toggle("display.minimap_chests", N_("Show containers"), N_("Chests and boxes on the maps, opened or not, and on a room's card what is still to find there. A spoiler for the explorer.")),
+        Choice("display.minimap_turn", N_("Minimap orientation"), "",
+               {{"camera", N_("With the camera"), N_("Up is where the camera looks.")}, {"north", N_("North up"), N_("The room keeps its direction.")}}).Off(nomap).Adv(),
+        Choice("display.minimap_corner", N_("Minimap position"), "",
+               {{"top_left", N_("Top left"), ""}, {"top_right", N_("Top right"), ""}, {"bottom_left", N_("Bottom left"), ""}, {"bottom_right", N_("Bottom right"), ""}}).Off(nomap).Adv(),
+        Slide("display.minimap_opacity", N_("Minimap opacity"), "", 30, 100, 5, N_("%d%%")).Off(nomap).Adv(),
+        Toggle("display.map_doors", N_("Show doors"), N_("Doors and exits on the maps. A shut one has a lock, and a clock or a hexagon when the story or a Segment Address keeps it shut.")).Adv(),
+        Toggle("display.map_ladders", N_("Show ladders and lifts"), N_("Where a ladder or a lift takes you to another room, on the maps.")).Adv(),
+        Toggle("display.map_saves", N_("Show save points"), N_("Save points on the maps.")).Adv(),
+        Toggle("display.map_shops", N_("Show shops"), N_("Shops on the maps.")).Adv(),
+        Toggle("display.map_machines", N_("Show EVS points"), N_("EVS points, where the simulator starts, and the way back out of it, on the maps.")).Adv(),
     }});
 
     // ---- Controls
-    Row device = Choice("", "Controller in use", "Which controller plays when several are connected.", {});
+    Row device = Choice("", N_("Controller in use"), N_("Which controller plays when several are connected."), {});
     device.kind = Row::kAct, device.get = DeviceName, device.act = DeviceMenu;
     device.Adv();
-    Row setup = Choice("", "Set up a controller", "For a controller the game does not know, or one whose buttons come out wrong: "
-                       "press each of its buttons in turn.", {});
+    Row setup = Choice("", N_("Set up a controller"), N_("For a controller the game does not know, or one whose buttons come out wrong: "
+                       "press each of its buttons in turn."), {});
     setup.kind = Row::kAct, setup.get = PadSetupName, setup.act = PadSetupMenu;
-    Row profile = Choice("", "Control profile", "Named sets of bindings and controller settings: make one for each game style or controller, "
-                         "and switch between them here or with a button while you play.", {});
+    Row profile = Choice("", N_("Control profile"), N_("Named sets of bindings and controller settings: make one for each game style or controller, "
+                         "and switch between them here or with a button while you play."), {});
     profile.kind = Row::kAct, profile.get = ProfileName, profile.act = ProfileMenu;
-    s.push_back({"Controls", ic::kGameController, {
-        Head("Controller"),
-        Choice("gamepad.confirm", "Confirm button", "The PS2 version confirms with the right button and cancels with the bottom one.",
-               {{"pc", "Bottom", "A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right."},
-                {"ps2", "Right", "Like on the PS2: B on an Xbox controller, Circle on a PlayStation one."}}),
-        Slide("gamepad.rumble", "Vibration", "How strongly the controller vibrates.", 0, 100, 10, "%d%%", "Off"),
-        Slide("gamepad.deadzone", "Left stick deadzone", "Raise this if a character moves without you touching the stick.",
-              0, 16000, 500, "%d%%").Of(32767),
-        Slide("gamepad.deadzone_right", "Right stick deadzone", "Raise this if the camera turns without you touching the stick.",
-              0, 16000, 500, "%d%%").Of(32767),
-        Slide("gamepad.sensitivity_left", "Left stick sensitivity", "Above 100%, a small push already counts as a full one.", 50, 200, 10, "%d%%").Adv(),
-        Slide("gamepad.sensitivity_right", "Right stick sensitivity", "Above 100%, a small push already counts as a full one.", 50, 200, 10, "%d%%").Adv(),
-        Toggle("gamepad.invert_lx", "Invert left stick X-axis", "").Adv(),
-        Toggle("gamepad.invert_ly", "Invert left stick Y-axis", "").Adv(),
-        Toggle("gamepad.invert_rx", "Invert right stick X-axis", "For the camera, Gameplay, Camera has its own.").Adv(),
-        Toggle("gamepad.invert_ry", "Invert right stick Y-axis", "For the camera, Gameplay, Camera has its own.").Adv(),
-        Toggle("gamepad.swap_sticks", "Swap sticks", "The right stick moves, the left one turns the camera.").Adv(),
-        Slide("gamepad.trigger_threshold", "Left trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
-        Slide("gamepad.trigger_threshold_right", "Right trigger deadzone", "How far a trigger has to be pressed before it counts.", 0, 32000, 1000, "%d%%").Of(32767).Adv(),
-        Choice("gamepad.layout", "Controller type", "The kind of controller you play with. It names the buttons, and on a Nintendo controller A, on the right, confirms.",
-               {{"auto", "Auto-detect", ""}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""}, {"nintendo", "Nintendo", ""}}),
-        Choice("display.prompts", "Button prompts", "Which buttons the game shows on screen.",
-               {{"auto", "Auto", "Follows the device you are using."}, {"xbox", "Xbox", ""}, {"playstation", "PlayStation", ""},
-                {"nintendo", "Nintendo", ""}, {"deck", "Steam Deck", ""}, {"keyboard", "Keyboard", ""}}),
-        Choice("display.prompt_style", "Button icon style", "", {{"default", "Color", ""}, {"white", "White", ""}, {"outline", "Outline", ""}}).Adv(),
+    s.push_back({N_("Controls"), ic::kGameController, {
+        Head(N_("Controller")),
+        Choice("gamepad.confirm", N_("Confirm button"), N_("The PS2 version confirms with the right button and cancels with the bottom one."),
+               {{"pc", N_("Bottom"), N_("A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right.")},
+                {"ps2", N_("Right"), N_("Like on the PS2: B on an Xbox controller, Circle on a PlayStation one.")}}),
+        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), N_("Off")),
+        Slide("gamepad.deadzone", N_("Left stick deadzone"), N_("Raise this if a character moves without you touching the stick."),
+              0, 16000, 500, N_("%d%%")).Of(32767),
+        Slide("gamepad.deadzone_right", N_("Right stick deadzone"), N_("Raise this if the camera turns without you touching the stick."),
+              0, 16000, 500, N_("%d%%")).Of(32767),
+        Slide("gamepad.sensitivity_left", N_("Left stick sensitivity"), N_("Above 100%, a small push already counts as a full one."), 50, 200, 10, N_("%d%%")).Adv(),
+        Slide("gamepad.sensitivity_right", N_("Right stick sensitivity"), N_("Above 100%, a small push already counts as a full one."), 50, 200, 10, N_("%d%%")).Adv(),
+        Toggle("gamepad.invert_lx", N_("Invert left stick X-axis"), "").Adv(),
+        Toggle("gamepad.invert_ly", N_("Invert left stick Y-axis"), "").Adv(),
+        Toggle("gamepad.invert_rx", N_("Invert right stick X-axis"), N_("For the camera, Gameplay, Camera has its own.")).Adv(),
+        Toggle("gamepad.invert_ry", N_("Invert right stick Y-axis"), N_("For the camera, Gameplay, Camera has its own.")).Adv(),
+        Toggle("gamepad.swap_sticks", N_("Swap sticks"), N_("The right stick moves, the left one turns the camera.")).Adv(),
+        Slide("gamepad.trigger_threshold", N_("Left trigger deadzone"), N_("How far a trigger has to be pressed before it counts."), 0, 32000, 1000, N_("%d%%")).Of(32767).Adv(),
+        Slide("gamepad.trigger_threshold_right", N_("Right trigger deadzone"), N_("How far a trigger has to be pressed before it counts."), 0, 32000, 1000, N_("%d%%")).Of(32767).Adv(),
+        Choice("gamepad.layout", N_("Controller type"), N_("The kind of controller you play with. It names the buttons, and on a Nintendo controller A, on the right, confirms."),
+               {{"auto", N_("Auto-detect"), ""}, {"xbox", N_("Xbox"), ""}, {"playstation", N_("PlayStation"), ""}, {"nintendo", N_("Nintendo"), ""}}),
+        Choice("display.prompts", N_("Button prompts"), N_("Which buttons the game shows on screen."),
+               {{"auto", N_("Auto"), N_("Follows the device you are using.")}, {"xbox", N_("Xbox"), ""}, {"playstation", N_("PlayStation"), ""},
+                {"nintendo", N_("Nintendo"), ""}, {"deck", N_("Steam Deck"), ""}, {"keyboard", N_("Keyboard"), ""}}),
+        Choice("display.prompt_style", N_("Button icon style"), "", {{"default", N_("Color"), ""}, {"white", N_("White"), ""}, {"outline", N_("Outline"), ""}}).Adv(),
         device,
         setup,
-        Toggle("gamepad.pause_on_disconnect", "Pause when disconnected", "The game pauses when the controller you play with is disconnected."),
-        Toggle("gamepad.background", "Controller in background", "The controller still plays while another window is active.")
-            .Off([] { return xsgcfg::Get("game.unfocused") == "pause" ? "The game pauses in the background (Display, When in background)." : nullptr; }).Adv(),
-        Head("Mouse"),
-        Toggle("mouse.enabled", "Mouse input", "Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu."),
-        Choice("mouse.field", "Movement", "How you walk with the mouse.",
-               {{"hold", "Hold to move", "Walks toward the cursor while the button is held, and runs when it is far."}, {"click", "Click to move", "Walks to a spot, or up to a person to talk."},
-                {"off", "Off", ""}}).Off(walk),
-        Toggle("mouse.hover", "Hover to select in battle", "Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.").Off(mouse),
-        Toggle("mouse.click_advances", "Click to advance text", "A click anywhere turns the page during dialogue.").Off(mouse),
-        Slide("mouse.run_radius", "Run distance", "How far from your character the cursor has to be before they run.", 16, 400, 8, "%d").Off(mouse).Adv(),
-        Slide("mouse.hide_after", "Hide cursor after", "Hides the mouse pointer when it has not moved for this long.", 0, 30, 1, "%d s", "Never").Adv(),
-        Head("A.G.W.S. Battle"),
-        Choice("game.agws_controls", "Control scheme", "",
-               {{"pc", "Modern", "One stick or the keys move, the other stick or the mouse turns."},
-                {"sticks", "Tank controls", "Like on the PS2: each stick drives one side."}}),
-        Slide("mouse.turn_speed", "Mouse sensitivity", "", 20, 300, 10, "%d%%").Off(mouse),
-        Head("Key bindings"),
+        Toggle("gamepad.pause_on_disconnect", N_("Pause when disconnected"), N_("The game pauses when the controller you play with is disconnected.")),
+        Toggle("gamepad.background", N_("Controller in background"), N_("The controller still plays while another window is active."))
+            .Off([] { return xsgcfg::Get("game.unfocused") == "pause" ? N_("The game pauses in the background (Display, When in background).") : nullptr; }).Adv(),
+        Head(N_("Mouse")),
+        Toggle("mouse.enabled", N_("Mouse input"), N_("Left click confirms, right click cancels, the wheel scrolls, the middle button opens the menu.")),
+        Choice("mouse.field", N_("Movement"), N_("How you walk with the mouse."),
+               {{"hold", N_("Hold to move"), N_("Walks toward the cursor while the button is held, and runs when it is far.")}, {"click", N_("Click to move"), N_("Walks to a spot, or up to a person to talk.")},
+                {"off", N_("Off"), ""}}).Off(walk),
+        Toggle("mouse.hover", N_("Hover to select in battle"), N_("Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.")).Off(mouse),
+        Toggle("mouse.click_advances", N_("Click to advance text"), N_("A click anywhere turns the page during dialogue.")).Off(mouse),
+        Slide("mouse.run_radius", N_("Run distance"), N_("How far from your character the cursor has to be before they run."), 16, 400, 8, N_("%d")).Off(mouse).Adv(),
+        Slide("mouse.hide_after", N_("Hide cursor after"), N_("Hides the mouse pointer when it has not moved for this long."), 0, 30, 1, N_("%d s"), N_("Never")).Adv(),
+        Head(N_("A.G.W.S. Battle")),
+        Choice("game.agws_controls", N_("Control scheme"), "",
+               {{"pc", N_("Modern"), N_("One stick or the keys move, the other stick or the mouse turns.")},
+                {"sticks", N_("Tank controls"), N_("Like on the PS2: each stick drives one side.")}}),
+        Slide("mouse.turn_speed", N_("Mouse sensitivity"), "", 20, 300, 10, N_("%d%%")).Off(mouse),
+        Head(N_("Key bindings")),
         profile,
-        Bind("Confirm / Interact", "CIRCLE", "Confirms, turns the page, opens doors and chests. An attack button in battle. It confirms in these menus too."),
-        Bind("Cancel / Back", "CROSS", "Goes back. In battle it opens the command menu or ends the turn. It goes back in these menus too."),
-        Bind("Menu / Skip cutscene", "TRIANGLE", "Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle."),
-        Bind("Shoot", "SQUARE", "Shoots at things you can destroy. An attack button in battle."),
-        Bind("Walk", "R2", "Hold it to walk instead of running."),
-        Bind("Previous page / Show names", "L1", "The previous page or character. In battle it shows or hides the names of the attacks."),
-        Bind("Next page / Boost", "R1", "The next page or character. In battle, hold it to boost."),
-        Bind("Pause", "START", "The game's own pause screen."),
-        Bind("Move up", "UP", ""),
-        Bind("Move down", "DOWN", ""),
-        Bind("Move left", "LEFT", ""),
-        Bind("Move right", "RIGHT", ""),
-        Bind("Camera left", "RS_LEFT", "Turns the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
-        Bind("Camera right", "RS_RIGHT", "Turns the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
-        Bind("Camera up", "RS_UP", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
-        Bind("Camera down", "RS_DOWN", "Tilts the third-person camera, as the right stick does. The arrow keys do it too.").Adv(),
-        Bind("L2", "L2", "Hardly used by the game.").Adv(),
-        Bind("L3", "L3", "Auto battle in fights."),
-        Bind("R3", "R3", "Turns the third-person camera behind your character (Gameplay, Camera)."),
-        Bind("Select", "SELECT", "Not used by itself.").Adv(),
-        Head("Key bindings: A.G.W.S. Battle"),
-        Bind("Left weapon", "WEAPON_LEFT", "Also the left mouse button.").Adv(),
-        Bind("Right weapon", "WEAPON_RIGHT", "Also the right mouse button.").Adv(),
-        Bind("Combined weapon", "WEAPON_BOTH", "Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button.").Adv(),
-        Bind("Boost", "BOOST", "Tap to dash. Hold to keep boosting while the booster lasts.").Adv(),
-        Bind("Jump", "JUMP", "Jumps and turns toward the opponent.").Adv(),
-        Bind("Brake", "BRAKE", "Stops at once.").Adv(),
-        Bind("Drop weapon", "THROW", "Hold it and press a weapon's button to throw that weapon away.").Adv(),
-        Bind("Turn left", "TURN_LEFT", "For playing without a mouse.").Adv(),
-        Bind("Turn right", "TURN_RIGHT", "For playing without a mouse.").Adv(),
-        Head("Port controls"),
-        Bind("Fast-forward", "FAST_FORWARD", "Runs the game faster (Gameplay, Fast-forward)."),
-        Bind("Large map", "LARGE_MAP", "While you explore."),
-        Bind("Minimap on or off", "MINIMAP", "Shows or hides the minimap (Interface, Map).").Adv(),
-        Bind("Current goal", "GOAL", "Shows the story's current goal."),
-        Bind("Quick heal", "QUICK_HEAL", "Heals the party while you explore (Interface, Quick heal).")
+        Bind(N_("Confirm / Interact"), "CIRCLE", N_("Confirms, turns the page, opens doors and chests. An attack button in battle. It confirms in these menus too.")),
+        Bind(N_("Cancel / Back"), "CROSS", N_("Goes back. In battle it opens the command menu or ends the turn. It goes back in these menus too.")),
+        Bind(N_("Menu / Skip cutscene"), "TRIANGLE", N_("Opens the menu while you explore. Hold it to skip a cutscene. An attack button in battle.")),
+        Bind(N_("Shoot"), "SQUARE", N_("Shoots at things you can destroy. An attack button in battle.")),
+        Bind(N_("Walk"), "R2", N_("Hold it to walk instead of running.")),
+        Bind(N_("Previous page / Show names"), "L1", N_("The previous page or character. In battle it shows or hides the names of the attacks.")),
+        Bind(N_("Next page / Boost"), "R1", N_("The next page or character. In battle, hold it to boost.")),
+        Bind(N_("Pause"), "START", N_("The game's own pause screen.")),
+        Bind(N_("Move up"), "UP", ""),
+        Bind(N_("Move down"), "DOWN", ""),
+        Bind(N_("Move left"), "LEFT", ""),
+        Bind(N_("Move right"), "RIGHT", ""),
+        Bind(N_("Camera left"), "RS_LEFT", N_("Turns the third-person camera, as the right stick does. The arrow keys do it too.")).Adv(),
+        Bind(N_("Camera right"), "RS_RIGHT", N_("Turns the third-person camera, as the right stick does. The arrow keys do it too.")).Adv(),
+        Bind(N_("Camera up"), "RS_UP", N_("Tilts the third-person camera, as the right stick does. The arrow keys do it too.")).Adv(),
+        Bind(N_("Camera down"), "RS_DOWN", N_("Tilts the third-person camera, as the right stick does. The arrow keys do it too.")).Adv(),
+        Bind(N_("L2"), "L2", N_("Hardly used by the game.")).Adv(),
+        Bind(N_("L3"), "L3", N_("Auto battle in fights.")),
+        Bind(N_("R3"), "R3", N_("Turns the third-person camera behind your character (Gameplay, Camera).")),
+        Bind(N_("Select"), "SELECT", N_("Not used by itself.")).Adv(),
+        Head(N_("Key bindings: A.G.W.S. Battle")),
+        Bind(N_("Left weapon"), "WEAPON_LEFT", N_("Also the left mouse button.")).Adv(),
+        Bind(N_("Right weapon"), "WEAPON_RIGHT", N_("Also the right mouse button.")).Adv(),
+        Bind(N_("Combined weapon"), "WEAPON_BOTH", N_("Fires a two-handed weapon, or the combined attack some pairs of weapons have. Also the middle mouse button.")).Adv(),
+        Bind(N_("Boost"), "BOOST", N_("Tap to dash. Hold to keep boosting while the booster lasts.")).Adv(),
+        Bind(N_("Jump"), "JUMP", N_("Jumps and turns toward the opponent.")).Adv(),
+        Bind(N_("Brake"), "BRAKE", N_("Stops at once.")).Adv(),
+        Bind(N_("Drop weapon"), "THROW", N_("Hold it and press a weapon's button to throw that weapon away.")).Adv(),
+        Bind(N_("Turn left"), "TURN_LEFT", N_("For playing without a mouse.")).Adv(),
+        Bind(N_("Turn right"), "TURN_RIGHT", N_("For playing without a mouse.")).Adv(),
+        Head(N_("Port controls")),
+        Bind(N_("Fast-forward"), "FAST_FORWARD", N_("Runs the game faster (Gameplay, Fast-forward).")),
+        Bind(N_("Large map"), "LARGE_MAP", N_("While you explore.")),
+        Bind(N_("Minimap on or off"), "MINIMAP", N_("Shows or hides the minimap (Interface, Map).")).Adv(),
+        Bind(N_("Current goal"), "GOAL", N_("Shows the story's current goal.")),
+        Bind(N_("Quick heal"), "QUICK_HEAL", N_("Heals the party while you explore (Interface, Quick heal)."))
             .If([] { return xsgcfg::ModernUi() && xsgcfg::Get("game.quick_heal") != "off"; }),
-        Bind("Photo mode", "PHOTO_MODE", "Opens photo mode, which is also on the pause screen. The game stands still while it is open.").Off(nophoto),
-        Bind("Pause screen", "PAUSE_MENU", "This port's pause screen, with the map, the goal and the settings."),
-        Bind("Screenshot", "SCREENSHOT", ""),
-        Bind("Inspector", "INSPECTOR", "Opens and closes the inspector (Interface). On a controller View with LB and RB held does it too.").If([] { return xsgcfg::GetBool("display.inspector"); }),
-        Bind("Next control profile", "NEXT_PROFILE", "Switches to the next control profile while you play.").Adv(),
-        Head("Shortcuts"),
-        Keys("Settings", kSettingsWhy, "F1"),
-        Keys("Quick save", "", "F5"),
-        Keys("Quick load", "", "F9"),
-        Keys("Performance overlay", "", "F10"),
-        Keys("Fullscreen", kFullscreenToo, "F11"),
-        Head("Reset"),
-        Act("Reset keyboard bindings", "Restores the default keys and modes. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound.", [] {
-            AskYes("Reset keyboard bindings?", "Your own key bindings will be lost.", "Reset", [] { xsginput::ResetBinds(true, false); });
+        Bind(N_("Photo mode"), "PHOTO_MODE", N_("Opens photo mode, which is also on the pause screen. The game stands still while it is open.")).Off(nophoto),
+        Bind(N_("Pause screen"), "PAUSE_MENU", N_("This port's pause screen, with the map, the goal and the settings.")),
+        Bind(N_("Screenshot"), "SCREENSHOT", ""),
+        Bind(N_("Inspector"), "INSPECTOR", N_("Opens and closes the inspector (Interface). On a controller View with LB and RB held does it too.")).If([] { return xsgcfg::GetBool("display.inspector"); }),
+        Bind(N_("Next control profile"), "NEXT_PROFILE", N_("Switches to the next control profile while you play.")).Adv(),
+        Head(N_("Shortcuts")),
+        Keys(N_("Settings"), kSettingsWhy, "F1"),
+        Keys(N_("Quick save"), "", "F5"),
+        Keys(N_("Quick load"), "", "F9"),
+        Keys(N_("Performance overlay"), "", "F10"),
+        Keys(N_("Fullscreen"), kFullscreenToo, "F11"),
+        Head(N_("Reset")),
+        Act(N_("Reset keyboard bindings"), N_("Restores the default keys and modes. In these menus Enter, Esc, the arrow keys and the mouse work whatever is bound."), [] {
+            AskYes(_("Reset keyboard bindings?"), _("Your own key bindings will be lost."), _("Reset"), [] { xsginput::ResetBinds(true, false); });
         }),
-        Act("Reset controller bindings", "Restores the default buttons and modes. In these menus the d-pad, the left stick and View work whatever is bound.", [] {
-            AskYes("Reset controller bindings?", "Your own button bindings will be lost.", "Reset", [] { xsginput::ResetBinds(false, true); });
+        Act(N_("Reset controller bindings"), N_("Restores the default buttons and modes. In these menus the d-pad, the left stick and View work whatever is bound."), [] {
+            AskYes(_("Reset controller bindings?"), _("Your own button bindings will be lost."), _("Reset"), [] { xsginput::ResetBinds(false, true); });
         }),
-        Head("Photo mode"),
-        Toggle("display.photo_double", "Double-size pictures", "Photo mode takes its pictures at twice the size of the window. They take longer.").Off(nophoto).Adv(),
+        Head(N_("Photo mode")),
+        Toggle("display.photo_double", N_("Double-size pictures"), N_("Photo mode takes its pictures at twice the size of the window. They take longer.")).Off(nophoto).Adv(),
     }});
 
     // ---- Accessibility: each is as the game is until it is changed.  The rows from other sections are repeated here, to have them together.
     const auto modern = [] { return xsgcfg::ModernUi(); };
-    const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : "Vibration is off."; };
-    s.push_back({"Accessibility", ic::kEye, {
-        Head("Motion and light"),
-        Slide("display.screen_shake", "Screen shake", "How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions.", 0, 100, 10, "%d%%", "Off"),
-        Slide("display.flashes", "Flash brightness", "How bright full-screen flashes are in fights and cutscenes. Even at the lowest setting a flash still shows, "
-              "only dimmer. A fade to white between two scenes stays as it is.", 20, 100, 10, "%d%%")
-            .Off([] { return xsgdraw::Engine() ? nullptr : "Needs the PC graphics engine."; }),
-        Toggle("display.ui_motion", "Interface animations", "Turn this off if moving menus bother you.").If(modern),
-        Head("Vibration"),
-        Slide("gamepad.rumble", "Vibration", "How strongly the controller vibrates.", 0, 100, 10, "%d%%", "Off"),
-        Slide("gamepad.rumble_heavy", "Heavy rumble", "The controller's strong motor: blows, falls, explosions.", 0, 100, 10, "%d%%", "Off").Off(shakes),
-        Slide("gamepad.rumble_light", "Light rumble", "The controller's fine motor: a short buzz.", 0, 100, 10, "%d%%", "Off").Off(shakes),
-        Head("Color and text"),
-        Toggle("display.color_safe", "Color-blind-safe marks", "Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and "
+    const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : N_("Vibration is off."); };
+    s.push_back({N_("Accessibility"), ic::kEye, {
+        Head(N_("Motion and light")),
+        Slide("display.screen_shake", N_("Screen shake"), N_("How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions."), 0, 100, 10, N_("%d%%"), N_("Off")),
+        Slide("display.flashes", N_("Flash brightness"), N_("How bright full-screen flashes are in fights and cutscenes. Even at the lowest setting a flash still shows, "
+              "only dimmer. A fade to white between two scenes stays as it is."), 20, 100, 10, N_("%d%%"))
+            .Off([] { return xsgdraw::Engine() ? nullptr : N_("Needs the PC graphics engine."); }),
+        Toggle("display.ui_motion", N_("Interface animations"), N_("Turn this off if moving menus bother you.")).If(modern),
+        Head(N_("Vibration")),
+        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), N_("Off")),
+        Slide("gamepad.rumble_heavy", N_("Heavy rumble"), N_("The controller's strong motor: blows, falls, explosions."), 0, 100, 10, N_("%d%%"), N_("Off")).Off(shakes),
+        Slide("gamepad.rumble_light", N_("Light rumble"), N_("The controller's fine motor: a short buzz."), 0, 100, 10, N_("%d%%"), N_("Off")).Off(shakes),
+        Head(N_("Color and text")),
+        Toggle("display.color_safe", N_("Color-blind-safe marks"), N_("Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and "
                "enemies on the maps, sides and states in fights, the HP a bar just lost, the kinds of moves. A ring marks enemies on the maps, a warning sign "
-               "a party member low on HP.").If(modern),
-        Slide("display.text_size", "Text size", "The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap.", 80, 150, 10, "%d%%").If(modern),
-        Toggle("display.subtitle_backing", "Subtitle background", "A dark band behind subtitles, so they stay readable on bright scenes.").If(modern),
-        Head("Controls"),
-        Choice("game.skip", "Skip cutscenes", "How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too.",
-               {{"hold", "Hold", "Hold the button for a second."}, {"press", "Press", "Press it while the prompt shows. The first press shows it."}}),
-        Choice("game.turbo_toggle", "Fast-forward mode", "",
-               {{"0", "Hold", "Runs while you hold it."}, {"1", "Toggle", "One press starts it, another one stops it."}}),
-        Choice("mouse.pointer_size", "Pointer size", "", {{"system", "System", "Your system's pointer."}, {"large", "Large", "Twice the size."},
-                                                         {"larger", "Extra large", "Three times the size."}}).Off(mouse),
+               "a party member low on HP.")).If(modern),
+        Slide("display.text_size", N_("Text size"), N_("The size of what people say, of the subtitles in cutscenes and movies, and of the menus' and the fights' text as far as there is room. Long lines wrap."), 80, 150, 10, N_("%d%%")).If(modern),
+        Toggle("display.subtitle_backing", N_("Subtitle background"), N_("A dark band behind subtitles, so they stay readable on bright scenes.")).If(modern),
+        Head(N_("Controls")),
+        Choice("game.skip", N_("Skip cutscenes"), N_("How the Menu / Skip cutscene button skips a cutscene. A click on the prompt skips it too."),
+               {{"hold", N_("Hold"), N_("Hold the button for a second.")}, {"press", N_("Press"), N_("Press it while the prompt shows. The first press shows it.")}}),
+        Choice("game.turbo_toggle", N_("Fast-forward mode"), "",
+               {{"0", N_("Hold"), N_("Runs while you hold it.")}, {"1", N_("Toggle"), N_("One press starts it, another one stops it.")}}),
+        Choice("mouse.pointer_size", N_("Pointer size"), "", {{"system", N_("System"), N_("Your system's pointer.")}, {"large", N_("Large"), N_("Twice the size.")},
+                                                         {"larger", N_("Extra large"), N_("Three times the size.")}}).Off(mouse),
     }});
 
     // ---- Cheats
-    const std::vector<Opt> rates = {{"1", "Normal", "As in the game."}, {"2", "2x", ""}, {"3", "3x", ""}, {"5", "5x", ""}, {"10", "10x", ""}};
+    const std::vector<Opt> rates = {{"1", N_("Normal"), N_("As in the game.")}, {"2", N_("2x"), ""}, {"3", N_("3x"), ""}, {"5", N_("5x"), ""}, {"10", N_("10x"), ""}};
     const auto of_two = [](int v, int most) { return Group(v) + " / " + Group(most); };
-    s.push_back({"Cheats", ic::kMagicWand, {
-        Head("Saves"),
-        Info("This game", "Once a game has used a cheat, the saves made from it carry a mark.",
-             [] { return std::string(!InGame() ? "No game running" : S().cheats.used ? "Marked as played with cheats" : "No cheats used"); }),
-        Head("Once"),
-        Cheat(PM_CHEATS_MONEY, "Add 100,000 G", "Money stops at 999,999,999 G, as in the game."),
-        Cheat(PM_CHEATS_ITEMS, "Stock up on items", "99 of every item you have and of every item sold in shops. Equipment and key items are not included."),
-        Cheat(PM_CHEATS_POINTS, "Add 1,000 points", "T.Pts, E.Pts and S.Pts for every character."),
-        Cheat(PM_CHEATS_LEVEL, "Level up everyone", "Every character gains one level, with the stats and Skills it brings."),
-        Cheat(PM_CHEATS_HEAL, "Restore HP and EP", "Everyone, also in the middle of a fight. Fallen characters stay down in a fight."),
-        Head("While on"),
-        CheatToggle("cheat.one_hit", "One-hit kills", "Every enemy the party hits falls. Enemies the story keeps unbeatable stay so."),
-        CheatToggle("cheat.no_encounters", "No enemy encounters", "Walking into an enemy starts no fight. Fights the story starts still happen."),
-        CheatToggle("cheat.party_haste", "Party haste", "The party gets its turns about twice as often, as under Haste."),
-        CheatToggle("cheat.no_damage", "No damage", "The party loses no HP, also in an A.G.W.S. Fights the story lets you lose, or in which you cannot hurt the enemy, stay as they are."),
-        CheatToggle("cheat.no_ailments", "No status ailments", "Poison, Stop and the other bad states do not affect the party. Fights the story lets you lose stay as they are."),
-        CheatToggle("cheat.keep_items", "Unlimited items", "Using an item, in a fight or in the menu, does not use it up. Selling one still does."),
-        CheatToggle("cheat.keep_ep", "Unlimited EP", "Ethers and everything else that costs EP cost the party nothing."),
-        CheatToggle("cheat.boost", "Boost always ready", "Every character can Boost at any time in a fight."),
-        Head("After a fight"),
-        CheatChoice("cheat.drops", "Item drops", "What the enemies leave behind.",
-                    {{"off", "Normal", "As in the game."}, {"always", "Always", "Every enemy that carries an item drops one. A rare one comes as often as in the game."},
-                     {"rare", "Always rare", "The rare item where an enemy has one, its usual one otherwise."}}),
-        CheatChoice("cheat.exp_rate", "Experience gained", "On top of the difficulty. A character's experience stops at 9,999,999.", rates),
-        CheatChoice("cheat.money_rate", "Money gained", "On top of the difficulty. Money stops at 999,999,999 G.", rates),
-        CheatChoice("cheat.points_rate", "Points gained", "T.Pts, E.Pts and S.Pts, on top of the difficulty. Each stops at 9,999.", rates),
-        Head("Money and items"),
-        CheatValue("Money", "Hold an arrow to change it faster, or select it to type an amount.", PM_CHEATS_V_MONEY, 100,
+    s.push_back({N_("Cheats"), ic::kMagicWand, {
+        Head(N_("Saves")),
+        Info(N_("This game"), N_("Once a game has used a cheat, the saves made from it carry a mark."),
+             [] { return std::string(!InGame() ? _("No game running") : S().cheats.used ? _("Marked as played with cheats") : _("No cheats used")); }),
+        Head(N_("Once")),
+        Cheat(PM_CHEATS_MONEY, N_("Add 100,000 G"), N_("Money stops at 999,999,999 G, as in the game.")),
+        Cheat(PM_CHEATS_ITEMS, N_("Stock up on items"), N_("99 of every item you have and of every item sold in shops. Equipment and key items are not included.")),
+        Cheat(PM_CHEATS_POINTS, N_("Add 1,000 points"), N_("T.Pts, E.Pts and S.Pts for every character.")),
+        Cheat(PM_CHEATS_LEVEL, N_("Level up everyone"), N_("Every character gains one level, with the stats and Skills it brings.")),
+        Cheat(PM_CHEATS_HEAL, N_("Restore HP and EP"), N_("Everyone, also in the middle of a fight. Fallen characters stay down in a fight.")),
+        Head(N_("While on")),
+        CheatToggle("cheat.one_hit", N_("One-hit kills"), N_("Every enemy the party hits falls. Enemies the story keeps unbeatable stay so.")),
+        CheatToggle("cheat.no_encounters", N_("No enemy encounters"), N_("Walking into an enemy starts no fight. Fights the story starts still happen.")),
+        CheatToggle("cheat.party_haste", N_("Party haste"), N_("The party gets its turns about twice as often, as under Haste.")),
+        CheatToggle("cheat.no_damage", N_("No damage"), N_("The party loses no HP, also in an A.G.W.S. Fights the story lets you lose, or in which you cannot hurt the enemy, stay as they are.")),
+        CheatToggle("cheat.no_ailments", N_("No status ailments"), N_("Poison, Stop and the other bad states do not affect the party. Fights the story lets you lose stay as they are.")),
+        CheatToggle("cheat.keep_items", N_("Unlimited items"), N_("Using an item, in a fight or in the menu, does not use it up. Selling one still does.")),
+        CheatToggle("cheat.keep_ep", N_("Unlimited EP"), N_("Ethers and everything else that costs EP cost the party nothing.")),
+        CheatToggle("cheat.boost", N_("Boost always ready"), N_("Every character can Boost at any time in a fight.")),
+        Head(N_("After a fight")),
+        CheatChoice("cheat.drops", N_("Item drops"), N_("What the enemies leave behind."),
+                    {{"off", N_("Normal"), N_("As in the game.")}, {"always", N_("Always"), N_("Every enemy that carries an item drops one. A rare one comes as often as in the game.")},
+                     {"rare", N_("Always rare"), N_("The rare item where an enemy has one, its usual one otherwise.")}}),
+        CheatChoice("cheat.exp_rate", N_("Experience gained"), N_("On top of the difficulty. A character's experience stops at 9,999,999."), rates),
+        CheatChoice("cheat.money_rate", N_("Money gained"), N_("On top of the difficulty. Money stops at 999,999,999 G."), rates),
+        CheatChoice("cheat.points_rate", N_("Points gained"), N_("T.Pts, E.Pts and S.Pts, on top of the difficulty. Each stops at 9,999."), rates),
+        Head(N_("Money and items")),
+        CheatValue(N_("Money"), N_("Hold an arrow to change it faster, or select it to type an amount."), PM_CHEATS_V_MONEY, 100,
                    [] { return S().cheats.money; }, [] { return std::pair<int, int>(0, PM_CHEATS_MONEY_MAX); }, [](int v) { return Group(v) + " G"; }),
-        CheatPick("Item", "The item the count below is for. Select it to find one by name.", &g_cheat_item, [] { return S().cheats.n_items; },
+        CheatPick(N_("Item"), N_("The item the count below is for. Select it to find one by name."), &g_cheat_item, [] { return S().cheats.n_items; },
                   [](int i) { return std::string(S().cheats.n_items ? S().cheats.item[i].name : ""); }, CheatAskItem),
-        CheatValue("Count", "How many of it you carry, up to 99.", PM_CHEATS_V_ITEM, 1, [] { return CheatItem().count; },
+        CheatValue(N_("Count"), N_("How many of it you carry, up to 99."), PM_CHEATS_V_ITEM, 1, [] { return CheatItem().count; },
                    [] { return std::pair<int, int>(0, PM_CHEATS_STACK); }),
-        Head("Characters"),
-        CheatPick("Character", "The character the rows below are for. Select it to choose from a list.", &g_cheat_who, [] { return S().cheats.n_members; },
+        Head(N_("Characters")),
+        CheatPick(N_("Character"), N_("The character the rows below are for. Select it to choose from a list."), &g_cheat_who, [] { return S().cheats.n_members; },
                   [](int i) { return std::string(S().cheats.n_members ? S().cheats.member[i].name : ""); }, CheatAskWho),
-        CheatMember("Level", "Levels only go up, each with the stats and Skills it brings, as experience would give them.", PM_CHEATS_V_LEVEL, 1,
+        CheatMember(N_("Level"), N_("Levels only go up, each with the stats and Skills it brings, as experience would give them."), PM_CHEATS_V_LEVEL, 1,
                     [](const PmCheatsMember& m) { return m.level; }, [](const PmCheatsMember& m) { return std::pair<int, int>(std::max(1, m.level), PM_CHEATS_LEVEL_MAX); }),
-        CheatMember("HP", "Up to the character's most, with what they wear.", PM_CHEATS_V_HP, 1, [](const PmCheatsMember& m) { return m.hp; },
+        CheatMember(N_("HP"), N_("Up to the character's most, with what they wear."), PM_CHEATS_V_HP, 1, [](const PmCheatsMember& m) { return m.hp; },
                     [](const PmCheatsMember& m) { return std::pair<int, int>(1, std::max(1, m.hp_max)); },
                     [of_two](int v) { return of_two(v, CheatWho().hp_max); }),
-        CheatMember("EP", "Up to the character's most, with what they wear.", PM_CHEATS_V_EP, 1, [](const PmCheatsMember& m) { return m.ep; },
+        CheatMember(N_("EP"), N_("Up to the character's most, with what they wear."), PM_CHEATS_V_EP, 1, [](const PmCheatsMember& m) { return m.ep; },
                     [](const PmCheatsMember& m) { return std::pair<int, int>(0, m.ep_max); },
                     [of_two](int v) { return of_two(v, CheatWho().ep_max); }),
-        CheatMember("T.Pts", "Tech points, up to 9,999.", PM_CHEATS_V_TP, 10, [](const PmCheatsMember& m) { return m.points[0]; },
+        CheatMember(N_("T.Pts"), N_("Tech points, up to 9,999."), PM_CHEATS_V_TP, 10, [](const PmCheatsMember& m) { return m.points[0]; },
                     [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
-        CheatMember("E.Pts", "Ether points, up to 9,999.", PM_CHEATS_V_ETP, 10, [](const PmCheatsMember& m) { return m.points[1]; },
+        CheatMember(N_("E.Pts"), N_("Ether points, up to 9,999."), PM_CHEATS_V_ETP, 10, [](const PmCheatsMember& m) { return m.points[1]; },
                     [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
-        CheatMember("S.Pts", "Skill points, up to 9,999.", PM_CHEATS_V_SP, 10, [](const PmCheatsMember& m) { return m.points[2]; },
+        CheatMember(N_("S.Pts"), N_("Skill points, up to 9,999."), PM_CHEATS_V_SP, 10, [](const PmCheatsMember& m) { return m.points[2]; },
                     [](const PmCheatsMember&) { return std::pair<int, int>(0, PM_CHEATS_POINTS_MAX); }),
     }});
 
     // ---- Achievements (ach_ui.cpp)
     const auto ach_user = [] { return AchOn() && AchNow().user[0]; };
-    s.push_back({"Achievements", ic::kStar, {
-        Toggle("achievements.enabled", "RetroAchievements", "Unlocks the achievements of the set at retroachievements.org as you play. Needs an account there and "
-               "a connection. Casual mode only; nothing changes in the game."),
-        Info("Account", "", AchAccount).If(AchOn),
-        Act("Log in", "Your name and password at retroachievements.org. The password is sent there once and stored nowhere.", AchLogin)
+    s.push_back({N_("Achievements"), ic::kStar, {
+        Toggle("achievements.enabled", N_("RetroAchievements"), N_("Unlocks the achievements of the set at retroachievements.org as you play. Needs an account there and "
+               "a connection. Casual mode only; nothing changes in the game.")),
+        Info(N_("Account"), "", AchAccount).If(AchOn),
+        Act(N_("Log in"), N_("Your name and password at retroachievements.org. The password is sent there once and stored nowhere."), AchLogin)
             .If([ach_user] { return AchOn() && !ach_user() && AchNow().status != ACH_ST_LOGGING_IN; }),
-        Act("Log out", "Forgets your login on this PC.", AchLogout).If(ach_user),
-        Info("This game", "Shown in full on the Progress page.", AchSummary).If([] { return AchOn() && !AchSummary().empty(); }),
-        Info("Last message", "", [] { return std::string(AchNow().message); }).If([] { return AchOn() && AchNow().message[0] && AchNow().status != ACH_ST_ACTIVE; }),
-        Toggle("achievements.notices", "Unlock notices", "A notice with the badge at the top of the screen when you unlock one.").If(AchOn),
-        Toggle("achievements.presence", "Share what you are doing", "Your profile on the site shows where you are in the game.").If(AchOn),
+        Act(N_("Log out"), N_("Forgets your login on this PC."), AchLogout).If(ach_user),
+        Info(N_("This game"), N_("Shown in full on the Progress page."), AchSummary).If([] { return AchOn() && !AchSummary().empty(); }),
+        Info(N_("Last message"), "", [] { return std::string(AchNow().message); }).If([] { return AchOn() && AchNow().message[0] && AchNow().status != ACH_ST_ACTIVE; }),
+        Toggle("achievements.notices", N_("Unlock notices"), N_("A notice with the badge at the top of the screen when you unlock one.")).If(AchOn),
+        Toggle("achievements.presence", N_("Share what you are doing"), N_("Your profile on the site shows where you are in the game.")).If(AchOn),
     }});
-    s.push_back({"Mods", ic::kPackage, {}, ModsPane});
+    s.push_back({N_("Mods"), ic::kPackage, {}, ModsPane});
 
     // ---- About
-    s.push_back({"About", ic::kInfo, {
-        Info("Version", "", xsgmenu::Version),
-        Toggle("game.update_check", "Check for updates", "At the title screen, asks this port's page on GitHub which version is the newest. Nothing about you, your PC or your game is sent, "
-               "and nothing is downloaded: you get a note when there is a newer one."),
-        Info("Newest version", "", UpdateLine),
-        Act("Check now", "Asks once, also with the setting above off.", UpdateAsk),
-        Act("Open the download page", "Opens the newest release in your browser.", UpdateOpen).If([] { return !UpdateNew().empty(); }),
-        PathRow("game.iso", "Game disc image", "Your own copy of the game disc.", FileAsk::kOpen),
-        Info("Settings file", "All settings are stored here. You can also edit it while the game is closed.", xsgcfg::Path),
-        PathRow("game.screenshot_dir", "Screenshot folder", "Default: a folder named xsg in your Pictures folder.", FileAsk::kFolder),
-        Act("Take screenshot", "Saves the scene without menus. F12 does the same while you play.", [] { Toast(("Saved " + xsgmenu::Screenshot() + ".").c_str(), false); }),
-        Toggle("menu.advanced", "Show advanced settings", "Adds more technical options to every section."),
-        Act("Restart game", "Some settings only apply after a restart.", [] {
-            AskYes("Restart the game?", InGame() ? "Unsaved progress will be lost." : "", "Restart", [] { xsgmenu::Restart(); }, InGame());
+    s.push_back({N_("About"), ic::kInfo, {
+        Info(N_("Version"), "", xsgmenu::Version),
+        Toggle("game.update_check", N_("Check for updates"), N_("At the title screen, asks this port's page on GitHub which version is the newest. Nothing about you, your PC or your game is sent, "
+               "and nothing is downloaded: you get a note when there is a newer one.")),
+        Info(N_("Newest version"), "", UpdateLine),
+        Act(N_("Check now"), N_("Asks once, also with the setting above off."), UpdateAsk),
+        Act(N_("Open the download page"), N_("Opens the newest release in your browser."), UpdateOpen).If([] { return !UpdateNew().empty(); }),
+        PathRow("game.iso", N_("Game disc image"), N_("Your own copy of the game disc."), FileAsk::kOpen),
+        Info(N_("Settings file"), N_("All settings are stored here. You can also edit it while the game is closed."), xsgcfg::Path),
+        PathRow("game.screenshot_dir", N_("Screenshot folder"), N_("Default: a folder named xsg in your Pictures folder."), FileAsk::kFolder),
+        Act(N_("Take screenshot"), N_("Saves the scene without menus. F12 does the same while you play."), [] { Toast(TS("Saved %s.", xsgmenu::Screenshot().c_str()).c_str(), false); }),
+        Toggle("menu.advanced", N_("Show advanced settings"), N_("Adds more technical options to every section.")),
+        Act(N_("Restart game"), N_("Some settings only apply after a restart."), [] {
+            AskYes(_("Restart the game?"), InGame() ? _("Unsaved progress will be lost.") : "", _("Restart"), [] { xsgmenu::Restart(); }, InGame());
         }),
     }});
 
@@ -901,25 +922,26 @@ std::vector<Section> Make() {
     };
     // two headings only: with four, Key bindings fell below the first screen at 1920x1080
     std::vector<Row> first = {
-        Act("Find a setting", "Type a word from its name or from what it does, such as \"tearing\", \"subtitles\" or \"camera\".", Find),
-        Head("Picture and sound"),
+        Act(N_("Find a setting"), N_("Type a word from its name or from what it does, such as \"tearing\", \"subtitles\" or \"camera\"."), Find),
+        Head(N_("Picture and sound")),
         from("Graphics", "Graphics preset"), from("Display", "Display mode"), from("Display", "Frame rate"), from("Display", "V-Sync"),
         from("Audio", "Master volume"), from("Audio", "Music volume"),
-        Head("Play"),
+        Head(N_("Gameplay")),
         from("Gameplay", "Difficulty"), from("Gameplay", "Battle speed"), from("Gameplay", "Text speed"), from("Gameplay", "Text size"),
+        from("Interface", "Language"),
         from("Gameplay", "Camera mode"),
-        Act("Key bindings", "Every key and button, in Controls.", [] { Jump("Controls", "Key bindings"); }),
+        Act(N_("Key bindings"), N_("Every key and button, in Controls."), [] { Jump("Controls", "Key bindings"); }),
     };
-    s.insert(s.begin(), Section{"Essentials", ic::kSparkle, std::move(first)});
-    s.insert(s.begin() + 1, Section{"Search results", ic::kMagnifyingGlass, {}, nullptr, true});   // Find's; not in the column while empty
+    s.insert(s.begin(), Section{N_("Essentials"), ic::kSparkle, std::move(first)});
+    s.insert(s.begin() + 1, Section{N_("Search results"), ic::kMagnifyingGlass, {}, nullptr, true});   // Find's; not in the column while empty
 
     // ---- the finer rows of a section behind its last one
     for (size_t i = 0; i < s.size(); ++i) {
         bool any = false;
         for (const Row& r : s[i].rows) any = any || r.advanced;
         if (!any) continue;
-        Row more = Choice("", kMore, "Finer and more technical settings of this section. \"Show advanced settings\" in About shows them in every section.",
-                          {{"0", "Hidden", ""}, {"1", "Shown", ""}});
+        Row more = Choice("", kMore, N_("Finer and more technical settings of this section. \"Show advanced settings\" in About shows them in every section."),
+                          {{"0", N_("Hidden"), ""}, {"1", N_("Shown"), ""}});
         more.get = [i] { return std::string(Sections()[i].more ? "1" : "0"); };
         more.set = [i](const std::string& v) {
             Sections()[i].more = v == "1";
@@ -950,10 +972,11 @@ void Jump(const char* section, const char* head) {
 }
 
 /* Letters and digits alone, small: "V-Sync" is "vsync" */
-std::string Plain(const std::string& t) {
-    std::string o;
-    for (const unsigned char ch : t)
-        if (std::isalnum(ch)) o += char(std::tolower(ch));
+std::string Plain(const std::string& t) {   // letters and figures in capitals, é and ü too (xsg_lang_upper)
+    std::string up(t.size() * 2 + 8, '\0'), o;
+    xsg_lang_upper(up.data(), up.size(), t.c_str());
+    for (const unsigned char ch : up)
+        if (std::isalnum(ch) || ch >= 0x80) o += char(ch);
     return o;
 }
 /* The rows that have every word of `q` in their name, what they do or their choices, under their sections' names */
@@ -962,7 +985,7 @@ void Seek(const std::string& q) {
     for (size_t at = 0; at < q.size();) {
         const size_t end = std::min(q.find(' ', at), q.size());
         std::string w = Plain(q.substr(at, end - at));
-        if (w.size() > 3 && w.back() == 's') w.pop_back();     // "subtitles" finds "Subtitle background"
+        if (w.size() > 3 && w.back() == 'S') w.pop_back();     // "subtitles" finds "Subtitle background"
         if (!w.empty()) words.push_back(w);
         at = end + 1;
     }
@@ -992,6 +1015,8 @@ void Seek(const std::string& q) {
             if (r.kind == Row::kHead || r.name == kMore || (r.shown && !r.shown())) continue;
             std::string hay = r.key + " " + r.name + " " + r.help + " " + r.cost;
             for (const Opt& o : r.opts) hay += std::string(" ") + o.label + " " + o.help;
+            hay += std::string(" ") + _(r.name) + " " + _(r.help) + " " + _(r.cost);   // and as the language says it
+            for (const Opt& o : r.opts) hay += std::string(" ") + _(o.label) + " " + _(o.help);
             hay = Plain(hay);
             bool all_ = true;
             for (const std::string& w : words) {
@@ -1007,14 +1032,14 @@ void Seek(const std::string& q) {
         }
     }
     if (found.empty()) {
-        Toast(("No setting has \"" + q + "\" in it.").c_str(), true);
+        Toast(TS("No setting has \"%s\" in it.", q.c_str()).c_str(), true);
         return;
     }
     all[1].rows = std::move(found);
     g_section = 1, g_sel[1] = 0, g_list[1] = List(), g_in_rows = true;
 }
 void Find() {
-    AskField("Find a setting", "A word from its name or from what it does.", "Find", false, 40, [](const std::string& q) {
+    AskField(_("Find a setting"), _("A word from its name or from what it does."), _("Find"), false, 40, [](const std::string& q) {
         Seek(q);
     });
 }
@@ -1026,7 +1051,7 @@ void Put(const Row& r, const std::string& v) {
     if (v == Value(r)) return;
     if (r.set) r.set(v);
     else xsgcfg::Set(r.key.c_str(), v);
-    if (const xsgcfg::Meta* m = MetaOf(r); m && !m->live) Toast("Restart the game to apply this.", false, false);
+    if (const xsgcfg::Meta* m = MetaOf(r); m && !m->live) Toast(_("Restart the game to apply this."), false, false);
 }
 int OptOf(const Row& r, const std::string& v) {
     for (size_t i = 0; i < r.opts.size(); ++i)
@@ -1038,16 +1063,16 @@ std::string Shown(const Row& r, const std::string& v) {
     case Row::kToggle:
     case Row::kChoice: {
         const int i = OptOf(r, v);
-        return i >= 0 ? r.opts[size_t(i)].label : r.kind == Row::kToggle ? (v == "0" || v == "off" ? "Off" : "On") : r.key.empty() ? "Custom" : v;
+        return i >= 0 ? _(r.opts[size_t(i)].label) : r.kind == Row::kToggle ? (v == "0" || v == "off" ? _("Off") : _("On")) : r.key.empty() ? _("Custom") : v;
     }
     case Row::kSlide: {
         const int n = std::atoi(v.c_str());
-        if (r.zero && n <= r.lo) return r.zero;
-        char b[32];
-        std::snprintf(b, sizeof b, r.fmt, r.whole ? (n * 100 + r.whole / 2) / r.whole : n);
+        if (r.zero && n <= r.lo) return _(r.zero);
+        char b[64];
+        TF(b, sizeof b, r.fmt, r.whole ? (n * 100 + r.whole / 2) / r.whole : n);   // a table's format: "%d%%", "%d%% in"
         return b;
     }
-    case Row::kPath: return v.empty() ? "Default" : v;
+    case Row::kPath: return v.empty() ? _("Default") : v;
     default: return v;
     }
 }
@@ -1096,7 +1121,7 @@ const char* NameOf(uint32_t mask) {
     for (const Section& s : Sections())
         for (const Row& r : s.rows)
             if (r.kind == Row::kBind && r.mask == mask) return r.name;
-    return "another button";
+    return N_("another button");
 }
 
 /* ------------------------------------------------------------- drawing */
@@ -1110,7 +1135,7 @@ float ChoiceW(const std::string& s, float room) { return std::min(TextW(kRow, s.
 
 /* What a slider's bar leaves free for its value: the same whatever the value is, so the bar never moves */
 float SlideRoom(const Row& r) {
-    return std::max(92.0f, r.zero ? TextW(kRow, r.zero) + 24 : 0.0f);
+    return std::max(92.0f, r.zero ? TextW(kRow, _(r.zero)) + 24 : 0.0f);
 }
 
 void Control(const Row& r, const R& q, Look l, bool can) {
@@ -1126,7 +1151,7 @@ void Control(const Row& r, const R& q, Look l, bool can) {
         Round(sw, focus ? Mix(Fade(c::kInk, 0.25f), c::kInk, t) : Mix(IM_COL32(255, 255, 255, 34), can ? c::kGold : c::kText3, t), 14);
         const float kx = sw.x + 14 + 28 * t;
         Disc(kx, sw.cy(), 10, focus ? Mix(c::kInk, c::kGold, t) : Mix(c::kText2, c::kInk, t));
-        Text(kRow, sw.x - 16, q.cy(), on ? ink : ink2, on ? "On" : "Off", kRt);
+        Text(kRow, sw.x - 16, q.cy(), on ? ink : ink2, on ? _("On") : _("Off"), kRt);
         break;
     }
     case Row::kChoice: {
@@ -1239,12 +1264,12 @@ void Detail(R r, const Row& row) {
     ui.a *= come;
     in.x += (1 - come) * 14;
     struct Back_ { float a; ~Back_() { ui.a = a; } } back_{keep};
-    in.top(Para(kHead, in.x, in.y, in.w, c::kText, row.name, 2) + 14);
+    in.top(Para(kHead, in.x, in.y, in.w, c::kText, _(row.name), 2) + 14);
     if (const char* why = row.off ? row.off() : nullptr) {
         Icon(kIcoS, ic::kInfo, in.x + 13, in.y + 15, c::kWarn);
-        in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, why, 3)) + 14);
+        in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kWarn, _(why), 3)) + 14);
     }
-    if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, row.help, 10) + 20);
+    if (*row.help) in.top(Para(kBody, in.x, in.y, in.w, c::kText2, _(row.help), 10) + 20);
     if (row.kind == Row::kBind) BindDetail(in, row.mask);
     else if (StickRow(row.key)) StickPicture(in);   // to see what the stick does, and a drifting one
     if (row.key == "display.hud_inset") {   // the window, small, with the HUD's parts where they stand now
@@ -1260,16 +1285,16 @@ void Detail(R r, const Row& row) {
     for (const Opt& o : row.opts) told = told || *o.help;
     if (told) {   // what each choice means: all of them where there is room
         float h = 0;
-        for (const Opt& o : row.opts) h += 34 + (*o.help ? Para(kBody, 0, 0, in.w - 16, 0, o.help, 4, false) : 0) + 12;
+        for (const Opt& o : row.opts) h += 34 + (*o.help ? Para(kBody, 0, 0, in.w - 16, 0, _(o.help), 4, false) : 0) + 12;
         const bool all = h < in.h - 190;
         for (const Opt& o : row.opts) {
             const bool on = o.value == v;
             if (!all && !on) continue;
-            const float ph = *o.help ? Para(kBody, 0, 0, in.w - 16, 0, o.help, 4, false) : 0;
+            const float ph = *o.help ? Para(kBody, 0, 0, in.w - 16, 0, _(o.help), 4, false) : 0;
             const R q = in.top(34 + ph, 12);
             Fill({q.x, q.y + 3, 3, q.h - 4}, on ? c::kGold : c::kLine);
-            Text(kRowB, q.x + 16, q.y + 16, on ? c::kGold : c::kText, o.label, kL, q.w - 16);
-            if (ph > 0) Para(kBody, q.x + 16, q.y + 34, q.w - 16, c::kText2, o.help, 4);
+            Text(kRowB, q.x + 16, q.y + 16, on ? c::kGold : c::kText, _(o.label), kL, q.w - 16);
+            if (ph > 0) Para(kBody, q.x + 16, q.y + 34, q.w - 16, c::kText2, _(o.help), 4);
         }
         in.top(6);
     }
@@ -1277,11 +1302,11 @@ void Detail(R r, const Row& row) {
         Icon(kIcoS, icon, in.x + 13, in.y + 15, col);
         in.top(std::max(30.0f, Para(kBody, in.x + 36, in.y, in.w - 36, c::kText2, s, 4)) + 12);
     };
-    if (*row.cost) note(ic::kGauge, row.cost, c::kText3);
+    if (*row.cost) note(ic::kGauge, _(row.cost), c::kText3);
     if (const xsgcfg::Meta* m = MetaOf(row)) {
-        if (!m->live) note(ic::kArrowsClockwise, "Applies after a restart.", c::kText3);
+        if (!m->live) note(ic::kArrowsClockwise, _("Applies after a restart."), c::kText3);
         if (row.kind != Row::kPath && row.kind != Row::kInfo && m->def != v) {
-            const std::string std_ = "Default: " + Shown(row, m->def);
+            const std::string std_ = TS("Default: %s", Shown(row, m->def).c_str());
             Text(kLabel, in.x, r.b() - 34, c::kText3, std_.c_str(), kL, in.w);
         }
     }
@@ -1289,7 +1314,7 @@ void Detail(R r, const Row& row) {
 
 /* What a press or a click on the row does. */
 void Activate(const Row& r) {
-    if (r.off && r.off()) { Toast(r.off(), true); return; }
+    if (r.off && r.off()) { Toast(_(r.off()), true); return; }
     switch (r.kind) {
     case Row::kToggle: Put(r, xsgcfg::GetBool(r.key.c_str()) ? "0" : "1"); Sfx(PM_SFX_OK); break;
     case Row::kChoice: {
@@ -1297,14 +1322,14 @@ void Activate(const Row& r) {
         Sfx(PM_SFX_OK);
         if (n == 2) { Put(r, r.opts[size_t(i == 0 ? 1 : 0)].value); break; }
         std::vector<std::string> names;
-        for (const Opt& o : r.opts) names.push_back(o.label);
-        AskChoice(r.name, names, [&r](int k) { Put(r, r.opts[size_t(k)].value); }, std::max(0, i));
+        for (const Opt& o : r.opts) names.push_back(_(o.label));
+        AskChoice(_(r.name), names, [&r](int k) { Put(r, r.opts[size_t(k)].value); }, std::max(0, i));
         break;
     }
     case Row::kAct:
     case Row::kNumber:
     case Row::kPath: Sfx(PM_SFX_OK); r.act(); break;
-    case Row::kBind: BindStart(r.mask, r.name, g_cell); break;
+    case Row::kBind: BindStart(r.mask, _(r.name), g_cell); break;
     default: break;
     }
 }
@@ -1339,16 +1364,16 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         const xsgcfg::Meta* m = MetaOf(r);
         const bool changed = m && r.kind != Row::kInfo && xsgcfg::Get(r.key.c_str()) != m->def;
         if (r.kind == Row::kBind) {
-            Hint(kOk, "Change");
-            Hint(kAlt, "Clear");
-            Hint(kAlt2, "More");
+            Hint(kOk, _("Change"));
+            Hint(kAlt, _("Clear"));
+            Hint(kAlt2, C_("more choices", "More"));
             if (Hit(kAlt)) BindClear(r.mask, g_cell);
-            if (Hit(kAlt2)) Sfx(PM_SFX_OK), BindMenu(r.mask, r.name);
+            if (Hit(kAlt2)) Sfx(PM_SFX_OK), BindMenu(r.mask, _(r.name));
         } else {
-            if (r.kind == Row::kPath) Hint(kOk, "Browse");
-            else if (r.kind != Row::kInfo && r.kind != Row::kKeys && r.kind != Row::kSlide) Hint(kOk, r.kind == Row::kAct ? "Select" : "Change");
+            if (r.kind == Row::kPath) Hint(kOk, _("Browse"));
+            else if (r.kind != Row::kInfo && r.kind != Row::kKeys && r.kind != Row::kSlide) Hint(kOk, r.kind == Row::kAct ? _("Select") : _("Change"));
             if (changed) {
-                Hint(kAlt, "Reset to default");
+                Hint(kAlt, _("Reset to default"));
                 if (Hit(kAlt)) Put(r, m->def), Sfx(PM_SFX_OK);
             }
         }
@@ -1382,11 +1407,11 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         if (r.kind == Row::kHead) {
             bool binds = false;                     // of the rows under it, some are keys
             for (int j = i + 1; j < n && rows[size_t(j)]->kind != Row::kHead; ++j) binds = binds || rows[size_t(j)]->kind == Row::kBind;
-            Heading(q.x + 16, q.b() - 19, r.name, binds ? 0 : q.w - 32);
+            Heading(q.x + 16, q.b() - 19, _(r.name), binds ? 0 : q.w - 32);
             if (binds) {
-                static const char* const k[] = {"Primary", "Secondary", "Controller"};
+                static const char* const k[] = {N_("Primary"), N_("Secondary"), N_("Controller")};   // TR: the heads of the key bindings' three columns
                 const float x = q.r() - 16 - cw, w = CellW(cw);
-                for (int j = 0; j < 3; ++j) Text(kMicro, x + float(j) * (w + 8) + w * 0.5f, q.b() - 19, c::kText3, k[j], kC);
+                for (int j = 0; j < 3; ++j) Text(kMicro, x + float(j) * (w + 8) + w * 0.5f, q.b() - 19, c::kText3, _(k[j]), kC);
             }
             continue;
         }
@@ -1399,9 +1424,9 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
         const R ctl{q.r() - (r.kind == Row::kBind ? 16 : kPad) - cw, q.y, cw, q.h};
         const bool arrows = r.kind == Row::kChoice || r.kind == Row::kNumber;
         const float text = arrows ? ctl.r() - 48 - ChoiceW(Shown(r, Value(r)), cw - 34) : ctl.x;    // the name has what the value leaves
-        Text(kRow, q.x + 16, q.cy(), InkOf(look == kCurrent ? kPlain : look, can), r.name, kL, text - q.x - 28);
+        Text(kRow, q.x + 16, q.cy(), InkOf(look == kCurrent ? kPlain : look, can), _(r.name), kL, text - q.x - 28);
         if (r.kind == Row::kBind) {
-            if (const int cell = BindCells(r, ctl, look); cell >= 0 && over) cell < 3 ? BindStart(r.mask, r.name, cell) : (Sfx(PM_SFX_OK), BindMenu(r.mask, r.name));
+            if (const int cell = BindCells(r, ctl, look); cell >= 0 && over) cell < 3 ? BindStart(r.mask, _(r.name), cell) : (Sfx(PM_SFX_OK), BindMenu(r.mask, _(r.name)));
             continue;
         }
         Control(r, ctl, look, can);
@@ -1435,23 +1460,23 @@ void Rows(const R& area, const std::vector<const Row*>& rows) {
 void ToTitle() {
     Send(Cmd{PM_CORE_TITLE}, [](const PmReply& r) { if (r.code == PM_OK) CloseMenu(); });
 }
-void QuitTitle() { AskYes("Quit to title?", "Unsaved progress will be lost.", "Quit", ToTitle, true); }
+void QuitTitle() { AskYes(_("Quit to title?"), _("Unsaved progress will be lost."), _("Quit"), ToTitle, true); }
 
 struct Entry { const char* name; const char* icon; int section; void (*act)(); bool gap; };
 void Column(const R& r) {
     std::vector<Entry> e;
     const bool alone = S().core.screen == PM_SCREEN_SYSTEM, paused = alone && InGame();   // paused: the pause page has the ways out
-    if (alone && !paused) e.push_back({"Back", ic::kPlay, -1, CloseMenu, false});
+    if (alone && !paused) e.push_back({N_("Back"), ic::kPlay, -1, CloseMenu, false});
     const std::vector<Section>& s = Sections();
     for (size_t i = 0; i < s.size(); ++i)
         if (Listed(s[i])) e.push_back({s[i].name, s[i].icon, int(i), nullptr, alone && !paused && e.size() == 1});
     bool gap = true;
-    if (!alone && InGame() && xsgui::PhotoReady(true)) e.push_back({"Photo mode", ic::kImage, -1, xsgui::PhotoLater, gap}), gap = false;
-    if (xsgmenu::RestartPending()) e.push_back({"Restart now", ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
+    if (!alone && InGame() && xsgui::PhotoReady(true)) e.push_back({N_("Photo mode"), ic::kImage, -1, xsgui::PhotoLater, gap}), gap = false;
+    if (xsgmenu::RestartPending()) e.push_back({N_("Restart now"), ic::kArrowsClockwise, -1, [] { Sections().back().rows.back().act(); }, gap}), gap = false;
     if (!paused) {
-        if (InTheater()) e.push_back({"Back to the Theater", ic::kHouse, -1, ToTitle, gap}), gap = false;
-        else if (InGame()) e.push_back({"Quit to title", ic::kHouse, -1, QuitTitle, gap}), gap = false;
-        e.push_back({"Quit to desktop", ic::kSignOut, -1, QuitDesktop, gap});
+        if (InTheater()) e.push_back({N_("Back to the Theater"), ic::kHouse, -1, ToTitle, gap}), gap = false;
+        else if (InGame()) e.push_back({N_("Quit to title"), ic::kHouse, -1, QuitTitle, gap}), gap = false;
+        e.push_back({N_("Quit to desktop"), ic::kSignOut, -1, QuitDesktop, gap});
     }
 
     const int n = int(e.size());
@@ -1498,7 +1523,7 @@ void Column(const R& r) {
         const Look l = g_col == i ? (g_in_rows ? kCurrent : kFocus) : Over(q) ? kHover : kPlain;
         Slab(q, l);
         Icon(kIcoS, x.icon, q.x + 26, q.cy(), InkOf(l));
-        Text(kRow, q.x + 52, q.cy(), InkOf(l), x.name, kL, q.w - 62);
+        Text(kRow, q.x + 52, q.cy(), InkOf(l), _(x.name), kL, q.w - 62);
     }
     if (e[size_t(g_col)].section >= 0) g_section = e[size_t(g_col)].section;
     if (g_section != was) g_drag.clear();
@@ -1506,7 +1531,7 @@ void Column(const R& r) {
         if (e[size_t(act)].section < 0) e[size_t(act)].act();
         else if (!ui.nav.click) g_in_rows = true, Eat(), Sfx(PM_SFX_OK);   // a click only shows the section
     }
-    if (!g_in_rows) Hint(kOk, e[size_t(g_col)].section >= 0 ? "Open" : "Choose");
+    if (!g_in_rows) Hint(kOk, e[size_t(g_col)].section >= 0 ? _("Open") : _("Choose"));
 }
 
 }  // namespace
@@ -1515,11 +1540,11 @@ bool InTheater() { return S().core.screen == PM_SCREEN_SYSTEM && S().core.arg ==
 void QuitToTitle() { InTheater() ? ToTitle() : QuitTitle(); }
 void QuitDesktop() {
     const bool loses = InGame() && !InTheater();
-    AskYes("Quit to desktop?", loses ? "Unsaved progress will be lost." : "", "Quit", [] { xsgmenu::Quit(); }, loses);
+    AskYes(_("Quit to desktop?"), loses ? _("Unsaved progress will be lost.") : "", _("Quit"), [] { xsgmenu::Quit(); }, loses);
 }
 bool RestartPending() { return xsgmenu::RestartPending(); }
 void RestartNow() { Sections().back().rows.back().act(); }
-const char* SysTitle() { return g_paused ? PauseTitle() : "Settings"; }
+const char* SysTitle() { return g_paused ? PauseTitle() : _("Settings"); }
 
 void ApplyLook(const char* value) {
     for (const Look_& l : kLooks)
@@ -1549,10 +1574,10 @@ void OutputDevices() {
     if (!row || (seen == xsgaudio::DevicesVersion() && want == chosen)) return;
     seen = xsgaudio::DevicesVersion(), chosen = want;
     names = xsgaudio::Devices();
-    row->opts = {{"", "System default", "Follows the system's choice, also when it changes."}};
+    row->opts = {{"", N_("System default"), N_("Follows the system's choice, also when it changes.")}};
     for (const std::string& n : names) row->opts.push_back({n, n.c_str(), ""});
     if (!want.empty() && std::find(names.begin(), names.end(), want) == names.end())
-        row->opts.push_back({want, chosen.c_str(), "Not connected. The system default plays until it is back."});
+        row->opts.push_back({want, chosen.c_str(), N_("Not connected. The system default plays until it is back.")});
 }
 
 void PageSystem(const R& body) {
@@ -1589,26 +1614,26 @@ void PageSystem(const R& body) {
         if (!AchOn() && !std::strcmp(Sections()[size_t(g_section)].name, "Achievements")) {   // one switch alone over an empty page
             R e = b.in(12, 12);
             e.top(float(rows.size()) * kRowH);
-            Empty(e, ic::kStar, "Achievements unlock as you play once this is on.");
-            Text(kLabel, e.cx(), e.cy() + 66, c::kText3, "They show on the Progress page, each with its badge.", kC, e.w - 40);
+            Empty(e, ic::kStar, _("Achievements unlock as you play once this is on."));
+            Text(kLabel, e.cx(), e.cy() + 66, c::kText3, _("They show on the Progress page, each with its badge."), kC, e.w - 40);
         }
     }
     if (!rows.empty()) Detail(detail, *rows[size_t(std::clamp(g_sel[g_section], 0, int(rows.size()) - 1))]);
     if (g_in_rows) {
-        Hint(kBack, "Back");
+        Hint(kBack, _("Back"));
         if (Back()) g_in_rows = false;
     } else {
         if (pause) {                // to the pause page, not out
-            Hint(kBack, "Back");
+            Hint(kBack, _("Back"));
             if (Back()) g_paused = true, PauseBack();
         }
-        Hint(kAlt, "Find a setting");
+        Hint(kAlt, _("Find a setting"));
         if (Hit(kAlt) && !ui.block) Find();
     }
-    Hint(kNextSub, "Next section");
+    Hint(kNextSub, _("Next section"));
     BindDraw();
 }
 
-const char* BindName(uint32_t target) { return NameOf(target); }
+const char* BindName(uint32_t target) { return _(NameOf(target)); }
 
 }  // namespace pcui

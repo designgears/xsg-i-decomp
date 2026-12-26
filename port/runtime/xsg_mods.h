@@ -34,7 +34,8 @@ enum {
     XSG_MOD_TABLES = 4,     /* tables/: items, enemies, shops as CSV */
     XSG_MOD_TEXTURES = 8,   /* textures/: texture packs (the new graphics engine) */
     XSG_MOD_FONTS = 16,     /* fonts/: .ttf / .otf for letters the interface's fonts lack */
-    XSG_MOD_KINDS = 5
+    XSG_MOD_UI = 32,        /* ui/: the port's own words in a language, <code>.po (xsg_lang.h) */
+    XSG_MOD_KINDS = 6
 };
 
 typedef struct XsgMod {
