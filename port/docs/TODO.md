@@ -777,6 +777,12 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   gains nothing on screen yet. At its own size it needs a way past the GS (the picture to the renderer as a texture of its own), and
   above 1920x1080 a decoder on more than one thread (3840x2160: 41 ms a picture on one core). Seen in the game at 1280x720 only; not on a
   Steam Deck.
+- Mods' sounds as WAV and films (MODS.md, Sound, music, voices and films; 2026-12-25): checked in the silent recording,
+  not heard: a voice stream (s191000), an effect (REGIST.SWD 18, made smaller to fit), a piece as one looped WAV (the
+  field's ENV_KOU01, from its scene's archive), films from `xsg_film.py` (shorter, 40 s against 27 s, 23 MB against
+  20 MB, 16:9 with bars). Not checked: a `.vdm`, a file of several banks (`yamamoto/snd/sed/*.bin`), a voice line with
+  lips, a piece's WAV through a fight (its fade and pause), a fourth piece
+  replacing one, anything on Windows. A piece's WAV is not panned by the piece.
 - Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle does not guard, steal or
   analyse, and does not hold its Boosts back for a burst before an enemy heals; its A.G.W.S., move and Ether rules are
   seen only in cf0740, cf2170, cf3130 and the test rooms. Its helper and "cannot be hurt" aims (2026-12-25) are not yet

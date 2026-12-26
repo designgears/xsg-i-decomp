@@ -9,6 +9,7 @@
  */
 #include "xsg_mods.h"
 #include "xsg_mods_game.h"
+#include "xsg_mods_sound.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
 
@@ -104,6 +105,16 @@ int xsg_mod_open(const char *path)
     snprintf(name, sizeof name, "%.*s", len, path);
     path = name;
     snprintf(rel, sizeof rel, "files/%s", path);
+    unsigned char *mem;
+    uint32_t size;
+    const char *mod;
+    if (xsg_mods_sound_file(path, &mem, &size, &mod)) {   /* WAVs made into the disc's format (mods_sound.c) */
+        const int fd = slot(NULL, mem, size, path);
+        if (fd < 0)
+            free(mem);
+        xsg_inspect_mod(path, mod);
+        return fd;
+    }
     if (xsg_mods_find(rel, file, sizeof file)) {
         FILE *f = xsg_mods_fopen(file, "rb");
         long size = -1;
@@ -115,6 +126,10 @@ int xsg_mod_open(const char *path)
                 fclose(f);
             return -1;
         }
+        if (!xsg_mods_film_ok(path, file, f)) {
+            fclose(f);
+            return -1;
+        }
         const int fd = slot(f, NULL, (uint32_t)size, path);
         if (fd < 0)
             fclose(f);
@@ -122,8 +137,6 @@ int xsg_mod_open(const char *path)
         xsg_inspect_mod(path, file);
         return fd;
     }
-    unsigned char *mem;
-    uint32_t size;
     if (xsg_text_file(path, &mem, &size) || xsg_tables_file(path, &mem, &size)) {
         const int fd = slot(NULL, mem, size, path);
         if (fd < 0)

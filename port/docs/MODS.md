@@ -85,24 +85,78 @@ put under `files/`, and once a mod's file is used instead, the row says "mod" an
 
 ### Sound, music, voices and films
 
-They are files like any other, and the game streams the big ones (voices, the scenes' music, films) from a mod's file the
-way it streams them from the disc. A replacement must have the original's format:
+A mod can bring sounds as WAV files: 16-bit PCM, any rate from 4000 to 192000 Hz, mono or stereo (what most editors
+write as "WAV, 16-bit"). The game makes them into the disc's format as it loads them, so the scenes keep their timing,
+and the game's own panning, volume settings, subtitles and lips work as with the disc's sounds. FLAC, Ogg, MP3 and the
+like are not taken: make a WAV of them first (`convert`, below).
 
-- music and sound effects: the sound driver's sequences and their banks (`sound/smd/*.SMD`, `sound/sed/*.SWD` and
-  `*.SED`; the battles' music is `yamamoto/snd/smd/BATTLE1.SMD` to `BATTLE3` with their `.SWD`, the U.M.N.'s
-  `sound/smd/Umnmode.SMD`);
-- a scene's voices with its sound: streams, `sound/vda/s1NNNNN.vds` (PS2 VAG ADPCM, stereo; the
-  opening's first scene plays `s191000.vds`), and a few `.vdm`;
-- films: `.pss` (MPEG-2 video with ADPCM sound) and `.ipu`. Keep the original's rate. A `.pss` may have another
-  picture size than the disc's 512x448: it is shown at its own shape (the aspect in its sequence header) within the 4:3
-  frame at 512x448, so more than 512x448 gains nothing yet, and above 1920x1080 it cannot be decoded in time. A film's
-  subtitles are part of its picture. They are in `files/movie/mpeg2/` by the disc's names: the opening's is
-  `prologue.pss`, a scene's `1001_1.pss` and so on. The log says what a film's file replaced and, when it closes, how
-  much of it was read.
+To get the disc's sounds as WAV, to start from or to find what is where (Python 3, an .iso):
 
-Its length may differ from the original's. What does not work: a different format (an .ogg, an .mp4). The game has no
-decoder for those, and the timing of scenes is tied to the streams; that would need a converter outside the game, which
-does not exist yet.
+```
+python port/tools/mods/xsg_sound.py list    game.iso 'sound\vda\*'         the streams, how long, which scene plays them
+python port/tools/mods/xsg_sound.py list    game.iso 'sound\sed\REGIST.SWD' a bank's sounds: number, name, rate, loop
+python port/tools/mods/xsg_sound.py export  game.iso 'sound\sed\REGIST.SWD' mymod/files/   as WAV, named as a mod takes them
+python port/tools/mods/xsg_sound.py convert in.flac out.wav [--rate 48000] [--mono] [--loop START END]
+python port/tools/mods/xsg_sound.py check   game.iso mymod/              what the game will make of the mod's WAVs
+```
+
+`export` writes the files where a mod's `files/` wants them and puts each sound's loop into its WAV (the `smpl` chunk
+most editors keep). `convert` uses your own ffmpeg (it must be in PATH; the port does not come with one). Where a WAV
+goes:
+
+- **A voice stream** (a scene's voices with their sound): `files/sound/vda/s1NNNNN.wav` replaces `s1NNNNN.vds`
+  (stereo; a mono WAV is played on both sides), and `NAME.wav` beside a `.vdm` replaces that one. The opening's first
+  scene plays `s191000.vds`; `list` names the scene of most streams. A stream plays once, at the rate its scene asks
+  for (most at 48000 Hz; a WAV of another rate is converted). Make it as long as the disc's, with the words where
+  they were: the scene's subtitles and lips go by the scene's clock, not by the file. A shorter one is followed by
+  silence up to the disc's length, so the scene goes on as before; a longer one plays on as far as the scene lets it.
+- **A sound effect, or a note of the music**: the sound driver's banks (`sound/sed/*.SWD`, a piece's `sound/smd/*.SWD`,
+  the battles' `yamamoto/snd/smd/BATTLE1.SWD` to `BATTLE3`) hold numbered sounds. Sound NN of a bank is replaced by
+  `files/<the bank's path>/NN.wav`, the bank's path as a folder: `files/sound/sed/REGIST.SWD/18.wav`. Anything after
+  the number is for you (`18 cl03gain_loop.wav`). A file with several banks (`yamamoto/snd/sed/*.bin`) takes
+  `B-NN.wav`, bank B (from 0) as `list` shows them. The game plays a sound at its own pitches (a piece's notes, an
+  effect's pitch), so make the WAV sound as the exported one does at the same place; any rate is tuned to match.
+  The sounds of one bank share the room the disc's took, as the sound chip's memory is planned by the game: if the
+  new ones are bigger, they are all made a little lower in rate until they fit (the log says to which, and `check`
+  says it before you start the game).
+- **Loops**: a sound loops if its WAV has a loop (`smpl` chunk), from its start to its end; the disc's looped sounds
+  come out of `export` with theirs. Or say it in `sound.txt` in the mod's folder, a line per WAV, in frames of the WAV:
+  `sound/sed/REGIST.SWD/18.wav = loop 26460 52920` (the end may be left out: the WAV's end), or `= noloop` to drop
+  the WAV's own loop. The sound chip loops by blocks of 28 frames, so a loop's ends move to the nearest block (at 48000 Hz,
+  0.6 ms at most).
+- **Music**: the music is sequences (`sound/smd/*.SMD`, the battles' `yamamoto/snd/smd/*.SMD`: notes, like a MIDI
+  file) played on a bank's sounds. A whole piece can be one WAV: `files/sound/smd/ENV_ELS02B.wav` is played in place
+  of the notes of `ENV_ELS02B.SMD` ("Escape!"), `files/yamamoto/snd/smd/BATTLE1.wav` in place of the battles'. `list`
+  gives the pieces that have a title. The piece still runs, unheard, so it starts, fades, pauses and stops where the
+  game has it, and the WAV follows it: it starts from its beginning when the piece does, at the piece's volume and the
+  player's music volume. Loop it as above (`smpl`, or `sound.txt`: `sound/smd/ENV_ELS02B.wav = loop 441000`), or it
+  plays once and is silent after its end. A field takes its piece out of its scene's archive, not from the `.SMD`
+  file, and the WAV is still found: by the piece's header, which is the same in both. The game holds three such
+  pieces in memory at once (about 11 MB a minute of music each); a fourth replaces one that is not playing. To change
+  a piece's instruments only, replace the sounds of its `.SWD` as above; the `.SMD` itself can be replaced too, by a
+  sequence in the driver's format.
+- **Films**: `.pss` (MPEG-2 video with ADPCM sound), in `files/movie/mpeg2/` by the disc's names: the opening's is
+  `prologue.pss`, a scene's `1001_1.pss` and so on (`xsg_files.py list game.iso 'movie\*'`). Make one from any video
+  (MP4, MKV, ...) with its sound track:
+
+  ```
+  python port/tools/mods/xsg_film.py make mine.mkv mymod/files/movie/mpeg2/prologue.pss
+  python port/tools/mods/xsg_film.py make mine.mp4 out.pss --fill --bitrate 8M --start 12 --length 30 --sound other.flac
+  python port/tools/mods/xsg_film.py info out.pss                      size, rate, length, its sound
+  ```
+
+  It uses your own ffmpeg (in PATH; the port does not come with one) and makes what the game plays: 512 x 448 pictures
+  at 29.97 a second, shown on a 4:3 screen, a wide video with black bars above and below (`--fill`: cut to fill it
+  instead), the sound at 48000 Hz stereo, made as long as the pictures. A film may be longer or shorter than the
+  disc's, and larger: the scene after it starts when it ends. Its subtitles are part of its picture, so burn them in
+  (ffmpeg's `subtitles` filter) if it needs any. A film of another size is
+  taken too: it is shown at its own shape within the 4:3 frame at 512 x 448, so a larger one gains nothing on screen yet,
+  and above 1920 x 1080 it cannot be decoded in time. The log says what a film's file replaced and, when it closes, how much
+  of it was read. `.ipu` films are replaced as they are, in the disc's format.
+
+A WAV the game cannot take is named in the log with what is wrong with it, in words (`[mods] ...: it is 24-bit; the game
+takes 16-bit PCM`), and the disc's sound is played instead. A file in the disc's format (`.vds`, `.SWD`, ...) still replaces the
+disc's file as it is, and a bank's WAVs are made into it when both are there.
 
 ### Models
 
@@ -236,9 +290,11 @@ it is loaded: a few milliseconds for a scene.
 | `port/runtime/xsg_mods.h`, `mods.c` | the folders, `mod.ini`, the order and the switches, which mod has which file; both processes |
 | `port/runtime/mods_game.c` | the game's side: files/, texts and tables, as host files (`xglCdGetFilePos`, `src/main/xgl_cd.c`) |
 | `port/runtime/mods_text.c` | the .po files, the game's text codes, the patching of `.evt` (Java classes), `.uml`, `.txt`, `.lst`; the names (`xsg_text_name`, asked by `pcmenu/pm_common.c pm_text`) |
+| `port/runtime/mods_sound.c` | WAVs made into the disc's formats as they are opened: a stream (`.vds`, `.vdm`) at the rate the scene plays it (`xsg_mod_stream_pitch`, from `src/main/xgl_sound.c`), a bank's sounds (`.SWD`) in the room the disc's took; a piece's WAV found when the game sends the piece (`xsg_mods_music_sent`, `xglSoundSendSmd2`); a mod's film checked for its size (`xsg_mods_film_ok`) |
+| `port/runtime/mods_music.c` | a piece's WAV played by the mixer (`iop_sound.c` `render`) in place of its notes, which are made silent (`SPU2_QUIET`): it follows the piece's start (`SsdStartSequence`), volume and fades (`SsdGetSeqMix`, `src/audio/ssd/ssd_seq.c`) |
 | `port/runtime/mods_tables.c` | tables/: the columns (which `xsg_tables.py` reads from there), the .csv reader, the one place where a mod changes enemies |
 | `port/gpu/pcui/page_mods.cpp` | the Mods page, and the fonts/ |
-| `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py` | the tools above |
+| `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py`, `xsg_sound.py`, `xsg_film.py` | the tools above |
 
 `xsg_mods_find("textures/ab12.png", path, size)` gives the file of the first mod in use that has it;
 `xsg_mods_each(XSG_MOD_TEXTURES, fn, ctx)` lists them; `xsg_mods_gen()` rises when anything changes.

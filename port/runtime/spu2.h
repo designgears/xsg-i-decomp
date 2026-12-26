@@ -61,7 +61,7 @@ void spu2_render(int16_t *out, int frames);
 /* The player's volumes, Q15 (32768 = unity), by voice class (AutoDMA is SPU2_VOICE).  Any
  * thread; ramped over 10 ms.  A key on gives a voice the class its place suggests (core 0
  * music, core 1 effects, its last four voices streams); the key-on callback may correct it. */
-enum { SPU2_MUSIC, SPU2_EFFECTS, SPU2_VOICE };
+enum { SPU2_MUSIC, SPU2_EFFECTS, SPU2_VOICE, SPU2_QUIET }; /* SPU2_QUIET: never heard (a mod's WAV plays instead) */
 void spu2_set_mix_gains(int music, int effects, int voice);
 void spu2_voice_class(int core, int voice, int cls);
 

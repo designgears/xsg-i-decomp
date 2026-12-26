@@ -709,3 +709,32 @@ int SsdGetSeqRounds(int sequenceId, int *volume, int *rounds)
     *rounds = least;
     return (sequence->flags & 0x8000) && playing != 0;
 }
+
+/* The PC port's mods (port/runtime/mods_music.c, through iop_sound.c): a WAV played in place of a piece's notes.
+   The n-th sequence the driver holds, from 0; returns 0 past the last.  *data: its music data ("smdm"; the checksum at
+   4 names the piece); *playing: 1 while it plays; *gain: how loud it plays, 0..16383 as SsdSetMidiDeviceOutputVolume
+   reckons its device's (the master volume, which the game fades and pauses by, times the output volume). */
+int SsdGetSeqMix(int n, const void **data, int *playing, int *gain)
+{
+    SsdSequence *sequence = SsdWork.sequenceHead;
+    while (sequence != 0 && n-- > 0)
+        sequence = sequence->next;
+    if (sequence == 0)
+        return 0;
+    *data = sequence->data;
+    *playing = (sequence->flags & 0x8000) != 0;
+    *gain = ((sequence->masterVolume.value >> 16) + 1) * (sequence->outputVolume + 1) - 1;
+    return 1;
+}
+
+/* ... and the music data of the sequence that a voice's channel (SsdVoice's owner) belongs to; 0: none. */
+const void *SsdChannelSeqData(const void *channel)
+{
+    SsdSequence *sequence;
+    int index;
+    for (sequence = SsdWork.sequenceHead; sequence != 0; sequence = sequence->next)
+        for (index = 0; index < sequence->trackCount; index++)
+            if ((const void *)sequence->tracks[index].channel == channel)
+                return sequence->data;
+    return 0;
+}

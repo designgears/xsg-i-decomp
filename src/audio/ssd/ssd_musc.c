@@ -141,6 +141,10 @@ int SsdPlaySequence(void *data, int volume, int fade);
 int SsdCheckSequence(int sequenceId);
 int SsdDisposeSequence(int sequenceId);
 void SsdPauseSequence(int sequenceId, int fade);
+#ifdef PORT_HOST
+/* The PC port's mods (port/runtime/mods_music.c): a piece starts from its beginning, and so does a WAV in its place. */
+void xsg_mods_seq_start(void *data);
+#endif
 
 int SsdPlaySequence(void *data, int volume, int fade)
 {
@@ -283,6 +287,9 @@ void SsdStartSequence(int sequenceId, int volume, int fade)
     }
     SsdInitSequence(sequence);
     SsdInitMusicTrackRec(sequence);
+#ifdef PORT_HOST
+    xsg_mods_seq_start(sequence->data);
+#endif
     sequence->playbackState = 0;
     sequence->flags |= 0x100;
     SsdSetSeqMasterVolume(sequenceId, volume, fade);

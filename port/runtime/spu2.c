@@ -91,8 +91,8 @@ static uint16_t ram[SPU2_RAM_BYTES / 2];
 static core_t C[2];
 /* The player's volumes (port/docs/MENU.md), Q15 (32768 = unity), per voice class; the
  * AutoDMA PCM input is a stream too.  A change is ramped over at most 10 ms. */
-static volatile int32_t gain_want[3] = {32768, 32768, 32768};
-static int32_t gain_now[3] = {32768, 32768, 32768}, gain_from[3], gain_to[3];
+static volatile int32_t gain_want[4] = {32768, 32768, 32768, 0};
+static int32_t gain_now[4] = {32768, 32768, 32768, 0}, gain_from[4], gain_to[4];
 #define GAIN_SLEW 68 /* per sample: full scale in 10 ms */
 static const int16_t (*feed)[4]; /* spu2_stream_feed: the outside voices' next samples */
 static void (*irq_cb)(int core);
@@ -871,7 +871,7 @@ void spu2_render(int16_t *out, int frames)
     static int32_t l0[BLOCK], r0[BLOCK], l1[BLOCK], r1[BLOCK];
     while (frames > 0) {
         const int n = frames < BLOCK ? frames : BLOCK;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             gain_from[i] = gain_now[i];
             gain_to[i] = gain_now[i] = toward(gain_now[i], gain_want[i], GAIN_SLEW * n);
         }

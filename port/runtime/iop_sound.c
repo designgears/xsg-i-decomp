@@ -44,6 +44,7 @@
 #include "iop_sound_view.h"
 #include "spu2.h"
 #include "stream_sync.h"
+#include "xsg_mods_sound.h"
 #include "xsg_rt.h"
 
 #define RATE 48000
@@ -654,8 +655,10 @@ static void on_keyon(int core, int voice, uint32_t ssa, uint16_t pitch)
             stream_begin();
         spu2_voice_outside(voice);
     } else {
-        /* effects may sound on either core, and so may music */
-        spu2_voice_class(core, voice, ssd_voice_track(core * 24 + voice) ? SPU2_EFFECTS : SPU2_MUSIC);
+        /* effects may sound on either core, and so may music; a piece a mod's WAV plays is not heard (mods_music.c) */
+        const int n = core * 24 + voice;
+        spu2_voice_class(core, voice, ssd_voice_track(n) ? SPU2_EFFECTS
+                                      : xsg_mods_music_voice(ssdiop_SsdWork.voices[n].channel) ? SPU2_QUIET : SPU2_MUSIC);
     }
     if (log_on)
         snd_log_keyon(core, voice, ssa, pitch);
@@ -985,6 +988,7 @@ static void render(int frames, int16_t *out)
                 n = (int)until;
         }
         spu2_render(out, n);
+        xsg_mods_music_mix(out, n, class_gain[0]);
         out += 2 * n;
         frames -= n;
         if (T.running && T.handler) {

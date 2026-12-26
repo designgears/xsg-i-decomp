@@ -73,6 +73,7 @@ int SsdAddSequenceData(void *smd);
 void SsdDisposeSequence(int sequence);
 void xsg_music_heard(const void *smd); /* the PC port's music player (port/runtime/pcmenu/pm_music.c) */
 void xsg_inspect_sound(int music, int bank, const void *data, int handle); /* its inspector (port/runtime/inspect.cpp) */
+void xsg_mods_music_sent(const void *smd); /* a mod's WAV of the piece (port/runtime/mods_sound.c) */
 
 int xglSoundSendSmd2(void *smd, int bank)
 {
@@ -89,6 +90,7 @@ int xglSoundSendSmd2(void *smd, int bank)
     }
     result = 0xFFFF;
     if (smd != 0) {
+        xsg_mods_music_sent(smd);
         SsdAddSequenceData(smd);
         do {
         } while (SsdGetResultValue(&result) < 0);
@@ -671,6 +673,9 @@ void xglSoundStreamOpenPcm(int stream, int source)
 void SsdInitVagStreamStereo(int channel, int volume);
 void SsdPlayVagStream(int channel, int start, int loop);
 
+/* port/runtime/mods_sound.c: a mod's WAV for the stream is made at the rate it is played at */
+extern void xsg_mod_stream_pitch(int pitch);
+
 void xglSoundStreamOpenVagStereoParam(int stream, int source, int pitch, int volume)
 {
     SoundStreamState *state;
@@ -678,6 +683,7 @@ void xglSoundStreamOpenVagStereoParam(int stream, int source, int pitch, int vol
 
     if (stream == 0) {
         state = (SoundStreamState *) &SoundWork.effect_banks[16];
+        xsg_mod_stream_pitch(pitch);
         if ((source != 0) && (xglCdStreamOpen(state, source) >= 0)) {
             state->segment_size = 0x1000;
             xglCdStreamReadRing(state, 0x2000);
@@ -713,6 +719,7 @@ void xglSoundStreamOpenVagMultiParam(int stream, int source, int pitch, int volu
 
     if (stream == 0) {
         state = (SoundStreamState *) &SoundWork.effect_banks[16];
+        xsg_mod_stream_pitch(pitch);
         if ((source != 0) && (xglCdStreamOpen(state, source) >= 0)) {
             state->segment_size = 0x1000;
             xglCdStreamReadRing(state, 0x2000);
