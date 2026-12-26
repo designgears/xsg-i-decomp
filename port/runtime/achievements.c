@@ -12,6 +12,7 @@
  * Windows: encrypted for the Windows user with DPAPI, one file for both games there: the 64-bit one has xsg-gpu do it,
  * see token_write).
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,8 +28,11 @@
 #endif
 
 #include "ach_shared.h"
+#include "ach_proof.h"
+#include "ach_unsent.h"
 #include "gpu_ipc.h"
 #include "md5.h"
+#include "rc_api_runtime.h"
 #include "rc_client.h"
 #include "rc_consoles.h"
 #include "xsg_rt.h"
@@ -72,9 +76,8 @@ static unsigned serial;
  * achievements were switched on; a login or a set that failed for it is asked for again at retry_at (seconds) */
 static int net_bad, net_told;
 static time_t retry_at, retry_wait;
-/* the unlocks rc_client has not had through to the server yet (it tries again until the game is closed) */
-static uint32_t unsent[32];
-static int unsent_n;
+/* unlocks of an earlier run that are on their way to the server now, before the set is asked for (send_before) */
+static int before_left, before_sent, before_tossed;
 
 /* the requests in flight: one per slot, and those waiting for a free one */
 struct req {
@@ -183,6 +186,7 @@ static void RC_CCONV token_sealed(const rc_api_server_response_t *r, void *gen)
 }
 
 static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, void *ud);
+static void unsent_open(const char *user, const char *token);
 
 static void RC_CCONV token_opened(const rc_api_server_response_t *r, void *gen)
 {
@@ -190,6 +194,7 @@ static void RC_CCONV token_opened(const rc_api_server_response_t *r, void *gen)
     if ((uintptr_t)gen != token_gen || status != ACH_ST_LOGGING_IN)
         return;   /* a password login or a logout came first */
     if (r->http_status_code == 200 && token_parse(r->body, r->body_length, user, sizeof user, token, sizeof token)) {
+        unsent_open(user, token);
         rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
         wipe(token, sizeof token);
     } else {
@@ -471,12 +476,9 @@ static void pump_net(void)
         if (!local)
             net_bad = code <= 0 || code == 429 || code >= 500;
         const char *a = !net_bad && q->post && !strncmp(q->post, "r=awardachievement&", 19) ? strstr(q->post, "&a=") : NULL;
-        for (int k = 0; a && k < unsent_n; k++)
-            if (unsent[k] == (uint32_t)strtoul(a + 3, NULL, 10)) {
-                unsent[k] = unsent[--unsent_n];   /* answered: it has arrived, refused or not */
-                rows_dirty = 1;
-                break;
-            }
+        /* answered: it has arrived, refused or not; only a login refused says nothing about the unlock */
+        if (a && code != 401 && code != 403 && xsg_ach_unsent_drop((uint32_t)strtoul(a + 3, NULL, 10)))
+            rows_dirty = 1;
         __atomic_store_n(&s->state, ACH_SLOT_FREE, __ATOMIC_RELEASE);
         answer(q, code, body ? body : "", body ? n : 0);
         if (local && body)
@@ -538,7 +540,7 @@ static void net_lost(const char *what)
 {
     say("%s", what);
     if (!net_told)
-        notice(ACH_NOTE_ERROR, "No connection to RetroAchievements", "Unlocks are kept and sent once it is back.", NULL, 0);
+        notice(ACH_NOTE_ERROR, "No connection to RetroAchievements", "Unlocks are kept on this PC and sent once it is back.", NULL, 0);
     net_told = 1;
 }
 
@@ -562,7 +564,7 @@ static void badge_of(const rc_client_achievement_t *a, int locked, char *out, si
 static void fill_rows(AchState *st)
 {
     st->rows = 0;
-    st->pending = (uint32_t)unsent_n;
+    st->pending = (uint32_t)xsg_ach_unsent_n();
     if (!client || !rc_client_is_game_loaded(client))
         return;
     rc_client_achievement_list_t *l = rc_client_create_achievement_list(client, RC_CLIENT_ACHIEVEMENT_CATEGORY_CORE,
@@ -680,6 +682,28 @@ static void RC_CCONV game_loaded(int result, const char *error, rc_client_t *c, 
     }
 }
 
+/* A sentence about the unlocks from before, in the settings and as a notice */
+static void before_said(const char *format, ...)
+{
+    char line[160];
+    va_list a;
+    va_start(a, format);
+    vsnprintf(line, sizeof line, format, a);
+    va_end(a);
+    say("%s", line);
+    notice(ACH_NOTE_INFO, "Unlocks from last time", line, NULL, 0);
+}
+
+/* The unlocks not sent yet, signed with this token */
+static void unsent_open(const char *user, const char *token)
+{
+    char path[1024];
+    beside_settings(path, sizeof path, "achievements.unsent");
+    if (!xsg_ach_unsent_open(path, sh->host, user, token))
+        before_said("%s", "The file with the unlocks still to be sent was changed outside the game, so it was thrown away.");
+    rows_dirty = 1;
+}
+
 static int login_token(void)
 {
     char user[128], token[256];
@@ -687,24 +711,143 @@ static int login_token(void)
     const int got = token_read(user, sizeof user, token, sizeof token);
     if (got != 1)
         return got;
+    unsent_open(user, token);   /* now: if this token is refused, the next one signs them anew */
     rc_client_begin_login_with_token(client, user, token, logged_in, NULL);
     wipe(token, sizeof token);
     return 1;
 }
 
+static int have_hash(void)
+{
+    if (hash[0] || disc_hash(hash))
+        return 1;
+    status = ACH_ST_NO_SET;
+    say("%s", "The disc's program could not be read for its hash.");
+    return 0;
+}
+
 static void load_game(void)
 {
     char path[1024];
-    if (!hash[0] && !disc_hash(hash)) {
-        status = ACH_ST_NO_SET;
-        say("%s", "The disc's program could not be read for its hash.");
+    if (!have_hash())
         return;
-    }
     status = ACH_ST_LOADING;
     dirty = 1;
     beside_settings(path, sizeof path, "achievements_addresses.txt");
     xsg_ach_map_begin(path, "Xenosaga Episode I", hash);
     rc_client_begin_load_game(client, hash, game_loaded, NULL);
+}
+
+/* One of them is dealt with; after the last one, the set for playing */
+static void before_done(void)
+{
+    if (--before_left)
+        return;
+    if (before_tossed)
+        before_said("%d unlock%s kept on this PC did not match the game and %s thrown away.", before_tossed,
+                    before_tossed == 1 ? "" : "s", before_tossed == 1 ? "was" : "were");
+    if (before_sent)
+        before_said("%d unlock%s earned without a connection %s now sent.", before_sent, before_sent == 1 ? "" : "s",
+                    before_sent == 1 ? "is" : "are");
+    load_game();
+}
+
+static void RC_CCONV before_answered(const rc_api_server_response_t *r, void *gen)
+{
+    if ((uintptr_t)gen != token_gen)
+        return;                 /* logged out or switched off meanwhile */
+    before_sent += r->http_status_code == 200;
+    before_done();
+}
+
+static void before_send(const rc_client_user_t *u, const AchUnsent *a)
+{
+    const rc_api_host_t at = {sh->host[0] ? sh->host : NULL, NULL};
+    const int64_t ago = (int64_t)time(NULL) - a->when;
+    rc_api_award_achievement_request_t want = {0};
+    rc_api_request_t q;
+    want.username = u->username;
+    want.api_token = u->token;
+    want.achievement_id = a->id;
+    want.game_hash = a->hash;
+    want.seconds_since_unlock = ago > 0 ? (uint32_t)(ago < 0x7fffffff ? ago : 0x7fffffff) : 0;
+    if (rc_api_init_award_achievement_request_hosted(&q, &want, &at) == RC_OK)
+        server_call(&q, before_answered, (void *)(uintptr_t)token_gen, client);
+    else
+        before_done();
+    rc_api_destroy_request(&q);
+}
+
+static const char *definition(const rc_api_fetch_game_sets_response_t *g, uint32_t id)
+{
+    for (uint32_t i = 0; i < g->num_sets; i++)
+        for (uint32_t k = 0; k < g->sets[i].num_achievements; k++)
+            if (g->sets[i].achievements[k].id == id)
+                return g->sets[i].achievements[k].definition;
+    return NULL;
+}
+
+/* The set as the server has it: each unlock's kept state has to earn its achievement by the set's own conditions */
+static void RC_CCONV sets_answered(const rc_api_server_response_t *r, void *gen)
+{
+    const rc_client_user_t *u = rc_client_get_user_info(client);
+    rc_api_fetch_game_sets_response_t g;
+
+    if ((uintptr_t)gen != token_gen)
+        return;
+    const int got = rc_api_process_fetch_game_sets_server_response(&g, r);
+    if (u && got == RC_OK && g.response.succeeded && g.num_sets) {
+        before_sent = before_tossed = 0;
+        before_left = 1;        /* this loop's own */
+        for (int i = 0; i < xsg_ach_unsent_n();) {
+            const AchUnsent *a = xsg_ach_unsent(i);
+            const char *d = definition(&g, a->id);
+            if (strcmp(a->hash, hash)) {        /* another disc's: when that one is played */
+                i++;
+            } else if (!d || !xsg_ach_proof_check(a->proof, d)) {
+                xsg_logf("[ach] unlock %u kept on this PC %s: thrown away\n", a->id,
+                         d ? "does not match the game's state" : "is not in the set");
+                xsg_ach_unsent_drop(a->id);
+                before_tossed++;
+                rows_dirty = 1;
+            } else {
+                before_left++;
+                before_send(u, a);
+                i++;
+            }
+        }
+        before_done();
+    } else {
+        load_game();            /* says what is wrong and asks again later; the unlocks wait on */
+    }
+    rc_api_destroy_fetch_game_sets_response(&g);
+}
+
+/* First what an earlier run could not send, then the set: its list then has them unlocked already */
+static void begin_set(void)
+{
+    const rc_client_user_t *u = rc_client_get_user_info(client);
+    const rc_api_host_t at = {sh->host[0] ? sh->host : NULL, NULL};
+    rc_api_fetch_game_sets_request_t want = {0};
+    rc_api_request_t q;
+
+    if (!u || !xsg_ach_unsent_n()) {
+        load_game();
+        return;
+    }
+    if (!have_hash())
+        return;
+    want.username = u->username;
+    want.api_token = u->token;
+    want.game_hash = hash;
+    if (rc_api_init_fetch_game_sets_request_hosted(&q, &want, &at) == RC_OK) {
+        status = ACH_ST_LOADING;
+        dirty = 1;
+        server_call(&q, sets_answered, (void *)(uintptr_t)token_gen, client);
+    } else {
+        load_game();
+    }
+    rc_api_destroy_request(&q);
 }
 
 static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, void *ud)
@@ -732,7 +875,8 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
     retry_wait = 0;
     status = ACH_ST_READY;
     say("Logged in as %s.", u->display_name);
-    load_game();
+    unsent_open(u->username, u->token);
+    begin_set();
 }
 
 static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
@@ -744,8 +888,7 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
     case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
         badge_of(e->achievement, 0, badge, sizeof badge);
         xsg_logf("[ach] unlocked %u \"%s\" (%u points)\n", e->achievement->id, e->achievement->title, e->achievement->points);
-        if (unsent_n < (int)(sizeof unsent / sizeof *unsent))
-            unsent[unsent_n++] = e->achievement->id;
+        xsg_ach_unsent_add(e->achievement->id, hash, xsg_ach_proof_make(e->achievement));
         notice(ACH_NOTE_UNLOCK, e->achievement->title, e->achievement->description, badge, e->achievement->points);
         break;
     case RC_CLIENT_EVENT_GAME_COMPLETED: {
@@ -757,7 +900,7 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
         say("The server refused: %s", e->server_error && e->server_error->error_message ? e->server_error->error_message : "");
         break;
     case RC_CLIENT_EVENT_DISCONNECTED:
-        net_lost("No connection to the server. Unlocks are sent when it is back, until the game is closed.");
+        net_lost("No connection to the server. Unlocks are kept on this PC and sent when it is back.");
         break;
     case RC_CLIENT_EVENT_RECONNECTED:
         say("%s", "Connected again; the waiting unlocks were sent.");
@@ -788,7 +931,8 @@ static void stop(void)
     xsg_ach_map_end();
     status = ACH_ST_OFF;
     retry_at = 0;
-    unsent_n = 0;
+    token_gen++;                 /* an answer to send_before that still comes is nobody's */
+    xsg_ach_unsent_close();
     message[0] = 0;
     rows_dirty = dirty = 1;
     xsg_logf("[ach] off\n");
@@ -853,6 +997,7 @@ static void commands(void)
     } else if (k->op == ACH_CMD_LOGOUT) {
         rc_client_logout(client);
         token_forget();
+        xsg_ach_unsent_close();
         retry_at = 0;
         status = ACH_ST_LOGIN;
         say("%s", "Logged out. The token on this PC is deleted.");
@@ -868,7 +1013,7 @@ static void retry(void)
         return;
     retry_at = 0;
     if (rc_client_get_user_info(client))
-        load_game();
+        begin_set();
     else if (!login_token())
         status = ACH_ST_LOGIN;
     dirty = 1;

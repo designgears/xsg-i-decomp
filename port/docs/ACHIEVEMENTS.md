@@ -25,6 +25,7 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 | `rc_client` (rcheevos v12.5.0, MIT) | game process, `port/runtime/achievements.c` | reads the game's memory, runs every vblank (fast-forward included), `rc_client_idle` while the game stands still |
 | the address table | build, `port/scripts/link_xsg.py` `ram_table` | per unit `xsg_ramtab_<unit>`: PS2 address, size, the port's object, the name. Refusals in `port/build/ram_map.txt` |
 | reading memory | `port/runtime/ach_map.c` | PS2 addresses to the port's places, the work list |
+| unlocks not sent yet | `port/runtime/ach_unsent.c`, `ach_proof.c` | the signed file, the game's state that goes with each |
 | network, badges | xsg-gpu, `port/gpu/pcui/ach_net.cpp` | libcurl (Linux: the system's `libcurl.so.4`, opened at run time; without it the game runs with no achievements), WinHTTP (Windows). The game process opens no connection |
 | notice, settings, page | xsg-gpu, `port/gpu/pcui/ach_ui.cpp` | |
 | shared block | `port/runtime/ach_shared.h`, at `XSG_GPU_ACH_OFF` (2 MB after the menu's block) | state (seqlock), commands, a notice ring, four request slots |
@@ -60,6 +61,16 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
   rest is in "Last message". A login or a set that failed for the connection (no answer, 429, 5xx) is asked for again after 30 s, then less
   often, up to every 5 minutes (with the kept token; a typed password is not kept, so that login is typed again). rc_client sends an unlock
   made while the server is away again until it gets through; the Achievements view counts them ("1 unlock not sent yet").
+- **Unlocks not sent yet** are kept over the game's end, in `achievements.unsent` beside `settings.ini` (`ach_unsent.c`): written at the unlock,
+  taken out when the server has answered, sent at the next start before the set is loaded, with the time since the unlock. The file is text
+  anyone can open, so two things guard it, and what fails either is thrown away, with a notice:
+  - a signature over the whole file (HMAC-MD5, the key made from the login token, which is not in the file): any change by hand breaks it;
+  - the game's state at the unlock (`ach_proof.c`): the values its conditions looked at in that frame and the hits counted until then. Before
+    sending, the set is fetched and its conditions run over those values again; they have to come out true for that very achievement.
+
+  Also thrown away: an unlock whose achievement was changed on the server in between, and all of them if the login token ran out and the
+  game was closed before logging in anew. Logging out leaves the file; it is another player's or another server's to anyone else. An unlock
+  needs the set, so a game started without a connection counts nothing until the set has been loaded.
 - **Recordings.** `gpu_ipc.h` version 13 adds the 2 MB block after all the others. xsg-gpu also takes 12, mapping what the file mapping has,
   so `tools/agent/gpustream.py` recordings made with 12 still play (`Player(..., version=12)`), without achievements.
 - **Off** (`enabled = 0`): xsg-gpu's network thread is not started (it starts once the client reports in, and ends when it is switched off).

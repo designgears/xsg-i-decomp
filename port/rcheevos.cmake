@@ -21,4 +21,5 @@ set(XSG_RCHEEVOS_SRCS
   ${_rc}/rcheevos/rc_validate.c ${_rc}/rcheevos/richpresence.c ${_rc}/rcheevos/runtime.c
   ${_rc}/rcheevos/runtime_progress.c ${_rc}/rcheevos/trigger.c ${_rc}/rcheevos/value.c
   ${_rc}/rhash/md5.c)
-set(XSG_RCHEEVOS_INCS "${rcheevos_SOURCE_DIR}/include" "${_rc}/rhash")
+# src: ach_proof.c reads the conditions of an unlocked achievement
+set(XSG_RCHEEVOS_INCS "${rcheevos_SOURCE_DIR}/include" "${_rc}/rhash" "${_rc}")
