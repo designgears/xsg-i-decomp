@@ -284,17 +284,18 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
 
 ## Languages (TRANSLATING.md)
 
-- Not plural pairs yet: some "%d left" counts, `page_mods` "%d file(s)"; `page_music` "%d%%" is not marked.
-- Small lists are still joined with ", " and " and " (battle "how", controls, `page_shop` ", %s equipped",
-  the Log and Progress joins), and `page_newgame` glues "Press" to a pad glyph: fine in German, not in every language.
-- The controls profile "Default" stays English. Startup error boxes (`message.cpp`, `gpu_stop.cpp`,
-  `platform_win32.c`) stay English: they show before the settings are read.
-- `page_setup` and `achievements.c` (three lines) log a translated text; the log should stay English.
-- On the Mac the game process reads "auto" from `LANG`/`LC_*` only, not the system's language list.
+- Four languages next (French, Spanish, Italian, Brazilian Portuguese): TRANSLATING.md, "Words and tone", is their brief.
+- Some texts still build a phrase from a word and a pattern: "%s or ally" (other targets than "One enemy"), Xenocard's
+  "%s card" and "%s attack" around the disc's letters, the shop's ", %s equipped". Fine in German, maybe not everywhere.
 - Game-side texts in fixed IPC fields are cut when a translation is longer (whole letters).
-- Seen in the pretend language (1920x1080, and 1280x800 with text 150): the 13 menu pages, the fight display, a shop,
-  the casino's hall, the mail, the pause box, the field's goal card. Not yet: the card game, slots and poker, the
-  other shops, most questions and toasts, and the first-start page's Language row (it shows only with a window).
+- The stat words follow the disc (`StatWord`, `pm_chars.c`): the disc's "Strength" is how it is told; a mod that
+  translates the disc's stat names but not that one leaves the port's stat words English.
+- "auto" on the Mac (CoreFoundation, opened at run time) is built only on Linux here: not run on a Mac yet.
+- The "already running" box (`once.cpp`) and the stop boxes (`gpu_stop.cpp`) were not seen translated: they need a
+  second game or a crash with a window. The Vulkan boxes neither (no machine without Vulkan).
+- Seen in the pretend language: the 13 menu pages, the fight display, the first-start page, shops (buy, sell, shop17),
+  the casino's hall and exchange, the mail, the pause box, the field's goal card, Xenocard's deck choice. Not yet: the
+  slot machine and poker (no coins in the test room), a Xenocard match, the controller setup's steps (needs a pad).
 
 ## Accessibility and controls (MENU.md, Accessibility)
 

@@ -39,14 +39,55 @@ msgstr "Verbraucht %s."
 - `#.` lines say what a text is where that is not clear from the text.
 - The header's `X-Language-Name` is the language's name in itself, as the list shows it. The entries with the contexts
   `decimal mark` and `thousands mark` give the number format (`,` and `.` in German).
-- Game names stay as they are: Ether, A.G.W.S., U.M.N., Boost, Tech, Skill, people and places.
-- What stays English everywhere: the credits, the names of keys and pad buttons, `settings.ini`, the log, error boxes
-  shown before the settings are read.
+- Game names stay as they are (the word list below).
+- The entries with the context `list separator` (", ") and `search words` (what Find in the settings also knows, your
+  language's own words, lower case, separated by spaces) are your language's, not translations word for word.
+- What stays English everywhere: the credits, the names of keys and pad buttons, `settings.ini` and the log. The boxes
+  shown when the game has to stop (the renderer missing or crashed, the game already running) use the chosen language.
+- Stat names follow the disc: the disc names Strength, Vitality, Ether Attack, Ether Defense, Dexterity and Evasion,
+  and while those are English, the stat words the port adds beside them (Agility, Weight, Load, the items' figures, the
+  A.G.W.S. stats) stay English too, so a list is in one language. Translate them anyway: they show once a mod's `text/`
+  translates the disc's stat names.
 
 Letters: the interface's font (Barlow) has Latin letters: Western, Central and Eastern European languages draw. Others
 (Greek, Cyrillic, Chinese, Japanese, Korean) need a font in a mod's `fonts/` (MODS.md); only the letters the language
 uses are added. When letters are missing the Language row says which. Lines of Chinese and Japanese wrap between any two
 letters.
+
+## Words and tone
+
+The same choices in every language, so the pages read as one. German (`de.po`) is the example to follow.
+
+- **Names that stay as they are:** Ether, A.G.W.S., U.M.N., EVS, Boost, Tech, Skill(s), Gnosis, Segment File,
+  Segment Address, Drill, Xenocard, HP, EP, AP, T.Pts, E.Pts, S.Pts, G (the money), Xenosaga Episode I, every person,
+  place and ship (KOS-MOS, Shion, Durandal, Kukai Foundation...), and what the disc names (items, techs, enemies).
+- **Tone:** the player is spoken to as a friend (German "du", French "tu", Spanish "tú", Italian "tu", Brazilian
+  Portuguese "você"). Short plain sentences, sentence case (only the first word and names capitalized, as the English
+  does), no exclamation marks. Buttons and hints are what happens: German uses the infinitive ("Speichern", "Schließen").
+- **The recurring words, as German has them:**
+
+  | English | German | | English | German |
+  |---|---|---|---|---|
+  | Party | Gruppe | | Settings | Einstellungen |
+  | Items, Key items | Items, Schlüssel-Items | | Essentials | Das Wichtigste |
+  | Equip | Ausrüsten | | Interface | Oberfläche |
+  | Accessories | Zubehör | | Controls | Steuerung |
+  | Upgrades | Verbesserungen | | controller, stick, trigger | Controller, Stick, Trigger |
+  | Progress | Fortschritt | | D-pad | Steuerkreuz |
+  | Map | Karte | | Achievements | Erfolge |
+  | Log | Logbuch | | Cheats | Cheats |
+  | Saves | Spielstände | | Theater (the cutscene player) | Kino |
+  | Save point | Speicherpunkt | | cutscene | Zwischensequenz |
+  | Clear data | Clear-Daten | | disc image | Disc-Image |
+  | Quit | Beenden | | renderer | Renderer |
+  | Quit to title | Zum Titelbildschirm | | email | E-Mail (Mail when short) |
+  | About | Über | | Auto battle | Auto-Kampf |
+  | Shop, Buy, Sell | Laden, Kaufen, Verkaufen | | coins | Münzen |
+
+- **Short words with two meanings** have a context: "Load" (a save) and `weight` "Load" (what a character carries),
+  `verb` "Save", `month` "May". Read the `#.` notes: they say where a text stands and what its placeholders hold.
+- **Numbers:** the `decimal mark` and `thousands mark` entries; plurals as the `Plural-Forms` header says, even where
+  English has one form for both ("%d lost"); dates keep their placeholders, reordered with `%3$02d.%2$02d.%1$04d`.
 
 ## The pretend language
 
@@ -66,8 +107,17 @@ C_("verb", "Open")                                        // a short word with a
 TF(buf, sizeof buf, "%s has %d HP", name, hp);            // C: snprintf of the translation
 TS("Saved %s.", file.c_str())                             // C++: the same as a std::string
 TNS(n, "%d item", "%d items", n)                          // plurals (TFN in C)
+{NN_("%d file", "%d files"), ...}                         // a table's plural pair: TFN(b, size, n, t.one, t.many, n)
+{NC_("search words", "rebind remap"), ...}                // a table's text with a context: C_("search words", t.words)
+s += xsg_lang_sep() + name;                               // lists: the language's separator, never ", " by hand
+StatWord(N_("Agility"))                                   // xsg-gpu: a stat word, English while the disc's are (link.h)
 // TR: a note for the translator, on the line before the mark
 ```
+
+Every count gets a plural pair, also where the English says the same for one and many. A box shown when the game stops
+calls `xsg_lang_poll()` first (the settings may not be read yet) and writes the log in English before it translates.
+`xsg_lang_system()` finds "auto": `GetUserDefaultUILanguage` on Windows; `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, then on
+the Mac CoreFoundation's preferred languages (opened at run time, nothing linked), then `LANG`.
 
 Never glue a sentence from parts; never use a text as a key (compare, sort and remember by the English or an id); measure
 what is drawn. `python3 port/tools/xsg_lang.py extract` collects the marks into `port/assets/lang/xsg.pot`, `merge` brings
