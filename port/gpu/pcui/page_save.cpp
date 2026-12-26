@@ -151,7 +151,7 @@ void Import(const std::string& path) {
 void AskImport() {
     AskChoice("Import PS2 saves", {"Choose a memory card or save file", "Choose a folder (PCSX2 folder card)", "Scan the import folder"}, [](int i) {
         if (i == 2) { Import(""); return; }
-        AskFile(i ? FileAsk::kFolder : FileAsk::kOpen, {{"PS2 memory cards and saves", "ps2;mcd;mcr;bin;psu;xsgsave"}, {"All files", "*"}}, "",
+        AskFile(i ? FileAsk::kFolder : FileAsk::kOpen, {{"PS2 memory cards and saves", "ps2;mcd;mc2;mcr;bin;vmc;vme;psu;max;psv;sps;xps;xsgsave"}, {"All files", "*"}}, "",
                 [](const std::string& path, const std::string& error) {
                     if (!error.empty()) Toast("The file dialog could not open. Drop the file on this window instead.", true);
                     if (!path.empty()) g_files.push_back(path);
@@ -265,9 +265,11 @@ void Act(const Action& a, const PmSaveEntry* e) {
         break;
     }
     case kExport: {
-        Cmd k{PM_SAVE_EXPORT};
-        k.arg[0] = e->id;
-        Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), Toast(r.msg, false); });
+        AskChoice("Export for PS2", {"This save, as a .psu file", "All saves, as a memory card (.ps2)"}, [id = e->id](int i) {
+            Cmd k{i ? PM_SAVE_EXPORT_CARD : PM_SAVE_EXPORT};
+            k.arg[0] = id;
+            Send(k, [](const PmReply& r) { if (r.code == PM_OK) Sfx(PM_SFX_OK), Toast(r.msg, false); });
+        });
         break;
     }
     }
@@ -535,7 +537,7 @@ void PageSave(const R& body) {
         }
         Hint(kAlt, "Import");
         Para(kBody, t.x, b.cy() - 60, t.w, c::kText2,
-             "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu) on this window, or select Import.");
+             "You can continue saves from a PS2. Drop a memory card image (.ps2) or a save file (.psu, .max, .psv) on this window, or select Import.");
         return;
     }
 

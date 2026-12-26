@@ -752,6 +752,12 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   and in a movie (ev3370: in step at 3x and after it), not heard by ear, not on Windows; `always` run in ev1010, not in the field or a fight. Sequenced music
   in a scene above 4x falls behind its picture. The output device (`[audio] device`) seen only with SDL's disk driver (a named one that is not there: the default plays);
   unplugging a real device, and `[audio] latency` low and high on a real one, not tried.
+- Disc images and PS2 saves (SETUP.md "Disc image kinds", "Which discs"; spec/save.md 4): not run on Windows (the
+  Windows cross build compiles them, 2026-12-25); none of
+  the kinds tried against images made by the real tools (chdman `createcd`, maxcso, a ZSO tool), only against those
+  `.work/tools/discs/mkdisc.c` makes; an exported card not yet written back to a real PS2 and loaded there; `.max`,
+  `.psv`, `.sps` and `.xps` not tried against files the real tools made.  Not done: the Japanese release, and
+  "Voices from another disc" (an undub as a setting), until a Japanese disc can be checked against (SETUP.md).
 
 - RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the pauses for the randomizer and New Game+
   not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
@@ -769,7 +775,8 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   seen only in cf0740, cf2170, cf3130 and the test rooms. Its helper and "cannot be hurt" aims (2026-12-25) are not yet
   seen in a fight that has either (Sophie's Jaldabaoth). A Revive on an ally the next blow fells again is still cast. Not seen: `no_encounters` on a map with enemies (cf0381 is no use, a barrier is in the way).
   The cheats of 2026-12-25 (`no_damage`, `no_ailments`, `keep_items`, `keep_ep`, `boost`, `drops`, the reward rates, the values to edit)
-  are not yet seen in a fight that must be lost (cf9006, cf9012) nor with the classic interface's item and Ether menus.
+  are seen in cf9002, cf9011, cf0820, in the fights that may be lost (cf9006, cf9012) and in the native menu. Not seen: an enemy paying
+  EP with `keep_ep` on (none of those has EP), a tech attack's EP, Stop, and the classic interface's item and Ether menus.
 - The Log: Hammer's trades and flag 8108 are not in the room scripts (`spec/log.md`); every errand played (`spec/log.md`, "Played"), but Luty's handing over, the robot's arms for the junk and the leaders for Great Joe and Mintia were set by hand, and Luty's seed in the simulator (cf1469) not walked to; emails: the first answer of mails 2 and 6 played, their second answers and the later mails of mails 29 and 30 (cf0560) not.
 - Minimap: where a room has no area door of its own the exits are still guessed from the scripts' triggers at dead ends; people with something new to say are left out (their talk counters live in the script objects and are reset on every entry, so nothing says which talk is new); not tried on Windows.
 - Area map: a shut door gives only three reasons: the story (known only after the party stood in that room, and only for the three exits whose scripts test a story flag), its Segment Address, or "shut when last seen"; no exit tests a key item, so no door says it needs a key; a Segment Address is still marked on the room that holds its prize as well; most rooms have no name of their own (only the save rooms are named in `savemap.bin`); a few rooms of the places other than the Elsa still touch their neighbours by a corridor's length where both rooms model the same corridor (`.work/tools/map3/gen_map.py --overlaps`: ELS02 and ELS03, GNK02 and GNK21, UTA01 and UTA17 the most); not tried on Windows. Seen on every place and level at 1920x1080 (2026-12-26, `.work/tools/map3/every.py`), left: in DYU10 (the Durandal's second level from the hangar) a thin walkway of the room crosses its own hall; door marks stand off the floor where an exit's strip lies past the room's ground (ELS06B, Kukai, the Song of Nephilim); some levels hold rooms joined only by lifts far apart (the Encephalon, the Song of Nephilim, the Cathedral Ship, the Proto Merkabah); EVE02 (cf1891) is a stage where the menu does not open, its map not seen.

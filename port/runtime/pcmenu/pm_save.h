@@ -185,13 +185,18 @@ enum {
        arg0 0 starts over.  val0: the length now.  Denied: too long, or a gap before arg0. */
     PM_SAVE_PATH = PM_OP(PM_PAGE_SAVE, 8),
     /* Imports the PS2 saves at import_path: a memory card image (.ps2 / .mcd / .bin, with or without
-       ECC), a .psu, one save's data file, or a folder of any of them.  "" is the port's own memory
-       card folder and import/.  The originals are only read.  val0: imported, val1: already here,
+       ECC), a .psu, a .max, a .psv / .sps / .xps (the save found inside by its checksum), one save's data
+       file, or a folder of any of them.  "" is the port's own memory card (its folder, or the card image
+       game.memcard_dir names) and import/.  The originals are only read.  val0: imported, val1: already here,
        val2: unusable, val3: the id of the last one imported.  msg sums it up.  Denied: nothing there. */
     PM_SAVE_IMPORT = PM_OP(PM_PAGE_SAVE, 9),
     /* arg0: id, arg1: the PS2 file number 1..99 (0: the one it came from, else 1).  Writes a .psu to
        export/ for a real PS2 or an emulator.  msg: its path.  Denied: damaged, the disc is busy. */
     PM_SAVE_EXPORT = PM_OP(PM_PAGE_SAVE, 10),
+    /* Every save that reads, newest first, onto a memory card image (8 MB with ECC, numbered from file 1):
+       export/saves.ps2, and saves-2.ps2 and on when one card is not enough.  val0: saves, val1: cards.  msg says
+       where.  Denied: no saves, the disc is busy. */
+    PM_SAVE_EXPORT_CARD = PM_OP(PM_PAGE_SAVE, 11),
 };
 
 #ifndef __cplusplus

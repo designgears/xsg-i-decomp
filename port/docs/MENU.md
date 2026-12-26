@@ -368,7 +368,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] autosave_keep` | `3` | 1..20 | live | – | How many autosaves are kept. |
 | `[game] save_anywhere` | `1` | 0, 1 | live | – | Save from the menu wherever it is safe, not only at save points. |
 | `[game] memcard` | `1` | 0, 1 | live | `XSG_MC` | Memory card in slot 1. |
-| `[game] memcard_dir` | (empty) | text | live | `XSG_MC_DIR` | Memory card folder (empty: ~/.local/share/xsg/mc0). |
+| `[game] memcard_dir` | (empty) | text | live | `XSG_MC_DIR` | Memory card folder (empty: ~/.local/share/xsg/mc0), or a card image (`.ps2`, as Saves, Export for PS2 makes): mounted read-only, the classic interface loads from it and cannot save to it. |
 | `[game] game_dir` | (empty) | text | restart | `XSG_GAME_DIR` | Game data folder with iso/ (and optionally extracted-iso/) (empty: build default). |
 | `[game] iso` | (empty) | text | restart | `XSG_ISO` | Disc image path (empty: the first image in <game_dir>/iso). Set by the first-run setup screen (SETUP.md). |
 | `[game] elf` | (empty) | text | restart | `XSG_ELF` | SLUS_204.69 path (empty: <game_dir>/extracted-iso/SLUS_204.69, else read from the disc image). |

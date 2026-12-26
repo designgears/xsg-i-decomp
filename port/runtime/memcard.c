@@ -2,8 +2,9 @@
  * Memory card (libmc) stand-in: slot 1 (port 0) holds a formatted 8 MB PS2
  * card backed by a host directory, slot 2 (port 1) is empty.
  *
- *   XSG_MC_DIR   host directory for port 0 (default: $HOME/.local/share/xsg/mc0)
- *   XSG_MC=0     report no card in either slot (the boot then waits for X)
+ *   [game] memcard_dir   host directory for port 0 (default: $HOME/.local/share/xsg/mc0), or a card
+ *                        image (.ps2, as the Saves page exports): mounted read-only, for loading
+ *   [game] memcard = 0   no card in either slot (the boot then waits for X)
  *
  * libmc is asynchronous: every call queues one command and sceMcSync fetches
  * its result.  Here each call completes at once and stores the result that
@@ -25,6 +26,7 @@
 #include <unistd.h>
 
 #include "xsg_rt.h"
+#include "ps2_card.h"
 
 enum { MC_FUNC_GETINFO = 1, MC_FUNC_OPEN, MC_FUNC_CLOSE, MC_FUNC_SEEK, MC_FUNC_READ,
        MC_FUNC_WRITE, MC_FUNC_FLUSH = 0xA, MC_FUNC_MKDIR, MC_FUNC_CHDIR, MC_FUNC_GETDIR,
@@ -34,6 +36,8 @@ static int pending_cmd = -1, pending_result;
 static int first_info = 1;
 static char root[1024];
 static int enabled = -1;
+static Ps2Card card;            /* memcard_dir names a card image: read from memory, never written */
+static unsigned char *card_data;
 
 static void done(int cmd, int result) { pending_cmd = cmd; pending_result = result; }
 
@@ -71,9 +75,25 @@ static int card_present(int port, int slot)
             mkdir(root, 0755);
             snprintf(root + n, sizeof root - n, "/xsg/mc0");
         }
-        if (enabled)
+        free(card_data);
+        card_data = NULL;
+        struct stat st;
+        if (enabled && stat(root, &st) == 0 && S_ISREG(st.st_mode)) {
+            FILE *f = st.st_size <= 8LL * PS2_CARD_BYTES ? fopen(root, "rb") : NULL;   /* PCSX2 makes 8 to 64 MB */
+            card_data = f ? malloc((size_t)st.st_size) : NULL;
+            if (!card_data || fread(card_data, 1, (size_t)st.st_size, f) != (size_t)st.st_size ||
+                ps2_card_open(&card, card_data, (size_t)st.st_size) != 0) {
+                free(card_data);
+                card_data = NULL;
+                enabled = 0;
+                xsg_logf("[mc] %s is not a PS2 memory card image\n", root);
+            }
+            if (f)
+                fclose(f);
+        } else if (enabled) {
             mkdir(root, 0755);
-        xsg_logf("[mc] port 0: %s\n", enabled ? root : "no card");
+        }
+        xsg_logf("[mc] port 0: %s%s\n", enabled ? root : "no card", card_data ? " (a card image, read-only)" : "");
     }
     return enabled && port == 0 && slot == 0;
 }
@@ -109,7 +129,7 @@ int sceMcGetInfo(int port, int slot, int *type, int *free_, int *format)
         return 0;
     }
     if (type) *type = 2;      /* PS2 card */
-    if (free_) *free_ = 8000; /* free clusters (1 KiB) */
+    if (free_) *free_ = card_data ? (int)ps2_card_free(&card) : 8000; /* free clusters (1 KiB) */
     if (format) *format = 1;
     /* the first query after power-on reports "new card" (-1), then 0 */
     done(MC_FUNC_GETINFO, first_info ? -1 : 0);
@@ -118,7 +138,25 @@ int sceMcGetInfo(int port, int slot, int *type, int *free_, int *format)
 }
 
 #define MAX_FD 8
+#define CARD_FD (-2)   /* in fds[]: a file of the card image, at cards[] */
 static int fds[MAX_FD] = {-1, -1, -1, -1, -1, -1, -1, -1};
+static struct { Ps2CardEntry e; size_t at; } cards[MAX_FD];
+
+/* the card image's answers; -5: no permission, as libmc gives for a protected card */
+static int card_open(const char *name, int mode)
+{
+    int i;
+    if ((mode & 3) != 1 || mode & 0x200)
+        return -5;
+    for (i = 0; i < MAX_FD && fds[i] != -1; i++) {}
+    if (i == MAX_FD)
+        return -7;   /* too many open */
+    if (ps2_card_find(&card, name, &cards[i].e) != 0 || cards[i].e.mode & 0x20)
+        return -4;
+    cards[i].at = 0;
+    fds[i] = CARD_FD;
+    return i;
+}
 
 int sceMcOpen(int port, int slot, const char *name, int mode)
 {
@@ -126,10 +164,11 @@ int sceMcOpen(int port, int slot, const char *name, int mode)
     int fd = -1, i;
     STUB_LOG("port=%d %s mode=%#x", port, name, mode);
     if (!card_present(port, slot)) { done(MC_FUNC_OPEN, -10); return 0; }
+    if (card_data) { done(MC_FUNC_OPEN, card_open(name, mode)); return 0; }
     host_path(p, sizeof p, name);
     int fl = (mode & 3) == 1 ? O_RDONLY : (mode & 3) == 2 ? O_WRONLY : O_RDWR;
     if (mode & 0x200) fl |= O_CREAT; /* SCE_CREAT */
-    for (i = 0; i < MAX_FD && fds[i] >= 0; i++) {}
+    for (i = 0; i < MAX_FD && fds[i] != -1; i++) {}
     if (i < MAX_FD)
         fd = open(p, fl, 0644);
     if (fd < 0) { done(MC_FUNC_OPEN, -4); return 0; } /* not found */
@@ -140,12 +179,19 @@ int sceMcOpen(int port, int slot, const char *name, int mode)
 static int hfd(int fd) { return fd >= 0 && fd < MAX_FD ? fds[fd] : -1; }
 int sceMcClose(int fd)
 {
-    if (hfd(fd) >= 0) { close(fds[fd]); fds[fd] = -1; done(MC_FUNC_CLOSE, 0); }
+    if (hfd(fd) == CARD_FD) { fds[fd] = -1; done(MC_FUNC_CLOSE, 0); }
+    else if (hfd(fd) >= 0) { close(fds[fd]); fds[fd] = -1; done(MC_FUNC_CLOSE, 0); }
     else done(MC_FUNC_CLOSE, -4);
     return 0;
 }
 int sceMcRead(int fd, void *b, int s)
 {
+    if (hfd(fd) == CARD_FD) {
+        const int r = s < 0 ? -4 : (int)ps2_card_read(&card, &cards[fd].e, cards[fd].at, b, (size_t)s);
+        if (r > 0) cards[fd].at += (size_t)r;
+        done(MC_FUNC_READ, r);
+        return 0;
+    }
     int r = hfd(fd) >= 0 ? (int)read(fds[fd], b, s) : -4;
     STUB_LOG("fd=%d %d -> %d", fd, s, r);
     done(MC_FUNC_READ, r < 0 ? -4 : r);
@@ -153,13 +199,19 @@ int sceMcRead(int fd, void *b, int s)
 }
 int sceMcWrite(int fd, const void *b, int s)
 {
-    int r = hfd(fd) >= 0 ? (int)write(fds[fd], b, s) : -4;
+    int r = hfd(fd) == CARD_FD ? -5 : hfd(fd) >= 0 ? (int)write(fds[fd], b, s) : -4;
     STUB_LOG("fd=%d %d -> %d", fd, s, r);
     done(MC_FUNC_WRITE, r < 0 ? -4 : r);
     return 0;
 }
 int sceMcSeek(int fd, int off, int whence)
 {
+    if (hfd(fd) == CARD_FD) {
+        const long long to = (whence == 0 ? 0 : whence == 1 ? (long long)cards[fd].at : cards[fd].e.size) + off;
+        if (to >= 0) cards[fd].at = (size_t)to;
+        done(MC_FUNC_SEEK, to < 0 ? -4 : (int)to);
+        return 0;
+    }
     int r = hfd(fd) >= 0 ? (int)lseek(fds[fd], off, whence) : -4;
     done(MC_FUNC_SEEK, r);
     return 0;
@@ -170,6 +222,7 @@ int sceMcMkdir(int port, int slot, const char *name)
     char p[1200];
     STUB_LOG("%s", name);
     if (!card_present(port, slot)) { done(MC_FUNC_MKDIR, -10); return 0; }
+    if (card_data) { done(MC_FUNC_MKDIR, -5); return 0; }
     host_path(p, sizeof p, name);
     done(MC_FUNC_MKDIR, mkdir(p, 0755) == 0 ? 0 : (errno == EEXIST ? -4 : -5));
     return 0;
@@ -179,6 +232,7 @@ int sceMcDelete(int port, int slot, const char *name)
     char p[1200];
     STUB_LOG("%s", name);
     if (!card_present(port, slot)) { done(MC_FUNC_DELETE, -10); return 0; }
+    if (card_data) { done(MC_FUNC_DELETE, -5); return 0; }
     host_path(p, sizeof p, name);
     done(MC_FUNC_DELETE, (unlink(p) == 0 || rmdir(p) == 0) ? 0 : -4);
     return 0;
@@ -201,11 +255,37 @@ static void to_mctm(struct mc_tm *t, time_t s)
     t->day = tm.tm_mday; t->month = tm.tm_mon + 1; t->year = tm.tm_year + 1900;
 }
 
+static int card_dir(const char *name, int maxent, void *table)
+{
+    char dir[1200];
+    snprintf(dir, sizeof dir, "%s", name);
+    char *slash = strrchr(dir, '/');
+    const char *pat = slash ? slash + 1 : dir;
+    if (slash) *slash = 0;
+    else pat = name, dir[0] = 0;
+    Ps2CardEntry e[128];
+    const int k = ps2_card_list(&card, dir, e, 128);
+    int n = 0;
+    for (int i = 0; i < k && i < 128 && n < maxent; i++) {
+        if (fnmatch(pat, e[i].name, 0) != 0)
+            continue;
+        struct mc_dirent *o = (struct mc_dirent *)table + n++;
+        memset(o, 0, sizeof *o);
+        memcpy(&o->create, e[i].created, 8);    /* the card keeps sceMcTblGetDir's own date layout */
+        memcpy(&o->modify, e[i].modified, 8);
+        o->size = e[i].size;
+        o->attr = e[i].mode;
+        snprintf(o->name, sizeof o->name, "%s", e[i].name);
+    }
+    return n;
+}
+
 int sceMcGetDir(int port, int slot, const char *name, unsigned mode, int maxent, void *table)
 {
     char p[1200], dir[1200];
     STUB_LOG("%s max=%d", name, maxent);
     if (!card_present(port, slot)) { done(MC_FUNC_GETDIR, -10); return 0; }
+    if (card_data) { done(MC_FUNC_GETDIR, card_dir(name, maxent, table)); return 0; }
     host_path(p, sizeof p, name);
     snprintf(dir, sizeof dir, "%s", p);
     char *slash = strrchr(dir, '/');

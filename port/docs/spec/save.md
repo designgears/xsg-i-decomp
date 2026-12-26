@@ -125,14 +125,39 @@ The header also carries what the port keeps beside the PS2 state: the map's trai
 
 ## 4. Import and export
 
-- First `pm_save_open()` of a run: everything in the port's card folder (`game.memcard_dir`, else `mc0`) not imported
-  before. `imported.txt` remembers each by checksum, so a deleted import stays deleted, and new files there are found.
-- `PM_SAVE_IMPORT`: card images with or without ECC, `.psu`, a PCSX2 folder card, a bare save file, a `.xsgsave`, or a
-  folder of them; with no path, `mc0` and `<save dir>/import`. Originals are only read. Only US saves (`BASLUS-20469`).
+- First `pm_save_open()` of a run: everything in the port's card folder (`game.memcard_dir`, else `mc0`; or the card
+  image it names) not imported before. `imported.txt` remembers each by checksum, so a deleted import stays deleted, and new files there are found.
+- `PM_SAVE_IMPORT`: card images with or without ECC, `.psu`, `.max`, `.psv` / `.sps` / `.xps`, a PCSX2 folder card, a bare
+  save file, a `.xsgsave`, or a folder of them; with no path, `mc0` and `<save dir>/import`. Originals are only read. Only
+  US saves (`BASLUS-20469`).
+  - What decides is the content, not the extension: every raw card dump (`.ps2`, `.mcd`, `.mc2`, `.bin`, `.vmc`, `.vme`
+    from PCSX2, OPL, other emulators and card tools) starts with the card's superblock and was read before these were
+    added.
+  - `.max` (Action Replay Max): a header, then the folder's files packed with LZARI (H. Okumura's LZSS with arithmetic
+    coding; `ps2_card.c` decodes it).
+  - `.psv` (a PS3's export of a PS2 save), `.sps` (SharkPort) and `.xps` (X-Port) keep the save's files as they are
+    behind headers of their own: a file naming `BASLUS-20469` is searched for a block with the game's save version (3)
+    and a checksum that matches, the test the PS2 game makes itself (`import_found`).
+  - `.cbs` (CodeBreaker) is not read: its data is encrypted (RC4) with the tool's own key.
+- `PM_SAVE_EXPORT_CARD` writes every save that reads, newest first, numbered from file 1, onto `export/saves.ps2`: a
+  freshly formatted 8 MB card with ECC as PCSX2 keeps it and a card tool writes back to a PS2 (`ps2_card.c
+  ps2_card_build`: superblock 1.2.0.0, FAT through one indirect cluster at 8, files from cluster 41, blocks 1022 and
+  1023 spare).  A card holds 49 saves (163 clusters each: the save, `icon.sys`, the icon); more go to `saves-2.ps2`
+  and on.  The Saves page asks "This save, as a .psu file" or "All saves, as a memory card (.ps2)".
+- `game.memcard_dir` naming a card image: `memcard.c` reads it into memory and answers the game's card calls from it
+  (`ps2_card_find` / `_list` / `_read`); writes, new folders and deletes get libmc's "no permission" (-5).
 - Times from PS2 cards are converted from Japanese time (the console's clock runs on it). `mc0` has local time.
 - Pictures of imported saves are decoded once by the game's `xglJpegDecode` and stored as RGB: the UI only sees RGB.
 - `PM_SAVE_EXPORT` writes a `.psu` with the game's own icon files. A save made in the field has a map the PS2 list does not
   know: the PS2 shows its first name, "Woglinde Lab", but loads it.
+- Checked 2026-12-25 (`.work/tools/discs/`): a card of 40 saves (`cardtest build`) and the Saves page's export of 9 read
+  back by a second reader written apart from the port's (`ps2card.py`: every page's ECC, the FAT's chains, the
+  directories, each file against its source); the classic interface (`display.ui = original`, `memcard_dir` = the
+  exported card) lists the card's saves at a save point with their pictures, places and parties (`savecard.py
+  classic`); a `.max` (made by `maxpack.c`, an LZARI encoder after Okumura's), a `.psv` built the way a PS3 lays one out
+  and the exported card import through `PM_SAVE_IMPORT` (`savecard.py import`).  Not tried: a real PS2 with the card
+  written back (the ECC follows the card's Hamming code as card tools compute it), `.max`, `.psv`, `.sps` and `.xps`
+  files made by the real tools.
 
 ## 5. What was left out
 

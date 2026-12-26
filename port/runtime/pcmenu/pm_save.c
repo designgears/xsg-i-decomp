@@ -32,6 +32,7 @@
 #include <time.h>
 
 #include "../crash.h"
+#include "../ps2_card.h"
 #include "../xsg_mix.h"
 #include "../xsg_rt.h"
 #include "../xsg_play.h"
@@ -2154,6 +2155,53 @@ static int import_psu(Import *im, const unsigned char *d, size_t n)
     return 0;
 }
 
+/* .max (Action Replay Max): one save folder, packed */
+static int import_max(Import *im, const unsigned char *d, size_t n)
+{
+    char dir[33];
+    Ps2MaxFile f[16];
+    unsigned char *block;
+    const int k = ps2_max_open(d, n, dir, f, 16, &block);
+    if (k < 0)
+        return -1;
+    const int number = save_number(dir);
+    for (int i = 0; i < k; ++i)
+        if (number && !strcmp(f[i].name, dir) && f[i].size == IMG)
+            import_image(im, f[i].data, IMG, number, 1);
+    free(block);
+    return 0;
+}
+
+/* Other tools' files of one save (.psv from a PS3, SharkPort .sps, X-Port .xps) keep the save's data as it is,
+   behind headers of their own: it is found by what the game itself checks, version 3 and its checksum.  Only
+   in a file that names this game's folder, so that nothing else is searched through. */
+static int import_found(Import *im, const unsigned char *d, size_t n)
+{
+    static const unsigned char version[8] = {3};
+    const size_t game = strlen(PS2_NAME) - 4, full = strlen(PS2_NAME) + 2;   /* "BASLUS-20469", "...Xeno07" */
+    char dir[40] = "";
+    size_t at = 0;
+    while (at + game <= n && memcmp(d + at, PS2_NAME, game))
+        ++at;
+    if (at + game > n)
+        return -1;
+    if (n - at >= full)
+        snprintf(dir, sizeof dir, "%.*s", (int)full, (const char *)d + at);
+    const int number = save_number(dir), before = im->found;
+    unsigned char *img = malloc(IMG);   /* aligned, as the checksum reads it */
+    for (at = 0; img && at + IMG <= n; ++at) {
+        if (memcmp(d + at, version, 8))
+            continue;
+        memcpy(img, d + at, IMG);
+        if (image_ok(img)) {
+            import_image(im, img, IMG, number ? number : 1, 1);
+            at += IMG - 1;
+        }
+    }
+    free(img);
+    return im->found > before ? 0 : -1;
+}
+
 /* Any one file, by what is in it.  0: it is something this reads. */
 static int import_file(Import *im, const char *path, const char *name, int ps2_clock)
 {
@@ -2183,8 +2231,13 @@ static int import_file(Import *im, const char *path, const char *name, int ps2_c
         else
             ++im->bad;
         rc = 0;
+    } else if (n > 12 && !memcmp(b, "Ps2PowerSave", 12)) {
+        rc = import_max(im, b, n);
     } else {
+        const int before = im->found;
         rc = import_psu(im, b, n);
+        if (rc != 0 || im->found == before)
+            rc = import_found(im, b, n);
     }
     free(b);
     return rc;
@@ -2238,6 +2291,16 @@ static void card_dir(char *out)
 #endif
 }
 
+/* What slot 1 has: memcard.c's folder, or a card image it mounts read-only */
+static void import_memcard(Import *im, char *p)
+{
+    card_dir(p);
+    if (fs_is(p, 0))
+        import_file(im, p, p, 1);
+    else
+        import_dir(im, p);
+}
+
 static int import_saves(PmReply *r)
 {
     Import im = {0, 0, 0, 0, 1, 0};
@@ -2256,10 +2319,9 @@ static int import_saves(PmReply *r)
         else
             return pm_deny(r, "There is no such file or folder.");
         if (rc != 0)
-            return pm_deny(r, "That is not a PS2 memory card (.ps2), a .psu or a save file.");
+            return pm_deny(r, "This is not a PS2 memory card or save file the game can read (.ps2, .psu, .max, .psv, .sps, .xps).");
     } else {
-        card_dir(p);
-        import_dir(&im, p);
+        import_memcard(&im, p);
         path_join(p, g_save_dir, "import");
         import_dir(&im, p);
     }
@@ -2370,6 +2432,80 @@ static int export_save(const PmCmd *c, PmReply *r)
     return r->code = PM_OK;
 }
 
+/* Every save as memory cards: export/saves.ps2, for an emulator, or for a PS2 through a card tool.  Newest first,
+   numbered from file 1; what does not fit (about 49 a card) goes on to a second card, and so on. */
+static int export_card(PmReply *r)
+{
+    char dir[PATH_MAX_], file[PM_SAVE_FILE], first[PM_SAVE_FILE] = "", path[PATH_MAX_], tmp[PATH_MAX_];
+    int n = 0, cards = 0, rc = 0;
+
+    if (xglCdSync() != 0)
+        return pm_deny(r, "The disc is busy. Try again in a moment.");
+    if (scan() != 0)
+        return pm_deny(r, "%s", g_problem);
+    unsigned char *card = calloc(1, 0x12000);           /* file.c FILE_CARD_DATA_BUF_SIZE */
+    unsigned char **imgs = calloc((size_t)g_n + 1, sizeof *imgs);
+    unsigned char *sys = malloc((size_t)(g_n + 1) * PSU_SYS);
+    Ps2CardDir *dirs = calloc((size_t)g_n + 1, sizeof *dirs);
+    Ps2CardFile *files = calloc((size_t)(g_n + 1) * 3, sizeof *files);
+    unsigned char *out = malloc(PS2_CARD_BYTES);
+    path_join(dir, g_save_dir, "export");
+    if (!card || !imgs || !sys || !dirs || !files || !out || xglCdReadFile("data\\carddata.new", card, 0, 1) <= 0 ||
+        rd32(card + 4) != 1024 || rd32(card + 8) - rd32(card + 4) - 40 != PSU_ICO || fs_mkdirs(dir) != 0)
+        rc = -1;
+    for (int i = 0; rc == 0 && i < g_n; ++i) {
+        PmSaveFile h;
+        int state;
+        imgs[n] = read_save(g_slots[i].e.file, g_slots[i].e.flags & PM_SAVEF_BACKUP ? ".bak" : "", &h, &state);
+        n += imgs[n] != NULL;
+    }
+    for (int start = 0; rc == 0 && start < n; ++cards) {
+        const int m = n - start < 99 ? n - start : 99;
+        for (int k = 0; k < m; ++k) {   /* each card numbers its own from 1; icon.sys has the number in its title */
+            Ps2CardDir *d = &dirs[start + k];
+            Ps2CardFile *f = &files[(start + k) * 3];
+            unsigned char *s = sys + (size_t)(start + k) * PSU_SYS;
+            snprintf(d->name, sizeof d->name, PS2_NAME "%02d", k);
+            memcpy(d->clock, imgs[start + k] + SV_CLOCK, 8);
+            memcpy(s, card + 0x40, PSU_SYS);
+            xglMcWriteMapName((char *)s, k);
+            f[0] = (Ps2CardFile){d->name, imgs[start + k], IMG};
+            f[1] = (Ps2CardFile){"icon.sys", s, PSU_SYS};
+            f[2] = (Ps2CardFile){"xenosaga.ico", card + 0x440, PSU_ICO};
+            d->files = f, d->nfiles = 3;
+        }
+        const int fit = ps2_card_build(out, dirs + start, m, dirs[start].clock);
+        if (fit <= 0) {
+            rc = -1;
+            break;
+        }
+        unique_name(file, sizeof file, dir, "saves", ".ps2");
+        path_join(path, dir, file);
+        rc = fs_write_tmp(path, tmp, out, PS2_CARD_BYTES) || fs_move(tmp, path) ? -1 : 0;
+        if (!first[0])
+            snprintf(first, sizeof first, "%s", file);
+        start += fit;
+    }
+    for (int i = 0; i < n; ++i)
+        free(imgs[i]);
+    free(out);
+    free(files);
+    free(dirs);
+    free(sys);
+    free(imgs);
+    free(card);
+    if (rc != 0)
+        return pm_deny(r, "The memory card could not be written.");
+    if (!n)
+        return pm_deny(r, "There are no saves to export.");
+    if (cards == 1)
+        snprintf(r->msg, sizeof r->msg, "Exported %d save%s: %s, in the folder export.", n, n == 1 ? "" : "s", first);
+    else
+        snprintf(r->msg, sizeof r->msg, "Exported %d saves onto %d memory cards, from %s on, in the folder export.", n, cards, first);
+    r->val[0] = n, r->val[1] = cards;
+    return r->code = PM_OK;
+}
+
 /* ---- the page ------------------------------------------------------------------------------------ */
 
 void pm_save_context(int context) { g_ctx = context; }
@@ -2434,8 +2570,7 @@ void pm_save_open(void)
         Import im = {0, 0, 0, 0, 0, 0};
         char p[PATH_MAX_];
         imported = 1;
-        card_dir(p);
-        import_dir(&im, p);
+        import_memcard(&im, p);
         if (im.found)
             xsg_logf("[save] %s: %d saves, %d imported, %d known, %d unusable\n", p, im.found, im.imported, im.already, im.bad);
         scan();
@@ -2455,6 +2590,7 @@ int pm_save_cmd(const PmCmd *c, PmReply *r)
     case PM_SAVE_PATH: return set_path(c, r);
     case PM_SAVE_IMPORT: return import_saves(r);
     case PM_SAVE_EXPORT: return export_save(c, r);
+    case PM_SAVE_EXPORT_CARD: return export_card(r);
     default: return pm_bad(r, "save: unknown op");
     }
 }
