@@ -92,14 +92,34 @@ What each kind does: **manual** at a save point = the PS2's, exact. Story-break 
 keep the position fields alone, as the PS2 does: they resume in an event. **Autosave** resumes at the entrance.
 **Quicksave** resumes at the exact position, in a lift room at the entrance; both can be loaded either way.
 
-**Scene autosave** (`[game] autosave_scenes = 1`, off by default; modern menus, not in the Theater or at the title):
+**Scene autosave** (`[game] autosave_scenes`, on by default since 2026-12-26; modern menus, not in the Theater or at the title):
 every jump into an event (`jump_sub`, an id `0x1NNNNNNN`) saves to `scene.xsgsave`, made as a story-break save is
 (`PM_SAVE_CTX_BREAK`, the event id in the image) and marked `PM_SAVEF_SCENE` ("Scene start" in the list). It keeps the
-room's entrance as well, which a load puts back. A load starts that scene again from its first line, so a run of
-cutscenes 10 to 40 minutes long with no field moment between them (ev2380 to ev2402 on the Elsa) can be left and taken
-up again. The state is taken at the jump; its picture 90 vblanks later, after the fade (`pm_core.c`, `scene_take`); the
-writer gives the picture up if anything waits for it or after 3 s, and the next jump ends the job first. No toast. Not
-checked: a scene that keeps the previous scene's music (destination flag 0x10000) may start silent after a load.
+room's entrance as well, which a load puts back, and the map (`SV_MAP`): the load's own jump calls `MapChange2` with the
+saved map (`pm_save_scene_jumped`); without it the saves made after the load held the map from before it. A load starts that
+scene again from its first line, so a run of cutscenes 10 to 40 minutes long with no field moment between them (ev2380
+to ev2402 on the Elsa) can be left and taken up again. The state is taken at the jump; its picture 90 vblanks later,
+after the fade (`pm_core.c`, `scene_take`); the writer gives the picture up if anything waits for it or after 3 s, and
+the next jump ends the job first. No toast. A scene that goes on with the room's music (destination flag 0x10000) keeps
+the music's file names in the header (`PmSaveMusic`), and a load starts them again (`pm_scene_music.c`). After a scene
+save the room's autosave no longer waits out its minute: Continue is then the field the scene ended in.
+
+Checked before it was turned on (`.work/tools/digplay2/`, 2026-12-26):
+- Every event of the story (181), each jumped into and played to the next scene, then its scene save loaded and played
+  again (`scenecheck.py`, `[debug] scene_probe`): the save images at the next scene are the same byte for byte
+  (flags, party, place, items, characters, money), and the load's own save equals the one loaded. Not equal at first:
+  the map (fixed above). Two events lead on by play, not by the save: ev2540 (a roaming enemy, a fight or not) and
+  ev3470 (to cf2860 in both runs). The last scenes before the clear data load and go on (ev3562 to ev3580).
+- Reached from a fight (cf9004, then ev1381; `--after`): the same at the next scene. Music: ev1902 to cf0411 keeps
+  VOK3, and so does its load.
+- Half a second into a scene (`edge.py`): a load of another scene save starts that one and writes its own; SIGTERM ends
+  the game at once with the scene save whole; SIGKILL leaves the one before, whole. A new game loads each.
+- The game's thread waits 0.02 to 0.04 ms for a scene save (the log's "the game waited"); the writer takes 7 to 175 ms.
+  Frame times over the first 3 s of six scene starts, off and on: `hitch.py`.
+- After a short scene into the field the room's autosave follows 36 vblanks after the player can move (`follow.py`,
+  ev1220 to cf0320).
+Not run live: a scene started from a minigame, a shop, the U.M.N. or an A.G.W.S. fight, New Game+, and Windows and Mac.
+The Theater and the title are refused in `scene_save`; a Theater jump never reaches it (`xsg_theater_jump`).
 
 Manual saves can be made from the menu wherever a quicksave can (`[game] save_anywhere = 1`, the default); 0 limits
 them to save points, as on the PS2.

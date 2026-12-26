@@ -16,6 +16,7 @@
 #include "../xsg_settings.h"
 #include "pm_common.h"
 #include "pm_resume.h"
+#include "pm_scene_music.h"
 #include "pm_shared.h"
 
 /* the game's */
@@ -279,6 +280,7 @@ static void answer(PmReply *r)
 /* The save that was being written while the game went on is done: its kind */
 static int scene_saving;        /* what is being written is the scene autosave (xsg_pm_scene_start) */
 static unsigned scene_at;       /* the vblank it began at: its picture is taken a moment into the scene */
+static unsigned probe_at;       /* [debug] scene_probe: the vblank a scene began at, to log what plays a moment later */
 
 static int field_saved(void)
 {
@@ -372,15 +374,25 @@ static void quick_keys(int in_field)
     }
 }
 
-/* A scene is jumped to (runtime.c jump_sub), its resources read and its script not yet run: the scene autosave. */
-void xsg_pm_scene_start(unsigned id)
+/* A scene is jumped to (runtime.c jump_sub), its resources read and its script not yet run: the scene autosave.
+   keep_music: it goes on with the room's music, which a loaded scene save has to start again. */
+void xsg_pm_scene_start(unsigned id, int keep_music)
 {
     PmReply r;
+    int rc;
 
-    if (!xsg_pm_on() || !xsg_in_game || (id & 0xF0000000u) != 0x10000000u || !xsg_cfg_on("game.autosave_scenes"))
+    pm_save_scene_jumped();
+    keep_music |= pm_scene_music_again();
+    if (!xsg_pm_on() || !xsg_in_game)
         return;
     const PmSavePicture p = {xsg_gpu_thumb_take, 0, THUMB_W, THUMB_H};
-    if (pm_save_scene(&r, &p) == PM_OK)
+    if (xsg_cfg_on("debug.scene_probe"))
+        rc = pm_save_probe(&r, &p, id, keep_music), probe_at = xsg_frame;
+    else if ((id & 0xF0000000u) == 0x10000000u && xsg_cfg_on("game.autosave_scenes"))
+        rc = pm_save_scene(&r, &p, keep_music);
+    else
+        return;
+    if (rc == PM_OK)
         scene_saving = 1, scene_at = xsg_frame;
     else
         xsg_logf("[save] scene autosave: %s\n", r.msg);
@@ -406,6 +418,11 @@ void xsg_pm_field_tick(void)
     field_frame = xsg_frame;
     pm_theater_tick();
     pm_newgame_tick();
+    if (probe_at && (xsg_frame - probe_at == 90 || xsg_frame - probe_at >= 600)) {
+        if (xsg_frame - probe_at >= 600)
+            probe_at = 0;
+        pm_scene_music_log(*(const unsigned *)(GameLoopState + 0x18));
+    }
     if (scene_saving && scene_at && xsg_frame - scene_at >= 90) {
         scene_at = 0;
         pm_save_scene_picture(xsg_gpu_thumb_ask(THUMB_W, THUMB_H));

@@ -129,7 +129,8 @@ def _end_in_time():
 BASE = {
     "display": {"ui": "modern", "aspect": "4:3", "widescreen": "1", "present": "mailbox", "window_scale": "2"},
     "renderer": {"gs": "gpu", "native_scale": "2", "resolution": "exact"},
-    "game": {"movies": "0", "fps_limit": "60"},
+    # no scene autosave unless a test asks: a test that loads the newest save would otherwise get the last scene's
+    "game": {"movies": "0", "fps_limit": "60", "autosave_scenes": "0"},
     "audio": {"enabled": "0"},
     "gamepad": {"layout": "xbox"},
     # disc_race: every run also looks for disc reads landing over memory in use (port/docs/DISC_RACES.md; its [race]

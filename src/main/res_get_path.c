@@ -1157,6 +1157,12 @@ environment_name_done:
         if (!keep_current && first_size > 0 && second_size > 0)
             xglSoundSendEffect((void *)address, second_address, 3);
     }
+#ifdef PORT_HOST
+    {   /* the room's music by name, for a scene save (port/runtime/pcmenu/pm_scene_music.c) */
+        extern void xsg_scene_music_bank(const char *name);
+        xsg_scene_music_bank(env_name);
+    }
+#endif
 
     if (sequence_name[0] != 0) {
         if (sequence_name[0] == '.') {
@@ -1171,6 +1177,12 @@ environment_name_done:
             }
             if (size != 0) {
                 xglSoundSendSmd((void *)address);
+#ifdef PORT_HOST
+                {
+                    extern void xsg_scene_music_seq(int channel, const char *name);
+                    xsg_scene_music_seq(0, sequence_name);
+                }
+#endif
                 if (set_normal)
                     xglSoundSequenceNormal(0x7F);
             }
@@ -1256,6 +1268,12 @@ static u8 *command_loadsmd(int command, u8 *cursor)
             }
             if (!stop_current && file_size > 0) {
                 xglSoundSendSmd2((void *)address, sequence_index);
+#ifdef PORT_HOST
+                {
+                    extern void xsg_scene_music_seq(int channel, const char *name);
+                    xsg_scene_music_seq(sequence_index, name);
+                }
+#endif
                 if (set_normal)
                     xglSoundSequenceNormal2(sequence_index, 0x7F);
             }

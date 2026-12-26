@@ -53,6 +53,14 @@ typedef struct {
     int32_t level;
 } PmSaveMemberRaw;
 
+/* The room's music a scene went on with (runtime.c jump_sub, flag 0x10000), by its files' names without "ENV_", which
+   every one of them has: a scene save plays it again when it is loaded (pm_scene_music.c).  All zero: none. */
+typedef struct {
+    char bank[10];              /* the room's sound bank (loadse): the waves the sequences play with, and its effects */
+    char seq[2][9];             /* the sequences (loadsmd) on channels ch[0] and ch[1]; "": none */
+    unsigned char ch[2], volume[2];
+} PmSaveMusic;
+
 /* Little-endian, 1024 bytes.  CRCs are zlib's crc32; header_crc is taken with the field itself 0. */
 typedef struct {
     char magic[8];
@@ -86,7 +94,7 @@ typedef struct {
     unsigned char book[312];    /* the enemy book (pm_book.c); [0] 0: a save from before it */
     unsigned char mix[16];      /* the randomizer's seed and options (xsg_mix.h); [0] 0: an ordinary game */
     unsigned char trail_story[72];  /* the area map's doors a script keeps shut for now (areamap.c); 0 in older saves */
-    char reserved[32];
+    PmSaveMusic music;          /* a scene save's (PM_SAVEF_SCENE); 0 in older saves */
 } PmSaveFile;
 
 /* ---- the snapshot ------------------------------------------------------------------------------ */
@@ -229,7 +237,10 @@ int pm_save_auto(PmReply *r, const PmSavePicture *p);   /* [game] autosave_keep 
 int pm_save_quick(PmReply *r, const PmSavePicture *p);  /* a hotkey's PM_SAVE_QUICK */
 /* [game] autosave_scenes: scene.xsgsave, written over at the start of every cutscene (runtime.c jump_sub), so that a
    long run of scenes can be left and taken up again there.  It is an autosave, loaded as a story break's save is. */
-int pm_save_scene(PmReply *r, const PmSavePicture *p);    /* p: how its picture is taken; p->seq is not used */
+int pm_save_scene(PmReply *r, const PmSavePicture *p, int keep_music);    /* p: how its picture is taken; p->seq is not used */
+/* [debug] scene_probe: every scene change, rooms and fights too, is saved so to probe-SCENE.xsgsave (test runs) */
+int pm_save_probe(PmReply *r, const PmSavePicture *p, unsigned scene, int keep_music);
+void pm_save_scene_jumped(void);    /* runtime.c jump_sub, through xsg_pm_scene_start: a loaded scene save's map */
 void pm_save_scene_picture(unsigned seq);   /* a picture asked for a little after, which p->take is then given */
 int pm_save_busy(void);                     /* one is being written: ask for no other */
 int pm_save_ended(PmReply *r);              /* every frame: the PM_SAVE_AUTO.. kind of one that is done now, r: how; else 0 */

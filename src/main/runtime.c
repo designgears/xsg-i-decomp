@@ -380,8 +380,8 @@ void Java_xeno_util_Runtime_jump_sub(int destination, int argument)
     }
 #ifdef PORT_HOST
     {   /* [game] autosave_scenes (port/runtime/pcmenu/pm_core.c) */
-        extern void xsg_pm_scene_start(unsigned id);
-        xsg_pm_scene_start((unsigned)GameLoopState.event_id);
+        extern void xsg_pm_scene_start(unsigned id, int keep_music);
+        xsg_pm_scene_start((unsigned)GameLoopState.event_id, (destination & 0x10000) != 0);
     }
 #endif
 }

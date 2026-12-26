@@ -22,6 +22,7 @@
 #include "pm_common.h"
 #include "../areamap.h"
 #include "pm_book.h"
+#include "pm_scene_music.h"
 
 #include <errno.h>
 #include <math.h>
@@ -59,6 +60,7 @@ extern void GamePushSaveDataUser(void), GamePopSaveDataUser(void);
 extern void FileCheckSumGet(void *source, long long *checksum);
 extern int MenuScenarioNoGet(void);
 extern int MapGetNo(void);
+extern void MapChange2(int map_id);
 extern void xsg_ach_progress_save(const char *save), xsg_ach_progress_load(const char *save);   /* achievements.c */
 extern void xsg_ach_progress_keep(void), xsg_ach_progress_back(void);
 extern void xsg_ach_progress_begin(int taken);
@@ -1274,6 +1276,7 @@ static PmSaveFile g_carry;      /* the save just loaded: its room's entrance is 
 static int g_carry_set;
 static struct { int set; float pos[4], rot[4]; } g_face;        /* loaded at the exact place: where the player looked */
 static time_t g_auto_time;
+static int g_scene_since;        /* a scene autosave was made after the last room autosave */
 static int g_auto_scenario = -1;
 
 static int field_scene(unsigned id) { return !(id & 0xF0000000u) && id < 9990; }
@@ -1374,8 +1377,9 @@ int pm_save_tick(void)
     ++g_room.age;
     if (g_room.autosaved || g_room.age < 30 || g_job.busy || !xsg_cfg_on("game.autosave"))
         return 0;
-    /* one a room, not more than one a minute unless the story moved on */
-    if (time(NULL) - g_auto_time < 60 && MenuScenarioNoGet() == g_auto_scenario)
+    /* one a room, not more than one a minute unless the story moved on, or a scene was saved since: Continue is then the
+       field the scene ended in, not the scene again */
+    if (time(NULL) - g_auto_time < 60 && MenuScenarioNoGet() == g_auto_scenario && !g_scene_since)
         return 0;
     return pm_save_safe(0, NULL, 0, NULL);
 }
@@ -1458,7 +1462,7 @@ static void clean_name(char *out, const char *text)
     memset(out + n, 0, (size_t)(PM_NAME - n));
 }
 
-static int g_scene_save;         /* pm_save_scene's: the start of a cutscene */
+static int g_scene_save;         /* pm_save_scene's: the start of a cutscene; 2: it went on with the room's music */
 
 /* later: the game goes on meanwhile (pm_save_ended says when it is written); NULL: a menu, which waits. */
 static int save_to(PmReply *r, int kind, const char *file, const char *name, int exact, const PmSavePicture *later)
@@ -1487,6 +1491,8 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     h->resume = PM_RESUME_EXACT;
     if (g_scene_save)           /* the way the scene was jumped into, which its script may ask (Runtime.jumpEvent) */
         h->entrance = rd16(GameLoopState + GL_ENTRANCE);
+    if (g_scene_save == 2)
+        pm_scene_music_keep(&h->music);
     if (g_ctx != PM_SAVE_CTX_BREAK && g_room.valid && g_room.scene == gl_scene()) {
         h->entry_valid = 1;
         h->entrance = g_room.entrance;
@@ -1589,6 +1595,7 @@ int pm_save_auto(PmReply *r, const PmSavePicture *p)
     /* tried: a full disk is not asked again every frame */
     g_room.autosaved = 1;
     g_auto_time = time(NULL);
+    g_scene_since = 0;
     g_auto_scenario = MenuScenarioNoGet();
     dir_name();
     if (!g_listed && scan() != 0)   /* the title has read it */
@@ -1634,7 +1641,7 @@ void pm_save_scene_picture(unsigned seq)
     __atomic_store_n(&g_scene_seq, seq ? seq : ~0u, __ATOMIC_RELEASE);  /* ~0: none can come */
 }
 
-int pm_save_scene(PmReply *r, const PmSavePicture *p)
+static int scene_save(PmReply *r, const PmSavePicture *p, const char *file, int keep_music)
 {
     static const char none[PM_NAME];
     const int ctx = g_ctx;
@@ -1642,22 +1649,38 @@ int pm_save_scene(PmReply *r, const PmSavePicture *p)
     int rc;
 
     memset(r, 0, sizeof *r);
-    if (!xsg_cfg_on("game.autosave_scenes") || xsg_theater_on() || g_ctx == PM_SAVE_CTX_TITLE)
+    if (xsg_theater_on() || g_ctx == PM_SAVE_CTX_TITLE)
         return pm_deny(r, "No scene autosave now.");
     dir_name();
     if (!g_listed && scan() != 0)
         return pm_deny(r, "%s", g_problem);
     /* it resumes in the event as a story break's save does: the scene places the player */
     g_ctx = PM_SAVE_CTX_BREAK;
-    g_scene_save = 1;
+    g_scene_save = keep_music ? 2 : 1;
     job_end(1);                 /* the scene before's: its picture is no longer waited for */
     g_scene_take = p->take;
     g_scene_seq = 0;
     later.take = scene_take;
-    rc = save_to(r, PM_SAVE_AUTO, "scene" PM_SAVE_EXT, none, 1, &later);
+    rc = save_to(r, PM_SAVE_AUTO, file, none, 1, &later);
+    g_scene_since |= rc == PM_OK;
     g_scene_save = 0;
     g_ctx = ctx;
     return rc;
+}
+
+int pm_save_scene(PmReply *r, const PmSavePicture *p, int keep_music)
+{
+    if (!xsg_cfg_on("game.autosave_scenes"))
+        return memset(r, 0, sizeof *r), pm_deny(r, "No scene autosave now.");
+    return scene_save(r, p, "scene" PM_SAVE_EXT, keep_music);
+}
+
+int pm_save_probe(PmReply *r, const PmSavePicture *p, unsigned scene, int keep_music)
+{
+    char file[PM_SAVE_FILE];
+
+    snprintf(file, sizeof file, "probe-%s%04u" PM_SAVE_EXT, scene >> 28 == 1 ? "ev" : "cf", scene & 0xFFFF);
+    return scene_save(r, p, file, keep_music);
 }
 
 /* ---- a fight that may be lost (pm_fight.c) -------------------------------------------------------- */
@@ -1699,6 +1722,19 @@ static unsigned char *g_pending;
 static PmSaveFile g_pending_h;
 static int g_pending_mode;
 static unsigned g_pending_at;   /* the vblank it was asked for */
+static int g_scene_map = -1;    /* a loaded scene save's map, until its scene is jumped to */
+
+/* A scene goes on in the map of the room or scene before it, and one that sets no location of its own would have
+   none after a load: no ground, and -1 from getLocation (runtime.c).  So the map it was saved in is loaded at the
+   load's jump, before that scene's own autosave reads it (image_make). */
+void pm_save_scene_jumped(void)
+{
+    const int map = g_scene_map;
+
+    g_scene_map = -1;
+    if (map >= 0 && map != MapGetNo())
+        MapChange2(map);
+}
 
 /* What the PS2's load screen leaves behind (file.c:3281): SaveData replaced.  Game() takes the rest out of
    it once Title() has started it with GameLoopState.kindDetail 1 (game.c:2668).  Expects TitleGameInit()
@@ -1710,9 +1746,12 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     xsg_areamap_restore_story(h->trail_story, (int)sizeof h->trail_story);
     xsg_book_restore(h->book, (int)sizeof h->book);
     xsg_mix_restore(h->mix, (int)sizeof h->mix);
+    g_scene_map = -1;
     if (h->flags & PM_SAVEF_SCENE) {
         const short door = (short)h->entrance;
         memcpy(GameLoopState + GL_ENTRANCE, &door, 2);
+        pm_scene_music_later(&h->music);
+        g_scene_map = rd16(img + SV_MAP);
     }
     if (mode == PM_RESUME_ENTRANCE) {
         const short door = (short)h->entrance;
