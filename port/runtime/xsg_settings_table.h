@@ -246,6 +246,7 @@ XSG_SETTING("debug.vulkan_validation", "XSG_GPU_VVL", "0", "0|1", 0, "Check ever
 XSG_SETTING("debug.pmode_raw", "XSG_GPU_PMODE_RAW", "0", "0|1", 0, "Scan out PMODE as the game wrote it.")
 XSG_SETTING("debug.stream", "XSG_STREAM", "", 0, 0, "Raw 512x448 RGB24 live stream FIFO path.")
 XSG_SETTING("debug.agent_keys", 0, "0", "0|1", 0, "Test: the agent's buttons go along with the player's keys and pads instead of replacing them.")
+XSG_SETTING("debug.text_log", 0, "0", "0|1", 0, "Test: the log gets a line when a dialogue, subtitle or choice comes, changes or goes, from the game's windows and from what the modern UI drew of it (port/docs/MENU.md, Text log).")
 XSG_SETTING("debug.walk16", 0, "0", "0|1", 0, "Test: walking rounds the stick to the PS2's sixteen directions again, to compare (look_at_player.c).")
 XSG_SETTING("debug.freecam_patch", 0, "", 0, 0, "Test: a file with lines like those of port/runtime/freecam_rooms.h, used in place of them.")
 XSG_SETTING("debug.jump", 0, "", 0, 0, "Test room: once the first field runs, jump to this scene (cf1234, ev0123; cf1234:N for entrance N; port/runtime/rooms.c).")

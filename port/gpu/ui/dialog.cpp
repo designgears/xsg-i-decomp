@@ -21,6 +21,31 @@ namespace {
 
 constexpr float kPitch = 46;   // the lines of spoken text
 
+/* [debug] text_log: what this frame drew, written as hud.c writes what the game's windows hold ("talk|name|line|..."),
+   with its box and what of it did not fit: out of the screen ("cut") or over another one ("over") */
+struct Logged { std::string text; R box; bool cut; };
+std::vector<Logged> g_logged;
+std::vector<std::string> g_log_was;
+bool g_log_on;
+
+std::string Plain(const char* s) {
+    std::string t(s);
+    for (char& c : t) if (c == '\n' || c == '|') c = ' ';
+    return t;
+}
+void Note(const char* kind, const HudWin& w, bool named, const R& box, bool cut) {
+    if (!g_log_on) return;
+    std::string t = kind;
+    if (named) t += "|" + Plain(w.name);
+    for (int i = 0; i < w.n; ++i) t += "|" + Plain(w.line[i]);
+    g_logged.push_back({t, box, cut || box.x < 0 || box.y < 0 || box.r() > ui.W || box.b() > 1080});
+}
+/* any of the lines wider than the room they were set in */
+bool Over(const std::vector<std::string>& lines, Type t, float k, float room) {
+    for (const std::string& s : lines) if (TextW(t, s.c_str()) * k > room + 1) return true;
+    return false;
+}
+
 /* Comes up over 0.12 s, from `dy` units away; restores the opacity when it goes out of scope. */
 struct Enter {
     float keep = ui.a, d;
@@ -104,6 +129,9 @@ R Talk(const HudWin& w, int slot, bool top) {
     for (size_t i = 0; i < lines.size(); ++i) TextAt(kTalk, k, r.x + 48, r.y + 27 + kPitch * k * (float(i) + 0.5f), c::kText, lines[i].c_str());
     if (w.wait) Advance(r, hud.text->turn);
     TalkFoot(r);
+    bool cut = Over(lines, kTalk, k, bw - 96);
+    for (int i = 0; i < w.n && k == 1; ++i) cut = cut || TextW(Fits(w, bw - 96), w.line[i]) > bw - 96 + 1;
+    Note("talk", w, true, {r.x, r.y - 26, r.w, r.h + 26}, cut);
     return r;
 }
 
@@ -122,6 +150,7 @@ R Found(const HudWin& w, int slot) {
     Icon(kIcoM, ic::kPackage, r.x + 50, r.cy(), c::kText2);
     for (size_t i = 0; i < lines.size(); ++i) TextAt(kTalk, k, r.x + 88, r.y + 22 + kPitch * k * (float(i) + 0.5f), c::kText, lines[i].c_str());
     if (w.wait) Advance(r, hud.text->turn);
+    Note("talk", w, true, r, Over(lines, kTalk, k, ui.W - 120 - 190));
     return r;
 }
 
@@ -143,6 +172,7 @@ void Caption(const HudWin& w) {
         Backing(tw, y0, h);
     }
     for (size_t i = 0; i < lines.size(); ++i) Lit(kTalk, ui.W * 0.5f, y0 + pitch * (float(i) + 0.5f), c::kText, lines[i].c_str(), kC, k);
+    Note("caption", w, false, {(ui.W - tw) * 0.5f, y0, tw, h}, Over(lines, kTalk, k, ui.W - 2 * ui.scene - 160));
 }
 
 /* talk: the box somebody is speaking in, if there is one: the choice belongs to it.  At [display] text_size: a line too long
@@ -197,6 +227,12 @@ void Choice(const HudChoice& m, const R* talk) {
         Hot(q, GPU_MOUSE_UI_CHOICE, item_i);
         ui.a = keep;
         y += row[size_t(item_i)];
+    }
+    if (g_log_on) {
+        std::string t = "choice";
+        for (int i = 0; i < m.nquery; ++i) t += "|" + Plain(m.query[i]);
+        for (int i = 0; i < m.n; ++i) t += "|" + Plain(m.item[i]);
+        g_logged.push_back({t, r, r.y < 0 || r.b() > 1080});
     }
     if (first > 0) Icon(kIcoS, ic::kCaretUp, r.r() - 24, r.y + 14, c::kText2);
     if (end < m.n) Icon(kIcoS, ic::kCaretDown, r.r() - 24, r.b() - 14, c::kText2);
@@ -388,6 +424,33 @@ void Analysis(const HudMessage& m) {
 }
 
 }  // namespace
+
+void TextLog(uint32_t frame) {
+    std::vector<std::string> now, boxes;     // (a box sliding in is the same text)
+    const bool faded = HudFade() >> 24 >= 64;   // menu.cpp mixes the HUD half or more into the game's screen fade
+    for (size_t i = 0; i < g_logged.size(); ++i) {
+        const Logged& l = g_logged[i];
+        bool over = false;
+        for (size_t j = 0; j < g_logged.size(); ++j)
+            if (j != i) {
+                const R& a = l.box;
+                const R& b = g_logged[j].box;
+                over = over || (a.x < b.r() && b.x < a.r() && a.y < b.b() && b.y < a.b());
+            }
+        char box[64];
+        std::snprintf(box, sizeof box, "box=%.0f,%.0f,%.0f,%.0f/%.0f ", l.box.x, l.box.y, l.box.w, l.box.h, ui.W);
+        now.push_back(std::string(l.cut ? "cut " : "") + (over ? "over " : "") + (faded ? "faded " : "") + l.text);
+        boxes.push_back(box);
+    }
+    for (size_t i = 0; i < now.size(); ++i)
+        if (std::find(g_log_was.begin(), g_log_was.end(), now[i]) == g_log_was.end())
+            std::fprintf(stderr, "[text] ui %u + %s%s\n", frame, boxes[i].c_str(), now[i].c_str());
+    for (const std::string& s : g_log_was)
+        if (std::find(now.begin(), now.end(), s) == now.end()) std::fprintf(stderr, "[text] ui %u - %s\n", frame, s.c_str());
+    g_log_was = std::move(now);
+    g_logged.clear();
+    g_log_on = xsgcfg::GetBool("debug.text_log");
+}
 
 void TextDraw() {
     const HudText& t = *hud.text;

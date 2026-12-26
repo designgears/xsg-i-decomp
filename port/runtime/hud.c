@@ -307,6 +307,101 @@ void xsg_hud_windows_end(void)
     memset(&text, 0, sizeof text);
 }
 
+/* ---- [debug] text_log --------------------------------------------------------------------------------------------- */
+
+/* What the original's window code draws, whichever UI is on (the windows run alike in both): a log line when a slot's
+   text comes or changes ("[text] game F +S kind|name|line|...") and when it goes ("[text] game F -S").  Slot 4 is a movie's
+   caption.  xsg-gpu logs what the modern UI drew of it alike (port/gpu/ui/dialog.cpp); port/docs/MENU.md, Text log. */
+enum { TLOG_SLOTS = HUD_WINS + 1, TLOG_LEN = 1024 };
+static char tlog_now[TLOG_SLOTS][TLOG_LEN], tlog_was[TLOG_SLOTS][TLOG_LEN];
+
+static int text_log_on(void)
+{
+    extern int xsg_cfg_on(const char *key);
+    static int on = -1;
+    if (on < 0)
+        on = xsg_cfg_on("debug.text_log");
+    return on;
+}
+
+static void tlog_add(char *s, const char *game)
+{
+    char t[HUD_LINE * 2];
+    size_t n = strlen(s);
+    pm_text(t, sizeof t, game);
+    for (char *p = t; *p; p++)
+        if (*p == '\n' || *p == '|')
+            *p = ' ';
+    snprintf(s + n, TLOG_LEN - n, "|%s", t);
+}
+
+static void tlog_flush(int slot)
+{
+    if (strcmp(tlog_now[slot], tlog_was[slot])) {
+        if (tlog_now[slot][0])
+            xsg_logf("[text] game %u +%d %s\n", xsg_frame, slot, tlog_now[slot]);
+        else
+            xsg_logf("[text] game %u -%d\n", xsg_frame, slot);
+        strcpy(tlog_was[slot], tlog_now[slot]);
+    }
+    tlog_now[slot][0] = 0;
+}
+
+/* TWSYS_draw: a component it would draw (the original's draw functions leave out a window opening or closing) */
+void xsg_text_log_window(const void *component, int slot, int kind)
+{
+    const char *c = component;
+    char *s = tlog_now[slot & (HUD_WINS - 1)];
+    const int state = u16at(c, TW_STATE);
+    int i, n;
+
+    if (!text_log_on() || state == 1 || state == 2)
+        return;
+    if (kind == 1) {
+        char *const *item = ptrat(c, TMENU_ITEMS), *const *query = ptrat(c, TMENU_QUERY);
+        strcpy(s, "choice");
+        for (i = 0, n = ((const unsigned char *)c)[TMENU_NQUERY]; i < n && query; i++)
+            tlog_add(s, query[i]);
+        for (i = 0, n = ((const unsigned char *)c)[TMENU_COUNT]; i < n && item; i++)
+            tlog_add(s, item[i]);
+    } else if (kind == 0 || kind == 3 || kind == 4) {
+        char *const *line = ptrat(c, TWIN_LINES);
+        int any = 0;
+        strcpy(s, kind == 4 ? "caption" : "talk");
+        if (kind != 4)
+            tlog_add(s, ptrat(c, TWIN_NAME));
+        for (i = 0, n = ((const unsigned char *)c)[TWIN_NLINES]; i < n && line; i++) {
+            tlog_add(s, line[i]);
+            any |= line[i] && line[i][0];
+        }
+        if (!any)                       /* an empty window: nothing to read */
+            s[0] = 0;
+    } else {
+        snprintf(s, TLOG_LEN, "kind%d", kind);
+    }
+}
+
+/* TWSYS_draw's end, in either UI */
+void xsg_text_log_end(void)
+{
+    if (text_log_on())
+        for (int i = 0; i < HUD_WINS; i++)
+            tlog_flush(i);
+}
+
+/* game_movie.c: the caption the movie shows now (0: the movie ended) */
+void xsg_text_log_movie(const char *line)
+{
+    if (!text_log_on())
+        return;
+    tlog_now[HUD_WINS][0] = 0;
+    if (line && line[0]) {
+        strcpy(tlog_now[HUD_WINS], "movie");
+        tlog_add(tlog_now[HUD_WINS], line);
+    }
+    tlog_flush(HUD_WINS);
+}
+
 /* A movie's own caption (game_movie.c), where no window system runs */
 void xsg_hud_movie_caption(const char *line)
 {

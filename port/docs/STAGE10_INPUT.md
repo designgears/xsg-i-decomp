@@ -242,7 +242,10 @@ and its gangway, the Proto Merkabah's cf3080 and cf3120, a Segment Address door 
 walking into one did nothing and said nothing. Walking into it by the pad, keys or the mouse (not a script's walk), facing
 it as CIRCLE needs, for 12 game frames now opens it too; a bump does not. It is only another way into the game's own
 test, after its distance check and for a door in standby, so a door a CIRCLE press would not open stays shut
-(`look_at_player.c` notes the frame she last walked).
+(`look_at_player.c` notes the frame she last walked). Seen 2026-12-26 in cf3120 (`.work/tools/digreports/door2.py`, from
+a save before cf3140 unlocks it): its west door, held by the story, stays shut against a push and against CIRCLE; its
+other two open by a push. Walking past the east door along its wall, at full speed (1.39 m at the closest) and at 0.4
+of it (about 28 frames within 1.5 m), does not open it: it is more than 60 degrees off her facing.
 
 ## 4. Window
 

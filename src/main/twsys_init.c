@@ -190,6 +190,8 @@ void TWSYS_draw(void)
                 /* the modern UI: xsg-gpu draws what the windows hold (port/runtime/hud.c) */
                 extern int xsg_ui_modern(void);
                 extern void xsg_hud_window(const void *component, int slot, int kind);
+                extern void xsg_text_log_window(const void *component, int slot, int kind);
+                xsg_text_log_window(component, slotIndex, component->kindAndGroup & 0xF);   /* [debug] text_log */
                 if (xsg_ui_modern()) {
                     xsg_hud_window(component, slotIndex, component->kindAndGroup & 0xF);
                     goto next;
@@ -228,6 +230,8 @@ void TWSYS_draw(void)
     {
         extern int xsg_ui_modern(void);
         extern void xsg_hud_windows_end(void);
+        extern void xsg_text_log_end(void);
+        xsg_text_log_end();
         if (xsg_ui_modern()) {
             xsg_hud_windows_end();
             return;

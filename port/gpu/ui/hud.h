@@ -134,7 +134,7 @@ bool AreaGoal(float* x, float* z);      // the first door on the way to the stor
 /* The ways out of the player's room, in its own units (dx, dz: the way through); -1: the area map has not read the room */
 struct AreaWay { float x, z, dx, dz; int kind, state, why, trigger; };
 int AreaHereWays(AreaWay* out, int max);
-const char* AreaWhyIcon(int why);       // a shut door's mark: a lock, a clock (the story), a hexagon (a Segment Address)
+const char* AreaWhyIcon(int why);       // a shut door's mark: a lock, a clock (the story), a hexagon (a Segment Address), a key, two arrows (the other side)
 void MapLadder(ImVec2 c, float s, ImU32 col);   // pixels
 void MapLift(ImVec2 c, float s, ImU32 col);
 void AreaView(const pcui::R& r, bool input, bool fresh);
@@ -161,6 +161,7 @@ bool LogUp();
 
 /* ------------------------------------------------------------- the parts */
 void TextDraw();               // dialog.cpp: windows, subtitles, choices
+void TextLog(uint32_t frame);  // dialog.cpp, [debug] text_log: what the last frame's TextDraw drew, its text from the game's frame
 void MessageDraw();            // dialog.cpp: the battle's messages
 void BattleDraw();             // battle.cpp
 void ResultDraw();             // screens.cpp

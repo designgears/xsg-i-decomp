@@ -365,6 +365,8 @@ void GameMpeg2Play(char *name, int mode)
 #ifdef PORT_HOST
                         extern int xsg_ui_modern(void);
                         extern void xsg_hud_movie_caption(const char *line);
+                        extern void xsg_text_log_movie(const char *line);
+                        xsg_text_log_movie(text);   /* [debug] text_log */
                         if (xsg_ui_modern()) {
                             xsg_hud_movie_caption(text);
                         } else {
@@ -475,6 +477,10 @@ finish_movie_pause:
                 xglMpeg2Close(&mpeg);
 #ifdef PORT_HOST
                 xsg_movie_caption_close();
+                {
+                    extern void xsg_text_log_movie(const char *line);
+                    xsg_text_log_movie(0);
+                }
 #endif
             }
         } while (replay != 0);

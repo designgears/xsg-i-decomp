@@ -533,6 +533,7 @@ environment variable the setting took over; it is no longer read.
 | `[debug] engine_nap` | (empty) | text | restart | – | Milliseconds, at most, the new renderer's texture threads wait at random before each job (tests: work that comes late). |
 | `[debug] engine_fail` | (empty) | text | restart | – | The new renderer: every Nth texture image comes back empty, as when the graphics card's memory is full (tests). |
 | `[debug] card_mb` | (empty) | text | restart | – | Megabytes: the graphics card's own memory is taken as that small, and what would go over it fails as on a small card that is full (tests). |
+| `[debug] text_log` | `0` | `0`, `1` | restart | – | The log gets a line when a dialogue, subtitle or choice comes, changes or goes, from the game's windows and from what the modern UI drew of it (Text log, below). |
 | `[debug] card_log` | `0` | `0`, `1` | restart | – | Logs each piece of memory the renderer takes from the graphics card's driver and gives back (tests). |
 | `[debug] engine_drops` | `0` | 0, 1 | restart | – | The new renderer: what it leaves out of its pictures (no model, no texture), by reason and name, in the log. |
 | `[debug] engine_shot` | (empty) | text | restart | – | The new renderer's pictures made at these vblanks, raw, into native_dir. |
@@ -800,10 +801,16 @@ Story variants of a map (`ELS02B`) are a place of their own.
 frame after the place changes, outlines the walk mesh (edges one triangle has, without the exits' strips), simplifies it
 to a fifth of a unit and sends it laid out (`MapArea` in `map_shared.h`). It keeps what the player knows: rooms entered,
 doors used (the one whose entrance the party came in by), doors shut (a door trigger the room's scripts have turned
-off, `0xe000`, while the party is there) and why where the scripts say: the story (a door only scripts open stands
-shut on the exit, or one of the three exits a story flag keeps shut, `area_conds` in the table, tests false), or a
-Segment Address (the only door into the room of a prize not opened yet: its decoder opens it). No exit in the scripts
-waits on a key item (`checkItem(10, n)` only starts events), so there is no key reason. That is stored in the PC save
+off, `0xe000`, while the party is there) and why where the scripts say: the story (one of the three exits a story flag
+keeps shut, `area_conds` in the table, tests false), a Segment Address (the only door into the room of a prize not opened
+yet: its decoder opens it), or what opens a door only scripts open (`SetDoorType(2)`; `areamap_holds.h`, made by
+`.work/tools/digreports/doorwhy.py` from the decompiled scripts: per scene and door unit, the reason and the story flag
+that holds it): a key item (the script tests `checkItem(10, n)` before it opens the door: the Master Key's doors in cf0840
+and cf0849, the cells' in cf1860 to cf1863; the label names the item once the party has it, "Needs a key" before), a
+Segment Address's decoder (flags 3221+), the room behind it (cf3120's west door, unlocked in cf3140: "Locked from the
+other side"), or else the story. The door seen shut gives its own reason; a door not seen shut takes the one every
+held door of that room's scenes agrees on. A switch elsewhere (cf3080's lowers a bulkhead in cf3120, not a door) is no
+reason of its own. That is stored in the PC save
 (`PmSaveFile.trail`, the story's reasons in `trail_story`); a save from before it, or
 an imported PS2 save, counts the rooms whose finds were taken as entered. The finds per room are the Progress page's
 (`pm_progress_room`), so nothing is counted twice.
@@ -816,7 +823,7 @@ Rooms no seen door leads to are not drawn. Each colour means one thing on the mi
 player (the arrow, a "You" tag over the current room, whose outline breathes white), rose what is still to find (finds
 left, containers), violet the story's goal, gold only the room chosen on the map. Doors are marks on the outline (solid:
 used, hollow: not yet, red with a lock: shut as last seen, a clock: the story opens it later, a hexagon: its Segment
-Address); ladders and lifts have their own; save points, shops and the story's goal
+Address, a key: a key item opens it, two arrows: it is unlocked from the other side); ladders and lifts have their own; save points, shops and the story's goal
 (`pmLogGoalScene`) are marked. A shop a person keeps is marked where the script makes them (`gen_map.py` keepers): every
 script makes its keeper whenever the room is entered, but cf2170's stands at one of two places by the story (flag 7092), and the
 map marks both, so there a mark means "a shop is here at some time"; the minimap marks the person only where they are. No person
@@ -836,7 +843,8 @@ The EVS's seat has a screen mark. Choosing a room shows its card: its name, the 
 what stands in it (save point, shop, E.V.S. point) and each way out in two lines: which side and what it leads to ("Left door
 to Lab", "Bottom ladder to a new room", "... to a room you know"; the side of a door comes from the way through it, so an
 L-shaped corridor does not call its left door the top one), then its state ("Used", "Not used yet", "Opens later in the
-story", "Needs its decoder", "Open it with the decoder", "Locked when you saw it"); as many as fit, with "and N more"
+story", "Needs its decoder", "Open it with the decoder", "Needs the Master Key" or "Needs a key", "Locked from the other side",
+"Locked when you saw it"); shut ways first, as many as fit, with "and N more"
 beside the heading for the rest, and no heading when none fits. Its sign is the map's: a filled bar once used, hollow until then. Ways whose lines read
 alike ("Top door to a new room" twice) get gold numbers, on the card and beside their doors on the map; the way under the
 pointer on the card is ringed in gold on the map. The card has a fixed size, so nothing below it moves when the choice
@@ -1295,6 +1303,32 @@ menu_test_set = <vsync>:<key>=<value>[,...][;...]   timed settings without input
     and SETUP=continue|quit|choose (its buttons).  Setup runs before the game: its vsyncs
     count from 1 when the screen opens.
 ```
+
+### Text log
+
+`[debug] text_log = 1` logs every text the game's windows put up and every one the modern UI drew of it, so a lost
+subtitle shows as a line with no counterpart. The game writes `[text] game F +S kind|name|line|...` when the window in
+slot S (TWSYS_draw's four, 4 a movie's caption) comes or changes and `[text] game F -S` when it goes, at the game's
+frame F, whichever UI is on (`hud.c` `xsg_text_log_*`, called from `twsys_init.c` and `game_movie.c`). xsg-gpu writes
+`[text] ui F + box=x,y,w,h/W [cut ][over ][faded ]kind|...` for what the last frame drew, F the game frame of the
+text it drew (`dialog.cpp` `TextLog`): `cut` past the screen's edge or wider than its room, `over` on another text,
+`faded` with the HUD mixed half or more into the game's screen fade (`menu.cpp`).
+
+`.work/tools/textcmp/textcmp.py` compares the two (run from the checkout's root):
+
+```
+python .work/tools/textcmp/textcmp.py run TAG ev1140 [ev3020 ...] [--size 2560x720] [--set display.text_size=150]
+       [--taps N] [--turbo --set game.turbo_toggle=1] [--skip N]    # Theater scenes, headless
+python .work/tools/textcmp/route_text.py simulator [ruins ...] [section.key=value ...]   # route.py's legs: field talk, choices
+python .work/tools/textcmp/textcmp.py report TAG [TAG ...] | port/build/x32/runs/route_LEG
+```
+
+The report lists each game text the UI drew late, never, for less time (8 vblanks or more), cut, over another or
+faded, and counts them. `mk_de.py` makes a pseudo-German text mod with lines 40 % longer (`--set mods.dir=... --set
+mods.order=mod_de`). Seen 2026-12-26: the Theater's ev1010 (auto-advance), ev1030 at 1533x1330 and 2873x2149,
+ev1140 (also fast-forwarded), ev1310, ev1410 (4:3, text size 150), ev2090 (32:9, text size 150), ev3020, and the
+tutorial leg's field talks, choices and ev1020 read at a player's pace: every text drawn, none cut or over another; the
+only faded one was under a skip's fade-out.
 
 ### Test rooms (`port/runtime/rooms.c`)
 

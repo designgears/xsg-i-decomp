@@ -117,9 +117,12 @@ void HudInit(void* shm_base) {
 }
 
 bool HudPoll(uint32_t vsync, bool on) {
+    static uint32_t drawn_at;
+    TextLog(drawn_at);        // the frame before, drawn or not, at the game's frame of its text (the picture's runs behind)
     hud = {};
     if (!on || !g_shm) return false;
     hud.text = Take(&g_shm->text, &g_text, vsync);
+    drawn_at = g_text.h.frame;
     hud.battle = Take(&g_shm->battle, &g_battle, vsync);
     eg::book::Want(hud.battle);
     hud.message = Take(&g_shm->message, &g_message, vsync);
