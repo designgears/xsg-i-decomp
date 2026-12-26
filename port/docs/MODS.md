@@ -160,12 +160,61 @@ disc's file as it is, and a bank's WAVs are made into it when both are there.
 
 ### Models
 
-A model is three files: `.lex` (the geometry as VU1 packets), `.xtx` (its textures) and `.jnt` (its skeleton). A mod can
-replace them through files/ with others in the same formats, e.g. one character's model with another's. Bringing in a
-new model needs what is not built: a converter from a common format (glTF) to `.lex`, which writes the VU1 packets the
-original renderer and the new engine both draw, maps the new skeleton onto the `.jnt` bones the game's animations
-move, and stays inside the PS2's memory the game plans for (32 MB, and each scene's own budget). The reading half
-exists in the new engine (ENGINE.md); the writing half and the checks are the work.
+A model is three files: `.lex` (its parts as the VU1 programs take them), `.xtx` (its pictures) and `.jnt` (its
+skeleton). `port/tools/mods/xsg_models.py` turns one into a glTF file (`.glb`) that Blender and other 3D programs open,
+and a changed `.glb` back into the game's files. It needs Python 3 and nothing else.
+
+```
+python port/tools/mods/xsg_models.py list   game.iso 'char\pc\*'                      the models, by path
+python port/tools/mods/xsg_models.py export game.iso 'char\pc\shion4' shion4.glb       one model as glTF
+python port/tools/mods/xsg_models.py import game.iso 'char\pc\shion4' shion4.glb mods/my-mod   back into a mod
+```
+
+The model's name is its path without the extension. One character has several (`list` shows them):
+`char\pc\shion4` is the Shion the first rooms and battles load, the others are her in other clothes and scenes. Some
+have the face as a model of its own (`char\pc\shion_face` beside `char\pc\shion`), moved by joints like the body;
+it is exported and imported the same way. Once a mod has a file, the log says when a room loads it (`[mods] ... <-`).
+
+In the `.glb`:
+
+- the skeleton, joints `j00`, `j01` ...: the ones the game's animations move. Keep their names and do not move them;
+  the game puts them where its animations say, so a joint moved in Blender only moves what hangs on it.
+- one object per part of the model, `b03_shion_hairami` and so on: the number is the part's place in the `.lex`.
+- the pictures, inside the file, and the vertex colors. A material's name (`t0007ffe5...`) says where its picture is in
+  the game; a picture painted over gets a new place by itself.
+- no animations: they are in other files (`motion`, `mtnpack`), and the game's own play on the new model.
+
+What can be changed:
+
+- **paint**: edit the pictures. Sides of 2, 4 ... 512 pixels; a picture of another size is scaled to the nearest. All
+  of a model's pictures share 512 KB of the GS's memory: when they do not fit, the biggest is made smaller, and the log
+  says so.
+- **shape**: move, add and remove vertices; subdivide. A part keeps its joints and weights (vertex groups `j..`). Up to
+  four joints per vertex count; more are cut to the four strongest.
+- **new things** (a hat, a sword): a new object parented to a joint (Blender: Parent > Bone), or weighted to the
+  skeleton's vertex groups. The log names the part whose material and light it is drawn with.
+- **more triangles than on the PS2**: as many as the game's memory holds. What does not fit where the game loads the
+  model goes into memory of the port's own (64 MB in all), and the log says how much went where.
+
+Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed. The battles load some
+characters from packs (`yamamoto\pc\*.bin`); a pack holding the changed files is written too.
+
+What import says when something is wrong, and what it then does:
+
+| message | |
+|---|---|
+| `... has no skin and hangs on no joint` | the object is left out: parent it to a joint, or weight it |
+| `... has a skin but no joints on its vertices` | the object is left out: weight it |
+| `joints ... are not where the model's are` | written anyway; what hangs on those joints is drawn where the game puts the joint |
+| `joints the game does not have (...)` | their vertices go to the nearest of the game's joints above them |
+| `picture of ...: 1000x1000 is drawn at 512x512` | the picture is scaled |
+| `no room for the pictures in the model's texture area` | nothing is written: fewer or smaller pictures |
+| `nothing to draw` | nothing is written: no object could be used |
+
+In the game, a model too big for the memory the port can give is not used: the log says so and the disc's is drawn.
+
+Not built yet: new animations; shape keys (Shion's face moves by joints; where a model's parts have shapes on the disc,
+export writes the first, and import writes none); a `.glb` read by the game itself without the import step.
 
 ## text/: translations
 
@@ -294,7 +343,7 @@ it is loaded: a few milliseconds for a scene.
 | `port/runtime/mods_music.c` | a piece's WAV played by the mixer (`iop_sound.c` `render`) in place of its notes, which are made silent (`SPU2_QUIET`): it follows the piece's start (`SsdStartSequence`), volume and fades (`SsdGetSeqMix`, `src/audio/ssd/ssd_seq.c`) |
 | `port/runtime/mods_tables.c` | tables/: the columns (which `xsg_tables.py` reads from there), the .csv reader, the one place where a mod changes enemies |
 | `port/gpu/pcui/page_mods.cpp` | the Mods page, and the fonts/ |
-| `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py`, `xsg_sound.py`, `xsg_film.py` | the tools above |
+| `port/tools/mods/xsg_files.py`, `xsg_text.py`, `xsg_tables.py`, `xsg_sound.py`, `xsg_film.py`, `xsg_models.py` | the tools above |
 
 `xsg_mods_find("textures/ab12.png", path, size)` gives the file of the first mod in use that has it;
 `xsg_mods_each(XSG_MOD_TEXTURES, fn, ctx)` lists them; `xsg_mods_gen()` rises when anything changes.
@@ -302,6 +351,12 @@ it is loaded: a few milliseconds for a scene.
 A mod's file reaches the game as a host file (source 1, as on the PS2's development kit), so every loader of the game
 reads it without knowing: the game asks `xsg_mod_open` before it looks in the disc's archives, and a descriptor from
 64 up is a mod's (`port/runtime/disc.c`).
+
+A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
+reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of
+the port's own (`xsg_map_at`, 64 MB from 0x50000000) when it opens the file and adds that place to the offsets as
+the game reads them. The geometry records' offsets may point anywhere in the 32-bit space, so both renderers draw it
+from there.
 
 ## An example
 

@@ -121,6 +121,19 @@ void xsg_map_ps2_memory(void)
     xsg_logf("[mem] RAM 0x%08x-0x%08x, EE HW 0x%08x, VU mem 0x%08x, GS priv 0x%08x, SPR 0x%08x\n",
              xsg_ram_low, PS2_RAM_SIZE, PS2_EEHW_BASE, PS2_VU_BASE, PS2_GSPRIV_BASE, PS2_SPR_BASE);
 }
+
+int xsg_map_at(uint32_t addr, uint32_t size)
+{
+    void *p = mmap((void *)(uintptr_t)addr, size, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (p == MAP_FAILED)
+        return 0;
+    if (p != (void *)(uintptr_t)addr) {     /* (a kernel without MAP_FIXED_NOREPLACE took it as a hint) */
+        munmap(p, size);
+        return 0;
+    }
+    return 1;
+}
 #endif /* !_WIN32 */
 
 /* Copy the original SLUS ELF's loadable segments to their PS2 addresses, so

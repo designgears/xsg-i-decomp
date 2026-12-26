@@ -165,7 +165,9 @@ bool Uploads(const u8* set, int own) {
         bytes += (e.size + 15) & ~15u;
         up.push_back(e);
         from.push_back(data);
-        end = std::max(end, u32(data + e.size - set));
+        /* (a big model's pictures may be in memory of the port's own, mods_game.c rest_open, far from the set: there they
+           never change, and the set's table, which says where, is what is looked at) */
+        end = std::max(end, Address(data) < PS2_RAM_SIZE ? u32(data + e.size - set) : u32(Get<int>(set, 12) + 20 * (i + 1)));
     }
     g_up_bytes = bytes, g_up_end = end;
     return true;

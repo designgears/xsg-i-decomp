@@ -36,6 +36,7 @@ void xsg_logf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #define PS2_GSPRIV_SIZE 0x00002000u
 extern uint32_t xsg_ram_low;   /* lowest PS2 RAM address actually mapped */
 void xsg_map_ps2_memory(void);
+int xsg_map_at(uint32_t addr, uint32_t size);   /* fresh memory exactly there (1), or the range is taken (0) */
 void xsg_load_main_image(void);
 void xsg_ps2addr_fix(void);      /* ps2_image.c */
 void xsg_ps2_guard_init(void);   /* ps2_image.c: [debug] ps2_guard */

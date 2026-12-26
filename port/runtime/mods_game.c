@@ -30,6 +30,7 @@ static struct {
     uint64_t taken;         /* bytes the game read: a stream (voice, music, film) shows here that it played */
     int ended;              /* the end was reached and logged: a stream the game keeps open shows it played through */
     char path[64];
+    uint32_t *fix, nfix, rest;  /* a file in two (rest_open): where its offsets to the rest are, and where that is */
 } mfd[MOD_FDS];
 static pthread_mutex_t g_fd_lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned g_cfg_seen = ~0u;
@@ -57,6 +58,82 @@ void xsg_mod_refresh(void)
                  m.on ? "" : " off", m.files[0], m.files[1], m.files[2], m.files[3], m.files[4], m.problem[0] ? "; " : "",
                  m.problem);
     }
+}
+
+/* A mod's model may be bigger than the room the game keeps for the disc's (its places in RAM are fixed:
+ * port/docs/MODS.md, "Models").  port/tools/mods/xsg_models.py then writes the file in two: first what goes
+ * there (the headers and the parts' records), then the rest (the geometry, the pictures), and after them the
+ * places in the first that are offsets to the rest:
+ *   first, rest, u32 fix[nfix], u32 first's size, u32 nfix, "XSGRELOC"
+ * The game is handed the first only.  The rest goes to memory of the port's own, outside the PS2's (DMA and
+ * VIF take an address there as the host's, gs_bridge.cpp Ptr), once for each file, as it never changes; and
+ * the offsets are made to reach it as the first is read (xsg_mod_read).  Without such a file nothing is mapped. */
+#define REST_ROOM 0x04000000u
+static uint32_t g_room, g_room_used;
+static int g_room_tried;
+static struct { char *file; uint32_t at, size; } g_rest[64];
+
+static uint32_t rest_place(const char *file, uint32_t n)
+{
+    int i = 0;
+    for (; i < 64 && g_rest[i].file; i++)
+        if (!strcmp(g_rest[i].file, file)) {
+            if (n <= g_rest[i].size)
+                return g_rest[i].at;
+            break;              /* (the file grew since: a new place, the old one stays unused) */
+        }
+    if (!g_room && !g_room_tried) {
+        static const uint32_t at[] = {0x50000000u, 0x60000000u, 0x44000000u};   /* free in all builds' layouts */
+        g_room_tried = 1;
+        for (int k = 0; k < 3 && !g_room; k++)
+            if (xsg_map_at(at[k], REST_ROOM))
+                g_room = at[k];
+        xsg_logf(g_room ? "[mods] room for big models: %u MB at 0x%08x\n" : "[mods] no room for big models could be had\n",
+                 REST_ROOM >> 20, g_room);
+    }
+    n = (n + 63) & ~63u;
+    if (!g_room || i == 64 || REST_ROOM - g_room_used < n)
+        return 0;
+    if (!g_rest[i].file)
+        g_rest[i].file = strdup(file);
+    g_rest[i].at = g_room + g_room_used;
+    g_rest[i].size = n;
+    g_room_used += n;
+    return g_rest[i].at;
+}
+
+/* 0: f is a plain file; 1: in two, its rest put in place; -1: in two but broken or no room (the disc's file is used) */
+static int rest_open(FILE *f, long size, const char *file, const char *path, uint32_t *first, uint32_t **fix,
+                     uint32_t *nfix, uint32_t *rest)
+{
+    unsigned char t[16];
+    if (size < 16 || fseek(f, size - 16, SEEK_SET) || fread(t, 1, 16, f) != 16 || memcmp(t + 8, "XSGRELOC", 8))
+        return fseek(f, 0, SEEK_SET) ? -1 : 0;
+    uint32_t head, n;
+    memcpy(&head, t, 4);
+    memcpy(&n, t + 4, 4);
+    const char *why = "it is broken";
+    if (n < (uint32_t)size / 4 && 16 + 4ull * n + head <= (unsigned long long)size) {
+        const uint32_t len = (uint32_t)size - 16 - 4 * n - head;
+        *fix = malloc(4 * (size_t)n + 4);
+        int ok = *fix && !fseek(f, head + len, SEEK_SET) && fread(*fix, 4, n, f) == n;
+        for (uint32_t k = 0; ok && k < n; k++)
+            ok = (*fix)[k] % 4 == 0 && (*fix)[k] + 4 <= head;
+        if (ok) {
+            why = "there is no more room for big models";
+            *rest = rest_place(file, len);
+            if (*rest && !fseek(f, head, SEEK_SET) && fread((void *)(uintptr_t)*rest, 1, len, f) == len) {
+                *first = head;
+                *nfix = n;
+                xsg_logf("[mods] %s: %u bytes in the game's room, %u at 0x%08x\n", path, head, len, *rest);
+                return 1;
+            }
+        }
+        free(*fix);
+        *fix = NULL;
+    }
+    xsg_logf("[mods] %s: %s cannot be used, %s; the disc's is used\n", path, file, why);
+    return -1;
 }
 
 static int slot(FILE *f, unsigned char *mem, uint32_t size, const char *path)
@@ -130,9 +207,21 @@ int xsg_mod_open(const char *path)
             fclose(f);
             return -1;
         }
-        const int fd = slot(f, NULL, (uint32_t)size, path);
-        if (fd < 0)
+        uint32_t first = (uint32_t)size, *fix = NULL, nfix = 0, rest = 0;
+        const int two = rest_open(f, size, file, path, &first, &fix, &nfix, &rest);
+        if (two < 0) {
             fclose(f);
+            return -1;
+        }
+        const int fd = slot(f, NULL, first, path);
+        if (fd < 0) {
+            fclose(f);
+            free(fix);
+        } else {
+            mfd[fd - XSG_MOD_FD0].fix = fix;
+            mfd[fd - XSG_MOD_FD0].nfix = nfix;
+            mfd[fd - XSG_MOD_FD0].rest = rest;
+        }
         xsg_logf("[mods] %s <- %s (%ld bytes)\n", path, file, size);
         xsg_inspect_mod(path, file);
         return fd;
@@ -162,6 +251,18 @@ int xsg_mod_read(int fd, void *buf, int n)
         memcpy(buf, mfd[i].mem + mfd[i].pos, (size_t)n);
     else if (fseek(mfd[i].f, (long)mfd[i].pos, SEEK_SET) || fread(buf, 1, (size_t)n, mfd[i].f) != (size_t)n)
         return -1;
+    /* An offset to the rest: it was from the first's start to the rest's right after it.  The game reads the
+     * file into one buffer, so that starts at buf - pos. */
+    const uint32_t start = (uint32_t)(uintptr_t)buf - mfd[i].pos;
+    for (uint32_t k = 0; k < mfd[i].nfix; k++) {
+        const uint32_t o = mfd[i].fix[k];
+        if (o < mfd[i].pos || o + 4 > mfd[i].pos + (uint32_t)n)
+            continue;
+        uint32_t v;
+        memcpy(&v, (unsigned char *)buf + (o - mfd[i].pos), 4);
+        v += mfd[i].rest - start - mfd[i].size;
+        memcpy((unsigned char *)buf + (o - mfd[i].pos), &v, 4);
+    }
     mfd[i].pos += (uint32_t)n;
     mfd[i].taken += (uint32_t)n;
     if (mfd[i].f && mfd[i].pos == mfd[i].size && !mfd[i].ended) {
@@ -195,6 +296,7 @@ int xsg_mod_close(int fd)
         fclose(mfd[i].f);
     }
     free(mfd[i].mem);
+    free(mfd[i].fix);
     memset(&mfd[i], 0, sizeof mfd[i]);
     pthread_mutex_unlock(&g_fd_lock);
     return 0;

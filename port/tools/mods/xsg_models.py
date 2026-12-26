@@ -1,0 +1,1415 @@
+#!/usr/bin/env python3
+"""The game's 3D models as glTF (.glb), from the player's own disc, and back.
+
+A model is three files: NAME.lex (its parts as the VU1 programs take them, src/main/nml_model_set.c),
+NAME.xtx (its pictures, as they are put in the GS's memory) and NAME.jnt (its skeleton, src/main/jnt.c).
+
+  xsg_models.py list   ISO [PATTERN]          the models (.lex) on the disc
+  xsg_models.py export ISO MODEL OUT.glb      one model as glTF binary
+  xsg_models.py import ISO MODEL IN.glb MOD   a glTF model in place of MODEL, written into the mod's files/ folder
+
+MODEL is the path without the extension, e.g. 'char\\pc\\shion'.  How to edit one in Blender: port/docs/MODS.md.
+Nothing here is written into the repository; OUT and MOD go where you say.
+"""
+import fnmatch
+import json
+import math
+import os
+import re
+import struct
+import sys
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import xsg_files  # noqa: E402
+
+AREA = 0x3800                 # the model's texture area in the GS's memory, in blocks (sRender's base; nmlPacketAddTextureParam)
+AREA_BLOCKS = 0x800           # it runs to the end of the memory: 512 KB
+BONE0 = 732                   # VU1 memory of the first bone matrix (VU1_PROGRAMS.md)
+
+
+def u32(b, o):
+    return struct.unpack_from("<I", b, o)[0]
+
+
+def i32(b, o):
+    return struct.unpack_from("<i", b, o)[0]
+
+
+def f32(b, o):
+    return struct.unpack_from("<f", b, o)[0]
+
+
+def asf(u):
+    return struct.unpack("<f", struct.pack("<I", u & 0xFFFFFFFF))[0]
+
+
+def cstr(b):
+    return b.split(b"\0")[0].decode("latin-1")
+
+
+# ---- the GS's memory: where a pixel of a picture is (port/third_party/ps2-port-engine-gs/src/gs_memory.cpp) ----
+
+BLOCK32 = ((0, 1, 4, 5, 16, 17, 20, 21), (2, 3, 6, 7, 18, 19, 22, 23), (8, 9, 12, 13, 24, 25, 28, 29), (10, 11, 14, 15, 26, 27, 30, 31))
+BLOCK16 = ((0, 2, 8, 10), (1, 3, 9, 11), (4, 6, 12, 14), (5, 7, 13, 15), (16, 18, 24, 26), (17, 19, 25, 27), (20, 22, 28, 30), (21, 23, 29, 31))
+COLUMN32 = ((0, 1, 4, 5, 8, 9, 12, 13), (2, 3, 6, 7, 10, 11, 14, 15), (16, 17, 20, 21, 24, 25, 28, 29), (18, 19, 22, 23, 26, 27, 30, 31),
+            (32, 33, 36, 37, 40, 41, 44, 45), (34, 35, 38, 39, 42, 43, 46, 47), (48, 49, 52, 53, 56, 57, 60, 61), (50, 51, 54, 55, 58, 59, 62, 63))
+COLUMN16 = ((0, 2, 8, 10, 16, 18, 24, 26, 1, 3, 9, 11, 17, 19, 25, 27), (4, 6, 12, 14, 20, 22, 28, 30, 5, 7, 13, 15, 21, 23, 29, 31),
+            (32, 34, 40, 42, 48, 50, 56, 58, 33, 35, 41, 43, 49, 51, 57, 59), (36, 38, 44, 46, 52, 54, 60, 62, 37, 39, 45, 47, 53, 55, 61, 63),
+            (64, 66, 72, 74, 80, 82, 88, 90, 65, 67, 73, 75, 81, 83, 89, 91), (68, 70, 76, 78, 84, 86, 92, 94, 69, 71, 77, 79, 85, 87, 93, 95),
+            (96, 98, 104, 106, 112, 114, 120, 122, 97, 99, 105, 107, 113, 115, 121, 123),
+            (100, 102, 108, 110, 116, 118, 124, 126, 101, 103, 109, 111, 117, 119, 125, 127))
+COLUMN8 = ((0, 4, 16, 20, 32, 36, 48, 52, 2, 6, 18, 22, 34, 38, 50, 54), (8, 12, 24, 28, 40, 44, 56, 60, 10, 14, 26, 30, 42, 46, 58, 62),
+           (33, 37, 49, 53, 1, 5, 17, 21, 35, 39, 51, 55, 3, 7, 19, 23), (41, 45, 57, 61, 9, 13, 25, 29, 43, 47, 59, 63, 11, 15, 27, 31),
+           (96, 100, 112, 116, 64, 68, 80, 84, 98, 102, 114, 118, 66, 70, 82, 86), (104, 108, 120, 124, 72, 76, 88, 92, 106, 110, 122, 126, 74, 78, 90, 94),
+           (65, 69, 81, 85, 97, 101, 113, 117, 67, 71, 83, 87, 99, 103, 115, 119), (73, 77, 89, 93, 105, 109, 121, 125, 75, 79, 91, 95, 107, 111, 123, 127))
+COLUMN4 = ((0, 8, 32, 40, 64, 72, 96, 104, 2, 10, 34, 42, 66, 74, 98, 106, 4, 12, 36, 44, 68, 76, 100, 108, 6, 14, 38, 46, 70, 78, 102, 110),
+           (16, 24, 48, 56, 80, 88, 112, 120, 18, 26, 50, 58, 82, 90, 114, 122, 20, 28, 52, 60, 84, 92, 116, 124, 22, 30, 54, 62, 86, 94, 118, 126),
+           (65, 73, 97, 105, 1, 9, 33, 41, 67, 75, 99, 107, 3, 11, 35, 43, 69, 77, 101, 109, 5, 13, 37, 45, 71, 79, 103, 111, 7, 15, 39, 47),
+           (81, 89, 113, 121, 17, 25, 49, 57, 83, 91, 115, 123, 19, 27, 51, 59, 85, 93, 117, 125, 21, 29, 53, 61, 87, 95, 119, 127, 23, 31, 55, 63),
+           (192, 200, 224, 232, 128, 136, 160, 168, 194, 202, 226, 234, 130, 138, 162, 170, 196, 204, 228, 236, 132, 140, 164, 172, 198, 206, 230, 238, 134, 142, 166, 174),
+           (208, 216, 240, 248, 144, 152, 176, 184, 210, 218, 242, 250, 146, 154, 178, 186, 212, 220, 244, 252, 148, 156, 180, 188, 214, 222, 246, 254, 150, 158, 182, 190),
+           (129, 137, 161, 169, 193, 201, 225, 233, 131, 139, 163, 171, 195, 203, 227, 235, 133, 141, 165, 173, 197, 205, 229, 237, 135, 143, 167, 175, 199, 207, 231, 239),
+           (145, 153, 177, 185, 209, 217, 241, 249, 147, 155, 179, 187, 211, 219, 243, 251, 149, 157, 181, 189, 213, 221, 245, 253, 151, 159, 183, 191, 215, 223, 247, 255))
+CT32, CT24, CT16, T8, T4 = 0, 1, 2, 19, 20
+
+
+def page(bp, per_row, px, py):
+    return bp + 32 * (py * (per_row or 1) + px)
+
+
+def address(bp, bw, x, y, psm):
+    """byte address of pixel (x, y) and whether it is the high nibble (Memory::AddressReference)"""
+    mask = (4 << 20) - 1
+    if psm in (CT32, CT24):
+        blk = page(bp, bw, x // 64, y // 32) + BLOCK32[y % 32 // 8][x % 64 // 8]
+        return (blk * 256 + COLUMN32[y % 8][x % 8] * 4) & mask, 0
+    if psm == CT16:
+        blk = page(bp, bw, x // 64, y // 64) + BLOCK16[y % 64 // 8][x % 64 // 16]
+        return (blk * 256 + COLUMN16[y % 8][x % 16] * 2) & mask, 0
+    if psm == T8:
+        blk = page(bp, bw // 2, x // 128, y // 64) + BLOCK32[y % 64 // 16][x % 128 // 16]
+        row = y % 16
+        return (blk * 256 + COLUMN8[row % 8][x % 16] + (128 if row >= 8 else 0)) & mask, 0
+    if psm == T4:
+        blk = page(bp, bw // 2, x // 128, y // 128) + BLOCK16[y % 128 // 16][x % 128 // 32]
+        row = y % 16
+        index = COLUMN4[row % 8][x % 32] + (256 if row >= 8 else 0)
+        return (blk * 256 + index // 2) & mask, index & 1
+    raise ValueError("picture format %d" % psm)
+
+
+class Vram:
+    """the texture area and what follows it, block 0 = the area's start (TEX0 in a .lex is relative to it)"""
+
+    def __init__(self):
+        self.mem = bytearray(4 << 20)
+        self.used = set()
+
+    def upload(self, data, dbp, dbw, w, h, psm):
+        """a picture as the GS takes it from an image transfer (rows of w pixels)"""
+        mem = self.mem
+        if psm == CT32:
+            for y in range(h):
+                for x in range(w):
+                    a = address(dbp, dbw, x, y, CT32)[0]
+                    o = 4 * (y * w + x)
+                    mem[a:a + 4] = data[o:o + 4]
+                    self.used.add(a >> 8)
+        elif psm == T8:
+            for y in range(h):
+                for x in range(w):
+                    a = address(dbp, dbw, x, y, T8)[0]
+                    mem[a] = data[y * w + x]
+                    self.used.add(a >> 8)
+        elif psm == T4:
+            for y in range(h):
+                for x in range(w):
+                    a, hi = address(dbp, dbw, x, y, T4)
+                    i = y * w + x
+                    v = data[i >> 1] >> (4 * (i & 1)) & 15
+                    mem[a] = (mem[a] & 0x0F) | v << 4 if hi else (mem[a] & 0xF0) | v
+                    self.used.add(a >> 8)
+        else:
+            raise ValueError("upload format %d" % psm)
+
+    def picture(self, t, x0=0, y0=0, w=None, h=None):
+        """RGBA8 rows (alpha as the GS has it, 0x80 = opaque) of a TEX0's picture, or a window of it"""
+        w = w or 1 << t["tw"]
+        h = h or 1 << t["th"]
+        mem, psm, tbp, tbw = self.mem, t["psm"], t["tbp"], max(1, t["tbw"])
+        clut = []
+        if psm in (T8, T4):
+            for i in range(256 if psm == T8 else 16):
+                if psm == T8:
+                    p = (i & 0xE7) | (i & 0x08) << 1 | (i & 0x10) >> 1
+                    cx, cy = p % 16, p // 16
+                else:
+                    cx, cy = i % 8, i // 8
+                if t["cpsm"] == CT16:
+                    a = address(t["cbp"], 1, cx, cy, CT16)[0]
+                    clut.append(rgb16(mem[a] | mem[a + 1] << 8))
+                else:
+                    a = address(t["cbp"], 1, cx, cy, CT32)[0]
+                    clut.append(bytes(mem[a:a + 4]) if t["cpsm"] == CT32 else bytes(mem[a:a + 3]) + b"\x80")
+        out = bytearray(4 * w * h)
+        for y in range(h):
+            for x in range(w):
+                a, hi = address(tbp, tbw, x0 + x, y0 + y, psm)
+                if psm == CT32:
+                    c = mem[a:a + 4]
+                elif psm == CT24:
+                    c = bytes(mem[a:a + 3]) + b"\x80"
+                elif psm == CT16:
+                    c = rgb16(mem[a] | mem[a + 1] << 8)
+                elif psm == T8:
+                    c = clut[mem[a]]
+                else:
+                    c = clut[mem[a] >> 4 if hi else mem[a] & 15]
+                o = 4 * (y * w + x)
+                out[o:o + 4] = c
+        return out
+
+
+def rgb16(c):
+    return bytes(((c & 31) << 3, (c >> 5 & 31) << 3, (c >> 10 & 31) << 3, 0x80 if c & 0x8000 else 0))
+
+
+def tex0(v):
+    return {"tbp": v & 0x3FFF, "tbw": v >> 14 & 63, "psm": v >> 20 & 63, "tw": v >> 26 & 15, "th": v >> 30 & 15, "tcc": v >> 34 & 1,
+            "tfx": v >> 35 & 3, "cbp": v >> 37 & 0x3FFF, "cpsm": v >> 51 & 15, "csm": v >> 55 & 1, "csa": v >> 56 & 31, "cld": v >> 61 & 7}
+
+
+def relative(v):
+    """a TEX0 a part sets itself (in the texture area) as the .lex's own are written: relative to the area"""
+    tbp, cbp = v & 0x3FFF, v >> 37 & 0x3FFF
+    v &= ~(0x3FFF | 0x3FFF << 37)
+    return v | (tbp - AREA) | (cbp - AREA if cbp >= AREA else cbp) << 37
+
+
+def clamp(v):
+    return {"wms": v & 3, "wmt": v >> 2 & 3, "minu": v >> 4 & 0x3FF, "maxu": v >> 14 & 0x3FF, "minv": v >> 24 & 0x3FF, "maxv": v >> 34 & 0x3FF}
+
+
+def window(t, c):
+    """the part of a TEX0's picture a CLAMP shows: x, y, w, h, and whether it repeats (u, v)"""
+    out = []
+    for wm, lo, hi, size in ((c["wms"], c["minu"], c["maxu"], 1 << t["tw"]), (c["wmt"], c["minv"], c["maxv"], 1 << t["th"])):
+        if wm == 3 and lo + 1 & lo == 0 and hi & lo == 0:      # REGION_REPEAT with a mask of 2^k - 1: a tile at hi
+            out.append((hi, lo + 1, True))
+        elif wm == 2 and hi >= lo:                              # REGION_CLAMP
+            out.append((lo, hi - lo + 1, False))
+        else:
+            out.append((0, size, wm != 1))
+    (x, w, ru), (y, h, rv) = out
+    return x, y, w, h, ru, rv
+
+
+# ---- PNG (RGBA8) ----
+
+def png_write(w, h, rgba):
+    rows = b"".join(b"\0" + bytes(rgba[4 * w * y:4 * w * (y + 1)]) for y in range(h))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+
+
+def png_read(data):
+    """w, h, RGBA8 of a PNG (8-bit grey, grey+alpha, RGB, RGBA or palette; not interlaced)"""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG picture")
+    p, idat, plte, trns = 8, b"", b"", b""
+    while p < len(data):
+        n = struct.unpack_from(">I", data, p)[0]
+        kind, body = data[p + 4:p + 8], data[p + 8:p + 8 + n]
+        p += 12 + n
+        if kind == b"IHDR":
+            w, h, depth, ctype, _, _, lace = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            idat += body
+        elif kind == b"PLTE":
+            plte = body
+        elif kind == b"tRNS":
+            trns = body
+    if depth != 8 or lace:
+        raise ValueError("PNG pictures are read with 8 bits per channel and not interlaced (this one has %d bits%s)" % (depth, ", interlaced" if lace else ""))
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[ctype]
+    raw = zlib.decompress(idat)
+    stride = w * bpp
+    prev = bytearray(stride)
+    out = bytearray(4 * w * h)
+    p = 0
+    for y in range(h):
+        f = raw[p]
+        line = bytearray(raw[p + 1:p + 1 + stride])
+        p += 1 + stride
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if f == 1:
+                line[i] = line[i] + a & 255
+            elif f == 2:
+                line[i] = line[i] + b & 255
+            elif f == 3:
+                line[i] = line[i] + (a + b >> 1) & 255
+            elif f == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c) & 255
+        prev = line
+        for x in range(w):
+            o = 4 * (y * w + x)
+            if ctype == 6:
+                out[o:o + 4] = line[4 * x:4 * x + 4]
+            elif ctype == 2:
+                out[o:o + 4] = line[3 * x:3 * x + 3] + b"\xff"
+            elif ctype == 0:
+                out[o:o + 4] = bytes((line[x],) * 3) + b"\xff"
+            elif ctype == 4:
+                out[o:o + 4] = bytes((line[2 * x],) * 3) + line[2 * x + 1:2 * x + 2]
+            else:
+                k = line[x]
+                out[o:o + 4] = plte[3 * k:3 * k + 3] + bytes((trns[k] if k < len(trns) else 255,))
+    return w, h, out
+
+
+# ---- the VIF code of a part: what the VU1 program finds in its memory (port/gpu/engine/eg_mesh.cpp ParseMesh) ----
+
+def vif_batches(geo):
+    """('regs', [(register, value)...]) or ('strip', n, keys, fill, memory) for each program start in a part's VIF code"""
+    mem = [[0, 0, 0, 0] for _ in range(1024)]
+    wl, mask, row, col = 1, 0, [0] * 4, [0] * 4
+    words = struct.unpack_from("<%dI" % (len(geo) // 4), geo)
+    i, end, out = 0, len(words), []
+    while i < end:
+        code = words[i]
+        i += 1
+        cmd, imm, num = code >> 24 & 0x7F, code & 0xFFFF, code >> 16 & 0xFF or 256
+        if cmd >= 0x60:
+            vn, vl, usn, masked = cmd >> 2 & 3, cmd & 3, code >> 14 & 1, cmd >> 4 & 1
+            size = 2 if vn == 3 and vl == 3 else (4 >> vl) * (vn + 1)
+            at, cycle, base = code & 0x3FF, 0, 4 * i
+            for k in range(num):
+                q = base + k * size
+                v = [0, 0, 0, 0]
+                for c in range(4):
+                    if vn == 3 and vl == 3:
+                        h = struct.unpack_from("<H", geo, q)[0]
+                        v[c] = (h >> 15) << 7 if c == 3 else (h >> 5 * c & 31) << 3
+                        continue
+                    fr = c if vn else 0
+                    if fr > vn:
+                        continue
+                    if vl == 0:
+                        v[c] = words[q // 4 + fr]
+                    elif vl == 1:
+                        h = struct.unpack_from("<H", geo, q + 2 * fr)[0]
+                        v[c] = h if usn or h < 0x8000 else (h - 65536) & 0xFFFFFFFF
+                    else:
+                        h = geo[q + fr]
+                        v[c] = h if usn or h < 0x80 else (h - 256) & 0xFFFFFFFF
+                o, m = mem[at & 1023], min(cycle, 3)
+                for c in range(4):
+                    s = mask >> (8 * m + 2 * c) & 3 if masked else 0
+                    o[c] = v[c] if s == 0 else row[c] if s == 1 else col[m] if s == 2 else o[c]
+                at += 1
+                cycle = 0 if cycle + 1 == wl else cycle + 1
+            i += (num * size + 3) // 4
+            continue
+        if cmd == 0x01:
+            wl = max(1, imm >> 8 & 0xFF)
+        elif cmd == 0x20:
+            mask = words[i]
+            i += 1
+        elif cmd == 0x30:
+            row = list(words[i:i + 4])
+            i += 4
+        elif cmd == 0x31:
+            col = list(words[i:i + 4])
+            i += 4
+        elif cmd == 0x4A:
+            i += num * 2
+        elif cmd in (0x50, 0x51):
+            i += (imm or 65536) * 4
+        elif cmd in (0x14, 0x15, 0x17):
+            head = mem[0]
+            if head[1] & 0xFFFF == 0x4000:
+                out.append(("regs", [(mem[k][2] & 0xFF, mem[k][0] | mem[k][1] << 32) for k in (2, 3, 4)]))
+                continue
+            n, keys = head[0] & 0x7FFF, head[3] & 0xFFFF
+            if 3 <= n <= 160:
+                out.append(("strip", n, keys, head[2] & 0xFFFF, [list(mem[k]) for k in range(1 + 6 * n)]))
+    return out
+
+
+# ---- a model's files ----
+
+class Model:
+    """a .lex with its .jnt and .xtx (src/main/nml_model_set.h NmlModel, NmlModelBlock)"""
+
+    def __init__(self, lex, jnt=None, xtx=None):
+        self.lex, self.jnt, self.xtx = lex, jnt, xtx
+        if u32(lex, 0) != 0x78656C:
+            raise ValueError("not a .lex model")
+        self.parts, self.nblocks, self.samples = i32(lex, 0x40), i32(lex, 0x44), i32(lex, 0x48)
+        self.mat_at, self.comb_at, self.inv_at = i32(lex, 0x50), i32(lex, 0x58), i32(lex, 0x5C)
+        self.comb0 = (self.comb_at - self.mat_at) // 64       # matrix id - 1 of the first joint's (joint x inverse bind)
+        self.blocks = [i32(lex, 0xB0 + 4 * b) for b in range(self.nblocks)]
+
+    def block(self, b):
+        lex, o = self.lex, self.blocks[b]
+        ids = struct.unpack_from("<32H", lex, o + 0x30)
+        ids = ids[:ids.index(0)] if 0 in ids else ids
+        go, gs = i32(lex, o + 0x24), i32(lex, o + 0x28)
+        return {"at": o, "name": cstr(lex[o:o + 32]), "flags": u32(lex, o + 0x20), "part": i32(lex, o + 0x2C), "ids": list(ids),
+                "matfl": u32(lex, o + 0xC0), "tex0": struct.unpack_from("<Q", lex, o + 0x120)[0], "clamp": struct.unpack_from("<Q", lex, o + 0x130)[0],
+                "texname": cstr(lex[o + 0x150:o + 0x170]), "matname": cstr(lex[o + 0x170:o + 0x190]), "geo": lex[o + go:o + go + gs]}
+
+    def inverse_binds(self):
+        return [struct.unpack_from("<16f", self.lex, self.inv_at + 64 * j) for j in range(self.samples)]
+
+    def joint_parents(self):
+        """each joint's parent joint (-1: none): the nearest joint up the .jnt's tree (its type-2 elements are the joints, in order)"""
+        if not self.jnt or self.jnt[:2] != b"JN":
+            return [-1] * self.samples
+        count = struct.unpack_from("<H", self.jnt, 6)[0]
+        base = 0x10 + u32(self.jnt, 0x10)
+        kind = [struct.unpack_from("<H", self.jnt, base + 64 * e)[0] for e in range(count)]
+        parent = [struct.unpack_from("<H", self.jnt, base + 64 * e + 14)[0] for e in range(count)]
+        joints = [e for e in range(count) if kind[e] == 2]
+        if len(joints) != self.samples:
+            return [-1] * self.samples
+        which = {e: j for j, e in enumerate(joints)}
+        out = []
+        for e in joints:
+            p, seen = parent[e], 0
+            while p not in which and p != 0 and seen < count:
+                p, seen = parent[p], seen + 1
+            out.append(which.get(p, -1))
+        return out
+
+    def vram(self):
+        """the GS's memory as it is when the model is drawn: the .xtx's pictures, then the .lex's own"""
+        v = Vram()
+        x = self.xtx
+        if x and x[:3] == b"XTX":
+            n, table = u32(x, 8), u32(x, 12)
+            for k in range(n):
+                wd, h, _, dbp, qw, at = struct.unpack_from("<IHHIII", x, table + 20 * k)
+                w = wd & 0xFFFF
+                dbw = (w + 63) >> 6 if wd == w else wd >> 16
+                v.upload(x[at + 32:at + qw * 16], dbp >> 6, dbw, w, h, CT32)
+        own = i32(self.lex, 0x6C)
+        if own:
+            s = self.lex[own:]
+            for k in range(i32(s, 0)):
+                im = s[i32(s, 0x30 + 4 * k):]
+                w, h, psm, dbw, dbp, size = struct.unpack_from("<6I", im, 0)
+                v.upload(im[0x40 + 32:0x40 + size], dbp, dbw, w, h, psm)
+        return v
+
+
+def strips(m, blk):
+    """each strip of a part: its vertices (place, normal, uv, colour, bones, weights) and the TEX0, CLAMP it is drawn with"""
+    t0, cl = blk["tex0"], blk["clamp"]
+    f = blk["flags"]
+    ids = blk["ids"]
+    out, skipped = [], 0
+
+    def joint(addr):
+        k = ((addr & 0xFFFF) - BONE0) // 4
+        if k < 0 or k >= len(ids):
+            return None
+        j = ids[k] - 1 - m.comb0
+        return j if 0 <= j < m.samples else None
+    for b in vif_batches(blk["geo"]):
+        if b[0] == "regs":
+            for reg, val in b[1]:
+                if reg == 0x08:
+                    cl = val
+                elif reg == 0x06 and AREA <= tex0(val)["tbp"] < AREA + AREA_BLOCKS:      # (the other one is for the second area)
+                    t0 = relative(val)
+            continue
+        _, n, keys, fill, mem = b
+        vs = []
+        for k in range(n):
+            P, N = mem[1 + k], mem[1 + n + k]
+            C = mem[1 + 2 * n] if k < fill else mem[1 + 2 * n + k]
+            B, W = mem[1 + 4 * n + k], mem[1 + 5 * n + k]
+            js, ws = [], []
+            if f & 2:
+                js, ws = [joint(B[0])], [1.0]
+            elif f & 4:
+                js, ws = [joint(B[0])], [asf(B[2])]
+                if B[1] & 0xFFFF:
+                    js.append(joint(B[1]))
+                    ws.append(asf(B[3]))
+            elif f & 1:
+                for s in range(4):
+                    if s and not B[s] & 0xFFFF:
+                        break
+                    js.append(joint(B[s]))
+                    ws.append(asf(W[s]))
+            if None in js or not js:
+                skipped += 1
+                js, ws = [0], [1.0]
+            vs.append(([asf(c) for c in P[:3]], [asf(c) for c in N[:3]], (asf(P[3]), asf(N[3])), [asf(c) for c in C], js, ws))
+        out.append((vs, t0, cl, keys))
+    return out, skipped
+
+
+# ---- glTF ----
+
+class Glb:
+    def __init__(self):
+        self.bin = bytearray()
+        self.doc = {"asset": {"version": "2.0", "generator": "xsg_models.py"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [],
+                    "accessors": [], "bufferViews": [], "buffers": [], "materials": [], "textures": [], "images": [], "samplers": [], "skins": []}
+
+    def view(self, data, target=None):
+        while len(self.bin) % 4:
+            self.bin.append(0)
+        v = {"buffer": 0, "byteOffset": len(self.bin), "byteLength": len(data)}
+        if target:
+            v["target"] = target
+        self.bin += data
+        self.doc["bufferViews"].append(v)
+        return len(self.doc["bufferViews"]) - 1
+
+    def accessor(self, fmt, ctype, kind, rows, target=None, minmax=False, normalized=False):
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[kind]
+        data = b"".join(struct.pack("<%d%s" % (width, fmt), *r) if width > 1 else struct.pack("<" + fmt, r) for r in rows)
+        a = {"bufferView": self.view(data, target), "componentType": ctype, "count": len(rows), "type": kind}
+        if normalized:
+            a["normalized"] = True
+        if minmax:
+            a["min"] = [min(r[c] for r in rows) for c in range(width)]
+            a["max"] = [max(r[c] for r in rows) for c in range(width)]
+        self.doc["accessors"].append(a)
+        return len(self.doc["accessors"]) - 1
+
+    def write(self, path):
+        doc = {k: v for k, v in self.doc.items() if v != []}
+        doc["buffers"] = [{"byteLength": len(self.bin)}]
+        js = json.dumps(doc, separators=(",", ":")).encode()
+        js += b" " * (-len(js) % 4)
+        while len(self.bin) % 4:
+            self.bin.append(0)
+        body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(self.bin), 0x004E4942) + self.bin
+        with open(path, "wb") as f:
+            f.write(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
+
+
+def matmul(a, b):
+    """4x4, column-major as glTF and the VU1 have them"""
+    return [sum(a[k * 4 + r] * b[c * 4 + k] for k in range(4)) for c in range(4) for r in range(4)]
+
+
+def inverse(m):
+    a = [[m[c * 4 + r] for c in range(4)] + [1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+    for c in range(4):
+        p = max(range(c, 4), key=lambda r: abs(a[r][c]))
+        if abs(a[p][c]) < 1e-12:
+            raise ValueError("a joint's matrix has no inverse")
+        a[c], a[p] = a[p], a[c]
+        d = a[c][c]
+        a[c] = [x / d for x in a[c]]
+        for r in range(4):
+            if r != c and a[r][c]:
+                k = a[r][c]
+                a[r] = [x - k * y for x, y in zip(a[r], a[c])]
+    return [a[r][4 + c] for c in range(4) for r in range(4)]
+
+
+def uv_scale(t0, cl):
+    """what a part's S, T are multiplied by to be the uv of the picture its CLAMP shows"""
+    t = tex0(t0)
+    _, _, w, h, _, _ = window(t, clamp(cl))
+    return (1 << t["tw"]) / w, (1 << t["th"]) / h
+
+
+def picture(vram, t0, cl):
+    """w, h, RGBA8 (alpha 0..255) of the picture a part's TEX0 and CLAMP show, and whether it repeats (u, v)"""
+    t = tex0(t0)
+    x, y, w, h, ru, rv = window(t, clamp(cl))
+    rgba = vram.picture(t, x, y, w, h)
+    for i in range(3, len(rgba), 4):
+        rgba[i] = min(255, rgba[i] * 2) if t["tcc"] else 255
+    return w, h, rgba, ru, rv
+
+
+def texture_key(t, c):
+    """the TEX0 and CLAMP bits that make a picture (what a material is named after)"""
+    keep = 0x3FFF | 63 << 14 | 63 << 20 | 15 << 26 | 15 << 30 | 1 << 34 | 0x3FFF << 37 | 15 << 51 | 1 << 55 | 31 << 56
+    return "t%016x_%011x" % (t & keep, c & (1 << 44) - 1)
+
+
+def export(m, out, log=print):
+    g = Glb()
+    doc = g.doc
+    inv = m.inverse_binds()
+    parents = m.joint_parents()
+    world = [inverse(list(x)) for x in inv]
+    # the skeleton: joints under one node, their own matrices relative to their parents
+    root = len(doc["nodes"])
+    doc["nodes"].append({"name": "skeleton", "children": []})
+    first = len(doc["nodes"])
+    for j in range(m.samples):
+        p = parents[j]
+        local = world[j] if p < 0 else matmul(inverse(world[p]), world[j])
+        doc["nodes"].append({"name": "j%02d" % j, "matrix": [round(x, 7) for x in local]})
+    for j in range(m.samples):
+        p = parents[j]
+        (doc["nodes"][first + p].setdefault("children", []) if p >= 0 else doc["nodes"][root]["children"]).append(first + j)
+    doc["scenes"][0]["nodes"].append(root)
+    doc["skins"].append({"joints": list(range(first, first + m.samples)), "skeleton": root,
+                         "inverseBindMatrices": g.accessor("f", 5126, "MAT4", [tuple(x) for x in inv])})
+    vram = m.vram()
+    materials, pictures = {}, {}
+
+    def material(t0, cl, textured):
+        key = texture_key(t0, cl) if textured else "plain"
+        if key in materials:
+            return materials[key]
+        mat = {"name": key, "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": True}
+        if textured:
+            t = tex0(t0)
+            w, h, rgba, ru, rv = picture(vram, t0, cl)
+            alpha = set(rgba[3::4])
+            if t["tcc"] and alpha - {255}:
+                mat["alphaMode"] = "MASK" if alpha <= {0, 255} else "BLEND"
+            img = len(doc["images"])
+            doc["images"].append({"name": key, "mimeType": "image/png", "bufferView": g.view(png_write(w, h, rgba))})
+            doc["samplers"].append({"magFilter": 9729, "minFilter": 9987, "wrapS": 10497 if ru else 33071, "wrapT": 10497 if rv else 33071})
+            doc["textures"].append({"source": img, "sampler": len(doc["samplers"]) - 1})
+            mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(doc["textures"]) - 1}
+            pictures[key] = (w, h)
+        materials[key] = len(doc["materials"])
+        doc["materials"].append(mat)
+        return materials[key]
+
+    total = morphs = lost = 0
+    for b in range(m.nblocks):
+        blk = m.block(b)
+        ss, skipped = strips(m, blk)
+        lost += skipped
+        prims = {}
+        for vs, t0, cl, keys in ss:
+            morphs += keys > 0
+            textured = blk["matfl"] & 1 and t0 != 0
+            mi = material(t0, cl, textured)
+            su, sv = uv_scale(t0, cl) if textured else (1.0, 1.0)
+            p = prims.setdefault(mi, {"v": [], "seen": {}, "i": []})
+            idx = []
+            for pos, nrm, uv, col, js, ws in vs:
+                js4 = (js + [0, 0, 0])[:4]
+                ws4 = (ws + [0.0, 0.0, 0.0])[:4]
+                s = sum(ws4) or 1.0
+                ws4 = [w_ / s for w_ in ws4]
+                vert = (tuple(pos), tuple(nrm), (uv[0] * su, uv[1] * sv), tuple(min(1.0, max(0.0, c / 128.0)) for c in col), tuple(js4), tuple(ws4))
+                k = p["seen"].get(vert)
+                if k is None:
+                    k = p["seen"][vert] = len(p["v"])
+                    p["v"].append(vert)
+                idx.append(k)
+            for k in range(2, len(idx)):
+                a, b_, c_ = idx[k], idx[k - 2], idx[k - 1]
+                tri = (a, c_, b_) if k & 1 else (a, b_, c_)
+                if len(set(tri)) == 3:
+                    p["i"].extend(tri)
+        if not prims:
+            continue
+        mesh = {"name": "b%02d_%s" % (b, blk["name"]), "primitives": []}
+        for mi, p in prims.items():
+            vs = p["v"]
+            total += len(p["i"]) // 3
+            norms = []
+            for v in vs:
+                n = v[1]
+                ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) or 1.0
+                norms.append((n[0] / ln, n[1] / ln, n[2] / ln) if ln > 1e-6 else (0.0, 1.0, 0.0))
+            attrs = {"POSITION": g.accessor("f", 5126, "VEC3", [v[0] for v in vs], 34962, minmax=True),
+                     "NORMAL": g.accessor("f", 5126, "VEC3", norms, 34962),
+                     "TEXCOORD_0": g.accessor("f", 5126, "VEC2", [v[2] for v in vs], 34962),
+                     "COLOR_0": g.accessor("f", 5126, "VEC4", [v[3] for v in vs], 34962),
+                     "JOINTS_0": g.accessor("B", 5121, "VEC4", [v[4] for v in vs], 34962),
+                     "WEIGHTS_0": g.accessor("f", 5126, "VEC4", [v[5] for v in vs], 34962)}
+            big = len(vs) > 65535
+            ind = g.accessor("I" if big else "H", 5125 if big else 5123, "SCALAR", p["i"], 34963)
+            mesh["primitives"].append({"attributes": attrs, "indices": ind, "material": mi})
+        doc["meshes"].append(mesh)
+        doc["nodes"].append({"name": mesh["name"], "mesh": len(doc["meshes"]) - 1, "skin": 0})
+        doc["scenes"][0]["nodes"].append(len(doc["nodes"]) - 1)
+    g.write(out)
+    log("%s: %d parts, %d triangles, %d joints, %d pictures" % (out, len(doc["meshes"]), total, m.samples, len(pictures)))
+    if morphs:
+        log("  %d strips have shape keys (morphs); only their first shape is written" % morphs)
+    if lost:
+        log("  %d vertices name no joint of the skeleton; they are tied to joint j00" % lost)
+
+
+# ---- glTF in ----
+
+class Gltf:
+    """a .glb, or a .gltf with its buffers and pictures beside it or inside"""
+
+    def __init__(self, path):
+        data = open(path, "rb").read()
+        self.dir = os.path.dirname(os.path.abspath(path))
+        self.bins = []
+        if data[:4] == b"glTF":
+            p, chunks = 12, []
+            while p + 8 <= len(data):
+                n, kind = struct.unpack_from("<II", data, p)
+                chunks.append((kind, data[p + 8:p + 8 + n]))
+                p += 8 + n
+            self.doc = json.loads(chunks[0][1])
+            glb = [c for k, c in chunks if k == 0x004E4942]
+        else:
+            self.doc, glb = json.loads(data), []
+        for i, b in enumerate(self.doc.get("buffers", [])):
+            self.bins.append(self.uri(b["uri"]) if "uri" in b else glb[0] if glb else b"")
+        self.parent = {}
+        for i, n in enumerate(self.doc.get("nodes", [])):
+            for c in n.get("children", []):
+                self.parent[c] = i
+        self.worlds = {}
+
+    def uri(self, u):
+        if u.startswith("data:"):
+            import base64
+            return base64.b64decode(u.split(",", 1)[1])
+        from urllib.parse import unquote
+        return open(os.path.join(self.dir, unquote(u)), "rb").read()
+
+    def view(self, i):
+        v = self.doc["bufferViews"][i]
+        o = v.get("byteOffset", 0)
+        return self.bins[v["buffer"]][o:o + v["byteLength"]], v.get("byteStride", 0)
+
+    def accessor(self, i):
+        a = self.doc["accessors"][i]
+        if "sparse" in a:
+            raise ValueError("accessor %d is sparse; export without shape keys or apply them" % i)
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+        fmt, scale = {5120: ("b", 127.0), 5121: ("B", 255.0), 5122: ("h", 32767.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}[a["componentType"]]
+        data, stride = self.view(a["bufferView"])
+        o, size = a.get("byteOffset", 0), struct.calcsize(fmt) * width
+        stride = stride or size
+        out = []
+        for k in range(a["count"]):
+            r = struct.unpack_from("<%d%s" % (width, fmt), data, o + stride * k)
+            if a.get("normalized"):
+                r = tuple(max(-1.0, x / scale) for x in r)
+            out.append(r)
+        return out
+
+    def local(self, i):
+        n = self.doc["nodes"][i]
+        if "matrix" in n:
+            return list(n["matrix"])
+        x, y, z, w = n.get("rotation", (0, 0, 0, 1))
+        sx, sy, sz = n.get("scale", (1, 1, 1))
+        tx, ty, tz = n.get("translation", (0, 0, 0))
+        r = [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0,
+             2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0,
+             2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0]
+        return [r[0] * sx, r[1] * sx, r[2] * sx, 0, r[4] * sy, r[5] * sy, r[6] * sy, 0, r[8] * sz, r[9] * sz, r[10] * sz, 0, tx, ty, tz, 1]
+
+    def world(self, i):
+        if i not in self.worlds:
+            m = self.local(i)
+            self.worlds[i] = matmul(self.world(self.parent[i]), m) if i in self.parent else m
+        return self.worlds[i]
+
+    def image(self, i):
+        im = self.doc["images"][i]
+        data = self.view(im["bufferView"])[0] if "bufferView" in im else self.uri(im["uri"])
+        return png_read(data)
+
+
+def apply(m, v, w=1.0):
+    return [m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * w for r in range(3)]
+
+
+def near(a, b, eps):
+    return all(abs(x - y) <= eps for x, y in zip(a, b))
+
+
+def triangles(mode, idx):
+    if mode == 4:
+        return [tuple(idx[k:k + 3]) for k in range(0, len(idx) - 2, 3)]
+    if mode == 5:
+        return [(idx[k], idx[k + 1], idx[k + 2]) if k % 2 == 0 else (idx[k + 1], idx[k], idx[k + 2]) for k in range(len(idx) - 2)]
+    if mode == 6:
+        return [(idx[0], idx[k], idx[k + 1]) for k in range(1, len(idx) - 1)]
+    return []
+
+
+# ---- strips and the VIF code of a part ----
+
+MAX_BATCH = 33         # vertices in one batch: the most the disc's models have (what the VU1 program's buffer is laid out for)
+MAX_BATCH_TWO = 17     # ... for the specular and shiny programs, which write two strips: from the upper buffer (qw 366 + 0xf3)
+                       # more would run into the bone matrices at qw 732 (the disc's models keep these at 17)
+MAX_JOINTS = 30        # joints one part names besides its own matrix: nmlPacketAddParts compares 31 ids to keep the last part's
+
+
+def stripify(tris):
+    """triangle strips (lists of vertex numbers) covering the triangles, each turning as the game's do (ParseMesh)"""
+    edges = {}
+    for t, (a, b, c) in enumerate(tris):
+        for e in ((a, b), (b, c), (c, a)):
+            edges.setdefault(e, []).append(t)
+    used = [False] * len(tris)
+
+    def grow(s, taken):
+        while True:
+            e = (s[-2], s[-1]) if len(s) % 2 == 0 else (s[-1], s[-2])
+            nxt = next((t for t in edges.get(e, ()) if not used[t] and t not in taken), None)
+            if nxt is None:
+                return s, taken
+            taken.add(nxt)
+            s.append(next(v for v in tris[nxt] if v not in e))
+    out = []
+    for start in range(len(tris)):
+        if used[start]:
+            continue
+        used[start] = True
+        a, b, c = tris[start]
+        # the third vertex ends the first triangle: (c, a, b) turns as (a, b, c); of its three turns, the one that goes on longest
+        s, taken = max((grow(r, set()) for r in ([a, b, c], [b, c, a], [c, a, b])), key=lambda st: len(st[0]))
+        for t in taken:
+            used[t] = True
+        out.append(s)
+    return out
+
+
+def two_strips(material_flags):
+    """the material is drawn by a program writing two strips (nml_packet_add.c: 0x1000 the shiny one, 8 without 0x800
+    the specular one in two passes)"""
+    return bool(material_flags & 0x1000 or material_flags & 0x808 == 8)
+
+
+def batches(strips_, most=MAX_BATCH):
+    """the strips as batches of at most `most` vertices: one strip each (as on the disc; a batch's header costs less than
+    the vertices that would join two), a long one cut where the next goes on with its last two"""
+    out = []
+    for s in strips_:
+        pos = 0
+        while pos < len(s):
+            cur = [] if pos == 0 else [s[pos - 2], s[pos - 1]] if pos % 2 == 0 else [s[pos - 2], s[pos - 2], s[pos - 1]]
+            take = s[pos:pos + most - len(cur)]
+            out.append(cur + take)
+            pos += len(take)
+    return out
+
+
+def fbits(x):
+    return struct.unpack("<I", struct.pack("<f", x))[0]
+
+
+SKIN, RIGID, BLEND = 1, 3, 5     # a part's kind (its record's flags & 7): the program that draws it (nml_packet_add.c, slot 2, 3, 4)
+
+
+def kind_for(verts, was):
+    """the part's kind: the disc's part's own where its vertices allow it, else the least that holds them"""
+    most = max(sum(j is not None for j in v[4]) for v in verts)
+    need = RIGID if most == 1 else BLEND if most == 2 else SKIN
+    return was if (was, need) in ((SKIN, BLEND), (SKIN, RIGID), (BLEND, RIGID)) or was == need else need
+
+
+def encode(verts, seq, kind):
+    """one batch as the disc's parts have it (VU1 set 2): header, P, N; C; then B, W for skin_lit; B alone for blend_lit
+    (two bones, their weights in its z, w) and rigid_lit (one bone, in its x)"""
+    n = len(seq)
+    vs = [verts[i] for i in seq]
+    w = [0x01000101, 0x6C008000 | (1 + 2 * n) << 16, n | 0x8000, n // 4 + 1, 0, 0]
+    for v in vs:
+        w += [fbits(v[0][0]), fbits(v[0][1]), fbits(v[0][2]), fbits(v[2][0])]
+    for v in vs:
+        w += [fbits(v[1][0]), fbits(v[1][1]), fbits(v[1][2]), fbits(v[2][1])]
+    w.append(0x6C008000 | n << 16 | (1 + 2 * n))
+    for v in vs:
+        w += [fbits(c) for c in v[3]]
+    if kind == RIGID:
+        w.append(0x6C008000 | n << 16 | (1 + 4 * n))
+        for v in vs:
+            w += [BONE0 + 4 * v[4][0], 0, 0, 0]
+    elif kind == BLEND:              # (one bone: named twice, as the disc's are)
+        w.append(0x6C008000 | n << 16 | (1 + 4 * n))
+        for v in vs:
+            b = v[4]
+            w += [BONE0 + 4 * b[0], BONE0 + 4 * (b[1] if b[1] is not None else b[0]), fbits(v[5][0]), fbits(v[5][1])]
+    else:
+        w.append(0x6C008000 | (2 * n) << 16 | (1 + 4 * n))
+        for v in vs:
+            w += [BONE0 + 4 * k if k is not None else 0 for k in v[4]]
+        for v in vs:
+            w += [fbits(x) for x in v[5]]
+    w.append(0x17000000)
+    return w
+
+
+# ---- a model from glTF ----
+
+SIGN_TAG = 0x7873          # a VIF NOP's immediate in an upload this tool added ('xs'), the next NOP's names the model
+
+
+def name_tag(name):
+    return zlib.crc32(name.upper().encode()) & 0xFFFF
+
+
+class Uploads:
+    """the .xtx's pictures and where in the texture area there is room for more"""
+
+    def __init__(self, xtx, model, log):
+        self.entries = []         # (wd, h, dbp, data with its 32 bytes in front, tag)
+        if xtx and xtx[:3] == b"XTX":
+            n, table = u32(xtx, 8), u32(xtx, 12)
+            for k in range(n):
+                wd, h, _, dbp, qw, at = struct.unpack_from("<IHHIII", xtx, table + 20 * k)
+                data = xtx[at:at + qw * 16]
+                tag = u32(data, 4) if u32(data, 0) == SIGN_TAG else None
+                if tag != name_tag(model):
+                    self.entries.append((wd, h, dbp, data, tag))
+        self.free = set(range(AREA_BLOCKS // 32))
+        v = Vram()
+        for wd, h, dbp, data, _ in self.entries:
+            w = wd & 0xFFFF
+            v.upload(data[32:], dbp >> 6, (w + 63) >> 6 if wd == w else wd >> 16, w, h, CT32)
+        self.free -= {b // 32 for b in v.used}
+        self.vram = v
+
+    def place(self, w, h):
+        """the first block of room for a w x h CT32 picture, or None"""
+        bw = max(1, (w + 63) // 64)
+        pages = bw * max(1, (h + 31) // 32)
+        for p in range(AREA_BLOCKS // 32 - pages + 1):
+            if all(q in self.free for q in range(p, p + pages)):
+                self.free -= set(range(p, p + pages))
+                return p * 32
+        return None
+
+    def add(self, model, dbp, w, h, rgba):
+        qw = w * h // 4
+        head = struct.pack("<4I", SIGN_TAG, name_tag(model), 0, 0x50000000 | (qw + 1)) + struct.pack("<QQ", qw | 1 << 15 | 2 << 58, 0)
+        bw = max(1, (w + 63) // 64)
+        self.entries.append((w | bw << 16, h, dbp << 6, head + bytes(rgba), name_tag(model)))
+
+    def write(self, room):
+        """the .xtx, in two (Split) when it is bigger than room"""
+        table = 16
+        at = (table + 20 * len(self.entries) + 15) & ~15
+        out, body = bytearray(), bytearray()
+        for wd, h, dbp, data, _ in self.entries:
+            out += struct.pack("<IHHIII", wd, h, 0, dbp, len(data) // 16, at + len(body))
+            body += data
+            body += b"\0" * (-len(body) % 16)
+        if at + len(body) <= room:
+            head = struct.pack("<4I", 0x585458, at + len(body), len(self.entries), table)
+            return Split(bytes(head + out + b"\0" * (at - table - len(out)) + body))
+        head = struct.pack("<4I", 0x585458, at, len(self.entries), table)
+        return Split(bytes(head + out + b"\0" * (at - table - len(out))), bytes(body),
+                     [table + 20 * k + 16 for k in range(len(self.entries))])
+
+
+def pow2(x, most):
+    """the side of 8, 16 ... most pixels nearest to x"""
+    return min(most, max(8, 1 << round(math.log2(max(1, x)))))
+
+
+def resize(w, h, rgba, nw, nh):
+    """a picture at another size: the average of the pixels each new one covers (or the nearest, larger)"""
+    if (nw, nh) == (w, h):
+        return bytes(rgba)
+    out = bytearray(4 * nw * nh)
+    for y in range(nh):
+        y0, y1 = y * h // nh, max(y * h // nh + 1, (y + 1) * h // nh)
+        for x in range(nw):
+            x0, x1 = x * w // nw, max(x * w // nw + 1, (x + 1) * w // nw)
+            s = [0, 0, 0, 0]
+            for yy in range(y0, y1):
+                for xx in range(x0, x1):
+                    o = 4 * (yy * w + xx)
+                    for c in range(4):
+                        s[c] += rgba[o + c]
+            k = (y1 - y0) * (x1 - x0)
+            out[4 * (y * nw + x):4 * (y * nw + x) + 4] = bytes((s[c] + k // 2) // k for c in range(4))
+    return bytes(out)
+
+
+def import_model(m, name, path, xtx, room, log=print):
+    """the .lex (and the .xtx, None when its pictures stay) of a glTF model put in the place of model m, as Splits;
+    room: the size of the disc's .xtx"""
+    gl = Gltf(path)
+    doc = gl.doc
+    nodes = doc.get("nodes", [])
+    inv = m.inverse_binds()
+    gworld = [inverse(list(x)) for x in inv]
+    errors = []
+
+    # which of the file's nodes are the model's joints: by name (j00, j01 ...) or, for a skin of as many joints, in order
+    joint_of = {}
+    for i, nd in enumerate(nodes):
+        mm = re.match(r"j(\d+)$", nd.get("name", ""))
+        if mm and int(mm.group(1)) < m.samples:
+            joint_of[i] = int(mm.group(1))
+    if not joint_of:
+        for sk in doc.get("skins", []):
+            if len(sk["joints"]) == m.samples:
+                joint_of = {n: k for k, n in enumerate(sk["joints"])}
+                log("  the skeleton's joints have other names; they are taken in order")
+                break
+
+    def game_joint(i):
+        while i is not None and i not in joint_of:
+            i = gl.parent.get(i)
+        return joint_of.get(i) if i is not None else None
+    moved = [j for i, j in joint_of.items() if not near(gl.world(i)[12:15], gworld[j][12:15], 0.01)]
+    if moved:
+        log("  joints %s are not where the model's are (more than 1 cm off); the game moves its own joints, so what hangs "
+            "on them is drawn as far off" % ", ".join("j%02d" % j for j in sorted(moved)))
+    strangers = set()
+
+    # the textures: kept where a picture is the disc's own, else new pictures in free room of the texture area
+    up = Uploads(xtx, name, log)
+    pictures = {}               # material -> ("keep", tex0, clamp) / ("new", tex0, clamp) / None (no texture)
+    used = {pr.get("material") for nd in nodes if "mesh" in nd for pr in doc["meshes"][nd["mesh"]]["primitives"]}
+    for mi, mat in enumerate(doc.get("materials", [])):
+        tex = mat.get("pbrMetallicRoughness", {}).get("baseColorTexture")
+        if mi not in used or not tex:
+            pictures[mi] = None
+            continue
+        t = doc["textures"][tex["index"]]
+        w, h, rgba = gl.image(t["source"])
+        key = re.sub(r"\.\d+$", "", mat.get("name", ""))
+        km = re.match(r"t([0-9a-f]{16})_([0-9a-f]{11})$", key)
+        if km:
+            t0, cl = int(km.group(1), 16), int(km.group(2), 16)
+            ow, oh, orgba, _, _ = picture(up.vram, t0, cl)
+            if (ow, oh) == (w, h) and bytes(orgba) == bytes(rgba):
+                pictures[mi] = ("keep", t0, cl)
+                continue
+        smp = doc.get("samplers", [])[t["sampler"]] if "sampler" in t else {}
+        pictures[mi] = ["new", w, h, rgba, smp.get("wrapS", 10497) != 33071, smp.get("wrapT", 10497) != 33071, mat.get("name", "material %d" % mi)]
+    news = [mi for mi, p in pictures.items() if p and p[0] == "new"]
+    if news:
+        sizes = {mi: [pow2(pictures[mi][1], 512), pow2(pictures[mi][2], 512)] for mi in news}
+        while True:
+            trial = Uploads.__new__(Uploads)
+            trial.free = set(up.free)
+            spots = {}
+            for mi in sorted(news, key=lambda k: -sizes[k][0] * sizes[k][1]):
+                spots[mi] = trial.place(*sizes[mi])
+                if spots[mi] is None:
+                    break
+            if all(spots.get(mi) is not None for mi in news):
+                break
+            big = max(news, key=lambda k: sizes[k][0] * sizes[k][1])
+            if sizes[big] == [8, 8]:
+                raise ValueError("no room for the pictures in the model's texture area")
+            sizes[big] = [max(8, sizes[big][0] // 2), max(8, sizes[big][1] // 2)] if sizes[big][0] == sizes[big][1] else \
+                [max(8, sizes[big][0] // 2), sizes[big][1]] if sizes[big][0] > sizes[big][1] else [sizes[big][0], max(8, sizes[big][1] // 2)]
+        up.free = trial.free
+        for mi in news:
+            _, w, h, rgba, ru, rv, mname = pictures[mi]
+            nw, nh = sizes[mi]
+            if (nw, nh) != (w, h):
+                log("  picture of %s: %dx%d is drawn at %dx%d (%s)" % (mname, w, h, nw, nh,
+                    "sides of 2, 4 ... 512 pixels" if nw >= min(w, 512) and nh >= min(h, 512) else "the texture area is full"))
+            px = bytearray(resize(w, h, rgba, nw, nh))
+            for i in range(3, len(px), 4):
+                px[i] = (px[i] + 1) // 2
+            up.add(name, spots[mi], nw, nh, px)
+            tw, th = nw.bit_length() - 1, nh.bit_length() - 1
+            t0 = spots[mi] | max(1, nw // 64) << 14 | tw << 26 | th << 30 | 1 << 34
+            pictures[mi] = ("new", t0, (0 if ru else 1) | (0 if rv else 1) << 2)
+
+    # the triangles, by part of the disc's model (named bNN_...) and material
+    groups = {}
+    for ni, nd in enumerate(nodes):
+        if "mesh" not in nd:
+            continue
+        mesh = doc["meshes"][nd["mesh"]]
+        label = nd.get("name") or mesh.get("name") or "mesh %d" % nd["mesh"]
+        bm = re.match(r"b(\d+)_", label) or re.match(r"b(\d+)_", mesh.get("name", ""))
+        tb = int(bm.group(1)) if bm and int(bm.group(1)) < m.nblocks else None
+        skin = doc["skins"][nd["skin"]] if "skin" in nd else None
+        rigid = None
+        if skin is None:
+            rigid = game_joint(ni)
+            if rigid is None:
+                errors.append("%s has no skin and hangs on no joint: give it the skeleton's vertex groups, or parent it to a joint (bone)" % label)
+                continue
+        binds = None
+        if skin:
+            ibm = gl.accessor(skin["inverseBindMatrices"]) if "inverseBindMatrices" in skin else [tuple(inverse([1.0 if r == c else 0.0 for c in range(4) for r in range(4)]))] * len(skin["joints"])
+            binds = [matmul(gl.world(jn), list(ibm[k])) for k, jn in enumerate(skin["joints"])]
+            ident = [1.0 if r == c else 0.0 for c in range(4) for r in range(4)]
+            if all(near(b, ident, 1e-4) for b in binds):
+                binds = None
+            wm = None
+        else:
+            wm = gl.world(ni)
+        for pr in mesh["primitives"]:
+            at = pr["attributes"]
+            if "POSITION" not in at:
+                continue
+            P = gl.accessor(at["POSITION"])
+            N = gl.accessor(at["NORMAL"]) if "NORMAL" in at else None
+            T = gl.accessor(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else [(0.0, 0.0)] * len(P)
+            C = gl.accessor(at["COLOR_0"]) if "COLOR_0" in at else None
+            mi = pr.get("material")
+            mat = doc["materials"][mi] if mi is not None else {}
+            factor = mat.get("pbrMetallicRoughness", {}).get("baseColorFactor", [1, 1, 1, 1])
+            Js, Ws = [], []
+            for s in range(4):
+                if "JOINTS_%d" % s in at and "WEIGHTS_%d" % s in at:
+                    Js.append(gl.accessor(at["JOINTS_%d" % s]))
+                    Ws.append(gl.accessor(at["WEIGHTS_%d" % s]))
+            if skin and not Js:
+                errors.append("%s has a skin but no joints on its vertices" % label)
+                continue
+            idx = [i[0] for i in gl.accessor(pr["indices"])] if "indices" in pr else list(range(len(P)))
+            tris = triangles(pr.get("mode", 4), idx)
+            if not tris:
+                continue
+            if N is None:
+                N = [[0.0, 0.0, 0.0] for _ in P]
+                for a, b, c in tris:
+                    e1 = [P[b][k] - P[a][k] for k in range(3)]
+                    e2 = [P[c][k] - P[a][k] for k in range(3)]
+                    fn = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+                    for v in (a, b, c):
+                        for k in range(3):
+                            N[v][k] += fn[k]
+            verts = []
+            many = 0
+            for v in range(len(P)):
+                weights = {}
+                if skin:
+                    for js, ws in zip(Js, Ws):
+                        for jk, wk in zip(js[v], ws[v]):
+                            if wk <= 0:
+                                continue
+                            node = skin["joints"][int(jk)]
+                            g = game_joint(node)
+                            if node not in joint_of:
+                                strangers.add(nodes[node].get("name", "node %d" % node))
+                            if g is None:
+                                g = 0
+                            weights[g] = weights.get(g, 0.0) + wk
+                    if binds:
+                        tot = [0.0] * 16
+                        for js, ws in zip(Js, Ws):
+                            for jk, wk in zip(js[v], ws[v]):
+                                if wk > 0:
+                                    b = binds[int(jk)]
+                                    tot = [x + wk * y for x, y in zip(tot, b)]
+                        s = sum(sum(ws[v]) for ws in Ws) or 1.0
+                        bm_ = [x / s for x in tot]
+                    else:
+                        bm_ = None
+                else:
+                    weights = {rigid: 1.0}
+                    bm_ = wm
+                if not weights:
+                    weights = {0: 1.0}
+                top = sorted(weights.items(), key=lambda kv: -kv[1])
+                top = top[:1] + [jw for jw in top[1:] if jw[1] >= 0.01]        # (a joint of less than 1% moves nothing one sees)
+                if len(top) > 4:
+                    many += 1
+                    top = top[:4]
+                s = sum(w_ for _, w_ in top) or 1.0
+                pos, nrm = list(P[v]), list(N[v])
+                if bm_:
+                    pos, nrm = apply(bm_, pos), apply(bm_, nrm, 0.0)
+                ln = math.sqrt(sum(x * x for x in nrm)) or 1.0
+                col = C[v] if C else (1.0, 1.0, 1.0, 1.0)
+                col = [min(2.0, max(0.0, (col[k] if k < len(col) else 1.0) * factor[k])) * 128.0 for k in range(4)]
+                verts.append((pos, [x / ln for x in nrm], T[v][:2], col, [j for j, _ in top], [w_ / s for _, w_ in top]))
+            if many:
+                log("  %s: %d vertices hang on more than four joints; the four strongest are kept" % (label, many))
+            g = groups.setdefault((tb, mi), {"label": label, "tris": []})
+            for a, b, c in tris:
+                if len({a, b, c}) == 3:
+                    g["tris"].append((verts[a], verts[b], verts[c]))
+    if strangers:
+        log("  joints the game does not have (%s): their vertices go to the nearest of the model's joints above them; the game moves only its own" % ", ".join(sorted(strangers)))
+    if errors:
+        for e in errors:
+            log("  " + e)
+    if not groups:
+        raise ValueError("nothing to draw: no mesh of the file could be used")
+
+    # parts: each group cut where it would name more than MAX_JOINTS joints
+    blocks = {b: [] for b in range(m.nblocks)}
+    extra = []
+    tri_total = 0
+    for (tb, mi), g in groups.items():
+        pic = pictures.get(mi) if mi is not None else None
+        base = tb
+        if base is None:
+            js = {}
+            for t in g["tris"]:
+                for v in t:
+                    js[v[4][0]] = js.get(v[4][0], 0) + 1
+            main = max(js, key=js.get)
+            cands = [b for b in range(m.nblocks) if m.comb0 + 1 + main in m.block(b)["ids"]]
+            base = next((b for b in cands if m.block(b)["matfl"] & 1), cands[0] if cands else 0)
+            log("  %s is a new part; it is drawn as part %d (%s) is" % (g["label"], base, m.block(base)["name"]))
+        chunks, cur, cj = [], [], set()
+        for t in g["tris"]:
+            tj = {j for v in t for j in v[4]}
+            if len(cj | tj) > MAX_JOINTS:
+                chunks.append((cur, cj))
+                cur, cj = [], set()
+            cur.append(t)
+            cj |= tj
+        if cur:
+            chunks.append((cur, cj))
+        for tris, js in chunks:
+            tri_total += len(tris)
+            part = (base, pic, tris, sorted(js))
+            if tb is not None and not blocks[tb]:
+                blocks[tb].append(part)
+            else:
+                extra.append(part)
+    out_blocks = [(b, blocks[b][0] if blocks[b] else None) for b in range(m.nblocks)] + [(p[0], p) for p in extra]
+    return write_lex(m, out_blocks, tri_total, log), (up.write(room) if news else None)
+
+
+def write_lex(m, out_blocks, tri_total, log):
+    lex = m.lex
+    first = min(m.blocks)
+    last = m.blocks.index(max(m.blocks))
+    lo = m.block(last)
+    tail_at = lo["at"] + i32(lex, lo["at"] + 0x24) + i32(lex, lo["at"] + 0x28)
+    tail = lex[tail_at:]                        # after the last part: the name the game looks for (nmlModelLexDataCheck)
+    if i32(lex, 0x6C) or i32(lex, 0xA0):
+        raise ValueError("this model has its own pictures in the .lex (or a part list the tool does not know); it is not written")
+    nb = len(out_blocks)
+    mid_at = min(i32(lex, o) for o in range(0x50, 0x70, 4) if 0xB0 <= i32(lex, o) <= first)
+    shift = max(0, (0xB0 + 4 * nb + 15 & ~15) - mid_at)
+    head = bytearray(lex[:0xB0])
+    for o in range(0x50, 0x70, 4):
+        if mid_at <= i32(lex, o) <= first:
+            struct.pack_into("<i", head, o, i32(lex, o) + shift)
+    struct.pack_into("<i", head, 0x44, nb)
+    struct.pack_into("<i", head, 0x4C, tri_total)
+    body = bytearray(head) + b"\0" * (mid_at + shift - 0xB0) + lex[mid_at:first]
+    body += b"\0" * (-len(body) % 16)
+    lo_all, hi_all = [1e30] * 3, [-1e30] * 3
+    parts = []
+    for b, part in out_blocks:
+        rec = bytearray(lex[m.blocks[b]:m.blocks[b] + 0x190])
+        geo = []
+        if part:
+            _, pic, tris, js = part
+            ids = m.block(b)["ids"]
+            if not set(m.comb0 + 1 + j for j in js) <= set(ids[1:]):   # (the disc's part's list where it holds them all)
+                ids = [ids[0]] + [m.comb0 + 1 + j for j in js]
+            slot = {j: ids.index(m.comb0 + 1 + j, 1) for j in js}
+            if pic is None:
+                t0, cl, su, sv = 0, 0, 1.0, 1.0
+                struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) & ~1)
+            else:
+                t0, cl = pic[1], pic[2]
+                su, sv = (1.0, 1.0) if pic[0] == "new" else uv_scale(t0, cl)
+                t0 = t0 & ~(7 << 61) | 1 << 61  # CLD 1 (palette loaded with it), as the disc's records have it
+                struct.pack_into("<I", rec, 0xC0, u32(rec, 0xC0) | 1)
+                if not struct.unpack_from("<Q", rec, 0x128)[0]:
+                    struct.pack_into("<Q", rec, 0x128, 0x60)
+            struct.pack_into("<Q", rec, 0x120, t0)
+            struct.pack_into("<Q", rec, 0x130, cl)
+            index, verts, tri_idx = {}, [], []
+            for t in tris:
+                tri = []
+                for v in t:
+                    key = (tuple(v[0]), tuple(v[1]), (v[2][0] / su, v[2][1] / sv), tuple(v[3]), tuple(v[4]), tuple(v[5]))
+                    if key not in index:
+                        index[key] = len(verts)
+                        verts.append((key[0], key[1], key[2], key[3], tuple((list(slot[j] for j in key[4]) + [None] * 3)[:4]),
+                                      tuple((list(key[5]) + [0.0] * 3)[:4])))
+                    tri.append(index[key])
+                tri_idx.append(tuple(tri))
+            kind = kind_for(verts, u32(rec, 0x20) & 7)
+            for seq in batches(stripify(tri_idx), MAX_BATCH_TWO if two_strips(u32(rec, 0xC0)) else MAX_BATCH):
+                geo += encode(verts, seq, kind)
+            pts = [v[0] for v in verts]
+            lo_ = [min(p[k] for p in pts) for k in range(3)]
+            hi_ = [max(p[k] for p in pts) for k in range(3)]
+            lo_all = [min(a, b_) for a, b_ in zip(lo_all, lo_)]
+            hi_all = [max(a, b_) for a, b_ in zip(hi_all, hi_)]
+            ctr = [(a + b_) / 2 for a, b_ in zip(lo_, hi_)]
+            struct.pack_into("<4f4f4f", rec, 0x70, *hi_, 1.0, *lo_, 1.0, *ctr, math.dist(ctr, hi_))
+            struct.pack_into("<I", rec, 0x20, u32(rec, 0x20) & ~7 | kind)
+            struct.pack_into("<32H", rec, 0x30, *(ids + [0] * (32 - len(ids))))     # (ending with a 0; the bounds follow)
+        geo += [0] * (-len(geo) % 4)
+        parts.append((rec, struct.pack("<%dI" % len(geo), *geo)))
+    ctr = [(a + b_) / 2 for a, b_ in zip(lo_all, hi_all)]
+    struct.pack_into("<4f4f4f", body, 0x70, *hi_all, 0.0, *lo_all, 0.0, *ctr, math.dist(ctr, hi_all))
+    size = len(body) + sum(0x190 + len(g) for _, g in parts) + len(tail)
+    if size <= len(lex):
+        # as the disc's: each part's record with its geometry after it
+        for k, (rec, g) in enumerate(parts):
+            struct.pack_into("<i", body, 0xB0 + 4 * k, len(body))
+            struct.pack_into("<ii", rec, 0x24, 0x190, len(g))
+            body += rec + g
+        body += tail
+        log("  %d parts, %d triangles, %d bytes (the disc's: %d)" % (nb, tri_total, len(body), len(lex)))
+        return Split(bytes(body))
+    # more than the room the game keeps for it: the records here, the geometry in the rest (Split)
+    at = len(body) + 0x190 * len(parts)
+    rest, fix = bytearray(), []
+    for k, (rec, g) in enumerate(parts):
+        struct.pack_into("<i", body, 0xB0 + 4 * k, len(body))
+        struct.pack_into("<ii", rec, 0x24, at + len(rest) - len(body), len(g))
+        fix.append(len(body) + 0x24)
+        body += rec
+        rest += g
+    rest += tail
+    log("  %d parts, %d triangles, %d bytes, of them %d in the game's room (the disc's file: %d)" % (
+        nb, tri_total, len(body) + len(rest), len(body), len(lex)))
+    return Split(bytes(body), bytes(rest), fix)
+
+
+class Split:
+    """a file the game is handed in two when it is bigger than the room it keeps for the disc's: the first part (headers,
+    records) goes there, the rest (geometry, pictures) into the port's own memory (port/runtime/mods_game.c rest_open).
+    fix: the places in the first part of offsets that reach into the rest as if it came right after the first."""
+
+    def __init__(self, first, rest=b"", fix=()):
+        self.first, self.rest, self.fix = first, rest, list(fix)
+
+    @staticmethod
+    def read(data, parts=False):
+        """a file as one again (its offsets already reach the rest as if right after the first part), or as a Split"""
+        if data[-8:] != b"XSGRELOC":
+            return Split(data) if parts else data
+        first, n = struct.unpack_from("<II", data, len(data) - 16)
+        end = len(data) - 16 - 4 * n
+        if parts:
+            return Split(data[:first], data[first:end], struct.unpack_from("<%dI" % n, data, end))
+        return data[:end]
+
+    def file(self):
+        if not self.rest:
+            return self.first
+        return self.first + self.rest + struct.pack("<%dI" % len(self.fix), *self.fix) + \
+            struct.pack("<II", len(self.first), len(self.fix)) + b"XSGRELOC"
+
+
+# ---- the disc ----
+
+def model_files(disc, name):
+    """the .lex, .jnt and .xtx of a model and their paths; a face's pictures are in its body's .xtx (src/main/look_at_player.c)"""
+    path = xsg_files.lookup(disc, name + ".lex")
+    base = path[:-4]
+
+    def find(ext):
+        for p in (base + ext, base[:base.upper().rfind("_FACE")] + ext if "_FACE" in base.upper() else None):
+            for q in disc.files if p else ():
+                if q.upper() == p.upper():
+                    return q
+        return None
+    jnt, xtx = find(".jnt"), find(".xtx")
+    return {"lex": disc.get(path), "jnt": jnt and disc.get(jnt), "xtx": xtx and disc.get(xtx), "lex_path": path, "xtx_path": xtx}
+
+
+def mod_path(mod, path):
+    """where a mod's file stands for the disc's (port/docs/MODS.md: files/, without data\\)"""
+    parts = path.split("\\")
+    if parts[0].upper() == "DATA":
+        parts = parts[1:]
+    return os.path.join(mod, "files", *[p.lower() for p in parts])
+
+
+PACKS = "yamamoto\\pc\\"      # a fight's characters: each a pack of its .lex, .xtx, .jnt, face .lex and face .jnt
+
+
+def write_packs(disc, mod, log=print):
+    """the fights' packs of characters (PACKS) again, with the mod's files in place of those of the disc they hold"""
+    ours = {}               # the disc's bytes of each of the mod's model files -> the mod's
+    for p in disc.files:
+        if p.upper().endswith((".LEX", ".XTX", ".JNT")) and os.path.exists(mod_path(mod, p)):
+            ours[disc.get(p)] = Split.read(open(mod_path(mod, p), "rb").read(), True)
+    for pack in sorted(p for p in disc.files if p.lower().startswith(PACKS) or p.lower().startswith("data\\" + PACKS)):
+        if not pack.lower().endswith(".bin"):
+            continue
+        data = disc.get(pack)
+        n = u32(data, 0)
+        if not 0 < n < 16:
+            continue
+        offs = [u32(data, 8 + 4 * k) for k in range(n)] + [len(data)]
+        parts = [ours.get(data[a:b]) or Split(data[a:b]) for a, b in zip(offs, offs[1:])]
+        out = mod_path(mod, pack)
+        if not any(data[a:b] in ours for a, b in zip(offs, offs[1:])):
+            continue
+        first = bytearray((8 + 4 * n + 15) & ~15)
+        at = []
+        for sp in parts:
+            at.append(len(first))
+            first += sp.first + b"\0" * (-len(sp.first) % 16)
+        rest, fix = bytearray(), []
+        for sp, e in zip(parts, at):
+            # an offset to this part's rest reached it right after the part's first; now the rest is after the pack's first
+            move = len(first) + len(rest) - (e + len(sp.first))
+            for f in sp.fix:
+                struct.pack_into("<i", first, e + f, i32(first, e + f) + move)
+                fix.append(e + f)
+            rest += sp.rest + b"\0" * (-len(sp.rest) % 16)
+        struct.pack_into("<II", first, 0, n, len(first) + (0 if fix else len(rest)))
+        struct.pack_into("<%dI" % n, first, 8, *at)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as o:
+            o.write(Split(bytes(first), bytes(rest), fix).file() if fix else bytes(first + rest))
+        log("  " + out)
+
+
+def main(argv):
+    if len(argv) < 3:
+        sys.exit(__doc__)
+    cmd, disc = argv[1], xsg_files.Disc(argv[2])
+    if cmd == "list":
+        pat = (argv[3] if len(argv) > 3 else "*").upper()
+        pat = pat if pat.endswith(".LEX") or pat.endswith("*") else pat + ".LEX"
+        for p in sorted(disc.files):
+            if p.upper().endswith(".LEX") and fnmatch.fnmatchcase(p.upper(), pat):
+                print(p[:-4])
+    elif cmd == "export" and len(argv) == 5:
+        f = model_files(disc, argv[3])
+        export(Model(f["lex"], f["jnt"], f["xtx"]), argv[4])
+    elif cmd == "import" and len(argv) == 6:
+        f = model_files(disc, argv[3])
+        mod = argv[5]
+        lex_out = mod_path(mod, f["lex_path"])
+        xtx_out = f["xtx_path"] and mod_path(mod, f["xtx_path"])
+        xtx = f["xtx"]
+        if xtx_out and os.path.exists(xtx_out):        # another model's new pictures (a face's are in its body's .xtx) stay
+            xtx = Split.read(open(xtx_out, "rb").read())
+        print("%s <- %s" % (f["lex_path"], argv[4]))
+        try:
+            lex, xtx_new = import_model(Model(f["lex"], f["jnt"], f["xtx"]), f["lex_path"][:-4], argv[4], xtx, len(f["xtx"] or b""))
+        except (ValueError, KeyError, IndexError, OSError, zlib.error) as e:
+            sys.exit("  not written: %s" % e)
+        os.makedirs(os.path.dirname(lex_out), exist_ok=True)
+        with open(lex_out, "wb") as o:
+            o.write(lex.file())
+        print("  " + lex_out)
+        if xtx_new:
+            with open(xtx_out, "wb") as o:
+                o.write(xtx_new.file())
+            print("  " + xtx_out)
+        write_packs(disc, mod)
+        ini = os.path.join(mod, "mod.ini")
+        if not os.path.exists(ini):
+            with open(ini, "w") as o:
+                o.write("[mod]\nname = %s\nauthor =\nversion = 1.0\ndescription = New models.\n" % os.path.basename(os.path.abspath(mod)))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

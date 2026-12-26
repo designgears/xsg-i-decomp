@@ -770,7 +770,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
-- Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from
+- Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`): no animations to or from glTF, no
+  shape keys, the game does not read a `.glb` itself; seen in the field room and the cf9011 battle on both renderers,
+  models without a skeleton (cards, rooms, some props) only go out, not back in;
+  not seen talking in a scene, nor a battle loading a rebuilt pack (`yamamoto\pc\*.bin`); the port's own memory for
+  big models (`xsg_map_at`) not run on Windows or a Mac. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
 - A mod's film of another size than 512x448 (STAGE8_MOVIES.md, Film sizes, 2026-12-26): it is fitted into the game's 512x448, so more

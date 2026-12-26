@@ -96,6 +96,16 @@ static void map_fixed(uint32_t addr, uint32_t size, const char *what)
         map_fail(what, addr, size);
 }
 
+int xsg_map_at(uint32_t addr, uint32_t size)
+{
+    void *p = VirtualAlloc((void *)(uintptr_t)addr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (p == (void *)(uintptr_t)addr)
+        return 1;
+    if (p)
+        VirtualFree(p, 0, MEM_RELEASE);
+    return 0;
+}
+
 void xsg_w32_map_ps2_memory(void)
 {
     /* Allocation granularity is 64 KiB: RAM from 0x10000, as on Linux. */
