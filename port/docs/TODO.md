@@ -293,7 +293,12 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
 
 ## Languages (TRANSLATING.md)
 
-- Four languages next (French, Spanish, Italian, Brazilian Portuguese): TRANSLATING.md, "Words and tone", is their brief.
+- German, French, Italian, Spanish and Brazilian Portuguese are complete (2026-12-25). Their translators' open points:
+  the Help page names the sub-menu's "W-Item" and "A.G.W.S." while the fight's menu says "Act twice" and "Board the
+  A.G.W.S." (help_text.h, ui/battle.cpp Menu), in English too; "Guard" and "Revive" share one entry between the
+  command or item and the Help page's status kinds; in Spanish and Portuguese the Help's status names (Haste, Poison,
+  Stop...) differ from older entries that keep the disc's names; French "Report" for "Carried over" may be too terse;
+  a native speaker has read none of the five yet.
 - Some texts still build a phrase from a word and a pattern: "%s or ally" (other targets than "One enemy"), Xenocard's
   "%s card" and "%s attack" around the disc's letters, the shop's ", %s equipped". Fine in German, maybe not everywhere.
 - Game-side texts in fixed IPC fields are cut when a translation is longer (whole letters).

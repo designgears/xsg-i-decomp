@@ -42,7 +42,9 @@ msgstr "Verbraucht %s."
 - Game names stay as they are (the word list below).
 - The entries with the context `list separator` (", ") and `search words` (what Find in the settings also knows, your
   language's own words, lower case, separated by spaces) are your language's, not translations word for word.
-- What stays English everywhere: the credits, the names of keys and pad buttons, `settings.ini` and the log. The boxes
+- What stays English everywhere: the credits, the names of keys and pad buttons (on every key cap, the on-screen
+  keyboard's Shift and Space too: they are not marked and have no entries; its Delete and Done are words, translated),
+  `settings.ini` and the log. The boxes
   shown when the game has to stop (the renderer missing or crashed, the game already running) use the chosen language.
 - Stat names follow the disc: the disc names Strength, Vitality, Ether Attack, Ether Defense, Dexterity and Evasion,
   and while those are English, the stat words the port adds beside them (Agility, Weight, Load, the items' figures, the
@@ -85,7 +87,12 @@ The same choices in every language, so the pages read as one. German (`de.po`) i
   | Shop, Buy, Sell | Laden, Kaufen, Verkaufen | | coins | Münzen |
 
 - **Short words with two meanings** have a context: "Load" (a save) and `weight` "Load" (what a character carries),
-  `verb` "Save", `month` "May". Read the `#.` notes: they say where a text stands and what its placeholders hold.
+  `verb` "Save", `month` "May", `row` "Back" (the formation's back row, not the button), `slider minimum` "Off" (a
+  slider at its lowest, whose gender may differ from a switch's). Read the `#.` notes: they say where a text stands and
+  what its placeholders hold.
+- **Sentences around pictures:** where a key cap or a button's picture stands in a sentence, the sentence is whole
+  and `%s` marks the picture ("%s or %s", "%s and the weapon's button"); move the `%s` where your language wants it,
+  or number them (`%2$s`).
 - **Numbers:** the `decimal mark` and `thousands mark` entries; plurals as the `Plural-Forms` header says, even where
   English has one form for both ("%d lost"); dates keep their placeholders, reordered with `%3$02d.%2$02d.%1$04d`.
 
