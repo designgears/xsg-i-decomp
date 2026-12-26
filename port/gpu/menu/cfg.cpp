@@ -42,6 +42,7 @@ std::vector<std::string> g_order;   // section order for writing
 unsigned g_version = 1;
 bool g_dirty, g_first;
 std::chrono::steady_clock::time_point g_dirty_at, g_retry_at;   // g_retry_at: after a write that failed (a full disk, a held file)
+bool g_failing, g_tell;   // the last write failed; the player is yet to hear of it (WriteFailed)
 std::string g_path;
 std::map<std::string, std::string> g_cstr;   // CStr() storage
 std::map<std::string, std::string> g_held;   // Hold(): over the ini, never written
@@ -300,6 +301,7 @@ bool SaveNow() {
         static bool said;
         if (!said) Log("cannot write %s; the old one is kept, and it is tried again", g_path.c_str());
         said = true;
+        if (!g_failing) g_failing = g_tell = true;
         std::remove(tmp.c_str());
         g_dirty = true, g_retry_at = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         return false;
@@ -326,7 +328,14 @@ bool SaveNow() {
 #endif
     if (!(std::fclose(f) == 0 && synced && std::rename(tmp.c_str(), g_path.c_str()) == 0)) return failed();
     Log("saved %s", g_path.c_str());
+    g_failing = g_tell = false;
     return true;
+}
+
+bool WriteFailed() {
+    const bool tell = g_tell;
+    g_tell = false;
+    return tell;
 }
 
 bool SaveTick(bool force) {

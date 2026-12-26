@@ -137,7 +137,8 @@ void AskText(const std::string& title, const std::string& text, int max_bytes, s
 void AskField(const std::string& title, const std::string& text, const std::string& verb, bool secret, int max_bytes,
               std::function<void(const std::string&)> fn);
 /* One of a few choices; fn gets its index.  dim: bits of the ones that cannot be chosen now. */
-void AskChoice(const std::string& title, const std::vector<std::string>& choices, std::function<void(int)> fn, int first = 0, uint32_t dim = 0);
+void AskChoice(const std::string& title, const std::vector<std::string>& choices, std::function<void(int)> fn, int first = 0, uint32_t dim = 0,
+               const std::string& text = {});
 
 std::string Clock(int seconds);    // 12:34:56
 

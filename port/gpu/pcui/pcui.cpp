@@ -751,9 +751,11 @@ void AskField(const std::string& title, const std::string& text, const std::stri
     q.on_text = std::move(fn);
     g_q = std::move(q);
 }
-void AskChoice(const std::string& title, const std::vector<std::string>& choices, std::function<void(int)> fn, int first, uint32_t dim) {
+void AskChoice(const std::string& title, const std::vector<std::string>& choices, std::function<void(int)> fn, int first, uint32_t dim,
+               const std::string& text) {
     if (choices.empty()) return;
     Question q = NewQuestion(Question::kChoice, title);
+    q.text = text;
     q.choices = choices;
     q.sel = std::clamp(first, 0, int(choices.size()) - 1);
     q.dim = dim;
@@ -989,6 +991,10 @@ void Draw(ImDrawList* dl, float w, float h, float fb, double now) {
         if (entered) g_app.entered = false;
     } else if (g_sys.on) {
         SysHeader();
+        if (g_q.kind == Question::kNone && xsgcfg::WriteFailed())   // (once, until a write works again: cfg.cpp)
+            AskChoice(_("Settings not saved"), {_("OK")}, [](int) {}, 0, 0,
+                      TS("Your settings could not be saved to %s. The disk may be full, or the folder may not allow writing. Your changes "
+                         "still count until you quit the game.", xsgcfg::Path().c_str()));
         PageSystem({ui.page.x, 122, ui.page.w, 870});
         g_app.entered = false;
     } else {

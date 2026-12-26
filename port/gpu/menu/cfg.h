@@ -65,6 +65,7 @@ void RawChanged();   // a Raw section was edited: save it
 bool SaveTick(bool force);
 bool SaveNow();
 std::string Path();
+bool WriteFailed();   // once after a write failed, until one works again: the settings screen tells the player
 
 }  // namespace xsgcfg
 
