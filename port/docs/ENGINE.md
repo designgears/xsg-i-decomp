@@ -59,7 +59,8 @@ written before and during the building; where they differ from the code, the cod
 
 A picture with nothing drawn beside the 4:3 frame (a film, a screen of plain sprites; a clear in black or a fade over the whole width does not count) is
 drawn as that frame alone and shown between the window's black bars (`Beside` in `eg_prim.cpp`, `Narrow` in `eg_scene.cpp`): beside it is only what an older
-picture left, and the filters laid that over the frame's edges as a line. A sprite that goes 1:1 with its image at half pixels and is sampled nearest (the
+picture left, and the filters laid that over the frame's edges as a line. A picture of nothing but such clears and fades (`OnlyOver`) shows the
+picture before it and keeps that one's width: wide after a room (the first pictures of a load during play were cut to 4:3 for 33 ms), 4:3 after a page or a film. A sprite that goes 1:1 with its image at half pixels and is sampled nearest (the
 films: -0.5 to 511.5) is moved to whole pixels before it is drawn, as the GS fills it; else its last half pixel at the right and bottom stayed empty.
 Such a sprite over the whole frame with a large image (a film's picture), where we have more pixels than the GS, is enlarged with Catmull-Rom
 (`Sharp` in `eg_prim.frag`), its taps clamped to the texels it shows: nearest left steps of uneven width (2 and 3 pixels at 1080) that crawled as

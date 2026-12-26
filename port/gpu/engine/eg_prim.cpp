@@ -693,6 +693,15 @@ bool Beside(const Frame& f) {
     }
     return false;
 }
+bool OnlyOver(const Frame& f) {
+    for (const Item& t : f.items) {
+        if (t.kind == Item::kPart) return false;
+        const Prim& p = f.prims[t.index];
+        if (p.target < 0 || !Screen(g_buffers[size_t(p.target)])) continue;
+        if (p.copy || !p.wide || p.image || p.source >= 0 || Bits(p.s.prim, 4, 1)) return false;
+    }
+    return true;
+}
 void EndScene(Stage& st, const Frame& f, size_t end) {
     st.Leave();
     picture::SceneEnded(*st.cmd);

@@ -703,7 +703,8 @@ void Framed(Vulkan::CommandBuffer& cmd, const Vulkan::Image& out, float wide, fl
 
 /* The width of the last pictures of the 4:3 frame alone, 0: none.  Nothing is drawn beside the frame (a film, a screen of plain sprites):
    what is there is an older picture's, and the filters would lay it over the frame's edges as a line.  So such a picture is the frame,
-   shown between the window's black bars as the GS's is.  A cutscene's shape (Frame.shape) is drawn so too, at its width, which slides.  The newest few
+   shown between the window's black bars as the GS's is; but one of clears and fades alone (OnlyOver) shows the picture before as wide as that was
+   (a load during play: the room, which had been cut to 4:3 for a picture or two).  A cutscene's shape (Frame.shape) is drawn so too, at its width, which slides.  The newest few
    such widths, each with the GS's width it is and the cutscene's shape around it: an older picture may still be shown.  (Read by the
    threads that show pictures) */
 constexpr size_t kNarrows = 8;
@@ -721,8 +722,10 @@ void Shaped(picture::Plan& p, const Frame& f) {
         full = p.w;
         for (auto& n : g_narrow) n = 0;
     }
+    static bool alone;          // the picture before was the 4:3 frame alone
     const uint32_t shape = f.shape && float(f.shape) < p.wide ? f.shape : 0;
-    if (p.wide > 512.0f && !Beside(f)) Narrow(p, 512.0f, shape);
+    alone = p.wide > 512.0f && !Beside(f) && (alone || !OnlyOver(f));
+    if (alone) Narrow(p, 512.0f, shape);
     else if (shape) Narrow(p, float(shape), shape);
 }
 

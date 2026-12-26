@@ -37,6 +37,9 @@ struct Stage {
 };
 /* Something is drawn into a screen beside its 4:3 frame: a part, a prim over the whole width (BeginPrims) or past the frame's edges */
 bool Beside(const Frame& f);
+/* Into the screens it draws nothing but clears and fades over the whole width, which Beside does not count: what shows is the picture
+   before, as wide as that was (the first pictures of a load during play) */
+bool OnlyOver(const Frame& f);
 /* The scene is finished: the screen it is in gets the window's size, by its filter */
 void EndScene(Stage& st, const Frame& f, size_t end);
 /* At a picture's end: what a later one may go on from is kept at the window's size, not the scene's */
