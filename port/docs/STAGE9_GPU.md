@@ -142,6 +142,9 @@ xsg (i386, GPL-3.0)                                 xsg-gpu (x86-64)
   sends the game's loop round for good at vblank V (`.work/tools/window/scen/b_proc.py`). A process stopped by
   SIGSTOP and resumed (the PC's sleep) is not a hang: both go on at 60/s without a burst (`d_sleep.py`, 20 s and
   45 s, and with `gpu_lost` right after). A game that is itself SIGSTOPped while the window closes stays stopped.
+  A title bar or window edge held with the mouse (Windows, the Mac) or an open menu keeps the renderer's thread in the
+  system's loop, where it reads nothing: a timer of that loop counts `GpuShm::alive` on, and the watch lets it be
+  (`port/gpu/alive.cpp`; written for Windows and the Mac, tried on neither yet).
 - **A second start** on the same settings (`once.cpp`): xsg-gpu locks `settings.ini.lock` (`flock`, on Windows a
   file opened without sharing); a second copy finds it held, says "Xenosaga Episode I is already running. Switch
   to its window to go on playing." in a message box and ends with `XSG_GPU_RUNNING` (76), and its game ends

@@ -50,7 +50,10 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
   engine's first two, seven of paraLLEl-GS's with `ps2`), and once one of paraLLEl-GS's in ev1010 (142 ms) that no recording run met (five, two of them made for it); the list was made
   on one NVIDIA card, never on AMD, Intel or Windows. Recorded again on 2026-12-25 (`rec7.sh`, eleven runs): nothing new; checked in the field room
   on the RTX 5090 and the Raphael (60 made ahead, none left out); in the agent's fast runs a draw can still meet an entry before the thread has made it
-  (the last ones, `eg.parts_solid` in ev1010), which at real speed it would not. Not recorded: HDR's passes (no HDR swapchain headless), the
+  (the last ones, `eg.parts_solid` in ev1010), which at real speed it would not. Recorded again on 2026-12-26 with glow, bounce light, fine edges,
+  soft effects and the enhanced sky on (`.work/tools/steady/rec.sh`: the opening, field, fight, menu): eight were missing (the bounce light's, the glow's and the fine edges'),
+  now in the list; a first start with those on (RTX 5090) meets none after the list is made in the field,
+  a fight or the opening (`.work/shots/steady/stalls`), before it 12 to 15 in a room entered at once (the logos cover it at a real start). Not recorded: photo mode, the map, HDR's passes (no HDR swapchain headless), the
   third-person camera and `frame_rate` other than 60 (no programs of their own; their states not recorded); the CRT filter draws into the swapchain,
   which the list cannot make up.
 - A room's first pictures on the card (Raphael, 1280 x 800, 2026-12-25): the first two after a load take 6.5 ms against 5.1 to 5.5 later, the
@@ -98,7 +101,7 @@ reports of the agents since 2026-12-22 read together, what was settled since tak
   missing after switching back. `Issue` now takes every texture it reads through one test (a buffer not yet made or dropped by a new
   size, an image without its picture). Crash-only pass at Ultra over the Theater's 169 scenes not run at Ultra before, fast-forwarded (`crash6.sh`,
   `.work/shots/picture6/crash/done.txt`): all to their ends, xsg-gpu never fell over, no error line.
-  Not seen: Windows, other cards, the Vulkan validation layer (not installed on cachy).
+  Not seen: Windows, other cards. The Vulkan validation layer on cachy (2026-12-26, ENGINE.md Other graphics cards): nothing in ev1310, the field, a fight.
 - Where a field room's set ends beside 4:3 (2026-12-26, `.work/tools/edges/`, `.work/shots/edges/`): black there and the set's cut edge
   fading into it (CAMERA.md). Before/after of the worst dozen and cf0060 `after2/before_after.jpg`; walks at 3440x1440, High, through cf0060
   and cf0100 (`walk/*.mp4`, `walk/*_strip.jpg`): the black and the fade stay on the set's edges, no shimmer. On the processor's own chip at
@@ -209,8 +212,13 @@ Left over:
   370 MB at first, then 535 to 595 (two rounds at 641 and 646 came back), 12 or 13 threads, 22 files; the engine's kept meshes, sets and images
   rise and fall with the room. Nothing grows without coming back. The `way_off` save (the Woglinde's end) loads into the Elsa's scenes, whose
   rounds ran over three minutes, the round after went on: they are not stuck (`wayoff.py`: read along with CIRCLE, ev1410 to ev1990 take 13
-  minutes, ev1410 alone 6.5, and end at the story's save screen; TRIANGLE held through each, 20 seconds). Not run: Linux, the minigames, the
-  theater.
+  minutes, ev1410 alone 6.5, and end at the story's save screen; TRIANGLE held through each, 20 seconds).
+  On Linux (2026-12-26, cachy, RTX 5090, `.work/tools/steady/long.py`, `logs/long_linux*.tsv`), with shadows, occlusion, glow, bounce light, soft
+  effects, fine edges, enhanced textures and sky and `frame_rate` 60 on: two hours of game time (444137 vblanks) in five such rounds, 174 s: the game
+  122 to 124 MB, the renderer 536 to 552 MB, threads and files the same each round; and 454017 vblanks of fast jumps (`JUMP=1`: 132 jumps to rooms
+  and films, a setting changed after each: render scale, shadows, occlusion, glow, bounce light, frame rate, antialiasing, textures, soft effects;
+  `cheat.one_hit`, as a jump into ev1310 lands in its fight): the game 113 to 118 MB, the renderer 431 to 680 (at 200 %) and back to 445. No
+  crash or error line in either. Not run: the minigames, the theater, a real-speed run of hours.
 - The M1 on a first start's settings (2026-12-26; the Standard look over the defaults, 1920x1080 headless, at real speed,
   `.work/tools/mac-game/firstfps.sh`): a fight fought (battle_win) and the busy square (cf2560, standing) hold 60 vblanks and 30 game
   frames a second throughout; the card takes 5.8 to 8.6 ms a picture in the fight (longest 13.9, automatic resolution at 1.00 of the window) and
@@ -473,7 +481,9 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
 - Pacing: fights have no forecast of their cameras (`eg_next.cpp Views` only knows the field's and cutscenes'), so a step is shown 37 ms after its pad
   was read there, 4 to 5 ms walking. The display's own queue (fifo, a fixed rate on a display a little slower than it) not measured: headless runs only.
 - New engine, ev1310 from the Theater, headless at 1920 x 1080 with seven other runs: 15 s in, parts of the room are still black, more or fewer from run to run.
-  Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round); the cause is not known.
+  Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round), nor in twelve on 2026-12-26 (`engine_drops` with its new count of texels no
+  upload wrote, `engine_nap` up to 200 ms, the validation layer). The one fault found that draws this is a texture image the card had no room for, kept
+  empty to the scene's end; that is fixed (ENGINE.md, Tests: `engine_fail`). Whether it was ev1310's is not known: eight runs at once were not tried again.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
 - The mouse's paths (MOUSE.md, field_path.c; planned in every room by `.work/tools/path/allrooms.c`): one way of 73303 missed,
