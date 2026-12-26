@@ -187,7 +187,9 @@ reads** (besides `HOME`/`XDG_CONFIG_HOME` for the default path). Precedence is
 **settings.ini > default**. Changes are written about 0.6 s after the last edit, and at
 once when the menu closes. The file is rewritten whole: sections in a fixed order
 (`display renderer game audio gamepad overlay keyboard debug`), unknown keys kept, comments
-not kept.
+not kept. A line may end in a comment (` # ...`) only where the setting has a fixed list of
+values (and for unknown keys); free text, a path above all, is taken whole, so a disc in a
+folder named `Games #2` is found (settings.c and cfg.cpp read it so alike).
 
 **Legacy environment variables (decision).** Every old `XSG_*` variable is **ignored**; the
 environment never silently wins. When one is present, the game logs a deprecation line that

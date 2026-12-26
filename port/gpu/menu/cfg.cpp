@@ -97,7 +97,8 @@ int ReadFile(const std::string& path) {
         size_t eq = l.find('=');
         if (eq == std::string::npos) continue;
         std::string k = Trim(l.substr(0, eq)), v = Trim(l.substr(eq + 1));
-        if (size_t h = v.find(" #"); h != std::string::npos) v = Trim(v.substr(0, h));   // trailing comment
+        const Meta* m = Find((sec + "." + Lower(k)).c_str());
+        if (size_t h = v.find(" #"); h != std::string::npos && (!m || m->values)) v = Trim(v.substr(0, h));   // trailing comment; free text (a path) may hold " #"
         auto& s = Sec(sec);
         for (auto it = s.begin(); it != s.end();)   // one entry per key, any case
             it = Lower(it->first) == Lower(k) ? s.erase(it) : std::next(it);

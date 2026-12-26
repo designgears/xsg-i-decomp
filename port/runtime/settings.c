@@ -136,14 +136,14 @@ static void read_file(void)
             continue;
         *eq = 0;
         char *k = trim(l), *v = trim(eq + 1);
-        char *c = strstr(v, " #");   /* trailing comment */
+        char full[192];
+        snprintf(full, sizeof full, "%s.%s", sec, k);
+        int i = find(full);
+        char *c = i >= 0 && !kTable[i].values ? 0 : strstr(v, " #");   /* trailing comment; free text (a path) may hold " #" */
         if (c) {
             *c = 0;
             v = trim(v);
         }
-        char full[192];
-        snprintf(full, sizeof full, "%s.%s", sec, k);
-        int i = find(full);
         if (!strcmp(full, "renderer.native"))
             native = strcmp(v, "0") != 0;
         if (i < 0)
