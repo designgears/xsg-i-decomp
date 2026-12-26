@@ -24,6 +24,7 @@
 #include "../ui/photo.h"
 #include "../ui/prompts.h"
 #include "../xsg_input.h"
+#include "../audio.h"
 #include "xsg_iso_check.h"
 
 #ifdef XSG_GPU_SDL
@@ -514,12 +515,16 @@ std::vector<Section> Make() {
     // ---- Audio
     s.push_back({"Audio", ic::kSpeakerHigh, {
         Toggle("audio.enabled", "Audio", "Turns all sound on or off."),
+        Choice("audio.device", "Output device", "Where the sound plays. If it is unplugged, the system default plays until it is back.", {}).Off(sound),
         Slide("audio.master", "Master volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
         Slide("audio.music", "Music volume", "", 0, 100, 5, "%d%%", "Muted").Off(sound),
         Slide("audio.effects", "Effects volume", "Footsteps, doors, weapons and menus.", 0, 100, 5, "%d%%", "Muted").Off(sound),
         Slide("audio.voice", "Voice volume", "Voices in cutscenes, and the movies. A cutscene's music is mixed into the same recording, so it follows this volume.",
               0, 100, 5, "%d%%", "Muted").Off(sound),
         GameOption(PM_OPT_SOUND, "Audio output", "Stereo, or mono for a single speaker. Stored in your save."),
+        Choice("audio.latency", "Audio latency", "How far ahead the sound is prepared.",
+               {{"low", "Low", "About 25 ms. Sound closest to the picture, for a fast PC."}, {"normal", "Normal", "About 50 ms."},
+                {"high", "High", "About 100 ms. If the sound crackles or drops out."}}).Off(sound).Adv(),
         Toggle("audio.sound_driver", "Sound engine", "The console's own sound program, which plays all music, effects and voices. Off is for testing only: "
                "the game is silent without it.").Adv(),
     }});
@@ -1570,7 +1575,28 @@ const char* LookName() {
     return nullptr;
 }
 
+/* Output device: the system default, the devices there are, and the one chosen while it is not there. */
+void OutputDevices() {
+    static Row* row;
+    static unsigned seen = ~0u;
+    static std::string chosen;
+    static std::vector<std::string> names;   // (the labels point into these)
+    if (!row)
+        for (Section& s : Sections())
+            for (Row& r : s.rows)
+                if (r.key == "audio.device") row = &r;
+    const std::string want = xsgcfg::Get("audio.device");
+    if (!row || (seen == xsgaudio::DevicesVersion() && want == chosen)) return;
+    seen = xsgaudio::DevicesVersion(), chosen = want;
+    names = xsgaudio::Devices();
+    row->opts = {{"", "System default", "Follows the system's choice, also when it changes."}};
+    for (const std::string& n : names) row->opts.push_back({n, n.c_str(), ""});
+    if (!want.empty() && std::find(names.begin(), names.end(), want) == names.end())
+        row->opts.push_back({want, chosen.c_str(), "Not connected. The system default plays until it is back."});
+}
+
 void PageSystem(const R& body) {
+    OutputDevices();
     const bool pause = S().core.screen == PM_SCREEN_SYSTEM && InGame();     // over a running game: the pause page first
     if (Entered()) g_in_rows = false, g_bind.kind = 0, g_drag.clear(), g_paused = pause;
     if (g_paused) {

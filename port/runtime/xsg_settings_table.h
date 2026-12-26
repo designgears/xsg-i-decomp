@@ -157,6 +157,8 @@ XSG_SETTING("cheat.points_rate", 0, "1", "1|2|3|5|10", 1, "T.Pts, E.Pts and S.Pt
 /* ---- audio */
 XSG_SETTING("audio.enabled", "XSG_AUDIO", "1", "0|1", 1,
             "Sound output (0 at start: no audio device is opened; live: mutes the mix).")
+XSG_SETTING("audio.device", 0, "", 0, 1, "The sound device by its name (empty: the system's default). While it is not there the default plays.")
+XSG_SETTING("audio.latency", 0, "normal", "normal|low|high", 1, "Sound queued ahead of the device: low about 25 ms, normal 50, high 100 (for sound that crackles).")
 XSG_SETTING("audio.sound_driver", "XSG_SOUND", "1", "0|1", 0, "Run the game's sound driver (RSSD) at all.")
 XSG_SETTING("audio.master", 0, "100", "0..100", 1, "Master volume.")
 XSG_SETTING("audio.music", 0, "100", "0..100", 1, "Music volume.")
