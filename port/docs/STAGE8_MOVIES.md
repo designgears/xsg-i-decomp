@@ -23,6 +23,19 @@
 > the prologue stream: the same 3952 pictures, every one within 5 levels (PSNR >= 44.8 dB;
 > the IDCT and colour conversion round differently). About 2 ms per picture in the 32-bit game.
 
+> **Film sizes (2026-12-26):** the decoder takes any size a sequence header can give (up to 4095x4095); checked at
+> 1280x720, 1920x1080 and 3840x2160 (the 4K one against ffmpeg: within 1 level). The game's player cannot: it builds its GS upload
+> chain once from the size GetPicture reports, into a buffer and a GS area made for 0x380 macroblocks, so a mod's film of
+> another size ran over both. GetPicture now always hands the game 512x448; a film of another size is fitted into it
+> (`runtime/mpeg_fit.c`: its own shape from the sequence header's aspect, black bars, each pixel the average of those it
+> covers) and the log says so. Decoding time on one core of a Ryzen 7 9800X3D: 1.45 ms per picture at 512x448, 4.5 at
+> 1280x720, 10.7 at 1920x1080, 41 at 3840x2160; a 4K film cannot keep 29.97 pictures a second, nor 1080p on a slow
+> processor. A picture at its own size on screen needs a way past the GS (the picture to the renderer as a texture of its
+> own) and, above 1080p, a decoder on more than one thread; both are open.
+> Smoothing (deblocking after MPEG-4 annex F, chroma interpolated at MPEG-2's sample positions) was tried and left out:
+> the disc's films are coded so finely that at 1440p the two pictures cannot be told apart (only at 8x does an edge of
+> strong colour show fewer steps), for 2.3 times the decoding time. The experiment: `.work/tools/oldbugs/mpeg2dec_smooth.patch`.
+
 > **Settings (2026-11-07):** the port no longer reads `XSG_*` environment variables. Every
 > `XSG_FOO=v` in this document is now `[section] key = v` in settings.ini (the mapping is the
 > "replaces" column of [MENU.md, settings.ini reference](MENU.md#settingsini-reference)); run

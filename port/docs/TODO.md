@@ -760,6 +760,10 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
 - Mods (MODS.md): new models (a glTF to `.lex` converter); Chinese, Japanese and Korean fonts. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
+- A mod's film of another size than 512x448 (STAGE8_MOVIES.md, Film sizes, 2026-12-26): it is fitted into the game's 512x448, so more
+  gains nothing on screen yet. At its own size it needs a way past the GS (the picture to the renderer as a texture of its own), and
+  above 1920x1080 a decoder on more than one thread (3840x2160: 41 ms a picture on one core). Seen in the game at 1280x720 only; not on a
+  Steam Deck.
 - Difficulty, cheats, auto battle (MENU.md "Difficulty, cheats, auto battle"): the auto battle does not guard, steal or
   analyse, and does not hold its Boosts back for a burst before an enemy heals; its A.G.W.S., move and Ether rules are
   seen only in cf0740, cf2170, cf3130 and the test rooms. Its helper and "cannot be hurt" aims (2026-12-25) are not yet

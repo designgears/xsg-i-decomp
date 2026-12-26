@@ -88,7 +88,9 @@ way it streams them from the disc. A replacement must have the original's format
   `sound/smd/Umnmode.SMD`);
 - a scene's voices with its sound: streams, `sound/vda/s1NNNNN.vds` (PS2 VAG ADPCM, stereo; the
   opening's first scene plays `s191000.vds`), and a few `.vdm`;
-- films: `.pss` (MPEG-2 video with ADPCM sound) and `.ipu`. Keep the original's picture size and rate; a film's
+- films: `.pss` (MPEG-2 video with ADPCM sound) and `.ipu`. Keep the original's rate. A `.pss` may have another
+  picture size than the disc's 512x448: it is shown at its own shape (the aspect in its sequence header) within the 4:3
+  frame at 512x448, so more than 512x448 gains nothing yet, and above 1920x1080 it cannot be decoded in time. A film's
   subtitles are part of its picture. They are in `files/movie/mpeg2/` by the disc's names: the opening's is
   `prologue.pss`, a scene's `1001_1.pss` and so on. The log says what a film's file replaced and, when it closes, how
   much of it was read.

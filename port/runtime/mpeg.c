@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "mpeg2dec.h"
+#include "mpeg_fit.h"
 #include "xsg_rt.h"
 #include "xsg_settings.h"
 
@@ -65,6 +66,7 @@ static struct {
 
     mpeg2dec *dec;           /* NULL: no movie open (or movies off) */
     unsigned char *pic;      /* the picture GetPicture hands out, RGBA */
+    unsigned char *fit;      /* a film not of the disc's size: its picture fitted into the game's (mpeg_fit.c) */
     size_t pic_cap;
     int in_closed, empty_feeds, ended, over;
     int have_pic, pic_type;  /* M.pic holds a picture GetPicture has not handed out yet */
@@ -316,10 +318,24 @@ int sceMpegGetPicture(sceMpeg *mp, void *rgb, int mbcount)
         xsg_logf("[mpeg] GetPicture: no more pictures\n");
         return -1;
     }
-    int w = mpeg2dec_width(M.dec), h = mpeg2dec_height(M.dec), mbh = h / 16, n = (w / 16) * mbh;
+    int w = mpeg2dec_width(M.dec), h = mpeg2dec_height(M.dec);
+    const unsigned char *f = M.pic;
+    if (w != XSG_MPEG_W || h != XSG_MPEG_H) {
+        int an, ad;
+        mpeg2dec_aspect(M.dec, &an, &ad);
+        if (!M.fit)
+            M.fit = malloc((size_t)XSG_MPEG_W * XSG_MPEG_H * 4);
+        if (M.frames_out == 0)
+            xsg_logf("[mpeg] a %dx%d film (%d:%d): shown fitted into the game's %dx%d\n", w, h, an, ad, XSG_MPEG_W,
+                     XSG_MPEG_H);
+        xsg_mpeg_fit(M.pic, w, h, an, ad, M.fit);
+        f = M.fit;
+        w = XSG_MPEG_W;
+        h = XSG_MPEG_H;
+    }
+    int mbh = h / 16, n = (w / 16) * mbh;
     if (mbcount < n)
         n = mbcount;
-    const unsigned char *f = M.pic;
     const int type = M.pic_type;
     M.have_pic = 0;
     unsigned char *dst = (unsigned char *)(uintptr_t)((uintptr_t)rgb & 0x1fffffffu);

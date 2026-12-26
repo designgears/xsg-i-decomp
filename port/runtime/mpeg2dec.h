@@ -29,5 +29,7 @@ int mpeg2dec_picture(mpeg2dec *d, uint8_t *rgba, int *type);
 int mpeg2dec_width(const mpeg2dec *d);
 int mpeg2dec_height(const mpeg2dec *d);
 void mpeg2dec_rate(const mpeg2dec *d, int *num, int *den);
+/* The picture's shape on screen (the disc's films say 4:3; a mod's may be any size up to 4095x4095). */
+void mpeg2dec_aspect(const mpeg2dec *d, int *num, int *den);
 
 #endif

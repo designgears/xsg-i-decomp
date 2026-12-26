@@ -213,6 +213,7 @@ struct mpeg2dec {
 
     int w, h, mbw, mbh, cw, ch; /* coded sizes are mbw*16 x mbh*16 */
     int rate_num, rate_den;
+    int aspect; /* aspect_ratio_information */
     uint8_t q_intra[64], q_nonintra[64]; /* raster order */
     int seq_ok, warned;
 
@@ -788,7 +789,7 @@ static void headers(mpeg2dec *d, int code, const uint8_t *p, size_t n)
         return;
     if (code == 0xb3) {
         int w = (int)getb(d, 12), h = (int)getb(d, 12);
-        skipb(d, 4);
+        d->aspect = (int)getb(d, 4);
         int rc = (int)getb(d, 4);
         skipb(d, 18 + 1 + 10 + 1);
         if (rc >= 1 && rc <= 8) {
@@ -1018,6 +1019,18 @@ int mpeg2dec_picture(mpeg2dec *d, uint8_t *rgba, int *type)
 
 int mpeg2dec_width(const mpeg2dec *d) { return d->w; }
 int mpeg2dec_height(const mpeg2dec *d) { return d->h; }
+void mpeg2dec_aspect(const mpeg2dec *d, int *num, int *den)
+{
+    static const int dar[5][2] = {{0, 0}, {0, 0}, {4, 3}, {16, 9}, {221, 100}};
+    if (d->aspect >= 2 && d->aspect <= 4) {
+        *num = dar[d->aspect][0];
+        *den = dar[d->aspect][1];
+    } else { /* 1: square pixels (and the forbidden codes) */
+        *num = d->w;
+        *den = d->h;
+    }
+}
+
 void mpeg2dec_rate(const mpeg2dec *d, int *num, int *den)
 {
     *num = d->rate_num;
