@@ -59,8 +59,8 @@ static char g_log[LOG_KEEP], g_flat[LOG_KEEP];
 static unsigned g_log_pos;     /* bytes ever kept; the ring holds the last LOG_KEEP */
 static char g_home[512];       /* written as "~": a report is posted in public, the folder names the player's account */
 static int g_home_n;
-static char g_account[64];      /* the RetroAchievements account (xsg_crash_account), written as "(account)" */
-static int g_account_n;
+static char g_account[2][64];   /* the RetroAchievements account and the name it shows (xsg_crash_account), written as "(account)" */
+static int g_account_n[2];
 static time_t g_started;
 
 static void cut(char *out, size_t size, const char *s) { snprintf(out, size, "%s", s ? s : ""); }
@@ -213,14 +213,25 @@ static int home_at(const char *s, int n)
     return !(next >= 128 || next == '.' || next == '-' || next == '_' || (next >= '0' && next <= '9') || ((next | 32) >= 'a' && (next | 32) <= 'z'));
 }
 
-void xsg_crash_account(const char *name)
+static void account_set(int which, const char *name)
 {
     const int n = name ? (int)strlen(name) : 0;
-    __atomic_store_n(&g_account_n, 0, __ATOMIC_RELEASE);
-    if (n < 2 || n >= (int)sizeof g_account)
+    __atomic_store_n(&g_account_n[which], 0, __ATOMIC_RELEASE);
+    if (n < 2 || n >= (int)sizeof g_account[which])
         return;
-    memcpy(g_account, name, (size_t)n + 1);
-    __atomic_store_n(&g_account_n, n, __ATOMIC_RELEASE);
+    memcpy(g_account[which], name, (size_t)n + 1);
+    __atomic_store_n(&g_account_n[which], n, __ATOMIC_RELEASE);
+}
+
+void xsg_crash_account(const char *name)
+{
+    account_set(1, NULL);
+    account_set(0, name);
+}
+
+void xsg_crash_account_shown(const char *name)
+{
+    account_set(1, name);
 }
 
 static int word_char(int c)
@@ -229,12 +240,12 @@ static int word_char(int c)
 }
 
 /* the account's name at s[i], as a whole word and in any case (the site keeps one name in one case) */
-static int account_at(const char *s, int i, int n, int len)
+static int account_at(const char *s, int i, int n, int which, int len)
 {
     if (!len || i + len > n || (i > 0 && word_char((unsigned char)s[i - 1])) || (i + len < n && word_char((unsigned char)s[i + len])))
         return 0;
     for (int k = 0; k < len; ++k) {
-        const int a = (unsigned char)s[i + k], b = (unsigned char)g_account[k];
+        const int a = (unsigned char)s[i + k], b = (unsigned char)g_account[which][k];
         if (a != b && !(a < 128 && b < 128 && (a | 32) == (b | 32) && (a | 32) >= 'a' && (a | 32) <= 'z'))
             return 0;
     }
@@ -245,15 +256,17 @@ static int account_at(const char *s, int i, int n, int len)
    names who they are. */
 void xsg_crash_put(const int fds[2], const char *s, int n)
 {
-    const int account = __atomic_load_n(&g_account_n, __ATOMIC_ACQUIRE);
+    const int account[2] = {__atomic_load_n(&g_account_n[0], __ATOMIC_ACQUIRE), __atomic_load_n(&g_account_n[1], __ATOMIC_ACQUIRE)};
     int from = 0;
     for (int i = 0; i < n; ++i) {
         const char *as = NULL;
         int len = 0;
         if (g_home_n && home_at(s + i, n - i))
             as = "~", len = g_home_n;
-        else if (account_at(s, i, n, account))
-            as = "(account)", len = account;
+        else if (account_at(s, i, n, 0, account[0]))
+            as = "(account)", len = account[0];
+        else if (account_at(s, i, n, 1, account[1]))
+            as = "(account)", len = account[1];
         if (as) {
             put_raw(fds, s + from, i - from);
             put_raw(fds, as, (int)strlen(as));

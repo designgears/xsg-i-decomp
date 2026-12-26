@@ -35,8 +35,10 @@ void xsg_crash_hang(const char *why);
 void xsg_crash_room(unsigned vblank, const char *scene, const char *map);   /* rooms.c: a new scene or map */
 void xsg_crash_save(int kind, long long when, const char *name, const char *place);   /* pm_save.c: the newest save */
 void xsg_crash_log(const char *s, int n);   /* host_main.c xsg_logf: what was logged */
-/* achievements.c: the RetroAchievements account's name, which reports write as "(account)" (null: none) */
+/* achievements.c: the RetroAchievements account's name, which reports write as "(account)" (null: none); _shown, after the
+   login, the name the site shows, when it is another */
 void xsg_crash_account(const char *name);
+void xsg_crash_account_shown(const char *name);
 /* [debug] game_crash = V: a fault in the game's loop at vblank V, to try all of this */
 void xsg_crash_planted(void);
 

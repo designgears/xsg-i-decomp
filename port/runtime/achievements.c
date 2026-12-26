@@ -900,6 +900,7 @@ static void RC_CCONV logged_in(int result, const char *error, rc_client_t *c, vo
     token_write(u->username, u->token);
     retry_wait = 0;
     status = ACH_ST_READY;
+    xsg_crash_account_shown(u->display_name);   /* (said next: the site may show another name than the one logged in with) */
     say(N_("Logged in as %s."), u->display_name);
     unsent_open(u->username, u->token);
     begin_set();
