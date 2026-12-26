@@ -277,6 +277,9 @@ static void answer(PmReply *r)
 }
 
 /* The save that was being written while the game went on is done: its kind */
+static int scene_saving;        /* what is being written is the scene autosave (xsg_pm_scene_start) */
+static unsigned scene_at;       /* the vblank it began at: its picture is taken a moment into the scene */
+
 static int field_saved(void)
 {
     PmReply r;
@@ -284,6 +287,11 @@ static int field_saved(void)
 
     if (!kind)
         return 0;
+    if (kind == PM_SAVE_AUTO && r.code == PM_OK && scene_saving) {  /* a word over a cutscene would only be in the way */
+        scene_saving = 0;
+        return kind;
+    }
+    scene_saving = 0;
     if (r.code == PM_OK)
         snprintf(r.msg, sizeof r.msg, "%s", kind == PM_SAVE_AUTO ? "Autosaved."
                  : lost_save == 2 ? "Quicksaved, because the graphics card stopped working three times. F9 loads it." : "Quicksaved.");
@@ -364,6 +372,20 @@ static void quick_keys(int in_field)
     }
 }
 
+/* A scene is jumped to (runtime.c jump_sub), its resources read and its script not yet run: the scene autosave. */
+void xsg_pm_scene_start(unsigned id)
+{
+    PmReply r;
+
+    if (!xsg_pm_on() || !xsg_in_game || (id & 0xF0000000u) != 0x10000000u || !xsg_cfg_on("game.autosave_scenes"))
+        return;
+    const PmSavePicture p = {xsg_gpu_thumb_take, 0, THUMB_W, THUMB_H};
+    if (pm_save_scene(&r, &p) == PM_OK)
+        scene_saving = 1, scene_at = xsg_frame;
+    else
+        xsg_logf("[save] scene autosave: %s\n", r.msg);
+}
+
 /* Every frame of the game loop, whatever its mode (game.c Game): autosaves, and the quicksave keys. */
 void xsg_pm_field_tick(void)
 {
@@ -384,6 +406,10 @@ void xsg_pm_field_tick(void)
     field_frame = xsg_frame;
     pm_theater_tick();
     pm_newgame_tick();
+    if (scene_saving && scene_at && xsg_frame - scene_at >= 90) {
+        scene_at = 0;
+        pm_save_scene_picture(xsg_gpu_thumb_ask(THUMB_W, THUMB_H));
+    }
     field_saved();
     if (pm_resume_tick(r.msg, sizeof r.msg))
         notice(PM_OK, r.msg);

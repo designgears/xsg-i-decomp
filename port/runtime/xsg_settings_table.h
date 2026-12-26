@@ -133,6 +133,7 @@ XSG_SETTING("game.heal_button", 0, "none", "none|l3|r3", 1, "Before the bindings
 XSG_SETTING("game.update_check", 0, "0", "0|1", 1, "At the title, ask the port's releases page on GitHub which version is the newest, and say so when it is newer. Sends nothing about the player; downloads nothing.")
 XSG_SETTING("game.save_dir", 0, "", 0, 0, "Folder for saves (empty: Saved Games\\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves).")
 XSG_SETTING("game.autosave", 0, "1", "0|1", 1, "Save on entering a room, at most once a minute.")
+XSG_SETTING("game.autosave_scenes", 0, "0", "0|1", 1, "1: also save at the start of every cutscene (scene.xsgsave), which a load starts again.")
 XSG_SETTING("game.autosave_keep", 0, "3", "1..20", 1, "How many autosaves are kept.")
 XSG_SETTING("game.save_anywhere", 0, "1", "0|1", 1, "Save from the menu wherever it is safe, not only at save points.")
 XSG_SETTING("game.memcard", "XSG_MC", "1", "0|1", 1, "Memory card in slot 1.")

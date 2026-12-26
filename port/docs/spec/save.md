@@ -92,6 +92,15 @@ What each kind does: **manual** at a save point = the PS2's, exact. Story-break 
 keep the position fields alone, as the PS2 does: they resume in an event. **Autosave** resumes at the entrance.
 **Quicksave** resumes at the exact position, in a lift room at the entrance; both can be loaded either way.
 
+**Scene autosave** (`[game] autosave_scenes = 1`, off by default; modern menus, not in the Theater or at the title):
+every jump into an event (`jump_sub`, an id `0x1NNNNNNN`) saves to `scene.xsgsave`, made as a story-break save is
+(`PM_SAVE_CTX_BREAK`, the event id in the image) and marked `PM_SAVEF_SCENE` ("Scene start" in the list). It keeps the
+room's entrance as well, which a load puts back. A load starts that scene again from its first line, so a run of
+cutscenes 10 to 40 minutes long with no field moment between them (ev2380 to ev2402 on the Elsa) can be left and taken
+up again. The state is taken at the jump; its picture 90 vblanks later, after the fade (`pm_core.c`, `scene_take`); the
+writer gives the picture up if anything waits for it or after 3 s, and the next jump ends the job first. No toast. Not
+checked: a scene that keeps the previous scene's music (destination flag 0x10000) may start silent after a load.
+
 Manual saves can be made from the menu wherever a quicksave can (`[game] save_anywhere = 1`, the default); 0 limits
 them to save points, as on the PS2.
 

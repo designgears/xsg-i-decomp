@@ -410,6 +410,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] save_dir` | (empty) | text | restart | – | Folder for saves (empty: Saved Games\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves). |
 | `[game] autosave` | `1` | 0, 1 | live | – | Save on entering a room, at most once a minute. |
 | `[game] autosave_keep` | `3` | 1..20 | live | – | How many autosaves are kept. |
+| `[game] autosave_scenes` | `0` | 0, 1 | live | – | Also save at the start of every cutscene (`scene.xsgsave`, one file, "Scene start" on the Saves page); its load starts that scene again. Modern menus only (spec/save.md §2). |
 | `[game] save_anywhere` | `1` | 0, 1 | live | – | Save from the menu wherever it is safe, not only at save points. |
 | `[game] memcard` | `1` | 0, 1 | live | `XSG_MC` | Memory card in slot 1. |
 | `[game] memcard_dir` | (empty) | text | live | `XSG_MC_DIR` | Memory card folder (empty: ~/.local/share/xsg/mc0), or a card image (`.ps2`, as Saves, Export for PS2 makes): mounted read-only, the classic interface loads from it and cannot save to it. |

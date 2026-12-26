@@ -7,6 +7,7 @@
  *
  *   20261223-231500.xsgsave   a manual save            quick.xsgsave    the quicksave
  *   auto-1.xsgsave ...        the autosaves, in turn   ps2-<sum>.xsgsave  one imported from a PS2 card
+ *   scene.xsgsave             the autosave at the start of the last cutscene ([game] autosave_scenes)
  *   X.xsgsave.bak             what X held before it was last written
  *   deleted/ import/ export/  deleted saves; PS2 files to import are looked for here; .psu files written
  *   imported.txt              the PS2 saves already imported (so a deleted one does not come back)
@@ -31,12 +32,13 @@
 enum { PM_SAVE_MANUAL = 1, PM_SAVE_AUTO = 2, PM_SAVE_QUICKSAVE = 3 };           /* kind */
 enum { PM_THUMB_NONE = 0, PM_THUMB_RGB8 = 1 };                                   /* rows top down, w * 3 bytes, no padding */
 
-/* flags.  The first four are stored; the others are what the list found. */
+/* flags.  The first five are stored; the others are what the list found. */
 enum {
     PM_SAVEF_IMPORTED = 1,      /* came from a PS2 memory card or a .psu */
     PM_SAVEF_CLEAR = 2,         /* the "Episode 1 End" clear data: it can be kept and exported, never loaded */
     PM_SAVEF_FIELD = 4,         /* made away from a save point (autosave, quicksave) */
     PM_SAVEF_CHEATS = 8,        /* made in a game that has used cheats (xsg_play.h xsg_cheats_used) */
+    PM_SAVEF_SCENE = 16,        /* an autosave at the start of a cutscene ([game] autosave_scenes): it starts that scene */
     PM_SAVEF_DAMAGED = 0x100,   /* the file is damaged; with BACKUP set its .bak is good and is what is shown and loaded */
     PM_SAVEF_BACKUP = 0x200,    /* the entry describes the .bak */
     PM_SAVEF_NEWER = 0x400,     /* written by a newer version of the port: not touched, not loadable */
@@ -225,6 +227,10 @@ typedef struct {
 } PmSavePicture;
 int pm_save_auto(PmReply *r, const PmSavePicture *p);   /* [game] autosave_keep files in turn */
 int pm_save_quick(PmReply *r, const PmSavePicture *p);  /* a hotkey's PM_SAVE_QUICK */
+/* [game] autosave_scenes: scene.xsgsave, written over at the start of every cutscene (runtime.c jump_sub), so that a
+   long run of scenes can be left and taken up again there.  It is an autosave, loaded as a story break's save is. */
+int pm_save_scene(PmReply *r, const PmSavePicture *p);    /* p: how its picture is taken; p->seq is not used */
+void pm_save_scene_picture(unsigned seq);   /* a picture asked for a little after, which p->take is then given */
 int pm_save_busy(void);                     /* one is being written: ask for no other */
 int pm_save_ended(PmReply *r);              /* every frame: the PM_SAVE_AUTO.. kind of one that is done now, r: how; else 0 */
 void pm_save_finish(void);                  /* waits for it (the process is about to end, a menu opens) */

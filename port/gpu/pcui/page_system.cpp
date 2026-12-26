@@ -593,6 +593,8 @@ std::vector<Section> Make() {
         PathRow("game.uncensored_dir", "Uncensored files", "The folder with the uncensored movie. Default: \"uncensored\" next to the game.", FileAsk::kFolder).Off(uncut).Adv(),
         Head("Saves"),
         Toggle("game.autosave", "Autosave", "Saves when you enter a room, at most once a minute.").If([] { return xsgcfg::ModernUi(); }),
+        Toggle("game.autosave_scenes", "Autosave at scenes", "Also saves at the start of every cutscene, so you can stop in a long run of scenes and go on from there.")
+            .If([] { return xsgcfg::ModernUi(); }),
         Toggle("game.save_anywhere", "Save anywhere", "Lets you save from the menu wherever it is safe. Off: only at save points, like on the PS2.")
             .If([] { return xsgcfg::ModernUi(); }),
         Slide("game.autosave_keep", "Autosave slots", "A new autosave replaces the oldest one. Your own saves are never touched.", 1, 20, 1, "%d")

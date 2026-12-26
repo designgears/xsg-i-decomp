@@ -54,6 +54,7 @@ std::string Name(const PmSaveEntry& e) {
 }
 const char* Kind(const PmSaveEntry& e) {
     return e.flags & PM_SAVEF_CLEAR      ? "Clear data"
+           : e.flags & PM_SAVEF_SCENE    ? "Scene start"
            : e.kind == PM_SAVE_AUTO      ? "Autosave"
            : e.kind == PM_SAVE_QUICKSAVE ? "Quicksave"
            : e.flags & PM_SAVEF_IMPORTED ? "Imported"

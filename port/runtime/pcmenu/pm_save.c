@@ -1160,6 +1160,7 @@ static void header_of(PmSaveFile *h, unsigned char *img)
 static struct {
     pthread_t thread;
     int busy, threaded, done;
+    int hurry;                  /* somebody waits for it: a picture that is not there yet is not waited for */
     int ended;                  /* one that nobody waited for is done: its kind (pm_save_ended) */
     int keep, rc;
     char file[PM_SAVE_FILE];
@@ -1209,7 +1210,7 @@ static void job_start(void)
 {
     pthread_attr_t a;
     g_job.busy = 1;
-    g_job.done = g_job.ended = 0;
+    g_job.done = g_job.ended = g_job.hurry = 0;
     crc32_of("", 0);            /* its table, before two threads want it */
     pthread_attr_init(&a);
     pthread_attr_setstacksize(&a, 256 << 10);
@@ -1224,6 +1225,7 @@ static int job_end(int wait)
 {
     if (!g_job.busy || (!wait && !__atomic_load_n(&g_job.done, __ATOMIC_ACQUIRE)))
         return 0;
+    __atomic_store_n(&g_job.hurry, 1, __ATOMIC_RELEASE);
     if (g_job.threaded)
         pthread_join(g_job.thread, NULL);
     g_job.busy = 0;
@@ -1462,6 +1464,8 @@ static void clean_name(char *out, const char *text)
     memset(out + n, 0, (size_t)(PM_NAME - n));
 }
 
+static int g_scene_save;         /* pm_save_scene's: the start of a cutscene */
+
 /* later: the game goes on meanwhile (pm_save_ended says when it is written); NULL: a menu, which waits. */
 static int save_to(PmReply *r, int kind, const char *file, const char *name, int exact, const PmSavePicture *later)
 {
@@ -1476,7 +1480,7 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     places_load();
     memset(h, 0, sizeof *h);
     h->kind = kind;
-    h->flags = (field ? PM_SAVEF_FIELD : 0) | (xsg_cheats_used() ? PM_SAVEF_CHEATS : 0);
+    h->flags = (field ? PM_SAVEF_FIELD : 0) | (xsg_cheats_used() ? PM_SAVEF_CHEATS : 0) | (g_scene_save ? PM_SAVEF_SCENE : 0);
     h->round = pm_newgame_round();
     image_make(img, kind == PM_SAVE_MANUAL);
     header_of(h, img);
@@ -1487,6 +1491,8 @@ static int save_to(PmReply *r, int kind, const char *file, const char *name, int
     set_time(h, time(NULL));
     memcpy(h->name, name, PM_NAME);
     h->resume = PM_RESUME_EXACT;
+    if (g_scene_save)           /* the way the scene was jumped into, which its script may ask (Runtime.jumpEvent) */
+        h->entrance = rd16(GameLoopState + GL_ENTRANCE);
     if (g_ctx != PM_SAVE_CTX_BREAK && g_room.valid && g_room.scene == gl_scene()) {
         h->entry_valid = 1;
         h->entrance = g_room.entrance;
@@ -1607,6 +1613,59 @@ int pm_save_auto(PmReply *r, const PmSavePicture *p)
     return save_to(r, PM_SAVE_AUTO, best, none, exact, p);
 }
 
+/* The scene's first picture is still dark at its start: the writer waits for the one pm_save_scene_picture asks for a
+   little later, three seconds at most, and not at all once somebody waits for the save. */
+static unsigned g_scene_seq;
+static int (*g_scene_take)(unsigned seq, void *rgb, int w, int h);
+
+static int scene_take(unsigned unused, void *rgb, int w, int h)
+{
+    unsigned seq = 0;
+    (void)unused;
+    for (int i = 0; i < 600 && !(seq = __atomic_load_n(&g_scene_seq, __ATOMIC_ACQUIRE)); ++i) {
+        if (__atomic_load_n(&g_job.hurry, __ATOMIC_ACQUIRE))
+            return 0;
+#ifdef _WIN32
+        Sleep(5);
+#else
+        const struct timespec ts = {0, 5 * 1000 * 1000};
+        nanosleep(&ts, NULL);
+#endif
+    }
+    return seq && seq != ~0u && g_scene_take(seq, rgb, w, h);
+}
+
+void pm_save_scene_picture(unsigned seq)
+{
+    __atomic_store_n(&g_scene_seq, seq ? seq : ~0u, __ATOMIC_RELEASE);  /* ~0: none can come */
+}
+
+int pm_save_scene(PmReply *r, const PmSavePicture *p)
+{
+    static const char none[PM_NAME];
+    const int ctx = g_ctx;
+    PmSavePicture later = *p;
+    int rc;
+
+    memset(r, 0, sizeof *r);
+    if (!xsg_cfg_on("game.autosave_scenes") || xsg_theater_on() || g_ctx == PM_SAVE_CTX_TITLE)
+        return pm_deny(r, "No scene autosave now.");
+    dir_name();
+    if (!g_listed && scan() != 0)
+        return pm_deny(r, "%s", g_problem);
+    /* it resumes in the event as a story break's save does: the scene places the player */
+    g_ctx = PM_SAVE_CTX_BREAK;
+    g_scene_save = 1;
+    job_end(1);                 /* the scene before's: its picture is no longer waited for */
+    g_scene_take = p->take;
+    g_scene_seq = 0;
+    later.take = scene_take;
+    rc = save_to(r, PM_SAVE_AUTO, "scene" PM_SAVE_EXT, none, 1, &later);
+    g_scene_save = 0;
+    g_ctx = ctx;
+    return rc;
+}
+
 /* ---- a fight that may be lost (pm_fight.c) -------------------------------------------------------- */
 
 /* What a save holds, kept in memory: a fight changes nothing else of the game's.  The position is the one that
@@ -1657,6 +1716,10 @@ static void apply(const unsigned char *img, const PmSaveFile *h, int mode)
     xsg_areamap_restore_story(h->trail_story, (int)sizeof h->trail_story);
     xsg_book_restore(h->book, (int)sizeof h->book);
     xsg_mix_restore(h->mix, (int)sizeof h->mix);
+    if (h->flags & PM_SAVEF_SCENE) {
+        const short door = (short)h->entrance;
+        memcpy(GameLoopState + GL_ENTRANCE, &door, 2);
+    }
     if (mode == PM_RESUME_ENTRANCE) {
         const short door = (short)h->entrance;
         memcpy(SaveData + SV_POS, h->entry_pos, 16);
