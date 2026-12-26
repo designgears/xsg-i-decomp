@@ -178,7 +178,7 @@ bool g_lost_now, g_unfocused, g_background;   // ([gamepad] background)
 
 /* Joysticks SDL knows no layout for (a cheap DirectInput pad): open as joysticks, so that one that presses something is
    offered the setup page (pcui/pad_setup.cpp), which listens to any joystick (ListenTo) */
-struct RawPad { SDL_Joystick* j = nullptr; bool offered = false; };
+struct RawPad { SDL_Joystick* j = nullptr; bool offered = false, pad = false; };   // pad: it may be a gamepad (LooksPad)
 std::map<SDL_JoystickID, RawPad> g_raw;
 SDL_JoystickID g_unknown;   // one of them pressed something (TakeUnknown)
 SDL_JoystickID g_listen;    // the one the setup page listens to
@@ -187,6 +187,7 @@ std::vector<int> g_rest;    // its axes where they rest, and whether each is bac
 std::vector<bool> g_armed;
 std::map<std::string, std::string> g_orig;   // a gamepad's layout of SDL's, before the player's replaced it (ForgetLayout)
 constexpr char kMaps[] = "gamepad_mappings";    // settings.ini: GUID = name,elements (SDL's mapping words)
+constexpr char kNotAsked[] = "gamepad_not_asked";   // GUID = its name: the player turned the setup page down for it
 
 /* SDL's own names plus the positional ones (its string table spells the
    face buttons a/b/x/y even though they mean south/east/west/north). */
@@ -423,14 +424,24 @@ void Open(SDL_JoystickID id) {
     if (SouthConfirms() != g_south) MakeMaps();   // [gamepad] layout = auto, and this one is a Nintendo pad
 }
 
+/* Whether a joystick may be a gamepad: not a wheel, a flight stick or a mouse or keyboard that calls itself a joystick.
+   Only such a one is offered the setup page by itself; Controls has it for all. */
+bool LooksPad(SDL_Joystick* j) {
+    const SDL_JoystickType t = SDL_GetJoystickType(j);
+    if (t != SDL_JOYSTICK_TYPE_UNKNOWN && t != SDL_JOYSTICK_TYPE_GAMEPAD && t != SDL_JOYSTICK_TYPE_ARCADE_STICK) return false;
+    const int b = SDL_GetNumJoystickButtons(j);
+    return b >= 6 && b <= 32 && (SDL_GetNumJoystickAxes(j) >= 2 || SDL_GetNumJoystickHats(j) > 0 || b >= 10);
+}
+
 /* A joystick that is no gamepad to SDL: kept open for the setup page */
 void RawOpen(SDL_JoystickID id) {
     if (g_vpad || SDL_IsGamepad(id) || g_raw.count(id)) return;
     SDL_Joystick* j = SDL_OpenJoystick(id);
     if (!j) return;
-    g_raw[id].j = j;
     char guid[64];
     SDL_GUIDToString(SDL_GetJoystickGUID(j), guid, sizeof guid);
+    RawPad& r = g_raw[id];
+    r.j = j, r.pad = LooksPad(j), r.offered = !r.pad || xsgcfg::Raw(kNotAsked).count(guid);
     Log("joystick %u without a gamepad layout: %s (%s), %d buttons, %d axes, %d hats", unsigned(id), SDL_GetJoystickName(j), guid,
         SDL_GetNumJoystickButtons(j), SDL_GetNumJoystickAxes(j), SDL_GetNumJoystickHats(j));
 }
@@ -442,14 +453,7 @@ void Heard(SDL_JoystickID id, const std::string& what) {
     if (r != g_raw.end() && !r->second.offered) r->second.offered = true, g_unknown = id;
 }
 void HeardAxis(SDL_JoystickID id, int axis, int v) {
-    if (id != g_listen) {
-        if (std::abs(v) > 24000 && g_raw.count(id)) {   // a trigger at rest at one end counts too: the offer is harmless
-            Sint16 rest = 0;
-            SDL_Joystick* j = g_raw[id].j;
-            if (!SDL_GetJoystickAxisInitialState(j, axis, &rest) || std::abs(v - rest) > 24000) Heard(id, "");
-        }
-        return;
-    }
+    if (id != g_listen) return;   // (the offer waits for a button or the hat: an axis may move by itself)
     if (axis < 0 || axis >= int(g_rest.size())) return;
     const int d = v - g_rest[size_t(axis)];
     if (std::abs(d) < 8000) { g_armed[size_t(axis)] = true; return; }
@@ -1659,12 +1663,22 @@ std::vector<Controller> Controllers() {
         const char* n = SDL_GetJoystickNameForID(id);
         bool own = false;
         for (auto& [k, val] : mine) own |= Lower(k) == Lower(guid);
-        v.push_back({int(id), n && *n ? n : "Controller", guid, mapped, own});
+        const auto r = g_raw.find(id);
+        v.push_back({int(id), n && *n ? n : "Controller", guid, mapped, own, mapped || (r != g_raw.end() && r->second.pad)});
     };
     for (auto& [id, p] : g_pads)
         if (p.gp) add(id, true);
     for (auto& [id, r] : g_raw) add(id, false);
     return v;
+}
+
+void NotAsked(int id) {
+    char guid[64];
+    SDL_GUIDToString(SDL_GetJoystickGUIDForID(SDL_JoystickID(id)), guid, sizeof guid);
+    std::string n = SDL_GetJoystickNameForID(SDL_JoystickID(id)) ? SDL_GetJoystickNameForID(SDL_JoystickID(id)) : "";
+    n.erase(std::remove_if(n.begin(), n.end(), [](char c) { return (unsigned char)c < 0x20; }), n.end());
+    xsgcfg::Raw(kNotAsked)[guid] = n.empty() ? "1" : n;
+    xsgcfg::RawChanged();
 }
 
 void ListenTo(int id) {

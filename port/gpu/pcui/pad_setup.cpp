@@ -71,6 +71,7 @@ struct {
     std::vector<std::string> got;    // per step: what was heard, "" skipped
     double quiet = 0;                // ui.t until which nothing counts
     double started = 0, drawn = 0;   // Now()
+    bool offer = false;              // it came by itself (PadSetupOffer)
     bool opened = false;             // it opened the system screen itself (an offer): it closes it again
     int focus = 0;                   // 0 Skip, 1 Back, 2 Cancel
     bool stick_said = false;         // a button came for a stick: say so once
@@ -172,7 +173,7 @@ bool PadSetupUp() {
 void PadSetupStart(int id) {
     for (const auto& c : xsginput::Controllers())
         if (c.id == id) g.name = c.name;
-    g.on = true, g.id = id, g.step = 0, g.focus = 0, g.opened = false, g.stick_said = false;
+    g.on = true, g.id = id, g.step = 0, g.focus = 0, g.opened = g.offer = false, g.stick_said = false;
     g.got.assign(size_t(kN), "");
     g.started = g.drawn = Now();
     g.quiet = ui.t + kQuiet;
@@ -182,6 +183,7 @@ void PadSetupStart(int id) {
 void PadSetupOffer(int id) {
     if (g.on) return;
     PadSetupStart(id);
+    g.offer = true;
     if (!Active()) SystemAsk(true), g.opened = true;
 }
 
@@ -197,8 +199,12 @@ bool PadSetupDraw(const R& body) {
     }
     Listen();
     if (!g.on) return true;
-    if (Back()) {
+    const auto cancel = [] {   // turned down: not offered again by itself, Controls still has it
+        if (g.offer) xsginput::NotAsked(g.id), Toast("You can set it up later in Settings, Controls.", false);
         Stop();
+    };
+    if (Back()) {
+        cancel();
         return true;
     }
     Panel(body);
@@ -237,7 +243,7 @@ bool PadSetupDraw(const R& body) {
         Eat();
         if (k == 0) Next("");
         else if (k == 1 && g.step > 0) g.got[size_t(--g.step)].clear(), g.quiet = ui.t + kQuiet, Sfx(PM_SFX_BACK);
-        else if (k == 2) Stop(), Sfx(PM_SFX_BACK);
+        else if (k == 2) cancel(), Sfx(PM_SFX_BACK);
         break;
     }
     if (ui.device != kPad) Hint(kBack, "Cancel");   // (a gamepad's buttons are answers here)
@@ -254,7 +260,7 @@ void PadLost(const std::string&) {
 std::string PadSetupName() {
     const auto cs = xsginput::Controllers();
     for (const auto& c : cs)
-        if (!c.mapped) return "One needs setting up";
+        if (!c.mapped && c.pad) return "One needs setting up";
     return cs.empty() ? "None connected" : cs.front().name;
 }
 

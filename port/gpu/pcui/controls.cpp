@@ -472,7 +472,7 @@ void StickPicture(R& in) {
         const float tx = bar.x + bar.w * float(xsgcfg::GetInt(s ? "gamepad.trigger_threshold_right" : "gamepad.trigger_threshold")) / 32767;
         Line(tx, bar.y - 4, tx, bar.b() + 4, c::kText, 2);
     }
-    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Grey: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger.", 4) + 14);
+    in.top(Para(kBody, in.x, in.y, in.w, c::kText3, "Gray: where the stick is. Gold: what the game gets. The light circle is the dead zone; under each stick its trigger.", 4) + 14);
 #else
     (void)in;
 #endif

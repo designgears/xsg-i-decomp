@@ -130,11 +130,12 @@ void SaveBinds();    // into settings.ini [keyboard], [gamepad], ... (diff to th
 void ResetBinds(bool keyboard, bool gamepad);
 
 /* For the page that sets up a gamepad (pcui/pad_setup.cpp).  The controllers connected: gamepads SDL has a layout for
-   (mapped), and joysticks it has none for; mine: the player's own layout is in use ([gamepad_mappings]). */
+   (mapped), and joysticks it has none for; mine: the player's own layout is in use ([gamepad_mappings]); pad: it is or may
+   be a gamepad (not a wheel or a flight stick). */
 struct Controller {
     int id;
     std::string name, guid;
-    bool mapped, mine;
+    bool mapped, mine, pad;
 };
 std::vector<Controller> Controllers();
 /* Listen to one (0: none): each button, hat direction and axis pushed comes once, in SDL's mapping words: "b3", "h0.1",
@@ -145,6 +146,7 @@ bool TakeHeard(std::string* what);
    (false: SDL has none, the pad is as it was until the game starts again) */
 bool SaveLayout(int id, const std::string& elements);
 bool ForgetLayout(int id);
+void NotAsked(int id);             // the player turned the page down: TakeUnknown says no more of this one
 int TakeUnknown();                 // a joystick without a layout pressed something: its id (once), else 0
 bool TakeLost(std::string* name);  // the gamepad played with was disconnected (once)
 #endif
