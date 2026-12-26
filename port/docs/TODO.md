@@ -510,16 +510,22 @@ game on the way. Open: the scenes from 152 to 158 have no field moment, so the s
 From the battleship to the Durandal has its own legs too (`tools/agent/route_hunt.py`, the same machinery, from a card save at point
 151 in cf1100, `hunt_start`; `python3 port/tools/agent/route_hunt.py LEG`, or `--from LEG`). Played and checked with the auto battle,
 no cheats: cf1030's A.G.W.S. fight (`hunt_agws`, 152), the Dock Colony (`hunt_colony`, 159 to 162), the departure (`hunt_depart`, 164),
-into the Cathedral Ship (`hunt_cathedral`, 171), its lift down to cf1440 and the bridge into cf1450 (`hunt_down`, `hunt_bridge`), a
-training leg (`hunt_train1`), the store's way to ev2520 (`hunt_center`, 173), cf1490's six safeties shot and its lift (`hunt_unlock`),
-and cf1510 (`hunt_lift`): the corridor, the ring's three fights, the inner lift down and the button that turns the door's wheel (8019).
-After each fight the route heals (Ethers, then items, again while EP is left) and spends the points the fights gave
-(`tools/agent/grow.py`: E.Pts on the cheapest Ether a member can learn next, healing ones first, T.Pts on a level of each Tech set and
-on the cheapest stat). The Cathedral Ship's Gnosis win about one fight in three against the auto battle's party of 12 to 15, so its legs take a lost
-fight again up to six times. Open: `hunt_boss`, the door to ev2540 (175) and cf9014's fight (the Gargoyle and two Oudogogue), is lost
-every time (7 of 7 with Shion, chaos and Ziggy at 14 to 16, 7 of 7 with KOS-MOS for Shion): the party arrives with 10,380 G never
-spent (the Dock Colony's shops not visited) and two Ether Packs; a player there is at about 18. The route does not
-shop yet.
+into the Cathedral Ship (`hunt_cathedral`, 171), its lift down to cf1440 and the bridge into cf1450 (`hunt_down`, `hunt_bridge`),
+training to the plan's level (`hunt_train1` to `hunt_train16`), the store's way to ev2520 (`hunt_center`, 173), cf1490's six
+safeties shot and its lift (`hunt_unlock`), cf1510 (`hunt_lift`): the corridor, the ring's three fights, the inner lift down and
+the button that turns the door's wheel (8019), and the door, ev2540 (175) and cf9014's fight (`hunt_boss`), to the story's save
+screen at the part's end in ev2640, where the leg saves. The route shops as `tools/agent/play_plan.py` says: the Dock Colony's
+gear and a full bag (10 Revives, 40 Ether Packs, 40 Med Kits) in cf1240, the bag again at cf1450's counter. After each fight it heals
+(Ethers, then items, again while EP is left) and spends the points the fights gave (`tools/agent/follow.py`: the plan's SPEND,
+then `grow.py`); before the boss it puts on the plan's party and gear (an accessory in the slot that costs least, not over the
+clothing: Stylish Armor's VIT 18). The Cathedral Ship's Gnosis win about one fight in three against a party of 12 to 15, so its legs
+take a lost fight again up to six times; cf9014 three times. Training crosses cf1440 and back by recorded waypoints
+(`CF1440_EAST`: nav's own plans there stuck one walk in three) and out to cf1430 and in again, saving after each round; the boss's
+line itself fights once two of it are at 18 (a member in reserve gets 3/4 of a share, ov01 calc.c, and MOMO stayed two levels
+behind). Fourteen legs took Shion, chaos and MOMO from 12, 14 and 12 to 19, 20 and 18 without a lost fight; at the door Shion 20,
+chaos 21, MOMO 19, and cf9014 was won three times of three (9,000 EXP; nobody fell, no Revive used), 2026-12-25. Legs over the
+120 s a test may take say so in their checks (`seconds`: training 330, `hunt_lift` and `hunt_boss` 200), and route_hunt.py takes
+that limit for the leg's run.
 
 The Gargoyle to ev3000 (`tools/agent/route_ship.py`, from `hunt_lift`'s save; `python3 port/tools/agent/route_ship.py ship_boss`):
 helped with `cheat.one_hit` for cf9014, then ev2560 to ev2640 (176 to 196) with no field between them, to the story's save screen at
@@ -647,7 +653,10 @@ The first whole pass (2026-12-25, `.work/route_all/pass1`, 164 legs) failed six;
 m_durandal in cf2510; ship_boss starts from hunt_lift by its "from"); a kick line of the touch kind asks only when she walks
 into it (Check_Locater), so after a fight that puts her back inside cf2480's button line she steps off and on again
 (`route_middle.press_kick`); route_end's `step_on` takes her being past the line as there (cf3170's ending scene starts
-without a window). hunt_train1 and hunt_boss are route_hunt.py's.
+without a window). hunt_train1 and hunt_boss are route_hunt.py's: with the new chain in `.work/route` (the full bag and
+training; the saves before it in `.work/route/old_hunt_20261225`) a sample of its legs passed in route_all (2026-12-25,
+`.work/route_all/hunt2`, `hunt2c`: hunt_bridge, hunt_train1 and 16, hunt_center, hunt_unlock, hunt_lift, hunt_boss), each in
+its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints from the one nearest her that nav reaches.
 
 ## Never tested
 

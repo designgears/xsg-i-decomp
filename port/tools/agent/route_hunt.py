@@ -20,9 +20,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autoplay  # noqa: E402
+import fieldheal  # noqa: E402
 import flags  # noqa: E402
-import grow  # noqa: E402
+import follow  # noqa: E402
+import shop  # noqa: E402
 import nav  # noqa: E402
+import pages  # noqa: E402
+import play_plan  # noqa: E402
 import route  # noqa: E402
 from route import expect, goto_trigger, say  # noqa: E402
 from route_middle import at, c, choose, kick  # noqa: E402
@@ -31,6 +35,8 @@ from wingame import ROOT  # noqa: E402
 CARD_SAVE = os.path.join(ROOT, ".work", "progress", "saves", "ps2-000000067bca02bd.xsgsave")   # point 151, cf1100
 NAMES = {1: "chaos", 2: "KOS-MOS", 3: "Shion", 5: "Ziggy", 6: "MOMO", 7: "Jr."}
 PM_CHARS_SWAP = 508   # (out, in): pm_chars.c, the party page's swap
+PM_TECH_SET = 301     # (char, slot, tech): pm_tech.h
+HEAVENS_WRATH = 47    # chaos's tech
 leg_shots = None
 
 
@@ -84,12 +90,12 @@ def quiet_trigger(k, scene_after):
         goto_trigger(k, scene_after)
 
 
-def walk_via(points, tries=4):
+def walk_via(points, tries=4, m=None):
     """nav.go_to each (x, z) in turn, fighting what comes on the way: for a way nav's own plan sticks on (a wall the
-    floor's triangles do not show)"""
+    floor's triangles do not show).  m: the stick's ways (learn_away, by a door)"""
     for x, z in points:
         for _ in range(tries):
-            st, there = nav.go_to(route.c, x, z, tol=0.5, stop=lambda s: s.get("mode") != 2)
+            st, there = nav.go_to(route.c, x, z, tol=0.5, m=m, stop=lambda s: s.get("mode") != 2)
             st = route.auto(4000)
             while st.get("mode") == 5:
                 st = route.auto(40000)
@@ -101,14 +107,15 @@ def walk_via(points, tries=4):
 def refill():
     """What a player does between rooms in the camp menu (autoplay.heal_after_fight, as after every fight): the HP back
     with the healing Ethers and Med Kits, then an Ether Pack for each member under half EP.  The cathedral leaves Shion
-    and chaos at 0 EP with 21 Ether Packs in the bag.  And the points the fights gave spent (grow.py)."""
+    and chaos at 0 EP with 21 Ether Packs in the bag.  And the points the fights gave spent, the plan's way first
+    (follow.spend: play_plan.SPEND, then grow.py)."""
     autoplay.heal_after_fight(route.c)
     route.c.g.step(0, n=30)
     g = route.c.g
     for _ in range(3):
         g.press("TRIANGLE", 3, 20)
         if g.pm_screen() == autoplay.PM_SCREEN_CAMP:
-            grow.spend(g, log=say)
+            follow.spend(g, play_plan.spend(route.point()), log=say)
             g.pm(autoplay.PM_CORE_CLOSE)
             g.until(lambda g: not g.pm_screen(), limit=120)
             break
@@ -227,9 +234,12 @@ def to_the_colony():
         expect(route.state()["scene"] == "cf0520", "cf0540's lift up to cf0520")
     st = goto_trigger(2)
     expect(st["scene"] in ("cf1210", "cf1211"), "on the colony's dock")
-    kick(3)
+    # ev2403's line (x -2.25 to 2.4 at z -4.12) answers to being crossed: stopped on it a quarter short, she waited
+    # there for good (two runs of three on 2026-12-25)
+    kick(3, over=1.0)
     field()
     expect(flags.get(route.c, 159), "ev2403 (flag 159)")
+    colony_shop()
     import sneak
     say("  lines", [k for k in sneak.locators(route.c) if k[0] in (3, 4)], "at", route.state()["player"])
     # ev2403 leaves her standing on Hammer's line, which answers only to being stepped onto: over it and back
@@ -238,6 +248,34 @@ def to_the_colony():
         route.cross_line(4)
     field(lambda: flags.get(route.c, 162))
     at()
+
+
+COLONY_BAG = [(shop.REVIVE, 10), (shop.ETHER_PACK, 40), (shop.MED_KIT, 40)]   # a player's stock for the Cathedral Ship
+
+
+COLONY_STEP = next(s for s in play_plan.STEPS if s["room"] == "cf1240" and "buy" in s)
+
+
+def colony_shop():
+    """The Dock Colony's shop (cf1240, shop 4: open while the Elsa is at the Dock, points 158 to 170, the only one with
+    D Unit V3, VOLG20, Stylish Armor and others): through the dock's trigger 3 and back by cf1240's trigger 1 (ST1210's
+    entered(2), ST1240's entered(0): nav's trigger n is the script's n - 1; the dock's 2 is the clinic, cf1220).  The
+    plan's step (play_plan: sell, buy, keep, equip), then COLONY_BAG with the rest of the money: the step's keep (the
+    investment mail at point 303) is earned in the fights up to then, while a member who falls in a fight loses its EXP
+    and points (calc.c calcResult), and the auto battle revives with the bag's Revives.  The Cathedral Ship's run of
+    fights from cf1450 to cf1510 used 41 Med Kits, 28 Ether Packs and 9 Revives (2026-12-25)."""
+    goto_trigger(3, "cf1240")
+    g = route.c.g
+    expect(shop.open_here(route.c), "cf1240's shop open")
+    keep = COLONY_STEP.get("keep", 0)
+    shop.sell(g, COLONY_STEP.get("sell", []), log=say)
+    shop.buy(g, COLONY_STEP["buy"], keep=keep, log=say)
+    follow.equip(g, COLONY_STEP.get("equip", {}), log=say)
+    shop.buy(g, COLONY_BAG, log=say)
+    shop.close(route.c)
+    auto(2000)
+    goto_trigger(1, "cf1210")
+    say("  party", party())
 
 
 def field(done=lambda: True, tries=8):
@@ -356,8 +394,24 @@ def cf1440_bridge():
 
 
 def over_the_bridge():
-    # in cf1440: its bridge (cf1440_bridge), trigger 2 into cf1450.  (A leg of its own: the Gnosis on the way)
+    # in cf1440: its bridge (cf1440_bridge), trigger 2 into cf1450.  (A leg of its own: the Gnosis on the way.)  Across
+    # by CF1440_EAST, the way training takes: nav's own plan to trigger 2 stuck on the tip of the floor at y 1
+    # (-4.7, 6.7), in route_all's pass2 both tries (2026-12-25) as in training.  From a waypoint near her: the stone's
+    # shot can leave her up at (-12.7, 7, -1.4), from where nav found no way back to the first, or down at y -1.5 under
+    # the nearest by x and z (the room's floors lie over each other): the nearest of them nav reaches (2026-12-25)
     cf1440_bridge()
+    p = route.state()["player"]
+    near = sorted(range(len(CF1440_EAST)),
+                  key=lambda k: math.hypot(CF1440_EAST[k][0] - p[0], CF1440_EAST[k][1] - p[2]))
+    for k in near[:6]:
+        _, there = nav.go_to(route.c, *CF1440_EAST[k], tol=0.5, stop=lambda s: s.get("mode") != 2)
+        st = route.auto(4000)
+        while st.get("mode") == 5:   # (a fight on the way: the next waypoint is tried from where it leaves her)
+            st = route.auto(40000)
+        if there:
+            break
+    expect(there, f"a waypoint of CF1440_EAST near {p}")
+    walk_via(CF1440_EAST[k + 1:])
     goto_trigger(2, "cf1450")
     at()
 
@@ -380,21 +434,54 @@ def kosmos_for_shion():
     expect(2 in [g.s16(sd + 0x10078 + 0x30 + 4 * k) for k in range(3)], f"KOS-MOS in the party: {party()}")
 
 
-def shion_for_kosmos():
-    """Shion back in for KOS-MOS before cf9014 (PM_CHARS_SWAP): the two Oudogogue hit the whole party, and her Medica
-    All heals it at once.  With KOS-MOS the auto battle lost the fight 14 times in 14 (2026-12-25)."""
+def camp():
+    """The camp menu open (Triangle, as a player opens it); False when it would not open."""
     g = route.c.g
-    sd = g.addr("SaveData")
-    if 3 in [g.s16(sd + 0x10078 + 0x30 + 4 * k) for k in range(3)]:
-        return
     for _ in range(3):
         g.press("TRIANGLE", 3, 20)
         if g.pm_screen() == autoplay.PM_SCREEN_CAMP:
-            break
-    g.pm(PM_CHARS_SWAP, 2, 3)
+            return True
+    return False
+
+
+def set_party(front):
+    """The attack line made front (party ids), whoever of it is not in the line swapped in for whoever is not in front
+    (PM_CHARS_SWAP), the camp menu open."""
+    g = route.c.g
+    sd = g.addr("SaveData")
+    line = [g.s16(sd + 0x10078 + 0x30 + 4 * k) for k in range(3)]
+    for out, into in zip([p for p in line if p not in front], [p for p in front if p not in line]):
+        g.pm(PM_CHARS_SWAP, out, into)
+    g.step(0, n=10)
+
+
+BOSS_STEP = next(s for s in play_plan.STEPS if s.get("boss") == "cf9014")
+
+
+def guide_party():
+    """The plan's party for cf9014 (play_plan: BOSSES["cf9014"] and its step), set in the camp menu: Shion, chaos and
+    MOMO in front, the points spent in the plan's order (SPEND: Heaven's Wrath's SPEED first, the PDEF Guard and Lost
+    Guard skills from the pendants and the hat in the bag), then the step's pieces put on, and chaos's Heaven's Wrath
+    (lightning and slash, both the Gargoyle's weaknesses) in every slot it fits (PM_TECH_SET): the two Oudogogue, which
+    heal the Gargoyle and hit the whole party, go first.  At 14 to 16, with KOS-MOS or Ziggy, or this party with no
+    skills, the auto battle lost the fight 17 times in 17 (2026-12-25)."""
+    g = route.c.g
+    sd = g.addr("SaveData")
+    front = BOSS_STEP["party"]["front"]
+    expect(camp(), "the camp menu open")
+    set_party(front)
+    follow.spend(g, play_plan.spend(route.point()), log=say)
+    follow.equip(g, COLONY_STEP.get("equip", {}), log=say)   # the pieces of those away at the colony's shop
+    follow.equip(g, BOSS_STEP.get("equip", {}), log=say)
+    wrath = next(t for t in pages.tech(g)[1]["techs"] if t["id"] == HEAVENS_WRATH)
+    for slot in range(6):
+        if wrath["fit"] >> slot & 1:
+            g.pm(PM_TECH_SET, 1, slot, HEAVENS_WRATH)
+    g.step(0, n=10)
+    say("  chaos's slots", pages.tech(g)[1]["slots"])
     g.pm(autoplay.PM_CORE_CLOSE)
     g.step(0, n=60)
-    expect(3 in [g.s16(sd + 0x10078 + 0x30 + 4 * k) for k in range(3)], f"Shion in the party: {party()}")
+    expect(set(front) == {g.s16(sd + 0x10078 + 0x30 + 4 * k) for k in range(3)}, f"the plan's party: {party()}")
 
 
 def to_the_center():
@@ -406,9 +493,40 @@ def to_the_center():
     # first, and a quiet walk)
     kosmos_for_shion()
     refill()
+    restock()
     quiet_trigger(3, "cf1460")
     cf1460_across()
     center_line()
+
+
+def restock():
+    """cf1450's shop (shop 5, beside the door to cf1460 she leaves by) before the rest of the Cathedral Ship: COLONY_BAG
+    again, for the bag the fights since the colony have emptied."""
+    g = route.c.g
+    # open_here's straight line to the counter (35.2, -1.6) holds from where cf1460's door back (its trigger 5) lets
+    # her in, at (32.7, -7.4); from the door in from cf1440, where training leaves her, it runs into a ledge at
+    # (13.7, 0), and nav's plan to that spot took the door to cf1460 beside it (2026-12-25).  So through that door
+    # and back, the fights on the way fought as goto_trigger does
+    if st_scene() == "cf1450":
+        quiet_trigger(3, "cf1460")
+    goto_trigger(5, "cf1450")
+    expect(shop.open_here(route.c, m=learn_away()), "cf1450's shop open")
+    shop.items(g, COLONY_BAG, log=say)
+    shop.close(route.c)
+    auto(2000)
+
+
+def top_up():
+    """EP filled with Ether Packs before a boss, as a player does at the door (refill fills only up to half)."""
+    g = route.c.g
+    for _ in range(3):
+        g.press("TRIANGLE", 3, 20)
+        if g.pm_screen() == autoplay.PM_SCREEN_CAMP:
+            fieldheal.ep(g, log=say, share=1.0)
+            g.pm(autoplay.PM_CORE_CLOSE)
+            g.until(lambda g: not g.pm_screen(), limit=120)
+            break
+    say("  party", party())
 
 
 def center_line():
@@ -468,32 +586,101 @@ def walkway(tries=3):
     expect(False, "along cf1460's walkway to trigger 4")
 
 
-BACK = {"cf1460": 5, "cf1440": 2}   # the door back into cf1450's lower part
-TRAINED = {3: 15, 1: 16, 5: 15}   # Shion, chaos, Ziggy: two levels above what the bridge leaves them
+# the plan's level for the boss's front line (play_plan.LEVELS at 175: the walkthroughs' 18)
+TRAINED = {p: play_plan.level(175)["front"] for p in BOSS_STEP["party"]["front"]}
+# who fights the training: Shion, chaos and MOMO lose cf1450's Ogre fights (2 Ogres and a Fairy) within seconds at 13,
+# 14 and 11, and Ziggy in her place wins them.  A reserve member is not left behind: calcResult gives the reserve 3/4 of
+# a share (ov01/calc.c), and only the fallen get nothing (train: the boss's line once two of it are trained)
+TRAIN_LINE = [3, 1, 5]
+# where the training goes: across cf1440 and back by CF1440_EAST, out by its trigger 1 to cf1430 and in again, the
+# Gnosis of cf1440 met on the way each time; turned back by the door to cf1450 (trigger 2 at (17.6, -7.9)), not
+# through it: cf1450's Ogres met the party on the step in (2026-12-25).  The two doors to cf1430 face each other, and
+# hopping between them alone met nobody after the first round.  Not cf1450's lower part: its Ogres (800 HP each) beat
+# Shion, chaos and Ziggy at 12 to 14, twice in a row, where every fight of cf1410 to cf1440 on the way was won
+#
+# cf1440's way from its door from cf1430 (entry at (-20.5, 17)) to its trigger 2, as nav walked it once
+# (cross_probe.py, 2026-12-25): up a ramp to a platform at y 2, down by steps to y 1 and on to the floor below (y -1.7),
+# west along it, up the stairs to y 5 and y 11 and east along the top walkway.  nav's own plans across stuck one walk
+# in three: on a tip of the y 1 floor at (-4.7, 6.6) that ends at the platform's edge, on the floor below, on the
+# walkways; these are where she stood, every few metres.  At (11.3, -9.8), by the end, a straight step north is
+# refused; north-east toward (13.2, -7.9) goes
+CF1440_EAST = [(-17.04, 17.13), (-13.53, 18.06), (-10.14, 17.34), (-7.66, 16.12), (-4.75, 14.87), (-2.02, 13.84),
+               (-0.84, 11.54), (0.13, 9.71), (0.24, 7.99), (0.31, 5.76), (0.1, 4.8), (-1.81, 2.7), (-3.93, 3.7),
+               (-5.11, 4.32), (-8.57, 5.31), (-11.88, 4.95), (-13.44, 5.66), (-14.83, 6.76), (-15.46, 7.92),
+               (-15.38, 9.29), (-14.02, 10.0), (-10.86, 10.62), (-8.62, 9.74), (-7.23, 9.1), (-7.02, 8.25),
+               (-8.33, 7.22), (-10.19, 7.39), (-12.1, 7.5), (-13.72, 6.69), (-16.66, 5.86), (-17.49, 5.9),
+               (-19.57, 5.82), (-20.63, 5.47), (-22.11, 3.9), (-23.4, 2.54), (-24.66, 2.01), (-29.21, 2.05),
+               (-30.15, 0.92), (-30.58, -0.22), (-29.31, -1.25), (-28.41, -2.41), (-26.9, -3.79), (-24.73, -5.96),
+               (-22.96, -7.62), (-21.9, -8.06), (-21.45, -7.22), (-21.01, -5.82), (-21.78, -4.45), (-22.13, -3.03),
+               (-21.75, -2.32), (-21.34, -1.48), (-21.16, -0.3), (-20.23, 0.09), (-19.37, 0.54), (-18.25, 0.46),
+               (-17.15, -1.16), (-16.77, -1.85), (-17.34, -4.02), (-17.16, -7.15), (-16.75, -8.46), (-17.17, -10.74),
+               (-16.02, -11.9), (-14.49, -12.35), (-12.81, -13.22), (-11.32, -12.12), (-9.84, -11.02), (-7.79, -11.22),
+               (-6.11, -11.09), (-3.87, -11.26), (-2.19, -12.13), (-1.23, -12.29), (-0.58, -13.45), (0.53, -15.06),
+               (2.57, -14.99), (3.43, -13.47), (4.59, -12.38), (5.75, -12.25), (6.5, -12.95), (6.93, -12.86),
+               (8.91, -10.56), (10.77, -9.67), (11.09, -9.99), (13.24, -7.88), (14.39, -7.72)]
+
+
+def keep_round():
+    """The levels of a round kept: a save in the camp menu (end_leg's PM_SAVE_WRITE) copied as the leg's own, by cf1440's
+    door to cf1450 where a round ends.  A leg that stops on the way (a walk that sticks after all, the time) takes no
+    save of its own: the next training leg goes on from this one."""
+    g = route.c.g
+    if not camp():
+        return
+    g.step(0, n=20)
+    code, _, msg = g.pm(901, 0, text="route training round")   # PM_SAVE_WRITE, a new save (save_anywhere)
+    for _ in range(6):
+        if not g.pm_screen():
+            break
+        g.ui("back")
+        g.step(0, n=20)
+    if code:
+        say("  no save of the round:", code, msg)
+        return
+    d = os.path.join(g.dir, "saves")
+    new = max((f for f in os.listdir(d) if f.endswith(".xsgsave")), key=lambda f: os.path.getmtime(os.path.join(d, f)))
+    name = os.path.basename(g.dir)[len("route_"):]   # route.start_leg's run folder, route_<leg>
+    shutil.copy(os.path.join(d, new), os.path.join(route.ROUTE, name + ".xsgsave"))
+    say("  round kept", name, {NAMES[p]: level(p) for p in TRAINED})
 
 
 def level(pid):
     return route.c.g.s16(record(pid) + 0x14)
 
 
-def train(budget=150):
-    """What a player does before cf1450's center, where the store's Gnosis win at 12 to 14 (the auto battle heals more
-    than the party hurts): fights in cf1450's lower part, which the party wins, until the front line is at TRAINED or
-    the leg's time is spent.  Back and forth between its two doors (trigger 4 to cf1440 and back by its trigger 2;
-    trigger 3 to cf1460 and back by its trigger 5), the Gnosis met on the way each time."""
+ROUND_TIME = 150   # the longest round across cf1440 and back seen (94 to 143 s on 2026-12-25)
+LEG_SPARE = 40     # of a leg's time, what is not training: the game's start and load, the way into cf1450, the save
+
+
+def train(budget=None):
+    """What a player does before cf1450's center: fights the party wins, across cf1440 and back (see above), until the
+    front line is at TRAINED or no other round fits in the leg's time, then into cf1450, where the leg began.  The time
+    is the test's (XSG_TEST_SECONDS, the runner's limit) unless budget says; a round begun too late ran over it and
+    took the leg down.  TRAIN_LINE fights, MOMO in reserve."""
     import time
+    if budget is None:
+        budget = int(os.environ.get("XSG_TEST_SECONDS", "120")) - LEG_SPARE
     end = time.time() + budget
-    while time.time() < end and any(level(p) < lv for p, lv in TRAINED.items()):
+    if camp():
+        # the boss's line itself once two of it are at TRAINED: a reserve's 3/4 share kept MOMO two levels behind
+        # (Shion 18, chaos 19, MOMO 16 after twelve legs on 2026-12-25), and cf1440's Gnosis are no match for them then
+        at = sum(level(p) >= lv for p, lv in TRAINED.items())
+        set_party(list(TRAINED) if at >= 2 else TRAIN_LINE)
+        follow.equip(route.c.g, COLONY_STEP.get("equip", {}), log=say)   # MOMO's, away at the colony's shop
+        route.c.g.pm(autoplay.PM_CORE_CLOSE)
+        route.c.g.until(lambda g: not g.pm_screen(), limit=120)
+    if st_scene() == "cf1450":
+        goto_trigger(4, "cf1440")
+    while time.time() + ROUND_TIME < end and any(level(p) < lv for p, lv in TRAINED.items()):
         refill()
-        p = route.state()["player"]
-        # by the door from cf1440 (x -41): to the store's; else to cf1440's, first a few steps off the store's door
-        # (she comes in by its trigger 3, and nav's way west starts over it).  Back from whichever room she ends in
-        if p[0] >= 0:
-            walk_via([(27.1, -4.7)])
-        goto_trigger(3 if p[0] < 0 else 4)
-        if st_scene() in BACK:
-            goto_trigger(BACK[st_scene()], "cf1450")
+        walk_via(CF1440_EAST[::-1])
+        goto_trigger(1, "cf1430")
+        goto_trigger(2, "cf1440")
+        walk_via(CF1440_EAST)
+        keep_round()
     refill()
+    if st_scene() != "cf1450":
+        goto_trigger(2, "cf1450")
     say("  levels", {NAMES[p]: level(p) for p in TRAINED})
 
 
@@ -647,17 +834,38 @@ def to_the_door():
         field(done=lambda: flags.get(route.c, 8019), tries=12)
         route.c.g.step(0, n=240)
     expect(flags.get(route.c, 8019), "cf1510's door unlocked (flag 8019)")
+    # and at the lift's foot with 8019 set before, the menu stayed shut at the leg's save, twice in three runs
+    # (2026-12-25, hunt_lift16 and after training): until the menu opens, as a player waits out what still moves
+    g = route.c.g
+    for _ in range(8):
+        if camp():
+            break
+        g.step(0, n=60)
+    expect(g.pm_screen() == autoplay.PM_SCREEN_CAMP, "the camp menu open at cf1510's door")
+    g.pm(autoplay.PM_CORE_CLOSE)
+    g.until(lambda g: not g.pm_screen(), limit=120)
     at()
 
 
 def through_the_door():
     # (a leg of its own, from a save at the bottom: ST1510's init sets the room up as left, the wheel turned for
     # 8019 and the inner lift down for 8017.)  The door: ev2540 (175), ev2550 and cf9014's fight, the Gargoyle and
-    # two Oudogogue that heal it
-    shion_for_kosmos()
+    # two Oudogogue that heal it.  Three tries at it: a line at the plan's level that loses three times running is
+    # short of more than the dice
+    route.RETRIES = 2
+    guide_party()
     refill()
+    top_up()
     goto_trigger(1)
-    play_on()
+    # not play_on: the scenes after the fight (ev2560 to ev2630) end in ev2640 (mode 2) on the story's own save
+    # screen at the part's end ("The story continues after this"), which play_on waited at to the test's end
+    # (2026-12-25).  The leg's save takes that screen (route.end_leg); closed, it is "Continue without saving" and the
+    # story goes on to ev3000
+    st = auto(60000)
+    while st.get("mode") != 2:
+        st = auto(60000)
+    route.c.g.step(0, n=60)
+    expect(route.c.g.pm_screen() == 3, f"the part's save screen after the fight: {route.state()}")
     expect(flags.get(route.c, 175), "cf1510's door: ev2540 (flag 175)")
     at()
 
@@ -686,12 +894,17 @@ LEGS = [
     ("hunt_cathedral", [into_the_cathedral, look], {"flags": {171: 1}, "auto_battle": True}),
     ("hunt_down", [down_the_lift], {"scene": "cf1440", "flags": {8013: 1}, "auto_battle": True}),
     ("hunt_bridge", [over_the_bridge], {"scene": "cf1450", "flags": {8020: 1}, "auto_battle": True}),
-    ("hunt_train1", [train], {"scene": "cf1450", "auto_battle": True}),
+    # the plan's level for the boss (TRAINED) in runs of a few minutes, each from the save the one before left (its
+    # last round's, keep_round, should nav stick on the way); one that finds the front line there already only saves.
+    # seconds: a leg's own time limit where a test's 120 s are too short (main): a round across cf1440 takes 95 to 190
+    *[(f"hunt_train{n}", [train], {"scene": "cf1450", "auto_battle": True, "seconds": 330}) for n in range(1, 17)],
     ("hunt_center", [to_the_center, look], {"flags": {173: 1}, "auto_battle": True}),
     ("hunt_unlock", [to_the_hall], {"scene": "cf1490", "flags": {8014: 1}, "auto_battle": True}),
+    # (116 s once, over 120 once in route_all's pass2: the ring's fights)
     ("hunt_lift", [to_cf1510, round_the_ring, to_the_door], {"scene": "cf1510", "flags": {8019: 1},
-                                                             "auto_battle": True}),
-    ("hunt_boss", [through_the_door, look], {"flags": {175: 1}, "auto_battle": True}),
+                                                             "auto_battle": True, "seconds": 200}),
+    # (no look: its camp menu would close the part's save screen the leg ends on, and the story would go on unsaved)
+    ("hunt_boss", [through_the_door], {"flags": {175: 1}, "auto_battle": True, "seconds": 200}),   # (three tries)
 ]
 
 
@@ -716,11 +929,15 @@ def main():
     if "hunt_start" in todo:
         raise SystemExit("hunt_start is the card's save, not a leg to play")
     if len(todo) == 1:
+        # the leg's own limit (its checks' seconds) for this run, unless one was given from outside
+        seconds = LEGS[names.index(todo[0])][2].get("seconds")
+        if seconds and not os.environ.get("XSG_TEST_SECONDS"):
+            os.environ["XSG_TEST_SECONDS"] = str(seconds)
         leg_shots = os.path.join(route.SHOTS, todo[0])
         os.makedirs(leg_shots, exist_ok=True)
         route.play_leg(names.index(todo[0]))
         return
-    for n in todo:   # a process each: each leg has its own 120 s
+    for n in todo:   # a process each: each leg has its own time (120 s, or its checks' seconds)
         if subprocess.run([sys.executable, os.path.abspath(__file__), n]).returncode:
             raise SystemExit(f"the leg {n} failed")
 
