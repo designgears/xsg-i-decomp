@@ -9,7 +9,7 @@
 #   LICENSES   the folder `licenses.sh OUT BUILD SDL_LICENSE mac` made on Linux
 #   OUT        default: ./Xenosaga Episode I.app; the disk image is OUT without .app, plus .dmg
 #
-# The game starts its renderer as <its folder>/gpu/xsg-gpu: the app is Contents/MacOS/xsg and Contents/MacOS/gpu, a
+# The game starts its renderer as <its folder>/gpu/xsg-gpu (here through a link named as the game): the app is Contents/MacOS/xsg and Contents/MacOS/gpu, a
 # link to Contents/Resources/gpu, which holds the build folder's files as they are (the drivers' manifests point at
 # ../../; codesign wants no such data files among the programs in Contents/MacOS).
 # The binaries hold none of the game's bytes: the game reads them from the player's own disc image.
@@ -29,6 +29,9 @@ mkdir -p "$out/Contents/MacOS" "$r/vulkan"
 cp "$game" "$out/Contents/MacOS/xsg"
 ln -s ../Resources/gpu "$out/Contents/MacOS/gpu"
 cp "$gpu/xsg-gpu" "$gpu"/*.dylib "$r/"
+# the game starts the renderer by this link: the Dock and the menu bar name a program without a bundle of its own by
+# the path it was started by ("xsg-gpu" otherwise)
+ln -s xsg-gpu "$r/Xenosaga Episode I"
 cp -R "$gpu/vulkan/icd.d" "$r/vulkan/"
 # runtime data (port/assets: input prompt icons, the upscaler's weights): xsg-gpu looks in <its folder>/../share/xsg
 mkdir -p "$out/Contents/Resources/share/xsg"
@@ -45,6 +48,7 @@ for n in 16 32 128 256 512; do
     sips -z $((n * 2)) $((n * 2)) "$ic/1024.png" --out "$ic/xsg.iconset/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$ic/xsg.iconset" -o "$out/Contents/Resources/xsg.icns"
+cp "$ic/1024.png" "$out/Contents/Resources/xsg.png"   # the Dock icon of xsg-gpu's window (mac.cpp ShowIcon)
 rm -rf "$ic"
 # SDL3 as a versioned framework again (the build's copy has its links resolved, which codesign refuses), no headers
 fw="$r/SDL3.framework"

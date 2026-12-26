@@ -459,6 +459,9 @@ struct Renderer {
         platform->win = SDL_CreateWindow("Xenosaga Episode I", ww, wh,
                                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!platform->win) { Log("SDL_CreateWindow: %s", SDL_GetError()); return false; }
+#ifdef __APPLE__
+        xsgmac::ShowIcon(platform->win);
+#endif
         int pw = 0, ph = 0;
         SDL_SetWindowMinimumSize(platform->win, 320, 240);
         xsgmonitor::Refresh();

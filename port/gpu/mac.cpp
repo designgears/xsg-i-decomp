@@ -1,6 +1,7 @@
 /* xsg-gpu on macOS: see mac.h. */
 #include "mac.h"
 
+#include <SDL3/SDL.h>
 #include <mach-o/dyld.h>
 #include <sys/event.h>
 #include <sys/stat.h>
@@ -59,6 +60,15 @@ void UseBundledVulkan() {
         std::fprintf(stderr, "[xsg-gpu] Vulkan: %s, drivers %s\n", std::getenv("GRANITE_VULKAN_LIBRARY"),
                      std::getenv("VK_DRIVER_FILES") ? std::getenv("VK_DRIVER_FILES") : std::getenv("VK_ICD_FILENAMES") ? std::getenv("VK_ICD_FILENAMES") : "(the loader's search)");
         return;
+    }
+}
+
+void ShowIcon(SDL_Window* win) {
+    const char* base = SDL_GetBasePath();   // Contents/Resources/gpu/ in the app
+    if (!base || !*base) return;
+    if (SDL_Surface* icon = SDL_LoadPNG((std::string(base) + "../xsg.png").c_str())) {
+        if (!SDL_SetWindowIcon(win, icon)) std::fprintf(stderr, "[xsg-gpu] Dock icon: %s\n", SDL_GetError());
+        SDL_DestroySurface(icon);
     }
 }
 
