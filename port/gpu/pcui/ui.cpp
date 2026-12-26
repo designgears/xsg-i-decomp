@@ -448,12 +448,14 @@ void Num(Type t, float right, float mid, ImU32 col, int v, const char* suffix) {
     }
     const std::string s = Group(v);
     const float cell = RawW(t, "0");
-    for (int i = int(s.size()) - 1; i >= 0; --i) {
-        const char one[2] = {s[size_t(i)], 0};
+    for (size_t end = s.size(); end;) {
+        size_t i = end - 1;
+        while (i && (s[i] & 0xc0) == 0x80) --i;   // a whole character: the thousands mark may be a no-break space
+        const std::string one = s.substr(i, end - i);
         const bool digit = one[0] >= '0' && one[0] <= '9';
-        const float w = digit ? cell : RawW(t, one);
-        Text(t, right - w * 0.5f, mid, col, one, kC);
-        right -= w;
+        const float w = digit ? cell : RawW(t, one.c_str());
+        Text(t, right - w * 0.5f, mid, col, one.c_str(), kC);
+        right -= w, end = i;
     }
 }
 
