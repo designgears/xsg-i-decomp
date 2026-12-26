@@ -1,6 +1,36 @@
 # What is left to do
 
-As of 2026-12-25. Take a line out when it is done.
+As of 2026-12-26. Take a line out when it is done.
+
+## What matters most
+
+The open things in order of how many players meet them and how bad they are (2026-12-26: the docs, notes, tools, commits and
+reports of the agents since 2026-12-22 read together, what was settled since taken out). The sections after it hold the details.
+
+1. A ladder on a wall in front of her: at its top she does not climb over but steps off to the side its top strip is on, by the
+   stick left or right (`get_ladder.c On_Ladder`, as on the PS2; cf0860's, which the route leaves so). Pushed up, she only stops,
+   and nothing says what to do: issue 3's "yellow ladder with an invisible ceiling" by the subway's platform is cf2540's ladder 0,
+   8.4 m up to a catwalk that only it reaches (found in the floor meshes, `.work/tools/digreports/ladderscan.py`, `meshparts.py`;
+   `.work/shots/digreports/kas20_mesh.png`). Not climbed in a run: the route's walker did not reach its foot from `m_cf2540`.
+   Wanted: a first-time hint at such a ladder's top (`hud_hint.cpp`, with the ladder's state from the game), or up stepping off
+   to the nearer side.
+2. New engine, ev1310 from the Theater: parts of the room black 15 s in, two runs of many; cause unknown (Bugs).
+3. The window as a player has it: alt-tab, a second monitor, the PC's sleep, real minimising (only a virtual X screen so far); the
+   mouse on the pause card and on fast-forward.
+4. Real gamepads: rumble, paddles, the touchpad, two pads, a pad in the background were only run through SDL's virtual pad
+   (Accessibility and controls).
+5. Windows and the Mac: most of the new engine never run on Windows or under MoltenVK or KosmicKrisp; other cards than the three
+   (The new graphics engine). On the Mac, Cmd+Q quits without asking, the app menu reads "Quit xsg-gpu", and F11 does nothing after
+   the system's own full screen (an audit's finding, not checked again).
+6. A load during play: the first one or two pictures show the old room 4:3 with black beside it, about 33 ms, every load from the
+   native menu (Bugs). The flip page is taken for a 2D-only picture and narrowed (`Shaped`, eg_scene.cpp; `Beside`, eg_prim.cpp).
+7. Menus in other languages and mods with 3D models are being worked on; settings and saves of older releases were carried
+   over from the v0.1.48 Linux release only (Never tested).
+8. HDR never seen on an HDR screen (The new graphics engine).
+9. The test player only: weaker than the play plan before cf2420's first fight, Tiamat and the street's two Gigas, helped with
+   `one_hit` there (The story, played).
+10. A development build finds no texture network (`sr/...f16`) outside an AppImage or a package: `eg_surface.cpp` looks only beside
+    the executable.
 
 ## The new graphics engine (ENGINE.md)
 
@@ -32,11 +62,8 @@ As of 2026-12-25. Take a line out when it is done.
   the first-start choice never run on Intel, on a card of its own under 4 GB, or on Windows.
 - In the distance (ENGINE.md "Textures"): only the square and Kukai's street measured; hair edges and thin lines crawl in every preset at
   `resolution = 100` (only `resolution` over 100 smooths them; nothing else was tried).
-- Feet on slopes and stairs: tried and dropped (2026-12-26). The trial bent the player's legs in the picture alone so that the foot that is down stood
-  on the drawn floor (cf1850's ramp, cf2210's stairs). Up the ramp it was better: the front foot no longer sank 13 cm. Down the ramp the foot behind
-  her, put on the ramp, read as a kick up behind her. On stairs the game's walk does not step from tread to tread, so a foot lies across a stair's edge;
-  lifted onto the tread, it made her knees jut out as if she crouched, while the game's feet a little in the steps look calmer. Doing it well needs
-  the step itself changed (where each foot lands, stride, timing). The trial: `.work/patches/tried/feet_trial.patch`, pictures in `.work/shots/feet/sheets`.
+- Feet on slopes and stairs: tried and dropped (2026-12-26); doing it well needs the step itself changed (where each foot lands, stride,
+  timing). The trial and why: `.work/patches/tried/feet_trial.patch`, `.work/shots/feet/sheets`.
 - Looked at as a player against `ps2` (2026-12-25, 1920x1080, defaults; pairs in `.work/shots/picture2/pairs`): rooms cf1040 1220 1430 1510 1720
   1822 2090 2230 2520 2730 2830 3150, scenes ev2300 2370 2420 2470 2540 and ev2021 2640 in parts. A light's texture thrown on a room (set 3, group 5)
   read no model-to-world matrix and fell outside its texture, so ev2420's shadow on the wall (from about 1000 vblanks in) was missing; fixed,
@@ -86,9 +113,6 @@ As of 2026-12-25. Take a line out when it is done.
   windows into the cabins, whose own windows have them (SKY.md). Nothing to cure there; no table of closed rooms. A cutscene with its own
   framing, ev2401 (588) to ev2402 to cf0510 (`cut/ev2401/sheet.jpg`, `cutscene.py`): events are scenes of their own (`ev…`), the black is
   laid in none of them, so the two do not meet. Not seen: Windows, other cards.
-- cf1040's fire ends at a straight vertical line in the widened side, about 75 px from the left at 1920 wide (`.work/shots/picture2/pairs/cf1040.jpg`).
-  Not a fault of the engine: the fire is a backdrop the game draws at the far end of the depth range, seen only where nothing nearer is (down the
-  pit); left of the line the room's own surfaces beside 4:3 are nearer. Without the depth test it covers them (`p3_cf1040_zt.png`).
 - The motion target works (seen 2026-12-25 with `debug.engine_sides` and `engine_shot`: `shown-motion_*.raw`), but nothing reads it yet.
 - Written but never seen working: the programs for point lights (sets 4 and 5, switched on by event scripts with `Chr.setPointLight*` and
   `Light.setGlobalPointLight*`; no scene that does so was found). The FBA bit of parts was seen at work in ev2020 (Ziggy's mark), not with drop shadows.
@@ -433,40 +457,11 @@ control hints, the pause page, Essentials and Find a setting, New Game's control
   Not seen again in eight runs with fewer cores (`spec/WIDEEV.md`, sixth round); the cause is not known.
 - A load during play (the native menu): the room before cross-fades into the loaded one as at a room change, but its first one or two
   pictures show the old room only 4:3 wide, black beside it (the flip page is 4:3). `.work/shots/log/title_load/sheet_during.png`.
-- Fixed (`hours8`): `display.ui = original` with `[renderer] engine = ps2` quit the game at the file menu, after "[gpu] a PACKED GIF
-  packet over 1024 KB was cut". `endPrintDirectFrameCopy`'s DMA template (end_print.c) sat 8 bytes off a quadword in the PC build;
-  DMA reads by the quadword, so the VIF stream went out of step (unknown VIF codes at both file menus, with either engine) and its
-  data reached paraLLEl-GS as one huge packet. Aligned to 16 now; the save then completes with its picture. Every other buffer the
-  game hands to DMA by reference was checked against the link map: all aligned. On Windows (t3box1, 2026-12-25, the 64-bit
-  `xsg.exe`, headless): the test room's save point onto an empty card ("Save complete!") and its load from the title ("Load
-  complete!", back in cf1210), no such line.
-- Fixed (`hours9`): the casino's coins and prizes were never saved. `SaveWork` (mini_g.c) came from the disc's data as the
-  PS2's address 0x4A6940, kept as a plain number on the host, so the casino wrote outside SaveData (into the low window).
-  Now SaveData + 0x15190; bought coins stay after a save and a load. Other overlay data words that point into main the
-  same way are not checked (gen_host_data.py relocates only the words splat named).
-- Fixed (`hours9`), the mouse: a right click in the field (overhead camera) turns her to the pointer and shoots, there was no
-  other way to aim with the mouse (crates, Tom's doll in cf2100, the Gnosis attack's rescues); the first field tip says so.
-  A door behind the camera (cf1751) took every click; the hotel's and the parts seller's people behind counters answer a
-  click; the casino draws no key names for the mouse; an A.G.W.S. offered a second part reads "Has one, replaces X".
-- Fixed (`path`, `path2`, `path3`), the mouse: a click finds her way (MOUSE.md, field_path.c) round cf1751's soldiers,
-  out of cf2120's door and down its steps (0.17 and 0.1 m wide), along the Foundation map's roads (cf2130), off cf2160's
-  shuttle (down its stairs and through the gate in the railing that opens as she comes, the way a pad goes) and up
-  cf2070's stairs onto the floor over the street; it lands where the pointer meets the floor, in the 1280x720, 1440x1080
-  and 3440x1440 windows, and a click on a person walks her to them and talks. Planned without the game in every room
-  (`.work/tools/path/allrooms.c`, the game's flags: 262 floors, 73303 ways between doors, people and units), the big
-  floors too (up to 600 places): one plan takes 7.5 ms at the worst (GNU02, KAS20), under 4 ms for 97 in 100; 590 go
-  over the plan's count and walk straight, as before. 22621 are apart in the mesh (floors joined only by ladders, lifts
-  or events, as cf2030's, or a place off the walk mesh; she goes to her nearest place to it), 154 only through another
-  door's strip, 1 missed. Open: that one, cf2070's mesh part 3 lays two planks over each other at (1.5, 7.2, 9.5): from
-  there she walks straight (as before) or toward the street below only part way. Not checked: Windows, third person
-  (clicks do not walk there); a way of more than 32 points (only GNK11 and GNK12's tower ramps, 35 m up, out of sight)
-  planned on from its end only without the game.
-- Checked (`ps2addr`): the game's data words and the C's constants that are PS2 addresses ([DATA.md](DATA.md), "PS2 addresses
-  kept as numbers", `port/tools/ps2addr_scan.py`). 16 string pointers in main now point at the port's own strings; with
-  `[debug] ps2_guard` (X32.md) ordinary legs reach no PS2 address of the program, nor (`guard2`) the last fights with
-  their events and the clear-data save, the A.G.W.S. minigame, a boss and story saves early to late. Coins after going
-  back into the casino from a load: right in memory (bought 100, set 7, loaded: 100); the casino screen itself after the
-  load not reached in test room `casino`.
+- The mouse's paths (MOUSE.md, field_path.c; planned in every room by `.work/tools/path/allrooms.c`): one way of 73303 missed,
+  cf2070's mesh part 3 lays two planks over each other at (1.5, 7.2, 9.5): from there she walks straight or toward the street below
+  only part way. Not checked: Windows; a way of more than 32 points (GNK11 and GNK12's tower ramps) with the game.
+- PS2 addresses kept as numbers ([DATA.md](DATA.md)): the casino screen itself after a load not reached in test room `casino`
+  (its coins were right in memory).
 - Third-person camera check (`.work/tools/camera/finalcheck.py`, 2026-12-25, `engine = new`): the same as the last one on Windows. Not seen:
   cf1891 (goes on to cf0541 by itself). Ten views see nothing at all. Nine stand on a door's walk-in triangles (cf2090, cf0660, cf1060, cf3110,
   cf3100, cf1830, cf2450): a player stepping there goes through the door, so nobody sees them (`.work/tools/camera4/reach.py`). The tenth, cf3020's
@@ -650,19 +645,8 @@ a walk_to that probes the stick on a ladder's strip takes hold of the ladder (`R
 learned away from it; cf2240's fixed camera turns the walker's steering into circles, so that room goes by the stick; the fires
 there (`Atari2`) close the short way north and the loop is walked round. No fault of the game on the way.
 
-The menu that did not open at a leg's end (`m_talk`, `m_square`, once each, 2026-12-25): the field takes START and TRIANGLE only while
-no disc read is going on (`xglCdSync`, as in the original's `GameModeCfMain`, which does not even keep the press), and the shuttle's
-ride plays a scene's sound stream (about 10 s of sound) whose disc stream stays open until the sound driver has played it. At 60 fps
-(6 runs in 6) and at 240 fps (9 in 9) it closes at the same frame, 60 frames before she is free. Unthrottled with two more games
-running it sometimes stops (1 run in 4 to 12): the stream is no longer read and stays open, and with it the menu, until the scene
-changes. Fixed 2026-12-25 (STAGE10_SOUND.md §4, The end): the EE waited for exactly 3 free blocks in RSSD's ring, which two refills in
-one turn of the sound thread skip (now 3 or more), and a following stream's first IRQ could be lost (a held IRQ wiped by
-`stream_begin`, or `stream_begin` emptying the buffer `stream_read` was filling). With the sound thread 40 ms late at every turn
-(`[debug] sound_nap = 40`) the ride stuck 3 runs in 3 before, closes 21 in 21 now (some 2000 frames later than at full speed, as the
-late thread reads behind); unthrottled 6 in 6 and at 60 fps 3 in 3 close at frame 2829 as before, with the same blocks and IRQs.
-Fights were not played for it: their music is sequenced, not streamed; a voice played as a stream there goes the same way and has the
-same fixes. A kept press that is not taken now says why in the log (`[menu] … not taken in 64 frames: a disc read`), `route.end_leg`
-waits up to 10 s for the disc (`route.disc_free`), and `route_all.py` plays a failed leg again.
+The menu that did not open at a leg's end (`m_talk`, `m_square`) was a scene's sound stream left open; fixed 2026-12-25
+(STAGE10_SOUND.md §4, The end). A kept press that is not taken says why in the log; `route.end_leg` waits up to 10 s for the disc.
 
 The last pass over the whole story: `python3 port/tools/agent/route_all.py --all` plays every leg of route.py, route_hunt.py,
 route_ship.py, route_middle.py and route_end.py (once they are in; until then `.work/tools/ending/route_ending.py`), each from the
