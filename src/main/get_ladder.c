@@ -471,6 +471,122 @@ short Ready_Ladder(LadderActor *actor)
     return 1;
 }
 
+#ifdef PORT_HOST
+/* A ladder whose end is left by a step to the side (port/docs/STAGE10_INPUT.md, Ladders): on the PS2 only the stick to that side
+   took her off, and up (or down) there did nothing at all, an "invisible ceiling" (#3).  Here, held a moment at such an end,
+   up or down steps off to the side as well; the game's own end (HashigoTop) is offered every frame of that moment first. */
+enum { kLadderHold = 24 };   /* frames (0.4 s): not by accident */
+static short ladder_held[16];          /* by enepc */
+static signed char ladder_then[16];    /* the side to step to once on the rung above (the foot of MC_KUK07's ladder 0) */
+
+/* Whether she would step off this ladder to one side (sign -1 / 1 along x on a wall she faces, along z on a side wall) at the
+   height y, by the test of On_Ladder's own step to the side below: an arrival strip 0.8 beside her whose floor is at most 1
+   under her.  *near: how far beside her that strip begins */
+static int ladder_side(const LadderActor *actor, int direction, int sign, float y, float *near)
+{
+    LadderPoint probe;
+    float along, ground;
+
+    for (along = 0.3f; along < 0.8f; along += 0.05f) {
+        probe = actor->position;
+        probe.coordinates.x -= AdjTable_X[direction];
+        probe.coordinates.z -= AdjTable_Z[direction];
+        if (direction == 0) {
+            probe.coordinates.x += sign * along;
+        } else {
+            probe.coordinates.z += sign * along;
+        }
+        if (Get_Arrival(Get_Attr(&probe.coordinates, 0, 0)) != -1) {
+            break;
+        }
+    }
+    *near = along;
+    probe = actor->position;
+    probe.coordinates.x -= AdjTable_X[direction];
+    probe.coordinates.z -= AdjTable_Z[direction];
+    if (direction == 0) {
+        probe.coordinates.x += sign * 0.79999995f;
+    } else {
+        probe.coordinates.z += sign * 0.79999995f;
+    }
+    if (Get_Arrival(Get_Attr(&probe.coordinates, 0, 0)) == -1) {
+        return 0;
+    }
+    ground = Get_Height(&probe.coordinates, 0, 0x800);
+    return (direction != 0 && sign < 0 ? ground - 0.5f : ground) <= y && y < ground + 1.0f;
+}
+
+/* The side to step off to at the height y: the one with a floor, of two the one the stick leans to (lean), else the nearer; 0: none */
+static int ladder_pick(const LadderActor *actor, int direction, float y, int lean)
+{
+    float near_left = 1.0f, near_right = 1.0f;
+    const int left = ladder_side(actor, direction, -1, y, &near_left);
+    const int right = ladder_side(actor, direction, 1, y, &near_right);
+
+    if (left && right) {
+        return lean ? lean : near_left <= near_right ? -1 : 1;
+    }
+    return left ? -1 : right ? 1 : 0;
+}
+
+/* The mouse's way on the ladder (mouse.cpp), then up or down held a moment at an end left to the side: the step to the side
+   that end has a floor on.  A foot whose floor beside it is higher than she can step from there (MC_KUK07 ladder 0, cf2070 and
+   cf2210: 0.4) takes her a rung up first, as the player would.  None: she stays, as on the PS2. */
+static void ladder_ends(LadderActor *actor, LadderWork *work, int direction, float ground, float top,
+                        float *move_x, float *move_y, float *move_z)
+{
+    extern int xsg_mouse_ladder(const float *player_pos, int lateral_z, int pad_used, int *up, int *side);
+    short *held = &ladder_held[actor->number];
+    signed char *then = &ladder_then[actor->number];
+    float *lateral = direction == 0 ? move_x : move_z;
+    const float y = actor->position.coordinates.y;
+    int up, side, lean;
+
+    if (GameLoopState.ladder_flags & 0x8000) {   /* a script has her: HashigoTop's room change or message */
+        *held = 0, *then = 0;
+        return;
+    }
+    if (xsg_mouse_ladder(&actor->position.coordinates.x, direction != 0,
+                         *move_x != 0.0f || *move_y != 0.0f || *move_z != 0.0f, &up, &side)) {
+        *move_y = up * 0.05f;
+        *lateral = side * 0.025f;
+    }
+    if (*then) {          /* on the rung above the foot now: the step */
+        if (work->state == 4) {   /* (step_wait counts down before the step below: 1 is the last frame it waits) */
+            *move_y = 0.0f;
+            *lateral = *then * 0.025f;
+            if (work->step_wait <= 1) {
+                *then = 0;
+            }
+        } else if (work->state != 5) {
+            *then = 0;
+        }
+        return;
+    }
+    if (work->state != 4 ||
+        !((*move_y > 0.0f && top <= y + 0.69f) ||
+          (*move_y < 0.0f && y - 0.7f <= ground && GameLoopState.ladder_bottom_exit[work->ladder_id] == 0))) {
+        *held = 0;
+        return;
+    }
+    if (++*held < kLadderHold) {
+        return;
+    }
+    /* the step waits out step_wait as the game's own does (On_Ladder below): until then, again each frame */
+    *held = work->step_wait > 1 ? kLadderHold - 1 : 0;
+    lean = *lateral < 0.0f ? -1 : *lateral > 0.0f ? 1 : 0;
+    side = ladder_pick(actor, direction, y, lean);
+    if (side) {
+        *move_y = 0.0f;
+        *lateral = side * 0.025f;
+    } else if (*move_y < 0.0f && (side = ladder_pick(actor, direction, LadderStep[NowLadderStep + 1], lean)) != 0) {
+        *move_y = 0.05f;          /* a rung up (case 4 below), then the step */
+        *lateral = 0.0f;
+        *then = (signed char)side;
+    }
+}
+#endif
+
 void On_Ladder(register LadderActor * const actor)
 {
     LadderPoint destination;
@@ -597,6 +713,7 @@ void On_Ladder(register LadderActor * const actor)
             move_z = direction == 1 ? right : -right;
         }
     }
+    ladder_ends(actor, work, direction, ground, ground + height, &move_x, &move_y, &move_z);
 #endif
 
     xglFontDebugPrintf(4, 2, "NUM = %3d,%3d,%8f", ladder_id, direction,

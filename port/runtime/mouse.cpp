@@ -290,6 +290,12 @@ bool g_dragged;
 constexpr uint32_t kShotTurn = 4;
 uint32_t g_shot;           // when the turn began (0: none)
 float g_shot_x, g_shot_z;  // the pointer from her feet, in world x / z
+// on a ladder (xsg_mouse_ladder): the left button's press, and a click's way kept until she is off
+struct Ladder {
+    bool pressing = false, on = false;
+    uint32_t press = 0;
+    int up = 0, side = 0;
+} g_ladder;
 
 // the usable thing under the pointer (field_use.cpp), none over the HUD
 FieldUse UseAt(const uint8_t* cam, const float* player) {
@@ -571,6 +577,52 @@ void xsg_mouse_field_cancel(void) {
     g_walk.on = false;
     g_pressing = false;
     g_shot = 0;
+    g_ladder = {};
+}
+
+int xsg_mouse_ladder(const float* pos, int lateral_z, int pad_used, int* up, int* side) {
+    Update();
+    if (g_walk.on) xsg_mouse_field_cancel();   // a click-walk that took her onto the ladder is done
+    if (pad_used || !g_m.active || !g_m.field || g_list_seen || g_list_seen_prev) { g_ladder = {}; return 0; }
+    if (float yaw; xsg_freecam_yaw(&yaw)) { g_ladder = {}; return 0; }   // the third-person camera has the mouse
+    const uint8_t* cam = static_cast<const uint8_t*>(xglStudioGetCamera2(0));
+    if (!cam) return 0;
+    // her feet, her head and a metre along the ladder's wall, on screen
+    const V2 feet = Project(cam, pos[0], pos[1], pos[2]), head = Project(cam, pos[0], pos[1] + 1.6f, pos[2]);
+    const V2 lat = Project(cam, pos[0] + (lateral_z ? 0.0f : 1.0f), pos[1], pos[2] + (lateral_z ? 1.0f : 0.0f));
+    if (!feet.ok || !head.ok || !lat.ok) return 0;
+    // by her own up on screen (feet to head), which a camera looking down at a slant tilts: above her head climbs, below
+    // her feet goes down, more than 12 game pixels off that line to the wall's one side or the other steps off there
+    const auto at = [&](int* u, int* s) {
+        const float vx = head.x - feet.x, vy = head.y - feet.y, vl = std::sqrt(vx * vx + vy * vy);
+        if (vl < 1e-3f) { *u = *s = 0; return; }
+        const float mx = float(g_m.x) - feet.x, my = float(g_m.y) - feet.y;
+        const float high = (mx * vx + my * vy) / vl, off = (mx * vy - my * vx) / vl;     // along her up, across it
+        const float lat_off = ((lat.x - feet.x) * vy - (lat.y - feet.y) * vx) / vl;     // the wall's way, across it
+        *u = high > vl ? 1 : high < 0.0f ? -1 : 0;
+        *s = std::fabs(off) > 12.0f && std::fabs(lat_off) > 1e-3f ? (off * lat_off > 0.0f ? 1 : -1) : 0;
+    };
+    if ((g_m.pressed & XSG_MB_LEFT) && !g_m.over_ui && !(g_claimed & XSG_MB_LEFT)) {
+        g_claimed |= XSG_MB_LEFT;
+        g_ladder = {};
+        g_ladder.pressing = true;
+        g_ladder.press = xsg_frame;
+    }
+    if (g_ladder.pressing && (g_m.held & XSG_MB_LEFT)) {
+        if (xsg_frame - g_ladder.press <= 10) return 0;   // a click, perhaps
+        at(up, side);                                    // held: where the pointer is now
+        return 1;
+    }
+    if (g_ladder.pressing && (g_m.released & XSG_MB_LEFT)) {
+        g_ladder.pressing = false;
+        if (xsg_frame - g_ladder.press <= 10) {           // a click: that way until she is off
+            at(&g_ladder.up, &g_ladder.side);
+            g_ladder.on = g_ladder.up || g_ladder.side;
+        }
+    }
+    if (!g_ladder.on) return 0;
+    *up = g_ladder.up, *side = g_ladder.side;
+    return 1;
 }
 
 // The way to the walk's target (field_path.c): once per click, and once more when something stops her on it
@@ -587,6 +639,7 @@ static void Plan(const float* pos, bool blocked) {
 
 int xsg_mouse_field_stick(const float* pos, signed char* sx, signed char* sy) {
     Update();
+    g_ladder = {};   // she walks: off any ladder
     if (!g_m.active || !g_m.field) { xsg_mouse_field_cancel(); return 0; }
     // a menu list live now or in the last frame has the pointer (a choice over the field)
     if (g_list_seen || g_list_seen_prev) { xsg_mouse_field_cancel(); return 0; }

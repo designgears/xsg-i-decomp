@@ -144,6 +144,11 @@ void xsg_mouse_pad_used(void);
 int xsg_mouse_field_stick(const float *player_pos, signed char *sx, signed char *sy);
 /* The pad walks (or the controls do not take a direction): a click-walk ends. */
 void xsg_mouse_field_cancel(void);
+/* On a ladder (get_ladder.c On_Ladder): *up 1 / -1 to climb or go down, *side -1 / 1 the way along the
+   world's z (side walls, lateral_z) or x to step off or lean, 1 when the mouse asks for either.  The pointer
+   above her head climbs, below her feet goes down, beside her steps off; while the left button is held, or
+   after a click until she is off the ladder or pad_used. */
+int xsg_mouse_ladder(const float *player_pos, int lateral_z, int pad_used, int *up, int *side);
 
 #ifdef __cplusplus
 }

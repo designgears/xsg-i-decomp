@@ -198,6 +198,15 @@ A known controller whose buttons come out wrong can be set up the same way.
 **Walking** follows the stick's direction exactly; the PS2 rounded it to 16 directions (`src/main/look_at_player.c`).
 The speed was analog already. Ladders, doors and scripted walks do not go through this.
 
+**Ladders** (`src/main/get_ladder.c` `ladder_ends`, 2026-12-25): on the PS2 a ladder left at its top by a step to the
+side (cf2540, cf0860 and most others) took only the stick to that side; up held there did nothing, and up and a little
+to the side neither, which reads as a ceiling. Up (stick, D-pad, keys, the mouse) held at such a top for 0.4 s now steps
+her off to the side with a floor, the same step and the same test as the game's own (an arrival strip 0.8 beside her,
+its floor at most a metre under her); with floor on both sides, to the side the stick leans to, else the nearer. Down
+held at a foot without a way off the ladder's end (cf2070's lower ladder) does the same. The room's own end is asked
+first every frame (`HashigoTop`): a top that changes room, starts an event or shows a message stays as it is, and a
+ladder with no floor beside its end keeps her on it. Left and right work as before.
+
 ## 4. Window
 
 | option | env | ini `[video]` | default |
