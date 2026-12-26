@@ -3090,6 +3090,11 @@ void MenuFile(void) {
                 } else {
                     tyaDrawGauge(&gauge);
                 }
+            } else if (FileWork->menu_substate == 0 && FileWork->hdd_result < 0) {
+                /* PC port: the data's write failed (a full disk; the card keeps the save it had). The PS2 game never
+                   looked and said "Save complete!"; as the folder's step above does */
+                FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             } else if (FileWork->menu_substate == 0) {
                 xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
                 *FileSaveData = *(FileSaveRecord *) SaveData;

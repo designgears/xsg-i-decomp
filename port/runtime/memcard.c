@@ -11,6 +11,13 @@
  * the next sceMcSync returns (cmd = the function number, result as libmc
  * gives it).  Paths are card-absolute ("/BASLUS-20469/..."); "*" globs work
  * in sceMcGetDir.
+ *
+ * A save is never left half written (a crash, a power cut, a full disk): a
+ * file opened for writing is a copy beside it (NAME.xsgtmp), each write is
+ * flushed to the disk, and sceMcClose renames it over NAME.  A file the game
+ * deletes is kept as NAME.xsgold until what it writes in its place is whole:
+ * the game deletes its save's data before writing the new one.  Neither shows
+ * in sceMcGetDir; at start a .xsgold whose file is missing comes back.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -24,6 +31,9 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "xsg_rt.h"
 #include "ps2_card.h"
@@ -41,6 +51,80 @@ static unsigned char *card_data;
 
 static void done(int cmd, int result) { pending_cmd = cmd; pending_result = result; }
 
+#define TMP_EXT ".xsgtmp"   /* a file being written */
+#define OLD_EXT ".xsgold"   /* a file the game deleted, until its new one is whole (the same length) */
+
+static int hidden(const char *name)
+{
+    const size_t n = strlen(name), k = strlen(TMP_EXT);
+    return n > k && (!strcmp(name + n - k, TMP_EXT) || !strcmp(name + n - k, OLD_EXT));
+}
+
+#ifdef _WIN32
+static int file_sync(int fd) { return _commit(fd); }
+/* Replaces `to`.  A virus scanner or an indexer may hold a new file for a moment: about a second of tries, as pm_save.c */
+static int file_move(const char *from, const char *to)
+{
+    for (int i = 0; i < 25; ++i) {
+        if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return 0;
+        const DWORD e = GetLastError();
+        if (e != ERROR_ACCESS_DENIED && e != ERROR_SHARING_VIOLATION)
+            break;
+        Sleep(40);
+    }
+    return -1;
+}
+static void dir_sync(const char *path) { (void)path; }   /* MOVEFILE_WRITE_THROUGH */
+#else
+static int file_sync(int fd) { return fsync(fd); }
+static int file_move(const char *from, const char *to) { return rename(from, to); }
+/* the rename itself on the disk */
+static void dir_sync(const char *path)
+{
+    char dir[1200];
+    snprintf(dir, sizeof dir, "%s", path);
+    char *slash = strrchr(dir, '/');
+    if (!slash)
+        return;
+    *slash = 0;
+    const int fd = open(dir, O_RDONLY);
+    if (fd >= 0) {
+        fsync(fd);
+        close(fd);
+    }
+}
+#endif
+
+enum { SWEEP_START, SWEEP_ALL, SWEEP_BACK };
+
+/* A folder's files left by a write that did not end: its copies go, a deleted file whose new one never came back
+   comes back.  SWEEP_ALL: every one goes (the folder is being deleted); SWEEP_BACK: only the deleted ones come back
+   (a write failed: the game says so, and its old save is there again). */
+static void sweep(const char *dir, int how)
+{
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d))) {
+        char p[2400], to[2400];
+        if (!hidden(e->d_name))
+            continue;
+        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        snprintf(to, sizeof to, "%.*s", (int)(strlen(p) - strlen(TMP_EXT)), p);
+        struct stat st;
+        const int old = strstr(e->d_name, OLD_EXT) != NULL;
+        if (how != SWEEP_ALL && old && stat(to, &st) != 0) {
+            xsg_logf("[mc] %s: its new version was never finished; the old one is back\n", to);
+            file_move(p, to);
+        } else if (how == SWEEP_ALL || (how == SWEEP_START && (!old || stat(to, &st) == 0))) {
+            unlink(p);
+        }
+    }
+    closedir(d);
+}
+
 #ifndef _WIN32
 /* Releases up to 0.1.48 kept the card in ~/.local/share/xsg/mc0 whatever XDG_DATA_HOME said: while the new place has no
    card, a card there is the one (pm_save.c card_dir asks too, for the saves it takes over). */
@@ -56,6 +140,8 @@ void xsg_mc_legacy(char *dir, size_t n)
         snprintf(dir, n, "%s", old);
 }
 #endif
+
+static void sweep_card(void);
 
 static int card_present(int port, int slot)
 {
@@ -111,6 +197,7 @@ static int card_present(int port, int slot)
                 fclose(f);
         } else if (enabled) {
             mkdir(root, 0755);
+            sweep_card();
         }
         xsg_logf("[mc] port 0: %s%s\n", enabled ? root : "no card", card_data ? " (a card image, read-only)" : "");
     }
@@ -158,8 +245,30 @@ int sceMcGetInfo(int port, int slot, int *type, int *free_, int *format)
 
 #define MAX_FD 8
 #define CARD_FD (-2)   /* in fds[]: a file of the card image, at cards[] */
+#define DEAD_FD (-3)   /* in fds[]: a write that failed, its file let go; the slot waits for a close the game may never make */
 static int fds[MAX_FD] = {-1, -1, -1, -1, -1, -1, -1, -1};
 static struct { Ps2CardEntry e; size_t at; } cards[MAX_FD];
+
+/* What a write that did not end left, in the card's folders (one level, as the game's); not while a file is open */
+static void sweep_card(void)
+{
+    for (int i = 0; i < MAX_FD; i++)
+        if (fds[i] != -1)
+            return;
+    DIR *d = opendir(root);
+    struct dirent *e;
+    if (!d)
+        return;
+    while ((e = readdir(d))) {
+        char p[2400];
+        struct stat st;
+        snprintf(p, sizeof p, "%s/%s", root, e->d_name);
+        if (e->d_name[0] != '.' && stat(p, &st) == 0 && S_ISDIR(st.st_mode))
+            sweep(p, SWEEP_START);
+    }
+    closedir(d);
+    sweep(root, SWEEP_START);
+}
 
 /* the card image's answers; -5: no permission, as libmc gives for a protected card */
 static int card_open(const char *name, int mode)
@@ -177,6 +286,57 @@ static int card_open(const char *name, int mode)
     return i;
 }
 
+/* the card's answers when the disk will not take a file: -3 full, else -4; what the game deleted in that folder comes back */
+static int write_failed_in(const char *p)
+{
+    const int r = errno == ENOSPC ? -3 : -4;
+    char dir[1200];
+    snprintf(dir, sizeof dir, "%s", p);
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        *slash = 0;
+        sweep(dir, SWEEP_BACK);
+    }
+    return r;
+}
+
+static char writing[MAX_FD][1200];   /* a file opened for writing: its name (fds[] is its NAME.xsgtmp) */
+
+/* A copy of NAME to write in (of its contents, unless the game opens it to truncate, SCE_TRUNC) */
+static int open_write(int i, const char *p, int mode)
+{
+    char tmp[1300], buf[16384];
+    struct stat st;
+    const int had = stat(p, &st) == 0 && S_ISREG(st.st_mode);
+    if (!had && !(mode & 0x200))
+        return -4;   /* not found */
+    snprintf(tmp, sizeof tmp, "%s" TMP_EXT, p);
+    const int fd = open(tmp, O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0)
+        return write_failed_in(p);
+    const int in = had && !(mode & 0x400) ? open(p, O_RDONLY) : -1;
+    int n = 0, w = 1;
+    while (in >= 0 && w > 0 && (n = (int)read(in, buf, sizeof buf)) > 0)
+        for (int at = 0; at < n && w > 0; at += w)
+            w = (int)write(fd, buf + at, (size_t)(n - at));
+    const int bad = n < 0 || w <= 0 || (had && !(mode & 0x400) && in < 0);
+    if (bad && w == 0)
+        errno = ENOSPC;   /* a write that took nothing: the disk is full */
+    const int err = errno;
+    if (in >= 0)
+        close(in);
+    if (bad) {
+        close(fd);
+        unlink(tmp);
+        errno = err;
+        return write_failed_in(p);
+    }
+    lseek(fd, 0, SEEK_SET);
+    fds[i] = fd;
+    snprintf(writing[i], sizeof writing[i], "%s", p);
+    return i;
+}
+
 int sceMcOpen(int port, int slot, const char *name, int mode)
 {
     char p[1200];
@@ -185,20 +345,47 @@ int sceMcOpen(int port, int slot, const char *name, int mode)
     if (!card_present(port, slot)) { done(MC_FUNC_OPEN, -10); return 0; }
     if (card_data) { done(MC_FUNC_OPEN, card_open(name, mode)); return 0; }
     host_path(p, sizeof p, name);
-    int fl = (mode & 3) == 1 ? O_RDONLY : (mode & 3) == 2 ? O_WRONLY : O_RDWR;
-    if (mode & 0x200) fl |= O_CREAT; /* SCE_CREAT */
     for (i = 0; i < MAX_FD && fds[i] != -1; i++) {}
-    if (i < MAX_FD)
-        fd = open(p, fl, 0644);
+    if (i == MAX_FD)       /* one whose write failed and which the game never closed (DEAD_FD) */
+        for (i = 0; i < MAX_FD && fds[i] != DEAD_FD; i++) {}
+    if (i == MAX_FD) { done(MC_FUNC_OPEN, -7); return 0; } /* too many open */
+    if ((mode & 3) != 1 || mode & 0x200) { done(MC_FUNC_OPEN, open_write(i, p, mode)); return 0; }
+    fd = open(p, O_RDONLY);
     if (fd < 0) { done(MC_FUNC_OPEN, -4); return 0; } /* not found */
     fds[i] = fd;
+    writing[i][0] = 0;
     done(MC_FUNC_OPEN, i);
     return 0;
 }
 static int hfd(int fd) { return fd >= 0 && fd < MAX_FD ? fds[fd] : -1; }
+
+/* A written file replaces its old one here, or goes, with the old one kept (also one the game deleted before) */
+static int close_write(int fd)
+{
+    char tmp[1300], old[1300];
+    const char *p = writing[fd];
+    snprintf(tmp, sizeof tmp, "%s" TMP_EXT, p);
+    snprintf(old, sizeof old, "%s" OLD_EXT, p);
+    int ok = file_sync(fds[fd]) == 0;
+    close(fds[fd]);
+    ok = ok && file_move(tmp, p) == 0;
+    if (ok) {
+        unlink(old);
+        dir_sync(p);
+    } else {
+        xsg_logf("[mc] %s: could not be written; the card keeps the one it had\n", p);
+        unlink(tmp);
+        write_failed_in(p);
+    }
+    writing[fd][0] = 0;
+    return ok ? 0 : -4;
+}
+
 int sceMcClose(int fd)
 {
     if (hfd(fd) == CARD_FD) { fds[fd] = -1; done(MC_FUNC_CLOSE, 0); }
+    else if (hfd(fd) == DEAD_FD) { fds[fd] = -1; done(MC_FUNC_CLOSE, -4); }
+    else if (hfd(fd) >= 0 && writing[fd][0]) { done(MC_FUNC_CLOSE, close_write(fd)); fds[fd] = -1; }
     else if (hfd(fd) >= 0) { close(fds[fd]); fds[fd] = -1; done(MC_FUNC_CLOSE, 0); }
     else done(MC_FUNC_CLOSE, -4);
     return 0;
@@ -216,11 +403,32 @@ int sceMcRead(int fd, void *b, int s)
     done(MC_FUNC_READ, r < 0 ? -4 : r);
     return 0;
 }
+/* Whole and on the disk, or the card's error: the game reads a write's answer, not always its close's (xgl_mc.c
+   create_sub2), so that a full disk is said where the game listens */
 int sceMcWrite(int fd, const void *b, int s)
 {
-    int r = hfd(fd) == CARD_FD ? -5 : hfd(fd) >= 0 ? (int)write(fds[fd], b, s) : -4;
-    STUB_LOG("fd=%d %d -> %d", fd, s, r);
-    done(MC_FUNC_WRITE, r < 0 ? -4 : r);
+    if (hfd(fd) == CARD_FD || (hfd(fd) >= 0 && !writing[fd][0])) { done(MC_FUNC_WRITE, -5); return 0; }
+    if (hfd(fd) < 0 || s < 0) { done(MC_FUNC_WRITE, -4); return 0; }
+    int n = 0, w = 0;
+    while (n < s && (w = (int)write(fds[fd], (const char *)b + n, (size_t)(s - n))) > 0)
+        n += w;
+    if (n == s && file_sync(fds[fd]) == 0) {
+        done(MC_FUNC_WRITE, n);
+    } else {
+        /* The game leaves a file whose write failed open (create_sub2's store_error): let it go now, so that a
+           later save is not held up by it (Windows will not rename over a file still open) */
+        const int err = w == 0 ? ENOSPC : errno;   /* a write that took nothing: the disk is full */
+        char tmp[1300];
+        snprintf(tmp, sizeof tmp, "%s" TMP_EXT, writing[fd]);
+        xsg_logf("[mc] %s: could not be written (%s); the card keeps the one it had\n", writing[fd], strerror(err));
+        close(fds[fd]);
+        unlink(tmp);
+        fds[fd] = DEAD_FD;
+        errno = err;
+        done(MC_FUNC_WRITE, write_failed_in(writing[fd]));
+        writing[fd][0] = 0;
+    }
+    STUB_LOG("fd=%d %d -> %d", fd, s, pending_result);
     return 0;
 }
 int sceMcSeek(int fd, int off, int whence)
@@ -253,7 +461,17 @@ int sceMcDelete(int port, int slot, const char *name)
     if (!card_present(port, slot)) { done(MC_FUNC_DELETE, -10); return 0; }
     if (card_data) { done(MC_FUNC_DELETE, -5); return 0; }
     host_path(p, sizeof p, name);
-    done(MC_FUNC_DELETE, (unlink(p) == 0 || rmdir(p) == 0) ? 0 : -4);
+    /* a file is set aside, not deleted: the game deletes its save's data before it writes the new one */
+    char old[1300];
+    struct stat st;
+    snprintf(old, sizeof old, "%s" OLD_EXT, p);
+    if (stat(p, &st) != 0)
+        done(MC_FUNC_DELETE, -4);
+    else if (S_ISDIR(st.st_mode)) {
+        sweep(p, SWEEP_ALL);
+        done(MC_FUNC_DELETE, rmdir(p) == 0 ? 0 : -4);
+    } else
+        done(MC_FUNC_DELETE, file_move(p, old) == 0 ? 0 : -4);
     return 0;
 }
 
@@ -315,7 +533,7 @@ int sceMcGetDir(int port, int slot, const char *name, unsigned mode, int maxent,
     if (d) {
         struct dirent *e;
         while ((e = readdir(d)) && n < maxent) {
-            if (fnmatch(pat, e->d_name, 0) != 0)
+            if (fnmatch(pat, e->d_name, 0) != 0 || hidden(e->d_name))
                 continue;
             struct mc_dirent *o = (struct mc_dirent *)table + n;
             struct stat st;

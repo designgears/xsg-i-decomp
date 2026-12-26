@@ -155,6 +155,21 @@ The header also carries what the port keeps beside the PS2 state: the map's trai
   and on.  The Saves page asks "This save, as a .psu file" or "All saves, as a memory card (.ps2)".
 - `game.memcard_dir` naming a card image: `memcard.c` reads it into memory and answers the game's card calls from it
   (`ps2_card_find` / `_list` / `_read`); writes, new folders and deletes get libmc's "no permission" (-5).
+- The card folder (`mc0`, the classic interface's saves) is written so that a crash, a power cut or a full disk leaves
+  the old save or the new one (`memcard.c`, 2026-12-26). The game's save (`xgl_mc.c create_sub2`) deletes the save's
+  data, then writes `icon.sys`, the icon and the data, each opened, written in one go and closed. Here a file opened
+  for writing is a copy beside it, `NAME.xsgtmp` (of the old file's contents unless opened with SCE_TRUNC), every
+  write is synced to the disk, and `sceMcClose` renames it over `NAME` (Windows: `MoveFileEx`, tried for about a
+  second while a virus scanner holds the file). A deleted file becomes `NAME.xsgold` and goes once its new one is
+  whole. A failed write or close answers the card's own error (-3 for a full disk, else -4), drops the copy and brings
+  back what was deleted in that folder, so the game says the save failed and the old one is still listed. The game
+  does not look at the last close's answer, so the write itself carries the error; it leaves a file whose write failed
+  open, so that file is let go at once (a later save in the same session would otherwise wait on it on Windows). The
+  PS2 save screen never looked at the data write's answer and said "Save complete!" with the new save in its list:
+  `file.c` (`FILE_STATE_SAVE_WRITE`) now says "Save failed.", as its folder step does. Neither name shows in
+  `sceMcGetDir`. At start a `.xsgtmp` goes, and a `.xsgold` comes back if its file is missing, else goes. A folder
+  deleted whole takes them with it. A save killed after `icon.sys` was replaced but before the data was can show the
+  new place name over the old data until it is saved again.
 - Times from PS2 cards are converted from Japanese time (the console's clock runs on it). `mc0` has local time.
 - Pictures of imported saves are decoded once by the game's `xglJpegDecode` and stored as RGB: the UI only sees RGB. That decoder trusts
   its input (table lengths, codes, runs of zeros, the end), so only a picture the game itself could have written is given to it
