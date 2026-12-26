@@ -148,8 +148,9 @@ void Grid(const R& r, R* at, bool* act) {
             break;
         }
     const float gx = r.x + 78, s = std::min((r.r() - 24 - gx - 20) / 3, (r.h - 56 - 20 - 10) / 2), gy = r.y + 56;
-    Text(kMicro, gx - 14, gy + s * 0.5f, c::kText3, _("Front"), kRt);
-    Text(kMicro, gx - 14, gy + s * 1.5f + 10, c::kText3, _("Back"), kRt);
+    // TR: Front, Back: the formation's two rows (the front row, the back row), not the button that goes back
+    Text(kMicro, gx - 14, gy + s * 0.5f, c::kText3, C_("row", "Front"), kRt);
+    Text(kMicro, gx - 14, gy + s * 1.5f + 10, c::kText3, C_("row", "Back"), kRt);
     for (int pos = 1; pos <= 6; ++pos) {
         const int row = (pos - 1) / 3, lane = (pos - 1) % 3;
         const R q{gx + float(lane) * (s + 10), gy + float(row) * (s + 10), s, s};

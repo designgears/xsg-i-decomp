@@ -48,7 +48,8 @@
 namespace pcui {
 namespace {
 
-struct Opt { std::string value; const char* label; const char* help; };
+struct Opt { std::string value; const char* label; const char* help; const char* ctx = nullptr; };   // ctx: where one English label has two uses
+const char* Label(const Opt& o) { return o.ctx ? C_(o.ctx, o.label) : _(o.label); }
 struct Row {
     enum Kind { kHead, kToggle, kChoice, kSlide, kAct, kInfo, kKeys, kBind, kPath, kNumber } kind = kHead;
     std::string key;                          // the setting; rows that are not one have get and set
@@ -450,11 +451,11 @@ std::vector<Section> Make() {
         Slide("display.crt_strength", N_("Filter strength"), N_("How strongly the filter is applied."), 0, 100, 5, N_("%d%%")).Off(crt),
         Toggle("display.crt_interlace", N_("Blend TV lines"), N_("Mixes each pair of lines as an old television does, so thin striped letters and fences look "
                "solid instead of flickering. Off: the sharpest lines.")).Off(crt).Adv(),
-        Slide("display.crt_scanlines", N_("Scanline intensity"), N_("How dark the gaps between lines are."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
-        Slide("display.crt_mask", N_("Mask intensity"), N_("How visible the stripe or dot pattern is."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
-        Slide("display.crt_halation", N_("Halation"), N_("The wide glow of light scattered in the glass."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
-        Slide("display.crt_bloom", N_("Bloom"), N_("How far bright areas spread."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
-        Slide("display.crt_curvature", N_("Screen curvature"), N_("How much the screen bulges."), -1, 100, 1, N_("%d%%"), N_("Auto")).Off(crt).Adv(),
+        Slide("display.crt_scanlines", N_("Scanline intensity"), N_("How dark the gaps between lines are."), -1, 100, 1, N_("%d%%"), NC_("slider minimum", "Auto")).Off(crt).Adv(),
+        Slide("display.crt_mask", N_("Mask intensity"), N_("How visible the stripe or dot pattern is."), -1, 100, 1, N_("%d%%"), NC_("slider minimum", "Auto")).Off(crt).Adv(),
+        Slide("display.crt_halation", N_("Halation"), N_("The wide glow of light scattered in the glass."), -1, 100, 1, N_("%d%%"), NC_("slider minimum", "Auto")).Off(crt).Adv(),
+        Slide("display.crt_bloom", N_("Bloom"), N_("How far bright areas spread."), -1, 100, 1, N_("%d%%"), NC_("slider minimum", "Auto")).Off(crt).Adv(),
+        Slide("display.crt_curvature", N_("Screen curvature"), N_("How much the screen bulges."), -1, 100, 1, N_("%d%%"), NC_("slider minimum", "Auto")).Off(crt).Adv(),
     }});
 
     // ---- Graphics
@@ -482,7 +483,7 @@ std::vector<Section> Make() {
         Choice("renderer.antialiasing", N_("Edge smoothing"), N_("Smooths jagged edges at a resolution of 100% or less. Above that it isn't needed."),
                {{"0", N_("Off"), ""}, {"1", N_("Fast"), N_("Costs almost nothing.")}, {"2", N_("Fine"), N_("Smoother lines and steps, for a little more.")}}).If(next),
         Choice("renderer.textures", N_("Textures"), N_("Sharper textures are made on this PC in the background and kept. A new place shows the original until they are ready."),
-               {{"original", N_("Original"), ""}, {"enhanced", N_("Enhanced"), ""}}).If(next),
+               {{"original", N_("Original"), ""}, {"enhanced", NC_("textures", "Enhanced"), "", "textures"}}).If(next),
         Info(N_("Kept textures"), N_("The sharper textures kept on this PC. Past the limit the ones longest unused go; [renderer] texture_cache in the settings file sets it, in MB."),
              [] { return TS("%.1f GB of at most %.1f GB", double(eg::surface::CacheBytes()) / (1 << 30), double(eg::surface::Cap()) / (1 << 30)); })
             .If([] { return xsgdraw::Engine() && eg::surface::CacheBytes() > 0; }).Adv(),
@@ -490,15 +491,15 @@ std::vector<Section> Make() {
                {{"original", N_("Original"), N_("Samples them as the PS2 does.")}, {"smooth", N_("Smooth"), ""}}).If(next),
         Toggle("renderer.texture_dump", N_("Write out textures"), N_("For texture packs: each texture is written once, when it is first seen, into the folder textures_written beside mods.")).If(next).Adv(),
         Slide("renderer.shadows", N_("Dynamic shadows"), N_("Characters cast real shadows on floors and walls instead of the original round blobs."), 0, 100, 5,
-              N_("%d%%"), N_("Off")).Cost(N_("Uses some GPU power in busy scenes.")).If(xsgdraw::Engine),
-        Slide("renderer.ao", N_("Ambient occlusion"), N_("Soft shading in corners, under furniture and at feet."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
-        Slide("renderer.glow", N_("Glow"), N_("Lamps, screens and other bright things shine a little past their edges."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
-        Slide("renderer.bounce_light", N_("Bounce light"), N_("Light from lit floors and walls falls softly on the characters near them."), 0, 100, 5, N_("%d%%"), N_("Off")).If(next),
+              N_("%d%%"), NC_("slider minimum", "Off")).Cost(N_("Uses some GPU power in busy scenes.")).If(xsgdraw::Engine),
+        Slide("renderer.ao", N_("Ambient occlusion"), N_("Soft shading in corners, under furniture and at feet."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.glow", N_("Glow"), N_("Lamps, screens and other bright things shine a little past their edges."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.bounce_light", N_("Bounce light"), N_("Light from lit floors and walls falls softly on the characters near them."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Toggle("renderer.soft_particles", N_("Soft effects"), N_("Spell and fire effects fade out where they meet the floor, instead of ending in a straight line."))
             .Cost(N_("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.")).If(next),
         Choice("renderer.sky", N_("Sky"), N_("Clouds, stars and the views in the distance."),
                {{"original", N_("Original"), N_("The PS2's own pictures, without their gaps and seams.")},
-                {"enhanced", N_("Enhanced"), N_("Drifting clouds and sharp stars at your resolution, in the original's colors.")}}).If(xsgdraw::Engine),
+                {"enhanced", NC_("sky", "Enhanced"), N_("Drifting clouds and sharp stars at your resolution, in the original's colors."), "sky"}}).If(xsgdraw::Engine),
         Head(N_("Scaling")).If(lines),
         Choice("display.filter", N_("Upscaling"), N_("How the picture, drawn at the PS2's lines, is enlarged to your display."),
                {{"linear", N_("Bilinear"), N_("Smooth.")}, {"nearest", N_("Nearest neighbor"), N_("Sharp pixels.")}}).If(lines),
@@ -522,12 +523,12 @@ std::vector<Section> Make() {
     s.push_back({N_("Audio"), ic::kSpeakerHigh, {
         Toggle("audio.enabled", N_("Audio"), N_("Turns all sound on or off.")),
         Choice("audio.device", N_("Output device"), N_("Where the sound plays. If it is unplugged, the system default plays until it is back."), {}).Off(sound),
-        Slide("audio.master", N_("Master volume"), "", 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
-        Slide("audio.music", N_("Music volume"), "", 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
-        Slide("audio.effects", N_("Effects volume"), N_("Footsteps, doors, weapons and menus."), 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+        Slide("audio.master", N_("Master volume"), "", 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Muted")).Off(sound),
+        Slide("audio.music", N_("Music volume"), "", 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Muted")).Off(sound),
+        Slide("audio.effects", N_("Effects volume"), N_("Footsteps, doors, weapons and menus."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Muted")).Off(sound),
         Slide("audio.voice", N_("Voice volume"), N_("Voices in cutscenes. A cutscene's music is mixed into the same recording, so it follows this volume."),
-              0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
-        Slide("audio.movie", N_("Movie volume"), N_("The sound of the movies."), 0, 100, 5, N_("%d%%"), N_("Muted")).Off(sound),
+              0, 100, 5, N_("%d%%"), NC_("slider minimum", "Muted")).Off(sound),
+        Slide("audio.movie", N_("Movie volume"), N_("The sound of the movies."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Muted")).Off(sound),
         GameOption(PM_OPT_SOUND, N_("Audio output"), N_("Stereo, or mono for a single speaker. Stored in your save.")),
         Choice("audio.latency", N_("Audio latency"), N_("How far ahead the sound is prepared."),
                {{"low", N_("Low"), N_("About 25 ms. Sound closest to the picture, for a fast PC.")}, {"normal", N_("Normal"), N_("About 50 ms.")},
@@ -640,7 +641,7 @@ std::vector<Section> Make() {
                {{"modern", N_("Modern"), N_("Sharp at any resolution, made for keyboard, mouse and controller.")},
                 {"original", N_("Classic"), N_("The original PS2 interface. Saves go to memory cards.")}}),
         Slide("display.hud_inset", N_("HUD position"), N_("Moves health, turn order, minimap, goal and button prompts from the sides toward the center, so your eyes travel less on an ultrawide display. "
-              "The image and the menus stay as they are."), 0, 100, 5, N_("%d%% in"), N_("Screen edges")).If([] { return xsgcfg::ModernUi(); }).Adv(),
+              "The image and the menus stay as they are."), 0, 100, 5, N_("%d%% in"), NC_("slider minimum", "Screen edges")).If([] { return xsgcfg::ModernUi(); }).Adv(),
         Toggle("display.ui_motion", N_("Interface animations"), N_("Turn this off if moving menus bother you.")).If([] { return xsgcfg::ModernUi(); }),
         Choice("overlay.mode", N_("Performance overlay"), N_("Shown in the corner of the screen. F10 switches it at any time."),
                {{"off", N_("Off"), ""}, {"fps", N_("FPS"), ""}, {"full", N_("Detailed"), ""}}),
@@ -697,7 +698,7 @@ std::vector<Section> Make() {
         Choice("gamepad.confirm", N_("Confirm button"), N_("The PS2 version confirms with the right button and cancels with the bottom one."),
                {{"pc", N_("Bottom"), N_("A on an Xbox controller, Cross on a PlayStation one. On Nintendo controllers it is A, on the right.")},
                 {"ps2", N_("Right"), N_("Like on the PS2: B on an Xbox controller, Circle on a PlayStation one.")}}),
-        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), N_("Off")),
+        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")),
         Slide("gamepad.deadzone", N_("Left stick deadzone"), N_("Raise this if a character moves without you touching the stick."),
               0, 16000, 500, N_("%d%%")).Of(32767),
         Slide("gamepad.deadzone_right", N_("Right stick deadzone"), N_("Raise this if the camera turns without you touching the stick."),
@@ -730,7 +731,7 @@ std::vector<Section> Make() {
         Toggle("mouse.hover", N_("Hover to select in battle"), N_("Pointing at an entry in battle selects it and a click confirms. Off: only a click selects.")).Off(mouse),
         Toggle("mouse.click_advances", N_("Click to advance text"), N_("A click anywhere turns the page during dialogue.")).Off(mouse),
         Slide("mouse.run_radius", N_("Run distance"), N_("How far from your character the cursor has to be before they run."), 16, 400, 8, N_("%d")).Off(mouse).Adv(),
-        Slide("mouse.hide_after", N_("Hide cursor after"), N_("Hides the mouse pointer when it has not moved for this long."), 0, 30, 1, N_("%d s"), N_("Never")).Adv(),
+        Slide("mouse.hide_after", N_("Hide cursor after"), N_("Hides the mouse pointer when it has not moved for this long."), 0, 30, 1, N_("%d s"), NC_("slider minimum", "Never")).Adv(),
         Head(N_("A.G.W.S. Battle")),
         Choice("game.agws_controls", N_("Control scheme"), "",
                {{"pc", N_("Modern"), N_("One stick or the keys move, the other stick or the mouse turns.")},
@@ -803,15 +804,15 @@ std::vector<Section> Make() {
     const auto shakes = [] { return xsgcfg::GetInt("gamepad.rumble") > 0 ? nullptr : N_("Vibration is off."); };
     s.push_back({N_("Accessibility"), ic::kEye, {
         Head(N_("Motion and light")),
-        Slide("display.screen_shake", N_("Screen shake"), N_("How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions."), 0, 100, 10, N_("%d%%"), N_("Off")),
+        Slide("display.screen_shake", N_("Screen shake"), N_("How much the camera shakes in fights and cutscenes: when a blow lands, in earthquakes and explosions."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")),
         Slide("display.flashes", N_("Flash brightness"), N_("How bright full-screen flashes are in fights and cutscenes. Even at the lowest setting a flash still shows, "
               "only dimmer. A fade to white between two scenes stays as it is."), 20, 100, 10, N_("%d%%"))
             .Off([] { return xsgdraw::Engine() ? nullptr : N_("Needs the PC graphics engine."); }),
         Toggle("display.ui_motion", N_("Interface animations"), N_("Turn this off if moving menus bother you.")).If(modern),
         Head(N_("Vibration")),
-        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), N_("Off")),
-        Slide("gamepad.rumble_heavy", N_("Heavy rumble"), N_("The controller's strong motor: blows, falls, explosions."), 0, 100, 10, N_("%d%%"), N_("Off")).Off(shakes),
-        Slide("gamepad.rumble_light", N_("Light rumble"), N_("The controller's fine motor: a short buzz."), 0, 100, 10, N_("%d%%"), N_("Off")).Off(shakes),
+        Slide("gamepad.rumble", N_("Vibration"), N_("How strongly the controller vibrates."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")),
+        Slide("gamepad.rumble_heavy", N_("Heavy rumble"), N_("The controller's strong motor: blows, falls, explosions."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")).Off(shakes),
+        Slide("gamepad.rumble_light", N_("Light rumble"), N_("The controller's fine motor: a short buzz."), 0, 100, 10, N_("%d%%"), NC_("slider minimum", "Off")).Off(shakes),
         Head(N_("Color and text")),
         Toggle("display.color_safe", N_("Color-blind-safe marks"), N_("Marks told apart by color alone take colors that every kind of color blindness keeps apart: people and "
                "enemies on the maps, sides and states in fights, the HP a bar just lost, the kinds of moves. A ring marks enemies on the maps, a warning sign "
@@ -1046,7 +1047,7 @@ void Seek(const std::string& q) {
             std::string hay = r.key + " " + r.name + " " + r.help + " " + r.cost;
             for (const Opt& o : r.opts) hay += std::string(" ") + o.label + " " + o.help;
             hay += std::string(" ") + _(r.name) + " " + _(r.help) + " " + _(r.cost);   // and as the language says it
-            for (const Opt& o : r.opts) hay += std::string(" ") + _(o.label) + " " + _(o.help);
+            for (const Opt& o : r.opts) hay += std::string(" ") + Label(o) + " " + _(o.help);
             hay = Plain(hay);
             bool all_ = true;
             for (const std::string& w : words) {
@@ -1093,11 +1094,11 @@ std::string Shown(const Row& r, const std::string& v) {
     case Row::kToggle:
     case Row::kChoice: {
         const int i = OptOf(r, v);
-        return i >= 0 ? _(r.opts[size_t(i)].label) : r.kind == Row::kToggle ? (v == "0" || v == "off" ? _("Off") : _("On")) : r.key.empty() ? _("Custom") : v;
+        return i >= 0 ? Label(r.opts[size_t(i)]) : r.kind == Row::kToggle ? (v == "0" || v == "off" ? _("Off") : _("On")) : r.key.empty() ? _("Custom") : v;
     }
     case Row::kSlide: {
         const int n = std::atoi(v.c_str());
-        if (r.zero && n <= r.lo) return _(r.zero);
+        if (r.zero && n <= r.lo) return C_("slider minimum", r.zero);   // TR: slider minimum: a slider at its lowest ("Off": its gender may differ from a switch's)
         char b[64];
         TF(b, sizeof b, r.fmt, r.whole ? (n * 100 + r.whole / 2) / r.whole : n);   // a table's format: "%d%%", "%d%% in"
         return b;
@@ -1165,7 +1166,7 @@ float ChoiceW(const std::string& s, float room) { return std::min(TextW(kRow, s.
 
 /* What a slider's bar leaves free for its value: the same whatever the value is, so the bar never moves */
 float SlideRoom(const Row& r) {
-    return std::max(92.0f, r.zero ? TextW(kRow, _(r.zero)) + 24 : 0.0f);
+    return std::max(92.0f, r.zero ? TextW(kRow, C_("slider minimum", r.zero)) + 24 : 0.0f);
 }
 
 void Control(const Row& r, const R& q, Look l, bool can) {
@@ -1323,7 +1324,7 @@ void Detail(R r, const Row& row) {
             const float ph = *o.help ? Para(kBody, 0, 0, in.w - 16, 0, _(o.help), 4, false) : 0;
             const R q = in.top(34 + ph, 12);
             Fill({q.x, q.y + 3, 3, q.h - 4}, on ? c::kGold : c::kLine);
-            Text(kRowB, q.x + 16, q.y + 16, on ? c::kGold : c::kText, _(o.label), kL, q.w - 16);
+            Text(kRowB, q.x + 16, q.y + 16, on ? c::kGold : c::kText, Label(o), kL, q.w - 16);
             if (ph > 0) Para(kBody, q.x + 16, q.y + 34, q.w - 16, c::kText2, _(o.help), 4);
         }
         in.top(6);
@@ -1352,7 +1353,7 @@ void Activate(const Row& r) {
         Sfx(PM_SFX_OK);
         if (n == 2) { Put(r, r.opts[size_t(i == 0 ? 1 : 0)].value); break; }
         std::vector<std::string> names;
-        for (const Opt& o : r.opts) names.push_back(_(o.label));
+        for (const Opt& o : r.opts) names.push_back(Label(o));
         AskChoice(_(r.name), names, [&r](int k) { Put(r, r.opts[size_t(k)].value); }, std::max(0, i));
         break;
     }

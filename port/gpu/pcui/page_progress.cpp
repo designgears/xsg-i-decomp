@@ -24,10 +24,12 @@ bool g_in_right;                // the focus is on the detail's list
 
 const PmProgress& P() { return S().progress; }
 bool All() { return xsgcfg::GetBool(kShowAll); }
+const char* KindName(int i);
 
 struct KindText { const char *name, *icon, *counts, *what; };     // counts: what its figure is, in a few words
 const KindText kKind[PM_PROG_KINDS] = {
-    {N_("Story"), ic::kBookOpen, N_("Story events seen"), N_("Events of the story that have happened.")},
+    // TR: Story: the game's story (as the Log's tab), not the difficulty
+    {NC_("the story", "Story"), ic::kBookOpen, N_("Story events seen"), N_("Events of the story that have happened.")},
     {N_("Items found"), ic::kPackage, N_("Containers opened and things picked up"), N_("Containers and things lying about. Each is there once.")},
     {N_("Segment Addresses"), ic::kLock, N_("Locked rooms opened"), N_("Locked rooms. Each needs its address and its decoder before it can be opened.")},
     {N_("Drill prizes"), ic::kWrench, N_("One-time prizes won"), N_("Prizes the drill can win only once. The Drill Passport takes you there from an EVS point.")},
@@ -39,6 +41,8 @@ const KindText kKind[PM_PROG_KINDS] = {
     {N_("Tech Attacks"), ic::kHandFist, N_("Tech Attacks learned"), N_("Tech Attacks learned. Most come with a level, some with the story or an email.")},
     {N_("A.G.W.S."), ic::kRobot, N_("A.G.W.S. in the party"), N_("A.G.W.S. that stay with the party.")},
 };
+const char* KindName(int i) { return i == 0 ? C_("the story", kKind[0].name) : _(kKind[i].name); }
+
 
 /* The kinds or places the list shows: those come across, all of them when everything is shown */
 std::vector<int> Rows(int view) {
@@ -105,7 +109,7 @@ int KindList(const R& in, float row_h, const std::vector<int>& rows) {
     return ListRun(g_left[kKinds], in, row_h, int(rows.size()), !g_in_right, [&](int at, const R& r, Look l) {
         const int i = rows[size_t(at)];
         const PmProgressKind& k = P().kind[i];
-        Row(r, l, Key("progress kind", i), kKind[i].icon, _(kKind[i].name), _(kKind[i].counts), k.found, k.total, k.open < 0 ? "" : Left(k.open, 0, k.lost), false);
+        Row(r, l, Key("progress kind", i), kKind[i].icon, KindName(i), _(kKind[i].counts), k.found, k.total, k.open < 0 ? "" : Left(k.open, 0, k.lost), false);
     });
 }
 
@@ -179,8 +183,8 @@ void AreaDetail(R d, int i) {
     if (!All() && !a.seen) {
         g_in_right = false;
         Head(d, ic::kMagnifyingGlass, "?", a.found, a.total);
-        Para(kBody, d.x, d.y + 4, d.w, c::kText2, a.total == 1 ? _("There is one thing to find here. The story has not been here yet.") :
-             TS("There are %d things to find here. The story has not been here yet.", a.total).c_str());
+        Para(kBody, d.x, d.y + 4, d.w, c::kText2, TNS(a.total, "There is one thing to find here. The story has not been here yet.",
+             "There are %d things to find here. The story has not been here yet.", a.total).c_str());
         return;
     }
     Head(d, ic::kPlanet, a.name, a.found, a.total);
@@ -282,7 +286,7 @@ void KindDetail(R d, int i) {
         Para(kBody, d.x, d.y + 4, d.w, c::kText2, _("You have not come across this yet."));
         return;
     }
-    Head(d, kKind[i].icon, _(kKind[i].name), k.found, k.total);
+    Head(d, kKind[i].icon, KindName(i), k.found, k.total);
     d.top(Para(kBody, d.x, d.y, d.w, c::kText2, _(kKind[i].what)) + 20);
     if (i == PM_PROG_SEGMENTS) {
         RightList({d.x - 16, d.y, d.w + 32, d.h}, 46, PM_PROGRESS_SEGMENTS, SegmentRow);
@@ -313,22 +317,31 @@ void KindDetail(R d, int i) {
 void Strip(const R& r) {
     const PmProgress& p = P();
     Panel(r);
-    char t[24];
-    std::snprintf(t, sizeof t, "%d.%d %%", p.permille / 10, p.permille % 10);
-    const float w = Text(kTitle, r.x + 28, r.cy(), p.permille == 1000 ? c::kGold : c::kText, t);
-    const float x = r.x + 28 + std::max(w, 170.0f) + 28;
+    char t[24], num[16];
+    std::snprintf(num, sizeof num, "%d%s%d", p.permille / 10, xsg_lang_decimal(), p.permille % 10);
+    // TR: %s: the share of the game done, with its decimal mark ("12.5"); the percent sign as your language writes it
+    TF(t, sizeof t, "%s %%", num);
+    // TR: %s is where the large figure ("12.5 %") is drawn; the words after it stand beside it, those before it in front
+    const std::string all = _("%s of the whole game done. Each list below counts for an equal share.");
+    const size_t at = all.find("%s");
+    std::string pre = at == std::string::npos ? "" : all.substr(0, at), post = at == std::string::npos ? all : all.substr(at + 2);
+    while (!pre.empty() && pre.back() == ' ') pre.pop_back();
+    while (!post.empty() && post.front() == ' ') post.erase(0, 1);
+    const float pw = pre.empty() ? 0 : Text(kBody, r.x + 28, r.cy(), c::kText2, pre.c_str()) + 14;
+    const float w = Text(kTitle, r.x + 28 + pw, r.cy(), p.permille == 1000 ? c::kGold : c::kText, t);
+    const float x = r.x + 28 + pw + std::max(w, 170.0f) + 28;
     std::string mail;
     if (p.mails_waiting) mail = TNS(p.mails_waiting, "%d email can still be answered", "%d emails can still be answered", p.mails_waiting);
     const float mw = mail.empty() ? 0 : std::max(TextW(kLabel, mail.c_str()), 250.0f) + 60;
     const float bw = r.r() - 28 - mw - x;         // the strip's width (it stopped halfway), up to the email note
-    Text(kBody, x, r.y + 32, c::kText2, _("of the whole game done. Each list below counts for an equal share."), kL, bw);
+    Text(kBody, x, r.y + 32, c::kText2, post.c_str(), kL, bw);
     Bar({x, r.b() - 34, bw, 8}, Key("progress all"), float(p.permille), 1000, c::kGold);
     if (mail.empty()) return;
     const float mx = r.r() - 28;
     const float a = Text(kLabel, mx, r.y + 32, c::kText, mail.c_str(), kRt);
     Icon(kIcoS, ic::kEnvelope, mx - a - 22, r.y + 32, c::kGold);
     std::snprintf(t, sizeof t, "%d", std::max(1, p.mails_until));
-    const std::string until = p.mails_until <= 1 ? std::string(_("One can be answered only until the next story event")) : TS("One can be answered only for %d more story events", std::max(1, p.mails_until));
+    const std::string until = TNS(std::max(1, p.mails_until), "One can be answered only until the next story event", "One can be answered only for %d more story events", std::max(1, p.mails_until));
     Text(kLabel, mx, r.y + 62, c::kText3, until.c_str(), kRt);
 }
 

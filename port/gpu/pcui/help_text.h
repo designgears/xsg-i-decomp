@@ -26,6 +26,7 @@ struct Point {
     uint32_t act;       // 0: none
     const char* name;
     const char* text;
+    const char* ctx = nullptr;   // the name's context, where its English has another use too
 };
 struct Topic {
     const char* icon;
@@ -96,23 +97,24 @@ constexpr Point kAgws[] = {
 };
 
 /* ------------------------------------------------------------- statuses: their kinds, as the chips' icons show them
-   (ui/battle.cpp StatIcon; port/runtime/hud.c stat_kind) */
+   (ui/battle.cpp StatIcon; port/runtime/hud.c stat_kind).  Names that have other uses get the context "status"
+   ("Down": stats lowered, not a unit fallen; "Stop": the status, not the slot machine's button). */
 constexpr Point kBad[] = {
-    {ic::kPause, 0, 0, N_("Stop"), N_("No turns, so it does not wear off by itself: a cure ends it.")},
+    {ic::kPause, 0, 0, NC_("status", "Stop"), N_("No turns, so it does not wear off by itself: a cure ends it."), "status"},
     {ic::kEye, 0, 0, N_("Sleep"), N_("No turns until a hit wakes it.")},
-    {ic::kClock, 0, 0, N_("Slow"), N_("Half as long again between turns.")},
+    {ic::kClock, 0, 0, NC_("status", "Slow"), N_("Half as long again between turns."), "status"},
     {ic::kSkull, 0, 0, N_("Poison"), N_("HP or EP lost after each of its turns.")},
-    {ic::kArrowDown, 0, 0, N_("Down"), N_("Attack, defense, accuracy or evasion lowered.")},
+    {ic::kArrowDown, 0, 0, NC_("status", "Down"), N_("Attack, defense, accuracy or evasion lowered."), "status"},
     {ic::kLock, 0, 0, N_("Seal"), N_("Some attacks, the Ether or Boost cannot be used.")},
     {ic::kArrowsClockwise, 0, 0, N_("Confused"), N_("Acts by itself.")},
 };
 constexpr Point kGood[] = {
-    {ic::kArrowUp, 0, 0, N_("Up"), N_("Attack, defense, accuracy or evasion raised.")},
+    {ic::kArrowUp, 0, 0, NC_("status", "Up"), N_("Attack, defense, accuracy or evasion raised."), "status"},
     {ic::kWind, 0, 0, N_("Haste"), N_("A quarter or half less time between turns.")},
     {ic::kLightning, 0, 0, N_("AP"), N_("6 AP a turn instead of 4.")},
     {ic::kShield, 0, 0, N_("Guard"), N_("Less damage of a kind, no critical hits, or no statuses at all.")},
     {ic::kHeart, 0, 0, N_("Revive"), N_("Back on its feet once after a K.O.")},
-    {ic::kPlus, 0, 0, N_("Double"), N_("The next heal, Ether or status is twice as strong or lasts twice as long.")},
+    {ic::kPlus, 0, 0, NC_("status", "Double"), N_("The next heal, Ether or status is twice as strong or lasts twice as long."), "status"},
 };
 constexpr Point kStatusRules[] = {
     {ic::kClock, 0, 0, N_("Turns left"), N_("The number on a chip counts its own turns. At 1 it ends with the next one.")},
@@ -139,9 +141,7 @@ constexpr const char* kStatusLine[] = {
     N_("Revives once after a K.O."),                     // REVIVE
     N_("Twice the effect, once."),                       // DOUBLE
 };
-/* After a status's line, from the count beside its chip: it goes down only at the end of the unit's own turns */
-constexpr const char* kEndsNext = N_("Ends after its next turn.");
-constexpr const char* kEndsAfter = N_("Ends after %d of its turns.");
+/* After a status's line, from the count beside its chip, "Ends after ...": ui/battle.cpp (a plural pair) */
 /* The Analysis window's weaknesses, in one line */
 constexpr const char* kWeakLine = N_("A hit with one of these is always critical: double damage or more.");
 
@@ -154,7 +154,7 @@ constexpr Point kPoints[] = {
     {ic::kLock, 0, 0, N_("The limit"), N_("9999 of each.")},
 };
 constexpr Point kEther[] = {
-    {ic::kListBullets, 0, 0, N_("Set"), N_("Only a set Ether can be cast. Each has a weight; 12 in all.")},
+    {ic::kListBullets, 0, 0, NC_("an Ether set", "Set"), N_("Only a set Ether can be cast. Each has a weight; 12 in all."), "an Ether set"},
     {ic::kTreeStructure, 0, 0, N_("Evolve"), N_("E.Pts open the next Ether in its tree. The first one stays.")},
     {ic::kUsers, 0, 0, N_("Give"), N_("Somebody else learns it; the giver pays half its E.Pts.")},
     {ic::kDrop, 0, 0, N_("EP"), N_("Casting takes EP.")},

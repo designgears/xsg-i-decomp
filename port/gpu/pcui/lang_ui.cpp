@@ -86,7 +86,7 @@ std::string LangMissing() {
     int n = 0;
     for (size_t i = 0; i + 1 < g_ranges.size(); i += 2)
         for (unsigned c = g_ranges[i]; c <= g_ranges[i + 1]; ++c)
-            if (!HasLetter(c) && n++ < 12) {
+            if (!HasLetter(c) && !(c >= 0x2190 && c <= 0x2193) && n++ < 12) {   // (Text draws the four arrows itself, ui.cpp)
                 char b[8];
                 int k = 0;
                 if (c < 0x800) b[k++] = char(0xc0 | c >> 6);

@@ -61,7 +61,7 @@ void Card(const R& r, const help::Topic& t, int key) {
         float nx = tx;
         if (p.glyph) nx = std::max(tx, r.x + 52 - 17 + PromptPs2(p.glyph, r.x + 52 + x - 17, mid, 34, c::kText) + 16);   // (W A S D: four caps)
         else Icon(kIcoS, p.icon, r.x + 52 + x, mid, c::kGold);
-        const float nw = Text(kRowB, nx + x, mid, c::kText, _(p.name), kL, tw - (nx - tx));
+        const float nw = Text(kRowB, nx + x, mid, c::kText, p.ctx ? C_(p.ctx, p.name) : _(p.name), kL, tw - (nx - tx));
         if (p.act) ActKey(p.act, nx + x + nw + 16, mid);
         const float h = Para(kBody, tx + x, y + 42, tw, c::kText2, _(p.text), 3);
         ui.a = keep;

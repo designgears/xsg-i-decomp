@@ -229,18 +229,20 @@ void PageSetup() {
                 _("Select the disc image of your own copy of the game (.iso, .chd, .cso, .zso, .bin or .cue, or the SYSTEM.CNF "
                 "of a folder of its files), or drop it on this window. "
                 "You only have to do this once.")) + 30);
-    const R box = in.top(150, 0);
+    // a third line when the words need it (a longer language, a long path after "It was at")
+    const float detail_h = waiting ? 0 : Para(kRow, 0, 0, in.w - 110, 0, g_set.detail.c_str(), 3, false);
+    const R box = in.top(std::max(150.0f, 76 + detail_h + 10), 0);
     const bool good = g_set.code == XSG_ISO_OK && !g_set.unsaved;
     const ImU32 col = waiting ? c::kText3 : good ? c::kUp : c::kWarn;
     Fill(box, c::kWell, 12);
     Fill({box.x, box.y, 4, box.h}, col);
     Icon(kIcoM, waiting ? ic::kFolderOpen : good ? ic::kCheckCircle : ic::kDisc, box.x + 48, box.y + 44, col);
     Text(kHead, box.x + 90, box.y + 44, c::kText, waiting ? _("Waiting for the file dialog") : g_set.status.c_str(), kL, box.w - 110);
-    if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 2);
+    if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 3);
     if (const char* look = LookName(); look && xsgcfg::FirstStart()) {   // what the first start chose for the card (xsg_gpu.cpp)
         const std::string card = eg::card::Name();      // without the driver's own name for it: "(RADV NAVI31)"
         const std::string chose = TS("Graphics: %s, chosen for %s. You can change it in Settings > Graphics.", look, card.substr(0, card.find(" (")).c_str());
-        Para(kRow, in.x, in.y + 30, in.w, c::kText3, chose.c_str(), 2);
+        Para(kRow, in.x, in.y + (box.h > 150 ? 16 : 30), in.w, c::kText3, chose.c_str(), 2);   // closer under a taller box
     }
 
     if (g_set.focus >= 3) (void)0;

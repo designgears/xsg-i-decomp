@@ -1057,8 +1057,9 @@ void xsg_hud_encounter(int bits)
 }
 static void trap_notice(void)
 {
-    /* TR: field: what a trap does in the field (Slow, Stop, No effect); fight: what it gives in battle (+Critical, +1 Boost, Skill Lock) */
-    static const char *const field[] = {N_("Slow"), N_("Stop"), N_("No effect")}, *const fight[] = {N_("+Critical"), N_("+1 Boost"), N_("Skill Lock")};
+    /* TR: field: what a trap does in the field (Slow, Stop, No effect); fight: what it gives in battle (+Critical, +1 Boost, Skill Lock).
+       trap: the effect's name, as the statuses are named */
+    static const char *const field[] = {NC_("trap", "Slow"), NC_("trap", "Stop"), N_("No effect")}, *const fight[] = {N_("+Critical"), N_("+1 Boost"), N_("Skill Lock")};
     HudMessage m;
 
     if (!trap.bits || (int)(trap.until - xsg_frame) < 0 || xsg_frame - said <= 3)
@@ -1070,7 +1071,7 @@ static void trap_notice(void)
     snprintf(m.text, sizeof m.text, "%s", _("In battle:"));
     for (int i = 0, n = 0; i < 3; i++)
         if (trap.bits >> i & 1) {
-            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? xsg_lang_sep() : "", _(field[i]));
+            snprintf(m.note + strlen(m.note), sizeof m.note - strlen(m.note), "%s%s", n ? xsg_lang_sep() : "", i < 2 ? C_("trap", field[i]) : _(field[i]));
             snprintf(m.text + strlen(m.text), sizeof m.text - strlen(m.text), "%s %s", n++ ? "," : "", _(fight[i]));
         }
     PUT(message, m);

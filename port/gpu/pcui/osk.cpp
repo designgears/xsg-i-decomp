@@ -88,15 +88,16 @@ bool Osk(const R& r, std::string& text, int max_bytes) {
         const Look l = g_row == kRows - 1 && LastKey(g_col) == int(&s - kLast) ? kFocus : Over(k) ? kHover : lit ? kCurrent : kPlain;
         if (l != kFocus) Fill(k, c::kRaised, 7);
         Slab(k, l, 7);
-        // TR: the on-screen keyboard's own keys: capitals, a space, delete the last letter, finished
-        static const char* const kName[] = {N_("Shift"), N_("Space"), N_("Delete"), N_("Done")};
+        // TR: the on-screen keyboard's own keys: delete the last letter, finished (Shift and Space are key names: English)
+        static const char* const kName[] = {"Shift", "Space", N_("Delete"), N_("Done")};
+        auto Shown = [&](int w) { return w < 2 ? kName[w] : _(kName[w]); };   // (key names stay English)
         static const Btn kButton[] = {kNext, kAlt2, kAlt, kMenu};   // the button that does it from anywhere
-        const float tw = TextW(kRowB, _(kName[s.what]));
+        const float tw = TextW(kRowB, Shown(s.what));
         float pw = Prompt(kButton[s.what], 0, 0, 30, false);
         if (tw + pw + 10 > k.w - 12) pw = 0;    // large text: the word alone
         const float x = k.cx() - (tw + (pw > 0 ? pw + 10 : 0)) * 0.5f;
         if (pw > 0) Prompt(kButton[s.what], x, k.cy(), 30);
-        Text(kRowB, x + (pw > 0 ? pw + 10 : 0), k.cy(), InkOf(l), _(kName[s.what]));
+        Text(kRowB, x + (pw > 0 ? pw + 10 : 0), k.cy(), InkOf(l), Shown(s.what));
     }
 
     Special what = kShift;

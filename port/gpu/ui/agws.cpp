@@ -15,6 +15,7 @@
 #include "prompts.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -147,6 +148,17 @@ void Title() {
 }
 
 /* ------------------------------------------------------------- what each key does */
+
+/* The pairs of buttons of the tank controls, as whole sentences with places for their pictures */
+template <class G, class P> void Both(G& glued, P& ps2) {
+    // TR: %s, %s: two buttons' pictures (L1, R1), pressed together
+    glued(_("%s and %s"), [&] { ps2(PM_GLYPH_L1); }, [&] { ps2(PM_GLYPH_R1); });
+}
+template <class G, class P> void Throw(G& glued, P& ps2) {
+    // TR: four buttons' pictures: L1 and L2 together, or R1 and R2 together
+    glued(_("%s and %s, or %s and %s"), [&] { ps2(PM_GLYPH_L1); }, [&] { ps2(PM_GLYPH_L2); }, [&] { ps2(PM_GLYPH_R1); }, [&] { ps2(PM_GLYPH_R2); });
+}
+
 void Controls() {
     struct Does { const char *name, *note; int act; const char* sticks; };
     static const Does kDoes[] = {
@@ -186,6 +198,29 @@ void Controls() {
         auto cap = [&](const char* s) { x += KeyCap(s, x, mid, h, c::kText) + 7; };
         auto ps2 = [&](int g) { x += PromptPs2(g, x, mid, h, c::kText) + 7; };
         auto word = [&](const char* s) { x += Text(kLabel, x + 2, mid, c::kText2, s) + 12; };
+        // a sentence with places for the buttons' pictures (%s, or %1$s %2$s to put them in another order): its words
+        // between the pictures, in the sentence's order
+        auto glued = [&](const char* pattern, auto&&... draw) {
+            const std::function<void()> slot[] = {draw...};
+            std::string piece;
+            int next = 0;
+            auto flush = [&] {
+                size_t a = piece.find_first_not_of(' '), b = piece.find_last_not_of(' ');
+                if (a != std::string::npos) word(piece.substr(a, b - a + 1).c_str());
+                piece.clear();
+            };
+            for (const char* p = pattern; *p; ++p) {
+                int at = -1;
+                if (p[0] == '%' && p[1] == 's') at = next++, ++p;
+                else if (p[0] == '%' && p[1] >= '1' && p[1] <= '9' && p[2] == '$' && p[3] == 's') at = p[1] - '1', p += 3;
+                else if (p[0] == '%' && p[1] == '%') piece += '%', ++p;
+                else piece += *p;
+                if (at < 0) continue;
+                flush();
+                if (at < int(sizeof...(draw))) slot[at]();
+            }
+            flush();
+        };
         // the keyboard and the mouse
         const Device was = ui.device;
         ui.device = kKeyboard;
@@ -196,21 +231,25 @@ void Controls() {
         } else if (sticks) {
             if (d.act == HUD_DO_LEFT) ps2(PM_GLYPH_L1);
             else if (d.act == HUD_DO_RIGHT) ps2(PM_GLYPH_R1);
-            else if (d.act == HUD_DO_BOTH) ps2(PM_GLYPH_L1), word(_("and")), ps2(PM_GLYPH_R1);
+            else if (d.act == HUD_DO_BOTH) Both(glued, ps2);
             else if (d.act == 0) for (int g : {PM_GLYPH_UP, PM_GLYPH_LEFT, PM_GLYPH_DOWN, PM_GLYPH_RIGHT}) ps2(g);
-            else if (d.act == HUD_DO_THROW) ps2(PM_GLYPH_L1), word(_("and")), ps2(PM_GLYPH_L2), word(_(", or")), ps2(PM_GLYPH_R1), word(_("and")), ps2(PM_GLYPH_R2);
-            else if (d.act == HUD_DO_BOOST) cap(xsginput::KeyNameFor(0x0200).c_str()), word(_("or")), cap(xsginput::KeyNameFor(0x0400).c_str());
+            else if (d.act == HUD_DO_THROW) Throw(glued, ps2);
+            // TR: %s, %s: two keys' pictures
+            else if (d.act == HUD_DO_BOOST) glued(_("%s or %s"), [&] { cap(xsginput::KeyNameFor(0x0200).c_str()); }, [&] { cap(xsginput::KeyNameFor(0x0400).c_str()); });
             else word(_("Only with two sticks"));
         } else if (d.act == HUD_DO_TURN_LEFT) {
-            if (xsgcfg::GetBool("mouse.enabled")) x += MouseGlyph(0, x, mid, h, true) + 8, word(_("moved, or"));
-            x += KeyOf(HUD_DO_TURN_LEFT, x, mid, h, c::kText) + 7;
-            x += KeyOf(HUD_DO_TURN_RIGHT, x, mid, h, c::kText) + 7;
+            auto keys = [&] { x += KeyOf(HUD_DO_TURN_LEFT, x, mid, h, c::kText) + 7; x += KeyOf(HUD_DO_TURN_RIGHT, x, mid, h, c::kText) + 7; };
+            // TR: the first %s: the mouse's picture; the second: the two keys that turn
+            if (xsgcfg::GetBool("mouse.enabled")) glued(_("%s moved, or %s"), [&] { x += MouseGlyph(0, x, mid, h, true) + 8; }, keys);
+            else keys();
         } else if (d.act == HUD_DO_THROW) {
-            x += KeyOf(d.act, x, mid, h, c::kText) + 7;
-            word(_("and the weapon's button"));
+            // TR: %s: the picture of the key that drops; the weapon's button is the one that fires it
+            glued(_("%s and the weapon's button"), [&] { x += KeyOf(d.act, x, mid, h, c::kText) + 7; });
         } else {
-            if (MouseOf(d.act) && xsgcfg::GetBool("mouse.enabled")) x += MouseGlyph(MouseOf(d.act), x, mid, h, true) + 8, word(_("or"));
-            x += KeyOf(d.act, x, mid, h, c::kText) + 7;
+            auto key = [&] { x += KeyOf(d.act, x, mid, h, c::kText) + 7; };
+            // TR: %s, %s: a mouse button's picture, then a key's
+            if (MouseOf(d.act) && xsgcfg::GetBool("mouse.enabled")) glued(_("%s or %s"), [&] { x += MouseGlyph(MouseOf(d.act), x, mid, h, true) + 8; }, key);
+            else key();
         }
         // the gamepad
         x = c2;
@@ -223,12 +262,13 @@ void Controls() {
         else if (sticks) {
             if (d.act == HUD_DO_LEFT) ps2(PM_GLYPH_L1);
             else if (d.act == HUD_DO_RIGHT) ps2(PM_GLYPH_R1);
-            else if (d.act == HUD_DO_BOTH) ps2(PM_GLYPH_L1), word(_("and")), ps2(PM_GLYPH_R1);
+            else if (d.act == HUD_DO_BOTH) Both(glued, ps2);
             else if (d.act == HUD_DO_BOOST) word(_("Click a stick, hold both to keep going"));
-            else ps2(PM_GLYPH_L1), word(_("and")), ps2(PM_GLYPH_L2), word(_(", or")), ps2(PM_GLYPH_R1), word(_("and")), ps2(PM_GLYPH_R2);
+            else Throw(glued, ps2);
         } else {
-            x += PadOf(d.act, x, mid, h, c::kText) + 7;
-            if (d.act == HUD_DO_THROW) word(_("and the weapon's button"));
+            auto button = [&] { x += PadOf(d.act, x, mid, h, c::kText) + 7; };
+            if (d.act == HUD_DO_THROW) glued(_("%s and the weapon's button"), button);
+            else button();
         }
         y += row;
     }

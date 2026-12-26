@@ -48,7 +48,8 @@ void PlaceCard(const PmProgressArea& a, const R& box) {
         y += 40;
     };
     row(_("Found"), a.found, c::kText);
-    row(_("Left"), a.total - a.found, a.total > a.found ? xsgui::mapc::kFind : c::kText3);
+    // TR: Left: how many are still to be found here (not a side)
+    row(C_("remaining", "Left"), a.total - a.found, a.total > a.found ? xsgui::mapc::kFind : c::kText3);
     if (!seen) return;
     if (a.open > 0) row(a.sim > 0 ? _("Within reach (some by simulator)") : _("Within reach"), a.open, c::kText);
     if (a.lost > 0) row(_("Lost for good"), a.lost, c::kDown);

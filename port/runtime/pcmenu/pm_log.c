@@ -297,17 +297,19 @@ static void shops_out(PmLog *out)
         s->count = gone ? 0 : n;
         /* (a title of two places would not fit a row of the list at the largest text size: the text names them) */
         if (b >= 0)
-            TF(where, sizeof where, "Sold %s and %s. ", _(area_at[a]), _(area_at[b]));
+            TF(where, sizeof where, "Sold %s and %s. ", _(area_at[a]), _(area_at[b]));   /* TR: %s: places, as "on the Woglinde" */
         TF(s->title, sizeof s->title, b >= 0 ? N_("Sold only in two places") : N_("Sold only %s"), _(area_at[a]));
         if (!gone && shop_phases[p].until <= goals[COUNT(goals) - 1].from) {
             const int left = goals_before(shop_phases[p].until);
-            TF(when, sizeof when, left > 1 ? N_(" Only for %d more goals of the story.")
-                                        : left ? N_(" Only until the next goal is done.") : N_(" Only until this goal is done."), left);
+            if (left)
+                TFN(when, sizeof when, left, " Only until the next goal is done.", " Only for %d more goals of the story.", left);
+            else
+                TF(when, sizeof when, " Only until this goal is done.");
         }
         if (gone)
-            TF(s->text, sizeof s->text, n > 1 ? N_("%sNo longer sold, and nothing else gives them: %s.") : N_("%sNo longer sold, and nothing else gives it: %s."), where, list);
+            TFN(s->text, sizeof s->text, n, "%sNo longer sold, and nothing else gives it: %s.", "%sNo longer sold, and nothing else gives them: %s.", where, list);
         else
-            TF(s->text, sizeof s->text, n > 1 ? N_("%sNo other shop sells these, and nothing else gives them: %s.%s") : N_("%sNo other shop sells this, and nothing else gives it: %s.%s"), where, list, when);
+            TFN(s->text, sizeof s->text, n, "%sNo other shop sells this, and nothing else gives it: %s.%s", "%sNo other shop sells these, and nothing else gives them: %s.%s", where, list, when);
     }
 }
 
@@ -322,13 +324,16 @@ static void sides_out(PmLog *out, int done)
         pm_umn_waiting(&mails, &unread, &until);
         pm_umn_closing(0, &cost);
         n = goals_before(until);
-        if (until <= goals[COUNT(goals) - 1].from)
-            TF(when, sizeof when, n > 1 ? N_(" One of them only for %d more goals of the story.")
-                                        : n ? N_(" One of them only until the next goal is done.") : N_(" One of them only until this goal is done."), n);
+        if (until <= goals[COUNT(goals) - 1].from) {
+            if (n)
+                TFN(when, sizeof when, n, " One of them only until the next goal is done.", " One of them only for %d more goals of the story.", n);
+            else
+                TF(when, sizeof when, " One of them only until this goal is done.");
+        }
         if (cost)
             TF(price, sizeof price, " Answering costs %d G.", cost);
         s->count = progress.mails_waiting;
-        snprintf(s->title, sizeof s->title, "%s", progress.mails_waiting == 1 ? _("An email to answer") : _("Emails to answer"));
+        TFN(s->title, sizeof s->title, progress.mails_waiting, "An email to answer", "Emails to answer");
         /* TR: %2$s and %3$s are whole sentences that may follow ("One of them only until...", "Answering costs...") */
         TFN(s->text, sizeof s->text, progress.mails_waiting, "%d can still be answered in the U.M.N. mail.%s%s",
             "%d can still be answered in the U.M.N. mail.%s%s", progress.mails_waiting, when, price);
@@ -342,8 +347,9 @@ static void sides_out(PmLog *out, int done)
         s->ref = i + 1;
         TF(s->title, sizeof s->title, "Segment Address %d", i + 1);
         if (!done && !g->decoder && !g->lost_decoder && progress.area[g->decoder_area].seen)
-            TF(s->text, sizeof s->text, "Its decoder is hidden somewhere in %s. The map marks the room with a key.",
-                     progress.area[g->decoder_area].name);
+            /* TR: %s: where, as "on the Woglinde" or "in the Dock Colony" */
+            TF(s->text, sizeof s->text, "Its decoder is hidden somewhere %s. The map marks the room with a key.",
+                     _(area_at[g->decoder_area >= 0 && g->decoder_area < PM_PROGRESS_AREAS ? g->decoder_area : 0]));
         else
             snprintf(s->text, sizeof s->text, "%s", done ? _("Opened.")
                      : g->decoder ? _("You have its decoder. Open it where it is.")
@@ -540,10 +546,12 @@ static void warn(PmLogHud *h, int i)
         TFN(msg, sizeof msg, n, "Once the story moves on from here, %d thing %s can no longer be found.",
             "Once the story moves on from here, %d things %s can no longer be found.", n, _(area_at[a]));
     else if (n == closing[a] + closing[b])
-        TF(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s.",
+        TFN(msg, sizeof msg, n, "Once the story moves on from here, %d thing you have not found is lost for good: %d %s, %d %s.",
+            "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s.",
                  n, closing[a], _(area_at[a]), closing[b], _(area_at[b]));
     else
-        TF(msg, sizeof msg, "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
+        TFN(msg, sizeof msg, n, "Once the story moves on from here, %d thing you have not found is lost for good: %d %s, %d %s, %d elsewhere.",
+            "Once the story moves on from here, %d things you have not found are lost for good: %d %s, %d %s, %d elsewhere.",
                  n, closing[a], _(area_at[a]), closing[b], _(area_at[b]), n - closing[a] - closing[b]);
     /* the side goal, the emails and the shops' gear: sentences of their own after the finds, else the warning's only words */
     if (!n) {

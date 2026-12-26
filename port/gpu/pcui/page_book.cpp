@@ -327,7 +327,8 @@ void Detail(R d, const PmBookEntry& e, const std::string& tell) {
     float bw = 0;
     if (e.beaten) {
         bw = Text(kHead, h.r(), h.y + 20, c::kText, Group(e.beaten).c_str(), kRt);
-        bw = std::max(bw, Text(kMicro, h.r(), h.y + 50, c::kText3, e.beaten == 1 ? _("time defeated") : _("times defeated"), kRt));
+        // TR: under the count of defeats, drawn above it: "time defeated" after 1, "times defeated" after more
+        bw = std::max(bw, Text(kMicro, h.r(), h.y + 50, c::kText3, TNS(e.beaten, "time defeated", "times defeated").c_str(), kRt));
     }
     Name(kHead, h.x + 84, h.y + 20, c::kText, c::kText2, e, tell, h.w - 84 - bw - 24);
     const float kw = PromptPs2(PM_GLYPH_BIO + e.kind, h.x + 84, h.y + 50, 26, c::kText);

@@ -289,7 +289,8 @@ void TargetStates(const HudUnit& t, float x, float y) {
         if (left[0]) Text(kMicro, r.r() - 8, r.cy() + 1, col, left, kRt);
         const int k = std::clamp(s.kind, 0, int(std::size(help::kStatusLine)) - 1);
         std::string line = *help::kStatusLine[k] ? _(help::kStatusLine[k]) : "";
-        const std::string ends = s.turns > 1 ? TS(help::kEndsAfter, s.turns) : s.turns == 1 ? std::string(_(help::kEndsNext)) : std::string();
+        // TR: after a status's line, from the count beside its chip: it goes down only at the end of the unit's own turns
+        const std::string ends = s.turns >= 1 ? TNS(s.turns, "Ends after its next turn.", "Ends after %d of its turns.", s.turns) : std::string();
         if (!ends.empty()) line += (line.empty() ? "" : " ") + ends;
         if (!line.empty()) Text(kMicro, r.r() + 10, r.cy() + 1, c::kText2, line.c_str(), kL, ui.W * 0.6f - r.r());
         ui.a = keep;

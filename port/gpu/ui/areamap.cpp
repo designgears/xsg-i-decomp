@@ -307,10 +307,14 @@ std::string WayLine(int room, const Way& w) {
     const ImVec2 mid = Middle(room);
     const float ox = w.x - mid.x, oz = w.z - mid.y;
     const bool across = w.kind == AREA_KIND_DOOR ? std::fabs(w.dx) > std::fabs(w.dz) : std::fabs(ox) > std::fabs(oz);
-    const char* side = across ? (ox < 0 ? _("Left") : _("Right")) : (oz < 0 ? _("Top") : _("Bottom"));
-    const char* what = w.kind == AREA_KIND_LADDER ? _("ladder") : w.kind == AREA_KIND_LIFT ? _("lift") : _("door");
-    // TR: a way out of the room: its side (Left, Right, Top, Bottom), its kind, then where it leads
-    return TS("%s %s to %s", side, what, !(to.state & AREA_SEEN) ? _("a new room") : to.name[0] ? to.name : _("a room you know"));
+    // TR: a way out of the room, on the map's card: its side as the map shows it, its kind, and %s where it leads (a room's
+    // name, "a new room" or "a room you know")
+    static const char* const kLine[3][4] = {{N_("Left door to %s"), N_("Right door to %s"), N_("Top door to %s"), N_("Bottom door to %s")},
+                                            {N_("Left ladder to %s"), N_("Right ladder to %s"), N_("Top ladder to %s"), N_("Bottom ladder to %s")},
+                                            {N_("Left lift to %s"), N_("Right lift to %s"), N_("Top lift to %s"), N_("Bottom lift to %s")}};
+    const int side = across ? (ox < 0 ? 0 : 1) : (oz < 0 ? 2 : 3);
+    const int what = w.kind == AREA_KIND_LADDER ? 1 : w.kind == AREA_KIND_LIFT ? 2 : 0;
+    return TS(kLine[what][side], !(to.state & AREA_SEEN) ? _("a new room") : to.name[0] ? to.name : _("a room you know"));
 }
 
 /* Ways whose lines read alike get numbers, the same on the card and beside their signs on the map; 0: the line says enough */

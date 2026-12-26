@@ -264,8 +264,8 @@ void Menu() {
     Text(kBody, ui.page.x, 146, c::kText2, _("Welcome! Obtain coins at the Exchange before playing."), kL, ui.page.w - 440);
     Wallet(false);
     char slot[96], poker[96];
-    TF(slot, sizeof slot, "%d to %d coins a bet", k.slot_bet[0], k.slot_bet[3]);
-    TF(poker, sizeof poker, "%d to %d coins a round", k.poker_bet[0], k.poker_bet[3]);
+    TFN(slot, sizeof slot, k.slot_bet[3], "%d to %d coin a bet", "%d to %d coins a bet", k.slot_bet[0], k.slot_bet[3]);
+    TFN(poker, sizeof poker, k.poker_bet[3], "%d to %d coin a round", "%d to %d coins a round", k.poker_bet[0], k.poker_bet[3]);
     const char* const names[4] = {N_("Exchange"), N_("Slot Machines"), N_("Poker"), N_("Leave")};
     const char* const subs[4] = {_("Coins, prizes, the data viewer"), slot, poker, ""};
     const int cur = std::clamp(k.cur, 0, 3);
@@ -755,7 +755,7 @@ void Slot() {
         f(PM_GLYPH_TRIANGLE, _("Help"), 0x10);
         if (k.total > 0) f(PM_GLYPH_CIRCLE, _("Spin"), 0x20);
         f(PM_GLYPH_LEFT, PM_GLYPH_RIGHT, _("Bet"));
-        f(PM_GLYPH_UP, PM_GLYPH_DOWN, _("Line"));
+        f(PM_GLYPH_UP, PM_GLYPH_DOWN, C_("slot machine", "Line"));   // TR: Line: the lines a bet is placed on (1, 3 or 5)
     } else if (k.state == 1) {
         f(PM_GLYPH_CIRCLE, _("Stop"), 0x20);
     } else {

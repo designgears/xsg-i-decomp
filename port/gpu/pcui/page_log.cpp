@@ -89,8 +89,8 @@ void Now(const R& r) {
         std::string more, t;
         if (g.closing_errand[0]) more = TS("The side goal %s can no longer be finished once this goal is done.", g.closing_errand);
         if (g.closing_mails > 0)
-            more += (more.empty() ? "" : " ") + (g.closing_mails == 1 ? std::string(_("An email can no longer be answered once this goal is done."))
-                                                                      : TS("%d emails can no longer be answered once this goal is done.", g.closing_mails));
+            more += (more.empty() ? "" : " ") + TNS(g.closing_mails, "An email can no longer be answered once this goal is done.",
+                                                                          "%d emails can no longer be answered once this goal is done.", g.closing_mails);
         if (g.closing_gear > 0)
             more += (more.empty() ? "" : " ") + (TNS(g.closing_gear, "%d piece of gear is no longer sold anywhere once this goal is done.", "%d pieces of gear are no longer sold anywhere once this goal is done.", g.closing_gear)
                                                                      );
@@ -103,9 +103,10 @@ void Now(const R& r) {
             std::string what;
             auto add = [&](const std::string& s) { what += (what.empty() ? "" : xsg_lang_sep()) + s; };
             if (g.closing_errand[0]) add(TS("the side goal %s", g.closing_errand));
-            if (g.closing_mails > 0) add(g.closing_mails == 1 ? std::string(_("an email's answer")) : TS("%d emails' answers", g.closing_mails));
+            if (g.closing_mails > 0) add(TNS(g.closing_mails, "an email's answer", "%d emails' answers", g.closing_mails));
             if (g.closing_gear > 0) add(TNS(g.closing_gear, "%d piece of shop gear", "%d pieces of shop gear", g.closing_gear));
             if (g.closing > 0) add(TNS(g.closing, "%d thing not found", "%d things not found", g.closing));
+            // TR: %s is a list of things of any gender and number ("the side goal X, 2 emails' answers, 3 things not found"): word it so nothing has to agree with it
             more = g.closing > 0 ? TS("Lost for good once this goal is done: %s:", what.c_str()) : TS("Lost for good once this goal is done: %s.", what.c_str());
             t.clear();
         }
@@ -263,7 +264,8 @@ void PageLog(const R& body) {
     // the goal's text whole, two lines at the least so that the panel does not jump between goals ([display] text_size)
     const float text = g.has_goal ? Para(kRow, 0, 0, NowTextW(b.w), 0, g.goal.text, kNowLines, false) : 0;
     Now(b.top(std::max(250.0f, NowText() + std::max(text, 2 * LineH(kRow)) + 14), 16));
-    static const char* const kViewName[] = {N_("Story"), N_("Side goals"), N_("Places")};
+    // TR: Story: the game's story (the goals it sets), not the difficulty
+    const char* const kViewName[] = {C_("the story", "Story"), _("Side goals"), _("Places")};
     Views(b.top(48, 10), kViewName, kViews, &g_view);
     const int n = Count();
     List& l = g_list[g_view];

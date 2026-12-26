@@ -2605,7 +2605,9 @@ static int export_card(PmReply *r)
     if (cards == 1)
         TFN(r->msg, sizeof r->msg, n, "Exported %d save: %s, in the folder export.", "Exported %d saves: %s, in the folder export.", n, first);
     else
-        TF(r->msg, sizeof r->msg, "Exported %d saves onto %d memory cards, from %s on, in the folder export.", n, cards, first);
+        /* TR: more than 99 saves, so at least two cards */
+        TFN(r->msg, sizeof r->msg, n, "Exported %d save onto %d memory cards, from %s on, in the folder export.",
+            "Exported %d saves onto %d memory cards, from %s on, in the folder export.", n, cards, first);
     r->val[0] = n, r->val[1] = cards;
     return r->code = PM_OK;
 }

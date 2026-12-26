@@ -176,7 +176,7 @@ void AchLogout() {
 std::string AchAccount() {
     const AchState& a = AchNow();
     switch (a.status) {
-    case ACH_ST_OFF: return AchOn() ? _("Starting…") : _("Off");
+    case ACH_ST_OFF: return AchOn() ? _("Starting…") : C_("achievements status", "Off");   // TR: the connection's state, not a switch
     case ACH_ST_LOGIN: return _("Not logged in");
     case ACH_ST_LOGGING_IN: return _("Logging in…");
     case ACH_ST_OFFLINE: return a.user[0] ? TS("%s, offline", a.user) : std::string(_("Offline"));
