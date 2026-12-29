@@ -453,6 +453,7 @@ struct Block { uint32_t address, bytes; uint64_t like; float world[16]; uint32_t
 std::map<uint32_t, Block> g_blocks;             /* by the mesh's number */
 std::map<uint32_t, uint32_t> g_where;           /* the number of what lies at an address of the game's */
 uint32_t g_map;                                 /* the game's number of the room + 1 */
+uint32_t g_rooms;                               /* counts them (Rooms) */
 /* What lies level, see-through floors too: what people stand on (Ground).  By squares of kSquare metres */
 enum : uint8_t { kGone, kThrough, kWater, kSolid };
 struct Flat { V3 a, b, c; uint8_t kind; };
@@ -465,7 +466,7 @@ int g_still = -1;                       /* pictures since something new came; -1
 std::chrono::steady_clock::time_point g_last;   /* ... when it got that */
 
 void Forget() {
-    g_blocks.clear(), g_where.clear(), g_tris.clear(), g_flats.clear(), g_squares.clear(), g_still = -1;
+    g_blocks.clear(), g_where.clear(), g_tris.clear(), g_flats.clear(), g_squares.clear(), g_still = -1, ++g_rooms;
     std::lock_guard<std::mutex> l(g_lock);
     g_room.reset(), g_places.clear(), g_asked.clear();
     std::lock_guard<std::mutex> a(g_air.lock);
@@ -612,6 +613,7 @@ Told Found(float x, float y, float z) {
     const int cx = int(std::floor(u)), cz = int(std::floor(w)), cy = int(std::floor(y / kFloor + 0.5f));
     Told sum = {0, 0, 0};
     float had = 0;
+    bool whole = true;
     for (int k = 0; k < 4; ++k) {
         const int px = cx + (k & 1), pz = cz + (k >> 1);
         const float share = (k & 1 ? u - float(cx) : 1 - (u - float(cx))) * (k >> 1 ? w - float(cz) : 1 - (w - float(cz)));
@@ -621,17 +623,19 @@ Told Found(float x, float y, float z) {
             if (p.state == 0) p.state = 1, p.by = {x, y, z};                     // (known with less of the room: that holds until it is known better)
             if (std::find(g_asked.begin(), g_asked.end(), key) == g_asked.end()) g_asked.push_back(key), g_more.notify_one();
         }
+        whole &= p.state == 2 || share < 0.01f;
         if (p.state != 2) continue;
         sum = {sum.x + p.told.x * share, sum.y + p.told.y * share, sum.z + p.told.z * share}, had += share;
     }
     if (had < 0.05f) return {0, 0, 0};
-    return {sum.x / had, sum.y / had, sum.z / had};
+    return {sum.x / had, sum.y / had, sum.z / had, whole};
 }
 
 /*
  * Strips of light that are told by hand: rooms whose floor's one texture has the shadows drawn into it, slanted, where the finder (it reads the
  * vertices) does not see them.  All floors with a texture of their own were looked at: it is the bar of the Elsa alone, whose stools throw their
- * shadows away from the strip that shines from under the counter.
+ * shadows away from the strip that shines from under the counter.  It holds as far as the tables: nothing is painted
+ * there, and with the game's own light a seated man's arm threw a piece of shadow on the floor between his seat and the table.
  */
 struct Strip { uint32_t map; float x[4], z[4]; };       /* the room lies to the left of it as it goes */
 constexpr Strip kStrips[] = {{102, {-2.15f, -2.15f, -2.35f, -4.4f}, {-3.0f, 0.9f, 1.25f, 3.5f}}};
@@ -648,8 +652,8 @@ Told ByHand(float x, float z, float* share) {
         }
         if (side <= 0) return {0, 0, 0};
         const float l = std::hypot(tx, tz);
-        *share = std::clamp((4.0f - least) / 1.6f, 0.0f, 1.0f);
-        return {-tx / l * 0.6f, 0.8f, -tz / l * 0.6f};
+        *share = 1;
+        return {-tx / l * 0.6f, 0.8f, -tz / l * 0.6f, true};
     }
     return {0, 0, 0};
 }
@@ -700,6 +704,7 @@ bool AirRound(const float mid[3], uint32_t* serial, Air* out) {
     return true;
 }
 
+uint32_t Rooms() { return g_rooms; }
 bool Moves(uint32_t mesh) { const auto it = g_blocks.find(mesh); return it != g_blocks.end() && it->second.moves > 2; }
 
 Told Toward(float x, float y, float z) {
@@ -707,7 +712,7 @@ Told Toward(float x, float y, float z) {
     const Told told = ByHand(x, z, &share);
     if (share >= 1) return told;
     const Told found = Found(x, y, z);
-    return {found.x + (told.x - found.x) * share, found.y + (told.y - found.y) * share, found.z + (told.z - found.z) * share};
+    return {found.x + (told.x - found.x) * share, found.y + (told.y - found.y) * share, found.z + (told.z - found.z) * share, found.whole};
 }
 
 }  // namespace eg::paint

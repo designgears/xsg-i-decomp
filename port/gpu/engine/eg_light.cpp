@@ -121,6 +121,7 @@ struct Caster {
     float sole;                         /* how high its lowest corner is, not that of a box round it */
     float hangs;                        /* so far over a vehicle's floor the game stands it: 25 cm in the shuttle of the Durandal's dock */
     float root;                         /* where the game stands it: its model's own zero */
+    V3 zero;                            /* that place in the world (root: its height) */
     V3 feet;                            /* the middle of what is near its soles, at their height (in the world, y up) */
     uint32_t x, y;                      /* its corner in the images */
     float view[16];
@@ -191,11 +192,13 @@ bool Together(const std::vector<Caster>& all, const Caster& c, V3* to) {
     return told > 0 && told * 2 >= near;
 }
 struct Hull { std::vector<uint32_t> parts; V3 lo, hi; std::vector<V3> tris; };     /* tris: three corners each, once somebody is inside */
-/* The direction for one with its feet there.  It turns slowly, as the figure walks from one lamp's light into another's */
+/* The direction for one with its feet there.  It turns slowly, as the figure walks from one lamp's light into another's.  For one who stays
+   where they are it stays: the finder knows what of the room the camera has shown, and as the player turns that it learns more; the shadow
+   under somebody who stands still would turn with the camera */
 const Hull* Over(const SceneState& s, V3 feet);
 bool Free(const Hull& h, V3 o, V3 d);
 V3 Falls(uint32_t key, V3 feet, bool told, V3 author, const Hull* hull) {
-    struct Had { V3 to; double when; bool known; };
+    struct Had { V3 to, want, at; double when; uint32_t room; bool known, kept; };      // kept: want holds as long as the feet are near `at`
     static std::map<uint32_t, Had> had;
     static const auto start = std::chrono::steady_clock::now();
     const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -215,9 +218,14 @@ V3 Falls(uint32_t key, V3 feet, bool told, V3 author, const Hull* hull) {
         want = Free(*hull, chest, back) ? back : Normal({0.33f, 1.0f, -0.25f});
     }
     const bool known = told || t.y > 0;
-    const auto [it, fresh] = had.try_emplace(key, Had{want, now, known});
+    const auto [it, made] = had.try_emplace(key);
     Had& h = it->second;
+    const bool fresh = made || h.room != paint::Rooms();
+    if (fresh) h = {want, want, feet, now, paint::Rooms(), known, false};
     const double gone = now - h.when;
+    const V3 off = feet + h.at * -1.0f;
+    if (h.kept && !told && !hull && Dot(off, off) < 0.3f * 0.3f) want = h.want;
+    else h.kept = !told && !hull && t.whole, h.want = want, h.at = feet;
     h.to = fresh || gone > 0.5 || (known && !h.known) ? want : Normal(h.to + (want + h.to * -1.0f) * float(1 - std::exp(-gone * 4)));
     h.when = now, h.known = known;
     return h.to;
@@ -293,7 +301,7 @@ void Things(const SceneState& s, std::vector<Thing>& things, std::vector<std::ve
             if (!world) continue;
             const Part& p = f.parts[t.parts[0]];
             Caster& c = Cast(t, points, false);
-            c.slot = p.p.slot, c.down = p.down, c.root = world[13], c.sole = 1e30f, c.to = LightOf(p.p, world, false, &c.told);
+            c.slot = p.p.slot, c.down = p.down, c.root = world[13], c.zero = {world[12], world[13], world[14]}, c.sole = 1e30f, c.to = LightOf(p.p, world, false, &c.told);
             for (const uint32_t part : t.parts)
                 if (const Mesh* const m = MeshOf(f.parts[part].p.mesh)) Corners(f, part, *m, 0, world, [](V3) {}, &c.sole);
         }
@@ -323,7 +331,7 @@ void Things(const SceneState& s, std::vector<Thing>& things, std::vector<std::ve
             }
             if (held) continue;
             Caster& c = Cast(t, points, true);
-            c.slot = uint32_t(t.slot), c.down = down, c.root = root, c.sole = t.lo.y;
+            c.slot = uint32_t(t.slot), c.down = down, c.root = root, c.zero = {world[12], world[13], world[14]}, c.sole = t.lo.y;
             continue;
         }
         if (Past(t.slot, 2, across, kCasts) && across < kVast && Past(t.slot, 3, std::min({size.x, size.y, size.z}), kThick) && g_casters.size() < kMost) Cast(t, points, true);
@@ -411,7 +419,7 @@ float Off(V3 at) {
 
 /* People the game stands over the floor that is drawn, the room's or a vehicle's, are set down on it, by their slot: so far they are now.  Outside
    cutscenes only: there somebody may sit.  Only where the floor is level round them, not on a ramp's steps */
-struct Set { float by = 0; double when = -1; };
+struct Set { float by = 0; double when = -1; V3 at = {}; float want = 0; uint32_t room = 0; };       /* want: what was found at `at`, 0: nothing */
 Set g_set[256];
 double Seconds() {
     static const auto start = std::chrono::steady_clock::now();
@@ -434,6 +442,9 @@ void SetDown(const Hull* hull, const Caster& c, const std::vector<Lift>& lifts, 
         for (const auto& [slot, lo, hi] : lifts)    // (on a lift, a box: that is not the room's floor)
             if (slot != c.slot && feet.x > lo.x && feet.x < hi.x && feet.z > lo.z && feet.z < hi.z && lo.y < c.root + 0.02f && hi.y > c.root - 0.06f) want = 0;
     }
+    /* found once, it holds until the game moves them: one who sits and taps a foot over the edge of a step went up and down with it */
+    if (const V3 off = c.zero + s.at * -1.0f; s.want != 0 && !hull && !cutscene && s.room == paint::Rooms() && Dot(off, off) < 0.02f * 0.02f) want = s.want;
+    else s.want = hull || cutscene ? 0.0f : want, s.at = c.zero, s.room = paint::Rooms();
     s.by = s.when < 0 || now - s.when > 0.5 ? want : s.by + (want - s.by) * float(1 - std::exp(-(now - s.when) * 12));
     if (want == 0 && std::fabs(s.by) < 0.001f) s.by = 0;
     s.when = now;
@@ -495,7 +506,7 @@ void FindCasters(const SceneState& s) {
         if (fresh) {
             Caster c = {};
             for (int k = 0; k < 3; ++k) c.lo[k] = 1e30f, c.hi[k] = -1e30f;
-            c.key = uint32_t(key ^ key >> 32), c.slot = p.slot, c.down = f.parts[d.part].down, c.sole = 1e30f, c.root = world[13], c.dark = DarkOf(alpha), c.to = LightOf(p, world, f.cutscene != 0, &c.told);
+            c.key = uint32_t(key ^ key >> 32), c.slot = p.slot, c.down = f.parts[d.part].down, c.sole = 1e30f, c.root = world[13], c.zero = {world[12], world[13], world[14]}, c.dark = DarkOf(alpha), c.to = LightOf(p, world, f.cutscene != 0, &c.told);
             g_casters.push_back(c);
             if (points.size() < g_casters.size()) points.resize(g_casters.size());
             points[g_casters.size() - 1].clear();
