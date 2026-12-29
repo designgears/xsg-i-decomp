@@ -127,13 +127,13 @@ main > section { padding-top: var(--gap); }
 .media { position: relative; overflow: hidden; border-radius: var(--r-media); background: var(--steel); }
 
 /* PlayStation 2 against Remastered */
-.compare { --near: 2.5; aspect-ratio: 16 / 9; }
+.compare { --near: 2.5; aspect-ratio: 16 / 10; }
 .scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--m-mid) var(--ease), visibility 0s var(--m-mid); --at: 50%; --z: 1; }
 .scene.on { visibility: visible; opacity: 1; transition: opacity var(--m-mid) var(--ease); }
 .compare.near .scene { --z: var(--near); }
 .lay { position: absolute; inset: 0; overflow: hidden; }
 .lay + .lay { clip-path: inset(0 0 0 var(--at)); }
-.lay img { height: 100%; object-fit: cover; object-position: var(--focus); transform-origin: var(--focus); transform: scale(var(--z)); transition: transform var(--m-slow) var(--ease); }
+.lay img { height: 100%; object-fit: cover; object-position: 50% 95%; transform-origin: var(--focus); transform: scale(var(--z)); transition: transform var(--m-slow) var(--ease); }
 .scene::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: var(--gold); pointer-events: none; }
 .knob { position: absolute; z-index: 1; top: 50%; left: var(--at); display: grid; place-items: center; width: var(--target-main); height: var(--target-main); margin: calc(var(--target-main) / -2); border-radius: 50%; background: var(--gold); color: var(--ink); pointer-events: none; }
 .scene:has(input:focus-visible) .knob { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--gold); }
@@ -224,7 +224,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 
 <main id="main">
 <section class="hero" id="top" aria-label="Xenosaga Episode I on PC">
-  <div class="film"><img class="on" src="media/hero-1.webp" width="1920" height="1080" alt="Shion runs out of a tunnel of light toward you, onto a dark catapult deck."><img data-src="media/hero-2.webp" width="1920" height="1080" alt="Shion in the doorway of a shuttle in its dock."><img data-src="media/hero-3.webp" width="1920" height="1080" alt="Shion in the Elsa's restaurant."><img data-src="media/hero-4.webp" width="1920" height="1080" alt="Shion on the Elsa's bridge."><img data-src="media/hero-5.webp" width="1920" height="1080" alt="Shion on a walkway in the city."><img data-src="media/hero-6.webp" width="1920" height="1080" alt="Shion at the Durandal's dock."></div>
+  <div class="film"><img class="on" src="media/hero-1.webp" width="1920" height="1080" alt="Shion runs toward you along a lit walkway above a dark catapult deck."><img data-src="media/hero-2.webp" width="1920" height="1080" alt="Shion in the doorway of a shuttle in its dock."><img data-src="media/hero-3.webp" width="1920" height="1080" alt="Shion in the Elsa's restaurant."><img data-src="media/hero-4.webp" width="1920" height="1080" alt="Shion on the Elsa's bridge."><img data-src="media/hero-5.webp" width="1920" height="1080" alt="Shion on a walkway in the city."><img data-src="media/hero-6.webp" width="1920" height="1080" alt="Shion at the Durandal's dock."></div>
   <div class="in">
     <h1>Xenosaga Episode&nbsp;I</h1>
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
@@ -237,27 +237,27 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 
 <section id="graphics"><div class="in">
   <div class="head"><h2>New graphics</h2>
-    <p>The original models and scenes at your screen's full resolution and frame rate, with real shadows and sharper textures. Shown here is the Remastered preset, which adds rim and bounce light, glow, mirroring floors and relief in walls and clothes. You can switch back to the PlayStation 2 look at any time.</p></div>
+    <p>The original models and scenes at your screen's full resolution and frame rate, with sharper textures and real shadows that fall the way each place is lit. Shown here is the Remastered preset, which adds rim and bounce light, glow, mirroring floors and relief in walls and clothes. You can switch back to the PlayStation 2 look at any time.</p></div>
   <div class="media compare">
-    <div class="scene on" style="--focus: 50% 47%">
+    <div class="scene on" style="--focus: 50% 37%">
       <div class="lay"><img src="media/look-shuttle-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock, with Shion in the doorway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 50%">
+    <div class="scene" style="--focus: 50% 41%">
       <div class="lay"><img src="media/look-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion in the Elsa's restaurant, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 62%">
+    <div class="scene" style="--focus: 50% 55%">
       <div class="lay"><img src="media/look-bridge-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on the Elsa's bridge, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 62%">
+    <div class="scene" style="--focus: 50% 55%">
       <div class="lay"><img src="media/look-city-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on a walkway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
@@ -353,7 +353,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 <section id="features"><div class="in">
   <div class="head"><h2>All features</h2></div>
   <div class="list cols">
-    <div class="third"><h3>Display</h3><ul><li>Any resolution and frame rate</li><li>Widescreen and ultrawide, up to 24:9</li><li>Moving shadows</li><li>Enhanced textures and skies</li><li>Original graphics with optional CRT filter</li></ul></div>
+    <div class="third"><h3>Display</h3><ul><li>Any resolution and frame rate</li><li>Widescreen and ultrawide, up to 24:9</li><li>Shadows that follow each area's light</li><li>Enhanced textures and skies</li><li>Original graphics with optional CRT filter</li></ul></div>
     <div class="third"><h3>Controls</h3><ul><li>Mouse, keyboard and gamepads</li><li>Click to walk, talk and open doors</li><li>All keys and buttons can be changed</li><li>Button hints match your controller</li><li>Fast-forward</li></ul></div>
     <div class="third"><h3>Saving</h3><ul><li>Save almost anywhere</li><li>Autosave when you enter a room</li><li>Quicksave and quickload</li><li>Import PlayStation 2 and PCSX2 saves</li><li>New Game+</li></ul></div>
     <div class="third"><h3>Playing</h3><ul><li>Minimap and goal reminder</li><li>Heal the party without opening the menu</li><li>Turn order and enemy health in battle</li><li>Reread earlier dialogue</li><li>Cheats</li></ul></div>
