@@ -127,13 +127,14 @@ main > section { padding-top: var(--gap); }
 .media { position: relative; overflow: hidden; border-radius: var(--r-media); background: var(--steel); }
 
 /* PlayStation 2 against Remastered */
-.compare { --near: 2.5; aspect-ratio: 16 / 10; }
-.scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--m-mid) var(--ease), visibility 0s var(--m-mid); --at: 50%; --z: 1; }
+/* a 100% crop: one pixel of the 2560 x 1920 picture on one of the page (--w its width, --y the height in it that is centered); .whole shows all of it */
+.compare { container-type: size; aspect-ratio: 16 / 10; }
+.scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--m-mid) var(--ease), visibility 0s var(--m-mid); --at: 50%; }
 .scene.on { visibility: visible; opacity: 1; transition: opacity var(--m-mid) var(--ease); }
-.compare.near .scene { --z: var(--near); }
 .lay { position: absolute; inset: 0; overflow: hidden; }
 .lay + .lay { clip-path: inset(0 0 0 var(--at)); }
-.lay img { height: 100%; object-fit: cover; object-position: 50% 95%; transform-origin: var(--focus); transform: scale(var(--z)); transition: transform var(--m-slow) var(--ease); }
+.lay img { --w: 2560px; position: absolute; left: calc(50cqw - var(--w) / 2); top: clamp(100cqh - var(--w) * .75, 50cqh - var(--w) * .75 * var(--y, .5), 0px); width: var(--w); max-width: none; height: auto; aspect-ratio: 4 / 3; }
+.whole .lay img { --w: 100cqw; --y: 1; }
 .scene::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--at); width: 2px; margin-left: -1px; background: var(--gold); pointer-events: none; }
 .knob { position: absolute; z-index: 1; top: 50%; left: var(--at); display: grid; place-items: center; width: var(--target-main); height: var(--target-main); margin: calc(var(--target-main) / -2); border-radius: 50%; background: var(--gold); color: var(--ink); pointer-events: none; }
 .scene:has(input:focus-visible) .knob { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--gold); }
@@ -206,7 +207,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 .fade { animation: fade var(--m-mid) var(--ease); }
 @keyframes fade { from { opacity: 0; } }
 
-@media (max-width: 37.49em) { .compare { --near: 2; } .tag { top: var(--s-3); font-size: var(--t-body); } .frame b { font-size: var(--t-body); } }
+@media (max-width: 37.49em) { .compare { aspect-ratio: 4 / 5; } .compare.whole { aspect-ratio: 4 / 3; } .lay img { --w: 1280px; } .tag { top: var(--s-3); font-size: var(--t-body); } .frame b { font-size: var(--t-body); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0s !important; animation: none !important; } }
 </style>
 </head>
@@ -239,25 +240,25 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
   <div class="head"><h2>New graphics</h2>
     <p>The original models and scenes at your screen's full resolution and frame rate, with sharper textures and real shadows that fall the way each place is lit. Shown here is the Remastered preset, which adds rim and bounce light, glow, mirroring floors and relief in walls and clothes. You can switch back to the PlayStation 2 look at any time.</p></div>
   <div class="media compare">
-    <div class="scene on" style="--focus: 50% 37%">
+    <div class="scene on">
       <div class="lay"><img src="media/look-shuttle-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock, with Shion in the doorway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 41%">
+    <div class="scene">
       <div class="lay"><img src="media/look-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion in the Elsa's restaurant, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 55%">
+    <div class="scene">
       <div class="lay"><img src="media/look-bridge-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on the Elsa's bridge, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
       <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the Remastered preset">
     </div>
-    <div class="scene" style="--focus: 50% 55%">
+    <div class="scene">
       <div class="lay"><img src="media/look-city-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on a walkway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
       <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
       <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
@@ -268,7 +269,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
   <div class="under">
     <div class="seg scenes" role="group" aria-label="Scene"><button type="button" aria-pressed="true">Shuttle</button><button type="button" aria-pressed="false">Restaurant</button><button type="button" aria-pressed="false">Bridge</button><button type="button" aria-pressed="false">City</button></div>
     <p>Drag the line, or use the arrow keys, to compare.</p>
-    <div class="seg"><button type="button" class="near" aria-pressed="false">Close up</button></div>
+    <div class="seg size" role="group" aria-label="Size"><button type="button" aria-pressed="true">100% crop</button><button type="button" aria-pressed="false">Whole picture</button></div>
   </div>
 </div></section>
 
@@ -422,7 +423,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
   }
 
   // The picture: one scene at a time, the line wherever the reader puts it, close up on demand
-  const box = one('.compare'), scenes = all('.scene', box), knob = one('.knob', box), sceneBtns = all('.scenes button'), near = one('.near');
+  const box = one('.compare'), scenes = all('.scene', box), knob = one('.knob', box), sceneBtns = all('.scenes button'), sizeBtns = all('.size button');
   const setAt = (s, v) => {
     s.style.setProperty('--at', v + '%'); knob.style.setProperty('--at', v + '%');
     const [a, b] = all('.tag', s); a.style.opacity = clamp((v - 22) / 8); b.style.opacity = clamp((78 - v) / 8);
@@ -432,7 +433,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
     sceneBtns.forEach(o => o.setAttribute('aria-pressed', o === b)); scenes.forEach((s, j) => s.classList.toggle('on', j === k));
     all('img', scenes[k]).forEach(i => i.loading = 'eager'); setAt(scenes[k], +one('input', scenes[k]).value);
   });
-  near.onclick = () => { const on = near.getAttribute('aria-pressed') !== 'true'; near.setAttribute('aria-pressed', on); box.classList.toggle('near', on); };
+  sizeBtns.forEach((b, i) => b.onclick = () => { sizeBtns.forEach(o => o.setAttribute('aria-pressed', o === b)); box.classList.toggle('whole', i === 1); });
 
   // Clips: play muted while on screen when motion is welcome; each has its own Play/Pause button
   const see = new IntersectionObserver(es => es.forEach(({ target: v, isIntersecting: on }) => { if (on && !v.dataset.off) v.play().catch(() => {}); else v.pause(); }), { threshold: .25 });
