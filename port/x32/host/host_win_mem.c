@@ -277,6 +277,10 @@ x32p x32h_mmap(x32p addr, uint32_t len, int prot, int flags, int fd, int64_t off
         host_set_errno(22);
         return (x32p)-1;
     }
+    if ((flags & L_MAP_FIXED_NOREPLACE) && addr && host_range_owned(a, (uint32_t)glen)) {
+        host_set_errno(17);   /* EEXIST: malloc grows into its range later, the region allocator owns its own */
+        return (x32p)-1;
+    }
     AcquireSRWLockExclusive(&wmu);
     int r = 0;
     if (flags & L_MAP_FIXED_NOREPLACE)

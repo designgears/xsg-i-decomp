@@ -29,6 +29,13 @@ extern const uint32_t x32_nfn;
 extern int host_argc;     /* main's, for /proc/self/cmdline where there is no /proc (host_sys.c) */
 extern char **host_argv;
 
+/* a range the host hands out itself (the program's data, malloc, the region allocator): no fixed mmap may take it */
+static inline int host_range_owned(uint32_t a, uint32_t len)
+{
+    uint64_t e = (uint64_t)a + len;
+    return (a < 0x10000000u && e > W_IMAGE) || (a < W_HEAP_END && e > W_HEAP) || (a < W_MAPS_END && e > W_MAPS);
+}
+
 #define P(off) ((void *)(x32_base + (uint32_t)(off)))
 #define OFF(p) ((uint32_t)((char *)(p) - x32_base))
 

@@ -191,6 +191,12 @@ x32p x32h_mmap(x32p addr, uint32_t len, int prot, int flags, int fd, int64_t off
         host_set_errno(22);
         return (x32p)-1;
     }
+    /* The whole window is reserved, so the kernel would take any fixed place; NOREPLACE must not be given what the
+     * program's data, malloc (which grows into its range later) or the region allocator own. */
+    if ((flags & L_MAP_FIXED_NOREPLACE) && addr && host_range_owned(a, len)) {
+        host_set_errno(17);   /* EEXIST */
+        return (x32p)-1;
+    }
     if (wfix(a, len, prot_native(prot), nf, flags & L_MAP_ANONYMOUS ? -1 : fd, (off_t)off) == MAP_FAILED) {
         int e = errno;
         if (!fixed || !addr)

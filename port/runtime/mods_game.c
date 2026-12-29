@@ -85,9 +85,11 @@ static uint32_t rest_place(const char *file, uint32_t n)
             break;              /* (the file grew since: a new place, the old one stays unused) */
         }
     if (!g_room && !g_room_tried) {
-        static const uint32_t at[] = {0x50000000u, 0x60000000u, 0x44000000u};   /* free in all builds' layouts */
+        /* the first three are free in the native builds; the x32 builds keep malloc there (port/x32/host/host.h)
+         * and refuse them, and have the fourth free, between the scratchpad and their mmap range */
+        static const uint32_t at[] = {0x50000000u, 0x60000000u, 0x44000000u, 0x74000000u};
         g_room_tried = 1;
-        for (int k = 0; k < 3 && !g_room; k++)
+        for (int k = 0; k < 4 && !g_room; k++)
             if (xsg_map_at(at[k], REST_ROOM))
                 g_room = at[k];
         xsg_logf(g_room ? "[mods] room for big models: %u MB at 0x%08x\n" : "[mods] no room for big models could be had\n",
