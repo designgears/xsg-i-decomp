@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xenosaga Episode I on PC</title>
-<meta name="description" content="Play Xenosaga Episode I natively on Linux, Windows and Mac. A free fan project; you need your own copy of the game.">
+<title>Xenosaga Episode I Redux</title>
+<meta name="description" content="Xenosaga Episode I Redux: play the game natively on Linux, Windows and Mac. A free fan project; you need your own copy of the game.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#05080d">
-<meta property="og:title" content="Xenosaga Episode I on PC">
+<meta property="og:title" content="Xenosaga Episode I Redux">
 <meta property="og:description" content="Play it natively on Linux, Windows and Mac. A free fan project; you need your own copy of the game.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://designgears.github.io/xenosaga-pc/">
-<meta property="og:image" content="https://designgears.github.io/xenosaga-pc/media/card.jpg">
+<meta property="og:url" content="https://designgears.github.io/xenosaga-redux/">
+<meta property="og:image" content="https://designgears.github.io/xenosaga-redux/media/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="media/hero-1.webp" as="image">
@@ -90,6 +90,10 @@ button { font: inherit; color: inherit; }
 .bar { position: sticky; top: 0; z-index: 30; background: var(--veil); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--edge); }
 .bar .in { display: flex; align-items: center; gap: var(--s-2); min-height: var(--bar); }
 .mark { display: inline-flex; align-items: center; min-height: var(--target); margin-right: auto; color: var(--text); font: 600 var(--t-title)/1 var(--display); text-decoration: none; white-space: nowrap; }
+/* the REDUX mark, as in the game's title: as tall as the letters beside it, its slash past them */
+.mark svg { width: 4.6em; height: 1.86em; margin-left: .1em; }
+h1 svg { display: inline-block; width: 2.94em; height: 1.19em; vertical-align: -.154em; margin: -.3em 0 0 -.1em; overflow: visible; }
+@media (max-width: 37.49em) { .mark { flex-direction: column; align-items: flex-start; justify-content: center; font-size: 1.125rem; } .mark svg { margin: 0 0 0 -.1em; } }
 .bar ul { display: flex; list-style: none; }
 .bar nav a { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--s-3); color: var(--soft); text-decoration: none; transition: color var(--m-fast) var(--ease); }
 .bar nav a:hover { color: var(--text); }
@@ -126,7 +130,7 @@ main > section { padding-top: var(--gap); }
 @media (max-width: 37.49em) { .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); } .under > .seg { width: 100%; } }
 .media { position: relative; overflow: hidden; border-radius: var(--r-media); background: var(--steel); }
 
-/* PlayStation 2 against Remastered */
+/* PlayStation 2 against Redux */
 /* a 100% crop: one pixel of the 2560 x 1920 picture on one of the page (--w its width, --y the height in it that is centered); .whole shows all of it */
 .compare { container-type: size; aspect-ratio: 16 / 10; }
 .scene { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--m-mid) var(--ease), visibility 0s var(--m-mid); --at: 50%; }
@@ -212,10 +216,11 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="redux-x" gradientUnits="userSpaceOnUse" x1="350" y1="-40" x2="240" y2="140"><stop offset="0" stop-color="#ffd34a"/><stop offset=".35" stop-color="#f5792a"/><stop offset=".6" stop-color="#c8248a"/><stop offset=".8" stop-color="#6a3bd0"/><stop offset="1" stop-color="#1fb4e6"/></linearGradient><symbol id="redux" viewBox="8 12 420 170"><g transform="translate(46 60) skewX(-14)"><path transform="translate(0 0)" d="M0 0H47L60 13V47L50 58L62 100H39L29 62H22V100H0ZM22 18V45H38V18Z" fill-rule="evenodd" fill="currentColor"/><path transform="translate(68 0)" d="M0 0H52L48 18H22V41H45L41 58H22V82H52L48 100H0Z" fill-rule="evenodd" fill="currentColor"/><path transform="translate(126 0)" d="M0 0H46L61 15V85L46 100H0ZM22 18V82H39V18Z" fill-rule="evenodd" fill="currentColor"/><path transform="translate(195 0)" d="M0 0H22V82H39V0H61V85L46 100H15L0 85Z" fill-rule="evenodd" fill="currentColor"/><path d="M260 0H287L338 100H311Z" fill="currentColor"/><path d="M360 -42L309 58L216 138L283 43Z" fill="url(#redux-x)"/></g></symbol></defs></svg>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="bar"><div class="in">
-  <a class="mark" href="#top">Xenosaga I</a>
+  <a class="mark" href="#top" aria-label="Xenosaga I Redux">Xenosaga I<svg aria-hidden="true"><use href="#redux"/></svg></a>
   <button type="button" class="btn sm open-nav" aria-expanded="false" aria-controls="sections"><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14"/></svg>Sections</button>
   <nav id="sections" aria-label="Sections"><ul>
     <li><a href="#graphics">Graphics</a></li><li><a href="#camera">Camera</a></li><li><a href="#menus">Menus</a></li><li><a href="#battles">Battles</a></li><li><a href="#extras">Extras</a></li><li><a href="#features">Features</a></li>
@@ -224,13 +229,13 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 </div></header>
 
 <main id="main">
-<section class="hero" id="top" aria-label="Xenosaga Episode I on PC">
+<section class="hero" id="top" aria-label="Xenosaga Episode I Redux">
   <div class="film"><img class="on" src="media/hero-1.webp" style="object-position: 25% 50%" width="1920" height="1080" alt="Shion fires her cannon at a large robot, and the explosion lights the hall."><img data-src="media/hero-2.webp" style="object-position: 63% 50%" width="1920" height="1080" alt="A blue and white A.G.W.S. in a burst of blue light."><img data-src="media/hero-3.webp" width="1920" height="1080" alt="The Elsa flees through hyperspace with three fighters behind it."><img data-src="media/hero-4.webp" width="1920" height="1080" alt="chaos crouches in blue light as feathers fall around him."><img data-src="media/hero-5.webp" style="object-position: 58% 50%" width="1920" height="1080" alt="A close-up of KOS-MOS, with chaos behind her."><img data-src="media/hero-6.webp" style="object-position: 59% 50%" width="1920" height="1080" alt="Shion strikes a giant Gnosis in a shower of stars."></div>
   <div class="in">
-    <h1>Xenosaga Episode&nbsp;I</h1>
+    <h1 aria-label="Xenosaga Episode I Redux">Xenosaga Episode&nbsp;I <svg aria-hidden="true"><use href="#redux"/></svg></h1>
     <p>Now a native game on Linux, Windows and Mac. Free, for owners of the original disc.</p>
     <div class="row">
-      <div class="row"><a class="btn gold" href="#download">Download the game</a><a class="btn quiet" href="https://github.com/designgears/xenosaga-pc">View the source on GitHub</a></div>
+      <div class="row"><a class="btn gold" href="#download">Download the game</a><a class="btn quiet" href="https://github.com/designgears/xenosaga-redux">View the source on GitHub</a></div>
       <button type="button" class="btn sm quiet hold" hidden></button>
     </div>
   </div>
@@ -238,31 +243,31 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 
 <section id="graphics"><div class="in">
   <div class="head"><h2>New graphics</h2>
-    <p>The original models and scenes at your screen's full resolution and frame rate, with sharper textures and real shadows that fall the way each place is lit. Shown here is the Remastered preset, where spells and explosions light up the people around them, floors mirror the room, hair and metal shine, and light hangs in the air under lamps. You can switch back to the PlayStation 2 look at any time.</p></div>
+    <p>The original models and scenes at your screen's full resolution and frame rate, with sharper textures and real shadows that fall the way each place is lit. Shown here is the Redux preset, where spells and explosions light up the people around them, floors mirror the room, hair and metal shine, and light hangs in the air under lamps. You can switch back to the PlayStation 2 look at any time.</p></div>
   <div class="media compare">
     <div class="scene on">
       <div class="lay"><img src="media/look-shuttle-ps2.webp" width="1440" height="1080" alt="A shuttle in its dock, with Shion in the doorway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
-      <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
-      <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the Remastered preset">
+      <div class="lay"><img src="media/look-shuttle-new.webp" width="2560" height="1920" alt="A shuttle in its dock, with Shion in the doorway, with the new graphics at the Redux preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
+      <span class="tag">PlayStation 2</span><span class="tag">Redux</span>
+      <input type="range" min="0" max="100" value="50" aria-label="A shuttle in its dock, with Shion in the doorway: compare the PlayStation 2 graphics with the Redux preset">
     </div>
     <div class="scene">
       <div class="lay"><img src="media/look-restaurant-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion in the Elsa's restaurant, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
-      <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
-      <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the Remastered preset">
+      <div class="lay"><img src="media/look-restaurant-new.webp" width="2560" height="1920" loading="lazy" alt="Shion in the Elsa's restaurant, with the new graphics at the Redux preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
+      <span class="tag">PlayStation 2</span><span class="tag">Redux</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion in the Elsa's restaurant: compare the PlayStation 2 graphics with the Redux preset">
     </div>
     <div class="scene">
       <div class="lay"><img src="media/look-bridge-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on the Elsa's bridge, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
-      <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
-      <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the Remastered preset">
+      <div class="lay"><img src="media/look-bridge-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on the Elsa's bridge, with the new graphics at the Redux preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
+      <span class="tag">PlayStation 2</span><span class="tag">Redux</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion on the Elsa's bridge: compare the PlayStation 2 graphics with the Redux preset">
     </div>
     <div class="scene">
       <div class="lay"><img src="media/look-city-ps2.webp" width="1440" height="1080" loading="lazy" alt="Shion on a walkway, as the PlayStation 2 drew it: blurred, with jagged edges."></div>
-      <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics at the Remastered preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
-      <span class="tag">PlayStation 2</span><span class="tag">Remastered</span>
-      <input type="range" min="0" max="100" value="50" aria-label="Shion on a walkway: compare the PlayStation 2 graphics with the Remastered preset">
+      <div class="lay"><img src="media/look-city-new.webp" width="2560" height="1920" loading="lazy" alt="Shion on a walkway, with the new graphics at the Redux preset: sharp and smooth, with light on the edges and relief in the surfaces."></div>
+      <span class="tag">PlayStation 2</span><span class="tag">Redux</span>
+      <input type="range" min="0" max="100" value="50" aria-label="Shion on a walkway: compare the PlayStation 2 graphics with the Redux preset">
     </div>
     <span class="knob" aria-hidden="true"><svg width="22" height="14" viewBox="0 0 22 14" fill="currentColor"><path d="M0 7l6-6v12zM22 7l-6-6v12z"/></svg></span>
   </div>
@@ -359,7 +364,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
     <div class="third"><h3>Saving</h3><ul><li>Save almost anywhere</li><li>Autosave when you enter a room</li><li>Quicksave and quickload</li><li>Import PlayStation 2 and PCSX2 saves</li><li>New Game+</li></ul></div>
     <div class="third"><h3>Playing</h3><ul><li>Minimap and goal reminder</li><li>Heal the party without opening the menu</li><li>Turn order and enemy health in battle</li><li>Reread earlier dialogue</li><li>Cheats</li></ul></div>
     <div class="third"><h3>Accessibility and languages</h3><ul><li>Menus in English, German, French, Italian, Spanish and Brazilian Portuguese</li><li>Menus and battles read aloud</li><li>Larger text and subtitle background</li><li>Less screen shake and flashing</li><li>Color-blind-safe markers</li></ul></div>
-    <div class="third"><h3>Mods</h3><ul><li>Translations</li><li>Textures and 3D models</li><li>Music, sound and movies</li><li>Items, enemies and shops</li><li><a href="https://github.com/designgears/xenosaga-pc/blob/HEAD/port/docs/MODS.md">Read the modding guide</a></li></ul></div>
+    <div class="third"><h3>Mods</h3><ul><li>Translations</li><li>Textures and 3D models</li><li>Music, sound and movies</li><li>Items, enemies and shops</li><li><a href="https://github.com/designgears/xenosaga-redux/blob/HEAD/port/docs/MODS.md">Read the modding guide</a></li></ul></div>
   </div>
 </div></section>
 
@@ -367,8 +372,8 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
   <div>
     <h2>Download</h2>
     <p>Put your disc image next to the game and start it. That is all the setup there is.</p>
-    <div class="row"><a class="btn gold" href="https://github.com/designgears/xenosaga-pc/releases/latest">Download the latest release</a></div>
-    <p class="note">From the project's releases page on GitHub. Not tested yet: HDR, Steam Deck and RetroAchievements. <a href="https://github.com/designgears/xenosaga-pc/issues">Report a problem</a></p>
+    <div class="row"><a class="btn gold" href="https://github.com/designgears/xenosaga-redux/releases/latest">Download the latest release</a></div>
+    <p class="note">From the project's releases page on GitHub. Not tested yet: HDR, Steam Deck and RetroAchievements. <a href="https://github.com/designgears/xenosaga-redux/issues">Report a problem</a></p>
   </div>
   <dl>
     <div><dt>Your disc</dt><dd>The North American version (SLUS-20469) as an .iso, .chd, .cso, .zso or .bin/.cue file. No game data is included.</dd></div>
@@ -381,7 +386,7 @@ dialog button { position: absolute; right: max(var(--s-4), env(safe-area-inset-r
 
 <footer><div class="in">
   <p>An unofficial fan project, not affiliated with the owners of Xenosaga. The game and everything in it belong to them. Some pictures show later parts of the story.</p>
-  <p>Free software under the GNU GPL, version 3 (<a href="https://github.com/designgears/xenosaga-pc/blob/HEAD/NOTICE.md">read the license</a>). Built on decompilation work begun by OpokXeno and contributors. Made with AI assistance.</p>
+  <p>Free software under the GNU GPL, version 3 (<a href="https://github.com/designgears/xenosaga-redux/blob/HEAD/NOTICE.md">read the license</a>). Built on decompilation work begun by OpokXeno and contributors. Made with AI assistance.</p>
 </div></footer>
 
 <dialog aria-label="Picture"><img alt=""><button type="button" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m2 2 14 14M16 2 2 16"/></svg></button></dialog>
