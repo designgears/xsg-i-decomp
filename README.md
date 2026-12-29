@@ -37,7 +37,10 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 
 | PlayStation 2 picture | New graphics engine |
 | --- | --- |
-| <img src="docs/media/look-city-ps2.webp" width="420" alt="The city as the PlayStation 2 drew it"> | <img src="docs/media/look-city-new.webp" width="420" alt="The same place in the new graphics engine"> |
+| <img src="docs/media/crop-city-ps2.webp" width="420" alt="Shion in the city as the PlayStation 2 drew it, a 100% crop"> | <img src="docs/media/crop-city-new.webp" width="420" alt="The same crop in the new graphics engine"> |
+| <img src="docs/media/crop-shuttle-ps2.webp" width="420" alt="Shion in a shuttle's doorway as the PlayStation 2 drew it, a 100% crop"> | <img src="docs/media/crop-shuttle-new.webp" width="420" alt="The same crop in the new graphics engine"> |
+
+100% crops of a 2560 × 1920 picture, the new one at the Remastered preset.
 
 - **Picture:** wide screens up to 24:9, frame rates up to your display's, higher resolutions, sharper textures and skies,
   and a photo mode. The new graphics engine (a preview) adds shadows that fall the way each place is lit,
