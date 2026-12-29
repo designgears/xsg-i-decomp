@@ -224,10 +224,11 @@ static void open_tag(sceVif1Packet *p, unsigned id, unsigned opt)
 }
 void sceVif1PkCnt(sceVif1Packet *p, unsigned opt) { open_tag(p, 0x10000000, opt); }
 void sceVif1PkEnd(sceVif1Packet *p, unsigned opt) { open_tag(p, 0x70000000, opt); }
+/* (a mod's part can be longer than the tag's 16 bits: the ten unused bits above them go on, gs_bridge.cpp RunChannel) */
 void sceVif1PkRef(sceVif1Packet *p, void *addr, unsigned size, unsigned o1, unsigned o2, unsigned f)
 {
     close_tag(p);
-    p->pCurrent[0] = 0x30000000 | (size & 0xffff) | (f ? 0x80000000u : 0);
+    p->pCurrent[0] = 0x30000000 | (size & 0x3ffffff) | (f ? 0x80000000u : 0);
     p->pCurrent[1] = (unsigned)(uintptr_t)addr;
     p->pCurrent[2] = o1;
     p->pCurrent[3] = o2;

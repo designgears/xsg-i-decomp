@@ -70,20 +70,26 @@ void xsg_mod_refresh(void)
  * The game is handed the first only.  The rest goes to memory of the port's own, outside the PS2's (DMA and
  * VIF take an address there as the host's, gs_bridge.cpp Ptr), once for each file, as it never changes; and
  * the offsets are made to reach it as the first is read (xsg_mod_read).  Without such a file nothing is mapped. */
-#define REST_ROOM 0x04000000u
+#define REST_ROOM 0x08000000u
+#define REST_FILES 256
 static uint32_t g_room, g_room_used;
 static int g_room_tried;
-static struct { char *file; uint32_t at, size; } g_rest[64];
+static struct { char *file; uint32_t at, size; } g_rest[REST_FILES];
+
+/* the file's place in g_rest, or the first free one (REST_FILES: none is left) */
+static int rest_slot(const char *file)
+{
+    int i = 0;
+    while (i < REST_FILES && g_rest[i].file && strcmp(g_rest[i].file, file))
+        i++;
+    return i;
+}
 
 static uint32_t rest_place(const char *file, uint32_t n)
 {
-    int i = 0;
-    for (; i < 64 && g_rest[i].file; i++)
-        if (!strcmp(g_rest[i].file, file)) {
-            if (n <= g_rest[i].size)
-                return g_rest[i].at;
-            break;              /* (the file grew since: a new place, the old one stays unused) */
-        }
+    const int i = rest_slot(file);
+    if (i < REST_FILES && g_rest[i].file && n <= g_rest[i].size)
+        return g_rest[i].at;    /* (a file that grew since gets a new place, the old one stays unused) */
     if (!g_room && !g_room_tried) {
         /* the first three are free in the native builds; the x32 builds keep malloc there (port/x32/host/host.h)
          * and refuse them, and have the fourth free, between the scratchpad and their mmap range */
@@ -96,7 +102,7 @@ static uint32_t rest_place(const char *file, uint32_t n)
                  REST_ROOM >> 20, g_room);
     }
     n = (n + 63) & ~63u;
-    if (!g_room || i == 64 || REST_ROOM - g_room_used < n)
+    if (!g_room || i == REST_FILES || REST_ROOM - g_room_used < n)
         return 0;
     if (!g_rest[i].file)
         g_rest[i].file = strdup(file);
@@ -104,6 +110,50 @@ static uint32_t rest_place(const char *file, uint32_t n)
     g_rest[i].size = n;
     g_room_used += n;
     return g_rest[i].at;
+}
+
+/* the size of the rest of a file in two, 0 for a plain one */
+static uint32_t rest_size(const char *file)
+{
+    unsigned char t[16];
+    uint32_t head, n;
+    long size = 0;
+    FILE *f = xsg_mods_fopen(file, "rb");
+    const int two = f && !fseek(f, -16, SEEK_END) && (size = ftell(f)) >= 0 && fread(t, 1, 16, f) == 16 && !memcmp(t + 8, "XSGRELOC", 8);
+    if (f)
+        fclose(f);
+    if (!two)
+        return 0;
+    memcpy(&head, t, 4);
+    memcpy(&n, t + 4, 4);
+    const unsigned long long left = 4ull * n + head;
+    return left < (unsigned long long)size ? (uint32_t)(size - left) : 0;
+}
+
+/* Room for the made model `path` and all that go with it, a body with its faces and those with their other bodies: the
+ * disc's face on a mod's body, or a mod's on the disc's, would be drawn with the other's pictures. */
+static int rest_together(const char *path)
+{
+    char file[1800];
+    unsigned long long need = 0;
+    int files = 0, used = rest_slot("");
+    for (int k = 0; xsg_mods_models_with(path, k, file, sizeof file); k++) {
+        const uint32_t n = file[0] ? rest_size(file) : 0;
+        const int i = rest_slot(file);
+        if (n && !(i < REST_FILES && g_rest[i].file && n <= g_rest[i].size))
+            need += (n + 63ull) & ~63ull, files++;
+    }
+    if (need > REST_ROOM - g_room_used || used + files > REST_FILES) {
+        xsg_logf("[mods] %s: the mod's is not used, there is no more room for big models (it and the models shown with it "
+                 "take %llu KB, %u KB are left); the disc's is used\n", path, need >> 10, (REST_ROOM - g_room_used) >> 10);
+        return 0;
+    }
+    for (int k = 0; files && xsg_mods_models_with(path, k, file, sizeof file); k++) {
+        const uint32_t n = file[0] ? rest_size(file) : 0;
+        if (n && !rest_place(file, n))
+            return 0;           /* (no room could be had at all: rest_place says so) */
+    }
+    return 1;
 }
 
 /* 0: f is a plain file; 1: in two, its rest put in place; -1: in two but broken or no room (the disc's file is used) */
@@ -214,6 +264,8 @@ int xsg_mod_open(const char *path)
     }
     /* a model a mod has as a .glb, made into the disc's kind (mods_models.c) */
     const int made = xsg_mods_models_file(path, file, sizeof file, from, sizeof from);
+    if (made && !rest_together(path))
+        return -1;
     if (made || xsg_mods_find(rel, file, sizeof file)) {
         FILE *f = xsg_mods_fopen(file, "rb");
         long size = -1;

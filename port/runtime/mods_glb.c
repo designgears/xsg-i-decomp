@@ -24,7 +24,6 @@
 
 #define AREA 0x3800u            /* the model's texture area in the GS's memory, in blocks */
 #define AREA_BLOCKS 0x800u
-#define AREA_PAGES (AREA_BLOCKS / 32)
 #define BONE0 732u
 #define MAX_BATCH 33
 #define MAX_BATCH_TWO 17
@@ -356,25 +355,30 @@ static uint8_t *vram_picture(C *c, const Vram *v, Tex0 t, Window wi)
     return out;
 }
 
-/* the pages of the texture area a TEX0 and CLAMP read: the picture's window and its colour table (footprint) */
-static void footprint(C *c, uint64_t t0, uint64_t cl, uint64_t pages[8])
+static void set_block(uint64_t *bits, uint32_t b) { bits[b / 64] |= 1ull << (b % 64); }
+
+/* the blocks of the texture area a TEX0 and CLAMP read: the picture's window and its colour table (footprint) */
+static void footprint(C *c, uint64_t t0, uint64_t cl, uint64_t *bits)
 {
     const Tex0 t = tex0_of(t0);
     const Window w = window_of(t, cl);
     const uint32_t tbw = t.tbw ? t.tbw : 1;
+    const uint32_t bx = t.psm == T4 ? 32 : t.psm == T8 || t.psm == CT16 ? 16 : 8, by = t.psm == T8 || t.psm == T4 ? 16 : 8;
     int hi;
     if (t.psm != CT32 && t.psm != CT24 && t.psm != CT16 && t.psm != T8 && t.psm != T4)
         fail(c, "picture format %u", t.psm);
-    for (uint32_t y = w.y; y < w.y + w.h; y += 8)
-        for (uint32_t x = w.x; x < w.x + w.w; x += 8) {
-            const uint32_t p = address(c, t.tbp, tbw, x, y, (int)t.psm, &hi) >> 13;
-            pages[p / 64] |= 1ull << (p % 64);
+    for (uint32_t y = w.y / by * by; y < w.y + w.h; y += by)
+        for (uint32_t x = w.x / bx * bx; x < w.x + w.w; x += bx) {
+            const uint32_t b = address(c, t.tbp, tbw, x, y, (int)t.psm, &hi) >> 8;
+            if (b < AREA_BLOCKS)
+                set_block(bits, b);
         }
     if (t.psm == T8 || t.psm == T4)
-        for (uint32_t y = 0; y <= 8; y += 8)
-            for (uint32_t x = 0; x <= 8; x += 8) {
-                const uint32_t p = address(c, t.cbp, 1, x, y, t.cpsm == CT16 ? CT16 : CT32, &hi) >> 13;
-                pages[p / 64] |= 1ull << (p % 64);
+        for (uint32_t y = 0; y < (t.psm == T8 ? 16u : 2u); y += 8)
+            for (uint32_t x = 0; x < (t.psm == T8 ? 16u : 8u); x += 8) {
+                const uint32_t b = address(c, t.cbp, 1, x, y, t.cpsm == CT16 ? CT16 : CT32, &hi) >> 8;
+                if (b < AREA_BLOCKS)
+                    set_block(bits, b);
             }
 }
 
@@ -700,17 +704,23 @@ static Layout plain_default(uint32_t matfl)
 typedef struct { double pos[3], uv[2], col[4]; } SVert;
 typedef struct { uint64_t t0, cl; size_t at, n, shp; int keys; } Strip;
 typedef struct { Vec v; /* SVert */ Vec s; /* Strip */ Vec shp; /* double[4]: shapes 1 .. keys of each vertex */ uint64_t t0, cl; int colours, ints; } Strips;
+/* the picture a register batch changes to, as the .lex's own are written: relative to the area (relative) */
+static void regs_picture(const Batch *b, uint64_t *t0, uint64_t *cl)
+{
+    for (int k = 0; k < 3; k++)
+        if (b->reg[k] == 0x08) {
+            *cl = b->val[k];
+        } else if (b->reg[k] == 0x06 && (b->val[k] & 0x3FFF) >= AREA && (b->val[k] & 0x3FFF) < AREA + AREA_BLOCKS) {
+            const uint64_t v = b->val[k], tbp = v & 0x3FFF, cbp = v >> 37 & 0x3FFF;
+            *t0 = (v & ~(0x3FFFull | 0x3FFFull << 37)) | (tbp - AREA) | (cbp >= AREA ? cbp - AREA : cbp) << 37;
+        }
+}
+
 static void strip_one(C *c, void *ctx, const Batch *b)
 {
     Strips *s = ctx;
     if (b->regs) {
-        for (int k = 0; k < 3; k++)
-            if (b->reg[k] == 0x08) {
-                s->cl = b->val[k];
-            } else if (b->reg[k] == 0x06 && (b->val[k] & 0x3FFF) >= AREA && (b->val[k] & 0x3FFF) < AREA + AREA_BLOCKS) {
-                const uint64_t v = b->val[k], tbp = v & 0x3FFF, cbp = v >> 37 & 0x3FFF;
-                s->t0 = (v & ~(0x3FFFull | 0x3FFFull << 37)) | (tbp - AREA) | (cbp >= AREA ? cbp - AREA : cbp) << 37;
-            }
+        regs_picture(b, &s->t0, &s->cl);
         return;
     }
     Strip *st = PUSH(c, &s->s, Strip);
@@ -740,6 +750,28 @@ static Strips strips_of(C *c, const Block *blk)
     s.t0 = blk->tex0, s.cl = blk->clamp, s.colours = blk->colour_keys, s.ints = !(blk->flags & 7) && plain_layout(c, blk).ints;
     vif_batches(c, blk->geo, strip_one, &s);
     return s;
+}
+
+/* the blocks of the texture area a model reads (reads): each part's picture and those its register batches change to */
+typedef struct { uint64_t t0, cl, *bits; int changed; } Reads;
+static void read_one(C *c, void *ctx, const Batch *b)
+{
+    Reads *r = ctx;
+    if (b->regs) {
+        regs_picture(b, &r->t0, &r->cl), r->changed = 1;
+    } else if (r->changed && r->t0) {
+        footprint(c, r->t0, r->cl, r->bits), r->changed = 0;
+    }
+}
+static void model_reads(C *c, const Model *m, uint64_t *bits)
+{
+    for (int b = 0; b < m->nblocks; b++) {
+        const Block k = block_of(c, m, b);
+        Reads r = {k.tex0, k.clamp, bits, 0};
+        if (k.tex0)
+            footprint(c, k.tex0, k.clamp, bits);
+        vif_batches(c, k.geo, read_one, &r);
+    }
 }
 
 /* ---- JSON ------------------------------------------------------------------------------------------------------ */
@@ -1884,12 +1916,12 @@ typedef struct {
     const uint8_t *data;
     size_t size;
     int tag;                    /* -1: none (Python's None) */
-    uint64_t pages[8];          /* of the 512 of the GS's memory this upload writes */
+    uint64_t blocks[AREA_BLOCKS / 64];  /* those of the area it writes */
 } Up;
 
 typedef struct {
     Vec e;                      /* Up */
-    uint64_t free;              /* of the area's 64 pages */
+    uint64_t free[AREA_BLOCKS / 64];    /* the area's blocks new pictures may take */
     Vram vram;
 } Uploads;
 
@@ -1905,28 +1937,35 @@ static uint32_t crc32_of(const char *s)
 }
 static int name_tag(const char *name) { return (int)(crc32_of(name) & 0xFFFF); }
 
+/* the .xtx's uploads, without those this tool put in for the models named */
+static void uploads_read(C *c, Uploads *u, Bytes xtx, const char *const *models, int n)
+{
+    if (xtx.n < 3 || memcmp(xtx.p, "XTX", 3))
+        return;
+    const uint32_t count = u32at(c, xtx, 8), table = u32at(c, xtx, 12);
+    if ((uint64_t)table + 20ull * count > xtx.n)
+        fail(c, "the model's pictures (.xtx) are damaged");
+    for (uint32_t k = 0; k < count; k++) {
+        const uint8_t *r = xtx.p + table + 20 * k;
+        const uint32_t wd = rd32(r), h = (uint32_t)(r[4] | r[5] << 8), dbp = rd32(r + 8), qw = rd32(r + 12), at = rd32(r + 16);
+        const Bytes data = slice(xtx, at, (uint64_t)at + (uint64_t)qw * 16);
+        int tag = -1, again = 0;
+        if (u32at(c, data, 0) == SIGN_TAG)
+            tag = (int)u32at(c, data, 4);
+        for (int i = 0; i < n; i++)
+            again |= tag == name_tag(models[i]);
+        if (again)
+            continue;
+        Up *e = PUSH(c, &u->e, Up);
+        e->wd = wd, e->h = h, e->dbp = dbp, e->data = data.p, e->size = data.n, e->tag = tag;
+    }
+}
+
 static void uploads_init(C *c, Uploads *u, Bytes xtx, const char *model)
 {
     memset(u, 0, sizeof *u);
     vram_init(c, &u->vram);
-    if (xtx.n >= 3 && !memcmp(xtx.p, "XTX", 3)) {
-        const uint32_t n = u32at(c, xtx, 8), table = u32at(c, xtx, 12);
-        if ((uint64_t)table + 20ull * n > xtx.n)
-            fail(c, "the model's pictures (.xtx) are damaged");
-        for (uint32_t k = 0; k < n; k++) {
-            const uint8_t *r = xtx.p + table + 20 * k;
-            const uint32_t wd = rd32(r), h = (uint32_t)(r[4] | r[5] << 8), dbp = rd32(r + 8), qw = rd32(r + 12), at = rd32(r + 16);
-            const Bytes data = slice(xtx, at, (uint64_t)at + (uint64_t)qw * 16);
-            int tag = -1;
-            if (u32at(c, data, 0) == SIGN_TAG)
-                tag = (int)u32at(c, data, 4);
-            if (tag == name_tag(model))
-                continue;
-            Up *e = PUSH(c, &u->e, Up);
-            e->wd = wd, e->h = h, e->dbp = dbp, e->data = data.p, e->size = data.n, e->tag = tag;
-        }
-    }
-    u->free = ~0ull;
+    uploads_read(c, u, xtx, &model, 1);
     for (size_t k = 0; k < u->e.n; k++) {
         Up *e = &AT(u->e, Up, k);
         const uint32_t w = e->wd & 0xFFFF, bw = e->wd == w ? (w + 63) >> 6 : e->wd >> 16;
@@ -1936,59 +1975,78 @@ static void uploads_init(C *c, Uploads *u, Bytes xtx, const char *model)
         int hi;
         for (uint32_t y = 0; y < e->h; y += 8)
             for (uint32_t x = 0; x < w; x += 8) {
-                const uint32_t p = address(c, e->dbp >> 6, bw, x, y, CT32, &hi) >> 13;
-                e->pages[p / 64] |= 1ull << (p % 64);
+                const uint32_t b = address(c, e->dbp >> 6, bw, x, y, CT32, &hi) >> 8;
+                if (b < AREA_BLOCKS)
+                    set_block(e->blocks, b);
             }
     }
-    for (int b = 0; b < (int)AREA_BLOCKS; b++)       /* (only the area's pages are counted: block 0 is its start) */
-        if (u->vram.used[b / 64] >> (b % 64) & 1)
-            u->free &= ~(1ull << (b / 32));
 }
 
-static int popcount64(uint64_t v)
+static int count_bits(const uint64_t *v)
 {
     int n = 0;
-    for (; v; v &= v - 1)
-        n++;
+    for (uint32_t b = 0; b < AREA_BLOCKS; b++)
+        n += v[b / 64] >> (b % 64) & 1;
     return n;
 }
 
-static void uploads_release(C *c, Uploads *u, const uint64_t needed[8])
+/* room where no picture still in use lies (needed): the tool's uploads come after the disc's, so they overwrite what the
+ * disc's put there; a disc upload left with nothing read is taken out.  Another model's pictures this tool put in stay */
+static void uploads_release(C *c, Uploads *u, const uint64_t *needed)
 {
-    uint64_t ours = 0;
-    for (size_t k = 0; k < u->e.n; k++)
-        if (AT(u->e, Up, k).tag >= 0)
-            ours |= AT(u->e, Up, k).pages[0];
-    const uint64_t fr = ~needed[0] & ~ours;
-    if ((fr & ~u->free) == 0)
+    uint64_t fr[AREA_BLOCKS / 64], more[AREA_BLOCKS / 64];
+    int any = 0;
+    for (uint32_t i = 0; i < AREA_BLOCKS / 64; i++) {
+        fr[i] = ~needed[i];
+        for (size_t k = 0; k < u->e.n; k++)
+            if (AT(u->e, Up, k).tag >= 0)
+                fr[i] &= ~AT(u->e, Up, k).blocks[i];
+        more[i] = fr[i] & ~u->free[i];
+        any |= more[i] != 0;
+    }
+    if (!any)
         return;
     size_t kept = 0;
     for (size_t k = 0; k < u->e.n; k++) {
         const Up *e = &AT(u->e, Up, k);
         int reads = 0;
-        for (int i = 0; i < 8; i++)
-            reads |= (e->pages[i] & needed[i]) != 0;
+        for (uint32_t i = 0; i < AREA_BLOCKS / 64; i++)
+            reads |= (e->blocks[i] & needed[i]) != 0;
         if (e->tag >= 0 || reads)
             AT(u->e, Up, kept++) = *e;
     }
     char left[80] = "";
     if (kept != u->e.n)
         snprintf(left, sizeof left, "; %d of the disc's uploads are left out", (int)(u->e.n - kept));
-    say(c, "%d pages of the texture area that neither this model nor the others sharing its pictures read any more are used for new pictures%s",
-        popcount64(fr & ~u->free), left);
+    say(c, "%d KB of the texture area that neither this model nor its faces read any more are used for new pictures%s", count_bits(more) / 4, left);
     u->e.n = kept;
-    u->free = fr;
+    memcpy(u->free, fr, sizeof fr);
 }
 
+/* the first block a w x h CT32 picture fits at, or -1 */
 static int place(uint64_t *free, uint32_t w, uint32_t h)
 {
-    const uint32_t bw = (w + 63) / 64 ? (w + 63) / 64 : 1, rows = (h + 31) / 32 ? (h + 31) / 32 : 1, pages = bw * rows;
-    for (uint32_t p = 0; p + pages <= AREA_PAGES; p++) {
-        const uint64_t span = (pages >= 64 ? ~0ull : ((1ull << pages) - 1)) << p;
-        if ((*free & span) == span) {
-            *free &= ~span;
-            return (int)(p * 32);
+    const uint32_t bw = (w + 63) / 64;
+    uint16_t at[AREA_BLOCKS];   /* its blocks, from its first */
+    uint32_t n = 0, last = 0;
+    if (w * h / 64 > AREA_BLOCKS)
+        return -1;
+    for (uint32_t y = 0; y < h; y += 8)
+        for (uint32_t x = 0; x < w; x += 8) {
+            const uint32_t b = 32 * (y / 32 * bw + x / 64) + BLOCK32[y % 32 / 8][x % 64 / 8];
+            at[n++] = (uint16_t)b;
+            if (b > last)
+                last = b;
         }
+    for (uint32_t p = 0; p + last < AREA_BLOCKS; p++) {
+        uint32_t k = 0;
+        while (k < n && free[(p + at[k]) / 64] >> ((p + at[k]) % 64) & 1)
+            k++;
+        if (k < n)
+            continue;
+        for (k = 0; k < n; k++)
+            free[(p + at[k]) / 64] &= ~(1ull << ((p + at[k]) % 64));
+        return (int)p;
     }
     return -1;
 }
@@ -2006,9 +2064,14 @@ static void uploads_add(C *c, Uploads *u, const char *model, int dbp, uint32_t w
     e->wd = w | bw << 16, e->h = h, e->dbp = (uint32_t)dbp << 6, e->data = d, e->size = n, e->tag = name_tag(model);
 }
 
-/* the .xtx (Uploads.write), as Split.file() has it */
+/* the .xtx (Uploads.write), as Split.file() has it: the disc's uploads, then each model's, by the models' tags */
 static void uploads_write(C *c, Uploads *u, size_t room, uint8_t **out, size_t *out_n)
 {
+    for (size_t k = 1; k < u->e.n; k++)
+        for (size_t i = k; i > 0 && AT(u->e, Up, i).tag < AT(u->e, Up, i - 1).tag; i--) {
+            const Up t = AT(u->e, Up, i);
+            AT(u->e, Up, i) = AT(u->e, Up, i - 1), AT(u->e, Up, i - 1) = t;
+        }
     const size_t table = 16, ne = u->e.n, at = (table + 20 * ne + 15) & ~(size_t)15;
     size_t body = 0;
     for (size_t k = 0; k < ne; k++) {
@@ -2107,6 +2170,8 @@ typedef struct {
     Bytes png;
     const char *name;
     J *mat;                     /* its material, for the normals and metal and roughness beside it */
+    int64_t from[3];            /* the file's picture, normals, metal and roughness it is made of; -1: none */
+    const uint8_t *px;          /* a new one's small copy */
 } Picture;
 
 typedef struct { int tb, mi; const char *label; Vec tris; /* Tri, of all the file's vertices */ } Group;
@@ -2350,6 +2415,48 @@ static void picture_out(C *c, Imp *im, const Picture *p, const uint8_t *px)
         q->rgba = resize(c, p->w, p->h, p->rgba, q->w, q->h, 1);
 }
 
+/* the normals, metal and roughness of the disc's pictures a face keeps, by their keys on the other bodies it is shown on:
+ * a body's .xtx may hold the same picture a little different */
+static void maps_on_bodies(C *c, Imp *im, Picture **pictures, int nmat)
+{
+    for (int b = 0; b < im->in->nbodies; b++) {
+        Uploads u;
+        u.vram.mem = NULL;
+        for (int mi = 0; mi < nmat; mi++) {
+            const Picture *p = pictures[mi];
+            if (!p || p->kind != KEEP || !p->mat || (p->from[1] < 0 && p->from[2] < 0))
+                continue;
+            if (!u.vram.mem)
+                uploads_init(c, &u, (Bytes){im->in->bodies[b].xtx, im->in->bodies[b].size}, im->in->name);
+            const Tex0 t = tex0_of(p->t0);
+            const Window wi = window_of(t, p->cl);
+            uint8_t *px = vram_picture(c, &u.vram, t, wi);
+            const uint64_t key = xsg_glb_texture_key(px, (int)wi.w, (int)wi.h);
+            give_back(c, px, 4 * (size_t)wi.w * wi.h);
+            int had = 0;
+            for (int k = 0; k < im->out->npictures && !had; k++)
+                had = im->out->pictures[k].key == key && im->out->pictures[k].map;
+            if (!had)
+                maps_out(c, im, p->mat, key, (int)wi.w, (int)wi.h, p->name);
+        }
+        if (u.vram.mem)
+            give_back(c, u.vram.mem, 4u << 20);
+    }
+}
+
+/* 1 when an earlier new picture of the model has the same small copy but is another picture, or has other normals */
+static int taken_copy(Picture *const *pictures, int mi, const uint8_t *px)
+{
+    const Picture *p = pictures[mi];
+    for (int k = 0; k < mi; k++) {
+        const Picture *q = pictures[k];
+        if (q && q->px && q->nw == p->nw && q->nh == p->nh && memcmp(q->from, p->from, sizeof p->from) &&
+            !memcmp(q->px, px, 4 * (size_t)p->nw * p->nh))
+            return 1;
+    }
+    return 0;
+}
+
 /* the pictures of the materials: kept where one is the disc's own, else new ones in free room of the texture area */
 static Picture **import_pictures(C *c, Imp *im)
 {
@@ -2373,6 +2480,9 @@ static Picture **import_pictures(C *c, Imp *im)
         }
     }
     Picture **pictures = take(c, sizeof *pictures * ((size_t)nmat + 1));
+    uint64_t own_reads[AREA_BLOCKS / 64] = {0};
+    if (in->room_only)
+        model_reads(c, &im->m, own_reads);
     for (int mi = 0; mi < nmat; mi++) {
         J *mat = jobj(c, mats->items[mi], "a material");
         J *pbr = jget(mat, "pbrMetallicRoughness");
@@ -2392,11 +2502,24 @@ static Picture **import_pictures(C *c, Imp *im)
         Pic pic = png_read(c, png);
         Picture *p = take(c, sizeof *p);
         pictures[mi] = p;
-        if (texture_name(key, &t0, &cl)) {
+        p->mat = mat;
+        J *const map[2] = {jget(mat, "normalTexture"), jget(pbr, "metallicRoughnessTexture")};
+        p->from[0] = jneed(c, t, "source")->i, p->from[1] = p->from[2] = -1;
+        for (int k = 0; k < 2; k++)
+            if (jtrue(map[k]))
+                p->from[1 + k] = jneed(c, jobj(c, map[k], "a material's map"), "index")->i;
+        uint64_t reads[AREA_BLOCKS / 64] = {0};
+        int ours = texture_name(key, &t0, &cl);
+        if (ours && in->room_only) {    /* a face's own are on every body it is shown on, no others */
+            footprint(c, t0, cl, reads);
+            for (uint32_t k = 0; k < AREA_BLOCKS / 64; k++)
+                ours &= !(reads[k] & ~own_reads[k]);
+        }
+        if (ours) {
             int ow, oh;
             const uint8_t *own = disc_picture(c, &im->up.vram, t0, cl, &ow, &oh);
             if (ow == pic.w && oh == pic.h && !memcmp(own, pic.rgba, 4 * (size_t)ow * oh)) {
-                p->kind = KEEP, p->t0 = t0, p->cl = cl;
+                p->kind = KEEP, p->t0 = t0, p->cl = cl, p->name = key;
                 pic_free(c, &pic);
                 /* the disc's picture, by the key the engine gives its texels (vram_picture: alpha 0x80 = 1.0) */
                 const Tex0 t = tex0_of(t0);
@@ -2413,8 +2536,8 @@ static Picture **import_pictures(C *c, Imp *im)
         pic_free(c, &pic);      /* (unpacked again when its turn comes, below) */
         p->ru = !(ws && ws->t == J_NUM && ws->num == 33071), p->rv = !(wt && wt->t == J_NUM && wt->num == 33071);
         p->name = jhas(mat, "name") ? jstr(c, jget(mat, "name"), "", "a material's name") : print_str(c, "material %lld", (long long)mi);
-        p->mat = mat;
     }
+    maps_on_bodies(c, im, pictures, nmat);
 
     Order *order = take(c, sizeof *order * ((size_t)nmat + 1));
     int nnew = 0;
@@ -2424,10 +2547,23 @@ static Picture **import_pictures(C *c, Imp *im)
     im->news = nnew;
     if (!nnew)
         return pictures;
-    int may_release = in->may_release;
-    uint64_t trial;
+    if (!in->others && !in->room_only)
+        fail(c, "the game loads no pictures with this model, so its materials can have none");
+    /* the blocks still read: the disc's pictures this model keeps, and what the others need (a body: its faces) */
+    uint64_t needed[AREA_BLOCKS / 64] = {0};
+    for (int mi = 0; mi < nmat; mi++)
+        if (pictures[mi] && pictures[mi]->kind == KEEP && pictures[mi]->t0)
+            footprint(c, pictures[mi]->t0, pictures[mi]->cl, needed);
+    for (uint32_t k = 0; k < AREA_BLOCKS / 64; k++) {
+        needed[k] |= in->room_only ? 0 : in->others[k];
+        im->up.free[k] = (in->room_only ? in->room_only[k] : ~im->up.vram.used[k]) & ~needed[k];
+    }
+    if (in->room_only)          /* (a face's go into the .xtx of each body it is shown on: xsg_glb_join) */
+        im->up.e.n = 0;
+    int may_release = !in->room_only;
+    uint64_t trial[AREA_BLOCKS / 64];
     for (;;) {
-        trial = im->up.free;
+        memcpy(trial, im->up.free, sizeof trial);
         int n = 0, ok = 1;
         for (int mi = 0; mi < nmat; mi++)
             if (pictures[mi] && pictures[mi]->kind == NEW)
@@ -2435,18 +2571,12 @@ static Picture **import_pictures(C *c, Imp *im)
         qsort(order, (size_t)n, sizeof *order, cmp_order);
         for (int k = 0; k < n && ok; k++) {
             Picture *p = pictures[order[k].mi];
-            p->spot = place(&trial, (uint32_t)p->nw, (uint32_t)p->nh);
+            p->spot = place(trial, (uint32_t)p->nw, (uint32_t)p->nh);
             ok = p->spot >= 0;
         }
         if (ok)
             break;
         if (may_release) {      /* once, before any picture is made smaller: the disc's no longer read */
-            uint64_t needed[8] = {0};
-            for (int mi = 0; mi < nmat; mi++)
-                if (pictures[mi] && pictures[mi]->kind == KEEP && pictures[mi]->t0)
-                    footprint(c, pictures[mi]->t0, pictures[mi]->cl, needed);
-            for (int k = 0; k < in->nothers; k++)
-                footprint(c, in->others[k][0], in->others[k][1], needed);
             uploads_release(c, &im->up, needed);
             may_release = 0;
             continue;
@@ -2464,7 +2594,6 @@ static Picture **import_pictures(C *c, Imp *im)
         else
             big->nh = big->nh / 2 > 8 ? big->nh / 2 : 8;
     }
-    im->up.free = trial;
     for (int mi = 0; mi < nmat; mi++) {
         Picture *p = pictures[mi];
         if (!p || p->kind != NEW)
@@ -2477,6 +2606,10 @@ static Picture **import_pictures(C *c, Imp *im)
         uint8_t *px = resize(c, p->w, p->h, p->rgba, p->nw, p->nh, 0);
         for (size_t i = 3; i < 4 * (size_t)p->nw * p->nh; i += 4)
             px[i] = (uint8_t)((px[i] + 1) / 2);
+        /* the new engine tells pictures by their small copies: one the same as another picture's gets a texel changed a little */
+        for (int k = 0; k < p->nw * p->nh && taken_copy(pictures, mi, px); k++)
+            px[4 * k] ^= 1;
+        p->px = px;
         uploads_add(c, &im->up, in->name, p->spot, (uint32_t)p->nw, (uint32_t)p->nh, px);
         int tw = 0, th = 0;
         while ((1 << (tw + 1)) <= p->nw)
@@ -3638,66 +3771,76 @@ void xsg_glb_free(XsgGlbOut *out)
     out->lex = out->xtx = NULL, out->pictures = NULL, out->npictures = 0, out->lex_size = out->xtx_size = 0;
 }
 
+/* body(c, ctx) with failures caught: 0, or -1 and why */
+static int guarded(const XsgGlbIn *in, void (*body)(C *c, void *ctx), void *ctx, char *why, size_t whysize)
+{
+    C *c = calloc(1, sizeof *c);
+    if (!c) {
+        snprintf(why, whysize, "out of memory");
+        return -1;
+    }
+    c->why = why, c->whysize = whysize, c->in = in;
+    volatile int ok = 0;    /* (set between setjmp and a longjmp) */
+    if (!setjmp(c->jb)) {
+        body(c, ctx);
+        ok = 1;
+    }
+    for (int k = 0; k < c->nmem; k++)
+        free(c->mem[k]);
+    free(c->mem);
+    free(c);
+    return ok ? 0 : -1;
+}
+
+static void convert_body(C *c, void *ctx) { convert(c, ctx); }
+
 int xsg_glb_convert(const XsgGlbIn *in, XsgGlbOut *out)
 {
     memset(out, 0, sizeof *out);
-    C *c = calloc(1, sizeof *c);
-    if (!c) {
-        snprintf(out->why, sizeof out->why, "out of memory");
-        return -1;
-    }
-    c->why = out->why, c->whysize = sizeof out->why, c->in = in;
-    volatile int ok = 0;    /* (set between setjmp and a longjmp) */
-    if (!setjmp(c->jb)) {
-        convert(c, out);
-        ok = 1;
-    }
-    for (int k = 0; k < c->nmem; k++)
-        free(c->mem[k]);
-    free(c->mem);
-    free(c);
-    if (ok)
+    if (!guarded(in, convert_body, out, out->why, sizeof out->why))
         return 0;
-    char why[sizeof out->why];
-    memcpy(why, out->why, sizeof why);
-    xsg_glb_free(out);
-    memcpy(out->why, why, sizeof why);
+    xsg_glb_free(out);          /* (why stays) */
     return -1;
 }
 
-int xsg_glb_lex_pictures(const uint8_t *lex, size_t size, uint64_t (**pairs)[2], int *npairs)
+typedef struct { const uint8_t *lex; size_t size; uint64_t *bits; } LexReads;
+static void reads_body(C *c, void *ctx)
 {
-    *pairs = NULL, *npairs = 0;
+    const LexReads *r = ctx;
+    Model m;
+    model_init(c, &m, (Bytes){r->lex, r->size});
+    model_reads(c, &m, r->bits);
+}
+
+int xsg_glb_lex_reads(const uint8_t *lex, size_t size, XsgGlbBlocks blocks)
+{
     char why[300];
-    XsgGlbIn in;
-    memset(&in, 0, sizeof in);
-    C *c = calloc(1, sizeof *c);
-    if (!c)
-        return -1;
-    c->why = why, c->whysize = sizeof why, c->in = &in;
-    uint64_t (*volatile list)[2] = NULL;
-    volatile int ok = 0, n = 0;
-    if (!setjmp(c->jb)) {
-        Model m;
-        model_init(c, &m, (Bytes){lex, size});
-        list = malloc(sizeof *list * ((size_t)m.nblocks + 1));
-        if (!list)
-            fail(c, "out of memory");
-        for (int b = 0; b < m.nblocks; b++) {
-            const Block k = block_of(c, &m, b);
-            if (k.tex0)
-                list[n][0] = k.tex0, list[n][1] = k.clamp, n++;
-        }
-        ok = 1;
-    }
-    for (int k = 0; k < c->nmem; k++)
-        free(c->mem[k]);
-    free(c->mem);
-    free(c);
-    if (!ok) {
-        free(list);
-        return -1;
-    }
-    *pairs = list, *npairs = n;
-    return 0;
+    const XsgGlbIn in = {0};
+    LexReads r = {lex, size, blocks};
+    return guarded(&in, reads_body, &r, why, sizeof why);
+}
+
+typedef struct { const XsgGlbXtx *base, *add; size_t room; int n; uint8_t *out; size_t size; } Join;
+static void join_body(C *c, void *ctx)
+{
+    Join *j = ctx;
+    Uploads u;
+    memset(&u, 0, sizeof u);
+    const char **names = take(c, sizeof *names * ((size_t)j->n + 1));
+    for (int k = 0; k < j->n; k++)
+        names[k] = j->add[k].name;
+    uploads_read(c, &u, (Bytes){j->base->xtx, j->base->size}, names, j->n);
+    for (int k = 0; k < j->n; k++)
+        uploads_read(c, &u, (Bytes){j->add[k].xtx, j->add[k].size}, NULL, 0);
+    uploads_write(c, &u, j->room, &j->out, &j->size);
+}
+
+int xsg_glb_join(const XsgGlbXtx *base, size_t room, const XsgGlbXtx *add, int n, uint8_t **out, size_t *size)
+{
+    char why[300];
+    const XsgGlbIn in = {0};
+    Join j = {base, add, room, n, NULL, 0};
+    const int r = guarded(&in, join_body, &j, why, sizeof why);
+    *out = j.out, *size = j.size;
+    return r;
 }

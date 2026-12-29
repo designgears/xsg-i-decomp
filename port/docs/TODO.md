@@ -876,6 +876,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   for big models (`xsg_map_at`) and a mod's map in a scene's bundle not run on Windows or a Mac. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
+- Replaced faces (MODS.md "Faces and bodies", 2026-12-28): seen on Shion (`shion_face` on `shion4` in the field, `shion_h_face` on
+  `shion4_h` in ev1010's talk; the body replaced and not; both engines); the other characters' pairs are checked by their numbers only
+  (178 pairs, no picture of a face lies on one a body reads). Virgil's close-up faces have room for 11 new pictures, KOS-MOS's for 43. The memory
+  for big models (128 MB) is never given back: two or three characters as fine as 150,000 triangles, with faces and close-ups, fill it.
+  The 128 MB are taken on Linux (64-bit) only so far, not tried on Windows, a Mac or the 32-bit builds.
 - Normals, metal and roughness of mods (MODS_TEXTURES.md, ENGINE.md "Textures", 2026-12-28): seen in the field room with a test Shion (strong maps on all
   her pictures, new and kept ones; `.work/shots/modmaps/pair_field.png`); not run on Windows or a Mac, nor with a real baked model, a DDS map or in a fight.
   Open: glTF's tangents are not carried (the `.lex` has no place; a cotangent frame stands in, which may differ a little from Blender's MikkTSpace on

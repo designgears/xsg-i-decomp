@@ -20,4 +20,8 @@ void xsg_mods_models_scan(void);
  * is used; the log and the Mods page say why).  Without such a mod one compare. */
 int xsg_mods_models_file(const char *name, char *file, size_t size, char *from, size_t from_size);
 
+/* The k-th of the made files that go with name, its own among them: a body's and its faces' .lex and .xtx, and those of the
+ * other bodies the faces are shown on.  1 with the file, "" where the disc's is used; 0 past the last. */
+int xsg_mods_models_with(const char *name, int k, char *file, size_t size);
+
 #endif

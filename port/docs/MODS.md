@@ -183,8 +183,7 @@ on screen. A `.glb` changed on disk is taken up after "Look for new mods", at th
 the log and the Mods page say why, in one line under the mod.
 
 Where two mods have the same model, the higher one's is used, whether `.glb` or `.lex`; in one mod, `models/` before
-`files/`. The game makes a face and its body (they share the body's `.xtx`) in turn, the body first, and writes the
-fight's packs (below) with the made files in.
+`files/`. The game also writes the fight's packs (below) with the made files in.
 
 The tool does the same by hand, and lists and exports the models. It needs Python 3 and nothing else:
 
@@ -196,13 +195,20 @@ python port/tools/mods/xsg_models.py import game.iso 'char\pc\shion4' shion4.glb
 
 The model's name is its path without the extension. One character has several (`list` shows them):
 `char\pc\shion4` is the Shion the first rooms and battles load, the others are her in other clothes and scenes; the
-scenes' close-ups take `char\pc\shion4_h` with the face `char\pc\shion_h_face`. A face is a model of its own,
-moved by joints like the body; its pictures are kept in its body's `.xtx`, and every body has its own copy of them.
-Name the body the face is shown with last on the line, or the body named like the face is taken:
+scenes' close-ups take `char\pc\shion4_h` with the face `char\pc\shion_h_face`.
 
-```
-python port/tools/mods/xsg_models.py import game.iso 'char\pc\shion_h_face' face.glb mods/my-mod 'char\pc\shion4_h'
-```
+**Faces and bodies.** A face is a model of its own, moved by joints like the body, and is shown on several bodies:
+`shion_face` on `shion`, `shion1`, `shion3`, `shion4` and `shion5`, `shion_h_face` on the close-up ones. A face has no `.xtx`: its
+pictures are in its body's, and every body has its own copy of them. For a mod this means:
+
+- a changed face is right on every body the game shows it on, also on those the mod does not change. Its new pictures
+  are written into the `.xtx` of each of them (the log: `the pictures of 1 replaced face put in`). Replace a face, a
+  body, or both, in any mix, also from two mods.
+- a face and its bodies share the 512 KB of the texture area, and each has a part of it that the other never takes: a
+  face up to 128 KB (`shion_h_face` 56 KB, `chaos_h_face` 77 KB, KOS-MOS's close-up faces 11 KB, Virgil's 3 KB: what
+  its bodies' pictures leave), the body the rest. This limits only the small copies (below); the new engine draws the pictures at their
+  own size. A new picture's small copy takes at least 256 bytes, so Virgil's close-up faces can have 11 new pictures.
+- which face goes with which body is in the game's own table (`RES_GetMdlFileName`); a mod cannot change it.
 
 Models without joints work the same way: the props (`obj\...`), the cards (`carddata\...`) and the rooms
 (`map\MC_KOU01` is the hangar of the first rooms). A room's map comes with each of its scenes in one bundle; the
@@ -263,7 +269,9 @@ What can be changed:
 - **new things** (a hat, a sword): a new object parented to a joint (Blender: Parent > Bone), or weighted to the
   skeleton's vertex groups. The log names the part whose material and light it is drawn with.
 - **more triangles than on the PS2**: as many as the game's memory holds. What does not fit where the game loads the
-  model goes into memory of the port's own (64 MB in all), and the log says how much went where.
+  model goes into memory of the port's own (128 MB in all, about 230 bytes a triangle), and the log says how much went
+  where. It is not given back until the game ends. A face, its bodies and their other faces go in together or not at all:
+  when they no longer fit, the disc's are drawn for all of them, and the log says so.
 
 Import then writes `files/` in the mod: the `.lex`, and the `.xtx` when a picture changed (the small copies; the large
 ones only the game's own conversion makes). In a fight the party's
@@ -441,9 +449,15 @@ where they did.
 
 A file bigger than the place the game loads it into is written in two (`xsg_models.py` `Split`): the part the game
 reads, then the rest, the offsets into the rest, and `XSGRELOC` at the end. `mods_game.c` puts the rest in memory of
-the port's own (`xsg_map_at`, 64 MB from 0x50000000) when it opens the file and adds that place to the offsets as
+the port's own (`xsg_map_at`, 128 MB from 0x50000000, or from 0x74000000 in the 64-bit builds) when it opens the file and adds that place to the offsets as
 the game reads them. The geometry records' offsets may point anywhere in the 32-bit space, so both renderers draw it
-from there.
+from there. A part's geometry may be longer than the 1 MB a DMA tag of the PS2 can name: `sceVif1PkRef` (`sdk.c`) uses the tag's
+unused bits for the rest of the length.
+
+`mods_models.c` makes each `.glb` by itself (a job) and then, for every body with a replaced face, its `.xtx` again with the
+faces' pictures in (`<body>_with_faces-*.xtx` in the cache). Where a face's new pictures may lie depends on the disc alone:
+the texture area from its top down, without what any of its bodies or another face of them reads (`face_room`;
+`xsg_models.py` `Faces.room`). So one made face fits every body, whatever else is replaced.
 
 ## An example
 

@@ -1101,7 +1101,8 @@ void RunChannel(int ch, u32 base) {
         case 0: Deliver(ch, Ptr(addr), qwc); end = true; break;                 // refe
         case 1: Deliver(ch, t + 16, qwc); tadr += 16 + qwc * 16; break;         // cnt
         case 2: Deliver(ch, t + 16, qwc); tadr = addr; break;                   // next
-        case 3: case 4: Deliver(ch, Ptr(addr), qwc); tadr += 16; break;         // ref/refs
+        case 3: Deliver(ch, Ptr(addr), tag[0] & 0x3ffffff); tadr += 16; break;  // ref (a longer one than the PS2's: sdk.c sceVif1PkRef)
+        case 4: Deliver(ch, Ptr(addr), qwc); tadr += 16; break;                 // refs
         case 5:                                                                 // call
             Deliver(ch, t + 16, qwc);
             if (asp < 2) asr[asp++] = tadr + 16 + qwc * 16;

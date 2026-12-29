@@ -8,9 +8,10 @@ NAME.xtx (its pictures, as they are put in the GS's memory) and NAME.jnt (its sk
   xsg_models.py export ISO MODEL OUT.glb [BODY]     one model as glTF binary
   xsg_models.py import ISO MODEL IN.glb MOD [BODY]  a glTF model in place of MODEL, written into the mod's files/ folder
 
-BODY is for a face only: the body whose .xtx holds the face's pictures.  Each body has its own copy of them, and the
-game shows a face with whichever body the character wears (a scene's close-ups: char\\pc\\shion_h_face with
-char\\pc\\shion4_h).  Without it, the body named like the face is taken (shion_h_face: shion_h).
+BODY is for a face only.  A face's pictures are in its body's .xtx; each body the game shows it on has its own copy of
+them (char\\pc\\shion_h_face: char\\pc\\shion_h, shion1_h ... shion6_h).  export writes those of BODY, import tells by them
+which pictures are still the disc's; without it, those of the body named like the face (shion_h_face: shion_h).  New
+pictures of a face are written into the .xtx of every body it is shown on.
 
 MODEL is the path without the extension, e.g. 'char\\pc\\shion'.  How to edit one in Blender: port/docs/MODS.md.
 Nothing here is written into the repository; OUT and MOD go where you say.
@@ -436,19 +437,28 @@ NORMAL_TABLE = 0x004D2910    # s_aNormalTbl (config/symbols/main.txt): 114 unit 
 NORMALS = []                 # ... as read from the disc's program by model_files (empty: not read)
 
 
-def normal_table(disc):
-    """the table at NORMAL_TABLE in the disc's program (VU1 memory 0x350 for the programs of render types 3 and 5)"""
+def program(disc):
+    """the disc's program: a function (address, bytes) that reads its memory as it is loaded, or None"""
     loc = disc.iso.find_root("SLUS_204.69", 0)
     elf = disc.iso.read(loc[0], loc[1]) if loc else b""
     if elf[:4] != b"\x7fELF":
-        return []
+        return None
     phoff, = struct.unpack_from("<I", elf, 0x1C)
     phnum, = struct.unpack_from("<H", elf, 0x2C)
-    for i in range(phnum):
-        _, off, vaddr, _, filesz = struct.unpack_from("<5I", elf, phoff + i * 32)
-        if vaddr <= NORMAL_TABLE < vaddr + filesz:
-            return [struct.unpack_from("<3f", elf, off + NORMAL_TABLE - vaddr + 16 * k) for k in range(114)]
-    return []
+    segments = [struct.unpack_from("<5I", elf, phoff + i * 32) for i in range(phnum)]
+
+    def read(at, n):
+        for _, off, vaddr, _, filesz in segments:
+            if vaddr <= at < vaddr + filesz:
+                return elf[off + at - vaddr:off + min(at - vaddr + n, filesz)]
+        raise ValueError("the disc's program (SLUS_204.69) is not the one the tool knows")
+    return read
+
+
+def normal_table(disc):
+    """the table at NORMAL_TABLE in the disc's program (VU1 memory 0x350 for the programs of render types 3 and 5)"""
+    read = program(disc)
+    return [struct.unpack("<3f", read(NORMAL_TABLE + 16 * k, 12)) for k in range(114)] if read else []
 
 
 def plain_layout(blk):
@@ -524,11 +534,7 @@ def strips(m, blk):
         return j if 0 <= j < m.samples else None
     for b in vif_batches(blk["geo"]):
         if b[0] == "regs":
-            for reg, val in b[1]:
-                if reg == 0x08:
-                    cl = val
-                elif reg == 0x06 and AREA <= tex0(val)["tbp"] < AREA + AREA_BLOCKS:      # (the other one is for the second area)
-                    t0 = relative(val)
+            t0, cl = regs_picture(b[1], t0, cl)
             continue
         _, n, keys, fill, mem, _ = b
         vs = []
@@ -1184,63 +1190,71 @@ def name_tag(name):
 class Uploads:
     """the .xtx's pictures and where in the texture area there is room for more"""
 
-    def __init__(self, xtx, model, log):
-        self.entries = []         # (wd, h, dbp, data with its 32 bytes in front, tag)
+    def __init__(self, xtx, model, disc=None):
+        """xtx without what this tool put in it for the model named; disc: the disc's, whose uploads count when xtx has no
+        others (some may have made room for pictures before)"""
+        self.entries = [e for e in self.read(xtx) if e[4] != name_tag(model)]       # (wd, h, dbp, data with its 32 bytes in front, tag)
+        plain_ = [e for e in self.entries if e[4] is None]
+        whole = [e for e in self.read(disc) if e[4] is None]
+        if len(plain_) < len(whole) and all(e in whole for e in plain_):
+            self.entries = whole + [e for e in self.entries if e[4] is not None]
+
+    @staticmethod
+    def read(xtx):
+        out = []
         if xtx and xtx[:3] == b"XTX":
             n, table = u32(xtx, 8), u32(xtx, 12)
             for k in range(n):
                 wd, h, _, dbp, qw, at = struct.unpack_from("<IHHIII", xtx, table + 20 * k)
-                data = xtx[at:at + qw * 16]
-                tag = u32(data, 4) if u32(data, 0) == SIGN_TAG else None
-                if tag != name_tag(model):
-                    self.entries.append((wd, h, dbp, data, tag))
-        self.free = set(range(AREA_BLOCKS // 32))
-        self.pages = []           # the pages of the texture area each upload writes
+                data = bytes(xtx[at:at + qw * 16])
+                out.append((wd, h, dbp, data, u32(data, 4) if u32(data, 0) == SIGN_TAG else None))
+        return out
+
+    def unpack(self):
+        """the texture area with the pictures in it, and the blocks each upload writes"""
+        self.blocks = []
         v = Vram()
         for wd, h, dbp, data, _ in self.entries:
             w = wd & 0xFFFF
             bw = (w + 63) >> 6 if wd == w else wd >> 16
             v.upload(data[32:], dbp >> 6, bw, w, h, CT32)
-            self.pages.append({address(dbp >> 6, bw, x, y, CT32)[0] >> 13 for y in range(0, h, 8) for x in range(0, w, 8)})
-        self.free -= {b // 32 for b in v.used}
+            self.blocks.append({address(dbp >> 6, bw, x, y, CT32)[0] >> 8 for y in range(0, h, 8) for x in range(0, w, 8)})
         self.vram = v
 
     def release(self, needed, log):
-        """room in the pages no picture still in use reads (needed): the tool's uploads come after the disc's, so they
-        overwrite what the disc's put there; a disc upload left with nothing read is taken out.  Another model's pictures
-        this tool put in (a face's) stay"""
-        ours = set().union(*[pg for e, pg in zip(self.entries, self.pages) if e[4] is not None])
-        free = set(range(AREA_BLOCKS // 32)) - needed - ours
+        """room where no picture still in use lies (needed): the tool's uploads come after the disc's, so they overwrite
+        what the disc's put there; a disc upload left with nothing read is taken out.  Another model's pictures this tool
+        put in (a face's) stay"""
+        ours = set().union(*[bl for e, bl in zip(self.entries, self.blocks) if e[4] is not None])
+        free = set(range(AREA_BLOCKS)) - needed - ours
         if free <= self.free:
             return
-        keep = [k for k, e in enumerate(self.entries) if e[4] is not None or self.pages[k] & needed]
-        log("  %d pages of the texture area that neither this model nor the others sharing its pictures read any more are "
-            "used for new pictures%s" % (len(free - self.free), "" if len(keep) == len(self.entries) else
-                            "; %d of the disc's uploads are left out" % (len(self.entries) - len(keep))))
+        keep = [k for k, e in enumerate(self.entries) if e[4] is not None or self.blocks[k] & needed]
+        log("  %d KB of the texture area that neither this model nor its faces read any more are used for new pictures%s" % (
+            len(free - self.free) // 4, "" if len(keep) == len(self.entries) else
+            "; %d of the disc's uploads are left out" % (len(self.entries) - len(keep))))
         self.entries = [self.entries[k] for k in keep]
-        self.pages = [self.pages[k] for k in keep]
+        self.blocks = [self.blocks[k] for k in keep]
         self.free = free
 
-    def place(self, w, h):
-        """the first block of room for a w x h CT32 picture, or None"""
-        bw = max(1, (w + 63) // 64)
-        pages = bw * max(1, (h + 31) // 32)
-        for p in range(AREA_BLOCKS // 32 - pages + 1):
-            if all(q in self.free for q in range(p, p + pages)):
-                self.free -= set(range(p, p + pages))
-                return p * 32
+    @staticmethod
+    def place(free, w, h):
+        """the first block of free (a number, a bit for each block) a w x h CT32 picture fits at and what is left, or None"""
+        bw = (w + 63) // 64
+        shape_ = sum(1 << 32 * (y // 32 * bw + x // 64) + BLOCK32[y % 32 // 8][x % 64 // 8] for y in range(0, h, 8) for x in range(0, w, 8))
+        for b in range(AREA_BLOCKS - shape_.bit_length() + 1):
+            if free >> b & shape_ == shape_:
+                return b, free & ~(shape_ << b)
         return None
 
     def add(self, model, dbp, w, h, rgba):
         qw = w * h // 4
         head = struct.pack("<4I", SIGN_TAG, name_tag(model), 0, 0x50000000 | (qw + 1)) + struct.pack("<QQ", qw | 1 << 15 | 2 << 58, 0)
-        bw = max(1, (w + 63) // 64)
-        self.entries.append((w | bw << 16, h, dbp << 6, head + bytes(rgba), name_tag(model)))
-        self.pages.append(set())
-
+        self.entries.append((w | (w + 63) // 64 << 16, h, dbp << 6, head + bytes(rgba), name_tag(model)))
 
     def write(self, room):
-        """the .xtx, in two (Split) when it is bigger than room"""
+        """the .xtx, in two (Split) when it is bigger than room: the disc's uploads, then each model's, by the models' tags"""
+        self.entries.sort(key=lambda e: -1 if e[4] is None else e[4])
         table = 16
         at = (table + 20 * len(self.entries) + 15) & ~15
         out, body = bytearray(), bytearray()
@@ -1257,14 +1271,40 @@ class Uploads:
 
 
 def footprint(t0, cl):
-    """the pages of the texture area a TEX0 and CLAMP read: the picture's window and its colour table"""
+    """the blocks of the texture area a TEX0 and CLAMP read: the picture's window and its colour table"""
     t = tex0(t0)
     x0, y0, w, h, _, _ = window(t, clamp(cl))
     tbw = max(1, t["tbw"])
-    out = {address(t["tbp"], tbw, x, y, t["psm"])[0] >> 13 for y in range(y0, y0 + h, 8) for x in range(x0, x0 + w, 8)}
+    bx, by = {T4: (32, 16), T8: (16, 16), CT16: (16, 8)}.get(t["psm"], (8, 8))
+    out = {address(t["tbp"], tbw, x, y, t["psm"])[0] >> 8 for y in range(y0 // by * by, y0 + h, by) for x in range(x0 // bx * bx, x0 + w, bx)}
     if t["psm"] in (T8, T4):
-        out |= {address(t["cbp"], 1, x, y, t["cpsm"] if t["cpsm"] == CT16 else CT32)[0] >> 13 for y in (0, 8) for x in (0, 8)}
-    return out
+        cw, ch = (16, 16) if t["psm"] == T8 else (8, 2)
+        out |= {address(t["cbp"], 1, x, y, t["cpsm"] if t["cpsm"] == CT16 else CT32)[0] >> 8 for y in range(0, ch, 8) for x in range(0, cw, 8)}
+    return {b for b in out if b < AREA_BLOCKS}
+
+
+def regs_picture(regs, t0, cl):
+    """the picture (TEX0, CLAMP) a register batch changes to (its second TEX0 is for the other area)"""
+    for reg, val in regs:
+        if reg == 0x08:
+            cl = val
+        elif reg == 0x06 and AREA <= val & 0x3FFF < AREA + AREA_BLOCKS:
+            t0 = relative(val)
+    return t0, cl
+
+
+def reads(m):
+    """the blocks of the texture area a model reads: each part's picture and those its register batches change to"""
+    seen = set()
+    for blk in map(m.block, range(m.nblocks)):
+        t0, cl = blk["tex0"], blk["clamp"]
+        seen.add((t0, cl))
+        for b in vif_batches(blk["geo"]):
+            if b[0] == "regs":
+                t0, cl = regs_picture(b[1], t0, cl)
+            else:
+                seen.add((t0, cl))
+    return set().union(*[footprint(t0, cl) for t0, cl in seen if t0])
 
 
 def pow2(x, most):
@@ -1292,10 +1332,11 @@ def resize(w, h, rgba, nw, nh):
     return bytes(out)
 
 
-def import_model(m, name, path, xtx, room, log=print, others=None):
-    """the .lex (and the .xtx, None when its pictures stay) of a glTF model put in the place of model m, as Splits;
-    room: the size of the disc's .xtx; others: the (TEX0, CLAMP) other models read from this one's .xtx (its character's
-    faces), when the disc's pictures neither reads may make room for new ones (None: none may)"""
+def import_model(m, name, path, up, log=print, others=None, room_only=None):
+    """the .lex of a glTF model put in the place of model m, as a Split, and whether it has new pictures: these are put in
+    up, the Uploads of its .xtx.  others: the blocks of the texture area other models need of it (a body's faces), when
+    the disc's pictures nobody reads may make room for new ones (None: none may).  room_only: a face's, the blocks its new
+    pictures may lie in, free on every body it is shown on; up is then one of those bodies', left with the new ones alone"""
     gl = Gltf(path)
     doc = gl.doc
     nodes = doc.get("nodes", [])
@@ -1327,7 +1368,8 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
     strangers = set()
 
     # the textures: kept where a picture is the disc's own, else new pictures in free room of the texture area
-    up = Uploads(xtx, name, log)
+    up.unpack()
+    own_reads = reads(m) if room_only is not None else None
     pictures = {}               # material -> ("keep", tex0, clamp) / ("new", tex0, clamp) / None (no texture)
     used = {pr.get("material") for nd in nodes if "mesh" in nd for pr in doc["meshes"][nd["mesh"]]["primitives"]}
     for mi, mat in enumerate(doc.get("materials", [])):
@@ -1342,29 +1384,34 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
         km = re.match(r"t([0-9a-f]{16})_([0-9a-f]{11})$", key)
         if km:
             t0, cl = int(km.group(1), 16), int(km.group(2), 16)
-            ow, oh, orgba, _, _ = picture(up.vram, t0, cl)
-            if (ow, oh) == (w, h) and bytes(orgba) == bytes(rgba):
-                pictures[mi] = ("keep", t0, cl)
-                continue
+            if own_reads is None or footprint(t0, cl) <= own_reads:     # (a face's own are on every body it is shown on, no others)
+                ow, oh, orgba, _, _ = picture(up.vram, t0, cl)
+                if (ow, oh) == (w, h) and bytes(orgba) == bytes(rgba):
+                    pictures[mi] = ("keep", t0, cl)
+                    continue
         smp = doc.get("samplers", [])[t["sampler"]] if "sampler" in t else {}
         pictures[mi] = ["new", w, h, rgba, smp.get("wrapS", 10497) != 33071, smp.get("wrapT", 10497) != 33071, mat.get("name", "material %d" % mi)]
     news = [mi for mi, p in pictures.items() if p and p[0] == "new"]
+    if news and others is None and room_only is None:
+        raise ValueError("the game loads no pictures with this model, so its materials can have none")
     if news:
+        # the blocks still read: the disc's pictures this model keeps, and what the others need
+        needed = set(others or ()).union(*[footprint(*p[1:]) for p in pictures.values() if p and p[0] == "keep" and p[1]])
+        up.free = (set(range(AREA_BLOCKS)) - up.vram.used if room_only is None else set(room_only)) - needed
+        if room_only is not None:
+            up.entries, others = [], None
         sizes = {mi: [pow2(pictures[mi][1], 512), pow2(pictures[mi][2], 512)] for mi in news}
         while True:
-            trial = Uploads.__new__(Uploads)
-            trial.free = set(up.free)
+            free = sum(1 << b for b in up.free)
             spots = {}
             for mi in sorted(news, key=lambda k: -sizes[k][0] * sizes[k][1]):
-                spots[mi] = trial.place(*sizes[mi])
-                if spots[mi] is None:
+                got = up.place(free, *sizes[mi])
+                if got is None:
                     break
-            if all(spots.get(mi) is not None for mi in news):
+                spots[mi], free = got
+            if len(spots) == len(news):
                 break
             if others is not None:      # once, before any picture is made smaller: the disc's no longer read
-                needed = set()
-                for t0, cl in [p[1:] for p in pictures.values() if p and p[0] == "keep" and p[1]] + list(others):
-                    needed |= footprint(t0, cl)
                 up.release(needed, log)
                 others = None
                 continue
@@ -1373,7 +1420,7 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
                 raise ValueError("no room for the pictures in the model's texture area")
             sizes[big] = [max(8, sizes[big][0] // 2), max(8, sizes[big][1] // 2)] if sizes[big][0] == sizes[big][1] else \
                 [max(8, sizes[big][0] // 2), sizes[big][1]] if sizes[big][0] > sizes[big][1] else [sizes[big][0], max(8, sizes[big][1] // 2)]
-        up.free = trial.free
+        copies = []             # (size, the small copy, what it is made of)
         for mi in news:
             _, w, h, rgba, ru, rv, mname = pictures[mi]
             nw, nh = sizes[mi]
@@ -1383,6 +1430,16 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
             px = bytearray(resize(w, h, rgba, nw, nh))
             for i in range(3, len(px), 4):
                 px[i] = (px[i] + 1) // 2
+            # the new engine tells pictures by their small copies: one the same as another picture's gets a texel changed a little
+            mat = doc["materials"][mi]
+            pbr = mat["pbrMetallicRoughness"]
+            made_of = [doc["textures"][pbr["baseColorTexture"]["index"]]["source"]] + [
+                t["index"] if t else -1 for t in (mat.get("normalTexture"), pbr.get("metallicRoughnessTexture"))]
+            for k in range(nw * nh):
+                if not any(c[0] == (nw, nh) and c[1] == px and c[2] != made_of for c in copies):
+                    break
+                px[4 * k] ^= 1
+            copies.append(((nw, nh), px, made_of))
             up.add(name, spots[mi], nw, nh, px)
             tw, th = nw.bit_length() - 1, nh.bit_length() - 1
             t0 = spots[mi] | max(1, nw // 64) << 14 | tw << 26 | th << 30 | 1 << 34
@@ -1574,7 +1631,7 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
         for part in ([(b, textured, [])] if textured else []) + ([(b, [(None, bare)], [])] if bare else []):
             (blocks[b] if not blocks[b] else extra).append(part)
     out_blocks = [(b, blocks[b][0] if blocks[b] else None) for b in range(m.nblocks)] + [(p[0], p) for p in extra]
-    return write_lex(m, out_blocks, tri_total, log), (up.write(room) if news else None)
+    return write_lex(m, out_blocks, tri_total, log), bool(news)
 
 
 def radius(ctr, hi):
@@ -1763,44 +1820,117 @@ class Split:
 
 # ---- the disc ----
 
-def model_files(disc, name, body=None):
-    """the .lex, .jnt and .xtx of a model and their paths; a face's pictures are in its body's .xtx (src/main/look_at_player.c),
-    the one named like it unless body is given"""
-    path = xsg_files.lookup(disc, name + ".lex")
-    base = path[:-4]
-    if body and "_FACE" not in base.upper():
-        raise ValueError("a body is given only for a face (a model whose name ends in _face)")
-    owner = xsg_files.lookup(disc, body + ".lex")[:-4] if body else base[:base.upper().rfind("_FACE")] if "_FACE" in base.upper() else None
+MODEL_TABLE, FACE_TABLE = 0x00365DB0, 0x003663E8     # model, faceTbl (config/symbols/main.txt): the models by number, the faces' numbers
+FACE_ROOM = 512                 # the most blocks a face's new pictures get: a quarter of the texture area
 
-    def find(ext, *names):
-        for p in names:
-            for q in disc.files if p else ():
-                if q.upper() == (p + ext).upper():
-                    return q
-        return None
-    jnt, xtx = find(".jnt", base), find(".xtx", base, owner)
+
+class Faces:
+    """which face the game shows on which body (src/main/res_get_path.c RES_GetMdlFileName, id | 0x10000), and the part of the
+    texture area each face's new pictures go into"""
+
+    def __init__(self, disc):
+        self.disc = disc
+        self.pairs = []         # (a body's .lex, its face's), as the disc spells them
+        self.known = {}         # a .lex -> the blocks it reads
+        read = program(disc)
+        if not read:
+            return
+
+        def word(at):
+            return struct.unpack("<I", read(at, 4))[0]
+
+        def text(at):
+            return read(at, 200).split(b"\0")[0].decode("latin-1")
+
+        def converted(i):
+            at = FACE_TABLE
+            while struct.unpack("<H", read(at + 4, 2))[0]:
+                if struct.unpack("<H", read(at + 6, 2))[0] == i & 0x7F00:
+                    return struct.unpack("<H", read(word(at) + 2 * (i & 0xFF), 2))[0] or i
+                at += 8
+            return i
+        names = {}              # a model's number -> its folder and names
+        top = MODEL_TABLE
+        while word(top):
+            sub = word(top + 4)
+            while word(sub):
+                one = word(sub + 4)
+                while word(one):
+                    names[(top - MODEL_TABLE) // 12 << 12 | (sub - word(top + 4)) // 12 << 8 | (one - word(sub + 4)) // 4 + 1] = (
+                        text(word(top + 8)) + text(word(sub + 8)), text(word(one)))
+                    one += 4
+                sub += 12
+            top += 12
+        have = {p.lower(): p for p in disc.files}
+        for i, (folder, name) in names.items():
+            face = names.get(converted(i))
+            if not face:
+                continue
+            pair = [have.get(x) or have.get("data\\" + x) for x in (
+                (folder + (name.split(",", 1)[1] if name[:1] == "+" else name) + ".lex").lower(),
+                (face[0] + face[1].lstrip("+").split(",")[0] + "_face.lex").lower())]
+            if all(pair) and tuple(pair) not in self.pairs:
+                self.pairs.append(tuple(pair))
+
+    def of(self, body):
+        """the faces shown on a body"""
+        return [f for b, f in self.pairs if b == body]
+
+    def bodies(self, face):
+        """the bodies a face is shown on; one the game's table does not have: the body it is named after"""
+        out = [b for b, f in self.pairs if f == face]
+        own = face[:face.lower().rfind("_face")] + ".lex"
+        out.sort(key=lambda b: b.lower() != own.lower())            # (that one first)
+        return out or [p for p in self.disc.files if p.lower() == own.lower()]
+
+    def reads(self, lex):
+        if lex not in self.known:
+            self.known[lex] = reads(Model(self.disc.get(lex)))
+        return self.known[lex]
+
+    def room(self, face):
+        """the blocks for a face's new pictures: from the top of the texture area down, those that none of its bodies and no
+        other face shown on these reads, shared with these faces.  It depends on the disc alone, so that a face and its
+        bodies, made apart or by different mods, agree"""
+        bodies = self.bodies(face)
+        others = {f for b in bodies for f in self.of(b)} - {face}
+        free = set(range(AREA_BLOCKS)).difference(*[self.reads(p) for p in bodies + sorted(others)])
+        n = min(FACE_ROOM, len(free) // (1 + len(others)))
+        for f in others:
+            if f.lower() < face.lower():
+                free -= self.room(f)
+        return set(sorted(free, reverse=True)[:n])
+
+
+def find_file(disc, path, ext):
+    """the disc's file of a .lex's name with another ending, or None"""
+    return next((q for q in disc.files if q.lower() == path[:-4].lower() + ext), None)
+
+
+def model_files(disc, name, body=None, faces=None):
+    """the .lex, .jnt and .xtx of a model and their paths; a face's pictures are in its body's .xtx (src/main/look_at_player.c):
+    body's, else those of the first body it is shown on (faces.bodies)"""
+    path = xsg_files.lookup(disc, name + ".lex")
+    if body and "_FACE" not in path.upper():
+        raise ValueError("a body is given only for a face (a model whose name ends in _face)")
+    jnt, xtx = find_file(disc, path, ".jnt"), find_file(disc, path, ".xtx")
+    if not xtx and "_FACE" in path.upper():
+        owners = [xsg_files.lookup(disc, body + ".lex")] if body else (faces or Faces(disc)).bodies(path)
+        xtx = next(filter(None, (find_file(disc, p, ".xtx") for p in owners)), None)
     if not NORMALS:
         NORMALS[:] = normal_table(disc)
     return {"lex": disc.get(path), "jnt": jnt and disc.get(jnt), "xtx": xtx and disc.get(xtx), "lex_path": path, "xtx_path": xtx}
 
 
-def shared_pictures(disc, mod, path, xtx_path):
-    """the (TEX0, CLAMP) the other models that read the .xtx of the model at path read from it: a body's character's
-    faces (every face in its folder whose name starts as the body's does: char\\pc\\shion4_h: shion_face, shion_h_face,
-    shion_ch_face; the game pairs them at will) and, for a face, its body too; the mod's versions where it has them"""
-    folder, base = path.rsplit("\\", 1)
-    who = re.match(r"[A-Za-z]*", base).group(0).upper()
-    owner = xtx_path[:-4] + ".LEX"
-    out = []
-    for q in disc.files:
-        d, _, n = q.rpartition("\\")
-        if q.upper() == path.upper() or not (q.upper() == owner.upper() or
-                                              who and d.upper() == folder.upper() and n.upper().startswith(who) and n.upper().endswith("_FACE.LEX")):
-            continue
-        mine = mod_path(mod, q)
-        lex = Split.read(open(mine, "rb").read()) if os.path.exists(mine) else disc.get(q)
-        other = Model(lex)
-        out += [(b["tex0"], b["clamp"]) for b in map(other.block, range(other.nblocks)) if b["tex0"]]
+def faces_need(faces, mod, body):
+    """the blocks of a body's texture area its faces need: what each reads, on the disc and as the mod has it, and the room
+    for its new pictures.  A body leaves them alone though the mod has no such face: another mod may"""
+    out = set()
+    for f in faces.of(body):
+        out |= faces.reads(f) | faces.room(f)
+        mine = mod_path(mod, f)
+        if os.path.exists(mine):
+            out |= reads(Model(Split.read(open(mine, "rb").read())))
     return out
 
 
@@ -1886,27 +2016,38 @@ def run(argv):
         f = model_files(disc, argv[3], argv[5] if len(argv) == 6 else None)
         export(Model(f["lex"], f["jnt"], f["xtx"]), argv[4])
     elif cmd == "import" and len(argv) in (6, 7):
-        f = model_files(disc, argv[3], argv[6] if len(argv) == 7 else None)
-        mod = argv[5]
-        lex_out = mod_path(mod, f["lex_path"])
-        xtx_out = f["xtx_path"] and mod_path(mod, f["xtx_path"])
-        xtx = f["xtx"]
-        if xtx_out and os.path.exists(xtx_out):        # another model's new pictures (a face's are in its body's .xtx) stay
-            xtx = Split.read(open(xtx_out, "rb").read())
-        print("%s <- %s" % (f["lex_path"], argv[4]))
+        faces = Faces(disc)
+        f = model_files(disc, argv[3], argv[6] if len(argv) == 7 else None, faces)
+        mod, path = argv[5], f["lex_path"]
+        name = path[:-4]
+
+        def pictures(xtx):
+            """an .xtx as the mod has it, else the disc's; the pictures put in before for other models (faces) stay"""
+            mine = mod_path(mod, xtx)
+            return Uploads(Split.read(open(mine, "rb").read()) if os.path.exists(mine) else disc.get(xtx), name, disc.get(xtx))
+        print("%s <- %s" % (path, argv[4]))
+        face = bool(f["xtx_path"]) and f["xtx_path"][:-4].lower() != name.lower()
         try:
-            lex, xtx_new = import_model(Model(f["lex"], f["jnt"], f["xtx"]), f["lex_path"][:-4], argv[4], xtx, len(f["xtx"] or b""),
-                                        others=shared_pictures(disc, mod, f["lex_path"], f["xtx_path"]) if f["xtx_path"] else None)
+            up = pictures(f["xtx_path"]) if f["xtx_path"] else Uploads(None, name)
+            lex, new = import_model(Model(f["lex"], f["jnt"], f["xtx"]), name, argv[4], up,
+                                    others=faces_need(faces, mod, path) if f["xtx_path"] and not face else None,
+                                    room_only=faces.room(path) if face else None)
         except (ValueError, KeyError, IndexError, TypeError, AttributeError, OSError, struct.error, zlib.error, RecursionError) as e:
             sys.exit("  not written: %s" % plain(e))
-        os.makedirs(os.path.dirname(lex_out), exist_ok=True)
-        with open(lex_out, "wb") as o:
-            o.write(lex.file())
-        print("  " + lex_out)
-        if xtx_new:
-            with open(xtx_out, "wb") as o:
-                o.write(xtx_new.file())
-            print("  " + xtx_out)
+        # the .xtx its pictures go into: its own, or a face's: that of every body it is shown on
+        written = {mod_path(mod, path): lex}
+        for x in filter(None, (find_file(disc, b, ".xtx") for b in faces.bodies(path))) if face else [f["xtx_path"]] if new and f["xtx_path"] else []:
+            to = up
+            if face:
+                to = pictures(x)
+                to.entries += up.entries if new else []
+            if new or os.path.exists(mod_path(mod, x)):
+                written[mod_path(mod, x)] = to.write(len(disc.get(x)))
+        for out, data in written.items():
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as o:
+                o.write(data.file())
+            print("  " + out)
         write_packs(disc, mod)
         ini = os.path.join(mod, "mod.ini")
         if not os.path.exists(ini):
