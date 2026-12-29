@@ -21,8 +21,8 @@
 namespace pcui {
 namespace {
 
-constexpr const char* kLatest = "https://api.github.com/repos/designgears/xsg-i-decomp/releases/latest";
-constexpr const char* kPage = "https://github.com/designgears/xsg-i-decomp/releases/latest";
+constexpr const char* kLatest = "https://api.github.com/repos/designgears/xenosaga-pc/releases/latest";
+constexpr const char* kPage = "https://github.com/designgears/xenosaga-pc/releases/latest";
 
 enum { kNever, kAsking, kFailed, kNone, kKnown };
 std::atomic<int> g_state{kNever};

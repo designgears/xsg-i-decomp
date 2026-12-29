@@ -9,7 +9,8 @@
 #                            per-object compile contract and the identity of
 #                            the compilers and assemblers
 #   configure.py tools/      the build system
-#   README.md                how to build it
+#   README.md                the game: playing it, building it
+#   DECOMP.md                the decompilation, and how to rebuild the PS2 files
 #   LICENSE NOTICE.md        the license, and what it does not cover
 #   docs/                    the website (GitHub Pages)
 #   dev/                     the maintainer's working scripts, test configs and notes
@@ -21,6 +22,7 @@
 !/README.md
 !/LICENSE
 !/NOTICE.md
+!/DECOMP.md
 !/docs/
 !/configure.py
 !/requirements.txt

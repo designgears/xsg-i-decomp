@@ -39,7 +39,7 @@ from its generated skeleton.  Scaffolding is generated from the originals,
 earns no credit and is never edited to make source match (AGENTS.md).
 
 The originals and the tools are yours and are never distributed here; where
-they live is a local setting - see `tools/tu/toolchain.py` and README.md.
+they live is a local setting - see `tools/tu/toolchain.py` and DECOMP.md.
 
 Every compile/assemble/link/compare step runs under `timeout -k 5 30` with
 process-group termination; the ninja parallelism comes from
