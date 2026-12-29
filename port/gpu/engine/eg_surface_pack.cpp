@@ -55,8 +55,9 @@ void Log(const char* f, ...) {
 
 std::mutex& g_lock = *new std::mutex;           /* (the thread may still wait on them when the program ends) */
 std::condition_variable& g_wake = *new std::condition_variable;
-struct Entry { File file; bool used = false; };
-/* a texture's key and which of its files: kPicture, kNormals, kMetalRough */
+struct Entry { File file; bool used = false; Surface surface; };
+std::atomic<bool> g_surfaces;
+/* a texture's key and which of its files: kPicture, kNormals, kMetalRough, kSurface */
 struct Slot {
     uint64_t key;
     int map;
@@ -71,7 +72,7 @@ struct Out { uint64_t key; std::string name; std::vector<uint32_t> px; int w, h;
 std::deque<Out>& g_out = *new std::deque<Out>;
 
 /* "3f0c19a2b4d5e6f7.png", "char/3f0c19a2b4d5e6f7-shion_eye2.dds": sixteen hex digits, then anything.  map: what the name ends in before
-   its extension, ".normal" (kNormals) or ".metalrough" (kMetalRough), else kPicture */
+   its extension, ".normal" (kNormals), ".metalrough" (kMetalRough) or ".surface" (kSurface), else kPicture */
 bool KeyOf(const char* rel, uint64_t* key, int* map = nullptr) {
     const char* base = rel;
     for (const char* c = rel; *c; ++c)
@@ -99,6 +100,7 @@ bool KeyOf(const char* rel, uint64_t* key, int* map = nullptr) {
         };
         if (ends(".normal")) *map = kNormals;
         else if (ends(".metalrough")) *map = kMetalRough;
+        else if (ends(".surface")) *map = kSurface;
     }
     return true;
 }
@@ -150,12 +152,37 @@ void MadeList(const std::string& dir, std::vector<std::pair<std::string, std::st
         xsg_mods_list(dir.c_str(), [](void* ctx, const char* name, int is_dir) {
             auto* c = static_cast<Ctx*>(ctx);
             const size_t n = std::strlen(name);
-            if (is_dir || n < 21 || std::strcmp(name + n - 4, ".png")) return;
+            if (is_dir || n < 21 || (std::strcmp(name + n - 4, ".png") && std::strcmp(name + n - 4, ".txt"))) return;
             for (const char* p = name; *p; ++p) c->h = (c->h ^ uint8_t(*p)) * 0x100000001b3ull;
             c->h = (c->h ^ '/') * 0x100000001b3ull;
             if (c->list) c->list->emplace_back(name, c->dir + "/" + name);
         }, &c);
     if (hash) *hash = c.h;
+}
+
+/* KEY.surface.txt: a word and its values a line; what is not known is passed over */
+Surface ReadSurface(const std::string& path) {
+    Surface s;
+    std::FILE* f = xsg_mods_fopen(path.c_str(), "rb");
+    if (!f) return s;
+    char line[160], word[32];
+    for (int n = 0; n < 64 && std::fgets(line, sizeof line, f); ++n) {
+        float v[4] = {};
+        int on;
+        if (std::sscanf(line, "kind %31s", word) == 1) {
+            const char* const names[] = {"plain", "hair", "skin", "cloth", "eye"};
+            for (int k = 0; k < 5; ++k)
+                if (!std::strcmp(word, names[k])) s.kind = Kind(k);
+        } else if (std::sscanf(line, "occlusion %d", &on) == 1) {
+            s.occlusion = on != 0;
+        } else if (std::sscanf(line, "roughness %f", v) == 1) {
+            s.roughness = std::clamp(v[0], 0.0f, 1.0f);
+        } else if (std::sscanf(line, "sheen %f %f %f %f", v, v + 1, v + 2, v + 3) == 4) {
+            for (int k = 0; k < 4; ++k) s.sheen[k] = std::clamp(v[k], 0.0f, 1.0f);
+        }
+    }
+    std::fclose(f);
+    return s;
 }
 
 /* The one join with the mods: the files of their folders textures/, the first mod's where two have one; then what the game made */
@@ -166,6 +193,7 @@ void Scan(Files* files) {
     }, &list);
     MadeList(MadeDir(), &list, nullptr);
     int unknown = 0;
+    bool surfaces = false;
     for (const auto& [rel, path] : list) {
         uint64_t key;
         int map;
@@ -173,8 +201,10 @@ void Scan(Files* files) {
             if (rel.size() > 4 && rel.compare(rel.size() - 4, 4, ".txt") && rel.compare(rel.size() - 4, 4, ".ini") && ++unknown <= 5) Log("%s: its name does not begin with a texture's key", path.c_str());
             continue;
         }
-        files->emplace(Slot{key, map}, Entry{{path, Stamp(path)}, false});
+        files->emplace(Slot{key, map}, Entry{{path, Stamp(path)}, false, map == kSurface ? ReadSurface(path) : Surface()});
+        surfaces |= map == kSurface;
     }
+    g_surfaces = surfaces;
     if (!list.empty()) Log("%zu textures from files, %d names not understood", files->size(), unknown);
 }
 
@@ -248,8 +278,9 @@ void Watch() {
             bool changed = false;
             for (auto& [k, f] : used)
                 if (const uint64_t st = Stamp(f.path); st != f.stamp) {
+                    const Surface said = k.map == kSurface ? ReadSurface(f.path) : Surface();
                     std::lock_guard<std::mutex> l(g_lock);
-                    if (const auto it = g_files.find(k); it != g_files.end() && it->second.file.path == f.path) it->second.file.stamp = st, changed = true;
+                    if (const auto it = g_files.find(k); it != g_files.end() && it->second.file.path == f.path) it->second.file.stamp = st, it->second.surface = said, changed = true;
                 }
             if (changed) ++g_gen;
         }
@@ -358,6 +389,15 @@ File PackFind(uint64_t key, int map) {
     it->second.used = true;
     return it->second.file;
 }
+
+Surface PackSurface(uint64_t key) {
+    std::lock_guard<std::mutex> l(g_lock);
+    const auto it = g_files.find(Slot{key, kSurface});
+    if (it == g_files.end()) return {};
+    it->second.used = true;
+    return it->second.surface;
+}
+bool PackSurfaces() { return g_surfaces.load(std::memory_order_relaxed); }
 
 Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max, bool data) {
     Read r;

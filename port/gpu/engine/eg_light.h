@@ -6,6 +6,7 @@
 #define XSG_EG_LIGHT_H
 
 #include <cstdint>
+#include <functional>
 
 namespace Vulkan { class Device; class CommandBuffer; }
 
@@ -36,6 +37,8 @@ void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s);
    false: none of it is drawn.  (For the enemy book, eg_book.cpp) */
 bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot, bool see_through = false);
 bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]);
+/* The corners of the boxes round what draw i's bones move, in the world */
+void PartPoints(const SceneState& s, uint32_t i, const std::function<void(float x, float y, float z)>& point);
 
 /* eg_light_names.cpp: 1: called a lamp, a screen, a flame; -1: a ceiling, a wall, a floor; 0: the name says nothing */
 int NamedGlow(const char* block, const char* texture);

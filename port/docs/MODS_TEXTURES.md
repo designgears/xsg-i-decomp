@@ -56,12 +56,24 @@ They need not have a picture beside them: they work on the game's own texture to
   128, 128, 255 is flat. The part is lit again for each pixel by the game's own lights, so folds and seams catch them; a flat map draws it as the game does.
   On the side targets the tilted normal is what occlusion, reflections, rim light and surface detail see (surface detail adds its relief from the
   colour on top: turn it down for a part with a map of its own).
-- **Metal and roughness** as glTF has them: green the roughness (0 a mirror, 255 matte), blue the metal (0 none, 255 all), red and alpha are not read.
+- **Metal and roughness** as glTF has them: green the roughness (0 a mirror, 255 matte), blue the metal (0 none, 255 all), alpha is not read, red only
+  where a `.surface.txt` says that it is occlusion (below).
   Where it has one, a part takes highlights from the game's lights and a reflection of the room's light around it (its ambient and half of each light),
   metal tinted by its colour, and it is lit less by its colour as it is more metal.
 - Only figures and objects the game lights by its lights take them in their colour; parts whose light is painted in (rooms) take the normals on the
   side targets alone.
-- The `.glb` of a mod's model brings its maps by itself (MODS.md, "Models").
+- **Kind of surface**: a text file ending in `.surface.txt` (`3f0c19a2b4d5e6f7-coat.surface.txt`) says what the texture is of, a word and its values
+  a line; what it does not know it passes over:
+
+  ```
+  kind hair                    hair, skin, cloth, eye or plain
+  occlusion 1                  1: red of .metalrough is occlusion (255 open, 0 hidden)
+  roughness 0.5                the roughness where there is no .metalrough
+  sheen 0.4 0.4 0.5 0.3        cloth: the sheen's red, green and blue, and its roughness, 0 to 1
+  ```
+
+  What the colors of `.metalrough` mean for each kind is in MODS.md ("Models": hair, skin, cloth and eyes).
+- The `.glb` of a mod's model brings its maps and its kinds by itself (MODS.md, "Models").
 
 ## While the game runs
 

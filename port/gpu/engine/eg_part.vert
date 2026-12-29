@@ -59,6 +59,10 @@ layout(location = 4) flat out int v_gone;   // the facing test by vertex: of a t
 layout(location = 7) out vec3 v_mnrm;       // the normal it is lit by and where it lies, in the lights' space (eg_part.frag MAPS)
 layout(location = 8) out vec3 v_mpos;
 layout(location = 9) flat out int v_lit;    // lit by the three lights here, not painted
+#ifdef KIND
+layout(location = 10) out vec4 v_tint;      // the vertex's colour, 1.0 = white; w: how far its normal looks up on the model at rest
+layout(location = 11) out vec3 v_more;      // point lights
+#endif
 #endif
 
 vec4 K(int q) { return quad[d.at.x + q - 962]; }
@@ -195,6 +199,9 @@ void main() {
     v_col = v_flat = col;
 #ifdef MAPS
     v_mnrm = nrm, v_mpos = pos;
+#ifdef KIND
+    v_tint = vec4(a_c.rgb / 128.0, a_n.y / max(length(a_n.xyz), 1e-6)), v_more = points / 128.0;
+#endif
 #endif
     v_out = (style & kScreen) == 0 && any(greaterThan(abs(clip.xyz), vec3(abs(clip.w)))) ? 1.0 : 0.0;
     v_st = st;

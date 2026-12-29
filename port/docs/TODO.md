@@ -885,7 +885,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   her pictures, new and kept ones; `.work/shots/modmaps/pair_field.png`); not run on Windows or a Mac, nor with a real baked model, a DDS map or in a fight.
   Open: glTF's tangents are not carried (the `.lex` has no place; a cotangent frame stands in, which may differ a little from Blender's MikkTSpace on
   stretched pictures); BC5 for normal maps is not read; parts whose light is painted in (rooms) take the normals on the side targets only; surface
-  detail lays its relief over a map's; occlusion and emission maps are not read.
+  detail lays its relief over a map's; emission maps are not read.
+- Hair, skin, cloth and eyes of mods (ENGINE.md "Textures", 2026-12-28): seen in the field room and a talking scene with a made-up test Shion, with
+  temporal smoothing, fast and none, and running; not with a finished model, in a fight, or on Windows or a Mac. Open: a figure's shadow on itself comes from one light only;
+  figures throw none on each other, and more than four in a picture throw none on themselves; the iris under the cornea is
+  built but not seen; tights seen from afar only; the cost is measured on an RTX 5090 only, not on a weak card; the setting's name and help are not translated.
 - A mod's film of another size than 512x448 (STAGE8_MOVIES.md, Film sizes, 2026-12-26): it is fitted into the game's 512x448, so more
   gains nothing on screen yet. At its own size it needs a way past the GS (the picture to the renderer as a texture of its own), and
   above 1920x1080 a decoder on more than one thread (3840x2160: 41 ms a picture on one core). Seen in the game at 1280x720 only; not on a

@@ -254,9 +254,31 @@ What can be changed:
   and hair strands catch the game's light, metal and glossy parts shine. The game writes them into the cache's `textures/`
   beside the picture they lie on, by its key, as a texture pack's maps (MODS_TEXTURES.md, "Normals, metal and roughness"),
   each at its own size in the shape of that picture, with the material's `scale`, `roughnessFactor` and `metallicFactor`
-  laid in. They also work on a picture left as the disc has it. Factors without a map, occlusion and emission are not read;
+  laid in. They also work on a picture left as the disc has it. An occlusion map (`occlusionTexture`, red, with its `strength`) dims
+  the ambient light where the surface is hidden. Factors without a map and emission are not read;
   tangents are not needed (the engine finds the directions of the picture on the surface itself, mirrored halves too); a
   normal map baked for glTF (OpenGL, Y up) is right as it is. `engine = ps2` draws none of this.
+- **hair, skin, cloth and eyes**: a material can say what it is, and the new engine lights it as such. In Blender give the material a
+  custom property `xsg_surface` with the text `hair`, `skin`, `cloth` or `eye`, and export with "Custom Properties" on (in the file:
+  `"extras": {"xsg_surface": "hair"}`). Without it a material is drawn as plain metal and roughness: right for buckles, frames and
+  buttons. A picture is of one kind, so hair and skin need pictures of their own. What the maps mean:
+
+  | Kind | Red | Green | Blue | Also |
+  |---|---|---|---|---|
+  | `hair` | occlusion (depth in the hair) | roughness | a value of its own for each strand | the picture's alpha: how much of a pixel the strands cover, soft, not cut to 0 and 1 |
+  | `skin` | occlusion | roughness | thinness: 255 where light shines through (ears, fingers) | |
+  | `cloth` | occlusion | roughness | metal | sheen: `KHR_materials_sheen`, its color and roughness (Blender's "Sheen"); alpha for sheer cloth |
+  | `eye` | occlusion | roughness | how deep the iris lies under the cornea, 255 = 2.5 mm; 0 where the model has a cornea of its own | |
+
+  These are the colors of `metallicRoughnessTexture`. For these four kinds its red always counts as occlusion: a map whose red
+  was left at 0 draws the part without its ambient light, so fill it with 255 where nothing is hidden. For Blender to export blue, join it to the
+  Principled BSDF's Metallic, for hair, skin and eyes too: the engine does not take it for metal there.
+
+  Hair cards: a strand runs down the picture, its root at the top and its tip at the bottom (glTF's V from 0 to 1; in Blender's UV
+  editor the root is at V = 1). The shine runs along that direction, so a card laid sideways shines wrongly. Give the cards the smooth normals of
+  the whole hairstyle, not their own flat ones. Where alpha is a half or more a strand is solid; what is thinner is blended over it. Eyes need
+  round normals, or their highlight has corners. These figures also throw a shadow on themselves (hair on the face, a collar on the neck). System >
+  Graphics > Character shading turns all of it off.
 - **shape**: move, add and remove vertices; subdivide. A part keeps its joints and weights (vertex groups `j..`). Up to
   four joints per vertex count; more are cut to the four strongest. A part with shape keys keeps them through a
   remodel as long as Blender keeps them (subdividing, moving vertices in edit mode, adding vertices do; applying a

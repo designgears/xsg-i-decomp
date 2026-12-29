@@ -33,7 +33,16 @@ struct Picture;
 std::shared_ptr<Picture> Texels(const std::vector<uint32_t>& px, const Image& image, uint64_t tex0, uint64_t clamp, bool model);
 void Fit(Vulkan::Device& dev, Picture& p, const State& s);
 
+/* What a mod says a surface is, beyond its maps (MODS_TEXTURES.md "What kind of surface"; eg_kind.h) */
+enum Kind : uint8_t { kNoKind, kHair, kSkin, kCloth, kEye };
+constexpr int kHairCore = 64;                       /* alpha (0x80 = 1.0) from which a hair card covers, has depth and casts shadows */
+struct Surface {
+    Kind kind = kNoKind;
+    bool occlusion = false;                         /* the red of the metal and roughness map is occlusion */
+    float sheen[4] = {}, roughness = -1;            /* a cloth's, linear, and its roughness; roughness without a map, < 0: the kind's own */
+};
 struct Look {
+    Surface surface;
     Vulkan::ImageHandle img;
     const Vulkan::Sampler* sampler = nullptr;
     Vulkan::ImageHandle normals, metal_rough;       /* a mod's maps for the light, or none (eg_part.frag MAPS) */
@@ -43,6 +52,9 @@ struct Look {
    With maps: bits 15 (normals) and 16 (metal and roughness) of mode, and pic.xy.
    name: the artist's name of the texture (the block's header at 0x150), for the files written out. */
 Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name);
+
+/* What a mod says the image is; asked before Get, as hair is drawn with a state of its own */
+Surface Of(const std::shared_ptr<Picture>& p, const char* name);
 
 /* Before a picture is drawn: what has become ready is taken over, a little at a time. */
 void Tick(Vulkan::Device& dev);
@@ -78,8 +90,10 @@ std::vector<uint8_t> Pack(const std::vector<uint32_t>& px, int w, int h, double*
 struct File { std::string path; uint64_t stamp = 0; };     /* stamp: its time and size, so that a file saved again is read again */
 void PackStart();
 uint32_t PackGen();                                 /* rises whenever a file may stand for another texture than before */
-enum { kPicture, kNormals, kMetalRough };           /* the files of a texture: its picture, and maps for the light (MODS_TEXTURES.md) */
+enum { kPicture, kNormals, kMetalRough, kSurface };           /* the files of a texture: its picture, and maps for the light (MODS_TEXTURES.md) */
 File PackFind(uint64_t key, int map = kPicture);    /* path "": none */
+Surface PackSurface(uint64_t key);
+bool PackSurfaces();                                /* a mod in use has said of any texture what it is */
 struct Read {
     uint32_t w = 0, h = 0;
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;

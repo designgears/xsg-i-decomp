@@ -349,6 +349,24 @@ before; then, with metal and roughness, a shine of GGX off each light and Karis'
 and the colour's part less by the metal. The surface's directions along the picture are a cotangent frame from the derivatives of its place and its texture
 coordinates (the `.lex` has no tangents; mirrored halves come out right). Parts whose light is painted (rooms, set 0's and 4's strips) and the second strips
 (shine, reflection) keep their colour; the side targets take the tilted normal for all. Without such files nothing changes: the programs are the ones before.
+
+**Hair, skin, cloth and eyes** (`character_shading`, on by default; `eg_kind.*`; MODS.md "Models" for who makes them): a mod's material can name its kind.
+The converter writes it beside the maps as `KEY.surface.txt`, `eg_surface_pack.cpp ReadSurface` reads it, and such a draw goes to programs of its own
+(`eg.parts_kind`: `eg_part.*` with `KIND`). The game's models and mods without kinds never come there: 0 pixels differ from before in two rooms, with no mod
+and with one that has maps only. The light is the game's own, three lights and ambient, in the numbers it lights by. Each formula's paper is named beside it in `eg_kind.glsl`.
+- **Hair is drawn twice.** Its core (alpha of a half and more) is a cut-out with depth, in any order of the cards, so shadows, occlusion and smoothing see one
+  clean surface. Its soft edges are blended after the covering draws, tested against that depth and writing none, their alpha stretched to meet
+  the core. Tried beside it, without smoothing: blended with depth let the lens and the room show through the hair, cut-out alone broke thin strands into dots
+  (`.work/shots/charshade/final_hair_ways.png`). It needs no smoothing over time and no noise. Where several soft edges lie over each other
+  they are not sorted; their share is small, so it is not seen. Light: two highlights along the strand (the picture's V), wrapped diffuse, light through thin hair, a value a strand.
+- **Skin**: each color takes its own softness of normal and shadow edge, red the widest; thin parts let light through; two lobes of shine; occlusion darkens to red.
+- **Cloth**: metal and roughness as before, and a sheen at grazing angles, taken off what lies under it. **Eyes**: a sharp highlight of the light
+  the figure's shadow falls from (the game lights eyes by ambient alone), the iris read under a bent look, a shade under the upper lid.
+- **A figure's shadow on itself** (`eg_kind.cpp Plan, Shadows`): up to four figures that have a kind (the first four drawn), each 2048 x 2048 fitted round it, along one of its lights;
+  the light is kept while it has three quarters of the brightest's strength, so the shadow does not jump, and it fades over a quarter second when it changes. 16 fixed places a pixel. 32 MB, made when
+  the first such figure is seen.
+- **Cost** at 1920 x 1080 on the RTX 5090, a figure that fills half the height, with it off and on: 0.25 and 0.48 ms a picture (field room). Without such a figure nothing.
+
 `texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under (each PNG under a
 `.part` name first, so an end while it is written leaves no broken one).
 

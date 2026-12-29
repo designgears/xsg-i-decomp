@@ -91,6 +91,7 @@ struct Picture {
     bool reading = false, shrinking = false;    /* a read of the file is on its way; one to make it smaller */
     bool listed = false;                        /* in g_on_card */
     struct Map { File file; Vulkan::ImageHandle img; size_t bytes = 0; };
+    Surface surface;                            /* what a mod says it is */
     Map maps[2];                                /* a mod's normals, metal and roughness (kNormals, kMetalRough), read from their files */
 };
 
@@ -99,7 +100,7 @@ namespace {
 Vulkan::Device* g_dev;
 Vulkan::SamplerHandle g_sampler[2][2][2][2];    /* repeats in S, in T; with mipmaps; enlarged */
 uint32_t g_tick = 1;
-bool g_smooth, g_enhanced, g_dump;
+bool g_smooth, g_enhanced, g_dump, g_kinds;
 
 void Settings() {
     static unsigned version = ~0u;
@@ -108,6 +109,7 @@ void Settings() {
     g_smooth = xsgcfg::Get("renderer.texture_filter") != "original";
     g_enhanced = xsgcfg::Get("renderer.textures") == "enhanced";
     g_dump = xsgcfg::Get("renderer.texture_dump") == "1";
+    g_kinds = xsgcfg::Get("renderer.character_shading") != "0";
 }
 
 const Vulkan::Sampler& Sampler(bool s, bool t, bool levels, bool enlarged = false) {
@@ -351,6 +353,11 @@ void Files(const std::shared_ptr<Picture>& p, const char* name) {
     const uint32_t gen = PackGen();
     if (p->file_gen == gen) return;
     p->file_gen = gen;
+    p->surface = PackSurface(p->key);
+    if (p->surface.kind == kHair && p->cut != kHairCore) {     /* its strands' alpha is seen whatever part it hangs on, and far away as much of it covers */
+        p->source.alpha = true, p->cut = kHairCore;
+        p->smooth.reset(), p->asked_smooth = false, p->file = {};
+    }
     for (int k = 0; k < 2; ++k) {
         Picture::Map& m = p->maps[k];
         const File f = PackFind(p->key, kNormals + k);
@@ -503,16 +510,26 @@ void Fit(Vulkan::Device& dev, Picture& p, const State& s) {
     if (p.source.alpha && tests && !Bits(s.prim, 6, 1) && ref >= 16) p.cut = int(ref);
 }
 
+Surface Of(const std::shared_ptr<Picture>& p, const char* name) {
+    Settings();
+    if (!g_kinds || !p || !p->plain || p->source.px.empty() || !PackSurfaces()) return {};
+    Files(p, name);
+    return p->surface;
+}
+
 Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name) {
     Settings();
     if (!p || !p->plain) return {};
     if (!p->source.px.empty()) Files(p, name);
     Look look;
-    if (p->maps[0].img || p->maps[1].img) {     /* whatever draws the colour: they are read by the image's own texels (eg_part.frag Maps) */
+    if (g_kinds) look.surface = p->surface;
+    if (p->maps[0].img || p->maps[1].img || look.surface.kind) {     /* whatever draws the colour: they are read by the image's own texels (eg_part.frag Maps) */
         p->used.store(g_tick, std::memory_order_relaxed);
         look.normals = p->maps[0].img, look.metal_rough = p->maps[1].img;
+        if (!g_kinds && p->surface.kind && p->surface.kind != kCloth) look.metal_rough = {};      /* (their blue is no metal) */
         look.map_sampler = &Sampler(p->wrap[0], p->wrap[1], true);
-        *mode |= int32_t(look.normals ? 1u << 15 : 0) | int32_t(look.metal_rough ? 1u << 16 : 0);
+        *mode |= int32_t(look.normals ? 1u << 15 : 0) | int32_t(look.metal_rough ? 1u << 16 : 0) | int32_t(uint32_t(look.surface.kind) << 17) |
+                 int32_t(look.metal_rough && look.surface.occlusion ? 1u << 20 : 0);
         pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h);
     }
     if (p->filed) {

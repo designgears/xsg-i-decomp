@@ -37,7 +37,7 @@ vec3 Lit(vec3 n) { return K(980).xyz + C3(max(L3(n), vec3(0.0))) * Diffuse(); }
 const float PI = 3.14159265;
 // What the lights and the room give back off the surface, 1.0 = white: GGX, Smith's visibility, Schlick's Fresnel; the room as the
 // ambient and half of each light from all sides, by Karis's fit of the split sum.  rm: roughness, metal
-vec3 Shine(vec3 n, vec3 albedo, vec2 rm) {
+vec3 Shine(vec3 n, vec3 albedo, vec2 rm, float open) {     // (open: eg_maps.glsl Occlusion; what it hides is taken off after, so that a sum without it stays as it was to the last bit)
     const vec3 V = normalize(K(976).xyz - v_mpos), N = normalize(n);
     const float a = max(rm.x * rm.x, 0.002), a2 = a * a, nv = max(dot(N, V), 1e-4);
     const vec3 f0 = mix(vec3(0.04), albedo, rm.y);
@@ -54,8 +54,13 @@ vec3 Shine(vec3 n, vec3 albedo, vec2 rm) {
     const vec4 r = rm.x * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
     const float e = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
     const vec2 ab = vec2(-1.04, 1.04) * e + r.zw;
-    return sum + (K(980).xyz + C3(vec3(0.5)) * Diffuse()) * (f0 * ab.x + ab.y);
+    vec3 all = sum + (K(980).xyz + C3(vec3(0.5)) * Diffuse()) * (f0 * ab.x + ab.y);
+    if (open < 1.0) all -= (K(980).xyz + C3(vec3(0.5)) * Diffuse()) * (f0 * ab.x + ab.y) * (1.0 - open);
+    return all;
 }
+#ifdef KIND
+#include "eg_kind.glsl"
+#endif
 #endif
 #ifdef SKY
 #define SKY_SIZE d.wrap.zw
@@ -70,12 +75,23 @@ void main() {
 #ifdef MAPS
     const vec3 tilted = Tilted(v_mnrm, v_mpos, v_st);
     const vec2 rm = RoughMetal(v_st);
-    if (v_lit != 0) c.rgb = min(Whole(c.rgb * min(Lit(tilted) / max(Lit(v_mnrm), vec3(1.0 / 256.0)), vec3(4.0))), vec3(255.0));     // (a flat map: as the vertex lit it)
+    const float open = Occlusion(v_st);
+#ifdef KIND
+    const vec2 st = Under(v_st);
+#else
+    const vec2 st = v_st;
+    if (v_lit != 0 && open < 1.0) c.rgb = min(Whole(c.rgb * min(max(Lit(tilted) - K(980).xyz * (1.0 - open), vec3(0.0)) / max(Lit(v_mnrm), vec3(1.0 / 256.0)), vec3(4.0))), vec3(255.0));
+    else if (v_lit != 0) c.rgb = min(Whole(c.rgb * min(Lit(tilted) / max(Lit(v_mnrm), vec3(1.0 / 256.0)), vec3(4.0))), vec3(255.0));     // (a flat map: as the vertex lit it)
+#endif
+#else
+    const vec2 st = v_st;
 #endif
     vec4 t;
-    c = Textured(c, v_st, t);
-#ifdef MAPS
-    if (v_lit != 0 && (d.mode.x & 65536) != 0) c.rgb = min(Whole(c.rgb * (1.0 - rm.y) + Shine(tilted, t.rgb / 255.0, rm) * 255.0), vec3(255.0));
+    c = Textured(c, st, t);
+#ifdef KIND
+    if (v_lit != 0) c.rgb = min(Kinded(t.rgb / 255.0, tilted, vec3(open, rm)) * 255.0, vec3(255.0));
+#elif defined(MAPS)
+    if (v_lit != 0 && (d.mode.x & 65536) != 0) c.rgb = min(Whole(c.rgb * (1.0 - rm.y) + Shine(tilted, t.rgb / 255.0, rm, open) * 255.0), vec3(255.0));
 #endif
 #ifndef SOLID
     const int side = d.mode.x >> 8 & 3;
@@ -86,6 +102,9 @@ void main() {
     // Bit 16384: a piece made for beside 4:3 alone (freecam_patch.cpp flag 32), left out of the 4:3 part.
     const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y || SeenIn43()) || v_gone != 0 || (d.mode.x & 16384) != 0 && abs(v_mid.x) < 256.0 * v_mid.y || (side != 0 && gl_FrontFacing == (side == 1));
     if (gone || !Passes(c.a)) discard;
+#endif
+#ifdef KIND
+    if ((d.mode.x >> 17 & 7) == HAIR) c.a = min(c.a * 128.0 / HAIR_CORE, 128.0);     // (the soft edge reaches 1.0 where the core begins)
 #endif
     if ((d.mode.x & 16) != 0) c.rgb = FINE ? mix(d.fogcol.rgb, c.rgb, v_fog / 256.0) : floor(d.fogcol.rgb + (c.rgb - d.fogcol.rgb) * roundEven(v_fog) / 256.0 + 0.5);
     const float a = (d.mode.w & 3) == 2 ? d.fogcol.w : c.a;

@@ -664,16 +664,16 @@ static void log_line(void *ctx, const char *line)
         snprintf(l->line[l->n++], sizeof l->line[0], "%s", line);
 }
 
-/* what ends the name of a texture pack's file of normals, of metal and roughness (port/gpu/engine/eg_surface_pack.cpp KeyOf) */
-static const char *const map_end[3] = {".png", ".normal.png", ".metalrough.png"};
+/* what ends the name of a texture pack's file of normals, of metal and roughness, of the kind of surface (port/gpu/engine/eg_surface_pack.cpp KeyOf) */
+static const char *const map_end[4] = {".png", ".normal.png", ".metalrough.png", ".surface.txt"};
 
 /* textures/: the pictures the new engine draws at their own size, and their maps, named by the key of the small one */
 static void write_picture(const XsgGlbPicture *p, const char *slug, const char *dir)
 {
     char path[PATH_N];
     snprintf(path, sizeof path, "%s/%016llx-%s%s", dir, (unsigned long long)p->key, slug, map_end[p->map]);
-    if (p->png) {
-        spit(path, p->png, p->png_size);
+    if (p->map == 3 || p->png) {
+        spit(path, p->map == 3 ? (const void *)p->surface : p->png, p->map == 3 ? strlen(p->surface) : p->png_size);
         return;
     }
     size_t n = 0;
@@ -710,7 +710,7 @@ static void prune_picture(void *ctx, const char *name, int dir)
     const PrunePictures *p = ctx;
     const size_t n = strlen(name), k = strlen(p->slug);
     if (dir || n < 17 + k + 4 || name[16] != '-' || strncmp(name + 17, p->slug, k) ||
-        (strcmp(name + 17 + k, map_end[0]) && strcmp(name + 17 + k, map_end[1]) && strcmp(name + 17 + k, map_end[2])))
+        (strcmp(name + 17 + k, map_end[0]) && strcmp(name + 17 + k, map_end[1]) && strcmp(name + 17 + k, map_end[2]) && strcmp(name + 17 + k, map_end[3])))
         return;
     char key[18];
     snprintf(key, sizeof key, "%.16s-", name);
@@ -749,7 +749,7 @@ static int made_before(Job *j, const char *base, const char *tex, char *keep)
             whole &= exists(j->out_xtx);
         } else if (sscanf(l, "picture %16s", key) == 1 && strlen(keep) < 64 * 17) {
             int any = 0;        /* (a disc's picture kept has its maps alone) */
-            for (int m = 0; m < 3 && !any; m++)
+            for (int m = 0; m < 4 && !any; m++)
                 snprintf(path, sizeof path, "%s/%s-%s%s", tex, key, j->slug, map_end[m]), any = exists(path);
             whole &= any;
             strcat(keep, key), strcat(keep, "-");
@@ -838,6 +838,8 @@ static void make_model(Job *j)
         if (made_before(j, base, tex, keep)) {
             xsg_logf("[mods] %s: made before, from the cache (%s)\n", j->slug, base);
         } else {
+            PrunePictures all = {tex, j->slug, ""};     /* (a map or kind the file has no more would go on standing beside its picture) */
+            xsg_mods_list(tex, prune_picture, &all);
             convert(j, glb, glb_n, base, tex, keep);
             size_t n = (size_t)(j->made > 0 ? sprintf(list, "ok\n") : sprintf(list, "no %.299s\n", j->why));
             if (j->out_xtx[0])

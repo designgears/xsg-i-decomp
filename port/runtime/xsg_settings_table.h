@@ -96,6 +96,7 @@ XSG_SETTING("renderer.color_grade", 0, "0", "0..100", 1, "New renderer: a gentle
 XSG_SETTING("renderer.surface_detail", 0, "0", "0..100", 1, "New renderer: relief out of the textures: their seams and grooves darken a little, the light the game gives runs over their bumps, and what is named metal takes a faint shine, in percent. 0 = off.")
 XSG_SETTING("renderer.haze", 0, "0", "0..100", 1, "New renderer: what lies far in a room gives way a little to the colour of the distance, so the picture reads in depth, in percent. 0 = off.")
 XSG_SETTING("renderer.light_quality", 0, "full", "small|full", 1, "New renderer: how finely renderer.ao is worked out. small: for graphics cards that are short of time.")
+XSG_SETTING("renderer.character_shading", 0, "1", "0|1", 1, "New renderer: hair, skin, cloth and eyes of a mod's character models are lit as such, and the figure shades itself, where the model says what they are. The game's own models are not touched.")
 XSG_SETTING("renderer.shadows", "XSG_GPU_SHADOWS", "0", "0..100", 1, "Real shadows from the scene's key light (new engine, shadow map): strength in percent, 0 = off.")
 XSG_SETTING("renderer.vulkan_overlays", 0, "0", "0|1", 0, "1: let overlay and capture tools (Steam, GOG Galaxy, XSplit, OBS, RTSS, ...) hook the renderer's Vulkan calls. Off by default: they slow every draw.")
 XSG_SETTING("renderer.gpu", "XSG_GPU_DEVICE", "", 0, 0, "Vulkan GPU index (blank: the discrete one); the log lists them.")

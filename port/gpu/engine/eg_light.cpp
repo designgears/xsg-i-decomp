@@ -493,28 +493,34 @@ bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot, bool see_through
     std::memcpy(&mirror, &p.q[1017 - EG_CONST_QW0][2], 4);
     return p.slot == slot && MeshOf(p.mesh) && eg::Find(p.family, p.entry, &pr) && !(pr.group < 4 && (mirror & 0xffff));
 }
+void PartPoints(const SceneState& s, uint32_t i, const std::function<void(float, float, float)>& point) {
+    const uint32_t part = s.built->draws[i].part;
+    const EgPart& p = s.frame->parts[part].p;
+    Program pr;
+    const Mesh* const m = MeshOf(p.mesh);
+    const float* const world = World(*s.built, i);
+    if (!m || !world || !eg::Find(p.family, p.entry, &pr)) return;
+    const float* const joints = s.frame->joints.data() + size_t(s.frame->parts[part].joint_at) * 16;
+    for (const Ball& ball : BallsOf(p.mesh, *m, pr.group)) {     // (as FindCasters)
+        const float* const j = ball.bone >= 0 ? joints + ball.bone * 16 : nullptr;
+        if (j && uint32_t(ball.bone) >= p.joints) continue;
+        for (int k = 0; k < 8; ++k) {
+            V3 at = ball.at + V3{k & 1 ? ball.half.x : -ball.half.x, k & 2 ? ball.half.y : -ball.half.y, k & 4 ? ball.half.z : -ball.half.z};
+            at = Apply(world, j ? Apply(j, at) : at);
+            if (std::isfinite(at.x + at.y + at.z) && Dot(at, at) < 1e10f) point(at.x, at.y, at.z);
+        }
+    }
+}
 bool FigureBox(const SceneState& s, uint32_t slot, float lo[3], float hi[3]) {
     bool any = false;
     for (int k = 0; k < 3; ++k) lo[k] = 1e30f, hi[k] = -1e30f;
     for (uint32_t i = 0; i < s.built->draws.size(); ++i) {
         if (!FigurePart(s, i, slot) && !FigurePart(s, i, slot, true)) continue;
-        const uint32_t part = s.built->draws[i].part;
-        const EgPart& p = s.frame->parts[part].p;
-        Program pr;
-        eg::Find(p.family, p.entry, &pr);
-        const float* const joints = s.frame->joints.data() + size_t(s.frame->parts[part].joint_at) * 16;
-        for (const Ball& ball : BallsOf(p.mesh, *MeshOf(p.mesh), pr.group)) {     // (as FindCasters)
-            const float* const j = ball.bone >= 0 ? joints + ball.bone * 16 : nullptr;
-            if (j && uint32_t(ball.bone) >= p.joints) continue;
-            for (int k = 0; k < 8; ++k) {
-                V3 at = ball.at + V3{k & 1 ? ball.half.x : -ball.half.x, k & 2 ? ball.half.y : -ball.half.y, k & 4 ? ball.half.z : -ball.half.z};
-                at = Apply(World(*s.built, i), j ? Apply(j, at) : at);
-                if (!std::isfinite(at.x + at.y + at.z) || Dot(at, at) >= 1e10f) continue;
-                const float v[3] = {at.x, at.y, at.z};
-                for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
-                any = true;
-            }
-        }
+        PartPoints(s, i, [&](float x, float y, float z) {
+            const float v[3] = {x, y, z};
+            for (int a = 0; a < 3; ++a) lo[a] = std::min(lo[a], v[a]), hi[a] = std::max(hi[a], v[a]);
+            any = true;
+        });
     }
     return any;
 }

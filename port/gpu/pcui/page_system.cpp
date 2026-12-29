@@ -522,6 +522,7 @@ std::vector<Section> Make() {
         Slide("renderer.rim_light", N_("Rim light"), N_("A soft edge of light round the characters, in the colors of the place they stand in."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.sharpen", N_("Sharpening"), N_("Makes the 3D picture crisper after it is enlarged to your display. Text and menus are not touched."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.surface_detail", N_("Surface detail"), N_("Seams and grooves in walls, consoles and clothes stand out a little, as relief under the light."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Toggle("renderer.character_shading", N_("Character shading"), N_("Hair, skin, cloth and eyes of character models from mods are lit as such. The game's own models stay as they are.")).If(next),
         Slide("renderer.haze", N_("Distance haze"), N_("What lies far in a room fades a little into the air, so the picture reads in depth."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.reflections", N_("Floor reflections"), N_("Shiny floors mirror what stands on them, as far as the picture shows it."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.depth_of_field", N_("Depth of field"), N_("In cutscene close-ups, what lies far from the character in focus is softly blurred, as a camera lens would."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),

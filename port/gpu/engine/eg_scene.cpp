@@ -27,6 +27,7 @@
 #include "eg_edges.h"
 #include "eg_fixed.h"
 #include "eg_frame.h"
+#include "eg_kind.h"
 #include "eg_light.h"
 #include "eg_time.h"
 #include "eg_warm.h"
@@ -58,6 +59,12 @@ const uint32_t kMappedVert[] = {
 const uint32_t kMappedFrag[] = {
 #include "eg_mapped.frag.inc"
 };
+const uint32_t kKindVert[] = {
+#include "eg_kind.vert.inc"
+};
+const uint32_t kKindFrag[] = {
+#include "eg_kind.frag.inc"
+};
 const uint32_t kSkyVert[] = {
 #include "eg_sky.vert.inc"
 };
@@ -75,7 +82,7 @@ void Log(const char* f, ...) {
 }
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prog, *g_prog_solid, *g_prog_sky, *g_prog_mapped;
+Vulkan::Program *g_prog, *g_prog_solid, *g_prog_sky, *g_prog_mapped, *g_prog_kind;
 bool g_solid;                           /* [debug] engine_solid */
 FixedState g_fixed;
 bool g_on;
@@ -295,8 +302,9 @@ void Pieces(const Common& c, const Built& b, const Mesh& m, const MeshRun& run, 
     if (d.npieces == 1 && !d.pieces[0].solid) d.npieces = 0;
 }
 
-void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, const std::shared_ptr<Image>& made, int32_t changed) {
-    if (Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) return;
+/* hair: 1 a hair card's core, 2 its edges (eg_kind.h); true: the surface is of a kind of its own, which nothing is laid over again */
+bool Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip, const State& s, int32_t source, const std::shared_ptr<Image>& made, int32_t changed, int hair = 0) {
+    if (Bits(s.frame, 32, 32) == 0xffffffffu && Bits(s.zbuf, 32, 1)) return false;
     const Program& pr = c.pr;
     Draw d = {run.first + m.base_index, run.n, c.base, c.own, nullptr, {}, nullptr, source, s, c.part, ClassOf(s, c.p.family == 1 || c.p.family == 3 || c.p.family == 6, c.p.kind >> 8 & 0xff), 0, int8_t(strip),
               Bits(s.frame, 16, 6) == 8 && (Bits(s.frame, 0, 9) == 112 || Bits(s.frame, 0, 9) == 224)};
@@ -310,8 +318,13 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
         const auto it = g_sets.find(c.p.set);
         if (made) d.image = made;
         else if (it != g_sets.end()) d.image = GetImage(*g_dev, c.p.set, it->second, s);
-        if (!d.image) { ++b.unnamed, drops::Count(drops::kNoImage, m.Name(), m.Texture()); return; }
+        if (!d.image) { ++b.unnamed, drops::Count(drops::kNoImage, m.Name(), m.Texture()); return false; }
     }
+    if (!hair && strip == 0 && d.screen && d.image && surface::Of(d.image->pic, reinterpret_cast<const char*>(m.head.block + 0x150)).kind == surface::kHair) {
+        Add(b, c, m, run, strip, kind::Hair(s, false), source, made, changed, 1);
+        return Add(b, c, m, run, strip, kind::Hair(s, true), source, made, changed, 2);
+    }
+    d.fringe = hair == 2;
     GpuDraw g = {};
     g.at[0] = int32_t(c.consts), g.at[1] = int32_t(c.joints), g.at[3] = changed;
     g.at[2] = pr.group | pr.variant << 4 | strip << 8 | pr.face << 12 | pr.style << 16;
@@ -336,6 +349,12 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     if (const uint32_t mark = c.p.kind >> 8 & 0xff; mark && d.image && strip == 0 && xsgsky::Drawn(mark))
         d.sky = xsgsky::Take(mark, s.tex0, s.clamp, c.p.set, [&](uint32_t* w, uint32_t* h) { return Whole(c.p.set, g_sets[c.p.set], s.tex0, w, h); });
     if (d.image && !d.sky) d.look = surface::Get(d.image->pic, s, &g.mode[0], g.pic, reinterpret_cast<const char*>(m.head.block + 0x150));
+    if (strip || !d.screen) d.look.surface = {}, g.mode[0] &= ~(7 << 17);
+    if (d.look.surface.kind) {
+        kind::Add(b, d, g);
+        d.flags |= kFace | (d.fringe ? kNoAlpha : 0);               /* (surface detail would take its weave and strands for grooves) */
+        if (!g_plan.exact) g.mode[0] |= 1 << 12;
+    }
     for (uint32_t k = 0; k < 3; ++k) g.fogcol[k] = float(Bits(s.fogcol, 8 * k, 8));
     g.fogcol[3] = float(Bits(s.alpha, 32, 8));
     g.side[0] = c.was, g.side[1] = c.world, g.side[2] = c.was_joints;
@@ -353,6 +372,7 @@ void Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     g.side[3] = int32_t(uint32_t(d.cls) | uint32_t(d.flags) << 4 | (c.part + 1) << 16);
     b.gpu.push_back(g);
     b.draws.push_back(std::move(d));
+    return b.draws.back().look.surface.kind != surface::kNoKind;
 }
 
 /* What the program of variant 3 kicks before its second strip */
@@ -559,7 +579,7 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
     /* The player's camera cuts the polygons of rooms at its plane; figures lose them as with the game's cameras, or one that stands in the
        way would fill the picture (gs_bridge.cpp WholeAdc and BatchAdc) */
     Common c = {p, pr, base, own, consts, joints, uint32_t(f.cams[p.camera & 63].free && p.family == 0 && pr.group == 5), number, -1, 0, -1};
-    if (SidesWanted()) {
+    if (SidesWanted() || surface::PackSurfaces()) {
         float world[16];
         if (ToWorld(p, f.cams[p.camera & 63], world)) c.world = int32_t(b.quads.size() / 4), b.quads.insert(b.quads.end(), world, world + 16);
         if (was && (*was)[number].seen) {
@@ -585,11 +605,12 @@ void BuildPart(Built& b, const Frame& f, uint32_t number, const std::vector<Was>
                 b.quads.insert(b.quads.end(), &to.q[0][0], &to.q[0][0] + 16);
             }
         }
-        for (int strip = 0; strip < (pr.variant == 2 ? 2 : 1); ++strip) {
+        bool kinded = false;
+        for (int strip = 0; strip < (pr.variant == 2 && !kinded ? 2 : 1); ++strip) {
             const State s = regs.Of(prim(1011 + uint32_t(strip)));
-            Add(b, c, m, run, strip, s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, Bits(s.tex0, 0, 14) == named ? part.made : nullptr, changed);
+            kinded = Add(b, c, m, run, strip, s, Bits(s.tex0, 0, 14) == named ? part.source[0] : -1, Bits(s.tex0, 0, 14) == named ? part.made : nullptr, changed);
         }
-        if (pr.variant == 3) {
+        if (pr.variant == 3 && !kinded) {
             Regs env = regs;
             Environment(env, p);
             Add(b, c, m, run, 2, env.Of(prim(1010)), part.source[1], nullptr, changed);
@@ -687,7 +708,7 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
         return;
     }
     if (!d.npieces || d.Mapped()) {
-        cmd->set_program(d.Mapped() ? g_prog_mapped : g_prog);
+        cmd->set_program(d.look.surface.kind ? g_prog_kind : d.Mapped() ? g_prog_mapped : g_prog);
         Issue(*cmd, pb, d, index);
         return;
     }
@@ -770,15 +791,27 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
     if (!BeginPrims(st, f)) return {};
     for (size_t i = 0; i < b.draws.size(); ++i)
         if (const int32_t from = b.draws[i].source; from >= 0) ReadBuffer(st, from, b.draws[i].s, b.gpu[i].window, b.gpu[i].pic);
+    SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, {}};
+    kind::Plan(b, scene);
     const PartBuffers pb = {Buffer(b.quads, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Buffer(b.gpu, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT), Buffer(b.own, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT)};
     if (!pb.quads || !pb.gpu || !pb.own) return {};
 
     auto cmd = g_dev->request_command_buffer();
     st.cmd = cmd.get();
     picture::Began(*cmd, g_plan, uint32_t(b.draws.size()));
-    SceneState scene = {st.w, st.h, st.sx, st.sy, st.wide, &f, nullptr, &b, nullptr, nullptr, pb};
+    scene.parts = pb;
     try {
         BeginBuffers(st, f);
+        kind::Shadows(*cmd, scene);
+        /* The soft edges of hair come after the last draw that hides what is behind it, or the sky, of the scene or of what is drawn after it */
+        std::vector<uint32_t> fringes;
+        const uint32_t late = end && end <= ends.size() ? ends[end - 1] : 0;
+        uint32_t covers[2] = {~0u, ~0u};
+        for (uint32_t i = 0; i < b.draws.size(); ++i)
+            if (b.draws[i].fringe) fringes.push_back(i);
+        if (!fringes.empty())
+            for (uint32_t i = 0; i < b.draws.size(); ++i)
+                if (const Draw& d = b.draws[i]; d.screen && ((d.cls <= Class::kCover && d.strip == 0) || d.cls == Class::kSky)) covers[i >= late] = i;
         uint32_t opaque = ~0u;                      // the last draw of a surface that hides what is behind it
         uint32_t edged = ~0u;                       // ... or of the sky, which may come after them: where the set ends is laid black after that
         if (SidesWanted()) {
@@ -806,14 +839,19 @@ Vulkan::ImageHandle Render(const Frame& f, int64_t period, const std::vector<Was
             run = pass;
             if (k == end && k) EndScene(st, f, end), picture::Lap(*cmd, picture::kEndPass);
             for (; next < ends[k]; ++next) {
-                DrawPart(st, f, pb, b.draws[next], next);
-                const bool after = next == opaque && g_after_opaque, edge = next == edged && lay_edges;
-                if (!after && !edge) continue;
+                if (!b.draws[next].fringe) DrawPart(st, f, pb, b.draws[next], next);
+                const bool after = next == opaque && g_after_opaque, edge = next == edged && lay_edges, soft = next == covers[next >= late];
+                if (!after && !edge && !soft) continue;
+                if (after || edge) {
                 const int32_t into = st.target;
                 st.Leave();
                 scene.color = BufferImage(into);
                 if (after) g_after_opaque(*cmd, scene);
                 if (edge) edges::Lay(*cmd, scene);
+                }
+                if (soft)
+                    for (const uint32_t i : fringes)
+                        if ((i >= late) == (next >= late)) DrawPart(st, f, pb, b.draws[i], i);
             }
             if (f.items[k].kind == Item::kPrim) DrawPrim(st, f.prims[f.items[k].index], f.items[k].index);
         }
@@ -919,6 +957,7 @@ void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uin
     if (d.Mapped())             /* (one missing: mode says so, and any image stands in) */
         for (const auto& [at, map] : {std::pair{4u, &d.look.normals}, std::pair{5u, &d.look.metal_rough}})
             cmd.set_texture(0, at, (*map ? *map : g_white)->get_view(), *d.look.map_sampler);
+    if (d.look.surface.kind) cmd.set_texture(0, 6, kind::Map(), Vulkan::StockSampler::NearestClamp);
     cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
     cmd.draw_indexed(n, 1, first, d.base, index);
 }
@@ -1101,6 +1140,9 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
         mf.sets[0].storage_buffer_mask = 3, mf.sets[0].sampled_image_mask = 4 | 16 | 32;
         for (int i = 3; i < 6; ++i) mf.sets[0].meta[i].array_size = 1;
         g_prog_mapped = dev->request_program(dev->request_shader(kMappedVert, sizeof kMappedVert, &mv), dev->request_shader(kMappedFrag, sizeof kMappedFrag, &mf));
+        mv.output_mask |= 3u << 10, mf.input_mask |= 3u << 10;
+        mf.sets[0].sampled_image_mask |= 64, mf.sets[0].meta[6].array_size = 1;
+        g_prog_kind = dev->request_program(dev->request_shader(kKindVert, sizeof kKindVert, &mv), dev->request_shader(kKindFrag, sizeof kKindFrag, &mf));
     }
     vl.output_mask |= 1u << 8, fl.input_mask |= 1u << 8;
     vl.sets[1].uniform_buffer_mask = fl.sets[1].uniform_buffer_mask = 8;
@@ -1109,7 +1151,8 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     g_prog_sky = dev->request_program(dev->request_shader(kSkyVert, sizeof kSkyVert, &vl), dev->request_shader(kSkyFrag, sizeof kSkyFrag, &fl));
     g_fixed.Enable(FixedState::Can(*dev));
     g_solid = xsgcfg::GetBool("debug.engine_solid");
-    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_solid, "eg.parts_solid"), warm::Name(g_prog_sky, "eg.sky"), warm::Name(g_prog_mapped, "eg.parts_mapped");
+    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_solid, "eg.parts_solid"), warm::Name(g_prog_sky, "eg.sky"), warm::Name(g_prog_mapped, "eg.parts_mapped"), warm::Name(g_prog_kind, "eg.parts_kind");
+    kind::Init(*dev);
     xsgsky::InitPictures(dev);
     const uint32_t white = 0x80808080u;
     const Vulkan::ImageInitialData init = {&white, 0, 0};

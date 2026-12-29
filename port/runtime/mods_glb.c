@@ -2339,9 +2339,72 @@ static XsgGlbPicture *out_picture(C *c, Imp *im)
     return q;
 }
 
+/* the picture a texture reference (`ref`: normalTexture ...) names */
+static Bytes texture_png(C *c, Gl *g, J *ref, const char *what, int *image)
+{
+    J *t = jobj(c, item(c, g->textures, jneed(c, jobj(c, ref, what), "index"), "texture"), "a texture");
+    if (image)
+        *image = (int)jint(c, jget(t, "source"), -1, "a texture's source");
+    return gl_image_bytes(c, g, jneed(c, t, "source"));
+}
+
+/* The kind of surface the material says it is (its custom property xsg_surface): 0 none of them */
+enum { S_PLAIN, S_HAIR, S_SKIN, S_CLOTH, S_EYE };
+static const char *const surface_names[] = {"plain", "hair", "skin", "cloth", "eye"};
+static int surface_kind(C *c, J *mat, const char *name)
+{
+    const J *ex = jget(mat, "extras"), *v = ex && ex->t == J_OBJ ? jget(ex, "xsg_surface") : NULL;
+    if (!v)
+        return S_PLAIN;
+    const char *s = jstr(c, v, "", "xsg_surface");
+    for (int k = S_HAIR; k <= S_EYE; k++)
+        if (!strcmp(s, surface_names[k]))
+            return k;
+    say(c, "%s: xsg_surface \"%.20s\" is none of hair, skin, cloth, eye: drawn as metal and roughness say", name, s);
+    return S_PLAIN;
+}
+
+/* What the engine has to know of the material beyond its maps: its kind, whether the map's red is occlusion, a cloth's sheen
+ * (KHR_materials_sheen; of a sheen picture the mean), and roughness and metal where no map says them */
+static void surface_out(C *c, Imp *im, J *mat, int kind, int occluded, int mapped, uint64_t key, const char *name)
+{
+    if (kind == S_PLAIN && !occluded)
+        return;
+    XsgGlbPicture *q = out_picture(c, im);
+    q->key = key, q->map = 3;
+    snprintf(q->name, sizeof q->name, "%s", name);
+    size_t n = (size_t)snprintf(q->surface, sizeof q->surface, "kind %s\nocclusion %d\n", surface_names[kind], occluded);
+    J *const pbr = jget(mat, "pbrMetallicRoughness"), *const rf = pbr ? jget(pbr, "roughnessFactor") : NULL;
+    if (!mapped && rf)
+        n += (size_t)snprintf(q->surface + n, sizeof q->surface - n, "roughness %.3f\n", jnum(c, rf, "roughnessFactor"));
+    J *const ext = jget(mat, "extensions"), *const sheen = ext && ext->t == J_OBJ ? jget(ext, "KHR_materials_sheen") : NULL;
+    if (kind != S_CLOTH || !sheen)
+        return;
+    jobj(c, sheen, "KHR_materials_sheen");
+    double rgb[3] = {0, 0, 0};
+    J *const f = jget(sheen, "sheenColorFactor"), *const tex = jget(sheen, "sheenColorTexture"), *const r = jget(sheen, "sheenRoughnessFactor");
+    if (f && jarr(c, f, "sheenColorFactor")->n >= 3)
+        for (int e = 0; e < 3; e++)
+            rgb[e] = jnum(c, f->items[e], "sheenColorFactor");
+    if (jtrue(tex)) {
+        Pic pic = png_read(c, texture_png(c, &im->g, tex, "sheenColorTexture", NULL));
+        const size_t all = (size_t)pic.w * (size_t)pic.h;
+        double sum[3] = {0, 0, 0};
+        for (size_t i = 0; i < all; i++)
+            for (int e = 0; e < 3; e++)
+                sum[e] += pow(pic.rgba[4 * i + e] / 255.0, 2.2);        /* (sRGB; the factor is linear) */
+        for (int e = 0; e < 3 && all; e++)
+            rgb[e] *= sum[e] / (double)all;
+        pic_free(c, &pic);
+    }
+    snprintf(q->surface + n, sizeof q->surface - n, "sheen %.3f %.3f %.3f %.3f\n", rgb[0], rgb[1], rgb[2], r ? jnum(c, r, "sheenRoughnessFactor") : 0.0);
+}
+
 /* The material's normals and metal and roughness, for the new engine beside the picture of w x h whose key they take: each
  * at its own size in the shape of that picture (up to SIDE_MAX), with the material's factors laid in, so that the engine reads
- * the file alone.  Only the new engine draws them; the .xtx has no place for them. */
+ * the file alone.  Only the new engine draws them; the .xtx has no place for them.  An occlusion picture of its own goes into
+ * the red of metal and roughness; what is no plain surface has occlusion there anyway, and in blue no metal but its own
+ * value (NEXTGEN's contract: MODS.md "hair, skin, cloth and eyes"), which metallicFactor does not touch. */
 static void maps_out(C *c, Imp *im, J *mat, uint64_t key, int w, int h, const char *name)
 {
     Gl *g = &im->g;
@@ -2349,12 +2412,18 @@ static void maps_out(C *c, Imp *im, J *mat, uint64_t key, int w, int h, const ch
     if (pbr)
         jobj(c, pbr, "pbrMetallicRoughness");
     J *const of[2] = {jget(mat, "normalTexture"), pbr ? jget(pbr, "metallicRoughnessTexture") : NULL};
+    J *const occ = jtrue(jget(mat, "occlusionTexture")) ? jget(mat, "occlusionTexture") : NULL;
+    const int kind = surface_kind(c, mat, name), mapped = jtrue(of[1]);
+    const J *const st = occ ? jget(occ, "strength") : NULL;
+    const double strength = st ? jnum(c, st, "an occlusion texture's strength") : 1.0;
+    surface_out(c, im, mat, kind, occ || (kind && mapped), mapped, key, name);
     for (int m = 0; m < 2; m++) {
-        if (!jtrue(of[m]))
+        if (!jtrue(of[m]) && !(m && occ))
             continue;
-        const char *what = m ? "metallicRoughnessTexture" : "normalTexture";
-        J *t = jobj(c, item(c, g->textures, jneed(c, jobj(c, of[m], what), "index"), "texture"), "a texture");
-        const Bytes png = gl_image_bytes(c, g, jneed(c, t, "source"));
+        const int alone = !jtrue(of[m]);        /* occlusion without metal and roughness: matte, or what the factors say */
+        int img = -1, occ_img = -1;
+        const Bytes occ_png = m && occ ? texture_png(c, g, occ, "occlusionTexture", &occ_img) : (Bytes){0};
+        const Bytes png = alone ? occ_png : texture_png(c, g, of[m], m ? "metallicRoughnessTexture" : "normalTexture", &img);
         Pic pic = png_read(c, png);
         int k = 0;
         while ((w << k) < pic.w && (w << (k + 1)) <= SIDE_MAX && (h << (k + 1)) <= SIDE_MAX)
@@ -2364,8 +2433,9 @@ static void maps_out(C *c, Imp *im, J *mat, uint64_t key, int w, int h, const ch
         snprintf(q->name, sizeof q->name, "%s", name);
         const J *sc = m ? NULL : jget(of[m], "scale"), *rf = m ? jget(pbr, "roughnessFactor") : NULL, *mf = m ? jget(pbr, "metallicFactor") : NULL;
         const double scale = sc ? jnum(c, sc, "a normal texture's scale") : 1.0;
-        const double kr = rf ? jnum(c, rf, "roughnessFactor") : 1.0, km = mf ? jnum(c, mf, "metallicFactor") : 1.0;
-        if (q->w == pic.w && q->h == pic.h && scale == 1.0 && kr == 1.0 && km == 1.0) {
+        const double kr = rf ? jnum(c, rf, "roughnessFactor") : 1.0, km = mf && (kind == S_PLAIN || kind == S_CLOTH) ? jnum(c, mf, "metallicFactor") : 1.0;
+        const int red = m && occ && (alone || img != occ_img || strength != 1.0);
+        if (q->w == pic.w && q->h == pic.h && scale == 1.0 && kr == 1.0 && km == 1.0 && !red) {
             q->png = png.p, q->png_size = png.n;        /* nothing to change: the file's own */
             pic_free(c, &pic);
             continue;
@@ -2387,6 +2457,20 @@ static void maps_out(C *c, Imp *im, J *mat, uint64_t key, int w, int h, const ch
                 uint8_t *v = q->rgba + 4 * i;
                 const double r = v[1] * kr, mm = v[2] * km;
                 v[1] = (uint8_t)(r > 255 ? 255 : r < 0 ? 0 : lrint(r)), v[2] = (uint8_t)(mm > 255 ? 255 : mm < 0 ? 0 : lrint(mm));
+            }
+            if (red) {
+                Pic op = png_read(c, occ_png);
+                uint8_t *o = resize(c, op.w, op.h, op.rgba, q->w, q->h, 1);
+                pic_free(c, &op);
+                const double rough = kind && rf ? jnum(c, rf, "roughnessFactor") * 255 : 255;
+                for (size_t i = 0; i < n; i++) {
+                    uint8_t *v = q->rgba + 4 * i;
+                    const double r = 255 + strength * (o[4 * i] - 255.0);
+                    v[0] = (uint8_t)(r > 255 ? 255 : r < 0 ? 0 : lrint(r));
+                    if (alone)
+                        v[1] = (uint8_t)(rough > 255 ? 255 : rough < 0 ? 0 : lrint(rough)), v[2] = 0;
+                }
+                free(o);
             }
         }
     }

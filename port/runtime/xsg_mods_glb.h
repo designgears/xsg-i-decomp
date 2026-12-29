@@ -14,19 +14,21 @@ extern "C" {
 #endif
 
 /* Changes whenever what the conversion writes may change: the cache keeps nothing made by another. */
-#define XSG_GLB_VERSION "xsg-glb 4"
+#define XSG_GLB_VERSION "xsg-glb 5"
 
 /* A picture of the file larger than the PS2's texture area takes: the new graphics engine draws this one in place of the
  * small one (port/gpu/engine/eg_surface.cpp Key: the hash of the small one's texels as the .xtx has them).  Or a material's
- * normals or metal and roughness, which only the new engine draws, by the key of the picture they lie on. */
+ * normals or metal and roughness, or what kind of surface it is (hair, skin ...), which only the new engine draws, by the
+ * key of the picture they lie on. */
 typedef struct {
     uint64_t key;
-    int map;                    /* 0: the picture; 1: its normals (glTF's normalTexture); 2: glTF's metallicRoughnessTexture */
+    int map;                    /* 0: the picture; 1: its normals (glTF's normalTexture); 2: glTF's metallicRoughnessTexture; 3: `surface` */
     int w, h;                   /* of png */
     const uint8_t *png;         /* the file's own PNG when it is of the small one's shape, else NULL: rgba */
     size_t png_size;
     uint8_t *rgba;              /* malloc'd, 255 = opaque, when the file's is of another shape */
     char name[64];              /* the material's */
+    char surface[200];          /* map 3: lines for the engine (MODS_TEXTURES.md, "What kind of surface") */
 } XsgGlbPicture;
 
 /* A set of the 2048 blocks (256 bytes each) of the texture area a model's pictures lie in: block b is bit b % 64 of [b / 64]. */
