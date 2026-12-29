@@ -50,6 +50,7 @@ struct Buffer {
     float off;                  /* GS pixels of ours left of its x = 0 */
     Vulkan::ImageHandle img, again;     /* again: what a Frame is drawn into that was drawn before */
     bool fresh, again_fresh;    /* nothing is in it yet */
+    Vulkan::ImageHandle own;    /* what it was at the window's size, while the scene only reads it at its own (Ready): it comes back as it was */
 };
 std::vector<Buffer> g_buffers;
 struct Depth { Vulkan::ImageHandle img; int32_t alpha = -1; bool fresh = true; };       /* alpha: the buffer whose alpha's top bit is in the stencil, -1: nobody's */
@@ -516,6 +517,11 @@ void Reframe(const Stage& st, const Vulkan::Image& to, const Vulkan::Image& from
 void Ready(const Stage& st, Buffer& b) {
     b.off = Off(st, b);
     if (Fits(st, b)) return;
+    if (st.late && b.own) {
+        std::swap(b.img, b.own);
+        picture::Give(std::move(b.own));
+        if (Fits(st, b)) return;
+    }
     auto img = picture::Take(Width(st, b), Height(st, b), st.plan->format);
     if (!img) picture::LetGo(), img = picture::Take(Width(st, b), Height(st, b), st.plan->format);
     if (!img && b.img) return;                  // (no room: it stays as large as it was for this picture, drawn into in part)
@@ -525,8 +531,15 @@ void Ready(const Stage& st, Buffer& b) {
     if (b.img && !b.fresh && std::fabs(was - st.wide) > 8.0f) Reframe(st, *img, *b.img, was);
     else if (b.img && !b.fresh) picture::Convert(*st.cmd, *img, *b.img, st.late && Screen(b), false);
     else b.fresh = true;
-    picture::Give(std::move(b.img));
+    /* A picture that is held through a fade is read by every step's scene.  Brought to the scene's size and back each time, it would be
+       sharpened and graded once more by each step, and blurred by the two scalings: ev2561 came out in yellow and blue */
+    if (!st.late && !b.fresh && !b.own) b.own = std::move(b.img);
+    else picture::Give(std::move(b.img));
     b.img = std::move(img);
+}
+/* It is drawn into: what it was is gone */
+void Drawn(Buffer& b) {
+    if (b.own) picture::Give(std::move(b.own)), b.own.reset();
 }
 void Blank(const Stage& st, Buffer& b) {
     st.cmd->clear_image(*b.img, {});
@@ -648,6 +661,7 @@ bool Stage::Use(int32_t buffer, Who by) {
     Leave();
     Buffer& b = g_buffers[size_t(buffer)];
     Ready(*this, b);                            // (before target is set: what finds no room leaves no pass open, room::NoPicture)
+    Drawn(b);
     target = buffer, who = by;
     Depth& z = DepthOf(*this);
     if (!z.img || z.img->get_width() != b.img->get_width() || z.img->get_height() != b.img->get_height()) try {
@@ -963,6 +977,7 @@ void DrawPrim(Stage& st, const Prim& p, uint32_t index) {
         st.Read(p.source);
         if (all && !p.rect[3] && p.rect[5] >= 448) to.fresh = true;
         Ready(st, to);
+        Drawn(to);
         if (to.fresh) Blank(st, to);
         auto px = [&](int32_t v, float off) { return int32_t((float(v) + off) * st.sx + 0.5f); };
         auto py = [&](int32_t v) { return int32_t(float(v) * st.sy + 0.5f); };
@@ -1134,6 +1149,7 @@ BuffersMB BuffersKept() {
 }
 void EndBuffers(const Frame&) {
     for (auto& i : g_scratch) picture::Give(std::move(i));
+    for (Buffer& b : g_buffers) Drawn(b);           // (a frame that found no room and stopped halfway)
     if (g_again) for (Buffer& b : g_buffers) std::swap(b.img, b.again), std::swap(b.fresh, b.again_fresh);
     g_again = false;
 }
