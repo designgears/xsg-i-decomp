@@ -40,8 +40,8 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 | <img src="docs/media/look-city-ps2.webp" width="420" alt="The city as the PlayStation 2 drew it"> | <img src="docs/media/look-city-new.webp" width="420" alt="The same place in the new graphics engine"> |
 
 - **Picture:** wide screens up to 24:9, frame rates up to your display's, higher resolutions, sharper textures and skies,
-  and a photo mode. The new graphics engine (a preview) adds shadows, reflections, relief and softer edges; "Original"
-  draws the game as the PlayStation 2 did.
+  and a photo mode. The new graphics engine (a preview) adds shadows that fall the way each place is lit,
+  reflections, relief and softer edges; "Original" draws the game as the PlayStation 2 did.
 - **Camera:** an optional third-person camera that follows the party, turned with the mouse or the right stick.
 - **Menus:** new menus for the camp menu, shops, save points and minigames. The original ones are one setting away.
 - **Map and log:** a minimap, a large map of each area (M), what is still to be found, and a log of the current goal (J).
