@@ -192,13 +192,16 @@ fights do not play the same twice.
 
 ## Light
 
-- **Shadows** (`[renderer] shadows`): a map for each figure, along the light the scene gives it, sharp at the foot and softer above. The game's own marks on the floor are left out for
+- **Shadows** (`[renderer] shadows`): a map for each figure, sharp at the foot and softer above. The game's own marks on the floor are left out for
   those figures, and only for those: whom the engine saw and cast none for (drawn glowing, as the see-through Gnosis on the Woglinde, cf0381, or
   past the 32 it casts) keeps the game's mark as in the original. The engine tells the game in `GpuMouse.marks` (`eg_light.cpp FindCasters`); the
-  game holds that for 30 vblanks, so a mark does not blink (`eg_marks.cpp`; models of nobody's lose theirs as before). Figures receive none. With it, a soft dark patch lies on the floor round each figure's feet whichever way the light falls (`eg_shadow.frag
-  Contact`: the box of what is within 35 cm of its soles, widened by 15 cm, on floors facing up that lie up to 60 cm under the soles, on a slope measured along it, else on cf1850's ramp the patch
-  lay downhill behind her): it stands in for the mark,
-  which a lamp straight above or far to one side left the cast shadow little to give for. Of the two, the darker counts.
+  game holds that for 30 vblanks, so a mark does not blink (`eg_marks.cpp`; models of nobody's lose theirs as before). Figures receive none. Until
+  2026-12-28 a round dark patch lay at each figure's feet besides; it is gone.
+- **Where the shadows fall** (`eg_paint.cpp`, `eg_light.cpp Falls`): the way the place itself is lit. In 320 of the 361 field scenes the figures' light
+  comes from straight above, and a shadow along it is a spot under the soles; what lights the room is only in its paint. So the engine finds the light
+  that explains the paint (docs/spec/RENDER2_LIGHT.md L12). Where the paint is clear, its light counts; else the scene's author's, if it slants
+  (cutscenes), one for all who stand within 10 m of each other; else the paint as far as it goes. Where every side gives the same, the shadow still leans
+  a little, one way everywhere. It turns slowly as a figure walks from one lamp to the next. `XSG_PAINT_LOG=1` prints what is found.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour
   (half of it since 2026-12-26; at 0.8 it took back most of the dark in bright rooms). Two reaches in one trace (`eg_ao_trace.comp`): the long
   one (1.5 m) spreads a little dark wide, and a short one (0.45 m, three samples of its own per direction) darkens where things meet: the foot of a

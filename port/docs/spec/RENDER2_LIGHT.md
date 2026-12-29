@@ -107,7 +107,7 @@ In slow turns, which are what is seen most, the finished picture with the light 
 
 ## L5. Shadows of what moves  [plan, not yet tried]
 
-- **Direction: the game's.**  (x, 1, z) of light 0 of that actor, as its own drop shadow has it: at most 45 degrees, straight down in most rooms, and never the nine metres that the key light of ev1020 would give.
+- **Direction: the game's** (since 2026-12-28 only where the paint does not tell: L12).  (x, 1, z) of light 0 of that actor, as its own drop shadow has it: at most 45 degrees, straight down in most rooms, and never the nine metres that the key light of ev1020 would give.
   `shadow_alpha` scales the strength (16 of 128 for nearly all actors), kind 0 has none.  Whether cutscenes look better with their *strongest* light: *open*.
 - **A map for each figure**, fitted round its joints, its size in steps and its place on whole texels, so that edges do not swim: 512 x 512 for one near by (4 mm a texel), 128 for one far away; one image for all,
   at most 16 figures, the largest on the screen first.
@@ -119,6 +119,7 @@ In slow turns, which are what is seen most, the finished picture with the light 
 - Figures receive none, their own or others', at first: faces.  To be tried later for the shadow of one figure on another's body, never on `face`.
 - Kinds 5 to 10 stay with the game (stage 2), projected as the scene's author wanted, until ours is as good there.
 - Rooms cast nothing (painted already), but doors, lifts and other things that move do.
+
 
 ## L6. One bounce
 
@@ -176,3 +177,19 @@ Shadows, from what they draw: 16 small maps and a second depth, perhaps 0.2 to 0
 - **Bounce light** (`eg_ao_lay.frag BOUNCE`), for figures only, and **glow** (`eg_glow.*`) round what glows by these names or is brighter than its texture: ENGINE.md "Light".
 - **What glows** (`eg_light_names.cpp`): names first (glows from 60 on; ceilings, walls, floors never), then evenly painted at 120 or more.
 - Pictures between two steps: `Frame::cams` has the camera of the moment.  Mean error on the bridge 1.55 with both, 1.52 without.
+
+## L12. The light out of the paint  [2026-12-28, eg_paint.cpp]
+
+L5's "straight down in most rooms" gave a spot under the soles nearly everywhere.  L2.1 says there is no way back from the paint to the lamps; for one
+direction round one place there is:
+- The room's opaque triangles, as they come with the pictures (a door or lift that moves is left out), in a tree of boxes; their paint in bits of about half a metre.
+- Round a place, 1 m over the floor, the 420 bits that count most of those that can be seen from it within 14 m.  (Seen: strips have no front, so a bit's front is the side that is seen.)
+- Some 150 lights are tried, 27 degrees over the horizon and more: suns, and lamps 3 and 8 m away.  For each, what every bit would get: how it faces the light, with
+  rays for what stands between.  So shadows that are painted on a floor count as much as walls that face the lamp.
+- Out of the paint and out of each light's gift goes what needs no lamp: floors, walls and ceilings apart by themselves, corners darker.  The part of what is left that the light explains (r2)
+  gives its weight, (1 - r2)^(-n/2) with n at most 45; the answer is the weighted mean of all directions.  One clear light: its direction, long.  Many that fit alike: short, so little lean.
+- Places lie on a grid of 2.5 m and are found when a figure first comes near, between them it is blended.  [measured: 10 to 17 ms a place, 30 ms for a room of 6,500 triangles, on a thread of its own]
+
+[seen] The catapult (lit from its bright far end), dock, park, restaurant, shuttle, infirmary, the simulator's street, ev1080, fights in cf1090 and cf9014.
+The best single light explains 56 to 89 % in the shuttle's dock, the street and the restaurant, 10 to 30 % on the Elsa's bridge and in the infirmary.
+What it can not do: light that is only in the textures; two lamps of the same strength give the direction between them.

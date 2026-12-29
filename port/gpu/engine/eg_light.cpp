@@ -9,6 +9,7 @@
 #include "eg_light.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -21,6 +22,7 @@
 #include "../between.h"
 #include "../gpu_prof.h"
 #include "../ui/pointer.h"
+#include "eg_paint.h"
 #include "eg_post.h"
 #include "eg_program.h"
 #include "eg_room.h"
@@ -95,12 +97,12 @@ const std::vector<Ball>& BallsOf(uint32_t id, const Mesh& m, int group) {
 struct Caster {
     uint32_t key;
     float dark;
+    float told;                         /* how bright the light is that its author slanted, 0: none */
     V3 to, right, up;                   /* toward the light, and the map's axes */
     float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};      /* along right, up, to */
     float span, mid[2];                 /* the map's size in metres and its middle */
     float low, range;                   /* its depth */
     V3 feet;                            /* the middle of what is near its soles, at their height (in the world, y up) */
-    float across[2];                    /* ... and half of how wide that is along x and z */
     uint32_t x, y;                      /* its corner in the images */
     float view[16];
     void Add(V3 p) {
@@ -116,22 +118,86 @@ bool Covers(const Draw& d) { return d.screen && d.strip == 0 && uint8_t(d.cls) <
 /* model -> world; null: not known */
 const float* World(const Built& b, uint32_t i) { return b.gpu[i].side[1] >= 0 ? &b.quads[size_t(b.gpu[i].side[1]) * 4] : nullptr; }
 
-/* A figure's light 0 as its shadow falls: the game takes no more of its lean than its share across (never flatter than 45 degrees) */
-V3 LightOf(const EgPart& p, const float* world) {
-    const float (*const q)[4] = p.q + (973 - EG_CONST_QW0);
-    const V3 l = Normal(Turn(world, {q[0][0], q[1][0], q[2][0]}));
-    return std::isfinite(l.x) && std::isfinite(l.z) ? Normal({l.x, 1.0f, l.z}) : V3{0, 1, 0};
+/* Where a figure's light comes from, as its shadow falls.  First what the room round it is painted with, where that is clear
+   (eg_paint.cpp): its shadow then falls as the room's own do.  Else its light set, when the author slanted it (cutscenes, some rooms): the
+   light that is clearly the strongest, or light 0, which the game's own drop shadow goes by.  In most rooms the sets hold the same overhead
+   light 0 with two fills from front and back, which say nothing; there the paint tells again, as far as it can. */
+constexpr float kClear = 0.45f;                 /* so far across, the paint's word goes before the author's */
+constexpr float kFlat = 1.6f;                   /* metres across for each of height at most: a lamp near the ground would throw a shadow of nine metres */
+V3 Lean(V3 l) {
+    const float across = std::sqrt(l.x * l.x + l.z * l.z), most = std::max(l.y, 0.0f) * kFlat;
+    if (across > most) { const float up = across / kFlat; return Normal({l.x, up, l.z}); }
+    return Normal(l);
+}
+V3 LightOf(const EgPart& p, const float* world, bool cutscene, float* told) {
+    const float (*const q)[4] = p.q - EG_CONST_QW0;
+    V3 to[3];
+    float bright[3];
+    for (int k = 0; k < 3; ++k) {
+        const V3 l = {q[973][k], q[974][k], q[975][k]};
+        bright[k] = std::sqrt(Dot(l, l)) * (0.299f * q[977 + k][0] + 0.587f * q[977 + k][1] + 0.114f * q[977 + k][2]);
+        to[k] = Normal(Turn(world, l));
+        if (!std::isfinite(to[k].x + to[k].y + to[k].z + bright[k])) to[k] = {0, 1, 0}, bright[k] = 0;
+    }
+    int key = 0;
+    const bool fills = Dot(to[1], to[2]) < -0.9f && std::fabs(bright[1] - bright[2]) < 0.1f * (bright[1] + bright[2]);
+    if (cutscene && !fills)
+        for (int k = 1; k < 3; ++k) if (bright[k] > 1.4f * bright[key] && to[k].y > 0.05f) key = k;
+    *told = std::hypot(to[key].x, to[key].z) > 0.2f && to[key].y > -0.2f && bright[key] > 0.01f ? bright[key] : 0.0f;
+    return *told > 0 ? Lean(to[key]) : V3{0, 1, 0};
+}
+/* The author's for one among others: each actor of a scene has a set of its own, but the shadows of people who stand together fall one way.
+   Of the directions told round it, the one that most of them come near to; false: most round it were told none, so the paint has the word */
+bool Together(const std::vector<Caster>& all, const Caster& c, V3* to) {
+    float most = 0;
+    int near = 0, told = 0;
+    for (const Caster& a : all) {
+        const V3 off = a.feet + c.feet * -1.0f;
+        if (Dot(off, off) > 100.0f) continue;
+        ++near;
+        if (!(a.told > 0)) continue;
+        ++told;
+        float sum = 0;
+        for (const Caster& b : all) {
+            const V3 far = b.feet + c.feet * -1.0f;
+            if (b.told > 0 && Dot(far, far) <= 100.0f) sum += b.told * std::max(Dot(a.to, b.to) - 0.5f, 0.0f);
+        }
+        if (sum > most * 1.001f) most = sum, *to = a.to;
+    }
+    return told > 0 && told * 2 >= near;
+}
+/* The direction for one with its feet there.  It turns slowly, as the figure walks from one lamp's light into another's */
+V3 Falls(uint32_t key, V3 feet, bool told, V3 author) {
+    struct Had { V3 to; double when; bool known; };
+    static std::map<uint32_t, Had> had;
+    static const auto start = std::chrono::steady_clock::now();
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (had.size() > 512) had.clear();
+    const paint::Told t = paint::Toward(feet.x, feet.y + 1.0f, feet.z);
+    const float sure = std::hypot(t.x, t.z);
+    /* the mean of lights that agree goes far across; of lights that do not, it is short.  A shadow that is to be seen as one has to leave the
+       feet: from a third across on it is as long as the figure is tall, below that shorter; where every side gives the same it still leans a
+       little, one way everywhere, or nothing of it would be seen but a dark spot under the soles */
+    const float lean = std::min(sure / 0.3f, 1.0f), little = std::max(0.4f - lean, 0.0f), u = sure > 1e-4f ? lean / sure : 0.0f;
+    const V3 want = told && sure < kClear ? author : Normal({1.05f * (t.x * u + little * 0.8f), 1.0f, 1.05f * (t.z * u - little * 0.6f)});
+    const bool known = told || t.y > 0;
+    const auto [it, fresh] = had.try_emplace(key, Had{want, now, known});
+    Had& h = it->second;
+    const double gone = now - h.when;
+    h.to = fresh || gone > 0.5 || (known && !h.known) ? want : Normal(h.to + (want + h.to * -1.0f) * float(1 - std::exp(-gone * 4)));
+    h.when = now, h.known = known;
+    return h.to;
 }
 
 /* How dark: the scripts give 16 of 128 to nearly everybody and 80 to a few, for a flat mark on the floor; fading ones go below that */
 float DarkOf(uint32_t alpha) {
     const float a = float(alpha);
-    return (0.5f + 0.12f * std::clamp((a - 16.0f) / 64.0f, 0.0f, 1.0f)) * std::min(a / 16.0f, 1.0f) * float(std::min(g_strength, 100)) * 0.01f;
+    return (0.68f + 0.1f * std::clamp((a - 16.0f) / 64.0f, 0.0f, 1.0f)) * std::min(a / 16.0f, 1.0f) * float(std::min(g_strength, 100)) * 0.01f;
 }
 
-/* Where it stands: the box across of what is near its soles (eg_shadow.frag Contact) */
+/* Where it stands: the middle of what is near its soles */
 void Feet(Caster& c, const std::vector<V3>& at) {
-    c.feet = {0.0f, 1e30f, 0.0f}, c.across[0] = c.across[1] = 0.0f;     // (none: far over everything)
+    c.feet = {0.0f, 1e30f, 0.0f};     // (none: far over everything)
     if (at.empty()) return;
     float low = 1e30f, high = -1e30f;
     for (const V3& p : at) low = std::min(low, p.y), high = std::max(high, p.y);
@@ -140,7 +206,6 @@ void Feet(Caster& c, const std::vector<V3>& at) {
     for (const V3& p : at)
         if (p.y <= near) lo[0] = std::min(lo[0], p.x), hi[0] = std::max(hi[0], p.x), lo[1] = std::min(lo[1], p.z), hi[1] = std::max(hi[1], p.z);
     c.feet = {(lo[0] + hi[0]) * 0.5f, low, (lo[1] + hi[1]) * 0.5f};
-    c.across[0] = (hi[0] - lo[0]) * 0.5f, c.across[1] = (hi[1] - lo[1]) * 0.5f;
 }
 
 void FindCasters(const SceneState& s) {
@@ -174,14 +239,12 @@ void FindCasters(const SceneState& s) {
         if (fresh) {
             Caster c = {};
             for (int k = 0; k < 3; ++k) c.lo[k] = 1e30f, c.hi[k] = -1e30f;
-            c.key = uint32_t(key ^ key >> 32), c.dark = DarkOf(alpha), c.to = LightOf(p, world);
-            c.right = Normal(Cross(c.to, {0, 0, 1})), c.up = Cross(c.right, c.to);
+            c.key = uint32_t(key ^ key >> 32), c.dark = DarkOf(alpha), c.to = LightOf(p, world, f.cutscene != 0, &c.told);
             g_casters.push_back(c);
             if (points.size() < g_casters.size()) points.resize(g_casters.size());
             points[g_casters.size() - 1].clear();
         }
         g_casts[d.part] = 1 + it->second;
-        Caster& c = g_casters[it->second];
         const float* const joints = f.joints.data() + size_t(f.parts[d.part].joint_at) * 16;
         for (const Ball& ball : BallsOf(p.mesh, *m, pr.group)) {
             const float* const j = ball.bone >= 0 ? joints + ball.bone * 16 : nullptr;
@@ -189,14 +252,29 @@ void FindCasters(const SceneState& s) {
             for (int k = 0; k < 8; ++k) {
                 V3 at = ball.at + V3{k & 1 ? ball.half.x : -ball.half.x, k & 2 ? ball.half.y : -ball.half.y, k & 4 ? ball.half.z : -ball.half.z};
                 at = Apply(world, j ? Apply(j, at) : at);
-                if (std::isfinite(at.x + at.y + at.z) && Dot(at, at) < 1e10f) c.Add(at), points[it->second].push_back(at);     // (bones the game hides lie far out)
+                if (std::isfinite(at.x + at.y + at.z) && Dot(at, at) < 1e10f) points[it->second].push_back(at);     // (bones the game hides lie far out)
             }
         }
     }
     /* the largest on the screen would go first; there have never been more than this many */
     for (uint32_t& v : g_casts) if (v != ~0u && v > kMost) v = ~0u;
     if (g_casters.size() > kMost) g_casters.resize(kMost);
-    for (size_t i = 0; i < g_casters.size(); ++i) Feet(g_casters[i], points[i]);
+    for (size_t i = 0; i < g_casters.size(); ++i) {
+        Feet(g_casters[i], points[i]);
+        if (points[i].empty()) g_casters[i].told = 0;
+    }
+    std::vector<V3> falls(g_casters.size());
+    for (size_t i = 0; i < g_casters.size(); ++i) {
+        V3 author = g_casters[i].to;
+        const bool told = Together(g_casters, g_casters[i], &author);
+        falls[i] = points[i].empty() ? V3{0, 1, 0} : Falls(g_casters[i].key, g_casters[i].feet, told, author);
+    }
+    for (size_t i = 0; i < g_casters.size(); ++i) {
+        Caster& c = g_casters[i];
+        c.to = falls[i];
+        c.right = Normal(Cross(c.to, {0, 0, 1})), c.up = Cross(c.right, c.to);
+        for (const V3& at : points[i]) c.Add(at);
+    }
     // whom it saw and casts nothing for keeps the game's mark (eg_marks.cpp): the see-through, those past the most
     uint32_t marks[8] = {};
     for (const Draw& d : b.draws)
@@ -344,6 +422,7 @@ void DrawMaps(Vulkan::CommandBuffer& cmd, const SceneState& s) {
         xsgui::PointerSetMarks(none);
         return;
     }
+    paint::See(s);
     FindCasters(s);
     if (g_casters.empty()) return;
     Fit();
@@ -414,7 +493,7 @@ bool FromPixels(const SceneState& s, float out[16]) {
 
 void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     if (g_casters.empty() || !s.sides || !s.color || !s.cam) return;
-    struct Gpu { float right[4], up[4], to[4], map[4], height[4], feet[4], across[4]; };
+    struct Gpu { float right[4], up[4], to[4], map[4], height[4]; };
     struct { float world[16]; int32_t n[4]; Gpu caster[kMost]; } u = {};
     if (!FromPixels(s, u.world)) return;
     const V3 eye = {s.cam->pos[0], s.cam->pos[1], s.cam->pos[2]};
@@ -423,8 +502,7 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
         const Caster& c = g_casters[i];
         const V3 r = c.right * (1 / c.span), v = c.up * (1 / c.span);
         u.caster[i] = {{r.x, r.y, r.z, Dot(r, eye) - c.mid[0] / c.span + 0.5f}, {v.x, v.y, v.z, Dot(v, eye) - c.mid[1] / c.span + 0.5f}, {c.to.x, c.to.y, c.to.z, Dot(c.to, eye) - c.low},
-                       {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach},
-                       {c.feet.x - eye.x, c.feet.y - eye.y, c.feet.z - eye.z, 0}, {c.across[0], c.across[1], 0, 0}};
+                       {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach}};
     }
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = xsgmem::StreamDomain(*g_dev);
