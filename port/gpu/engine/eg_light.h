@@ -7,6 +7,9 @@
 
 #include <cstdint>
 #include <functional>
+#include <vector>
+
+#include "image.hpp"
 
 namespace Vulkan { class Device; class CommandBuffer; }
 
@@ -32,6 +35,31 @@ void Haze(Vulkan::CommandBuffer& cmd, const SceneState& s);
 /* Surface detail ([renderer] surface_detail): first in the light's hook, grooves, relief and shine out of the textures (eg_detail.frag) */
 void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s);
 
+/* The figures' maps of this picture, for who lays their shadows on something (eg_casters.glsl).  whose: by Frame::parts, 1 + a caster's number in the
+   low 16 bits, ~0 a figure without; false: there are none */
+struct ShadowSet {
+    static constexpr uint32_t kMost = 32;
+    struct Gpu { float right[4], up[4], to[4], map[4], height[4], foot[4]; };
+    struct { float world[16]; int32_t n[4]; float how[4]; Gpu caster[kMost]; } gpu;
+    const std::vector<uint32_t>* whose;
+    const Vulkan::ImageHandle *upper, *ground;
+};
+bool ShadowsOf(const SceneState& s, ShadowSet* set);
+/* eg_figure.cpp: the game's figures under the light their shadows fall from ([renderer] character_light, character_shine), onto scene.color */
+void InitFigure(Vulkan::Device& dev);
+void FigureSettings();
+void LightFigures(Vulkan::CommandBuffer& cmd, const SceneState& s);
+
+/* eg_effect.cpp: spells, shots and explosions light what is round them ([renderer] effect_light), onto scene.color */
+void InitEffects(Vulkan::Device& dev);
+bool EffectSettings();                  /* true: it is wanted */
+void LightOfEffects(Vulkan::CommandBuffer& cmd, const SceneState& s);
+
+/* eg_beam.cpp: the lit air under a room's lamps and the dust in it ([renderer] light_beams), last onto scene.color */
+void InitBeams(Vulkan::Device& dev);
+bool BeamSettings();                    /* true: it is wanted */
+void LightBeams(Vulkan::CommandBuffer& cmd, const SceneState& s);
+
 /* People the game stands over the floor that is drawn, or a little in it, are drawn standing on it (with [renderer] shadows): so many metres lower are
    the poses to come of an actor */
 float SetDownBy(uint32_t slot);
@@ -47,6 +75,9 @@ void PartPoints(const SceneState& s, uint32_t i, const std::function<void(float 
 /* eg_light_names.cpp: 1: called a lamp, a screen, a flame; -1: a ceiling, a wall, a floor; 0: the name says nothing */
 int NamedGlow(const char* block, const char* texture);
 bool NamedMetal(const char* block, const char* texture);
+/* What a figure's surface is made of, by its names; kNoStuff: they say nothing */
+enum Stuff : uint8_t { kNoStuff = 0, kHairStuff = 1, kSkinStuff = 2, kClothStuff = 3, kMetalStuff = 4, kLeatherStuff = 5, kFaceStuff = 6, kEyeStuff = 7 };
+Stuff NamedStuff(const char* block, const char* texture);
 
 }  // namespace eg
 

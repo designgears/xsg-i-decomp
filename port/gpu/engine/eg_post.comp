@@ -16,11 +16,12 @@ layout(r32f, set = 0, binding = 2) uniform image2D focus;   // 1 x 1, kept: metr
 #else
 layout(rgba16, set = 0, binding = 2) writeonly uniform image2D img;
 layout(set = 0, binding = 3) uniform sampler2D focused;     // FOCUS's
+layout(set = 0, binding = 4) uniform sampler2D base;        // the side targets'
 #endif
 #endif
 layout(push_constant) uniform P {
     vec4 lens;          // z = lens.x / (depth * lens.y + lens.z); w: BLUR the widest blur in pixels, GRADE the strength 0..1
-    ivec4 at;           // xy: the scene's size in the side targets, z: their margin; w: FOCUS 1 take it at once (the first close-up after others)
+    ivec4 at;           // xy: the scene's size in the side targets, z: their margin; w: 1 FOCUS takes it at once (the first after others), 2 it is play's, not a cutscene's
 } p;
 
 #ifndef GRADE
@@ -42,9 +43,15 @@ void main() {
             if ((what & 0x40) != 0 && apart < best) best = apart, z = Metres(q);
         }
     const float was = imageLoad(focus, ivec2(0)).x;
+    if ((p.at.w & 2) != 0) {
+        // play: the character's; nobody there: as it was.  It never jumps, the camera is the player's
+        z = clamp(best < 1e9 ? z : was > 0.0 ? was : 4.0, 1.5, 12.0);
+        imageStore(focus, ivec2(0), vec4(was <= 0.0 || (p.at.w & 1) != 0 ? z : mix(was, z, 0.06)));
+        return;
+    }
     z = min(z, 1e3);
     // a cut to another shot (the focus moves by half or more) takes the new one at once; within a shot it follows in about ten pictures
-    const bool cut = was <= 0.0 || p.at.w != 0 || abs(z - was) > 0.5 * min(z, was);
+    const bool cut = was <= 0.0 || (p.at.w & 1) != 0 || abs(z - was) > 0.5 * min(z, was);
     imageStore(focus, ivec2(0), vec4(cut ? z : mix(was, z, 0.12)));
 }
 #endif
@@ -58,7 +65,26 @@ void main() {
     // close-ups only: a focus within 2.5 m blurs fully, one beyond 8 m not at all
     const float most = p.lens.w * (1.0 - smoothstep(2.5, 8.0, f));
     vec3 c = texelFetch(src, o, 0).rgb;
-    if (most > 0.5 && f > 0.0) {
+    if ((p.at.w & 2) != 0) {
+        // play: only what lies far behind the character, figures there less than half as much (they are to be known), and nothing nearer bleeds into it
+        #define PLACE(t) (ivec2((t) * vec2(p.at.xy)) + p.at.z)
+        #define FAR(z) (p.lens.w * smoothstep(1.0, 5.0, (z) / max(2.0 * f, 5.0)))
+        #define FIGURE(q) ((int(texelFetch(base, q, 0).a * 255.0 + 0.5) & 0x40) != 0)
+        const bool who = FIGURE(PLACE(uv));
+        const float z = Metres(PLACE(uv)), r = FAR(z) * (who ? 0.4 : 1.0);
+        if (r > 0.5) {
+            vec3 sum = c;
+            float w = 1.0;
+            for (int k = 1; k < 20; ++k) {
+                const float d = r * sqrt(float(k) / 20.0), a = float(k) * 2.39996323;
+                const vec2 t = clamp(uv + vec2(cos(a), sin(a)) * d / vec2(size), vec2(0.0), vec2(1.0));
+                const ivec2 q = PLACE(t);
+                const float wt = FIGURE(q) != who ? 0.0 : clamp(FAR(Metres(q)) - d + 1.0, 0.0, 1.0);
+                sum += texture(src, t).rgb * wt, w += wt;
+            }
+            c = sum / w;
+        }
+    } else if (most > 0.5 && f > 0.0) {
         #define WIDE(z) (most * min(abs((z) - f) / max((z), 1e-3), 1.0))
         #define AT(t) (ivec2((t) * vec2(p.at.xy)) + p.at.z)
         const float z = Metres(AT(uv)), r = WIDE(z);

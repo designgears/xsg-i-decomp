@@ -271,12 +271,22 @@ fights do not play the same twice.
   little behind the camera: the mirror of the softer light above never met the eye from the game's high cameras, so it was not seen). The
   surface's directions along the screen are where the next pixels' rays meet its plane (taken at the same depth, a wall whose normal ran
   along the screen's x had none, its tilted normal went NaN and it lost two fifths of its light). Only the same surface is read round a
-  pixel (its kind and its depth), so an outline is no groove. Faces (their eyes would stand out), what glows, what is blended, the sky and
+  pixel (its kind and its depth), so an outline is no groove. Faces and skin (`m.stuff`: the shades painted on them came out as
+  bruises and scars, and the eyes would stand out; `eg_draw.h kFace`), what glows, what is blended, the sky and
   where the game's fog took over keep theirs. Seen 2026-12-26 at 60 and 100: KOS-MOS's hair takes strands, the Dock Colony's lettering on
   the doors and its mouldings stand out, the seams of the hangar's consoles darken, Shion's and the crewman's hair and folds are crisper;
   faces unchanged. No block in the Elsa's bridge or the hangar is named metal; the Kukai Foundation's garage (cf2240) has the bike, a
   spare tyre (`car_fro_metal_black2`, rubber that takes the shine too), the catwalk and the engine's cover: their ridges catch it. Stronger than 2.5 times
   the relief now taken, the moulding in the Dock Colony bands in steps.
+- **Wall and floor relief** (`relief`, 0..100, off by default, Remastered 50; `eg_detail.frag`, with the surface detail): rooms only. The line of sight is
+  followed below the surface to where it meets the height read from the texture, at most 4 cm deep, and the pixel shows what lies there.
+- **Character lighting, material shine** (`character_light`, `character_shine`, off by default, Remastered 80 and 60; `eg_figure.*`; RENDER2_LIGHT.md L13): the
+  game's strongest light on a figure comes from where its shadow falls from. Figures shade themselves and each other; hair, metal and leather, by their names, shine.
+- **Light from effects** (`effect_light`, off by default, Remastered 60; `eg_effect.*`; L14): up to eight lights gathered from what the game adds onto the picture.
+- **Light beams and dust** (`light_beams`, off by default, Remastered 60; `eg_beam.*`, `eg_dust.*`, `eg_paint.cpp AirRound`; L15): the last in the light's hook.
+- **Background blur** (`distance_blur`, off by default, Remastered 50; `eg_post.comp BLUR` in play, never in cutscenes, which have the depth of field): from twice the
+  focus's distance on (the figure nearest the picture's middle, 1.5 to 12 m, eased; at least 5 m) it grows to five times that, at most 0.5 % of the picture's
+  height at 100. Figures there take two fifths of it, so that they are still known; what is near never bleeds into what is far.
 - **Distance haze** (`haze`, 0..100, off by default, Remastered 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
   what is seen through): the picture is made small (64 x 36), and one group takes its mean colour, the farther a pixel the more it counts
   (the sky a little), with a third of the colour taken out, and the picture's own depth: from halfway between its nearest and its mean to
@@ -581,6 +591,10 @@ costs three times the room before it, and its first pictures come at the room's 
 the fight went to 50 % in 15 s; now to 67 %, and to 75 % where there is time, with 6 to 7 ms a picture, the longest 18, the game's late vblanks and the
 renderer's long vsyncs as many as at 50 % (`.work/shots/scene/amdfight/raphael_auto_after.png`). What the Raphael does with two compute units is a floor,
 not the Deck's speed (eight). The RTX 5090 stays at 200 %, the most there is, so its picture is the same.
+
+**The six of 2026-12-29** (relief, character lighting and shine, light from effects, light beams, background blur; at 200 % of 1280 x 720 on the RTX 5090,
+Remastered without and with them, `.work/tools/pace.py`, whole pictures by the clock): the square 2.01 and 2.43 ms, the fight's field cf9003 2.70 and 2.59 ms.
+Original, Standard and Ultra (its shadows off) on the Elsa's bridge and in the yard: every pixel as in v0.1.51.
 
 **Presets** (Settings > Graphics, `page_system.cpp kLooks`), in the square (cf2560) at `resolution = 100`, the typical picture by the card's timestamps,
 one run each on 2026-12-25 (`.work/tools/looks/costs.sh`):

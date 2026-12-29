@@ -44,7 +44,7 @@ const uint32_t kShadowFrag[] = {
 #include "eg_shadow.frag.inc"
 };
 
-constexpr uint32_t kImage = 2048, kMost = 32;
+constexpr uint32_t kImage = 2048, kMost = ShadowSet::kMost;
 constexpr float kReach = 6.0f;          /* metres under a figure its shadow is still seen on */
 constexpr uint32_t kLevels = 6;
 /* Round it, by its height: the widest soft edge (eg_shadow.frag Taken) */
@@ -53,6 +53,7 @@ float Rim(float tall) { return 0.06f + 0.1f * tall; }
 Vulkan::Device* g_dev;
 Vulkan::Program *g_layers, *g_shadow;
 int g_strength;                         /* renderer.shadows */
+bool g_beams;                           /* renderer.light_beams: they read the room's paint too */
 Vulkan::ImageHandle g_upper, g_lower, g_ground, g_layer, g_under;
 
 struct V3 { float x, y, z; };
@@ -676,12 +677,12 @@ namespace {
 
 void DrawMaps(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     g_casters.clear();
+    if (s.cam && (g_strength || g_beams)) paint::See(s);        // (once a picture, here: later the places are the card's)
     if (!g_strength || !s.cam) {
         const uint32_t none[8] = {};
         xsgui::PointerSetMarks(none);
         return;
     }
-    paint::See(s);
     FindCasters(s);
     if (g_casters.empty()) return;
     Fit();
@@ -750,11 +751,11 @@ bool FromPixels(const SceneState& s, float out[16]) {
     return true;
 }
 
-void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
-    if (g_casters.empty() || !s.sides || !s.color || !s.cam) return;
-    struct Gpu { float right[4], up[4], to[4], map[4], height[4], foot[4]; };
-    struct { float world[16]; int32_t n[4]; Gpu caster[kMost]; } u = {};
-    if (!FromPixels(s, u.world)) return;
+}  // namespace
+
+bool ShadowsOf(const SceneState& s, ShadowSet* o) {
+    auto& u = o->gpu = {};
+    if (g_casters.empty() || !s.cam || !s.sides || !FromPixels(s, u.world)) return false;
     const V3 eye = {s.cam->pos[0], s.cam->pos[1], s.cam->pos[2]};
     u.n[0] = int32_t(g_casters.size()), u.n[1] = int32_t(s.sides->margin);
     for (size_t i = 0; i < g_casters.size(); ++i) {
@@ -763,6 +764,16 @@ void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
         u.caster[i] = {{r.x, r.y, r.z, Dot(r, eye) - c.mid[0] / c.span + 0.5f}, {v.x, v.y, v.z, Dot(v, eye) - c.mid[1] / c.span + 0.5f}, {c.to.x, c.to.y, c.to.z, Dot(c.to, eye) - c.low},
                        {float(c.x), float(c.y), float(g_size), c.span}, {c.range, c.dark, std::max(c.hi[2] - c.lo[2], 0.05f), kReach}, {c.sole - eye.y, c.hangs, 0, 0}};
     }
+    o->whose = &g_casts, o->upper = &g_upper, o->ground = &g_ground;
+    return true;
+}
+
+namespace {
+
+void LayOver(Vulkan::CommandBuffer& cmd, const SceneState& s) {
+    ShadowSet set;
+    if (!s.sides || !s.color || !ShadowsOf(s, &set)) return;
+    const auto& u = set.gpu;
     Vulkan::BufferCreateInfo bi = {};
     bi.domain = xsgmem::StreamDomain(*g_dev);
     bi.size = std::max<size_t>(g_casts.size() * 4, 16);
@@ -818,8 +829,8 @@ void InitLight(Vulkan::Device& dev) {
     g_shadow = dev.request_program(all, dev.request_shader(kShadowFrag, sizeof kShadowFrag, &fl));
     warm::Name(g_layers, "eg.layers"), warm::Name(g_shadow, "eg.shadow");
     g_before = DrawMaps;
-    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { post::Saw(s), taa::Saw(s), Detail(cmd, s), Reflect(cmd, s), Occlusion(cmd, s), LayOver(cmd, s), Haze(cmd, s); };
-    InitOcclusion(dev);
+    g_after_opaque = [](Vulkan::CommandBuffer& cmd, const SceneState& s) { post::Saw(s), taa::Saw(s), Detail(cmd, s), LightFigures(cmd, s), LightOfEffects(cmd, s), Reflect(cmd, s), Occlusion(cmd, s), LayOver(cmd, s), Haze(cmd, s), LightBeams(cmd, s); };
+    InitOcclusion(dev), InitFigure(dev), InitEffects(dev), InitBeams(dev);
 }
 
 bool FigurePart(const SceneState& s, uint32_t i, uint32_t slot, bool see_through) {
@@ -859,7 +870,10 @@ void LightSettings() {
     if (version == xsgcfg::Version()) return;
     version = xsgcfg::Version();
     g_strength = xsgcfg::GetInt("renderer.shadows");
-    WantSides(1, OcclusionSettings() || g_strength > 0);
+    FigureSettings();
+    const bool occlusion = OcclusionSettings(), effects = EffectSettings(), beams = BeamSettings();
+    g_beams = beams;
+    WantSides(1, occlusion || effects || beams || g_strength > 0);
 }
 
 }  // namespace eg

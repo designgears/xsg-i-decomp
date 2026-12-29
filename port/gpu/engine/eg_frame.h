@@ -84,6 +84,7 @@ struct Mesh {
     int layout = -1;
     bool glows = false;                                 /* a lamp, a screen: painted evenly at 120 or more (RENDER2_LIGHT.md L1) */
     bool metal = false;                                 /* the artists named it metal (eg_light_names.cpp NamedMetal) */
+    uint8_t stuff = 0;                                  /* what a figure's is made of, by its names (eg_light.h Stuff) */
     uint32_t base_vertex = 0, base_index = 0;           /* in the buffers all meshes share (eg_scene.cpp Gather), */
     bool placed = false;                                /* once it has its place there */
     const char* Name() const { return reinterpret_cast<const char*>(head.block); }
@@ -100,6 +101,7 @@ struct Image {
     bool over;              /* some alpha is above 0x80 (1.0) */
     bool flat;              /* one colour inside a border of one texel: a fill */
     std::shared_ptr<surface::Picture> pic;      /* what there is of it beside the plain one: mipmaps, enlarged */
+    float mean[3] = {1, 1, 1};                  /* its colour by its alpha, all of it, 1.0 = white: what it gives off where it is added (eg_effect.cpp) */
 };
 struct Set { std::vector<uint8_t> bytes; };             /* EgSet and what follows it */
 constexpr uint64_t kTexels = ~(7ull << 34 | 7ull << 61);        /* what of a TEX0 says which texels: not TCC, TFX, CLD */

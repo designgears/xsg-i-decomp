@@ -193,3 +193,32 @@ direction round one place there is:
 [seen] The catapult (lit from its bright far end), dock, park, restaurant, shuttle, infirmary, the simulator's street, ev1080, fights in cf1090 and cf9014.
 The best single light explains 56 to 89 % in the shuttle's dock, the street and the restaurant, 10 to 30 % on the Elsa's bridge and in the infirmary.
 What it can not do: light that is only in the textures (tried 2026-12-29: reading them as well turned too many rooms on thin evidence; the one room that needs it is told by hand, ENGINE.md "Light"); two lamps of the same strength give the direction between them.
+
+A room's blocks come with the camera already in their matrices, so taken out again they differ by its rounding.  A block has moved (a door, a lift) only from 3 cm or
+0.006 of a turn on (`Stays`).  Until 2026-12-29 any difference counted: in v0.1.51 most of a room was taken for doors after three turns of the camera, and the
+direction fell back to the standard one.  [seen] The Elsa's bridge, hall, park and dock from four sides: one direction each, away from the lit side.
+
+## L13. Figures under that light  [2026-12-29, eg_figure.*]
+
+- The game lights a figure by three lights and an ambient; in most rooms the strongest hangs straight overhead.  That one is turned to where the figure's shadow falls from
+  (L12).  The pixel takes the ratio of what it gives there to what it gave: textures, painted shades and the author's colours stay.
+- With the light behind them (ev1020's ruin) figures went dark on the side that is seen, which the author had lit.  So what looks at the camera gets at least what it had,
+  and the whole figure goes up with it.
+- The shadow maps are there already: the figure, and who stands beside it, take the light away where they are in its way (24 places over 3 to 6 cm, always the same: no noise), on cloth
+  by four fifths, on skin by half, on faces by two fifths: the models have few corners, and hard shadows on them were blotches. What the light raises
+  fills only the room left under white (0.96), with its colour kept: bright skin had gone flat white.
+- Hair, metal, leather by their names (`eg_light_names.cpp`): a strand's highlight, a hard one, a broad one.  Models from mods keep their own (`eg_kind.*`).
+
+## L14. The light of the effects  [2026-12-29, eg_effect.*]
+
+- What the game adds onto the picture (spells, shots, explosions) is gathered into up to eight lights where it stands, and laid on by each surface's own colour.
+- A room's own lamps glow the same way, and their light is painted on the walls already.  Time tells them apart: a light counts when it begins in sight, for some seconds.
+- The hue stays, however much there is.  [seen] The yard's fight, the light switched every second picture: the sword lights the gun, the enemy and Shion; nothing goes white.
+
+## L15. The lit air  [2026-12-29, eg_beam.*, eg_paint.cpp]
+
+- Rooms have almost no lamps as models (the game's cameras look down), so the beams come from the paint: a bit of air (75 cm) takes the light of what lies straight under it
+  (to 12 m) and beside it (to 2.5 m), where that is painted lighter than four fifths of the room's floors or walls, and light at all (from 0.15 on, whole at 0.5).  54 x 18 x 54 m round the camera, on a thread.
+- A room whose air is lit all over would lie under a veil: the strength goes down with the share of the air that is lit (2 % and less: whole; the park 0.5 %, corridor
+  1.5 %, hall 6 %, Elsa's bridge and hold 8 %, dock 17 %).
+- 32 steps along the line of sight in a small picture (540 lines), laid on by depth; 2,600 motes of dust in a box of 14 m, seen only where the air is lit.

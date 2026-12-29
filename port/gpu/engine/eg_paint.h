@@ -5,6 +5,7 @@
 #define XSG_EG_PAINT_H
 
 #include <cstdint>
+#include <vector>
 
 namespace eg {
 struct SceneState;
@@ -15,6 +16,18 @@ void See(const SceneState& s);
 /* Toward the light at a place 1 m over the floor, y up: as long as the paint is sure of it (0: says nothing, 1: sure), 0 until it is known */
 struct Told { float x, y, z; };
 Told Toward(float x, float y, float z);
+
+/* The air round a place, lit where the paint under it or beside it is bright (eg_beam.cpp): a box of kWide x kTall x kWide bits of kBit metres,
+   x first, then y, then z; RGBA8.  Made on a thread; true: *out is new since *serial.  The picture's thread only */
+struct Air {
+    static constexpr int kWide = 72, kTall = 24;
+    static constexpr float kBit = 0.75f;
+    int32_t at[3];                      /* its corner, in bits */
+    std::vector<uint32_t> rgba;
+    bool any;                           /* something in it is lit */
+    float share;                        /* how much of the air over floors is lit, 0..1 */
+};
+bool AirRound(const float mid[3], uint32_t* serial, Air* out);
 
 /* The room's level floors at a place: the highest at y (a centimetre and a half is let through) or under it, the lowest solid one over it that
    is no water; -1e30, 1e30: none.  false: the room has none there.  The picture's thread only */

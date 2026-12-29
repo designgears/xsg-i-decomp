@@ -40,4 +40,30 @@ bool NamedMetal(const char* block, const char* texture) {
     return false;
 }
 
+/* By the words in a figure's names, the block's first: kami: hair, kao: face, me, hitomi, matu, mayu, kuti, ha: eye, iris, lashes, brows, mouth, teeth (all lie in the face), hada: skin, te: hand, yubi: finger, ude: arm, kubi: neck, mimi: ear, mune: chest, asi: leg; fuku, nuno: cloth, uwagi: jacket, sode: sleeve, eri: collar;
+   kawa: leather, kutu: shoes, tebukuro: glove; yoroi: armour */
+Stuff NamedStuff(const char* block, const char* texture) {
+    static const struct { const char* word; Stuff is; } kWords[] = {
+        {"hair", kHairStuff}, {"kami", kHairStuff}, {"me", kEyeStuff}, {"eye", kEyeStuff}, {"hitomi", kEyeStuff}, {"matu", kEyeStuff}, {"mayu", kEyeStuff}, {"kuti", kEyeStuff}, {"ha", kEyeStuff}, {"face", kFaceStuff}, {"kao", kFaceStuff}, {"hada", kSkinStuff}, {"skin", kSkinStuff}, {"te", kSkinStuff}, {"hand", kSkinStuff}, {"yubi", kSkinStuff},
+        {"ude", kSkinStuff}, {"kubi", kSkinStuff}, {"mune", kSkinStuff}, {"asi", kSkinStuff}, {"neck", kSkinStuff}, {"mimi", kSkinStuff}, {"ear", kSkinStuff}, {"cloth", kClothStuff}, {"fuku", kClothStuff}, {"uwagi", kClothStuff}, {"sode", kClothStuff}, {"eri", kClothStuff}, {"nuno", kClothStuff}, {"coat", kClothStuff},
+        {"skirt", kClothStuff}, {"suit", kClothStuff}, {"zubon", kClothStuff}, {"kawa", kLeatherStuff}, {"leather", kLeatherStuff}, {"kutu", kLeatherStuff}, {"kutsu", kLeatherStuff}, {"boots", kLeatherStuff},
+        {"shoes", kLeatherStuff}, {"tebukuro", kLeatherStuff}, {"glove", kLeatherStuff}, {"belt", kLeatherStuff}, {"metal", kMetalStuff}, {"kinzoku", kMetalStuff}, {"tetsu", kMetalStuff}, {"yoroi", kMetalStuff},
+        {"armor", kMetalStuff}, {"armour", kMetalStuff}, {"gun", kMetalStuff}};
+    for (const char* name : {block, texture}) {                 /* (the teeth and the eyes share the face's picture) */
+        char word[33];
+        int n = 0;
+        for (int i = 0; i <= 32; ++i) {
+            const unsigned char c = i < 32 ? static_cast<unsigned char>(name[i]) : 0;
+            if (std::isalpha(c)) { word[n++] = char(std::tolower(c)); continue; }
+            word[n] = 0;
+            if (n) for (const auto& w : kWords) if (!std::strcmp(word, w.word)) return w.is;
+            n = 0;
+            if (!c) break;
+        }
+    }
+    for (const char* name : {texture, block})                   /* ... and inside a longer one: sideHair, uwagimae */
+        for (const auto& w : kWords) if (std::strlen(w.word) >= 4 && Has(name, w.word)) return w.is;
+    return kNoStuff;
+}
+
 }  // namespace eg

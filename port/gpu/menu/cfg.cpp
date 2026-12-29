@@ -230,6 +230,14 @@ std::string Get(const char* key) {
     return m ? m->def : "";
 }
 
+bool Has(const char* key) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    std::string sec, name;
+    Split(key, &sec, &name);
+    const std::string* v = Lookup(sec, name);
+    return v && !v->empty();
+}
+
 const char* CStr(const char* key) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     std::string v = Get(key);

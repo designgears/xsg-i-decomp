@@ -1,16 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // The shadows of what moves, laid over the opaque picture (eg_light.cpp): how much of light 0 a figure takes from each pixel.
-struct Caster {
-    vec4 right, up, to;     // the light's axes, to: toward it; w: so that right and up give 0 to 1 over the map, to the height over its lowest place (m)
-    vec4 map;               // its corner in the image and its size, texels; w: metres it spans
-    vec4 height;            // x: metres the depth spans, y: how dark, z: the figure's height, w: metres under its feet
-    vec4 foot;              // x: its soles' height over the camera, y: how far it hangs over a vehicle's floor, 0: it stands
-};
-layout(std140, set = 0, binding = 0) uniform Light {
-    mat4 world;             // pixel, depth -> place, seen from the camera
-    ivec4 n;                // x: casters, y: the side targets' margin
-    Caster caster[32];
-} l;
+#include "eg_casters.glsl"
 layout(std430, set = 0, binding = 1) readonly buffer Parts { uint casts[]; };       // by Frame::parts: a figure's (not 0) takes no shadow, a vehicle's (bit 16) all but its own
 layout(set = 0, binding = 2) uniform sampler2D depth;
 layout(set = 0, binding = 3) uniform sampler2D normal;
@@ -20,13 +11,6 @@ layout(set = 0, binding = 6) uniform sampler2D layers;      // eg_layers.frag, w
 layout(set = 0, binding = 7) uniform sampler2D ground;
 layout(set = 0, binding = 8) uniform sampler2D base;
 layout(location = 0) out vec4 o_col;
-
-vec3 Direction(vec2 e) {
-    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
-    const float t = max(-n.z, 0.0);
-    n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
-    return normalize(n);
-}
 
 // Around a place of the map (texels), as far as `wide`: the middle and eight about it, from the mipmap whose texels fill the gaps.  Nothing is
 // scattered, so there is no noise to hide.

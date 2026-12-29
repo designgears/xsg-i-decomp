@@ -136,6 +136,9 @@ std::shared_ptr<Image> Make(Vulkan::Device& dev, uint64_t set_id, const Set& set
         for (int x = 1; flat && x < n[0] - 1; ++x)
             for (int k = 0; k < 32; k += 8) flat = flat && std::abs(int(px[size_t(y * n[0] + x)] >> k & 255) - int(px[size_t(n[0] + 1)] >> k & 255)) <= 8;
     auto image = std::make_shared<Image>(Image{upload::Image(dev, ci, &init), lo[0], lo[1], n[0], n[1], over, flat, nullptr});
+    double sum[3] = {};
+    for (const uint32_t c : px) for (int k = 0; k < 3; ++k) sum[k] += double(c >> (8 * k) & 255) * double(c >> 24);
+    for (int k = 0; k < 3; ++k) image->mean[k] = px.empty() ? 0.0f : float(sum[k] / (255.0 * 128.0 * double(px.size())));
     if (!image->img) {          // (the card's memory full: the image is not kept, and made again when it is drawn after a wait, GetImage)
         room::Failed();
         static std::atomic<unsigned> unmade{0};

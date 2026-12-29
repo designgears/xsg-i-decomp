@@ -677,6 +677,9 @@ struct Renderer {
             pcui::ApplyLook(eg::card::Look());
             xsgcfg::SaveNow();
             Log("first start: the \"%s\" graphics preset for this card", eg::card::Look());
+        } else if (pcui::FillLook()) {
+            xsgcfg::SaveNow();
+            Log("the Remastered preset: what is new in it since this file was written is on");
         }
         eg::Init(dev, shm);
         if (!eg::Alone() && !StartGs()) {

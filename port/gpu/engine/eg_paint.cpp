@@ -52,7 +52,7 @@ constexpr float kGrid = 2.5f, kFloor = 3.0f;        /* metres between the places
 constexpr float kFar = 14.0f;                       /* the paint that counts round one */
 constexpr uint32_t kCells = 420;                    /* ... as many bits of it at most */
 
-struct Tri { V3 a, b, c; float light[3]; bool painted; };       /* light: of the corners, 1 = 0x80; painted: else a lamp, which gives and does not show */
+struct Tri { V3 a, b, c; float light[3]; bool painted; uint8_t hue[3]; };       /* light: of the corners, 1 = 0x80; painted: else a lamp, which gives and does not show */
 
 /* The room as the thread has it: its triangles in a tree of boxes, the bits of paint */
 struct Node { float lo[3], hi[3]; uint32_t first, n; };        /* n: its triangles, 0: two nodes from first on */
@@ -122,7 +122,8 @@ struct Room {
         });
     }
     /* How far one sees from a place, at most `far` (d is of length 1) */
-    float Sees(V3 o, V3 d, float far, bool any) const {
+    struct Hit { const Tri* tri; float light; };
+    float Sees(V3 o, V3 d, float far, bool any, Hit* hit = nullptr) const {
         if (nodes.empty()) return far;
         const float inv[3] = {1 / (std::fabs(d.x) > 1e-9f ? d.x : 1e-9f), 1 / (std::fabs(d.y) > 1e-9f ? d.y : 1e-9f), 1 / (std::fabs(d.z) > 1e-9f ? d.z : 1e-9f)};
         const float from[3] = {o.x, o.y, o.z};
@@ -142,7 +143,7 @@ struct Room {
             }
             for (uint32_t i = b.first; i < b.first + b.n; ++i) {
                 const Tri& t = tris[i];
-                if (!t.painted) continue;
+                if (!t.painted && !hit) continue;
                 const V3 e = t.b - t.a, f = t.c - t.a, p = Cross(d, f);
                 const float det = Dot(e, p);
                 if (std::fabs(det) < 1e-9f) continue;
@@ -153,7 +154,11 @@ struct Room {
                 const float v = Dot(d, q) / det;
                 if (v < 0 || u + v > 1) continue;
                 const float at = Dot(f, q) / det;
-                if (at > 0.01f && at < far) { far = at; if (any) return far; }
+                if (at > 0.01f && at < far) {
+                    far = at;
+                    if (hit) hit->tri = &t, hit->light = (1 - u - v) * t.light[0] + u * t.light[1] + v * t.light[2];
+                    if (any) return far;
+                }
             }
         }
         return far;
@@ -323,6 +328,126 @@ void Work() {
     }
 }
 
+/* ---- The lit air (AirRound).  A lamp's light is painted on the floor under it and on the wall it hangs at; the air between is lit as they are.
+   So each bit of air asks what lies straight under it and close beside it, and takes the light of what is painted clearly brighter than the room
+   is on the whole.  In a room lit evenly there is none.  Kept by bricks of kBrick bits a side. */
+constexpr int kBrick = 4;
+struct Brick { std::shared_ptr<Room> room; uint32_t rgba[kBrick * kBrick * kBrick]; };
+struct AirWork {
+    std::mutex lock;
+    std::condition_variable more;
+    std::shared_ptr<Room> room;
+    int at[3] = {0, 0, 0};              /* the corner that is wanted, in bricks */
+    bool wanted = false, started = false;
+    uint32_t serial = 0, map = 0;       /* map: counts the rooms */
+    Air done = {};
+};
+AirWork& g_air = *new AirWork;
+
+/* From where on paint counts as a lamp's light, floors and walls apart: lighter than four fifths of the area.  Full where only a few hundredths
+   are lighter, yet never closer than the room's own lightness says, or a room lit evenly would be full of it */
+struct Usual { float from[2] = {1, 1}, over[2] = {1, 1}; };
+Usual UsualOf(const Room& r) {
+    std::vector<std::pair<float, float>> all[2];        /* light, area */
+    double light[2] = {}, area[2] = {};
+    for (const Cell& c : r.cells) {
+        const int k = std::fabs(c.n.y) > 0.7f ? 0 : 1;
+        if (std::isfinite(c.light * c.area)) all[k].push_back({c.light, c.area}), light[k] += double(c.light) * c.area, area[k] += c.area;
+    }
+    Usual u;
+    for (int k = 0; k < 2; ++k) {
+        if (!(area[k] > 1)) continue;
+        std::sort(all[k].begin(), all[k].end());
+        double sum = 0;
+        float some = 0, most = 0;
+        for (const auto& [l, a] : all[k]) {
+            if (sum < 0.8 * area[k]) some = l;
+            if (sum < 0.97 * area[k]) most = l;
+            sum += a;
+        }
+        const float mean = std::max(float(light[k] / area[k]), 0.05f);
+        u.from[k] = std::max(some, 1.1f * mean), u.over[k] = std::max(most - u.from[k], 0.9f * mean);
+    }
+    return u;
+}
+void Breathe(const Room& room, const Usual& usual, const int at[3], uint32_t* rgba) {
+    auto lit = [&](float light, int k) { return std::clamp((light - usual.from[k]) / usual.over[k], 0.0f, 1.0f) * std::clamp((light - 0.15f) / 0.35f, 0.0f, 1.0f); };         // (what is dark itself lights nothing)
+    for (int z = 0; z < kBrick; ++z) for (int y = 0; y < kBrick; ++y) for (int x = 0; x < kBrick; ++x) {
+        const V3 o = {(float(at[0] * kBrick + x) + 0.5f) * Air::kBit, (float(at[1] * kBrick + y) + 0.5f) * Air::kBit, (float(at[2] * kBrick + z) + 0.5f) * Air::kBit};
+        float sum[3] = {};
+        auto add = [&](const Room::Hit& h, float much) {
+            if (!(much > 0)) return;
+            const float most = float(std::max({h.tri->hue[0], h.tri->hue[1], h.tri->hue[2], uint8_t(1)}));
+            for (int k = 0; k < 3; ++k) sum[k] = std::max(sum[k], much * float(h.tri->hue[k]) / most);
+        };
+        Room::Hit h = {};
+        const float under = room.Sees(o, {0, -1, 0}, 12.0f, false, &h);
+        if (h.tri) add(h, h.tri->painted ? lit(h.light, 0) * std::exp(-under / 5) : 0.8f * std::exp(-under / 0.8f));
+        for (int k = 0; k < 4; ++k) {
+            constexpr float kBeside = 2.5f;
+            h = {};
+            const float away = room.Sees(o, {k == 0 ? 1.0f : k == 1 ? -1.0f : 0.0f, 0, k == 2 ? 1.0f : k == 3 ? -1.0f : 0.0f}, kBeside, false, &h);
+            if (h.tri) add(h, (h.tri->painted ? 0.8f * lit(h.light, 1) : 0.6f * (1 - away / kBeside)) * (1 - away / kBeside));
+        }
+        uint32_t c = under < 12.0f ? 0xff000000u : 0;        // (a: over a floor)
+        for (int k = 0; k < 3; ++k) c |= uint32_t(std::clamp(sum[k], 0.0f, 1.0f) * 255 + 0.5f) << (8 * k);
+        rgba[(z * kBrick + y) * kBrick + x] = c;
+    }
+}
+void WorkAir() {
+    Util::set_current_thread_name("air");
+    std::unordered_map<uint64_t, Brick> bricks;
+    std::shared_ptr<Room> room;
+    Usual usual;
+    uint32_t map = 0;
+    constexpr int w = Air::kWide / kBrick, t = Air::kTall / kBrick;
+    AirWork& a = g_air;
+    std::unique_lock<std::mutex> l(a.lock);
+    for (;;) {
+        a.more.wait(l, [&] { return a.wanted && a.room; });
+        a.wanted = false;
+        int at[3];
+        std::memcpy(at, a.at, sizeof at);
+        if (map != a.map) bricks.clear(), map = a.map;
+        const bool other = room != a.room;
+        room = a.room;
+        l.unlock();
+        if (other) room->Prepare(), usual = UsualOf(*room);
+        auto key = [&](int x, int y, int z) { return Key(at[0] + x, at[1] + y, at[2] + z); };
+        /* what is missing, from the middle out */
+        struct Want { int x, y, z, far; };
+        std::vector<Want> wants;
+        for (int z = 0; z < w; ++z) for (int y = 0; y < t; ++y) for (int x = 0; x < w; ++x) {
+            const auto it = bricks.find(key(x, y, z));
+            if (it == bricks.end() || it->second.room != room) wants.push_back({x, y, z, (2 * x - w) * (2 * x - w) + (2 * y - t) * (2 * y - t) + (2 * z - w) * (2 * z - w)});
+        }
+        std::sort(wants.begin(), wants.end(), [](const Want& p, const Want& q) { return p.far < q.far; });
+        const auto from = std::chrono::steady_clock::now();
+        for (const Want& q : wants) {
+            Brick& b = bricks[key(q.x, q.y, q.z)];
+            const int place[3] = {at[0] + q.x, at[1] + q.y, at[2] + q.z};
+            Breathe(*room, usual, place, b.rgba), b.room = room;
+        }
+        if (Talks())
+            std::fprintf(stderr, "[air] %zu bricks in %.1f ms; floor from %.2f over %.2f, wall from %.2f over %.2f\n", wants.size(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(), double(usual.from[0]), double(usual.over[0]), double(usual.from[1]), double(usual.over[1]));
+        Air out = {{at[0] * kBrick, at[1] * kBrick, at[2] * kBrick}, std::vector<uint32_t>(size_t(Air::kWide) * Air::kTall * Air::kWide), false, 0};
+        double lit = 0, in = 0;
+        for (int z = 0; z < w; ++z) for (int y = 0; y < t; ++y) for (int x = 0; x < w; ++x) {
+            const Brick& b = bricks[key(x, y, z)];
+            for (int k = 0; k < kBrick * kBrick * kBrick; ++k) {
+                out.rgba[(size_t(z * kBrick + k / (kBrick * kBrick)) * Air::kTall + size_t(y * kBrick + k / kBrick % kBrick)) * Air::kWide + size_t(x * kBrick + k % kBrick)] = b.rgba[k];
+                const uint32_t c = b.rgba[k];
+                out.any |= (c & 0xffffff) != 0;
+                if (c >> 24) in += 1, lit += std::max({c & 0xff, c >> 8 & 0xff, c >> 16 & 0xff}) / 255.0;
+            }
+        }
+        out.share = in > 0 ? float(lit / in) : 0.0f;
+        if (bricks.size() > 40000) bricks.clear();
+        l.lock();
+        if (map == a.map) a.done = std::move(out), ++a.serial;
+    }
+}
+
 /* What of the room has been seen; the picture's thread only */
 struct Block { uint32_t address, bytes; uint64_t like; float world[16]; uint32_t first, n, flat, flats; int moves; };       /* like: a sum of its vertices */
 std::map<uint32_t, Block> g_blocks;             /* by the mesh's number */
@@ -343,11 +468,19 @@ void Forget() {
     g_blocks.clear(), g_where.clear(), g_tris.clear(), g_flats.clear(), g_squares.clear(), g_still = -1;
     std::lock_guard<std::mutex> l(g_lock);
     g_room.reset(), g_places.clear(), g_asked.clear();
+    std::lock_guard<std::mutex> a(g_air.lock);
+    g_air.room.reset(), g_air.done = {}, ++g_air.map, ++g_air.serial;
 }
 
 void Leave(const Block& k) {
     for (uint32_t t = k.first; t < k.first + k.n; ++t) g_tris[t].a = g_tris[t].b = g_tris[t].c = {0, -1e5f, 0};
     for (uint32_t t = k.flat; t < k.flat + k.flats; ++t) g_flats[t].kind = kGone;
+}
+/* A block's place is worked out from the camera's matrix, so it differs a little from picture to picture as that turns: it has moved when it is
+   3 cm, or a third of a degree, from where it was first */
+bool Stays(const float* was, const float* is) {
+    for (int k = 0; k < 16; ++k) if (!(std::fabs(was[k] - is[k]) < (k >= 12 ? 0.03f : 0.006f))) return false;
+    return true;
 }
 uint64_t Like(const Mesh& m) {
     uint64_t h = m.index.size();
@@ -408,7 +541,7 @@ void See(const SceneState& s) {
         const auto it = g_blocks.find(p.mesh);
         if (it != g_blocks.end()) {
             Block& k = it->second;
-            if (k.moves > 2 || !std::memcmp(k.world, world, sizeof k.world)) continue;
+            if (k.moves > 2 || Stays(k.world, world)) continue;
             std::memcpy(k.world, world, sizeof k.world);
             if (++k.moves > 2) Leave(k), fresh = true;        // (a door, a lift)
             continue;
@@ -428,7 +561,7 @@ void See(const SceneState& s) {
         if (there == Lay::kAgain) {
             const Block old = g_blocks[was];
             g_blocks.erase(was), g_where[k.address] = p.mesh;
-            if (old.like == k.like && !std::memcmp(old.world, k.world, sizeof k.world)) { g_blocks.emplace(p.mesh, old); continue; }
+            if (old.like == k.like && Stays(old.world, k.world)) { g_blocks.emplace(p.mesh, old); continue; }
             Leave(old), k.moves = old.moves + 1, fresh = true;
             if (k.moves > 2) { g_blocks.emplace(p.mesh, k); continue; }
         } else if (k.address) g_where[k.address] = p.mesh;
@@ -443,6 +576,11 @@ void See(const SceneState& s) {
             for (int c = 0; c < 3; ++c) {
                 const float* const l = m->v[m->index[t + size_t(c)]].c;
                 tri.light[c] = (0.299f * l[0] + 0.587f * l[1] + 0.114f * l[2]) / 128.0f;
+            }
+            for (int k = 0; k < 3; ++k) {
+                float sum = 0;
+                for (int c = 0; c < 3; ++c) sum += m->v[m->index[t + size_t(c)]].c[k];
+                tri.hue[k] = uint8_t(std::clamp(sum / 3, 0.0f, 255.0f));
             }
             Lies(tri, lies);
             if (!through) g_tris.push_back(tri);
@@ -533,6 +671,32 @@ bool Ground(float x, float y, float z, float* under, float* over) {
         if (at <= y + 0.015f) *under = std::max(*under, at);
         else if (t.kind == kSolid) *over = std::min(*over, at);
     }
+    return true;
+}
+
+bool AirRound(const float mid[3], uint32_t* serial, Air* out) {
+    std::shared_ptr<Room> room;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        room = g_room;
+    }
+    AirWork& a = g_air;
+    std::lock_guard<std::mutex> l(a.lock);
+    if (room) {
+        if (!a.started) a.started = true, std::thread(WorkAir).detach();
+        const int half[3] = {Air::kWide / 2, Air::kTall / 2, Air::kWide / 2};
+        int at[3];
+        bool new_ = a.room != room;
+        for (int k = 0; k < 3; ++k) {
+            /* (it follows by whole bricks, and not for a step to and fro) */
+            const float want = (mid[k] / Air::kBit - float(half[k])) / float(kBrick);
+            at[k] = std::fabs(want - float(a.at[k])) < 0.8f ? a.at[k] : int(std::floor(want + 0.5f));
+            new_ |= at[k] != a.at[k];
+        }
+        if (new_) a.room = room, a.wanted = true, std::memcpy(a.at, at, sizeof at), a.more.notify_one();
+    }
+    if (*serial == a.serial) return false;
+    *serial = a.serial, *out = a.done;
     return true;
 }
 

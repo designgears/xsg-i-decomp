@@ -41,6 +41,8 @@ const Meta* At(int i);   // table order; nullptr past the end
 
 /* The value in effect: ini > default. */
 std::string Get(const char* key);
+/* The ini says something for it (else it has the default). */
+bool Has(const char* key);
 int GetInt(const char* key);
 bool GetBool(const char* key);
 /* [display] ui: anything but "original" ("rebuilt" is what older settings.ini files say). */

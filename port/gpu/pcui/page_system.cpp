@@ -298,32 +298,37 @@ Row CheatMember(const char* name, const char* help, int what, int step, std::fun
 }
 
 /* Whole looks: the settings each one sets.  The row shows "Custom" when they match none. */
-struct Look_ { const char* value; const char* kv[24][2]; };
+struct Look_ { const char* value; const char* kv[36][2]; };
 const Look_ kLooks[] = {
     /* First: Standard's keys are among its own.  native_scale differs from Standard's, so that choosing Standard after it says so. */
     {"deck", {{"renderer.engine", "new"}, {"renderer.resolution", "100"}, {"renderer.native_scale", "2"},
               {"display.widescreen", "auto"}, {"renderer.shadows", "0"}, {"renderer.ao", "0"}, {"renderer.textures", "original"},
               {"display.frame_rate", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"}, {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
-              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"}}},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"},
+               {"renderer.character_light", "0"}, {"renderer.character_shine", "0"}, {"renderer.relief", "0"}, {"renderer.effect_light", "0"}, {"renderer.light_beams", "0"}, {"renderer.distance_blur", "0"}}},
     {"pc", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "0"},
             {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
             {"renderer.antialiasing", "1"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
-              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"}}},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"},
+               {"renderer.character_light", "0"}, {"renderer.character_shine", "0"}, {"renderer.relief", "0"}, {"renderer.effect_light", "0"}, {"renderer.light_beams", "0"}, {"renderer.distance_blur", "0"}}},
     {"plus", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
               {"renderer.ao", "0"}, {"renderer.textures", "original"}, {"display.crt", "off"}, {"renderer.soft_particles", "0"},
               {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
-              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"}}},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"},
+               {"renderer.character_light", "0"}, {"renderer.character_shine", "0"}, {"renderer.relief", "0"}, {"renderer.effect_light", "0"}, {"renderer.light_beams", "0"}, {"renderer.distance_blur", "0"}}},
     /* Before Ultra: Ultra's keys and the additions that change the game's look (glow, bounce light, sharpening, rim light) */
     /* every effect on, the shadows and the occlusion deeper than Ultra's */
     {"remastered", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "75"},
                     {"renderer.ao", "65"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
                     {"renderer.antialiasing", "3"}, {"renderer.light_quality", "full"}, {"renderer.texture_filter", "smooth"}, {"renderer.glow", "35"},
                     {"renderer.bounce_light", "40"}, {"renderer.sharpen", "40"}, {"renderer.rim_light", "50"},
-                    {"renderer.reflections", "40"}, {"renderer.depth_of_field", "50"}, {"renderer.color_grade", "50"}, {"renderer.haze", "40"}, {"renderer.surface_detail", "60"}}},
+                    {"renderer.reflections", "40"}, {"renderer.depth_of_field", "50"}, {"renderer.color_grade", "50"}, {"renderer.haze", "40"}, {"renderer.surface_detail", "60"},
+                    {"renderer.character_light", "80"}, {"renderer.character_shine", "60"}, {"renderer.relief", "50"}, {"renderer.effect_light", "60"}, {"renderer.light_beams", "60"}, {"renderer.distance_blur", "50"}, {"renderer.character_shading", "1"}}},
     {"ultra", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "60"},
                {"renderer.ao", "50"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
                {"renderer.antialiasing", "2"}, {"renderer.glow", "0"}, {"renderer.bounce_light", "0"}, {"renderer.sharpen", "0"}, {"renderer.rim_light", "0"},
-              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"}}},
+              {"renderer.reflections", "0"}, {"renderer.depth_of_field", "0"}, {"renderer.color_grade", "0"}, {"renderer.haze", "0"}, {"renderer.surface_detail", "0"},
+               {"renderer.character_light", "0"}, {"renderer.character_shine", "0"}, {"renderer.relief", "0"}, {"renderer.effect_light", "0"}, {"renderer.light_beams", "0"}, {"renderer.distance_blur", "0"}}},
     /* The PS2 chip draws 4:3 and no shadows whatever widescreen and shadows say: not asked, so that the card check's fallback to it (xsg_gpu.cpp) shows as Original */
     {"ps2", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "off"}}},
     {"tv", {{"renderer.engine", "ps2"}, {"display.aspect", "4:3"}, {"display.crt", "consumer"}}},
@@ -332,7 +337,7 @@ const Opt kLookRows[] = {
     {"pc", N_("Standard"), N_("The game's own look, sharp and in widescreen.")},
     {"plus", N_("High"), N_("Adds dynamic shadows and finer edge smoothing.")},
     {"ultra", N_("Ultra"), N_("For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing.")},
-    {"remastered", N_("Remastered"), N_("Everything on, past Ultra: deeper shadows, glowing lights, rim and bounce light, mirroring floors, cutscene depth of field and a film look.")},
+    {"remastered", N_("Remastered"), N_("Everything on, past Ultra: characters lit by the room, light beams, spells that light what is near, relief, glow, reflections and depth of field.")},
     {"ps2", N_("Original"), N_("Exactly the image the PS2 produced, in 4:3.")},
     {"tv", N_("Original with CRT filter"), N_("The same, as seen on a tube television.")},
     {"deck", N_("Steam Deck"), N_("Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures.")}};
@@ -382,6 +387,7 @@ std::vector<Section> Make() {
     const auto crt = [] { return xsgcfg::Get("display.crt") == "off" ? N_("The CRT filter is off.") : nullptr; };
     const auto hdr_screen = [] { return eg::hdr::ScreenOn(); };
     const auto hdr_on = [] { return eg::hdr::On() != eg::hdr::Kind::kNone ? nullptr : N_("HDR is off."); };
+    const auto shadows = [] { return xsgcfg::GetInt("renderer.shadows") > 0 ? nullptr : N_("Dynamic shadows are off."); };
     const auto mouse = [] { return xsgcfg::GetBool("mouse.enabled") ? nullptr : N_("Mouse input is off."); };
     const auto sound = [] { return xsgcfg::GetBool("audio.enabled") ? nullptr : N_("Audio is off."); };
     const auto uncut = [] { return xsgcfg::GetBool("game.uncensored") ? nullptr : N_("The uncensored scene is off."); };
@@ -522,10 +528,16 @@ std::vector<Section> Make() {
         Slide("renderer.rim_light", N_("Rim light"), N_("A soft edge of light round the characters, in the colors of the place they stand in."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.sharpen", N_("Sharpening"), N_("Makes the 3D picture crisper after it is enlarged to your display. Text and menus are not touched."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.surface_detail", N_("Surface detail"), N_("Seams and grooves in walls, consoles and clothes stand out a little, as relief under the light."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.relief", N_("Wall and floor relief"), N_("Tiles, seams and panels have real depth: they shift against each other as the camera moves."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.character_light", N_("Character lighting"), N_("Characters are lit from where the light of the room comes from, and throw shadows on themselves and each other."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).Off(shadows).If(next),
+        Slide("renderer.character_shine", N_("Material shine"), N_("Hair, metal and leather of the characters shine in the light, each in its own way."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).Off(shadows).If(next),
+        Slide("renderer.effect_light", N_("Light from effects"), N_("Spells, shots and explosions light up the floor, the walls and the people around them."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.light_beams", N_("Light beams and dust"), N_("The air under bright lamps glows softly, and dust drifts through it."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Toggle("renderer.character_shading", N_("Character shading"), N_("Hair, skin, cloth and eyes of character models from mods are lit as such. The game's own models stay as they are.")).If(next),
         Slide("renderer.haze", N_("Distance haze"), N_("What lies far in a room fades a little into the air, so the picture reads in depth."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.reflections", N_("Floor reflections"), N_("Shiny floors mirror what stands on them, as far as the picture shows it."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.depth_of_field", N_("Depth of field"), N_("In cutscene close-ups, what lies far from the character in focus is softly blurred, as a camera lens would."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
+        Slide("renderer.distance_blur", N_("Background blur"), N_("While you play, what lies far behind your character is slightly out of focus."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Slide("renderer.color_grade", N_("Color grading"), N_("A gentle film look: a soft contrast curve, livelier color, warmer lights and cooler shadows. Changes the original colors; text and menus are not touched."), 0, 100, 5, N_("%d%%"), NC_("slider minimum", "Off")).If(next),
         Toggle("renderer.soft_particles", N_("Soft effects"), N_("Spell and fire effects fade out where they meet the floor, instead of ending in a straight line."))
             .Cost(N_("With shadows and ambient occlusion off, it makes drawing slower on a weak graphics chip.")).If(next),
@@ -1649,6 +1661,24 @@ void ApplyLook(const char* value) {
         if (!std::strcmp(value, l.value))
             for (auto& kv : l.kv)
                 if (kv[0] && !(eg::card::Why() && !std::strcmp(kv[0], "renderer.engine"))) xsgcfg::Set(kv[0], kv[1]);   // (a card the engine cannot use)
+}
+
+bool FillLook() {
+    /* (Remastered alone: for the others what is new is off, as it is where the file says nothing) */
+    for (const Look_& l : kLooks) {
+        if (std::strcmp(l.value, "remastered")) continue;
+        int there = 0, missing = 0;
+        for (auto& kv : l.kv) {
+            if (!kv[0]) continue;
+            if (!xsgcfg::Has(kv[0])) ++missing;
+            else if (xsgcfg::Get(kv[0]) == kv[1]) ++there;
+            else return false;
+        }
+        if (!missing || there < 2 * missing) return false;
+        ApplyLook(l.value);
+        return true;
+    }
+    return false;
 }
 
 const char* LookName() {

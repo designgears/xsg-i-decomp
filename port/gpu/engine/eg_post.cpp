@@ -25,9 +25,9 @@ const uint32_t kGrade[] = {
 Vulkan::Device* g_dev;
 Vulkan::Program *g_focus, *g_blur, *g_grade;
 Vulkan::ImageHandle g_focused;          /* 1 x 1 R32F, metres: kept from picture to picture */
-float g_blur_amount, g_grade_amount;    /* renderer.depth_of_field, renderer.color_grade: 0 to 1 */
+float g_blur_amount, g_far_amount, g_grade_amount;      /* renderer.depth_of_field, renderer.distance_blur, renderer.color_grade: 0 to 1 */
 struct { float lens[3]; bool cutscene, valid; } g_saw;
-bool g_was_close;                       /* the last picture had a depth of field */
+int g_was;                              /* the last picture had a depth of field: 1 a cutscene's, 2 play's */
 
 struct Push { float lens[4]; int32_t at[4]; };
 
@@ -36,7 +36,7 @@ void Barrier(Vulkan::CommandBuffer& cmd) {
                 VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
-void Blur(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides& sides, uint32_t sw, uint32_t sh) {
+void Blur(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides& sides, uint32_t sw, uint32_t sh, bool play) {
     if (!g_focused) {
         auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R32_SFLOAT);
         ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
@@ -47,11 +47,11 @@ void Blur(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides& sid
         cmd.image_barrier(*g_focused, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                           VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
         cmd.clear_image(*g_focused, {});
-        g_was_close = false;
+        g_was = 0;
     }
     auto copy = picture::Take(img.get_width(), img.get_height(), img.get_format());
     if (!copy) return;                  // (no room on the card: no depth of field in this picture)
-    Push pc = {{g_saw.lens[0], g_saw.lens[1], g_saw.lens[2], 0}, {int32_t(sw), int32_t(sh), int32_t(sides.margin), g_was_close ? 0 : 1}};
+    Push pc = {{g_saw.lens[0], g_saw.lens[1], g_saw.lens[2], 0}, {int32_t(sw), int32_t(sh), int32_t(sides.margin), (g_was == (play ? 2 : 1) ? 0 : 1) | (play ? 2 : 0)}};
     Barrier(cmd);
     cmd.set_program(g_focus);
     cmd.set_texture(0, 0, sides.base->get_view(), Vulkan::StockSampler::NearestClamp);
@@ -61,17 +61,18 @@ void Blur(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides& sid
     cmd.dispatch(1, 1, 1);
     cmd.copy_image(*copy, img);
     Barrier(cmd);
-    pc.lens[3] = g_blur_amount * 0.012f * float(img.get_height());
+    pc.lens[3] = (play ? g_far_amount * 0.005f : g_blur_amount * 0.012f) * float(img.get_height());
     cmd.set_program(g_blur);
     cmd.set_texture(0, 0, copy->get_view(), Vulkan::StockSampler::LinearClamp);
     cmd.set_texture(0, 1, sides.depth->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.set_storage_texture(0, 2, img.get_view());
     cmd.set_texture(0, 3, g_focused->get_view(), Vulkan::StockSampler::NearestClamp);
+    cmd.set_texture(0, 4, sides.base->get_view(), Vulkan::StockSampler::NearestClamp);
     cmd.push_constants(&pc, 0, sizeof pc);
     cmd.dispatch((img.get_width() + 7) / 8, (img.get_height() + 7) / 8, 1);
     Barrier(cmd);
     picture::Give(std::move(copy));
-    g_was_close = true;
+    g_was = play ? 2 : 1;
 }
 
 }  // namespace
@@ -81,10 +82,10 @@ void Init(Vulkan::Device& dev) {
     Vulkan::ResourceLayout l;
     l.sets[0].sampled_image_mask = 1 | 2;
     l.sets[0].storage_image_mask = 4;
-    for (int i = 0; i < 4; ++i) l.sets[0].meta[i].array_size = 1;
+    for (int i = 0; i < 5; ++i) l.sets[0].meta[i].array_size = 1;
     l.push_constant_size = sizeof(Push);
     g_focus = dev.request_program(dev.request_shader(kFocus, sizeof kFocus, &l));
-    l.sets[0].sampled_image_mask = 1 | 2 | 8;
+    l.sets[0].sampled_image_mask = 1 | 2 | 8 | 16;
     g_blur = dev.request_program(dev.request_shader(kBlur, sizeof kBlur, &l));
     l.sets[0].sampled_image_mask = 0;
     g_grade = dev.request_program(dev.request_shader(kGrade, sizeof kGrade, &l));
@@ -97,14 +98,15 @@ bool Wanted() {
         version = xsgcfg::Version();
         g_blur_amount = float(std::clamp(xsgcfg::GetInt("renderer.depth_of_field"), 0, 100)) * 0.01f;
         g_grade_amount = float(std::clamp(xsgcfg::GetInt("renderer.color_grade"), 0, 100)) * 0.01f;
-        WantSides(256, g_blur_amount > 0);
+        g_far_amount = float(std::clamp(xsgcfg::GetInt("renderer.distance_blur"), 0, 100)) * 0.01f;
+        WantSides(256, g_blur_amount > 0 || g_far_amount > 0);
     }
-    return g_blur_amount > 0 || g_grade_amount > 0;
+    return g_blur_amount > 0 || g_far_amount > 0 || g_grade_amount > 0;
 }
 
 void Saw(const SceneState& s) {
     g_saw.valid = false;
-    if (g_blur_amount <= 0 || !s.cam || !s.frame) return;
+    if ((g_blur_amount <= 0 && g_far_amount <= 0) || !s.cam || !s.frame) return;
     xsgmid::View v;
     if (!xsgmid::Split(s.cam->vp, &v)) return;
     const EgCamera& c = *s.cam;
@@ -116,10 +118,10 @@ void Saw(const SceneState& s) {
 
 void Lay(Vulkan::CommandBuffer& cmd, const Vulkan::Image& img, const Sides* sides, uint32_t sw, uint32_t sh) {
     if (img.get_format() != VK_FORMAT_R16G16B16A16_UNORM) return;
-    /* depth of field: only in a cutscene (not while it is played by hand, nor in photo mode, which has its own) */
-    const bool close = g_blur_amount > 0 && sides && g_saw.valid && g_saw.cutscene && !photo::Up();
-    if (close) Blur(cmd, img, *sides, sw, sh);
-    else g_was_close = false;
+    /* depth of field: a cutscene's, in close-ups; play's, of what lies far behind; none in photo mode, which has its own */
+    const float amount = !sides || !g_saw.valid || photo::Up() ? 0.0f : g_saw.cutscene ? g_blur_amount : g_far_amount;
+    if (amount > 0) Blur(cmd, img, *sides, sw, sh, !g_saw.cutscene);
+    else g_was = 0;
     g_saw.valid = false;
     if (g_grade_amount > 0) {
         Barrier(cmd);

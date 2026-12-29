@@ -70,6 +70,7 @@ int g_rim_strength;                     /* renderer.rim_light */
 int g_reflect_strength;                 /* renderer.reflections */
 int g_haze_strength;                    /* renderer.haze */
 int g_detail_strength;                  /* renderer.surface_detail */
+int g_relief_strength;                  /* renderer.relief */
 bool g_small;                           /* renderer.light_quality */
 Vulkan::ImageHandle g_z, g_normal, g_color, g_light[2];
 
@@ -181,9 +182,10 @@ bool OcclusionSettings() {
     g_reflect_strength = std::clamp(xsgcfg::GetInt("renderer.reflections"), 0, 100);
     g_haze_strength = std::clamp(xsgcfg::GetInt("renderer.haze"), 0, 100);
     g_detail_strength = std::clamp(xsgcfg::GetInt("renderer.surface_detail"), 0, 100);
+    g_relief_strength = std::clamp(xsgcfg::GetInt("renderer.relief"), 0, 100);
     g_small = xsgcfg::Get("renderer.light_quality") == "small";
     WantMargin(g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0);
-    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0 || g_reflect_strength > 0 || g_haze_strength > 0 || g_detail_strength > 0;
+    return g_strength > 0 || g_bounce_strength > 0 || g_rim_strength > 0 || g_reflect_strength > 0 || g_haze_strength > 0 || g_detail_strength > 0 || g_relief_strength > 0;
 }
 
 void Occlusion(Vulkan::CommandBuffer& cmd, const SceneState& s) {
@@ -331,13 +333,13 @@ void Reflect(Vulkan::CommandBuffer& cmd, const SceneState& s) {
    picture is read, since the pass writes into it */
 void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     Uniform u = {};
-    if (!g_detail_strength || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
+    if ((!g_detail_strength && !g_relief_strength) || !s.sides || !s.color || !s.cam || !Lens(s, &u)) return;
     if (!(s.color->get_create_info().usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
     const uint32_t m = s.sides->margin;
     u.ray[2] -= u.ray[0] * float(m), u.ray[3] -= u.ray[1] * float(m), u.edge[0] = int32_t(m);
     u.size[0] = int32_t(s.w + 2 * m), u.size[1] = int32_t(s.h + 2 * m), u.size[2] = int32_t(s.w), u.size[3] = int32_t(s.h);
     const float k = float(g_detail_strength) * 0.01f;
-    const float how[4] = {0.8f * k, 2.5f * k, 0.5f * k, 0.0f};  // grooves, relief, shine
+    const float how[4] = {0.8f * k, 2.5f * k, 0.5f * k, 0.04f * float(g_relief_strength) * 0.01f};  // grooves, tilt, shine; how deep the relief goes, metres
     std::memcpy(u.how, how, sizeof how);
     auto ci = Vulkan::ImageCreateInfo::immutable_2d_image(s.w, s.h, s.color->get_format());
     ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -370,7 +372,8 @@ void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s) {
     std::memcpy(cmd.allocate_constant_data(0, 0, sizeof u), &u, sizeof u);
     const auto Near = Vulkan::StockSampler::NearestClamp;
     cmd.set_texture(0, 1, s.sides->depth->get_view(), Near), cmd.set_texture(0, 2, s.sides->normal->get_view(), Near);
-    cmd.set_texture(0, 3, s.sides->base->get_view(), Near), cmd.set_texture(0, 4, copy->get_view(), Near);
+    const auto Linear = Vulkan::StockSampler::LinearClamp;     // (the relief looks between pixels)
+    cmd.set_texture(0, 3, s.sides->base->get_view(), Linear), cmd.set_texture(0, 4, copy->get_view(), Linear);
     cmd.set_texture(0, 5, s.sides->share->get_view(), Near);
     cmd.draw(3);
     cmd.end_render_pass();

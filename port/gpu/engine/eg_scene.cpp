@@ -311,6 +311,7 @@ bool Add(Built& b, const Common& c, const Mesh& m, const MeshRun& run, int strip
     if (pr.layout == kSkin || c.p.slot) d.flags |= kFigure;
     if (m.glows) d.flags |= kGlows;
     if (m.metal) d.flags |= kMetal;
+    if ((d.flags & kFigure) && (m.stuff == kSkinStuff || m.stuff == kFaceStuff || m.stuff == kEyeStuff)) d.flags |= kFace;      // (the shades painted on skin are no grooves)
     if (c.p.kind & EG_KIND_BESIDE) d.flags |= kBeside;
     const bool tme = Bits(s.prim, 4, 1);
     if (!tme) d.source = -1;
