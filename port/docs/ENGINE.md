@@ -201,7 +201,7 @@ fights do not play the same twice.
   stand behind counters, some were forgotten), and what stands on the floor by itself: crates, barrels, robots of stiff pieces (0.6 to 3.5 m, not what
   somebody holds, no door's leaf). Shuttles and other models of few joints (at most 12, over 3.5 m) take shadows as the room does, and over 6 m, if
   they are not flat, cast one too; whoever stands inside one is lit through its door. Up to 16 casters have maps of 512 texels, more have 256.
-  Who is drawn see-through (camouflage, or faded because the camera is upon them) has none.
+  Who is drawn see-through (faded because the camera is upon them) keeps the game's mark; who is camouflaged (`xsg_eg_camo`) has none at all.
 - **People stand on the floor that is drawn** (`Off`, `Hangs`, `SetDown`; `Part::down`): the ground they walk on is a mesh of its own that nobody sees,
   and in some rooms it lies up to 20 cm over the drawn floor (cf2430 12 cm, cf3050 11, the shuttle in the Durandal's dock 25), in a few up to 10 cm
   under it (cf0819, cf0860). A figure is moved by that much, eased in, but only outside cutscenes, only where its model's zero is on that ground, where

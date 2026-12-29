@@ -1349,6 +1349,12 @@ void ACT_filterGuno(Actor *actor)
 
 void ACT_filterStealth(Actor *actor)
 {
+#ifdef PORT_HOST
+    {
+        extern void xsg_eg_camo(const void *actor);
+        xsg_eg_camo(actor);
+    }
+#endif
     nmlModelSetToumei(1);
     nmlModelSetZwrite(1);
     nmlModelSetStencil(1);
