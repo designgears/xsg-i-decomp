@@ -2,7 +2,7 @@
 
 [Website](https://designgears.github.io/xenosaga-pc/) · [Download](https://github.com/designgears/xenosaga-pc/releases/latest) · [Report a problem](https://github.com/designgears/xenosaga-pc/issues)
 
-![Shion on a landing pad, in the new graphics engine](docs/media/hero-2.webp)
+![Shion fires her cannon at a large robot, in the new graphics engine](docs/media/hero-1.webp)
 
 **Xenosaga Episode I: Der Wille zur Macht**, the PlayStation 2 game, as a native PC game for Linux, Windows and macOS.
 It is not an emulator. The game's code was decompiled to C, is built for your computer, and is drawn by a new renderer
@@ -44,7 +44,7 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 
 - **Picture:** wide screens up to 24:9, frame rates up to your display's, higher resolutions, sharper textures and skies,
   and a photo mode. The new graphics engine (a preview) adds shadows that fall the way each place is lit,
-  reflections, relief and softer edges; "Original" draws the game as the PlayStation 2 did.
+  light from spells and explosions, reflections, relief and softer edges; "Original" draws the game as the PlayStation 2 did.
 - **Camera:** an optional third-person camera that follows the party, turned with the mouse or the right stick.
 - **Menus:** new menus for the camp menu, shops, save points and minigames. The original ones are one setting away.
 - **Map and log:** a minimap, a large map of each area (M), what is still to be found, and a log of the current goal (J).
