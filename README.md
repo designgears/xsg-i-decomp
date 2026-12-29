@@ -64,8 +64,10 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 | ![A fight with its new display](docs/media/fight.webp) | ![The Theater](docs/media/theater.webp) |
 | ![The map of an area](docs/media/map.webp) | ![The Progress page](docs/media/progress.webp) |
 
-Not tried yet: HDR on an HDR screen, the Steam Deck itself, and achievements (RetroAchievements, off by default) against
-the real server.
+RetroAchievements work in casual mode (off by default; Settings, Achievements). Not every achievement of the set has been
+tried.
+
+Not tried yet: HDR on an HDR screen, and the Steam Deck itself.
 
 ## Guides
 

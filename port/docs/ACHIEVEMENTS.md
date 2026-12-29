@@ -145,7 +145,8 @@ refused; in play on the story route (`legs.sh`) "Work in Progress", "Evading the
 Intervention", "Lost in the Encryption"; "Unworldly Invasion" at its chapter screen, in both menus and the 32-bit build, not at two of the other
 chapters' (`scene.py`). With the winning state written into the game's variables (`mini.py`): both drill rounds, "Victory! Glory! Profit?" at the
 fourth round and not the third, "Queen of Cards" with every card and not one short. Against retroachievements.org itself (`site.py`), at the title
-only, where nothing can unlock: login by token, the set, 0 of 73 unlocked. Not seen: the other achievements, a real unlock.
+only, where nothing can unlock: login by token, the set, 0 of 73 unlocked. The v0.1.54 packages
+unlock "Unworldly Invasion" against the relay on Linux, Windows and the Mac (the same run on v0.1.53 does not). Not seen: the other achievements, a real unlock.
 
 **Against the stand-in:**
 
