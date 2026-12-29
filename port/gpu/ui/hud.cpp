@@ -338,6 +338,7 @@ void RadarDraw() {
     const R spot = !m.alert ? disc : minimap ? banner : both(banner, disc);
     const Place clear = pcui::Clear(Key("clear radar"), &spot);
     if (clear.show <= 0) return;
+    pcui::Stands(spot);
     ui.a *= clear.show;
     if (m.alert) {   // an enemy has noticed her
         const R& r = banner;
@@ -403,6 +404,7 @@ void SkipDraw() {
     const R spots[2] = {{ui.W - ui.side - all, kEdge, all, 50}, {ui.W - ui.side - all, 1080 - kEdge - 50, all, 50}};   // the top corner: subtitles are mostly at the foot
     const Place clear = pcui::Clear(Key("clear skip"), spots, 2);
     if (clear.show <= 0) return;
+    pcui::Stands(spots[clear.at]);
     ui.a = g_skip_vis * clear.show;
     const R& at = spots[clear.at];
     const R r{at.x + extra, at.y, w, 50};

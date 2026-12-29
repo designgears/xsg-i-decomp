@@ -9,6 +9,7 @@
 
 #include "../pcui/app.h"
 #include "../pcui/art.h"
+#include "../pcui/clear.h"
 #include "../pcui/color_safe.h"
 #include "../pcui/help_text.h"
 #include "../pcui/icons.h"
@@ -248,12 +249,14 @@ float Party() {
         const R r{ui.side + float(at) * (w + kCardGap), kTop, w, kCardH};
         const bool acts = B().nturn > 0 && B().turn[0].key == u.key;
         Card(u, i, r, acts);
+        int k = 0;
         if (!B().boosting) {
-            const int k = States(u, r.x, r.b() + (acts ? 18 : 12), r.w);
+            k = States(u, r.x, r.b() + (acts ? 18 : 12), r.w);
             if (at < 2) rows = std::max(rows, k);     // the target stands under these
         } else if (at < 2 && u.can_boost) {
             rows = std::max(rows, 2);
         }
+        Stands({r.x, r.y, r.w, r.h + (B().boosting ? 56.0f : k ? 18 + float(k) * 31 : 0.0f)});
         gauge = gauge || u.boost_max > 0;
         ++at;
     }
@@ -309,6 +312,7 @@ void Target(float a, float y) {
     const bool hp = t.hp >= 0;
     const float w = 474, in = In(Key("target", t.key), 0.14f);
     const R r{ui.side - (1 - in) * 14, y, w, hp ? 82.0f : 52.0f};
+    if (u) Stands({r.x, r.y, r.w + (t.nstat ? 12 + ui.W * 0.6f - r.r() : 0), std::max(r.h, float(t.nstat) * 31)});
     const ImU32 side = t.enemy ? safe::Foe() : safe::Friend();
     Fill(r, IM_COL32(12, 18, 31, 226), 14);
     GradH({r.x, r.y, r.w * 0.6f, r.h}, Fade(side, 0.22f), Fade(side, 0));

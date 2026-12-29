@@ -444,6 +444,7 @@ void MinimapDraw() {
     const R r = g_rect = Corner();
     const pcui::Place clear = pcui::Clear(Key("clear minimap"), &r);     // a box of talk at its corner (4:3): it steps aside
     if (clear.show <= 0) return;
+    pcui::Stands(r);
     const float keep = ui.a;
     ui.a *= Smooth(g_vis) * float(std::clamp(g_now.shown, 0, 128)) / 128 * float(std::clamp(xsgcfg::GetInt("display.minimap_opacity"), 20, 100)) / 100 * clear.show;
     constexpr float kCut = 16;

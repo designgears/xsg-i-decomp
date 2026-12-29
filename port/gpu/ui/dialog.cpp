@@ -378,6 +378,7 @@ void Notice(const HudMessage& m) {
     const bool ether = !std::strncmp(m.note, "Ether", 5), body = !std::strncmp(m.note, "Phys", 4);
     const ImU32 col = ether ? IM_COL32(244, 78, 112, 255) : body ? IM_COL32(84, 138, 255, 255) : c::kText2;      // as the commands' own
     Strip(r, col);
+    Stands({(ui.W - w) * 0.5f - 60, r.y, w + 120, h});      // its ends thin out to nothing
     float y = r.y + 11;
     if (tw > 0) {
         const float x = r.cx() - row * 0.5f;

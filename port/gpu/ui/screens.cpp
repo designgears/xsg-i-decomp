@@ -3,6 +3,7 @@
 
 #include "../pcui/aloud.h"
 #include "../pcui/app.h"
+#include "../pcui/clear.h"
 #include "../pcui/icons.h"
 #include "gpu_ipc.h"
 #include "pm.h"
@@ -204,9 +205,12 @@ void ResultDraw() {
         Text(kMicro, right, 113, c::kText3, "G", kRt);
         const float mw = Text(kHead, right - 22, 108, c::kText, money.c_str(), kRt);
         Gain(right - 44 - mw, 109, m.money_gain, true);
+        Stands({x0, 60, 150, 90});
+        Stands({right - 330, 80, 330, 70});
     }
     float x = (ui.W - wide) * 0.5f, tall = 0;
     for (const HudGain& g : m.gain) tall = std::max(tall, MemberH(g));
+    Stands({x, 170, wide, tall});
     for (const HudGain& g : m.gain) {
         if (!g.id) continue;
         const float in = In(Key("gain", m.shown, g.id), 0.3f, 0.08f + 0.07f * (x - (ui.W - wide) * 0.5f) / w), a = ui.a;

@@ -166,6 +166,7 @@ void GoalDraw() {
         if (card_on) g_goal_t = ui.t;
         if (note_on) g_note_t = ui.t;
     }
+    if (p.show > 0) Stands(spot);
     ui.a *= p.show;
     float h = card > 0 ? Card(kTop, card) : 0;
     if (g_h.mode == 2 && g_h.title[0] && card < 1) h = std::max(h, Line1(kTop, 1 - card));     // the card turns back into the line
