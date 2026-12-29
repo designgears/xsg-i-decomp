@@ -8,9 +8,6 @@
  */
 static void initBaseClasses(void);
 static void initPrimitiveTypes(void);
-#ifdef PORT_HOST
-static SceneString *g_shake_name, *g_vib_name;   /* sceneShake, below */
-#endif
 
 void initVM(void) {
     int i;
@@ -30,10 +27,6 @@ void initVM(void) {
     ATTR_LineNumberTable = loadConstString(D_004CD100, -1);
     ATTR_ConstantValue = loadConstString(D_004CD110, -1);
     ATTR_LocalVariableTable = loadConstString(D_004CD120, -1);
-#ifdef PORT_HOST
-    g_shake_name = loadConstString("Shake", -1);
-    g_vib_name = loadConstString("VIBCamera_on", -1);
-#endif
     jthreadResetFunc = 0;
     jthreadTop = 0;
     initVMThread = JNI_createThread(0, 8, 0x40);
@@ -313,23 +306,35 @@ static inline VMSlot *_StackTop(VMSlots *stack)
    camera through two calls: Shake(int cycle, float power) adds power times a fixed table to the
    camera's turn, VIBCamera_on(float move[, float turn, int frames]) moves it by that much with the
    sign flipping each picture.  Scaling those floats as they are passed scales the shake and leaves
-   every other camera move alone.  A method is known by its interned name (SceneMethod.name, the first
-   word; init_class_db.h), interned again by initVM whenever the string table starts over. */
+   every other camera move alone.  A method is known by its name's text (SceneMethod.name, the first
+   word; init_class_db.h).  Not by an interned name of our own: that took 48 bytes of the scripts' heap and
+   moved every object after it from its PS2 place, where the achievements read (port/docs/ACHIEVEMENTS.md). */
+typedef struct { void *next; unsigned short hash, length; const char *bytes; } ShakeName;   /* string_utf_get_hash.c's ConstString */
+
+static int isNamed(const ShakeName *name, const char *text, int length)
+{
+    return name->length == length && memcmp(name->bytes, text, length) == 0;
+}
+
 static void sceneShake(VMMethod *callee, VMSlot *args)
 {
     extern long xsg_cfg_int(const char *key, long def);
-    const SceneString *name = *(SceneString **)callee;
+    const ShakeName *name = *(ShakeName **)callee;
+    int shake;
     long k;
 
-    if (callee->result_size != 0 || (name != g_shake_name && name != g_vib_name))
+    if (callee->result_size != 0 || name == 0)
+        return;
+    shake = isNamed(name, "Shake", 5);
+    if (!shake && !isNamed(name, "VIBCamera_on", 12))
         return;
     k = xsg_cfg_int("display.screen_shake", 100);
     if (k >= 100)
         return;
     k = k < 0 ? 0 : k;
-    if (name == g_shake_name && callee->arg_count == 2) {          /* (IF)V */
+    if (shake && callee->arg_count == 2) {          /* (IF)V */
         args[2].f *= (float)k / 100.0f;
-    } else if (name == g_vib_name && callee->arg_count >= 1) {     /* (F)V, (FI)V, (FFI)V */
+    } else if (!shake && callee->arg_count >= 1) {  /* (F)V, (FI)V, (FFI)V */
         args[1].f *= (float)k / 100.0f;
         if (callee->arg_count == 3)
             args[2].f *= (float)k / 100.0f;

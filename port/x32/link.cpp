@@ -619,8 +619,22 @@ struct Linker {
         uint32_t size = std::regex_search(rest, zm, sz) ? std::stoul(zm[1].str(), nullptr, 16) : 0;
         if ((addr >= 0xA00000) == ov) mine.push_back({addr, size, mm[1].str(), rest.find("type:func") != std::string::npos});
       }
+      // the variables the symbol list does not have: D_<address> in the port, their PS2 place in their name
+      std::set<uint32_t> listed;
+      for (auto &x : mine) listed.insert(x.addr);
+      std::set<std::string> own;
+      for (auto &s : syms_)
+        if (ins[s.file].unit == u && !s.func) own.insert(s.name);
+      std::regex dre("D_([0-9A-F]{8})");
+      for (auto &name : own) {
+        std::smatch mm;
+        if (!std::regex_match(name, mm, dre)) continue;
+        uint32_t addr = std::stoul(mm[1].str(), nullptr, 16);
+        if ((addr >= 0xA00000) == ov && !listed.count(addr)) mine.push_back({addr, 0, name, false});
+      }
       std::stable_sort(mine.begin(), mine.end(), [](auto &a, auto &b) { return a.addr < b.addr; });
       std::vector<Constant *> rows;
+      uint32_t hi = 0;
       for (size_t i = 0; i < mine.size(); i++) {
         const PS2Sym &x = mine[i];
         if (x.func) continue;
@@ -629,14 +643,16 @@ struct Linker {
         if (si < 0 || syms_[si].func || syms_[si].chunk < 0) continue;
         uint64_t host = syms_[si].size;  // 0: unknown, as a symbol of the data skeleton's .bss
         if (x.size && host && !(x.size <= host && host <= std::max(gap, x.size))) continue;
-        uint32_t n = x.size ? x.size : (!host || host <= gap) ? gap : 0;
+        // no size in the list: the port's own, never on to the next name (what lies between is another variable's)
+        uint32_t n = x.size ? x.size : !host ? gap : host <= gap ? (uint32_t)host : 0;
         if (!n) continue;
         Constant *obj = m->getOrInsertGlobal("x32key:" + syms_[si].key, Type::getInt8Ty(ctx));
         Constant *nm = ConstantExpr::getPointerCast(
             IRBuilder<>(ctx).CreateGlobalString(x.name, "x32.ramname", 0, m.get()), P);
         rows.push_back(ConstantStruct::get(rent, {ConstantInt::get(I32, x.addr), ConstantInt::get(I32, n), obj, nm}));
+        hi = std::max(hi, x.addr + n);
       }
-      uint32_t lo = mine.empty() ? 0 : mine.front().addr, hi = 0;
+      uint32_t lo = mine.empty() ? 0 : mine.front().addr;
       for (auto &x : mine) hi = std::max(hi, x.addr + x.size);
       auto *at = ArrayType::get(rent, rows.size());
       Constant *tab = ConstantStruct::getAnon(ctx, {ConstantInt::get(I32, lo), ConstantInt::get(I32, hi),

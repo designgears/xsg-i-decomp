@@ -6,6 +6,9 @@ extern void GameDiskChange(int disk_number);
 extern void Intermission(int save_number);
 extern int xglCdGetFileSize(const char *name);
 extern int arcfilepreload;
+#ifdef PORT_HOST
+extern void xsg_ach_scene(void); /* port/runtime/achievements.c */
+#endif
 extern char scene_txt_buffer[];
 extern void SCRIPT_fade(int time);
 static char *command_mpeg2_core(int command, char *cursor, int mode);
@@ -1518,6 +1521,9 @@ void GameResourceLoad(int scene_id)
 
     arcno = 0;
     GameLoopState.scene_id = scene_id;
+#ifdef PORT_HOST
+    xsg_ach_scene();
+#endif
     if (arcfilepreload != 0) {
         arcfileaddr = (u32 *)arcfilepreload;
     } else {

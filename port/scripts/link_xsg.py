@@ -200,6 +200,12 @@ def ram_table(u, root, obj, defined, work):
         if m:
             z = re.search(r"size:0x([0-9A-Fa-f]+)", m.group(3))
             syms.append((int(m.group(2), 16), int(z.group(1), 16) if z else 0, m.group(1), "type:func" in m.group(3)))
+    # the variables the symbol list does not have: D_<address> in the port, their PS2 place in their name
+    listed = {x[0] for x in syms}
+    for name in defined:
+        m = re.fullmatch(r"D_([0-9A-F]{8})", name)
+        if m and int(m.group(1), 16) not in listed:
+            syms.append((int(m.group(1), 16), 0, name, False))
     syms.sort()
     ov = u != "main"
     mine = [x for x in syms if (x[0] >= 0xA00000) == ov]
@@ -214,17 +220,18 @@ def ram_table(u, root, obj, defined, work):
             continue
         # The data skeleton's objects (gen_host_data.py) have the PS2 layout: their .size runs on over the padding
         # to the next label, and its .bss ones have none.  A C definition of another size is a different type.
+        # Without a size in the list it is the port's own, never on to the next name (what lies between is another's).
         host = sizes.get(name)
         if size and host is not None and not size <= host <= max(gap, size):
             report.append("%s 0x%08x %s refused: %d bytes on the PS2, %d in the port" % (u, addr, name, size, host))
             continue
-        n = size or (gap if host is None or host <= gap else 0)
+        n = size or (gap if host is None else host if host <= gap else 0)
         if not n:
             report.append("%s 0x%08x %s refused: no size" % (u, addr, name))
             continue
         rows.append((addr, n, name))
     lo = min(x[0] for x in mine) if mine else 0
-    hi = max(x[0] + x[1] for x in mine) if mine else 0
+    hi = max([x[0] + x[1] for x in mine] + [x[0] + x[1] for x in rows]) if mine else 0
     s = os.path.join(work, u + "_ramtab.s")
     with open(s, "w") as fh:
         fh.write("\t.section %s\n\t.globl %s\n\t.balign 4\n%s:\n\t.long 0x%08x, 0x%08x, %d\n" % (

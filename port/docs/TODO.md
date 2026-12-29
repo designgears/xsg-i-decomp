@@ -261,7 +261,7 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
   first save it did not grow (the list makes the pipelines ahead), so no later save or Quit replaced it in the test. An
   enemy sheet is written once and never replaced (`eg_book.cpp` skips an enemy that has one): nothing there to hold.
 - The 32-bit `xsg32.exe` beyond its title and Quit.
-- Achievements (ACHIEVEMENTS.md): the login, the set and an unlock ran against the stand-in, never a real login. The token
+- Achievements (ACHIEVEMENTS.md): on Windows the login, the set and an unlock ran against the stand-in only. The token
   is DPAPI-encrypted in both games now (`xsg.exe` through xsg-gpu), one file for both, a plain one from before taken once
   and rewritten, all seen on t3box1; a file of another Windows user (the login asked for) not tried.
 
@@ -272,7 +272,7 @@ replaced (150 ms: the game waits and succeeds; 1 s: the save is refused and the 
 - The default AppImage (`beside`) played headless with its own folders (title, New Game, the Drone SPX fight, saves and loads), and
   release.yml's Linux steps run by hand in a fresh folder (clang, lld and llvm 23 from the host, not its container): it packs since
   `licenses.sh` finds the licences of fetched trees. Not tried: the release job itself, the 64-bit game on the Steam Deck.
-- Not checked in the 64-bit build: achievements with a real login, Xenocard
+- Not checked in the 64-bit build: Xenocard
   against the computer (its command cards now return what the PS2 left in v0, `card_enemy.c`; not seen played). The story route
   (`route.py`) played 21 legs on it, the simulator to D4's crane, without a fault in the log and with the memory flat (the game 70 to
   95 MB, the renderer 335 to 590 MB); it stopped at `vaporizer` on the route's own climb down the crane's ladder (`nav.py`).
@@ -858,10 +858,9 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   `.psv`, `.sps` and `.xps` not tried against files the real tools made.  Not done: the Japanese release, and
   "Voices from another disc" (an undub as a setting), until a Japanese disc can be checked against (SETUP.md).
 
-- RetroAchievements (`ACHIEVEMENTS.md`, built, off by default, tested against a stand-in only): the pauses for the randomizer and New Game+
-  not run (cheats and difficulty were), nor the "(paused: ...)" line seen; the owner's first login and its work list
-  (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
-  name and its registration with RAdmin.
+- RetroAchievements (`ACHIEVEMENTS.md`, off by default; run with the real set and a real login on 2026-12-29): the client's registration with
+  RAdmin (the owner's message); a first real unlock; the achievements not seen yet; the pauses for the randomizer and New Game+ not run
+  (cheats and difficulty were), nor the "(paused: ...)" line seen; the Windows and Mac builds with the real set.
 - Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`, and the game's own `mods_glb.c` for a
   `.glb` in `models/`): no animations to or from glTF; shape keys only on the parts that have shapes on the disc (no new ones), and Blender
   drops Momo's face's colour shapes (no colour shape keys); seven

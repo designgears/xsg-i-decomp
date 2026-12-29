@@ -63,10 +63,7 @@ port/gpu/ui/screens.cpp: Esc
 port/gpu/ui/screens.cpp: Share
 port/gpu/ui/title.cpp: © 2001 NAMCO LTD., ALL RIGHTS RESERVED
 port/gpu/ui/title.cpp: Xenosaga™ EPISODE I Der Wille zur Macht &
-port/runtime/achievements.c: Linux
-port/runtime/achievements.c: Windows
 port/runtime/achievements.c: Xenosaga Episode I
-port/runtime/achievements.c: XenosagaPC/0.1
 port/runtime/achievements.c: Xenosaga PC RetroAchievements
 port/runtime/battle_text.c: Sp
 port/runtime/hud.c: Directional Button
@@ -157,3 +154,6 @@ port/runtime/gpu_stop.cpp: Xenosaga Episode I Redux
 port/gpu/pcui/osk.cpp: Shift
 port/gpu/pcui/osk.cpp: Space
 port/gpu/pcui/help_text.h: an Ether set
+port/gpu/pcui/ach_net.cpp: Linux
+port/gpu/pcui/ach_net.cpp: Windows
+port/gpu/pcui/ach_net.cpp: XenosagaRedux/

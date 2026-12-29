@@ -41,9 +41,6 @@
 #include "xsg_settings.h"
 #include "xsg_lang.h"
 
-/* The name the server knows this client by (registered with RetroAchievements by the owner), one slash, no spaces */
-#define CLIENT_NAME "XenosagaPC/0.1"
-
 /* Windows: also the 64-bit game there, which runs this file built for Linux (X32.md, On Windows); its host sets
    XSG_WIN_DATA, as mods.c finds it.  Its settings path has backslashes, and the server is told Windows. */
 static int on_windows(void)
@@ -804,6 +801,10 @@ static void before_send(const rc_client_user_t *u, const AchUnsent *a)
     rc_api_destroy_request(&q);
 }
 
+/* From here up the server's own notes, put into the set as achievements of 0 points ("Unknown Emulator", while the client is
+   not registered).  rc_client shows them and sends nothing, so they are not kept as unsent (rc_client.c, WARNING_ID). */
+#define WARNING_ID 101000001u
+
 static const char *definition(const rc_api_fetch_game_sets_response_t *g, uint32_t id)
 {
     for (uint32_t i = 0; i < g->num_sets; i++)
@@ -830,6 +831,9 @@ static void RC_CCONV sets_answered(const rc_api_server_response_t *r, void *gen)
             const char *d = definition(&g, a->id);
             if (strcmp(a->hash, hash)) {        /* another disc's: when that one is played */
                 i++;
+            } else if (a->id >= WARNING_ID) {   /* kept by 0.1.53 and before */
+                xsg_ach_unsent_drop(a->id);
+                rows_dirty = 1;
             } else if (!d || !xsg_ach_proof_check(a->proof, d)) {
                 xsg_logf("[ach] unlock %u kept on this PC %s: thrown away\n", a->id,
                          d ? "does not match the game's state" : "is not in the set");
@@ -915,7 +919,8 @@ static void RC_CCONV event(const rc_client_event_t *e, rc_client_t *c)
     case RC_CLIENT_EVENT_ACHIEVEMENT_TRIGGERED:
         badge_of(e->achievement, 0, badge, sizeof badge);
         xsg_logf("[ach] unlocked %u \"%s\" (%u points)\n", e->achievement->id, e->achievement->title, e->achievement->points);
-        xsg_ach_unsent_add(e->achievement->id, hash, xsg_ach_proof_make(e->achievement));
+        if (e->achievement->id < WARNING_ID)
+            xsg_ach_unsent_add(e->achievement->id, hash, xsg_ach_proof_make(e->achievement));
         notice(ACH_NOTE_UNLOCK, e->achievement->title, e->achievement->description, badge, e->achievement->points);
         break;
     case RC_CLIENT_EVENT_GAME_COMPLETED: {
@@ -985,10 +990,8 @@ static void start(void)
     if (host && host[0])
         rc_client_set_host(client, host);
     snprintf(sh->host, sizeof sh->host, "%s", host ? host : "");
-    char clause[64] = "";
-    rc_client_get_user_agent_clause(client, clause, sizeof clause);
-    snprintf(sh->agent, sizeof sh->agent, "%s (%s) %s", CLIENT_NAME, on_windows() ? "Windows" : "Linux", clause);
-    xsg_logf("[ach] on: casual mode, server %s, User-Agent \"%s\"\n", host && host[0] ? host : "retroachievements.org", sh->agent);
+    rc_client_get_user_agent_clause(client, sh->clause, sizeof sh->clause);
+    xsg_logf("[ach] on: casual mode, server %s, %s\n", host && host[0] ? host : "retroachievements.org", sh->clause);
     message[0] = 0;
     net_bad = net_told = 0;
     retry_at = retry_wait = 0;
@@ -1142,6 +1145,15 @@ void xsg_ach_vblank(void)
     if (xsg_frame % 60 == 0)
         dirty = rows_dirty = 1;   /* the presence line, measured progress */
     publish();
+}
+
+/* The game has just written a new scene's number and reads its files next (GameResourceLoad, res_get_path.c).  On a PS2
+   the disc took many frames for that, with the new scene over the old map: what the set's story achievements look for.
+   Here the files are there at once and the next vblank may find the new map, so the client looks at this moment too. */
+void xsg_ach_scene(void)
+{
+    if (client && !was_idle && !pending_set && !idle_reason())
+        rc_client_do_frame(client);
 }
 
 /* The game stands still (the system screen, the window away; pcmenu/pm_system.c): the login goes on */

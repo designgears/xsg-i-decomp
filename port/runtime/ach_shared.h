@@ -100,7 +100,7 @@ typedef struct {
 } AchSlot;
 
 typedef struct {
-    char agent[160];                    /* the User-Agent, the same on every request */
+    char clause[64];                    /* rcheevos' part of the User-Agent; xsg-gpu puts the port's name before it (ach_net.cpp) */
     char host[256];                     /* the server, "" the real one (achievements.host) */
     AchState state;
     AchCmd cmd;

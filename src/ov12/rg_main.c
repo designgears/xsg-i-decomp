@@ -1013,10 +1013,17 @@ extern double fptodp(float value);
 extern void InitRgBattleInit(RgBattleInit *init);
 extern void XrgSoundSystemStopSequence(void);
 
+/* The one-player game's rounds and wins.  A global in the port: RetroAchievements reads it where the PS2 had it, on the
+   game thread's stack (port/runtime/ach_map.c). */
+#ifdef PORT_HOST
+extern RgGameInfo xsg_rg_info;
+#else
+static RgGameInfo xsg_rg_info;
+#endif
+
 static void _VsCpuGame(int difficulty)
 {
     RgBattleInit init;
-    RgGameInfo info;
     int serial;
 
     InitRgBattleInit(&init);
@@ -1028,9 +1035,9 @@ static void _VsCpuGame(int difficulty)
         RgWarn(D_00A516A8, D_00A51450, 1039);
     }
     if (_SelectOneChar(&init, 0) == 1) {
-        _GameInfoInit(&info);
-        while ((unsigned int)_GameInfoGetStage(&info) < 4U) {
-            serial = _GameInfoGetStage(&info);
+        _GameInfoInit(&xsg_rg_info);
+        while ((unsigned int)_GameInfoGetStage(&xsg_rg_info) < 4U) {
+            serial = _GameInfoGetStage(&xsg_rg_info);
             serial %= 4;
             if (difficulty != 0) {
                 init.enemyLevel = _GetEnemyHardLevelBySerial(serial);
@@ -1078,11 +1085,11 @@ static void _VsCpuGame(int difficulty)
             XrgLog(D_00A51788, D_00A51450, 1106, init.players[1].weaponStorage.names[1]);
             XrgLog(D_00A517A0, D_00A51450, 1107, init.players[1].weaponStorage.names[2]);
             XrgLog(D_00A516C8, D_00A51450, 1108);
-            if (_OneGame(&init, &info, difficulty) == 0 ||
-                !_GameInfoIsPlayerGetGame(&info, 0)) {
+            if (_OneGame(&init, &xsg_rg_info, difficulty) == 0 ||
+                !_GameInfoIsPlayerGetGame(&xsg_rg_info, 0)) {
                 break;
             }
-            _GameInfoNextStage(&info);
+            _GameInfoNextStage(&xsg_rg_info);
         }
         XrgSoundSystemStopSequence();
     }

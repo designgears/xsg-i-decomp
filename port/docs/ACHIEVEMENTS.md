@@ -1,7 +1,8 @@
 # RetroAchievements
 
 The game's set at retroachievements.org, unlocked while you play, in casual mode only. Off by default. The design and what the site
-allows: `spec/achievements.md`. Built on 2026-12-25 and tested only against a local stand-in for the server: the first real login is the owner's.
+allows: `spec/achievements.md`. Built on 2026-12-25 against a local stand-in for the server; run with the real set (game 3155, 73 achievements)
+and a real login on 2026-12-29 (Tests, below).
 
 ## Settings
 
@@ -23,7 +24,7 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 | part | where | what |
 |---|---|---|
 | `rc_client` (rcheevos v12.5.0, MIT) | game process, `port/runtime/achievements.c` | reads the game's memory, runs every vblank (fast-forward included), `rc_client_idle` while the game stands still |
-| the address table | build, `port/scripts/link_xsg.py` `ram_table` | per unit `xsg_ramtab_<unit>`: PS2 address, size, the port's object, the name. Refusals in `port/build/ram_map.txt` |
+| the address table | build, `port/scripts/link_xsg.py` `ram_table` (32-bit), `port/x32/link.cpp` (64-bit): the same rules in both | per unit `xsg_ramtab_<unit>`: PS2 address, size, the port's object, the name. Refusals in `port/build/ram_map.txt` |
 | reading memory | `port/runtime/ach_map.c` | PS2 addresses to the port's places, the work list |
 | unlocks not sent yet | `port/runtime/ach_unsent.c`, `ach_proof.c` | the signed file, the game's state that goes with each |
 | network, badges | xsg-gpu, `port/gpu/pcui/ach_net.cpp` | libcurl (Linux: the system's `libcurl.so.4`, opened at run time; without it the game runs with no achievements), WinHTTP (Windows). The game process opens no connection |
@@ -35,7 +36,7 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
 - **No conditions and no game number in our code.** The set comes from the server; the game is found by the disc's hash.
 - **The hash** is rcheevos' PS2 hash, made in `disc_hash`: the name of the program SYSTEM.CNF boots, then md5 over that name and the program
   (rhash's `md5.c`). The US disc: `SLUS_204.69`, `ec63a5dd23ee76bc5e270d5af5840a2b` (checked with `.work/tools/achievements/hash_check.py` straight
-  from the ISO). Whether the site lists this hash is not known yet.
+  from the ISO). The site knows it: game 3155.
 - **Idle, never counting:** at the title (`xsg_in_game` 0), in the Theater, in test runs (`debug.room`, `jump`, `jump2`, `pos`, `scene_list`,
   `give_all`, `mix`, `skip_events`) unless `host` is `http://127.0.0.1` or `http://localhost`. From the title or the Theater into play the
   client is reset, or given the progress of the save just loaded.
@@ -86,8 +87,13 @@ Typing the name and password needs a keyboard (or the system's on-screen keyboar
   opened: the login is asked for. Logging out deletes it; a token the server refuses is deleted too.
 - **Which hosts.** Without `host`: only `https://retroachievements.org` and `https://media.retroachievements.org` on port 443. With it: only that
   scheme, host and port. Anything else is refused before a connection; redirects are not followed.
-- **User-Agent:** `XenosagaPC/0.1 (Linux) rcheevos/12.5` (Windows on Windows), `CLIENT_NAME` in `achievements.c`. A placeholder: the name is the
-  owner's to choose and to register with RAdmin.
+- **User-Agent:** `XenosagaRedux/<version> (Linux) rcheevos/12.5` (`Windows`, `macOS`), made in `ach_net.cpp` `Agent()` from the program's own
+  version, for every request and badge; rcheevos' part comes from the game (`ach_shared.h` `clause`). Until RAdmin has registered the name, the
+  site adds a note of 0 points to the set, "Warning: Unknown Emulator" (id 101000001). rc_client shows it once and sends nothing for it, so it is
+  not kept as an unsent unlock either (`WARNING_ID`). Registering is a message on the site, the owner's to send.
+- **When the client looks.** Once a vblank, and once more when the game has written a new scene's number (`xsg_ach_scene`, from `GameResourceLoad`).
+  The set's story achievements want the new scene over the old map; a PS2 stays in that state for as long as the disc reads, the port for less
+  than a vblank.
 - **Badges** go into `~/.cache/xsg/achievements/` (Windows `%LOCALAPPDATA%/xsg/cache/achievements`), one file per address. They are
   PNGs and only PNGs are read (stb_image 2.26's JPEG reader goes past its tables on a damaged file); a copy that cannot be read, cut short or
   damaged, is removed and fetched again the next time it is wanted.
@@ -105,21 +111,43 @@ variables are elsewhere, and the 32 MB also hold a dead copy of the PS2 program 
 | a variable of an overlay that is not loaded | zeros until it is (refusing would switch the achievement off for good) |
 | work memory above main's and the overlays' variables | the same address (the game's allocator hands out the PS2's places) |
 | scratchpad | `PS2_SPR_BASE` |
+| 0x1E5000..0x1F8000, the PS2's thread stacks | zeros, but for A.G.W.S. Battle's wins and round (0x1F4E00, `xsg_rg_info`) |
+| 0xC008D0 while a chapter's save screen is up | 1 (`xsg_ach_chapter`) |
 | below `xsg_ram_low`, outside RAM | refused |
 
 `rc_client` switches an achievement off at the first refused read (it then shows as "Cannot be unlocked in this version").
 
 **The table** (link time): every data symbol of `config/symbols/<unit>.txt` that the port defines as a global of the same name, taken if its size
 in the port lies between the PS2 size and the gap to the next PS2 symbol (the skeleton's sizes run on over padding). Statics of the C files are
-made global for it. On Windows (COFF has no symbol sizes) the size check is skipped. On the build of 2026-12-25: main 2047 mapped, 48 refused;
+made global for it. A variable with no size in `config/symbols` takes the port's own; one with no name there (`D_<address>`) is in the table too. On Windows (COFF has no symbol sizes) the size check is skipped. On the build of 2026-12-25: main 2047 mapped, 48 refused;
 ov01 492/1, ov02 91/1, ov10 468/1, ov11 185/6, ov12 101/15.
+
+**What the set reads that is no variable:**
+
+- *The scripts' heap.* "Rhythm Renegade" and "Right on Point" read 0xAFFD08, the drill hall script's `YET` (1 once a round is won). It is in the
+  scripts' heap (`xheap.c`), whose objects lie where the PS2 had them as long as the port allocates nothing of its own there: two names interned
+  for the screen shake setting had moved everything by 48 bytes, onto a box's flag. **Nothing of the port's may use `xmalloc` or `loadConstString`.**
+- *The stack.* "Victory! Glory! Profit?" reads `_VsCpuGame`'s local record of the fights, so the port keeps that one in a global.
+- *The save menu's list of things to draw.* "Unworldly Invasion" wants map word 3, which is the Woglinde's chapter screen (`Intermission` writes the
+  chapter's number there), and 1 in a word that menu happens to draw from. The port gives the 1 while a chapter's screen is up; the
+  other three chapters have other numbers.
 
 **The work list.** `achievements_addresses.txt` beside `settings.ini`, written anew whenever the set loads (and `[ach] read` lines in the log):
 each address the set reads, the first time it goes a way, with the variable and offset it landed in, or why it was refused. At load `rc_client`
 reads every address once, so the owner's first login writes the whole list. A 4-byte read whose value lies among the port's own addresses is
 marked "a pointer?".
 
-## Tests (local stand-in only)
+## Tests
+
+**With the real set, 2026-12-29** (the set and the tools stay in `.work/tools/achievements/`, not in git). `relay.py` serves the real set to a pretend
+account and logs every unlock, so no test touches a real one. Seen, 64-bit on Linux: 74 of 74 active (the site's note included), no address
+refused; in play on the story route (`legs.sh`) "Work in Progress", "Evading the U-TIC Organization", "Under Cover of Night", "Midnight
+Intervention", "Lost in the Encryption"; "Unworldly Invasion" at its chapter screen, in both menus and the 32-bit build, not at two of the other
+chapters' (`scene.py`). With the winning state written into the game's variables (`mini.py`): both drill rounds, "Victory! Glory! Profit?" at the
+fourth round and not the third, "Queen of Cards" with every card and not one short. Against retroachievements.org itself (`site.py`), at the title
+only, where nothing can unlock: login by token, the set, 0 of 73 unlocked. Not seen: the other achievements, a real unlock.
+
+**Against the stand-in:**
 
 `.work/tools/achievements/stub.py` answers `login2`, `achievementsets`, `startsession`, `awardachievement`, `ping` with a made-up set of six and
 serves generated badges; `.work/tools/achievements/run.py password|token` runs the game headless in the room `menu` against it. Seen on

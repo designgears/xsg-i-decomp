@@ -458,6 +458,10 @@ extern const char D_004C0738[];
 extern u32 GameResourceGetFreeAddr(void);
 extern void GameResourceReset(int mode);
 
+#ifdef PORT_HOST
+extern unsigned short xsg_ach_chapter;   /* port/runtime/ach_map.c: a chapter's save screen is up */
+#endif
+
 void Intermission(int number)
 {
     JpegDecodeRequest jpeg;
@@ -478,6 +482,9 @@ void Intermission(int number)
     }
 #endif
     GameLoopState.frame_status = number + 1;
+#ifdef PORT_HOST
+    xsg_ach_chapter = 1;
+#endif
     alpha = 128;
     copyframe();
     count = 0;
@@ -511,6 +518,7 @@ void Intermission(int number)
         extern int xsg_pm_on(void), xsg_pm_file(int mode);
         if (xsg_pm_on()) {
             xsg_pm_file(2);
+            xsg_ach_chapter = 0;
             GameResourceReset(0);
             copyframe();
             xglSleep();
@@ -535,6 +543,9 @@ void Intermission(int number)
         }
         xglSleep();
     }
+#ifdef PORT_HOST
+    xsg_ach_chapter = 0;
+#endif
     GameResourceReset(0);
     copyframe();
     xglSleep();

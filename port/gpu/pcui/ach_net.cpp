@@ -6,6 +6,7 @@
  * The badges are fetched the same way and kept in the cache folder. */
 #include "ach.h"
 
+#include "../menu/menu.h"
 #include "../menu/menu_render.h"
 
 #include <atomic>
@@ -47,6 +48,28 @@ namespace pcui {
 namespace {
 
 AchShared* g_sh;
+
+/* The User-Agent, the same on every request: "XenosagaRedux/0.1.53 (Linux) rcheevos/12.5".  The site knows a client by its
+ * name and wants a version of numbers only, so of `git describe` the tag's numbers count (0.0.0 without a tag). */
+const char* Agent() {
+#if defined(_WIN32)
+    const char* const os = "Windows";
+#elif defined(__APPLE__)
+    const char* const os = "macOS";
+#else
+    const char* const os = "Linux";
+#endif
+    static const std::string agent = [&] {
+        const std::string v = xsgmenu::Version();
+        int a = 0, b = 0, c = 0;
+        if (std::sscanf(v.c_str(), "v%d.%d.%d", &a, &b, &c) != 3) a = b = c = 0;
+        const std::string s = "XenosagaRedux/" + std::to_string(a) + "." + std::to_string(b) + "." + std::to_string(c) + " (" + os + ") " +
+                              std::string(g_sh->clause, strnlen(g_sh->clause, sizeof g_sh->clause));
+        std::fprintf(stderr, "[ach] User-Agent \"%s\"\n", s.c_str());
+        return s;
+    }();
+    return agent.c_str();
+}
 
 /* ------------------------------------------------------------- which hosts */
 struct Where { std::string scheme, host, port; };
@@ -265,7 +288,7 @@ void Serve(int i) {
     Reply r;
     r.cap = ACH_BODY;
     const bool here = Dpapi(url, post, &r);
-    if (!here && Allowed(url)) Http(url, g_sh->agent, pn ? post.data() : nullptr, pn, type.c_str(), &r);
+    if (!here && Allowed(url)) Http(url, Agent(), pn ? post.data() : nullptr, pn, type.c_str(), &r);
     else if (!here) std::fprintf(stderr, "[ach] refused: %.*s is not the achievements server\n", int(url.find('?') == std::string::npos ? url.size() : url.find('?')), url.c_str());
     if (!post.empty()) Wipe(post.data(), post.size());
     s.status = r.over ? 0 : r.status;
@@ -312,7 +335,7 @@ void FetchBadge(const std::string& url) {
     if (data.empty() && Allowed(url)) {
         Reply r;
         r.cap = 2u << 20;
-        Http(url, g_sh->agent, nullptr, 0, nullptr, &r);
+        Http(url, Agent(), nullptr, 0, nullptr, &r);
         if (r.status == 200 && !r.over) {
             data.assign(r.body.begin(), r.body.end());
             if (FILE* f = file.empty() ? nullptr : std::fopen(file.c_str(), "wb")) {

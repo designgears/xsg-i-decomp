@@ -30,7 +30,20 @@ struct ramtab {
 TAB(main) TAB(ov01) TAB(ov02) TAB(ov10) TAB(ov11) TAB(ov12)
 extern int xsg_active_overlay;   /* overlay.c */
 
-enum { M_REFUSED = 0, M_TABLE, M_DIRECT, M_SCRATCH, M_ABSENT };
+/* The PS2's thread stacks.  The port's threads have their own, so a local variable the set reads there has to be named
+   here; the rest reads as zeros, so that an achievement with another way to its condition stays active. */
+#define STACKS_LO 0x1E5000u
+#define STACKS_HI 0x1F8000u
+#define RG_INFO 0x1F4E00u        /* _VsCpuGame's RgGameInfo (src/ov12/rg_main.c): A.G.W.S. Battle's wins and round */
+uint32_t xsg_rg_info[12];
+
+/* "Unworldly Invasion" is the save screen that ends the Woglinde's chapter: map word 3 (Intermission writes the
+   chapter's number there) and this halfword 1.  It is in the work memory where the PS2's save menu had its list of
+   things to draw, which the port's screen does not have, so the 1 is given while a chapter's save screen is up. */
+#define CHAPTER_WORD 0xC008D0u
+uint16_t xsg_ach_chapter;   /* src/main/game_over.c: 1 while the screen is up */
+
+enum { M_REFUSED = 0, M_TABLE, M_DIRECT, M_SCRATCH, M_ABSENT, M_STACK, M_CHAPTER };
 
 static const struct ramtab *overlay_tab(int ov)
 {
@@ -71,6 +84,20 @@ static int map(uint32_t a, const unsigned char **p, uint32_t *left, const struct
         *p = (const unsigned char *)(uintptr_t)(PS2_SPR_BASE + (a - 0x2000000u));
         *left = 0x2004000u - a;
         return M_SCRATCH;
+    }
+    if (a >= STACKS_LO && a < STACKS_HI) {
+        if (a >= RG_INFO && a < RG_INFO + sizeof xsg_rg_info) {
+            *p = (const unsigned char *)xsg_rg_info + (a - RG_INFO);
+            *left = RG_INFO + sizeof xsg_rg_info - a;
+            return M_STACK;
+        }
+        *left = (a < RG_INFO ? RG_INFO : STACKS_HI) - a;
+        return M_ABSENT;
+    }
+    if (xsg_ach_chapter && a - CHAPTER_WORD < sizeof xsg_ach_chapter) {
+        *p = (const unsigned char *)&xsg_ach_chapter + (a - CHAPTER_WORD);
+        *left = CHAPTER_WORD + sizeof xsg_ach_chapter - a;
+        return M_CHAPTER;
     }
     if (a >= PS2_RAM_SIZE || a < xsg_ram_low)
         return M_REFUSED;
@@ -165,6 +192,12 @@ static void note(uint32_t a, uint32_t n, int how, const unsigned char *p, const 
         snprintf(line, sizeof line, "0x%08X %u  work memory, read where the PS2 had it", a, n);
     } else if (how == M_SCRATCH) {
         snprintf(line, sizeof line, "0x%08X %u  scratchpad", a, n);
+    } else if (how == M_STACK) {
+        snprintf(line, sizeof line, "0x%08X %u  the game's stack: A.G.W.S. Battle's wins and round +0x%X", a, n, a - RG_INFO);
+    } else if (how == M_CHAPTER) {
+        snprintf(line, sizeof line, "0x%08X %u  1 while a chapter's save screen is up", a, n);
+    } else if (how == M_ABSENT && !from) {
+        snprintf(line, sizeof line, "0x%08X %u  the game's stack, always zeros: a local variable the port does not give", a, n);
     } else if (how == M_ABSENT) {
         const struct ramtab_ent *e = find(from, a);
         snprintf(line, sizeof line, "0x%08X %u  overlay %s+0x%X, zeros while another overlay (or none) is loaded", a, n, e->name, a - e->addr);
